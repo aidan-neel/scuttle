@@ -19,6 +19,8 @@ interface HarnessOptions {
   readonly startupProbes: boolean;
   readonly keepTemp: boolean;
   readonly log: (line: string) => void;
+  /** Extra server environment, such as SCUTTLE_CONNECT_URL for a fake Connect server. */
+  readonly env?: Readonly<Record<string, string>>;
 }
 
 interface ApiResult {
@@ -310,6 +312,7 @@ export const startHarness = async (options: HarnessOptions): Promise<Harness> =>
     ...(options.startupProbes ? {} : { SCUTTLE_DISABLE_STARTUP_PROBES: "1" }),
     ...(webDistDir === null ? {} : { SCUTTLE_WEB_DIST_DIR: webDistDir }),
     ...(bundle === null ? {} : { SCUTTLE_ASTACK_DIR: bundle.skillsRoot }),
+    ...options.env,
   };
 
   const serverLog = NodePath.join(tempRoot, "server.log");

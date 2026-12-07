@@ -22,6 +22,7 @@ import { handleCloudApiRequest } from "./cloud/cloudRoutes.ts";
 import type { CloudSyncService } from "./cloud/CloudSyncService.ts";
 import { handleGithubIssueApiRequest } from "./githubIssueRoutes.ts";
 import { handleDesignApiRequest } from "./designRoutes.ts";
+import { handleEnvironmentApiRequest } from "./environmentRoutes.ts";
 import { handleExternalMcpAndSearchRequest } from "./externalMcpRoutes.ts";
 import { handleGitApiRequest } from "./gitRoutes.ts";
 import {
@@ -94,6 +95,7 @@ type ApiServices =
   | WorktreeService.WorktreeService;
 
 const API_ROUTE_MODULES = [
+  handleEnvironmentApiRequest,
   handleGithubIssueApiRequest,
   handleAgentApiRequest,
   handleGitApiRequest,

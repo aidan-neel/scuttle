@@ -275,6 +275,11 @@ export const runThreadRewind = Effect.fn("threadRewind.runThreadRewind")(functio
   if (activeRuns.has(thread.id) || thread.status.kind === "running") {
     return yield* Effect.fail("Stop the running turn before rewinding this thread.");
   }
+  if (input.restoreFiles && thread.environment !== undefined) {
+    return yield* Effect.fail(
+      `This thread's files live on ${thread.environment.name}. Rewind without restoring files, or move the thread back to This machine first.`,
+    );
+  }
   const checkpoint = readCheckpointByOrdinal(db, thread.id, input.checkpointOrdinal);
   if (!checkpoint) {
     return yield* Effect.fail(
@@ -297,7 +302,9 @@ export const runThreadRewind = Effect.fn("threadRewind.runThreadRewind")(functio
     filesRestored = true;
   }
   const rewound = executeRewindDbState({ db, thread, checkpoint });
-  yield* Effect.promise(() => deleteGitCheckpointRefs(thread.cwd, rewound.deletedRefs));
+  if (thread.environment === undefined) {
+    yield* Effect.promise(() => deleteGitCheckpointRefs(thread.cwd, rewound.deletedRefs));
+  }
   eventBus.publishSync({
     kind: "thread.rewound",
     threadId: thread.id,

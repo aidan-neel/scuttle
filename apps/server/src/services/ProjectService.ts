@@ -2,13 +2,15 @@ import { omitUndefined } from "@scuttle/shared/object";
 import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
-import type {
-  CreateProjectInput,
-  DirectoryEntry,
-  DirectoryListing,
-  GitBranchInfo,
-  Project,
-  UpdateProjectInput,
+import {
+  type CreateProjectInput,
+  type DirectoryEntry,
+  type DirectoryListing,
+  type EnvironmentBinding,
+  type GitBranchInfo,
+  type Project,
+  type UpdateProjectInput,
+  WorkspacePath,
 } from "@scuttle/contracts";
 import { ProjectId } from "@scuttle/shared/ids";
 import * as Context from "effect/Context";
@@ -20,6 +22,8 @@ import * as Sqlite from "../persistence/Sqlite.ts";
 import { expandHome } from "../providers/catalog.ts";
 import { listProjectIssueAttachmentIds, listThreadAttachmentIds } from "./attachmentReferences.ts";
 import { pruneAttachments } from "./AttachmentService.ts";
+import { environmentResolver } from "./environment/EnvironmentDirectory.ts";
+import { readEnvironmentBinding } from "./environment/environmentRows.ts";
 import * as EventBus from "./EventBus.ts";
 import * as GitService from "./GitService.ts";
 
@@ -44,12 +48,14 @@ interface ProjectRow {
   readonly last_activity_at: string | null;
   readonly worktree_setup_script: string | null;
   readonly thread_code: string | null;
+  readonly environment_id: string | null;
+  readonly environment_name: string | null;
   readonly created_at: string;
   readonly updated_at: string;
 }
 
 const PROJECT_COLUMNS =
-  "id, name, path, is_git_repo, default_branch, last_message, last_activity_at, worktree_setup_script, thread_code, created_at, updated_at";
+  "id, name, path, is_git_repo, default_branch, last_message, last_activity_at, worktree_setup_script, thread_code, environment_id, environment_name, created_at, updated_at";
 
 const rowToProject = (row: ProjectRow): Project => ({
   id: ProjectId.make(row.id),
@@ -64,8 +70,11 @@ const rowToProject = (row: ProjectRow): Project => ({
     lastActivityAt: row.last_activity_at || undefined,
     worktreeSetupScript: row.worktree_setup_script || undefined,
     threadCode: row.thread_code || undefined,
+    environment: readEnvironmentBinding(row) ?? undefined,
   }),
 });
+
+const decodeWorkspacePath = Schema.decodeUnknownEffect(WorkspacePath);
 
 export class ProjectService extends Context.Service<
   ProjectService,
@@ -94,6 +103,7 @@ const make = Effect.gen(function* () {
   const serverConfig = yield* Effect.serviceOption(ServerConfig.ServerConfig);
   const git = yield* GitService.GitService;
   const eventBus = yield* EventBus.EventBus;
+  const resolveEnvironment = yield* environmentResolver;
 
   const list = () =>
     Effect.sync(() => {
@@ -117,7 +127,86 @@ const make = Effect.gen(function* () {
     return rowToProject(row);
   });
 
+  const findByPath = (path: string, environment: EnvironmentBinding | null) =>
+    db
+      .query<ProjectRow, [string, string | null]>(
+        `SELECT ${PROJECT_COLUMNS} FROM projects WHERE path = ? AND environment_id IS ?`,
+      )
+      .get(path, environment?.id ?? null);
+
+  const insertProject = Effect.fn("ProjectService.insertProject")(function* (row: {
+    readonly path: string;
+    readonly name: string | undefined;
+    readonly isGitRepo: boolean;
+    readonly defaultBranch: string;
+    readonly environment: EnvironmentBinding | null;
+  }) {
+    const existing = findByPath(row.path, row.environment);
+    if (existing) return rowToProject(existing);
+
+    const id = ProjectId.make(crypto.randomUUID());
+    const name = row.name?.trim() || NodePath.basename(row.path) || "project";
+    const now = new Date().toISOString();
+    yield* Effect.try({
+      try: () =>
+        db
+          .prepare(
+            `INSERT INTO projects
+               (id, name, path, is_git_repo, default_branch, last_message, last_activity_at, environment_id, environment_name, created_at, updated_at)
+             VALUES (?, ?, ?, ?, ?, NULL, NULL, ?, ?, ?, ?)`,
+          )
+          .run(
+            id,
+            name,
+            row.path,
+            row.isGitRepo ? 1 : 0,
+            row.defaultBranch,
+            row.environment?.id ?? null,
+            row.environment?.name ?? null,
+            now,
+            now,
+          ),
+      catch: (error) =>
+        new ProjectServiceError({
+          detail: String(error).includes("UNIQUE")
+            ? `Another project already uses ${row.path}.`
+            : `Could not save the project at ${row.path}: ${String(error)}`,
+        }),
+    });
+
+    const created = yield* get(id);
+    yield* eventBus.publish({ kind: "project.upserted", project: created });
+    return created;
+  });
+
+  const createRemote = Effect.fn("ProjectService.createRemote")(function* (
+    input: CreateProjectInput,
+    environment: EnvironmentBinding,
+  ) {
+    const path = yield* decodeWorkspacePath(input.path).pipe(
+      Effect.mapError(
+        () =>
+          new ProjectServiceError({
+            detail: `Enter an absolute folder path on ${environment.name}, such as /home/you/repo.`,
+          }),
+      ),
+    );
+
+    return yield* insertProject({
+      path,
+      name: input.name,
+      isGitRepo: false,
+      defaultBranch: "main",
+      environment,
+    });
+  });
+
   const create = Effect.fn("ProjectService.create")(function* (input: CreateProjectInput) {
+    const environment = yield* resolveEnvironment(input.environmentId).pipe(
+      Effect.mapError((error) => new ProjectServiceError({ detail: error.message })),
+    );
+    if (environment !== null) return yield* createRemote(input, environment);
+
     const expanded = expandHome(input.path);
     const resolved = NodePath.resolve(expanded);
     if (!NodeFS.existsSync(resolved)) {
@@ -128,43 +217,14 @@ const make = Effect.gen(function* () {
     }
 
     const inspection = yield* git.inspectRepo(resolved);
-    const canonicalPath = inspection.isGitRepo ? inspection.rootPath : resolved;
-    const existing = db
-      .query<ProjectRow, [string]>(`SELECT ${PROJECT_COLUMNS} FROM projects WHERE path = ?`)
-      .get(canonicalPath);
-    if (existing) {
-      return rowToProject(existing);
-    }
 
-    const id = ProjectId.make(crypto.randomUUID());
-    const name = input.name?.trim() || NodePath.basename(canonicalPath) || "project";
-    const now = new Date().toISOString();
-
-    db.prepare(
-      `INSERT INTO projects
-         (id, name, path, is_git_repo, default_branch, last_message, last_activity_at, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, NULL, NULL, ?, ?)`,
-    ).run(
-      id,
-      name,
-      canonicalPath,
-      inspection.isGitRepo ? 1 : 0,
-      inspection.defaultBranch,
-      now,
-      now,
-    );
-
-    const created: Project = {
-      id,
-      name,
-      path: canonicalPath,
+    return yield* insertProject({
+      path: inspection.isGitRepo ? inspection.rootPath : resolved,
+      name: input.name,
       isGitRepo: inspection.isGitRepo,
       defaultBranch: inspection.defaultBranch,
-      createdAt: now,
-      updatedAt: now,
-    };
-    yield* eventBus.publish({ kind: "project.upserted", project: created });
-    return created;
+      environment: null,
+    });
   });
 
   const update = Effect.fn("ProjectService.update")(function* (
@@ -213,6 +273,11 @@ const make = Effect.gen(function* () {
 
   const listBranches = Effect.fn("ProjectService.listBranches")(function* (id: ProjectId) {
     const project = yield* get(id);
+    if (project.environment !== undefined) {
+      return [
+        { name: project.defaultBranch, isCurrent: true, isDefault: true, isWorktree: false },
+      ] satisfies ReadonlyArray<GitBranchInfo>;
+    }
     return yield* git.listBranches(project.path);
   });
 

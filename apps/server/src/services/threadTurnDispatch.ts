@@ -2,6 +2,7 @@ import { omitUndefined } from "@scuttle/shared/object";
 import type { Database } from "bun:sqlite";
 import type {
   CreateThreadInput,
+  EnvironmentBinding,
   ProviderConfig,
   SendTurnInput,
   Thread,
@@ -20,6 +21,7 @@ import { wrapPromptForThread } from "./agent/agentContext.ts";
 import { readDelegationByChildThreadId } from "./agent/agentWorkStore.ts";
 import type * as CheckpointService from "./CheckpointService.ts";
 import { listEnabledExternalMcpServers } from "./ExternalMcpService.ts";
+import { remoteTurnBlockReason } from "./environment/remoteTurnGuard.ts";
 import type * as EventBus from "./EventBus.ts";
 import type * as GitService from "./GitService.ts";
 import type { IssueMcpTokenInput, McpSessionRegistry } from "../mcp/McpSessionRegistry.ts";
@@ -222,6 +224,8 @@ export const startPreparedTurn = (input: {
   readonly supersede?: SupersedeRun | undefined;
 }): ThreadTurn => {
   const { db, existing, turnInput } = input;
+  const blocked = remoteTurnBlockReason(readThreadById(db, existing.id) ?? existing);
+  if (blocked !== null) throw new Error(blocked);
   const nextSelection = turnInput.modelSelection ?? existing.modelSelection;
   const sessionSelection = readSessionModelSelection(db, existing) ?? existing.modelSelection;
   const selectionChanged =
@@ -296,6 +300,7 @@ export const insertThreadWithProject = (deps: {
     readonly headBranch?: string | undefined;
     readonly worktreePath?: string | undefined;
     readonly startFromOrigin?: boolean | undefined;
+    readonly environment?: EnvironmentBinding | null | undefined;
     readonly initialStatus: ThreadStatus;
   };
 }) =>
@@ -308,6 +313,10 @@ export const insertThreadWithProject = (deps: {
         worktrees: deps.worktrees,
         project,
         ...deps.input,
+        environment:
+          deps.input.environment === undefined
+            ? (project.environment ?? null)
+            : deps.input.environment,
       }),
     ),
   );
@@ -413,6 +422,7 @@ export const createThreadAndStartTurn = (deps: {
   readonly projects: ProjectService.ProjectService["Service"];
   readonly runnerDeps: TurnRunnerDeps;
   readonly input: CreateThreadInput;
+  readonly environment: EnvironmentBinding | null | undefined;
   readonly providerConfig: ProviderConfig;
   readonly apiBaseUrl: string;
   readonly skillsRoot?: string | undefined;
@@ -433,6 +443,7 @@ export const createThreadAndStartTurn = (deps: {
       setupWorktree: true,
       worktreePath: deps.input.worktreePath,
       startFromOrigin: deps.input.startFromOrigin,
+      environment: deps.environment,
       initialStatus: { kind: "running", startedAt: new Date().toISOString(), phase: "thinking" },
     },
   }).pipe(

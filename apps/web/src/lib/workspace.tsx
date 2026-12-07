@@ -258,10 +258,10 @@ const createWorkspaceController = (): WorkspaceController => {
       if (delegation !== null) dispatchPush({ kind: "agent.delegation.upserted", delegation });
       return delegation;
     },
-    addProject: async (path, name) => {
+    addProject: async (path, environmentId) => {
       const project = await api.createProject({
         path,
-        ...(name !== undefined && name.trim().length > 0 ? { name } : {}),
+        ...(environmentId === undefined || environmentId === null ? {} : { environmentId }),
       });
       dispatchPush({ kind: "project.upserted", project });
       store.dispatch({ kind: "selectProject", projectId: project.id });

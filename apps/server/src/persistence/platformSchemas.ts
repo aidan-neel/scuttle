@@ -1,5 +1,6 @@
 import type { Database } from "bun:sqlite";
 import { ensureAgentMemorySchemas } from "./agentMemorySchemas.ts";
+import { ensureEnvironmentSchemas } from "./environmentSchemas.ts";
 import { ensureGithubSyncSchemas } from "./githubSyncSchemas.ts";
 import { ensureColumn } from "./legacyDelegationMigration.ts";
 
@@ -44,6 +45,7 @@ export const ensurePlatformSchemas = (db: Database): void => {
   ensureColumn(db, "turns", "assistant_attachments_json", "TEXT");
   ensureColumn(db, "queued_turns", "origin", "TEXT");
   ensureColumn(db, "approvals", "resolved_at", "TEXT");
+  ensureEnvironmentSchemas(db);
   db.run(`
     CREATE TABLE IF NOT EXISTS scuttle_worktrees (
       path TEXT PRIMARY KEY NOT NULL,

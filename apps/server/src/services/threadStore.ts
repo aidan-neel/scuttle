@@ -13,6 +13,7 @@ import {
   parseThreadStatus,
   parseTurnUsage,
 } from "./rowDecoders.ts";
+import { type EnvironmentColumns, readEnvironmentBinding } from "./environment/environmentRows.ts";
 import { logRuntimeEvent } from "./runtimeLog.ts";
 import { recordRecoveredTurnCosts } from "./turnCost.ts";
 
@@ -24,7 +25,7 @@ export {
   updateTurnOutcomeRow,
 } from "./turnQueries.ts";
 
-export interface ThreadRow {
+export interface ThreadRow extends EnvironmentColumns {
   readonly id: string;
   readonly project_id: string;
   readonly project_name: string;
@@ -60,6 +61,7 @@ const rowToThread = (row: ThreadRow): Thread => {
   const interactionMode = lookupEnum(INTERACTION_MODES, row.interaction_mode) ?? "default";
   const status = parseThreadStatus(row.status_json);
   const lastUsage = parseTurnUsage(row.last_usage_json);
+  const environment = readEnvironmentBinding(row);
 
   return {
     id: ThreadId.make(row.id),
@@ -89,6 +91,7 @@ const rowToThread = (row: ThreadRow): Thread => {
     ...(typeof row.compact_at_tokens === "number" && row.compact_at_tokens > 0
       ? { compactAtTokens: row.compact_at_tokens }
       : {}),
+    ...(environment === null ? {} : { environment }),
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
@@ -263,13 +266,14 @@ export const insertThreadRow = (
     readonly runtimeMode: Thread["runtimeMode"];
     readonly interactionMode: Thread["interactionMode"];
     readonly status: Thread["status"];
+    readonly environment?: Thread["environment"];
     readonly now: string;
   },
 ): Thread | null => {
   db.query(
     `INSERT INTO threads
-       (id, project_id, project_name, title, runtime, branch, worktree_path, cwd, provider_id, provider_kind, model, effort, runtime_mode, interaction_mode, status_json, settled_at, provider_session_id, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, ?, ?)`,
+       (id, project_id, project_name, title, runtime, branch, worktree_path, cwd, provider_id, provider_kind, model, effort, runtime_mode, interaction_mode, status_json, settled_at, provider_session_id, environment_id, environment_name, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, ?, ?, ?, ?)`,
   ).run(
     input.id,
     input.projectId,
@@ -286,6 +290,8 @@ export const insertThreadRow = (
     input.runtimeMode,
     input.interactionMode,
     JSON.stringify(input.status),
+    input.environment?.id ?? null,
+    input.environment?.name ?? null,
     input.now,
     input.now,
   );

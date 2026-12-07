@@ -1,5 +1,6 @@
 import type { ScuttleApiClient } from "@scuttle/client-runtime";
 import type {
+  EnvironmentId,
   AgentDelegation,
   AgentDetail,
   DelegationLink,
@@ -59,7 +60,7 @@ export interface WorkspaceActions extends AgentActions, Pick<ScuttleApiClient, A
     options?: LoadOptions,
   ) => Promise<ReadonlyArray<AgentDelegation>>;
   readonly cancelThreadDelegation: (delegationId: string) => Promise<AgentDelegation | null>;
-  readonly addProject: (path: string, name?: string) => Promise<Project>;
+  readonly addProject: (path: string, environmentId?: EnvironmentId | null) => Promise<Project>;
   readonly deleteProject: (projectId: ProjectId) => Promise<void>;
   readonly loadThreadDetail: (threadId: string, options?: LoadOptions) => Promise<ThreadDetail>;
   readonly loadAgentDetail: (agentId: AgentId, options?: LoadOptions) => Promise<AgentDetail>;

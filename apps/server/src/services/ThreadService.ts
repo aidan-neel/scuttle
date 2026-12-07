@@ -17,6 +17,11 @@ import * as ServerConfig from "../config.ts";
 import * as Sqlite from "../persistence/Sqlite.ts";
 import { AttachmentService } from "./AttachmentService.ts";
 import * as CheckpointService from "./CheckpointService.ts";
+import { environmentResolver } from "./environment/EnvironmentDirectory.ts";
+import { listEnvironmentHandoffs } from "./environment/environmentHandoffStore.ts";
+import { localPlacementProblem } from "./environment/localPlacement.ts";
+import { remoteStartBlockReason } from "./environment/remoteTurnGuard.ts";
+import { makeEnvironmentMover } from "./environment/threadEnvironmentMove.ts";
 import * as EventBus from "./EventBus.ts";
 import * as GitService from "./GitService.ts";
 import { makeLiveTracker } from "./live/liveTracker.ts";
@@ -65,6 +70,9 @@ import type { ActiveRun, PendingApprovalResolver } from "./turnRunner.ts";
 import * as VisualizationStore from "./VisualizationStore.ts";
 import * as WorktreeService from "./WorktreeService.ts";
 
+const toServiceError = (error: { readonly message: string }) =>
+  new ThreadServiceError({ detail: error.message });
+
 export {
   type AskUserInput,
   type AskUserQuestionInput,
@@ -87,6 +95,7 @@ const make = Effect.gen(function* () {
   const checkpointService = yield* CheckpointService.CheckpointService;
   const attachments = yield* AttachmentService;
   const worktrees = yield* WorktreeService.WorktreeService;
+  const resolveEnvironment = yield* environmentResolver;
 
   recoverInterruptedThreads(db);
 
@@ -206,6 +215,7 @@ const make = Effect.gen(function* () {
       checkpoints: listCheckpointsByThread(db, threadId),
       queuedTurns: listQueuedTurnsByThread(db, threadId),
       visualizations: VisualizationStore.listByThread(db, threadId),
+      environmentHandoffs: listEnvironmentHandoffs(db, threadId),
     };
   });
 
@@ -222,6 +232,17 @@ const make = Effect.gen(function* () {
 
   const create = Effect.fn("ThreadService.create")(function* (input: CreateThreadInput) {
     const providerConfig = yield* requireEnabledProvider(input.modelSelection.providerId);
+    const environment =
+      input.environmentId === undefined
+        ? undefined
+        : yield* resolveEnvironment(input.environmentId).pipe(Effect.mapError(toServiceError));
+    const project = yield* projects.get(input.projectId).pipe(Effect.mapError(toServiceError));
+    const misplaced = localPlacementProblem(project, environment);
+    if (misplaced !== null) return yield* new ThreadServiceError({ detail: misplaced });
+    const blocked = remoteStartBlockReason(
+      environment === undefined ? (project.environment ?? null) : environment,
+    );
+    if (blocked !== null) return yield* new ThreadServiceError({ detail: blocked });
     return yield* createThreadAndStartTurn({
       db,
       eventBus,
@@ -229,6 +250,7 @@ const make = Effect.gen(function* () {
       projects,
       runnerDeps,
       input,
+      environment,
       providerConfig,
       apiBaseUrl: config.apiBaseUrlRef.url,
       skillsRoot: config.skillsRoot,
@@ -281,6 +303,16 @@ const make = Effect.gen(function* () {
     });
     void drainQueue(threadId).catch(() => undefined);
     return result;
+  });
+
+  const moveEnvironment = makeEnvironmentMover({
+    db,
+    eventBus,
+    activeRuns,
+    compact: rollovers.compact,
+    drainQueue,
+    getProject: projects.get,
+    resolveEnvironment,
   });
 
   const rewindThread = Effect.fn("ThreadService.rewindThread")(function* (
@@ -412,6 +444,7 @@ const make = Effect.gen(function* () {
     settle,
     rename: (threadId, title) => renameThreadTitle(db, eventBus, threadId, title),
     compact,
+    moveEnvironment,
     rewindThread,
     rewindPreflight: (threadId, checkpointOrdinal) =>
       Effect.flatMap(requireThread(threadId), (thread) =>

@@ -13,8 +13,9 @@ import {
 } from "@scuttle/shared/ids";
 import * as Schema from "effect/Schema";
 import { AgentIssue } from "./agentIssue.ts";
+import { EnvironmentBinding, EnvironmentChoice, EnvironmentHandoff } from "./environment.ts";
 import { EffortLevel, ModelSelection, WorkerRuntimeMode } from "./provider.ts";
-import { PendingApproval, ThreadDetail, ThreadRuntime, ThreadTurn } from "./thread.ts";
+import { PendingApproval, Thread, ThreadDetail, ThreadRuntime, ThreadTurn } from "./thread.ts";
 
 export const BotAvatar = Schema.Struct({
   shape: Schema.Literals(BOT_SHAPES),
@@ -83,6 +84,7 @@ export const Agent = Schema.Struct({
   pinned: Schema.Boolean,
   needsAttention: Schema.Boolean,
   activeDelegationCount: Schema.optionalKey(Schema.Number),
+  environment: Schema.optionalKey(EnvironmentBinding),
   createdAt: Schema.String,
   updatedAt: Schema.String,
 });
@@ -248,6 +250,7 @@ export const CreateAgentInput = Schema.Struct({
   instructionsMd: Schema.optionalKey(Schema.String),
   checkInIntervalMinutes: Schema.optionalKey(Schema.Number),
   startOnboarding: Schema.optionalKey(Schema.Boolean),
+  environmentId: Schema.optionalKey(EnvironmentChoice),
 });
 export type CreateAgentInput = typeof CreateAgentInput.Type;
 
@@ -381,3 +384,10 @@ export const SetupAgentStartInput = Schema.Struct({
   instructions: Schema.optionalKey(Schema.String),
 });
 export type SetupAgentStartInput = typeof SetupAgentStartInput.Type;
+
+export const MoveAgentEnvironmentResult = Schema.Struct({
+  agent: Agent,
+  thread: Thread,
+  handoff: EnvironmentHandoff,
+});
+export type MoveAgentEnvironmentResult = typeof MoveAgentEnvironmentResult.Type;

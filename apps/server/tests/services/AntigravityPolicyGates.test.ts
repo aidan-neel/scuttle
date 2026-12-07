@@ -150,6 +150,7 @@ describe("Antigravity unattended policy gates", () => {
       rewindThread: unused,
       rewindPreflight: unused,
       compact: unused,
+      moveEnvironment: unused,
       settle: unused,
       rename: unused,
       remove: unused,

@@ -22,6 +22,7 @@ import {
   AgentMemory,
 } from "./agent.ts";
 import { AgentIssue, AgentIssueActivity } from "./agentIssue.ts";
+import { EnvironmentHandoff } from "./environment.ts";
 import { ScopedModelTierConfigs, SkillSettings } from "./astack.ts";
 import {
   DesignArtboard,
@@ -223,6 +224,11 @@ const VizUpsertedEvent = Schema.Struct({
   visualization: ThreadVisualization,
 });
 
+const EnvironmentHandoffEvent = Schema.Struct({
+  kind: Schema.Literals(["thread.environmentHandoff"]),
+  handoff: EnvironmentHandoff,
+});
+
 const PerfRecordedEvent = Schema.Struct({
   kind: Schema.Literals(["perf.recorded"]),
   run: ModelPerfRun,
@@ -363,6 +369,7 @@ export const ServerPushEvent = Schema.Union([
   ThreadRewoundEvent,
   QueueUpdatedEvent,
   VizUpsertedEvent,
+  EnvironmentHandoffEvent,
   PerfRecordedEvent,
   PerfSettingsUpdatedEvent,
   SkillSettingsUpdatedEvent,

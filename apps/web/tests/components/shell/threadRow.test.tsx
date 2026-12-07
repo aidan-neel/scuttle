@@ -16,6 +16,7 @@ const makeActions = () => ({
   remove: mock<ThreadRowActions["remove"]>(),
   rename: mock<ThreadRowActions["rename"]>(),
   openWorkers: mock<ThreadRowActions["openWorkers"]>(),
+  moveEnvironment: mock<ThreadRowActions["moveEnvironment"]>(),
 });
 
 const NOW_ISO = new Date().toISOString();
@@ -126,6 +127,7 @@ describe("threadMenuEntries", () => {
       "Open thread",
       "Rename thread",
       "Copy title",
+      "Move to environment…",
       "Settle thread",
       "Delete thread",
     ]);
@@ -140,9 +142,11 @@ describe("threadMenuEntries", () => {
     });
 
     for (const thread of [running, waiting]) {
-      const entries = labels(threadMenuEntries(thread, makeActions(), 0));
-      expect(entries).toContain("Stop turn");
-      expect(entries).not.toContain("Settle thread");
+      const entries = threadMenuEntries(thread, makeActions(), 0);
+      const move = entries.find((entry) => entry.id === "move-environment");
+      expect(labels(entries)).toContain("Stop turn");
+      expect(labels(entries)).not.toContain("Settle thread");
+      expect(move?.kind === "item" && move.disabled === true).toBe(true);
     }
   });
 
@@ -159,6 +163,7 @@ describe("threadMenuEntries", () => {
     expect(actions.remove).toHaveBeenCalledWith(thread);
     expect(actions.rename).toHaveBeenCalledWith(thread);
     expect(actions.openWorkers).toHaveBeenCalledWith(thread);
+    expect(actions.moveEnvironment).toHaveBeenCalledWith(thread);
     expect(actions.stop).not.toHaveBeenCalled();
   });
 
@@ -171,6 +176,7 @@ describe("threadMenuEntries", () => {
       "Workers",
       "Rename thread",
       "Copy title",
+      "Move to environment…",
       "Settle thread",
       "Delete thread",
     ]);

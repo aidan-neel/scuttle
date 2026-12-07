@@ -1,5 +1,6 @@
 import { Menu } from "@base-ui/react/menu";
 import {
+  ArrowLeftRight as ArrowLeftRightIcon,
   Copy as CopyIcon,
   Dollar as DollarIcon,
   TrashTwo as TrashTwoIcon,
@@ -13,6 +14,8 @@ import {
 import type { UiIcon } from "@/components/ui/Icon.tsx";
 import type { Agent, AgentDelegation, Thread } from "@scuttle/contracts";
 import { useRef, useState } from "react";
+import { EnvironmentBadge } from "@/components/environment/EnvironmentBadge.tsx";
+import { MoveEnvironmentDialog } from "@/components/environment/MoveEnvironmentDialog.tsx";
 import { buttonClass } from "@/components/ui/Button.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { Tooltip } from "@/components/ui/Tooltip.tsx";
@@ -169,6 +172,9 @@ export function AgentHeaderMenu({
   const providers = useWorkspaceSelector((s) => s.providers);
   const triggerRef = useRef<HTMLButtonElement | null>(null);
   const [costOpen, setCostOpen] = useState(false);
+  const [moveOpen, setMoveOpen] = useState(false);
+  const busy =
+    primaryThread.status.kind === "running" || primaryThread.status.kind === "needs-input";
   const cost = summarizeAgentCost({
     primaryThread,
     delegations,
@@ -181,6 +187,7 @@ export function AgentHeaderMenu({
 
   return (
     <>
+      <EnvironmentBadge environment={agent.environment} />
       <Menu.Root>
         <Tooltip content={`${agent.name} options`}>
           <Menu.Trigger
@@ -200,6 +207,11 @@ export function AgentHeaderMenu({
             <Icon icon={DollarIcon} className="text-fg-muted" />
             <span className="flex-1">Cost</span>
             <span className="pl-4 text-fg-muted tabular-nums">{cost.totalLabel}</span>
+          </Menu.Item>
+          <Menu.Item disabled={busy} onClick={() => setMoveOpen(true)} className={MENU_ITEM_CLASS}>
+            <Icon icon={ArrowLeftRightIcon} className="text-fg-muted" />
+            <span className="flex-1">Move to environment…</span>
+            {busy && <span className="pl-4 text-fg-muted">Running</span>}
           </Menu.Item>
           <MenuSeparator />
           {entries.map((entry) =>
@@ -222,6 +234,11 @@ export function AgentHeaderMenu({
         anchor={triggerRef}
         open={costOpen}
         onOpenChange={setCostOpen}
+      />
+      <MoveEnvironmentDialog
+        subject={{ kind: "bot", agent, thread: primaryThread }}
+        open={moveOpen}
+        onOpenChange={setMoveOpen}
       />
     </>
   );

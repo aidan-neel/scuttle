@@ -1,12 +1,20 @@
 import { Dialog } from "@base-ui/react/dialog";
 import { Check as CheckIcon, Plus as PlusIcon } from "@mynaui/icons-react";
 import { describeApiError } from "@scuttle/client-runtime";
-import type { Agent, BotAvatar, ModelSelection, ThreadRuntime } from "@scuttle/contracts";
+import type {
+  Agent,
+  BotAvatar,
+  EnvironmentBinding,
+  ModelSelection,
+  ThreadRuntime,
+} from "@scuttle/contracts";
 import { formatAgentName } from "@scuttle/shared/agentName";
 import { deriveBotAvatar } from "@scuttle/shared/botAvatar";
 import type { ProjectId } from "@scuttle/shared/ids";
 import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
+import { EnvironmentPicker } from "@/components/environment/EnvironmentPicker.tsx";
+import { useLinkedEnvironments } from "@/components/environment/linkedEnvironments.ts";
 import { RUNTIMES } from "@/components/home/ComposerContextBar.tsx";
 import { ModelPicker } from "@/components/home/ModelPicker.tsx";
 import { Button } from "@/components/ui/Button.tsx";
@@ -53,7 +61,9 @@ export function CreateAgentDialog({ open, onOpenChange }: CreateAgentDialogProps
   const [avatarSeed, setAvatarSeed] = useState(() => crypto.randomUUID());
   const [avatarChoice, setAvatarChoice] = useState<BotAvatar | null>(null);
   const [projectChoice, setProjectChoice] = useState<ProjectId | null>(null);
-  const [runtime, setRuntime] = useState<ThreadRuntime>("local");
+  const [runtimeChoice, setRuntime] = useState<ThreadRuntime>("local");
+  const [environmentChoice, setEnvironmentChoice] = useState<EnvironmentBinding | null>();
+  const [linked] = useLinkedEnvironments(open);
   const [modelChoice, setModelChoice] = useState<ModelSelection | null>(null);
   const [addFolderOpen, setAddFolderOpen] = useState(false);
   const [phase, setPhase] = useState<CreatePhase>({ kind: "idle" });
@@ -76,6 +86,9 @@ export function CreateAgentDialog({ open, onOpenChange }: CreateAgentDialogProps
     projects.find((p) => p.id === selectedProjectId) ??
     projects[0] ??
     null;
+  const environment =
+    environmentChoice === undefined ? (project?.environment ?? null) : environmentChoice;
+  const runtime = environment === null ? runtimeChoice : "local";
   const modelSelection = modelChoice ?? defaultModelSelection;
   const fallbackName = project === null ? "Bot" : formatAgentName(project.name, "Bot");
   const finalName = name.trim().length > 0 ? name.trim() : fallbackName;
@@ -87,6 +100,7 @@ export function CreateAgentDialog({ open, onOpenChange }: CreateAgentDialogProps
     setAvatarChoice(null);
     setProjectChoice(null);
     setRuntime("local");
+    setEnvironmentChoice(undefined);
     setModelChoice(null);
     setPhase({ kind: "idle" });
     setError(null);
@@ -111,6 +125,7 @@ export function CreateAgentDialog({ open, onOpenChange }: CreateAgentDialogProps
         avatar,
         runtime,
         modelSelection,
+        environmentId: environment?.id ?? null,
         startOnboarding: true,
       });
       setPhase({ kind: "created", agentId: agent.id });
@@ -174,7 +189,10 @@ export function CreateAgentDialog({ open, onOpenChange }: CreateAgentDialogProps
                   label: p.name,
                   icon: <Identicon name={p.name} size="sm" className="size-3.5" />,
                 }))}
-                onValueChange={(id) => setProjectChoice(id)}
+                onValueChange={(id) => {
+                  setProjectChoice(id);
+                  setEnvironmentChoice(undefined);
+                }}
                 action={{
                   label: "Add folder…",
                   icon: PlusIcon,
@@ -185,12 +203,23 @@ export function CreateAgentDialog({ open, onOpenChange }: CreateAgentDialogProps
               />
             )}
           </DialogSettingRow>
+          <DialogSettingRow label="Environment">
+            <EnvironmentPicker
+              value={environment}
+              onValueChange={setEnvironmentChoice}
+              linked={linked}
+              onOpenSettings={() => onOpenChange(false)}
+              side="top"
+              className="max-w-60"
+            />
+          </DialogSettingRow>
           <DialogSettingRow label="Runtime">
             <Picker
               label="Runtime"
               value={runtime}
               options={RUNTIMES}
               onValueChange={setRuntime}
+              disabled={environment !== null}
               variant="field"
             />
           </DialogSettingRow>
