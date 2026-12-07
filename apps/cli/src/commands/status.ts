@@ -1,6 +1,7 @@
 import { describeFailure, heartbeat, serverMismatch } from "../cloud.ts";
 import { readCreds } from "../creds.ts";
 import { type CliDeps, say, warn } from "../deps.ts";
+import { describeService } from "./service.ts";
 
 export async function statusCommand(
   deps: CliDeps,
@@ -38,6 +39,7 @@ export async function statusCommand(
   say(deps, `Server:       ${server}`);
   say(deps, `Account:      ${creds.accountLogin}`);
   say(deps, `Environment:  ${creds.environmentName} (${creds.environmentId})`);
+  say(deps, `Service:      ${await describeService(deps)}`);
 
   if (beat.kind === "ok") {
     say(deps, `Status:       ${beat.value.status === "online" ? "Online" : "Offline"}`);

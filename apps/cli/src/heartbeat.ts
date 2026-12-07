@@ -1,0 +1,98 @@
+import type { LocalServerState } from "@scuttle/contracts";
+
+import { describeFailure, heartbeat, retryDelayMs } from "./cloud.ts";
+import type { Creds } from "./creds.ts";
+import { type CliDeps, say, warn } from "./deps.ts";
+
+export const WAKE_CHECK_MS = 5000;
+
+const RETRY_BASE_MS = 5000;
+
+export type HeartbeatEnd = { kind: "stopped" } | { kind: "revoked" };
+
+export type WaitEnd = "elapsed" | "woke" | "aborted";
+
+export async function runHeartbeats(
+  deps: CliDeps,
+  creds: Creds,
+  localUrl: string,
+): Promise<HeartbeatEnd> {
+  let failures = 0;
+  let lastLocal: LocalServerState | null = null;
+
+  while (!deps.signal.aborted) {
+    const localServer = await probeLocal(deps, localUrl);
+    const beat = await heartbeat(deps, creds, { scuttleVersion: deps.version, localServer });
+
+    if (beat.kind === "status" && (beat.status === 401 || beat.status === 404)) {
+      return { kind: "revoked" };
+    }
+
+    let waitMs: number;
+
+    if (beat.kind === "ok") {
+      if (failures > 0) say(deps, "Reconnected to Scuttle Connect.");
+
+      if (failures > 0 || lastLocal !== localServer) {
+        say(deps, `Online. Local Scuttle server ${localServer} at ${localUrl}.`);
+      }
+
+      failures = 0;
+      lastLocal = localServer;
+      waitMs = Math.min(300, Math.max(5, beat.value.nextHeartbeatSeconds)) * 1000;
+    } else {
+      failures += 1;
+      waitMs = retryDelayMs(RETRY_BASE_MS, failures, deps.random);
+
+      if (failures === 1) {
+        warn(deps, `Heartbeat failed, retrying: ${describeFailure(creds.server, beat)}`);
+      }
+    }
+
+    if ((await waitOrWake(deps, waitMs)) === "woke") {
+      say(deps, "Woke from sleep. Sending a heartbeat now.");
+    }
+  }
+
+  return { kind: "stopped" };
+}
+
+/**
+ * Sleeps in short steps and returns early when the wall clock jumps ahead, since timers
+ * do not count time the machine spent suspended.
+ */
+export async function waitOrWake(deps: CliDeps, totalMs: number): Promise<WaitEnd> {
+  let remaining = totalMs;
+
+  while (remaining > 0) {
+    if (deps.signal.aborted) return "aborted";
+
+    const step = Math.min(WAKE_CHECK_MS, remaining);
+    const before = deps.now();
+
+    await deps.sleep(step, deps.signal);
+
+    if (deps.signal.aborted) return "aborted";
+
+    if (isClockJump(step, deps.now() - before)) return "woke";
+
+    remaining -= step;
+  }
+
+  return "elapsed";
+}
+
+export const isClockJump = (plannedMs: number, observedMs: number): boolean =>
+  observedMs > Math.max(plannedMs, WAKE_CHECK_MS) * 2;
+
+async function probeLocal(deps: CliDeps, localUrl: string): Promise<LocalServerState> {
+  try {
+    const response = await deps.fetch(`${localUrl.replace(/\/+$/, "")}/api/health`, {
+      signal: AbortSignal.any([deps.signal, AbortSignal.timeout(2000)]),
+    });
+
+    return response.ok ? "up" : "down";
+  } catch {
+    return "down";
+  }
+}

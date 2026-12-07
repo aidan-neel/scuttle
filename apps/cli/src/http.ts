@@ -14,6 +14,8 @@ export interface RequestOptions {
   token?: string;
 }
 
+const REQUEST_TIMEOUT_MS = 20_000;
+
 const decodeErrorBody = Schema.decodeUnknownOption(Schema.Struct({ error: Schema.String }));
 
 export const trimServer = (server: string): string => server.replace(/\/+$/, "");
@@ -89,7 +91,7 @@ async function send(
       method: options.method ?? "GET",
       headers,
       body: options.body === undefined ? undefined : JSON.stringify(options.body),
-      signal: deps.signal,
+      signal: AbortSignal.any([deps.signal, AbortSignal.timeout(REQUEST_TIMEOUT_MS)]),
     });
   } catch (error) {
     return { kind: "network", message: error instanceof Error ? error.message : String(error) };

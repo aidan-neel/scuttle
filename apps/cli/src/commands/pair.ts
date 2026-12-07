@@ -10,11 +10,13 @@ import {
 } from "../cloud.ts";
 import { type Creds, readCreds, scuttleHome, writeCreds } from "../creds.ts";
 import { type CliDeps, say, warn } from "../deps.ts";
+import { installService } from "./service.ts";
 
 export interface PairOptions {
   server?: string | undefined;
   name?: string | undefined;
   force: boolean;
+  noService: boolean;
 }
 
 type Approved = Extract<PairPollResponse, { status: "approved" }>;
@@ -74,7 +76,7 @@ export async function pairCommand(deps: CliDeps, options: PairOptions): Promise<
   say(deps);
   say(deps, `  Waiting for approval (the code expires in about ${minutes} min). Ctrl-C to cancel.`);
 
-  return waitForApproval(deps, server, pollSecret, intervalSeconds);
+  return waitForApproval(deps, server, pollSecret, intervalSeconds, options.noService);
 }
 
 async function waitForApproval(
@@ -82,6 +84,7 @@ async function waitForApproval(
   server: string,
   pollSecret: string,
   intervalSeconds: number,
+  noService: boolean,
 ): Promise<number> {
   let intervalMs = Math.max(1, intervalSeconds) * 1000;
   let failures = 0;
@@ -132,11 +135,16 @@ async function waitForApproval(
       return 1;
     }
 
-    return finishPairing(deps, server, polled.value);
+    return finishPairing(deps, server, polled.value, noService);
   }
 }
 
-async function finishPairing(deps: CliDeps, server: string, approved: Approved): Promise<number> {
+async function finishPairing(
+  deps: CliDeps,
+  server: string,
+  approved: Approved,
+  noService: boolean,
+): Promise<number> {
   const creds: Creds = {
     server,
     environmentId: approved.environmentId,
@@ -162,10 +170,7 @@ async function finishPairing(deps: CliDeps, server: string, approved: Approved):
   const first = await heartbeat(deps, creds, { scuttleVersion: deps.version });
 
   if (first.kind !== "ok") {
-    warn(
-      deps,
-      `  First heartbeat failed (${describeFailure(server, first)}). Run \`scuttle connect\` to stay online.`,
-    );
+    warn(deps, `  First heartbeat failed (${describeFailure(server, first)}).`);
   }
 
   say(deps);
@@ -173,6 +178,12 @@ async function finishPairing(deps: CliDeps, server: string, approved: Approved):
     deps,
     `✓ Paired "${approved.environmentName}" as ${approved.environmentId} (account ${approved.accountLogin})`,
   );
+
+  if (noService) {
+    say(deps, "Skipped the background service. Run `scuttle service install` to stay online.");
+  } else {
+    await installService(deps, creds);
+  }
 
   return 0;
 }

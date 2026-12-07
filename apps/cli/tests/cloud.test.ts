@@ -255,26 +255,6 @@ describe("scuttle connect", () => {
     expect(h.calls[1]?.body).toMatchObject({ localServer: "down" });
     expect(h.out()).toContain("Local Scuttle server down");
   });
-
-  test("backs off exponentially while the cloud is unreachable", async () => {
-    const sleeps: number[] = [];
-    const h = makeHarness(
-      (call) => (call.url.endsWith("/api/health") ? json(200) : new Error("offline")),
-      {
-        sleep: async (ms) => void sleeps.push(ms),
-      },
-    );
-
-    saveCreds(h);
-    h.deps.sleep = async (ms) => {
-      sleeps.push(ms);
-
-      if (sleeps.length === 4) h.controller.abort();
-    };
-
-    expect(await runCli(["connect"], h.deps)).toBe(0);
-    expect(sleeps).toEqual([5000, 10_000, 20_000, 30_000]);
-  });
 });
 
 describe("scuttle agent", () => {

@@ -4,6 +4,7 @@ import { agentCommand } from "./commands/agent.ts";
 import { connectCommand } from "./commands/connect.ts";
 import { pairCommand } from "./commands/pair.ts";
 import { serveCommand } from "./commands/serve.ts";
+import { serviceCommand } from "./commands/service.ts";
 import { statusCommand } from "./commands/status.ts";
 import { unpairCommand } from "./commands/unpair.ts";
 import { type CliDeps, say, warn } from "./deps.ts";
@@ -13,6 +14,7 @@ const OPTIONS = {
   server: { type: "string" },
   name: { type: "string" },
   force: { type: "boolean" },
+  "no-service": { type: "boolean" },
   "local-url": { type: "string" },
   port: { type: "string" },
   host: { type: "string" },
@@ -69,13 +71,20 @@ export async function runCli(argv: readonly string[], deps: CliDeps): Promise<nu
         open: values.open ?? false,
       });
     case "pair":
-      return pairCommand(deps, { server, name: values.name, force });
+      return pairCommand(deps, {
+        server,
+        name: values.name,
+        force,
+        noService: values["no-service"] ?? false,
+      });
     case "status":
       return statusCommand(deps, { server });
     case "unpair":
       return unpairCommand(deps, { server, force });
     case "connect":
       return connectCommand(deps, { server, localUrl: values["local-url"] });
+    case "service":
+      return serviceCommand(deps, rest[0]);
     default:
       return agentCommand(deps, rest[0], { server, localUrl: values["local-url"] });
   }
