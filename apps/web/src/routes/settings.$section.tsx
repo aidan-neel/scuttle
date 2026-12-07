@@ -34,13 +34,18 @@ import {
 import { parseSettingsSearch } from "@/lib/settingsSearch.ts";
 import { useWorkspaceSelector } from "@/lib/workspace.tsx";
 
+const SECTION_REDIRECTS: Readonly<Record<string, SectionId>> = {
+  models: "providers",
+  connect: "cloud",
+};
+
 export const Route = createFileRoute("/settings/$section")({
   validateSearch: parseSettingsSearch,
   beforeLoad: ({ params }) => {
     if (parseSectionId(params.section) === undefined) {
       throw redirect({
         to: "/settings/$section",
-        params: { section: params.section === "models" ? "providers" : DEFAULT_SECTION },
+        params: { section: SECTION_REDIRECTS[params.section] ?? DEFAULT_SECTION },
         replace: true,
       });
     }

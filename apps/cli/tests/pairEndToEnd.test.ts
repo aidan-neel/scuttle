@@ -4,18 +4,18 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { EnvironmentList, PairApproveResponse } from "@scuttle/contracts";
 import * as Schema from "effect/Schema";
-import { bootCloud, type CloudHarness } from "../../cloud/tests/support/cloudHarness.ts";
+import { type ConnectStub, startConnectStub } from "./connectStub.ts";
 import pkg from "../package.json" with { type: "json" };
 import { Creds } from "../src/creds.ts";
 
 const CODE_PATTERN = /\b[2-9A-HJKMNP-TV-Z]{4}-[2-9A-HJKMNP-TV-Z]{4}\b/;
 
-let cloud: CloudHarness;
+let connect: ConnectStub;
 let binary: string;
 let home: string;
 
 beforeAll(async () => {
-  cloud = await bootCloud();
+  connect = startConnectStub();
   const dir = mkdtempSync(join(tmpdir(), "scuttle-pair-e2e-"));
   binary = join(dir, "scuttle");
   home = join(dir, "home");
@@ -29,7 +29,7 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-  await cloud.stop();
+  await connect.stop();
 });
 
 const run = (args: ReadonlyArray<string>) =>
@@ -59,14 +59,14 @@ const readText = (stream: ReturnType<typeof run>["stdout"]) => {
   return until;
 };
 
-test("the compiled binary pairs, reports status, and unpairs against a real cloud", async () => {
-  const { sessionToken } = await cloud.signIn("ada");
-  const pair = run(["pair", "--server", cloud.handle.url, "--name", "e2e-box"]);
+test("the compiled binary pairs, reports status, and unpairs against a Connect stub", async () => {
+  const { sessionToken } = connect.signIn("ada");
+  const pair = run(["pair", "--server", connect.url, "--name", "e2e-box"]);
   const readStdout = readText(pair.stdout);
   const printed = await readStdout(CODE_PATTERN);
   const code = CODE_PATTERN.exec(printed)?.[0] ?? "";
 
-  const approved = await cloud.json(PairApproveResponse, "/v1/environments/pair/approve", {
+  const approved = await connect.json(PairApproveResponse, "/v1/environments/pair/approve", {
     body: { code },
     token: sessionToken,
   });
@@ -85,7 +85,7 @@ test("the compiled binary pairs, reports status, and unpairs against a real clou
   expect(creds.machineToken.startsWith("scm_")).toBe(true);
   expect(output).not.toContain(creds.machineToken);
 
-  const listed = await cloud.json(EnvironmentList, "/v1/environments", { token: sessionToken });
+  const listed = await connect.json(EnvironmentList, "/v1/environments", { token: sessionToken });
   expect(listed.body.environments.map((env) => [env.name, env.status])).toEqual([
     ["e2e-box", "online"],
   ]);
@@ -100,10 +100,10 @@ test("the compiled binary pairs, reports status, and unpairs against a real clou
   expect(await unpair.exited).toBe(0);
   expect(existsSync(credsFile)).toBe(false);
 
-  const after = await cloud.json(EnvironmentList, "/v1/environments", { token: sessionToken });
+  const after = await connect.json(EnvironmentList, "/v1/environments", { token: sessionToken });
   expect(after.body.environments).toEqual([]);
 
-  const revoked = await cloud.call(`/v1/environments/${approved.body.environment.id}/heartbeat`, {
+  const revoked = await connect.call(`/v1/environments/${approved.body.environment.id}/heartbeat`, {
     body: {},
     token: creds.machineToken,
   });

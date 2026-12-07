@@ -70,7 +70,7 @@ export async function pairCommand(deps: CliDeps, options: PairOptions): Promise<
   say(deps, `      ${code}`);
   say(deps);
   say(deps, `  Approve it at ${approveUrl}`);
-  say(deps, "  Or enter it in Scuttle → Settings → Cloud & Account");
+  say(deps, "  Or enter it in Scuttle → Settings → Connect & Account");
   say(deps);
   say(deps, `  Waiting for approval (the code expires in about ${minutes} min). Ctrl-C to cancel.`);
 
@@ -105,7 +105,7 @@ async function waitForApproval(
       if (failures === 1)
         warn(
           deps,
-          `  Cannot reach the cloud right now; retrying (${describeFailure(server, polled)})`,
+          `  Cannot reach Scuttle Connect right now; retrying (${describeFailure(server, polled)})`,
         );
 
       continue;

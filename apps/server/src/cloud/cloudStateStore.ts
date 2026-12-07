@@ -127,7 +127,7 @@ export const makeStateStore = (path: string) => {
       catch: () =>
         new CloudRequestError({
           status: 500,
-          detail: `Scuttle could not save its cloud settings at ${path}. Check that the folder is writable.`,
+          detail: `Scuttle could not save its Scuttle Connect settings at ${path}. Check that the folder is writable.`,
         }),
     });
 

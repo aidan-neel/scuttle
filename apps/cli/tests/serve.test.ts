@@ -137,7 +137,7 @@ describe("scuttle serve", () => {
     expect(h.err()).toContain("no embedded web UI");
   });
 
-  test("never calls Scuttle Cloud", async () => {
+  test("never calls Scuttle Connect", async () => {
     const { h } = await serveUntilStopped([]);
 
     expect(h.calls).toEqual([]);

@@ -24,8 +24,8 @@ function SignedOut() {
     <div className="px-4 py-4">
       <div className="text-body text-fg">Not signed in</div>
       <div className="mt-0.5 text-label text-fg-muted">
-        Sign in to sync settings across devices and link remote machines. Everything else stays
-        local.
+        Sign in to Scuttle Connect to sync settings across devices and link remote machines.
+        Everything else stays local.
       </div>
       <div className="mt-4 max-w-[22rem]">
         <AuthPanel />
@@ -60,7 +60,7 @@ function SignedInRows({ user }: { readonly user: CloudUser }) {
     } catch (error) {
       setFeedback({
         tone: "error",
-        text: describeApiError(error, "Could not delete the cloud account."),
+        text: describeApiError(error, "Could not delete the Scuttle Connect account."),
       });
     }
   };
@@ -79,8 +79,8 @@ function SignedInRows({ user }: { readonly user: CloudUser }) {
         </Button>
       </div>
       <SettingsRow
-        title="Delete cloud account"
-        description="Removes your account and synced data from Scuttle Cloud. Local data stays."
+        title="Delete Scuttle Connect account"
+        description="Removes your account and synced data from Scuttle Connect. Local data stays."
         control={
           <Button variant="destructive" size="sm" onClick={() => setConfirmDelete(true)}>
             Delete account
@@ -91,8 +91,8 @@ function SignedInRows({ user }: { readonly user: CloudUser }) {
       <ConfirmDialog
         open={confirmDelete}
         onOpenChange={setConfirmDelete}
-        title="Delete your cloud account?"
-        description="Scuttle Cloud deletes your user record, synced settings, sign-in sessions, and every linked environment. Linked machines stop reporting in. Threads, code, and settings on this machine stay."
+        title="Delete your Scuttle Connect account?"
+        description="Scuttle Connect deletes your user record, synced settings, sign-in sessions, and every linked environment. Linked machines stop reporting in. Threads, code, and settings on this machine stay."
         confirmLabel="Delete account"
         onConfirm={deleteAccount}
       />

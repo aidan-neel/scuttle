@@ -133,7 +133,7 @@ describe("cloud routes", () => {
           const environments = yield* call("GET", "/api/cloud/environments");
           expect(environments.status).toBe(503);
           expect(environments.body).toEqual({
-            error: `Scuttle Cloud is unreachable at ${CLOUD_URL}.`,
+            error: `Scuttle Connect is unreachable at ${CLOUD_URL}.`,
           });
 
           const start = yield* call("POST", "/api/cloud/signin/start");
@@ -166,7 +166,7 @@ describe("cloud routes", () => {
         const environments = yield* call("GET", "/api/cloud/environments");
         expect(environments).toEqual({
           status: 401,
-          body: { error: "Sign in to Scuttle Cloud first." },
+          body: { error: "Sign in to Scuttle Connect first." },
         });
 
         const status = yield* call("GET", "/api/cloud/status");

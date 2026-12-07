@@ -6,7 +6,7 @@ off.
 
 ## Usage metrics (on by default, opt out in one click)
 
-Scuttle sends usage counts to Scuttle Cloud so we can see which providers and models people use
+Scuttle sends usage counts to Scuttle Connect so we can see which providers and models people use
 and how the app performs. Each event holds only these fields:
 
 | Field                                                                | Example                           | Why                                                                                                        |
@@ -25,7 +25,7 @@ Scuttle **never** sends:
 
 - prompts, replies, thinking, or tool output
 - file names, file paths, file contents, or repository names
-- your name, GitHub handle, email address, or raw Scuttle Cloud account id
+- your name, GitHub handle, email address, or raw Scuttle Connect account id
 - API keys, tokens, or any other secret
 
 The server rejects any event with a field outside the list above. It does not store your IP
@@ -34,10 +34,10 @@ address; it keeps it in memory for at most an hour, only to rate-limit requests.
 ### Hashed account id
 
 When you are signed in, each event also carries `accountHash`: an HMAC-SHA256 of your Scuttle
-Cloud account id, keyed with a secret that only Scuttle Cloud holds. Scuttle Cloud hands this
+Connect account id, keyed with a secret that only Scuttle Connect holds. Scuttle Connect hands this
 hash to your app when you sign in. It lets us count how many accounts were active in the last
 day, week, and month without your name, email, GitHub handle, or raw account id ever entering
-metrics. The hash cannot be reversed without that secret. Scuttle Cloud holds the secret, so it
+metrics. The hash cannot be reversed without that secret. Scuttle Connect holds the secret, so it
 could match a hash to an account; it uses the hashes only to count distinct active accounts and
 never joins them with your account data. Hashes are kept for about 31 days after an account is
 last seen, and they never appear in metric labels. Guests send no `accountHash`.
@@ -46,15 +46,15 @@ last seen, and they never appear in metric labels. Guests send no `accountHash`.
 
 Any one of these turns metrics off at once, with nothing sent afterwards:
 
-- Turn off **Settings → Cloud & Account → Usage metrics**.
+- Turn off **Settings → Connect & Account → Usage metrics**.
 - Set `DO_NOT_TRACK=1` in the environment that starts Scuttle.
 - Set `SCUTTLE_TELEMETRY=0` in the environment that starts Scuttle.
 
-## Scuttle Cloud account (optional, off until you sign in)
+## Scuttle Connect account (optional, off until you sign in)
 
 You can sign in with an email and password, or with GitHub, to sync settings across devices and
 to link remote machines. You can also continue as a guest and sign in later. When you sign in,
-Scuttle Cloud stores:
+Scuttle Connect stores:
 
 - with email sign-in: your email address, the name you entered (if any), and a salted Argon2id
   hash of your password. The password itself is never stored.
@@ -70,15 +70,17 @@ metrics is the hashed account id described above.
 
 ## Deleting your data
 
-- **Remove one machine:** Settings → Cloud & Account → Linked environments → Remove, or run
+- **Remove one machine:** Settings → Connect & Account → Linked environments → Remove, or run
   `scuttle unpair` on that machine.
-- **Delete your account:** Settings → Cloud & Account → Delete cloud account. This deletes your
+- **Delete your account:** Settings → Connect & Account → Delete Scuttle Connect account. This deletes your
   user record, synced settings, sessions, and every linked environment at once.
 
 ## Which server Scuttle talks to
 
-Scuttle uses the official Scuttle Cloud at `https://api.usescuttle.com`. The app has no
-setting to change it. Scuttle Cloud is open source, so you can read exactly what it stores.
+Scuttle uses the official Scuttle Connect service at `https://api.usescuttle.com`. The app has no
+setting to change it. The client code and wire contracts in this repository define everything
+Scuttle sends to it; the Scuttle Connect server code is private, and the sections above describe
+how it stores and handles that data.
 
 ## Contact
 

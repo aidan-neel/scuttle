@@ -30,14 +30,22 @@ describe("paired commands send the machine token only to the paired server", () 
     });
   }
 
-  test("refuses a different SCUTTLE_CLOUD_URL", async () => {
-    const h = makeHarness(heartbeatOk, { env: { SCUTTLE_CLOUD_URL: "https://elsewhere.test" } });
+  test("refuses a different SCUTTLE_CONNECT_URL or SCUTTLE_CLOUD_URL", async () => {
+    const connect = makeHarness(heartbeatOk, {
+      env: { SCUTTLE_CONNECT_URL: "https://elsewhere.test" },
+    });
+    saveCreds(connect);
+    expect(await runCli(["status"], connect.deps)).toBe(2);
+    expect(connect.calls).toEqual([]);
+    expect(connect.err()).toContain("SCUTTLE_CONNECT_URL names https://elsewhere.test");
 
-    saveCreds(h);
-
-    expect(await runCli(["status"], h.deps)).toBe(2);
-    expect(h.calls).toEqual([]);
-    expect(h.err()).toContain("SCUTTLE_CLOUD_URL names https://elsewhere.test");
+    const legacy = makeHarness(heartbeatOk, {
+      env: { SCUTTLE_CLOUD_URL: "https://elsewhere.test" },
+    });
+    saveCreds(legacy);
+    expect(await runCli(["status"], legacy.deps)).toBe(2);
+    expect(legacy.calls).toEqual([]);
+    expect(legacy.err()).toContain("SCUTTLE_CLOUD_URL names https://elsewhere.test");
   });
 
   test("accepts --server naming the paired server with a trailing slash", async () => {
@@ -68,12 +76,18 @@ describe("scuttle pair --server", () => {
     });
   }
 
-  test("refuses a plain http SCUTTLE_CLOUD_URL for a remote host", async () => {
-    const h = makeHarness(heartbeatOk, { env: { SCUTTLE_CLOUD_URL: "http://cloud.example" } });
+  test("refuses a plain http SCUTTLE_CONNECT_URL or SCUTTLE_CLOUD_URL for a remote host", async () => {
+    const connect = makeHarness(heartbeatOk, {
+      env: { SCUTTLE_CONNECT_URL: "http://connect.example" },
+    });
+    expect(await runCli(["pair"], connect.deps)).toBe(2);
+    expect(connect.calls).toEqual([]);
+    expect(connect.err()).toContain("SCUTTLE_CONNECT_URL must be a full https URL");
 
-    expect(await runCli(["pair"], h.deps)).toBe(2);
-    expect(h.calls).toEqual([]);
-    expect(h.err()).toContain("SCUTTLE_CLOUD_URL must be a full https URL");
+    const legacy = makeHarness(heartbeatOk, { env: { SCUTTLE_CLOUD_URL: "http://cloud.example" } });
+    expect(await runCli(["pair"], legacy.deps)).toBe(2);
+    expect(legacy.calls).toEqual([]);
+    expect(legacy.err()).toContain("SCUTTLE_CLOUD_URL must be a full https URL");
   });
 
   for (const server of ["http://localhost:8787", "http://127.0.0.1:8787", "http://[::1]:8787"]) {

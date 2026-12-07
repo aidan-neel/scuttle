@@ -360,11 +360,13 @@ export const SETTINGS_GROUPS: ReadonlyArray<SectionGroup> = [
       },
       {
         id: "cloud",
-        label: "Cloud & Account",
+        label: "Connect & Account",
         description:
-          "Optional Scuttle Cloud account, settings sync, linked machines, and usage metrics.",
+          "Optional Scuttle Connect account, settings sync, linked machines, and usage metrics.",
         icon: CloudIcon,
         keywords: [
+          "connect",
+          "scuttle connect",
           "cloud",
           "account",
           "github",

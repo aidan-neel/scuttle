@@ -30,7 +30,7 @@ export function SignInDialog({
           <div className="space-y-1 pr-6">
             <DialogTitle>Sync your environments</DialogTitle>
             <Dialog.Description className="text-label leading-5 text-fg-muted">
-              Link your machines and keep settings in step.
+              Link your machines and keep settings in step with Scuttle Connect.
             </Dialog.Description>
           </div>
           <AuthPanel holdSuccess emailRef={emailRef} onSignedIn={() => onOpenChange(false)} />

@@ -13,9 +13,20 @@ import { type ApiResult, callApi, callApiEmpty, normalizeServer } from "./http.t
 
 export type PairServer = { kind: "ok"; server: string } | { kind: "invalid"; message: string };
 
+const envServer = (deps: CliDeps) => {
+  const connect = deps.env.SCUTTLE_CONNECT_URL?.trim();
+  if (connect) return { source: "SCUTTLE_CONNECT_URL", value: connect };
+
+  const cloud = deps.env.SCUTTLE_CLOUD_URL?.trim();
+  if (cloud) return { source: "SCUTTLE_CLOUD_URL", value: cloud };
+
+  return null;
+};
+
 export function pairServer(deps: CliDeps, flag: string | undefined): PairServer {
-  const source = flag ? "--server" : "SCUTTLE_CLOUD_URL";
-  const chosen = flag || deps.env.SCUTTLE_CLOUD_URL || DEFAULT_CLOUD_URL;
+  const fromEnv = envServer(deps);
+  const source = flag ? "--server" : (fromEnv?.source ?? "SCUTTLE_CONNECT_URL");
+  const chosen = flag || fromEnv?.value || DEFAULT_CLOUD_URL;
   const server = normalizeServer(chosen);
 
   if (server !== null) return { kind: "ok", server };
@@ -32,7 +43,8 @@ export function serverMismatch(
   flag: string | undefined,
   creds: Creds,
 ): string | null {
-  const requested = flag || deps.env.SCUTTLE_CLOUD_URL;
+  const fromEnv = envServer(deps);
+  const requested = flag || fromEnv?.value;
 
   if (!requested) return null;
 
@@ -40,7 +52,7 @@ export function serverMismatch(
 
   if (wanted !== null && wanted === normalizeServer(creds.server)) return null;
 
-  const source = flag ? "--server" : "SCUTTLE_CLOUD_URL";
+  const source = flag ? "--server" : (fromEnv?.source ?? "SCUTTLE_CONNECT_URL");
 
   return `This machine is paired with ${creds.server}, but ${source} names ${requested}. Its token is only sent to ${creds.server}. Drop ${source}, or run \`scuttle unpair\` and then \`scuttle pair --server ${requested}\`.`;
 }
@@ -77,7 +89,7 @@ export function describeFailure(
   result: Exclude<ApiResult<unknown>, { kind: "ok" }>,
 ): string {
   if (result.kind === "network") {
-    return `cloud unreachable at ${server} (${result.message}). Check the network and the URL, then try again.`;
+    return `Scuttle Connect is unreachable at ${server} (${result.message}). Check the network and the URL, then try again.`;
   }
 
   return `${server} answered ${result.status}: ${result.message}`;

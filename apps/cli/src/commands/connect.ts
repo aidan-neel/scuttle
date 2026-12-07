@@ -41,7 +41,7 @@ export async function connectCommand(
     let waitMs: number;
 
     if (beat.kind === "ok") {
-      if (failures > 0) say(deps, "Reconnected to the cloud.");
+      if (failures > 0) say(deps, "Reconnected to Scuttle Connect.");
 
       if (failures > 0 || lastLocal === null || lastLocal !== localServer) {
         say(deps, `Online. Local Scuttle server ${localServer} at ${localUrl}.`);

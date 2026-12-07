@@ -69,7 +69,7 @@ export const handleCloudApiRequest = (
     const { pathname } = url;
     if (!pathname.startsWith("/api/cloud/")) return null;
     if (!isTrustedOrigin(request.headers.get("origin"), url)) {
-      return jsonError("Scuttle Cloud settings only accept requests from Scuttle itself.", 403);
+      return jsonError("Scuttle Connect settings only accept requests from Scuttle itself.", 403);
     }
 
     const method = request.method.toUpperCase();

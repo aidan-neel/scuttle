@@ -91,9 +91,9 @@ export const layer = (options: CloudSyncServiceOptions = {}) =>
         return session !== undefined && session.issuer === cloudUrl() ? session : null;
       };
 
-      if (config.cloud.urlRejected) {
+      if (config.cloud.urlRejectedBy !== null) {
         yield* Effect.logWarning(
-          `Ignoring SCUTTLE_CLOUD_URL: use a full https URL, or http only for this machine. Using ${config.cloud.url}.`,
+          `Ignoring ${config.cloud.urlRejectedBy}: use a full https URL, or http only for this machine. Using ${config.cloud.url}.`,
         );
       }
 

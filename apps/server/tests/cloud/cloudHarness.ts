@@ -133,7 +133,7 @@ export interface CloudAppOptions {
   readonly dataDir: string;
   readonly fake: ReturnType<typeof makeFakeCloud>;
   readonly cloudUrl?: string;
-  readonly cloudUrlRejected?: boolean;
+  readonly cloudUrlRejectedBy?: "SCUTTLE_CONNECT_URL" | "SCUTTLE_CLOUD_URL" | null;
   readonly telemetryBlockedBy?: "DO_NOT_TRACK" | "SCUTTLE_TELEMETRY" | null;
   readonly enableTelemetry?: boolean;
 }
@@ -155,7 +155,7 @@ export const runCloudApp = (
         seedCwdProject: false,
         cloud: {
           url: options.cloudUrl ?? CLOUD_URL,
-          urlRejected: options.cloudUrlRejected ?? false,
+          urlRejectedBy: options.cloudUrlRejectedBy ?? null,
           telemetryBlockedBy: options.telemetryBlockedBy ?? null,
         },
       },
