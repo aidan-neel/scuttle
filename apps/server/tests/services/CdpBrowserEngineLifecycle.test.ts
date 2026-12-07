@@ -62,22 +62,26 @@ describe("CdpBrowserEngine lifecycle", () => {
   );
 
   test(
-    "does not leak a browser that finishes starting after dispose",
+    "waits for a browser that is still starting before dispose returns",
     async () => {
       const before = new Set(
         NodeFS.readdirSync("/tmp").filter((name) => name.startsWith("scuttle-cdp-")),
       );
       const engine = new CdpBrowserEngine();
-      const opening = engine.newPage({ width: 200, height: 200 });
+      const opening = [
+        engine.newPage({ width: 200, height: 200 }),
+        engine.newPage({ width: 200, height: 200 }),
+      ];
+      const settled = Promise.allSettled(opening);
 
       await engine.dispose();
 
-      expect(opening).rejects.toThrow("shut down");
-      await opening.catch(() => {});
       const leftover = NodeFS.readdirSync("/tmp").filter(
         (name) => name.startsWith(`scuttle-cdp-${process.pid}-`) && !before.has(name),
       );
       expect(leftover).toEqual([]);
+      expect(engine.browserPid).toBeNull();
+      expect((await settled).map((result) => result.status)).toEqual(["rejected", "rejected"]);
     },
     CHROMIUM_TEST_TIMEOUT_MS,
   );

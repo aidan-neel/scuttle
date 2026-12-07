@@ -43,6 +43,7 @@ const configurePragmas = (db: Database, isMemory: boolean) => {
 export const closeDatabase = (db: Database, isMemory: boolean): void => {
   if (!isMemory) {
     try {
+      db.run("PRAGMA busy_timeout = 0;");
       db.run("PRAGMA wal_checkpoint(TRUNCATE);");
     } catch {}
   }

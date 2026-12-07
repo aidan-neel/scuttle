@@ -8,6 +8,7 @@ import {
   reapOrphanedChromium,
 } from "../../src/services/browser/chromiumProcess.ts";
 
+const UID = 1000;
 const tempDirs: string[] = [];
 
 afterEach(() => {
@@ -22,19 +23,23 @@ const makeTempDir = (prefix: string) => {
   return dir;
 };
 
-const browser = (
-  pid: number,
-  ppid: number,
-  profile: string,
-  extra: string[] = [],
-): ProcessEntry => ({
+const entry = (pid: number, ppid: number, comm: string, args: string[], startTime = 500) => ({
   pid,
   ppid,
-  comm: "chrome",
-  args: ["/opt/chrome", `--user-data-dir=/tmp/${profile}`, ...extra],
+  uid: UID,
+  startTime,
+  comm,
+  args,
 });
 
-const server = (pid: number, comm = "bun"): ProcessEntry => ({ pid, ppid: 1, comm, args: [comm] });
+const browser = (pid: number, ppid: number, profile: string, extra: string[] = []): ProcessEntry =>
+  entry(pid, ppid, "chrome", ["/opt/chrome", `--user-data-dir=/tmp/${profile}`, ...extra]);
+
+const server = (pid: number, comm = "bun", startTime = 100): ProcessEntry =>
+  entry(pid, 1, comm, [comm], startTime);
+
+const rootPids = (table: ReadonlyArray<ProcessEntry>) =>
+  findOrphanedBrowserTrees(table, UID).map((tree) => tree.processes[0]?.pid);
 
 const deadPid = async () => {
   const child = Bun.spawn([process.execPath, "-e", "0"]);
@@ -43,22 +48,40 @@ const deadPid = async () => {
 };
 
 describe("findOrphanedBrowserTrees", () => {
-  test("keeps a browser whose launching server is still its parent", () => {
+  test("keeps a browser whose launching server is still running", () => {
     const table = [server(100), browser(200, 100, "scuttle-cdp-100-0123abcd")];
 
-    expect(findOrphanedBrowserTrees(table)).toEqual([]);
+    expect(findOrphanedBrowserTrees(table, UID)).toEqual([]);
   });
 
   test("reaps the whole tree of a browser whose server died", () => {
     const table = [
       browser(200, 1, "scuttle-cdp-100-0123abcd"),
-      { pid: 201, ppid: 200, comm: "chrome", args: ["/opt/chrome", "--type=zygote"] },
-      { pid: 202, ppid: 201, comm: "chrome", args: ["/opt/chrome", "--type=renderer"] },
+      entry(201, 200, "chrome", ["/opt/chrome", "--type=zygote"], 501),
+      entry(202, 201, "chrome", ["/opt/chrome", "--type=renderer"], 502),
     ];
 
-    expect(findOrphanedBrowserTrees(table)).toEqual([
-      { profileDir: "/tmp/scuttle-cdp-100-0123abcd", pids: [200, 201, 202] },
+    expect(findOrphanedBrowserTrees(table, UID)).toEqual([
+      {
+        profileDir: "/tmp/scuttle-cdp-100-0123abcd",
+        processes: [
+          { pid: 200, startTime: 500 },
+          { pid: 201, startTime: 501 },
+          { pid: 202, startTime: 502 },
+        ],
+      },
     ]);
+  });
+
+  test("treats a browser as orphaned when its owner pid now belongs to another process", () => {
+    const table = [
+      server(100, "bun", 900),
+      server(101, "python3"),
+      browser(200, 1, "scuttle-cdp-100-0123abcd"),
+      browser(300, 1, "scuttle-cdp-101-89abcdef"),
+    ];
+
+    expect(rootPids(table)).toEqual([200, 300]);
   });
 
   test("judges profiles from older builds by their parent process", () => {
@@ -70,62 +93,73 @@ describe("findOrphanedBrowserTrees", () => {
       browser(500, 999, "scuttle-cdp-deadbeef"),
     ];
 
-    expect(findOrphanedBrowserTrees(table).map((tree) => tree.pids[0])).toEqual([400, 500]);
+    expect(rootPids(table)).toEqual([400, 500]);
   });
 
   test("reads the space-joined command line Chromium rewrites and reaps its crash handler", () => {
+    const profile = "/tmp/scuttle-cdp-100-0123abcd";
     const table = [
-      {
-        pid: 200,
-        ppid: 1,
-        comm: "chrome",
-        args: [
-          "/opt/chrome --headless=new --user-data-dir=/tmp/scuttle-cdp-100-0123abcd --no-first-run",
-        ],
-      },
-      {
-        pid: 300,
-        ppid: 1,
-        comm: "chrome_crashpad",
-        args: ["/opt/chrome_crashpad_handler", "--database=/tmp/scuttle-cdp-100-0123abcd/Crashpad"],
-      },
-      {
-        pid: 201,
-        ppid: 200,
-        comm: "chrome",
-        args: ["/opt/chrome --type=zygote --user-data-dir=/tmp/scuttle-cdp-100-0123abcd"],
-      },
+      entry(200, 1, "chrome", [
+        `/opt/chrome --headless=new --user-data-dir=${profile} --no-first-run`,
+      ]),
+      entry(300, 1, "chrome_crashpad", [
+        "/opt/chrome_crashpad_handler",
+        `--database=${profile}/Crashpad`,
+      ]),
+      entry(201, 200, "chrome", [`/opt/chrome --type=zygote --user-data-dir=${profile}`]),
     ];
 
-    expect(findOrphanedBrowserTrees(table)).toEqual([
-      { profileDir: "/tmp/scuttle-cdp-100-0123abcd", pids: [200, 201, 300] },
+    expect(findOrphanedBrowserTrees(table, UID)[0]?.processes.map(({ pid }) => pid)).toEqual([
+      200, 201, 300,
     ]);
   });
 
-  test("ignores Chromium processes that Scuttle did not start", () => {
+  test("never reaps processes that only mention a Scuttle profile", () => {
+    const profile = "/tmp/scuttle-cdp-100-0123abcd";
     const table = [
-      browser(200, 1, "some-other-profile"),
-      browser(201, 1, "scuttle-cdp-1-0123abcd", ["--type=gpu-process"]),
+      browser(200, 1, "scuttle-cdp-100-0123abcd"),
+      entry(300, 1, "tar", ["tar", "-czf", "backup.tgz", profile]),
+      entry(301, 1, "chrome", ["/opt/chrome", `--user-data-dir=${profile}-backup`]),
+      entry(302, 1, "node", ["node", `--user-data-dir=/tmp/scuttle-cdp-7-0123abcd`]),
     ];
 
-    expect(findOrphanedBrowserTrees(table)).toEqual([]);
+    expect(findOrphanedBrowserTrees(table, UID)[0]?.processes.map(({ pid }) => pid)).toEqual([200]);
+  });
+
+  test("ignores browsers Scuttle did not start or that another user owns", () => {
+    const table = [
+      browser(200, 1, "some-other-profile"),
+      browser(201, 1, "scuttle-cdp-backup"),
+      browser(202, 1, "scuttle-cdp-1-0123abcd", ["--type=gpu-process"]),
+      { ...browser(203, 1, "scuttle-cdp-1-89abcdef"), uid: UID + 1 },
+    ];
+
+    expect(findOrphanedBrowserTrees(table, UID)).toEqual([]);
   });
 });
 
 describe("reapOrphanedChromium", () => {
-  test("removes stale profiles from dead servers and keeps live ones", async () => {
+  test("removes only stale Scuttle profile directories this user owns", async () => {
     const procRoot = makeTempDir("scuttle-fake-proc-");
     const profileRoot = makeTempDir("scuttle-profiles-");
-    const stale = `scuttle-cdp-${await deadPid()}-0123abcd`;
+    const outside = makeTempDir("scuttle-outside-");
+    const dead = await deadPid();
+    const stale = `scuttle-cdp-${dead}-0123abcd`;
+    const link = `scuttle-cdp-${dead}-feedface`;
+    const file = `scuttle-cdp-${dead}-cafebabe`;
     const live = `scuttle-cdp-${process.pid}-89abcdef`;
+    const kept = [live, link, file, "scuttle-cdp-backup", "unrelated"];
 
-    for (const name of [stale, live, "scuttle-cdp-legacy00", "unrelated"]) {
+    for (const name of [stale, "scuttle-cdp-0badf00d", live, "scuttle-cdp-backup", "unrelated"]) {
       NodeFS.mkdirSync(NodePath.join(profileRoot, name));
     }
+    NodeFS.symlinkSync(outside, NodePath.join(profileRoot, link));
+    NodeFS.writeFileSync(NodePath.join(profileRoot, file), "");
 
     const result = reapOrphanedChromium({ procRoot, profileRoot });
 
     expect(result).toEqual({ killed: 0, removedProfiles: 2 });
-    expect(NodeFS.readdirSync(profileRoot).sort()).toEqual([live, "unrelated"]);
+    expect(NodeFS.readdirSync(profileRoot).sort()).toEqual(kept.sort());
+    expect(NodeFS.existsSync(outside)).toBe(true);
   });
 });

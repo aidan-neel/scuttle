@@ -28,7 +28,7 @@ process.stdout.write(
 );
 await Effect.runPromise(Effect.logInfo(`Scuttle server listening at ${handle.url}`));
 
-const SHUTDOWN_DEADLINE_MS = 8_000;
+const SHUTDOWN_DEADLINE_MS = 4_000;
 let shuttingDown = false;
 const shutdown = async () => {
   if (shuttingDown) return;

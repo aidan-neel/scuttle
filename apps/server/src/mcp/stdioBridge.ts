@@ -10,7 +10,7 @@ interface StdioBridgeOptions {
   readonly drainTimeoutMs?: number;
 }
 
-const EOF_DRAIN_TIMEOUT_MS = 10_000;
+const EOF_DRAIN_TIMEOUT_MS = 30_000;
 const SESSION_CLOSE_TIMEOUT_MS = 2_000;
 
 const isObject = (value: unknown): value is object =>

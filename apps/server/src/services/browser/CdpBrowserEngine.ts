@@ -110,6 +110,7 @@ const COMPUTED_STYLE_KEYS = [
 ];
 
 export const CHROMIUM_IDLE_TIMEOUT_MS = 3 * 60_000;
+const PAGE_CLOSE_TIMEOUT_MS = 2_000;
 
 export class CdpBrowserEngine {
   private running: RunningBrowser | null = null;
@@ -135,23 +136,15 @@ export class CdpBrowserEngine {
     return this.running?.proc.pid ?? null;
   }
 
-  private async ensureBrowser(): Promise<RunningBrowser> {
-    if (this.disposed) throw new Error("The browser engine has shut down.");
-    if (this.running) return this.running;
-    if (this.starting) return this.starting;
-    this.starting = this.launchBrowser();
-    try {
-      const browser = await this.starting;
-      if (this.disposed) {
-        await stopBrowser(browser);
-        throw new Error("The browser engine shut down while Chromium was starting.");
-      }
-      this.running = browser;
-      process.once("exit", this.killOnExit);
-      return browser;
-    } finally {
+  private ensureBrowser(): Promise<RunningBrowser> {
+    if (this.disposed) return Promise.reject(new Error("The browser engine has shut down."));
+    if (this.running) return Promise.resolve(this.running);
+
+    this.starting ??= this.startBrowser().finally(() => {
       this.starting = null;
-    }
+    });
+
+    return this.starting;
   }
 
   private pageOpened(): void {
@@ -178,13 +171,21 @@ export class CdpBrowserEngine {
     await stopBrowser(running);
   }
 
-  private async launchBrowser(): Promise<RunningBrowser> {
+  private async startBrowser(): Promise<RunningBrowser> {
     const browser = await launchChromium(this.extraArgs);
+    if (this.disposed) {
+      await stopBrowser(browser);
+      throw new Error("The browser engine shut down while Chromium was starting.");
+    }
+
     void browser.proc.exited.then(() => {
       if (this.running?.proc !== browser.proc) return;
       this.running = null;
       process.off("exit", this.killOnExit);
     });
+    this.running = browser;
+    process.once("exit", this.killOnExit);
+
     return browser;
   }
 
@@ -313,9 +314,13 @@ export class CdpBrowserEngine {
       closed = true;
       cdp.close();
       try {
-        await fetch(`${browser.httpBase}/json/close/${target.id}`);
-      } catch {}
-      this.pageClosed();
+        await fetch(`${browser.httpBase}/json/close/${target.id}`, {
+          signal: AbortSignal.timeout(PAGE_CLOSE_TIMEOUT_MS),
+        });
+      } catch {
+      } finally {
+        this.pageClosed();
+      }
     };
 
     return {
@@ -422,6 +427,7 @@ export class CdpBrowserEngine {
     this.disposed = true;
     if (this.idleTimer !== null) clearTimeout(this.idleTimer);
     this.idleTimer = null;
+    await this.starting?.catch(() => {});
     await this.closeBrowser();
   }
 }

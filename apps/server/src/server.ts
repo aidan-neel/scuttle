@@ -473,11 +473,9 @@ export const startScuttleServer = async (
       unsubscribeBus();
       clients.clear();
       await server.stop(true);
-      try {
-        await browserEngine.dispose();
-      } finally {
-        await runtime.dispose();
-      }
+      const results = await Promise.allSettled([browserEngine.dispose(), runtime.dispose()]);
+      const failure = results.find((result) => result.status === "rejected");
+      if (failure !== undefined) throw failure.reason;
     },
   };
 };
