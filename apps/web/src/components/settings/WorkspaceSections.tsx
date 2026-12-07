@@ -22,6 +22,7 @@ import { ActiveTurnDispatchRow } from "./ActiveTurnDispatchRow.tsx";
 import { DictationShortcutGroup } from "./DictationShortcutGroup.tsx";
 import { FontSettingsGroup } from "./FontSettingsGroup.tsx";
 import {
+  type BackdropStyle,
   type EnterBehavior,
   readPreferences,
   usePreferences,
@@ -29,6 +30,11 @@ import {
 } from "./preferences.ts";
 import { Kbd, PickerRow, SettingsGroup, SettingsRow, SwitchRow } from "./primitives.tsx";
 import { settingsGroupAnchor } from "./sections.ts";
+
+const BACKDROP_STYLE_OPTIONS: ReadonlyArray<PickerOption<BackdropStyle>> = [
+  { value: "dither", label: "Dither" },
+  { value: "glyph", label: "Glyph art" },
+];
 
 const ENTER_OPTIONS: ReadonlyArray<PickerOption<EnterBehavior>> = [
   { value: "enter", label: "Enter sends" },
@@ -222,7 +228,7 @@ function ThemeCard({
 }
 
 export function AppearanceSection() {
-  const { theme, ditherBackground } = usePreferences();
+  const { theme, ditherBackground, backdropStyle } = usePreferences();
   const reducedMotion = usePrefersReducedMotion();
 
   useEffect(() => () => applyTheme(readPreferences().theme), []);
@@ -256,9 +262,21 @@ export function AppearanceSection() {
       <SettingsGroup title="Background" anchor={settingsGroupAnchor("appearance", "background")}>
         <SwitchRow
           title="Home backdrop"
-          description="Show glyph art or a dithered scene behind the home screen. When off, dithered accents hold still."
+          description="Show a pattern behind the home screen. When off, dithered accents hold still."
           checked={ditherBackground}
           onCheckedChange={(checked) => writePreference("ditherBackground", checked)}
+        />
+        <PickerRow
+          title="Backdrop style"
+          description={
+            backdropStyle === "dither"
+              ? "Soft ripples in a fine ordered dither."
+              : "A different glyph-art scene on each visit."
+          }
+          value={backdropStyle}
+          options={BACKDROP_STYLE_OPTIONS}
+          disabled={!ditherBackground}
+          onValueChange={(value) => writePreference("backdropStyle", value)}
         />
       </SettingsGroup>
       <SettingsGroup title="Motion" anchor={settingsGroupAnchor("appearance", "motion")}>

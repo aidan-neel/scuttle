@@ -1,42 +1,36 @@
-import { calmUniforms, HOME_CALM, INK_DENSITY } from "@/components/backdrop/fields/kit";
-import type { DitherPreset } from "@/components/backdrop/fields/kit";
+import { CAUSTIC_RIPPLES } from "@/components/backdrop/ripples";
 import { useTheme } from "@/components/settings/preferences.ts";
 import { DitherShader } from "@/lib/dither/shader";
 
-const STILL_STEPS = 16;
-const STILL_STEP_SECONDS = 3;
+const { stillMoments } = CAUSTIC_RIPPLES;
 
-export const presetStillTime = (preset: DitherPreset, seed: number): number =>
-  preset.stillTime + (Math.abs(Math.trunc(seed)) % STILL_STEPS) * STILL_STEP_SECONDS;
+export const ripplesStillTime = (seed: number): number =>
+  stillMoments[Math.abs(Math.trunc(seed)) % stillMoments.length] ?? stillMoments[0];
 
 export function DitherBackdrop({
-  preset,
   seed,
   className,
 }: {
-  readonly preset: DitherPreset;
   readonly seed: number;
   readonly className?: string;
 }) {
-  const { appearance } = useTheme();
+  const { ditherPalette } = useTheme();
 
   return (
-    <DitherShader
-      className={className}
-      data-backdrop={`${preset.id}.dither`}
-      data-backdrop-mode="dither"
-      field={preset.field}
-      {...(preset.colorField === undefined ? {} : { colorField: preset.colorField })}
-      palette={preset.inks[appearance]}
-      matrix={preset.matrix}
-      cell={preset.cell}
-      uniforms={{
-        ...preset.uniforms,
-        ...calmUniforms(HOME_CALM, preset.cell, INK_DENSITY[appearance]),
-      }}
-      animate={false}
-      stillTime={presetStillTime(preset, seed)}
-      fallback={null}
-    />
+    <div className="absolute inset-0 opacity-55 transition-opacity duration-300 ease-out group-has-[form:focus-within]/home:opacity-70">
+      <DitherShader
+        className={className}
+        data-backdrop={CAUSTIC_RIPPLES.id}
+        data-backdrop-mode="dither"
+        field={CAUSTIC_RIPPLES.field}
+        palette={ditherPalette}
+        matrix={CAUSTIC_RIPPLES.matrix}
+        cell={CAUSTIC_RIPPLES.cell}
+        uniforms={CAUSTIC_RIPPLES.uniforms}
+        animate={false}
+        stillTime={ripplesStillTime(seed)}
+        fallback={null}
+      />
+    </div>
   );
 }

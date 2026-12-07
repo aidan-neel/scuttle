@@ -38,7 +38,7 @@ describe("backdrop blending", () => {
     expect(alphas(BACKDROP_TOP_FEATHER)[0]).toBeLessThan(0.5);
   });
 
-  test("the Home backdrop masks glyph art with both feathers and leaves dithers to their field", () => {
+  test("the Home backdrop masks glyph art with both feathers and leaves the dither to its field", () => {
     const backdrop = readFileSync(
       new URL("../../../src/components/backdrop/HomeBackdrop.tsx", import.meta.url),
       "utf8",
@@ -48,22 +48,13 @@ describe("backdrop blending", () => {
     expect(backdrop).toContain("maskImage: BACKDROP_EDGE_FEATHER");
   });
 
-  test("glyph backdrops render softened and dithered ones at full strength", () => {
-    const random = Math.random;
-    const markups = [0, 0.1].map((value) => {
-      Math.random = () => value;
-      try {
-        return renderToStaticMarkup(<HomeBackdrop />);
-      } finally {
-        Math.random = random;
-      }
-    });
-    const modes = markups.map((markup) => markup.match(/data-backdrop-mode="(glyph|dither)"/)?.[1]);
+  test("the default Home backdrop is the dither, softened and brighter while composing", () => {
+    const markup = renderToStaticMarkup(<HomeBackdrop />);
 
-    expect(new Set(modes)).toEqual(new Set(["glyph", "dither"]));
-    for (const [index, markup] of markups.entries()) {
-      expect(markup.includes(`opacity:${GLYPH_BACKDROP_STRENGTH}`)).toBe(modes[index] === "glyph");
-    }
+    expect(markup).toContain('data-backdrop-mode="dither"');
+    expect(markup).not.toContain(`opacity:${GLYPH_BACKDROP_STRENGTH}`);
+    expect(markup).toContain("opacity-55");
+    expect(markup).toContain("group-has-[form:focus-within]/home:opacity-70");
   });
 
   test("dither accents multiply their caller's opacity by the accent strength", () => {
