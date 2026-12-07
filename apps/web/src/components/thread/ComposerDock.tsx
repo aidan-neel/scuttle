@@ -29,7 +29,7 @@ export function ComposerDock({ children }: { readonly children: ReactNode }) {
   }, []);
 
   return (
-    <div ref={ref} className="composer-dock shrink-0 px-4 pt-0 pb-6">
+    <div ref={ref} className="composer-dock shrink-0 px-4 pt-0 pb-4">
       <div className="mx-auto w-full max-w-composer space-y-2">{children}</div>
     </div>
   );

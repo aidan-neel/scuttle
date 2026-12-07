@@ -346,6 +346,7 @@ function ThreadView({
             ref={composerRef}
             id={threadComposerId(thread.id)}
             draftKey={threadDraftKey(thread.id)}
+            compact
             question={
               pendingQuestion && {
                 approval: pendingQuestion,
