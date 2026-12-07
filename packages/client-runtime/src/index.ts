@@ -8,3 +8,4 @@ export * from "./wsClient.ts";
 export * from "./speechApi.ts";
 export * from "./speechStream.ts";
 export * from "./cloudApi.ts";
+export * from "./providerAuthApi.ts";
