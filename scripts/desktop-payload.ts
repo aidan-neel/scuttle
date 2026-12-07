@@ -1,4 +1,3 @@
-import desktopPackage from "../apps/desktop/package.json" with { type: "json" };
 import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
@@ -58,25 +57,24 @@ const recreateDir = (dir: string) => {
   NodeFS.mkdirSync(dir, { recursive: true });
 };
 
-export const bundleEmbeddedServer = async (
-  outDir: string,
+export const bundleDesktopMainEntry = async (
+  entry: string,
+  outfile: string,
   run: RunCommand = runChecked,
 ): Promise<void> => {
-  log("Bundling @scuttle/server for desktop...");
-  recreateDir(outDir);
-  await bundleServerEntry("server.ts", NodePath.join(outDir, "server.mjs"), run);
-  NodeFS.writeFileSync(
-    NodePath.join(outDir, "package.json"),
-    JSON.stringify(
-      {
-        name: "@scuttle/server",
-        version: desktopPackage.version,
-        type: "module",
-        exports: { "./server": "./server.mjs" },
-      },
-      null,
-      2,
-    ),
+  log(`Bundling @scuttle/desktop ${entry}...`);
+  await run(
+    [
+      "bun",
+      "build",
+      `apps/desktop/src/bun/${entry}`,
+      "--target=bun",
+      "--format=esm",
+      "--external=electrobun",
+      "--external=electrobun/*",
+      `--outfile=${outfile}`,
+    ],
+    { cwd: REPO_ROOT },
   );
 };
 
