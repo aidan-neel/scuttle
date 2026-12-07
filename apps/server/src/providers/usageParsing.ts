@@ -152,33 +152,25 @@ export const parseClaudeModelCosts = (
   return costs.length > 0 ? costs : undefined;
 };
 
-export const parseCodexTokenUsage = (params: Record<string, unknown>): TurnUsage | undefined => {
-  const tokenUsage = isObject(params.tokenUsage) ? params.tokenUsage : params;
-  const last = isObject(tokenUsage.last)
-    ? tokenUsage.last
-    : isObject(params.last)
-      ? params.last
-      : undefined;
-  if (!last) return undefined;
-
-  const rawInput = asNonNegNumber(last.inputTokens) ?? asNonNegNumber(last.input_tokens);
-  const outputTokens = asNonNegNumber(last.outputTokens) ?? asNonNegNumber(last.output_tokens);
+const parseCodexBreakdown = (
+  breakdown: Record<string, unknown>,
+  contextWindowTokens: number | undefined,
+): TurnUsage | undefined => {
+  const rawInput = asNonNegNumber(breakdown.inputTokens) ?? asNonNegNumber(breakdown.input_tokens);
+  const outputTokens =
+    asNonNegNumber(breakdown.outputTokens) ?? asNonNegNumber(breakdown.output_tokens);
   if (rawInput === undefined && outputTokens === undefined) return undefined;
 
   const cacheReadTokens =
-    asNonNegNumber(last.cachedInputTokens) ??
-    asNonNegNumber(last.cached_input_tokens) ??
-    asNonNegNumber(last.cacheReadTokens);
+    asNonNegNumber(breakdown.cachedInputTokens) ??
+    asNonNegNumber(breakdown.cached_input_tokens) ??
+    asNonNegNumber(breakdown.cacheReadTokens);
   const cacheCreationTokens =
-    asNonNegNumber(last.cacheWriteInputTokens) ??
-    asNonNegNumber(last.cache_write_input_tokens) ??
-    asNonNegNumber(last.cacheCreationTokens);
-  const totalTokens = asNonNegNumber(last.totalTokens) ?? asNonNegNumber(last.total_tokens);
-  const contextWindowTokens =
-    asPositiveNumber(tokenUsage.modelContextWindow) ??
-    asPositiveNumber(params.modelContextWindow) ??
-    asPositiveNumber(tokenUsage.contextWindowTokens) ??
-    asPositiveNumber(params.contextWindowTokens);
+    asNonNegNumber(breakdown.cacheWriteInputTokens) ??
+    asNonNegNumber(breakdown.cache_write_input_tokens) ??
+    asNonNegNumber(breakdown.cacheCreationTokens);
+  const totalTokens =
+    asNonNegNumber(breakdown.totalTokens) ?? asNonNegNumber(breakdown.total_tokens);
 
   const isDisjoint =
     totalTokens !== undefined &&
@@ -202,6 +194,45 @@ export const parseCodexTokenUsage = (params: Record<string, unknown>): TurnUsage
     contextWindowTokens,
   });
 };
+
+const codexTokenUsageOf = (params: Record<string, unknown>) =>
+  isObject(params.tokenUsage) ? params.tokenUsage : params;
+
+/** The latest model call, which is what the context window holds now. */
+export const parseCodexTokenUsage = (params: Record<string, unknown>): TurnUsage | undefined => {
+  const tokenUsage = codexTokenUsageOf(params);
+  const last = isObject(tokenUsage.last)
+    ? tokenUsage.last
+    : isObject(params.last)
+      ? params.last
+      : undefined;
+  if (!last) return undefined;
+
+  const contextWindowTokens =
+    asPositiveNumber(tokenUsage.modelContextWindow) ??
+    asPositiveNumber(params.modelContextWindow) ??
+    asPositiveNumber(tokenUsage.contextWindowTokens) ??
+    asPositiveNumber(params.contextWindowTokens);
+  return parseCodexBreakdown(last, contextWindowTokens);
+};
+
+/** Every call the Codex thread has billed so far. */
+export const parseCodexTokenTotal = (params: Record<string, unknown>): TurnUsage | undefined => {
+  const total = codexTokenUsageOf(params).total;
+  return isObject(total) ? parseCodexBreakdown(total, undefined) : undefined;
+};
+
+export const subtractTurnUsage = (total: TurnUsage, earlier: TurnUsage): TurnUsage =>
+  toTurnUsage({
+    inputTokens: Math.max(0, total.inputTokens - earlier.inputTokens),
+    outputTokens: Math.max(0, total.outputTokens - earlier.outputTokens),
+    cacheReadTokens: Math.max(0, (total.cacheReadTokens ?? 0) - (earlier.cacheReadTokens ?? 0)),
+    cacheCreationTokens: Math.max(
+      0,
+      (total.cacheCreationTokens ?? 0) - (earlier.cacheCreationTokens ?? 0),
+    ),
+    contextWindowTokens: undefined,
+  });
 
 export const parseAcpUsage = (promptRes: Record<string, unknown>): TurnUsage | undefined => {
   const u = isObject(promptRes.usage) ? promptRes.usage : undefined;

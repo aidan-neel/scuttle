@@ -155,8 +155,7 @@ rl.on("line", (line) => {
       config,
       cwd: dir,
       prompt: "raw user message",
-      systemPromptAppend: "resumed context",
-      freshSystemPromptAppend: "fresh full context",
+      systemPromptAppend: "static context",
       model: "default",
       runtimeMode: "auto",
       interactionMode: "default",
@@ -179,11 +178,9 @@ rl.on("line", (line) => {
     ]);
     expect(turnCalls[1]?.params).toEqual({ methodId: "gemini-api-key" });
     expect(turnCalls[2]?.params._meta).toEqual({
-      antigravity: { systemPrompt: { append: "resumed context" } },
+      antigravity: { systemPrompt: { append: "static context" } },
     });
-    expect(turnCalls[4]?.params._meta).toEqual({
-      antigravity: { systemPrompt: { append: "fresh full context" } },
-    });
+    expect(turnCalls[4]?.params._meta).toEqual(turnCalls[2]?.params._meta);
     expect(turnCalls[5]?.params.prompt).toEqual([{ type: "text", text: "raw user message" }]);
   });
 
@@ -242,7 +239,10 @@ rl.on("line", (line) => {
       apiBaseUrl: "http://127.0.0.1:4310",
       providerKind: "antigravity",
     });
-    expect(agyWrapped.prompt).toBe("fix the build");
+    expect(agyWrapped.prompt).toEndWith("\n\nfix the build");
+    expect(agyWrapped.prompt).toContain("<scuttle_checkout>");
+    expect(agyWrapped.prompt).toContain("<scuttle_pinned_invariants>");
+    expect(agyWrapped.systemPromptAppend).not.toContain("<scuttle_checkout>");
     expect(agyWrapped.systemPromptAppend).toContain("<scuttle_agent_context>");
     expect(agyWrapped.systemPromptAppend).toContain("Stay focused.");
     expect(agyWrapped.systemPromptAppend).not.toContain("Scuttle Agent REST Bridge");

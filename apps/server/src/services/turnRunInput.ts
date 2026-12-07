@@ -20,7 +20,6 @@ export const buildHarnessTurnInput = (input: {
     prompt: input.prompt,
     freshSessionPrompt: launchOptions?.freshSessionPrompt || undefined,
     systemPromptAppend: launchOptions?.systemPromptAppend,
-    freshSystemPromptAppend: launchOptions?.freshSystemPromptAppend || undefined,
     model: thread.modelSelection.model,
     effort: thread.modelSelection.effort,
     runtimeMode: thread.runtimeMode,

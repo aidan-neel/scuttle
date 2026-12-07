@@ -191,7 +191,6 @@ const stageThreadTurn = (input: {
     launchTurnExecution(runnerDeps, thread, turn, fullPrompt, providerConfig, extraEnv, {
       freshSessionPrompt,
       systemPromptAppend: wrapped.systemPromptAppend,
-      freshSystemPromptAppend: wrapped.freshSystemPromptAppend,
       resolvedAttachments: attachments.images,
       mcpServer,
       externalMcpServers,

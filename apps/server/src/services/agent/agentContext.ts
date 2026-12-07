@@ -102,14 +102,21 @@ const selectPinnedMemories = (db: Database, agentId: string): ReadonlyArray<Agen
     .filter((m) => m.pinned)
     .slice(0, 6);
 
-const buildStableContextWithIds = (input: {
+const formatPinnedInvariants = (pinned: ReadonlyArray<AgentMemory>): string =>
+  pinned.length > 0 ? pinned.map(formatMemoryLine).join("\n") : "(none yet)";
+
+/**
+ * `pinned: null` leaves pinned memories out, for a system prompt that must stay byte-identical
+ * across a session; they then travel in the turn message instead.
+ */
+const buildStableContext = (input: {
   readonly db: Database;
   readonly agent: Agent;
   readonly apiBaseUrl: string;
-  readonly includeRestBridge?: boolean;
-}): { readonly text: string; readonly memoryIds: ReadonlyArray<string> } => {
-  const { db, agent, apiBaseUrl, includeRestBridge = true } = input;
-  const pinnedMemories = selectPinnedMemories(db, agent.id);
+  readonly pinned: ReadonlyArray<AgentMemory> | null;
+  readonly includeRestBridge: boolean;
+}): string => {
+  const { db, agent, apiBaseUrl, pinned, includeRestBridge } = input;
   const skillsEnabled = readSkillSettings(db).enabled;
   const resolvedTiers = resolveEffectiveModelTiers(readScopedModelTierConfigs(db), {
     projectId: agent.projectId,
@@ -117,7 +124,7 @@ const buildStableContextWithIds = (input: {
   });
   const agentBase = `${apiBaseUrl}/api/agents/${agent.id}`;
   const keyPrefix = workKeyPrefix(db, agent.projectId, agent.projectName);
-  const text = [
+  return [
     "<scuttle_agent_context>",
     `Agent: ${agent.name} (${agent.id})`,
     `Project: ${agent.projectName} (${agent.projectPath})`,
@@ -134,9 +141,7 @@ const buildStableContextWithIds = (input: {
     "",
     "Model Stack (Agent -> Project -> Global -> astack models.md):",
     formatModelStack(agent, resolvedTiers),
-    "",
-    "Pinned Invariants:",
-    pinnedMemories.length > 0 ? pinnedMemories.map(formatMemoryLine).join("\n") : "(none yet)",
+    ...(pinned === null ? [] : ["", "Pinned Invariants:", formatPinnedInvariants(pinned)]),
     ...(includeRestBridge
       ? [
           "",
@@ -156,14 +161,25 @@ const buildStableContextWithIds = (input: {
       : []),
     "</scuttle_agent_context>",
   ].join("\n");
-  return { text, memoryIds: pinnedMemories.map((m) => m.id) };
 };
 
 export const buildAgentStableContext = (input: {
   readonly db: Database;
   readonly agent: Agent;
   readonly apiBaseUrl: string;
-}): string => buildStableContextWithIds(input).text;
+}): string =>
+  buildStableContext({
+    ...input,
+    pinned: selectPinnedMemories(input.db, input.agent.id),
+    includeRestBridge: true,
+  });
+
+const formatPinnedContext = (pinned: ReadonlyArray<AgentMemory>): string =>
+  [
+    "<scuttle_pinned_invariants>",
+    formatPinnedInvariants(pinned),
+    "</scuttle_pinned_invariants>",
+  ].join("\n");
 
 const formatSettledDelegation = (db: Database, d: AgentDelegation): string => {
   const entry = `- [${d.status}] ${formatDelegationMention(d)} (delegation ${d.id})${d.prUrl ? ` PR ${formatPrLink(d.prUrl)}` : ""}${d.resultSummary ? `: ${truncate(d.resultSummary, 240)}` : ""}`;
@@ -275,39 +291,26 @@ const formatSessionHandoff = (activeSummary: string): string =>
 interface WrappedThreadPrompt {
   readonly prompt: string;
   readonly freshSessionPrompt?: string;
+  /** Byte-identical on every turn of a session, so the provider's prefix cache survives. */
   readonly systemPromptAppend?: string;
-  readonly freshSystemPromptAppend?: string;
   readonly agentId?: string;
   readonly delegationId?: string;
   readonly pendingEffects: PendingContextEffects;
 }
 
 const packSections = (
-  useSystemAppend: boolean,
+  systemAppend: string,
   contextSections: ReadonlyArray<string>,
   freshContextSections: ReadonlyArray<string>,
   userPrompt: string,
   isResumedSession: boolean,
-): Pick<
-  WrappedThreadPrompt,
-  "prompt" | "freshSessionPrompt" | "systemPromptAppend" | "freshSystemPromptAppend"
-> => {
-  if (useSystemAppend) {
-    const append = contextSections.join("\n\n");
-    const freshAppend = isResumedSession ? freshContextSections.join("\n\n") : "";
-    return {
-      prompt: userPrompt,
-      ...(append.length > 0 ? { systemPromptAppend: append } : {}),
-      ...(freshAppend.length > 0 ? { freshSystemPromptAppend: freshAppend } : {}),
-    };
-  }
-  return {
-    prompt: [...contextSections, userPrompt].join("\n\n"),
-    ...(isResumedSession && freshContextSections.length > 0
-      ? { freshSessionPrompt: [...freshContextSections, userPrompt].join("\n\n") }
-      : {}),
-  };
-};
+): Pick<WrappedThreadPrompt, "prompt" | "freshSessionPrompt" | "systemPromptAppend"> => ({
+  prompt: [...contextSections, userPrompt].join("\n\n"),
+  ...(isResumedSession && freshContextSections.length > 0
+    ? { freshSessionPrompt: [...freshContextSections, userPrompt].join("\n\n") }
+    : {}),
+  ...(systemAppend.length > 0 ? { systemPromptAppend: systemAppend } : {}),
+});
 
 export const wrapPromptForThread = (input: {
   readonly db: Database;
@@ -320,6 +323,7 @@ export const wrapPromptForThread = (input: {
 }): WrappedThreadPrompt => {
   const { db, thread, userPrompt, apiBaseUrl, skillsRoot, userMessage = "" } = input;
   const effectiveKind = input.providerKind ?? thread.modelSelection.providerKind;
+  // Antigravity takes static instructions as a system prompt that it replaces on every resume.
   const useSystemAppend = effectiveKind === "antigravity";
   const agent = readAgentByPrimaryThreadId(db, thread.id);
   const resolvedTiers = resolveEffectiveModelTiers(readScopedModelTierConfigs(db), {
@@ -337,8 +341,6 @@ export const wrapPromptForThread = (input: {
   const interruption = isResumedSession
     ? formatPreviousTurnInterruption(db, thread.id, thread.sessionEpoch ?? 0)
     : "";
-  // A resumed system prompt holds only what this turn appends; other providers keep it in history.
-  const needsAllNotes = isFreshProviderSession || useSystemAppend;
 
   if (agent === null) {
     const activeDelegation = readActiveDelegationByChildThread(db, thread.id);
@@ -348,22 +350,24 @@ export const wrapPromptForThread = (input: {
     const childContext = activeDelegation
       ? formatChildDelegationContext(activeDelegation, readPerformanceTrackingEnabled(db))
       : "";
+    const turnChildContext = useSystemAppend ? "" : childContext;
     const ctxSections = [
-      ...(isFreshProviderSession ? ifPresent(childContext) : []),
+      ...(isFreshProviderSession ? ifPresent(turnChildContext) : []),
       ...(isFreshProviderSession ? ifPresent(handoff) : []),
-      ...(needsAllNotes ? notes.fresh : notes.resumed),
+      ...(isFreshProviderSession ? notes.fresh : notes.resumed),
       ...ifPresent(threadDelta.header),
       ...ifPresent(interruption),
     ];
     const freshCtxSections = [
-      ...ifPresent(childContext),
+      ...ifPresent(turnChildContext),
       ...ifPresent(handoff),
       ...notes.fresh,
       ...ifPresent(threadDelta.header),
     ];
+
     return {
       ...packSections(
-        useSystemAppend,
+        useSystemAppend ? childContext : "",
         ctxSections,
         freshCtxSections,
         effectiveUserPrompt,
@@ -379,14 +383,20 @@ export const wrapPromptForThread = (input: {
     };
   }
 
-  const { text: stable, memoryIds: pinnedIds } = buildStableContextWithIds({
+  const pinned = selectPinnedMemories(db, agent.id);
+  const pinnedIds = pinned.map((memory) => memory.id);
+  const stable = buildStableContext({
     db,
     agent,
     apiBaseUrl,
+    pinned: useSystemAppend ? null : pinned,
     includeRestBridge: !useSystemAppend,
   });
   const checkout = formatCheckoutContext(thread);
-  const profileHash = hashContext(`${checkout}\n${stable}`);
+  const profileSections = useSystemAppend
+    ? [checkout, formatPinnedContext(pinned)]
+    : [checkout, stable];
+  const profileHash = hashContext(profileSections.join("\n"));
   const needsFullContext =
     isFreshProviderSession || readThreadContextHash(db, thread.id) !== profileHash;
   const delta = assembleAgentDelta({ db, agentId: agent.id, profileHash });
@@ -397,23 +407,23 @@ export const wrapPromptForThread = (input: {
     readScratchpad(db, agent.id),
   );
   const ctxSections = [
-    ...(needsFullContext || useSystemAppend
-      ? [checkout, stable, ...(isFreshProviderSession ? ifPresent(handoff) : [])]
+    ...(needsFullContext
+      ? [...profileSections, ...(isFreshProviderSession ? ifPresent(handoff) : [])]
       : []),
-    ...(needsAllNotes ? notes.fresh : notes.resumed),
+    ...(isFreshProviderSession ? notes.fresh : notes.resumed),
     ...ifPresent(delta.header),
     ...ifPresent(interruption),
   ];
   const freshCtxSections = [
-    checkout,
-    stable,
+    ...profileSections,
     ...ifPresent(handoff),
     ...notes.fresh,
     ...ifPresent(delta.header),
   ];
+
   return {
     ...packSections(
-      useSystemAppend,
+      useSystemAppend ? stable : "",
       ctxSections,
       freshCtxSections,
       effectiveUserPrompt,

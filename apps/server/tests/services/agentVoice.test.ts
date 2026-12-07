@@ -125,10 +125,10 @@ describe("agent voice", () => {
       });
       expect(resumed.pendingEffects.contextHash).toBeUndefined();
       expect(resumed.prompt).toBe("status?");
-      // Antigravity takes context as a per-session system prompt; the rest keep it in history.
+      // Antigravity takes the static persona as a system prompt; the rest keep it in history.
       if (kind === "antigravity") {
+        expect(resumed.systemPromptAppend).toBe(first.systemPromptAppend!);
         expect(resumed.systemPromptAppend).toContain(AGENT_VOICE_GUIDELINES);
-        expect(resumed.freshSystemPromptAppend).toContain(AGENT_VOICE_GUIDELINES);
       } else {
         expect(resumed.freshSessionPrompt).toContain(AGENT_VOICE_GUIDELINES);
       }

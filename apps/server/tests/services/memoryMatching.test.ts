@@ -79,19 +79,23 @@ describe("memories matched to a user's message", () => {
     expect(wrapped.freshSessionPrompt).toContain("Use TanStack Router");
   });
 
-  it("repeat for Antigravity, which keeps no context between turns, and count once", async () => {
+  it("reach Antigravity in the turn message, never its cached system prompt", async () => {
     const memory = await save("Router choice", "Use TanStack Router in the web app.");
-    await send("Which router does the web app use?");
-    const wrapped = wrapPromptForThread({
-      db: crew.db,
-      thread: readThreadById(crew.db, crew.agent.primaryThreadId)!,
-      userPrompt: "Change the web router",
-      userMessage: "Change the web router",
-      apiBaseUrl: "http://scuttle.test",
-      providerKind: "antigravity",
-    });
-    expect(wrapped.systemPromptAppend).toContain("Use TanStack Router");
-    expect(wrapped.pendingEffects.memoryIds).not.toContain(memory.id);
+    const wrap = (message: string) =>
+      wrapPromptForThread({
+        db: crew.db,
+        thread: readThreadById(crew.db, crew.agent.primaryThreadId)!,
+        userPrompt: message,
+        userMessage: message,
+        apiBaseUrl: "http://scuttle.test",
+        providerKind: "antigravity",
+      });
+    const unmatched = wrap("Status?");
+    const matched = wrap("Which router does the web app use?");
+    expect(matched.prompt).toContain("Use TanStack Router");
+    expect(matched.systemPromptAppend).not.toContain("Use TanStack Router");
+    expect(matched.systemPromptAppend).toBe(unmatched.systemPromptAppend!);
+    expect(matched.pendingEffects.memoryIds).toContain(memory.id);
   });
 
   it.each([

@@ -27,7 +27,7 @@ import { answerCodexServerRequest, codexThreadPolicy } from "./codexApprovals.ts
 import { asString, isObject } from "./guards.ts";
 import { StdioJsonRpcProcess } from "./stdioJsonRpc.ts";
 import type { ApprovalDecision, HarnessTurnInput, HarnessTurnResult } from "./types.ts";
-import { parseCodexTokenUsage } from "./usageParsing.ts";
+import { parseCodexTokenTotal, parseCodexTokenUsage, subtractTurnUsage } from "./usageParsing.ts";
 
 const probeCodex: ProbeableAdapter["probe"] = (config, options) =>
   Effect.promise(async (): Promise<ProviderSnapshot> => {
@@ -165,6 +165,8 @@ const runCodexTurn = async (input: HarnessTurnInput): Promise<HarnessTurnResult>
   let latestCommentary: string | undefined;
   let streamedThinking = false;
   let latestUsage: TurnUsage | undefined;
+  let threadTotalBeforeTurn: TurnUsage | undefined;
+  let turnTotals: TurnUsage | undefined;
 
   const emitThinking = (text: string) => {
     streamedThinking = true;
@@ -261,9 +263,14 @@ const runCodexTurn = async (input: HarnessTurnInput): Promise<HarnessTurnResult>
       }
       case "thread/tokenUsage/updated": {
         const usage = parseCodexTokenUsage(params);
+        const threadTotal = parseCodexTokenTotal(params);
+        if (usage && threadTotal) {
+          threadTotalBeforeTurn ??= subtractTurnUsage(threadTotal, usage);
+          turnTotals = subtractTurnUsage(threadTotal, threadTotalBeforeTurn);
+        }
         if (usage) {
           latestUsage = usage;
-          input.emit({ kind: "usage", usage });
+          input.emit({ kind: "usage", usage, ...omitUndefined({ turnTotals }) });
         }
         return;
       }
@@ -351,7 +358,7 @@ const runCodexTurn = async (input: HarnessTurnInput): Promise<HarnessTurnResult>
       providerSessionId: providerThreadId || undefined,
     }),
     ...(input.signal.aborted ? { interrupted: true } : {}),
-    ...omitUndefined({ usage: latestUsage }),
+    ...omitUndefined({ usage: latestUsage, turnTotals }),
     ...firstToken.result(),
   };
 };

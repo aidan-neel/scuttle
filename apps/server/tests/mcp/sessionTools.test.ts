@@ -98,6 +98,40 @@ describe("session-scoped Scuttle MCP tools", () => {
       expect(FULL_CATALOG_BYTES).toBeGreaterThan(70_000);
     }));
 
+  it("lists byte-identical, name-sorted tools on every call and every turn of a session", () =>
+    withHarness(async ({ handler, registry }) => {
+      const listRaw = async (threadId: string, claims: { readonly agentId?: string }) => {
+        const issued = registry.issueToken({ threadId, projectId: "proj-1", ...claims });
+        const res = await handler(
+          new Request("http://scuttle.local/mcp", {
+            method: "POST",
+            headers: {
+              "content-type": "application/json",
+              authorization: issued.authorizationHeader,
+            },
+            body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }),
+          }),
+        );
+        const body: unknown = await res.json();
+        const result = Schema.decodeUnknownSync(Schema.Struct({ result: ListedTools }))(body);
+        return { json: JSON.stringify(result.result.tools), tools: result.result.tools };
+      };
+
+      for (const claims of [{}, { agentId: "agent-1" }]) {
+        const turn1 = await listRaw("thread-a", claims);
+        const turn1Again = await listRaw("thread-a", claims);
+        const turn2 = await listRaw("thread-a", claims);
+        const otherThread = await listRaw("thread-b", claims);
+        expect(turn1Again.json).toBe(turn1.json);
+        expect(turn2.json).toBe(turn1.json);
+        expect(otherThread.json).toBe(turn1.json);
+        const names = turn1.tools.map((tool) => tool.name);
+        expect(names).toEqual([...names].sort());
+        expect(turn1.json).not.toContain("thread-a");
+        expect(turn1.json).not.toMatch(/\d{4}-\d{2}-\d{2}T/);
+      }
+    }));
+
   it("finds unlisted tools with their input schemas", () =>
     withHarness(async ({ callTool }) => {
       const design = await callTool(1, "scuttle_tool_search", { query: "design screenshot" });

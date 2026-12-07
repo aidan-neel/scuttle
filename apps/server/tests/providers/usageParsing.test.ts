@@ -9,7 +9,9 @@ import type { HarnessTurnInput, HarnessTurnResult } from "../../src/providers/ty
 import {
   parseAcpUsage,
   parseClaudeUsage,
+  parseCodexTokenTotal,
   parseCodexTokenUsage,
+  subtractTurnUsage,
 } from "../../src/providers/usageParsing.ts";
 import { makeAppLayer } from "../../src/server.ts";
 import * as EventBus from "../../src/services/EventBus.ts";
@@ -144,6 +146,35 @@ describe("provider usage parsing and turnRunner persistence", () => {
       inputTokens: 2_500,
       outputTokens: 400,
       cacheReadTokens: 7_500,
+      contextWindowTokens: 400_000,
+    });
+  });
+
+  it("totals every Codex call in a turn from the thread total, not just the last call", () => {
+    const update = (last: Record<string, number>, total: Record<string, number>) => ({
+      threadId: "t1",
+      turnId: "turn2",
+      tokenUsage: { last, total, modelContextWindow: 400_000 },
+    });
+    const first = update(
+      { inputTokens: 20_000, cachedInputTokens: 18_000, outputTokens: 300 },
+      { inputTokens: 50_000, cachedInputTokens: 40_000, outputTokens: 1_000 },
+    );
+    const second = update(
+      { inputTokens: 21_000, cachedInputTokens: 20_000, outputTokens: 200 },
+      { inputTokens: 71_000, cachedInputTokens: 60_000, outputTokens: 1_200 },
+    );
+    const before = subtractTurnUsage(parseCodexTokenTotal(first)!, parseCodexTokenUsage(first)!);
+
+    expect(subtractTurnUsage(parseCodexTokenTotal(second)!, before)).toEqual({
+      inputTokens: 3_000,
+      outputTokens: 500,
+      cacheReadTokens: 38_000,
+    });
+    expect(parseCodexTokenUsage(second)).toEqual({
+      inputTokens: 1_000,
+      outputTokens: 200,
+      cacheReadTokens: 20_000,
       contextWindowTokens: 400_000,
     });
   });

@@ -67,6 +67,7 @@ describe("shadowHomes Claude isolation", () => {
     expect(runtime.env.CLAUDE_CONFIG_DIR).toBeUndefined();
     expect(runtime.env.CLAUDECODE).toBeUndefined();
     expect(runtime.env.CLAUDE_CODE_ENTRYPOINT).toBe("sdk-cli");
+    expect(runtime.env.MCP_CONNECTION_NONBLOCKING).toBe("false");
     expect(runtime.env.CLAUDE_CODE_SESSION_ID).toBeUndefined();
     expect(runtime.env.CLAUDE_CODE_HOST_SESSION_ID).toBeUndefined();
     expect(runtime.env.CLAUDE_CODE_CHILD_SESSION).toBeUndefined();
@@ -81,18 +82,19 @@ describe("shadowHomes Claude isolation", () => {
     expect(runtime.env.ELECTRON_RUN_AS_NODE).toBeUndefined();
   });
 
-  it("keeps a CLAUDE_CODE_ENTRYPOINT set in the provider config", () => {
+  it("keeps a CLAUDE_CODE_ENTRYPOINT and MCP_CONNECTION_NONBLOCKING set in the provider config", () => {
     const root = makeTempDir("scuttle-claude-entrypoint-");
     const runtime = materializeProviderRuntime(
       {
         instanceId: "claude",
         kind: "claude",
         dataDir: NodePath.join(root, "data"),
-        env: { CLAUDE_CODE_ENTRYPOINT: "sdk-ts" },
+        env: { CLAUDE_CODE_ENTRYPOINT: "sdk-ts", MCP_CONNECTION_NONBLOCKING: "true" },
       },
       { userHome: root, platform: "linux", baseEnv: { CLAUDE_CODE_ENTRYPOINT: "cli" } },
     );
     expect(runtime.env.CLAUDE_CODE_ENTRYPOINT).toBe("sdk-ts");
+    expect(runtime.env.MCP_CONNECTION_NONBLOCKING).toBe("true");
   });
 
   it("sets CLAUDE_CONFIG_DIR without touching HOME for explicit homePath > env.CLAUDE_CONFIG_DIR", () => {
