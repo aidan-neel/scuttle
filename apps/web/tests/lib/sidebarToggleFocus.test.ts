@@ -1,11 +1,11 @@
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
 import { afterAll, afterEach, beforeAll, describe, expect, test } from "bun:test";
+import * as focusModule from "../../src/lib/sidebarToggleFocus.ts";
 
-let focusModule: typeof import("../../src/lib/sidebarToggleFocus.ts");
-
-beforeAll(async () => {
+// Lexical fixes CAN_USE_DOM when it first loads, so it must load before a DOM exists, as the
+// composer harness expects; a module loaded under this file's DOM would break composer tests.
+beforeAll(() => {
   GlobalRegistrator.register();
-  focusModule = await import("../../src/lib/sidebarToggleFocus.ts");
 });
 
 afterEach(() => {
