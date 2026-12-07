@@ -5,6 +5,13 @@ const linesOf = async function* (chunks: ReadonlyArray<string>) {
   for (const chunk of chunks) yield chunk;
 };
 
+const idOf = (json: string): number => {
+  const message: unknown = JSON.parse(json);
+  if (typeof message !== "object" || message === null || !("id" in message)) return -1;
+
+  return typeof message.id === "number" ? message.id : -1;
+};
+
 const request = (id: number) => `${JSON.stringify({ jsonrpc: "2.0", id, method: "tools/list" })}\n`;
 
 describe("runStdioBridge", () => {
@@ -41,14 +48,11 @@ describe("runStdioBridge", () => {
       output: { write: (line: string) => written.push(line) },
       fetchImpl: async (_url, init) => {
         if (init?.method === "DELETE") return new Response(null, { status: 204 });
-        const body = JSON.parse(String(init?.body)) as { id: number };
-        return Response.json({ jsonrpc: "2.0", id: body.id, result: {} });
+        return Response.json({ jsonrpc: "2.0", id: idOf(String(init?.body)), result: {} });
       },
     });
 
-    const answered = written
-      .map((line) => (JSON.parse(line) as { id: number }).id)
-      .sort((a, b) => a - b);
+    const answered = written.map(idOf).sort((a, b) => a - b);
     expect(answered).toEqual(ids);
   });
 });

@@ -10,6 +10,15 @@ import { createDesktopRuntimeController } from "../apps/desktop/src/bun/runtimeC
 import { startWslScuttleServer } from "../apps/desktop/src/bun/wslBackend.ts";
 import { findChromiumExecutable } from "../apps/server/src/services/browser/findChromium.ts";
 import { REPO_ROOT, runChecked } from "./compile-desktop-shared.ts";
+import {
+  descendants,
+  failedChecks,
+  healthPid,
+  isAlive,
+  percentile,
+  summary,
+  timed,
+} from "./desktop-bench-support.ts";
 import { bundleServerEntrypoint } from "./desktop-payload.ts";
 
 const RUNS = Number.parseInt(process.env.BENCH_RUNS ?? "5", 10);
@@ -39,63 +48,6 @@ const stageDir = NodePath.join(workRoot, "app");
 const webFixture = process.env.BENCH_WEB_FIXTURE;
 const results: Record<string, unknown> = {};
 const errors: string[] = [];
-
-const median = (values: readonly number[]) => {
-  const sorted = [...values].sort((a, b) => a - b);
-
-  return sorted[Math.floor(sorted.length / 2)] ?? Number.NaN;
-};
-
-const percentile = (values: readonly number[], p: number) => {
-  const sorted = [...values].sort((a, b) => a - b);
-
-  return sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * p))] ?? Number.NaN;
-};
-
-const summary = (values: readonly number[]) => ({
-  median: Math.round(median(values) * 10) / 10,
-  min: Math.round(Math.min(...values) * 10) / 10,
-  max: Math.round(Math.max(...values) * 10) / 10,
-  runs: values.length,
-});
-
-const isAlive = (pid: number) => {
-  try {
-    process.kill(pid, 0);
-    const state = NodeFS.readFileSync(`/proc/${pid}/stat`, "utf8").split(") ")[1]?.[0];
-
-    return state !== "Z";
-  } catch {
-    return false;
-  }
-};
-
-const childPids = (parent: number): number[] =>
-  NodeFS.readdirSync("/proc")
-    .filter((name) => /^\d+$/.test(name))
-    .flatMap((name) => {
-      try {
-        const stat = NodeFS.readFileSync(`/proc/${name}/stat`, "utf8");
-        const ppid = Number.parseInt(stat.slice(stat.lastIndexOf(")") + 2).split(" ")[1] ?? "", 10);
-
-        return ppid === parent ? [Number.parseInt(name, 10)] : [];
-      } catch {
-        return [];
-      }
-    });
-
-const descendants = (root: number): number[] => {
-  const found: number[] = [];
-  const queue = [root];
-
-  while (queue.length > 0) {
-    const kids = childPids(queue.shift()!);
-    found.push(...kids);
-    queue.push(...kids);
-  }
-
-  return found;
-};
 
 const fileSize = (path: string) => (NodeFS.existsSync(path) ? NodeFS.statSync(path).size : 0);
 
@@ -139,13 +91,6 @@ const launchWsl = () =>
     channel: "stable",
     preferredPort: 0,
   });
-
-const timed = async <T>(task: () => Promise<T>) => {
-  const started = performance.now();
-  const value = await task();
-
-  return { value, ms: performance.now() - started };
-};
 
 const fetchAllAssets = async (server: RunningDesktopServer) => {
   const root = NodePath.join(stageDir, "views/mainview");
@@ -266,19 +211,6 @@ process.stdin.resume();
 process.stdin.on("end", () => process.exit(0));
 `;
 
-const healthPid = async (url: string): Promise<number | null> => {
-  if (url.length === 0) return null;
-
-  try {
-    const response = await fetch(`${url}/api/health`, { signal: AbortSignal.timeout(250) });
-    const body = (await response.json()) as { readonly pid: number };
-
-    return body.pid;
-  } catch {
-    return null;
-  }
-};
-
 const benchRecovery = async (signal: "SIGKILL" | "SIGSTOP", runs: number) => {
   const fakePath = NodePath.join(workRoot, "fake-server.ts");
   NodeFS.writeFileSync(fakePath, FAKE_SERVER);
@@ -295,7 +227,13 @@ const benchRecovery = async (signal: "SIGKILL" | "SIGSTOP", runs: number) => {
       onNavigate: () => {},
     });
     await controller.startInitial();
-    const victim = (await healthPid(controller.getServerUrl()))!;
+    const victim = await healthPid(controller.getServerUrl());
+    if (victim === null) {
+      errors.push(`recovery (${signal}): the bench server never reported its pid`);
+      await controller.stop();
+      continue;
+    }
+
     const started = performance.now();
     process.kill(victim, signal);
     let recovered = false;
@@ -461,6 +399,14 @@ const benchBridge = async () => {
 
 const leakedProcesses = () => descendants(process.pid).filter(isAlive);
 
+const BENCH_DEADLINE_MS = 20 * 60_000;
+const deadline = setTimeout(() => {
+  errors.push(`the bench did not finish within ${BENCH_DEADLINE_MS / 60_000} minutes`);
+  process.stdout.write(`${JSON.stringify({ ...results, errors }, null, 2)}\n`);
+  process.exit(1);
+}, BENCH_DEADLINE_MS);
+deadline.unref();
+
 try {
   await prepare();
   await benchWslLaunch();
@@ -476,8 +422,9 @@ try {
   errors.push(error instanceof Error ? (error.stack ?? error.message) : String(error));
 } finally {
   results.errors = errors;
+  results.failedChecks = failedChecks(results);
   process.stdout.write(`${JSON.stringify(results, null, 2)}\n`);
   NodeFS.rmSync(workRoot, { recursive: true, force: true });
 }
 
-process.exit(errors.length > 0 ? 1 : 0);
+process.exit(errors.length > 0 || failedChecks(results).length > 0 ? 1 : 0);

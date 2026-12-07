@@ -27,6 +27,20 @@ ${body}`,
   return script;
 };
 
+const serverPid = async (url: string): Promise<number> => {
+  const body: unknown = await (await fetch(`${url}/api/health`)).json();
+  if (
+    typeof body !== "object" ||
+    body === null ||
+    !("pid" in body) ||
+    typeof body.pid !== "number"
+  ) {
+    throw new Error(`The test server at ${url} did not report its pid.`);
+  }
+
+  return body.pid;
+};
+
 const isAlive = (pid: number) => {
   try {
     process.kill(pid, 0);
@@ -47,7 +61,7 @@ describe("spawnManagedScuttleServer stop", () => {
       stopTimeoutMs: 100,
       stopSignalGraceMs: 100,
     });
-    const { pid } = (await (await fetch(`${server.url}/api/health`)).json()) as { pid: number };
+    const pid = await serverPid(server.url);
     const started = performance.now();
 
     await server.stop();
@@ -72,7 +86,7 @@ describe("spawnManagedScuttleServer stop", () => {
         process.kill(pid, signal);
       },
     });
-    const { pid } = (await (await fetch(`${server.url}/api/health`)).json()) as { pid: number };
+    const pid = await serverPid(server.url);
 
     await server.stop();
 
@@ -88,7 +102,7 @@ describe("spawnManagedScuttleServer stop", () => {
       cmd: [process.execPath, script],
       label: "slow stop",
     });
-    const { pid } = (await (await fetch(`${server.url}/api/health`)).json()) as { pid: number };
+    const pid = await serverPid(server.url);
     const first = server.stop();
     const second = server.stop();
 

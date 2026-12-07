@@ -22,7 +22,7 @@ const readEntries = (dir: string, name = "desktop-main.log") =>
   NodeFS.readFileSync(NodePath.join(dir, name), "utf8")
     .trim()
     .split("\n")
-    .map((line) => JSON.parse(line) as Record<string, unknown>);
+    .map((line): unknown => JSON.parse(line));
 
 describe("desktop main log", () => {
   it("writes one JSON line per event with the serialized error", () => {
@@ -40,9 +40,12 @@ describe("desktop main log", () => {
       ts: "2026-12-07T00:00:00.000Z",
       level: "error",
       event: "uncaught-exception",
-      detail: { name: "TypeError", message: "boom" },
+      detail: {
+        name: "TypeError",
+        message: "boom",
+        stack: expect.stringContaining("TypeError: boom"),
+      },
     });
-    expect(String((crash!.detail as { stack: string }).stack)).toContain("TypeError: boom");
     expect(quit).toEqual({
       ts: "2026-12-07T00:00:00.000Z",
       level: "info",

@@ -1,7 +1,9 @@
 import { describe, expect, it } from "bun:test";
 import { createQuitGate } from "../src/bun/quitGate.ts";
 
-const beforeQuitEvent = () => ({ response: undefined as { readonly allow: boolean } | undefined });
+const beforeQuitEvent = (): { response: { readonly allow: boolean } | undefined } => ({
+  response: undefined,
+});
 
 describe("createQuitGate", () => {
   it("vetoes the first quit, drains once, then quits again after cleanup finishes", async () => {

@@ -67,24 +67,24 @@ describe("renderer error reports", () => {
     handlers.unhandledrejection!({ reason: "plain reason" });
     for (let index = 0; index < 30; index += 1) handlers.error!({ error: null, message: "spam" });
 
-    const reports = sent.filter(
-      (message): message is { kind: string; report: Record<string, unknown> } =>
-        (message as { kind?: string }).kind === "renderer.error",
-    );
+    const reports = sent.flatMap((message) => {
+      const command = parseHostCommand(message);
+
+      return command?.kind === "renderer.error" ? [command.report] : [];
+    });
     expect(reports).toHaveLength(20);
-    expect(reports[0]!.report).toMatchObject({
+    expect(reports[0]).toMatchObject({
       source: "error",
       message: "boom",
       url: "http://127.0.0.1:4312/projects",
     });
-    expect(String(reports[0]!.report.stack)).toContain("TypeError: boom");
-    expect(reports[1]!.report).toEqual({
+    expect(reports[0]?.stack).toContain("TypeError: boom");
+    expect(reports[1]).toEqual({
       source: "unhandledrejection",
       message: "plain reason",
       stack: null,
       url: "http://127.0.0.1:4312/projects",
     });
-    expect(parseHostCommand(reports[0])).not.toBeNull();
   });
 
   it("logs a failing host command instead of crashing the main process, and forwards renderer errors", () => {
