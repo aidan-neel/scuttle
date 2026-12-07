@@ -96,6 +96,8 @@ export const makeEndRoom = (
   let held: EndHold | null = null;
   let leavingQuietly = 0;
   let flowPx: number | null = null;
+  /** Room a send's grown view stands on, kept until new content arrives to fill it. */
+  let covering = false;
   let followedPx: number | null = null;
   let drainRun = 0;
   let draining = false;
@@ -152,7 +154,7 @@ export const makeEndRoom = (
   };
 
   const drain = (content: HTMLElement) => {
-    if (held !== null || leavingQuietly > 0 || roomPx === 0 || draining) return;
+    if (held !== null || covering || leavingQuietly > 0 || roomPx === 0 || draining) return;
     if (!prefersSmooth()) {
       writeRoom(content, 0);
       return;
@@ -249,7 +251,9 @@ export const makeEndRoom = (
       stopDrain();
       stopWatchingQuiet();
       const slackPx = content.getBoundingClientRect().bottom - viewEndPx;
-      return writeRoom(content, relaxedRoomPx(roomPx, slackPx));
+      const relaxed = writeRoom(content, relaxedRoomPx(roomPx, slackPx));
+      if (relaxed) covering = false;
+      return relaxed;
     },
     resize: (content, viewportShrinkPx, keepView) => {
       if (held !== null) {
@@ -258,9 +262,9 @@ export const makeEndRoom = (
         return -viewportShrinkPx;
       }
       const beforePx = roomPx;
-      if (roomPx > 0 || (keepView && viewportShrinkPx < 0)) {
-        writeRoom(content, roomPx - viewportShrinkPx);
-      }
+      const covers = keepView && viewportShrinkPx < 0;
+      if (roomPx > 0 || covers) writeRoom(content, roomPx - viewportShrinkPx);
+      if (covers) covering = true;
       return roomPx - beforePx;
     },
     fill: (content) => {
@@ -268,6 +272,7 @@ export const makeEndRoom = (
       const nextFollowedPx = followedHeightPx(content);
       const followedGrowthPx = Math.max(0, nextFollowedPx - (followedPx ?? nextFollowedPx));
       followedPx = nextFollowedPx;
+      if (flowPx !== null && flowOf(content) > flowPx + ROUNDING_PX) covering = false;
       if (roomPx > 0 && flowPx !== null) {
         writeRoom(content, Math.min(roomPx, roomTo(content, flowPx + followedGrowthPx + roomPx)));
       }
@@ -282,6 +287,7 @@ export const makeEndRoom = (
         content.style.paddingBottom = "";
       }
       roomPx = 0;
+      covering = false;
       held = null;
       flowPx = null;
       followedPx = null;

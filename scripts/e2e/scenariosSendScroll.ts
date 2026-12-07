@@ -29,7 +29,18 @@ const START_SAMPLER = `(() => {
     window.__sendSampler.raf = requestAnimationFrame(tick);
   };
   window.__sendSampler = { samples, raf: requestAnimationFrame(tick) };
-  return { top: el.scrollTop, held: held.getBoundingClientRect().top };
+  return { top: el.scrollTop, held: held.getBoundingClientRect().top, turns: el.querySelectorAll("article[data-turn-id]").length };
+})()`;
+
+/** The newest turn's prompt bubble and whether its reply has started streaming words. */
+const NEWEST_TURN = `(() => {
+  const el = ${SCROLLER};
+  const newest = [...el.querySelectorAll("article[data-turn-id]")].at(-1);
+  return {
+    turns: el.querySelectorAll("article[data-turn-id]").length,
+    prompt: newest?.querySelector("[data-user-bubble]")?.textContent.slice(0, 20) ?? "",
+    replied: (newest?.querySelector(".response-prose")?.textContent.trim().length ?? 0) > 0,
+  };
 })()`;
 
 const STOP_SAMPLER = `(() => {
@@ -82,6 +93,14 @@ const sendWithoutDip = async (ctx: ScenarioContext, label: string, text: string)
   const start = asRecord(await page.eval(START_SAMPLER), "sampler start");
   await page.press("Enter");
   await Bun.sleep(SAMPLE_MS);
+  const newest = asRecord(await page.eval(NEWEST_TURN), "newest turn");
+  check(
+    `${label}: the send adds its turn and the reply streams while sampling`,
+    Number(newest.turns) === Number(start.turns) + 1 &&
+      text.startsWith(String(newest.prompt).slice(0, 10)) &&
+      newest.replied === true,
+    newest,
+  );
   const dips = measureDips(
     { top: Number(start.top), end: 0, held: Number(start.held) },
     asSamples(await page.eval(STOP_SAMPLER)),
