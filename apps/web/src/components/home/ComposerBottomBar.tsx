@@ -198,13 +198,7 @@ export function ComposerBottomBar({
   onRuntimeModeChange,
 }: ComposerBottomBarProps) {
   return (
-    <div
-      data-composer-tray=""
-      className={cn(
-        "@container/tray -mt-2 shrink-0 overflow-hidden rounded-b-[0.625rem] pt-2",
-        COMPOSER_SHELF,
-      )}
-    >
+    <div data-composer-tray="" className="@container/tray shrink-0 pt-1">
       <div className="flex min-h-[2.125rem] items-center gap-0.5 px-[0.3125rem] @max-sm/tray:flex-wrap @max-sm/tray:py-1">
         {(project || status) && (
           <div className={cn(TRAY_GROUP, "@max-sm/tray:w-full")}>

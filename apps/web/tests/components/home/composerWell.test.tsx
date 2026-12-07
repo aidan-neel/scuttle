@@ -225,11 +225,11 @@ const mountTray = () =>
   );
 
 describe("composer tray", () => {
-  test("tucks under the composer on the shared 16px inset", async () => {
-    const tray = find(await mountTray(), "[data-composer-tray]");
-    expect(classesOf(tray)).toEqual(expect.arrayContaining(COMPOSER_SHELF.split(" ")));
-    expect(classesOf(tray)).toEqual(expect.arrayContaining(["mx-4", "-mt-2", "overflow-hidden"]));
-    expect(classesOf(tray).some((name) => name.includes("font-mono"))).toBe(false);
+  test("sits under the composer on a transparent background with no shelf box", async () => {
+    const tray = classesOf(find(await mountTray(), "[data-composer-tray]"));
+    const box = [...COMPOSER_SHELF.split(" "), "-mt-2", "overflow-hidden"];
+    expect(tray.filter((name) => box.includes(name) || name.startsWith("rounded"))).toEqual([]);
+    expect(tray.some((name) => name.includes("font-mono"))).toBe(false);
   });
 
   test("keeps one row and only wraps when the tray is too narrow for it", async () => {

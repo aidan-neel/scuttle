@@ -135,7 +135,6 @@ const renderSidebar = async (threads: ReadonlyArray<Thread>) => {
     root?.render(
       <threadFilter.ThreadFilterProvider>
         <sidebar.Sidebar
-          connection={{ kind: "connecting", attempt: 0 }}
           open
           contentWidth={motion.motionValue(280)}
           collapseProgress={motion.motionValue(0)}

@@ -7,7 +7,6 @@ import {
   Cog as CogIcon,
   PanelLeftSolid as PanelLeftSolidIcon,
 } from "@mynaui/icons-react";
-import type { ConnectionState } from "@scuttle/client-runtime";
 import { Link, useRouterState } from "@tanstack/react-router";
 import { motion, type MotionValue, useTransform } from "motion/react";
 import { lazy, useEffect, useRef, useState } from "react";
@@ -41,7 +40,6 @@ const LazySettingsSidebarNav = lazy(() =>
 );
 
 interface SidebarProps {
-  readonly connection: ConnectionState;
   readonly open: boolean;
   readonly contentWidth: MotionValue<number>;
   readonly collapseProgress: MotionValue<number>;
@@ -53,7 +51,6 @@ interface SidebarProps {
 }
 
 export function Sidebar({
-  connection,
   open,
   contentWidth,
   collapseProgress,
@@ -222,7 +219,6 @@ export function Sidebar({
         </div>
 
         <SidebarAccount
-          connection={connection}
           actions={
             <>
               <Tooltip
