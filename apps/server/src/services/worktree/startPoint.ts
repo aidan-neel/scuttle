@@ -1,0 +1,136 @@
+import * as Effect from "effect/Effect";
+import { refExists, runGit } from "./gitWorktree.ts";
+
+const FETCH_TIMEOUT_MS = 20_000;
+const HEADS = "refs/heads/";
+
+export interface StartPoint {
+  readonly ref: string;
+  readonly fromOrigin: boolean;
+}
+
+interface RemoteBranch {
+  readonly remote: string;
+  readonly branch: string;
+}
+
+type FetchOutcome = "fetched" | "missing" | "unreachable";
+
+const HEAD: StartPoint = { ref: "HEAD", fromOrigin: false };
+
+const readGitLine = (cwd: string, args: ReadonlyArray<string>) =>
+  runGit(cwd, args).pipe(Effect.map((res) => (res.exitCode === 0 ? res.stdout.trim() : "")));
+
+const listRemotes = (repoRoot: string) =>
+  readGitLine(repoRoot, ["remote"]).pipe(
+    Effect.map((out) => out.split(/\r?\n/).filter((name) => name.length > 0)),
+  );
+
+export const pickBaseRemote = (input: {
+  readonly remotes: ReadonlyArray<string>;
+  readonly baseBranch: string;
+  readonly upstreamRemote: string;
+  readonly upstreamMerge: string;
+  readonly hasLocalBranch: boolean;
+}): RemoteBranch | null => {
+  const { remotes, baseBranch } = input;
+  const primary = remotes.includes("origin") ? "origin" : remotes[0];
+  if (primary === undefined) return null;
+  if (remotes.includes(input.upstreamRemote) && input.upstreamMerge.startsWith(HEADS)) {
+    return { remote: input.upstreamRemote, branch: input.upstreamMerge.slice(HEADS.length) };
+  }
+  const qualified = input.hasLocalBranch
+    ? undefined
+    : remotes.find((remote) => baseBranch.startsWith(`${remote}/`));
+  if (qualified !== undefined) {
+    return { remote: qualified, branch: baseBranch.slice(qualified.length + 1) };
+  }
+  return { remote: primary, branch: baseBranch };
+};
+
+const resolveBaseRemote = Effect.fn("startPoint.resolveBaseRemote")(function* (
+  repoRoot: string,
+  baseBranch: string,
+) {
+  const remotes = yield* listRemotes(repoRoot);
+  if (remotes.length === 0) return null;
+  return pickBaseRemote({
+    remotes,
+    baseBranch,
+    upstreamRemote: yield* readGitLine(repoRoot, [
+      "config",
+      "--get",
+      `branch.${baseBranch}.remote`,
+    ]),
+    upstreamMerge: yield* readGitLine(repoRoot, ["config", "--get", `branch.${baseBranch}.merge`]),
+    hasLocalBranch: yield* refExists(repoRoot, `${HEADS}${baseBranch}`),
+  });
+});
+
+const fetchRemoteBranch = Effect.fn("startPoint.fetchRemoteBranch")(function* (
+  repoRoot: string,
+  target: RemoteBranch,
+) {
+  const refspec = `+${HEADS}${target.branch}:refs/remotes/${target.remote}/${target.branch}`;
+  const res = yield* runGit(
+    repoRoot,
+    ["fetch", "--quiet", "--no-tags", "--", target.remote, refspec],
+    FETCH_TIMEOUT_MS,
+  );
+  if (res.exitCode === 0) return "fetched" satisfies FetchOutcome;
+  return (/couldn't find remote ref/i.test(res.stderr) ? "missing" : "unreachable") as FetchOutcome;
+});
+
+const remoteStart = Effect.fn("startPoint.remoteStart")(function* (
+  repoRoot: string,
+  target: RemoteBranch,
+) {
+  const outcome = yield* fetchRemoteBranch(repoRoot, target);
+  // A missing remote branch leaves a stale tracking ref behind, which must not become the base.
+  if (outcome === "missing") return null;
+  const ref = `${target.remote}/${target.branch}`;
+  return (yield* refExists(repoRoot, `refs/remotes/${ref}`)) ? { ref, fromOrigin: true } : null;
+});
+
+const remoteDefaultStart = Effect.fn("startPoint.remoteDefaultStart")(function* (
+  repoRoot: string,
+  startFromOrigin: boolean,
+) {
+  const remotes = yield* listRemotes(repoRoot);
+  const remote = remotes.includes("origin") ? "origin" : remotes[0];
+  if (remote === undefined) return null;
+  const target = yield* readGitLine(repoRoot, [
+    "symbolic-ref",
+    "--quiet",
+    `refs/remotes/${remote}/HEAD`,
+  ]);
+  const prefix = `refs/remotes/${remote}/`;
+  if (!target.startsWith(prefix)) return null;
+  const branch = target.slice(prefix.length);
+  if (startFromOrigin) {
+    const fresh = yield* remoteStart(repoRoot, { remote, branch });
+    if (fresh !== null) return fresh;
+  }
+  return (yield* refExists(repoRoot, target))
+    ? { ref: `${remote}/${branch}`, fromOrigin: false }
+    : null;
+});
+
+export const resolveStartPoint = Effect.fn("startPoint.resolveStartPoint")(function* (input: {
+  readonly repoRoot: string;
+  readonly baseBranch: string;
+  readonly startFromOrigin: boolean;
+}) {
+  const { repoRoot, baseBranch, startFromOrigin } = input;
+  if (baseBranch.startsWith("-") || baseBranch.trim().length === 0) return HEAD;
+
+  if (startFromOrigin) {
+    const target = yield* resolveBaseRemote(repoRoot, baseBranch);
+    const fromRemote = target === null ? null : yield* remoteStart(repoRoot, target);
+    if (fromRemote !== null) return fromRemote;
+  }
+
+  if (yield* refExists(repoRoot, baseBranch)) return { ref: baseBranch, fromOrigin: false };
+
+  return (yield* remoteDefaultStart(repoRoot, startFromOrigin)) ?? HEAD;
+});

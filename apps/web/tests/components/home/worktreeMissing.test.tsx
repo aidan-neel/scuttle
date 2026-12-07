@@ -127,10 +127,13 @@ const renderMain = async (exists: boolean) => {
       status={{ kind: "ready", value: statusFor(exists) }}
       onOpenView={(view) => opened.push(view)}
       onSwitchToLocal={() => void control.onSwitchToLocal()}
+      onRecreateWorktree={() => opened.push("recreate")}
     />,
   );
   const buttonNamed = (label: string) => {
-    const match = [...container.querySelectorAll("button")].find((b) => b.textContent === label);
+    const match = [...container.querySelectorAll("button")].find((b) =>
+      b.textContent?.startsWith(label),
+    );
     if (match === undefined) throw new Error(`No "${label}" button in the location menu.`);
     return match;
   };
@@ -163,13 +166,15 @@ describe("LocationMainView", () => {
     const { container, buttonNamed, opened, switched } = await renderMain(false);
 
     expect(container.querySelector("[role='alert']")?.textContent).toBe(
-      "Worktree missing — move to a new worktree or switch to local.",
+      "Worktree missing — recreate it on its branch, or switch to local.",
     );
     expect(container.textContent).toContain("Missing");
+    expect(buttonNamed("Recreate worktree").textContent).toContain(THREAD.branch);
+    await act(async () => buttonNamed("Recreate worktree").click());
     await act(async () => buttonNamed("Move to new worktree").click());
     await act(async () => buttonNamed("Attach existing worktree").click());
     await act(async () => buttonNamed("Switch to local checkout").click());
-    expect(opened).toEqual(["new", "attach"]);
+    expect(opened).toEqual(["recreate", "new", "attach"]);
     expect(switched).toEqual(["local"]);
     expect(errors).not.toHaveBeenCalled();
     errors.mockRestore();
@@ -180,6 +185,7 @@ describe("LocationMainView", () => {
 
     expect(container.querySelector("[role='alert']")).toBeNull();
     expect(container.textContent).not.toContain("Missing");
+    expect(container.textContent).not.toContain("Recreate worktree");
   });
 });
 

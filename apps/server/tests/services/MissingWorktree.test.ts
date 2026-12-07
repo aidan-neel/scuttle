@@ -114,7 +114,7 @@ describe("missing thread worktree", () => {
     expect(claudeSpy).not.toHaveBeenCalled();
   });
 
-  it("moves a thread whose worktree was deleted into a new worktree, keeping the old branch's commits", async () => {
+  it("recreates a deleted worktree on its old branch at the same place, keeping its commits", async () => {
     const { repo, oldBranch, oldPath, result, status } = await run(
       Effect.gen(function* () {
         const { repo, thread, path } = yield* worktreeThread("recover");
@@ -129,15 +129,15 @@ describe("missing thread worktree", () => {
       }),
     );
 
-    expect(result.worktreePath).not.toBe(oldPath);
-    expect(result.branch).not.toBe(oldBranch);
+    expect(result.worktreePath).toBe(oldPath);
+    expect(result.branch).toBe(oldBranch);
     expect(result.carriedChanges).toBe(false);
     expect(NodeFS.readFileSync(NodePath.join(result.worktreePath, "work.txt"), "utf8")).toBe(
       "agent work\n",
     );
     expect(status).toMatchObject({ attached: true, path: result.worktreePath, exists: true });
-    expect(gitSync(repo, "worktree", "list", "--porcelain").split("\n")).not.toContain(
-      `worktree ${oldPath}`,
+    expect(gitSync(repo, "worktree", "list", "--porcelain").split("\n")).toContain(
+      `branch refs/heads/${oldBranch}`,
     );
   });
 

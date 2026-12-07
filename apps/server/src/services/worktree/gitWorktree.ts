@@ -6,7 +6,6 @@ import * as Semaphore from "effect/Semaphore";
 import type * as Types from "effect/Types";
 import { commandFailure, runCommand } from "../gitForge/processRunner.ts";
 
-const FETCH_TIMEOUT_MS = 20_000;
 const LONG_TIMEOUT_MS = 600_000;
 const SETUP_TIMEOUT_MS = 120_000;
 const SETUP_OUTPUT_LIMIT = 16_000;
@@ -138,44 +137,26 @@ export const refExists = (cwd: string, ref: string) =>
     Effect.map((res) => res.exitCode === 0),
   );
 
-export const resolveStartPoint = Effect.fn("gitWorktree.resolveStartPoint")(function* (input: {
-  readonly repoRoot: string;
-  readonly baseBranch: string;
-  readonly startFromOrigin: boolean;
-}) {
-  const { repoRoot, baseBranch } = input;
-  const safeBase = !baseBranch.startsWith("-") && baseBranch.trim().length > 0;
-  if (input.startFromOrigin && safeBase) {
-    const origin = yield* runGit(repoRoot, ["remote", "get-url", "origin"]);
-    if (origin.exitCode === 0) {
-      yield* runGit(repoRoot, ["fetch", "--quiet", "origin", baseBranch], FETCH_TIMEOUT_MS);
-      if (yield* refExists(repoRoot, `refs/remotes/origin/${baseBranch}`)) {
-        return { ref: `origin/${baseBranch}`, fromOrigin: true };
-      }
-    }
-  }
-  if (safeBase && (yield* refExists(repoRoot, baseBranch))) {
-    return { ref: baseBranch, fromOrigin: false };
-  }
-  return { ref: "HEAD", fromOrigin: false };
-});
-
 // Git reads every worktree's metadata while adding one and fails on another that is half written.
 const addLock = Semaphore.makeUnsafe(1);
+
+export type WorktreeCheckout =
+  | { readonly kind: "new-branch"; readonly branch: string; readonly startPoint: string }
+  | { readonly kind: "existing-branch"; readonly branch: string };
 
 export const addWorktree = Effect.fn("gitWorktree.addWorktree")(function* (input: {
   readonly repoRoot: string;
   readonly path: string;
-  readonly branch: string;
-  readonly startPoint: string;
+  readonly checkout: WorktreeCheckout;
 }) {
+  const { checkout } = input;
   NodeFS.mkdirSync(NodePath.dirname(input.path), { recursive: true });
+  const args =
+    checkout.kind === "new-branch"
+      ? ["--no-track", "-b", checkout.branch, "--", input.path, checkout.startPoint]
+      : ["--", input.path, checkout.branch];
   const res = yield* addLock.withPermit(
-    runGit(
-      input.repoRoot,
-      ["worktree", "add", "--no-track", "-b", input.branch, input.path, input.startPoint],
-      LONG_TIMEOUT_MS,
-    ),
+    runGit(input.repoRoot, ["worktree", "add", ...args], LONG_TIMEOUT_MS),
   );
   if (res.exitCode !== 0) return yield* Effect.fail(commandFailure(res, "git worktree add failed"));
 });
@@ -191,11 +172,11 @@ export const removeWorktree = Effect.fn("gitWorktree.removeWorktree")(function* 
     LONG_TIMEOUT_MS,
   );
   yield* runGit(repoRoot, ["worktree", "prune"]);
-  if (res.exitCode !== 0)
+  if (res.exitCode !== 0 && NodeFS.existsSync(path))
     return yield* Effect.fail(commandFailure(res, "git worktree remove failed"));
 });
 
-const discardWorktree = (repoRoot: string, path: string, branch: string) =>
+export const discardWorktree = (repoRoot: string, path: string, branch: string) =>
   removeWorktree(repoRoot, path, true).pipe(
     Effect.ignore,
     Effect.andThen(runGit(repoRoot, ["branch", "-D", branch])),
@@ -298,14 +279,21 @@ export const trimSetupOutput = (text: string): string => {
   return joined.length > SETUP_OUTPUT_LIMIT ? `${joined.slice(0, SETUP_OUTPUT_LIMIT)}…` : joined;
 };
 
-export const runSetupScript = Effect.fn("gitWorktree.runSetupScript")(function* (
-  cwd: string,
-  script: string,
-) {
+export const runSetupScript = Effect.fn("gitWorktree.runSetupScript")(function* (input: {
+  readonly projectRoot: string;
+  readonly worktreePath: string;
+  readonly script: string;
+}) {
+  const { script } = input;
   const startedAt = Date.now();
   const res = yield* runCommand(["sh", "-lc", `exec 2>&1\n${script}`], {
-    cwd,
+    cwd: input.worktreePath,
     timeoutMs: SETUP_TIMEOUT_MS,
+    env: {
+      SCUTTLE_PROJECT_ROOT: input.projectRoot,
+      SCUTTLE_WORKTREE_PATH: input.worktreePath,
+      FORCE_COLOR: "0",
+    },
   });
   return {
     script,

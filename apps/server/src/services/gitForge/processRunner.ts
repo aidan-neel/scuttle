@@ -10,6 +10,7 @@ export interface CommandResult {
 interface CommandOptions {
   readonly cwd?: string;
   readonly timeoutMs?: number;
+  readonly env?: Readonly<Record<string, string>>;
 }
 
 export type CommandRunner = (
@@ -30,7 +31,7 @@ const NON_INTERACTIVE_ENV = {
 };
 
 export const runCommand: CommandRunner = (argv, options) =>
-  Effect.promise(async () => {
+  Effect.promise(async (signal) => {
     const timeoutMs = options?.timeoutMs ?? DEFAULT_TIMEOUT_MS;
     try {
       const proc = Bun.spawn([...argv], {
@@ -38,9 +39,10 @@ export const runCommand: CommandRunner = (argv, options) =>
         stdin: "ignore",
         stdout: "pipe",
         stderr: "pipe",
-        env: { ...process.env, ...NON_INTERACTIVE_ENV },
+        env: { ...process.env, ...NON_INTERACTIVE_ENV, ...options?.env },
         windowsHide: true,
       });
+      signal.addEventListener("abort", () => proc.kill(), { once: true });
       let timer: ReturnType<typeof setTimeout> | undefined;
       const deadline = new Promise<CommandResult>((resolve) => {
         timer = setTimeout(() => {

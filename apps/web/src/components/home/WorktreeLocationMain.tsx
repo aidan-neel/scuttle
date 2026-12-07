@@ -6,6 +6,7 @@ import {
   GitBranch as GitBranchIcon,
   Monitor as MonitorIcon,
   Plus as PlusIcon,
+  Refresh as RefreshIcon,
 } from "@mynaui/icons-react";
 import type { ThreadWorktreeStatus } from "@scuttle/contracts";
 import { DotSpinner } from "@/components/ui/DotSpinner.tsx";
@@ -107,26 +108,38 @@ export function LocationMainView({
   status,
   onOpenView,
   onSwitchToLocal,
+  onRecreateWorktree,
 }: {
   readonly control: ThreadLocationControl;
   readonly status: Loadable<ThreadWorktreeStatus>;
   readonly onOpenView: (view: LocationView) => void;
   readonly onSwitchToLocal: () => void;
+  readonly onRecreateWorktree: () => void;
 }) {
   const { thread, running, busy } = control;
   const worktree = thread.runtime === "worktree";
   const lockedHint = running ? "After this turn" : undefined;
+  const missing = worktree && worktreeMissing(status);
   return (
     <>
       <StatusHeader control={control} status={status} />
-      {worktree && worktreeMissing(status) && (
+      {missing && (
         <div
           role="alert"
           className="mb-1 flex items-start gap-2 rounded-row bg-warning/12 px-2.5 py-2 text-label text-warning"
         >
           <Icon icon={DangerIcon} className="mt-0.5 size-[0.9375rem] shrink-0" />
-          <span>Worktree missing — move to a new worktree or switch to local.</span>
+          <span>Worktree missing — recreate it on its branch, or switch to local.</span>
         </div>
+      )}
+      {missing && (
+        <ActionRow
+          icon={RefreshIcon}
+          label="Recreate worktree"
+          disabled={busy || running}
+          hint={thread.branch}
+          onClick={onRecreateWorktree}
+        />
       )}
       {!worktree && (
         <ActionRow

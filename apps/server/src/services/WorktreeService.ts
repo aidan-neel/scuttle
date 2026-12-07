@@ -1,5 +1,4 @@
 import * as NodeFS from "node:fs";
-import * as NodePath from "node:path";
 import type {
   Project,
   RemoveWorktreeInput,
@@ -11,6 +10,7 @@ import type {
 import type { ProjectId } from "@scuttle/shared/ids";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as ServerConfig from "../config.ts";
@@ -18,24 +18,31 @@ import * as Sqlite from "../persistence/Sqlite.ts";
 import * as ProjectService from "./ProjectService.ts";
 import {
   addWorktree,
-  dropUntouchedBranch,
-  readHeadSha,
-  refExists,
+  type ChangedFile,
   canonicalPath,
   carryChangesInto,
   describeHead,
-  type ChangedFile,
+  dropUntouchedBranch,
   isDirty,
   isValidBranchName,
   listChangedFiles,
   listLocalChanges,
   listWorktrees,
+  readHeadSha,
+  refExists,
   removeWorktree,
-  resolveStartPoint,
   runGit,
   runSetupScript,
   sanitizeSlug,
+  type WorktreeCheckout,
 } from "./worktree/gitWorktree.ts";
+import { resolveStartPoint, type StartPoint } from "./worktree/startPoint.ts";
+import {
+  describeBranchConflict,
+  findBranchConflict,
+  listLocalBranches,
+  pickFreeName,
+} from "./worktree/worktreeNames.ts";
 import {
   forgetOwnedWorktree,
   isOwnedWorktree,
@@ -84,6 +91,13 @@ interface ProvisionedWorktree {
   readonly setup?: WorktreeSetupResult;
 }
 
+interface RestoreWorktreeInput {
+  readonly project: Project;
+  readonly worktreePath: string;
+  readonly branch: string;
+  readonly runSetupScript: boolean;
+}
+
 interface AttachedWorktree {
   readonly path: string;
   readonly branch: string;
@@ -97,6 +111,10 @@ interface WorktreeServiceShape {
   readonly provision: (
     input: ProvisionWorktreeInput,
   ) => Effect.Effect<ProvisionedWorktree, WorktreeServiceError>;
+  /** Recreates a missing worktree on its old branch, or null when that branch can't be reused. */
+  readonly restore: (
+    input: RestoreWorktreeInput,
+  ) => Effect.Effect<ProvisionedWorktree | null, WorktreeServiceError>;
   readonly resolveAttached: (
     project: Project,
     path: string,
@@ -125,35 +143,6 @@ interface WorktreeServiceShape {
 export class WorktreeService extends Context.Service<WorktreeService, WorktreeServiceShape>()(
   "scuttle/server/WorktreeService",
 ) {}
-
-const MAX_NAME_ATTEMPTS = 20;
-
-const pickFreeName = Effect.fn("WorktreeService.pickFreeName")(function* (input: {
-  readonly root: string;
-  readonly settings: WorktreeSettings;
-  readonly leaf: string;
-  readonly requestedBranch: string | undefined;
-}) {
-  const { root, settings, requestedBranch } = input;
-  const dir = NodePath.join(settings.worktreeRoot, sanitizeSlug(NodePath.basename(root)));
-  const candidate = (attempt: number) => {
-    const leaf = attempt === 1 ? input.leaf : `${input.leaf}-${attempt}`;
-    return {
-      branch: requestedBranch ?? `${settings.branchPrefix}${leaf}`,
-      worktreePath: NodePath.join(dir, leaf),
-    };
-  };
-
-  for (let attempt = 1; attempt <= MAX_NAME_ATTEMPTS; attempt++) {
-    const next = candidate(attempt);
-    if (NodeFS.existsSync(next.worktreePath)) continue;
-    if (requestedBranch === undefined && (yield* refExists(root, `refs/heads/${next.branch}`))) {
-      continue;
-    }
-    return next;
-  }
-  return candidate(1);
-});
 
 const invalid = (detail: string) => new WorktreeServiceError({ reason: "invalid", detail });
 const conflict = (detail: string) => new WorktreeServiceError({ reason: "conflict", detail });
@@ -194,6 +183,105 @@ const make = Effect.gen(function* () {
       Effect.flatMap((root) => listWorktrees(root).pipe(Effect.mapError(invalid))),
     );
 
+  const discardCreated = Effect.fn("WorktreeService.discardCreated")(function* (
+    root: string,
+    worktreePath: string,
+    checkout: WorktreeCheckout,
+  ) {
+    yield* removeWorktree(root, worktreePath, true).pipe(Effect.ignore);
+    if (checkout.kind === "new-branch") {
+      forgetOwnedWorktree(db, worktreePath);
+      yield* runGit(root, ["branch", "-D", "--", checkout.branch]);
+    }
+    setupResults.delete(canonicalPath(worktreePath));
+    yield* removeEmptyFolder(worktreePath);
+  });
+
+  const createWorktree = Effect.fn("WorktreeService.createWorktree")(function* (input: {
+    readonly root: string;
+    readonly project: Project;
+    readonly worktreePath: string;
+    readonly checkout: WorktreeCheckout;
+    readonly start: StartPoint;
+    readonly carryChangesLabel: string | null;
+    readonly runSetupScript: boolean;
+  }) {
+    const { root, worktreePath, checkout } = input;
+    const discard = discardCreated(root, worktreePath, checkout);
+    yield* addWorktree({ repoRoot: root, path: worktreePath, checkout }).pipe(
+      Effect.mapError(invalid),
+      Effect.onInterrupt(() => discard),
+    );
+    let carriedChanges = false;
+    // Once local changes move in, the worktree is their only copy, so a later failure keeps it.
+    const finish = Effect.gen(function* () {
+      if (input.carryChangesLabel !== null) {
+        carriedChanges = yield* carryChangesInto({
+          sourceRoot: root,
+          worktreePath,
+          branch: checkout.branch,
+          label: input.carryChangesLabel,
+        }).pipe(Effect.mapError(conflict));
+      }
+      if (checkout.kind === "new-branch") {
+        const startSha = yield* readHeadSha(worktreePath);
+        recordOwnedWorktree(db, worktreePath, input.project.id, {
+          branch: checkout.branch,
+          startSha,
+        });
+      }
+      const script = input.project.worktreeSetupScript?.trim() ?? "";
+      const setup =
+        script.length > 0 && input.runSetupScript
+          ? yield* runSetupScript({ projectRoot: input.project.path, worktreePath, script })
+          : undefined;
+      if (setup !== undefined) setupResults.set(canonicalPath(worktreePath), setup);
+      return {
+        worktreePath,
+        branch: checkout.branch,
+        startedFromOrigin: input.start.fromOrigin,
+        carriedChanges,
+        ...(setup !== undefined ? { setup } : {}),
+      };
+    });
+    return yield* finish.pipe(
+      Effect.onExit((exit) => (Exit.isSuccess(exit) || carriedChanges ? Effect.void : discard)),
+    );
+  });
+
+  const requireNewBranch = Effect.fn("WorktreeService.requireNewBranch")(function* (
+    root: string,
+    branch: string,
+    localBranches: ReadonlyArray<string>,
+  ) {
+    const taken = findBranchConflict(localBranches, branch);
+    if (taken === null) return;
+    const worktrees = yield* listWorktrees(root).pipe(Effect.mapError(invalid));
+    const holder = worktrees.find((wt) => wt.branch === taken);
+    return yield* conflict(describeBranchConflict(branch, taken, holder?.path));
+  });
+
+  const resolveStart = Effect.fn("WorktreeService.resolveStart")(function* (
+    root: string,
+    input: ProvisionWorktreeInput,
+    startFromOriginDefault: boolean,
+  ) {
+    if (input.carryChanges) return { ref: "HEAD", fromOrigin: false };
+    if (input.baseRef === undefined) {
+      return yield* resolveStartPoint({
+        repoRoot: root,
+        baseBranch: input.baseBranch,
+        startFromOrigin: input.startFromOrigin ?? startFromOriginDefault,
+      });
+    }
+    if (!(yield* refExists(root, input.baseRef))) {
+      return yield* invalid(
+        `Base ref "${input.baseRef}" was not found in ${input.project.name}. Fetch it or pick another base.`,
+      );
+    }
+    return { ref: input.baseRef, fromOrigin: false };
+  });
+
   const provision = Effect.fn("WorktreeService.provision")(function* (
     input: ProvisionWorktreeInput,
   ) {
@@ -205,13 +293,19 @@ const make = Effect.gen(function* () {
       );
     }
     const settings = readWorktreeSettings(db, config.worktreeRoot);
+    const start = yield* resolveStart(root, input, settings.startFromOrigin);
+    const localBranches = yield* listLocalBranches(root);
+    const requestedBranch = input.branch?.trim() || undefined;
+    if (requestedBranch !== undefined) {
+      yield* requireNewBranch(root, requestedBranch, localBranches);
+    }
     const shortId = input.threadId.slice(0, 6).toLowerCase();
-    const slug = sanitizeSlug(input.branch ?? input.titleHint);
-    const { branch, worktreePath } = yield* pickFreeName({
+    const { branch, worktreePath } = pickFreeName({
       root,
       settings,
-      leaf: `${slug}-${shortId}`,
-      requestedBranch: input.branch?.trim() || undefined,
+      leaf: `${sanitizeSlug(requestedBranch ?? input.titleHint)}-${shortId}`,
+      requestedBranch,
+      localBranches,
     });
     if (!(yield* isValidBranchName(root, branch))) {
       return yield* invalid(`"${branch}" is not a valid branch name.`);
@@ -220,42 +314,34 @@ const make = Effect.gen(function* () {
       return yield* conflict(`Worktree path already exists: ${worktreePath}`);
     }
 
-    const start = input.carryChanges
-      ? { ref: "HEAD", fromOrigin: false }
-      : input.baseRef !== undefined
-        ? { ref: input.baseRef, fromOrigin: false }
-        : yield* resolveStartPoint({
-            repoRoot: root,
-            baseBranch: input.baseBranch,
-            startFromOrigin: input.startFromOrigin ?? settings.startFromOrigin,
-          });
-    yield* addWorktree({ repoRoot: root, path: worktreePath, branch, startPoint: start.ref }).pipe(
-      Effect.mapError(invalid),
-    );
-    const carriedChanges = input.carryChanges
-      ? yield* carryChangesInto({
-          sourceRoot: root,
-          worktreePath,
-          branch,
-          label: `scuttle handoff ${input.threadId}`,
-        }).pipe(Effect.mapError(conflict))
-      : false;
-    const startSha = yield* readHeadSha(worktreePath);
-    recordOwnedWorktree(db, worktreePath, input.project.id, { branch, startSha });
-
-    const script = input.project.worktreeSetupScript?.trim() ?? "";
-    const setup =
-      script.length > 0 && input.runSetupScript !== false
-        ? yield* runSetupScript(worktreePath, script)
-        : undefined;
-    if (setup !== undefined) setupResults.set(canonicalPath(worktreePath), setup);
-    return {
+    return yield* createWorktree({
+      root,
+      project: input.project,
       worktreePath,
-      branch,
-      startedFromOrigin: start.fromOrigin,
-      carriedChanges,
-      ...(setup !== undefined ? { setup } : {}),
-    };
+      checkout: { kind: "new-branch", branch, startPoint: start.ref },
+      start,
+      carryChangesLabel: input.carryChanges ? `scuttle handoff ${input.threadId}` : null,
+      runSetupScript: input.runSetupScript !== false,
+    });
+  });
+
+  const restore = Effect.fn("WorktreeService.restore")(function* (input: RestoreWorktreeInput) {
+    const { worktreePath, branch } = input;
+    if (NodeFS.existsSync(worktreePath)) return null;
+    const root = yield* requireRepoRoot(input.project);
+    yield* runGit(root, ["worktree", "prune"]);
+    if (!(yield* refExists(root, `refs/heads/${branch}`))) return null;
+    const worktrees = yield* listWorktrees(root).pipe(Effect.mapError(invalid));
+    if (worktrees.some((wt) => wt.branch === branch)) return null;
+    return yield* createWorktree({
+      root,
+      project: input.project,
+      worktreePath,
+      checkout: { kind: "existing-branch", branch },
+      start: { ref: branch, fromOrigin: false },
+      carryChangesLabel: null,
+      runSetupScript: input.runSetupScript,
+    });
   });
 
   const resolveAttached = Effect.fn("WorktreeService.resolveAttached")(function* (
@@ -367,6 +453,7 @@ const make = Effect.gen(function* () {
     getSettings,
     updateSettings,
     provision,
+    restore,
     resolveAttached,
     listProjectWorktrees,
     removeProjectWorktree,

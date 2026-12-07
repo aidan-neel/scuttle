@@ -1,0 +1,132 @@
+import { afterAll, beforeAll, describe, expect, it } from "bun:test";
+import * as NodeFS from "node:fs";
+import * as NodeOS from "node:os";
+import * as NodePath from "node:path";
+import * as Effect from "effect/Effect";
+import { pickBaseRemote, resolveStartPoint } from "../../src/services/worktree/startPoint.ts";
+import { gitSync, makeRepoWithLocalOrigin, makeTempGitRepo } from "../support/gitRepo.ts";
+
+describe("pickBaseRemote", () => {
+  const pick = (overrides: Partial<Parameters<typeof pickBaseRemote>[0]>) =>
+    pickBaseRemote({
+      remotes: ["origin"],
+      baseBranch: "main",
+      upstreamRemote: "",
+      upstreamMerge: "",
+      hasLocalBranch: true,
+      ...overrides,
+    });
+
+  it("uses the base branch's configured upstream before any default remote", () => {
+    expect(
+      pick({
+        remotes: ["origin", "fork"],
+        upstreamRemote: "fork",
+        upstreamMerge: "refs/heads/trunk",
+      }),
+    ).toEqual({ remote: "fork", branch: "trunk" });
+  });
+
+  it("prefers origin, then the first remote, and returns null without remotes", () => {
+    expect(pick({ remotes: ["upstream", "origin"] })).toEqual({ remote: "origin", branch: "main" });
+    expect(pick({ remotes: ["upstream"] })).toEqual({ remote: "upstream", branch: "main" });
+    expect(pick({ remotes: [] })).toBeNull();
+  });
+
+  it("splits a remote-qualified base only when no local branch has that name", () => {
+    expect(pick({ baseBranch: "origin/release", hasLocalBranch: false })).toEqual({
+      remote: "origin",
+      branch: "release",
+    });
+    expect(pick({ baseBranch: "origin/release", hasLocalBranch: true })).toEqual({
+      remote: "origin",
+      branch: "origin/release",
+    });
+  });
+});
+
+describe("resolveStartPoint", () => {
+  let root = "";
+  const resolve = (repoRoot: string, baseBranch: string, startFromOrigin: boolean) =>
+    Effect.runPromise(resolveStartPoint({ repoRoot, baseBranch, startFromOrigin }));
+  const sha = (repo: string, ref: string) => gitSync(repo, "rev-parse", ref);
+
+  beforeAll(() => {
+    root = NodeFS.realpathSync(NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "scuttle-sp-")));
+  });
+
+  afterAll(() => NodeFS.rmSync(root, { recursive: true, force: true }));
+
+  it("fetches the base branch and starts from the fresh remote commit", async () => {
+    const { repo, pushUpstreamCommit } = makeRepoWithLocalOrigin(root, "fresh");
+    pushUpstreamCommit("remote-only.txt");
+
+    const start = await resolve(repo, "main", true);
+
+    expect(start).toEqual({ ref: "origin/main", fromOrigin: true });
+    expect(sha(repo, "origin/main")).not.toBe(sha(repo, "main"));
+    expect(gitSync(repo, "tag", "--list")).toBe("");
+  });
+
+  it("starts from the local base when start-from-origin is off, even if the remote is ahead", async () => {
+    const { repo, pushUpstreamCommit } = makeRepoWithLocalOrigin(root, "local-first");
+    pushUpstreamCommit("ahead.txt");
+
+    expect(await resolve(repo, "main", false)).toEqual({ ref: "main", fromOrigin: false });
+  });
+
+  it("ignores a stale tracking ref once the remote branch is deleted", async () => {
+    const { repo, origin } = makeRepoWithLocalOrigin(root, "stale");
+    gitSync(repo, "push", "-q", "origin", "main:gone");
+    gitSync(repo, "fetch", "-q", "origin");
+    gitSync(repo, "remote", "set-head", "origin", "main");
+    gitSync(origin, "branch", "-D", "gone");
+
+    const start = await resolve(repo, "gone", true);
+
+    expect(start).toEqual({ ref: "origin/main", fromOrigin: true });
+  });
+
+  it("uses the existing tracking ref when the remote can't be reached", async () => {
+    const { repo } = makeRepoWithLocalOrigin(root, "offline");
+    gitSync(repo, "fetch", "-q", "origin");
+    gitSync(repo, "remote", "set-url", "origin", NodePath.join(root, "missing.git"));
+
+    expect(await resolve(repo, "main", true)).toEqual({ ref: "origin/main", fromOrigin: true });
+  });
+
+  it("follows the base branch's upstream remote instead of origin", async () => {
+    const { repo } = makeRepoWithLocalOrigin(root, "forked");
+    const fork = NodePath.join(root, "forked-fork.git");
+    gitSync(root, "clone", "-q", "--bare", NodePath.join(root, "forked-origin.git"), fork);
+    gitSync(repo, "remote", "add", "fork", fork);
+    gitSync(repo, "fetch", "-q", "fork");
+    gitSync(repo, "branch", "-q", "--set-upstream-to=fork/main", "main");
+
+    expect(await resolve(repo, "main", true)).toEqual({ ref: "fork/main", fromOrigin: true });
+  });
+
+  it("falls back to the local branch, then HEAD, in a repo without remotes", async () => {
+    const repo = makeTempGitRepo(root, "no-remote");
+    gitSync(repo, "branch", "feature");
+
+    expect(await resolve(repo, "feature", true)).toEqual({ ref: "feature", fromOrigin: false });
+    expect(await resolve(repo, "missing", true)).toEqual({ ref: "HEAD", fromOrigin: false });
+    expect(await resolve(repo, "--upload-pack=x", true)).toEqual({
+      ref: "HEAD",
+      fromOrigin: false,
+    });
+  });
+
+  it("falls back to the remote's default branch when the base exists nowhere", async () => {
+    const { repo, pushUpstreamCommit } = makeRepoWithLocalOrigin(root, "default");
+    gitSync(repo, "remote", "set-head", "origin", "main");
+    pushUpstreamCommit("default-only.txt");
+
+    expect(await resolve(repo, "nowhere", true)).toEqual({ ref: "origin/main", fromOrigin: true });
+    expect(await resolve(repo, "nowhere", false)).toEqual({
+      ref: "origin/main",
+      fromOrigin: false,
+    });
+  });
+});

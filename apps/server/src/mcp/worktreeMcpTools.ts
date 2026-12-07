@@ -66,7 +66,7 @@ export const WORKTREE_MCP_TOOLS: ReadonlyArray<McpToolDefinition> = [
     name: "scuttle_worktree_handoff",
     title: "Hand Off Thread To Worktree",
     description:
-      "Move a local-checkout thread into a new Git worktree on a new branch. By default the current HEAD and uncommitted changes move (not copy) into the worktree, and carriedChanges: true confirms the local checkout no longer has them; pass baseRef or startFromOrigin: true to start clean instead. Runs the project's worktree setup script unless runSetupScript is false and returns `setup` (script, exitCode, timedOut, durationMs, and the script's own stdout and stderr, time-ordered and trimmed to its first and last lines); when the script fails or times out, `warnings` has a setup_failed entry. If called mid-turn, movesAtNextTurn is true and thread.cwd still shows the old checkout: end the turn, and the next turn runs in the new worktree.",
+      "Move a local-checkout thread into a new Git worktree on a new branch. By default the current HEAD and uncommitted changes move (not copy) into the worktree, and carriedChanges: true confirms the local checkout no longer has them; pass baseRef or startFromOrigin: true to start clean instead. A worktree thread whose worktree folder was deleted gets it recreated at the same path on its old branch when that branch still exists and no other worktree has it checked out; otherwise it moves to a new branch. Runs the project's worktree setup script unless runSetupScript is false and returns `setup` (script, exitCode, timedOut, durationMs, and the script's own stdout and stderr, time-ordered and trimmed to its first and last lines); when the script fails or times out, `warnings` has a setup_failed entry. If called mid-turn, movesAtNextTurn is true and thread.cwd still shows the old checkout: end the turn, and the next turn runs in the new worktree.",
     inputSchema: {
       type: "object",
       properties: {
@@ -75,7 +75,8 @@ export const WORKTREE_MCP_TOOLS: ReadonlyArray<McpToolDefinition> = [
         baseRef: { type: "string", description: "Start the worktree cleanly from this ref." },
         startFromOrigin: {
           type: "boolean",
-          description: "Fetch origin and start cleanly from origin/<base>.",
+          description:
+            "Fetch the base branch from its upstream remote (origin by default) and start cleanly from that commit.",
         },
         runSetupScript: {
           type: "boolean",
