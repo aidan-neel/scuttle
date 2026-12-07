@@ -161,12 +161,13 @@ function ProviderRuntime({
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
 
   const initial = runtimeDraft(provider);
+  const authChanged = provider.kind === "antigravity" && draft.authMethod !== initial.authMethod;
   const dirty =
     draft.binaryPath !== initial.binaryPath ||
     draft.launchArgs !== initial.launchArgs ||
     draft.homePath !== initial.homePath ||
     draft.shadowHomePath !== initial.shadowHomePath ||
-    (provider.kind === "antigravity" && draft.authMethod !== initial.authMethod) ||
+    authChanged ||
     draft.envText !== initial.envText;
   const edit = (patch: Partial<RuntimeDraft>) => setDraft((current) => ({ ...current, ...patch }));
 
@@ -198,7 +199,8 @@ function ProviderRuntime({
     provider.kind === "acp-registry" ||
     (provider.kind !== "antigravity" && provider.status !== "unavailable");
 
-  const needsAttention = provider.status === "unauthenticated" || provider.status === "unavailable";
+  const signInCoversStatus =
+    provider.status === "unauthenticated" || provider.status === "unavailable";
   const removable = isRemovableInstance(provider);
 
   return (
@@ -252,16 +254,17 @@ function ProviderRuntime({
             {updateNote.text}
           </div>
         )}
-        <SettingsRow
-          title="Status"
-          description={needsAttention ? (provider.message ?? provider.setupHint) : undefined}
-          control={
-            <span className="inline-flex items-center gap-2 text-label text-fg-secondary">
-              <StatusDot status={provider.status} className="size-2" />
-              {providerSummary(provider)}
-            </span>
-          }
-        />
+        {!signInCoversStatus && (
+          <SettingsRow
+            title="Status"
+            control={
+              <span className="inline-flex items-center gap-2 text-label text-fg-secondary">
+                <StatusDot status={provider.status} className="size-2" />
+                {providerSummary(provider)}
+              </span>
+            }
+          />
+        )}
         {provider.kind === "antigravity" && (
           <SettingsRow
             title="Auth method"
@@ -319,7 +322,7 @@ function ProviderRuntime({
                   launchArgs: draft.launchArgs,
                   homePath: draft.homePath.trim() || null,
                   shadowHomePath: draft.shadowHomePath.trim() || null,
-                  ...(provider.kind === "antigravity" ? { authMethod: draft.authMethod } : {}),
+                  ...(authChanged ? { authMethod: draft.authMethod } : {}),
                   env: Object.keys(parsedEnv).length > 0 ? parsedEnv : null,
                 });
               }}
@@ -408,6 +411,7 @@ export function ProvidersSection() {
         <div key={active.id} className="space-y-8">
           <ProviderSignInGroup provider={active} />
           <ProviderRuntime
+            key={active.authMethod ?? "default"}
             provider={active}
             onDeleted={async () => {
               setSelectedId(null);

@@ -16,7 +16,13 @@ import { MorphHeight } from "@/components/ui/MorphHeight.tsx";
 import { cn } from "@/lib/utils";
 import { AuthDot } from "./ProviderAuthControls.tsx";
 import { ProviderApiKeyForm } from "./ProviderApiKeyForm.tsx";
-import { type AuthPanel, type AuthTone, authPanel, formatSavedAt } from "./providerAuthModel.ts";
+import {
+  type AuthPanel,
+  type AuthTone,
+  apiKeyHelp,
+  authPanel,
+  formatSavedAt,
+} from "./providerAuthModel.ts";
 import { SettingsGroup, SettingsRow } from "./primitives.tsx";
 import {
   providerAuthApi,
@@ -25,6 +31,9 @@ import {
 } from "./useProviderAuth.ts";
 
 type Confirm = "sign_out" | "remove_key";
+
+// Cancels the md ghost buttons' inline padding so their text lines up with the row text when wrapped.
+const GHOST_ACTIONS = "-mx-[0.5625rem] flex items-center gap-1";
 
 const SIGNED_OUT_HINT: Record<"cli" | "terminal" | "none", (name: string) => string> = {
   cli: (name) => `Sign in with your ${name} account in the browser.`,
@@ -92,8 +101,8 @@ function ApiKeyOption({
       {open ? (
         <ProviderApiKeyForm
           providerId={provider.id}
-          name={provider.name}
           spec={spec}
+          help={apiKeyHelp(provider.kind)}
           autoFocus
           onSaved={onSaved}
           onCancel={() => onOpenChange(false)}
@@ -146,6 +155,7 @@ function PanelRows({
   const saved = (info: ProviderAuthInfo) => {
     setKeyFormOpen(false);
     scope.replace(info);
+    scope.sync();
   };
   const keyOption = (spec: ProviderApiKeySpec | null): ReactNode =>
     spec !== null && (
@@ -202,8 +212,8 @@ function PanelRows({
             />
             <ProviderApiKeyForm
               providerId={provider.id}
-              name={name}
               spec={panel.apiKey}
+              help={apiKeyHelp(provider.kind)}
               onSaved={saved}
             />
           </>
@@ -234,7 +244,7 @@ function PanelRows({
           title={<StatusTitle tone="success" label="Connected" />}
           description={panel.account ?? "Signed in with your account."}
           control={
-            <div className="flex items-center gap-1">
+            <div className={GHOST_ACTIONS}>
               {panel.reauthenticate && signIn("Re-authenticate", "ghost")}
               {panel.signOut && (
                 <Button variant="ghost" size="md" onClick={() => setConfirm("sign_out")}>
@@ -253,14 +263,14 @@ function PanelRows({
             title={<StatusTitle tone="success" label="Connected with an API key" />}
             description={
               panel.key === null ? undefined : (
-                <span>
-                  <span className="font-mono">{panel.key.masked}</span>
+                <span className="tabular-nums">
+                  {panel.key.masked}
                   {savedAt !== "" && ` · Saved ${savedAt}`}
                 </span>
               )
             }
             control={
-              <div className="flex items-center gap-1">
+              <div className={GHOST_ACTIONS}>
                 {panel.spec !== null && !keyFormOpen && (
                   <Button variant="ghost" size="md" onClick={() => setKeyFormOpen(true)}>
                     Update key
@@ -366,7 +376,7 @@ export function ProviderSignInGroup({ provider }: { readonly provider: ProviderS
   if (info === undefined) return null;
 
   return (
-    <SettingsGroup title="Sign-in">
+    <SettingsGroup title={`${provider.name} sign-in`}>
       {list.kind === "loading" && (
         <SettingsRow title={<StatusTitle tone="pending" label="Checking sign-in…" />} />
       )}

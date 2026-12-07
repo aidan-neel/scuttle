@@ -32,8 +32,8 @@ export function AuthDot({
 }
 
 export function ProviderAuthScope({ children }: { readonly children: ReactNode }) {
-  const { providers, refreshProviders } = useWorkspace();
-  const { list, reload, recheck, replace } = useProviderAuthList();
+  const { providers } = useWorkspace();
+  const { list, reload, recheck, sync, replace } = useProviderAuthList();
   const [target, setTarget] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
   const provider = providers.find((candidate) => candidate.id === target) ?? null;
@@ -43,18 +43,19 @@ export function ProviderAuthScope({ children }: { readonly children: ReactNode }
     setOpen(true);
   };
 
-  const connected = () => {
-    void Promise.allSettled([refreshProviders(), reload()]);
+  const openChange = (next: boolean) => {
+    setOpen(next);
+    if (!next) sync();
   };
 
   return (
-    <ProviderAuthContext value={{ list, reload, recheck, replace, openSignIn }}>
+    <ProviderAuthContext value={{ list, reload, recheck, sync, replace, openSignIn }}>
       {children}
       <ProviderAuthDialog
         provider={provider}
         open={open && provider !== null}
-        onOpenChange={setOpen}
-        onConnected={connected}
+        onOpenChange={openChange}
+        onStatusChange={sync}
       />
     </ProviderAuthContext>
   );

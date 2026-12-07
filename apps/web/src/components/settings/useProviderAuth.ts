@@ -14,6 +14,7 @@ export interface ProviderAuthScopeValue {
   readonly list: ProviderAuthList;
   readonly reload: () => Promise<void>;
   readonly recheck: () => Promise<void>;
+  readonly sync: () => void;
   readonly replace: (info: ProviderAuthInfo) => void;
   readonly openSignIn: (providerId: string) => void;
 }
@@ -61,11 +62,15 @@ export function useProviderAuthList() {
     await reload();
   };
 
+  const sync = () => {
+    void Promise.allSettled([refreshProviders(), reload()]);
+  };
+
   const onProvidersChanged = useEffectEvent(() => void reload());
 
   useEffect(() => {
     onProvidersChanged();
   }, [providers]);
 
-  return { list, reload, recheck, replace };
+  return { list, reload, recheck, sync, replace };
 }

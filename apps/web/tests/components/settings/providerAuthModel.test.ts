@@ -6,6 +6,7 @@ import {
   authPanel,
   canSignInFromRow,
   formatSavedAt,
+  isLoginCancellable,
   isLoginSettled,
   loginFailureCopy,
   urlHost,
@@ -150,6 +151,17 @@ describe("login states", () => {
       [{ kind: "cancelled" }, true],
     ];
     for (const [state, settled] of states) expect(isLoginSettled(state)).toBe(settled);
+  });
+
+  test("only starting and awaiting logins can be cancelled; verifying already wrote credentials", () => {
+    const states: ReadonlyArray<[ProviderLoginState, boolean]> = [
+      [{ kind: "starting" }, true],
+      [{ kind: "awaiting_user", url: null, code: null, acceptsCode: true, message: "" }, true],
+      [{ kind: "verifying" }, false],
+      [{ kind: "connected" }, false],
+      [{ kind: "cancelled" }, false],
+    ];
+    for (const [state, cancellable] of states) expect(isLoginCancellable(state)).toBe(cancellable);
   });
 
   test("failure copy names the provider and keeps a distinct server message as detail", () => {

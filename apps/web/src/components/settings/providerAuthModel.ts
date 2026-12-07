@@ -3,6 +3,7 @@ import type {
   ProviderApiKeySummary,
   ProviderAuthInfo,
   ProviderLoginFailureReason,
+  ProviderKind,
   ProviderLoginState,
 } from "@scuttle/contracts";
 
@@ -103,6 +104,16 @@ export const authPanel = (info: ProviderAuthInfo, setupHint: string | null): Aut
 
 export const isLoginSettled = (state: ProviderLoginState): boolean =>
   state.kind === "connected" || state.kind === "failed" || state.kind === "cancelled";
+
+export const isLoginCancellable = (state: ProviderLoginState): boolean =>
+  !isLoginSettled(state) && state.kind !== "verifying";
+
+const API_KEY_HELP: Partial<Record<ProviderKind, string>> = {
+  copilot:
+    "Use a fine-grained token with the Copilot Requests permission. Classic ghp_ tokens don't work.",
+};
+
+export const apiKeyHelp = (kind: ProviderKind): string | null => API_KEY_HELP[kind] ?? null;
 
 const FAILURE_COPY: Record<ProviderLoginFailureReason, (name: string) => string> = {
   spawn: (name) => `Couldn't start the ${name} CLI. Check that it is installed, then try again.`,

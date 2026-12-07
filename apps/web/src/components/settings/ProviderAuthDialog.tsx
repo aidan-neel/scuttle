@@ -2,7 +2,7 @@ import {
   CheckCircle as CheckCircleIcon,
   ExternalLink as ExternalLinkIcon,
 } from "@mynaui/icons-react";
-import { describeApiError } from "@scuttle/client-runtime";
+import { describeApiError, ServerFetchError } from "@scuttle/client-runtime";
 import type {
   ProviderLoginSession,
   ProviderLoginState,
@@ -19,7 +19,12 @@ import { DotSpinner } from "@/components/ui/DotSpinner.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { MorphHeight } from "@/components/ui/MorphHeight.tsx";
 import { crossfade, easeOut } from "@/lib/motion.ts";
-import { isLoginSettled, loginFailureCopy, urlHost } from "./providerAuthModel.ts";
+import {
+  isLoginCancellable,
+  isLoginSettled,
+  loginFailureCopy,
+  urlHost,
+} from "./providerAuthModel.ts";
 import { providerAuthApi } from "./useProviderAuth.ts";
 
 const POLL_MS = 1000;
@@ -31,7 +36,13 @@ const STEP = {
   exit: { opacity: 0, transition: { duration: 0.1, ease: easeOut } },
 } as const;
 
-type FlowView = ProviderLoginState | { readonly kind: "request_failed"; readonly message: string };
+type FlowView =
+  | ProviderLoginState
+  | { readonly kind: "request_failed"; readonly message: string }
+  | { readonly kind: "replaced" };
+
+const isReplaced = (cause: unknown): boolean =>
+  cause instanceof ServerFetchError && cause.status === 409;
 
 const announcement = (view: FlowView, name: string): string => {
   switch (view.kind) {
@@ -49,6 +60,8 @@ const announcement = (view: FlowView, name: string): string => {
       return "Sign-in cancelled";
     case "request_failed":
       return `Sign-in failed. ${view.message}`;
+    case "replaced":
+      return "A newer sign-in replaced this one";
   }
 };
 
@@ -61,13 +74,9 @@ function Waiting({ label }: { readonly label: string }) {
   );
 }
 
-function CodeEntry({
-  providerId,
-  onSession,
-}: {
-  readonly providerId: string;
-  readonly onSession: (session: ProviderLoginSession) => void;
-}) {
+type SubmitCode = (code: string) => Promise<void>;
+
+function CodeEntry({ onSubmit }: { readonly onSubmit: SubmitCode }) {
   const [code, setCode] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -79,7 +88,7 @@ function CodeEntry({
     setSubmitting(true);
     setError(null);
     try {
-      onSession(await providerAuthApi.submitLoginCode(providerId, trimmed));
+      await onSubmit(trimmed);
       setCode("");
     } catch (cause) {
       setError(describeApiError(cause, "That code didn't work. Copy it again from the browser."));
@@ -128,15 +137,13 @@ function CodeEntry({
 }
 
 function AwaitingUser({
-  providerId,
   state,
   name,
-  onSession,
+  onSubmitCode,
 }: {
-  readonly providerId: string;
   readonly state: Extract<ProviderLoginState, { kind: "awaiting_user" }>;
   readonly name: string;
-  readonly onSession: (session: ProviderLoginSession) => void;
+  readonly onSubmitCode: SubmitCode;
 }) {
   const message = state.message.trim() || `Finish signing in to ${name} in your browser.`;
 
@@ -154,7 +161,7 @@ function AwaitingUser({
           </div>
         </div>
       )}
-      {state.acceptsCode && <CodeEntry providerId={providerId} onSession={onSession} />}
+      {state.acceptsCode && <CodeEntry onSubmit={onSubmitCode} />}
       <Waiting label="Waiting for you to finish in the browser…" />
     </div>
   );
@@ -163,11 +170,11 @@ function AwaitingUser({
 function FlowBody({
   view,
   provider,
-  onSession,
+  onSubmitCode,
 }: {
   readonly view: FlowView;
   readonly provider: ProviderSnapshot;
-  readonly onSession: (session: ProviderLoginSession) => void;
+  readonly onSubmitCode: SubmitCode;
 }) {
   switch (view.kind) {
     case "starting":
@@ -175,14 +182,7 @@ function FlowBody({
     case "verifying":
       return <Waiting label="Checking your sign-in…" />;
     case "awaiting_user":
-      return (
-        <AwaitingUser
-          providerId={provider.id}
-          state={view}
-          name={provider.name}
-          onSession={onSession}
-        />
-      );
+      return <AwaitingUser state={view} name={provider.name} onSubmitCode={onSubmitCode} />;
     case "connected":
       return (
         <div className="flex items-center gap-2.5 text-body text-fg">
@@ -207,6 +207,12 @@ function FlowBody({
       return <p className="text-label text-fg-muted">Sign-in was cancelled.</p>;
     case "request_failed":
       return <DialogAlert message={view.message} wrap />;
+    case "replaced":
+      return (
+        <p className="text-label leading-5 text-pretty text-fg-muted">
+          A newer {provider.name} sign-in replaced this one. Try again to start over here.
+        </p>
+      );
   }
 }
 
@@ -215,20 +221,22 @@ function LoginFlow({
   cancelRef,
   onRetry,
   onClose,
-  onConnected,
+  onStatusChange,
 }: {
   readonly provider: ProviderSnapshot;
   readonly cancelRef: RefObject<HTMLButtonElement | null>;
   readonly onRetry: () => void;
   readonly onClose: () => void;
-  readonly onConnected: () => void;
+  readonly onStatusChange: () => void;
 }) {
   const [view, setView] = useState<FlowView>({ kind: "starting" });
-  const settled = useRef(false);
+  const latest = useRef<ProviderLoginSession | null>(null);
   const openedUrl = useRef(false);
 
   const observe = (session: ProviderLoginSession) => {
     const state = session.state;
+    const wasConnected = latest.current?.state.kind === "connected";
+    latest.current = session;
     setView(state);
     if (state.kind === "awaiting_user" && !openedUrl.current) {
       const href = externalHref(state.url);
@@ -237,14 +245,23 @@ function LoginFlow({
         openExternalUrl(href);
       }
     }
-    if (!isLoginSettled(state) || settled.current) return;
-    settled.current = true;
-    if (state.kind === "connected") onConnected();
+    if (state.kind === "connected" && !wasConnected) onStatusChange();
+  };
+
+  const submitCode = async (code: string) => {
+    const session = latest.current;
+    if (session === null) return;
+    observe(await providerAuthApi.submitLoginCode(provider.id, session.id, code));
   };
 
   const observeFromEffect = useEffectEvent(observe);
 
   const requestFailed = useEffectEvent((cause: unknown) => {
+    if (isReplaced(cause)) {
+      setView({ kind: "replaced" });
+      onStatusChange();
+      return;
+    }
     setView({
       kind: "request_failed",
       message: describeApiError(cause, `Couldn't reach ${provider.name} sign-in. Try again.`),
@@ -253,29 +270,35 @@ function LoginFlow({
 
   useEffect(() => {
     let active = true;
-    let started = false;
+    let cancelOnArrival = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
+    const cancel = (session: ProviderLoginSession) => {
+      if (!isLoginCancellable(session.state)) return;
+      void providerAuthApi.cancelLogin(provider.id, session.id).catch(() => undefined);
+    };
     const step = async (request: () => Promise<ProviderLoginSession>) => {
       try {
         const session = await request();
-        if (!active) return;
+        if (!active) {
+          if (cancelOnArrival) cancel(session);
+          return;
+        }
         observeFromEffect(session);
-        if (!settled.current) timer = setTimeout(() => void step(poll), POLL_MS);
+        if (isLoginSettled(session.state)) return;
+        const poll = () => providerAuthApi.getLogin(provider.id, session.id);
+        timer = setTimeout(() => void step(poll), POLL_MS);
       } catch (cause) {
         if (active) requestFailed(cause);
       }
     };
-    const poll = () => providerAuthApi.getLogin(provider.id);
-    timer = setTimeout(() => {
-      started = true;
-      void step(() => providerAuthApi.startLogin(provider.id));
-    }, 0);
+    timer = setTimeout(() => void step(() => providerAuthApi.startLogin(provider.id)), 0);
 
     return () => {
       active = false;
       clearTimeout(timer);
-      if (started && !settled.current)
-        void providerAuthApi.cancelLogin(provider.id).catch(() => undefined);
+      const session = latest.current;
+      if (session === null) cancelOnArrival = true;
+      else cancel(session);
     };
   }, [provider.id]);
 
@@ -290,7 +313,10 @@ function LoginFlow({
   const url = view.kind === "awaiting_user" ? externalHref(view.url) : null;
   const host = urlHost(url);
   const retryable =
-    view.kind === "failed" || view.kind === "cancelled" || view.kind === "request_failed";
+    view.kind === "failed" ||
+    view.kind === "cancelled" ||
+    view.kind === "request_failed" ||
+    view.kind === "replaced";
 
   return (
     <>
@@ -306,7 +332,7 @@ function LoginFlow({
       <MorphHeight className="px-5 pt-3.5 pb-5">
         <AnimatePresence mode="popLayout" initial={false}>
           <motion.div key={view.kind} {...STEP}>
-            <FlowBody view={view} provider={provider} onSession={observe} />
+            <FlowBody view={view} provider={provider} onSubmitCode={submitCode} />
           </motion.div>
         </AnimatePresence>
       </MorphHeight>
@@ -353,12 +379,12 @@ export function ProviderAuthDialog({
   provider,
   open,
   onOpenChange,
-  onConnected,
+  onStatusChange,
 }: {
   readonly provider: ProviderSnapshot | null;
   readonly open: boolean;
   readonly onOpenChange: (open: boolean) => void;
-  readonly onConnected: () => void;
+  readonly onStatusChange: () => void;
 }) {
   const cancelRef = useRef<HTMLButtonElement>(null);
   const [attempt, setAttempt] = useState(0);
@@ -377,7 +403,7 @@ export function ProviderAuthDialog({
           cancelRef={cancelRef}
           onRetry={() => setAttempt((current) => current + 1)}
           onClose={() => onOpenChange(false)}
-          onConnected={onConnected}
+          onStatusChange={onStatusChange}
         />
       )}
     </DialogShell>
