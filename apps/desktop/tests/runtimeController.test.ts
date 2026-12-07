@@ -60,7 +60,7 @@ describe("runtime watchdog", () => {
       startLocalServer: servers.start,
       startWslServer: () => Promise.reject(new Error("unused")),
       healthCheck: async (url) => !unhealthy.has(url),
-      watchdog: { intervalMs: 10, failuresBeforeRestart: 3 },
+      watchdog: { intervalMs: 10, retryMs: 10, failuresBeforeRestart: 3 },
       onEvent: (event) => events.push(event),
       onNavigate: (url) => navigated.push(url),
     });

@@ -22,6 +22,7 @@ export interface DesktopRuntimeController {
 
 export interface RuntimeWatchdogOptions {
   readonly intervalMs: number;
+  readonly retryMs: number;
   readonly failuresBeforeRestart: number;
 }
 
@@ -30,8 +31,12 @@ export type RuntimeEvent =
   | { readonly kind: "backend-restarted"; readonly url: string; readonly attempt: number }
   | { readonly kind: "backend-restart-failed"; readonly detail: string; readonly attempt: number };
 
-const DEFAULT_WATCHDOG: RuntimeWatchdogOptions = { intervalMs: 4_000, failuresBeforeRestart: 3 };
-const HEALTH_CHECK_TIMEOUT_MS = 4_000;
+const DEFAULT_WATCHDOG: RuntimeWatchdogOptions = {
+  intervalMs: 4_000,
+  retryMs: 1_000,
+  failuresBeforeRestart: 3,
+};
+const HEALTH_CHECK_TIMEOUT_MS = 2_500;
 const RESTART_BACKOFF_BASE_MS = 250;
 const RESTART_BACKOFF_MAX_MS = 15_000;
 const HEALTHY_RESET_MS = 60_000;
@@ -164,30 +169,40 @@ export const createDesktopRuntimeController = (options: {
   ) => {
     const attachedAt = Date.now();
     let failures = 0;
-    let probing = false;
-    const timer = setInterval(() => {
-      if (probing || !isCurrent(server)) return;
+    let watching = true;
+    let timer: ReturnType<typeof setTimeout> | undefined;
 
-      probing = true;
-      void healthCheck(server.url).then((healthy) => {
-        probing = false;
-        if (!isCurrent(server)) return;
+    const schedule = (delayMs: number) => {
+      timer = setTimeout(probe, delayMs);
+      timer.unref?.();
+    };
 
-        if (healthy) {
-          failures = 0;
-          if (Date.now() - attachedAt >= HEALTHY_RESET_MS) restartAttempt = 0;
-          return;
-        }
+    const probe = async () => {
+      const healthy = await healthCheck(server.url);
+      if (!watching || !isCurrent(server)) return;
 
-        failures += 1;
-        if (failures >= watchdog.failuresBeforeRestart) {
-          recover(server, mode, distro, `${server.url} stopped answering health checks.`);
-        }
-      });
-    }, watchdog.intervalMs);
-    timer.unref?.();
+      if (healthy) {
+        failures = 0;
+        if (Date.now() - attachedAt >= HEALTHY_RESET_MS) restartAttempt = 0;
+        schedule(watchdog.intervalMs);
+        return;
+      }
 
-    return () => clearInterval(timer);
+      failures += 1;
+      if (failures >= watchdog.failuresBeforeRestart) {
+        recover(server, mode, distro, `${server.url} stopped answering health checks.`);
+        return;
+      }
+
+      schedule(watchdog.retryMs);
+    };
+
+    schedule(watchdog.intervalMs);
+
+    return () => {
+      watching = false;
+      clearTimeout(timer);
+    };
   };
 
   const attachServer = (
