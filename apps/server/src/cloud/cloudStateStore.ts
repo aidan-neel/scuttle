@@ -1,6 +1,6 @@
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
-import { CloudUser } from "@scuttle/contracts";
+import { AccountHash, CloudUser } from "@scuttle/contracts";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -13,12 +13,13 @@ const CloudSession = Schema.Struct({
   issuer: Schema.String,
   user: CloudUser,
   signedInAt: Schema.String,
+  accountHash: Schema.NullOr(AccountHash).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 });
 
 const CloudStateFile = Schema.Struct({
-  cloudUrl: Schema.optionalKey(Schema.String),
   session: Schema.optionalKey(CloudSession),
   sync: Schema.Struct({
+    enabled: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(true))),
     version: Schema.NullOr(Schema.Number),
     lastSyncedAt: Schema.NullOr(Schema.String),
   }),
@@ -30,7 +31,7 @@ export type CloudState = typeof CloudStateFile.Type;
 const decodeStateFile = Schema.decodeUnknownOption(CloudStateFile);
 
 const defaultState = (telemetryEnabled: boolean): CloudState => ({
-  sync: { version: null, lastSyncedAt: null },
+  sync: { enabled: true, version: null, lastSyncedAt: null },
   telemetry: { enabled: telemetryEnabled },
   install: { id: crypto.randomUUID(), createdAt: new Date().toISOString() },
 });

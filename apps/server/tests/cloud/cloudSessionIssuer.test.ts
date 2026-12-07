@@ -1,10 +1,8 @@
 import { afterEach, describe, expect, it } from "bun:test";
 import { DEFAULT_CLOUD_URL } from "@scuttle/contracts";
 import * as Effect from "effect/Effect";
-import * as Fiber from "effect/Fiber";
 import { defaultServerConfig } from "../../src/config.ts";
 import { useTempDirs } from "../support/tempDirs.ts";
-import { waitUntil } from "../support/wait.ts";
 import {
   call,
   json,
@@ -13,8 +11,6 @@ import {
   runCloudApp,
   SESSION_TOKEN,
   signIn,
-  standardHandler,
-  USER,
 } from "./cloudHarness.ts";
 
 const dirs = useTempDirs();
@@ -44,42 +40,6 @@ describe("session issuer", () => {
     );
 
     expect(moved.calls.filter((entry) => entry.authorization !== null)).toEqual([]);
-    expect(readCloudFile(dataDir)).not.toContain(SESSION_TOKEN);
-  });
-
-  it("does not store a token approved after the cloud URL changed mid-sign-in", async () => {
-    const dataDir = dirs.make("scuttle-cloud-");
-    const fake = makeFakeCloud();
-    const gate = Promise.withResolvers<void>();
-    fake.setHandler(async (entry) => {
-      if (!entry.url.endsWith("/v1/auth/device/poll")) return standardHandler(entry);
-      await gate.promise;
-
-      return json({ status: "approved", sessionToken: SESSION_TOKEN, user: USER });
-    });
-
-    await runCloudApp({ dataDir, fake }, () =>
-      Effect.gen(function* () {
-        yield* call("POST", "/api/cloud/signin/start");
-        const poll = yield* Effect.forkChild(call("POST", "/api/cloud/signin/poll"));
-        yield* Effect.promise(() =>
-          waitUntil(() => fake.calls.some((entry) => entry.url.endsWith("/device/poll"))),
-        );
-
-        const changed = yield* call("PUT", "/api/cloud/config", {
-          cloudUrl: "https://self-hosted.example",
-        });
-        expect(changed.status).toBe(200);
-        gate.resolve();
-
-        const polled = yield* Fiber.join(poll);
-        expect(polled.status).toBe(409);
-
-        const status = yield* call("GET", "/api/cloud/status");
-        expect(status.body).toMatchObject({ account: { kind: "signed-out" } });
-      }),
-    );
-
     expect(readCloudFile(dataDir)).not.toContain(SESSION_TOKEN);
   });
 });

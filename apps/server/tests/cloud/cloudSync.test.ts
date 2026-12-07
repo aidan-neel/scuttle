@@ -117,55 +117,6 @@ describe("cloud sign-in and state file", () => {
   });
 });
 
-describe("cloud URL changes", () => {
-  it("signs out of the old host and never sends the old bearer to the new host", async () => {
-    const fake = makeFakeCloud();
-
-    await runCloudApp({ dataDir: dirs.make("scuttle-cloud-"), fake }, () =>
-      Effect.gen(function* () {
-        yield* signIn;
-        const changed = yield* call("PUT", "/api/cloud/config", {
-          cloudUrl: "https://self-hosted.example/",
-        });
-        expect(changed.body).toMatchObject({
-          cloudUrl: "https://self-hosted.example",
-          account: { kind: "signed-out" },
-        });
-
-        const logout = fake.calls.find((entry) => entry.url === `${CLOUD_URL}/v1/auth/logout`);
-        expect(logout?.authorization).toBe(`Bearer ${SESSION_TOKEN}`);
-
-        const environments = yield* call("GET", "/api/cloud/environments");
-        expect(environments.status).toBe(401);
-
-        const newHostCalls = fake.calls.filter((entry) =>
-          entry.url.startsWith("https://self-hosted.example"),
-        );
-        expect(newHostCalls.filter((entry) => entry.authorization !== null)).toHaveLength(0);
-      }),
-    );
-  });
-
-  it("rejects plain http for a remote host and accepts it for localhost", async () => {
-    await runCloudApp({ dataDir: dirs.make("scuttle-cloud-"), fake: makeFakeCloud() }, () =>
-      Effect.gen(function* () {
-        const remote = yield* call("PUT", "/api/cloud/config", {
-          cloudUrl: "http://cloud.example",
-        });
-        expect(remote.status).toBe(400);
-
-        const garbage = yield* call("PUT", "/api/cloud/config", { cloudUrl: "not a url" });
-        expect(garbage.status).toBe(400);
-
-        const local = yield* call("PUT", "/api/cloud/config", {
-          cloudUrl: "http://localhost:8787/",
-        });
-        expect(local.body).toMatchObject({ cloudUrl: "http://localhost:8787" });
-      }),
-    );
-  });
-});
-
 describe("cloud routes", () => {
   it("answers 503 and stays silent when the cloud is unreachable", async () => {
     const fake = makeFakeCloud();
