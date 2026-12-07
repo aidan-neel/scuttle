@@ -136,6 +136,7 @@ const spawnJsonl = async (
 /** Raw `claude -p` with `--resume`, the way a script or another harness drives it. */
 export const runRawClaude = (ctx: SideContext) => {
   let sessionId: string | null = null;
+  let sessionCostBefore = 0;
   const env = { ...process.env, ...(ctx.capture ? { ANTHROPIC_BASE_URL: ctx.capture.url } : {}) };
 
   return runTurns(ctx, async (prompt) => {
@@ -169,7 +170,11 @@ export const runRawClaude = (ctx: SideContext) => {
     const final: JsonRecord = result ?? {};
     const usage = isRecord(final.usage) ? final.usage : {};
     const modelUsage = isRecord(final.modelUsage) ? Object.values(final.modelUsage) : [];
+    // A resumed session reports its running cost, so a turn costs the difference.
     const costs = modelUsage.filter(isRecord).map((entry) => num(entry.costUSD));
+    const sessionCost = costs.reduce((a, b) => a + b, 0);
+    const turnCost = sessionCost - sessionCostBefore;
+    sessionCostBefore = sessionCost;
     const reply = typeof final.result === "string" ? final.result : "";
     const error =
       final.is_error === true || exit.exitCode !== 0
@@ -182,7 +187,7 @@ export const runRawClaude = (ctx: SideContext) => {
       cacheReadTokens: num(usage.cache_read_input_tokens),
       cacheCreationTokens: num(usage.cache_creation_input_tokens),
       outputTokens: num(usage.output_tokens),
-      costUsd: costs.length > 0 ? costs.reduce((a, b) => a + b, 0) : null,
+      costUsd: costs.length > 0 ? turnCost : null,
       toolCalls,
       error,
       overflows: overflows + (error !== null && OVERFLOW_PATTERN.test(error) ? 1 : 0),
