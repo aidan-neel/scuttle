@@ -90,6 +90,19 @@ describe("pages and static files", () => {
     expect(await page.text()).toContain("<h1>Scuttle Privacy Policy</h1>");
   });
 
+  test("/pair shows the Scuttle logo and an SVG favicon its CSP allows", async () => {
+    cloud = await bootCloud();
+
+    const response = await cloud.call("/pair");
+    const csp = response.headers.get("content-security-policy") ?? "";
+    const page = await response.text();
+
+    expect(page).toContain('<a class="brand" href="https://usescuttle.com"><svg');
+    expect(page).toContain('aria-label="Scuttle"');
+    expect(page).toContain('<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,');
+    expect(csp).toContain("img-src data:");
+  });
+
   test("/pair asks a signed-out visitor to sign in and returns them to the same code", async () => {
     cloud = await bootCloud();
 

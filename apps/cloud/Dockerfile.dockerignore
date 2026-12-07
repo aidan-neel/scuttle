@@ -8,6 +8,6 @@
 .scuttle
 .scuttle-cloud
 apps/desktop/artifacts
-design
+design/**/*.png
 vendor
 crates

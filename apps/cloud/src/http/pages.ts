@@ -1,5 +1,7 @@
 import { randomBytes } from "node:crypto";
 import type { CloudUser, PairingCode } from "@scuttle/contracts";
+import faviconSvg from "../../../../design/logo/favicon.svg" with { type: "text" };
+import lockupSvg from "../../../../design/logo/lockup.svg" with { type: "text" };
 import type { PendingMachine } from "../services/PairingService.ts";
 
 const escapeHtml = (value: string): string =>
@@ -16,6 +18,8 @@ const STYLE = `
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--bg); color: var(--fg); font: 16px/1.55 system-ui, -apple-system, "Segoe UI", sans-serif; }
 main { max-width: 40rem; margin: 0 auto; padding: 3rem 1rem; }
+.brand { display: inline-flex; margin-bottom: 2rem; color: var(--fg); }
+.brand svg { height: 1.5rem; width: auto; }
 h1 { font-size: 1.5rem; margin: 0 0 1rem; }
 p, li { color: var(--fg); }
 .muted { color: var(--muted); }
@@ -30,6 +34,10 @@ table { border-collapse: collapse; width: 100%; font-size: 0.9rem; }
 th, td { border-bottom: 1px solid var(--line); padding: 0.4rem; text-align: left; vertical-align: top; }
 code { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 0.9em; }
 `;
+
+const FAVICON_HREF = `data:image/svg+xml,${encodeURIComponent(faviconSvg)}`;
+
+const BRAND = `<a class="brand" href="https://usescuttle.com">${lockupSvg.trim()}</a>`;
 
 const APPROVE_SCRIPT = `
 const form = document.getElementById("approve");
@@ -78,10 +86,12 @@ const page = (title: string, body: string, script: string | null): Page => {
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
 <title>${escapeHtml(title)} · Scuttle Cloud</title>
+<link rel="icon" type="image/svg+xml" href="${FAVICON_HREF}">
 <style nonce="${nonce}">${STYLE}</style>
 </head>
 <body>
 <main>
+${BRAND}
 ${body}
 </main>
 ${scriptTag}
@@ -96,6 +106,7 @@ export const contentSecurityPolicy = (nonce: string): string =>
     "default-src 'none'",
     `script-src 'nonce-${nonce}'`,
     `style-src 'nonce-${nonce}'`,
+    "img-src data:",
     "connect-src 'self'",
     "form-action 'self'",
     "base-uri 'none'",
