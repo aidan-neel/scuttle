@@ -221,8 +221,7 @@ describe("electrobun.config.ts", () => {
     const { default: config } = await import("../electrobun.config.ts");
     expect(config.build.mac.codesign).toBe(true);
     expect(config.build.mac.notarize).toBe(false);
-    expect(Object.keys(config.build.mac.entitlements).toSorted()).toEqual(
-      [...REQUIRED_ENTITLEMENTS].toSorted(),
-    );
+    expect(missingEntitlements(config.build.mac.entitlements)).toEqual([]);
+    expect(config.build.mac.entitlements["com.apple.security.device.microphone"]).toBeString();
   });
 });

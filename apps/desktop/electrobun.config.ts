@@ -62,13 +62,15 @@ export default {
       icons: "assets/icon.iconset",
       codesign,
       notarize,
-      // Bun's JIT and the Electrobun dylibs need these under the hardened runtime. A string value
-      // also becomes the Info.plist usage description, which webview dictation needs.
+      // Bun's JIT, the Electrobun dylibs and webview dictation need these under the hardened
+      // runtime. Electrobun writes a string value into the entitlement as is, so audio-input stays
+      // true and the microphone entry only supplies the Info.plist usage description.
       entitlements: {
         "com.apple.security.cs.allow-jit": true,
         "com.apple.security.cs.allow-unsigned-executable-memory": true,
         "com.apple.security.cs.disable-library-validation": true,
-        "com.apple.security.device.audio-input": "Scuttle uses the microphone for voice dictation.",
+        "com.apple.security.device.audio-input": true,
+        "com.apple.security.device.microphone": "Scuttle uses the microphone for voice dictation.",
       },
     },
     linux: {
