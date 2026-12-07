@@ -1,5 +1,9 @@
 import { describe, expect, test } from "bun:test";
-import { contextWindowFor, sessionWindowTokens } from "../src/contextBudget.ts";
+import {
+  contextWindowFor,
+  defaultCompactAtTokens,
+  sessionWindowTokens,
+} from "../src/contextBudget.ts";
 
 const reported = (model: string, contextWindowTokens?: number) => ({
   modelSelection: { model },
@@ -61,5 +65,17 @@ describe("sessionWindowTokens", () => {
   test("does not carry a larger model's window over to a model switched to", () => {
     const turns = [reported("claude-opus-5-5", 1_000_000)];
     expect(sessionWindowTokens("claude-haiku-4-5", undefined, turns)).toBe(200_000);
+  });
+});
+
+describe("defaultCompactAtTokens", () => {
+  test("compacts at 400K on windows large enough to hold it", () => {
+    expect(defaultCompactAtTokens(1_000_000)).toBe(400_000);
+    expect(defaultCompactAtTokens(2_000_000)).toBe(400_000);
+  });
+
+  test("falls back to 80% of a window smaller than 500K", () => {
+    expect(defaultCompactAtTokens(400_000)).toBe(320_000);
+    expect(defaultCompactAtTokens(200_000)).toBe(160_000);
   });
 });

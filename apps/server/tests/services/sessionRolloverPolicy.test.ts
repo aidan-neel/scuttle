@@ -88,12 +88,22 @@ describe("decideAutoRollover", () => {
     });
   });
 
-  it("budgets a 1M-window model at 800K when its usage omits the window", () => {
+  it("budgets a 1M-window model at the 400K default when its usage omits the window", () => {
     const opus = thread({
       modelSelection: { ...thread().modelSelection, model: "claude-opus-5-5" },
       lastUsage: { inputTokens: 170_000, outputTokens: 1_000 },
     });
-    expect(compactBudgetTokens(opus, [])).toBe(800_000);
+    expect(compactBudgetTokens(opus, [])).toBe(400_000);
+    expect(decideAutoRollover(opus, twoTurns)).toMatchObject({ reason: "under-budget" });
+  });
+
+  it("keeps a custom compact-at budget above the 400K default on a 1M window", () => {
+    const opus = thread({
+      modelSelection: { ...thread().modelSelection, model: "claude-opus-5-5" },
+      lastUsage: { inputTokens: 500_000, outputTokens: 1_000 },
+      compactAtTokens: 700_000,
+    });
+    expect(compactBudgetTokens(opus, [])).toBe(700_000);
     expect(decideAutoRollover(opus, twoTurns)).toMatchObject({ reason: "under-budget" });
   });
 

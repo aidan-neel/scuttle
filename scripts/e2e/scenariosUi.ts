@@ -343,6 +343,20 @@ const checkmarkConfirmations: Scenario = {
       });
     }
     await page.press("Escape");
+    const million = await createThread(h, fx, "Million-token window", {
+      modelSelection: { ...fx.model, model: "fake-fast-1m" },
+    });
+    await waitForIdle(h, million);
+    await openThread(ctx, million);
+    await page.hover(trigger);
+    const compactAt = '[role="dialog"] button[aria-label^="Compact at"]';
+    await page.waitForSelector(compactAt, 5_000);
+    const label = await page.eval(
+      `document.querySelector(${js(compactAt)}).getAttribute("aria-label")`,
+    );
+    check("A 1M window compacts at the 400K default", label === "Compact at 400K of 1M", label);
+    await page.moveAway();
+    await page.waitForGone(compactAt, 5_000);
     await page.click('[aria-label="New bot"]');
     await page.waitForSelector('[aria-label="Bot name"]', 5_000);
     await page.focus('[aria-label="Bot name"]');

@@ -55,7 +55,7 @@ describe("estimateContextUsage", () => {
     });
     expect(usage.usedTokens).toBe(50_000);
     expect(usage.windowTokens).toBe(1_000_000);
-    expect(usage.compactAtTokens).toBe(800_000);
+    expect(usage.compactAtTokens).toBe(400_000);
     expect(usage.segments.find((s) => s.key === "tools")?.tokens).toBeGreaterThan(0);
     expect(usage.segments.reduce((sum, s) => sum + s.tokens, 0)).toBe(50_000);
   });
@@ -89,7 +89,7 @@ describe("estimateContextUsage", () => {
       activeSummary: "s".repeat(2_000),
     });
     expect(usage.windowTokens).toBe(1_000_000);
-    expect(usage.compactAtTokens).toBe(800_000);
+    expect(usage.compactAtTokens).toBe(400_000);
     expect(usage.segments.find((s) => s.key === "system")?.tokens).toBe(31_700);
     expect(usage.usedTokens).toBe(32_200);
   });
