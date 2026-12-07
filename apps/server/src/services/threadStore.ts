@@ -43,6 +43,10 @@ export interface ThreadRow extends EnvironmentColumns {
   readonly status_json: string;
   readonly cost_usd?: number | null;
   readonly settled_at: string | null;
+  readonly pinned_at?: string | null;
+  readonly snoozed_until?: string | null;
+  readonly archived_at?: string | null;
+  readonly unread_at?: string | null;
   readonly provider_session_id: string | null;
   readonly session_epoch?: number | null;
   readonly active_summary?: string | null;
@@ -84,6 +88,10 @@ const rowToThread = (row: ThreadRow): Thread => {
     ...(typeof row.cost_usd === "number" && row.cost_usd > 0 ? { costUsd: row.cost_usd } : {}),
     ...omitUndefined({
       settledAt: row.settled_at || undefined,
+      pinnedAt: row.pinned_at || undefined,
+      snoozedUntil: row.snoozed_until || undefined,
+      archivedAt: row.archived_at || undefined,
+      unreadAt: row.unread_at || undefined,
       providerSessionId: row.provider_session_id || undefined,
     }),
     ...(typeof row.session_epoch === "number" ? { sessionEpoch: row.session_epoch } : {}),

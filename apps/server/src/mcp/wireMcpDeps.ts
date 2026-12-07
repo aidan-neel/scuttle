@@ -4,6 +4,7 @@ import * as Ids from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import { omitUndefined } from "@scuttle/shared/object";
+import { CloudSyncService } from "../cloud/CloudSyncService.ts";
 import * as Sqlite from "../persistence/Sqlite.ts";
 import { appendAssistantAttachment } from "../services/assistantAttachments.ts";
 import * as AgentService from "../services/AgentService.ts";
@@ -18,12 +19,15 @@ import * as AttachmentService from "../services/AttachmentService.ts";
 import * as DesignCanvasService from "../services/DesignCanvasService.ts";
 import * as EventBus from "../services/EventBus.ts";
 import * as GitForgeService from "../services/GitForgeService.ts";
+import * as GitService from "../services/GitService.ts";
 import * as ModelPerformanceService from "../services/ModelPerformanceService.ts";
 import * as PreviewService from "../services/PreviewService.ts";
+import * as ProjectService from "../services/ProjectService.ts";
 import * as ProviderService from "../services/ProviderService.ts";
 import * as PrWatchService from "../services/PrWatchService.ts";
 import * as ScheduledTaskService from "../services/ScheduledTaskService.ts";
 import * as ThreadService from "../services/ThreadService.ts";
+import * as ThreadTriage from "../services/threadTriage.ts";
 import * as ThreadWorktreeService from "../services/ThreadWorktreeService.ts";
 import { readThreadById } from "../services/threadStore.ts";
 import { readTurnFinalReport } from "../services/turnQueries.ts";
@@ -48,6 +52,7 @@ import {
 import { mapProviderKindLabel } from "./designCommentTools.ts";
 import { DESIGN_MCP_TOOL_NAMES, dispatchDesignMcpTool } from "./designMcpTools.ts";
 import { describeRoleModels } from "./delegationModels.ts";
+import { dispatchEnvironmentMcpTool, ENVIRONMENT_MCP_TOOL_NAMES } from "./environmentMcpTools.ts";
 import type { McpSessionContext } from "./McpSessionRegistry.ts";
 import { dispatchMediaMcpTool, MEDIA_MCP_TOOL_NAMES } from "./mediaMcpTools.ts";
 import { dispatchPeerMcpTool, PEER_MCP_TOOL_NAMES } from "./peerMcpTools.ts";
@@ -57,7 +62,16 @@ import { dispatchPullRequestMcpTool, PULL_REQUEST_MCP_TOOL_NAMES } from "./pullR
 import { dispatchScheduleMcpTool, SCHEDULE_MCP_TOOL_NAMES } from "./scheduleMcpTools.ts";
 import { dispatchScratchpadMcpTool, SCRATCHPAD_MCP_TOOL_NAMES } from "./scratchpadMcpTools.ts";
 import type { ScuttleMcpDeps } from "./ScuttleMcpServer.ts";
+import {
+  dispatchThreadOrchestrationMcpTool,
+  THREAD_ORCHESTRATION_MCP_TOOL_NAMES,
+} from "./threadOrchestrationMcpTools.ts";
+import type { ThreadOrchestrationDeps } from "./threadOrchestrationHandlers.ts";
 import { buildThreadReadTurns } from "./threadReadView.ts";
+import {
+  dispatchThreadTriageMcpTool,
+  THREAD_TRIAGE_MCP_TOOL_NAMES,
+} from "./threadTriageMcpTools.ts";
 import { dispatchWorktreeMcpTool, WORKTREE_MCP_TOOL_NAMES } from "./worktreeMcpTools.ts";
 
 type ExtensionDispatch = (
@@ -110,6 +124,10 @@ export const buildScuttleMcpDeps = Effect.gen(function* () {
     threadWorktrees,
     attachments,
     gitForge,
+    triage,
+    projects,
+    git,
+    cloud,
   ] = yield* Effect.all([
     Sqlite.SqliteDatabase,
     EventBus.EventBus,
@@ -125,6 +143,10 @@ export const buildScuttleMcpDeps = Effect.gen(function* () {
     ThreadWorktreeService.ThreadWorktreeService,
     AttachmentService.AttachmentService,
     GitForgeService.GitForgeService,
+    ThreadTriage.ThreadTriage,
+    ProjectService.ProjectService,
+    GitService.GitService,
+    CloudSyncService,
   ]);
 
   const runningTurn = (threadId: string) =>
@@ -181,6 +203,14 @@ export const buildScuttleMcpDeps = Effect.gen(function* () {
     worktrees,
   });
 
+  const orchestration: ThreadOrchestrationDeps = {
+    db,
+    threads: threadSvc,
+    projects,
+    subscribe: eventBus.subscribe,
+    currentBranch: (path) => run(git.currentBranch(path)),
+  };
+
   const extensions: ReadonlyArray<readonly [ReadonlyArray<string>, ExtensionDispatch]> = [
     [
       MEDIA_MCP_TOOL_NAMES,
@@ -193,6 +223,23 @@ export const buildScuttleMcpDeps = Effect.gen(function* () {
           },
           saveUpload: attachments.saveUpload,
           attachToRunningTurn,
+        }),
+    ],
+    [
+      THREAD_ORCHESTRATION_MCP_TOOL_NAMES,
+      (name, args, session) =>
+        dispatchThreadOrchestrationMcpTool(name, args, session, orchestration),
+    ],
+    [
+      THREAD_TRIAGE_MCP_TOOL_NAMES,
+      (name, args, session) => dispatchThreadTriageMcpTool(name, args, session, triage),
+    ],
+    [
+      ENVIRONMENT_MCP_TOOL_NAMES,
+      (name, args, session) =>
+        dispatchEnvironmentMcpTool(name, args, session, {
+          listEnvironments: () => run(cloud.listEnvironments()),
+          moveThread: (threadId, input) => run(threadSvc.moveEnvironment(threadId, input)),
         }),
     ],
     [

@@ -50,6 +50,7 @@ import {
   type SendTurnInput,
   SkillSettings,
   SendTurnResult,
+  type OrganizeThreadInput,
   type SettleThreadInput,
   type SetupAgentStartInput,
   Thread,
@@ -206,6 +207,7 @@ export interface ScuttleApiClient {
   readonly interruptTurn: (threadId: string) => Promise<void>;
   readonly stopWorkers: (threadId: string) => Promise<void>;
   readonly settleThread: (threadId: string, input: SettleThreadInput) => Promise<Thread>;
+  readonly organizeThread: (threadId: string, input: OrganizeThreadInput) => Promise<Thread>;
   readonly renameThread: (threadId: string, input: RenameThreadInput) => Promise<Thread>;
   readonly compactThread: (
     threadId: string,
@@ -403,6 +405,8 @@ export const createScuttleApiClient = (baseUrl?: string): ScuttleApiClient => {
     stopWorkers: (threadId) => empty(threadPath(threadId, "/workers/stop"), postJson()),
     settleThread: (threadId, input) =>
       json(threadPath(threadId, "/settle"), postJson(input), decodeThread),
+    organizeThread: (threadId, input) =>
+      json(threadPath(threadId, "/organize"), postJson(input), decodeThread),
     renameThread: (threadId, input) =>
       json(threadPath(threadId, "/rename"), postJson(input), decodeThread),
     compactThread: (threadId, input) =>

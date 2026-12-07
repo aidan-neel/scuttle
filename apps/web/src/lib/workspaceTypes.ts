@@ -6,6 +6,7 @@ import type {
   DelegationLink,
   GitBranchInfo,
   ModelSelection,
+  OrganizeThreadInput,
   Project,
   Thread,
   ThreadDetail,
@@ -66,6 +67,7 @@ export interface WorkspaceActions extends AgentActions, Pick<ScuttleApiClient, A
   readonly loadThreadDetail: (threadId: string, options?: LoadOptions) => Promise<ThreadDetail>;
   readonly loadAgentDetail: (agentId: AgentId, options?: LoadOptions) => Promise<AgentDetail>;
   readonly settleThread: (threadId: string, settled: boolean) => Promise<Thread>;
+  readonly organizeThread: (threadId: string, input: OrganizeThreadInput) => Promise<Thread>;
   readonly renameThread: (threadId: string, title: string) => Promise<Thread>;
 }
 

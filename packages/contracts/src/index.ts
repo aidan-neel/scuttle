@@ -21,6 +21,7 @@ export * from "./usage.ts";
 export * from "./viz.ts";
 export * from "./workspace.ts";
 export * from "./worktree.ts";
+export * from "./threadTriage.ts";
 export * from "./contextBudget.ts";
 export * from "./contextEstimate.ts";
 export * from "./agentScratchpad.ts";

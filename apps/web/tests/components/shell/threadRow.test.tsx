@@ -17,6 +17,8 @@ const makeActions = () => ({
   rename: mock<ThreadRowActions["rename"]>(),
   openWorkers: mock<ThreadRowActions["openWorkers"]>(),
   moveEnvironment: mock<ThreadRowActions["moveEnvironment"]>(),
+  organize: mock<ThreadRowActions["organize"]>(),
+  snooze: mock<ThreadRowActions["snooze"]>(),
 });
 
 const NOW_ISO = new Date().toISOString();
@@ -120,11 +122,44 @@ describe("ThreadRow", () => {
 });
 
 describe("threadMenuEntries", () => {
+  test("flips each triage entry to its undo once the thread is pinned, snoozed, unread and archived", () => {
+    const thread = makeThread("a", {
+      pinnedAt: NOW_ISO,
+      snoozedUntil: NOW_ISO,
+      unreadAt: NOW_ISO,
+      archivedAt: NOW_ISO,
+    });
+    const actions = makeActions();
+    const entries = threadMenuEntries(thread, actions, 0);
+
+    expect(labels(entries)).toEqual(
+      expect.arrayContaining(["Unpin thread", "Unsnooze", "Mark as read", "Unarchive"]),
+    );
+    for (const entry of entries) {
+      if (
+        entry.kind === "item" &&
+        ["unpin", "unsnooze", "mark-read", "unarchive"].includes(entry.id)
+      ) {
+        entry.onSelect();
+      }
+    }
+    expect(actions.organize.mock.calls.map(([, input]) => input.action)).toEqual([
+      "unpin",
+      "unsnooze",
+      "mark_read",
+      "unarchive",
+    ]);
+  });
+
   test("offers Settle for a thread that is not working", () => {
     const entries = threadMenuEntries(makeThread("a"), makeActions(), 0);
 
     expect(labels(entries)).toEqual([
       "Open thread",
+      "Pin thread",
+      "Snooze…",
+      "Mark as unread",
+      "Archive",
       "Rename thread",
       "Copy title",
       "Move to environment…",
@@ -164,6 +199,10 @@ describe("threadMenuEntries", () => {
     expect(actions.rename).toHaveBeenCalledWith(thread);
     expect(actions.openWorkers).toHaveBeenCalledWith(thread);
     expect(actions.moveEnvironment).toHaveBeenCalledWith(thread);
+    expect(actions.organize).toHaveBeenCalledWith(thread, { action: "pin" });
+    expect(actions.organize).toHaveBeenCalledWith(thread, { action: "mark_unread" });
+    expect(actions.organize).toHaveBeenCalledWith(thread, { action: "archive" });
+    expect(actions.snooze).toHaveBeenCalledWith(thread);
     expect(actions.stop).not.toHaveBeenCalled();
   });
 
@@ -174,6 +213,10 @@ describe("threadMenuEntries", () => {
     expect(labels(entries)).toEqual([
       "Open thread",
       "Workers",
+      "Pin thread",
+      "Snooze…",
+      "Mark as unread",
+      "Archive",
       "Rename thread",
       "Copy title",
       "Move to environment…",

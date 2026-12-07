@@ -12,7 +12,7 @@ import {
   ensurePlatformSchemas,
   repairCostSessionBaselines,
 } from "./platformSchemas.ts";
-import { ensureThreadFeatureSchemas } from "./threadSchemas.ts";
+import { ensureThreadFeatureSchemas, ensureThreadTriageSchemas } from "./threadSchemas.ts";
 
 // Bump CURRENT_SCHEMA_VERSION and add a versioned migration step for future schema changes.
 const CURRENT_SCHEMA_VERSION = 5;
@@ -356,6 +356,7 @@ export const applyScuttleMigrations = (db: Database): void => {
   if (version >= CURRENT_SCHEMA_VERSION) {
     ensurePlatformSchemas(db);
     ensureDelegationColumns(db);
+    ensureThreadTriageSchemas(db);
     scopeProjectPathsByEnvironment(db);
     return;
   }
@@ -371,6 +372,7 @@ export const applyScuttleMigrations = (db: Database): void => {
       ensurePerformanceSchema(db);
       ensurePlatformSchemas(db);
       ensureDelegationColumns(db);
+      ensureThreadTriageSchemas(db);
       if (version < 5) repairCostSessionBaselines(db);
       db.run(`PRAGMA user_version = ${CURRENT_SCHEMA_VERSION};`);
     })();
@@ -405,6 +407,7 @@ export const applyScuttleMigrations = (db: Database): void => {
         migrateV0ColumnsAndBackfill(db, migrateDelegations, migrateQuestions);
       }
       ensureV3Columns(db);
+      ensureThreadTriageSchemas(db);
       db.run(SCHEMA_INDEXES_SQL);
       db.run(`PRAGMA user_version = ${CURRENT_SCHEMA_VERSION};`);
     })();

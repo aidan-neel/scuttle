@@ -4,7 +4,10 @@ import { settleThreadOptimistic, updateThreadOptimistic } from "./workspaceLoade
 import type { WorkspaceStore } from "./workspaceStore.ts";
 import type { WorkspaceActions } from "./workspaceTypes.ts";
 
-type ThreadMutations = Pick<WorkspaceActions, "settleThread" | "updateThread" | "renameThread">;
+type ThreadMutations = Pick<
+  WorkspaceActions,
+  "settleThread" | "organizeThread" | "updateThread" | "renameThread"
+>;
 
 export const createThreadActions = (
   getApi: () => ScuttleApiClient,
@@ -21,6 +24,11 @@ export const createThreadActions = (
         pushThread,
         run: () => getApi().settleThread(threadId, { settled }),
       }),
+    organizeThread: async (threadId, input) => {
+      const thread = await getApi().organizeThread(threadId, input);
+      pushThread(thread);
+      return thread;
+    },
     updateThread: (threadId, input) =>
       updateThreadOptimistic({
         store,
