@@ -82,7 +82,7 @@ export function ComposerContextPopover({
           openOnHover
           delay={120}
           aria-label={`Context window: ${summary}`}
-          className="relative flex size-5 cursor-pointer items-center justify-center rounded-chip outline-none focus-visible:shadow-focus"
+          className="relative flex size-6 cursor-pointer items-center justify-center rounded-chip outline-none transition-[background-color,box-shadow] duration-(--dur-hover) ease-hover hover:bg-(--wash) focus-visible:shadow-focus"
         >
           <Icon
             icon={CheckIcon}

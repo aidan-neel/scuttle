@@ -31,6 +31,7 @@ const BAR = "[data-composer-tray]";
 const PROJECT = `${BAR} [aria-label^="Project:"]`;
 const MODEL = `${BAR} button:not([aria-label])`;
 const APPROVALS = '[role="radiogroup"][aria-label="Approvals"]';
+const CONTEXT = `${BAR} [aria-label^="Context window:"]`;
 const LONG_BRANCH = "feat/unify-checkout-and-branch-into-one-picker-with-a-very-long-name";
 
 const homeIn = async (ctx: ScenarioContext, theme: string) => {
@@ -187,6 +188,8 @@ const composerPickers: Scenario = {
       threadButtons,
     );
     await checkBarFill(ctx, "Location", LOCATION);
+    await page.waitForSelector(CONTEXT, 20_000);
+    await checkBarFill(ctx, "Context window", CONTEXT, "context-dark");
     await ctx.shot("thread-dark");
     await checkSwitchBranchSearch(ctx, "dark");
 
@@ -199,6 +202,9 @@ const composerPickers: Scenario = {
     await ctx.shot("checkout-popover-light");
     await closeCheckout(page);
     await checkSwitchBranchSearch(ctx, "light");
+    await page.goto(ctx.url(`/threads/${id}`));
+    await page.waitForSelector(CONTEXT, 20_000);
+    await checkBarFill(ctx, "Context window (Daylight)", CONTEXT, "context-light");
     await homeIn(ctx, "obsidian");
   },
 };

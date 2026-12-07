@@ -2,17 +2,20 @@ import { type ReactNode, useLayoutEffect, useRef } from "react";
 
 export const COMPOSER_DOCK_CLEARANCE = "--composer-dock-clearance";
 
+export const canvasFloor = (canvas: HTMLElement): number =>
+  canvas.getBoundingClientRect().top + canvas.clientTop + canvas.clientHeight;
+
 export function ComposerDock({ children }: { readonly children: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
 
   useLayoutEffect(() => {
     const dock = ref.current;
-    if (dock === null) return;
+    const canvas = dock?.closest<HTMLElement>("[data-workspace-canvas]");
+    if (dock == null || canvas == null) return;
 
-    const root = document.documentElement;
     const publish = () => {
-      const clearance = root.clientHeight - dock.getBoundingClientRect().top;
-      root.style.setProperty(COMPOSER_DOCK_CLEARANCE, `${clearance}px`);
+      const clearance = canvasFloor(canvas) - dock.getBoundingClientRect().top;
+      canvas.style.setProperty(COMPOSER_DOCK_CLEARANCE, `${clearance}px`);
     };
     const observer = new ResizeObserver(publish);
     observer.observe(dock);
@@ -21,7 +24,7 @@ export function ComposerDock({ children }: { readonly children: ReactNode }) {
     return () => {
       observer.disconnect();
       window.removeEventListener("resize", publish);
-      root.style.removeProperty(COMPOSER_DOCK_CLEARANCE);
+      canvas.style.removeProperty(COMPOSER_DOCK_CLEARANCE);
     };
   }, []);
 

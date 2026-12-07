@@ -17,6 +17,7 @@ import {
   useState,
 } from "react";
 import { WorkspaceHeaderActions } from "@/components/shell/WorkspaceHeaderContext.tsx";
+import { canvasFloor } from "@/components/thread/ComposerDock.tsx";
 import { useCrewRailOpen } from "@/lib/crewRail.ts";
 import { crossfade, spring } from "@/lib/motion.ts";
 import { cn } from "@/lib/utils.ts";
@@ -51,14 +52,15 @@ const RAIL_OVERLAY =
 const RAIL_CARD =
   "max-w-none rounded-composer border border-edge bg-panel @max-[80rem]/panels:w-[var(--rail-fit,22rem)] @max-[80rem]/panels:shadow-(--shadow-menu)";
 
-/** Publishes how far the panels sit above the viewport floor, where the dock clearance is measured. */
+/** Publishes how far the panels sit above the canvas floor, where the dock clearance is measured. */
 function useRailFloor(area: RefObject<HTMLElement | null>) {
   useLayoutEffect(() => {
     const box = area.current;
-    if (box === null) return;
+    const canvas = box?.closest<HTMLElement>("[data-workspace-canvas]");
+    if (box == null || canvas == null) return;
 
     const publish = () => {
-      const floor = document.documentElement.clientHeight - box.getBoundingClientRect().bottom;
+      const floor = canvasFloor(canvas) - box.getBoundingClientRect().bottom;
       box.style.setProperty(RAIL_FLOOR, `${Math.round(floor)}px`);
     };
     const observer = new ResizeObserver(publish);

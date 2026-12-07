@@ -27,6 +27,8 @@ export const applySkillSettingsInput = (
   };
 };
 
+const latestRequest = new WeakMap<WorkspaceStore, number>();
+
 export const updateSkillSettingsOptimistic = async (params: {
   readonly store: WorkspaceStore;
   readonly input: UpdateSkillSettingsInput;
@@ -34,17 +36,23 @@ export const updateSkillSettingsOptimistic = async (params: {
   readonly run: () => Promise<SkillSettings>;
 }): Promise<SkillSettings> => {
   const { store, input, dispatchPush, run } = params;
+  const request = (latestRequest.get(store) ?? 0) + 1;
+  latestRequest.set(store, request);
+  const isLatest = () => latestRequest.get(store) === request;
   const previous = store.getState().skillSettings;
   if (previous !== null) {
     const settings = applySkillSettingsInput(previous, input);
     dispatchPush({ kind: "skills.settings.updated", settings });
   }
+
   try {
     const settings = await run();
-    dispatchPush({ kind: "skills.settings.updated", settings });
+    if (isLatest()) dispatchPush({ kind: "skills.settings.updated", settings });
     return settings;
   } catch (error) {
-    if (previous !== null) dispatchPush({ kind: "skills.settings.updated", settings: previous });
+    if (previous !== null && isLatest()) {
+      dispatchPush({ kind: "skills.settings.updated", settings: previous });
+    }
     throw error;
   }
 };

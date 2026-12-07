@@ -262,10 +262,8 @@ export function compactAtBounds(windowTokens: number): {
   readonly step: number;
 } {
   const step = windowTokens >= 1_000_000 ? 25_000 : windowTokens >= 400_000 ? 20_000 : 10_000;
-  const min = Math.min(
-    windowTokens,
-    Math.max(step, Math.round((windowTokens * 0.1) / step) * step),
-  );
+  const tenth = Math.max(step, Math.round((windowTokens * 0.1) / step) * step);
+  const min = Math.min(windowTokens, defaultCompactAtTokens(windowTokens), tenth);
   return { min, max: windowTokens, step };
 }
 

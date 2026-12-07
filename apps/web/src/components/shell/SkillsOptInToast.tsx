@@ -17,7 +17,7 @@ export const skillsToastPlacement = (pathname: string): SkillsToastPlacement | n
   return tabFromPathname(pathname) === null ? "corner" : "above-composer";
 };
 
-const ABOVE_COMPOSER = { bottom: `calc(var(${COMPOSER_DOCK_CLEARANCE}, 0px) + 1.25rem)` };
+const ABOVE_COMPOSER = { bottom: `calc(var(${COMPOSER_DOCK_CLEARANCE}, 0.25rem) + 0.75rem)` };
 
 export function SkillsOptInToast({
   visible,
@@ -43,8 +43,8 @@ export function SkillsOptInToast({
           exit={{ opacity: 0, ...offset(8), transition: { duration: 0.15 } }}
           style={placement === "above-composer" ? ABOVE_COMPOSER : {}}
           className={cn(
-            "fixed right-5 z-50 flex w-[min(20rem,calc(100vw-2.5rem))] flex-col gap-3.5 rounded-card border border-edge bg-menu p-4 shadow-menu",
-            placement === "corner" && "bottom-5",
+            "absolute right-4 z-30 flex w-[min(20rem,calc(100%-2rem))] flex-col gap-3.5 rounded-card border border-edge bg-menu p-4 shadow-menu",
+            placement === "corner" && "bottom-4",
           )}
         >
           <div className="flex flex-col gap-1">

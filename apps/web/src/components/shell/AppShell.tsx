@@ -319,6 +319,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                         </div>
                       )}
                       <div
+                        data-workspace-canvas=""
                         className={cn(
                           "relative isolate flex min-h-0 flex-1 flex-col overflow-hidden bg-canvas md:rounded-canvas md:border md:border-canvas-edge md:shadow-(--shadow-canvas)",
                           tabBarVisible && "[--workspace-tab-bar-height:2.75rem]",
@@ -336,6 +337,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                         )}
                         {children}
                         <GlobalVoiceIndicator />
+                        <SkillsOptInPrompt />
                       </div>
                     </main>
                   </div>
@@ -343,7 +345,6 @@ export function AppShell({ children }: { children: ReactNode }) {
                 </SidebarChromeProvider>
               </WorkspaceHeaderProvider>
               <VoiceQuickSetupDialog />
-              <SkillsOptInPrompt />
             </VoiceProvider>
           </WorkspaceProvider>
         </SkulletProvider>

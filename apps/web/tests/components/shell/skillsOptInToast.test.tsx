@@ -134,20 +134,23 @@ describe("skills opt-in", () => {
     expect(toastShown()).toBe(false);
   });
 
-  test("the toast anchors bottom-right with an equal inset on both edges", async () => {
+  test("the toast anchors absolute bottom-right in its pane with an equal inset on both edges", async () => {
     await mount(makeServer());
     const classes = toastSection()?.classList;
-    expect(classes?.contains("right-5")).toBe(true);
-    expect(classes?.contains("bottom-5")).toBe(true);
+    expect(classes?.contains("absolute")).toBe(true);
+    expect(classes?.contains("fixed")).toBe(false);
+    expect(classes?.contains("right-4")).toBe(true);
+    expect(classes?.contains("bottom-4")).toBe(true);
     expect([...(classes ?? [])].some((name) => name.includes("top-"))).toBe(false);
   });
 
   test("above a docked composer the toast keeps its right inset and sits over the dock clearance", async () => {
     await mount(makeServer(), "above-composer");
     const section = toastSection();
-    expect(section?.classList.contains("right-5")).toBe(true);
-    expect(section?.classList.contains("bottom-5")).toBe(false);
-    expect(section?.style.bottom).toBe("calc(var(--composer-dock-clearance, 0px) + 1.25rem)");
+    expect(section?.classList.contains("absolute")).toBe(true);
+    expect(section?.classList.contains("right-4")).toBe(true);
+    expect(section?.classList.contains("bottom-4")).toBe(false);
+    expect(section?.style.bottom).toBe("calc(var(--composer-dock-clearance, 0.25rem) + 0.75rem)");
     expect(document.body.textContent).toContain("Enable Scuttle skills?");
   });
 

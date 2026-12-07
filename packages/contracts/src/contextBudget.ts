@@ -2,6 +2,7 @@ import type { TurnUsage } from "./thread.ts";
 
 export const DEFAULT_CONTEXT_WINDOW_TOKENS = 200_000;
 export const COMPACT_BUDGET_RATIO = 0.8;
+export const DEFAULT_COMPACT_AT_TOKENS = 400_000;
 
 const CONTEXT_WINDOWS: ReadonlyArray<{ readonly pattern: RegExp; readonly tokens: number }> = [
   { pattern: /\[1m\]|[-_]1m\b|1m-context/i, tokens: 1_000_000 },
@@ -59,5 +60,6 @@ export const contextOccupancyTokens = (usage: TurnUsage): number =>
   (usage.cacheCreationTokens ?? 0) +
   usage.outputTokens;
 
+/** Capped at 80% of the window, since a budget at or above the window turns compaction off. */
 export const defaultCompactAtTokens = (windowTokens: number): number =>
-  Math.round(windowTokens * COMPACT_BUDGET_RATIO);
+  Math.min(DEFAULT_COMPACT_AT_TOKENS, Math.round(windowTokens * COMPACT_BUDGET_RATIO));

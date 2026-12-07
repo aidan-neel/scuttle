@@ -228,7 +228,7 @@ const runAgent = () => {
       result: {
         stopReason: current.cancelled ? "cancelled" : "end_turn",
         usage: { inputTokens: 42_000, outputTokens: 600 },
-        size: 200_000,
+        size: model.endsWith("-1m") ? 1_000_000 : 200_000,
       },
     });
   };

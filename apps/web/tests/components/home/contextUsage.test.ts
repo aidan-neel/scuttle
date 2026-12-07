@@ -55,7 +55,7 @@ describe("estimateContextUsage", () => {
     });
     expect(usage.usedTokens).toBe(50_000);
     expect(usage.windowTokens).toBe(1_000_000);
-    expect(usage.compactAtTokens).toBe(800_000);
+    expect(usage.compactAtTokens).toBe(400_000);
     expect(usage.segments.find((s) => s.key === "tools")?.tokens).toBeGreaterThan(0);
     expect(usage.segments.reduce((sum, s) => sum + s.tokens, 0)).toBe(50_000);
   });
@@ -89,7 +89,7 @@ describe("estimateContextUsage", () => {
       activeSummary: "s".repeat(2_000),
     });
     expect(usage.windowTokens).toBe(1_000_000);
-    expect(usage.compactAtTokens).toBe(800_000);
+    expect(usage.compactAtTokens).toBe(400_000);
     expect(usage.segments.find((s) => s.key === "system")?.tokens).toBe(31_700);
     expect(usage.usedTokens).toBe(32_200);
   });
@@ -354,5 +354,10 @@ describe("parseCompactAtInput", () => {
     expect(clampCompactAt(500_000, 200_000)).toBe(200_000);
     expect(parseCompactAtInput("nope", 200_000)).toBeNull();
     expect(parseCompactAtInput("", 200_000)).toBeNull();
+  });
+
+  test("accepts the 400K default on windows whose tenth is larger", () => {
+    expect(compactAtBounds(5_000_000).min).toBeLessThanOrEqual(400_000);
+    expect(parseCompactAtInput("400,000", 5_000_000)).toBe(400_000);
   });
 });
