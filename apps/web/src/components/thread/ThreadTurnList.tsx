@@ -12,6 +12,7 @@ import { isOptimisticTurnId, rewindTargetFor } from "@/lib/threadDetailReducer.t
 import { FollowTravelContext, HoldEndContext, useMeasuredHeight } from "@/lib/useMeasuredHeight.ts";
 import { cn } from "@/lib/utils.ts";
 import { ApprovalCard } from "./ApprovalCard.tsx";
+import { SecretRequestCards } from "./SecretRequestCard.tsx";
 import { hiddenPermissionRequests } from "./conversationTurns.ts";
 import { ThreadTurnView } from "./ThreadTurnView.tsx";
 import type { ScrollHold } from "./useStickToBottom.ts";
@@ -442,6 +443,7 @@ export function ThreadTurnList({
             ))}
           </AnimatePresence>
         </HoldEndContext>
+        <SecretRequestCards key={threadId} threadId={threadId} />
       </div>
     </FollowTravelContext>
   );

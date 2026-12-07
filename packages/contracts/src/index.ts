@@ -15,6 +15,7 @@ export * from "./providerAuth.ts";
 export * from "./prWatch.ts";
 export * from "./rpc.ts";
 export * from "./schedule.ts";
+export * from "./secrets.ts";
 export * from "./speech.ts";
 export * from "./update.ts";
 export * from "./usage.ts";

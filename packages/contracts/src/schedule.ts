@@ -17,6 +17,22 @@ export const ScheduledTaskRun = Schema.Struct({
 });
 export type ScheduledTaskRun = typeof ScheduledTaskRun.Type;
 
+export const ScheduledTaskWebhook = Schema.Struct({
+  hookId: Schema.String,
+  path: Schema.String,
+  createdAt: Schema.String,
+  lastDeliveryAt: Schema.optionalKey(Schema.String),
+});
+export type ScheduledTaskWebhook = typeof ScheduledTaskWebhook.Type;
+
+export const ScheduledTaskWebhookCredentials = Schema.Struct({
+  hookId: Schema.String,
+  path: Schema.String,
+  secret: Schema.String,
+  signatureHeader: Schema.String,
+});
+export type ScheduledTaskWebhookCredentials = typeof ScheduledTaskWebhookCredentials.Type;
+
 export const ScheduledTask = Schema.Struct({
   id: ScheduledTaskId,
   projectId: ProjectId,
@@ -37,6 +53,7 @@ export const ScheduledTask = Schema.Struct({
   runtime: ThreadRuntime,
   branch: Schema.optionalKey(Schema.String),
   modelSelection: Schema.optionalKey(ModelSelection),
+  webhook: Schema.optionalKey(ScheduledTaskWebhook),
   createdAt: Schema.String,
   updatedAt: Schema.String,
 });
@@ -56,6 +73,7 @@ export const CreateScheduledTaskInput = Schema.Struct({
   runtime: Schema.optionalKey(ThreadRuntime),
   branch: Schema.optionalKey(Schema.String),
   modelSelection: Schema.optionalKey(ModelSelection),
+  webhook: Schema.optionalKey(Schema.Boolean),
 });
 export type CreateScheduledTaskInput = typeof CreateScheduledTaskInput.Type;
 
@@ -71,5 +89,6 @@ export const UpdateScheduledTaskInput = Schema.Struct({
   runtime: Schema.optionalKey(ThreadRuntime),
   branch: Schema.optionalKey(Schema.NullOr(Schema.String)),
   modelSelection: Schema.optionalKey(Schema.NullOr(ModelSelection)),
+  webhook: Schema.optionalKey(Schema.Boolean),
 });
 export type UpdateScheduledTaskInput = typeof UpdateScheduledTaskInput.Type;
