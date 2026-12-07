@@ -1,10 +1,5 @@
 import { useEffect, useState } from "react";
-import {
-  BACKDROP_VARIANT_IDS,
-  backdropKindOf,
-  getBackdropVariant,
-} from "@/components/backdrop/catalog";
-import type { BackdropVariant } from "@/components/backdrop/catalog";
+import { BACKDROP_SCENE_IDS, getBackdropScene } from "@/components/backdrop/catalog";
 import {
   BACKDROP_EDGE_FEATHER,
   BACKDROP_TOP_FEATHER,
@@ -12,28 +7,28 @@ import {
   GLYPH_BACKDROP_STRENGTH,
 } from "@/components/backdrop/blend";
 import { DitherBackdrop } from "@/components/backdrop/DitherBackdrop";
+import type { BackdropScene } from "@/components/backdrop/scenes/kit";
 import { drawFromBag, parseBag, unitRandom } from "@/components/backdrop/shuffle";
 import type { ShuffleBag } from "@/components/backdrop/shuffle";
+import { useBackdropStyle } from "@/components/settings/preferences.ts";
 import { GlyphField } from "@/lib/glyph/GlyphField";
 
 const BAG_KEY = "scuttle.backdrop.bag.v2";
 
 const FULL_BLEED = "absolute inset-y-0 left-1/2 w-screen -translate-x-1/2";
 
-export interface BackdropPick {
-  readonly variant: BackdropVariant;
+const randomSeed = (random: () => number): number => Math.floor(unitRandom(random) * 997);
+
+export interface GlyphPick {
+  readonly scene: BackdropScene;
   readonly seed: number;
   readonly bag: ShuffleBag;
 }
 
-export const pickBackdrop = (bag: ShuffleBag, random: () => number): BackdropPick => {
-  const draw = drawFromBag(bag, BACKDROP_VARIANT_IDS, random, backdropKindOf);
+export const pickGlyphScene = (bag: ShuffleBag, random: () => number): GlyphPick => {
+  const draw = drawFromBag(bag, BACKDROP_SCENE_IDS, random);
 
-  return {
-    bag: draw.bag,
-    seed: Math.floor(unitRandom(random) * 997),
-    variant: getBackdropVariant(draw.id),
-  };
+  return { bag: draw.bag, scene: getBackdropScene(draw.id), seed: randomSeed(random) };
 };
 
 const sessionStore = (): Storage | null => {
@@ -44,9 +39,9 @@ const sessionStore = (): Storage | null => {
   }
 };
 
-export function HomeBackdrop() {
+function GlyphBackdrop() {
   const [pick] = useState(() =>
-    pickBackdrop(parseBag(sessionStore()?.getItem(BAG_KEY) ?? null), Math.random),
+    pickGlyphScene(parseBag(sessionStore()?.getItem(BAG_KEY) ?? null), Math.random),
   );
 
   useEffect(() => {
@@ -57,10 +52,7 @@ export function HomeBackdrop() {
     }
   }, [pick]);
 
-  const { variant, seed } = pick;
-  if (variant.kind === "dither") {
-    return <DitherBackdrop className={FULL_BLEED} preset={variant.preset} seed={seed} />;
-  }
+  const { scene, seed } = pick;
 
   return (
     <div className="absolute inset-0" style={{ maskImage: BACKDROP_TOP_FEATHER }}>
@@ -71,17 +63,28 @@ export function HomeBackdrop() {
         <GlyphField
           className={FULL_BLEED}
           style={{ opacity: GLYPH_BACKDROP_STRENGTH }}
-          data-backdrop={variant.id}
+          data-backdrop={scene.id}
           data-backdrop-mode="glyph"
-          field={variant.scene.field}
-          charset={variant.scene.charset}
-          palette={variant.scene.palette}
+          field={scene.field}
+          charset={scene.charset}
+          palette={scene.palette}
           scrim={COMPOSER_SCRIM}
           seed={seed}
-          speed={variant.scene.speed}
-          stillTime={variant.scene.stillTime}
+          speed={scene.speed}
+          stillTime={scene.stillTime}
         />
       </div>
     </div>
+  );
+}
+
+export function HomeBackdrop() {
+  const style = useBackdropStyle();
+  const [ditherSeed] = useState(() => randomSeed(Math.random));
+
+  return style === "dither" ? (
+    <DitherBackdrop className={FULL_BLEED} seed={ditherSeed} />
+  ) : (
+    <GlyphBackdrop />
   );
 }

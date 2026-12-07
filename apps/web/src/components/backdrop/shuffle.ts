@@ -38,69 +38,24 @@ export const shuffled = <T>(items: readonly T[], random: () => number): T[] => {
   return result;
 };
 
-const identity = (id: string) => id;
-
-const groupCounts = (ids: readonly string[], groupOf: (id: string) => string) => {
-  const counts = new Map<string, number>();
-  for (const id of ids) {
-    counts.set(groupOf(id), (counts.get(groupOf(id)) ?? 0) + 1);
+const refill = (ids: readonly string[], last: string | null, random: () => number): string[] => {
+  const order = shuffled(ids, random);
+  const [first, second] = order;
+  if (first === last && second !== undefined) {
+    order[0] = second;
+    order[1] = first;
   }
 
-  return counts;
+  return order;
 };
-
-// Takes ids in shuffled order, but always from the group with the most ids
-// left that differs from the one just shown, so no group shows twice in a
-// row whenever that is possible. A fresh bag opens with its first shuffled
-// id, so the larger group does not always go first.
-const spreadGroups = (
-  order: readonly string[],
-  last: string | null,
-  groupOf: (id: string) => string,
-): string[] => {
-  const remaining = [...order];
-  const opener = last === null ? remaining.shift() : undefined;
-  const result = opener === undefined ? [] : [opener];
-  const shown = opener ?? last;
-  let previous = shown === null ? null : groupOf(shown);
-  while (remaining.length > 0) {
-    const counts = groupCounts(remaining, groupOf);
-    let pick = 0;
-    let best = -1;
-    for (const [at, id] of remaining.entries()) {
-      const group = groupOf(id);
-      const count = group === previous ? -1 : (counts.get(group) ?? 0);
-      if (count > best) {
-        best = count;
-        pick = at;
-      }
-    }
-    const [id] = remaining.splice(pick, 1);
-    if (id === undefined) {
-      break;
-    }
-    result.push(id);
-    previous = groupOf(id);
-  }
-
-  return result;
-};
-
-const refill = (
-  ids: readonly string[],
-  last: string | null,
-  random: () => number,
-  groupOf: (id: string) => string,
-): string[] => spreadGroups(shuffled(ids, random), last, groupOf);
 
 export const drawFromBag = (
   bag: ShuffleBag,
   ids: readonly [string, ...string[]],
   random: () => number,
-  groupOf: (id: string) => string = identity,
 ): ShuffleDraw => {
   const known = bag.queue.filter((id) => ids.includes(id));
-  const queue = known.length > 0 ? known : refill(ids, bag.last, random, groupOf);
+  const queue = known.length > 0 ? known : refill(ids, bag.last, random);
   const [id = ids[0], ...rest] = queue;
 
   return { bag: { last: id, queue: rest }, id };

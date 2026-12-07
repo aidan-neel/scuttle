@@ -28,11 +28,15 @@ export type EnterBehavior = typeof EnterBehavior.Type;
 export const ActiveTurnDispatch = Schema.Literals(["steer", "queue"]);
 export type ActiveTurnDispatch = typeof ActiveTurnDispatch.Type;
 
+export const BackdropStyle = Schema.Literals(["dither", "glyph"]);
+export type BackdropStyle = typeof BackdropStyle.Type;
+
 const StoredPreferences = Schema.Struct({
   enterBehavior: Schema.optionalKey(EnterBehavior),
   activeTurnDispatch: Schema.optionalKey(ActiveTurnDispatch),
   microphone: Schema.optionalKey(Schema.NullOr(MicrophoneChoice)),
   ditherBackground: Schema.optionalKey(Schema.Boolean),
+  backdropStyle: Schema.optionalKey(BackdropStyle),
   theme: Schema.optionalKey(ThemeId),
   sansFont: Schema.optionalKey(SansFontId),
   displayFont: Schema.optionalKey(DisplayFontId),
@@ -50,6 +54,7 @@ const DEFAULTS: Preferences = {
   activeTurnDispatch: "steer",
   microphone: null,
   ditherBackground: true,
+  backdropStyle: "dither",
   theme: DEFAULT_THEME_ID,
   sansFont: DEFAULT_SANS_FONT,
   displayFont: DEFAULT_DISPLAY_FONT,
@@ -150,6 +155,8 @@ export const usePreferences = (): Preferences =>
   useSyncExternalStore(subscribe, readPreferences, () => DEFAULTS);
 
 export const useDitherBackground = (): boolean => usePreferences().ditherBackground;
+
+export const useBackdropStyle = (): BackdropStyle => usePreferences().backdropStyle;
 
 export const useTheme = (): ThemeDefinition => getTheme(usePreferences().theme);
 
