@@ -103,3 +103,9 @@ export const SubmitProviderLoginCodeInput = Schema.Struct({
   code: Schema.String.check(Schema.isBetweenLength(1, 2048)),
 });
 export type SubmitProviderLoginCodeInput = typeof SubmitProviderLoginCodeInput.Type;
+
+export const SaveProviderApiKeyResult = Schema.Union([
+  Schema.Struct({ kind: Schema.Literal("saved"), info: ProviderAuthInfo }),
+  Schema.Struct({ kind: Schema.Literal("rejected"), message: Schema.String }),
+]);
+export type SaveProviderApiKeyResult = typeof SaveProviderApiKeyResult.Type;
