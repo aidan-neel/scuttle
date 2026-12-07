@@ -6,10 +6,8 @@ import {
   spawnManagedScuttleServer,
   startLocalServerSubprocess,
 } from "../apps/desktop/src/bun/serverProcess.ts";
-import {
-  createDesktopRuntimeController,
-  startWslScuttleServer,
-} from "../apps/desktop/src/bun/wslBackend.ts";
+import { createDesktopRuntimeController } from "../apps/desktop/src/bun/runtimeController.ts";
+import { startWslScuttleServer } from "../apps/desktop/src/bun/wslBackend.ts";
 import { findChromiumExecutable } from "../apps/server/src/services/browser/findChromium.ts";
 import { REPO_ROOT, runChecked } from "./compile-desktop-shared.ts";
 import { bundleServerEntrypoint } from "./desktop-payload.ts";

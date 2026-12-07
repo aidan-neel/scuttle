@@ -24,11 +24,8 @@ import { installWebViewFocusOnLoad } from "./webviewFocus.ts";
 import { attachWindowControls, DESKTOP_WINDOW_CHROME } from "./windowControls.ts";
 import { persistWindowFrame, readWindowFrame } from "./windowFrame.ts";
 import { initDesktopAppIdentity } from "./windowIcon.ts";
-import {
-  createDesktopRuntimeController,
-  resolveBundledWslServerScript,
-  startWslScuttleServer,
-} from "./wslBackend.ts";
+import { createDesktopRuntimeController } from "./runtimeController.ts";
+import { resolveBundledWslServerScript, startWslScuttleServer } from "./wslBackend.ts";
 
 process.on("uncaughtException", (err) => {
   console.error("[scuttle-desktop] uncaughtException:", err);
