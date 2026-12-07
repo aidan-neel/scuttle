@@ -30,6 +30,10 @@ describe("threadNotices", () => {
     expect(notices(ERROR, "failed")).toEqual([]);
   });
 
+  it("waits for a last turn that is still settling, so its failure shows only in the turn", () => {
+    expect(notices(ERROR, "running")).toEqual([]);
+  });
+
   it("shows the error when the failed last turn is hidden from the transcript", () => {
     const turns = [{ status: "failed" }, { status: "failed", origin: "bounce" }] as const;
     expect(threadNotices({ submitError: null, status: ERROR, turns })).toEqual([DISABLED]);

@@ -21,6 +21,10 @@ export const RUNTIMES = [
 export const TRAY_YIELDS_FIRST = "min-w-16 shrink-[1e12]";
 export const TRAY_YIELDS_NEXT = "min-w-16 shrink-[1e6]";
 
+// A tray too narrow for every label keeps these chips as icons rather than cutting words short.
+export const TRAY_ICON_CHIP = "@max-2xl/tray:min-w-0 @max-2xl/tray:shrink-0";
+export const TRAY_ICON_LABEL = "@max-2xl/tray:sr-only";
+
 export interface ComposerProjectControl {
   readonly projects: ReadonlyArray<Project>;
   readonly activeProject: Project | null;
@@ -66,6 +70,7 @@ export function ProjectPicker({ project, side = "top", className }: ProjectPicke
       }}
       action={{ label: "Add project…", icon: PlusIcon, onSelect: onAddProject }}
       className={className ?? "max-w-40 shrink-0"}
+      labelClassName={TRAY_ICON_LABEL}
     />
   );
 }

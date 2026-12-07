@@ -1,10 +1,14 @@
 import type { RouterHistory } from "@tanstack/react-router";
+import { isSettingsPath } from "./settingsReturn.ts";
 import {
   pruneOpenTabs,
   type StoredWorkspaceTabs,
+  tabFromPathname,
   tabKey,
   tabPath,
   threadTabIds,
+  updateStoredTabs,
+  upsertOpenTab,
 } from "./workspaceTabs.ts";
 
 declare module "@tanstack/react-router" {
@@ -25,8 +29,9 @@ interface RestoreWorkspace {
 export const createWorkspaceTabRestore = (history: Pick<RouterHistory, "location" | "replace">) => {
   const initial = history.location;
   let pending = initial.href === "/" && initial.state.newThread !== true;
+  const isPending = () => pending && history.location === initial;
 
-  return (stored: StoredWorkspaceTabs, workspace: RestoreWorkspace): void => {
+  const restore = (stored: StoredWorkspaceTabs, workspace: RestoreWorkspace): void => {
     if (!pending) return;
     if (history.location !== initial) {
       pending = false;
@@ -46,4 +51,18 @@ export const createWorkspaceTabRestore = (history: Pick<RouterHistory, "location
     );
     if (validTabs.length > 0) history.replace(tabPath(tab));
   };
+
+  return { restore, isPending };
+};
+
+export const storedTabsForRoute = (
+  stored: StoredWorkspaceTabs,
+  pathname: string,
+  restorePending: boolean,
+): StoredWorkspaceTabs => {
+  const tab = tabFromPathname(pathname);
+  if (tab !== null) return updateStoredTabs(stored, upsertOpenTab(stored.tabs, tab), tabKey(tab));
+  if (restorePending || isSettingsPath(pathname)) return stored;
+
+  return updateStoredTabs(stored, stored.tabs, null);
 };

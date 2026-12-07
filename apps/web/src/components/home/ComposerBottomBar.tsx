@@ -16,6 +16,7 @@ import { cn } from "@/lib/utils";
 import {
   type ComposerProjectControl,
   ProjectPicker,
+  TRAY_ICON_CHIP,
   TRAY_YIELDS_NEXT,
 } from "./ComposerContextBar.tsx";
 import { ComposerContextPopover } from "./ComposerContextPopover.tsx";
@@ -211,7 +212,7 @@ export function ComposerBottomBar({
               <ProjectPicker
                 project={project}
                 side="top"
-                className={cn("[&>span]:max-w-28", TRAY_YIELDS_NEXT)}
+                className={cn("[&>span]:max-w-28", TRAY_YIELDS_NEXT, TRAY_ICON_CHIP)}
               />
             )}
 

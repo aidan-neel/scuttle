@@ -31,6 +31,9 @@
   --usage-token-cache-read: #5e5e66;
   --usage-token-cache-write: #b6b6be;
   --usage-token-output: #ebebec;
+  --chart-grid: rgb(255 255 255 / 5%);
+  --chart-grid-base: rgb(255 255 255 / 11%);
+  --chart-crosshair: rgb(255 255 255 / 22%);
 }
 
 @utility shadow-raised {
@@ -88,6 +91,9 @@ html[data-appearance="light"] {
   --usage-token-cache-read: #4f4f57;
   --usage-token-cache-write: #6f86a8;
   --usage-token-output: #26262c;
+  --chart-grid: rgb(15 23 42 / 8%);
+  --chart-grid-base: rgb(15 23 42 / 16%);
+  --chart-crosshair: rgb(15 23 42 / 32%);
   --color-edge-highlight: rgb(255 255 255 / 75%);
   --color-edge-outline: rgb(15 23 42 / 8%);
   --color-canvas-edge: rgb(15 23 42 / 15%);

@@ -8,6 +8,8 @@ import type { ComposerStatus } from "./ComposerBottomBar.tsx";
 import {
   BranchPicker,
   RUNTIMES,
+  TRAY_ICON_CHIP,
+  TRAY_ICON_LABEL,
   TRAY_YIELDS_FIRST,
   TRAY_YIELDS_NEXT,
 } from "./ComposerContextBar.tsx";
@@ -18,12 +20,14 @@ const BRANCH_WIDTH = "max-w-[min(22rem,55vw)]";
 function TrayLabel({
   icon,
   label,
-  title,
+  title = label,
+  labelClassName,
   className,
 }: {
   readonly icon: UiIcon;
   readonly label: string;
   readonly title?: string;
+  readonly labelClassName?: string;
   readonly className: string;
 }) {
   return (
@@ -35,9 +39,7 @@ function TrayLabel({
       )}
     >
       <Icon icon={icon} className="size-[0.8125rem] shrink-0" />
-      <span title={title === undefined ? label : undefined} className="min-w-0 truncate">
-        {label}
-      </span>
+      <span className={cn("min-w-0 truncate", labelClassName)}>{label}</span>
     </span>
   );
 }
@@ -54,7 +56,8 @@ function TrayRuntime({
       <TrayLabel
         icon={status.runtime === "local" ? MonitorIcon : GitBranchIcon}
         label={formatLocation(status.runtime)}
-        className={TRAY_YIELDS_NEXT}
+        labelClassName={TRAY_ICON_LABEL}
+        className={cn(TRAY_YIELDS_NEXT, TRAY_ICON_CHIP)}
       />
     );
   }
@@ -68,7 +71,8 @@ function TrayRuntime({
       value={status.runtime}
       options={RUNTIMES}
       onValueChange={status.onRuntimeChange}
-      className={TRAY_YIELDS_NEXT}
+      className={cn(TRAY_YIELDS_NEXT, TRAY_ICON_CHIP)}
+      labelClassName={TRAY_ICON_LABEL}
     />
   );
 }
@@ -118,7 +122,8 @@ export function ComposerTrayLocation({ status }: { readonly status: ComposerStat
         icon={MonitorIcon}
         label="Local folder"
         title="Not a Git repository: threads run directly in this folder."
-        className={TRAY_YIELDS_NEXT}
+        labelClassName={TRAY_ICON_LABEL}
+        className={cn(TRAY_YIELDS_NEXT, TRAY_ICON_CHIP)}
       />
     );
   }

@@ -15,16 +15,16 @@ import {
   type MotionValue,
   motion,
   useMotionValue,
-  usePresence,
+  useReducedMotion,
 } from "motion/react";
-import { memo, type ReactNode, type RefObject, use, useEffect, useRef, useState } from "react";
+import { memo, type ReactNode, type RefObject, useEffect, useRef, useState } from "react";
 import { HeightReveal } from "@/components/ui/HeightReveal.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { ScuttleVizCard } from "@/components/viz/index.ts";
 import { formatClockTime } from "@/lib/format.ts";
-import { crossfade, fadeAway, spring } from "@/lib/motion.ts";
+import { spring } from "@/lib/motion.ts";
 import { afterReveal } from "@/lib/revealReach.ts";
-import { afterLanding, FollowTravelContext, useMeasuredHeight } from "@/lib/useMeasuredHeight.ts";
+import { useMeasuredHeight } from "@/lib/useMeasuredHeight.ts";
 import { cn } from "@/lib/utils";
 import { ApprovalCard } from "./ApprovalCard.tsx";
 import { renderEntityText } from "./EntityHoverCards.tsx";
@@ -35,7 +35,8 @@ import { MarkdownView, PacedMarkdownView } from "./MarkdownView.tsx";
 import { isQuestionApproval } from "./questionModel.ts";
 import { useSmoothedStream } from "./useSmoothedStream.ts";
 import { WorkProgress, workRowLive } from "./WorkProgress.tsx";
-import { BOT_GUTTER_AVATAR, BOT_INLINE_AVATAR, BOT_INLINE_ROOM } from "./botGutter.ts";
+import { BOT_GUTTER_AVATAR } from "./botGutter.ts";
+import { InlineAvatar } from "./InlineAvatar.tsx";
 
 interface ThreadTurnViewProps {
   readonly turn: ThreadTurn;
@@ -63,21 +64,14 @@ interface ThreadTurnViewProps {
 
 const NO_SENT_IMAGES: ReadonlyArray<AssistantAttachment> = [];
 
-/**
- * The reply's inline avatar fades outside the room's height reveal, riding just above the reply's
- * first line as the room opens or closes, so text never slides under it. It stays lit while the
- * live tail's row, which carries the next avatar, opens past half its height, so the Lead's face
- * is lit somewhere on every frame of the hand-off. An arriving face shows only as much as the
- * reply it sits beside, and a leaving one fades out once the view that follows the end lands.
- */
-const INLINE_FACE_FADE = {
-  initial: { opacity: 0 },
-  animate: { opacity: 1 },
-  transition: crossfade,
-} as const;
-const INLINE_FACE_EXIT = { ...fadeAway, delay: 0.1 } as const;
-
 const USER_TEXT = { userPlainText: true };
+
+/**
+ * A landing turn rises 8px as it fades in. Reduced motion skips the rise but would still paint the
+ * first frame 8px low and then snap up, so it only fades.
+ */
+const enteringFrom = (reduced: boolean) =>
+  reduced ? ({ opacity: 0 } as const) : ({ opacity: 0, y: 8 } as const);
 
 function CheckpointPill({ checkpoint }: { readonly checkpoint: ThreadCheckpoint }) {
   const files = checkpoint.filesChanged === 1 ? "1 file" : `${checkpoint.filesChanged} files`;
@@ -168,77 +162,6 @@ function GrowingReply({
   );
 }
 
-/**
- * The Lead's avatar above a reply below the gutter breakpoint, and the room it keeps there. The
- * face takes the reply's `opacity`, so it never shows before the reply's text does.
- */
-function InlineAvatar({
-  avatar,
-  opacity,
-}: {
-  readonly avatar: ReactNode;
-  readonly opacity: MotionValue<number>;
-}) {
-  const shown = avatar !== null && avatar !== undefined;
-
-  return (
-    <>
-      <AnimatePresence initial={false}>
-        {shown && (
-          <HeightReveal key="room" className={cn(BOT_INLINE_ROOM, "mb-0")}>
-            <div className="h-8" />
-          </HeightReveal>
-        )}
-      </AnimatePresence>
-      <AnimatePresence initial={false}>
-        {shown && <InlineFace key="face" avatar={avatar} opacity={opacity} />}
-      </AnimatePresence>
-    </>
-  );
-}
-
-function InlineFace({
-  avatar,
-  opacity,
-}: {
-  readonly avatar: ReactNode;
-  readonly opacity: MotionValue<number>;
-}) {
-  const [present, safeToRemove] = usePresence();
-  const travelLeft = use(FollowTravelContext);
-  const face = useRef<HTMLDivElement | null>(null);
-
-  useEffect(() => {
-    if (present || face.current === null) return;
-    const element = face.current;
-    let fade: AnimationPlaybackControlsWithThen | null = null;
-    const cancel = afterLanding(travelLeft, () => {
-      fade = animate(element, { opacity: 0 }, INLINE_FACE_EXIT);
-      void fade.then(safeToRemove);
-    });
-    return () => {
-      cancel();
-      fade?.stop();
-    };
-  }, [present, travelLeft, safeToRemove]);
-
-  return (
-    <motion.div
-      ref={face}
-      {...INLINE_FACE_FADE}
-      className={cn(BOT_INLINE_ROOM, "relative mb-0 h-0")}
-    >
-      <motion.div
-        data-inline-face=""
-        style={{ opacity }}
-        className={cn(BOT_INLINE_AVATAR, "absolute bottom-2 left-0")}
-      >
-        {avatar}
-      </motion.div>
-    </motion.div>
-  );
-}
-
 /** Spacing lives inside the box, so a live insertion grows from zero instead of adding a gap at once. */
 function LiveReveal({
   shown,
@@ -295,6 +218,7 @@ export const ThreadTurnView = memo(function ThreadTurnView({
   const streaming = turn.status === "running";
   const hasAvatar = assistantAvatar !== undefined && assistantAvatar !== null;
   const hasReply = turn.assistantMessage.trim().length > 0;
+  const reduced = useReducedMotion() === true;
   const onWorkRow = !hasReply || workRowLive(turn);
   const [repliedAtMount] = useState(hasReply);
   const [liveAtMount] = useState(!hasReply || streaming);
@@ -327,7 +251,8 @@ export const ThreadTurnView = memo(function ThreadTurnView({
   return (
     <motion.article
       data-turn-id={turn.id}
-      initial={entering ? { opacity: 0, y: 8 } : false}
+      data-turn-live={streaming ? "" : undefined}
+      initial={entering ? enteringFrom(reduced) : false}
       animate={{ opacity: 1, y: 0 }}
       transition={spring.smooth}
       className={

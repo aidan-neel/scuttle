@@ -85,6 +85,7 @@ export interface PickerProps<Value extends string> {
   side?: "top" | "bottom";
   disabled?: boolean;
   className?: string;
+  labelClassName?: string;
   popupClassName?: string;
 }
 
@@ -99,23 +100,26 @@ export function Picker<Value extends string>({
   side = "bottom",
   disabled = false,
   className,
+  labelClassName,
   popupClassName,
 }: PickerProps<Value>) {
   const current = options.find((option) => option.value === value);
+  const labelMayHide = labelClassName !== undefined;
 
   return (
     <Menu.Root>
       <Menu.Trigger
         disabled={disabled}
         aria-label={`${label}: ${current?.label ?? ""}`}
+        title={labelMayHide ? current?.label : undefined}
         className={pillTriggerClass(className, variant)}
       >
         {icon ?? current?.icon}
         {current && (
           <span
-            title={current.label}
+            title={labelMayHide ? undefined : current.label}
             style={current.fontFamily ? { fontFamily: current.fontFamily } : undefined}
-            className="min-w-0 truncate leading-[1.125rem]"
+            className={cn("min-w-0 truncate leading-[1.125rem]", labelClassName)}
           >
             {current.label}
           </span>

@@ -1,6 +1,6 @@
 import { Menu } from "@base-ui/react/menu";
 import { Check as CheckIcon, ChevronDown as ChevronDownIcon } from "@mynaui/icons-react";
-import { useEffect, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { buttonClass } from "@/components/ui/Button.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { MENU_ITEM_CLASS, MenuPopup } from "@/components/ui/Menu.tsx";
@@ -10,6 +10,7 @@ export interface OverflowTabItem {
   readonly tab: WorkspaceTab;
   readonly key: string;
   readonly label: string;
+  readonly icon: ReactNode;
   readonly active: boolean;
 }
 
@@ -65,6 +66,7 @@ export function WorkspaceTabOverflow({
             aria-current={item.active ? "true" : undefined}
             onClick={() => onSelect(item.tab)}
           >
+            {item.icon}
             <span className="min-w-0 flex-1 truncate">{item.label}</span>
             {item.active && <Icon icon={CheckIcon} className="text-fg-muted" />}
           </Menu.Item>

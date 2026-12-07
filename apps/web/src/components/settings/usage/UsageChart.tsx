@@ -226,7 +226,7 @@ export function UsageChart({ series, providers, hoveredIndex, onHoverIndex }: Us
                 y1={y}
                 x2={PAD_LEFT + PLOT_W}
                 y2={y}
-                stroke={idx === 0 ? "rgb(255 255 255 / 11%)" : "rgb(255 255 255 / 5%)"}
+                style={{ stroke: idx === 0 ? "var(--chart-grid-base)" : "var(--chart-grid)" }}
                 strokeWidth="1"
               />
             );
@@ -253,7 +253,7 @@ export function UsageChart({ series, providers, hoveredIndex, onHoverIndex }: Us
                 y1={PAD_TOP}
                 x2={xAt(hoveredIndex)}
                 y2={PAD_TOP + PLOT_H}
-                stroke="rgb(255 255 255 / 22%)"
+                style={{ stroke: "var(--chart-crosshair)" }}
                 strokeWidth="1"
                 strokeDasharray="2 2"
               />

@@ -7,6 +7,7 @@ const WCAG_TEXT = 4.5;
 const readStylesheet = (path: string) => Bun.file(new URL(path, import.meta.url)).text();
 const themesCss = await readStylesheet("../../../src/themes.css");
 const indexCss = await readStylesheet("../../../src/index.css");
+const chartSource = await readStylesheet("../../../src/components/settings/usage/UsageChart.tsx");
 
 const blockBody = (css: string, selector: string) => {
   const start = css.indexOf(`${selector} {`);
@@ -73,5 +74,41 @@ describe("Obsidian and Daylight blue badges", () => {
     const input = daylight.get("color-input")!;
 
     expect(badgeText(daylightPanel, primary, input)).toBeGreaterThanOrEqual(WCAG_TEXT);
+  });
+});
+
+describe("usage chart gridlines", () => {
+  const rootTokens = tokensIn(blockBody(themesCss, ":root"));
+  const lightTokens = tokensIn(blockBody(themesCss, 'html[data-appearance="light"]'));
+  const GRID_TOKENS = ["chart-grid", "chart-grid-base", "chart-crosshair"] as const;
+
+  const onSurface = (value: string, surface: string) => {
+    const ink = new Color(value);
+    const opaque = ink.clone();
+    opaque.alpha = 1;
+
+    return Color.mix(surface, opaque, Number(ink.alpha), { space: "srgb", outputSpace: "srgb" });
+  };
+
+  test("strokes come from theme tokens through style, not hard-coded white attributes", () => {
+    expect(chartSource).not.toMatch(/stroke="rgb\(255 255 255/);
+    for (const name of GRID_TOKENS) expect(chartSource).toContain(`"var(--${name})"`);
+  });
+
+  test("Obsidian keeps its faint white gridlines", () => {
+    expect(GRID_TOKENS.map((name) => rootTokens.get(name))).toEqual([
+      "rgb(255 255 255 / 5%)",
+      "rgb(255 255 255 / 11%)",
+      "rgb(255 255 255 / 22%)",
+    ]);
+  });
+
+  test.each(GRID_TOKENS)("%s stays visible but subtle on the Daylight card", (name) => {
+    const value = lightTokens.get(name);
+    if (value === undefined) throw new Error(`No --${name} token in the light appearance block.`);
+    const ratio = Color.contrast(onSurface(value, daylightPanel), daylightPanel, "WCAG21");
+
+    expect(ratio).toBeGreaterThanOrEqual(1.1);
+    expect(ratio).toBeLessThan(WCAG_NON_TEXT);
   });
 });

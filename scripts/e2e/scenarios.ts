@@ -17,6 +17,7 @@ import { ISSUE_IMAGE_PASTE_SCENARIOS } from "./scenariosIssueImagePaste.ts";
 import { ISSUE_SHEET_SCENARIOS } from "./scenariosIssueSheet.ts";
 import { ISSUE_SCENARIOS } from "./scenariosIssues.ts";
 import { KEY_SCENARIOS } from "./scenariosKeys.ts";
+import { LEAD_FACE_SCENARIOS } from "./scenariosLeadFace.ts";
 import { KEYBOARD_FOCUS_SCENARIOS } from "./scenariosKeyboardFocus.ts";
 import { LIVE_CREW_SCENARIOS } from "./scenariosLiveCrew.ts";
 import { MOTION_SCENARIOS } from "./scenariosMotion.ts";
@@ -95,6 +96,7 @@ export const SCENARIOS: ReadonlyArray<Scenario> = [
   ...QUESTION_SUBMIT_SCENARIOS,
   ...SIDEBAR_KEYBOARD_SCENARIOS,
   ...BOT_POLISH_SCENARIOS,
+  ...LEAD_FACE_SCENARIOS,
 ].toSorted((a, b) => a.id - b.id);
 
 if (import.meta.main) {

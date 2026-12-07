@@ -115,7 +115,24 @@ describe("scroll pill", () => {
     const html = render(false, false);
     expect(html).not.toContain("<button");
     expect(html).not.toContain("Input needed");
+    expect(html).not.toContain("data-scroll-pill-clearance");
   });
+
+  it.each([
+    ["Scroll to end", true, false],
+    ["Input needed", false, true],
+  ] as const)(
+    "%s fades the transcript out under and above the pill without taking clicks",
+    (_label, visible, outOfView) => {
+      const band = /<div[^>]*data-scroll-pill-clearance[^>]*>/.exec(render(visible, outOfView));
+      if (band === null) throw new Error("The pill rendered without its clearance band.");
+
+      expect(band[0]).toContain('aria-hidden="true"');
+      expect(band[0]).toContain("pointer-events-none");
+      expect(band[0]).toContain("from-canvas");
+      expect(band[0]).toContain("h-24");
+    },
+  );
 });
 
 describe("permission card", () => {

@@ -4,6 +4,8 @@ import { Icon } from "@/components/ui/Icon.tsx";
 import { pillTriggerClass } from "@/components/ui/Picker.tsx";
 import { Tooltip } from "@/components/ui/Tooltip.tsx";
 import { RUNTIME_MODE_LABELS } from "@/lib/format.ts";
+import { cn } from "@/lib/utils";
+import { TRAY_ICON_LABEL } from "./ComposerContextBar.tsx";
 
 export const toggleRuntimeMode = (mode: RuntimeMode): RuntimeMode =>
   mode === "approval-required" ? "auto" : "approval-required";
@@ -34,7 +36,9 @@ export function RuntimeModeChip({ mode, onChange, disabled = false }: RuntimeMod
         className={pillTriggerClass("min-w-7 shrink", "ghost")}
       >
         <Icon icon={asking ? ShieldCheckIcon : LightningIcon} />
-        <span className="min-w-0 truncate leading-[1.125rem]">{RUNTIME_MODE_LABELS[mode]}</span>
+        <span className={cn("min-w-0 truncate leading-[1.125rem]", TRAY_ICON_LABEL)}>
+          {RUNTIME_MODE_LABELS[mode]}
+        </span>
       </button>
     </Tooltip>
   );

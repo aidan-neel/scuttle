@@ -15,7 +15,7 @@ import { Button } from "@/components/ui/Button.tsx";
 import { HeightReveal } from "@/components/ui/HeightReveal.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { crossfade, leaveSpring, settleSpring } from "@/lib/motion.ts";
-import { HoldEndContext, useMeasuredHeight } from "@/lib/useMeasuredHeight.ts";
+import { closeHeight, HoldEndContext, useMeasuredHeight } from "@/lib/useMeasuredHeight.ts";
 import { cn } from "@/lib/utils.ts";
 import { useApprovalFocusReturn } from "./approvalFocus.ts";
 import { MarkdownView } from "./MarkdownView.tsx";
@@ -121,11 +121,13 @@ function PacedCardReveal({ outer, inner, children }: CardRevealProps) {
     }
     const release = holdEnd();
     element.style.overflowY = "clip";
-    const closing = animate(element, { height: [from, 0], opacity: 0 }, leaveSpring(from));
-    void closing.then(removed);
+    const closing = closeHeight(element, from, leaveSpring(from));
+    const fading = animate(element, { opacity: 0 }, leaveSpring(from));
+    void closing.closed.then(removed);
 
     return () => {
       closing.stop();
+      fading.stop();
       release();
     };
   }, [present, holdEnd]);
