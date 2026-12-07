@@ -55,6 +55,7 @@ const homeIn = async (ctx: ScenarioContext, theme: string, width: number) => {
   await page.goto(ctx.url("/"));
   await page.waitForSelector(COMPOSER, 20_000);
   await page.eval(`(() => {
+    localStorage.clear();
     localStorage.setItem(${js(PREFERENCES)}, JSON.stringify({ theme: ${js(theme)} }));
     localStorage.setItem("scuttle.defaultModelSelection.v1", ${js(JSON.stringify({ ...fx.model, model: "fake-slow", effort: "medium" }))});
   })()`);
