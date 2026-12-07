@@ -26,7 +26,7 @@ const noProjectThread: Scenario = {
     await page.goto(ctx.url("/"));
     await page.waitForSelector(COMPOSER, 20_000);
     await page.eval(
-      `localStorage.setItem("scuttle.defaultModelSelection.v1", ${js(JSON.stringify(fx.model))})`,
+      `localStorage.clear(); localStorage.setItem("scuttle.defaultModelSelection.v1", ${js(JSON.stringify(fx.model))})`,
     );
     await page.goto(ctx.url("/"));
     await page.waitForSelector(PROJECT_PICKER, 20_000);
@@ -48,6 +48,7 @@ const noProjectThread: Scenario = {
       )) === true,
     );
     await ctx.shot("home-no-project");
+    await page.eval("performance.clearResourceTimings()");
 
     await typeInComposer(page, "Scratch thread 87");
     await page.press("Enter");
