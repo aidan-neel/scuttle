@@ -34,7 +34,7 @@ export const withWslEnv = (keys: readonly string[]): Record<string, string | und
 
 const WINDOWS_CWD = process.platform === "win32" ? undefined : "/mnt/c";
 
-const capture = async (argv: ReadonlyArray<string>, cwd?: string) => {
+export const capture = async (argv: ReadonlyArray<string>, cwd?: string) => {
   const proc = Bun.spawn([...argv], {
     ...(cwd === undefined ? {} : { cwd }),
     stdin: "ignore",

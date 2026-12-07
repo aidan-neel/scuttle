@@ -32,11 +32,14 @@ if (NodeFS.existsSync(vendoredSkillsDir)) {
 
 const hasEnv = (name: string): boolean => (process.env[name]?.trim() ?? "").length > 0;
 
-// Signing and notarization switch on only when their credentials are present, so local
-// stable builds and CI without an Apple Developer account still produce a runnable app.
-const codesign = hasEnv("ELECTROBUN_DEVELOPER_ID");
+// The desktop build passes the ad-hoc identity "-" when no Developer ID is configured, because
+// Gatekeeper on Apple Silicon reports a downloaded app with no bundle signature as damaged.
+// Notarization needs a real Developer ID.
+const developerId = process.env.ELECTROBUN_DEVELOPER_ID?.trim() ?? "";
+const codesign = developerId.length > 0;
 const notarize =
   codesign &&
+  developerId !== "-" &&
   ((hasEnv("ELECTROBUN_APPLEAPIKEY") &&
     hasEnv("ELECTROBUN_APPLEAPIISSUER") &&
     hasEnv("ELECTROBUN_APPLEAPIKEYPATH")) ||
@@ -59,6 +62,15 @@ export default {
       icons: "assets/icon.iconset",
       codesign,
       notarize,
+      // Bun's JIT, the Electrobun dylibs and webview dictation need these under the hardened
+      // runtime. Electrobun signs a string value as is, and a true audio-input entitlement also
+      // gives Info.plist its microphone usage description.
+      entitlements: {
+        "com.apple.security.cs.allow-jit": true,
+        "com.apple.security.cs.allow-unsigned-executable-memory": true,
+        "com.apple.security.cs.disable-library-validation": true,
+        "com.apple.security.device.audio-input": true,
+      },
     },
     linux: {
       icon: "assets/icon.png",
