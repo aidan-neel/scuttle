@@ -12,6 +12,8 @@ import * as AgentService from "./services/AgentService.ts";
 import * as AttachmentService from "./services/AttachmentService.ts";
 import * as AttachmentSweep from "./services/attachmentSweep.ts";
 import { CdpBrowserEngine } from "./services/browser/CdpBrowserEngine.ts";
+import * as HtmlPreviewService from "./services/browser/htmlPreview.ts";
+import * as SecretRequestService from "./services/secrets/SecretRequestService.ts";
 import * as CheckpointService from "./services/CheckpointService.ts";
 import * as DesignCanvasService from "./services/DesignCanvasService.ts";
 import * as EventBus from "./services/EventBus.ts";
@@ -214,6 +216,11 @@ export const makeAppLayer = (
     Layer.provide(sqliteLayer),
     Layer.provide(eventBusLayer),
   );
+  const htmlPreviewLayer = HtmlPreviewService.layer(sharedBrowser).pipe(Layer.provide(configLayer));
+  const secretRequestLayer = SecretRequestService.layer().pipe(
+    Layer.provide(configLayer),
+    Layer.provide(eventBusLayer),
+  );
   const updateLayer = UpdateService.makeLayer(platformOptions?.updateOptions).pipe(
     Layer.provide(configLayer),
     Layer.provide(providerLayer),
@@ -259,6 +266,8 @@ export const makeAppLayer = (
     scheduleLayer,
     designLayer,
     externalMcpLayer,
+    htmlPreviewLayer,
+    secretRequestLayer,
     updateLayer,
     cloudSyncLayer,
     telemetryLayer,

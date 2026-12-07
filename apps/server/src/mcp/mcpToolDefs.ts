@@ -14,6 +14,9 @@ import { SCRATCHPAD_MCP_TOOLS } from "./scratchpadMcpTools.ts";
 import { ENVIRONMENT_MCP_TOOLS } from "./environmentMcpTools.ts";
 import { THREAD_ORCHESTRATION_MCP_TOOLS } from "./threadOrchestrationMcpTools.ts";
 import { THREAD_TRIAGE_MCP_TOOLS } from "./threadTriageMcpTools.ts";
+import { SECRET_MCP_TOOLS } from "./secretMcpTools.ts";
+import { EXTERNAL_MCP_MCP_TOOLS } from "./externalMcpMcpTools.ts";
+import { HTML_PREVIEW_MCP_TOOLS } from "./htmlPreviewMcpTools.ts";
 
 export interface McpToolDefinition {
   readonly name: string;
@@ -468,6 +471,9 @@ export const SCUTTLE_MCP_TOOLS: ReadonlyArray<McpToolDefinition> = [
   ...THREAD_ORCHESTRATION_MCP_TOOLS,
   ...THREAD_TRIAGE_MCP_TOOLS,
   ...ENVIRONMENT_MCP_TOOLS,
+  ...SECRET_MCP_TOOLS,
+  ...EXTERNAL_MCP_MCP_TOOLS,
+  ...HTML_PREVIEW_MCP_TOOLS,
 ];
 
 export const SCUTTLE_MCP_TOOL_NAMES = SCUTTLE_MCP_TOOLS.map((tool) => tool.name);

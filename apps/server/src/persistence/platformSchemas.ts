@@ -151,6 +151,14 @@ export const ensurePlatformSchemas = (db: Database): void => {
     CREATE INDEX IF NOT EXISTS idx_scheduled_task_runs_task
     ON scheduled_task_runs(task_id, started_at DESC);
 
+    CREATE TABLE IF NOT EXISTS scheduled_task_webhooks (
+      task_id TEXT PRIMARY KEY NOT NULL REFERENCES scheduled_tasks(id) ON DELETE CASCADE,
+      hook_id TEXT NOT NULL UNIQUE,
+      secret TEXT NOT NULL,
+      created_at TEXT NOT NULL,
+      last_delivery_at TEXT
+    );
+
     CREATE TABLE IF NOT EXISTS design_files (
       id TEXT PRIMARY KEY NOT NULL,
       project_id TEXT REFERENCES projects(id) ON DELETE SET NULL,

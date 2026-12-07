@@ -1,4 +1,5 @@
 import {
+  type AnswerSecretRequestInput,
   type CreateDesignArtboardInput,
   type CreateDesignCommentInput,
   type CreateDesignFileInput,
@@ -41,6 +42,7 @@ import {
   type RemoveWorktreeInput,
   ScheduledTask,
   ScheduledTaskRun,
+  SecretRequest,
   type SetDesignTextInput,
   TestExternalMcpServerResult,
   ThreadSearchResponse,
@@ -81,6 +83,8 @@ const decTasks = Schema.decodeUnknownEffect(Schema.Array(ScheduledTask));
 const decTask = Schema.decodeUnknownEffect(ScheduledTask);
 const decRun = Schema.decodeUnknownEffect(ScheduledTaskRun);
 const decRuns = Schema.decodeUnknownEffect(Schema.Array(ScheduledTaskRun));
+const decSecretRequests = Schema.decodeUnknownEffect(Schema.Array(SecretRequest));
+const decSecretRequest = Schema.decodeUnknownEffect(SecretRequest);
 const decDesignFiles = Schema.decodeUnknownEffect(Schema.Array(DesignFile));
 const decDesignDetail = Schema.decodeUnknownEffect(DesignFileDetail);
 const decDesignPage = Schema.decodeUnknownEffect(DesignPage);
@@ -135,6 +139,13 @@ export interface ScuttlePlatformApi {
   readonly unlinkPr: (input: UnlinkPrInput) => Promise<unknown>;
   readonly readPrSections: (input: PrSectionsInput) => Promise<PrSectionsResult>;
   readonly mergePr: (input: PrMergeInput) => Promise<PrMergeResult>;
+
+  readonly listSecretRequests: (threadId: string) => Promise<ReadonlyArray<SecretRequest>>;
+  readonly answerSecretRequest: (
+    threadId: string,
+    requestId: string,
+    input: AnswerSecretRequestInput,
+  ) => Promise<SecretRequest>;
 
   readonly listScheduledTasks: (projectId?: string) => Promise<ReadonlyArray<ScheduledTask>>;
   readonly createScheduledTask: (input: CreateScheduledTaskInput) => Promise<ScheduledTask>;
@@ -292,6 +303,15 @@ export const createScuttlePlatformApi = (baseUrl = ""): ScuttlePlatformApi => {
     unlinkPr: (input) => json("/api/pr-links/remove", postJson(input), decUnknown),
     readPrSections: (input) => json("/api/pull-requests/sections", postJson(input), decPrSections),
     mergePr: (input) => json("/api/pull-requests/merge", postJson(input), decPrMerge),
+
+    listSecretRequests: (threadId) =>
+      json(`/api/threads/${enc(threadId)}/secret-requests`, undefined, decSecretRequests),
+    answerSecretRequest: (threadId, requestId, input) =>
+      json(
+        `/api/threads/${enc(threadId)}/secret-requests/${enc(requestId)}`,
+        postJson(input),
+        decSecretRequest,
+      ),
 
     listScheduledTasks: (projectId) =>
       json(

@@ -1,0 +1,146 @@
+import { GlobalRegistrator } from "@happy-dom/global-registrator";
+import { afterAll, afterEach, beforeAll, describe, expect, mock, test } from "bun:test";
+import type { AnswerSecretRequestInput, SecretRequest } from "@scuttle/contracts";
+import { SecretRequestId } from "@scuttle/contracts";
+import { ThreadId } from "@scuttle/shared/ids";
+import { act, useLayoutEffect } from "react";
+import type { Root } from "react-dom/client";
+import { resetRenderModeCache } from "../../../src/lib/renderMode.ts";
+
+type ClientModule = typeof import("react-dom/client");
+type CardModule = typeof import("../../../src/components/thread/SecretRequestCard.tsx");
+
+const ISO_LAYOUT_EFFECT = Bun.resolveSync(
+  "@base-ui/utils/useIsoLayoutEffect",
+  Bun.resolveSync("@base-ui/react/button", import.meta.dir),
+);
+
+const SECRET = "ghp_never_in_the_dom_123";
+
+let isoLayoutEffect: Record<string, unknown>;
+let client: ClientModule;
+let cardModule: CardModule;
+let root: Root | null = null;
+
+beforeAll(async () => {
+  isoLayoutEffect = { ...(await import(ISO_LAYOUT_EFFECT)) };
+  await mock.module(ISO_LAYOUT_EFFECT, () => ({ useIsoLayoutEffect: useLayoutEffect }));
+  GlobalRegistrator.register();
+  Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
+  client = await import("react-dom/client");
+  cardModule = await import("../../../src/components/thread/SecretRequestCard.tsx");
+});
+
+afterEach(async () => {
+  await act(async () => root?.unmount());
+  root = null;
+  document.body.innerHTML = "";
+});
+
+afterAll(async () => {
+  await mock.module(ISO_LAYOUT_EFFECT, () => isoLayoutEffect);
+  resetRenderModeCache();
+  Reflect.deleteProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT");
+  await GlobalRegistrator.unregister();
+});
+
+const request: SecretRequest = {
+  id: SecretRequestId.make("req-1"),
+  threadId: ThreadId.make("thread-1"),
+  label: "GitHub token",
+  reason: "Configure the GitHub MCP server.",
+  url: "https://github.com/settings/tokens",
+  delivery: "secretRef",
+  status: "pending",
+  createdAt: "2026-12-07T00:00:00.000Z",
+  expiresAt: "2026-12-07T00:10:00.000Z",
+};
+
+const mount = async (onAnswer?: () => Promise<void>) => {
+  const answers: Array<AnswerSecretRequestInput> = [];
+  const container = document.createElement("div");
+  document.body.append(container);
+  root = client.createRoot(container);
+  await act(async () =>
+    root?.render(
+      <cardModule.SecretRequestCard
+        request={request}
+        onAnswer={async (_request, input) => {
+          answers.push(input);
+          await onAnswer?.();
+        }}
+      />,
+    ),
+  );
+  const input = container.querySelector("input")!;
+  const button = (label: string) =>
+    [...container.querySelectorAll("button")].find((b) => b.textContent === label)!;
+
+  const type = async (text: string) => {
+    await act(async () => {
+      const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+      setValue.call(input, text);
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+  };
+  const press = async (key: string) =>
+    act(async () => {
+      input.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
+    });
+
+  return { answers, container, input, button, type, press };
+};
+
+describe("SecretRequestCard", () => {
+  test("masks the input and keeps the value out of the DOM markup", async () => {
+    const card = await mount();
+    expect(card.input.type).toBe("password");
+    expect(card.input.autocomplete).toBe("off");
+    expect(card.container.textContent).toContain("GitHub token");
+    expect(card.container.querySelector("a")?.getAttribute("rel")).toBe("noopener noreferrer");
+
+    await card.type(SECRET);
+    expect(card.container.innerHTML).not.toContain(SECRET);
+    expect(card.button("Send securely").disabled).toBe(false);
+  });
+
+  test("sends the secret on click and clears the field", async () => {
+    const card = await mount();
+    expect(card.button("Send securely").disabled).toBe(true);
+    await card.type(SECRET);
+    await act(async () => card.button("Send securely").click());
+
+    expect(card.answers).toEqual([{ type: "secret", secret: SECRET }]);
+    expect(card.input.value).toBe("");
+  });
+
+  test("Enter submits, Escape declines, and Decline declines", async () => {
+    const card = await mount();
+    await card.press("Enter");
+    expect(card.answers).toEqual([]);
+
+    await card.type(SECRET);
+    await card.press("Enter");
+    await card.press("Escape");
+    await act(async () => card.button("Decline").click());
+
+    expect(card.answers).toEqual([
+      { type: "secret", secret: SECRET },
+      { type: "decline" },
+      { type: "decline" },
+    ]);
+  });
+
+  test("shows the error and keeps the value when sending fails", async () => {
+    const card = await mount(() =>
+      Promise.reject(new Error("This secret request is no longer open.")),
+    );
+    await card.type(SECRET);
+    await act(async () => card.button("Send securely").click());
+
+    expect(card.container.querySelector("[role=alert]")?.textContent).toBe(
+      "This secret request is no longer open.",
+    );
+    expect(card.input.value).toBe(SECRET);
+  });
+});

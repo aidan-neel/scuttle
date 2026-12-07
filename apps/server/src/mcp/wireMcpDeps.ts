@@ -16,16 +16,19 @@ import {
 } from "../services/agent/agentWorkStore.ts";
 import { readCallerProviderKind } from "../services/antigravityOrchestration.ts";
 import * as AttachmentService from "../services/AttachmentService.ts";
+import * as HtmlPreviewService from "../services/browser/htmlPreview.ts";
 import * as DesignCanvasService from "../services/DesignCanvasService.ts";
 import * as EventBus from "../services/EventBus.ts";
 import * as GitForgeService from "../services/GitForgeService.ts";
 import * as GitService from "../services/GitService.ts";
+import * as ExternalMcpService from "../services/ExternalMcpService.ts";
 import * as ModelPerformanceService from "../services/ModelPerformanceService.ts";
 import * as PreviewService from "../services/PreviewService.ts";
 import * as ProjectService from "../services/ProjectService.ts";
 import * as ProviderService from "../services/ProviderService.ts";
 import * as PrWatchService from "../services/PrWatchService.ts";
 import * as ScheduledTaskService from "../services/ScheduledTaskService.ts";
+import * as SecretRequestService from "../services/secrets/SecretRequestService.ts";
 import * as ThreadService from "../services/ThreadService.ts";
 import * as ThreadTriage from "../services/threadTriage.ts";
 import * as ThreadWorktreeService from "../services/ThreadWorktreeService.ts";
@@ -51,6 +54,8 @@ import {
 } from "./delegationRows.ts";
 import { mapProviderKindLabel } from "./designCommentTools.ts";
 import { DESIGN_MCP_TOOL_NAMES, dispatchDesignMcpTool } from "./designMcpTools.ts";
+import { dispatchExternalMcpMcpTool, EXTERNAL_MCP_MCP_TOOL_NAMES } from "./externalMcpMcpTools.ts";
+import { dispatchHtmlPreviewMcpTool, HTML_PREVIEW_MCP_TOOL_NAMES } from "./htmlPreviewMcpTools.ts";
 import { describeRoleModels } from "./delegationModels.ts";
 import { dispatchEnvironmentMcpTool, ENVIRONMENT_MCP_TOOL_NAMES } from "./environmentMcpTools.ts";
 import type { McpSessionContext } from "./McpSessionRegistry.ts";
@@ -67,6 +72,7 @@ import {
   THREAD_ORCHESTRATION_MCP_TOOL_NAMES,
 } from "./threadOrchestrationMcpTools.ts";
 import type { ThreadOrchestrationDeps } from "./threadOrchestrationHandlers.ts";
+import { dispatchSecretMcpTool, SECRET_MCP_TOOL_NAMES } from "./secretMcpTools.ts";
 import { buildThreadReadTurns } from "./threadReadView.ts";
 import {
   dispatchThreadTriageMcpTool,
@@ -128,6 +134,9 @@ export const buildScuttleMcpDeps = Effect.gen(function* () {
     projects,
     git,
     cloud,
+    secrets,
+    externalMcp,
+    htmlPreviews,
   ] = yield* Effect.all([
     Sqlite.SqliteDatabase,
     EventBus.EventBus,
@@ -147,6 +156,9 @@ export const buildScuttleMcpDeps = Effect.gen(function* () {
     ProjectService.ProjectService,
     GitService.GitService,
     CloudSyncService,
+    SecretRequestService.SecretRequestService,
+    ExternalMcpService.ExternalMcpService,
+    HtmlPreviewService.HtmlPreviewService,
   ]);
 
   const runningTurn = (threadId: string) =>
@@ -345,6 +357,26 @@ export const buildScuttleMcpDeps = Effect.gen(function* () {
         dispatchDesignMcpTool(name, args, session, designSvc, {
           resolveActorLabel: (caller) => resolveDesignActorLabel(db, caller),
         }),
+    ],
+    [
+      SECRET_MCP_TOOL_NAMES,
+      (name, args, session) =>
+        dispatchSecretMcpTool(name, args, session, {
+          secrets,
+          runningTurnId: (threadId) => runningTurn(threadId)?.id,
+        }),
+    ],
+    [
+      EXTERNAL_MCP_MCP_TOOL_NAMES,
+      (name, args, session) =>
+        dispatchExternalMcpMcpTool(name, args, session, {
+          servers: externalMcp,
+          consumeSecret: (ref, projectId) => run(secrets.consume({ ref, projectId })),
+        }),
+    ],
+    [
+      HTML_PREVIEW_MCP_TOOL_NAMES,
+      (name, args) => dispatchHtmlPreviewMcpTool(name, args, htmlPreviews),
     ],
   ];
   const extensionByTool = new Map(

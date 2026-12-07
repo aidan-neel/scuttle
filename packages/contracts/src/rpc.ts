@@ -39,6 +39,7 @@ import { PreviewTab } from "./preview.ts";
 import { ProviderSnapshot } from "./provider.ts";
 import { PrWatch } from "./prWatch.ts";
 import { ScheduledTask, ScheduledTaskRun } from "./schedule.ts";
+import { SecretRequestUpdatedEvent } from "./secrets.ts";
 import { QueuedTurn, ThreadCheckpoint } from "./thread.ts";
 import { ThreadVisualization } from "./viz.ts";
 import { UpdateOverview } from "./update.ts";
@@ -385,6 +386,7 @@ export const ServerPushEvent = Schema.Union([
   ScheduleUpdatedEvent,
   ScheduleDeletedEvent,
   ScheduleRunUpsertedEvent,
+  SecretRequestUpdatedEvent,
   DesignFileUpsertedEvent,
   DesignFileDeletedEvent,
   DesignArtboardUpsertedEvent,

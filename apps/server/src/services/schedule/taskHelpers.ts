@@ -12,6 +12,10 @@ import { parseCronExpression } from "@scuttle/shared/cron";
 import { ProjectId, ScheduledTaskId, ScheduledTaskRunId, ThreadId } from "@scuttle/shared/ids";
 import * as Schema from "effect/Schema";
 import { computeNextCronRun } from "./cronParser.ts";
+import { toWebhookView } from "./webhook.ts";
+
+export const TASK_SELECT =
+  "SELECT t.*, w.hook_id AS webhook_hook_id, w.created_at AS webhook_created_at, w.last_delivery_at AS webhook_last_delivery_at FROM scheduled_tasks t LEFT JOIN scheduled_task_webhooks w ON w.task_id = t.id";
 
 export interface ScheduledTaskRow {
   readonly id: string;
@@ -35,6 +39,9 @@ export interface ScheduledTaskRow {
   readonly model_selection_json: string | null;
   readonly created_at: string;
   readonly updated_at: string;
+  readonly webhook_hook_id: string | null;
+  readonly webhook_created_at: string | null;
+  readonly webhook_last_delivery_at: string | null;
 }
 
 export interface ScheduledTaskRunRow {
@@ -80,6 +87,15 @@ export const rowToTask = (row: ScheduledTaskRow): ScheduledTask => {
     runtime: runtimeOpt._tag === "Some" ? runtimeOpt.value : "local",
     ...(row.branch ? { branch: row.branch } : {}),
     ...(modelOpt?._tag === "Some" ? { modelSelection: modelOpt.value } : {}),
+    ...(row.webhook_hook_id && row.webhook_created_at
+      ? {
+          webhook: toWebhookView({
+            hookId: row.webhook_hook_id,
+            createdAt: row.webhook_created_at,
+            lastDeliveryAt: row.webhook_last_delivery_at,
+          }),
+        }
+      : {}),
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
@@ -111,6 +127,7 @@ export const prepareTaskParams = (
   input: CreateScheduledTaskInput | UpdateScheduledTaskInput,
   nowDate: Date,
 ) => {
+  const hasWebhook = input.webhook ?? existing?.webhook !== undefined;
   const name = reqText(input.name, existing?.name, "Task name");
   const prompt = reqText(input.prompt, existing?.prompt, "Task prompt");
   const { cronExpression: cronIn, runAt: runAtIn } = input;
@@ -126,8 +143,8 @@ export const prepareTaskParams = (
     if (!runAtIn.trim() || !Number.isFinite(ms)) failErr(`Invalid ISO timestamp "${runAtIn}".`);
     runAt = new Date(ms).toISOString();
   }
-  if (cronExpr === null && runAt === null)
-    failErr("Either 'cronExpression' or 'runAt' is required.");
+  if (cronExpr === null && runAt === null && !hasWebhook)
+    failErr("Either 'cronExpression', 'runAt', or 'webhook: true' is required.");
   const timezone = reqText(input.timezone, existing?.timezone ?? "UTC", "Timezone");
   try {
     new Intl.DateTimeFormat("en-US", { timeZone: timezone });

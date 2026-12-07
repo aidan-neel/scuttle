@@ -5,6 +5,7 @@ import type {
   ProviderSnapshot,
   ScheduledTask,
   ScheduledTaskRun,
+  ScheduledTaskWebhookCredentials,
   UpdateScheduledTaskInput,
 } from "@scuttle/contracts";
 import {
@@ -42,7 +43,14 @@ import {
   rowToTask,
   type ScheduledTaskRow,
   type ScheduledTaskRunRow,
+  TASK_SELECT,
 } from "./schedule/taskHelpers.ts";
+import {
+  makeWebhookOps,
+  syncWebhookSetting,
+  type WebhookDelivery,
+  type WebhookRequest,
+} from "./schedule/webhook.ts";
 import * as ThreadService from "./ThreadService.ts";
 
 class ScheduledTaskError extends Schema.TaggedError<ScheduledTaskError>()("ScheduledTaskError", {
@@ -80,11 +88,16 @@ export class ScheduledTaskService extends Context.Service<
       limit?: number,
     ) => Effect.Effect<ReadonlyArray<ScheduledTaskRun>, ScheduledTaskError>;
     readonly tick: () => Effect.Effect<ReadonlyArray<ScheduledTaskRun>>;
+    readonly webhookCredentials: (
+      taskId: ScheduledTaskId,
+      options: { readonly rotate: boolean },
+    ) => Effect.Effect<ScheduledTaskWebhookCredentials, ScheduledTaskError>;
+    readonly triggerWebhook: (request: WebhookRequest) => Effect.Effect<WebhookDelivery>;
   }
 >()("scuttle/server/ScheduledTaskService") {}
 
 const readTaskRow = (db: Database, id: string) =>
-  db.query<ScheduledTaskRow, [string]>("SELECT * FROM scheduled_tasks WHERE id = ?").get(id);
+  db.query<ScheduledTaskRow, [string]>(`${TASK_SELECT} WHERE t.id = ?`).get(id);
 
 const readRunRow = (db: Database, id: string) =>
   db.query<ScheduledTaskRunRow, [string]>("SELECT * FROM scheduled_task_runs WHERE id = ?").get(id);
@@ -121,8 +134,7 @@ const SQL = {
     "UPDATE scheduled_tasks SET name = ?, prompt = ?, cron_expression = ?, run_at = ?, timezone = ?, enabled = ?, exact_timing = ?, max_iterations = ?, next_run_at = ?, runtime = ?, branch = ?, model_selection_json = ?, updated_at = ? WHERE id = ?",
   insertRun:
     "INSERT INTO scheduled_task_runs (id, task_id, thread_id, status, error, started_at, completed_at) VALUES (?, ?, ?, 'running', NULL, ?, NULL)",
-  dueTasks:
-    "SELECT * FROM scheduled_tasks WHERE enabled = 1 AND next_run_at IS NOT NULL AND next_run_at <= ? ORDER BY next_run_at ASC",
+  dueTasks: `${TASK_SELECT} WHERE t.enabled = 1 AND t.next_run_at IS NOT NULL AND t.next_run_at <= ? ORDER BY t.next_run_at ASC`,
   claimDue:
     "UPDATE scheduled_tasks SET enabled = ?, run_count = ?, next_run_at = ?, last_run_at = ?, last_status = 'running', last_error = NULL, updated_at = ? WHERE id = ? AND enabled = 1 AND run_count = ? AND next_run_at = ?",
   claimNow:
@@ -184,8 +196,8 @@ const make = (options: ScheduledTaskServiceOptions = {}) =>
         db
           .query<ScheduledTaskRow, string[]>(
             projectId
-              ? "SELECT * FROM scheduled_tasks WHERE project_id = ? ORDER BY created_at DESC"
-              : "SELECT * FROM scheduled_tasks ORDER BY created_at DESC",
+              ? `${TASK_SELECT} WHERE t.project_id = ? ORDER BY t.created_at DESC`
+              : `${TASK_SELECT} ORDER BY t.created_at DESC`,
           )
           .all(...(projectId ? [projectId] : []))
           .map(rowToTask),
@@ -207,6 +219,7 @@ const make = (options: ScheduledTaskServiceOptions = {}) =>
           if (existing === null)
             db.prepare(SQL.insertTask).run(id, projectId!, threadId ?? null, ...fields, fields[12]);
           else db.prepare(SQL.updateTask).run(...fields, existing.id);
+          syncWebhookSetting(db, id, input.webhook, now().toISOString());
           const saved = rowToTask(readTaskRow(db, id)!);
           return eventBus.publish({ kind: "schedule.updated", task: saved }).pipe(Effect.as(saved));
         }),
@@ -275,7 +288,7 @@ const make = (options: ScheduledTaskServiceOptions = {}) =>
         .map(rowToRun);
     });
 
-    const dispatchTaskTarget = (task: ScheduledTask) =>
+    const dispatchTaskTarget = (task: ScheduledTask, prompt: string) =>
       Effect.gen(function* () {
         if (task.threadId) {
           const detailOpt = yield* threads.getDetail(task.threadId).pipe(Effect.option);
@@ -284,7 +297,7 @@ const make = (options: ScheduledTaskServiceOptions = {}) =>
             const sent = yield* threads.dispatchTurn(
               task.threadId,
               {
-                prompt: task.prompt,
+                prompt,
                 ...(task.modelSelection ? { modelSelection: task.modelSelection } : {}),
               },
               { origin: "system" },
@@ -304,7 +317,7 @@ const make = (options: ScheduledTaskServiceOptions = {}) =>
         const created = yield* threads.create({
           projectId: project.id,
           title: task.name,
-          prompt: task.prompt,
+          prompt,
           runtime: task.runtime,
           branch: task.branch ?? (project.defaultBranch || "main"),
           modelSelection: picked,
@@ -314,7 +327,12 @@ const make = (options: ScheduledTaskServiceOptions = {}) =>
         return { threadId: created.thread.id, turnId: turn.id };
       });
 
-    const claimAndRunRow = (row: ScheduledTaskRow, currentNow: Date, requireDueMatch: boolean) =>
+    const claimAndRunRow = (
+      row: ScheduledTaskRow,
+      currentNow: Date,
+      requireDueMatch: boolean,
+      promptFor: (task: ScheduledTask) => string = (task) => task.prompt,
+    ) =>
       Effect.gen(function* () {
         const nowIso = currentNow.toISOString();
         const nextCount = row.run_count + 1;
@@ -352,7 +370,7 @@ const make = (options: ScheduledTaskServiceOptions = {}) =>
           run: rowToRun(readRunRow(db, runId)!),
         });
 
-        const dispatched = yield* dispatchTaskTarget(task).pipe(
+        const dispatched = yield* dispatchTaskTarget(task, promptFor(task)).pipe(
           Effect.map((target) =>
             attachRunTurn(db, runId, target.threadId, target.turnId, now().toISOString()),
           ),
@@ -394,6 +412,16 @@ const make = (options: ScheduledTaskServiceOptions = {}) =>
       );
     });
 
+    const { webhookCredentials, triggerWebhook } = makeWebhookOps({
+      db,
+      now,
+      rateLimit: { max: 10, windowMs: 60_000 },
+      getTask: get,
+      fail: failTask,
+      readTaskRow: (taskId) => readTaskRow(db, taskId),
+      runRow: (row, currentNow, promptFor) => claimAndRunRow(row, currentNow, false, promptFor),
+    });
+
     if (options.enableScheduler ?? true) {
       const interval = Duration.millis(options.tickIntervalMs ?? 15_000);
       yield* Effect.sleep(interval).pipe(
@@ -407,7 +435,18 @@ const make = (options: ScheduledTaskServiceOptions = {}) =>
       );
     }
 
-    return ScheduledTaskService.of({ list, get, create, update, remove, runNow, listRuns, tick });
+    return ScheduledTaskService.of({
+      list,
+      get,
+      create,
+      update,
+      remove,
+      runNow,
+      listRuns,
+      tick,
+      webhookCredentials,
+      triggerWebhook,
+    });
   });
 
 export const layer = (options: ScheduledTaskServiceOptions = {}) =>
