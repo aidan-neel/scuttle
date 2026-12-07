@@ -10,8 +10,10 @@ import {
   waitForIdle,
   waitForThread,
 } from "./fixtures.ts";
+import { GPU_PROBE_STUB } from "./gpuProbeStub.ts";
 import type { Harness } from "./harness.ts";
 import { type JsonRecord, optString } from "./json.ts";
+import { checkAnchoredModeSwitch, checkModesAtBottom, checkPopoverMorph } from "./popoverMorph.ts";
 import {
   CHECKOUT,
   CHECKOUT_POPUP,
@@ -53,6 +55,7 @@ const newThreadCheckout: Scenario = {
   name: "New-thread checkout and branch picker, and creating a thread in a new worktree",
   run: async (ctx) => {
     const { h, fx, page, check } = ctx;
+    await page.addInitScript(GPU_PROBE_STUB);
     const existing = addWorktree(fx, h, "e2e-existing-16");
     await page.goto(ctx.url("/"));
     await page.waitForSelector(CHECKOUT, 20_000);
@@ -78,9 +81,11 @@ const newThreadCheckout: Scenario = {
       "The same popover searches the base branch",
       await page.exists(`${CHECKOUT_POPUP} input[aria-label="Search branches"]`),
     );
+    await checkModesAtBottom(ctx);
     await ctx.shot("checkout-popover");
 
-    await chooseCheckoutMode(page, "Existing");
+    await checkAnchoredModeSwitch(ctx, "Existing");
+    await checkModesAtBottom(ctx);
     const worktrees = `${CHECKOUT_POPUP} [aria-label="Worktrees"] button`;
     const listed = await succeeds(page.waitForSelector(worktrees, 8_000));
     check("Existing worktree mode lists worktrees in the popover", listed);
@@ -102,7 +107,8 @@ const newThreadCheckout: Scenario = {
         await ariaLabel(page, CHECKOUT),
       );
     }
-    await chooseCheckoutMode(page, "Local");
+    await openCheckout(page);
+    await checkAnchoredModeSwitch(ctx, "Local");
     check(
       "Local checkout can be selected",
       (await ariaLabel(page, CHECKOUT)) === "Checkout: Local checkout · main",
@@ -155,6 +161,7 @@ const worktreeLocationPopover: Scenario = {
   name: "Worktree location popover: handoff, switch back, attach, manage guards",
   run: async (ctx) => {
     const { h, fx, page, check } = ctx;
+    await page.addInitScript(GPU_PROBE_STUB);
     const readme = NodePath.join(fx.repoDir, "README.md");
     const original = NodeFS.readFileSync(readme, "utf8");
     const clean = addWorktree(fx, h, "e2e-clean-17");
@@ -183,6 +190,13 @@ const worktreeLocationPopover: Scenario = {
         header.slice(0, 200),
       );
       await ctx.shot("location-local");
+      await checkPopoverMorph(ctx, "Switch branch", LOCATION_POPUP, () =>
+        clickPopupButton(page, "Switch branch"),
+      );
+      await ctx.shot("location-switch-branch");
+      await checkPopoverMorph(ctx, "Back to location", LOCATION_POPUP, () =>
+        page.click(`${LOCATION_POPUP} button[aria-label="Back"]`),
+      );
 
       await moveToNewWorktree(page, "e2e/handoff-17");
       const moved = await threadMatches(

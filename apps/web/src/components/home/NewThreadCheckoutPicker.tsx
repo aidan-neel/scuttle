@@ -8,6 +8,7 @@ import {
 import type { GitBranchInfo, WorktreeInfo } from "@scuttle/contracts";
 import { useRef, useState } from "react";
 import { Icon, type UiIcon } from "@/components/ui/Icon.tsx";
+import { MorphHeight, settleMorphedContent } from "@/components/ui/MorphHeight.tsx";
 import { PillChevron, PillLabel, pillTriggerClass } from "@/components/ui/Picker.tsx";
 import { SegmentedControl } from "@/components/ui/SegmentedControl.tsx";
 import { moveRovingFocus } from "@/lib/rovingFocus.ts";
@@ -15,7 +16,11 @@ import { cn } from "@/lib/utils";
 import { worktreeLabel } from "@/lib/worktreeLabel.ts";
 import { BranchList, TRAY_YIELDS_FIRST } from "./ComposerContextBar.tsx";
 import type { CheckoutMode, NewThreadCheckoutState } from "./NewThreadCheckout.tsx";
-import { ACTION_CLASS, LOCATION_POPUP_CLASS } from "./WorktreeLocationViews.tsx";
+import {
+  ACTION_CLASS,
+  LOCATION_POPUP_CLASS,
+  LOCATION_POSITIONER_CLASS,
+} from "./WorktreeLocationViews.tsx";
 
 const MODES: Record<
   CheckoutMode,
@@ -94,6 +99,42 @@ function WorktreeChoices({
   );
 }
 
+function CheckoutChoices({
+  checkout,
+  branches,
+  branch,
+  onBranchChange,
+  onPicked,
+}: {
+  readonly checkout: NewThreadCheckoutState;
+  readonly branches: ReadonlyArray<GitBranchInfo>;
+  readonly branch: string | undefined;
+  readonly onBranchChange: (branch: string) => void;
+  readonly onPicked: () => void;
+}) {
+  const { mode } = checkout;
+
+  return (
+    <>
+      <div className="px-2 pt-1.5 pb-0.5 text-meta font-medium text-fg-muted">{CAPTION[mode]}</div>
+      {mode === "existing-worktree" ? (
+        <WorktreeChoices checkout={checkout} onPicked={onPicked} />
+      ) : (
+        branch !== undefined && (
+          <BranchList
+            branches={branches}
+            value={branch}
+            onValueChange={(next) => {
+              onBranchChange(next);
+              onPicked();
+            }}
+          />
+        )
+      )}
+    </>
+  );
+}
+
 export function NewThreadCheckoutPicker({
   checkout,
   branches,
@@ -107,6 +148,7 @@ export function NewThreadCheckoutPicker({
 }) {
   const [open, setOpen] = useState(false);
   const popupRef = useRef<HTMLDivElement | null>(null);
+  const bodyRef = useRef<HTMLDivElement | null>(null);
   const { mode } = checkout;
   const target = checkoutTarget(checkout, branch);
   const label = target === undefined ? MODES[mode].label : `${MODES[mode].label} · ${target}`;
@@ -122,36 +164,40 @@ export function NewThreadCheckoutPicker({
         <PillChevron />
       </Popover.Trigger>
       <Popover.Portal>
-        <Popover.Positioner side="top" align="start" sideOffset={6} className="z-50 outline-none">
+        <Popover.Positioner
+          side="top"
+          align="start"
+          sideOffset={6}
+          className={LOCATION_POSITIONER_CLASS}
+        >
           <Popover.Popup
             ref={popupRef}
             aria-label="Checkout and branch"
             initialFocus={() => popupRef.current?.querySelector("input") ?? true}
-            className={cn(LOCATION_POPUP_CLASS, "flex flex-col")}
+            className={LOCATION_POPUP_CLASS}
           >
-            <SegmentedControl
-              label="Checkout"
-              value={mode}
-              options={SEGMENTS}
-              onValueChange={checkout.setMode}
-            />
-            <div className="px-2 pt-2.5 pb-0.5 text-meta font-medium text-fg-muted">
-              {CAPTION[mode]}
-            </div>
-            {mode === "existing-worktree" ? (
-              <WorktreeChoices checkout={checkout} onPicked={() => setOpen(false)} />
-            ) : (
-              branch !== undefined && (
-                <BranchList
+            <MorphHeight>
+              <div ref={bodyRef}>
+                <CheckoutChoices
+                  checkout={checkout}
                   branches={branches}
-                  value={branch}
-                  onValueChange={(next) => {
-                    onBranchChange(next);
-                    setOpen(false);
-                  }}
+                  branch={branch}
+                  onBranchChange={onBranchChange}
+                  onPicked={() => setOpen(false)}
                 />
-              )
-            )}
+              </div>
+            </MorphHeight>
+            <div className="-mx-1 mt-1 border-t border-edge px-1 pt-1">
+              <SegmentedControl
+                label="Checkout"
+                value={mode}
+                options={SEGMENTS}
+                onValueChange={(next) => {
+                  settleMorphedContent(bodyRef.current);
+                  checkout.setMode(next);
+                }}
+              />
+            </div>
           </Popover.Popup>
         </Popover.Positioner>
       </Popover.Portal>

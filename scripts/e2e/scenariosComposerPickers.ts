@@ -1,5 +1,12 @@
 import type { Page } from "./cdpDriver.ts";
 import { getThreadDetail, threadOf } from "./fixtures.ts";
+import { GPU_PROBE_STUB } from "./gpuProbeStub.ts";
+import {
+  checkAnchoredModeSwitch,
+  checkCheckoutKeyboard,
+  checkModesAtBottom,
+  checkReducedMotionModeSwitch,
+} from "./popoverMorph.ts";
 import {
   CHECKOUT,
   CHECKOUT_POPUP,
@@ -125,6 +132,7 @@ const composerPickers: Scenario = {
   name: "Composer bar: project, checkout with branch, and model with approvals",
   run: async (ctx) => {
     const { h, fx, page, check } = ctx;
+    await page.addInitScript(GPU_PROBE_STUB);
     createBranch(fx.repoDir, LONG_BRANCH);
     await page.goto(ctx.url("/"));
     await page.waitForSelector(COMPOSER, 20_000);
@@ -163,8 +171,14 @@ const composerPickers: Scenario = {
     );
 
     await openCheckout(page);
+    await checkModesAtBottom(ctx);
     await ctx.shot("checkout-popover");
+    await checkAnchoredModeSwitch(ctx, "Existing");
+    await ctx.shot("checkout-popover-existing");
+    await checkReducedMotionModeSwitch(ctx, "New worktree");
     await closeCheckout(page);
+    await openCheckout(page);
+    await checkCheckoutKeyboard(ctx);
     await checkApprovals(ctx);
     await checkNarrow(ctx);
 
@@ -192,6 +206,10 @@ const composerPickers: Scenario = {
 
     await homeIn(ctx, "daylight");
     await ctx.shot("home-light");
+    await openCheckout(page);
+    await checkModesAtBottom(ctx);
+    await ctx.shot("checkout-popover-light");
+    await closeCheckout(page);
     await homeIn(ctx, "obsidian");
   },
 };

@@ -4,6 +4,7 @@ import { describeApiError } from "@scuttle/client-runtime";
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { DotSpinner } from "@/components/ui/DotSpinner.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
+import { MorphHeight, settleMorphedContent } from "@/components/ui/MorphHeight.tsx";
 import { pillTriggerClass } from "@/components/ui/Picker.tsx";
 import { cn } from "@/lib/utils";
 import type { ThreadWorktreeStatus, WorktreeInfo } from "@scuttle/contracts";
@@ -15,6 +16,7 @@ import { LocationMainView, type LocationView, worktreeMissing } from "./Worktree
 import {
   AttachWorktreeView,
   LOCATION_POPUP_CLASS,
+  LOCATION_POSITIONER_CLASS,
   type Loadable,
   ManageWorktreesView,
   NewWorktreeView,
@@ -40,6 +42,7 @@ export function WorktreeLocationPopover({ control }: { readonly control: ThreadL
   const [open, setOpen] = useState(false);
   const [view, setView] = useState<LocationView>("main");
   const popupRef = useRef<HTMLDivElement | null>(null);
+  const bodyRef = useRef<HTMLDivElement | null>(null);
   const focusAfterSwitchRef = useRef<string | null>(null);
   const [loaded, setLoaded] = useState<{
     readonly threadId: string;
@@ -92,6 +95,7 @@ export function WorktreeLocationPopover({ control }: { readonly control: ThreadL
     if (next === "main") focusAfterSwitchRef.current = `[data-location-view="${view}"]`;
     else if (next === "branch") focusAfterSwitchRef.current = "input";
     else if (next !== "new") focusAfterSwitchRef.current = "[data-roving-item]:not(:disabled)";
+    settleMorphedContent(bodyRef.current);
     setView(next);
   };
 
@@ -204,14 +208,21 @@ export function WorktreeLocationPopover({ control }: { readonly control: ThreadL
         />
       </Popover.Trigger>
       <Popover.Portal>
-        <Popover.Positioner side="top" align="start" sideOffset={6} className="z-50 outline-none">
+        <Popover.Positioner
+          side="top"
+          align="start"
+          sideOffset={6}
+          className={LOCATION_POSITIONER_CLASS}
+        >
           <Popover.Popup
             ref={popupRef}
             aria-label="Thread location"
             onKeyDown={moveRovingFocus}
             className={LOCATION_POPUP_CLASS}
           >
-            {body}
+            <MorphHeight>
+              <div ref={bodyRef}>{body}</div>
+            </MorphHeight>
           </Popover.Popup>
         </Popover.Positioner>
       </Popover.Portal>

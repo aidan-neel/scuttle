@@ -20,6 +20,7 @@ interface RectSamples {
   readonly maxStepY: number;
   readonly maxStepHeight: number;
   readonly distinctHeights: number;
+  readonly bottomDrift: number;
 }
 
 const KEYS: Readonly<Record<string, { code: string; keyCode: number; text?: string }>> = {
@@ -362,6 +363,7 @@ export class Page {
     );
     const ys = pairs.map((p) => p[0] ?? 0);
     const hs = pairs.map((p) => p[1] ?? 0);
+    const bottoms = pairs.map((p) => (p[0] ?? 0) + (p[1] ?? 0));
     const maxStep = (values: ReadonlyArray<number>) =>
       values.reduce(
         (max, value, i) =>
@@ -377,6 +379,7 @@ export class Page {
       maxStepY: maxStep(ys),
       maxStepHeight: maxStep(hs),
       distinctHeights: new Set(hs.map((h) => Math.round(h))).size,
+      bottomDrift: pairs.length > 0 ? Math.max(...bottoms) - Math.min(...bottoms) : 0,
     };
   }
 
