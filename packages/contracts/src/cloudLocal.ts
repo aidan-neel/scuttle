@@ -2,12 +2,14 @@ import * as Schema from "effect/Schema";
 import {
   AccountEmail,
   AccountPassword,
+  ChangePasswordRequest,
   CloudUser,
   CloudUserId,
+  ExistingPassword,
   PairingCode,
-  PASSWORD_MAX_LENGTH,
   SettingsSnapshot,
   SyncedSettings,
+  UpdateProfileRequest,
 } from "./cloud.ts";
 
 /** Shapes the local server's `/api/cloud/*` routes speak to apps/web. */
@@ -84,7 +86,7 @@ export const PasswordSignInInput = Schema.Union([
   Schema.Struct({
     mode: Schema.Literal("sign-in"),
     email: AccountEmail,
-    password: Schema.String.check(Schema.isBetweenLength(1, PASSWORD_MAX_LENGTH)),
+    password: ExistingPassword,
   }),
   Schema.Struct({
     mode: Schema.Literal("sign-up"),
@@ -94,3 +96,9 @@ export const PasswordSignInInput = Schema.Union([
   }),
 ]);
 export type PasswordSignInInput = typeof PasswordSignInInput.Type;
+
+export const UpdateProfileInput = UpdateProfileRequest;
+export type UpdateProfileInput = typeof UpdateProfileInput.Type;
+
+export const ChangePasswordInput = ChangePasswordRequest;
+export type ChangePasswordInput = typeof ChangePasswordInput.Type;

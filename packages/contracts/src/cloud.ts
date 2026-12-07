@@ -53,10 +53,16 @@ export const AccountPassword = Schema.String.check(
   Schema.isBetweenLength(PASSWORD_MIN_LENGTH, PASSWORD_MAX_LENGTH),
 );
 
+/** Any length up to the cap: a too-short guess must fail like any wrong password. */
+export const ExistingPassword = Schema.String.check(Schema.isBetweenLength(1, PASSWORD_MAX_LENGTH));
+
 export const CloudAuthProvider = Schema.Literals(["github", "email"]);
 export type CloudAuthProvider = typeof CloudAuthProvider.Type;
 
-/** `provider` and `email` default for users saved before email sign-in existed. */
+/**
+ * `provider` and `email` default for users saved before email sign-in existed.
+ * `hasPassword` is absent when Scuttle Connect has not said.
+ */
 export const CloudUser = Schema.Struct({
   id: CloudUserId,
   login: Bounded(100),
@@ -65,6 +71,7 @@ export const CloudUser = Schema.Struct({
   createdAt: Timestamp,
   provider: CloudAuthProvider.pipe(Schema.withDecodingDefaultKey(Effect.succeed("github"))),
   email: Schema.NullOr(AccountEmail).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
+  hasPassword: Schema.optionalKey(Schema.Boolean),
 });
 export type CloudUser = typeof CloudUser.Type;
 
@@ -82,15 +89,45 @@ export const PasswordSignUpRequest = Schema.Struct({
 });
 export type PasswordSignUpRequest = typeof PasswordSignUpRequest.Type;
 
-/** Any length up to the cap: a too-short guess must fail like any wrong password. */
 export const PasswordSignInRequest = Schema.Struct({
   email: AccountEmail,
-  password: Schema.String.check(Schema.isBetweenLength(1, PASSWORD_MAX_LENGTH)),
+  password: ExistingPassword,
 });
 export type PasswordSignInRequest = typeof PasswordSignInRequest.Type;
 
 export const PasswordAuthResponse = Schema.Struct({ sessionToken: Secret, user: CloudUser });
 export type PasswordAuthResponse = typeof PasswordAuthResponse.Type;
+
+export const DISPLAY_NAME_MAX_LENGTH = 120;
+
+const requireProfileChange = Schema.makeFilter(
+  (input: { readonly displayName?: string | null; readonly email?: string }) =>
+    input.displayName !== undefined ||
+    input.email !== undefined ||
+    "Send a display name or an email to change.",
+);
+
+/** A null or empty `displayName` clears the name. */
+export const UpdateProfileRequest = Schema.Struct({
+  displayName: Schema.optionalKey(
+    Schema.NullOr(Schema.String.check(Schema.isMaxLength(DISPLAY_NAME_MAX_LENGTH))),
+  ),
+  email: Schema.optionalKey(AccountEmail),
+  currentPassword: Schema.optionalKey(ExistingPassword),
+}).check(requireProfileChange);
+export type UpdateProfileRequest = typeof UpdateProfileRequest.Type;
+
+export const UpdateProfileResponse = Schema.Struct({ user: CloudUser });
+export type UpdateProfileResponse = typeof UpdateProfileResponse.Type;
+
+export const ChangePasswordRequest = Schema.Struct({
+  currentPassword: Schema.optionalKey(ExistingPassword),
+  newPassword: AccountPassword,
+});
+export type ChangePasswordRequest = typeof ChangePasswordRequest.Type;
+
+export const ChangePasswordResponse = Schema.Struct({ ok: Schema.Literal(true), user: CloudUser });
+export type ChangePasswordResponse = typeof ChangePasswordResponse.Type;
 
 export const DeviceStartResponse = Schema.Struct({
   deviceCode: Secret,

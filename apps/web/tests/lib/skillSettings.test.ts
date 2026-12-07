@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { ScuttleSkill, ServerPushEvent, SkillSettings } from "@scuttle/contracts";
-import { filterSettingsGroups } from "@/components/settings/sections.ts";
+import { filterSettingsGroups } from "@/components/settings/sectionSearch.ts";
 import {
   applySkillSettingsInput,
   selectActiveSkills,

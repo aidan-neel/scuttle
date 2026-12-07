@@ -190,7 +190,7 @@ function WindowsBackendGroup({ runtime }: { readonly runtime: DesktopRuntimeStat
   const displayError = error ?? runtime.error;
 
   return (
-    <SettingsGroup title="Backend">
+    <SettingsGroup title="Execution">
       <SettingsRow
         title="Execution environment"
         description={!runtime.wslAvailable ? "No WSL distribution found." : undefined}
@@ -230,7 +230,7 @@ function WindowsBackendGroup({ runtime }: { readonly runtime: DesktopRuntimeStat
   );
 }
 
-export function EnvironmentSection() {
+export function BackendSection() {
   const desktop = useDesktopInfo();
   const runtimeState = useDesktopRuntimeState();
   const isDesktop = getDesktopBridge() !== null;

@@ -2,6 +2,7 @@ import { Database } from "bun:sqlite";
 import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
+import { startConnectStub } from "../../apps/cli/tests/connectStub.ts";
 import type { DesktopBundleLayout } from "./desktopBundle.ts";
 import { asRecord, getNumber, getString, isRecord, type JsonRecord } from "./json.ts";
 
@@ -41,6 +42,8 @@ export interface Harness {
   readonly homeDir: string;
   readonly serverUrl: string;
   readonly webUrl: string | null;
+  /** The in-memory Scuttle Connect stub the server talks to instead of the real service. */
+  readonly connectUrl: string;
   readonly api: (method: string, path: string, body?: unknown) => Promise<ApiResult>;
   readonly apiOk: (method: string, path: string, body?: unknown) => Promise<unknown>;
   readonly events: () => Promise<EventStream>;
@@ -292,8 +295,10 @@ export const startHarness = async (options: HarnessOptions): Promise<Harness> =>
   const bundle = typeof options.web === "object" ? options.web : null;
   const serverMain = bundle?.serverScript ?? SERVER_MAIN;
   const webDistDir = bundle?.webDistDir ?? (options.web === "dist" ? distDir : null);
+  const connect = startConnectStub();
   const serverEnv: Record<string, string> = {
     ...inheritedEnv(),
+    SCUTTLE_CONNECT_URL: connect.url,
     HOME: homeDir,
     SCUTTLE_HOST: "127.0.0.1",
     SCUTTLE_PORT: "0",
@@ -334,6 +339,7 @@ export const startHarness = async (options: HarnessOptions): Promise<Harness> =>
       if (!exited) proc.kill("SIGKILL");
     }
     await serverLogWriter.end();
+    await connect.stop();
   };
 
   let serverUrl: string;
@@ -421,6 +427,7 @@ export const startHarness = async (options: HarnessOptions): Promise<Harness> =>
     homeDir,
     serverUrl,
     webUrl,
+    connectUrl: connect.url,
     api,
     apiOk,
     events: async () => {

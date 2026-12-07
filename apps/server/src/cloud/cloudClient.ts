@@ -8,7 +8,7 @@ export type CloudFetch = (input: string, init: RequestInit) => Promise<Response>
 
 export interface CloudCall {
   readonly baseUrl: string;
-  readonly method: "GET" | "POST" | "PUT" | "DELETE";
+  readonly method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
   readonly path: string;
   readonly token?: string;
   readonly body?: unknown;

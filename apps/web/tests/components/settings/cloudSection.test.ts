@@ -7,11 +7,14 @@ import {
   lastSeenLabel,
 } from "../../../src/components/settings/cloudFormat.ts";
 import {
-  filterSettingsGroups,
-  matchingGroupAnchor,
+  resolveSectionId,
   sectionById,
   settingsGroupAnchor,
 } from "../../../src/components/settings/sections.ts";
+import {
+  filterSettingsGroups,
+  matchingGroupAnchor,
+} from "../../../src/components/settings/sectionSearch.ts";
 
 const visibleSectionIds = (query: string) =>
   filterSettingsGroups(query).flatMap((group) => group.sections.map((section) => section.id));
@@ -69,6 +72,37 @@ describe("linked environment labels", () => {
   });
 });
 
+describe("settings nav", () => {
+  test("puts Connect & Account and Environments right after General in Workspace", () => {
+    const workspace = filterSettingsGroups("").find((group) => group.label === "Workspace");
+    expect(workspace?.sections.slice(0, 3).map((section) => section.id)).toEqual([
+      "general",
+      "cloud",
+      "environments",
+    ]);
+  });
+
+  test("renames Environment to Backend under System", () => {
+    const system = filterSettingsGroups("").find((group) => group.label === "System");
+    expect(system?.sections.map((section) => section.label)).toEqual(["Updates", "Backend"]);
+  });
+
+  test.each([
+    { slug: "environment", section: "backend" },
+    { slug: "connect", section: "cloud" },
+    { slug: "cloud", section: "cloud" },
+    { slug: "models", section: "providers" },
+    { slug: "nope", section: "general" },
+  ])("resolves the /settings/$slug link to $section", ({ slug, section }) => {
+    expect(resolveSectionId(slug)).toBe(section);
+  });
+
+  test("search for pair or machine lands on Environments", () => {
+    expect(visibleSectionIds("pair")).toEqual(["environments"]);
+    expect(visibleSectionIds("link machine")).toContain("environments");
+  });
+});
+
 describe("Connect & Account settings section", () => {
   test("registers the Connect & Account section", () => {
     expect(sectionById("cloud").label).toBe("Connect & Account");
@@ -76,10 +110,10 @@ describe("Connect & Account settings section", () => {
   });
 
   test.each([
-    { query: "pair", group: "environments" },
     { query: "telemetry", group: "metrics" },
     { query: "sign in", group: "account" },
     { query: "sync", group: "sync" },
+    { query: "delete account", group: "danger" },
   ])("search for $query lists the section and lands on $group", ({ query, group }) => {
     expect(visibleSectionIds(query)).toContain("cloud");
     expect(matchingGroupAnchor(sectionById("cloud"), query)).toBe(

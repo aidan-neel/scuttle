@@ -2,9 +2,9 @@ import { GlobalRegistrator } from "@happy-dom/global-registrator";
 import { afterAll, beforeAll, describe, expect, mock, spyOn, test } from "bun:test";
 import type { ConnectionState } from "@scuttle/client-runtime";
 import { act } from "react";
-import { filterSettingsGroups } from "../../../src/components/settings/sections.ts";
+import { filterSettingsGroups } from "../../../src/components/settings/sectionSearch.ts";
 
-type SectionModule = typeof import("../../../src/components/settings/EnvironmentSection.tsx");
+type SectionModule = typeof import("../../../src/components/settings/BackendSection.tsx");
 
 const CONNECTED: ConnectionState = {
   kind: "connected",
@@ -35,7 +35,7 @@ beforeAll(async () => {
     useWorkspace: () => ({ providers: [] }),
   }));
   await mock.module(CONNECTION, () => ({ useServerConnection: () => CONNECTED }));
-  section = await import("../../../src/components/settings/EnvironmentSection.tsx");
+  section = await import("../../../src/components/settings/BackendSection.tsx");
 });
 
 afterAll(async () => {
@@ -47,13 +47,13 @@ afterAll(async () => {
 const sectionIds = (query: string) =>
   filterSettingsGroups(query).flatMap((group) => group.sections.map((entry) => entry.id));
 
-describe("EnvironmentSection", () => {
+describe("BackendSection", () => {
   test("render the app and server groups with no Limits group", async () => {
     const errors = spyOn(console, "error");
     const container = document.createElement("div");
     document.body.append(container);
     const root = client.createRoot(container);
-    await act(async () => root.render(<section.EnvironmentSection />));
+    await act(async () => root.render(<section.BackendSection />));
     const html = container.innerHTML;
 
     expect(html).toContain("Local server");

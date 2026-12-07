@@ -1,11 +1,13 @@
 import { describe, expect, it } from "bun:test";
 import {
   ALL_SECTIONS,
-  filterSettingsGroups,
-  matchingGroupAnchor,
   sectionById,
   settingsGroupAnchor,
 } from "../../../src/components/settings/sections.ts";
+import {
+  filterSettingsGroups,
+  matchingGroupAnchor,
+} from "../../../src/components/settings/sectionSearch.ts";
 
 const visibleSectionIds = (query: string) =>
   filterSettingsGroups(query).flatMap((group) => group.sections.map((section) => section.id));

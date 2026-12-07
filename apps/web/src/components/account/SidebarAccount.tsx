@@ -1,7 +1,6 @@
 import { Menu } from "@base-ui/react/menu";
 import {
   ChevronRight as ChevronRightIcon,
-  Cloud as CloudIcon,
   Cog as CogIcon,
   Login as LoginIcon,
   Logout as LogoutIcon,
@@ -11,6 +10,7 @@ import { describeApiError } from "@scuttle/client-runtime";
 import type { CloudUser } from "@scuttle/contracts";
 import { useNavigate } from "@tanstack/react-router";
 import { type ReactNode, useState } from "react";
+import { CloudIcon } from "@/components/ui/CloudIcon.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { MENU_ITEM_CLASS, MenuPopup, MenuSeparator } from "@/components/ui/Menu.tsx";
 import {

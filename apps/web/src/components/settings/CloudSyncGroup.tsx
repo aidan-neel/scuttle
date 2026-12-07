@@ -3,32 +3,42 @@ import type { CloudStatus } from "@scuttle/contracts";
 import { useState } from "react";
 import type { Feedback } from "@/components/git/fields.tsx";
 import { DotSpinner } from "@/components/ui/DotSpinner.tsx";
-import { useLiveNow } from "@/lib/liveClock.ts";
+import { Switch } from "@/components/ui/Switch.tsx";
 import { setCloudStatus } from "@/lib/cloudAccount.ts";
-import { cn } from "@/lib/utils.ts";
-import { syncStatusLine } from "./cloudAutoSync.ts";
+import { useLiveNow } from "@/lib/liveClock.ts";
+import { syncBadge } from "./cloudAutoSync.ts";
 import { getCloudApi } from "./cloudClient.ts";
 import { CloudFeedbackRow } from "./CloudFeedback.tsx";
-import { SettingsGroup, SwitchRow } from "./primitives.tsx";
+import { SettingsGroup, SettingsRow, StatusPill } from "./primitives.tsx";
 import { settingsGroupAnchor } from "./sections.ts";
 import { useAutoSyncRun } from "./useCloudAutoSync.ts";
 
-function SyncStatusLine({ status }: { readonly status: CloudStatus }) {
+function SyncBadge({ status }: { readonly status: CloudStatus }) {
   const run = useAutoSyncRun();
   const nowMs = useLiveNow(status.sync.enabled && status.sync.lastSyncedAt !== null);
-  const failed = run.phase === "failed" && status.sync.enabled;
+  const badge = syncBadge(status, run, nowMs);
 
   return (
-    <span
-      role="status"
-      className={cn("mt-1 flex items-center gap-1.5", failed ? "text-danger" : "text-fg-muted")}
-    >
-      {run.phase === "syncing" && status.sync.enabled && (
-        <DotSpinner variant="loading" label="Syncing" className="size-[0.6875rem]" />
-      )}
-      <span className="min-w-0 break-words">{syncStatusLine(status, run, nowMs)}</span>
+    <span data-sync-state={badge.kind}>
+      <StatusPill
+        tone={badge.tone}
+        leading={
+          badge.kind === "syncing" ? (
+            <DotSpinner variant="loading" label="Syncing" className="size-[0.6875rem]" />
+          ) : undefined
+        }
+      >
+        {badge.label}
+      </StatusPill>
     </span>
   );
+}
+
+function SyncFailure({ status }: { readonly status: CloudStatus }) {
+  const run = useAutoSyncRun();
+  if (run.phase !== "failed" || !status.sync.enabled) return null;
+
+  return <span className="mt-1 block break-words text-danger">{run.message}</span>;
 }
 
 export function CloudSyncGroup({ status }: { readonly status: CloudStatus }) {
@@ -53,18 +63,27 @@ export function CloudSyncGroup({ status }: { readonly status: CloudStatus }) {
 
   return (
     <SettingsGroup title="Settings sync" anchor={settingsGroupAnchor("cloud", "sync")}>
-      <SwitchRow
-        title="Settings sync"
+      <SettingsRow
+        title="Sync settings across devices"
         description={
           <>
-            Theme, fonts, background, composer behavior, notifications, and favorite models sync
-            automatically. API keys and other secrets never sync.
-            <SyncStatusLine status={status} />
+            {signedIn
+              ? "Theme, fonts, background, composer behavior, notifications, and favorite models. Secrets never sync."
+              : "Sign in to keep theme, fonts, and favorite models in step across machines."}
+            <SyncFailure status={status} />
           </>
         }
-        checked={signedIn && status.sync.enabled}
-        disabled={!signedIn || busy}
-        onCheckedChange={(next) => void setEnabled(next)}
+        control={
+          <div className="flex items-center gap-3">
+            <SyncBadge status={status} />
+            <Switch
+              checked={signedIn && status.sync.enabled}
+              disabled={!signedIn || busy}
+              aria-label="Settings sync"
+              onCheckedChange={(next) => void setEnabled(next)}
+            />
+          </div>
+        }
       />
       <CloudFeedbackRow feedback={feedback} />
     </SettingsGroup>

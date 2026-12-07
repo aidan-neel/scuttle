@@ -286,11 +286,19 @@ const checkCloudSettings = async (ctx: ScenarioContext) => {
     "Settings shows the Settings sync switch",
     await page.exists('[role="switch"][aria-label="Settings sync"]'),
   );
-  const scroller = await page.eval(`(() => {
-    const code = document.querySelector('code[aria-label="Install command"]');
-    return code === null ? null : { scrollable: code.scrollWidth > code.clientWidth, tab: code.tabIndex };
-  })()`);
-  check("Install command scrolls inside its card and takes focus", scroller !== null, scroller);
+  check(
+    "Connect & Account shows no install command; linking lives on the Environments page",
+    !(await page.exists('code[aria-label="Install command"]')) &&
+      (await page.eval(`!document.body.textContent.includes("curl -fsSL")`)) === true,
+  );
+  await clickButton(page, "What's collected");
+  await page.waitForSelector(SIGN_IN_DIALOG, 5_000);
+  check(
+    "What's collected opens as a dialog instead of an inline list",
+    (await page.text(SIGN_IN_DIALOG))?.includes("Never sent") === true,
+  );
+  await page.press("Escape");
+  await page.waitForGone(SIGN_IN_DIALOG, 5_000);
   await ctx.shot("settings-cloud");
 };
 

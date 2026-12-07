@@ -1,18 +1,17 @@
+import { Monitor as MonitorIcon } from "@mynaui/icons-react";
 import { describeApiError } from "@scuttle/client-runtime";
-import type { CloudStatus, LinkedEnvironment } from "@scuttle/contracts";
-import { useEffect, useState } from "react";
+import type { LinkedEnvironment } from "@scuttle/contracts";
+import { type ReactNode, useEffect, useState } from "react";
 import { Skeleton } from "skullet/react";
 import type { Feedback } from "@/components/git/fields.tsx";
 import { Button } from "@/components/ui/Button.tsx";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog.tsx";
+import { Icon } from "@/components/ui/Icon.tsx";
 import { cn } from "@/lib/utils";
-import { AnchoredGroup } from "./AnchoredGroup.tsx";
 import { getCloudApi } from "./cloudClient.ts";
 import { CloudFeedbackRow } from "./CloudFeedback.tsx";
 import { environmentPlatform, lastSeenLabel } from "./cloudFormat.ts";
-import { CloudLinkCard } from "./CloudLinkCard.tsx";
-import { SettingsGroup, SettingsRow } from "./primitives.tsx";
-import { settingsGroupAnchor } from "./sections.ts";
+import { SettingsGroup, StatusPill } from "./primitives.tsx";
 
 const REFRESH_MS = 30_000;
 
@@ -30,12 +29,36 @@ const fetchEnvironments = async (): Promise<EnvironmentsFetch> => {
   }
 };
 
-function OnlineBadge({ online }: { readonly online: boolean }) {
+export function MachineTile({ className }: { readonly className?: string }) {
   return (
-    <span className="inline-flex shrink-0 items-center gap-1.5 text-meta text-fg-muted">
-      <span className={cn("size-1.5 rounded-full", online ? "bg-success" : "bg-fg-faint")} />
-      {online ? "Online" : "Offline"}
+    <span
+      aria-hidden
+      className={cn(
+        "grid size-8 shrink-0 place-items-center rounded-control bg-fg/[0.045] text-fg-muted shadow-[inset_0_0_0_1px_var(--color-edge)]",
+        className,
+      )}
+    >
+      <Icon icon={MonitorIcon} className="size-[1.0625rem]" />
     </span>
+  );
+}
+
+export function EnvironmentsEmptyState({
+  title,
+  description,
+  action,
+}: {
+  readonly title: string;
+  readonly description: string;
+  readonly action?: ReactNode;
+}) {
+  return (
+    <div className="flex flex-col items-center px-6 py-10 text-center">
+      <MachineTile className="size-11 rounded-card" />
+      <div className="mt-3.5 text-body font-medium text-fg">{title}</div>
+      <p className="mt-1 max-w-[22rem] text-label text-pretty text-fg-muted">{description}</p>
+      {action !== undefined && <div className="mt-4">{action}</div>}
+    </div>
   );
 }
 
@@ -48,18 +71,30 @@ function EnvironmentRow({
   readonly nowMs: number;
   readonly onRemove: () => void;
 }) {
+  const online = environment.status === "online";
+
   return (
-    <div className="flex flex-wrap items-center gap-3 px-4 py-3">
-      <div className="min-w-0 flex-1 basis-48">
-        <div className="flex items-center gap-2">
-          <span className="truncate text-body text-fg">{environment.name}</span>
-          <OnlineBadge online={environment.status === "online"} />
+    <div className="flex items-center gap-3 px-4 py-3">
+      <MachineTile />
+      <div className="min-w-0 flex-1">
+        <div className="flex min-w-0 items-center gap-2">
+          <span className="truncate text-body font-medium text-fg">{environment.name}</span>
+          <StatusPill tone={online ? "success" : "neutral"}>
+            {online ? "Online" : "Offline"}
+          </StatusPill>
         </div>
         <div className="mt-0.5 truncate text-label text-fg-muted">
-          {environmentPlatform(environment)} · {lastSeenLabel(environment.lastSeenAt, nowMs)}
+          {environmentPlatform(environment)} · v{environment.scuttleVersion} ·{" "}
+          {lastSeenLabel(environment.lastSeenAt, nowMs)}
         </div>
       </div>
-      <Button variant="ghost" size="sm" onClick={onRemove}>
+      <Button
+        variant="ghost"
+        size="md"
+        className="-mr-2"
+        aria-label={`Remove ${environment.name}`}
+        onClick={onRemove}
+      >
         Remove
       </Button>
     </div>
@@ -69,48 +104,17 @@ function EnvironmentRow({
 function EnvironmentsSkeleton() {
   return (
     <div aria-hidden className="flex items-center gap-3 px-4 py-3">
+      <span skullet-block="" className="size-8 shrink-0 rounded-control" />
       <div className="min-w-0 flex-1">
         <div className="text-body text-fg">workstation</div>
         <div className="mt-0.5 text-label text-fg-muted">Linux · x64 · Last seen 2m ago</div>
       </div>
-      <span skullet-block="" className="h-6 w-16 shrink-0 rounded-chip" />
+      <span skullet-block="" className="h-7 w-16 shrink-0 rounded-control" />
     </div>
   );
 }
 
-function EnvironmentList({
-  environments,
-  nowMs,
-  onRemove,
-}: {
-  readonly environments: ReadonlyArray<LinkedEnvironment>;
-  readonly nowMs: number;
-  readonly onRemove: (environment: LinkedEnvironment) => void;
-}) {
-  if (environments.length === 0) {
-    return (
-      <SettingsRow
-        title="No linked environments"
-        description="Machines you link with scuttle pair show up here."
-      />
-    );
-  }
-
-  return (
-    <div className="divide-y divide-line">
-      {environments.map((environment) => (
-        <EnvironmentRow
-          key={environment.id}
-          environment={environment}
-          nowMs={nowMs}
-          onRemove={() => onRemove(environment)}
-        />
-      ))}
-    </div>
-  );
-}
-
-function LinkedEnvironmentsGroup({ refreshToken }: { readonly refreshToken: number }) {
+export function LinkedEnvironmentList({ refreshToken }: { readonly refreshToken: number }) {
   const [environments, setEnvironments] = useState<ReadonlyArray<LinkedEnvironment> | null>(null);
   const [checkedAt, setCheckedAt] = useState(() => Date.now());
   const [error, setError] = useState<string | null>(null);
@@ -159,23 +163,32 @@ function LinkedEnvironmentsGroup({ refreshToken }: { readonly refreshToken: numb
     }
   };
 
+  const count = environments?.length ?? 0;
+
   return (
-    <SettingsGroup title="Linked environments">
+    <SettingsGroup title={count > 0 ? `Linked environments · ${count}` : "Linked environments"}>
       {environments === null && error === null && (
-        <Skeleton loading id="settings-cloud-environments" label="Loading linked environments">
+        <Skeleton loading id="settings-environments-list" label="Loading linked environments">
           <EnvironmentsSkeleton />
         </Skeleton>
       )}
-      {environments !== null && (
-        <EnvironmentList
-          environments={environments}
+      {environments !== null && environments.length === 0 && (
+        <EnvironmentsEmptyState
+          title="No linked environments yet"
+          description="Use Link environment to add a remote machine."
+        />
+      )}
+      {environments?.map((environment) => (
+        <EnvironmentRow
+          key={environment.id}
+          environment={environment}
           nowMs={checkedAt}
-          onRemove={(environment) => {
+          onRemove={() => {
             setTarget(environment);
             setConfirmOpen(true);
           }}
         />
-      )}
+      ))}
       <CloudFeedbackRow feedback={error === null ? null : { tone: "error", text: error }} />
       <CloudFeedbackRow feedback={feedback} />
       <ConfirmDialog
@@ -187,30 +200,5 @@ function LinkedEnvironmentsGroup({ refreshToken }: { readonly refreshToken: numb
         onConfirm={remove}
       />
     </SettingsGroup>
-  );
-}
-
-export function CloudEnvironments({ status }: { readonly status: CloudStatus }) {
-  const [refreshToken, setRefreshToken] = useState(0);
-  const signedIn = status.account.kind === "signed-in";
-
-  return (
-    <AnchoredGroup anchor={settingsGroupAnchor("cloud", "environments")} className="space-y-6">
-      <CloudLinkCard
-        cloudUrl={status.cloudUrl}
-        signedIn={signedIn}
-        onLinked={() => setRefreshToken((token) => token + 1)}
-      />
-      {signedIn ? (
-        <LinkedEnvironmentsGroup refreshToken={refreshToken} />
-      ) : (
-        <SettingsGroup title="Linked environments">
-          <SettingsRow
-            title="Not signed in"
-            description="Sign in to see the machines linked to your account."
-          />
-        </SettingsGroup>
-      )}
-    </AnchoredGroup>
   );
 }

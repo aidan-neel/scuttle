@@ -9,13 +9,8 @@ import {
 } from "@/components/ui/SlidingTabIndicator.tsx";
 import { cn } from "@/lib/utils";
 import { SearchField } from "./primitives.tsx";
-import {
-  ALL_SECTIONS,
-  filterSettingsGroups,
-  matchingGroupAnchor,
-  type SectionEntry,
-  type SectionId,
-} from "./sections.ts";
+import { ALL_SECTIONS, type SectionEntry, type SectionId } from "./sections.ts";
+import { filterSettingsGroups, matchingGroupAnchor } from "./sectionSearch.ts";
 
 const ITEM =
   "relative flex h-8 items-center gap-2.5 rounded-row px-2 text-body outline-none transition-colors duration-(--dur-hover) ease-hover focus-visible:shadow-focus";

@@ -1,12 +1,9 @@
-import { Refresh as RefreshIcon } from "@mynaui/icons-react";
 import { Skeleton } from "skullet/react";
-import { Button } from "@/components/ui/Button.tsx";
-import { Icon } from "@/components/ui/Icon.tsx";
 import { refreshCloudAccount, useCloudAccount } from "@/lib/cloudAccount.ts";
 import { CloudAccountGroup } from "./CloudAccountGroup.tsx";
-import { CloudEnvironments } from "./CloudEnvironments.tsx";
-import { CloudMetricsGroup } from "./CloudMetricsGroup.tsx";
-import { CloudPrivacyPolicy } from "./CloudPrivacyPolicy.tsx";
+import { CloudDangerZone } from "./CloudDangerZone.tsx";
+import { CloudUnavailableRow } from "./CloudFeedback.tsx";
+import { CloudMetricsGroup, PrivacyPolicyLink } from "./CloudMetricsGroup.tsx";
 import { CloudSyncGroup } from "./CloudSyncGroup.tsx";
 import { SettingsGroup, SettingsRow } from "./primitives.tsx";
 import { settingsGroupAnchor } from "./sections.ts";
@@ -27,29 +24,18 @@ function CloudSkeleton() {
   );
 }
 
-function CloudUnavailable({
-  message,
-  onRetry,
-}: {
-  readonly message: string;
-  readonly onRetry: () => void;
-}) {
+function CloudUnavailable({ message }: { readonly message: string }) {
   return (
     <>
       <SettingsGroup title="Account" anchor={settingsGroupAnchor("cloud", "account")}>
-        <SettingsRow
-          title="Scuttle Connect is unavailable"
-          description={message}
-          control={
-            <Button variant="ghost" size="sm" onClick={onRetry}>
-              <Icon icon={RefreshIcon} />
-              Retry
-            </Button>
-          }
-        />
+        <CloudUnavailableRow message={message} onRetry={() => void refreshCloudAccount()} />
       </SettingsGroup>
       <SettingsGroup title="Privacy">
-        <CloudPrivacyPolicy />
+        <SettingsRow
+          title="How Scuttle handles your data"
+          description="Read what Scuttle and Scuttle Connect collect, keep, and never send."
+          control={<PrivacyPolicyLink />}
+        />
       </SettingsGroup>
     </>
   );
@@ -58,9 +44,7 @@ function CloudUnavailable({
 export function CloudSection() {
   const load = useCloudAccount();
 
-  if (load.kind === "failed") {
-    return <CloudUnavailable message={load.message} onRetry={() => void refreshCloudAccount()} />;
-  }
+  if (load.kind === "failed") return <CloudUnavailable message={load.message} />;
 
   if (load.kind === "loading") {
     return (
@@ -73,17 +57,17 @@ export function CloudSection() {
   }
 
   const { status } = load;
-  const accountKey =
-    status.account.kind === "signed-in"
-      ? `${status.cloudUrl}:${status.account.user.id}`
-      : "signed-out";
 
   return (
     <>
       <CloudAccountGroup status={status} />
       <CloudSyncGroup status={status} />
-      <CloudEnvironments key={accountKey} status={status} />
       <CloudMetricsGroup status={status} />
+      {status.account.kind === "signed-in" && (
+        <div className="pt-6">
+          <CloudDangerZone />
+        </div>
+      )}
     </>
   );
 }
