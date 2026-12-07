@@ -4,6 +4,7 @@ import {
   PASSWORD_MIN_LENGTH,
   type PasswordSignInInput,
 } from "@scuttle/contracts";
+import { ServerFetchError } from "@scuttle/client-runtime";
 import * as Schema from "effect/Schema";
 
 export type AuthMode = PasswordSignInInput["mode"];
@@ -20,6 +21,11 @@ export type AuthField = "email" | "password" | "name";
 export type ParsedAuthDraft =
   | { readonly ok: true; readonly input: PasswordSignInInput }
   | { readonly ok: false; readonly field: AuthField; readonly message: string };
+
+export type AuthError =
+  | { readonly kind: "field"; readonly field: AuthField; readonly message: string }
+  | { readonly kind: "server"; readonly field: "password" | null; readonly message: string }
+  | null;
 
 const NAME_MAX_LENGTH = 100;
 
@@ -59,25 +65,57 @@ export const parseAuthDraft = ({ mode, email, password, name }: AuthDraft): Pars
   return { ok: true, input };
 };
 
+/** A field error clears once its field is edited; a server error clears on any edit. */
+export const errorAfterEdit = (error: AuthError, edited: AuthField): AuthError =>
+  error === null || error.kind === "server" || error.field === edited ? null : error;
+
+/** The cloud answered and refused the credentials, as opposed to the request never landing. */
+export const isCredentialRejection = (cause: unknown): boolean =>
+  cause instanceof ServerFetchError &&
+  cause.status !== undefined &&
+  cause.status >= 400 &&
+  cause.status < 500;
+
+export interface PasswordProgress {
+  readonly met: boolean;
+  readonly remaining: number;
+  readonly fraction: number;
+}
+
+export const passwordProgress = (password: string): PasswordProgress => {
+  const remaining = Math.max(0, PASSWORD_MIN_LENGTH - password.length);
+
+  return {
+    met: remaining === 0,
+    remaining,
+    fraction: Math.min(1, password.length / PASSWORD_MIN_LENGTH),
+  };
+};
+
+export const AUTH_MODES: ReadonlyArray<AuthMode> = ["sign-in", "sign-up"];
+
 export const AUTH_COPY: Record<
   AuthMode,
   {
+    readonly tab: string;
     readonly submit: string;
     readonly busy: string;
-    readonly switchPrompt: string;
-    readonly switchLabel: string;
+    readonly done: string;
+    readonly failure: string;
   }
 > = {
   "sign-in": {
+    tab: "Sign in",
     submit: "Sign in",
     busy: "Signing in…",
-    switchPrompt: "New to Scuttle Cloud?",
-    switchLabel: "Create account",
+    done: "Signed in",
+    failure: "Could not sign in.",
   },
   "sign-up": {
+    tab: "Create account",
     submit: "Create account",
     busy: "Creating account…",
-    switchPrompt: "Already have an account?",
-    switchLabel: "Sign in",
+    done: "Account created",
+    failure: "Could not create the account.",
   },
 };

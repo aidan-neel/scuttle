@@ -1,5 +1,12 @@
 import { describe, expect, test } from "bun:test";
-import { parseAuthDraft } from "../../../src/components/account/authForm.ts";
+import { ServerFetchError } from "@scuttle/client-runtime";
+import {
+  type AuthError,
+  errorAfterEdit,
+  isCredentialRejection,
+  parseAuthDraft,
+  passwordProgress,
+} from "../../../src/components/account/authForm.ts";
 
 const draft = {
   mode: "sign-in",
@@ -54,5 +61,53 @@ describe("parseAuthDraft", () => {
       ok: true,
       input: { mode: "sign-up", email: "mona@example.com", password: "12345678", name: "Mona" },
     });
+  });
+});
+
+describe("passwordProgress", () => {
+  test("is empty and unmet before typing", () => {
+    expect(passwordProgress("")).toEqual({ met: false, remaining: 8, fraction: 0 });
+  });
+
+  test("fills toward the minimum and is met at 8 characters", () => {
+    expect(passwordProgress("hunt")).toEqual({ met: false, remaining: 4, fraction: 0.5 });
+    expect(passwordProgress("hunter22")).toEqual({ met: true, remaining: 0, fraction: 1 });
+    expect(passwordProgress("x".repeat(40)).fraction).toBe(1);
+  });
+});
+
+describe("errorAfterEdit", () => {
+  const emailError: AuthError = { kind: "field", field: "email", message: "Enter a valid email." };
+  const rejected: AuthError = { kind: "server", field: "password", message: "No match." };
+
+  test("clears a field error once that field is edited", () => {
+    expect(errorAfterEdit(emailError, "email")).toBeNull();
+  });
+
+  test("keeps a field error while another field is edited", () => {
+    expect(errorAfterEdit(emailError, "password")).toBe(emailError);
+  });
+
+  test("clears a server error on any edit", () => {
+    expect(errorAfterEdit(rejected, "email")).toBeNull();
+  });
+});
+
+describe("isCredentialRejection", () => {
+  const failure = (status?: number) =>
+    new ServerFetchError({
+      endpoint: "/api/cloud/signin/password",
+      ...(status === undefined ? {} : { status }),
+      cause: new Error("x"),
+    });
+
+  test("treats a 4xx answer as refused credentials", () => {
+    expect(isCredentialRejection(failure(401))).toBe(true);
+  });
+
+  test("does not blame the credentials when the request failed or the server broke", () => {
+    expect(isCredentialRejection(failure())).toBe(false);
+    expect(isCredentialRejection(failure(502))).toBe(false);
+    expect(isCredentialRejection(new Error("offline"))).toBe(false);
   });
 });

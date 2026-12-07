@@ -1,15 +1,46 @@
 import { ExternalLink as ExternalLinkIcon, Github as GithubIcon } from "@mynaui/icons-react";
 import { describeApiError } from "@scuttle/client-runtime";
 import type { CloudSignInStart, CloudStatus } from "@scuttle/contracts";
+import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useState } from "react";
 import { externalHref, openExternalUrl } from "@/components/git/gitApi.ts";
 import { getCloudApi } from "@/components/settings/cloudClient.ts";
 import { Button } from "@/components/ui/Button.tsx";
 import { DialogAlert } from "@/components/ui/DialogShell.tsx";
 import { DotSpinner } from "@/components/ui/DotSpinner.tsx";
+import { HeightReveal } from "@/components/ui/HeightReveal.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
+import { MorphHeight } from "@/components/ui/MorphHeight.tsx";
+import { SwapText } from "@/components/ui/SwapText.tsx";
+import { crossfade, easeOut } from "@/lib/motion.ts";
+import { CopyCodeButton } from "./CopyCodeButton.tsx";
 
 const MIN_POLL_SECONDS = 1;
+
+const STEP = {
+  initial: { opacity: 0, y: 4 },
+  animate: { opacity: 1, y: 0, transition: { ...crossfade, duration: 0.2 } },
+  exit: { opacity: 0, transition: { duration: 0.1, ease: easeOut } },
+} as const;
+
+function CodeGlyphs({ code }: { readonly code: string }) {
+  return (
+    <span aria-hidden className="flex">
+      {[...code]
+        .map((char, position) => ({ char, position }))
+        .map((glyph) => (
+          <motion.span
+            key={glyph.position}
+            initial={{ opacity: 0, y: 3 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.22, ease: easeOut, delay: 0.08 + glyph.position * 0.024 }}
+          >
+            {glyph.char}
+          </motion.span>
+        ))}
+    </span>
+  );
+}
 
 function SignInCode({
   flow,
@@ -21,30 +52,33 @@ function SignInCode({
   const href = externalHref(flow.verificationUriComplete);
 
   return (
-    <div className="space-y-2.5 rounded-control bg-fg/[0.04] px-3 py-2.5 shadow-[inset_0_0_0_1px_var(--color-edge)]">
-      <div>
-        <div className="font-mono text-[1.1875rem] leading-7 font-medium tracking-[0.18em] text-fg select-all">
-          {flow.userCode}
-        </div>
-        <div className="mt-0.5 flex items-center gap-1.5 text-label text-fg-muted">
-          <DotSpinner variant="loading" label="Waiting for sign-in" />
-          Confirm this code on GitHub. Waiting…
-        </div>
+    <div className="rounded-control bg-canvas px-3 pt-2.5 pb-3 shadow-raised">
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-meta text-fg-muted">Your GitHub code</span>
+        <CopyCodeButton code={flow.userCode} />
       </div>
-      <div className="flex items-center justify-end gap-1.5">
-        <Button variant="ghost" size="sm" onClick={onCancel}>
+      <div className="mt-1 font-mono text-[1.3125rem] leading-8 font-medium tracking-[0.12em] text-fg tabular-nums select-all">
+        <span className="sr-only">{flow.userCode}</span>
+        <CodeGlyphs code={flow.userCode} />
+      </div>
+      <div className="mt-1 flex items-center gap-1.5 text-label text-fg-muted">
+        <DotSpinner variant="loading" label="Waiting for GitHub" className="size-3.5" />
+        <span aria-hidden>Confirm it on GitHub. Waiting…</span>
+      </div>
+      <div className="mt-3 flex items-center justify-end gap-1.5">
+        <Button variant="ghost" size="md" onClick={onCancel}>
           Cancel
         </Button>
         <Button
           variant="primary"
-          size="sm"
+          size="md"
           disabled={href === null}
           onClick={() => {
             if (href !== null) openExternalUrl(href);
           }}
         >
           <Icon icon={ExternalLinkIcon} />
-          Open sign-in page
+          Open GitHub
         </Button>
       </div>
     </div>
@@ -53,12 +87,19 @@ function SignInCode({
 
 export function GitHubSignIn({
   onSignedIn,
+  onFlowChange,
 }: {
   readonly onSignedIn: (status: CloudStatus) => void;
+  readonly onFlowChange?: (active: boolean) => void;
 }) {
-  const [flow, setFlow] = useState<CloudSignInStart | null>(null);
+  const [flow, setFlowState] = useState<CloudSignInStart | null>(null);
   const [starting, setStarting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const setFlow = (next: CloudSignInStart | null) => {
+    setFlowState(next);
+    onFlowChange?.(next !== null);
+  };
 
   useEffect(() => {
     if (flow === null) return;
@@ -91,6 +132,7 @@ export function GitHubSignIn({
   }, [flow]);
 
   const start = async () => {
+    if (starting) return;
     setStarting(true);
     setError(null);
     try {
@@ -103,22 +145,46 @@ export function GitHubSignIn({
   };
 
   return (
-    <div className="space-y-2">
-      {flow === null ? (
-        <Button
-          variant="secondary"
-          size="lg"
-          disabled={starting}
-          className="w-full"
-          onClick={() => void start()}
-        >
-          <Icon icon={GithubIcon} />
-          {starting ? "Starting…" : "Continue with GitHub"}
-        </Button>
-      ) : (
-        <SignInCode flow={flow} onCancel={() => setFlow(null)} />
-      )}
-      {error !== null && <DialogAlert message={error} wrap />}
+    <div>
+      <MorphHeight>
+        <AnimatePresence mode="popLayout" initial={false}>
+          {flow === null ? (
+            <motion.div key="start" {...STEP}>
+              <Button
+                variant="secondary"
+                size="lg"
+                aria-busy={starting || undefined}
+                className="h-9 w-full active:scale-[0.99]"
+                onClick={() => void start()}
+              >
+                <SwapText swapKey={starting ? "starting" : "idle"} className="gap-2">
+                  {starting ? (
+                    <span aria-hidden className="grid place-items-center">
+                      <DotSpinner variant="loading" label="" />
+                    </span>
+                  ) : (
+                    <Icon icon={GithubIcon} />
+                  )}
+                  {starting ? "Asking GitHub…" : "Continue with GitHub"}
+                </SwapText>
+              </Button>
+            </motion.div>
+          ) : (
+            <motion.div key="code" {...STEP}>
+              <SignInCode flow={flow} onCancel={() => setFlow(null)} />
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </MorphHeight>
+      <AnimatePresence initial={false}>
+        {error !== null && (
+          <HeightReveal key="error">
+            <div className="pt-2">
+              <DialogAlert message={error} wrap />
+            </div>
+          </HeightReveal>
+        )}
+      </AnimatePresence>
     </div>
   );
 }

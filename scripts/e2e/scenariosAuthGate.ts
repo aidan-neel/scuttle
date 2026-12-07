@@ -1,7 +1,7 @@
 import { AUTH_GATE_KEY } from "./authGateSeed.ts";
 import type { Page } from "./cdpDriver.ts";
 import { asRecord, getString } from "./json.ts";
-import { js, type Scenario, type ScenarioContext } from "./scenarioKit.ts";
+import { js, type Scenario, type ScenarioContext, succeeds } from "./scenarioKit.ts";
 
 const GATE_HEADING = "Sign in to Scuttle";
 const EMAIL = 'input[type="email"]';
@@ -78,10 +78,39 @@ const checkGate = async (ctx: ScenarioContext) => {
     "Enter submits and flags the empty email without a request",
     (await page.text('[role="alert"]'))?.includes("valid email") === true,
   );
+  check(
+    "A failed submit moves focus to the invalid email and marks it",
+    (await page.eval(
+      `document.activeElement?.type === "email" && document.activeElement.getAttribute("aria-invalid") === "true"`,
+    )) === true,
+  );
+  await page.type("mona@example.com");
+  await page.waitForGone('[role="alert"]', 3_000);
+  check("Editing the email clears its error", !(await page.exists('[role="alert"]')));
 };
 
-const checkCreateToggle = async ({ page, check }: ScenarioContext) => {
+const submitReads = (page: Page, text: string) =>
+  page.waitFor(
+    `document.querySelector("form button[type=submit]")?.textContent?.trim() === ${js(text)}`,
+    3_000,
+  );
+
+const checkPasswordReveal = async ({ page, check }: ScenarioContext) => {
+  const toggle = 'button[aria-label="Show password"]';
+  check("Password has a show toggle", await page.exists(`${toggle}[aria-pressed="false"]`));
+  await page.click(toggle);
+  check(
+    "Show reveals the password as text",
+    (await page.eval(`document.querySelector('input[name="password"]')?.type`)) === "text",
+  );
+  await page.click(toggle);
+  check("Hide masks it again", await page.exists(PASSWORD));
+};
+
+const checkCreateToggle = async (ctx: ScenarioContext) => {
+  const { page, check } = ctx;
   await clickButton(page, "Create account");
+  await submitReads(page, "Create account");
   const signUp = await formState(page);
   check(
     "Create account asks for a new password",
@@ -90,8 +119,32 @@ const checkCreateToggle = async ({ page, check }: ScenarioContext) => {
   );
   check("Create account offers an optional name", getString(signUp, "name") === "true", signUp);
   check("Submit reads Create account", getString(signUp, "submit") === "Create account", signUp);
+  check(
+    "The Create account segment is checked",
+    (await page.eval(
+      `document.querySelector('[role="radio"][aria-checked="true"]')?.textContent?.trim()`,
+    )) === "Create account",
+  );
+  check(
+    "Create account explains the password minimum",
+    (await page.eval(`document.body.textContent.includes("At least 8 characters")`)) === true,
+  );
+  await page.focus('input[autocomplete="new-password"]');
+  await page.type("hunter22");
+  check(
+    "Reaching the password minimum is announced",
+    await succeeds(
+      page.waitFor(
+        `[...document.querySelectorAll('[role="status"]')].some((s) => s.textContent === "Password is long enough.")`,
+        3_000,
+      ),
+    ),
+  );
+  await Bun.sleep(300);
+  await ctx.shot("create-account");
 
   await clickButton(page, "Sign in");
+  await submitReads(page, "Sign in");
   const signIn = await formState(page);
   check(
     "Sign in toggles back to the current password",
@@ -176,6 +229,7 @@ export const AUTH_GATE_SCENARIOS: ReadonlyArray<Scenario> = [
     run: async (ctx) => {
       await openFreshGate(ctx);
       await checkGate(ctx);
+      await checkPasswordReveal(ctx);
       await checkCreateToggle(ctx);
       await checkGuestEntry(ctx);
       await checkGuestCta(ctx);
