@@ -1,9 +1,7 @@
 import { Popover } from "@base-ui/react/popover";
 import type {
-  EffortLevel,
   ModelSelection,
   ProviderKind,
-  ProviderModel,
   ProviderSnapshot,
   RuntimeMode,
 } from "@scuttle/contracts";
@@ -15,6 +13,7 @@ import { EFFORT_LABELS, RUNTIME_MODE_LABELS } from "@/lib/format.ts";
 import { modelFavoriteKey } from "@/lib/modelFavorites.ts";
 import { ALL_FILTER as ALL, displayModelName, upstreamOf } from "@/lib/modelGrouping.ts";
 import { cn } from "@/lib/utils";
+import { resolveEffort } from "./modelEntrySelection.ts";
 import { ModelPickerPopup } from "./ModelPickerPopup.tsx";
 
 interface ModelPickerProps {
@@ -41,12 +40,6 @@ const hasMultipleOfKind = (
   }
   return false;
 };
-
-const effortForModel = (
-  model: ProviderModel,
-  current: EffortLevel | undefined,
-): EffortLevel | undefined =>
-  current && model.efforts.includes(current) ? current : (model.defaultEffort ?? model.efforts[0]);
 
 export function ModelPicker({
   providers,
@@ -84,7 +77,7 @@ export function ModelPicker({
     currentProvider !== null &&
     (hasMultipleOfKind(providers, selection.providerKind) ||
       selection.providerKind === "acp-registry");
-  const activeEffort = currentModel ? effortForModel(currentModel, selection?.effort) : undefined;
+  const activeEffort = currentModel ? resolveEffort(currentModel, selection?.effort) : undefined;
   const pill = variant !== "field";
 
   return (
@@ -140,7 +133,6 @@ export function ModelPicker({
           providers={providers}
           selection={selection}
           currentKey={currentKey}
-          activeEffort={activeEffort}
           harnessFilter={harnessFilter}
           upstreamFilter={upstreamFilter}
           onHarnessFilterChange={setHarnessFilter}

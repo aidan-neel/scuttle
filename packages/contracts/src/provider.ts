@@ -31,10 +31,32 @@ export const ProviderStatusKind = Schema.Literals([
 ]);
 export type ProviderStatusKind = typeof ProviderStatusKind.Type;
 
-export const RuntimeMode = Schema.Literals(["auto", "approval-required", "full-access"]);
+/** How freely an agent acts, from asking before every change to never asking. */
+export const RuntimeMode = Schema.Literals([
+  "approval-required",
+  "auto-accept-edits",
+  "auto",
+  "full-access",
+]);
 export type RuntimeMode = typeof RuntimeMode.Type;
 
-export const WorkerRuntimeMode = Schema.Literals(["auto", "approval-required"]);
+export const RUNTIME_MODE_RANK = {
+  "approval-required": 0,
+  "auto-accept-edits": 1,
+  auto: 2,
+  "full-access": 3,
+} as const satisfies Record<RuntimeMode, number>;
+
+/** The stricter of two modes: a worker never runs more freely than the thread that started it. */
+export const stricterRuntimeMode = (a: RuntimeMode, b: RuntimeMode): RuntimeMode =>
+  RUNTIME_MODE_RANK[a] <= RUNTIME_MODE_RANK[b] ? a : b;
+
+/** The modes an agent may ask for on its own; full access is only ever inherited. */
+export const WorkerRuntimeMode = Schema.Literals([
+  "approval-required",
+  "auto-accept-edits",
+  "auto",
+]);
 export type WorkerRuntimeMode = typeof WorkerRuntimeMode.Type;
 
 export const InteractionMode = Schema.Literals(["default", "plan"]);

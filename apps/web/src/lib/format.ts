@@ -9,9 +9,10 @@ export const EFFORT_LABELS: Record<EffortLevel, string> = {
 };
 
 export const RUNTIME_MODE_LABELS: Record<RuntimeMode, string> = {
-  auto: "Auto",
   "approval-required": "Ask",
-  "full-access": "Full Access",
+  "auto-accept-edits": "Edits",
+  auto: "Auto",
+  "full-access": "Full",
 };
 
 export const formatRelativeAge = (iso: string | undefined, nowMs = Date.now()): string => {

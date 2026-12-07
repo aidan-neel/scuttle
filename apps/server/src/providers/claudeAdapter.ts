@@ -45,6 +45,8 @@ const mapPermissionMode = (input: HarnessTurnInput): string => {
     case "full-access":
       return "bypassPermissions";
     case "auto":
+      return "auto";
+    case "auto-accept-edits":
       return "acceptEdits";
     case "approval-required":
       return "default";
