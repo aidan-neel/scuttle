@@ -39,6 +39,11 @@ function EnvironmentOption({ environment }: { readonly environment: LinkedEnviro
       <span className="min-w-0 flex-1 truncate leading-[1.125rem]">{environment.name}</span>
       <span className="shrink-0 pl-3 text-meta text-fg-faint">
         {environmentPlatform(environment)}
+        {environment.status === "offline" ? (
+          " · Offline"
+        ) : (
+          <span className="sr-only"> · Online</span>
+        )}
       </span>
     </>
   );
@@ -50,6 +55,7 @@ export function EnvironmentPicker({
   linked,
   onOpenSettings,
   variant = "field",
+  side = "bottom",
   className,
 }: {
   readonly value: EnvironmentBinding | null;
@@ -58,6 +64,7 @@ export function EnvironmentPicker({
   /** Closes the dialog that holds the picker before Settings opens. */
   readonly onOpenSettings: () => void;
   readonly variant?: "field" | "ghost";
+  readonly side?: "top" | "bottom";
   readonly className?: string;
 }) {
   const navigate = useNavigate();
@@ -82,7 +89,12 @@ export function EnvironmentPicker({
         <PillLabel>{label}</PillLabel>
         <PillChevron />
       </Menu.Trigger>
-      <MenuPopup label="Environment" align="end" className="w-72 max-w-[calc(100vw-2rem)]">
+      <MenuPopup
+        label="Environment"
+        side={side}
+        align="end"
+        className="w-80 max-w-[calc(100vw-2rem)]"
+      >
         <Menu.RadioGroup
           value={value?.id ?? LOCAL_VALUE}
           onValueChange={(next: unknown) => {

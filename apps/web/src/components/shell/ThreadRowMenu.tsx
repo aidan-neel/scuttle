@@ -44,6 +44,7 @@ type ThreadMenuEntry =
       readonly icon: UiIcon;
       readonly detail?: string;
       readonly danger?: boolean;
+      readonly disabled?: boolean;
       readonly removesRow?: boolean;
       readonly onSelect: () => void;
     }
@@ -99,6 +100,8 @@ export const threadMenuEntries = (
       id: "move-environment",
       label: "Move to environment…",
       icon: ArrowLeftRightIcon,
+      disabled: busy,
+      ...(busy ? { detail: "Running" } : {}),
       onSelect: () => actions.moveEnvironment(thread),
     },
     busy
@@ -158,7 +161,12 @@ export function ThreadContextMenuContent({ thread, actions, workerCount }: Threa
         entry.kind === "separator" ? (
           <ContextMenuSeparator key={entry.id} />
         ) : (
-          <ContextMenuItem key={entry.id} danger={entry.danger === true} onClick={entry.onSelect}>
+          <ContextMenuItem
+            key={entry.id}
+            danger={entry.danger === true}
+            disabled={entry.disabled === true}
+            onClick={entry.onSelect}
+          >
             <EntryContent entry={entry} />
           </ContextMenuItem>
         ),
@@ -207,6 +215,7 @@ export function ThreadRowMenu({ thread, actions, workerCount }: ThreadMenuProps)
           ) : (
             <Menu.Item
               key={entry.id}
+              disabled={entry.disabled === true}
               onClick={() => {
                 if (entry.removesRow === true) afterCloseRef.current = entry.onSelect;
                 else entry.onSelect();

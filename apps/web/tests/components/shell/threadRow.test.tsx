@@ -142,9 +142,11 @@ describe("threadMenuEntries", () => {
     });
 
     for (const thread of [running, waiting]) {
-      const entries = labels(threadMenuEntries(thread, makeActions(), 0));
-      expect(entries).toContain("Stop turn");
-      expect(entries).not.toContain("Settle thread");
+      const entries = threadMenuEntries(thread, makeActions(), 0);
+      const move = entries.find((entry) => entry.id === "move-environment");
+      expect(labels(entries)).toContain("Stop turn");
+      expect(labels(entries)).not.toContain("Settle thread");
+      expect(move?.kind === "item" && move.disabled === true).toBe(true);
     }
   });
 

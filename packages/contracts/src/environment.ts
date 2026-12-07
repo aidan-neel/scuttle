@@ -37,9 +37,12 @@ export const MoveEnvironmentInput = Schema.Struct({
 });
 export type MoveEnvironmentInput = typeof MoveEnvironmentInput.Type;
 
+export const EnvironmentHandoffId = Schema.String.pipe(Schema.brand("EnvironmentHandoffId"));
+export type EnvironmentHandoffId = typeof EnvironmentHandoffId.Type;
+
 /** One move of a thread between machines, shown in its transcript after `afterTurnId`. */
 export const EnvironmentHandoff = Schema.Struct({
-  id: Schema.String,
+  id: EnvironmentHandoffId,
   threadId: ThreadId,
   afterTurnId: Schema.NullOr(TurnId),
   from: Schema.NullOr(EnvironmentBinding),

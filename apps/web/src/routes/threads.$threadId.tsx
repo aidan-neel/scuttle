@@ -46,6 +46,7 @@ import { threadNotices } from "@/components/thread/threadNotices.ts";
 import { ThreadTurnList } from "@/components/thread/ThreadTurnList.tsx";
 import { EnvironmentHandoffList } from "@/components/environment/EnvironmentHandoffCard.tsx";
 import { placeHandoffs } from "@/components/environment/handoffPlacement.ts";
+import { RemoteThreadNotice } from "@/components/environment/RemoteThreadNotice.tsx";
 import { parseTurnSearch } from "@/components/thread/turnSearch.ts";
 import { visibleConversationTurns } from "@/components/thread/conversationTurns.ts";
 import { findPendingQuestion } from "@/components/thread/questionModel.ts";
@@ -325,6 +326,7 @@ function ThreadView({
             onDismiss={status.location.onDismissSetupFailure}
           />
         )}
+        <RemoteThreadNotice subject={{ kind: "thread", thread }} />
         <ThreadNotices
           notices={threadNotices({
             submitError,

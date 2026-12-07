@@ -157,6 +157,44 @@ describe("projects and bots on linked environments", () => {
       }),
     );
   });
+  it("refuses a new thread on a linked machine before saving anything", async () => {
+    await runLinked(() =>
+      Effect.gen(function* () {
+        const project = asProject(
+          (yield* call("POST", "/api/projects", {
+            path: "/home/ada/repo",
+            environmentId: "env-ws",
+          })).body,
+        );
+        const created = yield* call("POST", "/api/threads", {
+          projectId: project.id,
+          prompt: "Wire the parser into the build",
+          runtime: "local",
+          branch: "main",
+          modelSelection: SONNET_4_5,
+        });
+        expect(created.status).toBe(400);
+        expect(JSON.stringify(created.body)).toContain("can't start turns on workstation");
+
+        const local = yield* call("POST", "/api/threads", {
+          projectId: project.id,
+          prompt: "Wire the parser into the build",
+          runtime: "local",
+          branch: "main",
+          modelSelection: SONNET_4_5,
+          environmentId: null,
+        });
+        expect(local.status).toBe(400);
+        expect(JSON.stringify(local.body)).toContain("doesn't exist on This machine");
+
+        const workspace = (yield* call("GET", "/api/workspace")).body as {
+          readonly threads: ReadonlyArray<Thread>;
+        };
+        expect(workspace.threads.filter((entry) => entry.projectId === project.id)).toEqual([]);
+      }),
+    );
+  });
+
   it("refuses a bot on This machine for a project that lives on a linked machine", async () => {
     await runLinked(() =>
       Effect.gen(function* () {
@@ -175,7 +213,7 @@ describe("projects and bots on linked environments", () => {
           status: 400,
           body: {
             error:
-              "repo lives on workstation, so its bots run there too. Pick workstation, or add the folder on This machine.",
+              "repo lives on workstation, and /home/ada/repo doesn't exist on This machine. Pick workstation, or add the folder on This machine.",
           },
         });
       }),
@@ -241,6 +279,13 @@ describe("moving a thread to another environment", () => {
         const turn = yield* call("POST", `/api/threads/${thread.id}/turns`, { prompt: "next" });
         expect(turn.status).toBe(400);
         expect(JSON.stringify(turn.body)).toContain("can't start turns on a linked environment");
+
+        const rewind = yield* call("POST", `/api/threads/${thread.id}/rewind`, {
+          checkpointOrdinal: 0,
+          restoreFiles: true,
+        });
+        expect(rewind.status).toBe(400);
+        expect(JSON.stringify(rewind.body)).toContain("files live on workstation");
       }),
     );
   });

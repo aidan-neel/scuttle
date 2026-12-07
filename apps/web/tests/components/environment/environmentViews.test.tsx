@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import type { EnvironmentHandoff, LinkedEnvironment } from "@scuttle/contracts";
+import { EnvironmentHandoff, LinkedEnvironment } from "@scuttle/contracts";
+import * as Schema from "effect/Schema";
 import { renderToStaticMarkup } from "react-dom/server";
 import { EnvironmentBadge } from "../../../src/components/environment/EnvironmentBadge.tsx";
 import { EnvironmentHandoffList } from "../../../src/components/environment/EnvironmentHandoffCard.tsx";
@@ -8,7 +9,7 @@ import {
   LOCAL_TARGET,
 } from "../../../src/components/environment/EnvironmentTargetList.tsx";
 
-const WORKSTATION = {
+const WORKSTATION = Schema.decodeUnknownSync(LinkedEnvironment)({
   id: "env-ws",
   name: "workstation",
   hostname: "ws.local",
@@ -19,9 +20,9 @@ const WORKSTATION = {
   localServer: "up",
   lastSeenAt: "2026-12-07T00:00:00Z",
   createdAt: "2026-12-01T00:00:00Z",
-} as unknown as LinkedEnvironment;
+});
 
-const HANDOFF = {
+const HANDOFF = Schema.decodeUnknownSync(EnvironmentHandoff)({
   id: "h1",
   threadId: "t1",
   afterTurnId: "turn-1",
@@ -31,11 +32,13 @@ const HANDOFF = {
   toCwd: "/home/ada/repo",
   summary: "# Environment handoff\nFrom: This machine, /repo",
   createdAt: "2026-12-07T00:00:00Z",
-} as unknown as EnvironmentHandoff;
+});
 
 describe("EnvironmentBadge", () => {
   test("names the linked machine a thread runs on", () => {
-    const markup = renderToStaticMarkup(<EnvironmentBadge environment={WORKSTATION as never} />);
+    const markup = renderToStaticMarkup(
+      <EnvironmentBadge environment={{ id: WORKSTATION.id, name: WORKSTATION.name }} />,
+    );
 
     expect(markup).toContain("Runs on workstation");
   });

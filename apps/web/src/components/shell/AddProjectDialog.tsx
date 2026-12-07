@@ -9,11 +9,12 @@ import {
   Search as SearchIcon,
 } from "@mynaui/icons-react";
 import { describeApiError } from "@scuttle/client-runtime";
-import type {
-  DirectoryEntry,
-  DirectoryListing,
-  EnvironmentBinding,
-  Project,
+import {
+  type DirectoryEntry,
+  type DirectoryListing,
+  type EnvironmentBinding,
+  isWorkspacePath,
+  type Project,
 } from "@scuttle/contracts";
 import { type KeyboardEvent, useEffect, useId, useRef, useState } from "react";
 import { EnvironmentPicker } from "@/components/environment/EnvironmentPicker.tsx";
@@ -91,7 +92,7 @@ export function AddProjectDialog({ open, onOpenChange, onAdded }: AddProjectDial
   const [query, setQuery] = useState("");
   const [activeIndex, setActiveIndex] = useState<number | null>(null);
   const [environment, setEnvironment] = useState<EnvironmentBinding | null>(null);
-  const linked = useLinkedEnvironments(open);
+  const [linked] = useLinkedEnvironments(open);
   const remote = environment !== null;
 
   const rememberRepos = (entries: ReadonlyArray<DirectoryEntry>) =>
@@ -146,9 +147,11 @@ export function AddProjectDialog({ open, onOpenChange, onAdded }: AddProjectDial
   };
 
   const chooseEnvironment = (next: EnvironmentBinding | null) => {
+    requestRef.current += 1;
     setEnvironment(next);
     resetInput();
     inputRef.current?.focus();
+    if (next === null && listing === null) void browse();
   };
 
   const add = async (path: string) => {
@@ -180,6 +183,7 @@ export function AddProjectDialog({ open, onOpenChange, onAdded }: AddProjectDial
 
   const browsedPath = pathMode ? trimmed : (active?.path ?? listing?.path ?? null);
   const typedPath = trimmed.length > 0 ? trimmed : null;
+  const remoteInvalid = remote && typedPath !== null && !isWorkspacePath(typedPath);
   const targetPath = remote ? typedPath : browsedPath;
   const localKind =
     targetPath !== null && knownRepos[targetPath] === true ? "Git repository" : "Folder";
@@ -196,7 +200,7 @@ export function AddProjectDialog({ open, onOpenChange, onAdded }: AddProjectDial
     if (remote) {
       if (event.key !== "Enter") return;
       event.preventDefault();
-      if (targetPath !== null) void add(targetPath);
+      if (targetPath !== null && !remoteInvalid) void add(targetPath);
       return;
     }
     if (event.key === "ArrowDown" && rows.length > 0) {
@@ -277,7 +281,11 @@ export function AddProjectDialog({ open, onOpenChange, onAdded }: AddProjectDial
       </div>
 
       {remote ? (
-        <RemoteFolderPanel environment={environment} linked={findLinked(linked, environment.id)} />
+        <RemoteFolderPanel
+          environment={environment}
+          linked={findLinked(linked, environment.id)}
+          invalidPath={remoteInvalid}
+        />
       ) : (
         <>
           <nav
@@ -414,7 +422,7 @@ export function AddProjectDialog({ open, onOpenChange, onAdded }: AddProjectDial
           type="button"
           variant="primary"
           size="md"
-          disabled={targetPath === null || status.kind === "adding"}
+          disabled={targetPath === null || remoteInvalid || status.kind === "adding"}
           onClick={() => targetPath !== null && void add(targetPath)}
           className="shrink-0"
         >

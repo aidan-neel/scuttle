@@ -107,13 +107,22 @@ describe("planEnvironmentMove", () => {
     });
   });
 
-  it("keeps the worktree runtime only when coming back into the same worktree", () => {
-    const remote: Thread = {
+  it("restores the worktree runtime after a round trip back into the same worktree", () => {
+    const local: Thread = {
       ...thread,
-      environment: WORKSTATION,
       runtime: "worktree",
       worktreePath: "/local/wt",
-      cwd: "/home/ada/wt",
+      cwd: "/local/wt",
+    };
+    const away = plan({ thread: local, target: WORKSTATION, requestedCwd: "/home/ada/wt" });
+    if (away.kind !== "move") throw new Error("expected a move");
+    expect(away.runtime).toBe("local");
+
+    const remote: Thread = {
+      ...local,
+      environment: WORKSTATION,
+      runtime: away.runtime,
+      cwd: away.toCwd,
     };
     expect(plan({ thread: remote, target: null, requestedCwd: "/local/wt" })).toMatchObject({
       runtime: "worktree",

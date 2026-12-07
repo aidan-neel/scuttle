@@ -5,6 +5,7 @@ import {
 import { type EnvironmentHandoff, environmentLabel } from "@scuttle/contracts";
 import { useId, useState } from "react";
 import { relativeAgo } from "@/components/settings/cloudFormat.ts";
+import { MarkdownView } from "@/components/thread/MarkdownView.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { cn } from "@/lib/utils";
 
@@ -32,6 +33,7 @@ function EnvironmentHandoffCard({ handoff }: { readonly handoff: EnvironmentHand
         </span>
         <button
           type="button"
+          tabIndex={0}
           aria-expanded={open}
           aria-controls={summaryId}
           onClick={() => setOpen((value) => !value)}
@@ -49,11 +51,15 @@ function EnvironmentHandoffCard({ handoff }: { readonly handoff: EnvironmentHand
       </div>
       <div id={summaryId} hidden={!open} className="mt-3 border-t border-edge pt-3">
         <p className="mb-2 truncate font-mono text-meta text-fg-faint" title={handoff.toCwd}>
-          {handoff.fromCwd} → {handoff.toCwd}
+          {handoff.fromCwd === handoff.toCwd
+            ? handoff.toCwd
+            : `${handoff.fromCwd} → ${handoff.toCwd}`}
         </p>
-        <pre className="max-h-72 overflow-y-auto font-sans text-label leading-5 whitespace-pre-wrap text-fg-secondary">
-          {handoff.summary}
-        </pre>
+        {open && (
+          <div className="max-h-80 overflow-y-auto overscroll-contain text-label">
+            <MarkdownView content={handoff.summary} />
+          </div>
+        )}
       </div>
     </li>
   );

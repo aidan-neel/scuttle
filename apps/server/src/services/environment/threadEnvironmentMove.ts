@@ -1,5 +1,4 @@
 import type { Database } from "bun:sqlite";
-import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 import type {
   CompactThreadInput,
@@ -20,6 +19,7 @@ import type * as EventBus from "../EventBus.ts";
 import { readThreadById } from "../threadStore.ts";
 import type { EnvironmentResolver } from "./EnvironmentDirectory.ts";
 import { insertEnvironmentHandoff, readLastTurnId } from "./environmentHandoffStore.ts";
+import { isLocalDirectory } from "./localFolder.ts";
 import {
   environmentHandoffFocus,
   formatEnvironmentHandoffNote,
@@ -37,14 +37,6 @@ export class EnvironmentMoveError extends Schema.TaggedError<EnvironmentMoveErro
     return this.detail;
   }
 }
-
-const isLocalDirectory = (path: string): boolean => {
-  try {
-    return NodeFS.statSync(path).isDirectory();
-  } catch {
-    return false;
-  }
-};
 
 const expandLocalPath = (path: string): string => NodePath.resolve(expandHome(path));
 
@@ -109,6 +101,13 @@ export const makeEnvironmentMover = (deps: EnvironmentMoverDeps) =>
 
     const note = truncate(formatEnvironmentHandoffNote(plan, compacted.summary), MAX_SUMMARY_CHARS);
     const now = new Date().toISOString();
+    const current = readThreadById(db, thread.id);
+    if (current === null || deps.activeRuns.has(thread.id) || isBusy(current)) {
+      return yield* new EnvironmentMoveError({
+        reason: "conflict",
+        detail: "A turn started while the handoff was being written. Stop it, then move again.",
+      });
+    }
     const handoff = db.transaction(() => {
       db.prepare(
         `UPDATE threads
@@ -142,7 +141,7 @@ export const makeEnvironmentMover = (deps: EnvironmentMoverDeps) =>
     eventBus.publishSync({ kind: "thread.environmentHandoff", handoff });
     const agent = readAgentByPrimaryThreadId(db, thread.id);
     if (agent !== null) eventBus.publishSync({ kind: "agent.upserted", agent });
-    void deps.drainQueue(thread.id).catch(() => undefined);
+    if (plan.to === null) void deps.drainQueue(thread.id).catch(() => undefined);
 
     return { thread: moved, handoff } satisfies MoveThreadEnvironmentResult;
   });

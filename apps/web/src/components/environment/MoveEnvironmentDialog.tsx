@@ -58,10 +58,11 @@ export function MoveEnvironmentDialog({
   const { thread } = subject;
   const navigate = useNavigate();
   const pathId = useId();
-  const linked = useLinkedEnvironments(open);
+  const [linked, retryLinked] = useLinkedEnvironments(open);
   const environments = linkedList(linked);
   const currentId = thread.environment?.id ?? null;
-  const [target, setTarget] = useState<TargetKey | null>(null);
+  const [targetChoice, setTarget] = useState<TargetKey | null>(null);
+  const target = targetChoice ?? (currentId === null ? null : LOCAL_TARGET);
   const [path, setPath] = useState("");
   const [moving, setMoving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -117,23 +118,24 @@ export function MoveEnvironmentDialog({
       open={open}
       onOpenChange={requestOpenChange}
       onExitComplete={reset}
-      className="top-[12vh] w-[min(28.25rem,calc(100vw-2rem))]"
+      className="top-[12vh] max-h-[calc(88dvh-1rem)] w-[min(28.25rem,calc(100vw-2rem))]"
     >
       <form
         onSubmit={(event) => {
           event.preventDefault();
           void move();
         }}
+        className="flex min-h-0 flex-1 flex-col"
       >
         <DialogCloseButton />
-        <div className="flex flex-col gap-1.5 px-5 pt-5 pb-4">
+        <div className="flex shrink-0 flex-col gap-1.5 px-5 pt-5 pb-4">
           <DialogTitle>Move to environment</DialogTitle>
           <Dialog.Description className="text-label leading-5 text-pretty text-fg-muted">
             {MOVE_COPY}
           </Dialog.Description>
         </div>
 
-        <div className="flex flex-col px-3.5 pb-4">
+        <div className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain px-3.5 pb-4">
           <p className={SECTION_LABEL}>From</p>
           <div className="flex h-11 items-center gap-3 rounded-row bg-fg/4 px-3">
             <span className="grid size-4 shrink-0 place-items-center text-fg-muted">
@@ -176,9 +178,21 @@ export function MoveEnvironmentDialog({
           {linked.kind === "loading" && (
             <p className="px-3 pt-2 text-meta text-fg-faint">Checking linked machines…</p>
           )}
-          {linked.kind !== "loading" && environments.length === 0 && (
+          {linked.kind === "error" && (
+            <div className="mt-1.5 flex items-center gap-2 px-3">
+              <p role="alert" className="min-w-0 flex-1 text-label text-danger">
+                {linked.message}
+              </p>
+              <Button type="button" variant="ghost" size="sm" onClick={retryLinked}>
+                Retry
+              </Button>
+            </div>
+          )}
+          {(linked.kind === "signed-out" ||
+            (linked.kind === "ready" && environments.length === 0)) && (
             <button
               type="button"
+              tabIndex={0}
               onClick={openSettings}
               className="mt-1.5 flex h-9 items-center gap-2 rounded-row px-3 text-left text-label text-fg-muted outline-none transition-colors duration-(--dur-hover) hover:bg-(--wash) hover:text-fg focus-visible:shadow-focus"
             >
@@ -218,11 +232,17 @@ export function MoveEnvironmentDialog({
                   Enter an absolute path, such as /home/you/repo or ~/repo.
                 </p>
               )}
+              {target !== LOCAL_TARGET && (
+                <p className="text-meta text-pretty text-fg-muted">
+                  Scuttle can’t start turns on {targetName} from here yet. The conversation waits
+                  there with its handoff until you move it back.
+                </p>
+              )}
             </div>
           )}
         </div>
 
-        <div className="flex items-center gap-2 border-t border-dialog-line py-3 pr-4 pl-5">
+        <div className="flex shrink-0 items-center gap-2 border-t border-dialog-line py-3 pr-4 pl-5">
           <div className="min-w-0 flex-1">
             {error !== null && <DialogAlert message={error} wrap />}
           </div>

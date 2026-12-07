@@ -21,8 +21,11 @@ const loadLinkedEnvironments = async (): Promise<LinkedEnvironments> => {
 };
 
 /** Lists the machines linked to the Scuttle Connect account each time `active` turns on. */
-export function useLinkedEnvironments(active: boolean): LinkedEnvironments {
+export function useLinkedEnvironments(
+  active: boolean,
+): readonly [LinkedEnvironments, retry: () => void] {
   const [state, setState] = useState<LinkedEnvironments>(LOADING);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     if (!active) return;
@@ -39,9 +42,14 @@ export function useLinkedEnvironments(active: boolean): LinkedEnvironments {
     return () => {
       current = false;
     };
-  }, [active]);
+  }, [active, attempt]);
 
-  return state;
+  const retry = () => {
+    setState(LOADING);
+    setAttempt((count) => count + 1);
+  };
+
+  return [state, retry];
 }
 
 export const linkedList = (state: LinkedEnvironments): ReadonlyArray<LinkedEnvironment> =>

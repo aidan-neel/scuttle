@@ -63,7 +63,7 @@ export function CreateAgentDialog({ open, onOpenChange }: CreateAgentDialogProps
   const [projectChoice, setProjectChoice] = useState<ProjectId | null>(null);
   const [runtimeChoice, setRuntime] = useState<ThreadRuntime>("local");
   const [environmentChoice, setEnvironmentChoice] = useState<EnvironmentBinding | null>();
-  const linked = useLinkedEnvironments(open);
+  const [linked] = useLinkedEnvironments(open);
   const [modelChoice, setModelChoice] = useState<ModelSelection | null>(null);
   const [addFolderOpen, setAddFolderOpen] = useState(false);
   const [phase, setPhase] = useState<CreatePhase>({ kind: "idle" });
@@ -209,6 +209,7 @@ export function CreateAgentDialog({ open, onOpenChange }: CreateAgentDialogProps
               onValueChange={setEnvironmentChoice}
               linked={linked}
               onOpenSettings={() => onOpenChange(false)}
+              side="top"
               className="max-w-60"
             />
           </DialogSettingRow>

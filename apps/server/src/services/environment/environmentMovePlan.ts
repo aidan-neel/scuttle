@@ -79,7 +79,7 @@ export const planEnvironmentMove = (input: {
     };
   }
 
-  const keepsWorktree = thread.runtime === "worktree" && toCwd === thread.worktreePath;
+  const keepsWorktree = thread.worktreePath !== undefined && toCwd === thread.worktreePath;
   return {
     kind: "move",
     from,

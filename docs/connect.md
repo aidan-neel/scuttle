@@ -149,3 +149,34 @@ it next to the pairing, and `scuttle unpair` stops and removes it before deletin
 the background until logout. Neither is needed while the service runs. Both probe
 `http://127.0.0.1:4310`; pass `--local-url` when `scuttle serve` runs on another port or address.
 While the service runs, it holds port 4310, so `scuttle serve` needs another `--port`.
+
+### Projects, bots, and threads on a linked machine
+
+A project, bot, or thread can be bound to a linked environment. `null` (the default) means
+**This machine**. `POST /api/projects`, `POST /api/agents`, and `POST /api/threads` accept an
+optional `environmentId`. A project on a linked machine takes an absolute path for that machine
+(`/home/you/repo`, `~/repo`, or `C:\repo`); Scuttle checks only its format, not this disk. A bot
+runs where its primary thread runs and defaults to its project's environment.
+
+Move a conversation to another machine with:
+
+| Route                                       | Body                                  |
+| ------------------------------------------- | ------------------------------------- |
+| `POST /api/threads/:id/handoff-environment` | `{ targetEnvironmentId, targetCwd? }` |
+| `POST /api/agents/:id/handoff-environment`  | `{ targetEnvironmentId, targetCwd? }` |
+
+`targetEnvironmentId` is a linked environment id, or `null` for This machine. The move writes a
+handoff summary of the conversation through the same session rollover that compaction uses,
+resets the provider session so the next turn opens with that handoff, binds the thread to the
+target and its folder, and records an **Environment handoff** event in the transcript. It
+returns the updated thread (and bot) plus the handoff. A move back to This machine needs a folder
+that exists here; without `targetCwd` it uses the thread's folder or the project folder.
+
+| Status | When                                                              |
+| ------ | ----------------------------------------------------------------- |
+| 400    | Unknown or unlinked environment, bad path, or no such folder here |
+| 404    | No such thread or bot                                             |
+| 409    | Same environment, or a turn is running                            |
+
+Scuttle can't run turns on a linked machine yet. Threads and bots bound to one refuse new turns
+with a message that asks you to move them back to This machine.

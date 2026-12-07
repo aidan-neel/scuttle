@@ -224,7 +224,7 @@ export const startPreparedTurn = (input: {
   readonly supersede?: SupersedeRun | undefined;
 }): ThreadTurn => {
   const { db, existing, turnInput } = input;
-  const blocked = remoteTurnBlockReason(existing);
+  const blocked = remoteTurnBlockReason(readThreadById(db, existing.id) ?? existing);
   if (blocked !== null) throw new Error(blocked);
   const nextSelection = turnInput.modelSelection ?? existing.modelSelection;
   const sessionSelection = readSessionModelSelection(db, existing) ?? existing.modelSelection;

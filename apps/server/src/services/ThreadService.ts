@@ -19,6 +19,8 @@ import { AttachmentService } from "./AttachmentService.ts";
 import * as CheckpointService from "./CheckpointService.ts";
 import { environmentResolver } from "./environment/EnvironmentDirectory.ts";
 import { listEnvironmentHandoffs } from "./environment/environmentHandoffStore.ts";
+import { localPlacementProblem } from "./environment/localPlacement.ts";
+import { remoteStartBlockReason } from "./environment/remoteTurnGuard.ts";
 import { makeEnvironmentMover } from "./environment/threadEnvironmentMove.ts";
 import * as EventBus from "./EventBus.ts";
 import * as GitService from "./GitService.ts";
@@ -67,6 +69,9 @@ import { makeThreadTurnSend } from "./threadTurnSend.ts";
 import type { ActiveRun, PendingApprovalResolver } from "./turnRunner.ts";
 import * as VisualizationStore from "./VisualizationStore.ts";
 import * as WorktreeService from "./WorktreeService.ts";
+
+const toServiceError = (error: { readonly message: string }) =>
+  new ThreadServiceError({ detail: error.message });
 
 export {
   type AskUserInput,
@@ -230,9 +235,14 @@ const make = Effect.gen(function* () {
     const environment =
       input.environmentId === undefined
         ? undefined
-        : yield* resolveEnvironment(input.environmentId).pipe(
-            Effect.mapError((error) => new ThreadServiceError({ detail: error.message })),
-          );
+        : yield* resolveEnvironment(input.environmentId).pipe(Effect.mapError(toServiceError));
+    const project = yield* projects.get(input.projectId).pipe(Effect.mapError(toServiceError));
+    const misplaced = localPlacementProblem(project, environment);
+    if (misplaced !== null) return yield* new ThreadServiceError({ detail: misplaced });
+    const blocked = remoteStartBlockReason(
+      environment === undefined ? (project.environment ?? null) : environment,
+    );
+    if (blocked !== null) return yield* new ThreadServiceError({ detail: blocked });
     return yield* createThreadAndStartTurn({
       db,
       eventBus,

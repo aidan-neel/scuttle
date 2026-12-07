@@ -21,7 +21,7 @@ import * as ServerConfig from "../config.ts";
 import * as Sqlite from "../persistence/Sqlite.ts";
 import { pruneAttachments } from "./AttachmentService.ts";
 import { makeAgentEnvironmentMove } from "./environment/agentEnvironmentMove.ts";
-import { agentPlacementProblem } from "./environment/agentPlacement.ts";
+import { localPlacementProblem } from "./environment/localPlacement.ts";
 import { environmentResolver } from "./environment/EnvironmentDirectory.ts";
 import * as EventBus from "./EventBus.ts";
 import * as GitForgeService from "./GitForgeService.ts";
@@ -338,7 +338,7 @@ export const makeAgentService = (options: AgentServiceOptions = DEFAULT_OPTIONS)
         : yield* projects
             .create({ path: input.path!, ...omitUndefined({ environmentId: input.environmentId }) })
             .pipe(Effect.mapError(toInvalidError));
-      const misplaced = agentPlacementProblem(project, environment);
+      const misplaced = localPlacementProblem(project, environment);
       if (misplaced !== null) return yield* toInvalidError({ message: misplaced });
       const created = yield* createAgentForProject({
         project,

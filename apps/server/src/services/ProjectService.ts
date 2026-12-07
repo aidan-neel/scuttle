@@ -166,9 +166,11 @@ const make = Effect.gen(function* () {
             now,
             now,
           ),
-      catch: () =>
+      catch: (error) =>
         new ProjectServiceError({
-          detail: `Another project already uses ${row.path}.`,
+          detail: String(error).includes("UNIQUE")
+            ? `Another project already uses ${row.path}.`
+            : `Could not save the project at ${row.path}: ${String(error)}`,
         }),
     });
 

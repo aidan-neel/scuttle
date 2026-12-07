@@ -173,6 +173,8 @@ export function AgentHeaderMenu({
   const triggerRef = useRef<HTMLButtonElement | null>(null);
   const [costOpen, setCostOpen] = useState(false);
   const [moveOpen, setMoveOpen] = useState(false);
+  const busy =
+    primaryThread.status.kind === "running" || primaryThread.status.kind === "needs-input";
   const cost = summarizeAgentCost({
     primaryThread,
     delegations,
@@ -206,9 +208,10 @@ export function AgentHeaderMenu({
             <span className="flex-1">Cost</span>
             <span className="pl-4 text-fg-muted tabular-nums">{cost.totalLabel}</span>
           </Menu.Item>
-          <Menu.Item onClick={() => setMoveOpen(true)} className={MENU_ITEM_CLASS}>
+          <Menu.Item disabled={busy} onClick={() => setMoveOpen(true)} className={MENU_ITEM_CLASS}>
             <Icon icon={ArrowLeftRightIcon} className="text-fg-muted" />
-            Move to environment…
+            <span className="flex-1">Move to environment…</span>
+            {busy && <span className="pl-4 text-fg-muted">Running</span>}
           </Menu.Item>
           <MenuSeparator />
           {entries.map((entry) =>

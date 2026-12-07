@@ -1,5 +1,9 @@
 import type { Database } from "bun:sqlite";
-import type { EnvironmentBinding, EnvironmentHandoff } from "@scuttle/contracts";
+import {
+  type EnvironmentBinding,
+  type EnvironmentHandoff,
+  EnvironmentHandoffId,
+} from "@scuttle/contracts";
 import { ThreadId, TurnId } from "@scuttle/shared/ids";
 import { readEnvironmentBinding } from "./environmentRows.ts";
 
@@ -18,7 +22,7 @@ interface HandoffRow {
 }
 
 const rowToHandoff = (row: HandoffRow): EnvironmentHandoff => ({
-  id: row.id,
+  id: EnvironmentHandoffId.make(row.id),
   threadId: ThreadId.make(row.thread_id),
   afterTurnId: row.after_turn_id === null ? null : TurnId.make(row.after_turn_id),
   from: readEnvironmentBinding({
@@ -69,7 +73,10 @@ export const insertEnvironmentHandoff = (
     readonly createdAt: string;
   },
 ): EnvironmentHandoff => {
-  const handoff: EnvironmentHandoff = { id: crypto.randomUUID(), ...input };
+  const handoff: EnvironmentHandoff = {
+    id: EnvironmentHandoffId.make(crypto.randomUUID()),
+    ...input,
+  };
   db.prepare(
     `INSERT INTO thread_environment_handoffs
        (id, thread_id, after_turn_id, from_environment_id, from_environment_name, to_environment_id,

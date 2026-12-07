@@ -35,6 +35,7 @@ import { threadNotices } from "@/components/thread/threadNotices.ts";
 import { ThreadTurnList } from "@/components/thread/ThreadTurnList.tsx";
 import { EnvironmentHandoffList } from "@/components/environment/EnvironmentHandoffCard.tsx";
 import { placeHandoffs } from "@/components/environment/handoffPlacement.ts";
+import { RemoteThreadNotice } from "@/components/environment/RemoteThreadNotice.tsx";
 import { VoiceNoticeStack } from "@/components/speech/VoiceNoticeStack.tsx";
 import { ComposerDock } from "@/components/thread/ComposerDock.tsx";
 import { visibleConversationTurns } from "@/components/thread/conversationTurns.ts";
@@ -378,6 +379,7 @@ export function AgentConversation({ agent, detail, onViewAgent, jump }: AgentCon
             onDismiss={status.location.onDismissSetupFailure}
           />
         )}
+        <RemoteThreadNotice subject={{ kind: "bot", agent, thread }} />
         <ThreadNotices
           notices={threadNotices({
             submitError,

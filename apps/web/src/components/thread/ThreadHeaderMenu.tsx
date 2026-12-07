@@ -19,6 +19,7 @@ export function ThreadHeaderMenu({ thread }: { readonly thread: Thread }) {
   const workerCount = useThreadWorkers(thread.id).length;
   const [workersOpen, setWorkersOpen] = useState(false);
   const [moveOpen, setMoveOpen] = useState(false);
+  const busy = thread.status.kind === "running" || thread.status.kind === "needs-input";
 
   return (
     <>
@@ -44,9 +45,10 @@ export function ThreadHeaderMenu({ thread }: { readonly thread: Thread }) {
               <span className="pl-4 text-fg-muted tabular-nums">{workerCount}</span>
             </Menu.Item>
           )}
-          <Menu.Item onClick={() => setMoveOpen(true)} className={MENU_ITEM_CLASS}>
+          <Menu.Item disabled={busy} onClick={() => setMoveOpen(true)} className={MENU_ITEM_CLASS}>
             <Icon icon={ArrowLeftRightIcon} className="text-fg-muted" />
-            Move to environment…
+            <span className="flex-1">Move to environment…</span>
+            {busy && <span className="pl-4 text-fg-muted">Running</span>}
           </Menu.Item>
         </MenuPopup>
       </Menu.Root>
