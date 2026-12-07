@@ -47,22 +47,30 @@ export interface ScheduledRun {
   readonly scenarioIndex: number;
   readonly arm: Arm;
   readonly position: 1 | 2;
+  /** 1-based pass over the scenario list. */
+  readonly repeat: number;
 }
 
-/** Raw first on even scenarios, Scuttle first on odd ones, so drift and rate limits favor neither. */
+/**
+ * One pass over every scenario per repeat. Raw goes first on even scenarios of odd repeats and the
+ * order flips on each repeat, so drift and rate limits favor neither arm.
+ */
 export const interleavedSchedule = (
   scenarios: ReadonlyArray<string>,
+  repeats = 1,
 ): ReadonlyArray<ScheduledRun> =>
-  scenarios.flatMap((scenario, scenarioIndex) => {
-    const rawFirst = scenarioIndex % 2 === 0;
-    const first: Arm = rawFirst ? "raw-claude" : "scuttle-claude";
-    const second: Arm = rawFirst ? "scuttle-claude" : "raw-claude";
+  Array.from({ length: repeats }, (_, index) => index + 1).flatMap((repeat) =>
+    scenarios.flatMap((scenario, scenarioIndex) => {
+      const rawFirst = (scenarioIndex + repeat - 1) % 2 === 0;
+      const first: Arm = rawFirst ? "raw-claude" : "scuttle-claude";
+      const second: Arm = rawFirst ? "scuttle-claude" : "raw-claude";
 
-    return [
-      { scenario, scenarioIndex, arm: first, position: 1 as const },
-      { scenario, scenarioIndex, arm: second, position: 2 as const },
-    ];
-  });
+      return [
+        { scenario, scenarioIndex, arm: first, position: 1 as const, repeat },
+        { scenario, scenarioIndex, arm: second, position: 2 as const, repeat },
+      ];
+    }),
+  );
 
 export interface SuiteOutcome {
   readonly passed: number;
@@ -175,6 +183,7 @@ export interface TaskResult {
   readonly arm: Arm;
   readonly scenarioIndex: number;
   readonly position: 1 | 2;
+  readonly repeat: number;
   readonly model: string;
   readonly startedAt: string;
   readonly sandboxFiles: ReadonlyArray<string>;
@@ -214,6 +223,11 @@ export const summarizeArm = (results: ReadonlyArray<TaskResult>) => {
     outputTokens: sum(t.map((x) => x.outputTokens)),
   };
   const costs = t.flatMap((x) => (x.costUsd === null ? [] : [x.costUsd]));
+  const apiCalls = sum(t.map((x) => x.assistantTurns + x.sideRequests));
+  const billedCalls = sum(
+    t.flatMap((x) => (x.costUsd === null ? [] : [x.assistantTurns + x.sideRequests])),
+  );
+  const promptTokens = tokens.inputTokens + tokens.cacheReadTokens + tokens.cacheCreationTokens;
 
   return {
     tasks: results.length,
@@ -237,6 +251,13 @@ export const summarizeArm = (results: ReadonlyArray<TaskResult>) => {
     costUsd: sum(costs),
     costKnown: costs.length,
     medianCostUsd: median(costs),
+    apiCalls,
+    promptTokensPerCall: apiCalls === 0 ? Number.NaN : promptTokens / apiCalls,
+    costPerCallUsd: billedCalls === 0 ? Number.NaN : sum(costs) / billedCalls,
+    wallPerLoopCallMs:
+      sum(t.map((x) => x.assistantTurns)) === 0
+        ? Number.NaN
+        : sum(t.map((x) => x.wallClockMs)) / sum(t.map((x) => x.assistantTurns)),
     estimatedCostUsd: sum(t.map((x) => x.estimatedCostUsd)),
     wallClockMs: sum(t.map((x) => x.wallClockMs)),
     medianWallClockMs: median(t.map((x) => x.wallClockMs)),
@@ -369,12 +390,14 @@ export const parseTaskResult = (raw: unknown): TaskResult => {
   const arm = getString(record, "arm", "task result");
   if (!isArm(arm)) throw new Error(`task result: unknown arm "${arm}"`);
   const position = getNumber(record, "position", "task result");
+  const repeat = record.repeat === undefined ? 1 : getNumber(record, "repeat", "task result");
 
   return {
     scenario: getString(record, "scenario", "task result"),
     arm,
     scenarioIndex: getNumber(record, "scenarioIndex", "task result"),
     position: position === 1 ? 1 : 2,
+    repeat,
     model: getString(record, "model", "task result"),
     startedAt: getString(record, "startedAt", "task result"),
     sandboxFiles: strings(record, "sandboxFiles", "task result"),

@@ -8,32 +8,47 @@ import {
 
 export interface Pair {
   readonly scenario: string;
+  readonly repeat: number;
   readonly raw: TaskResult;
   readonly scuttle: TaskResult;
 }
 
-/** Scenarios where both arms finished, in schedule order. */
+/** Scenario and repeat pairs where both arms finished, in schedule order. */
 export const pairResults = (
   scenarios: ReadonlyArray<string>,
   results: ReadonlyArray<TaskResult>,
+  repeats = 1,
 ): ReadonlyArray<Pair> =>
-  scenarios.flatMap((scenario) => {
-    const raw = results.find((r) => r.scenario === scenario && r.arm === "raw-claude");
-    const scuttle = results.find((r) => r.scenario === scenario && r.arm === "scuttle-claude");
-    return raw && scuttle ? [{ scenario, raw, scuttle }] : [];
-  });
+  Array.from({ length: repeats }, (_, index) => index + 1).flatMap((repeat) =>
+    scenarios.flatMap((scenario) => {
+      const find = (arm: TaskResult["arm"]) =>
+        results.find((r) => r.scenario === scenario && r.arm === arm && r.repeat === repeat);
+      const raw = find("raw-claude");
+      const scuttle = find("scuttle-claude");
+      return raw && scuttle ? [{ scenario, repeat, raw, scuttle }] : [];
+    }),
+  );
+
+const pairLabel = (pair: Pair) =>
+  pair.repeat === 1 ? pair.scenario : `${pair.scenario} (r${pair.repeat})`;
+
+const labeled = (pair: Pair, losses: ReadonlyArray<Loss>) =>
+  losses.map((loss) => ({ ...loss, scenario: pairLabel(pair) }));
 
 export const buildSummary = (pairs: ReadonlyArray<Pair>) => ({
   pairs: pairs.length,
   raw: summarizeArm(pairs.map((pair) => pair.raw)),
   scuttle: summarizeArm(pairs.map((pair) => pair.scuttle)),
-  losses: pairs.flatMap((pair) => scuttleLosses(pair.raw, pair.scuttle)),
+  losses: pairs.flatMap((pair) => labeled(pair, scuttleLosses(pair.raw, pair.scuttle))),
   wins: pairs.flatMap((pair) =>
-    scuttleLosses(pair.scuttle, pair.raw).map((win) => ({
-      ...win,
-      raw: win.scuttle,
-      scuttle: win.raw,
-    })),
+    labeled(
+      pair,
+      scuttleLosses(pair.scuttle, pair.raw).map((win) => ({
+        ...win,
+        raw: win.scuttle,
+        scuttle: win.raw,
+      })),
+    ),
   ),
 });
 
@@ -160,6 +175,18 @@ const aggregateRows = (raw: ArmSummary, scuttle: ArmSummary) => {
       delta(raw.medianCostUsd, scuttle.medianCostUsd, usd),
     ],
     [
+      "Prompt tokens per API call",
+      int(raw.promptTokensPerCall),
+      int(scuttle.promptTokensPerCall),
+      delta(raw.promptTokensPerCall, scuttle.promptTokensPerCall, int),
+    ],
+    [
+      "Cost per API call (CLI-reported)",
+      usd(raw.costPerCallUsd),
+      usd(scuttle.costPerCallUsd),
+      delta(raw.costPerCallUsd, scuttle.costPerCallUsd, usd),
+    ],
+    [
       "Wall clock (sum)",
       secs(raw.wallClockMs),
       secs(scuttle.wallClockMs),
@@ -170,6 +197,12 @@ const aggregateRows = (raw: ArmSummary, scuttle: ArmSummary) => {
       secs(raw.medianWallClockMs),
       secs(scuttle.medianWallClockMs),
       delta(raw.medianWallClockMs, scuttle.medianWallClockMs, secs),
+    ],
+    [
+      "Wall clock per agent-loop call",
+      secs(raw.wallPerLoopCallMs),
+      secs(scuttle.wallPerLoopCallMs),
+      delta(raw.wallPerLoopCallMs, scuttle.wallPerLoopCallMs, secs),
     ],
     [
       "Tool calls",
@@ -227,7 +260,7 @@ const perTaskRow = (pair: Pair) => {
   const [r, s] = [pair.raw.telemetry, pair.scuttle.telemetry];
   const order = pair.raw.position === 1 ? "raw→scuttle" : "scuttle→raw";
   return row([
-    pair.scenario,
+    pairLabel(pair),
     order,
     gradeCell(pair.raw),
     gradeCell(pair.scuttle),
@@ -265,7 +298,7 @@ export const renderMarkdown = (input: {
   const { raw, scuttle } = input.summary;
   const lines: string[] = [`# ${input.title}`, ""];
   for (const [key, value] of Object.entries(input.meta)) lines.push(`- **${key}:** ${value}`);
-  lines.push("", `## Aggregate (${input.summary.pairs} scenarios, both arms finished)`, "");
+  lines.push("", `## Aggregate (${input.summary.pairs} scenario runs, both arms finished)`, "");
   lines.push(head(["Metric", "Raw `claude -p`", "Scuttle", "Δ (Scuttle − raw)"]));
   for (const cells of aggregateRows(raw, scuttle)) lines.push(row(cells));
   lines.push("", "## Per task (raw / Scuttle)", "");

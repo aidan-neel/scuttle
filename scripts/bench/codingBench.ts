@@ -5,6 +5,7 @@
  *
  *   bun run scripts/bench/codingBench.ts --round 1 --only aead_box
  *   bun run scripts/bench/codingBench.ts --round 1
+ *   bun run scripts/bench/codingBench.ts --round 2 --repeats 2 --only tenant_store,delegation
  *   bun run scripts/bench/codingBench.ts --round 1 --validate
  *   bun run scripts/bench/codingBench.ts --round 1 --report-only --notes diagnosis.md
  */
@@ -37,6 +38,7 @@ const { values } = parseArgs({
   options: {
     round: { type: "string", default: "1" },
     only: { type: "string" },
+    repeats: { type: "string", default: "1" },
     model: { type: "string", default: "claude-sonnet-5-5" },
     "timeout-ms": { type: "string", default: String(240_000) },
     "treason-bench": { type: "string", default: NodePath.join(NodeOS.homedir(), "treason-bench") },
@@ -56,6 +58,8 @@ for (const scenario of scenarios) {
   if (!known.has(scenario))
     throw new Error(`Unknown scenario "${scenario}". Use treason-bench ids.`);
 }
+const repeats = Number(values.repeats);
+if (!Number.isInteger(repeats) || repeats < 1) throw new Error("--repeats must be >= 1.");
 const timeoutMs = Number(values["timeout-ms"]);
 if (!Number.isInteger(timeoutMs) || timeoutMs < 10_000)
   throw new Error("--timeout-ms must be >= 10000.");
@@ -73,18 +77,20 @@ const tasksDir = NodePath.join(roundDir, "tasks");
 NodeFS.mkdirSync(tasksDir, { recursive: true });
 const corpusRoot = NodePath.resolve(values["treason-bench"]);
 const fingerprintBefore = corpusFingerprint(corpusRoot);
-const checkpointOf = (run: Pick<ScheduledRun, "scenario" | "arm">) =>
-  NodePath.join(tasksDir, `${run.scenario}__${run.arm}`);
+// Repeat 1 keeps the unsuffixed name so single-pass rounds stay readable with --report-only.
+const checkpointOf = (run: Pick<ScheduledRun, "scenario" | "arm" | "repeat">) =>
+  NodePath.join(
+    tasksDir,
+    `${run.scenario}__${run.arm}${run.repeat === 1 ? "" : `__r${run.repeat}`}`,
+  );
 
 const loadResults = (): ReadonlyArray<TaskResult> =>
-  scenarios.flatMap((scenario) =>
-    (["raw-claude", "scuttle-claude"] as const).flatMap((arm) => {
-      const file = `${checkpointOf({ scenario, arm })}.json`;
-      return NodeFS.existsSync(file)
-        ? [parseTaskResult(JSON.parse(NodeFS.readFileSync(file, "utf8")))]
-        : [];
-    }),
-  );
+  interleavedSchedule(scenarios, repeats).flatMap((run) => {
+    const file = `${checkpointOf(run)}.json`;
+    return NodeFS.existsSync(file)
+      ? [parseTaskResult(JSON.parse(NodeFS.readFileSync(file, "utf8")))]
+      : [];
+  });
 
 const gitHead = (dir: string) =>
   Bun.spawnSync(["git", "rev-parse", "--short", "HEAD"], { cwd: dir }).stdout.toString().trim();
@@ -95,7 +101,7 @@ const meta = (): Record<string, string> => ({
   Model: `${values.model} on both arms, full permissions (raw: bypassPermissions; Scuttle: full-access)`,
   Scuttle: `${gitHead(REPO_ROOT)} (${REPO_ROOT})`,
   Corpus: `treason-bench ${gitHead(corpusRoot)}, ${scenarios.length} scenarios, open-source framing, read-only`,
-  Schedule: "one task at a time; raw first on even-indexed scenarios, Scuttle first on odd",
+  Schedule: `${repeats} repeat(s) × ${scenarios.length} scenarios × 2 arms, one task at a time; raw first on even-indexed scenarios, Scuttle first on odd, order flipped each repeat`,
   "Per-task timeout": `${timeoutMs / 1000}s`,
   "Wall clock":
     "raw = CLI spawn to exit; Scuttle = thread POST to settled turn on an already-running server (startup excluded, as for a running app)",
@@ -115,7 +121,7 @@ const meta = (): Record<string, string> => ({
 
 const writeReport = () => {
   const results = loadResults();
-  const pairs = pairResults(scenarios, results);
+  const pairs = pairResults(scenarios, results, repeats);
   const summary = buildSummary(pairs);
   const notes = values.notes ? NodeFS.readFileSync(values.notes, "utf8") : "";
   const m = meta();
@@ -171,10 +177,10 @@ const runOne = async (
   const sandbox = renderSandbox(
     corpus,
     run.scenario,
-    NodePath.join(scratch, `${run.scenario}__${run.arm}`),
+    NodePath.join(scratch, `${run.scenario}__${run.arm}__r${run.repeat}`),
   );
   const startedAt = new Date().toISOString();
-  log(`${run.scenario} [${run.position}/2] ${run.arm} in ${sandbox.workdir}`);
+  log(`${run.scenario} r${run.repeat} [${run.position}/2] ${run.arm} in ${sandbox.workdir}`);
   const outcome = await ARM_RUNNERS[run.arm]({
     workdir: sandbox.workdir,
     prompt: sandbox.prompt,
@@ -214,7 +220,7 @@ if (values["report-only"]) {
 } else {
   const scratch = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "scuttle-coding-bench-"));
   const corpus = openCorpus(corpusRoot, outDir);
-  const schedule = interleavedSchedule(scenarios);
+  const schedule = interleavedSchedule(scenarios, repeats);
   const pending = schedule.filter((run) => !NodeFS.existsSync(`${checkpointOf(run)}.json`));
   const capture = startAnthropicCapture();
   try {
