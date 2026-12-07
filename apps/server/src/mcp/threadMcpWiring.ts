@@ -1,0 +1,124 @@
+import * as Ids from "@scuttle/shared/ids";
+import * as Effect from "effect/Effect";
+import { CloudSyncService } from "../cloud/CloudSyncService.ts";
+import * as Sqlite from "../persistence/Sqlite.ts";
+import { formatThreadLink } from "../services/agent/agentLinks.ts";
+import { listQuestionsByDelegationId } from "../services/agent/agentWorkStore.ts";
+import * as EventBus from "../services/EventBus.ts";
+import * as GitService from "../services/GitService.ts";
+import * as ProjectService from "../services/ProjectService.ts";
+import * as ThreadService from "../services/ThreadService.ts";
+import * as ThreadTriage from "../services/threadTriage.ts";
+import { readTurnFinalReport } from "../services/turnQueries.ts";
+import {
+  describeThreadOwner,
+  findDel,
+  linkedIssueRef,
+  withTaskIdentity,
+} from "./delegationRows.ts";
+import { dispatchEnvironmentMcpTool, ENVIRONMENT_MCP_TOOL_NAMES } from "./environmentMcpTools.ts";
+import type { McpExtension } from "./mcpExtensions.ts";
+import type { ScuttleMcpDeps } from "./ScuttleMcpServer.ts";
+import type { ThreadOrchestrationDeps } from "./threadOrchestrationHandlers.ts";
+import {
+  dispatchThreadOrchestrationMcpTool,
+  THREAD_ORCHESTRATION_MCP_TOOL_NAMES,
+} from "./threadOrchestrationMcpTools.ts";
+import { buildThreadReadTurns } from "./threadReadView.ts";
+import {
+  dispatchThreadTriageMcpTool,
+  THREAD_TRIAGE_MCP_TOOL_NAMES,
+} from "./threadTriageMcpTools.ts";
+
+const run = Effect.runPromise;
+
+export const buildThreadMcpWiring = Effect.gen(function* () {
+  const [{ db }, eventBus, threadSvc, triage, projects, git, cloud] = yield* Effect.all([
+    Sqlite.SqliteDatabase,
+    EventBus.EventBus,
+    ThreadService.ThreadService,
+    ThreadTriage.ThreadTriage,
+    ProjectService.ProjectService,
+    GitService.GitService,
+    CloudSyncService,
+  ]);
+
+  const orchestration: ThreadOrchestrationDeps = {
+    db,
+    threads: threadSvc,
+    projects,
+    subscribe: eventBus.subscribe,
+    currentBranch: (path) => run(git.currentBranch(path)),
+  };
+
+  const extensions: ReadonlyArray<McpExtension> = [
+    [
+      THREAD_ORCHESTRATION_MCP_TOOL_NAMES,
+      (name, args, session) =>
+        dispatchThreadOrchestrationMcpTool(name, args, session, orchestration),
+    ],
+    [
+      THREAD_TRIAGE_MCP_TOOL_NAMES,
+      (name, args, session) => dispatchThreadTriageMcpTool(name, args, session, triage),
+    ],
+    [
+      ENVIRONMENT_MCP_TOOL_NAMES,
+      (name, args, session) =>
+        dispatchEnvironmentMcpTool(name, args, session, {
+          listEnvironments: () => run(cloud.listEnvironments()),
+          moveThread: (threadId, input) => run(threadSvc.moveEnvironment(threadId, input)),
+        }),
+    ],
+  ];
+
+  const handlers = {
+    listThreads: async (session, input) => {
+      const allThreads = await run(threadSvc.list());
+      const projectId = input.allProjects ? null : (input.projectId ?? session.projectId);
+      const threads = projectId
+        ? allThreads.filter((thread) => thread.projectId === projectId)
+        : allThreads;
+      return {
+        projectId,
+        threads: threads.slice(0, input.limit ?? 20).map((thread) => {
+          const named = withTaskIdentity(db, thread);
+          return {
+            ...named,
+            ...describeThreadOwner(db, thread.id),
+            link: formatThreadLink(named.key ?? named.title, thread.id),
+          };
+        }),
+      };
+    },
+    readThread: async (_session, input) => {
+      const detail = await run(threadSvc.getDetail(Ids.ThreadId.make(input.threadId)));
+      const delegation = findDel(db, undefined, detail.thread.id);
+      const issue = linkedIssueRef(db, delegation?.agent_id, delegation?.issue_id);
+
+      return {
+        threadId: detail.thread.id,
+        title: delegation?.title ?? detail.thread.title,
+        status: detail.thread.status.kind,
+        ...(delegation
+          ? {
+              delegation: {
+                delegationId: delegation.id,
+                key: delegation.key,
+                status: delegation.status,
+                ...(issue ? { issue } : {}),
+              },
+            }
+          : {}),
+        turns: buildThreadReadTurns({
+          turns: detail.turns.slice(-(input.turnLimit ?? (input.compact ? 3 : 10))),
+          questions: delegation ? listQuestionsByDelegationId(db, delegation.id) : [],
+          compact: input.compact === true,
+          includeActivities: input.includeActivities ?? "none",
+          finalReport: (turnId) => readTurnFinalReport(db, turnId),
+        }),
+      };
+    },
+  } satisfies Pick<ScuttleMcpDeps, "listThreads" | "readThread">;
+
+  return { extensions, handlers };
+});

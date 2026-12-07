@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import * as Schema from "effect/Schema";
 import { SCUTTLE_MCP_TOOL_NAMES, SCUTTLE_MCP_TOOLS } from "../../src/mcp/mcpToolDefs.ts";
+import { listSessionTools } from "../../src/mcp/sessionTools.ts";
 import {
   isAskModeAllowedScuttleTool,
   describeScuttleToolApproval,
@@ -159,6 +160,26 @@ describe("session-scoped Scuttle MCP tools", () => {
           return [dispatched, dispatched];
         }),
       );
+    }));
+
+  it("defers the secret, MCP server and HTML preview tools but keeps them searchable", () =>
+    withHarness(async ({ callTool }) => {
+      const names = [
+        "scuttle_request_secret",
+        "scuttle_mcp_servers_read",
+        "scuttle_mcp_server_update",
+        "scuttle_html_preview",
+      ];
+      const search = await callTool(1, "scuttle_tool_search", {
+        query: `select:${names.join(",")}`,
+      });
+      const found = Schema.decodeUnknownSync(SearchResult)(search.structuredContent).tools;
+      expect(found.map((tool) => tool.name)).toEqual(names);
+
+      for (const claims of [{}, { agentId: "agent-1" }, { delegationId: "d-1" }]) {
+        const preloaded = listSessionTools(SCUTTLE_MCP_TOOLS, claims).map((tool) => tool.name);
+        expect(preloaded.filter((name) => names.includes(name))).toEqual([]);
+      }
     }));
 
   it("keeps every catalog tool reachable", () => {

@@ -4,36 +4,21 @@ import * as Ids from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import { omitUndefined } from "@scuttle/shared/object";
-import { CloudSyncService } from "../cloud/CloudSyncService.ts";
 import * as Sqlite from "../persistence/Sqlite.ts";
 import { appendAssistantAttachment } from "../services/assistantAttachments.ts";
 import * as AgentService from "../services/AgentService.ts";
-import { formatThreadLink } from "../services/agent/agentLinks.ts";
 import { readAgentById } from "../services/agent/agentStore.ts";
-import {
-  listQuestionsByDelegationId,
-  readAgentIdForThread,
-} from "../services/agent/agentWorkStore.ts";
+import { readAgentIdForThread } from "../services/agent/agentWorkStore.ts";
 import { readCallerProviderKind } from "../services/antigravityOrchestration.ts";
 import * as AttachmentService from "../services/AttachmentService.ts";
-import * as HtmlPreviewService from "../services/browser/htmlPreview.ts";
 import * as DesignCanvasService from "../services/DesignCanvasService.ts";
 import * as EventBus from "../services/EventBus.ts";
-import * as GitForgeService from "../services/GitForgeService.ts";
-import * as GitService from "../services/GitService.ts";
-import * as ExternalMcpService from "../services/ExternalMcpService.ts";
 import * as ModelPerformanceService from "../services/ModelPerformanceService.ts";
 import * as PreviewService from "../services/PreviewService.ts";
-import * as ProjectService from "../services/ProjectService.ts";
 import * as ProviderService from "../services/ProviderService.ts";
-import * as PrWatchService from "../services/PrWatchService.ts";
-import * as ScheduledTaskService from "../services/ScheduledTaskService.ts";
-import * as SecretRequestService from "../services/secrets/SecretRequestService.ts";
 import * as ThreadService from "../services/ThreadService.ts";
-import * as ThreadTriage from "../services/threadTriage.ts";
 import * as ThreadWorktreeService from "../services/ThreadWorktreeService.ts";
 import { readThreadById } from "../services/threadStore.ts";
-import { readTurnFinalReport } from "../services/turnQueries.ts";
 import * as VisualizationStore from "../services/VisualizationStore.ts";
 import * as WorktreeService from "../services/WorktreeService.ts";
 import { isOwnedWorktree, threadsUsingWorktree } from "../services/worktree/worktreeSettings.ts";
@@ -48,43 +33,22 @@ import { DELEGATION_MCP_TOOL_NAMES, dispatchDelegationMcpTool } from "./delegati
 import {
   describeThreadOwner,
   findDel,
-  linkedIssueRef,
   listDelegatedWorktrees,
   withTaskIdentity,
 } from "./delegationRows.ts";
 import { mapProviderKindLabel } from "./designCommentTools.ts";
 import { DESIGN_MCP_TOOL_NAMES, dispatchDesignMcpTool } from "./designMcpTools.ts";
-import { dispatchExternalMcpMcpTool, EXTERNAL_MCP_MCP_TOOL_NAMES } from "./externalMcpMcpTools.ts";
-import { dispatchHtmlPreviewMcpTool, HTML_PREVIEW_MCP_TOOL_NAMES } from "./htmlPreviewMcpTools.ts";
 import { describeRoleModels } from "./delegationModels.ts";
-import { dispatchEnvironmentMcpTool, ENVIRONMENT_MCP_TOOL_NAMES } from "./environmentMcpTools.ts";
 import type { McpSessionContext } from "./McpSessionRegistry.ts";
+import { type McpExtension, readRunningTurn } from "./mcpExtensions.ts";
+import { buildAutomationMcpExtensions } from "./automationMcpWiring.ts";
+import { buildThreadMcpWiring } from "./threadMcpWiring.ts";
 import { dispatchMediaMcpTool, MEDIA_MCP_TOOL_NAMES } from "./mediaMcpTools.ts";
 import { dispatchPeerMcpTool, PEER_MCP_TOOL_NAMES } from "./peerMcpTools.ts";
 import { dispatchPreviewMcpTool, PREVIEW_MCP_TOOL_NAMES } from "./previewMcpTools.ts";
-import { dispatchPrWatchMcpTool, PR_WATCH_MCP_TOOLS } from "./prWatchMcpTools.ts";
-import { dispatchPullRequestMcpTool, PULL_REQUEST_MCP_TOOL_NAMES } from "./pullRequestMcpTools.ts";
-import { dispatchScheduleMcpTool, SCHEDULE_MCP_TOOL_NAMES } from "./scheduleMcpTools.ts";
 import { dispatchScratchpadMcpTool, SCRATCHPAD_MCP_TOOL_NAMES } from "./scratchpadMcpTools.ts";
 import type { ScuttleMcpDeps } from "./ScuttleMcpServer.ts";
-import {
-  dispatchThreadOrchestrationMcpTool,
-  THREAD_ORCHESTRATION_MCP_TOOL_NAMES,
-} from "./threadOrchestrationMcpTools.ts";
-import type { ThreadOrchestrationDeps } from "./threadOrchestrationHandlers.ts";
-import { dispatchSecretMcpTool, SECRET_MCP_TOOL_NAMES } from "./secretMcpTools.ts";
-import { buildThreadReadTurns } from "./threadReadView.ts";
-import {
-  dispatchThreadTriageMcpTool,
-  THREAD_TRIAGE_MCP_TOOL_NAMES,
-} from "./threadTriageMcpTools.ts";
 import { dispatchWorktreeMcpTool, WORKTREE_MCP_TOOL_NAMES } from "./worktreeMcpTools.ts";
-
-type ExtensionDispatch = (
-  name: string,
-  args: Record<string, unknown>,
-  session: McpSessionContext,
-) => Promise<unknown>;
 
 const resolveDesignActorLabel = (db: Database, session: McpSessionContext): string | undefined => {
   const agentId = session.agentId ?? readAgentIdForThread(db, session.threadId) ?? undefined;
@@ -123,20 +87,10 @@ export const buildScuttleMcpDeps = Effect.gen(function* () {
     threadSvc,
     agentSvc,
     previewSvc,
-    prWatchSvc,
-    scheduleSvc,
     designSvc,
     worktrees,
     threadWorktrees,
     attachments,
-    gitForge,
-    triage,
-    projects,
-    git,
-    cloud,
-    secrets,
-    externalMcp,
-    htmlPreviews,
   ] = yield* Effect.all([
     Sqlite.SqliteDatabase,
     EventBus.EventBus,
@@ -145,31 +99,16 @@ export const buildScuttleMcpDeps = Effect.gen(function* () {
     ThreadService.ThreadService,
     AgentService.AgentService,
     PreviewService.PreviewService,
-    PrWatchService.PrWatchService,
-    ScheduledTaskService.ScheduledTaskService,
     DesignCanvasService.DesignCanvasService,
     WorktreeService.WorktreeService,
     ThreadWorktreeService.ThreadWorktreeService,
     AttachmentService.AttachmentService,
-    GitForgeService.GitForgeService,
-    ThreadTriage.ThreadTriage,
-    ProjectService.ProjectService,
-    GitService.GitService,
-    CloudSyncService,
-    SecretRequestService.SecretRequestService,
-    ExternalMcpService.ExternalMcpService,
-    HtmlPreviewService.HtmlPreviewService,
   ]);
-
-  const runningTurn = (threadId: string) =>
-    db
-      .query<{ id: string }, [string]>(
-        "SELECT id FROM turns WHERE thread_id = ? AND status = 'running' ORDER BY seq DESC LIMIT 1",
-      )
-      .get(threadId);
+  const threadWiring = yield* buildThreadMcpWiring;
+  const automationExtensions = yield* buildAutomationMcpExtensions;
 
   const attachToRunningTurn = async (threadId: string, attachment: C.AssistantAttachment) => {
-    const running = runningTurn(threadId);
+    const running = readRunningTurn(db, threadId);
     if (!running) return false;
     appendAssistantAttachment(db, running.id, attachment);
     // The thread detail includes text still buffered in memory, which the turn row lacks.
@@ -185,7 +124,7 @@ export const buildScuttleMcpDeps = Effect.gen(function* () {
     vizId?: string,
     title?: string,
   ) => {
-    const turn = vizId ? null : runningTurn(threadId);
+    const turn = vizId ? null : readRunningTurn(db, threadId);
     return VisualizationStore.upsertVisualization(
       db,
       {
@@ -215,15 +154,9 @@ export const buildScuttleMcpDeps = Effect.gen(function* () {
     worktrees,
   });
 
-  const orchestration: ThreadOrchestrationDeps = {
-    db,
-    threads: threadSvc,
-    projects,
-    subscribe: eventBus.subscribe,
-    currentBranch: (path) => run(git.currentBranch(path)),
-  };
-
-  const extensions: ReadonlyArray<readonly [ReadonlyArray<string>, ExtensionDispatch]> = [
+  const extensions: ReadonlyArray<McpExtension> = [
+    ...threadWiring.extensions,
+    ...automationExtensions,
     [
       MEDIA_MCP_TOOL_NAMES,
       (name, args, session) =>
@@ -238,50 +171,12 @@ export const buildScuttleMcpDeps = Effect.gen(function* () {
         }),
     ],
     [
-      THREAD_ORCHESTRATION_MCP_TOOL_NAMES,
-      (name, args, session) =>
-        dispatchThreadOrchestrationMcpTool(name, args, session, orchestration),
-    ],
-    [
-      THREAD_TRIAGE_MCP_TOOL_NAMES,
-      (name, args, session) => dispatchThreadTriageMcpTool(name, args, session, triage),
-    ],
-    [
-      ENVIRONMENT_MCP_TOOL_NAMES,
-      (name, args, session) =>
-        dispatchEnvironmentMcpTool(name, args, session, {
-          listEnvironments: () => run(cloud.listEnvironments()),
-          moveThread: (threadId, input) => run(threadSvc.moveEnvironment(threadId, input)),
-        }),
-    ],
-    [
       PEER_MCP_TOOL_NAMES,
       (name, args, session) => dispatchPeerMcpTool(name, args, session, { db, agents: agentSvc }),
     ],
     [
       PREVIEW_MCP_TOOL_NAMES,
       (name, args, session) => dispatchPreviewMcpTool(name, args, session, previewSvc),
-    ],
-    [
-      PR_WATCH_MCP_TOOLS.map((tool) => tool.name),
-      (name, args, session) =>
-        dispatchPrWatchMcpTool(name, args, session, prWatchSvc, makeAntigravityGuard(db, session)),
-    ],
-    [
-      PULL_REQUEST_MCP_TOOL_NAMES,
-      (name, args, session) =>
-        dispatchPullRequestMcpTool(name, args, session, { prs: prWatchSvc, forge: gitForge }),
-    ],
-    [
-      SCHEDULE_MCP_TOOL_NAMES,
-      (name, args, session) =>
-        dispatchScheduleMcpTool(
-          name,
-          args,
-          session,
-          scheduleSvc,
-          makeAntigravityGuard(db, session),
-        ),
     ],
     [
       DELEGATION_MCP_TOOL_NAMES,
@@ -358,26 +253,6 @@ export const buildScuttleMcpDeps = Effect.gen(function* () {
           resolveActorLabel: (caller) => resolveDesignActorLabel(db, caller),
         }),
     ],
-    [
-      SECRET_MCP_TOOL_NAMES,
-      (name, args, session) =>
-        dispatchSecretMcpTool(name, args, session, {
-          secrets,
-          runningTurnId: (threadId) => runningTurn(threadId)?.id,
-        }),
-    ],
-    [
-      EXTERNAL_MCP_MCP_TOOL_NAMES,
-      (name, args, session) =>
-        dispatchExternalMcpMcpTool(name, args, session, {
-          servers: externalMcp,
-          consumeSecret: (ref, projectId) => run(secrets.consume({ ref, projectId })),
-        }),
-    ],
-    [
-      HTML_PREVIEW_MCP_TOOL_NAMES,
-      (name, args) => dispatchHtmlPreviewMcpTool(name, args, htmlPreviews),
-    ],
   ];
   const extensionByTool = new Map(
     extensions.flatMap(([names, dispatch]) => names.map((name) => [name, dispatch] as const)),
@@ -453,52 +328,7 @@ export const buildScuttleMcpDeps = Effect.gen(function* () {
       );
       return { delegationId: cancelled.id, status: cancelled.status };
     },
-    listThreads: async (session, input) => {
-      const allThreads = await run(threadSvc.list());
-      const projectId = input.allProjects ? null : (input.projectId ?? session.projectId);
-      const threads = projectId
-        ? allThreads.filter((thread) => thread.projectId === projectId)
-        : allThreads;
-      return {
-        projectId,
-        threads: threads.slice(0, input.limit ?? 20).map((thread) => {
-          const named = withTaskIdentity(db, thread);
-          return {
-            ...named,
-            ...describeThreadOwner(db, thread.id),
-            link: formatThreadLink(named.key ?? named.title, thread.id),
-          };
-        }),
-      };
-    },
-    readThread: async (_session, input) => {
-      const detail = await run(threadSvc.getDetail(Ids.ThreadId.make(input.threadId)));
-      const delegation = findDel(db, undefined, detail.thread.id);
-      const issue = linkedIssueRef(db, delegation?.agent_id, delegation?.issue_id);
-
-      return {
-        threadId: detail.thread.id,
-        title: delegation?.title ?? detail.thread.title,
-        status: detail.thread.status.kind,
-        ...(delegation
-          ? {
-              delegation: {
-                delegationId: delegation.id,
-                key: delegation.key,
-                status: delegation.status,
-                ...(issue ? { issue } : {}),
-              },
-            }
-          : {}),
-        turns: buildThreadReadTurns({
-          turns: detail.turns.slice(-(input.turnLimit ?? (input.compact ? 3 : 10))),
-          questions: delegation ? listQuestionsByDelegationId(db, delegation.id) : [],
-          compact: input.compact === true,
-          includeActivities: input.includeActivities ?? "none",
-          finalReport: (turnId) => readTurnFinalReport(db, turnId),
-        }),
-      };
-    },
+    ...threadWiring.handlers,
     askUser: (session, input) => run(threadSvc.askUser(Ids.ThreadId.make(session.threadId), input)),
     dispatchExtension: async (name, args, session) => {
       const dispatch = extensionByTool.get(name);
