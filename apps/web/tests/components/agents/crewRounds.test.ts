@@ -6,7 +6,6 @@ import { workerPhrase } from "../../../src/components/agents/CrewRowWorkers.tsx"
 import {
   crewVerb,
   groupCrewRounds,
-  leadSpotFor,
   tailRoundKey,
   namedWorkers,
   receiptText,
@@ -17,13 +16,7 @@ import { makeDelegation } from "../../support/workspaceFixtures.ts";
 const at = (minute: number, second = 0) =>
   `2026-12-06T10:${String(minute).padStart(2, "0")}:${String(second).padStart(2, "0")}.000Z`;
 
-const turn = (id: string, minute: number, status: "running" | "completed" = "completed") => ({
-  id: TurnId.make(id),
-  startedAt: at(minute),
-  assistantMessage: id === "silent" ? "" : `Reply ${id}`,
-  status,
-  activities: [],
-});
+const turn = (id: string, minute: number) => ({ id: TurnId.make(id), startedAt: at(minute) });
 
 const worker = (
   id: string,
@@ -99,36 +92,6 @@ describe("tailRoundKey", () => {
     const rounds = groupCrewRounds(turns, [worker("w1", 0, "completed", 5)]);
 
     expect(tailRoundKey(rounds, "wake")).toBeUndefined();
-  });
-});
-
-describe("leadSpotFor", () => {
-  test("puts the face beside Working for while the newest turn has no words yet", () => {
-    const turns = [turn("a", 0), turn("silent", 1, "running")];
-
-    expect(leadSpotFor(turns)).toEqual({ kind: "work", turnId: "silent" });
-  });
-
-  test("moves the face to the reply once the running turn has words", () => {
-    expect(leadSpotFor([turn("a", 0), turn("b", 1, "running")])).toEqual({
-      kind: "reply",
-      turnId: "b",
-    });
-  });
-
-  test("keeps the face on the last reply when a settled turn has no words", () => {
-    expect(leadSpotFor([turn("a", 0), turn("silent", 1)])).toEqual({
-      kind: "reply",
-      turnId: "a",
-    });
-  });
-
-  test("shows no face on a settled Worked for row before the Lead has said anything", () => {
-    expect(leadSpotFor([turn("silent", 0)])).toEqual({ kind: "none" });
-  });
-
-  test("has no spot before the first turn", () => {
-    expect(leadSpotFor([])).toEqual({ kind: "none" });
   });
 });
 

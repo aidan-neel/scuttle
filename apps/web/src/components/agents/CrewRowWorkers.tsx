@@ -42,7 +42,7 @@ export const workerPhrase = (
   return { text: activityPresence(live).phrase, tone: "faint" };
 };
 
-/** The same 1px optical drop as the Lead's face: see `LeadMark`. */
+/** The same 1px optical drop as the Lead's face: see `LEAD_FACE_SPOT`. */
 export const FACE_ON_TEXT = "translate-y-px";
 
 const PHRASE_TONE: Record<WorkerPhrase["tone"], string> = {

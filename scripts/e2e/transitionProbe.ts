@@ -29,10 +29,9 @@ export const TRACKS: ReadonlyArray<Track> = [
   { name: "reply", selector: "article[data-turn-id] .response-prose" },
   { name: "reply line", selector: "article[data-turn-id] .response-prose > *" },
   { name: "prompt bubble", selector: "[data-user-bubble]" },
-  { name: "Lead avatar", selector: "[data-bot-gutter]" },
+  { name: "Lead avatar", selector: "[data-lead-slot]" },
   { name: "work row", selector: "[data-work-row]" },
   { name: "Lead permission card", selector: "[data-permission-card]" },
-  { name: "inline avatar", selector: '[class*="54.5rem]/transcript:block"]' },
   { name: "turn error", selector: TRACK_SELECTOR.turnError, text: true },
   { name: "checkpoint pill", selector: 'article span[title^="Checkpoint #"]', text: true },
   { name: "answer receipt", selector: '[aria-label="Answered question"]' },
@@ -175,10 +174,9 @@ export interface TransitionReport {
   readonly seen: ReadonlyArray<string>;
 }
 
-const FACE_TRACKS = new Set(["Lead avatar", "inline avatar"]);
+const FACE_TRACKS = new Set(["Lead avatar"]);
 const REVEAL_TRACKS = [
   "Lead avatar",
-  "inline avatar",
   "work row",
   "Lead permission card",
   "answer receipt",

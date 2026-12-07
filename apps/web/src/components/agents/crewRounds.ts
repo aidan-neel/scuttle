@@ -1,5 +1,4 @@
 import type { AgentDelegation, ThreadTurn } from "@scuttle/contracts";
-import { workRowLive } from "@/components/thread/WorkProgress.tsx";
 import { isDelegationActive } from "@/lib/agentStatus.ts";
 import { formatLiveElapsed, joinNames } from "@/lib/livePresence.ts";
 import { groupDelegationsByTurn, parseMs } from "./crewModel.ts";
@@ -70,30 +69,11 @@ export const groupCrewRounds = (
   return out;
 };
 
-export type LeadSpot =
-  | { readonly kind: "work"; readonly turnId: string }
-  | { readonly kind: "reply"; readonly turnId: string }
-  | { readonly kind: "none" };
-
-type SpotTurn = Pick<ThreadTurn, "id" | "assistantMessage" | "status" | "activities">;
-
 /**
- * Where the Lead's one face sits: beside the newest turn's centred "Working for" while that row is
- * the live edge, else beside the first line of the Lead's latest words. A crew row or a turn that
- * settled without words never carries it, so before the Lead has said anything there is no face.
- */
-/**
- * How long a turn's "Working for" row must stay the live edge before the face leaves the Lead's
- * last words for it, so a reply that starts within a second never sends the face over and back.
+ * How long the crew row keeps reading Waiting on after the Lead's own turn takes the live edge, so
+ * a reply that starts within a second never flips the row over and back.
  */
 export const LEAD_WORK_HOLD_MS = 1_200;
-
-export const leadSpotFor = (turns: ReadonlyArray<SpotTurn>): LeadSpot => {
-  const last = turns.at(-1);
-  if (last?.status === "running" && workRowLive(last)) return { kind: "work", turnId: last.id };
-  const replied = turns.findLast((turn) => turn.assistantMessage.trim().length > 0);
-  return replied === undefined ? { kind: "none" } : { kind: "reply", turnId: replied.id };
-};
 
 const NAMED_MAX = 3;
 

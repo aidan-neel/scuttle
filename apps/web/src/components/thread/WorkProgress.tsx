@@ -186,9 +186,11 @@ export function WorkProgress({
 
   return (
     <div data-work-row={phase.kind}>
-      <div className="flex h-7 items-center justify-center">
-        <div data-work-head="" className="relative flex min-w-0 items-center">
-          {marked && <LeadMark face={lead} />}
+      <div className="relative flex h-7 items-center justify-center">
+        <AnimatePresence initial={false}>
+          {marked && <LeadMark key="lead" turnId={turn.id} face={lead} />}
+        </AnimatePresence>
+        <div data-work-head="" className="flex min-w-0 items-center">
           <button
             type="button"
             tabIndex={0}

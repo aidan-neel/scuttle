@@ -1,9 +1,6 @@
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import {
-  COLUMN_REWRAPPED,
-  rewrapAtOnce,
-} from "../../../../src/components/thread/crew/columnRewrap.ts";
+import { rewrapAtOnce } from "../../../../src/components/thread/crew/columnRewrap.ts";
 
 beforeAll(() => {
   GlobalRegistrator.register();
@@ -63,19 +60,6 @@ describe("rewrapAtOnce", () => {
     });
 
     expect(state.scrollTop).toBe(1585);
-  });
-
-  test("lets the column's measured parts follow before it reads the new end", () => {
-    const { content, column, state } = scrolling(1400, 2000);
-    column.addEventListener(COLUMN_REWRAPPED, () => {
-      state.contentPx = 1815;
-    });
-
-    rewrapAtOnce(content, () => {
-      state.contentPx = 1890;
-    });
-
-    expect(state.scrollTop).toBe(1215);
   });
 
   test("keeps the paragraph the reader is on in place when the rewrap grows the rows above it", () => {

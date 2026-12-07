@@ -2,10 +2,10 @@ import {
   ALIGN_HELPER,
   centreOffset,
   FACE_MOTION,
+  LEAD_ROW_ALIGN,
   LEAD_SLOTS,
+  LEAD_SPOT,
   LIVE_CLOCKS,
-  leadAlign,
-  leadGap,
   namesInInputBlue,
   OVERLAPS,
   WORK_ROW_STYLE,
@@ -22,13 +22,11 @@ const CREW_ROW = "[data-crew-row]";
 const CREW_HEADER = `${CREW_ROW} :is(button[aria-expanded], p)`;
 const SHOW_RAIL = 'button[aria-label="Show live crew rail"]';
 const HIDE_RAIL = 'button[aria-label="Close live crew rail"]';
-/** The first paragraph of the reply that holds the Lead's slot. */
-const REPLY_BESIDE_SLOT = ".relative:has(> [data-lead-slot]) .response-prose > :first-child";
 /** The face's painted centre may sit this far from the capitals' midline. */
 const ALIGN_TOLERANCE_PX = 1;
-/** `mr-1.5` between the Lead's face and the centred Working for text. */
-const LEAD_GAP_PX = 6;
-const LEAD_ANYWHERE = "[data-reading-column] :is([data-lead-slot], [data-lead-inline])";
+/** `-left-9`: the Lead's face sits in the gutter, 36px left of the reading column. */
+const GUTTER_X_PX = -36;
+const CREW_LEAD_FACE = `${CREW_ROW} [data-lead-slot]`;
 
 interface Lead {
   readonly agentId: string;
@@ -43,23 +41,11 @@ const align = async (ctx: ScenarioContext, expression: string, what: string) => 
   return measured === null ? null : (asRecord(measured, what) as Align);
 };
 
-/** Measures once the face and the text have held still for two reads, after a glide or a reveal. */
-const restingAlign = async (ctx: ScenarioContext, expression: string, what: string) => {
-  let last = await align(ctx, expression, what);
-  for (let read = 0; read < 20; read += 1) {
-    await Bun.sleep(250);
-    const next = await align(ctx, expression, what);
-    if (next !== null && last !== null && next.offset === last.offset) return next;
-    last = next;
-  }
-  return last;
-};
-
 const centred = (measured: Align | null) =>
   measured !== null && Math.abs(measured.offset) <= ALIGN_TOLERANCE_PX;
 
-const checkLeadAlign = async (ctx: ScenarioContext, textSelector: string, where: string) => {
-  const measured = await align(ctx, leadAlign(textSelector), where);
+const checkLeadAlign = async (ctx: ScenarioContext, where: string) => {
+  const measured = await align(ctx, LEAD_ROW_ALIGN, where);
   ctx.check(
     `${where}: the Lead's face is centred on the text's capitals within ${ALIGN_TOLERANCE_PX}px`,
     centred(measured),
@@ -130,26 +116,20 @@ const checkCentred = async (ctx: ScenarioContext, selector: string, what: string
   );
 };
 
-const checkLeadBeside = async (ctx: ScenarioContext, where: string) => {
-  const gap = await restingGap(ctx);
-  ctx.check(
-    `${where}: the Lead's face sits ${LEAD_GAP_PX}px left of the centred Working for text`,
-    gap === LEAD_GAP_PX,
-    gap,
-  );
-  return checkLeadAlign(ctx, WORK_ROW, where);
+const leadSpot = async (ctx: ScenarioContext) => {
+  const spot = await ctx.page.eval(LEAD_SPOT);
+  return spot === null ? null : asRecord(spot, "lead spot");
 };
 
-/** Reads the face-to-text gap once it holds for two reads, after a glide or a clock tick. */
-const restingGap = async (ctx: ScenarioContext) => {
-  let last = await ctx.page.eval(leadGap(WORK_ROW));
-  for (let read = 0; read < 12; read += 1) {
-    await Bun.sleep(150);
-    const next = await ctx.page.eval(leadGap(WORK_ROW));
-    if (next === last) return next;
-    last = next;
-  }
-  return last;
+/** The Lead's face sits at `x` from the column's left edge, centred on its work row's text. */
+const checkLeadSpot = async (ctx: ScenarioContext, where: string, x: number) => {
+  const spot = await leadSpot(ctx);
+  ctx.check(
+    `${where}: the Lead's face sits ${x}px from the reading column's left edge`,
+    spot?.x === x,
+    spot,
+  );
+  return checkLeadAlign(ctx, where);
 };
 
 const workingBeforeOutput = async (ctx: ScenarioContext, lead: Lead) => {
@@ -176,14 +156,15 @@ const workingBeforeOutput = async (ctx: ScenarioContext, lead: Lead) => {
   );
   await checkFaces(ctx, "Working", 1);
   const mood = await page.eval(
-    `document.querySelector("[data-bot-gutter] .bot-identicon")?.dataset.mood`,
+    `document.querySelector("[data-lead-slot] .bot-identicon")?.dataset.mood`,
   );
   check(
     "The Lead's face beside Working for wears a busy mood",
     /^(working|thinking)$/.test(String(mood)),
     mood,
   );
-  const measured = await checkLeadBeside(ctx, "Working for");
+  const measured = await checkLeadSpot(ctx, "Working for", GUTTER_X_PX);
+  const working = await leadSpot(ctx);
   await ctx.shot("working-pre-output");
   await zoomOn(ctx, measured, "alignment-crop-working");
   await narrowWorking(ctx);
@@ -195,12 +176,11 @@ const workingBeforeOutput = async (ctx: ScenarioContext, lead: Lead) => {
   );
   await checkCentred(ctx, WORK_ROW, "Worked for");
   await Bun.sleep(600);
+  const settled = await leadSpot(ctx);
   check(
-    "A Worked for row with no words beside it carries no Lead face",
-    !(await page.exists(LEAD_ANYWHERE)) &&
-      (await page.eval(
-        `Number(getComputedStyle(document.querySelector("[data-bot-gutter]")).opacity)`,
-      )) === 0,
+    "The settled Worked for row keeps the Lead's face in the same spot",
+    working !== null && JSON.stringify(settled) === JSON.stringify(working),
+    { working, settled },
   );
 };
 
@@ -209,11 +189,11 @@ const narrowWorking = async (ctx: ScenarioContext) => {
   await page.resize(760, 900);
   await Bun.sleep(700);
   check(
-    "Narrow, the Lead's own face sits in the slot beside Working for",
-    await page.exists('[data-work-row="working"] [data-lead-inline] .bot-identicon'),
+    "Narrow, the Lead's face stays on its work row",
+    await page.exists('[data-work-row="working"] [data-lead-slot] .bot-identicon'),
   );
   await checkCentred(ctx, WORK_ROW, "Narrow Working for");
-  await checkLeadBeside(ctx, "Narrow Working for");
+  await checkLeadSpot(ctx, "Narrow Working for", 0);
   await page.resize(1440, 900);
   await Bun.sleep(500);
 };
@@ -250,11 +230,8 @@ const crewCollapsed = async (ctx: ScenarioContext, crew: ReadonlyArray<CrewSeed>
       !(await page.exists("[data-crew-handoff], [data-crew-workers], [data-bot-lead]")),
   );
   await checkCentred(ctx, CREW_HEADER, "Waiting on");
-  check(
-    "Waiting on carries no Lead face: the Lead has said nothing yet",
-    !(await page.exists(LEAD_ANYWHERE)),
-  );
-  await checkFaces(ctx, "Crew collapsed", 0);
+  check("Waiting on carries no Lead face", !(await page.exists(CREW_LEAD_FACE)));
+  await checkFaces(ctx, "Crew collapsed", 1);
   await ctx.shot("crew-collapsed");
   await zoomCentred(ctx, CREW_HEADER, "alignment-crop-waiting");
 };
@@ -324,7 +301,7 @@ const narrow = async (ctx: ScenarioContext) => {
   await page.resize(760, 900);
   await Bun.sleep(700);
   await checkCentred(ctx, CREW_HEADER, "Narrow Waiting on");
-  check("Narrow, the crew row still carries no Lead face", !(await page.exists(LEAD_ANYWHERE)));
+  check("Narrow, the crew row still carries no Lead face", !(await page.exists(CREW_LEAD_FACE)));
   await ctx.shot("crew-narrow");
   await page.resize(1440, 900);
   await Bun.sleep(500);
@@ -339,7 +316,7 @@ const daylight = async (ctx: ScenarioContext, lead: Lead, crew: ReadonlyArray<Cr
     "Daylight is applied",
     (await page.eval("document.documentElement.dataset.appearance")) === "light",
   );
-  await checkFaces(ctx, "Daylight", 0);
+  await checkFaces(ctx, "Daylight", 1);
   await crewExpanded(ctx, crew, "daylight-crew", false);
   await page.eval(`localStorage.setItem(${js(THEME_KEY)}, JSON.stringify({ theme: "obsidian" }))`);
 };
@@ -360,7 +337,7 @@ const finished = async (ctx: ScenarioContext, lead: Lead, crew: ReadonlyArray<Cr
   );
   check("The receipt's faces never overlap", (await page.eval(OVERLAPS)) === 0);
   await checkCentred(ctx, CREW_HEADER, "The crew receipt");
-  check("The receipt carries no Lead face", !(await page.exists(`${CREW_ROW} [data-lead-slot]`)));
+  check("The receipt carries no Lead face", !(await page.exists(CREW_LEAD_FACE)));
   await checkWorkerAligns(
     ctx,
     `${CREW_ROW} button[aria-expanded]`,
@@ -398,17 +375,23 @@ const finished = async (ctx: ScenarioContext, lead: Lead, crew: ReadonlyArray<Cr
     pill,
   );
   await checkFaces(ctx, "Settled", 1);
-  check(
-    "Settled, the Lead's slot sits beside its reply, not on a Worked for row",
-    !(await page.exists("[data-work-row] [data-lead-slot]")) &&
-      (await page.exists(REPLY_BESIDE_SLOT)),
+  const landed = await succeeds(
+    page.waitFor(
+      `(() => {
+        const newest = [...document.querySelectorAll("article[data-turn-id]")].at(-1);
+        const face = newest?.querySelector("[data-work-row] [data-lead-slot]:not([data-leaving])");
+        return face != null && Number(getComputedStyle(face).opacity) > 0.99;
+      })()`,
+      8_000,
+    ),
   );
-  const reply = await restingAlign(ctx, leadAlign(REPLY_BESIDE_SLOT), "reply");
+  const settled = await leadSpot(ctx);
   check(
-    `Settled, the Lead's face is centred on its reply's first line within ${ALIGN_TOLERANCE_PX}px`,
-    centred(reply),
-    reply,
+    "Settled, the Lead's face sits in the gutter on the newest turn's work row",
+    landed && settled?.x === GUTTER_X_PX,
+    settled,
   );
+  await checkLeadAlign(ctx, "Settled");
   await ctx.shot("settled");
 };
 

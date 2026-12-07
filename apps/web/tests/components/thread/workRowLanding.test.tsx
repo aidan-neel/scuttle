@@ -14,6 +14,7 @@ import { ProviderId, ThreadId, TurnId } from "@scuttle/shared/ids";
 import { MotionGlobalConfig, processFrame } from "motion/react";
 import { act } from "react";
 import type { Root } from "react-dom/client";
+import "../../support/happyDomAnimationCancel.ts";
 import { ThreadTurnView } from "../../../src/components/thread/ThreadTurnView.tsx";
 import { FollowTravelContext } from "../../../src/lib/useMeasuredHeight.ts";
 
@@ -53,13 +54,13 @@ const repliedTurn: ThreadTurn = {
 const VIEW_BOTTOM_PX = 600;
 const ROW_TOP_PX = 300;
 const REPLY_TOP_PX = 360;
+const REPLY_HEIGHT_PX = 48;
 
 let client: ClientModule;
 let root: Root | null = null;
 let container: HTMLElement | null = null;
 let travelPx = 0;
 let revealBottomPx = 0;
-let replyHeightPx = 48;
 let nowMs = 0;
 let nativeRect: HTMLElement["getBoundingClientRect"];
 
@@ -70,7 +71,7 @@ const rectOf = (element: Element) => {
     return new DOMRect(0, ROW_TOP_PX, 600, 28);
   }
   if (element.matches("[data-transcript-row]")) {
-    return new DOMRect(0, REPLY_TOP_PX, 600, replyHeightPx);
+    return new DOMRect(0, REPLY_TOP_PX, 600, REPLY_HEIGHT_PX);
   }
 
   return new DOMRect(0, 0, 600, 10_000);
@@ -91,7 +92,6 @@ beforeEach(() => {
   nowMs = performance.now();
   travelPx = 0;
   revealBottomPx = 0;
-  replyHeightPx = 48;
 });
 
 afterEach(async () => {
@@ -108,7 +108,7 @@ afterAll(async () => {
   await GlobalRegistrator.unregister();
 });
 
-const renderTurn = async (turn: ThreadTurn, entering: boolean) => {
+const renderTurn = async (turn: ThreadTurn, entering: boolean, opening = entering) => {
   await act(async () =>
     root?.render(
       <div data-view="" style={{ overflowY: "auto" }}>
@@ -117,7 +117,7 @@ const renderTurn = async (turn: ThreadTurn, entering: boolean) => {
             <ThreadTurnView
               turn={turn}
               entering={entering}
-              opening={entering}
+              opening={opening}
               assistantAvatar={<span data-face="" />}
               returnFocusId="composer"
               onRespondApproval={async () => undefined}
@@ -144,11 +144,6 @@ const opacityOf = (selector: string) => {
 const rowOpacity = () => {
   const row = container?.querySelector("[data-work-row]")?.parentElement ?? null;
   return row instanceof HTMLElement ? Number(row.style.opacity) : Number.NaN;
-};
-
-const replyOpacity = () => {
-  const reply = container?.querySelector("[data-transcript-row]")?.parentElement ?? null;
-  return reply instanceof HTMLElement ? Number(reply.style.opacity) : Number.NaN;
 };
 
 const frames = async (count: number, each: () => void = () => {}) => {
@@ -247,47 +242,38 @@ describe("a landing turn's work row", () => {
   });
 });
 
-describe("the Lead's inline face beside a reply that arrives", () => {
-  test("never shows before the reply's text, and fades in with it once the reveal reaches it", async () => {
-    revealBottomPx = ROW_TOP_PX + 28;
-    await mountTurn(runningTurn, false);
-    await renderTurn(repliedTurn, false);
-    await frames(4);
-
-    expect(container?.querySelector("[data-inline-face]")).not.toBeNull();
-    expect(opacityOf("[data-inline-face]")).toBe(0);
-    expect(replyOpacity()).toBe(0);
-
-    revealBottomPx = REPLY_TOP_PX + 14;
-    const pairs: Array<readonly [number, number]> = [];
-    await frames(40, () => pairs.push([opacityOf("[data-inline-face]"), replyOpacity()]));
-
-    for (const [face, reply] of pairs) expect(face).toBeLessThanOrEqual(reply);
-    expect(pairs.at(-1)).toEqual([1, 1]);
-  });
-
-  test("stays hidden while the reply's box is uncovered but no words have typed in yet", async () => {
+describe("the Lead's face on its turn's work row", () => {
+  test("waits for a landing turn to finish opening, then fades in", async () => {
     revealBottomPx = 10_000;
-    replyHeightPx = 0;
-    await mountTurn(runningTurn, false);
-    await renderTurn(repliedTurn, false);
+    await mountTurn(runningTurn, true);
     await frames(20);
 
-    expect(opacityOf("[data-inline-face]")).toBe(0);
-    expect(replyOpacity()).toBe(0);
+    expect(container?.querySelector("[data-lead-slot]")).toBeNull();
 
-    replyHeightPx = 24;
-    const pairs: Array<readonly [number, number]> = [];
-    await frames(40, () => pairs.push([opacityOf("[data-inline-face]"), replyOpacity()]));
+    await renderTurn(runningTurn, true, false);
+    const seen: Array<number> = [];
+    await frames(30, () => seen.push(opacityOf("[data-lead-slot]")));
 
-    for (const [face, reply] of pairs) expect(face).toBeLessThanOrEqual(reply);
-    expect(pairs.at(-1)).toEqual([1, 1]);
+    expect(seen[0]).toBeLessThan(0.5);
+    expect(seen.at(-1)).toBe(1);
   });
 
-  test("shows at once beside a reply that was already there", async () => {
+  test("keeps the same face in the same row when the reply arrives", async () => {
+    await mountTurn(runningTurn, false);
+    const face = container?.querySelector("[data-lead-slot]");
+
+    await renderTurn(repliedTurn, false);
+    await frames(10);
+
+    expect(face).not.toBeNull();
+    expect(container?.querySelector("[data-lead-slot]")).toBe(face);
+    expect(face?.closest("[data-work-row]")).not.toBeNull();
+    expect(opacityOf("[data-lead-slot]")).toBe(1);
+  });
+
+  test("shows at once on a turn that was already there", async () => {
     await mountTurn(repliedTurn, false);
 
-    expect(opacityOf("[data-inline-face]")).toBe(1);
-    expect(replyOpacity()).toBe(1);
+    expect(opacityOf("[data-lead-slot]")).toBe(1);
   });
 });

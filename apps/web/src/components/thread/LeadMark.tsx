@@ -1,28 +1,67 @@
-import type { ReactNode } from "react";
-import { BOT_INLINE_AVATAR } from "./botGutter.ts";
+import { cancelFrame, frame, motion, useIsPresent } from "motion/react";
+import { type ReactNode, use, useEffectEvent, useLayoutEffect, useRef } from "react";
+import { crossfade, fadeAway } from "@/lib/motion.ts";
+import { LEAD_FACE_SPOT, LeadFaceLandedContext } from "./botGutter.ts";
+
+const FACE_FADE = {
+  initial: { opacity: 0 },
+  animate: { opacity: 1 },
+  exit: { opacity: 0, transition: fadeAway },
+  transition: crossfade,
+} as const;
+
+const SHOWN = 0.99;
+const LAND_WAIT_MS = 1_000;
+
+/** The opacity the face's ancestors paint it at: a landing turn and its work row fade in. */
+const shownBy = (face: HTMLElement) => {
+  let opacity = 1;
+  for (let node = face.parentElement; node !== null; node = node.parentElement) {
+    opacity *= Number(getComputedStyle(node).opacity);
+  }
+
+  return opacity;
+};
 
 /**
- * Centres the 24px face on the row's one line of text. The line box's middle sits half a pixel
- * above the capitals' midline, and a lowercase line reads lower still, so the face drops 1px to sit
- * between the capitals' and the x-height's midlines.
+ * The Lead's face on its turn's work row. It stays in one spot from Working for through the reply
+ * and never travels: when a newer turn takes it, this face fades out where it sits only once the
+ * new turn has faded in around its own face. A face kept across a turn's new id, as when the
+ * server replaces an optimistic turn, lands again under that id. The parent must be `relative` and
+ * as tall as the row's line.
  */
-const ON_ROW_MIDDLE = "top-[calc(50%+1px)] -translate-y-1/2";
+export function LeadMark({ turnId, face }: { readonly turnId: string; readonly face: ReactNode }) {
+  const present = useIsPresent();
+  const landed = use(LeadFaceLandedContext);
+  const node = useRef<HTMLSpanElement | null>(null);
+  const land = useEffectEvent(() => landed(turnId));
 
-/**
- * Marks a live row as the Lead's: a 24px slot hung off the left of the row's centred text, out of
- * flow, so the text stays centred when the face glides away. The gutter face glides into this slot;
- * below the gutter breakpoint, where that face is hidden, the slot shows the face itself. The parent
- * must be `relative` and wrap only the text, one line tall, so its middle is the text's middle.
- */
-export function LeadMark({ face }: { readonly face: ReactNode }) {
+  useLayoutEffect(() => {
+    const element = node.current;
+    if (element === null) return;
+    const giveUpAt = performance.now() + LAND_WAIT_MS;
+    const check = () => {
+      if (shownBy(element) < SHOWN && performance.now() < giveUpAt) {
+        frame.read(check);
+        return;
+      }
+      land();
+    };
+    check();
+
+    return () => cancelFrame(check);
+  }, [turnId]);
+
   return (
-    <span
-      data-lead-slot="beside"
-      className={`pointer-events-none absolute right-full mr-1.5 size-6 ${ON_ROW_MIDDLE}`}
+    <motion.span
+      ref={node}
+      data-lead-slot=""
+      data-leaving={present ? undefined : ""}
+      aria-hidden
+      {...FACE_FADE}
+      className={LEAD_FACE_SPOT}
     >
-      <span data-lead-inline="" className={BOT_INLINE_AVATAR}>
-        {face}
-      </span>
-    </span>
+      {face}
+    </motion.span>
   );
 }

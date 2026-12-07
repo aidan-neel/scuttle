@@ -41,14 +41,14 @@ window.__align = (face, text) => {
 };
 `;
 
-/** The Lead's visible gutter face, or its inline face below the gutter breakpoint. */
-const LEAD_FACE = `([...document.querySelectorAll("[data-bot-gutter], [data-lead-inline]")].find((node) => {
+/** The Lead's lit face: one sits on the newest turn's work row. */
+const LEAD_FACE = `([...document.querySelectorAll("[data-lead-slot]:not([data-leaving])")].find((node) => {
   const box = node.getBoundingClientRect();
   return box.width > 0 && Number(getComputedStyle(node).opacity) > 0.5;
 })?.querySelector(".bot-identicon") ?? null)`;
 
-export const leadAlign = (textSelector: string) =>
-  `window.__align(${LEAD_FACE}, document.querySelector(${JSON.stringify(textSelector)}))`;
+/** The Lead's face measured against the text of the work row it sits on. */
+export const LEAD_ROW_ALIGN = `window.__align(${LEAD_FACE}, ${LEAD_FACE}?.closest("[data-work-row]")?.querySelector("button") ?? null)`;
 
 /** Every inline worker face beside its name, in the given rows. */
 export const workerAligns = (rowSelector: string, textSelector: string) =>
@@ -58,8 +58,8 @@ export const workerAligns = (rowSelector: string, textSelector: string) =>
 /** Live clocks in the transcript: the work row's and the crew row's. */
 export const LIVE_CLOCKS = `document.querySelectorAll('[data-reading-column] :is([data-work-live], [data-crew-clock])').length`;
 
-/** Lead face slots in the transcript: exactly one marks where the face sits. */
-export const LEAD_SLOTS = `document.querySelectorAll("[data-reading-column] [data-lead-slot]").length`;
+/** Lead faces in the transcript that are not fading out: exactly one marks where the face sits. */
+export const LEAD_SLOTS = `document.querySelectorAll("[data-reading-column] [data-lead-slot]:not([data-leaving])").length`;
 
 /** Face bodies that still draw a ring, and figure, eye or lid animations that move a face up or down. */
 export const FACE_MOTION = `(() => {
@@ -103,12 +103,18 @@ export const centreOffset = (selector: string) => `(() => {
   return Math.round(box.left + box.width / 2 - (lane.left + lane.width / 2)) || 0;
 })()`;
 
-/** The gap from the visible Lead face's right edge to the text's left edge, in whole px. */
-export const leadGap = (textSelector: string) => `(() => {
-  const face = ${LEAD_FACE};
-  const text = document.querySelector(${JSON.stringify(textSelector)});
-  if (!face || !text) return null;
-  return Math.round(text.getBoundingClientRect().left - face.getBoundingClientRect().right) || 0;
+/** Where the Lead's lit face sits: x from the reading column's left edge, y from its turn's top. */
+export const LEAD_SPOT = `(() => {
+  const face = ${LEAD_FACE}?.closest("[data-lead-slot]");
+  const column = document.querySelector("[data-reading-column]");
+  if (!face || !column) return null;
+  const at = face.getBoundingClientRect();
+  const turn = face.closest("article[data-turn-id]");
+  return {
+    turnId: turn.dataset.turnId,
+    x: Math.round(at.left - column.getBoundingClientRect().left),
+    y: Math.round(at.top - turn.getBoundingClientRect().top),
+  };
 })()`;
 
 /** Whether every named worker in the selected row is painted in the input blue. */

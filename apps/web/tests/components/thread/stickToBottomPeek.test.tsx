@@ -90,6 +90,20 @@ describe("useStickToBottom when the reader clicks Scroll to end", () => {
   });
 });
 
+describe("useStickToBottom when the reader clicks Scroll to end right after opening", () => {
+  test("eases the trip down instead of landing in one frame", async () => {
+    const view = await openConversation(2_000, { fresh: true });
+    view.wheelTo(view.box.scrollTop - 1_000);
+    await view.frame();
+
+    await view.clickScrollToEnd();
+
+    expect(view.box.gap).toBeGreaterThan(0);
+    await view.settle();
+    expect(view.box.gap).toBe(0);
+  });
+});
+
 describe("useStickToBottom while the composer morphs under a pinned view", () => {
   const COMPOSER_STEP_PX = 80;
 
