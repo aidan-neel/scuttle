@@ -10,6 +10,7 @@ import {
   GitBranch as GitBranchIcon,
   Keyboard as KeyboardIcon,
   Microphone as MicrophoneIcon,
+  Mobile as MobileIcon,
   Paint as PaintIcon,
   Servers as ServersIcon,
   HardDrive as HardDriveIcon,
@@ -39,6 +40,7 @@ export const SECTION_IDS = [
   "backend",
   "cloud",
   "environments",
+  "devices",
 ] as const;
 
 export type SectionId = (typeof SECTION_IDS)[number];
@@ -144,6 +146,24 @@ export const SETTINGS_GROUPS: ReadonlyArray<SectionGroup> = [
           "machine",
           "remote",
           "scuttle pair",
+        ],
+      },
+      {
+        id: "devices",
+        label: "Devices",
+        description: "iOS Simulators, Android Emulators, and Macs connected over SSH.",
+        icon: MobileIcon,
+        keywords: [
+          "devices",
+          "simulator",
+          "emulator",
+          "ios",
+          "android",
+          "iphone",
+          "xcode",
+          "ssh",
+          "mac",
+          "expo",
         ],
       },
       {

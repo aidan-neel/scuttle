@@ -4,6 +4,7 @@ import { useState } from "react";
 import { ProjectsSection } from "@/components/settings/AgentSections.tsx";
 import { CloudSection } from "@/components/settings/CloudSection.tsx";
 import { BackendSection } from "@/components/settings/BackendSection.tsx";
+import { DevicesSettingsTab } from "@/components/settings/DevicesSettingsTab.tsx";
 import { EnvironmentsSection } from "@/components/settings/EnvironmentsSection.tsx";
 import { GitSection } from "@/components/settings/GitSection.tsx";
 import { McpServersSection } from "@/components/settings/McpServersSection.tsx";
@@ -107,6 +108,8 @@ function SectionBody({
       return <CloudSection />;
     case "environments":
       return <EnvironmentsSection />;
+    case "devices":
+      return <DevicesSettingsTab />;
   }
 }
 
