@@ -7,7 +7,7 @@ import type { Feedback } from "@/components/git/fields.tsx";
 import { Button } from "@/components/ui/Button.tsx";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
-import { isSelfEnvironment } from "@/lib/localMachine.ts";
+import { isOwnLink } from "@/lib/localMachine.ts";
 import { useLocalMachine } from "@/lib/useLocalMachine.ts";
 import { cn } from "@/lib/utils";
 import { getCloudApi } from "./cloudClient.ts";
@@ -190,7 +190,7 @@ export function LinkedEnvironmentList({ refreshToken }: { readonly refreshToken:
           key={environment.id}
           environment={environment}
           nowMs={checkedAt}
-          selfLabel={isSelfEnvironment(machine, environment.id) ? selfLabel : null}
+          selfLabel={isOwnLink(machine, environment) ? selfLabel : null}
           onRemove={() => {
             setTarget(environment);
             setConfirmOpen(true);

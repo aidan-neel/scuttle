@@ -1,11 +1,13 @@
 import { describe, expect, test } from "bun:test";
-import { EnvironmentBinding, type HealthStatus } from "@scuttle/contracts";
+import { EnvironmentBinding, type HealthStatus, LinkedEnvironment } from "@scuttle/contracts";
 import * as Schema from "effect/Schema";
 import {
   bindingLabel,
   deriveLocalMachine,
+  isOwnLink,
   isSelfEnvironment,
   type LocalMachineInput,
+  remoteEnvironments,
 } from "../../src/lib/localMachine.ts";
 
 const MAC_UA =
@@ -15,6 +17,21 @@ const LINUX_UA = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/130.
 const PHONE_UA = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) Mobile/15E148";
 const binding = Schema.decodeUnknownSync(EnvironmentBinding);
 const SELF = binding({ id: "env-pc", name: "Aidan-PC" });
+
+const linkedMachine = (extra: Record<string, string>) =>
+  Schema.decodeUnknownSync(LinkedEnvironment)({
+    id: "env-air",
+    name: "aidans-macbook-air",
+    hostname: "aidans-macbook-air",
+    os: "darwin",
+    arch: "arm64",
+    scuttleVersion: "1.0.0",
+    status: "online",
+    localServer: "up",
+    lastSeenAt: null,
+    createdAt: "2026-12-01T00:00:00Z",
+    ...extra,
+  });
 
 const health = (extra: Partial<HealthStatus> = {}): HealthStatus => ({
   status: "ok",
@@ -50,7 +67,7 @@ describe("deriveLocalMachine", () => {
     });
 
     expect(machine.label).toBe("Aidan-PC");
-    expect(machine.detail).toBe("AIDAN-PC · Windows");
+    expect(machine.detail).toBe("Windows");
     expect(machine.linked).toEqual(SELF);
   });
 
@@ -128,12 +145,73 @@ describe("deriveLocalMachine", () => {
   });
 });
 
+describe("deriveLocalMachine at the server", () => {
+  const air = health({ platform: "darwin", hostname: "aidans-macbook-air" });
+
+  test("shows This machine and the platform, never the host name", () => {
+    for (const input of [
+      { desktopServerHost: "127.0.0.1" },
+      { pageHostname: "localhost", userAgent: MAC_UA },
+    ]) {
+      const machine = derive({ health: air, ...input });
+
+      expect(machine.label).toBe("This machine");
+      expect(machine.detail).toBe("macOS");
+    }
+  });
+
+  test("has no detail when the platform is unknown", () => {
+    const machine = derive({
+      desktopServerHost: "127.0.0.1",
+      health: health({ hostname: "aidans-macbook-air" }),
+    });
+
+    expect(machine.detail).toBeNull();
+  });
+});
+
+describe("remoteEnvironments", () => {
+  const atMac = derive({
+    desktopServerHost: "127.0.0.1",
+    health: health({ platform: "darwin", hostname: "Aidans-MacBook-Air.local" }),
+  });
+
+  test("drops a link to this host before the server reports it, ignoring case and .local", () => {
+    const own = [
+      linkedMachine({}),
+      linkedMachine({ id: "env-old", hostname: "AIDANS-MACBOOK-AIR.local" }),
+    ];
+
+    expect(remoteEnvironments(atMac, own)).toEqual([]);
+  });
+
+  test("keeps another host and the same host name on another OS", () => {
+    const others = [
+      linkedMachine({ id: "env-mini", hostname: "mac-mini" }),
+      linkedMachine({ id: "env-vm", os: "linux" }),
+    ];
+
+    expect(remoteEnvironments(atMac, others)).toEqual(others);
+  });
+
+  test("keeps a same-named link when the viewer is not at the server", () => {
+    const remote = derive({
+      health: health({ platform: "darwin", hostname: "aidans-macbook-air" }),
+    });
+    const environments = [linkedMachine({})];
+
+    expect(remoteEnvironments(remote, environments)).toEqual(environments);
+  });
+});
+
 describe("self link helpers", () => {
   const machine = derive({ health: health({ linkedEnvironment: SELF }) });
 
   test("recognises the server's own linked machine by id", () => {
     expect(isSelfEnvironment(machine, SELF.id)).toBe(true);
     expect(isSelfEnvironment(machine, null)).toBe(false);
+    expect(isOwnLink(machine, linkedMachine({ id: SELF.id }))).toBe(true);
+    expect(isOwnLink(machine, linkedMachine({}))).toBe(false);
   });
 
   test("labels no binding as the local machine and a binding by its own name", () => {
