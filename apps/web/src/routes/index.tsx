@@ -7,7 +7,11 @@ import type { ComposerSubmitOutcome } from "@/components/home/ComposerBottomBar.
 import { ScuttleLogo } from "@/components/ui/ScuttleLogo.tsx";
 import { useNewThreadCheckout } from "@/components/home/NewThreadCheckout.tsx";
 import { NewThreadCheckoutPicker } from "@/components/home/NewThreadCheckoutPicker.tsx";
-import { useDitherBackground } from "@/components/settings/preferences.ts";
+import {
+  useDitherBackground,
+  usePreferences,
+  writePreference,
+} from "@/components/settings/preferences.ts";
 import { AddProjectDialog } from "@/components/shell/AddProjectDialog.tsx";
 import { easeOut } from "@/lib/motion.ts";
 import { isSoftwareRenderer } from "@/lib/renderMode.ts";
@@ -35,7 +39,8 @@ function HomePage() {
 
   const ditherBackground = useDitherBackground();
   const [interactionMode, setInteractionMode] = useState<InteractionMode>("default");
-  const [runtimeMode, setRuntimeMode] = useState<RuntimeMode>("auto");
+  const runtimeMode = usePreferences().newThreadRuntimeMode;
+  const setRuntimeMode = (mode: RuntimeMode) => writePreference("newThreadRuntimeMode", mode);
   const [branch, setBranch] = useState<string>("main");
   const [addProjectOpen, setAddProjectOpen] = useState(false);
   const [addProjectMounted, setAddProjectMounted] = useState(false);

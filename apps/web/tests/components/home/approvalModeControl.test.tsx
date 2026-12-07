@@ -113,3 +113,27 @@ describe("approvals control in the model picker", () => {
     expect(buttons[0]?.textContent).toContain("approvals Ask");
   });
 });
+
+describe("the model pill under full access", () => {
+  test("shows a visible Full label only while the thread runs with full access", async () => {
+    const bar = (runtimeMode: RuntimeMode) => (
+      <ComposerBottomBar
+        project={undefined}
+        status={undefined}
+        contextUsage={undefined}
+        providers={[]}
+        modelSelection={SELECTION}
+        onModelSelectionChange={() => undefined}
+        runtimeMode={runtimeMode}
+        onRuntimeModeChange={() => undefined}
+      />
+    );
+    const container = await mount(bar("full-access"));
+    const badge = container.querySelector("[data-full-access]");
+    expect(badge?.textContent).toBe(", approvalsFull");
+    expect(badge?.querySelector(".sr-only")?.textContent).toBe(", approvals");
+
+    await act(async () => root?.render(bar("auto")));
+    expect(container.querySelector("[data-full-access]")).toBeNull();
+  });
+});
