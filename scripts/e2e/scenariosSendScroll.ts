@@ -27,11 +27,11 @@ const START_SAMPLER = `(() => {
   const held = [...el.querySelectorAll("article[data-turn-id]")].at(-1);
   const samples = [];
   const tick = () => {
-    samples.push({ top: el.scrollTop, end: el.scrollHeight - el.clientHeight - el.scrollTop, held: held.getBoundingClientRect().top });
+    samples.push({ t: performance.now(), top: el.scrollTop, end: el.scrollHeight - el.clientHeight - el.scrollTop, held: held.getBoundingClientRect().top });
     window.__sendSampler.raf = requestAnimationFrame(tick);
   };
   window.__sendSampler = { samples, raf: requestAnimationFrame(tick) };
-  return { top: el.scrollTop, held: held.getBoundingClientRect().top, turns: el.querySelectorAll("article[data-turn-id]").length };
+  return { t: performance.now(), top: el.scrollTop, held: held.getBoundingClientRect().top, turns: el.querySelectorAll("article[data-turn-id]").length };
 })()`;
 
 /** The newest turn's prompt bubble and whether its reply has started streaming words. */
@@ -51,6 +51,7 @@ const STOP_SAMPLER = `(() => {
 })()`;
 
 interface Sample {
+  readonly t: number;
   readonly top: number;
   readonly end: number;
   readonly held: number;
@@ -59,22 +60,42 @@ interface Sample {
 const asSamples = (value: unknown): ReadonlyArray<Sample> =>
   (Array.isArray(value) ? value : []).map((raw) => {
     const sample = asRecord(raw, "sample");
-    return { top: Number(sample.top), end: Number(sample.end), held: Number(sample.held) };
+    return {
+      t: Number(sample.t),
+      top: Number(sample.top),
+      end: Number(sample.end),
+      held: Number(sample.held),
+    };
   });
 
 /**
  * The lowest offset relative to where the view started, the biggest upward step between two
- * frames, and the furthest the previous turn ever moved down on screen in one frame.
+ * frames, and the furthest the previous turn ever moved down on screen in one frame. The scroll's
+ * travel, the time from its first move to its first frame at the end and to its last move, and its
+ * fastest frame describe the follow's pace.
  */
 const measureDips = (start: Sample, samples: ReadonlyArray<Sample>) => {
   let minDeltaPx = 0;
   let worstStepPx = 0;
   let heldDropPx = 0;
+  let fastestStepPx = 0;
+  let movedFromMs = Number.NaN;
+  let movedToMs = Number.NaN;
+  let landedMs = Number.NaN;
   let previous = start;
   for (const sample of samples) {
+    const stepPx = sample.top - previous.top;
     minDeltaPx = Math.min(minDeltaPx, sample.top - start.top);
-    worstStepPx = Math.min(worstStepPx, sample.top - previous.top);
+    worstStepPx = Math.min(worstStepPx, stepPx);
     heldDropPx = Math.max(heldDropPx, sample.held - previous.held);
+    fastestStepPx = Math.max(fastestStepPx, stepPx);
+    if (Math.abs(stepPx) > ROUNDING_PX) {
+      if (Number.isNaN(movedFromMs)) movedFromMs = previous.t;
+      movedToMs = sample.t;
+    }
+    if (Number.isNaN(landedMs) && !Number.isNaN(movedFromMs) && sample.end <= ROUNDING_PX) {
+      landedMs = sample.t;
+    }
     previous = sample;
   }
 
@@ -83,6 +104,10 @@ const measureDips = (start: Sample, samples: ReadonlyArray<Sample>) => {
     minDeltaPx,
     worstStepPx,
     heldDropPx,
+    travelPx: Math.round((samples.at(-1)?.top ?? start.top) - start.top),
+    landMs: Math.round(landedMs - movedFromMs),
+    moveMs: Math.round(movedToMs - movedFromMs),
+    fastestStepPx: Math.round(fastestStepPx),
     endDistancePx: samples.at(-1)?.end ?? Number.NaN,
   };
 };
@@ -104,7 +129,7 @@ const sendWithoutDip = async (ctx: ScenarioContext, label: string, text: string)
     newest,
   );
   const dips = measureDips(
-    { top: Number(start.top), end: 0, held: Number(start.held) },
+    { t: Number(start.t), top: Number(start.top), end: 0, held: Number(start.held) },
     asSamples(await page.eval(STOP_SAMPLER)),
   );
   ctx.note(`${label}: ${JSON.stringify({ initialTop: start.top, ...dips })}`);
