@@ -2,17 +2,20 @@ import {
   ArrowLeftRight as ArrowLeftRightIcon,
   ChevronDown as ChevronDownIcon,
 } from "@mynaui/icons-react";
-import { type EnvironmentHandoff, environmentLabel } from "@scuttle/contracts";
+import type { EnvironmentHandoff } from "@scuttle/contracts";
 import { useId, useState } from "react";
 import { relativeAgo } from "@/components/settings/cloudFormat.ts";
 import { MarkdownView } from "@/components/thread/MarkdownView.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
+import { bindingLabel } from "@/lib/localMachine.ts";
+import { useLocalMachine } from "@/lib/useLocalMachine.ts";
 import { cn } from "@/lib/utils";
 
 function EnvironmentHandoffCard({ handoff }: { readonly handoff: EnvironmentHandoff }) {
   const [open, setOpen] = useState(false);
   const summaryId = useId();
-  const to = environmentLabel(handoff.to);
+  const machine = useLocalMachine();
+  const to = bindingLabel(machine, handoff.to);
   const when = relativeAgo(handoff.createdAt);
 
   return (
@@ -27,7 +30,7 @@ function EnvironmentHandoffCard({ handoff }: { readonly handoff: EnvironmentHand
         <span className="flex min-w-0 flex-1 flex-col">
           <span className="truncate text-body leading-5 font-medium text-fg">Moved to {to}</span>
           <span className="truncate text-meta text-fg-muted">
-            From {environmentLabel(handoff.from)}
+            From {bindingLabel(machine, handoff.from)}
             {when === null ? "" : ` · ${when}`} · Environment handoff
           </span>
         </span>

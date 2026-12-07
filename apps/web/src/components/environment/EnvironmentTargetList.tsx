@@ -1,14 +1,12 @@
 import { Radio } from "@base-ui/react/radio";
 import { RadioGroup } from "@base-ui/react/radio-group";
-import { Monitor as MonitorIcon } from "@mynaui/icons-react";
+import { Monitor as MonitorIcon, Servers as ServersIcon } from "@mynaui/icons-react";
 import type { ReactNode } from "react";
-import {
-  type EnvironmentId,
-  LOCAL_ENVIRONMENT_LABEL,
-  type LinkedEnvironment,
-} from "@scuttle/contracts";
+import type { EnvironmentId, LinkedEnvironment } from "@scuttle/contracts";
 import { environmentPlatform, lastSeenLabel } from "@/components/settings/cloudFormat.ts";
 import { Icon } from "@/components/ui/Icon.tsx";
+import { isSelfEnvironment, remoteEnvironments } from "@/lib/localMachine.ts";
+import { useLocalMachine } from "@/lib/useLocalMachine.ts";
 import { cn } from "@/lib/utils";
 import { EnvironmentStatusDot } from "./EnvironmentStatusDot.tsx";
 
@@ -68,26 +66,29 @@ export function EnvironmentTargetList({
   readonly currentId: EnvironmentId | null;
   readonly environments: ReadonlyArray<LinkedEnvironment>;
 }) {
+  const machine = useLocalMachine();
+  const remote = remoteEnvironments(machine, environments);
+
   return (
     <RadioGroup
       aria-label="Target environment"
       value={value}
       onValueChange={(next) => {
         const picked =
-          next === LOCAL_TARGET ? LOCAL_TARGET : environments.find((env) => env.id === next)?.id;
+          next === LOCAL_TARGET ? LOCAL_TARGET : remote.find((env) => env.id === next)?.id;
         if (picked !== undefined) onValueChange(picked);
       }}
       className="flex flex-col gap-px"
     >
       <TargetRow
         value={LOCAL_TARGET}
-        current={currentId === null}
-        name={LOCAL_ENVIRONMENT_LABEL}
-        detail="Runs with this Scuttle"
+        current={currentId === null || isSelfEnvironment(machine, currentId)}
+        name={machine.label}
+        detail={machine.detail ?? "Runs with this Scuttle"}
         status=""
-        marker={<Icon icon={MonitorIcon} className="size-4" />}
+        marker={<Icon icon={machine.viewerIsHere ? MonitorIcon : ServersIcon} className="size-4" />}
       />
-      {environments.map((environment) => (
+      {remote.map((environment) => (
         <TargetRow
           key={environment.id}
           value={environment.id}

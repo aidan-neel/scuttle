@@ -15,6 +15,8 @@ import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { EnvironmentPicker } from "@/components/environment/EnvironmentPicker.tsx";
 import { useLinkedEnvironments } from "@/components/environment/linkedEnvironments.ts";
+import { isSelfEnvironment } from "@/lib/localMachine.ts";
+import { useLocalMachine } from "@/lib/useLocalMachine.ts";
 import { RUNTIMES } from "@/components/home/ComposerContextBar.tsx";
 import { ModelPicker } from "@/components/home/ModelPicker.tsx";
 import { Button } from "@/components/ui/Button.tsx";
@@ -88,6 +90,8 @@ export function CreateAgentDialog({ open, onOpenChange }: CreateAgentDialogProps
     null;
   const environment =
     environmentChoice === undefined ? (project?.environment ?? null) : environmentChoice;
+  const machine = useLocalMachine();
+  const onLocalMachine = environment === null || isSelfEnvironment(machine, environment.id);
   const runtime = environment === null ? runtimeChoice : "local";
   const modelSelection = modelChoice ?? defaultModelSelection;
   const fallbackName = project === null ? "Bot" : formatAgentName(project.name, "Bot");
@@ -213,6 +217,11 @@ export function CreateAgentDialog({ open, onOpenChange }: CreateAgentDialogProps
               className="max-w-60"
             />
           </DialogSettingRow>
+          {project?.folderMissing === true && onLocalMachine && (
+            <p role="alert" className="px-1 text-meta text-pretty text-danger">
+              {project.path} isn’t on {machine.label}. Pick the machine that has it.
+            </p>
+          )}
           <DialogSettingRow label="Runtime">
             <Picker
               label="Runtime"

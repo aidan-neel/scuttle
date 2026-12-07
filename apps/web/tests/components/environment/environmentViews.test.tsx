@@ -1,13 +1,28 @@
-import { describe, expect, test } from "bun:test";
-import { EnvironmentHandoff, LinkedEnvironment } from "@scuttle/contracts";
+import { GlobalRegistrator } from "@happy-dom/global-registrator";
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { EnvironmentHandoff, type HealthStatus, LinkedEnvironment } from "@scuttle/contracts";
 import * as Schema from "effect/Schema";
 import { renderToStaticMarkup } from "react-dom/server";
 import { EnvironmentBadge } from "../../../src/components/environment/EnvironmentBadge.tsx";
 import { EnvironmentHandoffList } from "../../../src/components/environment/EnvironmentHandoffCard.tsx";
+import { setLocalHealth } from "../../../src/lib/useLocalMachine.ts";
 import {
   EnvironmentTargetList,
   LOCAL_TARGET,
 } from "../../../src/components/environment/EnvironmentTargetList.tsx";
+
+const HEALTH: HealthStatus = {
+  status: "ok",
+  service: "scuttle-server",
+  version: "1.0.0",
+  uptimeMs: 1,
+  databaseReady: true,
+  timestamp: "2026-12-07T00:00:00Z",
+};
+
+beforeAll(() => GlobalRegistrator.register());
+
+afterAll(() => GlobalRegistrator.unregister());
 
 const WORKSTATION = Schema.decodeUnknownSync(LinkedEnvironment)({
   id: "env-ws",
@@ -50,10 +65,11 @@ describe("EnvironmentBadge", () => {
 
 describe("EnvironmentHandoffList", () => {
   test("shows where the conversation moved and keeps the summary collapsed", () => {
+    setLocalHealth({ ...HEALTH, hostname: "homeserver" });
     const markup = renderToStaticMarkup(<EnvironmentHandoffList handoffs={[HANDOFF]} />);
 
     expect(markup).toContain("Moved to workstation");
-    expect(markup).toContain("From This machine");
+    expect(markup).toContain("From homeserver");
     expect(markup).toContain('aria-expanded="false"');
     expect(markup).toContain("hidden");
   });
