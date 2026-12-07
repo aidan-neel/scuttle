@@ -11,14 +11,17 @@ import { Identicon } from "@/components/ui/Identicon.tsx";
 import { formatRelativeAge } from "@/lib/format.ts";
 import { removalNeighbors, useRemovalFocus } from "@/lib/removalFocus.ts";
 import { useSlowLoading } from "@/lib/useSlowLoading.ts";
-import { useWorkspace } from "@/lib/workspace.tsx";
+import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
 import { SettingsGroup } from "./primitives.tsx";
 import { ProjectSetupDialog } from "./ProjectSetupDialog.tsx";
 import { ProjectsListSkeleton } from "./SettingsSkeletons.tsx";
 
 export function ProjectsSection() {
   const navigate = useNavigate();
-  const { loading, projects, modelTiers, deleteProject } = useWorkspace();
+  const loading = useWorkspaceSelector((s) => s.loading);
+  const projects = useWorkspaceSelector((s) => s.projects);
+  const modelTiers = useWorkspaceSelector((s) => s.modelTiers);
+  const { deleteProject } = useWorkspaceActions();
   const [addOpen, setAddOpen] = useState(false);
   const [removing, setRemoving] = useState<Project | null>(null);
   const listRef = useRef<HTMLDivElement | null>(null);

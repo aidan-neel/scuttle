@@ -7,7 +7,7 @@ import { Icon } from "@/components/ui/Icon.tsx";
 import { getDesktopBridge } from "@/lib/desktopBridge.ts";
 import { cn } from "@/lib/utils";
 import { WEB_APP_BUILD_ID, WEB_APP_VERSION } from "@/lib/webBuild.ts";
-import { useWorkspace } from "@/lib/workspace.tsx";
+import { useWorkspaceActions } from "@/lib/workspace.tsx";
 import { SettingsGroup, SettingsRow } from "./primitives.tsx";
 import { type ProviderUpdateFeedback, ProviderUpdatesGroup } from "./ProviderUpdatesGroup.tsx";
 import { DesktopUpdateControl, UpdateRowTitle, WebUpdateControl } from "./UpdateControls.tsx";
@@ -16,7 +16,7 @@ const updateApi = createScuttleUpdateApi();
 let cachedUpdateOverview: UpdateOverview | null = null;
 
 export function UpdatesSection() {
-  const { refreshWorkspace } = useWorkspace();
+  const { refreshWorkspace } = useWorkspaceActions();
   const desktopBridge = getDesktopBridge();
   const isDesktop = desktopBridge !== null;
 

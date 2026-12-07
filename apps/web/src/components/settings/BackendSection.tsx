@@ -9,7 +9,7 @@ import { Picker, type PickerOption } from "@/components/ui/Picker.tsx";
 import { getDesktopBridge } from "@/lib/desktopBridge.ts";
 import { useServerConnection } from "@/lib/useServerConnection.ts";
 import { cn } from "@/lib/utils";
-import { useWorkspace } from "@/lib/workspace.tsx";
+import { useWorkspaceSelector } from "@/lib/workspace.tsx";
 import { PickerRow, SettingsGroup, SettingsRow } from "./primitives.tsx";
 import { ServerStatusSkeleton } from "./SettingsSkeletons.tsx";
 
@@ -234,7 +234,7 @@ export function BackendSection() {
   const desktop = useDesktopInfo();
   const runtimeState = useDesktopRuntimeState();
   const isDesktop = getDesktopBridge() !== null;
-  const { providers } = useWorkspace();
+  const providers = useWorkspaceSelector((s) => s.providers);
   const [probe, setProbe] = useState(0);
   const enabled = providers.filter((p) => p.enabled);
   const ready = enabled.filter((p) => p.status === "ready");
