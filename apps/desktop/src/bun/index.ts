@@ -15,6 +15,7 @@ import { installApplicationMenu } from "./applicationMenu.ts";
 import { buildDesktopBridgePreload, resolveDesktopPlatform } from "./bridgePreload.ts";
 import { createDesktopUpdater } from "./desktopUpdater.ts";
 import { createDesktopFileSaver } from "./fileSave.ts";
+import { createQuitGate } from "./quitGate.ts";
 import { createGlobalVoiceHotkeyController } from "./globalVoiceHotkey.ts";
 import { resolveBundledBunExecutable, startLocalServerSubprocess } from "./serverProcess.ts";
 import { createVoiceHudController } from "./voiceHud.ts";
@@ -229,15 +230,38 @@ const preload = buildDesktopBridgePreload({
   initialRuntimeState: runtimeController?.getState(),
 });
 
-const desktopUpdater = createDesktopUpdater({
-  appVersion,
-  channel: scuttleChannel,
-  nativeUpdater: Updater,
-  beforeApply: async () => {
+const quitGate = createQuitGate({
+  cleanUp: async () => {
+    voiceHotkey.dispose();
+    voiceHud.dispose();
+    desktopUpdater.dispose();
     if (runtimeController !== undefined) {
       await runtimeController.stop();
     }
   },
+  quit: () => {
+    Utils.quit();
+  },
+  onFirstQuitRequest: () => {
+    windowFrame.flush();
+    try {
+      mainWindow.webview?.executeJavascript(
+        `window.__scuttleDesktopEmit?.({ kind: "before-quit" });`,
+      );
+    } catch {
+      // The webview may already be gone; quitting must not wait on it.
+    }
+  },
+  onCleanUpError: (error) => {
+    console.error("[scuttle-desktop] cleanup failed:", error);
+  },
+});
+
+const desktopUpdater = createDesktopUpdater({
+  appVersion,
+  channel: scuttleChannel,
+  nativeUpdater: Updater,
+  beforeApply: () => quitGate.drain(),
 });
 
 const mainWindow = new BrowserWindow({
@@ -301,31 +325,10 @@ attachWindowControls(mainWindow, {
   fileSaver: createDesktopFileSaver({ directory: Utils.paths.downloads }),
 });
 
-let cleanupPromise: Promise<void> | null = null;
-const cleanUp = (): Promise<void> => {
-  cleanupPromise ??= (async () => {
-    voiceHotkey.dispose();
-    voiceHud.dispose();
-    desktopUpdater.dispose();
-    if (runtimeController !== undefined) {
-      await runtimeController.stop();
-    }
-  })();
-  return cleanupPromise;
-};
-
-Electrobun.events.on("before-quit", () => {
-  windowFrame.flush();
-  try {
-    mainWindow.webview?.executeJavascript(
-      `window.__scuttleDesktopEmit?.({ kind: "before-quit" });`,
-    );
-  } catch {
-    // The webview may already be gone; quitting must not wait on it.
-  }
-  void cleanUp();
+Electrobun.events.on("before-quit", (event) => {
+  quitGate.onBeforeQuit(event);
 });
 
 mainWindow.on("close", () => {
-  void cleanUp().then(() => process.exit(0));
+  void quitGate.drain().then(() => Utils.quit());
 });

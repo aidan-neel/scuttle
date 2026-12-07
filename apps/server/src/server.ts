@@ -462,8 +462,11 @@ export const startScuttleServer = async (
       unsubscribeBus();
       clients.clear();
       await server.stop(true);
-      await browserEngine.dispose();
-      await runtime.dispose();
+      try {
+        await browserEngine.dispose();
+      } finally {
+        await runtime.dispose();
+      }
     },
   };
 };

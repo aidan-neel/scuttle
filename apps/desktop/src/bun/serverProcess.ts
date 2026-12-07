@@ -5,7 +5,8 @@ import { createServerLogWriter } from "./serverLog.ts";
 
 export const SERVER_READY_PREFIX = "SCUTTLE_SERVER_READY ";
 const DEFAULT_START_TIMEOUT_MS = 20_000;
-const DEFAULT_STOP_TIMEOUT_MS = 2_000;
+const DEFAULT_STOP_TIMEOUT_MS = 5_000;
+const STOP_SIGNAL_GRACE_MS = 2_000;
 const MAX_STDERR_BYTES = 8_192;
 const MAX_STDOUT_LINE_BYTES = 16_384;
 
@@ -117,6 +118,7 @@ export const spawnManagedScuttleServer = async (options: {
   readonly cwd?: string;
   readonly startupTimeoutMs?: number;
   readonly stopTimeoutMs?: number;
+  readonly stopSignalGraceMs?: number;
   readonly verifyHttpReady?: boolean;
   readonly logDir?: string;
 }): Promise<RunningDesktopServer> => {
@@ -143,23 +145,31 @@ export const spawnManagedScuttleServer = async (options: {
   let settled = false;
   const exitListeners = new Set<(detail: string) => void>();
 
-  const stop = async (): Promise<void> => {
-    if (stopped) return;
+  let stopping: Promise<void> | null = null;
+  const exitedWithin = (ms: number): Promise<boolean> =>
+    Promise.race([proc.exited.then(() => true), Bun.sleep(ms).then(() => false)]);
+  const signal = (name: "SIGTERM" | "SIGKILL") => {
+    try {
+      proc.kill(name);
+    } catch {}
+  };
+
+  const stop = (): Promise<void> => {
     stopped = true;
     exitListeners.clear();
-    try {
-      void proc.stdin.end();
-    } catch {}
-    const exited = await Promise.race([
-      proc.exited.then(() => true),
-      Bun.sleep(options.stopTimeoutMs ?? DEFAULT_STOP_TIMEOUT_MS).then(() => false),
-    ]);
-    if (!exited) {
+    stopping ??= (async () => {
       try {
-        proc.kill();
+        void proc.stdin.end();
       } catch {}
-      await proc.exited.catch(() => undefined);
-    }
+      if (await exitedWithin(options.stopTimeoutMs ?? DEFAULT_STOP_TIMEOUT_MS)) return;
+      const graceMs = options.stopSignalGraceMs ?? STOP_SIGNAL_GRACE_MS;
+      signal("SIGTERM");
+      if (await exitedWithin(graceMs)) return;
+      signal("SIGKILL");
+      await exitedWithin(graceMs);
+    })();
+
+    return stopping;
   };
 
   void proc.exited.then(async (code) => {

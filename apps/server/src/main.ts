@@ -28,11 +28,23 @@ process.stdout.write(
 );
 await Effect.runPromise(Effect.logInfo(`Scuttle server listening at ${handle.url}`));
 
+const SHUTDOWN_DEADLINE_MS = 8_000;
 let shuttingDown = false;
 const shutdown = async () => {
   if (shuttingDown) return;
   shuttingDown = true;
-  await handle.stop();
+  setTimeout(() => {
+    process.stderr.write(
+      `Scuttle server did not stop within ${SHUTDOWN_DEADLINE_MS}ms; exiting.\n`,
+    );
+    process.exit(1);
+  }, SHUTDOWN_DEADLINE_MS);
+  try {
+    await handle.stop();
+  } catch (error) {
+    process.stderr.write(`Scuttle server shutdown failed: ${String(error)}\n`);
+    process.exit(1);
+  }
   process.exit(0);
 };
 
@@ -49,9 +61,8 @@ if (process.env.SCUTTLE_EXIT_ON_STDIN_EOF === "1") {
   }
 }
 
-process.on("SIGINT", () => {
-  void shutdown();
-});
-process.on("SIGTERM", () => {
-  void shutdown();
-});
+for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const) {
+  process.on(signal, () => {
+    void shutdown();
+  });
+}
