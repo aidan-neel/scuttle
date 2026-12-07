@@ -6,6 +6,7 @@ import { BOT_IDENTICON_SCENARIOS } from "./scenariosBotIdenticons.ts";
 import { BOUNCE_SCENARIOS } from "./scenariosBounce.ts";
 import { COMPOSER_SCENARIOS } from "./scenariosComposer.ts";
 import { COMPOSER_IMAGE_SCENARIOS } from "./scenariosComposerImages.ts";
+import { COMPOSER_PICKER_SCENARIOS } from "./scenariosComposerPickers.ts";
 import { COMPOSER_UNIFIED_SCENARIOS } from "./scenariosComposerUnified.ts";
 import { QUESTION_SUBMIT_SCENARIOS } from "./scenariosQuestionSubmit.ts";
 import { CREW_SCENARIOS } from "./scenariosCrew.ts";
@@ -86,6 +87,7 @@ export const SCENARIOS: ReadonlyArray<Scenario> = [
   ...RENAME_SCENARIOS,
   ...THREAD_WORKER_SCENARIOS,
   ...COMPOSER_UNIFIED_SCENARIOS,
+  ...COMPOSER_PICKER_SCENARIOS,
   ...MARKDOWN_SCENARIOS,
   ...SKILLS_TOAST_SCENARIOS,
   ...NARROW_SIDEBAR_SCENARIOS,

@@ -51,12 +51,15 @@ const nonGitProject: Scenario = {
       );
       check(
         "New-thread page defaults to Local checkout (or hides worktree modes)",
-        checkout === null || checkout === "Checkout: Local checkout",
+        checkout === null ||
+          (typeof checkout === "string" && checkout.startsWith("Checkout: Local")),
         checkout,
       );
       check(
-        "No branch picker is offered for a non-git folder",
-        !(await page.exists('[aria-label^="Branch:"]')),
+        "The tray names the folder instead of offering a branch",
+        (await page.eval(
+          `document.querySelector("[data-composer-tray]")?.textContent.includes("Local folder") === true`,
+        )) === true,
       );
       await ctx.shot("home-non-git");
       await typeInComposer(page, "Non-git thread 29");

@@ -131,33 +131,29 @@ const checkShelves = async (ctx: ScenarioContext) => {
     check("The tray and the drawer are both on screen", false, { form, tray, drawer });
     return;
   }
-  for (const [name, shelf] of [
-    ["tray", tray],
-    ["drawer", drawer],
-  ] as const) {
-    check(
-      `The ${name} is inset ${SHELF_INSET_PX}px on both sides`,
-      within(shelf.x - form.x, SHELF_INSET_PX, 0.5) &&
-        within(form.x + form.width - (shelf.x + shelf.width), SHELF_INSET_PX, 0.5),
-      { form, shelf },
-    );
-  }
+  check(
+    `The queued tray is inset ${SHELF_INSET_PX}px on both sides`,
+    within(tray.x - form.x, SHELF_INSET_PX, 0.5) &&
+      within(form.x + form.width - (tray.x + tray.width), SHELF_INSET_PX, 0.5),
+    { form, tray },
+  );
+  const surface = await page.style(DRAWER, ["background-color", "box-shadow", "border-top-width"]);
+  check(
+    "The drawer spans the composer on a transparent background with no box",
+    within(drawer.x, form.x, 0.5) &&
+      within(drawer.width, form.width, 0.5) &&
+      surface["background-color"] === "rgba(0, 0, 0, 0)" &&
+      surface["box-shadow"] === "none" &&
+      surface["border-top-width"] === "0px",
+    { form, drawer, surface },
+  );
   const lanes = {
     queueNumber: await leftOf(page, `${TRAY} li span`),
-    queueText: await leftOf(page, `${TRAY} li p`),
     queueHeading: await leftOf(page, `${TRAY} h3`),
-    drawerIcon: await leftOf(page, `${DRAWER} svg`),
-    drawerLabel: await leftOf(page, `${DRAWER} button span, ${DRAWER} span span`),
   };
   check(
-    "Queue numbers, the Queued heading and the drawer's first icon share a lane",
-    within(lanes.queueNumber, lanes.drawerIcon, 1) &&
-      within(lanes.queueHeading, lanes.drawerIcon, 1),
-    lanes,
-  );
-  check(
-    "Queue text and the drawer's first label share a lane",
-    within(lanes.queueText, lanes.drawerLabel, 1),
+    "Queue numbers and the Queued heading share a lane",
+    within(lanes.queueNumber, lanes.queueHeading, 1),
     lanes,
   );
 };

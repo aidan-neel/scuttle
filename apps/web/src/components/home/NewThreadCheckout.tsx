@@ -1,31 +1,9 @@
-import {
-  Folder as FolderIcon,
-  GitBranch as GitBranchIcon,
-  Monitor as MonitorIcon,
-} from "@mynaui/icons-react";
-import type { CreateThreadInput, GitBranchInfo, Project, WorktreeInfo } from "@scuttle/contracts";
+import type { CreateThreadInput, Project, WorktreeInfo } from "@scuttle/contracts";
 import { useEffect, useState } from "react";
-import { Icon } from "@/components/ui/Icon.tsx";
-import { Picker } from "@/components/ui/Picker.tsx";
 import { getPlatformApi } from "@/lib/platformEvents.ts";
-import { cn } from "@/lib/utils";
-import { worktreeLabel } from "@/lib/worktreeLabel.ts";
-import {
-  BranchPicker,
-  TRAY_ICON_CHIP,
-  TRAY_ICON_LABEL,
-  TRAY_YIELDS_FIRST,
-  TRAY_YIELDS_NEXT,
-} from "./ComposerContextBar.tsx";
 import { attachableWorktrees } from "./WorktreeLocationViews.tsx";
 
-type CheckoutMode = "new-worktree" | "existing-worktree" | "local";
-
-const CHECKOUT_MODES = [
-  { value: "new-worktree", label: "New worktree", icon: <Icon icon={GitBranchIcon} /> },
-  { value: "existing-worktree", label: "Existing worktree", icon: <Icon icon={FolderIcon} /> },
-  { value: "local", label: "Local checkout", icon: <Icon icon={MonitorIcon} /> },
-] as const satisfies ReadonlyArray<{ value: CheckoutMode; label: string; icon: unknown }>;
+export type CheckoutMode = "new-worktree" | "existing-worktree" | "local";
 
 export const defaultCheckoutMode = (project: Pick<Project, "isGitRepo"> | null): CheckoutMode =>
   project?.isGitRepo === true ? "new-worktree" : "local";
@@ -92,64 +70,4 @@ export function useNewThreadCheckout(project: Project | null) {
   };
 }
 
-type NewThreadCheckoutState = ReturnType<typeof useNewThreadCheckout>;
-
-export function NewThreadCheckoutControls({
-  checkout,
-  branches,
-  branch,
-  onBranchChange,
-}: {
-  readonly checkout: NewThreadCheckoutState;
-  readonly branches: ReadonlyArray<GitBranchInfo>;
-  readonly branch: string | undefined;
-  readonly onBranchChange: (branch: string) => void;
-}) {
-  const { mode } = checkout;
-  return (
-    <>
-      <Picker
-        label="Checkout"
-        variant="ghost"
-        side="top"
-        value={mode}
-        options={CHECKOUT_MODES}
-        onValueChange={checkout.setMode}
-        className={cn(TRAY_YIELDS_NEXT, TRAY_ICON_CHIP)}
-        labelClassName={TRAY_ICON_LABEL}
-      />
-      {mode === "existing-worktree" ? (
-        checkout.worktrees.length > 0 && checkout.worktree !== null ? (
-          <Picker
-            label="Worktree"
-            variant="ghost"
-            side="top"
-            value={checkout.worktree.path}
-            options={checkout.worktrees.map((entry) => ({
-              value: entry.path,
-              label: entry.branch ?? worktreeLabel(entry.path),
-              icon: <Icon icon={GitBranchIcon} />,
-            }))}
-            onValueChange={checkout.setWorktreePath}
-            className={cn("max-w-[min(18rem,45vw)]", TRAY_YIELDS_FIRST)}
-          />
-        ) : (
-          <span className="min-w-0 shrink-[1e12] truncate px-1.5 text-label leading-6 text-fg-faint">
-            {checkout.loadingWorktrees ? "Loading worktrees…" : "No other worktrees"}
-          </span>
-        )
-      ) : (
-        branch !== undefined && (
-          <BranchPicker
-            side="top"
-            align="start"
-            branches={branches}
-            value={branch}
-            onValueChange={onBranchChange}
-            className={cn("max-w-[min(22rem,45vw)]", TRAY_YIELDS_FIRST)}
-          />
-        )
-      )}
-    </>
-  );
-}
+export type NewThreadCheckoutState = ReturnType<typeof useNewThreadCheckout>;

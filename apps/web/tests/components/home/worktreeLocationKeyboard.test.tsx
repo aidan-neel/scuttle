@@ -112,6 +112,7 @@ afterEach(async () => {
   await act(async () => root?.unmount());
   root = null;
   served = WORKTREES;
+  switchedBranches = [];
   document.body.innerHTML = "";
 });
 
@@ -126,10 +127,22 @@ afterAll(async () => {
 
 const settle = () => act(async () => new Promise((resolve) => setTimeout(resolve, 30)));
 
-const control = (running: boolean): ThreadLocationControl => ({
-  thread: THREAD,
+const BRANCHES = ["main", "fix/composer-unified-checkout-and-branch-picker"].map((name) => ({
+  name,
+  isCurrent: name === "main",
+  isDefault: name === "main",
+  isWorktree: false,
+}));
+const { worktreePath: _worktreePath, ...LOCAL_BASE } = THREAD;
+const LOCAL_THREAD: Thread = { ...LOCAL_BASE, runtime: "local", branch: "main", cwd: "/repo" };
+let switchedBranches: string[] = [];
+
+const control = (running: boolean, thread: Thread = THREAD): ThreadLocationControl => ({
+  thread,
   running,
   busy: false,
+  branches: BRANCHES,
+  onBranchChange: (branch) => switchedBranches.push(branch),
   onMoveToWorktree: async () => true,
   onAttachWorktree: async () => true,
   onSwitchToLocal: async () => true,
@@ -164,12 +177,12 @@ const press = async (key: string) => {
   return event;
 };
 
-const openPopover = async (running = false) => {
+const openPopover = async (running = false, thread: Thread = THREAD) => {
   const container = document.createElement("div");
   document.body.append(container);
   root = client.createRoot(container);
   await act(async () =>
-    root?.render(<popover.WorktreeLocationPopover control={control(running)} />),
+    root?.render(<popover.WorktreeLocationPopover control={control(running, thread)} />),
   );
   const trigger = container.querySelector<HTMLButtonElement>("button[aria-label^='Location']");
   if (trigger === null) throw new Error("The location chip did not render.");
@@ -293,5 +306,30 @@ describe("Location popover keyboard", () => {
     await settle();
     expect(document.querySelector("[aria-label='Thread location']")).toBeNull();
     expect(document.activeElement).toBe(trigger);
+  });
+
+  test("a local thread switches branch from the same popover, with focus in the search", async () => {
+    const trigger = await openPopover(false, LOCAL_THREAD);
+    expect(trigger.getAttribute("aria-label")).toBe("Location: Local · main");
+    expect(trigger.textContent).toBe("main");
+    expect(rowNamed("Switch branch").getAttribute("tabindex")).toBe("0");
+
+    await act(async () => rowNamed("Switch branch").click());
+    await settle();
+    expect(document.activeElement?.getAttribute("aria-label")).toBe("Search branches");
+
+    const option = [...popup().querySelectorAll<HTMLElement>("[role='option']")].find(
+      (item) => item.textContent?.startsWith("fix/composer") === true,
+    );
+    if (option === undefined) throw new Error("The branch list did not render.");
+    await act(async () => option.click());
+    await settle();
+    expect(switchedBranches).toEqual(["fix/composer-unified-checkout-and-branch-picker"]);
+  });
+
+  test("a worktree thread has no branch row, since the worktree owns its branch", async () => {
+    await openPopover();
+    const labels = [...popup().querySelectorAll("button")].map((b) => b.textContent ?? "");
+    expect(labels.some((label) => label.startsWith("Switch branch"))).toBe(false);
   });
 });

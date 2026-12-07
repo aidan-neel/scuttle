@@ -14,12 +14,16 @@ import type { Harness } from "./harness.ts";
 import { type JsonRecord, optString } from "./json.ts";
 import {
   CHECKOUT,
+  CHECKOUT_POPUP,
+  chooseCheckoutMode,
+  closeCheckout,
   clickPopupButton,
   COMPOSER,
   js,
   LOCATION,
   LOCATION_POPUP,
   moveToNewWorktree,
+  openCheckout,
   openLocation,
   openThread,
   type Scenario,
@@ -37,25 +41,16 @@ const ariaLabel = async (page: Page, selector: string): Promise<string> => {
   return typeof value === "string" ? value : "";
 };
 
-const menuTexts = async (page: Page): Promise<ReadonlyArray<string>> => {
+const segmentTexts = async (page: Page): Promise<ReadonlyArray<string>> => {
   const value = await page.eval(
-    `[...document.querySelectorAll('[role="menuitemradio"]')].map((el) => el.textContent.trim())`,
+    `[...document.querySelectorAll(${js(`${CHECKOUT_POPUP} [role="radio"]`)})].map((el) => el.textContent.trim())`,
   );
   return Array.isArray(value) ? value.map(String) : [];
 };
 
-const choose = async (page: Page, trigger: string, option: string) => {
-  await page.click(trigger);
-  await page.waitForSelector('[role="menuitemradio"]', 5_000);
-  const item = await page.pick('[role="menuitemradio"]', { text: option, exact: true });
-  if (item === null) throw new Error(`Menu option "${option}" not found`);
-  await page.click(item);
-  await page.waitForGone('[role="menuitemradio"]', 5_000);
-};
-
 const newThreadCheckout: Scenario = {
   id: 16,
-  name: "New-thread checkout mode selector and creating a thread in a new worktree",
+  name: "New-thread checkout and branch picker, and creating a thread in a new worktree",
   run: async (ctx) => {
     const { h, fx, page, check } = ctx;
     const existing = addWorktree(fx, h, "e2e-existing-16");
@@ -67,45 +62,54 @@ const newThreadCheckout: Scenario = {
     await page.goto(ctx.url("/"));
     await page.waitForSelector(CHECKOUT, 20_000);
     check(
-      "Git project defaults to New worktree",
-      (await ariaLabel(page, CHECKOUT)) === "Checkout: New worktree",
+      "Git project defaults to New worktree on its base branch",
+      (await ariaLabel(page, CHECKOUT)) === "Checkout: New worktree · main",
       await ariaLabel(page, CHECKOUT),
     );
-    check("New worktree shows base branch picker", await page.exists('[aria-label^="Branch:"]'));
-    await page.click(CHECKOUT);
-    await page.waitForSelector('[role="menuitemradio"]', 5_000);
-    const modes = await menuTexts(page);
+    check("There is no separate branch chip", !(await page.exists('[aria-label^="Branch:"]')));
+    await openCheckout(page);
+    const modes = await segmentTexts(page);
     check(
-      "Checkout menu lists New worktree, Existing worktree, Local checkout",
-      modes.join("|") === "New worktree|Existing worktree|Local checkout",
+      "One popover offers New worktree, Existing and Local",
+      modes.join("|") === "New worktree|Existing|Local",
       modes,
     );
-    await ctx.shot("checkout-menu");
-    await page.press("Escape");
-    await page.waitForGone('[role="menuitemradio"]', 5_000);
+    check(
+      "The same popover searches the base branch",
+      await page.exists(`${CHECKOUT_POPUP} input[aria-label="Search branches"]`),
+    );
+    await ctx.shot("checkout-popover");
 
-    await choose(page, CHECKOUT, "Existing worktree");
-    const worktreePicker = '[aria-label^="Worktree:"]';
-    const listed = await succeeds(page.waitForSelector(worktreePicker, 8_000));
-    check("Existing worktree mode shows a worktree picker", listed);
+    await chooseCheckoutMode(page, "Existing");
+    const worktrees = `${CHECKOUT_POPUP} [aria-label="Worktrees"] button`;
+    const listed = await succeeds(page.waitForSelector(worktrees, 8_000));
+    check("Existing worktree mode lists worktrees in the popover", listed);
     if (listed) {
-      await page.click(worktreePicker);
-      await page.waitForSelector('[role="menuitemradio"]', 5_000);
-      const options = await menuTexts(page);
+      const options = await page.eval(
+        `[...document.querySelectorAll(${js(worktrees)})].map((el) => el.textContent.trim())`,
+      );
       check(
-        "Worktree picker lists the existing linked worktree (not the main checkout)",
-        options.includes("e2e-existing-16") && !options.includes("main"),
+        "The list has the linked worktree, not the main checkout",
+        Array.isArray(options) && options.includes("e2e-existing-16") && !options.includes("main"),
         options,
       );
-      await page.press("Escape");
-      await page.waitForGone('[role="menuitemradio"]', 5_000);
+      const entry = await page.pick(worktrees, { text: "e2e-existing-16", exact: true });
+      if (entry !== null) await page.click(entry);
+      await page.waitForGone(CHECKOUT_POPUP, 5_000);
+      check(
+        "Picking a worktree names it on the chip",
+        (await ariaLabel(page, CHECKOUT)) === "Checkout: Existing worktree · e2e-existing-16",
+        await ariaLabel(page, CHECKOUT),
+      );
     }
-    await choose(page, CHECKOUT, "Local checkout");
+    await chooseCheckoutMode(page, "Local");
     check(
       "Local checkout can be selected",
-      (await ariaLabel(page, CHECKOUT)) === "Checkout: Local checkout",
+      (await ariaLabel(page, CHECKOUT)) === "Checkout: Local checkout · main",
+      await ariaLabel(page, CHECKOUT),
     );
-    await choose(page, CHECKOUT, "New worktree");
+    await chooseCheckoutMode(page, "New worktree");
+    await closeCheckout(page);
 
     await typeInComposer(page, "Home new worktree thread");
     await page.press("Enter");
@@ -161,7 +165,10 @@ const worktreeLocationPopover: Scenario = {
       await waitForIdle(h, id);
       NodeFS.writeFileSync(readme, `${original}carried change\n`);
       await openThread(ctx, id);
-      check("Location chip shows Local", (await ariaLabel(page, LOCATION)) === "Location: Local");
+      check(
+        "Location chip shows Local on main",
+        (await ariaLabel(page, LOCATION)) === "Location: Local · main",
+      );
       await openLocation(page);
       await page
         .waitFor(
@@ -215,7 +222,7 @@ const worktreeLocationPopover: Scenario = {
         ),
       );
       await page.waitFor(
-        `document.querySelector(${js(LOCATION)})?.getAttribute("aria-label") === "Location: Local"`,
+        `document.querySelector(${js(LOCATION)})?.getAttribute("aria-label")?.startsWith("Location: Local") === true`,
         8_000,
       );
 

@@ -13,6 +13,7 @@ import {
   TRAY_YIELDS_FIRST,
   TRAY_YIELDS_NEXT,
 } from "../../../src/components/home/ComposerContextBar.tsx";
+import { NewThreadCheckoutPicker } from "../../../src/components/home/NewThreadCheckoutPicker.tsx";
 
 type ClientModule = typeof import("react-dom/client");
 
@@ -209,11 +210,23 @@ const mountTray = () =>
         onAddProject: noop,
       }}
       status={{
-        runtime: "local",
-        branch: LONG_BRANCH,
-        branches: BRANCHES,
-        onRuntimeChange: noop,
-        onBranchChange: noop,
+        runtime: "worktree",
+        locationSlot: (
+          <NewThreadCheckoutPicker
+            checkout={{
+              mode: "new-worktree",
+              setMode: noop,
+              worktrees: [],
+              loadingWorktrees: false,
+              worktree: null,
+              setWorktreePath: noop,
+              fields: () => ({ runtime: "worktree", branch: LONG_BRANCH }),
+            }}
+            branches={BRANCHES}
+            branch={LONG_BRANCH}
+            onBranchChange={noop}
+          />
+        ),
       }}
       contextUsage={undefined}
       providers={[]}
@@ -225,11 +238,11 @@ const mountTray = () =>
   );
 
 describe("composer tray", () => {
-  test("tucks under the composer on the shared 16px inset", async () => {
-    const tray = find(await mountTray(), "[data-composer-tray]");
-    expect(classesOf(tray)).toEqual(expect.arrayContaining(COMPOSER_SHELF.split(" ")));
-    expect(classesOf(tray)).toEqual(expect.arrayContaining(["mx-4", "-mt-2", "overflow-hidden"]));
-    expect(classesOf(tray).some((name) => name.includes("font-mono"))).toBe(false);
+  test("sits under the composer on a transparent background with no shelf box", async () => {
+    const tray = classesOf(find(await mountTray(), "[data-composer-tray]"));
+    const box = [...COMPOSER_SHELF.split(" "), "-mt-2", "overflow-hidden"];
+    expect(tray.filter((name) => box.includes(name) || name.startsWith("rounded"))).toEqual([]);
+    expect(tray.some((name) => name.includes("font-mono"))).toBe(false);
   });
 
   test("keeps one row and only wraps when the tray is too narrow for it", async () => {
@@ -240,12 +253,9 @@ describe("composer tray", () => {
 
   test("every picker can shrink and truncates its label", async () => {
     const tray = find(await mountTray(), "[data-composer-tray]");
-    const controls = [
-      '[aria-label^="Project:"]',
-      '[aria-label^="Runtime:"]',
-      '[aria-label^="Branch:"]',
-      '[aria-label^="Approvals:"]',
-    ].map((selector) => find(tray, selector));
+    const controls = ['[aria-label^="Project:"]', '[aria-label^="Checkout:"]'].map((selector) =>
+      find(tray, selector),
+    );
 
     for (const control of controls) {
       const label = control.getAttribute("aria-label");
@@ -260,16 +270,40 @@ describe("composer tray", () => {
     }
   });
 
-  test("a long branch gives way before the project, runtime, and model", async () => {
+  test("holds three controls: project, checkout with branch, and model", async () => {
+    const tray = find(await mountTray(), "[data-composer-tray]");
+    const names = [...tray.querySelectorAll("button")].map(
+      (button) => button.getAttribute("aria-label") ?? button.textContent,
+    );
+    expect(names).toEqual([
+      `Project: ${PROJECT.name}`,
+      `Checkout: New worktree · ${LONG_BRANCH}`,
+      expect.stringContaining(SELECTION.model),
+    ]);
+  });
+
+  test("no tray control paints a fill on hover, press, or while its menu is open", async () => {
+    const tray = find(await mountTray(), "[data-composer-tray]");
+    for (const button of tray.querySelectorAll("button")) {
+      const fills = classesOf(button).filter((name) =>
+        /^(hover|active|data-popup-open):bg-/.test(name),
+      );
+      expect({ label: button.getAttribute("aria-label"), fills }).toEqual({
+        label: button.getAttribute("aria-label"),
+        fills: [],
+      });
+      expect(classesOf(button)).toContain("focus-visible:shadow-focus");
+    }
+  });
+
+  test("a long branch gives way before the project and model", async () => {
     const tray = find(await mountTray(), "[data-composer-tray]");
     const first = TRAY_YIELDS_FIRST.split(" ");
     const next = TRAY_YIELDS_NEXT.split(" ");
-    expect(classesOf(find(tray, '[aria-label^="Branch:"]'))).toEqual(expect.arrayContaining(first));
-    expect(find(tray, '[aria-label^="Branch:"] span').getAttribute("title")).toBe(LONG_BRANCH);
-
-    for (const selector of ['[aria-label^="Project:"]', '[aria-label^="Runtime:"]']) {
-      expect(classesOf(find(tray, selector))).toEqual(expect.arrayContaining(next));
-    }
+    const checkout = find(tray, '[aria-label^="Checkout:"]');
+    expect(classesOf(checkout)).toEqual(expect.arrayContaining(first));
+    expect(find(checkout, "span").getAttribute("title")).toBe(LONG_BRANCH);
+    expect(classesOf(find(tray, '[aria-label^="Project:"]'))).toEqual(expect.arrayContaining(next));
     const model = [...tray.querySelectorAll("button")].find((button) =>
       button.textContent.includes(SELECTION.model),
     );

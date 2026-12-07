@@ -9,21 +9,20 @@ import { cn } from "@/lib/utils";
 import type { ThreadWorktreeStatus, WorktreeInfo } from "@scuttle/contracts";
 import { getPlatformApi } from "@/lib/platformEvents.ts";
 import { moveRovingFocus } from "@/lib/rovingFocus.ts";
-import { TRAY_YIELDS_FIRST } from "./ComposerContextBar.tsx";
+import { BranchList, TRAY_YIELDS_FIRST } from "./ComposerContextBar.tsx";
 import type { ThreadLocationControl } from "./useThreadLocationControls.ts";
 import { LocationMainView, type LocationView, worktreeMissing } from "./WorktreeLocationMain.tsx";
 import {
   AttachWorktreeView,
+  LOCATION_POPUP_CLASS,
   type Loadable,
   ManageWorktreesView,
   NewWorktreeView,
+  SubViewHeader,
 } from "./WorktreeLocationViews.tsx";
 
-const POPUP_CLASS =
-  "w-[min(21rem,calc(100vw-1.5rem))] origin-(--transform-origin) rounded-card bg-menu p-1 shadow-menu outline-none transition-[opacity,scale,translate] duration-130 ease-out-quint data-ending-style:scale-98 data-ending-style:opacity-0 data-ending-style:duration-75 data-starting-style:translate-y-1 data-starting-style:scale-97 data-starting-style:opacity-0";
-
 const locationChipLabel = (thread: ThreadLocationControl["thread"], missing: boolean) => {
-  if (thread.runtime !== "worktree") return "Local";
+  if (thread.runtime !== "worktree") return `Local · ${thread.branch}`;
   return missing ? `Worktree missing · ${thread.branch}` : `Worktree · ${thread.branch}`;
 };
 
@@ -91,6 +90,7 @@ export function WorktreeLocationPopover({ control }: { readonly control: ThreadL
   // the row that opened it. The new-worktree form focuses its own field.
   const switchView = (next: LocationView) => {
     if (next === "main") focusAfterSwitchRef.current = `[data-location-view="${view}"]`;
+    else if (next === "branch") focusAfterSwitchRef.current = "input";
     else if (next !== "new") focusAfterSwitchRef.current = "[data-roving-item]:not(:disabled)";
     setView(next);
   };
@@ -115,7 +115,22 @@ export function WorktreeLocationPopover({ control }: { readonly control: ThreadL
   };
 
   let body: ReactNode;
-  if (view === "new") {
+  if (view === "branch") {
+    body = (
+      <>
+        <SubViewHeader title="Switch branch" onBack={backToMain} />
+        <BranchList
+          branches={control.branches}
+          value={thread.branch}
+          disabled={busy}
+          onValueChange={(next) => {
+            control.onBranchChange(next);
+            finish(true);
+          }}
+        />
+      </>
+    );
+  } else if (view === "new") {
     body = (
       <NewWorktreeView
         busy={busy}
@@ -170,17 +185,16 @@ export function WorktreeLocationPopover({ control }: { readonly control: ThreadL
     >
       <Popover.Trigger
         aria-label={`Location: ${locationChipLabel(thread, missing)}`}
-        className={pillTriggerClass(
-          cn("max-w-[min(18rem,50vw)]", TRAY_YIELDS_FIRST, "min-w-19"),
-          "ghost",
-        )}
+        className={pillTriggerClass(cn("max-w-[min(22rem,50vw)]", TRAY_YIELDS_FIRST), "bare")}
       >
         {busy ? (
           <DotSpinner variant="working" label="Updating location" className="size-[0.8125rem]" />
         ) : (
           <Icon icon={worktree ? GitBranchIcon : MonitorIcon} />
         )}
-        <span className="min-w-0 truncate">{locationChipLabel(thread, missing)}</span>
+        <span title={thread.branch} className="min-w-0 truncate">
+          {thread.branch}
+        </span>
         <span
           aria-hidden
           className={cn(
@@ -195,7 +209,7 @@ export function WorktreeLocationPopover({ control }: { readonly control: ThreadL
             ref={popupRef}
             aria-label="Thread location"
             onKeyDown={moveRovingFocus}
-            className={POPUP_CLASS}
+            className={LOCATION_POPUP_CLASS}
           >
             {body}
           </Popover.Popup>

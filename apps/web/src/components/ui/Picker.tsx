@@ -19,7 +19,7 @@ interface PickerAction {
   readonly onSelect: () => void;
 }
 
-type PickerVariant = "ghost" | "pill" | "field";
+type PickerVariant = "ghost" | "bare" | "pill" | "field";
 
 export const pillTriggerClass = (className?: string, variant: PickerVariant = "pill") =>
   cn(
@@ -35,22 +35,29 @@ export const pillTriggerClass = (className?: string, variant: PickerVariant = "p
           "focus-visible:shadow-focus",
           "[&_svg:not([class*=size-])]:size-[0.9375rem]",
         ]
-      : variant === "ghost"
+      : variant === "bare"
         ? [
             "h-6 gap-1 rounded-chip px-1.5 text-label text-fg-muted",
-            "hover:bg-(--wash) hover:text-fg active:bg-hover active:duration-(--dur-tap)",
-            "data-popup-open:bg-(--wash) data-popup-open:text-fg",
+            "hover:text-fg data-popup-open:text-fg",
             "focus-visible:shadow-focus",
             "[&_svg:not([class*=size-])]:size-[0.8125rem]",
           ]
-        : [
-            "h-6.5 gap-1.5 rounded-control pr-1.5 pl-2 text-label text-fg-secondary",
-            "bg-panel/70 shadow-[inset_0_0_0_1px_var(--color-edge)] backdrop-blur-xs",
-            "hover:bg-raised hover:text-fg active:bg-hover active:duration-(--dur-tap)",
-            "data-popup-open:bg-raised data-popup-open:text-fg data-popup-open:shadow-[inset_0_0_0_1px_var(--color-edge-strong)]",
-            "focus-visible:shadow-[var(--shadow-focus),inset_0_0_0_1px_var(--color-edge-strong)]",
-            "[&_svg:not([class*=size-])]:size-[0.9375rem]",
-          ],
+        : variant === "ghost"
+          ? [
+              "h-6 gap-1 rounded-chip px-1.5 text-label text-fg-muted",
+              "hover:bg-(--wash) hover:text-fg active:bg-hover active:duration-(--dur-tap)",
+              "data-popup-open:bg-(--wash) data-popup-open:text-fg",
+              "focus-visible:shadow-focus",
+              "[&_svg:not([class*=size-])]:size-[0.8125rem]",
+            ]
+          : [
+              "h-6.5 gap-1.5 rounded-control pr-1.5 pl-2 text-label text-fg-secondary",
+              "bg-panel/70 shadow-[inset_0_0_0_1px_var(--color-edge)] backdrop-blur-xs",
+              "hover:bg-raised hover:text-fg active:bg-hover active:duration-(--dur-tap)",
+              "data-popup-open:bg-raised data-popup-open:text-fg data-popup-open:shadow-[inset_0_0_0_1px_var(--color-edge-strong)]",
+              "focus-visible:shadow-[var(--shadow-focus),inset_0_0_0_1px_var(--color-edge-strong)]",
+              "[&_svg:not([class*=size-])]:size-[0.9375rem]",
+            ],
     className,
   );
 

@@ -300,6 +300,7 @@ export const openProjectSetup = async (ctx: ScenarioContext) => {
 };
 
 export const CHECKOUT = '[aria-label^="Checkout:"]';
+export const CHECKOUT_POPUP = '[aria-label="Checkout and branch"]';
 export const LOCATION = '[aria-label^="Location:"]';
 export const LOCATION_POPUP = '[aria-label="Thread location"]';
 
@@ -333,4 +334,38 @@ export const moveToNewWorktree = async (page: Page, branch: string) => {
   );
   if (originOn === true) await page.click(origin);
   await clickPopupButton(page, "Create and move");
+};
+
+export const openCheckout = async (page: Page) => {
+  if (await page.exists(CHECKOUT_POPUP)) return;
+  await page.click(CHECKOUT);
+  await page.waitForSelector(CHECKOUT_POPUP, 5_000);
+  await Bun.sleep(200);
+};
+
+export const closeCheckout = async (page: Page) => {
+  await page.press("Escape");
+  await page.waitForGone(CHECKOUT_POPUP, 5_000);
+};
+
+/** Picks a checkout mode by its segment label: "New worktree", "Existing", or "Local". */
+export const chooseCheckoutMode = async (page: Page, segment: string) => {
+  await openCheckout(page);
+  const radio = await page.pick(`${CHECKOUT_POPUP} [role="radio"]`, { text: segment, exact: true });
+  if (radio === null) throw new Error(`Checkout mode "${segment}" not found`);
+  await page.click(radio);
+  await page.waitFor(
+    `[...document.querySelectorAll(${js(`${CHECKOUT_POPUP} [role="radio"]`)})].some((el) => el.textContent.trim() === ${js(segment)} && el.getAttribute("aria-checked") === "true")`,
+    5_000,
+  );
+};
+
+/** Searches the open checkout or location popover for a branch and picks it. */
+export const pickBranch = async (page: Page, popup: string, branch: string) => {
+  await page.focus(`${popup} input[aria-label="Search branches"]`);
+  await page.type(branch);
+  const option = await page.pick(`${popup} [role="option"]`, { text: branch, exact: true });
+  if (option === null) throw new Error(`Branch "${branch}" not listed`);
+  await page.click(option);
+  await page.waitForGone(popup, 5_000);
 };
