@@ -5,16 +5,13 @@ import type {
   PreviewAccessibilityNode,
   PreviewActionInput,
   PreviewAppearanceInput,
-  PreviewColorScheme,
-  PreviewConsoleEntry,
   PreviewEvaluateInput,
+  PreviewHistoryInput,
   PreviewNavigateInput,
-  PreviewNetworkError,
   PreviewOpenInput,
   PreviewResizeInput,
   PreviewSnapshot,
   PreviewTab,
-  PreviewViewportPreset,
   PreviewWaitForInput,
 } from "@scuttle/contracts";
 import { PreviewTabId, type ThreadId } from "@scuttle/shared/ids";
@@ -22,7 +19,7 @@ import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
-import { CdpBrowserEngine, type CdpPageHandle } from "./browser/CdpBrowserEngine.ts";
+import { CdpBrowserEngine } from "./browser/CdpBrowserEngine.ts";
 import {
   attachCdpDiagnostics,
   buildSnapshotScript,
@@ -33,6 +30,7 @@ import {
   type SnapshotEvalPayload,
   type WaitCheckPayload,
 } from "./browser/previewDomHelpers.ts";
+import { type TabSession, toPreviewTab } from "./browser/previewTabSession.ts";
 import * as EventBus from "./EventBus.ts";
 
 const MAX_WAIT_TIMEOUT_MS = 60_000;
@@ -49,43 +47,6 @@ export class PreviewServiceError extends Schema.TaggedError<PreviewServiceError>
     return this.detail;
   }
 }
-
-interface TabSession {
-  readonly id: PreviewTabId;
-  readonly threadId?: ThreadId;
-  readonly page: CdpPageHandle;
-  readonly consoleErrors: Array<PreviewConsoleEntry>;
-  readonly networkErrors: Array<PreviewNetworkError>;
-  readonly requestMethods: Map<string, string>;
-  readonly unsubscribers: Array<() => void>;
-  url: string;
-  title: string;
-  loading: boolean;
-  width: number;
-  height: number;
-  mobile: boolean;
-  preset?: PreviewViewportPreset;
-  colorScheme: PreviewColorScheme;
-  revision: number;
-  updatedAt: string;
-}
-
-const toPreviewTab = (session: TabSession): PreviewTab => ({
-  id: session.id,
-  ...omitUndefined({ threadId: session.threadId }),
-  url: session.url,
-  title: session.title,
-  loading: session.loading,
-  width: session.width,
-  height: session.height,
-  mobile: session.mobile,
-  ...omitUndefined({ preset: session.preset }),
-  colorScheme: session.colorScheme,
-  consoleErrorCount: session.consoleErrors.length,
-  networkErrorCount: session.networkErrors.length,
-  revision: session.revision,
-  updatedAt: session.updatedAt,
-});
 
 const toBrowserError = (cause: unknown): PreviewServiceError =>
   cause instanceof PreviewServiceError
@@ -108,6 +69,10 @@ export class PreviewService extends Context.Service<
     readonly navigate: (
       tabId: PreviewTabId,
       input: PreviewNavigateInput,
+    ) => Effect.Effect<PreviewTab, PreviewServiceError>;
+    readonly history: (
+      tabId: PreviewTabId,
+      input: PreviewHistoryInput,
     ) => Effect.Effect<PreviewTab, PreviewServiceError>;
     readonly resize: (
       tabId: PreviewTabId,
@@ -313,9 +278,10 @@ const make = (injectedEngine?: CdpBrowserEngine) =>
           () => emitUpdated(session),
         ),
       );
-      return targetUrl !== "about:blank"
-        ? yield* navigateSession(session, targetUrl)
-        : emitUpdated(session);
+      if (targetUrl === "about:blank") return emitUpdated(session);
+      return yield* navigateSession(session, targetUrl).pipe(
+        Effect.tapError(() => closeTab(id).pipe(Effect.ignore)),
+      );
     });
 
     const closeTab = Effect.fn("PreviewService.closeTab")(function* (tabId: PreviewTabId) {
@@ -336,6 +302,22 @@ const make = (injectedEngine?: CdpBrowserEngine) =>
     ) {
       const session = yield* getSession(tabId);
       return yield* navigateSession(session, yield* resolveUrl(input, true));
+    });
+
+    const history = Effect.fn("PreviewService.history")(function* (
+      tabId: PreviewTabId,
+      input: PreviewHistoryInput,
+    ) {
+      const session = yield* getSession(tabId);
+      const moved = yield* runBrowser(() => session.page.history(input.action));
+      if (!moved) {
+        return yield* failWith(
+          "invalid",
+          `Preview tab ${tabId} has no ${input.action} history entry. Use navigate to open a URL.`,
+        );
+      }
+      yield* runBrowser(() => syncPageMeta(session));
+      return emitUpdated(session);
     });
 
     const resize = Effect.fn("PreviewService.resize")(function* (
@@ -467,6 +449,7 @@ const make = (injectedEngine?: CdpBrowserEngine) =>
       openTab,
       closeTab,
       navigate,
+      history,
       resize,
       setAppearance,
       snapshot,

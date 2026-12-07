@@ -217,7 +217,7 @@ describe("PreviewService integration", () => {
   it(
     "handles HTTP preview routes and MCP preview tools",
     async () => {
-      expect(PREVIEW_MCP_TOOLS.length).toBe(11);
+      expect(PREVIEW_MCP_TOOLS.length).toBe(14);
       expect(PREVIEW_MCP_TOOL_NAMES).toContain("scuttle_preview_open");
       expect(PREVIEW_MCP_TOOL_NAMES).toContain("scuttle_preview_snapshot");
 

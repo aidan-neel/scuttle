@@ -1,5 +1,10 @@
-import { PreviewColorScheme, PreviewViewportPreset } from "@scuttle/contracts";
+import {
+  PreviewColorScheme,
+  PreviewHistoryAction,
+  PreviewViewportPreset,
+} from "@scuttle/contracts";
 import { PreviewTabId, ThreadId } from "@scuttle/shared/ids";
+import { omitUndefined } from "@scuttle/shared/object";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import type * as PreviewService from "../services/PreviewService.ts";
@@ -36,10 +41,14 @@ export const PREVIEW_MCP_TOOLS: ReadonlyArray<McpToolDefinition> = [
     name: "scuttle_preview_open",
     title: "Open Browser Preview Tab",
     description:
-      "Open a built-in headless browser preview tab for a URL or local dev-server port, optionally reusing an existing tab in this thread.",
+      "Open a tab in the built-in browser. Accepts a local dev server (port 5173, or url 'localhost:3000/settings') or a public page ('https://github.com/org/repo', 'docs.example.com'). Returns the tabId the other preview tools take.",
     inputSchema: obj(
       {
-        url: { ...s, description: "Target URL or bare host (e.g. localhost:3000)." },
+        url: {
+          ...s,
+          description:
+            "http(s) URL or bare host. Bare localhost hosts use http, other bare hosts use https.",
+        },
         port: {
           type: "integer",
           minimum: 1,
@@ -71,7 +80,8 @@ export const PREVIEW_MCP_TOOLS: ReadonlyArray<McpToolDefinition> = [
   {
     name: "scuttle_preview_navigate",
     title: "Navigate Browser Preview Tab",
-    description: "Navigate an existing preview tab to a URL or local port.",
+    description:
+      "Navigate an open preview tab to a local port or any http(s) URL. Fails with the network error when the page can't load.",
     inputSchema: obj(
       {
         tabId: tabIdProp,
@@ -153,6 +163,51 @@ export const PREVIEW_MCP_TOOLS: ReadonlyArray<McpToolDefinition> = [
         y: num,
       },
       ["tabId", "value"],
+    ),
+  },
+  {
+    name: "scuttle_preview_scroll",
+    title: "Scroll Preview",
+    description:
+      "Scroll the page or a scrollable element by deltaY/deltaX pixels, jump to: 'top' or 'bottom', or scroll a locator/selector into view when no delta or 'to' is given. Defaults to 400px down.",
+    inputSchema: obj(
+      {
+        tabId: tabIdProp,
+        deltaY: { ...num, description: "Vertical pixels. Negative scrolls up." },
+        deltaX: { ...num, description: "Horizontal pixels. Negative scrolls left." },
+        to: { type: "string", enum: ["top", "bottom"] },
+        locator: { ...s, description: "e.g. 'aria-ref=e7'. Scrolls this element instead." },
+        selector: { ...s, description: "CSS selector. Scrolls this element instead." },
+      },
+      ["tabId"],
+    ),
+  },
+  {
+    name: "scuttle_preview_press_key",
+    title: "Press Key in Preview",
+    description:
+      "Press one key (Enter, Escape, Tab, Backspace, Delete, Space, ArrowUp, ArrowDown, ArrowLeft, ArrowRight, PageUp, PageDown, Home, End, or a single character) or type text into the focused element. Pass locator/selector to focus a target first. Give exactly one of key or text.",
+    inputSchema: obj(
+      {
+        tabId: tabIdProp,
+        key: { ...s, minLength: 1, description: "Key name, e.g. 'Enter'." },
+        text: { ...s, minLength: 1, description: "Text to type as if from the keyboard." },
+        locator: { ...s, description: "e.g. 'aria-ref=e2'. Clicked to focus before the key." },
+        selector: { ...s, description: "CSS selector clicked to focus before the key." },
+      },
+      ["tabId"],
+    ),
+  },
+  {
+    name: "scuttle_preview_history",
+    title: "Preview History",
+    description: "Go back, go forward, or reload an open preview tab.",
+    inputSchema: obj(
+      {
+        tabId: tabIdProp,
+        action: { type: "string", enum: ["back", "forward", "reload"] },
+      },
+      ["tabId", "action"],
     ),
   },
   {
@@ -249,6 +304,34 @@ const FillArgsSchema = Schema.Struct({
   y: Schema.optionalKey(Schema.Number),
 });
 
+const ScrollArgsSchema = Schema.Struct({
+  tabId: NonEmpty,
+  deltaY: Schema.optionalKey(Schema.Finite),
+  deltaX: Schema.optionalKey(Schema.Finite),
+  to: Schema.optionalKey(Schema.Literals(["top", "bottom"])),
+  locator: Schema.optionalKey(Schema.String),
+  selector: Schema.optionalKey(Schema.String),
+});
+
+const PressKeyArgsSchema = Schema.Struct({
+  tabId: NonEmpty,
+  key: Schema.optionalKey(NonEmpty),
+  text: Schema.optionalKey(NonEmpty),
+  locator: Schema.optionalKey(Schema.String),
+  selector: Schema.optionalKey(Schema.String),
+}).check(
+  Schema.makeFilter(
+    (args) =>
+      (args.key === undefined) !== (args.text === undefined) ||
+      "Give exactly one of 'key' (e.g. 'Enter') or 'text' (e.g. 'hello').",
+  ),
+);
+
+const HistoryArgsSchema = Schema.Struct({
+  tabId: NonEmpty,
+  action: PreviewHistoryAction,
+});
+
 const EvaluateArgsSchema = Schema.Struct({
   tabId: NonEmpty,
   expression: NonEmpty,
@@ -323,6 +406,26 @@ export const dispatchPreviewMcpTool = async (
       return await Effect.runPromise(
         service.performAction(PreviewTabId.make(tabId), { kind: "fill", ...rest }),
       );
+    }
+    case "scuttle_preview_scroll": {
+      const { tabId, ...rest } = Schema.decodeUnknownSync(ScrollArgsSchema)(args);
+      return await Effect.runPromise(
+        service.performAction(PreviewTabId.make(tabId), { kind: "scroll", ...rest }),
+      );
+    }
+    case "scuttle_preview_press_key": {
+      const { tabId, key, text, ...target } = Schema.decodeUnknownSync(PressKeyArgsSchema)(args);
+      const action =
+        text === undefined
+          ? { kind: "press" as const, ...omitUndefined({ key }) }
+          : { kind: "type" as const, value: text };
+      return await Effect.runPromise(
+        service.performAction(PreviewTabId.make(tabId), { ...action, ...target }),
+      );
+    }
+    case "scuttle_preview_history": {
+      const { tabId, action } = Schema.decodeUnknownSync(HistoryArgsSchema)(args);
+      return await Effect.runPromise(service.history(PreviewTabId.make(tabId), { action }));
     }
     case "scuttle_preview_evaluate": {
       const parsed = Schema.decodeUnknownSync(EvaluateArgsSchema)(args);

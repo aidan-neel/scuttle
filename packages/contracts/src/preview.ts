@@ -130,8 +130,18 @@ export const PreviewActionInput = Schema.Struct({
   value: Schema.optionalKey(Schema.String),
   key: Schema.optionalKey(Schema.String),
   deltaY: Schema.optionalKey(Schema.Number),
+  deltaX: Schema.optionalKey(Schema.Number),
+  to: Schema.optionalKey(Schema.Literals(["top", "bottom"])),
 });
 export type PreviewActionInput = typeof PreviewActionInput.Type;
+
+export const PreviewHistoryAction = Schema.Literals(["back", "forward", "reload"]);
+export type PreviewHistoryAction = typeof PreviewHistoryAction.Type;
+
+export const PreviewHistoryInput = Schema.Struct({
+  action: PreviewHistoryAction,
+});
+export type PreviewHistoryInput = typeof PreviewHistoryInput.Type;
 
 export const PreviewEvaluateInput = Schema.Struct({
   expression: Schema.String.check(Schema.isMinLength(1)),
