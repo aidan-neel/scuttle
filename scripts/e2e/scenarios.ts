@@ -33,6 +33,7 @@ import { PR_WATCH_SCENARIOS } from "./scenariosPrWatch.ts";
 import { PULLS_SIDEBAR_SCENARIOS } from "./scenariosPullsSidebar.ts";
 import { RENAME_SCENARIOS } from "./scenariosRename.ts";
 import { RUN_STATE_SCENARIOS } from "./scenariosRunState.ts";
+import { SEND_SCROLL_SCENARIOS } from "./scenariosSendScroll.ts";
 import { SEARCH_JUMP_SCENARIOS } from "./scenariosSearchJump.ts";
 import { SETTINGS_RETURN_SCENARIOS } from "./scenariosSettingsReturn.ts";
 import { SIDEBAR_KEYBOARD_SCENARIOS } from "./scenariosSidebarKeyboard.ts";
@@ -105,6 +106,7 @@ export const SCENARIOS: ReadonlyArray<Scenario> = [
   ...AUTH_GATE_SCENARIOS,
   ...CONNECT_ACCOUNT_SCENARIOS,
   ...PULLS_SIDEBAR_SCENARIOS,
+  ...SEND_SCROLL_SCENARIOS,
 ].toSorted((a, b) => a.id - b.id);
 
 if (import.meta.main) {
