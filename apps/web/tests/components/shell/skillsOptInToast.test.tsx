@@ -150,7 +150,7 @@ describe("skills opt-in", () => {
     expect(section?.classList.contains("absolute")).toBe(true);
     expect(section?.classList.contains("right-4")).toBe(true);
     expect(section?.classList.contains("bottom-4")).toBe(false);
-    expect(section?.style.bottom).toBe("calc(var(--composer-dock-clearance, 0px) + 0.75rem)");
+    expect(section?.style.bottom).toBe("calc(var(--composer-dock-clearance, 0.25rem) + 0.75rem)");
     expect(document.body.textContent).toContain("Enable Scuttle skills?");
   });
 

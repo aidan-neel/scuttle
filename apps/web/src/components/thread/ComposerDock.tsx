@@ -2,6 +2,9 @@ import { type ReactNode, useLayoutEffect, useRef } from "react";
 
 export const COMPOSER_DOCK_CLEARANCE = "--composer-dock-clearance";
 
+export const canvasFloor = (canvas: HTMLElement): number =>
+  canvas.getBoundingClientRect().top + canvas.clientTop + canvas.clientHeight;
+
 export function ComposerDock({ children }: { readonly children: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
 
@@ -11,9 +14,7 @@ export function ComposerDock({ children }: { readonly children: ReactNode }) {
     if (dock == null || canvas == null) return;
 
     const publish = () => {
-      const paddingBottom =
-        canvas.getBoundingClientRect().top + canvas.clientTop + canvas.clientHeight;
-      const clearance = paddingBottom - dock.getBoundingClientRect().top;
+      const clearance = canvasFloor(canvas) - dock.getBoundingClientRect().top;
       canvas.style.setProperty(COMPOSER_DOCK_CLEARANCE, `${clearance}px`);
     };
     const observer = new ResizeObserver(publish);
