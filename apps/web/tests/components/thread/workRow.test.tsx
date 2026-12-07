@@ -205,7 +205,7 @@ describe("WorkProgress row", () => {
     expect(document.querySelector("[data-lead-slot]")?.className).toBe(spot);
   });
 
-  test("tells the view the face landed once its turn has faded in, and only once", async () => {
+  test("tells the view the face landed once its turn has faded in, once per turn id", async () => {
     let shown = "0.4";
     const painted = spyOn(window, "getComputedStyle").mockImplementation(
       () => ({ opacity: shown }) as CSSStyleDeclaration,
@@ -245,6 +245,11 @@ describe("WorkProgress row", () => {
       await settle();
 
       expect(landed).toEqual(["turn-1"]);
+
+      await show(makeTurn({ id: TurnId.make("turn-1-server"), assistantMessage: "On it" }));
+      await settle();
+
+      expect(landed).toEqual(["turn-1", "turn-1-server"]);
     } finally {
       motion.MotionGlobalConfig.useManualTiming = false;
       painted.mockRestore();

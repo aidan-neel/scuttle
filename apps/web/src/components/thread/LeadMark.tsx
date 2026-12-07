@@ -26,8 +26,9 @@ const shownBy = (face: HTMLElement) => {
 /**
  * The Lead's face on its turn's work row. It stays in one spot from Working for through the reply
  * and never travels: when a newer turn takes it, this face fades out where it sits only once the
- * new turn has faded in around its own face. The parent must be `relative` and as tall as the
- * row's line.
+ * new turn has faded in around its own face. A face kept across a turn's new id, as when the
+ * server replaces an optimistic turn, lands again under that id. The parent must be `relative` and
+ * as tall as the row's line.
  */
 export function LeadMark({ turnId, face }: { readonly turnId: string; readonly face: ReactNode }) {
   const present = useIsPresent();
@@ -49,7 +50,7 @@ export function LeadMark({ turnId, face }: { readonly turnId: string; readonly f
     check();
 
     return () => cancelFrame(check);
-  }, []);
+  }, [turnId]);
 
   return (
     <motion.span

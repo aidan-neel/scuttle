@@ -41,7 +41,9 @@ const START_SAMPLER = `(() => {
         minY: Math.min(track.minY, y), maxY: Math.max(track.maxY, y), frames: track.frames + 1,
       });
       seen.xs.push(x);
-      brightest = Math.max(brightest, Number(getComputedStyle(face).opacity));
+      let shown = 1;
+      for (let node = face; node !== null; node = node.parentElement) shown *= Number(getComputedStyle(node).opacity);
+      brightest = Math.max(brightest, shown);
     }
     if (brightest >= 0.5) seen.lit = true;
     else if (seen.lit) seen.dark += 1;
@@ -71,7 +73,7 @@ const STOP_SAMPLER = `(() => {
 })()`;
 
 const ONE_FACE_ON_NEWEST = `(() => {
-  const faces = [...document.querySelectorAll("[data-reading-column] [data-lead-slot]:not([data-leaving])")];
+  const faces = [...document.querySelectorAll("[data-reading-column] [data-lead-slot]")];
   const newest = [...document.querySelectorAll("article[data-turn-id]")].at(-1);
   return faces.length === 1 && newest?.contains(faces[0]) === true && Number(getComputedStyle(faces[0]).opacity) > 0.99;
 })()`;
@@ -127,8 +129,11 @@ const groundedRound = async (ctx: ScenarioContext, threadId: string, round: Roun
     sampled,
   );
   check(
-    `${round.where}: one lit Lead face rests on the newest turn`,
-    (await page.eval(ONE_FACE_ON_NEWEST)) === true,
+    `${round.where}: one lit Lead face rests on the newest turn, the one before it gone`,
+    await page
+      .waitFor(ONE_FACE_ON_NEWEST, 3_000)
+      .then(() => true)
+      .catch(() => false),
   );
 };
 
