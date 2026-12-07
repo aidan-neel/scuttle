@@ -22,6 +22,7 @@ import {
   AgentMemory,
 } from "./agent.ts";
 import { AgentIssue, AgentIssueActivity } from "./agentIssue.ts";
+import { DeviceServiceState } from "./device.ts";
 import { EnvironmentBinding, EnvironmentHandoff } from "./environment.ts";
 import { ScopedModelTierConfigs, SkillSettings } from "./astack.ts";
 import {
@@ -343,6 +344,11 @@ const McpServerDeletedEvent = Schema.Struct({
   serverId: McpServerId,
 });
 
+const DeviceStateUpdatedEvent = Schema.Struct({
+  kind: Schema.Literals(["device.state.updated"]),
+  state: DeviceServiceState,
+});
+
 const UpdateStatusEvent = Schema.Struct({
   kind: Schema.Literals(["update.status"]),
   overview: UpdateOverview,
@@ -400,6 +406,7 @@ export const ServerPushEvent = Schema.Union([
   McpServerDeletedEvent,
   UpdateStatusEvent,
   UsageLimitsUpdatedEvent,
+  DeviceStateUpdatedEvent,
 ]);
 export type ServerPushEvent = typeof ServerPushEvent.Type;
 
