@@ -2,10 +2,22 @@ import { type ReactNode, useLayoutEffect, useRef } from "react";
 import { isSoftwareRenderer } from "@/lib/renderMode.ts";
 import { cn } from "@/lib/utils";
 
-const MORPH_HEIGHT_TRANSITION = "height 220ms cubic-bezier(0.23, 1, 0.32, 1)";
+const MORPH_MS = 220;
+const MORPH_EASE = "cubic-bezier(0.23, 1, 0.32, 1)";
+const MORPH_HEIGHT_TRANSITION = `height ${MORPH_MS}ms ${MORPH_EASE}`;
 
 const morphAllowed = () =>
   !isSoftwareRenderer() && !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+const SETTLE_FRAMES: Keyframe[] = [
+  { opacity: 0, transform: "translateY(2px)" },
+  { opacity: 1, transform: "none" },
+];
+
+export const settleMorphedContent = (node: HTMLElement | null) => {
+  if (node === null || !morphAllowed()) return;
+  node.animate(SETTLE_FRAMES, { duration: MORPH_MS, easing: MORPH_EASE });
+};
 
 export const shouldMorphHeight = (from: number | null, next: number): from is number =>
   from !== null && Math.abs(next - from) > 0.5;

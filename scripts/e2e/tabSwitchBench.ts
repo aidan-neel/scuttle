@@ -11,6 +11,7 @@ import {
   turnsOf,
   waitForIdle,
 } from "./fixtures.ts";
+import { GPU_PROBE_STUB } from "./gpuProbeStub.ts";
 import { type Harness, startHarness, type WebMode } from "./harness.ts";
 import { asRecord, getString, type JsonRecord } from "./json.ts";
 import { COMPOSER, js, TAB } from "./scenarioKit.ts";
@@ -29,27 +30,6 @@ const WORKLOADS: ReadonlyArray<Workload> = [
 
 type RenderPath = "software" | "gpu";
 const RENDER_PATHS: ReadonlyArray<RenderPath> = ["gpu", "software"];
-
-/**
- * Headless Chromium rasterizes in software, so the app turns its transitions off. This stub
- * answers the app's WebGL probe the way a GPU machine does, so the "gpu" rows run the code path
- * desktop users get. Rasterization itself stays in software.
- */
-const GPU_PROBE_STUB = `(() => {
-  const real = HTMLCanvasElement.prototype.getContext;
-  HTMLCanvasElement.prototype.getContext = function (type, ...rest) {
-    if (type !== "webgl") return real.call(this, type, ...rest);
-    return {
-      getExtension: (name) =>
-        name === "WEBGL_debug_renderer_info"
-          ? { UNMASKED_RENDERER_WEBGL: 1, UNMASKED_VENDOR_WEBGL: 2 }
-          : name === "WEBGL_lose_context"
-            ? { loseContext() {} }
-            : null,
-      getParameter: (param) => (param === 1 ? "Apple M-series" : "Apple"),
-    };
-  };
-})()`;
 
 const richReply = (seed: string, index: number): string => {
   const code = Array.from(

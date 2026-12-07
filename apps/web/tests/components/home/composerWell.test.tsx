@@ -282,15 +282,15 @@ describe("composer tray", () => {
     ]);
   });
 
-  test("no tray control paints a fill on hover, press, or while its menu is open", async () => {
+  test("tray controls fill only on hover, never on press or while their menu is open", async () => {
     const tray = find(await mountTray(), "[data-composer-tray]");
     for (const button of tray.querySelectorAll("button")) {
       const fills = classesOf(button).filter((name) =>
-        /^(hover|active|data-popup-open):bg-/.test(name),
+        /^(hover|active|focus|data-popup-open):bg-/.test(name),
       );
       expect({ label: button.getAttribute("aria-label"), fills }).toEqual({
         label: button.getAttribute("aria-label"),
-        fills: [],
+        fills: ["hover:bg-(--wash)"],
       });
       expect(classesOf(button)).toContain("focus-visible:shadow-focus");
     }

@@ -95,5 +95,11 @@ export function describeFailure(
   return `${server} answered ${result.status}: ${result.message}`;
 }
 
+const MAX_BACKOFF_MS = 30_000;
+
 export const backoffMs = (baseMs: number, failures: number): number =>
-  Math.min(30_000, baseMs * 2 ** Math.max(0, failures - 1));
+  Math.min(MAX_BACKOFF_MS, baseMs * 2 ** Math.max(0, failures - 1));
+
+/** Backoff spread by ±20% so machines that lost the network together do not retry in lockstep. */
+export const retryDelayMs = (baseMs: number, failures: number, random: () => number): number =>
+  Math.min(MAX_BACKOFF_MS, Math.round(backoffMs(baseMs, failures) * (0.8 + 0.4 * random())));

@@ -5,11 +5,12 @@ Usage:
 
 Commands:
   serve      Run the Scuttle app and server for your browser
-  pair       Get a pairing code and link this machine to your account
-  status     Show whether this machine is linked and online
-  unpair     Unlink this machine and delete its saved credentials
+  pair       Link this machine to your account and keep it online in the background
+  status     Show whether this machine is linked, online, and running its service
+  unpair     Unlink this machine, remove its service, and delete its credentials
+  service    Manage the always-on background service (install, uninstall, status, restart)
   connect    Stay online in the foreground: heartbeat to Scuttle Connect
-  agent      Run connect in the background (start, stop, status)
+  agent      Run connect in the background until logout (start, stop, status)
 
 Options:
   -h, --help     Show help (also: scuttle <command> --help)
@@ -21,8 +22,8 @@ Environment:
 
 Get started:
   scuttle serve                 Use Scuttle in your browser at http://127.0.0.1:4310
-  scuttle pair                  Link this machine to your Scuttle Connect account
-  scuttle agent start           Keep it online in the background while serve runs
+  scuttle pair                  Link this machine and keep it online, even after a restart
+  scuttle service status        Check the always-on background service
 `;
 
 const COMMANDS: Record<string, string> = {
@@ -37,27 +38,35 @@ Run it in a project folder to add that project on first start.
   --state-dir DIR  Where the database and worktrees live (default SCUTTLE_HOME, ~/.scuttle)
   --open           Open the app in your browser
 
-To show this machine in Scuttle Connect, run \`scuttle pair\` once, then
-\`scuttle agent start\`. It reports whether serve answers at its --local-url
-(default http://127.0.0.1:4310), so pass --local-url if you change --port or --host.
+To use this machine from Scuttle Connect, run \`scuttle pair\` once. It installs a
+background service that serves Scuttle at http://127.0.0.1:4310 and keeps the
+machine online, so you do not need to keep \`scuttle serve\` running.
 `,
-  pair: `Usage: scuttle pair [--server URL] [--name NAME] [--force]
+  pair: `Usage: scuttle pair [--server URL] [--name NAME] [--force] [--no-service]
 
 Prints an 8-character code. Enter it in Scuttle, under Settings, Connect & Account,
 or open the approve URL, to link this machine to your account.
 
+Once approved, it installs and starts an always-on background service (a systemd
+user service on Linux, a launchd agent on macOS). The service serves Scuttle at
+http://127.0.0.1:4310 and heartbeats to Scuttle Connect, and it comes back after
+restarts, logouts, sleep, and network drops.
+
   --server URL   Scuttle Connect server (https; plain http only for localhost)
   --name NAME    Name shown in the app (default: this machine's hostname)
   --force        Pair again even if this machine is already paired
+  --no-service   Only save the credentials; do not install the background service
 `,
   status: `Usage: scuttle status [--server URL]
 
-Shows the saved pairing and asks Scuttle Connect whether this machine is online.
+Shows the saved pairing, whether the background service is running, and whether
+Scuttle Connect sees this machine online.
 --server, like SCUTTLE_CONNECT_URL, must name the server this machine is paired with.
 `,
   unpair: `Usage: scuttle unpair [--server URL] [--force]
 
-Unlinks this machine from Scuttle Connect and deletes the saved credentials.
+Unlinks this machine from Scuttle Connect, stops and removes the background
+service, and deletes the saved credentials.
 
   --force   Delete the credentials even if Scuttle Connect cannot be reached
 
@@ -73,10 +82,25 @@ Scuttle server, such as \`scuttle serve\`, answers at --local-url
   agent: `Usage: scuttle agent <start|stop|status> [--local-url URL]
 
 Runs "scuttle connect" in the background. The log is <SCUTTLE_HOME>/agent.log.
+It does not survive a restart; \`scuttle pair\` installs a service that does.
 
   start   Launch the background agent
   stop    Stop it
   status  Show whether it is running
+`,
+  service: `Usage: scuttle service <install|uninstall|status|restart>
+
+Manages the always-on background service that \`scuttle pair\` installs. It serves
+Scuttle at http://127.0.0.1:4310 and heartbeats to Scuttle Connect, restarts if it
+stops, starts at boot or login, and checks in right away after sleep.
+
+  install    Write the service definition and start it (needs a pairing)
+  uninstall  Stop the service and remove its definition
+  status     Show whether the service is running
+  restart    Restart the service, for example after updating scuttle
+
+Linux uses a systemd user service, ~/.config/systemd/user/scuttle-connect.service.
+macOS uses a launchd agent, ~/Library/LaunchAgents/com.usescuttle.connect.plist.
 `,
 };
 

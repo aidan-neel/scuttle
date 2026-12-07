@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { type Creds, credsPath } from "../src/creds.ts";
-import type { CliDeps, ServeRequest } from "../src/deps.ts";
+import type { CliDeps, ExecResult, ServeRequest } from "../src/deps.ts";
 
 export interface Call {
   method: string;
@@ -14,6 +14,12 @@ export interface Call {
 
 export type Responder = (call: Call) => Response | Error;
 
+export type ExecResponder = (command: readonly string[]) => ExecResult;
+
+export const ok = (stdout = ""): ExecResult => ({ code: 0, stdout, stderr: "" });
+
+export const failed = (stderr: string, code = 1): ExecResult => ({ code, stdout: "", stderr });
+
 export interface Harness {
   deps: CliDeps;
   home: string;
@@ -23,6 +29,8 @@ export interface Harness {
   controller: AbortController;
   killed: { pid: number; signal: NodeJS.Signals | 0 }[];
   spawned: { command: readonly string[]; logFile: string }[];
+  execs: (readonly string[])[];
+  setExec: (responder: ExecResponder) => void;
   served: ServeRequest[];
   opened: string[];
   stops: () => number;
@@ -57,6 +65,8 @@ export function makeHarness(responder: Responder, overrides: Partial<CliDeps> = 
   const spawned: Harness["spawned"] = [];
   const served: ServeRequest[] = [];
   const opened: string[] = [];
+  const execs: (readonly string[])[] = [];
+  let execResponder: ExecResponder = () => ok();
   let stops = 0;
   const fakeFetch = async (
     input: string | URL | Request,
@@ -87,7 +97,10 @@ export function makeHarness(responder: Responder, overrides: Partial<CliDeps> = 
     stderr: (text) => void err.push(text),
     sleep: async () => {},
     now: () => Date.parse("2026-12-06T12:00:00.000Z"),
+    random: () => 0.5,
     hostname: "box-1",
+    username: "ada",
+    uid: 501,
     platform: "linux",
     arch: "x64",
     version: "9.9.9",
@@ -99,6 +112,11 @@ export function makeHarness(responder: Responder, overrides: Partial<CliDeps> = 
       return 4242;
     },
     kill: (pid, signal) => void killed.push({ pid, signal }),
+    exec: async (command) => {
+      execs.push(command);
+
+      return execResponder(command);
+    },
     cwd: join(home, "project"),
     webUiEmbedded: true,
     startServer: async (request) => {
@@ -123,6 +141,10 @@ export function makeHarness(responder: Responder, overrides: Partial<CliDeps> = 
     controller,
     killed,
     spawned,
+    execs,
+    setExec: (responder) => {
+      execResponder = responder;
+    },
     served,
     opened,
     stops: () => stops,

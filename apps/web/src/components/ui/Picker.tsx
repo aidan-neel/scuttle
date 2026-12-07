@@ -38,7 +38,7 @@ export const pillTriggerClass = (className?: string, variant: PickerVariant = "p
       : variant === "bare"
         ? [
             "h-6 gap-1 rounded-chip px-1.5 text-label text-fg-muted",
-            "hover:text-fg data-popup-open:text-fg",
+            "hover:bg-(--wash) hover:text-fg data-popup-open:text-fg",
             "focus-visible:shadow-focus",
             "[&_svg:not([class*=size-])]:size-[0.8125rem]",
           ]

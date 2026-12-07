@@ -8,6 +8,7 @@ import { findChromiumExecutable } from "../../apps/server/src/services/browser/f
 import { type Diagnostics, recordDiagnostics } from "./cdpDiagnostics.ts";
 import { asArray, asBoolean, asNumber, asRecord, asRect, type Rect } from "./json.ts";
 import { type AuthGateSeed, seedAuthGate } from "./authGateSeed.ts";
+import { MOUSE_POINTER_ARGS } from "./gpuProbeStub.ts";
 
 type MouseButton = "left" | "right" | "middle";
 
@@ -20,6 +21,7 @@ interface RectSamples {
   readonly maxStepY: number;
   readonly maxStepHeight: number;
   readonly distinctHeights: number;
+  readonly bottomDrift: number;
 }
 
 const KEYS: Readonly<Record<string, { code: string; keyCode: number; text?: string }>> = {
@@ -362,6 +364,7 @@ export class Page {
     );
     const ys = pairs.map((p) => p[0] ?? 0);
     const hs = pairs.map((p) => p[1] ?? 0);
+    const bottoms = pairs.map((p) => (p[0] ?? 0) + (p[1] ?? 0));
     const maxStep = (values: ReadonlyArray<number>) =>
       values.reduce(
         (max, value, i) =>
@@ -377,6 +380,7 @@ export class Page {
       maxStepY: maxStep(ys),
       maxStepHeight: maxStep(hs),
       distinctHeights: new Set(hs.map((h) => Math.round(h))).size,
+      bottomDrift: pairs.length > 0 ? Math.max(...bottoms) - Math.min(...bottoms) : 0,
     };
   }
 
@@ -473,7 +477,7 @@ export class Driver {
     if (findChromiumExecutable() === null) {
       throw new Error("No Chromium found. Install Chromium or set SCUTTLE_CHROMIUM_PATH.");
     }
-    return new Driver(new CdpBrowserEngine(), cdpProfiles());
+    return new Driver(new CdpBrowserEngine(MOUSE_POINTER_ARGS), cdpProfiles());
   }
 
   async newPage(width = 1440, height = 900, authGate: AuthGateSeed = "guest"): Promise<Page> {
