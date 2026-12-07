@@ -42,6 +42,7 @@ import { ScheduledTask, ScheduledTaskRun } from "./schedule.ts";
 import { QueuedTurn, ThreadCheckpoint } from "./thread.ts";
 import { ThreadVisualization } from "./viz.ts";
 import { UpdateOverview } from "./update.ts";
+import { UsageLimitsUpdatedEvent } from "./usageLimits.ts";
 import { ActivityItem, PendingApproval, Project, Thread, ThreadTurn } from "./workspace.ts";
 
 export const HealthStatus = Schema.Struct({
@@ -396,6 +397,7 @@ export const ServerPushEvent = Schema.Union([
   McpServerUpsertedEvent,
   McpServerDeletedEvent,
   UpdateStatusEvent,
+  UsageLimitsUpdatedEvent,
 ]);
 export type ServerPushEvent = typeof ServerPushEvent.Type;
 

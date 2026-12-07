@@ -2,6 +2,8 @@ import { omitUndefined } from "@scuttle/shared/object";
 import * as NodeOS from "node:os";
 import type { ProviderModel, ProviderSnapshot, TurnUsage } from "@scuttle/contracts";
 import * as Effect from "effect/Effect";
+import { parseCodexRateLimits } from "../services/usage/limits/codexLimits.ts";
+import { reportRateLimits } from "../services/usage/limits/rateLimitFeed.ts";
 import {
   activityStarted,
   buildProviderRuntime,
@@ -265,6 +267,9 @@ const runCodexTurn = async (input: HarnessTurnInput): Promise<HarnessTurnResult>
         }
         return;
       }
+      case "account/rateLimits/updated":
+        reportRateLimits(input.config, parseCodexRateLimits(params.rateLimits));
+        return;
       case "turn/completed": {
         const turn = isObject(params.turn) ? params.turn : undefined;
         if (asString(turn?.status) !== "failed") {

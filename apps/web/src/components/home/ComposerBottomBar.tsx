@@ -21,6 +21,7 @@ import {
 import { ComposerContextPopover } from "./ComposerContextPopover.tsx";
 import { ComposerUploadStatus } from "./ComposerEmbedNode.tsx";
 import { ComposerPlusMenu } from "./ComposerPlusMenu.tsx";
+import { ComposerQuotaChip } from "./ComposerQuotaChip.tsx";
 import { ComposerPrimaryAction } from "./ComposerSendControls.tsx";
 import { ComposerTrayLocation } from "./ComposerTrayLocation.tsx";
 import type { ComposerContextUsage } from "./contextUsage.ts";
@@ -211,6 +212,7 @@ export function ComposerBottomBar({
         <span className="min-w-2 flex-1 @max-sm/tray:hidden" />
 
         <div className={cn(TRAY_GROUP, "@max-sm/tray:ml-auto @max-sm/tray:max-w-full")}>
+          <ComposerQuotaChip selection={modelSelection} />
           <div className={cn("flex", TRAY_YIELDS_NEXT, "min-w-24", TRAY_MODEL_ACCOUNT)}>
             <ModelPicker
               providers={providers}

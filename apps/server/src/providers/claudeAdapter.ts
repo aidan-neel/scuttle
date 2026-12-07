@@ -1,6 +1,8 @@
 import { omitUndefined } from "@scuttle/shared/object";
 import type { ProviderSnapshot, TurnUsage } from "@scuttle/contracts";
 import * as Effect from "effect/Effect";
+import { parseClaudeRateLimitEvent } from "../services/usage/limits/claudeLimits.ts";
+import { reportRateLimits } from "../services/usage/limits/rateLimitFeed.ts";
 import { RUNTIME_POLICY } from "./runtimePolicy.ts";
 import {
   activityStarted,
@@ -330,6 +332,9 @@ const runClaudeTurn = async (input: HarnessTurnInput): Promise<HarnessTurnResult
           if (isObject(parsed.message) && Array.isArray(parsed.message.content)) {
             onToolResults(parsed.message.content);
           }
+          return;
+        case "rate_limit_event":
+          reportRateLimits(input.config, parseClaudeRateLimitEvent(parsed));
           return;
         case "result":
           onResult(parsed);
