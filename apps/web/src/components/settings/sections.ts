@@ -129,7 +129,16 @@ export const SETTINGS_GROUPS: ReadonlyArray<SectionGroup> = [
           {
             id: "background",
             label: "Background",
-            keywords: ["backdrop", "glyph", "ascii", "dither", "bayer", "ripples", "pattern"],
+            keywords: [
+              "backdrop",
+              "backdrop style",
+              "glyph art",
+              "ascii",
+              "dither",
+              "bayer",
+              "ripples",
+              "pattern",
+            ],
           },
           { id: "motion", label: "Motion", keywords: ["animation", "reduced motion"] },
         ],

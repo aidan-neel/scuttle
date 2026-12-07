@@ -19,6 +19,8 @@ describe("settings search group matching", () => {
     { query: "ASCII", section: "appearance", group: "background" },
     { query: "backdrop", section: "appearance", group: "background" },
     { query: "bayer", section: "appearance", group: "background" },
+    { query: "Backdrop style", section: "appearance", group: "background" },
+    { query: "glyph art", section: "appearance", group: "background" },
     { query: "jetbrains", section: "appearance", group: "typography" },
     { query: "nord", section: "appearance", group: "theme" },
     { query: "default model", section: "general", group: "new-threads" },

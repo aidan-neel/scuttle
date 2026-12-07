@@ -94,7 +94,10 @@ describe("pickGlyphScene", () => {
   test("drops retired dither ids left in a stored bag", () => {
     const pick = pickGlyphScene({ last: null, queue: ["mesh-glow.dither"] }, () => 0.3);
 
-    expect(BACKDROP_SCENE_IDS).toContain(pick.scene.id);
+    expect(BACKDROP_SCENE_IDS).toContain(pick.bag.last ?? "");
+    expect(pick.bag.queue.toSorted()).toEqual(
+      BACKDROP_SCENE_IDS.filter((id) => id !== pick.bag.last).toSorted(),
+    );
   });
 
   test("keeps the seed a whole number inside the shader's range", () => {
