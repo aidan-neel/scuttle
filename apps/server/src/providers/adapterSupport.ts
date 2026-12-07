@@ -8,6 +8,7 @@ import type {
 import type * as Effect from "effect/Effect";
 import { defaultServerConfig } from "../config.ts";
 import { errorMessage } from "./guards.ts";
+import { providerKeyEnv } from "./providerKeyStore.ts";
 import { materializeProviderRuntime, type ResolvedProviderRuntime } from "./shadowHomes.ts";
 import type { ToolActivityPresentation } from "./toolLabel.ts";
 import type { HarnessAdapter, HarnessEvent } from "./types.ts";
@@ -27,18 +28,20 @@ export const buildProviderRuntime = (
   kind: ProviderKind,
   config: ProviderConfig,
   dataDir?: string,
-): ResolvedProviderRuntime =>
-  materializeProviderRuntime({
+): ResolvedProviderRuntime => {
+  const resolvedDataDir = dataDir ?? process.env.SCUTTLE_DATA_DIR ?? defaultServerConfig().dataDir;
+  return materializeProviderRuntime({
     instanceId: config.id,
     kind,
-    dataDir: dataDir ?? process.env.SCUTTLE_DATA_DIR ?? defaultServerConfig().dataDir,
+    dataDir: resolvedDataDir,
+    env: { ...providerKeyEnv(resolvedDataDir, config.id), ...config.env },
     ...omitUndefined({
       homePath: config.homePath || undefined,
       shadowHomePath: config.shadowHomePath || undefined,
-      env: config.env,
       authMethod: config.authMethod,
     }),
   });
+};
 
 export const startProbe = (
   kind: ProviderKind,

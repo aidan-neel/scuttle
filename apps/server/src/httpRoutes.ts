@@ -35,6 +35,7 @@ import {
   readOptionalAndDecode,
 } from "./httpHelpers.ts";
 import { handlePreviewApiRequest } from "./previewRoutes.ts";
+import { handleProviderAuthApiRequest } from "./providerAuthRoutes.ts";
 import { handleProviderApiRequest } from "./providerRoutes.ts";
 import { handlePrWatchApiRequest } from "./prWatchRoutes.ts";
 import { handleScheduleApiRequest } from "./scheduleRoutes.ts";
@@ -50,6 +51,7 @@ import * as ModelTierService from "./services/ModelTierService.ts";
 import type * as PreviewService from "./services/PreviewService.ts";
 import * as ProjectService from "./services/ProjectService.ts";
 import { removeProjectCascade } from "./services/projectRemoval.ts";
+import type { ProviderAuthService } from "./providers/ProviderAuthService.ts";
 import * as ProviderService from "./services/ProviderService.ts";
 import type * as GithubIssueSyncService from "./services/GithubIssueSyncService.ts";
 import type * as PrWatchService from "./services/PrWatchService.ts";
@@ -82,6 +84,7 @@ type ApiServices =
   | ModelTierService.ModelTierService
   | PreviewService.PreviewService
   | ProjectService.ProjectService
+  | ProviderAuthService
   | ProviderService.ProviderService
   | PrWatchService.PrWatchService
   | ScheduledTaskService.ScheduledTaskService
@@ -101,6 +104,7 @@ const API_ROUTE_MODULES = [
   handleGitApiRequest,
   handleWorktreeApiRequest,
   handleThreadExtraApiRequest,
+  handleProviderAuthApiRequest,
   handleProviderApiRequest,
   handlePreviewApiRequest,
   handlePrWatchApiRequest,

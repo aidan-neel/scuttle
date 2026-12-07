@@ -37,6 +37,7 @@ export { defaultAstackModelsPath } from "./services/astackModelsFallback.ts";
 import * as ModelTierService from "./services/ModelTierService.ts";
 import * as PreviewService from "./services/PreviewService.ts";
 import * as ProjectService from "./services/ProjectService.ts";
+import * as ProviderAuthService from "./providers/ProviderAuthService.ts";
 import * as ProviderService from "./services/ProviderService.ts";
 import * as PrWatchService from "./services/PrWatchService.ts";
 import * as ScheduledTaskService from "./services/ScheduledTaskService.ts";
@@ -130,6 +131,10 @@ export const makeAppLayer = (
     Layer.provide(configLayer),
     Layer.provide(sqliteLayer),
     Layer.provide(eventBusLayer),
+  );
+  const providerAuthLayer = ProviderAuthService.layer.pipe(
+    Layer.provide(configLayer),
+    Layer.provide(providerLayer),
   );
   const cloudStateLayer = CloudStateStore.layer.pipe(Layer.provide(configLayer));
   const cloudSyncLayer = CloudSyncService.layer({ fetch: platformOptions?.cloudFetch }).pipe(
@@ -256,6 +261,7 @@ export const makeAppLayer = (
     usageLayer,
     modelTierLayer,
     providerLayer,
+    providerAuthLayer,
     projectLayer,
     threadLayer,
     worktreeLayer,

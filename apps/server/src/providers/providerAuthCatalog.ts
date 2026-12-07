@@ -1,0 +1,251 @@
+import type {
+  AntigravityAuthMethod,
+  ProviderApiKeySummary,
+  ProviderAuthCapabilities,
+  ProviderAuthStatus,
+  ProviderKind,
+  ProviderSnapshot,
+} from "@scuttle/contracts";
+import { redactSecrets, safeErrorLine, stripAnsi } from "./loginOutput.ts";
+
+export type ApiKeySink =
+  | { readonly kind: "env"; readonly name: string; readonly authMethod?: AntigravityAuthMethod }
+  | { readonly kind: "cli"; readonly args: ReadonlyArray<string> };
+
+export interface ApiKeyRuntime {
+  readonly sink: ApiKeySink;
+  readonly format: RegExp;
+  readonly formatHint: string;
+  readonly vendor: string;
+  readonly host: string;
+  readonly rejectStatuses: ReadonlyArray<number>;
+  readonly verify: (apiKey: string) => {
+    readonly url: string;
+    readonly headers: Record<string, string>;
+  };
+}
+
+export interface AuthRuntimeSpec {
+  readonly loginArgs: ReadonlyArray<string> | null;
+  readonly signOutArgs: ReadonlyArray<string> | null;
+  readonly accountHint: {
+    readonly args: ReadonlyArray<string>;
+    readonly parse: (output: string) => string | null;
+  } | null;
+  readonly apiKey: ApiKeyRuntime | null;
+}
+
+interface CatalogEntry {
+  readonly capabilities: ProviderAuthCapabilities;
+  readonly runtime: AuthRuntimeSpec;
+}
+
+const MAX_HINT_LENGTH = 80;
+
+const findEmail = (value: unknown, depth = 0): string | null => {
+  if (typeof value !== "object" || value === null || depth > 3) return null;
+  for (const [key, entry] of Object.entries(value)) {
+    if (/^(email|emailAddress)$/i.test(key) && typeof entry === "string" && entry.includes("@"))
+      return entry.length <= 120 ? entry : null;
+  }
+  for (const entry of Object.values(value)) {
+    const nested = findEmail(entry, depth + 1);
+    if (nested !== null) return nested;
+  }
+  return null;
+};
+
+export const parseClaudeAccountHint = (output: string): string | null => {
+  try {
+    return findEmail(JSON.parse(output));
+  } catch {
+    return null;
+  }
+};
+
+export const parseCodexAccountHint = (output: string): string | null => {
+  const line = stripAnsi(output)
+    .split("\n")
+    .map((entry) => entry.trim())
+    .find((entry) => entry.length > 0);
+  if (line === undefined) return null;
+  return redactSecrets(line).slice(0, MAX_HINT_LENGTH);
+};
+
+const none: CatalogEntry = {
+  capabilities: {
+    login: { kind: "none" },
+    apiKey: null,
+    signOut: false,
+    installCommand: null,
+  },
+  runtime: {
+    loginArgs: null,
+    signOutArgs: null,
+    accountHint: null,
+    apiKey: null,
+  },
+};
+
+const CATALOG: Readonly<Record<ProviderKind, CatalogEntry>> = {
+  claude: {
+    capabilities: {
+      login: { kind: "cli", command: "claude auth login" },
+      apiKey: {
+        label: "Anthropic API key",
+        placeholder: "sk-ant-…",
+        docsUrl: "https://console.anthropic.com/settings/keys",
+      },
+      signOut: true,
+      installCommand: "npm i -g @anthropic-ai/claude-code",
+    },
+    runtime: {
+      loginArgs: ["auth", "login"],
+      signOutArgs: ["auth", "logout"],
+      accountHint: { args: ["auth", "status", "--json"], parse: parseClaudeAccountHint },
+      apiKey: {
+        sink: { kind: "env", name: "ANTHROPIC_API_KEY" },
+        format: /^sk-ant-[A-Za-z0-9_-]{10,}$/,
+        formatHint: "an Anthropic API key (it starts with sk-ant-)",
+        vendor: "Anthropic",
+        host: "api.anthropic.com",
+        rejectStatuses: [401, 403],
+        verify: (apiKey) => ({
+          url: "https://api.anthropic.com/v1/models",
+          headers: { "x-api-key": apiKey, "anthropic-version": "2023-06-01" },
+        }),
+      },
+    },
+  },
+  codex: {
+    capabilities: {
+      login: { kind: "cli", command: "codex login" },
+      apiKey: {
+        label: "OpenAI API key",
+        placeholder: "sk-…",
+        docsUrl: "https://platform.openai.com/api-keys",
+      },
+      signOut: true,
+      installCommand: "npm i -g @openai/codex",
+    },
+    runtime: {
+      loginArgs: ["login"],
+      signOutArgs: ["logout"],
+      accountHint: { args: ["login", "status"], parse: parseCodexAccountHint },
+      apiKey: {
+        sink: { kind: "cli", args: ["login", "--with-api-key"] },
+        format: /^sk-[A-Za-z0-9_-]{10,}$/,
+        formatHint: "an OpenAI API key (it starts with sk-)",
+        vendor: "OpenAI",
+        host: "api.openai.com",
+        rejectStatuses: [401, 403],
+        verify: (apiKey) => ({
+          url: "https://api.openai.com/v1/models",
+          headers: { Authorization: `Bearer ${apiKey}` },
+        }),
+      },
+    },
+  },
+  antigravity: {
+    capabilities: {
+      login: { kind: "terminal", command: "agy" },
+      apiKey: {
+        label: "Gemini API key",
+        placeholder: "AIza…",
+        docsUrl: "https://aistudio.google.com/apikey",
+      },
+      signOut: false,
+      installCommand: null,
+    },
+    runtime: {
+      loginArgs: null,
+      signOutArgs: null,
+      accountHint: null,
+      apiKey: {
+        sink: { kind: "env", name: "GEMINI_API_KEY", authMethod: "gemini-api-key" },
+        format: /^AIza[A-Za-z0-9_-]{20,}$/,
+        formatHint: "a Gemini API key (it starts with AIza)",
+        vendor: "Google",
+        host: "generativelanguage.googleapis.com",
+        rejectStatuses: [400, 401, 403],
+        verify: (apiKey) => ({
+          url: "https://generativelanguage.googleapis.com/v1beta/models",
+          headers: { "x-goog-api-key": apiKey },
+        }),
+      },
+    },
+  },
+  opencode: {
+    capabilities: {
+      login: { kind: "terminal", command: "opencode auth login" },
+      apiKey: null,
+      signOut: false,
+      installCommand: "curl -fsSL https://opencode.ai/install | bash",
+    },
+    runtime: { ...none.runtime },
+  },
+  copilot: {
+    capabilities: {
+      login: { kind: "cli", command: "copilot login" },
+      apiKey: {
+        label: "GitHub token",
+        placeholder: "github_pat_…",
+        docsUrl: "https://github.com/settings/personal-access-tokens/new",
+      },
+      signOut: false,
+      installCommand: "npm i -g @github/copilot",
+    },
+    runtime: {
+      loginArgs: ["login"],
+      signOutArgs: null,
+      accountHint: null,
+      apiKey: {
+        sink: { kind: "env", name: "GH_TOKEN" },
+        format: /^(?:github_pat_[A-Za-z0-9_]{10,}|gh[pousr]_[A-Za-z0-9]{16,})$/,
+        formatHint: "a GitHub token (it starts with github_pat_ or ghp_)",
+        vendor: "GitHub",
+        host: "api.github.com",
+        rejectStatuses: [401, 403],
+        verify: (apiKey) => ({
+          url: "https://api.github.com/user",
+          headers: {
+            Authorization: `Bearer ${apiKey}`,
+            Accept: "application/vnd.github+json",
+            "User-Agent": "scuttle",
+          },
+        }),
+      },
+    },
+  },
+  "acp-registry": none,
+};
+
+export const getAuthCatalogEntry = (kind: ProviderKind): CatalogEntry => CATALOG[kind];
+
+export const getAuthCapabilities = (kind: ProviderKind): ProviderAuthCapabilities =>
+  CATALOG[kind].capabilities;
+
+export const getAuthRuntimeSpec = (kind: ProviderKind): AuthRuntimeSpec => CATALOG[kind].runtime;
+
+export const deriveAuthStatus = (
+  snapshot: Pick<ProviderSnapshot, "status" | "resolvedPath" | "message">,
+  apiKey: ProviderApiKeySummary | null,
+  accountHint: string | null,
+): ProviderAuthStatus => {
+  switch (snapshot.status) {
+    case "probing":
+      return { kind: "checking" };
+    case "disabled":
+      return { kind: "disabled" };
+    case "unavailable":
+      return snapshot.resolvedPath
+        ? { kind: "error", message: safeErrorLine(snapshot.message ?? "The CLI failed to start.") }
+        : { kind: "not_installed" };
+    case "unauthenticated":
+      return { kind: "signed_out" };
+    case "ready":
+      return apiKey
+        ? { kind: "connected", method: "api_key", account: accountHint }
+        : { kind: "connected", method: "account", account: accountHint };
+  }
+};
