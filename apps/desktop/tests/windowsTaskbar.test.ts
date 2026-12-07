@@ -79,23 +79,6 @@ describe("Windows taskbar identity and relaunch metadata", () => {
     expect(script).toContain("'C:\\App\\Resources\\app.ico,0'");
   });
 
-  it("stages the full src/bun directory in WSL compile and dev scripts", () => {
-    const repoRoot = NodePath.resolve(import.meta.dir, "../../..");
-    const compileScript = NodeFS.readFileSync(
-      NodePath.join(repoRoot, "scripts/desktop-bundle.ts"),
-      "utf8",
-    );
-    const devScript = NodeFS.readFileSync(
-      NodePath.join(repoRoot, "scripts/dev-desktop.ts"),
-      "utf8",
-    );
-
-    expect(compileScript).toContain(
-      'NodeFS.cpSync(NodePath.join(DESKTOP_DIR, "src/bun"), stageBunDir',
-    );
-    expect(devScript).toContain('NodeFS.cpSync(NodePath.join(desktopDir, "src/bun"), stageBunDir');
-  });
-
   it("restores WS_SYSMENU, WS_MINIMIZEBOX, and WS_MAXIMIZEBOX on Electrobun hiddenInset windows", () => {
     expect(computeNativeDesktopWindowStyle(0x16c40000)).toBe(0x16cf0000);
     expect(computeNativeDesktopWindowStyle(0x17c40000)).toBe(0x17cf0000);

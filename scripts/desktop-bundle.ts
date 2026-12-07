@@ -8,7 +8,7 @@ import {
 } from "./desktop-compile-args.ts";
 import {
   buildWebInto,
-  bundleEmbeddedServer,
+  bundleDesktopMainEntry,
   bundleServerEntrypoint,
   stageDesktopWebDist,
   withPrivateTempDir,
@@ -64,7 +64,7 @@ const renderStagedElectrobunConfig = (
   },
   build: {
     bun: {
-      entrypoint: "src/bun/index.ts",
+      entrypoint: "src/bun/index.js",
     },
     copy: ${JSON.stringify(copyEntries, null, 6)}${winBlock}
   },
@@ -85,8 +85,9 @@ const syncWslCompileStage = async (stageDir: string, meta: DesktopChannelMeta): 
   const hasSkills = NodeFS.existsSync(VENDORED_SKILLS_DIR);
   const winIconRelPath = resolveWindowsIconRelPath(DESKTOP_ASSETS_DIR);
 
-  const stageBunDir = NodePath.join(stageDir, "src/bun");
-  await rmWithRetry(stageBunDir);
+  await rmWithRetry(NodePath.join(stageDir, "src"));
+  await rmWithRetry(NodePath.join(stageDir, "node_modules"));
+  await bundleDesktopMainEntry("index.ts", NodePath.join(stageDir, "src/bun/index.js"));
   NodeFS.mkdirSync(NodePath.join(stageDir, "bootstrap"), { recursive: true });
 
   NodeFS.cpSync(bootstrapSrc, NodePath.join(stageDir, "bootstrap"), {
@@ -98,10 +99,6 @@ const syncWslCompileStage = async (stageDir: string, meta: DesktopChannelMeta): 
     NodePath.join(DESKTOP_DIR, "hutch.config.ts"),
     NodePath.join(stageDir, "hutch.config.ts"),
   );
-  NodeFS.cpSync(NodePath.join(DESKTOP_DIR, "src/bun"), stageBunDir, {
-    recursive: true,
-    force: true,
-  });
 
   const stageAssetsDir = NodePath.join(stageDir, "assets");
   await rmWithRetry(stageAssetsDir);
@@ -186,7 +183,6 @@ const buildWindowsBundleFromWsl = async (
     stageDirOverride ?? (await toHostFsPath(`${winEnv.localAppDataWin}\\Scuttle\\desktop-compile`));
   NodeFS.mkdirSync(stageDir, { recursive: true });
   await stageDesktopWebDist(NodePath.join(stageDir, "web-dist"));
-  await bundleEmbeddedServer(NodePath.join(stageDir, "node_modules/@scuttle/server"));
   await bundleServerEntrypoint(NodePath.join(stageDir, "wsl-server"));
   await syncWslCompileStage(stageDir, meta);
   const buildRootDir = NodePath.join(stageDir, "build");

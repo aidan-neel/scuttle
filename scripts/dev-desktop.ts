@@ -1,6 +1,7 @@
 import desktopPackage from "../apps/desktop/package.json" with { type: "json" };
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
+import { bundleDesktopMainEntry } from "./desktop-payload.ts";
 import { isWslHost, readWindowsHostEnv, toHostFsPath, withWslEnv } from "./desktop-wsl.ts";
 
 const WEB_DEV_URL = process.env.SCUTTLE_WEB_DEV_URL ?? "http://127.0.0.1:5173";
@@ -37,8 +38,11 @@ const syncWindowsDevStage = async (): Promise<{
   }
   const bootstrapSrc = NodeFS.realpathSync(bootstrapLink);
 
-  const stageBunDir = NodePath.join(stageLinuxDir, "src/bun");
-  NodeFS.rmSync(stageBunDir, { recursive: true, force: true });
+  NodeFS.rmSync(NodePath.join(stageLinuxDir, "src"), { recursive: true, force: true });
+  await bundleDesktopMainEntry(
+    "dev-shell.ts",
+    NodePath.join(stageLinuxDir, "src/bun/dev-shell.js"),
+  );
   NodeFS.mkdirSync(NodePath.join(stageLinuxDir, "bootstrap"), { recursive: true });
 
   NodeFS.cpSync(bootstrapSrc, NodePath.join(stageLinuxDir, "bootstrap"), {
@@ -50,10 +54,6 @@ const syncWindowsDevStage = async (): Promise<{
     NodePath.join(desktopDir, "hutch.config.ts"),
     NodePath.join(stageLinuxDir, "hutch.config.ts"),
   );
-  NodeFS.cpSync(NodePath.join(desktopDir, "src/bun"), stageBunDir, {
-    recursive: true,
-    force: true,
-  });
 
   const assetsDir = NodePath.join(desktopDir, "assets");
   const winIconRelPath = NodeFS.existsSync(NodePath.join(assetsDir, "icon.ico"))
@@ -80,7 +80,7 @@ const syncWindowsDevStage = async (): Promise<{
   },
   build: {
     bun: {
-      entrypoint: "src/bun/dev-shell.ts",
+      entrypoint: "src/bun/dev-shell.js",
     }${winIconBlock}
   },
   runtime: {
