@@ -196,12 +196,13 @@ const ACP_REQUEST_KINDS: ReadonlyMap<string, ApprovalRequestKind> = new Map([
   ["read", "read"],
   ["search", "read"],
   ["think", "read"],
-  ["fetch", "read"],
   ["edit", "edit"],
   ["delete", "edit"],
   ["move", "edit"],
   ["execute", "command"],
 ]);
+
+const REFUSAL = /reject|deny|decline|cancel|abort/i;
 
 const acpRequestKind = (kind: string | undefined): ApprovalRequestKind =>
   ACP_REQUEST_KINDS.get(kind ?? "") ?? "other";
@@ -222,7 +223,8 @@ export const handleAcpPermission = async (
   ) {
     const allow =
       options.find((option) => option.kind === "allow_once") ??
-      options.find((option) => option.kind === "allow_always");
+      options.find((option) => option.kind === "allow_always") ??
+      options.find((option) => option.kind === undefined && !REFUSAL.test(option.id));
     if (allow) return selectedOutcome(allow.id);
   }
 

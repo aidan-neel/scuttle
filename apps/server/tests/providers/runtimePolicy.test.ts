@@ -33,7 +33,7 @@ describe("runtime policy table", () => {
       sandbox: "read-only",
     });
     expect(codexThreadPolicy("auto-accept-edits")).toEqual({
-      approvalPolicy: "on-request",
+      approvalPolicy: "untrusted",
       sandbox: "workspace-write",
     });
     expect(codexThreadPolicy("auto")).toEqual({
@@ -47,7 +47,7 @@ describe("runtime policy table", () => {
   });
 
   it("allows only reads in approval-required and asks for everything else", () => {
-    expect(dispositions("approval-required", "provider")).toEqual({
+    expect(dispositions("approval-required", "scuttle")).toEqual({
       read: "allow",
       edit: "ask",
       command: "ask",
@@ -64,14 +64,12 @@ describe("runtime policy table", () => {
     });
   });
 
-  it("asks for anything a provider with its own auto judge escalates in auto", () => {
-    expect(dispositions("auto", "provider")).toEqual({
-      read: "allow",
-      edit: "ask",
-      command: "ask",
-      other: "ask",
-    });
-  });
+  it.each(["approval-required", "auto-accept-edits", "auto"] as const)(
+    "asks for everything a provider that already applied %s escalates",
+    (mode) => {
+      expect(Object.values(dispositions(mode, "provider"))).toEqual(Array(4).fill("ask"));
+    },
+  );
 
   it("allows every kind in auto when Scuttle is the only judge", () => {
     expect(Object.values(dispositions("auto", "scuttle"))).toEqual(Array(4).fill("allow"));

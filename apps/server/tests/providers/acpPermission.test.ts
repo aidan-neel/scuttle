@@ -50,6 +50,21 @@ describe("ACP permission requests", () => {
     expect(await result).toEqual(outcome("reject"));
   });
 
+  it("picks the first non-refusal option without asking when the agent sends no option kinds", async () => {
+    const { result, events } = await run("full-access", "execute", [
+      { id: "deny", label: "Deny" },
+      { id: "proceed", label: "Proceed" },
+    ]);
+    expect(await result).toEqual(outcome("proceed"));
+    expect(events).toEqual([]);
+  });
+
+  it("asks before a network fetch in approval-required", async () => {
+    const { result, events } = await run("approval-required", "fetch");
+    await answerPrompt(events, "once");
+    expect(await result).toEqual(outcome("once"));
+  });
+
   it("allows a read request in approval-required", async () => {
     const { result, events } = await run("approval-required", "search");
     expect(await result).toEqual(outcome("once"));

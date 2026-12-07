@@ -27,7 +27,7 @@ export const RUNTIME_POLICY: Record<RuntimeMode, RuntimePolicy> = {
   },
   "auto-accept-edits": {
     claude: { permissionMode: "acceptEdits", skipPermissionsFlag: false },
-    codex: { approvalPolicy: "on-request", sandbox: "workspace-write" },
+    codex: { approvalPolicy: "untrusted", sandbox: "workspace-write" },
     allows: new Set(["read", "edit"]),
   },
   auto: {
@@ -42,11 +42,18 @@ export const RUNTIME_POLICY: Record<RuntimeMode, RuntimePolicy> = {
   },
 };
 
+/**
+ * Whether Scuttle answers an in-band request itself. A provider that already applied the mode
+ * (Claude's permission mode, Codex's sandbox) only escalates what that mode refused, such as an
+ * edit outside the workspace, so everything it sends asks unless the mode is Full.
+ */
 export const approvalDisposition = (
   mode: RuntimeMode,
   kind: ApprovalRequestKind,
   autoJudge: AutoJudge,
 ): ApprovalDisposition => {
-  if (mode === "auto" && autoJudge === "scuttle") return "allow";
+  if (mode === "full-access") return "allow";
+  if (autoJudge === "provider") return "ask";
+  if (mode === "auto") return "allow";
   return RUNTIME_POLICY[mode].allows.has(kind) ? "allow" : "ask";
 };

@@ -44,12 +44,13 @@ describe("Claude can_use_tool by runtime mode", () => {
     },
   );
 
-  it("allows an edit tool request without asking in auto-accept-edits", async () => {
+  it("asks for an edit the CLI escalates in auto-accept-edits, such as one outside the workspace", async () => {
     const { input, events } = makeHarnessInput("auto-accept-edits");
-    const { written, done } = await request(input, "Edit", { file_path: "/tmp/a" });
+    const { done } = await request(input, "Edit", { file_path: "/etc/hosts" });
+    await Promise.resolve();
+    expect(events[0]).toMatchObject({ kind: "approval.requested" });
+    if (events[0]?.kind === "approval.requested") events[0].resolve({ optionId: "allow" });
     await done;
-    expect(events).toEqual([]);
-    expect(behaviorOf(written)).toBe("allow");
   });
 
   it("asks for an edit tool request in approval-required", async () => {

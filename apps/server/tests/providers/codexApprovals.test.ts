@@ -60,16 +60,13 @@ describe("Codex approval requests under stricter modes", () => {
     });
   });
 
-  it("accepts a file change in auto-accept-edits without asking", async () => {
+  it("asks for a file change Codex escalates in auto-accept-edits, since its sandbox refused it", async () => {
     const { input, events } = makeHarnessInput("auto-accept-edits");
-    const answer = await answerCodexServerRequest(
-      input,
-      "1",
-      "item/fileChange/requestApproval",
-      {},
-    );
-    expect(events).toEqual([]);
-    expect(answer).toEqual({ decision: "accept" });
+    const pending = answerCodexServerRequest(input, "1", "item/fileChange/requestApproval", {});
+    await Promise.resolve();
+    expect(events[0]).toMatchObject({ kind: "approval.requested", title: "Approve file changes" });
+    if (events[0]?.kind === "approval.requested") events[0].resolve({ optionId: "accept" });
+    expect(await pending).toEqual({ decision: "accept" });
   });
 
   it("grants requested permissions for the session when approved for the session", async () => {
