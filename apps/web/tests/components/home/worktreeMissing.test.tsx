@@ -86,6 +86,8 @@ const makeControl = () => {
     thread: THREAD,
     running: false,
     busy: false,
+    branches: [],
+    onBranchChange: () => {},
     onMoveToWorktree: async () => true,
     onAttachWorktree: async () => true,
     onSwitchToLocal: async () => {

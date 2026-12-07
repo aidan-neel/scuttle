@@ -10,6 +10,7 @@ import type {
   ProviderKind,
   ProviderSnapshot,
   ProviderStatusKind,
+  RuntimeMode,
 } from "@scuttle/contracts";
 import { AnimatePresence, motion } from "motion/react";
 import { type KeyboardEvent, useId, useState } from "react";
@@ -17,7 +18,7 @@ import { ProviderMarkLogo } from "@/components/ui/AcpAgentLogo.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { PillChevron, pillTriggerClass } from "@/components/ui/Picker.tsx";
 import { useDisabledModels } from "@/lib/disabledModels.ts";
-import { EFFORT_LABELS } from "@/lib/format.ts";
+import { EFFORT_LABELS, RUNTIME_MODE_LABELS } from "@/lib/format.ts";
 import { modelFavoriteKey, useFavoriteModels } from "@/lib/modelFavorites.ts";
 import {
   ALL_FILTER as ALL,
@@ -28,6 +29,7 @@ import {
 } from "@/lib/modelGrouping.ts";
 import { heightReveal, spring } from "@/lib/motion.ts";
 import { cn } from "@/lib/utils";
+import { ApprovalModeControl } from "./ApprovalModeControl.tsx";
 import { ModelDetailCard } from "./ModelDetailCard.tsx";
 import { effortFor, selectionForEntry } from "./modelEntrySelection.ts";
 import { FilterChips, MorphingModelList } from "./ModelPickerParts.tsx";
@@ -40,7 +42,9 @@ interface ModelPickerProps {
   readonly align?: "start" | "end";
   readonly side?: "top" | "bottom";
   readonly placeholder?: string;
-  readonly variant?: "ghost" | "field";
+  readonly variant?: "ghost" | "bare" | "field";
+  readonly runtimeMode?: RuntimeMode | undefined;
+  readonly onRuntimeModeChange?: ((mode: RuntimeMode) => void) | undefined;
 }
 
 const STATUS_LABEL: Record<ProviderStatusKind, string> = {
@@ -63,6 +67,8 @@ export function ModelPicker({
   side = "top",
   placeholder = "Session default",
   variant = "ghost",
+  runtimeMode,
+  onRuntimeModeChange,
 }: ModelPickerProps) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -92,6 +98,7 @@ export function ModelPicker({
     currentProvider !== null &&
     (multiAccountKinds.has(selection.providerKind) || selection.providerKind === "acp-registry");
   const activeEffort = currentEntry ? effortFor(currentEntry, selection?.effort) : undefined;
+  const pill = variant !== "field";
 
   const normalizedQuery = query.trim().toLowerCase();
 
@@ -257,9 +264,7 @@ export function ModelPicker({
 
   return (
     <Popover.Root open={open} onOpenChange={changeOpen}>
-      <Popover.Trigger
-        className={pillTriggerClass(cn("max-w-full", variant === "ghost" && "gap-1.5"), variant)}
-      >
+      <Popover.Trigger className={pillTriggerClass(cn("max-w-full", pill && "gap-1.5"), variant)}>
         {selection ? (
           <>
             <ProviderMarkLogo
@@ -274,7 +279,7 @@ export function ModelPicker({
             <span
               className={cn(
                 "truncate whitespace-nowrap",
-                variant === "ghost" &&
+                pill &&
                   "font-medium text-fg-secondary transition-colors duration-(--dur-hover) group-hover/pill:text-fg group-data-popup-open/pill:text-fg",
               )}
             >
@@ -298,6 +303,9 @@ export function ModelPicker({
           <span className="truncate whitespace-nowrap text-fg-muted transition-colors duration-(--dur-hover) group-hover/pill:text-fg">
             {placeholder}
           </span>
+        )}
+        {runtimeMode !== undefined && (
+          <span className="sr-only">, approvals {RUNTIME_MODE_LABELS[runtimeMode]}</span>
         )}
         <PillChevron />
       </Popover.Trigger>
@@ -419,6 +427,9 @@ export function ModelPicker({
                     </div>
                   )}
                 </MorphingModelList>
+                {runtimeMode !== undefined && onRuntimeModeChange !== undefined && (
+                  <ApprovalModeControl mode={runtimeMode} onChange={onRuntimeModeChange} />
+                )}
               </div>
               {detailEntry && (
                 <ModelDetailCard

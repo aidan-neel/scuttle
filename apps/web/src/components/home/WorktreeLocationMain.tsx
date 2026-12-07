@@ -13,7 +13,7 @@ import { Icon, type UiIcon } from "@/components/ui/Icon.tsx";
 import type { ThreadLocationControl } from "./useThreadLocationControls.ts";
 import { ACTION_CLASS, type Loadable } from "./WorktreeLocationViews.tsx";
 
-export type LocationView = "main" | "new" | "attach" | "manage";
+export type LocationView = "main" | "branch" | "new" | "attach" | "manage";
 
 export const worktreeMissing = (status: Loadable<ThreadWorktreeStatus>): boolean =>
   status.kind === "ready" && status.value.attached && !status.value.exists;
@@ -45,7 +45,11 @@ function ActionRow({
     >
       <Icon icon={icon} className="size-[0.9375rem] shrink-0 text-fg-muted" />
       <span className="min-w-0 flex-1 truncate">{label}</span>
-      {hint !== undefined && <span className="shrink-0 text-meta text-fg-faint">{hint}</span>}
+      {hint !== undefined && (
+        <span title={hint} className="max-w-[55%] shrink-0 truncate text-meta text-fg-faint">
+          {hint}
+        </span>
+      )}
       {opens !== undefined && (
         <Icon icon={ChevronRightIcon} className="size-3 shrink-0 text-fg-faint" />
       )}
@@ -123,6 +127,16 @@ export function LocationMainView({
           <Icon icon={DangerIcon} className="mt-0.5 size-[0.9375rem] shrink-0" />
           <span>Worktree missing — move to a new worktree or switch to local.</span>
         </div>
+      )}
+      {!worktree && (
+        <ActionRow
+          icon={GitBranchIcon}
+          label="Switch branch"
+          disabled={busy}
+          hint={thread.branch}
+          opens="branch"
+          onClick={() => onOpenView("branch")}
+        />
       )}
       <ActionRow
         icon={PlusIcon}

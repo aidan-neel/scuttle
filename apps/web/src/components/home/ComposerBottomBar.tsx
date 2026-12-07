@@ -1,6 +1,5 @@
 import { Lamp as LampIcon } from "@mynaui/icons-react";
 import type {
-  GitBranchInfo,
   ModelSelection,
   ProviderSnapshot,
   QueuedTurn,
@@ -26,7 +25,6 @@ import { ComposerPrimaryAction } from "./ComposerSendControls.tsx";
 import { ComposerTrayLocation } from "./ComposerTrayLocation.tsx";
 import type { ComposerContextUsage } from "./contextUsage.ts";
 import { ModelPicker } from "./ModelPicker.tsx";
-import { RuntimeModeChip } from "./RuntimeModeChip.tsx";
 import type { ThreadLocationControl } from "./useThreadLocationControls.ts";
 
 export type ActiveDispatchMode = ActiveTurnDispatch;
@@ -153,12 +151,7 @@ export function ComposerActionRow({
 export interface ComposerStatus {
   readonly runtime: ThreadRuntime;
   readonly branch?: string;
-  readonly branches?: ReadonlyArray<GitBranchInfo>;
-  readonly busy?: boolean;
-  readonly disabled?: boolean;
   readonly gitRepo?: boolean;
-  readonly onRuntimeChange?: (runtime: ThreadRuntime) => void;
-  readonly onBranchChange?: (branch: string) => void;
   readonly location?: ThreadLocationControl;
   readonly locationSlot?: ReactNode;
 }
@@ -217,15 +210,15 @@ export function ComposerBottomBar({
         <span className="min-w-2 flex-1 @max-sm/tray:hidden" />
 
         <div className={cn(TRAY_GROUP, "@max-sm/tray:ml-auto @max-sm/tray:max-w-full")}>
-          {runtimeMode !== undefined && onRuntimeModeChange !== undefined && (
-            <RuntimeModeChip mode={runtimeMode} onChange={onRuntimeModeChange} />
-          )}
           <div className={cn("flex", TRAY_YIELDS_NEXT, "min-w-24", TRAY_MODEL_ACCOUNT)}>
             <ModelPicker
               providers={providers}
               selection={modelSelection}
               onChange={onModelSelectionChange}
               align="end"
+              variant="bare"
+              runtimeMode={runtimeMode}
+              onRuntimeModeChange={onRuntimeModeChange}
             />
           </div>
           {contextUsage && (

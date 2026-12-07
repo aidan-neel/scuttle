@@ -19,6 +19,9 @@ import type { MoveToWorktreeInput } from "./useThreadLocationControls.ts";
 export const ACTION_CLASS =
   "flex h-8 w-full cursor-pointer items-center gap-2 rounded-row px-2 text-left text-label text-fg outline-none transition-colors duration-(--dur-hover) hover:bg-(--wash) focus-visible:bg-(--wash) disabled:pointer-events-none disabled:opacity-40";
 
+export const LOCATION_POPUP_CLASS =
+  "w-[min(21rem,calc(100vw-1.5rem))] origin-(--transform-origin) rounded-card bg-menu p-1 shadow-menu outline-none transition-[opacity,scale,translate] duration-130 ease-out-quint data-ending-style:scale-98 data-ending-style:opacity-0 data-ending-style:duration-75 data-starting-style:translate-y-1 data-starting-style:scale-97 data-starting-style:opacity-0";
+
 export type Loadable<T> =
   | { readonly kind: "idle" }
   | { readonly kind: "loading" }
@@ -87,7 +90,13 @@ function GuardBadge({ state }: { readonly state: Exclude<Removability, { kind: "
   );
 }
 
-function SubViewHeader({ title, onBack }: { readonly title: string; readonly onBack: () => void }) {
+export function SubViewHeader({
+  title,
+  onBack,
+}: {
+  readonly title: string;
+  readonly onBack: () => void;
+}) {
   return (
     <div className="flex items-center gap-1 px-1 pt-0.5 pb-1">
       <button
