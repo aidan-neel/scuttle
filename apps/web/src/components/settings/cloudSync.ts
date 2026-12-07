@@ -147,7 +147,6 @@ const writeSyncedMark = (scope: SyncScope, mark: SyncedMark): void => {
   }
 };
 
-/** True when this machine never synced with this account, or its settings changed since. */
 export const hasUnsyncedSettings = (scope: SyncScope): boolean =>
   readSyncedMark(scope)?.settings !== settingsFingerprint(readLocalSyncedSettings());
 

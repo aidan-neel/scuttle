@@ -74,9 +74,7 @@ export const layer = Layer.effect(
       hashing.withPermits(1)(Effect.promise(() => Bun.password.hash(password, ARGON2ID)));
 
     const verify = (password: string, passwordHash: string) =>
-      hashing.withPermits(1)(
-        Effect.promise(() => Bun.password.verify(password, passwordHash).catch(() => false)),
-      );
+      hashing.withPermits(1)(Effect.promise(() => Bun.password.verify(password, passwordHash)));
 
     const signUp = Effect.fn("PasswordAuth.signUp")(function* (request: PasswordSignUpRequest) {
       const email = normalizeEmail(request.email);
