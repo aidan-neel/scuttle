@@ -16,6 +16,7 @@ import { waitUntil } from "./wait.ts";
 const FAKE_CLAUDE = `
 import * as fs from "node:fs";
 import * as path from "node:path";
+import { spawn } from "node:child_process";
 const args = process.argv.slice(2);
 const mode = process.env.FAKE_MODE ?? "url";
 const configDir = process.env.CLAUDE_CONFIG_DIR;
@@ -23,7 +24,8 @@ const record = (name, value) => fs.writeFileSync(path.join(process.env.FAKE_DIR,
 const credentials = path.join(configDir, ".credentials.json");
 if (args[0] === "--version") { console.log("claude 2.1.0"); process.exit(0); }
 if (args[0] === "auth" && args[1] === "status") {
-  console.log(JSON.stringify({ loggedIn: true, email: "dev@example.com", token: "sk-ant-oat-SECRETSECRET" }));
+  await new Promise((resolve) => setTimeout(resolve, Number(process.env.FAKE_STATUS_DELAY_MS ?? 0)));
+  console.log(JSON.stringify({ loggedIn: fs.existsSync(credentials), email: "dev@example.com", token: "sk-ant-oat-SECRETSECRET" }));
   process.exit(0);
 }
 if (args[0] === "auth" && args[1] === "logout") {
@@ -33,7 +35,13 @@ if (args[0] === "auth" && args[1] === "logout") {
 }
 if (args[0] === "auth" && args[1] === "login") {
   record("pid", String(process.pid));
+  record("pid-" + process.pid, "1");
   record("env", process.env.ANTHROPIC_API_KEY ?? "");
+  record("browser", process.env.BROWSER ?? "unset");
+  if (mode === "tree") {
+    const child = spawn("sleep", ["300"], { stdio: "ignore" });
+    record("grandchild", String(child.pid));
+  }
   const signIn = () => fs.writeFileSync(credentials, "{}");
   console.log("Opening browser to sign in…");
   console.log("If the browser didn't open, visit:");
@@ -110,6 +118,8 @@ export interface AuthHarness {
   readonly auth: <A, E>(
     use: (service: ProviderAuthService.ProviderAuthService["Service"]) => Effect.Effect<A, E>,
   ) => Promise<A>;
+  readonly session: (id: ProviderId) => Promise<ProviderLoginSession>;
+  readonly cancel: (id: ProviderId) => Promise<ProviderLoginSession>;
   readonly readFake: (name: string) => string;
   readonly fakePid: () => number;
   readonly dispose: () => Promise<void>;
@@ -150,6 +160,16 @@ export const makeAuthHarness = (
   );
   const runtime = ManagedRuntime.make(Layer.mergeAll(providerLayer, authLayer));
   const run: AuthHarness["run"] = (effect) => runtime.runPromise(effect);
+  const session = async (id: ProviderId): Promise<ProviderLoginSession> => {
+    const info = await run(
+      Effect.gen(function* () {
+        const auth = yield* ProviderAuthService.ProviderAuthService;
+        return yield* auth.getInfo(id);
+      }),
+    );
+    if (info.login === null) throw new Error(`No sign-in session for ${id}.`);
+    return info.login;
+  };
 
   return {
     dataDir,
@@ -162,6 +182,16 @@ export const makeAuthHarness = (
           return yield* use(yield* ProviderAuthService.ProviderAuthService);
         }),
       ),
+    session,
+    cancel: async (id) => {
+      const current = await session(id);
+      return run(
+        Effect.gen(function* () {
+          const auth = yield* ProviderAuthService.ProviderAuthService;
+          return yield* auth.cancelLogin(id, current.id);
+        }),
+      );
+    },
     readFake: (name) => NodeFS.readFileSync(NodePath.join(fakeDir, name), "utf8"),
     fakePid: () => Number(NodeFS.readFileSync(NodePath.join(fakeDir, "pid"), "utf8")),
     dispose: () => runtime.dispose(),
@@ -183,17 +213,12 @@ export const makeAuthHarness = (
       );
     },
     waitForState: async (id, kind) => {
-      let session: ProviderLoginSession | undefined;
+      let found: ProviderLoginSession | undefined;
       await waitUntil(async () => {
-        session = await run(
-          Effect.gen(function* () {
-            const auth = yield* ProviderAuthService.ProviderAuthService;
-            return yield* auth.getLogin(ProviderId.make(id));
-          }),
-        );
-        return session.state.kind === kind;
+        found = await session(ProviderId.make(id));
+        return found.state.kind === kind;
       }, 8_000);
-      return session!;
+      return found!;
     },
   };
 };

@@ -1,7 +1,7 @@
 import * as NodeCrypto from "node:crypto";
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
-import type { ProviderApiKeySummary } from "@scuttle/contracts";
+import { AntigravityAuthMethod, type ProviderApiKeySummary } from "@scuttle/contracts";
 import * as Schema from "effect/Schema";
 
 const KeySink = Schema.Union([
@@ -15,6 +15,7 @@ const StoredCredential = Schema.Struct({
   masked: Schema.String,
   savedAt: Schema.String,
   sink: KeySink,
+  previousAuthMethod: Schema.optionalKey(Schema.NullOr(AntigravityAuthMethod)),
 });
 export type StoredCredential = typeof StoredCredential.Type;
 
@@ -24,7 +25,7 @@ type CredentialFile = typeof CredentialFile.Type;
 const decodeCredentialFile = Schema.decodeUnknownOption(CredentialFile);
 
 export const credentialsPath = (dataDir: string): string =>
-  NodePath.join(dataDir, "provider-credentials.json");
+  NodePath.join(dataDir, "credentials", "provider-credentials.json");
 
 export const maskApiKey = (apiKey: string): string => `••••${apiKey.slice(-4)}`;
 
@@ -69,6 +70,7 @@ export const saveCredential = (
     readonly masked: string;
     readonly sink: KeySink;
     readonly savedAt: string;
+    readonly previousAuthMethod?: AntigravityAuthMethod | null;
   },
 ): void => {
   const { secret, ...rest } = input;

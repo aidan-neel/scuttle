@@ -2,17 +2,68 @@ import { SaveProviderApiKeyInput, SubmitProviderLoginCodeInput } from "@scuttle/
 import { ProviderId } from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
 import { jsonError, makeResponders, readAndDecode } from "./httpHelpers.ts";
+import { isAllowedLocalOrigin } from "./httpResponse.ts";
 import { ProviderAuthService } from "./providers/ProviderAuthService.ts";
 import { ProviderAuthError } from "./providers/providerAuthError.ts";
 
-const ROUTE_PATTERN =
-  /^\/api\/provider-auth\/([^/]+)(\/login|\/login\/code|\/api-key|\/sign-out)?$/;
+const ROUTE_PREFIX = "/api/provider-auth/";
+const MUTATING_METHODS = new Set(["POST", "PUT", "DELETE"]);
 
 type ProviderAuthServiceShape = ProviderAuthService["Service"];
 
 const { respond } = makeResponders((error) =>
   jsonError(error.message, error instanceof ProviderAuthError ? error.httpStatus : 400),
 );
+
+const decodeSegments = (path: string): ReadonlyArray<string> | null => {
+  try {
+    return path.split("/").map((segment) => decodeURIComponent(segment));
+  } catch {
+    return null;
+  }
+};
+
+const originHost = (origin: string): string | null => {
+  try {
+    return new URL(origin).host;
+  } catch {
+    return null;
+  }
+};
+
+/** A page on another site can send simple cross-origin POSTs here; only Scuttle's own pages may change auth. */
+const isForeignOrigin = (req: Request, url: URL): boolean => {
+  const origin = req.headers.get("origin");
+  if (origin === null || isAllowedLocalOrigin(origin)) return false;
+  return originHost(origin) !== url.host;
+};
+
+const respondWith = (status: number, message: string) => Effect.succeed(jsonError(message, status));
+
+const handleLoginRoute = (input: {
+  readonly req: Request;
+  readonly method: string;
+  readonly id: ProviderId;
+  readonly sessionId: string | undefined;
+  readonly tail: string | undefined;
+  readonly auth: ProviderAuthServiceShape;
+}): Effect.Effect<Response | null> => {
+  const { req, method, id, sessionId, tail, auth } = input;
+  if (sessionId === undefined) {
+    return method === "POST" ? respond(auth.startLogin(id)) : Effect.succeed(null);
+  }
+
+  if (sessionId.length === 0) return respondWith(400, "The sign-in id is missing.");
+  if (tail === undefined && method === "GET") return respond(auth.getLogin(id, sessionId));
+  if (tail === undefined && method === "DELETE") return respond(auth.cancelLogin(id, sessionId));
+  if (tail !== "code" || method !== "POST") return Effect.succeed(null);
+
+  return respond(
+    readAndDecode(req, SubmitProviderLoginCodeInput).pipe(
+      Effect.flatMap((decoded) => auth.submitLoginCode(id, sessionId, decoded.code)),
+    ),
+  );
+};
 
 export const handleProviderAuthRoute = (
   req: Request,
@@ -23,30 +74,30 @@ export const handleProviderAuthRoute = (
   const pathname = url.pathname;
 
   if (method === "GET" && pathname === "/api/provider-auth") return respond(auth.listInfo());
+  if (!pathname.startsWith(ROUTE_PREFIX)) return Effect.succeed(null);
 
-  const match = ROUTE_PATTERN.exec(pathname);
-  if (match === null) return Effect.succeed(null);
+  const segments = decodeSegments(pathname.slice(ROUTE_PREFIX.length));
+  if (segments === null) return respondWith(400, "The request path isn't valid.");
 
-  const id = ProviderId.make(decodeURIComponent(match[1]!));
-  const suffix = match[2] ?? "";
+  const [rawId, action, sessionId, tail, ...extra] = segments;
+  if (rawId === undefined || rawId.length === 0 || extra.length > 0) return Effect.succeed(null);
 
-  if (suffix === "" && method === "GET") return respond(auth.getInfo(id));
+  const owned =
+    (action === undefined && sessionId === undefined) ||
+    (action === "login" && (tail === undefined || tail === "code")) ||
+    ((action === "api-key" || action === "sign-out") && sessionId === undefined);
+  if (!owned) return Effect.succeed(null);
 
-  if (suffix === "/login") {
-    if (method === "POST") return respond(auth.startLogin(id));
-    if (method === "GET") return respond(auth.getLogin(id));
-    if (method === "DELETE") return respond(auth.cancelLogin(id));
-  }
+  if (MUTATING_METHODS.has(method) && isForeignOrigin(req, url))
+    return respondWith(403, "Requests from other sites can't change sign-in.");
 
-  if (suffix === "/login/code" && method === "POST") {
-    return respond(
-      readAndDecode(req, SubmitProviderLoginCodeInput).pipe(
-        Effect.flatMap((input) => auth.submitLoginCode(id, input.code)),
-      ),
-    );
-  }
+  const id = ProviderId.make(rawId);
 
-  if (suffix === "/api-key" && method === "PUT") {
+  if (action === undefined && method === "GET") return respond(auth.getInfo(id));
+
+  if (action === "login") return handleLoginRoute({ req, method, id, sessionId, tail, auth });
+
+  if (action === "api-key" && method === "PUT") {
     return respond(
       readAndDecode(req, SaveProviderApiKeyInput).pipe(
         Effect.flatMap((input) => auth.saveApiKey(id, input.apiKey)),
@@ -54,8 +105,8 @@ export const handleProviderAuthRoute = (
     );
   }
 
-  if (suffix === "/api-key" && method === "DELETE") return respond(auth.removeApiKey(id));
-  if (suffix === "/sign-out" && method === "POST") return respond(auth.signOut(id));
+  if (action === "api-key" && method === "DELETE") return respond(auth.removeApiKey(id));
+  if (action === "sign-out" && method === "POST") return respond(auth.signOut(id));
 
   return Effect.succeed(null);
 };

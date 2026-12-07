@@ -30,12 +30,15 @@ describe("providerKeyStore", () => {
 
   it("writes the file with mode 0600 inside a 0700 directory", () => {
     const dataDir = NodePath.join(temp.make("scuttle-keys-"), "nested", "data");
+    NodeFS.mkdirSync(dataDir, { recursive: true, mode: 0o755 });
+    NodeFS.chmodSync(dataDir, 0o755);
 
     saveCredential(dataDir, "claude", envEntry());
 
     const file = NodeFS.statSync(credentialsPath(dataDir));
     expect(file.mode & 0o777).toBe(0o600);
-    expect(NodeFS.statSync(dataDir).mode & 0o777).toBe(0o700);
+    expect(NodeFS.statSync(NodePath.dirname(credentialsPath(dataDir))).mode & 0o777).toBe(0o700);
+    expect(NodeFS.statSync(dataDir).mode & 0o777).toBe(0o755);
   });
 
   it("leaves no temp files behind after a save", () => {
@@ -44,7 +47,9 @@ describe("providerKeyStore", () => {
     saveCredential(dataDir, "claude", envEntry());
     saveCredential(dataDir, "copilot", envEntry());
 
-    expect(NodeFS.readdirSync(dataDir)).toEqual(["provider-credentials.json"]);
+    expect(NodeFS.readdirSync(NodePath.dirname(credentialsPath(dataDir)))).toEqual([
+      "provider-credentials.json",
+    ]);
   });
 
   it("returns only the masked summary and the env vars to inject", () => {
@@ -81,6 +86,7 @@ describe("providerKeyStore", () => {
     const dataDir = temp.make("scuttle-keys-");
     expect(getKeySummary(dataDir, "claude")).toBeNull();
 
+    NodeFS.mkdirSync(NodePath.dirname(credentialsPath(dataDir)), { recursive: true });
     NodeFS.writeFileSync(credentialsPath(dataDir), "{not json");
     expect(getKeySummary(dataDir, "claude")).toBeNull();
 

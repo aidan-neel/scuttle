@@ -1,28 +1,20 @@
-import * as NodeCrypto from "node:crypto";
 import type {
   AntigravityAuthMethod,
   ProviderAuthInfo,
   ProviderConfig,
   ProviderLoginSession,
-  ProviderLoginSessionId,
   ProviderSnapshot,
+  SaveProviderApiKeyResult,
 } from "@scuttle/contracts";
 import type { ProviderId } from "@scuttle/shared/ids";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import * as Option from "effect/Option";
 import * as ServerConfig from "../config.ts";
 import * as ProviderService from "../services/ProviderService.ts";
 import { buildProviderRuntime, runCliProbe } from "./adapterSupport.ts";
 import { getBuiltInProviderSpec, resolveExecutable } from "./catalog.ts";
-import { errorMessage } from "./guards.ts";
-import {
-  lastMeaningfulLine,
-  parseLoginOutput,
-  redactSecrets,
-  safeErrorLine,
-} from "./loginOutput.ts";
+import { redactSecrets, safeErrorLine } from "./loginOutput.ts";
 import { ProviderAuthError } from "./providerAuthError.ts";
 import { apiKeyFormatError, verifyApiKey } from "./providerApiKeyCheck.ts";
 import {
@@ -38,18 +30,14 @@ import {
   removeCredential,
   saveCredential,
 } from "./providerKeyStore.ts";
-import { runCliWithStdin, spawnLoginProcess } from "./providerLoginProcess.ts";
-import {
-  isFinishedState,
-  type LiveLogin,
-  settleStarting,
-  stateOnOutput,
-  toLoginSession,
-} from "./providerLoginSession.ts";
+import { runCliWithStdin } from "./providerLoginProcess.ts";
+import { makeLoginSupervisor } from "./providerLoginSupervisor.ts";
+import { toLoginSession } from "./providerLoginSession.ts";
+import { terminalLoginCommand } from "./providerTerminalCommand.ts";
 
 const DEFAULT_LOGIN_TIMEOUT_MS = 10 * 60_000;
 const DEFAULT_RETENTION_MS = 5 * 60_000;
-const SETTLE_MS = 1_500;
+const DEFAULT_VERIFY_TIMEOUT_MS = 20_000;
 const HINT_TIMEOUT_MS = 5_000;
 const COMMAND_TIMEOUT_MS = 15_000;
 
@@ -58,6 +46,7 @@ export interface ProviderAuthOptions {
   readonly now?: () => number;
   readonly loginTimeoutMs?: number;
   readonly retentionMs?: number;
+  readonly verifyTimeoutMs?: number;
 }
 
 export class ProviderAuthService extends Context.Service<
@@ -66,18 +55,23 @@ export class ProviderAuthService extends Context.Service<
     readonly listInfo: () => Effect.Effect<ReadonlyArray<ProviderAuthInfo>>;
     readonly getInfo: (id: ProviderId) => Effect.Effect<ProviderAuthInfo, ProviderAuthError>;
     readonly startLogin: (id: ProviderId) => Effect.Effect<ProviderLoginSession, ProviderAuthError>;
-    readonly getLogin: (id: ProviderId) => Effect.Effect<ProviderLoginSession, ProviderAuthError>;
+    readonly getLogin: (
+      id: ProviderId,
+      sessionId: string,
+    ) => Effect.Effect<ProviderLoginSession, ProviderAuthError>;
     readonly submitLoginCode: (
       id: ProviderId,
+      sessionId: string,
       code: string,
     ) => Effect.Effect<ProviderLoginSession, ProviderAuthError>;
     readonly cancelLogin: (
       id: ProviderId,
+      sessionId: string,
     ) => Effect.Effect<ProviderLoginSession, ProviderAuthError>;
     readonly saveApiKey: (
       id: ProviderId,
       apiKey: string,
-    ) => Effect.Effect<ProviderAuthInfo, ProviderAuthError>;
+    ) => Effect.Effect<SaveProviderApiKeyResult, ProviderAuthError>;
     readonly removeApiKey: (id: ProviderId) => Effect.Effect<ProviderAuthInfo, ProviderAuthError>;
     readonly signOut: (id: ProviderId) => Effect.Effect<ProviderAuthInfo, ProviderAuthError>;
   }
@@ -91,15 +85,6 @@ const fromProviderError = (error: { readonly message: string }) =>
 
 const invalid = (detail: string) => new ProviderAuthError({ reason: "invalid", detail });
 
-const describeDuration = (ms: number): string => {
-  if (ms < 60_000) {
-    const seconds = Math.max(1, Math.round(ms / 1_000));
-    return seconds === 1 ? "1 second" : `${seconds} seconds`;
-  }
-  const minutes = Math.round(ms / 60_000);
-  return minutes === 1 ? "1 minute" : `${minutes} minutes`;
-};
-
 const make = (options: ProviderAuthOptions = {}) =>
   Effect.gen(function* () {
     const { dataDir } = yield* ServerConfig.ServerConfig;
@@ -107,199 +92,76 @@ const make = (options: ProviderAuthOptions = {}) =>
     const scope = yield* Effect.scope;
     const fetchFn = options.fetch ?? fetch;
     const now = options.now ?? Date.now;
-    const loginTimeoutMs = options.loginTimeoutMs ?? DEFAULT_LOGIN_TIMEOUT_MS;
-    const retentionMs = options.retentionMs ?? DEFAULT_RETENTION_MS;
-
-    const lives = new Map<string, LiveLogin>();
-    const hints = new Map<string, string | null>();
+    const hints = new Map<string, string>();
+    const supervisor = makeLoginSupervisor({
+      dataDir,
+      providers,
+      scope,
+      now,
+      loginTimeoutMs: options.loginTimeoutMs ?? DEFAULT_LOGIN_TIMEOUT_MS,
+      retentionMs: options.retentionMs ?? DEFAULT_RETENTION_MS,
+      verifyTimeoutMs: options.verifyTimeoutMs ?? DEFAULT_VERIFY_TIMEOUT_MS,
+      clearHint: (id) => hints.delete(id),
+    });
 
     const getProviderConfig = (id: ProviderId) =>
       providers.getConfig(id).pipe(Effect.mapError(fromProviderError));
-
-    const liveFor = (id: string): LiveLogin | null => {
-      const live = lives.get(id);
-      if (live === undefined) return null;
-      if (live.finishedAtMs !== null && now() - live.finishedAtMs > retentionMs) {
-        lives.delete(id);
-        return null;
-      }
-      return live;
-    };
-
-    const clearTimers = (live: LiveLogin) => {
-      clearTimeout(live.timeoutTimer ?? undefined);
-      clearTimeout(live.settleTimer ?? undefined);
-      live.timeoutTimer = null;
-      live.settleTimer = null;
-    };
-
-    const finish = (live: LiveLogin, state: LiveLogin["state"]): boolean => {
-      if (isFinishedState(live.state)) return false;
-      clearTimers(live);
-      live.state = state;
-      live.finishedAtMs = now();
-      return true;
-    };
-
-    const stopLive = async (live: LiveLogin, state: LiveLogin["state"]): Promise<void> => {
-      if (finish(live, state)) await live.process?.terminate();
-    };
-
-    const failLive = (live: LiveLogin, reason: "spawn" | "exited", message: string) =>
-      finish(live, { kind: "failed", reason, message });
-
-    const handleOutput = (live: LiveLogin) => {
-      const proc = live.process;
-      if (proc === null) return;
-      live.state = stateOnOutput(live.state, parseLoginOutput(proc.output()));
-      if (live.state.kind !== "starting" || live.settleTimer !== null) return;
-      live.settleTimer = setTimeout(() => {
-        live.settleTimer = null;
-        live.state = settleStarting(live.state, parseLoginOutput(proc.output()));
-      }, SETTLE_MS);
-    };
-
-    const launch = (live: LiveLogin, config: ProviderConfig, args: ReadonlyArray<string>) => {
-      const spec = getBuiltInProviderSpec(config.kind);
-      const executable = resolveExecutable(config.binaryPath, spec.defaultBinary);
-      if (executable === undefined) {
-        const install = getAuthCapabilities(config.kind).installCommand;
-        const hint = install === null ? "" : ` Install it with \`${install}\` and try again.`;
-        failLive(live, "spawn", `${config.name} isn't installed.${hint}`);
-        return;
-      }
-      try {
-        const { env } = buildProviderRuntime(config.kind, config, dataDir);
-        live.process = spawnLoginProcess({
-          executable,
-          args,
-          env,
-          onOutput: () => handleOutput(live),
-        });
-      } catch (error) {
-        failLive(
-          live,
-          "spawn",
-          `Couldn't start ${config.name}: ${safeErrorLine(errorMessage(error))}`,
-        );
-      }
-    };
 
     const refreshAfterChange = (config: ProviderConfig) => {
       hints.delete(config.id);
       return providers.refreshOne(config.id).pipe(Effect.mapError(fromProviderError));
     };
 
-    const superviseLogin = (live: LiveLogin, config: ProviderConfig) =>
-      Effect.gen(function* () {
-        const proc = live.process;
-        if (proc === null) return;
-        const code = yield* Effect.promise(() => proc.exited);
-        if (isFinishedState(live.state)) return;
-
-        clearTimers(live);
-        if (code !== 0) {
-          const line = lastMeaningfulLine(proc.output());
-          const detail = line === null ? `exited with code ${code}` : `didn't finish: ${line}`;
-          failLive(live, "exited", `${config.name} sign-in ${detail}.`);
-          return;
-        }
-
-        live.state = { kind: "verifying" };
-        hints.delete(config.id);
-        const snapshot = yield* providers.refreshOne(config.id).pipe(Effect.option);
-        if (Option.isSome(snapshot) && snapshot.value.status === "ready") {
-          if (getCredential(dataDir, config.id)?.sink.kind === "cli")
-            removeCredential(dataDir, config.id);
-          finish(live, { kind: "connected" });
-          return;
-        }
-        finish(live, {
-          kind: "failed",
-          reason: "not_authenticated",
-          message: `${config.name} finished login but still reports signed out. Try again.`,
-        });
-      });
-
     const startLogin = Effect.fn("ProviderAuthService.startLogin")(function* (id: ProviderId) {
       const config = yield* getProviderConfig(id);
       const { login } = getAuthCapabilities(config.kind);
       if (login.kind === "terminal")
         return yield* invalid(
-          `Run \`${login.command}\` in a terminal to sign in to ${config.name}.`,
+          `Run \`${terminalCommand(config, login.command)}\` in a terminal to sign in to ${config.name}.`,
         );
       if (login.kind === "none")
         return yield* invalid(`${config.name} doesn't have a sign-in step here.`);
-
-      const previous = lives.get(id);
-      if (previous !== undefined)
-        yield* Effect.promise(() => stopLive(previous, { kind: "cancelled" }));
-
-      const startedAtMs = now();
-      const live: LiveLogin = {
-        id: NodeCrypto.randomUUID() as ProviderLoginSessionId,
-        providerId: id,
-        startedAtMs,
-        expiresAtMs: startedAtMs + loginTimeoutMs,
-        state: { kind: "starting" },
-        finishedAtMs: null,
-        process: null,
-        timeoutTimer: null,
-        settleTimer: null,
-      };
-      lives.set(id, live);
-
-      launch(live, config, getAuthRuntimeSpec(config.kind).loginArgs ?? []);
-      if (live.process === null) return toLoginSession(live);
-
-      live.timeoutTimer = setTimeout(() => {
-        const message = `Sign-in timed out after ${describeDuration(loginTimeoutMs)}. Start again when you're ready.`;
-        void stopLive(live, { kind: "failed", reason: "timeout", message });
-      }, loginTimeoutMs);
-      yield* superviseLogin(live, config).pipe(Effect.forkIn(scope));
-      return toLoginSession(live);
+      return yield* supervisor.start(config);
     });
 
-    const requireLive = (id: ProviderId) =>
-      Effect.fromNullishOr(liveFor(id)).pipe(
-        Effect.mapError(
-          () =>
-            new ProviderAuthError({ reason: "not_found", detail: "No sign-in has been started." }),
-        ),
-      );
-
-    const getLogin = Effect.fn("ProviderAuthService.getLogin")(function* (id: ProviderId) {
-      return toLoginSession(yield* requireLive(id));
+    const getLogin = Effect.fn("ProviderAuthService.getLogin")(function* (
+      id: ProviderId,
+      sessionId: string,
+    ) {
+      yield* getProviderConfig(id);
+      return yield* supervisor.get(id, sessionId);
     });
 
     const submitLoginCode = Effect.fn("ProviderAuthService.submitLoginCode")(function* (
       id: ProviderId,
+      sessionId: string,
       code: string,
     ) {
-      const live = yield* requireLive(id);
-      const proc = live.process;
-      const cleaned = code.replace(/[\r\n]+/g, "").trim();
-      if (live.state.kind !== "awaiting_user" || proc === null || cleaned.length === 0)
-        return yield* new ProviderAuthError({
-          reason: "conflict",
-          detail: "This sign-in isn't waiting for a code. Start it again.",
-        });
-      yield* Effect.try({
-        try: () => proc.writeLine(cleaned),
-        catch: () =>
-          new ProviderAuthError({
-            reason: "conflict",
-            detail: "This sign-in already finished. Start it again.",
-          }),
-      });
-      return toLoginSession(live);
+      yield* getProviderConfig(id);
+      return yield* supervisor.submitCode(id, sessionId, code);
     });
 
-    const cancelLogin = Effect.fn("ProviderAuthService.cancelLogin")(function* (id: ProviderId) {
-      const live = yield* requireLive(id);
-      yield* Effect.promise(() => stopLive(live, { kind: "cancelled" }));
-      return toLoginSession(live);
+    const cancelLogin = Effect.fn("ProviderAuthService.cancelLogin")(function* (
+      id: ProviderId,
+      sessionId: string,
+    ) {
+      yield* getProviderConfig(id);
+      return yield* supervisor.cancel(id, sessionId);
     });
+
+    const terminalCommand = (config: ProviderConfig, command: string): string => {
+      try {
+        const { env } = buildProviderRuntime(config.kind, config, dataDir);
+        return terminalLoginCommand({
+          command,
+          env,
+          baseEnv: process.env,
+          platform: process.platform,
+        });
+      } catch {
+        return command;
+      }
+    };
 
     const fetchAccountHint = async (config: ProviderConfig, resolvedPath: string) => {
       const hint = getAuthRuntimeSpec(config.kind).accountHint;
@@ -320,7 +182,7 @@ const make = (options: ProviderAuthOptions = {}) =>
         if (cached !== undefined) return cached;
         const resolvedPath = snapshot.resolvedPath;
         const hint = yield* Effect.promise(() => fetchAccountHint(snapshot, resolvedPath));
-        hints.set(snapshot.id, hint);
+        if (hint !== null) hints.set(snapshot.id, hint);
         return hint;
       });
 
@@ -329,10 +191,20 @@ const make = (options: ProviderAuthOptions = {}) =>
     ) {
       const summary = getKeySummary(dataDir, snapshot.id);
       const hint = yield* accountHint(snapshot);
-      const live = liveFor(snapshot.id);
+      const live = supervisor.liveFor(snapshot.id);
+      const capabilities = getAuthCapabilities(snapshot.kind);
       return {
         providerId: snapshot.id,
-        capabilities: getAuthCapabilities(snapshot.kind),
+        capabilities:
+          capabilities.login.kind === "terminal"
+            ? {
+                ...capabilities,
+                login: {
+                  kind: "terminal",
+                  command: terminalCommand(snapshot, capabilities.login.command),
+                },
+              }
+            : capabilities,
         status: deriveAuthStatus(snapshot, summary, hint),
         apiKey: summary,
         login: live === null ? null : toLoginSession(live),
@@ -353,7 +225,12 @@ const make = (options: ProviderAuthOptions = {}) =>
       return yield* infoFor(snapshot);
     });
 
-    const storeApiKey = (config: ProviderConfig, spec: ApiKeyRuntime, apiKey: string) =>
+    const storeApiKey = (
+      config: ProviderConfig,
+      spec: ApiKeyRuntime,
+      apiKey: string,
+      previousAuthMethod: AntigravityAuthMethod | null | undefined,
+    ) =>
       Effect.gen(function* () {
         const { sink } = spec;
         if (sink.kind === "cli") {
@@ -379,6 +256,7 @@ const make = (options: ProviderAuthOptions = {}) =>
               masked: maskApiKey(apiKey),
               sink: sink.kind === "env" ? { kind: "env", name: sink.name } : { kind: "cli" },
               savedAt: new Date(now()).toISOString(),
+              ...(previousAuthMethod === undefined ? {} : { previousAuthMethod }),
             }),
           catch: () =>
             invalid("Couldn't save the key. Check that Scuttle can write to its data folder."),
@@ -387,9 +265,9 @@ const make = (options: ProviderAuthOptions = {}) =>
 
     const reprobeAfterKeyChange = (
       config: ProviderConfig,
-      authMethod: AntigravityAuthMethod | null,
+      authMethod: AntigravityAuthMethod | null | undefined,
     ) => {
-      if (config.kind !== "antigravity") return refreshAfterChange(config);
+      if (authMethod === undefined) return refreshAfterChange(config);
       hints.delete(config.id);
       return providers
         .updateConfig(config.id, { authMethod })
@@ -406,19 +284,21 @@ const make = (options: ProviderAuthOptions = {}) =>
 
       const apiKey = rawKey.trim();
       const formatError = apiKeyFormatError(spec, apiKey);
-      if (formatError !== null) return yield* invalid(formatError);
+      if (formatError !== null) return { kind: "rejected", message: formatError } as const;
 
       const rejection = yield* Effect.promise(() => verifyApiKey(fetchFn, spec, apiKey));
-      if (rejection !== null) return yield* invalid(rejection);
+      if (rejection !== null) return { kind: "rejected", message: rejection } as const;
 
-      yield* storeApiKey(config, spec, apiKey);
-      const snapshot = yield* reprobeAfterKeyChange(
-        config,
-        spec.sink.kind === "env" && spec.sink.authMethod !== undefined
-          ? spec.sink.authMethod
-          : null,
-      );
-      return yield* infoFor(snapshot);
+      const keyMethod = spec.sink.kind === "env" ? spec.sink.authMethod : undefined;
+      const previousMethod =
+        keyMethod === undefined
+          ? undefined
+          : config.authMethod === keyMethod
+            ? (getCredential(dataDir, id)?.previousAuthMethod ?? null)
+            : (config.authMethod ?? null);
+      yield* storeApiKey(config, spec, apiKey, previousMethod);
+      const snapshot = yield* reprobeAfterKeyChange(config, keyMethod);
+      return { kind: "saved", info: yield* infoFor(snapshot) } as const;
     });
 
     const dropStoredKey = (config: ProviderConfig) =>
@@ -427,9 +307,14 @@ const make = (options: ProviderAuthOptions = {}) =>
           try: () => removeCredential(dataDir, config.id),
           catch: () => invalid("Couldn't remove the saved key. Check Scuttle's data folder."),
         });
-        return removed === null
-          ? yield* refreshAfterChange(config)
-          : yield* reprobeAfterKeyChange(config, null);
+        const restoresMethod =
+          removed !== null &&
+          config.kind === "antigravity" &&
+          config.authMethod === "gemini-api-key";
+        return yield* reprobeAfterKeyChange(
+          config,
+          restoresMethod ? (removed.previousAuthMethod ?? null) : undefined,
+        );
       });
 
     const runSignOutCommand = (config: ProviderConfig) =>
@@ -451,8 +336,7 @@ const make = (options: ProviderAuthOptions = {}) =>
 
     const signOutProvider = (config: ProviderConfig) =>
       Effect.gen(function* () {
-        const live = lives.get(config.id);
-        if (live !== undefined) yield* Effect.promise(() => stopLive(live, { kind: "cancelled" }));
+        yield* supervisor.stopProvider(config.id);
         if (getAuthCapabilities(config.kind).signOut) yield* runSignOutCommand(config);
         return yield* infoFor(yield* dropStoredKey(config));
       });
@@ -468,13 +352,7 @@ const make = (options: ProviderAuthOptions = {}) =>
       return yield* signOutProvider(yield* getProviderConfig(id));
     });
 
-    yield* Effect.addFinalizer(() =>
-      Effect.promise(async () => {
-        const running = [...lives.values()];
-        await Promise.all(running.map((live) => stopLive(live, { kind: "cancelled" })));
-        lives.clear();
-      }),
-    );
+    yield* Effect.addFinalizer(() => Effect.promise(supervisor.stopAll));
 
     return ProviderAuthService.of({
       listInfo,

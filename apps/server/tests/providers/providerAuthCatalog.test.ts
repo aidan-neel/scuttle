@@ -1,9 +1,11 @@
 import { describe, expect, it } from "bun:test";
 import type { ProviderKind, ProviderSnapshot } from "@scuttle/contracts";
+import { apiKeyFormatError } from "../../src/providers/providerApiKeyCheck.ts";
 import {
   deriveAuthStatus,
   getAuthCapabilities,
   getAuthRuntimeSpec,
+  isClaudeSignedIn,
   parseClaudeAccountHint,
   parseCodexAccountHint,
 } from "../../src/providers/providerAuthCatalog.ts";
@@ -116,7 +118,10 @@ describe("auth catalog", () => {
       name: "GEMINI_API_KEY",
       authMethod: "gemini-api-key",
     });
-    expect(getAuthRuntimeSpec("copilot").apiKey?.sink).toEqual({ kind: "env", name: "GH_TOKEN" });
+    expect(getAuthRuntimeSpec("copilot").apiKey?.sink).toEqual({
+      kind: "env",
+      name: "COPILOT_GITHUB_TOKEN",
+    });
     expect(getAuthRuntimeSpec("codex").apiKey?.sink).toEqual({
       kind: "cli",
       args: ["login", "--with-api-key"],
@@ -142,6 +147,26 @@ describe("auth catalog", () => {
     expect(formats("antigravity")?.test(`AIza${"a".repeat(30)}`)).toBe(true);
     expect(formats("copilot")?.test("github_pat_abcdefghij12")).toBe(true);
     expect(formats("copilot")?.test("not-a-token")).toBe(false);
+    expect(formats("copilot")?.test(`gho_${"a".repeat(30)}`)).toBe(true);
+    expect(formats("copilot")?.test(`ghp_${"a".repeat(30)}`)).toBe(false);
+  });
+
+  it("explains that classic GitHub tokens don't work with Copilot CLI", () => {
+    const spec = getAuthRuntimeSpec("copilot").apiKey;
+
+    expect(spec && apiKeyFormatError(spec, `ghp_${"a".repeat(30)}`)).toBe(
+      "Classic tokens (ghp_…) don't work with Copilot CLI. Create a fine-grained token with the Copilot Requests permission.",
+    );
+    expect(getAuthCapabilities("copilot").apiKey).toMatchObject({
+      label: "GitHub token (Copilot Requests)",
+      placeholder: "github_pat_…",
+    });
+  });
+
+  it("treats claude status JSON with loggedIn false as signed out", () => {
+    expect(isClaudeSignedIn('{"loggedIn":false}')).toBe(false);
+    expect(isClaudeSignedIn('{"loggedIn":true}')).toBe(true);
+    expect(isClaudeSignedIn("")).toBe(true);
   });
 });
 
@@ -155,8 +180,10 @@ describe("account hints", () => {
     expect(parseClaudeAccountHint("not json")).toBeNull();
   });
 
-  it("takes the first line of codex status", () => {
-    expect(parseCodexAccountHint("Logged in using ChatGPT\nmore")).toBe("Logged in using ChatGPT");
+  it("names the codex login method and falls back to the first line", () => {
+    expect(parseCodexAccountHint("Logged in using ChatGPT\nmore")).toBe("ChatGPT account");
+    expect(parseCodexAccountHint("Logged in using an API key - sk-proj-abc")).toBe("API key");
+    expect(parseCodexAccountHint("Signed in as dev\nmore")).toBe("Signed in as dev");
     expect(parseCodexAccountHint("   \n")).toBeNull();
     expect(parseCodexAccountHint("Logged in using sk-proj-ABCDEFGHIJKLMNOPQRSTUV")).not.toContain(
       "sk-proj",

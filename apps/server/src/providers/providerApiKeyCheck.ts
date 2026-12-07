@@ -2,10 +2,13 @@ import type { ApiKeyRuntime } from "./providerAuthCatalog.ts";
 
 const VERIFY_TIMEOUT_MS = 5_000;
 
-export const apiKeyFormatError = (runtime: ApiKeyRuntime, apiKey: string): string | null =>
-  runtime.format.test(apiKey)
+export const apiKeyFormatError = (runtime: ApiKeyRuntime, apiKey: string): string | null => {
+  if (runtime.rejectPrefix !== undefined && apiKey.startsWith(runtime.rejectPrefix.prefix))
+    return runtime.rejectPrefix.message;
+  return runtime.format.test(apiKey)
     ? null
     : `That doesn't look like ${runtime.formatHint}. Check it and try again.`;
+};
 
 export const verifyApiKey = async (
   fetchFn: typeof fetch,

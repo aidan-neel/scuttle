@@ -19,6 +19,7 @@ export interface ApiKeyRuntime {
   readonly vendor: string;
   readonly host: string;
   readonly rejectStatuses: ReadonlyArray<number>;
+  readonly rejectPrefix?: { readonly prefix: string; readonly message: string };
   readonly verify: (apiKey: string) => {
     readonly url: string;
     readonly headers: Record<string, string>;
@@ -28,6 +29,10 @@ export interface ApiKeyRuntime {
 export interface AuthRuntimeSpec {
   readonly loginArgs: ReadonlyArray<string> | null;
   readonly signOutArgs: ReadonlyArray<string> | null;
+  readonly statusCheck: {
+    readonly args: ReadonlyArray<string>;
+    readonly isSignedIn: (output: string) => boolean;
+  } | null;
   readonly accountHint: {
     readonly args: ReadonlyArray<string>;
     readonly parse: (output: string) => string | null;
@@ -63,12 +68,28 @@ export const parseClaudeAccountHint = (output: string): string | null => {
   }
 };
 
+export const isClaudeSignedIn = (output: string): boolean => {
+  try {
+    const parsed: unknown = JSON.parse(output);
+    return !(
+      typeof parsed === "object" &&
+      parsed !== null &&
+      "loggedIn" in parsed &&
+      parsed.loggedIn === false
+    );
+  } catch {
+    return true;
+  }
+};
+
 export const parseCodexAccountHint = (output: string): string | null => {
   const line = stripAnsi(output)
     .split("\n")
     .map((entry) => entry.trim())
     .find((entry) => entry.length > 0);
   if (line === undefined) return null;
+  if (/logged in using chatgpt/i.test(line)) return "ChatGPT account";
+  if (/logged in using an api key/i.test(line)) return "API key";
   return redactSecrets(line).slice(0, MAX_HINT_LENGTH);
 };
 
@@ -82,6 +103,7 @@ const none: CatalogEntry = {
   runtime: {
     loginArgs: null,
     signOutArgs: null,
+    statusCheck: null,
     accountHint: null,
     apiKey: null,
   },
@@ -102,6 +124,7 @@ const CATALOG: Readonly<Record<ProviderKind, CatalogEntry>> = {
     runtime: {
       loginArgs: ["auth", "login"],
       signOutArgs: ["auth", "logout"],
+      statusCheck: { args: ["auth", "status", "--json"], isSignedIn: isClaudeSignedIn },
       accountHint: { args: ["auth", "status", "--json"], parse: parseClaudeAccountHint },
       apiKey: {
         sink: { kind: "env", name: "ANTHROPIC_API_KEY" },
@@ -131,6 +154,7 @@ const CATALOG: Readonly<Record<ProviderKind, CatalogEntry>> = {
     runtime: {
       loginArgs: ["login"],
       signOutArgs: ["logout"],
+      statusCheck: { args: ["login", "status"], isSignedIn: () => true },
       accountHint: { args: ["login", "status"], parse: parseCodexAccountHint },
       apiKey: {
         sink: { kind: "cli", args: ["login", "--with-api-key"] },
@@ -160,6 +184,7 @@ const CATALOG: Readonly<Record<ProviderKind, CatalogEntry>> = {
     runtime: {
       loginArgs: null,
       signOutArgs: null,
+      statusCheck: null,
       accountHint: null,
       apiKey: {
         sink: { kind: "env", name: "GEMINI_API_KEY", authMethod: "gemini-api-key" },
@@ -188,7 +213,7 @@ const CATALOG: Readonly<Record<ProviderKind, CatalogEntry>> = {
     capabilities: {
       login: { kind: "cli", command: "copilot login" },
       apiKey: {
-        label: "GitHub token",
+        label: "GitHub token (Copilot Requests)",
         placeholder: "github_pat_…",
         docsUrl: "https://github.com/settings/personal-access-tokens/new",
       },
@@ -198,11 +223,17 @@ const CATALOG: Readonly<Record<ProviderKind, CatalogEntry>> = {
     runtime: {
       loginArgs: ["login"],
       signOutArgs: null,
+      statusCheck: null,
       accountHint: null,
       apiKey: {
-        sink: { kind: "env", name: "GH_TOKEN" },
-        format: /^(?:github_pat_[A-Za-z0-9_]{10,}|gh[pousr]_[A-Za-z0-9]{16,})$/,
-        formatHint: "a GitHub token (it starts with github_pat_ or ghp_)",
+        sink: { kind: "env", name: "COPILOT_GITHUB_TOKEN" },
+        format: /^(?:github_pat_[A-Za-z0-9_]{10,}|gh[ou]_[A-Za-z0-9]{16,})$/,
+        formatHint: "a fine-grained GitHub token (it starts with github_pat_)",
+        rejectPrefix: {
+          prefix: "ghp_",
+          message:
+            "Classic tokens (ghp_…) don't work with Copilot CLI. Create a fine-grained token with the Copilot Requests permission.",
+        },
         vendor: "GitHub",
         host: "api.github.com",
         rejectStatuses: [401, 403],

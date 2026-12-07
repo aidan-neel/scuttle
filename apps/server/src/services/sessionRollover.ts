@@ -50,6 +50,7 @@ export interface SessionRolloverDeps {
   }) => HarnessTurnInput["mcpServer"];
   readonly apiBaseUrl: () => string;
   readonly skillsRoot?: string | undefined;
+  readonly dataDir?: string | undefined;
   readonly isDisposed: () => boolean;
   readonly adapterFor?: (kind: ProviderConfig["kind"]) => HarnessAdapter;
 }
@@ -101,6 +102,7 @@ export const makeSessionRollovers = (deps: SessionRolloverDeps) => {
         ...(thread.modelSelection.effort ? { effort: thread.modelSelection.effort } : {}),
         runtimeMode: thread.runtimeMode,
         interactionMode: "default",
+        dataDir: deps.dataDir,
         providerSessionId: sessionId,
         extraEnv: {
           SCUTTLE_API_URL: deps.apiBaseUrl(),
@@ -149,6 +151,7 @@ export const makeSessionRollovers = (deps: SessionRolloverDeps) => {
         ...(selection.effort ? { effort: selection.effort } : {}),
         runtimeMode: "approval-required",
         interactionMode: "default",
+        dataDir: deps.dataDir,
       },
       timeoutMs: SUMMARY_TIMEOUT_MS,
       signal,

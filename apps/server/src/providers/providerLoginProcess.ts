@@ -1,4 +1,5 @@
 import { ABORTED_RUN_WAIT_MS, terminateProcess } from "./processTermination.ts";
+import { killProcessTree } from "./processTree.ts";
 
 const OUTPUT_CAP_BYTES = 64 * 1024;
 const DRAIN_GRACE_MS = 500;
@@ -41,14 +42,17 @@ export const spawnLoginProcess = (options: {
     stdout: "pipe",
     stderr: "pipe",
     windowsHide: true,
+    detached: process.platform !== "win32",
   });
   let buffer = "";
+  let hasExited = false;
   const onChunk = (text: string) => {
     buffer = appendCapped(buffer, text);
     options.onOutput();
   };
   const drained = Promise.all([drain(proc.stdout, onChunk), drain(proc.stderr, onChunk)]);
   const exited = proc.exited.then(async (code) => {
+    hasExited = true;
     await Promise.race([drained, Bun.sleep(DRAIN_GRACE_MS)]);
     return code;
   });
@@ -58,12 +62,14 @@ export const spawnLoginProcess = (options: {
     exited,
     output: () => buffer,
     writeLine: (line) => {
+      if (hasExited) throw new Error("The sign-in process already exited.");
       proc.stdin.write(`${line}\n`);
-      void proc.stdin.flush();
+      Promise.resolve(proc.stdin.flush()).catch(() => undefined);
     },
     terminate: async () => {
-      terminateProcess(proc);
+      killProcessTree(proc, "SIGTERM");
       await Promise.race([proc.exited, Bun.sleep(ABORTED_RUN_WAIT_MS)]);
+      killProcessTree(proc, "SIGKILL");
     },
   };
 };

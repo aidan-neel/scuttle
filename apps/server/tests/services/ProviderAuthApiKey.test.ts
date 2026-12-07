@@ -50,13 +50,25 @@ const setup = async (
   return { h, fetcher };
 };
 
+const save = async (h: AuthHarness, id: ProviderId, key: string) => {
+  const result = await h.auth((s) => s.saveApiKey(id, key));
+  if (result.kind !== "saved") throw new Error(`Expected the key to save: ${result.message}`);
+  return result.info;
+};
+
+const rejected = async (h: AuthHarness, id: ProviderId, key: string) => {
+  const result = await h.auth((s) => s.saveApiKey(id, key));
+  if (result.kind !== "rejected") throw new Error("Expected the key to be rejected.");
+  return result.message;
+};
+
 const credentialFile = (h: AuthHarness) => NodeFS.readFileSync(credentialsPath(h.dataDir), "utf8");
 
 describe("ProviderAuthService API keys", () => {
   it("verifies, stores 0600 and injects the key so the provider becomes ready", async () => {
     const { h, fetcher } = await setup("claude");
 
-    const info = await h.auth((s) => s.saveApiKey(claude, `  ${KEY}  `));
+    const info = await save(h, claude, `  ${KEY}  `);
 
     expect(fetcher.calls).toEqual([
       {
@@ -79,7 +91,7 @@ describe("ProviderAuthService API keys", () => {
 
   it("does not let a stored key override an explicit provider env var", async () => {
     const { h } = await setup("claude", undefined, { ANTHROPIC_API_KEY: "explicit" });
-    await h.auth((s) => s.saveApiKey(claude, KEY));
+    await save(h, claude, KEY);
     const config: ProviderConfig = await h.run(
       Effect.gen(function* () {
         return yield* (yield* ProviderService.ProviderService).getConfig(claude);
@@ -94,41 +106,40 @@ describe("ProviderAuthService API keys", () => {
   it("rejects a key the vendor refuses without storing it or echoing it", async () => {
     const { h } = await setup("claude", () => new Response("{}", { status: 401 }));
 
-    const error = await h.auth((s) => Effect.flip(s.saveApiKey(claude, KEY)));
+    const message = await rejected(h, claude, KEY);
 
-    expect(error.httpStatus).toBe(400);
-    expect(error.message).toBe("Anthropic rejected this key. Check it and try again.");
-    expect(JSON.stringify(error)).not.toContain(KEY);
+    expect(message).toBe("Anthropic rejected this key. Check it and try again.");
+    expect(message).not.toContain(KEY);
     expect(NodeFS.existsSync(credentialsPath(h.dataDir))).toBe(false);
   });
 
   it("treats 403 the same as 401", async () => {
     const { h } = await setup("claude", () => new Response("{}", { status: 403 }));
 
-    const error = await h.auth((s) => Effect.flip(s.saveApiKey(claude, KEY)));
-
-    expect(error.message).toBe("Anthropic rejected this key. Check it and try again.");
+    expect(await rejected(h, claude, KEY)).toBe(
+      "Anthropic rejected this key. Check it and try again.",
+    );
   });
 
   it("reports a network failure with the host and no key", async () => {
     const { h } = await setup("claude", () => new Error(`connect failed for ${KEY}`));
 
-    const error = await h.auth((s) => Effect.flip(s.saveApiKey(claude, KEY)));
+    const message = await rejected(h, claude, KEY);
 
-    expect(error.message).toBe(
+    expect(message).toBe(
       "Couldn't reach api.anthropic.com to verify the key. Check your connection and try again.",
     );
-    expect(JSON.stringify(error)).not.toContain(KEY);
+    expect(message).not.toContain(KEY);
     expect(NodeFS.existsSync(credentialsPath(h.dataDir))).toBe(false);
   });
 
   it("rejects a malformed key before any network call", async () => {
     const { h, fetcher } = await setup("claude");
 
-    const error = await h.auth((s) => Effect.flip(s.saveApiKey(claude, "not-an-anthropic-key")));
+    const message = await rejected(h, claude, "not-an-anthropic-key");
 
-    expect(error.message).toContain("Anthropic API key");
-    expect(error.message).not.toContain("not-an-anthropic-key");
+    expect(message).toContain("Anthropic API key");
+    expect(message).not.toContain("not-an-anthropic-key");
     expect(fetcher.calls).toHaveLength(0);
   });
 
@@ -143,7 +154,7 @@ describe("ProviderAuthService API keys", () => {
 
   it("removes a stored key and falls back to signed out", async () => {
     const { h } = await setup("claude");
-    await h.auth((s) => s.saveApiKey(claude, KEY));
+    await save(h, claude, KEY);
 
     const info = await h.auth((s) => s.removeApiKey(claude));
 
@@ -154,7 +165,7 @@ describe("ProviderAuthService API keys", () => {
 
   it("signs out through the CLI and clears the stored key", async () => {
     const { h } = await setup("claude");
-    await h.auth((s) => s.saveApiKey(claude, KEY));
+    await save(h, claude, KEY);
     NodeFS.writeFileSync(NodePath.join(h.configDir, ".credentials.json"), "{}");
 
     const info = await h.auth((s) => s.signOut(claude));
@@ -170,7 +181,7 @@ describe("ProviderAuthService API keys", () => {
     const copilot = ProviderId.make("copilot");
     const token = "github_pat_ABCDEFGHIJKLMNOP1234";
 
-    const saved = await h.auth((s) => s.saveApiKey(copilot, token));
+    const saved = await save(h, copilot, token);
     expect(saved.apiKey?.masked).toBe("••••1234");
     const info = await h.auth((s) => s.signOut(copilot));
 
@@ -180,7 +191,7 @@ describe("ProviderAuthService API keys", () => {
   it("hands a codex key to the CLI on stdin and keeps only the masked summary", async () => {
     const { h, fetcher } = await setup("codex");
 
-    const info = await h.auth((s) => s.saveApiKey(codex, OPENAI_KEY));
+    const info = await save(h, codex, OPENAI_KEY);
 
     expect(fetcher.calls[0]?.headers).toEqual({ Authorization: `Bearer ${OPENAI_KEY}` });
     expect(h.readFake("stored-key")).toBe(OPENAI_KEY);
@@ -191,7 +202,7 @@ describe("ProviderAuthService API keys", () => {
 
   it("drops the codex summary when the CLI signs out", async () => {
     const { h } = await setup("codex");
-    await h.auth((s) => s.saveApiKey(codex, OPENAI_KEY));
+    await save(h, codex, OPENAI_KEY);
 
     const info = await h.auth((s) => s.signOut(codex));
 
@@ -202,7 +213,7 @@ describe("ProviderAuthService API keys", () => {
 
   it("signs codex out when its API key is removed", async () => {
     const { h } = await setup("codex");
-    await h.auth((s) => s.saveApiKey(codex, OPENAI_KEY));
+    await save(h, codex, OPENAI_KEY);
 
     const info = await h.auth((s) => s.removeApiKey(codex));
 
@@ -232,7 +243,7 @@ describe("ProviderAuthService API keys", () => {
         }),
       );
 
-    const saved = await h.auth((s) => s.saveApiKey(agy, geminiKey));
+    const saved = await save(h, agy, geminiKey);
     expect(fetcher.calls[0]?.headers).toEqual({ "x-goog-api-key": geminiKey });
     expect(saved.apiKey?.masked).toBe("••••bbbb");
     expect(await authMethod()).toBe("gemini-api-key");
@@ -241,13 +252,59 @@ describe("ProviderAuthService API keys", () => {
     expect(await authMethod()).toBeUndefined();
   });
 
+  it("restores the earlier Gemini auth method on remove, but leaves a method the user changed", async () => {
+    const { h } = await setup("claude");
+    const agy = ProviderId.make("antigravity");
+    const geminiKey = `AIza${"b".repeat(35)}`;
+    const setMethod = (authMethod: "agent-platform" | "oauth-personal") =>
+      h.run(
+        Effect.gen(function* () {
+          yield* (yield* ProviderService.ProviderService).updateConfig(agy, { authMethod });
+        }),
+      );
+    const authMethod = () =>
+      h.run(
+        Effect.gen(function* () {
+          return (yield* (yield* ProviderService.ProviderService).getConfig(agy)).authMethod;
+        }),
+      );
+
+    await setMethod("agent-platform");
+    await save(h, agy, geminiKey);
+    await save(h, agy, geminiKey);
+    expect(await authMethod()).toBe("gemini-api-key");
+    await h.auth((s) => s.removeApiKey(agy));
+    expect(await authMethod()).toBe("agent-platform");
+
+    await save(h, agy, geminiKey);
+    await setMethod("oauth-personal");
+    await h.auth((s) => s.removeApiKey(agy));
+    expect(await authMethod()).toBe("oauth-personal");
+  });
+
+  it("stores the copilot token under COPILOT_GITHUB_TOKEN and refuses classic tokens", async () => {
+    const { h } = await setup("copilot");
+    const copilot = ProviderId.make("copilot");
+
+    const classic = await rejected(h, copilot, `ghp_${"a".repeat(30)}`);
+    await save(h, copilot, "github_pat_ABCDEFGHIJKLMNOP1234");
+    const config = await h.run(
+      Effect.gen(function* () {
+        return yield* (yield* ProviderService.ProviderService).getConfig(copilot);
+      }),
+    );
+    const { env } = buildProviderRuntime("copilot", config, h.dataDir);
+
+    expect(classic).toStartWith("Classic tokens (ghp_…) don't work with Copilot CLI.");
+    expect(env.COPILOT_GITHUB_TOKEN).toBe("github_pat_ABCDEFGHIJKLMNOP1234");
+    expect(env.GH_TOKEN).toBeUndefined();
+  });
+
   it("treats a Gemini 400 as a rejected key", async () => {
     const { h } = await setup("claude", () => new Response("{}", { status: 400 }));
 
-    const error = await h.auth((s) =>
-      Effect.flip(s.saveApiKey(ProviderId.make("antigravity"), `AIza${"c".repeat(35)}`)),
-    );
+    const message = await rejected(h, ProviderId.make("antigravity"), `AIza${"c".repeat(35)}`);
 
-    expect(error.message).toBe("Google rejected this key. Check it and try again.");
+    expect(message).toBe("Google rejected this key. Check it and try again.");
   });
 });

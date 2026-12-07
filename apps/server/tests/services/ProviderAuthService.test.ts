@@ -36,10 +36,10 @@ describe("ProviderAuthService login", () => {
 
     await h.waitForState("claude", "awaiting_user");
     await waitUntil(async () => {
-      const { state } = await h.auth((s) => s.getLogin(claude));
+      const { state } = await h.session(claude);
       return state.kind === "awaiting_user" && state.acceptsCode;
     });
-    const waiting = await h.auth((s) => s.getLogin(claude));
+    const waiting = await h.session(claude);
     expect(waiting.state).toEqual({
       kind: "awaiting_user",
       url: "https://claude.ai/oauth/authorize?code=true&client_id=abc&state=xyz",
@@ -48,7 +48,7 @@ describe("ProviderAuthService login", () => {
       message: "Finish signing in in your browser, then paste the code it shows.",
     });
 
-    await h.auth((s) => s.submitLoginCode(claude, "AUTH-CODE-1\n"));
+    await h.auth((s) => s.submitLoginCode(claude, started.id, "AUTH-CODE-1\n"));
     const done = await h.waitForState("claude", "connected");
 
     expect(h.readFake("code")).toBe("AUTH-CODE-1\n");
@@ -121,7 +121,7 @@ describe("ProviderAuthService login", () => {
     const started = await h.auth((s) => s.startLogin(claude));
 
     expect(Date.parse(started.expiresAt) - Date.parse(started.startedAt)).toBe(10 * 60_000);
-    await h.auth((s) => s.cancelLogin(claude));
+    await h.cancel(claude);
   });
 
   it("cancels a live login and leaves no process behind", async () => {
@@ -131,11 +131,11 @@ describe("ProviderAuthService login", () => {
     await h.waitForState("claude", "awaiting_user");
     const pid = h.fakePid();
 
-    const cancelled = await h.auth((s) => s.cancelLogin(claude));
+    const cancelled = await h.cancel(claude);
 
     expect(cancelled.state).toEqual({ kind: "cancelled" });
     expect(pidIsAlive(pid)).toBe(false);
-    expect((await h.auth((s) => s.getLogin(claude))).state.kind).toBe("cancelled");
+    expect((await h.session(claude)).state.kind).toBe("cancelled");
   });
 
   it("cancels the previous login when a new one starts", async () => {
@@ -148,7 +148,7 @@ describe("ProviderAuthService login", () => {
 
     expect(second.id).not.toBe(first.id);
     expect(pidIsAlive(firstPid)).toBe(false);
-    await h.auth((s) => s.cancelLogin(claude));
+    await h.cancel(claude);
   });
 
   it("kills every live login process when the layer shuts down", async () => {
@@ -165,12 +165,12 @@ describe("ProviderAuthService login", () => {
 
   it("rejects a code when the session is not awaiting the user", async () => {
     const h = await setup({}, { FAKE_MODE: "ok" });
-    const missing = await h.auth((s) => Effect.flip(s.submitLoginCode(claude, "x")));
+    const missing = await h.auth((s) => Effect.flip(s.submitLoginCode(claude, "none", "x")));
     expect(missing.httpStatus).toBe(404);
 
-    await h.auth((s) => s.startLogin(claude));
+    const started = await h.auth((s) => s.startLogin(claude));
     await h.waitForState("claude", "connected");
-    const finished = await h.auth((s) => Effect.flip(s.submitLoginCode(claude, "x")));
+    const finished = await h.auth((s) => Effect.flip(s.submitLoginCode(claude, started.id, "x")));
 
     expect(finished.httpStatus).toBe(409);
   });
@@ -178,15 +178,15 @@ describe("ProviderAuthService login", () => {
   it("reports 404 when no login was started and drops finished sessions after retention", async () => {
     let clock = 1_000_000;
     const h = await setup({ now: () => clock, retentionMs: 5 * 60_000 }, { FAKE_MODE: "ok" });
-    expect((await h.auth((s) => Effect.flip(s.getLogin(claude)))).httpStatus).toBe(404);
+    expect((await h.auth((s) => Effect.flip(s.getLogin(claude, "none")))).httpStatus).toBe(404);
 
-    await h.auth((s) => s.startLogin(claude));
+    const started = await h.auth((s) => s.startLogin(claude));
     await h.waitForState("claude", "connected");
     clock += 4 * 60_000;
-    expect((await h.auth((s) => s.getLogin(claude))).state.kind).toBe("connected");
+    expect((await h.session(claude)).state.kind).toBe("connected");
 
     clock += 2 * 60_000;
-    expect((await h.auth((s) => Effect.flip(s.getLogin(claude)))).httpStatus).toBe(404);
+    expect((await h.auth((s) => Effect.flip(s.getLogin(claude, started.id)))).httpStatus).toBe(404);
     expect((await h.auth((s) => s.getInfo(claude))).login).toBeNull();
   });
 
@@ -223,6 +223,33 @@ describe("ProviderAuthService login", () => {
     expect(unknown.httpStatus).toBe(404);
   });
 
+  it("shows a terminal command that targets the instance's own home", async () => {
+    if (process.platform === "win32") return;
+    const h = await setup();
+    const agy = ProviderId.make("antigravity");
+    await h.run(
+      Effect.gen(function* () {
+        const providers = yield* ProviderService.ProviderService;
+        yield* providers.updateConfig(agy, {
+          shadowHomePath: NodePath.join(h.dataDir, "providers", "antigravity", "work"),
+        });
+      }),
+    );
+
+    const info = await h.auth((s) => s.getInfo(agy));
+    const refused = await h.auth((s) => Effect.flip(s.startLogin(agy)));
+
+    const home = NodePath.join(h.dataDir, "providers", "antigravity", "work");
+    expect(
+      info.capabilities.login.kind === "terminal" && info.capabilities.login.command,
+    ).toStartWith(`GEMINI_HOME='${home}`);
+    expect(
+      info.capabilities.login.kind === "terminal" && info.capabilities.login.command,
+    ).toEndWith(" agy");
+    expect(refused.message).toContain("GEMINI_HOME=");
+    expect(JSON.stringify(info.capabilities)).not.toContain("API_KEY");
+  });
+
   it("extracts the codex auth URL and ignores the localhost callback server", async () => {
     const h = makeAuthHarness(temp.make("scuttle-auth-"));
     harness = h;
@@ -238,7 +265,7 @@ describe("ProviderAuthService login", () => {
       acceptsCode: false,
     });
     const pid = h.fakePid();
-    await h.auth((s) => s.cancelLogin(codex));
+    await h.cancel(codex);
     expect(pidIsAlive(pid)).toBe(false);
   });
 
@@ -256,7 +283,7 @@ describe("ProviderAuthService login", () => {
       code: "ABCD-1234",
       acceptsCode: false,
     });
-    await h.auth((s) => s.cancelLogin(copilot));
+    await h.cancel(copilot);
   });
 
   it("lists info for every provider in the same order as the provider list", async () => {
@@ -271,6 +298,6 @@ describe("ProviderAuthService login", () => {
       "opencode",
       "copilot",
     ]);
-    expect(NodeFS.existsSync(NodePath.join(h.dataDir, "provider-credentials.json"))).toBe(false);
+    expect(NodeFS.existsSync(NodePath.join(h.dataDir, "credentials"))).toBe(false);
   });
 });
