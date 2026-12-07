@@ -11,10 +11,10 @@ import { RUNTIME_MODE_LABELS } from "@/lib/format.ts";
 import { cn } from "@/lib/utils.ts";
 
 export const RUNTIME_MODE_HINTS: Record<RuntimeMode, string> = {
-  "approval-required": "Asks before commands and file changes.",
-  "auto-accept-edits": "Edits run on their own. Asks before commands.",
-  auto: "Routine actions run. Asks when the agent flags a risk.",
-  "full-access": "Commands and edits run without asking.",
+  "approval-required": "Asks before commands and edits.",
+  "auto-accept-edits": "Edits run. Asks before commands.",
+  auto: "Asks only when the agent flags a risk.",
+  "full-access": "Runs everything without asking.",
 };
 
 export const RUNTIME_MODE_ICONS = {

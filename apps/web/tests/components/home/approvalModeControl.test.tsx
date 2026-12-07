@@ -80,7 +80,7 @@ describe("approvals control in the model picker", () => {
     expect(changes).toEqual(["full-access"]);
     expect(radio("Full").getAttribute("aria-checked")).toBe("true");
     expect(document.querySelector("[data-approvals-hint]")?.textContent).toBe(
-      "Commands and edits run without asking.",
+      "Runs everything without asking.",
     );
   });
 
