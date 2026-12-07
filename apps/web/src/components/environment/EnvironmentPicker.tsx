@@ -17,7 +17,7 @@ import {
 } from "@/components/ui/Menu.tsx";
 import { PillChevron, PillLabel, pillTriggerClass } from "@/components/ui/Picker.tsx";
 import { EnvironmentStatusDot } from "./EnvironmentStatusDot.tsx";
-import { type LinkedEnvironments, linkedList } from "./linkedEnvironments.ts";
+import { type LinkedEnvironments, linkedList, linkSettingsSection } from "./linkedEnvironments.ts";
 
 const LOCAL_VALUE = "";
 
@@ -131,7 +131,10 @@ export function EnvironmentPicker({
               className={MENU_ITEM_CLASS}
               onClick={() => {
                 onOpenSettings();
-                void navigate({ to: "/settings/$section", params: { section: "cloud" } });
+                void navigate({
+                  to: "/settings/$section",
+                  params: { section: linkSettingsSection(linked) },
+                });
               }}
             >
               <Icon icon={LinkIcon} className="text-fg-muted" />

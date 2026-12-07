@@ -60,3 +60,7 @@ export const findLinked = (
   id: EnvironmentId | null,
 ): LinkedEnvironment | undefined =>
   id === null ? undefined : linkedList(state).find((environment) => environment.id === id);
+
+/** Signing in comes first; once signed in, machines are linked from the Environments page. */
+export const linkSettingsSection = (state: LinkedEnvironments) =>
+  state.kind === "signed-out" ? "cloud" : "environments";

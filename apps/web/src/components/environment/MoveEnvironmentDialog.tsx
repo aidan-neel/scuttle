@@ -28,7 +28,12 @@ import { cn } from "@/lib/utils";
 import { getEnvironmentApi } from "./environmentClient.ts";
 import { EnvironmentStatusDot } from "./EnvironmentStatusDot.tsx";
 import { EnvironmentTargetList, LOCAL_TARGET, type TargetKey } from "./EnvironmentTargetList.tsx";
-import { findLinked, linkedList, useLinkedEnvironments } from "./linkedEnvironments.ts";
+import {
+  findLinked,
+  linkedList,
+  linkSettingsSection,
+  useLinkedEnvironments,
+} from "./linkedEnvironments.ts";
 
 export type MoveSubject =
   | { readonly kind: "thread"; readonly thread: Thread }
@@ -110,7 +115,7 @@ export function MoveEnvironmentDialog({
 
   const openSettings = () => {
     onOpenChange(false);
-    void navigate({ to: "/settings/$section", params: { section: "cloud" } });
+    void navigate({ to: "/settings/$section", params: { section: linkSettingsSection(linked) } });
   };
 
   return (
