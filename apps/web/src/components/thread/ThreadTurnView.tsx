@@ -34,9 +34,7 @@ import { AttachmentGallery, ImageGalleryProvider } from "./MarkdownImageGallery.
 import { MarkdownView, PacedMarkdownView } from "./MarkdownView.tsx";
 import { isQuestionApproval } from "./questionModel.ts";
 import { useSmoothedStream } from "./useSmoothedStream.ts";
-import { WorkProgress, workRowLive } from "./WorkProgress.tsx";
-import { BOT_GUTTER_AVATAR } from "./botGutter.ts";
-import { InlineAvatar } from "./InlineAvatar.tsx";
+import { WorkProgress } from "./WorkProgress.tsx";
 
 interface ThreadTurnViewProps {
   readonly turn: ThreadTurn;
@@ -219,7 +217,6 @@ export const ThreadTurnView = memo(function ThreadTurnView({
   const hasAvatar = assistantAvatar !== undefined && assistantAvatar !== null;
   const hasReply = turn.assistantMessage.trim().length > 0;
   const reduced = useReducedMotion() === true;
-  const onWorkRow = !hasReply || workRowLive(turn);
   const [repliedAtMount] = useState(hasReply);
   const [liveAtMount] = useState(!hasReply || streaming);
   const replyShown = useMotionValue(repliedAtMount ? 1 : 0);
@@ -227,7 +224,8 @@ export const ThreadTurnView = memo(function ThreadTurnView({
   // A turn that has laid out in full keeps doing so: deferring it later sizes it at the
   // placeholder for a frame, before the browser sees it is in view, and the view jumps.
   const [laidOutInFull, setLaidOutInFull] = useState(false);
-  const inFull = streaming || anchored || eager || laidOutInFull;
+  // Paint containment would clip the Lead's face out in the gutter.
+  const inFull = streaming || anchored || eager || hasAvatar || laidOutInFull;
   if (inFull && !laidOutInFull) setLaidOutInFull(true);
   const replyLive = streaming || reply.typing;
   const isSystem = turn.origin === "system";
@@ -306,20 +304,13 @@ export const ThreadTurnView = memo(function ThreadTurnView({
 
       <div className="space-y-1.5">
         <LandingWorkRow entering={entering && opening}>
-          <WorkProgress turn={turn} lead={hasAvatar && onWorkRow ? assistantAvatar : null} />
+          {/* An opening turn clips its box, and WebKit clips the gutter with it, so the face waits. */}
+          <WorkProgress turn={turn} lead={hasAvatar && !opening ? assistantAvatar : null} />
         </LandingWorkRow>
 
         {questions.map(renderApproval)}
 
         <div className="relative space-y-4 empty:hidden">
-          {hasAvatar && !onWorkRow && (
-            <span data-lead-slot="" className={cn(BOT_GUTTER_AVATAR, "top-0 h-6 w-0")} />
-          )}
-          <InlineAvatar
-            avatar={hasAvatar && !onWorkRow ? assistantAvatar : null}
-            opacity={replyShown}
-          />
-
           <ImageGalleryProvider markdown={turn.assistantMessage} attachments={sentImages}>
             {hasReply && liveAtMount && (
               <GrowingReply

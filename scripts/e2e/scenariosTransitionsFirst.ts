@@ -13,7 +13,7 @@ const WHEEL_STEPS = 30;
 
 /**
  * Changes a fresh bot shows on its own first turns: the Introduce action leaving, the narrow
- * inline avatar, the Scroll to end button, and last, since the thread then stays failed, a failed
+ * Lead face handing over, the Scroll to end button, and last, since the thread then stays failed, a failed
  * turn's error.
  */
 export const firstTurnTransitions = async (ctx: Matrix) => {
@@ -36,7 +36,7 @@ export const firstTurnTransitions = async (ctx: Matrix) => {
   await typeInComposer(page, "Answer narrow [slow:2]");
   await transition(
     ctx,
-    "At 800px a prompt lands and its reply's inline avatar reveals",
+    "At 800px a prompt lands and the Lead's face fades over to its work row",
     async () => {
       await page.press("Enter");
       await waitForRunning(h, threadId);

@@ -112,26 +112,6 @@ export const HoldEndContext = createContext<() => () => void>(() => ignoreStep);
  */
 export const FollowTravelContext = createContext<() => number>(() => 0);
 
-/** How long a change waits for the following view to land before it runs anyway. */
-const LANDING_WAIT_MS = 500;
-
-/**
- * Runs `then` on the first frame the view that follows the end has landed, so a fade timed against
- * a box that opens as it lands plays where it can be seen. Returns a cancel.
- */
-export const afterLanding = (travelLeft: () => number, then: () => void) => {
-  const giveUpAt = performance.now() + LANDING_WAIT_MS;
-  const check = () => {
-    if (travelLeft() > 0 && performance.now() < giveUpAt) {
-      frame.read(check);
-      return;
-    }
-    then();
-  };
-  check();
-  return () => cancelFrame(check);
-};
-
 /** Calls the nearest `HeightStepContext` once the frame's renders are done. */
 export const useReportHeightStep = () => {
   const stepped = use(HeightStepContext);

@@ -1,6 +1,6 @@
 import { type AnimationPlaybackControls, animate, type MotionValue } from "motion/react";
 import { crossfade, spring } from "@/lib/motion.ts";
-import { holdReader, READING_COLUMN } from "./readerHold.ts";
+import { holdReader } from "./readerHold.ts";
 
 const COLUMN_WIDTH = "--container-composer";
 const COMPOSER_DOCK = ".composer-dock";
@@ -70,25 +70,14 @@ const holdControls = (content: HTMLElement, dock: HTMLElement | null, rewrap: ()
   });
 };
 
-/** Fired on each reading column once a rewrap lands, so what it places by measure can follow. */
-export const COLUMN_REWRAPPED = "scuttle:column-rewrapped";
-
-const readingColumnsIn = (content: HTMLElement) => [
-  ...content.querySelectorAll<HTMLElement>(READING_COLUMN),
-];
-
 /**
- * Lands a rewrap in the commit that makes it, for reduced motion. What a reading column places by
- * measure, the Lead's face, follows its rows first, since its stale box still holds the old
- * scroll height open. Then a transcript resting at its end is put back at its end, and one partway
- * up keeps the reader's row where it was, so no row shifts for a frame before the scroll catches up.
+ * Lands a rewrap in the commit that makes it, for reduced motion. A transcript resting at its end
+ * is put back at its end, and one partway up keeps the reader's row where it was, so no row shifts
+ * for a frame before the scroll catches up.
  */
 export const rewrapAtOnce = (content: HTMLElement, rewrap: () => void) => {
   const reader = holdReader(content);
   rewrap();
-  for (const column of readingColumnsIn(content)) {
-    column.dispatchEvent(new Event(COLUMN_REWRAPPED));
-  }
   reader.startAtOnce();
 };
 

@@ -423,16 +423,15 @@ const rosterClearBand = `(() => {
   return band;
 })()`;
 
-/** Where the Lead's gutter face sits against the first slot in the reading column. */
+/** Whether one fully shown Lead face sits on the newest turn's work row. */
 const faceOnSlot = `(() => {
-  const face = document.querySelector("[data-bot-gutter]");
-  const slot = document.querySelector("[data-lead-slot]");
-  if (face === null || slot === null) return "no face or no slot";
-  const gap = face.getBoundingClientRect().top - slot.getBoundingClientRect().top;
-  const opacity = Number(getComputedStyle(face).opacity);
-  return Math.abs(gap) < 1 && opacity > 0.99
+  const faces = [...document.querySelectorAll("[data-lead-slot]:not([data-leaving])")];
+  const newest = [...document.querySelectorAll("article[data-turn-id]")].at(-1);
+  if (faces.length !== 1) return faces.length + " Lead faces";
+  const opacity = Number(getComputedStyle(faces[0]).opacity);
+  return newest?.contains(faces[0]) && faces[0].closest("[data-work-row]") && opacity > 0.99
     ? "on its slot"
-    : "face is " + gap.toFixed(1) + "px from its slot at opacity " + opacity;
+    : "face is off the newest work row or at opacity " + opacity;
 })()`;
 
 const transitionMatrix: Scenario = {

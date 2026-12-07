@@ -124,7 +124,7 @@ describe("CrewRow", () => {
     const host = await mount({ delegations: crew(2), current: true });
 
     expect(host.querySelector("[data-crew-row]")?.className).toContain("items-center");
-    expect(host.querySelector("[data-lead-slot], [data-lead-inline]")).toBeNull();
+    expect(host.querySelector("[data-lead-slot]")).toBeNull();
   });
 
   test("counts four or more workers instead of naming them", async () => {
