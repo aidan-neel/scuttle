@@ -49,7 +49,6 @@ interface ModelPickerPopupProps {
   readonly providers: ReadonlyArray<ProviderSnapshot>;
   readonly selection: ModelSelection | null;
   readonly currentKey: string;
-  readonly activeEffort: EffortLevel | undefined;
   readonly harnessFilter: string;
   readonly upstreamFilter: string;
   readonly onHarnessFilterChange: (next: string) => void;
@@ -66,7 +65,6 @@ export function ModelPickerPopup({
   providers,
   selection,
   currentKey,
-  activeEffort,
   harnessFilter,
   upstreamFilter,
   onHarnessFilterChange,
@@ -164,10 +162,7 @@ export function ModelPickerPopup({
     }
   };
 
-  const detailEffort =
-    detailEntry && detailEntry.key === currentKey && activeEffort
-      ? activeEffort
-      : (detailEntry?.model.defaultEffort ?? detailEntry?.model.efforts[0]);
+  const detailEffort = detailEntry ? effortFor(detailEntry, selection?.effort) : undefined;
 
   const renderRow = (
     zone: "favorite" | "list",

@@ -88,7 +88,7 @@ describe("claudeAdapter background tasks", () => {
       cwd: dir,
       prompt: "Fix it, verify, and commit",
       model: "claude-sonnet-4-6",
-      runtimeMode: "auto",
+      runtimeMode: "full-access",
       interactionMode: "default",
       signal: new AbortController().signal,
       emit: (e) => events.push(e),

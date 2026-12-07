@@ -115,10 +115,11 @@ describe("two-row composer", () => {
 });
 
 describe("composer caret", () => {
-  test("the draft editor paints in its own layer, so a fading caret repaints only the editor", () => {
+  test("the draft editor stays off its own compositing layer, so WebKit paints its caret", () => {
     const editable = composerEditorField.match(/<ContentEditable\n[\s\S]*?\/>/)?.[0] ?? "";
     expect(editable).toContain("data-composer-input");
-    expect(editable).toContain("will-change-transform");
+    expect(editable).toContain("caret-fg");
+    expect(editable).not.toMatch(/will-change|transform-gpu|translate-z/);
   });
 });
 

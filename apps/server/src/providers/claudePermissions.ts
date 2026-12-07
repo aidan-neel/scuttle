@@ -2,6 +2,7 @@ import { omitUndefined } from "@scuttle/shared/object";
 import type { UserInputQuestion } from "@scuttle/contracts";
 import { asString, isObject, parseQuestionOptions } from "./guards.ts";
 import { describeScuttleToolApproval, isAskModeAllowedScuttleTool } from "./scuttleToolApproval.ts";
+import { type ApprovalRequestKind, approvalDisposition } from "./runtimePolicy.ts";
 import type { ApprovalDecision, HarnessTurnInput } from "./types.ts";
 
 const parseClaudeQuestions = (raw: unknown): ReadonlyArray<UserInputQuestion> => {
@@ -89,6 +90,16 @@ export const isScuttleBridgeCurl = (
   );
 };
 
+const CLAUDE_EDIT_TOOLS: ReadonlySet<string> = new Set([
+  "Edit",
+  "Write",
+  "MultiEdit",
+  "NotebookEdit",
+]);
+
+const claudeRequestKind = (toolName: string): ApprovalRequestKind =>
+  toolName === "Bash" ? "command" : CLAUDE_EDIT_TOOLS.has(toolName) ? "edit" : "other";
+
 export const handleClaudeControlRequest = async (deps: {
   readonly parsed: Record<string, unknown>;
   readonly input: HarnessTurnInput;
@@ -123,9 +134,8 @@ export const handleClaudeControlRequest = async (deps: {
 
   const allowedByMode =
     input.interactionMode !== "plan" &&
-    (input.runtimeMode === "full-access" ||
-      input.runtimeMode === "auto" ||
-      isAskModeAllowedScuttleTool(toolName));
+    (isAskModeAllowedScuttleTool(toolName) ||
+      approvalDisposition(input.runtimeMode, claudeRequestKind(toolName), "provider") === "allow");
   const autoApprove =
     !isAskUserQuestion &&
     (allowedByMode || isScuttleBridgeCurl(toolName, command, input.extraEnv?.SCUTTLE_API_URL));

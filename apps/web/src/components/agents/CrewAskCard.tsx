@@ -5,7 +5,6 @@ import { isQuestionApproval } from "@/components/thread/questionModel.ts";
 import { QuestionWizard } from "@/components/thread/QuestionWizard.tsx";
 import { SubagentInlineLink } from "@/components/thread/SubagentInlineLink.tsx";
 import { BotIdenticon } from "@/components/ui/BotIdenticon.tsx";
-import { cn } from "@/lib/utils.ts";
 
 export function CrewAskCard({
   member,
@@ -21,7 +20,7 @@ export function CrewAskCard({
   const question = isQuestionApproval(approval);
 
   return (
-    <div data-crew-ask={approval.id} className={cn(ASK_CARD, !question && "max-w-[35rem]")}>
+    <div data-crew-ask={approval.id} className={ASK_CARD}>
       <AskHeader
         face={
           <BotIdenticon avatar={member.avatar} seed={member.avatarSeed} size="row" mood="waiting" />

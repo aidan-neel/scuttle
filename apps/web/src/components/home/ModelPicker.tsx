@@ -1,20 +1,21 @@
 import { Popover } from "@base-ui/react/popover";
 import type {
-  EffortLevel,
   ModelSelection,
   ProviderKind,
-  ProviderModel,
   ProviderSnapshot,
   RuntimeMode,
 } from "@scuttle/contracts";
 import { useState } from "react";
 import { ProviderMarkLogo } from "@/components/ui/AcpAgentLogo.tsx";
+import { Icon } from "@/components/ui/Icon.tsx";
 import { PillChevron, pillTriggerClass } from "@/components/ui/Picker.tsx";
 import { useDisabledModels } from "@/lib/disabledModels.ts";
 import { EFFORT_LABELS, RUNTIME_MODE_LABELS } from "@/lib/format.ts";
 import { modelFavoriteKey } from "@/lib/modelFavorites.ts";
 import { ALL_FILTER as ALL, displayModelName, upstreamOf } from "@/lib/modelGrouping.ts";
 import { cn } from "@/lib/utils";
+import { RUNTIME_MODE_ICONS } from "./ApprovalModeControl.tsx";
+import { resolveEffort } from "./modelEntrySelection.ts";
 import { ModelPickerPopup } from "./ModelPickerPopup.tsx";
 
 interface ModelPickerProps {
@@ -41,12 +42,6 @@ const hasMultipleOfKind = (
   }
   return false;
 };
-
-const effortForModel = (
-  model: ProviderModel,
-  current: EffortLevel | undefined,
-): EffortLevel | undefined =>
-  current && model.efforts.includes(current) ? current : (model.defaultEffort ?? model.efforts[0]);
 
 export function ModelPicker({
   providers,
@@ -84,7 +79,7 @@ export function ModelPicker({
     currentProvider !== null &&
     (hasMultipleOfKind(providers, selection.providerKind) ||
       selection.providerKind === "acp-registry");
-  const activeEffort = currentModel ? effortForModel(currentModel, selection?.effort) : undefined;
+  const activeEffort = currentModel ? resolveEffort(currentModel, selection?.effort) : undefined;
   const pill = variant !== "field";
 
   return (
@@ -129,8 +124,19 @@ export function ModelPicker({
             {placeholder}
           </span>
         )}
-        {runtimeMode !== undefined && (
-          <span className="sr-only">, approvals {RUNTIME_MODE_LABELS[runtimeMode]}</span>
+        {runtimeMode === "full-access" ? (
+          <span
+            data-full-access=""
+            className="flex shrink-0 items-center gap-0.5 whitespace-nowrap text-warning"
+          >
+            <Icon icon={RUNTIME_MODE_ICONS[runtimeMode]} className="size-[0.8125rem]" />
+            <span className="sr-only">, approvals</span>
+            {RUNTIME_MODE_LABELS[runtimeMode]}
+          </span>
+        ) : (
+          runtimeMode !== undefined && (
+            <span className="sr-only">, approvals {RUNTIME_MODE_LABELS[runtimeMode]}</span>
+          )
         )}
         <PillChevron />
       </Popover.Trigger>
@@ -140,7 +146,6 @@ export function ModelPicker({
           providers={providers}
           selection={selection}
           currentKey={currentKey}
-          activeEffort={activeEffort}
           harnessFilter={harnessFilter}
           upstreamFilter={upstreamFilter}
           onHarnessFilterChange={setHarnessFilter}

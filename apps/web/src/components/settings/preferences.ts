@@ -1,3 +1,4 @@
+import { RuntimeMode } from "@scuttle/contracts";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { useSyncExternalStore } from "react";
@@ -44,6 +45,7 @@ const StoredPreferences = Schema.Struct({
   compactAtByWindow: Schema.optionalKey(Schema.Record(Schema.String, Schema.Number)),
   notifyOnTurnComplete: Schema.optionalKey(Schema.Boolean),
   notifyOnlyWhenUnfocused: Schema.optionalKey(Schema.Boolean),
+  newThreadRuntimeMode: Schema.optionalKey(RuntimeMode),
 });
 
 type StoredPreferences = typeof StoredPreferences.Type;
@@ -62,6 +64,7 @@ const DEFAULTS: Preferences = {
   compactAtByWindow: {},
   notifyOnTurnComplete: true,
   notifyOnlyWhenUnfocused: true,
+  newThreadRuntimeMode: "auto",
 };
 
 const decodeStored = Schema.decodeUnknownOption(StoredPreferences);

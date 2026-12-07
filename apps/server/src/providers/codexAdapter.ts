@@ -18,11 +18,10 @@ import {
   CODEX_INITIALIZE_PARAMS,
   codexAppServerArgs,
   describeCodexItem,
-  mapApprovalPolicy,
-  mapSandbox,
   parseCodexModels,
   parseCodexUserInputQuestions,
 } from "./codexHelpers.ts";
+import { answerCodexServerRequest, codexThreadPolicy } from "./codexApprovals.ts";
 import { asString, isObject } from "./guards.ts";
 import { StdioJsonRpcProcess } from "./stdioJsonRpc.ts";
 import type { ApprovalDecision, HarnessTurnInput, HarnessTurnResult } from "./types.ts";
@@ -87,41 +86,6 @@ const probeCodex: ProbeableAdapter["probe"] = (config, options) =>
     };
   });
 
-const APPROVAL_METHODS = new Set([
-  "item/commandExecution/requestApproval",
-  "item/fileChange/requestApproval",
-]);
-
-const requestCodexApproval = async (
-  input: HarnessTurnInput,
-  requestId: string,
-  method: string,
-  params: Record<string, unknown>,
-) => {
-  if (input.runtimeMode === "full-access") return { decision: "accept" };
-  const reason = asString(params.reason);
-  const command = asString(params.command) ?? reason;
-  const decision = await new Promise<ApprovalDecision>((resolve) => {
-    input.emit({
-      kind: "approval.requested",
-      requestId,
-      approvalKind: "permission",
-      title:
-        method === "item/commandExecution/requestApproval"
-          ? "Approve command execution"
-          : "Approve file changes",
-      ...omitUndefined({ description: reason, command }),
-      options: [
-        { id: "accept", label: "Approve once" },
-        { id: "acceptForSession", label: "Approve for session" },
-        { id: "decline", label: "Decline" },
-      ],
-      resolve,
-    });
-  });
-  return { decision: decision.optionId };
-};
-
 const requestCodexUserInput = async (
   input: HarnessTurnInput,
   requestId: string,
@@ -165,8 +129,7 @@ const openCodexThread = async (
   const sessionParams = {
     cwd: input.cwd,
     model: input.model,
-    approvalPolicy: mapApprovalPolicy(input.runtimeMode),
-    sandbox: mapSandbox(input.runtimeMode),
+    ...codexThreadPolicy(input.runtimeMode),
     ...buildCodexMcpConfig(input.mcpServer, input.externalMcpServers),
   };
   if (storedThreadId) {
@@ -325,13 +288,10 @@ const runCodexTurn = async (input: HarnessTurnInput): Promise<HarnessTurnResult>
     },
     onRequest: async ({ id, method, params }) => {
       const record = isObject(params) ? params : {};
-      if (APPROVAL_METHODS.has(method)) {
-        return await requestCodexApproval(input, String(id), method, record);
-      }
       if (method === "item/tool/requestUserInput") {
         return await requestCodexUserInput(input, String(id), record);
       }
-      return {};
+      return await answerCodexServerRequest(input, String(id), method, record);
     },
   });
 

@@ -62,8 +62,9 @@ export const ANTIGRAVITY_AUTH_METHODS = {
 } as const satisfies Record<AntigravityAuthMethod, AntigravityAuthMethod>;
 
 export const RUNTIME_MODES = {
-  auto: "auto",
   "approval-required": "approval-required",
+  "auto-accept-edits": "auto-accept-edits",
+  auto: "auto",
   "full-access": "full-access",
 } as const satisfies Record<RuntimeMode, RuntimeMode>;
 

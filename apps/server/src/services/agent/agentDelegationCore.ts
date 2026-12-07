@@ -12,6 +12,7 @@ import type {
   RuntimeMode,
   WorkerRuntimeMode,
 } from "@scuttle/contracts";
+import { stricterRuntimeMode } from "@scuttle/contracts";
 import { AgentDelegationId, type AgentIssueId, type ThreadId } from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
 import type * as EventBus from "../EventBus.ts";
@@ -89,11 +90,12 @@ const withHelperDefault = (input: DelegationRequest, resolved: ModelSelection): 
   return helperModels === undefined ? resolved : { ...resolved, helperModels };
 };
 
-/** A worker never asks for approval less often than the thread that delegated it. */
+/** A worker inherits its parent's mode and never runs looser than it. */
 const workerRuntimeMode = (
   requested: WorkerRuntimeMode | undefined,
   parent: RuntimeMode | undefined,
-): WorkerRuntimeMode => (parent === "approval-required" ? parent : (requested ?? "auto"));
+): RuntimeMode =>
+  parent === undefined ? (requested ?? "auto") : stricterRuntimeMode(requested ?? parent, parent);
 
 const rejected = (error: { readonly message: string }) =>
   new AgentServiceError({ reason: "rejected", detail: error.message });

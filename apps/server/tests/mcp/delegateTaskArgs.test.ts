@@ -26,7 +26,7 @@ describe("decodeDelegateTaskArgs", () => {
       "approval-required",
     );
     expect(() => decodeDelegateTaskArgs({ ...base, runtimeMode: "full-access" })).toThrow(
-      'Invalid runtimeMode "full-access". Allowed values: auto, approval-required.',
+      'Invalid runtimeMode "full-access". Allowed values: approval-required, auto-accept-edits, auto.',
     );
   });
 

@@ -1,6 +1,7 @@
 import { omitUndefined } from "@scuttle/shared/object";
 import type { ProviderSnapshot, TurnUsage } from "@scuttle/contracts";
 import * as Effect from "effect/Effect";
+import { RUNTIME_POLICY } from "./runtimePolicy.ts";
 import {
   activityStarted,
   buildProviderRuntime,
@@ -39,19 +40,12 @@ import {
   promptTokens,
 } from "./usageParsing.ts";
 
-const mapPermissionMode = (input: HarnessTurnInput): string => {
-  if (input.interactionMode === "plan") return "plan";
-  switch (input.runtimeMode) {
-    case "full-access":
-      return "bypassPermissions";
-    case "auto":
-      return "acceptEdits";
-    case "approval-required":
-      return "default";
-  }
-};
+const claudePermissionMode = (input: HarnessTurnInput): string =>
+  input.interactionMode === "plan"
+    ? "plan"
+    : RUNTIME_POLICY[input.runtimeMode].claude.permissionMode;
 
-const buildClaudeArgs = (input: HarnessTurnInput): string[] => {
+export const buildClaudeArgs = (input: HarnessTurnInput): string[] => {
   const args = [
     "--print",
     "--input-format",
@@ -61,11 +55,12 @@ const buildClaudeArgs = (input: HarnessTurnInput): string[] => {
     "--verbose",
     "--include-partial-messages",
     "--permission-mode",
-    mapPermissionMode(input),
+    claudePermissionMode(input),
     "--permission-prompt-tool",
     "stdio",
   ];
-  if (input.runtimeMode === "full-access") args.push("--allow-dangerously-skip-permissions");
+  if (RUNTIME_POLICY[input.runtimeMode].claude.skipPermissionsFlag)
+    args.push("--allow-dangerously-skip-permissions");
   if (input.model.trim().length > 0 && input.model !== "default") {
     args.push("--model", input.model);
   }

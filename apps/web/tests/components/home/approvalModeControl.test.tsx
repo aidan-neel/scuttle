@@ -4,10 +4,7 @@ import type { ModelSelection, RuntimeMode } from "@scuttle/contracts";
 import { ProviderId } from "@scuttle/shared/ids";
 import { act, type ReactNode, useState } from "react";
 import type { Root } from "react-dom/client";
-import {
-  ApprovalModeControl,
-  approvalModeOptions,
-} from "../../../src/components/home/ApprovalModeControl.tsx";
+import { ApprovalModeControl } from "../../../src/components/home/ApprovalModeControl.tsx";
 import { ComposerBottomBar } from "../../../src/components/home/ComposerBottomBar.tsx";
 
 type ClientModule = typeof import("react-dom/client");
@@ -74,35 +71,25 @@ const renderControl = async (initial: RuntimeMode) => {
 };
 
 describe("approvals control in the model picker", () => {
-  test("offers Ask and Auto, and lists Full Access only for a thread that already has it", () => {
-    expect(approvalModeOptions("auto")).toEqual(["approval-required", "auto"]);
-    expect(approvalModeOptions("approval-required")).toEqual(["approval-required", "auto"]);
-    expect(approvalModeOptions("full-access")).toEqual([
-      "approval-required",
-      "auto",
-      "full-access",
-    ]);
-  });
-
-  test("switches between Auto and Ask when an option is chosen", async () => {
+  test("offers every mode from strictest to Full, with Full selectable", async () => {
     const { radio, labels, changes } = await renderControl("auto");
-    expect(labels()).toEqual(["Ask", "Auto"]);
+    expect(labels()).toEqual(["Ask", "Edits", "Auto", "Full"]);
     expect(radio("Auto").getAttribute("aria-checked")).toBe("true");
 
-    await act(async () => radio("Ask").click());
-    expect(changes).toEqual(["approval-required"]);
-    expect(radio("Ask").getAttribute("aria-checked")).toBe("true");
-
-    await act(async () => radio("Auto").click());
-    expect(changes).toEqual(["approval-required", "auto"]);
+    await act(async () => radio("Full").click());
+    expect(changes).toEqual(["full-access"]);
+    expect(radio("Full").getAttribute("aria-checked")).toBe("true");
+    expect(document.querySelector("[data-approvals-hint]")?.textContent).toBe(
+      "Runs everything without asking.",
+    );
   });
 
-  test("steps a full-access thread down to Ask", async () => {
-    const { radio, labels, changes } = await renderControl("full-access");
-    expect(labels()).toEqual(["Ask", "Auto", "Full Access"]);
+  test("steps a full-access thread down to Ask or Edits", async () => {
+    const { radio, changes } = await renderControl("full-access");
 
+    await act(async () => radio("Edits").click());
     await act(async () => radio("Ask").click());
-    expect(changes).toEqual(["approval-required"]);
+    expect(changes).toEqual(["auto-accept-edits", "approval-required"]);
   });
 
   test("the composer bar has no separate approvals chip and names the mode on the model", async () => {
@@ -124,5 +111,29 @@ describe("approvals control in the model picker", () => {
     expect(buttons).toHaveLength(1);
     expect(buttons[0]?.textContent).toContain(SELECTION.model);
     expect(buttons[0]?.textContent).toContain("approvals Ask");
+  });
+});
+
+describe("the model pill under full access", () => {
+  test("shows a visible Full label only while the thread runs with full access", async () => {
+    const bar = (runtimeMode: RuntimeMode) => (
+      <ComposerBottomBar
+        project={undefined}
+        status={undefined}
+        contextUsage={undefined}
+        providers={[]}
+        modelSelection={SELECTION}
+        onModelSelectionChange={() => undefined}
+        runtimeMode={runtimeMode}
+        onRuntimeModeChange={() => undefined}
+      />
+    );
+    const container = await mount(bar("full-access"));
+    const badge = container.querySelector("[data-full-access]");
+    expect(badge?.textContent).toBe(", approvalsFull");
+    expect(badge?.querySelector(".sr-only")?.textContent).toBe(", approvals");
+
+    await act(async () => root?.render(bar("auto")));
+    expect(container.querySelector("[data-full-access]")).toBeNull();
   });
 });
