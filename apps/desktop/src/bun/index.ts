@@ -25,7 +25,10 @@ import { installWebViewFocusOnLoad } from "./webviewFocus.ts";
 import { attachWindowControls, DESKTOP_WINDOW_CHROME } from "./windowControls.ts";
 import { persistWindowFrame, readWindowFrame } from "./windowFrame.ts";
 import { initDesktopAppIdentity } from "./windowIcon.ts";
-import { createDesktopRuntimeController } from "./runtimeController.ts";
+import {
+  createDesktopRuntimeController,
+  type DesktopRuntimeController,
+} from "./runtimeController.ts";
 import { resolveBundledWslServerScript, startWslScuttleServer } from "./wslBackend.ts";
 
 const userDataDir = Utils.paths.userData;
@@ -219,16 +222,24 @@ desktopLog.log("info", "app-start", {
   platform: process.platform,
   pid: process.pid,
 });
-if (runtimeController !== undefined) {
-  await runtimeController.startInitial();
-  const runtimeState = runtimeController.getState();
+const startBackend = async (controller: DesktopRuntimeController) => {
+  try {
+    await controller.startInitial();
+  } catch (error) {
+    desktopLog.log("error", "backend-start-failed", error);
+    return;
+  }
+
+  const runtimeState = controller.getState();
   desktopLog.log(runtimeState.error === null ? "info" : "warn", "backend-started", {
     mode: runtimeState.activeMode,
     distro: runtimeState.activeWslDistro,
-    url: runtimeController.getServerUrl(),
+    url: controller.getServerUrl(),
     error: runtimeState.error,
   });
-}
+};
+
+if (runtimeController !== undefined) await startBackend(runtimeController);
 
 const resolvedServerUrl = hasExternalServer
   ? externalServerUrl

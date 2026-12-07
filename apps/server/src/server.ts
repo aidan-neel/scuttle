@@ -321,7 +321,6 @@ export const startScuttleServer = async (
     current: initialStaticAssets(config.webDistDir, startOptions.embeddedWebAssets),
   };
   const mcpRegistry = makeMcpSessionRegistry();
-  const reapedChromium = reapOrphanedChromium();
   const browserEngine = new CdpBrowserEngine();
   const runtime = ManagedRuntime.make(
     makeAppLayer(config, undefined, undefined, mcpRegistry, {
@@ -341,11 +340,6 @@ export const startScuttleServer = async (
 
   const { eventBus, mcpDeps } = await runtime.runPromise(
     Effect.gen(function* () {
-      if (reapedChromium.killed > 0) {
-        yield* Effect.logWarning(
-          `Stopped ${reapedChromium.killed} orphaned Chromium processes left by an earlier server.`,
-        );
-      }
       const health = yield* HealthService.HealthService;
       yield* health.check();
       const eventBus = yield* EventBus.EventBus;
@@ -460,6 +454,16 @@ export const startScuttleServer = async (
   await runtime.runPromise(
     Effect.flatMap(AgentService.AgentService, (agents) => agents.resumeAfterRestart()),
   );
+
+  setTimeout(() => {
+    const reaped = reapOrphanedChromium();
+    if (reaped.killed === 0) return;
+    runtime.runFork(
+      Effect.logWarning(
+        `Stopped ${reaped.killed} orphaned Chromium processes left by an earlier server.`,
+      ),
+    );
+  }, 0);
 
   return {
     host: config.host,
