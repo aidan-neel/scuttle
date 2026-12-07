@@ -19,7 +19,8 @@ const readyUrl = async (stdout: ReadableStream<Uint8Array>): Promise<string> => 
   let buffered = "";
   for await (const chunk of stdout) {
     buffered += decoder.decode(chunk, { stream: true });
-    const line = buffered.split("\n").find((entry) => entry.startsWith(READY));
+    const complete = buffered.split("\n").slice(0, -1);
+    const line = complete.find((entry) => entry.startsWith(READY));
     if (line !== undefined) return decodeReady(line.slice(READY.length)).url;
   }
   throw new Error("The server exited before it printed its ready line.");
@@ -95,4 +96,12 @@ describe("skill settings on disk", () => {
       });
     }
   }, 120_000);
+
+  it("keep skills enabled and the prompt resolved after a restart when enabled from a fresh database", async () => {
+    const root = temp.make("scuttle-skill-enable-");
+    await withServer(root, (url) => patchSettings(url, { enabled: true }));
+    await withServer(root, async (url) => {
+      expect(await readSettings(url)).toEqual({ enabled: true, optInPromptResolved: true });
+    });
+  }, 60_000);
 });
