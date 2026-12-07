@@ -55,10 +55,10 @@ interface TurnOutcome {
   readonly overflows: number;
 }
 
-const num = (value: unknown): number =>
+export const num = (value: unknown): number =>
   typeof value === "number" && Number.isFinite(value) ? value : 0;
 
-const OVERFLOW_PATTERN = /prompt is too long|context window|context_length|maximum context/i;
+export const OVERFLOW_PATTERN = /prompt is too long|context window|context_length|maximum context/i;
 
 /** Runs the frozen turns in order and measures each one the same way on every side. */
 const runTurns = async (
@@ -111,9 +111,9 @@ const readJsonLines = async (
   }
 };
 
-const spawnJsonl = async (
+export const spawnJsonl = async (
   cmd: ReadonlyArray<string>,
-  ctx: SideContext,
+  ctx: Pick<SideContext, "repoDir" | "timeoutMs">,
   env: Record<string, string | undefined>,
   onEvent: (event: JsonRecord) => void,
 ) => {
@@ -249,7 +249,7 @@ export const runRawCodex = (ctx: SideContext) => {
   });
 };
 
-const TOOL_ACTIVITY_KINDS = new Set(["command", "file", "search", "tool"]);
+export const TOOL_ACTIVITY_KINDS = new Set(["command", "file", "search", "tool"]);
 
 const scuttleOutcome = (turn: JsonRecord, totals: JsonRecord | null): TurnOutcome => {
   const usage = totals ?? (isRecord(turn.usage) ? turn.usage : {});
