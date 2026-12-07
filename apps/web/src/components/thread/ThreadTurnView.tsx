@@ -51,7 +51,6 @@ interface ThreadTurnViewProps {
   readonly onRewind?: ((turnId: string) => void) | undefined;
   readonly hidePrompt?: boolean;
   readonly agentPromptAuthor?: string | undefined;
-  readonly assistantAvatar?: ReactNode | undefined;
   readonly returnFocusId: string;
   readonly onRespondApproval: (
     threadId: string,
@@ -204,7 +203,6 @@ export const ThreadTurnView = memo(function ThreadTurnView({
   visualizations = [],
   hidePrompt = false,
   agentPromptAuthor,
-  assistantAvatar,
   returnFocusId,
   onRespondApproval,
 }: ThreadTurnViewProps) {
@@ -214,7 +212,6 @@ export const ThreadTurnView = memo(function ThreadTurnView({
     turn.assistantAttachments ?? NO_SENT_IMAGES,
   );
   const streaming = turn.status === "running";
-  const hasAvatar = assistantAvatar !== undefined && assistantAvatar !== null;
   const hasReply = turn.assistantMessage.trim().length > 0;
   const reduced = useReducedMotion() === true;
   const [repliedAtMount] = useState(hasReply);
@@ -224,8 +221,7 @@ export const ThreadTurnView = memo(function ThreadTurnView({
   // A turn that has laid out in full keeps doing so: deferring it later sizes it at the
   // placeholder for a frame, before the browser sees it is in view, and the view jumps.
   const [laidOutInFull, setLaidOutInFull] = useState(false);
-  // Paint containment would clip the Lead's face out in the gutter.
-  const inFull = streaming || anchored || eager || hasAvatar || laidOutInFull;
+  const inFull = streaming || anchored || eager || laidOutInFull;
   if (inFull && !laidOutInFull) setLaidOutInFull(true);
   const replyLive = streaming || reply.typing;
   const isSystem = turn.origin === "system";
@@ -304,8 +300,7 @@ export const ThreadTurnView = memo(function ThreadTurnView({
 
       <div className="space-y-1.5">
         <LandingWorkRow entering={entering && opening}>
-          {/* An opening turn clips its box, and WebKit clips the gutter with it, so the face waits. */}
-          <WorkProgress turn={turn} lead={hasAvatar && !opening ? assistantAvatar : null} />
+          <WorkProgress turn={turn} />
         </LandingWorkRow>
 
         {questions.map(renderApproval)}

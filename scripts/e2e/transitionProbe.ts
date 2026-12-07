@@ -8,7 +8,7 @@ import {
   findTextSwaps,
   visibleRuns,
 } from "./transitionChecks.ts";
-import { type Frame, toFrames } from "./transitionFrames.ts";
+import { toFrames } from "./transitionFrames.ts";
 
 /** A named group of elements the probe samples every frame; `text` also watches their words. */
 interface Track {
@@ -29,7 +29,6 @@ export const TRACKS: ReadonlyArray<Track> = [
   { name: "reply", selector: "article[data-turn-id] .response-prose" },
   { name: "reply line", selector: "article[data-turn-id] .response-prose > *" },
   { name: "prompt bubble", selector: "[data-user-bubble]" },
-  { name: "Lead avatar", selector: "[data-lead-slot]" },
   { name: "work row", selector: "[data-work-row]" },
   { name: "Lead permission card", selector: "[data-permission-card]" },
   { name: "turn error", selector: TRACK_SELECTOR.turnError, text: true },
@@ -170,13 +169,10 @@ export interface TransitionReport {
   readonly blinks: ReadonlyArray<string>;
   readonly swaps: ReadonlyArray<string>;
   readonly reversals: ReadonlyArray<string>;
-  readonly faceDips: ReadonlyArray<string>;
   readonly seen: ReadonlyArray<string>;
 }
 
-const FACE_TRACKS = new Set(["Lead avatar"]);
 const REVEAL_TRACKS = [
-  "Lead avatar",
   "work row",
   "Lead permission card",
   "answer receipt",
@@ -185,47 +181,9 @@ const REVEAL_TRACKS = [
   "crew roster row",
 ];
 
-/** Lead faces and revealed rows that leave by being clipped away while still at full opacity. */
+/** Revealed rows that leave by being clipped away while still at full opacity. */
 export const revealPopOuts = (pops: ReadonlyArray<string>) =>
   pops.filter((pop) => REVEAL_TRACKS.some((name) => pop.startsWith(`${name} popped out:`)));
-const FACE_LIT = 0.5;
-
-/**
- * Frames where the Lead's face, gutter or inline, dims below half and then comes back. A face
- * counts as lit at half opacity or more with at least half its box left by its own clips; the
- * transcript scrolling it away does not dim it.
- */
-export const findFaceDips = (frames: ReadonlyArray<Frame>, names: ReadonlyArray<string>) => {
-  const level = frames.map((frame) => {
-    const faces = frame.els.filter(
-      ({ track, s }) => FACE_TRACKS.has(names[track] ?? "") && s.w * s.h > 0,
-    );
-    const lit = faces.map(({ s }) => (s.unscrolled >= (s.w * s.h) / 2 ? s.opacity : 0));
-    return { t: frame.t, value: Math.max(0, ...lit) };
-  });
-  const dips: Array<string> = [];
-  let wasLit = false;
-  let dipFrom = Number.NaN;
-  let dipLow = 1;
-  for (const { t, value } of level) {
-    if (value >= FACE_LIT) {
-      if (!Number.isNaN(dipFrom)) {
-        dips.push(
-          `Lead face dims to ${dipLow.toFixed(2)} for ${Math.round(t - dipFrom)}ms before it shows again`,
-        );
-      }
-      wasLit = true;
-      dipFrom = Number.NaN;
-      dipLow = 1;
-    } else if (wasLit) {
-      if (Number.isNaN(dipFrom)) dipFrom = t;
-      dipLow = Math.min(dipLow, value);
-    }
-  }
-
-  return dips;
-};
-
 export const installTransitionProbe = (page: Page) => page.eval(PROBE);
 
 export const beginTransition = async (page: Page) => {
@@ -247,7 +205,6 @@ export const endTransition = async (page: Page): Promise<TransitionReport> => {
     blinks: findBlinks(frames, names),
     swaps: [...swaps, ...findTextSwaps(runs, names)],
     reversals: findReversals(runs, names),
-    faceDips: findFaceDips(frames, names),
     seen: [...new Set(runs.map((run) => names[run.track] ?? "?"))],
   };
 };

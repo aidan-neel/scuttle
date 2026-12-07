@@ -120,11 +120,10 @@ describe("CrewRow", () => {
     expect(host.querySelector("[data-face-row]")).toBeNull();
   });
 
-  test("centres its header and never carries the Lead's face", async () => {
+  test("centres its header", async () => {
     const host = await mount({ delegations: crew(2), current: true });
 
     expect(host.querySelector("[data-crew-row]")?.className).toContain("items-center");
-    expect(host.querySelector("[data-lead-slot]")).toBeNull();
   });
 
   test("counts four or more workers instead of naming them", async () => {

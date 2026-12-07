@@ -41,10 +41,9 @@ const RAIL_CLEARANCE = "--rail-clearance";
 const COLUMN_WIDTH = "--container-composer";
 const SLOT = "[data-crew-rail-slot]";
 
-// Docked, the rail must leave the transcript 57.5rem: botGutter's 54.5rem plus padding and
-// scrollbar gutters. Narrower, it floats, sized by fitBesideRail. Beside the reading column it
-// runs the full height; over the conversation it ends above the composer dock so Send/Stop and
-// the composer controls stay in reach.
+// Docked, the rail leaves the transcript 57.5rem. Narrower, it floats, sized by fitBesideRail.
+// Beside the reading column it runs the full height; over the conversation it ends above the
+// composer dock so Send/Stop and the composer controls stay in reach.
 const RAIL_BOTTOM =
   "[--rail-bottom:max(0px,calc(var(--rail-clearance,var(--composer-dock-clearance,0px))-var(--rail-floor,0px)))]";
 const RAIL_OVERLAY =

@@ -280,7 +280,6 @@ interface ThreadTurnListProps {
   readonly visualizations?: ReadonlyArray<ThreadVisualization> | undefined;
   readonly onRewind?: ((turnId: string) => void) | undefined;
   readonly renderAfterTurn?: ((turnId: string) => ReactNode) | undefined;
-  readonly renderAssistantAvatar?: ((turnId: string) => ReactNode) | undefined;
   readonly hidePromptTurnId?: string | null;
   readonly agentPromptAuthor?: string | undefined;
   /** The composer that takes focus back once a permission card is answered. */
@@ -306,7 +305,6 @@ export function ThreadTurnList({
   visualizations = NO_VISUALIZATIONS,
   onRewind,
   renderAfterTurn,
-  renderAssistantAvatar,
   hidePromptTurnId = null,
   agentPromptAuthor,
   returnFocusId,
@@ -423,7 +421,6 @@ export function ThreadTurnList({
                         onRewind={rewindable.has(turn.id) ? onRewind : undefined}
                         hidePrompt={turn.id === hidePromptTurnId}
                         agentPromptAuthor={agentPromptAuthor}
-                        assistantAvatar={renderAssistantAvatar?.(turn.id)}
                         returnFocusId={returnFocusId}
                         onRespondApproval={onRespondApproval}
                         opening={opening}

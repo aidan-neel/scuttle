@@ -9,7 +9,7 @@ const SENTENCE =
   "The bench reran every flaky suite on its own worktree and kept a log of each retry so the next run can skip what already passed. ";
 
 const SAMPLE_TAIL = `(() => {
-  const scroller = document.querySelector('[class*="@container/transcript"]');
+  const scroller = document.querySelector("[data-transcript-scroller]");
   const state = { frames: 0, doubled: 0, moves: 0, landed: [], blinks: [], overlaps: [], steps: [], gaps: [], running: true };
   let count = document.querySelectorAll("article[data-turn-id]").length;
   let lastY = null;

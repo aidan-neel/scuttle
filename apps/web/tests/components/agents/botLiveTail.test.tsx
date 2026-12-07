@@ -73,13 +73,11 @@ const mount = async () => {
 };
 
 describe("BotLiveTail", () => {
-  test("holds no Lead line, Lead slot or workers line of its own", async () => {
+  test("holds no Lead line or workers line of its own", async () => {
     const next = await mount();
     await act(async () => next.render(<tail.BotLiveTail {...tailProps()} />));
 
-    expect(
-      document.querySelector("[data-bot-lead], [data-lead-slot], [data-crew-workers]"),
-    ).toBeNull();
+    expect(document.querySelector("[data-bot-lead], [data-crew-workers]")).toBeNull();
     expect(document.querySelector("[data-bot-tail]")).toBeNull();
     expect(document.querySelector(`[${QUIET_END}]`)).not.toBeNull();
   });

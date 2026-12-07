@@ -46,15 +46,8 @@ const failedTurn: ThreadTurn = {
   error: "The provider stopped",
 };
 
-const repliedTurn: ThreadTurn = {
-  ...runningTurn,
-  assistantMessage: "Dunes move as wind carries sand up one face and drops it down the other.",
-};
-
 const VIEW_BOTTOM_PX = 600;
 const ROW_TOP_PX = 300;
-const REPLY_TOP_PX = 360;
-const REPLY_HEIGHT_PX = 48;
 
 let client: ClientModule;
 let root: Root | null = null;
@@ -69,9 +62,6 @@ const rectOf = (element: Element) => {
   if (element.hasAttribute("data-view")) return new DOMRect(0, 0, 600, VIEW_BOTTOM_PX);
   if (element.querySelector(":scope > [data-work-row]") !== null) {
     return new DOMRect(0, ROW_TOP_PX, 600, 28);
-  }
-  if (element.matches("[data-transcript-row]")) {
-    return new DOMRect(0, REPLY_TOP_PX, 600, REPLY_HEIGHT_PX);
   }
 
   return new DOMRect(0, 0, 600, 10_000);
@@ -108,7 +98,7 @@ afterAll(async () => {
   await GlobalRegistrator.unregister();
 });
 
-const renderTurn = async (turn: ThreadTurn, entering: boolean, opening = entering) => {
+const renderTurn = async (turn: ThreadTurn, entering: boolean) => {
   await act(async () =>
     root?.render(
       <div data-view="" style={{ overflowY: "auto" }}>
@@ -117,8 +107,7 @@ const renderTurn = async (turn: ThreadTurn, entering: boolean, opening = enterin
             <ThreadTurnView
               turn={turn}
               entering={entering}
-              opening={opening}
-              assistantAvatar={<span data-face="" />}
+              opening={entering}
               returnFocusId="composer"
               onRespondApproval={async () => undefined}
             />
@@ -134,11 +123,6 @@ const mountTurn = async (turn: ThreadTurn, entering: boolean) => {
   document.body.append(container);
   root = client.createRoot(container);
   await renderTurn(turn, entering);
-};
-
-const opacityOf = (selector: string) => {
-  const element = container?.querySelector<HTMLElement>(selector) ?? null;
-  return element === null ? Number.NaN : Number(element.style.opacity);
 };
 
 const rowOpacity = () => {
@@ -239,41 +223,5 @@ describe("a landing turn's work row", () => {
     await mountTurn(runningTurn, false);
 
     expect(rowOpacity()).toBe(1);
-  });
-});
-
-describe("the Lead's face on its turn's work row", () => {
-  test("waits for a landing turn to finish opening, then fades in", async () => {
-    revealBottomPx = 10_000;
-    await mountTurn(runningTurn, true);
-    await frames(20);
-
-    expect(container?.querySelector("[data-lead-slot]")).toBeNull();
-
-    await renderTurn(runningTurn, true, false);
-    const seen: Array<number> = [];
-    await frames(30, () => seen.push(opacityOf("[data-lead-slot]")));
-
-    expect(seen[0]).toBeLessThan(0.5);
-    expect(seen.at(-1)).toBe(1);
-  });
-
-  test("keeps the same face in the same row when the reply arrives", async () => {
-    await mountTurn(runningTurn, false);
-    const face = container?.querySelector("[data-lead-slot]");
-
-    await renderTurn(repliedTurn, false);
-    await frames(10);
-
-    expect(face).not.toBeNull();
-    expect(container?.querySelector("[data-lead-slot]")).toBe(face);
-    expect(face?.closest("[data-work-row]")).not.toBeNull();
-    expect(opacityOf("[data-lead-slot]")).toBe(1);
-  });
-
-  test("shows at once on a turn that was already there", async () => {
-    await mountTurn(repliedTurn, false);
-
-    expect(opacityOf("[data-lead-slot]")).toBe(1);
   });
 });

@@ -27,7 +27,6 @@ const readConversation = async (ctx: ScenarioContext) =>
       return {
         lineCount: lines.length,
         header: document.querySelector(${js(CREW_HEADER)})?.textContent ?? "",
-        leadFace: Boolean(line?.querySelector("[data-lead-slot]")),
         clock: Boolean(line?.querySelector("[data-crew-clock]")),
         docked: Boolean(line?.closest("[data-bot-tail]")) && !line?.closest("article"),
         waitingOnCount: count(column) - count(column.querySelector('[role="status"].sr-only')),
@@ -56,11 +55,7 @@ const checkOneLine = async (ctx: ScenarioContext, when: string, seeds: ReadonlyA
   const counted = await lineCounts(ctx, seeds);
   const view = await readConversation(ctx);
   ctx.check(`[${when}] The crew row reads "${headlineFor(seeds)}"`, counted, view.header);
-  ctx.check(
-    `[${when}] The crew row carries the one clock and never the Lead's face`,
-    view.leadFace === false && view.clock === true,
-    view,
-  );
+  ctx.check(`[${when}] The crew row carries the one clock`, view.clock === true, view);
   ctx.check(
     `[${when}] There is one live crew row, at the end of the transcript below every message`,
     view.lineCount === 1 && view.docked === true,
@@ -77,7 +72,6 @@ const watchConversation = (ctx: ScenarioContext) =>
     const seen = { samples: 0, missing: 0, doubled: 0, working: 0, overlap: 0, announced: [said()] };
     const read = () => {
       const lines = document.querySelectorAll(${js(LIVE_CREW_ROW)}).length;
-      const slots = column.querySelectorAll("[data-lead-slot]").length;
       const clocks = [...column.querySelectorAll("[data-work-live], [data-crew-clock]")]
         .filter((clock) => !clock.closest("[data-leaving]")).length;
       const crewClock = [...column.querySelectorAll(${js(`${LIVE_CREW_ROW} [data-crew-clock]`)})]
@@ -86,7 +80,7 @@ const watchConversation = (ctx: ScenarioContext) =>
         .some((button) => button.textContent.startsWith("Working"));
       seen.samples += 1;
       if (lines === 0) seen.missing += 1;
-      if (lines > 1 || slots > 1 || clocks > 1) seen.doubled += 1;
+      if (lines > 1 || clocks > 1) seen.doubled += 1;
       if (working) seen.working += 1;
       if (working && crewClock) seen.overlap += 1;
       if (said() !== seen.announced.at(-1)) seen.announced.push(said());
@@ -110,10 +104,7 @@ const answerWorker = async (ctx: ScenarioContext, captainThreadId: string, asker
     turnsOf(detail).some((turn) => turn.origin === "bounce" && turn.status === "running"),
   );
   const asking = await succeeds(page.waitForSelector(`${LIVE_CREW_ROW} [data-crew-clock]`, 4_000));
-  check(
-    "The crew row keeps its clock, and no Lead face, while the Lead answers a worker",
-    asking && !(await page.exists(`${LIVE_CREW_ROW} [data-lead-slot]`)),
-  );
+  check("The crew row keeps its clock while the Lead answers a worker", asking);
   await Bun.sleep(1_500);
   check(
     "The hidden turn adds no message to the conversation",
@@ -131,7 +122,7 @@ const answerWorker = async (ctx: ScenarioContext, captainThreadId: string, asker
   await Bun.sleep(500);
   const seen = await watched(ctx);
   check(
-    "The crew row never flickers, and the face and clock never double, as the hidden turn starts and ends",
+    "The crew row never flickers, and the clock never doubles, as the hidden turn starts and ends",
     Number(seen.samples) > 0 && seen.missing === 0 && seen.doubled === 0,
     seen,
   );
@@ -198,7 +189,7 @@ const oneLineAcrossTurns: Scenario = {
     await waitForRunning(h, captain.primaryThreadId);
     const handed = await succeeds(
       page.waitFor(
-        `document.querySelector(${js(CREW_HEADER)})?.textContent.endsWith("working") && !document.querySelector(${js(`${LIVE_CREW_ROW} :is([data-lead-slot], [data-crew-clock])`)})`,
+        `document.querySelector(${js(CREW_HEADER)})?.textContent.endsWith("working") && !document.querySelector(${js(`${LIVE_CREW_ROW} [data-crew-clock]`)})`,
         4_000,
       ),
     );

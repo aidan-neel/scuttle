@@ -12,9 +12,9 @@ const WHEEL_STEP_PX = 30;
 const WHEEL_STEPS = 30;
 
 /**
- * Changes a fresh bot shows on its own first turns: the Introduce action leaving, the narrow
- * Lead face handing over, the Scroll to end button, and last, since the thread then stays failed, a failed
- * turn's error.
+ * Changes a fresh bot shows on its own first turns: the Introduce action leaving, a narrow prompt
+ * landing, the Scroll to end button, and last, since the thread then stays failed, a failed turn's
+ * error.
  */
 export const firstTurnTransitions = async (ctx: Matrix) => {
   const { h, fx, page } = ctx;
@@ -34,16 +34,12 @@ export const firstTurnTransitions = async (ctx: Matrix) => {
   await page.resize(800, 900);
   await Bun.sleep(600);
   await typeInComposer(page, "Answer narrow [slow:2]");
-  await transition(
-    ctx,
-    "At 800px a prompt lands and the Lead's face fades over to its work row",
-    async () => {
-      await page.press("Enter");
-      await waitForRunning(h, threadId);
-      await waitForIdle(h, threadId);
-      await Bun.sleep(1_000);
-    },
-  );
+  await transition(ctx, "At 800px a prompt lands on its work row", async () => {
+    await page.press("Enter");
+    await waitForRunning(h, threadId);
+    await waitForIdle(h, threadId);
+    await Bun.sleep(1_000);
+  });
   await page.resize(1440, 900);
   await Bun.sleep(600);
 

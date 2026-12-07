@@ -42,10 +42,9 @@ export const clickButton = async (ctx: ScenarioContext, scope: string, text: str
 /**
  * Samples one live change per frame and names each check after it. A driver error fails the
  * transition's own check and the matrix moves on to the next one. Under reduced motion, changes
- * may land instantly, so the rules are that every visible row settles once, the Lead's face stays
- * lit while it changes slots, and a leaving reveal fades instead of being clipped away. Normal
- * motion holds every row to the settle-once rule and the face to staying lit as well. In both,
- * `settlesOnce` holds the blank edges to it too.
+ * may land instantly, so the rules are that every visible row settles once and a leaving reveal
+ * fades instead of being clipped away. Normal motion holds every row to the settle-once rule as
+ * well. In both, `settlesOnce` holds the blank edges to it too.
  */
 export const transition = async (
   ctx: Matrix,
@@ -71,14 +70,12 @@ export const transition = async (
   }
 
   const settles = "every visible row settles once, with no there-and-back";
-  const faceLit = "the Lead's face never dims below half on its way to a new slot";
   const rowReversals = options.settlesOnce
     ? report.reversals
     : report.reversals.filter((found) => !BLANK_EDGES.some((edge) => found.startsWith(edge)));
   const results = ctx.reduced
     ? ([
         [settles, rowReversals],
-        [faceLit, report.faceDips],
         [
           "a leaving reveal fades where it sits instead of clipping away",
           revealPopOuts(report.pops),
@@ -90,7 +87,6 @@ export const transition = async (
         ["nothing moves or resizes faster than 40px per 16.7ms", report.fast],
         ["nothing blinks out and back within 600ms", report.blinks],
         [settles, rowReversals],
-        [faceLit, report.faceDips],
       ] as const);
   for (const [label, found] of results) {
     check(`${name}: ${label}`, found.length === 0, firstFew(found));
