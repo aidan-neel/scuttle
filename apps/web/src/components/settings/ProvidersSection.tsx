@@ -29,12 +29,18 @@ import {
 import { formatKeyValueLines, parseKeyValueLines } from "./mcpServersModel.ts";
 import { ModelList } from "./ModelList.tsx";
 import {
+  ProviderAuthScope,
+  ProviderRowAction,
+  ProviderRowStatus,
+} from "./ProviderAuthControls.tsx";
+import {
   providerSummary,
   SettingsGroup,
   SettingsRow,
   StatusDot,
   TextField,
 } from "./primitives.tsx";
+import { ProviderSignInGroup } from "./ProviderSignInGroup.tsx";
 import { ProvidersListSkeleton } from "./SettingsSkeletons.tsx";
 
 const apiClient = createScuttleApiClient();
@@ -97,13 +103,11 @@ function ProviderRow({
               </span>
             )}
           </span>
-          <span className="mt-0.5 flex items-center gap-1.5 text-label text-fg-muted">
-            <StatusDot status={provider.status} className="size-1.5" />
-            <span className="truncate">{providerSummary(provider)}</span>
-          </span>
+          <ProviderRowStatus provider={provider} />
         </span>
       </span>
-      <div className="relative z-10 shrink-0">
+      <div className="relative z-10 flex shrink-0 items-center gap-2.5">
+        <ProviderRowAction provider={provider} />
         <Switch
           checked={provider.enabled}
           aria-label={`Enable ${provider.name}`}
@@ -364,7 +368,7 @@ export function ProvidersSection() {
   };
 
   return (
-    <>
+    <ProviderAuthScope>
       <SettingsGroup
         title="Installed harnesses"
         action={
@@ -402,6 +406,7 @@ export function ProvidersSection() {
 
       {active !== null && (
         <div key={active.id} className="space-y-8">
+          <ProviderSignInGroup provider={active} />
           <ProviderRuntime
             provider={active}
             onDeleted={async () => {
@@ -425,6 +430,6 @@ export function ProvidersSection() {
         onOpenChange={setAddOpen}
         onCreated={handleInstanceAdded}
       />
-    </>
+    </ProviderAuthScope>
   );
 }
