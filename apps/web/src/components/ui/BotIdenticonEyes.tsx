@@ -2,8 +2,12 @@ import type { BotMood } from "@/lib/botMood.ts";
 
 const PILL_GAP = 8;
 const PILL_WIDTH = 8.6;
+const BAR_GAP = 8.6;
+const BAR_WIDTH = 10.4;
+const BAR_HEIGHT = 7.2;
 const ROUND_GAP = 8.5;
 const STROKE_GAP = 9;
+const STROKE_WIDTH = 5;
 const SIDES = [-1, 1] as const;
 
 interface EyesProps {
@@ -29,6 +33,20 @@ function PillEyes({
   ));
 }
 
+function BarEyes({ ink }: EyesProps) {
+  return SIDES.map((side) => (
+    <rect
+      key={side}
+      x={side * BAR_GAP - BAR_WIDTH / 2}
+      y={-BAR_HEIGHT / 2}
+      width={BAR_WIDTH}
+      height={BAR_HEIGHT}
+      rx={BAR_HEIGHT / 2}
+      fill={ink}
+    />
+  ));
+}
+
 function RoundEyes({ ink, rx, ry }: EyesProps & { readonly rx: number; readonly ry: number }) {
   return SIDES.map((side) => (
     <g key={side}>
@@ -45,7 +63,7 @@ function StrokeEyes({ ink, d }: EyesProps & { readonly d: (side: -1 | 1) => stri
       d={d(side)}
       fill="none"
       stroke={ink}
-      strokeWidth={4.6}
+      strokeWidth={STROKE_WIDTH}
       strokeLinecap="round"
       strokeLinejoin="round"
     />
@@ -67,6 +85,16 @@ const sleepyLid = (side: -1 | 1) => {
   return `M${x - 5} 0.5Q${x} 6.5 ${x + 5} 0.5`;
 };
 
+const squeeze = (side: -1 | 1) => {
+  const x = side * STROKE_GAP;
+  return `M${x + side * 3.2} -4.6L${x - side * 3.2} 0L${x + side * 3.2} 4.6`;
+};
+
+const shutLid = (side: -1 | 1) => {
+  const x = side * STROKE_GAP;
+  return `M${x - 4.4} 1.5L${x + 4.4} 1.5`;
+};
+
 export function BotEyes({ mood, ink }: { readonly mood: BotMood; readonly ink: string }) {
   switch (mood) {
     case "idle":
@@ -78,16 +106,24 @@ export function BotEyes({ mood, ink }: { readonly mood: BotMood; readonly ink: s
         </g>
       );
     case "working":
-      return <PillEyes ink={ink} height={20} tilt={14} />;
+      return <BarEyes ink={ink} />;
     case "streaming":
       return <RoundEyes ink={ink} rx={5.6} ry={6.2} />;
     case "waiting":
-      return <RoundEyes ink={ink} rx={6} ry={9.5} />;
+      return (
+        <g transform="translate(0 -1.5)">
+          <RoundEyes ink={ink} rx={6} ry={9} />
+        </g>
+      );
+    case "compacting":
+      return <StrokeEyes ink={ink} d={squeeze} />;
     case "happy":
       return <StrokeEyes ink={ink} d={happyArc} />;
     case "error":
       return <StrokeEyes ink={ink} d={crossMark} />;
     case "sleeping":
       return <StrokeEyes ink={ink} d={sleepyLid} />;
+    case "offline":
+      return <StrokeEyes ink={ink} d={shutLid} />;
   }
 }

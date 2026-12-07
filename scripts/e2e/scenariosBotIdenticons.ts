@@ -32,13 +32,13 @@ const SHOWCASE: ReadonlyArray<ShowcaseBot> = [
     shape: "cloud",
     color: "violet",
     prompt: "Ponder [slow:120]",
-    sidebarMood: "thinking",
+    sidebarMood: "streaming",
   },
   {
     name: "Bolt Builds",
     shape: "burst",
     color: "orange",
-    prompt: "Build [tool] [slow:120]",
+    prompt: "Build [shell:120]",
     sidebarMood: "working",
   },
   {
@@ -54,24 +54,29 @@ const SHOWCASE: ReadonlyArray<ShowcaseBot> = [
     shape: "bean",
     color: "teal",
     prompt: "Nap [slow:120]",
-    sidebarMood: "thinking",
+    sidebarMood: "streaming",
   },
 ];
 
 const moodOf = (page: Page, selector: string) =>
   page.eval(`${selector}?.dataset.mood ?? null`) as Promise<string | null>;
 
-const figureTransform = (page: Page, selector: string) =>
+const partTransform = (page: Page, selector: string, part: string) =>
   page.eval(`(() => {
-    const figure = ${selector}?.querySelector(".bi-figure");
+    const figure = ${selector}?.querySelector(${js(part)});
     return figure === undefined || figure === null ? null : getComputedStyle(figure).transform;
   })()`) as Promise<string | null>;
 
-const sampleTransforms = async (page: Page, selector: string) => {
+const sampleTransforms = async (
+  page: Page,
+  selector: string,
+  part = ".bi-figure",
+  everyMs = 90,
+) => {
   const samples = new Set<string>();
   for (let index = 0; index < 8; index += 1) {
-    samples.add(String(await figureTransform(page, selector)));
-    await Bun.sleep(90);
+    samples.add(String(await partTransform(page, selector, part)));
+    await Bun.sleep(everyMs);
   }
   return samples;
 };
@@ -341,10 +346,8 @@ const captureLiveMotion = async (ctx: ScenarioContext) => {
   }
   const shown = new Set(Array.isArray(sidebarMoods) ? sidebarMoods : []);
   check(
-    "The proof frames show thinking, working, streaming, waiting, happy, error and idle bots",
-    ["thinking", "working", "streaming", "waiting", "happy", "error", "idle"].every((mood) =>
-      shown.has(mood),
-    ),
+    "The proof frames show working, streaming, waiting, happy, error and idle bots",
+    ["working", "streaming", "waiting", "happy", "error", "idle"].every((mood) => shown.has(mood)),
     { sidebarMoods },
   );
   check("Bot tabs follow live mood", js(tabMoods) === js(["streaming", "idle"]), { tabMoods });
@@ -377,7 +380,7 @@ const botIdenticons: Scenario = {
     await Bun.sleep(240);
     await ctx.shot("sidebar-states-mid-animation");
 
-    const working = await sampleTransforms(page, ROW_IDENTICON("Bolt Builds"));
+    const working = await sampleTransforms(page, ROW_IDENTICON("Bolt Builds"), ".bi-figure", 450);
     check("The working identicon visibly hops", working.size >= 3, { frames: [...working] });
     await checkIdleBeats(ctx);
     await captureLiveMotion(ctx);
@@ -396,8 +399,10 @@ const botIdenticons: Scenario = {
     check("A sleeping bot settles into a still pose", stillWhileResting(dozing), { dozing });
 
     await checkHeaderMood(ctx, pip.agentId, "streaming");
-    const bobbing = await sampleTransforms(page, HEADER_IDENTICON);
-    check("The streaming bot header visibly bobs", bobbing.size >= 3, { frames: [...bobbing] });
+    const bobbing = await sampleTransforms(page, HEADER_IDENTICON, ".bi-gaze");
+    check("The streaming bot header's eyes visibly glow", bobbing.size >= 3, {
+      frames: [...bobbing],
+    });
     await ctx.shot("header-streaming-mid-animation");
     await checkHeaderMood(ctx, nap.agentId, "sleeping");
     await checkHeaderMood(ctx, oops.agentId, "error");

@@ -70,7 +70,7 @@ describe("Activity Needs me", () => {
     expect(needsMe(state)).toHaveLength(1);
     const html = renderTape(state);
     expect(needsMeButton(html).count).toBe(1);
-    expect(html).toContain('<span class="text-input">waiting for your OK');
+    expect(html).toContain('<span class="text-attention">waiting for your OK');
   });
 
   test.each([
@@ -83,7 +83,7 @@ describe("Activity Needs me", () => {
     expect(needsMe(state)).toEqual([]);
     const html = renderTape(state);
     expect(needsMeButton(html).count).toBe(0);
-    expect(html).not.toContain("text-input");
+    expect(html).not.toContain("text-attention");
   });
 
   test("a second ask right after the first gets its own entry and only it stays open", () => {

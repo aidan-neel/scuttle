@@ -25,6 +25,7 @@ import { createAgentActions } from "./agentActions.ts";
 import { getDesktopBridge } from "./desktopBridge.ts";
 import { liveStore } from "./liveStore.ts";
 import { createProjectActions } from "./projectActions.ts";
+import { serverLink } from "./serverLink.ts";
 import { emitPlatformEvents } from "./platformEvents.ts";
 import { createThreadActions } from "./threadActions.ts";
 import { applyRewindResult } from "./threadDetailReducer.ts";
@@ -67,10 +68,8 @@ let pendingWorkspacePrefetch: PendingWorkspacePrefetch | null = null;
 export function prefetchInitialWorkspace(): void {
   if (typeof window === "undefined" || pendingWorkspacePrefetch !== null) return;
   const bridge = getDesktopBridge();
-  let baseUrl: string | undefined;
-  if (bridge === null) baseUrl = undefined;
-  else if (bridge.info !== undefined) baseUrl = bridge.info.serverUrl || undefined;
-  else return;
+  if (bridge !== null && bridge.info === undefined) return;
+  const baseUrl = bridge?.info?.serverUrl || undefined;
   const promise = createScuttleApiClient(baseUrl).getWorkspace();
   void promise.catch(() => undefined);
   pendingWorkspacePrefetch = { baseUrl, promise };
@@ -425,9 +424,11 @@ const createWorkspaceController = (): WorkspaceController => {
         baseUrl,
         onEvents: (events) => sync?.handleWsEvents(events),
         onOpen: ({ isReconnect }) => {
+          serverLink.opened();
           if (isReconnect) store.dispatch({ kind: "wsReconnected" });
           sync?.handleWsOpen({ isReconnect });
         },
+        onClose: serverLink.closed,
       });
       wsSupervisor = supervisor;
       sync.start();

@@ -49,6 +49,7 @@ import { useCrew } from "@/components/thread/crew/useCrew.ts";
 import { BotIdenticon } from "@/components/ui/BotIdenticon.tsx";
 import { HeightReveal } from "@/components/ui/HeightReveal.tsx";
 import { useThreadLive } from "@/lib/liveStore.ts";
+import { useServerOnline } from "@/lib/serverLink.ts";
 import { isDelegationActive, resolveAgentActivityStatus } from "@/lib/agentStatus.ts";
 import { botMoodFor } from "@/lib/botMood.ts";
 import { useCrewRailOpen } from "@/lib/crewRail.ts";
@@ -100,10 +101,15 @@ export function AgentConversation({ agent, detail, onViewAgent, jump }: AgentCon
   const turns = visibleConversationTurns(detail.turns);
   const handoffs = placeHandoffs(detail.environmentHandoffs, turns);
   const waiting = useWaitingOn(thread, detail.turns);
+  const live = useThreadLive(thread.id);
+  const online = useServerOnline();
   const botMood = botMoodFor({
     status: resolveAgentActivityStatus(agent, thread, work?.delegations),
     thread,
     lastTurn: detail.turns.at(-1),
+    live,
+    compacting,
+    online,
   });
   const crewRounds = groupCrewRounds(
     turns,
@@ -113,7 +119,6 @@ export function AgentConversation({ agent, detail, onViewAgent, jump }: AgentCon
   const leadAvatar = (
     <BotIdenticon avatar={botAvatarFor(agent)} seed={agent.id} size="md" mood={botMood} />
   );
-  const live = useThreadLive(thread.id);
   const crew = useCrew(thread.id, live?.roundStartedAt);
   const railOpen = useCrewRailOpen();
   const needsYou = new Set(

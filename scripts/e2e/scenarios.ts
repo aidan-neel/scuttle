@@ -5,6 +5,7 @@ import { AUTH_GATE_SCENARIOS } from "./scenariosAuthGate.ts";
 import { CONNECT_ACCOUNT_SCENARIOS } from "./scenariosConnectAccount.ts";
 import { AUTO_SCROLL_SCENARIOS } from "./scenariosAutoScroll.ts";
 import { BOT_IDENTICON_SCENARIOS } from "./scenariosBotIdenticons.ts";
+import { BOT_STATE_SCENARIOS } from "./scenariosBotStates.ts";
 import { BOUNCE_SCENARIOS } from "./scenariosBounce.ts";
 import { COMPOSER_SCENARIOS } from "./scenariosComposer.ts";
 import { COMPOSER_CARET_SCENARIOS } from "./scenariosComposerCaret.ts";
@@ -115,6 +116,7 @@ export const SCENARIOS: ReadonlyArray<Scenario> = [
   ...MODEL_PICKER_MODE_SCENARIOS,
   ...APPROVAL_CARD_SCENARIOS,
   ...SCRATCH_PROJECT_SCENARIOS,
+  ...BOT_STATE_SCENARIOS,
 ].toSorted((a, b) => a.id - b.id);
 
 if (import.meta.main) {

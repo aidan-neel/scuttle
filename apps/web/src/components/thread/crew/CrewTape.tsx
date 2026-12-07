@@ -111,7 +111,7 @@ export function CrewTape({
             <span
               className={cn(
                 "tabular-nums",
-                id === "needs-me" && (counts.get(id) ?? 0) > 0 ? "text-input" : "text-fg-muted",
+                id === "needs-me" && (counts.get(id) ?? 0) > 0 ? "text-attention" : "text-fg-muted",
               )}
             >
               {counts.get(id)}
@@ -151,7 +151,7 @@ export function CrewTape({
                   <BotIdenticon avatar={actor.avatar} seed={actor.seed} size="sm" still />
                   <p className="min-w-0 flex-1 truncate text-label text-fg-secondary">
                     <span className="font-medium text-fg">{actor.name}</span>{" "}
-                    <span className={isOpenAsk(entry, byThread) ? "text-input" : undefined}>
+                    <span className={isOpenAsk(entry, byThread) ? "text-attention" : undefined}>
                       {lowerFirst(entry.phrase)}
                     </span>
                   </p>

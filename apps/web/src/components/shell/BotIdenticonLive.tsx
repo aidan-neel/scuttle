@@ -2,8 +2,7 @@ import type { Agent, Thread } from "@scuttle/contracts";
 import { botAvatarFor } from "@scuttle/shared/botAvatar";
 import { BotIdenticon, type BotIdenticonSize } from "@/components/ui/BotIdenticon.tsx";
 import type { AgentActivityStatus } from "@/lib/agentStatus.ts";
-import { botMoodFor } from "@/lib/botMood.ts";
-import { useWorkspaceSelector } from "@/lib/workspace.tsx";
+import { useAgentMood } from "@/lib/useBotMood.ts";
 
 interface LiveBotIdenticonProps {
   readonly agent: Agent;
@@ -20,13 +19,7 @@ export function LiveBotIdenticon({
   size,
   className,
 }: LiveBotIdenticonProps) {
-  const mood = useWorkspaceSelector((s) =>
-    botMoodFor({
-      status,
-      thread,
-      lastTurn: s.threadDetails[agent.primaryThreadId]?.turns.at(-1),
-    }),
-  );
+  const mood = useAgentMood({ agent, status, thread });
 
   return (
     <BotIdenticon

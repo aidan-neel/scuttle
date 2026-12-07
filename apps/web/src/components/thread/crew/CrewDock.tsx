@@ -210,7 +210,7 @@ export function CrewDock({
               />
             )}
             {asking.length > 0 && !expanded && (
-              <span className="flex shrink-0 items-center gap-1 text-label text-input">
+              <span className="flex shrink-0 items-center gap-1 text-label text-attention">
                 <Icon icon={QuestionCircleIcon} className="size-[0.9375rem]" />
                 {asking[0]?.name} needs you
               </span>

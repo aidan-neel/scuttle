@@ -240,13 +240,13 @@ describe("BotIdenticon", () => {
 });
 
 describe("bot identicon motion", () => {
-  test("keeps a streaming, waiting or happy bot still while its eyes loop", () => {
-    for (const mood of ["streaming", "waiting", "happy"]) {
+  test("keeps a streaming or waiting bot still while its eyes loop", () => {
+    for (const mood of ["streaming", "waiting"]) {
       expect(MOOD_CSS).not.toMatch(
         new RegExp(`\\[data-mood="${mood}"\\] \\.bi-figure \\{\\s*animation:`),
       );
     }
-    for (const mood of ["thinking", "working", "streaming", "waiting", "happy"]) {
+    for (const mood of ["thinking", "working", "streaming", "waiting", "compacting"]) {
       expect(MOOD_CSS).toMatch(
         new RegExp(
           `\\[data-mood="${mood}"\\] \\.bi-(gaze|lids) \\{\\s*animation: bi-[a-z-]+ [^;]*infinite`,
@@ -305,19 +305,59 @@ describe("bot identicon motion", () => {
     );
   });
 
-  test("keeps an erroring bot shuddering with eye motion of its own", () => {
-    expect(MOOD_CSS).toMatch(/\[data-mood="error"\] \.bi-figure \{\s*animation:[^;]*infinite/);
-    expect(MOOD_CSS).toMatch(/\[data-mood="error"\] \.bi-gaze \{\s*animation:[^;]*infinite/);
+  test("nods once when done and shudders once on an error, only when the face changes into it", () => {
+    for (const [mood, name] of [
+      ["happy", "bi-nod"],
+      ["error", "bi-shudder"],
+    ] as const) {
+      expect(MOOD_CSS).toMatch(
+        new RegExp(
+          `\\[data-swapped\\]\\[data-mood="${mood}"\\] \\.bi-figure \\{\\s*animation: ${name} \\d+ms [^;]* both;`,
+        ),
+      );
+      expect(MOOD_CSS).not.toMatch(
+        new RegExp(
+          `\\.bot-identicon\\[data-mood="${mood}"\\] \\.bi-(figure|gaze|lids) \\{\\s*animation:`,
+        ),
+      );
+    }
+    expect(MOOD_CSS).toContain(
+      '.bot-identicon[data-mood="error"] .bi-figure {\n  transform: rotate(5deg);',
+    );
   });
 
-  test("never loops an idle or sleeping bot so resting bots stop repainting", () => {
-    const sleeping = MOOD_CSS.match(/\[data-mood="sleeping"\][^{]*\{[^}]*\}/g) ?? [];
+  test("blinks new eyes open only after the face changes mood on screen", () => {
+    expect(MOOD_CSS).toContain(
+      ".bot-identicon[data-swapped] .bi-eyes {\n  animation: bi-eyes-open 260ms",
+    );
+    const html = renderToStaticMarkup(
+      <BotIdenticon avatar={{ shape: "orb", color: "blue" }} size="md" mood="working" />,
+    );
+    expect(html).toContain('class="bi-eyes absolute inset-0"');
+    expect(html).not.toContain("data-swapped");
+  });
 
+  test("dims an offline bot to a still grey face", () => {
+    const offline = MOOD_CSS.match(/\[data-mood="offline"\][^{]*\{[^}]*\}/g) ?? [];
+
+    expect(MOOD_CSS).toContain(
+      '.bot-identicon[data-mood="offline"] .bi-figure {\n  filter: grayscale(1);\n  opacity: 0.45;',
+    );
+    expect(offline.length).toBeGreaterThan(0);
+    for (const rule of offline) {
+      expect(rule).not.toContain("animation");
+    }
+  });
+
+  test("never loops a resting bot: idle, sleeping, done, error or offline", () => {
     expect(IDLE_CSS).not.toContain("infinite");
-    expect(MOOD_CSS).not.toMatch(/\[data-mood="idle"\][^{]*\{[^}]*infinite/);
-    expect(sleeping.length).toBeGreaterThan(0);
-    for (const rule of sleeping) {
-      expect(rule).not.toContain("infinite");
+    for (const mood of ["idle", "sleeping", "happy", "error", "offline"]) {
+      const rules =
+        MOOD_CSS.match(new RegExp(`\\[data-mood="${mood}"\\][^{]*\\{[^}]*\\}`, "g")) ?? [];
+      expect(rules.length).toBeGreaterThan(0);
+      for (const rule of rules) {
+        expect(rule).not.toContain("infinite");
+      }
     }
   });
 
@@ -372,10 +412,11 @@ describe("bot identicon motion", () => {
   test("turns every animation off under reduced motion but keeps the static mood poses", () => {
     const reduced = MOOD_CSS.slice(MOOD_CSS.indexOf("@media (prefers-reduced-motion: reduce)"));
 
-    for (const part of [".bot-identicon,", ".bi-figure", ".bi-gaze", ".bi-lids"]) {
+    for (const part of [".bot-identicon,", ".bi-figure", ".bi-gaze", ".bi-lids", ".bi-eyes"]) {
       expect(reduced).toContain(part);
     }
     expect(reduced).toContain("animation: none !important;");
+    expect(reduced).toContain("transition: none !important;");
     expect(reduced).not.toContain("transform");
     expect(MOOD_CSS).toContain('.bot-identicon[data-mood="waiting"] .bi-figure {\n  transform:');
     expect(IDLE_CSS).not.toContain("prefers-reduced-motion");

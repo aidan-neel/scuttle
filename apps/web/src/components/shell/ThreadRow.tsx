@@ -41,7 +41,9 @@ function CueIcon({ cue }: { readonly cue: ThreadRowCue }) {
         />
       );
     case "needs-input":
-      return <span role="img" aria-label="Needs input" className="size-2 rounded-full bg-danger" />;
+      return (
+        <span role="img" aria-label="Needs input" className="size-2 rounded-full bg-attention" />
+      );
     case "error":
       return (
         <Icon icon={DangerTriangleIcon} label="Error" className={`${CUE_ICON_SIZE} text-danger`} />

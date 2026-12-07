@@ -74,6 +74,7 @@
 
 html[data-appearance="light"] {
   color-scheme: light;
+  --color-attention: #a34d00;
   --code-pill-bg: rgb(0 0 0 / 6%);
   --diff-add-fg: #0b6b2e;
   --diff-add-bg: rgb(22 163 74 / 12%);

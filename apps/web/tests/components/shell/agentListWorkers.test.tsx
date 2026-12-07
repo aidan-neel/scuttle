@@ -214,7 +214,7 @@ const renderCrew = (first: Thread["status"], second: Thread["status"]) =>
 const rowText = (container: HTMLElement) => botRow(container, "Sivi").textContent ?? "";
 
 const attentionText = (container: HTMLElement) =>
-  [...botRow(container, "Sivi").querySelectorAll(".text-input")].map((el) => el.textContent);
+  [...botRow(container, "Sivi").querySelectorAll(".text-attention")].map((el) => el.textContent);
 
 describe("AgentList needs-you status", () => {
   test("says the bot needs you when one worker waits on an approval", async () => {
