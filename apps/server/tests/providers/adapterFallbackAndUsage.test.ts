@@ -158,16 +158,13 @@ rl.on("line", (line) => {
     expect(sent.prompt[0]?.text).toContain("<scuttle_session_handoff>");
 
     const usageEvents = events.filter((e) => e.kind === "usage");
-    expect(usageEvents).toHaveLength(2);
-    expect(usageEvents[0]).toEqual({
-      kind: "usage",
-      usage: { inputTokens: 18_500, outputTokens: 0, contextWindowTokens: 1_000_000 },
-    });
-    expect(result.usage).toEqual({
+    const occupancy = { inputTokens: 18_500, outputTokens: 0, contextWindowTokens: 1_000_000 };
+    expect(usageEvents).toEqual([{ kind: "usage", usage: occupancy }]);
+    expect(result.usage).toEqual(occupancy);
+    expect(result.turnTotals).toEqual({
       inputTokens: 800,
       outputTokens: 250,
       cacheReadTokens: 1200,
-      contextWindowTokens: 1_000_000,
     });
   });
 });

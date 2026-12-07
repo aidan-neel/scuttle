@@ -223,15 +223,21 @@ export const parseAcpUsage = (promptRes: Record<string, unknown>): TurnUsage | u
         asPositiveNumber(u.contextWindow) ??
         asPositiveNumber(promptRes.contextWindowTokens) ??
         size;
+      const thoughtTokens = asNonNegNumber(u.thoughtTokens) ?? 0;
+      const totalTokens = asNonNegNumber(u.totalTokens) ?? asNonNegNumber(u.total_tokens);
+      const disjointSum =
+        (rawInput ?? 0) + (outputTokens ?? 0) + (cacheReadTokens ?? 0) + (cacheCreationTokens ?? 0);
+      const reasoningSeparate = thoughtTokens > 0 && totalTokens === disjointSum + thoughtTokens;
+      const isDisjoint = reasoningSeparate || totalTokens === disjointSum;
       const normalizedInput =
         rawInput === undefined
           ? 0
-          : cacheReadTokens !== undefined && rawInput >= cacheReadTokens
+          : !isDisjoint && cacheReadTokens !== undefined && rawInput >= cacheReadTokens
             ? rawInput - cacheReadTokens
             : rawInput;
       return toTurnUsage({
         inputTokens: normalizedInput,
-        outputTokens: outputTokens ?? 0,
+        outputTokens: (outputTokens ?? 0) + (reasoningSeparate ? thoughtTokens : 0),
         cacheReadTokens,
         cacheCreationTokens,
         contextWindowTokens,
