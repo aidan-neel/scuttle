@@ -16,10 +16,11 @@ const CloudSession = Schema.Struct({
   accountHash: Schema.NullOr(AccountHash).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 });
 
+/** Files written before auto-sync existed start with it off, so an upgrade never overwrites local settings unasked. */
 const CloudStateFile = Schema.Struct({
   session: Schema.optionalKey(CloudSession),
   sync: Schema.Struct({
-    enabled: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(true))),
+    enabled: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
     version: Schema.NullOr(Schema.Number),
     lastSyncedAt: Schema.NullOr(Schema.String),
   }),

@@ -1,12 +1,19 @@
-import type { CloudUser, PasswordSignInRequest, PasswordSignUpRequest } from "@scuttle/contracts";
-import { normalizeEmail } from "@scuttle/contracts";
+import {
+  AccountEmail,
+  type CloudUser,
+  normalizeEmail,
+  type PasswordSignInRequest,
+  type PasswordSignUpRequest,
+} from "@scuttle/contracts";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Schema from "effect/Schema";
+import * as Semaphore from "effect/Semaphore";
 import { Clock } from "../clock.ts";
 import { CloudDatabase, tryDb } from "../db/CloudDatabase.ts";
 import { USER_COLUMNS, type UserRow, insertSession, toCloudUser } from "../db/accounts.ts";
-import { Conflict, type DatabaseError, RateLimited, Unauthorized } from "../errors.ts";
+import { BadRequest, Conflict, type DatabaseError, RateLimited, Unauthorized } from "../errors.ts";
 import { RateLimiter } from "../RateLimiter.ts";
 import { newId } from "../tokens.ts";
 
@@ -24,8 +31,17 @@ const emailTaken = new Conflict({
 });
 
 const lockedOut = new RateLimited({
-  message: "Too many failed sign-ins for this account. Wait 10 minutes and try again.",
+  message: "Too many sign-in attempts for this account. Wait 10 minutes and try again.",
 });
+
+const emailTooLong = new BadRequest({
+  message: "That email address is too long once lowercased. Use a shorter address.",
+});
+
+const isAccountEmail = Schema.is(AccountEmail);
+
+/** Each Argon2id hash or verify holds 64 MiB, so a burst of sign-ins can't exhaust memory. */
+const MAX_CONCURRENT_HASHES = 4;
 
 const ARGON2ID = { algorithm: "argon2id" } as const;
 
@@ -34,7 +50,7 @@ export class PasswordAuth extends Context.Service<
   {
     readonly signUp: (
       request: PasswordSignUpRequest,
-    ) => Effect.Effect<PasswordSession, Conflict | DatabaseError>;
+    ) => Effect.Effect<PasswordSession, BadRequest | Conflict | DatabaseError>;
     readonly signIn: (
       request: PasswordSignInRequest,
     ) => Effect.Effect<PasswordSession, Unauthorized | RateLimited | DatabaseError>;
@@ -49,18 +65,23 @@ export const layer = Layer.effect(
     const { db } = yield* CloudDatabase;
     const clock = yield* Clock;
     const limiter = yield* RateLimiter;
+    const hashing = yield* Semaphore.make(MAX_CONCURRENT_HASHES);
     const dummyHash = yield* Effect.promise(() =>
       Bun.password.hash("scuttle-timing-equalizer", ARGON2ID),
     );
 
-    const verify = (password: string, hash: string) =>
-      Effect.promise(() => Bun.password.verify(password, hash).catch(() => false));
+    const hash = (password: string) =>
+      hashing.withPermits(1)(Effect.promise(() => Bun.password.hash(password, ARGON2ID)));
+
+    const verify = (password: string, passwordHash: string) =>
+      hashing.withPermits(1)(
+        Effect.promise(() => Bun.password.verify(password, passwordHash).catch(() => false)),
+      );
 
     const signUp = Effect.fn("PasswordAuth.signUp")(function* (request: PasswordSignUpRequest) {
       const email = normalizeEmail(request.email);
-      const passwordHash = yield* Effect.promise(() =>
-        Bun.password.hash(request.password, ARGON2ID),
-      );
+      if (!isAccountEmail(email)) return yield* emailTooLong;
+      const passwordHash = yield* hash(request.password);
       const now = clock.now();
       const created = yield* tryDb("signUpWithPassword", () =>
         db.transaction(() => {
@@ -91,8 +112,7 @@ export const layer = Layer.effect(
 
     const signIn = Effect.fn("PasswordAuth.signIn")(function* (request: PasswordSignInRequest) {
       const email = normalizeEmail(request.email);
-      const failureKey = `email:${email}`;
-      if (yield* limiter.isExhausted("passwordFailures", failureKey)) return yield* lockedOut;
+      if (!(yield* limiter.take("passwordAttempts", `email:${email}`))) return yield* lockedOut;
 
       const row = yield* tryDb("findPasswordUser", () =>
         db
@@ -102,11 +122,7 @@ export const layer = Layer.effect(
           .get(email),
       );
       const matches = yield* verify(request.password, row?.password_hash ?? dummyHash);
-      if (row === null || row.password_hash === null || !matches) {
-        yield* limiter.record("passwordFailures", failureKey);
-
-        return yield* wrongCredentials;
-      }
+      if (row === null || row.password_hash === null || !matches) return yield* wrongCredentials;
       const sessionToken = yield* tryDb("signInWithPassword", () =>
         insertSession(db, row.id, clock.now()),
       );

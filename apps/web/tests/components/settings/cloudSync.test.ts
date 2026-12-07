@@ -5,11 +5,13 @@ import * as Schema from "effect/Schema";
 import {
   applyPulledSettings,
   buildSyncedSettings,
-  lastKnownVersionFor,
+  hasUnsyncedSettings,
   pickPulledSettings,
+  syncedMarkFor,
   type SyncedPreferences,
+  syncSettingsNow,
 } from "../../../src/components/settings/cloudSync.ts";
-import { readPreferences } from "../../../src/components/settings/preferences.ts";
+import { readPreferences, writePreference } from "../../../src/components/settings/preferences.ts";
 import { readFavoriteModels } from "../../../src/lib/modelFavorites.ts";
 
 const PREFERENCES: SyncedPreferences = {
@@ -121,19 +123,91 @@ describe("applyPulledSettings", () => {
   });
 });
 
-describe("lastKnownVersionFor", () => {
+describe("syncedMarkFor", () => {
   const scope = { cloudUrl: "https://api.usescuttle.com", userId: "u_1" };
+  const mark = { version: 7, settings: "{}" };
 
-  test("returns the stored version for the same cloud and account", () => {
-    expect(lastKnownVersionFor({ ...scope, version: 7 }, scope)).toBe(7);
+  test("returns the stored version and settings for the same cloud and account", () => {
+    expect(syncedMarkFor({ ...scope, ...mark }, scope)).toEqual(mark);
   });
 
   test("returns null for another account, another cloud, or a malformed marker", () => {
-    expect(lastKnownVersionFor({ ...scope, userId: "u_2", version: 7 }, scope)).toBeNull();
+    expect(syncedMarkFor({ ...scope, ...mark, userId: "u_2" }, scope)).toBeNull();
     expect(
-      lastKnownVersionFor({ ...scope, cloudUrl: "https://self.example", version: 7 }, scope),
+      syncedMarkFor({ ...scope, ...mark, cloudUrl: "https://self.example" }, scope),
     ).toBeNull();
-    expect(lastKnownVersionFor({ version: "7" }, scope)).toBeNull();
-    expect(lastKnownVersionFor(null, scope)).toBeNull();
+    expect(syncedMarkFor({ ...scope, version: 7 }, scope)).toBeNull();
+    expect(syncedMarkFor(null, scope)).toBeNull();
+  });
+});
+
+describe("syncSettingsNow", () => {
+  const scope = { cloudUrl: "https://api.usescuttle.com", userId: "u_1" };
+  const pulled = (theme: string) => ({
+    action: "pulled" as const,
+    snapshot: { version: 9, settings: { theme }, updatedAt: "2026-12-07T00:00:00Z" },
+  });
+
+  test("applies a pulled snapshot and records it as synced", async () => {
+    writePreference("theme", "nord");
+    const outcome = await syncSettingsNow(
+      { syncSettings: async () => pulled("midnight") },
+      scope,
+      () => true,
+    );
+
+    expect(outcome.applied).toBe(true);
+    expect(readPreferences().theme).toBe("midnight");
+    expect(hasUnsyncedSettings(scope)).toBe(false);
+  });
+
+  test("keeps an edit made while the request was in flight and leaves it to push next", async () => {
+    writePreference("theme", "nord");
+    const outcome = await syncSettingsNow(
+      {
+        syncSettings: async () => {
+          writePreference("theme", "daylight");
+          return pulled("midnight");
+        },
+      },
+      scope,
+      () => true,
+    );
+
+    expect(outcome.applied).toBe(false);
+    expect(readPreferences().theme).toBe("daylight");
+    expect(hasUnsyncedSettings(scope)).toBe(true);
+  });
+
+  test("marks a local edit since the last sync so the cloud does not revert it", async () => {
+    writePreference("theme", "nord");
+    await syncSettingsNow({ syncSettings: async () => pulled("nord") }, scope, () => true);
+    writePreference("theme", "midnight");
+    const sent: Array<{ readonly localEdited: boolean; readonly accountId: string }> = [];
+    await syncSettingsNow(
+      {
+        syncSettings: async (input) => {
+          sent.push(input);
+          return { action: "pushed", snapshot: { ...pulled("midnight").snapshot, version: 10 } };
+        },
+      },
+      scope,
+      () => true,
+    );
+
+    expect(sent).toEqual([expect.objectContaining({ localEdited: true, accountId: "u_1" })]);
+  });
+
+  test("drops a reply for an account that is no longer current", async () => {
+    writePreference("theme", "nord");
+    const outcome = await syncSettingsNow(
+      { syncSettings: async () => pulled("midnight") },
+      scope,
+      () => false,
+    );
+
+    expect(outcome.applied).toBe(false);
+    expect(readPreferences().theme).toBe("nord");
+    expect(hasUnsyncedSettings(scope)).toBe(true);
   });
 });

@@ -184,6 +184,9 @@ ${nameField}
 <p id="status" role="status" aria-live="polite"></p>`;
 };
 
+const EMAIL_PAIR_HINT = `
+<p>Signed up with an email and password? Enter this code in Scuttle under Settings → Cloud &amp; Account instead.</p>`;
+
 export const approvePage = (input: ApprovePageInput): Page => {
   const copy = COPY[input.kind];
   const heading = `<h1>${copy.title}</h1>\n<p>${copy.intro}</p>`;
@@ -191,7 +194,7 @@ export const approvePage = (input: ApprovePageInput): Page => {
   if (input.user === null) {
     const signIn = `
 <p class="code">${escapeHtml(input.code)}</p>
-<p><a class="button" href="${escapeHtml(input.signInUrl)}">Sign in with GitHub</a></p>`;
+<p><a class="button" href="${escapeHtml(input.signInUrl)}">Sign in with GitHub</a></p>${input.kind === "pair" ? EMAIL_PAIR_HINT : ""}`;
 
     return page(copy.title, `${heading}${signIn}`, null);
   }

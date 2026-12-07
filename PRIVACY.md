@@ -77,7 +77,7 @@ metrics is the hashed account id described above.
 
 ## Which server Scuttle talks to
 
-Scuttle always uses the official Scuttle Cloud at `https://api.usescuttle.com`. The app has no
+Scuttle uses the official Scuttle Cloud at `https://api.usescuttle.com`. The app has no
 setting to change it. Scuttle Cloud is open source, so you can read exactly what it stores.
 
 ## Contact

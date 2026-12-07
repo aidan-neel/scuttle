@@ -15,6 +15,7 @@ import {
   rawCall,
   readCloudFile,
   runCloudApp,
+  PASSWORD_USER,
   SESSION_TOKEN,
   standardHandler,
 } from "./cloudHarness.ts";
@@ -49,6 +50,26 @@ describe("password sign-in", () => {
     );
 
     expect(readCloudFile(dataDir)).toContain(ACCOUNT_HASH);
+  });
+
+  it("revokes the previous cloud session when a new sign-in replaces it", async () => {
+    const fake = makeFakeCloud();
+    const nextToken = "session-token-fedcba9876543210";
+
+    await runCloudApp({ dataDir: dirs.make("scuttle-cloud-"), fake }, () =>
+      Effect.gen(function* () {
+        yield* call("POST", "/api/cloud/signin/password", signInBody);
+        fake.setHandler((entry) =>
+          entry.url.endsWith("/v1/auth/password/login")
+            ? json({ sessionToken: nextToken, user: PASSWORD_USER })
+            : standardHandler(entry),
+        );
+        yield* call("POST", "/api/cloud/signin/password", signInBody);
+
+        const logouts = fake.calls.filter((entry) => entry.url.endsWith("/v1/auth/logout"));
+        expect(logouts.map((entry) => entry.authorization)).toEqual([`Bearer ${SESSION_TOKEN}`]);
+      }),
+    );
   });
 
   it("signs up with only the allowed fields", async () => {
@@ -193,7 +214,7 @@ describe("startup account hash", () => {
 });
 
 describe("settings sync toggle", () => {
-  it("defaults to on for an old state file and drops its cloudUrl key", async () => {
+  it("starts with sync off for an old state file and drops its cloudUrl key", async () => {
     const dataDir = dirs.make("scuttle-cloud-");
     NodeFS.writeFileSync(
       cloudFilePath(dataDir),
@@ -210,7 +231,7 @@ describe("settings sync toggle", () => {
         const status = yield* call("GET", "/api/cloud/status");
         expect(status.body).toMatchObject({
           cloudUrl: "https://cloud.test",
-          sync: { enabled: true, version: 3 },
+          sync: { enabled: false, version: 3 },
         });
       }),
     );
@@ -228,8 +249,10 @@ describe("settings sync toggle", () => {
 
         const before = fake.calls.length;
         const sync = yield* call("POST", "/api/cloud/settings/sync", {
+          accountId: "user_1",
           local: {},
           lastKnownVersion: null,
+          localEdited: false,
         });
         expect(sync.status).toBe(409);
         expect(sync.body).toEqual({ error: "Turn on settings sync first." });

@@ -10,12 +10,20 @@ export type CloudAccountLoad =
 
 const LOADING: CloudAccountLoad = { kind: "loading" };
 
+const RETRY_MS = 15_000;
+
 let current: CloudAccountLoad = LOADING;
 let revision = 0;
+let retryTimer: ReturnType<typeof setTimeout> | undefined;
 const listeners = new Set<() => void>();
 
+/** A failed load retries while anything still watches, so a slow server start recovers on its own. */
 const publish = (next: CloudAccountLoad) => {
   current = next;
+  clearTimeout(retryTimer);
+  if (next.kind === "failed" && listeners.size > 0) {
+    retryTimer = setTimeout(() => void refreshCloudAccount(), RETRY_MS);
+  }
   for (const listener of listeners) listener();
 };
 
@@ -50,12 +58,15 @@ const subscribe = (listener: () => void) => {
   return () => {
     listeners.delete(listener);
     if (listeners.size > 0) return;
+    clearTimeout(retryTimer);
     revision++;
     current = LOADING;
   };
 };
 
 const snapshot = () => current;
+
+export const readCloudAccount = (): CloudAccountLoad => current;
 
 export const useCloudAccount = (): CloudAccountLoad =>
   useSyncExternalStore(subscribe, snapshot, snapshot);

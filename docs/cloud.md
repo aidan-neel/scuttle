@@ -2,9 +2,9 @@
 
 Scuttle Cloud (`apps/cloud`) is the optional multi-user server behind `https://api.usescuttle.com`.
 It signs users in with an email and password or with GitHub, syncs non-secret settings across
-devices, links remote machines through `scuttle pair`, and collects usage metrics. The app always
-talks to the official server and has no setting to change it. `SCUTTLE_CLOUD_URL` overrides it
-for development, E2E runs, and tests only.
+devices, links remote machines through `scuttle pair`, and collects usage metrics. The app talks
+to the official server and has no setting to change it. The local server reads a
+`SCUTTLE_CLOUD_URL` environment override, which exists for development, E2E runs, and tests.
 
 Wire shapes live in `packages/contracts/src/cloud.ts` and `cloudTelemetry.ts`. Every error body
 is `{ "error": "<message>" }`.
@@ -25,13 +25,16 @@ sessions expire after 90 days without use; each use renews them.
 `POST /v1/auth/password/signup` creates an account and `POST /v1/auth/password/login` signs in.
 Both return a session token. Emails are trimmed and lowercased before they are stored or
 compared, and each email has at most one account. Passwords must be 8 to 128 characters and are
-stored as salted Argon2id hashes (`Bun.password`). A wrong password and an unknown email get the
-same 401 body, and an unknown email still runs a full hash check, so neither the reply nor its
-timing tells a caller whether an account exists. Sign-up with a taken email answers 409.
+stored as salted Argon2id hashes (`Bun.password`), with at most 4 hashes computed at once. On
+sign-in, a wrong password and an unknown email get the same 401 body, and an unknown email still
+runs a full hash check, so neither the reply nor its timing tells a caller whether an account
+exists. Sign-up is different: a taken email answers 409, so sign-up does reveal that an address
+is registered. Sign-up does not verify the address yet.
 
 The desktop and web app reach these routes only through the local server's `/api/cloud/*`
-routes, which hold the session token. GitHub sign-in (the device-code flow) and `scuttle pair`
-work the same for email and GitHub accounts.
+routes, which hold the session token. GitHub sign-in uses the device-code flow. An email account
+approves a `scuttle pair` code by entering it in **Settings → Cloud & Account**; the `/pair` web
+page signs in with GitHub only, and says so.
 
 ### Hashed account id
 
@@ -40,7 +43,18 @@ with `SCUTTLE_TELEMETRY_PEPPER`, or with a random 32-byte key that the server ge
 keeps in its database when that variable is unset. The local server stores the hash with its
 session and adds it to telemetry events while the user is signed in. The cloud keeps each hash
 with a last-seen time for about 31 days and only reports counts of distinct hashes
-(`scuttle_active_accounts`). Hashes never become metric labels.
+(`scuttle_active_accounts`). Hashes never become metric labels. Telemetry is unauthenticated, so
+the cloud cannot tell an issued hash from an invented one; the per-address cap on new hashes
+bounds how far a sender can inflate the count.
+
+### Settings sync
+
+Settings sync is on by default for a new sign-in and can be turned off in **Settings → Cloud &
+Account**. A state file from before auto-sync starts with it off. While it is on, the app syncs
+at startup, after sign-in, and about 1.5 seconds after a synced preference changes. A newer
+cloud snapshot replaces local settings unless they changed since this machine last synced; then
+the local edit is pushed on top. Each request names the account the app expects, and the local
+server refuses it when a different account is signed in.
 
 ## Endpoints
 
@@ -93,9 +107,9 @@ codes is impractical.
 ## Rate limits
 
 Limits are kept in memory per client address. An IPv6 client is keyed by its /64 prefix, since
-one host usually owns a whole /64. Password sign-up and sign-in have their own per-address limits,
-and failed sign-ins also count per email, so one account cannot be guessed at from many
-addresses. Each answers 429 when exceeded. One address can register at most 5 new telemetry
+one host usually owns a whole /64. Password sign-up and sign-in have their own per-address
+limits, and every sign-in attempt also counts per email (10 per 10 minutes), so one account
+cannot be guessed at from many addresses. Each answers 429 when exceeded. One address can register at most 5 new telemetry
 installs and 10 new account hashes per hour; events past that still count toward the totals but
 not toward active installs or accounts.
 

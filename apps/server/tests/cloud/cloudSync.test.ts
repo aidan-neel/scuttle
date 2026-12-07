@@ -140,8 +140,10 @@ describe("cloud routes", () => {
           expect(start.status).toBe(503);
 
           const sync = yield* call("POST", "/api/cloud/settings/sync", {
+            accountId: "user_1",
             local: {},
             lastKnownVersion: null,
+            localEdited: false,
           });
           expect(sync.status).toBe(503);
         }),
@@ -260,6 +262,25 @@ describe("settings sync route", () => {
   const remote = (version: number, settings: object) =>
     json({ version, settings, updatedAt: "2026-12-05T00:00:00Z" });
 
+  it("refuses a sync meant for another account without calling the cloud", async () => {
+    const fake = makeFakeCloud();
+
+    await runCloudApp({ dataDir: dirs.make("scuttle-cloud-"), fake }, () =>
+      Effect.gen(function* () {
+        yield* signIn;
+        const before = fake.calls.length;
+        const sync = yield* call("POST", "/api/cloud/settings/sync", {
+          accountId: "user_2",
+          local: { theme: "dark" },
+          lastKnownVersion: 7,
+          localEdited: false,
+        });
+        expect(sync.status).toBe(409);
+        expect(fake.calls).toHaveLength(before);
+      }),
+    );
+  });
+
   it("pulls, pushes, resolves a 409 by pulling, and records the version", async () => {
     const fake = makeFakeCloud();
 
@@ -269,8 +290,10 @@ describe("settings sync route", () => {
 
         fake.setHandler(() => remote(4, { theme: "light" }));
         const pulled = yield* call("POST", "/api/cloud/settings/sync", {
+          accountId: "user_1",
           local: { theme: "dark" },
           lastKnownVersion: 2,
+          localEdited: false,
         });
         expect(pulled.body).toMatchObject({ action: "pulled", snapshot: { version: 4 } });
 
@@ -278,8 +301,10 @@ describe("settings sync route", () => {
           entry.method === "PUT" ? remote(5, { theme: "dark" }) : remote(4, { theme: "light" }),
         );
         const pushed = yield* call("POST", "/api/cloud/settings/sync", {
+          accountId: "user_1",
           local: { theme: "dark" },
           lastKnownVersion: 4,
+          localEdited: false,
         });
         expect(pushed.body).toMatchObject({ action: "pushed", snapshot: { version: 5 } });
         const put = fake.calls.find((entry) => entry.method === "PUT");
@@ -304,8 +329,10 @@ describe("settings sync route", () => {
             : remote(5, { theme: "light" }),
         );
         const conflict = yield* call("POST", "/api/cloud/settings/sync", {
+          accountId: "user_1",
           local: { theme: "dark" },
           lastKnownVersion: 5,
+          localEdited: false,
         });
         expect(conflict.body).toMatchObject({ action: "pulled", snapshot: { version: 6 } });
 
@@ -323,8 +350,10 @@ describe("settings sync route", () => {
         yield* signIn;
         const before = fake.calls.length;
         const response = yield* call("POST", "/api/cloud/settings/sync", {
+          accountId: "user_1",
           local: { theme: "dark", apiKey: "sk-secret" },
           lastKnownVersion: null,
+          localEdited: false,
         });
 
         expect(response.status).toBe(400);

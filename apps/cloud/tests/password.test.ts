@@ -121,6 +121,28 @@ describe("email and password accounts", () => {
     expect(locked.status).toBe(429);
   });
 
+  test("holds the per-email limit when guesses arrive in parallel from many addresses", async () => {
+    cloud = await boot();
+    await signUp({ email: "a@x.com", password: "password-one" });
+
+    const guesses = Array.from({ length: 30 }, (_, i) =>
+      logIn({ email: "a@x.com", password: "wrong-wrong" }, `10.2.${Math.floor(i / 5)}.${i}`),
+    );
+    const statuses = (await Promise.all(guesses)).map((response) => response.status);
+
+    expect(statuses.filter((status) => status === 401)).toHaveLength(10);
+    expect(statuses.filter((status) => status === 429)).toHaveLength(20);
+  });
+
+  test("rejects an address that grows past 254 characters when lowercased", async () => {
+    cloud = await boot();
+    const local = "\u0130".repeat(127);
+
+    const response = await signUp({ email: `${local}@x.com`, password: "password-one" });
+
+    expect(response.status).toBe(400);
+  });
+
   test("lets an email user approve a pairing", async () => {
     cloud = await boot();
     const created = await cloud.json(PasswordAuthResponse, "/v1/auth/password/signup", {

@@ -3,6 +3,7 @@ import {
   AccountEmail,
   AccountPassword,
   CloudUser,
+  CloudUserId,
   PairingCode,
   PASSWORD_MAX_LENGTH,
   SettingsSnapshot,
@@ -61,9 +62,15 @@ export const CloudSignInPoll = Schema.Union([
 ]);
 export type CloudSignInPoll = typeof CloudSignInPoll.Type;
 
+/**
+ * `accountId` is the account the page last saw, so a sync never lands in a different account.
+ * `localEdited` says the local settings changed since this machine last synced, so they win.
+ */
 export const SyncSettingsInput = Schema.Struct({
+  accountId: CloudUserId,
   local: SyncedSettings,
   lastKnownVersion: Schema.NullOr(Schema.Number),
+  localEdited: Schema.Boolean,
 });
 export type SyncSettingsInput = typeof SyncSettingsInput.Type;
 

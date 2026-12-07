@@ -34,6 +34,9 @@ const SIGN_IN_REPLACED_MESSAGE = "A new sign-in started before this one finished
 
 const SYNC_DISABLED_MESSAGE = "Turn on settings sync first.";
 
+const ACCOUNT_CHANGED_MESSAGE =
+  "The signed-in account changed. Settings will sync with the new one.";
+
 export interface CloudSyncServiceOptions {
   readonly fetch?: CloudFetch | undefined;
   readonly now?: () => Date;
@@ -184,6 +187,7 @@ export const layer = (options: CloudSyncServiceOptions = {}) =>
 
       const storeSession = (baseUrl: string, token: string, user: CloudUser) =>
         Effect.gen(function* () {
+          const replaced = activeSession();
           yield* store.update((state) => ({
             ...state,
             session: {
@@ -195,6 +199,9 @@ export const layer = (options: CloudSyncServiceOptions = {}) =>
             },
             sync: { ...state.sync, version: null, lastSyncedAt: null },
           }));
+          if (replaced !== null && replaced.token !== token) {
+            yield* logoutBestEffort(replaced.issuer, replaced.token);
+          }
           yield* refreshAccountHash(token);
         });
 
@@ -299,6 +306,12 @@ export const layer = (options: CloudSyncServiceOptions = {}) =>
             new CloudRequestError({ status: 409, detail: SYNC_DISABLED_MESSAGE }),
           );
         }
+        const session = activeSession();
+        if (session !== null && session.user.id !== input.accountId) {
+          return yield* Effect.fail(
+            new CloudRequestError({ status: 409, detail: ACCOUNT_CHANGED_MESSAGE }),
+          );
+        }
 
         const result = yield* authed(({ baseUrl, token }) =>
           Effect.gen(function* () {
@@ -306,7 +319,12 @@ export const layer = (options: CloudSyncServiceOptions = {}) =>
               { baseUrl, method: "GET", path: "/v1/settings", token },
               SettingsSnapshot,
             );
-            const decision = decideSync(input.local, input.lastKnownVersion, remote);
+            const decision = decideSync(
+              input.local,
+              input.lastKnownVersion,
+              remote,
+              input.localEdited,
+            );
             if (decision.kind === "pull") {
               return { action: "pulled", snapshot: decision.snapshot } as const;
             }
@@ -342,7 +360,7 @@ export const layer = (options: CloudSyncServiceOptions = {}) =>
             return pushed;
           }),
         );
-        yield* recordSync(result.snapshot.version);
+        if (activeSession()?.token === session?.token) yield* recordSync(result.snapshot.version);
 
         return result satisfies SyncSettingsResult;
       });
@@ -394,7 +412,7 @@ export const layer = (options: CloudSyncServiceOptions = {}) =>
       });
 
       const startupSession = activeSession();
-      if (startupSession !== null && startupSession.accountHash === null) {
+      if (startupSession !== null) {
         yield* refreshAccountHash(startupSession.token).pipe(Effect.forkScoped);
       }
 

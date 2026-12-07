@@ -16,7 +16,7 @@ const RATE_LIMITS = {
   newAccounts: { limit: 10, windowMs: 60 * MINUTE },
   passwordSignUp: { limit: 5, windowMs: MINUTE },
   passwordSignIn: { limit: 10, windowMs: MINUTE },
-  passwordFailures: { limit: 10, windowMs: 10 * MINUTE },
+  passwordAttempts: { limit: 10, windowMs: 10 * MINUTE },
   approveFailures: { limit: 10, windowMs: 10 * MINUTE },
 } as const;
 
