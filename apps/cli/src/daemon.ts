@@ -1,20 +1,19 @@
 import { DEFAULT_LOCAL_URL, REVOKED_MESSAGE } from "./commands/connect.ts";
 import {
-  browserUrl,
   DEFAULT_SERVE_HOST,
   DEFAULT_SERVE_PORT,
   describeStartFailure,
+  untilAborted,
 } from "./commands/serve.ts";
-import { readCreds, scuttleHome } from "./creds.ts";
-import { type CliDeps, say, warn } from "./deps.ts";
+import { type Creds, readCreds, scuttleHome } from "./creds.ts";
+import { type CliDeps, type RunningServer, say, warn } from "./deps.ts";
 import { runHeartbeats, waitOrWake } from "./heartbeat.ts";
 
 export const CREDS_RECHECK_MS = 30_000;
 
-interface LocalServer {
-  url: string;
-  stop: () => Promise<void>;
-}
+export const SERVER_RETRY_MS = 30_000;
+
+export const REVOKED_RETRY_MS = 15 * 60_000;
 
 /**
  * The always-on service: serves Scuttle locally and heartbeats to Scuttle Connect until
@@ -23,20 +22,15 @@ interface LocalServer {
 export async function runDaemon(deps: CliDeps): Promise<number> {
   say(deps, `Scuttle ${deps.version} service starting.`);
 
-  const local = await startLocalServer(deps);
+  const server = await startLocalServer(deps, true);
 
-  try {
-    await superviseHeartbeats(deps, local.url);
-  } finally {
-    await local.stop();
-  }
-
+  await Promise.all([keepServing(deps, server), superviseHeartbeats(deps)]);
   say(deps, "Scuttle service stopped.");
 
   return 0;
 }
 
-async function startLocalServer(deps: CliDeps): Promise<LocalServer> {
+async function startLocalServer(deps: CliDeps, report: boolean): Promise<RunningServer | null> {
   try {
     const server = await deps.startServer({
       host: DEFAULT_SERVE_HOST,
@@ -44,23 +38,38 @@ async function startLocalServer(deps: CliDeps): Promise<LocalServer> {
       stateDir: scuttleHome(deps),
       seedCwdProject: false,
     });
-    const url = browserUrl(DEFAULT_SERVE_HOST, server.port);
 
-    say(deps, `Scuttle is running at ${url}`);
+    say(deps, `Scuttle is running at ${DEFAULT_LOCAL_URL}`);
 
-    return { url, stop: server.stop };
+    return server;
   } catch (error) {
-    warn(
-      deps,
-      `${describeStartFailure(error, DEFAULT_SERVE_HOST, DEFAULT_SERVE_PORT)} Heartbeats report whichever server answers at ${DEFAULT_LOCAL_URL}.`,
-    );
+    if (report) {
+      const failure = describeStartFailure(error, DEFAULT_SERVE_HOST, DEFAULT_SERVE_PORT);
 
-    return { url: DEFAULT_LOCAL_URL, stop: async () => {} };
+      warn(deps, `${failure} Retrying every ${SERVER_RETRY_MS / 1000} s.`);
+    }
+
+    return null;
   }
 }
 
-async function superviseHeartbeats(deps: CliDeps, localUrl: string): Promise<void> {
-  let revokedToken: string | null = null;
+async function keepServing(deps: CliDeps, first: RunningServer | null): Promise<void> {
+  let server = first;
+
+  while (server === null && !deps.signal.aborted) {
+    await waitOrWake(deps, SERVER_RETRY_MS);
+
+    if (!deps.signal.aborted) server = await startLocalServer(deps, false);
+  }
+
+  if (server === null) return;
+
+  await untilAborted(deps.signal);
+  await server.stop();
+}
+
+async function superviseHeartbeats(deps: CliDeps): Promise<void> {
+  let revoked: { token: string; at: number } | null = null;
   let waitingNotice: string | null = null;
 
   const waitForCreds = async (notice: string) => {
@@ -80,8 +89,12 @@ async function superviseHeartbeats(deps: CliDeps, localUrl: string): Promise<voi
     }
 
     const { creds } = state;
+    const stillRevoked =
+      revoked !== null &&
+      revoked.token === creds.machineToken &&
+      deps.now() - revoked.at < REVOKED_RETRY_MS;
 
-    if (creds.machineToken === revokedToken) {
+    if (stillRevoked) {
       await waitForCreds(`${REVOKED_MESSAGE} Waiting for new credentials.`);
 
       continue;
@@ -90,8 +103,18 @@ async function superviseHeartbeats(deps: CliDeps, localUrl: string): Promise<voi
     waitingNotice = null;
     say(deps, `Connecting "${creds.environmentName}" to ${creds.server}.`);
 
-    const end = await runHeartbeats(deps, creds, localUrl);
+    const end = await runHeartbeats(deps, creds, DEFAULT_LOCAL_URL, () => sameCreds(deps, creds));
 
-    if (end.kind === "revoked") revokedToken = creds.machineToken;
+    revoked = end.kind === "revoked" ? { token: creds.machineToken, at: deps.now() } : null;
   }
+}
+
+function sameCreds(deps: CliDeps, creds: Creds): boolean {
+  const state = readCreds(deps);
+
+  return (
+    state.kind === "ok" &&
+    state.creds.machineToken === creds.machineToken &&
+    state.creds.server === creds.server
+  );
 }

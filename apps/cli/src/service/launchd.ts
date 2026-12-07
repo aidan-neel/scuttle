@@ -106,22 +106,23 @@ export function launchdManager(deps: CliDeps): ServiceManager {
         return {
           kind: "not-started",
           reason: execFailure(loaded),
+          notes: [],
           hint: `The agent is saved at ${path} and starts at your next login. To start it now, run \`launchctl bootstrap ${domain} "${path}"\` from a logged-in session.`,
         };
       }
 
-      await launchctl("kickstart", "-k", target);
+      await launchctl("kickstart", target);
 
       return { kind: "running", notes: [] };
     },
 
     async uninstall() {
-      if (!existsSync(path)) return false;
+      if (!existsSync(path)) return { kind: "not-installed" };
 
       await launchctl("bootout", target);
       removeFile(path);
 
-      return true;
+      return { kind: "removed", stopFailure: null };
     },
 
     async status(): Promise<ServiceState> {

@@ -123,7 +123,9 @@ wanted by `default.target`. Pairing also runs `loginctl enable-linger` so the se
 boot and keeps running after logout. When that needs privileges, `scuttle pair` prints the
 `sudo loginctl enable-linger <user>` command instead. When there is no systemd user manager, such
 as in a container, the unit is still written and pairing still succeeds. The launchd agent uses
-`RunAtLoad`, `KeepAlive`, and `ThrottleInterval=5`.
+`RunAtLoad`, `KeepAlive`, and `ThrottleInterval=5`. It runs in the `gui/<uid>` domain, so on macOS
+the service runs only while that user is logged in to the desktop. On a headless Mac, turn on
+automatic login.
 
 The service carries over `PATH`, `SCUTTLE_HOME` when set, and `SCUTTLE_CONNECT_URL` when the
 machine paired with a server other than `https://api.usescuttle.com`.
@@ -135,11 +137,15 @@ The service stays up through outages:
 - It waits in 5-second steps and compares the wall clock, so after sleep it heartbeats within
   5 seconds of waking instead of finishing the old wait.
 - A revoked token, or a missing pairing, makes it wait for new credentials instead of exiting, so
-  the supervisor does not restart it in a loop.
+  the supervisor does not restart it in a loop. It tries a revoked token again every 15 minutes,
+  and switches to new credentials as soon as `scuttle pair --force` saves them.
+- When port 4310 is taken, it retries the bind every 30 seconds and meanwhile reports whichever
+  server answers there.
 
 `scuttle service install|uninstall|status|restart` manages the service. `scuttle status` shows
 it next to the pairing, and `scuttle unpair` stops and removes it before deleting the credentials.
 
 `scuttle connect` runs the same heartbeat loop in the foreground, and `scuttle agent` runs it in
-the background until logout. Both probe `http://127.0.0.1:4310`, where `scuttle serve` listens;
-pass `--local-url` when `serve` runs on another port or address.
+the background until logout. Neither is needed while the service runs. Both probe
+`http://127.0.0.1:4310`; pass `--local-url` when `scuttle serve` runs on another port or address.
+While the service runs, it holds port 4310, so `scuttle serve` needs another `--port`.

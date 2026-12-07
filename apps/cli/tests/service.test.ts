@@ -41,6 +41,14 @@ describe("service spec", () => {
       env: { PATH: "/usr/bin" },
     });
   });
+
+  test("stores SCUTTLE_HOME as an absolute path so the service finds the same state", () => {
+    const h = linux({ env: { SCUTTLE_HOME: "state" }, cwd: "/work/project" });
+
+    expect(serviceSpec(h.deps, DEFAULT_SERVER).env).toEqual({
+      SCUTTLE_HOME: "/work/project/state",
+    });
+  });
 });
 
 describe("systemd user service", () => {
@@ -57,6 +65,7 @@ describe("systemd user service", () => {
     expect(unit).toContain("WorkingDirectory=/home/ada");
 
     for (const line of [
+      "Type=exec",
       "Restart=always",
       "RestartSec=3",
       "StartLimitIntervalSec=0",
@@ -85,11 +94,11 @@ describe("systemd user service", () => {
 
     expect(await runCli(["service", "install"], h.deps)).toBe(0);
     expect(h.execs).toEqual([
+      ["loginctl", "show-user", "ada", "--property=Linger", "--value"],
+      ["loginctl", "enable-linger", "ada"],
       ["systemctl", "--user", "daemon-reload"],
       ["systemctl", "--user", "enable", SYSTEMD_UNIT],
       ["systemctl", "--user", "restart", SYSTEMD_UNIT],
-      ["loginctl", "show-user", "ada", "--property=Linger", "--value"],
-      ["loginctl", "enable-linger", "ada"],
     ]);
 
     const path = join(h.home, ".config", "systemd", "user", "scuttle-connect.service");
@@ -128,7 +137,10 @@ describe("systemd user service", () => {
 
     expect(await runCli(["service", "install"], h.deps)).toBe(1);
     expect(existsSync(systemdUnitPath(h.deps))).toBe(true);
-    expect(h.execs).toEqual([["systemctl", "--user", "daemon-reload"]]);
+    expect(h.execs.filter((cmd) => cmd[0] === "systemctl")).toEqual([
+      ["systemctl", "--user", "daemon-reload"],
+    ]);
+    expect(h.out()).toContain("sudo loginctl enable-linger ada");
     expect(h.err()).toContain("Failed to connect to bus: No medium found");
     expect(h.err()).toContain(`systemctl --user enable --now ${SYSTEMD_UNIT}`);
   });
@@ -172,6 +184,19 @@ describe("systemd user service", () => {
     expect(await runCli(["service", "uninstall"], h.deps)).toBe(0);
     expect(h.out()).toContain("The background service is not installed.");
   });
+
+  test("uninstall warns when the unit could not be stopped", async () => {
+    const h = linux();
+
+    saveCreds(h);
+    await runCli(["service", "install"], h.deps);
+    h.setExec((cmd) => (cmd.includes("disable") ? failed("Failed to connect to bus") : ok()));
+
+    expect(await runCli(["service", "uninstall"], h.deps)).toBe(0);
+    expect(existsSync(systemdUnitPath(h.deps))).toBe(false);
+    expect(h.err()).toContain("It may still be running: Failed to connect to bus.");
+    expect(h.err()).toContain(`systemctl --user stop ${SYSTEMD_UNIT}`);
+  });
 });
 
 describe("launchd agent", () => {
@@ -210,7 +235,7 @@ describe("launchd agent", () => {
     expect(h.execs).toEqual([
       ["launchctl", "bootout", `gui/501/${LAUNCHD_LABEL}`],
       ["launchctl", "bootstrap", "gui/501", plist],
-      ["launchctl", "kickstart", "-k", `gui/501/${LAUNCHD_LABEL}`],
+      ["launchctl", "kickstart", `gui/501/${LAUNCHD_LABEL}`],
     ]);
     expect(existsSync(join(h.home, "Library", "Logs", "Scuttle"))).toBe(true);
     expect(readFileSync(plist, "utf8")).toContain("<string>/bin/scuttle</string>");

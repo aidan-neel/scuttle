@@ -1,3 +1,5 @@
+import { resolve } from "node:path";
+
 import { DEFAULT_CLOUD_URL } from "@scuttle/contracts";
 import { omitUndefined } from "@scuttle/shared/object";
 
@@ -28,7 +30,7 @@ export function serviceSpec(deps: CliDeps, creds: Creds): ServiceSpec {
     argv: [...deps.selfCommand, ...SERVICE_RUN_ARGS],
     env: omitUndefined({
       PATH: deps.env.PATH || undefined,
-      SCUTTLE_HOME: deps.env.SCUTTLE_HOME || undefined,
+      SCUTTLE_HOME: deps.env.SCUTTLE_HOME ? resolve(deps.cwd, deps.env.SCUTTLE_HOME) : undefined,
       SCUTTLE_CONNECT_URL: customServer,
     }),
     workingDirectory: deps.homeDir,

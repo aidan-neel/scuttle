@@ -8,7 +8,7 @@ export const WAKE_CHECK_MS = 5000;
 
 const RETRY_BASE_MS = 5000;
 
-export type HeartbeatEnd = { kind: "stopped" } | { kind: "revoked" };
+export type HeartbeatEnd = { kind: "stopped" } | { kind: "revoked" } | { kind: "changed" };
 
 export type WaitEnd = "elapsed" | "woke" | "aborted";
 
@@ -16,11 +16,14 @@ export async function runHeartbeats(
   deps: CliDeps,
   creds: Creds,
   localUrl: string,
+  isCurrent: () => boolean = () => true,
 ): Promise<HeartbeatEnd> {
   let failures = 0;
   let lastLocal: LocalServerState | null = null;
 
   while (!deps.signal.aborted) {
+    if (!isCurrent()) return { kind: "changed" };
+
     const localServer = await probeLocal(deps, localUrl);
     const beat = await heartbeat(deps, creds, { scuttleVersion: deps.version, localServer });
 

@@ -19,7 +19,11 @@ export type ServiceState =
 
 export type InstallOutcome =
   | { kind: "running"; notes: readonly string[] }
-  | { kind: "not-started"; reason: string; hint: string };
+  | { kind: "not-started"; reason: string; hint: string; notes: readonly string[] };
+
+export type UninstallOutcome =
+  | { kind: "not-installed" }
+  | { kind: "removed"; stopFailure: string | null };
 
 export type RestartOutcome =
   | { kind: "restarted" }
@@ -30,7 +34,7 @@ export interface ServiceManager {
   definitionPath: string;
   logs: string;
   install: (spec: ServiceSpec) => Promise<InstallOutcome>;
-  uninstall: () => Promise<boolean>;
+  uninstall: () => Promise<UninstallOutcome>;
   status: () => Promise<ServiceState>;
   restart: () => Promise<RestartOutcome>;
 }

@@ -2,7 +2,7 @@ import { type Creds, readCreds } from "../creds.ts";
 import { runDaemon } from "../daemon.ts";
 import { type CliDeps, say, warn } from "../deps.ts";
 import { serviceManager, serviceSpec } from "../service/manager.ts";
-import type { ServiceManager, ServiceState } from "../service/model.ts";
+import type { InstallOutcome, ServiceManager, ServiceState } from "../service/model.ts";
 
 const USAGE = "Usage: scuttle service <install|uninstall|status|restart|run>";
 
@@ -52,11 +52,8 @@ export async function installService(deps: CliDeps, creds: Creds): Promise<boole
 
 export async function removeService(deps: CliDeps): Promise<boolean> {
   const manager = serviceManager(deps);
-  const removed = manager !== null && (await manager.uninstall());
 
-  if (removed) say(deps, `✓ Removed the background service (${manager.definitionPath}).`);
-
-  return removed;
+  return manager !== null && remove(deps, manager);
 }
 
 export async function describeService(deps: CliDeps): Promise<string> {
@@ -79,20 +76,43 @@ function label(state: ServiceState): string {
 }
 
 async function install(deps: CliDeps, manager: ServiceManager, creds: Creds): Promise<boolean> {
-  const outcome = await manager.install(serviceSpec(deps, creds));
+  let outcome: InstallOutcome;
 
-  if (outcome.kind === "not-started") {
-    warn(deps, `Could not start the background service (${outcome.reason}).`);
-    warn(deps, outcome.hint);
+  try {
+    outcome = await manager.install(serviceSpec(deps, creds));
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : String(error);
+
+    warn(deps, `Could not write the background service (${reason}).`);
+    warn(deps, "Fix the problem, then run `scuttle service install`.");
 
     return false;
   }
 
-  say(deps, "✓ Background service running. This machine stays online across restarts and sleep.");
+  if (outcome.kind === "not-started") {
+    warn(deps, `Could not start the background service (${outcome.reason}).`);
+    warn(deps, outcome.hint);
+  } else {
+    say(deps, "✓ Background service running. This machine stays online across restarts and sleep.");
+  }
 
   for (const note of outcome.notes) say(deps, `  ${note}`);
 
-  say(deps, `  Logs: ${manager.logs}`);
+  if (outcome.kind === "running") say(deps, `  Logs: ${manager.logs}`);
+
+  return outcome.kind === "running";
+}
+
+async function remove(deps: CliDeps, manager: ServiceManager): Promise<boolean> {
+  const outcome = await manager.uninstall();
+
+  if (outcome.kind === "not-installed") return false;
+
+  say(deps, `✓ Removed the background service (${manager.definitionPath}).`);
+
+  if (outcome.stopFailure !== null) {
+    warn(deps, `  It may still be running: ${outcome.stopFailure}`);
+  }
 
   return true;
 }
@@ -110,11 +130,7 @@ async function installForSavedPairing(deps: CliDeps, manager: ServiceManager): P
 }
 
 async function uninstall(deps: CliDeps, manager: ServiceManager): Promise<number> {
-  if (await manager.uninstall()) {
-    say(deps, `✓ Removed the background service (${manager.definitionPath}).`);
-  } else {
-    say(deps, "The background service is not installed.");
-  }
+  if (!(await remove(deps, manager))) say(deps, "The background service is not installed.");
 
   return 0;
 }

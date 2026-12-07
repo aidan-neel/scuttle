@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { existsSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 
 import { runCli } from "../src/cli.ts";
 import { credsPath } from "../src/creds.ts";
@@ -68,6 +69,18 @@ describe("scuttle pair installs the always-on service", () => {
     expect(existsSync(credsPath(h.deps))).toBe(true);
     expect(h.err()).toContain("Could not start the background service");
     expect(h.err()).toContain("scuttle service run");
+  });
+
+  test("still succeeds when the service definition cannot be written", async () => {
+    const h = makeHarness(pairApi);
+
+    writeFileSync(join(h.home, ".config"), "not a directory");
+
+    expect(await runCli(["pair", "--server", "https://cloud.test"], h.deps)).toBe(0);
+    expect(existsSync(credsPath(h.deps))).toBe(true);
+    expect(h.err()).toContain("Could not write the background service");
+    expect(h.err()).toContain("`scuttle service install`");
+    expect(h.execs).toEqual([]);
   });
 
   test("tells Windows users to keep `scuttle service run` open", async () => {

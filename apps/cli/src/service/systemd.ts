@@ -28,7 +28,7 @@ export function renderSystemdUnit(spec: ServiceSpec): string {
     "StartLimitIntervalSec=0",
     "",
     "[Service]",
-    "Type=simple",
+    "Type=exec",
     `ExecStart=${spec.argv.map((arg) => quote(arg.replaceAll("$", () => "$$"))).join(" ")}`,
     `WorkingDirectory=${spec.workingDirectory.replaceAll("%", "%%")}`,
     ...environment,
@@ -55,9 +55,10 @@ export function systemdManager(deps: CliDeps): ServiceManager {
   const path = systemdUnitPath(deps);
   const systemctl = (...args: string[]) => deps.exec(["systemctl", "--user", ...args]);
 
-  const notStarted = (reason: string): InstallOutcome => ({
+  const notStarted = (reason: string, notes: readonly string[]): InstallOutcome => ({
     kind: "not-started",
     reason,
+    notes,
     hint: `The unit is saved at ${path}. Run \`systemctl --user enable --now ${SYSTEMD_UNIT}\` from a login session, or keep \`scuttle service run\` open in a terminal.`,
   });
 
@@ -68,23 +69,30 @@ export function systemdManager(deps: CliDeps): ServiceManager {
     async install(spec) {
       writeDefinition(path, renderSystemdUnit(spec));
 
+      const notes = await ensureLinger(deps);
+
       for (const args of [["daemon-reload"], ["enable", SYSTEMD_UNIT], ["restart", SYSTEMD_UNIT]]) {
         const result = await systemctl(...args);
 
-        if (result.code !== 0) return notStarted(execFailure(result));
+        if (result.code !== 0) return notStarted(execFailure(result), notes);
       }
 
-      return { kind: "running", notes: await ensureLinger(deps) };
+      return { kind: "running", notes };
     },
 
     async uninstall() {
-      if (!existsSync(path)) return false;
+      if (!existsSync(path)) return { kind: "not-installed" };
 
-      await systemctl("disable", "--now", SYSTEMD_UNIT);
+      const stopped = await systemctl("disable", "--now", SYSTEMD_UNIT);
+
       removeFile(path);
       await systemctl("daemon-reload");
 
-      return true;
+      if (stopped.code === 0) return { kind: "removed", stopFailure: null };
+
+      const stopHint = `Stop it with \`systemctl --user stop ${SYSTEMD_UNIT}\`.`;
+
+      return { kind: "removed", stopFailure: `${execFailure(stopped)}. ${stopHint}` };
     },
 
     async status(): Promise<ServiceState> {
