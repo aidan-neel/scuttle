@@ -78,7 +78,6 @@ export interface TurnLaunchOptions extends Pick<
   HarnessTurnInput,
   | "freshSessionPrompt"
   | "systemPromptAppend"
-  | "freshSystemPromptAppend"
   | "resolvedAttachments"
   | "mcpServer"
   | "externalMcpServers"

@@ -278,6 +278,9 @@ const resolveClaudeRuntime = (
   // Claude Code's /resume hides sdk-* entrypoints; an inherited one (claude-desktop, claude-vscode)
   // would list every Scuttle thread there.
   env.CLAUDE_CODE_ENTRYPOINT ??= "sdk-cli";
+  // An sdk-* entrypoint connects MCP servers in the background, so each resumed turn retracts and
+  // re-announces late tools as new messages that the prompt cache must write again. Wait like the CLI.
+  env.MCP_CONNECTION_NONBLOCKING ??= "false";
   // Never overwrite HOME so OS keychains keep working for login credentials.
   if (effectiveHomePath !== defaultHome || explicit.length > 0)
     env.CLAUDE_CONFIG_DIR = effectiveHomePath;

@@ -145,7 +145,6 @@ export const openAcpSession = async (
   let sessionId = input.providerSessionId;
   let turnPrompt = input.prompt;
   let sessionResult: unknown = null;
-  let fellBackToFresh = false;
   if (sessionId) {
     const resumeParams = {
       sessionId,
@@ -158,20 +157,16 @@ export const openAcpSession = async (
       .catch(() => rpc.request("session/load", resumeParams, 20_000).catch(() => null));
     if (sessionResult === null) {
       sessionId = undefined;
-      fellBackToFresh = true;
       turnPrompt = input.freshSessionPrompt ?? input.prompt;
     }
   }
   if (!sessionId) {
-    const append = fellBackToFresh
-      ? (input.freshSystemPromptAppend ?? input.systemPromptAppend)
-      : input.systemPromptAppend;
     sessionResult = await rpc.request(
       "session/new",
       {
         cwd: input.cwd,
         mcpServers,
-        ...antigravitySessionMeta(input.config.kind, append),
+        ...antigravitySessionMeta(input.config.kind, input.systemPromptAppend),
       },
       30_000,
     );

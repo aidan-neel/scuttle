@@ -70,17 +70,18 @@ export const sessionToolNames = (
  * The tools a session loads up front. Every other catalog tool stays callable by name and through
  * scuttle_tool_call, so harnesses that send every listed schema with each request stay lean.
  * Claude Code defers listed MCP tools unless `anthropic/alwaysLoad` opts them out.
+ * Sorted by name so the list, and the provider's cached prompt prefix, is the same on every turn.
  */
 export const listSessionTools = (
   catalog: ReadonlyArray<McpToolDefinition>,
   session: Pick<McpSessionContext, "agentId" | "delegationId">,
 ) => {
   const names = sessionToolNames(session);
+  const listed = [...catalog.filter((tool) => names.has(tool.name)), ...DISCOVERY_TOOLS];
 
-  return [...catalog.filter((tool) => names.has(tool.name)), ...DISCOVERY_TOOLS].map((tool) => ({
-    ...tool,
-    _meta: { "anthropic/alwaysLoad": true },
-  }));
+  return listed
+    .toSorted((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
+    .map((tool) => ({ ...tool, _meta: { "anthropic/alwaysLoad": true } }));
 };
 
 const ToolSearchArgs = Schema.Struct({

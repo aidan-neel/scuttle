@@ -117,7 +117,6 @@ export interface HarnessTurnInput {
   readonly prompt: string;
   readonly freshSessionPrompt?: string | undefined;
   readonly systemPromptAppend?: string | undefined;
-  readonly freshSystemPromptAppend?: string | undefined;
   readonly model: string;
   readonly effort?: EffortLevel | undefined;
   readonly runtimeMode: RuntimeMode;

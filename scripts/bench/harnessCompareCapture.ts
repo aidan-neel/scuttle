@@ -1,0 +1,147 @@
+const UPSTREAM = "https://api.anthropic.com";
+
+/** Sizes and hashes of one Messages API request. Prompt text is never kept. */
+export interface CapturedRequest {
+  readonly model: string;
+  readonly systemBytes: number;
+  readonly toolsBytes: number;
+  readonly toolCount: number;
+  readonly systemHash: string;
+  readonly toolsHash: string;
+  readonly messageHashes: ReadonlyArray<string>;
+  /** Mid-conversation `system` messages the harness injects, such as tool-availability notices. */
+  readonly injectedSystemBytes: number;
+}
+
+export interface AnthropicCapture {
+  readonly url: string;
+  readonly requests: ReadonlyArray<CapturedRequest>;
+  readonly stop: () => void;
+}
+
+const stripCacheControl = (value: unknown): unknown => {
+  if (Array.isArray(value)) return value.map(stripCacheControl);
+  if (value === null || typeof value !== "object") return value;
+  return Object.fromEntries(
+    Object.entries(value)
+      .filter(([key]) => key !== "cache_control")
+      .map(([key, inner]) => [key, stripCacheControl(inner)]),
+  );
+};
+
+const hashOf = (value: unknown): string => Bun.hash(JSON.stringify(value ?? null)).toString(16);
+
+const bytesOf = (value: unknown): number =>
+  value === undefined ? 0 : Buffer.byteLength(JSON.stringify(value));
+
+const summarize = (raw: unknown): CapturedRequest | null => {
+  if (raw === null || typeof raw !== "object") return null;
+  const body = stripCacheControl(raw) as Record<string, unknown>;
+  const messages = Array.isArray(body.messages) ? body.messages : [];
+  const tools = Array.isArray(body.tools) ? body.tools : [];
+  const injected = messages.filter(
+    (message) =>
+      message !== null &&
+      typeof message === "object" &&
+      "role" in message &&
+      message.role === "system",
+  );
+
+  return {
+    model: typeof body.model === "string" ? body.model : "unknown",
+    systemBytes: bytesOf(body.system),
+    toolsBytes: bytesOf(body.tools),
+    toolCount: tools.length,
+    systemHash: hashOf(body.system),
+    toolsHash: hashOf(body.tools),
+    messageHashes: messages.map(hashOf),
+    injectedSystemBytes: bytesOf(injected),
+  };
+};
+
+/**
+ * A pass-through proxy for `ANTHROPIC_BASE_URL` that records what each request sends, so a run
+ * can show which prefix bytes changed between turns. It adds one local hop to every call.
+ */
+export const startAnthropicCapture = (): AnthropicCapture => {
+  const requests: CapturedRequest[] = [];
+  const server = Bun.serve({
+    port: 0,
+    hostname: "127.0.0.1",
+    idleTimeout: 255,
+    async fetch(req) {
+      const url = new URL(req.url);
+      const body = await req.arrayBuffer();
+      if (url.pathname.endsWith("/v1/messages")) {
+        try {
+          const summary = summarize(JSON.parse(new TextDecoder().decode(body)));
+          if (summary) requests.push(summary);
+        } catch {
+          // Non-JSON bodies still pass through; they just are not measured.
+        }
+      }
+      const headers = new Headers(req.headers);
+      headers.delete("host");
+      headers.delete("accept-encoding");
+      const upstream = await fetch(`${UPSTREAM}${url.pathname}${url.search}`, {
+        method: req.method,
+        headers,
+        ...(body.byteLength > 0 ? { body } : {}),
+      });
+      const responseHeaders = new Headers(upstream.headers);
+      responseHeaders.delete("content-encoding");
+      responseHeaders.delete("content-length");
+      return new Response(upstream.body, { status: upstream.status, headers: responseHeaders });
+    },
+  });
+
+  return { url: `http://127.0.0.1:${server.port}`, requests, stop: () => server.stop(true) };
+};
+
+export interface TurnPrefixStats {
+  readonly requests: number;
+  readonly systemBytes: number;
+  readonly toolsBytes: number;
+  readonly toolCount: number;
+  /** System prompt and tool schemas match the session's first request byte for byte. */
+  readonly prefixStable: boolean;
+  /** Messages the first request of this turn shares, in order, with the last one of the turn before. */
+  readonly historyKept: number;
+  readonly historyBefore: number;
+  readonly injectedSystemBytes: number;
+}
+
+export const turnPrefixStats = (
+  all: ReadonlyArray<CapturedRequest>,
+  from: number,
+  to: number,
+  model: string,
+  sessionStart: number,
+  previousTurnEnd: number,
+): TurnPrefixStats | null => {
+  // Side calls (titles, quota probes) carry no tools; only the agent loop does.
+  const isMain = (request: CapturedRequest) => request.model === model && request.toolCount > 0;
+  const turn = all.slice(from, to).filter(isMain);
+  const first = turn[0];
+  const sessionFirst = all.slice(sessionStart).find(isMain);
+  if (first === undefined || sessionFirst === undefined) return null;
+  const previous = all.slice(sessionStart, previousTurnEnd).filter(isMain).at(-1);
+  const before = previous?.messageHashes ?? [];
+  let kept = 0;
+  while (kept < before.length && before[kept] === first.messageHashes[kept]) kept += 1;
+
+  return {
+    requests: turn.length,
+    systemBytes: first.systemBytes,
+    toolsBytes: first.toolsBytes,
+    toolCount: first.toolCount,
+    prefixStable: turn.every(
+      (request) =>
+        request.systemHash === sessionFirst.systemHash &&
+        request.toolsHash === sessionFirst.toolsHash,
+    ),
+    historyKept: kept,
+    historyBefore: before.length,
+    injectedSystemBytes: Math.max(...turn.map((request) => request.injectedSystemBytes)),
+  };
+};
