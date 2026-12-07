@@ -1,9 +1,9 @@
 import * as Schema from "effect/Schema";
-import { OsPlatform } from "./cloud.ts";
+import { AccountHash, OsPlatform } from "./cloud.ts";
 
 /**
- * The whole anonymous telemetry contract. Decode with `strictParseOptions` so a field outside
- * this list (a prompt, a path, an email, a user id) fails the request instead of being dropped.
+ * The whole telemetry contract. Decode with `strictParseOptions` so a field outside this list
+ * (a prompt, a path, an email, a raw user id) fails the request instead of being dropped.
  */
 export const TELEMETRY_MAX_EVENTS = 100;
 
@@ -60,6 +60,7 @@ const common = {
   osPlatform: OsPlatform,
   isDesktop: Schema.Boolean,
   timestamp: Timestamp,
+  accountHash: Schema.optionalKey(AccountHash),
 };
 
 export const TurnCompletedEvent = Schema.Struct({

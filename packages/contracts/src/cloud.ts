@@ -1,3 +1,4 @@
+import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
 export const DEFAULT_CLOUD_URL = "https://api.usescuttle.com";
@@ -35,17 +36,61 @@ export type CloudUserId = typeof CloudUserId.Type;
 export const EnvironmentId = Bounded(64).pipe(Schema.brand("EnvironmentId"));
 export type EnvironmentId = typeof EnvironmentId.Type;
 
+export const AccountEmail = Schema.String.check(
+  Schema.isMaxLength(254),
+  Schema.isPattern(/^[^\s@]+@[^\s@]+\.[^\s@]+$/),
+);
+export type AccountEmail = typeof AccountEmail.Type;
+
+/** Emails are stored and compared in this form, so `A@x.com` and `a@x.com ` are one account. */
+export const normalizeEmail = (email: string): string => email.trim().toLowerCase();
+
+export const PASSWORD_MIN_LENGTH = 8;
+
+export const PASSWORD_MAX_LENGTH = 128;
+
+export const AccountPassword = Schema.String.check(
+  Schema.isBetweenLength(PASSWORD_MIN_LENGTH, PASSWORD_MAX_LENGTH),
+);
+
+export const CloudAuthProvider = Schema.Literals(["github", "email"]);
+export type CloudAuthProvider = typeof CloudAuthProvider.Type;
+
+/** `provider` and `email` default for users saved before email sign-in existed. */
 export const CloudUser = Schema.Struct({
   id: CloudUserId,
   login: Bounded(100),
   name: Schema.NullOr(Schema.String.check(Schema.isMaxLength(200))),
   avatarUrl: Schema.NullOr(Schema.String.check(Schema.isMaxLength(500))),
   createdAt: Timestamp,
+  provider: CloudAuthProvider.pipe(Schema.withDecodingDefaultKey(Effect.succeed("github"))),
+  email: Schema.NullOr(AccountEmail).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 });
 export type CloudUser = typeof CloudUser.Type;
 
-export const AuthMeResponse = Schema.Struct({ user: CloudUser });
+/** HMAC-SHA256 of the account id under a key only Scuttle Cloud holds; the only account id telemetry carries. */
+export const AccountHash = Schema.String.check(Schema.isPattern(/^[0-9a-f]{64}$/));
+export type AccountHash = typeof AccountHash.Type;
+
+export const AuthMeResponse = Schema.Struct({ user: CloudUser, accountHash: AccountHash });
 export type AuthMeResponse = typeof AuthMeResponse.Type;
+
+export const PasswordSignUpRequest = Schema.Struct({
+  email: AccountEmail,
+  password: AccountPassword,
+  name: Schema.optionalKey(Bounded(100)),
+});
+export type PasswordSignUpRequest = typeof PasswordSignUpRequest.Type;
+
+/** Any length up to the cap: a too-short guess must fail like any wrong password. */
+export const PasswordSignInRequest = Schema.Struct({
+  email: AccountEmail,
+  password: Schema.String.check(Schema.isBetweenLength(1, PASSWORD_MAX_LENGTH)),
+});
+export type PasswordSignInRequest = typeof PasswordSignInRequest.Type;
+
+export const PasswordAuthResponse = Schema.Struct({ sessionToken: Secret, user: CloudUser });
+export type PasswordAuthResponse = typeof PasswordAuthResponse.Type;
 
 export const DeviceStartResponse = Schema.Struct({
   deviceCode: Secret,
