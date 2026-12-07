@@ -4,8 +4,18 @@ name: Release macOS
 # GitHub Release. Stable releases build the stable channel. Prereleases build the canary
 # channel, a separate app whose feed is never served from releases/latest, because Electrobun
 # offers any build with a different hash as an update, even an older one. Runs when a release is published, when Cut Release calls it for a
-# draft, or by hand to rebuild a release.
+# draft, or by hand to rebuild a release. Pull requests that touch the packaging build and verify
+# the disk image without uploading anything.
 on:
+  pull_request:
+    paths:
+      - .github/workflows/release-macos.yml
+      - .bun-version
+      - bun.lock
+      - apps/desktop/**
+      - scripts/compile-desktop*.ts
+      - scripts/desktop-*.ts
+      - scripts/e2e/desktopBundle.ts
   release:
     types:
       - published
@@ -36,12 +46,13 @@ permissions:
   contents: read
 
 concurrency:
-  group: release-macos-${{ inputs.tag || github.event.release.tag_name }}
-  cancel-in-progress: false
+  group: release-macos-${{ inputs.tag || github.event.release.tag_name || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   resolve:
     name: Check release
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     # Draft releases are visible only with write access.
@@ -89,12 +100,13 @@ jobs:
   build:
     name: Build macOS arm64
     needs: resolve
+    if: ${{ !cancelled() && (needs.resolve.result == 'success' || github.event_name == 'pull_request') }}
     runs-on: macos-26
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ needs.resolve.outputs.ref }}
+          ref: ${{ needs.resolve.outputs.ref || github.sha }}
           persist-credentials: false
 
       - uses: oven-sh/setup-bun@v2
@@ -104,15 +116,28 @@ jobs:
       - name: Install dependencies
         run: bun install --frozen-lockfile
 
-      # Signing and notarization turn on only when these secrets exist; see README "Releasing".
+      # Developer ID signing and notarization turn on only when these secrets exist, and never for
+      # pull requests; otherwise the build signs ad hoc. See README "Releasing".
       - name: Build app
         env:
           CHANNEL: ${{ needs.resolve.outputs.prerelease == 'true' && 'canary' || 'stable' }}
-          ELECTROBUN_DEVELOPER_ID: ${{ secrets.ELECTROBUN_DEVELOPER_ID }}
-          ELECTROBUN_APPLEID: ${{ secrets.ELECTROBUN_APPLEID }}
-          ELECTROBUN_APPLEIDPASS: ${{ secrets.ELECTROBUN_APPLEIDPASS }}
-          ELECTROBUN_TEAMID: ${{ secrets.ELECTROBUN_TEAMID }}
+          ELECTROBUN_DEVELOPER_ID: ${{ github.event_name != 'pull_request' && secrets.ELECTROBUN_DEVELOPER_ID || '' }}
+          ELECTROBUN_APPLEID: ${{ github.event_name != 'pull_request' && secrets.ELECTROBUN_APPLEID || '' }}
+          ELECTROBUN_APPLEIDPASS: ${{ github.event_name != 'pull_request' && secrets.ELECTROBUN_APPLEIDPASS || '' }}
+          ELECTROBUN_TEAMID: ${{ github.event_name != 'pull_request' && secrets.ELECTROBUN_TEAMID || '' }}
         run: bun run build:desktop -- "--env=${CHANNEL}"
+
+      # Mounts the DMG and checks both apps, their signatures and entitlements, the update feed
+      # checksum, and a boot of the bundled server, before anything reaches the release.
+      - name: Verify disk image
+        env:
+          NOTARIZED: ${{ github.event_name != 'pull_request' && secrets.ELECTROBUN_DEVELOPER_ID != '' && secrets.ELECTROBUN_APPLEID != '' && secrets.ELECTROBUN_APPLEIDPASS != '' && secrets.ELECTROBUN_TEAMID != '' }}
+        run: |
+          if [ "${NOTARIZED}" = "true" ]; then
+            bun scripts/desktop-verify-macos.ts --require-notarized
+          else
+            bun scripts/desktop-verify-macos.ts
+          fi
 
       - uses: actions/upload-artifact@v7
         with:

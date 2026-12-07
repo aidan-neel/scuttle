@@ -6,6 +6,7 @@ import {
   type DesktopChannelMeta,
   type DesktopCompileEnv,
 } from "./desktop-compile-args.ts";
+import { macSigningEnv } from "./desktop-macos.ts";
 import {
   buildWebInto,
   bundleDesktopMainEntry,
@@ -209,7 +210,11 @@ const buildNativeBundle = (meta: DesktopChannelMeta): Promise<BuiltDesktopBundle
     log(`Compiling ${meta.displayName} (${meta.env}) via Electrobun...`);
     await runChecked(["bun", "run", "build", `--env=${meta.env}`], {
       cwd: DESKTOP_DIR,
-      env: { ...process.env, SCUTTLE_DESKTOP_PAYLOAD_DIR: payloadDir },
+      env: {
+        ...process.env,
+        ...macSigningEnv(process.platform, process.env),
+        SCUTTLE_DESKTOP_PAYLOAD_DIR: payloadDir,
+      },
     });
     return {
       bundleDir: findBuiltBundleDir(buildRootDir, meta.env, platform, "Scuttle"),
