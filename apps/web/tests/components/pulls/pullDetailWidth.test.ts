@@ -4,36 +4,59 @@ import {
   keyResizeSidebarWidth,
   parseStoredSidebarWidth,
 } from "../../../src/components/preview/sidebarModel.ts";
-import { PULL_DETAIL, pullDetailBounds } from "../../../src/components/pulls/pullDetailWidth.ts";
+import {
+  PULL_DETAIL,
+  parsePullDetailWidth,
+  pullDetailBounds,
+} from "../../../src/components/pulls/pullDetailWidth.ts";
 
 describe("pull request detail width", () => {
-  test("defaults to 400px between a 320px min and a 720px max", () => {
-    expect(PULL_DETAIL).toMatchObject({ min: 320, max: 720, initial: 400 });
-    expect(parseStoredSidebarWidth(null, PULL_DETAIL)).toBe(400);
-    expect(parseStoredSidebarWidth("not a width", PULL_DETAIL)).toBe(400);
+  test("defaults to 600px between a 420px min and a 1040px max", () => {
+    expect(PULL_DETAIL).toMatchObject({ min: 420, max: 1040, initial: 600 });
+    expect(parsePullDetailWidth(null, null)).toBe(600);
+    expect(parsePullDetailWidth("not a width", null)).toBe(600);
   });
 
   test("clamps a stored width to the pull request bounds", () => {
-    expect(parseStoredSidebarWidth("200", PULL_DETAIL)).toBe(320);
-    expect(parseStoredSidebarWidth("1200", PULL_DETAIL)).toBe(720);
-    expect(parseStoredSidebarWidth("455.6", PULL_DETAIL)).toBe(456);
+    expect(parsePullDetailWidth("200", null)).toBe(420);
+    expect(parsePullDetailWidth("1600", null)).toBe(1040);
+    expect(parsePullDetailWidth("455.6", null)).toBe(456);
   });
 
-  test("caps the max at 60% of the row so the list keeps room", () => {
-    expect(pullDetailBounds(null).max).toBe(720);
-    expect(pullDetailBounds(1600).max).toBe(720);
-    expect(pullDetailBounds(900).max).toBe(540);
-    expect(pullDetailBounds(400).max).toBe(320);
+  test("moves a returning user off the old 400px default to the new one", () => {
+    expect(parsePullDetailWidth(null, "400")).toBe(600);
+    expect(parsePullDetailWidth(null, "320")).toBe(600);
+    expect(parsePullDetailWidth(null, "garbage")).toBe(600);
+  });
+
+  test("keeps an old width that was already wider than the new default", () => {
+    expect(parsePullDetailWidth(null, "720")).toBe(720);
+  });
+
+  test("prefers the current stored width over the old one", () => {
+    expect(parsePullDetailWidth("480", "720")).toBe(480);
+  });
+
+  test("caps the max at 72% of the row and leaves the list at least 360px", () => {
+    expect(pullDetailBounds(null).max).toBe(1040);
+    expect(pullDetailBounds(1800).max).toBe(1040);
+    expect(pullDetailBounds(1150).max).toBe(790);
+    expect(pullDetailBounds(1000).max).toBe(640);
+    expect(pullDetailBounds(600).max).toBe(420);
+  });
+
+  test("shows a stored width no wider than the row allows", () => {
+    expect(parseStoredSidebarWidth("1000", pullDetailBounds(1000))).toBe(640);
   });
 
   test("drags and nudges within the row-capped bounds", () => {
-    const bounds = pullDetailBounds(900);
+    const bounds = pullDetailBounds(1000);
 
-    expect(dragSidebarWidth(400, 1000, 900, bounds)).toBe(500);
-    expect(dragSidebarWidth(400, 1000, 100, bounds)).toBe(540);
-    expect(dragSidebarWidth(400, 1000, 1400, bounds)).toBe(320);
-    expect(keyResizeSidebarWidth(400, "ArrowLeft", bounds)).toBe(416);
-    expect(keyResizeSidebarWidth(400, "End", bounds)).toBe(540);
-    expect(keyResizeSidebarWidth(400, "Home", bounds)).toBe(320);
+    expect(dragSidebarWidth(600, 1000, 960, bounds)).toBe(640);
+    expect(dragSidebarWidth(600, 1000, 980, bounds)).toBe(620);
+    expect(dragSidebarWidth(600, 1000, 1400, bounds)).toBe(420);
+    expect(keyResizeSidebarWidth(600, "ArrowLeft", bounds)).toBe(616);
+    expect(keyResizeSidebarWidth(600, "End", bounds)).toBe(640);
+    expect(keyResizeSidebarWidth(600, "Home", bounds)).toBe(420);
   });
 });

@@ -18,13 +18,22 @@ export interface PullRequestGroup {
   readonly entries: ReadonlyArray<PullRequestEntry>;
 }
 
-const GROUP_ORDER: ReadonlyArray<{ readonly id: PullRequestGroupId; readonly label: string }> = [
-  { id: "ready", label: "Ready to merge" },
-  { id: "running", label: "Checks running" },
-  { id: "fixes", label: "Needs fixes" },
-  { id: "review", label: "Waiting on review" },
-  { id: "unknown", label: "Open" },
-  { id: "drafts", label: "Drafts" },
+export const PULL_REQUEST_GROUP_LABEL: Record<PullRequestGroupId, string> = {
+  ready: "Ready to merge",
+  running: "Checks running",
+  fixes: "Needs fixes",
+  review: "Waiting on review",
+  unknown: "Open",
+  drafts: "Drafts",
+};
+
+const GROUP_ORDER: ReadonlyArray<PullRequestGroupId> = [
+  "ready",
+  "running",
+  "fixes",
+  "review",
+  "unknown",
+  "drafts",
 ];
 
 export const pullRequestKey = (projectId: ProjectId, number: number): string =>
@@ -58,10 +67,10 @@ export const groupPullRequests = (
     buckets.set(id, bucket);
   }
 
-  return GROUP_ORDER.flatMap(({ id, label }) => {
+  return GROUP_ORDER.flatMap((id) => {
     const bucket = buckets.get(id);
     if (bucket === undefined) return [];
-    return [{ id, label, entries: bucket.toSorted(newestFirst) }];
+    return [{ id, label: PULL_REQUEST_GROUP_LABEL[id], entries: bucket.toSorted(newestFirst) }];
   });
 };
 

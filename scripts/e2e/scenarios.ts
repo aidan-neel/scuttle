@@ -28,6 +28,7 @@ import { NARROW_SIDEBAR_SCENARIOS } from "./scenariosNarrowSidebar.ts";
 import { PANEL_LAYOUT_SCENARIOS } from "./scenariosPanelLayout.ts";
 import { PANEL_SCENARIOS } from "./scenariosPanels.ts";
 import { PR_WATCH_SCENARIOS } from "./scenariosPrWatch.ts";
+import { PULLS_SIDEBAR_SCENARIOS } from "./scenariosPullsSidebar.ts";
 import { RENAME_SCENARIOS } from "./scenariosRename.ts";
 import { RUN_STATE_SCENARIOS } from "./scenariosRunState.ts";
 import { SEARCH_JUMP_SCENARIOS } from "./scenariosSearchJump.ts";
@@ -99,6 +100,7 @@ export const SCENARIOS: ReadonlyArray<Scenario> = [
   ...BOT_POLISH_SCENARIOS,
   ...LEAD_FACE_SCENARIOS,
   ...AUTH_GATE_SCENARIOS,
+  ...PULLS_SIDEBAR_SCENARIOS,
 ].toSorted((a, b) => a.id - b.id);
 
 if (import.meta.main) {

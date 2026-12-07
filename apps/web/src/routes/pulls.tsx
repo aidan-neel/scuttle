@@ -1,6 +1,7 @@
 import { Menu } from "@base-ui/react/menu";
 import { ChevronDown as ChevronDownIcon, Refresh as RefreshIcon } from "@mynaui/icons-react";
 import { createFileRoute } from "@tanstack/react-router";
+import { AnimatePresence } from "motion/react";
 import { useRef, useState } from "react";
 import { PullDetailPane } from "@/components/pulls/PullDetailPane.tsx";
 import { PullRequestDetail } from "@/components/pulls/PullRequestDetail.tsx";
@@ -181,27 +182,31 @@ function PullRequestsPage() {
           </div>
         )}
 
-        {selected !== undefined && (
-          <PullDetailPane
-            split={split}
-            width={detailWidth.width}
-            bounds={pullDetailBounds(panesWidth)}
-            onResize={detailWidth.resize}
-            onResizeEnd={detailWidth.commit}
-            onReset={detailWidth.reset}
-            onClose={closeDetail}
-          >
-            <PullRequestDetail
-              entry={selected}
-              thread={findOriginThread(threads, selected)}
-              watch={findWatch(watches, selected)}
-              watchThread={threads.find(
-                (thread) => thread.id === findWatch(watches, selected)?.threadId,
-              )}
-              showBack={!split}
-            />
-          </PullDetailPane>
-        )}
+        <AnimatePresence initial={false}>
+          {selected !== undefined && (
+            <PullDetailPane
+              key={split ? "split" : "stacked"}
+              split={split}
+              width={detailWidth.width}
+              bounds={pullDetailBounds(panesWidth)}
+              contentKey={selected.key}
+              onResize={detailWidth.resize}
+              onResizeEnd={detailWidth.commit}
+              onReset={detailWidth.reset}
+              onClose={closeDetail}
+            >
+              <PullRequestDetail
+                entry={selected}
+                thread={findOriginThread(threads, selected)}
+                watch={findWatch(watches, selected)}
+                watchThread={threads.find(
+                  (thread) => thread.id === findWatch(watches, selected)?.threadId,
+                )}
+                showBack={!split}
+              />
+            </PullDetailPane>
+          )}
+        </AnimatePresence>
       </div>
     </section>
   );
