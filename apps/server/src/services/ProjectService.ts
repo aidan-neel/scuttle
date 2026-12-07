@@ -23,6 +23,7 @@ import { expandHome } from "../providers/catalog.ts";
 import { listProjectIssueAttachmentIds, listThreadAttachmentIds } from "./attachmentReferences.ts";
 import { pruneAttachments } from "./AttachmentService.ts";
 import { environmentResolver } from "./environment/EnvironmentDirectory.ts";
+import { isLocalDirectory } from "./environment/localFolder.ts";
 import { readEnvironmentBinding } from "./environment/environmentRows.ts";
 import * as EventBus from "./EventBus.ts";
 import * as GitService from "./GitService.ts";
@@ -72,6 +73,9 @@ const rowToProject = (row: ProjectRow): Project => ({
     threadCode: row.thread_code || undefined,
     environment: readEnvironmentBinding(row) ?? undefined,
   }),
+  ...(row.environment_id === null && !isLocalDirectory(row.path)
+    ? { folderMissing: true as const }
+    : {}),
 });
 
 const decodeWorkspacePath = Schema.decodeUnknownEffect(WorkspacePath);

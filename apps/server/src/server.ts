@@ -7,6 +7,8 @@ import type { CloudFetch } from "./cloud/cloudClient.ts";
 import * as CloudStateStore from "./cloud/cloudStateStore.ts";
 import * as CloudSyncService from "./cloud/CloudSyncService.ts";
 import * as EnvironmentDirectory from "./services/environment/EnvironmentDirectory.ts";
+import { machineCredsPath } from "./cloud/machineCreds.ts";
+import * as MachineHeartbeat from "./cloud/MachineHeartbeat.ts";
 import * as TelemetryService from "./cloud/TelemetryService.ts";
 import * as ServerConfig from "./config.ts";
 import { isAllowedLocalOrigin, maybeCompressJsonResponse, withCors } from "./httpResponse.ts";
@@ -78,6 +80,7 @@ export const makeAppLayer = (
     readonly updateOptions?: UpdateService.UpdateServiceOptions;
     readonly enableTelemetry?: boolean;
     readonly cloudFetch?: CloudFetch;
+    readonly machineHeartbeatCredsPath?: string | null;
   },
 ) => {
   const resolvedConfig = ServerConfig.defaultServerConfig(overrides);
@@ -94,9 +97,14 @@ export const makeAppLayer = (
     Layer.provide(sqliteLayer),
     Layer.provide(eventBusLayer),
   );
+  const machineHeartbeatLayer = MachineHeartbeat.layer({
+    credsPath: platformOptions?.machineHeartbeatCredsPath ?? null,
+    fetch: platformOptions?.cloudFetch,
+  }).pipe(Layer.provide(configLayer));
   const healthLayer = HealthService.layer.pipe(
     Layer.provide(sqliteLayer),
     Layer.provide(configLayer),
+    Layer.provide(machineHeartbeatLayer),
   );
   const attachmentLayer = AttachmentService.layer.pipe(
     Layer.provide(configLayer),
@@ -239,6 +247,7 @@ export const makeAppLayer = (
     gitLayer,
     checkpointLayer,
     modelPerformanceLayer,
+    machineHeartbeatLayer,
     healthLayer,
     attachmentLayer,
     attachmentSweepLayer,
@@ -329,6 +338,7 @@ export const startScuttleServer = async (
       enableGithubIssueSync: process.env.SCUTTLE_GITHUB_ISSUE_SYNC !== "off",
       enableTaskScheduler: true,
       enableTelemetry: true,
+      machineHeartbeatCredsPath: machineCredsPath(process.env),
       updateOptions: {
         onWebDistUpdated: (nextDir) => {
           const rebuilt = buildStaticAssetCache(nextDir);

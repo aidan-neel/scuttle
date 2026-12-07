@@ -147,6 +147,18 @@ describe("scuttle status shows the service", () => {
     expect(await runCli(["status"], h.deps)).toBe(0);
     expect(h.out()).toContain("Service:      running\n");
     expect(h.out()).toContain("Status:       Online");
+    expect(h.err()).not.toContain("Nothing keeps this machine online");
+  });
+
+  test("warns that nothing keeps the machine online when the service is not running", async () => {
+    const h = makeHarness(pairApi);
+
+    saveCreds(h);
+
+    expect(await runCli(["status"], h.deps)).toBe(0);
+    expect(h.out()).toContain("Status:       Online");
+    expect(h.err()).toContain("Nothing keeps this machine online");
+    expect(h.err()).toContain("scuttle service install");
   });
 
   test("reports not installed without running systemctl", async () => {

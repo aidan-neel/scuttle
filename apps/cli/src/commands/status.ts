@@ -34,15 +34,23 @@ export async function statusCommand(
   }
 
   const { server } = creds;
+  const service = await describeService(deps);
   const beat = await heartbeat(deps, creds, { scuttleVersion: deps.version });
 
   say(deps, `Server:       ${server}`);
   say(deps, `Account:      ${creds.accountLogin}`);
   say(deps, `Environment:  ${creds.environmentName} (${creds.environmentId})`);
-  say(deps, `Service:      ${await describeService(deps)}`);
+  say(deps, `Service:      ${service.text}`);
 
   if (beat.kind === "ok") {
     say(deps, `Status:       ${beat.value.status === "online" ? "Online" : "Offline"}`);
+
+    if (!service.running) {
+      warn(
+        deps,
+        "Nothing keeps this machine online. It shows Offline about 90 seconds after this check. Run `scuttle service install`, or keep Scuttle open.",
+      );
+    }
 
     return 0;
   }

@@ -56,10 +56,14 @@ export async function removeService(deps: CliDeps): Promise<boolean> {
   return manager !== null && remove(deps, manager);
 }
 
-export async function describeService(deps: CliDeps): Promise<string> {
+export async function describeService(deps: CliDeps): Promise<{ text: string; running: boolean }> {
   const manager = serviceManager(deps);
 
-  return manager === null ? `not supported on ${deps.platform}` : label(await manager.status());
+  if (manager === null) return { text: `not supported on ${deps.platform}`, running: false };
+
+  const state = await manager.status();
+
+  return { text: label(state), running: state.kind === "running" };
 }
 
 function label(state: ServiceState): string {
