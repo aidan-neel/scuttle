@@ -16,7 +16,7 @@ import { composerShortcutRows } from "@/lib/composerShortcutList.ts";
 import { appMenuShortcutRows, globalShortcutRows } from "@/lib/globalShortcutList.ts";
 import { formatShortcut } from "@/lib/shortcutLabels.ts";
 import { cn } from "@/lib/utils";
-import { useWorkspace } from "@/lib/workspace.tsx";
+import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
 import { IS_MAC } from "@/speech/VoiceContext.tsx";
 import { ActiveTurnDispatchRow } from "./ActiveTurnDispatchRow.tsx";
 import { DictationShortcutGroup } from "./DictationShortcutGroup.tsx";
@@ -42,7 +42,9 @@ const ENTER_OPTIONS: ReadonlyArray<PickerOption<EnterBehavior>> = [
 ];
 
 function DefaultModelRow() {
-  const { providers, defaultModelSelection, setDefaultModelSelection } = useWorkspace();
+  const providers = useWorkspaceSelector((s) => s.providers);
+  const defaultModelSelection = useWorkspaceSelector((s) => s.defaultModelSelection);
+  const { setDefaultModelSelection } = useWorkspaceActions();
   return (
     <SettingsRow
       title="Default model"

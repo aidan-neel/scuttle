@@ -93,7 +93,7 @@ export const fetchAcpRegistryIconSvg = async (opts: {
         ...(registryUrl ? { registryUrl } : {}),
         fetchFn,
       });
-      const agent = index.agents.find((entry) => entry.id === agentId);
+      const agent = index.agentsById.get(agentId);
       if (!agent?.icon) return null;
       const response = await fetchFn(agent.icon, {
         signal: AbortSignal.timeout(ICON_FETCH_TIMEOUT_MS),

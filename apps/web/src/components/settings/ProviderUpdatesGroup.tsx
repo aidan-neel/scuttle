@@ -190,83 +190,79 @@ export function ProviderUpdatesGroup({
 }) {
   return (
     <SettingsGroup title="Providers">
-      <Skeleton
-        loading={loading && providers === null}
-        id="settings-provider-updates"
-        label="Checking provider versions"
-      >
-        {loading && providers === null ? (
+      {loading && providers === null ? (
+        <Skeleton loading id="settings-provider-updates" label="Checking provider versions">
           <ProviderUpdatesSkeleton />
-        ) : providers !== null && providers.length === 0 ? (
-          <div className="px-4 py-5 text-label text-fg-muted">No providers configured.</div>
-        ) : (
-          <div className="divide-y divide-line">
-            {providers?.map((entry) => {
-              const isChecking = checkingIds.has(entry.providerId);
-              const isUpdating = updatingIds.has(entry.providerId) || entry.status === "updating";
-              const version = versionLabel(entry);
-              const detail = detailLine(entry, messages[entry.providerId]);
+        </Skeleton>
+      ) : providers !== null && providers.length === 0 ? (
+        <div className="px-4 py-5 text-label text-fg-muted">No providers configured.</div>
+      ) : (
+        <div className="divide-y divide-line">
+          {providers?.map((entry) => {
+            const isChecking = checkingIds.has(entry.providerId);
+            const isUpdating = updatingIds.has(entry.providerId) || entry.status === "updating";
+            const version = versionLabel(entry);
+            const detail = detailLine(entry, messages[entry.providerId]);
 
-              return (
-                <div key={entry.providerId} className="flex items-center gap-3 px-4 py-3">
-                  <div className="flex size-7 shrink-0 items-center justify-center rounded-chip bg-fg/[0.06] shadow-[inset_0_0_0_1px_var(--color-edge)]">
-                    <ProviderMarkLogo
-                      kind={entry.providerKind}
-                      acpAgentId={entry.acpAgentId}
-                      name={entry.providerName}
-                      className="size-[1.1875rem]"
-                    />
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <div className="flex min-w-0 flex-wrap items-baseline gap-x-2">
-                      <span className="max-w-full truncate text-body font-medium text-fg">
-                        {entry.providerName}
+            return (
+              <div key={entry.providerId} className="flex items-center gap-3 px-4 py-3">
+                <div className="flex size-7 shrink-0 items-center justify-center rounded-chip bg-fg/[0.06] shadow-[inset_0_0_0_1px_var(--color-edge)]">
+                  <ProviderMarkLogo
+                    kind={entry.providerKind}
+                    acpAgentId={entry.acpAgentId}
+                    name={entry.providerName}
+                    className="size-[1.1875rem]"
+                  />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <div className="flex min-w-0 flex-wrap items-baseline gap-x-2">
+                    <span className="max-w-full truncate text-body font-medium text-fg">
+                      {entry.providerName}
+                    </span>
+                    {version !== null && (
+                      <span className="shrink-0 font-mono text-meta whitespace-nowrap text-fg-muted">
+                        {version}
                       </span>
-                      {version !== null && (
-                        <span className="shrink-0 font-mono text-meta whitespace-nowrap text-fg-muted">
-                          {version}
-                        </span>
-                      )}
-                    </div>
-                    {detail !== null && (
-                      <p
-                        className={cn(
-                          "mt-0.5 truncate text-label",
-                          detail.mono && "font-mono text-meta",
-                          detail.tone === "error"
-                            ? "text-danger"
-                            : detail.tone === "ok"
-                              ? "text-success"
-                              : "text-fg-muted",
-                        )}
-                      >
-                        {detail.text}
-                      </p>
                     )}
                   </div>
-                  <div className="flex shrink-0 items-center gap-1.5">
-                    <ProviderUpdateAction
-                      entry={entry}
-                      busy={isChecking || isUpdating}
-                      updating={isUpdating}
-                      onUpdate={() => onUpdateProvider(entry.providerId)}
-                    />
-                    <Button
-                      variant="ghost"
-                      size="icon-sm"
-                      aria-label={`Check ${entry.providerName} for updates`}
-                      disabled={isChecking || isUpdating}
-                      onClick={() => onCheckProvider(entry.providerId)}
+                  {detail !== null && (
+                    <p
+                      className={cn(
+                        "mt-0.5 truncate text-label",
+                        detail.mono && "font-mono text-meta",
+                        detail.tone === "error"
+                          ? "text-danger"
+                          : detail.tone === "ok"
+                            ? "text-success"
+                            : "text-fg-muted",
+                      )}
                     >
-                      <Icon icon={RefreshIcon} className={cn(isChecking && "animate-spin")} />
-                    </Button>
-                  </div>
+                      {detail.text}
+                    </p>
+                  )}
                 </div>
-              );
-            })}
-          </div>
-        )}
-      </Skeleton>
+                <div className="flex shrink-0 items-center gap-1.5">
+                  <ProviderUpdateAction
+                    entry={entry}
+                    busy={isChecking || isUpdating}
+                    updating={isUpdating}
+                    onUpdate={() => onUpdateProvider(entry.providerId)}
+                  />
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    aria-label={`Check ${entry.providerName} for updates`}
+                    disabled={isChecking || isUpdating}
+                    onClick={() => onCheckProvider(entry.providerId)}
+                  >
+                    <Icon icon={RefreshIcon} className={cn(isChecking && "animate-spin")} />
+                  </Button>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
     </SettingsGroup>
   );
 }

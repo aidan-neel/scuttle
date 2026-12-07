@@ -11,7 +11,7 @@ import { Identicon } from "@/components/ui/Identicon.tsx";
 import { Picker } from "@/components/ui/Picker.tsx";
 import { HorizontalSlidingIndicator } from "@/components/ui/SlidingTabIndicator.tsx";
 import { cn } from "@/lib/utils";
-import { useWorkspace } from "@/lib/workspace.tsx";
+import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
 import { ModelStackGate } from "./ModelStackGate.tsx";
 import { ModelSizesGroup, withAllModelSizes } from "./ModelSizesGroup.tsx";
 import { SettingsGroup } from "./primitives.tsx";
@@ -41,15 +41,12 @@ export function ModelStackSection({
   initialProjectId,
   initialAgentId,
 }: ModelStackSectionProps) {
-  const {
-    providers,
-    projects,
-    agents,
-    modelTiers,
-    defaultModelSelection,
-    updateModelTiers,
-    setModelStackEnabled,
-  } = useWorkspace();
+  const providers = useWorkspaceSelector((s) => s.providers);
+  const projects = useWorkspaceSelector((s) => s.projects);
+  const agents = useWorkspaceSelector((s) => s.agents);
+  const modelTiers = useWorkspaceSelector((s) => s.modelTiers);
+  const defaultModelSelection = useWorkspaceSelector((s) => s.defaultModelSelection);
+  const { updateModelTiers, setModelStackEnabled } = useWorkspaceActions();
 
   const [scopeKind, setScopeKind] = useState<StackScopeKind>(initialScope);
   const [selectedProjectId, setSelectedProjectId] = useState<string>(

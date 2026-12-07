@@ -1,24 +1,28 @@
 import { StarSolid as StarSolidIcon, Star as StarIcon } from "@mynaui/icons-react";
-import type { ProviderModel, ProviderSnapshot } from "@scuttle/contracts";
-import { useState } from "react";
+import type { ProviderSnapshot } from "@scuttle/contracts";
+import { useRef, useState } from "react";
+import { useListWindow } from "@/components/shell/useListWindow.ts";
 import { Button } from "@/components/ui/Button.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { HorizontalSlidingIndicator } from "@/components/ui/SlidingTabIndicator.tsx";
 import { Switch } from "@/components/ui/Switch.tsx";
 import { useDisabledModels } from "@/lib/disabledModels.ts";
 import { modelFavoriteKey, useFavoriteModels } from "@/lib/modelFavorites.ts";
+import { remToPx } from "@/lib/uiScale.ts";
 import { cn } from "@/lib/utils";
-import { useWorkspace } from "@/lib/workspace.tsx";
+import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
 import {
   ALL_UPSTREAMS,
-  filterModels,
-  modelDisplayName,
+  filterIndexedModels,
+  type IndexedCatalogModel,
+  indexModelCatalog,
   type UpstreamGroup,
-  upstreamGroups,
   upstreamLabel,
-  upstreamOf,
 } from "./modelCatalog.ts";
 import { SearchField } from "./primitives.tsx";
+
+const SINGLE_LINE_ROW_REM = 2.5;
+const TWO_LINE_ROW_REM = 3.5;
 
 function UpstreamPill({
   label,
@@ -93,7 +97,7 @@ function UpstreamPills({
 }
 
 function ModelRow({
-  model,
+  entry,
   showUpstream,
   enabled,
   canMakeDefault,
@@ -103,7 +107,7 @@ function ModelRow({
   onToggleFavorite,
   onMakeDefault,
 }: {
-  readonly model: ProviderModel;
+  readonly entry: IndexedCatalogModel;
   readonly showUpstream: boolean;
   readonly enabled: boolean;
   readonly canMakeDefault: boolean;
@@ -113,14 +117,20 @@ function ModelRow({
   readonly onToggleFavorite: () => void;
   readonly onMakeDefault: () => void;
 }) {
-  const name = modelDisplayName(model);
+  const { model, displayName, upstreamLabel: upstreamName } = entry;
 
   return (
-    <div className={cn("group flex items-center gap-2.5 px-4 py-2", !enabled && "opacity-50")}>
+    <div
+      className={cn(
+        "group flex items-center gap-2.5 border-b border-line px-4 last:border-b-0",
+        showUpstream ? "h-14" : "h-10",
+        !enabled && "opacity-50",
+      )}
+    >
       <div className="min-w-0 flex-1">
         <div className="flex min-h-6 items-center gap-2">
           <span className="truncate text-body text-fg" title={model.slug}>
-            {name}
+            {displayName}
           </span>
           {isDefault && enabled && (
             <span className="shrink-0 rounded-chip bg-primary/16 px-1.5 py-0.5 text-meta font-medium text-input">
@@ -128,16 +138,13 @@ function ModelRow({
             </span>
           )}
         </div>
-        {showUpstream && (
-          <div className="truncate text-meta text-fg-muted">
-            {upstreamLabel(upstreamOf(model.slug))}
-          </div>
-        )}
+        {showUpstream && <div className="truncate text-meta text-fg-muted">{upstreamName}</div>}
       </div>
       {canMakeDefault && !isDefault && (
         <Button
           variant="ghost"
           size="sm"
+          morphWidth={false}
           onClick={onMakeDefault}
           className="cursor-pointer opacity-0 transition-opacity duration-(--dur-hover) group-hover:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100"
         >
@@ -149,7 +156,7 @@ function ModelRow({
         size="icon-sm"
         disabled={!enabled}
         aria-pressed={starred}
-        aria-label={starred ? `Remove ${name} from favorites` : `Favorite ${name}`}
+        aria-label={starred ? `Remove ${displayName} from favorites` : `Favorite ${displayName}`}
         onClick={onToggleFavorite}
         className={starred ? "text-warning hover:text-warning" : "text-fg-faint"}
       >
@@ -157,7 +164,7 @@ function ModelRow({
       </Button>
       <Switch
         checked={enabled}
-        aria-label={enabled ? `Disable ${name}` : `Enable ${name}`}
+        aria-label={enabled ? `Disable ${displayName}` : `Enable ${displayName}`}
         onCheckedChange={onToggleEnabled}
       />
     </div>
@@ -165,24 +172,47 @@ function ModelRow({
 }
 
 export function ModelList({ provider }: { readonly provider: ProviderSnapshot }) {
-  const { defaultModelSelection, setDefaultModelSelection, reconcileDefaultModelSelection } =
-    useWorkspace();
+  const defaultModelSelection = useWorkspaceSelector((s) => s.defaultModelSelection);
+  const { setDefaultModelSelection, reconcileDefaultModelSelection } = useWorkspaceActions();
   const { isFavorite, toggle } = useFavoriteModels();
   const { isDisabled, setDisabled, setManyDisabled } = useDisabledModels();
   const [query, setQuery] = useState("");
   const [upstream, setUpstream] = useState<string>(ALL_UPSTREAMS);
-  const groups = upstreamGroups(provider.models);
+  const scrollRef = useRef<HTMLDivElement | null>(null);
+  const listRef = useRef<HTMLDivElement | null>(null);
+
+  const catalog = indexModelCatalog(provider.id, provider.models);
+  const { groups } = catalog;
   const activeUpstream = groups.some((group) => group.id === upstream) ? upstream : ALL_UPSTREAMS;
-  const visible = filterModels(provider.models, { query, upstream: activeUpstream });
+  const visible = filterIndexedModels(catalog.entries, { query, upstream: activeUpstream });
   const showUpstream = groups.length > 0 && activeUpstream === ALL_UPSTREAMS;
-  const visibleKeys = visible.map((model) => modelFavoriteKey(provider.id, model.slug));
-  const enabledVisibleCount = visibleKeys.filter((key) => !isDisabled(key)).length;
+
+  let enabledVisibleCount = 0;
+  for (let i = 0; i < visible.length; i += 1) {
+    if (!isDisabled(visible[i]!.key)) enabledVisibleCount += 1;
+  }
+
   const allVisibleDisabled = visible.length > 0 && enabledVisibleCount === 0;
   const providerReady = provider.enabled && provider.status === "ready";
   const currentDefaultKey = modelFavoriteKey(
     defaultModelSelection.providerId,
     defaultModelSelection.model,
   );
+
+  const rowStride = remToPx(showUpstream ? TWO_LINE_ROW_REM : SINGLE_LINE_ROW_REM);
+  const { startIndex, endIndex, paddingTop, paddingBottom } = useListWindow({
+    count: visible.length,
+    rowStride,
+    scrollRef,
+    listRef,
+    overscan: 6,
+    enabled: visible.length > 0,
+  });
+  const windowed = visible.slice(startIndex, endIndex);
+
+  const resetScroll = () => {
+    if (scrollRef.current !== null) scrollRef.current.scrollTop = 0;
+  };
 
   if (provider.models.length === 0) {
     return (
@@ -200,7 +230,10 @@ export function ModelList({ provider }: { readonly provider: ProviderSnapshot })
         <div className="flex items-center gap-2">
           <SearchField
             value={query}
-            onChange={setQuery}
+            onChange={(next) => {
+              setQuery(next);
+              resetScroll();
+            }}
             placeholder={`Search ${provider.models.length} models`}
             className="flex-1"
           />
@@ -210,8 +243,9 @@ export function ModelList({ provider }: { readonly provider: ProviderSnapshot })
               size="sm"
               onClick={() => {
                 const disableAll = !allVisibleDisabled;
-                setManyDisabled(visibleKeys, disableAll);
-                if (disableAll && visibleKeys.includes(currentDefaultKey)) {
+                const keys = visible.map((entry) => entry.key);
+                setManyDisabled(keys, disableAll);
+                if (disableAll && keys.includes(currentDefaultKey)) {
                   reconcileDefaultModelSelection();
                 }
               }}
@@ -231,49 +265,56 @@ export function ModelList({ provider }: { readonly provider: ProviderSnapshot })
             groups={groups}
             total={provider.models.length}
             active={activeUpstream}
-            onSelect={setUpstream}
+            onSelect={(next) => {
+              setUpstream(next);
+              resetScroll();
+            }}
           />
         )}
       </div>
-      <div className="scrollbar-none max-h-[27.5rem] divide-y divide-line overflow-y-auto overscroll-contain">
-        {visible.map((model) => {
-          const key = modelFavoriteKey(provider.id, model.slug);
-          const enabled = !isDisabled(key);
-          const isDefault =
-            defaultModelSelection.providerId === provider.id &&
-            defaultModelSelection.model === model.slug;
-          const effort = model.defaultEffort ?? model.efforts[0];
-          return (
-            <ModelRow
-              key={model.slug}
-              model={model}
-              showUpstream={showUpstream}
-              enabled={enabled}
-              canMakeDefault={enabled && providerReady}
-              starred={isFavorite(key)}
-              isDefault={isDefault}
-              onToggleEnabled={(nextEnabled) => {
-                setDisabled(key, !nextEnabled);
-                if (!nextEnabled && isDefault) {
-                  reconcileDefaultModelSelection();
-                }
-              }}
-              onToggleFavorite={() => toggle(key)}
-              onMakeDefault={() =>
-                setDefaultModelSelection({
-                  providerId: provider.id,
-                  providerKind: provider.kind,
-                  model: model.slug,
-                  ...(effort !== undefined ? { effort } : {}),
-                })
-              }
-            />
-          );
-        })}
-        {visible.length === 0 && (
+      <div
+        ref={scrollRef}
+        className="scrollbar-none max-h-[27.5rem] overflow-y-auto overscroll-contain"
+      >
+        {visible.length === 0 ? (
           <div className="px-4 py-5 text-label text-fg-muted">
             No models match “{query.trim()}”
             {activeUpstream === ALL_UPSTREAMS ? "" : ` in ${upstreamLabel(activeUpstream)}`}.
+          </div>
+        ) : (
+          <div ref={listRef} style={{ paddingTop, paddingBottom }}>
+            {windowed.map((entry) => {
+              const { model, key } = entry;
+              const enabled = !isDisabled(key);
+              const isDefault = key === currentDefaultKey;
+              const effort = model.defaultEffort ?? model.efforts[0];
+              return (
+                <ModelRow
+                  key={model.slug}
+                  entry={entry}
+                  showUpstream={showUpstream}
+                  enabled={enabled}
+                  canMakeDefault={enabled && providerReady}
+                  starred={isFavorite(key)}
+                  isDefault={isDefault}
+                  onToggleEnabled={(nextEnabled) => {
+                    setDisabled(key, !nextEnabled);
+                    if (!nextEnabled && isDefault) {
+                      reconcileDefaultModelSelection();
+                    }
+                  }}
+                  onToggleFavorite={() => toggle(key)}
+                  onMakeDefault={() =>
+                    setDefaultModelSelection({
+                      providerId: provider.id,
+                      providerKind: provider.kind,
+                      model: model.slug,
+                      ...(effort !== undefined ? { effort } : {}),
+                    })
+                  }
+                />
+              );
+            })}
           </div>
         )}
       </div>

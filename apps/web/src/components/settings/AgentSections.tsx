@@ -11,14 +11,17 @@ import { Identicon } from "@/components/ui/Identicon.tsx";
 import { formatRelativeAge } from "@/lib/format.ts";
 import { removalNeighbors, useRemovalFocus } from "@/lib/removalFocus.ts";
 import { useSlowLoading } from "@/lib/useSlowLoading.ts";
-import { useWorkspace } from "@/lib/workspace.tsx";
+import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
 import { SettingsGroup } from "./primitives.tsx";
 import { ProjectSetupDialog } from "./ProjectSetupDialog.tsx";
 import { ProjectsListSkeleton } from "./SettingsSkeletons.tsx";
 
 export function ProjectsSection() {
   const navigate = useNavigate();
-  const { loading, projects, modelTiers, deleteProject } = useWorkspace();
+  const loading = useWorkspaceSelector((s) => s.loading);
+  const projects = useWorkspaceSelector((s) => s.projects);
+  const modelTiers = useWorkspaceSelector((s) => s.modelTiers);
+  const { deleteProject } = useWorkspaceActions();
   const [addOpen, setAddOpen] = useState(false);
   const [removing, setRemoving] = useState<Project | null>(null);
   const listRef = useRef<HTMLDivElement | null>(null);
@@ -43,79 +46,77 @@ export function ProjectsSection() {
           </Button>
         }
       >
-        <Skeleton loading={showSkeleton} id="settings-projects" label="Loading projects">
-          {showSkeleton ? (
+        {showSkeleton ? (
+          <Skeleton loading id="settings-projects" label="Loading projects">
             <ProjectsListSkeleton />
-          ) : isInitialLoading ? null : projects.length === 0 ? (
-            <div className="px-4 py-6 text-label text-fg-muted">No projects yet.</div>
-          ) : (
-            <div ref={listRef} className="divide-y divide-line">
-              {projects.map((project) => {
-                const age = formatRelativeAge(project.lastActivityAt);
-                return (
-                  <div key={project.id} className="flex items-center gap-3 px-4 py-3">
-                    <Identicon name={project.name} size="md" />
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-2">
-                        <span className="truncate text-body font-medium text-fg">
-                          {project.name}
+          </Skeleton>
+        ) : isInitialLoading ? null : projects.length === 0 ? (
+          <div className="px-4 py-6 text-label text-fg-muted">No projects yet.</div>
+        ) : (
+          <div ref={listRef} className="divide-y divide-line">
+            {projects.map((project) => {
+              const age = formatRelativeAge(project.lastActivityAt);
+              return (
+                <div key={project.id} className="flex items-center gap-3 px-4 py-3">
+                  <Identicon name={project.name} size="md" />
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-2">
+                      <span className="truncate text-body font-medium text-fg">{project.name}</span>
+                      {project.threadCode !== undefined && (
+                        <span className="shrink-0 font-mono text-meta text-fg-faint">
+                          {project.threadCode}
                         </span>
-                        {project.threadCode !== undefined && (
-                          <span className="shrink-0 font-mono text-meta text-fg-faint">
-                            {project.threadCode}
-                          </span>
-                        )}
-                        {project.isGitRepo && (
-                          <span className="shrink-0 rounded-chip bg-fg/6 px-1.5 py-0.5 font-mono text-meta text-fg-muted">
-                            {project.defaultBranch}
-                          </span>
-                        )}
-                      </div>
-                      <div className="text-label text-fg-muted">
-                        {project.isGitRepo ? "Git repository" : "Local folder"}
-                        {age.length > 0 && ` · active ${age === "now" ? "just now" : `${age} ago`}`}
-                      </div>
+                      )}
+                      {project.isGitRepo && (
+                        <span className="shrink-0 rounded-chip bg-fg/6 px-1.5 py-0.5 font-mono text-meta text-fg-muted">
+                          {project.defaultBranch}
+                        </span>
+                      )}
                     </div>
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => setSetupId(project.id)}
-                      className="text-meta text-fg-muted"
-                    >
-                      Setup
-                    </Button>
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      onClick={() =>
-                        void navigate({
-                          to: "/settings/$section",
-                          params: { section: "stack" },
-                          search: { scope: "project", projectId: project.id },
-                        })
-                      }
-                      className="text-meta text-fg-muted"
-                    >
-                      {Object.keys(modelTiers.projects[project.id] ?? {}).length > 0
-                        ? `Stack (${Object.keys(modelTiers.projects[project.id] ?? {}).length})`
-                        : "Model stack"}
-                    </Button>
-                    <Button
-                      variant="ghost"
-                      size="icon-sm"
-                      data-project-remove={project.id}
-                      aria-label={`Remove ${project.name} from Scuttle`}
-                      onClick={() => setRemoving(project)}
-                      className="hover:text-danger"
-                    >
-                      <Icon icon={TrashTwoIcon} />
-                    </Button>
+                    <div className="text-label text-fg-muted">
+                      {project.isGitRepo ? "Git repository" : "Local folder"}
+                      {age.length > 0 && ` · active ${age === "now" ? "just now" : `${age} ago`}`}
+                    </div>
                   </div>
-                );
-              })}
-            </div>
-          )}
-        </Skeleton>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => setSetupId(project.id)}
+                    className="text-meta text-fg-muted"
+                  >
+                    Setup
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() =>
+                      void navigate({
+                        to: "/settings/$section",
+                        params: { section: "stack" },
+                        search: { scope: "project", projectId: project.id },
+                      })
+                    }
+                    className="text-meta text-fg-muted"
+                  >
+                    {Object.keys(modelTiers.projects[project.id] ?? {}).length > 0
+                      ? `Stack (${Object.keys(modelTiers.projects[project.id] ?? {}).length})`
+                      : "Model stack"}
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    data-project-remove={project.id}
+                    aria-label={`Remove ${project.name} from Scuttle`}
+                    onClick={() => setRemoving(project)}
+                    className="hover:text-danger"
+                  >
+                    <Icon icon={TrashTwoIcon} />
+                  </Button>
+                </div>
+              );
+            })}
+          </div>
+        )}
       </SettingsGroup>
       <AddProjectDialog open={addOpen} onOpenChange={setAddOpen} />
       <ProjectSetupDialog

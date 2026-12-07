@@ -61,7 +61,9 @@ beforeAll(async () => {
   await mock.module(WORKSPACE, () => ({
     ...originals.workspace,
     useWorkspace: () => ({ ...useSyncExternalStore(subscribe, () => state), deleteProject }),
-    useWorkspaceActions: () => ({ refreshWorkspace: () => Promise.resolve() }),
+    useWorkspaceSelector: <T,>(selector: (current: WorkspaceState) => T) =>
+      selector(useSyncExternalStore(subscribe, () => state)),
+    useWorkspaceActions: () => ({ deleteProject, refreshWorkspace: () => Promise.resolve() }),
   }));
   await mock.module(ROUTER, () => ({
     ...originals.router,

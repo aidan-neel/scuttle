@@ -60,9 +60,10 @@ export const AcpRegistryAgent = Schema.Struct({
   }),
 });
 export type AcpRegistryAgent = typeof AcpRegistryAgent.Type;
-interface AcpRegistryIndex {
+export interface AcpRegistryIndex {
   readonly version: string;
   readonly agents: ReadonlyArray<AcpRegistryAgent>;
+  readonly agentsById: ReadonlyMap<string, AcpRegistryAgent>;
 }
 
 export class AcpRegistryError extends Schema.TaggedError<AcpRegistryError>()("AcpRegistryError", {
@@ -98,8 +99,26 @@ interface ResolvedDistribution {
 }
 export type ErrReason = AcpRegistryError["reason"];
 export type EnvMap = Record<string, string | undefined>;
+export type RegistryFetchFn = (url: string, init?: RequestInit) => Promise<Response>;
+
+interface InFlightRegistryFetch {
+  readonly generation: number;
+  readonly promise: Promise<AcpRegistryIndex>;
+}
+
+let clearGeneration = 0;
+const keyGenerations = new Map<string, number>();
 const cache = new Map<string, { readonly index: AcpRegistryIndex; readonly fetchedAtMs: number }>();
-export const clearRegistryCache = (): void => cache.clear();
+const inFlight = new Map<string, InFlightRegistryFetch>();
+
+export const clearRegistryCache = (): void => {
+  clearGeneration += 1;
+  cache.clear();
+  inFlight.clear();
+};
+
+const isCurrentGeneration = (key: string, expectedClear: number, expectedKey: number): boolean =>
+  clearGeneration === expectedClear && (keyGenerations.get(key) ?? 0) === expectedKey;
 export const mkdirP = (dir: string) => fs.mkdirSync(dir, { recursive: true });
 export const rmRf = (target: string) => fs.rmSync(target, { recursive: true, force: true });
 export const fail = (reason: ErrReason, detail: string, cause?: unknown): never => {
@@ -128,7 +147,11 @@ export const parseRegistryJson = (raw: string | unknown): AcpRegistryIndex => {
       const decoded = decodeAgent(entry);
       return decoded._tag === "Some" ? [decoded.value] : [];
     });
-    return { version: envelope.version, agents };
+    const agentsById = new Map<string, AcpRegistryAgent>();
+    for (const agent of agents) {
+      if (!agentsById.has(agent.id)) agentsById.set(agent.id, agent);
+    }
+    return { version: envelope.version, agents, agentsById };
   } catch (cause) {
     return fail("registry_unavailable", "Invalid ACP Registry JSON or schema.", cause);
   }
@@ -177,10 +200,29 @@ const writeRegistryCache = (cachePath: string, text: string) => {
   }
 };
 
+const readDiskFallback = (
+  cachePath: string,
+  key: string,
+  now: number,
+  expectedClear: number,
+  expectedKey: number,
+): AcpRegistryIndex | null => {
+  if (!fs.existsSync(cachePath)) return null;
+  try {
+    const index = parseRegistryJson(fs.readFileSync(cachePath, "utf8"));
+    if (isCurrentGeneration(key, expectedClear, expectedKey)) {
+      cache.set(key, { index, fetchedAtMs: now });
+    }
+    return index;
+  } catch {
+    return null;
+  }
+};
+
 export const fetchRegistry = async (options: {
   readonly dataDir: string;
   readonly registryUrl?: string;
-  readonly fetchFn?: typeof fetch;
+  readonly fetchFn?: RegistryFetchFn;
   readonly forceRefresh?: boolean;
   readonly nowMs?: number;
 }): Promise<AcpRegistryIndex> => {
@@ -194,28 +236,58 @@ export const fetchRegistry = async (options: {
   if (!forceRefresh && cached && age >= 0 && age < REGISTRY_CACHE_TTL_MS) return cached.index;
 
   const cachePath = path.join(dir, "cache", "acp-registry", "registry.json");
-  try {
-    const response = await fetchFn(url, { signal: AbortSignal.timeout(REGISTRY_TIMEOUT_MS) });
-    if (!response.ok) fail("registry_unavailable", `Registry HTTP ${response.status}.`);
-    const chunks: Uint8Array[] = [];
-    await readStream(response, MAX_REGISTRY_BYTES, "registry_unavailable", (chunk) =>
-      chunks.push(chunk),
-    );
-    const text = new TextDecoder("utf-8", { fatal: true }).decode(Buffer.concat(chunks));
-    const index = parseRegistryJson(text);
-    writeRegistryCache(cachePath, text);
-    cache.set(key, { index, fetchedAtMs: now });
-    return index;
-  } catch (error) {
-    if (!forceRefresh && fs.existsSync(cachePath)) {
+
+  if (!forceRefresh) {
+    const pending = inFlight.get(key);
+    if (pending !== undefined) {
+      const startedClear = clearGeneration;
       try {
-        const index = parseRegistryJson(fs.readFileSync(cachePath, "utf8"));
-        cache.set(key, { index, fetchedAtMs: now });
-        return index;
-      } catch {}
+        return await pending.promise;
+      } catch (error) {
+        const fallback = readDiskFallback(cachePath, key, now, startedClear, pending.generation);
+        if (fallback !== null) return fallback;
+        throw error;
+      }
     }
-    if (error instanceof AcpRegistryError) throw error;
-    return fail("registry_unavailable", `Registry fetch failed: ${String(error)}`, error);
+  }
+
+  const startedClear = clearGeneration;
+  const generation = (keyGenerations.get(key) ?? 0) + 1;
+  keyGenerations.set(key, generation);
+
+  const upstream = (async (): Promise<AcpRegistryIndex> => {
+    try {
+      const response = await fetchFn(url, { signal: AbortSignal.timeout(REGISTRY_TIMEOUT_MS) });
+      if (!response.ok) fail("registry_unavailable", `Registry HTTP ${response.status}.`);
+      const chunks: Uint8Array[] = [];
+      await readStream(response, MAX_REGISTRY_BYTES, "registry_unavailable", (chunk) =>
+        chunks.push(chunk),
+      );
+      const text = new TextDecoder("utf-8", { fatal: true }).decode(Buffer.concat(chunks));
+      const index = parseRegistryJson(text);
+      if (isCurrentGeneration(key, startedClear, generation)) {
+        writeRegistryCache(cachePath, text);
+        cache.set(key, { index, fetchedAtMs: now });
+      }
+      return index;
+    } catch (error) {
+      if (error instanceof AcpRegistryError) throw error;
+      return fail("registry_unavailable", `Registry fetch failed: ${String(error)}`, error);
+    }
+  })().finally(() => {
+    if (inFlight.get(key)?.generation === generation) inFlight.delete(key);
+  });
+
+  inFlight.set(key, { generation, promise: upstream });
+
+  try {
+    return await upstream;
+  } catch (error) {
+    if (!forceRefresh) {
+      const fallback = readDiskFallback(cachePath, key, now, startedClear, generation);
+      if (fallback !== null) return fallback;
+    }
+    throw error;
   }
 };
 

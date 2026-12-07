@@ -9,7 +9,7 @@ import { Icon } from "@/components/ui/Icon.tsx";
 import { HorizontalSlidingIndicator } from "@/components/ui/SlidingTabIndicator.tsx";
 import { spring } from "@/lib/motion.ts";
 import { cn } from "@/lib/utils";
-import { useWorkspace } from "@/lib/workspace.tsx";
+import { useWorkspaceActions } from "@/lib/workspace.tsx";
 
 const detailCache = new Map<string, ScuttleSkillDetail>();
 
@@ -39,7 +39,7 @@ function SkillSidebarBody({
   readonly skill: ScuttleSkill;
   readonly onClose: () => void;
 }) {
-  const { getSkillDetail } = useWorkspace();
+  const { getSkillDetail } = useWorkspaceActions();
   const [activeFile, setActiveFile] = useState("SKILL.md");
   const [copied, setCopied] = useState(false);
   const [fetched, setFetched] = useState<{

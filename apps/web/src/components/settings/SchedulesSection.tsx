@@ -221,41 +221,35 @@ export function SchedulesSection() {
               Retry
             </Button>
           </div>
-        ) : (
-          <Skeleton
-            loading={list.kind === "loading"}
-            id="settings-schedules"
-            label="Loading schedules"
-          >
-            {list.kind === "loading" ? (
-              <SchedulesListSkeleton />
-            ) : list.items.length === 0 ? (
-              <EmptyState onCreate={openCreate} />
-            ) : (
-              <div className="divide-y divide-line">
-                {list.items.map((task) => (
-                  <ScheduleRow
-                    key={task.id}
-                    task={task}
-                    projectName={projectName(task.projectId)}
-                    now={now}
-                    runs={runs[task.id]}
-                    expanded={expanded.has(task.id)}
-                    busy={busy.has(task.id)}
-                    error={errors[task.id]}
-                    onToggleHistory={() => toggleHistory(task.id)}
-                    onToggleEnabled={(enabled) => toggleEnabled(task, enabled)}
-                    onRunNow={() => runNow(task)}
-                    onEdit={() => openEditor(task)}
-                    onDelete={() => {
-                      setDeleting(task);
-                      setDeleteOpen(true);
-                    }}
-                  />
-                ))}
-              </div>
-            )}
+        ) : list.kind === "loading" ? (
+          <Skeleton loading id="settings-schedules" label="Loading schedules">
+            <SchedulesListSkeleton />
           </Skeleton>
+        ) : list.items.length === 0 ? (
+          <EmptyState onCreate={openCreate} />
+        ) : (
+          <div className="divide-y divide-line">
+            {list.items.map((task) => (
+              <ScheduleRow
+                key={task.id}
+                task={task}
+                projectName={projectName(task.projectId)}
+                now={now}
+                runs={runs[task.id]}
+                expanded={expanded.has(task.id)}
+                busy={busy.has(task.id)}
+                error={errors[task.id]}
+                onToggleHistory={() => toggleHistory(task.id)}
+                onToggleEnabled={(enabled) => toggleEnabled(task, enabled)}
+                onRunNow={() => runNow(task)}
+                onEdit={() => openEditor(task)}
+                onDelete={() => {
+                  setDeleting(task);
+                  setDeleteOpen(true);
+                }}
+              />
+            ))}
+          </div>
         )}
       </SettingsGroup>
       <CreateScheduleDialog

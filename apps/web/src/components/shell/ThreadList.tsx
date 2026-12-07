@@ -140,13 +140,11 @@ export function ThreadList({
     patchSidebarSkeletonHints({ openThreads: open.length });
   }, [loading, filterProjectId, open.length]);
 
-  const rowHeight = remToPx(ROW_HEIGHT_REM);
-  const rowHeights = open.map(() => rowHeight);
+  const rowStride = remToPx(ROW_HEIGHT_REM) + 1;
   const idle = open.filter((thread) => thread.status.kind === "idle");
   const { startIndex, endIndex, paddingTop, paddingBottom } = useListWindow({
     count: open.length,
-    rowHeights,
-    rowGap: 1,
+    rowStride,
     scrollRef,
     listRef,
     overscan: 8,
@@ -255,50 +253,50 @@ export function ThreadList({
         onAdd={onNewThread}
         menu={menu}
       />
-      <Skeleton loading={showSkeleton} label="Loading threads">
-        {showSkeleton ? (
+      {showSkeleton ? (
+        <Skeleton loading label="Loading threads">
           <SidebarThreadListSkeleton count={skeletonHints.openThreads} />
-        ) : (
-          <ContextMenu.Root onOpenChange={rowMenu.onOpenChange}>
-            <ContextMenu.Trigger className="block" {...rowMenu.triggerProps}>
-              <ul
-                ref={listRef}
-                style={{ paddingTop, paddingBottom }}
-                className="mt-0.5 flex flex-col gap-px"
-              >
-                {visibleThreads.map((thread) => {
-                  const selected = pathname === `/threads/${thread.id}`;
+        </Skeleton>
+      ) : (
+        <ContextMenu.Root onOpenChange={rowMenu.onOpenChange}>
+          <ContextMenu.Trigger className="block" {...rowMenu.triggerProps}>
+            <ul
+              ref={listRef}
+              style={{ paddingTop, paddingBottom }}
+              className="mt-0.5 flex flex-col gap-px"
+            >
+              {visibleThreads.map((thread) => {
+                const selected = pathname === `/threads/${thread.id}`;
 
-                  return (
-                    <li key={thread.id} data-thread-id={thread.id} className="h-9">
-                      <ThreadRow
-                        thread={thread}
-                        selected={selected}
-                        unread={!selected && isThreadUnread(thread, seenMarks, activeThreadId)}
-                        workerCount={workerCounts.get(thread.id) ?? 0}
-                        actions={rowActions}
-                        onPrefetch={prefetchThreadById}
-                      />
-                    </li>
-                  );
-                })}
-                {open.length === 0 && !loading && filterProjectId !== null && (
-                  <li className="px-2 py-2 text-label text-fg-muted">
-                    No active threads in this project.
+                return (
+                  <li key={thread.id} data-thread-id={thread.id} className="h-9">
+                    <ThreadRow
+                      thread={thread}
+                      selected={selected}
+                      unread={!selected && isThreadUnread(thread, seenMarks, activeThreadId)}
+                      workerCount={workerCounts.get(thread.id) ?? 0}
+                      actions={rowActions}
+                      onPrefetch={prefetchThreadById}
+                    />
                   </li>
-                )}
-              </ul>
-            </ContextMenu.Trigger>
-            {menuThread !== null && (
-              <ThreadContextMenuContent
-                thread={menuThread}
-                actions={rowActions}
-                workerCount={workerCounts.get(menuThread.id) ?? 0}
-              />
-            )}
-          </ContextMenu.Root>
-        )}
-      </Skeleton>
+                );
+              })}
+              {open.length === 0 && !loading && filterProjectId !== null && (
+                <li className="px-2 py-2 text-label text-fg-muted">
+                  No active threads in this project.
+                </li>
+              )}
+            </ul>
+          </ContextMenu.Trigger>
+          {menuThread !== null && (
+            <ThreadContextMenuContent
+              thread={menuThread}
+              actions={rowActions}
+              workerCount={workerCounts.get(menuThread.id) ?? 0}
+            />
+          )}
+        </ContextMenu.Root>
+      )}
       {workersThread !== undefined && (
         <ThreadWorkersModal
           thread={workersThread}

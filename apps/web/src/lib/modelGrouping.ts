@@ -158,7 +158,13 @@ export const entrySearchFields = (entry: ModelEntry): ReadonlyArray<string> => [
 
 export function entryMatches(entry: ModelEntry, normalizedQuery: string): boolean {
   if (normalizedQuery.length === 0) return true;
-  return entrySearchFields(entry).some((field) => field.toLowerCase().includes(normalizedQuery));
+  return (
+    entry.displayName.toLowerCase().includes(normalizedQuery) ||
+    entry.model.name.toLowerCase().includes(normalizedQuery) ||
+    entry.model.slug.toLowerCase().includes(normalizedQuery) ||
+    entry.provider.name.toLowerCase().includes(normalizedQuery) ||
+    (entry.upstream !== null && entry.upstream.label.toLowerCase().includes(normalizedQuery))
+  );
 }
 
 function compareUpstreams(a: Upstream, b: Upstream): number {
@@ -240,8 +246,14 @@ interface PickerViewInput {
 export function buildPickerView(input: PickerViewInput) {
   const { providers, entries, favorites, harnessFilter, upstreamFilter, normalizedQuery } = input;
   const focusedProvider = providers.find((provider) => provider.id === harnessFilter) ?? null;
-  const entriesOf = (provider: ProviderSnapshot) =>
-    entries.filter((entry) => entry.provider.id === provider.id);
+  const entriesByProvider = new Map<string, ModelEntry[]>();
+  for (const entry of entries) {
+    const list = entriesByProvider.get(entry.provider.id);
+    if (list !== undefined) list.push(entry);
+    else entriesByProvider.set(entry.provider.id, [entry]);
+  }
+  const entriesOf = (provider: ProviderSnapshot): ReadonlyArray<ModelEntry> =>
+    entriesByProvider.get(provider.id) ?? [];
   const focusedUpstreams = focusedProvider ? upstreamCounts(entriesOf(focusedProvider)) : [];
   const activeUpstream = focusedUpstreams.some((item) => item.upstream.label === upstreamFilter)
     ? upstreamFilter
@@ -258,11 +270,17 @@ export function buildPickerView(input: PickerViewInput) {
     return visible.length === 0 ? [] : [buildHarnessSection(provider, providerEntries, visible)];
   });
 
+  const favoriteSet = favorites.length > 0 ? new Set(favorites) : null;
+  const favoriteEntries =
+    favoriteSet === null
+      ? []
+      : entries.filter((entry) => favoriteSet.has(entry.key) && passes(entry));
+
   return {
     focusedProvider,
     focusedUpstreams,
     activeUpstream,
-    favoriteEntries: entries.filter((entry) => favorites.includes(entry.key) && passes(entry)),
+    favoriteEntries,
     sections,
     chips: {
       harness: [
