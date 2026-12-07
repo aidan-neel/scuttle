@@ -20,7 +20,7 @@ import { Icon } from "@/components/ui/Icon.tsx";
 import { Picker } from "@/components/ui/Picker.tsx";
 import { Switch } from "@/components/ui/Switch.tsx";
 import { cn } from "@/lib/utils";
-import { useWorkspace } from "@/lib/workspace.tsx";
+import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
 import { AcpRegistryBrowser } from "./AcpRegistryBrowser.tsx";
 import {
   ANTIGRAVITY_AUTH_OPTIONS,
@@ -52,7 +52,7 @@ function ProviderRow({
   readonly selected: boolean;
   readonly onSelect: () => void;
 }) {
-  const { updateProvider } = useWorkspace();
+  const { updateProvider } = useWorkspaceActions();
   const secondary = isRemovableInstance(provider);
 
   return (
@@ -146,7 +146,7 @@ function ProviderRuntime({
   readonly provider: ProviderSnapshot;
   readonly onDeleted: () => Promise<void>;
 }) {
-  const { updateProvider, refreshWorkspace } = useWorkspace();
+  const { updateProvider, refreshWorkspace } = useWorkspaceActions();
   const [draft, setDraft] = useState(() => runtimeDraft(provider));
   const [busy, setBusy] = useState(false);
   const [updating, setUpdating] = useState(false);
@@ -342,7 +342,9 @@ function ProviderRuntime({
 }
 
 export function ProvidersSection() {
-  const { loading, providers, refreshProviders, refreshWorkspace } = useWorkspace();
+  const loading = useWorkspaceSelector((s) => s.loading);
+  const providers = useWorkspaceSelector((s) => s.providers);
+  const { refreshProviders, refreshWorkspace } = useWorkspaceActions();
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [addOpen, setAddOpen] = useState(false);
@@ -378,24 +380,24 @@ export function ProvidersSection() {
           </div>
         }
       >
-        <Skeleton loading={isInitialLoading} id="settings-providers" label="Loading providers">
-          {isInitialLoading ? (
+        {isInitialLoading ? (
+          <Skeleton loading id="settings-providers" label="Loading providers">
             <ProvidersListSkeleton />
-          ) : providers.length === 0 ? (
-            <div className="px-4 py-5 text-label text-fg-muted">No agent harnesses detected.</div>
-          ) : (
-            <div className="divide-y divide-line">
-              {providers.map((provider) => (
-                <ProviderRow
-                  key={provider.id}
-                  provider={provider}
-                  selected={active?.id === provider.id}
-                  onSelect={() => setSelectedId(provider.id)}
-                />
-              ))}
-            </div>
-          )}
-        </Skeleton>
+          </Skeleton>
+        ) : providers.length === 0 ? (
+          <div className="px-4 py-5 text-label text-fg-muted">No agent harnesses detected.</div>
+        ) : (
+          <div className="divide-y divide-line">
+            {providers.map((provider) => (
+              <ProviderRow
+                key={provider.id}
+                provider={provider}
+                selected={active?.id === provider.id}
+                onSelect={() => setSelectedId(provider.id)}
+              />
+            ))}
+          </div>
+        )}
       </SettingsGroup>
 
       {active !== null && (
