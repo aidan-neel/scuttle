@@ -15,7 +15,9 @@ export type MachineCreds = typeof MachineCreds.Type;
 
 const decodeCreds = Schema.decodeUnknownOption(MachineCreds);
 
-export const machineCredsPath = (env: NodeJS.ProcessEnv): string => {
+/** Null under `bun test`, so a test that starts a full server never heartbeats a real pairing. */
+export const machineCredsPath = (env: NodeJS.ProcessEnv): string | null => {
+  if (env.NODE_ENV === "test") return null;
   const home = env.SCUTTLE_HOME?.trim();
   const dir = home ? NodePath.resolve(home) : NodePath.join(NodeOS.homedir(), ".scuttle");
 

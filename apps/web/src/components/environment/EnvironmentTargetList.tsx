@@ -5,7 +5,7 @@ import type { ReactNode } from "react";
 import type { EnvironmentId, LinkedEnvironment } from "@scuttle/contracts";
 import { environmentPlatform, lastSeenLabel } from "@/components/settings/cloudFormat.ts";
 import { Icon } from "@/components/ui/Icon.tsx";
-import { isSelfEnvironment, remoteEnvironments } from "@/lib/localMachine.ts";
+import { remoteEnvironments } from "@/lib/localMachine.ts";
 import { useLocalMachine } from "@/lib/useLocalMachine.ts";
 import { cn } from "@/lib/utils";
 import { EnvironmentStatusDot } from "./EnvironmentStatusDot.tsx";
@@ -82,7 +82,7 @@ export function EnvironmentTargetList({
     >
       <TargetRow
         value={LOCAL_TARGET}
-        current={currentId === null || isSelfEnvironment(machine, currentId)}
+        current={currentId === null}
         name={machine.label}
         detail={machine.detail ?? "Runs with this Scuttle"}
         status=""

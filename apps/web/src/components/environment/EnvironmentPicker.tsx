@@ -15,7 +15,7 @@ import {
   MenuRadioItem,
   MenuSeparator,
 } from "@/components/ui/Menu.tsx";
-import { bindingLabel, isSelfEnvironment, remoteEnvironments } from "@/lib/localMachine.ts";
+import { bindingLabel, remoteEnvironments } from "@/lib/localMachine.ts";
 import { useLocalMachine } from "@/lib/useLocalMachine.ts";
 import { PillChevron, PillLabel, pillTriggerClass } from "@/components/ui/Picker.tsx";
 import { EnvironmentStatusDot } from "./EnvironmentStatusDot.tsx";
@@ -74,7 +74,7 @@ export function EnvironmentPicker({
   const navigate = useNavigate();
   const machine = useLocalMachine();
   const environments = remoteEnvironments(machine, linkedList(linked));
-  const local = value === null || isSelfEnvironment(machine, value.id);
+  const local = value === null;
   const selected = environments.find((environment) => environment.id === value?.id);
   const label = bindingLabel(machine, value);
   const LocalIcon = machine.viewerIsHere ? MonitorIcon : ServersIcon;
@@ -103,7 +103,7 @@ export function EnvironmentPicker({
         className="w-80 max-w-[calc(100vw-2rem)]"
       >
         <Menu.RadioGroup
-          value={local ? LOCAL_VALUE : (value?.id ?? LOCAL_VALUE)}
+          value={value?.id ?? LOCAL_VALUE}
           onValueChange={(next: unknown) => {
             const picked = environments.find((environment) => environment.id === next);
             onValueChange(picked === undefined ? null : { id: picked.id, name: picked.name });

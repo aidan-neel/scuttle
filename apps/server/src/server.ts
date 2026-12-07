@@ -8,6 +8,7 @@ import * as CloudStateStore from "./cloud/cloudStateStore.ts";
 import * as CloudSyncService from "./cloud/CloudSyncService.ts";
 import * as EnvironmentDirectory from "./services/environment/EnvironmentDirectory.ts";
 import { machineCredsPath } from "./cloud/machineCreds.ts";
+import { bindOrRelease } from "./bindOrRelease.ts";
 import * as MachineHeartbeat from "./cloud/MachineHeartbeat.ts";
 import * as TelemetryService from "./cloud/TelemetryService.ts";
 import * as ServerConfig from "./config.ts";
@@ -376,85 +377,93 @@ export const startScuttleServer = async (
     }
   });
 
-  const server = Bun.serve<WsClientData>({
-    hostname: config.host,
-    port: config.port,
-    async fetch(request, bunServer) {
-      const url = new URL(request.url);
-      const origin = request.headers.get("origin");
+  const server = await bindOrRelease(
+    () =>
+      Bun.serve<WsClientData>({
+        hostname: config.host,
+        port: config.port,
+        async fetch(request, bunServer) {
+          const url = new URL(request.url);
+          const origin = request.headers.get("origin");
 
-      if (url.pathname === "/mcp") {
-        if (request.method === "OPTIONS") return mcpPreflightResponse(origin);
-        if (request.method.toUpperCase() === "POST") {
-          bunServer.timeout(request, 0);
-        }
-        return mcpHandler(request);
-      }
+          if (url.pathname === "/mcp") {
+            if (request.method === "OPTIONS") return mcpPreflightResponse(origin);
+            if (request.method.toUpperCase() === "POST") {
+              bunServer.timeout(request, 0);
+            }
+            return mcpHandler(request);
+          }
 
-      if (request.method === "OPTIONS" && isAllowedLocalOrigin(origin)) {
-        return apiPreflightResponse(origin);
-      }
+          if (request.method === "OPTIONS" && isAllowedLocalOrigin(origin)) {
+            return apiPreflightResponse(origin);
+          }
 
-      if (url.pathname === "/ws") {
-        const upgraded = bunServer.upgrade(request, { data: { kind: "rpc" } });
-        return upgraded ? undefined : new Response("WebSocket upgrade failed", { status: 400 });
-      }
+          if (url.pathname === "/ws") {
+            const upgraded = bunServer.upgrade(request, { data: { kind: "rpc" } });
+            return upgraded ? undefined : new Response("WebSocket upgrade failed", { status: 400 });
+          }
 
-      if (url.pathname === SPEECH_STREAM_PATH) {
-        const session = createVoiceSocketSession(runtime);
-        const upgraded = bunServer.upgrade(request, { data: { kind: "voice", session } });
-        if (!upgraded) {
-          session.close();
-          return new Response("WebSocket upgrade failed", { status: 400 });
-        }
-        return undefined;
-      }
+          if (url.pathname === SPEECH_STREAM_PATH) {
+            const session = createVoiceSocketSession(runtime);
+            const upgraded = bunServer.upgrade(request, { data: { kind: "voice", session } });
+            if (!upgraded) {
+              session.close();
+              return new Response("WebSocket upgrade failed", { status: 400 });
+            }
+            return undefined;
+          }
 
-      if (url.pathname.startsWith("/api/")) {
-        if (isLongRunningApiRequest(request.method, url.pathname)) bunServer.timeout(request, 0);
-        const apiResponse = await runtime.runPromise(handleApiRequest(request, url));
-        if (apiResponse !== null) {
-          const compressed = await maybeCompressJsonResponse(request, url, apiResponse);
-          return withCors(compressed, origin);
-        }
-        return withCors(Response.json({ error: "Not found" }, { status: 404 }), origin);
-      }
+          if (url.pathname.startsWith("/api/")) {
+            if (isLongRunningApiRequest(request.method, url.pathname))
+              bunServer.timeout(request, 0);
+            const apiResponse = await runtime.runPromise(handleApiRequest(request, url));
+            if (apiResponse !== null) {
+              const compressed = await maybeCompressJsonResponse(request, url, apiResponse);
+              return withCors(compressed, origin);
+            }
+            return withCors(Response.json({ error: "Not found" }, { status: 404 }), origin);
+          }
 
-      if (staticAssetsHolder.current !== null) {
-        const staticResponse = serveStaticFile(staticAssetsHolder.current, url.pathname);
-        if (staticResponse !== null) {
-          return staticResponse;
-        }
-      }
+          if (staticAssetsHolder.current !== null) {
+            const staticResponse = serveStaticFile(staticAssetsHolder.current, url.pathname);
+            if (staticResponse !== null) {
+              return staticResponse;
+            }
+          }
 
-      return Response.json({ error: "Not found" }, { status: 404 });
+          return Response.json({ error: "Not found" }, { status: 404 });
+        },
+        websocket: {
+          open(ws) {
+            if (ws.data.kind === "voice") {
+              ws.data.session.open(ws);
+              return;
+            }
+            clients.add(ws);
+          },
+          close(ws) {
+            if (ws.data.kind === "voice") {
+              ws.data.session.close();
+              return;
+            }
+            clients.delete(ws);
+          },
+          async message(ws, raw) {
+            if (ws.data.kind === "voice") {
+              ws.data.session.message(raw);
+              return;
+            }
+            const text = typeof raw === "string" ? raw : new TextDecoder().decode(raw);
+            const reply = await runtime.runPromise(handleRpcMessage(text));
+            ws.send(JSON.stringify(reply));
+          },
+        },
+      }),
+    async () => {
+      unsubscribeBus();
+      await Promise.allSettled([browserEngine.dispose(), runtime.dispose()]);
     },
-    websocket: {
-      open(ws) {
-        if (ws.data.kind === "voice") {
-          ws.data.session.open(ws);
-          return;
-        }
-        clients.add(ws);
-      },
-      close(ws) {
-        if (ws.data.kind === "voice") {
-          ws.data.session.close();
-          return;
-        }
-        clients.delete(ws);
-      },
-      async message(ws, raw) {
-        if (ws.data.kind === "voice") {
-          ws.data.session.message(raw);
-          return;
-        }
-        const text = typeof raw === "string" ? raw : new TextDecoder().decode(raw);
-        const reply = await runtime.runPromise(handleRpcMessage(text));
-        ws.send(JSON.stringify(reply));
-      },
-    },
-  });
+  );
 
   const boundPort = server.port ?? config.port;
   const urlHost = config.host.includes(":") ? `[${config.host}]` : config.host;

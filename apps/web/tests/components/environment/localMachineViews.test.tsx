@@ -81,7 +81,7 @@ describe("EnvironmentTargetList", () => {
         <EnvironmentTargetList
           value={LOCAL_TARGET}
           onValueChange={() => undefined}
-          currentId={SELF_BOX.id}
+          currentId={null}
           environments={[SELF_BOX, BUILD]}
         />
       ),
@@ -92,6 +92,23 @@ describe("EnvironmentTargetList", () => {
     expect(host.textContent).not.toContain("Linux · arm64");
     expect(host.textContent).toContain("homeserver · Linux");
     expect(host.textContent).toContain("Current");
+  });
+
+  test("lets a thread bound to the server's own linked id move back to the local target", async () => {
+    setLocalHealth(HEALTH);
+    const host = await renderComponent(
+      () => (
+        <EnvironmentTargetList
+          value={LOCAL_TARGET}
+          onValueChange={() => undefined}
+          currentId={SELF_BOX.id}
+          environments={[SELF_BOX, BUILD]}
+        />
+      ),
+      "homeserver",
+    );
+
+    expect(host.textContent).not.toContain("Current");
   });
 });
 

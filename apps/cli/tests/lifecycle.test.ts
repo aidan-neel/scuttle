@@ -147,7 +147,7 @@ describe("scuttle status shows the service", () => {
     expect(await runCli(["status"], h.deps)).toBe(0);
     expect(h.out()).toContain("Service:      running\n");
     expect(h.out()).toContain("Status:       Online");
-    expect(h.err()).not.toContain("Nothing keeps this machine online");
+    expect(h.err()).not.toContain("The background service is not running");
   });
 
   test("warns that nothing keeps the machine online when the service is not running", async () => {
@@ -157,7 +157,7 @@ describe("scuttle status shows the service", () => {
 
     expect(await runCli(["status"], h.deps)).toBe(0);
     expect(h.out()).toContain("Status:       Online");
-    expect(h.err()).toContain("Nothing keeps this machine online");
+    expect(h.err()).toContain("The background service is not running");
     expect(h.err()).toContain("scuttle service install");
   });
 

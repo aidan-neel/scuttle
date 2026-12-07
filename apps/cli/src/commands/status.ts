@@ -48,7 +48,7 @@ export async function statusCommand(
     if (!service.running) {
       warn(
         deps,
-        "Nothing keeps this machine online. It shows Offline about 90 seconds after this check. Run `scuttle service install`, or keep Scuttle open.",
+        "The background service is not running, so this machine stays online only while the Scuttle app or `scuttle serve` runs. Run `scuttle service install` to keep it online.",
       );
     }
 

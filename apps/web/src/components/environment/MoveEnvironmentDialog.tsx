@@ -23,7 +23,7 @@ import {
 } from "@/components/ui/DialogShell.tsx";
 import { DotSpinner } from "@/components/ui/DotSpinner.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
-import { bindingLabel, isSelfEnvironment, remoteEnvironments } from "@/lib/localMachine.ts";
+import { bindingLabel, remoteEnvironments } from "@/lib/localMachine.ts";
 import { useLocalMachine } from "@/lib/useLocalMachine.ts";
 import { cn } from "@/lib/utils";
 import { getEnvironmentApi } from "./environmentClient.ts";
@@ -68,7 +68,7 @@ export function MoveEnvironmentDialog({
   const machine = useLocalMachine();
   const environments = remoteEnvironments(machine, linkedList(linked));
   const currentId = thread.environment?.id ?? null;
-  const currentLocal = currentId === null || isSelfEnvironment(machine, currentId);
+  const currentLocal = currentId === null;
   const [targetChoice, setTarget] = useState<TargetKey | null>(null);
   const target = targetChoice ?? (currentLocal ? null : LOCAL_TARGET);
   const [path, setPath] = useState("");

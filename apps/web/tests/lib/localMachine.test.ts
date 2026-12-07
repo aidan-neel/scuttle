@@ -29,7 +29,7 @@ const health = (extra: Partial<HealthStatus> = {}): HealthStatus => ({
 const derive = (input: Partial<LocalMachineInput>) =>
   deriveLocalMachine({
     health: health({ platform: "linux", hostname: "homeserver" }),
-    desktop: false,
+    desktopServerHost: null,
     pageHostname: "homeserver.tailnet.ts.net",
     userAgent: MAC_UA,
     ...input,
@@ -63,10 +63,20 @@ describe("deriveLocalMachine", () => {
   });
 
   test("is here inside the desktop app whatever the page host", () => {
-    const machine = derive({ desktop: true, pageHostname: "views.local" });
+    const machine = derive({ desktopServerHost: "127.0.0.1", pageHostname: "views.local" });
 
     expect(machine.viewerIsHere).toBe(true);
     expect(machine.label).toBe("This machine");
+  });
+
+  test("is not here when the desktop app talks to a server on another host", () => {
+    const machine = derive({
+      desktopServerHost: "homeserver.tail.ts.net",
+      health: health({ platform: "linux", hostname: "homeserver" }),
+    });
+
+    expect(machine.viewerIsHere).toBe(false);
+    expect(machine.label).toBe("homeserver");
   });
 
   test("is here on loopback when the viewer OS matches the server", () => {
@@ -126,8 +136,8 @@ describe("self link helpers", () => {
     expect(isSelfEnvironment(machine, null)).toBe(false);
   });
 
-  test("labels the self binding as the local machine and others by name", () => {
-    expect(bindingLabel(machine, SELF)).toBe(machine.label);
+  test("labels no binding as the local machine and a binding by its own name", () => {
+    expect(bindingLabel(machine, SELF)).toBe(SELF.name);
     expect(bindingLabel(machine, null)).toBe(machine.label);
     expect(bindingLabel(machine, binding({ id: "env-x", name: "laptop" }))).toBe("laptop");
   });

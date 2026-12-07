@@ -15,7 +15,8 @@ export type LocalMachine = {
 
 export type LocalMachineInput = {
   readonly health: HealthStatus | null;
-  readonly desktop: boolean;
+  /** The host of the server the desktop app talks to, or null in a plain browser. */
+  readonly desktopServerHost: string | null;
   readonly pageHostname: string;
   readonly userAgent: string;
 };
@@ -24,6 +25,8 @@ type ViewerOs = "windows" | "macos" | "linux" | "mobile" | "unknown";
 
 const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]", "::1"]);
 const SERVER_FALLBACK_LABEL = "Scuttle server";
+
+const isLoopback = (hostname: string): boolean => LOOPBACK_HOSTS.has(hostname.toLowerCase());
 
 const viewerOs = (userAgent: string): ViewerOs => {
   if (/iPhone|iPad|iPod|Android|Mobile/i.test(userAgent)) return "mobile";
@@ -66,12 +69,14 @@ const detailOf = (health: HealthStatus | null, label: string): string | null => 
 
 export const deriveLocalMachine = ({
   health,
-  desktop,
+  desktopServerHost,
   pageHostname,
   userAgent,
 }: LocalMachineInput): LocalMachine => {
-  const loopback = LOOPBACK_HOSTS.has(pageHostname.toLowerCase());
-  const viewerIsHere = desktop || (loopback && osMatchesServer(viewerOs(userAgent), health));
+  const viewerIsHere =
+    desktopServerHost === null
+      ? isLoopback(pageHostname) && osMatchesServer(viewerOs(userAgent), health)
+      : isLoopback(desktopServerHost);
   const linked = health?.linkedEnvironment ?? null;
   const label = viewerIsHere
     ? LOCAL_ENVIRONMENT_LABEL
@@ -93,7 +98,4 @@ export const remoteEnvironments = (
 export const bindingLabel = (
   machine: LocalMachine,
   binding: EnvironmentBinding | null | undefined,
-): string =>
-  binding === null || binding === undefined || isSelfEnvironment(machine, binding.id)
-    ? machine.label
-    : binding.name;
+): string => binding?.name ?? machine.label;
