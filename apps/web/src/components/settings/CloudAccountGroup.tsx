@@ -7,7 +7,7 @@ import {
   accountDisplayName,
   accountSubtitle,
 } from "@/components/account/AccountAvatar.tsx";
-import { AuthPanel } from "@/components/account/AuthPanel.tsx";
+import { SignInDialog } from "@/components/account/SignInDialog.tsx";
 import type { Feedback } from "@/components/git/fields.tsx";
 import { Button } from "@/components/ui/Button.tsx";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog.tsx";
@@ -19,18 +19,17 @@ import { forgetLastKnownVersion } from "./cloudSync.ts";
 import { SettingsGroup, SettingsRow } from "./primitives.tsx";
 import { settingsGroupAnchor } from "./sections.ts";
 
-function SignedOut() {
+function SignedOutRow({ onSignIn }: { readonly onSignIn: () => void }) {
   return (
-    <div className="px-4 py-4">
-      <div className="text-body text-fg">Not signed in</div>
-      <div className="mt-0.5 text-label text-fg-muted">
-        Sign in to Scuttle Connect to sync settings across devices and link remote machines.
-        Everything else stays local.
-      </div>
-      <div className="mt-4 max-w-[22rem]">
-        <AuthPanel />
-      </div>
-    </div>
+    <SettingsRow
+      title="Not signed in"
+      description="Sign in to Scuttle Connect to sync settings across devices and link remote machines. Everything else stays local."
+      control={
+        <Button variant="primary" onClick={onSignIn}>
+          Sign in
+        </Button>
+      }
+    />
   );
 }
 
@@ -101,13 +100,16 @@ function SignedInRows({ user }: { readonly user: CloudUser }) {
 }
 
 export function CloudAccountGroup({ status }: { readonly status: CloudStatus }) {
+  const [signInOpen, setSignInOpen] = useState(false);
+
   return (
     <SettingsGroup title="Account" anchor={settingsGroupAnchor("cloud", "account")}>
       {status.account.kind === "signed-in" ? (
         <SignedInRows user={status.account.user} />
       ) : (
-        <SignedOut />
+        <SignedOutRow onSignIn={() => setSignInOpen(true)} />
       )}
+      <SignInDialog open={signInOpen} onOpenChange={setSignInOpen} />
     </SettingsGroup>
   );
 }

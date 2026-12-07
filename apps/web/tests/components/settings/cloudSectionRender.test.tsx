@@ -1,13 +1,21 @@
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
-import { afterAll, afterEach, beforeAll, describe, expect, spyOn, test } from "bun:test";
+import { afterAll, afterEach, beforeAll, describe, expect, mock, spyOn, test } from "bun:test";
 import type { CloudStatus } from "@scuttle/contracts";
-import { act } from "react";
+import { act, useLayoutEffect } from "react";
 import type { Root } from "react-dom/client";
+import { resetRenderModeCache } from "../../../src/lib/renderMode.ts";
+import "../../support/happyDomAnimationCancel.ts";
 
 type ClientModule = typeof import("react-dom/client");
 type RouterModule = typeof import("@tanstack/react-router");
+type MotionModule = typeof import("motion/react");
 type SectionModule = typeof import("../../../src/components/settings/CloudSection.tsx");
 type Reply = { readonly status: number; readonly body?: unknown };
+
+const ISO_LAYOUT_EFFECT = Bun.resolveSync(
+  "@base-ui/utils/useIsoLayoutEffect",
+  Bun.resolveSync("@base-ui/react/dialog", import.meta.dir),
+);
 
 const SIGNED_OUT: CloudStatus = {
   cloudUrl: "https://api.usescuttle.com",
@@ -58,8 +66,10 @@ const BUILD_BOX = {
   createdAt: "2026-12-01T00:00:00Z",
 };
 
+let isoLayoutEffect: Record<string, unknown>;
 let client: ClientModule;
 let routerModule: RouterModule;
+let motion: MotionModule;
 let section: SectionModule;
 let root: Root | null = null;
 let routes: Record<string, Reply> = {};
@@ -67,6 +77,8 @@ let requests: Array<{ readonly url: string; readonly body: unknown }> = [];
 const realFetch = globalThis.fetch;
 
 beforeAll(async () => {
+  isoLayoutEffect = { ...(await import(ISO_LAYOUT_EFFECT)) };
+  await mock.module(ISO_LAYOUT_EFFECT, () => ({ useIsoLayoutEffect: useLayoutEffect }));
   GlobalRegistrator.register();
   Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
   globalThis.fetch = Object.assign(
@@ -81,6 +93,8 @@ beforeAll(async () => {
   );
   client = await import("react-dom/client");
   routerModule = await import("@tanstack/react-router");
+  motion = await import("motion/react");
+  motion.MotionGlobalConfig.skipAnimations = true;
   section = await import("../../../src/components/settings/CloudSection.tsx");
 });
 
@@ -93,6 +107,9 @@ afterEach(async () => {
 
 afterAll(async () => {
   globalThis.fetch = realFetch;
+  await mock.module(ISO_LAYOUT_EFFECT, () => isoLayoutEffect);
+  motion.MotionGlobalConfig.skipAnimations = false;
+  resetRenderModeCache();
   Reflect.deleteProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT");
   await GlobalRegistrator.unregister();
 });
@@ -146,8 +163,24 @@ const typeInto = (input: HTMLInputElement, text: string) =>
   });
 
 const waitForText = async (host: HTMLElement, text: string) => {
-  for (let task = 0; task < 50 && !host.textContent?.includes(text); task++) await nextTask();
+  const deadline = Date.now() + 2_000;
+  while (Date.now() < deadline && !host.textContent?.includes(text)) await nextTask();
   expect(host.textContent).toContain(text);
+};
+
+const waitForGone = async (selector: string) => {
+  const deadline = Date.now() + 2_000;
+  while (Date.now() < deadline && document.querySelector(selector) !== null) await nextTask();
+  expect(document.querySelector(selector)).toBeNull();
+};
+
+const openSignIn = async (host: HTMLElement) => {
+  await act(async () => buttonByText(host, "Sign in")?.click());
+  await waitForText(document.body, "Continue with GitHub");
+  const dialog = document.querySelector<HTMLElement>('[role="dialog"]');
+  if (dialog === null) throw new Error("The sign-in dialog did not open.");
+
+  return dialog;
 };
 
 describe("CloudSection", () => {
@@ -167,14 +200,15 @@ describe("CloudSection", () => {
     errors.mockRestore();
   });
 
-  test("offers email and GitHub sign-in and disables account features when signed out", async () => {
+  test("shows a compact sign-in row and disables account features when signed out", async () => {
     routes = { "/api/cloud/status": { status: 200, body: SIGNED_OUT } };
 
-    const host = await renderSection("Continue with GitHub");
+    const host = await renderSection("Not signed in");
 
-    expect(inputLabelled(host, "Email").autocomplete).toBe("email");
-    expect(inputLabelled(host, "Password").autocomplete).toBe("current-password");
-    expect(radioByText(host, "Create account")).toBeDefined();
+    expect(host.textContent).toContain("Sign in to Scuttle Connect to sync settings");
+    expect(buttonByText(host, "Sign in")?.textContent).toBe("Sign in");
+    expect(host.querySelector('input[type="email"], input[type="password"]')).toBeNull();
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
     expect(buttonByText(host, "Sync now")).toBeUndefined();
     expect(host.textContent).not.toContain("Cloud server");
     expect(host.querySelector('input[aria-label="Cloud server URL"]')).toBeNull();
@@ -185,18 +219,32 @@ describe("CloudSection", () => {
     expect(switchNamed(host, "Send usage metrics")?.getAttribute("aria-checked")).toBe("true");
   });
 
-  test("signs in with email and password and shows the account", async () => {
+  test("opens the sign-in dialog with email and GitHub sign-in from the Sign in button", async () => {
+    routes = { "/api/cloud/status": { status: 200, body: SIGNED_OUT } };
+    const host = await renderSection("Not signed in");
+
+    const dialog = await openSignIn(host);
+
+    expect(inputLabelled(dialog, "Email").autocomplete).toBe("email");
+    expect(inputLabelled(dialog, "Password").autocomplete).toBe("current-password");
+    expect(radioByText(dialog, "Create account")).toBeDefined();
+    expect(buttonByText(dialog, "Continue with GitHub")).toBeDefined();
+  });
+
+  test("signs in with email and password, closes the dialog, and shows the account", async () => {
     routes = {
       "/api/cloud/status": { status: 200, body: SIGNED_OUT },
       "/api/cloud/signin/password": { status: 200, body: EMAIL_USER },
       "/api/cloud/environments": { status: 200, body: { environments: [] } },
     };
-    const host = await renderSection("Continue with GitHub");
+    const host = await renderSection("Not signed in");
+    const dialog = await openSignIn(host);
 
-    await typeInto(inputLabelled(host, "Email"), " mona@example.com ");
-    await typeInto(inputLabelled(host, "Password"), "hunter2-hunter2");
-    await act(async () => host.querySelector("form")?.requestSubmit());
+    await typeInto(inputLabelled(dialog, "Email"), " mona@example.com ");
+    await typeInto(inputLabelled(dialog, "Password"), "hunter2-hunter2");
+    await act(async () => dialog.querySelector("form")?.requestSubmit());
     await waitForText(host, "mona@example.com");
+    await waitForGone('[role="dialog"]');
 
     expect(requests.find((request) => request.url === "/api/cloud/signin/password")?.body).toEqual({
       mode: "sign-in",
@@ -204,6 +252,7 @@ describe("CloudSection", () => {
       password: "hunter2-hunter2",
     });
     expect(buttonByText(host, "Sign out")).toBeDefined();
+    expect(host.textContent).not.toContain("Not signed in");
   });
 
   test("shows the cloud's error inline when the password is wrong", async () => {
@@ -214,27 +263,29 @@ describe("CloudSection", () => {
         body: { error: "Email or password is incorrect." },
       },
     };
-    const host = await renderSection("Continue with GitHub");
+    const host = await renderSection("Not signed in");
+    const dialog = await openSignIn(host);
 
-    await typeInto(inputLabelled(host, "Email"), "mona@example.com");
-    await typeInto(inputLabelled(host, "Password"), "wrong");
-    await act(async () => host.querySelector("form")?.requestSubmit());
-    await waitForText(host, "Email or password is incorrect.");
+    await typeInto(inputLabelled(dialog, "Email"), "mona@example.com");
+    await typeInto(inputLabelled(dialog, "Password"), "wrong");
+    await act(async () => dialog.querySelector("form")?.requestSubmit());
+    await waitForText(dialog, "Email or password is incorrect.");
 
-    expect(host.querySelector('[role="alert"]')?.textContent).toContain("incorrect");
+    expect(dialog.querySelector('[role="alert"]')?.textContent).toContain("incorrect");
   });
 
   test("asks for an 8-character password before creating an account", async () => {
     routes = { "/api/cloud/status": { status: 200, body: SIGNED_OUT } };
-    const host = await renderSection("Continue with GitHub");
+    const host = await renderSection("Not signed in");
+    const dialog = await openSignIn(host);
 
-    await act(async () => radioByText(host, "Create account")?.click());
-    await typeInto(inputLabelled(host, "Email"), "mona@example.com");
-    await typeInto(inputLabelled(host, "Password"), "short");
-    await act(async () => host.querySelector("form")?.requestSubmit());
+    await act(async () => radioByText(dialog, "Create account")?.click());
+    await typeInto(inputLabelled(dialog, "Email"), "mona@example.com");
+    await typeInto(inputLabelled(dialog, "Password"), "short");
+    await act(async () => dialog.querySelector("form")?.requestSubmit());
 
-    expect(inputLabelled(host, "Password").autocomplete).toBe("new-password");
-    expect(host.textContent).toContain("Use at least 8 characters.");
+    expect(inputLabelled(dialog, "Password").autocomplete).toBe("new-password");
+    expect(dialog.textContent).toContain("Use at least 8 characters.");
     expect(requests.some((request) => request.url === "/api/cloud/signin/password")).toBe(false);
   });
 
