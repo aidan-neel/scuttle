@@ -82,6 +82,48 @@ describe("skill settings", () => {
     await expect(pending).rejects.toThrow("offline");
     expect(store.getState().skillSettings).toEqual(OFF);
   });
+
+  test("keep the newest toggle when an older response arrives after it", async () => {
+    const { store, dispatchPush } = storeWith(OFF);
+    const enable = Promise.withResolvers<SkillSettings>();
+    const disable = Promise.withResolvers<SkillSettings>();
+    const update = (enabled: boolean, request: Promise<SkillSettings>) =>
+      updateSkillSettingsOptimistic({
+        store,
+        input: { enabled },
+        dispatchPush,
+        run: () => request,
+      });
+    const first = update(true, enable.promise);
+    const second = update(false, disable.promise);
+
+    disable.resolve({ enabled: false, optInPromptResolved: true });
+    await second;
+    enable.resolve({ enabled: true, optInPromptResolved: true });
+    await first;
+    expect(store.getState().skillSettings).toEqual({ enabled: false, optInPromptResolved: true });
+  });
+
+  test("keep a newer toggle when an older request fails", async () => {
+    const { store, dispatchPush } = storeWith(OFF);
+    const enable = Promise.withResolvers<SkillSettings>();
+    const first = updateSkillSettingsOptimistic({
+      store,
+      input: { enabled: true },
+      dispatchPush,
+      run: () => enable.promise,
+    });
+    await updateSkillSettingsOptimistic({
+      store,
+      input: { optInPromptResolved: true },
+      dispatchPush,
+      run: async () => ({ enabled: true, optInPromptResolved: true }),
+    });
+
+    enable.reject(new Error("offline"));
+    await expect(first).rejects.toThrow("offline");
+    expect(store.getState().skillSettings).toEqual({ enabled: true, optInPromptResolved: true });
+  });
 });
 
 describe("settings search", () => {
