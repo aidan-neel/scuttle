@@ -1,3 +1,5 @@
+import { isRecord, type JsonRecord } from "../e2e/json.ts";
+
 const UPSTREAM = "https://api.anthropic.com";
 
 /** Sizes and hashes of one Messages API request. Prompt text is never kept. */
@@ -11,11 +13,22 @@ export interface CapturedRequest {
   readonly messageHashes: ReadonlyArray<string>;
   /** Mid-conversation `system` messages the harness injects, such as tool-availability notices. */
   readonly injectedSystemBytes: number;
+  /** Billed tokens from the response, filled in once its stream ends; null until then or on error. */
+  readonly usage: RequestUsage | null;
+}
+
+export interface RequestUsage {
+  readonly inputTokens: number;
+  readonly cacheReadTokens: number;
+  readonly cacheCreationTokens: number;
+  readonly outputTokens: number;
 }
 
 export interface AnthropicCapture {
   readonly url: string;
   readonly requests: ReadonlyArray<CapturedRequest>;
+  /** Resolves once every response seen so far has been metered. */
+  readonly settled: () => Promise<void>;
   readonly stop: () => void;
 }
 
@@ -56,15 +69,57 @@ const summarize = (raw: unknown): CapturedRequest | null => {
     toolsHash: hashOf(body.tools),
     messageHashes: messages.map(hashOf),
     injectedSystemBytes: bytesOf(injected),
+    usage: null,
   };
+};
+
+const count = (record: JsonRecord, key: string) => {
+  const value = record[key];
+  return typeof value === "number" && Number.isFinite(value) ? value : undefined;
+};
+
+/** Folds one response's `usage` objects; streamed `message_delta` totals supersede `message_start`. */
+const foldUsage = (usages: ReadonlyArray<JsonRecord>): RequestUsage | null =>
+  usages.reduce<RequestUsage | null>(
+    (folded, usage) => ({
+      inputTokens: count(usage, "input_tokens") ?? folded?.inputTokens ?? 0,
+      cacheReadTokens: count(usage, "cache_read_input_tokens") ?? folded?.cacheReadTokens ?? 0,
+      cacheCreationTokens:
+        count(usage, "cache_creation_input_tokens") ?? folded?.cacheCreationTokens ?? 0,
+      outputTokens: count(usage, "output_tokens") ?? folded?.outputTokens ?? 0,
+    }),
+    null,
+  );
+
+const usageObjects = (body: string): ReadonlyArray<JsonRecord> => {
+  const payloads = body.trimStart().startsWith("{")
+    ? [body]
+    : body
+        .split("\n")
+        .filter((line) => line.startsWith("data:"))
+        .map((line) => line.slice(5).trim());
+  return payloads.flatMap((payload) => {
+    try {
+      const event: unknown = JSON.parse(payload);
+      if (!isRecord(event)) return [];
+      const message = isRecord(event.message) ? event.message : {};
+      return [message.usage, event.usage].filter(isRecord);
+    } catch {
+      return [];
+    }
+  });
 };
 
 /**
  * A pass-through proxy for `ANTHROPIC_BASE_URL` that records what each request sends, so a run
  * can show which prefix bytes changed between turns. It adds one local hop to every call.
  */
+/** Billed tokens of one Messages API response body, streamed (SSE) or plain JSON. */
+export const responseUsage = (body: string): RequestUsage | null => foldUsage(usageObjects(body));
+
 export const startAnthropicCapture = (): AnthropicCapture => {
   const requests: CapturedRequest[] = [];
+  const pending = new Set<Promise<void>>();
   const server = Bun.serve({
     port: 0,
     hostname: "127.0.0.1",
@@ -72,10 +127,11 @@ export const startAnthropicCapture = (): AnthropicCapture => {
     async fetch(req) {
       const url = new URL(req.url);
       const body = await req.arrayBuffer();
+      let index = -1;
       if (url.pathname.endsWith("/v1/messages")) {
         try {
           const summary = summarize(JSON.parse(new TextDecoder().decode(body)));
-          if (summary) requests.push(summary);
+          if (summary) index = requests.push(summary) - 1;
         } catch {
           // Non-JSON bodies still pass through; they just are not measured.
         }
@@ -91,11 +147,32 @@ export const startAnthropicCapture = (): AnthropicCapture => {
       const responseHeaders = new Headers(upstream.headers);
       responseHeaders.delete("content-encoding");
       responseHeaders.delete("content-length");
-      return new Response(upstream.body, { status: upstream.status, headers: responseHeaders });
+      if (index < 0 || upstream.body === null) {
+        return new Response(upstream.body, { status: upstream.status, headers: responseHeaders });
+      }
+      const [toClient, toMeter] = upstream.body.tee();
+      pending.add(
+        new Response(toMeter)
+          .text()
+          .then((text) => {
+            const request = requests[index];
+            if (request) requests[index] = { ...request, usage: responseUsage(text) };
+          })
+          .catch(() => undefined),
+      );
+      return new Response(toClient, { status: upstream.status, headers: responseHeaders });
     },
   });
 
-  return { url: `http://127.0.0.1:${server.port}`, requests, stop: () => server.stop(true) };
+  return {
+    url: `http://127.0.0.1:${server.port}`,
+    requests,
+    settled: async () => {
+      await Promise.all(pending);
+      pending.clear();
+    },
+    stop: () => server.stop(true),
+  };
 };
 
 export interface TurnPrefixStats {
