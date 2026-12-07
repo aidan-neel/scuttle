@@ -1,4 +1,4 @@
-export const TRANSCRIPT_SCROLLER = '[class*="@container/transcript"]';
+export const TRANSCRIPT_SCROLLER = "[data-transcript-scroller]";
 
 const TRACKED = [
   "article[data-turn-id]",

@@ -42,7 +42,7 @@ export const workerPhrase = (
   return { text: activityPresence(live).phrase, tone: "faint" };
 };
 
-/** The same 1px optical drop as the Lead's face: see `LEAD_FACE_SPOT`. */
+/** A 1px optical drop, because the line box's middle sits above the capitals' and x-height's. */
 export const FACE_ON_TEXT = "translate-y-px";
 
 const PHRASE_TONE: Record<WorkerPhrase["tone"], string> = {

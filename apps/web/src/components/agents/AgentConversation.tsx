@@ -38,7 +38,6 @@ import { placeHandoffs } from "@/components/environment/handoffPlacement.ts";
 import { RemoteThreadNotice } from "@/components/environment/RemoteThreadNotice.tsx";
 import { VoiceNoticeStack } from "@/components/speech/VoiceNoticeStack.tsx";
 import { ComposerDock } from "@/components/thread/ComposerDock.tsx";
-import { LeadFaceLandedContext } from "@/components/thread/botGutter.ts";
 import { visibleConversationTurns } from "@/components/thread/conversationTurns.ts";
 import { findPendingQuestion } from "@/components/thread/questionModel.ts";
 import { BareKeyProjectContext } from "@/components/thread/entityScope.ts";
@@ -116,19 +115,11 @@ export function AgentConversation({ agent, detail, onViewAgent, jump }: AgentCon
     (work?.delegations ?? []).filter((d) => d.parentThreadId === thread.id),
   );
   const isRunning = thread.status.kind === "running" || thread.status.kind === "needs-input";
-  const leadAvatar = (
-    <BotIdenticon avatar={botAvatarFor(agent)} seed={agent.id} size="md" mood={botMood} />
-  );
   const crew = useCrew(thread.id, live?.roundStartedAt);
   const railOpen = useCrewRailOpen();
   const needsYou = new Set(
     crew.members.filter((member) => member.approval !== undefined).map((m) => m.delegationId),
   );
-  const leadTurnId = turns.at(-1)?.id;
-  const [litTurnId, setLitTurnId] = useState<string | undefined>(leadTurnId);
-  const landLeadFace = (turnId: string) => {
-    if (turnId === leadTurnId) setLitTurnId(turnId);
-  };
   const waitedTurnId = waiting === null ? undefined : [...crewRounds.keys()].at(-1);
   const leadIdentity = {
     name: agent.name,
@@ -267,7 +258,8 @@ export function AgentConversation({ agent, detail, onViewAgent, jump }: AgentCon
         <motion.div
           ref={scrollRef}
           layoutScroll
-          className="@container/transcript scroll-fade-y flex flex-1 flex-col overflow-y-auto px-4 pt-8 pb-10 [scrollbar-gutter:stable_both-edges]"
+          data-transcript-scroller=""
+          className="scroll-fade-y flex flex-1 flex-col overflow-y-auto px-4 pt-8 pb-10 [scrollbar-gutter:stable_both-edges]"
         >
           <BareKeyProjectContext value={thread.projectId}>
             <div
@@ -301,42 +293,37 @@ export function AgentConversation({ agent, detail, onViewAgent, jump }: AgentCon
 
               <EnvironmentHandoffList handoffs={handoffs.leading} />
               <LeadIdentityContext value={leadIdentity}>
-                <LeadFaceLandedContext value={landLeadFace}>
-                  <ThreadTurnList
-                    turns={turns}
-                    allTurns={detail.turns}
-                    threadId={thread.id}
-                    scrollRef={scrollRef}
-                    scrollHold={scrollHold}
-                    anchoredTurnId={anchoredTurnId}
-                    anchoredTurnMinHeightPx={anchoredTurnMinHeightPx}
-                    anchorReserve="overflow"
-                    revealTurnId={revealTurnId}
-                    checkpoints={detail.checkpoints}
-                    visualizations={detail.visualizations}
-                    onRewind={isRunning ? undefined : rewind.requestRewind}
-                    renderAfterTurn={(turnId) => (
-                      <>
-                        <EnvironmentHandoffList handoffs={handoffs.afterTurn.get(turnId)} />
-                        <AnimatePresence initial={false}>
-                          {turnId !== tailTurnId && crewRounds.has(turnId) && (
-                            <HeightReveal
-                              key="crew-row"
-                              arrives={turnId === tail.handedOver ? "in-place" : "reveal"}
-                            >
-                              {renderCrewRow(turnId)}
-                            </HeightReveal>
-                          )}
-                        </AnimatePresence>
-                      </>
-                    )}
-                    renderAssistantAvatar={(turnId) =>
-                      turnId === leadTurnId || turnId === litTurnId ? leadAvatar : null
-                    }
-                    returnFocusId={composerId}
-                    onRespondApproval={respondApproval}
-                  />
-                </LeadFaceLandedContext>
+                <ThreadTurnList
+                  turns={turns}
+                  allTurns={detail.turns}
+                  threadId={thread.id}
+                  scrollRef={scrollRef}
+                  scrollHold={scrollHold}
+                  anchoredTurnId={anchoredTurnId}
+                  anchoredTurnMinHeightPx={anchoredTurnMinHeightPx}
+                  anchorReserve="overflow"
+                  revealTurnId={revealTurnId}
+                  checkpoints={detail.checkpoints}
+                  visualizations={detail.visualizations}
+                  onRewind={isRunning ? undefined : rewind.requestRewind}
+                  renderAfterTurn={(turnId) => (
+                    <>
+                      <EnvironmentHandoffList handoffs={handoffs.afterTurn.get(turnId)} />
+                      <AnimatePresence initial={false}>
+                        {turnId !== tailTurnId && crewRounds.has(turnId) && (
+                          <HeightReveal
+                            key="crew-row"
+                            arrives={turnId === tail.handedOver ? "in-place" : "reveal"}
+                          >
+                            {renderCrewRow(turnId)}
+                          </HeightReveal>
+                        )}
+                      </AnimatePresence>
+                    </>
+                  )}
+                  returnFocusId={composerId}
+                  onRespondApproval={respondApproval}
+                />
               </LeadIdentityContext>
               <HoldEndContext value={scrollHold.holdEnd}>
                 <BotLiveTail

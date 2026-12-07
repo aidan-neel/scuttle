@@ -10,7 +10,7 @@ import {
 } from "@mynaui/icons-react";
 import type { ActivityItem, ThreadTurn } from "@scuttle/contracts";
 import { AnimatePresence } from "motion/react";
-import { type ReactNode, useId, useState } from "react";
+import { useId, useState } from "react";
 import { ToolPhrase } from "@/components/ui/CodePill.tsx";
 import { DotSpinner } from "@/components/ui/DotSpinner.tsx";
 import { HeightReveal } from "@/components/ui/HeightReveal.tsx";
@@ -19,7 +19,6 @@ import { RollingText } from "@/components/ui/RollingText.tsx";
 import { useLiveNow } from "@/lib/liveClock.ts";
 import { elapsedSince, formatLiveElapsed } from "@/lib/livePresence.ts";
 import { cn } from "@/lib/utils";
-import { LeadMark } from "./LeadMark.tsx";
 
 const STATUS_LEAD: Record<ThreadTurn["status"], string> = {
   running: "Working for",
@@ -168,13 +167,7 @@ function TraceStep({ step, live }: { readonly step: ActivityItem; readonly live:
   );
 }
 
-export function WorkProgress({
-  turn,
-  lead,
-}: {
-  readonly turn: ThreadTurn;
-  readonly lead?: ReactNode;
-}) {
+export function WorkProgress({ turn }: { readonly turn: ThreadTurn }) {
   const [open, setOpen] = useState(false);
   const panelId = useId();
   const phase = useWorkPhase(turn);
@@ -182,14 +175,10 @@ export function WorkProgress({
   const thinking = turn.thinkingText.trim();
   const steps = turn.activities.filter((activity) => activity.kind !== "thinking");
   const hasTrace = steps.length > 0 || thinking.length > 0;
-  const marked = lead !== undefined && lead !== null;
 
   return (
     <div data-work-row={phase.kind}>
-      <div className="relative flex h-7 items-center justify-center">
-        <AnimatePresence initial={false}>
-          {marked && <LeadMark key="lead" turnId={turn.id} face={lead} />}
-        </AnimatePresence>
+      <div className="flex h-7 items-center justify-center">
         <div data-work-head="" className="flex min-w-0 items-center">
           <button
             type="button"

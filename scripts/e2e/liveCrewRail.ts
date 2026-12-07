@@ -5,12 +5,7 @@ const SLOT = "[data-crew-rail-slot]";
 const SEND_OR_STOP =
   'form button[aria-label="Send message"], form button[aria-label="Stop running turn"]';
 const COMPOSER_FORM = "form:has([data-composer-input])";
-const COLUMN = '[class*="@container/transcript"] > .max-w-composer';
-const LEAD_FACE = "[data-lead-slot]:not([data-leaving])";
-
-/** Lead faces out in the gutter, left of the reading column. */
-const GUTTER_AVATARS = `[...document.querySelectorAll(${js(LEAD_FACE)})].filter((el) =>
-  el.getBoundingClientRect().right <= document.querySelector(${js(COLUMN)}).getBoundingClientRect().left)`;
+const COLUMN = "[data-transcript-scroller] > .max-w-composer";
 const ACTIVITY = `${RAIL} ol[aria-label="Activity"]`;
 const FILTER = `${RAIL} [aria-label="Filter activity"] button`;
 const CONTROLS = ["button", "input", "textarea", "select", '[role="button"]']
@@ -101,7 +96,6 @@ export const RAIL_SLIDE = `(() => {
 
 export const RAIL_LAYOUT = `(() => {
   const rail = document.querySelector(${js(RAIL)});
-  const avatars = ${GUTTER_AVATARS};
   const samples = window.__columnLefts ?? [];
   const lefts = samples.map(([, left]) => left);
   return {
@@ -110,8 +104,7 @@ export const RAIL_LAYOUT = `(() => {
     columnSteps: (${STEPS})(samples),
     docked: rail !== null && getComputedStyle(rail.closest(${js(SLOT)})).position !== "absolute",
     columnWidths: [...(window.__columnWidths ?? [])],
-    gutterAvatars: avatars.length,
-    gutterRoom: Math.round(Math.min(...lefts) - (window.__panelsLeft ?? 0)),
+    leftRoom: Math.round(Math.min(...lefts) - (window.__panelsLeft ?? 0)),
   };
 })()`;
 
@@ -208,22 +201,19 @@ export const COVERED_PROBE_INERT = `(document.querySelector("[data-covered-probe
 /** Whether the open rail hides any part of the reading column, the user's bubbles, or ask cards. */
 export const RAIL_CLEARANCE = `(() => {
   const rail = document.querySelector(${js(RAIL)})?.getBoundingClientRect();
-  const panels = document.querySelector(${js(SLOT)})?.parentElement?.getBoundingClientRect();
   const column = document.querySelector(${js(COLUMN)})?.getBoundingClientRect();
-  if (!rail || !panels || !column) return null;
+  if (!rail || !column) return null;
   const read = '[data-user-bubble], [data-crew-ask], [data-bot-tail], ${COMPOSER_FORM}';
   const cut = [...document.querySelectorAll(read)]
     .map((el) => el.getBoundingClientRect())
     .filter((r) => r.width > 0 && r.right > rail.left && r.bottom > rail.top && r.top < rail.bottom)
     .map((r) => Math.round(r.right - rail.left));
-  const avatars = ${GUTTER_AVATARS}.map((el) => el.getBoundingClientRect());
   return {
     columnRight: Math.round(column.right),
     columnWidth: Math.round(column.width),
     railLeft: Math.round(rail.left),
     railWidth: Math.round(rail.width),
     cut,
-    avatarsOnScreen: avatars.length > 0 && avatars.every((r) => r.left >= panels.left),
   };
 })()`;
 

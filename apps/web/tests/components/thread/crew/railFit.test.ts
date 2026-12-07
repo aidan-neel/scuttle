@@ -3,7 +3,7 @@ import { fitBesideRail } from "../../../../src/components/thread/crew/railFit.ts
 
 const REM = 16;
 const COLUMN = 800;
-const AVATAR_ROOM = 52;
+const LEFT_MARGIN = 52;
 const GAP = 16;
 const INSET = 8;
 
@@ -20,15 +20,15 @@ describe("fitBesideRail", () => {
     expect(fit.column).toBe(COLUMN);
     expect(fit.rail).toBeGreaterThanOrEqual(17 * REM);
     expect(fit.right).toBeLessThanOrEqual(fit.railLeft - GAP);
-    expect(fit.left).toBeGreaterThanOrEqual(AVATAR_ROOM);
+    expect(fit.left).toBeGreaterThanOrEqual(LEFT_MARGIN);
   });
 
   test("at a 1280px window the column narrows only as far as a 17rem rail needs", () => {
     const fit = placed(990);
     expect(fit.rail).toBe(17 * REM);
-    expect(fit.column).toBe(990 - AVATAR_ROOM - GAP - INSET - 17 * REM);
+    expect(fit.column).toBe(990 - LEFT_MARGIN - GAP - INSET - 17 * REM);
     expect(fit.right).toBeLessThanOrEqual(fit.railLeft - GAP);
-    expect(fit.left).toBeGreaterThanOrEqual(AVATAR_ROOM);
+    expect(fit.left).toBeGreaterThanOrEqual(LEFT_MARGIN);
   });
 
   test("with room to spare the rail keeps its full width and the column moves no further than needed", () => {

@@ -184,11 +184,8 @@ const liveCrewTail: Scenario = {
       crewLine && (await page.count(WORKERS_LINE)) === 1,
       await page.text(WORKERS_LINE).catch(() => null),
     );
-    const workRow = await succeeds(
-      page.waitForSelector(`${LEAD_WORK_ROW} [data-lead-slot]`, 15_000),
-    );
+    await succeeds(page.waitForSelector(LEAD_WORK_ROW, 15_000));
     const header = String(await page.text(LEAD_WORK_ROW).catch(() => ""));
-    check("The Lead's face sits on its work row", workRow, header);
     check(
       "The work row reads Working for with a live clock",
       /^Working for \d/.test(header),
@@ -229,11 +226,7 @@ const liveCrewTail: Scenario = {
       asArray(overlay.columnWidths, "column widths").length === 1,
       overlay,
     );
-    check(
-      "At 1440px the rail floats so the bot keeps its gutter avatar",
-      !overlay.docked && Number(overlay.gutterAvatars) > 0,
-      overlay,
-    );
+    check("At 1440px the rail floats instead of docking", !overlay.docked, overlay);
     check(
       "Opening the floating rail glides the transcript aside instead of jumping",
       glides(overlay, 50),
@@ -273,11 +266,6 @@ const liveCrewTail: Scenario = {
         asArray(room.cut, "cut").length === 0 && Number(room.columnRight) <= Number(room.railLeft),
         room,
       );
-      check(
-        `At ${width}x${height} the bot's gutter avatar stays on screen beside the rail`,
-        room.avatarsOnScreen === true,
-        room,
-      );
       const covered = asArray(await page.eval(COVERED_TABBABLE), "covered controls");
       check(
         `At ${width}x${height} nothing under the rail stays in the Tab order`,
@@ -299,7 +287,7 @@ const liveCrewTail: Scenario = {
         `At 1280x800 ${motion} the rail rewraps the column once and glides it without a jump`,
         glides(glide, 20) &&
           asArray(glide.columnWidths, "column widths").length === 2 &&
-          Number(glide.gutterRoom) >= 36,
+          Number(glide.leftRoom) >= 36,
         glide,
       );
       const rewrap = asRecord(
@@ -427,9 +415,8 @@ const liveCrewTail: Scenario = {
     const docked = asRecord(await page.eval(RAIL_LAYOUT), "rail layout");
     check("At 1600px the rail docks beside the transcript", docked.docked === true, docked);
     check(
-      "Docking the rail never rewraps the transcript or hides the gutter avatar",
-      asArray(docked.columnWidths, "column widths").length === 1 &&
-        Number(docked.gutterAvatars) > 0,
+      "Docking the rail never rewraps the transcript",
+      asArray(docked.columnWidths, "column widths").length === 1,
       docked,
     );
     check(

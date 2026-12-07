@@ -240,22 +240,13 @@ const crewTransitions = async (ctx: Matrix) => {
     if (found === undefined) throw new Error(`The ${key} worker never started`);
     return found;
   };
-  await transition(
-    ctx,
-    "A worker joins: the crew row arrives and the Lead's face glides onto it",
-    async () => {
-      const watcher = await delegateFromCaptain(
-        ctx,
-        lead,
-        "Watch the cache",
-        "Watch it [slow:150]",
-      );
-      seeds.set("watcher", watcher);
-      await page.waitForSelector(WORKERS_LINE, 15_000);
-      await summaryShows(ctx, watcher.key);
-      await Bun.sleep(1_200);
-    },
-  );
+  await transition(ctx, "A worker joins: the crew row arrives", async () => {
+    const watcher = await delegateFromCaptain(ctx, lead, "Watch the cache", "Watch it [slow:150]");
+    seeds.set("watcher", watcher);
+    await page.waitForSelector(WORKERS_LINE, 15_000);
+    await summaryShows(ctx, watcher.key);
+    await Bun.sleep(1_200);
+  });
   await transition(ctx, "The crew row's roster opens", async () => {
     await page.click(HANDOFF_TOGGLE);
     await page.waitForSelector(ROSTER_ROW, 5_000);
@@ -394,9 +385,6 @@ const crewTransitions = async (ctx: Matrix) => {
     SETTLES_ONCE,
   );
   await restsWithoutBlank(ctx, "The crew is done");
-  const face = await page.eval(faceOnSlot);
-  const name = `${ctx.reduced ? "Reduced motion · " : ""}The Lead's face settles on its slot, fully shown, once the crew is done`;
-  ctx.check(name, face === "on its slot", String(face));
 };
 
 /**
@@ -421,17 +409,6 @@ const rosterClearBand = `(() => {
   const band = roster.offsetHeight - image.offsetHeight;
   box.remove();
   return band;
-})()`;
-
-/** Whether one fully shown Lead face sits on the newest turn's work row. */
-const faceOnSlot = `(() => {
-  const faces = [...document.querySelectorAll("[data-lead-slot]:not([data-leaving])")];
-  const newest = [...document.querySelectorAll("article[data-turn-id]")].at(-1);
-  if (faces.length !== 1) return faces.length + " Lead faces";
-  const opacity = Number(getComputedStyle(faces[0]).opacity);
-  return newest?.contains(faces[0]) && faces[0].closest("[data-work-row]") && opacity > 0.99
-    ? "on its slot"
-    : "face is off the newest work row or at opacity " + opacity;
 })()`;
 
 const transitionMatrix: Scenario = {

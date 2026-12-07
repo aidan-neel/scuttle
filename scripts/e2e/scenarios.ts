@@ -23,7 +23,6 @@ import { ISSUE_IMAGE_PASTE_SCENARIOS } from "./scenariosIssueImagePaste.ts";
 import { ISSUE_SHEET_SCENARIOS } from "./scenariosIssueSheet.ts";
 import { ISSUE_SCENARIOS } from "./scenariosIssues.ts";
 import { KEY_SCENARIOS } from "./scenariosKeys.ts";
-import { LEAD_FACE_SCENARIOS } from "./scenariosLeadFace.ts";
 import { KEYBOARD_FOCUS_SCENARIOS } from "./scenariosKeyboardFocus.ts";
 import { LIVE_CREW_SCENARIOS } from "./scenariosLiveCrew.ts";
 import { MODEL_PICKER_MODE_SCENARIOS } from "./scenariosModelPickerModes.ts";
@@ -107,7 +106,6 @@ export const SCENARIOS: ReadonlyArray<Scenario> = [
   ...QUESTION_SUBMIT_SCENARIOS,
   ...SIDEBAR_KEYBOARD_SCENARIOS,
   ...BOT_POLISH_SCENARIOS,
-  ...LEAD_FACE_SCENARIOS,
   ...AUTH_GATE_SCENARIOS,
   ...CONNECT_ACCOUNT_SCENARIOS,
   ...PULLS_SIDEBAR_SCENARIOS,

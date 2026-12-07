@@ -6,7 +6,6 @@ const THEME_KEY = "scuttle.preferences.v1";
 const ROW = (name: string) =>
   `[...document.querySelectorAll('section[aria-labelledby="agents-heading"] li button')].find((row) => row.textContent.includes(${js(name)}))`;
 const HEADER_FACE = `document.querySelector("main header:has(h2) .bot-identicon")`;
-const LEAD_FACE = `document.querySelector("[data-reading-column] [data-lead-slot]:not([data-leaving])")`;
 /** WCAG AA for the status words in the sidebar row. */
 const MIN_LABEL_CONTRAST = 4.5;
 
@@ -234,34 +233,20 @@ const checkRows = async (ctx: ScenarioContext, theme: string) => {
   );
 };
 
-const checkGroundedLead = async (ctx: ScenarioContext, agentId: string) => {
+const checkToolRunning = async (ctx: ScenarioContext, agentId: string) => {
   const { page } = ctx;
   await page.goto(ctx.url(`/bots/${agentId}`));
-  await page.waitFor(`${HEADER_FACE}?.dataset.mood === "working"`, 20_000);
-  const leadShown = await succeeds(page.waitFor(`${LEAD_FACE} !== null`, 15_000));
+  const working = await succeeds(
+    page.waitFor(`${HEADER_FACE}?.dataset.mood === "working"`, 20_000),
+  );
+  ctx.check("The working bot's header face wears the focused tool-running eyes", working);
+  await page.waitForSelector('[data-work-row="working"]', 15_000);
+  ctx.check(
+    "The running turn's work row carries no bot face",
+    !(await page.exists("[data-work-row] .bot-identicon")),
+  );
   await page.moveAway();
   await Bun.sleep(400);
-  const spots = new Set<string>();
-  for (let index = 0; index < 12; index += 1) {
-    spots.add(
-      String(
-        await page.eval(`(() => {
-          const r = ${LEAD_FACE}?.getBoundingClientRect();
-          return r ? [Math.round(r.left * 10), Math.round(r.top * 10), Math.round(r.width * 10)].join(",") : "none";
-        })()`),
-      ),
-    );
-    await Bun.sleep(120);
-  }
-  ctx.check(
-    "The Lead's face stays in its grounded spot while it works: 0px of travel",
-    leadShown && spots.size === 1 && !spots.has("none"),
-    [...spots],
-  );
-  ctx.check(
-    "The working Lead face wears the focused tool-running eyes",
-    (await page.eval(`${LEAD_FACE}?.querySelector(".bot-identicon")?.dataset.mood`)) === "working",
-  );
   await ctx.shot("conversation-tool-running");
 };
 
@@ -338,7 +323,7 @@ const botStates: Scenario = {
     await checkDone(ctx);
     await checkOffline(ctx, "obsidian");
 
-    await checkGroundedLead(ctx, tully.agentId);
+    await checkToolRunning(ctx, tully.agentId);
     await page.goto(ctx.url(`/bots/${ada.agentId}`));
     await page.waitFor(`${HEADER_FACE}?.dataset.mood === "waiting"`, 20_000);
     await Bun.sleep(400);
