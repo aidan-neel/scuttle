@@ -3,9 +3,11 @@ import type { Database } from "bun:sqlite";
 import {
   ModelTierConfig,
   type ModelTierScope,
+  type ModelTierSize,
   modelTierScopeKey,
   type ResolvedModelTiers,
   resolveEffectiveModelTiers,
+  type ProviderUsageLimitSnapshot,
   type ScopedModelTierConfigs,
 } from "@scuttle/contracts";
 import * as Context from "effect/Context";
@@ -16,6 +18,19 @@ import { ServerConfig } from "../config.ts";
 import * as Sqlite from "../persistence/Sqlite.ts";
 import { readAstackModelsFallback, registerAstackModelsFallback } from "./astackModelsFallback.ts";
 import * as EventBus from "./EventBus.ts";
+import { pickQuotaAwareSeat, type SeatQuotaDecision } from "./usage/limits/quotaFallback.ts";
+
+interface TierTarget {
+  readonly projectId?: string | undefined;
+  readonly agentId?: string | undefined;
+}
+
+interface QuotaAwareSeatInput {
+  readonly size: ModelTierSize;
+  readonly limits: ReadonlyArray<ProviderUsageLimitSnapshot>;
+  readonly target?: TierTarget;
+  readonly minRemainingPercent?: number;
+}
 
 interface ModelTierRow {
   readonly scope_key: string;
@@ -144,10 +159,10 @@ export class ModelTierService extends Context.Service<
       config: ModelTierConfig,
     ) => Effect.Effect<ScopedModelTierConfigs>;
     readonly setEnabled: (enabled: boolean) => Effect.Effect<ScopedModelTierConfigs>;
-    readonly resolveFor: (target?: {
-      readonly projectId?: string | undefined;
-      readonly agentId?: string | undefined;
-    }) => Effect.Effect<ResolvedModelTiers>;
+    readonly resolveFor: (target?: TierTarget) => Effect.Effect<ResolvedModelTiers>;
+    readonly resolveQuotaAwareSeat: (
+      input: QuotaAwareSeatInput,
+    ) => Effect.Effect<SeatQuotaDecision>;
   }
 >()("scuttle/server/ModelTierService") {}
 
@@ -175,12 +190,24 @@ const make = Effect.gen(function* () {
     return next;
   });
 
-  const resolveFor = (target?: {
-    readonly projectId?: string | undefined;
-    readonly agentId?: string | undefined;
-  }) => Effect.sync(() => resolveEffectiveModelTiers(readScopedModelTierConfigs(db), target));
+  const resolveFor = (target?: TierTarget) =>
+    Effect.sync(() => resolveEffectiveModelTiers(readScopedModelTierConfigs(db), target));
 
-  return { getAll, setScope, setEnabled, resolveFor };
+  const resolveQuotaAwareSeat = (input: QuotaAwareSeatInput) =>
+    resolveFor(input.target).pipe(
+      Effect.map((tiers) =>
+        pickQuotaAwareSeat({
+          tiers,
+          size: input.size,
+          limits: input.limits,
+          ...(input.minRemainingPercent === undefined
+            ? {}
+            : { minRemainingPercent: input.minRemainingPercent }),
+        }),
+      ),
+    );
+
+  return { getAll, setScope, setEnabled, resolveFor, resolveQuotaAwareSeat };
 });
 
 export const layer = Layer.effect(ModelTierService, make);

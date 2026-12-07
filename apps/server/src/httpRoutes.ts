@@ -61,12 +61,14 @@ import * as SkillService from "./services/SkillService.ts";
 import * as ThreadService from "./services/ThreadService.ts";
 import type * as ThreadWorktreeService from "./services/ThreadWorktreeService.ts";
 import type * as UpdateService from "./services/UpdateService.ts";
+import type * as UsageLimitService from "./services/UsageLimitService.ts";
 import * as UsageService from "./services/UsageService.ts";
 import type * as WorktreeService from "./services/WorktreeService.ts";
 import type * as SpeechService from "./speech/SpeechService.ts";
 import { handleSpeechApiRequest } from "./speech/speechRoutes.ts";
 import { handleThreadExtraApiRequest } from "./threadExtraRoutes.ts";
 import { handleUpdateApiRequest } from "./updateRoutes.ts";
+import { handleUsageLimitApiRequest } from "./usageLimitRoutes.ts";
 import { handleWorktreeApiRequest } from "./worktreeRoutes.ts";
 
 const decodeUsageRange = Schema.decodeUnknownOption(UsageRange);
@@ -96,6 +98,7 @@ type ApiServices =
   | ThreadWorktreeService.ThreadWorktreeService
   | UpdateService.UpdateService
   | UsageService.UsageService
+  | UsageLimitService.UsageLimitService
   | WorktreeService.WorktreeService;
 
 const API_ROUTE_MODULES = [
@@ -113,6 +116,7 @@ const API_ROUTE_MODULES = [
   handleDesignApiRequest,
   handleExternalMcpAndSearchRequest,
   handleUpdateApiRequest,
+  handleUsageLimitApiRequest,
   handleCloudApiRequest,
   handleSpeechApiRequest,
 ] as const;

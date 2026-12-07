@@ -33,6 +33,7 @@ import * as ThreadService from "./services/ThreadService.ts";
 import * as ThreadWorktreeService from "./services/ThreadWorktreeService.ts";
 import { registerMcpSessionRegistry } from "./services/threadTurnDispatch.ts";
 import * as UpdateService from "./services/UpdateService.ts";
+import * as UsageLimitService from "./services/UsageLimitService.ts";
 import * as UsageService from "./services/UsageService.ts";
 import * as WorktreeService from "./services/WorktreeService.ts";
 import * as SpeechModelStore from "./speech/SpeechModelStore.ts";
@@ -103,6 +104,11 @@ export const makeAppLayer = (
   const providerLayer = ProviderService.layer.pipe(
     Layer.provide(configLayer),
     Layer.provide(sqliteLayer),
+    Layer.provide(eventBusLayer),
+  );
+  const usageLimitLayer = UsageLimitService.layer().pipe(
+    Layer.provide(configLayer),
+    Layer.provide(providerLayer),
     Layer.provide(eventBusLayer),
   );
   const providerAuthLayer = ProviderAuthService.layer.pipe(
@@ -232,6 +238,7 @@ export const makeAppLayer = (
     attachmentSweepLayer,
     skillLayer,
     usageLayer,
+    usageLimitLayer,
     modelTierLayer,
     providerLayer,
     providerAuthLayer,
