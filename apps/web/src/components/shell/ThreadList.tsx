@@ -5,6 +5,7 @@ import { useNavigate, useRouterState } from "@tanstack/react-router";
 import { type RefObject, useEffect, useRef, useState } from "react";
 import { Skeleton } from "skullet/react";
 import { ThreadWorkersModal } from "@/components/agents/AgentWorkersModal.tsx";
+import { MoveEnvironmentDialog } from "@/components/environment/MoveEnvironmentDialog.tsx";
 import { countWorkersByParent } from "@/components/agents/agentWorkers.ts";
 import { COMPOSER_ID } from "@/components/shell/composerIds.ts";
 import { SidebarThreadListSkeleton } from "@/components/ui/SkeletonSamples.tsx";
@@ -104,6 +105,8 @@ export function ThreadList({
   const [renaming, setRenaming] = useState<RenameThreadTarget | null>(null);
   const [workersThreadId, setWorkersThreadId] = useState<Thread["id"] | null>(null);
   const [workersOpen, setWorkersOpen] = useState(false);
+  const [movingThreadId, setMovingThreadId] = useState<Thread["id"] | null>(null);
+  const [moveOpen, setMoveOpen] = useState(false);
   const rowMenu = useThreadRowMenu();
   const renameFocus = useOpenerReturnFocus();
   const deletePopupRef = useRef<HTMLDivElement | null>(null);
@@ -128,6 +131,7 @@ export function ThreadList({
   const open = sortThreads(visible, sort);
   const workerCounts = countWorkersByParent(links, threadDelegations);
   const workersThread = threads.find((thread) => thread.id === workersThreadId);
+  const movingThread = threads.find((thread) => thread.id === movingThreadId);
 
   const showSkeleton = loading && open.length === 0 && skeletonHints.openThreads > 0;
 
@@ -187,6 +191,10 @@ export function ThreadList({
     openWorkers: (thread) => {
       setWorkersThreadId(thread.id);
       setWorkersOpen(true);
+    },
+    moveEnvironment: (thread) => {
+      setMovingThreadId(thread.id);
+      setMoveOpen(true);
     },
   };
 
@@ -296,6 +304,13 @@ export function ThreadList({
           thread={workersThread}
           open={workersOpen}
           onOpenChange={setWorkersOpen}
+        />
+      )}
+      {movingThread !== undefined && (
+        <MoveEnvironmentDialog
+          subject={{ kind: "thread", thread: movingThread }}
+          open={moveOpen}
+          onOpenChange={setMoveOpen}
         />
       )}
       <DeleteThreadDialog

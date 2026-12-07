@@ -5,6 +5,7 @@ import {
   migrateV0ColumnsAndBackfill,
 } from "./legacyDelegationMigration.ts";
 import { MEMORY_FTS_SQL } from "./agentMemorySchemas.ts";
+import { scopeProjectPathsByEnvironment } from "./environmentSchemas.ts";
 import { ensurePerformanceSchema } from "./performanceSchema.ts";
 import {
   ensureDelegationColumns,
@@ -25,7 +26,7 @@ const SCHEMA_TABLES_SQL = `
   CREATE TABLE IF NOT EXISTS projects (
     id TEXT PRIMARY KEY NOT NULL,
     name TEXT NOT NULL,
-    path TEXT NOT NULL UNIQUE,
+    path TEXT NOT NULL,
     is_git_repo INTEGER NOT NULL DEFAULT 0,
     default_branch TEXT NOT NULL DEFAULT 'main',
     last_message TEXT,
@@ -355,6 +356,7 @@ export const applyScuttleMigrations = (db: Database): void => {
   if (version >= CURRENT_SCHEMA_VERSION) {
     ensurePlatformSchemas(db);
     ensureDelegationColumns(db);
+    scopeProjectPathsByEnvironment(db);
     return;
   }
 
@@ -372,6 +374,7 @@ export const applyScuttleMigrations = (db: Database): void => {
       if (version < 5) repairCostSessionBaselines(db);
       db.run(`PRAGMA user_version = ${CURRENT_SCHEMA_VERSION};`);
     })();
+    scopeProjectPathsByEnvironment(db);
     return;
   }
 
@@ -408,4 +411,5 @@ export const applyScuttleMigrations = (db: Database): void => {
   } finally {
     if (fkEnabled) db.run("PRAGMA foreign_keys = ON;");
   }
+  scopeProjectPathsByEnvironment(db);
 };

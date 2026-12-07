@@ -5,6 +5,7 @@ import type {
   Agent,
   AgentDetail,
   CreateAgentInput,
+  EnvironmentBinding,
   ModelSelection,
   Project,
   SendTurnInput,
@@ -19,6 +20,9 @@ import * as Layer from "effect/Layer";
 import * as ServerConfig from "../config.ts";
 import * as Sqlite from "../persistence/Sqlite.ts";
 import { pruneAttachments } from "./AttachmentService.ts";
+import { makeAgentEnvironmentMove } from "./environment/agentEnvironmentMove.ts";
+import { agentPlacementProblem } from "./environment/agentPlacement.ts";
+import { environmentResolver } from "./environment/EnvironmentDirectory.ts";
 import * as EventBus from "./EventBus.ts";
 import * as GitForgeService from "./GitForgeService.ts";
 import * as GitService from "./GitService.ts";
@@ -94,6 +98,9 @@ const toRejectedError = (err: { readonly message: string }) =>
 const toNotFoundError = (err: { readonly message: string }) =>
   new AgentServiceError({ reason: "not-found", detail: err.message });
 
+const toInvalidError = (err: { readonly message: string }) =>
+  new AgentServiceError({ reason: "invalid", detail: err.message });
+
 const notFound = (detail: string) => new AgentServiceError({ reason: "not-found", detail });
 
 export class AgentService extends Context.Service<AgentService, UnifiedAgentServiceShape>()(
@@ -110,6 +117,7 @@ export const makeAgentService = (options: AgentServiceOptions = DEFAULT_OPTIONS)
     const threads = yield* ThreadService.ThreadService;
     const git = yield* GitService.GitService;
     const gitForge = yield* GitForgeService.GitForgeService;
+    const resolveEnvironment = yield* environmentResolver;
 
     for (const id of recoverStaleDelegations(db).canceled) {
       const canceled = readDelegationByDelegationId(db, id);
@@ -137,13 +145,21 @@ export const makeAgentService = (options: AgentServiceOptions = DEFAULT_OPTIONS)
         readonly modelStack?: Agent["modelStack"];
         readonly instructionsMd?: string;
         readonly checkInIntervalMinutes?: number;
+        readonly environment?: EnvironmentBinding | null;
       }) {
         const snapshots = yield* providers.listSnapshots();
         const modelSelection = input.modelSelection ?? pickDefaultModelSelection(snapshots);
+        const environment =
+          input.environment === undefined ? (input.project.environment ?? null) : input.environment;
         const requested = input.runtime ?? "local";
-        const runtime = yield* supportedRuntime(git, input.project.path, requested);
+        const runtime =
+          environment === null
+            ? yield* supportedRuntime(git, input.project.path, requested)
+            : "local";
         const checkoutBranch =
-          runtime === "local" ? yield* git.currentBranch(input.project.path) : null;
+          runtime === "local" && environment === null
+            ? yield* git.currentBranch(input.project.path)
+            : null;
         const primaryThread = yield* threads
           .createIdle({
             projectId: input.project.id,
@@ -152,6 +168,7 @@ export const makeAgentService = (options: AgentServiceOptions = DEFAULT_OPTIONS)
             branch: checkoutBranch ?? input.project.defaultBranch,
             modelSelection,
             setupWorktree: runtime === "worktree",
+            environment,
           })
           .pipe(Effect.mapError(toRejectedError));
 
@@ -173,7 +190,10 @@ export const makeAgentService = (options: AgentServiceOptions = DEFAULT_OPTIONS)
             input.instructionsMd !== undefined
               ? input.instructionsMd
               : defaultInstructionsMd(input.name, input.project.name, input.project.path),
-          ...omitUndefined({ checkInIntervalMinutes: input.checkInIntervalMinutes }),
+          ...omitUndefined({
+            checkInIntervalMinutes: input.checkInIntervalMinutes,
+            environment: environment ?? undefined,
+          }),
           pinned: false,
           needsAttention: false,
           createdAt: now,
@@ -309,15 +329,17 @@ export const makeAgentService = (options: AgentServiceOptions = DEFAULT_OPTIONS)
           detail: "Either projectId or path is required.",
         });
       }
+      const environment =
+        input.environmentId === undefined
+          ? undefined
+          : yield* resolveEnvironment(input.environmentId).pipe(Effect.mapError(toInvalidError));
       const project = input.projectId
         ? yield* projects.get(input.projectId).pipe(Effect.mapError(toNotFoundError))
         : yield* projects
-            .create({ path: input.path! })
-            .pipe(
-              Effect.mapError(
-                (err) => new AgentServiceError({ reason: "invalid", detail: err.message }),
-              ),
-            );
+            .create({ path: input.path!, ...omitUndefined({ environmentId: input.environmentId }) })
+            .pipe(Effect.mapError(toInvalidError));
+      const misplaced = agentPlacementProblem(project, environment);
+      if (misplaced !== null) return yield* toInvalidError({ message: misplaced });
       const created = yield* createAgentForProject({
         project,
         name: input.name.trim(),
@@ -329,6 +351,7 @@ export const makeAgentService = (options: AgentServiceOptions = DEFAULT_OPTIONS)
           modelStack: input.modelStack,
           instructionsMd: input.instructionsMd,
           checkInIntervalMinutes: input.checkInIntervalMinutes,
+          environment,
         }),
       });
       if (input.startOnboarding === true) {
@@ -407,6 +430,7 @@ export const makeAgentService = (options: AgentServiceOptions = DEFAULT_OPTIONS)
       list,
       getDetail,
       create,
+      moveEnvironment: makeAgentEnvironmentMove({ db, threads }),
       update,
       remove,
       sendTurn,

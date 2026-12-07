@@ -1,0 +1,148 @@
+import type { Database } from "bun:sqlite";
+import * as NodeFS from "node:fs";
+import * as NodePath from "node:path";
+import type {
+  CompactThreadInput,
+  CompactThreadResult,
+  MoveEnvironmentInput,
+  MoveThreadEnvironmentResult,
+  Project,
+  Thread,
+} from "@scuttle/contracts";
+import type { ProjectId, ThreadId } from "@scuttle/shared/ids";
+import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
+import { expandHome } from "../../providers/catalog.ts";
+import { readAgentByPrimaryThreadId } from "../agent/agentStore.ts";
+import { truncate } from "../agent/agentText.ts";
+import { MAX_SUMMARY_CHARS } from "../compactionSummary.ts";
+import type * as EventBus from "../EventBus.ts";
+import { readThreadById } from "../threadStore.ts";
+import type { EnvironmentResolver } from "./EnvironmentDirectory.ts";
+import { insertEnvironmentHandoff, readLastTurnId } from "./environmentHandoffStore.ts";
+import {
+  environmentHandoffFocus,
+  formatEnvironmentHandoffNote,
+  planEnvironmentMove,
+} from "./environmentMovePlan.ts";
+
+export class EnvironmentMoveError extends Schema.TaggedError<EnvironmentMoveError>()(
+  "EnvironmentMoveError",
+  {
+    reason: Schema.Literals(["not-found", "conflict", "invalid"]),
+    detail: Schema.String,
+  },
+) {
+  override get message(): string {
+    return this.detail;
+  }
+}
+
+const isLocalDirectory = (path: string): boolean => {
+  try {
+    return NodeFS.statSync(path).isDirectory();
+  } catch {
+    return false;
+  }
+};
+
+const expandLocalPath = (path: string): string => NodePath.resolve(expandHome(path));
+
+const isBusy = (thread: Thread): boolean =>
+  thread.status.kind === "running" || thread.status.kind === "needs-input";
+
+export interface EnvironmentMoverDeps {
+  readonly db: Database;
+  readonly eventBus: EventBus.EventBus["Service"];
+  readonly activeRuns: ReadonlyMap<string, unknown>;
+  readonly compact: (thread: Thread, input: CompactThreadInput) => Promise<CompactThreadResult>;
+  readonly drainQueue: (threadId: ThreadId) => Promise<unknown>;
+  readonly getProject: (id: ProjectId) => Effect.Effect<Project, { readonly message: string }>;
+  readonly resolveEnvironment: EnvironmentResolver;
+}
+
+/**
+ * Moves a thread to another machine: writes a handoff of the conversation through the session
+ * rollover, binds the thread to the target, and records the move for its transcript.
+ */
+export const makeEnvironmentMover = (deps: EnvironmentMoverDeps) =>
+  Effect.fn("ThreadService.moveEnvironment")(function* (
+    threadId: ThreadId,
+    input: MoveEnvironmentInput,
+  ) {
+    const { db, eventBus } = deps;
+    const thread = readThreadById(db, threadId);
+    if (thread === null) {
+      return yield* new EnvironmentMoveError({
+        reason: "not-found",
+        detail: `Thread "${threadId}" was not found.`,
+      });
+    }
+
+    const invalid = (error: { readonly message: string }) =>
+      new EnvironmentMoveError({ reason: "invalid", detail: error.message });
+    const project = yield* deps.getProject(thread.projectId).pipe(Effect.mapError(invalid));
+    const target = yield* deps
+      .resolveEnvironment(input.targetEnvironmentId)
+      .pipe(Effect.mapError(invalid));
+    const plan = planEnvironmentMove({
+      thread,
+      project,
+      target,
+      requestedCwd: input.targetCwd,
+      isRunning: deps.activeRuns.has(thread.id) || isBusy(thread),
+      isLocalDirectory,
+      expandLocalPath,
+    });
+    if (plan.kind === "rejected") {
+      return yield* new EnvironmentMoveError({ reason: plan.reason, detail: plan.detail });
+    }
+
+    const compacted = yield* Effect.tryPromise({
+      try: () => deps.compact(thread, { focus: environmentHandoffFocus(plan) }),
+      catch: (error) =>
+        new EnvironmentMoveError({
+          reason: "conflict",
+          detail: error instanceof Error ? error.message : String(error),
+        }),
+    });
+
+    const note = truncate(formatEnvironmentHandoffNote(plan, compacted.summary), MAX_SUMMARY_CHARS);
+    const now = new Date().toISOString();
+    const handoff = db.transaction(() => {
+      db.prepare(
+        `UPDATE threads
+         SET environment_id = ?, environment_name = ?, cwd = ?, runtime = ?, active_runtime = NULL,
+             active_summary = ?, updated_at = ?
+         WHERE id = ?`,
+      ).run(
+        plan.to?.id ?? null,
+        plan.to?.name ?? null,
+        plan.toCwd,
+        plan.runtime,
+        note,
+        now,
+        thread.id,
+      );
+
+      return insertEnvironmentHandoff(db, {
+        threadId: thread.id,
+        afterTurnId: readLastTurnId(db, thread.id),
+        from: plan.from,
+        to: plan.to,
+        fromCwd: plan.fromCwd,
+        toCwd: plan.toCwd,
+        summary: note,
+        createdAt: now,
+      });
+    })();
+
+    const moved = readThreadById(db, thread.id) ?? compacted.thread;
+    eventBus.publishSync({ kind: "thread.upserted", thread: moved });
+    eventBus.publishSync({ kind: "thread.environmentHandoff", handoff });
+    const agent = readAgentByPrimaryThreadId(db, thread.id);
+    if (agent !== null) eventBus.publishSync({ kind: "agent.upserted", agent });
+    void deps.drainQueue(thread.id).catch(() => undefined);
+
+    return { thread: moved, handoff } satisfies MoveThreadEnvironmentResult;
+  });

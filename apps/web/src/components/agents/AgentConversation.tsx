@@ -33,6 +33,8 @@ import { ScrollToEndButton } from "@/components/thread/ScrollToEndButton.tsx";
 import { ThreadNotices } from "@/components/thread/ThreadNotices.tsx";
 import { threadNotices } from "@/components/thread/threadNotices.ts";
 import { ThreadTurnList } from "@/components/thread/ThreadTurnList.tsx";
+import { EnvironmentHandoffList } from "@/components/environment/EnvironmentHandoffCard.tsx";
+import { placeHandoffs } from "@/components/environment/handoffPlacement.ts";
 import { VoiceNoticeStack } from "@/components/speech/VoiceNoticeStack.tsx";
 import { ComposerDock } from "@/components/thread/ComposerDock.tsx";
 import { visibleConversationTurns } from "@/components/thread/conversationTurns.ts";
@@ -106,6 +108,7 @@ export function AgentConversation({ agent, detail, onViewAgent, jump }: AgentCon
   const introTask = useTask();
   const { thread } = detail;
   const turns = visibleConversationTurns(detail.turns);
+  const handoffs = placeHandoffs(detail.environmentHandoffs, turns);
   const waiting = useWaitingOn(thread, detail.turns);
   const botMood = botMoodFor({
     status: resolveAgentActivityStatus(agent, thread, work?.delegations),
@@ -302,6 +305,7 @@ export function AgentConversation({ agent, detail, onViewAgent, jump }: AgentCon
                 )}
               </header>
 
+              <EnvironmentHandoffList handoffs={handoffs.leading} />
               <LeadIdentityContext value={leadIdentity}>
                 <ThreadTurnList
                   turns={turns}
@@ -317,16 +321,19 @@ export function AgentConversation({ agent, detail, onViewAgent, jump }: AgentCon
                   visualizations={detail.visualizations}
                   onRewind={isRunning ? undefined : rewind.requestRewind}
                   renderAfterTurn={(turnId) => (
-                    <AnimatePresence initial={false}>
-                      {turnId !== tailTurnId && crewRounds.has(turnId) && (
-                        <HeightReveal
-                          key="crew-row"
-                          arrives={turnId === tail.handedOver ? "in-place" : "reveal"}
-                        >
-                          {renderCrewRow(turnId)}
-                        </HeightReveal>
-                      )}
-                    </AnimatePresence>
+                    <>
+                      <EnvironmentHandoffList handoffs={handoffs.afterTurn.get(turnId)} />
+                      <AnimatePresence initial={false}>
+                        {turnId !== tailTurnId && crewRounds.has(turnId) && (
+                          <HeightReveal
+                            key="crew-row"
+                            arrives={turnId === tail.handedOver ? "in-place" : "reveal"}
+                          >
+                            {renderCrewRow(turnId)}
+                          </HeightReveal>
+                        )}
+                      </AnimatePresence>
+                    </>
                   )}
                   renderAssistantAvatar={(turnId) =>
                     spot.kind !== "none" && spot.turnId === turnId ? leadAvatar : null

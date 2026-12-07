@@ -16,6 +16,7 @@ const makeActions = () => ({
   remove: mock<ThreadRowActions["remove"]>(),
   rename: mock<ThreadRowActions["rename"]>(),
   openWorkers: mock<ThreadRowActions["openWorkers"]>(),
+  moveEnvironment: mock<ThreadRowActions["moveEnvironment"]>(),
 });
 
 const NOW_ISO = new Date().toISOString();
@@ -126,6 +127,7 @@ describe("threadMenuEntries", () => {
       "Open thread",
       "Rename thread",
       "Copy title",
+      "Move to environment…",
       "Settle thread",
       "Delete thread",
     ]);
@@ -159,6 +161,7 @@ describe("threadMenuEntries", () => {
     expect(actions.remove).toHaveBeenCalledWith(thread);
     expect(actions.rename).toHaveBeenCalledWith(thread);
     expect(actions.openWorkers).toHaveBeenCalledWith(thread);
+    expect(actions.moveEnvironment).toHaveBeenCalledWith(thread);
     expect(actions.stop).not.toHaveBeenCalled();
   });
 
@@ -171,6 +174,7 @@ describe("threadMenuEntries", () => {
       "Workers",
       "Rename thread",
       "Copy title",
+      "Move to environment…",
       "Settle thread",
       "Delete thread",
     ]);

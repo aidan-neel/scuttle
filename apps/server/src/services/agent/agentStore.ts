@@ -16,6 +16,7 @@ import {
   parseModelSelection,
   safeJsonParse,
 } from "../rowDecoders.ts";
+import { type EnvironmentColumns, readEnvironmentBinding } from "../environment/environmentRows.ts";
 import { ACTIVE_STATUS_SQL } from "./delegationSchema.ts";
 
 export {
@@ -30,7 +31,7 @@ export {
   updateMemoryRow,
 } from "./agentMemoryStore.ts";
 
-interface AgentJoinRow {
+interface AgentJoinRow extends EnvironmentColumns {
   readonly id: string;
   readonly project_id: string;
   readonly project_name: string;
@@ -87,6 +88,7 @@ const parseModelStack = (raw: string): AgentModelStack => {
 };
 
 const rowToAgent = (row: AgentJoinRow): Agent => {
+  const environment = readEnvironmentBinding(row);
   return {
     id: AgentId.make(row.id),
     projectId: ProjectId.make(row.project_id),
@@ -110,6 +112,7 @@ const rowToAgent = (row: AgentJoinRow): Agent => {
     ...(typeof row.active_delegation_count === "number" && row.active_delegation_count > 0
       ? { activeDelegationCount: row.active_delegation_count }
       : {}),
+    ...(environment === null ? {} : { environment }),
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
@@ -127,17 +130,21 @@ const rowToCheckIn = (row: CheckInRow): AgentCheckIn => ({
 
 const AGENT_SELECT_SINGLE = `
   SELECT a.*, p.name AS project_name, p.path AS project_path,
+         pt.environment_id AS environment_id, pt.environment_name AS environment_name,
          (SELECT COUNT(*) FROM agent_delegations d
           WHERE d.agent_id = a.id AND d.status IN ${ACTIVE_STATUS_SQL}) AS active_delegation_count
   FROM agents a
   JOIN projects p ON p.id = a.project_id
+  LEFT JOIN threads pt ON pt.id = a.primary_thread_id
 `;
 
 const AGENT_LIST_SELECT = `
   SELECT a.*, p.name AS project_name, p.path AS project_path,
+         pt.environment_id AS environment_id, pt.environment_name AS environment_name,
          COALESCE(dc.active_delegation_count, 0) AS active_delegation_count
   FROM agents a
   JOIN projects p ON p.id = a.project_id
+  LEFT JOIN threads pt ON pt.id = a.primary_thread_id
   LEFT JOIN (
     SELECT agent_id, COUNT(*) AS active_delegation_count
     FROM agent_delegations

@@ -3,6 +3,9 @@ import type {
   CompactThreadResult,
   CreateThreadInput,
   EditQueuedTurnInput,
+  EnvironmentBinding,
+  MoveEnvironmentInput,
+  MoveThreadEnvironmentResult,
   QueuedTurn,
   RespondApprovalInput,
   RewindPreflight,
@@ -22,6 +25,7 @@ import type {
 import type { ApprovalId, ThreadId, TurnId } from "@scuttle/shared/ids";
 import type * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
+import type { EnvironmentMoveError } from "./environment/threadEnvironmentMove.ts";
 
 export class ThreadServiceError extends Schema.TaggedError<ThreadServiceError>()(
   "ThreadServiceError",
@@ -73,6 +77,7 @@ export interface ThreadServiceShape {
     readonly setupWorktree?: boolean;
     readonly headBranch?: string | undefined;
     readonly worktreePath?: string | undefined;
+    readonly environment?: EnvironmentBinding | null;
   }) => Effect.Effect<Thread, ThreadServiceError>;
   readonly sendTurn: (
     threadId: ThreadId,
@@ -96,6 +101,10 @@ export interface ThreadServiceShape {
     threadId: ThreadId,
     input?: CompactThreadInput,
   ) => Effect.Effect<CompactThreadResult, ThreadServiceError>;
+  readonly moveEnvironment: (
+    threadId: ThreadId,
+    input: MoveEnvironmentInput,
+  ) => Effect.Effect<MoveThreadEnvironmentResult, EnvironmentMoveError>;
   readonly rewindThread: (
     threadId: ThreadId,
     input: RewindThreadInput,

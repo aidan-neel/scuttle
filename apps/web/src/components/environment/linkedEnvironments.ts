@@ -1,0 +1,54 @@
+import { describeApiError } from "@scuttle/client-runtime";
+import type { EnvironmentId, LinkedEnvironment } from "@scuttle/contracts";
+import { useEffect, useState } from "react";
+import { getCloudApi } from "@/components/settings/cloudClient.ts";
+
+export type LinkedEnvironments =
+  | { readonly kind: "loading" }
+  | { readonly kind: "signed-out" }
+  | { readonly kind: "ready"; readonly environments: ReadonlyArray<LinkedEnvironment> }
+  | { readonly kind: "error"; readonly message: string };
+
+const LOADING: LinkedEnvironments = { kind: "loading" };
+
+const loadLinkedEnvironments = async (): Promise<LinkedEnvironments> => {
+  const cloud = await getCloudApi();
+  const status = await cloud.getStatus();
+  if (status.account.kind === "signed-out") return { kind: "signed-out" };
+  const { environments } = await cloud.listEnvironments();
+
+  return { kind: "ready", environments };
+};
+
+/** Lists the machines linked to the Scuttle Connect account each time `active` turns on. */
+export function useLinkedEnvironments(active: boolean): LinkedEnvironments {
+  const [state, setState] = useState<LinkedEnvironments>(LOADING);
+
+  useEffect(() => {
+    if (!active) return;
+    let current = true;
+    loadLinkedEnvironments().then(
+      (next) => current && setState(next),
+      (error: unknown) =>
+        current &&
+        setState({
+          kind: "error",
+          message: describeApiError(error, "Couldn’t load linked machines."),
+        }),
+    );
+    return () => {
+      current = false;
+    };
+  }, [active]);
+
+  return state;
+}
+
+export const linkedList = (state: LinkedEnvironments): ReadonlyArray<LinkedEnvironment> =>
+  state.kind === "ready" ? state.environments : [];
+
+export const findLinked = (
+  state: LinkedEnvironments,
+  id: EnvironmentId | null,
+): LinkedEnvironment | undefined =>
+  id === null ? undefined : linkedList(state).find((environment) => environment.id === id);

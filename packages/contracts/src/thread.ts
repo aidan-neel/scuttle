@@ -1,5 +1,6 @@
 import { ActivityId, ApprovalId, ProjectId, ThreadId, TurnId } from "@scuttle/shared/ids";
 import * as Schema from "effect/Schema";
+import { EnvironmentBinding, EnvironmentChoice, EnvironmentHandoff } from "./environment.ts";
 import { InteractionMode, ModelSelection, RuntimeMode } from "./provider.ts";
 import { ThreadVisualization } from "./viz.ts";
 
@@ -18,6 +19,7 @@ export const Project = Schema.Struct({
   lastActivityAt: Schema.optionalKey(Schema.String),
   worktreeSetupScript: Schema.optionalKey(Schema.String),
   threadCode: Schema.optionalKey(Schema.String),
+  environment: Schema.optionalKey(EnvironmentBinding),
 });
 export type Project = typeof Project.Type;
 
@@ -109,6 +111,7 @@ export const Thread = Schema.Struct({
   activeSummary: Schema.optionalKey(Schema.String),
   lastUsage: Schema.optionalKey(TurnUsage),
   compactAtTokens: Schema.optionalKey(Schema.Number),
+  environment: Schema.optionalKey(EnvironmentBinding),
   createdAt: Schema.String,
   updatedAt: Schema.String,
 });
@@ -284,12 +287,14 @@ export const ThreadDetail = Schema.Struct({
   checkpoints: Schema.optionalKey(Schema.Array(ThreadCheckpoint)),
   queuedTurns: Schema.optionalKey(Schema.Array(QueuedTurn)),
   visualizations: Schema.optionalKey(Schema.Array(ThreadVisualization)),
+  environmentHandoffs: Schema.optionalKey(Schema.Array(EnvironmentHandoff)),
 });
 export type ThreadDetail = typeof ThreadDetail.Type;
 
 export const CreateProjectInput = Schema.Struct({
   path: Schema.String.check(Schema.isMinLength(1)),
   name: Schema.optionalKey(Schema.String),
+  environmentId: Schema.optionalKey(EnvironmentChoice),
 });
 export type CreateProjectInput = typeof CreateProjectInput.Type;
 
@@ -324,6 +329,7 @@ export const CreateThreadInput = Schema.Struct({
   attachments: Schema.optionalKey(Schema.Array(ThreadAttachment)),
   worktreePath: Schema.optionalKey(Schema.String.check(Schema.isMinLength(1))),
   startFromOrigin: Schema.optionalKey(Schema.Boolean),
+  environmentId: Schema.optionalKey(EnvironmentChoice),
 }).check(requirePromptOrAttachment);
 export type CreateThreadInput = typeof CreateThreadInput.Type;
 
@@ -438,3 +444,9 @@ export const CompactThreadResult = Schema.Struct({
   sessionEpoch: Schema.Number,
 });
 export type CompactThreadResult = typeof CompactThreadResult.Type;
+
+export const MoveThreadEnvironmentResult = Schema.Struct({
+  thread: Thread,
+  handoff: EnvironmentHandoff,
+});
+export type MoveThreadEnvironmentResult = typeof MoveThreadEnvironmentResult.Type;

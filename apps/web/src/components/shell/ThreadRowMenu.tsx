@@ -1,5 +1,6 @@
 import { Menu } from "@base-ui/react/menu";
 import {
+  ArrowLeftRight as ArrowLeftRightIcon,
   Chat as ChatIcon,
   Check as CheckIcon,
   Copy as CopyIcon,
@@ -32,6 +33,7 @@ export interface ThreadRowActions {
   readonly remove: (thread: Thread) => void;
   readonly rename: (thread: Thread) => void;
   readonly openWorkers: (thread: Thread) => void;
+  readonly moveEnvironment: (thread: Thread) => void;
 }
 
 type ThreadMenuEntry =
@@ -91,6 +93,13 @@ export const threadMenuEntries = (
       onSelect: () => {
         void navigator.clipboard?.writeText(thread.title);
       },
+    },
+    {
+      kind: "item",
+      id: "move-environment",
+      label: "Move to environment…",
+      icon: ArrowLeftRightIcon,
+      onSelect: () => actions.moveEnvironment(thread),
     },
     busy
       ? {

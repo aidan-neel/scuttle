@@ -2,6 +2,7 @@ import type { Database } from "bun:sqlite";
 import * as NodeFS from "node:fs";
 import {
   type CreateThreadInput,
+  type EnvironmentBinding,
   type Project,
   THREAD_TITLE_MAX_LENGTH,
   type Thread,
@@ -158,11 +159,17 @@ export const createThreadWithLocation = (input: {
   readonly headBranch?: string | undefined;
   readonly worktreePath?: string | undefined;
   readonly startFromOrigin?: boolean | undefined;
+  readonly environment: EnvironmentBinding | null;
   readonly initialStatus: ThreadStatus;
 }): Effect.Effect<Thread, string> =>
   Effect.gen(function* () {
     const threadId = ThreadId.make(crypto.randomUUID());
     const isWorktree = input.runtime === "worktree";
+    if (isWorktree && input.environment !== null) {
+      return yield* Effect.fail(
+        `Worktrees need this machine. Pick Local to start a thread on ${input.environment.name}.`,
+      );
+    }
     const location = yield* initialLocation({
       worktrees: input.worktrees,
       project: input.project,
@@ -189,6 +196,7 @@ export const createThreadWithLocation = (input: {
       runtimeMode: input.runtimeMode ?? "auto",
       interactionMode: input.interactionMode ?? "default",
       status: input.initialStatus,
+      environment: input.environment ?? undefined,
       now,
     });
     if (!thread) {

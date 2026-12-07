@@ -44,6 +44,8 @@ import { ThreadPanels } from "@/components/thread/ThreadPanels.tsx";
 import { ThreadNotices } from "@/components/thread/ThreadNotices.tsx";
 import { threadNotices } from "@/components/thread/threadNotices.ts";
 import { ThreadTurnList } from "@/components/thread/ThreadTurnList.tsx";
+import { EnvironmentHandoffList } from "@/components/environment/EnvironmentHandoffCard.tsx";
+import { placeHandoffs } from "@/components/environment/handoffPlacement.ts";
 import { parseTurnSearch } from "@/components/thread/turnSearch.ts";
 import { visibleConversationTurns } from "@/components/thread/conversationTurns.ts";
 import { findPendingQuestion } from "@/components/thread/questionModel.ts";
@@ -171,6 +173,7 @@ function ThreadView({
 
   const { thread } = detail;
   const turns = visibleConversationTurns(detail.turns);
+  const handoffs = placeHandoffs(detail.environmentHandoffs, turns);
   const { isAtBottom, scrollToBottom, unpin, anchoredTurnId, anchoredTurnMinHeightPx, scrollHold } =
     useStickToBottom(scrollRef, contentRef, turns, thread.id);
   const revealTurnId = useTurnJump({
@@ -281,6 +284,7 @@ function ThreadView({
                 <CrewBriefCard thread={thread} delegation={crewDelegation} />
               )}
               <ThreadDelegationsBar threadId={thread.id} hideRunningCount={waiting !== null} />
+              <EnvironmentHandoffList handoffs={handoffs.leading} />
               <ThreadTurnList
                 turns={turns}
                 allTurns={detail.turns}
@@ -297,6 +301,9 @@ function ThreadView({
                 agentPromptAuthor={crewParent?.name}
                 returnFocusId={threadComposerId(thread.id)}
                 onRespondApproval={respondApproval}
+                renderAfterTurn={(turnId) => (
+                  <EnvironmentHandoffList handoffs={handoffs.afterTurn.get(turnId)} />
+                )}
               />
               <WaitingAnnouncement waiting={waiting} />
             </div>

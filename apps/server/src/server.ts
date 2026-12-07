@@ -6,6 +6,7 @@ import * as ManagedRuntime from "effect/ManagedRuntime";
 import type { CloudFetch } from "./cloud/cloudClient.ts";
 import * as CloudStateStore from "./cloud/cloudStateStore.ts";
 import * as CloudSyncService from "./cloud/CloudSyncService.ts";
+import * as EnvironmentDirectory from "./services/environment/EnvironmentDirectory.ts";
 import * as TelemetryService from "./cloud/TelemetryService.ts";
 import * as ServerConfig from "./config.ts";
 import { isAllowedLocalOrigin, maybeCompressJsonResponse, withCors } from "./httpResponse.ts";
@@ -120,7 +121,14 @@ export const makeAppLayer = (
     Layer.provide(sqliteLayer),
     Layer.provide(eventBusLayer),
   );
+  const cloudStateLayer = CloudStateStore.layer.pipe(Layer.provide(configLayer));
+  const cloudSyncLayer = CloudSyncService.layer({ fetch: platformOptions?.cloudFetch }).pipe(
+    Layer.provide(configLayer),
+    Layer.provide(cloudStateLayer),
+  );
+  const environmentDirectoryLayer = EnvironmentDirectory.layer.pipe(Layer.provide(cloudSyncLayer));
   const projectLayer = ProjectService.layer.pipe(
+    Layer.provide(environmentDirectoryLayer),
     Layer.provide(configLayer),
     Layer.provide(sqliteLayer),
     Layer.provide(gitLayer),
@@ -132,6 +140,7 @@ export const makeAppLayer = (
     Layer.provide(projectLayer),
   );
   const threadLayer = ThreadService.layer.pipe(
+    Layer.provide(environmentDirectoryLayer),
     Layer.provide(worktreeLayer),
     Layer.provide(configLayer),
     Layer.provide(sqliteLayer),
@@ -159,6 +168,7 @@ export const makeAppLayer = (
     fetch: forgeOptions.fetch,
     ...agentOptions,
   }).pipe(
+    Layer.provide(environmentDirectoryLayer),
     Layer.provide(configLayer),
     Layer.provide(sqliteLayer),
     Layer.provide(eventBusLayer),
@@ -210,11 +220,6 @@ export const makeAppLayer = (
     Layer.provide(configLayer),
     Layer.provide(providerLayer),
     Layer.provide(eventBusLayer),
-  );
-  const cloudStateLayer = CloudStateStore.layer.pipe(Layer.provide(configLayer));
-  const cloudSyncLayer = CloudSyncService.layer({ fetch: platformOptions?.cloudFetch }).pipe(
-    Layer.provide(configLayer),
-    Layer.provide(cloudStateLayer),
   );
   const telemetryLayer = TelemetryService.layer({
     enabled: platformOptions?.enableTelemetry ?? false,

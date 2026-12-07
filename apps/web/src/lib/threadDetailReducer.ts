@@ -338,6 +338,8 @@ export const threadIdOfExtrasEvent = (event: ServerPushEvent): string | null => 
       return event.checkpoint.threadId;
     case "viz.upserted":
       return event.visualization.threadId;
+    case "thread.environmentHandoff":
+      return event.handoff.threadId;
     case "queue.updated":
     case "thread.rewound":
       return event.threadId;
@@ -362,6 +364,11 @@ export const applyThreadExtrasEvent = (
       return {
         ...detail,
         visualizations: upsertById(detail.visualizations ?? [], event.visualization, false),
+      };
+    case "thread.environmentHandoff":
+      return {
+        ...detail,
+        environmentHandoffs: upsertById(detail.environmentHandoffs ?? [], event.handoff, false),
       };
     case "thread.rewound": {
       const checkpoints = detail.checkpoints ?? [];

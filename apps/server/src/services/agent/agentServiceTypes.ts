@@ -19,6 +19,8 @@ import type {
   DelegateAgentTaskInput,
   CrewApproval,
   DelegationLink,
+  MoveAgentEnvironmentResult,
+  MoveEnvironmentInput,
   MultiSeatRole,
   ProviderKind,
   SendTurnInput,
@@ -39,6 +41,7 @@ import type {
   ThreadId,
   TurnId,
 } from "@scuttle/shared/ids";
+import type { EnvironmentMoveError } from "../environment/threadEnvironmentMove.ts";
 import type * as Effect from "effect/Effect";
 import type { IssueAttachmentFile } from "./agentIssueAttachments.ts";
 import type { PeerMessageDelivery } from "./agentPeerOps.ts";
@@ -68,6 +71,10 @@ interface AgentServiceShape {
   readonly list: () => Effect.Effect<ReadonlyArray<Agent>>;
   readonly getDetail: (agentId: AgentId) => Effect.Effect<AgentDetail, AgentServiceError>;
   readonly create: (input: CreateAgentInput) => Effect.Effect<Agent, AgentServiceError>;
+  readonly moveEnvironment: (
+    agentId: AgentId,
+    input: MoveEnvironmentInput,
+  ) => Effect.Effect<MoveAgentEnvironmentResult, EnvironmentMoveError>;
   readonly update: (
     agentId: AgentId,
     input: UpdateAgentInput,
