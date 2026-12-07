@@ -21,8 +21,6 @@
   --diff-add-bg: rgb(115 227 124 / 10%);
   --diff-remove-fg: #ff978d;
   --diff-remove-bg: rgb(255 151 141 / 10%);
-  --diff-stat-add: #4ade80;
-  --diff-stat-remove: #ff7a70;
   --usage-claude: #d97757;
   --usage-antigravity: #8f7ef4;
   --usage-codex: #d8d8dc;
@@ -82,8 +80,6 @@ html[data-appearance="light"] {
   --diff-add-bg: rgb(22 163 74 / 12%);
   --diff-remove-fg: #a1122c;
   --diff-remove-bg: rgb(220 38 38 / 12%);
-  --diff-stat-add: #047857;
-  --diff-stat-remove: #d01f3f;
   --color-edge: rgb(15 23 42 / 10%);
   --color-edge-strong: rgb(15 23 42 / 18%);
   --usage-claude: #c4623f;

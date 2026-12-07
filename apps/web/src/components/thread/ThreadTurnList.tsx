@@ -22,7 +22,6 @@ import { useTurnWindow } from "./useTurnWindow.ts";
 const NO_VISUALIZATIONS: ReadonlyArray<ThreadVisualization> = [];
 const NO_CHECKPOINTS: ReadonlyArray<ThreadCheckpoint> = [];
 const EMPTY_VIZ_MAP: ReadonlyMap<string, ReadonlyArray<ThreadVisualization>> = new Map();
-const EMPTY_CHECKPOINT_MAP: ReadonlyMap<string, ThreadCheckpoint> = new Map();
 const EMPTY_STRING_SET: ReadonlySet<string> = new Set();
 
 const groupVisualizationsByTurn = (
@@ -354,15 +353,6 @@ export function ThreadTurnList({
     onRewind === undefined || checkpoints.length === 0
       ? EMPTY_STRING_SET
       : rewindableTurnIds(allTurns, checkpoints);
-  let checkpointByTurn = EMPTY_CHECKPOINT_MAP;
-  if (checkpoints.length > 0) {
-    const map = new Map<string, ThreadCheckpoint>();
-    for (const cp of checkpoints) {
-      if (cp.turnId !== undefined) map.set(cp.turnId, cp);
-    }
-    checkpointByTurn = map;
-  }
-
   const empty = turns.length === 0 && unlinked.length === 0 && permissionRequests.length === 0;
   if (empty) return null;
 
@@ -416,7 +406,6 @@ export function ThreadTurnList({
                         anchored={anchored}
                         entering={keyed.entering.has(turn.id)}
                         eager={rendersEagerly(turnWindow, index)}
-                        checkpoint={checkpointByTurn.get(turn.id)}
                         visualizations={vizByTurn.get(turn.id) ?? NO_VISUALIZATIONS}
                         onRewind={rewindable.has(turn.id) ? onRewind : undefined}
                         hidePrompt={turn.id === hidePromptTurnId}

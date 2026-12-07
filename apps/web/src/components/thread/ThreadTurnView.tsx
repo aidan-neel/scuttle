@@ -3,7 +3,6 @@ import type {
   AssistantAttachment,
   PendingApproval,
   RespondApprovalInput,
-  ThreadCheckpoint,
   ThreadTurn,
   ThreadVisualization,
 } from "@scuttle/contracts";
@@ -33,7 +32,6 @@ import { unembeddedAttachments } from "./markdownImages.ts";
 import { AttachmentGallery, ImageGalleryProvider } from "./MarkdownImageGallery.tsx";
 import { MarkdownView, PacedMarkdownView } from "./MarkdownView.tsx";
 import { isQuestionApproval } from "./questionModel.ts";
-import { TurnDiffStat } from "./TurnDiffStat.tsx";
 import { useSmoothedStream } from "./useSmoothedStream.ts";
 import { WorkProgress } from "./WorkProgress.tsx";
 
@@ -47,7 +45,6 @@ interface ThreadTurnViewProps {
   readonly opening?: boolean;
   /** Lay the turn out in full even off screen, so its real height can be measured at once. */
   readonly eager?: boolean;
-  readonly checkpoint?: ThreadCheckpoint | undefined;
   readonly visualizations?: ReadonlyArray<ThreadVisualization>;
   readonly onRewind?: ((turnId: string) => void) | undefined;
   readonly hidePrompt?: boolean;
@@ -186,7 +183,6 @@ export const ThreadTurnView = memo(function ThreadTurnView({
   entering = false,
   opening = false,
   eager = false,
-  checkpoint,
   visualizations = [],
   hidePrompt = false,
   agentPromptAuthor,
@@ -327,13 +323,6 @@ export const ThreadTurnView = memo(function ThreadTurnView({
           <AnimatePresence initial={false}>{permissions.map(renderApproval)}</AnimatePresence>
         </div>
       </div>
-      <LiveReveal shown={!streaming && checkpoint !== undefined && checkpoint.filesChanged > 0}>
-        {checkpoint !== undefined && (
-          <div className="flex justify-center pt-5">
-            <TurnDiffStat checkpoint={checkpoint} />
-          </div>
-        )}
-      </LiveReveal>
       <LiveReveal
         shown={turn.status === "failed" && turn.error !== undefined && turn.error.length > 0}
       >

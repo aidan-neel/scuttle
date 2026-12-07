@@ -1,7 +1,4 @@
-import * as NodeFS from "node:fs";
-import * as NodePath from "node:path";
-import { createAgent, getThreadDetail, threadOf, waitForIdle, waitForRunning } from "./fixtures.ts";
-import { getString } from "./json.ts";
+import { createAgent, waitForIdle, waitForRunning } from "./fixtures.ts";
 import { TRANSCRIPT_SCROLLER } from "./motionProbe.ts";
 import { js, mcpDirective, type Scenario, typeInComposer } from "./scenarioKit.ts";
 import { type CrewSeed, delegateFromCaptain, settleCrew } from "./scenariosCrew.ts";
@@ -29,7 +26,6 @@ const SEND_STATE = (state: string) => `form [data-send-state=${js(state)}]`;
 const PERMISSION = "[data-permission-card]";
 const QUESTION = '[aria-label="Question from the agent"]';
 const RECEIPT = '[aria-label="Answered question"]';
-const PILL = 'article span[title^="Checkpoint #"]';
 const ASK = "[data-bot-tail] [data-crew-ask]";
 const WORKERS_LINE = '[data-crew-row="live"]';
 const HANDOFF_TOGGLE = "[data-crew-row] > div > button[aria-expanded]";
@@ -144,20 +140,6 @@ const leadOwnTransitions = async (ctx: Matrix) => {
     },
   );
   await restsWithoutBlank(ctx, "The turn finishes");
-
-  const cwd = getString(threadOf(await getThreadDetail(h, threadId)), "cwd", "thread");
-  await h.apiOk("POST", `/api/threads/${threadId}/turns`, { prompt: "Write the notes [slow:4]" });
-  await waitForRunning(h, threadId);
-  await Bun.sleep(1_500);
-  NodeFS.writeFileSync(
-    NodePath.join(cwd, `matrix-notes${ctx.reduced ? "-reduced" : ""}.md`),
-    "# Notes\n\nOne\nTwo\n",
-  );
-  await transition(ctx, "A turn with file changes ends and its checkpoint pill opens", async () => {
-    await waitForIdle(h, threadId);
-    await page.waitForSelector(PILL, 10_000);
-    await Bun.sleep(800);
-  });
 
   await h.apiOk("PATCH", `/api/threads/${threadId}`, { runtimeMode: "approval-required" });
   await h.apiOk("POST", `/api/threads/${threadId}/turns`, {
