@@ -21,6 +21,8 @@ interface HarnessOptions {
   readonly log: (line: string) => void;
   /** Extra server environment, such as SCUTTLE_CONNECT_URL for a fake Connect server. */
   readonly env?: Readonly<Record<string, string>>;
+  /** Another checkout's server entrypoint, such as a baseline worktree for an A/B benchmark. */
+  readonly serverMain?: string;
 }
 
 interface ApiResult {
@@ -295,7 +297,7 @@ export const startHarness = async (options: HarnessOptions): Promise<Harness> =>
     throw new Error("apps/web/dist is missing; run `bun --filter @scuttle/web build` first");
   }
   const bundle = typeof options.web === "object" ? options.web : null;
-  const serverMain = bundle?.serverScript ?? SERVER_MAIN;
+  const serverMain = bundle?.serverScript ?? options.serverMain ?? SERVER_MAIN;
   const webDistDir = bundle?.webDistDir ?? (options.web === "dist" ? distDir : null);
   const connect = startConnectStub();
   const serverEnv: Record<string, string> = {
