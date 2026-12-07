@@ -17,7 +17,7 @@ export interface RunningDesktopServer {
   readonly url: string;
   readonly host: string;
   readonly port: number;
-  readonly stop: () => Promise<void>;
+  readonly stop: (options?: { readonly hung?: boolean }) => Promise<void>;
   readonly onUnexpectedExit?: (listener: (detail: string) => void) => () => void;
 }
 
@@ -167,14 +167,16 @@ export const spawnManagedScuttleServer = async (options: {
     await options.signalServerPid(serverPid, name).catch(() => {});
   };
 
-  const stop = (): Promise<void> => {
+  const stop = (stopOptions?: { readonly hung?: boolean }): Promise<void> => {
     stopped = true;
     exitListeners.clear();
     stopping ??= (async () => {
       try {
         void proc.stdin.end();
       } catch {}
-      if (await exitedWithin(options.stopTimeoutMs ?? DEFAULT_STOP_TIMEOUT_MS)) return;
+      const gracefulMs =
+        stopOptions?.hung === true ? 0 : (options.stopTimeoutMs ?? DEFAULT_STOP_TIMEOUT_MS);
+      if (await exitedWithin(gracefulMs)) return;
       const graceMs = options.stopSignalGraceMs ?? STOP_SIGNAL_GRACE_MS;
       await terminate("SIGTERM");
       if (await exitedWithin(graceMs)) return;

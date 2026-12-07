@@ -70,6 +70,24 @@ describe("spawnManagedScuttleServer stop", () => {
     expect(isAlive(pid)).toBe(false);
   });
 
+  it("skips the graceful wait when the server is known to be hung", async () => {
+    const script = writeServerScript(
+      `process.on("SIGTERM", () => {}); setInterval(() => {}, 1000);`,
+    );
+    const server = await spawnManagedScuttleServer({
+      cmd: [process.execPath, script],
+      label: "hung server",
+      stopSignalGraceMs: 100,
+    });
+    const pid = await serverPid(server.url);
+    const started = performance.now();
+
+    await server.stop({ hung: true });
+
+    expect(performance.now() - started).toBeLessThan(1_500);
+    expect(isAlive(pid)).toBe(false);
+  });
+
   it("signals the server itself when its launcher does not pass signals on", async () => {
     const script = writeServerScript(
       `process.on("SIGTERM", () => {}); setInterval(() => {}, 1000);`,

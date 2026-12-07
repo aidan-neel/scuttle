@@ -25,6 +25,7 @@ const userDataDir = () => {
 
 const fakeServers = () => {
   const stopped: string[] = [];
+  const hungStops: string[] = [];
   let starts = 0;
   const start = async (): Promise<RunningDesktopServer> => {
     starts += 1;
@@ -33,13 +34,14 @@ const fakeServers = () => {
       url,
       host: "127.0.0.1",
       port: 5000 + starts,
-      stop: async () => {
+      stop: async (options) => {
         stopped.push(url);
+        if (options?.hung === true) hungStops.push(url);
       },
     };
   };
 
-  return { start, stopped, starts: () => starts };
+  return { start, stopped, hungStops, starts: () => starts };
 };
 
 const waitFor = async (condition: () => boolean, timeoutMs = 3_000) => {
@@ -69,6 +71,7 @@ describe("runtime watchdog", () => {
 
     expect(await waitFor(() => controller.getServerUrl() === "http://127.0.0.1:5002")).toBe(true);
     expect(servers.stopped).toEqual(["http://127.0.0.1:5001"]);
+    expect(servers.hungStops).toEqual(["http://127.0.0.1:5001"]);
     expect(navigated).toEqual(["http://127.0.0.1:5002"]);
     expect(controller.getState().error).toBeNull();
     expect(events.map((event) => event.kind)).toEqual(["backend-unhealthy", "backend-restarted"]);

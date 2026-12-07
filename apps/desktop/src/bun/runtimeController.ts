@@ -179,6 +179,7 @@ export const createDesktopRuntimeController = (options: {
     mode: DesktopBackendMode,
     distro: string | null,
     detail: string,
+    hung: boolean,
   ) => {
     if (recovering || !isCurrent(failed)) return;
 
@@ -189,7 +190,7 @@ export const createDesktopRuntimeController = (options: {
     const wanted = () => isCurrent(failed);
     void track(
       failed
-        .stop()
+        .stop({ hung })
         .then(() => relaunch({ mode, distro, previousUrl: failed.url, wanted }))
         .finally(() => {
           recovering = false;
@@ -240,7 +241,7 @@ export const createDesktopRuntimeController = (options: {
 
       if (finishedAt >= graceUntil) failures += 1;
       if (failures >= watchdog.failuresBeforeRestart) {
-        recover(server, mode, distro, `${server.url} stopped answering health checks.`);
+        recover(server, mode, distro, `${server.url} stopped answering health checks.`, true);
         return;
       }
 
@@ -266,7 +267,7 @@ export const createDesktopRuntimeController = (options: {
 
     const stopWatchdog = watchHealth(server, mode, distro);
     const stopExitWatch = server.onUnexpectedExit?.((detail) => {
-      recover(server, mode, distro, detail);
+      recover(server, mode, distro, detail, false);
     });
     detachActive = () => {
       stopWatchdog();
