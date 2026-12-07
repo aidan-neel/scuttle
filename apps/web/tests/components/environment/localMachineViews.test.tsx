@@ -1,4 +1,4 @@
-import { describe, expect, spyOn, test } from "bun:test";
+import { afterEach, describe, expect, spyOn, test } from "bun:test";
 import { EnvironmentBinding, type HealthStatus, LinkedEnvironment } from "@scuttle/contracts";
 import * as Schema from "effect/Schema";
 import { act } from "react";
@@ -15,6 +15,7 @@ import { LinkedEnvironmentList } from "../../../src/components/settings/LinkedEn
 import { setLocalHealth } from "../../../src/lib/useLocalMachine.ts";
 import {
   BUILD_BOX,
+  buttonNamed,
   nextTask,
   renderComponent,
   requests,
@@ -66,7 +67,8 @@ describe("EnvironmentPicker", () => {
     await waitForText(document.body, "Linked machines");
     const menu = document.body.textContent ?? "";
 
-    expect(menu).toContain("homeserver · Linux");
+    expect(menu).toContain("Linux");
+    expect(menu).not.toContain("homeserver");
     expect(menu).toContain("build-box");
     expect(menu).not.toContain("This machine");
     expect(document.querySelectorAll('[role="menuitemradio"]')).toHaveLength(2);
@@ -85,12 +87,12 @@ describe("EnvironmentTargetList", () => {
           environments={[SELF_BOX, BUILD]}
         />
       ),
-      "homeserver",
+      "Aidan-PC",
     );
 
     expect(host.querySelectorAll('[role="radio"]')).toHaveLength(2);
     expect(host.textContent).not.toContain("Linux · arm64");
-    expect(host.textContent).toContain("homeserver · Linux");
+    expect(host.textContent).not.toContain("homeserver");
     expect(host.textContent).toContain("Current");
   });
 
@@ -105,7 +107,7 @@ describe("EnvironmentTargetList", () => {
           environments={[SELF_BOX, BUILD]}
         />
       ),
-      "homeserver",
+      "Aidan-PC",
     );
 
     expect(host.textContent).not.toContain("Current");
@@ -126,6 +128,83 @@ describe("LinkedEnvironmentList", () => {
 
     expect(rows).toContain("Aidan-PC");
     expect(rows.match(/This server/g)).toHaveLength(1);
+  });
+});
+
+describe("in the desktop app on a Mac", () => {
+  const OWN_HOST = "aidans-macbook-air";
+  const OWN_LINK = decodeLinked({
+    ...BUILD_BOX,
+    id: "env_air",
+    name: OWN_HOST,
+    hostname: OWN_HOST,
+  });
+  const openDesktopApp = () => {
+    Reflect.set(window, "scuttleDesktop", {
+      info: { serverUrl: "http://127.0.0.1:4100" },
+      getDesktopInfo: async () => ({}),
+    });
+    const { linkedEnvironment: _, ...unlinked } = HEALTH;
+    setLocalHealth({ ...unlinked, platform: "darwin", hostname: "Aidans-MacBook-Air.local" });
+  };
+
+  afterEach(() => void Reflect.deleteProperty(window, "scuttleDesktop"));
+
+  test("the picker offers This machine and only the other linked machines", async () => {
+    openDesktopApp();
+    const host = await renderComponent(
+      () => (
+        <EnvironmentPicker
+          value={null}
+          onValueChange={() => undefined}
+          linked={{ kind: "ready", environments: [OWN_LINK, BUILD] }}
+          onOpenSettings={() => undefined}
+        />
+      ),
+      "This machine",
+    );
+    await act(async () => host.querySelector("button")?.click());
+    await waitForText(document.body, "Linked machines");
+    const menu = document.body.textContent?.toLowerCase() ?? "";
+
+    expect(menu).toContain("this machinemacos");
+    expect(menu).toContain("build-box");
+    expect(menu).not.toContain(OWN_HOST);
+    expect(document.querySelectorAll('[role="menuitemradio"]')).toHaveLength(2);
+  });
+
+  test("the move targets never name this machine's host", async () => {
+    openDesktopApp();
+    const host = await renderComponent(
+      () => (
+        <EnvironmentTargetList
+          value={LOCAL_TARGET}
+          onValueChange={() => undefined}
+          currentId={null}
+          environments={[OWN_LINK, BUILD]}
+        />
+      ),
+      "This machine",
+    );
+
+    expect(host.querySelectorAll('[role="radio"]')).toHaveLength(2);
+    expect(host.textContent?.toLowerCase()).not.toContain(OWN_HOST);
+    expect(host.textContent).toContain("build-box");
+  });
+
+  test("Settings still lists this machine's link so it can be removed", async () => {
+    openDesktopApp();
+    setRoutes({
+      "/api/cloud/environments": { status: 200, body: { environments: [OWN_LINK, BUILD] } },
+    });
+    const host = await renderComponent(
+      () => <LinkedEnvironmentList refreshToken={0} />,
+      "build-box",
+    );
+
+    expect(buttonNamed(host, `Remove ${OWN_HOST}`)).not.toBeNull();
+    expect(buttonNamed(host, "Remove build-box")).not.toBeNull();
+    expect(host.textContent?.match(/This machine/g)).toHaveLength(1);
   });
 });
 
