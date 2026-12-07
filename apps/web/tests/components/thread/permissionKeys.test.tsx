@@ -6,6 +6,7 @@ import * as motion from "motion/react";
 import { act, useLayoutEffect } from "react";
 import type { Root } from "react-dom/client";
 import { resetRenderModeCache } from "../../../src/lib/renderMode.ts";
+import { ENTER_ARM_MS } from "../../../src/components/thread/approvalOptions.ts";
 
 type ClientModule = typeof import("react-dom/client");
 type CardModule = typeof import("../../../src/components/thread/ApprovalCard.tsx");
@@ -106,10 +107,20 @@ describe("permission card keys", () => {
   test("Enter on the focused card approves once, never for the session", async () => {
     const { card, answers } = await mount();
     card.focus();
+    await Bun.sleep(ENTER_ARM_MS + 50);
 
     await pressOn(card, "Enter");
 
     expect(answers).toEqual([{ optionId: "accept" }]);
+  });
+
+  test("Enter just after focus lands on the card answers nothing", async () => {
+    const { card, answers } = await mount();
+    card.focus();
+
+    await pressOn(card, "Enter");
+
+    expect(answers).toEqual([]);
   });
 
   test("Enter in the command preview approves once too", async () => {

@@ -1,9 +1,14 @@
 import { describeApiError } from "@scuttle/client-runtime";
 import type { PendingApproval, RespondApprovalInput } from "@scuttle/contracts";
-import { type KeyboardEvent, useState } from "react";
+import { type FocusEvent, type KeyboardEvent, useRef, useState } from "react";
 import { Button } from "@/components/ui/Button.tsx";
 import { useApprovalFocusReturn } from "./approvalFocus.ts";
-import { type ApprovalAction, approvalActions, approvalKeyChoice } from "./approvalOptions.ts";
+import {
+  type ApprovalAction,
+  approvalActions,
+  approvalKeyChoice,
+  ENTER_ARM_MS,
+} from "./approvalOptions.ts";
 import { MarkdownView } from "./MarkdownView.tsx";
 
 const approvalTitle = (approval: PendingApproval) =>
@@ -74,6 +79,7 @@ export function PermissionBody({
   const [error, setError] = useState<string | null>(null);
   const title = approvalTitle(approval);
   const actions = approvalActions(approval.options);
+  const armedAt = useRef(0);
 
   const pick = (optionId: string) => {
     if (busy) return;
@@ -84,11 +90,17 @@ export function PermissionBody({
       .finally(() => setBusy(false));
   };
 
+  const onFocus = (event: FocusEvent<HTMLDivElement>) => {
+    if (event.currentTarget.contains(event.relatedTarget)) return;
+    armedAt.current = event.timeStamp + ENTER_ARM_MS;
+  };
+
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.defaultPrevented) return;
     const target = event.target instanceof Element ? event.target : null;
     const optionId = approvalKeyChoice(actions, {
       key: event.key,
+      justFocused: event.timeStamp < armedAt.current,
       onControl: target?.closest(ANSWERS_ENTER) != null,
       modified: event.metaKey || event.ctrlKey || event.altKey || event.shiftKey,
       composing: event.nativeEvent.isComposing,
@@ -107,6 +119,7 @@ export function PermissionBody({
       role="group"
       aria-label={label}
       tabIndex={-1}
+      onFocus={onFocus}
       onKeyDown={onKeyDown}
       className="group/approval @container/approval min-w-0 space-y-2.5 rounded-control outline-none focus-visible:shadow-focus"
     >

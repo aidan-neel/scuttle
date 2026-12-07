@@ -18,6 +18,7 @@ const press = (key: string, overrides: Partial<ApprovalKeyPress> = {}): Approval
   modified: false,
   composing: false,
   repeat: false,
+  justFocused: false,
   ...overrides,
 });
 
@@ -70,9 +71,23 @@ describe("approvalActions", () => {
     ]);
   });
 
-  it("gives Enter to the only approval when every approval is broad", () => {
+  it("gives Enter nothing when every approval is broad", () => {
     expect(roles([{ id: "session", label: "Allow for session" }])).toEqual([
-      ["session", "approve", "Enter"],
+      ["session", "approve", null],
+    ]);
+  });
+
+  it("treats a No or Don't allow option as a refusal", () => {
+    expect(
+      roles([
+        { id: "a", label: "No" },
+        { id: "b", label: "Don't allow" },
+        { id: "c", label: "Yes" },
+      ]),
+    ).toEqual([
+      ["c", "approve", "Enter"],
+      ["a", "deny", "Escape"],
+      ["b", "deny", null],
     ]);
   });
 });
@@ -95,6 +110,11 @@ describe("approvalKeyChoice", () => {
     expect(approvalKeyChoice(actions, press("Enter", { composing: true }))).toBeNull();
     expect(approvalKeyChoice(actions, press("Escape", { repeat: true }))).toBeNull();
     expect(approvalKeyChoice(actions, press("a"))).toBeNull();
+  });
+
+  it("ignores Enter right after focus arrives, so a double-tap can't approve the next card", () => {
+    expect(approvalKeyChoice(actions, press("Enter", { justFocused: true }))).toBeNull();
+    expect(approvalKeyChoice(actions, press("Escape", { justFocused: true }))).toBe("decline");
   });
 
   it("does nothing on Escape when the provider offers no refusal", () => {

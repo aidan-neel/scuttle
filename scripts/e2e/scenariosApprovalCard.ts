@@ -209,7 +209,7 @@ const threadCard = async (ctx: ScenarioContext) => {
     const { approvalId } = await ask(ctx, thread);
     await page.focus(PERMISSION_CARD);
     await page.press("Tab");
-    await Bun.sleep(250);
+    await Bun.sleep(500);
     if (key === "Escape") {
       await checkSpan(ctx, "Thread obsidian 1440", true);
       await ctx.shot("thread-obsidian-1440-keyboard");
