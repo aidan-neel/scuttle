@@ -1,6 +1,7 @@
 import type { DesktopWslDistro } from "@scuttle/contracts";
 
 const IGNORED_WSL_DISTROS = new Set(["docker-desktop", "docker-desktop-data"]);
+const WSL_LIST_TIMEOUT_MS = 10_000;
 
 const decodeWslOutput = (rawBytes: Uint8Array | string): string => {
   if (typeof rawBytes === "string") return rawBytes.replace(/^\uFEFF/, "").replaceAll("\u0000", "");
@@ -47,14 +48,18 @@ export const parseWslListVerbose = (
   return distros;
 };
 
-export const listWslDistros = async (): Promise<ReadonlyArray<DesktopWslDistro>> => {
-  if (process.platform !== "win32") return [];
+export const listWslDistros = async (
+  command: ReadonlyArray<string> = ["wsl.exe", "-l", "-v"],
+  timeoutMs = WSL_LIST_TIMEOUT_MS,
+): Promise<ReadonlyArray<DesktopWslDistro>> => {
   try {
-    const proc = Bun.spawn(["wsl.exe", "-l", "-v"], {
+    const proc = Bun.spawn([...command], {
       stdin: "ignore",
       stdout: "pipe",
       stderr: "ignore",
       windowsHide: true,
+      timeout: timeoutMs,
+      killSignal: "SIGKILL",
     });
     const [rawBytes, exitCode] = await Promise.all([
       new Response(proc.stdout).bytes(),

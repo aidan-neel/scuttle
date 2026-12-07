@@ -155,11 +155,158 @@ describe("runtime watchdog", () => {
     await controller.startInitial();
     crash!("backend exited (1)");
     expect(await waitFor(() => starts === 2)).toBe(true);
-    await controller.stop();
+    const stopping = controller.stop();
     releaseStart();
+    await stopping;
 
-    expect(await waitFor(() => stopped.includes("http://127.0.0.1:6002"))).toBe(true);
+    expect(stopped).toContain("http://127.0.0.1:6002");
     expect(controller.getServerUrl()).toBe("");
+  });
+
+  it("stops a restarted backend that finishes after the user switched runtimes", async () => {
+    let releaseRestart = () => {};
+    let crash: ((detail: string) => void) | null = null;
+    const stopped: string[] = [];
+    const navigated: string[] = [];
+    let localStarts = 0;
+    const server = (url: string): RunningDesktopServer => ({
+      url,
+      host: "127.0.0.1",
+      port: 0,
+      stop: async () => {
+        stopped.push(url);
+      },
+    });
+    const controller = createDesktopRuntimeController({
+      platform: "win32",
+      userDataDir: userDataDir(),
+      listDistros: async () => [{ name: "Ubuntu", isDefault: true, state: "Running", version: 2 }],
+      startLocalServer: async () => {
+        localStarts += 1;
+        const url = `http://127.0.0.1:${7000 + localStarts}`;
+        if (localStarts > 1) await new Promise<void>((resolve) => (releaseRestart = resolve));
+        return {
+          ...server(url),
+          onUnexpectedExit: (listener) => {
+            crash = listener;
+            return () => {};
+          },
+        };
+      },
+      startWslServer: async () => server("http://127.0.0.1:7100"),
+      healthCheck: async () => true,
+      onNavigate: (url) => navigated.push(url),
+    });
+
+    await controller.startInitial();
+    crash!("backend exited (1)");
+    expect(await waitFor(() => localStarts === 2)).toBe(true);
+    await controller.setPreference({ mode: "wsl", wslDistro: "Ubuntu" });
+    releaseRestart();
+
+    expect(await waitFor(() => stopped.includes("http://127.0.0.1:7002"))).toBe(true);
+    expect(controller.getServerUrl()).toBe("http://127.0.0.1:7100");
+    expect(controller.getState()).toMatchObject({ activeMode: "wsl", switching: false });
+    expect(navigated).toEqual(["http://127.0.0.1:7100"]);
+    await controller.stop();
+  });
+
+  it("keeps retrying when no backend could be started and clears a failed switch", async () => {
+    const servers = fakeServers();
+    let failuresLeft = 3;
+    const navigated: string[] = [];
+    const controller = createDesktopRuntimeController({
+      platform: "linux",
+      userDataDir: userDataDir(),
+      startLocalServer: async () => {
+        if (failuresLeft > 0) {
+          failuresLeft -= 1;
+          throw new Error("port in use");
+        }
+        return servers.start();
+      },
+      startWslServer: () => Promise.reject(new Error("unused")),
+      healthCheck: async () => true,
+      onNavigate: (url) => navigated.push(url),
+    });
+
+    expect(controller.startInitial()).rejects.toThrow("port in use");
+    expect(controller.getState().error).toBe("port in use");
+    expect(controller.setPreference({ mode: "local" })).rejects.toThrow("port in use");
+    expect(controller.getState().switching).toBe(false);
+
+    expect(await waitFor(() => controller.getServerUrl() === "http://127.0.0.1:5001")).toBe(true);
+    expect(navigated).toEqual(["http://127.0.0.1:5001"]);
+    expect(controller.getState()).toMatchObject({ error: null, switching: false });
+    await Bun.sleep(50);
+    expect(servers.starts()).toBe(1);
+    await controller.stop();
+  });
+
+  it("waits for a launch in flight and stops the backend it produced", async () => {
+    let releaseStart = () => {};
+    const stopped: string[] = [];
+    const controller = createDesktopRuntimeController({
+      platform: "linux",
+      userDataDir: userDataDir(),
+      startLocalServer: async () => {
+        await new Promise<void>((resolve) => (releaseStart = resolve));
+        return {
+          url: "http://127.0.0.1:8001",
+          host: "127.0.0.1",
+          port: 8001,
+          stop: async () => {
+            stopped.push("http://127.0.0.1:8001");
+          },
+        };
+      },
+      startWslServer: () => Promise.reject(new Error("unused")),
+      healthCheck: async () => true,
+      onNavigate: () => {},
+    });
+
+    const starting = controller.startInitial();
+    await Bun.sleep(10);
+    let stopDone = false;
+    const stopping = controller.stop().then(() => (stopDone = true));
+    await Bun.sleep(20);
+    expect(stopDone).toBe(false);
+
+    releaseStart();
+    await stopping;
+    await starting;
+
+    expect(stopped).toEqual(["http://127.0.0.1:8001"]);
+    expect(controller.getServerUrl()).toBe("");
+  });
+
+  it("gives a backend time to wake after the machine resumes from sleep", async () => {
+    const servers = fakeServers();
+    let clock = 1_000_000;
+    let probes = 0;
+    const controller = createDesktopRuntimeController({
+      platform: "linux",
+      userDataDir: userDataDir(),
+      startLocalServer: servers.start,
+      startWslServer: () => Promise.reject(new Error("unused")),
+      healthCheck: async () => {
+        probes += 1;
+        if (probes === 1) clock += 60_000;
+        return false;
+      },
+      watchdog: { intervalMs: 5, retryMs: 5, failuresBeforeRestart: 2 },
+      now: () => clock,
+      onNavigate: () => {},
+    });
+
+    await controller.startInitial();
+    expect(await waitFor(() => probes >= 8)).toBe(true);
+    expect(servers.starts()).toBe(1);
+
+    const ticker = setInterval(() => (clock += 1_000), 2);
+    expect(await waitFor(() => servers.starts() === 2)).toBe(true);
+    clearInterval(ticker);
+    await controller.stop();
   });
 
   it("caps the restart backoff", () => {
