@@ -362,7 +362,7 @@ export const SETTINGS_GROUPS: ReadonlyArray<SectionGroup> = [
         id: "cloud",
         label: "Cloud & Account",
         description:
-          "Optional Scuttle Cloud account, settings sync, linked machines, and anonymous usage metrics.",
+          "Optional Scuttle Cloud account, settings sync, linked machines, and usage metrics.",
         icon: CloudIcon,
         keywords: [
           "cloud",
@@ -381,7 +381,15 @@ export const SETTINGS_GROUPS: ReadonlyArray<SectionGroup> = [
           {
             id: "account",
             label: "Account",
-            keywords: ["sign in", "sign out", "login", "github", "delete account", "cloud server"],
+            keywords: [
+              "sign in",
+              "sign out",
+              "login",
+              "email",
+              "password",
+              "github",
+              "delete account",
+            ],
           },
           { id: "sync", label: "Settings sync", keywords: ["sync", "devices", "backup"] },
           {
@@ -391,7 +399,7 @@ export const SETTINGS_GROUPS: ReadonlyArray<SectionGroup> = [
           },
           {
             id: "metrics",
-            label: "Anonymous usage metrics",
+            label: "Usage metrics",
             keywords: ["telemetry", "analytics", "privacy", "do not track", "opt out"],
           },
         ],

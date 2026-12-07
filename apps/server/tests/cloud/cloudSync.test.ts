@@ -117,55 +117,6 @@ describe("cloud sign-in and state file", () => {
   });
 });
 
-describe("cloud URL changes", () => {
-  it("signs out of the old host and never sends the old bearer to the new host", async () => {
-    const fake = makeFakeCloud();
-
-    await runCloudApp({ dataDir: dirs.make("scuttle-cloud-"), fake }, () =>
-      Effect.gen(function* () {
-        yield* signIn;
-        const changed = yield* call("PUT", "/api/cloud/config", {
-          cloudUrl: "https://self-hosted.example/",
-        });
-        expect(changed.body).toMatchObject({
-          cloudUrl: "https://self-hosted.example",
-          account: { kind: "signed-out" },
-        });
-
-        const logout = fake.calls.find((entry) => entry.url === `${CLOUD_URL}/v1/auth/logout`);
-        expect(logout?.authorization).toBe(`Bearer ${SESSION_TOKEN}`);
-
-        const environments = yield* call("GET", "/api/cloud/environments");
-        expect(environments.status).toBe(401);
-
-        const newHostCalls = fake.calls.filter((entry) =>
-          entry.url.startsWith("https://self-hosted.example"),
-        );
-        expect(newHostCalls.filter((entry) => entry.authorization !== null)).toHaveLength(0);
-      }),
-    );
-  });
-
-  it("rejects plain http for a remote host and accepts it for localhost", async () => {
-    await runCloudApp({ dataDir: dirs.make("scuttle-cloud-"), fake: makeFakeCloud() }, () =>
-      Effect.gen(function* () {
-        const remote = yield* call("PUT", "/api/cloud/config", {
-          cloudUrl: "http://cloud.example",
-        });
-        expect(remote.status).toBe(400);
-
-        const garbage = yield* call("PUT", "/api/cloud/config", { cloudUrl: "not a url" });
-        expect(garbage.status).toBe(400);
-
-        const local = yield* call("PUT", "/api/cloud/config", {
-          cloudUrl: "http://localhost:8787/",
-        });
-        expect(local.body).toMatchObject({ cloudUrl: "http://localhost:8787" });
-      }),
-    );
-  });
-});
-
 describe("cloud routes", () => {
   it("answers 503 and stays silent when the cloud is unreachable", async () => {
     const fake = makeFakeCloud();
@@ -189,8 +140,10 @@ describe("cloud routes", () => {
           expect(start.status).toBe(503);
 
           const sync = yield* call("POST", "/api/cloud/settings/sync", {
+            accountId: "user_1",
             local: {},
             lastKnownVersion: null,
+            localEdited: false,
           });
           expect(sync.status).toBe(503);
         }),
@@ -309,6 +262,25 @@ describe("settings sync route", () => {
   const remote = (version: number, settings: object) =>
     json({ version, settings, updatedAt: "2026-12-05T00:00:00Z" });
 
+  it("refuses a sync meant for another account without calling the cloud", async () => {
+    const fake = makeFakeCloud();
+
+    await runCloudApp({ dataDir: dirs.make("scuttle-cloud-"), fake }, () =>
+      Effect.gen(function* () {
+        yield* signIn;
+        const before = fake.calls.length;
+        const sync = yield* call("POST", "/api/cloud/settings/sync", {
+          accountId: "user_2",
+          local: { theme: "dark" },
+          lastKnownVersion: 7,
+          localEdited: false,
+        });
+        expect(sync.status).toBe(409);
+        expect(fake.calls).toHaveLength(before);
+      }),
+    );
+  });
+
   it("pulls, pushes, resolves a 409 by pulling, and records the version", async () => {
     const fake = makeFakeCloud();
 
@@ -318,8 +290,10 @@ describe("settings sync route", () => {
 
         fake.setHandler(() => remote(4, { theme: "light" }));
         const pulled = yield* call("POST", "/api/cloud/settings/sync", {
+          accountId: "user_1",
           local: { theme: "dark" },
           lastKnownVersion: 2,
+          localEdited: false,
         });
         expect(pulled.body).toMatchObject({ action: "pulled", snapshot: { version: 4 } });
 
@@ -327,8 +301,10 @@ describe("settings sync route", () => {
           entry.method === "PUT" ? remote(5, { theme: "dark" }) : remote(4, { theme: "light" }),
         );
         const pushed = yield* call("POST", "/api/cloud/settings/sync", {
+          accountId: "user_1",
           local: { theme: "dark" },
           lastKnownVersion: 4,
+          localEdited: false,
         });
         expect(pushed.body).toMatchObject({ action: "pushed", snapshot: { version: 5 } });
         const put = fake.calls.find((entry) => entry.method === "PUT");
@@ -353,8 +329,10 @@ describe("settings sync route", () => {
             : remote(5, { theme: "light" }),
         );
         const conflict = yield* call("POST", "/api/cloud/settings/sync", {
+          accountId: "user_1",
           local: { theme: "dark" },
           lastKnownVersion: 5,
+          localEdited: false,
         });
         expect(conflict.body).toMatchObject({ action: "pulled", snapshot: { version: 6 } });
 
@@ -372,8 +350,10 @@ describe("settings sync route", () => {
         yield* signIn;
         const before = fake.calls.length;
         const response = yield* call("POST", "/api/cloud/settings/sync", {
+          accountId: "user_1",
           local: { theme: "dark", apiKey: "sk-secret" },
           lastKnownVersion: null,
+          localEdited: false,
         });
 
         expect(response.status).toBe(400);

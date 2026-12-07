@@ -1,8 +1,15 @@
-import { DeviceApproveRequest, DevicePollRequest } from "@scuttle/contracts";
+import {
+  DeviceApproveRequest,
+  DevicePollRequest,
+  PasswordSignInRequest,
+  PasswordSignUpRequest,
+} from "@scuttle/contracts";
 import * as Effect from "effect/Effect";
 import { CloudConfig } from "../config.ts";
 import { AccountService } from "../services/AccountService.ts";
 import { DeviceAuthService } from "../services/DeviceAuthService.ts";
+import { AccountHasher } from "../services/AccountHasher.ts";
+import { PasswordAuth } from "../services/PasswordAuth.ts";
 import { GithubSignIn } from "../services/GithubSignIn.ts";
 import { requireUser, sessionCredential } from "./auth.ts";
 import { readJson } from "./body.ts";
@@ -121,7 +128,43 @@ export const authRoutes: ReadonlyArray<Route> = [
   {
     method: "GET",
     path: "/v1/auth/me",
-    handle: (ctx) => respond(requireUser(ctx).pipe(Effect.map((user) => ({ user })))),
+    handle: (ctx) =>
+      Effect.gen(function* () {
+        const hasher = yield* AccountHasher;
+        const me = requireUser(ctx).pipe(
+          Effect.map((user) => ({ user, accountHash: hasher.hashOf(user.id) })),
+        );
+
+        return yield* respond(me);
+      }),
+  },
+  {
+    method: "POST",
+    path: "/v1/auth/password/signup",
+    rateLimit: "passwordSignUp",
+    handle: (ctx) =>
+      Effect.gen(function* () {
+        const passwords = yield* PasswordAuth;
+        const signedUp = readJson(ctx.request, PasswordSignUpRequest).pipe(
+          Effect.flatMap(passwords.signUp),
+        );
+
+        return yield* respond(signedUp, 201);
+      }),
+  },
+  {
+    method: "POST",
+    path: "/v1/auth/password/login",
+    rateLimit: "passwordSignIn",
+    handle: (ctx) =>
+      Effect.gen(function* () {
+        const passwords = yield* PasswordAuth;
+        const signedIn = readJson(ctx.request, PasswordSignInRequest).pipe(
+          Effect.flatMap(passwords.signIn),
+        );
+
+        return yield* respond(signedIn);
+      }),
   },
   {
     method: "POST",

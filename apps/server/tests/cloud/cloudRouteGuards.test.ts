@@ -6,7 +6,12 @@ import { json, makeFakeCloud, rawCall, runCloudApp, signIn } from "./cloudHarnes
 const dirs = useTempDirs();
 
 const JSON_HEADERS = { "Content-Type": "application/json" };
-const SYNC_BODY = JSON.stringify({ local: { theme: "dark" }, lastKnownVersion: null });
+const SYNC_BODY = JSON.stringify({
+  local: { theme: "dark" },
+  lastKnownVersion: null,
+  localEdited: false,
+  accountId: "user_1",
+});
 const SETTINGS = { version: 1, settings: {}, updatedAt: "2026-12-06T00:00:00Z" };
 
 describe("cloud route origin guard", () => {

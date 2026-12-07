@@ -4,6 +4,8 @@ import { newToken, sha256Hex } from "../tokens.ts";
 
 export interface UserRow {
   readonly id: string;
+  readonly github_id: number | null;
+  readonly email: string | null;
   readonly login: string;
   readonly name: string | null;
   readonly avatar_url: string | null;
@@ -18,14 +20,15 @@ export const toCloudUser = (row: UserRow): CloudUser => ({
   name: row.name,
   avatarUrl: row.avatar_url,
   createdAt: iso(row.created_at),
+  provider: row.github_id === null ? "email" : "github",
+  email: row.email,
 });
 
+export const USER_COLUMNS =
+  "users.id, users.github_id, users.email, users.login, users.name, users.avatar_url, users.created_at";
+
 export const findUser = (db: Database, userId: string): UserRow | null =>
-  db
-    .query<UserRow, [string]>(
-      "SELECT id, login, name, avatar_url, created_at FROM users WHERE id = ?",
-    )
-    .get(userId);
+  db.query<UserRow, [string]>(`SELECT ${USER_COLUMNS} FROM users WHERE id = ?`).get(userId);
 
 /** Sessions slide: each use renews them, and one left unused this long is deleted. */
 export const SESSION_IDLE_MS = 90 * 24 * 60 * 60_000;

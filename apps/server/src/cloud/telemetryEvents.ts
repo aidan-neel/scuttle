@@ -11,6 +11,7 @@ import * as Schema from "effect/Schema";
 
 export interface TelemetryContext {
   readonly installId: string;
+  readonly accountHash: string | null;
   readonly appVersion: string;
   readonly osPlatform: "darwin" | "linux" | "win32" | "other";
   readonly isDesktop: boolean;
@@ -43,6 +44,7 @@ const commonFields = (context: TelemetryContext) => ({
   osPlatform: context.osPlatform,
   isDesktop: context.isDesktop,
   timestamp: context.now.toISOString().replace(/\.\d{3}Z$/, "Z"),
+  ...(context.accountHash === null ? {} : { accountHash: context.accountHash }),
 });
 
 export const appStartedEvent = (context: TelemetryContext): AppStartedEvent | null => {

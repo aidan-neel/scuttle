@@ -1,9 +1,10 @@
 # Scuttle Cloud
 
 Scuttle Cloud (`apps/cloud`) is the optional multi-user server behind `https://api.usescuttle.com`.
-It signs users in with GitHub, syncs non-secret settings across devices, links remote machines
-through `scuttle pair`, and collects anonymous usage metrics. Anyone can self-host it and point
-Scuttle at it with `SCUTTLE_CLOUD_URL`.
+It signs users in with an email and password or with GitHub, syncs non-secret settings across
+devices, links remote machines through `scuttle pair`, and collects usage metrics. The app talks
+to the official server and has no setting to change it. The local server reads a
+`SCUTTLE_CLOUD_URL` environment override, which exists for development, E2E runs, and tests.
 
 Wire shapes live in `packages/contracts/src/cloud.ts` and `cloudTelemetry.ts`. Every error body
 is `{ "error": "<message>" }`.
@@ -19,6 +20,42 @@ is `{ "error": "<message>" }`.
 A machine token can only heartbeat and revoke its own environment. Session tokens and browser
 sessions expire after 90 days without use; each use renews them.
 
+### Email and password
+
+`POST /v1/auth/password/signup` creates an account and `POST /v1/auth/password/login` signs in.
+Both return a session token. Emails are trimmed and lowercased before they are stored or
+compared, and each email has at most one account. Passwords must be 8 to 128 characters and are
+stored as salted Argon2id hashes (`Bun.password`), with at most 4 hashes computed at once. On
+sign-in, a wrong password and an unknown email get the same 401 body, and an unknown email still
+runs a full hash check, so neither the reply nor its timing tells a caller whether an account
+exists. Sign-up is different: a taken email answers 409, so sign-up does reveal that an address
+is registered. Sign-up does not verify the address yet.
+
+The desktop and web app reach these routes only through the local server's `/api/cloud/*`
+routes, which hold the session token. GitHub sign-in uses the device-code flow. An email account
+approves a `scuttle pair` code by entering it in **Settings → Cloud & Account**; the `/pair` web
+page signs in with GitHub only, and says so.
+
+### Hashed account id
+
+`GET /v1/auth/me` also returns `accountHash`: lowercase hex HMAC-SHA256 of the account id, keyed
+with `SCUTTLE_TELEMETRY_PEPPER`, or with a random 32-byte key that the server generates once and
+keeps in its database when that variable is unset. The local server stores the hash with its
+session and adds it to telemetry events while the user is signed in. The cloud keeps each hash
+with a last-seen time for about 31 days and only reports counts of distinct hashes
+(`scuttle_active_accounts`). Hashes never become metric labels. Telemetry is unauthenticated, so
+the cloud cannot tell an issued hash from an invented one; the per-address cap on new hashes
+bounds how far a sender can inflate the count.
+
+### Settings sync
+
+Settings sync is on by default for a new sign-in and can be turned off in **Settings → Cloud &
+Account**. A state file from before auto-sync starts with it off. While it is on, the app syncs
+at startup, after sign-in, and about 1.5 seconds after a synced preference changes. A newer
+cloud snapshot replaces local settings unless they changed since this machine last synced; then
+the local edit is pushed on top. Each request names the account the app expects, and the local
+server refuses it when a different account is signed in.
+
 ## Endpoints
 
 | Method and path                          | Auth                                                         | Body → response                                                                            |
@@ -33,7 +70,9 @@ sessions expire after 90 days without use; each use renews them.
 | `POST /v1/auth/device/start`             | none                                                         | → `DeviceStartResponse`                                                                    |
 | `POST /v1/auth/device/poll`              | none                                                         | `DevicePollRequest` → `DevicePollResponse`                                                 |
 | `POST /v1/auth/device/approve`           | user                                                         | `DeviceApproveRequest` → 204                                                               |
-| `GET /v1/auth/me`                        | user                                                         | → `AuthMeResponse`                                                                         |
+| `POST /v1/auth/password/signup`          | none, rate-limited                                           | `PasswordSignUpRequest` → `PasswordAuthResponse`; 409 when the email is taken              |
+| `POST /v1/auth/password/login`           | none, rate-limited                                           | `PasswordSignInRequest` → `PasswordAuthResponse`; 401 on wrong email or password           |
+| `GET /v1/auth/me`                        | user                                                         | → `AuthMeResponse` (user and `accountHash`)                                                |
 | `POST /v1/auth/logout`                   | user                                                         | → 204, revokes this session                                                                |
 | `DELETE /v1/account`                     | user                                                         | → 204, deletes the user, sessions, settings, and environments                              |
 | `GET /v1/settings`                       | user                                                         | → `SettingsSnapshot`                                                                       |
@@ -68,8 +107,11 @@ codes is impractical.
 ## Rate limits
 
 Limits are kept in memory per client address. An IPv6 client is keyed by its /64 prefix, since
-one host usually owns a whole /64. One address can register at most 5 new telemetry installs
-per hour; events past that still count toward the totals but not toward active installs.
+one host usually owns a whole /64. Password sign-up and sign-in have their own per-address
+limits, and every sign-in attempt also counts per email (10 per 10 minutes), so one account
+cannot be guessed at from many addresses. Each answers 429 when exceeded. One address can register at most 5 new telemetry
+installs and 10 new account hashes per hour; events past that still count toward the totals but
+not toward active installs or accounts.
 
 ## Environments
 
@@ -96,6 +138,7 @@ docker run -d -p 127.0.0.1:8787:8787 -v scuttle-cloud:/data --env-file cloud.env
 | `SCUTTLE_CLOUD_HOST`, `SCUTTLE_CLOUD_PORT` | no             | Listen address, default `0.0.0.0:8787` in the image                                                                         |
 | `SCUTTLE_CLOUD_METRICS_TOKEN`              | in Docker      | Bearer token for `/metrics`. When unset, only an unproxied loopback peer may scrape, which a published Docker port never is |
 | `SCUTTLE_CLOUD_TRUST_PROXY`                | behind a proxy | `1` to read the client IP from the last `X-Forwarded-For` hop. Set it behind a reverse proxy                                |
+| `SCUTTLE_TELEMETRY_PEPPER`                 | no             | Key for account hashes, at least 32 characters. When unset, the server generates one and keeps it in its database           |
 
 Behind a reverse proxy such as Caddy or nginx, set `SCUTTLE_CLOUD_TRUST_PROXY=1` and have the
 proxy append the client address to `X-Forwarded-For`. Without it, every client shares the

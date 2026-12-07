@@ -28,13 +28,18 @@ const sameValue = (a: unknown, b: unknown): boolean => {
 
 export const sameSettings = (a: SyncedSettings, b: SyncedSettings): boolean => sameValue(a, b);
 
-/** The cloud wins when it holds a newer saved version than this device last saw. */
+/**
+ * The cloud wins when it holds a newer saved version than this device last saw, unless this
+ * device edited its settings since then; that edit is pushed on top of the newer version.
+ */
 export const decideSync = (
   local: SyncedSettings,
   lastKnownVersion: number | null,
   remote: SettingsSnapshot,
+  localEdited: boolean,
 ): SyncDecision => {
-  if (remote.version > (lastKnownVersion ?? 0) && remote.updatedAt !== null) {
+  const remoteIsNewer = remote.version > (lastKnownVersion ?? 0) && remote.updatedAt !== null;
+  if (remoteIsNewer && !localEdited) {
     return { kind: "pull", snapshot: remote };
   }
   if (sameSettings(local, remote.settings)) return { kind: "unchanged", snapshot: remote };

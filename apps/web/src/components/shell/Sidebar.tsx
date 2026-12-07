@@ -12,6 +12,7 @@ import { Link, useRouterState } from "@tanstack/react-router";
 import { motion, type MotionValue, useTransform } from "motion/react";
 import { lazy, useEffect, useRef, useState } from "react";
 import { SkeletonSuspense } from "skullet/react";
+import { SidebarAccount } from "@/components/account/SidebarAccount.tsx";
 import type { SectionId } from "@/components/settings/sections.ts";
 import { Button, buttonClass } from "@/components/ui/Button.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
@@ -25,7 +26,6 @@ import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
 import { NEW_THREAD_LOCATION } from "@/lib/workspaceTabRestore.ts";
 import { IS_MAC } from "@/speech/VoiceContext.tsx";
 import { AgentList } from "./AgentList.tsx";
-import { ConnectionStatus } from "./ConnectionStatus.tsx";
 import { CreateAgentDialog } from "./CreateAgentDialog.tsx";
 import { SettledSection } from "./SettledButton.tsx";
 import { useLeaveSettings } from "./settingsNavigation.ts";
@@ -221,69 +221,72 @@ export function Sidebar({
           />
         </div>
 
-        <div className="mt-2 flex h-9 items-center gap-2 pr-1 pl-2">
-          <span className="grid size-6 place-items-center rounded-chip bg-avatar text-meta font-medium text-on-avatar">
-            S
-          </span>
-          <ConnectionStatus connection={connection} />
-          <Tooltip content={needsYouCount > 0 ? `Issues (${needsYouCount} need you)` : "Issues"}>
-            <Link
-              to="/issues"
-              aria-label="Issues"
-              tabIndex={0}
-              className={buttonClass(
-                "ghost",
-                "icon",
-                isIssues ? "relative bg-fg/7 text-fg" : "relative",
-              )}
-            >
-              <Icon icon={ListCheckIcon} />
-              {needsYouCount > 0 && (
-                <span className="absolute top-0.5 right-0.5 grid h-3.5 min-w-3.5 place-items-center rounded-full bg-danger px-0.5 font-mono text-[0.5625rem] leading-none font-semibold text-white">
-                  {needsYouCount > 9 ? "9+" : needsYouCount}
-                </span>
-              )}
-            </Link>
-          </Tooltip>
-          <Tooltip content="Pull requests">
-            <Link
-              to="/pulls"
-              aria-label="Pull requests"
-              tabIndex={0}
-              className={buttonClass("ghost", "icon", isPulls ? "bg-fg/7 text-fg" : undefined)}
-            >
-              <Icon icon={GitPullRequestIcon} />
-            </Link>
-          </Tooltip>
-          {isSettings ? (
-            <Button
-              variant="ghost"
-              size="icon"
-              aria-label="Close settings"
-              onClick={leaveSettings}
-              className="bg-fg/7 text-fg"
-            >
-              <Icon icon={CogIcon} />
-            </Button>
-          ) : (
-            <Tooltip content="Settings">
-              <Link
-                to="/settings/$section"
-                params={{ section: "general" }}
-                aria-label="Settings"
-                tabIndex={0}
-                onMouseEnter={prefetchSettingsNav}
-                onFocus={prefetchSettingsNav}
-                className={buttonClass("ghost", "icon", "group/settings")}
+        <SidebarAccount
+          connection={connection}
+          actions={
+            <>
+              <Tooltip
+                content={needsYouCount > 0 ? `Issues (${needsYouCount} need you)` : "Issues"}
               >
-                <Icon
-                  icon={CogIcon}
-                  className="transition-transform duration-500 ease-out-quint group-hover/settings:rotate-45"
-                />
-              </Link>
-            </Tooltip>
-          )}
-        </div>
+                <Link
+                  to="/issues"
+                  aria-label="Issues"
+                  tabIndex={0}
+                  className={buttonClass(
+                    "ghost",
+                    "icon",
+                    isIssues ? "relative bg-fg/7 text-fg" : "relative",
+                  )}
+                >
+                  <Icon icon={ListCheckIcon} />
+                  {needsYouCount > 0 && (
+                    <span className="absolute top-0.5 right-0.5 grid h-3.5 min-w-3.5 place-items-center rounded-full bg-danger px-0.5 font-mono text-[0.5625rem] leading-none font-semibold text-white">
+                      {needsYouCount > 9 ? "9+" : needsYouCount}
+                    </span>
+                  )}
+                </Link>
+              </Tooltip>
+              <Tooltip content="Pull requests">
+                <Link
+                  to="/pulls"
+                  aria-label="Pull requests"
+                  tabIndex={0}
+                  className={buttonClass("ghost", "icon", isPulls ? "bg-fg/7 text-fg" : undefined)}
+                >
+                  <Icon icon={GitPullRequestIcon} />
+                </Link>
+              </Tooltip>
+              {isSettings ? (
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  aria-label="Close settings"
+                  onClick={leaveSettings}
+                  className="bg-fg/7 text-fg"
+                >
+                  <Icon icon={CogIcon} />
+                </Button>
+              ) : (
+                <Tooltip content="Settings">
+                  <Link
+                    to="/settings/$section"
+                    params={{ section: "general" }}
+                    aria-label="Settings"
+                    tabIndex={0}
+                    onMouseEnter={prefetchSettingsNav}
+                    onFocus={prefetchSettingsNav}
+                    className={buttonClass("ghost", "icon", "group/settings")}
+                  >
+                    <Icon
+                      icon={CogIcon}
+                      className="transition-transform duration-500 ease-out-quint group-hover/settings:rotate-45"
+                    />
+                  </Link>
+                </Tooltip>
+              )}
+            </>
+          }
+        />
       </motion.div>
 
       {(createAgentMounted || createAgentOpen) && (

@@ -1,8 +1,9 @@
 import {
   PairApproveRequest,
+  PasswordSignInInput,
   strictParseOptions,
   SyncSettingsInput,
-  UpdateCloudConfigInput,
+  UpdateSettingsSyncInput,
   UpdateTelemetryInput,
 } from "@scuttle/contracts";
 import * as Effect from "effect/Effect";
@@ -77,10 +78,10 @@ export const handleCloudApiRequest = (
     if (method === "GET" && pathname === "/api/cloud/status") {
       return Response.json(yield* cloud.status());
     }
-    if (method === "PUT" && pathname === "/api/cloud/config") {
+    if (method === "PUT" && pathname === "/api/cloud/sync") {
       return yield* cloudResponders.respond(
-        readStrict(request, UpdateCloudConfigInput).pipe(
-          Effect.flatMap((body) => cloud.setCloudUrl(body.cloudUrl)),
+        readStrict(request, UpdateSettingsSyncInput).pipe(
+          Effect.flatMap((body) => cloud.setSettingsSyncEnabled(body.enabled)),
         ),
       );
     }
@@ -93,6 +94,11 @@ export const handleCloudApiRequest = (
     }
     if (method === "POST" && pathname === "/api/cloud/signin/start") {
       return yield* cloudResponders.respond(cloud.startSignIn());
+    }
+    if (method === "POST" && pathname === "/api/cloud/signin/password") {
+      return yield* cloudResponders.respond(
+        readStrict(request, PasswordSignInInput).pipe(Effect.flatMap(cloud.signInWithPassword)),
+      );
     }
     if (method === "POST" && pathname === "/api/cloud/signin/poll") {
       return yield* cloudResponders.respond(cloud.pollSignIn());

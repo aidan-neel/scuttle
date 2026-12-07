@@ -1,5 +1,6 @@
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
+import type { AuthGateSeed } from "./authGateSeed.ts";
 import type { Driver, Page } from "./cdpDriver.ts";
 import type { Fixture } from "./fixtures.ts";
 import { type Harness, REPO_ROOT } from "./harness.ts";
@@ -50,6 +51,8 @@ export interface ScenarioContext {
 export interface Scenario {
   readonly id: number;
   readonly name: string;
+  /** Scenarios start as a returning guest unless they opt out to see the sign-in gate. */
+  readonly authGate?: AuthGateSeed;
   readonly run: (ctx: ScenarioContext) => Promise<void>;
 }
 
@@ -108,7 +111,7 @@ export const runScenarios = async (
     const checks: Check[] = [];
     const screenshots: string[] = [];
     const notes: string[] = [];
-    const page = await options.driver.newPage();
+    const page = await options.driver.newPage(undefined, undefined, scenario.authGate);
     const slug = `${String(scenario.id).padStart(2, "0")}-${scenario.name.replace(/[^a-z0-9]+/gi, "-").toLowerCase()}`;
     const ctx: ScenarioContext = {
       h: options.h,

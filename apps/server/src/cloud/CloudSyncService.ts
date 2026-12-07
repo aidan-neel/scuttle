@@ -1,6 +1,8 @@
 import {
+  AuthMeResponse,
   type CloudSignInPoll,
   type CloudSignInStart,
+  type CloudUser,
   type CloudStatus,
   DeviceStartResponse,
   DevicePollResponse,
@@ -8,6 +10,8 @@ import {
   normalizePairingCode,
   type PairApproveRequest,
   PairApproveResponse,
+  PasswordAuthResponse,
+  type PasswordSignInInput,
   SettingsConflict,
   SettingsSnapshot,
   type SyncSettingsInput,
@@ -21,14 +25,17 @@ import * as ServerConfig from "../config.ts";
 import { type CloudFetch, makeCloudClient } from "./cloudClient.ts";
 import { type CloudError, CloudRequestError, CloudSignedOutError } from "./cloudErrors.ts";
 import { type CloudState, CloudStateStore } from "./cloudStateStore.ts";
-import { INVALID_CLOUD_URL_MESSAGE, normalizeCloudUrl } from "./cloudUrl.ts";
 import { decideSync } from "./settingsSyncDecision.ts";
 
 const INVALID_PAIRING_CODE_MESSAGE =
   "Enter the 8-character code scuttle pair printed, like K7QD-3MXH.";
 
-const SIGN_IN_REPLACED_MESSAGE =
-  "The Scuttle Cloud URL changed or a new sign-in started before this one finished. Sign in again.";
+const SIGN_IN_REPLACED_MESSAGE = "A new sign-in started before this one finished. Sign in again.";
+
+const SYNC_DISABLED_MESSAGE = "Turn on settings sync first.";
+
+const ACCOUNT_CHANGED_MESSAGE =
+  "The signed-in account changed. Settings will sync with the new one.";
 
 export interface CloudSyncServiceOptions {
   readonly fetch?: CloudFetch | undefined;
@@ -39,10 +46,13 @@ export class CloudSyncService extends Context.Service<
   CloudSyncService,
   {
     readonly status: () => Effect.Effect<CloudStatus>;
-    readonly setCloudUrl: (url: string) => Effect.Effect<CloudStatus, CloudError>;
+    readonly setSettingsSyncEnabled: (enabled: boolean) => Effect.Effect<CloudStatus, CloudError>;
     readonly setTelemetryEnabled: (enabled: boolean) => Effect.Effect<CloudStatus, CloudError>;
     readonly startSignIn: () => Effect.Effect<CloudSignInStart, CloudError>;
     readonly pollSignIn: () => Effect.Effect<CloudSignInPoll, CloudError>;
+    readonly signInWithPassword: (
+      input: PasswordSignInInput,
+    ) => Effect.Effect<CloudStatus, CloudError>;
     readonly signOut: () => Effect.Effect<void, CloudError>;
     readonly deleteAccount: () => Effect.Effect<void, CloudError>;
     readonly syncSettings: (
@@ -59,7 +69,7 @@ export class CloudSyncService extends Context.Service<
 const withoutSession = (state: CloudState): CloudState => {
   const { session: _session, ...rest } = state;
 
-  return { ...rest, sync: { version: null, lastSyncedAt: null } };
+  return { ...rest, sync: { ...rest.sync, version: null, lastSyncedAt: null } };
 };
 
 export const layer = (options: CloudSyncServiceOptions = {}) =>
@@ -72,7 +82,7 @@ export const layer = (options: CloudSyncServiceOptions = {}) =>
       const now = options.now ?? (() => new Date());
       let pendingSignIn: { readonly deviceCode: string; readonly baseUrl: string } | null = null;
 
-      const cloudUrl = () => store.get().cloudUrl ?? config.cloud.url;
+      const cloudUrl = () => config.cloud.url;
 
       /** A session counts only against the cloud that issued it, so its bearer never goes elsewhere. */
       const activeSession = () => {
@@ -136,26 +146,16 @@ export const layer = (options: CloudSyncServiceOptions = {}) =>
       const recordSync = (version: number) =>
         store.update((state) => ({
           ...state,
-          sync: { version, lastSyncedAt: now().toISOString() },
+          sync: { ...state.sync, version, lastSyncedAt: now().toISOString() },
         }));
 
-      const setCloudUrl = Effect.fn("CloudSyncService.setCloudUrl")(function* (input: string) {
-        const next = normalizeCloudUrl(input);
-        if (next === null) {
-          return yield* Effect.fail(
-            new CloudRequestError({ status: 400, detail: INVALID_CLOUD_URL_MESSAGE }),
-          );
-        }
+      const setSettingsSyncEnabled = Effect.fn("CloudSyncService.setSettingsSyncEnabled")(
+        function* (enabled: boolean) {
+          yield* store.update((state) => ({ ...state, sync: { ...state.sync, enabled } }));
 
-        if (next !== cloudUrl()) {
-          const session = activeSession();
-          if (session) yield* logoutBestEffort(session.issuer, session.token);
-          pendingSignIn = null;
-          yield* store.update((state) => ({ ...withoutSession(state), cloudUrl: next }));
-        }
-
-        return yield* status();
-      });
+          return yield* status();
+        },
+      );
 
       const setTelemetryEnabled = Effect.fn("CloudSyncService.setTelemetryEnabled")(function* (
         enabled: boolean,
@@ -164,6 +164,46 @@ export const layer = (options: CloudSyncServiceOptions = {}) =>
 
         return yield* status();
       });
+
+      const refreshAccountHash = (token: string) =>
+        authed(({ baseUrl, token: bearer }) =>
+          client.request(
+            { baseUrl, method: "GET", path: "/v1/auth/me", token: bearer },
+            AuthMeResponse,
+          ),
+        ).pipe(
+          Effect.flatMap((me) =>
+            store.update((state) =>
+              state.session?.token === token
+                ? {
+                    ...state,
+                    session: { ...state.session, accountHash: me.accountHash },
+                  }
+                : state,
+            ),
+          ),
+          Effect.ignore,
+        );
+
+      const storeSession = (baseUrl: string, token: string, user: CloudUser) =>
+        Effect.gen(function* () {
+          const replaced = activeSession();
+          yield* store.update((state) => ({
+            ...state,
+            session: {
+              token,
+              issuer: baseUrl,
+              user,
+              signedInAt: now().toISOString(),
+              accountHash: null,
+            },
+            sync: { ...state.sync, version: null, lastSyncedAt: null },
+          }));
+          if (replaced !== null && replaced.token !== token) {
+            yield* logoutBestEffort(replaced.issuer, replaced.token);
+          }
+          yield* refreshAccountHash(token);
+        });
 
       const startSignIn = Effect.fn("CloudSyncService.startSignIn")(function* () {
         const baseUrl = cloudUrl();
@@ -201,7 +241,7 @@ export const layer = (options: CloudSyncServiceOptions = {}) =>
           },
           DevicePollResponse,
         );
-        if (pendingSignIn !== pending || cloudUrl() !== pending.baseUrl) {
+        if (pendingSignIn !== pending) {
           return yield* Effect.fail(
             new CloudRequestError({ status: 409, detail: SIGN_IN_REPLACED_MESSAGE }),
           );
@@ -210,18 +250,37 @@ export const layer = (options: CloudSyncServiceOptions = {}) =>
         pendingSignIn = null;
         if (reply.status === "expired") return reply satisfies CloudSignInPoll;
 
-        yield* store.update((state) => ({
-          ...state,
-          session: {
-            token: reply.sessionToken,
-            issuer: pending.baseUrl,
-            user: reply.user,
-            signedInAt: now().toISOString(),
-          },
-          sync: { version: null, lastSyncedAt: null },
-        }));
+        yield* storeSession(pending.baseUrl, reply.sessionToken, reply.user);
 
         return { status: "signed-in", cloud: yield* status() } satisfies CloudSignInPoll;
+      });
+
+      const signInWithPassword = Effect.fn("CloudSyncService.signInWithPassword")(function* (
+        input: PasswordSignInInput,
+      ) {
+        const baseUrl = cloudUrl();
+        const call =
+          input.mode === "sign-in"
+            ? {
+                path: "/v1/auth/password/login",
+                body: { email: input.email, password: input.password },
+              }
+            : {
+                path: "/v1/auth/password/signup",
+                body: {
+                  email: input.email,
+                  password: input.password,
+                  ...(input.name === undefined ? {} : { name: input.name }),
+                },
+              };
+        const reply = yield* client.request(
+          { baseUrl, method: "POST", ...call },
+          PasswordAuthResponse,
+        );
+        pendingSignIn = null;
+        yield* storeSession(baseUrl, reply.sessionToken, reply.user);
+
+        return yield* status();
       });
 
       const signOut = Effect.fn("CloudSyncService.signOut")(function* () {
@@ -242,13 +301,30 @@ export const layer = (options: CloudSyncServiceOptions = {}) =>
       const syncSettings = Effect.fn("CloudSyncService.syncSettings")(function* (
         input: SyncSettingsInput,
       ) {
+        if (!store.get().sync.enabled) {
+          return yield* Effect.fail(
+            new CloudRequestError({ status: 409, detail: SYNC_DISABLED_MESSAGE }),
+          );
+        }
+        const session = activeSession();
+        if (session !== null && session.user.id !== input.accountId) {
+          return yield* Effect.fail(
+            new CloudRequestError({ status: 409, detail: ACCOUNT_CHANGED_MESSAGE }),
+          );
+        }
+
         const result = yield* authed(({ baseUrl, token }) =>
           Effect.gen(function* () {
             const remote = yield* client.request(
               { baseUrl, method: "GET", path: "/v1/settings", token },
               SettingsSnapshot,
             );
-            const decision = decideSync(input.local, input.lastKnownVersion, remote);
+            const decision = decideSync(
+              input.local,
+              input.lastKnownVersion,
+              remote,
+              input.localEdited,
+            );
             if (decision.kind === "pull") {
               return { action: "pulled", snapshot: decision.snapshot } as const;
             }
@@ -284,7 +360,7 @@ export const layer = (options: CloudSyncServiceOptions = {}) =>
             return pushed;
           }),
         );
-        yield* recordSync(result.snapshot.version);
+        if (activeSession()?.token === session?.token) yield* recordSync(result.snapshot.version);
 
         return result satisfies SyncSettingsResult;
       });
@@ -335,12 +411,18 @@ export const layer = (options: CloudSyncServiceOptions = {}) =>
         );
       });
 
+      const startupSession = activeSession();
+      if (startupSession !== null) {
+        yield* refreshAccountHash(startupSession.token).pipe(Effect.forkScoped);
+      }
+
       return CloudSyncService.of({
         status,
-        setCloudUrl,
+        setSettingsSyncEnabled,
         setTelemetryEnabled,
         startSignIn,
         pollSignIn,
+        signInWithPassword,
         signOut,
         deleteAccount,
         syncSettings,

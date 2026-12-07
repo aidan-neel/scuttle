@@ -61,8 +61,13 @@ export const layer = (options: TelemetryServiceOptions = {}) =>
       const currentContext = (): TelemetryContext => {
         const at = now();
 
+        const { session } = store.get();
+        const accountHash =
+          session !== undefined && session.issuer === config.cloud.url ? session.accountHash : null;
+
         return {
           installId: store.installIdAt(at),
+          accountHash,
           appVersion: config.version,
           osPlatform,
           isDesktop: config.cloud.isDesktop,
@@ -80,7 +85,7 @@ export const layer = (options: TelemetryServiceOptions = {}) =>
         const events = queue.slice(0, TELEMETRY_MAX_EVENTS);
         queue = queue.slice(events.length);
         try {
-          const baseUrl = store.get().cloudUrl ?? config.cloud.url;
+          const baseUrl = config.cloud.url;
           await fetchFn(`${baseUrl}/v1/telemetry/events`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },

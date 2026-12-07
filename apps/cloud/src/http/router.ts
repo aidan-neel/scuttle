@@ -5,12 +5,14 @@ import type { CloudDatabase } from "../db/CloudDatabase.ts";
 import { errorResponse, RateLimited } from "../errors.ts";
 import type { GithubOAuth } from "../GithubOAuth.ts";
 import { type RateLimitBucket, RateLimiter } from "../RateLimiter.ts";
+import type { AccountHasher } from "../services/AccountHasher.ts";
 import type { AccountService } from "../services/AccountService.ts";
 import type { DeviceAuthService } from "../services/DeviceAuthService.ts";
 import type { EnvironmentService } from "../services/EnvironmentService.ts";
 import type { GithubSignIn } from "../services/GithubSignIn.ts";
 import type { MetricsService } from "../services/MetricsService.ts";
 import type { PairingService } from "../services/PairingService.ts";
+import type { PasswordAuth } from "../services/PasswordAuth.ts";
 import type { SettingsService } from "../services/SettingsService.ts";
 import type { TelemetryService } from "../services/TelemetryService.ts";
 import type { RequestContext } from "./context.ts";
@@ -22,6 +24,8 @@ export type CloudServices =
   | RateLimiter
   | GithubOAuth
   | AccountService
+  | AccountHasher
+  | PasswordAuth
   | GithubSignIn
   | DeviceAuthService
   | PairingService

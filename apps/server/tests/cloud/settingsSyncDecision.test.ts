@@ -14,6 +14,7 @@ describe("decideSync", () => {
     readonly local: SettingsSnapshot["settings"];
     readonly lastKnown: number | null;
     readonly remote: SettingsSnapshot;
+    readonly localEdited?: boolean;
     readonly expected: ReturnType<typeof decideSync>["kind"];
   }> = [
     {
@@ -52,6 +53,14 @@ describe("decideSync", () => {
       expected: "push",
     },
     {
+      name: "pushes a local edit on top of a newer cloud version instead of reverting it",
+      local: { theme: "dark" },
+      lastKnown: 1,
+      remote: snapshot(2, { theme: "light" }),
+      localEdited: true,
+      expected: "push",
+    },
+    {
       name: "pushes when local is ahead of an older cloud version",
       local: { theme: "dark" },
       lastKnown: 5,
@@ -62,12 +71,14 @@ describe("decideSync", () => {
 
   for (const row of cases) {
     it(row.name, () => {
-      expect(decideSync(row.local, row.lastKnown, row.remote).kind).toBe(row.expected);
+      expect(decideSync(row.local, row.lastKnown, row.remote, row.localEdited ?? false).kind).toBe(
+        row.expected,
+      );
     });
   }
 
   it("pushes with the remote version as the base version", () => {
-    const decision = decideSync({ theme: "dark" }, 3, snapshot(3, { theme: "light" }));
+    const decision = decideSync({ theme: "dark" }, 1, snapshot(3, { theme: "light" }), true);
 
     expect(decision).toEqual({ kind: "push", baseVersion: 3 });
   });

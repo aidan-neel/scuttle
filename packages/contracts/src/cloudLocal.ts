@@ -1,5 +1,14 @@
 import * as Schema from "effect/Schema";
-import { CloudUser, PairingCode, SettingsSnapshot, SyncedSettings } from "./cloud.ts";
+import {
+  AccountEmail,
+  AccountPassword,
+  CloudUser,
+  CloudUserId,
+  PairingCode,
+  PASSWORD_MAX_LENGTH,
+  SettingsSnapshot,
+  SyncedSettings,
+} from "./cloud.ts";
 
 /** Shapes the local server's `/api/cloud/*` routes speak to apps/web. */
 export const CloudAccountState = Schema.Union([
@@ -18,6 +27,7 @@ export const CloudTelemetryState = Schema.Struct({
 export type CloudTelemetryState = typeof CloudTelemetryState.Type;
 
 export const CloudSyncState = Schema.Struct({
+  enabled: Schema.Boolean,
   version: Schema.NullOr(Schema.Number),
   lastSyncedAt: Schema.NullOr(Schema.String),
 });
@@ -31,10 +41,8 @@ export const CloudStatus = Schema.Struct({
 });
 export type CloudStatus = typeof CloudStatus.Type;
 
-export const UpdateCloudConfigInput = Schema.Struct({
-  cloudUrl: Schema.String.check(Schema.isBetweenLength(1, 500)),
-});
-export type UpdateCloudConfigInput = typeof UpdateCloudConfigInput.Type;
+export const UpdateSettingsSyncInput = Schema.Struct({ enabled: Schema.Boolean });
+export type UpdateSettingsSyncInput = typeof UpdateSettingsSyncInput.Type;
 
 export const UpdateTelemetryInput = Schema.Struct({ enabled: Schema.Boolean });
 export type UpdateTelemetryInput = typeof UpdateTelemetryInput.Type;
@@ -54,9 +62,15 @@ export const CloudSignInPoll = Schema.Union([
 ]);
 export type CloudSignInPoll = typeof CloudSignInPoll.Type;
 
+/**
+ * `accountId` is the account the page last saw, so a sync never lands in a different account.
+ * `localEdited` says the local settings changed since this machine last synced, so they win.
+ */
 export const SyncSettingsInput = Schema.Struct({
+  accountId: CloudUserId,
   local: SyncedSettings,
   lastKnownVersion: Schema.NullOr(Schema.Number),
+  localEdited: Schema.Boolean,
 });
 export type SyncSettingsInput = typeof SyncSettingsInput.Type;
 
@@ -65,3 +79,18 @@ export const SyncSettingsResult = Schema.Struct({
   snapshot: SettingsSnapshot,
 });
 export type SyncSettingsResult = typeof SyncSettingsResult.Type;
+
+export const PasswordSignInInput = Schema.Union([
+  Schema.Struct({
+    mode: Schema.Literal("sign-in"),
+    email: AccountEmail,
+    password: Schema.String.check(Schema.isBetweenLength(1, PASSWORD_MAX_LENGTH)),
+  }),
+  Schema.Struct({
+    mode: Schema.Literal("sign-up"),
+    email: AccountEmail,
+    password: AccountPassword,
+    name: Schema.optionalKey(Schema.String.check(Schema.isBetweenLength(1, 100))),
+  }),
+]);
+export type PasswordSignInInput = typeof PasswordSignInInput.Type;

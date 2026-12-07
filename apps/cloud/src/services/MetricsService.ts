@@ -208,6 +208,19 @@ export const layer = Layer.effect(
           })),
         },
         {
+          name: "scuttle_active_accounts",
+          help: "Distinct signed-in accounts that sent telemetry within the window.",
+          type: "gauge",
+          samples: INSTALL_WINDOWS.map(([window, ms]) => ({
+            name: "scuttle_active_accounts",
+            labels: { window },
+            value: count(
+              "SELECT COUNT(*) AS n FROM telemetry_accounts WHERE last_seen_at >= ?",
+              now - ms,
+            ),
+          })),
+        },
+        {
           name: "scuttle_users_total",
           help: "Signed-up Scuttle Cloud users.",
           type: "gauge",

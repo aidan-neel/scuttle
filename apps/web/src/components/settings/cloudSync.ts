@@ -1,5 +1,5 @@
 import type { ScuttleCloudApi } from "@scuttle/client-runtime";
-import type { SyncedSettings, SyncSettingsResult } from "@scuttle/contracts";
+import { CloudUserId, type SyncedSettings, type SyncSettingsResult } from "@scuttle/contracts";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { DisplayFontId, MonoFontId, SansFontId } from "@/lib/fonts.ts";
@@ -56,6 +56,9 @@ export const buildSyncedSettings = (
   favoriteModels: clampFavorites(favoriteModels),
 });
 
+export const readLocalSyncedSettings = (): SyncedSettings =>
+  buildSyncedSettings(readPreferences(), readFavoriteModels());
+
 export interface PulledSettings {
   readonly preferences: PulledPreferences;
   readonly favoriteModels: ReadonlyArray<string> | null;
@@ -93,28 +96,36 @@ export interface SyncScope {
   readonly userId: string;
 }
 
+/** `settings` is what this machine last agreed on with the cloud, so a later edit is detectable. */
 const SyncMarker = Schema.Struct({
   cloudUrl: Schema.String,
   userId: Schema.String,
   version: Schema.Number,
+  settings: Schema.String,
 });
-type SyncMarker = typeof SyncMarker.Type;
+
+export interface SyncedMark {
+  readonly version: number;
+  readonly settings: string;
+}
 
 const decodeSyncMarker = Schema.decodeUnknownOption(SyncMarker);
 
-export const lastKnownVersionFor = (marker: unknown, scope: SyncScope): number | null => {
+export const settingsFingerprint = (settings: SyncedSettings): string => JSON.stringify(settings);
+
+export const syncedMarkFor = (marker: unknown, scope: SyncScope): SyncedMark | null => {
   const decoded = decodeSyncMarker(marker);
   if (Option.isNone(decoded)) return null;
 
-  const { cloudUrl, userId, version } = decoded.value;
+  const { cloudUrl, userId, version, settings } = decoded.value;
 
-  return cloudUrl === scope.cloudUrl && userId === scope.userId ? version : null;
+  return cloudUrl === scope.cloudUrl && userId === scope.userId ? { version, settings } : null;
 };
 
-const readLastKnownVersion = (scope: SyncScope): number | null => {
+const readSyncedMark = (scope: SyncScope): SyncedMark | null => {
   try {
     const raw = localStorage.getItem(SYNC_STORAGE_KEY);
-    return raw === null ? null : lastKnownVersionFor(JSON.parse(raw), scope);
+    return raw === null ? null : syncedMarkFor(JSON.parse(raw), scope);
   } catch {
     return null;
   }
@@ -128,23 +139,50 @@ export const forgetLastKnownVersion = (): void => {
   }
 };
 
-const writeLastKnownVersion = (scope: SyncScope, version: number): void => {
-  const marker: SyncMarker = { ...scope, version };
+const writeSyncedMark = (scope: SyncScope, mark: SyncedMark): void => {
   try {
-    localStorage.setItem(SYNC_STORAGE_KEY, JSON.stringify(marker));
+    localStorage.setItem(SYNC_STORAGE_KEY, JSON.stringify({ ...scope, ...mark }));
   } catch {
     // Storage is best effort; without it the next sync sends no known version.
   }
 };
 
+export const hasUnsyncedSettings = (scope: SyncScope): boolean =>
+  readSyncedMark(scope)?.settings !== settingsFingerprint(readLocalSyncedSettings());
+
+export interface SyncOutcome {
+  readonly result: SyncSettingsResult;
+  readonly applied: boolean;
+}
+
+/**
+ * A local edit since the last sync wins over a newer cloud snapshot, and so does one made while
+ * the request was in flight. A reply for an account that is no longer current is dropped.
+ */
 export const syncSettingsNow = async (
   api: Pick<ScuttleCloudApi, "syncSettings">,
   scope: SyncScope,
-): Promise<SyncSettingsResult> => {
-  const local = buildSyncedSettings(readPreferences(), readFavoriteModels());
-  const result = await api.syncSettings({ local, lastKnownVersion: readLastKnownVersion(scope) });
-  if (result.action === "pulled") applyPulledSettings(result.snapshot.settings);
-  writeLastKnownVersion(scope, result.snapshot.version);
+  isCurrent: () => boolean,
+): Promise<SyncOutcome> => {
+  const sent = readLocalSyncedSettings();
+  const mark = readSyncedMark(scope);
+  const result = await api.syncSettings({
+    accountId: CloudUserId.make(scope.userId),
+    local: sent,
+    lastKnownVersion: mark?.version ?? null,
+    localEdited: mark !== null && mark.settings !== settingsFingerprint(sent),
+  });
+  if (!isCurrent()) return { result, applied: false };
 
-  return result;
+  const editedMeanwhile =
+    settingsFingerprint(readLocalSyncedSettings()) !== settingsFingerprint(sent);
+  const applied = result.action === "pulled" && !editedMeanwhile;
+  if (applied) applyPulledSettings(result.snapshot.settings);
+  const agreed = applied ? readLocalSyncedSettings() : sent;
+  writeSyncedMark(scope, {
+    version: result.snapshot.version,
+    settings: settingsFingerprint(agreed),
+  });
+
+  return { result, applied };
 };

@@ -1,4 +1,5 @@
-import type { DesktopPlatform } from "@scuttle/contracts";
+import type { DesktopPlatform, DesktopWindowInsets } from "@scuttle/contracts";
+import type { CSSProperties } from "react";
 
 export interface DesktopChromeFlags {
   readonly showWindowControls: boolean;
@@ -19,3 +20,17 @@ export const desktopChromeVars = ({ showWindowControls, isMacInset }: DesktopChr
   "--desktop-mac-top-inset": isMacInset ? "32px" : "0px",
   "--desktop-mac-left-inset": isMacInset ? "80px" : "0px",
 });
+
+const insetPx = (value: number) => (value > 0 ? `${value}px` : undefined);
+
+export const desktopChromeStyle = (
+  flags: DesktopChromeFlags,
+  insets: DesktopWindowInsets,
+): CSSProperties =>
+  ({
+    ...desktopChromeVars(flags),
+    paddingTop: insetPx(insets.top),
+    paddingRight: insetPx(insets.right),
+    paddingBottom: insetPx(insets.bottom),
+    paddingLeft: insetPx(insets.left),
+  }) as CSSProperties;

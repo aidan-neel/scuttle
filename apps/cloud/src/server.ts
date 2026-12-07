@@ -12,12 +12,14 @@ import { clientAddress } from "./http/context.ts";
 import { pageRoutes } from "./http/pageRoutes.ts";
 import { type CloudServices, UNKNOWN_ROUTE, makeRouter } from "./http/router.ts";
 import * as RateLimiter from "./RateLimiter.ts";
+import * as AccountHasher from "./services/AccountHasher.ts";
 import * as AccountService from "./services/AccountService.ts";
 import * as DeviceAuthService from "./services/DeviceAuthService.ts";
 import * as EnvironmentService from "./services/EnvironmentService.ts";
 import * as GithubSignIn from "./services/GithubSignIn.ts";
 import * as MetricsService from "./services/MetricsService.ts";
 import * as PairingService from "./services/PairingService.ts";
+import * as PasswordAuth from "./services/PasswordAuth.ts";
 import * as SettingsService from "./services/SettingsService.ts";
 import * as TelemetryService from "./services/TelemetryService.ts";
 
@@ -50,6 +52,8 @@ const makeCloudLayer = (options: StartCloudServerOptions) => {
   const accounts = AccountService.layer.pipe(Layer.provideMerge(github));
   const services = Layer.mergeAll(
     GithubSignIn.layer,
+    PasswordAuth.layer,
+    AccountHasher.layer,
     DeviceAuthService.layer,
     PairingService.layer,
     EnvironmentService.layer,

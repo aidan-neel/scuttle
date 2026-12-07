@@ -2,6 +2,7 @@ import { describeApiError } from "@scuttle/client-runtime";
 import type { CloudStatus, TelemetryBlocker } from "@scuttle/contracts";
 import { useState } from "react";
 import type { Feedback } from "@/components/git/fields.tsx";
+import { setCloudStatus } from "@/lib/cloudAccount.ts";
 import { getCloudApi } from "./cloudClient.ts";
 import { CloudFeedbackRow } from "./CloudFeedback.tsx";
 import { CloudPrivacyPolicy } from "./CloudPrivacyPolicy.tsx";
@@ -18,12 +19,13 @@ const SENT = [
   "A random install id, made on this machine and replaced every 30 days",
   "Provider, model, token counts, turn duration, and estimated cost",
   "App version, operating system, and whether it is the desktop app",
+  "When signed in, a keyed hash of your account id (never your name, email, or GitHub handle)",
 ] as const;
 
 const NEVER_SENT = [
   "Prompts, replies, thinking, or tool output",
   "File names, paths, contents, or repository names",
-  "Your name, GitHub handle, email, or cloud account id",
+  "Your name, GitHub handle, email, or raw account id",
   "API keys, tokens, or any other secret",
 ] as const;
 
@@ -46,13 +48,7 @@ function FactList({
   );
 }
 
-export function CloudMetricsGroup({
-  status,
-  onStatus,
-}: {
-  readonly status: CloudStatus;
-  readonly onStatus: (status: CloudStatus) => void;
-}) {
+export function CloudMetricsGroup({ status }: { readonly status: CloudStatus }) {
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState<Feedback>(null);
   const { enabled, blockedBy } = status.telemetry;
@@ -62,7 +58,7 @@ export function CloudMetricsGroup({
     setFeedback(null);
     try {
       const api = await getCloudApi();
-      onStatus(await api.setTelemetryEnabled(next));
+      setCloudStatus(await api.setTelemetryEnabled(next));
     } catch (error) {
       setFeedback({
         tone: "error",
@@ -73,9 +69,9 @@ export function CloudMetricsGroup({
   };
 
   return (
-    <SettingsGroup title="Anonymous usage metrics" anchor={settingsGroupAnchor("cloud", "metrics")}>
+    <SettingsGroup title="Usage metrics" anchor={settingsGroupAnchor("cloud", "metrics")}>
       <SwitchRow
-        title="Send anonymous usage metrics"
+        title="Send usage metrics"
         description={
           blockedBy === null
             ? "Counts of which providers and models people use and how the app performs. No account needed."

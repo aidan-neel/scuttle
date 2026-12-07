@@ -39,9 +39,13 @@ function InstallCommand({ command }: { readonly command: string }) {
   };
 
   return (
-    <div className="space-y-1.5 px-4 py-3">
-      <div className="flex items-center gap-2 rounded-control bg-chrome py-1 pr-1 pl-2.5 shadow-raised">
-        <code className="min-w-0 flex-1 truncate font-mono text-label text-fg select-all">
+    <div className="min-w-0 space-y-1.5 px-4 py-3">
+      <div className="flex min-w-0 items-center gap-1 rounded-control bg-chrome py-1 pr-1 shadow-raised">
+        <code
+          tabIndex={0}
+          aria-label="Install command"
+          className="min-w-0 flex-1 overflow-x-auto py-1 pl-2.5 font-mono text-label whitespace-nowrap text-fg outline-none select-all focus-visible:shadow-focus"
+        >
           {command}
         </code>
         <Button variant="ghost" size="sm" onClick={() => void copy()}>

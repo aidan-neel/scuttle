@@ -13,7 +13,9 @@ await Effect.runPromise(
 );
 if (config.github === null) {
   await Effect.runPromise(
-    Effect.logWarning("GITHUB_CLIENT_ID and GITHUB_CLIENT_SECRET are unset; sign-in is disabled."),
+    Effect.logWarning(
+      "GITHUB_CLIENT_ID and GITHUB_CLIENT_SECRET are unset; GitHub sign-in is disabled. Email sign-in still works.",
+    ),
   );
 }
 

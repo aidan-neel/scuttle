@@ -18,6 +18,8 @@ export interface CloudConfigValues {
   readonly github: GithubCredentials | null;
   readonly metricsToken: string | null;
   readonly trustProxy: boolean;
+  /** Key for account hashes in telemetry; null means a generated one is kept in the database. */
+  readonly telemetryPepper: string | null;
 }
 
 export class CloudConfig extends Context.Service<CloudConfig, CloudConfigValues>()(
@@ -59,6 +61,7 @@ const CloudEnv = Schema.Struct({
   GITHUB_CLIENT_ID: Schema.optional(Schema.String),
   GITHUB_CLIENT_SECRET: Schema.optional(Schema.String),
   SCUTTLE_CLOUD_METRICS_TOKEN: Schema.optional(Schema.String),
+  SCUTTLE_TELEMETRY_PEPPER: Schema.optional(Schema.String),
   SCUTTLE_CLOUD_TRUST_PROXY: Schema.optional(Schema.Literals(["0", "1", ""])),
 });
 
@@ -81,6 +84,17 @@ const readGithub = (
   return Effect.succeed({ clientId, clientSecret });
 };
 
+const MIN_PEPPER_LENGTH = 32;
+
+const readPepper = (value: string | null): Effect.Effect<string | null, CloudConfigError> =>
+  value === null || value.length >= MIN_PEPPER_LENGTH
+    ? Effect.succeed(value)
+    : Effect.fail(
+        new CloudConfigError({
+          message: `SCUTTLE_TELEMETRY_PEPPER must be at least ${MIN_PEPPER_LENGTH} characters. Generate one with \`openssl rand -hex 32\`, or unset it to let the server generate and keep its own.`,
+        }),
+      );
+
 export const readCloudConfig = Effect.fn("CloudConfig.read")(function* (
   env: Record<string, string | undefined>,
 ) {
@@ -95,6 +109,8 @@ export const readCloudConfig = Effect.fn("CloudConfig.read")(function* (
     nonBlank(decoded.GITHUB_CLIENT_SECRET),
   );
 
+  const telemetryPepper = yield* readPepper(nonBlank(decoded.SCUTTLE_TELEMETRY_PEPPER));
+
   return {
     publicUrl,
     secureCookies: publicUrl.startsWith("https:"),
@@ -104,5 +120,6 @@ export const readCloudConfig = Effect.fn("CloudConfig.read")(function* (
     github,
     metricsToken: nonBlank(decoded.SCUTTLE_CLOUD_METRICS_TOKEN),
     trustProxy: decoded.SCUTTLE_CLOUD_TRUST_PROXY === "1",
+    telemetryPepper,
   } satisfies CloudConfigValues;
 });

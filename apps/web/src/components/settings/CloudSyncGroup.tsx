@@ -1,75 +1,70 @@
-import { Refresh as RefreshIcon } from "@mynaui/icons-react";
 import { describeApiError } from "@scuttle/client-runtime";
-import type { CloudStatus, SyncSettingsResult } from "@scuttle/contracts";
+import type { CloudStatus } from "@scuttle/contracts";
 import { useState } from "react";
 import type { Feedback } from "@/components/git/fields.tsx";
-import { Button } from "@/components/ui/Button.tsx";
-import { Icon } from "@/components/ui/Icon.tsx";
+import { DotSpinner } from "@/components/ui/DotSpinner.tsx";
+import { useLiveNow } from "@/lib/liveClock.ts";
+import { setCloudStatus } from "@/lib/cloudAccount.ts";
+import { cn } from "@/lib/utils.ts";
+import { syncStatusLine } from "./cloudAutoSync.ts";
 import { getCloudApi } from "./cloudClient.ts";
-import { relativeAgo } from "./cloudFormat.ts";
 import { CloudFeedbackRow } from "./CloudFeedback.tsx";
-import { syncSettingsNow } from "./cloudSync.ts";
-import { SettingsGroup, SettingsRow } from "./primitives.tsx";
+import { SettingsGroup, SwitchRow } from "./primitives.tsx";
 import { settingsGroupAnchor } from "./sections.ts";
+import { useAutoSyncRun } from "./useCloudAutoSync.ts";
 
-const RESULT_TEXT: Record<SyncSettingsResult["action"], string> = {
-  pulled: "Applied settings from Scuttle Cloud.",
-  pushed: "Uploaded this machine's settings.",
-  unchanged: "Already up to date.",
-};
+function SyncStatusLine({ status }: { readonly status: CloudStatus }) {
+  const run = useAutoSyncRun();
+  const nowMs = useLiveNow(status.sync.enabled && status.sync.lastSyncedAt !== null);
+  const failed = run.phase === "failed" && status.sync.enabled;
 
-const syncSummary = (sync: CloudStatus["sync"]): string => {
-  if (sync.version === null) return "Not synced yet";
-  const ago = relativeAgo(sync.lastSyncedAt);
+  return (
+    <span
+      role="status"
+      className={cn("mt-1 flex items-center gap-1.5", failed ? "text-danger" : "text-fg-muted")}
+    >
+      {run.phase === "syncing" && status.sync.enabled && (
+        <DotSpinner variant="loading" label="Syncing" className="size-[0.6875rem]" />
+      )}
+      <span className="min-w-0 break-words">{syncStatusLine(status, run, nowMs)}</span>
+    </span>
+  );
+}
 
-  return ago === null ? `Synced · v${sync.version}` : `Synced · v${sync.version} · ${ago}`;
-};
-
-export function CloudSyncGroup({
-  status,
-  onRefresh,
-}: {
-  readonly status: CloudStatus;
-  readonly onRefresh: () => Promise<void>;
-}) {
+export function CloudSyncGroup({ status }: { readonly status: CloudStatus }) {
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState<Feedback>(null);
-  const { account } = status;
-  const signedIn = account.kind === "signed-in";
+  const signedIn = status.account.kind === "signed-in";
 
-  const sync = async () => {
-    if (account.kind !== "signed-in") return;
+  const setEnabled = async (enabled: boolean) => {
     setBusy(true);
     setFeedback(null);
     try {
       const api = await getCloudApi();
-      const result = await syncSettingsNow(api, {
-        cloudUrl: status.cloudUrl,
-        userId: account.user.id,
-      });
-      setFeedback({ tone: "ok", text: RESULT_TEXT[result.action] });
-      await onRefresh();
+      setCloudStatus(await api.setSettingsSyncEnabled(enabled));
     } catch (error) {
-      setFeedback({ tone: "error", text: describeApiError(error, "Could not sync settings.") });
+      setFeedback({
+        tone: "error",
+        text: describeApiError(error, "Could not change settings sync."),
+      });
     }
     setBusy(false);
   };
 
   return (
     <SettingsGroup title="Settings sync" anchor={settingsGroupAnchor("cloud", "sync")}>
-      <SettingsRow
-        title={signedIn ? syncSummary(status.sync) : "Settings sync"}
+      <SwitchRow
+        title="Settings sync"
         description={
-          signedIn
-            ? "Theme, fonts, background, composer behavior, notifications, and favorite models. API keys and other secrets never sync."
-            : "Sign in to sync your theme, fonts, and favorite models across devices."
+          <>
+            Theme, fonts, background, composer behavior, notifications, and favorite models sync
+            automatically. API keys and other secrets never sync.
+            <SyncStatusLine status={status} />
+          </>
         }
-        control={
-          <Button disabled={!signedIn || busy} onClick={() => void sync()}>
-            <Icon icon={RefreshIcon} />
-            {busy ? "Syncing…" : "Sync now"}
-          </Button>
-        }
+        checked={signedIn && status.sync.enabled}
+        disabled={!signedIn || busy}
+        onCheckedChange={(next) => void setEnabled(next)}
       />
       <CloudFeedbackRow feedback={feedback} />
     </SettingsGroup>

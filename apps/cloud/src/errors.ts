@@ -17,6 +17,10 @@ export class NotFound extends Schema.TaggedError<NotFound>()("NotFound", {
   message: Schema.String,
 }) {}
 
+export class Conflict extends Schema.TaggedError<Conflict>()("Conflict", {
+  message: Schema.String,
+}) {}
+
 export class SettingsConflictError extends Schema.TaggedError<SettingsConflictError>()(
   "SettingsConflictError",
   { message: Schema.String, current: SettingsSnapshot },
@@ -52,6 +56,7 @@ export type CloudError =
   | Unauthorized
   | Forbidden
   | NotFound
+  | Conflict
   | SettingsConflictError
   | PayloadTooLarge
   | RateLimited
@@ -64,6 +69,7 @@ const STATUS: Record<CloudError["_tag"], number> = {
   Unauthorized: 401,
   Forbidden: 403,
   NotFound: 404,
+  Conflict: 409,
   SettingsConflictError: 409,
   PayloadTooLarge: 413,
   RateLimited: 429,

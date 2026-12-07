@@ -30,6 +30,17 @@ export const USER = {
   createdAt: "2026-01-01T00:00:00Z",
 };
 
+export const PASSWORD_USER = {
+  ...USER,
+  id: "user_2",
+  login: "grace",
+  name: "Grace",
+  provider: "email",
+  email: "grace@example.com",
+};
+
+export const ACCOUNT_HASH = "a".repeat(64);
+
 export const SESSION_TOKEN = "session-token-0123456789abcdef";
 
 export const standardHandler: CloudHandler = (call) => {
@@ -46,6 +57,12 @@ export const standardHandler: CloudHandler = (call) => {
   }
   if (pathname === "/v1/auth/device/poll") {
     return json({ status: "approved", sessionToken: SESSION_TOKEN, user: USER });
+  }
+  if (pathname === "/v1/auth/me") {
+    return json({ user: USER, accountHash: ACCOUNT_HASH });
+  }
+  if (pathname === "/v1/auth/password/login" || pathname === "/v1/auth/password/signup") {
+    return json({ sessionToken: SESSION_TOKEN, user: PASSWORD_USER });
   }
   if (pathname === "/v1/auth/logout" || pathname === "/v1/account") {
     return new Response(null, { status: 204 });

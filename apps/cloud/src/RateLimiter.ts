@@ -13,6 +13,10 @@ const RATE_LIMITS = {
   devicePoll: { limit: 60, windowMs: MINUTE },
   telemetry: { limit: 120, windowMs: MINUTE },
   newInstalls: { limit: 5, windowMs: 60 * MINUTE },
+  newAccounts: { limit: 10, windowMs: 60 * MINUTE },
+  passwordSignUp: { limit: 5, windowMs: MINUTE },
+  passwordSignIn: { limit: 10, windowMs: MINUTE },
+  passwordAttempts: { limit: 10, windowMs: 10 * MINUTE },
   approveFailures: { limit: 10, windowMs: 10 * MINUTE },
 } as const;
 

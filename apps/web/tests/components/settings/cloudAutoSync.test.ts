@@ -1,0 +1,150 @@
+import { describe, expect, test } from "bun:test";
+import { CloudStatus } from "@scuttle/contracts";
+import * as Schema from "effect/Schema";
+import {
+  activeSyncScope,
+  createSyncQueue,
+  syncStatusLine,
+} from "../../../src/components/settings/cloudAutoSync.ts";
+
+const decodeStatus = Schema.decodeUnknownSync(CloudStatus);
+
+const SIGNED_OUT = decodeStatus({
+  cloudUrl: "https://api.usescuttle.com",
+  account: { kind: "signed-out" },
+  sync: { enabled: true, version: null, lastSyncedAt: null },
+  telemetry: { enabled: true, blockedBy: null },
+});
+
+const SIGNED_IN = decodeStatus({
+  ...SIGNED_OUT,
+  account: {
+    kind: "signed-in",
+    signedInAt: "2026-12-06T10:00:00Z",
+    user: {
+      id: "u_1",
+      login: "octocat",
+      name: null,
+      avatarUrl: null,
+      createdAt: "2026-12-01T00:00:00Z",
+    },
+  },
+  sync: { enabled: true, version: 4, lastSyncedAt: "2026-12-06T11:58:00Z" },
+});
+
+const withSync = (sync: Partial<CloudStatus["sync"]>): CloudStatus => ({
+  ...SIGNED_IN,
+  sync: { ...SIGNED_IN.sync, ...sync },
+});
+
+const deferred = () => {
+  let resolve = () => {};
+  const promise = new Promise<void>((done) => {
+    resolve = done;
+  });
+
+  return { promise, resolve };
+};
+
+const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+describe("createSyncQueue", () => {
+  test("never runs two jobs at once and runs only the newest job requested mid-run", async () => {
+    const queue = createSyncQueue();
+    const first = deferred();
+    const log: string[] = [];
+    let inFlight = 0;
+    let maxInFlight = 0;
+    const job = (name: string, wait?: Promise<void>) => async () => {
+      inFlight++;
+      maxInFlight = Math.max(maxInFlight, inFlight);
+      log.push(name);
+      await wait;
+      inFlight--;
+    };
+
+    queue.request(job("start", first.promise));
+    queue.request(job("change 1"));
+    queue.request(job("change 2"));
+    await settle();
+    expect(log).toEqual(["start"]);
+
+    first.resolve();
+    await settle();
+    expect(log).toEqual(["start", "change 2"]);
+    expect(maxInFlight).toBe(1);
+  });
+
+  test("drops a waiting job when the pending queue is cleared", async () => {
+    const queue = createSyncQueue();
+    const first = deferred();
+    const log: string[] = [];
+
+    queue.request(async () => {
+      log.push("start");
+      await first.promise;
+    });
+    queue.request(async () => {
+      log.push("after sign-out");
+    });
+    queue.clearPending();
+    first.resolve();
+    await settle();
+
+    expect(log).toEqual(["start"]);
+  });
+
+  test("starts a new job right away once the queue is idle again", async () => {
+    const queue = createSyncQueue();
+    const log: string[] = [];
+
+    queue.request(async () => {
+      log.push("one");
+    });
+    await settle();
+    queue.request(async () => {
+      log.push("two");
+    });
+    await settle();
+
+    expect(log).toEqual(["one", "two"]);
+  });
+});
+
+describe("activeSyncScope", () => {
+  test("is the cloud and account only while signed in with sync on", () => {
+    expect(activeSyncScope({ kind: "ready", status: SIGNED_IN })).toEqual({
+      cloudUrl: "https://api.usescuttle.com",
+      userId: "u_1",
+    });
+    expect(activeSyncScope({ kind: "ready", status: withSync({ enabled: false }) })).toBeNull();
+    expect(activeSyncScope({ kind: "ready", status: SIGNED_OUT })).toBeNull();
+    expect(activeSyncScope({ kind: "loading" })).toBeNull();
+  });
+});
+
+describe("syncStatusLine", () => {
+  const now = Date.parse("2026-12-06T12:00:00Z");
+  const idle = { phase: "idle" } as const;
+
+  test("says how long ago settings synced", () => {
+    expect(syncStatusLine(SIGNED_IN, idle, now)).toBe("Synced 2m ago");
+    expect(syncStatusLine(withSync({ version: null, lastSyncedAt: null }), idle, now)).toBe(
+      "Not synced yet",
+    );
+  });
+
+  test("shows a run in progress and the reason a run failed", () => {
+    expect(syncStatusLine(SIGNED_IN, { phase: "syncing" }, now)).toBe("Syncing…");
+    expect(syncStatusLine(SIGNED_IN, { phase: "failed", message: "Cloud is down." }, now)).toBe(
+      "Couldn't sync: Cloud is down.",
+    );
+  });
+
+  test("asks to sign in when signed out and says when sync is off", () => {
+    expect(syncStatusLine(SIGNED_OUT, idle, now)).toBe("Sign in to sync");
+    expect(syncStatusLine(withSync({ enabled: false }), { phase: "syncing" }, now)).toBe(
+      "Off on this machine",
+    );
+  });
+});
