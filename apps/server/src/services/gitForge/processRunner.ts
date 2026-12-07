@@ -10,6 +10,7 @@ export interface CommandResult {
 interface CommandOptions {
   readonly cwd?: string;
   readonly timeoutMs?: number;
+  readonly env?: Readonly<Record<string, string>>;
 }
 
 export type CommandRunner = (
@@ -29,41 +30,62 @@ const NON_INTERACTIVE_ENV = {
   NO_COLOR: "1",
 };
 
+const KILL_GRACE_MS = 2_000;
+
+const spawnFailure = (error: unknown): CommandResult => ({
+  exitCode: 127,
+  stdout: "",
+  stderr: error instanceof Error ? error.message : String(error),
+  timedOut: false,
+});
+
+const stopProcess = async (proc: Bun.Subprocess) => {
+  proc.kill();
+  const escalate = setTimeout(() => proc.kill("SIGKILL"), KILL_GRACE_MS);
+  await proc.exited;
+  clearTimeout(escalate);
+};
+
+const awaitResult = async (
+  proc: Bun.Subprocess<"ignore", "pipe", "pipe">,
+  timeoutMs: number,
+): Promise<CommandResult> => {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const deadline = new Promise<CommandResult>((resolve) => {
+    timer = setTimeout(() => {
+      proc.kill();
+      resolve({ exitCode: 124, stdout: "", stderr: "", timedOut: true });
+    }, timeoutMs);
+  });
+  const completed = Promise.all([
+    new Response(proc.stdout).text(),
+    new Response(proc.stderr).text(),
+    proc.exited,
+  ]).then(([stdout, stderr, exitCode]) => ({ exitCode, stdout, stderr, timedOut: false }));
+  const result = await Promise.race([completed, deadline]);
+  clearTimeout(timer);
+  return result;
+};
+
 export const runCommand: CommandRunner = (argv, options) =>
-  Effect.promise(async () => {
-    const timeoutMs = options?.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+  Effect.suspend(() => {
+    let proc: Bun.Subprocess<"ignore", "pipe", "pipe">;
     try {
-      const proc = Bun.spawn([...argv], {
+      proc = Bun.spawn([...argv], {
         ...(options?.cwd !== undefined ? { cwd: options.cwd } : {}),
         stdin: "ignore",
         stdout: "pipe",
         stderr: "pipe",
-        env: { ...process.env, ...NON_INTERACTIVE_ENV },
+        env: { ...process.env, ...NON_INTERACTIVE_ENV, ...options?.env },
         windowsHide: true,
       });
-      let timer: ReturnType<typeof setTimeout> | undefined;
-      const deadline = new Promise<CommandResult>((resolve) => {
-        timer = setTimeout(() => {
-          proc.kill();
-          resolve({ exitCode: 124, stdout: "", stderr: "", timedOut: true });
-        }, timeoutMs);
-      });
-      const completed = Promise.all([
-        new Response(proc.stdout).text(),
-        new Response(proc.stderr).text(),
-        proc.exited,
-      ]).then(([stdout, stderr, exitCode]) => ({ exitCode, stdout, stderr, timedOut: false }));
-      const result = await Promise.race([completed, deadline]);
-      clearTimeout(timer);
-      return result;
     } catch (error) {
-      return {
-        exitCode: 127,
-        stdout: "",
-        stderr: error instanceof Error ? error.message : String(error),
-        timedOut: false,
-      };
+      return Effect.succeed(spawnFailure(error));
     }
+    const timeoutMs = options?.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+    return Effect.promise(() => awaitResult(proc, timeoutMs).catch(spawnFailure)).pipe(
+      Effect.onInterrupt(() => Effect.promise(() => stopProcess(proc))),
+    );
   });
 
 export const commandFailure = (result: CommandResult, fallback: string): string => {

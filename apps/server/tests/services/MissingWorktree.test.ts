@@ -96,6 +96,7 @@ describe("missing thread worktree", () => {
       dirty: false,
       changedFileCount: 0,
       movesAtNextTurn: false,
+      restorable: true,
     });
   });
 
@@ -138,6 +139,38 @@ describe("missing thread worktree", () => {
     expect(status).toMatchObject({ attached: true, path: result.worktreePath, exists: true });
     expect(gitSync(repo, "worktree", "list", "--porcelain").split("\n")).not.toContain(
       `worktree ${oldPath}`,
+    );
+  });
+
+  it("recreates a deleted worktree on its old branch at the same place when asked to restore", async () => {
+    const { repo, oldBranch, oldPath, result, status } = await run(
+      Effect.gen(function* () {
+        const { repo, thread, path } = yield* worktreeThread("restore");
+        NodeFS.writeFileSync(NodePath.join(path, "work.txt"), "agent work\n");
+        gitSync(path, "add", ".");
+        gitSync(path, "commit", "-qm", "agent work");
+        NodeFS.rmSync(path, { recursive: true, force: true });
+        const handoffs = yield* ThreadWorktreeService.ThreadWorktreeService;
+        const result = yield* handoffs.handoff(thread.id, { restore: true });
+        const status = yield* handoffs.status(thread.id);
+        return { repo, oldBranch: thread.branch, oldPath: path, result, status };
+      }),
+    );
+
+    expect(result.worktreePath).toBe(oldPath);
+    expect(result.branch).toBe(oldBranch);
+    expect(result.carriedChanges).toBe(false);
+    expect(NodeFS.readFileSync(NodePath.join(result.worktreePath, "work.txt"), "utf8")).toBe(
+      "agent work\n",
+    );
+    expect(status).toMatchObject({
+      attached: true,
+      path: result.worktreePath,
+      exists: true,
+      restorable: false,
+    });
+    expect(gitSync(repo, "worktree", "list", "--porcelain").split("\n")).toContain(
+      `branch refs/heads/${oldBranch}`,
     );
   });
 

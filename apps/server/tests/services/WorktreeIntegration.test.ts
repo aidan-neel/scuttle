@@ -120,6 +120,7 @@ describe("worktree integration", () => {
       changedFiles: [],
       cwd: repo,
       movesAtNextTurn: false,
+      restorable: false,
     });
     const handoff = await api("POST", `/api/threads/${thread.id}/worktree/handoff`);
     const handed = Schema.decodeUnknownSync(WorktreeHandoffResult)(handoff.body);

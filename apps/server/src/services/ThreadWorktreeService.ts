@@ -63,6 +63,8 @@ const make = Effect.gen(function* () {
     const checkout = path ?? thread.cwd;
     const exists = NodeFS.existsSync(checkout);
     const changed = exists ? yield* worktrees.changedFiles(checkout) : [];
+    const restorable =
+      path !== null && !exists && (yield* worktrees.restorable(project, path, thread.branch));
     return {
       attached: path !== null,
       path,
@@ -76,6 +78,7 @@ const make = Effect.gen(function* () {
       changedFiles: changed.slice(0, 20),
       cwd: thread.cwd,
       movesAtNextTurn: path !== null && exists && canonicalPath(thread.cwd) !== canonicalPath(path),
+      restorable,
     };
   });
 
@@ -92,29 +95,55 @@ const make = Effect.gen(function* () {
         detail: `Thread is already in worktree ${currentWorktree}.`,
       });
     }
-    if (currentWorktree !== null)
+    const startsClean = input.baseRef !== undefined || input.startFromOrigin === true;
+    if (
+      input.restore === true &&
+      (currentWorktree === null || input.branch !== undefined || startsClean)
+    ) {
+      return yield* new WorktreeServiceError({
+        reason: "invalid",
+        detail:
+          "restore recreates a worktree thread's missing worktree on its own branch; it takes no branch, baseRef, or startFromOrigin.",
+      });
+    }
+    if (currentWorktree !== null && input.restore !== true)
       yield* worktrees.release(project.path, currentWorktree, thread.id, { discardChanges: false });
-    const carryChanges =
-      currentWorktree === null && input.baseRef === undefined && input.startFromOrigin !== true;
-    const created = yield* worktrees.provision({
-      project,
-      baseBranch: thread.branch || project.defaultBranch,
-      titleHint: thread.title,
-      threadId: thread.id,
-      branch: input.branch,
-      baseRef: input.baseRef,
-      startFromOrigin: input.startFromOrigin,
-      carryChanges,
-      runSetupScript: input.runSetupScript !== false,
-    });
+    const created =
+      currentWorktree !== null && input.restore === true
+        ? yield* worktrees.restore({
+            project,
+            worktreePath: currentWorktree,
+            branch: thread.branch,
+            runSetupScript: input.runSetupScript !== false,
+          })
+        : yield* worktrees.provision({
+            project,
+            baseBranch: thread.branch || project.defaultBranch,
+            titleHint: thread.title,
+            threadId: thread.id,
+            branch: input.branch,
+            baseRef: input.baseRef,
+            startFromOrigin: input.startFromOrigin,
+            carryChanges: currentWorktree === null && !startsClean,
+            runSetupScript: input.runSetupScript !== false,
+          });
     const moved = yield* threads
       .update(thread.id, { runtime: "worktree", worktreePath: created.worktreePath })
       .pipe(
+        Effect.tapError(() =>
+          created.carriedChanges
+            ? Effect.void
+            : worktrees.release(project.path, created.worktreePath, thread.id, {
+                discardChanges: true,
+              }),
+        ),
         Effect.mapError(
           (err) =>
             new WorktreeServiceError({
               reason: "conflict",
-              detail: `Created worktree ${created.worktreePath}, but the thread could not move into it: ${err.message}`,
+              detail: created.carriedChanges
+                ? `Created worktree ${created.worktreePath} with your local changes, but the thread could not move into it: ${err.message}`
+                : `Could not move the thread into a new worktree, so it was removed: ${err.message}`,
             }),
         ),
       );

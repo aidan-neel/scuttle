@@ -3,6 +3,7 @@ import type {
   GitBranchInfo,
   Thread,
   ThreadRuntime,
+  WorktreeHandoffInput,
   WorktreeInfo,
   WorktreeSetupResult,
 } from "@scuttle/contracts";
@@ -27,6 +28,7 @@ export interface ThreadLocationControl {
   readonly branches: ReadonlyArray<GitBranchInfo>;
   readonly onBranchChange: (branch: string) => void;
   readonly onMoveToWorktree: (input: MoveToWorktreeInput) => Promise<boolean>;
+  readonly onRestoreWorktree: () => Promise<boolean>;
   readonly onAttachWorktree: (worktree: WorktreeInfo) => Promise<boolean>;
   readonly onSwitchToLocal: () => Promise<boolean>;
   readonly setupFailure: WorktreeSetupResult | null;
@@ -114,6 +116,13 @@ export function useThreadLocationControls({
     );
   };
 
+  const handoff = async (input: WorktreeHandoffInput) => {
+    setSetupFailure(null);
+    const api = await getPlatformApi();
+    const result = await api.handoffThreadWorktree(thread.id, { ...input, runSetupScript: true });
+    if (setupFailed(result.setup)) setSetupFailure({ threadId: thread.id, setup: result.setup });
+  };
+
   const location: ThreadLocationControl = {
     thread,
     running,
@@ -121,19 +130,18 @@ export function useThreadLocationControls({
     branches,
     onBranchChange: handleBranchChange,
     onMoveToWorktree: (input) =>
-      runTask(async () => {
-        setSetupFailure(null);
-        const api = await getPlatformApi();
-        const result = await api.handoffThreadWorktree(thread.id, {
-          ...(input.branch !== undefined && input.branch.length > 0
-            ? { branch: input.branch }
-            : {}),
-          startFromOrigin: input.startFromOrigin,
-          runSetupScript: true,
-        });
-        if (setupFailed(result.setup))
-          setSetupFailure({ threadId: thread.id, setup: result.setup });
-      }, "Could not move this thread to a new worktree."),
+      runTask(
+        () =>
+          handoff({
+            ...(input.branch !== undefined && input.branch.length > 0
+              ? { branch: input.branch }
+              : {}),
+            startFromOrigin: input.startFromOrigin,
+          }),
+        "Could not move this thread to a new worktree.",
+      ),
+    onRestoreWorktree: () =>
+      runTask(() => handoff({ restore: true }), "Could not recreate this thread's worktree."),
     onAttachWorktree: (worktree) =>
       runTask(
         () =>

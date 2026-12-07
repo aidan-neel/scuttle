@@ -125,7 +125,8 @@ function SetupForm({
             className="font-mono text-[0.78125rem]"
           />
           <span className="text-meta text-fg-muted">
-            Runs in every new worktree before the agent starts. Leave empty to run nothing.
+            Runs in every new worktree before the agent starts, with $SCUTTLE_PROJECT_ROOT and
+            $SCUTTLE_WORKTREE_PATH set. Leave empty to run nothing.
           </span>
         </label>
       </div>

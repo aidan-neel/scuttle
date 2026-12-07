@@ -286,7 +286,7 @@ const offlineOrigin: Scenario = {
 
 const missingWorktree: Scenario = {
   id: 57,
-  name: "Edge: a deleted worktree shows as missing, blocks sends, and the thread moves to a new worktree",
+  name: "Edge: a deleted worktree shows as missing, blocks sends, and recovers into a new or recreated worktree",
   run: async (ctx) => {
     const { h, fx, page, check } = ctx;
     const gone = addWorktree(fx, h, "e2e-gone-57");
@@ -325,6 +325,7 @@ const missingWorktree: Scenario = {
     check(
       "Location menu explains the missing worktree and its recovery",
       popup.includes("Worktree missing — move to a new worktree or switch to local.") &&
+        !popup.includes("Recreate worktree") &&
         popup.includes("Missing") &&
         popup.includes("Switch to local checkout"),
       popup,
@@ -341,6 +342,26 @@ const missingWorktree: Scenario = {
       { branch: moved.branch, worktreePath: movedPath },
     );
     await ctx.shot("recovered");
+
+    const managedId = await createThread(h, fx, "Managed worktree 57", { runtime: "worktree" });
+    await waitForIdle(h, managedId);
+    const managed = threadOf(await getThreadDetail(h, managedId));
+    const managedPath = optString(managed, "worktreePath") ?? "";
+    NodeFS.rmSync(managedPath, { recursive: true, force: true });
+    await openThread(ctx, managedId);
+    await page.waitForSelector(missingChip, 8_000);
+    await openLocation(page);
+    await clickPopupButton(page, "Recreate worktree");
+    await page.waitForGone(missingChip, 15_000);
+    const restored = threadOf(await getThreadDetail(h, managedId));
+    check(
+      "Recreate worktree restores a Scuttle worktree at its path on its own branch",
+      restored.branch === managed.branch &&
+        restored.worktreePath === managedPath &&
+        NodeFS.existsSync(managedPath),
+      { before: managed.branch, after: restored.branch, worktreePath: restored.worktreePath },
+    );
+    await ctx.shot("recreated");
   },
 };
 
