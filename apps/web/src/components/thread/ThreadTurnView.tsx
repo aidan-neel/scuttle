@@ -297,7 +297,11 @@ export const ThreadTurnView = memo(function ThreadTurnView({
         {questions.map(renderApproval)}
 
         <div className="relative space-y-4 empty:hidden">
-          <ImageGalleryProvider markdown={turn.assistantMessage} attachments={sentImages}>
+          <ImageGalleryProvider
+            markdown={turn.assistantMessage}
+            attachments={sentImages}
+            threadId={turn.threadId}
+          >
             {hasReply && liveAtMount && (
               <GrowingReply
                 entering={!repliedAtMount}

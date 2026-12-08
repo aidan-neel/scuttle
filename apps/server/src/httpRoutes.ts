@@ -21,6 +21,7 @@ import { handleDeviceApiRequest } from "./deviceRoutes.ts";
 import { handleEnvironmentApiRequest } from "./environmentRoutes.ts";
 import { handleExternalMcpAndSearchRequest } from "./externalMcpRoutes.ts";
 import { handleGitApiRequest } from "./gitRoutes.ts";
+import { handleLocalImageApiRequest } from "./localImageRoutes.ts";
 import {
   badRequest,
   jsonError,
@@ -42,6 +43,7 @@ import type * as DesignCanvasService from "./services/DesignCanvasService.ts";
 import type { DeviceService } from "./services/device/DeviceService.ts";
 import type * as ExternalMcpService from "./services/ExternalMcpService.ts";
 import type * as GitForgeService from "./services/GitForgeService.ts";
+import type * as LocalImageService from "./services/LocalImageService.ts";
 import type * as Sqlite from "./persistence/Sqlite.ts";
 import * as HealthService from "./services/HealthService.ts";
 import type * as ModelPerformanceService from "./services/ModelPerformanceService.ts";
@@ -85,6 +87,7 @@ type ApiServices =
   | GitForgeService.GitForgeService
   | GithubIssueSyncService.GithubIssueSyncService
   | HealthService.HealthService
+  | LocalImageService.LocalImageService
   | ModelPerformanceService.ModelPerformanceService
   | ModelTierService.ModelTierService
   | PreviewService.PreviewService
@@ -112,6 +115,7 @@ const API_ROUTE_MODULES = [
   handleGitApiRequest,
   handleWorktreeApiRequest,
   handleThreadExtraApiRequest,
+  handleLocalImageApiRequest,
   handleProviderAuthApiRequest,
   handleProviderApiRequest,
   handlePreviewApiRequest,

@@ -11,9 +11,13 @@ import { lexMarkdown } from "./markdownLex.ts";
 const ATTACHMENT_PATH =
   /^\/api\/attachments\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i;
 
+const IMAGE_EXTENSION = /\.(png|jpe?g|webp|gif|avif|bmp)$/i;
+const WINDOWS_PATH = /^[a-z]:[\\/]/i;
+
 export type ImageSource =
   | { readonly kind: "attachment"; readonly id: string }
   | { readonly kind: "remote"; readonly url: string }
+  | { readonly kind: "local"; readonly path: string }
   | { readonly kind: "blocked"; readonly href: string };
 
 export interface GalleryImage {
@@ -27,13 +31,21 @@ type MarkdownPart =
   | { readonly kind: "token"; readonly token: Token; readonly index: number }
   | { readonly kind: "images"; readonly images: ReadonlyArray<GalleryImage> };
 
+const isLocalImagePath = (href: string): boolean => {
+  const url = WINDOWS_PATH.test(href) ? null : URL.parse(href);
+  if (url !== null) return url.protocol === "file:" && IMAGE_EXTENSION.test(url.pathname);
+  return !href.startsWith("//") && !href.startsWith("/api/") && IMAGE_EXTENSION.test(href);
+};
+
+/** Local paths are served by the thread's local-image route, which confines them server-side. */
 export const resolveImageSource = (href: string): ImageSource => {
   const id = ATTACHMENT_PATH.exec(href)?.[1];
   if (id !== undefined) return { kind: "attachment", id: id.toLowerCase() };
   const url = URL.parse(href);
-  return url !== null && (url.protocol === "https:" || url.protocol === "http:")
-    ? { kind: "remote", url: url.href }
-    : { kind: "blocked", href };
+  if (url !== null && (url.protocol === "https:" || url.protocol === "http:")) {
+    return { kind: "remote", url: url.href };
+  }
+  return isLocalImagePath(href) ? { kind: "local", path: href } : { kind: "blocked", href };
 };
 
 export const imageKey = (image: GalleryImage): string => {
@@ -42,6 +54,8 @@ export const imageKey = (image: GalleryImage): string => {
       return image.source.id;
     case "remote":
       return image.source.url;
+    case "local":
+      return `local:${image.source.path}`;
     case "blocked":
       return image.source.href;
   }

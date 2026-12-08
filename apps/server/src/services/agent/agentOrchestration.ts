@@ -1,4 +1,5 @@
 const ORCHESTRATION_RULES = [
+  "Dispatch by default: every real coding, debugging, research, investigation, refactor, PR, or test task goes to a worker, however small. This replaces any older 'Hands-On First' or 'do quick work yourself' rule below.",
   "Pass `role` when you delegate and let the model stack pick the model. Don't run everything as one big worker on your own model.",
   "`nano`: read-only exploration, lookups, and tooling checks. Scout with it first. Never spend `design` or a large model on scouting or a codebase inventory.",
   "`small`: routine edits, verification, targeted fixes, and slices of a swarm.",

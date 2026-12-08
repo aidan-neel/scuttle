@@ -11,56 +11,51 @@ import {
   type GalleryImage,
   imageGridColumns,
   imageKey,
-  type ImageSource,
 } from "./markdownImages.ts";
-import { useAttachmentSrc } from "./useAttachmentSrc.ts";
+import { mayShowLocalImage, useImageSrc } from "./useImageSrc.ts";
 
-type OpenImage = (image: GalleryImage, opener: HTMLElement) => void;
+interface Gallery {
+  readonly openImage: (image: GalleryImage, opener: HTMLElement) => void;
+  readonly threadId: string | null;
+}
 
-const GalleryContext = createContext<OpenImage | null>(null);
+const GalleryContext = createContext<Gallery | null>(null);
 
 const NO_ATTACHMENTS: ReadonlyArray<AssistantAttachment> = [];
-
-const useImageSrc = (source: ImageSource): string | undefined => {
-  const attachmentSrc = useAttachmentSrc(source.kind === "attachment");
-  switch (source.kind) {
-    case "attachment":
-      return attachmentSrc(source.id);
-    case "remote":
-      return source.url;
-    case "blocked":
-      return undefined;
-  }
-};
 
 /** Gives every image below it one lightbox that pages through the whole message. */
 export function ImageGalleryProvider({
   markdown,
   attachments = NO_ATTACHMENTS,
+  threadId = null,
   children,
 }: {
   readonly markdown: string;
   readonly attachments?: ReadonlyArray<AssistantAttachment>;
+  readonly threadId?: string | null;
   readonly children: ReactNode;
 }) {
   const [gallery, setGallery] = useState<ReadonlyArray<GalleryImage>>([]);
   const [index, setIndex] = useState<number | null>(null);
   const { rememberOpener, returnFocus } = useOpenerReturnFocus();
 
-  const openImage: OpenImage = (image, opener) => {
+  const openImage: Gallery["openImage"] = (image, opener) => {
     rememberOpener(opener);
-    const images = collectGalleryImages(markdown, attachments);
+    const images = collectGalleryImages(markdown, attachments).filter(
+      ({ source }) => source.kind !== "local" || mayShowLocalImage(threadId, source.path),
+    );
     const position = images.findIndex((candidate) => imageKey(candidate) === imageKey(image));
     setGallery(position === -1 ? [image] : images);
     setIndex(Math.max(0, position));
   };
 
   return (
-    <GalleryContext.Provider value={openImage}>
+    <GalleryContext.Provider value={{ openImage, threadId }}>
       {children}
       {gallery.length > 0 && (
         <ImageGalleryLightbox
           images={gallery}
+          threadId={threadId}
           index={index}
           onIndexChange={setIndex}
           onClose={() => setIndex(null)}
@@ -108,12 +103,13 @@ function ImageCard({
   readonly image: GalleryImage;
   readonly variant: "single" | "tile";
 }) {
-  const openImage = useContext(GalleryContext);
-  const src = useImageSrc(image.source);
+  const gallery = useContext(GalleryContext);
+  const loaded = useImageSrc(image.source, gallery?.threadId ?? null);
+  const src = loaded.kind === "ready" ? loaded.src : undefined;
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
   const tile = variant === "tile";
 
-  if (image.source.kind === "blocked" || (src !== undefined && src === failedSrc)) {
+  if (loaded.kind === "unavailable" || (src !== undefined && src === failedSrc)) {
     return tile ? (
       <span className="flex min-h-24 items-center justify-center rounded-card border border-edge/70 bg-chrome/60 p-2">
         <ImageFallback image={image} />
@@ -129,7 +125,7 @@ function ImageCard({
       tabIndex={0}
       data-image-card={variant}
       aria-label={`View ${image.name}`}
-      onClick={(event) => openImage?.(image, event.currentTarget)}
+      onClick={(event) => gallery?.openImage(image, event.currentTarget)}
       className={cn(
         "cursor-zoom-in overflow-hidden rounded-card border border-edge/70 bg-chrome/60 text-left align-top transition-[border-color] duration-(--dur-hover) hover:border-edge-strong focus-visible:shadow-focus focus-visible:outline-none",
         tile ? "flex min-w-0 flex-col" : "block w-fit max-w-full",
@@ -196,13 +192,13 @@ export function InlineMarkdownImage({
   readonly image: GalleryImage;
   readonly linked: boolean;
 }) {
-  const src = useImageSrc(image.source);
+  const loaded = useImageSrc(image.source, useContext(GalleryContext)?.threadId ?? null);
   if (!linked) return <ImageCard image={image} variant="single" />;
-  return src === undefined ? (
+  return loaded.kind !== "ready" ? (
     <ImageFallback image={image} />
   ) : (
     <img
-      src={src}
+      src={loaded.src}
       alt={image.alt || image.name}
       loading="lazy"
       decoding="async"

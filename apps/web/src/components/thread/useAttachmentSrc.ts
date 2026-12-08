@@ -7,8 +7,12 @@ import {
 } from "@/components/home/composerEmbeds.ts";
 import { getDesktopBridge } from "@/lib/desktopBridge.ts";
 
-/** Builds attachment URLs; on desktop they are undefined until the server address is known. */
-export const useAttachmentSrc = (needed: boolean): ((id: string) => string | undefined) => {
+export type ServerBaseUrl =
+  | { readonly ready: false }
+  | { readonly ready: true; readonly url?: string };
+
+/** On desktop the server address is unknown until the bridge reports it; on web it is the page origin. */
+export const useServerBaseUrl = (needed: boolean): ServerBaseUrl => {
   const isDesktop = getDesktopBridge() !== null;
   const [baseUrl, setBaseUrl] = useState<string | undefined>(getCachedAttachmentBaseUrl);
   const pending = needed && isDesktop && baseUrl === undefined;
@@ -24,7 +28,14 @@ export const useAttachmentSrc = (needed: boolean): ((id: string) => string | und
     };
   }, [pending]);
 
-  return (id) => (!isDesktop || baseUrl !== undefined ? attachmentUrl(id, baseUrl) : undefined);
+  if (isDesktop && baseUrl === undefined) return { ready: false };
+  return baseUrl === undefined ? { ready: true } : { ready: true, url: baseUrl };
+};
+
+/** Builds attachment URLs; on desktop they are undefined until the server address is known. */
+export const useAttachmentSrc = (needed: boolean): ((id: string) => string | undefined) => {
+  const base = useServerBaseUrl(needed);
+  return (id) => (base.ready ? attachmentUrl(id, base.url) : undefined);
 };
 
 interface EmbedImageSrc {
