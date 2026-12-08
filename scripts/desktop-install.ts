@@ -7,7 +7,7 @@ import { type DesktopPlatform, findBuildArtifact, type TauriBuild } from "./desk
 import { installNsisSilently, uninstallNsisSilently } from "./desktop-unpack.ts";
 import {
   launchWindowsExecutable,
-  readWindowsHostEnv,
+  readWindowsHostDirs,
   removeWindowsDirectory,
   stopWindowsProcessesInDir,
   toHostFsPath,
@@ -20,7 +20,7 @@ type InstallOptions = Pick<DesktopCompileOptions, "installDir" | "launch" | "pur
 const HOME = NodeOS.homedir();
 
 const windowsPaths = async (meta: DesktopChannelMeta, installDir: string | undefined) => {
-  const win = await readWindowsHostEnv();
+  const win = await readWindowsHostDirs();
   const installDirWin =
     installDir === undefined
       ? `${win.localAppDataWin}\\${meta.productName}`

@@ -1,7 +1,22 @@
-interface WindowsHostEnv {
+import * as NodeFS from "node:fs";
+
+export interface WindowsHostDirs {
   readonly localAppDataWin: string;
   readonly appDataWin: string;
+  readonly userProfileWin: string;
+}
+
+export interface WindowsHostEnv extends WindowsHostDirs {
+  readonly bunWinPath: string;
   readonly bunExeExecPath: string;
+  readonly rustcWinPath: string;
+  readonly rustcExeExecPath: string;
+  readonly extraWinPathDirs: readonly string[];
+}
+
+export interface ResolvedWindowsExecutable {
+  readonly winPath: string;
+  readonly fromPath: boolean;
 }
 
 export const isWslHost = (): boolean =>
@@ -81,22 +96,107 @@ const firstLine = (output: string): string | undefined =>
     .map((line) => line.trim())
     .find((line) => line.length > 0);
 
-export const readWindowsHostEnv = async (): Promise<WindowsHostEnv> => {
-  const [localAppDataWin, appDataWin, whereBun] = await Promise.all([
+const whereWindowsCommand = async (command: string): Promise<string | undefined> => {
+  const { stdout, exitCode } = await capture(["cmd.exe", "/c", `where ${command}`], WINDOWS_CWD);
+  return exitCode === 0 ? firstLine(stdout) : undefined;
+};
+
+const windowsPathExists = async (winPath: string): Promise<boolean> => {
+  try {
+    return NodeFS.existsSync(await toHostFsPath(winPath));
+  } catch {
+    return false;
+  }
+};
+
+const windowsDirname = (winPath: string): string => {
+  const index = Math.max(winPath.lastIndexOf("\\"), winPath.lastIndexOf("/"));
+  return index > 0 ? winPath.slice(0, index) : winPath;
+};
+
+export const findWindowsExecutable = async (
+  command: string,
+  fallbackWinPaths: readonly string[],
+  deps: {
+    readonly where?: (cmd: string) => Promise<string | undefined>;
+    readonly exists?: (winPath: string) => Promise<boolean>;
+  } = {},
+): Promise<ResolvedWindowsExecutable | undefined> => {
+  const where = deps.where ?? whereWindowsCommand;
+  const fromPath = await where(command);
+  if (fromPath !== undefined) return { winPath: fromPath, fromPath: true };
+
+  const exists = deps.exists ?? windowsPathExists;
+  for (const candidate of fallbackWinPaths) {
+    if (await exists(candidate)) return { winPath: candidate, fromPath: false };
+  }
+  return undefined;
+};
+
+export const readWindowsHostDirs = async (): Promise<WindowsHostDirs> => {
+  const [localAppDataWin, appDataWin, userProfileWin] = await Promise.all([
     readWindowsCommandOutput("echo %LOCALAPPDATA%"),
     readWindowsCommandOutput("echo %APPDATA%"),
-    readWindowsCommandOutput("where bun"),
+    readWindowsCommandOutput("echo %USERPROFILE%"),
   ]);
-  const bunExeWin = firstLine(whereBun);
-  if (bunExeWin === undefined) {
+  return { localAppDataWin, appDataWin, userProfileWin };
+};
+
+export const readWindowsHostEnv = async (): Promise<WindowsHostEnv> => {
+  const dirs = await readWindowsHostDirs();
+  const [bun, rustc] = await Promise.all([
+    findWindowsExecutable("bun", [`${dirs.userProfileWin}\\.bun\\bin\\bun.exe`]),
+    findWindowsExecutable("rustc", [`${dirs.userProfileWin}\\.cargo\\bin\\rustc.exe`]),
+  ]);
+
+  if (bun === undefined) {
     throw new Error(
-      'Could not find bun.exe on Windows. Install it with: powershell -c "irm bun.sh/install.ps1 | iex"',
+      'Could not find bun.exe on Windows. Install Windows Bun in PowerShell: powershell -c "irm bun.sh/install.ps1 | iex" (or download the prebuilt installer from https://github.com/aidan-neel/scuttle/releases/latest).',
     );
   }
-  return { localAppDataWin, appDataWin, bunExeExecPath: await toHostFsPath(bunExeWin) };
+
+  if (rustc === undefined) {
+    throw new Error(
+      "Could not find rustc.exe on Windows. Install Windows Rust in PowerShell: winget install Rustlang.Rustup (or download the prebuilt installer from https://github.com/aidan-neel/scuttle/releases/latest).",
+    );
+  }
+
+  const extraWinPathDirs = [bun, rustc]
+    .filter((tool) => !tool.fromPath)
+    .map((tool) => windowsDirname(tool.winPath));
+  const [bunExeExecPath, rustcExeExecPath] = await Promise.all([
+    toHostFsPath(bun.winPath),
+    toHostFsPath(rustc.winPath),
+  ]);
+
+  return {
+    ...dirs,
+    bunWinPath: bun.winPath,
+    bunExeExecPath,
+    rustcWinPath: rustc.winPath,
+    rustcExeExecPath,
+    extraWinPathDirs: [...new Set(extraWinPathDirs)],
+  };
 };
 
 export const psQuote = (value: string): string => `'${value.replace(/'/g, "''")}'`;
+
+export const windowsBunCommand = (
+  win: Pick<WindowsHostEnv, "bunWinPath" | "bunExeExecPath" | "extraWinPathDirs">,
+  args: readonly string[],
+): readonly string[] => {
+  if (win.extraWinPathDirs.length === 0) return [win.bunExeExecPath, ...args];
+
+  const prefix = psQuote(`${win.extraWinPathDirs.join(";")};`);
+  const quotedArgs = args.map(psQuote).join(" ");
+  const script = `$env:PATH = ${prefix} + $env:PATH; & ${psQuote(win.bunWinPath)} ${quotedArgs}; exit $LASTEXITCODE`;
+  return [
+    "powershell.exe",
+    "-NoProfile",
+    "-EncodedCommand",
+    Buffer.from(script, "utf16le").toString("base64"),
+  ];
+};
 
 export const stopWindowsProcessesInDir = async (dirWinPath: string): Promise<number> => {
   const normalized = dirWinPath.replace(/\//g, "\\").replace(/\\+$/, "");

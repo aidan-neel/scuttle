@@ -16,6 +16,7 @@ import {
   nsisLaunchScript,
   nsisUninstallArgs,
 } from "../../../scripts/desktop-unpack.ts";
+import { findWindowsExecutable, windowsBunCommand } from "../../../scripts/desktop-wsl.ts";
 
 const RUSTC_VV = `rustc 1.94.1 (e408947bf 2026-03-25)
 binary: rustc
@@ -182,5 +183,65 @@ describe("parseDesktopCompileArgs", () => {
     expect(() => parseDesktopCompileArgs(["--env=canary"])).toThrow("Expected dev or stable");
     expect(() => parseDesktopCompileArgs(["--installer"])).toThrow('Unknown option "--installer"');
     expect(() => parseDesktopCompileArgs(["--purge-data"])).toThrow("only works with --uninstall");
+  });
+});
+
+describe("WSL Windows tool resolution", () => {
+  test("prefers Windows PATH hits before checking default install folders", async () => {
+    let checkedFallback = false;
+    const found = await findWindowsExecutable("bun", ["C:\\Users\\me\\.bun\\bin\\bun.exe"], {
+      where: async () => "C:\\Program Files\\Bun\\bun.exe",
+      exists: async () => {
+        checkedFallback = true;
+        return true;
+      },
+    });
+    expect(found).toEqual({ winPath: "C:\\Program Files\\Bun\\bun.exe", fromPath: true });
+    expect(checkedFallback).toBe(false);
+  });
+
+  test("falls back to default Windows install folders when where fails", async () => {
+    const found = await findWindowsExecutable("rustc", ["C:\\Users\\me\\.cargo\\bin\\rustc.exe"], {
+      where: async () => undefined,
+      exists: async (candidate) => candidate === "C:\\Users\\me\\.cargo\\bin\\rustc.exe",
+    });
+    expect(found).toEqual({ winPath: "C:\\Users\\me\\.cargo\\bin\\rustc.exe", fromPath: false });
+  });
+
+  test("returns undefined when the executable is missing from both PATH and fallback folders", async () => {
+    const found = await findWindowsExecutable("bun", ["C:\\Users\\me\\.bun\\bin\\bun.exe"], {
+      where: async () => undefined,
+      exists: async () => false,
+    });
+    expect(found).toBeUndefined();
+  });
+
+  test("runs Windows bun directly when tools are on PATH and prepends PATH via PowerShell otherwise", () => {
+    const direct = windowsBunCommand(
+      {
+        bunWinPath: "C:\\Users\\me\\.bun\\bin\\bun.exe",
+        bunExeExecPath: "/mnt/c/Users/me/.bun/bin/bun.exe",
+        extraWinPathDirs: [],
+      },
+      ["x", "@tauri-apps/cli@2", "build"],
+    );
+    expect(direct).toEqual(["/mnt/c/Users/me/.bun/bin/bun.exe", "x", "@tauri-apps/cli@2", "build"]);
+
+    const wrapped = windowsBunCommand(
+      {
+        bunWinPath: "C:\\Users\\me\\.bun\\bin\\bun.exe",
+        bunExeExecPath: "/mnt/c/Users/me/.bun/bin/bun.exe",
+        extraWinPathDirs: ["C:\\Users\\me\\.bun\\bin", "C:\\Users\\me\\.cargo\\bin"],
+      },
+      ["x", "@tauri-apps/cli@2", "build"],
+    );
+    expect(wrapped.slice(0, 3)).toEqual(["powershell.exe", "-NoProfile", "-EncodedCommand"]);
+    const script = Buffer.from(wrapped[3] ?? "", "base64").toString("utf16le");
+    expect(script).toContain(
+      "$env:PATH = 'C:\\Users\\me\\.bun\\bin;C:\\Users\\me\\.cargo\\bin;' + $env:PATH",
+    );
+    expect(script).toContain(
+      "& 'C:\\Users\\me\\.bun\\bin\\bun.exe' 'x' '@tauri-apps/cli@2' 'build'; exit $LASTEXITCODE",
+    );
   });
 });

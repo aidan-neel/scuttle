@@ -5,7 +5,7 @@
 ### Tauri v2 desktop app (#309)
 
 - Replaced Electrobun with a lightweight Rust **Tauri v2** desktop shell (`scuttle` 12 MB stripped binary, ~200 ms cold backend startup, lower idle RAM, instant themed boot screen).
-- **Single-file native installers** across all three platforms: Windows NSIS `Scuttle_0.6.0_x64-setup.exe` (silent per-user install via `irm https://scuttle.dev/install.ps1 | iex`, no `.zip` or `.installer` folder), macOS Apple Silicon `Scuttle_0.6.0_aarch64.dmg`, and Linux `Scuttle_0.6.0_amd64.AppImage` + `.deb`.
+- **Single-file native installers** across all three platforms: Windows NSIS `Scuttle_0.6.0_x64-setup.exe` (silent per-user install via `irm https://usescuttle.com/install.ps1 | iex`, no `.zip` or `.installer` folder), macOS Apple Silicon `Scuttle_0.6.0_aarch64.dmg`, and Linux `Scuttle_0.6.0_amd64.AppImage` + `.deb`.
 - **100% signed in-app updates with Release Track switcher:** switch between **Stable** and **Beta** tracks directly in **Settings → Updates** with signed Tauri manifests (`latest.json`) covering Windows NSIS, macOS `.app.tar.gz`, Linux AppImage, and Linux `.deb`, with no external download buttons on desktop.
 - **Window bounds & HiDPI fixes (#307, #309):** rejects `0×0` and minimized `-32000` frames on Windows, centers defaults on the primary monitor, restores maximized state with logical HiDPI insets, and self-heals previously poisoned `640×480` frames.
 - **Smaller web bundle:** stripped 49 redundant legacy `.woff` font files when `.woff2` twins exist, cutting **6.8 MB** from `apps/web/dist`.

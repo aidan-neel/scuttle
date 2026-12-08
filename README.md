@@ -127,7 +127,7 @@ To rebuild one platform of a published release, run **Release Windows**, **Relea
 
 Releases need the `TAURI_SIGNING_PRIVATE_KEY` repository secret (and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` if the key is encrypted), which signs the updater artifacts. Pull request builds skip updater signing.
 
-First install on Windows: run `Scuttle_<version>_x64-setup.exe`, or `irm https://scuttle.dev/install.ps1 | iex`, which runs it silently. The build is not code-signed, so SmartScreen warns once; choose **More info → Run anyway**.
+First install on Windows: run `Scuttle_<version>_x64-setup.exe`, or `irm https://usescuttle.com/install.ps1 | iex`, which runs it silently. The build is not code-signed, so SmartScreen warns once; choose **More info → Run anyway**.
 
 First install on macOS: open the DMG, drag Scuttle to Applications, then clear the download quarantine once (the build is not notarized):
 
@@ -137,7 +137,7 @@ xattr -cr /Applications/Scuttle.app
 
 To ship signed and notarized macOS builds instead, add the `APPLE_CERTIFICATE` (base64 `.p12`), `APPLE_CERTIFICATE_PASSWORD`, `APPLE_SIGNING_IDENTITY`, `APPLE_ID`, `APPLE_PASSWORD` (an app-specific password), and `APPLE_TEAM_ID` repository secrets. Without them the build signs ad hoc.
 
-First install on Linux: `curl -fsSL https://scuttle.dev/install.sh | sh` installs the AppImage into `~/.local/share/scuttle/desktop` with a launcher entry. You can also run the AppImage directly, or install the `.deb` with `sudo apt install ./Scuttle_<version>_amd64.deb`. Both AppImage and `.deb` installs update in-app via signed Tauri manifests.
+First install on Linux: `curl -fsSL https://usescuttle.com/install.sh | sh` installs the AppImage into `~/.local/share/scuttle/desktop` with a launcher entry. You can also run the AppImage directly, or install the `.deb` with `sudo apt install ./Scuttle_<version>_amd64.deb`. Both AppImage and `.deb` installs update in-app via signed Tauri manifests.
 
 ## Stack
 

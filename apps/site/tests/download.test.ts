@@ -57,9 +57,9 @@ describe("install commands", () => {
     expect(installTargetFor("linux")).toBe("unix");
   });
 
-  test("pipes the scuttle.dev scripts into the platform shell", () => {
-    expect(INSTALL_COMMANDS.windows.command).toBe("irm https://scuttle.dev/install.ps1 | iex");
-    expect(INSTALL_COMMANDS.unix.command).toBe("curl -fsSL https://scuttle.dev/install.sh | sh");
+  test("pipes the usescuttle.com scripts into the platform shell", () => {
+    expect(INSTALL_COMMANDS.windows.command).toBe("irm https://usescuttle.com/install.ps1 | iex");
+    expect(INSTALL_COMMANDS.unix.command).toBe("curl -fsSL https://usescuttle.com/install.sh | sh");
   });
 
   test("labels every install target and every download platform", () => {

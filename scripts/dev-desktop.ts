@@ -2,7 +2,13 @@ import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 import { DESKTOP_DIR, REPO_ROOT } from "./compile-desktop-shared.ts";
 import { mirrorCrateSources, TAURI_DIR_REL, tauriCliSpec } from "./desktop-tauri.ts";
-import { isWslHost, readWindowsHostEnv, toHostFsPath, withWslEnv } from "./desktop-wsl.ts";
+import {
+  isWslHost,
+  readWindowsHostEnv,
+  toHostFsPath,
+  windowsBunCommand,
+  withWslEnv,
+} from "./desktop-wsl.ts";
 
 const WEB_DEV_URL = process.env.SCUTTLE_WEB_DEV_URL ?? "http://127.0.0.1:5173";
 const DEV_CONFIG_FILE = "tauri.dev.conf.json";
@@ -44,7 +50,7 @@ const spawnTauriDev = async (): Promise<Bun.Subprocess> => {
   await mirrorCrateSources(stageRoot);
   const tauriDir = NodePath.join(stageRoot, TAURI_DIR_REL);
   writeDevConfig(tauriDir);
-  return Bun.spawn([win.bunExeExecPath, "x", tauriCliSpec(), ...DEV_ARGS], {
+  return Bun.spawn([...windowsBunCommand(win, ["x", tauriCliSpec(), ...DEV_ARGS])], {
     cwd: NodePath.dirname(tauriDir),
     env: { ...withWslEnv(["SCUTTLE_WEB_DEV_URL"]), SCUTTLE_WEB_DEV_URL: WEB_DEV_URL },
     stdio: ["ignore", "inherit", "inherit"],

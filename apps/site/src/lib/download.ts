@@ -1,6 +1,6 @@
 export const REPO_URL = "https://github.com/aidan-neel/scuttle";
 export const RELEASES_URL = `${REPO_URL}/releases/latest`;
-const SITE_ORIGIN = "https://scuttle.dev";
+const SITE_ORIGIN = "https://usescuttle.com";
 
 export const PLATFORMS = ["windows", "macos", "linux"] as const;
 export type Platform = (typeof PLATFORMS)[number];
