@@ -310,7 +310,7 @@ describe("composer tray", () => {
       button.textContent.includes(SELECTION.model),
     );
     expect(classesOf(model?.parentElement)).toEqual(
-      expect.arrayContaining(["shrink-[1e6]", "[&_[data-model-account]]:shrink-[1e6]"]),
+      expect.arrayContaining(["min-w-24", "shrink-[1e6]"]),
     );
   });
 });

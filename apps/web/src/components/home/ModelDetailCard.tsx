@@ -50,6 +50,11 @@ export function ModelDetailCard({
             />
           </div>
 
+          <div className="flex items-center justify-between gap-3 text-meta">
+            <span className="text-fg-muted">Provider</span>
+            <span className="min-w-0 truncate font-medium text-fg">{entry.provider.name}</span>
+          </div>
+
           <div className="flex items-center justify-between text-meta">
             <span className="text-fg-muted">Context</span>
             <span className="font-medium text-fg tabular-nums">{formatTokens(contextWindow)}</span>

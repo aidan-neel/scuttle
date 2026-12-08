@@ -29,7 +29,7 @@ import { heightReveal, spring } from "@/lib/motion.ts";
 import { cn } from "@/lib/utils";
 import { ApprovalModeControl } from "./ApprovalModeControl.tsx";
 import { ModelDetailCard } from "./ModelDetailCard.tsx";
-import { effortFor, selectionForEntry } from "./modelEntrySelection.ts";
+import { effortFor, providerTitle, selectionForEntry } from "./modelEntrySelection.ts";
 import { FilterChips, MorphingModelList } from "./ModelPickerParts.tsx";
 import { type ActiveRow, activeRowIndex, type PickerRow, pickerRows } from "./modelPickerRows.ts";
 
@@ -164,22 +164,17 @@ export function ModelPickerPopup({
 
   const detailEffort = detailEntry ? effortFor(detailEntry, selection?.effort) : undefined;
 
-  const renderRow = (
-    zone: "favorite" | "list",
-    entry: ModelEntry,
-    showUpstream: boolean,
-    showAccount = false,
-  ) => {
+  const renderRow = (zone: "favorite" | "list", entry: ModelEntry, showUpstream: boolean) => {
     const key = `${zone}|${entry.key}`;
     const index = rowIndex.get(key) ?? -1;
     const active = index === activeIndex;
-    const displayAccount = showAccount && multiAccountKinds.has(entry.provider.kind);
     return (
       <div
         key={key}
         id={optionId(index)}
         role="option"
         aria-selected={active}
+        title={providerTitle(entry.displayName, entry.provider, providers)}
         onMouseDown={(event) => event.preventDefault()}
         onMouseMove={() => !active && activate({ key, entry })}
         onClick={() => pickEntry(entry)}
@@ -195,11 +190,6 @@ export function ModelPickerPopup({
           className="size-[0.9375rem] shrink-0"
         />
         <span className="min-w-0 flex-1 truncate">{entry.displayName}</span>
-        {displayAccount && (
-          <span className="max-w-24 shrink-0 truncate rounded-chip bg-fg/[0.06] px-1.5 py-0.5 text-[0.6875rem] text-fg-muted">
-            {entry.provider.name}
-          </span>
-        )}
         {showUpstream && entry.upstream && (
           <span className="shrink-0 text-meta text-fg-faint">{entry.upstream.label}</span>
         )}
@@ -321,7 +311,7 @@ export function ModelPickerPopup({
                       <div className="px-2 pt-1 pb-1 text-meta font-medium text-fg-muted">
                         Favorites
                       </div>
-                      {favoriteEntries.map((entry) => renderRow("favorite", entry, true, true))}
+                      {favoriteEntries.map((entry) => renderRow("favorite", entry, true))}
                     </div>
                   )}
                   {sections.map((section, idx) => (

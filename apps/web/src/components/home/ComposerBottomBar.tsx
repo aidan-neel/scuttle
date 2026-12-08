@@ -165,8 +165,6 @@ export const COMPOSER_SHELF =
 const TRAY_GROUP =
   "contents @max-sm/tray:flex @max-sm/tray:min-w-0 @max-sm/tray:items-center @max-sm/tray:gap-0.5";
 
-const TRAY_MODEL_ACCOUNT = "[&_[data-model-account]]:min-w-0 [&_[data-model-account]]:shrink-[1e6]";
-
 interface ComposerBottomBarProps {
   readonly project: ComposerProjectControl | undefined;
   readonly status: ComposerStatus | undefined;
@@ -213,7 +211,7 @@ export function ComposerBottomBar({
 
         <div className={cn(TRAY_GROUP, "@max-sm/tray:ml-auto @max-sm/tray:max-w-full")}>
           <ComposerQuotaChip selection={modelSelection} />
-          <div className={cn("flex", TRAY_YIELDS_NEXT, "min-w-24", TRAY_MODEL_ACCOUNT)}>
+          <div className={cn("flex", TRAY_YIELDS_NEXT, "min-w-24")}>
             <ModelPicker
               providers={providers}
               selection={modelSelection}
