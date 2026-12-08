@@ -12,6 +12,7 @@ import { isOptimisticTurnId, rewindTargetFor } from "@/lib/threadDetailReducer.t
 import { FollowTravelContext, HoldEndContext, useMeasuredHeight } from "@/lib/useMeasuredHeight.ts";
 import { cn } from "@/lib/utils.ts";
 import { ApprovalCard } from "./ApprovalCard.tsx";
+import { CheckoutFileProvider } from "./CheckoutFileViewer.tsx";
 import { SecretRequestCards, useSecretRequests } from "./SecretRequestCard.tsx";
 import { hiddenPermissionRequests } from "./conversationTurns.ts";
 import { ThreadTurnView } from "./ThreadTurnView.tsx";
@@ -358,7 +359,7 @@ export function ThreadTurnList({
   const empty = turns.length === 0 && unlinked.length === 0 && permissionRequests.length === 0;
   if (empty) return null;
 
-  return (
+  const list = (
     <FollowTravelContext value={scrollHold.travelLeft}>
       <div ref={listRef} data-approval-scope={returnFocusId} className="flex flex-col gap-8">
         {earlierCount > 0 && (
@@ -450,4 +451,6 @@ export function ThreadTurnList({
       </div>
     </FollowTravelContext>
   );
+
+  return <CheckoutFileProvider threadId={threadId}>{list}</CheckoutFileProvider>;
 }
