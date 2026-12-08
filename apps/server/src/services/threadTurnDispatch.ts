@@ -26,7 +26,7 @@ import { remoteTurnBlockReason } from "./environment/remoteTurnGuard.ts";
 import type * as EventBus from "./EventBus.ts";
 import type * as GitService from "./GitService.ts";
 import type { IssueMcpTokenInput, McpSessionRegistry } from "../mcp/McpSessionRegistry.ts";
-import { sessionToolNames } from "../mcp/sessionTools.ts";
+import { listsQuestionTool } from "../mcp/sessionTools.ts";
 import type { LiveTracker } from "./live/liveTracker.ts";
 import type { LiveTurnBuffer } from "./liveTurnBuffer.ts";
 import type * as ProjectService from "./ProjectService.ts";
@@ -85,7 +85,7 @@ const scuttleMcpServer = (
         url: `${apiBaseUrl.replace(/\/+$/, "")}/mcp`,
         authorizationHeader: registry.issueToken(claims).authorizationHeader,
         threadId: claims.threadId,
-        offersAskUser: sessionToolNames(claims).has("scuttle_ask_user"),
+        offersQuestionTool: listsQuestionTool(claims),
       }
     : undefined;
 

@@ -49,7 +49,8 @@ export interface DelegationWarning {
     | "setup_failed"
     | "single_seat"
     | "seat_failed"
-    | "branch_mismatch";
+    | "branch_mismatch"
+    | "quota_fallback";
   readonly message: string;
 }
 interface TaskTelemetry extends Partial<CompactionTelemetry> {

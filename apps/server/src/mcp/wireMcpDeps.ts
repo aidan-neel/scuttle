@@ -15,10 +15,12 @@ import * as DesignCanvasService from "../services/DesignCanvasService.ts";
 import { DeviceService } from "../services/device/DeviceService.ts";
 import * as EventBus from "../services/EventBus.ts";
 import * as ModelPerformanceService from "../services/ModelPerformanceService.ts";
+import * as ModelTierService from "../services/ModelTierService.ts";
 import * as PreviewService from "../services/PreviewService.ts";
 import * as ProviderService from "../services/ProviderService.ts";
 import * as ThreadService from "../services/ThreadService.ts";
 import * as ThreadWorktreeService from "../services/ThreadWorktreeService.ts";
+import * as UsageLimitService from "../services/UsageLimitService.ts";
 import { readThreadById } from "../services/threadStore.ts";
 import * as VisualizationStore from "../services/VisualizationStore.ts";
 import * as WorktreeService from "../services/WorktreeService.ts";
@@ -94,6 +96,8 @@ export const buildScuttleMcpDeps = Effect.gen(function* () {
     threadWorktrees,
     attachments,
     devices,
+    modelTiers,
+    usageLimits,
   ] = yield* Effect.all([
     Sqlite.SqliteDatabase,
     EventBus.EventBus,
@@ -107,6 +111,8 @@ export const buildScuttleMcpDeps = Effect.gen(function* () {
     ThreadWorktreeService.ThreadWorktreeService,
     AttachmentService.AttachmentService,
     DeviceService,
+    ModelTierService.ModelTierService,
+    UsageLimitService.UsageLimitService,
   ]);
   const threadWiring = yield* buildThreadMcpWiring;
   const automationExtensions = yield* buildAutomationMcpExtensions;
@@ -156,6 +162,8 @@ export const buildScuttleMcpDeps = Effect.gen(function* () {
     threadSvc,
     agentSvc,
     worktrees,
+    modelTiers,
+    usageLimits,
   });
 
   const extensions: ReadonlyArray<McpExtension> = [

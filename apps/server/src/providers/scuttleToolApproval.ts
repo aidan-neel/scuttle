@@ -1,5 +1,5 @@
 import { SCUTTLE_MCP_TOOLS } from "../mcp/mcpToolDefs.ts";
-import { TOOL_CALL_NAME, TOOL_SEARCH_NAME } from "../mcp/sessionTools.ts";
+import { QUESTION_TOOL_NAMES, TOOL_CALL_NAME, TOOL_SEARCH_NAME } from "../mcp/sessionTools.ts";
 import { asString, isObject } from "./guards.ts";
 
 const SCUTTLE_TOOL_PREFIX = "mcp__scuttle__";
@@ -12,8 +12,7 @@ const ASK_MODE_ALLOWED_TOOLS: ReadonlySet<string> = new Set([
   "scuttle_task_steer",
   "scuttle_task_message",
   "scuttle_task_answer",
-  "scuttle_ask_parent",
-  "scuttle_ask_user",
+  ...QUESTION_TOOL_NAMES,
   "scuttle_peer_message",
   "scuttle_findings",
   "scuttle_team_list",
@@ -81,6 +80,15 @@ export const isAskModeAllowedScuttleTool = (
 ): boolean => {
   const call = effectiveScuttleCall(toolName, input);
   return call !== undefined && ASK_MODE_ALLOWED_TOOLS.has(call.name);
+};
+
+/** Asking a question changes nothing, so it needs no approval even in plan mode. */
+export const isScuttleQuestionTool = (
+  toolName: string,
+  input: Record<string, unknown>,
+): boolean => {
+  const call = effectiveScuttleCall(toolName, input);
+  return call !== undefined && QUESTION_TOOL_NAMES.has(call.name);
 };
 
 const truncate = (value: string, max: number): string =>

@@ -1,7 +1,11 @@
 import { omitUndefined } from "@scuttle/shared/object";
 import type { UserInputQuestion } from "@scuttle/contracts";
 import { asString, isObject, parseQuestionOptions } from "./guards.ts";
-import { describeScuttleToolApproval, isAskModeAllowedScuttleTool } from "./scuttleToolApproval.ts";
+import {
+  describeScuttleToolApproval,
+  isAskModeAllowedScuttleTool,
+  isScuttleQuestionTool,
+} from "./scuttleToolApproval.ts";
 import { type ApprovalRequestKind, approvalDisposition } from "./runtimePolicy.ts";
 import type { ApprovalDecision, HarnessTurnInput } from "./types.ts";
 
@@ -138,7 +142,9 @@ export const handleClaudeControlRequest = async (deps: {
       approvalDisposition(input.runtimeMode, claudeRequestKind(toolName), "provider") === "allow");
   const autoApprove =
     !isAskUserQuestion &&
-    (allowedByMode || isScuttleBridgeCurl(toolName, command, input.extraEnv?.SCUTTLE_API_URL));
+    (allowedByMode ||
+      isScuttleQuestionTool(toolName, toolInput) ||
+      isScuttleBridgeCurl(toolName, command, input.extraEnv?.SCUTTLE_API_URL));
 
   if (autoApprove) {
     writeStdin({

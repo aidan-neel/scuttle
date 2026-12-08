@@ -68,6 +68,7 @@ describe("session-scoped Scuttle MCP tools", () => {
       const lead = await list({ agentId: "agent-1" });
       expect([...lead.names].sort()).toEqual(
         [
+          "scuttle_ask_user",
           "scuttle_delegate_task",
           "scuttle_task_status",
           "scuttle_task_answer",

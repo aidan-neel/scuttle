@@ -7,7 +7,7 @@ const mcp = {
   url: "http://127.0.0.1:1/mcp",
   authorizationHeader: "Bearer x",
   threadId: "t1",
-  offersAskUser: true,
+  offersQuestionTool: true,
 };
 
 describe("Scuttle MCP tool timeout", () => {

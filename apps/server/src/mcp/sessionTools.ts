@@ -44,6 +44,7 @@ const DISCOVERY_TOOLS: ReadonlyArray<McpToolDefinition> = [
 const PLAIN_TOOL_NAMES: ReadonlySet<string> = new Set(["scuttle_ask_user", "scuttle_send_image"]);
 
 const LEAD_TOOL_NAMES: ReadonlySet<string> = new Set([
+  "scuttle_ask_user",
   "scuttle_delegate_task",
   "scuttle_task_status",
   "scuttle_task_answer",
@@ -51,6 +52,12 @@ const LEAD_TOOL_NAMES: ReadonlySet<string> = new Set([
   "scuttle_send_image",
   "scuttle_preview_open",
   "scuttle_preview_snapshot",
+]);
+
+/** The tools that block on an answer: from the user, or for a delegated worker from its parent. */
+export const QUESTION_TOOL_NAMES: ReadonlySet<string> = new Set([
+  "scuttle_ask_user",
+  "scuttle_ask_parent",
 ]);
 
 const WORKER_TOOL_NAMES: ReadonlySet<string> = new Set([
@@ -65,6 +72,10 @@ export const sessionToolNames = (
   if (session.delegationId !== undefined) return WORKER_TOOL_NAMES;
   return session.agentId !== undefined ? LEAD_TOOL_NAMES : PLAIN_TOOL_NAMES;
 };
+
+export const listsQuestionTool = (
+  session: Pick<McpSessionContext, "agentId" | "delegationId">,
+): boolean => [...sessionToolNames(session)].some((name) => QUESTION_TOOL_NAMES.has(name));
 
 /**
  * The tools a session loads up front. Every other catalog tool stays callable by name and through

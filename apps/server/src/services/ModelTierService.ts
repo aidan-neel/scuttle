@@ -1,6 +1,7 @@
 import { omitUndefined } from "@scuttle/shared/object";
 import type { Database } from "bun:sqlite";
 import {
+  type ModelSelection,
   ModelTierConfig,
   type ModelTierScope,
   type ModelTierSize,
@@ -30,6 +31,7 @@ interface QuotaAwareSeatInput {
   readonly limits: ReadonlyArray<ProviderUsageLimitSnapshot>;
   readonly target?: TierTarget;
   readonly minRemainingPercent?: number;
+  readonly eligible?: (selection: ModelSelection) => boolean;
 }
 
 interface ModelTierRow {
@@ -200,9 +202,10 @@ const make = Effect.gen(function* () {
           tiers,
           size: input.size,
           limits: input.limits,
-          ...(input.minRemainingPercent === undefined
-            ? {}
-            : { minRemainingPercent: input.minRemainingPercent }),
+          ...omitUndefined({
+            minRemainingPercent: input.minRemainingPercent,
+            eligible: input.eligible,
+          }),
         }),
       ),
     );

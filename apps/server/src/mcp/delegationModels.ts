@@ -1,11 +1,14 @@
 import type { Database } from "bun:sqlite";
 import * as C from "@scuttle/contracts";
-import { readScopedModelTierConfigs } from "../services/ModelTierService.ts";
-import { antigravityLast } from "../services/agent/agentDelegationPolicy.ts";
+import * as Ids from "@scuttle/shared/ids";
+import * as Effect from "effect/Effect";
+import { type ModelTierService, readScopedModelTierConfigs } from "../services/ModelTierService.ts";
+import type { UsageLimitService } from "../services/UsageLimitService.ts";
+import { antigravityLast, makeDelegationPolicy } from "../services/agent/agentDelegationPolicy.ts";
 import { readAgentById } from "../services/agent/agentStore.ts";
 import { resolveRoleModel } from "../services/agent/roleModels.ts";
 import { readAgentIdForThread } from "../services/agent/agentWorkStore.ts";
-import type { ModelSource } from "./delegationMcpTypes.ts";
+import type { DelegationWarning, ModelSource } from "./delegationMcpTypes.ts";
 import type { McpSessionContext } from "./McpSessionRegistry.ts";
 import type { Seat } from "../services/agent/agentSeatOps.ts";
 import type { DelegateSeatsMcpInput, DelegateTaskMcpInput } from "./delegateTaskArgs.ts";
@@ -52,13 +55,49 @@ const snapSel = (
   ...((eff ?? s.defaultEffort) ? { effort: eff ?? s.defaultEffort } : {}),
 });
 
+const UNUSABLE_STATUSES: ReadonlySet<C.ProviderStatusKind> = new Set([
+  "unauthenticated",
+  "unavailable",
+  "disabled",
+]);
+
+/** A worker model read from a tier size, with what it takes to swap in another size's seat. */
+interface TierSeat {
+  readonly size: C.ModelTierSize;
+  readonly target: { readonly projectId: string; readonly agentId?: string };
+  readonly eligible: (selection: C.ModelSelection) => boolean;
+}
+
+interface ModelChoice {
+  readonly selection: C.ModelSelection | undefined;
+  readonly source: ModelSource;
+  readonly tierSeat?: TierSeat;
+  readonly warning?: DelegationWarning;
+}
+
+const canStartSeat = (
+  db: Database,
+  session: McpSessionContext,
+  agent: C.Agent | null,
+  enabled: ReadonlyArray<C.ProviderSnapshot>,
+  callerProviderKind: C.ProviderKind | undefined,
+): TierSeat["eligible"] => {
+  const policy = makeDelegationPolicy(db, {
+    parentThreadId: Ids.ThreadId.make(session.threadId),
+    agent,
+    callerProviderKind: callerProviderKind ?? null,
+  });
+  const usable = new Set(enabled.filter((p) => !UNUSABLE_STATUSES.has(p.status)).map((p) => p.id));
+  return (selection) => usable.has(selection.providerId) && policy.check(selection) === null;
+};
+
 export const pickModel = (
   db: Database,
   session: McpSessionContext,
   input: DelegateTaskMcpInput,
   snapshots: ReadonlyArray<C.ProviderSnapshot>,
   callerProviderKind: C.ProviderKind | undefined,
-): { readonly selection: C.ModelSelection | undefined; readonly source: ModelSource } => {
+): ModelChoice => {
   const enabled = antigravityLast(
     snapshots.filter((provider) => provider.enabled),
     callerProviderKind,
@@ -80,11 +119,47 @@ export const pickModel = (
   // A delegation with no role runs as "medium", so that role's model is what gets used.
   const found = resolveRoleModel(tiers, agent, input.role ?? "medium");
   if (!found) return { selection: undefined, source: "agent-default" };
+  const selection = input.effort ? { ...found.model, effort: input.effort } : found.model;
+  if (found.source === "agent-profile") return { selection, source: "agent-profile" };
+  const size = C.MODEL_TIER_SIZES.find((candidate) => tiers.sizes[candidate].value === found.model);
+  if (!size) return { selection, source: "role-tier" };
   return {
-    selection: input.effort ? { ...found.model, effort: input.effort } : found.model,
-    source: found.source === "agent-profile" ? "agent-profile" : "role-tier",
+    selection,
+    source: "role-tier",
+    tierSeat: {
+      size,
+      target: { projectId: session.projectId, ...(agent ? { agentId: agent.id } : {}) },
+      eligible: canStartSeat(db, session, agent, enabled, callerProviderKind),
+    },
   };
 };
+
+/** Swaps a tier seat whose plan quota is used up for the nearest size that can still run. */
+export const fallBackOnQuota = Effect.fn("delegationModels.fallBackOnQuota")(function* (
+  deps: {
+    readonly modelTiers: ModelTierService["Service"];
+    readonly usageLimits: UsageLimitService["Service"];
+  },
+  choice: ModelChoice,
+  effort: C.ModelSelection["effort"],
+) {
+  if (!choice.tierSeat) return choice;
+  const decision = yield* deps.modelTiers.resolveQuotaAwareSeat({
+    ...choice.tierSeat,
+    limits: yield* deps.usageLimits.cached(),
+    // Only a used-up window moves the worker off the seat the user configured, not a low one.
+    minRemainingPercent: 0,
+  });
+  if (decision.kind !== "fallback") return choice;
+  const { size, skipped, fallbackSize, pressure, selection } = decision;
+  const resets = pressure.resetsAt ? `, which resets at ${pressure.resetsAt}` : "";
+  const message = `The ${size} seat (${skipped.model}) has used up its ${pressure.windowLabel} limit${resets}, so the worker runs on the ${fallbackSize} seat (${selection.model}). Pass providerId and model to pick the worker yourself.`;
+  return {
+    ...choice,
+    selection: effort ? { ...selection, effort } : selection,
+    warning: { code: "quota_fallback" as const, message },
+  };
+});
 
 interface SeatChoice {
   readonly seats: ReadonlyArray<Seat>;
