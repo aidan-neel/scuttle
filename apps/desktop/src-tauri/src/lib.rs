@@ -1,0 +1,95 @@
+mod bridge;
+mod commands;
+mod file_save;
+mod launcher;
+mod log;
+#[cfg(target_os = "macos")]
+mod menu;
+mod paths;
+mod runtime;
+mod runtime_pref;
+mod server;
+mod shell;
+mod update_state;
+mod update_track;
+mod updater;
+mod voice;
+mod watchdog;
+mod window;
+mod window_frame;
+mod wsl;
+
+pub fn run() {
+    install_crypto_provider();
+    let app = tauri::Builder::default()
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+            window::focus_main(app);
+        }))
+        .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_global_shortcut::Builder::new().build())
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .register_uri_scheme_protocol(voice::HUD_SCHEME, voice::serve_hud)
+        .invoke_handler(tauri::generate_handler![
+            commands::get_desktop_info,
+            commands::get_boot_state,
+            commands::open_external,
+            commands::save_file,
+            commands::minimize_window,
+            commands::toggle_maximize_window,
+            commands::close_window,
+            commands::start_window_drag,
+            commands::get_window_state,
+            commands::get_update_state,
+            commands::check_for_update,
+            commands::download_update,
+            commands::apply_update,
+            commands::set_update_track,
+            commands::set_voice_global_shortcut,
+            commands::set_voice_hud_state,
+            commands::get_runtime_state,
+            commands::set_runtime_preference,
+            commands::retry_backend,
+            commands::report_renderer_error,
+        ])
+        .on_window_event(shell::on_window_event)
+        .setup(shell::setup)
+        .build(tauri::generate_context!());
+
+    match app {
+        Ok(app) => app.run(shell::on_run_event),
+        Err(error) => {
+            eprintln!("Scuttle could not start: {error}");
+            std::process::exit(1);
+        }
+    }
+}
+
+/// reqwest links rustls without a crypto provider. Ring is the one tauri-plugin-updater already
+/// links; aws-lc-rs would add a C toolchain to every build.
+#[allow(
+    deprecated,
+    reason = "rustls 0.23.48 deprecates ring without a ring replacement"
+)]
+pub(crate) fn install_crypto_provider() {
+    let _ = rustls::crypto::ring::default_provider().install_default();
+}
+
+#[cfg(test)]
+mod test_support {
+    use std::path::PathBuf;
+
+    pub fn http_client() -> reqwest::Client {
+        super::install_crypto_provider();
+        reqwest::Client::new()
+    }
+
+    /// A fresh per-process directory under the system temp dir.
+    pub fn scratch_dir(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!(
+            "scuttle-desktop-test-{name}-{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        dir
+    }
+}

@@ -1,0 +1,162 @@
+import { describe, expect, it } from "bun:test";
+
+const bridgeSource = await Bun.file(new URL("../src-tauri/src/bridge.js", import.meta.url)).text();
+
+type Handler = (event: { readonly payload: unknown }) => void;
+type DomListener = (event: Record<string, unknown>) => void;
+
+interface BridgeUnderTest {
+  readonly info: { readonly platform: string; readonly serverUrl: string };
+  readonly getDesktopInfo: () => Promise<{ readonly serverUrl: string }>;
+  readonly onWindowStateChange: (listener: (state: unknown) => void) => () => void;
+  readonly setUpdateTrack: (track: string) => Promise<unknown>;
+  readonly endWindowMove: () => Promise<void>;
+}
+
+const BRIDGE_METHODS = [
+  "getDesktopInfo",
+  "openExternal",
+  "saveFile",
+  "minimizeWindow",
+  "toggleMaximizeWindow",
+  "endWindowMove",
+  "closeWindow",
+  "getWindowState",
+  "onWindowStateChange",
+  "onNavigate",
+  "onBeforeQuit",
+  "getUpdateState",
+  "checkForDesktopUpdate",
+  "downloadDesktopUpdate",
+  "applyDesktopUpdate",
+  "setUpdateTrack",
+  "onUpdateStateChange",
+  "setVoiceGlobalShortcut",
+  "onVoiceHotkey",
+  "setVoiceHudState",
+  "getRuntimeState",
+  "setRuntimePreference",
+  "onRuntimeStateChange",
+] as const;
+
+const isBridge = (value: unknown): value is BridgeUnderTest =>
+  typeof value === "object" &&
+  value !== null &&
+  BRIDGE_METHODS.every((method) => typeof Reflect.get(value, method) === "function");
+
+class FakeElement {
+  constructor(private readonly selectors: ReadonlySet<string>) {}
+
+  closest(selector: string): FakeElement | null {
+    return this.selectors.has(selector) ? this : null;
+  }
+}
+
+const DRAG_EXCLUDED =
+  '.desktop-no-drag, button, a, input, select, textarea, [role="button"], [role="tab"]';
+
+const install = (options: { readonly hostname?: string; readonly replies?: object } = {}) => {
+  const hostname = options.hostname ?? "127.0.0.1";
+  const invoked: Array<readonly [string, unknown]> = [];
+  const events = new Map<string, Handler>();
+  const dom = new Map<string, DomListener>();
+  const page: Record<string, unknown> = {
+    location: { protocol: "http:", hostname, origin: `http://${hostname}:4312`, pathname: "/" },
+    Element: FakeElement,
+    addEventListener: (type: string, listener: DomListener) => dom.set(type, listener),
+    __TAURI__: {
+      core: {
+        invoke: (command: string, args?: unknown) => {
+          invoked.push([command, args]);
+          return Promise.resolve(Reflect.get(options.replies ?? {}, command));
+        },
+      },
+      event: {
+        listen: (name: string, handler: Handler) => {
+          events.set(name, handler);
+          return Promise.resolve(() => undefined);
+        },
+      },
+    },
+  };
+  const boot = { platform: "linux", appVersion: "0.5.1", serverUrl: "" };
+  new Function("window", "__SCUTTLE_BOOT__", bridgeSource)(page, boot);
+  const bridge = Reflect.get(page, "scuttleDesktop");
+  if (!isBridge(bridge)) throw new Error("bridge.js did not install window.scuttleDesktop");
+
+  return { bridge, invoked, events, dom };
+};
+
+const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+describe("bridge.js", () => {
+  it("installs a frozen bridge with every DesktopBridge method", () => {
+    const { bridge } = install();
+
+    expect(Object.isFrozen(bridge)).toBe(true);
+    expect(bridge.info.platform).toBe("linux");
+  });
+
+  it("reports the page origin as the server URL when served over http", async () => {
+    const { bridge } = install({ replies: { get_desktop_info: { serverUrl: "" } } });
+
+    expect(bridge.info.serverUrl).toBe("http://127.0.0.1:4312");
+    expect((await bridge.getDesktopInfo()).serverUrl).toBe("http://127.0.0.1:4312");
+  });
+
+  it("keeps the host's server URL on the Windows boot origin", async () => {
+    const replies = { get_desktop_info: { serverUrl: "http://127.0.0.1:4400" } };
+    const { bridge } = install({ hostname: "tauri.localhost", replies });
+
+    expect(bridge.info.serverUrl).toBe("");
+    expect((await bridge.getDesktopInfo()).serverUrl).toBe("http://127.0.0.1:4400");
+  });
+
+  it("starts a native drag only on a single primary click inside a drag region", () => {
+    const { invoked, dom } = install();
+    const mousedown = dom.get("mousedown");
+    const region = new FakeElement(new Set([".desktop-drag"]));
+    const button = new FakeElement(new Set([".desktop-drag", DRAG_EXCLUDED]));
+
+    mousedown?.({ button: 0, detail: 1, target: region });
+    mousedown?.({ button: 0, detail: 2, target: region });
+    mousedown?.({ button: 2, detail: 1, target: region });
+    mousedown?.({ button: 0, detail: 1, target: button });
+
+    expect(invoked.filter(([command]) => command === "start_window_drag")).toHaveLength(1);
+  });
+
+  it("delivers window state once per distinct value", async () => {
+    const maximized = { maximized: true, insets: { top: 0, right: 0, bottom: 0, left: 0 } };
+    const { bridge, events } = install({ replies: { get_window_state: maximized } });
+    const seen: unknown[] = [];
+
+    bridge.onWindowStateChange((state) => seen.push(state));
+    await settle();
+    events.get("scuttle://window-state")?.({ payload: maximized });
+    events.get("scuttle://window-state")?.({ payload: { ...maximized, maximized: false } });
+
+    expect(seen).toEqual([maximized, { ...maximized, maximized: false }]);
+  });
+
+  it("rate-limits renderer error reports", () => {
+    const { invoked, dom } = install();
+    for (let index = 0; index < 30; index += 1) {
+      dom.get("error")?.({ error: new Error(`boom ${index}`), message: "boom" });
+    }
+
+    expect(invoked.filter(([command]) => command === "report_renderer_error")).toHaveLength(20);
+  });
+
+  it("normalizes update tracks and keeps endWindowMove local", async () => {
+    const { bridge, invoked } = install();
+
+    await bridge.setUpdateTrack("beta");
+    await bridge.setUpdateTrack("nightly");
+    await bridge.endWindowMove();
+
+    expect(invoked).toContainEqual(["set_update_track", { track: "beta" }]);
+    expect(invoked).toContainEqual(["set_update_track", { track: "stable" }]);
+    expect(invoked.some(([command]) => command === "end_window_move")).toBe(false);
+  });
+});

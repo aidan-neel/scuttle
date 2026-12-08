@@ -1,0 +1,34 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "main-window",
+  "description": "The Scuttle UI in the main window, served by the boot page, the local server, or the Vite dev server.",
+  "windows": ["main"],
+  "local": true,
+  "remote": {
+    "urls": ["http://127.0.0.1:*", "http://localhost:*"]
+  },
+  "permissions": [
+    "core:event:allow-listen",
+    "core:event:allow-unlisten",
+    "allow-get-desktop-info",
+    "allow-get-boot-state",
+    "allow-open-external",
+    "allow-save-file",
+    "allow-minimize-window",
+    "allow-toggle-maximize-window",
+    "allow-close-window",
+    "allow-start-window-drag",
+    "allow-get-window-state",
+    "allow-get-update-state",
+    "allow-check-for-update",
+    "allow-download-update",
+    "allow-apply-update",
+    "allow-set-update-track",
+    "allow-set-voice-global-shortcut",
+    "allow-set-voice-hud-state",
+    "allow-get-runtime-state",
+    "allow-set-runtime-preference",
+    "allow-retry-backend",
+    "allow-report-renderer-error"
+  ]
+}

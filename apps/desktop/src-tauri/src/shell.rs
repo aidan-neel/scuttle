@@ -1,0 +1,275 @@
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Duration;
+
+use serde_json::json;
+use tauri::{App, AppHandle, Emitter, Manager, RunEvent, WebviewUrl, Window, WindowEvent};
+
+use crate::bridge::{self, BEFORE_QUIT_EVENT, DesktopInfo, Platform, RUNTIME_STATE_EVENT};
+use crate::launcher::ShellLauncher;
+use crate::log::{DesktopLog, RotatingLog, SERVER_LOG_MAX_BYTES};
+use crate::paths::{self, Env};
+use crate::runtime::{RuntimeController, RuntimeEvent, Sink};
+use crate::runtime_pref::{ModeInputs, RuntimeState, read_preference};
+use crate::update_state::UpdateState;
+use crate::update_track::{read_track, sanitize_repo};
+use crate::updater::UpdateController;
+use crate::voice::Voice;
+use crate::window::{self, FrameTracker, MAIN_LABEL, MainWindow};
+use crate::window_frame::read_placement;
+
+const SHUTDOWN_BUDGET: Duration = Duration::from_secs(8);
+
+/// Where the UI comes from: a fixed URL (dev server or `SCUTTLE_SERVER_URL`) or a managed backend.
+pub enum Backend {
+    Fixed(String),
+    Managed(Arc<RuntimeController>),
+}
+
+pub struct Shell {
+    pub platform: Platform,
+    pub app_version: String,
+    pub log: DesktopLog,
+    pub backend: Backend,
+    pub updater: Arc<UpdateController>,
+    pub voice: Arc<Voice>,
+    pub frames: Arc<FrameTracker>,
+    quitting: AtomicBool,
+    cleaned_up: AtomicBool,
+}
+
+impl Shell {
+    pub fn server_url(&self) -> String {
+        match &self.backend {
+            Backend::Fixed(url) => url.clone(),
+            Backend::Managed(runtime) => runtime.server_url(),
+        }
+    }
+
+    pub fn desktop_info(&self) -> DesktopInfo {
+        DesktopInfo {
+            platform: self.platform,
+            app_version: self.app_version.clone(),
+            server_url: self.server_url(),
+        }
+    }
+
+    pub fn runtime(&self) -> Option<&Arc<RuntimeController>> {
+        match &self.backend {
+            Backend::Managed(runtime) => Some(runtime),
+            Backend::Fixed(_) => None,
+        }
+    }
+
+    pub fn runtime_state(&self) -> RuntimeState {
+        self.runtime()
+            .map(|runtime| runtime.state())
+            .unwrap_or_default()
+    }
+
+    /// Flushes state, tells the page, stops the backend gracefully, then exits.
+    pub fn quit(&self, app: &AppHandle) {
+        if self.quitting.swap(true, Ordering::SeqCst) {
+            return;
+        }
+
+        self.log.info("quit-requested", &json!({}));
+        self.frames.flush();
+        let _ = app.emit(BEFORE_QUIT_EVENT, ());
+        Voice::dispose(app);
+        let runtime = self.runtime().cloned();
+        let app = app.clone();
+        tauri::async_runtime::spawn(async move {
+            if let Some(runtime) = runtime {
+                let _ = tokio::time::timeout(SHUTDOWN_BUDGET, runtime.stop()).await;
+            }
+            app.state::<Shell>()
+                .cleaned_up
+                .store(true, Ordering::SeqCst);
+            app.exit(0);
+        });
+    }
+}
+
+fn runtime_sink(app: &AppHandle, log: &DesktopLog) -> Sink {
+    let (app, log) = (app.clone(), log.clone());
+
+    Arc::new(move |event| match event {
+        RuntimeEvent::State(state) => {
+            let _ = app.emit(RUNTIME_STATE_EVENT, state);
+        }
+        RuntimeEvent::Navigate(url) => window::navigate_main(&app, &url),
+        RuntimeEvent::Log(level, event, detail) => log.log(level, event, &detail),
+    })
+}
+
+fn managed_runtime(
+    app: &AppHandle,
+    env: &Env,
+    data_dir: &Path,
+    log: &DesktopLog,
+    http: &reqwest::Client,
+) -> Arc<RuntimeController> {
+    let roots = paths::resource_roots(app.path().resource_dir().ok());
+    let exe_dir = std::env::current_exe()
+        .ok()
+        .and_then(|exe| exe.parent().map(PathBuf::from));
+    let launcher = ShellLauncher {
+        resources: paths::resolve_resources(&roots, exe_dir.as_deref()),
+        server_log: RotatingLog::new(&data_dir.join("logs"), "server.log", SERVER_LOG_MAX_BYTES),
+        http: http.clone(),
+        db_path: paths::db_path(data_dir, env.db_path.as_deref()),
+        preferred_port: env.preferred_port(),
+        wsl_data_folder: if tauri::is_dev() {
+            "scuttle-dev"
+        } else {
+            "scuttle"
+        },
+        forwarded_env: env.forwarded.clone(),
+    };
+    let inputs = ModeInputs {
+        is_windows: cfg!(windows),
+        env_mode: env.runtime_mode.clone(),
+        env_distro: env.wsl_distro.clone(),
+        saved: read_preference(data_dir),
+        build_distro: option_env!("SCUTTLE_DEFAULT_WSL_DISTRO").map(str::to_owned),
+    };
+
+    RuntimeController::new(
+        Box::new(launcher),
+        runtime_sink(app, log),
+        data_dir.to_path_buf(),
+        inputs,
+        http.clone(),
+    )
+}
+
+fn fixed_url(app: &AppHandle, env: &Env) -> Option<String> {
+    if let Some(url) = env.server_url.clone().or_else(|| env.web_dev_url.clone()) {
+        return Some(url);
+    }
+
+    tauri::is_dev()
+        .then(|| app.config().build.dev_url.as_ref().map(ToString::to_string))
+        .flatten()
+}
+
+fn origin_of(url: &str) -> Option<String> {
+    tauri::Url::parse(url)
+        .ok()
+        .map(|url| url.origin().ascii_serialization())
+}
+
+pub fn setup(app: &mut App) -> Result<(), Box<dyn std::error::Error>> {
+    let handle = app.handle().clone();
+    let data_dir = app.path().app_local_data_dir()?;
+    let log = DesktopLog::new(&data_dir.join("logs"));
+    let env = Env::read(|key| std::env::var(key).ok());
+    let package_version = app.package_info().version.to_string();
+    let app_version = if tauri::is_dev() {
+        format!("{package_version}-dev")
+    } else {
+        package_version.clone()
+    };
+    let platform = Platform::current();
+    log.info(
+        "app-start",
+        &json!({ "version": app_version, "platform": platform, "pid": std::process::id() }),
+    );
+
+    let http = reqwest::Client::builder().build()?;
+    let backend = if let Some(url) = fixed_url(&handle, &env) {
+        Backend::Fixed(url)
+    } else {
+        let runtime = managed_runtime(&handle, &env, &data_dir, &log, &http);
+        let starting = Arc::clone(&runtime);
+        tauri::async_runtime::spawn(async move { starting.start(false).await });
+        Backend::Managed(runtime)
+    };
+    let (window_url, app_origins) = match &backend {
+        Backend::Fixed(url) => (
+            WebviewUrl::External(url.parse()?),
+            origin_of(url).into_iter().collect(),
+        ),
+        Backend::Managed(_) => (WebviewUrl::App("index.html".into()), Vec::new()),
+    };
+
+    let track = read_track(&data_dir, &package_version);
+    let updater = UpdateController::new(
+        handle.clone(),
+        sanitize_repo(env.update_repo.as_deref()),
+        data_dir.clone(),
+        http,
+        log.clone(),
+        match &backend {
+            Backend::Managed(runtime) => Some(Arc::clone(runtime)),
+            Backend::Fixed(_) => None,
+        },
+        UpdateState::idle(&package_version, track),
+    );
+    let placement = read_placement(&data_dir, &window::displays(&handle));
+    let shell = Shell {
+        platform,
+        app_version,
+        log,
+        backend,
+        updater: Arc::clone(&updater),
+        voice: Arc::new(Voice::default()),
+        frames: FrameTracker::new(data_dir, placement),
+        quitting: AtomicBool::new(false),
+        cleaned_up: AtomicBool::new(false),
+    };
+    let init_script = bridge::init_script(&shell.desktop_info());
+    app.manage(shell);
+
+    #[cfg(target_os = "macos")]
+    app.set_menu(crate::menu::build(&handle)?)?;
+    window::create_main(
+        &handle,
+        MainWindow {
+            url: window_url,
+            init_script,
+            app_origins,
+            placement,
+        },
+    )?;
+    updater.spawn_background_checks();
+
+    Ok(())
+}
+
+pub fn on_window_event(window: &Window, event: &WindowEvent) {
+    if window.label() != MAIN_LABEL {
+        return;
+    }
+
+    let Some(shell) = window.try_state::<Shell>() else {
+        return;
+    };
+    match event {
+        WindowEvent::Moved(_) | WindowEvent::Resized(_) => shell.frames.observe(window),
+        WindowEvent::CloseRequested { api, .. } => {
+            api.prevent_close();
+            shell.quit(window.app_handle());
+        }
+        _ => {}
+    }
+}
+
+pub fn on_run_event(app: &AppHandle, event: RunEvent) {
+    let RunEvent::ExitRequested { code, api, .. } = event else {
+        return;
+    };
+    if code == Some(tauri::RESTART_EXIT_CODE) {
+        return;
+    }
+
+    let Some(shell) = app.try_state::<Shell>() else {
+        return;
+    };
+    if !shell.cleaned_up.load(Ordering::SeqCst) {
+        api.prevent_exit();
+        shell.quit(app);
+    }
+}
