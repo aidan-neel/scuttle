@@ -3,11 +3,38 @@ use std::path::PathBuf;
 use crate::log::RotatingLog;
 use crate::paths::Resources;
 use crate::runtime::{BoxFuture, Launcher, Target};
-use crate::server::{self, LocalEnv, START_TIMEOUT, ServerHandle, ServerSpec};
+use crate::server::{self, START_TIMEOUT, ServerHandle, ServerSpec};
 use crate::wsl::{self, LaunchScript, WslDistro};
 
 const MISSING_SERVER: &str =
     "The bundled server (server/server.mjs) is missing. Reinstall Scuttle to restore it.";
+
+struct LocalEnv {
+    db_path: PathBuf,
+    preferred_port: u16,
+    web_dist: Option<PathBuf>,
+    astack: Option<PathBuf>,
+}
+
+/// The server reads these on boot. `SCUTTLE_EXIT_ON_STDIN_EOF` ties its life to our stdin pipe.
+fn local_env(env: &LocalEnv) -> Vec<(String, String)> {
+    let mut vars = vec![
+        ("SCUTTLE_HOST", "127.0.0.1".to_owned()),
+        ("SCUTTLE_PORT", env.preferred_port.to_string()),
+        ("SCUTTLE_PORT_FALLBACK", "1".to_owned()),
+        ("SCUTTLE_DB_PATH", env.db_path.display().to_string()),
+        ("SCUTTLE_SEED_CWD_PROJECT", "0".to_owned()),
+        ("SCUTTLE_EXIT_ON_STDIN_EOF", "1".to_owned()),
+    ];
+    if let Some(dir) = &env.web_dist {
+        vars.push(("SCUTTLE_WEB_DIST_DIR", dir.display().to_string()));
+    }
+    if let Some(dir) = &env.astack {
+        vars.push(("SCUTTLE_ASTACK_DIR", dir.display().to_string()));
+    }
+
+    vars.into_iter().map(|(k, v)| (k.to_owned(), v)).collect()
+}
 
 /// Spawns the bundled server under the Bun sidecar locally, or under Bun inside a WSL distro.
 pub struct ShellLauncher {
@@ -23,7 +50,7 @@ pub struct ShellLauncher {
 impl ShellLauncher {
     fn local_spec(&self) -> Result<ServerSpec, String> {
         let script = self.resources.server_script.clone().ok_or(MISSING_SERVER)?;
-        let env = server::local_env(&LocalEnv {
+        let env = local_env(&LocalEnv {
             db_path: self.db_path.clone(),
             preferred_port: self.preferred_port,
             web_dist: self.resources.web_dist.clone(),
@@ -32,7 +59,7 @@ impl ShellLauncher {
 
         Ok(ServerSpec {
             label: "Scuttle local server".into(),
-            program: self.resources.bun.clone(),
+            program: self.resources.bun.clone()?,
             args: vec![script.display().to_string()],
             env,
             log: self.server_log.clone(),
@@ -90,5 +117,28 @@ impl Launcher for ShellLauncher {
 
     fn list_distros(&self) -> BoxFuture<Vec<WslDistro>> {
         Box::pin(wsl::list_distros())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn builds_the_local_server_environment() {
+        let env = local_env(&LocalEnv {
+            db_path: PathBuf::from("/data/state.sqlite"),
+            preferred_port: 4312,
+            web_dist: Some(PathBuf::from("/res/web")),
+            astack: None,
+        });
+        let get = |key: &str| env.iter().find(|(k, _)| k == key).map(|(_, v)| v.as_str());
+
+        assert_eq!(get("SCUTTLE_HOST"), Some("127.0.0.1"));
+        assert_eq!(get("SCUTTLE_PORT"), Some("4312"));
+        assert_eq!(get("SCUTTLE_EXIT_ON_STDIN_EOF"), Some("1"));
+        assert_eq!(get("SCUTTLE_DB_PATH"), Some("/data/state.sqlite"));
+        assert_eq!(get("SCUTTLE_WEB_DIST_DIR"), Some("/res/web"));
+        assert_eq!(get("SCUTTLE_ASTACK_DIR"), None);
     }
 }

@@ -9,6 +9,7 @@ interface BridgeUnderTest {
   readonly info: { readonly platform: string; readonly serverUrl: string };
   readonly getDesktopInfo: () => Promise<{ readonly serverUrl: string }>;
   readonly onWindowStateChange: (listener: (state: unknown) => void) => () => void;
+  readonly onNavigate: (listener: (href: unknown) => void) => () => void;
   readonly setUpdateTrack: (track: string) => Promise<unknown>;
   readonly endWindowMove: () => Promise<void>;
 }
@@ -55,7 +56,13 @@ class FakeElement {
 const DRAG_EXCLUDED =
   '.desktop-no-drag, button, a, input, select, textarea, [role="button"], [role="tab"]';
 
-const install = (options: { readonly hostname?: string; readonly replies?: object } = {}) => {
+interface InstallOptions {
+  readonly hostname?: string;
+  readonly platform?: string;
+  readonly replies?: object;
+}
+
+const install = (options: InstallOptions = {}) => {
   const hostname = options.hostname ?? "127.0.0.1";
   const invoked: Array<readonly [string, unknown]> = [];
   const events = new Map<string, Handler>();
@@ -79,7 +86,7 @@ const install = (options: { readonly hostname?: string; readonly replies?: objec
       },
     },
   };
-  const boot = { platform: "linux", appVersion: "0.5.1", serverUrl: "" };
+  const boot = { platform: options.platform ?? "linux", appVersion: "0.5.1", serverUrl: "" };
   new Function("window", "__SCUTTLE_BOOT__", bridgeSource)(page, boot);
   const bridge = Reflect.get(page, "scuttleDesktop");
   if (!isBridge(bridge)) throw new Error("bridge.js did not install window.scuttleDesktop");
@@ -137,6 +144,23 @@ describe("bridge.js", () => {
     events.get("scuttle://window-state")?.({ payload: { ...maximized, maximized: false } });
 
     expect(seen).toEqual([maximized, { ...maximized, maximized: false }]);
+  });
+
+  it("leaves the page's links alone on Windows", () => {
+    const { bridge, dom } = install({ platform: "win32" });
+
+    expect(bridge.info.platform).toBe("win32");
+    expect([...dom.keys()].sort()).toEqual(["error", "mousedown", "unhandledrejection"]);
+  });
+
+  it("forwards host navigation requests to every listener", () => {
+    const { bridge, events } = install();
+    const seen: unknown[] = [];
+
+    bridge.onNavigate((href) => seen.push(href));
+    events.get("scuttle://navigate")?.({ payload: "/settings" });
+
+    expect(seen).toEqual(["/settings"]);
   });
 
   it("rate-limits renderer error reports", () => {

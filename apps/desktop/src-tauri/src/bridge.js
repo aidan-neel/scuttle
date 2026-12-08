@@ -89,11 +89,7 @@
   const runtimeState = createState(EVENTS.runtimeState, "get_runtime_state");
   const onVoiceHotkey = createSignal(EVENTS.voiceHotkey);
   const onBeforeQuit = createSignal(EVENTS.beforeQuit);
-  const navigateListeners = new Set();
-  const emitNavigate = (href) => {
-    for (const listener of navigateListeners) safely(listener, href);
-  };
-  listen(EVENTS.navigate, (event) => emitNavigate(event.payload));
+  const onNavigate = createSignal(EVENTS.navigate);
 
   let errorWindowStart = 0;
   let errorCount = 0;
@@ -134,13 +130,11 @@
     fireAndForget("start_window_drag");
   });
 
-  const openExternal = (url) => invoke("open_external", { url }).then(ignore);
-
   Object.defineProperty(window, "scuttleDesktop", {
     value: Object.freeze({
       info,
       getDesktopInfo: () => invoke("get_desktop_info").then(withServerUrl, () => info),
-      openExternal,
+      openExternal: (url) => invoke("open_external", { url }).then(ignore),
       saveFile: (input) =>
         invoke("save_file", {
           input: {
@@ -154,12 +148,7 @@
       closeWindow: () => fireAndForget("close_window"),
       getWindowState: windowState.get,
       onWindowStateChange: windowState.subscribe,
-      onNavigate: (listener) => {
-        navigateListeners.add(listener);
-        return () => {
-          navigateListeners.delete(listener);
-        };
-      },
+      onNavigate,
       onBeforeQuit,
       getUpdateState: updateState.get,
       checkForDesktopUpdate: () => invoke("check_for_update"),
@@ -191,93 +180,4 @@
     enumerable: false,
     writable: false,
   });
-
-  if (boot.platform === "win32") hideLinkStatusBar(window, openExternal, emitNavigate);
-
-  // WebView2 previews the href of any hovered or focused anchor in a status bar. Moving the href
-  // to a data attribute hides it; clicks, middle clicks, and Enter still follow the link.
-  function hideLinkStatusBar(page, openLink, navigate) {
-    const doc = page.document;
-    const stored = "data-scuttle-href";
-    const hiddenLink = `a[${stored}]`;
-
-    const hide = (anchor) => {
-      const href = anchor.getAttribute("href");
-      if (href === null || anchor.hasAttribute("download")) return;
-
-      anchor.setAttribute(stored, href);
-      anchor.removeAttribute("href");
-      if (!anchor.hasAttribute("tabindex")) anchor.setAttribute("tabindex", "0");
-      if (!anchor.hasAttribute("role")) anchor.setAttribute("role", "link");
-    };
-    const hideWithin = (node) => {
-      if (!(node instanceof page.Element)) return;
-
-      if (node.localName === "a") hide(node);
-      for (const anchor of node.querySelectorAll("a[href]")) hide(anchor);
-    };
-
-    new page.MutationObserver((records) => {
-      for (const record of records) {
-        if (record.type === "childList") {
-          for (const node of record.addedNodes) hideWithin(node);
-        } else if (record.target instanceof page.Element && record.target.localName === "a") {
-          hide(record.target);
-        }
-      }
-    }).observe(doc, {
-      subtree: true,
-      childList: true,
-      attributes: true,
-      attributeFilter: ["href"],
-    });
-    for (const anchor of doc.querySelectorAll("a[href]")) hide(anchor);
-
-    // The cursor sits in Tailwind's base layer so `cursor-*` utilities still win over it.
-    const addCursorStyle = () => {
-      const style = doc.createElement("style");
-      style.textContent = `@layer theme, base, components, utilities;
-@layer base { ${hiddenLink}:not([aria-disabled="true"]) { cursor: pointer; } }`;
-      (doc.head ?? doc.documentElement).append(style);
-    };
-    if (doc.documentElement) addCursorStyle();
-    else doc.addEventListener("DOMContentLoaded", addCursorStyle, { once: true });
-
-    // Bubbling on `window` runs after React's handlers, so a router link has already claimed it.
-    const follow = (event) => {
-      if (event.defaultPrevented || event.button > 1) return;
-
-      const target = event.target instanceof page.Element ? event.target : null;
-      const anchor = target && target.closest(hiddenLink);
-      if (!anchor || anchor.getAttribute("aria-disabled") === "true") return;
-
-      const url = URL.parse(anchor.getAttribute(stored) ?? "", doc.baseURI);
-      if (url === null) return;
-
-      const inApp = url.protocol === page.location.protocol && url.host === page.location.host;
-      if (!inApp && !["http:", "https:", "mailto:"].includes(url.protocol)) return;
-
-      event.preventDefault();
-      if (!inApp) {
-        openLink(url.href);
-        return;
-      }
-
-      const newWindow = event.button === 1 || event.ctrlKey || event.metaKey || event.shiftKey;
-      if (newWindow) navigate(`${url.pathname}${url.search}${url.hash}`);
-      else page.location.assign(url.href);
-    };
-    page.addEventListener("click", follow);
-    page.addEventListener("auxclick", follow);
-    page.addEventListener("keydown", (event) => {
-      if (event.key !== "Enter" || event.defaultPrevented || event.isComposing) return;
-
-      const { target, ctrlKey, metaKey, shiftKey, altKey } = event;
-      if (!(target instanceof page.Element) || !target.matches(hiddenLink)) return;
-
-      event.preventDefault();
-      const init = { bubbles: true, cancelable: true, ctrlKey, metaKey, shiftKey, altKey };
-      target.dispatchEvent(new page.MouseEvent("click", init));
-    });
-  }
 })(window, __SCUTTLE_BOOT__);

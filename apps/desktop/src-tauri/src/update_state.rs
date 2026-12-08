@@ -68,6 +68,11 @@ impl UpdateState {
         )
     }
 
+    /// Bytes are moving or the installer runs; the track cannot change under them.
+    pub const fn is_transferring(&self) -> bool {
+        matches!(self.status, Status::Downloading | Status::Applying)
+    }
+
     fn with_status(&self, status: Status) -> Self {
         Self {
             status,
@@ -181,6 +186,8 @@ mod tests {
         assert_eq!((ready.status, ready.progress), (Status::Ready, Some(100)));
         assert_eq!(ready.applying().progress, None);
         assert!(ready.is_busy());
+        assert!(!ready.is_transferring());
+        assert!(downloading.is_transferring());
     }
 
     #[test]

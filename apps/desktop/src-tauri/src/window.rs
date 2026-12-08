@@ -13,6 +13,7 @@ use tauri::{
 use tauri_plugin_opener::OpenerExt;
 
 use crate::bridge::{NAVIGATE_EVENT, WINDOW_STATE_EVENT};
+use crate::shell::Shell;
 use crate::window_frame::{
     Display, Frame, Insets, MIN_SIZE, Observed, Placement, maximized_insets, track, write_placement,
 };
@@ -20,7 +21,8 @@ use crate::window_frame::{
 pub const MAIN_LABEL: &str = "main";
 const BACKGROUND: Color = Color(14, 15, 18, 255);
 const SAVE_DELAY: Duration = Duration::from_millis(400);
-const LOOPBACK_HOSTS: [&str; 4] = ["127.0.0.1", "localhost", "tauri.localhost", "[::1]"];
+/// The boot page's origin on Windows and Android; `tauri://localhost` elsewhere.
+const BOOT_ORIGINS: [&str; 2] = ["http://tauri.localhost", "https://tauri.localhost"];
 const IN_APP_SCHEMES: [&str; 5] = ["tauri", "asset", "about", "blob", "data"];
 /// `MAC_TRAFFIC_LIGHTS` centres the close button at (28, 31); AppKit's button is 14×16.
 #[cfg(target_os = "macos")]
@@ -39,8 +41,8 @@ pub enum Destination {
     Blocked,
 }
 
-/// Loopback pages and the configured app origins stay in the window; web links open in the
-/// browser; anything else is refused.
+/// The boot page and the live app origins stay in the window. Every other web link, including
+/// other loopback servers, opens in the browser; anything else is refused.
 pub fn classify(url: &Url, app_origins: &[String]) -> Destination {
     let scheme = url.scheme();
     if IN_APP_SCHEMES.contains(&scheme) {
@@ -49,11 +51,8 @@ pub fn classify(url: &Url, app_origins: &[String]) -> Destination {
 
     match scheme {
         "http" | "https" => {
-            let loopback = url
-                .host_str()
-                .is_some_and(|host| LOOPBACK_HOSTS.contains(&host));
             let origin = url.origin().ascii_serialization();
-            if loopback || app_origins.contains(&origin) {
+            if BOOT_ORIGINS.contains(&origin.as_str()) || app_origins.contains(&origin) {
                 Destination::InApp
             } else {
                 Destination::External
@@ -130,7 +129,8 @@ pub fn window_state(window: &Window) -> WindowState {
 
     let monitor = window.current_monitor().ok().flatten();
     let insets = match (current_frame(window), monitor) {
-        (Some(frame), Some(monitor)) => maximized_insets(frame, &to_display(&monitor, None)),
+        (Some(frame), Some(monitor)) => maximized_insets(frame, &to_display(&monitor, None))
+            .to_logical(window.scale_factor().unwrap_or(1.0)),
         _ => Insets::default(),
     };
 
@@ -201,14 +201,21 @@ impl FrameTracker {
 pub struct MainWindow {
     pub url: WebviewUrl,
     pub init_script: String,
-    pub app_origins: Vec<String>,
     pub placement: Placement,
 }
 
+/// Read on every navigation, so a backend restart or switch moves the trusted origin with it.
+fn live_destination(app: &AppHandle, url: &Url) -> Destination {
+    let origins = app
+        .try_state::<Shell>()
+        .map(|shell| shell.app_origins())
+        .unwrap_or_default();
+
+    classify(url, &origins)
+}
+
 pub fn create_main(app: &AppHandle, spec: MainWindow) -> tauri::Result<WebviewWindow> {
-    let origins = Arc::new(spec.app_origins);
-    let (nav_app, nav_origins) = (app.clone(), Arc::clone(&origins));
-    let (popup_app, popup_origins) = (app.clone(), origins);
+    let (nav_app, popup_app) = (app.clone(), app.clone());
     let builder = WebviewWindowBuilder::new(app, MAIN_LABEL, spec.url)
         .title("Scuttle")
         .inner_size(1280.0, 820.0)
@@ -216,7 +223,7 @@ pub fn create_main(app: &AppHandle, spec: MainWindow) -> tauri::Result<WebviewWi
         .visible(false)
         .background_color(BACKGROUND)
         .initialization_script(spec.init_script)
-        .on_navigation(move |url| match classify(url, &nav_origins) {
+        .on_navigation(move |url| match live_destination(&nav_app, url) {
             Destination::InApp => true,
             Destination::External => {
                 let _ = open_in_browser(&nav_app, url.as_str());
@@ -225,7 +232,7 @@ pub fn create_main(app: &AppHandle, spec: MainWindow) -> tauri::Result<WebviewWi
             Destination::Blocked => false,
         })
         .on_new_window(move |url, _features| {
-            match classify(&url, &popup_origins) {
+            match live_destination(&popup_app, &url) {
                 Destination::InApp => {
                     let _ = popup_app.emit(NAVIGATE_EVENT, router_href(&url));
                 }
@@ -285,15 +292,32 @@ mod tests {
     }
 
     #[test]
-    fn keeps_loopback_and_boot_pages_in_the_window() {
+    fn keeps_the_boot_page_and_the_live_server_in_the_window() {
+        let origins = ["http://127.0.0.1:4312".to_owned()];
         for url in [
-            "http://127.0.0.1:4312/threads",
-            "http://localhost:5173/",
+            "http://127.0.0.1:4312/settings",
             "http://tauri.localhost/index.html",
             "tauri://localhost/index.html",
             "about:blank",
         ] {
-            assert_eq!(classify(&parse(url), &[]), Destination::InApp, "{url}");
+            assert_eq!(classify(&parse(url), &origins), Destination::InApp, "{url}");
+        }
+    }
+
+    #[test]
+    fn sends_other_loopback_servers_to_the_browser() {
+        let origins = ["http://127.0.0.1:4312".to_owned()];
+        for url in [
+            "http://localhost:3000/",
+            "http://127.0.0.1:3000/",
+            "http://localhost:4312/",
+            "http://[::1]:4312/",
+        ] {
+            assert_eq!(
+                classify(&parse(url), &origins),
+                Destination::External,
+                "{url}"
+            );
         }
     }
 
@@ -304,10 +328,6 @@ mod tests {
             Destination::External
         );
         assert_eq!(classify(&parse("mailto:a@b.c"), &[]), Destination::External);
-        assert_eq!(
-            classify(&parse("http://127.0.0.2/"), &[]),
-            Destination::External
-        );
     }
 
     #[test]

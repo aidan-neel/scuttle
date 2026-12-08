@@ -65,6 +65,21 @@ pub struct Insets {
     pub left: u32,
 }
 
+impl Insets {
+    /// The page lays out in CSS pixels, so physical overlap is divided by the DPI scale.
+    pub fn to_logical(self, scale: f64) -> Self {
+        let scale = scale.max(1.0);
+        let convert = |px: u32| to_u32(f64::from(px) / scale);
+
+        Self {
+            top: convert(self.top),
+            right: convert(self.right),
+            bottom: convert(self.bottom),
+            left: convert(self.left),
+        }
+    }
+}
+
 #[derive(Debug, Deserialize, Serialize)]
 struct SavedFrame {
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -447,5 +462,24 @@ mod tests {
             }
         );
         assert_eq!(fitted, Insets::default());
+    }
+
+    #[test]
+    fn converts_physical_insets_to_css_pixels_at_150_percent() {
+        let physical = Insets {
+            top: 0,
+            right: 3,
+            bottom: 72,
+            left: 12,
+        };
+        let logical = Insets {
+            top: 0,
+            right: 2,
+            bottom: 48,
+            left: 8,
+        };
+
+        assert_eq!(physical.to_logical(1.5), logical);
+        assert_eq!(physical.to_logical(0.5), physical);
     }
 }

@@ -7,11 +7,13 @@ use serde_json::json;
 use tauri::{App, AppHandle, Emitter, Manager, RunEvent, WebviewUrl, Window, WindowEvent};
 
 use crate::bridge::{self, BEFORE_QUIT_EVENT, DesktopInfo, Platform, RUNTIME_STATE_EVENT};
+use crate::ipc_scope::{IpcGrants, origin_of};
 use crate::launcher::ShellLauncher;
 use crate::log::{DesktopLog, RotatingLog, SERVER_LOG_MAX_BYTES};
 use crate::paths::{self, Env};
 use crate::runtime::{RuntimeController, RuntimeEvent, Sink};
 use crate::runtime_pref::{ModeInputs, RuntimeState, read_preference};
+use crate::server::MAX_STOP;
 use crate::update_state::UpdateState;
 use crate::update_track::{read_track, sanitize_repo};
 use crate::updater::UpdateController;
@@ -19,7 +21,11 @@ use crate::voice::Voice;
 use crate::window::{self, FrameTracker, MAIN_LABEL, MainWindow};
 use crate::window_frame::read_placement;
 
-const SHUTDOWN_BUDGET: Duration = Duration::from_secs(8);
+const SHUTDOWN_BUDGET: Duration = Duration::from_secs(12);
+const _: () = assert!(
+    SHUTDOWN_BUDGET.as_millis() > MAX_STOP.as_millis(),
+    "quit must outlast the slowest server stop, WSL signals included"
+);
 
 /// Where the UI comes from: a fixed URL (dev server or `SCUTTLE_SERVER_URL`) or a managed backend.
 pub enum Backend {
@@ -35,6 +41,7 @@ pub struct Shell {
     pub updater: Arc<UpdateController>,
     pub voice: Arc<Voice>,
     pub frames: Arc<FrameTracker>,
+    dev_origin: Option<String>,
     quitting: AtomicBool,
     cleaned_up: AtomicBool,
 }
@@ -45,6 +52,14 @@ impl Shell {
             Backend::Fixed(url) => url.clone(),
             Backend::Managed(runtime) => runtime.server_url(),
         }
+    }
+
+    /// The origins the main window may show: the live server, plus the Vite dev server in dev.
+    pub fn app_origins(&self) -> Vec<String> {
+        origin_of(&self.server_url())
+            .into_iter()
+            .chain(self.dev_origin.clone())
+            .collect()
     }
 
     pub fn desktop_info(&self) -> DesktopInfo {
@@ -92,14 +107,19 @@ impl Shell {
     }
 }
 
-fn runtime_sink(app: &AppHandle, log: &DesktopLog) -> Sink {
+fn runtime_sink(app: &AppHandle, log: &DesktopLog, grants: Arc<IpcGrants>) -> Sink {
     let (app, log) = (app.clone(), log.clone());
 
     Arc::new(move |event| match event {
         RuntimeEvent::State(state) => {
             let _ = app.emit(RUNTIME_STATE_EVENT, state);
         }
-        RuntimeEvent::Navigate(url) => window::navigate_main(&app, &url),
+        RuntimeEvent::Navigate(url) => {
+            if let Err(error) = grants.allow(&app, &url) {
+                log.error("ipc-grant-failed", &json!({ "error": error }));
+            }
+            window::navigate_main(&app, &url);
+        }
         RuntimeEvent::Log(level, event, detail) => log.log(level, event, &detail),
     })
 }
@@ -110,22 +130,19 @@ fn managed_runtime(
     data_dir: &Path,
     log: &DesktopLog,
     http: &reqwest::Client,
+    grants: Arc<IpcGrants>,
 ) -> Arc<RuntimeController> {
     let roots = paths::resource_roots(app.path().resource_dir().ok());
     let exe_dir = std::env::current_exe()
         .ok()
         .and_then(|exe| exe.parent().map(PathBuf::from));
     let launcher = ShellLauncher {
-        resources: paths::resolve_resources(&roots, exe_dir.as_deref()),
+        resources: paths::resolve_resources(&roots, exe_dir.as_deref(), cfg!(debug_assertions)),
         server_log: RotatingLog::new(&data_dir.join("logs"), "server.log", SERVER_LOG_MAX_BYTES),
         http: http.clone(),
         db_path: paths::db_path(data_dir, env.db_path.as_deref()),
         preferred_port: env.preferred_port(),
-        wsl_data_folder: if tauri::is_dev() {
-            "scuttle-dev"
-        } else {
-            "scuttle"
-        },
+        wsl_data_folder: wsl_data_folder(&app.config().identifier),
         forwarded_env: env.forwarded.clone(),
     };
     let inputs = ModeInputs {
@@ -138,7 +155,7 @@ fn managed_runtime(
 
     RuntimeController::new(
         Box::new(launcher),
-        runtime_sink(app, log),
+        runtime_sink(app, log, grants),
         data_dir.to_path_buf(),
         inputs,
         http.clone(),
@@ -155,10 +172,13 @@ fn fixed_url(app: &AppHandle, env: &Env) -> Option<String> {
         .flatten()
 }
 
-fn origin_of(url: &str) -> Option<String> {
-    tauri::Url::parse(url)
-        .ok()
-        .map(|url| url.origin().ascii_serialization())
+/// `Scuttle Dev` installs (`dev.scuttle.app.dev`) keep their WSL state apart from stable's.
+fn wsl_data_folder(identifier: &str) -> &'static str {
+    if identifier.rsplit('.').next() == Some("dev") {
+        "scuttle-dev"
+    } else {
+        "scuttle"
+    }
 }
 
 pub fn setup(app: &mut App) -> Result<(), Box<dyn std::error::Error>> {
@@ -179,21 +199,24 @@ pub fn setup(app: &mut App) -> Result<(), Box<dyn std::error::Error>> {
     );
 
     let http = reqwest::Client::builder().build()?;
+    let grants = Arc::new(IpcGrants::default());
     let backend = if let Some(url) = fixed_url(&handle, &env) {
+        grants.allow(&handle, &url)?;
         Backend::Fixed(url)
     } else {
-        let runtime = managed_runtime(&handle, &env, &data_dir, &log, &http);
+        let runtime = managed_runtime(&handle, &env, &data_dir, &log, &http, grants);
         let starting = Arc::clone(&runtime);
         tauri::async_runtime::spawn(async move { starting.start(false).await });
         Backend::Managed(runtime)
     };
-    let (window_url, app_origins) = match &backend {
-        Backend::Fixed(url) => (
-            WebviewUrl::External(url.parse()?),
-            origin_of(url).into_iter().collect(),
-        ),
-        Backend::Managed(_) => (WebviewUrl::App("index.html".into()), Vec::new()),
+    let window_url = match &backend {
+        Backend::Fixed(url) => WebviewUrl::External(url.parse()?),
+        Backend::Managed(_) => WebviewUrl::App("index.html".into()),
     };
+    let dev_origin = tauri::is_dev()
+        .then(|| app.config().build.dev_url.as_ref())
+        .flatten()
+        .and_then(|url| origin_of(url.as_str()));
 
     let track = read_track(&data_dir, &package_version);
     let updater = UpdateController::new(
@@ -217,6 +240,7 @@ pub fn setup(app: &mut App) -> Result<(), Box<dyn std::error::Error>> {
         updater: Arc::clone(&updater),
         voice: Arc::new(Voice::default()),
         frames: FrameTracker::new(data_dir, placement),
+        dev_origin,
         quitting: AtomicBool::new(false),
         cleaned_up: AtomicBool::new(false),
     };
@@ -230,11 +254,12 @@ pub fn setup(app: &mut App) -> Result<(), Box<dyn std::error::Error>> {
         MainWindow {
             url: window_url,
             init_script,
-            app_origins,
             placement,
         },
     )?;
-    updater.spawn_background_checks();
+    if !tauri::is_dev() {
+        updater.spawn_background_checks();
+    }
 
     Ok(())
 }
@@ -271,5 +296,16 @@ pub fn on_run_event(app: &AppHandle, event: RunEvent) {
     if !shell.cleaned_up.load(Ordering::SeqCst) {
         api.prevent_exit();
         shell.quit(app);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn keeps_scuttle_dev_wsl_state_apart_from_stable() {
+        assert_eq!(wsl_data_folder("dev.scuttle.app.dev"), "scuttle-dev");
+        assert_eq!(wsl_data_folder("dev.scuttle.app"), "scuttle");
     }
 }

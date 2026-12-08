@@ -11,14 +11,20 @@ use tokio::sync::{oneshot, watch};
 use tokio::task::JoinHandle;
 use tokio::time::{Instant, sleep, sleep_until, timeout};
 
-use crate::log::RotatingLog;
-use crate::wsl::{self, StopSignal};
+use crate::log::{RotatingLog, redact_secrets};
+use crate::wsl::{self, SIGNAL_TIMEOUT, StopSignal};
 
 const READY_PREFIX: &str = "SCUTTLE_SERVER_READY ";
 const PID_PREFIX: &str = "SCUTTLE_SERVER_PID ";
 pub const START_TIMEOUT: Duration = Duration::from_secs(20);
 const GRACEFUL_STOP: Duration = Duration::from_secs(4);
 const SIGNAL_GRACE: Duration = Duration::from_secs(2);
+/// The longest [`ServerHandle::stop`] can take: stdin EOF, then TERM and KILL inside WSL.
+pub const MAX_STOP: Duration = GRACEFUL_STOP
+    .saturating_add(SIGNAL_TIMEOUT)
+    .saturating_add(SIGNAL_GRACE)
+    .saturating_add(SIGNAL_TIMEOUT)
+    .saturating_add(SIGNAL_GRACE);
 const STARTUP_PROBE_TIMEOUT: Duration = Duration::from_millis(1_500);
 const STARTUP_PROBE_INTERVAL: Duration = Duration::from_millis(100);
 const STDERR_DRAIN: Duration = Duration::from_millis(250);
@@ -49,33 +55,6 @@ pub struct ServerSpec {
     pub log: RotatingLog,
     pub wsl_distro: Option<String>,
     pub start_timeout: Duration,
-}
-
-pub struct LocalEnv {
-    pub db_path: PathBuf,
-    pub preferred_port: u16,
-    pub web_dist: Option<PathBuf>,
-    pub astack: Option<PathBuf>,
-}
-
-/// The server reads these on boot. `SCUTTLE_EXIT_ON_STDIN_EOF` ties its life to our stdin pipe.
-pub fn local_env(env: &LocalEnv) -> Vec<(String, String)> {
-    let mut vars = vec![
-        ("SCUTTLE_HOST", "127.0.0.1".to_owned()),
-        ("SCUTTLE_PORT", env.preferred_port.to_string()),
-        ("SCUTTLE_PORT_FALLBACK", "1".to_owned()),
-        ("SCUTTLE_DB_PATH", env.db_path.display().to_string()),
-        ("SCUTTLE_SEED_CWD_PROJECT", "0".to_owned()),
-        ("SCUTTLE_EXIT_ON_STDIN_EOF", "1".to_owned()),
-    ];
-    if let Some(dir) = &env.web_dist {
-        vars.push(("SCUTTLE_WEB_DIST_DIR", dir.display().to_string()));
-    }
-    if let Some(dir) = &env.astack {
-        vars.push(("SCUTTLE_ASTACK_DIR", dir.display().to_string()));
-    }
-
-    vars.into_iter().map(|(k, v)| (k.to_owned(), v)).collect()
 }
 
 pub async fn is_healthy(client: &reqwest::Client, url: &str, limit: Duration) -> bool {
@@ -279,7 +258,7 @@ async fn read_stdout(
     let mut lines = BufReader::new(stdout).lines();
     let mut ready_tx = Some(ready_tx);
     while let Ok(Some(line)) = lines.next_line().await {
-        log.append(format!("{line}\n").as_bytes());
+        log.append(format!("{}\n", redact_secrets(&line)).as_bytes());
         if ready_tx.is_none() {
             continue;
         }
@@ -299,6 +278,7 @@ async fn read_stdout(
 async fn read_stderr(stderr: impl AsyncRead + Unpin, log: RotatingLog, tail: Arc<Mutex<String>>) {
     let mut lines = BufReader::new(stderr).lines();
     while let Ok(Some(line)) = lines.next_line().await {
+        let line = redact_secrets(&line);
         log.append(format!("{line}\n").as_bytes());
         let Ok(mut tail) = tail.lock() else {
             continue;
@@ -387,24 +367,6 @@ mod tests {
         assert_eq!(parse_pid_line("SCUTTLE_SERVER_PID x"), None);
     }
 
-    #[test]
-    fn builds_the_local_server_environment() {
-        let env = local_env(&LocalEnv {
-            db_path: PathBuf::from("/data/state.sqlite"),
-            preferred_port: 4312,
-            web_dist: Some(PathBuf::from("/res/web")),
-            astack: None,
-        });
-        let get = |key: &str| env.iter().find(|(k, _)| k == key).map(|(_, v)| v.as_str());
-
-        assert_eq!(get("SCUTTLE_HOST"), Some("127.0.0.1"));
-        assert_eq!(get("SCUTTLE_PORT"), Some("4312"));
-        assert_eq!(get("SCUTTLE_EXIT_ON_STDIN_EOF"), Some("1"));
-        assert_eq!(get("SCUTTLE_DB_PATH"), Some("/data/state.sqlite"));
-        assert_eq!(get("SCUTTLE_WEB_DIST_DIR"), Some("/res/web"));
-        assert_eq!(get("SCUTTLE_ASTACK_DIR"), None);
-    }
-
     #[cfg(unix)]
     #[tokio::test]
     async fn starts_on_the_ready_line_and_exits_when_stdin_closes() -> Result<(), String> {
@@ -475,5 +437,37 @@ mod tests {
 
         assert!(error.contains("boom"), "{error}");
         assert!(error.contains("(3)"), "{error}");
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn redacts_secrets_from_the_server_log_and_the_startup_error() {
+        let dir = scratch_dir("server-redact");
+        let spec = ServerSpec {
+            label: "test server".into(),
+            program: PathBuf::from("sh"),
+            args: vec![
+                "-c".into(),
+                "echo 'api_key=sk-live-abcdef123456 Authorization: Bearer abc.def' >&2; exit 1"
+                    .into(),
+            ],
+            env: Vec::new(),
+            log: RotatingLog::new(&dir, "server.log", 4096),
+            wsl_distro: None,
+            start_timeout: Duration::from_secs(5),
+        };
+
+        let error = spawn(spec, &crate::test_support::http_client())
+            .await
+            .err()
+            .unwrap_or_default();
+        let log = std::fs::read_to_string(dir.join("server.log")).unwrap_or_default();
+
+        for text in [&error, &log] {
+            assert!(text.contains("api_key=[redacted]"), "{text}");
+            assert!(!text.contains("abcdef123456"), "{text}");
+            assert!(!text.contains("abc.def"), "{text}");
+        }
+        let _ = std::fs::remove_dir_all(dir);
     }
 }

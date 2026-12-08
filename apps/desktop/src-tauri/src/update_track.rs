@@ -76,6 +76,8 @@ pub fn sanitize_repo(raw: Option<&str>) -> String {
 #[derive(Debug, Deserialize)]
 pub struct GithubRelease {
     #[serde(default)]
+    pub tag_name: String,
+    #[serde(default)]
     pub draft: bool,
     #[serde(default)]
     pub html_url: String,
@@ -95,35 +97,31 @@ pub struct Manifest {
     pub release_url: Option<String>,
 }
 
-/// The beta track follows the newest published release, prerelease or not, that ships a
-/// `latest.json`. GitHub lists releases newest first.
+/// The beta track follows the highest-versioned published release, prerelease or not, that
+/// ships a `latest.json`. Version order, not publish order, so a hotfix on an older line never
+/// takes over the feed.
 pub fn pick_beta_manifest(releases: &[GithubRelease]) -> Option<Manifest> {
     releases
         .iter()
         .filter(|release| !release.draft)
-        .find_map(|release| {
+        .filter_map(|release| {
+            let version = Version::parse(release.tag_name.trim_start_matches('v')).ok()?;
             let asset = release.assets.iter().find(|a| a.name == MANIFEST_NAME)?;
             let release_url = (!release.html_url.is_empty()).then(|| release.html_url.clone());
-            Some(Manifest {
+            let manifest = Manifest {
                 url: asset.browser_download_url.clone(),
                 release_url,
-            })
+            };
+            Some((version, manifest))
         })
+        .max_by(|(a, _), (b, _)| a.cmp(b))
+        .map(|(_, manifest)| manifest)
 }
 
-/// Within one track only newer versions install. Switching tracks moves to the other track's
-/// latest release whenever it differs, which can mean going back from a prerelease to stable.
-pub fn should_install(current: &Version, remote: &Version, selected: Track) -> bool {
-    let current_track = if current.pre.is_empty() {
-        Track::Stable
-    } else {
-        Track::Beta
-    };
-    if current_track == selected {
-        remote > current
-    } else {
-        remote != current
-    }
+/// Only newer versions install, on either track. A newer build may have migrated the database
+/// past what an older one reads, so moving from beta to stable waits for a newer stable.
+pub fn should_install(current: &Version, remote: &Version) -> bool {
+    remote > current
 }
 
 #[cfg(test)]
@@ -137,6 +135,7 @@ mod tests {
 
     fn release(draft: bool, url: &str, assets: &[&str]) -> GithubRelease {
         GithubRelease {
+            tag_name: url.rsplit('/').next().unwrap_or_default().into(),
             draft,
             html_url: url.into(),
             assets: assets
@@ -162,12 +161,14 @@ mod tests {
     }
 
     #[test]
-    fn picks_the_newest_non_draft_release_with_a_manifest() {
+    fn picks_the_highest_versioned_non_draft_release_with_a_manifest() {
         let releases = [
-            release(true, "r/draft", &["latest.json"]),
+            release(true, "r/v0.9.0", &["latest.json"]),
+            release(false, "r/v0.5.2", &["latest.json"]),
             release(false, "r/v0.7.0-beta.1", &["Scuttle.dmg"]),
             release(false, "r/v0.6.0-beta.3", &["latest.json", "Scuttle.dmg"]),
-            release(false, "r/v0.5.1", &["latest.json"]),
+            release(false, "r/nightly", &["latest.json"]),
+            release(false, "r/v0.6.0-beta.2", &["latest.json"]),
         ];
 
         assert_eq!(
@@ -181,56 +182,27 @@ mod tests {
     }
 
     #[test]
-    fn installs_only_newer_versions_within_a_track() {
-        assert!(should_install(
-            &version("0.5.1"),
-            &version("0.5.2"),
-            Track::Stable
-        ));
-        assert!(!should_install(
-            &version("0.5.1"),
-            &version("0.5.1"),
-            Track::Stable
-        ));
-        assert!(!should_install(
-            &version("0.5.1"),
-            &version("0.5.0"),
-            Track::Stable
-        ));
-        assert!(should_install(
-            &version("0.6.0-beta.1"),
-            &version("0.6.0-beta.2"),
-            Track::Beta
-        ));
-        assert!(!should_install(
-            &version("0.6.0-beta.2"),
-            &version("0.6.0-beta.1"),
-            Track::Beta
-        ));
+    fn installs_only_newer_versions() {
+        let cases = [
+            ("0.5.1", "0.5.2", true),
+            ("0.5.1", "0.5.1", false),
+            ("0.5.1", "0.5.0", false),
+            ("0.6.0-beta.1", "0.6.0-beta.2", true),
+            ("0.6.0-beta.2", "0.6.0-beta.1", false),
+            ("0.5.1-dev", "0.5.1", true),
+            ("0.5.1", "0.6.0-beta.1", true),
+            ("0.6.0-beta.2", "0.6.0", true),
+        ];
+
+        for (current, remote, expected) in cases {
+            let installs = should_install(&version(current), &version(remote));
+            assert_eq!(installs, expected, "{current} -> {remote}");
+        }
     }
 
     #[test]
-    fn switching_tracks_moves_to_any_different_release() {
-        assert!(should_install(
-            &version("0.6.0-beta.2"),
-            &version("0.5.1"),
-            Track::Stable
-        ));
-        assert!(should_install(
-            &version("0.5.1-dev"),
-            &version("0.5.1"),
-            Track::Stable
-        ));
-        assert!(should_install(
-            &version("0.5.1"),
-            &version("0.6.0-beta.1"),
-            Track::Beta
-        ));
-        assert!(!should_install(
-            &version("0.5.1"),
-            &version("0.5.1"),
-            Track::Beta
-        ));
+    fn never_downgrades_a_beta_build_when_switching_to_stable() {
+        assert!(!should_install(&version("0.6.0-beta.2"), &version("0.5.1")));
     }
 
     #[test]

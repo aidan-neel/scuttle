@@ -65,28 +65,45 @@ pub fn db_path(data_dir: &Path, explicit: Option<&Path>) -> PathBuf {
 }
 
 /// The files `tauri.bundle.conf.json` ships beside the app: a Bun sidecar and the server bundle.
+/// `bun` holds the reason a release build cannot run the server when the sidecar is missing.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Resources {
-    pub bun: PathBuf,
+    pub bun: Result<PathBuf, String>,
     pub server_script: Option<PathBuf>,
     pub web_dist: Option<PathBuf>,
     pub astack: Option<PathBuf>,
 }
 
-pub fn resolve_resources(roots: &[PathBuf], exe_dir: Option<&Path>) -> Resources {
+/// Only debug builds fall back to `bun` on `PATH`; a release must run its own sidecar.
+pub fn resolve_resources(
+    roots: &[PathBuf],
+    exe_dir: Option<&Path>,
+    allow_path_bun: bool,
+) -> Resources {
     let find = |relative: &str, sentinel: &str| {
         roots
             .iter()
             .map(|root| root.join(relative))
             .find(|dir| dir.join(sentinel).exists())
     };
-    let sidecar =
-        exe_dir.map(|dir| dir.join(format!("scuttle-bun{}", std::env::consts::EXE_SUFFIX)));
+    let sidecar_name = format!("scuttle-bun{}", std::env::consts::EXE_SUFFIX);
+    let sidecar = exe_dir.map_or_else(
+        || PathBuf::from(&sidecar_name),
+        |dir| dir.join(&sidecar_name),
+    );
+    let bun = if sidecar.is_file() {
+        Ok(sidecar)
+    } else if allow_path_bun {
+        Ok(PathBuf::from("bun"))
+    } else {
+        Err(format!(
+            "The bundled Bun runtime ({}) is missing. Reinstall Scuttle to restore it.",
+            sidecar.display()
+        ))
+    };
 
     Resources {
-        bun: sidecar
-            .filter(|path| path.is_file())
-            .unwrap_or_else(|| PathBuf::from("bun")),
+        bun,
         server_script: find("server", "server.mjs").map(|dir| dir.join("server.mjs")),
         web_dist: find("web", "index.html"),
         astack: find("astack", "skills"),
@@ -142,19 +159,39 @@ mod tests {
     }
 
     #[test]
-    fn finds_bundled_resources_and_falls_back_to_bun_on_path() -> std::io::Result<()> {
+    fn finds_bundled_resources_and_falls_back_to_bun_on_path_in_debug() -> std::io::Result<()> {
         let root = scratch_dir("resources");
         fs::create_dir_all(root.join("server"))?;
         fs::create_dir_all(root.join("astack/skills"))?;
         fs::write(root.join("server/server.mjs"), b"")?;
 
-        let found = resolve_resources(&[PathBuf::from("/missing"), root.clone()], None);
+        let found = resolve_resources(&[PathBuf::from("/missing"), root.clone()], None, true);
 
         assert_eq!(found.server_script, Some(root.join("server/server.mjs")));
         assert_eq!(found.astack, Some(root.join("astack")));
         assert_eq!(found.web_dist, None);
-        assert_eq!(found.bun, PathBuf::from("bun"));
+        assert_eq!(found.bun, Ok(PathBuf::from("bun")));
         let _ = fs::remove_dir_all(root);
+        Ok(())
+    }
+
+    #[test]
+    fn names_the_missing_sidecar_instead_of_using_bun_on_path_in_release() -> std::io::Result<()> {
+        let exe_dir = scratch_dir("sidecar");
+        fs::create_dir_all(&exe_dir)?;
+        let sidecar = exe_dir.join(format!("scuttle-bun{}", std::env::consts::EXE_SUFFIX));
+
+        let missing = resolve_resources(&[], Some(&exe_dir), false).bun;
+        fs::write(&sidecar, b"")?;
+        let found = resolve_resources(&[], Some(&exe_dir), false).bun;
+
+        let message = missing.err().unwrap_or_default();
+        assert!(
+            message.contains(&sidecar.display().to_string()),
+            "{message}"
+        );
+        assert_eq!(found, Ok(sidecar));
+        let _ = fs::remove_dir_all(exe_dir);
         Ok(())
     }
 }

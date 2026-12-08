@@ -1,6 +1,7 @@
 mod bridge;
 mod commands;
 mod file_save;
+mod ipc_scope;
 mod launcher;
 mod log;
 #[cfg(target_os = "macos")]

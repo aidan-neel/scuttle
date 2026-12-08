@@ -221,6 +221,21 @@ describe("UpdatesSection", () => {
     }
   });
 
+  test("keep the release track switchable once an update is downloaded", async () => {
+    hostState = desktopState({ status: "ready", latestVersion: "0.4.2", progress: 100 });
+    const view = await renderSection(true, trackBridge);
+    try {
+      expect(view.radio("Beta")?.hasAttribute("data-disabled")).toBe(false);
+
+      await act(async () => view.radio("Beta")?.click());
+      await act(async () => Bun.sleep(0));
+
+      expect(calls).toEqual(["track:beta"]);
+    } finally {
+      await view.unmount();
+    }
+  });
+
   test("hide the release track when the host cannot switch it", async () => {
     hostState = desktopState({ status: "up-to-date" });
     const view = await renderSection(true);

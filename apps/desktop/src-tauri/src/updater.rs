@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use semver::Version;
 use serde_json::json;
-use tauri::{AppHandle, Emitter, Url};
+use tauri::{AppHandle, Emitter, Manager, Url};
 use tauri_plugin_updater::{Update, UpdaterExt};
 use time::OffsetDateTime;
 use time::format_description::well_known::Rfc3339;
@@ -16,6 +16,7 @@ use crate::update_track::{
     GithubRelease, Manifest, Track, pick_beta_manifest, release_page_url, releases_api_url,
     should_install, stable_manifest_url, write_track,
 };
+use crate::window::MAIN_LABEL;
 
 pub const EVENT: &str = "scuttle://update-state";
 const FIRST_CHECK_DELAY: Duration = Duration::from_secs(4);
@@ -97,11 +98,22 @@ impl UpdateController {
         });
     }
 
-    /// A background check keeps quiet on failure; a check the user asked for reports it.
+    /// A background check yields to any running operation and keeps quiet on failure; a check
+    /// the user asked for waits its turn and reports failures.
     pub async fn check(&self, background: bool) -> UpdateState {
-        let Ok(_busy) = self.busy.try_lock() else {
-            return self.state();
+        let _busy = if background {
+            let Ok(busy) = self.busy.try_lock() else {
+                return self.state();
+            };
+            busy
+        } else {
+            self.busy.lock().await
         };
+
+        self.check_locked(background).await
+    }
+
+    async fn check_locked(&self, background: bool) -> UpdateState {
         let before = self.state();
         if before.is_busy() {
             return before;
@@ -110,15 +122,36 @@ impl UpdateController {
             self.set(before.checking());
         }
 
-        match self.fetch(before.channel).await {
+        let track = before.channel;
+        let result = self.fetch(track).await;
+        if self.state().channel != track {
+            return self.state();
+        }
+
+        match result {
             Ok(Some((update, release))) => {
-                *self.pending.lock().await = Some(Pending {
-                    update,
-                    bytes: None,
+                let mut pending = self.pending.lock().await;
+                let downloaded = pending.as_ref().is_some_and(|kept| {
+                    kept.bytes.is_some() && kept.update.version == update.version
                 });
-                self.set(self.state().available(release, now()))
+                if !downloaded {
+                    *pending = Some(Pending {
+                        update,
+                        bytes: None,
+                    });
+                }
+                drop(pending);
+                let available = self.state().available(release, now());
+                self.set(if downloaded {
+                    available.ready()
+                } else {
+                    available
+                })
             }
-            Ok(None) => self.set(self.state().up_to_date(now())),
+            Ok(None) => {
+                *self.pending.lock().await = None;
+                self.set(self.state().up_to_date(now()))
+            }
             Err(message) if background => {
                 self.log
                     .warn("update-check-failed", &json!({ "error": message }));
@@ -173,8 +206,8 @@ impl UpdateController {
             .endpoints(vec![endpoint])
             .map_err(|e| e.to_string())?
             .timeout(CHECK_TIMEOUT)
-            .version_comparator(move |current: Version, remote| {
-                should_install(&current, &remote.version, track)
+            .version_comparator(|current: Version, remote| {
+                should_install(&current, &remote.version)
             })
             .build()
             .map_err(|e| e.to_string())?;
@@ -193,9 +226,7 @@ impl UpdateController {
     }
 
     pub async fn download(&self) -> Result<UpdateState, String> {
-        let Ok(_busy) = self.busy.try_lock() else {
-            return Ok(self.state());
-        };
+        let _busy = self.busy.lock().await;
         let mut pending = self.pending.lock().await;
         let Some(pending) = pending.as_mut() else {
             return Err("No update is ready to download. Check for updates first.".into());
@@ -235,11 +266,9 @@ impl UpdateController {
     }
 
     /// Stops the backend, installs the verified bytes, and restarts. On Windows the installer
-    /// exits the app itself.
+    /// exits the app itself. A failed install keeps the bytes so the user can retry.
     pub async fn apply(&self) -> Result<(), String> {
-        let Ok(_busy) = self.busy.try_lock() else {
-            return Err("An update operation is already running.".into());
-        };
+        let _busy = self.busy.lock().await;
         let Some(Pending {
             update,
             bytes: Some(bytes),
@@ -256,22 +285,34 @@ impl UpdateController {
         }
         if let Err(error) = update.install(&bytes) {
             let message = format!("The update could not be installed: {error}");
-            self.set(self.state().failed(message.clone()));
+            self.log
+                .error("update-install-failed", &json!({ "error": message }));
+            if let Some(window) = self.app.get_webview_window(MAIN_LABEL) {
+                let _ = window.show();
+                let _ = window.set_focus();
+            }
+            *self.pending.lock().await = Some(Pending {
+                update,
+                bytes: Some(bytes),
+            });
             if let Some(runtime) = &self.runtime {
                 runtime.start(true).await;
             }
+            self.set(self.state().failed(message.clone()));
             return Err(message);
         }
 
         self.app.restart()
     }
 
+    /// A downloaded but uninstalled update is dropped; the new track is checked right away.
     pub async fn set_track(&self, track: Track) -> Result<UpdateState, String> {
+        let _busy = self.busy.lock().await;
         let current = self.state();
         if current.channel == track {
             return Ok(current);
         }
-        if current.is_busy() {
+        if current.is_transferring() {
             return Err("Wait for the current update to finish before switching tracks.".into());
         }
 
@@ -280,6 +321,6 @@ impl UpdateController {
         *self.pending.lock().await = None;
         self.set(current.on_track(track));
 
-        Ok(self.check(false).await)
+        Ok(self.check_locked(false).await)
     }
 }

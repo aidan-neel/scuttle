@@ -6,6 +6,8 @@ const overlay: unknown = await read("../src-tauri/tauri.bundle.conf.json").json(
 const packageJson: unknown = await read("../package.json").json();
 const cargoToml = await read("../src-tauri/Cargo.toml").text();
 const bootHtml = await read("../boot/index.html").text();
+const capability: unknown = await read("../src-tauri/capabilities/default.json").json();
+const nsisHooks = await read("../src-tauri/nsis-hooks.nsh").text();
 
 const field = (value: unknown, ...path: string[]): unknown =>
   path.reduce<unknown>(
@@ -43,5 +45,16 @@ describe("tauri config", () => {
 
   it("keeps the boot screen under 3 KB", () => {
     expect(new TextEncoder().encode(bootHtml).byteLength).toBeLessThan(3 * 1024);
+  });
+
+  it("grants the bridge to no remote origin statically", () => {
+    expect(field(capability, "local")).toBe(true);
+    expect(field(capability, "remote")).toBeUndefined();
+  });
+
+  it("stops a lingering Bun sidecar before NSIS overwrites it", () => {
+    expect(field(config, "bundle", "windows", "nsis", "installerHooks")).toBe("nsis-hooks.nsh");
+    expect(nsisHooks).toContain("!macro NSIS_HOOK_PREINSTALL");
+    expect(nsisHooks).toContain("taskkill /F /IM scuttle-bun.exe");
   });
 });

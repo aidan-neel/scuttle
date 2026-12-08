@@ -174,12 +174,17 @@ pub fn log_entry(ts: &str, level: Level, event: &str, detail: &Value) -> String 
     format!("{entry}\n")
 }
 
-pub fn redact_text(text: &str) -> String {
-    let redacted = SECRET_VALUES
+/// Masks tokens, credentials, and secret assignments in free text such as server output.
+pub fn redact_secrets(text: &str) -> String {
+    SECRET_VALUES
         .iter()
         .fold(text.to_owned(), |current, (pattern, replacement)| {
             pattern.replace_all(&current, *replacement).into_owned()
-        });
+        })
+}
+
+pub fn redact_text(text: &str) -> String {
+    let redacted = redact_secrets(text);
     let total = redacted.chars().count();
     if total <= MAX_FIELD_CHARS {
         return redacted;
