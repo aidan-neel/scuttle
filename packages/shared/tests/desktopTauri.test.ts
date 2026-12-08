@@ -11,7 +11,11 @@ import {
   tauriBuildArgs,
   tauriSigningEnv,
 } from "../../../scripts/desktop-tauri.ts";
-import { nsisInstallArgs } from "../../../scripts/desktop-unpack.ts";
+import {
+  nsisInstallArgs,
+  nsisLaunchScript,
+  nsisUninstallArgs,
+} from "../../../scripts/desktop-unpack.ts";
 
 const RUSTC_VV = `rustc 1.94.1 (e408947bf 2026-03-25)
 binary: rustc
@@ -90,7 +94,7 @@ describe("selectReleaseArtifacts", () => {
       "Scuttle_0.6.0_amd64.AppImage.sig",
       "scuttle.AppDir",
     ],
-    deb: ["Scuttle_0.6.0_amd64.deb", "Scuttle_0.6.0_amd64"],
+    deb: ["Scuttle_0.6.0_amd64.deb", "Scuttle_0.6.0_amd64.deb.sig", "Scuttle_0.6.0_amd64"],
   };
   const listDir = (dir: string) => listing[dir] ?? [];
 
@@ -108,6 +112,7 @@ describe("selectReleaseArtifacts", () => {
       "appimage/Scuttle_0.6.0_amd64.AppImage",
       "appimage/Scuttle_0.6.0_amd64.AppImage.sig",
       "deb/Scuttle_0.6.0_amd64.deb",
+      "deb/Scuttle_0.6.0_amd64.deb.sig",
     ]);
   });
 });
@@ -126,10 +131,34 @@ describe("tauriBuildArgs", () => {
   });
 });
 
-describe("nsisInstallArgs", () => {
-  test("installs silently and puts /D= last", () => {
+describe("NSIS command line", () => {
+  const spaced = "C:\\Users\\me\\AppData\\Local\\Scuttle Dev";
+
+  const argumentList = (script: string) => /-ArgumentList '((?:[^']|'')*)' /.exec(script)?.[1];
+
+  test("installs silently with an unquoted /D= as the final argument", () => {
     expect(nsisInstallArgs(undefined)).toEqual(["/S"]);
-    expect(nsisInstallArgs("C:\\Users\\me\\Scuttle")).toEqual(["/S", "/D=C:\\Users\\me\\Scuttle"]);
+    expect(nsisInstallArgs(spaced)).toEqual(["/S", `/D=${spaced}`]);
+
+    const script = nsisLaunchScript("C:\\Temp\\Scuttle-setup.exe", nsisInstallArgs(spaced));
+    expect(argumentList(script)).toBe(`/S /D=${spaced}`);
+    expect(script).not.toContain('"');
+  });
+
+  test("waits for the uninstaller with an unquoted _?= as the final argument", () => {
+    expect(nsisUninstallArgs(undefined)).toEqual(["/S"]);
+
+    const script = nsisLaunchScript(`${spaced}\\uninstall.exe`, nsisUninstallArgs(spaced));
+    expect(argumentList(script)).toBe(`/S _?=${spaced}`);
+    expect(script).not.toContain('"');
+  });
+
+  test("escapes only single quotes for PowerShell and returns the installer's exit code", () => {
+    const dir = "C:\\Users\\O'Brien\\Scuttle Dev";
+    const script = nsisLaunchScript(`${dir}\\uninstall.exe`, nsisInstallArgs(dir));
+    expect(script).toContain("-FilePath 'C:\\Users\\O''Brien\\Scuttle Dev\\uninstall.exe'");
+    expect(argumentList(script)).toBe("/S /D=C:\\Users\\O''Brien\\Scuttle Dev");
+    expect(script).toContain("exit $process.ExitCode");
   });
 });
 

@@ -85,6 +85,18 @@ install_darwin_asset() {
   say "installed Scuttle into $target"
 }
 
+# AppImages mount themselves with FUSE 2, which Ubuntu 24.04 and later leave out.
+has_fuse2() {
+  if { ldconfig -p || /sbin/ldconfig -p; } 2>/dev/null | grep -q 'libfuse\.so\.2'; then
+    return 0
+  fi
+  for lib in /lib*/libfuse.so.2 /lib/*/libfuse.so.2 \
+    /usr/lib*/libfuse.so.2 /usr/lib/*/libfuse.so.2; do
+    [ ! -e "$lib" ] || return 0
+  done
+  return 1
+}
+
 # The in-app updater replaces the AppImage in place, so it lives in a folder the user owns.
 # ~/.local/bin/scuttle stays free for the scuttle CLI.
 install_linux_asset() {
@@ -107,6 +119,7 @@ Categories=Development;
 StartupWMClass=Scuttle
 ENTRY
   say "installed $app and added Scuttle to your app launcher"
+  has_fuse2 || say "note: libfuse.so.2 was not found, and the AppImage may not start without it. On Ubuntu 24.04+ run: sudo apt install libfuse2 (or install the .deb from ${REPO_URL}/releases/latest)"
 }
 
 install_windows_from_wsl() {

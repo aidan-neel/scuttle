@@ -139,7 +139,7 @@ jobs:
         shell: bash
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ github.event_name != 'pull_request' && secrets.TAURI_SIGNING_PRIVATE_KEY || '' }}
-          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ""
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ github.event_name != 'pull_request' && secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD || '' }}
         run: |
           if [ "${RELEASE}" = "true" ]; then
             bun run build:desktop -- --env=stable --updater-artifacts
@@ -205,6 +205,12 @@ jobs:
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    # Every platform rewrites the same latest.json, so uploads to one release take turns.
+    # Without queue: max a third waiting upload would cancel the second.
+    concurrency:
+      group: release-upload-${{ needs.resolve.outputs.tag }}
+      cancel-in-progress: false
+      queue: max
     permissions:
       contents: write
     steps:

@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import * as NodeFS from "node:fs";
+import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 
 const PUBLIC_DIR = NodePath.join(import.meta.dirname, "../public");
@@ -32,8 +33,7 @@ const powershellSetupPattern = (): RegExp => {
 
 // Loads install.sh without running main, then filters release URLs with its asset_pattern.
 const shellMatches = (os: string, arch: string): readonly string[] => {
-  const functions = readPublic("install.sh").replace(/^main "\$@"$/m, "");
-  const script = `${functions}\ngrep -Ei "$(asset_pattern "$1" "$2")" || true`;
+  const script = `${installerFunctions()}\ngrep -Ei "$(asset_pattern "$1" "$2")" || true`;
   const result = Bun.spawnSync(["sh", "-c", script, "install.sh", os, arch], {
     stdin: new TextEncoder().encode(
       RELEASE_ASSETS.map((name) => `${RELEASE_URL}/${name}`).join("\n"),
@@ -47,6 +47,30 @@ const shellMatches = (os: string, arch: string): readonly string[] => {
     .split("\n")
     .filter((line) => line.length > 0)
     .map((url) => url.slice(RELEASE_URL.length + 1));
+};
+
+const installerFunctions = () => readPublic("install.sh").replace(/^main "\$@"$/m, "");
+
+// Runs install_linux_asset against a throwaway HOME, with curl and the FUSE probe stubbed.
+const installAppImage = (fuseStatus: 0 | 1) => {
+  const home = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "scuttle-install-"));
+  const script = `${installerFunctions()}
+curl() {
+  while [ "$1" != "-o" ]; do shift; done
+  : >"$2"
+}
+has_fuse2() { return ${fuseStatus}; }
+install_linux_asset "${RELEASE_URL}/Scuttle_0.6.0_amd64.AppImage"`;
+  try {
+    const result = Bun.spawnSync(["sh", "-c", script], {
+      env: { PATH: process.env.PATH ?? "", HOME: home },
+      stdout: "pipe",
+      stderr: "pipe",
+    });
+    return { exitCode: result.exitCode, output: result.stdout.toString() };
+  } finally {
+    NodeFS.rmSync(home, { recursive: true, force: true });
+  }
 };
 
 describe("install.ps1", () => {
@@ -83,6 +107,19 @@ describe("install.sh", () => {
   test("falls back to a source build on systems with no prebuilt app", () => {
     expect(shellMatches("darwin", "x64")).toEqual([]);
     expect(shellMatches("linux", "arm64")).toEqual([]);
+  });
+
+  test("installs the AppImage and explains the fix when FUSE 2 is missing", () => {
+    const { exitCode, output } = installAppImage(1);
+    expect(exitCode).toBe(0);
+    expect(output).toContain("sudo apt install libfuse2");
+    expect(output).toContain("https://github.com/aidan-neel/scuttle/releases/latest");
+  });
+
+  test("says nothing about FUSE when libfuse.so.2 is present", () => {
+    const { exitCode, output } = installAppImage(0);
+    expect(exitCode).toBe(0);
+    expect(output).not.toContain("libfuse");
   });
 
   test("builds from source without the Electrobun devkit step", () => {

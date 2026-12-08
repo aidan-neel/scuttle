@@ -7,7 +7,8 @@ set -eu
 tag="$1"
 fragments="$2"
 
-if [ "$(gh release view "$tag" --json isDraft --jq .isDraft)" = "true" ]; then
+draft=$(gh release view "$tag" --json isDraft --jq .isDraft)
+if [ "$draft" = "true" ]; then
   echo "$tag is a draft; Cut Release writes latest.json when it publishes it."
   exit 0
 fi
@@ -17,7 +18,10 @@ trap 'rm -rf "$work"' EXIT
 
 set -- merge --tag "$tag" --fragments "$fragments" --out "$work/next/latest.json"
 mkdir -p "$work/current" "$work/next"
-if gh release download "$tag" --pattern latest.json --dir "$work/current" 2>/dev/null; then
+# A failed download must stop here, or the upload would drop every other platform.
+assets=$(gh release view "$tag" --json assets --jq '.assets[].name')
+if printf '%s\n' "$assets" | grep -qx 'latest\.json'; then
+  gh release download "$tag" --pattern latest.json --dir "$work/current"
   set -- "$@" --base "$work/current/latest.json"
 else
   echo "::warning::$tag has no latest.json yet; writing one with only this platform."

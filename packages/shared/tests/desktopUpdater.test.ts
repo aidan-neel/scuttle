@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import {
   buildUpdaterFragment,
   mergeUpdaterManifest,
+  parseUpdaterFragment,
   parseUpdaterManifest,
   type UpdaterFragment,
 } from "../../../scripts/release/updater.ts";
@@ -19,7 +20,11 @@ const ASSETS = [
   "Scuttle_0.6.0_amd64.AppImage",
   "Scuttle_0.6.0_amd64.AppImage.sig",
   "Scuttle_0.6.0_amd64.deb",
+  "Scuttle_0.6.0_amd64.deb.sig",
 ];
+
+const releaseUrl = (asset: string) =>
+  `https://github.com/aidan-neel/scuttle/releases/download/v0.6.0/${asset}`;
 
 const fragmentFor = (platform: UpdaterFragment["platform"], tag = "v0.6.0") =>
   buildUpdaterFragment({
@@ -34,11 +39,43 @@ describe("buildUpdaterFragment", () => {
   test("points each platform at its updater asset and trims the signature", () => {
     expect(fragmentFor("windows-x86_64")).toEqual({
       platform: "windows-x86_64",
-      signature: "sig of Scuttle_0.6.0_x64-setup.exe",
-      url: "https://github.com/aidan-neel/scuttle/releases/download/v0.6.0/Scuttle_0.6.0_x64-setup.exe",
+      targets: {
+        "windows-x86_64": {
+          signature: "sig of Scuttle_0.6.0_x64-setup.exe",
+          url: releaseUrl("Scuttle_0.6.0_x64-setup.exe"),
+        },
+      },
     });
-    expect(fragmentFor("darwin-aarch64").url).toEndWith("/v0.6.0/Scuttle.app.tar.gz");
-    expect(fragmentFor("linux-x86_64").url).toEndWith("/v0.6.0/Scuttle_0.6.0_amd64.AppImage");
+    expect(fragmentFor("darwin-aarch64").targets["darwin-aarch64"]?.url).toBe(
+      releaseUrl("Scuttle.app.tar.gz"),
+    );
+  });
+
+  test("gives Linux .deb installs a .deb and everything else the AppImage", () => {
+    const appImage = {
+      signature: "sig of Scuttle_0.6.0_amd64.AppImage",
+      url: releaseUrl("Scuttle_0.6.0_amd64.AppImage"),
+    };
+    expect(fragmentFor("linux-x86_64").targets).toEqual({
+      "linux-x86_64": appImage,
+      "linux-x86_64-appimage": appImage,
+      "linux-x86_64-deb": {
+        signature: "sig of Scuttle_0.6.0_amd64.deb",
+        url: releaseUrl("Scuttle_0.6.0_amd64.deb"),
+      },
+    });
+  });
+
+  test("fails when the .deb signature is missing, so .deb installs never get AppImage bytes", () => {
+    expect(() =>
+      buildUpdaterFragment({
+        platform: "linux-x86_64",
+        assets: ASSETS,
+        readSignature: (asset) => (asset.endsWith(".deb") ? null : "sig"),
+        repo: "aidan-neel/scuttle",
+        tag: "v0.6.0",
+      }),
+    ).toThrow("Scuttle_0.6.0_amd64.deb.sig is missing");
   });
 
   test("fails when the signature is missing, so an unsigned build never ships", () => {
@@ -66,6 +103,20 @@ describe("buildUpdaterFragment", () => {
   });
 });
 
+describe("parseUpdaterFragment", () => {
+  test("reads back what the fragment command wrote", () => {
+    const fragment = fragmentFor("linux-x86_64");
+    expect(parseUpdaterFragment(JSON.parse(JSON.stringify(fragment)))).toEqual(fragment);
+  });
+
+  test("rejects a Linux fragment without its .deb target", () => {
+    const { "linux-x86_64-deb": _deb, ...targets } = fragmentFor("linux-x86_64").targets;
+    expect(() => parseUpdaterFragment({ platform: "linux-x86_64", targets })).toThrow(
+      "linux-x86_64-deb",
+    );
+  });
+});
+
 describe("mergeUpdaterManifest", () => {
   const pubDate = new Date("2026-12-08T12:00:00.000Z");
   const all = [
@@ -88,15 +139,18 @@ describe("mergeUpdaterManifest", () => {
       "windows-x86_64",
       "darwin-aarch64",
       "linux-x86_64",
+      "linux-x86_64-appimage",
+      "linux-x86_64-deb",
     ]);
     expect(parseUpdaterManifest(JSON.parse(JSON.stringify(manifest)))).toEqual(manifest);
   });
 
   test("writes prerelease manifests too, since the Beta track reads them", () => {
-    const fragments = all.map((fragment) => ({
-      ...fragment,
-      url: fragment.url.replace("v0.6.0", "v0.7.0-rc.1"),
-    }));
+    const fragments = [
+      fragmentFor("windows-x86_64", "v0.7.0-rc.1"),
+      fragmentFor("darwin-aarch64", "v0.7.0-rc.1"),
+      fragmentFor("linux-x86_64", "v0.7.0-rc.1"),
+    ];
     const manifest = mergeUpdaterManifest({
       tag: "v0.7.0-rc.1",
       pubDate,
@@ -119,7 +173,13 @@ describe("mergeUpdaterManifest", () => {
 
   test("swaps a rebuilt platform into the existing manifest of the same version", () => {
     const base = mergeUpdaterManifest({ tag: "v0.6.0", pubDate, fragments: all, requireAll: true });
-    const rebuilt = { ...fragmentFor("linux-x86_64"), signature: "new linux sig" };
+    const rebuilt = buildUpdaterFragment({
+      platform: "linux-x86_64",
+      assets: ASSETS,
+      readSignature: (asset) => `new sig of ${asset}`,
+      repo: "aidan-neel/scuttle",
+      tag: "v0.6.0",
+    });
     const patched = mergeUpdaterManifest({
       tag: "v0.6.0",
       pubDate,
@@ -127,7 +187,12 @@ describe("mergeUpdaterManifest", () => {
       base,
       requireAll: true,
     });
-    expect(patched.platforms["linux-x86_64"]?.signature).toBe("new linux sig");
+    expect(patched.platforms["linux-x86_64"]?.signature).toBe(
+      "new sig of Scuttle_0.6.0_amd64.AppImage",
+    );
+    expect(patched.platforms["linux-x86_64-deb"]?.signature).toBe(
+      "new sig of Scuttle_0.6.0_amd64.deb",
+    );
     expect(patched.platforms["windows-x86_64"]).toEqual(base.platforms["windows-x86_64"]);
   });
 
@@ -140,7 +205,11 @@ describe("mergeUpdaterManifest", () => {
       base: old,
       requireAll: false,
     });
-    expect(Object.keys(next.platforms)).toEqual(["linux-x86_64"]);
+    expect(Object.keys(next.platforms)).toEqual([
+      "linux-x86_64",
+      "linux-x86_64-appimage",
+      "linux-x86_64-deb",
+    ]);
     expect(() =>
       mergeUpdaterManifest({ tag: "v0.6.1", pubDate, fragments: all, requireAll: false }),
     ).toThrow("point outside v0.6.1");

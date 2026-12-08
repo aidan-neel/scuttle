@@ -45,7 +45,7 @@ export const readWindowsCommandOutput = async (command: string): Promise<string>
   return stdout;
 };
 
-const runPowerShell = async (script: string): Promise<string> => {
+export const runPowerShell = async (script: string): Promise<string> => {
   const encoded = Buffer.from(script, "utf16le").toString("base64");
   const { stdout, stderr, exitCode } = await capture(
     ["powershell.exe", "-NoProfile", "-NonInteractive", "-EncodedCommand", encoded],
@@ -96,7 +96,7 @@ export const readWindowsHostEnv = async (): Promise<WindowsHostEnv> => {
   return { localAppDataWin, appDataWin, bunExeExecPath: await toHostFsPath(bunExeWin) };
 };
 
-const psQuote = (value: string): string => `'${value.replace(/'/g, "''")}'`;
+export const psQuote = (value: string): string => `'${value.replace(/'/g, "''")}'`;
 
 export const stopWindowsProcessesInDir = async (dirWinPath: string): Promise<number> => {
   const normalized = dirWinPath.replace(/\//g, "\\").replace(/\\+$/, "");

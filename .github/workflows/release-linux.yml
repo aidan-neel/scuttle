@@ -1,11 +1,11 @@
 name: Release Linux
 
-# Builds the x64 Linux Tauri app as an AppImage (Scuttle_<version>_amd64.AppImage, the format the
-# in-app updater replaces) and a Debian package (Scuttle_<version>_amd64.deb), and uploads them to
-# an existing GitHub Release. Cut Release calls it for a draft and merges
-# updater-linux-x86_64.json into latest.json. Run it by hand to rebuild one platform of a published
-# release; that also patches the release's latest.json. Pull requests that touch the desktop build
-# compile and verify unsigned packages and never upload to a release.
+# Builds the x64 Linux Tauri app as an AppImage (Scuttle_<version>_amd64.AppImage) and a Debian
+# package (Scuttle_<version>_amd64.deb), and uploads them with their updater signatures to an
+# existing GitHub Release. Cut Release calls it for a draft and merges
+# updater-linux-x86_64.json (both packages) into latest.json. Run it by hand to rebuild one
+# platform of a published release; that also patches the release's latest.json. Pull requests that
+# touch the desktop build compile and verify unsigned packages and never upload to a release.
 on:
   pull_request:
     paths:
@@ -139,7 +139,7 @@ jobs:
       - name: Build AppImage and Debian package
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ github.event_name != 'pull_request' && secrets.TAURI_SIGNING_PRIVATE_KEY || '' }}
-          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ""
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ github.event_name != 'pull_request' && secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD || '' }}
         run: |
           if [ "${RELEASE}" = "true" ]; then
             bun run build:desktop -- --env=stable --updater-artifacts
@@ -190,6 +190,12 @@ jobs:
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    # Every platform rewrites the same latest.json, so uploads to one release take turns.
+    # Without queue: max a third waiting upload would cancel the second.
+    concurrency:
+      group: release-upload-${{ needs.resolve.outputs.tag }}
+      cancel-in-progress: false
+      queue: max
     permissions:
       contents: write
     steps:

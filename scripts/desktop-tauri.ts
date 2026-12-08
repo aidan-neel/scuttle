@@ -42,7 +42,7 @@ export const RELEASE_ARTIFACT_RULES: Readonly<
   ],
   linux: [
     { dir: "appimage", pattern: /\.AppImage(?:\.sig)?$/ },
-    { dir: "deb", pattern: /\.deb$/ },
+    { dir: "deb", pattern: /\.deb(?:\.sig)?$/ },
   ],
 };
 

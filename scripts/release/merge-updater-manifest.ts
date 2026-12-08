@@ -15,7 +15,7 @@ import {
 const USAGE = `Usage:
   bun scripts/release/merge-updater-manifest.ts fragment --platform <platform> --tag v1.2.3
       [--artifacts apps/desktop/artifacts] [--repo owner/name] [--out-dir .]
-      Write updater-<platform>.json from the platform's updater asset and its .sig file.
+      Write updater-<platform>.json from the platform's updater assets and their .sig files.
   bun scripts/release/merge-updater-manifest.ts merge --tag v1.2.3 --fragments <dir>
       [--base latest.json] [--require-all] [--out latest.json]
       Merge updater fragments (and an existing latest.json for the same version) into the
