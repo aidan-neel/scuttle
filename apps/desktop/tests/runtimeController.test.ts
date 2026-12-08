@@ -396,4 +396,96 @@ describe("runtime watchdog", () => {
     expect([0, 1, 2, 3].map(restartDelayMs)).toEqual([250, 500, 1_000, 2_000]);
     expect(restartDelayMs(30)).toBe(15_000);
   });
+
+  it("starts a local Windows backend while the WSL distro list is still loading", async () => {
+    let releaseDistros = () => {};
+    const events: string[] = [];
+    const servers = fakeServers();
+    const controller = createDesktopRuntimeController({
+      platform: "win32",
+      userDataDir: userDataDir(),
+      listDistros: async () => {
+        events.push("list-start");
+        await new Promise<void>((resolve) => (releaseDistros = resolve));
+        events.push("list-done");
+        return [{ name: "Ubuntu", isDefault: true, state: "Running", version: 2 }];
+      },
+      startLocalServer: async () => {
+        events.push("local-start");
+        return servers.start();
+      },
+      startWslServer: () => Promise.reject(new Error("unused")),
+      healthCheck: async () => true,
+      onNavigate: () => {},
+    });
+
+    const starting = controller.startInitial();
+    await Bun.sleep(10);
+    expect(events).toEqual(["list-start", "local-start"]);
+    expect(controller.getServerUrl()).toBe("");
+
+    releaseDistros();
+    await starting;
+
+    expect(controller.getServerUrl()).toBe("http://127.0.0.1:5001");
+    expect(controller.getState()).toMatchObject({
+      activeMode: "local",
+      wslAvailable: true,
+      preferredWslDistro: "Ubuntu",
+    });
+    await controller.stop();
+  });
+
+  it("stops an early local backend when the app quits before the WSL distro list loads", async () => {
+    let releaseDistros = () => {};
+    const servers = fakeServers();
+    const controller = createDesktopRuntimeController({
+      platform: "win32",
+      userDataDir: userDataDir(),
+      listDistros: async () => {
+        await new Promise<void>((resolve) => (releaseDistros = resolve));
+        return [];
+      },
+      startLocalServer: servers.start,
+      startWslServer: () => Promise.reject(new Error("unused")),
+      healthCheck: async () => true,
+      onNavigate: () => {},
+    });
+
+    const starting = controller.startInitial();
+    await Bun.sleep(10);
+    let stopDone = false;
+    const stopping = controller.stop().then(() => (stopDone = true));
+    await Bun.sleep(20);
+    expect(stopDone).toBe(false);
+
+    releaseDistros();
+    await stopping;
+    await starting;
+
+    expect(servers.stopped).toEqual(["http://127.0.0.1:5001"]);
+    expect(controller.getServerUrl()).toBe("");
+  });
+
+  it("stops an early local backend when listing WSL distros fails", async () => {
+    const servers = fakeServers();
+    const controller = createDesktopRuntimeController({
+      platform: "win32",
+      userDataDir: userDataDir(),
+      listDistros: async () => {
+        await Bun.sleep(10);
+        throw new Error("wsl.exe failed");
+      },
+      startLocalServer: servers.start,
+      startWslServer: () => Promise.reject(new Error("unused")),
+      healthCheck: async () => true,
+      onNavigate: () => {},
+    });
+
+    await expect(controller.startInitial()).rejects.toThrow("wsl.exe failed");
+
+    expect(servers.stopped).toEqual(["http://127.0.0.1:5001"]);
+    expect(controller.getServerUrl()).toBe("");
+    await controller.stop();
+  });
 });

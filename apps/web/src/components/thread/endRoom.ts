@@ -18,20 +18,47 @@ export const QUIET_END = "data-end-quiet";
  */
 export const FOLLOWED_ROW = "data-end-followed";
 
+type EndMark = "quiet" | "followed" | "reserve";
+
+const marked: Record<EndMark, Set<HTMLElement>> = {
+  quiet: new Set(),
+  followed: new Set(),
+  reserve: new Set(),
+};
+
+const markRef = (kind: EndMark) => (el: HTMLElement | null) => {
+  if (el === null) return undefined;
+  marked[kind].add(el);
+  return () => {
+    marked[kind].delete(el);
+  };
+};
+
+/**
+ * Refs for the boxes the room reads every layout change. Each registers its box, so a settle
+ * checks the few boxes there are instead of searching the whole transcript.
+ */
+export const markQuietEnd = markRef("quiet");
+export const markFollowedRow = markRef("followed");
+export const markAnchorReserve = markRef("reserve");
+
+const markedIn = (kind: EndMark, content: HTMLElement) => {
+  const found: HTMLElement[] = [];
+  for (const el of marked[kind]) {
+    if (content.contains(el)) found.push(el);
+  }
+
+  return found;
+};
+
 const followedHeightPx = (content: HTMLElement) =>
-  [...content.querySelectorAll(`[${FOLLOWED_ROW}]`)].reduce(
-    (sum, row) => sum + row.getBoundingClientRect().height,
-    0,
-  );
+  markedIn("followed", content).reduce((sum, row) => sum + row.getBoundingClientRect().height, 0);
 
 /** How long the end stays quiet before it counts as settled: a Lead that wakes sooner finds its room. */
 export const QUIET_SETTLE_MS = 600;
 
 // Reduced motion lands a quiet end in the commit that quiets it; a later one would be a second jump.
 const quietSettleMs = () => (prefersSmooth() ? QUIET_SETTLE_MS : 0);
-
-/** An anchored turn's reserve, which reaches past the content's flow without being part of it. */
-const RESERVE = "[data-anchor-reserve]";
 
 interface EndHold {
   floorPx: number;
@@ -81,14 +108,20 @@ const paddingBottomOf = (el: Element) => Number.parseFloat(getComputedStyle(el).
 /** How far below the content's top an anchored reserve reaches, as content would. */
 const reserveReachPx = (content: HTMLElement) => {
   const topPx = content.getBoundingClientRect().top;
-  const reaches = [...content.querySelectorAll(RESERVE)].map(
+  const reaches = markedIn("reserve", content).map(
     (el) => el.getBoundingClientRect().bottom - paddingBottomOf(el) - topPx,
   );
 
   return Math.max(0, ...reaches);
 };
 
-const isQuiet = (content: HTMLElement) => content.querySelector(`[${QUIET_END}]`) !== null;
+const isQuiet = (content: HTMLElement) => {
+  for (const el of marked.quiet) {
+    if (content.contains(el)) return true;
+  }
+
+  return false;
+};
 
 export const makeEndRoom = (
   nextFrame: (callback: () => void) => void = (callback) => requestAnimationFrame(callback),

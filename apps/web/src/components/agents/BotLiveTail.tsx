@@ -5,7 +5,7 @@ import { HANDED_OVER, HeightReveal } from "@/components/ui/HeightReveal.tsx";
 import type { Crew } from "@/components/thread/crew/useCrew.ts";
 import { returnFocusToComposer } from "@/components/thread/approvalFocus.ts";
 import { CrewApprovalList } from "@/components/thread/CrewApprovalsPanel.tsx";
-import { QUIET_END } from "@/components/thread/endRoom.ts";
+import { markQuietEnd, QUIET_END } from "@/components/thread/endRoom.ts";
 import { CrewAskCard } from "./CrewAskCard.tsx";
 
 const CARD_GAP = "pt-3 pb-4.5";
@@ -45,6 +45,7 @@ export function BotLiveTail({
 
   return (
     <div
+      ref={empty ? markQuietEnd : undefined}
       data-bot-tail={empty ? undefined : ""}
       {...{ [QUIET_END]: empty ? "" : undefined }}
       data-approval-scope={returnFocusId}

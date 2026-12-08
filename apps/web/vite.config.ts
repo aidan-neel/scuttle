@@ -93,6 +93,9 @@ export default defineConfig({
       },
     },
   },
+  worker: {
+    format: "es",
+  },
   build: {
     chunkSizeWarningLimit: 1000,
     rolldownOptions: {
@@ -111,7 +114,7 @@ export default defineConfig({
             },
             {
               name: "vendor-motion",
-              test: /node_modules[\\/](motion|motion-dom|motion-utils)[\\/]/,
+              test: /node_modules[\\/](motion|motion-dom|motion-utils|framer-motion)[\\/]/,
               priority: 20,
             },
             {

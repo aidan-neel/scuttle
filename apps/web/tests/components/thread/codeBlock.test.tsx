@@ -86,7 +86,7 @@ describe("CodeBlock", () => {
 
 type Widths = { readonly scroll: number; readonly client: number };
 
-const widths = { scroll: 0, client: 0 };
+const widths = { scroll: 0, client: 0, reads: 0 };
 const restoreWidths = () => {
   Reflect.deleteProperty(HTMLElement.prototype, "scrollWidth");
   Reflect.deleteProperty(HTMLElement.prototype, "clientWidth");
@@ -95,9 +95,13 @@ const restoreWidths = () => {
 const stubWidths = (next: Widths) => {
   widths.scroll = next.scroll;
   widths.client = next.client;
+  widths.reads = 0;
   Object.defineProperty(HTMLElement.prototype, "scrollWidth", {
     configurable: true,
-    get: () => widths.scroll,
+    get: () => {
+      widths.reads += 1;
+      return widths.scroll;
+    },
   });
   Object.defineProperty(HTMLElement.prototype, "clientWidth", {
     configurable: true,
@@ -115,6 +119,9 @@ class StubResizeObserver {
   observe() {}
   disconnect() {}
 }
+
+/** The browser's first layout, which reports every observed box once. */
+const layOut = () => act(async () => resizeCallbacks.forEach((notify) => notify()));
 
 const withResizeObserver = () =>
   Object.defineProperty(globalThis, "ResizeObserver", {
@@ -136,6 +143,7 @@ describe("CodeBlock keyboard scrolling", () => {
     withResizeObserver();
     stubWidths({ scroll: 900, client: 300 });
     const { container } = await renderBlock("ts");
+    await layOut();
     const pre = container.querySelector("pre");
 
     expect(pre?.getAttribute("tabindex")).toBe("0");
@@ -147,6 +155,7 @@ describe("CodeBlock keyboard scrolling", () => {
     withResizeObserver();
     stubWidths({ scroll: 300, client: 300 });
     const { container } = await renderBlock("ts");
+    await layOut();
 
     expect(container.querySelector("pre")?.hasAttribute("tabindex")).toBe(false);
   });
@@ -155,10 +164,36 @@ describe("CodeBlock keyboard scrolling", () => {
     withResizeObserver();
     stubWidths({ scroll: 300, client: 300 });
     const { container } = await renderBlock("ts");
+    await layOut();
 
     stubWidths({ scroll: 900, client: 300 });
-    await act(async () => resizeCallbacks.forEach((notify) => notify()));
+    await layOut();
 
+    expect(container.querySelector("pre")?.getAttribute("tabindex")).toBe("0");
+  });
+
+  test("reads no widths before the browser lays the block out", async () => {
+    withResizeObserver();
+    stubWidths({ scroll: 900, client: 300 });
+    const { container } = await renderBlock("ts");
+
+    expect(widths.reads).toBe(0);
+    expect(container.querySelector("pre")?.hasAttribute("tabindex")).toBe(false);
+  });
+
+  test("skips measuring while code streams in and measures once it settles", async () => {
+    withResizeObserver();
+    stubWidths({ scroll: 300, client: 300 });
+    const { container } = await renderBlock("ts");
+    await layOut();
+    const longer = `${CODE}\nconst wide = "${"x".repeat(200)}";`;
+
+    stubWidths({ scroll: 900, client: 300 });
+    await act(async () => root?.render(<CodeBlock code={longer} lang="ts" streaming />));
+    expect(widths.reads).toBe(0);
+    expect(container.querySelector("pre")?.hasAttribute("tabindex")).toBe(false);
+
+    await act(async () => root?.render(<CodeBlock code={longer} lang="ts" />));
     expect(container.querySelector("pre")?.getAttribute("tabindex")).toBe("0");
   });
 
@@ -166,6 +201,7 @@ describe("CodeBlock keyboard scrolling", () => {
     withResizeObserver();
     stubWidths({ scroll: 900, client: 300 });
     const { container } = await renderBlock("ts");
+    await layOut();
     const pre = container.querySelector("pre");
     if (pre === null) throw new Error("expected a pre");
     const scrollBy = mock((_options?: ScrollToOptions) => {});
@@ -187,6 +223,7 @@ describe("CodeBlock keyboard scrolling", () => {
     withResizeObserver();
     stubWidths({ scroll: 900, client: 300 });
     const { container } = await renderBlock("ts");
+    await layOut();
     const pre = container.querySelector("pre");
     if (pre === null) throw new Error("expected a pre");
     const scrollTo = mock((_options?: ScrollToOptions) => {});

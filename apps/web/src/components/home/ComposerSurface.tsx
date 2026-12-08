@@ -14,10 +14,12 @@ import {
 } from "react";
 import { isSubmitKey, usePreferences } from "@/components/settings/preferences.ts";
 import { COMPOSER_ID } from "@/components/shell/AppShell.tsx";
+import { LazyComposerEmbedPreviewDialog } from "@/components/shell/lazyDialogs.ts";
 import { useComposerTakeover } from "@/components/thread/QuestionTakeover.tsx";
 import { ComposerVoiceButton } from "@/components/speech/ComposerVoiceButton.tsx";
 import { ComposerVoiceNotice } from "@/components/speech/ComposerVoiceNotice.tsx";
 import { ComposerVoicePill } from "@/components/speech/VoiceInputPill.tsx";
+import { LazyMount } from "@/components/ui/LazyMount.tsx";
 import { useComposerVoice } from "@/speech/useComposerVoice.ts";
 import { cn } from "@/lib/utils";
 import { ComposerEditorContext } from "@/lib/composerFocus.ts";
@@ -32,10 +34,7 @@ import {
 } from "./ComposerBottomBar.tsx";
 import { ComposerEditorField } from "./ComposerEditorField.tsx";
 import { ComposerDropOverlay } from "./ComposerEmbedNode.tsx";
-import {
-  ComposerEmbedPreviewDialog,
-  type PreviewableEmbed,
-} from "./ComposerEmbedPreviewDialog.tsx";
+import type { PreviewableEmbed } from "./ComposerEmbedPreviewDialog.tsx";
 import {
   $clearComposer,
   $insertEmbedsAtSelection,
@@ -444,19 +443,21 @@ export function ComposerSurface({
         </motion.div>
         <ComposerDropOverlay active={dragging} />
       </form>
-      <ComposerEmbedPreviewDialog
-        embed={previewEmbed}
-        returnFocusRef={rootRef}
-        onClose={() => setPreviewKey(null)}
-        onRemove={() => {
-          if (previewKey !== null) edit(() => $removeEmbedNode(previewKey));
-        }}
-        onMoveToInput={() => {
-          if (previewKey === null || previewEmbed?.kind !== "snippet") return;
-          const content = previewEmbed.content;
-          edit(() => $replaceEmbedWithText(previewKey, content));
-        }}
-      />
+      <LazyMount when={previewEmbed !== null} onDismiss={() => setPreviewKey(null)}>
+        <LazyComposerEmbedPreviewDialog
+          embed={previewEmbed}
+          returnFocusRef={rootRef}
+          onClose={() => setPreviewKey(null)}
+          onRemove={() => {
+            if (previewKey !== null) edit(() => $removeEmbedNode(previewKey));
+          }}
+          onMoveToInput={() => {
+            if (previewKey === null || previewEmbed?.kind !== "snippet") return;
+            const content = previewEmbed.content;
+            edit(() => $replaceEmbedWithText(previewKey, content));
+          }}
+        />
+      </LazyMount>
       <ComposerEditorContext value={{ element: rootRef, focus: () => editorRef.current?.focus() }}>
         {footer}
       </ComposerEditorContext>

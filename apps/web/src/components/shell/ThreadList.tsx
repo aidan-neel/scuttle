@@ -4,10 +4,9 @@ import type { ProjectId } from "@scuttle/shared/ids";
 import { useNavigate, useRouterState } from "@tanstack/react-router";
 import { type RefObject, useEffect, useRef, useState } from "react";
 import { Skeleton } from "skullet/react";
-import { ThreadWorkersModal } from "@/components/agents/AgentWorkersModal.tsx";
-import { MoveEnvironmentDialog } from "@/components/environment/MoveEnvironmentDialog.tsx";
 import { countWorkersByParent } from "@/components/agents/agentWorkers.ts";
 import { COMPOSER_ID } from "@/components/shell/composerIds.ts";
+import { LazyMount } from "@/components/ui/LazyMount.tsx";
 import { SidebarThreadListSkeleton } from "@/components/ui/SkeletonSamples.tsx";
 import { compareIsoAsc, compareIsoDesc } from "@/lib/collections.ts";
 import { focusEditorElement, focusIsLost } from "@/lib/editorReturnFocus.ts";
@@ -18,11 +17,11 @@ import { selectSidebarThreads } from "@/lib/sidebarThreads.ts";
 import { isThreadUnread, observeThreads, useSeenMarks } from "@/lib/threadSeen.ts";
 import { remToPx } from "@/lib/uiScale.ts";
 import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
-import { DeleteThreadDialog, type DeleteThreadOptions } from "./DeleteThreadDialog.tsx";
-import { RenameThreadDialog, type RenameThreadTarget } from "./RenameThreadDialog.tsx";
+import type { DeleteThreadOptions } from "./DeleteThreadDialog.tsx";
+import type { RenameThreadTarget } from "./RenameThreadDialog.tsx";
 import { SectionHeader, type SectionMenuEntry } from "./SectionHeader.tsx";
 import type { SettledNotice } from "./SettleToast.tsx";
-import { SnoozeDialog, type SnoozeTarget } from "./SnoozeDialog.tsx";
+import type { SnoozeTarget } from "./SnoozeDialog.tsx";
 import { ThreadRow } from "./ThreadRow.tsx";
 import { type ThreadRowActions, ThreadContextMenuContent } from "./ThreadRowMenu.tsx";
 import {
@@ -33,6 +32,13 @@ import {
   toTriageView,
   viewAfter,
 } from "./threadTriageView.ts";
+import {
+  LazyDeleteThreadDialog,
+  LazyMoveEnvironmentDialog,
+  LazyRenameThreadDialog,
+  LazySnoozeDialog,
+  LazyThreadWorkersModal,
+} from "./lazyDialogs.ts";
 import { useListWindow } from "./useListWindow.ts";
 import { useThreadRowMenu } from "./useThreadRowMenu.ts";
 
@@ -344,37 +350,47 @@ export function ThreadList({
         </ContextMenu.Root>
       )}
       {workersThread !== undefined && (
-        <ThreadWorkersModal
-          thread={workersThread}
-          open={workersOpen}
-          onOpenChange={setWorkersOpen}
-        />
+        <LazyMount when={workersOpen} onDismiss={() => setWorkersOpen(false)}>
+          <LazyThreadWorkersModal
+            thread={workersThread}
+            open={workersOpen}
+            onOpenChange={setWorkersOpen}
+          />
+        </LazyMount>
       )}
       {movingThread !== undefined && (
-        <MoveEnvironmentDialog
-          subject={{ kind: "thread", thread: movingThread }}
-          open={moveOpen}
-          onOpenChange={setMoveOpen}
-        />
+        <LazyMount when={moveOpen} onDismiss={() => setMoveOpen(false)}>
+          <LazyMoveEnvironmentDialog
+            subject={{ kind: "thread", thread: movingThread }}
+            open={moveOpen}
+            onOpenChange={setMoveOpen}
+          />
+        </LazyMount>
       )}
-      <DeleteThreadDialog
-        thread={deleting}
-        open={deleting !== null}
-        onOpenChange={(next) => !next && setDeleting(null)}
-        onDelete={confirmDelete}
-        returnFocus={deleteReturnFocus}
-      />
-      <SnoozeDialog
-        thread={snoozing}
-        onOpenChange={(next) => !next && setSnoozing(null)}
-        onSnooze={snoozeThread}
-      />
-      <RenameThreadDialog
-        thread={renaming}
-        onOpenChange={(next) => !next && setRenaming(null)}
-        onRename={(threadId, title) => renameThread(threadId, title)}
-        returnFocus={renameFocus.returnFocus}
-      />
+      <LazyMount when={deleting !== null} onDismiss={() => setDeleting(null)}>
+        <LazyDeleteThreadDialog
+          thread={deleting}
+          open={deleting !== null}
+          onOpenChange={(next) => !next && setDeleting(null)}
+          onDelete={confirmDelete}
+          returnFocus={deleteReturnFocus}
+        />
+      </LazyMount>
+      <LazyMount when={snoozing !== null} onDismiss={() => setSnoozing(null)}>
+        <LazySnoozeDialog
+          thread={snoozing}
+          onOpenChange={(next) => !next && setSnoozing(null)}
+          onSnooze={snoozeThread}
+        />
+      </LazyMount>
+      <LazyMount when={renaming !== null} onDismiss={() => setRenaming(null)}>
+        <LazyRenameThreadDialog
+          thread={renaming}
+          onOpenChange={(next) => !next && setRenaming(null)}
+          onRename={(threadId, title) => renameThread(threadId, title)}
+          returnFocus={renameFocus.returnFocus}
+        />
+      </LazyMount>
     </section>
   );
 }

@@ -8,22 +8,18 @@ import {
   useReducedMotion,
   useTransform,
 } from "motion/react";
-import { type ComponentProps, type ReactNode, useEffect, useRef, useState } from "react";
+import { type ComponentProps, type ReactNode, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { SkulletProvider } from "skullet/react";
 import { useTheme } from "@/components/settings/preferences.ts";
 import { DEFAULT_SECTION, parseSectionId } from "@/components/settings/sections.ts";
 import { useCloudAutoSync } from "@/components/settings/useCloudAutoSync.ts";
 import { GlobalVoiceIndicator } from "@/components/speech/GlobalVoiceIndicator.tsx";
-import { VoiceQuickSetupDialog } from "@/components/speech/VoiceQuickSetupDialog.tsx";
+import { VoiceQuickSetup } from "@/components/speech/VoiceQuickSetup.tsx";
 import { ScuttleLogo } from "@/components/ui/ScuttleLogo.tsx";
 import { forgetResolvedQuestionDraft } from "@/components/thread/questionDrafts.ts";
+import { LazyMount } from "@/components/ui/LazyMount.tsx";
 import { TooltipProvider } from "@/components/ui/Tooltip.tsx";
-import {
-  isEditableElement,
-  isHistoryBackspace,
-  resolveGlobalShortcut,
-} from "@/lib/globalShortcuts.ts";
 import { spring } from "@/lib/motion";
 import { usePlatformEvents } from "@/lib/platformEvents.ts";
 import { isSoftwareRenderer } from "@/lib/renderMode.ts";
@@ -46,9 +42,9 @@ import { SKULLET_REVEAL } from "@/lib/skeletonLayout.ts";
 import { cn } from "@/lib/utils.ts";
 import { WorkspaceProvider } from "@/lib/workspace.tsx";
 import { NEW_THREAD_LOCATION } from "@/lib/workspaceTabRestore.ts";
-import { IS_MAC, VoiceProvider } from "@/speech/VoiceContext.tsx";
+import { VoiceProvider } from "@/speech/VoiceContext.tsx";
+import { LazySearchDialog } from "./lazyDialogs.ts";
 import { ResizeHandle } from "./ResizeHandle.tsx";
-import { SearchDialog } from "./SearchDialog.tsx";
 import { SettingsReturnBinding } from "./settingsNavigation.ts";
 import { COMPOSER_ID } from "./composerIds.ts";
 import { desktopChromeStyle } from "./desktopChromeVars.ts";
@@ -63,6 +59,7 @@ import {
 } from "./WindowControls.tsx";
 import { WorkspaceHeaderProvider } from "./WorkspaceHeaderContext.tsx";
 import { type WorkspaceTabActions, WorkspaceTabBar } from "./WorkspaceTabBar.tsx";
+import { useGlobalShortcuts } from "./useGlobalShortcuts.ts";
 
 export { agentComposerId, COMPOSER_ID } from "./composerIds.ts";
 
@@ -176,60 +173,37 @@ export function AppShell({ children }: { children: ReactNode }) {
     onSearch: openSearch,
   };
 
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (isHistoryBackspace(event)) {
-        event.preventDefault();
-        return;
-      }
+  const otherDialogOpen = () => document.querySelector(OTHER_OPEN_DIALOG) !== null;
 
-      const otherDialogOpen = document.querySelector(OTHER_OPEN_DIALOG) !== null;
-      const action = resolveGlobalShortcut(event, {
-        isMac: IS_MAC,
-        isDesktop: desktopChrome.isDesktop,
-        isEditableTarget: isEditableElement(event.target),
-        hasOpenDialog: document.querySelector('[role="dialog"]') !== null,
-      });
-      if (action === null) return;
-      if (action.kind === "focus-composer") {
-        const composer = document.querySelector<HTMLElement>("[data-composer-input]");
-        if (composer === null) return;
-        event.preventDefault();
-        composer.focus();
-        return;
-      }
-      event.preventDefault();
-      switch (action.kind) {
-        case "toggle-search":
-          if (!otherDialogOpen) setDrawerOpen(false);
-          setSearchOpen((prev) => !prev);
-          break;
-        case "toggle-sidebar":
-          toggleSidebar(otherDialogOpen);
-          break;
-        case "new-thread":
-          newThread();
-          break;
-        case "toggle-settings":
-          if (isSettings) {
-            leaveSettingsRef.current?.();
-          } else {
-            void navigate({ to: "/settings/$section", params: { section: "general" } });
-          }
-          break;
-        case "close-tab":
-          tabActionsRef.current?.closeActiveTab();
-          break;
-        case "cycle-tab":
-          tabActionsRef.current?.cycleTab(action.delta);
-          break;
-        case "select-tab":
-          tabActionsRef.current?.selectTab(action.index);
-          break;
-      }
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
+  useGlobalShortcuts(desktopChrome.isDesktop, (action) => {
+    switch (action.kind) {
+      case "toggle-search":
+        if (!otherDialogOpen()) setDrawerOpen(false);
+        setSearchOpen((prev) => !prev);
+        break;
+      case "toggle-sidebar":
+        toggleSidebar(otherDialogOpen());
+        break;
+      case "new-thread":
+        newThread();
+        break;
+      case "toggle-settings":
+        if (isSettings) {
+          leaveSettingsRef.current?.();
+        } else {
+          void navigate({ to: "/settings/$section", params: { section: "general" } });
+        }
+        break;
+      case "close-tab":
+        tabActionsRef.current?.closeActiveTab();
+        break;
+      case "cycle-tab":
+        tabActionsRef.current?.cycleTab(action.delta);
+        break;
+      case "select-tab":
+        tabActionsRef.current?.selectTab(action.index);
+        break;
+    }
   });
 
   return (
@@ -342,10 +316,12 @@ export function AppShell({ children }: { children: ReactNode }) {
                       </div>
                     </main>
                   </div>
-                  <SearchDialog open={searchOpen} onOpenChange={setSearchOpen} />
+                  <LazyMount when={searchOpen} onDismiss={() => setSearchOpen(false)}>
+                    <LazySearchDialog open={searchOpen} onOpenChange={setSearchOpen} />
+                  </LazyMount>
                 </SidebarChromeProvider>
               </WorkspaceHeaderProvider>
-              <VoiceQuickSetupDialog />
+              <VoiceQuickSetup />
             </VoiceProvider>
           </WorkspaceProvider>
         </SkulletProvider>

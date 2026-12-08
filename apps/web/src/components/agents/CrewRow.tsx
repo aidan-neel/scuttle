@@ -3,7 +3,7 @@ import type { Agent, AgentDelegation } from "@scuttle/contracts";
 import { AnimatePresence, useIsPresent } from "motion/react";
 import { useId, useState } from "react";
 import { FaceRow } from "@/components/thread/crew/FaceRow.tsx";
-import { FOLLOWED_ROW } from "@/components/thread/endRoom.ts";
+import { FOLLOWED_ROW, markFollowedRow } from "@/components/thread/endRoom.ts";
 import { delegationFace, workerName } from "@/components/thread/crew/useCrew.ts";
 import { HeightReveal } from "@/components/ui/HeightReveal.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
@@ -156,6 +156,7 @@ export function CrewRow({
 
   return (
     <div
+      ref={live ? markFollowedRow : undefined}
       data-crew-row={!present ? "leaving" : live ? "live" : "done"}
       {...{ [FOLLOWED_ROW]: live ? "" : undefined }}
       className="flex flex-col items-center pt-3"

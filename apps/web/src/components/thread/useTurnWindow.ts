@@ -1,4 +1,11 @@
-import { type RefObject, useEffect, useLayoutEffect, useState } from "react";
+import {
+  type RefObject,
+  startTransition,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { flushSync } from "react-dom";
 import {
   coverTurnWindow,
@@ -34,11 +41,6 @@ const afterPaintWhenIdle = (run: () => void): (() => void) => {
   return () => cancel();
 };
 
-// Committing inside the caller's task leaves the reader no time to scroll before the correction.
-const commitPrepend = (scrollHold: ScrollHold, update: () => void) => {
-  scrollHold.keepPlace(() => flushSync(update));
-};
-
 interface TurnWindowInput {
   readonly threadId: string;
   readonly total: number;
@@ -54,12 +56,15 @@ interface TurnWindowView {
   /** Turns the reader can still ask for. Zero while the first window is filling. */
   readonly earlierCount: number;
   readonly loadEarlier: () => void;
+  /** Set while a change that mounts content above the reader waits for `PlaceKeeper`. */
+  readonly held: RefObject<boolean>;
 }
 
 /**
  * Mounts a thread's newest turns first so a switch paints quickly, then mounts the rest of the
- * first window in small steps after the paint. Measuring before that paint needs real heights, so
- * the first-paint turns must not use `content-visibility: auto`.
+ * first window in small steps after the paint. Each step renders in a transition, so input and the
+ * next switch interrupt it. Measuring before that paint needs real heights, so the first-paint
+ * turns must not use `content-visibility: auto`.
  */
 export function useTurnWindow({
   threadId,
@@ -70,11 +75,20 @@ export function useTurnWindow({
   revealIndex,
 }: TurnWindowInput): TurnWindowView {
   const [stored, setStored] = useState(() => openTurnWindow(threadId, total));
+  const held = useRef(false);
   const current = revealTurn(turnWindowFor(stored, threadId, total), revealIndex);
   if (current !== stored) setStored(current);
   const filling = isFilling(current);
   const covering = isCovering(current);
   const { start } = current;
+
+  // A step that lands after a switch belongs to the thread that scheduled it.
+  const update = (step: (window: TurnWindow) => TurnWindow) => {
+    held.current = true;
+    setStored((prev) =>
+      prev.threadId === threadId ? step(turnWindowFor(prev, threadId, total)) : prev,
+    );
+  };
 
   useLayoutEffect(() => {
     if (!covering) return;
@@ -86,14 +100,13 @@ export function useTurnWindow({
       if (cancelled || !scroller || !list) return;
       const missing = turnsToCover(total - start, list.offsetHeight, scroller.clientHeight);
       if (missing === 0) return;
-      commitPrepend(scrollHold, () => {
-        setStored((prev) => coverTurnWindow(turnWindowFor(prev, threadId, total), missing));
-      });
+      // The covering turns have to land before the first paint.
+      flushSync(() => update((window) => coverTurnWindow(window, missing)));
     });
     return () => {
       cancelled = true;
     };
-  }, [covering, listRef, scrollHold, scrollRef, start, threadId, total]);
+  }, [covering, listRef, scrollRef, start, threadId, total]);
 
   useEffect(() => {
     if (!filling) return;
@@ -102,17 +115,12 @@ export function useTurnWindow({
       const step = scrollHold.isPinned()
         ? (window: TurnWindow) => fillTurnWindow(window, FILL_STEP_TURNS)
         : endFill;
-      commitPrepend(scrollHold, () => {
-        setStored((prev) => step(turnWindowFor(prev, threadId, total)));
-      });
+      startTransition(() => update(step));
     });
   }, [filling, scrollHold, start, threadId, total]);
 
-  const loadEarlier = () => {
-    commitPrepend(scrollHold, () => {
-      setStored((prev) => loadEarlierTurns(turnWindowFor(prev, threadId, total)));
-    });
-  };
+  // The caller moves focus once the batch is in the DOM, so it commits before this returns.
+  const loadEarlier = () => flushSync(() => update(loadEarlierTurns));
 
-  return { window: current, earlierCount: filling ? 0 : start, loadEarlier };
+  return { window: current, earlierCount: filling ? 0 : start, loadEarlier, held };
 }

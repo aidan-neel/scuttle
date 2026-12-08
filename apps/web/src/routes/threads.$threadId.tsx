@@ -178,8 +178,12 @@ function ThreadView({
   useComposerFocusRetention(threadComposerId(thread.id), scrollRef);
   const turns = visibleConversationTurns(detail.turns);
   const handoffs = placeHandoffs(detail.environmentHandoffs, turns);
-  const { isAtBottom, scrollToBottom, unpin, anchoredTurnId, anchoredTurnMinHeightPx, scrollHold } =
-    useStickToBottom(scrollRef, contentRef, turns, thread.id);
+  const { isAtBottom, scrollToBottom, unpin, anchoredTurnId, scrollHold } = useStickToBottom(
+    scrollRef,
+    contentRef,
+    turns,
+    thread.id,
+  );
   const revealTurnId = useTurnJump({
     turnId: jumpTurnId,
     settled: detailSettled,
@@ -296,7 +300,6 @@ function ThreadView({
                 scrollRef={scrollRef}
                 scrollHold={scrollHold}
                 anchoredTurnId={anchoredTurnId}
-                anchoredTurnMinHeightPx={anchoredTurnMinHeightPx}
                 revealTurnId={revealTurnId}
                 checkpoints={detail.checkpoints}
                 visualizations={detail.visualizations}

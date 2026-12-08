@@ -1,5 +1,10 @@
 import { afterEach, describe, expect, type Mock, spyOn, test } from "bun:test";
-import { QUIET_END, QUIET_SETTLE_MS } from "../../../src/components/thread/endRoom.ts";
+import {
+  markAnchorReserve,
+  markQuietEnd,
+  QUIET_END,
+  QUIET_SETTLE_MS,
+} from "../../../src/components/thread/endRoom.ts";
 import { installStickToBottomDom, openConversation } from "../../support/stickToBottomHarness.tsx";
 
 installStickToBottomDom();
@@ -43,6 +48,7 @@ const quietEnd = (view: View, quiet = true) => {
   if (end !== null) return;
   const marker = document.createElement("div");
   marker.setAttribute(QUIET_END, "");
+  markQuietEnd(marker);
   content.append(marker);
 };
 
@@ -63,6 +69,7 @@ const reserveTo = (view: View, endPx: number) => {
   const reserve = document.createElement("div");
   reserve.dataset["anchorReserve"] = "";
   reserve.getBoundingClientRect = () => new DOMRect(0, -view.box.scrollTop, 0, endPx);
+  markAnchorReserve(reserve);
   view.box.content?.append(reserve);
 };
 

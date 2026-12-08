@@ -1,5 +1,9 @@
 import { afterEach, describe, expect, type Mock, spyOn, test } from "bun:test";
-import { QUIET_END, QUIET_SETTLE_MS } from "../../../src/components/thread/endRoom.ts";
+import {
+  markQuietEnd,
+  QUIET_END,
+  QUIET_SETTLE_MS,
+} from "../../../src/components/thread/endRoom.ts";
 import { installStickToBottomDom, openConversation } from "../../support/stickToBottomHarness.tsx";
 
 installStickToBottomDom();
@@ -33,6 +37,7 @@ const sendFromTallComposer = async (view: View) => {
 const settleQuietEnd = async (view: View) => {
   const marker = document.createElement("div");
   marker.setAttribute(QUIET_END, "");
+  markQuietEnd(marker);
   view.box.content?.append(marker);
   await view.resize();
   await offsetsOver(view, QUIET_FRAMES);

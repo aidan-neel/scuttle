@@ -15,6 +15,8 @@ const INTRINSIC_PX = 320;
 const LAZY_CLASS = "content-visibility";
 const REMEMBERS_CLASS = "contain-intrinsic-size:auto";
 
+const minHeightOf = (group: HTMLElement) => Number.parseFloat(group.style.minHeight) || 0;
+
 /**
  * Lays turns out the way WebKit does: a turn that newly gains `content-visibility: auto` without a
  * remembered size takes its 320 px placeholder until the next relevance pass gives it back its
@@ -46,7 +48,7 @@ class TurnLayout {
     }
     return [...byGroup].map(([group, articles]) => {
       const articlesPx = articles.reduce((sum, article) => sum + this.articleHeight(article), 0);
-      return { articles, px: Math.max(Number.parseFloat(group.style.minHeight) || 0, articlesPx) };
+      return { articles, px: Math.max(minHeightOf(group), articlesPx) };
     });
   }
 
@@ -98,8 +100,12 @@ function TurnListConversation({
 }) {
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const contentRef = useRef<HTMLDivElement | null>(null);
-  const { isAtBottom, unpin, anchoredTurnId, anchoredTurnMinHeightPx, scrollHold } =
-    useStickToBottom(scrollRef, contentRef, turns, "thread-1");
+  const { isAtBottom, unpin, anchoredTurnId, scrollHold } = useStickToBottom(
+    scrollRef,
+    contentRef,
+    turns,
+    "thread-1",
+  );
   const revealTurnId = useTurnJump({
     ...jump,
     settled: jump.settled ?? true,
@@ -135,7 +141,6 @@ function TurnListConversation({
           scrollRef={scrollRef}
           scrollHold={scrollHold}
           anchoredTurnId={anchoredTurnId}
-          anchoredTurnMinHeightPx={anchoredTurnMinHeightPx}
           revealTurnId={revealTurnId}
           returnFocusId="composer"
           onRespondApproval={() => Promise.resolve()}

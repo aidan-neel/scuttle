@@ -170,8 +170,10 @@ describe("useStickToBottom when content grows under a pinned reader", () => {
     const moves = tops.slice(1).map((top, i) => top - (tops[i] ?? 0));
 
     expect(view.box.gap).toBe(0);
-    expect(moves.filter((move) => move > 0).length).toBeGreaterThan(6);
-    expect(Math.max(...moves)).toBeLessThan(400 / 3);
+    expect(moves.every((move) => move >= 0)).toBe(true);
+    expect(moves.filter((move) => move > 0).length).toBeGreaterThan(4);
+    expect(Math.max(...moves)).toBeLessThan(400 / 2);
+    expect(moves.length * 16).toBeLessThan(220);
     expect(view.showsAtBottom()).toBe(true);
   });
 
@@ -184,37 +186,47 @@ describe("useStickToBottom when content grows under a pinned reader", () => {
     expect(view.box.gap).toBe(0);
   });
 
-  test("eases from where it was when scroll anchoring already moved it to the new bottom", async () => {
+  test("stays where scroll anchoring moved it instead of pulling back up to ease down", async () => {
     const view = await openConversation(2_000);
     const start = view.box.scrollTop;
 
     view.box.contentHeight += 400;
     view.box.scrollTo(start + 400);
     await view.resize();
-    expect(view.box.scrollTop).toBe(start);
+    await view.settle();
 
-    const tops = [start];
-    for (let frame = 0; frame < 40 && view.box.gap > 0; frame += 1) {
-      await view.frame();
-      tops.push(view.box.scrollTop);
-    }
-    const moves = tops.slice(1).map((top, i) => top - (tops[i] ?? 0));
-
+    expect(view.box.writes.filter((write) => write.to < write.from)).toEqual([]);
+    expect(view.box.scrollTop).toBe(start + 400);
     expect(view.box.gap).toBe(0);
-    expect(Math.max(...moves)).toBeLessThan(400 / 3);
   });
 
-  test("eases from where it was when the anchoring scroll event arrives before the resize", async () => {
+  test("stays where scroll anchoring moved it when the anchoring scroll event arrives first", async () => {
     const view = await openConversation(2_000);
     const start = view.box.scrollTop;
 
     view.box.contentHeight += 400;
     view.box.scrollTo(start + 400);
     await view.frame();
-    expect(view.box.scrollTop).toBeLessThan(start + 400 / 3);
-
     await view.resize();
     await view.settle();
+
+    expect(view.box.writes.filter((write) => write.to < write.from)).toEqual([]);
+    expect(view.box.gap).toBe(0);
+  });
+
+  test("never moves up while a stream grows the end, anchoring nudges it and a block above shrinks", async () => {
+    const view = await openConversation(2_000);
+
+    for (let frame = 1; frame <= 30; frame += 1) {
+      view.box.contentHeight += [18, 260, 0, 40, 600][frame % 5] ?? 0;
+      if (frame % 7 === 0) view.box.scrollTo(view.box.scrollTop + 45);
+      if (frame % 9 === 0) view.box.contentHeight -= 30;
+      await view.resize();
+      await view.frame();
+    }
+    await view.settle();
+
+    expect(view.box.writes.filter((write) => write.to < write.from)).toEqual([]);
     expect(view.box.gap).toBe(0);
   });
 

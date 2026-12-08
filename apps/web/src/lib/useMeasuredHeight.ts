@@ -136,7 +136,7 @@ interface MeasuredHeightOptions {
 }
 
 interface HeightSpring {
-  readonly ease: () => void;
+  readonly ease: (contentPx?: number) => void;
   readonly enter: () => void;
   readonly track: (px: number) => void;
   readonly hold: (on: boolean) => void;
@@ -145,20 +145,24 @@ interface HeightSpring {
 
 const createHeightSpring = (
   box: HTMLElement,
+  content: HTMLElement | null,
   still: boolean,
   rest: () => void,
   stepped: () => void,
   lag: () => number,
 ): HeightSpring => {
-  const height = motionValue(box.getBoundingClientRect().height);
+  // The height stays unknown until the first resize or ease, so mounting never forces a layout.
+  const height = motionValue(0);
+  let measured = false;
   let run: AnimationPlaybackControls | null = null;
   let travelPx = 0;
-  let goalPx = height.get();
+  let goalPx = 0;
   let unclip: ReturnType<typeof setTimeout> | null = null;
   let pinned = false;
   let holding = false;
   let starting = false;
-  let paintedPx = height.get();
+  let paintedPx = 0;
+  let chromePx: number | null = null;
 
   const paintAt = (px: number) => {
     paintedPx = px;
@@ -207,15 +211,24 @@ const createHeightSpring = (
     rest();
   };
 
-  const natural = () => {
-    if (!pinned) return box.getBoundingClientRect().height;
-    box.style.height = "";
+  const contentHeight = (followed: HTMLElement, contentPx: number | undefined) =>
+    contentPx ?? followed.getBoundingClientRect().height;
+
+  // The content lays out the same whether or not the box is pinned, so once the box's own padding
+  // is known, a pinned box reads its natural height off the content without unpinning to measure.
+  const natural = (contentPx?: number) => {
+    if (pinned && content !== null && chromePx !== null) {
+      return contentHeight(content, contentPx) + chromePx;
+    }
+    if (pinned) box.style.height = "";
     const px = box.getBoundingClientRect().height;
-    box.style.height = `${paintedPx}px`;
+    if (content !== null) chromePx = px - contentHeight(content, contentPx);
+    if (pinned) box.style.height = `${paintedPx}px`;
     return px;
   };
 
   const pin = (px: number) => {
+    measured = true;
     pinned = true;
     height.jump(px);
     paintAt(px);
@@ -230,8 +243,12 @@ const createHeightSpring = (
     }, reducedMotionClipMs);
   };
 
-  const ease = () => {
-    const to = natural();
+  const ease = (contentPx?: number) => {
+    const to = natural(contentPx);
+    if (!measured) {
+      measured = true;
+      height.jump(to);
+    }
     if (Math.abs(to - height.get()) < 0.5) {
       if (run === null) settle();
       return;
@@ -276,7 +293,9 @@ const createHeightSpring = (
       frame.update(start);
     },
     track: (px) => {
-      if (!pinned) height.jump(px);
+      if (pinned) return;
+      measured = true;
+      height.jump(px);
     },
     hold: (on) => {
       holding = on && !still;
@@ -325,16 +344,16 @@ export function useMeasuredHeight(
   useLayoutEffect(() => {
     const element = box.current;
     if (element === null) return;
-    const heightSpring = createHeightSpring(element, still, rested, stepped, lagged);
+    const followed = content?.current ?? null;
+    const heightSpring = createHeightSpring(element, followed, still, rested, stepped, lagged);
     engine.current = heightSpring;
     if (enters) heightSpring.enter();
-    const followed = content?.current ?? null;
     const observer =
       followed === null
         ? new ResizeObserver(([entry]) =>
-            heightSpring.track(entry?.borderBoxSize[0]?.blockSize ?? 0),
+            heightSpring.track(entry?.borderBoxSize?.[0]?.blockSize ?? 0),
           )
-        : new ResizeObserver(heightSpring.ease);
+        : new ResizeObserver(([entry]) => heightSpring.ease(entry?.borderBoxSize?.[0]?.blockSize));
     observer.observe(followed ?? element);
     return () => {
       observer.disconnect();

@@ -10,11 +10,13 @@ import { ScuttleVizCard } from "@/components/viz/index.ts";
 import { formatTurnTimestamp, shouldShowTurnTimestamp } from "@/lib/format.ts";
 import { isOptimisticTurnId, rewindTargetFor } from "@/lib/threadDetailReducer.ts";
 import { FollowTravelContext, HoldEndContext, useMeasuredHeight } from "@/lib/useMeasuredHeight.ts";
+import { ViewportRootContext } from "@/lib/useNearViewport.ts";
 import { cn } from "@/lib/utils.ts";
 import { ApprovalCard } from "./ApprovalCard.tsx";
 import { CheckoutFileProvider } from "./CheckoutFileViewer.tsx";
 import { SecretRequestCards, useSecretRequests } from "./SecretRequestCard.tsx";
 import { hiddenPermissionRequests } from "./conversationTurns.ts";
+import { PlaceKeeper } from "./PlaceKeeper.tsx";
 import { ThreadTurnView } from "./ThreadTurnView.tsx";
 import type { ScrollHold } from "./useStickToBottom.ts";
 import { rendersEagerly } from "./turnWindow.ts";
@@ -211,45 +213,49 @@ function TurnReveal({
  */
 function TurnGroup({
   pulls,
-  anchoredMinHeightPx,
+  scrollHold,
+  anchored,
   overflowReserve,
   children,
 }: {
   readonly pulls: boolean;
-  readonly anchoredMinHeightPx: number;
+  /** Its reserve refs size the anchored turn's reserve to the view as the view resizes. */
+  readonly scrollHold: ScrollHold;
+  readonly anchored: boolean;
   readonly overflowReserve: boolean;
   readonly children: ReactNode;
 }) {
   const reduced = useReducedMotion() === true;
   const [pulled] = useState(pulls && !reduced);
-  const minHeightPx = anchoredMinHeightPx + (pulled ? TURN_GAP_PX : 0);
 
   // `transition-none`: reduced motion's global transition rule would land a new reserve a frame
   // after the scroll that relies on it.
   return (
     <div
+      ref={
+        anchored && !overflowReserve
+          ? scrollHold.anchorReserve(pulled ? TURN_GAP_PX : 0)
+          : undefined
+      }
       data-turn-group=""
       className={cn(
         "flex flex-col gap-8 transition-none",
         pulled && "-mt-8",
         overflowReserve && "relative",
       )}
-      style={{
-        minHeight: anchoredMinHeightPx > 0 && !overflowReserve ? minHeightPx : undefined,
-      }}
     >
       {children}
       {overflowReserve && (
         // An absolute box still extends the scroll range. pb-10 matches the scroller's own
         // bottom padding, which only in-flow content gets.
         <div
+          ref={scrollHold.overflowReserve}
           aria-hidden
           data-anchor-reserve=""
           className={cn(
             "pointer-events-none invisible absolute inset-x-0 box-content pb-10 transition-none",
             pulled ? "top-8" : "top-0",
           )}
-          style={{ minHeight: anchoredMinHeightPx }}
         />
       )}
     </div>
@@ -269,7 +275,6 @@ interface ThreadTurnListProps {
   readonly scrollRef: RefObject<HTMLDivElement | null>;
   readonly scrollHold: ScrollHold;
   readonly anchoredTurnId?: string | null;
-  readonly anchoredTurnMinHeightPx?: number;
   /**
    * `overflow` reserves the anchored turn's height without moving what renders after the list,
    * so a live tail can follow the reply directly with the blank space below it.
@@ -299,7 +304,6 @@ export function ThreadTurnList({
   scrollRef,
   scrollHold,
   anchoredTurnId = null,
-  anchoredTurnMinHeightPx = 0,
   anchorReserve = "group",
   revealTurnId = null,
   checkpoints = NO_CHECKPOINTS,
@@ -322,6 +326,7 @@ export function ThreadTurnList({
     window: turnWindow,
     earlierCount,
     loadEarlier,
+    held,
   } = useTurnWindow({
     threadId,
     total: turns.length,
@@ -361,6 +366,7 @@ export function ThreadTurnList({
 
   const list = (
     <FollowTravelContext value={scrollHold.travelLeft}>
+      <PlaceKeeper window={turnWindow} held={held} scrollHold={scrollHold} />
       <div ref={listRef} data-approval-scope={returnFocusId} className="flex flex-col gap-8">
         {earlierCount > 0 && (
           <div ref={sentinelRef} className="flex justify-center pb-1">
@@ -378,10 +384,7 @@ export function ThreadTurnList({
           </div>
         )}
         {groupTurns(turns, turnWindow.start).map((group, groupIndex) => {
-          const anchored =
-            anchoredTurnMinHeightPx > 0 &&
-            anchoredTurnId !== null &&
-            keyOf(group.id) === keyOf(anchoredTurnId);
+          const anchored = anchoredTurnId !== null && keyOf(group.id) === keyOf(anchoredTurnId);
           const overflowReserve = anchored && anchorReserve === "overflow";
           const follows = groupIndex > 0 || earlierCount > 0;
           const first = group.turns[0]?.turn.id;
@@ -389,7 +392,8 @@ export function ThreadTurnList({
             <TurnGroup
               key={keyOf(group.id)}
               pulls={follows && first !== undefined && keyed.entering.has(first)}
-              anchoredMinHeightPx={anchored ? anchoredTurnMinHeightPx : 0}
+              scrollHold={scrollHold}
+              anchored={anchored}
               overflowReserve={overflowReserve}
             >
               {group.turns.map(({ turn, index }, turnIndex) => (
@@ -452,5 +456,9 @@ export function ThreadTurnList({
     </FollowTravelContext>
   );
 
-  return <CheckoutFileProvider threadId={threadId}>{list}</CheckoutFileProvider>;
+  return (
+    <CheckoutFileProvider threadId={threadId}>
+      <ViewportRootContext value={scrollRef}>{list}</ViewportRootContext>
+    </CheckoutFileProvider>
+  );
 }

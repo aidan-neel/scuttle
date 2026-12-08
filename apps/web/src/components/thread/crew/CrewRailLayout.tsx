@@ -58,18 +58,18 @@ function useRailFloor(area: RefObject<HTMLElement | null>) {
     const canvas = box?.closest<HTMLElement>("[data-workspace-canvas]");
     if (box == null || canvas == null) return;
 
+    let published = "";
     const publish = () => {
-      const floor = canvasFloor(canvas) - box.getBoundingClientRect().bottom;
-      box.style.setProperty(RAIL_FLOOR, `${Math.round(floor)}px`);
+      const floor = `${Math.round(canvasFloor(canvas) - box.getBoundingClientRect().bottom)}px`;
+      if (floor === published) return;
+      published = floor;
+      box.style.setProperty(RAIL_FLOOR, floor);
     };
     const observer = new ResizeObserver(publish);
     observer.observe(box);
-    window.addEventListener("resize", publish);
+    observer.observe(canvas);
 
-    return () => {
-      observer.disconnect();
-      window.removeEventListener("resize", publish);
-    };
+    return () => observer.disconnect();
   }, [area]);
 }
 
@@ -85,14 +85,15 @@ interface Placement {
 }
 
 const placeColumn = (box: HTMLElement, content: HTMLElement, open: boolean): Placement => {
-  const slot = box.querySelector(SLOT);
-  const floating = open && slot !== null && getComputedStyle(slot).position === "absolute";
   const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
   const column = Number.parseFloat(getComputedStyle(box).getPropertyValue(COLUMN_WIDTH)) * rem;
+  if (!open) return { rest: 0, column, full: column, over: false };
+
+  const slot = box.querySelector(SLOT);
+  const floating = slot !== null && getComputedStyle(slot).position === "absolute";
   const fit = floating ? fitBesideRail(content.offsetWidth, column, rem) : null;
   const beside = fit?.kind === "beside" ? fit : null;
   const capped = beside !== null && beside.column < column ? beside.column : column;
-  if (!open) return { rest: 0, column: capped, full: column, over: false };
 
   if (beside === null) {
     box.style.removeProperty(RAIL_WIDTH);

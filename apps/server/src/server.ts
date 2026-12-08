@@ -208,7 +208,11 @@ export const startScuttleServer = async (
           }
 
           if (staticAssetsHolder.current !== null) {
-            const staticResponse = serveStaticFile(staticAssetsHolder.current, url.pathname);
+            const staticResponse = await serveStaticFile(
+              staticAssetsHolder.current,
+              url.pathname,
+              request.headers.get("accept-encoding"),
+            );
             if (staticResponse !== null) {
               return staticResponse;
             }

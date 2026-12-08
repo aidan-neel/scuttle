@@ -2,6 +2,7 @@ import type { Agent, Thread } from "@scuttle/contracts";
 import { useNavigate, useRouter } from "@tanstack/react-router";
 import { type ReactNode, type RefObject, useEffect, useState } from "react";
 import { Skeleton } from "skullet/react";
+import { LazyMount } from "@/components/ui/LazyMount.tsx";
 import { SkulletSampleMarker } from "@/components/ui/SkeletonSamples.tsx";
 import { mapWorkerParents } from "@/components/agents/crewModel.ts";
 import { findWorkersNeedingYou, resolveAgentActivityStatus } from "@/lib/agentStatus.ts";
@@ -30,7 +31,8 @@ import {
   writeStoredTabs,
 } from "@/lib/workspaceTabs.ts";
 import { LiveBotIdenticon } from "./BotIdenticonLive.tsx";
-import { RenameThreadDialog, type RenameThreadTarget } from "./RenameThreadDialog.tsx";
+import { LazyRenameThreadDialog } from "./lazyDialogs.ts";
+import type { RenameThreadTarget } from "./RenameThreadDialog.tsx";
 import { useTabListScroll } from "./useTabListScroll.ts";
 import { useWorkspaceHeaderSlot } from "./WorkspaceHeaderContext.tsx";
 import {
@@ -355,12 +357,14 @@ export function WorkspaceTabBar({
           );
         })}
       </WorkspaceTabStrip>
-      <RenameThreadDialog
-        thread={renamingThread}
-        onOpenChange={(next) => !next && setRenamingThread(null)}
-        onRename={(threadId, title) => renameThread(threadId, title)}
-        returnFocus={renameFocus.returnFocus}
-      />
+      <LazyMount when={renamingThread !== null} onDismiss={() => setRenamingThread(null)}>
+        <LazyRenameThreadDialog
+          thread={renamingThread}
+          onOpenChange={(next) => !next && setRenamingThread(null)}
+          onRename={(threadId, title) => renameThread(threadId, title)}
+          returnFocus={renameFocus.returnFocus}
+        />
+      </LazyMount>
     </>
   );
 }

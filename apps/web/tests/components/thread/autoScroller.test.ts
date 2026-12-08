@@ -2,8 +2,8 @@ import { describe, expect, test } from "bun:test";
 import {
   carriedGrowthPx,
   carriedScrollPx,
+  followStepCapPx,
   isPacedGrowth,
-  MAX_FOLLOW_STEP_PX,
   stepSpring,
 } from "../../../src/components/thread/autoScroller.ts";
 import { FakeBox, FRAME_MS, setupScroller, steps } from "../../support/scrollFrames.ts";
@@ -50,31 +50,20 @@ describe("makeAutoScroller", () => {
 
     const moves = steps(play());
     expect(moves.every((move) => move >= 0)).toBe(true);
-    expect(moves.filter((move) => move > 0).length).toBeGreaterThan(6);
-    expect(Math.max(...moves)).toBeLessThanOrEqual(MAX_FOLLOW_STEP_PX);
-    expect(moves.length * FRAME_MS).toBeLessThan(400);
+    expect(moves.filter((move) => move > 0).length).toBeGreaterThan(4);
+    expect(Math.max(...moves)).toBeLessThan(400 / 2);
+    expect(moves.length * FRAME_MS).toBeLessThan(200);
     expect(box.scrollTop).toBe(1000);
     expect(ends).toHaveLength(1);
   });
 
-  test("the reader's own trip to a far end still lands within 0.4s", () => {
+  test("the reader's own trip to a far end lands within 0.25s", () => {
     const { box, scroller, play } = setupScroller(new FakeBox(5_400, 0));
     scroller.toBottom(box, true, "reach");
 
     const frames = play().length - 1;
 
-    expect(frames * FRAME_MS).toBeLessThan(400);
-    expect(box.scrollTop).toBe(box.bottom);
-  });
-
-  test("a pinned follow to a far end never moves the view faster than a follow step", () => {
-    const { box, scroller, play } = setupScroller(new FakeBox(1_400, 0));
-    scroller.toBottom(box, true);
-
-    const moves = steps(play());
-
-    expect(Math.max(...moves)).toBeLessThanOrEqual(MAX_FOLLOW_STEP_PX);
-    expect(MAX_FOLLOW_STEP_PX).toBeLessThan(40);
+    expect(frames * FRAME_MS).toBeLessThan(250);
     expect(box.scrollTop).toBe(box.bottom);
   });
 
@@ -88,7 +77,7 @@ describe("makeAutoScroller", () => {
       scroller.toBottom(box, true);
     });
 
-    expect(steps(tops).every((move) => move >= 0 && move < 60)).toBe(true);
+    expect(steps(tops).every((move) => move >= 0)).toBe(true);
     expect(box.scrollTop).toBe(box.bottom);
     expect(ends).toHaveLength(1);
   });
@@ -101,14 +90,13 @@ describe("makeAutoScroller", () => {
     let topAfterShift = 0;
     play((frame) => {
       if (frame === 4) {
-        box.scrollTop -= 12;
+        box.anchorBy(-12);
         shiftedTo = box.scrollTop;
       }
       if (frame === 5) topAfterShift = box.scrollTop;
     });
 
     expect(topAfterShift).toBeGreaterThan(shiftedTo);
-    expect(topAfterShift - shiftedTo).toBeLessThan(150);
     expect(box.scrollTop).toBe(box.bottom);
     expect(ends).toHaveLength(1);
   });
@@ -120,7 +108,7 @@ describe("makeAutoScroller", () => {
     const tops = play((frame) => {
       if (frame !== 3) return;
       box.scrollHeight += 800;
-      box.scrollTop += 800;
+      box.anchorBy(800);
     });
 
     const moves = steps(tops).filter((move) => move < 700);
@@ -145,90 +133,80 @@ describe("makeAutoScroller", () => {
     expect(ends).toHaveLength(1);
   });
 
-  test("a shift spends the frame's step, so the view never moves faster than one follow step", () => {
-    const { box, scroller, clock, play } = setupScroller(new FakeBox(1000, 0));
-    box.scrollHeight = 900;
+  test("a shift after anchoring already carried the growth never pulls the view back up", () => {
+    const { box, scroller, clock } = setupScroller(new FakeBox(1000, 600));
+    box.scrollHeight = 1400;
     scroller.toBottom(box, true);
     clock.frame();
-    clock.frame();
-    const before = box.scrollTop;
-
-    box.scrollHeight += 24;
-    scroller.shift(24);
-    clock.frame();
-
-    expect(box.scrollTop - before).toBeLessThanOrEqual(MAX_FOLLOW_STEP_PX);
-    play();
-    expect(box.scrollTop).toBe(box.bottom);
-  });
-
-  test("a frame that runs long takes one step instead of catching up in a jump", () => {
-    const { box, scroller, clock } = setupScroller(new FakeBox(1000, 0));
-    box.scrollHeight = 900;
-    scroller.toBottom(box, true);
-    clock.frame();
-    const before = box.scrollTop;
-
-    clock.frame(60);
-
-    expect(box.scrollTop - before).toBeLessThanOrEqual(MAX_FOLLOW_STEP_PX);
-  });
-
-  test("layout that moves the view mid-follow spends that frame's step", () => {
-    const { box, scroller, clock } = setupScroller(new FakeBox(1000, 0));
-    box.scrollHeight = 900;
-    scroller.toBottom(box, true);
-    clock.frame();
-    clock.frame();
-    box.scrollTop += 30;
-    const before = box.scrollTop;
-
-    clock.frame();
-
-    expect(box.scrollTop - before).toBeLessThanOrEqual(MAX_FOLLOW_STEP_PX - 30);
-  });
-
-  test("content that shrinks above the end in a stepped frame takes back up to that frame's step", () => {
-    const { box, scroller, clock } = setupScroller(new FakeBox(2000));
-    scroller.toBottom(box, true);
-    clock.frame();
-    clock.frame();
-    const before = box.scrollTop;
-    clock.frame();
-    const stepPx = box.scrollTop - before;
-
-    box.scrollHeight -= 10;
-    scroller.yieldStep(10, clock.now);
-    expect(box.scrollTop).toBeCloseTo(before + stepPx - 10, 5);
-
-    scroller.yieldStep(500, clock.now);
-    expect(box.scrollTop).toBeCloseTo(before, 5);
-  });
-
-  test("a shrink in a frame the ease hasn't stepped yet never moves the view back and shortens that frame's step", () => {
-    const steady = setupScroller(new FakeBox(2000));
-    const { box, scroller, clock } = setupScroller(new FakeBox(2000));
-    for (const run of [steady, { box, scroller, clock }]) {
-      run.scroller.toBottom(run.box, true);
-      run.clock.frame();
-      run.clock.frame();
-    }
-    const top = box.scrollTop;
-
-    scroller.yieldStep(10, clock.now + FRAME_MS);
-    expect(box.scrollTop).toBe(top);
-
-    clock.frame();
-    steady.clock.frame();
-    expect(box.scrollTop).toBeCloseTo(steady.box.scrollTop - 10, 5);
-  });
-
-  test("a shift does nothing without a running ease", () => {
-    const { box, scroller } = setupScroller(new FakeBox(1000, 600));
+    box.scrollHeight += 60;
+    box.anchorBy(90);
+    const anchored = box.scrollTop;
 
     scroller.shift(60);
 
-    expect(box.scrollTop).toBe(600);
+    expect(box.scrollTop).toBe(anchored);
+  });
+
+  test("a busy frame keeps pace with the time that passed instead of slowing the trip", () => {
+    const steady = setupScroller(new FakeBox(2_000, 0));
+    const busy = setupScroller(new FakeBox(2_000, 0));
+    steady.scroller.toBottom(steady.box, true);
+    busy.scroller.toBottom(busy.box, true);
+    steady.clock.frame();
+    busy.clock.frame();
+
+    for (let frame = 0; frame < 3; frame += 1) steady.clock.frame();
+    busy.clock.frame(3 * FRAME_MS);
+
+    expect(busy.box.scrollTop).toBeCloseTo(steady.box.scrollTop, 5);
+  });
+
+  test("a 64ms frame mid-follow over a 1,000px gap moves at most 384px instead of cutting 680px", () => {
+    const follow = setupScroller(new FakeBox(1_400, 0));
+    const reach = setupScroller(new FakeBox(1_400, 0));
+    follow.scroller.toBottom(follow.box, true, "follow");
+    reach.scroller.toBottom(reach.box, true, "reach");
+    follow.clock.frame();
+    reach.clock.frame();
+    const followFrom = follow.box.scrollTop;
+    const reachFrom = reach.box.scrollTop;
+
+    follow.clock.frame(64);
+    reach.clock.frame(64);
+
+    expect(follow.box.scrollTop - followFrom).toBeGreaterThan(0);
+    expect(follow.box.scrollTop - followFrom).toBeLessThanOrEqual(followStepCapPx(64));
+    expect(followStepCapPx(64)).toBe(384);
+    expect(reach.box.scrollTop - reachFrom).toBeGreaterThan(followStepCapPx(64));
+    expect(steps(follow.play()).every((move) => move >= 0)).toBe(true);
+    expect(follow.box.scrollTop).toBe(follow.box.bottom);
+  });
+
+  test("a stalled frame counts as at most 64ms, so it never lands the whole trip in one jump", () => {
+    const stalled = setupScroller(new FakeBox(20_000, 0));
+    const capped = setupScroller(new FakeBox(20_000, 0));
+    for (const run of [stalled, capped]) {
+      run.scroller.toBottom(run.box, true);
+      run.clock.frame();
+    }
+
+    stalled.clock.frame(500);
+    capped.clock.frame(64);
+
+    expect(stalled.box.scrollTop).toBeCloseTo(capped.box.scrollTop, 5);
+    expect(stalled.box.scrollTop).toBeLessThan(stalled.box.bottom);
+  });
+
+  test("a follow keeps the same pace at 60Hz and 120Hz", () => {
+    const at60 = setupScroller(new FakeBox(1_400, 0));
+    const at120 = setupScroller(new FakeBox(1_400, 0), FRAME_MS / 2);
+    at60.scroller.toBottom(at60.box, true);
+    at120.scroller.toBottom(at120.box, true);
+
+    const land60 = (at60.play().length - 1) * FRAME_MS;
+    const land120 = ((at120.play().length - 1) * FRAME_MS) / 2;
+
+    expect(Math.abs(land60 - land120)).toBeLessThanOrEqual(FRAME_MS * 1.5);
   });
 
   test("lands when content shrinks under a running scroll", () => {
@@ -236,7 +214,7 @@ describe("makeAutoScroller", () => {
     box.scrollHeight = 1400;
     scroller.toBottom(box, true);
     play((frame) => {
-      if (frame === 3) box.scrollHeight = 1000;
+      if (frame === 3) box.shrink(400);
     });
 
     expect(box.scrollTop).toBe(600);
@@ -253,6 +231,64 @@ describe("makeAutoScroller", () => {
     expect(box.scrollTop).toBe(stoppedAt);
     expect(clock.idle).toBe(true);
     expect(ends).toEqual([]);
+  });
+});
+
+describe("makeAutoScroller while pinned to a growing end", () => {
+  /** A stream: content grows every frame, layout anchors the view down, an earlier block shrinks. */
+  const stream = (frames: number) => {
+    const { box, scroller, play } = setupScroller(new FakeBox(1_000, 600));
+    let frame = 0;
+    const grow = () => {
+      frame += 1;
+      if (frame > frames) return;
+      box.scrollHeight += [12, 90, 0, 240, 30][frame % 5] ?? 0;
+      if (frame % 7 === 0) box.anchorBy(45);
+      if (frame % 11 === 0) box.shrink(20);
+      scroller.toBottom(box, true);
+    };
+    grow();
+    play(grow);
+
+    return box;
+  };
+
+  test("never writes an offset above the one the view already has", () => {
+    const box = stream(60);
+
+    expect(box.writes.length).toBeGreaterThan(20);
+    expect(box.writes.filter((write) => write.to < write.from)).toEqual([]);
+    expect(box.scrollTop).toBe(box.bottom);
+  });
+
+  test("keeps where scroll anchoring moved the view instead of easing back down to it", () => {
+    const { box, scroller, clock } = setupScroller(new FakeBox(1_000, 600));
+    box.scrollHeight = 1_600;
+    box.anchorBy(500);
+    const anchored = box.scrollTop;
+
+    scroller.toBottom(box, true);
+    clock.frame();
+
+    expect(box.writes.every((write) => write.to >= anchored)).toBe(true);
+    expect(box.scrollTop).toBeGreaterThan(anchored);
+  });
+
+  test("moves on toward the end, never back, when an earlier block shrinks mid-ease", () => {
+    const { box, scroller, clock, play } = setupScroller(new FakeBox(1_000, 600));
+    box.scrollHeight = 2_000;
+    scroller.toBottom(box, true);
+    clock.frame();
+    clock.frame();
+    const before = box.scrollTop;
+
+    box.shrink(40);
+    clock.frame();
+
+    expect(box.scrollTop).toBeGreaterThanOrEqual(before);
+    play();
+    expect(box.writes.filter((write) => write.to < write.from)).toEqual([]);
+    expect(box.scrollTop).toBe(box.bottom);
   });
 });
 

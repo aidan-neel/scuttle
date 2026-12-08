@@ -13,12 +13,24 @@ type MotionModule = typeof import("motion/react");
 
 const THREAD = "thread-1";
 const RESERVE_PX = 600;
+const reserveTo = (extraPx: number) => (box: HTMLElement | null) => {
+  if (box === null) return undefined;
+  box.style.minHeight = `${RESERVE_PX + extraPx}px`;
+  return () => {
+    box.style.minHeight = "";
+  };
+};
+
 const scrollHold: ScrollHold = {
   isPinned: () => true,
-  keepPlace: (prepend) => prepend(),
+  holdPlace: () => () => {},
   holdEnd: () => () => {},
   travelLeft: () => 0,
+  anchorReserve: reserveTo,
+  overflowReserve: reserveTo(0),
 };
+
+const RESERVE = `${RESERVE_PX}px`;
 
 let client: ClientModule;
 let listModule: ListModule;
@@ -64,7 +76,6 @@ async function renderList(
       scrollRef={createRef()}
       scrollHold={scrollHold}
       anchoredTurnId={anchoredTurnId}
-      anchoredTurnMinHeightPx={RESERVE_PX}
       anchorReserve={anchorReserve}
       returnFocusId="composer"
       onRespondApproval={() => Promise.resolve()}
@@ -92,7 +103,8 @@ describe("anchored turn reserve", () => {
   test("the default reserve keeps the minimum height on the anchored turn", async () => {
     await renderList([turn("a"), turn("b")], "group");
 
-    expect(groupOf("b")?.style.minHeight).toBe(`${RESERVE_PX}px`);
+    expect(groupOf("b")?.style.minHeight).toBe(RESERVE);
+    expect(groupOf("a")?.style.minHeight).toBe("");
     expect(document.querySelector("[data-anchor-reserve]")).toBeNull();
   });
 
@@ -101,7 +113,7 @@ describe("anchored turn reserve", () => {
 
     const reserve = groupOf("b")?.querySelector<HTMLElement>("[data-anchor-reserve]");
     expect(groupOf("b")?.style.minHeight).toBe("");
-    expect(reserve?.style.minHeight).toBe(`${RESERVE_PX}px`);
+    expect(reserve?.style.minHeight).toBe(RESERVE);
     expect(reserve?.className).toContain("absolute");
   });
 

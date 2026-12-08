@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { resolveGlobalShortcut } from "@/lib/globalShortcuts.ts";
+import { mayBeGlobalShortcut, resolveGlobalShortcut } from "@/lib/globalShortcuts.ts";
 
 const baseEvent = {
   key: "",
@@ -119,5 +119,37 @@ describe("resolveGlobalShortcut", () => {
         macDesktop,
       ),
     ).toBeNull();
+  });
+});
+
+describe("mayBeGlobalShortcut", () => {
+  const keys = ["a", "k", "b", "n", "w", ",", "/", "[", "]", "1", "9", "Tab", "Enter", " "];
+  const modifierSets = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15].map((bits) => ({
+    metaKey: (bits & 1) !== 0,
+    ctrlKey: (bits & 2) !== 0,
+    altKey: (bits & 4) !== 0,
+    shiftKey: (bits & 8) !== 0,
+  }));
+  const platforms = [macDesktop, linuxWeb, { ...linuxWeb, isDesktop: true }];
+
+  test("passes every keydown that resolves to a shortcut", () => {
+    for (const key of keys) {
+      for (const modifiers of modifierSets) {
+        for (const options of platforms) {
+          const event = { ...baseEvent, ...modifiers, key };
+          if (resolveGlobalShortcut(event, options) === null) continue;
+          expect(mayBeGlobalShortcut(event)).toBe(true);
+        }
+      }
+    }
+  });
+
+  test("turns away plain and shifted typing other than a slash", () => {
+    for (const key of ["a", "Z", "1", " ", "Enter", "Backspace", "?"]) {
+      const shifted = { ...baseEvent, key, shiftKey: true };
+      expect(mayBeGlobalShortcut({ ...baseEvent, key })).toBe(false);
+      expect(mayBeGlobalShortcut(shifted)).toBe(false);
+    }
+    expect(mayBeGlobalShortcut({ ...baseEvent, key: "/" })).toBe(true);
   });
 });

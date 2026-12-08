@@ -15,9 +15,9 @@ import type { UiIcon } from "@/components/ui/Icon.tsx";
 import type { Agent, AgentDelegation, Thread } from "@scuttle/contracts";
 import { useRef, useState } from "react";
 import { EnvironmentBadge } from "@/components/environment/EnvironmentBadge.tsx";
-import { MoveEnvironmentDialog } from "@/components/environment/MoveEnvironmentDialog.tsx";
 import { buttonClass } from "@/components/ui/Button.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
+import { LazyMount } from "@/components/ui/LazyMount.tsx";
 import { Tooltip } from "@/components/ui/Tooltip.tsx";
 import {
   ContextMenuItem,
@@ -28,6 +28,7 @@ import {
   MenuPopup,
   MenuSeparator,
 } from "@/components/ui/Menu.tsx";
+import { LazyMoveEnvironmentDialog } from "@/components/shell/lazyDialogs.ts";
 import { useThreadFilter } from "@/components/shell/threadFilter.tsx";
 import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
 import { AgentCostPopover } from "./AgentCostPopover.tsx";
@@ -235,11 +236,13 @@ export function AgentHeaderMenu({
         open={costOpen}
         onOpenChange={setCostOpen}
       />
-      <MoveEnvironmentDialog
-        subject={{ kind: "bot", agent, thread: primaryThread }}
-        open={moveOpen}
-        onOpenChange={setMoveOpen}
-      />
+      <LazyMount when={moveOpen} onDismiss={() => setMoveOpen(false)}>
+        <LazyMoveEnvironmentDialog
+          subject={{ kind: "bot", agent, thread: primaryThread }}
+          open={moveOpen}
+          onOpenChange={setMoveOpen}
+        />
+      </LazyMount>
     </>
   );
 }

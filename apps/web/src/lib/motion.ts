@@ -4,8 +4,25 @@ export const easeOut = [0.23, 1, 0.32, 1] as const;
 
 export const REDUCED_MOTION_QUERY = "(prefers-reduced-motion: reduce)";
 
-/** For motion written by hand, outside motion/react's `MotionConfig`. */
-export const prefersSmooth = () => !window.matchMedia(REDUCED_MOTION_QUERY).matches;
+let reducedMotion: {
+  readonly matchMedia: typeof window.matchMedia;
+  readonly query: MediaQueryList;
+} | null = null;
+
+/**
+ * For motion written by hand, outside motion/react's `MotionConfig`. Scroll follows ask every
+ * frame, so it keeps one live query and makes a new one only when `window.matchMedia` is replaced.
+ */
+export const prefersSmooth = () => {
+  if (reducedMotion?.matchMedia !== window.matchMedia) {
+    reducedMotion = {
+      matchMedia: window.matchMedia,
+      query: window.matchMedia(REDUCED_MOTION_QUERY),
+    };
+  }
+
+  return !reducedMotion.query.matches;
+};
 
 export const spring = {
   snappy: { type: "spring", visualDuration: 0.15, bounce: 0 },

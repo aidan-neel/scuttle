@@ -48,6 +48,8 @@ export class FakeScrollBox {
   scrollPending = false;
   /** Like a browser, clamps the offset whenever script reads the layout. */
   clampOnRead = false;
+  /** Every offset script wrote, with the offset it replaced. The browser's own moves aren't here. */
+  readonly writes: Array<{ readonly from: number; readonly to: number }> = [];
   el: HTMLDivElement | null = null;
   #top = 0;
 
@@ -98,7 +100,9 @@ export class FakeScrollBox {
         configurable: true,
         get: () => this.scrollTop,
         set: (value: number) => {
+          const from = this.scrollTop;
           this.scrollTo(value);
+          this.writes.push({ from, to: this.#top });
         },
       },
     });
@@ -341,7 +345,12 @@ export const openConversation = async (contentHeight: number, { fresh = false } 
     releasePointer: () => window.dispatchEvent(new PointerEvent("pointerup")),
     settle,
     resize: notifyResize,
-    holdScroll: (prepend: () => void) => act(async () => control().scrollHold.keepPlace(prepend)),
+    holdScroll: (prepend: () => void) =>
+      act(async () => {
+        const restore = control().scrollHold.holdPlace();
+        prepend();
+        restore();
+      }),
     clickScrollToEnd: () => act(async () => control().scrollToBottom()),
     /** A height engine reports the step it just painted, before any resize observer runs. */
     stepped: () => act(async () => control().layoutStepped()),
