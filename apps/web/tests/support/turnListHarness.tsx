@@ -1,7 +1,6 @@
 import type { ThreadTurn } from "@scuttle/contracts";
 import { StrictMode, useRef } from "react";
 import { ThreadTurnList } from "../../src/components/thread/ThreadTurnList.tsx";
-import { ANCHOR_RESERVE } from "../../src/components/thread/pinRules.ts";
 import { useStickToBottom } from "../../src/components/thread/useStickToBottom.ts";
 import { useTurnJump } from "../../src/components/thread/useTurnJump.ts";
 import {
@@ -16,18 +15,7 @@ const INTRINSIC_PX = 320;
 const LAZY_CLASS = "content-visibility";
 const REMEMBERS_CLASS = "contain-intrinsic-size:auto";
 
-/** A group's minimum height, with the anchored reserve the view writes to it resolved. */
-const minHeightOf = (group: HTMLElement) => {
-  const min = group.style.minHeight;
-  if (!min.includes(ANCHOR_RESERVE)) return Number.parseFloat(min) || 0;
-  const reservePx = Number.parseFloat(group.style.getPropertyValue(ANCHOR_RESERVE)) || 0;
-  const addedPx = [...min.matchAll(/\+\s*([\d.]+)px/g)].reduce(
-    (sum, [, px]) => sum + Number(px),
-    0,
-  );
-
-  return reservePx + addedPx;
-};
+const minHeightOf = (group: HTMLElement) => Number.parseFloat(group.style.minHeight) || 0;
 
 /**
  * Lays turns out the way WebKit does: a turn that newly gains `content-visibility: auto` without a

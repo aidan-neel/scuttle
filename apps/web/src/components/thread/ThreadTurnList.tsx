@@ -16,7 +16,6 @@ import { ApprovalCard } from "./ApprovalCard.tsx";
 import { CheckoutFileProvider } from "./CheckoutFileViewer.tsx";
 import { SecretRequestCards, useSecretRequests } from "./SecretRequestCard.tsx";
 import { hiddenPermissionRequests } from "./conversationTurns.ts";
-import { ANCHOR_RESERVE } from "./pinRules.ts";
 import { PlaceKeeper } from "./PlaceKeeper.tsx";
 import { ThreadTurnView } from "./ThreadTurnView.tsx";
 import type { ScrollHold } from "./useStickToBottom.ts";
@@ -228,23 +227,22 @@ function TurnGroup({
 }) {
   const reduced = useReducedMotion() === true;
   const [pulled] = useState(pulls && !reduced);
-  const reserve = `var(${ANCHOR_RESERVE}, 0px)`;
-  const minHeight = pulled ? `calc(${reserve} + ${TURN_GAP_PX}px)` : reserve;
 
   // `transition-none`: reduced motion's global transition rule would land a new reserve a frame
   // after the scroll that relies on it.
   return (
     <div
-      ref={anchored && !overflowReserve ? scrollHold.anchorReserve : undefined}
+      ref={
+        anchored && !overflowReserve
+          ? scrollHold.anchorReserve(pulled ? TURN_GAP_PX : 0)
+          : undefined
+      }
       data-turn-group=""
       className={cn(
         "flex flex-col gap-8 transition-none",
         pulled && "-mt-8",
         overflowReserve && "relative",
       )}
-      style={{
-        minHeight: anchored && !overflowReserve ? minHeight : undefined,
-      }}
     >
       {children}
       {overflowReserve && (
@@ -258,7 +256,6 @@ function TurnGroup({
             "pointer-events-none invisible absolute inset-x-0 box-content pb-10 transition-none",
             pulled ? "top-8" : "top-0",
           )}
-          style={{ minHeight: reserve }}
         />
       )}
     </div>

@@ -9,7 +9,6 @@ import {
   makeAutoScroller,
 } from "./autoScroller.ts";
 import {
-  ANCHOR_RESERVE,
   canAnchorTurn,
   classifyTurnChange,
   computeAnchoredTurnMinHeight,
@@ -58,10 +57,10 @@ export interface ScrollHold {
   /** How far a follow that is still easing will still move the content: blank room under it doesn't count. */
   readonly travelLeft: () => number;
   /**
-   * A ref for the anchored turn's box. The view's height reaches it as `--anchor-reserve`, written
-   * straight to the box as the view resizes, so a resize never renders.
+   * A ref for the anchored turn's box, `extraPx` taller than the view's reserve. The view writes
+   * its `min-height` straight to the box as it resizes, so a resize never renders.
    */
-  readonly anchorReserve: ReserveRef;
+  readonly anchorReserve: (extraPx: number) => ReserveRef;
   /** The same for a reserve box that reaches past the content's flow instead of sizing a turn. */
   readonly overflowReserve: ReserveRef;
 }
@@ -149,27 +148,36 @@ export function useStickToBottom(
   // moves on toward the end, never back up to ease down again.
   const followToBottom = (el: HTMLDivElement) => scroller.toBottom(el, followSmoothly());
 
-  const [reserves] = useState(() => new Set<HTMLElement>());
-  const writeReserve = (box: HTMLElement, viewportPx: number) => {
-    box.style.setProperty(ANCHOR_RESERVE, `${computeAnchoredTurnMinHeight(viewportPx)}px`);
+  const [reserves] = useState(() => new Map<HTMLElement, number>());
+  const writeReserve = (box: HTMLElement, viewportPx: number, extraPx: number) => {
+    const minHeight = `${computeAnchoredTurnMinHeight(viewportPx) + extraPx}px`;
+    if (box.style.minHeight !== minHeight) box.style.minHeight = minHeight;
   };
   const resizeReserves = (viewportPx: number) => {
-    for (const box of reserves) writeReserve(box, viewportPx);
+    for (const [box, extraPx] of reserves) writeReserve(box, viewportPx, extraPx);
   };
   const reserveRef =
-    (overflows: boolean): ReserveRef =>
+    (overflows: boolean, extraPx: number): ReserveRef =>
     (box) => {
       if (box === null) return undefined;
-      reserves.add(box);
+      reserves.set(box, extraPx);
       viewportPxRef.current ??= scrollRef.current?.clientHeight ?? 0;
-      writeReserve(box, viewportPxRef.current);
+      writeReserve(box, viewportPxRef.current, extraPx);
       const unmark = overflows ? markAnchorReserve(box) : undefined;
       return () => {
         reserves.delete(box);
-        box.style.removeProperty(ANCHOR_RESERVE);
+        box.style.minHeight = "";
         unmark?.();
       };
     };
+  const [anchorReserves] = useState(() => new Map<number, ReserveRef>());
+  const anchorReserve = (extraPx: number) => {
+    const known = anchorReserves.get(extraPx);
+    if (known !== undefined) return known;
+    const ref = reserveRef(false, extraPx);
+    anchorReserves.set(extraPx, ref);
+    return ref;
+  };
 
   const holdEnd = () => {
     const el = scrollRef.current;
@@ -205,8 +213,8 @@ export function useStickToBottom(
       if (el === null || !scroller.isActive()) return 0;
       return Math.max(0, distanceFromBottom(el) - room.heldPx());
     },
-    anchorReserve: reserveRef(false),
-    overflowReserve: reserveRef(true),
+    anchorReserve,
+    overflowReserve: reserveRef(true, 0),
   }));
 
   const anchoredTurnId =

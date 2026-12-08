@@ -50,6 +50,8 @@ class FakeResizeObserver {
 let client: ClientModule;
 let root: Root | null = null;
 let naturalPx = 120;
+let chromePx = 0;
+let reads: Array<{ readonly box: boolean; readonly inline: string }> = [];
 let realResizeObserver: unknown;
 
 beforeAll(async () => {
@@ -61,12 +63,17 @@ beforeAll(async () => {
 
 beforeEach(() => {
   naturalPx = 120;
+  chromePx = 0;
+  reads = [];
   Reflect.set(globalThis, "ResizeObserver", FakeResizeObserver);
   spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (
     this: HTMLElement,
   ) {
+    const box = this.hasAttribute("data-box");
+    reads.push({ box, inline: this.style.height });
     const inline = Number.parseFloat(this.style.height);
-    const height = Number.isNaN(inline) ? naturalPx : inline;
+    const laidOutPx = box ? naturalPx + chromePx : naturalPx;
+    const height = Number.isNaN(inline) ? laidOutPx : inline;
     return DOMRect.fromRect({ width: 600, height });
   });
 });
@@ -128,6 +135,19 @@ const resize = () =>
     for (const notify of observers) notify();
   });
 
+const settleFrames = async (box: HTMLElement | null) => {
+  let nowMs = performance.now();
+  let last = "";
+  for (let frame = 0; frame < 120; frame += 1) {
+    await act(async () => {
+      nowMs += 1000 / 60;
+      processFrame(nowMs);
+    });
+    if (frame > 2 && box?.style.height === last) return;
+    last = box?.style.height ?? "";
+  }
+};
+
 // Motion's frame loop never ticks here once another test file loaded it before the DOM, so these
 // tests stop where a spring would start. E2E 61 and 69 cover the eased heights and the release.
 describe("useMeasuredHeight following its content", () => {
@@ -164,6 +184,49 @@ describe("useMeasuredHeight following its content", () => {
 
     expect(box?.style.height).toBe("");
     expect(box?.style.overflowY).toBe("");
+  });
+});
+
+describe("useMeasuredHeight reading layout", () => {
+  test("mounts a box without reading its layout", async () => {
+    await mount(
+      <>
+        <Reply live={false} />
+        <Morph step={1} />
+      </>,
+    );
+
+    expect(reads).toEqual([]);
+  });
+
+  test("measures a pinned box off its content as it grows, never unpinning it to measure", async () => {
+    const box = await mount(<Reply live />);
+    reads = [];
+
+    for (const px of [160, 200, 260]) {
+      naturalPx = px;
+      await resize();
+    }
+
+    expect(reads.filter((read) => read.box)).toEqual([]);
+    expect(box?.style.height).not.toBe("");
+  });
+
+  test("keeps the box's own padding on top of its content's height while pinned", async () => {
+    MotionGlobalConfig.useManualTiming = true;
+    try {
+      chromePx = 10;
+      const box = await mount(<Reply live />);
+      expect(box?.style.height).toBe("130px");
+
+      naturalPx = 200;
+      await resize();
+      await settleFrames(box);
+
+      expect(box?.style.height).toBe("210px");
+    } finally {
+      MotionGlobalConfig.useManualTiming = false;
+    }
   });
 });
 

@@ -111,11 +111,19 @@ const digitIndexFromKey = (key: string, code?: string): number | null => {
 export const isBareSlash = (event: ShortcutKeyEvent): boolean =>
   event.key === "/" && !event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey;
 
+/**
+ * Every global shortcut is a bare `/` or holds Ctrl, ⌘ or Alt, so a keydown that fails this is
+ * plain typing and needs no dialog or focus lookups to resolve.
+ */
+export const mayBeGlobalShortcut = (
+  event: Pick<ShortcutKeyEvent, "key" | "metaKey" | "ctrlKey" | "altKey">,
+): boolean => event.ctrlKey || event.metaKey || event.altKey || event.key === "/";
+
 export const resolveGlobalShortcut = (
   event: ShortcutKeyEvent,
   options: ResolveShortcutOptions,
 ): GlobalShortcutAction | null => {
-  if (event.defaultPrevented || event.isComposing) return null;
+  if (event.defaultPrevented || event.isComposing || !mayBeGlobalShortcut(event)) return null;
 
   const mod = options.isMac ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey;
   const modOnly = mod && !event.altKey && !event.shiftKey;
