@@ -126,7 +126,7 @@ afterAll(async () => {
   await GlobalRegistrator.unregister();
 });
 
-const renderSidebar = async (threads: ReadonlyArray<Thread>) => {
+const renderSidebar = async (threads: ReadonlyArray<Thread>, showLogo = true) => {
   state = { ...createInitialWorkspaceState(), loading: false, threads: [...threads] };
   const host = document.createElement("div");
   document.body.append(host);
@@ -139,6 +139,7 @@ const renderSidebar = async (threads: ReadonlyArray<Thread>) => {
           contentWidth={motion.motionValue(280)}
           collapseProgress={motion.motionValue(0)}
           isSettings={false}
+          showLogo={showLogo}
           settingsSection="general"
           onCollapse={() => undefined}
           onNewThread={() => undefined}
@@ -201,6 +202,33 @@ describe("Sidebar footer from the keyboard", () => {
     const logo = host.querySelector(".desktop-drag a");
 
     expect(logo?.getAttribute("tabindex")).toBe("0");
+  });
+});
+
+describe("Sidebar top row", () => {
+  const topRow = (host: HTMLElement) => {
+    const row = host.querySelector<HTMLElement>(".desktop-drag");
+    if (row === null) throw new Error("The sidebar top row is not on screen.");
+
+    return row;
+  };
+
+  test("keeps the Scuttle logo first in the row on Windows and in a browser", async () => {
+    const host = await renderSidebar([OPEN]);
+
+    expect(topRow(host).firstElementChild?.tagName).toBe("A");
+  });
+
+  test("leaves the logo slot to the macOS traffic lights and keeps the row's buttons", async () => {
+    const host = await renderSidebar([OPEN], false);
+    const row = topRow(host);
+
+    expect(row.querySelector("a")).toBeNull();
+    expect(row.className).toContain("pl-[max(0.5rem,calc(var(--desktop-mac-left-inset)-0.5rem))]");
+    for (const label of ["New thread", "Collapse sidebar"]) {
+      expect(row.querySelector(`[aria-label="${label}"]`)).not.toBeNull();
+    }
+    expect(row.querySelector('[aria-label^="Search"]')).not.toBeNull();
   });
 });
 

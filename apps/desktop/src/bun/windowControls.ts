@@ -1,4 +1,8 @@
-import type { DesktopBackendMode, DesktopRuntimeState } from "@scuttle/contracts";
+import {
+  type DesktopBackendMode,
+  type DesktopRuntimeState,
+  MAC_TRAFFIC_LIGHTS,
+} from "@scuttle/contracts";
 import type { Pointer } from "bun:ffi";
 import Electrobun, { type Display, Screen, Utils } from "electrobun/bun";
 import type { DesktopUpdaterController } from "./desktopUpdater.ts";
@@ -152,9 +156,15 @@ const resolveMaximizedWorkAreaInsets = (
   });
 };
 
+// AppKit puts the close button's 14×16 frame at (7, 6), and Electrobun adds trafficLightOffset to that origin.
+const APPKIT_CLOSE_BUTTON_CENTER = { x: 7 + 14 / 2, y: 6 + 16 / 2 };
+
 export const DESKTOP_WINDOW_CHROME = {
   titleBarStyle: "hiddenInset" as const,
-  trafficLightOffset: { x: 14, y: 14 },
+  trafficLightOffset: {
+    x: MAC_TRAFFIC_LIGHTS.centerX - APPKIT_CLOSE_BUTTON_CENTER.x,
+    y: MAC_TRAFFIC_LIGHTS.centerY - APPKIT_CLOSE_BUTTON_CENTER.y,
+  },
 };
 
 export const attachWindowControls = (

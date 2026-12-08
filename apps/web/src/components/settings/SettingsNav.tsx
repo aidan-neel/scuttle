@@ -90,7 +90,7 @@ const revealInline = (node: HTMLAnchorElement | null) => {
 export function SettingsNavCompact({ active }: { readonly active: SectionId }) {
   const leaveSettings = useLeaveSettings();
   return (
-    <div className="flex shrink-0 flex-col gap-2 border-b border-line px-2 pt-[max(0.5rem,calc(var(--desktop-mac-top-inset)-1.25rem))] pb-2 md:hidden">
+    <div className="flex shrink-0 flex-col gap-2 border-b border-line px-2 pt-[max(0.375rem,calc(var(--desktop-mac-titlebar-height)/2-1rem))] pb-2 md:hidden">
       <button
         type="button"
         tabIndex={0}

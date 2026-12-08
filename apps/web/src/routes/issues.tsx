@@ -180,7 +180,7 @@ function IssuesPage() {
           <ExpandSidebarButton
             className="-mr-2"
             contentClassName="pr-2"
-            buttonClassName="-mr-0.5 ml-[calc(var(--desktop-mac-left-inset)-0.375rem)]"
+            buttonClassName="-mr-0.5 ml-[max(-0.375rem,calc(var(--desktop-mac-canvas-inset)-1rem))]"
           />
           <h1 className="font-display text-title font-medium tracking-tight text-fg">Issues</h1>
           <div className="flex-1" />

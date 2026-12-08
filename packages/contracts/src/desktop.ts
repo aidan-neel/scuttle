@@ -65,6 +65,13 @@ export interface DesktopWindowState {
   readonly insets: DesktopWindowInsets;
 }
 
+/**
+ * Where the macOS traffic lights sit, in CSS pixels from the window's top-left corner. `centerY` is
+ * the centerline of every top row: the 0.5rem shell gutter, the 1px canvas border, then half of a
+ * 2.75rem header. `reservedWidth` is the strip the web UI keeps clear for the three buttons.
+ */
+export const MAC_TRAFFIC_LIGHTS = { centerX: 28, centerY: 31, reservedWidth: 80 } as const;
+
 export interface DesktopBridge {
   readonly info?: DesktopInfo;
   readonly getDesktopInfo: () => Promise<DesktopInfo>;

@@ -94,8 +94,8 @@ function SkillSidebarBody({
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="shrink-0 space-y-2 border-b border-line px-5 pt-[calc(0.875rem+var(--desktop-controls-top-inset))] pb-3.5">
-        <div className="flex items-center justify-between gap-2">
+      <div className="shrink-0 space-y-2 border-b border-line px-5 pt-[calc(0.875rem+var(--desktop-controls-top-inset))] pb-3.5 lg:pt-2.5">
+        <div className="flex items-center justify-between gap-2 lg:pr-[max(0px,calc(var(--desktop-controls-inset)-0.5rem))]">
           <div className="flex min-w-0 items-center gap-2">
             <code className="truncate font-mono text-body font-medium text-fg">
               {skill.command}
