@@ -1,6 +1,6 @@
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
-import { AccountHash, CloudUser } from "@scuttle/contracts";
+import { AccountHash, CloudProject, CloudUser } from "@scuttle/contracts";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -16,6 +16,30 @@ const CloudSession = Schema.Struct({
   accountHash: Schema.NullOr(AccountHash).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 });
 
+const ProjectTombstone = Schema.Struct({ project: CloudProject, pending: Schema.Boolean });
+export type ProjectTombstone = typeof ProjectTombstone.Type;
+
+const SeenProject = Schema.Struct({ id: Schema.String, at: Schema.String });
+export type SeenProject = typeof SeenProject.Type;
+
+/** Project sync bookkeeping for one account; `seen` and `tombstones` keep deletions from resurrecting. */
+const ProjectSyncState = Schema.Struct({
+  accountId: Schema.NullOr(Schema.String),
+  catalog: Schema.Array(CloudProject),
+  syncedAt: Schema.NullOr(Schema.String),
+  seen: Schema.Array(SeenProject),
+  tombstones: Schema.Array(ProjectTombstone),
+});
+export type ProjectSyncState = typeof ProjectSyncState.Type;
+
+export const emptyProjectSync = (accountId: string | null): ProjectSyncState => ({
+  accountId,
+  catalog: [],
+  syncedAt: null,
+  seen: [],
+  tombstones: [],
+});
+
 /** Files written before auto-sync existed start with it off, so an upgrade never overwrites local settings unasked. */
 const CloudStateFile = Schema.Struct({
   session: Schema.optionalKey(CloudSession),
@@ -26,6 +50,9 @@ const CloudStateFile = Schema.Struct({
   }),
   telemetry: Schema.Struct({ enabled: Schema.Boolean }),
   install: Schema.Struct({ id: Schema.String, createdAt: Schema.String }),
+  projects: ProjectSyncState.pipe(
+    Schema.withDecodingDefaultKey(Effect.succeed(emptyProjectSync(null))),
+  ),
 });
 export type CloudState = typeof CloudStateFile.Type;
 
@@ -35,6 +62,7 @@ const defaultState = (telemetryEnabled: boolean): CloudState => ({
   sync: { enabled: true, version: null, lastSyncedAt: null },
   telemetry: { enabled: telemetryEnabled },
   install: { id: crypto.randomUUID(), createdAt: new Date().toISOString() },
+  projects: emptyProjectSync(null),
 });
 
 const INSTALL_ID_LIFETIME_MS = 30 * 24 * 60 * 60 * 1000;

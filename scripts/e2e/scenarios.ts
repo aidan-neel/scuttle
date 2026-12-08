@@ -2,6 +2,7 @@ import type { Scenario } from "./scenarioKit.ts";
 import { AGENT_REMOVAL_SCENARIOS } from "./scenariosAgentRemoval.ts";
 import { APPROVAL_CARD_SCENARIOS } from "./scenariosApprovalCard.ts";
 import { AUTH_GATE_SCENARIOS } from "./scenariosAuthGate.ts";
+import { CLOUD_PROJECT_SCENARIOS } from "./scenariosCloudProjects.ts";
 import { CONNECT_ACCOUNT_SCENARIOS } from "./scenariosConnectAccount.ts";
 import { AUTO_SCROLL_SCENARIOS } from "./scenariosAutoScroll.ts";
 import { BOT_IDENTICON_SCENARIOS } from "./scenariosBotIdenticons.ts";
@@ -108,6 +109,7 @@ export const SCENARIOS: ReadonlyArray<Scenario> = [
   ...BOT_POLISH_SCENARIOS,
   ...AUTH_GATE_SCENARIOS,
   ...CONNECT_ACCOUNT_SCENARIOS,
+  ...CLOUD_PROJECT_SCENARIOS,
   ...PULLS_SIDEBAR_SCENARIOS,
   ...SEND_SCROLL_SCENARIOS,
   ...COMPOSER_CARET_SCENARIOS,

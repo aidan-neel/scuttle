@@ -121,6 +121,7 @@ export const SETTINGS_GROUPS: ReadonlyArray<SectionGroup> = [
             ],
           },
           { id: "sync", label: "Settings sync", keywords: ["sync", "devices", "backup"] },
+          { id: "projects", label: "Synced repos", keywords: ["clone", "install", "repo"] },
           {
             id: "metrics",
             label: "Usage metrics",
@@ -398,7 +399,7 @@ export const SETTINGS_GROUPS: ReadonlyArray<SectionGroup> = [
         label: "Projects",
         description: "Repositories and folders agents can work in.",
         icon: FolderIcon,
-        keywords: ["repository", "repo", "folder", "branch", "git"],
+        keywords: ["repository", "repo", "folder", "branch", "git", "clone", "cloud"],
       },
       {
         id: "git",

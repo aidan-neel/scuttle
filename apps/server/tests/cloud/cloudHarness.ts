@@ -4,6 +4,7 @@ import { ThreadTurn, type ServerPushEvent, UpdateProfileRequest } from "@scuttle
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import type { CloudFetch } from "../../src/cloud/cloudClient.ts";
+import type { CloudProjectsServiceOptions } from "../../src/cloud/CloudProjectsService.ts";
 import { handleApiRequest } from "../../src/httpRoutes.ts";
 import { makeAppLayer } from "../../src/server.ts";
 import { apiRequest, runApp, type AppServices } from "../support/appRun.ts";
@@ -155,6 +156,7 @@ export interface CloudAppOptions {
   readonly cloudUrlRejectedBy?: "SCUTTLE_CONNECT_URL" | "SCUTTLE_CLOUD_URL" | null;
   readonly telemetryBlockedBy?: "DO_NOT_TRACK" | "SCUTTLE_TELEMETRY" | null;
   readonly enableTelemetry?: boolean;
+  readonly cloudProjects?: CloudProjectsServiceOptions;
 }
 
 export const runCloudApp = (
@@ -181,7 +183,13 @@ export const runCloudApp = (
       undefined,
       undefined,
       undefined,
-      { cloudFetch: options.fake.fetch, enableTelemetry: options.enableTelemetry ?? false },
+      {
+        cloudFetch: options.fake.fetch,
+        enableTelemetry: options.enableTelemetry ?? false,
+        ...(options.cloudProjects === undefined
+          ? {}
+          : { cloudProjectsOptions: options.cloudProjects }),
+      },
     ),
   );
 

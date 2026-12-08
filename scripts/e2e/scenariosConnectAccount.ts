@@ -101,8 +101,10 @@ const checkConnectPage = async (ctx: ScenarioContext) => {
     "connect layout",
   );
   check(
-    "Connect & Account groups run Account, Settings sync, Usage metrics, then Danger zone last",
-    getString(layout, "headings").endsWith("Account|Settings sync|Usage metrics|Danger zone"),
+    "Connect & Account groups run Account, Settings sync, Cloud projects, Usage metrics, then Danger zone last",
+    getString(layout, "headings").endsWith(
+      "Account|Settings sync|Cloud projects|Usage metrics|Danger zone",
+    ),
     layout,
   );
   check("Sync status is a badge", getString(layout, "badge").length > 0, layout);

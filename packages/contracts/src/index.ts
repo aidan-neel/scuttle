@@ -30,4 +30,5 @@ export * from "./agentScratchpad.ts";
 export * from "./cloud.ts";
 export * from "./cloudLocal.ts";
 export * from "./cloudTelemetry.ts";
+export * from "./gitRemoteUrl.ts";
 export * from "./usageLimits.ts";

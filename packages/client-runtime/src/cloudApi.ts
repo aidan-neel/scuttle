@@ -1,9 +1,14 @@
 import {
+  type AddCloudProjectRequest,
+  AddCloudProjectResult,
   type ChangePasswordInput,
+  CloudProjectsView,
   CloudSignInPoll,
   CloudSignInStart,
   CloudStatus,
   EnvironmentList,
+  type InstallCloudProjectRequest,
+  InstallCloudProjectResult,
   PairApproveResponse,
   type PairApproveRequest,
   type PasswordSignInInput,
@@ -27,6 +32,12 @@ const decodeSignInPoll = lazyDecode(CloudSignInPoll);
 const decodeSyncResult = lazyDecode(SyncSettingsResult);
 const decodeEnvironmentList = lazyDecode(EnvironmentList);
 const decodePairApprove = lazyDecode(PairApproveResponse);
+const decodeProjectsView = lazyDecode(CloudProjectsView);
+const decodeAddProject = lazyDecode(AddCloudProjectResult);
+const decodeInstallProject = lazyDecode(InstallCloudProjectResult);
+
+const cloudProjectPath = (id: string, suffix = "") =>
+  `/api/cloud/projects/${encodeURIComponent(id)}${suffix}`;
 
 export interface ScuttleCloudApi {
   readonly getStatus: () => Promise<CloudStatus>;
@@ -43,6 +54,14 @@ export interface ScuttleCloudApi {
   readonly listEnvironments: () => Promise<EnvironmentList>;
   readonly approvePairing: (input: PairApproveRequest) => Promise<PairApproveResponse>;
   readonly removeEnvironment: (environmentId: string) => Promise<void>;
+  readonly listCloudProjects: () => Promise<CloudProjectsView>;
+  readonly syncCloudProjects: () => Promise<CloudProjectsView>;
+  readonly addCloudProject: (input: AddCloudProjectRequest) => Promise<AddCloudProjectResult>;
+  readonly installCloudProject: (
+    id: string,
+    input: InstallCloudProjectRequest,
+  ) => Promise<InstallCloudProjectResult>;
+  readonly removeCloudProject: (id: string) => Promise<void>;
 }
 
 export const createScuttleCloudApi = (baseUrl?: string): ScuttleCloudApi => {
@@ -72,5 +91,11 @@ export const createScuttleCloudApi = (baseUrl?: string): ScuttleCloudApi => {
     approvePairing: (input) => json("/api/cloud/pair/approve", postJson(input), decodePairApprove),
     removeEnvironment: (environmentId) =>
       empty(`/api/cloud/environments/${encodeURIComponent(environmentId)}`, { method: "DELETE" }),
+    listCloudProjects: () => json("/api/cloud/projects", undefined, decodeProjectsView),
+    syncCloudProjects: () => json("/api/cloud/projects/sync", postJson(), decodeProjectsView),
+    addCloudProject: (input) => json("/api/cloud/projects", postJson(input), decodeAddProject),
+    installCloudProject: (id, input) =>
+      json(cloudProjectPath(id, "/install"), postJson(input), decodeInstallProject),
+    removeCloudProject: (id) => empty(cloudProjectPath(id), { method: "DELETE" }),
   };
 };

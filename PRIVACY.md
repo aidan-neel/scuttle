@@ -61,6 +61,8 @@ Scuttle Connect stores:
 - with GitHub sign-in: your GitHub user id, login, display name, and avatar URL
 - the non-secret preferences you sync: theme, fonts, background, composer behavior,
   notification choices, and favorite models. API keys and other secrets are never synced.
+- for each project with a Git remote that you sync: its name, remote URL with any credentials
+  removed, GitHub `owner/repo`, and default branch. Local folder paths are never synced.
 - for each machine you link with `scuttle pair`: the name you gave it, its hostname, OS, CPU
   architecture, Scuttle version, and when it last checked in
 - sign-in sessions and machine tokens, stored only as SHA-256 hashes
@@ -70,6 +72,7 @@ metrics is the hashed account id described above.
 
 ## Deleting your data
 
+- **Remove one project:** Settings → Projects → Cloud projects → Remove. Local files stay.
 - **Remove one machine:** Settings → Connect & Account → Linked environments → Remove, or run
   `scuttle unpair` on that machine.
 - **Delete your account:** Settings → Connect & Account → Delete Scuttle Connect account. This deletes your

@@ -4,6 +4,7 @@ import { CloudAccountGroup } from "./CloudAccountGroup.tsx";
 import { CloudDangerZone } from "./CloudDangerZone.tsx";
 import { CloudUnavailableRow } from "./CloudFeedback.tsx";
 import { CloudMetricsGroup, PrivacyPolicyLink } from "./CloudMetricsGroup.tsx";
+import { CloudProjectsGroup } from "./CloudProjectsGroup.tsx";
 import { CloudSyncGroup } from "./CloudSyncGroup.tsx";
 import { SettingsGroup, SettingsRow } from "./primitives.tsx";
 import { settingsGroupAnchor } from "./sections.ts";
@@ -62,6 +63,7 @@ export function CloudSection() {
     <>
       <CloudAccountGroup status={status} />
       <CloudSyncGroup status={status} />
+      <CloudProjectsGroup anchor={settingsGroupAnchor("cloud", "projects")} />
       <CloudMetricsGroup status={status} />
       {status.account.kind === "signed-in" && (
         <div className="pt-6">

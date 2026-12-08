@@ -55,34 +55,56 @@ snapshot replaces local settings unless they changed since this machine last syn
 edit is pushed on top. Each request names the account the app expects, and the local server refuses
 it when a different account is signed in.
 
+### Project sync
+
+While settings sync is on, the local server also syncs projects that have a Git `origin` remote.
+Each project's id comes from its normalized remote, such as `github:owner/repo`, so the same repo
+on two machines is one synced project. The remote URL is sent with any user name, password, token,
+query, and fragment removed. Local paths never leave the machine. `file://` remotes are never sent.
+
+The app syncs at startup, when a git-backed project is added, and whenever the Cloud projects list
+or the Scuttle Connect tab of Add project opens. A project removed from Scuttle Connect stays removed: the app keeps a
+tombstone and never pushes that repo again unless it is added on this machine after the removal.
+Removing a project from Scuttle Connect never deletes local files.
+
+**Install on this machine** clones a synced project with `git clone -- <url> <folder>`, with no
+prompts and a 10-minute limit, into a folder inside the home folder or beside an existing project.
+A folder that already holds a clone of the same remote is linked instead of cloned. When the Scuttle
+Connect server has no `/v1/projects` routes yet, the app shows "Project sync needs the latest Scuttle
+Connect server." and everything else keeps working.
+
 ## Endpoints
 
-| Method and path                          | Auth                                       | Body → response                                                                            |
-| ---------------------------------------- | ------------------------------------------ | ------------------------------------------------------------------------------------------ |
-| `GET /healthz`                           | none                                       | `{ ok: true }`                                                                             |
-| `GET /privacy`                           | none                                       | `PRIVACY.md` as HTML                                                                       |
-| `GET /install.sh`                        | none                                       | `scripts/install.sh` for this server                                                       |
-| `GET /pair?code=`                        | browser session                            | Page to approve a `scuttle pair` code                                                      |
-| `GET /device?code=`                      | browser session                            | Page to approve a desktop sign-in code                                                     |
-| `GET /v1/auth/github/start?return=/path` | none                                       | 302 to GitHub; `return` must be a relative path                                            |
-| `GET /v1/auth/github/callback`           | OAuth `state` cookie                       | Sets the browser session, 302 to `return`                                                  |
-| `POST /v1/auth/device/start`             | none                                       | → `DeviceStartResponse`                                                                    |
-| `POST /v1/auth/device/poll`              | none                                       | `DevicePollRequest` → `DevicePollResponse`                                                 |
-| `POST /v1/auth/device/approve`           | user                                       | `DeviceApproveRequest` → 204                                                               |
-| `POST /v1/auth/password/signup`          | none, rate-limited                         | `PasswordSignUpRequest` → `PasswordAuthResponse`; 409 when the email is taken              |
-| `POST /v1/auth/password/login`           | none, rate-limited                         | `PasswordSignInRequest` → `PasswordAuthResponse`; 401 on wrong email or password           |
-| `GET /v1/auth/me`                        | user                                       | → `AuthMeResponse` (user and `accountHash`)                                                |
-| `POST /v1/auth/logout`                   | user                                       | → 204, revokes this session                                                                |
-| `DELETE /v1/account`                     | user                                       | → 204, deletes the user, sessions, settings, and environments                              |
-| `GET /v1/settings`                       | user                                       | → `SettingsSnapshot`                                                                       |
-| `PUT /v1/settings`                       | user                                       | `PutSettingsRequest` → `SettingsSnapshot`, or 409 `SettingsConflict`                       |
-| `GET /v1/environments`                   | user                                       | → `EnvironmentList`                                                                        |
-| `POST /v1/environments/pair/start`       | none, rate-limited                         | `MachineInfo` → `PairStartResponse`                                                        |
-| `POST /v1/environments/pair/poll`        | poll secret                                | `PairPollRequest` → `PairPollResponse`                                                     |
-| `POST /v1/environments/pair/approve`     | user, rate-limited                         | `PairApproveRequest` → `PairApproveResponse`                                               |
-| `POST /v1/environments/:id/heartbeat`    | that environment's machine token           | `HeartbeatRequest` → `HeartbeatResponse`                                                   |
-| `DELETE /v1/environments/:id`            | owner, or that environment's machine token | → 204                                                                                      |
-| `POST /v1/telemetry/events`              | none, rate-limited                         | `TelemetryBatch` → 202 `TelemetryBatchResponse`; 400 on any unknown field, 413 over 64 KiB |
+| Method and path                          | Auth                                       | Body → response                                                                             |
+| ---------------------------------------- | ------------------------------------------ | ------------------------------------------------------------------------------------------- |
+| `GET /healthz`                           | none                                       | `{ ok: true }`                                                                              |
+| `GET /privacy`                           | none                                       | `PRIVACY.md` as HTML                                                                        |
+| `GET /install.sh`                        | none                                       | `scripts/install.sh` for this server                                                        |
+| `GET /pair?code=`                        | browser session                            | Page to approve a `scuttle pair` code                                                       |
+| `GET /device?code=`                      | browser session                            | Page to approve a desktop sign-in code                                                      |
+| `GET /v1/auth/github/start?return=/path` | none                                       | 302 to GitHub; `return` must be a relative path                                             |
+| `GET /v1/auth/github/callback`           | OAuth `state` cookie                       | Sets the browser session, 302 to `return`                                                   |
+| `POST /v1/auth/device/start`             | none                                       | → `DeviceStartResponse`                                                                     |
+| `POST /v1/auth/device/poll`              | none                                       | `DevicePollRequest` → `DevicePollResponse`                                                  |
+| `POST /v1/auth/device/approve`           | user                                       | `DeviceApproveRequest` → 204                                                                |
+| `POST /v1/auth/password/signup`          | none, rate-limited                         | `PasswordSignUpRequest` → `PasswordAuthResponse`; 409 when the email is taken               |
+| `POST /v1/auth/password/login`           | none, rate-limited                         | `PasswordSignInRequest` → `PasswordAuthResponse`; 401 on wrong email or password            |
+| `GET /v1/auth/me`                        | user                                       | → `AuthMeResponse` (user and `accountHash`)                                                 |
+| `POST /v1/auth/logout`                   | user                                       | → 204, revokes this session                                                                 |
+| `DELETE /v1/account`                     | user                                       | → 204, deletes the user, sessions, settings, and environments                               |
+| `GET /v1/settings`                       | user                                       | → `SettingsSnapshot`                                                                        |
+| `PUT /v1/settings`                       | user                                       | `PutSettingsRequest` → `SettingsSnapshot`, or 409 `SettingsConflict`                        |
+| `GET /v1/projects`                       | user                                       | → `CloudProjectsSnapshot`, tombstones included                                              |
+| `POST /v1/projects/sync`                 | user                                       | `SyncCloudProjectsRequest` → `CloudProjectsSnapshot`; newer `updatedAt` or `deletedAt` wins |
+| `PUT /v1/projects/:id`                   | user                                       | `CloudProject` → `CloudProject`                                                             |
+| `DELETE /v1/projects/:id`                | user                                       | → 204, keeps a tombstone with `deletedAt`                                                   |
+| `GET /v1/environments`                   | user                                       | → `EnvironmentList`                                                                         |
+| `POST /v1/environments/pair/start`       | none, rate-limited                         | `MachineInfo` → `PairStartResponse`                                                         |
+| `POST /v1/environments/pair/poll`        | poll secret                                | `PairPollRequest` → `PairPollResponse`                                                      |
+| `POST /v1/environments/pair/approve`     | user, rate-limited                         | `PairApproveRequest` → `PairApproveResponse`                                                |
+| `POST /v1/environments/:id/heartbeat`    | that environment's machine token           | `HeartbeatRequest` → `HeartbeatResponse`                                                    |
+| `DELETE /v1/environments/:id`            | owner, or that environment's machine token | → 204                                                                                       |
+| `POST /v1/telemetry/events`              | none, rate-limited                         | `TelemetryBatch` → 202 `TelemetryBatchResponse`; 400 on any unknown field, 413 over 64 KiB  |
 
 ## Pairing a machine
 

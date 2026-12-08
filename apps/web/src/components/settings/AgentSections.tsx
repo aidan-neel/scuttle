@@ -12,6 +12,7 @@ import { formatRelativeAge } from "@/lib/format.ts";
 import { removalNeighbors, useRemovalFocus } from "@/lib/removalFocus.ts";
 import { useSlowLoading } from "@/lib/useSlowLoading.ts";
 import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
+import { CloudProjectsGroup } from "./CloudProjectsGroup.tsx";
 import { SettingsGroup } from "./primitives.tsx";
 import { ProjectSetupDialog } from "./ProjectSetupDialog.tsx";
 import { ProjectsListSkeleton } from "./SettingsSkeletons.tsx";
@@ -126,6 +127,7 @@ export function ProjectsSection() {
           </div>
         )}
       </SettingsGroup>
+      <CloudProjectsGroup />
       <AddProjectDialog open={addOpen} onOpenChange={setAddOpen} />
       <ProjectSetupDialog
         project={setupProject}

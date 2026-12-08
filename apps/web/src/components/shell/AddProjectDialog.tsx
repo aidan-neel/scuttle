@@ -25,9 +25,16 @@ import { DialogShell } from "@/components/ui/DialogShell.tsx";
 import { DotSpinner } from "@/components/ui/DotSpinner.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { Identicon } from "@/components/ui/Identicon.tsx";
+import { SegmentedControl } from "@/components/ui/SegmentedControl.tsx";
 import { PlaceholderRows } from "@/components/ui/SkeletonSamples.tsx";
 import { cn } from "@/lib/utils";
 import { useWorkspaceActions } from "@/lib/workspace.tsx";
+import {
+  CloudInstallPanel,
+  GitClonePanel,
+  PROJECT_SOURCES,
+  type ProjectSource,
+} from "./AddProjectSources.tsx";
 import { FolderRow, keepFocus } from "./FolderRow.tsx";
 
 const LISTING_LIMIT = 100;
@@ -92,6 +99,7 @@ export function AddProjectDialog({ open, onOpenChange, onAdded }: AddProjectDial
   const [query, setQuery] = useState("");
   const [activeIndex, setActiveIndex] = useState<number | null>(null);
   const [environment, setEnvironment] = useState<EnvironmentBinding | null>(null);
+  const [source, setSource] = useState<ProjectSource>("folder");
   const [linked] = useLinkedEnvironments(open);
   const remote = environment !== null;
 
@@ -144,6 +152,12 @@ export function AddProjectDialog({ open, onOpenChange, onAdded }: AddProjectDial
   const resetAll = () => {
     resetInput();
     setEnvironment(null);
+    setSource("folder");
+  };
+
+  const finish = (project: Project) => {
+    onAdded?.(project);
+    onOpenChange(false);
   };
 
   const chooseEnvironment = (next: EnvironmentBinding | null) => {
@@ -159,9 +173,8 @@ export function AddProjectDialog({ open, onOpenChange, onAdded }: AddProjectDial
     setStatus({ kind: "adding" });
     try {
       const project = await addProject(path, environment?.id ?? null);
-      onAdded?.(project);
       setStatus(IDLE);
-      onOpenChange(false);
+      finish(project);
     } catch (error) {
       setStatus({
         kind: "error",
@@ -236,200 +249,221 @@ export function AddProjectDialog({ open, onOpenChange, onAdded }: AddProjectDial
     >
       <Dialog.Title className="sr-only">Add project</Dialog.Title>
 
-      <div className="flex h-11 shrink-0 items-center gap-2.5 px-3.5">
-        <Icon
-          icon={pathMode || remote ? FolderOneIcon : SearchIcon}
-          className="size-[1.0625rem] shrink-0 text-fg-muted"
-        />
-        <input
-          ref={inputRef}
-          type="text"
-          role={remote ? undefined : "combobox"}
-          aria-label={
-            remote ? `Folder path on ${environment.name}` : "Filter folders or type a path"
-          }
-          aria-expanded={remote ? undefined : true}
-          aria-controls={remote ? undefined : `${baseId}-list`}
-          aria-activedescendant={remote || activeIndex === null ? undefined : rowId(activeIndex)}
-          autoComplete="off"
-          spellCheck={false}
-          value={query}
-          onChange={(event) => {
-            const next = event.target.value;
-            setQuery(next);
-            const nextTrimmed = next.trim();
-            setActiveIndex(
-              !remote && nextTrimmed.length > 0 && !isPathQuery(nextTrimmed) ? 0 : null,
-            );
-            if (status.kind === "error") setStatus(IDLE);
-          }}
-          onKeyDown={onKeyDown}
-          placeholder={remote ? "/home/user/repo" : "Filter folders, or type a path…"}
-          className={cn(
-            "min-w-0 flex-1 bg-transparent text-body text-fg outline-none placeholder:text-fg-muted",
-            (pathMode || remote) && "font-mono text-label",
-          )}
-        />
-        <EnvironmentPicker
-          value={environment}
-          onValueChange={chooseEnvironment}
-          linked={linked}
-          onOpenSettings={() => onOpenChange(false)}
-          variant="ghost"
-          className="max-w-44"
+      <div className="flex h-11 shrink-0 items-center border-b border-dialog-line px-3">
+        <SegmentedControl
+          label="Add a project from"
+          value={source}
+          options={PROJECT_SOURCES}
+          onValueChange={setSource}
+          className="w-full"
         />
       </div>
 
-      {remote ? (
-        <RemoteFolderPanel
-          environment={environment}
-          linked={findLinked(linked, environment.id)}
-          invalidPath={remoteInvalid}
-        />
-      ) : (
+      {source === "connect" && <CloudInstallPanel onAdded={finish} />}
+      {source === "git" && <GitClonePanel onAdded={finish} />}
+      {source === "folder" && (
         <>
-          <nav
-            aria-label="Folder location"
-            className="flex h-9 shrink-0 items-center gap-1 border-y border-dialog-line px-2 text-fg-muted"
-          >
+          <div className="flex h-11 shrink-0 items-center gap-2.5 px-3.5">
+            <Icon
+              icon={pathMode || remote ? FolderOneIcon : SearchIcon}
+              className="size-[1.0625rem] shrink-0 text-fg-muted"
+            />
+            <input
+              ref={inputRef}
+              type="text"
+              role={remote ? undefined : "combobox"}
+              aria-label={
+                remote ? `Folder path on ${environment.name}` : "Filter folders or type a path"
+              }
+              aria-expanded={remote ? undefined : true}
+              aria-controls={remote ? undefined : `${baseId}-list`}
+              aria-activedescendant={
+                remote || activeIndex === null ? undefined : rowId(activeIndex)
+              }
+              autoComplete="off"
+              spellCheck={false}
+              value={query}
+              onChange={(event) => {
+                const next = event.target.value;
+                setQuery(next);
+                const nextTrimmed = next.trim();
+                setActiveIndex(
+                  !remote && nextTrimmed.length > 0 && !isPathQuery(nextTrimmed) ? 0 : null,
+                );
+                if (status.kind === "error") setStatus(IDLE);
+              }}
+              onKeyDown={onKeyDown}
+              placeholder={remote ? "/home/user/repo" : "Filter folders, or type a path…"}
+              className={cn(
+                "min-w-0 flex-1 bg-transparent text-body text-fg outline-none placeholder:text-fg-muted",
+                (pathMode || remote) && "font-mono text-label",
+              )}
+            />
+            <EnvironmentPicker
+              value={environment}
+              onValueChange={chooseEnvironment}
+              linked={linked}
+              onOpenSettings={() => onOpenChange(false)}
+              variant="ghost"
+              className="max-w-44"
+            />
+          </div>
+
+          {remote ? (
+            <RemoteFolderPanel
+              environment={environment}
+              linked={findLinked(linked, environment.id)}
+              invalidPath={remoteInvalid}
+            />
+          ) : (
+            <>
+              <nav
+                aria-label="Folder location"
+                className="flex h-9 shrink-0 items-center gap-1 border-y border-dialog-line px-2 text-fg-muted"
+              >
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label="Parent folder"
+                  disabled={listing?.parentPath == null}
+                  onMouseDown={keepFocus}
+                  onClick={() => listing?.parentPath != null && void browse(listing.parentPath)}
+                >
+                  <Icon icon={ChevronUpIcon} />
+                </Button>
+                <ol className="flex min-w-0 flex-1 items-center gap-0.5 overflow-hidden">
+                  {visibleCrumbs.map((crumb, index) => {
+                    const last = index === visibleCrumbs.length - 1;
+                    const jump = crumb ?? hiddenCrumb;
+                    return (
+                      <li key={crumb?.path ?? "more"} className="flex min-w-0 items-center gap-0.5">
+                        {index > 0 && (
+                          <Icon
+                            icon={ChevronRightIcon}
+                            className="size-[0.8125rem] shrink-0 text-fg-faint"
+                          />
+                        )}
+                        <button
+                          type="button"
+                          tabIndex={0}
+                          title={jump?.label}
+                          aria-current={last ? "location" : undefined}
+                          onMouseDown={keepFocus}
+                          onClick={() => jump !== undefined && !last && void browse(jump.path)}
+                          className={cn(
+                            "flex h-6 min-w-0 items-center gap-1.5 rounded-chip px-1.5 text-label outline-none transition-colors duration-(--dur-hover) focus-visible:shadow-focus",
+                            last
+                              ? "font-medium text-fg"
+                              : "text-fg-muted hover:bg-(--wash) hover:text-fg",
+                          )}
+                        >
+                          {index === 0 && crumb !== null && (
+                            <Icon
+                              icon={crumb.label === "Home" ? HomeIcon : MonitorIcon}
+                              className="size-[0.9375rem] shrink-0"
+                            />
+                          )}
+                          <span className="truncate">{crumb?.label ?? "…"}</span>
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ol>
+              </nav>
+
+              <div
+                ref={listRef}
+                id={`${baseId}-list`}
+                role="listbox"
+                aria-label="Folders"
+                aria-busy={listing === null && status.kind === "loading"}
+                className="relative h-72 shrink-0 overflow-y-auto overscroll-contain p-1.5"
+              >
+                {pathMode ? (
+                  <div
+                    role="option"
+                    aria-selected
+                    onMouseDown={keepFocus}
+                    onClick={() => void browse(trimmed)}
+                    className="flex h-8 cursor-pointer items-center gap-2.5 rounded-chip bg-selected px-2"
+                  >
+                    <Icon
+                      icon={FolderOneIcon}
+                      className="size-[1.0625rem] shrink-0 text-fg-muted"
+                    />
+                    <span className="shrink-0 text-body text-fg-secondary">Go to</span>
+                    <span className="min-w-0 flex-1 truncate font-mono text-label text-fg">
+                      {trimmed}
+                    </span>
+                    <kbd className="shrink-0 font-mono text-[0.6875rem] text-fg-faint">↵</kbd>
+                  </div>
+                ) : listing === null ? (
+                  status.kind !== "error" && <PlaceholderRows count={8} />
+                ) : (
+                  rows.map((entry, index) => (
+                    <FolderRow
+                      key={entry.path}
+                      id={rowId(index)}
+                      entry={entry}
+                      active={index === activeIndex}
+                      adding={status.kind === "adding"}
+                      onSelect={() => setActiveIndex(index)}
+                      onEnter={() => void browse(entry.path)}
+                      onAdd={() => void add(entry.path)}
+                    />
+                  ))
+                )}
+                {!pathMode && listing !== null && rows.length === 0 && (
+                  <p className="grid h-full place-items-center px-6 text-center text-label text-fg-muted">
+                    {trimmed.length > 0
+                      ? `No folders match “${trimmed}”.`
+                      : `${basename(listing.path)} has no folders inside.`}
+                  </p>
+                )}
+                {!pathMode && listing !== null && listing.entries.length >= LISTING_LIMIT && (
+                  <p className="px-2 pt-2 pb-1 text-meta text-fg-faint">
+                    Showing the first {LISTING_LIMIT} folders. Type a path to jump elsewhere.
+                  </p>
+                )}
+              </div>
+            </>
+          )}
+
+          <footer className="flex h-14 shrink-0 items-center gap-3 border-t border-dialog-line px-3.5">
+            <div className="flex min-w-0 flex-1 items-center gap-2.5">
+              {status.kind === "error" ? (
+                <p
+                  role="alert"
+                  className="flex min-w-0 flex-1 items-center gap-2 text-label text-danger"
+                >
+                  <Icon icon={DangerTriangleIcon} className="size-[0.9375rem] shrink-0" />
+                  <span className="min-w-0 flex-1 truncate">{status.message}</span>
+                </p>
+              ) : targetPath !== null ? (
+                <>
+                  <Identicon name={targetName} size="md" className="shrink-0" />
+                  <span className="flex min-w-0 flex-col">
+                    <span className="truncate text-body font-medium text-fg">{targetName}</span>
+                    <span className="truncate text-meta text-fg-muted">{targetKind}</span>
+                  </span>
+                </>
+              ) : null}
+            </div>
             <Button
               type="button"
-              variant="ghost"
-              size="icon-sm"
-              aria-label="Parent folder"
-              disabled={listing?.parentPath == null}
-              onMouseDown={keepFocus}
-              onClick={() => listing?.parentPath != null && void browse(listing.parentPath)}
+              variant="primary"
+              size="md"
+              disabled={targetPath === null || remoteInvalid || status.kind === "adding"}
+              onClick={() => targetPath !== null && void add(targetPath)}
+              className="shrink-0"
             >
-              <Icon icon={ChevronUpIcon} />
+              {status.kind === "adding" && <DotSpinner variant="working" label="Adding" />}
+              Add project
             </Button>
-            <ol className="flex min-w-0 flex-1 items-center gap-0.5 overflow-hidden">
-              {visibleCrumbs.map((crumb, index) => {
-                const last = index === visibleCrumbs.length - 1;
-                const jump = crumb ?? hiddenCrumb;
-                return (
-                  <li key={crumb?.path ?? "more"} className="flex min-w-0 items-center gap-0.5">
-                    {index > 0 && (
-                      <Icon
-                        icon={ChevronRightIcon}
-                        className="size-[0.8125rem] shrink-0 text-fg-faint"
-                      />
-                    )}
-                    <button
-                      type="button"
-                      tabIndex={0}
-                      title={jump?.label}
-                      aria-current={last ? "location" : undefined}
-                      onMouseDown={keepFocus}
-                      onClick={() => jump !== undefined && !last && void browse(jump.path)}
-                      className={cn(
-                        "flex h-6 min-w-0 items-center gap-1.5 rounded-chip px-1.5 text-label outline-none transition-colors duration-(--dur-hover) focus-visible:shadow-focus",
-                        last
-                          ? "font-medium text-fg"
-                          : "text-fg-muted hover:bg-(--wash) hover:text-fg",
-                      )}
-                    >
-                      {index === 0 && crumb !== null && (
-                        <Icon
-                          icon={crumb.label === "Home" ? HomeIcon : MonitorIcon}
-                          className="size-[0.9375rem] shrink-0"
-                        />
-                      )}
-                      <span className="truncate">{crumb?.label ?? "…"}</span>
-                    </button>
-                  </li>
-                );
-              })}
-            </ol>
-          </nav>
-
-          <div
-            ref={listRef}
-            id={`${baseId}-list`}
-            role="listbox"
-            aria-label="Folders"
-            aria-busy={listing === null && status.kind === "loading"}
-            className="relative h-72 shrink-0 overflow-y-auto overscroll-contain p-1.5"
-          >
-            {pathMode ? (
-              <div
-                role="option"
-                aria-selected
-                onMouseDown={keepFocus}
-                onClick={() => void browse(trimmed)}
-                className="flex h-8 cursor-pointer items-center gap-2.5 rounded-chip bg-selected px-2"
-              >
-                <Icon icon={FolderOneIcon} className="size-[1.0625rem] shrink-0 text-fg-muted" />
-                <span className="shrink-0 text-body text-fg-secondary">Go to</span>
-                <span className="min-w-0 flex-1 truncate font-mono text-label text-fg">
-                  {trimmed}
-                </span>
-                <kbd className="shrink-0 font-mono text-[0.6875rem] text-fg-faint">↵</kbd>
-              </div>
-            ) : listing === null ? (
-              status.kind !== "error" && <PlaceholderRows count={8} />
-            ) : (
-              rows.map((entry, index) => (
-                <FolderRow
-                  key={entry.path}
-                  id={rowId(index)}
-                  entry={entry}
-                  active={index === activeIndex}
-                  adding={status.kind === "adding"}
-                  onSelect={() => setActiveIndex(index)}
-                  onEnter={() => void browse(entry.path)}
-                  onAdd={() => void add(entry.path)}
-                />
-              ))
-            )}
-            {!pathMode && listing !== null && rows.length === 0 && (
-              <p className="grid h-full place-items-center px-6 text-center text-label text-fg-muted">
-                {trimmed.length > 0
-                  ? `No folders match “${trimmed}”.`
-                  : `${basename(listing.path)} has no folders inside.`}
-              </p>
-            )}
-            {!pathMode && listing !== null && listing.entries.length >= LISTING_LIMIT && (
-              <p className="px-2 pt-2 pb-1 text-meta text-fg-faint">
-                Showing the first {LISTING_LIMIT} folders. Type a path to jump elsewhere.
-              </p>
-            )}
-          </div>
+          </footer>
         </>
       )}
-
-      <footer className="flex h-14 shrink-0 items-center gap-3 border-t border-dialog-line px-3.5">
-        <div className="flex min-w-0 flex-1 items-center gap-2.5">
-          {status.kind === "error" ? (
-            <p
-              role="alert"
-              className="flex min-w-0 flex-1 items-center gap-2 text-label text-danger"
-            >
-              <Icon icon={DangerTriangleIcon} className="size-[0.9375rem] shrink-0" />
-              <span className="min-w-0 flex-1 truncate">{status.message}</span>
-            </p>
-          ) : targetPath !== null ? (
-            <>
-              <Identicon name={targetName} size="md" className="shrink-0" />
-              <span className="flex min-w-0 flex-col">
-                <span className="truncate text-body font-medium text-fg">{targetName}</span>
-                <span className="truncate text-meta text-fg-muted">{targetKind}</span>
-              </span>
-            </>
-          ) : null}
-        </div>
-        <Button
-          type="button"
-          variant="primary"
-          size="md"
-          disabled={targetPath === null || remoteInvalid || status.kind === "adding"}
-          onClick={() => targetPath !== null && void add(targetPath)}
-          className="shrink-0"
-        >
-          {status.kind === "adding" && <DotSpinner variant="working" label="Adding" />}
-          Add project
-        </Button>
-      </footer>
     </DialogShell>
   );
 }
