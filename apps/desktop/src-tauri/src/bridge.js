@@ -19,6 +19,13 @@
   const ERROR_WINDOW_MS = 60000;
   const MAX_ERRORS_PER_WINDOW = 20;
   const MAX_FIELD_CHARS = 8000;
+  const ZOOM_KEYS = new Map([
+    ["=", "in"],
+    ["+", "in"],
+    ["-", "out"],
+    ["_", "out"],
+    ["0", "reset"],
+  ]);
 
   const invoke = (command, args) => tauri.core.invoke(command, args);
   const ignore = () => undefined;
@@ -129,6 +136,25 @@
 
     fireAndForget("start_window_drag");
   });
+
+  const isMac = boot.platform === "darwin";
+  window.addEventListener("keydown", (event) => {
+    if (event.defaultPrevented || event.altKey) return;
+    const modifier = isMac ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey;
+    const step = modifier ? ZOOM_KEYS.get(event.key) : undefined;
+    if (!step) return;
+
+    event.preventDefault();
+    fireAndForget("set_zoom", { step });
+  });
+
+  // WebView2's browser menu (Back, Reload, Inspect) has no place in a desktop app. Scuttle's own
+  // context menus still open, since this runs after them and never stops propagation.
+  if (boot.platform === "win32") {
+    window.addEventListener("contextmenu", (event) => {
+      if (!event.defaultPrevented) event.preventDefault();
+    });
+  }
 
   Object.defineProperty(window, "scuttleDesktop", {
     value: Object.freeze({

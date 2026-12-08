@@ -6,7 +6,7 @@
 
 use serde::Deserialize;
 use serde_json::{Value, json};
-use tauri::{AppHandle, Manager, State, Url, Window};
+use tauri::{AppHandle, Manager, State, Url, WebviewWindow, Window};
 
 use crate::bridge::DesktopInfo;
 use crate::file_save::{self, SaveFileInput, SavedFile};
@@ -16,7 +16,7 @@ use crate::shell::Shell;
 use crate::update_state::UpdateState;
 use crate::update_track::Track;
 use crate::voice::{HudState, ShortcutInput, ShortcutResult};
-use crate::window::{self, WindowState};
+use crate::window::{self, WindowState, ZoomStep};
 
 type Reply<T> = Result<T, String>;
 
@@ -85,6 +85,11 @@ pub fn start_window_drag(window: Window) -> Reply<()> {
 #[tauri::command]
 pub fn get_window_state(window: Window) -> WindowState {
     window::window_state(&window)
+}
+
+#[tauri::command]
+pub fn set_zoom(window: WebviewWindow, shell: State<'_, Shell>, step: ZoomStep) -> Reply<f64> {
+    shell.zoom.step(&window, step).map_err(failed)
 }
 
 #[tauri::command]

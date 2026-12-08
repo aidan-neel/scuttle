@@ -1,9 +1,9 @@
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use tauri::webview::NewWindowResponse;
 use tauri::window::Color;
 use tauri::{
@@ -20,7 +20,10 @@ use crate::window_frame::{
 
 pub const MAIN_LABEL: &str = "main";
 const BACKGROUND: Color = Color(14, 15, 18, 255);
-const SAVE_DELAY: Duration = Duration::from_millis(400);
+const SETTLE_DELAY: Duration = Duration::from_millis(250);
+pub const DEFAULT_ZOOM: f64 = 1.05;
+const ZOOM_RANGE: (f64, f64) = (0.8, 1.5);
+const ZOOM_STEP: f64 = 0.1;
 /// The boot page's origin on Windows and Android; `tauri://localhost` elsewhere.
 const BOOT_ORIGINS: [&str; 2] = ["http://tauri.localhost", "https://tauri.localhost"];
 const IN_APP_SCHEMES: [&str; 5] = ["tauri", "asset", "about", "blob", "data"];
@@ -137,12 +140,57 @@ pub fn window_state(window: &Window) -> WindowState {
     WindowState { maximized, insets }
 }
 
-/// Remembers the last normal frame and maximized flag, saving them shortly after changes stop.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ZoomStep {
+    In,
+    Out,
+    Reset,
+}
+
+pub fn next_zoom(current: f64, step: ZoomStep) -> f64 {
+    let target = match step {
+        ZoomStep::In => current + ZOOM_STEP,
+        ZoomStep::Out => current - ZOOM_STEP,
+        ZoomStep::Reset => DEFAULT_ZOOM,
+    };
+
+    (target.clamp(ZOOM_RANGE.0, ZOOM_RANGE.1) * 100.0).round() / 100.0
+}
+
+/// The main webview's zoom factor. Webviews have no zoom getter, so the shell keeps it.
+pub struct Zoom(Mutex<f64>);
+
+impl Default for Zoom {
+    fn default() -> Self {
+        Self(Mutex::new(DEFAULT_ZOOM))
+    }
+}
+
+impl Zoom {
+    pub fn get(&self) -> f64 {
+        *self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    pub fn step(&self, window: &WebviewWindow, step: ZoomStep) -> tauri::Result<f64> {
+        let mut current = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        let next = next_zoom(*current, step);
+        window.set_zoom(next)?;
+        *current = next;
+
+        Ok(next)
+    }
+}
+
+/// Remembers the last normal frame and maximized flag. A burst of move or resize events is
+/// sampled once when it starts and once after it settles, then saved, so each OS tick during a
+/// drag costs one atomic increment instead of window queries and a spawned task.
 pub struct FrameTracker {
     dir: PathBuf,
     placement: Mutex<Placement>,
     last_state: Mutex<Option<WindowState>>,
     generation: AtomicU64,
+    settling: AtomicBool,
 }
 
 impl FrameTracker {
@@ -152,10 +200,38 @@ impl FrameTracker {
             placement: Mutex::new(initial),
             last_state: Mutex::new(None),
             generation: AtomicU64::new(0),
+            settling: AtomicBool::new(false),
         })
     }
 
     pub fn observe(self: &Arc<Self>, window: &Window) {
+        self.generation.fetch_add(1, Ordering::SeqCst);
+        if self.settling.swap(true, Ordering::SeqCst) {
+            return;
+        }
+
+        self.sample(window);
+        let (tracker, window) = (Arc::clone(self), window.clone());
+        tauri::async_runtime::spawn(async move { tracker.settle(&window).await });
+    }
+
+    async fn settle(&self, window: &Window) {
+        let mut seen = self.generation.load(Ordering::SeqCst);
+        loop {
+            tokio::time::sleep(SETTLE_DELAY).await;
+            let latest = self.generation.load(Ordering::SeqCst);
+            if latest == seen {
+                break;
+            }
+            seen = latest;
+        }
+
+        self.settling.store(false, Ordering::SeqCst);
+        self.sample(window);
+        self.flush();
+    }
+
+    fn sample(&self, window: &Window) {
         let state = window_state(window);
         let changed = self
             .last_state
@@ -178,15 +254,6 @@ impl FrameTracker {
         if let Ok(mut placement) = self.placement.lock() {
             *placement = track(*placement, observed);
         }
-
-        let generation = self.generation.fetch_add(1, Ordering::SeqCst) + 1;
-        let tracker = Arc::clone(self);
-        tauri::async_runtime::spawn(async move {
-            tokio::time::sleep(SAVE_DELAY).await;
-            if tracker.generation.load(Ordering::SeqCst) == generation {
-                tracker.flush();
-            }
-        });
     }
 
     pub fn flush(&self) {
@@ -223,6 +290,10 @@ pub fn create_main(app: &AppHandle, spec: MainWindow) -> tauri::Result<WebviewWi
         .visible(false)
         .background_color(BACKGROUND)
         .initialization_script(spec.init_script)
+        .on_page_load(|webview, _payload| {
+            let zoom = webview.try_state::<Shell>().map(|shell| shell.zoom.get());
+            let _ = webview.set_zoom(zoom.unwrap_or(DEFAULT_ZOOM));
+        })
         .on_navigation(move |url| match live_destination(&nav_app, url) {
             Destination::InApp => true,
             Destination::External => {
@@ -256,6 +327,7 @@ pub fn create_main(app: &AppHandle, spec: MainWindow) -> tauri::Result<WebviewWi
     let builder = builder.decorations(false);
 
     let window = builder.build()?;
+    let _ = window.set_zoom(DEFAULT_ZOOM);
     let frame = spec.placement.frame;
     window.set_size(PhysicalSize::new(frame.width, frame.height))?;
     window.set_position(PhysicalPosition::new(frame.x, frame.y))?;
@@ -354,6 +426,15 @@ mod tests {
             classify(&parse("javascript:alert(1)"), &[]),
             Destination::Blocked
         );
+    }
+
+    #[test]
+    fn steps_zoom_around_the_default_and_clamps_it() {
+        assert!((next_zoom(DEFAULT_ZOOM, ZoomStep::In) - 1.15).abs() < f64::EPSILON);
+        assert!((next_zoom(DEFAULT_ZOOM, ZoomStep::Out) - 0.95).abs() < f64::EPSILON);
+        assert!((next_zoom(1.45, ZoomStep::Reset) - DEFAULT_ZOOM).abs() < f64::EPSILON);
+        assert!((next_zoom(1.45, ZoomStep::In) - 1.5).abs() < f64::EPSILON);
+        assert!((next_zoom(0.85, ZoomStep::Out) - 0.8).abs() < f64::EPSILON);
     }
 
     #[test]

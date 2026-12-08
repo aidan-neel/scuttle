@@ -106,9 +106,12 @@ impl RuntimeController {
             launcher,
             sink,
             data_dir,
+            inner: Mutex::new(Inner {
+                state: inputs.initial_state(),
+                ..Inner::default()
+            }),
             inputs,
             http,
-            inner: Mutex::default(),
             switching: tokio::sync::Mutex::new(()),
             wake: Notify::new(),
             epoch: Instant::now(),
@@ -370,6 +373,7 @@ impl RuntimeController {
             mode,
             wsl_distro: requested.distro.clone(),
         };
+        self.lock().state.preference_chosen = true;
         if let Err(error) = write_preference(&self.data_dir, &preference) {
             self.log(
                 Level::Error,
@@ -476,12 +480,8 @@ mod tests {
         assert_eq!(state.active_mode, BackendMode::Local);
         assert_eq!(state.error.as_deref(), Some("Local failed to start."));
         assert!(runtime.server_url().is_empty());
-        assert!(
-            !events
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner)
-                .is_empty()
-        );
+        let recorded = events.lock().unwrap_or_else(PoisonError::into_inner).len();
+        assert!(recorded > 0);
     }
 
     #[tokio::test]

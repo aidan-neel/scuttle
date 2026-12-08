@@ -8,6 +8,7 @@ const COMMANDS: &[&str] = &[
     "close_window",
     "start_window_drag",
     "get_window_state",
+    "set_zoom",
     "get_update_state",
     "check_for_update",
     "download_update",

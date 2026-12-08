@@ -36,6 +36,7 @@ export const DesktopRuntimeState = Schema.Struct({
   wslAvailable: Schema.Boolean,
   switching: Schema.Boolean,
   error: Schema.NullOr(Schema.String),
+  preferenceChosen: Schema.Boolean,
 });
 export type DesktopRuntimeState = typeof DesktopRuntimeState.Type;
 

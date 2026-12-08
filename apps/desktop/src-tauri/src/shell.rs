@@ -18,7 +18,7 @@ use crate::update_state::UpdateState;
 use crate::update_track::{read_track, sanitize_repo};
 use crate::updater::UpdateController;
 use crate::voice::Voice;
-use crate::window::{self, FrameTracker, MAIN_LABEL, MainWindow};
+use crate::window::{self, FrameTracker, MAIN_LABEL, MainWindow, Zoom};
 use crate::window_frame::read_placement;
 
 const SHUTDOWN_BUDGET: Duration = Duration::from_secs(12);
@@ -41,6 +41,7 @@ pub struct Shell {
     pub updater: Arc<UpdateController>,
     pub voice: Arc<Voice>,
     pub frames: Arc<FrameTracker>,
+    pub zoom: Zoom,
     dev_origin: Option<String>,
     quitting: AtomicBool,
     cleaned_up: AtomicBool,
@@ -259,6 +260,7 @@ pub fn setup(app: &mut App) -> Result<(), Box<dyn std::error::Error>> {
         updater: Arc::clone(&updater),
         voice: Arc::new(Voice::default()),
         frames: FrameTracker::new(data_dir, placement),
+        zoom: Zoom::default(),
         dev_origin,
         quitting: AtomicBool::new(false),
         cleaned_up: AtomicBool::new(false),
