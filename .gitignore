@@ -8,9 +8,13 @@ out/
 target/
 *.tsbuildinfo
 
-# Electrobun / Hutch
-.hutch/
+# Tauri desktop build staging
 apps/desktop/artifacts/
+apps/desktop/src-tauri/binaries/
+apps/desktop/src-tauri/resources/
+apps/desktop/src-tauri/tauri.staged.conf.json
+apps/desktop/src-tauri/tauri.dev.conf.json
+apps/desktop/src-tauri/gen/
 
 # TanStack Router generated tree
 apps/web/src/routeTree.gen.ts

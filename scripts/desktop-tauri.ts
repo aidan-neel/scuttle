@@ -15,7 +15,7 @@ import {
 export type DesktopPlatform = "windows" | "macos" | "linux";
 
 export const TAURI_DIR_REL = "apps/desktop/src-tauri";
-export const BUNDLE_CONFIG_FILE = "tauri.bundle.conf.json";
+export const BUNDLE_CONFIG_FILE = "tauri.staged.conf.json";
 export const SIDECAR_NAME = "scuttle-bun";
 
 const VENDORED_SKILLS_DIR = NodePath.join(REPO_ROOT, "vendor/astack/skills");
@@ -74,7 +74,7 @@ export const renderBundleConfig = (
   productName: meta.productName,
   version: meta.version,
   identifier: meta.identifier,
-  build: { beforeBuildCommand: null, frontendDist: "resources/web" },
+  build: { beforeBuildCommand: null },
   bundle: {
     active: true,
     createUpdaterArtifacts: options.updaterArtifacts,

@@ -56,7 +56,7 @@ describe("renderBundleConfig", () => {
       "resources/astack/": "astack/",
     });
     expect(config.bundle.createUpdaterArtifacts).toBe(true);
-    expect(config.build).toEqual({ beforeBuildCommand: null, frontendDist: "resources/web" });
+    expect(config.build).toEqual({ beforeBuildCommand: null });
   });
 
   test("builds the dev channel as a separate app without updater artifacts", () => {
@@ -117,7 +117,7 @@ describe("tauriBuildArgs", () => {
     expect(tauriBuildArgs("windows")).toEqual([
       "build",
       "--config",
-      "src-tauri/tauri.bundle.conf.json",
+      "src-tauri/tauri.staged.conf.json",
       "--bundles",
       "nsis",
     ]);

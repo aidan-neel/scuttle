@@ -8,6 +8,7 @@ mod menu;
 mod paths;
 mod runtime;
 mod runtime_pref;
+mod runtime_watch;
 mod server;
 mod shell;
 mod update_state;

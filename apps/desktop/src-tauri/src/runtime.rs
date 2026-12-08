@@ -5,14 +5,13 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use serde_json::json;
 use tokio::sync::Notify;
-use tokio::time::{Instant, sleep};
+use tokio::time::Instant;
 
 use crate::log::Level;
 use crate::runtime_pref::{
     BackendMode, ModeInputs, Preference, RuntimeState, pick_default_distro, write_preference,
 };
-use crate::server::{ServerHandle, is_healthy};
-use crate::watchdog::{self, Verdict, Watchdog, restart_delay};
+use crate::server::ServerHandle;
 use crate::wsl::WslDistro;
 
 pub type BoxFuture<T> = Pin<Box<dyn Future<Output = T> + Send>>;
@@ -26,14 +25,14 @@ pub enum Target {
 }
 
 impl Target {
-    const fn mode(&self) -> BackendMode {
+    pub(crate) const fn mode(&self) -> BackendMode {
         match self {
             Self::Local => BackendMode::Local,
             Self::Wsl(_) => BackendMode::Wsl,
         }
     }
 
-    fn distro(&self) -> Option<String> {
+    pub(crate) fn distro(&self) -> Option<String> {
         match self {
             Self::Local => None,
             Self::Wsl(name) => Some(name.clone()),
@@ -83,14 +82,14 @@ impl Requested {
 /// Owns the backend server: launch, local fallback, health watchdog, restarts, and switching.
 /// Every launch bumps `generation`, and background work stops once its generation is stale.
 pub struct RuntimeController {
-    launcher: Box<dyn Launcher>,
-    sink: Sink,
+    pub(crate) launcher: Box<dyn Launcher>,
+    pub(crate) sink: Sink,
     data_dir: PathBuf,
     inputs: ModeInputs,
-    http: reqwest::Client,
+    pub(crate) http: reqwest::Client,
     inner: Mutex<Inner>,
     switching: tokio::sync::Mutex<()>,
-    wake: Notify,
+    pub(crate) wake: Notify,
     epoch: Instant,
 }
 
@@ -119,7 +118,7 @@ impl RuntimeController {
         self.inner.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    fn now_ms(&self) -> u64 {
+    pub(crate) fn now_ms(&self) -> u64 {
         u64::try_from(self.epoch.elapsed().as_millis()).unwrap_or(u64::MAX)
     }
 
@@ -135,7 +134,7 @@ impl RuntimeController {
             .unwrap_or_default()
     }
 
-    fn update(&self, change: impl FnOnce(&mut RuntimeState)) -> RuntimeState {
+    pub(crate) fn update(&self, change: impl FnOnce(&mut RuntimeState)) -> RuntimeState {
         let state = {
             let mut inner = self.lock();
             change(&mut inner.state);
@@ -146,14 +145,34 @@ impl RuntimeController {
         state
     }
 
-    fn log(&self, level: Level, event: &'static str, detail: serde_json::Value) {
+    pub(crate) fn log(&self, level: Level, event: &'static str, detail: serde_json::Value) {
         (self.sink)(RuntimeEvent::Log(level, event, detail));
     }
 
-    fn is_current(&self, generation: u64) -> bool {
+    pub(crate) fn is_current(&self, generation: u64) -> bool {
         let inner = self.lock();
 
         !inner.halted && inner.generation == generation
+    }
+
+    pub(crate) fn reset_restart_attempt(&self) {
+        self.lock().restart_attempt = 0;
+    }
+
+    pub(crate) fn begin_recovery(&self, generation: u64) -> Option<u64> {
+        let mut inner = self.lock();
+        if inner.halted || inner.generation != generation {
+            return None;
+        }
+        inner.generation += 1;
+        inner.active = None;
+        Some(inner.generation)
+    }
+
+    pub(crate) fn next_restart_attempt(&self) -> u32 {
+        let mut inner = self.lock();
+        inner.restart_attempt += 1;
+        inner.restart_attempt - 1
     }
 
     /// Lets a pending restart skip the rest of its backoff.
@@ -296,7 +315,7 @@ impl RuntimeController {
         state
     }
 
-    fn attach(self: &Arc<Self>, server: ServerHandle, target: Target) {
+    pub(crate) fn attach(self: &Arc<Self>, server: ServerHandle, target: Target) {
         let generation = {
             let mut inner = self.lock();
             inner.generation += 1;
@@ -304,138 +323,6 @@ impl RuntimeController {
             inner.generation
         };
         tokio::spawn(Arc::clone(self).watch(server, target, generation));
-    }
-
-    fn watch(
-        self: Arc<Self>,
-        server: ServerHandle,
-        target: Target,
-        generation: u64,
-    ) -> BoxFuture<()> {
-        Box::pin(async move {
-            let mut dog = Watchdog::new(self.now_ms());
-            let mut delay = watchdog::INTERVAL;
-            loop {
-                let due = self.now_ms() + u64::try_from(delay.as_millis()).unwrap_or(0);
-                tokio::select! {
-                    () = sleep(delay) => {}
-                    detail = server.unexpected_exit() => {
-                        self.recover(&server, target, generation, detail, false).await;
-                        return;
-                    }
-                }
-                if !self.is_current(generation) {
-                    return;
-                }
-
-                let started = self.now_ms();
-                let healthy = is_healthy(&self.http, &server.url, watchdog::HEALTH_TIMEOUT).await;
-                if !self.is_current(generation) {
-                    return;
-                }
-
-                match dog.observe(due, started, self.now_ms(), healthy) {
-                    Verdict::Healthy { reset_backoff } => {
-                        if reset_backoff {
-                            self.lock().restart_attempt = 0;
-                        }
-                        delay = watchdog::INTERVAL;
-                    }
-                    Verdict::Retry => delay = watchdog::RETRY,
-                    Verdict::Restart => {
-                        let detail = format!("{} stopped answering health checks.", server.url);
-                        self.recover(&server, target, generation, detail, true)
-                            .await;
-                        return;
-                    }
-                }
-            }
-        })
-    }
-
-    async fn recover(
-        self: &Arc<Self>,
-        failed: &ServerHandle,
-        target: Target,
-        generation: u64,
-        detail: String,
-        hung: bool,
-    ) {
-        let next = {
-            let mut inner = self.lock();
-            if inner.halted || inner.generation != generation {
-                return;
-            }
-            inner.generation += 1;
-            inner.active = None;
-            inner.generation
-        };
-        self.log(
-            Level::Warn,
-            "backend-unhealthy",
-            json!({ "detail": detail }),
-        );
-        self.update(|state| state.error = Some(format!("{detail} Restarting the backend…")));
-        failed.stop(hung).await;
-
-        Arc::clone(self)
-            .relaunch(target, Some(failed.url.clone()), next)
-            .await;
-    }
-
-    async fn relaunch(
-        self: Arc<Self>,
-        target: Target,
-        previous_url: Option<String>,
-        generation: u64,
-    ) {
-        while self.is_current(generation) {
-            let attempt = {
-                let mut inner = self.lock();
-                inner.restart_attempt += 1;
-                inner.restart_attempt - 1
-            };
-            tokio::select! {
-                () = sleep(restart_delay(attempt)) => {}
-                () = self.wake.notified() => {}
-            }
-            if !self.is_current(generation) {
-                return;
-            }
-
-            match self.launcher.start(target.clone()).await {
-                Ok(server) if !self.is_current(generation) => {
-                    server.stop(false).await;
-                    return;
-                }
-                Ok(server) => {
-                    let url = server.url.clone();
-                    self.attach(server, target.clone());
-                    self.update(|state| {
-                        state.active_mode = target.mode();
-                        state.active_wsl_distro = target.distro();
-                        state.error = None;
-                    });
-                    self.log(
-                        Level::Info,
-                        "backend-restarted",
-                        json!({ "url": url, "attempt": attempt }),
-                    );
-                    if previous_url.as_deref() != Some(url.as_str()) {
-                        (self.sink)(RuntimeEvent::Navigate(url));
-                    }
-                    return;
-                }
-                Err(detail) => {
-                    self.log(
-                        Level::Warn,
-                        "backend-restart-failed",
-                        json!({ "detail": detail, "attempt": attempt }),
-                    );
-                    self.update(|state| state.error = Some(format!("{detail} Retrying…")));
-                }
-            }
-        }
     }
 
     pub async fn set_preference(
