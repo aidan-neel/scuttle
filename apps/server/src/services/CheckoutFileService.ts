@@ -7,6 +7,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as Sqlite from "../persistence/Sqlite.ts";
+import { isSensitivePath } from "./sensitivePaths.ts";
 import { readThreadById } from "./threadStore.ts";
 
 export const MAX_CHECKOUT_FILE_BYTES = 512 * 1024;
@@ -32,6 +33,9 @@ export class CheckoutFileError extends Schema.TaggedError<CheckoutFileError>()(
 const fail = (reason: CheckoutFileError["reason"], detail: string) =>
   new CheckoutFileError({ reason, detail });
 
+const isGitInternal = (path: string): boolean =>
+  path.split(NodePath.sep).some((segment) => segment.toLowerCase() === ".git");
+
 /** Resolves a checkout-relative path, refusing anything that leaves the checkout, symlinks included. */
 const resolveCheckoutPath = (root: string, relativePath: string): string => {
   const segments = relativePath.split("/");
@@ -48,6 +52,16 @@ const resolveCheckoutPath = (root: string, relativePath: string): string => {
   const real = NodeFS.realpathSync(NodePath.join(realRoot, relativePath));
   if (real !== realRoot && !real.startsWith(`${realRoot}${NodePath.sep}`)) {
     throw fail("invalid", `"${relativePath}" points outside the checkout.`);
+  }
+  const realRelative = NodePath.relative(realRoot, real);
+  if (isGitInternal(realRelative)) {
+    throw fail("invalid", `"${relativePath}" points into the checkout's Git data.`);
+  }
+  if (isSensitivePath(relativePath) || isSensitivePath(realRelative)) {
+    throw fail(
+      "invalid",
+      `"${relativePath}" may hold secrets, so the viewer won't open it. Read it in a terminal instead.`,
+    );
   }
   return real;
 };

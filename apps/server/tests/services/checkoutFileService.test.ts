@@ -77,6 +77,40 @@ describe("CheckoutFileService", () => {
     expect(error.message).toContain("points outside the checkout");
   });
 
+  it.each([".env", ".env.local", "apps/web/.ENV", ".aws/credentials", "apps/.ssh/id_ed25519"])(
+    "refuses %p because it may hold secrets",
+    (path) => {
+      const { repo } = checkout();
+      NodeFS.mkdirSync(NodePath.dirname(NodePath.join(repo, path)), { recursive: true });
+      NodeFS.writeFileSync(NodePath.join(repo, path), "TOKEN=1\n");
+
+      const error = failureOf(() => readCheckoutFileAt(repo, path));
+      expect(error.reason).toBe("invalid");
+      expect(error.message).toContain("may hold secrets");
+    },
+  );
+
+  it.each([".env.example", ".env.sample"])("reads the %p template", (path) => {
+    const { repo } = checkout();
+    NodeFS.writeFileSync(NodePath.join(repo, path), "TOKEN=\n");
+
+    expect(readCheckoutFileAt(repo, path).content).toBe("TOKEN=\n");
+  });
+
+  it.each([
+    { target: ".env", message: "may hold secrets" },
+    { target: ".git/config", message: "Git data" },
+  ])("refuses a symlink inside the checkout that points at $target", ({ target, message }) => {
+    const { repo } = checkout();
+    NodeFS.mkdirSync(NodePath.join(repo, ".git"));
+    NodeFS.writeFileSync(NodePath.join(repo, target), "token\n");
+    NodeFS.symlinkSync(NodePath.join(repo, target), NodePath.join(repo, "notes.md"));
+
+    const error = failureOf(() => readCheckoutFileAt(repo, "notes.md"));
+    expect(error.reason).toBe("invalid");
+    expect(error.message).toContain(message);
+  });
+
   it("reports a missing file as not found with the path", () => {
     const { repo } = checkout();
 
