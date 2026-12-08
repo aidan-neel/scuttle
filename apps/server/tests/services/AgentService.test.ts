@@ -217,6 +217,7 @@ describe("AgentService", () => {
     };
     const forgeOptions: GitForgeOptions = {
       githubOAuthClientId: null,
+      homeDir: "/nonexistent-home",
       now: () => Date.now(),
       runner: () =>
         Effect.succeed({ exitCode: 1, stdout: "", stderr: "not installed", timedOut: false }),

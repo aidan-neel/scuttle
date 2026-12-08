@@ -167,7 +167,7 @@ describe("forge CLI detection", () => {
     expect(parseCliVersion("gh version 2.45.0 (2025-07-18)")).toBe("2.45.0");
   });
 
-  it("prefers a logged-in CLI over a stored credential", () => {
+  it("prefers a stored GitHub sign-in over a logged-in CLI", () => {
     const status = toForgeStatus(
       "github",
       { installed: true, version: "2.45.0", logins: [{ host: "github.com", username: "octo" }] },
@@ -177,12 +177,17 @@ describe("forge CLI detection", () => {
         authSource: "token",
         token: GITHUB_TOKEN,
         username: "x",
+        displayName: "Ex",
+        avatarUrl: "https://avatars.example/x.png",
+        scopes: ["repo"],
       },
       false,
     );
     expect(status).toMatchObject({
-      authSource: "gh-cli",
-      username: "octo",
+      authSource: "token",
+      username: "x",
+      avatarUrl: "https://avatars.example/x.png",
+      cliAuthenticated: true,
       hasStoredCredential: true,
     });
   });
@@ -242,6 +247,7 @@ describe("git forge HTTP routes", () => {
       { dbPath: ":memory:" },
       {
         githubOAuthClientId: "test-client",
+        homeDir: NodeOS.tmpdir(),
         runner: fakeCli,
         fetch: forge.fetchFn,
         now: () => now,
@@ -464,9 +470,10 @@ describe("git forge HTTP routes", () => {
     expect(git(bare, "branch", "--list", "feature/login")).toContain("feature/login");
   });
 
-  it("prefers a logged-in gh CLI and explains a missing repository", async () => {
+  it("falls back to a logged-in gh CLI after sign-out and explains a missing repository", async () => {
     ghLoggedIn = true;
     now += 60_000;
+    await call("DELETE", "/api/git/forges/github");
     const result = await call("GET", `${projectGitBase}/pull-requests`);
     expect(result.status).toBe(404);
     expect(result.json.error).toContain("acme/widgets was not found on github.com");

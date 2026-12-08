@@ -33,15 +33,6 @@ export const chooseTransport = (input: {
   readonly runner: CommandRunner;
   readonly fetch: FetchFn;
 }): ForgeTransport | null => {
-  if (input.cli.logins.some((login) => login.host === input.host)) {
-    return {
-      kind: "cli",
-      forge: input.forge,
-      host: input.host,
-      runner: input.runner,
-      cwd: input.cwd,
-    };
-  }
   if (input.stored !== null && input.stored.host === input.host) {
     return {
       kind: "http",
@@ -50,6 +41,15 @@ export const chooseTransport = (input: {
       token: input.stored.token,
       fetch: input.fetch,
       authSource: input.stored.authSource,
+    };
+  }
+  if (input.cli.logins.some((login) => login.host === input.host)) {
+    return {
+      kind: "cli",
+      forge: input.forge,
+      host: input.host,
+      runner: input.runner,
+      cwd: input.cwd,
     };
   }
   return null;
@@ -120,7 +120,7 @@ export const makeForgeRepoOps = (deps: {
     if (transport === null) {
       return yield* new GitForgeError({
         reason: "unauthorized",
-        detail: `No ${FORGE_LABEL[forge]} credential for ${remote.host}. Run \`${CLI_BINARY[forge]} auth login\` or connect ${FORGE_LABEL[forge]} in Settings → Git.`,
+        detail: `No ${FORGE_LABEL[forge]} credential for ${remote.host}. ${forge === "github" ? "Sign in with GitHub" : "Connect GitLab"} in Settings → Git, or run \`${CLI_BINARY[forge]} auth login\`.`,
       });
     }
     const slug = `${remote.owner}/${remote.repo}`;

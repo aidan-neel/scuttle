@@ -36,6 +36,7 @@ import {
   type ProjectSource,
 } from "./AddProjectSources.tsx";
 import { FolderRow, keepFocus } from "./FolderRow.tsx";
+import { GitHubRepoPicker } from "./GitHubRepoPicker.tsx";
 
 const LISTING_LIMIT = 100;
 
@@ -260,6 +261,7 @@ export function AddProjectDialog({ open, onOpenChange, onAdded }: AddProjectDial
       </div>
 
       {source === "connect" && <CloudInstallPanel onAdded={finish} />}
+      {source === "github" && <GitHubRepoPicker onAdded={finish} />}
       {source === "git" && <GitClonePanel onAdded={finish} />}
       {source === "folder" && (
         <>

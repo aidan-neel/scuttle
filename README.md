@@ -60,9 +60,21 @@ The packaged desktop app writes server output to `logs/server.log` in its app da
 
 Runtime event lines start with a UTC ISO 8601 timestamp followed by `[scuttle] event=`. They record turn starts and finishes (including turns a server restart interrupted), worker stops and restarts, approval decisions, and bot wakeups. These lines contain only event names, IDs, status and reason codes, counts, and durations.
 
-## GitHub issues
+## GitHub
 
-A project whose `origin` remote (or first remote) is on GitHub imports its open issues by itself once there is a login: `gh auth login`, or an account in **Settings → Git**. The server then keeps them updated. Sync only reads from GitHub. Turn it off per project, or for the whole server with `SCUTTLE_GITHUB_ISSUE_SYNC=off`.
+Scuttle does not need the `gh` CLI. Sign in under **Settings → Git**:
+
+- **Sign in with GitHub** uses the OAuth device flow. It appears when the server has an OAuth app client ID in `SCUTTLE_GITHUB_CLIENT_ID` (the older `SCUTTLE_GITHUB_OAUTH_CLIENT_ID` also works). The app needs device flow turned on.
+- **Personal access token**: paste a `ghp_…` or `github_pat_…` token with `repo` scope. Scuttle checks it against GitHub before saving it.
+- If you don't sign in, Scuttle uses your `gh auth login` session when `gh` is installed.
+
+A saved sign-in takes priority over `gh`. Scuttle keeps the token in `git-forge-accounts.json` in its data directory, readable only by you (mode `0600`). It never returns the token over the API or writes it to logs.
+
+With a login you can browse and clone your repositories from **Add project → GitHub**. Scuttle clones over HTTPS with a one-time credential helper, so the token never lands in `.git/config`.
+
+### Issues
+
+A project whose `origin` remote (or first remote) is on GitHub imports its open issues by itself once there is a login. The server then keeps them updated. Sync only reads from GitHub. Turn it off per project, or for the whole server with `SCUTTLE_GITHUB_ISSUE_SYNC=off`.
 
 ## Limits
 

@@ -31,6 +31,8 @@ import * as Schema from "effect/Schema";
 import * as Sqlite from "../persistence/Sqlite.ts";
 import * as EventBus from "./EventBus.ts";
 import * as GitService from "./GitService.ts";
+import { ForgeAccounts } from "./gitForge/forgeAccounts.ts";
+import type { FetchFn } from "./gitForge/forgeHttp.ts";
 import { type CommandRunner, runCommand } from "./gitForge/processRunner.ts";
 import {
   mergePullRequest,
@@ -39,14 +41,17 @@ import {
   updatePullRequest,
 } from "./gitForge/pullRequestMutations.ts";
 import { fetchPrSections } from "./gitForge/pullRequestSections.ts";
+import type { GithubHttp } from "./prWatch/githubHttp.ts";
 import {
   diffPrSnapshots,
   fetchCiLogs,
   fetchPrSnapshot,
+  parsePrUrl,
   type PrCiRerunResult,
-  type PrPollingError,
+  type PrTarget,
   rerunFailedChecks,
 } from "./prWatch/prPolling.ts";
+import type { PrPollingError } from "./prWatch/prPollingError.ts";
 import { hasCiConfig, unreachableChecksWarning } from "./prWatch/prWatchCreateInfo.ts";
 import { makePrLinkStore } from "./prWatch/prLinks.ts";
 import {
@@ -78,6 +83,7 @@ export class PrWatchError extends Schema.TaggedError<PrWatchError>()("PrWatchErr
 
 interface PrWatchServiceOptions {
   readonly runner?: CommandRunner;
+  readonly fetch?: FetchFn;
   readonly pollIntervalMs?: number;
   readonly enablePolling?: boolean;
 }
@@ -126,6 +132,8 @@ const makePrWatchService = (options?: PrWatchServiceOptions) =>
     const projects = yield* ProjectService.ProjectService;
     const git = yield* GitService.GitService;
     const runner = options?.runner ?? runCommand;
+    const fetchFn: FetchFn = options?.fetch ?? ((input, init) => fetch(input, init));
+    const accounts = yield* ForgeAccounts;
     const pollIntervalMs = options?.pollIntervalMs ?? 30_000;
     const enablePolling = options?.enablePolling ?? true;
     let disposed = false;
@@ -152,6 +160,19 @@ const makePrWatchService = (options?: PrWatchServiceOptions) =>
         return rows.map(rowToWatch);
       });
 
+    const githubFor = (host: string | null): GithubHttp | undefined => {
+      if (host === null) return undefined;
+      const account = accounts.get("github");
+      return account && account.host.toLowerCase() === host.toLowerCase()
+        ? { fetch: fetchFn, host: account.host, token: account.token }
+        : undefined;
+    };
+    const withGithub = <T extends PrTarget & { readonly url: string }>(target: T): T => {
+      if (target.forge !== "github") return target;
+      const github = githubFor(parsePrUrl(target.url)?.host ?? null);
+      return github ? { ...target, github } : target;
+    };
+
     const links = makePrLinkStore(db);
     const savedTargets = (threadId: ThreadId): ReadonlyArray<SavedPrTarget> => {
       const watches = db
@@ -171,6 +192,7 @@ const makePrWatchService = (options?: PrWatchServiceOptions) =>
       projects,
       git,
       runner,
+      githubFor,
       savedTargets,
       fail: (reason, detail) => new PrWatchError({ reason, detail }),
     });
@@ -205,7 +227,7 @@ const makePrWatchService = (options?: PrWatchServiceOptions) =>
           now,
         );
       }
-      const first = yield* fetchPrSnapshot(runner, target).pipe(Effect.option);
+      const first = yield* fetchPrSnapshot(runner, withGithub(target)).pipe(Effect.option);
       if (first._tag === "Some" && !disposed)
         db.query("UPDATE pr_watches SET title = ? WHERE id = ?").run(first.value.title, id);
       const saved = readWatch(db, id);
@@ -264,12 +286,14 @@ const makePrWatchService = (options?: PrWatchServiceOptions) =>
       if (!existing) return yield* failWatch("not-found", `PR watch "${watchId}" was not found.`);
       const detailOpt = yield* threads.getDetail(existing.threadId).pipe(Effect.option);
       const cwd = detailOpt._tag === "Some" ? detailOpt.value.thread.cwd : undefined;
-      const snapshot = yield* fetchPrSnapshot(runner, {
+      const target = withGithub({
         forge: existing.forge,
         repo: existing.repo,
         number: existing.number,
+        url: existing.url,
         cwd,
-      }).pipe(
+      });
+      const snapshot = yield* fetchPrSnapshot(runner, target).pipe(
         Effect.tapError((err) =>
           Effect.sync(() => recordError(watchId, err.message, new Date().toISOString())),
         ),
@@ -349,7 +373,7 @@ const makePrWatchService = (options?: PrWatchServiceOptions) =>
       fn: (target: ResolvedPrTarget) => Effect.Effect<A, PrPollingError>,
     ) =>
       resolveTarget(input, { preferSaved: true, requireThread: false }).pipe(
-        Effect.flatMap((t) => fn(t).pipe(Effect.mapError(mapPollErr))),
+        Effect.flatMap((t) => fn(withGithub(t)).pipe(Effect.mapError(mapPollErr))),
       );
 
     const linkPr = Effect.fn("PrWatchService.linkPr")(function* (input: LinkPrInput) {
@@ -357,7 +381,7 @@ const makePrWatchService = (options?: PrWatchServiceOptions) =>
       if (target.projectId === undefined) {
         return yield* failWatch("not-found", `Thread "${input.threadId}" has no project.`);
       }
-      const first = yield* fetchPrSnapshot(runner, target).pipe(Effect.option);
+      const first = yield* fetchPrSnapshot(runner, withGithub(target)).pipe(Effect.option);
       const title = first._tag === "Some" ? first.value.title : "";
       const link = { ...target, threadId: input.threadId, projectId: target.projectId, title };
       return links.upsert(link, new Date().toISOString());

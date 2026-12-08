@@ -19,11 +19,12 @@ import { useCloudAccount } from "@/lib/cloudAccount.ts";
 import { cn } from "@/lib/utils";
 import { useWorkspaceSelector } from "@/lib/workspace.tsx";
 
-export type ProjectSource = "folder" | "connect" | "git";
+export type ProjectSource = "folder" | "connect" | "github" | "git";
 
 export const PROJECT_SOURCES: ReadonlyArray<SegmentOption<ProjectSource>> = [
   { value: "folder", label: "Local folder" },
   { value: "connect", label: "Scuttle Connect" },
+  { value: "github", label: "GitHub" },
   { value: "git", label: "Git URL" },
 ];
 
@@ -42,7 +43,7 @@ const FIELD =
   "h-8 w-full rounded-control bg-chrome px-2.5 font-mono text-label text-fg shadow-raised outline-none placeholder:text-fg-faint focus:shadow-focus";
 
 /** The folder most existing projects live in, so a clone lands beside them. */
-const useCloneParent = () =>
+export const useCloneParent = () =>
   useWorkspaceSelector((state) => {
     const counts = new Map<string, number>();
     for (const project of state.projects) {

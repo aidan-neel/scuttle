@@ -36,6 +36,7 @@ import { makeAgentDelegationOps } from "./agent/agentDelegationOps.ts";
 import { makeCrewFindingOps } from "./agent/crewFindings.ts";
 import { issueAttachmentIds } from "./agent/agentIssueAttachments.ts";
 import { makeAgentIssueOps } from "./agent/agentIssueOps.ts";
+import { ForgeAccounts } from "./gitForge/forgeAccounts.ts";
 import { makeAgentMemoryOps } from "./agent/agentMemoryOps.ts";
 import { makeAgentScratchpadOps } from "./agent/agentScratchpadOps.ts";
 import {
@@ -245,6 +246,7 @@ export const makeAgentService = (options: AgentServiceOptions = DEFAULT_OPTIONS)
       git,
       runner: options.runner,
       fetch: options.fetch,
+      accounts: yield* ForgeAccounts,
       requireAgent,
       sendAgentTurn: sendTurn,
     });

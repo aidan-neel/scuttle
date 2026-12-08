@@ -13,7 +13,7 @@ import { GithubSyncError } from "./githubSync/errors.ts";
 
 export { GithubSyncError } from "./githubSync/errors.ts";
 import * as EventBus from "./EventBus.ts";
-import { makeForgeAccountStore } from "./gitForge/forgeAccounts.ts";
+import { ForgeAccounts } from "./gitForge/forgeAccounts.ts";
 import { type CliDetection, detectCli } from "./gitForge/forgeCli.ts";
 import type { FetchFn } from "./gitForge/forgeHttp.ts";
 import { type CommandRunner, runCommand } from "./gitForge/processRunner.ts";
@@ -96,7 +96,7 @@ const makeGithubIssueSyncService = (options: GithubIssueSyncOptions = {}) =>
     const activeIntervalMs = options.activeIntervalMs ?? MIN;
     const idleIntervalMs = options.idleIntervalMs ?? 5 * MIN;
     const maxConcurrent = options.maxConcurrent ?? 2;
-    const accounts = makeForgeAccountStore(db);
+    const accounts = yield* ForgeAccounts;
     const inFlight = new Set<string>();
     const lastManual = new Map<string, number>();
     let cliCache: { readonly at: number; readonly value: CliDetection } | null = null;
@@ -200,7 +200,7 @@ const makeGithubIssueSyncService = (options: GithubIssueSyncOptions = {}) =>
       if (transport === null) {
         setSync(projectId, {
           statusKind: "waiting-login",
-          statusDetail: `No GitHub login for ${repo.host}. Run \`gh auth login\` or connect GitHub in Settings → Git.`,
+          statusDetail: `No GitHub login for ${repo.host}. Sign in with GitHub in Settings → Git, or run \`gh auth login\`.`,
           nextAttemptAt: iso(now() + jitter(LOGIN_RECHECK_MS, random)),
         });
         return;

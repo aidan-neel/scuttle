@@ -1,28 +1,33 @@
-import { omitUndefined } from "@scuttle/shared/object";
 import type {
   ForgeKind,
   PrCheckItem,
-  PrCheckStatus,
   PrCiLogsResult,
-  PrCommentItem,
   PrSnapshot,
   PrWatchUntil,
 } from "@scuttle/contracts";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { commandFailure, type CommandRunner } from "../gitForge/processRunner.ts";
-import { cleanCommentBody } from "./prCommentBody.ts";
-
-type PrPollingErrorReason = "invalid" | "not-found" | "conflict" | "command-failed";
-
-export class PrPollingError extends Schema.TaggedError<PrPollingError>()("PrPollingError", {
-  reason: Schema.Literals(["invalid", "not-found", "conflict", "command-failed"]),
-  detail: Schema.String,
-}) {
-  override get message(): string {
-    return this.detail;
-  }
-}
+import type { GithubHttp } from "./githubHttp.ts";
+import { fetchGithubSnapshotHttp, githubCiLogSource, rerunGithubRun } from "./githubPrRead.ts";
+import { fail, type PrPollingError } from "./prPollingError.ts";
+import {
+  arr,
+  countBy,
+  GhPrSchema,
+  githubSnapshotFrom,
+  nb,
+  nid,
+  ns,
+  opt,
+  RawNote,
+  selectChecks,
+  tailText,
+  toCheckStatus,
+  toComment,
+  toMergeable,
+  toState,
+} from "./prSnapshotModel.ts";
 
 interface ParsedPrTarget {
   readonly forge: ForgeKind;
@@ -37,6 +42,13 @@ export interface PrTarget {
   readonly repo: string;
   readonly number: number;
   readonly cwd?: string | undefined;
+  readonly github?: GithubHttp | undefined;
+}
+
+export interface CiLogSource {
+  readonly key: (check: PrCheckItem) => string | undefined;
+  readonly read: (check: PrCheckItem) => Effect.Effect<string | undefined, PrPollingError>;
+  readonly fallback: () => Effect.Effect<string, PrPollingError>;
 }
 
 export interface PrCiRerunResult {
@@ -51,57 +63,6 @@ interface PrSnapshotDiff {
   readonly shouldSettle: boolean;
 }
 
-const opt = Schema.optionalKey;
-const ns = Schema.NullOr(Schema.String);
-const nb = Schema.NullOr(Schema.Boolean);
-const nn = Schema.NullOr(Schema.Number);
-const nid = opt(Schema.Union([Schema.String, Schema.Number]));
-const arr = <S extends Schema.Top>(s: S) => opt(Schema.NullOr(Schema.Array(s)));
-const user = opt(
-  Schema.NullOr(Schema.Struct({ login: opt(ns), username: opt(ns), name: opt(ns) })),
-);
-const RawNote = Schema.Struct({
-  id: nid,
-  author: user,
-  user,
-  body: opt(ns),
-  state: opt(ns),
-  url: opt(ns),
-  html_url: opt(ns),
-  path: opt(ns),
-  line: opt(nn),
-  original_line: opt(nn),
-  createdAt: opt(ns),
-  submittedAt: opt(ns),
-  created_at: opt(ns),
-  resolved: opt(nb),
-});
-const GhPrSchema = Schema.Struct({
-  number: Schema.Number,
-  title: Schema.String,
-  url: Schema.String,
-  state: Schema.String,
-  isDraft: opt(Schema.Boolean),
-  headRefOid: opt(ns),
-  headRefName: Schema.String,
-  baseRefName: Schema.String,
-  mergeable: opt(ns),
-  reviewDecision: opt(ns),
-  updatedAt: opt(ns),
-  statusCheckRollup: arr(
-    Schema.Struct({
-      name: opt(ns),
-      context: opt(ns),
-      status: opt(ns),
-      conclusion: opt(ns),
-      state: opt(ns),
-      detailsUrl: opt(ns),
-      targetUrl: opt(ns),
-    }),
-  ),
-  comments: arr(RawNote),
-  reviews: arr(RawNote),
-});
 const PipeSchema = opt(
   Schema.NullOr(
     Schema.Struct({
@@ -136,12 +97,7 @@ const GlabMrSchema = Schema.Struct({
 
 const GH_FIELDS =
   "number,title,url,state,isDraft,headRefOid,headRefName,baseRefName,mergeable,reviewDecision,statusCheckRollup,comments,reviews,updatedAt";
-const FAIL_TOKENS = new Set(
-  "CANCELLED,FAILURE,FAILED,TIMED_OUT,STARTUP_FAILURE,ACTION_REQUIRED,ERROR,STALE".split(","),
-);
 const NOT_FOUND_OUTPUT = /not found|no pull requests found|no merge requests found|HTTP 404/i;
-export const fail = (reason: PrPollingErrorReason, detail: string) =>
-  Effect.fail(new PrPollingError({ reason, detail }));
 export const runCli = (runner: CommandRunner, target: PrTarget, argv: ReadonlyArray<string>) =>
   runner(argv, { ...(target.cwd ? { cwd: target.cwd } : {}), timeoutMs: 30_000 });
 
@@ -170,63 +126,6 @@ export const parsePrUrl = (rawUrl: string): ParsedPrTarget | null => {
     ? toTarget("gitlab", repo, Number(gl[2]), `/-/merge_requests/${Number(gl[2])}`)
     : null;
 };
-
-const toCheckStatus = (tok: string, completed = false): PrCheckStatus => {
-  if (tok === "SUCCESS" || tok === "PASSED") return "passed";
-  if (tok === "SKIPPED") return "skipped";
-  if (FAIL_TOKENS.has(tok)) return "failed";
-  return tok === "NEUTRAL" || tok === "CANCELED" || tok === "MANUAL" || (!tok && completed)
-    ? "neutral"
-    : "pending";
-};
-
-const toState = (raw: string): PrSnapshot["state"] => {
-  const u = raw.trim().toUpperCase();
-  return u === "MERGED" ? "merged" : u === "OPEN" || u === "OPENED" ? "open" : "closed";
-};
-
-const toMergeable = (
-  raw: string | null | undefined,
-  conflicts?: boolean | null,
-): PrSnapshot["mergeable"] => {
-  const u = (raw ?? "").trim().toUpperCase();
-  if (conflicts === true || u === "CONFLICTING" || u === "CANNOT_BE_MERGED" || u === "CONFLICT")
-    return "conflicting";
-  return u === "MERGEABLE" || u === "CAN_BE_MERGED" ? "mergeable" : "unknown";
-};
-
-const tailText = (raw: string, lines: number): string =>
-  raw
-    .replace(/\r\n/g, "\n")
-    .replace(/\n$/, "")
-    .split("\n")
-    .slice(-Math.max(1, Math.floor(lines)))
-    .join("\n");
-
-const toComment = (
-  prefix: string,
-  note: typeof RawNote.Type,
-  idx: number,
-  fallbackBody = "",
-): PrCommentItem => {
-  const actor = note.author ?? note.user;
-  const line = note.line ?? note.original_line ?? undefined;
-  const url = note.url ?? note.html_url ?? undefined;
-  return {
-    id: `${prefix}:${note.id ?? idx}`,
-    author: actor?.login?.trim() || actor?.username?.trim() || actor?.name?.trim() || "unknown",
-    body: cleanCommentBody(note.body ?? "") || fallbackBody,
-    createdAt: note.createdAt ?? note.submittedAt ?? note.created_at ?? "",
-    ...omitUndefined({ path: note.path || undefined, line, url: url || undefined }),
-    ...(typeof note.resolved === "boolean" ? { resolved: note.resolved } : {}),
-  };
-};
-
-const countBy = (checks: ReadonlyArray<PrCheckItem>) => ({
-  passedChecks: checks.filter((c) => c.status === "passed").length,
-  failedChecks: checks.filter((c) => c.status === "failed").length,
-  pendingChecks: checks.filter((c) => c.status === "pending").length,
-});
 
 export const runCliJson = <A>(
   runner: CommandRunner,
@@ -266,47 +165,7 @@ const fetchGithubSnapshot = (
       Schema.Array(RawNote),
       "gh api",
     ).pipe(Effect.catch(() => Effect.succeed([])));
-    const checks = (pr.statusCheckRollup ?? []).map((item): PrCheckItem => {
-      const tok = (item.state != null && item.name == null ? item.state : (item.conclusion ?? ""))
-        .trim()
-        .toUpperCase();
-      const detailsUrl = item.detailsUrl ?? item.targetUrl ?? undefined;
-      const runId = detailsUrl ? /\/actions\/runs\/(\d+)/.exec(detailsUrl)?.[1] : undefined;
-      return {
-        name: item.name?.trim() || item.context?.trim() || "check",
-        status: toCheckStatus(tok, item.status?.trim().toUpperCase() === "COMPLETED"),
-        ...omitUndefined({
-          conclusion: tok || undefined,
-          detailsUrl: detailsUrl || undefined,
-          runId: runId || undefined,
-        }),
-      };
-    });
-    const comments = [
-      ...(pr.comments ?? []).map((c, i) => toComment("comment", c, i)),
-      ...(pr.reviews ?? [])
-        .filter((r) => (r.body?.trim().length ?? 0) > 0 || r.state === "CHANGES_REQUESTED")
-        .map((r, i) => toComment("review", r, i, `[${r.state ?? "REVIEW"}]`)),
-      ...inline.map((c, i) => toComment("inline", c, i)),
-    ].toSorted((a, b) => a.createdAt.localeCompare(b.createdAt));
-    return {
-      forge: "github",
-      repo: target.repo,
-      number: pr.number,
-      title: pr.title,
-      url: pr.url,
-      state: toState(pr.state),
-      isDraft: pr.isDraft === true,
-      headSha: pr.headRefOid ?? "",
-      headBranch: pr.headRefName,
-      baseBranch: pr.baseRefName,
-      mergeable: toMergeable(pr.mergeable),
-      ...(pr.reviewDecision ? { reviewDecision: pr.reviewDecision } : {}),
-      ...countBy(checks),
-      checks,
-      comments,
-      updatedAt: pr.updatedAt ?? new Date().toISOString(),
-    };
+    return githubSnapshotFrom(target.repo, pr, inline);
   });
 
 const fetchGitlabSnapshot = (runner: CommandRunner, target: PrTarget) =>
@@ -360,16 +219,39 @@ export const fetchPrSnapshot = (
 ): Effect.Effect<PrSnapshot, PrPollingError> =>
   target.forge === "gitlab"
     ? fetchGitlabSnapshot(runner, target)
-    : fetchGithubSnapshot(runner, target);
+    : target.github
+      ? fetchGithubSnapshotHttp(target.github, target)
+      : fetchGithubSnapshot(runner, target);
 
-const selectChecks = (
-  checks: ReadonlyArray<PrCheckItem>,
-  filter?: string,
-): ReadonlyArray<PrCheckItem> => {
-  if (!filter?.trim()) return checks.filter((c) => c.status === "failed");
-  const needle = filter.trim().toLowerCase();
-  const exact = checks.filter((c) => c.name.toLowerCase() === needle);
-  return exact.length > 0 ? exact : checks.filter((c) => c.name.toLowerCase().includes(needle));
+const cliCiLogSource = (runner: CommandRunner, target: PrTarget): CiLogSource => {
+  const isGitlab = target.forge === "gitlab";
+  return {
+    key: (check) => check.runId,
+    read: (check) =>
+      runCli(
+        runner,
+        target,
+        isGitlab
+          ? ["glab", "ci", "trace", check.runId ?? "", "-R", target.repo]
+          : ["gh", "run", "view", check.runId ?? "", "-R", target.repo, "--log-failed"],
+      ).pipe(
+        Effect.map((result) =>
+          result.exitCode === 0 && result.stdout.trim() ? result.stdout : undefined,
+        ),
+      ),
+    fallback: () =>
+      runCli(
+        runner,
+        target,
+        isGitlab
+          ? ["glab", "ci", "status", "-R", target.repo]
+          : ["gh", "pr", "checks", String(target.number), "-R", target.repo],
+      ).pipe(
+        Effect.map(
+          (result) => result.stdout.trim() || result.stderr.trim() || "No CI log output available.",
+        ),
+      ),
+  };
 };
 
 export const fetchCiLogs = (
@@ -379,33 +261,25 @@ export const fetchCiLogs = (
 ): Effect.Effect<PrCiLogsResult, PrPollingError> =>
   Effect.gen(function* () {
     const tail = opts?.tailLines ?? 200;
-    const selected = selectChecks((yield* fetchPrSnapshot(runner, target)).checks, opts?.check);
+    const snapshot = yield* fetchPrSnapshot(runner, target);
+    const selected = selectChecks(snapshot.checks, opts?.check);
     if (selected.length === 0) return { repo: target.repo, number: target.number, checks: [] };
+    const source =
+      target.forge === "github" && target.github
+        ? githubCiLogSource(target.github, target, snapshot.checks)
+        : cliCiLogSource(runner, target);
     const cache = new Map<string, string>();
     let fallback: string | null = null;
     const checksOut: Array<PrCiLogsResult["checks"][number]> = [];
-    const isGitlab = target.forge === "gitlab";
     for (const item of selected) {
-      let log = item.runId ? cache.get(item.runId) : undefined;
-      if (log === undefined && item.runId) {
-        const argv = isGitlab
-          ? ["glab", "ci", "trace", item.runId, "-R", target.repo]
-          : ["gh", "run", "view", item.runId, "-R", target.repo, "--log-failed"];
-        const result = yield* runCli(runner, target, argv);
-        if (result.exitCode === 0 && result.stdout.trim())
-          cache.set(item.runId, (log = tailText(result.stdout, tail)));
+      const key = source.key(item);
+      let log = key ? cache.get(key) : undefined;
+      if (log === undefined && key) {
+        const raw = yield* source.read(item);
+        if (raw !== undefined) cache.set(key, (log = tailText(raw, tail)));
       }
       if (log === undefined) {
-        if (fallback === null) {
-          const argv = isGitlab
-            ? ["glab", "ci", "status", "-R", target.repo]
-            : ["gh", "pr", "checks", String(target.number), "-R", target.repo];
-          const result = yield* runCli(runner, target, argv);
-          fallback = tailText(
-            result.stdout.trim() || result.stderr.trim() || "No CI log output available.",
-            tail,
-          );
-        }
+        fallback ??= tailText(yield* source.fallback(), tail);
         log = fallback;
       }
       checksOut.push({ name: item.name, status: item.status, log });
@@ -452,11 +326,16 @@ export const rerunFailedChecks = (
     ];
     if (runIds.length === 0)
       return yield* fail("invalid", "Failed check(s) have no GitHub Actions runId to rerun.");
-    for (const runId of runIds)
+    for (const runId of runIds) {
+      if (target.github) {
+        yield* rerunGithubRun(target.github, target, runId);
+        continue;
+      }
       yield* runOrFail(
         ["gh", "run", "rerun", runId, "-R", target.repo, "--failed"],
         `gh run rerun failed for run ${runId}`,
       );
+    }
     return out(runIds, `Triggered rerun of failed jobs for run(s): ${runIds.join(", ")}.`);
   });
 

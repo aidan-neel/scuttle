@@ -3,6 +3,7 @@ import { ChevronDown as ChevronDownIcon, Refresh as RefreshIcon } from "@mynaui/
 import { createFileRoute } from "@tanstack/react-router";
 import { AnimatePresence } from "motion/react";
 import { useRef, useState } from "react";
+import { useGithubForge } from "@/components/git/useGithubForge.ts";
 import { PullDetailPage, PullDetailPane } from "@/components/pulls/PullDetailPane.tsx";
 import { PullRequestDetail } from "@/components/pulls/PullRequestDetail.tsx";
 import { PullRequestList } from "@/components/pulls/PullRequestList.tsx";
@@ -13,6 +14,7 @@ import {
   PullRequestsNotice,
 } from "@/components/pulls/PullRequestStates.tsx";
 import { PullRequestSearchField } from "@/components/pulls/PullRequestSearchField.tsx";
+import { PullRequestsSignIn } from "@/components/pulls/PullRequestsSignIn.tsx";
 import { type PullTab, PullTabs } from "@/components/pulls/PullTabs.tsx";
 import {
   findOriginThread,
@@ -62,6 +64,7 @@ function PullRequestsPage() {
   const wide = useMediaQuery(SPLIT_QUERY);
   const { state, refreshing, refresh } = usePullRequestList(projects);
   const watches = usePrWatches();
+  const { github, setGithub } = useGithubForge();
   const [tab, setTab] = useState<PullTab>("open");
   const [projectFilter, setProjectFilter] = useState(ALL_PROJECTS);
   const [query, setQuery] = useState("");
@@ -167,6 +170,15 @@ function PullRequestsPage() {
             </div>
 
             <div className="scrollbar-thin min-h-0 flex-1 overflow-y-auto">
+              {github !== null && !github.connected && (
+                <PullRequestsSignIn
+                  oauthAvailable={github.oauthAvailable}
+                  onSignedIn={(next) => {
+                    setGithub(next);
+                    refresh();
+                  }}
+                />
+              )}
               {state.kind === "loading" ? (
                 <PullRequestListSkeleton />
               ) : allProjectsFailed(state) ? (

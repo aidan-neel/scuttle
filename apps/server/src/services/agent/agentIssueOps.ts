@@ -45,6 +45,7 @@ import { formatIssueLink } from "./agentLinks.ts";
 import { AgentServiceError, notFound } from "./errors.ts";
 import { dismissLinkForIssue } from "../githubSync/linkStore.ts";
 import { syncForgeIssuesForAgent } from "./forgeIssues.ts";
+import type { ForgeAccountStore } from "../gitForge/forgeAccounts.ts";
 import { type IssueDetails, summarizeIssueDetailChanges } from "./issueChangeSummary.ts";
 
 const assigneeEquals = (a: AgentIssueAssignee, b: AgentIssueAssignee): boolean => {
@@ -76,6 +77,7 @@ export const makeAgentIssueOps = (deps: {
   readonly git: GitService.GitService["Service"];
   readonly runner: CommandRunner;
   readonly fetch: FetchFn;
+  readonly accounts: ForgeAccountStore;
   readonly requireAgent: (agentId: AgentId) => Effect.Effect<Agent, AgentServiceError>;
   readonly sendAgentTurn: (
     agentId: AgentId,
@@ -83,7 +85,7 @@ export const makeAgentIssueOps = (deps: {
     options?: { readonly origin?: TurnOrigin },
   ) => Effect.Effect<ThreadTurn, AgentServiceError>;
 }) => {
-  const { db, eventBus, git, runner, fetch, requireAgent, sendAgentTurn } = deps;
+  const { db, eventBus, git, runner, fetch, accounts, requireAgent, sendAgentTurn } = deps;
 
   const recordActivity = (input: {
     readonly issueId: AgentIssueId;
@@ -417,7 +419,14 @@ export const makeAgentIssueOps = (deps: {
 
   const sync = Effect.fn("AgentService.syncIssues")(function* (agentId: AgentId) {
     const agent = yield* requireAgent(agentId);
-    const result = yield* syncForgeIssuesForAgent({ db, git, runner, fetch, agent });
+    const result = yield* syncForgeIssuesForAgent({
+      db,
+      git,
+      runner,
+      fetch,
+      accounts,
+      agent,
+    });
     for (const issue of result.upserted) {
       eventBus.publishSync({ kind: "agent.issue.upserted", issue });
     }

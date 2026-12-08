@@ -16,6 +16,7 @@ import { insertAgent, readAgentById } from "../../src/services/agent/agentStore.
 import { AgentServiceError } from "../../src/services/agent/errors.ts";
 import type * as EventBus from "../../src/services/EventBus.ts";
 import type * as GitService from "../../src/services/GitService.ts";
+import { makeForgeAccountStore } from "../../src/services/gitForge/forgeAccounts.ts";
 
 const makeTestDb = (): { readonly db: Database; readonly agent: Agent } => {
   const db = new Database(":memory:");
@@ -126,6 +127,7 @@ describe("AgentIssueOps bidirectional loop", () => {
       git: {} as GitService.GitService["Service"],
       runner: () => Effect.succeed({ exitCode: 0, stdout: "", stderr: "", timedOut: false }),
       fetch: () => Promise.resolve(new Response("{}")),
+      accounts: makeForgeAccountStore({ db, dataDir: "/nonexistent-scuttle-data" }),
       requireAgent,
       sendAgentTurn,
     });

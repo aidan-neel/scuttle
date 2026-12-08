@@ -1,4 +1,7 @@
 import { Database } from "bun:sqlite";
+import * as NodeFS from "node:fs";
+import * as NodeOS from "node:os";
+import * as NodePath from "node:path";
 import type { AgentIssue, ProjectGithubSync, ServerPushEvent } from "@scuttle/contracts";
 import { AgentId, ProjectId } from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
@@ -8,7 +11,11 @@ import { applyScuttleMigrations } from "../../src/persistence/migrations.ts";
 import * as Sqlite from "../../src/persistence/Sqlite.ts";
 import * as EventBus from "../../src/services/EventBus.ts";
 import * as GithubIssueSyncService from "../../src/services/GithubIssueSyncService.ts";
-import { makeForgeAccountStore } from "../../src/services/gitForge/forgeAccounts.ts";
+import {
+  ForgeAccounts,
+  type ForgeAccountStore,
+  makeForgeAccountStore,
+} from "../../src/services/gitForge/forgeAccounts.ts";
 import type { CommandRunner } from "../../src/services/gitForge/processRunner.ts";
 import { makeAgentIssueOps } from "../../src/services/agent/agentIssueOps.ts";
 import { readAgentById } from "../../src/services/agent/agentStore.ts";
@@ -21,6 +28,7 @@ export const MINUTE = 60_000;
 
 export interface Harness {
   readonly db: Database;
+  readonly accounts: ForgeAccountStore;
   readonly gh: FakeGithub;
   readonly events: ServerPushEvent[];
   readonly remotes: Map<string, string>;
@@ -67,13 +75,18 @@ export const makeHarness = (
       runnerCalls.push(argv);
       return Effect.succeed({ exitCode: 1, stdout: "", stderr: "not installed", timedOut: false });
     });
+  const dataDir = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "scuttle-gh-sync-"));
+  const accounts = makeForgeAccountStore({ db, dataDir });
   if (options.withLogin !== false) {
-    makeForgeAccountStore(db).save({
+    accounts.save({
       forge: "github",
       host: "github.com",
       authSource: "token",
       token: "ghp_abcdefghijklmnopqrstuvwxyz0123456789",
       username: "octo",
+      displayName: null,
+      avatarUrl: null,
+      scopes: [],
     });
   }
 
@@ -94,7 +107,11 @@ export const makeHarness = (
       random: () => 0.5,
       enablePolling: false,
       ...options.service,
-    }).pipe(Layer.provide(sqlite), Layer.provide(bus));
+    }).pipe(
+      Layer.provide(sqlite),
+      Layer.provide(bus),
+      Layer.provide(Layer.succeed(ForgeAccounts, accounts)),
+    );
     return ManagedRuntime.make(Layer.mergeAll(service, bus));
   };
   let current = build();
@@ -116,6 +133,7 @@ export const makeHarness = (
 
   return {
     db,
+    accounts,
     gh,
     events,
     remotes,
@@ -203,6 +221,7 @@ export const makeIssueOps = (h: Harness, sentPrompts?: string[]) => {
     git: {} as never,
     runner: h.runner,
     fetch: h.gh.fetch,
+    accounts: h.accounts,
     requireAgent: (id) =>
       Effect.sync(() => readAgentById(h.db, id)).pipe(
         Effect.flatMap((agent) =>

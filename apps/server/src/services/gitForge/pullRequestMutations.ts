@@ -11,13 +11,16 @@ import type {
   PrUpdateInput,
 } from "@scuttle/contracts";
 import * as Effect from "effect/Effect";
+import { type GithubHttp, githubGraphql } from "../prWatch/githubHttp.ts";
+import { fetchPrSnapshot, type PrTarget, runCli } from "../prWatch/prPolling.ts";
+import { fail, type PrPollingError } from "../prWatch/prPollingError.ts";
 import {
-  fail,
-  fetchPrSnapshot,
-  type PrPollingError,
-  type PrTarget,
-  runCli,
-} from "../prWatch/prPolling.ts";
+  commentOverHttp,
+  editOverHttp,
+  mergeOverHttp,
+  reviewOverHttp,
+  setReadyOverHttp,
+} from "./githubPrMutationsHttp.ts";
 import { commandFailure, type CommandRunner } from "./processRunner.ts";
 import { gitlabMrPath } from "./pullRequestSections.ts";
 
@@ -56,6 +59,16 @@ const runOrFail = (runner: CommandRunner, target: PrTarget, argv: ReadonlyArray<
         : fail("command-failed", commandFailure(result, `${argv.slice(0, 3).join(" ")} failed`)),
     ),
   );
+
+const viaForge = (
+  runner: CommandRunner,
+  target: PrTarget,
+  argv: ReadonlyArray<string>,
+  overHttp: (http: GithubHttp) => Effect.Effect<unknown, PrPollingError>,
+): Effect.Effect<void, PrPollingError> =>
+  target.forge === "github" && target.github
+    ? Effect.asVoid(overHttp(target.github))
+    : Effect.asVoid(runOrFail(runner, target, argv));
 
 const done = (target: MutationTarget, message: string): PrActionResult => ({
   repo: target.repo,
@@ -121,7 +134,9 @@ export const mergePullRequest = (
       );
     }
     const method = input.method ?? "squash";
-    yield* runOrFail(runner, target, mergeArgv(target, method, headSha, auto));
+    yield* viaForge(runner, target, mergeArgv(target, method, headSha, auto), (http) =>
+      mergeOverHttp(http, target, method, headSha, auto),
+    );
     return {
       repo: target.repo,
       number: target.number,
@@ -166,18 +181,25 @@ export const updatePullRequest = (
       return done(target, `Updated ${label(target)}.`);
     }
     if (edits.length > 0) {
-      yield* runOrFail(runner, target, ["gh", "pr", "edit", id, "-R", target.repo, ...edits]);
+      yield* viaForge(
+        runner,
+        target,
+        ["gh", "pr", "edit", id, "-R", target.repo, ...edits],
+        (http) =>
+          editOverHttp(http, target, {
+            ...(input.title !== undefined ? { title: input.title } : {}),
+            ...(input.body !== undefined ? { body: input.body } : {}),
+          }),
+      );
     }
-    if (input.ready !== undefined) {
-      yield* runOrFail(runner, target, [
-        "gh",
-        "pr",
-        "ready",
-        id,
-        "-R",
-        target.repo,
-        ...(input.ready ? [] : ["--undo"]),
-      ]);
+    const ready = input.ready;
+    if (ready !== undefined) {
+      yield* viaForge(
+        runner,
+        target,
+        ["gh", "pr", "ready", id, "-R", target.repo, ...(ready ? [] : ["--undo"])],
+        (http) => setReadyOverHttp(http, target, ready),
+      );
     }
     return done(target, `Updated ${label(target)}.`);
   });
@@ -188,14 +210,19 @@ const graphql = (
   query: string,
   vars: Record<string, string>,
 ) =>
-  runOrFail(runner, target, [
-    "gh",
-    "api",
-    "graphql",
-    "-f",
-    `query=${query}`,
-    ...Object.entries(vars).flatMap(([key, value]) => ["-f", `${key}=${value}`]),
-  ]);
+  viaForge(
+    runner,
+    target,
+    [
+      "gh",
+      "api",
+      "graphql",
+      "-f",
+      `query=${query}`,
+      ...Object.entries(vars).flatMap(([key, value]) => ["-f", `${key}=${value}`]),
+    ],
+    (http) => githubGraphql(http, query, vars, "Updating the review thread"),
+  );
 
 const replyToThread = (runner: CommandRunner, target: PrTarget, threadId: string, body: string) =>
   target.forge === "gitlab"
@@ -240,16 +267,12 @@ const commentOnPr = (runner: CommandRunner, target: PrTarget, body: string) =>
         "-m",
         body,
       ])
-    : runOrFail(runner, target, [
-        "gh",
-        "pr",
-        "comment",
-        String(target.number),
-        "-R",
-        target.repo,
-        "--body",
-        body,
-      ]);
+    : viaForge(
+        runner,
+        target,
+        ["gh", "pr", "comment", String(target.number), "-R", target.repo, "--body", body],
+        (http) => commentOverHttp(http, target, body),
+      );
 
 export const respondToPullRequest = (
   runner: CommandRunner,
@@ -346,7 +369,7 @@ export const reviewPullRequest = (
       if (body.length > 0) yield* commentOnPr(runner, target, body);
       return done(target, `Submitted ${verdict} review on ${label(target)}.`);
     }
-    yield* runOrFail(runner, target, [
+    const argv = [
       "gh",
       "api",
       "-X",
@@ -358,6 +381,9 @@ export const reviewPullRequest = (
       `commit_id=${headSha}`,
       ...(body.length > 0 ? ["-f", `body=${body}`] : []),
       ...reviewCommentFields(comments),
-    ]);
+    ];
+    yield* viaForge(runner, target, argv, (http) =>
+      reviewOverHttp(http, target, { event: input.event, headSha, body, comments }),
+    );
     return done(target, `Submitted ${verdict} review on ${label(target)}.`);
   });
