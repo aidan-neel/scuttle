@@ -32,6 +32,9 @@ const nonGitProject: Scenario = {
         `localStorage.setItem("scuttle.defaultModelSelection.v1", ${js(JSON.stringify(fx.model))})`,
       );
       await page.goto(ctx.url("/"));
+      await page.waitForSelector(COMPOSER, 20_000);
+      await page.click('button[aria-label="New thread"]');
+      await page.waitFor(`location.pathname === "/"`, 10_000);
       await page.waitForSelector('[aria-label^="Project:"]', 20_000);
       if ((await page.text('[aria-label^="Project:"]'))?.includes(name) !== true) {
         await page.click('[aria-label^="Project:"]');

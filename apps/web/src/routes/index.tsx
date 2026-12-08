@@ -199,6 +199,8 @@ function HomePage() {
                         branches={branches}
                         branch={effectiveBranch}
                         onBranchChange={setBranch}
+                        projectId={activeProject.id}
+                        projectPath={activeProject.path}
                       />
                     ),
                   }

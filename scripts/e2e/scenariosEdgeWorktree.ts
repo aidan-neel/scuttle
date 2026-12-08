@@ -1,6 +1,5 @@
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
-import type { Page } from "./cdpDriver.ts";
 import {
   addWorktree,
   createThread,
@@ -8,29 +7,26 @@ import {
   initGitRepo,
   threadOf,
   waitForIdle,
+  waitForThread,
 } from "./fixtures.ts";
 import { asRecord, getRecord, type JsonRecord, optString } from "./json.ts";
 import {
-  clickPopupButton,
+  chooseLocationTab,
+  clickRowAction,
+  findRow,
   js,
   LOCATION,
   LOCATION_POPUP,
   moveToNewWorktree,
   openLocation,
   openThread,
+  rowActions,
+  rowText,
   type Scenario,
   succeeds,
 } from "./scenarioKit.ts";
 
 const SETUP_NOTICE = "[data-worktree-setup-notice]";
-
-const rowText = async (page: Page, needle: string): Promise<string> => {
-  const value = await page.eval(`(() => {
-    const rows = [...document.querySelectorAll(${js(`${LOCATION_POPUP} [data-worktree-row]`)})];
-    return rows.find((r) => r.innerText.includes(${js(needle)}))?.innerText ?? "";
-  })()`);
-  return typeof value === "string" ? value : "";
-};
 
 const removeStatus = async (
   ctx: Parameters<Scenario["run"]>[0],
@@ -82,45 +78,33 @@ const worktreeGuards: Scenario = {
 
     await openThread(ctx, viewer);
     await openLocation(page);
-    await clickPopupButton(page, "Manage worktrees");
-    await page.waitFor(
-      `document.querySelector(${js(LOCATION_POPUP)})?.innerText.includes("e2e-dirty-27")`,
-      8_000,
-    );
-    const mainRow = await rowText(page, NodePath.basename(fx.repoDir));
-    check("Main checkout row is guarded", mainRow.includes("Main checkout"), mainRow);
-    const busyRow = await rowText(page, "e2e-busy-27");
+    await chooseLocationTab(page, LOCATION_POPUP, "Worktree");
+    await findRow(page, LOCATION_POPUP, "e2e-dirty-27", "Worktrees");
+    const mainRow = await rowText(page, LOCATION_POPUP, NodePath.basename(fx.repoDir), "Worktrees");
+    check("Main checkout is not offered as a worktree", mainRow === "", mainRow);
+    const busyActions = await rowActions(page, LOCATION_POPUP, "e2e-busy-27", "Worktrees");
+    const busyRow = await rowText(page, LOCATION_POPUP, "e2e-busy-27", "Worktrees");
     check(
-      "Worktree used by another thread shows In use (not a Remove button)",
-      busyRow.includes("In use") && !busyRow.includes("Remove"),
-      busyRow,
+      "Worktree used by another thread shows its thread count and no remove action",
+      busyRow.includes("1 thread") && busyActions.length === 0,
+      { busyRow, busyActions },
     );
-    const busyTitle = await page.eval(`(() => {
-      const row = [...document.querySelectorAll(${js(`${LOCATION_POPUP} [data-worktree-row]`)})]
-        .find((r) => r.innerText.includes("e2e-busy-27"));
-      return row?.querySelector("[data-worktree-guard]")?.getAttribute("title") ?? "";
-    })()`);
-    check(
-      "In-use badge names the thread holding the worktree",
-      String(busyTitle).includes("Busy worktree holder 27"),
-      busyTitle,
-    );
-    const dirtyRow = await rowText(page, "e2e-dirty-27");
+    const dirtyRow = await rowText(page, LOCATION_POPUP, "e2e-dirty-27", "Worktrees");
     check(
       "Dirty worktree no thread uses keeps its Uncommitted badge",
       dirtyRow.includes("Uncommitted"),
       dirtyRow,
     );
-    const guarded = [NodePath.basename(fx.repoDir), "e2e-busy-27"];
-    const guardedButtons = await page.eval(
-      `${js(guarded)}.filter((label) => [...document.querySelectorAll(${js(`${LOCATION_POPUP} [data-worktree-row]`)})].some((r) => r.innerText.includes(label) && r.querySelector("button"))).length`,
-    );
-    check("No remove actions offered for guarded worktrees", guardedButtons === 0, guardedButtons);
     await ctx.shot("guards");
 
-    const discard = `${LOCATION_POPUP} [aria-label="Discard changes and remove worktree e2e-dirty-27"]`;
-    check("Dirty worktree offers a discard-and-remove action", await page.exists(discard));
-    await page.click(discard);
+    const discard = "Discard changes and remove worktree e2e-dirty-27";
+    const dirtyActions = await rowActions(page, LOCATION_POPUP, "e2e-dirty-27", "Worktrees");
+    check(
+      "Dirty worktree offers a discard-and-remove action",
+      dirtyActions.includes(discard),
+      dirtyActions,
+    );
+    await clickRowAction(page, LOCATION_POPUP, "e2e-dirty-27", discard, "Worktrees");
     await page.waitFor(
       `[...document.querySelectorAll('[role="dialog"]')].some((d) => d.innerText.includes(${js(dirty)}))`,
       5_000,
@@ -150,7 +134,7 @@ const worktreeGuards: Scenario = {
     await page.click(confirm);
     const gone = await succeeds(
       page.waitFor(
-        `!(document.querySelector(${js(LOCATION_POPUP)})?.innerText.includes("e2e-dirty-27"))`,
+        `document.querySelector(${js(LOCATION_POPUP)}) !== null && document.querySelector(${js(`${LOCATION_POPUP} [aria-label=${js(discard)}]`)}) === null`,
         10_000,
       ),
     );
@@ -312,32 +296,44 @@ const missingWorktree: Scenario = {
     );
 
     await openThread(ctx, id);
-    const missingChip = `${LOCATION}[aria-label*="Worktree missing"]`;
+    const missingChip = `${LOCATION}[aria-label*=", worktree missing"]`;
     const flagged = await succeeds(page.waitForSelector(missingChip, 8_000));
-    const warningDot = await page.eval(
-      `Boolean(document.querySelector(${js(`${missingChip} .bg-warning`)}))`,
+    const warningIcon = await page.eval(
+      `Boolean(document.querySelector(${js(`${missingChip} svg.text-warning`)}))`,
     );
     check("Location chip says the worktree is missing", flagged);
-    check("Location chip shows a warning dot instead of green", warningDot === true, warningDot);
+    check("Location chip swaps in a warning icon", warningIcon === true, warningIcon);
 
     await openLocation(page);
-    const popup = (await page.text(LOCATION_POPUP)) ?? "";
+    const row = await findRow(page, LOCATION_POPUP, "e2e-gone-57", "Worktrees");
+    const missingRow = await rowText(page, LOCATION_POPUP, "e2e-gone-57", "Worktrees");
     check(
-      "Location menu explains the missing worktree and its recovery",
-      popup.includes("Worktree missing — move to a new worktree or switch to local.") &&
-        !popup.includes("Recreate worktree") &&
-        popup.includes("Missing") &&
-        popup.includes("Switch to local checkout"),
-      popup,
+      "The thread's worktree row is tagged Missing, disabled, and offers no recreate",
+      missingRow.includes("Missing") &&
+        (await page.exists(`${row}:disabled`)) &&
+        !(await page.exists(`${LOCATION_POPUP} [aria-label="Recreate worktree"]`)),
+      missingRow,
     );
     await ctx.shot("missing-worktree");
+    await chooseLocationTab(page, LOCATION_POPUP, "Local");
+    check(
+      "The Local tab offers to move the thread to the local checkout",
+      (await rowText(page, LOCATION_POPUP, "Move this thread to the local checkout")) !== "",
+    );
 
     await moveToNewWorktree(page, "e2e/recovered-57");
+    const moved = threadOf(
+      await waitForThread(
+        h,
+        id,
+        (detail) => threadOf(detail).branch === "e2e/recovered-57",
+        15_000,
+      ),
+    );
     await page.waitForGone(missingChip, 15_000);
-    const moved = threadOf(await getThreadDetail(h, id));
     const movedPath = optString(moved, "worktreePath") ?? "";
     check(
-      "Move to new worktree recovers the thread into a worktree that exists",
+      "New worktree… recovers the thread into a worktree that exists",
       moved.branch === "e2e/recovered-57" && movedPath !== gone && NodeFS.existsSync(movedPath),
       { branch: moved.branch, worktreePath: movedPath },
     );
@@ -351,8 +347,15 @@ const missingWorktree: Scenario = {
     await openThread(ctx, managedId);
     await page.waitForSelector(missingChip, 8_000);
     await openLocation(page);
-    await clickPopupButton(page, "Recreate worktree");
-    await page.waitForGone(missingChip, 15_000);
+    await clickRowAction(
+      page,
+      LOCATION_POPUP,
+      NodePath.basename(managedPath),
+      "Recreate worktree",
+      "Worktrees",
+    );
+    await page.waitForGone(LOCATION_POPUP, 15_000);
+    await page.waitForSelector(`${LOCATION}[aria-label$=", worktree"]`, 15_000);
     const restored = threadOf(await getThreadDetail(h, managedId));
     check(
       "Recreate worktree restores a Scuttle worktree at its path on its own branch",

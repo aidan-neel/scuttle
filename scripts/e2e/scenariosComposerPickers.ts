@@ -1,26 +1,24 @@
 import type { Page } from "./cdpDriver.ts";
-import {
-  checkBarFill,
-  checkCheckoutSearch,
-  checkSwitchBranchSearch,
-} from "./composerPickerLook.ts";
+import { checkBarFill, checkCheckoutFilter, checkLocalBranchFilter } from "./composerPickerLook.ts";
 import { addWorktree, getThreadDetail, threadOf } from "./fixtures.ts";
 import { GPU_PROBE_STUB } from "./gpuProbeStub.ts";
 import {
-  checkAnchoredModeSwitch,
   checkCheckoutKeyboard,
-  checkModesAtBottom,
-  checkReducedMotionModeSwitch,
+  checkPopoverMorph,
+  checkReducedMotionTabSwitch,
+  checkTabsOnTop,
 } from "./popoverMorph.ts";
 import {
   CHECKOUT,
   CHECKOUT_POPUP,
+  chooseLocationTab,
   COMPOSER,
   closeCheckout,
+  filterRows,
   js,
   LOCATION,
   openCheckout,
-  pickBranch,
+  pickBaseBranch,
   type Scenario,
   type ScenarioContext,
   typeInComposer,
@@ -127,11 +125,11 @@ const composerPickers: Scenario = {
     await homeIn(ctx, "obsidian");
 
     await openCheckout(page);
-    await pickBranch(page, CHECKOUT_POPUP, LONG_BRANCH);
+    await pickBaseBranch(page, LONG_BRANCH);
     check(
       "The checkout chip announces the mode and the long branch",
       (await page.eval(`document.querySelector(${js(CHECKOUT)}).getAttribute("aria-label")`)) ===
-        `Checkout: New worktree · ${LONG_BRANCH}`,
+        `Checkout: New worktree from ${LONG_BRANCH}`,
     );
     const buttons = await barButtons(page);
     check(
@@ -156,13 +154,16 @@ const composerPickers: Scenario = {
     );
 
     await openCheckout(page);
-    await checkModesAtBottom(ctx);
+    await checkTabsOnTop(ctx);
     await ctx.shot("checkout-popover");
-    await checkAnchoredModeSwitch(ctx, "Existing");
-    await ctx.shot("checkout-popover-existing");
-    await checkReducedMotionModeSwitch(ctx, "New worktree");
+    await filterRows(page, CHECKOUT_POPUP, "e2e-existing-80");
+    await checkPopoverMorph(ctx, "Local tab", CHECKOUT_POPUP, () =>
+      chooseLocationTab(page, CHECKOUT_POPUP, "Local"),
+    );
+    await ctx.shot("checkout-popover-local");
+    await checkReducedMotionTabSwitch(ctx, "Worktree");
     await closeCheckout(page);
-    await checkCheckoutSearch(ctx, "dark");
+    await checkCheckoutFilter(ctx, "dark");
     await openCheckout(page);
     await checkCheckoutKeyboard(ctx);
     await checkApprovals(ctx);
@@ -182,7 +183,8 @@ const composerPickers: Scenario = {
     const threadButtons = await barButtons(page);
     check(
       "Thread bar has the location and the model, and no approvals chip",
-      threadButtons[0]?.startsWith("Location: Worktree") === true &&
+      threadButtons[0]?.startsWith("Location: ") === true &&
+        threadButtons[0].includes(", worktree") &&
         threadButtons.includes("model") &&
         !threadButtons.some((label) => label.startsWith("Approvals")),
       threadButtons,
@@ -191,17 +193,17 @@ const composerPickers: Scenario = {
     await page.waitForSelector(CONTEXT, 20_000);
     await checkBarFill(ctx, "Context window", CONTEXT, "context-dark");
     await ctx.shot("thread-dark");
-    await checkSwitchBranchSearch(ctx, "dark");
+    await checkLocalBranchFilter(ctx, "dark");
 
     await homeIn(ctx, "daylight");
     await ctx.shot("home-light");
     await checkBarFill(ctx, "Checkout (Daylight)", CHECKOUT, "light");
-    await checkCheckoutSearch(ctx, "light");
+    await checkCheckoutFilter(ctx, "light");
     await openCheckout(page);
-    await checkModesAtBottom(ctx);
+    await checkTabsOnTop(ctx);
     await ctx.shot("checkout-popover-light");
     await closeCheckout(page);
-    await checkSwitchBranchSearch(ctx, "light");
+    await checkLocalBranchFilter(ctx, "light");
     await page.goto(ctx.url(`/threads/${id}`));
     await page.waitForSelector(CONTEXT, 20_000);
     await checkBarFill(ctx, "Context window (Daylight)", CONTEXT, "context-light");

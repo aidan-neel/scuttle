@@ -3,13 +3,13 @@ import { describe, expect, test } from "bun:test";
 import type { WorktreeInfo } from "@scuttle/contracts";
 import {
   checkoutCreateFields,
-  defaultCheckoutMode,
+  defaultCheckoutChoice,
 } from "../../../src/components/home/NewThreadCheckout.tsx";
-import { planBranchChange } from "../../../src/components/home/useThreadLocationControls.ts";
 import {
-  attachableWorktrees,
+  linkedWorktrees,
   worktreeRemovability,
-} from "../../../src/components/home/WorktreeLocationViews.tsx";
+} from "../../../src/components/home/locationSwitcherModel.ts";
+import { planBranchChange } from "../../../src/components/home/useThreadLocationControls.ts";
 import { worktreeLabel } from "../../../src/lib/worktreeLabel.ts";
 import {
   setupFailed,
@@ -52,30 +52,39 @@ describe("planBranchChange", () => {
 });
 
 describe("new thread checkout", () => {
+  const fresh = { kind: "new-worktree", name: null, startFromOrigin: null } as const;
+
   test("defaults git projects to a new worktree", () => {
-    expect(defaultCheckoutMode({ isGitRepo: true })).toBe("new-worktree");
-    expect(defaultCheckoutMode({ isGitRepo: false })).toBe("local");
-    expect(defaultCheckoutMode(null)).toBe("local");
+    expect(defaultCheckoutChoice({ isGitRepo: true })).toEqual(fresh);
+    expect(defaultCheckoutChoice({ isGitRepo: false })).toEqual({ kind: "local" });
+    expect(defaultCheckoutChoice(null)).toEqual({ kind: "local" });
   });
 
-  test("maps each mode to create-thread fields", () => {
+  test("maps each choice to create-thread fields", () => {
     const existing = worktree("/wt/scut-42", { branch: "scuttle/scut-42" });
-    expect(checkoutCreateFields("local", "main", null)).toEqual({
+    expect(checkoutCreateFields({ kind: "local" }, "main", null)).toEqual({
       runtime: "local",
       branch: "main",
     });
-    expect(checkoutCreateFields("new-worktree", "main", existing)).toEqual({
+    expect(checkoutCreateFields(fresh, "main", existing)).toEqual({
       runtime: "worktree",
       branch: "main",
     });
-    expect(checkoutCreateFields("existing-worktree", "main", existing)).toEqual({
-      runtime: "worktree",
-      branch: "scuttle/scut-42",
-      worktreePath: "/wt/scut-42",
-    });
-    expect(checkoutCreateFields("existing-worktree", "main", null)).toEqual({
+    expect(
+      checkoutCreateFields({ kind: "existing-worktree", path: "/wt/scut-42" }, "main", existing),
+    ).toEqual({ runtime: "worktree", branch: "scuttle/scut-42", worktreePath: "/wt/scut-42" });
+    expect(
+      checkoutCreateFields({ kind: "existing-worktree", path: "/wt/gone" }, "main", null),
+    ).toEqual({ runtime: "worktree", branch: "main" });
+  });
+
+  test("passes a named branch and the origin choice for a new worktree", () => {
+    const named = { kind: "new-worktree", name: "perf/scroll", startFromOrigin: false } as const;
+    expect(checkoutCreateFields(named, "main", null)).toEqual({
       runtime: "worktree",
       branch: "main",
+      worktreeBranch: "perf/scroll",
+      startFromOrigin: false,
     });
   });
 });
@@ -88,8 +97,8 @@ describe("worktree lists", () => {
     worktree("/wt/bare", { isBare: true }),
   ];
 
-  test("only offers other linked worktrees for attaching", () => {
-    expect(attachableWorktrees(list, "/wt/a").map((w) => w.path)).toEqual(["/wt/b"]);
+  test("lists only linked worktrees, never the main checkout or a bare repo", () => {
+    expect(linkedWorktrees(list).map((entry) => entry.path)).toEqual(["/wt/a", "/wt/b"]);
   });
 
   test("blocks removing the main checkout or the current thread's worktree", () => {

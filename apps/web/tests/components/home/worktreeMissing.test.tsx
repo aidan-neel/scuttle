@@ -1,203 +1,174 @@
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
 import { afterAll, afterEach, beforeAll, describe, expect, mock, spyOn, test } from "bun:test";
-import type { Thread, ThreadWorktreeStatus } from "@scuttle/contracts";
-import { ProjectId, ProviderId, ThreadId } from "@scuttle/shared/ids";
-import { act, type ReactNode } from "react";
+import type { ThreadWorktreeStatus, WorktreeInfo } from "@scuttle/contracts";
+import { act, useLayoutEffect } from "react";
 import type { Root } from "react-dom/client";
 import type { ThreadLocationControl } from "../../../src/components/home/useThreadLocationControls.ts";
+import {
+  LOCAL_THREAD,
+  makeControl,
+  PATH,
+  popupNamed,
+  rowNamed,
+  settle,
+  statusFor,
+  THREAD,
+  WORKTREES,
+} from "../../support/threadLocationFixtures.ts";
 
 type PopoverModule = typeof import("../../../src/components/home/WorktreeLocationPopover.tsx");
-type MainModule = typeof import("../../../src/components/home/WorktreeLocationMain.tsx");
+type ListsModule = typeof import("../../../src/components/home/ThreadLocationLists.tsx");
 
-const PATH = "/repo/worktrees/feature-abc123";
 const PLATFORM = Bun.resolveSync("../../../src/lib/platformEvents.ts", import.meta.dir);
+const ISO_LAYOUT_EFFECT = Bun.resolveSync(
+  "@base-ui/utils/useIsoLayoutEffect",
+  Bun.resolveSync("@base-ui/react/popover", import.meta.dir),
+);
 
-const THREAD: Thread = {
-  id: ThreadId.make("thread-1"),
-  projectId: ProjectId.make("project-1"),
-  projectName: "repo",
-  title: "Feature",
-  runtime: "worktree",
-  branch: "scuttle/feature-abc123",
-  worktreePath: PATH,
-  cwd: PATH,
-  modelSelection: {
-    providerId: ProviderId.make("claude"),
-    providerKind: "claude",
-    model: "claude-opus-5-5",
-  },
-  runtimeMode: "auto",
-  interactionMode: "default",
-  status: { kind: "idle" },
-  createdAt: "2026-12-04T00:00:00.000Z",
-  updatedAt: "2026-12-04T00:00:00.000Z",
-};
-
-const statusFor = (exists: boolean, restorable = false): ThreadWorktreeStatus => ({
-  attached: true,
-  path: PATH,
-  exists,
-  branch: THREAD.branch,
-  projectRoot: "/repo",
-  startFromOriginDefault: true,
-  dirty: false,
-  ownedByThread: true,
-  changedFileCount: 0,
-  changedFiles: [],
-  cwd: PATH,
-  movesAtNextTurn: false,
-  restorable,
-});
-
-let served: ThreadWorktreeStatus = statusFor(true);
+let served: ThreadWorktreeStatus = statusFor();
+let listed: ReadonlyArray<WorktreeInfo> = WORKTREES;
 let original: Record<string, unknown> = {};
 let popover: PopoverModule;
-let main: MainModule;
+let lists: ListsModule;
+let isoLayoutEffect: Record<string, unknown> = {};
 let client: typeof import("react-dom/client");
 let root: Root | null = null;
 
 beforeAll(async () => {
+  isoLayoutEffect = { ...(await import(ISO_LAYOUT_EFFECT)) };
+  await mock.module(ISO_LAYOUT_EFFECT, () => ({ useIsoLayoutEffect: useLayoutEffect }));
   GlobalRegistrator.register();
   Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
   client = await import("react-dom/client");
   original = { ...(await import(PLATFORM)) };
   await mock.module(PLATFORM, () => ({
     ...original,
-    getPlatformApi: async () => ({ getThreadWorktreeStatus: async () => served }),
+    getPlatformApi: async () => ({
+      getThreadWorktreeStatus: async () => served,
+      listProjectWorktrees: async () => listed,
+      getWorktreeSettings: async () => ({
+        worktreeRoot: "/wt",
+        branchPrefix: "",
+        startFromOrigin: true,
+      }),
+    }),
   }));
   popover = await import("../../../src/components/home/WorktreeLocationPopover.tsx");
-  main = await import("../../../src/components/home/WorktreeLocationMain.tsx");
+  lists = await import("../../../src/components/home/ThreadLocationLists.tsx");
 });
 
 afterEach(async () => {
   await act(async () => root?.unmount());
   root = null;
+  served = statusFor();
+  listed = WORKTREES;
   document.body.innerHTML = "";
 });
 
 afterAll(async () => {
   await mock.module(PLATFORM, () => original);
+  await mock.module(ISO_LAYOUT_EFFECT, () => isoLayoutEffect);
   Reflect.deleteProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT");
   await GlobalRegistrator.unregister();
 });
 
-const makeControl = () => {
-  const switched: string[] = [];
-  const control: ThreadLocationControl = {
-    thread: THREAD,
-    running: false,
-    busy: false,
-    branches: [],
-    onBranchChange: () => {},
-    onMoveToWorktree: async () => true,
-    onRestoreWorktree: async () => true,
-    onAttachWorktree: async () => true,
-    onSwitchToLocal: async () => {
-      switched.push("local");
-      return true;
-    },
-    setupFailure: null,
-    onDismissSetupFailure: () => {},
-  };
-  return { control, switched };
-};
-
-const mount = async (node: ReactNode) => {
+const renderChip = async (overrides: Partial<ThreadLocationControl> = {}) => {
+  const { control, log } = makeControl(overrides);
   const container = document.createElement("div");
   document.body.append(container);
   root = client.createRoot(container);
-  await act(async () => root?.render(node));
-  return container;
-};
-
-const renderChip = async (exists: boolean) => {
-  served = statusFor(exists);
-  const container = await mount(
-    <popover.WorktreeLocationPopover control={makeControl().control} />,
-  );
+  await act(async () => root?.render(<popover.WorktreeLocationPopover control={control} />));
+  await settle();
   const trigger = container.querySelector<HTMLButtonElement>("button[aria-label^='Location']");
   if (trigger === null) throw new Error("The location chip did not render.");
-  return trigger;
+  return { trigger, log };
 };
 
-const renderMain = async (exists: boolean, restorable = false) => {
-  const { control, switched } = makeControl();
-  const opened: string[] = [];
-  const container = await mount(
-    <main.LocationMainView
-      control={control}
-      status={{ kind: "ready", value: statusFor(exists, restorable) }}
-      onOpenView={(view) => opened.push(view)}
-      onSwitchToLocal={() => void control.onSwitchToLocal()}
-      onRecreateWorktree={() => opened.push("recreate")}
-    />,
-  );
-  const buttonNamed = (label: string) => {
-    const match = [...container.querySelectorAll("button")].find((b) =>
-      b.textContent?.startsWith(label),
-    );
-    if (match === undefined) throw new Error(`No "${label}" button in the location menu.`);
-    return match;
-  };
-  return { container, buttonNamed, opened, switched };
+const openPopup = async (trigger: HTMLButtonElement) => {
+  await act(async () => trigger.click());
+  await settle();
+  return popupNamed("Thread location");
 };
 
-describe("WorktreeLocationPopover chip", () => {
-  test("shows a green dot and the branch when the worktree exists", async () => {
-    const trigger = await renderChip(true);
+describe("location chip", () => {
+  test("shows the worktree's branch in mono with a folder icon and no runtime prefix", async () => {
+    const { trigger } = await renderChip();
 
-    expect(trigger.getAttribute("aria-label")).toBe(`Location: Worktree · ${THREAD.branch}`);
-    expect(trigger.querySelector(".bg-success")).not.toBeNull();
+    expect(trigger.getAttribute("aria-label")).toBe(`Location: ${THREAD.branch}, worktree`);
+    expect(trigger.textContent).toBe(THREAD.branch);
+    expect(trigger.querySelector(".font-mono")?.textContent).toBe(THREAD.branch);
     expect(trigger.querySelector(".bg-warning")).toBeNull();
   });
 
-  test("marks the chip with a warning when the worktree is missing on disk", async () => {
-    const trigger = await renderChip(false);
+  test("shows only the branch for a local checkout", async () => {
+    served = statusFor({ attached: false, path: null });
+    const { trigger } = await renderChip({ thread: LOCAL_THREAD });
+
+    expect(trigger.getAttribute("aria-label")).toBe("Location: main, local checkout");
+    expect(trigger.textContent).toBe("main");
+  });
+
+  test("adds an amber dot when the checkout has uncommitted changes", async () => {
+    served = statusFor({ dirty: true, changedFileCount: 4 });
+    const { trigger } = await renderChip();
 
     expect(trigger.getAttribute("aria-label")).toBe(
-      `Location: Worktree missing · ${THREAD.branch}`,
+      `Location: ${THREAD.branch}, worktree, uncommitted changes`,
     );
     expect(trigger.querySelector(".bg-warning")).not.toBeNull();
-    expect(trigger.querySelector(".bg-success")).toBeNull();
+  });
+
+  test("swaps the icon for a warning when the worktree is missing on disk", async () => {
+    served = statusFor({ exists: false });
+    const { trigger } = await renderChip();
+
+    expect(trigger.getAttribute("aria-label")).toBe(
+      `Location: ${THREAD.branch}, worktree, worktree missing`,
+    );
+    expect(trigger.querySelector("svg.text-warning")).not.toBeNull();
+    expect(trigger.querySelector(".bg-warning")).toBeNull();
+  });
+
+  test("shows a spinner while the location is changing", async () => {
+    const { trigger } = await renderChip({ busy: true });
+
+    expect(trigger.getAttribute("aria-label")).toBe(
+      `Location: ${THREAD.branch}, worktree, updating`,
+    );
+    expect(trigger.querySelector("[aria-label='Updating location']")).not.toBeNull();
   });
 });
 
-describe("LocationMainView", () => {
-  test("offers to recreate a missing worktree when the server says it can", async () => {
+describe("missing worktree", () => {
+  test("keeps the thread's missing worktree listed with a Missing tag and recreates it", async () => {
     const errors = spyOn(console, "error");
-    const { container, buttonNamed, opened, switched } = await renderMain(false, true);
+    served = statusFor({ exists: false, restorable: true });
+    listed = WORKTREES.filter((entry) => entry.path !== PATH);
+    const { trigger, log } = await renderChip();
+    const popup = await openPopup(trigger);
 
-    expect(container.querySelector("[role='alert']")?.textContent).toBe(
-      "Worktree missing — recreate it on its branch, or switch to local.",
-    );
-    expect(container.textContent).toContain("Missing");
-    expect(buttonNamed("Recreate worktree").textContent).toContain(THREAD.branch);
-    await act(async () => buttonNamed("Recreate worktree").click());
-    await act(async () => buttonNamed("Move to new worktree").click());
-    await act(async () => buttonNamed("Attach existing worktree").click());
-    await act(async () => buttonNamed("Switch to local checkout").click());
-    expect(opened).toEqual(["recreate", "new", "attach"]);
-    expect(switched).toEqual(["local"]);
+    const row = rowNamed(popup, "feature-abc123");
+    expect(row.textContent).toContain("Missing");
+    expect(row.getAttribute("aria-current")).toBeNull();
+    expect(popup.querySelector("[aria-label='Recreate worktree']")).not.toBeNull();
+    await act(async () => row.click());
+    await settle();
+    expect(log.calls).toEqual(["restore"]);
     expect(errors).not.toHaveBeenCalled();
     errors.mockRestore();
   });
 
-  test("points a missing worktree that can't be recreated to a new worktree or local", async () => {
-    const { container } = await renderMain(false, false);
+  test("disables a missing worktree the server can't recreate and still offers a new one", async () => {
+    served = statusFor({ exists: false, restorable: false });
+    const { trigger } = await renderChip();
+    const popup = await openPopup(trigger);
 
-    expect(container.querySelector("[role='alert']")?.textContent).toBe(
-      "Worktree missing — move to a new worktree or switch to local.",
+    expect(rowNamed(popup, "feature-abc123").disabled).toBe(true);
+    expect(popup.querySelector("[aria-label='Recreate worktree']")).toBeNull();
+    const footer = [...popup.querySelectorAll("button")].find((button) =>
+      button.textContent?.startsWith("New worktree…"),
     );
-    expect(container.textContent).not.toContain("Recreate worktree");
-    expect(container.textContent).toContain("Move to new worktree");
-  });
-
-  test("shows no missing notice when the worktree exists", async () => {
-    const { container } = await renderMain(true);
-
-    expect(container.querySelector("[role='alert']")).toBeNull();
-    expect(container.textContent).not.toContain("Missing");
-    expect(container.textContent).not.toContain("Recreate worktree");
+    expect(footer?.disabled).toBe(false);
   });
 });
 
@@ -205,9 +176,9 @@ describe("worktreeMissing", () => {
   test("is true only for an attached worktree that is gone from disk", () => {
     const ready = (value: ThreadWorktreeStatus) => ({ kind: "ready", value }) as const;
 
-    expect(main.worktreeMissing(ready(statusFor(false)))).toBe(true);
-    expect(main.worktreeMissing(ready(statusFor(true)))).toBe(false);
-    expect(main.worktreeMissing(ready({ ...statusFor(false), attached: false }))).toBe(false);
-    expect(main.worktreeMissing({ kind: "loading" })).toBe(false);
+    expect(lists.worktreeMissing(ready(statusFor({ exists: false })))).toBe(true);
+    expect(lists.worktreeMissing(ready(statusFor()))).toBe(false);
+    expect(lists.worktreeMissing(ready(statusFor({ exists: false, attached: false })))).toBe(false);
+    expect(lists.worktreeMissing({ kind: "loading" })).toBe(false);
   });
 });

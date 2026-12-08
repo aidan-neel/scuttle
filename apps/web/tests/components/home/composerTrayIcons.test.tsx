@@ -9,8 +9,8 @@ import {
   TRAY_ICON_LABEL,
 } from "../../../src/components/home/ComposerContextBar.tsx";
 import { ComposerTrayLocation } from "../../../src/components/home/ComposerTrayLocation.tsx";
-import type { NewThreadCheckoutState } from "../../../src/components/home/NewThreadCheckout.tsx";
 import { NewThreadCheckoutPicker } from "../../../src/components/home/NewThreadCheckoutPicker.tsx";
+import { checkoutState } from "../../support/checkoutFixtures.ts";
 import { TEST_TIME } from "../../support/workspaceFixtures.ts";
 
 const markup = (node: ReactNode) => renderToStaticMarkup(node);
@@ -33,15 +33,7 @@ const project: Project = {
   updatedAt: TEST_TIME,
 };
 
-const checkout: NewThreadCheckoutState = {
-  mode: "new-worktree",
-  setMode: () => undefined,
-  worktrees: [],
-  loadingWorktrees: false,
-  worktree: null,
-  setWorktreePath: () => undefined,
-  fields: () => ({ runtime: "worktree", branch: "main" }),
-};
+const checkout = checkoutState();
 
 describe("composer tray chips in a narrow tray", () => {
   test("the project chip drops to its identicon and keeps its name for hover and screen readers", () => {
@@ -62,7 +54,7 @@ describe("composer tray chips in a narrow tray", () => {
     expect(html).toContain('title="scuttle-web"');
   });
 
-  test("the checkout picker shows the branch and announces the mode with it", () => {
+  test("the checkout picker reads New worktree from the base branch and announces it", () => {
     const html = markup(
       <NewThreadCheckoutPicker
         checkout={checkout}
@@ -72,8 +64,10 @@ describe("composer tray chips in a narrow tray", () => {
       />,
     );
 
-    expect(html).toContain('aria-label="Checkout: New worktree · main"');
-    expect(labelSpan(html, "main")).not.toContain(TRAY_ICON_LABEL);
+    expect(html).toContain('aria-label="Checkout: New worktree from main"');
+    expect(html).toContain('title="New worktree from main"');
+    expect(labelSpan(html, "main")).toContain("font-mono");
+    expect(html).not.toContain(TRAY_ICON_LABEL);
     expect(html).not.toContain(TRAY_ICON_CHIP);
   });
 
@@ -82,7 +76,7 @@ describe("composer tray chips in a narrow tray", () => {
       <NewThreadCheckoutPicker
         checkout={{
           ...checkout,
-          mode: "existing-worktree",
+          choice: { kind: "existing-worktree", path: "/repo/worktrees/e2e-existing" },
           worktree: {
             path: "/repo/worktrees/e2e-existing",
             branch: "feat/existing",
@@ -97,7 +91,40 @@ describe("composer tray chips in a narrow tray", () => {
       />,
     );
 
-    expect(html).toContain('aria-label="Checkout: Existing worktree · feat/existing"');
+    expect(html).toContain('aria-label="Checkout: Existing worktree feat/existing"');
+    expect(labelSpan(html, "feat/existing")).toContain("font-mono");
+  });
+
+  test("a local checkout shows only the branch, with no Local prefix", () => {
+    const html = markup(
+      <NewThreadCheckoutPicker
+        checkout={{ ...checkout, choice: { kind: "local" } }}
+        branches={[]}
+        branch="main"
+        onBranchChange={() => undefined}
+      />,
+    );
+
+    expect(html).toContain('aria-label="Checkout: Local checkout main"');
+    expect(html).toContain('title="main"');
+    expect(html).not.toContain(">Local");
+  });
+
+  test("a named new worktree shows its branch after New", () => {
+    const html = markup(
+      <NewThreadCheckoutPicker
+        checkout={{
+          ...checkout,
+          choice: { kind: "new-worktree", name: "perf/sidebar-scroll", startFromOrigin: null },
+        }}
+        branches={[]}
+        branch="main"
+        onBranchChange={() => undefined}
+      />,
+    );
+
+    expect(html).toContain('aria-label="Checkout: New worktree perf/sidebar-scroll from main"');
+    expect(html).toContain('title="New perf/sidebar-scroll"');
   });
 
   test("a read-only location shows the branch and names the runtime on hover", () => {

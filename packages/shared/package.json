@@ -59,6 +59,10 @@
     "./webBuildId": {
       "types": "./src/webBuildId.ts",
       "default": "./src/webBuildId.ts"
+    },
+    "./worktreeSlug": {
+      "types": "./src/worktreeSlug.ts",
+      "default": "./src/worktreeSlug.ts"
     }
   },
   "dependencies": {

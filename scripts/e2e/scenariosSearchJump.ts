@@ -1,14 +1,19 @@
 import { createAgent, createThread, waitForIdle } from "./fixtures.ts";
 import { asRecord } from "./json.ts";
 import {
+  COMPOSER,
   js,
   LOCATION,
   LOCATION_POPUP,
+  locationFilter,
   moveToNewWorktree,
   openLocation,
   openThread,
   type Scenario,
   type ScenarioContext,
+  succeeds,
+  WORKTREE_LOCATION,
+  worktreeForm,
 } from "./scenarioKit.ts";
 
 const SEEDED_TURNS = 40;
@@ -125,12 +130,15 @@ const searchJump: Scenario = {
 const focusedLabel = `(() => {
   const el = document.activeElement;
   if (!(el instanceof HTMLElement)) return "";
-  return el.getAttribute("aria-label") ?? el.querySelector("span")?.textContent ?? "";
+  return el.getAttribute("aria-label") ?? el.querySelector("[title]")?.getAttribute("title") ?? el.textContent;
 })()`;
+
+const focusIn = (ctx: ScenarioContext, selector: string) =>
+  succeeds(ctx.page.waitFor(`document.activeElement?.closest(${js(selector)}) != null`, 5_000));
 
 const locationKeyboard: Scenario = {
   id: 69,
-  name: "The Location popover's rows and Manage worktrees are reachable by keyboard",
+  name: "The Location popover's rows and New worktree form are reachable by keyboard",
   run: async (ctx) => {
     const { h, fx, page, check } = ctx;
     const id = await createThread(h, fx, "Location keyboard thread");
@@ -138,47 +146,56 @@ const locationKeyboard: Scenario = {
     await openThread(ctx, id);
     await openLocation(page);
     await moveToNewWorktree(page, "e2e/keys-69");
-    await page.waitFor(
-      `document.querySelector(${js(LOCATION)})?.getAttribute("aria-label")?.startsWith("Location: Worktree")`,
-      20_000,
-    );
+    await page.waitForSelector(WORKTREE_LOCATION, 20_000);
     await page.waitForGone(LOCATION_POPUP, 10_000);
 
+    const filter = locationFilter(LOCATION_POPUP);
+    const row = `${LOCATION_POPUP} button[data-row-main]`;
     await page.focus(LOCATION);
     await page.press("Enter");
-    await page.waitForSelector(LOCATION_POPUP, 5_000);
-    await page.waitFor(`(${focusedLabel}) === "Move to new worktree"`, 5_000);
-    const visited: Array<unknown> = [];
-    for (let step = 0; step < 4; step += 1) {
+    await page.waitForSelector(row, 5_000);
+    check("Opening by keyboard focuses the filter", await focusIn(ctx, filter));
+
+    const items = await page.eval(
+      `[...document.querySelectorAll(${js(`${LOCATION_POPUP} [data-roving-item]:not(:disabled)`)})].map((el) => el.querySelector("[title]")?.getAttribute("title") ?? el.textContent)`,
+    );
+    const labels = Array.isArray(items) ? items.map(String) : [];
+    const visited: Array<string> = [];
+    for (let step = 0; step <= labels.length; step += 1) {
       await page.press("ArrowDown");
-      visited.push(await page.eval(focusedLabel));
+      visited.push(String(await page.eval(focusedLabel)));
     }
     check(
-      "ArrowDown visits every row and wraps",
-      visited.join("|") ===
-        "Attach existing worktree|Switch to local checkout|Manage worktrees|Move to new worktree",
-      visited,
+      "ArrowDown walks from the filter through every row and wraps",
+      labels.length > 1 && visited.join("|") === [...labels, labels[0]].join("|"),
+      { labels, visited },
     );
     const tabbable = await page.eval(
-      `[...document.querySelectorAll(${js(`${LOCATION_POPUP} button`)})].every((b) => b.getAttribute("tabindex") === "0")`,
+      `[...document.querySelectorAll(${js(`${LOCATION_POPUP} [data-roving-item]`)})].every((b) => b.getAttribute("tabindex") === "0")`,
     );
     check("Every row sets tabindex=0, which WebKit needs to Tab to a button", tabbable === true);
 
+    await page.press("/");
+    check("Slash returns to the filter", await focusIn(ctx, filter));
+    await page.press("ArrowDown");
     await page.press("End");
-    check("End focuses Manage worktrees", (await page.eval(focusedLabel)) === "Manage worktrees");
+    const last = String(await page.eval(focusedLabel));
+    check("End focuses New worktree…", last.startsWith("New worktree…"), last);
     await page.press("Enter");
-    await page.waitFor(`(${focusedLabel}) === "Back"`, 5_000);
-    await ctx.shot("location-manage-keyboard");
-    await page.press("Enter");
-    await page.waitFor(`(${focusedLabel}) === "Manage worktrees"`, 5_000);
-    check("Back returns focus to Manage worktrees", true);
+    const form = worktreeForm(LOCATION_POPUP);
+    check("Enter opens the form on its branch field", await focusIn(ctx, `${form} input`));
+    await ctx.shot("location-form-keyboard");
+    await page.press("Escape");
+    await page.waitForGone(form, 5_000);
+    check(
+      "Escape in the form returns to the list's filter",
+      await focusIn(ctx, filter),
+      await page.eval(`document.activeElement?.outerHTML.slice(0, 200) ?? "none"`),
+    );
 
     await page.press("Escape");
     await page.waitForGone(LOCATION_POPUP, 5_000);
-    const onTrigger = await page.eval(
-      `document.activeElement === document.querySelector(${js(LOCATION)})`,
-    );
-    check("Escape closes the popover and focuses the Location chip", onTrigger === true);
+    check("Escape closes the popover and focuses the composer", await focusIn(ctx, COMPOSER));
   },
 };
 

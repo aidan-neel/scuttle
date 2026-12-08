@@ -5,7 +5,7 @@ import { act, useLayoutEffect } from "react";
 import type { Root } from "react-dom/client";
 import { resetRenderModeCache } from "../../../src/lib/renderMode.ts";
 
-type ViewsModule = typeof import("../../../src/components/home/WorktreeLocationViews.tsx");
+type ActionsModule = typeof import("../../../src/components/home/WorktreeRowActions.tsx");
 
 const PLATFORM = Bun.resolveSync("../../../src/lib/platformEvents.ts", import.meta.dir);
 const ISO_LAYOUT_EFFECT = Bun.resolveSync(
@@ -44,7 +44,7 @@ let isoLayoutEffect: Record<string, unknown> = {};
 let platform: Record<string, unknown> = {};
 let motion: typeof import("motion/react");
 let client: typeof import("react-dom/client");
-let views: ViewsModule;
+let actions: ActionsModule;
 let root: Root | null = null;
 
 beforeAll(async () => {
@@ -65,7 +65,7 @@ beforeAll(async () => {
       },
     }),
   }));
-  views = await import("../../../src/components/home/WorktreeLocationViews.tsx");
+  actions = await import("../../../src/components/home/WorktreeRowActions.tsx");
 });
 
 afterEach(async () => {
@@ -87,24 +87,42 @@ afterAll(async () => {
 
 const settle = () => act(async () => new Promise((resolve) => setTimeout(resolve, 50)));
 
+function ActionRows({
+  onRemoved,
+  onError,
+}: {
+  readonly onRemoved: () => void;
+  readonly onError: (message: string | null) => void;
+}) {
+  return (
+    <>
+      {WORKTREES.map((entry) => (
+        <div key={entry.path} data-worktree-row="">
+          {entry.branch}
+          <actions.RemoveWorktreeAction
+            entry={entry}
+            projectId={PROJECT_ID}
+            currentPath={null}
+            onRemoved={onRemoved}
+            onError={onError}
+          />
+        </div>
+      ))}
+    </>
+  );
+}
+
 const renderView = async () => {
   const removed = mock(() => undefined);
+  const errors: Array<string | null> = [];
   const container = document.createElement("div");
   document.body.append(container);
   root = client.createRoot(container);
   await act(async () =>
-    root?.render(
-      <views.ManageWorktreesView
-        projectId={PROJECT_ID}
-        worktrees={{ kind: "ready", value: WORKTREES }}
-        currentPath={null}
-        onBack={() => undefined}
-        onRemoved={removed}
-      />,
-    ),
+    root?.render(<ActionRows onRemoved={removed} onError={(message) => errors.push(message)} />),
   );
   await settle();
-  return { container, removed };
+  return { container, removed, errors };
 };
 
 const rowFor = (container: HTMLElement, label: string) => {
@@ -141,11 +159,10 @@ const openDiscardDialog = async (container: HTMLElement) => {
   return dialog;
 };
 
-describe("Manage worktrees force remove", () => {
-  test("offers a remove action on a dirty worktree no thread uses and keeps its badge", async () => {
+describe("worktree row remove action", () => {
+  test("offers a discard-and-remove action on a dirty worktree no thread uses", async () => {
     const { container } = await renderView();
 
-    expect(rowFor(container, "scuttle/orphan").textContent).toContain("Uncommitted");
     expect(discardButton(container).disabled).toBe(false);
     for (const guarded of ["main", "scuttle/busy"]) {
       expect(rowFor(container, guarded).querySelector("button")).toBeNull();
@@ -186,16 +203,16 @@ describe("Manage worktrees force remove", () => {
     expect(document.querySelector('[role="dialog"]')).toBeNull();
   });
 
-  test("a failed forced remove shows the server's reason in the list", async () => {
+  test("a failed forced remove reports the server's reason", async () => {
     removeFailure = new Error('Worktree is used by thread "Late claim".');
-    const { container, removed } = await renderView();
+    const { container, removed, errors } = await renderView();
     await openDiscardDialog(container);
 
     await act(async () => buttonByText("Discard & remove").click());
     await settle();
 
     expect(removed).not.toHaveBeenCalled();
-    expect(container.textContent).toContain('Worktree is used by thread "Late claim".');
+    expect(errors).toEqual([null, 'Worktree is used by thread "Late claim".']);
   });
 
   test("a clean worktree still removes without force after the inline confirm", async () => {
@@ -207,6 +224,7 @@ describe("Manage worktrees force remove", () => {
 
     await act(async () => remove.click());
     expect(removeCalls).toEqual([]);
+    expect(remove.getAttribute("aria-label")).toBe("Confirm removing worktree clean-3c4d");
     await act(async () => remove.click());
     await settle();
 
