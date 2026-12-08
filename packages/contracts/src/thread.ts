@@ -225,6 +225,12 @@ export const UploadedAttachment = Schema.Struct({
 });
 export type UploadedAttachment = typeof UploadedAttachment.Type;
 
+export const LocalImageStatus = Schema.Union([
+  Schema.Struct({ kind: Schema.Literal("viewable"), mimeType: Schema.String }),
+  Schema.Struct({ kind: Schema.Literal("unavailable"), reason: Schema.String }),
+]);
+export type LocalImageStatus = typeof LocalImageStatus.Type;
+
 export const AssistantAttachment = Schema.Struct({
   id: Schema.String,
   name: Schema.String,

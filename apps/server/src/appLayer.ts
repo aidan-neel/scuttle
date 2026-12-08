@@ -23,6 +23,7 @@ import * as GitForgeService from "./services/GitForgeService.ts";
 import * as GithubIssueSyncService from "./services/GithubIssueSyncService.ts";
 import * as GitService from "./services/GitService.ts";
 import * as HealthService from "./services/HealthService.ts";
+import * as LocalImageService from "./services/LocalImageService.ts";
 import * as ModelPerformanceService from "./services/ModelPerformanceService.ts";
 import * as ModelTierService from "./services/ModelTierService.ts";
 import * as PreviewService from "./services/PreviewService.ts";
@@ -88,6 +89,10 @@ export const makeAppLayer = (
     Layer.provide(machineHeartbeatLayer),
   );
   const attachmentLayer = AttachmentService.layer.pipe(
+    Layer.provide(configLayer),
+    Layer.provide(sqliteLayer),
+  );
+  const localImageLayer = LocalImageService.layer().pipe(
     Layer.provide(configLayer),
     Layer.provide(sqliteLayer),
   );
@@ -253,6 +258,7 @@ export const makeAppLayer = (
     machineHeartbeatLayer,
     healthLayer,
     attachmentLayer,
+    localImageLayer,
     attachmentSweepLayer,
     skillLayer,
     usageLayer,

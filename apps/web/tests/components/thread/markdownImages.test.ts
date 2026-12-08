@@ -44,16 +44,36 @@ describe("resolveImageSource", () => {
     expect(resolveImageSource("http://example.com/a.png").kind).toBe("remote");
   });
 
-  test("blocks unsafe schemes, filesystem paths, and other server paths", () => {
+  test("sends absolute, file://, Windows, and relative image paths to the local-image route", () => {
+    for (const href of [
+      "/abs/path.png",
+      "file:///abs/path.png",
+      "./rel/shot.png",
+      "screens/shot.JPG",
+      "C:\\Users\\me\\shot.webp",
+      "/tmp/run/anim.gif",
+      "/tmp/photo.avif",
+      "/tmp/scan.bmp",
+    ]) {
+      expect(resolveImageSource(href)).toEqual({ kind: "local", path: href });
+    }
+  });
+
+  test("blocks unsafe schemes, non-image local files, and other server paths", () => {
     for (const href of [
       "javascript:alert(1)",
       "JaVa\nScRiPt:alert(1)",
+      "javascript:alert(1)//.png",
       "data:image/svg+xml,<svg/>",
+      "data:image/png;base64,AAAA",
       "blob:https://example.com/x",
-      "file:///tmp/shot.png",
-      "/tmp/shot.png",
-      "shot.png",
+      "file:///etc/passwd",
+      "/home/me/.ssh/id_rsa",
+      "./notes.txt",
+      "/tmp/vector.svg",
+      "page.html",
       "//example.com/a.png",
+      "/api/threads/t1/local-image.png",
       "/api/threads",
       "/api/attachments/../threads",
       `${url(A)}/../../threads`,
@@ -133,9 +153,9 @@ describe("unembeddedAttachments", () => {
 
 describe("collectGalleryImages", () => {
   test("lists viewable images in reading order, then sent ones, each once", () => {
-    const markdown = `${img(B)}\n\n- ${img(A)}\n\n![no](/tmp/x.png)\n\n${img(B)}`;
+    const markdown = `${img(B)}\n\n- ${img(A)}\n\n![no](/tmp/x.txt)\n\n![local](/tmp/x.png)\n\n${img(B)}`;
     const images = collectGalleryImages(markdown, [attachment(A), attachment(C, "Sent")]);
-    expect(images.map(imageKey)).toEqual([B, A, C]);
+    expect(images.map(imageKey)).toEqual([B, A, "local:/tmp/x.png", C]);
     expect(images.at(-1)?.alt).toBe("Sent");
   });
 

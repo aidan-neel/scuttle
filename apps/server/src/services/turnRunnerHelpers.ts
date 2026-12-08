@@ -13,6 +13,7 @@ import type {
 import type { ThreadId, TurnId } from "@scuttle/shared/ids";
 import { readAssistantAttachments } from "./assistantAttachments.ts";
 import { rewriteImageTargets } from "./assistantImageIngest.ts";
+import { localImageRoots } from "./localImagePaths.ts";
 import { type SaveUploadInput, tryReadStoredAttachment } from "./AttachmentService.ts";
 import type * as EventBus from "./EventBus.ts";
 import { readAgentByPrimaryThreadId } from "./agent/agentStore.ts";
@@ -131,7 +132,7 @@ const findStoredCopy = (
 
 // Never blocks settlement: a reply whose images cannot be stored keeps its original text.
 export const ingestReplyImages = async (
-  deps: Pick<TurnRunnerDeps, "db" | "ingestImages">,
+  deps: Pick<TurnRunnerDeps, "db" | "ingestImages" | "dataDir">,
   thread: Thread,
   turnId: TurnId,
   finalMessage: string,
@@ -146,7 +147,14 @@ export const ingestReplyImages = async (
     const { markdown, replacements } = await ingestImages({
       markdown: finalMessage,
       cwd: thread.cwd,
-      roots: [thread.cwd, ...(projectPath ? [projectPath] : []), NodeOS.tmpdir()],
+      roots: localImageRoots({
+        cwd: thread.cwd,
+        worktreePath: thread.worktreePath,
+        projectPath,
+        dataDir: deps.dataDir,
+        homeDir: NodeOS.homedir(),
+        tmpDir: NodeOS.tmpdir(),
+      }),
       findStored: (image) => findStoredCopy(db, readAssistantAttachments(db, turnId), image),
     });
     return {

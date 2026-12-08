@@ -28,6 +28,7 @@ import {
   GitBranchInfo,
   ProjectGithubSync,
   type InstallAcpAgentInput,
+  LocalImageStatus,
   type ModelPerfQueryInput,
   ModelPerfRun,
   ModelPerformanceSummary,
@@ -111,6 +112,7 @@ const decodeThreadDetail = lazyDecode(ThreadDetail);
 const decodeCompactThreadResult = lazyDecode(CompactThreadResult);
 const decodeTurn = lazyDecode(ThreadTurn);
 const decodeUploadedAttachment = lazyDecode(UploadedAttachment);
+const decodeLocalImageStatus = lazyDecode(LocalImageStatus);
 const decodeSkills = lazyDecode(Schema.Array(ScuttleSkill));
 const decodeSkillDetail = lazyDecode(ScuttleSkillDetail);
 const decodeSkillSettings = lazyDecode(SkillSettings);
@@ -204,6 +206,7 @@ export interface ScuttleApiClient {
   readonly deletePerformanceRun: (runId: string) => Promise<void>;
   readonly uploadAttachment: (file: File) => Promise<UploadedAttachment>;
   readonly deleteAttachment: (id: string) => Promise<void>;
+  readonly getLocalImageStatus: (threadId: string, path: string) => Promise<LocalImageStatus>;
   readonly interruptTurn: (threadId: string) => Promise<void>;
   readonly stopWorkers: (threadId: string) => Promise<void>;
   readonly settleThread: (threadId: string, input: SettleThreadInput) => Promise<Thread>;
@@ -401,6 +404,12 @@ export const createScuttleApiClient = (baseUrl?: string): ScuttleApiClient => {
     },
     deleteAttachment: (id) =>
       empty(`/api/attachments/${encodeURIComponent(id)}`, { method: "DELETE", keepalive: true }),
+    getLocalImageStatus: (threadId, path) =>
+      json(
+        threadPath(threadId, `/local-image/status?path=${encodeURIComponent(path)}`),
+        undefined,
+        decodeLocalImageStatus,
+      ),
     interruptTurn: (threadId) => empty(threadPath(threadId, "/interrupt"), postJson()),
     stopWorkers: (threadId) => empty(threadPath(threadId, "/workers/stop"), postJson()),
     settleThread: (threadId, input) =>

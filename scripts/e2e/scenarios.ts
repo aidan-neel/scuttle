@@ -25,6 +25,7 @@ import { ISSUE_SCENARIOS } from "./scenariosIssues.ts";
 import { KEY_SCENARIOS } from "./scenariosKeys.ts";
 import { KEYBOARD_FOCUS_SCENARIOS } from "./scenariosKeyboardFocus.ts";
 import { LIVE_CREW_SCENARIOS } from "./scenariosLiveCrew.ts";
+import { LOCAL_IMAGE_SCENARIOS } from "./scenariosLocalImages.ts";
 import { MODEL_PICKER_MODE_SCENARIOS } from "./scenariosModelPickerModes.ts";
 import { MOTION_SCENARIOS } from "./scenariosMotion.ts";
 import { MARKDOWN_SCENARIOS } from "./scenariosMarkdown.ts";
@@ -76,6 +77,7 @@ export const SCENARIOS: ReadonlyArray<Scenario> = [
   ...EDGE_PROJECT_SCENARIOS,
   ...AUTO_SCROLL_SCENARIOS,
   ...MEDIA_SCENARIOS,
+  ...LOCAL_IMAGE_SCENARIOS,
   ...COMPOSER_IMAGE_SCENARIOS,
   ...SWARM_SCENARIOS,
   ...VOICE_SCENARIOS,

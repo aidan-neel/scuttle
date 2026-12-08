@@ -14,7 +14,7 @@ import { Icon } from "@/components/ui/Icon.tsx";
 import type { OpenerReturnFocus } from "@/lib/openerReturnFocus.ts";
 import { saveBlob } from "@/lib/saveBlob.ts";
 import { type GalleryImage, imageKey } from "./markdownImages.ts";
-import { useAttachmentSrc } from "./useAttachmentSrc.ts";
+import { useImageSrc } from "./useImageSrc.ts";
 
 type SaveStatus = { readonly key: string } & (
   | { readonly kind: "saving" }
@@ -39,6 +39,7 @@ export function ImageGalleryLightbox({
   onIndexChange,
   onClose,
   returnFocus,
+  threadId = null,
 }: {
   readonly images: ReadonlyArray<GalleryImage>;
   /** The open image, or null while closed. */
@@ -46,6 +47,7 @@ export function ImageGalleryLightbox({
   readonly onIndexChange: (index: number) => void;
   readonly onClose: () => void;
   readonly returnFocus: OpenerReturnFocus;
+  readonly threadId?: string | null;
 }) {
   // Keeps the last image on screen while the dialog animates out.
   const [lastIndex, setLastIndex] = useState(0);
@@ -54,7 +56,8 @@ export function ImageGalleryLightbox({
   const open = index !== null;
   const multiple = images.length > 1;
   const image = images[shown];
-  const attachmentSrc = useAttachmentSrc(image?.source.kind === "attachment");
+  const loaded = useImageSrc(image?.source, threadId);
+  const src = loaded.kind === "ready" ? loaded.src : undefined;
   const [saveStatus, setSaveStatus] = useState<SaveStatus | null>(null);
   if (!open && saveStatus !== null) setSaveStatus(null);
   const shownStatus =
@@ -95,13 +98,6 @@ export function ImageGalleryLightbox({
     window.addEventListener("keydown", onKeyDown, { capture: true });
     return () => window.removeEventListener("keydown", onKeyDown, { capture: true });
   }, [open, multiple, step]);
-
-  const src =
-    image?.source.kind === "attachment"
-      ? attachmentSrc(image.source.id)
-      : image?.source.kind === "remote"
-        ? image.source.url
-        : undefined;
 
   return (
     <DialogShell

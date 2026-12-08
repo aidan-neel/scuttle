@@ -1,6 +1,3 @@
-import * as NodeFS from "node:fs";
-import * as NodePath from "node:path";
-import * as NodeURL from "node:url";
 import type { UploadedAttachment } from "@scuttle/contracts";
 import {
   formatMarkdownImage,
@@ -12,9 +9,9 @@ import * as Effect from "effect/Effect";
 import { marked } from "marked";
 import type { AttachmentServiceError, SaveUploadInput } from "./AttachmentService.ts";
 import { readLocalImage } from "./localImage.ts";
+import { realRoots, resolveLocalImagePath } from "./localImagePaths.ts";
 
 const MAX_INGESTED_IMAGES = 24;
-const URL_SCHEME = /^[a-z][a-z0-9+.-]*:/i;
 
 export interface AssistantImageIngestInput {
   readonly markdown: string;
@@ -60,59 +57,12 @@ export const rewriteImageTargets = (
   return rewritten + markdown.slice(cursor);
 };
 
-const realpathOrNull = (path: string): string | null => {
-  try {
-    return NodeFS.realpathSync(path);
-  } catch {
-    return null;
-  }
-};
-
-const decodePercent = (value: string): string => {
-  try {
-    return decodeURIComponent(value);
-  } catch {
-    return value;
-  }
-};
-
-const localCandidates = (target: string, cwd: string): ReadonlyArray<string> => {
-  if (target.length === 0 || target.startsWith("//") || target.startsWith("/api/attachments/")) {
-    return [];
-  }
-  if (/^file:/i.test(target)) {
-    try {
-      return [NodeURL.fileURLToPath(target)];
-    } catch {
-      return [];
-    }
-  }
-  const isWindowsPath = NodePath.sep === "\\" && /^[a-z]:[\\/]/i.test(target);
-  if (URL_SCHEME.test(target) && !isWindowsPath) return [];
-  return [...new Set([target, decodePercent(target)])].map((path) => NodePath.resolve(cwd, path));
-};
-
-const resolveWithinRoots = (
-  target: string,
-  cwd: string,
-  roots: ReadonlyArray<string>,
-): string | null => {
-  for (const candidate of localCandidates(target, cwd)) {
-    if (candidate.includes("\0")) continue;
-    const real = realpathOrNull(candidate);
-    if (real !== null && roots.some((root) => real.startsWith(`${root}${NodePath.sep}`))) {
-      return real;
-    }
-  }
-  return null;
-};
-
 /** Stores the local images a reply embeds and points its Markdown at the stored copies. */
 export const ingestAssistantImages = Effect.fn("AssistantImageIngest.ingest")(function* (
   input: AssistantImageIngestInput,
   saveUpload: (image: SaveUploadInput) => Effect.Effect<UploadedAttachment, AttachmentServiceError>,
 ) {
-  const roots = input.roots.map(realpathOrNull).filter((root) => root !== null);
+  const roots = realRoots(input.roots);
   const targets = new Set<string>();
   visitMarkdownImages(lex(input.markdown), (token) => {
     if (token.type === "image" && token.href) targets.add(token.href);
@@ -121,7 +71,7 @@ export const ingestAssistantImages = Effect.fn("AssistantImageIngest.ingest")(fu
   const urlByPath = new Map<string, string>();
   const replacements = new Map<string, string>();
   for (const target of targets) {
-    const path = resolveWithinRoots(target, input.cwd, roots);
+    const path = resolveLocalImagePath(target, input.cwd, roots);
     if (path === null) continue;
     let url = urlByPath.get(path);
     if (url === undefined) {
