@@ -26,6 +26,7 @@ Platforms: ${UPDATER_PLATFORMS.join(", ")}`;
 const readJson = (path: string): unknown => JSON.parse(NodeFS.readFileSync(path, "utf8"));
 
 const writeJson = (path: string, value: unknown): void => {
+  NodeFS.mkdirSync(NodePath.dirname(path), { recursive: true });
   NodeFS.writeFileSync(path, `${JSON.stringify(value, null, 2)}\n`);
   console.log(`Wrote ${path}`);
 };
