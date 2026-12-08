@@ -42,11 +42,13 @@ detect_arch() {
   esac
 }
 
+# Releases ship Apple Silicon macOS, x64 Linux, and x64 Windows; other systems build from source.
 asset_pattern() {
-  case "$1" in
-    darwin) echo '(mac|darwin|osx)[^/]*\.(dmg|zip)$' ;;
-    linux) echo 'linux[^/]*\.(AppImage|tar\.gz)$' ;;
-    wsl) echo '/win-x64-Scuttle-Setup\.zip$' ;;
+  case "$1-$2" in
+    darwin-arm64) echo '/Scuttle_[^/]*_(aarch64|arm64)\.dmg$' ;;
+    linux-x64) echo '/Scuttle_[^/]*_amd64\.AppImage$' ;;
+    wsl-x64) echo '/Scuttle_[^/]*_x64-setup\.exe$' ;;
+    *) echo '^$' ;;
   esac
 }
 
@@ -57,10 +59,8 @@ find_asset() {
   if ! json=$(curl -fsSL -H "Accept: application/vnd.github+json" "$API_URL" 2>/dev/null); then
     return 1
   fi
-  urls=$(printf '%s\n' "$json" | grep -o '"browser_download_url": *"[^"]*"' | sed 's/.*"\(https:[^"]*\)"$/\1/' | grep -Ei "$(asset_pattern "$os")" || true)
-  [ -n "$urls" ] || return 1
-  match=$(printf '%s\n' "$urls" | grep -i "$arch" | head -n 1 || true)
-  [ -n "$match" ] || match=$(printf '%s\n' "$urls" | head -n 1)
+  match=$(printf '%s\n' "$json" | grep -o '"browser_download_url": *"[^"]*"' | sed 's/.*"\(https:[^"]*\)"$/\1/' | grep -Ei "$(asset_pattern "$os" "$arch")" | head -n 1 || true)
+  [ -n "$match" ] || return 1
   printf '%s\n' "$match"
 }
 
@@ -73,51 +73,40 @@ install_darwin_asset() {
   target="/Applications"
   [ -w "$target" ] || target="$HOME/Applications"
   mkdir -p "$target"
-  case "$file" in
-    *.dmg)
-      mount="$tmp/mount"
-      mkdir -p "$mount"
-      hdiutil attach -nobrowse -quiet -mountpoint "$mount" "$file"
-      app=$(find "$mount" -maxdepth 1 -name '*.app' | head -n 1)
-      [ -n "$app" ] || { hdiutil detach -quiet "$mount"; fail "no .app found in $(basename "$url")"; }
-      rm -rf "$target/$(basename "$app")"
-      cp -R "$app" "$target/"
-      hdiutil detach -quiet "$mount"
-      ;;
-    *.zip)
-      ditto -x -k "$file" "$tmp/unzipped"
-      app=$(find "$tmp/unzipped" -maxdepth 2 -name '*.app' | head -n 1)
-      [ -n "$app" ] || fail "no .app found in $(basename "$url")"
-      rm -rf "$target/$(basename "$app")"
-      cp -R "$app" "$target/"
-      ;;
-  esac
+  mount="$tmp/mount"
+  mkdir -p "$mount"
+  hdiutil attach -nobrowse -quiet -readonly -mountpoint "$mount" "$file"
+  app=$(find "$mount" -maxdepth 1 -name '*.app' | head -n 1)
+  [ -n "$app" ] || { hdiutil detach -quiet "$mount"; fail "no .app found in $(basename "$url")"; }
+  rm -rf "$target/$(basename "$app")"
+  ditto "$app" "$target/$(basename "$app")"
+  hdiutil detach -quiet "$mount"
   rm -rf "$tmp"
   say "installed Scuttle into $target"
 }
 
+# The in-app updater replaces the AppImage in place, so it lives in a folder the user owns.
+# ~/.local/bin/scuttle stays free for the scuttle CLI.
 install_linux_asset() {
   url="$1"
-  tmp=$(mktemp -d)
-  file="$tmp/$(basename "$url")"
+  app_dir="$HOME/.local/share/scuttle/desktop"
+  app="$app_dir/scuttle.AppImage"
+  entry_dir="${XDG_DATA_HOME:-$HOME/.local/share}/applications"
+  mkdir -p "$app_dir" "$entry_dir"
   say "downloading $(basename "$url")"
-  curl -fL --progress-bar -o "$file" "$url"
-  case "$file" in
-    *.AppImage)
-      mkdir -p "$HOME/.local/bin"
-      mv "$file" "$HOME/.local/bin/scuttle"
-      chmod +x "$HOME/.local/bin/scuttle"
-      say "installed $HOME/.local/bin/scuttle"
-      ;;
-    *.tar.gz)
-      app_dir="$HOME/.local/share/scuttle/app"
-      rm -rf "$app_dir"
-      mkdir -p "$app_dir"
-      tar -xzf "$file" -C "$app_dir"
-      say "installed Scuttle into $app_dir"
-      ;;
-  esac
-  rm -rf "$tmp"
+  curl -fL --progress-bar -o "$app.download" "$url"
+  chmod +x "$app.download"
+  mv "$app.download" "$app"
+  cat >"$entry_dir/dev.scuttle.app.desktop" <<ENTRY
+[Desktop Entry]
+Type=Application
+Name=Scuttle
+Exec="$app"
+Terminal=false
+Categories=Development;
+StartupWMClass=Scuttle
+ENTRY
+  say "installed $app and added Scuttle to your app launcher"
 }
 
 install_windows_from_wsl() {
@@ -158,8 +147,6 @@ install_from_source() {
   cd "$src"
   say "installing dependencies"
   bun install </dev/null
-  say "preparing the desktop shell"
-  bun run desktop:prepare </dev/null
   say "building and installing the desktop app"
   bun run desktop:install </dev/null
   say "done. Source lives in $src; rerun this installer to update."

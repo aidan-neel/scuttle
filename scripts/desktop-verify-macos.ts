@@ -1,44 +1,47 @@
+import * as NodeCrypto from "node:crypto";
 import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 import { parseArgs } from "node:util";
 import { log, REPO_ARTIFACTS_DIR } from "./compile-desktop-shared.ts";
 import {
+  type BundledApp,
   checkInfoPlist,
   checkMicrophoneUsage,
-  checkPayloadChecksum,
   checkSignature,
-  checkUpdateFeed,
+  checkUpdaterArchive,
   checkVolumeEntries,
-  expectedInstalledBundleName,
-  type InstallerMetadata,
   isArm64,
   type MacCheck,
   missingEntitlements,
   parseCodesignDetails,
-  parseInstallerMetadata,
-  parsePayloadChecksum,
   readBundleExecutable,
+  readBundleVersion,
   type VolumeEntry,
 } from "./desktop-macos.ts";
 import { withPrivateTempDir } from "./desktop-payload.ts";
-import { findOne, readJson, sha256, smokeBootServer } from "./desktop-verify-shared.ts";
+import {
+  checkSignatureFile,
+  findOne,
+  reportChecks,
+  smokeBootServer,
+} from "./desktop-verify-shared.ts";
 import { capture } from "./desktop-wsl.ts";
 import { checkBundleLayout, resolveBundleLayout } from "./e2e/desktopBundle.ts";
 
 const USAGE = `Usage: bun scripts/desktop-verify-macos.ts [options]
 
-Mounts the built macOS disk image and checks it the way a user's Mac will run it: the volume
-layout, the installer app and the app it installs, their signatures and entitlements, the update
-feed checksum, and a boot of the bundled server with the bundled Bun. Runs only on macOS.
+Mounts the Tauri disk image and checks it the way a user's Mac runs it: the volume layout, the
+app's Info.plist, signature, entitlements and arm64 binaries, the updater archive, and a boot of
+the bundled server with the scuttle-bun sidecar. Runs only on macOS.
 
 Options:
-  --artifacts <dir>      Directory with the .dmg, .app.tar.zst and checksum.json (default: apps/desktop/artifacts)
+  --artifacts <dir>      Directory with the .dmg and .app.tar.gz (default: apps/desktop/artifacts)
+  --identifier <id>      Expected CFBundleIdentifier (default: dev.scuttle.app)
+  --require-signature    Require the updater signature (.app.tar.gz.sig)
   --require-notarized    Require a Developer ID signature that Gatekeeper accepts
   --help                 Show this help
 `;
-
-const SIGNED_EXECUTABLES = ["launcher", "bun"] as const;
 
 const captureChecked = async (argv: ReadonlyArray<string>): Promise<string> => {
   const result = await capture(argv);
@@ -53,6 +56,11 @@ const captureChecked = async (argv: ReadonlyArray<string>): Promise<string> => {
 const readPlist = async (path: string): Promise<unknown> =>
   JSON.parse(await captureChecked(["plutil", "-convert", "json", "-o", "-", path]));
 
+const fileSha256 = (path: string): string | null =>
+  NodeFS.existsSync(path)
+    ? NodeCrypto.createHash("sha256").update(NodeFS.readFileSync(path)).digest("hex")
+    : null;
+
 const readVolume = (mountPoint: string): ReadonlyArray<VolumeEntry> =>
   NodeFS.readdirSync(mountPoint, { withFileTypes: true })
     .filter((entry) => !entry.name.startsWith("."))
@@ -66,66 +74,27 @@ const readVolume = (mountPoint: string): ReadonlyArray<VolumeEntry> =>
         : { kind: "file", name: entry.name };
     });
 
-const checkCodesignVerify = async (role: string, appPath: string): Promise<MacCheck> => {
-  const result = await capture([
-    "codesign",
-    "--verify",
-    "--deep",
-    "--strict",
-    "--verbose=2",
-    appPath,
-  ]);
-  const lastLine = `${result.stdout}\n${result.stderr}`.trim().split("\n").at(-1) ?? "";
-  return {
-    label: `${role} passes codesign --verify --deep --strict`,
-    ok: result.exitCode === 0,
-    detail: lastLine,
-  };
-};
+const lastLine = (result: { readonly stdout: string; readonly stderr: string }) =>
+  `${result.stdout}\n${result.stderr}`.trim().split("\n").at(-1) ?? "";
 
-const checkExecutable = async (role: string, path: string): Promise<MacCheck> => {
+const checkExecutable = async (path: string): Promise<MacCheck> => {
   const stat = NodeFS.statSync(path, { throwIfNoEntry: false });
   const executable = stat !== undefined && stat.isFile() && (stat.mode & 0o111) !== 0;
   const archs = executable ? (await capture(["lipo", "-archs", path])).stdout : "";
   return {
-    label: `${role} ${NodePath.basename(path)} is an executable arm64 Mach-O`,
+    label: `${NodePath.basename(path)} is an executable arm64 Mach-O`,
     ok: executable && isArm64(archs),
     detail: executable ? `archs: ${archs || "unknown"}` : `missing or not executable: ${path}`,
   };
 };
 
-const checkApp = async (
-  role: string,
-  appPath: string,
-  identifier: string,
-  requireDeveloperId: boolean,
-): Promise<{ readonly checks: ReadonlyArray<MacCheck>; readonly infoPlist: unknown }> => {
-  const infoPlist = await readPlist(NodePath.join(appPath, "Contents/Info.plist"));
-  const executable = readBundleExecutable(infoPlist) ?? "launcher";
-  const signature = await capture(["codesign", "-dvvv", appPath]);
-  const checks = [
-    ...checkInfoPlist(role, infoPlist, identifier),
-    await checkExecutable(role, NodePath.join(appPath, "Contents/MacOS", executable)),
-    await checkCodesignVerify(role, appPath),
-    ...checkSignature(
-      role,
-      parseCodesignDetails(`${signature.stdout}\n${signature.stderr}`),
-      requireDeveloperId,
-    ),
-  ];
-
-  return { checks, infoPlist };
-};
-
 const checkEntitlements = async (binary: string, workDir: string): Promise<MacCheck> => {
   const plistPath = NodePath.join(workDir, `${NodePath.basename(binary)}.entitlements.plist`);
   const result = await capture(["codesign", "-d", "--entitlements", plistPath, "--xml", binary]);
-  const missing =
-    result.exitCode === 0 && NodeFS.existsSync(plistPath)
-      ? missingEntitlements(await readPlist(plistPath))
-      : missingEntitlements(null);
+  const signed = result.exitCode === 0 && NodeFS.existsSync(plistPath);
+  const missing = missingEntitlements(signed ? await readPlist(plistPath) : null);
   return {
-    label: `app ${NodePath.basename(binary)} has the hardened runtime entitlements`,
+    label: `${NodePath.basename(binary)} has the hardened runtime entitlements`,
     ok: missing.length === 0,
     detail: missing.length === 0 ? "all present" : `missing: ${missing.join(", ")}`,
   };
@@ -134,153 +103,70 @@ const checkEntitlements = async (binary: string, workDir: string): Promise<MacCh
 const checkGatekeeper = async (appPath: string, requireNotarized: boolean): Promise<MacCheck> => {
   const result = await capture(["spctl", "--assess", "--type", "execute", "-vv", appPath]);
   const detail = `${result.stdout}\n${result.stderr}`.trim().replaceAll("\n", "; ");
-  if (requireNotarized) {
-    return { label: "Gatekeeper accepts the installer app", ok: result.exitCode === 0, detail };
-  }
-  return {
-    label: "Gatekeeper assessment (informational: ad-hoc builds need Open Anyway)",
-    ok: true,
-    detail,
-  };
+  return requireNotarized
+    ? { label: "Gatekeeper accepts the app", ok: result.exitCode === 0, detail }
+    : { label: "Gatekeeper assessment (informational for ad-hoc builds)", ok: true, detail };
 };
 
-interface UpdateFeed {
-  readonly archivePath: string;
-  readonly checksumPath: string;
-  readonly updatePath: string;
+interface AppOptions {
+  readonly identifier: string;
+  readonly requireNotarized: boolean;
+  readonly workDir: string;
 }
 
-const checkInstalledApp = async (
-  installer: Installer,
-  feed: UpdateFeed,
-  options: { readonly workDir: string; readonly requireNotarized: boolean },
-): Promise<ReadonlyArray<MacCheck>> => {
-  const { archive: archiveBytes, metadata } = installer;
-  const checksumJson = readJson(feed.checksumPath);
-  const feedCheck = checkUpdateFeed(
-    readJson(feed.updatePath),
-    checksumJson,
-    metadata,
-    NodePath.basename(feed.archivePath),
-  );
-  const expected = parsePayloadChecksum(checksumJson);
-  if (expected === null) {
-    return [
-      feedCheck,
-      { label: "update feed checksum.json", ok: false, detail: `invalid ${feed.checksumPath}` },
-    ];
-  }
-  const tar = Bun.zstdDecompressSync(archiveBytes);
-  const checksum = checkPayloadChecksum(expected, {
-    tarSha256: sha256(tar),
-    tarSize: tar.byteLength,
-  });
-  const extractDir = NodePath.join(options.workDir, "installed");
-  NodeFS.mkdirSync(extractDir);
-  const tarPath = NodePath.join(options.workDir, "payload.tar");
-  NodeFS.writeFileSync(tarPath, tar);
-  await captureChecked(["tar", "-xf", tarPath, "-C", extractDir]);
-
-  const appName = expectedInstalledBundleName(metadata);
-  const appPath = NodePath.join(extractDir, appName);
-  if (!NodeFS.existsSync(NodePath.join(appPath, "Contents/Info.plist"))) {
-    const found = NodeFS.readdirSync(extractDir).join(", ") || "nothing";
-    return [
-      feedCheck,
-      checksum,
-      { label: `app archive holds ${appName}`, ok: false, detail: `found ${found}` },
-    ];
-  }
+const checkApp = async (appPath: string, options: AppOptions) => {
+  const infoPlist = await readPlist(NodePath.join(appPath, "Contents/Info.plist"));
   const macosDir = NodePath.join(appPath, "Contents/MacOS");
-  const app = await checkApp("app", appPath, metadata.identifier, options.requireNotarized);
-  const binaries = await Promise.all(
-    NodeFS.readdirSync(macosDir).map((name) =>
-      checkExecutable("app", NodePath.join(macosDir, name)),
-    ),
-  );
-  const entitlements = await Promise.all(
-    SIGNED_EXECUTABLES.map((name) =>
-      checkEntitlements(NodePath.join(macosDir, name), options.workDir),
-    ),
-  );
+  const binaries = NodeFS.readdirSync(macosDir).map((name) => NodePath.join(macosDir, name));
+  const verify = await capture([
+    "codesign",
+    "--verify",
+    "--deep",
+    "--strict",
+    "--verbose=2",
+    appPath,
+  ]);
+  const signature = await capture(["codesign", "-dvvv", appPath]);
+  const details = parseCodesignDetails(`${signature.stdout}\n${signature.stderr}`);
   const layout = resolveBundleLayout(appPath);
-
-  return [
-    feedCheck,
-    checksum,
-    { label: `app archive holds ${appName}`, ok: true, detail: appPath },
-    ...app.checks,
-    checkMicrophoneUsage(app.infoPlist),
-    ...binaries,
-    ...entitlements,
+  const checks: MacCheck[] = [
+    ...checkInfoPlist("app", infoPlist, options.identifier),
+    checkMicrophoneUsage(infoPlist),
+    ...(await Promise.all(binaries.map(checkExecutable))),
+    ...(await Promise.all(binaries.map((binary) => checkEntitlements(binary, options.workDir)))),
+    {
+      label: "app passes codesign --verify --deep --strict",
+      ok: verify.exitCode === 0,
+      detail: lastLine(verify),
+    },
+    ...checkSignature("app", details, options.requireNotarized),
+    await checkGatekeeper(appPath, options.requireNotarized),
     ...checkBundleLayout(layout),
     ...(await smokeBootServer(layout)),
   ];
+  const executable = readBundleExecutable(infoPlist);
+  const app: BundledApp = {
+    version: readBundleVersion(infoPlist),
+    executableSha256: executable === null ? null : fileSha256(NodePath.join(macosDir, executable)),
+  };
+  return { checks, app };
 };
-
-interface Installer {
-  readonly metadata: InstallerMetadata;
-  readonly archive: Uint8Array;
-}
-
-const checkInstaller = async (
-  appPath: string,
-  feedArchive: string,
-  requireNotarized: boolean,
-): Promise<{ readonly checks: ReadonlyArray<MacCheck>; readonly installer: Installer | null }> => {
-  const metadataPath = NodePath.join(appPath, "Contents/Resources/metadata.json");
-  const metadata = parseInstallerMetadata(readJson(metadataPath));
-  if (metadata === null) {
-    return {
-      checks: [
-        { label: "installer app metadata.json", ok: false, detail: `invalid ${metadataPath}` },
-      ],
-      installer: null,
-    };
-  }
-  const app = await checkApp("installer app", appPath, metadata.identifier, requireNotarized);
-  const checks = [...app.checks, await checkGatekeeper(appPath, requireNotarized)];
-
-  const archivePath = NodePath.join(appPath, "Contents/Resources", `${metadata.hash}.tar.zst`);
-  if (!NodeFS.existsSync(archivePath)) {
-    checks.push({ label: "installer app embeds the app archive", ok: false, detail: archivePath });
-    return { checks, installer: null };
-  }
-  const archive = new Uint8Array(NodeFS.readFileSync(archivePath));
-  const feedDigest = sha256(new Uint8Array(NodeFS.readFileSync(feedArchive)));
-  checks.push({
-    label: "installer app embeds the same archive as the update feed",
-    ok: sha256(archive) === feedDigest,
-    detail: NodePath.basename(feedArchive),
-  });
-
-  return { checks, installer: { metadata, archive } };
-};
-
-const DETACH_ATTEMPTS = 3;
 
 const detachVolume = async (mountPoint: string): Promise<MacCheck> => {
   const label = "disk image detaches cleanly";
-  for (let attempt = 1; ; attempt += 1) {
+  for (let attempt = 1; attempt <= 3; attempt += 1) {
     const result = await capture(["hdiutil", "detach", mountPoint, "-force"]);
     if (result.exitCode === 0) {
       NodeFS.rmdirSync(mountPoint);
       return { label, ok: true, detail: mountPoint };
     }
-    if (attempt === DETACH_ATTEMPTS) {
-      return { label, ok: false, detail: `still mounted at ${mountPoint}: ${result.stderr}` };
-    }
     await Bun.sleep(1_000 * attempt);
   }
+  return { label, ok: false, detail: `still mounted at ${mountPoint}` };
 };
 
-// The mount point lives outside the work directory, so a volume that fails to detach is
-// reported as a failed check instead of breaking the work directory cleanup.
-const checkMountedImage = async (
-  dmg: string,
-  feedArchive: string,
-  requireNotarized: boolean,
-): Promise<{ readonly checks: ReadonlyArray<MacCheck>; readonly installer: Installer | null }> => {
+// The app is copied off the volume before any check runs, so the image detaches right away.
+const copyAppFromImage = async (dmg: string, workDir: string) => {
   const mountPoint = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "scuttle-macos-volume-"));
   await captureChecked([
     "hdiutil",
@@ -295,51 +181,63 @@ const checkMountedImage = async (
   let detached: MacCheck | null = null;
   try {
     const entries = readVolume(mountPoint);
-    const volumeChecks = checkVolumeEntries(entries);
     const appEntry = entries.find(
       (entry) => entry.kind === "directory" && entry.name.endsWith(".app"),
     );
-    const installer =
-      appEntry === undefined
-        ? { checks: [], installer: null }
-        : await checkInstaller(
-            NodePath.join(mountPoint, appEntry.name),
-            feedArchive,
-            requireNotarized,
-          );
+    const appPath = appEntry === undefined ? null : NodePath.join(workDir, "dmg", appEntry.name);
+    if (appEntry !== undefined && appPath !== null) {
+      NodeFS.mkdirSync(NodePath.dirname(appPath), { recursive: true });
+      await captureChecked(["ditto", NodePath.join(mountPoint, appEntry.name), appPath]);
+    }
     detached = await detachVolume(mountPoint);
-    return {
-      checks: [...volumeChecks, ...installer.checks, detached],
-      installer: installer.installer,
-    };
+    return { checks: [...checkVolumeEntries(entries), detached], appPath };
   } finally {
     if (detached === null) await detachVolume(mountPoint);
   }
 };
 
-const verifyDiskImage = (artifactsDir: string, requireNotarized: boolean) =>
+const readArchivedApp = async (archive: string, workDir: string): Promise<BundledApp> => {
+  const into = NodePath.join(workDir, "updater");
+  NodeFS.mkdirSync(into);
+  await captureChecked(["tar", "-xzf", archive, "-C", into]);
+  const appName = NodeFS.readdirSync(into).find((name) => name.endsWith(".app"));
+  if (appName === undefined) return { version: null, executableSha256: null };
+
+  const infoPlist = await readPlist(NodePath.join(into, appName, "Contents/Info.plist"));
+  const executable = readBundleExecutable(infoPlist);
+  const binary =
+    executable === null ? null : NodePath.join(into, appName, "Contents/MacOS", executable);
+  return {
+    version: readBundleVersion(infoPlist),
+    executableSha256: binary === null ? null : fileSha256(binary),
+  };
+};
+
+const verifyDiskImage = (
+  artifactsDir: string,
+  options: Omit<AppOptions, "workDir"> & { readonly requireSignature: boolean },
+) =>
   withPrivateTempDir("scuttle-macos-verify-", async (workDir): Promise<ReadonlyArray<MacCheck>> => {
-    const dmg = findOne(artifactsDir, ".dmg");
-    const feedArchive = findOne(artifactsDir, ".app.tar.zst");
-    const checksumPath = findOne(artifactsDir, "-checksum.json");
-    const updatePath = findOne(artifactsDir, "-update.json");
+    const dmg = findOne(artifactsDir, /\.dmg$/);
+    const archive = findOne(artifactsDir, /\.app\.tar\.gz$/);
     log(`=== Disk image: ${dmg} ===`);
 
     const imageCheck = await capture(["hdiutil", "verify", dmg]);
-    const imageChecksum: MacCheck = {
-      label: "disk image checksum verifies",
-      ok: imageCheck.exitCode === 0,
-      detail: `${imageCheck.stdout}\n${imageCheck.stderr}`.trim().split("\n").at(-1) ?? "",
-    };
-    const mounted = await checkMountedImage(dmg, feedArchive, requireNotarized);
-    if (mounted.installer === null) return [imageChecksum, ...mounted.checks];
+    const checks: MacCheck[] = [
+      {
+        label: "disk image checksum verifies",
+        ok: imageCheck.exitCode === 0,
+        detail: lastLine(imageCheck),
+      },
+      checkSignatureFile(archive, options.requireSignature),
+    ];
+    const mounted = await copyAppFromImage(dmg, workDir);
+    checks.push(...mounted.checks);
+    if (mounted.appPath === null) return checks;
 
-    const installed = await checkInstalledApp(
-      mounted.installer,
-      { archivePath: feedArchive, checksumPath, updatePath },
-      { workDir, requireNotarized },
-    );
-    return [imageChecksum, ...mounted.checks, ...installed];
+    const app = await checkApp(mounted.appPath, { ...options, workDir });
+    const archived = await readArchivedApp(archive, workDir);
+    return [...checks, ...app.checks, checkUpdaterArchive(app.app, archived)];
   });
 
 const main = async (argv: ReadonlyArray<string>): Promise<number> => {
@@ -347,6 +245,8 @@ const main = async (argv: ReadonlyArray<string>): Promise<number> => {
     args: [...argv],
     options: {
       artifacts: { type: "string" },
+      identifier: { type: "string", default: "dev.scuttle.app" },
+      "require-signature": { type: "boolean", default: false },
       "require-notarized": { type: "boolean", default: false },
       help: { type: "boolean", default: false },
     },
@@ -362,18 +262,12 @@ const main = async (argv: ReadonlyArray<string>): Promise<number> => {
     return 1;
   }
 
-  const checks = await verifyDiskImage(
-    NodePath.resolve(values.artifacts ?? REPO_ARTIFACTS_DIR),
-    values["require-notarized"],
-  );
-  for (const check of checks) log(`${check.ok ? "✓" : "✗"} ${check.label} (${check.detail})`);
-  const failed = checks.filter((check) => !check.ok);
-  log(
-    failed.length === 0
-      ? "\nThe macOS disk image is sound."
-      : `\n${failed.length} macOS packaging checks failed.`,
-  );
-  return failed.length === 0 ? 0 : 1;
+  const checks = await verifyDiskImage(NodePath.resolve(values.artifacts ?? REPO_ARTIFACTS_DIR), {
+    identifier: values.identifier,
+    requireSignature: values["require-signature"],
+    requireNotarized: values["require-notarized"],
+  });
+  return reportChecks(checks, "macOS disk image");
 };
 
 process.exitCode = await main(process.argv.slice(2));

@@ -9,12 +9,12 @@ failed=0
 
 files=$(git ls-files -- \
   '*.ts' '*.tsx' '*.js' '*.mjs' '*.css' '*.rs' '*.sh' \
-  ':!:*.d.ts' ':!:*.gen.*' ':!:**/generated/**' ':!:**/.hutch/**' ':!:vendor/**')
+  ':!:*.d.ts' ':!:*.gen.*' ':!:**/generated/**' ':!:vendor/**')
 
 if [ -z "$files" ]; then
   files=$(find apps packages crates scripts -type f \
     \( -name '*.ts' -o -name '*.tsx' -o -name '*.css' -o -name '*.rs' -o -name '*.sh' \) \
-    ! -name '*.d.ts' ! -name '*.gen.*' ! -path '*/node_modules/*' ! -path '*/dist/*' ! -path '*/.hutch/*' ! -path '*/target/*')
+    ! -name '*.d.ts' ! -name '*.gen.*' ! -path '*/node_modules/*' ! -path '*/dist/*' ! -path '*/target/*')
 fi
 
 for file in $files; do

@@ -32,29 +32,30 @@ scuttle serve
 
 ## Quick Start
 
-Requires [Bun](https://bun.sh/) `>= 1.4` and [Rust](https://rustup.rs/) `1.94.1` (auto-selected via `rust-toolchain.toml`).
+Requires [Bun](https://bun.sh/) `>= 1.4` and [Rust](https://rustup.rs/) `1.94.1` (auto-selected via `rust-toolchain.toml`). The desktop app is a [Tauri v2](https://v2.tauri.app/) shell, so it also needs the [Tauri system prerequisites](https://v2.tauri.app/start/prerequisites/) for your OS (WebView2 on Windows, Xcode Command Line Tools on macOS, WebKitGTK 4.1 on Linux).
 
 ```bash
 bun install
-bun run desktop:prepare
 bun run dev
 ```
 
-Launch the native Electrobun desktop shell in live-reload dev mode.
+Run the Tauri desktop shell against the live-reloading dev servers:
 
 ```bash
 bun run dev:desktop
 ```
 
-Compile and install/update the standalone desktop app in-place (supports WSL -> native Windows WebView2 with Start Menu shortcut; re-run anytime to update):
+Build the desktop app and install or update it in place. Rerun it to update. Inside WSL it builds and installs the native Windows app with the Windows `bun` and `cargo`.
 
 ```bash
-bun run desktop:compile          # compile & install/update Scuttle Dev
-bun run desktop:install          # compile, install/update, and launch
-bun run desktop:compile -- --installer   # also build Windows Setup.exe
-bun run desktop:verify           # compile without installing, then E2E-test the compiled bundle
-bun run desktop:uninstall        # remove installed dev app & shortcuts
+bun run desktop:compile          # build and install or update Scuttle Dev
+bun run desktop:install          # build, install or update, and launch
+bun run build:desktop            # build only; installers land in apps/desktop/artifacts
+bun run desktop:verify           # build without installing, then E2E-test the bundled app
+bun run desktop:uninstall        # remove Scuttle Dev (add --purge-data to remove its data)
 ```
+
+Each build stages the `scuttle-bun` sidecar (the running Bun), the bundled server, the web build, and the agent skills into `apps/desktop/src-tauri`, then runs `tauri build`. Windows produces one NSIS installer (`*_x64-setup.exe`), macOS a `.app` and `.dmg`, and Linux an `.AppImage` and `.deb`.
 
 The packaged desktop app writes server output to `logs/server.log` in its app data directory. Scuttle keeps one previous log, `server.1.log`, with a 5 MiB limit per file. Look under `~/Library/Application Support` on macOS, `%LOCALAPPDATA%` on Windows, or `$XDG_DATA_HOME` (default `~/.local/share`) on Linux, then open the folder for your Scuttle app and channel.
 
@@ -91,9 +92,9 @@ Stopping a thread also cancels every worker under it. When a worker says PR work
 
 ## Releasing
 
-Merging into `main` never releases. A release starts when a GitHub Release is published.
+Merging into `main` never releases. A release starts when you run `bun run release publish`.
 
-1. Open a version bump PR. This sets every workspace `package.json` and `bun.lock` to the next version:
+1. Open a version bump PR. This sets every workspace `package.json`, `apps/desktop/src-tauri/tauri.conf.json`, `apps/desktop/src-tauri/Cargo.toml`, `bun.lock`, and `Cargo.lock` to the next version:
 
    ```bash
    bun run release patch --dry-run   # show the plan
@@ -107,15 +108,26 @@ Merging into `main` never releases. A release starts when a GitHub Release is pu
    bun run release publish
    ```
 
-   This starts the **Cut Release** workflow. It checks that every package has the version, drafts the GitHub Release with generated notes, builds the stable apps for Apple Silicon macOS and Windows x64, uploads the DMG, the Windows installer, both Electrobun update feeds (`stable-macos-arm64-*`, `stable-win-x64-*`), and the CLI binaries (macOS, Linux, `scuttle-windows-x64.exe`), then publishes the release. Installed apps pick it up from **Settings → Updates**.
+   This starts the **Cut Release** workflow. It checks that every package has the version and drafts the GitHub Release with generated notes. Then it builds in parallel:
 
-You can also publish a release for a `v<version>` tag from the GitHub UI or with `gh release create`. The **Release macOS** and **Release Windows** workflows then build and upload the app assets to it. Uncheck **Set as the latest release** (or pass `--latest=false`); the workflows mark it latest once both update feeds are uploaded. Otherwise installed apps see a release with no update feed until the builds finish, or for good if one fails. Cut Release avoids this: the release stays a draft until every asset is uploaded.
+   | Platform            | Release assets                                                                   |
+   | :------------------ | :------------------------------------------------------------------------------- |
+   | Windows x64         | `Scuttle_<version>_x64-setup.exe` and its `.sig`                                 |
+   | macOS Apple Silicon | `Scuttle_<version>_aarch64.dmg`, `Scuttle.app.tar.gz` and its `.sig`             |
+   | Linux x64           | `Scuttle_<version>_amd64.AppImage` and its `.sig`, `Scuttle_<version>_amd64.deb` |
+   | CLI                 | `scuttle-*` binaries and `SHA256SUMS`                                            |
 
-To rebuild a release, run **Release macOS** or **Release Windows** by hand with its tag. A rebuild changes the build hash, so installed apps on that version are offered it again as an update.
+   Each platform installs and boots its build before uploading it. Cut Release then merges the platform signatures into the Tauri updater manifest `latest.json`, uploads it, and publishes the release.
 
-A version with a prerelease suffix (`0.3.0-rc.1`) must be published as a prerelease, and the reverse; the workflows fail otherwise. Prereleases build **Scuttle Canary**, a separate app that installs beside Scuttle and does not update itself. They never become the latest release, so installed stable apps keep updating from the newest stable one.
+Installed apps update themselves with signed Tauri updates. **Settings → Updates** picks a track: **Stable** follows `releases/latest`, and **Beta** also takes prereleases. Every release, stable or prerelease, ships its own `latest.json`.
 
-First install on Windows 11: download `win-x64-Scuttle-Setup.zip`, extract all of it, then run `Scuttle-Setup.exe` from the extracted folder. The installer needs the files beside it, so running it from inside the zip fails. The build is not signed, so SmartScreen warns once; choose **More info → Run anyway**.
+A version with a prerelease suffix (`0.3.0-rc.1`) must be published as a prerelease, and the reverse; the workflows fail otherwise. Prereleases never become the latest release, so the Stable track keeps updating from the newest stable one.
+
+To rebuild one platform of a published release, run **Release Windows**, **Release macOS**, or **Release Linux** by hand with its tag. The rebuild uploads new assets and swaps its new signature into that release's `latest.json`. Cut Release is the only way to publish a new release, because it writes `latest.json` once every platform has uploaded.
+
+Releases need the `TAURI_SIGNING_PRIVATE_KEY` repository secret, which signs the updater artifacts. Pull request builds skip updater signing.
+
+First install on Windows: run `Scuttle_<version>_x64-setup.exe`, or `irm https://scuttle.dev/install.ps1 | iex`, which runs it silently. The build is not code-signed, so SmartScreen warns once; choose **More info → Run anyway**.
 
 First install on macOS: open the DMG, drag Scuttle to Applications, then clear the download quarantine once (the build is not notarized):
 
@@ -123,14 +135,16 @@ First install on macOS: open the DMG, drag Scuttle to Applications, then clear t
 xattr -cr /Applications/Scuttle.app
 ```
 
-Later updates are downloaded by the app itself and need no extra step. To ship signed and notarized macOS builds instead, add the `ELECTROBUN_DEVELOPER_ID`, `ELECTROBUN_APPLEID`, `ELECTROBUN_APPLEIDPASS`, and `ELECTROBUN_TEAMID` repository secrets; the build turns signing on when they are present.
+To ship signed and notarized macOS builds instead, add the `APPLE_CERTIFICATE` (base64 `.p12`), `APPLE_CERTIFICATE_PASSWORD`, `APPLE_SIGNING_IDENTITY`, `APPLE_ID`, `APPLE_PASSWORD` (an app-specific password), and `APPLE_TEAM_ID` repository secrets. Without them the build signs ad hoc.
+
+First install on Linux: `curl -fsSL https://scuttle.dev/install.sh | sh` installs the AppImage into `~/.local/share/scuttle/desktop` with a launcher entry. You can also run the AppImage directly, or install the `.deb` with `sudo apt install ./Scuttle_<version>_amd64.deb`. The in-app updater replaces the AppImage; update a `.deb` install by installing the newer `.deb`.
 
 ## Stack
 
 | Layer                            | Technologies                                                              |
 | :------------------------------- | :------------------------------------------------------------------------ |
 | Web (`apps/web`)                 | React 19, React Compiler, Vite, TanStack Router, Tailwind CSS v4, Base UI |
-| Desktop (`apps/desktop`)         | Electrobun v2 hosting the same SPA with an in-process backend             |
+| Desktop (`apps/desktop`)         | Tauri v2 shell hosting the same SPA, with the server in a Bun sidecar     |
 | Server (`apps/server`)           | Bun, Effect 4, SQLite (WAL), WebSocket and HTTP RPC                       |
 | Native (`crates/scuttle-native`) | Rust workspace for performance-critical OS and native tasks               |
 

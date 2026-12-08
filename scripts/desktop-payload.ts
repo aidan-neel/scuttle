@@ -32,13 +32,6 @@ export const buildWebInto = async (outDir: string, run: RunCommand = runChecked)
   }
 };
 
-export const stageDesktopWebDist = (stageWebDist: string, run: RunCommand = runChecked) =>
-  withPrivateTempDir("scuttle-desktop-web-", async (webDist) => {
-    await buildWebInto(webDist, run);
-    NodeFS.rmSync(stageWebDist, { recursive: true, force: true, maxRetries: 5, retryDelay: 250 });
-    NodeFS.cpSync(webDist, stageWebDist, { recursive: true });
-  });
-
 const bundleServerEntry = (entry: string, outfile: string, run: RunCommand) =>
   run(
     [
@@ -55,27 +48,6 @@ const bundleServerEntry = (entry: string, outfile: string, run: RunCommand) =>
 const recreateDir = (dir: string) => {
   NodeFS.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 250 });
   NodeFS.mkdirSync(dir, { recursive: true });
-};
-
-export const bundleDesktopMainEntry = async (
-  entry: string,
-  outfile: string,
-  run: RunCommand = runChecked,
-): Promise<void> => {
-  log(`Bundling @scuttle/desktop ${entry}...`);
-  await run(
-    [
-      "bun",
-      "build",
-      `apps/desktop/src/bun/${entry}`,
-      "--target=bun",
-      "--format=esm",
-      "--external=electrobun",
-      "--external=electrobun/*",
-      `--outfile=${outfile}`,
-    ],
-    { cwd: REPO_ROOT },
-  );
 };
 
 export const bundleServerEntrypoint = async (

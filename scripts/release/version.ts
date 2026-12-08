@@ -61,6 +61,34 @@ export const setManifestVersion = (manifest: string, version: string): string =>
   return manifest.replace(VERSION_FIELD, `$1${version}$2`);
 };
 
+const packageSection = (toml: string): { readonly start: number; readonly end: number } | null => {
+  const header = /^\[package\][ \t]*$/m.exec(toml);
+  if (header === null) return null;
+  const start = header.index + header[0].length;
+  const next = /^\[/m.exec(toml.slice(start));
+  return { start, end: next === null ? toml.length : start + next.index };
+};
+
+const CARGO_VERSION_FIELD = /^(version\s*=\s*")([^"]*)(")/m;
+
+export const readCargoPackageVersion = (toml: string): string | null => {
+  const section = packageSection(toml);
+  if (section === null) return null;
+  return CARGO_VERSION_FIELD.exec(toml.slice(section.start, section.end))?.[2] ?? null;
+};
+
+export const setCargoPackageVersion = (toml: string, version: string): string => {
+  const section = packageSection(toml);
+  const body = section === null ? "" : toml.slice(section.start, section.end);
+  if (section === null || !CARGO_VERSION_FIELD.test(body)) {
+    throw new Error(
+      'Cargo.toml has no [package] version = "..." line to update. Set an explicit version instead of version.workspace.',
+    );
+  }
+  const updated = body.replace(CARGO_VERSION_FIELD, `$1${version}$3`);
+  return `${toml.slice(0, section.start)}${updated}${toml.slice(section.end)}`;
+};
+
 export const releaseVersionProblems = (
   tag: string,
   isPrerelease: boolean | null,
