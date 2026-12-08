@@ -48,6 +48,7 @@ pub trait Launcher: Send + Sync {
 
 pub enum RuntimeEvent {
     State(RuntimeState),
+    Serving(String),
     Navigate(String),
     Log(Level, &'static str, serde_json::Value),
 }
@@ -316,6 +317,7 @@ impl RuntimeController {
     }
 
     pub(crate) fn attach(self: &Arc<Self>, server: ServerHandle, target: Target) {
+        (self.sink)(RuntimeEvent::Serving(server.url.clone()));
         let generation = {
             let mut inner = self.lock();
             inner.generation += 1;
@@ -468,11 +470,9 @@ mod tests {
     async fn reports_the_failure_and_stays_local_when_no_server_starts() {
         let events = Arc::new(Mutex::new(Vec::new()));
         let runtime = controller(ModeInputs::default(), events.clone());
-
         runtime.start(false).await;
         let state = runtime.state();
         runtime.stop().await;
-
         assert_eq!(state.active_mode, BackendMode::Local);
         assert_eq!(state.error.as_deref(), Some("Local failed to start."));
         assert!(runtime.server_url().is_empty());

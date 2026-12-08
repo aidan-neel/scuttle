@@ -12,6 +12,7 @@ pub enum Status {
     Downloading,
     Ready,
     Applying,
+    Unsupported,
     Error,
 }
 
@@ -58,6 +59,25 @@ impl UpdateState {
             message: None,
             checked_at: None,
         }
+    }
+
+    pub fn unsupported(current_version: &str, channel: Track, message: &str) -> Self {
+        Self {
+            status: Status::Unsupported,
+            current_version: current_version.to_owned(),
+            latest_version: None,
+            channel,
+            can_auto_update: false,
+            progress: None,
+            release_url: None,
+            release_notes: None,
+            message: Some(message.to_owned()),
+            checked_at: None,
+        }
+    }
+
+    pub const fn is_unsupported(&self) -> bool {
+        matches!(self.status, Status::Unsupported)
     }
 
     /// Checking, downloading, a downloaded update, or an install in progress.

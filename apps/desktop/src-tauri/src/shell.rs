@@ -114,6 +114,11 @@ fn runtime_sink(app: &AppHandle, log: &DesktopLog, grants: Arc<IpcGrants>) -> Si
         RuntimeEvent::State(state) => {
             let _ = app.emit(RUNTIME_STATE_EVENT, state);
         }
+        RuntimeEvent::Serving(url) => {
+            if let Err(error) = grants.allow(&app, &url) {
+                log.error("ipc-grant-failed", &json!({ "error": error }));
+            }
+        }
         RuntimeEvent::Navigate(url) => {
             if let Err(error) = grants.allow(&app, &url) {
                 log.error("ipc-grant-failed", &json!({ "error": error }));
@@ -172,9 +177,13 @@ fn fixed_url(app: &AppHandle, env: &Env) -> Option<String> {
         .flatten()
 }
 
+fn is_dev_identifier(identifier: &str) -> bool {
+    identifier.rsplit('.').next() == Some("dev")
+}
+
 /// `Scuttle Dev` installs (`dev.scuttle.app.dev`) keep their WSL state apart from stable's.
 fn wsl_data_folder(identifier: &str) -> &'static str {
-    if identifier.rsplit('.').next() == Some("dev") {
+    if is_dev_identifier(identifier) {
         "scuttle-dev"
     } else {
         "scuttle"
@@ -218,7 +227,17 @@ pub fn setup(app: &mut App) -> Result<(), Box<dyn std::error::Error>> {
         .flatten()
         .and_then(|url| origin_of(url.as_str()));
 
+    let is_dev_build = tauri::is_dev() || is_dev_identifier(&app.config().identifier);
     let track = read_track(&data_dir, &package_version);
+    let initial_update = if is_dev_build {
+        UpdateState::unsupported(
+            &package_version,
+            track,
+            "Local dev builds are updated with bun run desktop:install.",
+        )
+    } else {
+        UpdateState::idle(&package_version, track)
+    };
     let updater = UpdateController::new(
         handle.clone(),
         sanitize_repo(env.update_repo.as_deref()),
@@ -229,7 +248,7 @@ pub fn setup(app: &mut App) -> Result<(), Box<dyn std::error::Error>> {
             Backend::Managed(runtime) => Some(Arc::clone(runtime)),
             Backend::Fixed(_) => None,
         },
-        UpdateState::idle(&package_version, track),
+        initial_update,
     );
     let placement = read_placement(&data_dir, &window::displays(&handle));
     let shell = Shell {
@@ -257,7 +276,7 @@ pub fn setup(app: &mut App) -> Result<(), Box<dyn std::error::Error>> {
             placement,
         },
     )?;
-    if !tauri::is_dev() {
+    if !is_dev_build {
         updater.spawn_background_checks();
     }
 

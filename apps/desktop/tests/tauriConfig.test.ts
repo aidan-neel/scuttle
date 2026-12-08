@@ -52,9 +52,11 @@ describe("tauri config", () => {
     expect(field(capability, "remote")).toBeUndefined();
   });
 
-  it("stops a lingering Bun sidecar before NSIS overwrites it", () => {
+  it("stops only this install folder's Bun sidecar before NSIS overwrites it", () => {
     expect(field(config, "bundle", "windows", "nsis", "installerHooks")).toBe("nsis-hooks.nsh");
     expect(nsisHooks).toContain("!macro NSIS_HOOK_PREINSTALL");
-    expect(nsisHooks).toContain("taskkill /F /IM scuttle-bun.exe");
+    expect(nsisHooks).toContain("$INSTDIR");
+    expect(nsisHooks).toContain("scuttle-bun.exe");
+    expect(nsisHooks).not.toContain("taskkill /F /IM scuttle-bun.exe");
   });
 });

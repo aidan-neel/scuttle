@@ -115,7 +115,7 @@ impl UpdateController {
 
     async fn check_locked(&self, background: bool) -> UpdateState {
         let before = self.state();
-        if before.is_busy() {
+        if before.is_busy() || before.is_unsupported() {
             return before;
         }
         if !background {
@@ -309,6 +309,9 @@ impl UpdateController {
     pub async fn set_track(&self, track: Track) -> Result<UpdateState, String> {
         let _busy = self.busy.lock().await;
         let current = self.state();
+        if current.is_unsupported() {
+            return Ok(current);
+        }
         if current.channel == track {
             return Ok(current);
         }

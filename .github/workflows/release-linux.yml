@@ -221,20 +221,11 @@ jobs:
           name: updater-linux-x86_64
           path: updater
 
-      - name: Upload assets
+      # Prepares and validates latest.json before uploading so a failed manifest download never
+      # replaces installer bytes while leaving a stale signature published. Drafts upload only assets.
+      - name: Upload assets and patch latest.json
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           TAG: ${{ needs.resolve.outputs.tag }}
-        run: |
-          ls -l release-artifacts
-          gh release upload "${TAG}" release-artifacts/* --clobber
-
-      # Cut Release merges every platform into latest.json when it publishes the draft. A rebuild
-      # of a published release swaps this platform's new signature into the existing latest.json.
-      - name: Patch latest.json of a published release
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          TAG: ${{ needs.resolve.outputs.tag }}
-        run: sh scripts/release/patch-latest-json.sh "${TAG}" updater
+        run: sh scripts/release/patch-latest-json.sh "${TAG}" updater release-artifacts
