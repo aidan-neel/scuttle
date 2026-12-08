@@ -64,16 +64,14 @@ describe("isAntigravityInstance", () => {
 });
 
 describe("pickDefaultModelSelection", () => {
-  const agy = snapshot("antigravity-api", "antigravity", "gemini-api-key");
+  const agy = snapshot("antigravity", "antigravity", "oauth-personal");
   const codex = snapshot("codex", "codex");
 
-  it("skips API-key Antigravity only when excludeAntigravity is set", () => {
-    const options = { excludeConsumerAntigravity: true };
-    expect(pickDefaultModelSelection([agy, codex], options).providerKind).toBe("antigravity");
-    expect(
-      pickDefaultModelSelection([agy, codex], { ...options, excludeAntigravity: true })
-        .providerKind,
-    ).toBe("codex");
+  it("picks oauth-personal Antigravity unless excludeAntigravity is set", () => {
+    expect(pickDefaultModelSelection([agy, codex]).providerKind).toBe("antigravity");
+    expect(pickDefaultModelSelection([agy, codex], { excludeAntigravity: true }).providerKind).toBe(
+      "codex",
+    );
   });
 
   it("falls back to Claude when Antigravity is the only provider", () => {

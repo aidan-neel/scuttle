@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, spyOn } from "bun:test";
 import type { AgentDelegation, ServerPushEvent, ThreadTurn } from "@scuttle/contracts";
-import { ProviderId } from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
 import { getHarnessAdapter } from "../../src/providers/registry.ts";
 import type { HarnessTurnInput, HarnessTurnResult } from "../../src/providers/types.ts";
@@ -167,20 +166,6 @@ describe("Bounce turn visibility", () => {
       status: "completed",
       assistantMessage: CAPTAIN_REPLY,
     });
-  });
-
-  it("applies the Antigravity automation policy to bounce turns", async () => {
-    crew.useCaptainModel({
-      providerId: ProviderId.make("antigravity"),
-      providerKind: "antigravity",
-      model: "gemini-4-neon",
-    });
-    const rejected = await crew.run(
-      crew.threads
-        .dispatchTurn(crew.agent.primaryThreadId, { prompt: "Answer" }, { origin: "bounce" })
-        .pipe(Effect.flip),
-    );
-    expect(rejected.message).toContain("automated background turns");
   });
 
   it("leaves a result first carried by a bounce turn due for the Captain's wakeup", async () => {

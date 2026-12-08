@@ -50,9 +50,11 @@ describe("Antigravity delegation policy", () => {
     expect(h.ran).toEqual(expect.arrayContaining(["claude", "antigravity"]));
   });
 
-  it("still keeps oauth-personal Antigravity off unattended worker tasks", async () => {
-    const parent = await h.thread(MODELS.apiAgy);
-    await expect(h.delegate(parent.id, MODELS.consumerAgy)).rejects.toThrow("oauth-personal");
+  it("lets oauth-personal Antigravity delegate to oauth-personal Antigravity", async () => {
+    const parent = await h.thread(MODELS.consumerAgy);
+    const worker = await h.delegate(parent.id, MODELS.consumerAgy);
+    expect(worker.modelSelection.providerId).toBe(MODELS.consumerAgy.providerId);
+    await h.settled(worker.childThreadId);
   });
 
   it("checks the stored provider instead of a mislabeled providerKind", async () => {

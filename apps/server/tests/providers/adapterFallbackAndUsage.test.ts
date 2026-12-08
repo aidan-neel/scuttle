@@ -106,6 +106,8 @@ rl.on("line", (line) => {
   if (msg.id === undefined) return;
   if (msg.method === "initialize") {
     process.stdout.write(JSON.stringify({ jsonrpc: "2.0", id: msg.id, result: { protocolVersion: 1 } }) + "\\n");
+  } else if (msg.method === "authenticate") {
+    process.stdout.write(JSON.stringify({ jsonrpc: "2.0", id: msg.id, result: {} }) + "\\n");
   } else if (msg.method === "session/resume" || msg.method === "session/load") {
     process.stdout.write(JSON.stringify({ jsonrpc: "2.0", id: msg.id, error: { code: -32000, message: "not found" } }) + "\\n");
   } else if (msg.method === "session/new") {

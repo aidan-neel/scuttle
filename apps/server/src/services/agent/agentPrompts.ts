@@ -10,10 +10,7 @@ import type {
 import { promptIssueDescription, promptIssueTitle } from "./agentIssuePromptText.ts";
 import { type AgentDelegationId, ProviderId } from "@scuttle/shared/ids";
 
-import {
-  allowsUnattendedAntigravity,
-  isAntigravityInstance,
-} from "../../providers/antigravityPolicy.ts";
+import { isAntigravityInstance } from "../../providers/antigravityPolicy.ts";
 import { truncate } from "./agentText.ts";
 import {
   ASK_PARENT_TOOL_HINT,
@@ -31,16 +28,9 @@ const FALLBACK_SELECTION: ModelSelection = {
 
 export const pickDefaultModelSelection = (
   snapshots: ReadonlyArray<ProviderSnapshot>,
-  options?: {
-    readonly excludeConsumerAntigravity?: boolean;
-    readonly excludeAntigravity?: boolean;
-  },
+  options?: { readonly excludeAntigravity?: boolean },
 ): ModelSelection => {
-  const pool = snapshots.filter(
-    (s) =>
-      !(options?.excludeConsumerAntigravity && !allowsUnattendedAntigravity(s)) &&
-      !(options?.excludeAntigravity && isAntigravityInstance(s)),
-  );
+  const pool = snapshots.filter((s) => !(options?.excludeAntigravity && isAntigravityInstance(s)));
   const ready =
     pool.find((p) => p.enabled && p.status === "ready" && p.models.length > 0) ??
     pool.find((p) => p.enabled && p.models.length > 0) ??

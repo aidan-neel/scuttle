@@ -21,10 +21,7 @@ import * as Layer from "effect/Layer";
 import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
 import * as Sqlite from "../persistence/Sqlite.ts";
-import {
-  checkAntigravityAutomationByProviderId,
-  isAntigravityInstance,
-} from "../providers/antigravityPolicy.ts";
+import { isAntigravityInstance } from "../providers/antigravityPolicy.ts";
 import * as EventBus from "./EventBus.ts";
 import * as ProjectService from "./ProjectService.ts";
 import * as ProviderService from "./ProviderService.ts";
@@ -227,23 +224,10 @@ const make = (options: ScheduledTaskServiceOptions = {}) =>
 
     const mapErr = (e: { readonly message: string }) =>
       new ScheduledTaskError({ detail: e.message });
-    const checkSelection = (sel: ModelSelection | null | undefined) => {
-      const err = sel
-        ? checkAntigravityAutomationByProviderId(
-            db,
-            sel.providerId,
-            sel.providerKind,
-            "scheduled tasks",
-          )
-        : null;
-      return err ? failTask(err) : Effect.void;
-    };
-
     const create = Effect.fn("ScheduledTaskService.create")(function* (
       input: CreateScheduledTaskInput,
     ) {
       yield* projects.get(input.projectId).pipe(Effect.mapError(mapErr));
-      let threadSelection: ModelSelection | undefined;
       if (input.threadId) {
         const detail = yield* threads.getDetail(input.threadId).pipe(Effect.mapError(mapErr));
         if (detail.thread.projectId !== input.projectId) {
@@ -251,9 +235,7 @@ const make = (options: ScheduledTaskServiceOptions = {}) =>
             `Thread "${input.threadId}" does not belong to project "${input.projectId}".`,
           );
         }
-        threadSelection = detail.thread.modelSelection;
       }
-      yield* checkSelection(input.modelSelection ?? threadSelection);
       const id = ScheduledTaskId.make(crypto.randomUUID());
       return yield* persistTask(id, null, input, input.projectId, input.threadId);
     });
@@ -263,9 +245,6 @@ const make = (options: ScheduledTaskServiceOptions = {}) =>
       input: UpdateScheduledTaskInput,
     ) {
       const existing = yield* get(taskId);
-      yield* checkSelection(
-        input.modelSelection === undefined ? existing.modelSelection : input.modelSelection,
-      );
       return yield* persistTask(taskId, existing, input);
     });
 
@@ -293,7 +272,6 @@ const make = (options: ScheduledTaskServiceOptions = {}) =>
         if (task.threadId) {
           const detailOpt = yield* threads.getDetail(task.threadId).pipe(Effect.option);
           if (detailOpt._tag === "Some") {
-            yield* checkSelection(task.modelSelection ?? detailOpt.value.thread.modelSelection);
             const sent = yield* threads.dispatchTurn(
               task.threadId,
               {
@@ -313,7 +291,6 @@ const make = (options: ScheduledTaskServiceOptions = {}) =>
           return yield* failTask(
             "No enabled non-Antigravity provider was found for this scheduled task. Choose a model for the task, or enable another provider in Settings > Providers.",
           );
-        yield* checkSelection(picked);
         const created = yield* threads.create({
           projectId: project.id,
           title: task.name,

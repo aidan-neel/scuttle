@@ -4,7 +4,6 @@ import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 import {
   isActiveDelegationStatus,
-  type ModelSelection,
   type ModelTierConfig,
   type ProviderKind,
 } from "@scuttle/contracts";
@@ -181,10 +180,6 @@ export const makeCrewHarness = async (
       writeModelStackEnabled(db, true);
       writeModelTierScope(db, { kind: "global" }, config);
     },
-    useCaptainModel: (selection: ModelSelection) =>
-      db
-        .query("UPDATE threads SET provider_id = ?, provider_kind = ?, model = ? WHERE id = ?")
-        .run(selection.providerId, selection.providerKind, selection.model, agent.primaryThreadId),
     delegate: (title: string, issueId?: string) =>
       run(
         agents.delegateTask(agent.id, {

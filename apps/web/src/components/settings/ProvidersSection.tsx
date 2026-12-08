@@ -268,7 +268,7 @@ function ProviderRuntime({
         {provider.kind === "antigravity" && (
           <SettingsRow
             title="Auth method"
-            description="Personal Google OAuth is limited to interactive sessions. Use Gemini API Key, Vertex AI, or Gemini Enterprise for scheduled tasks, PR watches, and delegations."
+            description="How Antigravity signs in to Google. Only an Antigravity session can delegate to or message Antigravity."
             control={
               <Picker
                 label={`${provider.name} auth method`}

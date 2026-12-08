@@ -12,7 +12,7 @@ import type {
 import { ActivityId, type ProviderId } from "@scuttle/shared/ids";
 import { omitUndefined } from "@scuttle/shared/object";
 import * as Effect from "effect/Effect";
-import { antigravityAutomationBlockReason } from "../providers/antigravityPolicy.ts";
+import { checkAntigravityOrchestrationPolicy } from "../providers/antigravityPolicy.ts";
 import { runOneShotTurn } from "../providers/oneShotTurn.ts";
 import { getHarnessAdapter } from "../providers/registry.ts";
 import type { HarnessAdapter, HarnessTurnInput } from "../providers/types.ts";
@@ -28,6 +28,7 @@ import { consolidateDuplicateMemories } from "./agent/memoryConsolidation.ts";
 import { buildMemoryFlushPrompt } from "./agent/memoryFlush.ts";
 import { buildLiveStateSections, formatHandoffHeader, singleLine } from "./compactionSections.ts";
 import { buildCompactionSummary, MAX_SUMMARY_CHARS } from "./compactionSummary.ts";
+import { controllerProviderKind, targetProviderKind } from "./antigravityOrchestration.ts";
 import type * as EventBus from "./EventBus.ts";
 import { decideAutoRollover, decideOverflowRecovery } from "./sessionRolloverPolicy.ts";
 import { activeSkillsRoot } from "./skillSettings.ts";
@@ -75,12 +76,18 @@ export const makeSessionRollovers = (deps: SessionRolloverDeps) => {
 
   const log = (message: string) => Effect.runFork(Effect.logInfo(message));
 
-  const unattendedProvider = async (selection: ModelSelection) => {
+  const enabledProvider = async (selection: ModelSelection) => {
     const config = await deps.getProviderConfig(selection.providerId);
-    if (!config?.enabled) return undefined;
-    return antigravityAutomationBlockReason(config, "context maintenance") === null
-      ? config
-      : undefined;
+    return config?.enabled ? config : undefined;
+  };
+
+  const summarizerProvider = async (thread: Thread, selection: ModelSelection) => {
+    const blocked = checkAntigravityOrchestrationPolicy({
+      callerProviderKind: controllerProviderKind(db, thread.modelSelection),
+      targetProviderKind: targetProviderKind(db, selection),
+      actionLabel: "summarizing a thread",
+    });
+    return blocked === null ? enabledProvider(selection) : undefined;
   };
 
   const flushMemories = async (
@@ -91,7 +98,7 @@ export const makeSessionRollovers = (deps: SessionRolloverDeps) => {
   ) => {
     const sessionId = thread.providerSessionId;
     if (!sessionId || !hasCompletedTurnInEpoch(db, thread.id, thread.sessionEpoch ?? 0)) return;
-    const config = await unattendedProvider(thread.modelSelection);
+    const config = await enabledProvider(thread.modelSelection);
     if (!config) return;
     const mcpServer = deps.mcpServerFor({
       threadId: thread.id,
@@ -135,7 +142,7 @@ export const makeSessionRollovers = (deps: SessionRolloverDeps) => {
     const allTurns = readTurnsForThread(db, thread);
     const turns = allTurns.filter((t) => (t.sessionEpoch ?? 0) === epoch && t.origin !== "bounce");
     const selection = turns.length > 0 ? resolveSummarizerModel(db, agent) : undefined;
-    const config = selection ? await unattendedProvider(selection) : undefined;
+    const config = selection ? await summarizerProvider(thread, selection) : undefined;
     if (!selection || !config) return undefined;
     const draft = buildCompactionSummary({
       db,
