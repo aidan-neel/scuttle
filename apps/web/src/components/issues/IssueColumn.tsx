@@ -14,6 +14,7 @@ import {
   ISSUE_CARD_FOOTER_REM,
   IssueCard,
 } from "./IssueCard.tsx";
+import { IssueCardContextMenu } from "./IssueCardContextMenu.tsx";
 import { ISSUE_STATE_META } from "./issueMeta.ts";
 import { revealColumn, rowScrollTarget } from "./issueSheetModel.ts";
 
@@ -119,17 +120,18 @@ export const IssueColumn = memo(function IssueColumn({
   }
 
   const renderCard = (issue: AgentIssue) => (
-    <IssueCard
-      key={issue.id}
-      issue={issue}
-      agent={agentMap.get(issue.agentId)}
-      assigneeAgent={
-        issue.assignee.kind === "agent" ? agentMap.get(issue.assignee.agentId) : undefined
-      }
-      selected={issue.id === selectedIssueId}
-      onSelect={onSelectIssue}
-      onDragStart={onDragStart}
-    />
+    <IssueCardContextMenu key={issue.id} issue={issue} onOpen={onSelectIssue}>
+      <IssueCard
+        issue={issue}
+        agent={agentMap.get(issue.agentId)}
+        assigneeAgent={
+          issue.assignee.kind === "agent" ? agentMap.get(issue.assignee.agentId) : undefined
+        }
+        selected={issue.id === selectedIssueId}
+        onSelect={onSelectIssue}
+        onDragStart={onDragStart}
+      />
+    </IssueCardContextMenu>
   );
 
   return (

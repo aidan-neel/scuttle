@@ -15,7 +15,6 @@ import { useNavigate } from "@tanstack/react-router";
 import { type MotionValue, motion } from "motion/react";
 import { type KeyboardEvent, type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { Button } from "@/components/ui/Button.tsx";
-import { ConfirmDialog } from "@/components/ui/ConfirmDialog.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
 import {
   MENU_ITEM_CLASS,
@@ -25,7 +24,7 @@ import {
 } from "@/components/ui/Menu.tsx";
 import { Tooltip } from "@/components/ui/Tooltip.tsx";
 import { containSelectAll } from "@/lib/globalShortcuts.ts";
-import { useWorkspaceActions } from "@/lib/workspace.tsx";
+import { IssueDeleteDialog } from "./IssueDeleteDialog.tsx";
 import { ISSUE_STATE_META } from "./issueMeta.ts";
 import { IssueSheetBody } from "./IssueSheetBody.tsx";
 import { columnPosition, type IssueSelection, stepDirection } from "./issueSheetModel.ts";
@@ -81,7 +80,6 @@ export function IssueSheet({
   issueHref,
 }: IssueSheetProps) {
   const navigate = useNavigate();
-  const { deleteIssue } = useWorkspaceActions();
   const sheetRef = useRef<HTMLElement | null>(null);
   const titleId = useId();
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -249,16 +247,11 @@ export function IssueSheet({
       </motion.div>
 
       {issue && (
-        <ConfirmDialog
+        <IssueDeleteDialog
+          issue={issue}
           open={confirmDelete}
           onOpenChange={setConfirmDelete}
-          title={`Delete ${issue.key}?`}
-          description="This removes the issue and its activity history from Scuttle."
-          confirmLabel="Delete issue"
-          onConfirm={async () => {
-            await deleteIssue(issue.agentId, issue.id);
-            onClose();
-          }}
+          onDeleted={onClose}
         />
       )}
     </aside>

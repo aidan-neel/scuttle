@@ -1,6 +1,6 @@
 import { ContextMenu } from "@base-ui/react/context-menu";
 import { Menu } from "@base-ui/react/menu";
-import { Check as CheckIcon } from "@mynaui/icons-react";
+import { Check as CheckIcon, ChevronRight as ChevronRightIcon } from "@mynaui/icons-react";
 import type { ReactNode, RefObject } from "react";
 import { cn } from "@/lib/utils";
 import { Icon } from "./Icon.tsx";
@@ -87,15 +87,21 @@ export function MenuRadioItem({ value, children }: MenuRadioItemProps) {
 export function ContextMenuPopup({
   children,
   label,
+  alignOffset,
   className,
 }: {
   readonly children: ReactNode;
   readonly label: string;
-  readonly className?: string;
+  readonly alignOffset?: number;
+  readonly className?: string | undefined;
 }) {
   return (
     <ContextMenu.Portal>
-      <ContextMenu.Positioner sideOffset={2} className="z-50 outline-none">
+      <ContextMenu.Positioner
+        sideOffset={2}
+        alignOffset={alignOffset}
+        className="z-50 outline-none"
+      >
         <ContextMenu.Popup aria-label={label} className={cn(POPUP_CLASS, className)}>
           {children}
         </ContextMenu.Popup>
@@ -123,6 +129,32 @@ export function ContextMenuItem({
     >
       {children}
     </ContextMenu.Item>
+  );
+}
+
+export function ContextMenuSubmenu({
+  trigger,
+  label,
+  className,
+  children,
+}: {
+  readonly trigger: ReactNode;
+  readonly label: string;
+  readonly className?: string;
+  readonly children: ReactNode;
+}) {
+  return (
+    <ContextMenu.SubmenuRoot>
+      <ContextMenu.SubmenuTrigger
+        className={cn(MENU_ITEM_CLASS, "data-popup-open:bg-(--wash) data-popup-open:text-fg")}
+      >
+        {trigger}
+        <Icon icon={ChevronRightIcon} className="ml-auto size-[0.8125rem] text-fg-faint" />
+      </ContextMenu.SubmenuTrigger>
+      <ContextMenuPopup label={label} alignOffset={-4} className={className}>
+        {children}
+      </ContextMenuPopup>
+    </ContextMenu.SubmenuRoot>
   );
 }
 
