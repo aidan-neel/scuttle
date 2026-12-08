@@ -28,7 +28,11 @@ import { readScratchpad } from "./agentScratchpadStore.ts";
 import { listMemories, readAgentByPrimaryThreadId } from "./agentStore.ts";
 import { AGENT_ORCHESTRATION_GUIDELINES } from "./agentOrchestration.ts";
 import { truncate } from "./agentText.ts";
-import { AGENT_VOICE_GUIDELINES, omitRetiredVoiceSection } from "./agentVoice.ts";
+import {
+  AGENT_VOICE_GUIDELINES,
+  omitRetiredVoiceSection,
+  THREAD_VOICE_GUIDELINES,
+} from "./agentVoice.ts";
 import {
   formatDelegationMention,
   listDelegations,
@@ -276,6 +280,8 @@ const formatChildDelegationContext = (
 
 const ifPresent = (section: string): ReadonlyArray<string> => (section.length > 0 ? [section] : []);
 
+const THREAD_VOICE_CONTEXT = `<scuttle_reply_style>\n${THREAD_VOICE_GUIDELINES}\n</scuttle_reply_style>`;
+
 const formatCheckoutContext = (thread: Thread): string =>
   [
     "<scuttle_checkout>",
@@ -352,6 +358,7 @@ export const wrapPromptForThread = (input: {
       : "";
     const turnChildContext = useSystemAppend ? "" : childContext;
     const ctxSections = [
+      ...(isFreshProviderSession ? [THREAD_VOICE_CONTEXT] : []),
       ...(isFreshProviderSession ? ifPresent(turnChildContext) : []),
       ...(isFreshProviderSession ? ifPresent(handoff) : []),
       ...(isFreshProviderSession ? notes.fresh : notes.resumed),
@@ -359,6 +366,7 @@ export const wrapPromptForThread = (input: {
       ...ifPresent(interruption),
     ];
     const freshCtxSections = [
+      THREAD_VOICE_CONTEXT,
       ...ifPresent(turnChildContext),
       ...ifPresent(handoff),
       ...notes.fresh,
