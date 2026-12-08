@@ -213,13 +213,28 @@ const readArchivedApp = async (archive: string, workDir: string): Promise<Bundle
   };
 };
 
+const findOptional = (dir: string, pattern: RegExp): string | null => {
+  const matches = NodeFS.existsSync(dir)
+    ? NodeFS.readdirSync(dir).filter((name) => pattern.test(name))
+    : [];
+  if (matches.length === 0) return null;
+  if (matches.length > 1) {
+    throw new Error(
+      `Expected at most one file matching ${pattern} in ${dir}, found ${matches.length}.`,
+    );
+  }
+  return NodePath.join(dir, matches[0]!);
+};
+
 const verifyDiskImage = (
   artifactsDir: string,
   options: Omit<AppOptions, "workDir"> & { readonly requireSignature: boolean },
 ) =>
   withPrivateTempDir("scuttle-macos-verify-", async (workDir): Promise<ReadonlyArray<MacCheck>> => {
     const dmg = findOne(artifactsDir, /\.dmg$/);
-    const archive = findOne(artifactsDir, /\.app\.tar\.gz$/);
+    const archive = options.requireSignature
+      ? findOne(artifactsDir, /\.app\.tar\.gz$/)
+      : findOptional(artifactsDir, /\.app\.tar\.gz$/);
     log(`=== Disk image: ${dmg} ===`);
 
     const imageCheck = await capture(["hdiutil", "verify", dmg]);
@@ -229,13 +244,21 @@ const verifyDiskImage = (
         ok: imageCheck.exitCode === 0,
         detail: lastLine(imageCheck),
       },
-      checkSignatureFile(archive, options.requireSignature),
+      archive === null
+        ? {
+            label: "updater archive (.app.tar.gz)",
+            ok: true,
+            detail: "skipped (not created without --updater-artifacts)",
+          }
+        : checkSignatureFile(archive, options.requireSignature),
     ];
     const mounted = await copyAppFromImage(dmg, workDir);
     checks.push(...mounted.checks);
     if (mounted.appPath === null) return checks;
 
     const app = await checkApp(mounted.appPath, { ...options, workDir });
+    if (archive === null) return [...checks, ...app.checks];
+
     const archived = await readArchivedApp(archive, workDir);
     return [...checks, ...app.checks, checkUpdaterArchive(app.app, archived)];
   });

@@ -110,12 +110,12 @@ Merging into `main` never releases. A release starts when you run `bun run relea
 
    This starts the **Cut Release** workflow. It checks that every package has the version and drafts the GitHub Release with generated notes. Then it builds in parallel:
 
-   | Platform            | Release assets                                                                   |
-   | :------------------ | :------------------------------------------------------------------------------- |
-   | Windows x64         | `Scuttle_<version>_x64-setup.exe` and its `.sig`                                 |
-   | macOS Apple Silicon | `Scuttle_<version>_aarch64.dmg`, `Scuttle.app.tar.gz` and its `.sig`             |
-   | Linux x64           | `Scuttle_<version>_amd64.AppImage` and its `.sig`, `Scuttle_<version>_amd64.deb` |
-   | CLI                 | `scuttle-*` binaries and `SHA256SUMS`                                            |
+   | Platform            | Release assets                                                                          |
+   | :------------------ | :-------------------------------------------------------------------------------------- |
+   | Windows x64         | `Scuttle_<version>_x64-setup.exe` and its `.sig`                                        |
+   | macOS Apple Silicon | `Scuttle_<version>_aarch64.dmg`, `Scuttle.app.tar.gz` and its `.sig`                    |
+   | Linux x64           | `Scuttle_<version>_amd64.AppImage` and `.sig`, `Scuttle_<version>_amd64.deb` and `.sig` |
+   | CLI                 | `scuttle-*` binaries and `SHA256SUMS`                                                   |
 
    Each platform installs and boots its build before uploading it. Cut Release then merges the platform signatures into the Tauri updater manifest `latest.json`, uploads it, and publishes the release.
 
@@ -125,7 +125,7 @@ A version with a prerelease suffix (`0.3.0-rc.1`) must be published as a prerele
 
 To rebuild one platform of a published release, run **Release Windows**, **Release macOS**, or **Release Linux** by hand with its tag. The rebuild uploads new assets and swaps its new signature into that release's `latest.json`. Cut Release is the only way to publish a new release, because it writes `latest.json` once every platform has uploaded.
 
-Releases need the `TAURI_SIGNING_PRIVATE_KEY` repository secret, which signs the updater artifacts. Pull request builds skip updater signing.
+Releases need the `TAURI_SIGNING_PRIVATE_KEY` repository secret (and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` if the key is encrypted), which signs the updater artifacts. Pull request builds skip updater signing.
 
 First install on Windows: run `Scuttle_<version>_x64-setup.exe`, or `irm https://scuttle.dev/install.ps1 | iex`, which runs it silently. The build is not code-signed, so SmartScreen warns once; choose **More info → Run anyway**.
 
@@ -137,7 +137,7 @@ xattr -cr /Applications/Scuttle.app
 
 To ship signed and notarized macOS builds instead, add the `APPLE_CERTIFICATE` (base64 `.p12`), `APPLE_CERTIFICATE_PASSWORD`, `APPLE_SIGNING_IDENTITY`, `APPLE_ID`, `APPLE_PASSWORD` (an app-specific password), and `APPLE_TEAM_ID` repository secrets. Without them the build signs ad hoc.
 
-First install on Linux: `curl -fsSL https://scuttle.dev/install.sh | sh` installs the AppImage into `~/.local/share/scuttle/desktop` with a launcher entry. You can also run the AppImage directly, or install the `.deb` with `sudo apt install ./Scuttle_<version>_amd64.deb`. The in-app updater replaces the AppImage; update a `.deb` install by installing the newer `.deb`.
+First install on Linux: `curl -fsSL https://scuttle.dev/install.sh | sh` installs the AppImage into `~/.local/share/scuttle/desktop` with a launcher entry. You can also run the AppImage directly, or install the `.deb` with `sudo apt install ./Scuttle_<version>_amd64.deb`. Both AppImage and `.deb` installs update in-app via signed Tauri manifests.
 
 ## Stack
 
