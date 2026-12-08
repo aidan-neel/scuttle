@@ -20,6 +20,7 @@ import {
   type DesktopCompileOptions,
 } from "./desktop-compile-args.ts";
 import { buildDesktopBundle } from "./desktop-bundle.ts";
+import { assertWindowsReleaseArtifacts } from "./desktop-win-artifacts.ts";
 import { isWindowsDesktopTarget, isWslHost, toWindowsPath } from "./desktop-wsl.ts";
 
 const copyArtifactsToRepo = (sourceArtifactsDir: string): readonly string[] => {
@@ -41,11 +42,14 @@ const compileAndInstallWindows = async (
   meta: DesktopChannelMeta,
   options: DesktopCompileOptions,
 ): Promise<void> => {
-  const paths = await resolveWindowsInstallPaths(meta, options.installDir);
+  const paths = options.install ? await resolveWindowsInstallPaths(meta, options.installDir) : null;
   const { bundleDir: builtBundleDir, artifactsDir } = await buildDesktopBundle(meta);
+  if (process.platform === "win32") {
+    assertWindowsReleaseArtifacts(meta.env, artifactsDir);
+  }
   const copiedArtifacts = isWslHost() ? copyArtifactsToRepo(artifactsDir) : [];
 
-  if (!options.install) {
+  if (paths === null) {
     const builtWinPath = await toWindowsPath(builtBundleDir);
     log(`\nCompiled ${meta.displayName} (${options.env}):`);
     log(`  Bundle: ${builtWinPath}`);

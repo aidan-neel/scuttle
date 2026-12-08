@@ -77,7 +77,7 @@ Scuttle puts no cap on worker spend, worker turns, or review rounds. How much a 
 
 Stopping a thread also cancels every worker under it. When a worker says PR work is done, Scuttle checks for a real diff, an open pull request and passing checks, waiting up to 10 minutes for running checks. If it can't confirm them, the worker ends as `needs_review` instead of `completed`. After a server restart, interrupted workers are `queued` and resume as worker slots free up. A worker that restarts interrupt more than 3 times is canceled.
 
-## Releasing (macOS)
+## Releasing
 
 Merging into `main` never releases. A release starts when a GitHub Release is published.
 
@@ -95,21 +95,23 @@ Merging into `main` never releases. A release starts when a GitHub Release is pu
    bun run release publish
    ```
 
-   This starts the **Cut Release** workflow. It checks that every package has the version, drafts the GitHub Release with generated notes, builds the stable Apple Silicon app on macOS, uploads the DMG and the Electrobun update feed (`stable-macos-arm64-*`), then publishes the release. Installed apps pick it up from **Settings → Updates**.
+   This starts the **Cut Release** workflow. It checks that every package has the version, drafts the GitHub Release with generated notes, builds the stable apps for Apple Silicon macOS and Windows x64, uploads the DMG, the Windows installer, both Electrobun update feeds (`stable-macos-arm64-*`, `stable-win-x64-*`), and the CLI binaries (macOS, Linux, `scuttle-windows-x64.exe`), then publishes the release. Installed apps pick it up from **Settings → Updates**.
 
-You can also publish a release for a `v<version>` tag from the GitHub UI or with `gh release create`. The **Release macOS** workflow then builds and uploads the assets to it. Uncheck **Set as the latest release** (or pass `--latest=false`); the workflow marks it latest once the update feed is uploaded. Otherwise installed apps see a release with no update feed until the build finishes, or for good if it fails. Cut Release avoids this: the release stays a draft until every asset is uploaded.
+You can also publish a release for a `v<version>` tag from the GitHub UI or with `gh release create`. The **Release macOS** and **Release Windows** workflows then build and upload the app assets to it. Uncheck **Set as the latest release** (or pass `--latest=false`); the workflows mark it latest once both update feeds are uploaded. Otherwise installed apps see a release with no update feed until the builds finish, or for good if one fails. Cut Release avoids this: the release stays a draft until every asset is uploaded.
 
-To rebuild a release, run **Release macOS** by hand with its tag. A rebuild changes the build hash, so installed apps on that version are offered it again as an update.
+To rebuild a release, run **Release macOS** or **Release Windows** by hand with its tag. A rebuild changes the build hash, so installed apps on that version are offered it again as an update.
 
 A version with a prerelease suffix (`0.3.0-rc.1`) must be published as a prerelease, and the reverse; the workflows fail otherwise. Prereleases build **Scuttle Canary**, a separate app that installs beside Scuttle and does not update itself. They never become the latest release, so installed stable apps keep updating from the newest stable one.
 
-First install: open the DMG, drag Scuttle to Applications, then clear the download quarantine once (the build is not notarized):
+First install on Windows 11: download `win-x64-Scuttle-Setup.zip`, extract all of it, then run `Scuttle-Setup.exe` from the extracted folder. The installer needs the files beside it, so running it from inside the zip fails. The build is not signed, so SmartScreen warns once; choose **More info → Run anyway**.
+
+First install on macOS: open the DMG, drag Scuttle to Applications, then clear the download quarantine once (the build is not notarized):
 
 ```bash
 xattr -cr /Applications/Scuttle.app
 ```
 
-Later updates are downloaded by the app itself and need no extra step. To ship signed and notarized builds instead, add the `ELECTROBUN_DEVELOPER_ID`, `ELECTROBUN_APPLEID`, `ELECTROBUN_APPLEIDPASS`, and `ELECTROBUN_TEAMID` repository secrets; the build turns signing on when they are present.
+Later updates are downloaded by the app itself and need no extra step. To ship signed and notarized macOS builds instead, add the `ELECTROBUN_DEVELOPER_ID`, `ELECTROBUN_APPLEID`, `ELECTROBUN_APPLEIDPASS`, and `ELECTROBUN_TEAMID` repository secrets; the build turns signing on when they are present.
 
 ## Stack
 

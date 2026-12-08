@@ -156,9 +156,8 @@ jobs:
     steps:
       - uses: actions/download-artifact@v8
         with:
-          pattern: release-*
+          name: release-macos-arm64
           path: release-artifacts
-          merge-multiple: true
 
       - name: Upload assets
         env:
@@ -170,8 +169,12 @@ jobs:
         run: |
           ls -l release-artifacts
           gh release upload "${TAG}" release-artifacts/* --clobber
-          # A release published by hand becomes latest only once its update feed exists. Cut
-          # Release publishes its own draft, and a manual rebuild leaves latest alone.
+          # A release published by hand becomes latest only once every platform's update feed
+          # exists, so the last platform to upload marks it. Cut Release publishes its own
+          # draft, and a manual rebuild leaves latest alone.
           if [ "${EVENT}" = "release" ] && [ "${PRERELEASE}" = "false" ]; then
-            gh release edit "${TAG}" --latest
+            assets="$(gh release view "${TAG}" --json assets --jq '.assets[].name')"
+            if grep -qx stable-win-x64-update.json <<< "${assets}"; then
+              gh release edit "${TAG}" --latest
+            fi
           fi

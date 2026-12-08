@@ -28,21 +28,25 @@ function Install-Scuttle {
     } catch {
       return $null
     }
-    $assets = @($release.assets | Where-Object { $_.name -like '*.exe' })
-    $setup = $assets | Where-Object { $_.name -like '*Setup*.exe' } | Select-Object -First 1
-    if ($setup) { return $setup }
-    return $assets | Where-Object { $_.name -like '*win*.exe' } | Select-Object -First 1
+    return $release.assets | Where-Object { $_.name -eq 'win-x64-Scuttle-Setup.zip' } | Select-Object -First 1
   }
 
   function Install-FromRelease($asset) {
-    $file = Join-Path $env:TEMP $asset.name
+    $work = Join-Path $env:TEMP "scuttle-setup-$([guid]::NewGuid())"
+    $zip = Join-Path $work $asset.name
+    New-Item -ItemType Directory -Force -Path $work | Out-Null
     Write-Step "downloading $($asset.name)"
-    Invoke-WebRequest -Uri $asset.browser_download_url -OutFile $file -UseBasicParsing
+    Invoke-WebRequest -Uri $asset.browser_download_url -OutFile $zip -UseBasicParsing
+    Expand-Archive -LiteralPath $zip -DestinationPath $work -Force
     Write-Step 'running the installer'
-    $process = Start-Process -FilePath $file -Wait -PassThru
-    Remove-Item $file -Force -ErrorAction SilentlyContinue
+    $process = Start-Process -FilePath (Join-Path $work 'Scuttle-Setup.exe') -WorkingDirectory $work -PassThru
+    # Start-Process -Wait would also wait for the app the installer opens. Reading Handle
+    # first keeps ExitCode available after WaitForExit.
+    $null = $process.Handle
+    $process.WaitForExit()
+    Remove-Item $work -Recurse -Force -ErrorAction SilentlyContinue
     if ($process.ExitCode -ne 0) {
-      throw "scuttle: the installer exited with code $($process.ExitCode). Run $($asset.browser_download_url) by hand to see the error."
+      throw "scuttle: the installer exited with code $($process.ExitCode). Download $($asset.browser_download_url), extract it, and run Scuttle-Setup.exe to see the error."
     }
     Write-Step 'installed. Open Scuttle from the Start Menu.'
   }
