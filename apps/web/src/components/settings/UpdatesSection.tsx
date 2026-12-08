@@ -204,34 +204,36 @@ export function UpdatesSection() {
       )}
 
       <SettingsGroup title="Scuttle">
-        <SettingsRow
-          title={
-            <UpdateRowTitle
-              name="Scuttle"
-              version={version}
-              tag={channel && channel !== "stable" ? channel : undefined}
-            />
-          }
-          description={description}
-          control={
-            <div className="flex items-center gap-2">
-              <ScuttleUpdateControl
-                view={view}
-                busy={busy}
-                onCheck={() => void checkScuttle()}
-                onInstall={() =>
-                  void runScuttleAction(installDesktopUpdate, "Failed to update Scuttle.")
-                }
-                onSelfUpdate={() => void selfUpdate()}
+        <div>
+          <SettingsRow
+            title={
+              <UpdateRowTitle
+                name="Scuttle"
+                version={version}
+                tag={channel && channel !== "stable" ? channel : undefined}
               />
+            }
+            description={description}
+            control={
+              <div className="flex items-center gap-2">
+                <ScuttleUpdateControl
+                  view={view}
+                  busy={busy}
+                  onCheck={() => void checkScuttle()}
+                  onInstall={() =>
+                    void runScuttleAction(installDesktopUpdate, "Failed to update Scuttle.")
+                  }
+                  onSelfUpdate={() => void selfUpdate()}
+                />
+              </div>
+            }
+          />
+          {view.kind === "downloading" && view.progress !== undefined && (
+            <div className="px-4 pb-3">
+              <UpdateProgressBar progress={view.progress} />
             </div>
-          }
-        />
-        {view.kind === "downloading" && view.progress !== undefined && (
-          <div className="px-4 pb-3">
-            <UpdateProgressBar progress={view.progress} />
-          </div>
-        )}
+          )}
+        </div>
       </SettingsGroup>
 
       <ProviderUpdatesGroup
