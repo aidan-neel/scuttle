@@ -47,20 +47,6 @@ describe("resolveScuttleUpdate", () => {
       kind: "install",
       version: "0.4.2",
     });
-    expect(
-      inDesktop(
-        desktop({
-          status: "available",
-          latestVersion: "0.4.2",
-          canAutoUpdate: false,
-          releaseUrl: "https://github.com/aidan-neel/scuttle/releases/tag/v0.4.2",
-        }),
-      ),
-    ).toEqual({
-      kind: "manual",
-      version: "0.4.2",
-      releaseUrl: "https://github.com/aidan-neel/scuttle/releases/tag/v0.4.2",
-    });
     expect(inDesktop(desktop({ status: "downloading", progress: 30 }))).toMatchObject({
       kind: "downloading",
       progress: 30,
@@ -72,6 +58,17 @@ describe("resolveScuttleUpdate", () => {
       message: "offline",
     });
     expect(inDesktop(desktop({ status: "unsupported" }))).toEqual({ kind: "up-to-date" });
+  });
+
+  test("install in-app on desktop even when the host cannot auto-update", () => {
+    const state = desktop({
+      status: "available",
+      latestVersion: "0.4.2",
+      canAutoUpdate: false,
+      releaseUrl: "https://github.com/aidan-neel/scuttle/releases/tag/v0.4.2",
+    });
+
+    expect(inDesktop(state)).toEqual({ kind: "install", version: "0.4.2" });
   });
 
   test("map the browser overview to reload, self-update, or a release download", () => {

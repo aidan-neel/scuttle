@@ -5,8 +5,6 @@ const DRAG_REGION = ".desktop-drag";
 const inDragRegion = (target: EventTarget | null) =>
   target instanceof Element && target.closest(DRAG_REGION) !== null;
 
-// Electrobun starts a native window move on any mousedown in a drag region and ends it only on a
-// primary mouseup, so a middle or right press there would leave the window following the pointer.
 export const installWindowDragGuard = (
   bridge: Pick<DesktopBridge, "endWindowMove">,
   doc: Document = document,
