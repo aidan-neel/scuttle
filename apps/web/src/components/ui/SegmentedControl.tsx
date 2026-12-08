@@ -9,6 +9,7 @@ export interface SegmentOption<Value extends string> {
   readonly label: string;
   readonly icon?: ReactNode;
   readonly hint?: string;
+  readonly detail?: string;
 }
 
 interface SegmentedControlProps<Value extends string> {
@@ -55,6 +56,9 @@ export function SegmentedControl<Value extends string>({
         >
           {option.icon}
           <span>{option.label}</span>
+          {option.detail !== undefined && (
+            <span className="text-fg-faint tabular-nums">{option.detail}</span>
+          )}
         </Radio.Root>
       ))}
     </RadioGroup>

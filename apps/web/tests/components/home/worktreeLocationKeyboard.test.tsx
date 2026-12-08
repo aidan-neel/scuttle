@@ -1,85 +1,35 @@
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
 import { afterAll, afterEach, beforeAll, describe, expect, mock, test } from "bun:test";
 import type { Thread, ThreadWorktreeStatus, WorktreeInfo } from "@scuttle/contracts";
-import { ProjectId, ProviderId, ThreadId } from "@scuttle/shared/ids";
 import { act, useLayoutEffect } from "react";
 import type { Root } from "react-dom/client";
 import type { ThreadLocationControl } from "../../../src/components/home/useThreadLocationControls.ts";
 import { resetRenderModeCache } from "../../../src/lib/renderMode.ts";
+import {
+  filterOf,
+  LOCAL_THREAD,
+  makeControl,
+  popupNamed,
+  press,
+  radioNamed,
+  rowNamed,
+  settle,
+  statusFor,
+  THREAD,
+  typeInto,
+  WORKTREES,
+} from "../../support/threadLocationFixtures.ts";
 
 type PopoverModule = typeof import("../../../src/components/home/WorktreeLocationPopover.tsx");
 
-const PATH = "/repo/worktrees/feature-abc123";
 const PLATFORM = Bun.resolveSync("../../../src/lib/platformEvents.ts", import.meta.dir);
 const ISO_LAYOUT_EFFECT = Bun.resolveSync(
   "@base-ui/utils/useIsoLayoutEffect",
   Bun.resolveSync("@base-ui/react/popover", import.meta.dir),
 );
 
-const THREAD: Thread = {
-  id: ThreadId.make("thread-1"),
-  projectId: ProjectId.make("project-1"),
-  projectName: "repo",
-  title: "Feature",
-  runtime: "worktree",
-  branch: "scuttle/feature-abc123",
-  worktreePath: PATH,
-  cwd: PATH,
-  modelSelection: {
-    providerId: ProviderId.make("claude"),
-    providerKind: "claude",
-    model: "claude-opus-5-5",
-  },
-  runtimeMode: "auto",
-  interactionMode: "default",
-  status: { kind: "idle" },
-  createdAt: "2026-12-04T00:00:00.000Z",
-  updatedAt: "2026-12-04T00:00:00.000Z",
-};
-
-const STATUS: ThreadWorktreeStatus = {
-  attached: true,
-  path: PATH,
-  exists: true,
-  branch: THREAD.branch,
-  projectRoot: "/repo",
-  startFromOriginDefault: true,
-  dirty: false,
-  ownedByThread: true,
-  changedFileCount: 0,
-  changedFiles: [],
-  cwd: PATH,
-  movesAtNextTurn: false,
-  restorable: false,
-};
-
-const WORKTREES: ReadonlyArray<WorktreeInfo> = [
-  { path: "/repo", branch: "main", head: "abc1234def", isMain: true, isBare: false },
-  { path: PATH, branch: THREAD.branch, head: "abc1234def", isMain: false, isBare: false },
-  {
-    path: "/repo/worktrees/old-1a2b",
-    branch: "scuttle/old",
-    head: "abc1234def",
-    isMain: false,
-    isBare: false,
-  },
-  {
-    path: "/repo/worktrees/stale-3c4d",
-    branch: "scuttle/stale",
-    head: "abc1234def",
-    isMain: false,
-    isBare: false,
-  },
-];
-
-const MAIN_ROWS = [
-  "Move to new worktree",
-  "Attach existing worktree",
-  "Switch to local checkout",
-  "Manage worktrees",
-];
-
 let served: ReadonlyArray<WorktreeInfo> = WORKTREES;
+let status: ThreadWorktreeStatus = statusFor();
 let isoLayoutEffect: Record<string, unknown> = {};
 let platform: Record<string, unknown> = {};
 let motion: typeof import("motion/react");
@@ -99,11 +49,16 @@ beforeAll(async () => {
   await mock.module(PLATFORM, () => ({
     ...platform,
     getPlatformApi: async () => ({
-      getThreadWorktreeStatus: async () => STATUS,
+      getThreadWorktreeStatus: async () => status,
       listProjectWorktrees: async () => served,
       removeProjectWorktree: async (_projectId: string, input: { readonly path: string }) => {
         served = served.filter((entry) => entry.path !== input.path);
       },
+      getWorktreeSettings: async () => ({
+        worktreeRoot: "/home/me/.scuttle/worktrees",
+        branchPrefix: "scuttle/",
+        startFromOrigin: true,
+      }),
     }),
   }));
   popover = await import("../../../src/components/home/WorktreeLocationPopover.tsx");
@@ -113,7 +68,7 @@ afterEach(async () => {
   await act(async () => root?.unmount());
   root = null;
   served = WORKTREES;
-  switchedBranches = [];
+  status = statusFor();
   document.body.innerHTML = "";
 });
 
@@ -126,212 +81,284 @@ afterAll(async () => {
   await GlobalRegistrator.unregister();
 });
 
-const settle = () => act(async () => new Promise((resolve) => setTimeout(resolve, 30)));
+const popup = () => popupNamed("Thread location");
 
-const BRANCHES = ["main", "fix/composer-unified-checkout-and-branch-picker"].map((name) => ({
-  name,
-  isCurrent: name === "main",
-  isDefault: name === "main",
-  isWorktree: false,
-}));
-const { worktreePath: _worktreePath, ...LOCAL_BASE } = THREAD;
-const LOCAL_THREAD: Thread = { ...LOCAL_BASE, runtime: "local", branch: "main", cwd: "/repo" };
-let switchedBranches: string[] = [];
-
-const control = (running: boolean, thread: Thread = THREAD): ThreadLocationControl => ({
-  thread,
-  running,
-  busy: false,
-  branches: BRANCHES,
-  onBranchChange: (branch) => switchedBranches.push(branch),
-  onMoveToWorktree: async () => true,
-  onRestoreWorktree: async () => true,
-  onAttachWorktree: async () => true,
-  onSwitchToLocal: async () => true,
-  setupFailure: null,
-  onDismissSetupFailure: () => {},
-});
-
-const popup = () => {
-  const found = document.querySelector<HTMLElement>("[aria-label='Thread location']");
-  if (found === null) throw new Error("The location popover is not open.");
-  return found;
+const openPopover = async (overrides: Partial<ThreadLocationControl> = {}) => {
+  const { control, log } = makeControl(overrides);
+  const composer = document.createElement("textarea");
+  composer.setAttribute("data-composer-input", "");
+  const container = document.createElement("div");
+  document.body.append(composer, container);
+  root = client.createRoot(container);
+  await act(async () => root?.render(<popover.WorktreeLocationPopover control={control} />));
+  const trigger = container.querySelector<HTMLButtonElement>("button[aria-label^='Location']");
+  if (trigger === null) throw new Error("The location chip did not render.");
+  await act(async () => trigger.click());
+  await settle();
+  return { trigger, log, composer };
 };
 
-const focusedName = () => {
+const localThread = (thread: Thread = LOCAL_THREAD) => ({ thread });
+
+const focusedText = () => {
   const active = document.activeElement;
   if (!(active instanceof HTMLElement)) return null;
   return active.getAttribute("aria-label") ?? active.textContent?.trim() ?? null;
 };
 
-const rowNamed = (label: string) => {
-  const found = [...popup().querySelectorAll<HTMLButtonElement>("button")].find(
-    (button) => button.textContent?.trim().startsWith(label) === true,
-  );
-  if (found === undefined) throw new Error(`No "${label}" row in the location popover.`);
-  return found;
-};
+describe("Location popover: Local | Worktree switcher", () => {
+  test("opens on the thread's own tab with focus in the filter", async () => {
+    await openPopover();
 
-const press = async (key: string) => {
-  const target = document.activeElement ?? document.body;
-  const event = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true });
-  await act(async () => target.dispatchEvent(event));
-  return event;
-};
+    expect(radioNamed(popup(), "Worktree").getAttribute("aria-checked")).toBe("true");
+    expect(document.activeElement).toBe(filterOf(popup()));
+    expect(filterOf(popup()).placeholder).toBe("Filter worktrees and branches");
+  });
 
-const openPopover = async (running = false, thread: Thread = THREAD) => {
-  const container = document.createElement("div");
-  document.body.append(container);
-  root = client.createRoot(container);
-  await act(async () =>
-    root?.render(<popover.WorktreeLocationPopover control={control(running, thread)} />),
-  );
-  const trigger = container.querySelector<HTMLButtonElement>("button[aria-label^='Location']");
-  if (trigger === null) throw new Error("The location chip did not render.");
-  await act(async () => trigger.click());
-  await settle();
-  return trigger;
-};
+  test("counts linked worktrees on the Worktree tab and switches to Local", async () => {
+    await openPopover();
+    expect(radioNamed(popup(), "Worktree").textContent).toBe("Worktree3");
 
-describe("Location popover keyboard", () => {
+    await act(async () => radioNamed(popup(), "Local").click());
+    await settle();
+    expect(radioNamed(popup(), "Local").getAttribute("aria-checked")).toBe("true");
+    expect(rowNamed(popup(), "Move this thread to the local checkout")).toBeDefined();
+    expect(popup().textContent).not.toContain("Start a worktree from");
+  });
+
+  test("an in-use worktree names the threads holding it", async () => {
+    await openPopover();
+
+    const tag = [...popup().querySelectorAll("span[title]")].find(
+      (span) => span.textContent === "2 threads",
+    );
+    expect(tag?.getAttribute("title")).toBe("Used by “Fix login”, “Polish sidebar”");
+  });
+
+  test("Clear filter empties the query and focuses the field", async () => {
+    await openPopover();
+    await typeInto(filterOf(popup()), "stale");
+    radioNamed(popup(), "Local").focus();
+    const clear = popup().querySelector<HTMLButtonElement>("[aria-label='Clear filter']");
+    if (clear === null) throw new Error("The filter has no clear button.");
+
+    const down = new MouseEvent("mousedown", { bubbles: true, cancelable: true });
+    clear.dispatchEvent(down);
+    await act(async () => clear.click());
+    expect(down.defaultPrevented).toBe(true);
+    expect(filterOf(popup()).value).toBe("");
+    expect(document.activeElement).toBe(filterOf(popup()));
+  });
+
+  test("lists worktrees with their branch, status tags and a check on the current one", async () => {
+    await openPopover();
+    const current = rowNamed(popup(), "feature-abc123");
+    const shared = rowNamed(popup(), "old-1a2b");
+    const dirty = rowNamed(popup(), "stale-3c4d");
+
+    expect(current.getAttribute("aria-current")).toBe("true");
+    expect(current.textContent).toContain(THREAD.branch);
+    expect(shared.textContent).toContain("2 threads");
+    expect(dirty.textContent).toContain("Uncommitted");
+    expect(popup().textContent).toContain("Start a worktree from");
+  });
+
+  test("picking another worktree attaches it and returns focus to the composer", async () => {
+    const { log, composer } = await openPopover();
+
+    await act(async () => rowNamed(popup(), "stale-3c4d").click());
+    await settle();
+    expect(log.attached).toEqual(["/repo/worktrees/stale-3c4d"]);
+    expect(document.querySelector("[aria-label='Thread location']")).toBeNull();
+    expect(document.activeElement).toBe(composer);
+  });
+});
+
+describe("Location popover: inline filter", () => {
+  test("narrows worktrees and branches as you type", async () => {
+    await openPopover();
+    await typeInto(filterOf(popup()), "stale");
+
+    const rows = [...popup().querySelectorAll("button[data-row-main]")].map((row) =>
+      row.textContent?.trim(),
+    );
+    expect(rows[0]).toStartWith("stale-3c4d");
+    expect(popup().textContent).not.toContain("old-1a2b");
+    expect(popup().textContent).not.toContain("Start a worktree from");
+  });
+
+  test("offers Create worktree for a new name and creates it from the base", async () => {
+    const { log } = await openPopover();
+    await typeInto(filterOf(popup()), "perf/sidebar-scroll");
+
+    const create = rowNamed(popup(), "Create worktree perf/sidebar-scroll from main");
+    expect(create.textContent).toContain("from main");
+    await press("Enter");
+    await settle();
+    expect(log.moves).toEqual([{ branch: "perf/sidebar-scroll", startFromOrigin: true }]);
+  });
+
+  test("shows no create row when the query names an existing branch exactly", async () => {
+    await openPopover();
+    await typeInto(filterOf(popup()), "main");
+
+    expect(popup().textContent).not.toContain("Create worktree");
+  });
+});
+
+describe("Location popover: keyboard", () => {
+  test("moves from the filter into the rows with the arrow keys, Home and End", async () => {
+    await openPopover();
+
+    await press("ArrowDown");
+    expect(focusedText()).toStartWith("feature-abc123");
+    await press("ArrowDown");
+    expect(focusedText()).toStartWith("old-1a2b");
+    await press("End");
+    expect(focusedText()).toStartWith("New worktree…");
+    await press("Home");
+    expect(focusedText()).toStartWith("feature-abc123");
+  });
+
+  test("slash returns focus to the filter from a row", async () => {
+    await openPopover();
+    await press("ArrowDown");
+
+    const event = await press("/");
+    expect(event.defaultPrevented).toBe(true);
+    expect(document.activeElement).toBe(filterOf(popup()));
+  });
+
   test("puts every row in the tab order, which WebKit needs to reach buttons by Tab", async () => {
     await openPopover();
 
-    for (const label of MAIN_ROWS) expect(rowNamed(label).getAttribute("tabindex")).toBe("0");
-  });
-
-  test("moves focus across every row with the arrow keys, Home and End", async () => {
-    await openPopover();
-    await act(async () => rowNamed("Move to new worktree").focus());
-
-    const visited: Array<string | null> = [];
-    for (let step = 0; step < 4; step += 1) {
-      const event = await press("ArrowDown");
-      expect(event.defaultPrevented).toBe(true);
-      visited.push(focusedName());
+    for (const row of popup().querySelectorAll("button[data-row-main], button[data-roving-item]")) {
+      expect(row.getAttribute("tabindex")).toBe("0");
     }
-    expect(visited).toEqual([...MAIN_ROWS.slice(1), MAIN_ROWS[0] ?? ""]);
-
-    await press("ArrowUp");
-    expect(focusedName()).toBe("Manage worktrees");
-    await press("Home");
-    expect(focusedName()).toBe("Move to new worktree");
-    await press("End");
-    expect(focusedName()).toBe("Manage worktrees");
   });
 
-  test("skips rows that are disabled while a turn runs", async () => {
-    await openPopover(true);
-    await act(async () => rowNamed("Switch to local checkout").focus());
-
-    await press("ArrowDown");
-    expect(focusedName()).toBe("Manage worktrees");
-    await press("ArrowDown");
-    expect(focusedName()).toStartWith("Switch to local checkout");
-  });
-
-  test("moves focus into Manage worktrees, across its rows, and back to the row that opened it", async () => {
+  test("keeps focus in the popover after removing a worktree by keyboard", async () => {
+    served = [
+      ...WORKTREES,
+      {
+        path: "/repo/worktrees/done-9f9f",
+        branch: "scuttle/done",
+        head: "abc",
+        isMain: false,
+        isBare: false,
+      },
+    ];
     await openPopover();
-    await act(async () => rowNamed("Manage worktrees").click());
-    await settle();
-
-    expect(focusedName()).toBe("Back");
-    await press("ArrowDown");
-    expect(focusedName()).toBe("Remove worktree old-1a2b");
-    await press("ArrowDown");
-    expect(focusedName()).toBe("Remove worktree stale-3c4d");
-    for (const button of popup().querySelectorAll("button")) {
-      expect(button.getAttribute("tabindex")).toBe("0");
-    }
-
-    await act(async () => popup().querySelector<HTMLButtonElement>("[aria-label='Back']")?.click());
-    await settle();
-    expect(focusedName()).toBe("Manage worktrees");
-  });
-
-  test("keeps focus in Manage worktrees after a row is removed by keyboard", async () => {
-    await openPopover();
-    await act(async () => rowNamed("Manage worktrees").click());
-    await settle();
     const remove = popup().querySelector<HTMLButtonElement>(
-      "[aria-label='Remove worktree old-1a2b']",
+      "[aria-label='Remove worktree done-9f9f']",
     );
-    if (remove === null) throw new Error("No remove button for old-1a2b.");
+    if (remove === null) throw new Error("No remove action on the clean worktree.");
 
     await act(async () => remove.focus());
     await act(async () => remove.click());
     await act(async () => remove.click());
     await settle();
-    expect(popup().querySelector("[aria-label='Remove worktree old-1a2b']")).toBeNull();
-    expect(document.activeElement).not.toBe(document.body);
-    expect(popup().contains(document.activeElement)).toBe(true);
-    await press("End");
-    expect(focusedName()).toBe("Remove worktree stale-3c4d");
+    expect(popup().textContent).not.toContain("done-9f9f");
+    expect(document.activeElement).toBe(filterOf(popup()));
   });
 
-  test("puts every control of the New worktree and Attach views in the tab order", async () => {
-    await openPopover();
-    const controlsWithoutTabindex = () =>
-      [...popup().querySelectorAll("button, [role='switch']")]
-        .filter((control) => control.getAttribute("tabindex") !== "0")
-        .map((control) => control.outerHTML.slice(0, 80));
-
-    await act(async () => rowNamed("Move to new worktree").click());
-    await settle();
-    expect(popup().querySelector("[role='switch']")).not.toBeNull();
-    expect(controlsWithoutTabindex()).toEqual([]);
-
-    await act(async () => popup().querySelector<HTMLButtonElement>("[aria-label='Back']")?.click());
-    await act(async () => rowNamed("Attach existing worktree").click());
-    await settle();
-    expect(rowNamed("scuttle/old")).toBeDefined();
-    expect(controlsWithoutTabindex()).toEqual([]);
-  });
-
-  test("keeps Home and End in the branch field instead of moving between rows", async () => {
-    await openPopover();
-    await act(async () => rowNamed("Move to new worktree").click());
-    await settle();
-
-    const input = popup().querySelector("input");
-    expect(document.activeElement).toBe(input);
-    const event = await press("Home");
-    expect(event.defaultPrevented).toBe(false);
-    expect(document.activeElement).toBe(input);
-  });
-
-  test("closes on Escape and returns focus to the Location chip", async () => {
-    const trigger = await openPopover();
-    await act(async () => rowNamed("Attach existing worktree").focus());
+  test("closes on Escape and returns focus to the composer", async () => {
+    const { composer } = await openPopover();
 
     await press("Escape");
     await settle();
     expect(document.querySelector("[aria-label='Thread location']")).toBeNull();
-    expect(document.activeElement).toBe(trigger);
+    expect(document.activeElement).toBe(composer);
   });
+});
 
-  test("a local thread switches branch from the same popover, with focus in the search", async () => {
-    const trigger = await openPopover(false, LOCAL_THREAD);
-    expect(trigger.getAttribute("aria-label")).toBe("Location: Local · main");
-    expect(trigger.textContent).toBe("main");
-    expect(rowNamed("Switch branch").getAttribute("tabindex")).toBe("0");
-
-    await act(async () => rowNamed("Switch branch").click());
-    await settle();
-    expect(document.activeElement?.getAttribute("aria-label")).toBe("Search branches");
-
-    const option = [...popup().querySelectorAll<HTMLElement>("[role='option']")].find(
-      (item) => item.textContent?.startsWith("fix/composer") === true,
-    );
-    if (option === undefined) throw new Error("The branch list did not render.");
-    await act(async () => option.click());
-    await settle();
-    expect(switchedBranches).toEqual(["fix/composer-unified-checkout-and-branch-picker"]);
-  });
-
-  test("a worktree thread has no branch row, since the worktree owns its branch", async () => {
+describe("Location popover: in-place New worktree form", () => {
+  test("Alt+N opens the form in place on the web, keeping the tabs, and Escape returns to the list", async () => {
     await openPopover();
-    const labels = [...popup().querySelectorAll("button")].map((b) => b.textContent ?? "");
-    expect(labels.some((label) => label.startsWith("Switch branch"))).toBe(false);
+
+    await press("n", { code: "KeyN", altKey: true });
+    await settle();
+    const form = popup().querySelector<HTMLFormElement>("form[aria-label='New worktree']");
+    expect(form).not.toBeNull();
+    expect(popup().querySelector("[role='radiogroup']")).not.toBeNull();
+    expect(popup().querySelector("input[data-location-filter]")).toBeNull();
+    expect(document.activeElement?.closest("form")).toBe(form);
+    expect(popup().textContent).toContain("/home/me/.scuttle/worktrees/repo/feature-…");
+
+    await press("Escape");
+    expect(document.activeElement).toBe(filterOf(popup()));
+    await settle();
+    expect(document.querySelector("[aria-label='Thread location']")).not.toBeNull();
+    expect(popup().querySelector("form")).toBeNull();
+    expect(document.activeElement).toBe(filterOf(popup()));
+  });
+
+  test("a branch row opens the form from that base and submits a clean start", async () => {
+    const { log } = await openPopover();
+
+    await act(async () => rowNamed(popup(), "fix/composer-unified").click());
+    await settle();
+    const base = popup().querySelector("[aria-label^='Base branch:']");
+    expect(base?.getAttribute("aria-label")).toBe(
+      "Base branch: fix/composer-unified-checkout-and-branch-picker",
+    );
+
+    const name = popup().querySelector<HTMLInputElement>("form input");
+    if (name === null) throw new Error("The form has no branch field.");
+    await typeInto(name, "perf/sidebar-scroll");
+    expect(popup().textContent).toContain("/home/me/.scuttle/worktrees/repo/perf-sidebar-scroll-…");
+    const submit = [...popup().querySelectorAll("button")].find(
+      (button) => button.textContent === "Create worktree",
+    );
+    await act(async () => submit?.click());
+    await settle();
+    expect(log.moves).toEqual([
+      {
+        branch: "perf/sidebar-scroll",
+        baseRef: "origin/fix/composer-unified-checkout-and-branch-picker",
+        startFromOrigin: false,
+      },
+    ]);
+  });
+
+  test("offers to bring a local thread's uncommitted changes, on by default", async () => {
+    status = statusFor({ attached: false, path: null, dirty: true, changedFileCount: 4 });
+    const { log } = await openPopover(localThread());
+    await press("n", { code: "KeyN", altKey: true });
+    await settle();
+
+    const bring = popup().querySelector("[aria-label='Bring 4 uncommitted changes']");
+    expect(bring?.getAttribute("aria-checked")).toBe("true");
+    expect(popup().querySelector("[aria-label^='Start from origin']")).toBeNull();
+    const submit = [...popup().querySelectorAll("button")].find(
+      (button) => button.textContent === "Create worktree",
+    );
+    await act(async () => submit?.click());
+    await settle();
+    expect(log.moves).toEqual([{ startFromOrigin: false }]);
+  });
+});
+
+describe("Location popover: Local tab", () => {
+  test("disables a branch checked out in another worktree and names that worktree", async () => {
+    const { log } = await openPopover(localThread());
+    expect(radioNamed(popup(), "Local").getAttribute("aria-checked")).toBe("true");
+
+    const held = rowNamed(popup(), "scuttle/old");
+    expect(held.disabled).toBe(true);
+    expect(held.textContent).toContain("Checked out in old-1a2b");
+    expect(held.getAttribute("aria-label")).toBe("scuttle/old, checked out in old-1a2b");
+
+    await act(async () => rowNamed(popup(), "fix/composer-unified").click());
+    await settle();
+    expect(log.branches).toEqual(["fix/composer-unified-checkout-and-branch-picker"]);
+  });
+
+  test("shows the local checkout's branch and its uncommitted count", async () => {
+    status = statusFor({ attached: false, path: null, dirty: true, changedFileCount: 2 });
+    await openPopover(localThread());
+
+    expect(popup().textContent).toContain("Local checkout main2 uncommitted");
+    expect(rowNamed(popup(), "main").getAttribute("aria-current")).toBe("true");
   });
 });

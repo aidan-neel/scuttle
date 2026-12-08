@@ -350,6 +350,7 @@ export const CreateThreadInput = Schema.Struct({
   interactionMode: Schema.optionalKey(InteractionMode),
   attachments: Schema.optionalKey(Schema.Array(ThreadAttachment)),
   worktreePath: Schema.optionalKey(Schema.String.check(Schema.isMinLength(1))),
+  worktreeBranch: Schema.optionalKey(Schema.String.check(Schema.isMinLength(1))),
   startFromOrigin: Schema.optionalKey(Schema.Boolean),
   environmentId: Schema.optionalKey(EnvironmentChoice),
 }).check(requirePromptOrAttachment);

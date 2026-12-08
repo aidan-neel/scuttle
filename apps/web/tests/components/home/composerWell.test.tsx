@@ -14,6 +14,7 @@ import {
   TRAY_YIELDS_NEXT,
 } from "../../../src/components/home/ComposerContextBar.tsx";
 import { NewThreadCheckoutPicker } from "../../../src/components/home/NewThreadCheckoutPicker.tsx";
+import { checkoutState } from "../../support/checkoutFixtures.ts";
 
 type ClientModule = typeof import("react-dom/client");
 
@@ -215,15 +216,9 @@ const mountTray = () =>
         runtime: "worktree",
         locationSlot: (
           <NewThreadCheckoutPicker
-            checkout={{
-              mode: "new-worktree",
-              setMode: noop,
-              worktrees: [],
-              loadingWorktrees: false,
-              worktree: null,
-              setWorktreePath: noop,
+            checkout={checkoutState({
               fields: () => ({ runtime: "worktree", branch: LONG_BRANCH }),
-            }}
+            })}
             branches={BRANCHES}
             branch={LONG_BRANCH}
             onBranchChange={noop}
@@ -279,7 +274,7 @@ describe("composer tray", () => {
     );
     expect(names).toEqual([
       `Project: ${PROJECT.name}`,
-      `Checkout: New worktree · ${LONG_BRANCH}`,
+      `Checkout: New worktree from ${LONG_BRANCH}`,
       expect.stringContaining(SELECTION.model),
     ]);
   });
@@ -304,7 +299,7 @@ describe("composer tray", () => {
     const next = TRAY_YIELDS_NEXT.split(" ");
     const checkout = find(tray, '[aria-label^="Checkout:"]');
     expect(classesOf(checkout)).toEqual(expect.arrayContaining(first));
-    expect(find(checkout, "span").getAttribute("title")).toBe(LONG_BRANCH);
+    expect(find(checkout, "span").getAttribute("title")).toBe(`New worktree from ${LONG_BRANCH}`);
     expect(classesOf(find(tray, '[aria-label^="Project:"]'))).toEqual(expect.arrayContaining(next));
     const model = [...tray.querySelectorAll("button")].find((button) =>
       button.textContent.includes(SELECTION.model),

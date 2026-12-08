@@ -303,6 +303,16 @@ export const CHECKOUT = '[aria-label^="Checkout:"]';
 export const CHECKOUT_POPUP = '[aria-label="Checkout and branch"]';
 export const LOCATION = '[aria-label^="Location:"]';
 export const LOCATION_POPUP = '[aria-label="Thread location"]';
+export const WORKTREE_LOCATION = `${LOCATION}[aria-label*=", worktree"]`;
+export const LOCAL_LOCATION = `${LOCATION}[aria-label*=", local checkout"]`;
+
+export type LocationTab = "Local" | "Worktree";
+export type RowSection = "Worktrees" | "Start a worktree from" | "Branches" | "Local checkout";
+
+export const locationFilter = (popup: string) => `${popup} input[data-location-filter]`;
+export const locationTabs = (popup: string) =>
+  `${popup} [role="radiogroup"][aria-label="Location"]`;
+export const worktreeForm = (popup: string) => `${popup} form[aria-label="New worktree"]`;
 
 export const openLocation = async (page: Page) => {
   await page.waitForGone(LOCATION_POPUP, 10_000);
@@ -322,30 +332,106 @@ export const waitForStill = async (page: Page, popup: string) => {
   );
 };
 
-export const clickPopupButton = async (page: Page, text: string) => {
-  await page.waitFor(
-    `[...document.querySelectorAll(${js(`${LOCATION_POPUP} button`)})].some((b) => b.textContent.includes(${js(text)}) && !b.disabled)`,
-    8_000,
+/** The popover row titled or subtitled `name`; pass a section when two sections list the same name. */
+const rowExpression = (popup: string, name: string, section?: RowSection) => `(() => {
+  const section = ${js(section ?? null)};
+  const heading = (row) =>
+    document.getElementById(row.closest('[role="group"]')?.getAttribute("aria-labelledby") ?? "")?.textContent;
+  return [...document.querySelectorAll(${js(`${popup} button[data-row-main]`)})].find(
+    (row) =>
+      (section === null || heading(row) === section) &&
+      [...row.querySelectorAll("[title]")].some((el) => el.getAttribute("title") === ${js(name)}),
   );
-  await waitForStill(page, LOCATION_POPUP);
-  const button = await page.pick(`${LOCATION_POPUP} button`, { text });
-  if (button === null) throw new Error(`Popup button "${text}" not found`);
+})()`;
+
+export const rowText = async (page: Page, popup: string, name: string, section?: RowSection) =>
+  String(await page.eval(`${rowExpression(popup, name, section)}?.textContent ?? ""`));
+
+export const findRow = async (page: Page, popup: string, name: string, section?: RowSection) => {
+  const row = rowExpression(popup, name, section);
+  await page.waitFor(`${row} !== undefined`, 8_000);
+  await waitForStill(page, popup);
+  const mark = await page.eval(
+    `(() => { const el = ${row}; el.dataset.e2eRow ??= crypto.randomUUID(); return el.dataset.e2eRow; })()`,
+  );
+  return `[data-e2e-row=${js(mark)}]`;
+};
+
+export const clickRow = async (page: Page, popup: string, name: string, section?: RowSection) => {
+  const row = await findRow(page, popup, name, section);
+  await page.waitFor(`document.querySelector(${js(row)})?.disabled === false`, 8_000);
+  await page.click(row);
+};
+
+export const rowActions = async (
+  page: Page,
+  popup: string,
+  name: string,
+  section?: RowSection,
+): Promise<ReadonlyArray<string>> => {
+  const row = await findRow(page, popup, name, section);
+  const labels = await page.eval(
+    `[...document.querySelector(${js(row)}).parentElement.querySelectorAll("button:not([data-row-main])")].map((el) => el.getAttribute("aria-label") ?? "")`,
+  );
+  return Array.isArray(labels) ? labels.map(String) : [];
+};
+
+/** Row actions only show on hover or focus, so hovering the row comes before clicking one. */
+export const clickRowAction = async (
+  page: Page,
+  popup: string,
+  name: string,
+  action: string,
+  section?: RowSection,
+) => {
+  await page.hover(await findRow(page, popup, name, section));
+  const button = `${popup} button[aria-label=${js(action)}]`;
+  await page.waitFor(`document.querySelector(${js(button)})?.checkVisibility() === true`, 5_000);
   await page.click(button);
 };
 
-/** Hands the thread off to a new worktree branch from the open location popover, starting from local HEAD. */
+export const chooseLocationTab = async (page: Page, popup: string, tab: LocationTab) => {
+  const radios = `${locationTabs(popup)} [role="radio"]`;
+  const radio = await page.pick(radios, { text: tab });
+  if (radio === null) throw new Error(`Location tab "${tab}" not found`);
+  await page.click(radio);
+  await page.waitFor(
+    `document.querySelector(${js(radio)})?.getAttribute("aria-checked") === "true"`,
+    5_000,
+  );
+};
+
+export const filterRows = async (page: Page, popup: string, query: string) => {
+  await page.focus(locationFilter(popup));
+  await page.press("a", ["Control"]);
+  await page.type(query);
+  await waitForStill(page, popup);
+};
+
+export const openWorktreeForm = async (page: Page, popup: string) => {
+  const footer = await page.pick(`${popup} button`, { text: "New worktree…" });
+  if (footer === null) throw new Error('The popover has no "New worktree…" button');
+  await page.waitFor(`document.querySelector(${js(footer)})?.disabled === false`, 8_000);
+  await waitForStill(page, popup);
+  await page.click(footer);
+  await page.waitForSelector(`${worktreeForm(popup)} input`, 5_000);
+  await waitForStill(page, popup);
+};
+
+/** Hands the thread off to a new worktree branch from the open location popover, starting from local HEAD and keeping the form's default of bringing uncommitted changes. */
 export const moveToNewWorktree = async (page: Page, branch: string) => {
-  await clickPopupButton(page, "Move to new worktree");
-  await page.waitForSelector(`${LOCATION_POPUP} input`, 5_000);
-  await page.focus(`${LOCATION_POPUP} input`);
+  await openWorktreeForm(page, LOCATION_POPUP);
+  const form = worktreeForm(LOCATION_POPUP);
+  await page.focus(`${form} input`);
+  await page.press("a", ["Control"]);
   await page.type(branch);
 
-  const origin = `${LOCATION_POPUP} [aria-label="Start from origin"]`;
+  const origin = `${form} [role="switch"][aria-label^="Start from origin/"]`;
   const originOn = await page.eval(
     `document.querySelector(${js(origin)})?.getAttribute("aria-checked") === "true"`,
   );
   if (originOn === true) await page.click(origin);
-  await clickPopupButton(page, "Create and move");
+  await page.click(`${form} button[type="submit"]`);
 };
 
 export const openCheckout = async (page: Page) => {
@@ -360,25 +446,9 @@ export const closeCheckout = async (page: Page) => {
   await page.waitForGone(CHECKOUT_POPUP, 5_000);
 };
 
-/** Picks a checkout mode by its segment label: "New worktree", "Existing", or "Local". */
-export const chooseCheckoutMode = async (page: Page, segment: string) => {
-  await openCheckout(page);
-  const radio = await page.pick(`${CHECKOUT_POPUP} [role="radio"]`, { text: segment, exact: true });
-  if (radio === null) throw new Error(`Checkout mode "${segment}" not found`);
-  await page.click(radio);
-  await page.waitFor(
-    `[...document.querySelectorAll(${js(`${CHECKOUT_POPUP} [role="radio"]`)})].some((el) => el.textContent.trim() === ${js(segment)} && el.getAttribute("aria-checked") === "true")`,
-    5_000,
-  );
-};
-
-/** Searches the open checkout or location popover for a branch and picks it. */
-export const pickBranch = async (page: Page, popup: string, branch: string) => {
-  await page.focus(`${popup} input[aria-label="Search branches"]`);
-  await page.type(branch);
-  await waitForStill(page, popup);
-  const option = await page.pick(`${popup} [role="option"]`, { text: branch, exact: true });
-  if (option === null) throw new Error(`Branch "${branch}" not listed`);
-  await page.click(option);
-  await page.waitForGone(popup, 5_000);
+/** Filters the open checkout popover to a base branch and starts the new worktree from it. */
+export const pickBaseBranch = async (page: Page, branch: string) => {
+  await filterRows(page, CHECKOUT_POPUP, branch);
+  await clickRow(page, CHECKOUT_POPUP, branch, "Start a worktree from");
+  await page.waitForGone(CHECKOUT_POPUP, 5_000);
 };

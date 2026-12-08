@@ -1,51 +1,71 @@
 import type { CreateThreadInput, Project, WorktreeInfo } from "@scuttle/contracts";
 import { useEffect, useState } from "react";
 import { getPlatformApi } from "@/lib/platformEvents.ts";
-import { attachableWorktrees } from "./WorktreeLocationViews.tsx";
+import { linkedWorktrees } from "./locationSwitcherModel.ts";
 
-export type CheckoutMode = "new-worktree" | "existing-worktree" | "local";
+export type CheckoutChoice =
+  | { readonly kind: "local" }
+  | { readonly kind: "existing-worktree"; readonly path: string }
+  | {
+      readonly kind: "new-worktree";
+      readonly name: string | null;
+      readonly startFromOrigin: boolean | null;
+    };
 
-export const defaultCheckoutMode = (project: Pick<Project, "isGitRepo"> | null): CheckoutMode =>
-  project?.isGitRepo === true ? "new-worktree" : "local";
+export type CheckoutMode = CheckoutChoice["kind"];
+
+const NEW_WORKTREE: CheckoutChoice = { kind: "new-worktree", name: null, startFromOrigin: null };
+
+export const defaultCheckoutChoice = (project: Pick<Project, "isGitRepo"> | null): CheckoutChoice =>
+  project?.isGitRepo === true ? NEW_WORKTREE : { kind: "local" };
 
 type CheckoutFields = Pick<CreateThreadInput, "runtime" | "branch"> &
-  Partial<Pick<CreateThreadInput, "worktreePath">>;
+  Partial<Pick<CreateThreadInput, "worktreePath" | "worktreeBranch" | "startFromOrigin">>;
 
 export const checkoutCreateFields = (
-  mode: CheckoutMode,
+  choice: CheckoutChoice,
   branch: string,
   worktree: WorktreeInfo | null,
 ): CheckoutFields => {
-  if (mode === "local") return { runtime: "local", branch };
-  if (mode === "existing-worktree" && worktree !== null) {
+  if (choice.kind === "local") return { runtime: "local", branch };
+  if (choice.kind === "existing-worktree" && worktree !== null) {
     return { runtime: "worktree", branch: worktree.branch ?? branch, worktreePath: worktree.path };
   }
-  return { runtime: "worktree", branch };
+  if (choice.kind === "existing-worktree") return { runtime: "worktree", branch };
+
+  return {
+    runtime: "worktree",
+    branch,
+    ...(choice.name === null ? {} : { worktreeBranch: choice.name }),
+    ...(choice.startFromOrigin === null ? {} : { startFromOrigin: choice.startFromOrigin }),
+  };
 };
 
 export function useNewThreadCheckout(project: Project | null) {
   const projectId = project?.id ?? null;
-  const [choice, setChoice] = useState<{
+  const gitRepo = project?.isGitRepo === true;
+  const [chosen, setChosen] = useState<{
     readonly projectId: string | null;
-    readonly mode: CheckoutMode;
+    readonly choice: CheckoutChoice;
   } | null>(null);
   const [worktrees, setWorktrees] = useState<{
     readonly projectId: string;
     readonly list: ReadonlyArray<WorktreeInfo>;
   } | null>(null);
-  const [selectedPath, setSelectedPath] = useState<string | null>(null);
-  const mode =
-    choice !== null && choice.projectId === projectId ? choice.mode : defaultCheckoutMode(project);
-  const wantsWorktrees = mode === "existing-worktree" && projectId !== null;
+  const [reloads, setReloads] = useState(0);
+  const choice =
+    chosen !== null && chosen.projectId === projectId
+      ? chosen.choice
+      : defaultCheckoutChoice(project);
 
   useEffect(() => {
-    if (!wantsWorktrees || projectId === null) return;
+    if (!gitRepo || projectId === null) return;
     let active = true;
     void getPlatformApi()
       .then((api) => api.listProjectWorktrees(projectId))
       .then(
         (list) => {
-          if (active) setWorktrees({ projectId, list: attachableWorktrees(list, null) });
+          if (active) setWorktrees({ projectId, list: linkedWorktrees(list) });
         },
         () => {
           if (active) setWorktrees({ projectId, list: [] });
@@ -54,19 +74,22 @@ export function useNewThreadCheckout(project: Project | null) {
     return () => {
       active = false;
     };
-  }, [wantsWorktrees, projectId]);
+  }, [gitRepo, projectId, reloads]);
 
   const options = worktrees !== null && worktrees.projectId === projectId ? worktrees.list : [];
-  const worktree = options.find((entry) => entry.path === selectedPath) ?? options[0] ?? null;
+  const worktree =
+    choice.kind === "existing-worktree"
+      ? (options.find((entry) => entry.path === choice.path) ?? null)
+      : null;
 
   return {
-    mode,
-    setMode: (next: CheckoutMode) => setChoice({ projectId, mode: next }),
+    choice,
+    choose: (next: CheckoutChoice) => setChosen({ projectId, choice: next }),
     worktrees: options,
-    loadingWorktrees: wantsWorktrees && (worktrees === null || worktrees.projectId !== projectId),
+    loadingWorktrees: gitRepo && (worktrees === null || worktrees.projectId !== projectId),
+    reloadWorktrees: () => setReloads((count) => count + 1),
     worktree,
-    setWorktreePath: setSelectedPath,
-    fields: (branch: string) => checkoutCreateFields(mode, branch, worktree),
+    fields: (branch: string) => checkoutCreateFields(choice, branch, worktree),
   };
 }
 

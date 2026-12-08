@@ -1,47 +1,35 @@
 import type { Page } from "./cdpDriver.ts";
 import { isRecord } from "./json.ts";
-import { CHECKOUT_POPUP, chooseCheckoutMode, js, type ScenarioContext } from "./scenarioKit.ts";
+import {
+  CHECKOUT_POPUP,
+  chooseLocationTab,
+  COMPOSER,
+  js,
+  locationFilter,
+  type LocationTab,
+  locationTabs,
+  type ScenarioContext,
+  succeeds,
+  worktreeForm,
+} from "./scenarioKit.ts";
 
-const MODES = `${CHECKOUT_POPUP} [role="radiogroup"][aria-label="Checkout"]`;
+const TABS = locationTabs(CHECKOUT_POPUP);
 
 const SAMPLE_MS = 700;
 
-/** Checks that the mode switcher is the checkout popover's footer, below the body and flush with its bottom edge. */
-export const checkModesAtBottom = async (ctx: ScenarioContext) => {
+/** Checks that the Local | Worktree switcher heads the checkout popover, above the filter. */
+export const checkTabsOnTop = async (ctx: ScenarioContext) => {
   const layout = await ctx.page.eval(`(() => {
-    const popup = document.querySelector(${js(CHECKOUT_POPUP)});
-    const box = popup.getBoundingClientRect();
-    const body = popup.firstElementChild.getBoundingClientRect();
-    const modes = document.querySelector(${js(MODES)}).getBoundingClientRect();
-    const footer = box.bottom - modes.bottom;
-    return { bodyBottom: body.bottom, modesTop: modes.top, footer, ok: modes.top >= body.bottom && footer <= 8 };
+    const box = document.querySelector(${js(CHECKOUT_POPUP)}).getBoundingClientRect();
+    const tabs = document.querySelector(${js(TABS)}).getBoundingClientRect();
+    const filter = document.querySelector(${js(locationFilter(CHECKOUT_POPUP))}).getBoundingClientRect();
+    const header = tabs.top - box.top;
+    return { header, tabsBottom: tabs.bottom, filterTop: filter.top, ok: header <= 8 && filter.top >= tabs.bottom };
   })()`);
   ctx.check(
-    "The checkout mode switcher sits at the bottom, below the list",
+    "The Local | Worktree switcher sits at the top, above the filter",
     isRecord(layout) && layout.ok === true,
     layout,
-  );
-};
-
-/** Switches the checkout mode while sampling every frame: the switcher must not move while the popover morphs. */
-export const checkAnchoredModeSwitch = async (ctx: ScenarioContext, segment: string) => {
-  const { page, check } = ctx;
-  const [popup, modes] = await Promise.all([
-    page.sampleRect(CHECKOUT_POPUP, SAMPLE_MS),
-    page.sampleRect(MODES, SAMPLE_MS, () => chooseCheckoutMode(page, segment)),
-  ]);
-  check(
-    `${segment}: the mode switcher and popover bottom keep their exact position on every frame`,
-    modes.samples > 10 &&
-      popup.samples > 10 &&
-      modes.maxY - modes.minY <= 0.5 &&
-      popup.bottomDrift <= 0.5,
-    { modes, popup },
-  );
-  check(
-    `${segment}: the popover height morphs through in-between frames`,
-    popup.maxHeight - popup.minHeight > 1 && popup.distinctHeights >= 3,
-    popup,
   );
 };
 
@@ -62,16 +50,16 @@ export const checkPopoverMorph = async (
   );
 };
 
-/** Switches the checkout mode under `prefers-reduced-motion: reduce`: the height must jump with no in-between frames. */
-export const checkReducedMotionModeSwitch = async (ctx: ScenarioContext, segment: string) => {
+/** Switches the checkout tab under `prefers-reduced-motion: reduce`: the height must jump with no in-between frames. */
+export const checkReducedMotionTabSwitch = async (ctx: ScenarioContext, tab: LocationTab) => {
   const { page, check } = ctx;
   await page.emulateReducedMotion(true);
   const popup = await page.sampleRect(CHECKOUT_POPUP, SAMPLE_MS, () =>
-    chooseCheckoutMode(page, segment),
+    chooseLocationTab(page, CHECKOUT_POPUP, tab),
   );
   await page.emulateReducedMotion(false);
   check(
-    `${segment} with reduced motion: the height changes in one step, bottom still anchored`,
+    `${tab} with reduced motion: the height changes in one step, bottom still anchored`,
     popup.maxHeight - popup.minHeight > 1 &&
       popup.distinctHeights === 2 &&
       popup.bottomDrift <= 0.5,
@@ -79,45 +67,75 @@ export const checkReducedMotionModeSwitch = async (ctx: ScenarioContext, segment
   );
 };
 
-const focused = (page: Page) =>
-  page.eval(
-    `(() => { const el = document.activeElement; return el ? (el.getAttribute("aria-label") ?? el.textContent.trim()) : null; })()`,
+const focused = async (page: Page) =>
+  String(
+    await page.eval(
+      `(() => { const el = document.activeElement; return el ? (el.getAttribute("aria-label") ?? el.textContent.trim()) : ""; })()`,
+    ),
   );
 
-/** Drives the open checkout popover by keyboard: search focus, Tab into the footer, arrow keys, Esc. */
+const focusIn = (page: Page, selector: string) =>
+  succeeds(page.waitFor(`document.activeElement?.closest(${js(selector)}) != null`, 5_000));
+
+const checkedTab = (page: Page, tab: LocationTab) =>
+  page.waitFor(
+    `document.querySelector(${js(`${TABS} [aria-checked="true"]`)})?.textContent.startsWith(${js(tab)})`,
+    5_000,
+  );
+
+/** Drives the open checkout popover by keyboard: filter, rows, the switcher, the form, Esc. */
 export const checkCheckoutKeyboard = async (ctx: ScenarioContext) => {
   const { page, check } = ctx;
-  const onOpen = await focused(page);
-  check("Opening the checkout popover focuses branch search", onOpen === "Search branches", onOpen);
-  await page.press("Tab");
-  const afterTab = await focused(page);
+  const filter = locationFilter(CHECKOUT_POPUP);
   check(
-    "Tab moves from the search to the mode switcher at the bottom",
-    afterTab === "New worktree",
-    afterTab,
+    "Opening the checkout popover focuses the filter",
+    await focusIn(page, filter),
+    await focused(page),
   );
-  await page.press("ArrowRight");
-  await page.waitFor(
-    `document.querySelector(${js(`${MODES} [aria-checked="true"]`)})?.textContent.trim() === "Existing"`,
-    5_000,
+
+  await page.press("ArrowDown");
+  check(
+    "ArrowDown moves from the filter to the first row",
+    await focusIn(page, `${CHECKOUT_POPUP} [data-row-main]`),
+    await focused(page),
   );
+  await page.press("/");
+  check("Slash returns to the filter", await focusIn(page, filter), await focused(page));
+
+  await page.press("Tab", ["Shift"]);
+  const onTabs = await focused(page);
+  check("Shift+Tab moves from the filter to the switcher", onTabs.startsWith("Worktree"), onTabs);
+  await page.press("ArrowLeft");
+  await checkedTab(page, "Local");
   const afterArrow = await focused(page);
   check(
-    "ArrowRight selects Existing and keeps focus on the switcher",
-    afterArrow === "Existing",
+    "ArrowLeft selects Local and keeps focus on the switcher",
+    afterArrow === "Local",
     afterArrow,
   );
-  await page.press("ArrowLeft");
-  await page.waitFor(
-    `document.querySelector(${js(`${MODES} [aria-checked="true"]`)})?.textContent.trim() === "New worktree"`,
-    5_000,
+  await page.press("ArrowRight");
+  await checkedTab(page, "Worktree");
+
+  await page.press("n", ["Alt"]);
+  const form = worktreeForm(CHECKOUT_POPUP);
+  check(
+    "Alt+N opens the New worktree form on its branch field",
+    await focusIn(page, `${form} input`),
+    { form: await page.exists(form), focused: await focused(page) },
   );
   await page.press("Escape");
-  await page.waitForGone(CHECKOUT_POPUP, 5_000);
-  const afterEscape = await focused(page);
+  await page.waitForGone(form, 5_000);
   check(
-    "Esc closes the popover and returns focus to the checkout chip",
-    String(afterEscape).startsWith("Checkout:"),
-    afterEscape,
+    "Esc in the form returns to the list's filter",
+    await focusIn(page, filter),
+    await focused(page),
+  );
+
+  await page.press("Escape");
+  await page.waitForGone(CHECKOUT_POPUP, 5_000);
+  check(
+    "Esc closes the popover and returns focus to the composer",
+    await focusIn(page, COMPOSER),
+    await focused(page),
   );
 };

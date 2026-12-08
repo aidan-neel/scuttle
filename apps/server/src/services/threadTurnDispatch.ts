@@ -457,6 +457,7 @@ export const createThreadAndStartTurn = (deps: {
       runtimeMode: deps.input.runtimeMode,
       interactionMode: deps.input.interactionMode,
       setupWorktree: true,
+      headBranch: deps.input.worktreeBranch,
       worktreePath: deps.input.worktreePath,
       startFromOrigin: deps.input.startFromOrigin,
       environment: deps.environment,

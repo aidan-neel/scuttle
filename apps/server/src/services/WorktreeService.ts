@@ -8,6 +8,7 @@ import type {
   WorktreeSetupResult,
 } from "@scuttle/contracts";
 import type { ProjectId } from "@scuttle/shared/ids";
+import { sanitizeSlug } from "@scuttle/shared/worktreeSlug";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
@@ -33,7 +34,6 @@ import {
   removeWorktree,
   runGit,
   runSetupScript,
-  sanitizeSlug,
   type WorktreeCheckout,
 } from "./worktree/gitWorktree.ts";
 import { findRestoreBlocker } from "./worktree/restoreBlocker.ts";

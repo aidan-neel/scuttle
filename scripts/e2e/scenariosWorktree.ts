@@ -13,25 +13,34 @@ import {
 import { GPU_PROBE_STUB } from "./gpuProbeStub.ts";
 import type { Harness } from "./harness.ts";
 import { type JsonRecord, optString } from "./json.ts";
-import { checkAnchoredModeSwitch, checkModesAtBottom, checkPopoverMorph } from "./popoverMorph.ts";
+import { checkPopoverMorph, checkTabsOnTop } from "./popoverMorph.ts";
 import {
   CHECKOUT,
   CHECKOUT_POPUP,
-  chooseCheckoutMode,
-  closeCheckout,
-  clickPopupButton,
+  chooseLocationTab,
+  clickRow,
+  clickRowAction,
   COMPOSER,
+  filterRows,
+  findRow,
   js,
+  LOCAL_LOCATION,
   LOCATION,
   LOCATION_POPUP,
+  locationFilter,
+  locationTabs,
   moveToNewWorktree,
   openCheckout,
   openLocation,
   openThread,
+  openWorktreeForm,
+  rowActions,
+  rowText,
   type Scenario,
   succeeds,
   typeInComposer,
-  waitForStill,
+  WORKTREE_LOCATION,
+  worktreeForm,
 } from "./scenarioKit.ts";
 import { WORKTREE_SETTINGS_SCENARIOS } from "./scenariosWorktreeSettings.ts";
 
@@ -46,7 +55,7 @@ const ariaLabel = async (page: Page, selector: string): Promise<string> => {
 
 const segmentTexts = async (page: Page): Promise<ReadonlyArray<string>> => {
   const value = await page.eval(
-    `[...document.querySelectorAll(${js(`${CHECKOUT_POPUP} [role="radio"]`)})].map((el) => el.textContent.trim())`,
+    `[...document.querySelectorAll(${js(`${locationTabs(CHECKOUT_POPUP)} [role="radio"]`)})].map((el) => el.textContent.trim().replace(/\\d+$/, ""))`,
   );
   return Array.isArray(value) ? value.map(String) : [];
 };
@@ -67,57 +76,63 @@ const newThreadCheckout: Scenario = {
     await page.waitForSelector(CHECKOUT, 20_000);
     check(
       "Git project defaults to New worktree on its base branch",
-      (await ariaLabel(page, CHECKOUT)) === "Checkout: New worktree · main",
+      (await ariaLabel(page, CHECKOUT)) === "Checkout: New worktree from main",
       await ariaLabel(page, CHECKOUT),
     );
     check("There is no separate branch chip", !(await page.exists('[aria-label^="Branch:"]')));
     await openCheckout(page);
-    const modes = await segmentTexts(page);
+    const tabs = await segmentTexts(page);
+    check("One popover offers Local and Worktree", tabs.join("|") === "Local|Worktree", tabs);
     check(
-      "One popover offers New worktree, Existing and Local",
-      modes.join("|") === "New worktree|Existing|Local",
-      modes,
+      "The same popover filters worktrees and base branches",
+      await page.exists(
+        `${locationFilter(CHECKOUT_POPUP)}[aria-label="Filter worktrees and branches"]`,
+      ),
     );
-    check(
-      "The same popover searches the base branch",
-      await page.exists(`${CHECKOUT_POPUP} input[aria-label="Search branches"]`),
-    );
-    await checkModesAtBottom(ctx);
+    await checkTabsOnTop(ctx);
     await ctx.shot("checkout-popover");
 
-    await checkAnchoredModeSwitch(ctx, "Existing");
-    await checkModesAtBottom(ctx);
-    const worktrees = `${CHECKOUT_POPUP} [aria-label="Worktrees"] [role="option"]`;
-    const listed = await succeeds(page.waitForSelector(worktrees, 8_000));
-    check("Existing worktree mode lists worktrees in the popover", listed);
-    if (listed) {
-      const options = await page.eval(
-        `[...document.querySelectorAll(${js(worktrees)})].map((el) => el.textContent.trim())`,
-      );
-      check(
-        "The list has the linked worktree, not the main checkout",
-        Array.isArray(options) && options.includes("e2e-existing-16") && !options.includes("main"),
-        options,
-      );
-      await waitForStill(page, CHECKOUT_POPUP);
-      const entry = await page.pick(worktrees, { text: "e2e-existing-16", exact: true });
-      if (entry !== null) await page.click(entry);
-      await page.waitForGone(CHECKOUT_POPUP, 5_000);
-      check(
-        "Picking a worktree names it on the chip",
-        (await ariaLabel(page, CHECKOUT)) === "Checkout: Existing worktree · e2e-existing-16",
-        await ariaLabel(page, CHECKOUT),
-      );
-    }
-    await openCheckout(page);
-    await checkAnchoredModeSwitch(ctx, "Local");
+    const listed = await succeeds(findRow(page, CHECKOUT_POPUP, "e2e-existing-16", "Worktrees"));
+    check("The Worktree tab lists the linked worktree", listed);
     check(
-      "Local checkout can be selected",
-      (await ariaLabel(page, CHECKOUT)) === "Checkout: Local checkout · main",
+      "The main checkout is not listed as a worktree",
+      (await rowText(page, CHECKOUT_POPUP, "main", "Worktrees")) === "",
+    );
+    await filterRows(page, CHECKOUT_POPUP, "e2e-existing-16");
+    await checkPopoverMorph(ctx, "Local tab", CHECKOUT_POPUP, () =>
+      chooseLocationTab(page, CHECKOUT_POPUP, "Local"),
+    );
+    await checkPopoverMorph(ctx, "Worktree tab", CHECKOUT_POPUP, () =>
+      chooseLocationTab(page, CHECKOUT_POPUP, "Worktree"),
+    );
+    await clickRow(page, CHECKOUT_POPUP, "e2e-existing-16", "Worktrees");
+    await page.waitForGone(CHECKOUT_POPUP, 5_000);
+    check(
+      "Picking a worktree names it on the chip",
+      (await ariaLabel(page, CHECKOUT)) === "Checkout: Existing worktree e2e-existing-16",
       await ariaLabel(page, CHECKOUT),
     );
-    await chooseCheckoutMode(page, "New worktree");
-    await closeCheckout(page);
+
+    await openCheckout(page);
+    await chooseLocationTab(page, CHECKOUT_POPUP, "Local");
+    await clickRow(page, CHECKOUT_POPUP, "main", "Branches");
+    await page.waitForGone(CHECKOUT_POPUP, 5_000);
+    check(
+      "Local checkout can be selected",
+      (await ariaLabel(page, CHECKOUT)) === "Checkout: Local checkout main",
+      await ariaLabel(page, CHECKOUT),
+    );
+
+    await openCheckout(page);
+    await chooseLocationTab(page, CHECKOUT_POPUP, "Worktree");
+    await filterRows(page, CHECKOUT_POPUP, "e2e/named-16");
+    await clickRow(page, CHECKOUT_POPUP, "Create worktree “e2e/named-16”");
+    await page.waitForGone(CHECKOUT_POPUP, 5_000);
+    check(
+      "A typed name sets the new worktree's branch",
+      (await ariaLabel(page, CHECKOUT)) === "Checkout: New worktree e2e/named-16 from main",
+      await ariaLabel(page, CHECKOUT),
+    );
 
     await typeInComposer(page, "Home new worktree thread");
     await page.press("Enter");
@@ -127,6 +142,7 @@ const newThreadCheckout: Scenario = {
     const thread = threadOf(await waitForIdle(h, id));
     const worktreePath = optString(thread, "worktreePath");
     check("Thread created with worktree runtime", thread.runtime === "worktree", thread.runtime);
+    check("Thread runs on the typed branch", thread.branch === "e2e/named-16", thread.branch);
     check(
       "New worktree exists, is registered with git, and is the thread cwd",
       worktreePath !== undefined &&
@@ -137,20 +153,10 @@ const newThreadCheckout: Scenario = {
       { worktreePath, cwd: thread.cwd },
     );
     await page.waitForSelector(COMPOSER, 15_000);
-    const chip = await succeeds(
-      page.waitFor(
-        `document.querySelector(${js(LOCATION)})?.getAttribute("aria-label")?.startsWith("Location: Worktree")`,
-        8_000,
-      ),
-    );
-    check("Thread location chip shows Worktree", chip, await ariaLabel(page, LOCATION));
+    const chip = await succeeds(page.waitForSelector(WORKTREE_LOCATION, 8_000));
+    check("Thread location chip shows a worktree", chip, await ariaLabel(page, LOCATION));
     await ctx.shot("new-worktree-thread");
   },
-};
-
-const popupText = async (page: Page): Promise<string> => {
-  const value = await page.eval(`document.querySelector(${js(LOCATION_POPUP)})?.innerText ?? ""`);
-  return typeof value === "string" ? value : "";
 };
 
 const threadMatches = (h: Harness, id: string, predicate: (thread: JsonRecord) => boolean) =>
@@ -160,7 +166,7 @@ const threadMatches = (h: Harness, id: string, predicate: (thread: JsonRecord) =
 
 const worktreeLocationPopover: Scenario = {
   id: 17,
-  name: "Worktree location popover: handoff, switch back, attach, manage guards",
+  name: "Worktree location popover: handoff, move to local, attach, remove guards",
   run: async (ctx) => {
     const { h, fx, page, check } = ctx;
     await page.addInitScript(GPU_PROBE_STUB);
@@ -174,31 +180,50 @@ const worktreeLocationPopover: Scenario = {
       await waitForIdle(h, id);
       NodeFS.writeFileSync(readme, `${original}carried change\n`);
       await openThread(ctx, id);
+      const dirtyChip = await succeeds(
+        page.waitForSelector(
+          `${LOCATION}[aria-label="Location: main, local checkout, uncommitted changes"]`,
+          8_000,
+        ),
+      );
       check(
-        "Location chip shows Local on main",
-        (await ariaLabel(page, LOCATION)) === "Location: Local · main",
+        "Location chip shows main on the local checkout with uncommitted changes",
+        dirtyChip,
+        await ariaLabel(page, LOCATION),
       );
       await openLocation(page);
-      await page
-        .waitFor(
-          `document.querySelector(${js(LOCATION_POPUP)})?.innerText.includes("Uncommitted")`,
-          5_000,
-        )
-        .catch(() => undefined);
-      const header = await popupText(page);
+      const header = String(await page.text(LOCATION_POPUP));
       check(
-        "Popover header shows Local checkout with an Uncommitted badge",
-        header.includes("Local checkout") && header.includes("Uncommitted"),
+        "The Local tab shows the local checkout with its uncommitted count",
+        header.includes("Local checkout") && /\d+ uncommitted/.test(header),
         header.slice(0, 200),
       );
       await ctx.shot("location-local");
-      await checkPopoverMorph(ctx, "Switch branch", LOCATION_POPUP, () =>
-        clickPopupButton(page, "Switch branch"),
+      await filterRows(page, LOCATION_POPUP, "e2e-clean-17");
+      await checkPopoverMorph(ctx, "Worktree tab", LOCATION_POPUP, () =>
+        chooseLocationTab(page, LOCATION_POPUP, "Worktree"),
       );
-      await ctx.shot("location-switch-branch");
-      await checkPopoverMorph(ctx, "Back to location", LOCATION_POPUP, () =>
-        page.click(`${LOCATION_POPUP} button[aria-label="Back"]`),
+      await ctx.shot("location-worktree-tab");
+      await checkPopoverMorph(ctx, "Back to Local", LOCATION_POPUP, () =>
+        chooseLocationTab(page, LOCATION_POPUP, "Local"),
       );
+
+      await openWorktreeForm(page, LOCATION_POPUP);
+      check(
+        "The New worktree form brings uncommitted changes by default",
+        await page.exists(
+          `${worktreeForm(LOCATION_POPUP)} [role="switch"][aria-label^="Bring "][aria-checked="true"]`,
+        ),
+      );
+      check(
+        "The New worktree button seeds the branch field with the filter text",
+        (await page.eval(
+          `document.querySelector(${js(`${worktreeForm(LOCATION_POPUP)} input`)})?.value`,
+        )) === "e2e-clean-17",
+      );
+      await ctx.shot("location-new-worktree");
+      await page.press("Escape");
+      await page.waitForGone(worktreeForm(LOCATION_POPUP), 5_000);
 
       await moveToNewWorktree(page, "e2e/handoff-17");
       const moved = await threadMatches(
@@ -219,8 +244,8 @@ const worktreeLocationPopover: Scenario = {
       );
       await page.waitForGone(LOCATION_POPUP, 5_000).catch(() => undefined);
       const chip = await succeeds(
-        page.waitFor(
-          `document.querySelector(${js(LOCATION)})?.getAttribute("aria-label") === "Location: Worktree · e2e/handoff-17"`,
+        page.waitForSelector(
+          `${LOCATION}[aria-label^="Location: e2e/handoff-17, worktree"]`,
           8_000,
         ),
       );
@@ -228,25 +253,23 @@ const worktreeLocationPopover: Scenario = {
       await ctx.shot("location-worktree");
 
       await openLocation(page);
-      await clickPopupButton(page, "Switch to local checkout");
+      await chooseLocationTab(page, LOCATION_POPUP, "Local");
+      await clickRow(page, LOCATION_POPUP, "Move this thread to the local checkout");
       check(
-        "Switch to local checkout runs in the project root",
+        "Move to the local checkout runs in the project root",
         await threadMatches(
           h,
           id,
           (t) => t.runtime === "local" && realPath(String(t.cwd)) === realPath(fx.repoDir),
         ),
       );
-      await page.waitFor(
-        `document.querySelector(${js(LOCATION)})?.getAttribute("aria-label")?.startsWith("Location: Local") === true`,
-        8_000,
-      );
+      await page.waitForSelector(LOCAL_LOCATION, 8_000);
 
       await openLocation(page);
-      await clickPopupButton(page, "Attach existing worktree");
-      await clickPopupButton(page, "e2e/handoff-17");
+      await chooseLocationTab(page, LOCATION_POPUP, "Worktree");
+      await clickRow(page, LOCATION_POPUP, "e2e/handoff-17", "Worktrees");
       check(
-        "Attach existing worktree moves the thread into that worktree",
+        "Picking an existing worktree moves the thread into it",
         await threadMatches(
           h,
           id,
@@ -256,53 +279,54 @@ const worktreeLocationPopover: Scenario = {
             realPath(t.worktreePath) === realPath(handoffPath),
         ),
       );
-      await page.waitFor(
-        `document.querySelector(${js(LOCATION)})?.getAttribute("aria-label")?.startsWith("Location: Worktree")`,
-        8_000,
-      );
+      await page.waitForSelector(WORKTREE_LOCATION, 8_000);
 
       await openLocation(page);
-      await clickPopupButton(page, "Manage worktrees");
-      await page.waitFor(
-        `document.querySelector(${js(LOCATION_POPUP)})?.innerText.includes("e2e-dirty-17")`,
-        8_000,
+      const current = await findRow(page, LOCATION_POPUP, "e2e/handoff-17", "Worktrees");
+      const currentActions = await rowActions(page, LOCATION_POPUP, "e2e/handoff-17", "Worktrees");
+      check(
+        "The thread's own worktree is marked current and cannot be removed",
+        (await page.exists(`${current}[aria-current="true"]`)) && currentActions.length === 0,
+        currentActions,
       );
-      const rowText = async (branch: string) => {
-        const value = await page.eval(`(() => {
-          const rows = [...document.querySelectorAll(${js(`${LOCATION_POPUP} .rounded-row`)})];
-          return rows.find((r) => r.innerText.includes(${js(branch)}))?.innerText ?? "";
-        })()`);
-        return typeof value === "string" ? value : "";
-      };
-      const inUse = await rowText("e2e/handoff-17");
-      check("Worktree in use by this thread cannot be removed", inUse.includes("In use"), inUse);
-      const dirtyRow = await rowText("e2e-dirty-17");
+      const dirtyRow = await rowText(page, LOCATION_POPUP, "e2e-dirty-17", "Worktrees");
       check(
         "Dirty worktree is guarded with an Uncommitted badge",
         dirtyRow.includes("Uncommitted"),
         dirtyRow,
       );
-      await ctx.shot("manage-worktrees");
-      const remove = `${LOCATION_POPUP} [aria-label=${js(`Remove worktree ${NodePath.basename(clean)}`)}]`;
-      check("Clean worktree offers a Remove button", await page.exists(remove));
-      if (await page.exists(remove)) {
-        await page.click(remove);
-        await page.waitFor(
-          `document.querySelector(${js(remove)})?.textContent.includes("Remove")`,
-          3_000,
-        );
-        await page.click(remove);
-        const gone = await succeeds(
-          page.waitFor(
-            `!(document.querySelector(${js(LOCATION_POPUP)})?.innerText.includes("e2e-clean-17"))`,
-            10_000,
-          ),
-        );
-        check("Confirmed remove deletes the clean worktree", gone && !NodeFS.existsSync(clean), {
-          gone,
-          exists: NodeFS.existsSync(clean),
-        });
-      }
+      await ctx.shot("worktree-rows");
+      const folder = NodePath.basename(clean);
+      const cleanActions = await rowActions(page, LOCATION_POPUP, "e2e-clean-17", "Worktrees");
+      check(
+        "Clean worktree offers a Remove button",
+        cleanActions.includes(`Remove worktree ${folder}`),
+        cleanActions,
+      );
+      await clickRowAction(
+        page,
+        LOCATION_POPUP,
+        "e2e-clean-17",
+        `Remove worktree ${folder}`,
+        "Worktrees",
+      );
+      await clickRowAction(
+        page,
+        LOCATION_POPUP,
+        "e2e-clean-17",
+        `Confirm removing worktree ${folder}`,
+        "Worktrees",
+      );
+      const removed = await succeeds(
+        page.waitFor(
+          `document.querySelector(${js(`${LOCATION_POPUP} [aria-label$=${js(`worktree ${folder}`)}]`)}) === null`,
+          10_000,
+        ),
+      );
+      check("Confirmed remove deletes the clean worktree", removed && !NodeFS.existsSync(clean), {
+        removed,
+        exists: NodeFS.existsSync(clean),
+      });
       await page.press("Escape");
     } finally {
       NodeFS.writeFileSync(readme, original);

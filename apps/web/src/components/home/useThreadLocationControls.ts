@@ -13,14 +13,12 @@ import { isScratchProjectId } from "@/lib/scratchProjects.ts";
 import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
 import { getPlatformApi } from "@/lib/platformEvents.ts";
 import type { ComposerStatus } from "./ComposerBottomBar.tsx";
+import type { HandoffRequest } from "./locationSwitcherModel.ts";
 import { setupFailed } from "./WorktreeSetupNotice.tsx";
 
 const EMPTY_BRANCHES: ReadonlyArray<GitBranchInfo> = [];
 
-export interface MoveToWorktreeInput {
-  readonly branch?: string;
-  readonly startFromOrigin: boolean;
-}
+export type MoveToWorktreeInput = HandoffRequest;
 
 export interface ThreadLocationControl {
   readonly thread: Thread;
@@ -132,16 +130,16 @@ export function useThreadLocationControls({
     branches,
     onBranchChange: handleBranchChange,
     onMoveToWorktree: (input) =>
-      runTask(
-        () =>
-          handoff({
-            ...(input.branch !== undefined && input.branch.length > 0
-              ? { branch: input.branch }
-              : {}),
-            startFromOrigin: input.startFromOrigin,
-          }),
-        "Could not move this thread to a new worktree.",
-      ),
+      runTask(async () => {
+        if (thread.runtime === "worktree") await onRuntimeUpdate("local");
+        await handoff({
+          ...(input.branch !== undefined && input.branch.length > 0
+            ? { branch: input.branch }
+            : {}),
+          ...(input.baseRef === undefined ? {} : { baseRef: input.baseRef }),
+          startFromOrigin: input.startFromOrigin,
+        });
+      }, "Could not move this thread to a new worktree."),
     onRestoreWorktree: () =>
       runTask(() => handoff({ restore: true }), "Could not recreate this thread's worktree."),
     onAttachWorktree: (worktree) =>

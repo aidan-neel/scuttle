@@ -63,7 +63,11 @@ export const startThread = (
   path: string,
   name: string,
   prompt: string,
-  options: { readonly runtime?: ThreadRuntime; readonly modelSelection?: ModelSelection } = {},
+  options: {
+    readonly runtime?: ThreadRuntime;
+    readonly modelSelection?: ModelSelection;
+    readonly worktreeBranch?: string;
+  } = {},
 ) =>
   Effect.gen(function* () {
     const project = yield* (yield* ProjectService.ProjectService).create({ path, name });
@@ -73,6 +77,7 @@ export const startThread = (
       runtime: options.runtime ?? "local",
       branch: "main",
       modelSelection: options.modelSelection ?? SONNET_4_5,
+      ...(options.worktreeBranch === undefined ? {} : { worktreeBranch: options.worktreeBranch }),
     });
     return { project, ...created };
   });

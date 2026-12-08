@@ -2,7 +2,8 @@ import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 import type { WorktreeSettings } from "@scuttle/contracts";
 import * as Effect from "effect/Effect";
-import { runGit, sanitizeSlug } from "./gitWorktree.ts";
+import { sanitizeSlug } from "@scuttle/shared/worktreeSlug";
+import { runGit } from "./gitWorktree.ts";
 
 const MAX_NAME_ATTEMPTS = 20;
 

@@ -1,33 +1,21 @@
-import { Popover } from "@base-ui/react/popover";
-import { GitBranch as GitBranchIcon, Monitor as MonitorIcon } from "@mynaui/icons-react";
+import { Folder as FolderIcon, Monitor as MonitorIcon } from "@mynaui/icons-react";
 import { describeApiError } from "@scuttle/client-runtime";
-import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { DotSpinner } from "@/components/ui/DotSpinner.tsx";
-import { Icon } from "@/components/ui/Icon.tsx";
-import { MorphHeight, settleMorphedContent } from "@/components/ui/MorphHeight.tsx";
-import { pillTriggerClass } from "@/components/ui/Picker.tsx";
-import { cn } from "@/lib/utils";
-import type { ThreadWorktreeStatus, WorktreeInfo } from "@scuttle/contracts";
+import type { ThreadWorktreeStatus, WorktreeInfo, WorktreeSettings } from "@scuttle/contracts";
+import { useEffect, useState } from "react";
 import { getPlatformApi } from "@/lib/platformEvents.ts";
-import { moveRovingFocus } from "@/lib/rovingFocus.ts";
-import { TRAY_YIELDS_FIRST } from "./ComposerContextBar.tsx";
-import { BranchList } from "./SearchList.tsx";
-import type { ThreadLocationControl } from "./useThreadLocationControls.ts";
-import { LocationMainView, type LocationView, worktreeMissing } from "./WorktreeLocationMain.tsx";
+import { LocationPill, type PillState } from "./LocationPill.tsx";
+import { LocationSwitcher } from "./LocationSwitcher.tsx";
 import {
-  AttachWorktreeView,
-  LOCATION_POPUP_CLASS,
-  LOCATION_POSITIONER,
+  defaultBaseBranch,
+  handoffRequest,
+  linkedWorktrees,
   type Loadable,
-  ManageWorktreesView,
-  NewWorktreeView,
-  SubViewHeader,
-} from "./WorktreeLocationViews.tsx";
-
-const locationChipLabel = (thread: ThreadLocationControl["thread"], missing: boolean) => {
-  if (thread.runtime !== "worktree") return `Local · ${thread.branch}`;
-  return missing ? `Worktree missing · ${thread.branch}` : `Worktree · ${thread.branch}`;
-};
+  type NewWorktreeRequest,
+  worktreePathPreview,
+} from "./locationSwitcherModel.ts";
+import { NewWorktreeForm } from "./NewWorktreeForm.tsx";
+import { ThreadLocalList, ThreadWorktreeList, worktreeMissing } from "./ThreadLocationLists.tsx";
+import type { ThreadLocationControl } from "./useThreadLocationControls.ts";
 
 const fetchStatus = (threadId: string): Promise<Loadable<ThreadWorktreeStatus>> =>
   getPlatformApi()
@@ -38,13 +26,35 @@ const fetchStatus = (threadId: string): Promise<Loadable<ThreadWorktreeStatus>> 
         ({ kind: "error", message: describeApiError(error, "Status unavailable.") }) as const,
     );
 
+const pillState = (
+  control: ThreadLocationControl,
+  status: Loadable<ThreadWorktreeStatus>,
+): PillState => {
+  if (control.busy) return "busy";
+  if (control.thread.runtime === "worktree" && worktreeMissing(status)) return "missing";
+  return status.kind === "ready" && status.value.dirty ? "dirty" : "ready";
+};
+
+const STATE_WORDS: Record<PillState, string> = {
+  ready: "",
+  dirty: ", uncommitted changes",
+  missing: ", worktree missing",
+  busy: ", updating",
+};
+
+export const locationLabel = (control: ThreadLocationControl, state: PillState) => {
+  const where = control.thread.runtime === "worktree" ? "worktree" : "local checkout";
+  return `Location: ${control.thread.branch}, ${where}${STATE_WORDS[state]}`;
+};
+
+const createBlocked = (control: ThreadLocationControl): string | null => {
+  if (control.busy) return "Updating the thread's location…";
+  return control.running ? "Available after this turn" : null;
+};
+
 export function WorktreeLocationPopover({ control }: { readonly control: ThreadLocationControl }) {
-  const { thread, running, busy } = control;
-  const [open, setOpen] = useState(false);
-  const [view, setView] = useState<LocationView>("main");
-  const popupRef = useRef<HTMLDivElement | null>(null);
-  const bodyRef = useRef<HTMLDivElement | null>(null);
-  const focusAfterSwitchRef = useRef<string | null>(null);
+  const { thread } = control;
+  const local = thread.runtime === "local";
   const [loaded, setLoaded] = useState<{
     readonly threadId: string;
     readonly status: Loadable<ThreadWorktreeStatus>;
@@ -52,16 +62,13 @@ export function WorktreeLocationPopover({ control }: { readonly control: ThreadL
   const [worktrees, setWorktrees] = useState<Loadable<ReadonlyArray<WorktreeInfo>>>({
     kind: "idle",
   });
+  const [settings, setSettings] = useState<WorktreeSettings | null>(null);
   const status: Loadable<ThreadWorktreeStatus> =
     loaded.threadId === thread.id ? loaded.status : { kind: "idle" };
-  const worktree = thread.runtime === "worktree";
-  const missing = worktree && worktreeMissing(status);
 
   const threadId = thread.id;
-  const worktreePath = thread.worktreePath;
   const turnState = thread.status.kind;
   useEffect(() => {
-    if (!worktree) return;
     let live = true;
     void fetchStatus(threadId).then((next) => {
       if (live) setLoaded({ threadId, status: next });
@@ -69,7 +76,7 @@ export function WorktreeLocationPopover({ control }: { readonly control: ThreadL
     return () => {
       live = false;
     };
-  }, [threadId, worktree, worktreePath, turnState]);
+  }, [threadId, thread.runtime, thread.worktreePath, thread.branch, turnState]);
 
   const loadStatus = () => {
     if (status.kind !== "ready") setLoaded({ threadId, status: { kind: "loading" } });
@@ -90,145 +97,99 @@ export function WorktreeLocationPopover({ control }: { readonly control: ThreadL
       );
   };
 
-  // The row that switched views unmounts, so focus goes to the new view's first row, or back to
-  // the row that opened it. The new-worktree form focuses its own field.
-  const switchView = (next: LocationView) => {
-    if (next === "main") focusAfterSwitchRef.current = `[data-location-view="${view}"]`;
-    else if (next === "branch") focusAfterSwitchRef.current = "input";
-    else if (next !== "new") focusAfterSwitchRef.current = "[data-roving-item]:not(:disabled)";
-    settleMorphedContent(bodyRef.current);
-    setView(next);
+  const loadSettings = () => {
+    if (settings !== null) return;
+    void getPlatformApi()
+      .then((api) => api.getWorktreeSettings())
+      .then(setSettings, () => undefined);
   };
 
-  useLayoutEffect(() => {
-    const selector = focusAfterSwitchRef.current;
-    focusAfterSwitchRef.current = null;
-    if (selector !== null) popupRef.current?.querySelector<HTMLElement>(selector)?.focus();
-  }, [view]);
+  const state = pillState(control, status);
+  const implicitBase = local
+    ? thread.branch
+    : (control.branches.find((branch) => branch.isCurrent)?.name ?? null);
+  const base = implicitBase ?? defaultBaseBranch(control.branches, thread.branch);
+  const uncommitted = local && status.kind === "ready" ? status.value.changedFileCount : 0;
+  const startFromOriginDefault =
+    status.kind === "ready" ? status.value.startFromOriginDefault : true;
+  const createBlockedReason = createBlocked(control);
 
-  const openView = (next: LocationView) => {
-    switchView(next);
-    if (next === "attach" || next === "manage") loadWorktrees();
-  };
+  const create = (request: NewWorktreeRequest, close: () => void) =>
+    void control
+      .onMoveToWorktree(handoffRequest(request, implicitBase))
+      .then((ok) => ok && close());
 
-  const backToMain = () => switchView("main");
-
-  const finish = (ok: boolean) => {
-    if (!ok) return;
-    setOpen(false);
-    setView("main");
-  };
-
-  let body: ReactNode;
-  if (view === "branch") {
-    body = (
-      <>
-        <SubViewHeader title="Switch branch" onBack={backToMain} />
-        <BranchList
-          branches={control.branches}
-          value={thread.branch}
-          placeholder="Search branch…"
-          disabled={busy}
-          onValueChange={control.onBranchChange}
-          onPicked={() => finish(true)}
-        />
-      </>
-    );
-  } else if (view === "new") {
-    body = (
-      <NewWorktreeView
-        busy={busy}
-        defaultStartFromOrigin={
-          status.kind === "ready" ? status.value.startFromOriginDefault : true
-        }
-        onBack={backToMain}
-        onSubmit={(input) => void control.onMoveToWorktree(input).then(finish)}
-      />
-    );
-  } else if (view === "attach") {
-    body = (
-      <AttachWorktreeView
-        worktrees={worktrees}
-        currentPath={worktree ? (thread.worktreePath ?? null) : null}
-        busy={busy}
-        onBack={backToMain}
-        onAttach={(entry) => void control.onAttachWorktree(entry).then(finish)}
-      />
-    );
-  } else if (view === "manage") {
-    body = (
-      <ManageWorktreesView
-        projectId={thread.projectId}
-        worktrees={worktrees}
-        currentPath={thread.worktreePath ?? null}
-        onBack={backToMain}
-        onRemoved={loadWorktrees}
-      />
-    );
-  } else {
-    body = (
-      <LocationMainView
-        control={control}
-        status={status}
-        onOpenView={openView}
-        onSwitchToLocal={() => void control.onSwitchToLocal().then(finish)}
-        onRecreateWorktree={() =>
-          void control.onRestoreWorktree().then((ok) => {
-            if (ok) loadStatus();
-            finish(ok);
-          })
-        }
-      />
-    );
-  }
+  const recreate = (close: () => void) =>
+    void control.onRestoreWorktree().then((ok) => {
+      if (ok) loadStatus();
+      if (ok) close();
+    });
 
   return (
-    <Popover.Root
-      open={open}
-      onOpenChange={(next) => {
-        setOpen(next);
-        if (next) {
-          setView("main");
-          loadStatus();
-        }
+    <LocationSwitcher
+      label="Thread location"
+      triggerLabel={locationLabel(control, state)}
+      trigger={
+        <LocationPill icon={local ? MonitorIcon : FolderIcon} label={thread.branch} state={state} />
+      }
+      currentTab={local ? "local" : "worktree"}
+      worktreeCount={worktrees.kind === "ready" ? linkedWorktrees(worktrees.value).length : null}
+      createBlockedReason={createBlockedReason}
+      onOpen={() => {
+        loadStatus();
+        loadWorktrees();
+        loadSettings();
       }}
-    >
-      <Popover.Trigger
-        aria-label={`Location: ${locationChipLabel(thread, missing)}`}
-        className={pillTriggerClass(cn("max-w-[min(22rem,50vw)]", TRAY_YIELDS_FIRST), "bare")}
-      >
-        {busy ? (
-          <DotSpinner variant="working" label="Updating location" className="size-[0.8125rem]" />
+      renderList={(view) =>
+        view.tab === "local" ? (
+          <ThreadLocalList control={control} status={status} worktrees={worktrees} view={view} />
         ) : (
-          <Icon icon={worktree ? GitBranchIcon : MonitorIcon} />
-        )}
-        <span title={thread.branch} className="min-w-0 truncate">
-          {thread.branch}
-        </span>
-        <span
-          aria-hidden
-          className={cn(
-            "size-1.5 shrink-0 rounded-full",
-            missing ? "bg-warning" : running ? "bg-input" : "bg-success",
-          )}
+          <ThreadWorktreeList
+            control={control}
+            status={status}
+            worktrees={worktrees}
+            view={view}
+            base={base}
+            createBlockedReason={createBlockedReason}
+            onCreateNamed={(name) =>
+              create(
+                {
+                  name,
+                  base,
+                  startFromOrigin: startFromOriginDefault,
+                  bringChanges: uncommitted > 0,
+                },
+                view.close,
+              )
+            }
+            onRecreate={() => recreate(view.close)}
+            onWorktreesChanged={loadWorktrees}
+          />
+        )
+      }
+      renderForm={(seed, actions) => (
+        <NewWorktreeForm
+          seed={seed}
+          branches={control.branches}
+          defaultBase={base}
+          defaultStartFromOrigin={startFromOriginDefault}
+          uncommittedCount={uncommitted}
+          namePlaceholder="Generated from the thread title"
+          pathPreview={(name) =>
+            settings === null || status.kind !== "ready"
+              ? null
+              : worktreePathPreview({
+                  root: settings.worktreeRoot,
+                  projectPath: status.value.projectRoot,
+                  name: name === "" ? thread.title : name,
+                })
+          }
+          submitLabel="Create worktree"
+          busy={control.busy}
+          onCancel={actions.cancel}
+          onSubmit={(request) => create(request, actions.close)}
         />
-      </Popover.Trigger>
-      <Popover.Portal>
-        <Popover.Positioner {...LOCATION_POSITIONER}>
-          <Popover.Popup
-            ref={popupRef}
-            aria-label="Thread location"
-            onKeyDown={moveRovingFocus}
-            className={LOCATION_POPUP_CLASS}
-          >
-            <MorphHeight>
-              <div ref={bodyRef} className="p-1">
-                {body}
-              </div>
-            </MorphHeight>
-          </Popover.Popup>
-        </Popover.Positioner>
-      </Popover.Portal>
-    </Popover.Root>
+      )}
+    />
   );
 }

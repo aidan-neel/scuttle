@@ -1,122 +1,195 @@
-import { Popover } from "@base-ui/react/popover";
 import {
   Folder as FolderIcon,
   GitBranch as GitBranchIcon,
   Monitor as MonitorIcon,
 } from "@mynaui/icons-react";
-import type { GitBranchInfo, WorktreeInfo } from "@scuttle/contracts";
-import { useRef, useState } from "react";
-import { Icon, type UiIcon } from "@/components/ui/Icon.tsx";
-import { MorphHeight, settleMorphedContent } from "@/components/ui/MorphHeight.tsx";
-import { PillChevron, PillLabel, pillTriggerClass } from "@/components/ui/Picker.tsx";
-import { SegmentedControl } from "@/components/ui/SegmentedControl.tsx";
-import { cn } from "@/lib/utils";
+import type { GitBranchInfo, WorktreeInfo, WorktreeSettings } from "@scuttle/contracts";
+import { useState } from "react";
+import { getPlatformApi } from "@/lib/platformEvents.ts";
 import { worktreeLabel } from "@/lib/worktreeLabel.ts";
-import { TRAY_YIELDS_FIRST } from "./ComposerContextBar.tsx";
-import type { CheckoutMode, NewThreadCheckoutState } from "./NewThreadCheckout.tsx";
-import { BranchList, SearchList } from "./SearchList.tsx";
-import { LOCATION_POPUP_CLASS, LOCATION_POSITIONER } from "./WorktreeLocationViews.tsx";
-
-const MODES: Record<
-  CheckoutMode,
-  { readonly label: string; readonly short: string; readonly icon: UiIcon }
-> = {
-  "new-worktree": { label: "New worktree", short: "New worktree", icon: GitBranchIcon },
-  "existing-worktree": { label: "Existing worktree", short: "Existing", icon: FolderIcon },
-  local: { label: "Local checkout", short: "Local", icon: MonitorIcon },
-};
-
-const MODE_ORDER = ["new-worktree", "existing-worktree", "local"] as const;
-
-const SEGMENTS = MODE_ORDER.map((value) => ({
-  value,
-  label: MODES[value].short,
-  hint: MODES[value].label,
-}));
-
-const PLACEHOLDER: Record<Exclude<CheckoutMode, "existing-worktree">, string> = {
-  "new-worktree": "Search base branch…",
-  local: "Search branch…",
-};
+import { LocationPill } from "./LocationPill.tsx";
+import { LocationSwitcher, type SwitcherView } from "./LocationSwitcher.tsx";
+import {
+  branchHolder,
+  filterBranches,
+  filterWorktrees,
+  typedWorktreeBranch,
+  worktreePathPreview,
+} from "./locationSwitcherModel.ts";
+import {
+  CreateWorktreeRow,
+  EmptyRows,
+  LocalBranchRow,
+  RowSection,
+  SwitcherRow,
+  Tag,
+  ThreadsTag,
+} from "./LocationSwitcherParts.tsx";
+import type { NewThreadCheckoutState } from "./NewThreadCheckout.tsx";
+import { NewWorktreeForm } from "./NewWorktreeForm.tsx";
+import { RemoveWorktreeAction } from "./WorktreeRowActions.tsx";
 
 const worktreeName = (entry: WorktreeInfo) => entry.branch ?? worktreeLabel(entry.path);
 
-export const checkoutTarget = (
-  checkout: Pick<NewThreadCheckoutState, "mode" | "worktree">,
-  branch: string | undefined,
-): string | undefined => {
-  if (checkout.mode !== "existing-worktree") return branch;
-
-  return checkout.worktree === null ? undefined : worktreeName(checkout.worktree);
-};
-
-function WorktreeChoices({
-  checkout,
-  onPicked,
-}: {
-  readonly checkout: NewThreadCheckoutState;
-  readonly onPicked: () => void;
-}) {
-  const { worktrees } = checkout;
-  if (worktrees.length === 0) {
-    return (
-      <p className="px-2 py-5 text-center text-label text-fg-muted">
-        {checkout.loadingWorktrees ? "Loading worktrees…" : "No other worktrees"}
-      </p>
-    );
+export const checkoutSummary = (
+  checkout: Pick<NewThreadCheckoutState, "choice" | "worktree">,
+  branch: string,
+): { readonly prefix?: string; readonly label: string; readonly description: string } => {
+  const { choice, worktree } = checkout;
+  if (choice.kind === "local") return { label: branch, description: `Local checkout ${branch}` };
+  if (choice.kind === "existing-worktree" && worktree !== null) {
+    const name = worktreeName(worktree);
+    return { label: name, description: `Existing worktree ${name}` };
+  }
+  if (choice.kind === "new-worktree" && choice.name !== null) {
+    return {
+      prefix: "New",
+      label: choice.name,
+      description: `New worktree ${choice.name} from ${branch}`,
+    };
   }
 
-  const byPath = new Map(worktrees.map((entry) => [entry.path, entry]));
-  const nameOf = (path: string) => {
-    const entry = byPath.get(path);
-    return entry === undefined ? worktreeLabel(path) : worktreeName(entry);
+  return {
+    prefix: "New worktree from",
+    label: branch,
+    description: `New worktree from ${branch}`,
   };
+};
 
-  return (
-    <SearchList
-      items={worktrees.map((entry) => entry.path)}
-      value={checkout.worktree?.path ?? null}
-      onValueChange={checkout.setWorktreePath}
-      onPicked={onPicked}
-      label="Worktrees"
-      noun="worktrees"
-      placeholder="Search worktrees…"
-      icon={FolderIcon}
-      itemLabel={nameOf}
-      itemTitle={(path) => path}
-    />
-  );
+interface ListProps {
+  readonly checkout: NewThreadCheckoutState;
+  readonly branches: ReadonlyArray<GitBranchInfo>;
+  readonly branch: string;
+  readonly onBranchChange: (branch: string) => void;
+  readonly projectId: string | null;
+  readonly view: SwitcherView;
 }
 
-function CheckoutChoices({
+function WorktreeChoices({
   checkout,
   branches,
   branch,
   onBranchChange,
-  onPicked,
-}: {
-  readonly checkout: NewThreadCheckoutState;
-  readonly branches: ReadonlyArray<GitBranchInfo>;
-  readonly branch: string | undefined;
-  readonly onBranchChange: (branch: string) => void;
-  readonly onPicked: () => void;
-}) {
-  const { mode } = checkout;
-  if (mode === "existing-worktree") {
-    return <WorktreeChoices checkout={checkout} onPicked={onPicked} />;
-  }
+  projectId,
+  view,
+}: ListProps) {
+  const [error, setError] = useState<string | null>(null);
+  const { choice } = checkout;
+  const entries = filterWorktrees(checkout.worktrees, view.query);
+  const bases = filterBranches(branches, view.query);
+  const typed = typedWorktreeBranch(view.query, branches, checkout.worktrees);
+  const startNew = (base: string, name: string | null) => {
+    onBranchChange(base);
+    checkout.choose({ kind: "new-worktree", name, startFromOrigin: null });
+    view.close();
+  };
 
   return (
-    branch !== undefined && (
-      <BranchList
-        key={mode}
-        branches={branches}
-        value={branch}
-        placeholder={PLACEHOLDER[mode]}
-        onValueChange={onBranchChange}
-        onPicked={onPicked}
-      />
-    )
+    <>
+      {error !== null && (
+        <p role="alert" className="px-2 py-1.5 text-label text-danger">
+          {error}
+        </p>
+      )}
+      {entries.length > 0 && (
+        <RowSection title="Worktrees">
+          {entries.map((entry) => {
+            const users = entry.usedBy ?? [];
+            return (
+              <SwitcherRow
+                key={entry.path}
+                icon={FolderIcon}
+                title={worktreeLabel(entry.path)}
+                subtitle={entry.branch ?? entry.head?.slice(0, 8) ?? "detached"}
+                checked={choice.kind === "existing-worktree" && choice.path === entry.path}
+                trailing={
+                  entry.isDirty === true ? (
+                    <Tag tone="warning">Uncommitted</Tag>
+                  ) : (
+                    users.length > 0 && <ThreadsTag titles={users} />
+                  )
+                }
+                onSelect={() => {
+                  checkout.choose({ kind: "existing-worktree", path: entry.path });
+                  view.close();
+                }}
+                actions={
+                  projectId !== null && (
+                    <RemoveWorktreeAction
+                      entry={entry}
+                      projectId={projectId}
+                      currentPath={null}
+                      onRemoved={checkout.reloadWorktrees}
+                      onError={setError}
+                    />
+                  )
+                }
+              />
+            );
+          })}
+        </RowSection>
+      )}
+      {bases.length > 0 && (
+        <RowSection title="Start a worktree from">
+          {bases.map((base) => (
+            <SwitcherRow
+              key={base.name}
+              icon={GitBranchIcon}
+              title={base.name}
+              mono
+              hint="New worktree ↵"
+              checked={
+                choice.kind === "new-worktree" && choice.name === null && base.name === branch
+              }
+              onSelect={() => startNew(base.name, null)}
+            />
+          ))}
+        </RowSection>
+      )}
+      {typed !== null && (
+        <CreateWorktreeRow
+          name={typed}
+          base={branch}
+          disabled={false}
+          onSelect={() => startNew(branch, typed)}
+        />
+      )}
+      {entries.length === 0 && bases.length === 0 && typed === null && (
+        <EmptyRows>
+          {checkout.loadingWorktrees
+            ? "Loading worktrees…"
+            : `No worktrees or branches match “${view.query.trim()}”`}
+        </EmptyRows>
+      )}
+    </>
+  );
+}
+
+function LocalChoices({ checkout, branches, branch, onBranchChange, view }: ListProps) {
+  const matches = filterBranches(branches, view.query);
+  if (matches.length === 0) return <EmptyRows>No branches match “{view.query.trim()}”</EmptyRows>;
+
+  return (
+    <RowSection title="Branches">
+      {matches.map((option) => {
+        const holder = branchHolder(option.name, checkout.worktrees);
+        return (
+          <LocalBranchRow
+            key={option.name}
+            name={option.name}
+            holder={holder === null ? null : worktreeLabel(holder.path)}
+            badge={option.isCurrent ? "current" : null}
+            checked={checkout.choice.kind === "local" && option.name === branch}
+            disabled={false}
+            onSelect={() => {
+              onBranchChange(option.name);
+              checkout.choose({ kind: "local" });
+              view.close();
+            }}
+          />
+        );
+      })}
+    </RowSection>
   );
 }
 
@@ -125,63 +198,76 @@ export function NewThreadCheckoutPicker({
   branches,
   branch,
   onBranchChange,
+  projectId = null,
+  projectPath = null,
 }: {
   readonly checkout: NewThreadCheckoutState;
   readonly branches: ReadonlyArray<GitBranchInfo>;
-  readonly branch: string | undefined;
+  readonly branch: string;
   readonly onBranchChange: (branch: string) => void;
+  readonly projectId?: string | null;
+  readonly projectPath?: string | null;
 }) {
-  const [open, setOpen] = useState(false);
-  const popupRef = useRef<HTMLDivElement | null>(null);
-  const bodyRef = useRef<HTMLDivElement | null>(null);
-  const { mode } = checkout;
-  const target = checkoutTarget(checkout, branch);
-  const label = target === undefined ? MODES[mode].label : `${MODES[mode].label} · ${target}`;
+  const [settings, setSettings] = useState<WorktreeSettings | null>(null);
+  const summary = checkoutSummary(checkout, branch);
+  const local = checkout.choice.kind === "local";
+  const listProps = { checkout, branches, branch, onBranchChange, projectId };
 
   return (
-    <Popover.Root open={open} onOpenChange={setOpen}>
-      <Popover.Trigger
-        aria-label={`Checkout: ${label}`}
-        className={pillTriggerClass(cn("max-w-[min(22rem,50vw)]", TRAY_YIELDS_FIRST), "bare")}
-      >
-        <Icon icon={MODES[mode].icon} />
-        <PillLabel>{target ?? MODES[mode].label}</PillLabel>
-        <PillChevron />
-      </Popover.Trigger>
-      <Popover.Portal>
-        <Popover.Positioner {...LOCATION_POSITIONER}>
-          <Popover.Popup
-            ref={popupRef}
-            aria-label="Checkout and branch"
-            initialFocus={() => popupRef.current?.querySelector("input") ?? true}
-            className={LOCATION_POPUP_CLASS}
-          >
-            <MorphHeight>
-              <div ref={bodyRef} className="p-1">
-                <CheckoutChoices
-                  checkout={checkout}
-                  branches={branches}
-                  branch={branch}
-                  onBranchChange={onBranchChange}
-                  onPicked={() => setOpen(false)}
-                />
-              </div>
-            </MorphHeight>
-            <div className="px-1 pb-1">
-              <SegmentedControl
-                label="Checkout"
-                className="[--segment-radius:0.25rem]"
-                value={mode}
-                options={SEGMENTS}
-                onValueChange={(next) => {
-                  settleMorphedContent(bodyRef.current);
-                  checkout.setMode(next);
-                }}
-              />
-            </div>
-          </Popover.Popup>
-        </Popover.Positioner>
-      </Popover.Portal>
-    </Popover.Root>
+    <LocationSwitcher
+      label="Checkout and branch"
+      triggerLabel={`Checkout: ${summary.description}`}
+      trigger={
+        <LocationPill
+          icon={local ? MonitorIcon : FolderIcon}
+          label={summary.label}
+          {...(summary.prefix === undefined ? {} : { prefix: summary.prefix })}
+        />
+      }
+      currentTab={local ? "local" : "worktree"}
+      worktreeCount={checkout.loadingWorktrees ? null : checkout.worktrees.length}
+      createBlockedReason={null}
+      onOpen={() => {
+        checkout.reloadWorktrees();
+        if (settings !== null) return;
+        void getPlatformApi()
+          .then((api) => api.getWorktreeSettings())
+          .then(setSettings, () => undefined);
+      }}
+      renderList={(view) =>
+        view.tab === "local" ? (
+          <LocalChoices {...listProps} view={view} />
+        ) : (
+          <WorktreeChoices {...listProps} view={view} />
+        )
+      }
+      renderForm={(seed, actions) => (
+        <NewWorktreeForm
+          seed={seed}
+          branches={branches}
+          defaultBase={branch}
+          defaultStartFromOrigin={settings?.startFromOrigin ?? true}
+          uncommittedCount={0}
+          namePlaceholder="Named after the thread"
+          pathPreview={(name) =>
+            settings === null || projectPath === null
+              ? null
+              : worktreePathPreview({ root: settings.worktreeRoot, projectPath, name })
+          }
+          submitLabel="Create worktree"
+          busy={false}
+          onCancel={actions.cancel}
+          onSubmit={(request) => {
+            onBranchChange(request.base);
+            checkout.choose({
+              kind: "new-worktree",
+              name: request.name === "" ? null : request.name,
+              startFromOrigin: request.startFromOrigin,
+            });
+            actions.close();
+          }}
+        />
+      )}
+    />
   );
 }

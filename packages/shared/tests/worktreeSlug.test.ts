@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { sanitizeSlug } from "../../src/services/worktree/gitWorktree.ts";
+import { sanitizeSlug } from "../src/worktreeSlug.ts";
 
 describe("sanitizeSlug", () => {
   it("cuts long titles at a word boundary instead of mid-word", () => {
