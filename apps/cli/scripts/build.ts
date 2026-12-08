@@ -25,7 +25,7 @@ await withPrivateTempDir("scuttle-cli-web-", async (webDist) => {
   const sums: string[] = [];
 
   for (const target of TARGETS) {
-    const name = target === "windows-x64" ? `scuttle-${target}.exe` : `scuttle-${target}`;
+    const name = target === "windows-x64" ? `scuttle-cli-${target}.exe` : `scuttle-${target}`;
     const outfile = join(dist, name);
 
     await compileCli({ outfile, webDist, target: `bun-${target}` });

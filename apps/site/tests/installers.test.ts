@@ -18,7 +18,7 @@ const RELEASE_ASSETS = [
   "latest.json",
   "scuttle-darwin-arm64",
   "scuttle-linux-x64",
-  "scuttle-windows-x64.exe",
+  "scuttle-cli-windows-x64.exe",
   "SHA256SUMS",
   "win-x64-Scuttle-Setup.zip",
 ] as const;

@@ -43,6 +43,11 @@ describe("tauri config", () => {
     expect(String(field(config, "plugins", "updater", "pubkey")).length).toBeGreaterThan(100);
   });
 
+  it("embeds the Scuttle icon in the NSIS installer", async () => {
+    expect(field(config, "bundle", "windows", "nsis", "installerIcon")).toBe("icons/icon.ico");
+    expect(await read("../src-tauri/icons/icon.ico").exists()).toBe(true);
+  });
+
   it("keeps the boot screen under 3 KB", () => {
     expect(new TextEncoder().encode(bootHtml).byteLength).toBeLessThan(3 * 1024);
   });
