@@ -1,4 +1,8 @@
 import { describe, expect, it } from "bun:test";
+import * as NodeFS from "node:fs";
+import * as NodeOS from "node:os";
+import * as NodePath from "node:path";
+import { cleanClaudeConfig } from "../../../../scripts/bench/hardCodingBenchArms.ts";
 import { parseBenchArgs } from "../../../../scripts/bench/hardCodingBenchConfig.ts";
 import {
   fileGrade,
@@ -8,6 +12,7 @@ import {
   hiddenGrade,
   interleavedSchedule,
   isClaudeOnlyStack,
+  isSubagentActivity,
   modelFamily,
   parseHardTaskResult,
   parseJunit,
@@ -190,6 +195,55 @@ describe("telemetry", () => {
     expect(skillFromActivity("Ran Skill", "go")).toBe("go");
     expect(skillFromActivity("Read codehygiene/SKILL.md", undefined)).toBe("codehygiene");
     expect(skillFromActivity("Read src/index.ts", undefined)).toBeNull();
+  });
+
+  it("finds skills a lead reads through the shell, as Scuttle's SCUTTLE_SKILLS_DIR suggests", () => {
+    expect(
+      skillFromToolUse("Bash", { command: "cat $SCUTTLE_SKILLS_DIR/skills/tdd/SKILL.md" }),
+    ).toBe("tdd");
+    expect(
+      skillFromToolUse("Bash", { command: "ls $SCUTTLE_SKILLS_DIR/skills/*/SKILL.md" }),
+    ).toBeNull();
+    expect(
+      skillFromActivity("Ran a script", "sed -n 1,80p /opt/astack/skills/deslop/SKILL.md"),
+    ).toBe("deslop");
+    expect(skillFromActivity("Ran a script", "bun test")).toBeNull();
+  });
+
+  it("counts native Agent and Task calls in Scuttle activities as subagents", () => {
+    expect(isSubagentActivity("Ran Agent")).toBe(true);
+    expect(isSubagentActivity("Ran Task")).toBe(true);
+    expect(isSubagentActivity("Ran delegate task")).toBe(false);
+    expect(isSubagentActivity("Ran a script")).toBe(false);
+  });
+});
+
+describe("clean Claude config", () => {
+  it("holds only a symlink to the host login, so no personal CLAUDE.md or skills load", () => {
+    const realHome = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "bench-home-"));
+    const root = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "bench-run-"));
+    try {
+      NodeFS.mkdirSync(NodePath.join(realHome, ".claude", "skills", "tdd"), { recursive: true });
+      NodeFS.writeFileSync(NodePath.join(realHome, ".claude", "CLAUDE.md"), "personal");
+      NodeFS.writeFileSync(NodePath.join(realHome, ".claude", ".credentials.json"), "{}");
+      const dir = cleanClaudeConfig(root, realHome);
+      expect(NodeFS.readdirSync(dir)).toEqual([".credentials.json"]);
+      expect(NodeFS.readlinkSync(NodePath.join(dir, ".credentials.json"))).toBe(
+        NodePath.join(realHome, ".claude", ".credentials.json"),
+      );
+    } finally {
+      NodeFS.rmSync(realHome, { recursive: true, force: true });
+      NodeFS.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("fails with a login hint when the host has no Claude credentials", () => {
+    const realHome = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "bench-home-"));
+    try {
+      expect(() => cleanClaudeConfig(realHome, realHome)).toThrow(/claude \/login/);
+    } finally {
+      NodeFS.rmSync(realHome, { recursive: true, force: true });
+    }
   });
 });
 

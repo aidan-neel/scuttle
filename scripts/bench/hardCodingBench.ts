@@ -14,7 +14,13 @@ import * as NodePath from "node:path";
 import { parseArgs } from "node:util";
 import { REPO_ROOT } from "../e2e/harness.ts";
 import { killProcessesIn } from "./codingBenchCorpus.ts";
-import { type ArmInput, type ArmRun, runRawOpus, runScuttleStack } from "./hardCodingBenchArms.ts";
+import {
+  type ArmInput,
+  type ArmRun,
+  cleanClaudeConfig,
+  runRawOpus,
+  runScuttleStack,
+} from "./hardCodingBenchArms.ts";
 import { GRADING_TZ, gradeSource, renderSandbox, validateTask } from "./hardCodingBenchCorpus.ts";
 import { parseBenchArgs } from "./hardCodingBenchConfig.ts";
 import {
@@ -75,10 +81,10 @@ const gitHead = () =>
 const meta = (): Record<string, string> => ({
   Run: config.run,
   Generated: new Date().toISOString(),
-  "raw-opus": `claude -p --model ${LEAD_MODEL} --permission-mode bypassPermissions, fresh session per task`,
+  "raw-opus": `claude -p --model ${LEAD_MODEL} --permission-mode bypassPermissions --strict-mcp-config, fresh session and clean config dir (login only) per task`,
   "scuttle-stack": `Bot Lead on ${LEAD_MODEL}; tiers ${Object.entries(SCUTTLE_MODEL_TIERS)
     .map(([tier, s]) => `${tier}=${s.model}`)
-    .join(", ")}; astack skills on; full-access`,
+    .join(", ")}; Scuttle skills on; full-access; clean Claude config dir (login only) per task`,
   Scuttle: `${gitHead()} (${REPO_ROOT})`,
   Schedule: `one run at a time; arms alternate first position per task and flip per repeat; ${config.repeats} repeat(s)`,
   "Per-task timeout": `${config.timeoutMs / 1000}s`,
@@ -128,6 +134,7 @@ const runOne = async (
   log(`${run.task} r${run.repeat} [${run.position}/2] ${run.arm} in ${sandbox.workdir}`);
   const outcome = await ARM_RUNNERS[run.arm]({
     workdir: sandbox.workdir,
+    claudeConfigDir: cleanClaudeConfig(NodePath.join(scratch, runKey(run))),
     prompt: sandbox.prompt,
     timeoutMs: config.timeoutMs,
     capture,
@@ -146,6 +153,7 @@ const runOne = async (
     cwd: sandbox.workdir,
   });
   NodeFS.writeFileSync(`${checkpointOf(run)}.patch`, patch.stdout);
+  NodeFS.writeFileSync(`${checkpointOf(run)}.trace.txt`, `${outcome.trace.join("\n")}\n`);
   const t = outcome.telemetry;
   const result: HardTaskResult = {
     ...run,

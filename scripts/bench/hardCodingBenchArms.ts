@@ -1,3 +1,6 @@
+import * as NodeFS from "node:fs";
+import * as NodeOS from "node:os";
+import * as NodePath from "node:path";
 import {
   createProject,
   getThreadDetail,
@@ -10,6 +13,7 @@ import { asRecord, getString, isRecord, type JsonRecord, records } from "../e2e/
 import type { AnthropicCapture, CapturedRequest } from "./harnessCompareCapture.ts";
 import {
   type HardTelemetry,
+  isSubagentActivity,
   LEAD_MODEL,
   SCUTTLE_MODEL_STACK,
   SCUTTLE_MODEL_TIERS,
@@ -23,6 +27,8 @@ import { OVERFLOW_PATTERN, spawnJsonl, TOOL_ACTIVITY_KINDS } from "./harnessComp
 
 export interface ArmInput {
   readonly workdir: string;
+  /** A fresh Claude config dir holding only the host's login, from `cleanClaudeConfig`. */
+  readonly claudeConfigDir: string;
   readonly prompt: string;
   readonly timeoutMs: number;
   readonly capture: AnthropicCapture;
@@ -32,7 +38,34 @@ export interface ArmInput {
 export interface ArmRun {
   readonly telemetry: HardTelemetry;
   readonly reply: string;
+  /** One line per tool call, for auditing subagent and skill detection after a run. */
+  readonly trace: ReadonlyArray<string>;
 }
+
+const traceLine = (who: string, name: string, detail: unknown) =>
+  `${who} ${name} ${(typeof detail === "string" ? detail : JSON.stringify(detail ?? "")).slice(0, 200)}`;
+
+/**
+ * A Claude config dir with the host's OAuth login and nothing else: no personal CLAUDE.md, skills,
+ * agents, plugins, hooks or memory. The credentials file is a symlink so a token refresh in either
+ * place stays visible to the other.
+ */
+export const cleanClaudeConfig = (root: string, realHome = NodeOS.homedir()): string => {
+  const dir = NodePath.join(root, "claude-config");
+  const credentials = NodePath.join(realHome, ".claude", ".credentials.json");
+  if (!NodeFS.existsSync(credentials))
+    throw new Error(`No Claude login at ${credentials}; run \`claude /login\` first.`);
+  NodeFS.mkdirSync(dir, { recursive: true });
+  NodeFS.symlinkSync(credentials, NodePath.join(dir, ".credentials.json"));
+  return dir;
+};
+
+/** Env both arms share: the clean config dir and no claude.ai cloud connectors. */
+const isolatedClaudeEnv = (input: ArmInput) => ({
+  CLAUDE_CONFIG_DIR: input.claudeConfigDir,
+  ENABLE_CLAUDEAI_MCP_SERVERS: "false",
+  ANTHROPIC_BASE_URL: input.capture.url,
+});
 
 type Observed = Omit<HardTelemetry, "apiCalls" | "unmeteredRequests" | "byModel" | "total">;
 
@@ -54,6 +87,7 @@ export const runRawOpus = async (input: ArmInput): Promise<ArmRun> => {
   const toolIds = new Set<string>();
   const subagentIds = new Set<string>();
   const skills: string[] = [];
+  const trace: string[] = [];
   const cmd = [
     "claude",
     "-p",
@@ -65,10 +99,11 @@ export const runRawOpus = async (input: ArmInput): Promise<ArmRun> => {
     "--permission-mode",
     "bypassPermissions",
     "--allow-dangerously-skip-permissions",
+    "--strict-mcp-config",
     "--",
     input.prompt,
   ];
-  const env = { ...process.env, ANTHROPIC_BASE_URL: input.capture.url };
+  const env = { ...process.env, ...isolatedClaudeEnv(input) };
   await input.capture.settled();
   const from = input.capture.requests.length;
   const started = performance.now();
@@ -86,6 +121,7 @@ export const runRawOpus = async (input: ArmInput): Promise<ArmRun> => {
         const id = String(block.id);
         const name = String(block.name);
         toolIds.add(id);
+        trace.push(traceLine(event.parent_tool_use_id ? "sub" : "lead", name, block.input));
         if (SUBAGENT_TOOLS.has(name)) subagentIds.add(id);
         const skill = skillFromToolUse(name, block.input);
         if (skill !== null) skills.push(skill);
@@ -110,7 +146,7 @@ export const runRawOpus = async (input: ArmInput): Promise<ArmRun> => {
     contextOverflows: overflows + (error !== null && OVERFLOW_PATTERN.test(error) ? 1 : 0),
     reportedCostUsd: typeof result.total_cost_usd === "number" ? result.total_cost_usd : null,
   });
-  return { telemetry, reply };
+  return { telemetry, reply, trace };
 };
 
 const ACTIVE_DELEGATIONS = new Set(["queued", "running", "waiting_parent"]);
@@ -171,6 +207,7 @@ const threadActivityStats = (details: ReadonlyArray<JsonRecord>) => {
   const errors = turns.map((turn) => (typeof turn.error === "string" ? turn.error : ""));
   return {
     toolCalls: activities.filter((a) => TOOL_ACTIVITY_KINDS.has(String(a.kind))).length,
+    nativeSubagents: activities.filter((a) => isSubagentActivity(String(a.label))).length,
     skillsUsed: activities.flatMap((a) => {
       const skill = skillFromActivity(
         String(a.label),
@@ -184,6 +221,13 @@ const threadActivityStats = (details: ReadonlyArray<JsonRecord>) => {
     reportedCostUsd: turns.reduce(
       (sum, turn) => sum + (typeof turn.costUsd === "number" ? turn.costUsd : 0),
       0,
+    ),
+    trace: details.flatMap((detail, index) =>
+      turnsOf(detail)
+        .flatMap((turn) => records(turn.activities ?? [], "turn.activities"))
+        .map((a) =>
+          traceLine(index === 0 ? "lead" : `child${index}`, `${a.kind}: ${a.label}`, a.detail),
+        ),
     ),
   };
 };
@@ -200,7 +244,7 @@ export const runScuttleStack = async (input: ArmInput): Promise<ArmRun> => {
     startupProbes: true,
     keepTemp: false,
     log: () => {},
-    env: { ANTHROPIC_BASE_URL: input.capture.url },
+    env: isolatedClaudeEnv(input),
   });
   try {
     await waitForProvider(h, "claude", input.log);
@@ -246,16 +290,16 @@ export const runScuttleStack = async (input: ArmInput): Promise<ArmRun> => {
     const lastTurn = turnsOf(details[0]!).at(-1) ?? {};
     const error = typeof lastTurn.error === "string" ? lastTurn.error : null;
     await input.capture.settled();
-    const stats = threadActivityStats(details);
+    const { trace, nativeSubagents, ...stats } = threadActivityStats(details);
     const telemetry = telemetryOf(input.capture.requests.slice(from), {
       ...stats,
       wallClockMs,
       timedOut: !settled,
       exitError: settled ? error : `timed out after ${wallClockMs}ms`,
-      subagents: final.delegations.length,
+      subagents: final.delegations.length + nativeSubagents,
     });
     const reply = typeof lastTurn.assistantMessage === "string" ? lastTurn.assistantMessage : "";
-    return { telemetry, reply };
+    return { telemetry, reply, trace };
   } finally {
     await h.stop();
   }

@@ -229,21 +229,32 @@ export const usageByModel = (
 export const totalUsage = (byModel: UsageByModel): ModelUsage =>
   MODEL_FAMILIES.reduce((acc, family) => addUsage(acc, byModel[family]), EMPTY_USAGE);
 
-/** Skill names from Claude tool calls: the Skill tool, or a read of a vendored SKILL.md. */
+const SKILL_PATH = /skills\/([a-z0-9][\w-]*)\/SKILL\.md\b/i;
+
+/** A skill named in a path or shell command: a `skills/<name>/SKILL.md` read. */
+const skillInText = (text: string): string | null => SKILL_PATH.exec(text)?.[1] ?? null;
+
+/** Skill names from Claude tool calls: the Skill tool, or a read of a SKILL.md by file or shell. */
 export const skillFromToolUse = (name: string, input: unknown): string | null => {
   const args = isRecord(input) ? input : {};
   if (name === "Skill") return typeof args.skill === "string" ? args.skill : "unknown";
-  if (name !== "Read" || typeof args.file_path !== "string") return null;
-  return /skills\/([^/]+)\/SKILL\.md$/.exec(args.file_path)?.[1] ?? null;
+  if (name === "Read" && typeof args.file_path === "string") return skillInText(args.file_path);
+  if (name === "Bash" && typeof args.command === "string") return skillInText(args.command);
+  return null;
 };
 
 /** Skill names from Scuttle thread activities, whose labels come from `providers/toolLabel.ts`. */
 export const skillFromActivity = (label: string, detail: string | undefined): string | null => {
   if (label === "Ran Skill") return detail?.trim().split(/\s+/)[0] ?? "unknown";
-  return /^Read ([^/\s]+)\/SKILL\.md$/.exec(label)?.[1] ?? null;
+  const read = /^Read ([^/\s]+)\/SKILL\.md$/.exec(label)?.[1];
+  return read ?? (detail === undefined ? null : skillInText(detail));
 };
 
-export const SUBAGENT_TOOLS = new Set(["Task", "Agent"]);
+export const SUBAGENT_TOOLS: ReadonlySet<string> = new Set(["Task", "Agent"]);
+
+/** A native Claude subagent call in a Scuttle thread: `Ran Agent` or `Ran Task`. */
+export const isSubagentActivity = (label: string): boolean =>
+  label.startsWith("Ran ") && SUBAGENT_TOOLS.has(label.slice(4));
 
 export interface HardTelemetry {
   readonly wallClockMs: number;
