@@ -10,6 +10,7 @@ import { defaultServerConfig } from "../config.ts";
 import { errorMessage } from "./guards.ts";
 import { providerKeyEnv } from "./providerKeyStore.ts";
 import { materializeProviderRuntime, type ResolvedProviderRuntime } from "./shadowHomes.ts";
+import { withToolPath } from "./shellPath.ts";
 import type { ToolActivityPresentation } from "./toolLabel.ts";
 import type { HarnessAdapter, HarnessEvent } from "./types.ts";
 
@@ -30,7 +31,7 @@ export const buildProviderRuntime = (
   dataDir?: string,
 ): ResolvedProviderRuntime => {
   const resolvedDataDir = dataDir ?? process.env.SCUTTLE_DATA_DIR ?? defaultServerConfig().dataDir;
-  return materializeProviderRuntime({
+  const runtime = materializeProviderRuntime({
     instanceId: config.id,
     kind,
     dataDir: resolvedDataDir,
@@ -41,6 +42,8 @@ export const buildProviderRuntime = (
       authMethod: config.authMethod,
     }),
   });
+
+  return { ...runtime, env: withToolPath(runtime.env) };
 };
 
 export const startProbe = (

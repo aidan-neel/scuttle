@@ -3,6 +3,7 @@ import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 import type { EffortLevel, ProviderConfig, ProviderKind, ProviderModel } from "@scuttle/contracts";
 import { ProviderId } from "@scuttle/shared/ids";
+import { toolPath, type ToolPathOptions } from "./shellPath.ts";
 
 interface BuiltInProviderSpec {
   readonly id: ProviderId;
@@ -182,28 +183,29 @@ export const expandHome = (rawPath: string): string => {
   return trimmed;
 };
 
+const isExecutableFile = (path: string): boolean => {
+  try {
+    NodeFS.accessSync(path, NodeFS.constants.X_OK);
+
+    return NodeFS.statSync(path).isFile();
+  } catch {
+    return false;
+  }
+};
+
 export const resolveExecutable = (
   configuredBinary: string,
   defaultBinary: string,
+  options: ToolPathOptions & { readonly env?: Readonly<Record<string, string | undefined>> } = {},
 ): string | undefined => {
   const candidate = expandHome(configuredBinary) || defaultBinary;
   if (candidate.includes("/") || candidate.includes("\\")) {
-    return NodeFS.existsSync(candidate) ? candidate : undefined;
+    return isExecutableFile(candidate) ? candidate : undefined;
   }
-  const resolved = Bun.which(candidate);
-  if (resolved) return resolved;
 
-  const extraDirs = [
-    NodePath.join(NodeOS.homedir(), ".local", "bin"),
-    NodePath.join(NodeOS.homedir(), ".opencode", "bin"),
-    NodePath.join(NodeOS.homedir(), ".bun", "bin"),
-    "/usr/local/bin",
-  ];
-  for (const dir of extraDirs) {
-    const full = NodePath.join(dir, candidate);
-    if (NodeFS.existsSync(full)) return full;
-  }
-  return undefined;
+  const searchPath = toolPath(options.env ?? process.env, options);
+
+  return Bun.which(candidate, { PATH: searchPath }) ?? undefined;
 };
 
 export const tokenizeLaunchArgs = (raw: string): ReadonlyArray<string> => {

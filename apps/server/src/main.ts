@@ -1,5 +1,6 @@
 import * as Effect from "effect/Effect";
 import { defaultServerConfig } from "./config.ts";
+import { hydrateShellPath } from "./providers/shellPath.ts";
 import { startScuttleServer } from "./server.ts";
 import { defaultAstackModelsPath } from "./services/astackModelsFallback.ts";
 
@@ -22,6 +23,7 @@ const startWithFallback = async () => {
   }
 };
 
+await hydrateShellPath();
 const handle = await startWithFallback();
 process.stdout.write(
   `SCUTTLE_SERVER_READY ${JSON.stringify({ host: handle.host, port: handle.port, url: handle.url })}\n`,

@@ -1,3 +1,4 @@
+import { withToolPath } from "@scuttle/server/shellPath";
 import { omitUndefined } from "@scuttle/shared/object";
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
@@ -308,7 +309,7 @@ export const buildLocalServerEnv = (options: {
   readonly webDistDir?: string;
   readonly skillsRoot?: string;
 }): Record<string, string | undefined> => ({
-  ...(options.baseEnv ?? process.env),
+  ...withToolPath(options.baseEnv ?? process.env),
   SCUTTLE_HOST: "127.0.0.1",
   SCUTTLE_PORT: String(options.preferredPort),
   SCUTTLE_PORT_FALLBACK: "1",

@@ -2,6 +2,7 @@ import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 import type { ExternalMcpServer } from "@scuttle/contracts";
+import { runCliProbe } from "./adapterSupport.ts";
 import type { ResolvedProviderRuntime } from "./shadowHomes.ts";
 import {
   filterImageAttachments,
@@ -92,17 +93,41 @@ export const buildClaudeUserContent = (
   ];
 };
 
-export const hasClaudeAuthHints = (runtime: ResolvedProviderRuntime): boolean => {
+const CLAUDE_KEYCHAIN_SERVICE = "Claude Code-credentials";
+
+// Without `-w` or `-g` this only tests that the item exists, so it never reads the token or prompts.
+const hasKeychainItem = async (service: string, env: Record<string, string>) => {
+  const args = ["find-generic-password", "-s", service];
+  const result = await runCliProbe("/usr/bin/security", args, env, 2_000);
+
+  return result.ok;
+};
+
+export const hasClaudeAuthHints = async (
+  runtime: ResolvedProviderRuntime,
+  deps: {
+    readonly platform?: NodeJS.Platform;
+    readonly userHome?: string;
+    readonly hasKeychainItem?: typeof hasKeychainItem;
+  } = {},
+): Promise<boolean> => {
   if (runtime.env.ANTHROPIC_API_KEY || runtime.env.ANTHROPIC_AUTH_TOKEN) return true;
+
   const configuredDir = runtime.env.CLAUDE_CONFIG_DIR?.trim();
+  const userHome = deps.userHome ?? NodeOS.homedir();
   const candidates = configuredDir
     ? [
         NodePath.join(configuredDir, ".credentials.json"),
         NodePath.join(configuredDir, ".claude.json"),
       ]
     : [
-        NodePath.join(NodeOS.homedir(), ".claude", ".credentials.json"),
-        NodePath.join(NodeOS.homedir(), ".claude.json"),
+        NodePath.join(userHome, ".claude", ".credentials.json"),
+        NodePath.join(userHome, ".claude.json"),
       ];
-  return candidates.some((file) => NodeFS.existsSync(file));
+  if (candidates.some((file) => NodeFS.existsSync(file))) return true;
+
+  // The Keychain item belongs to the default config folder, so it says nothing about another one.
+  if (configuredDir || (deps.platform ?? process.platform) !== "darwin") return false;
+
+  return (deps.hasKeychainItem ?? hasKeychainItem)(CLAUDE_KEYCHAIN_SERVICE, runtime.env);
 };
