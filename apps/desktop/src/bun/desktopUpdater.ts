@@ -1,8 +1,24 @@
 import type { DesktopUpdateState } from "@scuttle/contracts";
 import type { UpdateStatusEntry } from "electrobun/bun";
+import type { DirectCheck, DirectUpdater } from "./directUpdater.ts";
 
-const DEFAULT_DESKTOP_UPDATE_REPO = "aidan-neel/scuttle";
-const SEMVER_RE = /^v?(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$/u;
+const BUSY_STATUSES: ReadonlySet<DesktopUpdateState["status"]> = new Set([
+  "checking",
+  "downloading",
+  "ready",
+  "applying",
+]);
+const NATIVE_DOWNLOAD_STATUSES: ReadonlySet<string> = new Set([
+  "download-starting",
+  "downloading",
+  "downloading-patch",
+  "applying-patch",
+  "downloading-full-bundle",
+  "download-progress",
+  "decompressing",
+]);
+const DEFAULT_INITIAL_CHECK_DELAY_MS = 4_000;
+const DEFAULT_CHECK_INTERVAL_MS = 6 * 60 * 60 * 1_000;
 
 interface NativeLocalUpdateInfo {
   readonly version: string;
@@ -31,9 +47,15 @@ export interface NativeElectrobunUpdater {
 
 export interface DesktopUpdaterController {
   readonly getState: () => DesktopUpdateState;
-  readonly checkForUpdate: () => Promise<DesktopUpdateState>;
+  readonly checkForUpdate: (options?: {
+    readonly background?: boolean;
+  }) => Promise<DesktopUpdateState>;
   readonly downloadUpdate: () => Promise<DesktopUpdateState>;
   readonly applyUpdate: () => Promise<void>;
+  readonly startBackgroundChecks: (timing?: {
+    readonly initialDelayMs?: number;
+    readonly intervalMs?: number;
+  }) => void;
   readonly subscribe: (listener: (state: DesktopUpdateState) => void) => () => void;
   readonly dispose: () => void;
 }
@@ -41,321 +63,275 @@ export interface DesktopUpdaterController {
 interface DesktopUpdaterOptions {
   readonly appVersion: string;
   readonly channel: string;
-  readonly repo?: string;
+  readonly direct: DirectUpdater;
   readonly nativeUpdater?: NativeElectrobunUpdater;
-  readonly fetchFn?: typeof fetch;
   readonly runApply?: (apply: () => Promise<void>) => Promise<void>;
 }
 
-const compareVersion = (left: string, right: string): number | null => {
-  const a = SEMVER_RE.exec(left.trim());
-  const b = SEMVER_RE.exec(right.trim());
-  if (!a || !b) return null;
-  for (const idx of [1, 2, 3] as const) {
-    const an = Number(a[idx]);
-    const bn = Number(b[idx]);
-    if (an !== bn) return an < bn ? -1 : 1;
+const errorMessage = (error: unknown): string =>
+  error instanceof Error ? error.message : String(error);
+
+const nativeProgress = (entry: UpdateStatusEntry): number | undefined => {
+  const details = entry.details;
+  if (typeof details?.progress === "number") return details.progress;
+  const { bytesDownloaded, totalBytes } = details ?? {};
+  if (typeof bytesDownloaded !== "number" || typeof totalBytes !== "number" || totalBytes <= 0) {
+    return undefined;
   }
-  const ap = a[4] ?? "";
-  const bp = b[4] ?? "";
-  if (ap === bp) return 0;
-  if (ap === "") return 1;
-  if (bp === "") return -1;
-  return ap < bp ? -1 : 1;
+
+  return (bytesDownloaded / totalBytes) * 100;
 };
 
-const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null;
+const withoutProgress = ({
+  progress: _progress,
+  ...rest
+}: DesktopUpdateState): DesktopUpdateState => rest;
 
-const fetchGithubDesktopRelease = async (
-  repo: string,
-  fetchFn: typeof fetch,
-): Promise<{
-  readonly version: string;
-  readonly releaseUrl: string;
-  readonly releaseNotes?: string;
-} | null> => {
-  const cleanRepo = repo.trim().replace(/^\/+|\/+$/gu, "");
-  if (!/^[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+$/u.test(cleanRepo)) return null;
-  try {
-    const res = await fetchFn(`https://api.github.com/repos/${cleanRepo}/releases/latest`, {
-      signal: AbortSignal.timeout(8_000),
-      headers: {
-        Accept: "application/vnd.github+json",
-        "User-Agent": "scuttle-desktop-updater",
-      },
-    });
-    if (!res.ok) return null;
-    const data: unknown = await res.json();
-    if (!isRecord(data)) return null;
-    const tag = typeof data["tag_name"] === "string" ? data["tag_name"].trim() : "";
-    const url = typeof data["html_url"] === "string" ? data["html_url"].trim() : "";
-    if (!tag || !url) return null;
-    const body = typeof data["body"] === "string" ? data["body"].trim() : "";
-    return {
-      version: tag.replace(/^v/u, ""),
-      releaseUrl: url,
-      ...(body.length > 0 ? { releaseNotes: body.slice(0, 1200) } : {}),
-    };
-  } catch {
-    return null;
-  }
-};
+const clampPercent = (value: number): number => Math.max(0, Math.min(100, Math.round(value)));
 
 export const createDesktopUpdater = (options: DesktopUpdaterOptions): DesktopUpdaterController => {
-  const repo =
-    options.repo ?? process.env.SCUTTLE_UPDATE_REPO?.trim() ?? DEFAULT_DESKTOP_UPDATE_REPO;
-  const fetchFn = options.fetchFn ?? fetch;
+  const { appVersion, channel, direct, nativeUpdater } = options;
   const listeners = new Set<(state: DesktopUpdateState) => void>();
-
+  const timers: Array<ReturnType<typeof setTimeout>> = [];
   let state: DesktopUpdateState = {
     status: "idle",
-    currentVersion: options.appVersion,
-    channel: options.channel,
+    currentVersion: appVersion,
+    channel,
     canAutoUpdate: false,
   };
-
-  let nativeBaseUrlChecked = false;
-  let hasNativeFeed = false;
+  let source: "native" | "direct" = "direct";
+  let nativeFeed: Promise<boolean> | null = null;
+  let nativeDownloading = false;
+  let checking: Promise<DesktopUpdateState> | null = null;
 
   const setState = (next: DesktopUpdateState): DesktopUpdateState => {
     state = next;
-    for (const listener of listeners) {
-      try {
-        listener(state);
-      } catch {
-        // Ignore listener errors.
-      }
-    }
+    for (const listener of listeners) listener(state);
+
     return state;
   };
 
-  const resolveNativeFeed = async (): Promise<boolean> => {
-    if (!options.nativeUpdater) return false;
-    if (nativeBaseUrlChecked) return hasNativeFeed;
-    nativeBaseUrlChecked = true;
-    try {
-      const local = await options.nativeUpdater.getLocalInfo();
-      hasNativeFeed = typeof local.baseUrl === "string" && local.baseUrl.trim().length > 0;
-    } catch {
-      hasNativeFeed = false;
-    }
-    return hasNativeFeed;
+  const handleNativeStatus = (entry: UpdateStatusEntry): void => {
+    if (!nativeDownloading || !NATIVE_DOWNLOAD_STATUSES.has(entry.status)) return;
+
+    const progress = nativeProgress(entry);
+    setState({
+      ...state,
+      status: "downloading",
+      ...(progress === undefined ? {} : { progress: clampPercent(progress) }),
+      message: "Downloading update…",
+    });
   };
 
-  const handleNativeStatus = (entry: UpdateStatusEntry): void => {
-    const details = entry.details;
-    const progress =
-      typeof details?.progress === "number"
-        ? Math.max(0, Math.min(100, Math.round(details.progress)))
-        : typeof details?.bytesDownloaded === "number" &&
-            typeof details?.totalBytes === "number" &&
-            details.totalBytes > 0
-          ? Math.max(
-              0,
-              Math.min(100, Math.round((details.bytesDownloaded / details.totalBytes) * 100)),
-            )
-          : state.progress;
+  const resolveNativeFeed = (): Promise<boolean> => {
+    nativeFeed ??= (async () => {
+      if (nativeUpdater === undefined) return false;
+      try {
+        const local = await nativeUpdater.getLocalInfo();
+        if (local.baseUrl.trim().length === 0) return false;
+        nativeUpdater.onStatusChange(handleNativeStatus);
+        return true;
+      } catch {
+        return false;
+      }
+    })();
 
-    switch (entry.status) {
-      case "checking":
-        setState({
-          ...state,
-          status: "checking",
-          message: entry.message || "Checking for updates…",
-        });
-        break;
-      case "downloading":
-      case "download-starting":
-      case "downloading-patch":
-      case "applying-patch":
-      case "downloading-full-bundle":
-      case "download-progress":
-      case "decompressing":
-        setState({
-          ...state,
-          status: "downloading",
-          ...(progress !== undefined ? { progress } : {}),
-          message: entry.message || "Downloading update…",
-        });
-        break;
-      case "download-complete":
-        setState({
+    return nativeFeed;
+  };
+
+  const base = (checkedAt: string) => ({ currentVersion: appVersion, channel, checkedAt });
+
+  const checkNative = async (checkedAt: string): Promise<DesktopUpdateState | null> => {
+    if (nativeUpdater === undefined || !(await resolveNativeFeed())) return null;
+
+    const info = await nativeUpdater.checkForUpdate().catch(() => null);
+    if (info === null || info.error) return null;
+
+    source = "native";
+    const latestVersion = info.version || appVersion;
+    if (info.updateReady) {
+      return {
+        ...base(checkedAt),
+        status: "ready",
+        latestVersion,
+        canAutoUpdate: true,
+        progress: 100,
+        message: `Scuttle v${latestVersion} is ready to install.`,
+      };
+    }
+    if (info.updateAvailable) {
+      return {
+        ...base(checkedAt),
+        status: "available",
+        latestVersion,
+        canAutoUpdate: true,
+        message: `Scuttle v${latestVersion} is available.`,
+      };
+    }
+
+    return {
+      ...base(checkedAt),
+      status: "up-to-date",
+      latestVersion,
+      canAutoUpdate: true,
+      message: `You're on the latest version (v${appVersion}).`,
+    };
+  };
+
+  const directState = (result: DirectCheck, checkedAt: string): DesktopUpdateState => {
+    const message = !result.available
+      ? `You're on the latest version (v${appVersion}).`
+      : result.canAutoUpdate
+        ? `Scuttle v${result.version} is available.`
+        : `Scuttle v${result.version} is available. ${result.blocker ?? ""}`.trim();
+
+    return {
+      ...base(checkedAt),
+      status: result.available ? "available" : "up-to-date",
+      latestVersion: result.version,
+      canAutoUpdate: result.canAutoUpdate,
+      releaseUrl: result.releaseUrl,
+      ...(result.releaseNotes ? { releaseNotes: result.releaseNotes } : {}),
+      message,
+    };
+  };
+
+  const runCheck = async (background: boolean): Promise<DesktopUpdateState> => {
+    const checkedAt = new Date().toISOString();
+    const previous = state;
+    if (!background) setState({ ...state, status: "checking", message: "Checking for updates…" });
+
+    const native = await checkNative(checkedAt);
+    if (native !== null) return setState(native);
+
+    const result = await direct.check(appVersion).catch(() => null);
+    if (result !== null) {
+      source = "direct";
+      return setState(directState(result, checkedAt));
+    }
+    if (background) return setState(previous);
+
+    return setState({
+      ...base(checkedAt),
+      status: "error",
+      canAutoUpdate: false,
+      message: "Couldn't check for updates. Check your connection and try again.",
+    });
+  };
+
+  const checkForUpdate = (opts?: {
+    readonly background?: boolean;
+  }): Promise<DesktopUpdateState> => {
+    if (checking !== null) return checking;
+    if (BUSY_STATUSES.has(state.status)) return Promise.resolve(state);
+
+    checking = runCheck(opts?.background === true).finally(() => {
+      checking = null;
+    });
+
+    return checking;
+  };
+
+  const downloadNative = async (): Promise<boolean> => {
+    if (nativeUpdater === undefined) return false;
+
+    nativeDownloading = true;
+    try {
+      await nativeUpdater.downloadUpdate();
+      return true;
+    } catch {
+      return false;
+    } finally {
+      nativeDownloading = false;
+    }
+  };
+
+  const downloadDirect = async (): Promise<DesktopUpdateState> => {
+    try {
+      await direct.download((progress) => {
+        setState({ ...state, status: "downloading", progress, message: "Downloading update…" });
+      });
+    } catch (error) {
+      return setState({
+        ...withoutProgress(state),
+        status: "error",
+        message: `Couldn't download the update: ${errorMessage(error)}`,
+      });
+    }
+
+    return setState({
+      ...state,
+      status: "ready",
+      progress: 100,
+      message: "Update downloaded. Restart Scuttle to install it.",
+    });
+  };
+
+  const switchToDirect = async (): Promise<boolean> => {
+    const result = await direct.check(appVersion).catch(() => null);
+    if (result === null) return false;
+
+    source = "direct";
+    setState({ ...directState(result, new Date().toISOString()), status: state.status });
+
+    return result.available && result.canAutoUpdate;
+  };
+
+  const downloadUpdate = async (): Promise<DesktopUpdateState> => {
+    if (state.status === "ready" || state.status === "downloading") return state;
+
+    setState({ ...state, status: "downloading", progress: 0, message: "Downloading update…" });
+    if (source === "native") {
+      if (await downloadNative()) {
+        return setState({
           ...state,
           status: "ready",
           progress: 100,
-          message: "Update downloaded. Restart to apply.",
+          message: "Update downloaded. Restart Scuttle to install it.",
         });
-        break;
-      case "applying":
-      case "extracting":
-      case "replacing-app":
-      case "launching-new-version":
-        setState({ ...state, status: "applying", message: entry.message || "Applying update…" });
-        break;
-      case "error":
-        setState({
-          ...state,
-          status: "error",
-          message: details?.errorMessage ?? entry.message ?? "Desktop update failed.",
-        });
-        break;
-      default:
-        break;
-    }
-  };
-
-  if (options.nativeUpdater) {
-    try {
-      options.nativeUpdater.onStatusChange(handleNativeStatus);
-    } catch {
-      // Ignore native listener registration failures in dev mode.
-    }
-  }
-
-  const checkForUpdate = async (): Promise<DesktopUpdateState> => {
-    const checkedAt = new Date().toISOString();
-    setState({ ...state, status: "checking", message: "Checking for desktop updates…" });
-
-    const useNative = await resolveNativeFeed();
-    if (useNative && options.nativeUpdater) {
-      try {
-        const info = await options.nativeUpdater.checkForUpdate();
-        if (info.error) {
-          return setState({
-            status: "error",
-            currentVersion: options.appVersion,
-            channel: options.channel,
-            canAutoUpdate: true,
-            message: info.error,
-            checkedAt,
-          });
-        }
-        if (info.updateReady) {
-          return setState({
-            status: "ready",
-            currentVersion: options.appVersion,
-            ...(info.version ? { latestVersion: info.version } : {}),
-            channel: options.channel,
-            canAutoUpdate: true,
-            progress: 100,
-            message: `Scuttle v${info.version || "latest"} is ready to install.`,
-            checkedAt,
-          });
-        }
-        if (info.updateAvailable) {
-          return setState({
-            status: "available",
-            currentVersion: options.appVersion,
-            ...(info.version ? { latestVersion: info.version } : {}),
-            channel: options.channel,
-            canAutoUpdate: true,
-            message: `Scuttle v${info.version || "latest"} is available.`,
-            checkedAt,
-          });
-        }
+      }
+      if (!(await switchToDirect())) {
         return setState({
-          status: "up-to-date",
-          currentVersion: options.appVersion,
-          latestVersion: info.version || options.appVersion,
-          channel: options.channel,
-          canAutoUpdate: true,
-          message: "Desktop app is up to date.",
-          checkedAt,
-        });
-      } catch (err) {
-        return setState({
+          ...withoutProgress(state),
           status: "error",
-          currentVersion: options.appVersion,
-          channel: options.channel,
-          canAutoUpdate: true,
-          message: err instanceof Error ? err.message : String(err),
-          checkedAt,
+          message: "Couldn't download the update. Check your connection and try again.",
         });
       }
     }
 
-    const release = await fetchGithubDesktopRelease(repo, fetchFn);
-    if (release === null) {
-      return setState({
-        status: "up-to-date",
-        currentVersion: options.appVersion,
-        channel: options.channel,
-        canAutoUpdate: false,
-        message:
-          options.channel === "dev"
-            ? "Local dev build — no published release feed configured."
-            : "No published desktop release found.",
-        checkedAt,
-      });
-    }
-
-    const cmp = compareVersion(options.appVersion, release.version);
-    const available = cmp !== null && cmp < 0;
-    return setState({
-      status: available ? "available" : "up-to-date",
-      currentVersion: options.appVersion,
-      latestVersion: release.version,
-      channel: options.channel,
-      canAutoUpdate: false,
-      releaseUrl: release.releaseUrl,
-      ...(release.releaseNotes ? { releaseNotes: release.releaseNotes } : {}),
-      message: available
-        ? `Scuttle v${release.version} is available on GitHub Releases.`
-        : `Running latest version (${options.appVersion}).`,
-      checkedAt,
-    });
-  };
-
-  const downloadUpdate = async (): Promise<DesktopUpdateState> => {
-    const useNative = await resolveNativeFeed();
-    if (!useNative || !options.nativeUpdater) {
-      return setState({
-        ...state,
-        status: state.status === "available" ? "available" : "unsupported",
-        canAutoUpdate: false,
-        message:
-          "Direct auto-download is available on release builds. Download from GitHub Releases.",
-      });
-    }
-    setState({ ...state, status: "downloading", progress: 0, message: "Downloading update…" });
-    try {
-      await options.nativeUpdater.downloadUpdate();
-      return setState({
-        ...state,
-        status: "ready",
-        progress: 100,
-        canAutoUpdate: true,
-        message: "Update downloaded. Restart Scuttle to apply.",
-        checkedAt: new Date().toISOString(),
-      });
-    } catch (err) {
-      return setState({
-        ...state,
-        status: "error",
-        message: err instanceof Error ? err.message : String(err),
-        checkedAt: new Date().toISOString(),
-      });
-    }
+    return downloadDirect();
   };
 
   const applyUpdate = async (): Promise<void> => {
-    const useNative = await resolveNativeFeed();
-    if (!useNative || !options.nativeUpdater) {
-      throw new Error("Desktop auto-apply is only available when an update package is prepared.");
-    }
-    const nativeUpdater = options.nativeUpdater;
-    const apply = () => nativeUpdater.applyUpdate();
-    setState({ ...state, status: "applying", message: "Restarting to apply update…" });
+    if (state.status !== "ready") throw new Error("No update is downloaded yet.");
+
+    const applySource = source;
+    const apply =
+      applySource === "native" && nativeUpdater !== undefined
+        ? () => nativeUpdater.applyUpdate()
+        : () => direct.apply();
+    setState({ ...state, status: "applying", message: "Restarting to install the update…" });
     try {
       await (options.runApply === undefined ? apply() : options.runApply(apply));
-    } catch (err) {
-      setState({
-        ...state,
-        status: "ready",
-        message: `Could not apply the update: ${err instanceof Error ? err.message : String(err)}`,
-      });
-      throw err;
+    } catch (error) {
+      const message = `Couldn't restart to update: ${errorMessage(error)}`;
+      if (applySource === "native") {
+        nativeFeed = Promise.resolve(false);
+        await switchToDirect();
+        setState({ ...state, status: "available", message });
+      } else {
+        setState({ ...state, status: "ready", message });
+      }
+      throw error;
     }
+  };
+
+  const startBackgroundChecks: DesktopUpdaterController["startBackgroundChecks"] = (timing) => {
+    const runInBackground = () => void checkForUpdate({ background: true });
+    timers.push(
+      setTimeout(runInBackground, timing?.initialDelayMs ?? DEFAULT_INITIAL_CHECK_DELAY_MS),
+      setInterval(runInBackground, timing?.intervalMs ?? DEFAULT_CHECK_INTERVAL_MS),
+    );
   };
 
   return {
@@ -363,6 +339,7 @@ export const createDesktopUpdater = (options: DesktopUpdaterOptions): DesktopUpd
     checkForUpdate,
     downloadUpdate,
     applyUpdate,
+    startBackgroundChecks,
     subscribe: (listener) => {
       listeners.add(listener);
       return () => {
@@ -370,11 +347,12 @@ export const createDesktopUpdater = (options: DesktopUpdaterOptions): DesktopUpd
       };
     },
     dispose: () => {
+      for (const timer of timers.splice(0)) clearTimeout(timer);
       listeners.clear();
       try {
-        options.nativeUpdater?.onStatusChange(null);
+        nativeUpdater?.onStatusChange(null);
       } catch {
-        // Ignore shutdown errors.
+        // The native updater may already be shut down.
       }
     },
   };

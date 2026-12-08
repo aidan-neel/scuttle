@@ -124,7 +124,8 @@ export const buildDesktopBridgePreload = (options: BridgePreloadOptions): string
       }
     });
 
-    const callUpdater = (kind) => callHostRequest("upd", kind, {}, () => updateState, 30000);
+    const updaterTimeouts = { "updater.check": 30000, "updater.download": 600000, "updater.apply": 120000 };
+    const callUpdater = (kind) => callHostRequest("upd", kind, {}, () => updateState, updaterTimeouts[kind] ?? 30000);
 
     Object.defineProperty(window, "__scuttleDesktopEmit", {
       value: (event) => {

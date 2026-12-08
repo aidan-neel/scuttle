@@ -4,6 +4,10 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./archiveEntries": {
+      "types": "./src/archiveEntries.ts",
+      "default": "./src/archiveEntries.ts"
+    },
     "./agentName": {
       "types": "./src/agentName.ts",
       "default": "./src/agentName.ts"

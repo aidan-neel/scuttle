@@ -1,3 +1,4 @@
+import { safeArchiveSegments, validateArchiveEntries } from "@scuttle/shared/archiveEntries";
 import * as crypto from "node:crypto";
 import * as fs from "node:fs";
 import * as path from "node:path";
@@ -45,24 +46,6 @@ interface InstallRegistryAgentInput {
   readonly arch?: NodeJS.Architecture;
   readonly maxArchiveBytes?: number;
 }
-
-const safeSegments = (entry: string): ReadonlyArray<string> | undefined => {
-  const normalized = entry.trim().replaceAll("\\", "/").replace(/^\.\//u, "");
-  const segments = normalized.split("/").filter(Boolean);
-  return !segments.length ||
-    normalized[0] === "/" ||
-    /^[A-Za-z]:/u.test(normalized) ||
-    segments.some((segment) => segment === "." || segment === "..")
-    ? undefined
-    : segments;
-};
-
-export const validateArchiveEntries = (listing: string): boolean =>
-  listing
-    .split(/\r?\n/u)
-    .map((line) => line.trim())
-    .filter(Boolean)
-    .every((line) => line === "./" || safeSegments(line) !== undefined);
 
 const runCommand = async (
   command: string,
@@ -189,7 +172,7 @@ const installBinary = async (
   env: EnvMap,
 ): Promise<string> => {
   const url = assertHttps(target.archive, "archive_invalid");
-  const segments = safeSegments(target.cmd);
+  const segments = safeArchiveSegments(target.cmd);
   if (!segments) return fail("archive_invalid", `Unsafe command '${target.cmd}'.`);
   const finalExecutable = path.join(installDir, ...segments);
   if (fs.existsSync(finalExecutable)) {

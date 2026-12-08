@@ -1,32 +1,40 @@
 import { Refresh as RefreshIcon } from "@mynaui/icons-react";
 import { createScuttleUpdateApi, describeApiError } from "@scuttle/client-runtime";
-import type { DesktopUpdateState, ProviderUpdateStatus, UpdateOverview } from "@scuttle/contracts";
+import type { ProviderUpdateStatus } from "@scuttle/contracts";
 import { type Dispatch, type SetStateAction, useEffect, useState } from "react";
 import { Button } from "@/components/ui/Button.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
+import {
+  checkDesktopUpdate,
+  getUpdateSnapshot,
+  installDesktopUpdate,
+  resolveScuttleUpdate,
+  type ScuttleUpdateView,
+  setUpdateOverview,
+  useUpdateSnapshot,
+} from "@/lib/appUpdate.ts";
 import { getDesktopBridge } from "@/lib/desktopBridge.ts";
 import { cn } from "@/lib/utils";
 import { WEB_APP_BUILD_ID, WEB_APP_VERSION } from "@/lib/webBuild.ts";
 import { useWorkspaceActions } from "@/lib/workspace.tsx";
 import { SettingsGroup, SettingsRow } from "./primitives.tsx";
 import { type ProviderUpdateFeedback, ProviderUpdatesGroup } from "./ProviderUpdatesGroup.tsx";
-import { DesktopUpdateControl, UpdateRowTitle, WebUpdateControl } from "./UpdateControls.tsx";
+import { ScuttleUpdateControl, UpdateProgressBar, UpdateRowTitle } from "./UpdateControls.tsx";
 
 const updateApi = createScuttleUpdateApi();
-let cachedUpdateOverview: UpdateOverview | null = null;
+
+const NEEDS_DESKTOP_CHECK: ReadonlySet<string> = new Set(["idle", "error"]);
 
 export function UpdatesSection() {
   const { refreshWorkspace } = useWorkspaceActions();
   const desktopBridge = getDesktopBridge();
   const isDesktop = desktopBridge !== null;
+  const { desktopState, overview } = useUpdateSnapshot();
 
-  const [overview, setOverview] = useState<UpdateOverview | null>(() => cachedUpdateOverview);
-  const [desktopState, setDesktopState] = useState<DesktopUpdateState | null>(null);
-  const [loading, setLoading] = useState(() => cachedUpdateOverview === null);
+  const [loading, setLoading] = useState(() => getUpdateSnapshot().overview === null);
   const [checkingAll, setCheckingAll] = useState(false);
-  const [desktopBusy, setDesktopBusy] = useState(false);
-  const [webBusy, setWebBusy] = useState(false);
-  const [webNotice, setWebNotice] = useState<string | null>(null);
+  const [scuttleBusy, setScuttleBusy] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
   const [checkingProviderIds, setCheckingProviderIds] = useState<ReadonlySet<string>>(new Set());
   const [updatingProviderIds, setUpdatingProviderIds] = useState<ReadonlySet<string>>(new Set());
   const [providerMessages, setProviderMessages] = useState<
@@ -35,143 +43,86 @@ export function UpdatesSection() {
   const [error, setError] = useState<string | null>(null);
 
   const loadOverview = async (refresh = false, silent = false) => {
-    if (refresh) setCheckingAll(true);
-    else if (!silent) setLoading(true);
+    if (!silent) setLoading(true);
     setError(null);
     try {
       const next = refresh
         ? await updateApi.checkAll({ clientBuildId: WEB_APP_BUILD_ID })
         : await updateApi.getOverview({ clientBuildId: WEB_APP_BUILD_ID });
-      cachedUpdateOverview = next;
-      setOverview(next);
+      setUpdateOverview(next);
     } catch (err) {
-      if (cachedUpdateOverview === null || !silent) {
+      if (getUpdateSnapshot().overview === null || !silent) {
         setError(describeApiError(err, "Failed to check for updates."));
       }
     } finally {
       setLoading(false);
-      setCheckingAll(false);
     }
   };
 
-  useEffect(() => {
-    void loadOverview(false, cachedUpdateOverview !== null);
-  }, []);
-
-  useEffect(() => {
-    if (!desktopBridge?.onUpdateStateChange) return;
-    let active = true;
-    const unsubscribe = desktopBridge.onUpdateStateChange((next) => {
-      if (active) setDesktopState(next);
-    });
-    if (desktopBridge.getUpdateState) {
-      void desktopBridge.getUpdateState().then((next) => {
-        if (active) setDesktopState(next);
-      });
-    }
-    return () => {
-      active = false;
-      unsubscribe();
-    };
-  }, [desktopBridge]);
-
-  const runDesktopAction = async (action: () => Promise<DesktopUpdateState>, fallback: string) => {
-    setDesktopBusy(true);
+  const runScuttleAction = async (action: () => Promise<void>, fallback: string) => {
+    setScuttleBusy(true);
+    setError(null);
     try {
-      setDesktopState(await action());
+      await action();
     } catch (err) {
       setError(describeApiError(err, fallback));
     } finally {
-      setDesktopBusy(false);
+      setScuttleBusy(false);
     }
   };
 
-  const checkDesktop = async () => {
-    const check = desktopBridge?.checkForDesktopUpdate;
-    if (!check) {
-      await loadOverview(true);
-      return;
-    }
-    await runDesktopAction(check, "Failed to check desktop updates.");
-  };
+  const checkScuttle = () =>
+    isDesktop
+      ? runScuttleAction(checkDesktopUpdate, "Failed to check for updates.")
+      : loadOverview(true);
 
-  const downloadDesktop = async () => {
-    const download = desktopBridge?.downloadDesktopUpdate;
-    if (!download) return;
-    await runDesktopAction(download, "Failed to download desktop update.");
-  };
-
-  const applyDesktop = async () => {
-    if (!desktopBridge?.applyDesktopUpdate) return;
-    setDesktopBusy(true);
-    try {
-      await desktopBridge.applyDesktopUpdate();
-    } catch (err) {
-      setError(describeApiError(err, "Failed to apply desktop update."));
-      setDesktopBusy(false);
+  useEffect(() => {
+    void loadOverview(false, getUpdateSnapshot().overview !== null);
+    const current = getUpdateSnapshot().desktopState;
+    if (isDesktop && (current === null || NEEDS_DESKTOP_CHECK.has(current.status))) {
+      void runScuttleAction(checkDesktopUpdate, "Failed to check for updates.");
     }
-  };
+  }, []);
 
   const checkAll = async () => {
     setCheckingAll(true);
-    setWebNotice(null);
+    setNotice(null);
     try {
-      await Promise.all([
-        loadOverview(true),
-        desktopBridge?.checkForDesktopUpdate
-          ? desktopBridge.checkForDesktopUpdate().then((next) => setDesktopState(next))
-          : Promise.resolve(),
-      ]);
+      await Promise.all([loadOverview(true, true), isDesktop ? checkScuttle() : null]);
     } finally {
       setCheckingAll(false);
     }
   };
 
-  const applyWeb = async () => {
-    if (overview?.web.status === "reload-required") {
-      window.location.reload();
-      return;
-    }
-    setWebBusy(true);
-    setWebNotice(null);
-    setError(null);
-    try {
+  const selfUpdate = () =>
+    runScuttleAction(async () => {
+      setNotice(null);
       const result = await updateApi.applyWebUpdate();
-      setWebNotice(result.message);
-      await loadOverview(false);
-      if (result.reloadRequired) {
-        setOverview((prev) =>
-          prev
-            ? {
-                ...prev,
-                web: {
-                  ...prev.web,
-                  status: "reload-required",
-                  canSelfUpdate: true,
-                  message: result.message,
-                },
-              }
-            : prev,
-        );
+      setNotice(result.message);
+      await loadOverview(false, true);
+      const latest = getUpdateSnapshot().overview;
+      if (result.reloadRequired && latest !== null) {
+        setUpdateOverview({
+          ...latest,
+          web: {
+            ...latest.web,
+            status: "reload-required",
+            canSelfUpdate: true,
+            message: result.message,
+          },
+        });
       }
-    } catch (err) {
-      setError(describeApiError(err, "Failed to update web app."));
-    } finally {
-      setWebBusy(false);
-    }
-  };
+    }, "Failed to update Scuttle.");
 
-  const replaceProvider = (providerId: string, status: ProviderUpdateStatus) =>
-    setOverview((prev) =>
-      prev
-        ? {
-            ...prev,
-            providers: prev.providers.map((item) =>
-              item.providerId === providerId ? status : item,
-            ),
-          }
-        : prev,
-    );
+  const replaceProvider = (providerId: string, status: ProviderUpdateStatus) => {
+    const latest = getUpdateSnapshot().overview;
+    if (latest === null) return;
+
+    setUpdateOverview({
+      ...latest,
+      providers: latest.providers.map((item) => (item.providerId === providerId ? status : item)),
+    });
+  };
 
   const setProviderMessage = (providerId: string, feedback: ProviderUpdateFeedback) =>
     setProviderMessages((prev) => ({ ...prev, [providerId]: feedback }));
@@ -218,17 +169,16 @@ export function UpdatesSection() {
       "Provider update failed.",
     );
 
-  const desktopVersion =
-    desktopState?.currentVersion ??
-    desktopBridge?.info?.appVersion ??
-    overview?.desktop.currentVersion ??
-    WEB_APP_VERSION;
-  const desktopStatus = desktopState?.status ?? overview?.desktop.status ?? "idle";
-  const desktopLatest = desktopState?.latestVersion ?? overview?.desktop.latestVersion;
-  const desktopReleaseUrl = desktopState?.releaseUrl ?? overview?.desktop.releaseUrl;
-  const desktopMessage = desktopState?.message ?? overview?.desktop.message;
-  const desktopProgress = desktopState?.progress;
-  const webStatus = overview?.web;
+  const view: ScuttleUpdateView =
+    !isDesktop && loading && overview === null
+      ? { kind: "checking" }
+      : resolveScuttleUpdate({ isDesktop, desktopState, overview });
+  const version = isDesktop
+    ? (desktopState?.currentVersion ?? desktopBridge.info?.appVersion ?? WEB_APP_VERSION)
+    : (overview?.web.currentVersion ?? WEB_APP_VERSION);
+  const channel = desktopState?.channel;
+  const description = notice ?? (isDesktop ? desktopState?.message : overview?.web.message);
+  const busy = scuttleBusy || checkingAll;
 
   return (
     <>
@@ -253,99 +203,35 @@ export function UpdatesSection() {
         </div>
       )}
 
-      <SettingsGroup
-        title="Desktop app"
-        action={
-          <Button
-            variant="ghost"
-            size="sm"
-            disabled={desktopBusy || desktopStatus === "checking"}
-            onClick={() => void checkDesktop()}
-          >
-            <Icon
-              icon={RefreshIcon}
-              className={cn((desktopBusy || desktopStatus === "checking") && "animate-spin")}
-            />
-            Check
-          </Button>
-        }
-      >
+      <SettingsGroup title="Scuttle">
         <SettingsRow
           title={
             <UpdateRowTitle
-              name={isDesktop ? "Scuttle Desktop" : "Scuttle Desktop (browser mode)"}
-              version={desktopVersion}
-              tag={desktopState?.channel || undefined}
+              name="Scuttle"
+              version={version}
+              tag={channel && channel !== "stable" ? channel : undefined}
             />
           }
-          description={desktopMessage}
+          description={description}
           control={
             <div className="flex items-center gap-2">
-              <DesktopUpdateControl
-                status={desktopStatus}
-                progress={desktopProgress}
-                latestVersion={desktopLatest}
-                releaseUrl={desktopReleaseUrl}
-                canDownload={isDesktop && desktopState?.canAutoUpdate === true}
-                busy={desktopBusy}
-                onApply={() => void applyDesktop()}
-                onDownload={() => void downloadDesktop()}
+              <ScuttleUpdateControl
+                view={view}
+                busy={busy}
+                onCheck={() => void checkScuttle()}
+                onInstall={() =>
+                  void runScuttleAction(installDesktopUpdate, "Failed to update Scuttle.")
+                }
+                onSelfUpdate={() => void selfUpdate()}
               />
             </div>
           }
         />
-        {desktopStatus === "downloading" && desktopProgress !== undefined && (
-          <div className="px-4 py-2.5">
-            <div className="h-1.5 w-full overflow-hidden rounded-full bg-fg/10">
-              <div
-                className="h-full rounded-full bg-primary transition-[width] duration-200"
-                style={{ width: `${desktopProgress}%` }}
-              />
-            </div>
+        {view.kind === "downloading" && view.progress !== undefined && (
+          <div className="px-4 pb-3">
+            <UpdateProgressBar progress={view.progress} />
           </div>
         )}
-      </SettingsGroup>
-
-      <SettingsGroup
-        title="Web app"
-        action={
-          <Button
-            variant="ghost"
-            size="sm"
-            disabled={checkingAll || webBusy}
-            onClick={() => void loadOverview(true)}
-          >
-            <Icon icon={RefreshIcon} className={cn(checkingAll && "animate-spin")} />
-            Check
-          </Button>
-        }
-      >
-        <SettingsRow
-          title={
-            <UpdateRowTitle
-              name="Scuttle Web"
-              version={webStatus?.currentVersion ?? WEB_APP_VERSION}
-              tag={
-                webStatus?.source === "git-checkout"
-                  ? "git"
-                  : webStatus?.source === "github-release"
-                    ? "release"
-                    : WEB_APP_BUILD_ID
-              }
-            />
-          }
-          description={webNotice ?? webStatus?.message}
-          control={
-            <div className="flex items-center gap-2">
-              <WebUpdateControl
-                status={webStatus}
-                loading={loading}
-                busy={webBusy}
-                onApply={() => void applyWeb()}
-              />
-            </div>
-          }
-        />
       </SettingsGroup>
 
       <ProviderUpdatesGroup

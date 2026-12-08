@@ -331,7 +331,7 @@ const make = (options: UpdateServiceOptions = {}) =>
         previousVersion: config.version,
         newVersion: release.version,
         reloadRequired: true,
-        message: `Web app updated to v${release.version}. Reload to use it.`,
+        message: `Scuttle updated to v${release.version}. Reload to use it.`,
         status,
       };
     });
@@ -368,7 +368,7 @@ const make = (options: UpdateServiceOptions = {}) =>
         previousVersion: config.version,
         newVersion: config.version,
         reloadRequired: true,
-        message: "Pulled latest changes and rebuilt the web app. Reload to apply.",
+        message: "Pulled the latest changes and rebuilt Scuttle. Reload to update.",
         status,
       };
     });
@@ -389,7 +389,8 @@ const make = (options: UpdateServiceOptions = {}) =>
       if (git.isGitRepo && git.behindCount > 0) {
         if (!git.clean) {
           return yield* new UpdateServiceError({
-            detail: "Cannot auto-update web app while the git working tree has local changes.",
+            detail:
+              "Can't update Scuttle while the git working tree has local changes. Commit or stash them first.",
           });
         }
         return yield* pullAndRebuildWeb();
@@ -413,14 +414,16 @@ const make = (options: UpdateServiceOptions = {}) =>
         previousVersion: config.version,
         newVersion: config.version,
         reloadRequired: false,
-        message: status.message ?? "Web app is already up to date.",
+        message: status.message ?? "Scuttle is already up to date.",
         status,
       };
     });
 
     const applyWebUpdate = Effect.fn("UpdateService.applyWebUpdate")(function* () {
       if (webUpdateInFlight) {
-        return yield* new UpdateServiceError({ detail: "Web app update is already in progress." });
+        return yield* new UpdateServiceError({
+          detail: "A Scuttle update is already in progress.",
+        });
       }
       webUpdateInFlight = true;
       return yield* runWebUpdate().pipe(

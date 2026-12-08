@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from "bun:test";
+import { validateArchiveEntries } from "@scuttle/shared/archiveEntries";
 import * as NodeCrypto from "node:crypto";
 import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
@@ -19,10 +20,7 @@ import {
   resolvePlatformTargetCandidates,
   type AcpRegistryAgent,
 } from "../../src/providers/acpRegistry.ts";
-import {
-  installRegistryAgent,
-  validateArchiveEntries,
-} from "../../src/providers/acpRegistryInstall.ts";
+import { installRegistryAgent } from "../../src/providers/acpRegistryInstall.ts";
 
 const tempDirs: string[] = [];
 

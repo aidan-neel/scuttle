@@ -3,12 +3,11 @@ import {
   Download as DownloadIcon,
   Refresh as RefreshIcon,
 } from "@mynaui/icons-react";
-import type { DesktopUpdateState, UpdateOverview } from "@scuttle/contracts";
-import { Skeleton } from "skullet/react";
 import { openExternalUrl } from "@/components/git/gitApi.ts";
 import { Button } from "@/components/ui/Button.tsx";
 import { DotSpinner } from "@/components/ui/DotSpinner.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
+import type { ScuttleUpdateView } from "@/lib/appUpdate.ts";
 import { UpdateStatusBadge } from "./ProviderUpdatesGroup.tsx";
 
 export function UpdateRowTitle({
@@ -33,127 +32,119 @@ export function UpdateRowTitle({
   );
 }
 
-export function DesktopUpdateControl({
-  status,
-  progress,
-  latestVersion,
-  releaseUrl,
-  canDownload,
+function Working({ label, text }: { readonly label: string; readonly text: string }) {
+  return (
+    <span className="inline-flex items-center gap-2 text-label text-fg-secondary tabular-nums">
+      <DotSpinner variant="working" label={label} />
+      {text}
+    </span>
+  );
+}
+
+export const downloadingLabel = (view: Extract<ScuttleUpdateView, { kind: "downloading" }>) => {
+  const target = view.version === undefined ? "update" : `v${view.version}`;
+  return view.progress === undefined
+    ? `Downloading ${target}…`
+    : `Downloading ${target}… ${view.progress}%`;
+};
+
+export function ScuttleUpdateControl({
+  view,
   busy,
-  onApply,
-  onDownload,
+  onCheck,
+  onInstall,
+  onSelfUpdate,
 }: {
-  readonly status: DesktopUpdateState["status"] | UpdateOverview["desktop"]["status"];
-  readonly progress: number | undefined;
-  readonly latestVersion: string | undefined;
-  readonly releaseUrl: string | undefined;
-  readonly canDownload: boolean;
+  readonly view: ScuttleUpdateView;
   readonly busy: boolean;
-  readonly onApply: () => void;
-  readonly onDownload: () => void;
+  readonly onCheck: () => void;
+  readonly onInstall: () => void;
+  readonly onSelfUpdate: () => void;
 }) {
-  switch (status) {
-    case "ready":
+  switch (view.kind) {
+    case "checking":
+      return <Working label="Checking for updates" text="Checking…" />;
+    case "install":
       return (
-        <Button variant="primary" size="sm" disabled={busy} onClick={onApply}>
+        <Button variant="primary" size="sm" disabled={busy} onClick={onInstall}>
           <Icon icon={DownloadIcon} />
-          Restart to update
+          {view.version === undefined ? "Update now" : `Update to v${view.version}`}
         </Button>
       );
     case "downloading":
+      return <Working label="Downloading update" text={downloadingLabel(view)} />;
+    case "restart":
       return (
-        <span className="inline-flex items-center gap-2 text-label text-fg-secondary">
-          <DotSpinner variant="working" label="Downloading desktop update" />
-          {progress !== undefined ? `Downloading ${progress}%` : "Downloading…"}
-        </span>
+        <Button variant="primary" size="sm" disabled={busy} onClick={onInstall}>
+          <Icon icon={RefreshIcon} />
+          Restart to update
+        </Button>
       );
-    case "available":
+    case "restarting":
+      return <Working label="Restarting Scuttle" text="Restarting…" />;
+    case "reload":
+      return (
+        <Button variant="primary" size="sm" onClick={() => window.location.reload()}>
+          <Icon icon={RefreshIcon} />
+          Reload to update
+        </Button>
+      );
+    case "self-update":
+      return busy ? (
+        <Working label="Updating Scuttle" text="Updating…" />
+      ) : (
+        <Button variant="primary" size="sm" onClick={onSelfUpdate}>
+          <Icon icon={DownloadIcon} />
+          Update Scuttle
+        </Button>
+      );
+    case "manual": {
+      const { releaseUrl, version } = view;
+      return releaseUrl === undefined ? (
+        <UpdateStatusBadge
+          tone="accent"
+          label={version ? `v${version} available` : "Update available"}
+        />
+      ) : (
+        <Button variant="primary" size="sm" onClick={() => openExternalUrl(releaseUrl)}>
+          {version ? `Download v${version}` : "Download update"}
+          <Icon icon={ExternalLinkIcon} />
+        </Button>
+      );
+    }
+    case "error":
+      return (
+        <Button variant="secondary" size="sm" disabled={busy} onClick={onCheck}>
+          <Icon icon={RefreshIcon} />
+          Retry
+        </Button>
+      );
+    case "up-to-date":
       return (
         <>
-          {latestVersion && <UpdateStatusBadge tone="accent" label={`v${latestVersion}`} />}
-          {canDownload ? (
-            <Button variant="primary" size="sm" disabled={busy} onClick={onDownload}>
-              <Icon icon={DownloadIcon} />
-              Download update
-            </Button>
-          ) : releaseUrl ? (
-            <Button variant="secondary" size="sm" onClick={() => openExternalUrl(releaseUrl)}>
-              Download release
-              <Icon icon={ExternalLinkIcon} />
-            </Button>
-          ) : null}
+          <UpdateStatusBadge tone="ok" label="Up to date" />
+          <Button variant="secondary" size="sm" disabled={busy} onClick={onCheck}>
+            Check for updates
+          </Button>
         </>
       );
-    case "error":
-      return <UpdateStatusBadge tone="danger" label="Check failed" />;
-    case "checking":
-      return (
-        <span className="inline-flex items-center gap-2 text-label text-fg-muted">
-          <DotSpinner variant="working" label="Checking desktop updates" />
-          Checking…
-        </span>
-      );
-    default:
-      return <UpdateStatusBadge tone="ok" label="Up to date" />;
   }
 }
 
-export function WebUpdateControl({
-  status,
-  loading,
-  busy,
-  onApply,
-}: {
-  readonly status: UpdateOverview["web"] | undefined;
-  readonly loading: boolean;
-  readonly busy: boolean;
-  readonly onApply: () => void;
-}) {
-  if (status?.status === "reload-required") {
-    return (
-      <Button variant="primary" size="sm" onClick={() => window.location.reload()}>
-        <Icon icon={RefreshIcon} />
-        Reload web app
-      </Button>
-    );
-  }
-
-  if (status?.status === "available") {
-    const { commitsBehind, latestVersion, releaseUrl } = status;
-    return (
-      <>
-        {commitsBehind !== undefined && commitsBehind > 0 ? (
-          <UpdateStatusBadge tone="accent" label={`${commitsBehind} behind`} />
-        ) : latestVersion ? (
-          <UpdateStatusBadge tone="accent" label={`v${latestVersion}`} />
-        ) : null}
-        {status.canSelfUpdate ? (
-          <Button variant="primary" size="sm" disabled={busy} onClick={onApply}>
-            {busy ? (
-              <DotSpinner variant="working" label="Updating web app" />
-            ) : (
-              <Icon icon={DownloadIcon} />
-            )}
-            {busy ? "Updating…" : "Update web app"}
-          </Button>
-        ) : releaseUrl ? (
-          <Button variant="secondary" size="sm" onClick={() => openExternalUrl(releaseUrl)}>
-            View release
-            <Icon icon={ExternalLinkIcon} />
-          </Button>
-        ) : null}
-      </>
-    );
-  }
-
-  if (loading && !status) {
-    return (
-      <Skeleton loading label="Checking web app">
-        <span skullet-own="" hidden />
-        <UpdateStatusBadge tone="ok" label="Up to date" />
-      </Skeleton>
-    );
-  }
-
-  return <UpdateStatusBadge tone="ok" label="Up to date" />;
+export function UpdateProgressBar({ progress }: { readonly progress: number }) {
+  return (
+    <div
+      role="progressbar"
+      aria-label="Update download progress"
+      aria-valuemin={0}
+      aria-valuemax={100}
+      aria-valuenow={progress}
+      className="h-1 w-full overflow-hidden rounded-full bg-fg/10"
+    >
+      <div
+        className="h-full rounded-full bg-primary transition-[width] duration-200"
+        style={{ width: `${progress}%` }}
+      />
+    </div>
+  );
 }
