@@ -103,7 +103,16 @@ const plainThreadWorkers: Scenario = {
     await openWorkersFromMenu(ctx, "Header", child);
 
     await openThread(ctx, lonely);
-    check("A thread without workers has no header menu", !(await page.exists(HEADER_MENU)));
+    await page.waitForSelector(HEADER_MENU, 10_000);
+    await page.click(HEADER_MENU);
+    await page.waitFor(`document.querySelector('[role="menuitem"]') !== null`, 3_000);
+    const lonelyHeaderItems = await menuItemTexts(page);
+    check(
+      "A thread without workers has no Workers item in its header menu",
+      !JSON.stringify(lonelyHeaderItems).includes("Workers"),
+      lonelyHeaderItems,
+    );
+    await page.press("Escape");
   },
 };
 
