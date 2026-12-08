@@ -1,4 +1,5 @@
 import { describe, expect, mock, test } from "bun:test";
+import { createHighlightClient } from "@/components/thread/codeHighlightClient.ts";
 import type {
   HighlightedLines,
   HighlightJobMessage,
@@ -76,26 +77,39 @@ describe("createWorkerTransport", () => {
     expect(highlight).toHaveBeenCalledTimes(2);
   });
 
-  test("settles a job the worker never answers as plain text, then respawns for the rest", async () => {
-    const spawned = [fakeWorker(), fakeWorker()];
-    const spawn = mock(() => spawned[spawn.mock.calls.length - 1]?.worker ?? fakeWorker().worker);
-    const [wedged, fresh] = spawned;
+  test("replays no dispatched job after a stall, so a later wedged job cannot wedge the fresh worker", async () => {
+    const wedged = fakeWorker();
+    const fresh = fakeWorker();
+    const spawn = mock(() => (spawn.mock.calls.length === 1 ? wedged.worker : fresh.worker));
     const transport = createWorkerTransport(spawn, fallbackOf().fallback, { timeoutMs: 20 });
-    const stuck = transport.highlight(request("pathological"));
-    const waiting = transport.highlight(request("b"));
+    const sent: Array<Promise<HighlightedLines | null>> = [];
+    const client = createHighlightClient({
+      maxInFlight: 2,
+      createTransport: () => ({
+        highlight: (input) => {
+          const job = transport.highlight(input);
+          sent.push(job);
+          return job;
+        },
+      }),
+    });
+    const delivered: HighlightedLines[] = [];
+    for (const code of ["healthy", "pathological", "queued"]) {
+      client.request(request(code), (result) => delivered.push(result));
+    }
 
-    expect(await stuck).toBeNull();
-    expect(wedged?.terminate).toHaveBeenCalledTimes(1);
-    expect(spawn).toHaveBeenCalledTimes(2);
-    expect(fresh?.posted.map((job) => job.request.code)).toEqual(["b"]);
+    expect(wedged.posted.map((job) => job.request.code)).toEqual(["healthy", "pathological"]);
+    expect(await Promise.all(sent.slice(0, 2))).toEqual([null, null]);
+    expect(wedged.terminate).toHaveBeenCalledTimes(1);
+    expect(fresh.posted.map((job) => job.request.code)).toEqual(["queued"]);
 
-    wedged?.reply({ id: wedged.posted[1]?.id ?? -1, lines: lines("stale") });
-    fresh?.reply({ id: fresh.posted[0]?.id ?? -1, lines: lines("b") });
-    expect(await waiting).toEqual(lines("b"));
+    wedged.reply({ id: wedged.posted[0]?.id ?? -1, lines: lines("stale") });
+    fresh.reply({ id: fresh.posted[0]?.id ?? -1, lines: lines("queued") });
+    expect(await sent[2]).toEqual(lines("queued"));
+    expect(delivered).toEqual([lines("queued")]);
 
-    const next = transport.highlight(request("c"));
-    fresh?.reply({ id: fresh.posted[1]?.id ?? -1, lines: lines("c") });
-    expect(await next).toEqual(lines("c"));
+    await Bun.sleep(40);
+    expect(fresh.terminate).not.toHaveBeenCalled();
     expect(spawn).toHaveBeenCalledTimes(2);
   });
 

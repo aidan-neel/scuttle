@@ -29,10 +29,10 @@ interface PendingJob {
 }
 
 /**
- * Highlights in a worker. The worker answers jobs in order, so when it answers nothing for
- * `timeoutMs` the oldest open job has wedged it (a pathological grammar regex): that job settles
- * as null and stays plain text, the worker is terminated, and a fresh one takes the other open
- * jobs. A worker that fails to load or crashes hands its open jobs and every later one to
+ * Highlights in a worker. When it answers nothing for `timeoutMs`, some open job has wedged it (a
+ * pathological grammar regex). Replies can arrive out of order, so there is no telling which: every
+ * open job settles as null and stays plain text, the worker is terminated, and the next job starts a
+ * fresh one. A worker that fails to load or crashes hands its open jobs and every later one to
  * `fallback`, so code still highlights where module workers are unavailable.
  */
 export const createWorkerTransport = (
@@ -93,16 +93,12 @@ export const createWorkerTransport = (
 
   function onStall() {
     watchdog = null;
-    const oldest = pending.entries().next();
-    if (oldest.done) return;
-
-    const [wedgedId, wedged] = oldest.value;
-    pending.delete(wedgedId);
-    wedged.settle(null);
     worker?.terminate();
     worker = null;
-    for (const [id, job] of pending) post(id, job.request);
-    rearm();
+    for (const [id, job] of pending) {
+      pending.delete(id);
+      job.settle(null);
+    }
   }
 
   const highlight = (request: HighlightRequest) => {
