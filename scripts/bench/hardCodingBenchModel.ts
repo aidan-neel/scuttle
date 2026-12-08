@@ -19,7 +19,8 @@ export const isHardTask = (value: string): value is HardTask =>
 export const HARD_ARMS = ["raw-opus", "scuttle-stack"] as const;
 export type HardArm = (typeof HARD_ARMS)[number];
 
-const isHardArm = (value: string): value is HardArm => HARD_ARMS.some((arm) => arm === value);
+export const isHardArm = (value: string): value is HardArm =>
+  HARD_ARMS.some((arm) => arm === value);
 
 export const LEAD_MODEL = "claude-opus-5-5";
 export const WORKHORSE_MODEL = "claude-sonnet-5-5";
@@ -299,7 +300,7 @@ const parseUsage = (raw: unknown, label: string): ModelUsage => {
   };
 };
 
-const parseTelemetry = (raw: unknown): HardTelemetry => {
+export const parseTelemetry = (raw: unknown): HardTelemetry => {
   const t = asRecord(raw, "telemetry");
   const n = (key: string) => getNumber(t, key, "telemetry");
   const byModel = asRecord(t.byModel, "telemetry.byModel");
