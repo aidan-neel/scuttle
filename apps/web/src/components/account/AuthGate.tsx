@@ -37,7 +37,7 @@ function GateColumn({ onGuest }: { readonly onGuest: () => void }) {
   const [busy, setBusy] = useState(false);
 
   return (
-    <main className="mx-auto w-full max-w-[23rem] px-4 pt-[max(3.5rem,calc(var(--desktop-mac-top-inset)+2.5rem),16vh)] pb-10">
+    <main className="mx-auto w-full max-w-[23rem] px-4 pt-[max(3.5rem,calc(var(--desktop-mac-titlebar-height)+1rem),16vh)] pb-10">
       <div className="flex flex-col items-center text-center">
         <ScuttleLogo animated className="text-[1.375rem] text-fg" />
         <motion.div {...gateEntrance(1)} className="mt-5 flex flex-col items-center">
@@ -82,10 +82,12 @@ function GateScreen({ onGuest }: { readonly onGuest: () => void }) {
             <div
               aria-hidden
               onDoubleClick={handleDesktopDragDoubleClick}
-              className="desktop-drag absolute inset-x-0 top-0 z-20 h-[max(2.75rem,calc(var(--desktop-mac-top-inset)+1rem))]"
+              className="desktop-drag absolute inset-x-0 top-0 z-20 h-[max(2.75rem,var(--desktop-mac-titlebar-height))]"
             />
           )}
-          {chrome.showWindowControls && <WindowControls maximized={chrome.windowState.maximized} />}
+          {chrome.showWindowControls && (
+            <WindowControls maximized={chrome.windowState.maximized} edge="window" />
+          )}
           <GateColumn onGuest={onGuest} />
         </div>
       </TooltipProvider>

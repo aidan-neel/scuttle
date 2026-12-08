@@ -68,7 +68,10 @@ export function ExpandSidebarButton({
           data-sidebar-toggle="expand"
           tooltipSide="bottom"
           onClick={onExpand}
-          className={cn("desktop-no-drag ml-(--desktop-mac-left-inset)", buttonClassName)}
+          className={cn(
+            "desktop-no-drag ml-[max(0px,calc(var(--desktop-mac-canvas-inset)-0.625rem))]",
+            buttonClassName,
+          )}
         >
           <Icon icon={PanelLeftSolidIcon} />
         </Button>

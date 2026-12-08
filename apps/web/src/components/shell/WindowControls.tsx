@@ -99,21 +99,26 @@ export function DesktopDragStrip() {
 
 const CONTROL_FILL = {
   neutral: "group-hover/wc:bg-fg/[0.06] group-hover/wc:text-fg group-active/wc:bg-fg/[0.1]",
-  close:
-    "group-hover/wc:bg-[#c42b1c] group-hover/wc:text-white group-active/wc:bg-[#b22719] md:rounded-tr-[calc(var(--radius-canvas)-1px)]",
+  close: "group-hover/wc:bg-[#c42b1c] group-hover/wc:text-white group-active/wc:bg-[#b22719]",
 } as const;
+
+type WindowControlsEdge = "canvas" | "window";
 
 function WindowControlButton({
   label,
   tone,
+  edge,
   onClick,
   children,
 }: {
   readonly label: string;
   readonly tone: keyof typeof CONTROL_FILL;
+  readonly edge: WindowControlsEdge;
   readonly onClick: () => void;
   readonly children: ReactNode;
 }) {
+  const onCanvas = edge === "canvas";
+
   return (
     <Tooltip content={label} side="bottom">
       <button
@@ -122,14 +127,16 @@ function WindowControlButton({
         aria-label={label}
         onClick={onClick}
         className={cn(
-          "group/wc flex h-full w-[2.875rem] cursor-pointer text-fg-muted outline-none md:pt-[calc(0.5rem+1px)]",
-          tone === "close" && "md:w-[calc(3.375rem+1px)] md:pr-[calc(0.5rem+1px)]",
+          "group/wc flex h-full w-[2.875rem] cursor-pointer text-fg-muted outline-none",
+          onCanvas && "md:pt-[calc(0.5rem+1px)]",
+          onCanvas && tone === "close" && "md:w-[calc(3.375rem+1px)] md:pr-[calc(0.5rem+1px)]",
         )}
       >
         <span
           className={cn(
             "flex size-full items-center justify-center transition-colors duration-(--dur-hover) ease-hover group-focus-visible/wc:shadow-focus",
             CONTROL_FILL[tone],
+            onCanvas && tone === "close" && "md:rounded-tr-[calc(var(--radius-canvas)-1px)]",
           )}
         >
           {children}
@@ -139,7 +146,13 @@ function WindowControlButton({
   );
 }
 
-export function WindowControls({ maximized }: { readonly maximized: boolean }) {
+export function WindowControls({
+  maximized,
+  edge = "canvas",
+}: {
+  readonly maximized: boolean;
+  readonly edge?: WindowControlsEdge;
+}) {
   const bridge = getDesktopBridge();
   if (bridge === null) return null;
 
@@ -147,11 +160,15 @@ export function WindowControls({ maximized }: { readonly maximized: boolean }) {
     <div
       role="group"
       aria-label="Window controls"
-      className="desktop-no-drag absolute top-0 right-0 z-40 flex h-11 items-stretch md:h-[calc(3.25rem+1px)]"
+      className={cn(
+        "desktop-no-drag absolute top-0 right-0 z-40 flex h-11 items-stretch",
+        edge === "canvas" && "md:h-[calc(3.25rem+1px)]",
+      )}
     >
       <WindowControlButton
         label="Minimize"
         tone="neutral"
+        edge={edge}
         onClick={() => void bridge.minimizeWindow?.()}
       >
         <svg aria-hidden viewBox="0 0 10 10" fill="none" className="size-2.5">
@@ -161,6 +178,7 @@ export function WindowControls({ maximized }: { readonly maximized: boolean }) {
       <WindowControlButton
         label={maximized ? "Restore" : "Maximize"}
         tone="neutral"
+        edge={edge}
         onClick={() => void bridge.toggleMaximizeWindow?.()}
       >
         {maximized ? (
@@ -174,7 +192,12 @@ export function WindowControls({ maximized }: { readonly maximized: boolean }) {
           </svg>
         )}
       </WindowControlButton>
-      <WindowControlButton label="Close" tone="close" onClick={() => void bridge.closeWindow?.()}>
+      <WindowControlButton
+        label="Close"
+        tone="close"
+        edge={edge}
+        onClick={() => void bridge.closeWindow?.()}
+      >
         <svg aria-hidden viewBox="0 0 10 10" fill="none" className="size-2.5">
           <path
             d="M1.5 1.5L8.5 8.5M8.5 1.5L1.5 8.5"

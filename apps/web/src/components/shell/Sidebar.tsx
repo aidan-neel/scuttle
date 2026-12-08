@@ -46,6 +46,7 @@ interface SidebarProps {
   readonly contentWidth: MotionValue<number>;
   readonly collapseProgress: MotionValue<number>;
   readonly isSettings: boolean;
+  readonly showLogo: boolean;
   readonly settingsSection: SectionId;
   readonly onCollapse: () => void;
   readonly onNewThread: () => void;
@@ -57,6 +58,7 @@ export function Sidebar({
   contentWidth,
   collapseProgress,
   isSettings,
+  showLogo,
   settingsSection,
   onCollapse,
   onNewThread,
@@ -104,12 +106,12 @@ export function Sidebar({
       <motion.div
         inert={!open}
         style={{ width: contentWidth, opacity: contentOpacity, x: contentX }}
-        className="flex h-full shrink-0 flex-col px-2 pt-[max(0.5rem,var(--desktop-mac-top-inset))] pb-2"
+        className="flex h-full shrink-0 flex-col px-2 pt-[calc(0.5rem+1px)] pb-2"
       >
         {isSettings ? (
           <div
             onDoubleClick={handleDesktopDragDoubleClick}
-            className="desktop-drag flex h-11 shrink-0 items-center gap-1"
+            className="desktop-drag flex h-11 shrink-0 items-center gap-1 pl-[max(0px,calc(var(--desktop-mac-left-inset)-0.5rem))]"
           >
             <button
               type="button"
@@ -133,15 +135,17 @@ export function Sidebar({
         ) : (
           <div
             onDoubleClick={handleDesktopDragDoubleClick}
-            className="desktop-drag flex h-11 shrink-0 items-center gap-1 pr-1 pl-2"
+            className="desktop-drag flex h-11 shrink-0 items-center gap-1 pr-1 pl-[max(0.5rem,calc(var(--desktop-mac-left-inset)-0.5rem))]"
           >
-            <Link
-              {...NEW_THREAD_LOCATION}
-              tabIndex={0}
-              className="flex items-center rounded-control outline-none focus-visible:shadow-focus"
-            >
-              <ScuttleLogo className="text-fg" />
-            </Link>
+            {showLogo && (
+              <Link
+                {...NEW_THREAD_LOCATION}
+                tabIndex={0}
+                className="flex items-center rounded-control outline-none focus-visible:shadow-focus"
+              >
+                <ScuttleLogo className="text-fg" />
+              </Link>
+            )}
             <div className="flex-1" />
             <Button
               variant="ghost"

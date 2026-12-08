@@ -1,5 +1,5 @@
 import { describe, expect, it, mock } from "bun:test";
-import type { DesktopRuntimeState } from "@scuttle/contracts";
+import { type DesktopRuntimeState, MAC_TRAFFIC_LIGHTS } from "@scuttle/contracts";
 import type { DesktopFileSaver } from "../src/bun/fileSave.ts";
 import type { WindowControlsHost } from "../src/bun/windowControls.ts";
 
@@ -26,8 +26,34 @@ mock.module("electrobun/bun", () => ({
   Utils: { openExternal: () => {} },
 }));
 
-const { attachWindowControls, computeMaximizedWorkAreaInsets } =
+const { attachWindowControls, computeMaximizedWorkAreaInsets, DESKTOP_WINDOW_CHROME } =
   await import("../src/bun/windowControls.ts");
+
+describe("DESKTOP_WINDOW_CHROME", () => {
+  const APPKIT_CLOSE_FRAME = { x: 7, y: 6, width: 14, height: 16 };
+  const closeCenter = () => ({
+    x:
+      APPKIT_CLOSE_FRAME.x +
+      DESKTOP_WINDOW_CHROME.trafficLightOffset.x +
+      APPKIT_CLOSE_FRAME.width / 2,
+    y:
+      APPKIT_CLOSE_FRAME.y +
+      DESKTOP_WINDOW_CHROME.trafficLightOffset.y +
+      APPKIT_CLOSE_FRAME.height / 2,
+  });
+
+  it("centers the traffic lights on the 31px centerline the web headers share", () => {
+    expect(MAC_TRAFFIC_LIGHTS.centerY).toBe(8 + 1 + 44 / 2);
+    expect(closeCenter()).toEqual({ x: MAC_TRAFFIC_LIGHTS.centerX, y: MAC_TRAFFIC_LIGHTS.centerY });
+    expect(DESKTOP_WINDOW_CHROME.trafficLightOffset).toEqual({ x: 14, y: 17 });
+  });
+
+  it("keeps the zoom button inside the strip the web UI reserves for the traffic lights", () => {
+    const zoomRightEdge = closeCenter().x + 2 * 20 + 12 / 2;
+
+    expect(zoomRightEdge).toBeLessThan(MAC_TRAFFIC_LIGHTS.reservedWidth);
+  });
+});
 
 describe("computeMaximizedWorkAreaInsets", () => {
   it("returns zero insets on non-win32, when not maximized, or in fullscreen", () => {
