@@ -341,7 +341,12 @@ export const openConversation = async (contentHeight: number, { fresh = false } 
     releasePointer: () => window.dispatchEvent(new PointerEvent("pointerup")),
     settle,
     resize: notifyResize,
-    holdScroll: (prepend: () => void) => act(async () => control().scrollHold.keepPlace(prepend)),
+    holdScroll: (prepend: () => void) =>
+      act(async () => {
+        const restore = control().scrollHold.holdPlace();
+        prepend();
+        restore();
+      }),
     clickScrollToEnd: () => act(async () => control().scrollToBottom()),
     /** A height engine reports the step it just painted, before any resize observer runs. */
     stepped: () => act(async () => control().layoutStepped()),

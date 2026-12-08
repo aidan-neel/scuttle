@@ -44,8 +44,11 @@ const SCROLL_KEYS = new Set([
 export interface ScrollHold {
   /** A resize above the reader is only corrected later while the view follows the bottom. */
   readonly isPinned: () => boolean;
-  /** Runs `prepend`, which must commit before it returns, and keeps the reader on the same content. */
-  readonly keepPlace: (prepend: () => void) => void;
+  /**
+   * Notes the reader's place before content mounts above them. The returned function, called once
+   * that content is in the DOM, keeps the reader on the same content.
+   */
+  readonly holdPlace: () => () => void;
   /**
    * Content at the end calls this as it starts to leave and the result once it is gone. While a
    * view that follows the end holds, the height that content gives back stays as blank room under
@@ -171,19 +174,17 @@ export function useStickToBottom(
 
   const [scrollHold] = useState<ScrollHold>(() => ({
     isPinned: () => pinnedRef.current,
-    keepPlace: (prepend) => {
+    holdPlace: () => {
       const el = scrollRef.current;
-      if (!el) {
-        prepend();
-        return;
-      }
+      if (!el) return keepNothing;
       const before = { height: el.scrollHeight, top: el.scrollTop };
-      prepend();
-      const delta = el.scrollHeight - before.height;
-      if (delta > 0) el.scrollTop = before.top + delta;
-      // Without this the correction reads as the reader scrolling down, which pins them again.
-      prevScrollTopRef.current = el.scrollTop;
-      prevDistanceRef.current = distanceFromBottom(el);
+      return () => {
+        const delta = el.scrollHeight - before.height;
+        if (delta > 0) el.scrollTop = before.top + delta;
+        // Without this the correction reads as the reader scrolling down, which pins them again.
+        prevScrollTopRef.current = el.scrollTop;
+        prevDistanceRef.current = distanceFromBottom(el);
+      };
     },
     holdEnd,
     travelLeft: () => {

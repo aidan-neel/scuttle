@@ -92,7 +92,7 @@ export function CodeBlock({
   const { appearance } = useTheme();
   const tokens = useHighlightedCode(code, streaming ? undefined : lang, appearance);
   const preRef = useRef<HTMLPreElement>(null);
-  const overflowing = useScrollOverflow(preRef, code);
+  const overflowing = useScrollOverflow(preRef, code, streaming);
   const rowKinds = normalizeCodeLanguage(lang) === "diff" ? diffRowKinds(code) : null;
 
   const onCopy = () => {

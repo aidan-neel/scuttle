@@ -15,7 +15,7 @@ const THREAD = "thread-1";
 const RESERVE_PX = 600;
 const scrollHold: ScrollHold = {
   isPinned: () => true,
-  keepPlace: (prepend) => prepend(),
+  holdPlace: () => () => {},
   holdEnd: () => () => {},
   travelLeft: () => 0,
 };

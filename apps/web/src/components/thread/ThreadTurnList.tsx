@@ -15,6 +15,7 @@ import { ApprovalCard } from "./ApprovalCard.tsx";
 import { CheckoutFileProvider } from "./CheckoutFileViewer.tsx";
 import { SecretRequestCards, useSecretRequests } from "./SecretRequestCard.tsx";
 import { hiddenPermissionRequests } from "./conversationTurns.ts";
+import { PlaceKeeper } from "./PlaceKeeper.tsx";
 import { ThreadTurnView } from "./ThreadTurnView.tsx";
 import type { ScrollHold } from "./useStickToBottom.ts";
 import { rendersEagerly } from "./turnWindow.ts";
@@ -322,6 +323,7 @@ export function ThreadTurnList({
     window: turnWindow,
     earlierCount,
     loadEarlier,
+    held,
   } = useTurnWindow({
     threadId,
     total: turns.length,
@@ -361,6 +363,7 @@ export function ThreadTurnList({
 
   const list = (
     <FollowTravelContext value={scrollHold.travelLeft}>
+      <PlaceKeeper window={turnWindow} held={held} scrollHold={scrollHold} />
       <div ref={listRef} data-approval-scope={returnFocusId} className="flex flex-col gap-8">
         {earlierCount > 0 && (
           <div ref={sentinelRef} className="flex justify-center pb-1">

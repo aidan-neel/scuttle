@@ -90,7 +90,7 @@ const renderList = (allTurns: ReadonlyArray<ThreadTurn>) =>
       scrollRef: { current: null },
       scrollHold: {
         isPinned: () => true,
-        keepPlace: (prepend) => prepend(),
+        holdPlace: () => () => {},
         holdEnd: () => () => {},
         travelLeft: () => 0,
       },
