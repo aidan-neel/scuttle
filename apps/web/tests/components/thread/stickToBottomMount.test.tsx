@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { followStepCapPx } from "../../../src/components/thread/autoScroller.ts";
 import { installStickToBottomDom, openConversation } from "../../support/stickToBottomHarness.tsx";
 
 installStickToBottomDom();
@@ -173,7 +174,7 @@ describe("useStickToBottom when content grows under a pinned reader", () => {
     expect(moves.every((move) => move >= 0)).toBe(true);
     expect(moves.filter((move) => move > 0).length).toBeGreaterThan(4);
     expect(Math.max(...moves)).toBeLessThan(400 / 2);
-    expect(moves.length * 16).toBeLessThan(220);
+    expect(moves.length * 16).toBeLessThanOrEqual(400 / followStepCapPx(1) + 6 * 16);
     expect(view.showsAtBottom()).toBe(true);
   });
 

@@ -286,6 +286,8 @@ interface ThreadTurnListProps {
   readonly visualizations?: ReadonlyArray<ThreadVisualization> | undefined;
   readonly onRewind?: ((turnId: string) => void) | undefined;
   readonly renderAfterTurn?: ((turnId: string) => ReactNode) | undefined;
+  /** Something renders under the last turn, after the turn or after the list, such as a live tail. */
+  readonly lastTurnFollowed?: boolean;
   readonly hidePromptTurnId?: string | null;
   readonly agentPromptAuthor?: string | undefined;
   /** The composer that takes focus back once a permission card is answered. */
@@ -310,6 +312,7 @@ export function ThreadTurnList({
   visualizations = NO_VISUALIZATIONS,
   onRewind,
   renderAfterTurn,
+  lastTurnFollowed = false,
   hidePromptTurnId = null,
   agentPromptAuthor,
   returnFocusId,
@@ -362,6 +365,7 @@ export function ThreadTurnList({
       ? EMPTY_STRING_SET
       : rewindableTurnIds(allTurns, checkpoints);
   const empty = turns.length === 0 && unlinked.length === 0 && permissionRequests.length === 0;
+  const endFollowed = lastTurnFollowed || unlinked.length > 0 || permissionRequests.length > 0;
   if (empty) return null;
 
   const list = (
@@ -418,7 +422,7 @@ export function ThreadTurnList({
                         hidePrompt={turn.id === hidePromptTurnId}
                         agentPromptAuthor={agentPromptAuthor}
                         returnFocusId={returnFocusId}
-                        holdEnd={scrollHold.holdEnd}
+                        followed={index < turns.length - 1 || endFollowed}
                         awaitingSecret={secrets.requests.length > 0}
                         onRespondApproval={onRespondApproval}
                         opening={opening}

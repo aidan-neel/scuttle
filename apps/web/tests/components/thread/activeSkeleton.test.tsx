@@ -61,7 +61,7 @@ const pending = (kind: PendingApproval["kind"]): PendingApproval => ({
   createdAt: "2026-12-08T00:00:00.000Z",
 });
 
-const render = async (turn: ThreadTurn, awaitingSecret = false) => {
+const render = async (turn: ThreadTurn, awaitingSecret = false, followed = false) => {
   if (root === null) {
     const host = document.createElement("div");
     document.body.append(host);
@@ -74,6 +74,7 @@ const render = async (turn: ThreadTurn, awaitingSecret = false) => {
         turn={turn}
         returnFocusId="composer"
         awaitingSecret={awaitingSecret}
+        followed={followed}
         onRespondApproval={async () => undefined}
       />,
     ),
@@ -137,5 +138,30 @@ describe("a turn's active skeleton", () => {
     await render(makeTurn({ approvals: [{ ...pending("permission"), status: "resolved" }] }));
 
     expect(skeleton()).not.toBeNull();
+  });
+
+  test("paints out of flow in a zero-height slot, so the turn takes no room for it", async () => {
+    await render(makeTurn());
+    const slot = document.querySelector("article")?.lastElementChild;
+
+    expect(slot?.className.split(" ")).toEqual(["relative", "h-0"]);
+    expect(skeleton()?.parentElement?.className).toContain("absolute");
+  });
+
+  test("leaves without giving the turn any height back as the turn settles", async () => {
+    await render(makeTurn({ assistantMessage: "Found it." }));
+    const article = document.querySelector("article");
+    const running = [...(article?.children ?? [])];
+    await render(makeTurn({ status: "completed", assistantMessage: "Found it." }));
+
+    expect(skeleton()).toBeNull();
+    expect([...(article?.children ?? [])]).toEqual(running);
+    expect(article?.querySelector("[data-leaving]")).toBeNull();
+  });
+
+  test("stays hidden while content follows the turn, such as a live crew row", async () => {
+    await render(makeTurn(), false, true);
+
+    expect(skeleton()).toBeNull();
   });
 });

@@ -46,19 +46,23 @@ describe("auto-scroll pace", () => {
   });
 
   test("a long follow cruises at its speed ceiling, never a slow crawl", () => {
-    const short = Math.max(...trip(200, "follow").moves);
+    const short = Math.max(...trip(100, "follow").moves);
     const long = Math.max(...trip(1_200, "follow").moves);
 
     expect(long).toBeGreaterThan(short);
     expect(long).toBeCloseTo(followStepCapPx(FRAME_MS), 5);
   });
 
-  test.each([
-    [200, 160],
-    [600, 220],
-    [1_200, 320],
-  ])("a %ipx follow lands within %ims", (px, withinMs) => {
-    expect(trip(px, "follow").landMs).toBeLessThanOrEqual(withinMs);
+  test.each(DISTANCES)("a %ipx follow lands within its cruise plus six frames of easing", (px) => {
+    expect(trip(px, "follow").landMs).toBeLessThanOrEqual(px / followStepCapPx(1) + 6 * FRAME_MS);
+  });
+
+  test.each(DISTANCES)("a %ipx follow never moves a row faster than 40px per 60Hz frame", (px) => {
+    for (const frameMs of [FRAME_MS, FRAME_MS * 2, 64]) {
+      const fastest = Math.max(...trip(px, "follow", frameMs).moves);
+
+      expect(fastest).toBeLessThan(40);
+    }
   });
 
   test.each(DISTANCES)("the reader's own %ipx trip lands no later than a follow", (px) => {

@@ -10,11 +10,11 @@ const DRIFT_PX = 1.5;
 const FOLLOW_OMEGA = 60;
 const REACH_OMEGA = 70;
 /**
- * The fastest a follow moves: 100px in a 60Hz frame, 384px across a 64ms hitch. Bounding speed
- * rather than a frame's step keeps the pace the same at any refresh rate, and a hitch over a long
- * gap still reads as motion instead of a cut. 600px still lands in about 200ms.
+ * The fastest a follow moves: 36px in a 60Hz frame, under the 40px a row on screen may move in
+ * one, and 138px across a 64ms hitch. Bounding speed rather than a frame's step keeps the pace the
+ * same at any refresh rate, and a hitch over a long gap still reads as motion instead of a cut.
  */
-const FOLLOW_MAX_PX_PER_MS = 6;
+const FOLLOW_MAX_PX_PER_MS = 36 / FIRST_FRAME_MS;
 
 export const followStepCapPx = (dtMs: number): number => dtMs * FOLLOW_MAX_PX_PER_MS;
 
@@ -29,7 +29,7 @@ export interface ScrollBox {
 
 export interface FrameClock {
   /** `frameMs` names the frame, as `document.timeline.currentTime` does inside it. */
-  readonly request: (callback: (nowMs: number, frameMs: number) => void) => number;
+  readonly request: (callback: (frameMs: number) => void) => number;
   readonly cancel: (id: number) => void;
 }
 
@@ -116,10 +116,10 @@ export const stepSpring = (
   };
 };
 
-// A frame's timestamp is when it began, which can trail a busy frame's callback by tens of
-// milliseconds. The step is paced by when it actually runs.
+// Paced by when each frame began, not by when its callback ran: callbacks drift a few ms within
+// their frames, and a step sized by that drift would paint more than its frame's share.
 const animationFrames: FrameClock = {
-  request: (callback) => requestAnimationFrame((frameMs) => callback(performance.now(), frameMs)),
+  request: (callback) => requestAnimationFrame(callback),
   cancel: (id) => cancelAnimationFrame(id),
 };
 
@@ -174,14 +174,14 @@ export const makeAutoScroller = (
     onEnd(el);
   };
 
-  const tick = (nowMs: number) => {
+  const tick = (frameMs: number) => {
     if (run === null) return;
 
     const dtMs =
       run.lastMs === null
         ? FIRST_FRAME_MS
-        : Math.min(MAX_FRAME_MS, Math.max(0, nowMs - run.lastMs));
-    run.lastMs = nowMs;
+        : Math.min(MAX_FRAME_MS, Math.max(0, frameMs - run.lastMs));
+    run.lastMs = frameMs;
 
     const { el } = run;
     run.position = standingAt(run.position, el.scrollTop);
