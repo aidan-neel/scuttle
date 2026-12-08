@@ -23,8 +23,9 @@ import { ScuttleVizCard } from "@/components/viz/index.ts";
 import { formatClockTime } from "@/lib/format.ts";
 import { spring } from "@/lib/motion.ts";
 import { afterReveal } from "@/lib/revealReach.ts";
-import { useMeasuredHeight } from "@/lib/useMeasuredHeight.ts";
+import { HoldEndContext, useMeasuredHeight } from "@/lib/useMeasuredHeight.ts";
 import { cn } from "@/lib/utils";
+import { ActiveTurnSkeleton } from "./ActiveTurnSkeleton.tsx";
 import { ApprovalCard } from "./ApprovalCard.tsx";
 import { renderEntityText } from "./EntityHoverCards.tsx";
 import { ImageAttachmentList, isImageAttachment } from "./ImageAttachments.tsx";
@@ -32,6 +33,7 @@ import { unembeddedAttachments } from "./markdownImages.ts";
 import { AttachmentGallery, ImageGalleryProvider } from "./MarkdownImageGallery.tsx";
 import { MarkdownView, PacedMarkdownView } from "./MarkdownView.tsx";
 import { isQuestionApproval } from "./questionModel.ts";
+import type { ScrollHold } from "./useStickToBottom.ts";
 import { useSmoothedStream } from "./useSmoothedStream.ts";
 import { WorkProgress } from "./WorkProgress.tsx";
 
@@ -50,6 +52,8 @@ interface ThreadTurnViewProps {
   readonly hidePrompt?: boolean;
   readonly agentPromptAuthor?: string | undefined;
   readonly returnFocusId: string;
+  /** Keeps a view that follows the end still while the active skeleton leaves. */
+  readonly holdEnd?: ScrollHold["holdEnd"];
   readonly onRespondApproval: (
     threadId: string,
     approvalId: string,
@@ -60,6 +64,8 @@ interface ThreadTurnViewProps {
 const NO_SENT_IMAGES: ReadonlyArray<AssistantAttachment> = [];
 
 const USER_TEXT = { userPlainText: true };
+
+const holdNothing = () => () => {};
 
 /**
  * A landing turn rises 8px as it fades in. Reduced motion skips the rise but would still paint the
@@ -187,6 +193,7 @@ export const ThreadTurnView = memo(function ThreadTurnView({
   hidePrompt = false,
   agentPromptAuthor,
   returnFocusId,
+  holdEnd = holdNothing,
   onRespondApproval,
 }: ThreadTurnViewProps) {
   const imageAttachments = (turn.attachments ?? []).filter(isImageAttachment);
@@ -212,6 +219,7 @@ export const ThreadTurnView = memo(function ThreadTurnView({
   const steer = isAgent ? parseParentSteer(turn.userMessage) : undefined;
   const prompt = steer ?? turn.userMessage;
   const clockTime = isSystem && timestamp === undefined ? formatClockTime(turn.startedAt) : "";
+  const awaitingUser = turn.approvals.some((approval) => approval.status === "pending");
   const questions = turn.approvals.filter(isQuestionApproval);
   const permissions = turn.approvals.filter(
     (approval) => !isQuestionApproval(approval) && approval.status === "pending",
@@ -323,6 +331,11 @@ export const ThreadTurnView = memo(function ThreadTurnView({
           <AnimatePresence initial={false}>{permissions.map(renderApproval)}</AnimatePresence>
         </div>
       </div>
+      <HoldEndContext value={holdEnd}>
+        <LiveReveal shown={streaming && !awaitingUser}>
+          <ActiveTurnSkeleton />
+        </LiveReveal>
+      </HoldEndContext>
       <LiveReveal
         shown={turn.status === "failed" && turn.error !== undefined && turn.error.length > 0}
       >

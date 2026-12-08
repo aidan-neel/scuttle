@@ -66,47 +66,16 @@ const settledMs = (turn: ThreadTurn): number => {
   return Math.max(0, Date.parse(turn.completedAt) - Date.parse(turn.startedAt));
 };
 
-type LiveTurn = Pick<ThreadTurn, "status" | "assistantMessage" | "activities">;
-
-const toolRunning = (turn: LiveTurn) =>
-  turn.activities.some((activity) => activity.kind !== "thinking" && activity.status === "running");
-
-/** Whether the turn's work row is its live edge: before the reply's first words or while a tool runs. */
-export const workRowLive = (turn: LiveTurn): boolean =>
-  turn.status === "running" && (turn.assistantMessage.trim().length === 0 || toolRunning(turn));
-
-/** Ticks while the work row is the live edge, then freezes; the stored duration wins once settled. */
-export type WorkPhase =
-  | { readonly kind: "working"; readonly since: string }
-  | { readonly kind: "receipt"; readonly ms: number };
-
-export function useWorkPhase(turn: ThreadTurn): WorkPhase {
-  const running = turn.status === "running";
-  const working = workRowLive(turn);
-  const replying = running && !working;
-  const now = useLiveNow(working);
-  const [frozenMs, setFrozenMs] = useState<number | null>(null);
-  if (replying && frozenMs === null) setFrozenMs(elapsedSince(turn.startedAt, now));
-  if (!replying && frozenMs !== null) setFrozenMs(null);
-  if (!running) return { kind: "receipt", ms: settledMs(turn) };
-  if (working) return { kind: "working", since: turn.startedAt };
-  return { kind: "receipt", ms: frozenMs ?? elapsedSince(turn.startedAt, now) };
-}
-
 const MIN_RECEIPT_MS = 1000;
 
-const settledStatus = (status: ThreadTurn["status"]) =>
-  status === "running" ? "completed" : status;
-
-function PhaseText({ turn, phase }: { readonly turn: ThreadTurn; readonly phase: WorkPhase }) {
-  const live = phase.kind === "working";
+function StatusClock({ turn }: { readonly turn: ThreadTurn }) {
+  const live = turn.status === "running";
   const now = useLiveNow(live);
-  const lead = STATUS_LEAD[live ? "running" : settledStatus(turn.status)];
-  const ms = live ? elapsedSince(phase.since, now) : Math.max(phase.ms, MIN_RECEIPT_MS);
+  const ms = live ? elapsedSince(turn.startedAt, now) : Math.max(settledMs(turn), MIN_RECEIPT_MS);
 
   return (
     <span data-work-live={live ? "" : undefined}>
-      {`${lead} `}
+      {`${STATUS_LEAD[turn.status]} `}
       <RollingText text={formatLiveElapsed(ms)} live={live} />
     </span>
   );
@@ -170,14 +139,13 @@ function TraceStep({ step, live }: { readonly step: ActivityItem; readonly live:
 export function WorkProgress({ turn }: { readonly turn: ThreadTurn }) {
   const [open, setOpen] = useState(false);
   const panelId = useId();
-  const phase = useWorkPhase(turn);
-  const working = phase.kind === "working";
+  const working = turn.status === "running";
   const thinking = turn.thinkingText.trim();
   const steps = turn.activities.filter((activity) => activity.kind !== "thinking");
   const hasTrace = steps.length > 0 || thinking.length > 0;
 
   return (
-    <div data-work-row={phase.kind}>
+    <div data-work-row={working ? "working" : "receipt"}>
       <div className="flex h-7 items-center justify-center">
         <div data-work-head="" className="flex min-w-0 items-center">
           <button
@@ -197,7 +165,7 @@ export function WorkProgress({ turn }: { readonly turn: ThreadTurn }) {
               "enabled:cursor-pointer",
             )}
           >
-            <PhaseText turn={turn} phase={phase} />
+            <StatusClock turn={turn} />
             {hasTrace && (
               <Icon
                 icon={working ? ChevronDownIcon : ChevronRightIcon}

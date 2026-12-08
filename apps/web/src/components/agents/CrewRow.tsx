@@ -126,7 +126,7 @@ export function CrewRow({
         )}
       </InlineSwap>
       <InlineShow when={!waitedOn}>{" working"}</InlineShow>
-      <InlineShow when={waitedOn && since !== undefined}>
+      <InlineShow when={current && since !== undefined}>
         {SEPARATOR}
         {since !== undefined && <Clock since={since} />}
       </InlineShow>

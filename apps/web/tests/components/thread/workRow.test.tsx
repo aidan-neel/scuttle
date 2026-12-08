@@ -117,22 +117,37 @@ describe("WorkProgress row", () => {
     expect(document.querySelector('svg[aria-label="Working"]')).toBeNull();
   });
 
-  test("freezes into a faint receipt once the reply streams", async () => {
+  test("keeps reading Working for when a running turn pauses after partial reply text", async () => {
     await render(makeTurn());
     const button = await render(makeTurn({ assistantMessage: "Found it." }));
 
-    expect(button?.textContent).toMatch(/^Worked for 1[23]s/);
-    expect(button?.className).toContain("text-fg-faint");
-    expect(document.querySelector("[data-work-live]")).toBeNull();
+    expect(button?.textContent).toMatch(/^Working for/);
+    expect(button?.className).toContain("text-fg-muted");
+    expect(document.querySelector("[data-work-row]")?.getAttribute("data-work-row")).toBe(
+      "working",
+    );
+    expect(document.querySelector(".sr-only")?.textContent).toMatch(/^1[23]s$/);
   });
 
-  test("ticks again while a tool runs after the reply started", async () => {
+  test("keeps reading Working for while the model thinks after partial reply text", async () => {
+    const thought: ActivityItem = { ...step("running"), kind: "thinking" };
     const button = await render(
-      makeTurn({ assistantMessage: "Found it.", activities: [step("running")] }),
+      makeTurn({ assistantMessage: "Found it.", activities: [step("completed"), thought] }),
     );
 
-    expect(button?.textContent).toContain("Working for");
+    expect(button?.textContent).toMatch(/^Working for/);
     expect(document.querySelector("[data-work-live]")).not.toBeNull();
+  });
+
+  test("turns into a faint Worked for receipt once the running turn completes", async () => {
+    await render(makeTurn({ assistantMessage: "Found it." }));
+    const button = await render(
+      makeTurn({ status: "completed", assistantMessage: "Found it.", durationMs: 42_000 }),
+    );
+
+    expect(button?.textContent).toBe("Worked for 42s");
+    expect(button?.className).toContain("text-fg-faint");
+    expect(document.querySelector("[data-work-live]")).toBeNull();
   });
 
   test("shows the stored duration once the turn settles", async () => {
@@ -155,12 +170,6 @@ describe("WorkProgress row", () => {
     );
 
     expect(sub?.textContent).toBe("Worked for 1s");
-  });
-
-  test("reads Worked for 1s while a sub-second turn's reply is still streaming", async () => {
-    const button = await render(makeTurn({ startedAt: ago(300), assistantMessage: "On it" }));
-
-    expect(button?.textContent).toBe("Worked for 1s");
   });
 
   test("keeps the unit lead on a stopped turn that took under a second", async () => {
