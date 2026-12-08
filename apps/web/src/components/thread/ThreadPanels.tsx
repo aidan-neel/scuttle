@@ -32,6 +32,8 @@ const QUESTION = "[data-question-panel]";
 const addOnce = (ids: ReadonlyArray<ApprovalId>, id: ApprovalId) =>
   ids.includes(id) ? ids : [...ids, id];
 
+export const THREAD_RIGHT_SIDEBAR_ENABLED = false;
+
 interface ThreadPanelsProps {
   readonly thread: Thread;
   readonly turns: ReadonlyArray<ThreadTurn> | undefined;
@@ -41,7 +43,19 @@ interface ThreadPanelsProps {
   readonly children: ReactNode;
 }
 
-export function ThreadPanels({
+export function ThreadPanels(props: ThreadPanelsProps) {
+  if (!THREAD_RIGHT_SIDEBAR_ENABLED) {
+    return (
+      <CrewRailLayout thread={props.thread} headerMenu={props.headerMenu}>
+        {props.children}
+      </CrewRailLayout>
+    );
+  }
+
+  return <ThreadWorkspacePanels {...props} />;
+}
+
+export function ThreadWorkspacePanels({
   thread,
   turns,
   headerMenu,

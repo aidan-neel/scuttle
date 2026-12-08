@@ -138,6 +138,8 @@ The waiting line, bare keys, panel layout and settings:
 
 ## Simulator tab
 
+The thread's right sidebar is currently hidden. Set `THREAD_RIGHT_SIDEBAR_ENABLED` to `true` in `apps/web/src/components/thread/ThreadPanels.tsx` before running this script, which opens the Simulator tab from that sidebar.
+
 ```bash
 bun scripts/e2e/simulatorUi.ts                             # against the live tree through Vite
 bun scripts/e2e/simulatorUi.ts --web dist --screenshots-dir <dir>
