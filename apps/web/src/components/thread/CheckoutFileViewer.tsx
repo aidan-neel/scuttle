@@ -39,10 +39,13 @@ const extensionOf = (path: string): string | undefined => {
 function FileLines({ file, line }: { readonly file: CheckoutFile; readonly line: number | null }) {
   const { appearance } = useTheme();
   const highlightable = file.content.length <= MAX_HIGHLIGHT_CHARS;
+  const preRef = useRef<HTMLPreElement>(null);
   const tokens = useHighlightedCode(
+    preRef,
     file.content,
     highlightable ? extensionOf(file.path) : undefined,
     appearance,
+    false,
   );
   const targetRef = useRef<HTMLDivElement>(null);
   const lines = file.content.split("\n");
@@ -52,7 +55,7 @@ function FileLines({ file, line }: { readonly file: CheckoutFile; readonly line:
   }, [file]);
 
   return (
-    <pre className="min-w-max py-2 font-mono text-[0.75rem] leading-[1.6] text-fg">
+    <pre ref={preRef} className="min-w-max py-2 font-mono text-[0.75rem] leading-[1.6] text-fg">
       {lines.map((text, index) => {
         const number = index + 1;
         const target = number === line;

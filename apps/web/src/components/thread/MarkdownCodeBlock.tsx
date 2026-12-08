@@ -8,13 +8,13 @@ import { useTheme } from "@/components/settings/preferences.ts";
 import { Button } from "@/components/ui/Button.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { cn } from "@/lib/utils";
-import { normalizeCodeLanguage, useHighlightedCode } from "./codeHighlight.ts";
+import { useHighlightedCode } from "./codeHighlight.ts";
+import type { HighlightedLines } from "./codeHighlightProtocol.ts";
+import { normalizeCodeLanguage } from "./codeLanguages.ts";
 import { diffRowKinds, type DiffRowKind } from "./diffRows.ts";
 import { useScrollOverflow } from "./useScrollOverflow.ts";
 
 type CopyState = "idle" | "copied" | "failed";
-
-type CodeLine = ReadonlyArray<{ readonly content: string; readonly color?: string | undefined }>;
 
 const COPY_LABEL: Record<CopyState, string> = {
   idle: "Copy code",
@@ -51,14 +51,14 @@ const DIFF_ROW_KIND: Record<DiffRowKind, string> = {
   remove: "bg-(--diff-remove-bg) text-(--diff-remove-fg)",
 };
 
-const plainLines = (code: string): ReadonlyArray<CodeLine> =>
+const plainLines = (code: string): HighlightedLines =>
   code.split("\n").map((content) => [{ content }]);
 
 function CodeLines({
   lines,
   rowKinds,
 }: {
-  readonly lines: ReadonlyArray<CodeLine>;
+  readonly lines: HighlightedLines;
   readonly rowKinds: ReadonlyArray<DiffRowKind | null> | null;
 }) {
   return lines.map((line, lineIdx) => {
@@ -90,8 +90,8 @@ export function CodeBlock({
 }) {
   const [copy, setCopy] = useState<CopyState>("idle");
   const { appearance } = useTheme();
-  const tokens = useHighlightedCode(code, streaming ? undefined : lang, appearance);
   const preRef = useRef<HTMLPreElement>(null);
+  const tokens = useHighlightedCode(preRef, code, lang, appearance, streaming);
   const overflowing = useScrollOverflow(preRef, code, streaming);
   const rowKinds = normalizeCodeLanguage(lang) === "diff" ? diffRowKinds(code) : null;
 

@@ -10,6 +10,7 @@ import { ScuttleVizCard } from "@/components/viz/index.ts";
 import { formatTurnTimestamp, shouldShowTurnTimestamp } from "@/lib/format.ts";
 import { isOptimisticTurnId, rewindTargetFor } from "@/lib/threadDetailReducer.ts";
 import { FollowTravelContext, HoldEndContext, useMeasuredHeight } from "@/lib/useMeasuredHeight.ts";
+import { ViewportRootContext } from "@/lib/useNearViewport.ts";
 import { cn } from "@/lib/utils.ts";
 import { ApprovalCard } from "./ApprovalCard.tsx";
 import { CheckoutFileProvider } from "./CheckoutFileViewer.tsx";
@@ -458,5 +459,9 @@ export function ThreadTurnList({
     </FollowTravelContext>
   );
 
-  return <CheckoutFileProvider threadId={threadId}>{list}</CheckoutFileProvider>;
+  return (
+    <CheckoutFileProvider threadId={threadId}>
+      <ViewportRootContext value={scrollRef}>{list}</ViewportRootContext>
+    </CheckoutFileProvider>
+  );
 }
