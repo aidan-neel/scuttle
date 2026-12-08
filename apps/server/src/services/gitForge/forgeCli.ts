@@ -46,3 +46,11 @@ export const detectCli = (runner: CommandRunner, forge: ForgeKind) =>
       logins: parseCliAuthStatus(`${authRes.stdout}\n${authRes.stderr}`),
     } satisfies CliDetection;
   });
+
+export const readCliToken = (runner: CommandRunner, forge: ForgeKind, host: string) =>
+  runner([CLI_BINARY[forge], "auth", "token", "--hostname", host], { timeoutMs: 10_000 }).pipe(
+    Effect.map((result) => {
+      const token = result.stdout.trim();
+      return result.exitCode === 0 && token.length > 0 && !/\s/.test(token) ? token : null;
+    }),
+  );

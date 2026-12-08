@@ -15,6 +15,9 @@ export const ForgeStatus = Schema.Struct({
   authSource: ForgeAuthSource,
   host: Schema.String,
   username: Schema.NullOr(Schema.String),
+  displayName: Schema.NullOr(Schema.String),
+  avatarUrl: Schema.NullOr(Schema.String),
+  scopes: Schema.Array(Schema.String),
   cliInstalled: Schema.Boolean,
   cliVersion: Schema.NullOr(Schema.String),
   cliAuthenticated: Schema.Boolean,
@@ -187,3 +190,31 @@ export const DeviceFlowPoll = Schema.Union([
   Schema.Struct({ kind: Schema.Literals(["denied"]) }),
 ]);
 export type DeviceFlowPoll = typeof DeviceFlowPoll.Type;
+
+export const GithubRepo = Schema.Struct({
+  fullName: Schema.String,
+  owner: Schema.String,
+  name: Schema.String,
+  description: Schema.NullOr(Schema.String),
+  isPrivate: Schema.Boolean,
+  defaultBranch: Schema.String,
+  cloneUrl: Schema.String,
+  sshUrl: Schema.String,
+  htmlUrl: Schema.String,
+  language: Schema.NullOr(Schema.String),
+  updatedAt: Schema.NullOr(Schema.String),
+  pushedAt: Schema.NullOr(Schema.String),
+});
+export type GithubRepo = typeof GithubRepo.Type;
+
+export const GithubRepoList = Schema.Struct({
+  authSource: ForgeAuthSource,
+  items: Schema.Array(GithubRepo),
+});
+export type GithubRepoList = typeof GithubRepoList.Type;
+
+export const GithubCloneInput = Schema.Struct({
+  fullName: NonBlank,
+  destination: NonBlank,
+});
+export type GithubCloneInput = typeof GithubCloneInput.Type;

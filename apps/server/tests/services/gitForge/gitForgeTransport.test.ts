@@ -154,6 +154,7 @@ describe("thread-scoped git targets", () => {
       { dbPath: ":memory:" },
       {
         githubOAuthClientId: null,
+        homeDir: "/nonexistent-home",
         runner: () => Effect.succeed({ exitCode: 127, stdout: "", stderr: "", timedOut: false }),
         fetch: async () => Response.json({}, { status: 404 }),
         now: () => 0,

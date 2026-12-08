@@ -4,7 +4,7 @@ import { AgentIssueId } from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import type * as GitService from "../GitService.ts";
-import { makeForgeAccountStore } from "../gitForge/forgeAccounts.ts";
+import type { ForgeAccountStore } from "../gitForge/forgeAccounts.ts";
 import { detectCli } from "../gitForge/forgeCli.ts";
 import type { FetchFn } from "../gitForge/forgeHttp.ts";
 import type { KnownForgeHosts } from "../gitForge/gitParse.ts";
@@ -36,10 +36,10 @@ export const syncForgeIssuesForAgent = Effect.fn("AgentService.syncForgeIssues")
   readonly git: GitService.GitService["Service"];
   readonly runner: CommandRunner;
   readonly fetch: FetchFn;
+  readonly accounts: ForgeAccountStore;
   readonly agent: Agent;
 }) {
-  const accounts = makeForgeAccountStore(deps.db);
-  const stored = accounts.list();
+  const stored = deps.accounts.list();
   const known: KnownForgeHosts = {
     github: stored.filter((a) => a.forge === "github").map((a) => a.host),
     gitlab: stored.filter((a) => a.forge === "gitlab").map((a) => a.host),
@@ -80,7 +80,7 @@ export const syncForgeIssuesForAgent = Effect.fn("AgentService.syncForgeIssues")
     host: remote.host,
     cwd: deps.agent.projectPath,
     cli,
-    stored: accounts.get(forge),
+    stored: deps.accounts.get(forge),
     runner: deps.runner,
     fetch: deps.fetch,
   });

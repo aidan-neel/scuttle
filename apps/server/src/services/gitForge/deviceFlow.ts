@@ -9,7 +9,8 @@ import { fromHttpError, GitForgeError } from "./errors.ts";
 import {
   DEFAULT_HOST,
   type FetchFn,
-  fetchForgeUsername,
+  fetchForgeIdentity,
+  type ForgeIdentity,
   requestDeviceCode,
   requestDeviceToken,
 } from "./forgeHttp.ts";
@@ -24,7 +25,7 @@ export const makeDeviceFlow = (deps: {
   readonly clientId: string | null;
   readonly fetch: FetchFn;
   readonly now: () => number;
-  readonly onToken: (token: string, username: string) => Effect.Effect<ForgeStatus>;
+  readonly onToken: (token: string, identity: ForgeIdentity) => Effect.Effect<ForgeStatus>;
 }) => {
   const flows = new Map<string, PendingFlow>();
 
@@ -34,7 +35,7 @@ export const makeDeviceFlow = (deps: {
           new GitForgeError({
             reason: "unavailable",
             detail:
-              "GitHub OAuth is not configured. Set SCUTTLE_GITHUB_OAUTH_CLIENT_ID, sign in with `gh auth login`, or connect with a token.",
+              "GitHub OAuth is not configured. Set SCUTTLE_GITHUB_CLIENT_ID, sign in with `gh auth login`, or connect with a personal access token.",
           }),
         )
       : Effect.succeed(deps.clientId);
@@ -77,13 +78,13 @@ export const makeDeviceFlow = (deps: {
     );
     if ("access_token" in result) {
       flows.delete(input.flowId);
-      const username = yield* fetchForgeUsername(
+      const identity = yield* fetchForgeIdentity(
         deps.fetch,
         "github",
         DEFAULT_HOST.github,
         result.access_token,
       ).pipe(Effect.mapError(fromHttpError));
-      const status = yield* deps.onToken(result.access_token, username);
+      const status = yield* deps.onToken(result.access_token, identity);
       return { kind: "complete", status } satisfies DeviceFlowPoll;
     }
     switch (result.error) {

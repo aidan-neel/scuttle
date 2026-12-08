@@ -5,6 +5,7 @@ import {
   ForgeTokenInput,
   GitCheckoutInput,
   GitCommitInput,
+  GithubCloneInput,
 } from "@scuttle/contracts";
 import { ProjectId, ThreadId } from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
@@ -28,6 +29,8 @@ const toErrorResponse = (error: { readonly message: string }): Response =>
   );
 
 const { respond } = makeResponders(toErrorResponse);
+
+const REPO_PAGE_DEFAULT = 50;
 
 const decodeForge = Schema.decodeUnknownOption(ForgeKind);
 
@@ -66,6 +69,19 @@ export const handleGitApiRequest = (
     if (method === "POST" && pathname === "/api/git/forges/github/device/poll") {
       return yield* respond(
         readAndDecode(request, DeviceFlowPollInput).pipe(Effect.flatMap(forges.pollDeviceFlow)),
+      );
+    }
+    if (method === "GET" && pathname === "/api/git/github/repos") {
+      const limit = Number(url.searchParams.get("perPage") ?? REPO_PAGE_DEFAULT);
+      const perPage = Number.isInteger(limit)
+        ? Math.min(Math.max(limit, 1), 100)
+        : REPO_PAGE_DEFAULT;
+      return yield* respond(forges.listGithubRepos(url.searchParams.get("q") ?? "", perPage));
+    }
+    if (method === "POST" && pathname === "/api/git/github/repos/clone") {
+      return yield* respond(
+        readAndDecode(request, GithubCloneInput).pipe(Effect.flatMap(forges.cloneGithubRepo)),
+        201,
       );
     }
     const forgeById = matchRoute(pathname, /^\/api\/git\/forges\/([^/]+)$/);

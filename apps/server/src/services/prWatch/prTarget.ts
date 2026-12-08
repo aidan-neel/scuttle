@@ -5,6 +5,8 @@ import type * as GitService from "../GitService.ts";
 import type { CommandRunner } from "../gitForge/processRunner.ts";
 import type * as ProjectService from "../ProjectService.ts";
 import type * as ThreadService from "../ThreadService.ts";
+import type { GithubHttp } from "./githubHttp.ts";
+import { findGithubPrUrlForBranch } from "./githubPrRead.ts";
 import { parsePrUrl } from "./prPolling.ts";
 import { defaultPrUrl } from "./prWatchRows.ts";
 
@@ -43,6 +45,7 @@ export const makePrTargetResolver = <E>(deps: {
   readonly projects: ProjectService.ProjectService["Service"];
   readonly git: GitService.GitService["Service"];
   readonly runner: CommandRunner;
+  readonly githubFor: (host: string | null) => GithubHttp | undefined;
   readonly savedTargets: (threadId: ThreadId) => ReadonlyArray<SavedPrTarget>;
   readonly fail: (reason: "invalid" | "not-found", detail: string) => E;
 }) =>
@@ -98,7 +101,13 @@ export const makePrTargetResolver = <E>(deps: {
       const forge = inferred?.forge ?? "github";
       return ok(forge, repo, input.number, defaultPrUrl(forge, repo, input.number));
     }
-    if (cwd && inferred) {
+    const github = inferred?.forge === "github" ? deps.githubFor(r?.host ?? null) : undefined;
+    const branch = gitStatus?.kind === "repo" ? gitStatus.branch : null;
+    if (github && inferred && branch) {
+      const url = yield* findGithubPrUrlForBranch(github, inferred.repo, branch);
+      const detected = url ? parsePrUrl(url) : null;
+      if (detected) return ok(detected.forge, detected.repo, detected.number, detected.url);
+    } else if (cwd && inferred) {
       const prView = yield* deps.runner(
         inferred.forge === "gitlab"
           ? ["glab", "mr", "view", "-F", "json"]

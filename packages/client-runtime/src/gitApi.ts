@@ -9,6 +9,9 @@ import {
   type GitCheckoutInput,
   type GitCommitInput,
   GitStatus,
+  type GithubCloneInput,
+  GithubRepoList,
+  Project,
   PullRequest,
   PullRequestList,
 } from "@scuttle/contracts";
@@ -24,6 +27,8 @@ const decodeGitStatus = Schema.decodeUnknownEffect(GitStatus);
 const decodeGitAction = Schema.decodeUnknownEffect(GitActionResult);
 const decodePullRequests = Schema.decodeUnknownEffect(PullRequestList);
 const decodePullRequest = Schema.decodeUnknownEffect(PullRequest);
+const decodeRepoList = Schema.decodeUnknownEffect(GithubRepoList);
+const decodeProject = Schema.decodeUnknownEffect(Project);
 
 export interface GitTargetRef {
   readonly projectId: string;
@@ -52,6 +57,8 @@ export interface ScuttleGitApi {
     target: GitTargetRef,
     input: CreatePullRequestInput,
   ) => Promise<PullRequest>;
+  readonly listGithubRepos: (query?: string) => Promise<GithubRepoList>;
+  readonly cloneGithubRepo: (input: GithubCloneInput) => Promise<Project>;
 }
 
 export const createScuttleGitApi = (baseUrl?: string): ScuttleGitApi => {
@@ -80,5 +87,13 @@ export const createScuttleGitApi = (baseUrl?: string): ScuttleGitApi => {
       call(gitPath(target, "pull-requests"), undefined, decodePullRequests),
     createPullRequest: (target, input) =>
       call(gitPath(target, "pull-requests"), postJson(input), decodePullRequest),
+    listGithubRepos: (query) => {
+      const search =
+        query !== undefined && query.trim().length > 0
+          ? `&q=${encodeURIComponent(query.trim())}`
+          : "";
+      return call(`/api/git/github/repos?perPage=50${search}`, undefined, decodeRepoList);
+    },
+    cloneGithubRepo: (input) => call("/api/git/github/repos/clone", postJson(input), decodeProject),
   };
 };

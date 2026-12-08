@@ -7,13 +7,15 @@ import type {
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import {
-  fail,
-  fetchPrSnapshot,
-  type PrPollingError,
-  type PrTarget,
-  runCli,
-  runCliJson,
-} from "../prWatch/prPolling.ts";
+  type GithubHttp,
+  githubGraphqlAs,
+  githubJson,
+  githubPullPath,
+  githubText,
+  splitGithubRepo,
+} from "../prWatch/githubHttp.ts";
+import { fetchPrSnapshot, type PrTarget, runCli, runCliJson } from "../prWatch/prPolling.ts";
+import { fail, type PrPollingError } from "../prWatch/prPollingError.ts";
 import { commandFailure, type CommandRunner } from "./processRunner.ts";
 
 export const DIFF_MAX_CHARS = 60_000;
@@ -73,16 +75,20 @@ const GitlabDiscussions = Schema.Array(
 const GithubBody = Schema.Struct({ body: Schema.optionalKey(ns) });
 const GitlabBody = Schema.Struct({ description: Schema.optionalKey(ns) });
 
-const splitRepo = (repo: string) => {
-  const slash = repo.indexOf("/");
-  return { owner: repo.slice(0, slash), name: repo.slice(slash + 1) };
-};
-
 export const gitlabMrPath = (target: PrTarget): string =>
   `projects/${encodeURIComponent(target.repo)}/merge_requests/${target.number}`;
 
-const fetchGithubThreads = (runner: CommandRunner, target: PrTarget) => {
-  const { owner, name } = splitRepo(target.repo);
+const githubThreadsPayload = (runner: CommandRunner, target: PrTarget) => {
+  const { owner, name } = splitGithubRepo(target.repo);
+  if (target.github) {
+    return githubGraphqlAs(
+      target.github,
+      THREADS_QUERY,
+      { owner, name, number: target.number },
+      GithubThreads,
+      "Reading review threads",
+    );
+  }
   const argv = [
     "gh",
     "api",
@@ -96,7 +102,11 @@ const fetchGithubThreads = (runner: CommandRunner, target: PrTarget) => {
     "-F",
     `number=${target.number}`,
   ];
-  return runCliJson(runner, target, argv, GithubThreads, "gh api graphql reviewThreads").pipe(
+  return runCliJson(runner, target, argv, GithubThreads, "gh api graphql reviewThreads");
+};
+
+const fetchGithubThreads = (runner: CommandRunner, target: PrTarget) =>
+  githubThreadsPayload(runner, target).pipe(
     Effect.map((payload) =>
       payload.data.repository.pullRequest.reviewThreads.nodes.map((node): PrReviewThread => ({
         id: node.id,
@@ -112,7 +122,6 @@ const fetchGithubThreads = (runner: CommandRunner, target: PrTarget) => {
       })),
     ),
   );
-};
 
 const fetchGitlabThreads = (runner: CommandRunner, target: PrTarget) =>
   runCliJson(
@@ -153,22 +162,29 @@ export const fetchReviewThreads = (
     ? fetchGitlabThreads(runner, target)
     : fetchGithubThreads(runner, target);
 
+const githubBody = (http: GithubHttp, target: PrTarget) =>
+  githubJson(http, "GET", githubPullPath(target), GithubBody, "Reading the pull request body").pipe(
+    Effect.map((pr) => pr.body ?? ""),
+  );
+
 const fetchBody = (runner: CommandRunner, target: PrTarget) =>
-  target.forge === "gitlab"
-    ? runCliJson(
-        runner,
-        target,
-        ["glab", "mr", "view", String(target.number), "-R", target.repo, "-F", "json"],
-        GitlabBody,
-        "glab mr view",
-      ).pipe(Effect.map((mr) => mr.description ?? ""))
-    : runCliJson(
-        runner,
-        target,
-        ["gh", "pr", "view", String(target.number), "-R", target.repo, "--json", "body"],
-        GithubBody,
-        "gh pr view",
-      ).pipe(Effect.map((pr) => pr.body ?? ""));
+  target.forge === "github" && target.github
+    ? githubBody(target.github, target)
+    : target.forge === "gitlab"
+      ? runCliJson(
+          runner,
+          target,
+          ["glab", "mr", "view", String(target.number), "-R", target.repo, "-F", "json"],
+          GitlabBody,
+          "glab mr view",
+        ).pipe(Effect.map((mr) => mr.description ?? ""))
+      : runCliJson(
+          runner,
+          target,
+          ["gh", "pr", "view", String(target.number), "-R", target.repo, "--json", "body"],
+          GithubBody,
+          "gh pr view",
+        ).pipe(Effect.map((pr) => pr.body ?? ""));
 
 export const boundDiff = (patch: string, maxChars = DIFF_MAX_CHARS) => {
   if (patch.length <= maxChars) return { patch, truncated: false };
@@ -177,6 +193,14 @@ export const boundDiff = (patch: string, maxChars = DIFF_MAX_CHARS) => {
 };
 
 const fetchDiff = (runner: CommandRunner, target: PrTarget) => {
+  if (target.forge === "github" && target.github) {
+    return githubText(
+      target.github,
+      githubPullPath(target),
+      "application/vnd.github.diff",
+      "Reading the pull request diff",
+    ).pipe(Effect.map((patch) => boundDiff(patch)));
+  }
   const argv =
     target.forge === "gitlab"
       ? ["glab", "mr", "diff", String(target.number), "-R", target.repo, "--raw"]

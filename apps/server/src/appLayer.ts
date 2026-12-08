@@ -22,6 +22,7 @@ import * as DevServerService from "./services/devServers/DevServerService.ts";
 import * as TunnelService from "./services/devServers/TunnelService.ts";
 import * as EventBus from "./services/EventBus.ts";
 import * as ExternalMcpService from "./services/ExternalMcpService.ts";
+import * as ForgeAccounts from "./services/gitForge/forgeAccounts.ts";
 import * as GitForgeService from "./services/GitForgeService.ts";
 import * as GithubIssueSyncService from "./services/GithubIssueSyncService.ts";
 import * as GitService from "./services/GitService.ts";
@@ -177,8 +178,12 @@ export const makeAppLayer = (
     Layer.provide(threadLayer),
     Layer.provide(worktreeLayer),
   );
-  const gitForgeLayer = GitForgeService.layer(forgeOptions).pipe(
+  const forgeAccountsLayer = ForgeAccounts.forgeAccountsLayer.pipe(
     Layer.provide(sqliteLayer),
+    Layer.provide(configLayer),
+  );
+  const gitForgeLayer = GitForgeService.layer(forgeOptions).pipe(
+    Layer.provide(forgeAccountsLayer),
     Layer.provide(gitLayer),
     Layer.provide(projectLayer),
     Layer.provide(threadLayer),
@@ -197,6 +202,7 @@ export const makeAppLayer = (
     Layer.provide(threadLayer),
     Layer.provide(gitLayer),
     Layer.provide(gitForgeLayer),
+    Layer.provide(forgeAccountsLayer),
   );
   const previewLayer = PreviewService.layer(sharedBrowser).pipe(
     Layer.provide(configLayer),
@@ -204,6 +210,7 @@ export const makeAppLayer = (
   );
   const prWatchLayer = PrWatchService.layer({
     runner: forgeOptions.runner,
+    fetch: forgeOptions.fetch,
     enablePolling: platformOptions?.enablePrWatchPolling ?? false,
   }).pipe(
     Layer.provide(sqliteLayer),
@@ -211,13 +218,18 @@ export const makeAppLayer = (
     Layer.provide(threadLayer),
     Layer.provide(projectLayer),
     Layer.provide(gitLayer),
+    Layer.provide(forgeAccountsLayer),
   );
   const githubIssueSyncLayer = GithubIssueSyncService.layer({
     runner: forgeOptions.runner,
     fetch: forgeOptions.fetch,
     enablePolling: platformOptions?.enableGithubIssueSync ?? false,
     ...platformOptions?.githubIssueSyncOptions,
-  }).pipe(Layer.provide(sqliteLayer), Layer.provide(eventBusLayer));
+  }).pipe(
+    Layer.provide(sqliteLayer),
+    Layer.provide(eventBusLayer),
+    Layer.provide(forgeAccountsLayer),
+  );
   const scheduleLayer = ScheduledTaskService.layer({
     enableScheduler: platformOptions?.enableTaskScheduler ?? false,
   }).pipe(
@@ -271,6 +283,7 @@ export const makeAppLayer = (
   return Layer.mergeAll(
     configLayer,
     sqliteLayer,
+    forgeAccountsLayer,
     eventBusLayer,
     gitLayer,
     checkpointLayer,

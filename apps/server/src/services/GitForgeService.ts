@@ -10,27 +10,34 @@ import type {
   GitCheckoutInput,
   GitCommitInput,
   GitStatus,
+  GithubCloneInput,
+  GithubRepoList,
+  Project,
   PullRequest,
   PullRequestList,
 } from "@scuttle/contracts";
+import * as NodeOS from "node:os";
 import type { ProjectId, ThreadId } from "@scuttle/shared/ids";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import * as Sqlite from "../persistence/Sqlite.ts";
 import { GitForgeError, fromHttpError } from "./gitForge/errors.ts";
-import { type CliDetection, detectCli } from "./gitForge/forgeCli.ts";
-import { makeForgeAccountStore, type StoredForgeAccount } from "./gitForge/forgeAccounts.ts";
+import { type CliDetection, detectCli, readCliToken } from "./gitForge/forgeCli.ts";
+import { ForgeAccounts, type StoredForgeAccount } from "./gitForge/forgeAccounts.ts";
 import {
   DEFAULT_HOST,
   type FetchFn,
-  fetchForgeUsername,
+  fetchForgeIdentity,
+  type ForgeIdentity,
   normalizeHost,
 } from "./gitForge/forgeHttp.ts";
+import { cloneGithubRepo, resolveCloneDestination } from "./gitForge/githubClone.ts";
+import { listGithubRepos } from "./gitForge/githubRepos.ts";
 import type { KnownForgeHosts } from "./gitForge/gitParse.ts";
 import { type CommandRunner, runCommand } from "./gitForge/processRunner.ts";
 import { makeDeviceFlow } from "./gitForge/deviceFlow.ts";
-import { makeForgeRepoOps } from "./gitForge/repoOps.ts";
+import { chooseTransport, makeForgeRepoOps } from "./gitForge/repoOps.ts";
+import { transportAuthSource } from "./gitForge/pullRequests.ts";
 import * as GitService from "./GitService.ts";
 import * as ProjectService from "./ProjectService.ts";
 import * as ThreadService from "./ThreadService.ts";
@@ -39,6 +46,7 @@ export { GitForgeError } from "./gitForge/errors.ts";
 
 export interface GitForgeOptions {
   readonly githubOAuthClientId: string | null;
+  readonly homeDir: string;
   readonly runner: CommandRunner;
   readonly fetch: FetchFn;
   readonly now: () => number;
@@ -47,7 +55,11 @@ export interface GitForgeOptions {
 export const readGitForgeOptions = (
   env: Readonly<Record<string, string | undefined>>,
 ): GitForgeOptions => ({
-  githubOAuthClientId: env["SCUTTLE_GITHUB_OAUTH_CLIENT_ID"]?.trim() || null,
+  githubOAuthClientId:
+    env["SCUTTLE_GITHUB_CLIENT_ID"]?.trim() ||
+    env["SCUTTLE_GITHUB_OAUTH_CLIENT_ID"]?.trim() ||
+    null,
+  homeDir: NodeOS.homedir(),
   runner: runCommand,
   fetch: (input, init) => fetch(input, init),
   now: () => Date.now(),
@@ -84,6 +96,11 @@ export class GitForgeService extends Context.Service<
       target: GitTarget,
       input: CreatePullRequestInput,
     ) => Effect.Effect<PullRequest, GitForgeError>;
+    readonly listGithubRepos: (
+      query: string,
+      limit: number,
+    ) => Effect.Effect<GithubRepoList, GitForgeError>;
+    readonly cloneGithubRepo: (input: GithubCloneInput) => Effect.Effect<Project, GitForgeError>;
   }
 >()("scuttle/server/GitForgeService") {}
 
@@ -106,15 +123,6 @@ export const toForgeStatus = (
     hasStoredCredential: stored !== null,
     oauthAvailable: forge === "github" && oauthAvailable,
   };
-  if (cliLogin !== null) {
-    return {
-      ...base,
-      connected: true,
-      authSource: forge === "github" ? "gh-cli" : "glab-cli",
-      host: cliLogin.host,
-      username: cliLogin.username,
-    };
-  }
   if (stored !== null) {
     return {
       ...base,
@@ -122,10 +130,25 @@ export const toForgeStatus = (
       authSource: stored.authSource,
       host: stored.host,
       username: stored.username,
+      displayName: stored.displayName,
+      avatarUrl: stored.avatarUrl,
+      scopes: stored.scopes,
+    };
+  }
+  const anonymous = { displayName: null, avatarUrl: null, scopes: [] };
+  if (cliLogin !== null) {
+    return {
+      ...base,
+      ...anonymous,
+      connected: true,
+      authSource: forge === "github" ? "gh-cli" : "glab-cli",
+      host: cliLogin.host,
+      username: cliLogin.username,
     };
   }
   return {
     ...base,
+    ...anonymous,
     connected: false,
     authSource: "none",
     host: DEFAULT_HOST[forge],
@@ -133,13 +156,29 @@ export const toForgeStatus = (
   };
 };
 
+const toStored = (
+  forge: ForgeKind,
+  host: string,
+  authSource: StoredForgeAccount["authSource"],
+  token: string,
+  identity: ForgeIdentity,
+): StoredForgeAccount => ({
+  forge,
+  host,
+  authSource,
+  token,
+  username: identity.username,
+  displayName: identity.displayName,
+  avatarUrl: identity.avatarUrl,
+  scopes: identity.scopes,
+});
+
 const makeGitForgeService = (options: GitForgeOptions) =>
   Effect.gen(function* () {
-    const { db } = yield* Sqlite.SqliteDatabase;
     const git = yield* GitService.GitService;
     const projects = yield* ProjectService.ProjectService;
     const threads = yield* ThreadService.ThreadService;
-    const accounts = makeForgeAccountStore(db);
+    const accounts = yield* ForgeAccounts;
     const cliCache = new Map<ForgeKind, { readonly at: number; readonly value: CliDetection }>();
 
     const cliFor = (forge: ForgeKind, refresh = false) =>
@@ -186,19 +225,13 @@ const makeGitForgeService = (options: GitForgeOptions) =>
           detail: "Host must be a hostname such as gitlab.example.com.",
         });
       }
-      const username = yield* fetchForgeUsername(
+      const identity = yield* fetchForgeIdentity(
         options.fetch,
         input.forge,
         host,
         input.token,
       ).pipe(Effect.mapError(fromHttpError));
-      accounts.save({
-        forge: input.forge,
-        host,
-        authSource: "token",
-        token: input.token,
-        username,
-      });
+      accounts.save(toStored(input.forge, host, "token", input.token, identity));
       return yield* forgeStatus(input.forge);
     });
 
@@ -211,15 +244,9 @@ const makeGitForgeService = (options: GitForgeOptions) =>
       clientId: options.githubOAuthClientId,
       fetch: options.fetch,
       now: options.now,
-      onToken: (token, username) =>
+      onToken: (token, identity) =>
         Effect.gen(function* () {
-          accounts.save({
-            forge: "github",
-            host: DEFAULT_HOST.github,
-            authSource: "oauth",
-            token,
-            username,
-          });
+          accounts.save(toStored("github", DEFAULT_HOST.github, "oauth", token, identity));
           return yield* forgeStatus("github");
         }),
     });
@@ -258,6 +285,61 @@ const makeGitForgeService = (options: GitForgeOptions) =>
       storedAccount: (forge) => accounts.get(forge),
     });
 
+    const githubTransport = Effect.fn("GitForgeService.githubTransport")(function* () {
+      const host = DEFAULT_HOST.github;
+      const transport = chooseTransport({
+        forge: "github",
+        host,
+        cwd: options.homeDir,
+        cli: yield* cliFor("github"),
+        stored: accounts.get("github"),
+        runner: options.runner,
+        fetch: options.fetch,
+      });
+      if (transport === null) {
+        return yield* new GitForgeError({
+          reason: "unauthorized",
+          detail: "Sign in with GitHub in Settings → Git to browse your repositories.",
+        });
+      }
+      return transport;
+    });
+
+    const listRepos = Effect.fn("GitForgeService.listGithubRepos")(function* (
+      query: string,
+      limit: number,
+    ) {
+      const transport = yield* githubTransport();
+      const items = yield* listGithubRepos(transport, query, limit).pipe(
+        Effect.mapError(fromHttpError),
+      );
+      return { authSource: transportAuthSource(transport), items };
+    });
+
+    const cloneRepo = Effect.fn("GitForgeService.cloneGithubRepo")(function* (
+      input: GithubCloneInput,
+    ) {
+      const destination = yield* resolveCloneDestination(input.destination, options.homeDir);
+      const transport = yield* githubTransport();
+      const token =
+        transport.kind === "http"
+          ? transport.token
+          : yield* readCliToken(options.runner, "github", transport.host);
+      yield* cloneGithubRepo({
+        runner: options.runner,
+        fullName: input.fullName,
+        destination,
+        token,
+      });
+      return yield* projects
+        .create({ path: destination })
+        .pipe(
+          Effect.mapError(
+            (error) => new GitForgeError({ reason: "rejected", detail: error.detail }),
+          ),
+        );
+    });
+
     const withCwd =
       <A>(run: (cwd: string) => Effect.Effect<A, GitForgeError>) =>
       (target: GitTarget) =>
@@ -288,6 +370,8 @@ const makeGitForgeService = (options: GitForgeOptions) =>
       listPullRequests: withCwd(repoOps.listPullRequests),
       createPullRequest: (target, input) =>
         withCwd((cwd) => repoOps.createPullRequest(cwd, input))(target),
+      listGithubRepos: listRepos,
+      cloneGithubRepo: cloneRepo,
     });
   });
 

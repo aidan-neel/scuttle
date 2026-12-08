@@ -74,7 +74,7 @@ const readJson = (response: Response) =>
       new ForgeHttpError({ status: response.status, detail: "Forge returned invalid JSON." }),
   });
 
-export const forgeRequest = (input: {
+interface ForgeRequestInput {
   readonly fetch: FetchFn;
   readonly forge: ForgeKind;
   readonly host: string;
@@ -82,7 +82,9 @@ export const forgeRequest = (input: {
   readonly method: "GET" | "POST";
   readonly path: string;
   readonly body?: Readonly<Record<string, string | boolean>>;
-}) =>
+}
+
+const forgeResponse = (input: ForgeRequestInput) =>
   Effect.gen(function* () {
     const url = `${apiBaseUrl(input.forge, input.host)}/${input.path}`;
     const response = yield* Effect.tryPromise({
@@ -116,24 +118,47 @@ export const forgeRequest = (input: {
         detail: `${FORGE_LABEL[input.forge]} request failed: ${redactSecrets(message, [input.token])}`,
       });
     }
-    return payload;
+    return { payload, headers: response.headers };
   });
 
+export const forgeRequest = (input: ForgeRequestInput) =>
+  forgeResponse(input).pipe(Effect.map((result) => result.payload));
+
+const optionalText = Schema.optionalKey(Schema.NullOr(Schema.String));
+
 const ForgeUser = Schema.Union([
-  Schema.Struct({ login: Schema.String }),
-  Schema.Struct({ username: Schema.String }),
+  Schema.Struct({ login: Schema.String, name: optionalText, avatar_url: optionalText }),
+  Schema.Struct({ username: Schema.String, name: optionalText, avatar_url: optionalText }),
 ]);
 
-export const fetchForgeUsername = (fetch: FetchFn, forge: ForgeKind, host: string, token: string) =>
-  forgeRequest({ fetch, forge, host, token, method: "GET", path: "user" }).pipe(
-    Effect.flatMap((payload) =>
+export interface ForgeIdentity {
+  readonly username: string;
+  readonly displayName: string | null;
+  readonly avatarUrl: string | null;
+  readonly scopes: ReadonlyArray<string>;
+}
+
+export const parseScopes = (header: string | null): ReadonlyArray<string> =>
+  (header ?? "")
+    .split(",")
+    .map((scope) => scope.trim())
+    .filter((scope) => scope.length > 0);
+
+export const fetchForgeIdentity = (fetch: FetchFn, forge: ForgeKind, host: string, token: string) =>
+  forgeResponse({ fetch, forge, host, token, method: "GET", path: "user" }).pipe(
+    Effect.flatMap(({ payload, headers }) =>
       Schema.decodeUnknownEffect(ForgeUser)(payload).pipe(
         Effect.mapError(
           () => new ForgeHttpError({ status: 502, detail: "Forge returned an unexpected user." }),
         ),
+        Effect.map((user): ForgeIdentity => ({
+          username: "login" in user ? user.login : user.username,
+          displayName: user.name ?? null,
+          avatarUrl: user.avatar_url ?? null,
+          scopes: parseScopes(headers.get("x-oauth-scopes")),
+        })),
       ),
     ),
-    Effect.map((user) => ("login" in user ? user.login : user.username)),
   );
 
 const DeviceCodeResponse = Schema.Struct({

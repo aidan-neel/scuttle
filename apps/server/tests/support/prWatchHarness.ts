@@ -1,4 +1,5 @@
 import { Database } from "bun:sqlite";
+import { ForgeAccounts } from "../../src/services/gitForge/forgeAccounts.ts";
 import type {
   ModelSelection,
   PrWatch,
@@ -164,6 +165,14 @@ export const withHarness = async (
       Layer.provide(bus),
     );
     const pr = PrWatchService.layer({ runner, enablePolling: false }).pipe(
+      Layer.provide(
+        Layer.succeed(ForgeAccounts, {
+          get: () => null,
+          list: () => [],
+          save: () => undefined,
+          remove: () => undefined,
+        }),
+      ),
       Layer.provide(sql),
       Layer.provide(bus),
       Layer.provide(mockThreadLayer(db, thread, dispatched)),

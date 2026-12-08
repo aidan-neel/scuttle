@@ -170,7 +170,7 @@ export const classifyFailure = (
   if (status === 401) {
     return {
       code: "forbidden",
-      detail: `GitHub rejected the login for ${host}. Run \`gh auth login\` or reconnect GitHub in Settings → Git.`,
+      detail: `GitHub rejected the login for ${host}. Sign in with GitHub again in Settings → Git, or run \`gh auth login\`.`,
       loginExpired: true,
       retryAtMs: null,
     };
