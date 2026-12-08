@@ -4,6 +4,7 @@ import { tanstackRouter } from "@tanstack/router-plugin/vite";
 import react from "@vitejs/plugin-react";
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "vite";
+import { stripLegacyWoffPlugin } from "./vite/stripLegacyWoffPlugin.ts";
 import { webBuildIdPlugin } from "./vite/webBuildIdPlugin.ts";
 
 const serverTarget = process.env.SCUTTLE_SERVER_PROXY_TARGET ?? "http://127.0.0.1:4310";
@@ -28,6 +29,7 @@ export default defineConfig({
     react({ compiler: true }),
     tailwindcss(),
     webBuildIdPlugin(),
+    stripLegacyWoffPlugin(),
   ],
   resolve: {
     alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) },

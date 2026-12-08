@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-report-renderer-error"
+description = "Enables the report_renderer_error command without any pre-configured scope."
+commands.allow = ["report_renderer_error"]
+
+[[permission]]
+identifier = "deny-report-renderer-error"
+description = "Denies the report_renderer_error command without any pre-configured scope."
+commands.deny = ["report_renderer_error"]

@@ -1,0 +1,231 @@
+name: Release Linux
+
+# Builds the x64 Linux Tauri app as an AppImage (Scuttle_<version>_amd64.AppImage) and a Debian
+# package (Scuttle_<version>_amd64.deb), and uploads them with their updater signatures to an
+# existing GitHub Release. Cut Release calls it for a draft and merges
+# updater-linux-x86_64.json (both packages) into latest.json. Run it by hand to rebuild one
+# platform of a published release; that also patches the release's latest.json. Pull requests that
+# touch the desktop build compile and verify unsigned packages and never upload to a release.
+on:
+  pull_request:
+    paths:
+      - .bun-version
+      - .github/workflows/release-linux.yml
+      - bun.lock
+      - Cargo.lock
+      - Cargo.toml
+      - rust-toolchain.toml
+      - apps/desktop/**
+      - apps/site/public/install.sh
+      - scripts/compile-desktop*.ts
+      - scripts/desktop-*.ts
+      - scripts/e2e/desktopBundle.ts
+      - scripts/release/**
+  workflow_call:
+    inputs:
+      tag:
+        description: Release tag, like v1.2.3
+        required: true
+        type: string
+      ref:
+        description: Commit to build. Defaults to the tag.
+        required: false
+        type: string
+        default: ""
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag to rebuild, like v1.2.3
+        required: true
+        type: string
+      ref:
+        description: Commit to build. Defaults to the tag; set it for a draft release, which has no tag yet.
+        required: false
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-linux-${{ inputs.tag || github.event.pull_request.number }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  resolve:
+    name: Check release
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # Draft releases are visible only with write access.
+    permissions:
+      contents: write
+    outputs:
+      tag: ${{ steps.verify.outputs.tag }}
+      ref: ${{ steps.release.outputs.ref }}
+      prerelease: ${{ steps.verify.outputs.prerelease }}
+    steps:
+      - name: Find the release
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ inputs.tag }}
+          REF: ${{ inputs.ref }}
+        run: |
+          if ! prerelease="$(gh release view "${TAG}" --json isPrerelease --jq .isPrerelease)"; then
+            echo "::error::No GitHub Release named ${TAG}. Create it first, or run the Cut Release workflow."
+            exit 1
+          fi
+          echo "prerelease=${prerelease}" >> "$GITHUB_OUTPUT"
+          echo "ref=${REF:-refs/tags/${TAG}}" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ steps.release.outputs.ref }}
+          persist-credentials: false
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: .bun-version
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Check versions match the tag
+        id: verify
+        env:
+          TAG: ${{ inputs.tag }}
+          PRERELEASE: ${{ steps.release.outputs.prerelease }}
+        run: bun scripts/release.ts verify --tag "${TAG}" --prerelease "${PRERELEASE}" >> "$GITHUB_OUTPUT"
+
+  build:
+    name: Build Linux x64
+    needs: resolve
+    if: ${{ !cancelled() && (needs.resolve.result == 'success' || github.event_name == 'pull_request') }}
+    # The oldest supported Ubuntu keeps the AppImage's glibc floor low.
+    runs-on: ubuntu-22.04
+    timeout-minutes: 60
+    env:
+      RELEASE: ${{ github.event_name != 'pull_request' }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.resolve.outputs.ref || github.sha }}
+          persist-credentials: false
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: .bun-version
+
+      - name: Install toolchain from rust-toolchain.toml
+        run: rustup toolchain install
+
+      - name: Install Tauri system libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libwebkit2gtk-4.1-dev build-essential curl wget file libxdo-dev libssl-dev \
+            libayatana-appindicator3-dev librsvg2-dev pkg-config libfuse2 xdg-utils
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: tauri-linux
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      # Release runs sign the updater artifacts; pull requests have no secrets and skip them.
+      - name: Build AppImage and Debian package
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ github.event_name != 'pull_request' && secrets.TAURI_SIGNING_PRIVATE_KEY || '' }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ github.event_name != 'pull_request' && secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD || '' }}
+        run: |
+          if [ "${RELEASE}" = "true" ]; then
+            bun run build:desktop -- --env=stable --updater-artifacts
+          else
+            bun run build:desktop -- --env=stable
+          fi
+
+      # Extracts the AppImage and the .deb, checks the app, the sidecar and the resources, and boots
+      # the bundled server, before anything reaches the release.
+      - name: Verify packages
+        run: |
+          if [ "${RELEASE}" = "true" ]; then
+            bun scripts/desktop-verify-linux.ts --require-signature
+          else
+            bun scripts/desktop-verify-linux.ts
+          fi
+
+      - name: Write updater fragment
+        if: github.event_name != 'pull_request'
+        env:
+          TAG: ${{ needs.resolve.outputs.tag }}
+        run: |
+          bun scripts/release/merge-updater-manifest.ts fragment --platform linux-x86_64 \
+            --tag "${TAG}" --repo "${GITHUB_REPOSITORY}" --out-dir updater
+
+      - name: Check the shell installer parses
+        if: github.event_name == 'pull_request'
+        run: sh -n apps/site/public/install.sh
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release-linux-x64
+          path: apps/desktop/artifacts/*
+          if-no-files-found: error
+          retention-days: 7
+
+      - uses: actions/upload-artifact@v7
+        if: github.event_name != 'pull_request'
+        with:
+          name: updater-linux-x86_64
+          path: updater/*.json
+          if-no-files-found: error
+          retention-days: 7
+
+  upload:
+    name: Upload to release
+    needs: [resolve, build]
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # Every platform rewrites the same latest.json, so uploads to one release take turns.
+    # Without queue: max a third waiting upload would cancel the second.
+    concurrency:
+      group: release-upload-${{ needs.resolve.outputs.tag }}
+      cancel-in-progress: false
+      queue: max
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.resolve.outputs.ref }}
+          persist-credentials: false
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: .bun-version
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: release-linux-x64
+          path: release-artifacts
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: updater-linux-x86_64
+          path: updater
+
+      # Prepares and validates latest.json before uploading so a failed manifest download never
+      # replaces installer bytes while leaving a stale signature published. Drafts upload only assets.
+      - name: Upload assets and patch latest.json
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.resolve.outputs.tag }}
+        run: sh scripts/release/patch-latest-json.sh "${TAG}" updater release-artifacts

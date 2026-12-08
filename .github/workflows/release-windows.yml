@@ -1,15 +1,11 @@
 name: Release Windows
 
-# Builds the Windows x64 app and uploads its installer (a zip holding Setup.exe and its
-# payload), with the Electrobun update feed, to an existing GitHub Release. Channels follow
-# Release macOS: stable releases build stable, prereleases build canary. Runs when a release is
-# published, when Cut Release calls it for a draft, or by hand to rebuild a release. Pull
-# requests that touch the release or desktop build compile and verify the stable app, keep it as a
-# workflow artifact, and never upload to a release.
+# Builds the Windows x64 Tauri app as one NSIS installer (Scuttle_<version>_x64-setup.exe) and
+# uploads it with its updater signature to an existing GitHub Release. Cut Release calls it for a
+# draft and merges updater-windows-x86_64.json into latest.json. Run it by hand to rebuild one
+# platform of a published release; that also patches the release's latest.json. Pull requests that
+# touch the desktop build compile and verify an unsigned installer and never upload to a release.
 on:
-  release:
-    types:
-      - published
   pull_request:
     paths:
       - .bun-version
@@ -17,12 +13,16 @@ on:
       - .github/workflows/release-cli.yml
       - .github/workflows/release-windows.yml
       - bun.lock
+      - Cargo.lock
+      - Cargo.toml
+      - rust-toolchain.toml
       - apps/cli/scripts/**
       - apps/desktop/**
       - apps/site/public/install.ps1
       - scripts/compile-desktop*.ts
       - scripts/desktop-*.ts
       - scripts/e2e/desktopBundle.ts
+      - scripts/release/**
   workflow_call:
     inputs:
       tag:
@@ -50,7 +50,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: release-windows-${{ inputs.tag || github.event.release.tag_name || github.event.pull_request.number }}
+  group: release-windows-${{ inputs.tag || github.event.pull_request.number }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
@@ -72,7 +72,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          TAG: ${{ inputs.tag || github.event.release.tag_name }}
+          TAG: ${{ inputs.tag }}
           REF: ${{ inputs.ref }}
         run: |
           if ! prerelease="$(gh release view "${TAG}" --json isPrerelease --jq .isPrerelease)"; then
@@ -97,7 +97,7 @@ jobs:
       - name: Check versions match the tag
         id: verify
         env:
-          TAG: ${{ inputs.tag || github.event.release.tag_name }}
+          TAG: ${{ inputs.tag }}
           PRERELEASE: ${{ steps.release.outputs.prerelease }}
         run: bun scripts/release.ts verify --tag "${TAG}" --prerelease "${PRERELEASE}" >> "$GITHUB_OUTPUT"
 
@@ -107,6 +107,8 @@ jobs:
     if: ${{ !cancelled() && (needs.resolve.result == 'success' || github.event_name == 'pull_request') }}
     runs-on: windows-latest
     timeout-minutes: 60
+    env:
+      RELEASE: ${{ github.event_name != 'pull_request' }}
     steps:
       # The app ships the checked-out agent skills, whose shell scripts break with CRLF.
       - name: Keep LF line endings
@@ -114,26 +116,56 @@ jobs:
 
       - uses: actions/checkout@v7
         with:
-          ref: ${{ needs.resolve.outputs.ref }}
+          ref: ${{ needs.resolve.outputs.ref || github.sha }}
           persist-credentials: false
 
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version-file: .bun-version
 
+      - name: Install toolchain from rust-toolchain.toml
+        shell: bash
+        run: rustup toolchain install
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: tauri-windows
+
       - name: Install dependencies
         run: bun install --frozen-lockfile
 
-      - name: Build app and installer
+      # Release runs sign the updater artifacts; pull requests have no secrets and skip them.
+      - name: Build NSIS installer
         shell: bash
         env:
-          CHANNEL: ${{ needs.resolve.outputs.prerelease == 'true' && 'canary' || 'stable' }}
-        run: bun run build:desktop -- "--env=${CHANNEL}" --installer
+          TAURI_SIGNING_PRIVATE_KEY: ${{ github.event_name != 'pull_request' && secrets.TAURI_SIGNING_PRIVATE_KEY || '' }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ github.event_name != 'pull_request' && secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD || '' }}
+        run: |
+          if [ "${RELEASE}" = "true" ]; then
+            bun run build:desktop -- --env=stable --updater-artifacts
+          else
+            bun run build:desktop -- --env=stable
+          fi
 
-      # Unpacks the installer and checks the app, the update feed checksum, and a boot of the
-      # bundled server, before anything reaches the release.
+      # Installs the NSIS installer silently, checks the installed app, boots the bundled server
+      # with the scuttle-bun sidecar, and uninstalls it, before anything reaches the release.
       - name: Verify installer
-        run: bun scripts/desktop-verify-windows.ts
+        shell: bash
+        run: |
+          if [ "${RELEASE}" = "true" ]; then
+            bun scripts/desktop-verify-windows.ts --require-signature
+          else
+            bun scripts/desktop-verify-windows.ts
+          fi
+
+      - name: Write updater fragment
+        if: github.event_name != 'pull_request'
+        shell: bash
+        env:
+          TAG: ${{ needs.resolve.outputs.tag }}
+        run: |
+          bun scripts/release/merge-updater-manifest.ts fragment --platform windows-x86_64 \
+            --tag "${TAG}" --repo "${GITHUB_REPOSITORY}" --out-dir updater
 
       - name: Parse the PowerShell installer
         if: github.event_name == 'pull_request'
@@ -159,36 +191,56 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+      - uses: actions/upload-artifact@v7
+        if: github.event_name != 'pull_request'
+        with:
+          name: updater-windows-x86_64
+          path: updater/*.json
+          if-no-files-found: error
+          retention-days: 7
+
   upload:
     name: Upload to release
     needs: [resolve, build]
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    # Every platform rewrites the same latest.json, so uploads to one release take turns.
+    # Without queue: max a third waiting upload would cancel the second.
+    concurrency:
+      group: release-upload-${{ needs.resolve.outputs.tag }}
+      cancel-in-progress: false
+      queue: max
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.resolve.outputs.ref }}
+          persist-credentials: false
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: .bun-version
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
       - uses: actions/download-artifact@v8
         with:
           name: release-windows-x64
           path: release-artifacts
 
-      - name: Upload assets
+      - uses: actions/download-artifact@v8
+        with:
+          name: updater-windows-x86_64
+          path: updater
+
+      # Prepares and validates latest.json before uploading so a failed manifest download never
+      # replaces installer bytes while leaving a stale signature published. Drafts upload only assets.
+      - name: Upload assets and patch latest.json
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           TAG: ${{ needs.resolve.outputs.tag }}
-          PRERELEASE: ${{ needs.resolve.outputs.prerelease }}
-          EVENT: ${{ github.event_name }}
-        run: |
-          ls -l release-artifacts
-          gh release upload "${TAG}" release-artifacts/* --clobber
-          # A release published by hand becomes latest only once every platform's update feed
-          # exists, so the last platform to upload marks it. Cut Release publishes its own
-          # draft, and a manual rebuild leaves latest alone.
-          if [ "${EVENT}" = "release" ] && [ "${PRERELEASE}" = "false" ]; then
-            assets="$(gh release view "${TAG}" --json assets --jq '.assets[].name')"
-            if grep -qx stable-macos-arm64-update.json <<< "${assets}"; then
-              gh release edit "${TAG}" --latest
-            fi
-          fi
+        run: sh scripts/release/patch-latest-json.sh "${TAG}" updater release-artifacts

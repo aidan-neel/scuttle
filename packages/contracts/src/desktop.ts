@@ -4,7 +4,7 @@ import type {
   DesktopVoiceShortcutResult,
   VoiceHudState,
 } from "./speech.ts";
-import type { DesktopUpdateState } from "./update.ts";
+import type { DesktopUpdateState, DesktopUpdateTrack } from "./update.ts";
 
 export const DesktopPlatform = Schema.Literals(["darwin", "linux", "win32"]);
 export type DesktopPlatform = typeof DesktopPlatform.Type;
@@ -89,6 +89,7 @@ export interface DesktopBridge {
   readonly checkForDesktopUpdate?: () => Promise<DesktopUpdateState>;
   readonly downloadDesktopUpdate?: () => Promise<DesktopUpdateState>;
   readonly applyDesktopUpdate?: () => Promise<void>;
+  readonly setUpdateTrack?: (track: DesktopUpdateTrack) => Promise<DesktopUpdateState>;
   readonly onUpdateStateChange?: (listener: (state: DesktopUpdateState) => void) => () => void;
   readonly setVoiceGlobalShortcut?: (input: {
     readonly enabled: boolean;

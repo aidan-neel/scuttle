@@ -1,134 +1,64 @@
-import desktopPackage from "../apps/desktop/package.json" with { type: "json" };
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
-import { bundleDesktopMainEntry } from "./desktop-payload.ts";
+import { DESKTOP_DIR, REPO_ROOT } from "./compile-desktop-shared.ts";
+import { mirrorCrateSources, TAURI_DIR_REL, tauriCliSpec } from "./desktop-tauri.ts";
 import { isWslHost, readWindowsHostEnv, toHostFsPath, withWslEnv } from "./desktop-wsl.ts";
 
 const WEB_DEV_URL = process.env.SCUTTLE_WEB_DEV_URL ?? "http://127.0.0.1:5173";
-const REPO_ROOT = NodePath.resolve(import.meta.dirname, "..");
+const DEV_CONFIG_FILE = "tauri.dev.conf.json";
+const DEV_ARGS = ["dev", "--config", `src-tauri/${DEV_CONFIG_FILE}`];
 
 const waitForHttp = async (url: string, timeoutMs: number): Promise<void> => {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
-    try {
-      const response = await fetch(url);
-      if (response.ok) {
-        return;
-      }
-    } catch {
-      // Dev server is still starting.
-    }
+    const ok = await fetch(url)
+      .then((response) => response.ok)
+      .catch(() => false);
+    if (ok) return;
     await Bun.sleep(200);
   }
   throw new Error(`Timed out waiting for ${url} to become ready.`);
 };
 
-const syncWindowsDevStage = async (): Promise<{
-  readonly stageLinuxDir: string;
-  readonly nodeExeWslPath: string;
-}> => {
-  const winEnv = await readWindowsHostEnv();
-  const stageWinDir = `${winEnv.localAppDataWin}\\Scuttle\\desktop-dev`;
-  const stageLinuxDir = await toHostFsPath(stageWinDir);
-
-  const desktopDir = NodePath.join(REPO_ROOT, "apps/desktop");
-  const bootstrapLink = NodePath.join(desktopDir, "node_modules/electrobun");
-  if (!NodeFS.existsSync(bootstrapLink)) {
-    throw new Error("Missing apps/desktop/node_modules/electrobun. Run `bun install` first.");
-  }
-  const bootstrapSrc = NodeFS.realpathSync(bootstrapLink);
-
-  NodeFS.rmSync(NodePath.join(stageLinuxDir, "src"), { recursive: true, force: true });
-  await bundleDesktopMainEntry(
-    "dev-shell.ts",
-    NodePath.join(stageLinuxDir, "src/bun/dev-shell.js"),
+// The dev servers already run, so Tauri points at Vite instead of starting its own command.
+const writeDevConfig = (tauriDir: string) => {
+  const config = { build: { devUrl: WEB_DEV_URL, beforeDevCommand: null } };
+  NodeFS.writeFileSync(
+    NodePath.join(tauriDir, DEV_CONFIG_FILE),
+    `${JSON.stringify(config, null, 2)}\n`,
   );
-  NodeFS.mkdirSync(NodePath.join(stageLinuxDir, "bootstrap"), { recursive: true });
-
-  NodeFS.cpSync(bootstrapSrc, NodePath.join(stageLinuxDir, "bootstrap"), {
-    recursive: true,
-    force: true,
-    dereference: true,
-  });
-  NodeFS.copyFileSync(
-    NodePath.join(desktopDir, "hutch.config.ts"),
-    NodePath.join(stageLinuxDir, "hutch.config.ts"),
-  );
-
-  const assetsDir = NodePath.join(desktopDir, "assets");
-  const winIconRelPath = NodeFS.existsSync(NodePath.join(assetsDir, "icon.ico"))
-    ? "assets/icon.ico"
-    : NodeFS.existsSync(NodePath.join(assetsDir, "icon.iconset/icon_256x256.png"))
-      ? "assets/icon.iconset/icon_256x256.png"
-      : null;
-  if (winIconRelPath !== null) {
-    NodeFS.cpSync(assetsDir, NodePath.join(stageLinuxDir, "assets"), {
-      recursive: true,
-      force: true,
-    });
-  }
-
-  const winIconBlock =
-    winIconRelPath !== null
-      ? `,\n    win: {\n      icon: ${JSON.stringify(winIconRelPath)},\n    }`
-      : "";
-  const devConfig = `export default {
-  app: {
-    name: "Scuttle Dev",
-    identifier: "dev.scuttle.app.dev",
-    version: ${JSON.stringify(desktopPackage.version)},
-  },
-  build: {
-    bun: {
-      entrypoint: "src/bun/dev-shell.js",
-    }${winIconBlock}
-  },
-  runtime: {
-    scuttleVersion: ${JSON.stringify(desktopPackage.version)},
-  },
-};
-`;
-  NodeFS.writeFileSync(NodePath.join(stageLinuxDir, "electrobun.config.ts"), devConfig);
-
-  return { stageLinuxDir, nodeExeWslPath: winEnv.nodeExeExecPath };
 };
 
-const buildOnly = process.argv.includes("--build-only");
-
-if (buildOnly) {
+const spawnTauriDev = async (): Promise<Bun.Subprocess> => {
   if (!isWslHost()) {
-    const proc = Bun.spawn(["bun", "--filter", "@scuttle/desktop", "build"], {
-      cwd: REPO_ROOT,
-      stdin: "inherit",
-      stdout: "inherit",
-      stderr: "inherit",
+    writeDevConfig(NodePath.join(REPO_ROOT, TAURI_DIR_REL));
+    return Bun.spawn(["bun", "run", "tauri", ...DEV_ARGS], {
+      cwd: DESKTOP_DIR,
+      env: { ...process.env, SCUTTLE_WEB_DEV_URL: WEB_DEV_URL },
+      stdio: ["inherit", "inherit", "inherit"],
     });
-    process.exit(await proc.exited);
   }
-  const { stageLinuxDir, nodeExeWslPath } = await syncWindowsDevStage();
-  const proc = Bun.spawn([nodeExeWslPath, "bootstrap\\bin\\electrobun.cjs", "build", "--env=dev"], {
-    cwd: stageLinuxDir,
-    stdin: "ignore",
-    stdout: "inherit",
-    stderr: "inherit",
+
+  const win = await readWindowsHostEnv();
+  const stageRoot = await toHostFsPath(`${win.localAppDataWin}\\Scuttle\\desktop-dev`);
+  await mirrorCrateSources(stageRoot);
+  const tauriDir = NodePath.join(stageRoot, TAURI_DIR_REL);
+  writeDevConfig(tauriDir);
+  return Bun.spawn([win.bunExeExecPath, "x", tauriCliSpec(), ...DEV_ARGS], {
+    cwd: NodePath.dirname(tauriDir),
+    env: { ...withWslEnv(["SCUTTLE_WEB_DEV_URL"]), SCUTTLE_WEB_DEV_URL: WEB_DEV_URL },
+    stdio: ["ignore", "inherit", "inherit"],
   });
-  process.exit(await proc.exited);
-}
+};
 
-const server = Bun.spawn(["bun", "--filter", "@scuttle/server", "dev"], {
-  cwd: REPO_ROOT,
-  stdout: "inherit",
-  stderr: "inherit",
-  stdin: "ignore",
-});
+const spawnDevServer = (filter: string) =>
+  Bun.spawn(["bun", "--filter", filter, "dev"], {
+    cwd: REPO_ROOT,
+    stdio: ["ignore", "inherit", "inherit"],
+  });
 
-const web = Bun.spawn(["bun", "--filter", "@scuttle/web", "dev"], {
-  cwd: REPO_ROOT,
-  stdout: "inherit",
-  stderr: "inherit",
-  stdin: "ignore",
-});
-
+const server = spawnDevServer("@scuttle/server");
+const web = spawnDevServer("@scuttle/web");
 let desktop: Bun.Subprocess | null = null;
 
 const shutdown = () => {
@@ -137,43 +67,16 @@ const shutdown = () => {
   server.kill();
 };
 
-process.on("SIGINT", () => {
-  shutdown();
-  process.exit(0);
-});
-process.on("SIGTERM", () => {
-  shutdown();
-  process.exit(0);
-});
+for (const signal of ["SIGINT", "SIGTERM"] as const) {
+  process.on(signal, () => {
+    shutdown();
+    process.exit(0);
+  });
+}
 
 try {
   await waitForHttp(WEB_DEV_URL, 20_000);
-
-  if (isWslHost()) {
-    const { stageLinuxDir, nodeExeWslPath } = await syncWindowsDevStage();
-    desktop = Bun.spawn([nodeExeWslPath, "bootstrap\\bin\\electrobun.cjs", "dev"], {
-      cwd: stageLinuxDir,
-      env: {
-        ...withWslEnv(["SCUTTLE_WEB_DEV_URL"]),
-        SCUTTLE_WEB_DEV_URL: WEB_DEV_URL,
-      },
-      stdin: "ignore",
-      stdout: "inherit",
-      stderr: "inherit",
-    });
-  } else {
-    desktop = Bun.spawn(["bun", "--filter", "@scuttle/desktop", "dev"], {
-      cwd: REPO_ROOT,
-      env: {
-        ...process.env,
-        SCUTTLE_WEB_DEV_URL: WEB_DEV_URL,
-      },
-      stdin: "inherit",
-      stdout: "inherit",
-      stderr: "inherit",
-    });
-  }
-
+  desktop = await spawnTauriDev();
   const exitCode = await Promise.race([desktop.exited, server.exited, web.exited]);
   shutdown();
   process.exit(exitCode);

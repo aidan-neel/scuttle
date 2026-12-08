@@ -1,0 +1,329 @@
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::Duration;
+
+use semver::Version;
+use serde_json::json;
+use tauri::{AppHandle, Emitter, Manager, Url};
+use tauri_plugin_updater::{Update, UpdaterExt};
+use time::OffsetDateTime;
+use time::format_description::well_known::Rfc3339;
+
+use crate::log::DesktopLog;
+use crate::runtime::RuntimeController;
+use crate::update_state::{Release, UpdateState};
+use crate::update_track::{
+    GithubRelease, Manifest, Track, pick_beta_manifest, release_page_url, releases_api_url,
+    should_install, stable_manifest_url, write_track,
+};
+use crate::window::MAIN_LABEL;
+
+pub const EVENT: &str = "scuttle://update-state";
+const FIRST_CHECK_DELAY: Duration = Duration::from_secs(4);
+const CHECK_INTERVAL: Duration = Duration::from_secs(6 * 60 * 60);
+const RELEASES_TIMEOUT: Duration = Duration::from_secs(15);
+const CHECK_TIMEOUT: Duration = Duration::from_secs(30);
+
+struct Pending {
+    update: Update,
+    bytes: Option<Vec<u8>>,
+}
+
+pub struct UpdateController {
+    app: AppHandle,
+    repo: String,
+    data_dir: PathBuf,
+    http: reqwest::Client,
+    log: DesktopLog,
+    runtime: Option<Arc<RuntimeController>>,
+    state: Mutex<UpdateState>,
+    pending: tokio::sync::Mutex<Option<Pending>>,
+    busy: tokio::sync::Mutex<()>,
+}
+
+fn now() -> String {
+    OffsetDateTime::now_utc()
+        .format(&Rfc3339)
+        .unwrap_or_default()
+}
+
+impl UpdateController {
+    pub fn new(
+        app: AppHandle,
+        repo: String,
+        data_dir: PathBuf,
+        http: reqwest::Client,
+        log: DesktopLog,
+        runtime: Option<Arc<RuntimeController>>,
+        initial: UpdateState,
+    ) -> Arc<Self> {
+        Arc::new(Self {
+            app,
+            repo,
+            data_dir,
+            http,
+            log,
+            runtime,
+            state: Mutex::new(initial),
+            pending: tokio::sync::Mutex::new(None),
+            busy: tokio::sync::Mutex::new(()),
+        })
+    }
+
+    pub fn state(&self) -> UpdateState {
+        self.state
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
+    }
+
+    fn set(&self, next: UpdateState) -> UpdateState {
+        *self.state.lock().unwrap_or_else(PoisonError::into_inner) = next.clone();
+        if let Err(error) = self.app.emit(EVENT, &next) {
+            self.log
+                .warn("update-emit-failed", &json!({ "error": error.to_string() }));
+        }
+
+        next
+    }
+
+    pub fn spawn_background_checks(self: &Arc<Self>) {
+        let this = Arc::clone(self);
+        tauri::async_runtime::spawn(async move {
+            tokio::time::sleep(FIRST_CHECK_DELAY).await;
+            loop {
+                this.check(true).await;
+                tokio::time::sleep(CHECK_INTERVAL).await;
+            }
+        });
+    }
+
+    /// A background check yields to any running operation and keeps quiet on failure; a check
+    /// the user asked for waits its turn and reports failures.
+    pub async fn check(&self, background: bool) -> UpdateState {
+        let _busy = if background {
+            let Ok(busy) = self.busy.try_lock() else {
+                return self.state();
+            };
+            busy
+        } else {
+            self.busy.lock().await
+        };
+
+        self.check_locked(background).await
+    }
+
+    async fn check_locked(&self, background: bool) -> UpdateState {
+        let before = self.state();
+        if before.is_busy() || before.is_unsupported() {
+            return before;
+        }
+        if !background {
+            self.set(before.checking());
+        }
+
+        let track = before.channel;
+        let result = self.fetch(track).await;
+        if self.state().channel != track {
+            return self.state();
+        }
+
+        match result {
+            Ok(Some((update, release))) => {
+                let mut pending = self.pending.lock().await;
+                let downloaded = pending.as_ref().is_some_and(|kept| {
+                    kept.bytes.is_some() && kept.update.version == update.version
+                });
+                if !downloaded {
+                    *pending = Some(Pending {
+                        update,
+                        bytes: None,
+                    });
+                }
+                drop(pending);
+                let available = self.state().available(release, now());
+                self.set(if downloaded {
+                    available.ready()
+                } else {
+                    available
+                })
+            }
+            Ok(None) => {
+                *self.pending.lock().await = None;
+                self.set(self.state().up_to_date(now()))
+            }
+            Err(message) if background => {
+                self.log
+                    .warn("update-check-failed", &json!({ "error": message }));
+                self.set(before)
+            }
+            Err(message) => self.set(self.state().failed(message)),
+        }
+    }
+
+    async fn manifest(&self, track: Track) -> Manifest {
+        let stable = Manifest {
+            url: stable_manifest_url(&self.repo),
+            release_url: None,
+        };
+        if track == Track::Stable {
+            return stable;
+        }
+
+        match self.newest_release_manifest().await {
+            Ok(Some(manifest)) => manifest,
+            Ok(None) => stable,
+            Err(error) => {
+                self.log
+                    .warn("update-releases-failed", &json!({ "error": error }));
+                stable
+            }
+        }
+    }
+
+    async fn newest_release_manifest(&self) -> Result<Option<Manifest>, String> {
+        let response = self
+            .http
+            .get(releases_api_url(&self.repo))
+            .header("Accept", "application/vnd.github+json")
+            .header("User-Agent", "Scuttle-Desktop")
+            .timeout(RELEASES_TIMEOUT)
+            .send()
+            .await
+            .and_then(reqwest::Response::error_for_status)
+            .map_err(|error| error.to_string())?;
+        let releases: Vec<GithubRelease> = response.json().await.map_err(|e| e.to_string())?;
+
+        Ok(pick_beta_manifest(&releases))
+    }
+
+    async fn fetch(&self, track: Track) -> Result<Option<(Update, Release)>, String> {
+        let manifest = self.manifest(track).await;
+        let endpoint = Url::parse(&manifest.url).map_err(|e| e.to_string())?;
+        let updater = self
+            .app
+            .updater_builder()
+            .endpoints(vec![endpoint])
+            .map_err(|e| e.to_string())?
+            .timeout(CHECK_TIMEOUT)
+            .version_comparator(|current: Version, remote| {
+                should_install(&current, &remote.version)
+            })
+            .build()
+            .map_err(|e| e.to_string())?;
+        let Some(update) = updater.check().await.map_err(|e| e.to_string())? else {
+            return Ok(None);
+        };
+        let release = Release {
+            url: manifest
+                .release_url
+                .unwrap_or_else(|| release_page_url(&self.repo, &update.version)),
+            version: update.version.clone(),
+            notes: update.body.clone(),
+        };
+
+        Ok(Some((update, release)))
+    }
+
+    pub async fn download(&self) -> Result<UpdateState, String> {
+        let _busy = self.busy.lock().await;
+        let mut pending = self.pending.lock().await;
+        let Some(pending) = pending.as_mut() else {
+            return Err("No update is ready to download. Check for updates first.".into());
+        };
+        if pending.bytes.is_some() {
+            return Ok(self.set(self.state().ready()));
+        }
+
+        self.set(self.state().downloading(0, None));
+        let mut downloaded = 0_u64;
+        let mut last_progress = 0_u8;
+        let result = pending
+            .update
+            .download(
+                |chunk, total| {
+                    downloaded += chunk as u64;
+                    let next = self.state().downloading(downloaded, total);
+                    if next.progress != Some(last_progress) {
+                        last_progress = next.progress.unwrap_or(0);
+                        self.set(next);
+                    }
+                },
+                || {},
+            )
+            .await;
+
+        match result {
+            Ok(bytes) => {
+                pending.bytes = Some(bytes);
+                Ok(self.set(self.state().ready()))
+            }
+            Err(error) => {
+                let message = format!("The update download failed: {error}");
+                Ok(self.set(self.state().failed(message)))
+            }
+        }
+    }
+
+    /// Stops the backend, installs the verified bytes, and restarts. On Windows the installer
+    /// exits the app itself. A failed install keeps the bytes so the user can retry.
+    pub async fn apply(&self) -> Result<(), String> {
+        let _busy = self.busy.lock().await;
+        let Some(Pending {
+            update,
+            bytes: Some(bytes),
+        }) = self.pending.lock().await.take()
+        else {
+            return Err("Download the update before installing it.".into());
+        };
+
+        self.set(self.state().applying());
+        self.log
+            .info("update-apply", &json!({ "version": update.version }));
+        if let Some(runtime) = &self.runtime {
+            runtime.stop().await;
+        }
+        if let Err(error) = update.install(&bytes) {
+            let message = format!("The update could not be installed: {error}");
+            self.log
+                .error("update-install-failed", &json!({ "error": message }));
+            if let Some(window) = self.app.get_webview_window(MAIN_LABEL) {
+                let _ = window.show();
+                let _ = window.set_focus();
+            }
+            *self.pending.lock().await = Some(Pending {
+                update,
+                bytes: Some(bytes),
+            });
+            if let Some(runtime) = &self.runtime {
+                runtime.start(true).await;
+            }
+            self.set(self.state().failed(message.clone()));
+            return Err(message);
+        }
+
+        self.app.restart()
+    }
+
+    /// A downloaded but uninstalled update is dropped; the new track is checked right away.
+    pub async fn set_track(&self, track: Track) -> Result<UpdateState, String> {
+        let _busy = self.busy.lock().await;
+        let current = self.state();
+        if current.is_unsupported() {
+            return Ok(current);
+        }
+        if current.channel == track {
+            return Ok(current);
+        }
+        if current.is_transferring() {
+            return Err("Wait for the current update to finish before switching tracks.".into());
+        }
+
+        write_track(&self.data_dir, track)
+            .map_err(|error| format!("Could not save the update track: {error}"))?;
+        *self.pending.lock().await = None;
+        self.set(current.on_track(track));
+
+        Ok(self.check_locked(false).await)
+    }
+}

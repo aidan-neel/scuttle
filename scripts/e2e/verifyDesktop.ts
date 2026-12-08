@@ -3,8 +3,13 @@ import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 import { parseArgs } from "node:util";
 import { rmWithRetry } from "../compile-desktop-shared.ts";
-import { buildDesktopBundle } from "../desktop-bundle.ts";
-import { DESKTOP_CHANNEL_META, parseDesktopCompileArgs } from "../desktop-compile-args.ts";
+import {
+  DESKTOP_CHANNEL_META,
+  type DesktopChannelMeta,
+  parseDesktopCompileArgs,
+} from "../desktop-compile-args.ts";
+import { buildDesktopApp, findBuildArtifact, type TauriBuild } from "../desktop-tauri.ts";
+import { extractAppImage, installNsisSilently, uninstallNsisSilently } from "../desktop-unpack.ts";
 import { isWslHost, readWindowsHostEnv, toHostFsPath } from "../desktop-wsl.ts";
 import { checkBundleLayout, resolveBundleLayout } from "./desktopBundle.ts";
 import { runScenarioSuite, summarize } from "./run.ts";
@@ -12,12 +17,13 @@ import { SCENARIOS } from "./scenarios.ts";
 
 const USAGE = `Usage: bun run desktop:verify [options]
 
-Compiles the desktop app without installing it, checks the bundle layout, then boots the
-compiled server with the compiled web assets and runs every E2E scenario against them.
+Builds the Tauri desktop app without installing it, unpacks it into a private folder (the .app
+on macOS, the extracted AppImage on Linux, a silent NSIS install on Windows), checks the bundle
+layout, then boots the bundled server with the bundled web assets and runs every E2E scenario.
 
 Options:
-  --env dev|canary|stable   Build channel (default: dev)
-  --bundle <dir>            Verify an already compiled bundle instead of compiling
+  --env dev|stable          Build channel (default: dev)
+  --bundle <dir>            Verify an unpacked bundle (.app, AppImage root, or install folder)
   --screenshots-dir <dir>   Keep screenshots and the report here (default: kept only on failure)
   --keep-temp               Keep the isolated server state for inspection
   --help                    Show this help
@@ -25,11 +31,42 @@ Options:
 
 const log = (line: string) => process.stdout.write(`${line}\n`);
 
-const makeStageDir = async (): Promise<string | undefined> => {
-  if (!isWslHost()) return undefined;
+const makeWorkDir = async (): Promise<string> => {
+  if (!isWslHost()) return NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "scuttle-verify-"));
   const { localAppDataWin } = await readWindowsHostEnv();
   const tempDir = await toHostFsPath(`${localAppDataWin}\\Temp`);
   return NodeFS.mkdtempSync(NodePath.join(tempDir, "scuttle-desktop-verify-"));
+};
+
+const unpackBuild = async (build: TauriBuild, meta: DesktopChannelMeta, workDir: string) => {
+  if (build.platform === "macos") {
+    return NodePath.join(build.bundleRoot, "macos", `${meta.productName}.app`);
+  }
+  if (build.platform === "linux") {
+    return extractAppImage(findBuildArtifact(build, /\.AppImage$/), workDir);
+  }
+  const installDir = NodePath.join(workDir, "Scuttle Verify");
+  await installNsisSilently(findBuildArtifact(build, /-setup\.exe$/), installDir);
+  return installDir;
+};
+
+const verifyFreshBuild = async (
+  env: DesktopChannelMeta["env"],
+  options: { readonly screenshotsDir: string | undefined; readonly keepTemp: boolean },
+): Promise<boolean> => {
+  const meta = DESKTOP_CHANNEL_META[env];
+  const workDir = await makeWorkDir();
+  let bundleDir: string | null = null;
+  try {
+    const build = await buildDesktopApp(meta, { updaterArtifacts: false });
+    bundleDir = await unpackBuild(build, meta, workDir);
+    return await verifyBundle(bundleDir, options);
+  } finally {
+    if (bundleDir !== null && NodeFS.existsSync(NodePath.join(bundleDir, "uninstall.exe"))) {
+      await uninstallNsisSilently(bundleDir, { wait: true });
+    }
+    await rmWithRetry(workDir);
+  }
 };
 
 const verifyBundle = async (
@@ -103,16 +140,7 @@ const main = async (argv: ReadonlyArray<string>): Promise<number> => {
     const { env } = parseDesktopCompileArgs(
       values.env === undefined ? [] : [`--env=${values.env}`],
     );
-    const stageDir = await makeStageDir();
-    try {
-      const built = await buildDesktopBundle(
-        DESKTOP_CHANNEL_META[env],
-        stageDir === undefined ? {} : { wslStageDir: stageDir },
-      );
-      ok = await verifyBundle(built.bundleDir, options);
-    } finally {
-      if (stageDir !== undefined) await rmWithRetry(stageDir);
-    }
+    ok = await verifyFreshBuild(env, options);
   }
   log(ok ? "\nDesktop bundle verified." : "\nDesktop bundle verification FAILED.");
   return ok ? 0 : 1;

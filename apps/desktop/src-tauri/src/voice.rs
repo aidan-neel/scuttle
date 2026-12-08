@@ -1,0 +1,351 @@
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::time::Duration;
+
+use serde::{Deserialize, Serialize};
+use serde_json::json;
+use tauri::http::{HeaderValue, Request, Response, header::CONTENT_TYPE};
+use tauri::webview::PageLoadEvent;
+use tauri::{
+    AppHandle, Emitter, Manager, PhysicalPosition, UriSchemeContext, WebviewUrl, WebviewWindow,
+    WebviewWindowBuilder, Wry,
+};
+use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
+
+use crate::window_frame::Frame;
+
+pub const HOTKEY_EVENT: &str = "scuttle://voice-hotkey";
+pub const HUD_SCHEME: &str = "scuttle-hud";
+const HUD_LABEL: &str = "voice-hud";
+const HUD_HTML: &str = include_str!("../assets/voice-hud.html");
+const HUD_SIZE: (f64, f64) = (320.0, 56.0);
+const HUD_BOTTOM_MARGIN: f64 = 18.0;
+const INSERTED_HIDE: Duration = Duration::from_millis(1_400);
+const ERROR_HIDE: Duration = Duration::from_millis(2_500);
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Phase {
+    #[default]
+    Idle,
+    Preparing,
+    Recording,
+    Transcribing,
+    Inserted,
+    Error,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HudState {
+    pub phase: Phase,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub level: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub elapsed_ms: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub preview: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub detail: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub skill_label: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct ShortcutInput {
+    pub enabled: bool,
+    pub accelerator: Option<String>,
+}
+
+#[derive(Debug, PartialEq, Eq, Serialize)]
+pub struct ShortcutResult {
+    pub registered: bool,
+    pub accelerator: Option<String>,
+}
+
+/// The web app speaks Electron accelerators; the global-hotkey parser wants `Enter` and `Super`.
+pub fn to_hotkey(accelerator: &str) -> String {
+    accelerator
+        .split('+')
+        .map(|token| match token.trim().to_ascii_lowercase().as_str() {
+            "return" => "Enter",
+            "meta" => "Super",
+            _ => token.trim(),
+        })
+        .collect::<Vec<_>>()
+        .join("+")
+}
+
+/// Top-left corner of the HUD in physical pixels: bottom-centre of the work area.
+#[allow(clippy::cast_possible_truncation)]
+pub fn hud_position(work_area: Frame, scale: f64) -> (i32, i32) {
+    let width = HUD_SIZE.0 * scale;
+    let height = (HUD_SIZE.1 + HUD_BOTTOM_MARGIN) * scale;
+    let x = f64::from(work_area.x) + (f64::from(work_area.width) - width) / 2.0;
+    let y = f64::from(work_area.y) + f64::from(work_area.height) - height;
+
+    (x.round() as i32, y.round() as i32)
+}
+
+pub fn serve_hud(
+    _context: UriSchemeContext<'_, Wry>,
+    _request: Request<Vec<u8>>,
+) -> Response<Vec<u8>> {
+    let mut response = Response::new(HUD_HTML.as_bytes().to_vec());
+    response.headers_mut().insert(
+        CONTENT_TYPE,
+        HeaderValue::from_static("text/html; charset=utf-8"),
+    );
+
+    response
+}
+
+fn hud_url() -> WebviewUrl {
+    let raw = if cfg!(windows) {
+        format!("http://{HUD_SCHEME}.localhost/")
+    } else {
+        format!("{HUD_SCHEME}://localhost/")
+    };
+
+    raw.parse()
+        .map_or(WebviewUrl::default(), WebviewUrl::CustomProtocol)
+}
+
+#[derive(Default)]
+struct Hud {
+    state: HudState,
+    visible: bool,
+    loaded: bool,
+    generation: u64,
+}
+
+#[derive(Default)]
+pub struct Voice {
+    accelerator: Mutex<Option<String>>,
+    hud: Mutex<Hud>,
+}
+
+fn locked<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+fn main_window_focused(app: &AppHandle) -> bool {
+    app.get_webview_window("main").is_some_and(|window| {
+        window.is_focused().unwrap_or(false) && !window.is_minimized().unwrap_or(false)
+    })
+}
+
+impl Voice {
+    pub fn set_shortcut(&self, app: &AppHandle, input: &ShortcutInput) -> ShortcutResult {
+        let shortcuts = app.global_shortcut();
+        let mut active = locked(&self.accelerator);
+        let wanted = input
+            .accelerator
+            .as_deref()
+            .map(str::trim)
+            .filter(|accelerator| input.enabled && !accelerator.is_empty());
+        let Some(wanted) = wanted else {
+            if let Some(previous) = active.take() {
+                let _ = shortcuts.unregister(to_hotkey(&previous).as_str());
+            }
+            return ShortcutResult {
+                registered: false,
+                accelerator: None,
+            };
+        };
+
+        let hotkey = to_hotkey(wanted);
+        if active.as_deref() == Some(wanted) && shortcuts.is_registered(hotkey.as_str()) {
+            return ShortcutResult {
+                registered: true,
+                accelerator: Some(wanted.to_owned()),
+            };
+        }
+        if let Some(previous) = active.take() {
+            let _ = shortcuts.unregister(to_hotkey(&previous).as_str());
+        }
+
+        let registered = shortcuts
+            .on_shortcut(hotkey.as_str(), |app, _shortcut, event| {
+                if event.state == ShortcutState::Pressed {
+                    let payload = json!({ "kind": "trigger", "focused": main_window_focused(app) });
+                    let _ = app.emit(HOTKEY_EVENT, payload);
+                }
+            })
+            .is_ok();
+        if registered {
+            *active = Some(wanted.to_owned());
+        }
+
+        ShortcutResult {
+            registered,
+            accelerator: Some(wanted.to_owned()),
+        }
+    }
+
+    pub fn set_hud(self: &Arc<Self>, app: &AppHandle, state: &HudState) {
+        let generation = {
+            let mut hud = locked(&self.hud);
+            hud.generation += 1;
+            hud.state = state.clone();
+            hud.generation
+        };
+        if state.phase == Phase::Idle {
+            self.hide(app);
+            return;
+        }
+
+        let Some(window) = self.ensure_window(app) else {
+            return;
+        };
+        self.push(&window);
+        self.show(app, &window);
+        let delay = match state.phase {
+            Phase::Inserted => INSERTED_HIDE,
+            Phase::Error => ERROR_HIDE,
+            _ => return,
+        };
+        let (voice, app) = (Arc::clone(self), app.clone());
+        tauri::async_runtime::spawn(async move {
+            tokio::time::sleep(delay).await;
+            let expired = {
+                let mut hud = locked(&voice.hud);
+                let expired = hud.generation == generation;
+                if expired {
+                    hud.state = HudState::default();
+                }
+                expired
+            };
+            if expired {
+                voice.hide(&app);
+            }
+        });
+    }
+
+    fn ensure_window(self: &Arc<Self>, app: &AppHandle) -> Option<WebviewWindow> {
+        if let Some(window) = app.get_webview_window(HUD_LABEL) {
+            return Some(window);
+        }
+
+        locked(&self.hud).loaded = false;
+        let voice = Arc::clone(self);
+        WebviewWindowBuilder::new(app, HUD_LABEL, hud_url())
+            .title("Scuttle Voice")
+            .inner_size(HUD_SIZE.0, HUD_SIZE.1)
+            .decorations(false)
+            .transparent(true)
+            .shadow(false)
+            .resizable(false)
+            .always_on_top(true)
+            .visible_on_all_workspaces(true)
+            .skip_taskbar(true)
+            .focused(false)
+            .focusable(false)
+            .visible(false)
+            .on_page_load(move |window, payload| {
+                if payload.event() == PageLoadEvent::Finished {
+                    locked(&voice.hud).loaded = true;
+                    voice.push(&window);
+                }
+            })
+            .build()
+            .ok()
+    }
+
+    fn push(&self, window: &WebviewWindow) {
+        let (loaded, state) = {
+            let hud = locked(&self.hud);
+            (hud.loaded, hud.state.clone())
+        };
+        if loaded && let Ok(payload) = serde_json::to_string(&state) {
+            let _ = window.eval(format!("window.__updateVoiceHud?.({payload});"));
+        }
+    }
+
+    fn show(&self, app: &AppHandle, window: &WebviewWindow) {
+        if std::mem::replace(&mut locked(&self.hud).visible, true) {
+            return;
+        }
+
+        if let Ok(Some(monitor)) = app.primary_monitor() {
+            let area = monitor.work_area();
+            let frame = Frame {
+                x: area.position.x,
+                y: area.position.y,
+                width: area.size.width,
+                height: area.size.height,
+            };
+            let (x, y) = hud_position(frame, monitor.scale_factor());
+            let _ = window.set_position(PhysicalPosition::new(x, y));
+        }
+        let _ = window.set_always_on_top(true);
+        let _ = window.show();
+    }
+
+    fn hide(&self, app: &AppHandle) {
+        locked(&self.hud).visible = false;
+        if let Some(window) = app.get_webview_window(HUD_LABEL) {
+            let _ = window.hide();
+        }
+    }
+
+    pub fn dispose(app: &AppHandle) {
+        let _ = app.global_shortcut().unregister_all();
+        if let Some(window) = app.get_webview_window(HUD_LABEL) {
+            let _ = window.destroy();
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn maps_electron_accelerators_to_hotkey_names() {
+        assert_eq!(
+            to_hotkey("CommandOrControl+Shift+Space"),
+            "CommandOrControl+Shift+Space"
+        );
+        assert_eq!(to_hotkey("Control+Alt+Return"), "Control+Alt+Enter");
+        assert_eq!(to_hotkey("Meta+K"), "Super+K");
+    }
+
+    #[test]
+    fn every_converted_accelerator_parses() {
+        for accelerator in [
+            "CommandOrControl+Shift+Space",
+            "Control+Alt+Return",
+            "Alt+F9",
+            "Shift+Up",
+        ] {
+            let parsed: Result<tauri_plugin_global_shortcut::Shortcut, _> =
+                to_hotkey(accelerator).parse();
+            assert!(parsed.is_ok(), "{accelerator}");
+        }
+    }
+
+    #[test]
+    fn places_the_hud_bottom_centre_with_a_margin() {
+        let area = Frame {
+            x: 0,
+            y: 0,
+            width: 1920,
+            height: 1040,
+        };
+
+        assert_eq!(hud_position(area, 1.0), (800, 966));
+        assert_eq!(hud_position(Frame { x: 100, ..area }, 2.0), (740, 892));
+    }
+
+    #[test]
+    fn parses_hud_state_from_the_renderer() {
+        let state: HudState = serde_json::from_value(
+            json!({ "phase": "recording", "level": 0.4, "elapsedMs": 1200 }),
+        )
+        .unwrap_or_default();
+
+        assert_eq!(state.phase, Phase::Recording);
+        assert_eq!(state.elapsed_ms, Some(1200.0));
+        assert!(serde_json::from_value::<HudState>(json!({ "phase": "shouting" })).is_err());
+    }
+}

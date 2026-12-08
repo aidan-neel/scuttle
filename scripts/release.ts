@@ -4,25 +4,25 @@ import {
   nextReleaseVersion,
   RELEASE_BUMPS,
   releaseVersionProblems,
-  setManifestVersion,
 } from "./release/version.ts";
 import {
   DESKTOP_MANIFEST,
-  readManifestText,
   readWorkspaceManifests,
+  releaseVersionPaths,
   REPO_ROOT,
-  workspaceManifestPaths,
-  writeManifestText,
+  writeReleaseVersion,
 } from "./release/workspace.ts";
 
 const USAGE = `Usage:
   bun run release <${RELEASE_BUMPS.join("|")}|x.y.z> [--preid rc] [--dry-run]
-      Open a pull request that sets every workspace package to the next version.
+      Open a pull request that sets every workspace package, tauri.conf.json, and the Tauri
+      Cargo.toml to the next version.
   bun run release publish [--dry-run]
       After that pull request merges, run the Cut Release workflow on main. It drafts the
-      GitHub Release, builds and uploads the macOS app, then publishes the release.
+      GitHub Release, builds the Windows, macOS, and Linux apps and the CLI, uploads them with
+      the signed updater manifest (latest.json), then publishes the release.
   bun run release verify [--tag v1.2.3] [--prerelease true|false]
-      Check that the tag matches every workspace package version. Used by the release workflows.`;
+      Check that the tag matches every workspace package and Tauri version. Used by the release workflows.`;
 
 const CUT_RELEASE_WORKFLOW = "cut-release.yml";
 
@@ -63,12 +63,12 @@ const prepare = (target: string, preid: string, dryRun: boolean): void => {
     return;
   }
   run(["git", "switch", "--quiet", "--create", branch, "origin/main"]);
-  const paths = workspaceManifestPaths();
+  const paths = releaseVersionPaths();
   console.log(`Setting the version in ${paths.join(", ")}.`);
-  for (const path of paths)
-    writeManifestText(path, setManifestVersion(readManifestText(path), next));
+  for (const path of paths) writeReleaseVersion(path, next);
   run(["bun", "install", "--lockfile-only"]);
-  run(["git", "add", ...paths, "bun.lock"]);
+  run(["cargo", "update", "--workspace"]);
+  run(["git", "add", ...paths, "bun.lock", "Cargo.lock"]);
   run(["git", "commit", "--quiet", "--message", `chore(release): v${next}`]);
   run(["git", "push", "--quiet", "--set-upstream", "origin", branch]);
   const url = run([
@@ -82,7 +82,7 @@ const prepare = (target: string, preid: string, dryRun: boolean): void => {
     "--title",
     `chore(release): v${next}`,
     "--body",
-    `Sets every workspace package to \`${next}\`.\n\nAfter this merges, run \`bun run release publish\` to build and publish v${next}.`,
+    `Sets every workspace package, tauri.conf.json, and the Tauri Cargo.toml to \`${next}\`.\n\nAfter this merges, run \`bun run release publish\` to build and publish v${next}.`,
   ]);
   console.log(`Opened ${url}`);
   console.log("When it merges, run: bun run release publish");

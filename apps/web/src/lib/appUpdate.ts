@@ -1,4 +1,4 @@
-import type { DesktopUpdateState, UpdateOverview } from "@scuttle/contracts";
+import type { DesktopUpdateState, DesktopUpdateTrack, UpdateOverview } from "@scuttle/contracts";
 import { useSyncExternalStore } from "react";
 import { getDesktopBridge } from "./desktopBridge.ts";
 
@@ -29,9 +29,7 @@ const desktopView = (state: DesktopUpdateState | null): ScuttleUpdateView => {
     case "checking":
       return { kind: "checking" };
     case "available":
-      return state.canAutoUpdate
-        ? { kind: "install", version: state.latestVersion }
-        : { kind: "manual", version: state.latestVersion, releaseUrl: state.releaseUrl };
+      return { kind: "install", version: state.latestVersion };
     case "downloading":
       return { kind: "downloading", version: state.latestVersion, progress: state.progress };
     case "ready":
@@ -128,13 +126,20 @@ export const checkDesktopUpdate = async (): Promise<void> => {
   setDesktopUpdateState(await check());
 };
 
+export const setDesktopUpdateTrack = async (track: DesktopUpdateTrack): Promise<void> => {
+  const setTrack = getDesktopBridge()?.setUpdateTrack;
+  if (setTrack === undefined) return;
+
+  setDesktopUpdateState(await setTrack(track));
+};
+
 const runInstall = async (): Promise<void> => {
   const bridge = getDesktopBridge();
   if (bridge?.downloadDesktopUpdate === undefined || bridge.applyDesktopUpdate === undefined)
     return;
 
   let state = snapshot.desktopState;
-  if (state?.status === "available" && state.canAutoUpdate) {
+  if (state?.status === "available") {
     state = await bridge.downloadDesktopUpdate();
     setDesktopUpdateState(state);
   }

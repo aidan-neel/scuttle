@@ -1,6 +1,6 @@
 import { Refresh as RefreshIcon } from "@mynaui/icons-react";
 import { createScuttleUpdateApi, describeApiError } from "@scuttle/client-runtime";
-import type { ProviderUpdateStatus } from "@scuttle/contracts";
+import type { DesktopUpdateTrack, ProviderUpdateStatus } from "@scuttle/contracts";
 import { type Dispatch, type SetStateAction, useEffect, useState } from "react";
 import { Button } from "@/components/ui/Button.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
@@ -10,6 +10,7 @@ import {
   installDesktopUpdate,
   resolveScuttleUpdate,
   type ScuttleUpdateView,
+  setDesktopUpdateTrack,
   setUpdateOverview,
   useUpdateSnapshot,
 } from "@/lib/appUpdate.ts";
@@ -19,7 +20,12 @@ import { WEB_APP_BUILD_ID, WEB_APP_VERSION } from "@/lib/webBuild.ts";
 import { useWorkspaceActions } from "@/lib/workspace.tsx";
 import { SettingsGroup, SettingsRow } from "./primitives.tsx";
 import { type ProviderUpdateFeedback, ProviderUpdatesGroup } from "./ProviderUpdatesGroup.tsx";
-import { ScuttleUpdateControl, UpdateProgressBar, UpdateRowTitle } from "./UpdateControls.tsx";
+import {
+  ReleaseTrackRow,
+  ScuttleUpdateControl,
+  UpdateProgressBar,
+  UpdateRowTitle,
+} from "./UpdateControls.tsx";
 
 const updateApi = createScuttleUpdateApi();
 
@@ -34,6 +40,7 @@ export function UpdatesSection() {
   const [loading, setLoading] = useState(() => getUpdateSnapshot().overview === null);
   const [checkingAll, setCheckingAll] = useState(false);
   const [scuttleBusy, setScuttleBusy] = useState(false);
+  const [switchingTrack, setSwitchingTrack] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [checkingProviderIds, setCheckingProviderIds] = useState<ReadonlySet<string>>(new Set());
   const [updatingProviderIds, setUpdatingProviderIds] = useState<ReadonlySet<string>>(new Set());
@@ -92,6 +99,16 @@ export function UpdatesSection() {
     } finally {
       setCheckingAll(false);
     }
+  };
+
+  const switchTrack = async (track: DesktopUpdateTrack) => {
+    setSwitchingTrack(true);
+    setNotice(null);
+    await runScuttleAction(
+      () => setDesktopUpdateTrack(track),
+      "Failed to switch the release track.",
+    );
+    setSwitchingTrack(false);
   };
 
   const selfUpdate = () =>
@@ -179,6 +196,7 @@ export function UpdatesSection() {
   const channel = desktopState?.channel;
   const description = notice ?? (isDesktop ? desktopState?.message : overview?.web.message);
   const busy = scuttleBusy || checkingAll;
+  const trackLocked = view.kind === "downloading" || view.kind === "restarting" || switchingTrack;
 
   return (
     <>
@@ -234,6 +252,13 @@ export function UpdatesSection() {
             </div>
           )}
         </div>
+        {desktopBridge?.setUpdateTrack !== undefined && (
+          <ReleaseTrackRow
+            track={channel === "beta" ? "beta" : "stable"}
+            disabled={trackLocked}
+            onTrackChange={(track) => void switchTrack(track)}
+          />
+        )}
       </SettingsGroup>
 
       <ProviderUpdatesGroup

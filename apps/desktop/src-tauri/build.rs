@@ -1,0 +1,32 @@
+const COMMANDS: &[&str] = &[
+    "get_desktop_info",
+    "get_boot_state",
+    "open_external",
+    "save_file",
+    "minimize_window",
+    "toggle_maximize_window",
+    "close_window",
+    "start_window_drag",
+    "get_window_state",
+    "get_update_state",
+    "check_for_update",
+    "download_update",
+    "apply_update",
+    "set_update_track",
+    "set_voice_global_shortcut",
+    "set_voice_hud_state",
+    "get_runtime_state",
+    "set_runtime_preference",
+    "retry_backend",
+    "report_renderer_error",
+];
+
+fn main() {
+    // An app manifest makes every app command opt-in per capability, which remote origins need.
+    let manifest = tauri_build::AppManifest::new().commands(COMMANDS);
+    if let Err(error) =
+        tauri_build::try_build(tauri_build::Attributes::new().app_manifest(manifest))
+    {
+        println!("cargo::error={error:#}");
+    }
+}

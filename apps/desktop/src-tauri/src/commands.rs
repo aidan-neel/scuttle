@@ -1,0 +1,163 @@
+//! Thin IPC handlers: decode input, call one shell service, map the error to a message.
+#![allow(
+    clippy::needless_pass_by_value,
+    reason = "Tauri hands command arguments over by value"
+)]
+
+use serde::Deserialize;
+use serde_json::{Value, json};
+use tauri::{AppHandle, Manager, State, Url, Window};
+
+use crate::bridge::DesktopInfo;
+use crate::file_save::{self, SaveFileInput, SavedFile};
+use crate::log::sanitize;
+use crate::runtime_pref::{BackendMode, RuntimeState};
+use crate::shell::Shell;
+use crate::update_state::UpdateState;
+use crate::update_track::Track;
+use crate::voice::{HudState, ShortcutInput, ShortcutResult};
+use crate::window::{self, WindowState};
+
+type Reply<T> = Result<T, String>;
+
+fn failed(error: impl std::fmt::Display) -> String {
+    error.to_string()
+}
+
+#[tauri::command]
+pub fn get_desktop_info(shell: State<'_, Shell>) -> DesktopInfo {
+    shell.desktop_info()
+}
+
+/// What the boot screen needs to decide between waiting, redirecting, and offering a retry.
+#[tauri::command]
+pub fn get_boot_state(shell: State<'_, Shell>) -> Value {
+    let runtime = shell.runtime_state();
+
+    json!({ "serverUrl": shell.server_url(), "error": runtime.error, "switching": runtime.switching })
+}
+
+#[tauri::command]
+pub fn open_external(app: AppHandle, url: String) -> Reply<()> {
+    let parsed = Url::parse(&url).map_err(|_| format!("{url} is not a valid link."))?;
+    if !matches!(parsed.scheme(), "http" | "https" | "mailto") {
+        return Err(format!(
+            "Scuttle only opens web and mail links, not {}.",
+            parsed.scheme()
+        ));
+    }
+
+    window::open_in_browser(&app, parsed.as_str())
+}
+
+#[tauri::command]
+pub async fn save_file(app: AppHandle, input: SaveFileInput) -> Reply<SavedFile> {
+    let dir = app.path().download_dir().map_err(failed)?;
+    let saved = tauri::async_runtime::spawn_blocking(move || file_save::save(&dir, &input));
+
+    saved.await.map_err(failed)?.map_err(failed)
+}
+
+#[tauri::command]
+pub fn minimize_window(window: Window) -> Reply<()> {
+    window.minimize().map_err(failed)
+}
+
+#[tauri::command]
+pub fn toggle_maximize_window(window: Window) -> Reply<()> {
+    if window.is_maximized().map_err(failed)? {
+        window.unmaximize().map_err(failed)
+    } else {
+        window.maximize().map_err(failed)
+    }
+}
+
+#[tauri::command]
+pub fn close_window(window: Window) -> Reply<()> {
+    window.close().map_err(failed)
+}
+
+#[tauri::command]
+pub fn start_window_drag(window: Window) -> Reply<()> {
+    window.start_dragging().map_err(failed)
+}
+
+#[tauri::command]
+pub fn get_window_state(window: Window) -> WindowState {
+    window::window_state(&window)
+}
+
+#[tauri::command]
+pub fn get_update_state(shell: State<'_, Shell>) -> UpdateState {
+    shell.updater.state()
+}
+
+#[tauri::command]
+pub async fn check_for_update(shell: State<'_, Shell>) -> Reply<UpdateState> {
+    Ok(shell.updater.check(false).await)
+}
+
+#[tauri::command]
+pub async fn download_update(shell: State<'_, Shell>) -> Reply<UpdateState> {
+    shell.updater.download().await
+}
+
+#[tauri::command]
+pub async fn apply_update(shell: State<'_, Shell>) -> Reply<()> {
+    shell.updater.apply().await
+}
+
+#[tauri::command]
+pub async fn set_update_track(shell: State<'_, Shell>, track: Track) -> Reply<UpdateState> {
+    shell.updater.set_track(track).await
+}
+
+#[tauri::command]
+pub fn set_voice_global_shortcut(
+    app: AppHandle,
+    shell: State<'_, Shell>,
+    input: ShortcutInput,
+) -> ShortcutResult {
+    shell.voice.set_shortcut(&app, &input)
+}
+
+#[tauri::command]
+pub fn set_voice_hud_state(app: AppHandle, shell: State<'_, Shell>, state: HudState) {
+    shell.voice.set_hud(&app, &state);
+}
+
+#[tauri::command]
+pub fn get_runtime_state(shell: State<'_, Shell>) -> RuntimeState {
+    shell.runtime_state()
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RuntimePreferenceInput {
+    mode: BackendMode,
+    #[serde(default)]
+    wsl_distro: Option<String>,
+}
+
+#[tauri::command]
+pub async fn set_runtime_preference(
+    shell: State<'_, Shell>,
+    input: RuntimePreferenceInput,
+) -> Reply<RuntimeState> {
+    match shell.runtime() {
+        Some(runtime) => runtime.set_preference(input.mode, input.wsl_distro).await,
+        None => Err("This window uses a fixed server, so the backend cannot be switched.".into()),
+    }
+}
+
+#[tauri::command]
+pub fn retry_backend(shell: State<'_, Shell>) {
+    if let Some(runtime) = shell.runtime() {
+        runtime.retry_now();
+    }
+}
+
+#[tauri::command]
+pub fn report_renderer_error(shell: State<'_, Shell>, report: Value) {
+    shell.log.error("renderer-error", &sanitize(&report, 0));
+}

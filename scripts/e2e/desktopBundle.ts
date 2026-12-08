@@ -5,10 +5,9 @@ import * as NodePath from "node:path";
 export interface DesktopBundleLayout {
   readonly kind: "desktop-bundle";
   readonly bundleDir: string;
-  readonly launcher: string;
+  readonly executable: string;
   readonly bunRuntime: string;
   readonly resourcesDir: string;
-  readonly bunEntry: string;
   readonly serverScript: string;
   readonly stdioBridge: string;
   readonly webDistDir: string;
@@ -21,28 +20,63 @@ interface LayoutCheck {
   readonly detail: string;
 }
 
-const WINDOWS_LAUNCHER = "bin/launcher.exe";
-const MACOS_LAUNCHER = "Contents/MacOS/launcher";
+const SIDECAR = "scuttle-bun";
+const NOT_THE_APP = /^(?:scuttle-bun|uninstall)(?:\.exe)?$/i;
 
-export const resolveBundleLayout = (bundleDir: string): DesktopBundleLayout => {
-  const has = (rel: string) => NodeFS.existsSync(NodePath.join(bundleDir, rel));
-  const [launcher, bunRuntime, resources] = has(WINDOWS_LAUNCHER)
-    ? ([WINDOWS_LAUNCHER, "bin/bun.exe", "Resources"] as const)
-    : has(MACOS_LAUNCHER)
-      ? ([MACOS_LAUNCHER, "Contents/MacOS/bun", "Contents/Resources"] as const)
-      : (["bin/launcher", "bin/bun", "Resources"] as const);
+const listFiles = (dir: string): readonly string[] =>
+  NodeFS.existsSync(dir)
+    ? NodeFS.readdirSync(dir, { withFileTypes: true })
+        .filter((entry) => entry.isFile())
+        .map((entry) => entry.name)
+        .toSorted()
+    : [];
+
+export const pickAppExecutable = (names: readonly string[]): string | null => {
+  const candidates = names.filter((name) => !NOT_THE_APP.test(name));
+  const windowsExe = candidates.find((name) => name.toLowerCase().endsWith(".exe"));
+  if (windowsExe !== undefined) return windowsExe;
+  return candidates.find((name) => !name.includes(".")) ?? null;
+};
+
+export const readPlistExecutable = (infoPlistXml: string): string | null =>
+  /<key>CFBundleExecutable<\/key>\s*<string>([^<]+)<\/string>/.exec(infoPlistXml)?.[1] ?? null;
+
+const resolveDirs = (bundleDir: string) => {
   const at = (...parts: ReadonlyArray<string>) => NodePath.join(bundleDir, ...parts);
+  const infoPlist = at("Contents/Info.plist");
+  if (NodeFS.existsSync(infoPlist)) {
+    const named = readPlistExecutable(NodeFS.readFileSync(infoPlist, "utf8"));
+    return { exeDir: at("Contents/MacOS"), resourcesDir: at("Contents/Resources"), named };
+  }
+  if (NodeFS.existsSync(at("usr/bin"))) {
+    const libDir = at("usr/lib");
+    const appLib = NodeFS.existsSync(libDir)
+      ? NodeFS.readdirSync(libDir).find((name) =>
+          NodeFS.existsSync(NodePath.join(libDir, name, "server")),
+        )
+      : undefined;
+    return { exeDir: at("usr/bin"), resourcesDir: at("usr/lib", appLib ?? "scuttle"), named: null };
+  }
+  return { exeDir: bundleDir, resourcesDir: bundleDir, named: null };
+};
+
+// Tauri puts the app and its sidecar in one folder (Contents/MacOS, usr/bin, or the Windows
+// install folder) and the mapped resources in Contents/Resources, usr/lib/<product>, or beside the exe.
+export const resolveBundleLayout = (bundleDir: string): DesktopBundleLayout => {
+  const { exeDir, resourcesDir, named } = resolveDirs(bundleDir);
+  const files = listFiles(exeDir);
+  const executable = named ?? pickAppExecutable(files) ?? "missing-app-executable";
+  const bunRuntime = files.includes(`${SIDECAR}.exe`) ? `${SIDECAR}.exe` : SIDECAR;
   return {
     kind: "desktop-bundle",
     bundleDir,
-    launcher: at(launcher),
-    bunRuntime: at(bunRuntime),
-    resourcesDir: at(resources),
-    bunEntry: at(resources, "app/bun/index.js"),
-    serverScript: at(resources, "app/wsl-server/server.mjs"),
-    stdioBridge: at(resources, "app/wsl-server/stdioBridge.mjs"),
-    webDistDir: at(resources, "app/views/mainview"),
-    skillsRoot: at(resources, "app/astack"),
+    executable: NodePath.join(exeDir, executable),
+    bunRuntime: NodePath.join(exeDir, bunRuntime),
+    resourcesDir,
+    serverScript: NodePath.join(resourcesDir, "server/server.mjs"),
+    stdioBridge: NodePath.join(resourcesDir, "server/stdioBridge.mjs"),
+    webDistDir: NodePath.join(resourcesDir, "web"),
+    skillsRoot: NodePath.join(resourcesDir, "astack"),
   };
 };
 
@@ -65,7 +99,7 @@ export const findHashedAssetRefs = (source: string): ReadonlyArray<string> =>
 const checkWebAssets = (webDistDir: string): ReadonlyArray<LayoutCheck> => {
   const indexPath = NodePath.join(webDistDir, "index.html");
   if (!isNonEmptyFile(indexPath)) {
-    return [{ label: "views/mainview/index.html", ok: false, detail: `missing ${indexPath}` }];
+    return [{ label: "web/index.html", ok: false, detail: `missing ${indexPath}` }];
   }
   const html = NodeFS.readFileSync(indexPath, "utf8");
   const indexRefs = findIndexAssetRefs(html);
@@ -88,7 +122,7 @@ const checkWebAssets = (webDistDir: string): ReadonlyArray<LayoutCheck> => {
   );
   return [
     {
-      label: "views/mainview/index.html loads a module script",
+      label: "web/index.html loads a module script",
       ok: hasModuleScript,
       detail: indexPath,
     },
@@ -122,23 +156,6 @@ const checkSelfContainedScript = (label: string, path: string): LayoutCheck => {
   }
 };
 
-const checkManifest = (label: string, path: string, expectedKeys: ReadonlyArray<string>) => {
-  if (!isNonEmptyFile(path)) return { label, ok: false, detail: `missing ${path}` };
-  try {
-    const parsed: unknown = JSON.parse(NodeFS.readFileSync(path, "utf8"));
-    const absent = expectedKeys.filter(
-      (key) => typeof parsed !== "object" || parsed === null || !(key in parsed),
-    );
-    return {
-      label,
-      ok: absent.length === 0,
-      detail: absent.length === 0 ? path : `missing keys: ${absent.join(", ")}`,
-    };
-  } catch (err) {
-    return { label, ok: false, detail: err instanceof Error ? err.message : String(err) };
-  }
-};
-
 const checkSkills = (skillsRoot: string): LayoutCheck => {
   const skillsDir = NodePath.join(skillsRoot, "skills");
   const skills = NodeFS.existsSync(skillsDir)
@@ -150,20 +167,14 @@ const checkSkills = (skillsRoot: string): LayoutCheck => {
 };
 
 export const checkBundleLayout = (layout: DesktopBundleLayout): ReadonlyArray<LayoutCheck> => [
-  { label: "launcher binary", ok: isNonEmptyFile(layout.launcher), detail: layout.launcher },
-  { label: "Bun runtime binary", ok: isNonEmptyFile(layout.bunRuntime), detail: layout.bunRuntime },
-  checkManifest("build.json", NodePath.join(layout.resourcesDir, "build.json"), [
-    "mainProcess",
-    "electrobunVersion",
-  ]),
-  checkManifest("version.json", NodePath.join(layout.resourcesDir, "version.json"), [
-    "version",
-    "identifier",
-    "channel",
-  ]),
-  checkSelfContainedScript("bun/index.js", layout.bunEntry),
-  checkSelfContainedScript("wsl-server/server.mjs", layout.serverScript),
-  checkSelfContainedScript("wsl-server/stdioBridge.mjs", layout.stdioBridge),
+  { label: "app executable", ok: isNonEmptyFile(layout.executable), detail: layout.executable },
+  {
+    label: "scuttle-bun sidecar",
+    ok: isNonEmptyFile(layout.bunRuntime),
+    detail: layout.bunRuntime,
+  },
+  checkSelfContainedScript("server/server.mjs", layout.serverScript),
+  checkSelfContainedScript("server/stdioBridge.mjs", layout.stdioBridge),
   ...checkWebAssets(layout.webDistDir),
   checkSkills(layout.skillsRoot),
 ];

@@ -1,0 +1,62 @@
+import { describe, expect, it } from "bun:test";
+
+const read = (path: string) => Bun.file(new URL(path, import.meta.url));
+const config: unknown = await read("../src-tauri/tauri.conf.json").json();
+const overlay: unknown = await read("../src-tauri/tauri.bundle.conf.json").json();
+const packageJson: unknown = await read("../package.json").json();
+const cargoToml = await read("../src-tauri/Cargo.toml").text();
+const bootHtml = await read("../boot/index.html").text();
+const capability: unknown = await read("../src-tauri/capabilities/default.json").json();
+const nsisHooks = await read("../src-tauri/nsis-hooks.nsh").text();
+
+const field = (value: unknown, ...path: string[]): unknown =>
+  path.reduce<unknown>(
+    (current, key) =>
+      typeof current === "object" && current !== null ? Reflect.get(current, key) : undefined,
+    value,
+  );
+
+describe("tauri config", () => {
+  it("keeps one version across package.json, tauri.conf.json, and Cargo.toml", () => {
+    const version = field(packageJson, "version");
+
+    expect(field(config, "version")).toBe(version);
+    expect(cargoToml).toContain(`version = "${String(version)}"`);
+  });
+
+  it("leaves bundle-only inputs to the overlay so a fresh checkout compiles", () => {
+    expect(field(config, "bundle", "externalBin")).toBeUndefined();
+    expect(field(config, "bundle", "resources")).toBeUndefined();
+    expect(field(overlay, "bundle", "externalBin")).toEqual(["binaries/scuttle-bun"]);
+    expect(field(overlay, "bundle", "resources")).toEqual({
+      "resources/server/": "server/",
+      "resources/web/": "web/",
+      "resources/astack/": "astack/",
+    });
+  });
+
+  it("ships signed updater artifacts from the release feed", () => {
+    expect(field(config, "bundle", "createUpdaterArtifacts")).toBe(true);
+    expect(field(config, "plugins", "updater", "endpoints")).toEqual([
+      "https://github.com/aidan-neel/scuttle/releases/latest/download/latest.json",
+    ]);
+    expect(String(field(config, "plugins", "updater", "pubkey")).length).toBeGreaterThan(100);
+  });
+
+  it("keeps the boot screen under 3 KB", () => {
+    expect(new TextEncoder().encode(bootHtml).byteLength).toBeLessThan(3 * 1024);
+  });
+
+  it("grants the bridge to no remote origin statically", () => {
+    expect(field(capability, "local")).toBe(true);
+    expect(field(capability, "remote")).toBeUndefined();
+  });
+
+  it("stops only this install folder's Bun sidecar before NSIS overwrites it", () => {
+    expect(field(config, "bundle", "windows", "nsis", "installerHooks")).toBe("nsis-hooks.nsh");
+    expect(nsisHooks).toContain("!macro NSIS_HOOK_PREINSTALL");
+    expect(nsisHooks).toContain("$INSTDIR");
+    expect(nsisHooks).toContain("scuttle-bun.exe");
+    expect(nsisHooks).not.toContain("taskkill /F /IM scuttle-bun.exe");
+  });
+});
