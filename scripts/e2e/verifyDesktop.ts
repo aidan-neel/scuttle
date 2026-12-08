@@ -10,7 +10,7 @@ import {
 } from "../desktop-compile-args.ts";
 import { buildDesktopApp, findBuildArtifact, type TauriBuild } from "../desktop-tauri.ts";
 import { extractAppImage, installNsisSilently, uninstallNsisSilently } from "../desktop-unpack.ts";
-import { isWslHost, readWindowsHostEnv, toHostFsPath } from "../desktop-wsl.ts";
+import { isWslHost, readWindowsHostDirs, toHostFsPath } from "../desktop-wsl.ts";
 import { checkBundleLayout, resolveBundleLayout } from "./desktopBundle.ts";
 import { runScenarioSuite, summarize } from "./run.ts";
 import { SCENARIOS } from "./scenarios.ts";
@@ -33,7 +33,7 @@ const log = (line: string) => process.stdout.write(`${line}\n`);
 
 const makeWorkDir = async (): Promise<string> => {
   if (!isWslHost()) return NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "scuttle-verify-"));
-  const { localAppDataWin } = await readWindowsHostEnv();
+  const { localAppDataWin } = await readWindowsHostDirs();
   const tempDir = await toHostFsPath(`${localAppDataWin}\\Temp`);
   return NodeFS.mkdtempSync(NodePath.join(tempDir, "scuttle-desktop-verify-"));
 };

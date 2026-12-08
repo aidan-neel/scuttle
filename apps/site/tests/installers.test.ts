@@ -101,7 +101,7 @@ describe("install.sh", () => {
 
   test("picks the NSIS installer under WSL before handing off to install.ps1", () => {
     expect(shellMatches("wsl", "x64")).toEqual(["Scuttle_0.6.0_x64-setup.exe"]);
-    expect(readPublic("install.sh")).toContain("irm https://scuttle.dev/install.ps1 | iex");
+    expect(readPublic("install.sh")).toContain("irm https://usescuttle.com/install.ps1 | iex");
   });
 
   test("falls back to a source build on systems with no prebuilt app", () => {

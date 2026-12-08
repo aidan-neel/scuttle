@@ -30,7 +30,7 @@ detect_os() {
         echo linux
       fi
       ;;
-    *) fail "unsupported system $(uname -s). On Windows, run in PowerShell: irm https://scuttle.dev/install.ps1 | iex" ;;
+    *) fail "unsupported system $(uname -s). On Windows, run in PowerShell: irm https://usescuttle.com/install.ps1 | iex" ;;
   esac
 }
 
@@ -124,7 +124,7 @@ ENTRY
 
 install_windows_from_wsl() {
   say "WSL detected; running the Windows installer through PowerShell"
-  powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "irm https://scuttle.dev/install.ps1 | iex" </dev/null
+  powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "irm https://usescuttle.com/install.ps1 | iex" </dev/null
 }
 
 bun_is_recent() {

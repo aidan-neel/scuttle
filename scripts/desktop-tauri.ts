@@ -6,9 +6,9 @@ import { buildWebInto, bundleServerEntrypoint } from "./desktop-payload.ts";
 import {
   capture,
   isWslHost,
-  readWindowsCommandOutput,
   readWindowsHostEnv,
   toHostFsPath,
+  windowsBunCommand,
   withWslEnv,
 } from "./desktop-wsl.ts";
 
@@ -256,14 +256,20 @@ const buildFromWsl = async (meta: DesktopChannelMeta, updater: boolean): Promise
   await mirrorCrateSources(stageRoot);
 
   const tauriDir = NodePath.join(stageRoot, TAURI_DIR_REL);
-  const triple = parseRustHostTriple(await readWindowsCommandOutput("rustc -vV"));
+  const rustc = await capture([win.rustcExeExecPath, "-vV"], tauriDir);
+  if (rustc.exitCode !== 0) {
+    throw new Error(
+      `Windows rustc -vV failed (${rustc.exitCode}): ${rustc.stderr || rustc.stdout}`,
+    );
+  }
+  const triple = parseRustHostTriple(rustc.stdout);
   await stagePayload(tauriDir, win.bunExeExecPath, triple);
   writeBundleConfig(tauriDir, meta, updater);
   const candidates = bundleRootCandidates(stageRoot, tauriDir);
   await clearBundleRoots(candidates);
 
   log(`Building ${meta.productName} ${meta.version} on Windows with Tauri (NSIS)...`);
-  await runChecked([win.bunExeExecPath, "x", tauriCliSpec(), ...tauriBuildArgs("windows")], {
+  await runChecked(windowsBunCommand(win, ["x", tauriCliSpec(), ...tauriBuildArgs("windows")]), {
     cwd: NodePath.dirname(tauriDir),
     env: updater ? withWslEnv(SIGNING_KEYS) : process.env,
   });
