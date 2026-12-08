@@ -1,4 +1,5 @@
 import type { DesktopRuntimeState } from "@scuttle/contracts";
+import { hideLinkStatusBar } from "./linkStatusBar.ts";
 
 interface BridgePreloadOptions {
   readonly platform: "darwin" | "linux" | "win32";
@@ -41,6 +42,15 @@ export const buildDesktopBridgePreload = (options: BridgePreloadOptions): string
       error: null,
     },
   );
+  const linkStatusBarGuard =
+    options.platform === "win32"
+      ? `if (window.document) {
+      (${hideLinkStatusBar.toString()})(window, {
+        openExternal: window.scuttleDesktop.openExternal,
+        navigate: (href) => window.__scuttleDesktopEmit({ kind: "navigate", href }),
+      });
+    }`
+      : "";
   return `(() => {
     const rawInfo = ${payload};
     const resolvedServerUrl =
@@ -413,5 +423,6 @@ export const buildDesktopBridgePreload = (options: BridgePreloadOptions): string
       enumerable: false,
       writable: false,
     });
+    ${linkStatusBarGuard}
   })();`;
 };
