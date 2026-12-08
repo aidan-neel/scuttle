@@ -57,10 +57,10 @@ export function ThreadHeaderMenu({ thread }: { readonly thread: Thread }) {
           </Menu.Item>
         </MenuPopup>
       </Menu.Root>
-      <LazyMount when={workersOpen}>
+      <LazyMount when={workersOpen} onDismiss={() => setWorkersOpen(false)}>
         <LazyThreadWorkersModal thread={thread} open={workersOpen} onOpenChange={setWorkersOpen} />
       </LazyMount>
-      <LazyMount when={moveOpen}>
+      <LazyMount when={moveOpen} onDismiss={() => setMoveOpen(false)}>
         <LazyMoveEnvironmentDialog
           subject={{ kind: "thread", thread }}
           open={moveOpen}

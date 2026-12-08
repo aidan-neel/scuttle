@@ -466,4 +466,26 @@ describe("runtime watchdog", () => {
     expect(servers.stopped).toEqual(["http://127.0.0.1:5001"]);
     expect(controller.getServerUrl()).toBe("");
   });
+
+  it("stops an early local backend when listing WSL distros fails", async () => {
+    const servers = fakeServers();
+    const controller = createDesktopRuntimeController({
+      platform: "win32",
+      userDataDir: userDataDir(),
+      listDistros: async () => {
+        await Bun.sleep(10);
+        throw new Error("wsl.exe failed");
+      },
+      startLocalServer: servers.start,
+      startWslServer: () => Promise.reject(new Error("unused")),
+      healthCheck: async () => true,
+      onNavigate: () => {},
+    });
+
+    await expect(controller.startInitial()).rejects.toThrow("wsl.exe failed");
+
+    expect(servers.stopped).toEqual(["http://127.0.0.1:5001"]);
+    expect(controller.getServerUrl()).toBe("");
+    await controller.stop();
+  });
 });

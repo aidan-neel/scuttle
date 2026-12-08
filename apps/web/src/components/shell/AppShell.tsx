@@ -316,7 +316,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                       </div>
                     </main>
                   </div>
-                  <LazyMount when={searchOpen}>
+                  <LazyMount when={searchOpen} onDismiss={() => setSearchOpen(false)}>
                     <LazySearchDialog open={searchOpen} onOpenChange={setSearchOpen} />
                   </LazyMount>
                 </SidebarChromeProvider>

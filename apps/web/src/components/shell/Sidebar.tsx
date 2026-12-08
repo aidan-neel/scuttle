@@ -290,7 +290,7 @@ export function Sidebar({
         />
       </motion.div>
 
-      <LazyMount when={createAgentOpen}>
+      <LazyMount when={createAgentOpen} onDismiss={() => setCreateAgentOpen(false)}>
         <LazyCreateAgentDialog open={createAgentOpen} onOpenChange={setCreateAgentOpen} />
       </LazyMount>
     </>

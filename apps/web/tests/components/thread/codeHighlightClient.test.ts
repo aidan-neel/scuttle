@@ -141,4 +141,35 @@ describe("createHighlightClient", () => {
     expect(calls).toHaveLength(2);
     expect(calls[1]?.request.mode).toBe("light");
   });
+
+  test("evicts the oldest highlights once cached code passes maxCachedChars", async () => {
+    const { calls, transport } = manualTransport();
+    const client = createHighlightClient({
+      createTransport: () => transport,
+      capacity: 100,
+      maxCachedChars: 2_500,
+      maxInFlight: 10,
+    });
+    const blocks = ["a", "b", "c"].map((name) => name.repeat(1_000));
+    for (const code of blocks) client.request(req(code), () => {});
+    for (const call of calls) call.resolve(linesFor(call.request.code));
+    await settle();
+
+    expect(client.peek(req(blocks[0] ?? ""))).toBeUndefined();
+    expect(client.peek(req(blocks[1] ?? ""))).toBeDefined();
+    expect(client.peek(req(blocks[2] ?? ""))).toBeDefined();
+  });
+
+  test("frees the in-flight slot of a job the transport settled as null, so the queue moves on", async () => {
+    const { calls, client } = setup(1);
+    const timedOut = mock((_lines: HighlightedLines) => {});
+    client.request(req("wedged"), timedOut);
+    client.request(req("next"), () => {});
+
+    calls[0]?.resolve(null);
+    await settle();
+    expect(timedOut).not.toHaveBeenCalled();
+    expect(client.peek(req("wedged"))).toBeUndefined();
+    expect(calls.map((call) => call.request.code)).toEqual(["wedged", "next"]);
+  });
 });

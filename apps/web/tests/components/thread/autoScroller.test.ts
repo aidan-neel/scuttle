@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import {
   carriedGrowthPx,
   carriedScrollPx,
+  followStepCapPx,
   isPacedGrowth,
   stepSpring,
 } from "../../../src/components/thread/autoScroller.ts";
@@ -158,6 +159,27 @@ describe("makeAutoScroller", () => {
     busy.clock.frame(3 * FRAME_MS);
 
     expect(busy.box.scrollTop).toBeCloseTo(steady.box.scrollTop, 5);
+  });
+
+  test("a 64ms frame mid-follow over a 1,000px gap moves at most 384px instead of cutting 680px", () => {
+    const follow = setupScroller(new FakeBox(1_400, 0));
+    const reach = setupScroller(new FakeBox(1_400, 0));
+    follow.scroller.toBottom(follow.box, true, "follow");
+    reach.scroller.toBottom(reach.box, true, "reach");
+    follow.clock.frame();
+    reach.clock.frame();
+    const followFrom = follow.box.scrollTop;
+    const reachFrom = reach.box.scrollTop;
+
+    follow.clock.frame(64);
+    reach.clock.frame(64);
+
+    expect(follow.box.scrollTop - followFrom).toBeGreaterThan(0);
+    expect(follow.box.scrollTop - followFrom).toBeLessThanOrEqual(followStepCapPx(64));
+    expect(followStepCapPx(64)).toBe(384);
+    expect(reach.box.scrollTop - reachFrom).toBeGreaterThan(followStepCapPx(64));
+    expect(steps(follow.play()).every((move) => move >= 0)).toBe(true);
+    expect(follow.box.scrollTop).toBe(follow.box.bottom);
   });
 
   test("a stalled frame counts as at most 64ms, so it never lands the whole trip in one jump", () => {

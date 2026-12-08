@@ -8,6 +8,16 @@ import { buildEmbeddedAssetCache, serveStaticFile } from "../src/staticAssets.ts
 const LARGE_JS = `export const rows = [${Array.from({ length: 400 }, (_, i) => `"row-${i}"`).join(",")}];`;
 const BINARY = new Uint8Array(4096).map((_, i) => (i * 7919) % 256);
 
+const incompressible = (length: number, seed: number) => {
+  const bytes = new Uint8Array(length);
+  let state = seed;
+  for (let i = 0; i < length; i++) {
+    state = (state * 1103515245 + 12345) >>> 0;
+    bytes[i] = state >>> 24;
+  }
+  return bytes;
+};
+
 const embeddedFiles = () => {
   const dir = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "scuttle-embedded-"));
   const files = new Map<string, string>();
@@ -131,6 +141,34 @@ describe("makeGzipAssetCache", () => {
 
     expect(scriptBody.byteLength).toBeGreaterThan(0);
     expect(gzipCache.cachedBytes()).toBe(0);
+  });
+
+  it("keeps the byte count exact when a read finishes after another body forced eviction", async () => {
+    const reads = new Map<string, (bytes: Uint8Array<ArrayBuffer>) => void>();
+    const readCount = new Map<string, number>();
+    const read = (filePath: string) => {
+      readCount.set(filePath, (readCount.get(filePath) ?? 0) + 1);
+      return new Promise<Uint8Array<ArrayBuffer>>((resolve) => reads.set(filePath, resolve));
+    };
+    const small = new TextEncoder().encode(LARGE_JS);
+    const smallGzipBytes = Bun.gzipSync(small, { level: 4 }).byteLength;
+    const gzipCache = makeGzipAssetCache(smallGzipBytes + 16, read);
+
+    const slow = gzipCache.gzip("/slow.js");
+    const fast = gzipCache.gzip("/fast.js");
+    reads.get("/fast.js")?.(incompressible(8192, 1));
+    await fast;
+    reads.get("/slow.js")?.(incompressible(8192, 2));
+    await slow;
+    expect(gzipCache.cachedBytes()).toBe(0);
+
+    const smallBody = gzipCache.gzip("/small.js");
+    reads.get("/small.js")?.(small);
+    await smallBody;
+    await gzipCache.gzip("/small.js");
+
+    expect(gzipCache.cachedBytes()).toBe(smallGzipBytes);
+    expect(readCount.get("/small.js")).toBe(1);
   });
 
   it("forgets a failed read so the next request retries", async () => {

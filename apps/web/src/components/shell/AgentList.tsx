@@ -217,7 +217,7 @@ export function AgentList({ filterProjectId, onFilterChange, onCreateAgent }: Ag
         )}
       </Skeleton>
 
-      <LazyMount when={liveProfileAgent !== null}>
+      <LazyMount when={liveProfileAgent !== null} onDismiss={() => setProfileAgent(null)}>
         <LazyAgentProfileDialog
           agent={liveProfileAgent}
           open={liveProfileAgent !== null}
@@ -230,7 +230,7 @@ export function AgentList({ filterProjectId, onFilterChange, onCreateAgent }: Ag
       </LazyMount>
 
       {workersAgent !== null && (
-        <LazyMount when={workersOpen}>
+        <LazyMount when={workersOpen} onDismiss={() => setWorkersOpen(false)}>
           <LazyAgentWorkersModal
             agent={workersAgent}
             open={workersOpen && agents.some((candidate) => candidate.id === workersAgent.id)}
@@ -239,7 +239,7 @@ export function AgentList({ filterProjectId, onFilterChange, onCreateAgent }: Ag
         </LazyMount>
       )}
 
-      <LazyMount when={removing !== null}>
+      <LazyMount when={removing !== null} onDismiss={() => setRemoving(null)}>
         <LazyConfirmDialog
           open={removing !== null}
           onOpenChange={(next) => !next && setRemoving(null)}

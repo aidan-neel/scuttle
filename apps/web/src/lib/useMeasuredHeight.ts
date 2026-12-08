@@ -351,9 +351,9 @@ export function useMeasuredHeight(
     const observer =
       followed === null
         ? new ResizeObserver(([entry]) =>
-            heightSpring.track(entry?.borderBoxSize[0]?.blockSize ?? 0),
+            heightSpring.track(entry?.borderBoxSize?.[0]?.blockSize ?? 0),
           )
-        : new ResizeObserver(([entry]) => heightSpring.ease(entry?.borderBoxSize[0]?.blockSize));
+        : new ResizeObserver(([entry]) => heightSpring.ease(entry?.borderBoxSize?.[0]?.blockSize));
     observer.observe(followed ?? element);
     return () => {
       observer.disconnect();

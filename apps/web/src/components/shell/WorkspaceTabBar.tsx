@@ -357,7 +357,7 @@ export function WorkspaceTabBar({
           );
         })}
       </WorkspaceTabStrip>
-      <LazyMount when={renamingThread !== null}>
+      <LazyMount when={renamingThread !== null} onDismiss={() => setRenamingThread(null)}>
         <LazyRenameThreadDialog
           thread={renamingThread}
           onOpenChange={(next) => !next && setRenamingThread(null)}

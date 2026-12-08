@@ -236,7 +236,7 @@ export function AgentHeaderMenu({
         open={costOpen}
         onOpenChange={setCostOpen}
       />
-      <LazyMount when={moveOpen}>
+      <LazyMount when={moveOpen} onDismiss={() => setMoveOpen(false)}>
         <LazyMoveEnvironmentDialog
           subject={{ kind: "bot", agent, thread: primaryThread }}
           open={moveOpen}

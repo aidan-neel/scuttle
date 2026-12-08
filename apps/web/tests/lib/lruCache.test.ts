@@ -42,4 +42,46 @@ describe("createLruCache", () => {
     expect(cache.get(5000 - 1024)).toBe(5000 - 1024);
     expect(cache.get(5000 - 1025)).toBeUndefined();
   });
+
+  test("evicts the oldest entries once their total weight passes maxWeight", () => {
+    const cache = createLruCache<string, string>(100, {
+      maxWeight: 10,
+      weigh: (_key, value) => value.length,
+    });
+    cache.set("a", "xxxx");
+    cache.set("b", "xxxx");
+    cache.get("a");
+    cache.set("c", "xxxx");
+
+    expect(cache.get("b")).toBeUndefined();
+    expect(cache.get("a")).toBe("xxxx");
+    expect(cache.get("c")).toBe("xxxx");
+    expect(cache.weight()).toBe(8);
+  });
+
+  test("never stores an entry heavier than maxWeight and drops the value it replaced", () => {
+    const cache = createLruCache<string, string>(100, {
+      maxWeight: 10,
+      weigh: (_key, value) => value.length,
+    });
+    cache.set("small", "xx");
+    cache.set("big", "x".repeat(11));
+    cache.set("small", "x".repeat(11));
+
+    expect(cache.get("big")).toBeUndefined();
+    expect(cache.get("small")).toBeUndefined();
+    expect(cache.size()).toBe(0);
+    expect(cache.weight()).toBe(0);
+  });
+
+  test("counts the weight of a replaced key once", () => {
+    const cache = createLruCache<string, string>(100, {
+      maxWeight: 10,
+      weigh: (_key, value) => value.length,
+    });
+    cache.set("a", "xxx");
+    cache.set("a", "xxxxx");
+
+    expect(cache.weight()).toBe(5);
+  });
 });

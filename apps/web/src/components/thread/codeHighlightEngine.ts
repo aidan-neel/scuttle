@@ -6,6 +6,7 @@ import type {
   HighlightRequest,
   HighlightThemeMode,
 } from "./codeHighlightProtocol.ts";
+import { memoizeUntilRejected } from "@/lib/memoizeUntilRejected.ts";
 import type { CodeLanguage } from "./codeLanguages.ts";
 
 type LanguageInput = Parameters<HighlighterCore["loadLanguage"]>[0];
@@ -47,20 +48,18 @@ const LANG_LOADERS: Readonly<Record<CodeLanguage, () => Promise<{ default: Langu
   xml: () => import("shiki/langs/xml.mjs"),
 };
 
-let highlighterPromise: Promise<HighlighterCore> | null = null;
 const languageLoads = new Map<CodeLanguage, Promise<void>>();
 
-const getHighlighter = (): Promise<HighlighterCore> => {
-  highlighterPromise ??= createHighlighterCore({
+const getHighlighter = memoizeUntilRejected(() =>
+  createHighlighterCore({
     themes: [
       import("shiki/themes/github-dark-default.mjs"),
       import("shiki/themes/github-light-default.mjs"),
     ],
     langs: [],
     engine: createJavaScriptRegexEngine(),
-  });
-  return highlighterPromise;
-};
+  }),
+);
 
 const loadLanguage = (highlighter: HighlighterCore, lang: CodeLanguage): Promise<void> => {
   const existing = languageLoads.get(lang);

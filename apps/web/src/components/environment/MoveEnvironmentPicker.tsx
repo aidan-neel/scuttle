@@ -38,7 +38,7 @@ export function MoveEnvironmentPicker({
           setOpen(true);
         }}
       />
-      <LazyMount when={open}>
+      <LazyMount when={open} onDismiss={() => setOpen(false)}>
         <LazyMoveEnvironmentDialog
           subject={subject}
           open={open}

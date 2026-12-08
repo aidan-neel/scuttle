@@ -9,6 +9,14 @@ const DRIFT_PX = 1.5;
 /** From rest, a follow settles in about 160ms and the reader's own trip in about 140ms. */
 const FOLLOW_OMEGA = 60;
 const REACH_OMEGA = 70;
+/**
+ * The fastest a follow moves: 100px in a 60Hz frame, 384px across a 64ms hitch. Bounding speed
+ * rather than a frame's step keeps the pace the same at any refresh rate, and a hitch over a long
+ * gap still reads as motion instead of a cut. 600px still lands in about 200ms.
+ */
+const FOLLOW_MAX_PX_PER_MS = 6;
+
+export const followStepCapPx = (dtMs: number): number => dtMs * FOLLOW_MAX_PX_PER_MS;
 
 /** `follow` keeps a pinned view on content that grew; `reach` is the reader asking for the end. */
 export type ScrollPace = "follow" | "reach";
@@ -145,8 +153,9 @@ const standingAt = (position: number, scrollTop: number) =>
  * Eases a scroll box to its bottom one animation frame at a time with a critically damped spring.
  * The target is read every frame, so content that keeps growing extends the same run instead of
  * starting a new one. Each step follows the time that really passed, so a busy frame keeps pace
- * instead of slowing the trip, and no step moves the view up or past the end. Callers cancel the
- * run when the reader takes over.
+ * instead of slowing the trip, and no step moves the view up or past the end. A follow step is
+ * capped by `followStepCapPx`, so a stalled frame never cuts across a long gap; the reader's own
+ * trip (`reach`) is not. Callers cancel the run when the reader takes over.
  */
 export const makeAutoScroller = (
   onEnd: (el: ScrollBox) => void,
@@ -186,14 +195,16 @@ export const makeAutoScroller = (
     // No faster than the spring can stop from, so an end that came closer is never overshot.
     const velocity = Math.min(run.velocity, omega * distancePx);
     const sprung = stepSpring({ offset: -distancePx, velocity }, dtMs, omega);
-    const leftPx = Math.min(distancePx, -sprung.offset);
+    const capPx = run.pace === "follow" ? followStepCapPx(dtMs) : Number.POSITIVE_INFINITY;
+    const leftPx = Math.max(Math.min(distancePx, -sprung.offset), distancePx - capPx);
     if (leftPx <= SETTLED_PX) {
       land(el);
       return;
     }
 
-    run.position += distancePx - leftPx;
-    run.velocity = Math.max(0, sprung.velocity);
+    const stepPx = distancePx - leftPx;
+    run.position += stepPx;
+    run.velocity = Math.max(0, Math.min(sprung.velocity, (stepPx / Math.max(dtMs, 1)) * 1000));
     el.scrollTop = run.position;
     run.frameId = clock.request(tick);
   };

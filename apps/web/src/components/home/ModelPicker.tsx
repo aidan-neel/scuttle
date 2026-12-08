@@ -1,19 +1,21 @@
 import { Popover } from "@base-ui/react/popover";
 import type { ModelSelection, ProviderSnapshot, RuntimeMode } from "@scuttle/contracts";
-import { lazy, Suspense, useState } from "react";
+import { useState } from "react";
 import { ProviderMarkLogo } from "@/components/ui/AcpAgentLogo.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
+import { LazyBoundary } from "@/components/ui/LazyMount.tsx";
 import { PillChevron, pillTriggerClass } from "@/components/ui/Picker.tsx";
 import { useDisabledModels } from "@/lib/disabledModels.ts";
 import { EFFORT_LABELS, RUNTIME_MODE_LABELS } from "@/lib/format.ts";
 import { modelFavoriteKey } from "@/lib/modelFavorites.ts";
+import { retryableLazy } from "@/lib/retryableLazy.ts";
 import { ALL_FILTER as ALL, displayModelName, upstreamOf } from "@/lib/modelGrouping.ts";
 import { cn } from "@/lib/utils";
 import { RUNTIME_MODE_ICONS } from "./ApprovalModeControl.tsx";
 import { providerTitle, resolveEffort } from "./modelEntrySelection.ts";
 
-const LazyModelPickerPopup = lazy(() =>
-  import("./ModelPickerPopup.tsx").then((m) => ({ default: m.ModelPickerPopup })),
+const LazyModelPickerPopup = retryableLazy(() =>
+  import("./ModelPickerPopup.tsx").then((m) => m.ModelPickerPopup),
 );
 
 interface ModelPickerProps {
@@ -121,7 +123,7 @@ export function ModelPicker({
       </Popover.Trigger>
 
       {open && (
-        <Suspense fallback={null}>
+        <LazyBoundary active onDismiss={() => setOpen(false)}>
           <LazyModelPickerPopup
             providers={providers}
             selection={selection}
@@ -140,7 +142,7 @@ export function ModelPicker({
             runtimeMode={runtimeMode}
             onRuntimeModeChange={onRuntimeModeChange}
           />
-        </Suspense>
+        </LazyBoundary>
       )}
     </Popover.Root>
   );

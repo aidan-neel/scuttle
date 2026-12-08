@@ -276,6 +276,9 @@ export const createDesktopRuntimeController = (options: {
     };
   };
 
+  const stopStarted = async (started: Promise<RunningDesktopServer> | undefined) =>
+    (await started?.catch(() => null))?.stop();
+
   const launchWithFallback = async (
     mode: DesktopBackendMode,
     distro: string | null,
@@ -284,10 +287,7 @@ export const createDesktopRuntimeController = (options: {
     started?: Promise<RunningDesktopServer>,
   ): Promise<DesktopRuntimeState> => {
     if (!isRunning()) {
-      await started?.then(
-        (server) => server.stop(),
-        () => undefined,
-      );
+      await stopStarted(started);
       return state;
     }
 
@@ -362,7 +362,10 @@ export const createDesktopRuntimeController = (options: {
     // launchWithFallback awaits it; this only keeps an early failure from reading as unhandled.
     void localServer?.catch(() => {});
 
-    const availableDistros = await distros;
+    const availableDistros = await distros.catch(async (error: unknown) => {
+      await stopStarted(localServer);
+      throw error;
+    });
     const desired = resolveDesiredRuntimeMode({ ...inputs, availableDistros });
     await launchWithFallback(
       desired.mode,

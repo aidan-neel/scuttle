@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import type { ScrollPace } from "../../../src/components/thread/autoScroller.ts";
+import { followStepCapPx, type ScrollPace } from "../../../src/components/thread/autoScroller.ts";
 import { FakeBox, FRAME_MS, setupScroller, steps } from "../../support/scrollFrames.ts";
 
 const DISTANCES = [200, 600, 1_200] as const;
@@ -14,11 +14,14 @@ const trip = (distancePx: number, pace: ScrollPace, frameMs = FRAME_MS) => {
 };
 
 describe("auto-scroll pace", () => {
-  test.each(DISTANCES)("a %ipx follow speeds up from rest before it slows down", (px) => {
-    const [first = 0, second = 0] = trip(px, "follow").moves;
+  test.each(DISTANCES)("a %ipx follow starts gently and never slows before its peak", (px) => {
+    const { moves } = trip(px, "follow");
+    const [first = 0, second = 0] = moves;
+    const peak = moves.indexOf(Math.max(...moves));
 
     expect(first).toBeLessThan(px / 3);
-    expect(second).toBeGreaterThan(first);
+    expect(second).toBeGreaterThanOrEqual(first);
+    expect(moves.slice(0, peak + 1).every((move, i) => move >= (moves[i - 1] ?? 0))).toBe(true);
   });
 
   test.each(DISTANCES)("a %ipx follow slows into its landing without a sudden stop", (px) => {
@@ -42,16 +45,20 @@ describe("auto-scroll pace", () => {
     }
   });
 
-  test("a follow's speed scales with its distance, so a long one is never a slow crawl", () => {
+  test("a long follow cruises at its speed ceiling, never a slow crawl", () => {
     const short = Math.max(...trip(200, "follow").moves);
     const long = Math.max(...trip(1_200, "follow").moves);
 
-    expect(long).toBeGreaterThan(short * 5);
-    expect(long).toBeGreaterThan(100);
+    expect(long).toBeGreaterThan(short);
+    expect(long).toBeCloseTo(followStepCapPx(FRAME_MS), 5);
   });
 
-  test.each(DISTANCES)("a %ipx follow settles within 0.2s", (px) => {
-    expect(trip(px, "follow").landMs).toBeLessThan(200);
+  test.each([
+    [200, 160],
+    [600, 220],
+    [1_200, 320],
+  ])("a %ipx follow lands within %ims", (px, withinMs) => {
+    expect(trip(px, "follow").landMs).toBeLessThanOrEqual(withinMs);
   });
 
   test.each(DISTANCES)("the reader's own %ipx trip lands no later than a follow", (px) => {

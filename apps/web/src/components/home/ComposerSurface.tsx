@@ -443,7 +443,7 @@ export function ComposerSurface({
         </motion.div>
         <ComposerDropOverlay active={dragging} />
       </form>
-      <LazyMount when={previewEmbed !== null}>
+      <LazyMount when={previewEmbed !== null} onDismiss={() => setPreviewKey(null)}>
         <LazyComposerEmbedPreviewDialog
           embed={previewEmbed}
           returnFocusRef={rootRef}

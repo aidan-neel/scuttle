@@ -151,7 +151,7 @@ export function SidebarAccount({ actions }: { readonly actions: ReactNode }) {
         </Menu.Root>
         {actions}
       </div>
-      <LazyMount when={signInOpen}>
+      <LazyMount when={signInOpen} onDismiss={() => setSignInOpen(false)}>
         <LazySignInDialog open={signInOpen} onOpenChange={setSignInOpen} />
       </LazyMount>
     </div>

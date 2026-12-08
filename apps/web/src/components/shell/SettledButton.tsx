@@ -211,7 +211,7 @@ export function SettledSection({ projectId, newThreadRef }: SettledSectionProps)
         </div>
       )}
       {deleting !== null && (
-        <LazyMount when={confirmOpen}>
+        <LazyMount when={confirmOpen} onDismiss={() => setConfirmOpen(false)}>
           <LazyDeleteThreadDialog
             thread={deleting}
             open={confirmOpen}

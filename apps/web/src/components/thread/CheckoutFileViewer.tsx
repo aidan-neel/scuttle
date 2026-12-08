@@ -20,8 +20,6 @@ import { cn } from "@/lib/utils";
 import { useHighlightedCode } from "./codeHighlight.ts";
 import { formatRepoFileRef, parseRepoFileRef, type RepoFileRef } from "./repoFileRefs.ts";
 
-const MAX_HIGHLIGHT_CHARS = 120_000;
-
 type OpenCheckoutFile = (ref: RepoFileRef) => void;
 
 const CheckoutFileContext = createContext<OpenCheckoutFile | null>(null);
@@ -38,12 +36,11 @@ const extensionOf = (path: string): string | undefined => {
 
 function FileLines({ file, line }: { readonly file: CheckoutFile; readonly line: number | null }) {
   const { appearance } = useTheme();
-  const highlightable = file.content.length <= MAX_HIGHLIGHT_CHARS;
   const preRef = useRef<HTMLPreElement>(null);
   const tokens = useHighlightedCode(
     preRef,
     file.content,
-    highlightable ? extensionOf(file.path) : undefined,
+    extensionOf(file.path),
     appearance,
     false,
   );

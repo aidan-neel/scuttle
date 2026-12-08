@@ -1,5 +1,8 @@
 import type { CodeLanguage } from "./codeLanguages.ts";
 
+/** Longer code stays plain text: highlighting it would cost more than it helps reading. */
+export const MAX_HIGHLIGHT_CHARS = 120_000;
+
 export type HighlightThemeMode = "dark" | "light";
 
 export interface HighlightedToken {

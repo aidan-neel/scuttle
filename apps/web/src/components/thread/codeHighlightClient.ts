@@ -24,6 +24,7 @@ export interface HighlightClient {
 interface HighlightClientOptions {
   readonly createTransport: () => HighlightTransport;
   readonly capacity?: number;
+  readonly maxCachedChars?: number;
   readonly maxInFlight?: number;
 }
 
@@ -37,9 +38,13 @@ const noop = () => {};
 export const createHighlightClient = ({
   createTransport,
   capacity = 1024,
+  maxCachedChars = 2_000_000,
   maxInFlight = 2,
 }: HighlightClientOptions): HighlightClient => {
-  const cache = createLruCache<string, HighlightedLines>(capacity);
+  const cache = createLruCache<string, HighlightedLines>(capacity, {
+    maxWeight: maxCachedChars,
+    weigh: (key) => key.length,
+  });
   const queued = new Map<string, Job>();
   const running = new Map<string, Job>();
   let transport: HighlightTransport | null = null;

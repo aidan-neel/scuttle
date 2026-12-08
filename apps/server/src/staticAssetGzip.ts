@@ -29,13 +29,26 @@ interface CachedGzip {
   byteLength: number;
 }
 
-export const makeGzipAssetCache = (maxBytes = GZIP_CACHE_MAX_BYTES): GzipAssetCache => {
+type ReadBytes = (filePath: string) => Promise<Uint8Array<ArrayBuffer>>;
+
+const readFileBytes: ReadBytes = (filePath) => Bun.file(filePath).bytes();
+
+/**
+ * Gzips each asset once and keeps the bodies under `maxBytes`, oldest first out. An entry whose
+ * read is still in flight weighs nothing yet, so eviction skips it; it is counted and may be
+ * evicted itself once its body exists.
+ */
+export const makeGzipAssetCache = (
+  maxBytes = GZIP_CACHE_MAX_BYTES,
+  read: ReadBytes = readFileBytes,
+): GzipAssetCache => {
   const entries = new Map<string, CachedGzip>();
   let totalBytes = 0;
 
   const evictOverBudget = () => {
     for (const [filePath, entry] of entries) {
       if (totalBytes <= maxBytes) return;
+      if (entry.byteLength === 0) continue;
       entries.delete(filePath);
       totalBytes -= entry.byteLength;
     }
@@ -44,17 +57,17 @@ export const makeGzipAssetCache = (maxBytes = GZIP_CACHE_MAX_BYTES): GzipAssetCa
   const compress = (filePath: string): CachedGzip => {
     const entry: CachedGzip = {
       byteLength: 0,
-      body: Bun.file(filePath)
-        .bytes()
+      body: read(filePath)
         .then((raw) => {
           const body = Bun.gzipSync(raw, { level: GZIP_LEVEL });
+          if (entries.get(filePath) !== entry) return body;
           entry.byteLength = body.byteLength;
           totalBytes += body.byteLength;
           evictOverBudget();
           return body;
         })
         .catch((error: unknown) => {
-          entries.delete(filePath);
+          if (entries.get(filePath) === entry) entries.delete(filePath);
           throw error;
         }),
     };

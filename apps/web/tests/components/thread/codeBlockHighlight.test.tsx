@@ -2,9 +2,10 @@ import { GlobalRegistrator } from "@happy-dom/global-registrator";
 import { afterAll, afterEach, beforeAll, describe, expect, test } from "bun:test";
 import { act } from "react";
 import type { Root } from "react-dom/client";
-import type {
-  HighlightJobMessage,
-  HighlightResultMessage,
+import {
+  type HighlightJobMessage,
+  type HighlightResultMessage,
+  MAX_HIGHLIGHT_CHARS,
 } from "../../../src/components/thread/codeHighlightProtocol.ts";
 import { CodeBlock } from "../../../src/components/thread/MarkdownCodeBlock.tsx";
 
@@ -155,5 +156,17 @@ describe("CodeBlock highlighting", () => {
     await answer(stale);
     expect(coloredSpans()).toBe(0);
     expect(pre().textContent).toBe("const after = 2;");
+  });
+
+  test("keeps a block longer than MAX_HIGHLIGHT_CHARS plain without observing or asking the worker", async () => {
+    const line = "const oversized = 1;\n";
+    const code = line.repeat(Math.ceil((MAX_HIGHLIGHT_CHARS + 1) / line.length));
+    await render(code, false);
+    await scrollNear();
+
+    expect(observed.size).toBe(0);
+    expect(posted).toHaveLength(0);
+    expect(coloredSpans()).toBe(0);
+    expect(pre().textContent).toBe(code);
   });
 });

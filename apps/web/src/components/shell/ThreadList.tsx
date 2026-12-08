@@ -350,7 +350,7 @@ export function ThreadList({
         </ContextMenu.Root>
       )}
       {workersThread !== undefined && (
-        <LazyMount when={workersOpen}>
+        <LazyMount when={workersOpen} onDismiss={() => setWorkersOpen(false)}>
           <LazyThreadWorkersModal
             thread={workersThread}
             open={workersOpen}
@@ -359,7 +359,7 @@ export function ThreadList({
         </LazyMount>
       )}
       {movingThread !== undefined && (
-        <LazyMount when={moveOpen}>
+        <LazyMount when={moveOpen} onDismiss={() => setMoveOpen(false)}>
           <LazyMoveEnvironmentDialog
             subject={{ kind: "thread", thread: movingThread }}
             open={moveOpen}
@@ -367,7 +367,7 @@ export function ThreadList({
           />
         </LazyMount>
       )}
-      <LazyMount when={deleting !== null}>
+      <LazyMount when={deleting !== null} onDismiss={() => setDeleting(null)}>
         <LazyDeleteThreadDialog
           thread={deleting}
           open={deleting !== null}
@@ -376,14 +376,14 @@ export function ThreadList({
           returnFocus={deleteReturnFocus}
         />
       </LazyMount>
-      <LazyMount when={snoozing !== null}>
+      <LazyMount when={snoozing !== null} onDismiss={() => setSnoozing(null)}>
         <LazySnoozeDialog
           thread={snoozing}
           onOpenChange={(next) => !next && setSnoozing(null)}
           onSnooze={snoozeThread}
         />
       </LazyMount>
-      <LazyMount when={renaming !== null}>
+      <LazyMount when={renaming !== null} onDismiss={() => setRenaming(null)}>
         <LazyRenameThreadDialog
           thread={renaming}
           onOpenChange={(next) => !next && setRenaming(null)}

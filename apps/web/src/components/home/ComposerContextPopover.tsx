@@ -186,7 +186,7 @@ export function ComposerContextPopover({
         </Popover.Portal>
       </Popover.Root>
 
-      <LazyMount when={dialogOpen}>
+      <LazyMount when={dialogOpen} onDismiss={() => setDialogOpen(false)}>
         <LazyCompactAtDialog
           open={dialogOpen}
           onOpenChange={setDialogOpen}

@@ -234,7 +234,7 @@ function HomePage() {
             filesRoot={target.project?.path}
           />
         </motion.div>
-        <LazyMount when={addProjectOpen}>
+        <LazyMount when={addProjectOpen} onDismiss={() => setAddProjectOpen(false)}>
           <LazyAddProjectDialog open={addProjectOpen} onOpenChange={setAddProjectOpen} />
         </LazyMount>
       </section>

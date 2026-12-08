@@ -35,7 +35,7 @@ export function RemoteThreadNotice({ subject }: { readonly subject: MoveSubject 
           Move back…
         </Button>
       </div>
-      <LazyMount when={moveOpen}>
+      <LazyMount when={moveOpen} onDismiss={() => setMoveOpen(false)}>
         <LazyMoveEnvironmentDialog subject={subject} open={moveOpen} onOpenChange={setMoveOpen} />
       </LazyMount>
     </>

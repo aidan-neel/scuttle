@@ -61,7 +61,9 @@ export function useNearViewport(target: RefObject<Element | null>, enabled: bool
       return;
     }
 
-    return watchNear(rootRef?.current ?? null, element, () => setNear(true));
+    const root = rootRef?.current ?? null;
+    const effectiveRoot = root !== null && root.contains(element) ? root : null;
+    return watchNear(effectiveRoot, element, () => setNear(true));
   }, [enabled, near, target, rootRef]);
 
   return near;
