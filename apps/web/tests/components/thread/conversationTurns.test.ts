@@ -93,6 +93,8 @@ const renderList = (allTurns: ReadonlyArray<ThreadTurn>) =>
         holdPlace: () => () => {},
         holdEnd: () => () => {},
         travelLeft: () => 0,
+        anchorReserve: () => undefined,
+        overflowReserve: () => undefined,
       },
       returnFocusId: "composer",
       onRespondApproval: async () => undefined,

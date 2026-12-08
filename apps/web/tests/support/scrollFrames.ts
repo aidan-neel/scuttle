@@ -11,11 +11,13 @@ const MAX_FRAMES = 240;
 export class FakeBox implements ScrollBox {
   scrollHeight: number;
   readonly clientHeight = VIEWPORT_PX;
+  /** Every offset script wrote, with the offset it replaced. Layout's own moves aren't here. */
+  readonly writes: Array<{ readonly from: number; readonly to: number }> = [];
   #scrollTop = 0;
 
   constructor(scrollHeight: number, scrollTop = 0) {
     this.scrollHeight = scrollHeight;
-    this.scrollTop = scrollTop;
+    this.#scrollTop = this.#clamp(scrollTop);
   }
 
   get scrollTop() {
@@ -23,7 +25,24 @@ export class FakeBox implements ScrollBox {
   }
 
   set scrollTop(value: number) {
-    this.#scrollTop = Math.max(0, Math.min(value, this.scrollHeight - this.clientHeight));
+    const from = this.#scrollTop;
+    this.#scrollTop = this.#clamp(value);
+    this.writes.push({ from, to: this.#scrollTop });
+  }
+
+  /** Layout moves the offset, as scroll anchoring does when content above the view grows. */
+  anchorBy(px: number) {
+    this.#scrollTop = this.#clamp(this.#scrollTop + px);
+  }
+
+  /** Content shrinks by `px`, and layout clamps the offset to the shorter end. */
+  shrink(px: number) {
+    this.scrollHeight -= px;
+    this.#scrollTop = this.#clamp(this.#scrollTop);
+  }
+
+  #clamp(value: number) {
+    return Math.max(0, Math.min(value, this.scrollHeight - this.clientHeight));
   }
 
   get bottom() {

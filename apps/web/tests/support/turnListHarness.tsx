@@ -1,6 +1,7 @@
 import type { ThreadTurn } from "@scuttle/contracts";
 import { StrictMode, useRef } from "react";
 import { ThreadTurnList } from "../../src/components/thread/ThreadTurnList.tsx";
+import { ANCHOR_RESERVE } from "../../src/components/thread/pinRules.ts";
 import { useStickToBottom } from "../../src/components/thread/useStickToBottom.ts";
 import { useTurnJump } from "../../src/components/thread/useTurnJump.ts";
 import {
@@ -14,6 +15,19 @@ import {
 const INTRINSIC_PX = 320;
 const LAZY_CLASS = "content-visibility";
 const REMEMBERS_CLASS = "contain-intrinsic-size:auto";
+
+/** A group's minimum height, with the anchored reserve the view writes to it resolved. */
+const minHeightOf = (group: HTMLElement) => {
+  const min = group.style.minHeight;
+  if (!min.includes(ANCHOR_RESERVE)) return Number.parseFloat(min) || 0;
+  const reservePx = Number.parseFloat(group.style.getPropertyValue(ANCHOR_RESERVE)) || 0;
+  const addedPx = [...min.matchAll(/\+\s*([\d.]+)px/g)].reduce(
+    (sum, [, px]) => sum + Number(px),
+    0,
+  );
+
+  return reservePx + addedPx;
+};
 
 /**
  * Lays turns out the way WebKit does: a turn that newly gains `content-visibility: auto` without a
@@ -46,7 +60,7 @@ class TurnLayout {
     }
     return [...byGroup].map(([group, articles]) => {
       const articlesPx = articles.reduce((sum, article) => sum + this.articleHeight(article), 0);
-      return { articles, px: Math.max(Number.parseFloat(group.style.minHeight) || 0, articlesPx) };
+      return { articles, px: Math.max(minHeightOf(group), articlesPx) };
     });
   }
 
@@ -98,8 +112,12 @@ function TurnListConversation({
 }) {
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const contentRef = useRef<HTMLDivElement | null>(null);
-  const { isAtBottom, unpin, anchoredTurnId, anchoredTurnMinHeightPx, scrollHold } =
-    useStickToBottom(scrollRef, contentRef, turns, "thread-1");
+  const { isAtBottom, unpin, anchoredTurnId, scrollHold } = useStickToBottom(
+    scrollRef,
+    contentRef,
+    turns,
+    "thread-1",
+  );
   const revealTurnId = useTurnJump({
     ...jump,
     settled: jump.settled ?? true,
@@ -135,7 +153,6 @@ function TurnListConversation({
           scrollRef={scrollRef}
           scrollHold={scrollHold}
           anchoredTurnId={anchoredTurnId}
-          anchoredTurnMinHeightPx={anchoredTurnMinHeightPx}
           revealTurnId={revealTurnId}
           returnFocusId="composer"
           onRespondApproval={() => Promise.resolve()}

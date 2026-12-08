@@ -13,17 +13,21 @@ export function ComposerDock({ children }: { readonly children: ReactNode }) {
     const canvas = dock?.closest<HTMLElement>("[data-workspace-canvas]");
     if (dock == null || canvas == null) return;
 
+    // Everything under the canvas reads the clearance, so a write that changes nothing would
+    // still restyle all of it.
+    let published = "";
     const publish = () => {
-      const clearance = canvasFloor(canvas) - dock.getBoundingClientRect().top;
-      canvas.style.setProperty(COMPOSER_DOCK_CLEARANCE, `${clearance}px`);
+      const clearance = `${canvasFloor(canvas) - dock.getBoundingClientRect().top}px`;
+      if (clearance === published) return;
+      published = clearance;
+      canvas.style.setProperty(COMPOSER_DOCK_CLEARANCE, clearance);
     };
     const observer = new ResizeObserver(publish);
     observer.observe(dock);
-    window.addEventListener("resize", publish);
+    observer.observe(canvas);
 
     return () => {
       observer.disconnect();
-      window.removeEventListener("resize", publish);
       canvas.style.removeProperty(COMPOSER_DOCK_CLEARANCE);
     };
   }, []);

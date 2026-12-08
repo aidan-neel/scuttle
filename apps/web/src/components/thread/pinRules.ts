@@ -4,6 +4,8 @@ import { AT_BOTTOM_PX } from "./autoScroller.ts";
 export const STICK_THRESHOLD_PX = 220;
 export const UNPIN_SUPPRESS_MS = 800;
 export const SCROLL_VERTICAL_PADDING_PX = 60;
+/** The anchored turn's reserve, which its box and its overflow reserve size themselves to. */
+export const ANCHOR_RESERVE = "--anchor-reserve";
 
 export const computeAnchoredTurnMinHeight = (
   viewportHeight: number,

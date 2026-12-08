@@ -15,6 +15,7 @@ import { ApprovalCard } from "./ApprovalCard.tsx";
 import { CheckoutFileProvider } from "./CheckoutFileViewer.tsx";
 import { SecretRequestCards, useSecretRequests } from "./SecretRequestCard.tsx";
 import { hiddenPermissionRequests } from "./conversationTurns.ts";
+import { ANCHOR_RESERVE } from "./pinRules.ts";
 import { PlaceKeeper } from "./PlaceKeeper.tsx";
 import { ThreadTurnView } from "./ThreadTurnView.tsx";
 import type { ScrollHold } from "./useStickToBottom.ts";
@@ -212,23 +213,28 @@ function TurnReveal({
  */
 function TurnGroup({
   pulls,
-  anchoredMinHeightPx,
+  scrollHold,
+  anchored,
   overflowReserve,
   children,
 }: {
   readonly pulls: boolean;
-  readonly anchoredMinHeightPx: number;
+  /** Its reserve refs size the anchored turn's reserve to the view as the view resizes. */
+  readonly scrollHold: ScrollHold;
+  readonly anchored: boolean;
   readonly overflowReserve: boolean;
   readonly children: ReactNode;
 }) {
   const reduced = useReducedMotion() === true;
   const [pulled] = useState(pulls && !reduced);
-  const minHeightPx = anchoredMinHeightPx + (pulled ? TURN_GAP_PX : 0);
+  const reserve = `var(${ANCHOR_RESERVE}, 0px)`;
+  const minHeight = pulled ? `calc(${reserve} + ${TURN_GAP_PX}px)` : reserve;
 
   // `transition-none`: reduced motion's global transition rule would land a new reserve a frame
   // after the scroll that relies on it.
   return (
     <div
+      ref={anchored && !overflowReserve ? scrollHold.anchorReserve : undefined}
       data-turn-group=""
       className={cn(
         "flex flex-col gap-8 transition-none",
@@ -236,7 +242,7 @@ function TurnGroup({
         overflowReserve && "relative",
       )}
       style={{
-        minHeight: anchoredMinHeightPx > 0 && !overflowReserve ? minHeightPx : undefined,
+        minHeight: anchored && !overflowReserve ? minHeight : undefined,
       }}
     >
       {children}
@@ -244,13 +250,14 @@ function TurnGroup({
         // An absolute box still extends the scroll range. pb-10 matches the scroller's own
         // bottom padding, which only in-flow content gets.
         <div
+          ref={scrollHold.overflowReserve}
           aria-hidden
           data-anchor-reserve=""
           className={cn(
             "pointer-events-none invisible absolute inset-x-0 box-content pb-10 transition-none",
             pulled ? "top-8" : "top-0",
           )}
-          style={{ minHeight: anchoredMinHeightPx }}
+          style={{ minHeight: reserve }}
         />
       )}
     </div>
@@ -270,7 +277,6 @@ interface ThreadTurnListProps {
   readonly scrollRef: RefObject<HTMLDivElement | null>;
   readonly scrollHold: ScrollHold;
   readonly anchoredTurnId?: string | null;
-  readonly anchoredTurnMinHeightPx?: number;
   /**
    * `overflow` reserves the anchored turn's height without moving what renders after the list,
    * so a live tail can follow the reply directly with the blank space below it.
@@ -300,7 +306,6 @@ export function ThreadTurnList({
   scrollRef,
   scrollHold,
   anchoredTurnId = null,
-  anchoredTurnMinHeightPx = 0,
   anchorReserve = "group",
   revealTurnId = null,
   checkpoints = NO_CHECKPOINTS,
@@ -381,10 +386,7 @@ export function ThreadTurnList({
           </div>
         )}
         {groupTurns(turns, turnWindow.start).map((group, groupIndex) => {
-          const anchored =
-            anchoredTurnMinHeightPx > 0 &&
-            anchoredTurnId !== null &&
-            keyOf(group.id) === keyOf(anchoredTurnId);
+          const anchored = anchoredTurnId !== null && keyOf(group.id) === keyOf(anchoredTurnId);
           const overflowReserve = anchored && anchorReserve === "overflow";
           const follows = groupIndex > 0 || earlierCount > 0;
           const first = group.turns[0]?.turn.id;
@@ -392,7 +394,8 @@ export function ThreadTurnList({
             <TurnGroup
               key={keyOf(group.id)}
               pulls={follows && first !== undefined && keyed.entering.has(first)}
-              anchoredMinHeightPx={anchored ? anchoredTurnMinHeightPx : 0}
+              scrollHold={scrollHold}
+              anchored={anchored}
               overflowReserve={overflowReserve}
             >
               {group.turns.map(({ turn, index }, turnIndex) => (

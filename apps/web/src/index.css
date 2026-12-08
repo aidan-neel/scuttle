@@ -21,6 +21,13 @@
   initial-value: transparent;
 }
 
+/* Written on each resize; not inherited, so only the box that sizes to it restyles. */
+@property --anchor-reserve {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
 @theme {
   --font-sans: "Inter Variable", "Inter", ui-sans-serif, system-ui, sans-serif;
   --font-display: var(--font-sans);
