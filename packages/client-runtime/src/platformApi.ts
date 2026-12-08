@@ -40,6 +40,7 @@ import {
   PrWatch,
   Project,
   type RemoveWorktreeInput,
+  CheckoutFile,
   ScheduledTask,
   ScheduledTaskRun,
   SecretRequest,
@@ -85,6 +86,7 @@ const decRun = Schema.decodeUnknownEffect(ScheduledTaskRun);
 const decRuns = Schema.decodeUnknownEffect(Schema.Array(ScheduledTaskRun));
 const decSecretRequests = Schema.decodeUnknownEffect(Schema.Array(SecretRequest));
 const decSecretRequest = Schema.decodeUnknownEffect(SecretRequest);
+const decCheckoutFile = Schema.decodeUnknownEffect(CheckoutFile);
 const decDesignFiles = Schema.decodeUnknownEffect(Schema.Array(DesignFile));
 const decDesignDetail = Schema.decodeUnknownEffect(DesignFileDetail);
 const decDesignPage = Schema.decodeUnknownEffect(DesignPage);
@@ -146,6 +148,7 @@ export interface ScuttlePlatformApi {
     requestId: string,
     input: AnswerSecretRequestInput,
   ) => Promise<SecretRequest>;
+  readonly readCheckoutFile: (threadId: string, path: string) => Promise<CheckoutFile>;
 
   readonly listScheduledTasks: (projectId?: string) => Promise<ReadonlyArray<ScheduledTask>>;
   readonly createScheduledTask: (input: CreateScheduledTaskInput) => Promise<ScheduledTask>;
@@ -312,6 +315,8 @@ export const createScuttlePlatformApi = (baseUrl = ""): ScuttlePlatformApi => {
         postJson(input),
         decSecretRequest,
       ),
+    readCheckoutFile: (threadId, path) =>
+      json(`/api/threads/${enc(threadId)}/file?path=${enc(path)}`, undefined, decCheckoutFile),
 
     listScheduledTasks: (projectId) =>
       json(

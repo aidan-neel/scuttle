@@ -12,7 +12,8 @@ import { isOptimisticTurnId, rewindTargetFor } from "@/lib/threadDetailReducer.t
 import { FollowTravelContext, HoldEndContext, useMeasuredHeight } from "@/lib/useMeasuredHeight.ts";
 import { cn } from "@/lib/utils.ts";
 import { ApprovalCard } from "./ApprovalCard.tsx";
-import { SecretRequestCards } from "./SecretRequestCard.tsx";
+import { CheckoutFileProvider } from "./CheckoutFileViewer.tsx";
+import { SecretRequestCards, useSecretRequests } from "./SecretRequestCard.tsx";
 import { hiddenPermissionRequests } from "./conversationTurns.ts";
 import { ThreadTurnView } from "./ThreadTurnView.tsx";
 import type { ScrollHold } from "./useStickToBottom.ts";
@@ -312,6 +313,7 @@ export function ThreadTurnList({
 }: ThreadTurnListProps) {
   const listRef = useRef<HTMLDivElement | null>(null);
   const [track, setTrack] = useState(() => trackTurnKeys(null, threadId, turns));
+  const secrets = useSecretRequests(threadId);
   const keyed = sameTurns(track, threadId, turns) ? track : trackTurnKeys(track, threadId, turns);
   if (keyed !== track) setTrack(keyed);
   const keyOf = (turnId: string) => keyed.keys.get(turnId) ?? turnId;
@@ -357,7 +359,7 @@ export function ThreadTurnList({
   const empty = turns.length === 0 && unlinked.length === 0 && permissionRequests.length === 0;
   if (empty) return null;
 
-  return (
+  const list = (
     <FollowTravelContext value={scrollHold.travelLeft}>
       <div ref={listRef} data-approval-scope={returnFocusId} className="flex flex-col gap-8">
         {earlierCount > 0 && (
@@ -413,6 +415,7 @@ export function ThreadTurnList({
                         agentPromptAuthor={agentPromptAuthor}
                         returnFocusId={returnFocusId}
                         holdEnd={scrollHold.holdEnd}
+                        awaitingSecret={secrets.requests.length > 0}
                         onRespondApproval={onRespondApproval}
                         opening={opening}
                       />
@@ -444,8 +447,10 @@ export function ThreadTurnList({
             ))}
           </AnimatePresence>
         </HoldEndContext>
-        <SecretRequestCards key={threadId} threadId={threadId} />
+        <SecretRequestCards requests={secrets.requests} onAnswer={secrets.answer} />
       </div>
     </FollowTravelContext>
   );
+
+  return <CheckoutFileProvider threadId={threadId}>{list}</CheckoutFileProvider>;
 }

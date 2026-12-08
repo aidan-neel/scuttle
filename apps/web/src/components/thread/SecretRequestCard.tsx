@@ -135,7 +135,8 @@ const withRequest = (requests: ReadonlyArray<SecretRequest>, next: SecretRequest
   return next.status === "pending" ? [...rest, next] : rest;
 };
 
-export function SecretRequestCards({ threadId }: { readonly threadId: string }) {
+/** Pending secret requests for one thread, kept live from the platform event stream. */
+export function useSecretRequests(threadId: string) {
   const [requests, setRequests] = useState<ReadonlyArray<SecretRequest>>([]);
 
   useEffect(() => {
@@ -162,12 +163,22 @@ export function SecretRequestCards({ threadId }: { readonly threadId: string }) 
     setRequests((current) => withRequest(current, updated));
   };
 
+  return { requests: requests.filter((request) => request.threadId === threadId), answer };
+}
+
+export function SecretRequestCards({
+  requests,
+  onAnswer,
+}: {
+  readonly requests: ReadonlyArray<SecretRequest>;
+  readonly onAnswer: AnswerSecret;
+}) {
   if (requests.length === 0) return null;
 
   return (
     <div className="flex flex-col gap-3">
       {requests.map((request) => (
-        <SecretRequestCard key={request.id} request={request} onAnswer={answer} />
+        <SecretRequestCard key={request.id} request={request} onAnswer={onAnswer} />
       ))}
     </div>
   );

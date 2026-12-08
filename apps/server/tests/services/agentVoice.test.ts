@@ -16,13 +16,17 @@ import { insertAgent } from "../../src/services/agent/agentStore.ts";
 import {
   AGENT_VOICE_GUIDELINES,
   omitRetiredVoiceSection,
+  THREAD_VOICE_GUIDELINES,
 } from "../../src/services/agent/agentVoice.ts";
 import { insertThreadRow, updateThreadContextHash } from "../../src/services/threadStore.ts";
 
 const NOW = "2026-11-29T00:00:00.000Z";
 const API = "http://127.0.0.1:4310";
 
-const setup = (kind: ProviderKind, options?: { readonly instructionsMd?: string }) => {
+const setup = (
+  kind: ProviderKind,
+  options?: { readonly instructionsMd?: string; readonly plain?: boolean },
+) => {
   const db = new Database(":memory:");
   applyScuttleMigrations(db);
   const projectId = ProjectId.make("proj-1");
@@ -66,7 +70,7 @@ const setup = (kind: ProviderKind, options?: { readonly instructionsMd?: string 
     createdAt: NOW,
     updatedAt: NOW,
   };
-  insertAgent(db, agent);
+  if (options?.plain !== true) insertAgent(db, agent);
   return { db, thread, agent };
 };
 
@@ -85,6 +89,13 @@ const delivered = (wrapped: ReturnType<typeof wrapPromptForThread>): string =>
   [wrapped.systemPromptAppend ?? "", wrapped.prompt].join("\n");
 
 const occurrences = (text: string, needle: string): number => text.split(needle).length - 1;
+
+const completeFirstTurn = (db: Database, threadId: string) =>
+  db
+    .prepare(
+      "INSERT INTO turns (id, thread_id, seq, user_message, assistant_message, status, started_at, completed_at, model_selection_json) VALUES ('turn-1', ?, 1, 'hey', 'Hi.', 'completed', ?, ?, '{}')",
+    )
+    .run(threadId, NOW, NOW);
 
 describe("agent voice", () => {
   it.each(ProviderKind.literals)("reaches %s unchanged and once on a fresh session", (kind) => {
@@ -113,9 +124,7 @@ describe("agent voice", () => {
         providerKind: kind,
       });
       updateThreadContextHash(db, thread.id, first.pendingEffects.contextHash!, 0);
-      db.prepare(
-        "INSERT INTO turns (id, thread_id, seq, user_message, assistant_message, status, started_at, completed_at, model_selection_json) VALUES ('turn-1', ?, 1, 'hey', 'Hi.', 'completed', ?, ?, '{}')",
-      ).run(thread.id, NOW, NOW);
+      completeFirstTurn(db, thread.id);
       const resumed = wrapPromptForThread({
         db,
         thread: { ...thread, providerSessionId: "session-1" },
@@ -135,6 +144,64 @@ describe("agent voice", () => {
       db.close();
     },
   );
+
+  it.each(ProviderKind.literals)(
+    "gives a fresh plain %s thread the thread voice without the Agent's delegation rules",
+    (kind) => {
+      const { db, thread } = setup(kind, { plain: true });
+      const wrapped = wrapPromptForThread({
+        db,
+        thread,
+        userPrompt: "hey",
+        apiBaseUrl: API,
+        providerKind: kind,
+      });
+      const text = delivered(wrapped);
+      expect(occurrences(text, THREAD_VOICE_GUIDELINES)).toBe(1);
+      expect(text).not.toContain(AGENT_VOICE_GUIDELINES);
+      expect(text).not.toContain("Dispatch by default.");
+      expect(text).not.toContain("scuttle-thread://");
+      expect(wrapped.prompt.endsWith("</scuttle_reply_style>\n\nhey")).toBe(true);
+      db.close();
+    },
+  );
+
+  it.each(ProviderKind.literals)(
+    "leaves the thread voice out of a resumed plain %s turn and keeps it for a fresh restart",
+    (kind) => {
+      const { db, thread } = setup(kind, { plain: true });
+      completeFirstTurn(db, thread.id);
+      const resumed = wrapPromptForThread({
+        db,
+        thread: { ...thread, providerSessionId: "session-1" },
+        userPrompt: "status?",
+        apiBaseUrl: API,
+        providerKind: kind,
+      });
+      expect(resumed.prompt).toBe("status?");
+      expect(resumed.systemPromptAppend ?? "").not.toContain(THREAD_VOICE_GUIDELINES);
+      expect(resumed.freshSessionPrompt).toContain(THREAD_VOICE_GUIDELINES);
+      db.close();
+    },
+  );
+
+  it("keeps the full Agent voice, not the thread subset block, on a bot thread", () => {
+    const { db, thread } = setup("claude");
+    const text = delivered(wrapPromptForThread({ db, thread, userPrompt: "hey", apiBaseUrl: API }));
+    expect(text).toContain(AGENT_VOICE_GUIDELINES);
+    expect(text).not.toContain("<scuttle_reply_style>");
+    db.close();
+  });
+
+  it("draws every thread voice rule from the Agent voice and asks for cited repo paths", () => {
+    const rules = THREAD_VOICE_GUIDELINES.split("\n");
+    expect(rules.length).toBeGreaterThan(4);
+    expect(rules.every((rule) => AGENT_VOICE_GUIDELINES.includes(rule))).toBe(true);
+    expect(THREAD_VOICE_GUIDELINES).toContain("Lead with the real state or outcome");
+    expect(THREAD_VOICE_GUIDELINES).toContain("nested bullets");
+    expect(THREAD_VOICE_GUIDELINES).toContain("`apps/web/src/App.tsx:42`");
+    expect(THREAD_VOICE_GUIDELINES).not.toMatch(/worker|subagent|delegat|scuttle_send_image/i);
+  });
 
   it("asks for airy prose and numbered bold openers without naming a provider", () => {
     expect(AGENT_VOICE_GUIDELINES).toContain("a blank line between paragraphs");

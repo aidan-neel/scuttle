@@ -1,20 +1,10 @@
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 import * as NodeURL from "node:url";
+import { isSensitivePath } from "./sensitivePaths.ts";
 
 const URL_SCHEME = /^[a-z][a-z0-9+.-]*:/i;
 const IMAGE_EXTENSION = /\.(png|jpe?g|webp|gif|avif|bmp)$/i;
-const SENSITIVE_SEGMENTS = new Set([
-  ".ssh",
-  ".aws",
-  ".gnupg",
-  ".azure",
-  ".kube",
-  ".docker",
-  ".password-store",
-  ".netrc",
-]);
-
 export interface LocalImageRootsInput {
   readonly cwd: string;
   readonly worktreePath?: string | undefined;
@@ -72,12 +62,6 @@ const localCandidates = (target: string, cwd: string): ReadonlyArray<string> => 
   return [...new Set([target, decodePercent(target)])].map((path) => NodePath.resolve(cwd, path));
 };
 
-const isSensitive = (path: string): boolean => {
-  const segments = path.split(/[\\/]/);
-  const name = segments.at(-1) ?? "";
-  return name.startsWith(".env") || segments.some((segment) => SENSITIVE_SEGMENTS.has(segment));
-};
-
 const isInside = (path: string, roots: ReadonlyArray<string>): boolean =>
   roots.some((root) => path.startsWith(`${root}${NodePath.sep}`));
 
@@ -94,7 +78,7 @@ export const resolveLocalImagePath = (
     if (candidate.includes("\0")) continue;
     const real = realpathOrNull(candidate);
     if (real === null || !IMAGE_EXTENSION.test(real)) continue;
-    if (isSensitive(real) || !isInside(real, roots)) continue;
+    if (isSensitivePath(real) || !isInside(real, roots)) continue;
     return real;
   }
   return null;

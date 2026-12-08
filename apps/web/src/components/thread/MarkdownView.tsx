@@ -3,8 +3,8 @@ import type { Token, Tokens } from "marked";
 import { memo, type ReactNode, useEffect, useId, useLayoutEffect, useRef } from "react";
 import { openExternalLinkClick } from "@/components/git/gitApi.ts";
 import { Icon } from "@/components/ui/Icon.tsx";
-import { CodePill } from "@/components/ui/CodePill.tsx";
 import { easeOut } from "@/lib/motion.ts";
+import { InlineCode } from "./CheckoutFileViewer.tsx";
 import { EntityLink, renderEntityText } from "./EntityHoverCards.tsx";
 import { classifyLinkTarget, hasCustomLabel } from "./entityLinks.ts";
 import { CodeBlock } from "./MarkdownCodeBlock.tsx";
@@ -72,11 +72,7 @@ const renderInline = (
           </del>
         );
       case "codespan":
-        return (
-          <CodePill key={key} className="text-[0.8125rem] text-fg">
-            {(token as Tokens.Codespan).text}
-          </CodePill>
-        );
+        return <InlineCode key={key} text={(token as Tokens.Codespan).text} />;
       case "link": {
         const link = token as Tokens.Link;
         const entity = linkify ? classifyLinkTarget(link.href, link.text) : null;

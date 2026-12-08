@@ -38,7 +38,8 @@ describe("Turn diff baseline", () => {
     const { repo } = temp.gitRepo("scuttle-turn-diff-", FILES);
     spyOn(claudeAdapter, "runTurn").mockImplementation(
       async (input): Promise<HarnessTurnResult> => {
-        BOT_EDITS[input.prompt]?.(input.cwd);
+        const edit = Object.entries(BOT_EDITS).find(([prompt]) => input.prompt.endsWith(prompt));
+        edit?.[1](input.cwd);
         return { finalText: "Done", providerSessionId: "s-1" };
       },
     );

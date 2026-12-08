@@ -271,7 +271,7 @@ describe("Thread checkpoints, rewind, queue/steer, telemetry, and visualizations
             const started = Promise.withResolvers<void>();
             let ran = false;
             const s = spyOn(codexAdapter, "runTurn").mockImplementation(async (input) => {
-              if (input.prompt.includes(queued)) {
+              if (input.prompt.endsWith(queued)) {
                 ran = true;
                 return { finalText: "Drained" };
               }

@@ -26,6 +26,7 @@ import * as ForgeAccounts from "./services/gitForge/forgeAccounts.ts";
 import * as GitForgeService from "./services/GitForgeService.ts";
 import * as GithubIssueSyncService from "./services/GithubIssueSyncService.ts";
 import * as GitService from "./services/GitService.ts";
+import * as CheckoutFileService from "./services/CheckoutFileService.ts";
 import * as HealthService from "./services/HealthService.ts";
 import * as LocalImageService from "./services/LocalImageService.ts";
 import * as ModelPerformanceService from "./services/ModelPerformanceService.ts";
@@ -93,6 +94,7 @@ export const makeAppLayer = (
     Layer.provide(configLayer),
     Layer.provide(machineHeartbeatLayer),
   );
+  const checkoutFileLayer = CheckoutFileService.layer.pipe(Layer.provide(sqliteLayer));
   const attachmentLayer = AttachmentService.layer.pipe(
     Layer.provide(configLayer),
     Layer.provide(sqliteLayer),
@@ -290,6 +292,7 @@ export const makeAppLayer = (
     modelPerformanceLayer,
     machineHeartbeatLayer,
     healthLayer,
+    checkoutFileLayer,
     attachmentLayer,
     localImageLayer,
     attachmentSweepLayer,

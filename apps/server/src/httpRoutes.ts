@@ -21,6 +21,7 @@ import { handleDeviceApiRequest } from "./deviceRoutes.ts";
 import { handleDevServerApiRequest } from "./devServerRoutes.ts";
 import { handleEnvironmentApiRequest } from "./environmentRoutes.ts";
 import { handleExternalMcpAndSearchRequest } from "./externalMcpRoutes.ts";
+import { handleCheckoutFileApiRequest } from "./checkoutFileRoutes.ts";
 import { handleGitApiRequest } from "./gitRoutes.ts";
 import { handleLocalImageApiRequest } from "./localImageRoutes.ts";
 import {
@@ -48,6 +49,7 @@ import type * as ExternalMcpService from "./services/ExternalMcpService.ts";
 import type * as GitForgeService from "./services/GitForgeService.ts";
 import type * as LocalImageService from "./services/LocalImageService.ts";
 import type * as Sqlite from "./persistence/Sqlite.ts";
+import * as CheckoutFileService from "./services/CheckoutFileService.ts";
 import * as HealthService from "./services/HealthService.ts";
 import type * as ModelPerformanceService from "./services/ModelPerformanceService.ts";
 import * as ModelTierService from "./services/ModelTierService.ts";
@@ -84,6 +86,7 @@ type ApiServices =
   | AttachmentService.AttachmentService
   | CloudProjectsService
   | CloudSyncService
+  | CheckoutFileService.CheckoutFileService
   | DesignCanvasService.DesignCanvasService
   | DeviceService
   | DevServerService
@@ -127,6 +130,7 @@ const API_ROUTE_MODULES = [
   handlePrWatchApiRequest,
   handleScheduleApiRequest,
   handleSecretApiRequest,
+  handleCheckoutFileApiRequest,
   handleDesignApiRequest,
   handleExternalMcpAndSearchRequest,
   handleUpdateApiRequest,

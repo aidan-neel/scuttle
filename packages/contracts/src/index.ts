@@ -33,3 +33,4 @@ export * from "./cloudLocal.ts";
 export * from "./cloudTelemetry.ts";
 export * from "./gitRemoteUrl.ts";
 export * from "./usageLimits.ts";
+export * from "./checkoutFile.ts";

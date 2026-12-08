@@ -21,10 +21,10 @@ describe("rewind preflight working-tree diff", () => {
   const editAOnFirstTurn = () =>
     spyOn(claudeAdapter, "runTurn").mockImplementation(
       async (input): Promise<HarnessTurnResult> => {
-        if (input.prompt === "Edit a") {
+        if (input.prompt.endsWith("Edit a")) {
           NodeFS.appendFileSync(NodePath.join(input.cwd, "a.txt"), "a1\n");
         }
-        if (input.prompt === "Edit b") {
+        if (input.prompt.endsWith("Edit b")) {
           NodeFS.appendFileSync(NodePath.join(input.cwd, "b.txt"), "b1\nb2\n");
         }
         return { finalText: "ok", providerSessionId: "s" };
