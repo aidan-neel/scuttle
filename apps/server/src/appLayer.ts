@@ -1,5 +1,6 @@
 import * as Layer from "effect/Layer";
 import type { CloudFetch } from "./cloud/cloudClient.ts";
+import * as CloudProjectsService from "./cloud/CloudProjectsService.ts";
 import * as CloudStateStore from "./cloud/cloudStateStore.ts";
 import * as CloudSyncService from "./cloud/CloudSyncService.ts";
 import * as EnvironmentDirectory from "./services/environment/EnvironmentDirectory.ts";
@@ -60,6 +61,7 @@ export const makeAppLayer = (
     readonly updateOptions?: UpdateService.UpdateServiceOptions;
     readonly enableTelemetry?: boolean;
     readonly cloudFetch?: CloudFetch;
+    readonly cloudProjectsOptions?: CloudProjectsService.CloudProjectsServiceOptions;
     readonly machineHeartbeatCredsPath?: string | null;
     readonly deviceOptions?: DeviceService.DeviceServiceOptions;
   },
@@ -131,6 +133,15 @@ export const makeAppLayer = (
     Layer.provide(configLayer),
     Layer.provide(sqliteLayer),
     Layer.provide(gitLayer),
+    Layer.provide(eventBusLayer),
+  );
+  const cloudProjectsLayer = CloudProjectsService.layer({
+    fetch: platformOptions?.cloudFetch,
+    ...platformOptions?.cloudProjectsOptions,
+  }).pipe(
+    Layer.provide(configLayer),
+    Layer.provide(cloudStateLayer),
+    Layer.provide(projectLayer),
     Layer.provide(eventBusLayer),
   );
   const worktreeLayer = WorktreeService.layer.pipe(
@@ -277,6 +288,7 @@ export const makeAppLayer = (
     secretRequestLayer,
     updateLayer,
     cloudSyncLayer,
+    cloudProjectsLayer,
     telemetryLayer,
     speechModelStoreLayer,
     speechLayer,

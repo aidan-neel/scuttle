@@ -27,8 +27,9 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as ServerConfig from "../config.ts";
 import { type CloudCall, type CloudFetch, makeCloudClient } from "./cloudClient.ts";
-import { type CloudError, CloudRequestError, CloudSignedOutError } from "./cloudErrors.ts";
-import { type CloudState, CloudStateStore } from "./cloudStateStore.ts";
+import { type CloudError, CloudRequestError } from "./cloudErrors.ts";
+import { makeCloudSession, withoutSession } from "./cloudSession.ts";
+import { CloudStateStore } from "./cloudStateStore.ts";
 import { decideSync } from "./settingsSyncDecision.ts";
 
 const INVALID_PAIRING_CODE_MESSAGE =
@@ -75,12 +76,6 @@ export class CloudSyncService extends Context.Service<
   }
 >()("scuttle/server/CloudSyncService") {}
 
-const withoutSession = (state: CloudState): CloudState => {
-  const { session: _session, ...rest } = state;
-
-  return { ...rest, sync: { ...rest.sync, version: null, lastSyncedAt: null } };
-};
-
 export const layer = (options: CloudSyncServiceOptions = {}) =>
   Layer.effect(
     CloudSyncService,
@@ -92,13 +87,7 @@ export const layer = (options: CloudSyncServiceOptions = {}) =>
       let pendingSignIn: { readonly deviceCode: string; readonly baseUrl: string } | null = null;
 
       const cloudUrl = () => config.cloud.url;
-
-      /** A session counts only against the cloud that issued it, so its bearer never goes elsewhere. */
-      const activeSession = () => {
-        const { session } = store.get();
-
-        return session !== undefined && session.issuer === cloudUrl() ? session : null;
-      };
+      const { activeSession, clearSession, authed } = makeCloudSession(store, cloudUrl);
 
       if (config.cloud.urlRejectedBy !== null) {
         yield* Effect.logWarning(
@@ -126,26 +115,6 @@ export const layer = (options: CloudSyncServiceOptions = {}) =>
           } satisfies CloudStatus;
         }),
       );
-
-      const clearSession = (token: string) =>
-        store.update((state) => (state.session?.token === token ? withoutSession(state) : state));
-
-      const authed = <A>(
-        run: (auth: {
-          readonly baseUrl: string;
-          readonly token: string;
-        }) => Effect.Effect<A, CloudError>,
-      ) =>
-        Effect.gen(function* () {
-          const session = activeSession();
-          if (!session) return yield* Effect.fail(new CloudSignedOutError());
-
-          return yield* run({ baseUrl: session.issuer, token: session.token }).pipe(
-            Effect.tapError((error) =>
-              error._tag === "CloudSignedOutError" ? clearSession(session.token) : Effect.void,
-            ),
-          );
-        });
 
       const logoutBestEffort = (baseUrl: string, token: string) =>
         client

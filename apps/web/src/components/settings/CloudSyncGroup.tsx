@@ -68,8 +68,8 @@ export function CloudSyncGroup({ status }: { readonly status: CloudStatus }) {
         description={
           <>
             {signedIn
-              ? "Theme, fonts, background, composer behavior, notifications, and favorite models. Secrets never sync."
-              : "Sign in to keep theme, fonts, and favorite models in step across machines."}
+              ? "Theme, fonts, background, composer behavior, notifications, favorite models, and projects with a Git remote. Secrets and local paths never sync."
+              : "Sign in to keep theme, fonts, favorite models, and projects in step across machines."}
             <SyncFailure status={status} />
           </>
         }

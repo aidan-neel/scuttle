@@ -161,7 +161,13 @@ describe("CloudSection", () => {
     expect(buttonNamed(host, "Set password")).toBeNull();
     expect(host.textContent).toContain("Add an email first to set a password.");
     const headings = [...host.querySelectorAll("h2")].map((h) => h.textContent);
-    expect(headings).toEqual(["Account", "Settings sync", "Usage metrics", "Danger zone"]);
+    expect(headings).toEqual([
+      "Account",
+      "Settings sync",
+      "Cloud projects",
+      "Usage metrics",
+      "Danger zone",
+    ]);
     expect(host.textContent).not.toContain("What is sent");
     expect(host.textContent).not.toContain("Linked environments");
   });

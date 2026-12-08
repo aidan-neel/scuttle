@@ -1,5 +1,7 @@
 import {
+  AddCloudProjectRequest,
   ChangePasswordInput,
+  InstallCloudProjectRequest,
   PairApproveRequest,
   PasswordSignInInput,
   strictParseOptions,
@@ -13,6 +15,7 @@ import * as Schema from "effect/Schema";
 import { describeSchemaError, jsonError, makeResponders, matchRoute } from "../httpHelpers.ts";
 import { isAllowedLocalOrigin } from "../httpResponse.ts";
 import { CloudRequestError, CloudSignedOutError, CloudUnavailableError } from "./cloudErrors.ts";
+import { CloudProjectsService } from "./CloudProjectsService.ts";
 import { CloudSyncService } from "./CloudSyncService.ts";
 
 const cloudResponders = makeResponders((error) => {
@@ -63,10 +66,43 @@ const readStrict = <A>(request: Request, schema: Schema.Decoder<A>) =>
     );
   });
 
+const handleCloudProjectsRequest = (request: Request, method: string, pathname: string) =>
+  Effect.gen(function* () {
+    const projects = yield* CloudProjectsService;
+
+    if (method === "GET" && pathname === "/api/cloud/projects") {
+      return yield* cloudResponders.respond(projects.list());
+    }
+    if (method === "POST" && pathname === "/api/cloud/projects/sync") {
+      return yield* cloudResponders.respond(projects.sync());
+    }
+    if (method === "POST" && pathname === "/api/cloud/projects") {
+      return yield* cloudResponders.respond(
+        readStrict(request, AddCloudProjectRequest).pipe(Effect.flatMap(projects.add)),
+      );
+    }
+
+    const install = matchRoute(pathname, /^\/api\/cloud\/projects\/([^/]+)\/install$/);
+    if (method === "POST" && install !== null) {
+      return yield* cloudResponders.respond(
+        readStrict(request, InstallCloudProjectRequest).pipe(
+          Effect.flatMap((body) => projects.install(install[0]!, body)),
+        ),
+      );
+    }
+
+    const project = matchRoute(pathname, /^\/api\/cloud\/projects\/([^/]+)$/);
+    if (method === "DELETE" && project !== null) {
+      return yield* cloudResponders.respondEmpty(projects.remove(project[0]!));
+    }
+
+    return null;
+  });
+
 export const handleCloudApiRequest = (
   request: Request,
   url: URL,
-): Effect.Effect<Response | null, never, CloudSyncService> =>
+): Effect.Effect<Response | null, never, CloudSyncService | CloudProjectsService> =>
   Effect.gen(function* () {
     const { pathname } = url;
     if (!pathname.startsWith("/api/cloud/")) return null;
@@ -134,6 +170,9 @@ export const handleCloudApiRequest = (
         readStrict(request, PairApproveRequest).pipe(Effect.flatMap(cloud.approvePairing)),
       );
     }
+
+    const projectResponse = yield* handleCloudProjectsRequest(request, method, pathname);
+    if (projectResponse !== null) return projectResponse;
 
     const environment = matchRoute(pathname, /^\/api\/cloud\/environments\/([^/]+)$/);
     if (method === "DELETE" && environment !== null) {

@@ -19,6 +19,7 @@ import {
 import * as Schema from "effect/Schema";
 import { makeStubAccounts } from "./connectStubAccounts.ts";
 import { bearerToken, decodeBody, jsonError, randomHex } from "./connectStubHttp.ts";
+import { makeStubProjects } from "./connectStubProjects.ts";
 
 interface StoredEnvironment {
   readonly ownerId: string;
@@ -79,6 +80,7 @@ const makePairingCode = (): PairingCode => {
 
 export const startConnectStub = (): ConnectStub => {
   const accounts = makeStubAccounts();
+  const projectRoute = makeStubProjects();
   const pairingsByCode = new Map<string, PairingRecord>();
   const pairingsBySecret = new Map<string, PairingRecord>();
   const environments = new Map<string, StoredEnvironment>();
@@ -240,6 +242,13 @@ export const startConnectStub = (): ConnectStub => {
           .map((entry) => entry.environment);
 
         return Response.json(encodeEnvironmentList({ environments: list }));
+      }
+
+      if (pathname.startsWith("/v1/projects")) {
+        const user = sessionUser(request);
+        if (user === null) return jsonError("Sign in required.", 401);
+        const handled = await projectRoute(request, method, pathname, user.id);
+        if (handled !== undefined) return handled;
       }
 
       const heartbeatMatch = /^\/v1\/environments\/([^/]+)\/heartbeat$/.exec(pathname);

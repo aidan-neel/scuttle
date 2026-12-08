@@ -1,8 +1,10 @@
+import { ProjectId } from "@scuttle/shared/ids";
 import * as Schema from "effect/Schema";
 import {
   AccountEmail,
   AccountPassword,
   ChangePasswordRequest,
+  CloudProject,
   CloudUser,
   CloudUserId,
   ExistingPassword,
@@ -11,6 +13,7 @@ import {
   SyncedSettings,
   UpdateProfileRequest,
 } from "./cloud.ts";
+import { Project } from "./thread.ts";
 
 /** Shapes the local server's `/api/cloud/*` routes speak to apps/web. */
 export const CloudAccountState = Schema.Union([
@@ -102,3 +105,75 @@ export type UpdateProfileInput = typeof UpdateProfileInput.Type;
 
 export const ChangePasswordInput = ChangePasswordRequest;
 export type ChangePasswordInput = typeof ChangePasswordInput.Type;
+
+/** A synced project as this machine sees it: already a local project, or ready to install. */
+export const CloudProjectEntry = Schema.Union([
+  Schema.Struct({
+    status: Schema.Literal("installed"),
+    project: CloudProject,
+    localProjectId: ProjectId,
+    localPath: Schema.String,
+  }),
+  Schema.Struct({
+    status: Schema.Literal("available"),
+    project: CloudProject,
+    suggestedPath: Schema.String,
+  }),
+]);
+export type CloudProjectEntry = typeof CloudProjectEntry.Type;
+
+/** `unsupported` means the Scuttle Connect server predates project sync. */
+export const CloudProjectsView = Schema.Union([
+  Schema.Struct({ kind: Schema.Literal("signed-out") }),
+  Schema.Struct({ kind: Schema.Literal("unsupported"), message: Schema.String }),
+  Schema.Struct({
+    kind: Schema.Literal("ready"),
+    entries: Schema.Array(CloudProjectEntry),
+    syncedAt: Schema.NullOr(Schema.String),
+    autoSync: Schema.Boolean,
+  }),
+]);
+export type CloudProjectsView = typeof CloudProjectsView.Type;
+
+const LocalPathInput = Schema.String.check(Schema.isBetweenLength(1, 4096));
+
+/** `repoUrl` may be any Git remote or `owner/repo`; credentials are stripped before it is stored. */
+export const AddCloudProjectRequest = Schema.Struct({
+  repoUrl: Schema.String.check(Schema.isBetweenLength(1, 2048)),
+  install: Schema.optionalKey(Schema.Boolean),
+  sync: Schema.optionalKey(Schema.Boolean),
+  destinationDir: Schema.optionalKey(LocalPathInput),
+});
+export type AddCloudProjectRequest = typeof AddCloudProjectRequest.Type;
+
+const requireOneTarget = Schema.makeFilter(
+  (input: { readonly destinationDir?: string; readonly linkExistingPath?: string }) =>
+    input.destinationDir === undefined ||
+    input.linkExistingPath === undefined ||
+    "Send a destination folder to clone into or an existing folder to link, not both.",
+);
+
+export const InstallCloudProjectRequest = Schema.Struct({
+  destinationDir: Schema.optionalKey(LocalPathInput),
+  linkExistingPath: Schema.optionalKey(LocalPathInput),
+}).check(requireOneTarget);
+export type InstallCloudProjectRequest = typeof InstallCloudProjectRequest.Type;
+
+export const InstallCloudProjectResult = Schema.Struct({
+  project: Project,
+  cloudProject: CloudProject,
+  action: Schema.Literals(["cloned", "linked"]),
+});
+export type InstallCloudProjectResult = typeof InstallCloudProjectResult.Type;
+
+export const AddCloudProjectResult = Schema.Union([
+  Schema.Struct({ kind: Schema.Literal("added"), cloudProject: CloudProject }),
+  Schema.Struct({
+    kind: Schema.Literal("installed"),
+    project: Project,
+    cloudProject: CloudProject,
+    action: Schema.Literals(["cloned", "linked"]),
+    synced: Schema.Boolean,
+  }),
+]);
+export type AddCloudProjectResult = typeof AddCloudProjectResult.Type;

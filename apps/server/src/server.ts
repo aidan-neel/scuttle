@@ -42,7 +42,9 @@ const isLongRunningApiRequest = (method: string, pathname: string): boolean =>
   pathname.startsWith(`${DEVICE_HUB_ROUTE_PREFIX}/`) ||
   pathname === "/api/devices/list" ||
   (method.toUpperCase() === "POST" &&
-    (/^\/api\/(?:agents\/[^/]+\/)?delegations\/[^/]+\/ask$/.test(pathname) ||
+    (pathname === "/api/cloud/projects" ||
+      /^\/api\/cloud\/projects\/[^/]+\/install$/.test(pathname) ||
+      /^\/api\/(?:agents\/[^/]+\/)?delegations\/[^/]+\/ask$/.test(pathname) ||
       /^\/api\/projects\/[^/]+\/github-issues\/sync$/.test(pathname) ||
       /^\/api\/devices\/(?:open|shutdown|hosts\/ssh\/test)$/.test(pathname) ||
       pathname === "/api/speech/models/download" ||
@@ -103,6 +105,7 @@ export const startScuttleServer = async (
       enableGithubIssueSync: process.env.SCUTTLE_GITHUB_ISSUE_SYNC !== "off",
       enableTaskScheduler: true,
       enableTelemetry: true,
+      cloudProjectsOptions: { autoSync: true },
       machineHeartbeatCredsPath: machineCredsPath(process.env),
       updateOptions: {
         onWebDistUpdated: (nextDir) => {

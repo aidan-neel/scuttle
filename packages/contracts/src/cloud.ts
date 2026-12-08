@@ -278,3 +278,30 @@ export const SettingsConflict = Schema.Struct({
   current: SettingsSnapshot,
 });
 export type SettingsConflict = typeof SettingsConflict.Type;
+
+/** Derived from the normalized Git remote, so one repo is one project on every machine. */
+export const CloudProjectId = Bounded(128).pipe(Schema.brand("CloudProjectId"));
+export type CloudProjectId = typeof CloudProjectId.Type;
+
+/** A synced project. It carries no local path: where a repo lives is each machine's business. */
+export const CloudProject = Schema.Struct({
+  id: CloudProjectId,
+  name: Bounded(200),
+  repoUrl: Bounded(2048),
+  githubRepo: Schema.optionalKey(Schema.NullOr(Bounded(200))),
+  defaultBranch: Schema.optionalKey(Schema.NullOr(Bounded(255))),
+  updatedAt: Timestamp,
+  deletedAt: Schema.optionalKey(Schema.NullOr(Timestamp)),
+});
+export type CloudProject = typeof CloudProject.Type;
+
+export const CloudProjectsSnapshot = Schema.Struct({
+  projects: Schema.Array(CloudProject),
+  syncedAt: Timestamp,
+});
+export type CloudProjectsSnapshot = typeof CloudProjectsSnapshot.Type;
+
+export const SyncCloudProjectsRequest = Schema.Struct({
+  projects: Schema.Array(CloudProject).check(Schema.isMaxLength(500)),
+});
+export type SyncCloudProjectsRequest = typeof SyncCloudProjectsRequest.Type;
