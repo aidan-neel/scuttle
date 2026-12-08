@@ -15,6 +15,7 @@ import { installApplicationMenu } from "./applicationMenu.ts";
 import { buildDesktopBridgePreload, resolveDesktopPlatform } from "./bridgePreload.ts";
 import { createDesktopLogger } from "./desktopLog.ts";
 import { createDesktopUpdater } from "./desktopUpdater.ts";
+import { createDirectUpdater, DEFAULT_UPDATE_REPO, defaultTarPath } from "./directUpdater.ts";
 import { createDesktopFileSaver } from "./fileSave.ts";
 import { createQuitGate } from "./quitGate.ts";
 import { createGlobalVoiceHotkeyController } from "./globalVoiceHotkey.ts";
@@ -290,6 +291,17 @@ const quitGate = createQuitGate({
 const desktopUpdater = createDesktopUpdater({
   appVersion,
   channel: scuttleChannel,
+  direct: createDirectUpdater({
+    repo: process.env.SCUTTLE_UPDATE_REPO?.trim() || DEFAULT_UPDATE_REPO,
+    channel: scuttleChannel,
+    platform: process.platform,
+    arch: process.arch,
+    execPath: process.execPath,
+    userDataDir,
+    pid: process.pid,
+    tarPath: defaultTarPath(process.platform, process.env.SystemRoot),
+    quit: () => Utils.quit(),
+  }),
   nativeUpdater: Updater,
   runApply: (apply) =>
     quitGate.runUpdate({
@@ -302,6 +314,8 @@ const desktopUpdater = createDesktopUpdater({
       },
     }),
 });
+
+desktopUpdater.startBackgroundChecks();
 
 const mainWindow = new BrowserWindow({
   title: appIdentity.displayName,

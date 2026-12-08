@@ -35,7 +35,9 @@ const resolveWindowsIconRelPath = (assetsDir: string): string | null => {
   return null;
 };
 
-const renderStagedElectrobunConfig = (
+const STABLE_RELEASE_BASE_URL = "https://github.com/aidan-neel/scuttle/releases/latest/download";
+
+export const renderStagedElectrobunConfig = (
   meta: DesktopChannelMeta,
   options: {
     readonly hasSkills: boolean;
@@ -53,6 +55,8 @@ const renderStagedElectrobunConfig = (
     scuttleVersion: meta.version,
     ...(options.defaultWslDistro ? { scuttleDefaultWslDistro: options.defaultWslDistro } : {}),
   };
+  const baseUrlLine =
+    meta.env === "stable" ? `\n    baseUrl: ${JSON.stringify(STABLE_RELEASE_BASE_URL)},` : "";
   const winBlock =
     options.winIconRelPath !== null
       ? `,\n    win: {\n      icon: ${JSON.stringify(options.winIconRelPath)},\n    }`
@@ -70,7 +74,7 @@ const renderStagedElectrobunConfig = (
     copy: ${JSON.stringify(copyEntries, null, 6)}${winBlock}
   },
   runtime: ${JSON.stringify(runtimeEntries, null, 4)},
-  release: {
+  release: {${baseUrlLine}
     generatePatch: false,
   },
 };

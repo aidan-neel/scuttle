@@ -424,7 +424,7 @@ export const SETTINGS_GROUPS: ReadonlyArray<SectionGroup> = [
       {
         id: "updates",
         label: "Updates",
-        description: "Update the desktop app, web app, and each provider CLI individually.",
+        description: "Update Scuttle and each provider CLI.",
         icon: DownloadIcon,
         keywords: [
           "update",

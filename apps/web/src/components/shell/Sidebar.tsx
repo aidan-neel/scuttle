@@ -28,6 +28,7 @@ import { AgentList } from "./AgentList.tsx";
 import { CreateAgentDialog } from "./CreateAgentDialog.tsx";
 import { SettledSection } from "./SettledButton.tsx";
 import { useLeaveSettings } from "./settingsNavigation.ts";
+import { SidebarUpdateButton } from "./SidebarUpdateButton.tsx";
 import { SkillsOptInPrompt } from "./SkillsOptInCard.tsx";
 import { type SettledNotice, SettleToast } from "./SettleToast.tsx";
 import { useThreadFilter } from "./threadFilter.tsx";
@@ -220,6 +221,8 @@ export function Sidebar({
         </div>
 
         {!isSettings && <SkillsOptInPrompt />}
+
+        <SidebarUpdateButton />
 
         <SidebarAccount
           actions={

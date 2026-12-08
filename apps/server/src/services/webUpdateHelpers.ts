@@ -1,9 +1,9 @@
+import { validateArchiveEntries } from "@scuttle/shared/archiveEntries";
 import { omitUndefined } from "@scuttle/shared/object";
 import { isWebReloadNeeded } from "@scuttle/shared/webBuildId";
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 import type { AppUpdateComponentStatus } from "@scuttle/contracts";
-import { validateArchiveEntries } from "../providers/acpRegistryInstall.ts";
 import {
   type CommandRunner,
   compareSemver,
@@ -26,7 +26,7 @@ export const buildDesktopReleaseStatus = (
       status: "up-to-date",
       canSelfUpdate: false,
       source: "github-release",
-      message: "No published desktop release found yet.",
+      message: "No published Scuttle release found yet.",
       checkedAt,
     };
   }
@@ -83,7 +83,7 @@ export const buildWebUpdateStatus = async (opts: {
       source: "web-reload",
       currentBuildId: clientBuildId,
       latestBuildId: serverBuildId,
-      message: "A newer web bundle is ready on the server. Reload to apply.",
+      message: "A newer version of Scuttle is ready. Reload to update.",
       checkedAt,
     };
   }
@@ -106,7 +106,7 @@ export const buildWebUpdateStatus = async (opts: {
           publishedAt: release.publishedAt || undefined,
         }),
         message: release.webAssetUrl
-          ? `Web app ${release.tagName} can be installed directly.`
+          ? `Scuttle ${release.tagName} can be installed directly.`
           : `Release ${release.tagName} is available on GitHub.`,
         checkedAt,
       };
@@ -144,7 +144,7 @@ export const buildWebUpdateStatus = async (opts: {
     source: release ? "github-release" : "local",
     currentBuildId: clientBuildId ?? serverBuildId,
     latestBuildId: serverBuildId,
-    message: "Web app is up to date.",
+    message: "Scuttle is up to date.",
     checkedAt,
   };
 };
