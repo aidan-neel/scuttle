@@ -25,7 +25,7 @@ import { createVoiceHudController } from "./voiceHud.ts";
 import { attachNewWindowOpen } from "./newWindowOpen.ts";
 import { installWebViewFocusOnLoad } from "./webviewFocus.ts";
 import { attachWindowControls, DESKTOP_WINDOW_CHROME } from "./windowControls.ts";
-import { persistWindowFrame, readWindowFrame } from "./windowFrame.ts";
+import { persistWindowFrame, readWindowPlacement } from "./windowFrame.ts";
 import { initDesktopAppIdentity } from "./windowIcon.ts";
 import {
   createDesktopRuntimeController,
@@ -255,10 +255,13 @@ const windowUrl = isDevServer
     : "views://mainview/index.html";
 activeAppUrl = windowUrl;
 
+const initialWindowPlacement = readWindowPlacement(userDataDir, Screen.getAllDisplays());
+
 const preload = buildDesktopBridgePreload({
   platform: resolveDesktopPlatform(process.platform),
   appVersion,
   serverUrl: resolvedServerUrl,
+  initialMaximized: initialWindowPlacement.maximized,
   channel: scuttleChannel,
   initialRuntimeState: runtimeController?.getState(),
 });
@@ -325,14 +328,12 @@ const mainWindow = new BrowserWindow({
   url: windowUrl,
   preload,
   ...DESKTOP_WINDOW_CHROME,
-  frame: readWindowFrame(
-    userDataDir,
-    Screen.getAllDisplays().map((display) => display.workArea),
-  ),
+  frame: initialWindowPlacement.frame,
 });
+if (initialWindowPlacement.maximized) mainWindow.maximize();
 activeMainWindow = mainWindow;
 installWebViewFocusOnLoad({ platform: process.platform, host: mainWindow });
-const windowFrame = persistWindowFrame(mainWindow, userDataDir);
+const windowFrame = persistWindowFrame(mainWindow, userDataDir, initialWindowPlacement);
 attachNewWindowOpen({
   window: mainWindow,
   appUrl: () => activeAppUrl,
