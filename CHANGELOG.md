@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.5.1] - 2026-12-08
+
+### Skills (#257)
+
+- Sync vendored astack skills with Bard-first design standards. The design order is now Bard, then Paper, then code.
+- Add the `stageshow` skill, and rename `hillclimb` to `hill`, including in the composer slash menu.
+
 ## [0.5.0] - 2026-12-08
 
 ### Desktop performance (#302)
