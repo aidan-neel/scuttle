@@ -3,6 +3,7 @@ import {
   AgentIssueId,
   AgentMemoryId,
   DesignArtboardId,
+  DevServerId,
   DesignCommentId,
   DesignFileId,
   McpServerId,
@@ -11,9 +12,11 @@ import {
   PrWatchId,
   ScheduledTaskId,
   ThreadId,
+  TunnelId,
   TurnId,
 } from "@scuttle/shared/ids";
 import * as Schema from "effect/Schema";
+import { DevServerSnapshot, TunnelSnapshot } from "./devServer.ts";
 import {
   Agent,
   AgentCheckIn,
@@ -354,6 +357,26 @@ const UpdateStatusEvent = Schema.Struct({
   overview: UpdateOverview,
 });
 
+const DevServerUpdatedEvent = Schema.Struct({
+  kind: Schema.Literals(["devServer.updated"]),
+  server: DevServerSnapshot,
+});
+
+const DevServerRemovedEvent = Schema.Struct({
+  kind: Schema.Literals(["devServer.removed"]),
+  serverId: DevServerId,
+});
+
+const TunnelUpdatedEvent = Schema.Struct({
+  kind: Schema.Literals(["tunnel.updated"]),
+  tunnel: TunnelSnapshot,
+});
+
+const TunnelClosedEvent = Schema.Struct({
+  kind: Schema.Literals(["tunnel.closed"]),
+  tunnelId: TunnelId,
+});
+
 export const ServerPushEvent = Schema.Union([
   ProjectUpsertedEvent,
   ProjectDeletedEvent,
@@ -407,6 +430,10 @@ export const ServerPushEvent = Schema.Union([
   UpdateStatusEvent,
   UsageLimitsUpdatedEvent,
   DeviceStateUpdatedEvent,
+  DevServerUpdatedEvent,
+  DevServerRemovedEvent,
+  TunnelUpdatedEvent,
+  TunnelClosedEvent,
 ]);
 export type ServerPushEvent = typeof ServerPushEvent.Type;
 

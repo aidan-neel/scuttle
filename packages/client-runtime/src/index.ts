@@ -1,6 +1,7 @@
 export * from "./api.ts";
 export * from "./connection.ts";
 export * from "./crewApi.ts";
+export * from "./devServerApi.ts";
 export * from "./environmentApi.ts";
 export * from "./platformApi.ts";
 export * from "./updateApi.ts";

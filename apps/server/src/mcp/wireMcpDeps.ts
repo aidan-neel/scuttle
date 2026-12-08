@@ -42,6 +42,7 @@ import {
 import { mapProviderKindLabel } from "./designCommentTools.ts";
 import { DESIGN_MCP_TOOL_NAMES, dispatchDesignMcpTool } from "./designMcpTools.ts";
 import { DEVICE_MCP_TOOL_NAMES, dispatchDeviceMcpTool } from "./deviceMcpTools.ts";
+import { buildDevServerMcpExtension } from "./devServerMcpWiring.ts";
 import { describeRoleModels } from "./delegationModels.ts";
 import type { McpSessionContext } from "./McpSessionRegistry.ts";
 import { type McpExtension, readRunningTurn } from "./mcpExtensions.ts";
@@ -116,6 +117,7 @@ export const buildScuttleMcpDeps = Effect.gen(function* () {
   ]);
   const threadWiring = yield* buildThreadMcpWiring;
   const automationExtensions = yield* buildAutomationMcpExtensions;
+  const devServerExtension = yield* buildDevServerMcpExtension(db);
 
   const attachToRunningTurn = async (threadId: string, attachment: C.AssistantAttachment) => {
     const running = readRunningTurn(db, threadId);
@@ -169,6 +171,7 @@ export const buildScuttleMcpDeps = Effect.gen(function* () {
   const extensions: ReadonlyArray<McpExtension> = [
     ...threadWiring.extensions,
     ...automationExtensions,
+    devServerExtension,
     [
       MEDIA_MCP_TOOL_NAMES,
       (name, args, session) =>

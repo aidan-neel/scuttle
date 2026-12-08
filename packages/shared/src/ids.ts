@@ -70,6 +70,12 @@ export type DesignCommentId = typeof DesignCommentId.Type;
 export const McpServerId = NonEmptyString.pipe(Schema.brand("McpServerId"));
 export type McpServerId = typeof McpServerId.Type;
 
+export const DevServerId = NonEmptyString.pipe(Schema.brand("DevServerId"));
+export type DevServerId = typeof DevServerId.Type;
+
+export const TunnelId = NonEmptyString.pipe(Schema.brand("TunnelId"));
+export type TunnelId = typeof TunnelId.Type;
+
 export const isProjectId = Schema.is(ProjectId);
 export const isThreadId = Schema.is(ThreadId);
 export const isAgentId = Schema.is(AgentId);
