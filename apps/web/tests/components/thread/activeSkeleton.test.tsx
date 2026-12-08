@@ -61,7 +61,7 @@ const pending = (kind: PendingApproval["kind"]): PendingApproval => ({
   createdAt: "2026-12-08T00:00:00.000Z",
 });
 
-const render = async (turn: ThreadTurn) => {
+const render = async (turn: ThreadTurn, awaitingSecret = false) => {
   if (root === null) {
     const host = document.createElement("div");
     document.body.append(host);
@@ -73,6 +73,7 @@ const render = async (turn: ThreadTurn) => {
       <ThreadTurnView
         turn={turn}
         returnFocusId="composer"
+        awaitingSecret={awaitingSecret}
         onRespondApproval={async () => undefined}
       />,
     ),
@@ -116,6 +117,19 @@ describe("a turn's active skeleton", () => {
     await render(makeTurn({ approvals: [pending("question")] }));
 
     expect(skeleton()).toBeNull();
+  });
+
+  test("is hidden while the thread waits on a secret the user has to paste", async () => {
+    await render(makeTurn(), true);
+
+    expect(skeleton()).toBeNull();
+  });
+
+  test("returns once the secret is answered and the turn is still running", async () => {
+    await render(makeTurn(), true);
+    await render(makeTurn(), false);
+
+    expect(skeleton()).not.toBeNull();
   });
 
   test("returns once the user answers and the turn is still running", async () => {

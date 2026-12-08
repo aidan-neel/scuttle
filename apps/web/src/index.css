@@ -160,6 +160,52 @@
   }
 }
 
+/* One mask over the whole "Working for 42s" label, so every glyph and rolling digit shares a
+   single sweep. The resting alpha keeps the label at its muted weight between sweeps. */
+[data-work-shimmer] {
+  color: var(--color-fg-secondary);
+  -webkit-mask-image: linear-gradient(
+    100deg,
+    rgb(0 0 0 / 62%) 0%,
+    rgb(0 0 0 / 62%) 40%,
+    #000 50%,
+    rgb(0 0 0 / 62%) 60%,
+    rgb(0 0 0 / 62%) 100%
+  );
+  mask-image: linear-gradient(
+    100deg,
+    rgb(0 0 0 / 62%) 0%,
+    rgb(0 0 0 / 62%) 40%,
+    #000 50%,
+    rgb(0 0 0 / 62%) 60%,
+    rgb(0 0 0 / 62%) 100%
+  );
+  -webkit-mask-size: 300% 100%;
+  mask-size: 300% 100%;
+  animation: work-shimmer 2.6s var(--ease-hover) infinite;
+}
+
+@keyframes work-shimmer {
+  0% {
+    -webkit-mask-position: 100% 0;
+    mask-position: 100% 0;
+  }
+  55%,
+  100% {
+    -webkit-mask-position: 0% 0;
+    mask-position: 0% 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-work-shimmer] {
+    color: inherit;
+    -webkit-mask-image: none;
+    mask-image: none;
+    animation: none;
+  }
+}
+
 @keyframes scroll-fade-y-mask {
   0% {
     mask-image: linear-gradient(to bottom, #000 0%, #000 calc(100% - 20px), transparent 100%);

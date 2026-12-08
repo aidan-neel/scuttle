@@ -9,7 +9,7 @@ import {
   Terminal as TerminalIcon,
 } from "@mynaui/icons-react";
 import type { ActivityItem, ThreadTurn } from "@scuttle/contracts";
-import { AnimatePresence } from "motion/react";
+import { AnimatePresence, useReducedMotion } from "motion/react";
 import { useId, useState } from "react";
 import { ToolPhrase } from "@/components/ui/CodePill.tsx";
 import { DotSpinner } from "@/components/ui/DotSpinner.tsx";
@@ -18,6 +18,7 @@ import { Icon } from "@/components/ui/Icon.tsx";
 import { RollingText } from "@/components/ui/RollingText.tsx";
 import { useLiveNow } from "@/lib/liveClock.ts";
 import { elapsedSince, formatLiveElapsed } from "@/lib/livePresence.ts";
+import { isSoftwareRenderer } from "@/lib/renderMode.ts";
 import { cn } from "@/lib/utils";
 
 const STATUS_LEAD: Record<ThreadTurn["status"], string> = {
@@ -68,15 +69,30 @@ const settledMs = (turn: ThreadTurn): number => {
 
 const MIN_RECEIPT_MS = 1000;
 
+const LIVE_STEP_LIMIT = 6;
+
+/** One mask sweeps the whole label, so the lead and every rolling digit share a single phase. */
 function StatusClock({ turn }: { readonly turn: ThreadTurn }) {
   const live = turn.status === "running";
   const now = useLiveNow(live);
+  const reduced = useReducedMotion() === true;
+  const shimmer = live && !reduced && !isSoftwareRenderer();
   const ms = live ? elapsedSince(turn.startedAt, now) : Math.max(settledMs(turn), MIN_RECEIPT_MS);
 
   return (
-    <span data-work-live={live ? "" : undefined}>
+    <span data-work-live={live ? "" : undefined} data-work-shimmer={shimmer ? "" : undefined}>
       {`${STATUS_LEAD[turn.status]} `}
       <RollingText text={formatLiveElapsed(ms)} live={live} />
+    </span>
+  );
+}
+
+function StepClock({ since }: { readonly since: string }) {
+  const now = useLiveNow(true);
+
+  return (
+    <span data-step-clock="" className="shrink-0 text-fg-faint tabular-nums">
+      {formatLiveElapsed(elapsedSince(since, now))}
     </span>
   );
 }
@@ -122,6 +138,7 @@ function TraceStep({ step, live }: { readonly step: ActivityItem; readonly live:
             pillClassName={live ? "text-fg-secondary" : "text-fg-muted"}
           />
         </span>
+        {live && <StepClock since={step.startedAt} />}
       </button>
       <AnimatePresence initial={false}>
         {open && canExpand && (
@@ -136,13 +153,22 @@ function TraceStep({ step, live }: { readonly step: ActivityItem; readonly live:
   );
 }
 
+/**
+ * A running turn lists its latest steps under the clock and folds back into the receipt when it
+ * settles. Once the user toggles the row, their choice holds for the rest of the turn.
+ */
 export function WorkProgress({ turn }: { readonly turn: ThreadTurn }) {
-  const [open, setOpen] = useState(false);
+  const [toggled, setToggled] = useState<boolean | null>(null);
   const panelId = useId();
   const working = turn.status === "running";
-  const thinking = turn.thinkingText.trim();
-  const steps = turn.activities.filter((activity) => activity.kind !== "thinking");
-  const hasTrace = steps.length > 0 || thinking.length > 0;
+  const allSteps = turn.activities.filter((activity) => activity.kind !== "thinking");
+  const open = toggled ?? (working && allSteps.length > 0);
+  const live = working && toggled === null;
+  const thinking = live ? "" : turn.thinkingText.trim();
+  const steps = live ? allSteps.slice(-LIVE_STEP_LIMIT) : allSteps;
+  const earlier = allSteps.length - steps.length;
+  const hasTrace = allSteps.length > 0 || turn.thinkingText.trim().length > 0;
+  const shown = open && (steps.length > 0 || thinking.length > 0);
 
   return (
     <div data-work-row={working ? "working" : "receipt"}>
@@ -154,7 +180,7 @@ export function WorkProgress({ turn }: { readonly turn: ThreadTurn }) {
             disabled={!hasTrace}
             aria-expanded={hasTrace ? open : undefined}
             aria-controls={hasTrace ? panelId : undefined}
-            onClick={() => setOpen((prev) => !prev)}
+            onClick={() => setToggled(!open)}
             className={cn(
               "inline-flex max-w-full items-center gap-1 rounded-[0.25rem] text-[0.8125rem] leading-[1.125rem] font-normal outline-none transition-colors duration-(--dur-hover) focus-visible:shadow-focus",
               turn.status === "failed"
@@ -180,12 +206,17 @@ export function WorkProgress({ turn }: { readonly turn: ThreadTurn }) {
       </div>
 
       <AnimatePresence initial={false}>
-        {open && hasTrace && (
+        {shown && (
           <HeightReveal id={panelId} className="overflow-hidden">
-            <div className="flex flex-col gap-1 pt-1">
+            <div data-work-steps={live ? "live" : "trace"} className="flex flex-col gap-1 pt-1">
               {thinking.length > 0 && (
                 <p className="border-l border-line/80 pl-3 text-[0.8125rem] leading-[1.6] whitespace-pre-wrap break-words text-fg-muted">
                   {thinking}
+                </p>
+              )}
+              {earlier > 0 && (
+                <p className="pl-6 text-[0.75rem] leading-[1.125rem] text-fg-faint tabular-nums">
+                  {earlier === 1 ? "1 earlier step" : `${earlier} earlier steps`}
                 </p>
               )}
               {steps.length > 0 && (

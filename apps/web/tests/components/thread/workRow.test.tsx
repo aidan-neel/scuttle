@@ -74,8 +74,8 @@ const makeTurn = (overrides: Partial<ThreadTurn> = {}): ThreadTurn => ({
   ...overrides,
 });
 
-const step = (status: ActivityItem["status"]): ActivityItem => ({
-  id: ActivityId.make(`act-${status}`),
+const step = (status: ActivityItem["status"], id: string = status): ActivityItem => ({
+  id: ActivityId.make(`act-${id}`),
   turnId: TurnId.make("turn-1"),
   threadId: ThreadId.make("thread-1"),
   kind: "file",
@@ -184,18 +184,100 @@ describe("WorkProgress row", () => {
     expect(button?.parentElement?.parentElement?.className).toContain("justify-center");
   });
 
-  test("lists steps with an icon slot, a code pill for the path and no step clocks", async () => {
-    const button = await render(makeTurn({ activities: [step("completed"), step("running")] }));
-    await act(async () => (button as HTMLButtonElement).click());
-    const steps = [...document.querySelectorAll("ol li button")];
+  test("lists live steps under Working for with a code pill and a clock only on the running step", async () => {
+    await render(makeTurn({ activities: [step("completed"), step("running")] }));
+    const steps = [...document.querySelectorAll("[data-work-steps='live'] ol li button")];
 
-    expect(steps.map((node) => node.textContent)).toEqual([
+    expect(steps.map((node) => node.querySelector("span.truncate")?.textContent)).toEqual([
       "Read src/webhooks/stripe.ts",
       "Reading src/billing/charges.ts",
     ]);
     expect(
       steps.every((node) => node.querySelector("code")?.className.includes("rounded-[5px]")),
     ).toBe(true);
+    expect(steps[0]?.querySelector("[data-step-clock]")).toBeNull();
+    expect(steps[1]?.querySelector("[data-step-clock]")?.textContent).toBe("5s");
+  });
+
+  test("stays closed while a running turn only thinks, and shows the thought when opened", async () => {
+    const button = await render(makeTurn({ thinkingText: "Weighing the cache key." }));
+
+    expect(button?.getAttribute("aria-expanded")).toBe("false");
+
+    await act(async () => (button as HTMLButtonElement).click());
+
+    expect(document.querySelector("[data-work-steps='trace']")?.textContent).toContain(
+      "Weighing the cache key.",
+    );
+  });
+
+  test("keeps the latest six steps while live and counts the earlier ones", async () => {
+    const many = Array.from({ length: 9 }, (_, index) => step("completed", `done-${index}`));
+    await render(makeTurn({ activities: many }));
+
+    expect(document.querySelectorAll("ol li").length).toBe(6);
+    expect(document.querySelector("[data-work-steps]")?.textContent).toContain("3 earlier steps");
+  });
+
+  test("folds the live steps back into a closed receipt once the turn completes", async () => {
+    await render(makeTurn({ activities: [step("running")] }));
+    const button = await render(
+      makeTurn({ status: "completed", activities: [step("completed")], durationMs: 9_000 }),
+    );
+
+    expect(button?.getAttribute("aria-expanded")).toBe("false");
+    expect(document.querySelector("[data-work-steps]")).toBeNull();
+  });
+
+  test("keeps the trace open after completion when the user opened it during the turn", async () => {
+    const button = await render(makeTurn({ activities: [step("running")] }));
+    await act(async () => (button as HTMLButtonElement).click());
+    await act(async () => (button as HTMLButtonElement).click());
+    await render(makeTurn({ status: "completed", activities: [step("completed")] }));
+
+    expect(button?.getAttribute("aria-expanded")).toBe("true");
+    expect(document.querySelector("[data-work-steps='trace']")).not.toBeNull();
+  });
+
+  test("stays closed after completion when the user closed the live steps", async () => {
+    const button = await render(makeTurn({ activities: [step("running")] }));
+    await act(async () => (button as HTMLButtonElement).click());
+
+    expect(document.querySelector("[data-work-steps]")).toBeNull();
+
+    await render(makeTurn({ status: "completed", activities: [step("completed")] }));
+
+    expect(button?.getAttribute("aria-expanded")).toBe("false");
+  });
+
+  test("sweeps one shimmer over the whole label and none over its glyphs while running", async () => {
+    const button = await render(makeTurn());
+    const shimmer = button?.querySelector("[data-work-shimmer]");
+
+    expect(shimmer?.textContent).toContain("Working for");
+    expect(shimmer?.querySelector("[data-rolling]")).not.toBeNull();
+    expect(document.querySelectorAll("[data-work-shimmer]").length).toBe(1);
+  });
+
+  test("drops the shimmer once the turn settles", async () => {
+    await render(makeTurn());
+    await render(makeTurn({ status: "completed", durationMs: 4_000 }));
+
+    expect(document.querySelector("[data-work-shimmer]")).toBeNull();
+  });
+
+  test("drops the shimmer on a software renderer", async () => {
+    Reflect.set(HTMLCanvasElement.prototype, "getContext", () => null);
+    resetRenderModeCache();
+    try {
+      await render(makeTurn());
+
+      expect(document.querySelector("[data-work-live]")).not.toBeNull();
+      expect(document.querySelector("[data-work-shimmer]")).toBeNull();
+    } finally {
+      Reflect.set(HTMLCanvasElement.prototype, "getContext", () => fakeGpu);
+      resetRenderModeCache();
+    }
   });
 });
 
