@@ -1,6 +1,6 @@
 import { Dialog } from "@base-ui/react/dialog";
 import { DangerTriangle as DangerTriangleIcon, X as XIcon } from "@mynaui/icons-react";
-import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { AnimatePresence, motion, useIsPresent, useReducedMotion } from "motion/react";
 import type { ComponentProps, ReactNode, Ref } from "react";
 import { containSelectAll } from "@/lib/globalShortcuts.ts";
 import { easeOut, spring } from "@/lib/motion.ts";
@@ -23,67 +23,73 @@ interface DialogShellProps {
   readonly children: ReactNode;
 }
 
-export function DialogShell({
-  open,
-  onOpenChange,
-  onExitComplete,
+export function DialogShell({ open, onOpenChange, onExitComplete, ...layers }: DialogShellProps) {
+  return (
+    <Dialog.Root open={open} onOpenChange={(next) => onOpenChange(next)}>
+      <AnimatePresence {...(onExitComplete ? { onExitComplete } : {})}>
+        {open && <DialogLayers {...layers} />}
+      </AnimatePresence>
+    </Dialog.Root>
+  );
+}
+
+/** A closing dialog stops taking pointer events, so a click during its exit reaches the page. */
+function DialogLayers({
   initialFocus,
   finalFocus,
   onKeyDownCapture,
   popupRef,
   className,
   children,
-}: DialogShellProps) {
+}: Omit<DialogShellProps, "open" | "onOpenChange" | "onExitComplete">) {
   const software = isSoftwareRenderer();
   const still = useReducedMotion() === true || software;
+  const exiting = !useIsPresent();
+  const pointerEvents = exiting ? "none" : undefined;
 
   return (
-    <Dialog.Root open={open} onOpenChange={(next) => onOpenChange(next)}>
-      <AnimatePresence {...(onExitComplete ? { onExitComplete } : {})}>
-        {open && (
-          <Dialog.Portal keepMounted>
-            <Dialog.Backdrop
-              render={
-                <motion.div
-                  initial={{ opacity: 0 }}
-                  animate={{ opacity: 1, transition: { duration: 0.11, ease: easeOut } }}
-                  exit={{ opacity: 0, transition: { duration: 0.075, ease: easeOut } }}
-                />
-              }
-              className="scrim-backdrop fixed inset-0 z-50"
-            />
-            <Dialog.Popup
-              ref={popupRef}
-              initialFocus={initialFocus}
-              finalFocus={finalFocus}
-              onKeyDownCapture={onKeyDownCapture}
-              onKeyDown={containSelectAll}
-              render={
-                <motion.div
-                  initial={still ? { opacity: 0 } : { opacity: 0, y: 6, scale: 0.985 }}
-                  animate={
-                    still
-                      ? { opacity: 1, transition: { duration: 0.08, ease: easeOut } }
-                      : { opacity: 1, y: 0, scale: 1, transition: spring.snappy }
-                  }
-                  exit={
-                    still
-                      ? { opacity: 0, transition: { duration: 0.075 } }
-                      : { opacity: 0, y: 3, scale: 0.99, transition: { duration: 0.075 } }
-                  }
-                />
-              }
-              className={cn(
-                "fixed inset-x-0 z-50 mx-auto flex flex-col overflow-hidden rounded-dialog bg-dialog shadow-dialog outline-none",
-                className,
-              )}
-            >
-              {children}
-            </Dialog.Popup>
-          </Dialog.Portal>
+    <Dialog.Portal keepMounted>
+      <Dialog.Backdrop
+        render={
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1, transition: { duration: 0.11, ease: easeOut } }}
+            exit={{ opacity: 0, transition: { duration: 0.075, ease: easeOut } }}
+          />
+        }
+        style={{ pointerEvents }}
+        className="scrim-backdrop fixed inset-0 z-50"
+      />
+      <Dialog.Popup
+        ref={popupRef}
+        initialFocus={initialFocus}
+        finalFocus={finalFocus}
+        onKeyDownCapture={onKeyDownCapture}
+        onKeyDown={containSelectAll}
+        render={
+          <motion.div
+            initial={still ? { opacity: 0 } : { opacity: 0, y: 6, scale: 0.985 }}
+            animate={
+              still
+                ? { opacity: 1, transition: { duration: 0.08, ease: easeOut } }
+                : { opacity: 1, y: 0, scale: 1, transition: spring.snappy }
+            }
+            exit={
+              still
+                ? { opacity: 0, transition: { duration: 0.075 } }
+                : { opacity: 0, y: 3, scale: 0.99, transition: { duration: 0.075 } }
+            }
+          />
+        }
+        style={{ pointerEvents }}
+        className={cn(
+          "fixed inset-x-0 z-50 mx-auto flex flex-col overflow-hidden rounded-dialog bg-dialog shadow-dialog outline-none",
+          className,
         )}
-      </AnimatePresence>
-    </Dialog.Root>
+      >
+        {children}
+      </Dialog.Popup>
+    </Dialog.Portal>
   );
 }
 
