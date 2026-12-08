@@ -143,6 +143,24 @@ describe("CrewRow", () => {
     expect(plain.querySelector("button")?.textContent).toMatch(/^SCUT-9 & SCUT-10 working/);
   });
 
+  test("drops its clock at once, ahead of its words, when the Lead's own turn starts", async () => {
+    const delegations = crew(2);
+    const host = await mount({ delegations, current: true });
+    await act(async () =>
+      root?.render(
+        <crewRow.CrewRow
+          delegations={delegations}
+          needsYou={new Set()}
+          current={false}
+          railOpen={false}
+        />,
+      ),
+    );
+
+    expect(host.querySelector("[data-crew-clock]")).toBeNull();
+    expect(host.querySelector("button")?.textContent).toMatch(/^Waiting on SCUT-9 & SCUT-10/);
+  });
+
   test("opens into one row per worker and counts them in the header", async () => {
     const host = await mount({ delegations: crew(3), current: true });
     const button = host.querySelector("button");

@@ -412,6 +412,7 @@ export function ThreadTurnList({
                         hidePrompt={turn.id === hidePromptTurnId}
                         agentPromptAuthor={agentPromptAuthor}
                         returnFocusId={returnFocusId}
+                        holdEnd={scrollHold.holdEnd}
                         onRespondApproval={onRespondApproval}
                         opening={opening}
                       />

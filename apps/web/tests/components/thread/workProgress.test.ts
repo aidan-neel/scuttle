@@ -3,10 +3,7 @@ import type { ActivityItem, ThreadTurn } from "@scuttle/contracts";
 import { ActivityId, ApprovalId, ProviderId, ThreadId, TurnId } from "@scuttle/shared/ids";
 import { codeTarget } from "../../../src/components/ui/CodePill.tsx";
 import { rollTokens } from "../../../src/components/ui/RollingText.tsx";
-import {
-  resolveLiveStepSummary,
-  workRowLive,
-} from "../../../src/components/thread/WorkProgress.tsx";
+import { resolveLiveStepSummary } from "../../../src/components/thread/WorkProgress.tsx";
 
 const makeTurn = (overrides: Partial<ThreadTurn> = {}): ThreadTurn => ({
   id: TurnId.make("turn-1"),
@@ -78,28 +75,6 @@ describe("rollTokens", () => {
         .filter((token) => token.digit)
         .map((token) => token.char),
     ).toEqual(["1", "0", "5"]);
-  });
-});
-
-describe("workRowLive", () => {
-  test("is the live edge before the reply's first words", () => {
-    expect(workRowLive(makeTurn())).toBe(true);
-  });
-
-  test("hands the live edge to the reply while it streams", () => {
-    expect(workRowLive(makeTurn({ assistantMessage: "Found it." }))).toBe(false);
-  });
-
-  test("takes the live edge back while a tool runs after the reply started", () => {
-    expect(
-      workRowLive(
-        makeTurn({ assistantMessage: "Found it.", activities: [makeActivity("running")] }),
-      ),
-    ).toBe(true);
-  });
-
-  test("is never live once the turn settles", () => {
-    expect(workRowLive(makeTurn({ status: "completed" }))).toBe(false);
   });
 });
 

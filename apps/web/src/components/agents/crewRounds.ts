@@ -71,7 +71,8 @@ export const groupCrewRounds = (
 
 /**
  * How long the crew row keeps reading Waiting on after the Lead's own turn takes the live edge, so
- * a reply that starts within a second never flips the row over and back.
+ * a reply that starts within a second never flips the row over and back. Its clock does not wait:
+ * the Lead's work row is already running one.
  */
 export const LEAD_WORK_HOLD_MS = 1_200;
 

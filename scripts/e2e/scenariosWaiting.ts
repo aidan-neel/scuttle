@@ -189,7 +189,7 @@ const oneLineAcrossTurns: Scenario = {
     await waitForRunning(h, captain.primaryThreadId);
     const handed = await succeeds(
       page.waitFor(
-        `document.querySelector(${js(CREW_HEADER)})?.textContent.endsWith("working") && !document.querySelector(${js(`${LIVE_CREW_ROW} [data-crew-clock]`)})`,
+        `document.querySelector(${js(CREW_HEADER)})?.textContent.endsWith("working") && !document.querySelector(${js(CREW_HEADER)}).textContent.includes("Waiting on") && !document.querySelector(${js(`${LIVE_CREW_ROW} [data-crew-clock]`)})`,
         4_000,
       ),
     );

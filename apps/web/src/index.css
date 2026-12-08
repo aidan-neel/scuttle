@@ -95,6 +95,7 @@
   --animate-spinner: spinner 800ms linear infinite;
   --animate-check-pop: check-pop 260ms var(--ease-out-quint) both;
   --animate-stop-release: stop-release 240ms var(--ease-hover) both;
+  --animate-breathe: breathe 2.2s ease-in-out infinite;
 
   @keyframes check-pop {
     from {
@@ -110,6 +111,16 @@
   @keyframes stop-release {
     to {
       opacity: 0;
+    }
+  }
+
+  @keyframes breathe {
+    0%,
+    100% {
+      opacity: 0.35;
+    }
+    50% {
+      opacity: 0.85;
     }
   }
 
