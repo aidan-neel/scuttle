@@ -124,6 +124,7 @@ export function GithubSignIn({
       <FeedbackLine feedback={device.feedback} />
       <button
         type="button"
+        tabIndex={0}
         aria-expanded={tokenOpen}
         aria-controls={tokenId}
         onClick={() => setTokenOpen((open) => !open)}
