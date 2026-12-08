@@ -1,9 +1,6 @@
 import { describeApiError } from "@scuttle/client-runtime";
 import type { Agent, AgentIssue, UpdateIssueInput } from "@scuttle/contracts";
-import { useNavigate } from "@tanstack/react-router";
 import { type KeyboardEvent, useEffect, useRef, useState } from "react";
-import { agentComposerId } from "@/components/shell/AppShell.tsx";
-import { focusWhenMounted } from "@/lib/editorReturnFocus.ts";
 import { cn } from "@/lib/utils.ts";
 import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
 import type { ActivityFilter, ActivityLoad } from "./IssueActivityFeed.tsx";
@@ -19,6 +16,7 @@ import {
 } from "./IssuePropertyPickers.tsx";
 import { IssueRunButton } from "./IssueRunButton.tsx";
 import { IssueSheetTitle } from "./IssueSheetTitle.tsx";
+import { issueRunner, useRunIssue } from "./useRunIssue.ts";
 
 const CHIP_CLASS =
   "inline-flex h-7 shrink-0 cursor-pointer items-center gap-1.5 rounded-control px-2 text-label font-medium outline-none transition-colors duration-(--dur-hover) ease-hover hover:bg-(--wash) focus-visible:shadow-focus data-popup-open:bg-(--wash)";
@@ -44,8 +42,8 @@ export function IssueSheetBody({
   titleId,
   onSelectIssue,
 }: IssueSheetBodyProps) {
-  const navigate = useNavigate();
-  const { updateIssue, loadIssueActivities, assignIssue, loadAgentDetail } = useWorkspaceActions();
+  const runIssue = useRunIssue();
+  const { updateIssue, loadIssueActivities, loadAgentDetail } = useWorkspaceActions();
   const activities = useWorkspaceSelector((s) => s.issueActivities[issue.id]);
   const ownerWorkLoaded = useWorkspaceSelector((s) => s.agentWork[issue.agentId] !== undefined);
   const [tab, setTab] = useState<SheetTab>("conversation");
@@ -65,9 +63,7 @@ export function IssueSheetBody({
   const tabRefs = useRef(new Map<SheetTab, HTMLButtonElement>());
 
   const owner = agents.find((agent) => agent.id === issue.agentId);
-  const assignee = issue.assignee;
-  const runner =
-    assignee.kind === "agent" ? agents.find((agent) => agent.id === assignee.agentId) : owner;
+  const runner = issueRunner(issue, agents);
   const activityLoad =
     load.issueId === issue.id && load.attempt === attempt ? load.status : "loading";
   const visibleError = error?.issueId === issue.id ? error.text : null;
@@ -117,9 +113,7 @@ export function IssueSheetBody({
     setRunning(true);
     setError(null);
     try {
-      await assignIssue(issue.agentId, issue.id, { mode: "agent", agentId: runner.id });
-      await navigate({ to: "/bots/$agentId", params: { agentId: runner.id } });
-      focusWhenMounted(agentComposerId(runner.id));
+      await runIssue(issue, runner);
     } catch (err) {
       fail(err, `${runner.name} could not start this issue.`);
     } finally {
@@ -174,7 +168,7 @@ export function IssueSheetBody({
               onChange={(labels) => void patch({ labels })}
             />
           </div>
-          {issue.assignedThreadId === undefined && runner !== undefined && (
+          {runner !== undefined && (
             <IssueRunButton
               botName={runner.name}
               running={running}

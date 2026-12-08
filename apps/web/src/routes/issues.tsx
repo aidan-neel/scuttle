@@ -12,6 +12,7 @@ import { AnimatePresence, motion } from "motion/react";
 import { type ReactNode, useRef, useState } from "react";
 import { botAvatarFor } from "@scuttle/shared/botAvatar";
 import { CreateIssueDialog } from "@/components/issues/CreateIssueDialog.tsx";
+import { IssueCardMenuProvider } from "@/components/issues/IssueCardMenuProvider.tsx";
 import { IssueColumn } from "@/components/issues/IssueColumn.tsx";
 import { IssueSearchField } from "@/components/issues/IssueSearchField.tsx";
 import { IssueSheet } from "@/components/issues/IssueSheet.tsx";
@@ -346,27 +347,31 @@ function IssuesPage() {
         </div>
 
         <div className="relative flex min-h-0 flex-1 overflow-hidden">
-          <div data-issue-board="" className="flex min-h-0 flex-1 overflow-x-auto px-2 py-2.5">
-            {visibleColumns.map((state) => (
-              <IssueColumn
-                key={state}
-                state={state}
-                items={grouped[state]}
-                loading={workspaceLoading && issues.length === 0}
-                agentMap={agentMap}
-                selectedIssueId={selectedIssue?.state === state ? selectedIssue.id : null}
-                draggingIssueId={draggingIssue?.state === state ? draggingIssue.id : null}
-                isDropTarget={dragOverState === state}
-                onDragOver={handleDragOverColumn}
-                onDragLeave={handleDragLeaveColumn}
-                onDragEnd={handleDragEnd}
-                onDrop={handleDropOnColumn}
-                onCreateInColumn={openCreateInColumn}
-                onSelectIssue={selectIssue}
-                onDragStart={handleDragStart}
-              />
-            ))}
-          </div>
+          <IssueCardMenuProvider
+            onDeleted={(deleted) => deleted.id === selectedIssue?.id && selectIssue(null)}
+          >
+            <div data-issue-board="" className="flex min-h-0 flex-1 overflow-x-auto px-2 py-2.5">
+              {visibleColumns.map((state) => (
+                <IssueColumn
+                  key={state}
+                  state={state}
+                  items={grouped[state]}
+                  loading={workspaceLoading && issues.length === 0}
+                  agentMap={agentMap}
+                  selectedIssueId={selectedIssue?.state === state ? selectedIssue.id : null}
+                  draggingIssueId={draggingIssue?.state === state ? draggingIssue.id : null}
+                  isDropTarget={dragOverState === state}
+                  onDragOver={handleDragOverColumn}
+                  onDragLeave={handleDragLeaveColumn}
+                  onDragEnd={handleDragEnd}
+                  onDrop={handleDropOnColumn}
+                  onCreateInColumn={openCreateInColumn}
+                  onSelectIssue={selectIssue}
+                  onDragStart={handleDragStart}
+                />
+              ))}
+            </div>
+          </IssueCardMenuProvider>
         </div>
       </div>
 
