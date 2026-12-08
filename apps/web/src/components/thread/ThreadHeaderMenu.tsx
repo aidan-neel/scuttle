@@ -7,6 +7,7 @@ import {
 import type { Thread } from "@scuttle/contracts";
 import { useState } from "react";
 import { ThreadWorkersModal } from "@/components/agents/AgentWorkersModal.tsx";
+import { DevServersPopover } from "@/components/devServers/DevServersPopover.tsx";
 import { useThreadWorkers } from "@/components/agents/agentWorkers.ts";
 import { EnvironmentBadge } from "@/components/environment/EnvironmentBadge.tsx";
 import { MoveEnvironmentDialog } from "@/components/environment/MoveEnvironmentDialog.tsx";
@@ -24,6 +25,7 @@ export function ThreadHeaderMenu({ thread }: { readonly thread: Thread }) {
   return (
     <>
       <EnvironmentBadge environment={thread.environment} />
+      <DevServersPopover projectId={thread.projectId} threadId={thread.id} cwd={thread.cwd} />
       <Menu.Root>
         <Tooltip content="Thread options">
           <Menu.Trigger

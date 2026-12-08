@@ -18,6 +18,7 @@ import type { CloudSyncService } from "./cloud/CloudSyncService.ts";
 import { handleGithubIssueApiRequest } from "./githubIssueRoutes.ts";
 import { handleDesignApiRequest } from "./designRoutes.ts";
 import { handleDeviceApiRequest } from "./deviceRoutes.ts";
+import { handleDevServerApiRequest } from "./devServerRoutes.ts";
 import { handleEnvironmentApiRequest } from "./environmentRoutes.ts";
 import { handleExternalMcpAndSearchRequest } from "./externalMcpRoutes.ts";
 import { handleGitApiRequest } from "./gitRoutes.ts";
@@ -40,6 +41,8 @@ import * as AgentService from "./services/AgentService.ts";
 import * as AttachmentService from "./services/AttachmentService.ts";
 import type * as DesignCanvasService from "./services/DesignCanvasService.ts";
 import type { DeviceService } from "./services/device/DeviceService.ts";
+import type { DevServerService } from "./services/devServers/DevServerService.ts";
+import type { TunnelService } from "./services/devServers/TunnelService.ts";
 import type * as ExternalMcpService from "./services/ExternalMcpService.ts";
 import type * as GitForgeService from "./services/GitForgeService.ts";
 import type * as Sqlite from "./persistence/Sqlite.ts";
@@ -81,6 +84,7 @@ type ApiServices =
   | CloudSyncService
   | DesignCanvasService.DesignCanvasService
   | DeviceService
+  | DevServerService
   | ExternalMcpService.ExternalMcpService
   | GitForgeService.GitForgeService
   | GithubIssueSyncService.GithubIssueSyncService
@@ -100,6 +104,7 @@ type ApiServices =
   | ThreadService.ThreadService
   | ThreadTriage.ThreadTriage
   | ThreadWorktreeService.ThreadWorktreeService
+  | TunnelService
   | UpdateService.UpdateService
   | UsageService.UsageService
   | UsageLimitService.UsageLimitService
@@ -126,6 +131,7 @@ const API_ROUTE_MODULES = [
   handleSpeechApiRequest,
   handleThreadApiRequest,
   handleDeviceApiRequest,
+  handleDevServerApiRequest,
 ] as const;
 
 const attachmentResponders = makeResponders((err) =>

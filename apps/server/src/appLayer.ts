@@ -18,6 +18,8 @@ import * as SecretRequestService from "./services/secrets/SecretRequestService.t
 import * as CheckpointService from "./services/CheckpointService.ts";
 import * as DesignCanvasService from "./services/DesignCanvasService.ts";
 import * as DeviceService from "./services/device/DeviceService.ts";
+import * as DevServerService from "./services/devServers/DevServerService.ts";
+import * as TunnelService from "./services/devServers/TunnelService.ts";
 import * as EventBus from "./services/EventBus.ts";
 import * as ExternalMcpService from "./services/ExternalMcpService.ts";
 import * as GitForgeService from "./services/GitForgeService.ts";
@@ -248,6 +250,13 @@ export const makeAppLayer = (
     Layer.provide(sqliteLayer),
     Layer.provide(eventBusLayer),
   );
+  const devServerLayer = DevServerService.layer().pipe(Layer.provide(eventBusLayer));
+  const tunnelLayer = TunnelService.layer.pipe(
+    Layer.provide(eventBusLayer),
+    Layer.provide(devServerLayer),
+    Layer.provide(cloudSyncLayer),
+    Layer.provide(deviceLayer),
+  );
   const speechModelStoreLayer = SpeechModelStore.layer.pipe(Layer.provide(configLayer));
   const speechLayer = SpeechService.layer.pipe(
     Layer.provide(sqliteLayer),
@@ -293,5 +302,7 @@ export const makeAppLayer = (
     speechModelStoreLayer,
     speechLayer,
     deviceLayer,
+    devServerLayer,
+    tunnelLayer,
   );
 };
