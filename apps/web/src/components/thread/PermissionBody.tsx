@@ -25,7 +25,7 @@ const BUTTON_VARIANT = { approve: "primary", broader: "secondary", deny: "destru
 const KEY_GLYPH = { Enter: "↵", Escape: "Esc" } as const;
 
 /** Elements that answer Enter themselves, so the card leaves it to them. */
-const ANSWERS_ENTER = "button, a[href], input, select, textarea, [contenteditable]";
+const ANSWERS_ENTER = "button, a, input, select, textarea, [contenteditable]";
 
 const KEYCAP =
   "rounded-chip px-1 font-mono text-[0.6875rem] leading-4 text-fg-muted shadow-[inset_0_0_0_1px_var(--color-edge-strong)]";

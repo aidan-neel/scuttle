@@ -149,6 +149,18 @@ describe("permission card keys", () => {
     expect(answers).toEqual([]);
   });
 
+  test("Enter on a link whose href the desktop shell hid is left to that link", async () => {
+    const { card, answers } = await mount();
+    const link = document.createElement("a");
+    link.dataset.scuttleHref = "https://example.com";
+    link.tabIndex = 0;
+    card.append(link);
+
+    await pressOn(link, "Enter");
+
+    expect(answers).toEqual([]);
+  });
+
   test("a chord or a key the card doesn't own passes through to the page", async () => {
     const { card, answers } = await mount();
     const passed: Array<string> = [];

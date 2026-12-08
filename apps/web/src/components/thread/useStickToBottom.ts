@@ -85,7 +85,7 @@ const consumesKey = (target: EventTarget | null, key: string) =>
   target instanceof HTMLElement &&
   (target.isContentEditable ||
     target.matches("input, textarea, select") ||
-    (key === " " && target.matches("button, a[href], summary, [role=button]")));
+    (key === " " && target.matches("button, a, summary, [role=button]")));
 
 /**
  * The last row and its top in content coordinates. It moves up only when content above it shrinks,
