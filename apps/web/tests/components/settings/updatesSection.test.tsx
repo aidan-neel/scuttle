@@ -98,8 +98,14 @@ afterAll(async () => {
   await GlobalRegistrator.unregister();
 });
 
-const renderSection = async (desktop: boolean) => {
-  if (desktop) Reflect.set(window, "scuttleDesktop", bridge);
+const trackBridge: DesktopBridge = {
+  ...bridge,
+  setUpdateTrack: (track) =>
+    respond(`track:${track}`, desktopState({ status: "up-to-date", channel: track })),
+};
+
+const renderSection = async (desktop: boolean, host: DesktopBridge = bridge) => {
+  if (desktop) Reflect.set(window, "scuttleDesktop", host);
   emit(hostState);
   const container = document.createElement("div");
   document.body.append(container);
@@ -109,6 +115,10 @@ const renderSection = async (desktop: boolean) => {
 
   return {
     container,
+    radio: (label: string) =>
+      [...container.querySelectorAll<HTMLElement>('[role="radio"]')].find(
+        (el) => el.textContent === label,
+      ),
     button: (label: string) =>
       [...container.querySelectorAll("button")].find((el) => el.textContent?.includes(label)),
     unmount: async () => {
@@ -151,6 +161,71 @@ describe("UpdatesSection", () => {
       await act(async () => update?.click());
       await act(async () => Bun.sleep(0));
       expect(calls).toEqual(["check", "download", "apply"]);
+    } finally {
+      await view.unmount();
+    }
+  });
+
+  test("update in-app without a download link when the host cannot auto-update", async () => {
+    hostState = desktopState({ status: "idle" });
+    onCheck = () =>
+      respond(
+        "check",
+        desktopState({
+          status: "available",
+          latestVersion: "0.4.2",
+          canAutoUpdate: false,
+          releaseUrl: "https://github.com/aidan-neel/scuttle/releases/tag/v0.4.2",
+        }),
+      );
+    const view = await renderSection(true);
+    try {
+      expect(view.container.textContent).not.toContain("Download v0.4.2");
+      await act(async () => view.button("Update to v0.4.2")?.click());
+      await act(async () => Bun.sleep(0));
+      expect(calls).toEqual(["check", "download", "apply"]);
+    } finally {
+      await view.unmount();
+    }
+  });
+
+  test("switch the release track in-app and badge the beta build", async () => {
+    hostState = desktopState({ status: "up-to-date" });
+    const view = await renderSection(true, trackBridge);
+    try {
+      expect(view.container.textContent).toContain("Release track");
+      expect(view.radio("Stable")?.getAttribute("aria-checked")).toBe("true");
+      expect(view.container.textContent).not.toContain("v0.4.1beta");
+
+      await act(async () => view.radio("Beta")?.click());
+      await act(async () => Bun.sleep(0));
+
+      expect(calls).toEqual(["track:beta"]);
+      expect(view.radio("Beta")?.getAttribute("aria-checked")).toBe("true");
+      expect(view.container.textContent).toContain("v0.4.1beta");
+    } finally {
+      await view.unmount();
+    }
+  });
+
+  test("lock the release track while an update downloads", async () => {
+    hostState = desktopState({ status: "downloading", latestVersion: "0.4.2", progress: 42 });
+    const view = await renderSection(true, trackBridge);
+    try {
+      await act(async () => view.radio("Beta")?.click());
+
+      expect(view.radio("Beta")?.hasAttribute("data-disabled")).toBe(true);
+      expect(calls).toEqual([]);
+    } finally {
+      await view.unmount();
+    }
+  });
+
+  test("hide the release track when the host cannot switch it", async () => {
+    hostState = desktopState({ status: "up-to-date" });
+    const view = await renderSection(true);
+    try {
+      expect(view.container.textContent).not.toContain("Release track");
     } finally {
       await view.unmount();
     }

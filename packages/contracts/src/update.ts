@@ -14,6 +14,9 @@ const DesktopUpdateStatus = Schema.Literals([
   "error",
 ]);
 
+export const DesktopUpdateTrack = Schema.Literals(["stable", "beta"]);
+export type DesktopUpdateTrack = typeof DesktopUpdateTrack.Type;
+
 export const DesktopUpdateState = Schema.Struct({
   status: DesktopUpdateStatus,
   currentVersion: Schema.String,
@@ -42,7 +45,7 @@ const AppUpdateStatusKind = Schema.Literals([
 ]);
 
 const AppUpdateSource = Schema.Literals([
-  "electrobun",
+  "tauri",
   "github-release",
   "git-checkout",
   "web-reload",

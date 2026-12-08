@@ -3,12 +3,46 @@ import {
   Download as DownloadIcon,
   Refresh as RefreshIcon,
 } from "@mynaui/icons-react";
+import type { DesktopUpdateTrack } from "@scuttle/contracts";
 import { openExternalUrl } from "@/components/git/gitApi.ts";
 import { Button } from "@/components/ui/Button.tsx";
 import { DotSpinner } from "@/components/ui/DotSpinner.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
+import { type SegmentOption, SegmentedControl } from "@/components/ui/SegmentedControl.tsx";
 import type { ScuttleUpdateView } from "@/lib/appUpdate.ts";
+import { SettingsRow } from "./primitives.tsx";
 import { UpdateStatusBadge } from "./ProviderUpdatesGroup.tsx";
+
+const TRACK_OPTIONS: ReadonlyArray<SegmentOption<DesktopUpdateTrack>> = [
+  { value: "stable", label: "Stable" },
+  { value: "beta", label: "Beta" },
+];
+
+export function ReleaseTrackRow({
+  track,
+  disabled,
+  onTrackChange,
+}: {
+  readonly track: DesktopUpdateTrack;
+  readonly disabled: boolean;
+  readonly onTrackChange: (track: DesktopUpdateTrack) => void;
+}) {
+  return (
+    <SettingsRow
+      title="Release track"
+      description="Switch between stable releases and early beta builds. Updates install in-app."
+      control={
+        <SegmentedControl
+          label="Release track"
+          value={track}
+          options={TRACK_OPTIONS}
+          disabled={disabled}
+          onValueChange={onTrackChange}
+        />
+      }
+    />
+  );
+}
 
 export function UpdateRowTitle({
   name,
