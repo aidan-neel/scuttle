@@ -46,7 +46,7 @@ asset_pattern() {
   case "$1" in
     darwin) echo '(mac|darwin|osx)[^/]*\.(dmg|zip)$' ;;
     linux) echo 'linux[^/]*\.(AppImage|tar\.gz)$' ;;
-    wsl) echo '(setup|win)[^/]*\.exe$' ;;
+    wsl) echo '/win-x64-Scuttle-Setup\.zip$' ;;
   esac
 }
 

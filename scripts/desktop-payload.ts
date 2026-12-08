@@ -18,7 +18,7 @@ export const withPrivateTempDir = async <T>(
   try {
     return await use(dir);
   } finally {
-    NodeFS.rmSync(dir, { recursive: true, force: true });
+    NodeFS.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 250 });
   }
 };
 

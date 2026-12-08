@@ -1,8 +1,9 @@
 name: Release CLI
 
-# Compiles the standalone scuttle CLI for macOS and Linux (arm64 and x64) with `bun build
-# --compile` and uploads the binaries and SHA256SUMS to an existing GitHub Release. The
-# installer at scripts/install.sh downloads them from releases/latest.
+# Compiles the standalone scuttle CLI for macOS and Linux (arm64 and x64) and Windows (x64)
+# with `bun build --compile` and uploads the binaries and SHA256SUMS to an existing GitHub
+# Release. The installer at scripts/install.sh downloads the macOS and Linux ones from
+# releases/latest.
 on:
   workflow_call:
     inputs:

@@ -1,0 +1,194 @@
+name: Release Windows
+
+# Builds the Windows x64 app and uploads its installer (a zip holding Setup.exe and its
+# payload), with the Electrobun update feed, to an existing GitHub Release. Channels follow
+# Release macOS: stable releases build stable, prereleases build canary. Runs when a release is
+# published, when Cut Release calls it for a draft, or by hand to rebuild a release. Pull
+# requests that touch the release or desktop build compile and verify the stable app, keep it as a
+# workflow artifact, and never upload to a release.
+on:
+  release:
+    types:
+      - published
+  pull_request:
+    paths:
+      - .bun-version
+      - .github/workflows/cut-release.yml
+      - .github/workflows/release-cli.yml
+      - .github/workflows/release-windows.yml
+      - bun.lock
+      - apps/cli/scripts/**
+      - apps/desktop/**
+      - apps/site/public/install.ps1
+      - scripts/compile-desktop*.ts
+      - scripts/desktop-*.ts
+      - scripts/e2e/desktopBundle.ts
+  workflow_call:
+    inputs:
+      tag:
+        description: Release tag, like v1.2.3
+        required: true
+        type: string
+      ref:
+        description: Commit to build. Defaults to the tag.
+        required: false
+        type: string
+        default: ""
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag to rebuild, like v1.2.3
+        required: true
+        type: string
+      ref:
+        description: Commit to build. Defaults to the tag; set it for a draft release, which has no tag yet.
+        required: false
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-windows-${{ inputs.tag || github.event.release.tag_name || github.event.pull_request.number }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  resolve:
+    name: Check release
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # Draft releases are visible only with write access.
+    permissions:
+      contents: write
+    outputs:
+      tag: ${{ steps.verify.outputs.tag }}
+      ref: ${{ steps.release.outputs.ref }}
+      prerelease: ${{ steps.verify.outputs.prerelease }}
+    steps:
+      - name: Find the release
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ inputs.tag || github.event.release.tag_name }}
+          REF: ${{ inputs.ref }}
+        run: |
+          if ! prerelease="$(gh release view "${TAG}" --json isPrerelease --jq .isPrerelease)"; then
+            echo "::error::No GitHub Release named ${TAG}. Create it first, or run the Cut Release workflow."
+            exit 1
+          fi
+          echo "prerelease=${prerelease}" >> "$GITHUB_OUTPUT"
+          echo "ref=${REF:-refs/tags/${TAG}}" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ steps.release.outputs.ref }}
+          persist-credentials: false
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: .bun-version
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Check versions match the tag
+        id: verify
+        env:
+          TAG: ${{ inputs.tag || github.event.release.tag_name }}
+          PRERELEASE: ${{ steps.release.outputs.prerelease }}
+        run: bun scripts/release.ts verify --tag "${TAG}" --prerelease "${PRERELEASE}" >> "$GITHUB_OUTPUT"
+
+  build:
+    name: Build Windows x64
+    needs: resolve
+    if: ${{ !cancelled() && (needs.resolve.result == 'success' || github.event_name == 'pull_request') }}
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      # The app ships the checked-out agent skills, whose shell scripts break with CRLF.
+      - name: Keep LF line endings
+        run: git config --global core.autocrlf false
+
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.resolve.outputs.ref }}
+          persist-credentials: false
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: .bun-version
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Build app and installer
+        shell: bash
+        env:
+          CHANNEL: ${{ needs.resolve.outputs.prerelease == 'true' && 'canary' || 'stable' }}
+        run: bun run build:desktop -- "--env=${CHANNEL}" --installer
+
+      # Unpacks the installer and checks the app, the update feed checksum, and a boot of the
+      # bundled server, before anything reaches the release.
+      - name: Verify installer
+        run: bun scripts/desktop-verify-windows.ts
+
+      - name: Parse the PowerShell installer
+        if: github.event_name == 'pull_request'
+        shell: powershell
+        run: |
+          $errors = $null
+          [System.Management.Automation.Language.Parser]::ParseFile("$PWD\apps\site\public\install.ps1", [ref]$null, [ref]$errors) | Out-Null
+          if ($errors) { $errors | Out-String | Write-Error; exit 1 }
+
+      # Release CLI cross-compiles this binary on Linux; this proves the CLI runs on Windows.
+      - name: Smoke test the Windows CLI
+        if: github.event_name == 'pull_request'
+        shell: bash
+        run: |
+          bun run --cwd apps/cli build
+          ./apps/cli/dist/scuttle.exe --version
+          ./apps/cli/dist/scuttle.exe --help
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release-windows-x64
+          path: apps/desktop/artifacts/*
+          if-no-files-found: error
+          retention-days: 7
+
+  upload:
+    name: Upload to release
+    needs: [resolve, build]
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: release-windows-x64
+          path: release-artifacts
+
+      - name: Upload assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.resolve.outputs.tag }}
+          PRERELEASE: ${{ needs.resolve.outputs.prerelease }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          ls -l release-artifacts
+          gh release upload "${TAG}" release-artifacts/* --clobber
+          # A release published by hand becomes latest only once every platform's update feed
+          # exists, so the last platform to upload marks it. Cut Release publishes its own
+          # draft, and a manual rebuild leaves latest alone.
+          if [ "${EVENT}" = "release" ] && [ "${PRERELEASE}" = "false" ]; then
+            assets="$(gh release view "${TAG}" --json assets --jq '.assets[].name')"
+            if grep -qx stable-macos-arm64-update.json <<< "${assets}"; then
+              gh release edit "${TAG}" --latest
+            fi
+          fi
