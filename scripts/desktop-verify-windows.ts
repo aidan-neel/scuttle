@@ -31,7 +31,7 @@ const isWindowsExecutable = (path: string): boolean =>
 const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
 const installAndCheck = async (setup: string, workDir: string) => {
-  const installDir = NodePath.join(workDir, "Scuttle");
+  const installDir = NodePath.join(workDir, "Scuttle Verify");
   try {
     await installNsisSilently(setup, installDir);
   } catch (error) {

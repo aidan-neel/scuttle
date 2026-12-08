@@ -1,6 +1,6 @@
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
-import { capture, toWindowsPath } from "./desktop-wsl.ts";
+import { capture, psQuote, runPowerShell, toWindowsPath } from "./desktop-wsl.ts";
 
 const runChecked = async (argv: readonly string[], cwd?: string): Promise<string> => {
   const result = await capture(argv, cwd);
@@ -13,19 +13,41 @@ const runChecked = async (argv: readonly string[], cwd?: string): Promise<string
   return result.stdout;
 };
 
-// NSIS reads /D= only as the last argument, unquoted, and only as a Windows path.
+// NSIS reads /D= and _?= only as the last argument and only unquoted, even with spaces in the path.
 export const nsisInstallArgs = (installDirWin: string | undefined): readonly string[] =>
   installDirWin === undefined ? ["/S"] : ["/S", `/D=${installDirWin}`];
+
+// Without _?= the NSIS uninstaller copies itself to %TEMP% and returns before it finishes.
+export const nsisUninstallArgs = (waitInDirWin: string | undefined): readonly string[] =>
+  waitInDirWin === undefined ? ["/S"] : ["/S", `_?=${waitInDirWin}`];
+
+// Bun and WSL interop quote any argument with a space, so Start-Process gets one verbatim string.
+// Reading Handle before the wait keeps ExitCode available in Windows PowerShell.
+export const nsisLaunchScript = (exeWinPath: string, args: readonly string[]): string => `
+$ErrorActionPreference = 'Stop'
+$process = Start-Process -FilePath ${psQuote(exeWinPath)} -ArgumentList ${psQuote(args.join(" "))} -PassThru
+$null = $process.Handle
+$process.WaitForExit()
+exit $process.ExitCode
+`;
+
+const runNsis = async (exe: string, args: readonly string[]): Promise<void> => {
+  const script = nsisLaunchScript(await toWindowsPath(exe), args);
+  try {
+    await runPowerShell(script);
+  } catch (error) {
+    throw new Error(`${NodePath.basename(exe)} ${args.join(" ")} failed.`, { cause: error });
+  }
+};
 
 export const installNsisSilently = async (
   setupExe: string,
   installDir: string | undefined,
 ): Promise<void> => {
   const installDirWin = installDir === undefined ? undefined : await toWindowsPath(installDir);
-  await runChecked([setupExe, ...nsisInstallArgs(installDirWin)]);
+  await runNsis(setupExe, nsisInstallArgs(installDirWin));
 };
 
-// Without _?= the NSIS uninstaller copies itself to %TEMP% and returns before it finishes.
 export const uninstallNsisSilently = async (
   installDir: string,
   options: { readonly wait: boolean },
@@ -33,8 +55,8 @@ export const uninstallNsisSilently = async (
   const uninstaller = NodePath.join(installDir, "uninstall.exe");
   if (!NodeFS.existsSync(uninstaller)) return false;
 
-  const waitArgs = options.wait ? [`_?=${await toWindowsPath(installDir)}`] : [];
-  await runChecked([uninstaller, "/S", ...waitArgs]);
+  const waitInDirWin = options.wait ? await toWindowsPath(installDir) : undefined;
+  await runNsis(uninstaller, nsisUninstallArgs(waitInDirWin));
   return true;
 };
 

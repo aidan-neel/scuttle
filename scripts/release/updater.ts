@@ -2,49 +2,70 @@ import { parseReleaseTag } from "./version.ts";
 
 export const DEFAULT_REPO = "aidan-neel/scuttle";
 
+// The updater looks up `<os>-<arch>-<installer>` before `<os>-<arch>`, so a .deb install needs its
+// own target or it downloads the AppImage and rejects it.
 export const UPDATER_ASSETS = {
-  "windows-x86_64": /^Scuttle_.+_x64-setup\.exe$/,
-  "darwin-aarch64": /^Scuttle\.app\.tar\.gz$/,
-  "linux-x86_64": /^Scuttle_.+_amd64\.AppImage$/,
+  "windows-x86_64": [{ targets: ["windows-x86_64"], pattern: /^Scuttle_.+_x64-setup\.exe$/ }],
+  "darwin-aarch64": [{ targets: ["darwin-aarch64"], pattern: /^Scuttle\.app\.tar\.gz$/ }],
+  "linux-x86_64": [
+    {
+      targets: ["linux-x86_64", "linux-x86_64-appimage"],
+      pattern: /^Scuttle_.+_amd64\.AppImage$/,
+    },
+    { targets: ["linux-x86_64-deb"], pattern: /^Scuttle_.+_amd64\.deb$/ },
+  ],
 } as const;
 
 export type UpdaterPlatform = keyof typeof UPDATER_ASSETS;
+export type UpdaterTarget = (typeof UPDATER_ASSETS)[UpdaterPlatform][number]["targets"][number];
 
 export const UPDATER_PLATFORMS = Object.keys(UPDATER_ASSETS) as readonly UpdaterPlatform[];
+
+const targetsOf = (platform: UpdaterPlatform): readonly UpdaterTarget[] =>
+  UPDATER_ASSETS[platform].flatMap((asset): readonly UpdaterTarget[] => asset.targets);
+
+const UPDATER_TARGETS = UPDATER_PLATFORMS.flatMap(targetsOf);
 
 export interface UpdaterEntry {
   readonly signature: string;
   readonly url: string;
 }
 
-export interface UpdaterFragment extends UpdaterEntry {
+export type UpdaterEntries = Readonly<Partial<Record<UpdaterTarget, UpdaterEntry>>>;
+
+export interface UpdaterFragment {
   readonly platform: UpdaterPlatform;
+  readonly targets: UpdaterEntries;
 }
 
 export interface UpdaterManifest {
   readonly version: string;
   readonly notes: string;
   readonly pub_date: string;
-  readonly platforms: Readonly<Partial<Record<UpdaterPlatform, UpdaterEntry>>>;
+  readonly platforms: UpdaterEntries;
 }
 
 export const isUpdaterPlatform = (value: string): value is UpdaterPlatform =>
   UPDATER_PLATFORMS.some((platform) => platform === value);
+
+const isUpdaterTarget = (value: string): value is UpdaterTarget =>
+  UPDATER_TARGETS.some((target) => target === value);
 
 export const fragmentFileName = (platform: UpdaterPlatform): string => `updater-${platform}.json`;
 
 export const releaseAssetUrl = (repo: string, tag: string, asset: string): string =>
   `https://github.com/${repo}/releases/download/${tag}/${encodeURIComponent(asset)}`;
 
-export const buildUpdaterFragment = (options: {
-  readonly platform: UpdaterPlatform;
-  readonly assets: readonly string[];
-  readonly readSignature: (asset: string) => string | null;
-  readonly repo: string;
-  readonly tag: string;
-}): UpdaterFragment => {
-  parseReleaseTag(options.tag);
-  const pattern = UPDATER_ASSETS[options.platform];
+const signedEntry = (
+  pattern: RegExp,
+  options: {
+    readonly platform: UpdaterPlatform;
+    readonly assets: readonly string[];
+    readonly readSignature: (asset: string) => string | null;
+    readonly repo: string;
+    readonly tag: string;
+  },
+): UpdaterEntry => {
   const matches = options.assets.filter((name) => pattern.test(name));
   if (matches.length !== 1) {
     throw new Error(
@@ -58,11 +79,18 @@ export const buildUpdaterFragment = (options: {
       `${asset}.sig is missing or empty. Build with --updater-artifacts and TAURI_SIGNING_PRIVATE_KEY.`,
     );
   }
-  return {
-    platform: options.platform,
-    signature,
-    url: releaseAssetUrl(options.repo, options.tag, asset),
-  };
+  return { signature, url: releaseAssetUrl(options.repo, options.tag, asset) };
+};
+
+export const buildUpdaterFragment = (
+  options: Parameters<typeof signedEntry>[1],
+): UpdaterFragment => {
+  parseReleaseTag(options.tag);
+  const targets = UPDATER_ASSETS[options.platform].flatMap(({ targets: names, pattern }) => {
+    const entry = signedEntry(pattern, options);
+    return names.map((name) => [name, entry] as const);
+  });
+  return { platform: options.platform, targets: Object.fromEntries(targets) };
 };
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -80,11 +108,25 @@ const parseEntry = (value: unknown, where: string): UpdaterEntry => {
   return { signature, url };
 };
 
+const parseEntries = (raw: Record<string, unknown>, where: string): UpdaterEntries =>
+  Object.fromEntries(
+    Object.entries(raw).map(([target, entry]) => {
+      if (!isUpdaterTarget(target)) throw new Error(`${where} names unknown ${target}.`);
+      return [target, parseEntry(entry, `${where}.${target}`)];
+    }),
+  );
+
 export const parseUpdaterFragment = (raw: unknown): UpdaterFragment => {
   if (!isRecord(raw) || typeof raw.platform !== "string" || !isUpdaterPlatform(raw.platform)) {
     throw new Error(`An updater fragment needs a platform of ${UPDATER_PLATFORMS.join(", ")}.`);
   }
-  return { platform: raw.platform, ...parseEntry(raw, `fragment ${raw.platform}`) };
+  const where = `fragment ${raw.platform}`;
+  if (!isRecord(raw.targets)) throw new Error(`${where}.targets must be an object.`);
+
+  const targets = parseEntries(raw.targets, `${where}.targets`);
+  const missing = targetsOf(raw.platform).filter((target) => targets[target] === undefined);
+  if (missing.length > 0) throw new Error(`${where} is missing ${missing.join(", ")}.`);
+  return { platform: raw.platform, targets };
 };
 
 export const parseUpdaterManifest = (raw: unknown): UpdaterManifest => {
@@ -95,11 +137,7 @@ export const parseUpdaterManifest = (raw: unknown): UpdaterManifest => {
   if (typeof version !== "string" || typeof notes !== "string" || typeof pubDate !== "string") {
     throw new Error("latest.json needs string version, notes, and pub_date fields.");
   }
-  const platforms: Partial<Record<UpdaterPlatform, UpdaterEntry>> = {};
-  for (const [platform, entry] of Object.entries(raw.platforms)) {
-    if (!isUpdaterPlatform(platform)) throw new Error(`latest.json names unknown ${platform}.`);
-    platforms[platform] = parseEntry(entry, `platforms.${platform}`);
-  }
+  const platforms = parseEntries(raw.platforms, "latest.json platforms");
   return { version, notes, pub_date: pubDate, platforms };
 };
 
@@ -112,10 +150,11 @@ export const mergeUpdaterManifest = (options: {
 }): UpdaterManifest => {
   const version = parseReleaseTag(options.tag);
   const kept = options.base?.version === version ? options.base.platforms : {};
-  const platforms: Partial<Record<UpdaterPlatform, UpdaterEntry>> = { ...kept };
-  for (const { platform, signature, url } of options.fragments) {
-    platforms[platform] = { signature, url };
-  }
+  const platforms: UpdaterEntries = Object.assign(
+    {},
+    kept,
+    ...options.fragments.map((fragment) => fragment.targets),
+  );
 
   const foreign = Object.entries(platforms).filter(
     ([, entry]) => !entry.url.includes(`/releases/download/${options.tag}/`),
@@ -125,7 +164,7 @@ export const mergeUpdaterManifest = (options: {
       `These platforms point outside ${options.tag}: ${foreign.map(([name]) => name).join(", ")}.`,
     );
   }
-  const missing = UPDATER_PLATFORMS.filter((platform) => platforms[platform] === undefined);
+  const missing = UPDATER_TARGETS.filter((target) => platforms[target] === undefined);
   if (options.requireAll && missing.length > 0) {
     throw new Error(`latest.json for ${options.tag} is missing ${missing.join(", ")}.`);
   }
@@ -135,9 +174,9 @@ export const mergeUpdaterManifest = (options: {
     notes: `Scuttle v${version}`,
     pub_date: options.pubDate.toISOString(),
     platforms: Object.fromEntries(
-      UPDATER_PLATFORMS.flatMap((platform) => {
-        const entry = platforms[platform];
-        return entry === undefined ? [] : [[platform, entry]];
+      UPDATER_TARGETS.flatMap((target) => {
+        const entry = platforms[target];
+        return entry === undefined ? [] : [[target, entry]];
       }),
     ),
   };

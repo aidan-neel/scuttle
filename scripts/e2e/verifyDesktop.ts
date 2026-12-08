@@ -45,7 +45,7 @@ const unpackBuild = async (build: TauriBuild, meta: DesktopChannelMeta, workDir:
   if (build.platform === "linux") {
     return extractAppImage(findBuildArtifact(build, /\.AppImage$/), workDir);
   }
-  const installDir = NodePath.join(workDir, "installed");
+  const installDir = NodePath.join(workDir, "Scuttle Verify");
   await installNsisSilently(findBuildArtifact(build, /-setup\.exe$/), installDir);
   return installDir;
 };

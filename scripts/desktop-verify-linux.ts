@@ -21,7 +21,7 @@ the bundled server with the bundled Bun. Runs only on Linux and needs dpkg-deb.
 
 Options:
   --artifacts <dir>     Directory with the .AppImage and .deb (default: apps/desktop/artifacts)
-  --require-signature   Require the updater signature (.AppImage.sig)
+  --require-signature   Require the updater signatures (.AppImage.sig and .deb.sig)
   --help                Show this help
 `;
 
@@ -80,6 +80,7 @@ const verifyPackages = (artifactsDir: string, requireSignature: boolean) =>
     return [
       checkSignatureFile(appImage, requireSignature),
       ...(await checkAppImage(appImage, workDir)),
+      checkSignatureFile(deb, requireSignature),
       ...(await checkDeb(deb, workDir)),
     ];
   });
