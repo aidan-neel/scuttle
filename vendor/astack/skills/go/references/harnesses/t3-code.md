@@ -17,6 +17,8 @@ Pick the tool by who the child is.
 
 So a `design` size on another provider, a `go-worker` in its own worktree, and every background child go through `delegate_task`. A native subagent in the background is never right here.
 
+To fan out, put every spawn in one turn. Several foreground native subagent calls in one response run concurrently, and so do `delegate_task` children in `mode: "async"`.
+
 Council, panel, and review seats always go through `delegate_task`, even when a seat runs on your own provider. astack names `delegate_task` for these seats, so they all start the same way and in parallel. So does any spawn where your harness's native subagent tool can only run in the background, such as Antigravity's or OpenCode's.
 
 ## Before the first delegation
@@ -28,6 +30,8 @@ Resolve each size from the `## t3-code` section of `~/.config/astack/models.md`.
 - The provider instance is listed with `canRunChildTask` true and no constraint such as "disabled". A child on a provider other than your own instance also needs `canRunCrossProviderChildTask` true.
 - The model is listed for that instance, or `search` finds it.
 - Each option id and value is listed for that model. Option ids vary by model, not only by provider. Examples: `effort` (Claude, and Cursor's hosted Claude model), `reasoning_effort` (Cursor's other models), `reasoningEffort` (Codex, and Grok's own instance), `thought_level` (Antigravity), `variant` (OpenCode). `acpRegistry` models take `mode`, some also take `thought_level`, and Copilot also takes `allow_all`. Read each model's option list from `orchestrator_capabilities` and never pass an id it doesn't list.
+
+Only an Antigravity parent dispatches an `antigravity/*` entry, even when it passes every check. Any other parent never spawns Antigravity. It runs that size or seat on a Claude or Codex model instead, or skips the seat, per the standards.
 
 A provider can have several instances, such as two accounts. They are separate seats for capacity but the same vendor for diversity. Diversity counts the model's vendor, not the provider instance. The catalog has no vendor field, so infer it from the model id or label: a `claude-*` model is Anthropic's on whatever instance hosts it. `cursor`, `opencode`, `acpRegistry_devin`, and `acpRegistry_github_copilot` all host other vendors' models, and each counts as the vendor of the model it runs. If an entry fails a check, say so and don't switch to another model unless the user asked.
 
@@ -55,7 +59,7 @@ Keep the `taskId` and the `link` it returns.
 
 **Stopping.** `task_cancel` with the `taskId`, for a child you replaced or no longer need. Never `t3_thread_interrupt` a child thread. When the user asks for fewer delegates, cancel the extras and start no replacements.
 
-**Children don't delegate.** T3 tells every child to do its own work and start no subagents unless its brief says to. When a child must fan out (a swarm, a council inside a worker), say so in its brief.
+**Authorize fan-out in the brief.** T3 tells every child to do its own work and start no subagents unless its task says to, so a child lead runs single-threaded unless its brief says otherwise. A brief for a child that owns a non-trivial, splittable slice says in so many words that it may spawn parallel subagents, names the disjoint paths each takes or that each gets `isolation: "worktree"`, and names who combines the results, usually the child itself. A swarm or council inside a worker needs the same line. A leaf worker's brief leaves it out, so the worker stays single-scoped.
 
 ## Panels and councils
 

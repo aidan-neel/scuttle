@@ -12,8 +12,8 @@ Prove a UI change by using it the way a user would, in the real app, and keep wh
 Take the first one that fits.
 
 1. **The project's own verification skill.** If the repository has a `verify-<app>` skill or an app harness, follow it, and use this skill only for what it doesn't cover. The **create-verification-skill** skill makes one.
-2. **The host's preview tools, only when the user asked for browser work.** T3 Code has a built-in browser preview. Use it when the current request asks you to drive or show a page. Don't use it unasked to check your own edit.
-3. **A browser automation tool the session has.** A Playwright MCP server suits a few steps. Use a Playwright script for anything you will repeat, a flow longer than a few steps, or a check you want to keep. Use the project's Playwright version when it has one, and keep throwaway scripts outside the repository.
+2. **The host's preview tools, only when the user asked for browser work.** T3 Code has a built-in browser preview. Use it when the current request asks you to drive or show a page. Don't open the host preview panel unasked to check your own edit; use step 3 (headless Playwright) instead so every UI edit still gets live browser verification.
+3. **Headless browser automation (default for end-of-loop UI verification).** Use a Playwright script or a Playwright MCP server to drive the real working-tree app headlessly whenever you ship, fix, or refactor UI. Use the project's Playwright version when it has one, and keep throwaway scripts outside the repository.
 4. **Electron apps.** Playwright's `_electron.launch()` drives the real window. Point it at the app built from your working tree.
 5. **Native desktop apps.** Use a desktop-control tool if the session has one. Without one, say the flow is undriven and why.
 
@@ -26,11 +26,12 @@ Take the first one that fits.
 ## Drive the flow
 
 1. **Do what a user does.** Navigate, click, type, and submit through the visible UI. Find elements by role and accessible name, such as `getByRole('button', { name: 'Save' })`, not by CSS class. A control you can't reach by role is an accessibility bug. Report it.
-2. **Wait for state, not time.** Wait for the text, element, or response that marks the step done. Never use a fixed sleep.
-3. **Check the result where it lives.** After a save, reload and confirm the data persisted. After a delete, confirm it is gone from the list and from the API.
-4. **Watch the console and the network.** Record console errors and failed or 4xx and 5xx requests during the flow. A clean screenshot with a console error is not a pass.
-5. **Cover the edges the change touches.** The empty state, the error state, a slow or failed request, a narrow viewport, and keyboard-only use when the change is interactive.
-6. **Check light and dark** when the change touches color or theming.
+2. **Open every lazy or portal-mounted surface the change touches.** Menus, dropdowns, popovers, dialogs, drawers, tabs, tooltips, and accordions often mount only on click or focus, so loading a route without clicking their triggers misses runtime context crashes. Click every trigger you added or modified and interact with what opens.
+3. **Wait for state, not time.** Wait for the text, element, or response that marks the step done. Never use a fixed sleep.
+4. **Check the result where it lives.** After a save, reload and confirm the data persisted. After a delete, confirm it is gone from the list and from the API.
+5. **Watch errors and the network.** Attach listeners for uncaught page errors (`pageerror`), `console.error`, React error boundaries, and failed or unexpected 4xx and 5xx responses from page load through every click. Any uncaught page error or console error fails the run, even when the screenshot looks clean.
+6. **Cover the edges the change touches.** The empty state, the error state, a slow or failed request, a narrow viewport, and keyboard-only use when the change is interactive.
+7. **Check light and dark** when the change touches color or theming.
 
 ## Evidence
 

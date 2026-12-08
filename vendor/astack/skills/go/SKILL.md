@@ -24,7 +24,7 @@ The remaining triggers live only here:
 - Code → name the data shape first. Across a function boundary → **architect**. Fan-out → **swarm**. Bakeoff → **arena**. Contested design → **interrogate**. A second opinion from three model vendors → the **Council** playbook.
 - Prose, your reply included → **unslop**. Docs, PR descriptions, commit messages → **technical-writing**.
 - Before commit → **deslop**, then **codehygiene** on the touched code files. Before review → **no-comments**.
-- Shipping UI → **control-ui**. Shipping a CLI or TUI → **control-cli**. Designing UI → the **Designing UI** playbook.
+- End of the run → verify the final state once on the real surface (**control-ui** for UI, **control-cli** for CLI or TUI, live call for APIs) before reporting done. Designing UI → the **Designing UI** playbook.
 - A number you measured → **benchmark-checklist**.
 - PR status → the **Babysit** playbook. An old PR that may be stale → the **Modernize** playbook. Landing a green stack → the **Shipping** playbook.
 - Bot review comments → judge each on its merits per `references/review-bot-triage.md`.
@@ -89,9 +89,13 @@ Read the leaf skill in full for any principle you apply. Each entry names when i
 
 **Defaults for every spawn.** Run it in the background where the harness allows it, give it write access unless the skill says read-only, pass file pointers rather than inlined context, and pick its model by size per [Models](references/harnesses/README.md#models). A child sees none of your history, so its brief carries the goal, absolute paths, the bar, and the report shape. Never put a secret in a brief.
 
-**Sizes.** Code delegates in the Bug fix, Feature, Refactoring, Perf issue, and Hillclimb playbooks take `medium`. Complex changes, deep debugging, judgment, and prose take `large`. Hardest escalations take `xlarge`, and extreme last-resort tasks take `max`. Routine edits, swarm workers, and verification take `small`. Read-only exploring and dispatching take `nano`. UI and visual work takes `design`. Diverse review and design panels take `panel`. The Council playbook takes `council`.
+**Sizes.** Code delegates in the Bug fix, Feature, Refactoring, Perf issue, and Hillclimb playbooks take `medium`. Complex changes, deep debugging, judgment, and prose take `large`. Hardest escalations take `xlarge`, and extreme last-resort tasks take `max`. Routine edits, swarm workers, and verification take `small`. Read-only exploring and dispatching take `nano`. UI and visual work takes `design`, and so do the Motion audit and Stress test UI audits, their auditors, and their fixes judged by feel. A motion plan that is a mechanical swap, such as a token rename, takes `medium`. Diverse review and design panels take `panel`. The Council playbook takes `council`.
 
-**One writer per area.** Parallel writers own disjoint paths, or each works in its own worktree. A new worktree starts from the last commit, so commit what it needs first.
+**Fan out when work splits.** When a step splits into two or more independent streams (read-only research areas, disjoint files or layers, verification and review seats, disjoint hypotheses), start every subagent for it in the same turn. Run at most 2–4 heavy workers (builds, tests, code edits) and 3–6 read-only research or review agents at once, fewer on a small host. Run benchmarks one at a time. Keep a single-step or single-file change in the lead.
+
+**One writer per area.** Parallel writers own disjoint paths, or each works in its own worktree. A new worktree starts from the last commit, so commit what it needs first. Every brief names the paths the child owns and who combines the results.
+
+**Authorize child leads to fan out.** A delegate that owns a non-trivial, splittable slice gets this line in its brief: `You may spawn parallel go-worker subagents inside <paths>, each on disjoint paths or in its own worktree, within the go skill's fan-out cap. You combine and verify their results.` A leaf worker's brief leaves it out, so the worker stays single-scoped.
 
 You own every subagent's work. Review the diff and write your own summary. A second opinion is the same brief on another vendor's model.
 
@@ -105,4 +109,4 @@ Write short declarative sentences with no long dash and no colon as a connector.
 
 Match the task to a playbook and open its steps at `playbooks/<title>.md`, with the title in kebab case. Track todos, and copy the playbook's steps in first. Large, cross-cutting, or unattended work, or a task no playbook fits, routes to the **figure-it-out** skill.
 
-Investigation, Bug fix, Perf issue, Hillclimb, Runtime forensics, Trace forensics, Feature, Refactoring, Prototype, Designing UI, Visual parity, Council, Authoring a skill, Eval, Babysit, Modernize, Shipping, Autonomous run, Autopilot-full, Autopilot-stack, Session pickup, Pause safely, Multi-phase plan, Worktree cleanup, Opening a PR.
+Investigation, Bug fix, Perf issue, Hillclimb, Runtime forensics, Trace forensics, Feature, Refactoring, Prototype, Designing UI, Motion audit, Stress test UI, Visual parity, Council, Authoring a skill, Eval, Babysit, Modernize, Shipping, Autonomous run, Autopilot-full, Autopilot-stack, Session pickup, Pause safely, Multi-phase plan, Worktree cleanup, Opening a PR.

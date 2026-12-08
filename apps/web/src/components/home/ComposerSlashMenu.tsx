@@ -56,7 +56,7 @@ const FEATURED_SKILLS: ReadonlyArray<string> = [
   "design",
   "council",
   "research",
-  "hillclimb",
+  "hill",
   "architect",
   "setup-models",
   "full-send",

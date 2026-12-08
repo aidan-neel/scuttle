@@ -57,6 +57,7 @@ Default to go. Name a skill directly when the user wants more or less than a pla
 | Parallel checks or a race | **swarm** |
 | Models try to break a diff | **interrogate** |
 | A UI that looks intentional | **design** |
+| Faux product UI stills or animated cursor demos | **stageshow** |
 | Drive a UI or CLI and keep proof | **control-ui**, **control-cli** |
 | Fix a bug test-first | **tdd** |
 | Clean a diff, its comments, or prose | **deslop**, **no-comments**, **unslop** |
