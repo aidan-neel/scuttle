@@ -53,9 +53,9 @@ export class FakeBox implements ScrollBox {
 export class FakeClock implements FrameClock {
   #now = 0;
   #nextId = 1;
-  readonly #pending = new Map<number, (nowMs: number, frameMs: number) => void>();
+  readonly #pending = new Map<number, (frameMs: number) => void>();
 
-  readonly request = (callback: (nowMs: number, frameMs: number) => void) => {
+  readonly request = (callback: (frameMs: number) => void) => {
     const id = this.#nextId++;
     this.#pending.set(id, callback);
     return id;
@@ -73,7 +73,7 @@ export class FakeClock implements FrameClock {
     this.#now += ms;
     const callbacks = [...this.#pending.values()];
     this.#pending.clear();
-    for (const callback of callbacks) callback(this.#now, this.#now);
+    for (const callback of callbacks) callback(this.#now);
   }
 
   get now() {

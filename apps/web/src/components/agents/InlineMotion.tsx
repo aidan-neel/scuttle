@@ -18,6 +18,9 @@ const INLINE_BOX =
  */
 type InlineAnchor = "start" | "end";
 
+const inlineBox = (anchor: InlineAnchor = "start") =>
+  cn(INLINE_BOX, anchor === "end" && "inline-flex justify-end");
+
 /**
  * A run of inline text that opens and closes its own width, so the words after it slide over
  * instead of jumping. Render it inside `AnimatePresence`; a leaving run is inert.
@@ -43,14 +46,17 @@ export function InlineReveal({
       animate={{ width: "auto", opacity: 1 }}
       exit={{ width: 0, opacity: 0 }}
       transition={transition}
-      className={cn(INLINE_BOX, anchor === "end" && "inline-flex justify-end", className)}
+      className={cn(inlineBox(anchor), className)}
     >
       {children}
     </motion.span>
   );
 }
 
-/** Shows `children` as an `InlineReveal` while `when` holds. */
+/**
+ * Shows `children` as an `InlineReveal` while `when` holds. Reduced motion shows and hides the run
+ * in the commit that changes `when`, so the words around it move once, with that commit.
+ */
 export function InlineShow({
   when,
   anchor,
@@ -62,6 +68,11 @@ export function InlineShow({
   readonly transition?: Transition | undefined;
   readonly children: ReactNode;
 }) {
+  const reduced = useReducedMotion() === true;
+  if (reduced) {
+    return when ? <span className={inlineBox(anchor)}>{children}</span> : null;
+  }
+
   return (
     <AnimatePresence initial={false}>
       {when && (

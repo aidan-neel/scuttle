@@ -70,8 +70,10 @@ const chevronTurn = (live: boolean, open: boolean) => {
 };
 
 /**
- * Only the row the Lead waits on says "Waiting on" and shows the clock, so the transcript never runs
- * two. The Lead's face never sits here: it stays on the Lead's own words. The header is centred and
+ * Only the row the Lead waits on says "Waiting on" and shows the clock. Both leave together once the
+ * Lead's own turn has held the live edge for `LEAD_WORK_HOLD_MS`, so a short wake-up turn never
+ * blinks them out and back, and the transcript settles on the Lead's one clock. The Lead's face
+ * never sits here: it stays on the Lead's own words. The header is centred and
  * its words crossfade in place as workers join, leave or open into the roster, which stays
  * left-aligned below it. With the Crew Rail open the rail owns the roster, so the row only counts
  * and does not open. When its last worker settles, the row turns into its receipt where it sits:
@@ -126,7 +128,7 @@ export function CrewRow({
         )}
       </InlineSwap>
       <InlineShow when={!waitedOn}>{" working"}</InlineShow>
-      <InlineShow when={current && since !== undefined}>
+      <InlineShow when={waitedOn && since !== undefined}>
         {SEPARATOR}
         {since !== undefined && <Clock since={since} />}
       </InlineShow>

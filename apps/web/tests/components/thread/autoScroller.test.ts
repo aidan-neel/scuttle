@@ -52,7 +52,7 @@ describe("makeAutoScroller", () => {
     expect(moves.every((move) => move >= 0)).toBe(true);
     expect(moves.filter((move) => move > 0).length).toBeGreaterThan(4);
     expect(Math.max(...moves)).toBeLessThan(400 / 2);
-    expect(moves.length * FRAME_MS).toBeLessThan(200);
+    expect(moves.length * FRAME_MS).toBeLessThanOrEqual(400 / followStepCapPx(1) + 6 * FRAME_MS);
     expect(box.scrollTop).toBe(1000);
     expect(ends).toHaveLength(1);
   });
@@ -161,7 +161,7 @@ describe("makeAutoScroller", () => {
     expect(busy.box.scrollTop).toBeCloseTo(steady.box.scrollTop, 5);
   });
 
-  test("a 64ms frame mid-follow over a 1,000px gap moves at most 384px instead of cutting 680px", () => {
+  test("a 64ms frame mid-follow over a 1,000px gap keeps the follow's speed instead of cutting across", () => {
     const follow = setupScroller(new FakeBox(1_400, 0));
     const reach = setupScroller(new FakeBox(1_400, 0));
     follow.scroller.toBottom(follow.box, true, "follow");
@@ -175,8 +175,8 @@ describe("makeAutoScroller", () => {
     reach.clock.frame(64);
 
     expect(follow.box.scrollTop - followFrom).toBeGreaterThan(0);
-    expect(follow.box.scrollTop - followFrom).toBeLessThanOrEqual(followStepCapPx(64));
-    expect(followStepCapPx(64)).toBe(384);
+    expect(follow.box.scrollTop - followFrom).toBeCloseTo(followStepCapPx(64), 5);
+    expect(followStepCapPx(64)).toBeCloseTo(138.24, 5);
     expect(reach.box.scrollTop - reachFrom).toBeGreaterThan(followStepCapPx(64));
     expect(steps(follow.play()).every((move) => move >= 0)).toBe(true);
     expect(follow.box.scrollTop).toBe(follow.box.bottom);

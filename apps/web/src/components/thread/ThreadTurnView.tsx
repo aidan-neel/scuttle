@@ -23,7 +23,7 @@ import { ScuttleVizCard } from "@/components/viz/index.ts";
 import { formatClockTime } from "@/lib/format.ts";
 import { spring } from "@/lib/motion.ts";
 import { afterReveal } from "@/lib/revealReach.ts";
-import { HoldEndContext, useMeasuredHeight } from "@/lib/useMeasuredHeight.ts";
+import { useMeasuredHeight } from "@/lib/useMeasuredHeight.ts";
 import { cn } from "@/lib/utils";
 import { ActiveTurnSkeleton } from "./ActiveTurnSkeleton.tsx";
 import { ApprovalCard } from "./ApprovalCard.tsx";
@@ -33,7 +33,6 @@ import { unembeddedAttachments } from "./markdownImages.ts";
 import { AttachmentGallery, ImageGalleryProvider } from "./MarkdownImageGallery.tsx";
 import { MarkdownView, PacedMarkdownView } from "./MarkdownView.tsx";
 import { isQuestionApproval } from "./questionModel.ts";
-import type { ScrollHold } from "./useStickToBottom.ts";
 import { useSmoothedStream } from "./useSmoothedStream.ts";
 import { WorkProgress } from "./WorkProgress.tsx";
 
@@ -52,8 +51,8 @@ interface ThreadTurnViewProps {
   readonly hidePrompt?: boolean;
   readonly agentPromptAuthor?: string | undefined;
   readonly returnFocusId: string;
-  /** Keeps a view that follows the end still while the active skeleton leaves. */
-  readonly holdEnd?: ScrollHold["holdEnd"];
+  /** Content follows the turn, such as the bot's live crew row, so no room under it is free. */
+  readonly followed?: boolean;
   /** The thread waits on a secret the user has to paste, so the turn is not visibly working. */
   readonly awaitingSecret?: boolean;
   readonly onRespondApproval: (
@@ -66,8 +65,6 @@ interface ThreadTurnViewProps {
 const NO_SENT_IMAGES: ReadonlyArray<AssistantAttachment> = [];
 
 const USER_TEXT = { userPlainText: true };
-
-const holdNothing = () => () => {};
 
 /**
  * A landing turn rises 8px as it fades in. Reduced motion skips the rise but would still paint the
@@ -195,7 +192,7 @@ export const ThreadTurnView = memo(function ThreadTurnView({
   hidePrompt = false,
   agentPromptAuthor,
   returnFocusId,
-  holdEnd = holdNothing,
+  followed = false,
   awaitingSecret = false,
   onRespondApproval,
 }: ThreadTurnViewProps) {
@@ -339,11 +336,6 @@ export const ThreadTurnView = memo(function ThreadTurnView({
           <AnimatePresence initial={false}>{permissions.map(renderApproval)}</AnimatePresence>
         </div>
       </div>
-      <HoldEndContext value={holdEnd}>
-        <LiveReveal shown={streaming && !awaitingUser}>
-          <ActiveTurnSkeleton />
-        </LiveReveal>
-      </HoldEndContext>
       <LiveReveal
         shown={turn.status === "failed" && turn.error !== undefined && turn.error.length > 0}
       >
@@ -353,6 +345,7 @@ export const ThreadTurnView = memo(function ThreadTurnView({
           </div>
         </div>
       </LiveReveal>
+      <ActiveTurnSkeleton shown={streaming && !awaitingUser && !followed} />
     </motion.article>
   );
 });

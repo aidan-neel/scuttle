@@ -308,6 +308,7 @@ function ThreadView({
                 agentPromptAuthor={crewParent?.name}
                 returnFocusId={threadComposerId(thread.id)}
                 onRespondApproval={respondApproval}
+                lastTurnFollowed={handoffs.afterTurn.has(turns.at(-1)?.id ?? "")}
                 renderAfterTurn={(turnId) => (
                   <EnvironmentHandoffList handoffs={handoffs.afterTurn.get(turnId)} />
                 )}

@@ -6,6 +6,7 @@ import { act, useLayoutEffect } from "react";
 import type { Root } from "react-dom/client";
 import type { WorkspaceState } from "../../../src/lib/workspace.tsx";
 import { createInitialWorkspaceState } from "../../../src/lib/workspaceReducer.ts";
+import { LEAD_WORK_HOLD_MS } from "../../../src/components/agents/crewRounds.ts";
 import { makeDelegation } from "../../support/workspaceFixtures.ts";
 
 type ClientModule = typeof import("react-dom/client");
@@ -106,6 +107,18 @@ const mount = async ({
   return host;
 };
 
+const rerender = (delegations: ReadonlyArray<AgentDelegation>, current: boolean) =>
+  act(async () =>
+    root?.render(
+      <crewRow.CrewRow
+        delegations={delegations}
+        needsYou={new Set()}
+        current={current}
+        railOpen={false}
+      />,
+    ),
+  );
+
 describe("CrewRow", () => {
   test("names up to three workers as highlighted blue IDs with no faces", async () => {
     const host = await mount({ delegations: crew(3), current: true });
@@ -143,22 +156,27 @@ describe("CrewRow", () => {
     expect(plain.querySelector("button")?.textContent).toMatch(/^SCUT-9 & SCUT-10 working/);
   });
 
-  test("drops its clock at once, ahead of its words, when the Lead's own turn starts", async () => {
+  test("keeps its clock through a Lead turn shorter than the hold, so it never blinks", async () => {
     const delegations = crew(2);
     const host = await mount({ delegations, current: true });
-    await act(async () =>
-      root?.render(
-        <crewRow.CrewRow
-          delegations={delegations}
-          needsYou={new Set()}
-          current={false}
-          railOpen={false}
-        />,
-      ),
-    );
+    const seen: Array<boolean> = [];
+    for (const current of [false, true]) {
+      await rerender(delegations, current);
+      seen.push(host.querySelector("[data-crew-clock]") !== null);
+    }
+
+    expect(seen).toEqual([true, true]);
+    expect(host.querySelector("button")?.textContent).toMatch(/^Waiting on SCUT-9 & SCUT-10 · /);
+  });
+
+  test("drops its clock with Waiting on once the Lead's own turn holds the live edge", async () => {
+    const delegations = crew(2);
+    const host = await mount({ delegations, current: true });
+    await rerender(delegations, false);
+    await act(async () => Bun.sleep(LEAD_WORK_HOLD_MS + 100));
 
     expect(host.querySelector("[data-crew-clock]")).toBeNull();
-    expect(host.querySelector("button")?.textContent).toMatch(/^Waiting on SCUT-9 & SCUT-10/);
+    expect(host.querySelector("button")?.textContent).toMatch(/^SCUT-9 & SCUT-10 working/);
   });
 
   test("opens into one row per worker and counts them in the header", async () => {
