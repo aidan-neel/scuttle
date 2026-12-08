@@ -4,7 +4,8 @@ name: Release Windows
 # payload), with the Electrobun update feed, to an existing GitHub Release. Channels follow
 # Release macOS: stable releases build stable, prereleases build canary. Runs when a release is
 # published, when Cut Release calls it for a draft, or by hand to rebuild a release. Pull
-# requests that touch the release or desktop build compile the stable app and upload nothing.
+# requests that touch the release or desktop build compile and verify the stable app, keep it as a
+# workflow artifact, and never upload to a release.
 on:
   release:
     types:
@@ -15,11 +16,13 @@ on:
       - .github/workflows/cut-release.yml
       - .github/workflows/release-cli.yml
       - .github/workflows/release-windows.yml
+      - bun.lock
       - apps/cli/scripts/**
       - apps/desktop/**
       - apps/site/public/install.ps1
       - scripts/compile-desktop*.ts
       - scripts/desktop-*.ts
+      - scripts/e2e/desktopBundle.ts
   workflow_call:
     inputs:
       tag:
@@ -127,11 +130,10 @@ jobs:
           CHANNEL: ${{ needs.resolve.outputs.prerelease == 'true' && 'canary' || 'stable' }}
         run: bun run build:desktop -- "--env=${CHANNEL}" --installer
 
-      - name: List the installer contents
-        shell: bash
-        run: |
-          ls -l apps/desktop/artifacts
-          unzip -l apps/desktop/artifacts/*-Setup*.zip
+      # Unpacks the installer and checks the app, the update feed checksum, and a boot of the
+      # bundled server, before anything reaches the release.
+      - name: Verify installer
+        run: bun scripts/desktop-verify-windows.ts
 
       - name: Parse the PowerShell installer
         if: github.event_name == 'pull_request'

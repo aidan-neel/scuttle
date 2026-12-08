@@ -5,6 +5,7 @@ import * as NodePath from "node:path";
 import {
   assertWindowsReleaseArtifacts,
   expectedWindowsReleaseArtifacts,
+  readWindowsInstaller,
 } from "../../../scripts/desktop-win-artifacts.ts";
 
 const tempDirs: string[] = [];
@@ -77,5 +78,40 @@ describe("Windows release artifacts", () => {
 
   it("expects no artifacts from a dev build", () => {
     expect(() => assertWindowsReleaseArtifacts("dev", makeArtifacts([]))).not.toThrow();
+  });
+});
+
+const METADATA =
+  '{"identifier":"dev.scuttle.app","name":"Scuttle","channel":"stable","hash":"abc"}';
+
+const makeSetupDir = (files: Readonly<Record<string, string>>) => {
+  const dir = makeArtifacts([]);
+  NodeFS.mkdirSync(NodePath.join(dir, ".installer"));
+  for (const [name, content] of Object.entries(files)) {
+    NodeFS.writeFileSync(NodePath.join(dir, name), content);
+  }
+  return dir;
+};
+
+describe("Windows installer folder", () => {
+  const complete = {
+    "Scuttle-Setup.exe": "MZ",
+    ".installer/Scuttle-Setup.metadata.json": METADATA,
+    ".installer/Scuttle-Setup.tar.zst": "zst",
+  };
+
+  it("reads the payload that Setup.exe installs", () => {
+    const { checks, installer } = readWindowsInstaller(makeSetupDir(complete));
+
+    expect(checks.every((check) => check.ok)).toBe(true);
+    expect(installer?.metadata.hash).toBe("abc");
+    expect(installer?.archivePath).toEndWith("Scuttle-Setup.tar.zst");
+  });
+
+  it.each(Object.keys(complete))("fails when %s is missing", (missing) => {
+    const files = Object.fromEntries(Object.entries(complete).filter(([name]) => name !== missing));
+    const { checks } = readWindowsInstaller(makeSetupDir(files));
+
+    expect(checks.some((check) => !check.ok)).toBe(true);
   });
 });
