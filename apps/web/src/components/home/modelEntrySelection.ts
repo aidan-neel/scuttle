@@ -1,4 +1,9 @@
-import type { EffortLevel, ModelSelection, ProviderModel } from "@scuttle/contracts";
+import type {
+  EffortLevel,
+  ModelSelection,
+  ProviderModel,
+  ProviderSnapshot,
+} from "@scuttle/contracts";
 import type { ModelEntry } from "@/lib/modelGrouping.ts";
 
 /** The effort a model runs at: the current effort when the model offers it, else its default. */
@@ -20,3 +25,16 @@ export const selectionForEntry = (
   model: entry.model.slug,
   ...(effort ? { effort } : {}),
 });
+
+/** Tooltip naming the account, only where the logo alone cannot tell providers apart. */
+export const providerTitle = (
+  modelName: string,
+  provider: ProviderSnapshot,
+  providers: ReadonlyArray<ProviderSnapshot>,
+): string | undefined => {
+  const ambiguous =
+    provider.kind === "acp-registry" ||
+    providers.some((other) => other.kind === provider.kind && other.id !== provider.id);
+
+  return ambiguous ? `${modelName} · ${provider.name}` : undefined;
+};
