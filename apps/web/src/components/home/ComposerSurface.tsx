@@ -20,6 +20,7 @@ import { ComposerVoiceNotice } from "@/components/speech/ComposerVoiceNotice.tsx
 import { ComposerVoicePill } from "@/components/speech/VoiceInputPill.tsx";
 import { useComposerVoice } from "@/speech/useComposerVoice.ts";
 import { cn } from "@/lib/utils";
+import { ComposerEditorContext } from "@/lib/composerFocus.ts";
 import { selectActiveSkills } from "@/lib/skillSettings.ts";
 import { useWorkspaceSelector } from "@/lib/workspace.tsx";
 import {
@@ -359,7 +360,7 @@ export function ComposerSurface({
         };
 
   return (
-    <div className={cn(takenOver && "flex min-h-0 shrink! flex-col")}>
+    <div data-composer="" className={cn(takenOver && "flex min-h-0 shrink! flex-col")}>
       <EditorRefPlugin editorRef={editorRef} />
       <ComposerEditorPlugin
         onKeyDown={onEditorKeyDown}
@@ -456,7 +457,9 @@ export function ComposerSurface({
           edit(() => $replaceEmbedWithText(previewKey, content));
         }}
       />
-      {footer}
+      <ComposerEditorContext value={{ element: rootRef, focus: () => editorRef.current?.focus() }}>
+        {footer}
+      </ComposerEditorContext>
     </div>
   );
 }

@@ -3,6 +3,7 @@ import { type KeyboardEvent, type ReactNode, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { MorphHeight, settleMorphedContent } from "@/components/ui/MorphHeight.tsx";
 import { pillTriggerClass } from "@/components/ui/Picker.tsx";
+import { ComposerEditorContext, useComposerReturnFocus } from "@/lib/composerFocus.ts";
 import { moveRovingFocus } from "@/lib/rovingFocus.ts";
 import { cn } from "@/lib/utils";
 import { getDesktopBridge } from "@/lib/desktopBridge.ts";
@@ -63,8 +64,6 @@ const chordEnv = {
   isDesktop: typeof window !== "undefined" && getDesktopBridge() !== null,
 };
 
-const composerInput = () => document.querySelector<HTMLElement>("[data-composer-input]");
-
 export function LocationSwitcher({
   label,
   triggerLabel,
@@ -93,6 +92,10 @@ export function LocationSwitcher({
   const filterRef = useRef<HTMLInputElement | null>(null);
   const bodyRef = useRef<HTMLDivElement | null>(null);
   const listRef = useRef<HTMLDivElement | null>(null);
+  const popupRef = useRef<HTMLDivElement | null>(null);
+  const returnFocus = useComposerReturnFocus(popupRef);
+  // Base UI reports no close type when a picked row closes the popover itself.
+  const lastInputRef = useRef<"keyboard" | "mouse">("mouse");
 
   const reshape = (change: () => void) => {
     settleMorphedContent(bodyRef.current);
@@ -154,6 +157,7 @@ export function LocationSwitcher({
 
         setOpen(next);
         if (!next) return;
+        lastInputRef.current = "mouse";
         setTab(currentTab);
         setQuery("");
         setForm(null);
@@ -166,54 +170,65 @@ export function LocationSwitcher({
       <Popover.Portal>
         <Popover.Positioner {...POSITIONER}>
           <Popover.Popup
+            ref={popupRef}
             aria-label={label}
             initialFocus={filterRef}
-            finalFocus={() => composerInput() ?? true}
+            finalFocus={
+              returnFocus && ((closeType) => returnFocus(closeType || lastInputRef.current))
+            }
             onKeyDown={onKeyDown}
+            onKeyDownCapture={() => {
+              lastInputRef.current = "keyboard";
+            }}
+            onPointerDownCapture={() => {
+              lastInputRef.current = "mouse";
+            }}
             data-location-popup=""
             className={POPUP_CLASS}
           >
-            <div className="p-0.5">
-              <LocationTabs
-                tab={tab}
-                worktreeCount={worktreeCount}
-                onTabChange={(next) => reshape(() => setTab(next))}
-              />
-            </div>
-            <MorphHeight>
-              <div ref={bodyRef}>
-                {form === null ? (
-                  <>
-                    <div className="px-0.5 pt-1.5 pb-0.5">
-                      <FilterField
-                        query={query}
-                        inputRef={filterRef}
-                        placeholder={
-                          tab === "worktree" ? "Filter worktrees and branches" : "Filter branches"
-                        }
-                        onQueryChange={setQuery}
-                        onClear={() => {
-                          setQuery("");
-                          filterRef.current?.focus();
-                        }}
-                        onFirstRow={() => rows()[0]?.focus()}
-                        onSubmit={() => rows()[0]?.click()}
-                      />
-                    </div>
-                    <div ref={listRef} className={LIST_CLASS}>
-                      {renderList(view)}
-                    </div>
-                    <NewWorktreeFooter
-                      shortcut={newWorktreeShortcut(chordEnv)}
-                      disabledReason={createBlockedReason}
-                      onOpen={() => view.openForm({ name: query.trim() })}
-                    />
-                  </>
-                ) : (
-                  renderForm(form, { cancel: closeForm, close: view.close })
-                )}
+            <ComposerEditorContext value={null}>
+              <div className="p-0.5">
+                <LocationTabs
+                  tab={tab}
+                  worktreeCount={worktreeCount}
+                  onTabChange={(next) => reshape(() => setTab(next))}
+                />
               </div>
-            </MorphHeight>
+              <MorphHeight>
+                <div ref={bodyRef}>
+                  {form === null ? (
+                    <>
+                      <div className="px-0.5 pt-1.5 pb-0.5">
+                        <FilterField
+                          query={query}
+                          inputRef={filterRef}
+                          placeholder={
+                            tab === "worktree" ? "Filter worktrees and branches" : "Filter branches"
+                          }
+                          onQueryChange={setQuery}
+                          onClear={() => {
+                            setQuery("");
+                            filterRef.current?.focus();
+                          }}
+                          onFirstRow={() => rows()[0]?.focus()}
+                          onSubmit={() => rows()[0]?.click()}
+                        />
+                      </div>
+                      <div ref={listRef} className={LIST_CLASS}>
+                        {renderList(view)}
+                      </div>
+                      <NewWorktreeFooter
+                        shortcut={newWorktreeShortcut(chordEnv)}
+                        disabledReason={createBlockedReason}
+                        onOpen={() => view.openForm({ name: query.trim() })}
+                      />
+                    </>
+                  ) : (
+                    renderForm(form, { cancel: closeForm, close: view.close })
+                  )}
+                </div>
+              </MorphHeight>
+            </ComposerEditorContext>
           </Popover.Popup>
         </Popover.Positioner>
       </Popover.Portal>

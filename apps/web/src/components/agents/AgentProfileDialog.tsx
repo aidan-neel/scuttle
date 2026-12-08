@@ -6,6 +6,8 @@ import { botAvatarFor } from "@scuttle/shared/botAvatar";
 import { useNavigate } from "@tanstack/react-router";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useEffect, useState } from "react";
+import { useLinkedEnvironments } from "@/components/environment/linkedEnvironments.ts";
+import { MoveEnvironmentPicker } from "@/components/environment/MoveEnvironmentPicker.tsx";
 import { RUNTIMES } from "@/components/home/ComposerContextBar.tsx";
 import { ModelPicker } from "@/components/home/ModelPicker.tsx";
 import { Button } from "@/components/ui/Button.tsx";
@@ -71,6 +73,10 @@ function ProfileForm({
   const providers = useWorkspaceSelector((s) => s.providers);
   const modelTiers = useWorkspaceSelector((s) => s.modelTiers);
   const { updateAgent } = useWorkspaceActions();
+  const primaryThread = useWorkspaceSelector((s) =>
+    s.threads.find((thread) => thread.id === agent.primaryThreadId),
+  );
+  const [linked] = useLinkedEnvironments(true);
   const crewCount = useWorkspaceSelector(
     (s) => new Set(s.agentWork[agent.id]?.delegations.map((d) => d.childThreadId)).size,
   );
@@ -181,6 +187,16 @@ function ProfileForm({
               <span className="truncate">{agent.projectName}</span>
             </span>
           </DialogSettingRow>
+          {primaryThread !== undefined && (
+            <DialogSettingRow label="Environment">
+              <MoveEnvironmentPicker
+                subject={{ kind: "bot", agent, thread: primaryThread }}
+                linked={linked}
+                onOpenSettings={onClose}
+                className="max-w-60"
+              />
+            </DialogSettingRow>
+          )}
           <DialogSettingRow label="Runtime" dirty={runtimeChanged}>
             <Picker
               label="Runtime"

@@ -36,19 +36,23 @@ const closeWithEscape = async (page: Page) => {
 
 const focusedText = (page: Page) => page.eval(`document.activeElement?.textContent?.trim() ?? ""`);
 
-const openSettings = async ({ page, url }: ScenarioContext, section: string, ready: string) => {
+export const openSettings = async (
+  { page, url }: ScenarioContext,
+  section: string,
+  ready: string,
+) => {
   await page.goto(url(`/settings/${section}`));
   await page.waitFor(`document.body.textContent.includes(${js(ready)})`, 20_000);
   await Bun.sleep(500);
 };
 
-const setTheme = async (ctx: ScenarioContext, theme: string) => {
+export const setTheme = async (ctx: ScenarioContext, theme: string) => {
   const saved = await ctx.page.eval(`localStorage.getItem(${js(PREFERENCES)}) ?? "{}"`);
   const next = { ...asRecord(JSON.parse(String(saved)), "preferences"), theme };
   await ctx.page.eval(`localStorage.setItem(${js(PREFERENCES)}, ${js(JSON.stringify(next))})`);
 };
 
-const signUp = async (ctx: ScenarioContext) => {
+export const signUp = async (ctx: ScenarioContext) => {
   const { page, check } = ctx;
   await openSettings(ctx, "cloud", "Not signed in");
   await page.click(`${ACCOUNT_GROUP} button`);
@@ -244,7 +248,7 @@ const checkEnvironments = async (ctx: ScenarioContext, theme: string) => {
   );
 };
 
-const linkMachine = async (ctx: ScenarioContext) => {
+export const linkMachine = async (ctx: ScenarioContext) => {
   const { page, check } = ctx;
   const code = await startPairing(ctx);
   await clickText(page, "button", "Link environment");

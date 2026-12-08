@@ -23,8 +23,10 @@ import {
 import { HALO_ACCENT } from "@/components/backdrop/accents.ts";
 import { DitherAccent } from "@/components/backdrop/DitherAccent.tsx";
 import { agentDraftKey } from "@/components/home/composerDrafts.ts";
+import { ThreadEnvironmentPill } from "@/components/home/ComposerEnvironmentPill.tsx";
 import { estimateContextUsage } from "@/components/home/contextUsage.ts";
 import { QueuedTurnsTray, useQueuedTurnsTray } from "@/components/home/QueuedTurnsTray.tsx";
+import { useComposerFocusRetention } from "@/components/home/useComposerFocusRetention.ts";
 import { useThreadLocationControls } from "@/components/home/useThreadLocationControls.ts";
 import { WorktreeSetupNotice } from "@/components/home/WorktreeSetupNotice.tsx";
 import { agentComposerId } from "@/components/shell/AppShell.tsx";
@@ -126,6 +128,7 @@ export function AgentConversation({ agent, detail, onViewAgent, jump }: AgentCon
     face: <BotIdenticon avatar={botAvatarFor(agent)} seed={agent.id} size="sm" mood="waiting" />,
   };
   const composerId = agentComposerId(agent.id);
+  useComposerFocusRetention(composerId, scrollRef);
   const queue = useQueuedTurnsTray({
     detail,
     running: isRunning,
@@ -391,6 +394,7 @@ export function AgentConversation({ agent, detail, onViewAgent, jump }: AgentCon
             onRuntimeModeChange={handleRuntimeModeChange}
             onCompact={compacting ? undefined : handleCompact}
             filesRoot={thread.cwd}
+            environment={<ThreadEnvironmentPill subject={{ kind: "bot", agent, thread }} />}
             status={status}
             contextUsage={contextUsage}
             threadCompactAtTokens={thread.compactAtTokens}

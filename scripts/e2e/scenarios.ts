@@ -11,6 +11,7 @@ import { BOUNCE_SCENARIOS } from "./scenariosBounce.ts";
 import { COMPOSER_SCENARIOS } from "./scenariosComposer.ts";
 import { COMPOSER_CARET_SCENARIOS } from "./scenariosComposerCaret.ts";
 import { COMPOSER_IMAGE_SCENARIOS } from "./scenariosComposerImages.ts";
+import { ENVIRONMENT_PICKER_SCENARIOS } from "./scenariosEnvironmentPicker.ts";
 import { COMPOSER_PICKER_SCENARIOS } from "./scenariosComposerPickers.ts";
 import { COMPOSER_UNIFIED_SCENARIOS } from "./scenariosComposerUnified.ts";
 import { QUESTION_SUBMIT_SCENARIOS } from "./scenariosQuestionSubmit.ts";
@@ -119,6 +120,7 @@ export const SCENARIOS: ReadonlyArray<Scenario> = [
   ...APPROVAL_CARD_SCENARIOS,
   ...SCRATCH_PROJECT_SCENARIOS,
   ...BOT_STATE_SCENARIOS,
+  ...ENVIRONMENT_PICKER_SCENARIOS,
 ].toSorted((a, b) => a.id - b.id);
 
 if (import.meta.main) {

@@ -165,7 +165,7 @@ const composerPickers: Scenario = {
     await closeCheckout(page);
     await checkCheckoutFilter(ctx, "dark");
     await openCheckout(page);
-    await checkCheckoutKeyboard(ctx);
+    await checkCheckoutKeyboard(ctx, LONG_BRANCH);
     await checkApprovals(ctx);
     await checkNarrow(ctx);
 

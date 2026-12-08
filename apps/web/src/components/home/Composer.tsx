@@ -9,7 +9,7 @@ import type {
   ThreadAttachment,
 } from "@scuttle/contracts";
 import { useNavigate } from "@tanstack/react-router";
-import type { Ref } from "react";
+import type { ReactNode, Ref } from "react";
 import { COMPOSER_ID } from "@/components/shell/AppShell.tsx";
 import { QuestionTakeover } from "@/components/thread/QuestionTakeover.tsx";
 import { NEW_THREAD_LOCATION } from "@/lib/workspaceTabRestore.ts";
@@ -61,6 +61,8 @@ interface ComposerProps {
   readonly onCompact?: (() => void) | undefined;
   readonly filesRoot?: string | undefined;
   readonly project?: ComposerProjectControl | undefined;
+  /** The environment pill, beside the project in the tray. */
+  readonly environment?: ReactNode;
   readonly status?: ComposerStatus | undefined;
   readonly contextUsage?: ComposerContextUsage | undefined;
   readonly threadCompactAtTokens?: number | undefined;
@@ -80,6 +82,7 @@ export function Composer({
   onRuntimeModeChange,
   onCompact,
   project,
+  environment,
   status,
   contextUsage,
   threadCompactAtTokens,
@@ -125,6 +128,7 @@ export function Composer({
         footer={
           <ComposerBottomBar
             project={project}
+            environment={environment}
             status={status}
             contextUsage={contextUsage}
             threadCompactAtTokens={threadCompactAtTokens}

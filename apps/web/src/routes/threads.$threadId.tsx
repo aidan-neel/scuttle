@@ -22,8 +22,10 @@ import {
   toSubmitOutcome,
 } from "@/components/home/ComposerBottomBar.tsx";
 import { threadDraftKey } from "@/components/home/composerDrafts.ts";
+import { ThreadEnvironmentPill } from "@/components/home/ComposerEnvironmentPill.tsx";
 import { estimateContextUsage } from "@/components/home/contextUsage.ts";
 import { QueuedTurnsTray, useQueuedTurnsTray } from "@/components/home/QueuedTurnsTray.tsx";
+import { useComposerFocusRetention } from "@/components/home/useComposerFocusRetention.ts";
 import { useThreadLocationControls } from "@/components/home/useThreadLocationControls.ts";
 import { VoiceNoticeStack } from "@/components/speech/VoiceNoticeStack.tsx";
 import { WorktreeSetupNotice } from "@/components/home/WorktreeSetupNotice.tsx";
@@ -173,6 +175,7 @@ function ThreadView({
   );
 
   const { thread } = detail;
+  useComposerFocusRetention(threadComposerId(thread.id), scrollRef);
   const turns = visibleConversationTurns(detail.turns);
   const handoffs = placeHandoffs(detail.environmentHandoffs, turns);
   const { isAtBottom, scrollToBottom, unpin, anchoredTurnId, anchoredTurnMinHeightPx, scrollHold } =
@@ -365,6 +368,7 @@ function ThreadView({
             onRuntimeModeChange={handleRuntimeModeChange}
             onCompact={compacting ? undefined : handleCompact}
             filesRoot={thread.cwd}
+            environment={<ThreadEnvironmentPill subject={{ kind: "thread", thread }} />}
             status={status}
             contextUsage={contextUsage}
             threadCompactAtTokens={thread.compactAtTokens}

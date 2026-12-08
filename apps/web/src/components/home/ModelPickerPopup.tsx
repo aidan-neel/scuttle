@@ -13,7 +13,7 @@ import type {
   RuntimeMode,
 } from "@scuttle/contracts";
 import { AnimatePresence, motion } from "motion/react";
-import { type KeyboardEvent, useId, useState } from "react";
+import { type KeyboardEvent, useId, useRef, useState } from "react";
 import { ProviderMarkLogo } from "@/components/ui/AcpAgentLogo.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { useDisabledModels } from "@/lib/disabledModels.ts";
@@ -26,6 +26,7 @@ import {
   type UpstreamGroup,
 } from "@/lib/modelGrouping.ts";
 import { heightReveal, spring } from "@/lib/motion.ts";
+import { useComposerReturnFocus } from "@/lib/composerFocus.ts";
 import { cn } from "@/lib/utils";
 import { ApprovalModeControl } from "./ApprovalModeControl.tsx";
 import { ModelDetailCard } from "./ModelDetailCard.tsx";
@@ -76,6 +77,8 @@ export function ModelPickerPopup({
   runtimeMode,
   onRuntimeModeChange,
 }: ModelPickerPopupProps) {
+  const popupRef = useRef<HTMLDivElement | null>(null);
+  const finalFocus = useComposerReturnFocus(popupRef);
   const [query, setQuery] = useState("");
   const [toggledGroups, setToggledGroups] = useState<ReadonlySet<string>>(new Set());
   const [activeRow, setActiveRow] = useState<ActiveRow | null>(null);
@@ -235,7 +238,11 @@ export function ModelPickerPopup({
   return (
     <Popover.Portal>
       <Popover.Positioner side={side} align={align} sideOffset={8} className="z-50 outline-none">
-        <Popover.Popup className="pointer-events-none outline-none">
+        <Popover.Popup
+          ref={popupRef}
+          finalFocus={finalFocus}
+          className="pointer-events-none outline-none"
+        >
           <motion.div
             initial={{ opacity: 0, y: side === "bottom" ? -6 : 6, scale: 0.98 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}

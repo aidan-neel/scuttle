@@ -6,6 +6,7 @@ import {
 } from "@mynaui/icons-react";
 import type { EnvironmentBinding, LinkedEnvironment } from "@scuttle/contracts";
 import { useNavigate } from "@tanstack/react-router";
+import { useRef } from "react";
 import { environmentPlatform } from "@/components/settings/cloudFormat.ts";
 import { Icon } from "@/components/ui/Icon.tsx";
 import {
@@ -15,20 +16,23 @@ import {
   MenuRadioItem,
   MenuSeparator,
 } from "@/components/ui/Menu.tsx";
+import {
+  PillChevron,
+  PillLabel,
+  type PickerVariant,
+  pillTriggerClass,
+} from "@/components/ui/Picker.tsx";
+import { useComposerReturnFocus } from "@/lib/composerFocus.ts";
 import { bindingLabel, remoteEnvironments } from "@/lib/localMachine.ts";
 import { useLocalMachine } from "@/lib/useLocalMachine.ts";
-import { PillChevron, PillLabel, pillTriggerClass } from "@/components/ui/Picker.tsx";
 import { EnvironmentStatusDot } from "./EnvironmentStatusDot.tsx";
 import { type LinkedEnvironments, linkedList, linkSettingsSection } from "./linkedEnvironments.ts";
 
 const LOCAL_VALUE = "";
 
-const linkHint = (
-  state: LinkedEnvironments,
-  remote: ReadonlyArray<LinkedEnvironment>,
-): string | null => {
+const linkHint = (state: LinkedEnvironments): string | null => {
   if (state.kind === "signed-out") return "Sign in to Scuttle Connect to add a machine";
-  if (state.kind === "ready" && remote.length === 0) return "Link a machine in Settings";
+  if (state.kind === "ready") return "Link another machine…";
   if (state.kind === "error") return state.message;
 
   return null;
@@ -60,16 +64,25 @@ export function EnvironmentPicker({
   onOpenSettings,
   variant = "field",
   side = "bottom",
+  align = "end",
+  marker = "icon",
+  disabled = false,
   className,
+  labelClassName,
 }: {
   readonly value: EnvironmentBinding | null;
   readonly onValueChange: (value: EnvironmentBinding | null) => void;
   readonly linked: LinkedEnvironments;
   /** Closes the dialog that holds the picker before Settings opens. */
   readonly onOpenSettings: () => void;
-  readonly variant?: "field" | "ghost";
+  readonly variant?: Extract<PickerVariant, "field" | "ghost" | "bare">;
   readonly side?: "top" | "bottom";
+  readonly align?: "start" | "end";
+  /** `status` puts a status dot before This machine too, where a computer icon would repeat. */
+  readonly marker?: "icon" | "status";
+  readonly disabled?: boolean;
   readonly className?: string;
+  readonly labelClassName?: string;
 }) {
   const navigate = useNavigate();
   const machine = useLocalMachine();
@@ -78,28 +91,33 @@ export function EnvironmentPicker({
   const selected = environments.find((environment) => environment.id === value?.id);
   const label = bindingLabel(machine, value);
   const LocalIcon = machine.viewerIsHere ? MonitorIcon : ServersIcon;
-  const hint = linkHint(linked, environments);
+  const hint = linkHint(linked);
+  const popupRef = useRef<HTMLDivElement | null>(null);
+  const finalFocus = useComposerReturnFocus(popupRef);
 
   return (
     <Menu.Root>
       <Menu.Trigger
         aria-label={`Environment: ${label}`}
+        disabled={disabled}
         className={pillTriggerClass(className, variant)}
       >
-        {local ? (
+        {local && marker === "icon" ? (
           <Icon icon={LocalIcon} />
         ) : (
           <span className="grid size-[0.9375rem] shrink-0 place-items-center">
-            <EnvironmentStatusDot status={selected?.status ?? "offline"} />
+            <EnvironmentStatusDot status={local ? "online" : (selected?.status ?? "offline")} />
           </span>
         )}
-        <PillLabel>{label}</PillLabel>
+        <PillLabel className={labelClassName}>{label}</PillLabel>
         <PillChevron />
       </Menu.Trigger>
       <MenuPopup
         label="Environment"
         side={side}
-        align="end"
+        align={align}
+        popupRef={popupRef}
+        finalFocus={finalFocus}
         className="w-80 max-w-[calc(100vw-2rem)]"
       >
         <Menu.RadioGroup

@@ -1,19 +1,29 @@
 import type { GitBranchInfo, InteractionMode, RuntimeMode } from "@scuttle/contracts";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { motion, useReducedMotion } from "motion/react";
-import { lazy, Suspense, useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { Composer, type ComposerSubmitPayload } from "@/components/home/Composer.tsx";
 import type { ComposerSubmitOutcome } from "@/components/home/ComposerBottomBar.tsx";
 import { ScuttleLogo } from "@/components/ui/ScuttleLogo.tsx";
+import { NewThreadEnvironmentPill } from "@/components/home/ComposerEnvironmentPill.tsx";
 import { useNewThreadCheckout } from "@/components/home/NewThreadCheckout.tsx";
 import { NewThreadCheckoutPicker } from "@/components/home/NewThreadCheckoutPicker.tsx";
-import { localScratchProject, resolveNewThreadTarget } from "@/components/home/newThreadTarget.ts";
+import {
+  type EnvironmentPick,
+  FOLLOW_PROJECT,
+  newThreadEnvironment,
+  projectsOn,
+  resolveNewThreadTarget,
+  scratchProjectOn,
+} from "@/components/home/newThreadTarget.ts";
+import { useComposerFocusRetention } from "@/components/home/useComposerFocusRetention.ts";
 import {
   useDitherBackground,
   usePreferences,
   writePreference,
 } from "@/components/settings/preferences.ts";
 import { AddProjectDialog } from "@/components/shell/AddProjectDialog.tsx";
+import { COMPOSER_ID } from "@/components/shell/composerIds.ts";
 import { easeOut } from "@/lib/motion.ts";
 import { isSoftwareRenderer } from "@/lib/renderMode.ts";
 import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
@@ -52,13 +62,22 @@ function HomePage() {
   const [addProjectMounted, setAddProjectMounted] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [scratchChosen, setScratchChosen] = useState(false);
+  const [environmentPick, setEnvironmentPick] = useState<EnvironmentPick>(FOLLOW_PROJECT);
+  const canvasRef = useRef<HTMLElement | null>(null);
+  useComposerFocusRetention(COMPOSER_ID, canvasRef);
 
   const openAddProject = () => {
     setAddProjectMounted(true);
     setAddProjectOpen(true);
   };
 
-  const target = resolveNewThreadTarget({ projects, selectedProjectId, scratchChosen });
+  const environment = newThreadEnvironment(environmentPick, projects, selectedProjectId);
+  const environmentProjects = projectsOn(projects, environment);
+  const target = resolveNewThreadTarget({
+    projects: environmentProjects,
+    selectedProjectId,
+    scratchChosen,
+  });
   const activeProject = target.kind === "project" ? target.project : null;
   const checkout = useNewThreadCheckout(activeProject);
 
@@ -108,7 +127,7 @@ function HomePage() {
   ): Promise<ComposerSubmitOutcome | void> => {
     setSubmitError(null);
     try {
-      const project = target.project ?? (await ensureScratchProject(null));
+      const project = target.project ?? (await ensureScratchProject(environment?.id ?? null));
       if (activeProject === null) selectProject(project.id);
       const detail = await createThread({
         projectId: project.id,
@@ -119,6 +138,7 @@ function HomePage() {
         modelSelection: payload.modelSelection,
         runtimeMode,
         interactionMode,
+        ...(environment === null ? {} : { environmentId: environment.id }),
         ...(payload.attachments.length > 0 ? { attachments: [...payload.attachments] } : {}),
       });
       await navigate({ to: "/threads/$threadId", params: { threadId: detail.thread.id } });
@@ -145,7 +165,10 @@ function HomePage() {
           </Suspense>
         </motion.div>
       )}
-      <section className="flex min-h-0 flex-1 flex-col items-center overflow-y-auto px-4 py-12">
+      <section
+        ref={canvasRef}
+        className="flex min-h-0 flex-1 flex-col items-center overflow-y-auto px-4 py-12"
+      >
         <h1 className="sr-only">New thread</h1>
         <motion.div
           initial={software ? false : { opacity: 0 }}
@@ -174,19 +197,25 @@ function HomePage() {
             runtimeMode={runtimeMode}
             onRuntimeModeChange={setRuntimeMode}
             project={{
-              projects,
+              projects: environmentProjects,
               activeProject,
               onSelectProject: (project) => {
                 setScratchChosen(false);
                 selectProject(project.id);
               },
               onSelectScratch: () => {
-                const scratch = localScratchProject(projects);
+                const scratch = scratchProjectOn(projects, environment);
                 setScratchChosen(scratch === null);
                 if (scratch !== null) selectProject(scratch.id);
               },
               onAddProject: openAddProject,
             }}
+            environment={
+              <NewThreadEnvironmentPill
+                value={environment}
+                onValueChange={(binding) => setEnvironmentPick({ kind: "chosen", binding })}
+              />
+            }
             status={
               activeProject === null
                 ? undefined

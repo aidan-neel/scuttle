@@ -56,10 +56,13 @@ export function MoveEnvironmentDialog({
   subject,
   open,
   onOpenChange,
+  initialTarget = null,
 }: {
   readonly subject: MoveSubject;
   readonly open: boolean;
   readonly onOpenChange: (open: boolean) => void;
+  /** The machine already picked where the dialog was opened from, such as the composer tray. */
+  readonly initialTarget?: TargetKey | null;
 }) {
   const { thread } = subject;
   const navigate = useNavigate();
@@ -70,8 +73,9 @@ export function MoveEnvironmentDialog({
   const currentId = thread.environment?.id ?? null;
   const currentLocal = currentId === null;
   const [targetChoice, setTarget] = useState<TargetKey | null>(null);
-  const target = targetChoice ?? (currentLocal ? null : LOCAL_TARGET);
-  const [path, setPath] = useState("");
+  const target = targetChoice ?? initialTarget ?? (currentLocal ? null : LOCAL_TARGET);
+  const [pathDraft, setPath] = useState<string | null>(null);
+  const path = pathDraft ?? (target === null || target === LOCAL_TARGET ? "" : thread.cwd);
   const [moving, setMoving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -83,13 +87,13 @@ export function MoveEnvironmentDialog({
 
   const choose = (next: TargetKey) => {
     setTarget(next);
-    setPath(next === LOCAL_TARGET ? "" : thread.cwd);
+    setPath(null);
     setError(null);
   };
 
   const reset = () => {
     setTarget(null);
-    setPath("");
+    setPath(null);
     setMoving(false);
     setError(null);
   };
