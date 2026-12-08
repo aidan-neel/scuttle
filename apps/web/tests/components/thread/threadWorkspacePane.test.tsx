@@ -153,15 +153,15 @@ afterAll(async () => {
   await GlobalRegistrator.unregister();
 });
 
-const mount = async (thread: Thread) => {
+const mount = async (thread: Thread, Panels = panels.ThreadWorkspacePanels) => {
   const host = document.createElement("div");
   document.body.append(host);
   root = client.createRoot(host);
   await act(async () => {
     root?.render(
-      <panels.ThreadPanels thread={thread} turns={[]} onSendToThread={async () => undefined}>
+      <Panels thread={thread} turns={[]} onSendToThread={async () => undefined}>
         <p>Transcript</p>
-      </panels.ThreadPanels>,
+      </Panels>,
     );
   });
 };
@@ -193,6 +193,24 @@ const buttonNamed = (text: string) => {
 const click = async (element: HTMLElement) => {
   await act(async () => element.click());
 };
+
+describe("thread panels with the right sidebar turned off", () => {
+  test.each([
+    ["a bot thread", BOT_THREAD],
+    ["a thread without a project", SCRATCH_THREAD],
+  ])("shows only the conversation and crew rail on %s", async (_, thread) => {
+    await mount(thread, panels.ThreadPanels);
+    await openTab(thread);
+
+    const labels = [...document.querySelectorAll("header button")].map((b) =>
+      b.getAttribute("aria-label"),
+    );
+    expect(labels).toEqual(["Show live crew rail"]);
+    expect(workspace()).toBeNull();
+    expect(document.querySelector("[data-side-pane]")).toBeNull();
+    expect(document.body.textContent).toContain("Transcript");
+  });
+});
 
 describe("thread workspace pane", () => {
   test("opens on the browser when the bot opens a preview tab, with the bot driving", async () => {
