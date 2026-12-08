@@ -1,7 +1,6 @@
 import { createAgent, createThread, waitForIdle } from "./fixtures.ts";
 import { asRecord } from "./json.ts";
 import {
-  COMPOSER,
   js,
   LOCATION,
   LOCATION_POPUP,
@@ -195,7 +194,7 @@ const locationKeyboard: Scenario = {
 
     await page.press("Escape");
     await page.waitForGone(LOCATION_POPUP, 5_000);
-    check("Escape closes the popover and focuses the composer", await focusIn(ctx, COMPOSER));
+    check("Escape closes the popover and focuses its trigger", await focusIn(ctx, LOCATION));
   },
 };
 

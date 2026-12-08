@@ -1,0 +1,142 @@
+import type { Page } from "./cdpDriver.ts";
+import { createThread, waitForIdle } from "./fixtures.ts";
+import {
+  bodyIncludes,
+  COMPOSER,
+  composerText,
+  js,
+  openThread,
+  type Scenario,
+  type ScenarioContext,
+} from "./scenarioKit.ts";
+import { linkMachine, openSettings, setTheme, signUp } from "./scenariosConnectAccount.ts";
+
+const PILL = 'button[aria-label^="Environment: "]';
+const MENU = '[role="menu"][aria-label="Environment"]';
+const THEMES = ["obsidian", "daylight"] as const;
+
+const composerFocused = (page: Page) =>
+  page.waitFor(`document.activeElement?.matches(${js(COMPOSER)}) === true`, 5_000).then(
+    () => true,
+    () => false,
+  );
+
+const openPill = async (page: Page) => {
+  await page.waitForSelector(PILL, 20_000);
+  await page.click(PILL);
+  await page.waitFor(
+    `document.querySelector(${js(MENU)})?.textContent?.includes("build-box") === true`,
+    5_000,
+  );
+  await Bun.sleep(300);
+};
+
+const closeAndCheckFocus = async (ctx: ScenarioContext, where: string) => {
+  const { page, check } = ctx;
+  await page.press("Escape");
+  await page.waitForGone(MENU, 5_000);
+  check(
+    `${where}: Escape on the environment menu returns focus to the pill`,
+    await page.waitFor(`document.activeElement?.matches(${js(PILL)}) === true`, 5_000).then(
+      () => true,
+      () => false,
+    ),
+  );
+
+  await openPill(page);
+  const local = await page.pick(`${MENU} [role="menuitemradio"]`, { text: "This machine" });
+  if (local === null) throw new Error("The environment menu has no This machine row.");
+  await page.click(local);
+  await page.waitForGone(MENU, 5_000);
+  check(
+    `${where}: a mouse pick in the environment menu returns focus to the composer`,
+    await composerFocused(page),
+  );
+};
+
+const shootPill = async (ctx: ScenarioContext, theme: string, where: string, path: string) => {
+  const { page, check } = ctx;
+  if (path === "/") {
+    await page.goto(ctx.url("/"));
+    await page.waitForSelector(COMPOSER, 20_000);
+  } else {
+    await openThread(ctx, path.slice("/threads/".length));
+  }
+  check(
+    `[${theme}] ${where}: the composer takes focus when the view opens`,
+    await composerFocused(page),
+  );
+  await page.waitForSelector(PILL, 20_000);
+  check(
+    `[${theme}] ${where}: the tray names This machine`,
+    (await page.eval(`document.querySelector(${js(PILL)})?.getAttribute("aria-label")`)) ===
+      "Environment: This machine",
+  );
+  await openPill(page);
+  check(
+    `[${theme}] ${where}: the menu offers Link another machine…`,
+    (await page.eval(
+      `document.querySelector(${js(MENU)})?.textContent?.includes("Link another machine…")`,
+    )) === true,
+  );
+  await ctx.shot(`${theme}-${where}-environment`);
+  await closeAndCheckFocus(ctx, `[${theme}] ${where}`);
+};
+
+const typeToFocus = async (ctx: ScenarioContext) => {
+  const { page, check } = ctx;
+  await page.eval(`document.activeElement?.blur()`);
+  await page.press("h");
+  await page.press("i");
+  check(
+    "Typing with nothing focused lands every key in the composer",
+    (await composerText(page)) === "hi",
+    await composerText(page),
+  );
+};
+
+const moveFromTray = async (ctx: ScenarioContext) => {
+  const { page, check } = ctx;
+  await openPill(page);
+  const item = await page.pick(`${MENU} [role="menuitemradio"]`, { text: "build-box" });
+  if (item === null) throw new Error("The environment menu has no build-box row.");
+  await page.click(item);
+  await bodyIncludes(page, "Move to environment", 5_000);
+  await Bun.sleep(400);
+  check(
+    "Picking build-box in the tray opens the move with build-box chosen",
+    (await page.eval(
+      `document.querySelector('[role="radio"][aria-checked="true"]')?.textContent?.includes("build-box")`,
+    )) === true,
+  );
+  await ctx.shot("obsidian-thread-move-dialog");
+  await page.press("Escape");
+  await page.waitForGone('[role="dialog"]', 5_000);
+};
+
+const environmentPicker: Scenario = {
+  id: 94,
+  name: "Environment pill in the Home and thread composer trays, with composer focus",
+  run: async (ctx) => {
+    const { h, fx, page } = ctx;
+    await page.resize(1440, 960);
+    const threadId = await createThread(h, fx, "Environment thread");
+    await waitForIdle(h, threadId);
+    await signUp(ctx);
+    await openSettings(ctx, "environments", "Linked environments");
+    await linkMachine(ctx);
+
+    for (const theme of THEMES) {
+      await setTheme(ctx, theme);
+      await shootPill(ctx, theme, "home", "/");
+      await shootPill(ctx, theme, "thread", `/threads/${threadId}`);
+    }
+
+    await setTheme(ctx, "obsidian");
+    await openThread(ctx, threadId);
+    await typeToFocus(ctx);
+    await moveFromTray(ctx);
+  },
+};
+
+export const ENVIRONMENT_PICKER_SCENARIOS: ReadonlyArray<Scenario> = [environmentPicker];

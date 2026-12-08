@@ -4,6 +4,7 @@ import type { Thread, ThreadWorktreeStatus, WorktreeInfo } from "@scuttle/contra
 import { act, useLayoutEffect } from "react";
 import type { Root } from "react-dom/client";
 import type { ThreadLocationControl } from "../../../src/components/home/useThreadLocationControls.ts";
+import { ComposerEditorContext } from "../../../src/lib/composerFocus.ts";
 import { resetRenderModeCache } from "../../../src/lib/renderMode.ts";
 import {
   filterOf,
@@ -86,11 +87,21 @@ const popup = () => popupNamed("Thread location");
 const openPopover = async (overrides: Partial<ThreadLocationControl> = {}) => {
   const { control, log } = makeControl(overrides);
   const composer = document.createElement("textarea");
-  composer.setAttribute("data-composer-input", "");
   const container = document.createElement("div");
-  document.body.append(composer, container);
-  root = client.createRoot(container);
-  await act(async () => root?.render(<popover.WorktreeLocationPopover control={control} />));
+  container.setAttribute("data-composer", "");
+  document.body.append(container);
+  container.append(composer);
+  const mount = document.createElement("div");
+  container.append(mount);
+  root = client.createRoot(mount);
+  const editor = { element: { current: composer }, focus: () => composer.focus() };
+  await act(async () =>
+    root?.render(
+      <ComposerEditorContext value={editor}>
+        <popover.WorktreeLocationPopover control={control} />
+      </ComposerEditorContext>,
+    ),
+  );
   const trigger = container.querySelector<HTMLButtonElement>("button[aria-label^='Location']");
   if (trigger === null) throw new Error("The location chip did not render.");
   await act(async () => trigger.click());
@@ -99,6 +110,15 @@ const openPopover = async (overrides: Partial<ThreadLocationControl> = {}) => {
 };
 
 const localThread = (thread: Thread = LOCAL_THREAD) => ({ thread });
+
+const pointerClick = (target: HTMLElement) => {
+  const pointer = { bubbles: true, cancelable: true, pointerType: "mouse", button: 0 };
+  target.dispatchEvent(new PointerEvent("pointerdown", pointer));
+  target.dispatchEvent(new MouseEvent("mousedown", { ...pointer, detail: 1 }));
+  target.dispatchEvent(new PointerEvent("pointerup", pointer));
+  target.dispatchEvent(new MouseEvent("mouseup", { ...pointer, detail: 1 }));
+  target.dispatchEvent(new MouseEvent("click", { ...pointer, detail: 1 }));
+};
 
 const focusedText = () => {
   const active = document.activeElement;
@@ -163,10 +183,10 @@ describe("Location popover: Local | Worktree switcher", () => {
     expect(popup().textContent).toContain("Start a worktree from");
   });
 
-  test("picking another worktree attaches it and returns focus to the composer", async () => {
+  test("picking another worktree by pointer attaches it and returns focus to the composer", async () => {
     const { log, composer } = await openPopover();
 
-    await act(async () => rowNamed(popup(), "stale-3c4d").click());
+    await act(async () => pointerClick(rowNamed(popup(), "stale-3c4d")));
     await settle();
     expect(log.attached).toEqual(["/repo/worktrees/stale-3c4d"]);
     expect(document.querySelector("[aria-label='Thread location']")).toBeNull();
@@ -262,13 +282,42 @@ describe("Location popover: keyboard", () => {
     expect(document.activeElement).toBe(filterOf(popup()));
   });
 
-  test("closes on Escape and returns focus to the composer", async () => {
-    const { composer } = await openPopover();
+  test("closes on Escape and returns focus to its trigger", async () => {
+    const { trigger } = await openPopover();
 
     await press("Escape");
     await settle();
     expect(document.querySelector("[aria-label='Thread location']")).toBeNull();
-    expect(document.activeElement).toBe(composer);
+    expect(document.activeElement).toBe(trigger);
+  });
+
+  test("a keyboard pick returns focus to its trigger", async () => {
+    const { log, trigger } = await openPopover();
+    await typeInto(filterOf(popup()), "stale");
+
+    await press("Enter");
+    await settle();
+    expect(log.attached).toEqual(["/repo/worktrees/stale-3c4d"]);
+    expect(document.activeElement).toBe(trigger);
+  });
+
+  test("a pointer pick in the form's base branch list keeps focus in the popover", async () => {
+    await openPopover();
+    await press("n", { altKey: true, code: "KeyN" });
+    await settle();
+    const base = popup().querySelector<HTMLButtonElement>("button[aria-label^='Base branch']");
+    if (base === null) throw new Error("The form has no base branch picker.");
+
+    await act(async () => pointerClick(base));
+    await settle();
+    const option = [...document.querySelectorAll<HTMLElement>('[role="menuitemradio"]')].find(
+      (item) => item.textContent?.includes("scuttle/old"),
+    );
+    if (option === undefined) throw new Error("The base branch list has no options.");
+    await act(async () => pointerClick(option));
+    await settle();
+    expect(base.getAttribute("aria-label")).toContain("scuttle/old");
+    expect(popup().contains(document.activeElement)).toBe(true);
   });
 });
 

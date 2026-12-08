@@ -1,7 +1,8 @@
 import { Menu } from "@base-ui/react/menu";
 import { ChevronDown as ChevronDownIcon } from "@mynaui/icons-react";
 import type { UiIcon } from "@/components/ui/Icon.tsx";
-import type { ReactNode } from "react";
+import { type ReactNode, useRef } from "react";
+import { useComposerReturnFocus } from "@/lib/composerFocus.ts";
 import { cn } from "@/lib/utils";
 import { Icon } from "./Icon.tsx";
 import { MENU_ITEM_CLASS, MenuPopup, MenuRadioItem, MenuSeparator } from "./Menu.tsx";
@@ -19,7 +20,7 @@ interface PickerAction {
   readonly onSelect: () => void;
 }
 
-type PickerVariant = "ghost" | "bare" | "pill" | "field";
+export type PickerVariant = "ghost" | "bare" | "pill" | "field";
 
 export const pillTriggerClass = (className?: string, variant: PickerVariant = "pill") =>
   cn(
@@ -61,11 +62,19 @@ export const pillTriggerClass = (className?: string, variant: PickerVariant = "p
     className,
   );
 
-export function PillLabel({ children, mono }: { children: string; mono?: boolean }) {
+export function PillLabel({
+  children,
+  mono,
+  className,
+}: {
+  children: string;
+  mono?: boolean;
+  className?: string | undefined;
+}) {
   return (
     <span
       title={children}
-      className={cn("min-w-0 truncate leading-[1.125rem]", mono && "font-mono")}
+      className={cn("min-w-0 truncate leading-[1.125rem]", mono && "font-mono", className)}
     >
       {children}
     </span>
@@ -112,6 +121,8 @@ export function Picker<Value extends string>({
 }: PickerProps<Value>) {
   const current = options.find((option) => option.value === value);
   const labelMayHide = labelClassName !== undefined;
+  const popupRef = useRef<HTMLDivElement | null>(null);
+  const finalFocus = useComposerReturnFocus(popupRef);
 
   return (
     <Menu.Root>
@@ -136,6 +147,8 @@ export function Picker<Value extends string>({
       <MenuPopup
         label={label}
         side={side}
+        popupRef={popupRef}
+        finalFocus={finalFocus}
         className={cn(
           "max-h-[min(18rem,var(--available-height,calc(100dvh-4rem)))] max-w-72",
           popupClassName,

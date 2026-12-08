@@ -1,0 +1,141 @@
+import { describe, expect, test } from "bun:test";
+import { EnvironmentBinding, type HealthStatus } from "@scuttle/contracts";
+import * as Schema from "effect/Schema";
+import { act } from "react";
+import {
+  NewThreadEnvironmentPill,
+  ThreadEnvironmentPill,
+} from "../../../src/components/home/ComposerEnvironmentPill.tsx";
+import { setLocalHealth } from "../../../src/lib/useLocalMachine.ts";
+import {
+  BUILD_BOX,
+  nextTask,
+  renderComponent,
+  setRoutes,
+  SIGNED_IN,
+  SIGNED_OUT,
+  useCloudSettingsHarness,
+  waitForText,
+} from "../../support/cloudSettingsHarness.tsx";
+import { makeAgent, makeThread } from "../../support/workspaceFixtures.ts";
+
+useCloudSettingsHarness();
+
+const HEALTH: HealthStatus = {
+  status: "ok",
+  service: "scuttle-server",
+  version: "1.0.0",
+  uptimeMs: 1,
+  databaseReady: true,
+  timestamp: "2026-12-07T00:00:00Z",
+  platform: "linux",
+  hostname: "homeserver",
+};
+
+const BUILD = Schema.decodeUnknownSync(EnvironmentBinding)({ id: "env_1", name: "build-box" });
+
+const signedIn = () =>
+  setRoutes({
+    "/api/cloud/status": { status: 200, body: SIGNED_IN },
+    "/api/cloud/environments": { status: 200, body: { environments: [BUILD_BOX] } },
+  });
+
+const pill = () => document.querySelector<HTMLButtonElement>('button[aria-label^="Environment: "]');
+
+const openPill = async () => {
+  await act(async () => pill()?.click());
+  await waitForText(document.body, "Linked machines");
+};
+
+const pickMenuRadio = async (name: string) => {
+  const item = [...document.querySelectorAll<HTMLElement>('[role="menuitemradio"]')].find(
+    (option) => option.textContent?.includes(name),
+  );
+  await act(async () => item?.click());
+  await nextTask();
+};
+
+describe("NewThreadEnvironmentPill", () => {
+  test("stays out of the tray while signed out of Scuttle Connect", async () => {
+    setLocalHealth(HEALTH);
+    setRoutes({ "/api/cloud/status": { status: 200, body: SIGNED_OUT } });
+    await renderComponent(
+      () => (
+        <>
+          <p>tray</p>
+          <NewThreadEnvironmentPill value={null} onValueChange={() => undefined} />
+        </>
+      ),
+      "tray",
+    );
+    for (let task = 0; task < 5; task++) await nextTask();
+
+    expect(pill()).toBeNull();
+  });
+
+  test("offers linked machines and binds the new thread to the one picked", async () => {
+    setLocalHealth(HEALTH);
+    signedIn();
+    const picked: Array<EnvironmentBinding | null> = [];
+    await renderComponent(
+      () => <NewThreadEnvironmentPill value={null} onValueChange={(next) => picked.push(next)} />,
+      "homeserver",
+    );
+    await openPill();
+
+    expect(document.body.textContent).toContain("build-box");
+    expect(document.body.textContent).toContain("Link another machine…");
+
+    await pickMenuRadio("build-box");
+
+    expect(picked).toEqual([BUILD]);
+  });
+});
+
+describe("ThreadEnvironmentPill", () => {
+  test("names the linked machine a thread runs on even while signed out", async () => {
+    setLocalHealth(HEALTH);
+    setRoutes({ "/api/cloud/status": { status: 200, body: SIGNED_OUT } });
+    const thread = makeThread("t1", { environment: BUILD });
+    await renderComponent(
+      () => <ThreadEnvironmentPill subject={{ kind: "thread", thread }} />,
+      "build-box",
+    );
+
+    expect(pill()?.getAttribute("aria-label")).toBe("Environment: build-box");
+  });
+
+  test("picking another machine opens the move with that machine chosen", async () => {
+    setLocalHealth(HEALTH);
+    signedIn();
+    const thread = makeThread("t1", { cwd: "/repo/app" });
+    await renderComponent(
+      () => <ThreadEnvironmentPill subject={{ kind: "thread", thread }} />,
+      "homeserver",
+    );
+    await openPill();
+    await pickMenuRadio("build-box");
+    await waitForText(document.body, "Move to environment");
+
+    const checked = document.querySelector('[role="radio"][aria-checked="true"]');
+    expect(checked?.textContent).toContain("build-box");
+    expect(document.querySelector<HTMLInputElement>('input[spellcheck="false"]')?.value).toBe(
+      "/repo/app",
+    );
+  });
+
+  test("a bot shows its machine and is locked while its turn runs", async () => {
+    setLocalHealth(HEALTH);
+    signedIn();
+    const thread = makeThread("t1", {
+      status: { kind: "running", startedAt: "2026-12-07T00:00:00Z", phase: "working" },
+    });
+    const agent = makeAgent("a1", "t1");
+    await renderComponent(
+      () => <ThreadEnvironmentPill subject={{ kind: "bot", agent, thread }} />,
+      "homeserver",
+    );
+
+    expect(pill()?.disabled).toBe(true);
+  });
+});

@@ -1,13 +1,17 @@
 import type { Page } from "./cdpDriver.ts";
 import { isRecord } from "./json.ts";
 import {
+  CHECKOUT,
   CHECKOUT_POPUP,
   chooseLocationTab,
   COMPOSER,
+  filterRows,
   js,
   locationFilter,
   type LocationTab,
   locationTabs,
+  openCheckout,
+  pickBaseBranch,
   type ScenarioContext,
   succeeds,
   worktreeForm,
@@ -83,8 +87,8 @@ const checkedTab = (page: Page, tab: LocationTab) =>
     5_000,
   );
 
-/** Drives the open checkout popover by keyboard: filter, rows, the switcher, the form, Esc. */
-export const checkCheckoutKeyboard = async (ctx: ScenarioContext) => {
+/** Drives the open checkout popover by keyboard and checks where focus lands once it closes. */
+export const checkCheckoutKeyboard = async (ctx: ScenarioContext, base: string) => {
   const { page, check } = ctx;
   const filter = locationFilter(CHECKOUT_POPUP);
   check(
@@ -134,8 +138,26 @@ export const checkCheckoutKeyboard = async (ctx: ScenarioContext) => {
   await page.press("Escape");
   await page.waitForGone(CHECKOUT_POPUP, 5_000);
   check(
-    "Esc closes the popover and returns focus to the composer",
+    "Esc closes the popover and returns focus to its trigger",
+    await focusIn(page, CHECKOUT),
+    await focused(page),
+  );
+
+  await openCheckout(page);
+  await pickBaseBranch(page, base);
+  check(
+    "A mouse pick closes the popover and returns focus to the composer",
     await focusIn(page, COMPOSER),
+    await focused(page),
+  );
+
+  await openCheckout(page);
+  await filterRows(page, CHECKOUT_POPUP, base);
+  await page.press("Enter");
+  await page.waitForGone(CHECKOUT_POPUP, 5_000);
+  check(
+    "A keyboard pick returns focus to the trigger",
+    await focusIn(page, CHECKOUT),
     await focused(page),
   );
 };

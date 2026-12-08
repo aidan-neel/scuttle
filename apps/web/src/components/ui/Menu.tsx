@@ -21,6 +21,7 @@ export function MenuPopup({
   align = "start",
   className,
   popupRef,
+  finalFocus,
 }: {
   children: ReactNode;
   label: string;
@@ -28,11 +29,17 @@ export function MenuPopup({
   align?: "start" | "end";
   className?: string;
   popupRef?: RefObject<HTMLDivElement | null>;
+  finalFocus?: Menu.Popup.Props["finalFocus"];
 }) {
   return (
     <Menu.Portal>
       <Menu.Positioner side={side} sideOffset={4} align={align} className="z-50 outline-none">
-        <Menu.Popup ref={popupRef} aria-label={label} className={cn(POPUP_CLASS, className)}>
+        <Menu.Popup
+          ref={popupRef}
+          aria-label={label}
+          finalFocus={finalFocus}
+          className={cn(POPUP_CLASS, className)}
+        >
           {children}
         </Menu.Popup>
       </Menu.Positioner>

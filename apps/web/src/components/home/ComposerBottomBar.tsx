@@ -167,6 +167,7 @@ const TRAY_GROUP =
 
 interface ComposerBottomBarProps {
   readonly project: ComposerProjectControl | undefined;
+  readonly environment?: ReactNode;
   readonly status: ComposerStatus | undefined;
   readonly contextUsage: ComposerContextUsage | undefined;
   readonly threadCompactAtTokens?: number | undefined;
@@ -180,6 +181,7 @@ interface ComposerBottomBarProps {
 
 export function ComposerBottomBar({
   project,
+  environment,
   status,
   contextUsage,
   threadCompactAtTokens,
@@ -193,7 +195,7 @@ export function ComposerBottomBar({
   return (
     <div data-composer-tray="" className="@container/tray shrink-0 pt-1">
       <div className="flex min-h-[2.125rem] items-center gap-0.5 px-[0.3125rem] @max-sm/tray:flex-wrap @max-sm/tray:py-1">
-        {(project || status) && (
+        {(project || environment || status) && (
           <div className={cn(TRAY_GROUP, "@max-sm/tray:w-full")}>
             {project && (
               <ProjectPicker
@@ -202,6 +204,8 @@ export function ComposerBottomBar({
                 className={cn("[&>span]:max-w-28", TRAY_YIELDS_NEXT, TRAY_ICON_CHIP)}
               />
             )}
+
+            {environment}
 
             {status && <ComposerTrayLocation status={status} />}
           </div>

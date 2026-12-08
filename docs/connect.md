@@ -208,3 +208,9 @@ that exists here; without `targetCwd` it uses the thread's folder or the project
 
 Scuttle can't run turns on a linked machine yet. Threads and bots bound to one refuse new turns
 with a message that asks you to move them back to This machine.
+
+In the app, the composer tray shows an environment pill beside the project once you sign in to
+Scuttle Connect, or whenever the thread or bot already runs on a linked machine. On Home, the pill
+picks the machine a new thread starts on and the project picker lists only that machine's
+projects. In a thread or bot, picking another machine opens the move dialog with that machine
+chosen. A bot's profile shows the same picker.
