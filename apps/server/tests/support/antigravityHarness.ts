@@ -12,7 +12,9 @@ import * as Sqlite from "../../src/persistence/Sqlite.ts";
 import { getHarnessAdapter } from "../../src/providers/registry.ts";
 import { makeAppLayer } from "../../src/server.ts";
 import * as AgentService from "../../src/services/AgentService.ts";
+import { readGitForgeOptions } from "../../src/services/GitForgeService.ts";
 import * as ProjectService from "../../src/services/ProjectService.ts";
+import * as PrWatchService from "../../src/services/PrWatchService.ts";
 import * as ScheduledTaskService from "../../src/services/ScheduledTaskService.ts";
 import * as ThreadService from "../../src/services/ThreadService.ts";
 import { listDelegationsByParentThread } from "../../src/services/agent/agentWorkStore.ts";
@@ -39,7 +41,9 @@ export const MODELS = {
   apiAgy: select("antigravity-api", "antigravity", "gemini-4-carbon"),
 };
 
-export const makeAntigravityHarness = async () => {
+export const makeAntigravityHarness = async (
+  forgeReply: (argv: ReadonlyArray<string>) => string = () => "[]",
+) => {
   const root = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "scuttle-agy-"));
   const ran: ProviderKind[] = [];
   const spies = (["claude", "codex", "antigravity"] as const).map((kind) =>
@@ -49,10 +53,20 @@ export const makeAntigravityHarness = async () => {
     }),
   );
   const runtime = ManagedRuntime.make(
-    makeAppLayer({ dbPath: ":memory:", dataDir: root, seedCwdProject: false }, undefined, {
-      wakeupDebounceMs: 60_000,
-      enableCheckInScheduler: false,
-    }),
+    makeAppLayer(
+      { dbPath: ":memory:", dataDir: root, seedCwdProject: false },
+      {
+        ...readGitForgeOptions({}),
+        runner: (argv) =>
+          Effect.sync(() => ({
+            exitCode: 0,
+            stdout: forgeReply(argv),
+            stderr: "",
+            timedOut: false,
+          })),
+      },
+      { wakeupDebounceMs: 60_000, enableCheckInScheduler: false },
+    ),
   );
   const run = runtime.runPromise;
   const services = await run(
@@ -80,6 +94,7 @@ export const makeAntigravityHarness = async () => {
         agents: yield* AgentService.AgentService,
         threads: yield* ThreadService.ThreadService,
         schedules: yield* ScheduledTaskService.ScheduledTaskService,
+        prWatch: yield* PrWatchService.PrWatchService,
         mcp: yield* buildScuttleMcpDeps,
       };
     }),

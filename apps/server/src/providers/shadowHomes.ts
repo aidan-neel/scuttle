@@ -339,7 +339,13 @@ const resolveAntigravityRuntime = (
   const explicitShadow = config.shadowHomePath?.trim() ?? "";
   const explicitHome = config.homePath?.trim() ?? "";
   if (config.instanceId === "antigravity" && !explicitShadow && !explicitHome) {
-    const env = buildMergedEnv(baseEnv, new Set(), config.env, userHome, platform);
+    const env = buildMergedEnv(
+      baseEnv,
+      antigravityAuthStripKeys(config.authMethod),
+      config.env,
+      userHome,
+      platform,
+    );
     const defaultGemini = NodePath.resolve(NodePath.join(userHome, ".gemini"));
     return { env, extraLaunchArgs: [], effectiveHomePath: defaultGemini, authDir: defaultGemini };
   }

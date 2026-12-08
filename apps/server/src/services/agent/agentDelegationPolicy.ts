@@ -2,7 +2,6 @@ import type { Database } from "bun:sqlite";
 import type { Agent, ModelSelection, ProviderKind, ProviderSnapshot } from "@scuttle/contracts";
 import type { ThreadId } from "@scuttle/shared/ids";
 import {
-  checkAntigravityAutomationByProviderId,
   checkAntigravityOrchestrationPolicy,
   isAntigravityInstance,
 } from "../../providers/antigravityPolicy.ts";
@@ -64,17 +63,9 @@ export const makeDelegationPolicy = (
         if (selection && blocksOrchestration(selection) === null) return selection;
       }
       return pickDefaultModelSelection(snapshots, {
-        excludeConsumerAntigravity: true,
         excludeAntigravity: controllerKind !== "antigravity",
       });
     },
-    check: (selection: ModelSelection): string | null =>
-      blocksOrchestration(selection) ??
-      checkAntigravityAutomationByProviderId(
-        db,
-        selection.providerId,
-        targetProviderKind(db, selection),
-        "delegated worker tasks",
-      ),
+    check: blocksOrchestration,
   };
 };

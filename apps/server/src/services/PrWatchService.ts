@@ -29,7 +29,6 @@ import * as Layer from "effect/Layer";
 import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
 import * as Sqlite from "../persistence/Sqlite.ts";
-import { checkAntigravityAutomationByProviderId } from "../providers/antigravityPolicy.ts";
 import * as EventBus from "./EventBus.ts";
 import * as GitService from "./GitService.ts";
 import { type CommandRunner, runCommand } from "./gitForge/processRunner.ts";
@@ -178,17 +177,6 @@ const makePrWatchService = (options?: PrWatchServiceOptions) =>
 
     const watch = Effect.fn("PrWatchService.watch")(function* (input: WatchPrInput) {
       const target = yield* resolveTarget(input, { preferSaved: false, requireThread: true });
-      const threadDetail = yield* threads.getDetail(input.threadId).pipe(Effect.option);
-      if (threadDetail._tag === "Some") {
-        const sel = threadDetail.value.thread.modelSelection;
-        const blocked = checkAntigravityAutomationByProviderId(
-          db,
-          sel.providerId,
-          sel.providerKind,
-          "PR watch wakes",
-        );
-        if (blocked !== null) return yield* failWatch("invalid", blocked);
-      }
       const now = new Date().toISOString();
       const until: PrWatchUntil = input.until ?? "checks";
       const existing = db
@@ -319,32 +307,19 @@ const makePrWatchService = (options?: PrWatchServiceOptions) =>
       );
 
       if (diff.wakeReasons.length > 0 && !disposed) {
-        const sel = detailOpt._tag === "Some" ? detailOpt.value.thread.modelSelection : null;
-        const blocked = sel
-          ? checkAntigravityAutomationByProviderId(
-              db,
-              sel.providerId,
-              sel.providerKind,
-              "PR watch wakes",
-            )
-          : null;
-        if (blocked !== null) {
-          recordError(watchId, blocked, now);
-        } else {
-          const prompt = formatWakePrompt(
-            existing.lastSnapshot,
-            snapshot,
-            diff.wakeReasons,
-            diff.shouldSettle,
+        const prompt = formatWakePrompt(
+          existing.lastSnapshot,
+          snapshot,
+          diff.wakeReasons,
+          diff.shouldSettle,
+        );
+        yield* threads
+          .dispatchTurn(existing.threadId, { prompt, mode: "queue" }, { origin: "system" })
+          .pipe(
+            Effect.catch((err) =>
+              Effect.sync(() => recordError(watchId, `Wake failed: ${err.message}`, now)),
+            ),
           );
-          yield* threads
-            .dispatchTurn(existing.threadId, { prompt, mode: "queue" }, { origin: "system" })
-            .pipe(
-              Effect.catch((err) =>
-                Effect.sync(() => recordError(watchId, `Wake failed: ${err.message}`, now)),
-              ),
-            );
-        }
       }
       const updated = readWatch(db, watchId) ?? existing;
       if (!disposed) eventBus.publishSync({ kind: "prWatch.updated", watch: updated });

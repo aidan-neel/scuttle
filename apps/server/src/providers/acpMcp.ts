@@ -11,7 +11,7 @@ import serverPkg from "../../package.json";
 import { MCP_STDIO_BRIDGE_COMMAND } from "../mcp/stdioBridge.ts";
 import { isStandaloneBinaryDir } from "../standaloneBinary.ts";
 import { buildClientCapabilitiesMeta } from "./acpQuirks.ts";
-import { explicitAcpAuthMethod } from "./antigravityPolicy.ts";
+import { antigravityAcpAuthMethod } from "./antigravityPolicy.ts";
 import { asString, errorMessage, isObject } from "./guards.ts";
 import type { StdioJsonRpcProcess } from "./stdioJsonRpc.ts";
 import type { HarnessTurnInput } from "./types.ts";
@@ -126,7 +126,7 @@ export const authenticateAcpIfNeeded = async (
   config: Pick<ProviderConfig, "kind" | "authMethod">,
   timeoutMs = 15_000,
 ): Promise<void> => {
-  const methodId = explicitAcpAuthMethod(config);
+  const methodId = antigravityAcpAuthMethod(config);
   if (!methodId) return;
   await rpc.request("authenticate", { methodId }, timeoutMs);
 };
@@ -194,7 +194,9 @@ export const runAcpSessionProbe = async (
   let message: string | undefined;
   try {
     await rpc.request("initialize", acpInitParams(agentId), 7_000);
-    if (config && explicitAcpAuthMethod(config)) {
+    // Google sign-in can open a browser from `authenticate`, which a background probe must not do.
+    const probeMethod = config ? antigravityAcpAuthMethod(config) : undefined;
+    if (config && probeMethod && probeMethod !== "oauth-personal") {
       const authErr = await authenticateAcpIfNeeded(rpc, config, 7_000)
         .then(() => null)
         .catch(errorMessage);

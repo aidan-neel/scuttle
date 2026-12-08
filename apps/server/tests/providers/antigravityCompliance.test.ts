@@ -72,6 +72,23 @@ describe("Antigravity ACP & runtime compliance", () => {
     expect(gcpRt.env.GOOGLE_CLOUD_LOCATION).toBe("us-central1");
     expect(gcpRt.env.GOOGLE_APPLICATION_CREDENTIALS).toBe("/tmp/adc.json");
     expect(gcpRt.env.GEMINI_API_KEY).toBeUndefined();
+
+    const businessRt = materializeProviderRuntime(
+      { instanceId: "agy-biz", kind: "antigravity", dataDir, authMethod: "oauth-business" },
+      { userHome, platform: "linux", baseEnv },
+    );
+    expect(businessRt.env.GOOGLE_CLOUD_PROJECT).toBe("my-gcp-project");
+    expect(businessRt.env.GOOGLE_CLOUD_LOCATION).toBe("us-central1");
+    expect(businessRt.env.GOOGLE_API_KEY).toBeUndefined();
+    expect(businessRt.env.GOOGLE_APPLICATION_CREDENTIALS).toBeUndefined();
+
+    const personalRt = materializeProviderRuntime(
+      { instanceId: "antigravity", kind: "antigravity", dataDir },
+      { userHome, platform: "linux", baseEnv },
+    );
+    expect(personalRt.env.GEMINI_API_KEY).toBeUndefined();
+    expect(personalRt.env.GOOGLE_CLOUD_PROJECT).toBeUndefined();
+    expect(personalRt.env.GEMINI_HOME).toBeUndefined();
   });
 
   it("sends explicit ACP authenticate before session/new for gemini-api-key and forwards _meta.antigravity.systemPrompt.append", async () => {
@@ -182,6 +199,32 @@ rl.on("line", (line) => {
     });
     expect(turnCalls[4]?.params._meta).toEqual(turnCalls[2]?.params._meta);
     expect(turnCalls[5]?.params.prompt).toEqual([{ type: "text", text: "raw user message" }]);
+
+    const { authMethod: _, ...personal } = config;
+    await Effect.runPromise(adapter.probe(personal));
+    const personalProbe = JSON.parse(NodeFS.readFileSync(logPath, "utf8")) as Array<{
+      method: string;
+    }>;
+    expect(personalProbe.map((c) => c.method)).toEqual(["initialize", "session/new"]);
+
+    await adapter.runTurn({
+      config: personal,
+      cwd: dir,
+      prompt: "hello",
+      model: "default",
+      runtimeMode: "auto",
+      interactionMode: "default",
+      signal: new AbortController().signal,
+      emit: () => {},
+    });
+    const personalTurn = JSON.parse(NodeFS.readFileSync(logPath, "utf8")) as Array<{
+      method: string;
+      params: Record<string, unknown>;
+    }>;
+    expect(personalTurn[1]).toEqual({
+      method: "authenticate",
+      params: { methodId: "oauth-personal" },
+    });
   });
 
   it("routes Antigravity agent context to systemPromptAppend without inline REST curl instructions", () => {

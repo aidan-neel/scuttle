@@ -10,7 +10,6 @@ import {
 } from "@scuttle/contracts";
 import { AgentCheckInId, type AgentId } from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
-import { checkAntigravityAutomationByProviderId } from "../../providers/antigravityPolicy.ts";
 import type * as EventBus from "../EventBus.ts";
 import type * as GitForgeService from "../GitForgeService.ts";
 import type * as GitService from "../GitService.ts";
@@ -49,18 +48,6 @@ export const makeAgentCheckInOp = (deps: {
   ) {
     const agent = yield* requireAgent(agentId);
     const promptAgent = input?.promptAgent === true;
-    if (promptAgent) {
-      const blocked = checkAntigravityAutomationByProviderId(
-        db,
-        agent.modelSelection.providerId,
-        agent.modelSelection.providerKind,
-        "automated agent check-ins",
-      );
-      if (blocked !== null) {
-        return yield* new AgentServiceError({ reason: "rejected", detail: blocked });
-      }
-    }
-
     const activeDelegations = listDelegations(db, agent.id, 50).filter((d) =>
       isActiveDelegationStatus(d.status),
     ).length;

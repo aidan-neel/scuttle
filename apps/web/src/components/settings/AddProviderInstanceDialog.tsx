@@ -51,7 +51,7 @@ const KIND_OPTIONS: ReadonlyArray<PickerOption<AccountProviderKind>> = [
 ];
 
 export const ANTIGRAVITY_AUTH_OPTIONS: ReadonlyArray<PickerOption<AntigravityAuthMethod>> = [
-  { value: "oauth-personal", label: "Personal Google OAuth (interactive)" },
+  { value: "oauth-personal", label: "Personal Google OAuth (oauth-personal)" },
   { value: "gemini-api-key", label: "Gemini API Key (gemini-api-key)" },
   { value: "agent-platform", label: "Vertex AI / ADC (agent-platform)" },
   { value: "oauth-business", label: "Gemini Enterprise (oauth-business)" },

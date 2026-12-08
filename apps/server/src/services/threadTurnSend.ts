@@ -2,7 +2,6 @@ import type { Database } from "bun:sqlite";
 import type { ProviderConfig, SendTurnInput, Thread, TurnOrigin } from "@scuttle/contracts";
 import type { ThreadId } from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
-import { antigravityAutomationBlockReason } from "../providers/antigravityPolicy.ts";
 import type * as EventBus from "./EventBus.ts";
 import { prepareThreadForTurn } from "./threadLocationUpdate.ts";
 import {
@@ -15,7 +14,6 @@ import {
 import { ThreadServiceError } from "./threadServiceTypes.ts";
 import { readThreadById } from "./threadStore.ts";
 import { startPreparedTurn } from "./threadTurnDispatch.ts";
-import { isAutomatedOrigin } from "./turnQueries.ts";
 import type { ActiveRun, PendingApprovalResolver, TurnRunnerDeps } from "./turnRunner.ts";
 
 export const makeThreadTurnSend = (deps: {
@@ -57,13 +55,6 @@ export const makeThreadTurnSend = (deps: {
     const origin = options?.origin ?? "user";
     const early = yield* deferDuringRollover(threadId, input, origin);
     if (early) return early;
-    if (isAutomatedOrigin(origin)) {
-      const blocked = antigravityAutomationBlockReason(
-        providerConfig,
-        "automated background turns",
-      );
-      if (blocked !== null) return yield* new ThreadServiceError({ detail: blocked });
-    }
     yield* Effect.promise(() => stopRunForPendingLocation(runState, threadId, input, origin));
     const prepared = activeRuns.has(threadId)
       ? existing
