@@ -170,6 +170,20 @@ describe("UpdatesSection", () => {
     }
   });
 
+  test("keep the progress bar in the same group child as its row while downloading", async () => {
+    hostState = desktopState({ status: "downloading", latestVersion: "0.4.2", progress: 42 });
+    const view = await renderSection(true);
+    try {
+      const group = view.container.querySelector("section > .divide-y");
+
+      expect(group?.children).toHaveLength(1);
+      expect(group?.firstElementChild?.textContent).toContain("Downloading v0.4.2… 42%");
+      expect(group?.firstElementChild?.querySelector('[role="progressbar"]')).not.toBeNull();
+    } finally {
+      await view.unmount();
+    }
+  });
+
   test("offer Retry instead of a dead end when the check fails", async () => {
     onCheck = () =>
       respond("check", desktopState({ status: "error", message: "Couldn't check for updates." }));
