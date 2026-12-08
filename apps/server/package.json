@@ -4,6 +4,10 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./shellPath": {
+      "types": "./src/providers/shellPath.ts",
+      "default": "./src/providers/shellPath.ts"
+    },
     "./server": {
       "types": "./src/server.ts",
       "default": "./src/server.ts"

@@ -89,7 +89,7 @@ const probeClaude: ProbeableAdapter["probe"] = (config, options) =>
       return unavailable(probe.stderr || "Failed to execute Claude CLI.", resolvedPath);
 
     const version = parseVersionNumber(probe.stdout || probe.stderr);
-    const authed = hasClaudeAuthHints(built.runtime);
+    const authed = await hasClaudeAuthHints(built.runtime);
     return {
       ...base,
       resolvedPath,

@@ -2,6 +2,7 @@ import { omitUndefined } from "@scuttle/shared/object";
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 import { defaultAstackModelsPath, startScuttleServer } from "@scuttle/server/server";
+import { hydrateShellPath } from "@scuttle/server/shellPath";
 import Electrobun, {
   ApplicationMenu,
   BrowserWindow,
@@ -169,7 +170,9 @@ const runtimeController =
         platform: process.platform,
         userDataDir,
         buildDefaultWslDistro,
-        startLocalServer: () => {
+        startLocalServer: async () => {
+          await hydrateShellPath();
+
           const dbPath = resolveDatabasePath();
           const bunExecutable = resolveBundledBunExecutable();
           if (wslServerScript !== undefined && bunExecutable !== null) {

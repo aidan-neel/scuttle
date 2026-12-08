@@ -2,7 +2,11 @@ import { afterEach, describe, expect, it } from "bun:test";
 import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
-import { SERVER_READY_PREFIX, spawnManagedScuttleServer } from "../src/bun/serverProcess.ts";
+import {
+  buildLocalServerEnv,
+  SERVER_READY_PREFIX,
+  spawnManagedScuttleServer,
+} from "../src/bun/serverProcess.ts";
 
 const tempDirs: string[] = [];
 
@@ -129,4 +133,26 @@ describe("spawnManagedScuttleServer stop", () => {
     expect(isAlive(pid)).toBe(false);
     await first;
   });
+});
+
+describe("buildLocalServerEnv", () => {
+  it.skipIf(process.platform === "win32")(
+    "adds the user's tool directories to a stripped GUI PATH",
+    () => {
+      const home = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "scuttle-server-env-"));
+      tempDirs.push(home);
+      const claudeDir = NodePath.join(home, ".claude", "local");
+      NodeFS.mkdirSync(claudeDir, { recursive: true });
+
+      const env = buildLocalServerEnv({
+        baseEnv: { HOME: home, PATH: "/usr/bin:/bin" },
+        dbPath: NodePath.join(home, "state.sqlite"),
+        preferredPort: 0,
+      });
+      const entries = env.PATH?.split(":") ?? [];
+
+      expect(entries.slice(0, 2)).toEqual(["/usr/bin", "/bin"]);
+      expect(entries).toContain(claudeDir);
+    },
+  );
 });
