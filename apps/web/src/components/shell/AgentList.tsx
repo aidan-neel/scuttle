@@ -5,11 +5,9 @@ import { useNavigate, useRouterState } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { Skeleton } from "skullet/react";
 import { AgentContextMenuContent } from "@/components/agents/AgentActionsMenu.tsx";
-import { AgentProfileDialog } from "@/components/agents/AgentProfileDialog.tsx";
-import { AgentWorkersModal } from "@/components/agents/AgentWorkersModal.tsx";
 import { crewKeyLabel } from "@/components/agents/crewModel.ts";
 import { REMOVE_AGENT_DESCRIPTION } from "@/components/agents/removeAgentCopy.ts";
-import { ConfirmDialog } from "@/components/ui/ConfirmDialog.tsx";
+import { LazyMount } from "@/components/ui/LazyMount.tsx";
 import { SidebarAgentListSkeleton } from "@/components/ui/SkeletonSamples.tsx";
 import {
   type AgentActivityStatus,
@@ -23,6 +21,7 @@ import { patchSidebarSkeletonHints, readSidebarSkeletonHints } from "@/lib/skele
 import { cn } from "@/lib/utils";
 import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
 import { AgentRowContent } from "./AgentRowContent.tsx";
+import { LazyAgentProfileDialog, LazyAgentWorkersModal, LazyConfirmDialog } from "./lazyDialogs.ts";
 import { SectionHeader, type SectionMenuEntry } from "./SectionHeader.tsx";
 import { sidebarRowSurface } from "./sidebarRow.ts";
 
@@ -59,7 +58,6 @@ export function AgentList({ filterProjectId, onFilterChange, onCreateAgent }: Ag
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   const [sort, setSort] = useState<AgentSort>("recent");
   const [profileAgent, setProfileAgent] = useState<Agent | null>(null);
-  const [profileMounted, setProfileMounted] = useState(false);
   const profileFocus = useOpenerReturnFocus();
   const menuRowRef = useRef<HTMLElement | null>(null);
   const [removing, setRemoving] = useState<Agent | null>(null);
@@ -76,7 +74,6 @@ export function AgentList({ filterProjectId, onFilterChange, onCreateAgent }: Ag
   const openProfile = (agent: Agent, opener: HTMLElement | null) => {
     prefetchAgent(agent);
     profileFocus.rememberOpener(opener);
-    setProfileMounted(true);
     setProfileAgent(agent);
   };
 
@@ -220,8 +217,8 @@ export function AgentList({ filterProjectId, onFilterChange, onCreateAgent }: Ag
         )}
       </Skeleton>
 
-      {(profileMounted || liveProfileAgent !== null) && (
-        <AgentProfileDialog
+      <LazyMount when={liveProfileAgent !== null}>
+        <LazyAgentProfileDialog
           agent={liveProfileAgent}
           open={liveProfileAgent !== null}
           onOpenChange={(next) => !next && setProfileAgent(null)}
@@ -230,35 +227,39 @@ export function AgentList({ filterProjectId, onFilterChange, onCreateAgent }: Ag
           }
           returnFocus={profileFocus.returnFocus}
         />
-      )}
+      </LazyMount>
 
       {workersAgent !== null && (
-        <AgentWorkersModal
-          agent={workersAgent}
-          open={workersOpen && agents.some((candidate) => candidate.id === workersAgent.id)}
-          onOpenChange={setWorkersOpen}
-        />
+        <LazyMount when={workersOpen}>
+          <LazyAgentWorkersModal
+            agent={workersAgent}
+            open={workersOpen && agents.some((candidate) => candidate.id === workersAgent.id)}
+            onOpenChange={setWorkersOpen}
+          />
+        </LazyMount>
       )}
 
-      <ConfirmDialog
-        open={removing !== null}
-        onOpenChange={(next) => !next && setRemoving(null)}
-        title={`Remove ${removing?.name ?? "bot"}?`}
-        description={REMOVE_AGENT_DESCRIPTION}
-        confirmLabel="Remove bot"
-        returnFocus={removalFocus.returnFocus}
-        onConfirm={async () => {
-          if (removing === null) return;
-          const rows = [
-            ...(listRef.current?.querySelectorAll<HTMLElement>("[data-agent-row]") ?? []),
-          ];
-          const neighbors = removalNeighbors(rows, (row) => row.dataset.agentRow === removing.id);
-          await deleteAgent(removing.id);
-          removalFocus.afterRemoval([...neighbors, newBotRef.current]);
-          if (filterProjectId === removing.projectId) onFilterChange(null);
-          if (pathname === `/bots/${removing.id}`) void navigate({ to: "/" });
-        }}
-      />
+      <LazyMount when={removing !== null}>
+        <LazyConfirmDialog
+          open={removing !== null}
+          onOpenChange={(next) => !next && setRemoving(null)}
+          title={`Remove ${removing?.name ?? "bot"}?`}
+          description={REMOVE_AGENT_DESCRIPTION}
+          confirmLabel="Remove bot"
+          returnFocus={removalFocus.returnFocus}
+          onConfirm={async () => {
+            if (removing === null) return;
+            const rows = [
+              ...(listRef.current?.querySelectorAll<HTMLElement>("[data-agent-row]") ?? []),
+            ];
+            const neighbors = removalNeighbors(rows, (row) => row.dataset.agentRow === removing.id);
+            await deleteAgent(removing.id);
+            removalFocus.afterRemoval([...neighbors, newBotRef.current]);
+            if (filterProjectId === removing.projectId) onFilterChange(null);
+            if (pathname === `/bots/${removing.id}`) void navigate({ to: "/" });
+          }}
+        />
+      </LazyMount>
     </section>
   );
 }

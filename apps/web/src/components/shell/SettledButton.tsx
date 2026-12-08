@@ -13,6 +13,7 @@ import { type RefObject, useEffect, useRef, useState } from "react";
 import { Skeleton } from "skullet/react";
 import { Button } from "@/components/ui/Button.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
+import { LazyMount } from "@/components/ui/LazyMount.tsx";
 import { ProjectMark } from "@/components/ui/ProjectMark.tsx";
 import { ContextMenuItem, ContextMenuPopup, ContextMenuSeparator } from "@/components/ui/Menu.tsx";
 import { SkulletSampleMarker } from "@/components/ui/SkeletonSamples.tsx";
@@ -24,7 +25,7 @@ import { patchSidebarSkeletonHints, readSidebarSkeletonHints } from "@/lib/skele
 import { remToPx } from "@/lib/uiScale.ts";
 import { threadProjectMark } from "@/lib/scratchProjects.ts";
 import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
-import { DeleteThreadDialog } from "./DeleteThreadDialog.tsx";
+import { LazyDeleteThreadDialog } from "./lazyDialogs.ts";
 import { useListWindow } from "./useListWindow.ts";
 import { useThreadRowMenu } from "./useThreadRowMenu.ts";
 
@@ -210,15 +211,17 @@ export function SettledSection({ projectId, newThreadRef }: SettledSectionProps)
         </div>
       )}
       {deleting !== null && (
-        <DeleteThreadDialog
-          thread={deleting}
-          open={confirmOpen}
-          onOpenChange={setConfirmOpen}
-          onDelete={async (thread, options) => {
-            await deleteThread(thread.id, options);
-            if (pathname === `/threads/${thread.id}`) void navigate({ to: "/" });
-          }}
-        />
+        <LazyMount when={confirmOpen}>
+          <LazyDeleteThreadDialog
+            thread={deleting}
+            open={confirmOpen}
+            onOpenChange={setConfirmOpen}
+            onDelete={async (thread, options) => {
+              await deleteThread(thread.id, options);
+              if (pathname === `/threads/${thread.id}`) void navigate({ to: "/" });
+            }}
+          />
+        </LazyMount>
       )}
     </>
   );

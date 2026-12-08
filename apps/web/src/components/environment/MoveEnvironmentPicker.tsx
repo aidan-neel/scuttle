@@ -1,8 +1,10 @@
 import { type ComponentProps, useState } from "react";
+import { LazyMoveEnvironmentDialog } from "@/components/shell/lazyDialogs.ts";
+import { LazyMount } from "@/components/ui/LazyMount.tsx";
 import { EnvironmentPicker } from "./EnvironmentPicker.tsx";
 import { LOCAL_TARGET, type TargetKey } from "./EnvironmentTargetList.tsx";
 import type { LinkedEnvironments } from "./linkedEnvironments.ts";
-import { MoveEnvironmentDialog, type MoveSubject } from "./MoveEnvironmentDialog.tsx";
+import type { MoveSubject } from "./MoveEnvironmentDialog.tsx";
 
 type PickerLook = Omit<
   ComponentProps<typeof EnvironmentPicker>,
@@ -36,12 +38,14 @@ export function MoveEnvironmentPicker({
           setOpen(true);
         }}
       />
-      <MoveEnvironmentDialog
-        subject={subject}
-        open={open}
-        onOpenChange={setOpen}
-        initialTarget={target}
-      />
+      <LazyMount when={open}>
+        <LazyMoveEnvironmentDialog
+          subject={subject}
+          open={open}
+          onOpenChange={setOpen}
+          initialTarget={target}
+        />
+      </LazyMount>
     </>
   );
 }

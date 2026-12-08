@@ -1,8 +1,10 @@
 import { Globe as GlobeIcon } from "@mynaui/icons-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/Button.tsx";
+import { LazyMoveEnvironmentDialog } from "@/components/shell/lazyDialogs.ts";
 import { Icon } from "@/components/ui/Icon.tsx";
-import { MoveEnvironmentDialog, type MoveSubject } from "./MoveEnvironmentDialog.tsx";
+import { LazyMount } from "@/components/ui/LazyMount.tsx";
+import type { MoveSubject } from "./MoveEnvironmentDialog.tsx";
 
 /** Sits above the composer while a thread is bound to a machine this server can't run turns on. */
 export function RemoteThreadNotice({ subject }: { readonly subject: MoveSubject }) {
@@ -33,7 +35,9 @@ export function RemoteThreadNotice({ subject }: { readonly subject: MoveSubject 
           Move back…
         </Button>
       </div>
-      <MoveEnvironmentDialog subject={subject} open={moveOpen} onOpenChange={setMoveOpen} />
+      <LazyMount when={moveOpen}>
+        <LazyMoveEnvironmentDialog subject={subject} open={moveOpen} onOpenChange={setMoveOpen} />
+      </LazyMount>
     </>
   );
 }

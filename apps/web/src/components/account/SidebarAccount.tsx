@@ -11,7 +11,9 @@ import type { CloudUser } from "@scuttle/contracts";
 import { useNavigate } from "@tanstack/react-router";
 import { type ReactNode, useState } from "react";
 import { CloudIcon } from "@/components/ui/CloudIcon.tsx";
+import { LazySignInDialog } from "@/components/shell/lazyDialogs.ts";
 import { Icon } from "@/components/ui/Icon.tsx";
+import { LazyMount } from "@/components/ui/LazyMount.tsx";
 import { MENU_ITEM_CLASS, MenuPopup, MenuSeparator } from "@/components/ui/Menu.tsx";
 import {
   type CloudAccountLoad,
@@ -20,7 +22,6 @@ import {
   useCloudAccount,
 } from "@/lib/cloudAccount.ts";
 import { accountDisplayName, AccountAvatar, accountSubtitle } from "./AccountAvatar.tsx";
-import { SignInDialog } from "./SignInDialog.tsx";
 
 const TRIGGER_CLASS =
   "-ml-1.5 flex h-9 min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-row px-1.5 text-left outline-none transition-colors duration-(--dur-hover) ease-hover hover:bg-(--wash) focus-visible:shadow-focus data-popup-open:bg-(--wash)";
@@ -150,7 +151,9 @@ export function SidebarAccount({ actions }: { readonly actions: ReactNode }) {
         </Menu.Root>
         {actions}
       </div>
-      <SignInDialog open={signInOpen} onOpenChange={setSignInOpen} />
+      <LazyMount when={signInOpen}>
+        <LazySignInDialog open={signInOpen} onOpenChange={setSignInOpen} />
+      </LazyMount>
     </div>
   );
 }

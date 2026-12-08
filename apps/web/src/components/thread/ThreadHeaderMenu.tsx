@@ -6,13 +6,16 @@ import {
 } from "@mynaui/icons-react";
 import type { Thread } from "@scuttle/contracts";
 import { useState } from "react";
-import { ThreadWorkersModal } from "@/components/agents/AgentWorkersModal.tsx";
 import { DevServersPopover } from "@/components/devServers/DevServersPopover.tsx";
 import { useThreadWorkers } from "@/components/agents/agentWorkers.ts";
 import { EnvironmentBadge } from "@/components/environment/EnvironmentBadge.tsx";
-import { MoveEnvironmentDialog } from "@/components/environment/MoveEnvironmentDialog.tsx";
+import {
+  LazyMoveEnvironmentDialog,
+  LazyThreadWorkersModal,
+} from "@/components/shell/lazyDialogs.ts";
 import { buttonClass } from "@/components/ui/Button.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
+import { LazyMount } from "@/components/ui/LazyMount.tsx";
 import { MENU_ITEM_CLASS, MenuPopup } from "@/components/ui/Menu.tsx";
 import { Tooltip } from "@/components/ui/Tooltip.tsx";
 
@@ -54,12 +57,16 @@ export function ThreadHeaderMenu({ thread }: { readonly thread: Thread }) {
           </Menu.Item>
         </MenuPopup>
       </Menu.Root>
-      <ThreadWorkersModal thread={thread} open={workersOpen} onOpenChange={setWorkersOpen} />
-      <MoveEnvironmentDialog
-        subject={{ kind: "thread", thread }}
-        open={moveOpen}
-        onOpenChange={setMoveOpen}
-      />
+      <LazyMount when={workersOpen}>
+        <LazyThreadWorkersModal thread={thread} open={workersOpen} onOpenChange={setWorkersOpen} />
+      </LazyMount>
+      <LazyMount when={moveOpen}>
+        <LazyMoveEnvironmentDialog
+          subject={{ kind: "thread", thread }}
+          open={moveOpen}
+          onOpenChange={setMoveOpen}
+        />
+      </LazyMount>
     </>
   );
 }

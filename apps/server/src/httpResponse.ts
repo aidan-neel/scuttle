@@ -41,7 +41,7 @@ const isLoopbackHost = (hostname: string): boolean =>
   hostname === "::1" ||
   hostname === "[::1]";
 
-const acceptsGzip = (header: string | null): boolean => {
+export const acceptsGzip = (header: string | null): boolean => {
   if (!header) return false;
   for (const rawPart of header.split(",")) {
     const [encodingPart, ...params] = rawPart.trim().toLowerCase().split(";");

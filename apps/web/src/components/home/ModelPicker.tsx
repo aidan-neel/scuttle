@@ -1,6 +1,6 @@
 import { Popover } from "@base-ui/react/popover";
 import type { ModelSelection, ProviderSnapshot, RuntimeMode } from "@scuttle/contracts";
-import { useState } from "react";
+import { lazy, Suspense, useState } from "react";
 import { ProviderMarkLogo } from "@/components/ui/AcpAgentLogo.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { PillChevron, pillTriggerClass } from "@/components/ui/Picker.tsx";
@@ -11,7 +11,10 @@ import { ALL_FILTER as ALL, displayModelName, upstreamOf } from "@/lib/modelGrou
 import { cn } from "@/lib/utils";
 import { RUNTIME_MODE_ICONS } from "./ApprovalModeControl.tsx";
 import { providerTitle, resolveEffort } from "./modelEntrySelection.ts";
-import { ModelPickerPopup } from "./ModelPickerPopup.tsx";
+
+const LazyModelPickerPopup = lazy(() =>
+  import("./ModelPickerPopup.tsx").then((m) => ({ default: m.ModelPickerPopup })),
+);
 
 interface ModelPickerProps {
   readonly providers: ReadonlyArray<ProviderSnapshot>;
@@ -118,24 +121,26 @@ export function ModelPicker({
       </Popover.Trigger>
 
       {open && (
-        <ModelPickerPopup
-          providers={providers}
-          selection={selection}
-          currentKey={currentKey}
-          harnessFilter={harnessFilter}
-          upstreamFilter={upstreamFilter}
-          onHarnessFilterChange={setHarnessFilter}
-          onUpstreamFilterChange={setUpstreamFilter}
-          onPick={(next) => {
-            onChange(next);
-            setOpen(false);
-          }}
-          onChangeEffort={onChange}
-          align={align}
-          side={side}
-          runtimeMode={runtimeMode}
-          onRuntimeModeChange={onRuntimeModeChange}
-        />
+        <Suspense fallback={null}>
+          <LazyModelPickerPopup
+            providers={providers}
+            selection={selection}
+            currentKey={currentKey}
+            harnessFilter={harnessFilter}
+            upstreamFilter={upstreamFilter}
+            onHarnessFilterChange={setHarnessFilter}
+            onUpstreamFilterChange={setUpstreamFilter}
+            onPick={(next) => {
+              onChange(next);
+              setOpen(false);
+            }}
+            onChangeEffort={onChange}
+            align={align}
+            side={side}
+            runtimeMode={runtimeMode}
+            onRuntimeModeChange={onRuntimeModeChange}
+          />
+        </Suspense>
       )}
     </Popover.Root>
   );

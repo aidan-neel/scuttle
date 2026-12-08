@@ -15,9 +15,10 @@ import { useTheme } from "@/components/settings/preferences.ts";
 import { DEFAULT_SECTION, parseSectionId } from "@/components/settings/sections.ts";
 import { useCloudAutoSync } from "@/components/settings/useCloudAutoSync.ts";
 import { GlobalVoiceIndicator } from "@/components/speech/GlobalVoiceIndicator.tsx";
-import { VoiceQuickSetupDialog } from "@/components/speech/VoiceQuickSetupDialog.tsx";
+import { VoiceQuickSetup } from "@/components/speech/VoiceQuickSetup.tsx";
 import { ScuttleLogo } from "@/components/ui/ScuttleLogo.tsx";
 import { forgetResolvedQuestionDraft } from "@/components/thread/questionDrafts.ts";
+import { LazyMount } from "@/components/ui/LazyMount.tsx";
 import { TooltipProvider } from "@/components/ui/Tooltip.tsx";
 import { spring } from "@/lib/motion";
 import { usePlatformEvents } from "@/lib/platformEvents.ts";
@@ -42,8 +43,8 @@ import { cn } from "@/lib/utils.ts";
 import { WorkspaceProvider } from "@/lib/workspace.tsx";
 import { NEW_THREAD_LOCATION } from "@/lib/workspaceTabRestore.ts";
 import { VoiceProvider } from "@/speech/VoiceContext.tsx";
+import { LazySearchDialog } from "./lazyDialogs.ts";
 import { ResizeHandle } from "./ResizeHandle.tsx";
-import { SearchDialog } from "./SearchDialog.tsx";
 import { SettingsReturnBinding } from "./settingsNavigation.ts";
 import { COMPOSER_ID } from "./composerIds.ts";
 import { desktopChromeStyle } from "./desktopChromeVars.ts";
@@ -315,10 +316,12 @@ export function AppShell({ children }: { children: ReactNode }) {
                       </div>
                     </main>
                   </div>
-                  <SearchDialog open={searchOpen} onOpenChange={setSearchOpen} />
+                  <LazyMount when={searchOpen}>
+                    <LazySearchDialog open={searchOpen} onOpenChange={setSearchOpen} />
+                  </LazyMount>
                 </SidebarChromeProvider>
               </WorkspaceHeaderProvider>
-              <VoiceQuickSetupDialog />
+              <VoiceQuickSetup />
             </VoiceProvider>
           </WorkspaceProvider>
         </SkulletProvider>

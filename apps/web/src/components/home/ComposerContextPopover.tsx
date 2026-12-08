@@ -1,11 +1,12 @@
 import { Popover } from "@base-ui/react/popover";
 import { Check as CheckIcon } from "@mynaui/icons-react";
 import { useEffect, useRef, useState } from "react";
+import { LazyCompactAtDialog } from "@/components/shell/lazyDialogs.ts";
 import { Icon } from "@/components/ui/Icon.tsx";
+import { LazyMount } from "@/components/ui/LazyMount.tsx";
 import { useCompactAtOverride, writeCompactAtOverride } from "@/components/settings/preferences.ts";
 import { useComposerReturnFocus } from "@/lib/composerFocus.ts";
 import { cn } from "@/lib/utils";
-import { CompactAtDialog } from "./CompactAtDialog.tsx";
 import {
   clampCompactAt,
   type ComposerContextUsage,
@@ -185,18 +186,20 @@ export function ComposerContextPopover({
         </Popover.Portal>
       </Popover.Root>
 
-      <CompactAtDialog
-        open={dialogOpen}
-        onOpenChange={setDialogOpen}
-        currentTokens={compactAtTokens}
-        defaultTokens={defaultTokens}
-        windowTokens={usage.windowTokens}
-        hasThreadOverride={hasThreadOverride}
-        supportsThreadScope={onCompactAtChange !== undefined}
-        onSaveThread={handleSaveThread}
-        onSaveDefault={handleSaveDefault}
-        onSaved={() => setSavedFlash((count) => count + 1)}
-      />
+      <LazyMount when={dialogOpen}>
+        <LazyCompactAtDialog
+          open={dialogOpen}
+          onOpenChange={setDialogOpen}
+          currentTokens={compactAtTokens}
+          defaultTokens={defaultTokens}
+          windowTokens={usage.windowTokens}
+          hasThreadOverride={hasThreadOverride}
+          supportsThreadScope={onCompactAtChange !== undefined}
+          onSaveThread={handleSaveThread}
+          onSaveDefault={handleSaveDefault}
+          onSaved={() => setSavedFlash((count) => count + 1)}
+        />
+      </LazyMount>
     </>
   );
 }

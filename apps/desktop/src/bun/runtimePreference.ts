@@ -40,13 +40,27 @@ export const pickDefaultAvailableDistro = (
   distros: ReadonlyArray<DesktopWslDistro>,
 ): string | null => distros.find((d) => d.isDefault)?.name ?? distros[0]?.name ?? null;
 
-export const resolveDesiredRuntimeMode = (input: {
+export interface RuntimeModeInputs {
   readonly platform: string;
   readonly env: Readonly<Record<string, string | undefined>>;
   readonly savedPreference: DesktopRuntimePreference | null;
   readonly buildDefaultWslDistro?: string | null;
-  readonly availableDistros: ReadonlyArray<DesktopWslDistro>;
-}): DesktopRuntimePreference => {
+}
+
+/** True when `resolveDesiredRuntimeMode` picks the local backend whatever WSL distros exist. */
+export const startsLocalWithoutDistros = (input: RuntimeModeInputs): boolean => {
+  if (input.platform !== "win32") return true;
+  const envMode = input.env.SCUTTLE_RUNTIME_MODE?.trim().toLowerCase();
+  if (envMode === "local") return true;
+  if (envMode === "wsl") return false;
+  if (input.savedPreference !== null) return input.savedPreference.mode === "local";
+
+  return !input.buildDefaultWslDistro?.trim();
+};
+
+export const resolveDesiredRuntimeMode = (
+  input: RuntimeModeInputs & { readonly availableDistros: ReadonlyArray<DesktopWslDistro> },
+): DesktopRuntimePreference => {
   if (input.platform !== "win32") return { mode: "local", wslDistro: null };
   const defaultAvailable = pickDefaultAvailableDistro(input.availableDistros);
   const envMode = input.env.SCUTTLE_RUNTIME_MODE?.trim().toLowerCase();

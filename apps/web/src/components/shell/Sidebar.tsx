@@ -15,6 +15,7 @@ import { SidebarAccount } from "@/components/account/SidebarAccount.tsx";
 import type { SectionId } from "@/components/settings/sections.ts";
 import { Button, buttonClass } from "@/components/ui/Button.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
+import { LazyMount } from "@/components/ui/LazyMount.tsx";
 import { ScuttleLogo } from "@/components/ui/ScuttleLogo.tsx";
 import { SettingsSidebarSkeleton } from "@/components/ui/SkeletonSamples.tsx";
 import { Tooltip } from "@/components/ui/Tooltip.tsx";
@@ -25,7 +26,7 @@ import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
 import { NEW_THREAD_LOCATION } from "@/lib/workspaceTabRestore.ts";
 import { IS_MAC } from "@/speech/VoiceContext.tsx";
 import { AgentList } from "./AgentList.tsx";
-import { CreateAgentDialog } from "./CreateAgentDialog.tsx";
+import { LazyCreateAgentDialog } from "./lazyDialogs.ts";
 import { SettledSection } from "./SettledButton.tsx";
 import { useLeaveSettings } from "./settingsNavigation.ts";
 import { SidebarUpdateButton } from "./SidebarUpdateButton.tsx";
@@ -75,7 +76,6 @@ export function Sidebar({
   const { projectId: filterProjectId, setProjectId: setProjectFilter } = useThreadFilter();
   const [notice, setNotice] = useState<SettledNotice | null>(null);
   const [createAgentOpen, setCreateAgentOpen] = useState(false);
-  const [createAgentMounted, setCreateAgentMounted] = useState(false);
   const navRef = useRef<HTMLElement | null>(null);
   const newThreadRef = useRef<HTMLButtonElement | null>(null);
   useWheelScrollGuard(navRef);
@@ -91,11 +91,6 @@ export function Sidebar({
     const timer = window.setTimeout(warm, 900);
     return () => window.clearTimeout(timer);
   }, []);
-
-  const openCreateAgent = () => {
-    setCreateAgentMounted(true);
-    setCreateAgentOpen(true);
-  };
 
   const prefetchSettingsNav = () => {
     void loadSettingsSidebarNav();
@@ -197,7 +192,7 @@ export function Sidebar({
               <AgentList
                 filterProjectId={filterProjectId}
                 onFilterChange={setProjectFilter}
-                onCreateAgent={openCreateAgent}
+                onCreateAgent={() => setCreateAgentOpen(true)}
               />
               <ThreadList
                 filterProjectId={filterProjectId}
@@ -295,9 +290,9 @@ export function Sidebar({
         />
       </motion.div>
 
-      {(createAgentMounted || createAgentOpen) && (
-        <CreateAgentDialog open={createAgentOpen} onOpenChange={setCreateAgentOpen} />
-      )}
+      <LazyMount when={createAgentOpen}>
+        <LazyCreateAgentDialog open={createAgentOpen} onOpenChange={setCreateAgentOpen} />
+      </LazyMount>
     </>
   );
 }

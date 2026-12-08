@@ -3,6 +3,7 @@ import {
   pickDefaultAvailableDistro,
   readRuntimePreference,
   resolveDesiredRuntimeMode,
+  startsLocalWithoutDistros,
   writeRuntimePreference,
 } from "./runtimePreference.ts";
 import type { RunningDesktopServer } from "./serverProcess.ts";
@@ -280,8 +281,15 @@ export const createDesktopRuntimeController = (options: {
     distro: string | null,
     availableDistros: ReadonlyArray<DesktopWslDistro>,
     navigate: boolean,
+    started?: Promise<RunningDesktopServer>,
   ): Promise<DesktopRuntimeState> => {
-    if (!isRunning()) return state;
+    if (!isRunning()) {
+      await started?.then(
+        (server) => server.stop(),
+        () => undefined,
+      );
+      return state;
+    }
 
     const token = ++generation;
     const isLatest = () => isRunning() && token === generation;
@@ -317,7 +325,7 @@ export const createDesktopRuntimeController = (options: {
         throw new Error("No WSL distribution available. Fell back to local Windows backend.");
       }
 
-      return await settle(await startServer(mode, distro), mode, null);
+      return await settle(await (started ?? startServer(mode, distro)), mode, null);
     } catch (error) {
       failure = error;
     }
@@ -341,17 +349,31 @@ export const createDesktopRuntimeController = (options: {
     throw failure;
   };
 
-  const launchPreferred = async (navigate: boolean): Promise<void> => {
-    const availableDistros = options.platform === "win32" ? await listDistrosFn() : [];
-    const desired = resolveDesiredRuntimeMode({
+  const launchPreferredNow = async (navigate: boolean): Promise<void> => {
+    const inputs = {
       platform: options.platform,
       env: process.env,
       savedPreference: readRuntimePreference(options.userDataDir),
       buildDefaultWslDistro: options.buildDefaultWslDistro,
+    };
+    const distros = options.platform === "win32" ? listDistrosFn() : Promise.resolve([]);
+    const startEarly = isRunning() && startsLocalWithoutDistros(inputs);
+    const localServer = startEarly ? options.startLocalServer() : undefined;
+    // launchWithFallback awaits it; this only keeps an early failure from reading as unhandled.
+    void localServer?.catch(() => {});
+
+    const availableDistros = await distros;
+    const desired = resolveDesiredRuntimeMode({ ...inputs, availableDistros });
+    await launchWithFallback(
+      desired.mode,
+      desired.wslDistro,
       availableDistros,
-    });
-    await track(launchWithFallback(desired.mode, desired.wslDistro, availableDistros, navigate));
+      navigate,
+      localServer,
+    );
   };
+
+  const launchPreferred = (navigate: boolean) => track(launchPreferredNow(navigate));
 
   const startInitial = () => launchPreferred(false);
 

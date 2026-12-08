@@ -128,6 +128,13 @@ const click = async (element: HTMLElement | undefined) => {
   }
 };
 
+const openPicker = async (picker: HTMLElement | undefined) => {
+  await click(picker);
+  await act(async () => {
+    await import("../../../src/components/home/ModelPickerPopup.tsx");
+  });
+};
+
 const modelRow = (name: string) =>
   Array.from(document.body.querySelectorAll<HTMLElement>("[role='option']")).find(
     (option) => option.textContent?.trim() === name,
@@ -151,7 +158,7 @@ describe("ModelSizesGroup", () => {
   test("closes a size picker as soon as a model is picked", async () => {
     const { container, sizeChanges } = await render();
     const [, nanoPicker] = pickers(container);
-    await click(nanoPicker);
+    await openPicker(nanoPicker);
     expect(nanoPicker?.getAttribute("aria-expanded")).toBe("true");
 
     await click(modelRow("Haiku 5.5"));
@@ -164,7 +171,7 @@ describe("ModelSizesGroup", () => {
     const { container, sizeChanges } = await render();
     expect(container.textContent).toContain("Set all sizes");
     const [setAllPicker] = pickers(container);
-    await click(setAllPicker);
+    await openPicker(setAllPicker);
 
     await click(modelRow("Opus 5.5"));
 

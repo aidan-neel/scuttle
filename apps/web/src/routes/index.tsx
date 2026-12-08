@@ -22,8 +22,9 @@ import {
   usePreferences,
   writePreference,
 } from "@/components/settings/preferences.ts";
-import { AddProjectDialog } from "@/components/shell/AddProjectDialog.tsx";
 import { COMPOSER_ID } from "@/components/shell/composerIds.ts";
+import { LazyAddProjectDialog } from "@/components/shell/lazyDialogs.ts";
+import { LazyMount } from "@/components/ui/LazyMount.tsx";
 import { easeOut } from "@/lib/motion.ts";
 import { isSoftwareRenderer } from "@/lib/renderMode.ts";
 import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
@@ -59,17 +60,13 @@ function HomePage() {
   const setRuntimeMode = (mode: RuntimeMode) => writePreference("newThreadRuntimeMode", mode);
   const [branch, setBranch] = useState<string>("main");
   const [addProjectOpen, setAddProjectOpen] = useState(false);
-  const [addProjectMounted, setAddProjectMounted] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [scratchChosen, setScratchChosen] = useState(false);
   const [environmentPick, setEnvironmentPick] = useState<EnvironmentPick>(FOLLOW_PROJECT);
   const canvasRef = useRef<HTMLElement | null>(null);
   useComposerFocusRetention(COMPOSER_ID, canvasRef);
 
-  const openAddProject = () => {
-    setAddProjectMounted(true);
-    setAddProjectOpen(true);
-  };
+  const openAddProject = () => setAddProjectOpen(true);
 
   const environment = newThreadEnvironment(environmentPick, projects, selectedProjectId);
   const environmentProjects = projectsOn(projects, environment);
@@ -237,9 +234,9 @@ function HomePage() {
             filesRoot={target.project?.path}
           />
         </motion.div>
-        {(addProjectMounted || addProjectOpen) && (
-          <AddProjectDialog open={addProjectOpen} onOpenChange={setAddProjectOpen} />
-        )}
+        <LazyMount when={addProjectOpen}>
+          <LazyAddProjectDialog open={addProjectOpen} onOpenChange={setAddProjectOpen} />
+        </LazyMount>
       </section>
     </div>
   );

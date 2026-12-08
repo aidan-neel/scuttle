@@ -1,11 +1,19 @@
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
+import { acceptsGzip } from "./httpResponse.ts";
+import {
+  type GzipAssetCache,
+  isGzipCandidate,
+  isWorthGzipping,
+  makeGzipAssetCache,
+} from "./staticAssetGzip.ts";
 
 const INDEX_CACHE_MAX_BYTES = 256 * 1024;
 
 interface StaticAssetEntry {
   readonly filePath: string;
   readonly cacheControl?: string | undefined;
+  readonly gzip: boolean;
 }
 
 export interface StaticAssetCache {
@@ -13,6 +21,7 @@ export interface StaticAssetCache {
   readonly manifest: ReadonlyMap<string, StaticAssetEntry>;
   readonly indexBytes: Uint8Array<ArrayBuffer> | null;
   readonly indexFilePath: string | null;
+  readonly gzipCache: GzipAssetCache;
 }
 
 const isWithinDir = (rootDir: string, targetPath: string): boolean =>
@@ -61,7 +70,7 @@ export const buildStaticAssetCache = (webDistDir: string): StaticAssetCache | nu
           activeDirs.delete(realPath);
         }
       } else if (isFile) {
-        manifest.set(rel, { filePath: realPath, cacheControl: cacheControlFor(rel) });
+        manifest.set(rel, assetEntry(rel, realPath));
       }
     }
   };
@@ -76,7 +85,7 @@ export const buildEmbeddedAssetCache = (
   if (files.size === 0) return null;
   const manifest = new Map<string, StaticAssetEntry>();
   for (const [rel, filePath] of files) {
-    manifest.set(rel, { filePath, cacheControl: cacheControlFor(rel) });
+    manifest.set(rel, assetEntry(rel, filePath));
   }
   return withIndex(NodePath.sep, manifest);
 };
@@ -87,6 +96,12 @@ const cacheControlFor = (rel: string): string | undefined =>
     : rel === "/index.html"
       ? "no-cache"
       : undefined;
+
+const assetEntry = (rel: string, filePath: string): StaticAssetEntry => ({
+  filePath,
+  cacheControl: cacheControlFor(rel),
+  gzip: isGzipCandidate(rel),
+});
 
 const withIndex = (
   rootDir: string,
@@ -107,7 +122,7 @@ const withIndex = (
       // Fall back to Bun.file streaming if index.html read fails.
     }
   }
-  return { rootDir, manifest, indexBytes, indexFilePath };
+  return { rootDir, manifest, indexBytes, indexFilePath, gzipCache: makeGzipAssetCache() };
 };
 
 const INDEX_HTML_HEADERS = {
@@ -124,7 +139,33 @@ const serveIndexFallback = (cache: StaticAssetCache): Response | null => {
     : null;
 };
 
-export const serveStaticFile = (cache: StaticAssetCache, pathname: string): Response | null => {
+const serveEntry = async (
+  cache: StaticAssetCache,
+  entry: StaticAssetEntry,
+  acceptEncoding: string | null,
+): Promise<Response> => {
+  const file = Bun.file(entry.filePath);
+  const headers = new Headers();
+  if (entry.cacheControl !== undefined) headers.set("Cache-Control", entry.cacheControl);
+  if (!entry.gzip) return new Response(file, { headers });
+
+  headers.set("Vary", "Accept-Encoding");
+  if (!acceptsGzip(acceptEncoding) || !isWorthGzipping(file.size)) {
+    return new Response(file, { headers });
+  }
+
+  const body = await cache.gzipCache.gzip(entry.filePath);
+  headers.set("Content-Type", file.type);
+  headers.set("Content-Encoding", "gzip");
+  headers.set("Content-Length", String(body.byteLength));
+  return new Response(body, { headers });
+};
+
+export const serveStaticFile = async (
+  cache: StaticAssetCache,
+  pathname: string,
+  acceptEncoding: string | null,
+): Promise<Response | null> => {
   const safePath = pathname === "/" ? "/index.html" : pathname;
   if (safePath.includes("..") || safePath.includes("\\")) {
     const resolved = NodePath.resolve(cache.rootDir, `.${safePath}`);
@@ -137,13 +178,7 @@ export const serveStaticFile = (cache: StaticAssetCache, pathname: string): Resp
     if (cachedIndex !== null) return cachedIndex;
   }
   const entry = cache.manifest.get(safePath);
-  if (entry !== undefined) {
-    if (entry.cacheControl !== undefined) {
-      return new Response(Bun.file(entry.filePath), {
-        headers: { "Cache-Control": entry.cacheControl },
-      });
-    }
-    return new Response(Bun.file(entry.filePath));
-  }
+  if (entry !== undefined) return serveEntry(cache, entry, acceptEncoding);
+
   return serveIndexFallback(cache);
 };
