@@ -3,7 +3,7 @@
 set -eu
 
 bad=$(find apps packages -path '*/src/*' -type f -name '*.test.*' \
-  ! -path '*/node_modules/*' ! -path '*/dist/*' ! -path '*/.hutch/*')
+  ! -path '*/node_modules/*' ! -path '*/dist/*')
 
 if [ -n "$bad" ]; then
   echo "error: test files must live under tests/, not alongside source files in src/:" >&2

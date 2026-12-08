@@ -40,13 +40,9 @@ jobs:
       - name: Test layout
         run: bun run check:test-layout
 
-      # The web build generates routeTree.gen.ts and the devkit gives apps/desktop its
-      # electrobun types; typecheck needs both.
+      # The web build generates routeTree.gen.ts, which typecheck needs.
       - name: Build web and server
         run: bun run build
-
-      - name: Prepare desktop devkit
-        run: bun run desktop:prepare
 
       - name: Typecheck
         run: bun run typecheck
@@ -70,6 +66,14 @@ jobs:
 
       - name: Install toolchain from rust-toolchain.toml
         run: rustup toolchain install
+
+      # Clippy and tests build the Tauri shell in apps/desktop/src-tauri, which links WebKitGTK.
+      - name: Install Tauri system libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libwebkit2gtk-4.1-dev build-essential curl wget file libxdo-dev libssl-dev \
+            libayatana-appindicator3-dev librsvg2-dev pkg-config
 
       - uses: Swatinem/rust-cache@v2
 

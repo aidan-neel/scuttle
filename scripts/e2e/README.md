@@ -22,9 +22,9 @@ Screenshots and `scenarios-report.json` go to `--screenshots-dir`. If you don't 
 
 ## Desktop bundle
 
-`bun run desktop:verify` (`verifyDesktop.ts`) compiles the desktop app into a private stage directory, checks the bundle layout (`desktopBundle.ts`), and runs every scenario with the bundle's `wsl-server/server.mjs`, `views/mainview` and `astack`. The run fails unless all scenarios pass. It deletes the stage directory, and it keeps screenshots only after a failure or when you pass `--screenshots-dir`. In WSL the stage directory is in the Windows `Temp` folder, so the run never touches the installed app or the `desktop:compile` stage. On Linux and macOS it builds into `apps/desktop/build`.
+`bun run desktop:verify` (`verifyDesktop.ts`) builds the Tauri app without installing it and unpacks it into a private folder: the `.app` on macOS, the extracted AppImage on Linux, and a silent NSIS install on Windows (uninstalled again afterwards). It checks the bundle layout (`desktopBundle.ts`) and runs every scenario with the bundle's `server/server.mjs`, `web/` and `astack`. The run fails unless all scenarios pass. It keeps screenshots only after a failure or when you pass `--screenshots-dir`. In WSL the private folder is in the Windows `Temp` folder, so the run never touches the installed app.
 
-It does not launch the Electrobun shell, so it does not cover the window, WebView2, or the preload bridge.
+It does not launch the Tauri shell, so it does not cover the window, the webview, or the desktop bridge.
 
 ## Isolation
 

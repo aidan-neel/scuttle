@@ -30,23 +30,6 @@ export const runChecked = async (
   }
 };
 
-export const readGitShortCommit = async (): Promise<string | null> => {
-  try {
-    const proc = Bun.spawn(["git", "rev-parse", "--short", "HEAD"], {
-      cwd: REPO_ROOT,
-      stdin: "ignore",
-      stdout: "pipe",
-      stderr: "ignore",
-    });
-    const [stdout, exitCode] = await Promise.all([new Response(proc.stdout).text(), proc.exited]);
-    if (exitCode !== 0) return null;
-    const sha = stdout.trim();
-    return sha.length > 0 ? sha : null;
-  } catch {
-    return null;
-  }
-};
-
 export const rmWithRetry = async (targetPath: string, attempts = 6): Promise<void> => {
   for (let attempt = 1; attempt <= attempts; attempt += 1) {
     if (!NodeFS.existsSync(targetPath)) return;

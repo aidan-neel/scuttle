@@ -1,5 +1,3 @@
-export const AD_HOC_IDENTITY = "-";
-
 export const REQUIRED_ENTITLEMENTS = [
   "com.apple.security.cs.allow-jit",
   "com.apple.security.cs.allow-unsigned-executable-memory",
@@ -28,22 +26,6 @@ export type VolumeEntry =
   | { readonly kind: "directory"; readonly name: string }
   | { readonly kind: "file"; readonly name: string }
   | { readonly kind: "symlink"; readonly name: string; readonly target: string };
-
-export interface PayloadChecksum {
-  readonly tarSha256: string;
-  readonly tarSize: number;
-}
-
-// Electrobun signs only when ELECTROBUN_DEVELOPER_ID is set. Without a Developer ID the build
-// falls back to an ad-hoc signature so every bundle carries a sealed signature.
-export const macSigningEnv = (
-  platform: NodeJS.Platform,
-  env: Readonly<Record<string, string | undefined>>,
-): Record<string, string> => {
-  if (platform !== "darwin") return {};
-  const developerId = env.ELECTROBUN_DEVELOPER_ID?.trim() ?? "";
-  return { ELECTROBUN_DEVELOPER_ID: developerId.length > 0 ? developerId : AD_HOC_IDENTITY };
-};
 
 const readField = (text: string, field: string): string | null => {
   const match = new RegExp(`^${field}=(.*)$`, "m").exec(text);
@@ -80,6 +62,27 @@ const readString = (record: unknown, key: string): string | null => {
 
 export const readBundleExecutable = (infoPlist: unknown): string | null =>
   readString(infoPlist, "CFBundleExecutable");
+
+export const readBundleVersion = (infoPlist: unknown): string | null =>
+  readString(infoPlist, "CFBundleShortVersionString");
+
+export interface BundledApp {
+  readonly version: string | null;
+  readonly executableSha256: string | null;
+}
+
+export const checkUpdaterArchive = (
+  diskImageApp: BundledApp,
+  archiveApp: BundledApp,
+): MacCheck => ({
+  label: "updater archive holds the same app as the disk image",
+  ok:
+    diskImageApp.version !== null &&
+    diskImageApp.executableSha256 !== null &&
+    archiveApp.version === diskImageApp.version &&
+    archiveApp.executableSha256 === diskImageApp.executableSha256,
+  detail: `disk image ${diskImageApp.version ?? "?"} (${diskImageApp.executableSha256?.slice(0, 12) ?? "?"}), archive ${archiveApp.version ?? "?"} (${archiveApp.executableSha256?.slice(0, 12) ?? "?"})`,
+});
 
 export const checkInfoPlist = (
   role: string,
@@ -162,68 +165,6 @@ export const checkVolumeEntries = (
           : "no Applications symlink",
     },
   ];
-};
-
-export const checkPayloadChecksum = (
-  expected: PayloadChecksum,
-  actual: PayloadChecksum,
-): MacCheck => ({
-  label: "embedded app archive matches the update feed checksum",
-  ok: expected.tarSha256 === actual.tarSha256 && expected.tarSize === actual.tarSize,
-  detail: `expected ${expected.tarSha256} (${expected.tarSize} bytes), got ${actual.tarSha256} (${actual.tarSize} bytes)`,
-});
-
-export const parsePayloadChecksum = (raw: unknown): PayloadChecksum | null => {
-  if (!isRecord(raw)) return null;
-  const { tarSha256, tarSize } = raw;
-  if (typeof tarSha256 !== "string" || typeof tarSize !== "number") return null;
-  return { tarSha256, tarSize };
-};
-
-export interface InstallerMetadata {
-  readonly identifier: string;
-  readonly name: string;
-  readonly channel: string;
-  readonly hash: string;
-}
-
-export const parseInstallerMetadata = (raw: unknown): InstallerMetadata | null => {
-  const identifier = readString(raw, "identifier");
-  const name = readString(raw, "name");
-  const channel = readString(raw, "channel");
-  const hash = readString(raw, "hash");
-  if (identifier === null || name === null || channel === null || hash === null) return null;
-  return { identifier, name, channel, hash };
-};
-
-// The Electrobun extractor looks for exactly this bundle at the root of the archive.
-export const expectedInstalledBundleName = (metadata: InstallerMetadata): string =>
-  metadata.channel === "stable"
-    ? `${metadata.name}.app`
-    : `${metadata.name}-${metadata.channel}.app`;
-
-export const checkUpdateFeed = (
-  update: unknown,
-  checksum: unknown,
-  metadata: InstallerMetadata,
-  archiveFileName: string,
-): MacCheck => {
-  const artifact = isRecord(update) ? update.artifact : null;
-  const fields: ReadonlyArray<readonly [string, string | null, string]> = [
-    ["identifier", readString(update, "identifier"), metadata.identifier],
-    ["channel", readString(update, "channel"), metadata.channel],
-    ["hash", readString(update, "hash"), metadata.hash],
-    ["checksum hash", readString(checksum, "hash"), metadata.hash],
-    ["artifact.file", readString(artifact, "file"), archiveFileName],
-  ];
-  const mismatches = fields
-    .filter(([, actual, expected]) => actual !== expected)
-    .map(([key, actual, expected]) => `${key} is ${actual ?? "missing"}, expected ${expected}`);
-  return {
-    label: "update feed points at this build's archive",
-    ok: mismatches.length === 0,
-    detail: mismatches.join("; ") || `${metadata.channel} ${metadata.hash} -> ${archiveFileName}`,
-  };
 };
 
 export const isArm64 = (lipoArchs: string): boolean =>

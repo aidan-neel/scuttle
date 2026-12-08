@@ -1,8 +1,9 @@
 name: Cut Release
 
-# Releases the version in apps/desktop/package.json on main: drafts the GitHub Release, builds
-# and uploads every asset, then publishes it. A release made with GITHUB_TOKEN does not fire
-# `on: release`, so this workflow calls the build itself. Start it with `bun run release publish`.
+# Releases the version in apps/desktop/package.json on main: drafts the GitHub Release, builds the
+# Windows, macOS, and Linux Tauri apps and the CLI in parallel, uploads every asset, merges the
+# signed updater fragments into latest.json, then publishes it. Start it with
+# `bun run release publish`.
 on:
   workflow_dispatch:
 
@@ -57,7 +58,7 @@ jobs:
           PRERELEASE: ${{ steps.verify.outputs.prerelease }}
         run: |
           if gh api "repos/${GH_REPO}/git/ref/tags/${TAG}" --silent 2>/dev/null; then
-            echo "::error::${TAG} already exists. Bump the version with \`bun run release <bump>\`, or rebuild it with the Release macOS and Release Windows workflows."
+            echo "::error::${TAG} already exists. Bump the version with \`bun run release <bump>\`, or rebuild one platform with the Release Windows, Release macOS, or Release Linux workflow."
             exit 1
           fi
           if draft="$(gh release view "${TAG}" --json isDraft --jq .isDraft 2>/dev/null)"; then
@@ -95,6 +96,17 @@ jobs:
       ref: ${{ github.sha }}
     secrets: inherit
 
+  build-linux:
+    name: Build Linux
+    needs: draft
+    permissions:
+      contents: write
+    uses: ./.github/workflows/release-linux.yml
+    with:
+      tag: ${{ needs.draft.outputs.tag }}
+      ref: ${{ github.sha }}
+    secrets: inherit
+
   build-cli:
     name: Build CLI
     needs: draft
@@ -107,14 +119,42 @@ jobs:
 
   publish:
     name: Publish release
-    needs: [draft, build, build-windows, build-cli]
+    needs: [draft, build, build-windows, build-linux, build-cli]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
       contents: write
     steps:
-      # Installed apps read releases/latest, so only a stable release becomes latest, and only
-      # once every asset is uploaded.
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: .bun-version
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: updater-*
+          path: updater
+          merge-multiple: true
+
+      # Stable and prerelease both get latest.json: the Stable track reads releases/latest and the
+      # Beta track reads the newest prerelease, and each needs every platform's signature.
+      - name: Upload latest.json
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.draft.outputs.tag }}
+        run: |
+          bun scripts/release/merge-updater-manifest.ts merge --tag "${TAG}" --fragments updater \
+            --require-all --out latest.json
+          gh release upload "${TAG}" latest.json --clobber
+
+      # Only a stable release becomes latest, and only once every asset is uploaded.
       - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}
