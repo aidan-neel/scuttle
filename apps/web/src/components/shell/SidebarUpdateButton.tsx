@@ -86,7 +86,11 @@ export function SidebarUpdateView({ view }: { readonly view: ScuttleUpdateView }
     case "install":
       return (
         <ActionButton
-          label={versionLabel("Update to", view.version, "Update now")}
+          label={versionLabel(
+            view.switchesTrack ? "Switch to" : "Update to",
+            view.version,
+            "Update now",
+          )}
           icon={downloadIcon}
           onClick={install}
         />
@@ -113,6 +117,7 @@ export function SidebarUpdateView({ view }: { readonly view: ScuttleUpdateView }
     case "self-update":
       return <SettingsLink label="Update Scuttle" />;
     case "manual":
+    case "blocked":
       return <SettingsLink label={versionLabel("Update", view.version, "Update available")} />;
     default:
       return null;

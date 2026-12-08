@@ -1,4 +1,4 @@
-import type { DesktopRuntimeState } from "@scuttle/contracts";
+import type { DesktopReleaseTrack, DesktopRuntimeState } from "@scuttle/contracts";
 import { hideLinkStatusBar } from "./linkStatusBar.ts";
 
 interface BridgePreloadOptions {
@@ -7,6 +7,7 @@ interface BridgePreloadOptions {
   readonly serverUrl: string;
   readonly initialMaximized?: boolean;
   readonly channel?: string;
+  readonly track?: DesktopReleaseTrack;
   readonly initialRuntimeState?: DesktopRuntimeState;
 }
 
@@ -27,6 +28,7 @@ export const buildDesktopBridgePreload = (options: BridgePreloadOptions): string
     status: "idle",
     currentVersion: options.appVersion,
     channel: options.channel ?? "stable",
+    track: options.track ?? "stable",
     canAutoUpdate: false,
   });
   const initialMaximized = options.initialMaximized === true;
@@ -134,8 +136,8 @@ export const buildDesktopBridgePreload = (options: BridgePreloadOptions): string
       }
     });
 
-    const updaterTimeouts = { "updater.check": 30000, "updater.download": 600000, "updater.apply": 120000 };
-    const callUpdater = (kind) => callHostRequest("upd", kind, {}, () => updateState, updaterTimeouts[kind] ?? 30000);
+    const updaterTimeouts = { "updater.check": 30000, "updater.download": 600000, "updater.apply": 120000, "updater.setTrack": 30000 };
+    const callUpdater = (kind, payload = {}) => callHostRequest("upd", kind, payload, () => updateState, updaterTimeouts[kind] ?? 30000);
 
     Object.defineProperty(window, "__scuttleDesktopEmit", {
       value: (event) => {
@@ -342,6 +344,7 @@ export const buildDesktopBridgePreload = (options: BridgePreloadOptions): string
         checkForDesktopUpdate: () => callUpdater("updater.check"),
         downloadDesktopUpdate: () => callUpdater("updater.download"),
         applyDesktopUpdate: () => callUpdater("updater.apply").then(() => undefined),
+        setUpdateTrack: (track) => callUpdater("updater.setTrack", { track }),
         onUpdateStateChange: (listener) => {
           updateListeners.add(listener);
           if (updateSynced) {

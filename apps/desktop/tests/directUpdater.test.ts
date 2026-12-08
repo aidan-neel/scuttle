@@ -3,7 +3,6 @@ import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 import {
-  compareVersion,
   createDirectUpdater,
   type DirectUpdaterOptions,
   resolveInstallTarget,
@@ -88,7 +87,6 @@ const macOptions = (
   overrides: Partial<DirectUpdaterOptions> & Pick<DirectUpdaterOptions, "execPath" | "fetchFn">,
 ): DirectUpdaterOptions => ({
   repo: REPO,
-  channel: "stable",
   platform: "darwin",
   arch: "arm64",
   userDataDir: makeTempDir(),
@@ -96,16 +94,6 @@ const macOptions = (
   tarPath: "tar",
   quit: () => {},
   ...overrides,
-});
-
-describe("compareVersion", () => {
-  it("orders releases, prereleases, and rejects garbage", () => {
-    expect(compareVersion("0.4.1", "0.4.2")).toBe(-1);
-    expect(compareVersion("0.4.2", "v0.4.2")).toBe(0);
-    expect(compareVersion("0.5.0", "0.4.2")).toBe(1);
-    expect(compareVersion("0.4.2-dev", "0.4.2")).toBe(-1);
-    expect(compareVersion("latest", "0.4.2")).toBeNull();
-  });
 });
 
 describe("resolveInstallTarget", () => {
@@ -126,16 +114,44 @@ describe("resolveInstallTarget", () => {
     });
   });
 
-  it("asks to move the app when its folder is read-only", () => {
+  it("finds the Windows DevApp and App installs under LOCALAPPDATA", () => {
+    const root = makeTempDir();
+    for (const folder of ["Scuttle/DevApp", "Scuttle/App"]) {
+      writeFiles(root, {
+        [`${folder}/bin/launcher.exe`]: "MZ",
+        [`${folder}/Resources/version.json`]: "{}",
+      });
+      expect(resolveInstallTarget("win32", NodePath.join(root, folder, "bin/bun.exe"))).toEqual({
+        appPath: NodePath.join(root, folder),
+        blocker: null,
+      });
+    }
+  });
+
+  it("asks to move the app when its folder is read-only, without a download link", () => {
     const { root, execPath } = installedMacApp();
     const parent = NodePath.join(root, "Applications");
     NodeFS.chmodSync(parent, 0o555);
     try {
-      expect(resolveInstallTarget("darwin", execPath)?.blocker).toBe(
-        "Move Scuttle to Applications to enable one-click updates.",
-      );
+      const blocker = resolveInstallTarget("darwin", execPath)?.blocker;
+      expect(blocker).toContain("Move Scuttle to Applications, then check again.");
+      expect(blocker).not.toMatch(/GitHub|[Dd]ownload/u);
     } finally {
       NodeFS.chmodSync(parent, 0o755);
+    }
+  });
+
+  it("asks for write access when the Windows install folder is read-only", () => {
+    const root = makeTempDir();
+    writeFiles(root, { "Scuttle/bin/launcher.exe": "MZ", "Scuttle/Resources/version.json": "{}" });
+    const appPath = NodePath.join(root, "Scuttle");
+    NodeFS.chmodSync(appPath, 0o555);
+    try {
+      const blocker = resolveInstallTarget("win32", NodePath.join(appPath, "bin/bun.exe"))?.blocker;
+      expect(blocker).toContain("Give your account write access");
+      expect(blocker).not.toMatch(/GitHub|[Dd]ownload/u);
+    } finally {
+      NodeFS.chmodSync(appPath, 0o755);
     }
   });
 
@@ -161,7 +177,7 @@ describe("createDirectUpdater", () => {
     });
     const updater = createDirectUpdater(options);
 
-    const checked = await updater.check("0.4.1");
+    const checked = await updater.check("0.4.1", "stable");
     expect(checked).toMatchObject({
       version: "0.4.2",
       available: true,
@@ -194,8 +210,14 @@ describe("createDirectUpdater", () => {
       macOptions({ execPath, fetchFn: fakeFetch(releaseRoutes(archive, checksum)) }),
     );
 
-    expect(await updater.check("0.4.2")).toMatchObject({ available: false, canAutoUpdate: false });
-    expect(await updater.check("0.5.0")).toMatchObject({ available: false, canAutoUpdate: false });
+    expect(await updater.check("0.4.2", "stable")).toMatchObject({
+      available: false,
+      canAutoUpdate: false,
+    });
+    expect(await updater.check("0.5.0", "stable")).toMatchObject({
+      available: false,
+      canAutoUpdate: false,
+    });
     await expect(updater.download(() => {})).rejects.toThrow("Check for updates first");
   });
 
@@ -224,30 +246,114 @@ describe("createDirectUpdater", () => {
       }),
     );
 
-    expect(await updater.check("0.4.1")).toMatchObject({ available: true, canAutoUpdate: true });
+    expect(await updater.check("0.4.1", "stable")).toMatchObject({
+      available: true,
+      canAutoUpdate: true,
+    });
   });
 
   it("reports null when neither GitHub source answers", async () => {
     const { execPath } = installedMacApp();
     const updater = createDirectUpdater(macOptions({ execPath, fetchFn: fakeFetch({}) }));
 
-    expect(await updater.check("0.4.1")).toBeNull();
+    expect(await updater.check("0.4.1", "stable")).toBeNull();
   });
 
-  it("refuses one-click updates on non-stable builds", async () => {
+  it("updates a dev build in-app to the latest stable release", async () => {
     const { archive, checksum } = await buildArchive();
+    const { execPath } = installedMacApp();
+    const updater = createDirectUpdater(
+      macOptions({ execPath, fetchFn: fakeFetch(releaseRoutes(archive, checksum)) }),
+    );
+
+    for (const installed of ["0.4.1-dev", "0.4.2-dev"]) {
+      expect(await updater.check(installed, "stable")).toMatchObject({
+        version: "0.4.2",
+        available: true,
+        switchesTrack: false,
+        canAutoUpdate: true,
+        blocker: null,
+      });
+    }
+    await updater.download(() => {});
+  });
+
+  it("offers a one-click switch from a newer beta back to the stable release", async () => {
+    const { archive, checksum } = await buildArchive();
+    const { execPath } = installedMacApp();
+    const updater = createDirectUpdater(
+      macOptions({ execPath, fetchFn: fakeFetch(releaseRoutes(archive, checksum)) }),
+    );
+
+    expect(await updater.check("0.6.0-beta.1", "stable")).toMatchObject({
+      version: "0.4.2",
+      available: true,
+      switchesTrack: true,
+      canAutoUpdate: true,
+    });
+    expect(await updater.check("0.6.0-dev", "stable")).toMatchObject({ available: false });
+  });
+
+  it("downloads the newest beta from the release list on the Beta track", async () => {
+    const { archive, checksum } = await buildArchive();
+    const { execPath } = installedMacApp();
+    const asset = (name: string) => ({
+      name,
+      browser_download_url: `https://example.test/${name}`,
+    });
+    const release = (tag: string, extra: object = {}) => ({
+      tag_name: tag,
+      html_url: `https://github.com/${REPO}/releases/tag/${tag}`,
+      assets: [
+        asset("canary-macos-arm64-Scuttle Canary.app.tar.zst"),
+        asset("canary-macos-arm64-checksum.json"),
+        asset("canary-macos-arm64-abc.patch"),
+      ],
+      ...extra,
+    });
+    const updater = createDirectUpdater(
+      macOptions({
+        execPath,
+        fetchFn: fakeFetch({
+          [`https://api.github.com/repos/${REPO}/releases?per_page=10`]: () =>
+            Response.json([
+              release("v0.7.0", { draft: true }),
+              release("v0.6.0-beta.9"),
+              release("v0.6.0-beta.10", { body: "Beta notes" }),
+              release("v0.5.1"),
+            ]),
+          "https://example.test/canary-macos-arm64-Scuttle Canary.app.tar.zst": () =>
+            new Response(archive),
+          "https://example.test/canary-macos-arm64-checksum.json": () => Response.json(checksum),
+        }),
+      }),
+    );
+
+    expect(await updater.check("0.5.1", "prerelease")).toMatchObject({
+      version: "0.6.0-beta.10",
+      releaseNotes: "Beta notes",
+      available: true,
+      canAutoUpdate: true,
+    });
+    await updater.download(() => {});
+  });
+
+  it("explains a release with no in-app archive instead of linking out", async () => {
     const { execPath } = installedMacApp();
     const updater = createDirectUpdater(
       macOptions({
         execPath,
-        channel: "dev",
-        fetchFn: fakeFetch(releaseRoutes(archive, checksum)),
+        fetchFn: fakeFetch({
+          [`https://api.github.com/repos/${REPO}/releases/latest`]: () =>
+            Response.json({ tag_name: "v0.5.1", html_url: `https://github.com/${REPO}` }),
+        }),
       }),
     );
 
-    const checked = await updater.check("0.4.1-dev");
+    const checked = await updater.check("0.4.2-dev", "stable");
     expect(checked).toMatchObject({ available: true, canAutoUpdate: false });
-    expect(checked?.blocker).toContain("stable builds");
+    expect(checked?.blocker).toContain("Check again later");
+    expect(checked?.blocker).not.toMatch(/GitHub|[Dd]ownload/u);
   });
 
   it("rejects a download whose checksum does not match", async () => {
@@ -259,7 +365,7 @@ describe("createDirectUpdater", () => {
     });
     const updater = createDirectUpdater(options);
 
-    await updater.check("0.4.1");
+    await updater.check("0.4.1", "stable");
     await expect(updater.download(() => {})).rejects.toThrow("checksum");
     expect(NodeFS.existsSync(NodePath.join(options.userDataDir, "updates/0.4.2"))).toBe(false);
     await expect(updater.apply()).rejects.toThrow("No update is downloaded");
@@ -280,7 +386,7 @@ describe("createDirectUpdater", () => {
       }),
     );
 
-    await updater.check("0.4.1");
+    await updater.check("0.4.1", "stable");
     await expect(updater.download(() => {})).rejects.toThrow("unsafe");
     expect(commands.some((cmd) => cmd.includes(" -xf "))).toBe(false);
   });

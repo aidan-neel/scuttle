@@ -19,10 +19,12 @@ import { createDesktopUpdater } from "./desktopUpdater.ts";
 import { createDirectUpdater, DEFAULT_UPDATE_REPO, defaultTarPath } from "./directUpdater.ts";
 import { createDesktopFileSaver } from "./fileSave.ts";
 import { createQuitGate } from "./quitGate.ts";
+import { defaultReleaseTrack } from "./releaseFeed.ts";
 import { createGlobalVoiceHotkeyController } from "./globalVoiceHotkey.ts";
 import { resolveBundledBunExecutable, startLocalServerSubprocess } from "./serverProcess.ts";
 import { createVoiceHudController } from "./voiceHud.ts";
 import { attachNewWindowOpen } from "./newWindowOpen.ts";
+import { readUpdateTrack, writeUpdateTrack } from "./updateTrack.ts";
 import { installWebViewFocusOnLoad } from "./webviewFocus.ts";
 import { attachWindowControls, DESKTOP_WINDOW_CHROME } from "./windowControls.ts";
 import { persistWindowFrame, readWindowFrame } from "./windowFrame.ts";
@@ -255,11 +257,14 @@ const windowUrl = isDevServer
     : "views://mainview/index.html";
 activeAppUrl = windowUrl;
 
+const updateTrack = readUpdateTrack(userDataDir, defaultReleaseTrack(appVersion));
+
 const preload = buildDesktopBridgePreload({
   platform: resolveDesktopPlatform(process.platform),
   appVersion,
   serverUrl: resolvedServerUrl,
   channel: scuttleChannel,
+  track: updateTrack,
   initialRuntimeState: runtimeController?.getState(),
 });
 
@@ -294,9 +299,10 @@ const quitGate = createQuitGate({
 const desktopUpdater = createDesktopUpdater({
   appVersion,
   channel: scuttleChannel,
+  track: updateTrack,
+  saveTrack: (track) => writeUpdateTrack(userDataDir, track),
   direct: createDirectUpdater({
     repo: process.env.SCUTTLE_UPDATE_REPO?.trim() || DEFAULT_UPDATE_REPO,
-    channel: scuttleChannel,
     platform: process.platform,
     arch: process.arch,
     execPath: process.execPath,

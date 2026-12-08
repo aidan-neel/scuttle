@@ -1,5 +1,6 @@
 import {
   type DesktopBackendMode,
+  DesktopReleaseTrack,
   DesktopSaveFileInput,
   type VoiceHudState,
 } from "@scuttle/contracts";
@@ -15,6 +16,15 @@ const SaveFileCommand = Schema.Struct({
 
 const decodeSaveFileCommand = (raw: unknown) =>
   Option.getOrUndefined(Schema.decodeUnknownOption(SaveFileCommand)(raw));
+
+const SetTrackCommand = Schema.Struct({
+  kind: Schema.Literal("updater.setTrack"),
+  requestId: Schema.optionalKey(Schema.String),
+  track: DesktopReleaseTrack,
+});
+
+const decodeSetTrackCommand = (raw: unknown) =>
+  Option.getOrNull(Schema.decodeUnknownOption(SetTrackCommand)(raw));
 
 const RENDERER_ERROR_FIELD_MAX = 8_000;
 const RendererErrorCommand = Schema.Struct({
@@ -41,6 +51,7 @@ export type HostCommand =
   | { readonly kind: "updater.check"; readonly requestId?: string }
   | { readonly kind: "updater.download"; readonly requestId?: string }
   | { readonly kind: "updater.apply"; readonly requestId?: string }
+  | typeof SetTrackCommand.Type
   | { readonly kind: "runtime.sync" }
   | {
       readonly kind: "runtime.set";
@@ -96,6 +107,9 @@ export const parseHostCommand = (raw: unknown): HostCommand | null => {
   if (kind === "updater.check" || kind === "updater.download" || kind === "updater.apply") {
     const requestId = (raw as { readonly requestId?: unknown }).requestId;
     return typeof requestId === "string" ? { kind, requestId } : { kind };
+  }
+  if (kind === "updater.setTrack") {
+    return decodeSetTrackCommand(raw);
   }
   if (kind === "open-external") {
     const url = (raw as { readonly url?: unknown }).url;

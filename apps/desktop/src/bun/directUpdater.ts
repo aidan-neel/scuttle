@@ -1,8 +1,17 @@
+import type { DesktopReleaseTrack } from "@scuttle/contracts";
 import { validateArchiveEntries } from "@scuttle/shared/archiveEntries";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
+import {
+  compareVersion,
+  type DirectRelease,
+  fetchDirectRelease,
+  fetchJson,
+  isPrereleaseBuild,
+  resolveFeedPlatform,
+} from "./releaseFeed.ts";
 import {
   launchRelaunchHelper,
   type SpawnDetached,
@@ -10,48 +19,9 @@ import {
 } from "./updateRelaunch.ts";
 
 export const DEFAULT_UPDATE_REPO = "aidan-neel/scuttle";
-const SEMVER_RE = /^v?(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$/u;
-const REPO_RE = /^[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+$/u;
 const MAX_ARCHIVE_BYTES = 1024 * 1024 * 1024;
 const MAC_MARKERS = ["Contents/MacOS/launcher", "Contents/Resources/version.json"] as const;
 const WIN_MARKERS = ["bin/launcher.exe", "Resources/version.json"] as const;
-
-export const compareVersion = (left: string, right: string): number | null => {
-  const a = SEMVER_RE.exec(left.trim());
-  const b = SEMVER_RE.exec(right.trim());
-  if (!a || !b) return null;
-
-  for (const idx of [1, 2, 3] as const) {
-    const an = Number(a[idx]);
-    const bn = Number(b[idx]);
-    if (an !== bn) return an < bn ? -1 : 1;
-  }
-
-  const ap = a[4] ?? "";
-  const bp = b[4] ?? "";
-  if (ap === bp) return 0;
-  if (ap === "") return 1;
-  if (bp === "") return -1;
-
-  return ap < bp ? -1 : 1;
-};
-
-type FeedPlatform = "macos-arm64" | "win-x64";
-
-export const resolveFeedPlatform = (
-  platform: NodeJS.Platform,
-  arch: string,
-): FeedPlatform | null => {
-  if (platform === "darwin" && arch === "arm64") return "macos-arm64";
-  if (platform === "win32" && arch === "x64") return "win-x64";
-
-  return null;
-};
-
-const defaultArchiveName = (feed: FeedPlatform): string =>
-  feed === "macos-arm64"
-    ? "stable-macos-arm64-Scuttle.app.tar.zst"
-    : "stable-win-x64-Scuttle.tar.zst";
 
 const hasMarkers = (dir: string, markers: ReadonlyArray<string>): boolean =>
   markers.every((marker) => NodeFS.existsSync(NodePath.join(dir, marker)));
@@ -78,14 +48,17 @@ const isBundleRoot = (platform: NodeJS.Platform, dir: string): boolean =>
 const installBlocker = (platform: NodeJS.Platform, appPath: string): string | null => {
   const parent = NodePath.dirname(appPath);
   if (platform === "darwin") {
-    return appPath.startsWith("/Volumes/") || !isWritable(parent)
-      ? "Move Scuttle to Applications to enable one-click updates."
-      : null;
+    if (appPath.startsWith("/Volumes/"))
+      return "Scuttle is running from its disk image. Drag it into Applications, open it from there, then check again.";
+
+    return isWritable(parent)
+      ? null
+      : `Scuttle can't write to ${parent}. Move Scuttle to Applications, then check again.`;
   }
 
   return isWritable(appPath) && isWritable(parent)
     ? null
-    : "Scuttle's install folder is read-only. Download the latest release from GitHub.";
+    : `Scuttle can't write to ${appPath}. Give your account write access to that folder, then check again.`;
 };
 
 export const resolveInstallTarget = (
@@ -104,85 +77,15 @@ export const resolveInstallTarget = (
   }
 };
 
-const UpdateFeed = Schema.Struct({
-  version: Schema.optionalKey(Schema.String),
-  artifact: Schema.optionalKey(Schema.Struct({ file: Schema.String })),
-});
-
-const GithubRelease = Schema.Struct({
-  tag_name: Schema.String,
-  html_url: Schema.String,
-  body: Schema.optionalKey(Schema.NullOr(Schema.String)),
-  assets: Schema.optionalKey(
-    Schema.Array(Schema.Struct({ name: Schema.String, browser_download_url: Schema.String })),
-  ),
-});
-
 const PayloadChecksum = Schema.Struct({ tarSha256: Schema.String, tarSize: Schema.Number });
-
-const decodeFeed = Schema.decodeUnknownOption(UpdateFeed);
-const decodeRelease = Schema.decodeUnknownOption(GithubRelease);
 const decodeChecksum = Schema.decodeUnknownOption(PayloadChecksum);
-
-export interface DirectRelease {
-  readonly version: string;
-  readonly releaseUrl: string;
-  readonly releaseNotes?: string;
-  readonly archiveUrl?: string;
-  readonly checksumUrl?: string;
-}
-
-const fetchJson = async (fetchFn: typeof fetch, url: string): Promise<unknown> => {
-  try {
-    const res = await fetchFn(url, {
-      signal: AbortSignal.timeout(10_000),
-      headers: { Accept: "application/json", "User-Agent": "scuttle-desktop-updater" },
-    });
-    return res.ok ? await res.json() : null;
-  } catch {
-    return null;
-  }
-};
-
-export const fetchDirectRelease = async (
-  repo: string,
-  feed: FeedPlatform | null,
-  fetchFn: typeof fetch,
-): Promise<DirectRelease | null> => {
-  if (!REPO_RE.test(repo)) return null;
-
-  const downloadBase = `https://github.com/${repo}/releases/latest/download`;
-  const [rawFeed, rawRelease] = await Promise.all([
-    feed === null ? null : fetchJson(fetchFn, `${downloadBase}/stable-${feed}-update.json`),
-    fetchJson(fetchFn, `https://api.github.com/repos/${repo}/releases/latest`),
-  ]);
-  const feedInfo = Option.getOrUndefined(decodeFeed(rawFeed));
-  const release = Option.getOrUndefined(decodeRelease(rawRelease));
-  const version = feedInfo?.version?.trim() || release?.tag_name.trim().replace(/^v/u, "");
-  if (!version) return null;
-
-  const assetUrl = (name: string) =>
-    release?.assets?.find((asset) => asset.name === name)?.browser_download_url ??
-    (feedInfo === undefined ? undefined : `${downloadBase}/${name}`);
-  const archiveName = feedInfo?.artifact?.file ?? (feed === null ? null : defaultArchiveName(feed));
-  const archiveUrl = archiveName === null ? undefined : assetUrl(archiveName);
-  const checksumUrl = feed === null ? undefined : assetUrl(`stable-${feed}-checksum.json`);
-  const notes = release?.body?.trim();
-
-  return {
-    version,
-    releaseUrl: release?.html_url ?? `https://github.com/${repo}/releases/latest`,
-    ...(notes ? { releaseNotes: notes.slice(0, 1200) } : {}),
-    ...(archiveUrl ? { archiveUrl } : {}),
-    ...(checksumUrl ? { checksumUrl } : {}),
-  };
-};
 
 export interface DirectCheck {
   readonly version: string;
   readonly releaseUrl: string;
   readonly releaseNotes?: string;
   readonly available: boolean;
+  readonly switchesTrack: boolean;
   readonly canAutoUpdate: boolean;
   readonly blocker: string | null;
 }
@@ -207,7 +110,6 @@ const runCommand: RunCommand = async (cmd) => {
 
 export interface DirectUpdaterOptions {
   readonly repo: string;
-  readonly channel: string;
   readonly platform: NodeJS.Platform;
   readonly arch: string;
   readonly execPath: string;
@@ -221,7 +123,10 @@ export interface DirectUpdaterOptions {
 }
 
 export interface DirectUpdater {
-  readonly check: (currentVersion: string) => Promise<DirectCheck | null>;
+  readonly check: (
+    currentVersion: string,
+    track: DesktopReleaseTrack,
+  ) => Promise<DirectCheck | null>;
   readonly download: (onProgress: (percent: number) => void) => Promise<void>;
   readonly apply: () => Promise<void>;
 }
@@ -273,18 +178,23 @@ export const createDirectUpdater = (options: DirectUpdaterOptions): DirectUpdate
   let pending: { readonly release: DirectRelease; readonly target: InstallTarget } | null = null;
   let staged: StagedUpdate | null = null;
 
-  const check = async (currentVersion: string): Promise<DirectCheck | null> => {
-    const release = await fetchDirectRelease(options.repo, feed, fetchFn);
+  const check = async (
+    currentVersion: string,
+    track: DesktopReleaseTrack,
+  ): Promise<DirectCheck | null> => {
+    const release = await fetchDirectRelease(options.repo, feed, track, fetchFn);
     if (release === null) return null;
 
     const cmp = compareVersion(currentVersion, release.version);
-    const available = cmp !== null && cmp < 0;
+    const switchesTrack =
+      track === "stable" && cmp !== null && cmp > 0 && isPrereleaseBuild(currentVersion);
+    const available = (cmp !== null && cmp < 0) || switchesTrack;
     const target = resolveInstallTarget(options.platform, options.execPath);
     const blocker =
-      options.channel !== "stable"
-        ? "One-click updates are available on stable builds. Download the latest release from GitHub."
-        : target === null || !release.archiveUrl || !release.checksumUrl
-          ? "Download the latest release from GitHub."
+      target === null
+        ? "In-app updates work in the installed Scuttle app on macOS and Windows."
+        : !release.archiveUrl || !release.checksumUrl
+          ? `Scuttle v${release.version} has no in-app update for this platform yet. Check again later.`
           : target.blocker;
     pending = available && blocker === null && target !== null ? { release, target } : null;
 
@@ -293,6 +203,7 @@ export const createDirectUpdater = (options: DirectUpdaterOptions): DirectUpdate
       releaseUrl: release.releaseUrl,
       ...(release.releaseNotes ? { releaseNotes: release.releaseNotes } : {}),
       available,
+      switchesTrack: available && switchesTrack,
       canAutoUpdate: pending !== null,
       blocker,
     };

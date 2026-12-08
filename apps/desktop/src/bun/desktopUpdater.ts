@@ -1,4 +1,4 @@
-import type { DesktopUpdateState } from "@scuttle/contracts";
+import type { DesktopReleaseTrack, DesktopUpdateState } from "@scuttle/contracts";
 import type { UpdateStatusEntry } from "electrobun/bun";
 import type { DirectCheck, DirectUpdater } from "./directUpdater.ts";
 
@@ -52,6 +52,7 @@ export interface DesktopUpdaterController {
   }) => Promise<DesktopUpdateState>;
   readonly downloadUpdate: () => Promise<DesktopUpdateState>;
   readonly applyUpdate: () => Promise<void>;
+  readonly setTrack: (track: DesktopReleaseTrack) => Promise<DesktopUpdateState>;
   readonly startBackgroundChecks: (timing?: {
     readonly initialDelayMs?: number;
     readonly intervalMs?: number;
@@ -63,6 +64,8 @@ export interface DesktopUpdaterController {
 interface DesktopUpdaterOptions {
   readonly appVersion: string;
   readonly channel: string;
+  readonly track: DesktopReleaseTrack;
+  readonly saveTrack: (track: DesktopReleaseTrack) => void;
   readonly direct: DirectUpdater;
   readonly nativeUpdater?: NativeElectrobunUpdater;
   readonly runApply?: (apply: () => Promise<void>) => Promise<void>;
@@ -93,10 +96,12 @@ export const createDesktopUpdater = (options: DesktopUpdaterOptions): DesktopUpd
   const { appVersion, channel, direct, nativeUpdater } = options;
   const listeners = new Set<(state: DesktopUpdateState) => void>();
   const timers: Array<ReturnType<typeof setTimeout>> = [];
+  let track = options.track;
   let state: DesktopUpdateState = {
     status: "idle",
     currentVersion: appVersion,
     channel,
+    track,
     canAutoUpdate: false,
   };
   let source: "native" | "direct" = "direct";
@@ -139,10 +144,11 @@ export const createDesktopUpdater = (options: DesktopUpdaterOptions): DesktopUpd
     return nativeFeed;
   };
 
-  const base = (checkedAt: string) => ({ currentVersion: appVersion, channel, checkedAt });
+  const base = (checkedAt: string) => ({ currentVersion: appVersion, channel, track, checkedAt });
 
   const checkNative = async (checkedAt: string): Promise<DesktopUpdateState | null> => {
-    if (nativeUpdater === undefined || !(await resolveNativeFeed())) return null;
+    if (track !== "stable" || nativeUpdater === undefined || !(await resolveNativeFeed()))
+      return null;
 
     const info = await nativeUpdater.checkForUpdate().catch(() => null);
     if (info === null || info.error) return null;
@@ -179,17 +185,21 @@ export const createDesktopUpdater = (options: DesktopUpdaterOptions): DesktopUpd
   };
 
   const directState = (result: DirectCheck, checkedAt: string): DesktopUpdateState => {
+    const offer = result.switchesTrack
+      ? `Scuttle v${result.version} is the latest stable release.`
+      : `Scuttle v${result.version} is available.`;
     const message = !result.available
       ? `You're on the latest version (v${appVersion}).`
       : result.canAutoUpdate
-        ? `Scuttle v${result.version} is available.`
-        : `Scuttle v${result.version} is available. ${result.blocker ?? ""}`.trim();
+        ? offer
+        : `${offer} ${result.blocker ?? ""}`.trim();
 
     return {
       ...base(checkedAt),
       status: result.available ? "available" : "up-to-date",
       latestVersion: result.version,
       canAutoUpdate: result.canAutoUpdate,
+      ...(result.switchesTrack ? { switchesTrack: true } : {}),
       releaseUrl: result.releaseUrl,
       ...(result.releaseNotes ? { releaseNotes: result.releaseNotes } : {}),
       message,
@@ -204,7 +214,7 @@ export const createDesktopUpdater = (options: DesktopUpdaterOptions): DesktopUpd
     const native = await checkNative(checkedAt);
     if (native !== null) return setState(native);
 
-    const result = await direct.check(appVersion).catch(() => null);
+    const result = await direct.check(appVersion, track).catch(() => null);
     if (result !== null) {
       source = "direct";
       return setState(directState(result, checkedAt));
@@ -268,7 +278,7 @@ export const createDesktopUpdater = (options: DesktopUpdaterOptions): DesktopUpd
   };
 
   const switchToDirect = async (): Promise<boolean> => {
-    const result = await direct.check(appVersion).catch(() => null);
+    const result = await direct.check(appVersion, track).catch(() => null);
     if (result === null) return false;
 
     source = "direct";
@@ -326,6 +336,26 @@ export const createDesktopUpdater = (options: DesktopUpdaterOptions): DesktopUpd
     }
   };
 
+  const setTrack = async (next: DesktopReleaseTrack): Promise<DesktopUpdateState> => {
+    if (state.status === "downloading" || state.status === "applying") {
+      throw new Error("Wait for the current update to finish before switching release tracks.");
+    }
+
+    await checking?.catch(() => null);
+    options.saveTrack(next);
+    track = next;
+    source = "direct";
+    setState({
+      status: "idle",
+      currentVersion: appVersion,
+      channel,
+      track,
+      canAutoUpdate: false,
+    });
+
+    return checkForUpdate();
+  };
+
   const startBackgroundChecks: DesktopUpdaterController["startBackgroundChecks"] = (timing) => {
     const runInBackground = () => void checkForUpdate({ background: true });
     timers.push(
@@ -339,6 +369,7 @@ export const createDesktopUpdater = (options: DesktopUpdaterOptions): DesktopUpd
     checkForUpdate,
     downloadUpdate,
     applyUpdate,
+    setTrack,
     startBackgroundChecks,
     subscribe: (listener) => {
       listeners.add(listener);

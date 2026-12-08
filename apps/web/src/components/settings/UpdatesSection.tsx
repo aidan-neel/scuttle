@@ -10,6 +10,7 @@ import {
   installDesktopUpdate,
   resolveScuttleUpdate,
   type ScuttleUpdateView,
+  setDesktopUpdateTrack,
   setUpdateOverview,
   useUpdateSnapshot,
 } from "@/lib/appUpdate.ts";
@@ -19,11 +20,13 @@ import { WEB_APP_BUILD_ID, WEB_APP_VERSION } from "@/lib/webBuild.ts";
 import { useWorkspaceActions } from "@/lib/workspace.tsx";
 import { SettingsGroup, SettingsRow } from "./primitives.tsx";
 import { type ProviderUpdateFeedback, ProviderUpdatesGroup } from "./ProviderUpdatesGroup.tsx";
+import { ReleaseTrackRow } from "./ReleaseTrackRow.tsx";
 import { ScuttleUpdateControl, UpdateProgressBar, UpdateRowTitle } from "./UpdateControls.tsx";
 
 const updateApi = createScuttleUpdateApi();
 
 const NEEDS_DESKTOP_CHECK: ReadonlySet<string> = new Set(["idle", "error"]);
+const LOCKS_TRACK: ReadonlySet<string> = new Set(["downloading", "applying"]);
 
 export function UpdatesSection() {
   const { refreshWorkspace } = useWorkspaceActions();
@@ -234,6 +237,18 @@ export function UpdatesSection() {
             </div>
           )}
         </div>
+        {isDesktop && desktopState !== null && desktopBridge.setUpdateTrack !== undefined && (
+          <ReleaseTrackRow
+            track={desktopState.track}
+            disabled={busy || LOCKS_TRACK.has(desktopState.status)}
+            onTrackChange={(track) =>
+              void runScuttleAction(
+                () => setDesktopUpdateTrack(track),
+                "Couldn't switch the release track.",
+              )
+            }
+          />
+        )}
       </SettingsGroup>
 
       <ProviderUpdatesGroup

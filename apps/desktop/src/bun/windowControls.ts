@@ -378,6 +378,14 @@ export const attachWindowControls = (
           options?.updater ? () => options.updater!.applyUpdate() : null,
         );
         break;
+      case "updater.setTrack":
+        emitAsyncReply(
+          "updater-reply",
+          command.requestId,
+          options?.updater ? () => options.updater!.setTrack(command.track) : null,
+          (state) => ({ state }),
+        );
+        break;
       case "voice.setGlobalShortcut": {
         const result = options?.voiceHotkey
           ? options.voiceHotkey.setShortcut({

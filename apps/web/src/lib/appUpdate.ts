@@ -1,4 +1,4 @@
-import type { DesktopUpdateState, UpdateOverview } from "@scuttle/contracts";
+import type { DesktopReleaseTrack, DesktopUpdateState, UpdateOverview } from "@scuttle/contracts";
 import { useSyncExternalStore } from "react";
 import { getDesktopBridge } from "./desktopBridge.ts";
 
@@ -6,7 +6,12 @@ export type ScuttleUpdateView =
   | { readonly kind: "checking" }
   | { readonly kind: "up-to-date" }
   | { readonly kind: "error"; readonly message: string }
-  | { readonly kind: "install"; readonly version: string | undefined }
+  | {
+      readonly kind: "install";
+      readonly version: string | undefined;
+      readonly switchesTrack: boolean;
+    }
+  | { readonly kind: "blocked"; readonly version: string | undefined }
   | {
       readonly kind: "downloading";
       readonly version: string | undefined;
@@ -30,8 +35,12 @@ const desktopView = (state: DesktopUpdateState | null): ScuttleUpdateView => {
       return { kind: "checking" };
     case "available":
       return state.canAutoUpdate
-        ? { kind: "install", version: state.latestVersion }
-        : { kind: "manual", version: state.latestVersion, releaseUrl: state.releaseUrl };
+        ? {
+            kind: "install",
+            version: state.latestVersion,
+            switchesTrack: state.switchesTrack === true,
+          }
+        : { kind: "blocked", version: state.latestVersion };
     case "downloading":
       return { kind: "downloading", version: state.latestVersion, progress: state.progress };
     case "ready":
@@ -67,6 +76,7 @@ export const resolveScuttleUpdate = (input: {
 
 const SIDEBAR_KINDS: ReadonlySet<ScuttleUpdateView["kind"]> = new Set([
   "install",
+  "blocked",
   "downloading",
   "restart",
   "restarting",
@@ -76,7 +86,8 @@ const SIDEBAR_KINDS: ReadonlySet<ScuttleUpdateView["kind"]> = new Set([
 ]);
 
 export const isSidebarUpdateVisible = (view: ScuttleUpdateView): boolean =>
-  SIDEBAR_KINDS.has(view.kind) && (view.kind !== "manual" || view.version !== undefined);
+  SIDEBAR_KINDS.has(view.kind) &&
+  ((view.kind !== "manual" && view.kind !== "blocked") || view.version !== undefined);
 
 interface UpdateSnapshot {
   readonly desktopState: DesktopUpdateState | null;
@@ -126,6 +137,20 @@ export const checkDesktopUpdate = async (): Promise<void> => {
   if (check === undefined) return;
 
   setDesktopUpdateState(await check());
+};
+
+export const setDesktopUpdateTrack = async (track: DesktopReleaseTrack): Promise<void> => {
+  const setTrack = getDesktopBridge()?.setUpdateTrack;
+  if (setTrack === undefined) return;
+
+  const previous = snapshot.desktopState;
+  if (previous !== null) setDesktopUpdateState({ ...previous, track });
+  try {
+    setDesktopUpdateState(await setTrack(track));
+  } catch (error) {
+    if (previous !== null) setDesktopUpdateState(previous);
+    throw error;
+  }
 };
 
 const runInstall = async (): Promise<void> => {

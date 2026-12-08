@@ -18,9 +18,12 @@ const AVAILABLE: DirectCheck = {
   version: "0.2.0",
   releaseUrl: "https://github.com/aidan-neel/scuttle/releases/tag/v0.2.0",
   available: true,
+  switchesTrack: false,
   canAutoUpdate: true,
   blocker: null,
 };
+
+const TRACK = { track: "stable", saveTrack: () => {} } as const;
 
 const fakeDirect = (
   overrides: Partial<DirectUpdater> & { readonly result?: DirectCheck | null } = {},
@@ -28,10 +31,12 @@ const fakeDirect = (
   const calls: string[] = [];
   return {
     calls,
-    check: async (version) => {
-      calls.push(`check:${version}`);
-      return overrides.result === undefined ? AVAILABLE : overrides.result;
-    },
+    check:
+      overrides.check ??
+      (async (version, track) => {
+        calls.push(`check:${version}:${track}`);
+        return overrides.result === undefined ? AVAILABLE : overrides.result;
+      }),
     download:
       overrides.download ??
       (async (onProgress) => {
@@ -87,6 +92,7 @@ describe("createDesktopUpdater", () => {
     const updater = createDesktopUpdater({
       appVersion: "0.1.0",
       channel: "stable",
+      ...TRACK,
       direct,
       nativeUpdater,
       runApply: async (apply) => {
@@ -119,6 +125,7 @@ describe("createDesktopUpdater", () => {
     const updater = createDesktopUpdater({
       appVersion: "0.1.0",
       channel: "stable",
+      ...TRACK,
       direct: fakeDirect(),
       nativeUpdater: fakeNative({
         getLocalInfo: async () => {
@@ -149,6 +156,7 @@ describe("createDesktopUpdater", () => {
     const updater = createDesktopUpdater({
       appVersion: "0.1.0",
       channel: "stable",
+      ...TRACK,
       direct,
       nativeUpdater: fakeNative({
         checkForUpdate: async () => ({
@@ -170,7 +178,7 @@ describe("createDesktopUpdater", () => {
 
     const downloaded = await updater.downloadUpdate();
     expect(downloaded.status).toBe("ready");
-    expect(direct.calls).toEqual(["check:0.1.0", "download"]);
+    expect(direct.calls).toEqual(["check:0.1.0:stable", "download"]);
   });
 
   it("finishes the download with the direct updater when the native download fails", async () => {
@@ -179,6 +187,7 @@ describe("createDesktopUpdater", () => {
     const updater = createDesktopUpdater({
       appVersion: "0.1.0",
       channel: "stable",
+      ...TRACK,
       direct,
       nativeUpdater: fakeNative({
         downloadUpdate: async () => {
@@ -194,13 +203,14 @@ describe("createDesktopUpdater", () => {
     expect(states.some((s) => s.status === "downloading" && s.progress === 37)).toBe(true);
 
     await updater.applyUpdate();
-    expect(direct.calls).toEqual(["check:0.1.0", "download", "apply"]);
+    expect(direct.calls).toEqual(["check:0.1.0:stable", "download", "apply"]);
   });
 
   it("stays idle when a background check is offline but reports an explicit check failure", async () => {
     const updater = createDesktopUpdater({
       appVersion: "0.1.0",
       channel: "stable",
+      ...TRACK,
       direct: fakeDirect({ result: null }),
     });
 
@@ -208,10 +218,11 @@ describe("createDesktopUpdater", () => {
     expect((await updater.checkForUpdate()).status).toBe("error");
   });
 
-  it("offers the release page when the install cannot replace itself", async () => {
+  it("explains in the app when the install cannot replace itself", async () => {
     const updater = createDesktopUpdater({
       appVersion: "0.1.0",
       channel: "stable",
+      ...TRACK,
       direct: fakeDirect({
         result: {
           ...AVAILABLE,
@@ -234,6 +245,7 @@ describe("createDesktopUpdater", () => {
     const updater = createDesktopUpdater({
       appVersion: "0.1.0",
       channel: "stable",
+      ...TRACK,
       direct: fakeDirect({
         apply: async () => {
           throw new Error("helper did not start");
@@ -250,12 +262,105 @@ describe("createDesktopUpdater", () => {
 
   it("runs a background check after the initial delay", async () => {
     const direct = fakeDirect();
-    const updater = createDesktopUpdater({ appVersion: "0.1.0", channel: "stable", direct });
+    const updater = createDesktopUpdater({
+      appVersion: "0.1.0",
+      channel: "stable",
+      ...TRACK,
+      direct,
+    });
 
     updater.startBackgroundChecks({ initialDelayMs: 1, intervalMs: 60_000 });
     await Bun.sleep(20);
     expect(updater.getState().status).toBe("available");
     updater.dispose();
+  });
+
+  it("saves a new release track and re-checks on it without the stable-only native feed", async () => {
+    const saved: string[] = [];
+    const direct = fakeDirect({
+      result: { ...AVAILABLE, version: "0.6.0-beta.1" },
+    });
+    let nativeChecks = 0;
+    const updater = createDesktopUpdater({
+      appVersion: "0.5.1",
+      channel: "stable",
+      track: "stable",
+      saveTrack: (track) => saved.push(track),
+      direct,
+      nativeUpdater: fakeNative({
+        checkForUpdate: async () => {
+          nativeChecks += 1;
+          return {
+            version: "0.5.1",
+            hash: "x",
+            updateAvailable: false,
+            updateReady: false,
+            error: "",
+          };
+        },
+      }),
+    });
+
+    expect(await updater.checkForUpdate()).toMatchObject({ status: "up-to-date", track: "stable" });
+    expect(nativeChecks).toBe(1);
+
+    const switched = await updater.setTrack("prerelease");
+    expect(saved).toEqual(["prerelease"]);
+    expect(switched).toMatchObject({
+      status: "available",
+      track: "prerelease",
+      latestVersion: "0.6.0-beta.1",
+      canAutoUpdate: true,
+    });
+    expect(nativeChecks).toBe(1);
+    expect(direct.calls).toEqual(["check:0.5.1:prerelease"]);
+
+    await updater.downloadUpdate();
+    expect(direct.calls).toEqual(["check:0.5.1:prerelease", "download"]);
+  });
+
+  it("offers a one-click switch back to the stable release", async () => {
+    const updater = createDesktopUpdater({
+      appVersion: "0.6.0-beta.1",
+      channel: "canary",
+      track: "stable",
+      saveTrack: () => {},
+      direct: fakeDirect({ result: { ...AVAILABLE, version: "0.5.1", switchesTrack: true } }),
+    });
+
+    const checked = await updater.checkForUpdate();
+    expect(checked).toMatchObject({
+      status: "available",
+      latestVersion: "0.5.1",
+      canAutoUpdate: true,
+      switchesTrack: true,
+    });
+    expect(checked.message).toBe("Scuttle v0.5.1 is the latest stable release.");
+  });
+
+  it("refuses to switch tracks while an update downloads", async () => {
+    let finish = () => {};
+    const saved: string[] = [];
+    const updater = createDesktopUpdater({
+      appVersion: "0.1.0",
+      channel: "stable",
+      track: "stable",
+      saveTrack: (track) => saved.push(track),
+      direct: fakeDirect({
+        download: () =>
+          new Promise<void>((resolve) => {
+            finish = resolve;
+          }),
+      }),
+    });
+
+    await updater.checkForUpdate();
+    const downloading = updater.downloadUpdate();
+    await expect(updater.setTrack("prerelease")).rejects.toThrow("Wait for the current update");
+    expect(saved).toEqual([]);
+    expect(updater.getState().track).toBe("stable");
+    finish();
+    await downloading;
   });
 
   it("gives the bridge a long timeout for downloads and applies", () => {
@@ -311,6 +416,22 @@ describe("createDesktopUpdater", () => {
     const result = await checkPromise;
     expect(result.status).toBe("available");
     expect(result.latestVersion).toBe("0.2.0");
+
+    const trackPromise = win.scuttleDesktop!.setUpdateTrack!("prerelease");
+    const trackMsg = sent.find((m) => m["kind"] === "updater.setTrack");
+    expect(trackMsg).toMatchObject({ track: "prerelease" });
+    win.__scuttleDesktopEmit!({
+      kind: "updater-reply",
+      requestId: trackMsg!["requestId"],
+      state: {
+        status: "up-to-date",
+        currentVersion: "0.1.0",
+        channel: "stable",
+        track: "prerelease",
+        canAutoUpdate: true,
+      },
+    });
+    expect((await trackPromise).track).toBe("prerelease");
 
     win.__scuttleDesktopEmit!({
       kind: "update-state",

@@ -8,6 +8,7 @@ const desktop = (overrides: Partial<DesktopUpdateState>): DesktopUpdateState => 
   status: "up-to-date",
   currentVersion: "0.4.1",
   channel: "stable",
+  track: "stable",
   canAutoUpdate: true,
   ...overrides,
 });
@@ -46,21 +47,11 @@ describe("resolveScuttleUpdate", () => {
     expect(inDesktop(desktop({ status: "available", latestVersion: "0.4.2" }))).toEqual({
       kind: "install",
       version: "0.4.2",
+      switchesTrack: false,
     });
     expect(
-      inDesktop(
-        desktop({
-          status: "available",
-          latestVersion: "0.4.2",
-          canAutoUpdate: false,
-          releaseUrl: "https://github.com/aidan-neel/scuttle/releases/tag/v0.4.2",
-        }),
-      ),
-    ).toEqual({
-      kind: "manual",
-      version: "0.4.2",
-      releaseUrl: "https://github.com/aidan-neel/scuttle/releases/tag/v0.4.2",
-    });
+      inDesktop(desktop({ status: "available", latestVersion: "0.5.1", switchesTrack: true })),
+    ).toEqual({ kind: "install", version: "0.5.1", switchesTrack: true });
     expect(inDesktop(desktop({ status: "downloading", progress: 30 }))).toMatchObject({
       kind: "downloading",
       progress: 30,
@@ -95,6 +86,22 @@ describe("resolveScuttleUpdate", () => {
   });
 });
 
+describe("desktop updates stay in the app", () => {
+  test("map a blocked desktop update to an in-app status, never a release download", () => {
+    const view = inDesktop(
+      desktop({
+        status: "available",
+        latestVersion: "0.5.1",
+        canAutoUpdate: false,
+        releaseUrl: "https://github.com/aidan-neel/scuttle/releases/tag/v0.5.1",
+      }),
+    );
+
+    expect(view).toEqual({ kind: "blocked", version: "0.5.1" });
+    expect(view).not.toHaveProperty("releaseUrl");
+  });
+});
+
 describe("isSidebarUpdateVisible", () => {
   test("hide the sidebar button unless an update is actionable", () => {
     expect(isSidebarUpdateVisible({ kind: "up-to-date" })).toBe(false);
@@ -103,7 +110,11 @@ describe("isSidebarUpdateVisible", () => {
     expect(
       isSidebarUpdateVisible({ kind: "manual", version: undefined, releaseUrl: undefined }),
     ).toBe(false);
-    expect(isSidebarUpdateVisible({ kind: "install", version: "0.4.2" })).toBe(true);
+    expect(isSidebarUpdateVisible({ kind: "blocked", version: undefined })).toBe(false);
+    expect(isSidebarUpdateVisible({ kind: "blocked", version: "0.5.1" })).toBe(true);
+    expect(
+      isSidebarUpdateVisible({ kind: "install", version: "0.4.2", switchesTrack: false }),
+    ).toBe(true);
     expect(isSidebarUpdateVisible({ kind: "reload" })).toBe(true);
   });
 });

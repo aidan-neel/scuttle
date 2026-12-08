@@ -34,7 +34,8 @@ const renderText = async (view: ScuttleUpdateView): Promise<string> => {
 
 describe("SidebarUpdateView", () => {
   test.each<[ScuttleUpdateView, string]>([
-    [{ kind: "install", version: "0.4.2" }, "Update to v0.4.2"],
+    [{ kind: "install", version: "0.4.2", switchesTrack: false }, "Update to v0.4.2"],
+    [{ kind: "install", version: "0.5.1", switchesTrack: true }, "Switch to v0.5.1"],
     [{ kind: "downloading", version: "0.4.2", progress: 42 }, "Updating… 42%"],
     [{ kind: "restart" }, "Restart to update"],
     [{ kind: "restarting" }, "Restarting…"],

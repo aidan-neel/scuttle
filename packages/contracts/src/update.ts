@@ -14,11 +14,16 @@ const DesktopUpdateStatus = Schema.Literals([
   "error",
 ]);
 
+export const DesktopReleaseTrack = Schema.Literals(["stable", "prerelease"]);
+export type DesktopReleaseTrack = typeof DesktopReleaseTrack.Type;
+
 export const DesktopUpdateState = Schema.Struct({
   status: DesktopUpdateStatus,
   currentVersion: Schema.String,
   latestVersion: Schema.optionalKey(Schema.String),
   channel: Schema.String,
+  track: DesktopReleaseTrack,
+  switchesTrack: Schema.optionalKey(Schema.Boolean),
   canAutoUpdate: Schema.Boolean,
   progress: Schema.optionalKey(Schema.Number),
   releaseUrl: Schema.optionalKey(Schema.String),

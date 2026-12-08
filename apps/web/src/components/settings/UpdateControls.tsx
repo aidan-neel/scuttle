@@ -48,6 +48,12 @@ export const downloadingLabel = (view: Extract<ScuttleUpdateView, { kind: "downl
     : `Downloading ${target}… ${view.progress}%`;
 };
 
+const installLabel = (view: Extract<ScuttleUpdateView, { kind: "install" }>) => {
+  if (view.version === undefined) return "Update now";
+
+  return view.switchesTrack ? `Switch to v${view.version}` : `Update to v${view.version}`;
+};
+
 export function ScuttleUpdateControl({
   view,
   busy,
@@ -68,8 +74,21 @@ export function ScuttleUpdateControl({
       return (
         <Button variant="primary" size="sm" disabled={busy} onClick={onInstall}>
           <Icon icon={DownloadIcon} />
-          {view.version === undefined ? "Update now" : `Update to v${view.version}`}
+          {installLabel(view)}
         </Button>
+      );
+    case "blocked":
+      return (
+        <>
+          <UpdateStatusBadge
+            tone="accent"
+            label={view.version ? `v${view.version} available` : "Update available"}
+          />
+          <Button variant="secondary" size="sm" disabled={busy} onClick={onCheck}>
+            <Icon icon={RefreshIcon} />
+            Check again
+          </Button>
+        </>
       );
     case "downloading":
       return <Working label="Downloading update" text={downloadingLabel(view)} />;
