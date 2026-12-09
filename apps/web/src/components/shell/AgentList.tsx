@@ -250,28 +250,28 @@ export function AgentList({ filterProjectId, onFilterChange, onCreateAgent }: Ag
         menu={menu}
       />
 
-      <Skeleton loading={showSkeleton} label="Loading bots">
-        {showSkeleton ? (
+      {showSkeleton ? (
+        <Skeleton loading label="Loading bots">
           <SidebarAgentListSkeleton count={skeletonCount} />
-        ) : (
-          <ul ref={listRef} className="mt-0.5 flex flex-col gap-px">
-            {orderedAgents.map((agent) => (
-              <AgentRow
-                key={agent.id}
-                agent={agent}
-                isCurrent={pathname === `/bots/${agent.id}`}
-                isFiltered={filterProjectId === agent.projectId}
-                actions={rowActions}
-              />
-            ))}
-            {agents.length === 0 && !loading && (
-              <li className="px-2 py-2 text-label text-fg-muted">
-                No bots yet. Press + to create one.
-              </li>
-            )}
-          </ul>
-        )}
-      </Skeleton>
+        </Skeleton>
+      ) : (
+        <ul ref={listRef} className="mt-0.5 flex flex-col gap-px">
+          {orderedAgents.map((agent) => (
+            <AgentRow
+              key={agent.id}
+              agent={agent}
+              isCurrent={pathname === `/bots/${agent.id}`}
+              isFiltered={filterProjectId === agent.projectId}
+              actions={rowActions}
+            />
+          ))}
+          {agents.length === 0 && !loading && (
+            <li className="px-2 py-2 text-label text-fg-muted">
+              No bots yet. Press + to create one.
+            </li>
+          )}
+        </ul>
+      )}
 
       <LazyMount when={liveProfileAgent !== null} onDismiss={() => setProfileAgent(null)}>
         <LazyAgentProfileDialog

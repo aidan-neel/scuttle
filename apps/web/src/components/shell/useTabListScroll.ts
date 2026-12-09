@@ -107,6 +107,13 @@ const leadOf = (tab: HTMLElement) => {
   return icon instanceof HTMLElement ? icon.offsetLeft + icon.offsetWidth : 0;
 };
 
+export const isLiveElapsedMutation = (record: MutationRecord): boolean => {
+  if (record.type !== "characterData") return false;
+  const target = record.target;
+  const el = target instanceof Element ? target : target.parentElement;
+  return el?.closest("[data-live-elapsed]") !== null;
+};
+
 // Reads every tab before writing any attribute, so a write never forces layout for the next read.
 const markEdges = (list: HTMLElement) => {
   const view = {
@@ -192,6 +199,7 @@ export function useTabListScroll(list: HTMLDivElement | null, activeKey: string 
     // Header actions that remount within one frame widen the bar long enough for the browser to
     // clamp scrollLeft, but ResizeObserver never reports the round trip, so mutations restore it.
     const mutation = new MutationObserver((records) => {
+      if (records.every(isLiveElapsedMutation)) return;
       const headerChanged = records.some((record) => !list.contains(record.target));
       if (headerChanged && shownRef.current) revealedRef.current = null;
       follow();

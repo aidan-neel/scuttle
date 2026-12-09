@@ -1,4 +1,5 @@
 import { type ReactNode, useLayoutEffect, useRef } from "react";
+import { createBlockResizeFilter } from "@/lib/resizeFilter.ts";
 
 export const COMPOSER_DOCK_CLEARANCE = "--composer-dock-clearance";
 
@@ -12,15 +13,17 @@ export function ComposerDock({ children }: { readonly children: ReactNode }) {
     const dock = ref.current;
     const canvas = dock?.closest<HTMLElement>("[data-workspace-canvas]");
     if (dock == null || canvas == null) return;
+    const host = dock.closest<HTMLElement>("[data-crew-rail-area]") ?? canvas;
 
-    // Everything under the canvas reads the clearance, so a write that changes nothing would
-    // still restyle all of it.
+    // Scoped to the rail container so a thread mount or dock change never restyles the whole canvas.
     let published = "";
-    const publish = () => {
+    const hasBlockResize = createBlockResizeFilter();
+    const publish = (entries: ReadonlyArray<ResizeObserverEntry>) => {
+      if (!hasBlockResize(entries)) return;
       const clearance = `${canvasFloor(canvas) - dock.getBoundingClientRect().top}px`;
       if (clearance === published) return;
       published = clearance;
-      canvas.style.setProperty(COMPOSER_DOCK_CLEARANCE, clearance);
+      host.style.setProperty(COMPOSER_DOCK_CLEARANCE, clearance);
     };
     const observer = new ResizeObserver(publish);
     observer.observe(dock);
@@ -28,7 +31,7 @@ export function ComposerDock({ children }: { readonly children: ReactNode }) {
 
     return () => {
       observer.disconnect();
-      canvas.style.removeProperty(COMPOSER_DOCK_CLEARANCE);
+      host.style.removeProperty(COMPOSER_DOCK_CLEARANCE);
     };
   }, []);
 

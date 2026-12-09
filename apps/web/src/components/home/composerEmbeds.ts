@@ -13,7 +13,7 @@ import {
   type UploadedAttachment,
 } from "@scuttle/contracts";
 import * as Schema from "effect/Schema";
-import { getDesktopBridge } from "@/lib/desktopBridge.ts";
+import { getDesktopBridge, resolveDesktopServerUrl } from "@/lib/desktopBridge.ts";
 import { formatMention } from "./composerTriggers.ts";
 
 type ContextTarget = "thread" | "folder" | "file";
@@ -155,8 +155,8 @@ export const resolveAttachmentBaseUrl = (): Promise<string | undefined> => {
   const bridge = getDesktopBridge();
   if (bridge === null) return Promise.resolve(undefined);
   if (cachedDesktopBaseUrl !== undefined) return Promise.resolve(cachedDesktopBaseUrl);
-  pendingDesktopBaseUrl ??= bridge.getDesktopInfo().then((info) => {
-    cachedDesktopBaseUrl = resolveBaseHttpUrl(info.serverUrl);
+  pendingDesktopBaseUrl ??= resolveDesktopServerUrl().then((url) => {
+    cachedDesktopBaseUrl = resolveBaseHttpUrl(url);
     return cachedDesktopBaseUrl;
   });
   return pendingDesktopBaseUrl;

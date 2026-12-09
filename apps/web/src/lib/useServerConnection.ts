@@ -1,7 +1,7 @@
 import { type ConnectionState, fetchServerHealth } from "@scuttle/client-runtime";
 import * as Effect from "effect/Effect";
 import { useEffect, useState } from "react";
-import { getDesktopBridge } from "./desktopBridge.ts";
+import { resolveDesktopServerUrl } from "./desktopBridge.ts";
 
 export function useServerConnection(): ConnectionState {
   const [connection, setConnection] = useState<ConnectionState>({ kind: "idle" });
@@ -10,8 +10,7 @@ export function useServerConnection(): ConnectionState {
     let active = true;
     const probe = async () => {
       setConnection({ kind: "connecting", attempt: 1 });
-      const bridge = getDesktopBridge();
-      const baseUrl = bridge === null ? undefined : (await bridge.getDesktopInfo()).serverUrl;
+      const baseUrl = await resolveDesktopServerUrl();
       const exit = await Effect.runPromiseExit(fetchServerHealth(baseUrl));
       if (!active) return;
       setConnection(

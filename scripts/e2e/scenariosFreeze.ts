@@ -165,13 +165,32 @@ const watchLongTasks = async (ctx: ScenarioContext, what: string, act: () => Pro
   );
 };
 
-const seedLongThread = async (ctx: ScenarioContext, prompt: string) => {
-  const lead = await createAgent(ctx.h, ctx.fx, "Freeze Lead");
+const seedLongThread = async (ctx: ScenarioContext, name: string, prompt: string) => {
+  const lead = await createAgent(ctx.h, ctx.fx, name);
   for (let turn = 0; turn < SEEDED_TURNS; turn += 1) {
     await ctx.h.apiOk("POST", `/api/threads/${lead.primaryThreadId}/turns`, { prompt });
     await waitForIdle(ctx.h, lead.primaryThreadId);
   }
   return lead;
+};
+
+const switchBetweenBots = async (
+  ctx: ScenarioContext,
+  firstAgentId: string,
+  secondAgentId: string,
+) => {
+  for (let round = 0; round < TOGGLE_ROUNDS; round += 1) {
+    await ctx.page.click(`[data-agent-row=${js(secondAgentId)}]`);
+    await ctx.page.waitFor(
+      `location.pathname === ${js(`/bots/${secondAgentId}`)} && document.querySelectorAll("article[data-turn-id]").length >= ${SEEDED_TURNS}`,
+      10_000,
+    );
+    await ctx.page.click(`[data-agent-row=${js(firstAgentId)}]`);
+    await ctx.page.waitFor(
+      `location.pathname === ${js(`/bots/${firstAgentId}`)} && document.querySelectorAll("article[data-turn-id]").length >= ${SEEDED_TURNS}`,
+      10_000,
+    );
+  }
 };
 
 const freezeAudit: Scenario = {
@@ -181,7 +200,8 @@ const freezeAudit: Scenario = {
     const { h, page, check } = ctx;
     const replyPath = NodePath.join(h.tempRoot, "freeze-reply.md");
     NodeFS.writeFileSync(replyPath, REPLY);
-    const lead = await seedLongThread(ctx, `Write the plan [paste:${replyPath}]`);
+    const lead = await seedLongThread(ctx, "Freeze Lead", `Write the plan [paste:${replyPath}]`);
+    const peer = await seedLongThread(ctx, "Freeze Peer", `Write the plan [paste:${replyPath}]`);
 
     await page.addInitScript(FREEZE_PROBE);
     await page.resize(1280, 800, DEVICE_SCALE);
@@ -232,6 +252,15 @@ const freezeAudit: Scenario = {
 
     await watchLongTasks(ctx, "Collapsing and expanding the sidebar", () => toggleSidebar(ctx));
     await assertNoSidebarLayoutShift(ctx);
+    await watchLongTasks(ctx, "Switching between heavy bot threads", () =>
+      switchBetweenBots(ctx, lead.agentId, peer.agentId),
+    );
+    const canvasClearance = await ctx.page.eval(
+      `document.querySelector(${js(CANVAS)})?.style.getPropertyValue("--composer-dock-clearance") ?? ""`,
+    );
+    check("ComposerDock scopes its clearance inside the rail container", canvasClearance === "", {
+      canvasClearance,
+    });
     await watchLongTasks(ctx, "Opening and closing the crew rail", () => toggleRail(ctx));
     const settled = asRecord(await page.eval(IDLE_WINDOW), "idle after toggles");
     check(

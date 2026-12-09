@@ -101,7 +101,7 @@ const createWorkspaceController = (): WorkspaceController => {
     if (resolvedBaseUrl !== undefined) return resolvedBaseUrl.replace(/\/+$/, "");
     const bridge = typeof window !== "undefined" ? getDesktopBridge() : null;
     if (bridge === null) return "";
-    const url = bridge.info?.serverUrl ?? (await bridge.getDesktopInfo()).serverUrl;
+    const url = bridge.info?.serverUrl || (await bridge.getDesktopInfo()).serverUrl;
     resolvedBaseUrl = url || undefined;
     return url.replace(/\/+$/, "");
   };

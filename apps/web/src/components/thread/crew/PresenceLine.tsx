@@ -108,7 +108,7 @@ export function LiveElapsed({
 }) {
   const now = useLiveNow(true);
   return (
-    <span className={cn("tabular-nums", className)}>
+    <span data-live-elapsed="" className={cn("tabular-nums", className)}>
       {formatLiveElapsed(elapsedSince(since, now))}
     </span>
   );

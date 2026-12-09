@@ -20,6 +20,7 @@ import { WorkspaceHeaderActions } from "@/components/shell/WorkspaceHeaderContex
 import { canvasFloor } from "@/components/thread/ComposerDock.tsx";
 import { useCrewRailOpen } from "@/lib/crewRail.ts";
 import { crossfade, spring } from "@/lib/motion.ts";
+import { createBlockResizeFilter } from "@/lib/resizeFilter.ts";
 import { cn } from "@/lib/utils.ts";
 import { RailToggle } from "./CrewDock.tsx";
 import { CrewRail } from "./CrewRail.tsx";
@@ -59,7 +60,9 @@ function useRailFloor(area: RefObject<HTMLElement | null>) {
     if (box == null || canvas == null) return;
 
     let published = "";
-    const publish = () => {
+    const hasBlockResize = createBlockResizeFilter();
+    const publish = (entries: ReadonlyArray<ResizeObserverEntry>) => {
+      if (!hasBlockResize(entries)) return;
       const floor = `${Math.round(canvasFloor(canvas) - box.getBoundingClientRect().bottom)}px`;
       if (floor === published) return;
       published = floor;
@@ -136,13 +139,19 @@ function useReadingColumn(
     const box = area.current;
     const content = column.current;
     if (box === null || content === null) return;
-    const observer = new ResizeObserver(() => {
+    const observer = new ResizeObserver((entries) => {
       const state = last.current;
       const columnState = drawn.current;
       if (state === null || columnState === null) return;
-      state.width = content.offsetWidth;
+      const contentEntry = entries.find((entry) => entry.target === content);
+      const observedWidth =
+        contentEntry?.borderBoxSize?.[0]?.inlineSize ?? contentEntry?.contentRect.width;
       const gliding = stopGlide.current !== null || columnState.dock !== null;
-      if (!state.open && !gliding && state.rest === 0) return;
+      if (!state.open && !gliding && state.rest === 0) {
+        if (observedWidth !== undefined) state.width = observedWidth;
+        return;
+      }
+      state.width = observedWidth ?? content.offsetWidth;
       const placed = placeColumn(box, content, state.open);
       setOver(placed.over);
       if (!gliding && placed.column === columnState.column && placed.rest === state.rest) return;
@@ -271,6 +280,7 @@ export function CrewRailLayout({
     <RailFocusContext value={{ opener, home }}>
       <div
         ref={area}
+        data-crew-rail-area=""
         className={cn("@container/panels relative flex min-h-0 flex-1 overflow-clip", RAIL_BOTTOM)}
       >
         <WorkspaceHeaderActions>
