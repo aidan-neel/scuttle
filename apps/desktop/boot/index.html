@@ -46,8 +46,8 @@
         user-select: none;
       }
       svg {
-        width: 64px;
-        margin-bottom: 14px;
+        width: 68px;
+        margin-bottom: 18px;
         animation:
           in 520ms cubic-bezier(0.3, 1.4, 0.5, 1) both,
           bob 2.4s ease-in-out 520ms infinite alternate;
@@ -84,28 +84,22 @@
       [data-mood="error"] .dots {
         display: none;
       }
-      [data-mood="error"] p {
-        color: var(--fg);
-      }
-      p {
-        display: flex;
-        align-items: baseline;
+      #status {
         margin: 0;
-        color: var(--muted);
-        animation: in 240ms var(--out) 280ms both;
+        color: var(--fg);
       }
       .dots {
         display: flex;
-        gap: 2.5px;
-        margin-left: 3px;
+        gap: 6px;
+        animation: in 240ms var(--out) 220ms both;
       }
       i {
-        width: 2.5px;
-        height: 2.5px;
+        width: 4px;
+        height: 4px;
         border-radius: 50%;
-        background: currentColor;
-        opacity: 0.3;
-        animation: dot 1.2s infinite;
+        background: var(--muted);
+        opacity: 0.28;
+        animation: dot 1.2s ease-in-out infinite;
       }
       i + i {
         animation-delay: 160ms;
@@ -250,10 +244,8 @@
           </g>
         </g>
       </svg>
-      <p>
-        <span id="status" role="status">Starting Scuttle</span>
-        <span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>
-      </p>
+      <div class="dots" role="status" aria-label="Loading Scuttle"><i></i><i></i><i></i></div>
+      <p id="status" role="status" hidden></p>
       <div id="error" hidden></div>
       <button id="retry" type="button" hidden>Retry now</button>
     </main>
@@ -268,12 +260,13 @@
 
       const show = (text, failed) => {
         status.textContent = text;
+        status.hidden = !failed;
         main.dataset.mood = failed ? "error" : "loading";
         error.hidden = retry.hidden = !failed || !bridged;
       };
 
       retry.addEventListener("click", () => {
-        show("Restarting the backend", false);
+        show("", false);
         invoke("retry_backend").catch(() => undefined);
       });
 
@@ -286,7 +279,7 @@
         const failed = Boolean(state && state.error);
         if (failed) error.textContent = state.error;
         if (failed || main.dataset.mood === "error") {
-          show(failed ? "Scuttle’s backend did not start." : "Starting Scuttle", failed);
+          show(failed ? "Scuttle’s backend did not start." : "", failed);
         }
         setTimeout(poll, failed ? 1000 : 100);
       };
