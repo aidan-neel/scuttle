@@ -10,8 +10,9 @@ import { cancelQueuedTurnOnThread } from "../../src/services/threadQueueDispatch
 import { listQueuedTurnsByThread } from "../../src/services/threadQueueStore.ts";
 import { type CrewHarness, makeCrewHarness, until } from "../support/crewHarness.ts";
 
-// Longer than the harness's partial debounce of 12 x 15 ms.
-const QUIET_MS = 300;
+const WAKEUP_DEBOUNCE_MS = 8;
+// Longer than the partial wakeup debounce of 12 x WAKEUP_DEBOUNCE_MS.
+const QUIET_MS = WAKEUP_DEBOUNCE_MS * 12 + 60;
 
 const seat = (model: string): ModelSelection => ({
   providerId: ProviderId.make("claude"),
@@ -22,7 +23,7 @@ const seat = (model: string): ModelSelection => ({
 describe("waking a coordinator as its workers settle", () => {
   let crew: CrewHarness;
   beforeEach(async () => {
-    crew = await makeCrewHarness();
+    crew = await makeCrewHarness({}, { wakeupDebounceMs: WAKEUP_DEBOUNCE_MS });
   });
   afterEach(() => crew.dispose());
 

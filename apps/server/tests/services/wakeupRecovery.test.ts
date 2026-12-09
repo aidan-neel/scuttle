@@ -7,13 +7,14 @@ import {
 import { listOwedWakeups } from "../../src/services/agent/owedWakeupStore.ts";
 import { type CrewHarness, makeCrewHarness, until } from "../support/crewHarness.ts";
 
-// Longer than the harness's partial debounce of 12 x 15 ms.
-const QUIET_MS = 300;
+const WAKEUP_DEBOUNCE_MS = 8;
+// Longer than the partial wakeup debounce of 12 x WAKEUP_DEBOUNCE_MS.
+const QUIET_MS = WAKEUP_DEBOUNCE_MS * 12 + 60;
 
 describe("a wakeup that is stopped or interrupted", () => {
   let crew: CrewHarness;
   beforeEach(async () => {
-    crew = await makeCrewHarness();
+    crew = await makeCrewHarness({}, { wakeupDebounceMs: WAKEUP_DEBOUNCE_MS });
   });
   afterEach(() => crew.dispose());
 
@@ -138,7 +139,7 @@ describe("a worker with its own workers, once the question it is answering is dr
   let crew: CrewHarness;
   let lead: AgentDelegation;
   beforeEach(async () => {
-    crew = await makeCrewHarness();
+    crew = await makeCrewHarness({}, { wakeupDebounceMs: WAKEUP_DEBOUNCE_MS });
     lead = await crew.delegate("Lead");
   });
   afterEach(() => crew.dispose());

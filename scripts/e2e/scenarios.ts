@@ -21,6 +21,7 @@ import { CREW_IDENTITY_SCENARIOS } from "./scenariosCrewIdentity.ts";
 import { EDGE_PROJECT_SCENARIOS } from "./scenariosEdgeProjects.ts";
 import { EDGE_WORKTREE_SCENARIOS } from "./scenariosEdgeWorktree.ts";
 import { FLOW_SCENARIOS } from "./scenariosFlow.ts";
+import { FREEZE_SCENARIOS } from "./scenariosFreeze.ts";
 import { ISSUE_IMAGE_PASTE_SCENARIOS } from "./scenariosIssueImagePaste.ts";
 import { ISSUE_SHEET_SCENARIOS } from "./scenariosIssueSheet.ts";
 import { ISSUE_SCENARIOS } from "./scenariosIssues.ts";
@@ -121,6 +122,7 @@ export const SCENARIOS: ReadonlyArray<Scenario> = [
   ...SCRATCH_PROJECT_SCENARIOS,
   ...BOT_STATE_SCENARIOS,
   ...ENVIRONMENT_PICKER_SCENARIOS,
+  ...FREEZE_SCENARIOS,
 ].toSorted((a, b) => a.id - b.id);
 
 if (import.meta.main) {

@@ -327,7 +327,7 @@ export const launchTurnExecution = (
     .then(() =>
       runWithTurnTimeout({
         limitMs: deps.maxTurnMs,
-        stopWaitMs: ABORTED_RUN_WAIT_MS,
+        stopWaitMs: Math.min(ABORTED_RUN_WAIT_MS, deps.maxTurnMs ?? ABORTED_RUN_WAIT_MS),
         isWaiting,
         stop: (error) => {
           if (!controller.signal.aborted) timeout = error;

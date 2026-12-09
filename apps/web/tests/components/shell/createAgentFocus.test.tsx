@@ -17,7 +17,7 @@ const ISO_LAYOUT_EFFECT = Bun.resolveSync(
   "@base-ui/utils/useIsoLayoutEffect",
   Bun.resolveSync("@base-ui/react/dialog", import.meta.dir),
 );
-const CREATED_HOLD_MS = 750;
+const CREATED_HOLD_MS = 20;
 
 const PROJECT: Project = {
   id: ProjectId.make("proj-1"),
@@ -103,7 +103,11 @@ function Harness() {
   return (
     <>
       <button type="button" aria-label="New bot" onClick={() => setOpen(true)} />
-      <dialog.CreateAgentDialog open={open} onOpenChange={setOpen} />
+      <dialog.CreateAgentDialog
+        open={open}
+        onOpenChange={setOpen}
+        createdHoldMs={CREATED_HOLD_MS}
+      />
     </>
   );
 }

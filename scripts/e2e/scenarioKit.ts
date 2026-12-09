@@ -5,6 +5,7 @@ import type { Driver, Page } from "./cdpDriver.ts";
 import type { Fixture } from "./fixtures.ts";
 import { type Harness, REPO_ROOT } from "./harness.ts";
 import { asRecord, type JsonRecord } from "./json.ts";
+import { runawayRenders } from "./runawayRender.ts";
 
 export interface Check {
   readonly label: string;
@@ -146,6 +147,8 @@ export const runScenarios = async (
       error = err instanceof Error ? (err.stack ?? err.message) : String(err);
       await ctx.shot("error");
     }
+    const runaway = runawayRenders(page);
+    if (runaway.length > 0) ctx.check("React never hits a runaway render loop", false, runaway);
     const networkFailures = networkFailuresOf(page);
     const consoleErrors = [...page.consoleErrors()];
     const clean = consoleErrors.length === 0 && networkFailures.length === 0;

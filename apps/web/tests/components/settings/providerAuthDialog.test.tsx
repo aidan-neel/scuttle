@@ -14,6 +14,8 @@ import {
 useCloudSettingsHarness();
 
 const LOGIN_URL = "/api/provider-auth/codex/login";
+const POLL_MS = 15;
+const QUIET_MS = POLL_MS * 10;
 const sessionUrl = (id: string) => `${LOGIN_URL}/${id}`;
 
 const CODEX: ProviderSnapshot = {
@@ -41,6 +43,8 @@ let pollStates: Array<ProviderLoginState | { readonly status: number }> = [];
 let opened: Array<string> = [];
 let statusChanges = 0;
 let started = 0;
+let closeAfterConnectedMs = 60_000;
+let restingState: ProviderLoginState = AWAITING;
 
 const session = (id: string, state: ProviderLoginState) => ({
   id,
@@ -64,7 +68,7 @@ const routeLogin = async (input: RequestInfo | URL, init?: RequestInit) => {
   const id = url.startsWith(`${LOGIN_URL}/`) ? url.slice(LOGIN_URL.length + 1) : null;
   if (id === null) return new Response("", { status: 404 });
   if (method === "DELETE") return reply(id, { kind: "cancelled" });
-  const next = pollStates.shift() ?? AWAITING;
+  const next = pollStates.shift() ?? restingState;
   if ("status" in next) return new Response(JSON.stringify({ error: "nope" }), next);
 
   return reply(id, next);
@@ -81,6 +85,8 @@ function Harness() {
       onStatusChange={() => {
         statusChanges += 1;
       }}
+      pollMs={POLL_MS}
+      closeAfterConnectedMs={closeAfterConnectedMs}
     />
   );
 }
@@ -106,6 +112,8 @@ describe("provider sign-in dialog", () => {
     opened = [];
     statusChanges = 0;
     started = 0;
+    closeAfterConnectedMs = 60_000;
+    restingState = AWAITING;
     globalThis.fetch = Object.assign(routeLogin, { preconnect: globalThis.fetch.preconnect });
     window.open = ((url?: string | URL) => {
       opened.push(String(url));
@@ -128,7 +136,7 @@ describe("provider sign-in dialog", () => {
     expect(new Set(pollUrls())).toEqual(new Set([sessionUrl("login_1")]));
 
     const pollsAtClose = polls();
-    await act(async () => new Promise((resolve) => setTimeout(resolve, 1_200)));
+    await act(async () => new Promise((resolve) => setTimeout(resolve, QUIET_MS)));
     expect(polls()).toBe(pollsAtClose);
   });
 
@@ -145,8 +153,19 @@ describe("provider sign-in dialog", () => {
     expect(polls()).toBe(2);
   });
 
+  test("closes itself after the connected pause without cancelling the login", async () => {
+    closeAfterConnectedMs = 20;
+    pollStates = [{ kind: "connected" }];
+    await renderComponent(Harness, "");
+    await waitForGone('[role="dialog"]');
+
+    expect(statusChanges).toBe(1);
+    expect(cancels()).toBe(0);
+    expect(polls()).toBe(1);
+  });
+
   test("closing while the CLI verifies does not cancel the login", async () => {
-    pollStates = [{ kind: "verifying" }];
+    restingState = { kind: "verifying" };
     await renderComponent(Harness, "");
     await waitFor(() => hasText("Checking your sign-in"), "the verifying state");
 
@@ -178,7 +197,7 @@ describe("provider sign-in dialog", () => {
     await renderComponent(Harness, "");
     await waitFor(() => hasText("replaced this one"), "the replaced state");
     const pollsAtReplace = polls();
-    await act(async () => new Promise((resolve) => setTimeout(resolve, 1_200)));
+    await act(async () => new Promise((resolve) => setTimeout(resolve, QUIET_MS)));
 
     expect(polls()).toBe(pollsAtReplace);
     expect(statusChanges).toBe(1);

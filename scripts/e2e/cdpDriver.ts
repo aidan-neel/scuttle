@@ -318,8 +318,8 @@ export class Page {
     });
   }
 
-  async resize(width: number, height: number) {
-    await this.handle.resize(width, height, false, 1);
+  async resize(width: number, height: number, deviceScaleFactor = 1) {
+    await this.handle.resize(width, height, false, deviceScaleFactor);
   }
 
   async emulatePhone(width: number, height: number) {
