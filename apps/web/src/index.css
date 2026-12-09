@@ -375,6 +375,23 @@ html[data-render="software"] .scrim-backdrop {
   user-select: none;
 }
 
+/* Chromium never starts a selection on a link or drags it as text, so a drag through a link in the
+   conversation would carry the link away instead of selecting. */
+[data-reading-column] a {
+  -webkit-user-drag: none;
+  user-select: text;
+}
+
+/* A selection across turns copies the turns off screen too, so none of them may skip its layout. */
+[data-spans-turns] article[data-turn-id] {
+  content-visibility: visible;
+}
+
+/* Screen-reader text is not on screen, so a selection never copies it. */
+.sr-only {
+  user-select: none;
+}
+
 /* The lower half of a stacked thread: the trays above the composer scroll, the composer never leaves. */
 [data-panel-layout="stacked"] {
   & > :first-child {
