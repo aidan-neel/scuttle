@@ -13,7 +13,7 @@ import { focusEditorElement, focusIsLost } from "@/lib/editorReturnFocus.ts";
 import { leavingReturnFocus, useOpenerReturnFocus } from "@/lib/openerReturnFocus.ts";
 import { focusFirstAvailable, removalNeighbors } from "@/lib/removalFocus.ts";
 import { patchSidebarSkeletonHints, readSidebarSkeletonHints } from "@/lib/skeletonLayout.ts";
-import { selectSidebarThreads } from "@/lib/sidebarThreads.ts";
+import { collectDelegatedThreadIds, selectSidebarThreads } from "@/lib/sidebarThreads.ts";
 import { isThreadUnread, observeThreads, useSeenMarks } from "@/lib/threadSeen.ts";
 import { remToPx } from "@/lib/uiScale.ts";
 import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
@@ -35,6 +35,7 @@ import {
 import {
   LazyDeleteThreadDialog,
   LazyMoveEnvironmentDialog,
+  LazyPromoteThreadDialog,
   LazyRenameThreadDialog,
   LazySnoozeDialog,
   LazyThreadWorkersModal,
@@ -57,26 +58,6 @@ const sortThreads = (threads: ReadonlyArray<Thread>, sort: ThreadSort) =>
       ? compareIsoAsc(a.updatedAt, b.updatedAt)
       : compareIsoDesc(a.updatedAt, b.updatedAt),
   );
-
-interface DelegatedChild {
-  readonly childThreadId: string;
-}
-
-export function collectDelegatedThreadIds(
-  links: ReadonlyArray<DelegatedChild>,
-  agentWork: Readonly<Record<string, { readonly delegations: ReadonlyArray<DelegatedChild> }>>,
-  threadDelegations: Readonly<Record<string, ReadonlyArray<DelegatedChild>>>,
-): ReadonlySet<string> {
-  const ids = new Set<string>();
-  for (const link of links) ids.add(link.childThreadId);
-  for (const work of Object.values(agentWork)) {
-    for (const delegation of work.delegations) ids.add(delegation.childThreadId);
-  }
-  for (const list of Object.values(threadDelegations)) {
-    for (const delegation of list) ids.add(delegation.childThreadId);
-  }
-  return ids;
-}
 
 interface ThreadListProps {
   readonly filterProjectId: ProjectId | null;
@@ -126,6 +107,8 @@ export function ThreadList({
   const [workersOpen, setWorkersOpen] = useState(false);
   const [movingThreadId, setMovingThreadId] = useState<Thread["id"] | null>(null);
   const [moveOpen, setMoveOpen] = useState(false);
+  const [promotingThreadId, setPromotingThreadId] = useState<Thread["id"] | null>(null);
+  const [promoteOpen, setPromoteOpen] = useState(false);
   const rowMenu = useThreadRowMenu();
   const renameFocus = useOpenerReturnFocus();
   const deletePopupRef = useRef<HTMLDivElement | null>(null);
@@ -160,6 +143,9 @@ export function ThreadList({
   const workerCounts = countWorkersByParent(links, threadDelegations);
   const workersThread = threads.find((thread) => thread.id === workersThreadId);
   const movingThread = threads.find((thread) => thread.id === movingThreadId);
+  const promotingThread = threads.find((thread) => thread.id === promotingThreadId);
+  const canPromote = (threadId: Thread["id"]) =>
+    !agentThreadIds.has(threadId) && !delegatedThreadIds.has(threadId);
 
   const showSkeleton = loading && open.length === 0 && skeletonHints.openThreads > 0;
 
@@ -221,6 +207,10 @@ export function ThreadList({
     moveEnvironment: (thread) => {
       setMovingThreadId(thread.id);
       setMoveOpen(true);
+    },
+    promoteToBot: (thread) => {
+      setPromotingThreadId(thread.id);
+      setPromoteOpen(true);
     },
     organize: (thread, input) => {
       if (leavesView(thread, input)) moveFocusPastRow(thread.id);
@@ -332,6 +322,7 @@ export function ThreadList({
                           isThreadUnread(thread, seenMarks, activeThreadId))
                       }
                       workerCount={workerCounts.get(thread.id) ?? 0}
+                      promotable={canPromote(thread.id)}
                       actions={rowActions}
                       onPrefetch={prefetchThreadById}
                     />
@@ -348,6 +339,7 @@ export function ThreadList({
               thread={menuThread}
               actions={rowActions}
               workerCount={workerCounts.get(menuThread.id) ?? 0}
+              promotable={canPromote(menuThread.id)}
             />
           )}
         </ContextMenu.Root>
@@ -367,6 +359,15 @@ export function ThreadList({
             subject={{ kind: "thread", thread: movingThread }}
             open={moveOpen}
             onOpenChange={setMoveOpen}
+          />
+        </LazyMount>
+      )}
+      {promotingThread !== undefined && (
+        <LazyMount when={promoteOpen} onDismiss={() => setPromoteOpen(false)}>
+          <LazyPromoteThreadDialog
+            thread={promotingThread}
+            open={promoteOpen}
+            onOpenChange={setPromoteOpen}
           />
         </LazyMount>
       )}

@@ -15,6 +15,8 @@ import type {
   CreateIssueInput,
   CreateMemoryInput,
   DelegateAgentTaskInput,
+  PromoteThreadToAgentInput,
+  PromoteThreadToAgentResult,
   SendTurnInput,
   ServerPushEvent,
   SetupAgentStartInput,
@@ -24,12 +26,22 @@ import type {
   UpdateIssueInput,
   UpdateMemoryInput,
 } from "@scuttle/contracts";
-import type { AgentDelegationId, AgentId, AgentIssueId, AgentMemoryId } from "@scuttle/shared/ids";
+import type {
+  AgentDelegationId,
+  AgentId,
+  AgentIssueId,
+  AgentMemoryId,
+  ThreadId,
+} from "@scuttle/shared/ids";
 import type { Patch } from "./optimisticOverlay.ts";
 
 export interface AgentActions {
   readonly loadAgentDetail: (agentId: AgentId) => Promise<AgentDetail>;
   readonly createAgent: (input: CreateAgentInput) => Promise<Agent>;
+  readonly promoteThreadToAgent: (
+    threadId: ThreadId,
+    input: PromoteThreadToAgentInput,
+  ) => Promise<PromoteThreadToAgentResult>;
   readonly updateAgent: (agentId: AgentId, input: UpdateAgentInput) => Promise<Agent>;
   readonly deleteAgent: (agentId: AgentId) => Promise<void>;
   readonly sendAgentTurn: (agentId: AgentId, input: SendTurnInput) => Promise<ThreadTurn>;
@@ -140,6 +152,12 @@ export const createAgentActions = (
       return detail;
     },
     createAgent: async (input) => upsertAgent(await api().createAgent(input)),
+    promoteThreadToAgent: async (threadId, input) => {
+      const result = await api().promoteThreadToAgent(threadId, input);
+      for (const memory of result.seededMemories) upsertMemory(memory);
+      upsertAgent(result.agent);
+      return result;
+    },
     updateAgent: async (agentId, input) =>
       upsertAgent(
         await writeAgent(agentId, agentPatch(input), () => api().updateAgent(agentId, input)),

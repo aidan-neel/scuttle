@@ -74,3 +74,11 @@ export const SearchArgs = Schema.Struct({
   ),
 });
 export type SearchArgs = typeof SearchArgs.Type;
+
+export const PromoteArgs = Schema.Struct({
+  threadId: NonBlank,
+  name: Schema.optionalKey(NonBlank.check(Schema.isMaxLength(120))),
+  purpose: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(400))),
+  seedFromHistory: Schema.optionalKey(Schema.Boolean),
+});
+export type PromoteArgs = typeof PromoteArgs.Type;

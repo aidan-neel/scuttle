@@ -18,7 +18,10 @@ const PRIOR_HANDOFF_CHARS = 4_000;
 export const SEMANTIC_BODY_CHARS = 5_500;
 
 /** The Bot's cheapest summarizing model: its fast tier, else nano, else small. */
-export const resolveSummarizerModel = (db: Database, agent: Agent): ModelSelection | undefined => {
+export const resolveSummarizerModel = (
+  db: Database,
+  agent: Pick<Agent, "id" | "projectId" | "modelStack">,
+): ModelSelection | undefined => {
   const tiers = resolveEffectiveModelTiers(readScopedModelTierConfigs(db), {
     projectId: agent.projectId,
     agentId: agent.id,

@@ -1,13 +1,9 @@
 import { omitUndefined } from "@scuttle/shared/object";
 import { formatAgentName } from "@scuttle/shared/agentName";
-import { deriveBotAvatar } from "@scuttle/shared/botAvatar";
 import type {
   Agent,
   AgentDetail,
   CreateAgentInput,
-  EnvironmentBinding,
-  ModelSelection,
-  Project,
   SendTurnInput,
   SetupAgentStartInput,
   TurnOrigin,
@@ -29,6 +25,7 @@ import * as GitService from "./GitService.ts";
 import * as ProjectService from "./ProjectService.ts";
 import * as ProviderService from "./ProviderService.ts";
 import * as ThreadService from "./ThreadService.ts";
+import { makeAgentCreator } from "./agent/agentCreate.ts";
 import { makeAgentBounceOps } from "./agent/agentBounceOps.ts";
 import { forkCheckInScheduler } from "./agent/agentCheckInScheduler.ts";
 import { advanceLinkedIssue } from "./agent/agentIssueTransitions.ts";
@@ -39,12 +36,7 @@ import { makeAgentIssueOps } from "./agent/agentIssueOps.ts";
 import { ForgeAccounts } from "./gitForge/forgeAccounts.ts";
 import { makeAgentMemoryOps } from "./agent/agentMemoryOps.ts";
 import { makeAgentScratchpadOps } from "./agent/agentScratchpadOps.ts";
-import {
-  buildSetupStartPrompt,
-  defaultInstructionsMd,
-  pickDefaultModelSelection,
-} from "./agent/agentPrompts.ts";
-import { supportedRuntime } from "./agent/agentRuntime.ts";
+import { buildSetupStartPrompt } from "./agent/agentPrompts.ts";
 import type { UnifiedAgentServiceShape } from "./agent/agentServiceTypes.ts";
 import {
   collectAgentOwnedWork,
@@ -54,7 +46,6 @@ import {
 } from "./agent/agentMaintenanceStore.ts";
 import {
   buildUpdatedAgent,
-  insertAgent,
   listAgents,
   listCheckIns,
   listMemories,
@@ -72,7 +63,17 @@ import {
 import { readThreadById } from "./threadStore.ts";
 import { refreshLocalThreadBranch } from "./threadLocationUpdate.ts";
 import { type CompletionProbe, makeCompletionProbe } from "./agent/completionCheck.ts";
-import { AgentServiceError } from "./agent/errors.ts";
+import {
+  AgentServiceError,
+  toInvalidError,
+  toNotFoundError,
+  toRejectedError,
+} from "./agent/errors.ts";
+import {
+  makeAgentPromoteOps,
+  makePromotionModel,
+  type PromotionModel,
+} from "./agent/agentPromoteOps.ts";
 import type { FetchFn } from "./gitForge/forgeHttp.ts";
 import { type CommandRunner, runCommand } from "./gitForge/processRunner.ts";
 
@@ -85,6 +86,7 @@ export interface AgentServiceOptions {
   readonly askParentTimeoutMs?: number;
   readonly wakeupDebounceMs?: number;
   readonly completionProbe?: CompletionProbe;
+  readonly promotionModel?: PromotionModel;
 }
 
 const DEFAULT_OPTIONS: AgentServiceOptions = {
@@ -92,15 +94,6 @@ const DEFAULT_OPTIONS: AgentServiceOptions = {
   fetch: (input, init) => fetch(input, init),
   enableCheckInScheduler: true,
 };
-
-const toRejectedError = (err: { readonly message: string }) =>
-  new AgentServiceError({ reason: "rejected", detail: err.message });
-
-const toNotFoundError = (err: { readonly message: string }) =>
-  new AgentServiceError({ reason: "not-found", detail: err.message });
-
-const toInvalidError = (err: { readonly message: string }) =>
-  new AgentServiceError({ reason: "invalid", detail: err.message });
 
 const notFound = (detail: string) => new AgentServiceError({ reason: "not-found", detail });
 
@@ -135,76 +128,7 @@ export const makeAgentService = (options: AgentServiceOptions = DEFAULT_OPTIONS)
         ),
       );
 
-    const createAgentForProject = Effect.fn("AgentService.createAgentForProject")(
-      function* (input: {
-        readonly project: Project;
-        readonly name: string;
-        readonly avatar?: Agent["avatar"];
-        readonly purpose?: string;
-        readonly runtime?: Agent["runtime"];
-        readonly modelSelection?: ModelSelection;
-        readonly modelStack?: Agent["modelStack"];
-        readonly instructionsMd?: string;
-        readonly checkInIntervalMinutes?: number;
-        readonly environment?: EnvironmentBinding | null;
-      }) {
-        const snapshots = yield* providers.listSnapshots();
-        const modelSelection = input.modelSelection ?? pickDefaultModelSelection(snapshots);
-        const environment =
-          input.environment === undefined ? (input.project.environment ?? null) : input.environment;
-        const requested = input.runtime ?? "local";
-        const runtime =
-          environment === null
-            ? yield* supportedRuntime(git, input.project.path, requested)
-            : "local";
-        const checkoutBranch =
-          runtime === "local" && environment === null
-            ? yield* git.currentBranch(input.project.path)
-            : null;
-        const primaryThread = yield* threads
-          .createIdle({
-            projectId: input.project.id,
-            title: input.name,
-            runtime,
-            branch: checkoutBranch ?? input.project.defaultBranch,
-            modelSelection,
-            setupWorktree: runtime === "worktree",
-            environment,
-          })
-          .pipe(Effect.mapError(toRejectedError));
-
-        const now = new Date().toISOString();
-        const id = AgentId.make(crypto.randomUUID());
-        const agent: Agent = {
-          id,
-          projectId: input.project.id,
-          projectName: input.project.name,
-          projectPath: input.project.path,
-          name: input.name,
-          avatar: input.avatar ?? deriveBotAvatar(id),
-          purpose: input.purpose?.trim() ?? "",
-          primaryThreadId: primaryThread.id,
-          runtime,
-          modelSelection,
-          modelStack: input.modelStack ?? { agent: modelSelection },
-          instructionsMd:
-            input.instructionsMd !== undefined
-              ? input.instructionsMd
-              : defaultInstructionsMd(input.name, input.project.name, input.project.path),
-          ...omitUndefined({
-            checkInIntervalMinutes: input.checkInIntervalMinutes,
-            environment: environment ?? undefined,
-          }),
-          pinned: false,
-          needsAttention: false,
-          createdAt: now,
-          updatedAt: now,
-        };
-        insertAgent(db, agent);
-        eventBus.publishSync({ kind: "agent.upserted", agent });
-        return agent;
-      },
-    );
+    const createAgentForProject = makeAgentCreator({ db, eventBus, providers, threads, git });
 
     const ensureSeeded = Effect.fn("AgentService.ensureSeeded")(function* () {
       const missing = listProjectsMissingAgents(db);
@@ -257,6 +181,13 @@ export const makeAgentService = (options: AgentServiceOptions = DEFAULT_OPTIONS)
       sendThreadTurn,
       interruptThreadTurn: threads.interrupt,
       ...omitUndefined({ askParentTimeoutMs: options.askParentTimeoutMs }),
+    });
+    const promoteOps = makeAgentPromoteOps({
+      db,
+      eventBus,
+      projects,
+      promotionModel:
+        options.promotionModel ?? makePromotionModel({ db, providers, dataDir: config.dataDir }),
     });
     const delegationOps = makeAgentDelegationOps({
       db,
@@ -435,6 +366,7 @@ export const makeAgentService = (options: AgentServiceOptions = DEFAULT_OPTIONS)
       moveEnvironment: makeAgentEnvironmentMove({ db, threads }),
       update,
       remove,
+      promoteThread: promoteOps.promote,
       sendTurn,
       startSetup,
       listMemories: memoryOps.list,

@@ -14,6 +14,7 @@ import {
   Copy as CopyIcon,
   Dots as DotsIcon,
   Pencil as PencilIcon,
+  Rocket as RocketIcon,
   Stop as StopIcon,
   TrashTwo as TrashTwoIcon,
   Users as UsersIcon,
@@ -42,6 +43,7 @@ export interface ThreadRowActions {
   readonly rename: (thread: Thread) => void;
   readonly openWorkers: (thread: Thread) => void;
   readonly moveEnvironment: (thread: Thread) => void;
+  readonly promoteToBot: (thread: Thread) => void;
   readonly organize: (thread: Thread, input: OrganizeThreadInput) => void;
   readonly snooze: (thread: Thread) => void;
 }
@@ -64,6 +66,7 @@ export const threadMenuEntries = (
   thread: Thread,
   actions: ThreadRowActions,
   workerCount: number,
+  promotable: boolean,
 ): ReadonlyArray<ThreadMenuEntry> => {
   const busy = thread.status.kind === "running" || thread.status.kind === "needs-input";
   const workers: ReadonlyArray<ThreadMenuEntry> =
@@ -79,6 +82,20 @@ export const threadMenuEntries = (
           },
         ]
       : [];
+
+  const promote: ReadonlyArray<ThreadMenuEntry> = promotable
+    ? [
+        {
+          kind: "item",
+          id: "promote-to-bot",
+          label: "Promote to Bot…",
+          icon: RocketIcon,
+          disabled: busy,
+          ...(busy ? { detail: "Running" } : {}),
+          onSelect: () => actions.promoteToBot(thread),
+        },
+      ]
+    : [];
 
   const snoozed = thread.snoozedUntil !== undefined;
   const archived = thread.archivedAt !== undefined;
@@ -177,6 +194,7 @@ export const threadMenuEntries = (
       ...(busy ? { detail: "Running" } : {}),
       onSelect: () => actions.moveEnvironment(thread),
     },
+    ...promote,
     busy
       ? {
           kind: "item",
@@ -225,12 +243,18 @@ interface ThreadMenuProps {
   readonly thread: Thread;
   readonly actions: ThreadRowActions;
   readonly workerCount: number;
+  readonly promotable: boolean;
 }
 
-export function ThreadContextMenuContent({ thread, actions, workerCount }: ThreadMenuProps) {
+export function ThreadContextMenuContent({
+  thread,
+  actions,
+  workerCount,
+  promotable,
+}: ThreadMenuProps) {
   return (
     <ContextMenuPopup label={`${thread.title} actions`}>
-      {threadMenuEntries(thread, actions, workerCount).map((entry) =>
+      {threadMenuEntries(thread, actions, workerCount, promotable).map((entry) =>
         entry.kind === "separator" ? (
           <ContextMenuSeparator key={entry.id} />
         ) : (
@@ -251,7 +275,7 @@ export function ThreadContextMenuContent({ thread, actions, workerCount }: Threa
 // An item that removes the row runs once the menu has closed, with focus back on its trigger, so the
 // row's own focus handoff applies. Run while open, the modal menu pulls focus back into itself and
 // then unmounts with the row, dropping focus to <body>.
-export function ThreadRowMenu({ thread, actions, workerCount }: ThreadMenuProps) {
+export function ThreadRowMenu({ thread, actions, workerCount, promotable }: ThreadMenuProps) {
   const triggerRef = useRef<HTMLButtonElement | null>(null);
   const popupRef = useRef<HTMLDivElement | null>(null);
   const afterCloseRef = useRef<(() => void) | null>(null);
@@ -282,7 +306,7 @@ export function ThreadRowMenu({ thread, actions, workerCount }: ThreadMenuProps)
         </Menu.Trigger>
       </Tooltip>
       <MenuPopup label={`${thread.title} actions`} popupRef={popupRef}>
-        {threadMenuEntries(thread, actions, workerCount).map((entry) =>
+        {threadMenuEntries(thread, actions, workerCount, promotable).map((entry) =>
           entry.kind === "separator" ? (
             <MenuSeparator key={entry.id} />
           ) : (

@@ -76,6 +76,7 @@ interface ThreadRowProps {
   readonly selected: boolean;
   readonly unread: boolean;
   readonly workerCount: number;
+  readonly promotable: boolean;
   readonly actions: ThreadRowActions;
   readonly onPrefetch?: (threadId: Thread["id"]) => void;
 }
@@ -85,6 +86,7 @@ export const ThreadRow = memo(function ThreadRow({
   selected,
   unread,
   workerCount,
+  promotable,
   actions,
   onPrefetch,
 }: ThreadRowProps) {
@@ -134,7 +136,12 @@ export const ThreadRow = memo(function ThreadRow({
         >
           <Icon icon={CheckIcon} />
         </Button>
-        <ThreadRowMenu thread={thread} actions={actions} workerCount={workerCount} />
+        <ThreadRowMenu
+          thread={thread}
+          actions={actions}
+          workerCount={workerCount}
+          promotable={promotable}
+        />
       </span>
     </div>
   );

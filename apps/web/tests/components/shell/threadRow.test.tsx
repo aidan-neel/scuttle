@@ -17,6 +17,7 @@ const makeActions = () => ({
   rename: mock<ThreadRowActions["rename"]>(),
   openWorkers: mock<ThreadRowActions["openWorkers"]>(),
   moveEnvironment: mock<ThreadRowActions["moveEnvironment"]>(),
+  promoteToBot: mock<ThreadRowActions["promoteToBot"]>(),
   organize: mock<ThreadRowActions["organize"]>(),
   snooze: mock<ThreadRowActions["snooze"]>(),
 });
@@ -30,6 +31,7 @@ const render = (thread: Thread, flags: { selected?: boolean; unread?: boolean } 
       selected={flags.selected ?? false}
       unread={flags.unread ?? false}
       workerCount={0}
+      promotable
       actions={makeActions()}
     />,
   );
@@ -130,7 +132,7 @@ describe("threadMenuEntries", () => {
       archivedAt: NOW_ISO,
     });
     const actions = makeActions();
-    const entries = threadMenuEntries(thread, actions, 0);
+    const entries = threadMenuEntries(thread, actions, 0, false);
 
     expect(labels(entries)).toEqual(
       expect.arrayContaining(["Unpin thread", "Unsnooze", "Mark as read", "Unarchive"]),
@@ -152,7 +154,7 @@ describe("threadMenuEntries", () => {
   });
 
   test("offers Settle for a thread that is not working", () => {
-    const entries = threadMenuEntries(makeThread("a"), makeActions(), 0);
+    const entries = threadMenuEntries(makeThread("a"), makeActions(), 0, false);
 
     expect(labels(entries)).toEqual([
       "Open thread",
@@ -177,7 +179,7 @@ describe("threadMenuEntries", () => {
     });
 
     for (const thread of [running, waiting]) {
-      const entries = threadMenuEntries(thread, makeActions(), 0);
+      const entries = threadMenuEntries(thread, makeActions(), 0, false);
       const move = entries.find((entry) => entry.id === "move-environment");
       expect(labels(entries)).toContain("Stop turn");
       expect(labels(entries)).not.toContain("Settle thread");
@@ -189,7 +191,7 @@ describe("threadMenuEntries", () => {
     const thread = makeThread("a");
     const actions = makeActions();
 
-    for (const entry of threadMenuEntries(thread, actions, 2)) {
+    for (const entry of threadMenuEntries(thread, actions, 2, true)) {
       if (entry.kind === "item" && entry.id !== "copy-title") entry.onSelect();
     }
 
@@ -199,6 +201,7 @@ describe("threadMenuEntries", () => {
     expect(actions.rename).toHaveBeenCalledWith(thread);
     expect(actions.openWorkers).toHaveBeenCalledWith(thread);
     expect(actions.moveEnvironment).toHaveBeenCalledWith(thread);
+    expect(actions.promoteToBot).toHaveBeenCalledWith(thread);
     expect(actions.organize).toHaveBeenCalledWith(thread, { action: "pin" });
     expect(actions.organize).toHaveBeenCalledWith(thread, { action: "mark_unread" });
     expect(actions.organize).toHaveBeenCalledWith(thread, { action: "archive" });
@@ -207,7 +210,7 @@ describe("threadMenuEntries", () => {
   });
 
   test("offers Workers with its count only when the thread has delegated workers", () => {
-    const entries = threadMenuEntries(makeThread("a"), makeActions(), 3);
+    const entries = threadMenuEntries(makeThread("a"), makeActions(), 3, false);
     const workers = entries.find((entry) => entry.kind === "item" && entry.id === "workers");
 
     expect(labels(entries)).toEqual([
@@ -224,5 +227,45 @@ describe("threadMenuEntries", () => {
       "Delete thread",
     ]);
     expect(workers?.kind === "item" ? workers.detail : null).toBe("3");
+  });
+});
+
+describe("Promote to Bot menu entry", () => {
+  const promote = (thread: Thread, promotable: boolean, actions = makeActions()) =>
+    threadMenuEntries(thread, actions, 0, promotable).find(
+      (entry) => entry.id === "promote-to-bot",
+    );
+
+  test("sits after Move to environment for a plain thread", () => {
+    const entries = threadMenuEntries(makeThread("a"), makeActions(), 0, true);
+
+    expect(labels(entries)).toContain("Promote to Bot…");
+    expect(labels(entries).indexOf("Promote to Bot…")).toBe(
+      labels(entries).indexOf("Move to environment…") + 1,
+    );
+  });
+
+  test("is hidden when the thread is a Bot's home or a delegated worker", () => {
+    expect(promote(makeThread("a"), false)).toBeUndefined();
+  });
+
+  test("is disabled with a Running note while a turn works", () => {
+    const running = makeThread("a", {
+      status: { kind: "running", startedAt: NOW_ISO, phase: "working" },
+    });
+    const entry = promote(running, true);
+
+    expect(entry?.kind === "item" && entry.disabled === true).toBe(true);
+    expect(entry?.kind === "item" && entry.detail).toBe("Running");
+  });
+
+  test("opens the promote dialog for its thread", () => {
+    const thread = makeThread("a");
+    const actions = makeActions();
+    const entry = promote(thread, true, actions);
+
+    if (entry?.kind === "item") entry.onSelect();
+
+    expect(actions.promoteToBot).toHaveBeenCalledWith(thread);
   });
 });

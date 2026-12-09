@@ -1,6 +1,8 @@
 import type { Database } from "bun:sqlite";
 import {
   type CreateThreadInput,
+  type PromoteThreadToAgentInput,
+  type PromoteThreadToAgentResult,
   type Project,
   type SendTurnResult,
   stricterRuntimeMode,
@@ -21,6 +23,7 @@ import type { McpSessionContext } from "./McpSessionRegistry.ts";
 import {
   type InterruptArgs,
   type LaunchArgs,
+  type PromoteArgs,
   OutputSchema,
   type SearchArgs,
   type SendArgs,
@@ -50,6 +53,10 @@ export interface ThreadOrchestrationDeps {
   readonly projects: Pick<ProjectService.ProjectService["Service"], "get" | "ensureScratch">;
   readonly subscribe: EventBus.EventBus["Service"]["subscribe"];
   readonly currentBranch: (path: string) => Promise<string | null>;
+  readonly promoteThread: (
+    threadId: ThreadId,
+    input: PromoteThreadToAgentInput,
+  ) => Promise<PromoteThreadToAgentResult>;
 }
 
 const run = Effect.runPromise;
@@ -429,6 +436,32 @@ export const searchThreads = (db: Database, session: McpSessionContext, input: S
       snippet: match.snippet,
       matchedAt: match.matchedAt,
       link: formatThreadLink(match.threadTitle, match.threadId),
+    })),
+  };
+};
+
+export const promoteThreadToAgent = async (
+  deps: ThreadOrchestrationDeps,
+  session: McpSessionContext,
+  args: PromoteArgs,
+) => {
+  const target = requireOtherThread(deps.db, session, args.threadId);
+  const { threadId: _threadId, ...input } = args;
+  const { agent, seededMemories, seedSource } = await deps.promoteThread(
+    ThreadId.make(target.id),
+    input,
+  );
+  return {
+    agentId: agent.id,
+    name: agent.name,
+    purpose: agent.purpose,
+    threadId: agent.primaryThreadId,
+    link: linkFor({ id: agent.primaryThreadId, title: agent.name }),
+    seedSource,
+    seededMemories: seededMemories.map((memory) => ({
+      memoryId: memory.id,
+      title: memory.title,
+      pinned: memory.pinned,
     })),
   };
 };

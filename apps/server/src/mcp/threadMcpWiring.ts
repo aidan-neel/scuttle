@@ -4,6 +4,7 @@ import { CloudSyncService } from "../cloud/CloudSyncService.ts";
 import * as Sqlite from "../persistence/Sqlite.ts";
 import { formatThreadLink } from "../services/agent/agentLinks.ts";
 import { listQuestionsByDelegationId } from "../services/agent/agentWorkStore.ts";
+import * as AgentService from "../services/AgentService.ts";
 import * as EventBus from "../services/EventBus.ts";
 import * as GitService from "../services/GitService.ts";
 import * as ProjectService from "../services/ProjectService.ts";
@@ -33,7 +34,7 @@ import {
 const run = Effect.runPromise;
 
 export const buildThreadMcpWiring = Effect.gen(function* () {
-  const [{ db }, eventBus, threadSvc, triage, projects, git, cloud] = yield* Effect.all([
+  const [{ db }, eventBus, threadSvc, triage, projects, git, cloud, agents] = yield* Effect.all([
     Sqlite.SqliteDatabase,
     EventBus.EventBus,
     ThreadService.ThreadService,
@@ -41,6 +42,7 @@ export const buildThreadMcpWiring = Effect.gen(function* () {
     ProjectService.ProjectService,
     GitService.GitService,
     CloudSyncService,
+    AgentService.AgentService,
   ]);
 
   const orchestration: ThreadOrchestrationDeps = {
@@ -49,6 +51,7 @@ export const buildThreadMcpWiring = Effect.gen(function* () {
     projects,
     subscribe: eventBus.subscribe,
     currentBranch: (path) => run(git.currentBranch(path)),
+    promoteThread: (threadId, input) => run(agents.promoteThread(threadId, input)),
   };
 
   const extensions: ReadonlyArray<McpExtension> = [

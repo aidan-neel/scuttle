@@ -8,6 +8,7 @@ import {
   CreateThreadDelegationInput,
   DelegateAgentTaskInput,
   MessageDelegationInput,
+  PromoteThreadToAgentInput,
   SendTurnInput,
   SetupAgentStartInput,
   TriggerCheckInInput,
@@ -38,6 +39,7 @@ const ERROR_STATUS: Record<AgentErrorReason, number> = {
   invalid: 400,
   "not-found": 404,
   rejected: 422,
+  conflict: 409,
 };
 
 const toErrorResponse = (error: { readonly message: string }): Response =>
@@ -59,6 +61,7 @@ export const handleAgentApiRequest = (
     const crewApprovals = matchRoute(pathname, /^\/api\/threads\/([^/]+)\/crew-approvals$/);
     const threadStop = matchRoute(pathname, /^\/api\/threads\/([^/]+)\/interrupt$/);
     const workersStop = matchRoute(pathname, /^\/api\/threads\/([^/]+)\/workers\/stop$/);
+    const threadPromote = matchRoute(pathname, /^\/api\/threads\/([^/]+)\/promote-to-agent$/);
     const isDelegationRoute =
       pathname === "/api/delegations" || pathname.startsWith("/api/delegations/");
     const isAgentRoute = pathname === "/api/agents" || pathname.startsWith("/api/agents/");
@@ -66,7 +69,8 @@ export const handleAgentApiRequest = (
       threadDelegations !== null ||
       crewApprovals !== null ||
       threadStop !== null ||
-      workersStop !== null;
+      workersStop !== null ||
+      threadPromote !== null;
     if (!isAgentRoute && !isDelegationRoute && !isThreadRoute) return null;
 
     const agents = yield* AgentService.AgentService;
@@ -86,6 +90,16 @@ export const handleAgentApiRequest = (
       return yield* agents.stopWorkers(ThreadId.make(workersStop[0]!)).pipe(
         Effect.map(() => new Response(null, { status: 204 })),
         Effect.catch((error) => Effect.succeed(toErrorResponse(error))),
+      );
+    }
+
+    if (method === "POST" && threadPromote !== null) {
+      const threadId = ThreadId.make(threadPromote[0]!);
+      return yield* respond(
+        readOptionalAndDecode(request, PromoteThreadToAgentInput, {}).pipe(
+          Effect.flatMap((input) => agents.promoteThread(threadId, input)),
+        ),
+        201,
       );
     }
 

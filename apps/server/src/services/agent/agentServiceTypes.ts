@@ -21,6 +21,8 @@ import type {
   DelegationLink,
   MoveAgentEnvironmentResult,
   MoveEnvironmentInput,
+  PromoteThreadToAgentInput,
+  PromoteThreadToAgentResult,
   MultiSeatRole,
   ProviderKind,
   SendTurnInput,
@@ -81,6 +83,10 @@ interface AgentServiceShape {
   ) => Effect.Effect<Agent, AgentServiceError>;
   /** Pass "keep" to delete the issue images yourself, in one pass. */
   readonly remove: (agentId: AgentId, images?: "keep") => Effect.Effect<void, AgentServiceError>;
+  readonly promoteThread: (
+    threadId: ThreadId,
+    input: PromoteThreadToAgentInput,
+  ) => Effect.Effect<PromoteThreadToAgentResult, AgentServiceError>;
   readonly sendTurn: (
     agentId: AgentId,
     input: SendTurnInput,

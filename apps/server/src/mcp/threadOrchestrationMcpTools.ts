@@ -5,6 +5,7 @@ import type { McpToolDefinition } from "./mcpToolDefs.ts";
 import {
   InterruptArgs,
   LaunchArgs,
+  PromoteArgs,
   SearchArgs,
   SendArgs,
   SubmitOutputArgs,
@@ -13,6 +14,7 @@ import {
 import {
   interruptThread,
   launchThread,
+  promoteThreadToAgent,
   searchThreads,
   sendToThread,
   submitOutput,
@@ -144,6 +146,22 @@ export const THREAD_ORCHESTRATION_MCP_TOOLS: ReadonlyArray<McpToolDefinition> = 
     },
   },
   {
+    name: "scuttle_thread_promote_to_agent",
+    title: "Promote Thread to Bot",
+    description:
+      "Turn another idle thread into a persistent Bot. The thread keeps its history, checkout, checkpoints, PRs, environment, and workers, and becomes the Bot's home thread. Scuttle seeds the Bot's purpose, instructions, memories, and scratchpad from the thread (`seedFromHistory: false` skips that). `name` and `purpose` override the seed. Fails when the thread is running, already a Bot's home, or a delegated worker. Returns the Bot's `agentId`, `link`, and `seedSource` (model, fallback, or none).",
+    inputSchema: {
+      type: "object",
+      properties: {
+        threadId: str,
+        name: { type: "string", minLength: 1, maxLength: 120 },
+        purpose: { type: "string", maxLength: 400 },
+        seedFromHistory: { type: "boolean", default: true },
+      },
+      required: ["threadId"],
+    },
+  },
+  {
     name: "scuttle_thread_search",
     title: "Search Threads",
     description:
@@ -182,6 +200,8 @@ export const dispatchThreadOrchestrationMcpTool = async (
       return interruptThread(deps, session, Schema.decodeUnknownSync(InterruptArgs)(args));
     case "scuttle_submit_output":
       return submitOutput(deps.db, session, Schema.decodeUnknownSync(SubmitOutputArgs)(args).json);
+    case "scuttle_thread_promote_to_agent":
+      return promoteThreadToAgent(deps, session, Schema.decodeUnknownSync(PromoteArgs)(args));
     case "scuttle_thread_search":
       return searchThreads(deps.db, session, Schema.decodeUnknownSync(SearchArgs)(args));
     default:

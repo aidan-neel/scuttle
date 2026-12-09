@@ -192,6 +192,9 @@ export const makeOrchestrationHarness = () => {
       return () => listeners.delete(listener);
     },
     currentBranch: async () => "feat/current",
+    promoteThread: async () => {
+      throw new Error("promoteThread is not stubbed in this harness.");
+    },
   };
 
   addThread(CALLER_ID, { runtimeMode: "auto-accept-edits", title: "Caller" });

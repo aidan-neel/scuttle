@@ -27,6 +27,8 @@ import {
   type EnsureScratchProjectInput,
   GitBranchInfo,
   ProjectGithubSync,
+  type PromoteThreadToAgentInput,
+  PromoteThreadToAgentResult,
   type InstallAcpAgentInput,
   LocalImageStatus,
   type ModelPerfQueryInput,
@@ -80,6 +82,7 @@ import {
   requestJsonSync,
   requestVoid,
 } from "./httpHelpers.ts";
+import { performanceQueryString } from "./performanceQuery.ts";
 
 export { createScuttleGitApi, type GitTargetRef, type ScuttleGitApi } from "./gitApi.ts";
 export { describeApiError } from "./httpHelpers.ts";
@@ -101,6 +104,7 @@ const decodeAgentDelegationQuestion = lazyDecode(AgentDelegationQuestion);
 const decodeAgentDelegationQuestions = lazyDecode(Schema.Array(AgentDelegationQuestion));
 const decodeAssignIssueResult = lazyDecode(AssignAgentIssueResult);
 const decodeAgentCheckIn = lazyDecode(AgentCheckIn);
+const decodePromoteResult = lazyDecode(PromoteThreadToAgentResult);
 const decodeProject = lazyDecode(Project);
 const decodeBranches = lazyDecode(Schema.Array(GitBranchInfo));
 const decodeDirectory = lazyDecode(DirectoryListing);
@@ -131,16 +135,6 @@ const decodePerfRun = lazyDecode(ModelPerfRun);
 
 const toSendTurnResult = (response: SendTurnResult | ThreadTurn): SendTurnResult =>
   "kind" in response ? response : { kind: "started", turn: response };
-
-const performanceQueryString = (query: ModelPerfQueryInput | undefined): string => {
-  const qs = new URLSearchParams();
-  if (query?.model) qs.set("model", query.model);
-  if (query?.providerId) qs.set("providerId", query.providerId);
-  if (query?.category) qs.set("category", query.category);
-  if (query?.days !== undefined) qs.set("days", String(query.days));
-  if (query?.limit !== undefined) qs.set("limit", String(query.limit));
-  return qs.size > 0 ? `?${qs.toString()}` : "";
-};
 
 export interface ScuttleApiClient {
   readonly getWorkspace: () => Promise<WorkspaceSnapshot>;
@@ -228,6 +222,10 @@ export interface ScuttleApiClient {
   ) => Promise<void>;
   readonly listAgents: () => Promise<ReadonlyArray<Agent>>;
   readonly createAgent: (input: CreateAgentInput) => Promise<Agent>;
+  readonly promoteThreadToAgent: (
+    threadId: string,
+    input: PromoteThreadToAgentInput,
+  ) => Promise<PromoteThreadToAgentResult>;
   readonly getAgentDetail: (agentId: string) => Promise<AgentDetail>;
   readonly updateAgent: (agentId: string, input: UpdateAgentInput) => Promise<Agent>;
   readonly deleteAgent: (agentId: string) => Promise<void>;
@@ -430,6 +428,8 @@ export const createScuttleApiClient = (baseUrl?: string): ScuttleApiClient => {
       empty(threadPath(threadId, `/approvals/${encodeURIComponent(approvalId)}`), postJson(input)),
     listAgents: () => json("/api/agents", undefined, decodeAgents),
     createAgent: (input) => json("/api/agents", postJson(input), decodeAgent),
+    promoteThreadToAgent: (threadId, input) =>
+      json(threadPath(threadId, "/promote-to-agent"), postJson(input), decodePromoteResult),
     getAgentDetail: (agentId) => json(agentPath(agentId), undefined, decodeAgentDetail),
     updateAgent: (agentId, input) => json(agentPath(agentId), patchJson(input), decodeAgent),
     deleteAgent: (agentId) => empty(agentPath(agentId), { method: "DELETE" }),
