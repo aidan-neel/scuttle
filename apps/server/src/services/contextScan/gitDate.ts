@@ -1,3 +1,5 @@
+import { readHeadShaFromDisk } from "./gitHead.ts";
+
 export const GIT_DATE_CONCURRENCY = 8;
 
 export const SCAN_DEADLINE_MS = 5_000;
@@ -78,6 +80,8 @@ export const readHeadSha = async (
   cwd: string,
   deadlineAtMs = Date.now() + SCAN_DEADLINE_MS,
 ): Promise<string | undefined> => {
+  const fromDisk = await readHeadShaFromDisk(cwd);
+  if (fromDisk !== undefined) return fromDisk;
   const output = await runGit(cwd, ["rev-parse", "--verify", "HEAD"], deadlineAtMs);
   return output !== null && /^[0-9a-f]{40,64}$/.test(output) ? output : undefined;
 };

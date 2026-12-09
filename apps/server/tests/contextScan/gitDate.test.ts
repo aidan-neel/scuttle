@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from "bun:test";
 import * as NodeFS from "node:fs";
+import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 import {
   ageInDays,
@@ -153,5 +154,62 @@ describe("mapWithConcurrency", () => {
 
   it("returns an empty list for no items", async () => {
     expect(await mapWithConcurrency([], 8, async () => 1)).toEqual([]);
+  });
+});
+
+describe("readHeadSha", () => {
+  const run = (cwd: string, args: ReadonlyArray<string>): string => {
+    const res = Bun.spawnSync(["git", ...args], { cwd, stdout: "pipe", stderr: "pipe" });
+    if (res.exitCode !== 0) throw new Error(`git ${args.join(" ")}: ${res.stderr.toString()}`);
+    return res.stdout.toString().trim();
+  };
+
+  const seed = (): string => {
+    fixture = makeFixture({ git: true });
+    fixture.write("README.md", "x");
+    return fixture.commit("init", 5);
+  };
+
+  it("returns the commit a loose branch ref points at", async () => {
+    const sha = seed();
+    expect(await readHeadSha(fixture.dir)).toBe(sha);
+  });
+
+  it("returns the commit of a detached HEAD", async () => {
+    const sha = seed();
+    run(fixture.dir, ["checkout", "-q", "--detach", sha]);
+    expect(await readHeadSha(fixture.dir)).toBe(sha);
+  });
+
+  it("resolves a linked worktree through its gitdir file and commondir", async () => {
+    seed();
+    fixture.write("more.md", "y");
+    const tip = fixture.commit("second", 1);
+    const worktree = NodePath.join(NodeOS.tmpdir(), `ctxscan-wt-${process.pid}-${Date.now()}`);
+    try {
+      run(fixture.dir, ["worktree", "add", "-q", "-b", "feature", worktree, tip]);
+      expect(NodeFS.statSync(NodePath.join(worktree, ".git")).isFile()).toBe(true);
+      expect(await readHeadSha(worktree)).toBe(tip);
+    } finally {
+      NodeFS.rmSync(worktree, { recursive: true, force: true });
+    }
+  });
+
+  it("falls back to git when the branch ref only lives in packed-refs", async () => {
+    const sha = seed();
+    run(fixture.dir, ["pack-refs", "--all"]);
+    expect(NodeFS.existsSync(NodePath.join(fixture.dir, ".git/refs/heads/main"))).toBe(false);
+    expect(await readHeadSha(fixture.dir)).toBe(sha);
+  });
+
+  it("resolves a nested subdirectory of a git checkout", async () => {
+    const sha = seed();
+    fixture.write("pkg/app/file.md", "z");
+    expect(await readHeadSha(NodePath.join(fixture.dir, "pkg/app"))).toBe(sha);
+  });
+
+  it("returns undefined for an unborn branch", async () => {
+    fixture = makeFixture({ git: true });
+    expect(await readHeadSha(fixture.dir)).toBeUndefined();
   });
 });

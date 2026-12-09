@@ -322,11 +322,15 @@ export const prepareThreadForTurn = (
     Effect.flatMap(requireWorktreeOnDisk),
     Effect.flatMap((prepared) =>
       readAgentByPrimaryThreadId(deps.db, prepared.id) === null
-        ? Effect.succeed(prepared)
-        : refreshLocalThreadBranch(deps, prepared.id).pipe(
-            Effect.mapError((err) => err.message),
-            Effect.map(() => readThreadById(deps.db, prepared.id) ?? prepared),
-          ),
+        ? warmRepoContext(prepared).pipe(Effect.as(prepared))
+        : Effect.all(
+            [
+              refreshLocalThreadBranch(deps, prepared.id).pipe(
+                Effect.mapError((err) => err.message),
+              ),
+              warmRepoContext(prepared),
+            ],
+            { concurrency: "unbounded" },
+          ).pipe(Effect.map(() => readThreadById(deps.db, prepared.id) ?? prepared)),
     ),
-    Effect.tap(warmRepoContext),
   );

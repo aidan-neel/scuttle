@@ -99,14 +99,16 @@ export const peekRepoContext = (thread: ThreadLocation): RepoContextSnapshot | u
   thread.environment === undefined ? readCache(NodePath.resolve(thread.cwd))?.snapshot : undefined;
 
 /** Scans ahead of a turn so the synchronous prompt builder finds a fresh scan in `peekRepoContext`. */
-export const warmRepoContext = (thread: ThreadLocation): Effect.Effect<void> =>
-  thread.environment !== undefined
-    ? Effect.void
-    : Effect.promise(() => scanRepoContext(thread.cwd).then(() => undefined)).pipe(
-        Effect.catchCause((cause) =>
-          Effect.logWarning(`Skipped the repo context scan of ${thread.cwd}.`, cause),
-        ),
-      );
+export const warmRepoContext = (thread: ThreadLocation): Effect.Effect<void> => {
+  if (thread.environment !== undefined) return Effect.void;
+  const cached = readCache(NodePath.resolve(thread.cwd));
+  if (cached !== undefined && Date.now() - cached.checkedAtMs < SCAN_FRESH_MS) return Effect.void;
+  return Effect.promise(() => scanRepoContext(thread.cwd).then(() => undefined)).pipe(
+    Effect.catchCause((cause) =>
+      Effect.logWarning(`Skipped the repo context scan of ${thread.cwd}.`, cause),
+    ),
+  );
+};
 
 export const clearRepoContextCache = (): void => {
   cache.clear();
