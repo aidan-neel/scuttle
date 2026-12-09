@@ -68,6 +68,8 @@ describe("renderBundleConfig", () => {
     });
     expect(config.bundle.createUpdaterArtifacts).toBe(true);
     expect(config.build).toEqual({ beforeBuildCommand: null });
+    expect(config.bundle).not.toHaveProperty("icon");
+    expect(config.bundle).not.toHaveProperty("windows");
   });
 
   test("builds the dev channel as a separate app without updater artifacts", () => {
@@ -75,6 +77,20 @@ describe("renderBundleConfig", () => {
     expect(config.productName).toBe("Scuttle Dev");
     expect(config.identifier).toBe("dev.scuttle.app.dev");
     expect(config.bundle.createUpdaterArtifacts).toBe(false);
+  });
+
+  test("gives the dev channel the blueprint icon in the app and NSIS installer", () => {
+    const config = renderBundleConfig(DESKTOP_CHANNEL_META.dev, { updaterArtifacts: false });
+    expect(config.bundle).toMatchObject({
+      icon: [
+        "icons-dev/32x32.png",
+        "icons-dev/128x128.png",
+        "icons-dev/128x128@2x.png",
+        "icons-dev/icon.icns",
+        "icons-dev/icon.ico",
+      ],
+      windows: { nsis: { installerIcon: "icons-dev/icon.ico" } },
+    });
   });
 });
 

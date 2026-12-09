@@ -1,7 +1,12 @@
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 import { DESKTOP_DIR, REPO_ROOT } from "./compile-desktop-shared.ts";
-import { mirrorCrateSources, TAURI_DIR_REL, tauriCliSpec } from "./desktop-tauri.ts";
+import {
+  DEV_ICON_CONFIG,
+  mirrorCrateSources,
+  TAURI_DIR_REL,
+  tauriCliSpec,
+} from "./desktop-tauri.ts";
 import {
   isWslHost,
   readWindowsHostEnv,
@@ -28,7 +33,10 @@ const waitForHttp = async (url: string, timeoutMs: number): Promise<void> => {
 
 // The dev servers already run, so Tauri points at Vite instead of starting its own command.
 const writeDevConfig = (tauriDir: string) => {
-  const config = { build: { devUrl: WEB_DEV_URL, beforeDevCommand: null } };
+  const config = {
+    build: { devUrl: WEB_DEV_URL, beforeDevCommand: null },
+    bundle: { icon: DEV_ICON_CONFIG.icon },
+  };
   NodeFS.writeFileSync(
     NodePath.join(tauriDir, DEV_CONFIG_FILE),
     `${JSON.stringify(config, null, 2)}\n`,
