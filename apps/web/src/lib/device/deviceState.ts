@@ -21,7 +21,7 @@ const emit = (next: DeviceStateLoad) => {
 
 export const applyDeviceState = (state: DeviceServiceState) => emit({ kind: "ready", state });
 
-export const refreshDeviceState = async (): Promise<void> => {
+const load = async (): Promise<void> => {
   try {
     applyDeviceState(await deviceApi.getState());
   } catch (cause) {
@@ -31,6 +31,17 @@ export const refreshDeviceState = async (): Promise<void> => {
       message: cause instanceof Error ? cause.message : "Could not read device settings.",
     });
   }
+};
+
+let inFlight: Promise<void> | null = null;
+
+/** Concurrent callers share one request; a call after it settles starts a new one. */
+export const refreshDeviceState = (): Promise<void> => {
+  inFlight ??= load().finally(() => {
+    inFlight = null;
+  });
+
+  return inFlight;
 };
 
 const subscribe = (listener: () => void) => {

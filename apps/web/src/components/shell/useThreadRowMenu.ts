@@ -1,5 +1,5 @@
 import type { ContextMenu } from "@base-ui/react/context-menu";
-import { useState } from "react";
+import { useRef, useState } from "react";
 
 const threadIdAt = (target: EventTarget | null) =>
   target instanceof Element
@@ -8,17 +8,19 @@ const threadIdAt = (target: EventTarget | null) =>
 
 export function useThreadRowMenu() {
   const [menuThreadId, setMenuThreadId] = useState<string | null>(null);
+  const pressedThreadId = useRef<string | null>(null);
 
   const trackTarget = (event: { readonly target: EventTarget | null }) => {
-    setMenuThreadId(threadIdAt(event.target));
+    pressedThreadId.current = threadIdAt(event.target);
   };
 
   const onOpenChange = (nextOpen: boolean, details: ContextMenu.Root.ChangeEventDetails) => {
     if (!nextOpen) {
+      pressedThreadId.current = null;
       setMenuThreadId(null);
       return;
     }
-    const targetId = threadIdAt(details.event.target);
+    const targetId = threadIdAt(details.event.target) ?? pressedThreadId.current;
     if (targetId === null) {
       details.cancel();
       return;

@@ -15,6 +15,7 @@ import type { UiIcon } from "@/components/ui/Icon.tsx";
 import type { Agent, AgentDelegation, Thread } from "@scuttle/contracts";
 import { useRef, useState } from "react";
 import { EnvironmentBadge } from "@/components/environment/EnvironmentBadge.tsx";
+import { warmLinkedEnvironments } from "@/components/environment/linkedEnvironments.ts";
 import { buttonClass } from "@/components/ui/Button.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { LazyMount } from "@/components/ui/LazyMount.tsx";
@@ -30,9 +31,8 @@ import {
 } from "@/components/ui/Menu.tsx";
 import { LazyMoveEnvironmentDialog } from "@/components/shell/lazyDialogs.ts";
 import { useThreadFilter } from "@/components/shell/threadFilter.tsx";
-import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
-import { AgentCostPopover } from "./AgentCostPopover.tsx";
-import { summarizeAgentCost } from "./agentCost.ts";
+import { useWorkspaceActions } from "@/lib/workspace.tsx";
+import { AgentCostPopover, useAgentCost } from "./AgentCostPopover.tsx";
 import { useAgentWorkers } from "./agentWorkers.ts";
 
 interface AgentMenuHandlers {
@@ -139,20 +139,80 @@ export function AgentContextMenuContent({
   /** The row the menu opened on, which takes focus back from a dialog its items open. */
   readonly opener: () => HTMLElement | null;
 }) {
-  const entries = useAgentMenuEntries(agent, handlers, opener);
-
   return (
     <ContextMenuPopup label={`${agent.name} actions`}>
-      {entries.map((entry) =>
-        entry.kind === "separator" ? (
-          <ContextMenuSeparator key={entry.id} />
-        ) : (
-          <ContextMenuItem key={entry.id} danger={entry.danger === true} onClick={entry.onSelect}>
-            <EntryContent entry={entry} />
-          </ContextMenuItem>
-        ),
-      )}
+      <ContextEntries agent={agent} handlers={handlers} opener={opener} />
     </ContextMenuPopup>
+  );
+}
+
+/** Mounts with the popup, so a closed row never subscribes to the whole workspace for its worker count. */
+function ContextEntries({
+  agent,
+  handlers,
+  opener,
+}: {
+  readonly agent: Agent;
+  readonly handlers: AgentMenuHandlers;
+  readonly opener: () => HTMLElement | null;
+}) {
+  const entries = useAgentMenuEntries(agent, handlers, opener);
+
+  return entries.map((entry) =>
+    entry.kind === "separator" ? (
+      <ContextMenuSeparator key={entry.id} />
+    ) : (
+      <ContextMenuItem key={entry.id} danger={entry.danger === true} onClick={entry.onSelect}>
+        <EntryContent entry={entry} />
+      </ContextMenuItem>
+    ),
+  );
+}
+
+function HeaderCostItem({
+  source,
+  onSelect,
+}: {
+  readonly source: {
+    readonly primaryThread: Thread;
+    readonly delegations: ReadonlyArray<AgentDelegation>;
+  };
+  readonly onSelect: () => void;
+}) {
+  const cost = useAgentCost(source);
+
+  return (
+    <Menu.Item onClick={onSelect} className={MENU_ITEM_CLASS}>
+      <Icon icon={DollarIcon} className="text-fg-muted" />
+      <span className="flex-1">Cost</span>
+      <span className="pl-4 text-fg-muted tabular-nums">{cost.totalLabel}</span>
+    </Menu.Item>
+  );
+}
+
+function HeaderEntries({
+  agent,
+  handlers,
+  opener,
+}: {
+  readonly agent: Agent;
+  readonly handlers: AgentMenuHandlers;
+  readonly opener: () => HTMLElement | null;
+}) {
+  const entries = useAgentMenuEntries(agent, handlers, opener);
+
+  return entries.map((entry) =>
+    entry.kind === "separator" ? (
+      <MenuSeparator key={entry.id} />
+    ) : (
+      <Menu.Item
+        key={entry.id}
+        onClick={entry.onSelect}
+        className={entry.danger ? MENU_ITEM_DANGER_CLASS : MENU_ITEM_CLASS}
+      >
+        <EntryContent entry={entry} />
+      </Menu.Item>
+    ),
   );
 }
 
@@ -167,24 +227,12 @@ export function AgentHeaderMenu({
   readonly delegations: ReadonlyArray<AgentDelegation>;
   readonly handlers: AgentMenuHandlers;
 }) {
-  const agents = useWorkspaceSelector((s) => s.agents);
-  const threads = useWorkspaceSelector((s) => s.threads);
-  const links = useWorkspaceSelector((s) => s.delegationLinks);
-  const providers = useWorkspaceSelector((s) => s.providers);
   const triggerRef = useRef<HTMLButtonElement | null>(null);
   const [costOpen, setCostOpen] = useState(false);
   const [moveOpen, setMoveOpen] = useState(false);
   const busy =
     primaryThread.status.kind === "running" || primaryThread.status.kind === "needs-input";
-  const cost = summarizeAgentCost({
-    primaryThread,
-    delegations,
-    links,
-    agents,
-    threads,
-    providers,
-  });
-  const entries = useAgentMenuEntries(agent, handlers, () => triggerRef.current);
+  const cost = { primaryThread, delegations };
 
   return (
     <>
@@ -204,38 +252,23 @@ export function AgentHeaderMenu({
           </Menu.Trigger>
         </Tooltip>
         <MenuPopup label={`${agent.name} actions`} align="end">
-          <Menu.Item onClick={() => setCostOpen(true)} className={MENU_ITEM_CLASS}>
-            <Icon icon={DollarIcon} className="text-fg-muted" />
-            <span className="flex-1">Cost</span>
-            <span className="pl-4 text-fg-muted tabular-nums">{cost.totalLabel}</span>
-          </Menu.Item>
-          <Menu.Item disabled={busy} onClick={() => setMoveOpen(true)} className={MENU_ITEM_CLASS}>
+          <HeaderCostItem source={cost} onSelect={() => setCostOpen(true)} />
+          <Menu.Item
+            disabled={busy}
+            onClick={() => setMoveOpen(true)}
+            onPointerEnter={warmLinkedEnvironments}
+            onFocus={warmLinkedEnvironments}
+            className={MENU_ITEM_CLASS}
+          >
             <Icon icon={ArrowLeftRightIcon} className="text-fg-muted" />
             <span className="flex-1">Move to environment…</span>
             {busy && <span className="pl-4 text-fg-muted">Running</span>}
           </Menu.Item>
           <MenuSeparator />
-          {entries.map((entry) =>
-            entry.kind === "separator" ? (
-              <MenuSeparator key={entry.id} />
-            ) : (
-              <Menu.Item
-                key={entry.id}
-                onClick={entry.onSelect}
-                className={entry.danger ? MENU_ITEM_DANGER_CLASS : MENU_ITEM_CLASS}
-              >
-                <EntryContent entry={entry} />
-              </Menu.Item>
-            ),
-          )}
+          <HeaderEntries agent={agent} handlers={handlers} opener={() => triggerRef.current} />
         </MenuPopup>
       </Menu.Root>
-      <AgentCostPopover
-        cost={cost}
-        anchor={triggerRef}
-        open={costOpen}
-        onOpenChange={setCostOpen}
-      />
+      <AgentCostPopover {...cost} anchor={triggerRef} open={costOpen} onOpenChange={setCostOpen} />
       <LazyMount when={moveOpen} onDismiss={() => setMoveOpen(false)}>
         <LazyMoveEnvironmentDialog
           subject={{ kind: "bot", agent, thread: primaryThread }}

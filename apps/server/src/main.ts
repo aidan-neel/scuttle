@@ -23,7 +23,7 @@ const startWithFallback = async () => {
   }
 };
 
-await hydrateShellPath();
+void hydrateShellPath();
 const handle = await startWithFallback();
 process.stdout.write(
   `SCUTTLE_SERVER_READY ${JSON.stringify({ host: handle.host, port: handle.port, url: handle.url })}\n`,

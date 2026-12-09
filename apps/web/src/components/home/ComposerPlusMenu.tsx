@@ -18,12 +18,14 @@ import { cn } from "@/lib/utils";
 import { IS_MAC } from "@/speech/VoiceContext.tsx";
 import { COMPOSER_ACTION_SIZE } from "./ComposerSendControls.tsx";
 import type { MentionCategory } from "./useComposerPalette.ts";
+import { warmBoundFolderListing } from "./useFolderListings.ts";
 
 const ATTACH_SHORTCUT_LABEL = uploadAttachmentLabel(IS_MAC);
 
 interface ComposerPlusMenuProps {
   readonly editorRef: RefObject<HTMLElement | null>;
   readonly filesAvailable: boolean;
+  readonly filesRoot?: string | undefined;
   readonly onUpload: () => void;
   readonly onMention: (category: MentionCategory) => void;
   readonly onSkills: (() => void) | undefined;
@@ -42,15 +44,23 @@ const CATEGORIES: ReadonlyArray<{
 export function ComposerPlusMenu({
   editorRef,
   filesAvailable,
+  filesRoot,
   onUpload,
   onMention,
   onSkills,
 }: ComposerPlusMenuProps) {
+  const warmFiles = () => {
+    if (filesRoot !== undefined) warmBoundFolderListing(filesRoot);
+  };
+
   return (
     <Menu.Root>
       <Tooltip content="Add context">
         <Menu.Trigger
           aria-label="Add context"
+          onPointerEnter={warmFiles}
+          onPointerDown={warmFiles}
+          onFocus={warmFiles}
           className={buttonClass(
             "ghost",
             "icon",

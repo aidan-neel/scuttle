@@ -103,6 +103,7 @@ export const makeControl = (
     busy: false,
     branches: BRANCHES,
     onBranchChange: (branch) => log.branches.push(branch),
+    onWarm: () => {},
     onMoveToWorktree: async (input) => {
       log.moves.push(input);
       return true;

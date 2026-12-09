@@ -1,7 +1,11 @@
-import { type Resource, resourceValue } from "@scuttle/client-runtime";
-import type { DirectoryEntry } from "@scuttle/contracts";
-import { useEffect, useState } from "react";
-import { createResourceCache, useResourceEntries } from "@/lib/resourceCache.ts";
+import { describeApiError, type Resource, resourceValue } from "@scuttle/client-runtime";
+import type { DirectoryEntry, DirectoryListing } from "@scuttle/contracts";
+import { useEffect } from "react";
+import {
+  createResourceCache,
+  type ResourceCache,
+  useResourceEntries,
+} from "@/lib/resourceCache.ts";
 import { useWorkspaceActions } from "@/lib/workspace.tsx";
 
 export type FolderListing =
@@ -52,11 +56,62 @@ export function resolveFileSearch(
 
 type ListDirectory = ReturnType<typeof useWorkspaceActions>["listDirectory"];
 
+export const BROWSE_HOME_KEY = "~home";
+
 const createListingCache = (listDirectory: ListDirectory) =>
   createResourceCache<ReadonlyArray<DirectoryEntry>>({
     fetch: async (dir) => (await listDirectory(dir, { includeFiles: true })).entries,
     describeError: (error) => (error instanceof Error ? error.message : "Could not list files."),
   });
+
+const createBrowseCache = (listDirectory: ListDirectory) =>
+  createResourceCache<DirectoryListing>({
+    fetch: (key) => listDirectory(key === BROWSE_HOME_KEY ? undefined : key),
+    describeError: (error) => describeApiError(error, "Couldn’t open this folder."),
+  });
+
+const memoPerLister = <V>(make: (listDirectory: ListDirectory) => ResourceCache<V>) => {
+  const caches = new Map<ListDirectory, ResourceCache<V>>();
+
+  return (listDirectory: ListDirectory): ResourceCache<V> => {
+    const known = caches.get(listDirectory);
+    if (known !== undefined) return known;
+    const created = make(listDirectory);
+    caches.set(listDirectory, created);
+
+    return created;
+  };
+};
+
+/** Listings survive remounts: one cache per workspace `listDirectory`, which is stable per app. */
+export const folderListingCache = memoPerLister(createListingCache);
+
+/** Directory listings behind the add-project browser, keyed by path or `HOME_KEY`. */
+export const browseListingCache = memoPerLister(createBrowseCache);
+
+const warmCache = <V>(cache: ResourceCache<V>, key: string) => {
+  if (resourceValue(cache.get(key)) === undefined) cache.refresh(key);
+};
+
+let boundLister: ListDirectory | null = null;
+
+export const warmFolderListing = (listDirectory: ListDirectory, dir: string) => {
+  boundLister = listDirectory;
+  warmCache(folderListingCache(listDirectory), dir);
+};
+
+/** Warms with the lister last seen by a warm call or a mounted listing hook, for tree-free callers. */
+export const warmBoundFolderListing = (dir: string) => {
+  if (boundLister !== null) warmFolderListing(boundLister, dir);
+};
+
+export const clearFolderListings = (listDirectory: ListDirectory) => {
+  const cache = folderListingCache(listDirectory);
+  for (const dir of cache.entries().keys()) cache.evict(dir);
+};
+
+export const warmHomeListing = (listDirectory: ListDirectory) =>
+  warmCache(browseListingCache(listDirectory), BROWSE_HOME_KEY);
 
 const toListing = (state: Resource<ReadonlyArray<DirectoryEntry>>): FolderListing => {
   const entries = resourceValue(state);
@@ -66,20 +121,24 @@ const toListing = (state: Resource<ReadonlyArray<DirectoryEntry>>): FolderListin
 };
 
 /**
- * Folder listings for file search, cached for the composer's lifetime: reopening the menu shows a
- * folder listed before at once and refreshes it in the background.
+ * Folder listings for file search, cached across mounts: reopening the menu shows a folder listed
+ * before at once and refreshes it in the background.
  */
 export function useFolderListings(
   enabled: boolean,
   wantedDir: (listings: FolderListings) => string | null,
 ): FolderListings {
   const { listDirectory } = useWorkspaceActions();
-  const [cache] = useState(() => createListingCache(listDirectory));
+  const cache = folderListingCache(listDirectory);
   const snapshot = useResourceEntries(cache);
   const listings: FolderListings = Object.fromEntries(
     [...snapshot].map(([dir, state]) => [dir, toListing(state)]),
   );
   const wanted = enabled ? wantedDir(listings) : null;
+
+  useEffect(() => {
+    boundLister = listDirectory;
+  }, [listDirectory]);
 
   useEffect(() => {
     if (wanted !== null) cache.refresh(wanted);

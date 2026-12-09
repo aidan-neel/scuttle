@@ -18,6 +18,7 @@ import { ProviderAuthError } from "./providerAuthError.ts";
 import { getAuthCapabilities, getAuthRuntimeSpec } from "./providerAuthCatalog.ts";
 import { getCredential, removeCredential } from "./providerKeyStore.ts";
 import { spawnLoginProcess } from "./providerLoginProcess.ts";
+import { hydrateShellPath } from "./shellPath.ts";
 import {
   isFinishedState,
   type LiveLogin,
@@ -141,6 +142,7 @@ export const makeLoginSupervisor = (deps: LoginSupervisorDeps) => {
   const statusCheckPasses = async (config: ProviderConfig): Promise<boolean | null> => {
     const check = getAuthRuntimeSpec(config.kind).statusCheck;
     if (check === null) return null;
+    await hydrateShellPath();
     const executable = resolveExecutable(
       config.binaryPath,
       getBuiltInProviderSpec(config.kind).defaultBinary,
@@ -216,6 +218,7 @@ export const makeLoginSupervisor = (deps: LoginSupervisorDeps) => {
         };
         lives.set(config.id, live);
 
+        yield* Effect.promise(() => hydrateShellPath());
         launch(live, config);
         if (live.process === null) return toLoginSession(live);
 

@@ -11,6 +11,7 @@ import { DevServersPopover } from "@/components/devServers/DevServersPopover.tsx
 import { useThreadWorkers } from "@/components/agents/agentWorkers.ts";
 import { useCanPromoteThread } from "@/components/agents/useCanPromoteThread.ts";
 import { EnvironmentBadge } from "@/components/environment/EnvironmentBadge.tsx";
+import { warmLinkedEnvironments } from "@/components/environment/linkedEnvironments.ts";
 import {
   LazyMoveEnvironmentDialog,
   LazyPromoteThreadDialog,
@@ -55,7 +56,13 @@ export function ThreadHeaderMenu({ thread }: { readonly thread: Thread }) {
               <span className="pl-4 text-fg-muted tabular-nums">{workerCount}</span>
             </Menu.Item>
           )}
-          <Menu.Item disabled={busy} onClick={() => setMoveOpen(true)} className={MENU_ITEM_CLASS}>
+          <Menu.Item
+            disabled={busy}
+            onClick={() => setMoveOpen(true)}
+            onPointerEnter={warmLinkedEnvironments}
+            onFocus={warmLinkedEnvironments}
+            className={MENU_ITEM_CLASS}
+          >
             <Icon icon={ArrowLeftRightIcon} className="text-fg-muted" />
             <span className="flex-1">Move to environment…</span>
             {busy && <span className="pl-4 text-fg-muted">Running</span>}

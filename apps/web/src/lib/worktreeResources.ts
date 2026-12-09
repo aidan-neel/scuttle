@@ -30,6 +30,26 @@ export const prefetchWorktreeData = (projectId: string | null, threadId: string 
   worktreeSettingsCache.refresh(SETTINGS_KEY);
 };
 
+const WARM_INTERVAL_MS = 5_000;
+const lastWarmed = new Map<string, number>();
+
+/** Runs `warm` unless the same key was warmed recently, so repeated hovers don't refetch. */
+export const warmOnce = (key: string, warm: () => void, now: number = Date.now()): boolean => {
+  const last = lastWarmed.get(key);
+  if (last !== undefined && now - last < WARM_INTERVAL_MS) return false;
+  lastWarmed.set(key, now);
+  warm();
+
+  return true;
+};
+
+/** Warms the checkout and location menus from a trigger hover, press, or focus. */
+export const warmWorktreeData = (projectId: string | null, threadId: string | null) => {
+  warmOnce(`worktrees:${projectId ?? ""}:${threadId ?? ""}`, () =>
+    prefetchWorktreeData(projectId, threadId),
+  );
+};
+
 /** A cached resource as the pickers' `Loadable`: cached data wins over a later error. */
 export const toLoadable = <V>(state: Resource<V>): Loadable<V> => {
   switch (state.kind) {

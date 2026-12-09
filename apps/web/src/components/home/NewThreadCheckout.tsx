@@ -68,6 +68,9 @@ export function useNewThreadCheckout(project: Project | null) {
     choose: (next: CheckoutChoice) => setChosen({ projectId, choice: next }),
     worktrees: options,
     loadingWorktrees: gitRepo && loaded === undefined && listed.kind !== "failed",
+    refreshWorktrees: () => {
+      if (projectId !== null) projectWorktreesCache.refresh(projectId);
+    },
     reloadWorktrees: () => {
       if (projectId === null) return;
       projectWorktreesCache.invalidate(projectId);

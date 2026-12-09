@@ -16,7 +16,7 @@ import {
 } from "@mynaui/icons-react";
 import type { DesignArtboard, DesignFile, DesignPage, DesignToken } from "@scuttle/contracts";
 import type { DesignFileId, DesignPageId } from "@scuttle/shared/ids";
-import { useState } from "react";
+import { type SyntheticEvent, useState } from "react";
 import { Button, buttonClass } from "@/components/ui/Button.tsx";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog.tsx";
 import { Icon, type UiIcon } from "@/components/ui/Icon.tsx";
@@ -32,6 +32,7 @@ import { Tooltip } from "@/components/ui/Tooltip.tsx";
 import { cn } from "@/lib/utils.ts";
 import { copyArtboardHtml, copyArtboardJsx, downloadArtboardPng } from "./designActions.ts";
 import type { DesignViewMode } from "./designCanvasModel.ts";
+import { warmDesignFile } from "./useThreadDesign.ts";
 
 interface DesignToolbarProps {
   readonly files: ReadonlyArray<DesignFile>;
@@ -66,6 +67,14 @@ export function DesignToolbar(props: DesignToolbarProps) {
   const { files, activeFile, pages, activePage, viewMode, stepper } = props;
   const [confirmDelete, setConfirmDelete] = useState(false);
 
+  const warmFileAt = (event: SyntheticEvent<HTMLElement>) => {
+    if (!(event.target instanceof Element)) return;
+    const item = event.target.closest('[role="menuitemradio"]');
+    const items = [...event.currentTarget.querySelectorAll('[role="menuitemradio"]')];
+    const file = item === null ? undefined : files[items.indexOf(item)];
+    if (file !== undefined) warmDesignFile(file.id);
+  };
+
   return (
     <div className="flex h-10 shrink-0 items-center gap-1 border-b border-line px-2">
       <Menu.Root>
@@ -76,6 +85,8 @@ export function DesignToolbar(props: DesignToolbarProps) {
         <MenuPopup label="Design files" className="max-w-72">
           <Menu.RadioGroup
             value={activeFile.id}
+            onPointerOver={warmFileAt}
+            onFocus={warmFileAt}
             onValueChange={(value) => {
               const next = files.find((f) => f.id === value);
               if (next) props.onSelectFile(next.id);

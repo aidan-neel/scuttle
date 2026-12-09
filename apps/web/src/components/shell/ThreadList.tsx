@@ -7,6 +7,7 @@ import { Skeleton } from "skullet/react";
 import { countWorkersByParent } from "@/components/agents/agentWorkers.ts";
 import { COMPOSER_ID } from "@/components/shell/composerIds.ts";
 import { LazyMount } from "@/components/ui/LazyMount.tsx";
+import { preloadWhenIdle } from "@/components/ui/preloadableLazy.ts";
 import { SidebarThreadListSkeleton } from "@/components/ui/SkeletonSamples.tsx";
 import { compareIsoAsc, compareIsoDesc } from "@/lib/collections.ts";
 import { focusEditorElement, focusIsLost } from "@/lib/editorReturnFocus.ts";
@@ -121,6 +122,12 @@ export function ThreadList({
   useEffect(() => {
     void loadDelegationLinks();
   }, [syncEpoch, loadDelegationLinks]);
+
+  useEffect(
+    () =>
+      preloadWhenIdle(LazyThreadWorkersModal, LazyMoveEnvironmentDialog, LazyPromoteThreadDialog),
+    [],
+  );
 
   useEffect(() => {
     observeThreads(threads, activeThreadId);

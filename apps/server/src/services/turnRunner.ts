@@ -12,6 +12,7 @@ import type { ThreadId, TurnId } from "@scuttle/shared/ids";
 import { omitUndefined } from "@scuttle/shared/object";
 import { ABORTED_RUN_WAIT_MS } from "../providers/processTermination.ts";
 import { getHarnessAdapter } from "../providers/registry.ts";
+import { hydrateShellPath } from "../providers/shellPath.ts";
 import type { ApprovalDecision, HarnessTurnInput, HarnessTurnResult } from "../providers/types.ts";
 import type { IngestAssistantImages } from "./assistantImageIngest.ts";
 import { queueCheckpointWork, waitForCheckpointWork } from "./checkpointQueue.ts";
@@ -310,6 +311,8 @@ export const launchTurnExecution = (
         thread,
       });
     }
+    if (controller.signal.aborted) return { interrupted: true };
+    await hydrateShellPath();
     if (controller.signal.aborted) return { interrupted: true };
     const latest = readThreadById(db, thread.id);
     return adapter.runTurn({

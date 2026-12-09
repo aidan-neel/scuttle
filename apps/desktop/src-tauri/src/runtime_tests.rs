@@ -122,3 +122,112 @@ async fn settles_the_local_backend_before_wsl_lists_its_distros() {
     assert_eq!(state.available_distros.len(), 1);
     assert_eq!(state.preferred_wsl_distro.as_deref(), Some("Ubuntu"));
 }
+
+struct Recording {
+    targets: Arc<Mutex<Vec<Target>>>,
+    answer: Arc<Notify>,
+}
+
+impl Launcher for Recording {
+    fn start(&self, target: Target) -> BoxFuture<Result<ServerHandle, String>> {
+        self.targets
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push(target.clone());
+        Failing.start(target)
+    }
+
+    fn list_distros(&self) -> BoxFuture<Vec<WslDistro>> {
+        let answer = Arc::clone(&self.answer);
+        Box::pin(async move {
+            answer.notified().await;
+            Vec::new()
+        })
+    }
+}
+
+fn recording_runtime(
+    inputs: ModeInputs,
+) -> (Arc<RuntimeController>, Arc<Mutex<Vec<Target>>>, Arc<Notify>) {
+    let targets = Arc::new(Mutex::new(Vec::new()));
+    let answer = Arc::new(Notify::new());
+    let launcher = Recording {
+        targets: Arc::clone(&targets),
+        answer: Arc::clone(&answer),
+    };
+    let sink: Sink = Arc::new(|_| {});
+    let runtime = RuntimeController::new(
+        Box::new(launcher),
+        sink,
+        std::env::temp_dir(),
+        inputs,
+        crate::test_support::http_client(),
+    );
+
+    (runtime, targets, answer)
+}
+
+fn saved_wsl(distro: Option<&str>) -> ModeInputs {
+    ModeInputs {
+        is_windows: true,
+        saved: Some(Preference {
+            mode: BackendMode::Wsl,
+            wsl_distro: distro.map(str::to_owned),
+        }),
+        ..ModeInputs::default()
+    }
+}
+
+#[tokio::test]
+async fn launches_a_saved_wsl_distro_without_waiting_for_the_distro_listing() {
+    let (runtime, targets, _answer) = recording_runtime(saved_wsl(Some("Debian")));
+
+    let started = tokio::time::timeout(Duration::from_secs(1), runtime.start(false)).await;
+    runtime.stop().await;
+
+    assert!(started.is_ok(), "start waited for wsl.exe -l -v");
+    let launched = targets.lock().unwrap_or_else(PoisonError::into_inner);
+    assert_eq!(launched.first(), Some(&Target::Wsl("Debian".into())));
+}
+
+#[tokio::test]
+async fn falls_back_to_local_with_the_error_when_the_saved_distro_cannot_start() {
+    let (runtime, targets, _answer) = recording_runtime(saved_wsl(Some("Removed")));
+
+    let started = tokio::time::timeout(Duration::from_secs(1), runtime.start(false)).await;
+    let state = runtime.state();
+    runtime.stop().await;
+
+    assert!(started.is_ok(), "start waited for wsl.exe -l -v");
+    let launched = targets
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .clone();
+    assert_eq!(
+        launched[..2],
+        [Target::Wsl("Removed".into()), Target::Local]
+    );
+    assert_eq!(state.active_mode, BackendMode::Local);
+    assert_eq!(
+        state.error.as_deref(),
+        Some("Wsl(\"Removed\") failed to start.")
+    );
+}
+
+#[tokio::test]
+async fn waits_for_the_distro_listing_when_wsl_has_no_saved_distro() {
+    let (runtime, targets, answer) = recording_runtime(saved_wsl(None));
+
+    let blocked = tokio::time::timeout(Duration::from_millis(100), runtime.start(false)).await;
+    let before = targets.lock().unwrap_or_else(PoisonError::into_inner).len();
+    answer.notify_one();
+    let resumed = tokio::time::timeout(Duration::from_secs(1), runtime.start(false)).await;
+    runtime.stop().await;
+
+    assert!(
+        blocked.is_err(),
+        "start did not wait for the distro listing"
+    );
+    assert_eq!(before, 0);
+    assert!(resumed.is_ok());
+}

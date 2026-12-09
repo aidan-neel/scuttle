@@ -58,7 +58,7 @@ let client: ClientModule;
 let listingsModule: ListingsModule;
 let root: Root | null = null;
 
-const listDirectory = (path: string) => {
+const listDirectory = (path = "") => {
   requested.push(path);
   return new Promise<DirectoryListing>((resolve, reject) => {
     pending.push({
@@ -89,6 +89,7 @@ beforeAll(async () => {
 afterEach(async () => {
   await act(async () => root?.unmount());
   root = null;
+  listingsModule.clearFolderListings(listDirectory);
   pending = [];
   requested = [];
   embeds = [];

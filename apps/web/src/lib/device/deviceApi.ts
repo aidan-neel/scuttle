@@ -14,6 +14,7 @@ import {
 } from "@scuttle/contracts";
 import * as Schema from "effect/Schema";
 import { resolveDesktopServerUrl } from "@/lib/desktopBridge.ts";
+import { memoizeUntilRejected } from "@/lib/memoizeUntilRejected.ts";
 
 export class DeviceApiError extends Error {
   constructor(
@@ -31,13 +32,10 @@ const decodeSession = Schema.decodeUnknownSync(DeviceSession);
 const decodeDetail = Schema.decodeUnknownSync(DeviceDetail);
 const decodeSshTest = Schema.decodeUnknownSync(SshDeviceHostTestResult);
 
-let serverBase: Promise<string> | null = null;
-
 /** The server origin inside the desktop app; "" in a browser, where requests stay same-origin. */
-export const deviceServerBase = (): Promise<string> => {
-  serverBase ??= resolveDesktopServerUrl().then((url) => (url ?? "").replace(/\/+$/, ""));
-  return serverBase;
-};
+export const deviceServerBase = memoizeUntilRejected(() =>
+  resolveDesktopServerUrl().then((url) => (url ?? "").replace(/\/+$/, "")),
+);
 
 const errorMessage = (payload: unknown, status: number): string => {
   if (typeof payload === "object" && payload !== null && "error" in payload) {

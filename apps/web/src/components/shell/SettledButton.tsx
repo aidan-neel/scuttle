@@ -210,19 +210,17 @@ export function SettledSection({ projectId, newThreadRef }: SettledSectionProps)
           </AnimatePresence>
         </div>
       )}
-      {deleting !== null && (
-        <LazyMount when={confirmOpen} onDismiss={() => setConfirmOpen(false)}>
-          <LazyDeleteThreadDialog
-            thread={deleting}
-            open={confirmOpen}
-            onOpenChange={setConfirmOpen}
-            onDelete={async (thread, options) => {
-              await deleteThread(thread.id, options);
-              if (pathname === `/threads/${thread.id}`) void navigate({ to: "/" });
-            }}
-          />
-        </LazyMount>
-      )}
+      <LazyMount when={confirmOpen} onDismiss={() => setConfirmOpen(false)}>
+        <LazyDeleteThreadDialog
+          thread={deleting}
+          open={confirmOpen}
+          onOpenChange={setConfirmOpen}
+          onDelete={async (thread, options) => {
+            await deleteThread(thread.id, options);
+            if (pathname === `/threads/${thread.id}`) void navigate({ to: "/" });
+          }}
+        />
+      </LazyMount>
     </>
   );
 }

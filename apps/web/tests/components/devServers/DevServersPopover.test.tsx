@@ -89,6 +89,7 @@ const TUNNEL: TunnelSnapshot = {
 let servers: ReadonlyArray<DevServerSnapshot> = [];
 let tunnels: ReadonlyArray<TunnelSnapshot> = [];
 let logReads = 0;
+let listReads = 0;
 const calls: string[] = [];
 const started: StartDevServerRequest[] = [];
 
@@ -102,7 +103,10 @@ const LOGS: DevServerLogs = {
 };
 
 const fakeApi: ScuttleDevServerApi = {
-  listDevServers: async () => servers,
+  listDevServers: async () => {
+    listReads += 1;
+    return servers;
+  },
   listTunnels: async () => tunnels,
   startDevServer: async (input) => {
     started.push(input);
@@ -156,6 +160,7 @@ afterEach(async () => {
   calls.length = 0;
   started.length = 0;
   logReads = 0;
+  listReads = 0;
 });
 
 afterAll(async () => {
@@ -340,5 +345,30 @@ describe("Dev servers popover", () => {
     ]);
     expect(popup().querySelector("form")).toBeNull();
     expect(popup().textContent).toContain("docs:5173");
+  });
+
+  test("opens on the list it just loaded instead of fetching it again", async () => {
+    servers = [WEB];
+    await open();
+
+    expect(listReads).toBe(1);
+    expect(popup().textContent).toContain("web");
+  });
+
+  test("fetches again on open once the last load is more than a few seconds old", async () => {
+    servers = [WEB];
+    const realNow = Date.now;
+    const trigger = await mount();
+    expect(listReads).toBe(1);
+
+    Date.now = () => realNow() + 4_000;
+    try {
+      await act(async () => trigger.click());
+      await settle();
+    } finally {
+      Date.now = realNow;
+    }
+
+    expect(listReads).toBe(2);
   });
 });

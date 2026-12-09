@@ -14,6 +14,11 @@ use crate::runtime_pref::{
 use crate::server::ServerHandle;
 use crate::wsl::WslDistro;
 
+#[path = "runtime_request.rs"]
+mod request;
+
+use request::Requested;
+
 pub type BoxFuture<T> = Pin<Box<dyn Future<Output = T> + Send>>;
 
 const NO_DISTRO: &str = "No WSL distribution available. Fell back to local Windows backend.";
@@ -62,28 +67,6 @@ struct Inner {
     generation: u64,
     restart_attempt: u32,
     halted: bool,
-}
-
-/// `distros` is `None` when the launch did not wait for `wsl.exe -l -v`, so the listing that
-/// [`RuntimeController::refresh_distros`] reports is left alone.
-struct Requested {
-    mode: BackendMode,
-    distro: Option<String>,
-    distros: Option<Vec<WslDistro>>,
-}
-
-impl Requested {
-    fn apply(&self, state: &mut RuntimeState) {
-        state.mode = self.mode;
-        if self.distro.is_some() || self.distros.is_some() {
-            state.preferred_wsl_distro.clone_from(&self.distro);
-        }
-        if let Some(distros) = &self.distros {
-            state.available_distros.clone_from(distros);
-            state.wsl_available = !distros.is_empty();
-        }
-        state.switching = false;
-    }
 }
 
 /// Owns the backend server: launch, local fallback, health watchdog, restarts, and switching.
@@ -235,6 +218,9 @@ impl RuntimeController {
                 distros: None,
             };
             (requested, Some(self.launcher.start(Target::Local).await))
+        } else if let Some(requested) = Requested::configured(&self.inputs) {
+            self.refresh_distros();
+            (requested, None)
         } else {
             let distros = self.list_distros().await;
             let desired = self.inputs.resolve(&distros);

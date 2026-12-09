@@ -1,6 +1,6 @@
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
 import { afterAll, afterEach, beforeAll, describe, expect, mock, test } from "bun:test";
-import type { WorktreeInfo } from "@scuttle/contracts";
+import type { GitBranchInfo, WorktreeInfo } from "@scuttle/contracts";
 import { act, useLayoutEffect } from "react";
 import type { Root } from "react-dom/client";
 import type {
@@ -68,7 +68,13 @@ afterAll(async () => {
   await GlobalRegistrator.unregister();
 });
 
-const openPopover = async (overrides: Partial<NewThreadCheckoutState> = {}) => {
+const openPopover = async (
+  overrides: Partial<NewThreadCheckoutState> = {},
+  extra: {
+    readonly branches?: ReadonlyArray<GitBranchInfo>;
+    readonly onWarmBranches?: () => void;
+  } = {},
+) => {
   const chosen: CheckoutChoice[] = [];
   const bases: string[] = [];
   const checkout = checkoutState({
@@ -83,11 +89,12 @@ const openPopover = async (overrides: Partial<NewThreadCheckoutState> = {}) => {
     root?.render(
       <picker.NewThreadCheckoutPicker
         checkout={checkout}
-        branches={BRANCHES}
+        branches={extra.branches ?? BRANCHES}
         branch="main"
         onBranchChange={(base) => bases.push(base)}
         projectId="project-1"
         projectPath="/code/repo"
+        {...(extra.onWarmBranches === undefined ? {} : { onWarmBranches: extra.onWarmBranches })}
       />,
     ),
   );
@@ -193,5 +200,59 @@ describe("new-thread checkout picker", () => {
       startFromOrigin: false,
     });
     expect(bases.at(-1)).toBe("main");
+  });
+});
+
+describe("checkout picker speed", () => {
+  test("opening refreshes worktrees in place instead of invalidating the cached list", async () => {
+    const calls: string[] = [];
+    await openPopover({
+      refreshWorktrees: () => calls.push("refresh"),
+      reloadWorktrees: () => calls.push("reload"),
+    });
+
+    expect(calls).toEqual(["refresh"]);
+  });
+
+  test("hovering the chip warms branches before the click", async () => {
+    let warmed = 0;
+    const container = document.createElement("div");
+    document.body.append(container);
+    root = client.createRoot(container);
+    await act(async () =>
+      root?.render(
+        <picker.NewThreadCheckoutPicker
+          checkout={checkoutState({ worktrees: LINKED })}
+          branches={BRANCHES}
+          branch="main"
+          onBranchChange={() => undefined}
+          projectId="project-1"
+          projectPath="/code/repo"
+          onWarmBranches={() => {
+            warmed += 1;
+          }}
+        />,
+      ),
+    );
+    const trigger = document.querySelector<HTMLElement>('[aria-label^="Checkout:"]');
+    await act(async () =>
+      trigger?.dispatchEvent(new PointerEvent("pointerover", { bubbles: true })),
+    );
+    await act(async () => trigger?.dispatchEvent(new FocusEvent("focusin", { bubbles: true })));
+
+    expect(warmed).toBeGreaterThan(0);
+  });
+
+  test("caps a long branch list and says how many more are hidden", async () => {
+    const many = Array.from({ length: 130 }, (_, index): GitBranchInfo => ({
+      name: `topic/${index}`,
+      isCurrent: false,
+      isDefault: false,
+      isWorktree: false,
+    }));
+    const { popup } = await openPopover({}, { branches: many });
+
+    expect(popup.querySelectorAll("button[data-row-main]").length).toBeLessThan(110);
+    expect(popup.textContent).toContain("30 more — keep typing to filter");
   });
 });

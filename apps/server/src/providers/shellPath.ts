@@ -278,4 +278,7 @@ export const hydrateEnvPath = async (
 
 let hydration: Promise<void> | undefined;
 
-export const hydrateShellPath = (): Promise<void> => (hydration ??= hydrateEnvPath(process.env));
+export const hydrateShellPath = (): Promise<void> =>
+  (hydration ??= hydrateEnvPath(process.env).catch((error) => {
+    process.stderr.write(`Scuttle could not read the login shell PATH: ${String(error)}\n`);
+  }));

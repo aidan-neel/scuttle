@@ -26,6 +26,7 @@ export interface ThreadLocationControl {
   readonly busy: boolean;
   readonly branches: ReadonlyArray<GitBranchInfo>;
   readonly onBranchChange: (branch: string) => void;
+  readonly onWarm: () => void;
   readonly onMoveToWorktree: (input: MoveToWorktreeInput) => Promise<boolean>;
   readonly onRestoreWorktree: () => Promise<boolean>;
   readonly onAttachWorktree: (worktree: WorktreeInfo) => Promise<boolean>;
@@ -130,6 +131,9 @@ export function useThreadLocationControls({
     busy,
     branches,
     onBranchChange: handleBranchChange,
+    onWarm: () => {
+      if (gitRepo) void loadBranches(thread.projectId).catch(() => {});
+    },
     onMoveToWorktree: (input) =>
       runTask(async () => {
         if (thread.runtime === "worktree") await onRuntimeUpdate("local");

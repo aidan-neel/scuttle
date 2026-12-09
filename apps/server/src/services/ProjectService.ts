@@ -109,6 +109,8 @@ export class ProjectService extends Context.Service<
     readonly listBranches: (
       id: ProjectId,
     ) => Effect.Effect<ReadonlyArray<GitBranchInfo>, ProjectServiceError>;
+    /** Drops cached branch lists after a change that adds or removes branches or worktrees. */
+    readonly invalidateBranches: Effect.Effect<void>;
     readonly touchActivity: (id: ProjectId, lastMessage: string) => Effect.Effect<void>;
     readonly listDirectory: (
       rawPath?: string,
@@ -361,6 +363,7 @@ const make = Effect.gen(function* () {
   });
 
   const IGNORED_DIRS = new Set(["node_modules", "dist", "target", ".git"]);
+  const DIRECTORY_PROBE_CONCURRENCY = 32;
 
   const listDirectory = Effect.fn("ProjectService.listDirectory")(function* (
     rawPath?: string,
@@ -371,33 +374,49 @@ const make = Effect.gen(function* () {
       rawPath && rawPath.trim().length > 0
         ? NodePath.resolve(expandHome(rawPath))
         : NodeOS.homedir();
-    if (!NodeFS.existsSync(target) || !NodeFS.statSync(target).isDirectory()) {
+    const isDirectory = yield* Effect.promise(() =>
+      NodeFS.promises.stat(target).then(
+        (stats) => stats.isDirectory(),
+        () => false,
+      ),
+    );
+    if (!isDirectory) {
       return yield* new ProjectServiceError({ detail: `Directory not found: ${target}` });
     }
 
-    const rawEntries = yield* Effect.try({
-      try: () => NodeFS.readdirSync(target, { withFileTypes: true }),
+    const rawEntries = yield* Effect.tryPromise({
+      try: () => NodeFS.promises.readdir(target, { withFileTypes: true }),
       catch: () => new ProjectServiceError({ detail: `Cannot read directory: ${target}` }),
     });
 
-    const entries: DirectoryEntry[] = [];
-    for (const dirent of rawEntries) {
-      if (dirent.name.startsWith(".")) continue;
-      if (dirent.isDirectory()) {
-        if (includeFiles && IGNORED_DIRS.has(dirent.name)) continue;
-        const fullPath = NodePath.join(target, dirent.name);
-        const isGitRepo = NodeFS.existsSync(NodePath.join(fullPath, ".git"));
-        entries.push({
-          name: dirent.name,
-          path: fullPath,
-          isGitRepo,
-          ...(includeFiles ? { kind: "directory" as const } : {}),
-        });
-      } else if (includeFiles && dirent.isFile()) {
-        const fullPath = NodePath.join(target, dirent.name);
-        entries.push({ name: dirent.name, path: fullPath, isGitRepo: false, kind: "file" });
-      }
-    }
+    const visible = rawEntries.filter((dirent) => !dirent.name.startsWith("."));
+    const entries = yield* Effect.forEach(
+      visible,
+      (dirent) =>
+        Effect.promise(async (): Promise<DirectoryEntry | null> => {
+          const fullPath = NodePath.join(target, dirent.name);
+          if (dirent.isDirectory()) {
+            if (includeFiles && IGNORED_DIRS.has(dirent.name)) return null;
+            const isGitRepo = await NodeFS.promises.access(NodePath.join(fullPath, ".git")).then(
+              () => true,
+              () => false,
+            );
+
+            return {
+              name: dirent.name,
+              path: fullPath,
+              isGitRepo,
+              ...(includeFiles ? { kind: "directory" as const } : {}),
+            };
+          }
+          if (includeFiles && dirent.isFile()) {
+            return { name: dirent.name, path: fullPath, isGitRepo: false, kind: "file" };
+          }
+
+          return null;
+        }),
+      { concurrency: DIRECTORY_PROBE_CONCURRENCY },
+    ).pipe(Effect.map((probed) => probed.filter((entry) => entry !== null)));
     entries.sort((a, b) => {
       const aFile = a.kind === "file" ? 1 : 0;
       const bFile = b.kind === "file" ? 1 : 0;
@@ -442,6 +461,7 @@ const make = Effect.gen(function* () {
     update,
     remove,
     listBranches,
+    invalidateBranches: git.invalidateBranches,
     touchActivity,
     listDirectory,
   });

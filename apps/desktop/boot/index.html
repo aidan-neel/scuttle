@@ -12,6 +12,9 @@
         --muted: #a2a19b;
         --edge: rgb(250 249 245 / 10%);
         --raise: rgb(250 249 245 / 7%);
+        --eye: #0e0e0d;
+        --rest: #c4c3bf;
+        --sheen: rgb(255 255 255 / 72%);
         --out: cubic-bezier(0.22, 1, 0.36, 1);
       }
       @media (prefers-color-scheme: light) {
@@ -21,12 +24,16 @@
           --muted: #686762;
           --edge: rgb(27 27 25 / 13%);
           --raise: #fff;
+          --eye: #fff;
+          --rest: #1b1b19;
+          --sheen: rgb(255 255 255 / 20%);
         }
       }
       html,
       body {
         height: 100%;
         margin: 0;
+        overflow: hidden;
         background: var(--bg);
         color: var(--fg);
         font:
@@ -37,79 +44,96 @@
           sans-serif;
       }
       main {
+        --mark: var(--fg);
+
+        position: fixed;
+        inset: 0;
         display: grid;
-        place-content: center;
-        justify-items: center;
-        height: 100%;
-        text-align: center;
+        place-items: center;
         cursor: default;
         user-select: none;
       }
-      svg {
-        width: 68px;
-        margin-bottom: 18px;
-        animation:
-          in 520ms cubic-bezier(0.3, 1.4, 0.5, 1) both,
-          bob 2.4s ease-in-out 520ms infinite alternate;
+      main[data-mood="loading"] {
+        --mark: var(--rest);
       }
-      g {
-        transform-box: fill-box;
-        transform-origin: center;
+      main[data-mood="error"] {
+        --mark: var(--muted);
       }
-      .fig {
-        transform-origin: bottom;
-        animation: mull 3.6s ease-in-out infinite alternate;
+      .mark {
+        position: relative;
+        width: 56px;
+        height: 56px;
+        animation: enter 420ms var(--out) both;
       }
-      .gaze {
-        animation: gaze 3.6s ease-in-out infinite alternate;
+      .body {
+        position: absolute;
+        inset: 0;
+        overflow: hidden;
+        background: var(--mark);
+        clip-path: path(
+          "M6.57 10.57Q9.79 -2.31 22.68 0.9L45.43 6.57Q58.31 9.79 55.1 22.68L49.43 45.43Q46.21 58.31 33.32 55.1L10.57 49.43Q-2.31 46.21 0.9 33.32Z"
+        );
+        transition: background-color 240ms var(--out);
+      }
+      .body::after {
+        content: "";
+        position: absolute;
+        inset: -24px;
+        background: linear-gradient(122deg, transparent 34%, var(--sheen) 50%, transparent 66%);
+        transform: translateX(-78%);
+        animation: sweep 2.6s cubic-bezier(0.4, 0, 0.6, 1) 300ms infinite;
+      }
+      main:not([data-mood="loading"]) .body::after {
+        display: none;
+      }
+      .mark svg {
+        position: relative;
+        display: block;
+        width: 100%;
+        height: 100%;
       }
       .lids {
+        transform-box: fill-box;
+        transform-origin: center;
         animation:
-          open 280ms var(--out) 160ms both,
-          blink 4.6s 1.2s infinite;
+          open 280ms var(--out) 140ms both,
+          blink 5.2s 1.4s infinite;
       }
-      [data-mood="error"] svg {
-        animation-name: in;
-      }
-      [data-mood="error"] :is(.gaze, .lids) {
+      main:not([data-mood="loading"]) .lids {
         animation: none;
       }
-      [data-mood="error"] .fig {
-        transform: rotate(5deg);
-        animation: shudder 800ms ease-in-out;
+      .note {
+        position: absolute;
+        top: calc(50% + 48px);
+        right: 0;
+        bottom: 16px;
+        left: 0;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        padding: 0 24px;
+        text-align: center;
       }
-      [data-mood="error"] .gaze {
-        transform: translate(-3px, 4px);
-      }
-      [data-mood="error"] .dots {
-        display: none;
+      main[data-mood="error"] .note {
+        animation: enter 240ms var(--out) both;
       }
       #status {
         margin: 0;
         color: var(--fg);
+        font-weight: 500;
       }
-      .dots {
-        display: flex;
-        gap: 6px;
-        animation: in 240ms var(--out) 220ms both;
-      }
-      i {
-        width: 4px;
-        height: 4px;
-        border-radius: 50%;
-        background: var(--muted);
-        opacity: 0.28;
-        animation: dot 1.2s ease-in-out infinite;
-      }
-      i + i {
-        animation-delay: 160ms;
-      }
-      i:last-child {
-        animation-delay: 320ms;
+      main[data-mood="loading"] #status {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
       }
       #error {
+        flex: 0 1 auto;
+        min-height: 0;
         max-width: 420px;
-        max-height: 30vh;
         margin-top: 6px;
         overflow: auto;
         color: var(--muted);
@@ -120,6 +144,7 @@
         user-select: text;
       }
       button {
+        flex: none;
         margin-top: 16px;
         padding: 5px 14px;
         border: 0;
@@ -143,35 +168,10 @@
       [hidden] {
         display: none;
       }
-      @keyframes in {
+      @keyframes enter {
         from {
           opacity: 0;
-          transform: translateY(8px) scale(0.92);
-        }
-      }
-      @keyframes bob {
-        to {
-          transform: translateY(-5px);
-        }
-      }
-      @keyframes mull {
-        0%,
-        25% {
-          transform: rotate(-4deg);
-        }
-        75%,
-        100% {
-          transform: rotate(4deg);
-        }
-      }
-      @keyframes gaze {
-        0%,
-        25% {
-          transform: translateX(-5px);
-        }
-        75%,
-        100% {
-          transform: translateX(5px);
+          transform: scale(0.94);
         }
       }
       @keyframes open {
@@ -180,74 +180,69 @@
         }
       }
       @keyframes blink {
-        92%,
+        94%,
         100% {
           transform: none;
         }
-        96% {
+        97% {
           transform: scaleY(0.1);
         }
       }
-      @keyframes shudder {
-        25% {
-          transform: rotate(-8deg);
+      @keyframes sweep {
+        0% {
+          transform: translateX(-78%);
         }
-        55% {
-          transform: rotate(9deg);
-        }
-      }
-      @keyframes dot {
-        30% {
-          opacity: 1;
+        70%,
+        100% {
+          transform: translateX(78%);
         }
       }
       @media (prefers-reduced-motion: reduce) {
+        main[data-mood="loading"] {
+          --mark: var(--fg);
+        }
+        .body::after {
+          display: none;
+        }
         * {
           animation: none !important;
           transition: none !important;
-        }
-        i {
-          opacity: 0.7;
         }
       }
     </style>
   </head>
   <body>
     <main class="desktop-drag" data-mood="loading">
-      <svg viewBox="0 0 120 120" aria-hidden="true">
-        <g class="fig">
-          <path
-            fill="var(--fg)"
-            d="M27.096 33.24L27.096 33.24Q32.028 13.452 51.828 18.384L86.76 27.096Q106.548 32.028 101.616 51.828L92.904 86.76Q87.972 106.548 68.172 101.616L33.24 92.904Q13.452 87.972 18.384 68.172Z"
-          />
-          <g class="gaze">
-            <g class="lids">
-              <g transform="translate(55 47)" fill="var(--bg)">
-                <rect
-                  x="-4.905"
-                  y="-3.705"
-                  width="10.821"
-                  height="22.845"
-                  rx="4.5"
-                  transform="translate(-0.15 1.74) rotate(10)"
-                />
-                <rect
-                  x="19.035"
-                  y="-4.401"
-                  width="10.821"
-                  height="22.845"
-                  rx="4.5"
-                  transform="translate(0.15 -1.74) rotate(10)"
-                />
-              </g>
+      <div class="mark" aria-hidden="true">
+        <div class="body"></div>
+        <svg viewBox="17 17 86 86">
+          <g class="lids">
+            <g transform="translate(55 47)" fill="var(--eye)">
+              <rect
+                x="-4.905"
+                y="-3.705"
+                width="10.821"
+                height="22.845"
+                rx="4.5"
+                transform="translate(-0.15 1.74) rotate(10)"
+              />
+              <rect
+                x="19.035"
+                y="-4.401"
+                width="10.821"
+                height="22.845"
+                rx="4.5"
+                transform="translate(0.15 -1.74) rotate(10)"
+              />
             </g>
           </g>
-        </g>
-      </svg>
-      <div class="dots" role="status" aria-label="Loading Scuttle"><i></i><i></i><i></i></div>
-      <p id="status" role="status" hidden></p>
-      <div id="error" hidden></div>
-      <button id="retry" type="button" hidden>Retry now</button>
+        </svg>
+      </div>
+      <div class="note">
+        <p id="status" role="status">Starting Scuttle…</p>
+        <div id="error" hidden></div>
+        <button id="retry" type="button" hidden>Retry now</button>
+      </div>
     </main>
     <script>
       const main = document.querySelector("main");
@@ -256,36 +251,46 @@
       const retry = document.getElementById("retry");
       const tauri = window.__TAURI__;
       const bridged = Boolean(tauri && tauri.core);
-      const invoke = (command) => tauri.core.invoke(command);
+      const invoke = (cmd) => tauri.core.invoke(cmd);
+      let timer = 0;
+      let leaving = false;
 
-      const show = (text, failed) => {
-        status.textContent = text;
-        status.hidden = !failed;
+      const show = (failed, msg, detail) => {
         main.dataset.mood = failed ? "error" : "loading";
-        error.hidden = retry.hidden = !failed || !bridged;
+        if (status.textContent !== msg) status.textContent = msg;
+        if (error.textContent !== detail) error.textContent = detail;
+        error.hidden = !failed || !detail;
+        retry.hidden = !failed || !bridged;
       };
 
-      retry.addEventListener("click", () => {
-        show("", false);
-        invoke("retry_backend").catch(() => undefined);
-      });
-
-      const poll = async () => {
+      const check = async () => {
         const state = await invoke("get_boot_state").catch(() => null);
+        if (leaving) return;
         if (state && state.serverUrl) {
+          leaving = true;
           location.replace(state.serverUrl);
           return;
         }
-        const failed = Boolean(state && state.error);
-        if (failed) error.textContent = state.error;
-        if (failed || main.dataset.mood === "error") {
-          show(failed ? "Scuttle’s backend did not start." : "", failed);
-        }
-        setTimeout(poll, failed ? 1000 : 100);
+        if (state && state.error) show(true, "Scuttle’s backend did not start.", state.error);
+        else show(false, "Starting Scuttle…", "");
+        clearTimeout(timer);
+        timer = setTimeout(check, main.dataset.mood === "error" ? 1000 : 250);
       };
 
-      if (bridged) poll();
-      else show("Scuttle’s desktop bridge is unavailable. Restart the app.", true);
+      retry.addEventListener("click", () => {
+        show(false, "Starting Scuttle…", "");
+        invoke("retry_backend")
+          .catch(() => undefined)
+          .then(check);
+      });
+
+      if (bridged) {
+        if (tauri.event)
+          tauri.event.listen("scuttle://runtime-state", check).catch(() => undefined);
+        check();
+      } else {
+        show(true, "Scuttle’s desktop bridge is unavailable. Restart the app.", "");
+      }
     </script>
   </body>
 </html>

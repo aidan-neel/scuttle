@@ -7,7 +7,7 @@ import { Button, buttonClass } from "@/components/ui/Button.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { Tooltip } from "@/components/ui/Tooltip.tsx";
 import { activeCount, serversForProject } from "./devServerState.ts";
-import { refreshDevServers, useDevServers } from "./devServerStore.ts";
+import { refreshDevServersIfStale, useDevServers } from "./devServerStore.ts";
 import { DevServerRow } from "./DevServerRow.tsx";
 import { OpenTunnelForm, StartDevServerForm } from "./DevServerForms.tsx";
 import { TunnelRow } from "./TunnelRow.tsx";
@@ -34,7 +34,7 @@ export function DevServersPopover({ projectId, threadId, cwd }: DevServersPopove
   return (
     <Popover.Root
       onOpenChange={(open) => {
-        if (open) void refreshDevServers();
+        if (open) refreshDevServersIfStale();
       }}
     >
       <Tooltip content="Dev servers">

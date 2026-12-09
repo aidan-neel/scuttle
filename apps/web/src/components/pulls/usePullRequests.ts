@@ -1,3 +1,4 @@
+import { describeApiError } from "@scuttle/client-runtime";
 import type { PrWatch, Project } from "@scuttle/contracts";
 import { useEffect, useState } from "react";
 import { getGitApi } from "@/components/git/gitApi.ts";
@@ -6,6 +7,20 @@ import { getPlatformApi, usePlatformEvents } from "@/lib/platformEvents.ts";
 import { loadPullRequests, type PullRequestListState } from "./pullRequestLoad.ts";
 
 let cachedList: PullRequestListState | null = null;
+let cachedWatches: ReadonlyArray<PrWatch> = [];
+
+const failedList = (error: unknown): PullRequestListState => ({
+  kind: "ready",
+  entries: [],
+  failures: [
+    {
+      projectName: "Pull requests",
+      message: describeApiError(error, "Could not load pull requests."),
+    },
+  ],
+  loaded: 0,
+  capped: [],
+});
 
 export function usePullRequestList(projects: ReadonlyArray<Project>) {
   const [state, setState] = useState<PullRequestListState>(() => cachedList ?? { kind: "loading" });
@@ -24,6 +39,11 @@ export function usePullRequestList(projects: ReadonlyArray<Project>) {
         if (!active) return;
         setState(next);
         setRefreshing(false);
+      })
+      .catch((error: unknown) => {
+        if (!active) return;
+        setState((current) => (current.kind === "loading" ? failedList(error) : current));
+        setRefreshing(false);
       });
     return () => {
       active = false;
@@ -34,14 +54,19 @@ export function usePullRequestList(projects: ReadonlyArray<Project>) {
 }
 
 export function usePrWatches(): ReadonlyArray<PrWatch> {
-  const [watches, setWatches] = useState<ReadonlyArray<PrWatch>>([]);
+  const [watches, setWatchesState] = useState(cachedWatches);
+  const setWatches = (update: (current: ReadonlyArray<PrWatch>) => ReadonlyArray<PrWatch>) => {
+    cachedWatches = update(cachedWatches);
+    setWatchesState(cachedWatches);
+  };
 
   useEffect(() => {
     let active = true;
     void getPlatformApi()
       .then((api) => api.listPrWatches())
       .then((items) => {
-        if (active) setWatches(items);
+        cachedWatches = items;
+        if (active) setWatchesState(items);
       })
       .catch(() => undefined);
     return () => {

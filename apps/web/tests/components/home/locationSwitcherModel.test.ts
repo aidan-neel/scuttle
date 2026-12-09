@@ -2,7 +2,8 @@
 import { describe, expect, test } from "bun:test";
 import type { GitBranchInfo, WorktreeInfo } from "@scuttle/contracts";
 import {
-  branchHolder,
+  branchHolders,
+  capRows,
   defaultBaseBranch,
   filterBranches,
   filterWorktrees,
@@ -74,14 +75,42 @@ describe("typed worktree branch", () => {
   });
 });
 
-describe("branch holder", () => {
+describe("branch holders", () => {
   test("names the linked worktree that has a branch checked out", () => {
-    expect(branchHolder("perf/thread-list-hill", WORKTREES)?.path).toBe("/wt/scuttle/t3-perf-hill");
+    expect(branchHolders(WORKTREES).get("perf/thread-list-hill")?.path).toBe(
+      "/wt/scuttle/t3-perf-hill",
+    );
   });
 
   test("ignores the main checkout, which the local tab is switching", () => {
-    expect(branchHolder("main", WORKTREES)).toBeNull();
-    expect(branchHolder("feat/pr-sidebar-motion", WORKTREES)).toBeNull();
+    const holders = branchHolders(WORKTREES);
+
+    expect(holders.get("main")).toBeUndefined();
+    expect(holders.get("feat/pr-sidebar-motion")).toBeUndefined();
+  });
+
+  test("keeps the first worktree when two list the same branch", () => {
+    const twin = { ...WORKTREES[1]!, path: "/wt/scuttle/twin" };
+
+    expect(branchHolders([...WORKTREES, twin]).get("perf/thread-list-hill")?.path).toBe(
+      "/wt/scuttle/t3-perf-hill",
+    );
+  });
+});
+
+describe("row cap", () => {
+  const rows = Array.from({ length: 130 }, (_, index) => index);
+
+  test("keeps every row at or under the limit", () => {
+    expect(capRows(rows.slice(0, 100))).toEqual({ rows: rows.slice(0, 100), hidden: 0 });
+  });
+
+  test("shows the first 100 rows and counts the rest", () => {
+    const capped = capRows(rows);
+
+    expect(capped.rows).toHaveLength(100);
+    expect(capped.rows.at(-1)).toBe(99);
+    expect(capped.hidden).toBe(30);
   });
 });
 

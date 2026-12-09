@@ -6,6 +6,7 @@ import { Composer, type ComposerSubmitPayload } from "@/components/home/Composer
 import type { ComposerSubmitOutcome } from "@/components/home/ComposerBottomBar.tsx";
 import { ScuttleLogo } from "@/components/ui/ScuttleLogo.tsx";
 import { NewThreadEnvironmentPill } from "@/components/home/ComposerEnvironmentPill.tsx";
+import { warmFolderListing, warmHomeListing } from "@/components/home/useFolderListings.ts";
 import { useNewThreadCheckout } from "@/components/home/NewThreadCheckout.tsx";
 import { NewThreadCheckoutPicker } from "@/components/home/NewThreadCheckoutPicker.tsx";
 import {
@@ -52,6 +53,7 @@ function HomePage() {
     setDefaultModelSelection,
     createThread,
     ensureScratchProject,
+    listDirectory,
   } = useWorkspaceActions();
 
   const ditherBackground = useDitherBackground();
@@ -66,7 +68,10 @@ function HomePage() {
   const canvasRef = useRef<HTMLElement | null>(null);
   useComposerFocusRetention(COMPOSER_ID, canvasRef);
 
-  const openAddProject = () => setAddProjectOpen(true);
+  const openAddProject = () => {
+    warmHomeListing(listDirectory);
+    setAddProjectOpen(true);
+  };
 
   const environment = newThreadEnvironment(environmentPick, projects, selectedProjectId);
   const environmentProjects = projectsOn(projects, environment);
@@ -78,6 +83,21 @@ function HomePage() {
   const activeProject = target.kind === "project" ? target.project : null;
   const checkout = useNewThreadCheckout(activeProject);
 
+  const filesRoot = target.project?.path;
+
+  useEffect(() => {
+    const warm = () => {
+      warmHomeListing(listDirectory);
+      if (filesRoot !== undefined) warmFolderListing(listDirectory, filesRoot);
+    };
+    if (typeof requestIdleCallback !== "function") {
+      const timer = setTimeout(warm, 1_500);
+      return () => clearTimeout(timer);
+    }
+    const handle = requestIdleCallback(warm, { timeout: 4_000 });
+    return () => cancelIdleCallback(handle);
+  }, [listDirectory, filesRoot]);
+
   useEffect(() => {
     if (!activeProject) return;
     if (!activeProject.isGitRepo) {
@@ -85,7 +105,7 @@ function HomePage() {
       return;
     }
     let cancelled = false;
-    void loadBranches(activeProject.id, { force: true })
+    void loadBranches(activeProject.id)
       .then((list) => {
         if (cancelled) return;
         const preferred =
@@ -227,11 +247,12 @@ function HomePage() {
                         onBranchChange={setBranch}
                         projectId={activeProject.id}
                         projectPath={activeProject.path}
+                        onWarmBranches={() => void loadBranches(activeProject.id).catch(() => {})}
                       />
                     ),
                   }
             }
-            filesRoot={target.project?.path}
+            filesRoot={filesRoot}
           />
         </motion.div>
         <LazyMount when={addProjectOpen} onDismiss={() => setAddProjectOpen(false)}>

@@ -9,13 +9,14 @@ import {
 } from "@mynaui/icons-react";
 import { Link, useRouterState } from "@tanstack/react-router";
 import { motion, type MotionValue, useTransform } from "motion/react";
-import { lazy, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { SkeletonSuspense } from "skullet/react";
 import { SidebarAccount } from "@/components/account/SidebarAccount.tsx";
 import type { SectionId } from "@/components/settings/sections.ts";
 import { Button, buttonClass } from "@/components/ui/Button.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { LazyMount } from "@/components/ui/LazyMount.tsx";
+import { preloadableLazy, preloadWhenIdle } from "@/components/ui/preloadableLazy.ts";
 import { ScuttleLogo } from "@/components/ui/ScuttleLogo.tsx";
 import { SettingsSidebarSkeleton } from "@/components/ui/SkeletonSamples.tsx";
 import { Tooltip } from "@/components/ui/Tooltip.tsx";
@@ -36,10 +37,8 @@ import { useThreadFilter } from "./threadFilter.tsx";
 import { ThreadList } from "./ThreadList.tsx";
 import { handleDesktopDragDoubleClick } from "./WindowControls.tsx";
 
-const loadSettingsSidebarNav = () => import("@/components/settings/SettingsNav.tsx");
-
-const LazySettingsSidebarNav = lazy(() =>
-  loadSettingsSidebarNav().then((m) => ({ default: m.SettingsSidebarNav })),
+const LazySettingsSidebarNav = preloadableLazy(() =>
+  import("@/components/settings/SettingsNav.tsx").then((m) => m.SettingsSidebarNav),
 );
 
 interface SidebarProps {
@@ -81,20 +80,10 @@ export function Sidebar({
   const newThreadRef = useRef<HTMLButtonElement | null>(null);
   useWheelScrollGuard(navRef);
 
-  useEffect(() => {
-    const warm = () => {
-      void loadSettingsSidebarNav();
-    };
-    if (typeof window.requestIdleCallback === "function") {
-      const id = window.requestIdleCallback(warm, { timeout: 1500 });
-      return () => window.cancelIdleCallback(id);
-    }
-    const timer = window.setTimeout(warm, 900);
-    return () => window.clearTimeout(timer);
-  }, []);
+  useEffect(() => preloadWhenIdle(LazySettingsSidebarNav), []);
 
   const prefetchSettingsNav = () => {
-    void loadSettingsSidebarNav();
+    void LazySettingsSidebarNav.preload();
   };
 
   return (
