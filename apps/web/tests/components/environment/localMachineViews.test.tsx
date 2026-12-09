@@ -76,7 +76,7 @@ describe("EnvironmentPicker", () => {
 });
 
 describe("EnvironmentTargetList", () => {
-  test("shows the server as the local target and omits its own linked machine", async () => {
+  test("omits both the server and its own linked machine while the thread runs here", async () => {
     setLocalHealth(HEALTH);
     const host = await renderComponent(
       () => (
@@ -87,13 +87,13 @@ describe("EnvironmentTargetList", () => {
           environments={[SELF_BOX, BUILD]}
         />
       ),
-      "Aidan-PC",
+      "build-box",
     );
 
-    expect(host.querySelectorAll('[role="radio"]')).toHaveLength(2);
-    expect(host.textContent).not.toContain("Linux · arm64");
+    expect(host.querySelectorAll('[role="radio"]')).toHaveLength(1);
+    expect(host.textContent).not.toContain("Aidan-PC");
     expect(host.textContent).not.toContain("homeserver");
-    expect(host.textContent).toContain("Current");
+    expect(host.textContent).not.toContain("Current");
   });
 
   test("lets a thread bound to the server's own linked id move back to the local target", async () => {
@@ -110,7 +110,10 @@ describe("EnvironmentTargetList", () => {
       "Aidan-PC",
     );
 
-    expect(host.textContent).not.toContain("Current");
+    expect(host.querySelectorAll('[role="radio"]')).toHaveLength(2);
+    expect(host.querySelector('[role="radio"][aria-checked="true"]')?.textContent).toContain(
+      "Aidan-PC",
+    );
   });
 });
 
@@ -184,10 +187,10 @@ describe("in the desktop app on a Mac", () => {
           environments={[OWN_LINK, BUILD]}
         />
       ),
-      "This machine",
+      "build-box",
     );
 
-    expect(host.querySelectorAll('[role="radio"]')).toHaveLength(2);
+    expect(host.querySelectorAll('[role="radio"]')).toHaveLength(1);
     expect(host.textContent?.toLowerCase()).not.toContain(OWN_HOST);
     expect(host.textContent).toContain("build-box");
   });

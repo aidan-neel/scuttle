@@ -9,6 +9,7 @@ import { setLocalHealth } from "../../../src/lib/useLocalMachine.ts";
 import {
   EnvironmentTargetList,
   LOCAL_TARGET,
+  offlineLabel,
 } from "../../../src/components/environment/EnvironmentTargetList.tsx";
 
 const HEALTH: HealthStatus = {
@@ -80,7 +81,15 @@ describe("EnvironmentHandoffList", () => {
 });
 
 describe("EnvironmentTargetList", () => {
-  test("disables the machine the conversation already runs on", () => {
+  const OFFLINE = Schema.decodeUnknownSync(LinkedEnvironment)({
+    ...Schema.encodeSync(LinkedEnvironment)(WORKSTATION),
+    id: "env-air",
+    name: "macbook-pro",
+    status: "offline",
+    lastSeenAt: null,
+  });
+
+  test("leaves the machine the conversation runs on out of the destinations", () => {
     const markup = renderToStaticMarkup(
       <EnvironmentTargetList
         value={null}
@@ -90,13 +99,15 @@ describe("EnvironmentTargetList", () => {
       />,
     );
 
-    expect(markup).toContain("Current");
+    expect(markup.match(/role="radio"/g)).toHaveLength(1);
     expect(markup).toContain("workstation");
     expect(markup).toContain("Linux · x64 · ws.local");
-    expect(markup.match(/data-disabled/g)?.length ?? 0).toBeGreaterThan(0);
+    expect(markup).toContain("Online");
+    expect(markup).not.toContain("Current");
+    expect(markup).not.toContain("data-disabled");
   });
 
-  test("marks This machine as a target once the thread runs elsewhere", () => {
+  test("offers only This machine once the thread runs on the one linked machine", () => {
     const markup = renderToStaticMarkup(
       <EnvironmentTargetList
         value={LOCAL_TARGET}
@@ -106,9 +117,45 @@ describe("EnvironmentTargetList", () => {
       />,
     );
 
-    const [local = "", remote = ""] = markup.split('value="local"');
-    expect(local).toContain('aria-checked="true"');
-    expect(local).not.toContain("data-disabled");
-    expect(remote).toContain("Current");
+    expect(markup.match(/role="radio"/g)).toHaveLength(1);
+    expect(markup).toContain('aria-checked="true"');
+    expect(markup).toContain("Ready");
+    expect(markup).not.toContain("workstation");
+  });
+
+  test("labels an offline machine that was never seen as plain Offline", () => {
+    const markup = renderToStaticMarkup(
+      <EnvironmentTargetList
+        value={null}
+        onValueChange={() => undefined}
+        currentId={null}
+        environments={[OFFLINE]}
+      />,
+    );
+
+    expect(markup).toContain("macbook-pro");
+    expect(markup).toContain(">Offline<");
+  });
+
+  test("renders nothing when there is no other machine to move to", () => {
+    const markup = renderToStaticMarkup(
+      <EnvironmentTargetList
+        value={null}
+        onValueChange={() => undefined}
+        currentId={null}
+        environments={[]}
+      />,
+    );
+
+    expect(markup).toBe("");
+  });
+});
+
+describe("offlineLabel", () => {
+  test("adds how long ago the machine was last seen", () => {
+    const twoHoursAgo = new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString();
+
+    expect(offlineLabel(twoHoursAgo)).toBe("Offline · 2h ago");
+    expect(offlineLabel(null)).toBe("Offline");
   });
 });
