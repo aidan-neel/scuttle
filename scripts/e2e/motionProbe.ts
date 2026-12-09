@@ -44,6 +44,7 @@ export const MOTION_PROBE = `(() => {
   };
   const visible = (el) => {
     if (!el.isConnected) return false;
+    if (getComputedStyle(el).visibility === "hidden") return false;
     const r = el.getBoundingClientRect();
     return r.width * r.height >= MIN_AREA && r.height >= 8 && r.bottom > 0 && r.top < innerHeight;
   };

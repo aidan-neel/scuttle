@@ -1,8 +1,7 @@
 import { THREAD_TITLE_MAX_LENGTH, type Thread } from "@scuttle/contracts";
-import { type FormEvent, useRef, useState } from "react";
+import { type FormEvent, useState } from "react";
 import { Button } from "@/components/ui/Button.tsx";
 import { DialogAlert, DialogShell, DialogTitle } from "@/components/ui/DialogShell.tsx";
-import { DotSpinner } from "@/components/ui/DotSpinner.tsx";
 import type { OpenerReturnFocus } from "@/lib/openerReturnFocus.ts";
 import { nextThreadTitle } from "./ThreadTitleInput.tsx";
 
@@ -18,54 +17,46 @@ interface RenameThreadDialogProps {
   readonly returnFocus?: OpenerReturnFocus;
 }
 
+interface FailedRename {
+  readonly target: RenameThreadTarget;
+  readonly draft: string;
+}
+
 function RenameThreadForm({
   thread,
+  initialDraft,
+  failed,
   onClose,
-  onRename,
+  onSave,
 }: {
   readonly thread: RenameThreadTarget;
+  readonly initialDraft: string;
+  readonly failed: boolean;
   readonly onClose: () => void;
-  readonly onRename: (threadId: Thread["id"], title: string) => Promise<unknown> | void;
+  readonly onSave: (title: string) => void;
 }) {
-  const inputRef = useRef<HTMLInputElement>(null);
-  const [draft, setDraft] = useState(thread.title);
-  const [pending, setPending] = useState(false);
-  const [failed, setFailed] = useState(false);
+  const [draft, setDraft] = useState(initialDraft);
 
   const nextTitle = nextThreadTitle(thread.title, draft);
-  const trimmed = draft.trim();
-  const canSave = trimmed.length > 0;
+  const canSave = draft.trim().length > 0;
 
-  const submit = async (event: FormEvent<HTMLFormElement>) => {
+  const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (pending || !canSave) return;
-    if (nextTitle === null) {
-      onClose();
-      return;
-    }
-    setPending(true);
-    setFailed(false);
-    try {
-      await onRename(thread.id, nextTitle);
-      onClose();
-    } catch {
-      setFailed(true);
-    }
-    setPending(false);
+    if (!canSave) return;
+    if (nextTitle === null) onClose();
+    else onSave(nextTitle);
   };
 
   return (
-    <form onSubmit={(event) => void submit(event)}>
+    <form onSubmit={submit}>
       <div className="flex flex-col gap-3 px-5 pt-5 pb-1">
         <DialogTitle>Rename thread</DialogTitle>
         <input
-          ref={inputRef}
           type="text"
           aria-label="Thread title"
           maxLength={THREAD_TITLE_MAX_LENGTH}
           value={draft}
           autoFocus
-          disabled={pending}
           onChange={(event) => setDraft(event.target.value)}
           onFocus={(event) => event.currentTarget.select()}
           placeholder="Thread title"
@@ -76,11 +67,10 @@ function RenameThreadForm({
         <div className="min-w-0 flex-1">
           {failed && <DialogAlert message="Could not rename thread." />}
         </div>
-        <Button type="button" variant="ghost" size="dialog" disabled={pending} onClick={onClose}>
+        <Button type="button" variant="ghost" size="dialog" onClick={onClose}>
           Cancel
         </Button>
-        <Button type="submit" variant="primary" size="dialog" disabled={!canSave || pending}>
-          {pending && <DotSpinner variant="working" label="Saving" />}
+        <Button type="submit" variant="primary" size="dialog" disabled={!canSave}>
           Save
         </Button>
       </div>
@@ -88,27 +78,49 @@ function RenameThreadForm({
   );
 }
 
+/**
+ * Saving closes the dialog at once and the new title shows optimistically. If the save fails, the
+ * title rolls back and the dialog reopens with the typed title and the error.
+ */
 export function RenameThreadDialog({
   thread,
   onOpenChange,
   onRename,
   returnFocus,
 }: RenameThreadDialogProps) {
+  const [failure, setFailure] = useState<FailedRename | null>(null);
+  const target = thread ?? failure?.target ?? null;
+  const retrying = failure !== null && failure.target.id === target?.id;
+
+  const close = () => {
+    setFailure(null);
+    onOpenChange(false);
+  };
+
+  const save = (renamed: RenameThreadTarget, title: string) => {
+    close();
+    void Promise.resolve(onRename(renamed.id, title)).catch(() =>
+      setFailure({ target: renamed, draft: title }),
+    );
+  };
+
   return (
     <DialogShell
-      open={thread !== null}
-      onOpenChange={onOpenChange}
+      open={target !== null}
+      onOpenChange={(open) => (open ? onOpenChange(true) : close())}
       className="top-[22vh] w-[min(25.625rem,calc(100vw-2rem))]"
       {...(returnFocus
         ? { popupRef: returnFocus.popupRef, finalFocus: returnFocus.finalFocus }
         : {})}
     >
-      {thread !== null && (
+      {target !== null && (
         <RenameThreadForm
-          key={thread.id}
-          thread={thread}
-          onClose={() => onOpenChange(false)}
-          onRename={onRename}
+          key={`${target.id}:${retrying}`}
+          thread={target}
+          initialDraft={retrying ? failure.draft : target.title}
+          failed={retrying}
+          onClose={close}
+          onSave={(title) => save(target, title)}
         />
       )}
     </DialogShell>

@@ -60,6 +60,7 @@ import {
 import { WorkspaceHeaderProvider } from "./WorkspaceHeaderContext.tsx";
 import { type WorkspaceTabActions, WorkspaceTabBar } from "./WorkspaceTabBar.tsx";
 import { useGlobalShortcuts } from "./useGlobalShortcuts.ts";
+import { WindowsEnvironmentPrompt } from "./WindowsEnvironmentPrompt.tsx";
 
 export { agentComposerId, COMPOSER_ID } from "./composerIds.ts";
 
@@ -322,6 +323,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                 </SidebarChromeProvider>
               </WorkspaceHeaderProvider>
               <VoiceQuickSetup />
+              <WindowsEnvironmentPrompt />
             </VoiceProvider>
           </WorkspaceProvider>
         </SkulletProvider>

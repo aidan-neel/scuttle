@@ -97,26 +97,48 @@ has_fuse2() {
   return 1
 }
 
+# The AppImage carries its own hicolor icons, and extracting them needs no FUSE.
+install_linux_icons() {
+  appimage="$1"
+  data_dir="$2"
+  extract_dir=$(mktemp -d)
+  bundled="$extract_dir/squashfs-root/usr/share"
+  (cd "$extract_dir" && "$appimage" --appimage-extract 'usr/share/icons/hicolor/*' </dev/null >/dev/null 2>&1) || true
+  found=""
+  for icon in "$bundled"/icons/hicolor/*/apps/scuttle.png; do
+    [ -f "$icon" ] || continue
+    dest="$data_dir/${icon#"$bundled"/}"
+    mkdir -p "$(dirname "$dest")"
+    cp "$icon" "$dest"
+    found=yes
+  done
+  rm -rf "$extract_dir"
+  [ -n "$found" ] || say "note: could not extract the Scuttle icon, so your app launcher may show a generic one"
+}
+
 # The in-app updater replaces the AppImage in place, so it lives in a folder the user owns.
 # ~/.local/bin/scuttle stays free for the scuttle CLI.
 install_linux_asset() {
   url="$1"
   app_dir="$HOME/.local/share/scuttle/desktop"
   app="$app_dir/scuttle.AppImage"
-  entry_dir="${XDG_DATA_HOME:-$HOME/.local/share}/applications"
+  data_dir="${XDG_DATA_HOME:-$HOME/.local/share}"
+  entry_dir="$data_dir/applications"
   mkdir -p "$app_dir" "$entry_dir"
   say "downloading $(basename "$url")"
   curl -fL --progress-bar -o "$app.download" "$url"
   chmod +x "$app.download"
   mv "$app.download" "$app"
+  install_linux_icons "$app" "$data_dir"
   cat >"$entry_dir/dev.scuttle.app.desktop" <<ENTRY
 [Desktop Entry]
 Type=Application
 Name=Scuttle
 Exec="$app"
+Icon=scuttle
 Terminal=false
 Categories=Development;
-StartupWMClass=Scuttle
+StartupWMClass=scuttle
 ENTRY
   say "installed $app and added Scuttle to your app launcher"
   has_fuse2 || say "note: libfuse.so.2 was not found, and the AppImage may not start without it. On Ubuntu 24.04+ run: sudo apt install libfuse2 (or install the .deb from ${REPO_URL}/releases/latest)"

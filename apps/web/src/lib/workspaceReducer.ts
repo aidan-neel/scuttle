@@ -83,6 +83,7 @@ export type Action =
   | { readonly kind: "wsReconnected" }
   | { readonly kind: "selectProject"; readonly projectId: ProjectId | null }
   | { readonly kind: "setActiveThread"; readonly threadId: string | null }
+  | { readonly kind: "threadHidden"; readonly threadId: string }
   | { readonly kind: "setModelSelection"; readonly selection: ModelSelection }
   | { readonly kind: "reconcileModelSelection" }
   | {
@@ -413,6 +414,8 @@ export const reduceWorkspaceState = (state: WorkspaceState, action: Action): Wor
       return state.activeThreadId === action.threadId
         ? state
         : { ...state, activeThreadId: action.threadId };
+    case "threadHidden":
+      return { ...state, threads: state.threads.filter((thread) => thread.id !== action.threadId) };
     case "setModelSelection":
       writeStoredSelection(action.selection);
       return { ...state, defaultModelSelection: action.selection };

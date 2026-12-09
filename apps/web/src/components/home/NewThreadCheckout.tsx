@@ -1,6 +1,8 @@
+import { resourceValue } from "@scuttle/client-runtime";
 import type { CreateThreadInput, Project, WorktreeInfo } from "@scuttle/contracts";
-import { useEffect, useState } from "react";
-import { getPlatformApi } from "@/lib/platformEvents.ts";
+import { useState } from "react";
+import { useResource } from "@/lib/resourceCache.ts";
+import { projectWorktreesCache } from "@/lib/worktreeResources.ts";
 import { linkedWorktrees } from "./locationSwitcherModel.ts";
 
 export type CheckoutChoice =
@@ -48,35 +50,14 @@ export function useNewThreadCheckout(project: Project | null) {
     readonly projectId: string | null;
     readonly choice: CheckoutChoice;
   } | null>(null);
-  const [worktrees, setWorktrees] = useState<{
-    readonly projectId: string;
-    readonly list: ReadonlyArray<WorktreeInfo>;
-  } | null>(null);
-  const [reloads, setReloads] = useState(0);
   const choice =
     chosen !== null && chosen.projectId === projectId
       ? chosen.choice
       : defaultCheckoutChoice(project);
+  const listed = useResource(projectWorktreesCache, gitRepo ? projectId : null);
+  const loaded = resourceValue(listed);
+  const options = loaded === undefined ? [] : linkedWorktrees(loaded);
 
-  useEffect(() => {
-    if (!gitRepo || projectId === null) return;
-    let active = true;
-    void getPlatformApi()
-      .then((api) => api.listProjectWorktrees(projectId))
-      .then(
-        (list) => {
-          if (active) setWorktrees({ projectId, list: linkedWorktrees(list) });
-        },
-        () => {
-          if (active) setWorktrees({ projectId, list: [] });
-        },
-      );
-    return () => {
-      active = false;
-    };
-  }, [gitRepo, projectId, reloads]);
-
-  const options = worktrees !== null && worktrees.projectId === projectId ? worktrees.list : [];
   const worktree =
     choice.kind === "existing-worktree"
       ? (options.find((entry) => entry.path === choice.path) ?? null)
@@ -86,8 +67,12 @@ export function useNewThreadCheckout(project: Project | null) {
     choice,
     choose: (next: CheckoutChoice) => setChosen({ projectId, choice: next }),
     worktrees: options,
-    loadingWorktrees: gitRepo && (worktrees === null || worktrees.projectId !== projectId),
-    reloadWorktrees: () => setReloads((count) => count + 1),
+    loadingWorktrees: gitRepo && loaded === undefined && listed.kind !== "failed",
+    reloadWorktrees: () => {
+      if (projectId === null) return;
+      projectWorktreesCache.invalidate(projectId);
+      projectWorktreesCache.refresh(projectId);
+    },
     worktree,
     fields: (branch: string) => checkoutCreateFields(choice, branch, worktree),
   };

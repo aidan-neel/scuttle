@@ -16,6 +16,7 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as ServerConfig from "../config.ts";
 import * as Sqlite from "../persistence/Sqlite.ts";
+import { checkpointWorkSettled } from "./checkpointQueue.ts";
 import * as ProjectService from "./ProjectService.ts";
 import {
   addWorktree,
@@ -29,6 +30,7 @@ import {
   listChangedFiles,
   listLocalChanges,
   listWorktrees,
+  makeDirtyStatusCache,
   readHeadSha,
   refExists,
   removeWorktree,
@@ -44,6 +46,13 @@ import {
   listLocalBranches,
   pickFreeName,
 } from "./worktree/worktreeNames.ts";
+import type {
+  AttachedWorktree,
+  ProvisionedWorktree,
+  ProvisionWorktreeInput,
+  RestoreTarget,
+  RestoreWorktreeInput,
+} from "./worktree/worktreeInputs.ts";
 import {
   forgetOwnedWorktree,
   isOwnedWorktree,
@@ -70,40 +79,6 @@ export class WorktreeServiceError extends Schema.TaggedError<WorktreeServiceErro
   get httpStatus(): number {
     return this.reason === "not-found" ? 404 : this.reason === "conflict" ? 409 : 400;
   }
-}
-
-interface ProvisionWorktreeInput {
-  readonly project: Project;
-  readonly baseBranch: string;
-  readonly titleHint: string;
-  readonly threadId: string;
-  readonly branch?: string | undefined;
-  readonly baseRef?: string | undefined;
-  readonly startFromOrigin?: boolean | undefined;
-  readonly carryChanges?: boolean;
-  readonly runSetupScript?: boolean;
-}
-
-interface ProvisionedWorktree {
-  readonly worktreePath: string;
-  readonly branch: string;
-  readonly startedFromOrigin: boolean;
-  readonly carriedChanges: boolean;
-  readonly setup?: WorktreeSetupResult;
-}
-
-interface RestoreWorktreeInput {
-  readonly project: Project;
-  readonly worktreePath: string;
-  readonly branch: string;
-  readonly runSetupScript: boolean;
-}
-
-type RestoreTarget = Pick<RestoreWorktreeInput, "worktreePath" | "branch">;
-
-interface AttachedWorktree {
-  readonly path: string;
-  readonly branch: string;
 }
 
 interface WorktreeServiceShape {
@@ -160,6 +135,7 @@ const make = Effect.gen(function* () {
   const { db } = yield* Sqlite.SqliteDatabase;
   const config = yield* ServerConfig.ServerConfig;
   const projects = yield* ProjectService.ProjectService;
+  const dirtyStatus = yield* makeDirtyStatusCache;
 
   const getSettings = () => Effect.sync(() => readWorktreeSettings(db, config.worktreeRoot));
 
@@ -186,10 +162,7 @@ const make = Effect.gen(function* () {
     return topLevel.stdout.trim() || project.path;
   });
 
-  const projectWorktrees = (project: Project) =>
-    requireRepoRoot(project).pipe(
-      Effect.flatMap((root) => listWorktrees(root).pipe(Effect.mapError(invalid))),
-    );
+  const registeredWorktrees = (root: string) => listWorktrees(root).pipe(Effect.mapError(invalid));
 
   const discardCreated = Effect.fn("WorktreeService.discardCreated")(function* (
     root: string,
@@ -215,6 +188,7 @@ const make = Effect.gen(function* () {
     readonly runSetupScript: boolean;
   }) {
     const { root, worktreePath, checkout } = input;
+    dirtyStatus.forget(worktreePath);
     const discard = discardCreated(root, worktreePath, checkout);
     yield* addWorktree({ repoRoot: root, path: worktreePath, checkout, onCancel: discard }).pipe(
       Effect.mapError(invalid),
@@ -224,6 +198,7 @@ const make = Effect.gen(function* () {
     // The move and the flag that records it can't be split by an interruption.
     const finish = Effect.gen(function* () {
       if (input.carryChangesLabel !== null) {
+        yield* checkpointWorkSettled({ cwd: root });
         yield* carryChangesInto({
           sourceRoot: root,
           worktreePath,
@@ -268,7 +243,7 @@ const make = Effect.gen(function* () {
   ) {
     const taken = findBranchConflict(localBranches, branch);
     if (taken === null) return;
-    const worktrees = yield* listWorktrees(root).pipe(Effect.mapError(invalid));
+    const worktrees = yield* registeredWorktrees(root);
     const holder = worktrees.find((wt) => wt.branch === taken);
     return yield* conflict(describeBranchConflict(branch, taken, holder?.path));
   });
@@ -378,7 +353,7 @@ const make = Effect.gen(function* () {
     path: string,
   ) {
     const target = canonicalPath(path);
-    const worktrees = yield* projectWorktrees(project);
+    const worktrees = yield* registeredWorktrees(yield* requireRepoRoot(project));
     const match = worktrees.find((wt) => canonicalPath(wt.path) === target);
     if (match === undefined) {
       return yield* invalid(`${path} is not a registered Git worktree of ${project.name}.`);
@@ -406,7 +381,8 @@ const make = Effect.gen(function* () {
   const listProjectWorktrees = Effect.fn("WorktreeService.listProjectWorktrees")(function* (
     projectId: ProjectId,
   ) {
-    const listed = yield* projectWorktrees(yield* requireProject(projectId));
+    const root = yield* requireRepoRoot(yield* requireProject(projectId));
+    const listed = yield* dirtyStatus.annotate(root, yield* registeredWorktrees(root));
     return listed.map((wt): WorktreeInfo => {
       const users = wt.isMain ? [] : threadsUsingWorktree(db, wt.path);
       return users.length > 0 ? { ...wt, usedBy: users.map((t) => t.title) } : wt;
@@ -420,7 +396,7 @@ const make = Effect.gen(function* () {
     const project = yield* requireProject(projectId);
     const root = yield* requireRepoRoot(project);
     const target = canonicalPath(input.path);
-    const worktrees = yield* projectWorktrees(project);
+    const worktrees = yield* registeredWorktrees(root);
     const match = worktrees.find((wt) => canonicalPath(wt.path) === target);
     if (match === undefined) {
       return yield* new WorktreeServiceError({
@@ -436,12 +412,13 @@ const make = Effect.gen(function* () {
         `Worktree is used by thread ${titles}. Delete those threads or move them to local first.`,
       );
     }
-    if (match.isDirty === true && input.force !== true) {
+    if (input.force !== true && (yield* dirtyStatus.checkNow(match))) {
       return yield* conflict(
         `Worktree ${match.path} has uncommitted changes. Commit them or pass force: true to discard.`,
       );
     }
     const owned = isOwnedWorktree(db, match.path);
+    yield* checkpointWorkSettled({ cwd: match.path });
     yield* removeWorktree(root, match.path, input.force === true).pipe(Effect.mapError(invalid));
     forgetOwnedWorktree(db, match.path);
     setupResults.delete(canonicalPath(match.path));
@@ -459,6 +436,7 @@ const make = Effect.gen(function* () {
     options: { readonly discardChanges: boolean },
   ) {
     if (!ownedByThread(worktreePath, threadId)) return;
+    yield* checkpointWorkSettled({ cwd: worktreePath });
     const keep =
       !options.discardChanges && NodeFS.existsSync(worktreePath) && (yield* isDirty(worktreePath));
     if (keep) {

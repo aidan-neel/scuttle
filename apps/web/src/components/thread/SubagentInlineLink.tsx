@@ -47,6 +47,8 @@ const STATUS_META: Record<SubagentStatus, { readonly label: string; readonly dot
 const INLINE_FACE = "mr-[0.25em] inline-block size-[1.0625em] align-[-0.18em]";
 const MAX_NESTED_ROWS = 3;
 
+const NO_DELEGATIONS: ReadonlyArray<AgentDelegation> = [];
+
 const isRunningStatus = (status: SubagentStatus) =>
   status === "thread-running" || isActiveDelegationStatus(status);
 
@@ -83,16 +85,25 @@ export function SubagentInlineLink({
   readonly glyph?: "face" | "none";
 }) {
   const navigate = useNavigate();
-  const threads = useWorkspaceSelector((s) => s.threads);
-  const agents = useWorkspaceSelector((s) => s.agents);
-  const threadDelegations = useWorkspaceSelector((s) => s.threadDelegations);
-  const agentWork = useWorkspaceSelector((s) => s.agentWork);
+  // Each selector returns a stored object, so an event about another thread leaves this link alone.
+  const thread = useWorkspaceSelector((s) => s.threads.find((t) => t.id === threadId));
+  const delegation = useWorkspaceSelector((s) =>
+    findDelegationForThread(threadId, s.threadDelegations, s.agentWork),
+  );
   const links = useWorkspaceSelector((s) => s.delegationLinks);
+  const ownAgent = useWorkspaceSelector((s) =>
+    s.agents.find((agent) => agent.primaryThreadId === threadId),
+  );
+  const nested = useWorkspaceSelector((s) => s.threadDelegations[threadId] ?? NO_DELEGATIONS);
   const loading = useWorkspaceSelector((s) => s.loading || s.delegationLinksEpoch === null);
 
-  const thread = threads.find((t) => t.id === threadId);
-  const delegation = findDelegationForThread(threadId, threadDelegations, agentWork);
   const link: DelegationLink | undefined = links.find((l) => l.childThreadId === threadId);
+  const parent = useWorkspaceSelector((s) =>
+    findParentAgent(s.agents, {
+      agentId: delegation?.agentId,
+      parentThreadId: delegation?.parentThreadId ?? link?.parentThreadId,
+    }),
+  );
   const status: SubagentStatus =
     delegation?.status ??
     link?.status ??
@@ -104,27 +115,20 @@ export function SubagentInlineLink({
   const source = delegation ?? link;
   const title = source?.title ?? thread?.title ?? "Thread";
   const key = source === undefined ? (thread?.title ?? "Thread") : crewKeyLabel(source);
-  const face = delegationFace(
-    { key: source?.key, childThreadId: threadId },
-    agents.find((agent) => agent.primaryThreadId === threadId),
-  );
-  const parent = findParentAgent(agents, {
-    agentId: delegation?.agentId,
-    parentThreadId: delegation?.parentThreadId ?? link?.parentThreadId,
-  });
+  const face = delegationFace({ key: source?.key, childThreadId: threadId }, ownAgent);
   const providerKind =
     delegation?.modelSelection.providerKind ?? thread?.modelSelection.providerKind;
   const model = delegation?.modelSelection.model ?? link?.model ?? thread?.modelSelection.model;
   const projectName = thread?.projectName ?? parent?.projectName;
-  const nested = (threadDelegations[threadId] ?? []).filter((d) => d.parentThreadId === threadId);
+  const nestedOwn = nested.filter((d) => d.parentThreadId === threadId);
   const nestedFallback = links.filter((l) => l.parentThreadId === threadId);
   const nestedRows: ReadonlyArray<{
     readonly id: string;
     readonly title: string;
     readonly model: string;
   }> =
-    nested.length > 0
-      ? nested.map((d) => ({ id: d.id, title: d.title, model: d.modelSelection.model }))
+    nestedOwn.length > 0
+      ? nestedOwn.map((d) => ({ id: d.id, title: d.title, model: d.modelSelection.model }))
       : nestedFallback.map((l) => ({ id: l.delegationId, title: l.title, model: l.model }));
   const preview = markdownToPlainText(
     delegation?.resultSummary ?? delegation?.brief ?? thread?.activeSummary ?? "",

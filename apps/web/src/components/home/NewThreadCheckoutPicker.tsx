@@ -3,9 +3,11 @@ import {
   GitBranch as GitBranchIcon,
   Monitor as MonitorIcon,
 } from "@mynaui/icons-react";
-import type { GitBranchInfo, WorktreeInfo, WorktreeSettings } from "@scuttle/contracts";
+import { resourceValue } from "@scuttle/client-runtime";
+import type { GitBranchInfo, WorktreeInfo } from "@scuttle/contracts";
 import { useState } from "react";
-import { getPlatformApi } from "@/lib/platformEvents.ts";
+import { useResource } from "@/lib/resourceCache.ts";
+import { SETTINGS_KEY, worktreeSettingsCache } from "@/lib/worktreeResources.ts";
 import { worktreeLabel } from "@/lib/worktreeLabel.ts";
 import { LocationPill } from "./LocationPill.tsx";
 import { LocationSwitcher, type SwitcherView } from "./LocationSwitcher.tsx";
@@ -208,7 +210,8 @@ export function NewThreadCheckoutPicker({
   readonly projectId?: string | null;
   readonly projectPath?: string | null;
 }) {
-  const [settings, setSettings] = useState<WorktreeSettings | null>(null);
+  const settingsState = useResource(worktreeSettingsCache, SETTINGS_KEY);
+  const settings = resourceValue(settingsState) ?? null;
   const summary = checkoutSummary(checkout, branch);
   const local = checkout.choice.kind === "local";
   const listProps = { checkout, branches, branch, onBranchChange, projectId };
@@ -229,10 +232,7 @@ export function NewThreadCheckoutPicker({
       createBlockedReason={null}
       onOpen={() => {
         checkout.reloadWorktrees();
-        if (settings !== null) return;
-        void getPlatformApi()
-          .then((api) => api.getWorktreeSettings())
-          .then(setSettings, () => undefined);
+        worktreeSettingsCache.refresh(SETTINGS_KEY);
       }}
       renderList={(view) =>
         view.tab === "local" ? (

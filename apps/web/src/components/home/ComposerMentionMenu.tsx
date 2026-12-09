@@ -21,7 +21,6 @@ interface MentionContentOptions {
   readonly view: MentionView;
   readonly query: string;
   readonly filesRoot: string | undefined;
-  readonly enabled: boolean;
   readonly drill: (view: MentionView) => void;
   readonly embed: (embed: ComposerEmbed) => void;
 }
@@ -45,7 +44,6 @@ export function useMentionContent({
   view,
   query,
   filesRoot,
-  enabled,
   drill,
   embed,
 }: MentionContentOptions): PaletteContent {
@@ -53,15 +51,13 @@ export function useMentionContent({
   const threads = useWorkspaceSelector((s) => s.threads);
   const currentThreadId = useWorkspaceSelector((s) => s.activeThreadId);
   const rootQuery = view.kind === "root" ? query : "";
-  const listings = useFolderListings(enabled, (current) => {
+  const listings = useFolderListings(true, (current) => {
     if (view.kind === "files") return view.dir;
     const search = resolveFileSearch(filesRoot, rootQuery, current);
 
     return search.kind === "pending" ? search.dir : null;
   });
-  const fileSearch = enabled
-    ? resolveFileSearch(filesRoot, rootQuery, listings)
-    : ({ kind: "off" } as const);
+  const fileSearch = resolveFileSearch(filesRoot, rootQuery, listings);
 
   const plainThreads = threads.filter(
     (thread) => thread.id !== currentThreadId && !isAgentThread(agents, thread.id),

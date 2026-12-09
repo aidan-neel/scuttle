@@ -242,6 +242,35 @@ describe("CodeBlock keyboard scrolling", () => {
   });
 });
 
+describe("CodeBlock while streaming", () => {
+  beforeEach(() => {
+    withResizeObserver();
+    stubWidths({ scroll: 300, client: 300 });
+  });
+
+  afterEach(() => {
+    restoreWidths();
+    Object.defineProperty(globalThis, "ResizeObserver", {
+      configurable: true,
+      value: originalResizeObserver,
+    });
+  });
+
+  test("renders an open fence as one plain text node and splits it into lines once it closes", async () => {
+    const { container } = await renderBlock("ts");
+    const code = container.querySelector("pre > code");
+
+    expect(code?.childNodes.length).toBe(1);
+    expect(code?.firstChild?.nodeType).toBe(Node.TEXT_NODE);
+    expect(code?.textContent).toBe(CODE);
+
+    await act(async () => root?.render(<CodeBlock code={CODE} lang="ts" />));
+
+    expect(code?.children.length).toBe(CODE.split("\n").length);
+    expect(code?.textContent).toBe(CODE);
+  });
+});
+
 describe("CodeBlock diff rows", () => {
   beforeEach(() => {
     withResizeObserver();
@@ -261,7 +290,7 @@ describe("CodeBlock diff rows", () => {
     const container = document.createElement("div");
     document.body.append(container);
     root = client.createRoot(container);
-    await act(async () => root?.render(<CodeBlock code={diff} lang="diff" streaming />));
+    await act(async () => root?.render(<CodeBlock code={diff} lang="diff" />));
     const rows = [...(container.querySelectorAll("pre > code > span") ?? [])];
     const classes = rows.map((row) => row.className);
 

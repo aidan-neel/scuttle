@@ -1,7 +1,9 @@
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 import type { WorktreeInfo, WorktreeSetupResult } from "@scuttle/contracts";
+import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
+import * as FiberMap from "effect/FiberMap";
 import * as Semaphore from "effect/Semaphore";
 import type * as Types from "effect/Types";
 import { commandFailure, runCommand } from "../gitForge/processRunner.ts";
@@ -98,21 +100,65 @@ export const listWorktrees = Effect.fn("gitWorktree.listWorktrees")(function* (r
   const res = yield* runGit(repoRoot, ["worktree", "list", "--porcelain"]);
   if (res.exitCode !== 0)
     return yield* Effect.fail(commandFailure(res, "git worktree list failed"));
-  const parsed = parseWorktreePorcelain(res.stdout);
-  return yield* Effect.all(
-    parsed.map((entry, index) =>
-      entry.isBare || !NodeFS.existsSync(entry.path)
-        ? Effect.succeed<WorktreeInfo>({ ...entry, isMain: index === 0 })
-        : isDirty(entry.path).pipe(
-            Effect.map((dirty): WorktreeInfo => ({
-              ...entry,
-              isMain: index === 0,
-              isDirty: dirty,
-            })),
-          ),
-    ),
-    { concurrency: 4 },
-  );
+  return parseWorktreePorcelain(res.stdout).map((entry, index): WorktreeInfo => ({
+    ...entry,
+    isMain: index === 0,
+  }));
+});
+
+// Up to this many worktrees, checking all of them is fast enough to wait for.
+const LIVE_STATUS_LIMIT = 8;
+const STATUS_TTL_MS = 20_000;
+const STATUS_CONCURRENCY = 4;
+
+const hasCheckout = (entry: WorktreeInfo) => !entry.isBare && NodeFS.existsSync(entry.path);
+
+export const makeDirtyStatusCache = Effect.gen(function* () {
+  const known = new Map<string, { readonly dirty: boolean; readonly checkedAt: number }>();
+  const refreshes = yield* FiberMap.make<string>();
+
+  const probe = Effect.fn("gitWorktree.probeDirtyStatus")(function* (path: string) {
+    const dirty = yield* isDirty(path);
+    known.set(path, { dirty, checkedAt: yield* Clock.currentTimeMillis });
+    return dirty;
+  });
+
+  const probeAll = (paths: ReadonlyArray<string>) =>
+    Effect.forEach(paths, probe, { concurrency: STATUS_CONCURRENCY, discard: true });
+
+  /** Adds `isDirty` where known. Large repos answer from the cache and refresh behind the reply. */
+  const annotate = Effect.fn("gitWorktree.annotateDirtyStatus")(function* (
+    repoRoot: string,
+    entries: ReadonlyArray<WorktreeInfo>,
+  ) {
+    const paths = entries.filter(hasCheckout).map((entry) => entry.path);
+    if (entries.length <= LIVE_STATUS_LIMIT) {
+      yield* probeAll(paths);
+    } else {
+      const now = yield* Clock.currentTimeMillis;
+      const stale = paths.filter(
+        (path) => now - (known.get(path)?.checkedAt ?? -Infinity) >= STATUS_TTL_MS,
+      );
+      if (stale.length > 0) {
+        yield* FiberMap.run(refreshes, repoRoot, probeAll(stale), {
+          onlyIfMissing: true,
+          startImmediately: false,
+        });
+      }
+    }
+
+    const checkedOut = new Set(paths);
+    return entries.map((entry): WorktreeInfo => {
+      const status = checkedOut.has(entry.path) ? known.get(entry.path) : undefined;
+      return status === undefined ? entry : { ...entry, isDirty: status.dirty };
+    });
+  });
+
+  /** A live check that never reads the cache, for guards that protect uncommitted work. */
+  const checkNow = (entry: WorktreeInfo) =>
+    hasCheckout(entry) ? probe(entry.path) : Effect.succeed(false);
+
+  return { annotate, checkNow, forget: (path: string) => void known.delete(path) };
 });
 
 export const isValidBranchName = (cwd: string, name: string): Effect.Effect<boolean> =>

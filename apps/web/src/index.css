@@ -160,50 +160,47 @@
   }
 }
 
-/* One mask over the whole "Working for 42s" label, so every glyph and rolling digit shares a
-   single sweep. The resting alpha keeps the label at its muted weight between sweeps. */
+/* One opacity pulse over the whole "Working for 42s" label, so every glyph and rolling digit
+   shares it. Opacity runs on the compositor, so the label never repaints while it pulses. */
 [data-work-shimmer] {
   color: var(--color-fg-secondary);
-  -webkit-mask-image: linear-gradient(
-    100deg,
-    rgb(0 0 0 / 62%) 0%,
-    rgb(0 0 0 / 62%) 40%,
-    #000 50%,
-    rgb(0 0 0 / 62%) 60%,
-    rgb(0 0 0 / 62%) 100%
-  );
-  mask-image: linear-gradient(
-    100deg,
-    rgb(0 0 0 / 62%) 0%,
-    rgb(0 0 0 / 62%) 40%,
-    #000 50%,
-    rgb(0 0 0 / 62%) 60%,
-    rgb(0 0 0 / 62%) 100%
-  );
-  -webkit-mask-size: 300% 100%;
-  mask-size: 300% 100%;
   animation: work-shimmer 2.6s var(--ease-hover) infinite;
 }
 
 @keyframes work-shimmer {
-  0% {
-    -webkit-mask-position: 100% 0;
-    mask-position: 100% 0;
-  }
-  55%,
+  0%,
   100% {
-    -webkit-mask-position: 0% 0;
-    mask-position: 0% 0;
+    opacity: 0.62;
+  }
+  30% {
+    opacity: 1;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
   [data-work-shimmer] {
     color: inherit;
-    -webkit-mask-image: none;
-    mask-image: none;
     animation: none;
   }
+}
+
+/* Transcripts scroll every frame while a reply streams, and their padding already covers both
+   fades, so they get a static mask instead of one that follows the scroll. */
+.scroll-fade-y:not(.scrollbar-none) {
+  mask-image: linear-gradient(
+    to bottom,
+    transparent 0%,
+    #000 14px,
+    #000 calc(100% - 20px),
+    transparent 100%
+  );
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    transparent 0%,
+    #000 14px,
+    #000 calc(100% - 20px),
+    transparent 100%
+  );
 }
 
 @keyframes scroll-fade-y-mask {
@@ -239,8 +236,9 @@
   }
 }
 
+/* Sidebar lists start with almost no padding, so their top fade waits until they scroll. */
 @supports (animation-timeline: scroll()) {
-  .scroll-fade-y {
+  .scrollbar-none.scroll-fade-y {
     animation-name: scroll-fade-y-mask;
     animation-timing-function: linear;
     animation-fill-mode: both;

@@ -13,6 +13,7 @@ import {
   classifyTurnChange,
   computeAnchoredTurnMinHeight,
   computeNextPinned,
+  makeScrollMark,
   shouldRepinAfterResize,
   type TurnTrack,
   UNPIN_SUPPRESS_MS,
@@ -122,8 +123,7 @@ export function useStickToBottom(
   const pressingRef = useRef(false);
   const readerInputAtRef = useRef(Number.NEGATIVE_INFINITY);
   const pendingScrollRef = useRef(false);
-  const prevScrollTopRef = useRef(0);
-  const prevDistanceRef = useRef(0);
+  const [mark] = useState(makeScrollMark);
   const suppressPinUntilRef = useRef(0);
   const easeFromMsRef = useRef(0);
   const viewportPxRef = useRef<number | null>(null);
@@ -135,9 +135,8 @@ export function useStickToBottom(
 
   const [scroller] = useState(() =>
     makeAutoScroller((el) => {
-      prevScrollTopRef.current = el.scrollTop;
-      prevDistanceRef.current = distanceFromBottom(el);
-      setIsAtBottom(prevDistanceRef.current <= AT_BOTTOM_PX);
+      mark.record(el);
+      setIsAtBottom(mark.distance() <= AT_BOTTOM_PX);
     }),
   );
 
@@ -161,8 +160,9 @@ export function useStickToBottom(
     (box) => {
       if (box === null) return undefined;
       reserves.set(box, extraPx);
-      viewportPxRef.current ??= scrollRef.current?.clientHeight ?? 0;
-      writeReserve(box, viewportPxRef.current, extraPx);
+      const viewportPx = viewportPxRef.current ?? scrollRef.current?.clientHeight ?? 0;
+      viewportPxRef.current = viewportPx;
+      writeReserve(box, viewportPx, extraPx);
       const unmark = overflows ? markAnchorReserve(box) : undefined;
       return () => {
         reserves.delete(box);
@@ -203,8 +203,7 @@ export function useStickToBottom(
         const delta = el.scrollHeight - before.height;
         if (delta > 0) el.scrollTop = before.top + delta;
         // Without this the correction reads as the reader scrolling down, which pins them again.
-        prevScrollTopRef.current = el.scrollTop;
-        prevDistanceRef.current = distanceFromBottom(el);
+        mark.record(el);
       };
     },
     holdEnd,
@@ -257,11 +256,10 @@ export function useStickToBottom(
     suppressPinUntilRef.current = 0;
     room.clear(contentOf(scrollRef, contentRef));
     el.scrollTop = el.scrollHeight;
-    prevScrollTopRef.current = el.scrollTop;
-    prevDistanceRef.current = distanceFromBottom(el);
+    mark.record(el);
     setIsAtBottom(true);
     return scroller.cancel;
-  }, [contentRef, hasTurns, resetKey, room, scroller, scrollRef]);
+  }, [contentRef, hasTurns, mark, resetKey, room, scroller, scrollRef]);
 
   useEffect(() => {
     const el = scrollRef.current;
@@ -315,12 +313,20 @@ export function useStickToBottom(
               easing: scroller.isActive(),
             });
       if (carriedPx !== 0 || roomGrowthPx !== 0) {
-        const carriedTop = prevScrollTopRef.current + carriedPx;
+        const carriedTop = mark.top() + carriedPx;
         // Anchoring may have moved the view further down already; a carry never pulls it back up.
         if (scroller.isActive()) scroller.shift(carriedPx);
         else el.scrollTop = carriedPx >= 0 ? Math.max(el.scrollTop, carriedTop) : carriedTop;
-        prevScrollTopRef.current = el.scrollTop;
-        prevDistanceRef.current = distanceFromBottom(el);
+        mark.record(el);
+      }
+      if (
+        carriedPx === 0 &&
+        roomGrowthPx === 0 &&
+        mark.distance() <= 1 &&
+        el.scrollTop < mark.top() - 1
+      ) {
+        el.scrollTop = mark.top();
+        mark.record(el);
       }
       if (!reaching) followToBottom(el);
     };
@@ -342,7 +348,7 @@ export function useStickToBottom(
       observer.disconnect();
       settler.disconnect();
     };
-  }, [contentRef, hasTurns, resetKey, room, scroller, scrollRef]);
+  }, [contentRef, hasTurns, mark, resetKey, room, scroller, scrollRef]);
 
   useEffect(() => {
     const el = scrollRef.current;
@@ -366,8 +372,8 @@ export function useStickToBottom(
       pinnedRef.current = computeNextPinned({
         currentlyPinned: wasPinned,
         readerScrolling: reading,
-        prevScrollTop: prevScrollTopRef.current,
-        prevDistanceFromBottom: prevDistanceRef.current,
+        prevScrollTop: mark.top(),
+        prevDistanceFromBottom: mark.distance(),
         scrollTop,
         distanceFromBottom: dist,
         nowMs: performance.now(),
@@ -379,14 +385,15 @@ export function useStickToBottom(
       const leaving = reading || !pinnedRef.current;
       const restDist =
         leaving && dist > ROUNDING_PX && relaxRoom(el) ? distanceFromBottom(el) : dist;
-      const anchored = prevDistanceRef.current <= 1 && scrollTop > prevScrollTopRef.current + 1;
+      const anchored = mark.distance() <= 1 && scrollTop > mark.top() + 1;
+      const clamped = mark.distance() <= 1 && scrollTop < mark.top() - 1;
       if (pinnedRef.current && !reading && !scroller.isActive() && (restDist > 1 || anchored)) {
-        followToBottom(el);
+        if (clamped) scroller.toBottom(el, false);
+        else followToBottom(el);
         return;
       }
 
-      prevScrollTopRef.current = scrollTop;
-      prevDistanceRef.current = restDist;
+      mark.set(scrollTop, restDist);
       showAtBottom(restDist);
     };
 
@@ -427,9 +434,8 @@ export function useStickToBottom(
       if (event.buttons === 0) onPointerUp();
     };
 
-    prevScrollTopRef.current = el.scrollTop;
-    prevDistanceRef.current = distanceFromBottom(el);
-    showAtBottom(prevDistanceRef.current);
+    mark.record(el);
+    showAtBottom(mark.distance());
     el.addEventListener("scroll", onScroll, { passive: true });
     el.addEventListener("wheel", onWheel, { passive: true });
     el.addEventListener("touchstart", onTouchStart, { passive: true });
@@ -452,7 +458,7 @@ export function useStickToBottom(
       window.removeEventListener("pointermove", onPointerMove);
       window.removeEventListener("keydown", onKeyDown);
     };
-  }, [contentRef, hasTurns, resetKey, room, scroller, scrollRef]);
+  }, [contentRef, hasTurns, mark, resetKey, room, scroller, scrollRef]);
 
   const unpin = () => {
     scroller.cancel();

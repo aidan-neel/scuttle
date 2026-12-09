@@ -26,6 +26,7 @@ pub struct RuntimeState {
     pub wsl_available: bool,
     pub switching: bool,
     pub error: Option<String>,
+    pub preference_chosen: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -86,6 +87,15 @@ impl ModeInputs {
             "local" => Some(BackendMode::Local),
             "wsl" => Some(BackendMode::Wsl),
             _ => None,
+        }
+    }
+
+    /// The state before the first launch. The choice counts as made once it is saved or forced
+    /// with `SCUTTLE_RUNTIME_MODE`, so a clean first run on Windows can ask for it.
+    pub fn initial_state(&self) -> RuntimeState {
+        RuntimeState {
+            preference_chosen: self.saved.is_some() || self.env_mode().is_some(),
+            ..RuntimeState::default()
         }
     }
 
@@ -275,11 +285,36 @@ mod tests {
     }
 
     #[test]
+    fn counts_the_choice_as_made_once_saved_or_forced_by_the_environment() {
+        let saved = ModeInputs {
+            saved: Some(Preference {
+                mode: BackendMode::Local,
+                wsl_distro: None,
+            }),
+            ..windows()
+        };
+        let forced = ModeInputs {
+            env_mode: Some("wsl".into()),
+            ..windows()
+        };
+        let unknown_env = ModeInputs {
+            env_mode: Some("cloud".into()),
+            ..windows()
+        };
+
+        assert!(!windows().initial_state().preference_chosen);
+        assert!(saved.initial_state().preference_chosen);
+        assert!(forced.initial_state().preference_chosen);
+        assert!(!unknown_env.initial_state().preference_chosen);
+    }
+
+    #[test]
     fn serializes_runtime_state_in_the_contract_shape() {
         let json = serde_json::to_value(RuntimeState::default()).unwrap_or_default();
 
         assert_eq!(json["activeMode"], "local");
         assert_eq!(json["preferredWslDistro"], serde_json::Value::Null);
         assert_eq!(json["availableDistros"], serde_json::json!([]));
+        assert_eq!(json["preferenceChosen"], false);
     }
 }

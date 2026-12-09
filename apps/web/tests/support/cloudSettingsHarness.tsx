@@ -3,6 +3,7 @@ import { afterAll, afterEach, beforeAll, expect, mock } from "bun:test";
 import type { CloudStatus } from "@scuttle/contracts";
 import { act, type ReactNode, useLayoutEffect } from "react";
 import type { Root } from "react-dom/client";
+import { resetLinkedEnvironmentsCache } from "../../src/components/environment/linkedEnvironments.ts";
 import { resetRenderModeCache } from "../../src/lib/renderMode.ts";
 import "./happyDomAnimationCancel.ts";
 
@@ -106,6 +107,7 @@ export const useCloudSettingsHarness = () => {
     await act(async () => root?.unmount());
     root = null;
     requests = [];
+    resetLinkedEnvironmentsCache();
     document.body.innerHTML = "";
   });
 

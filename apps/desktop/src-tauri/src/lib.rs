@@ -41,6 +41,7 @@ pub fn run() {
             commands::close_window,
             commands::start_window_drag,
             commands::get_window_state,
+            commands::set_zoom,
             commands::get_update_state,
             commands::check_for_update,
             commands::download_update,

@@ -9,6 +9,7 @@ import type {
 } from "@scuttle/contracts";
 import type { ThreadId } from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
+import { checkpointWorkSettled } from "./checkpointQueue.ts";
 import * as Semaphore from "effect/Semaphore";
 import { readAgentByPrimaryThreadId } from "./agent/agentStore.ts";
 import type * as EventBus from "./EventBus.ts";
@@ -219,6 +220,7 @@ const resolvePendingLocation = Effect.fn("threadLocationUpdate.resolvePendingLoc
   activeRuntime: ThreadRuntime,
 ) {
   const { db, eventBus, git, worktrees } = deps;
+  yield* checkpointWorkSettled({ cwd: thread.cwd, threadId: thread.id });
   const project = yield* deps.projects
     .get(thread.projectId)
     .pipe(Effect.mapError((err) => err.message));

@@ -106,9 +106,12 @@ impl RuntimeController {
             launcher,
             sink,
             data_dir,
+            inner: Mutex::new(Inner {
+                state: inputs.initial_state(),
+                ..Inner::default()
+            }),
             inputs,
             http,
-            inner: Mutex::default(),
             switching: tokio::sync::Mutex::new(()),
             wake: Notify::new(),
             epoch: Instant::now(),
@@ -370,13 +373,6 @@ impl RuntimeController {
             mode,
             wsl_distro: requested.distro.clone(),
         };
-        if let Err(error) = write_preference(&self.data_dir, &preference) {
-            self.log(
-                Level::Error,
-                "runtime-preference-write-failed",
-                json!({ "error": error.to_string() }),
-            );
-        }
         let same_target = {
             let inner = self.lock();
             inner.active.is_some()
@@ -384,6 +380,7 @@ impl RuntimeController {
                 && (mode == BackendMode::Local || inner.state.active_wsl_distro == requested.distro)
         };
         if same_target {
+            self.persist_choice(&preference);
             return Ok(self.update(|state| {
                 requested.apply(state);
                 state.error = None;
@@ -406,11 +403,25 @@ impl RuntimeController {
             previous.stop(false).await;
         }
         let result = self.launch(requested, true, None).await;
+        if matches!(&result, Ok(s) if s.active_mode == mode && s.error.is_none()) {
+            self.persist_choice(&preference);
+        }
         if self.state().switching {
             self.update(|state| state.switching = false);
         }
 
         result
+    }
+
+    fn persist_choice(&self, preference: &Preference) {
+        self.lock().state.preference_chosen = true;
+        if let Err(error) = write_preference(&self.data_dir, preference) {
+            self.log(
+                Level::Error,
+                "runtime-preference-write-failed",
+                json!({ "error": error.to_string() }),
+            );
+        }
     }
 
     /// Stops the backend and any pending restart. [`Self::start`] brings it back.
@@ -429,71 +440,5 @@ impl RuntimeController {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    struct Failing;
-
-    impl Launcher for Failing {
-        fn start(&self, target: Target) -> BoxFuture<Result<ServerHandle, String>> {
-            Box::pin(async move { Err(format!("{target:?} failed to start.")) })
-        }
-
-        fn list_distros(&self) -> BoxFuture<Vec<WslDistro>> {
-            Box::pin(async { Vec::new() })
-        }
-    }
-
-    fn controller(
-        inputs: ModeInputs,
-        events: Arc<Mutex<Vec<RuntimeState>>>,
-    ) -> Arc<RuntimeController> {
-        let sink: Sink = Arc::new(move |event| {
-            if let RuntimeEvent::State(state) = event {
-                events
-                    .lock()
-                    .unwrap_or_else(PoisonError::into_inner)
-                    .push(state);
-            }
-        });
-
-        RuntimeController::new(
-            Box::new(Failing),
-            sink,
-            std::env::temp_dir(),
-            inputs,
-            crate::test_support::http_client(),
-        )
-    }
-
-    #[tokio::test]
-    async fn reports_the_failure_and_stays_local_when_no_server_starts() {
-        let events = Arc::new(Mutex::new(Vec::new()));
-        let runtime = controller(ModeInputs::default(), events.clone());
-        runtime.start(false).await;
-        let state = runtime.state();
-        runtime.stop().await;
-        assert_eq!(state.active_mode, BackendMode::Local);
-        assert_eq!(state.error.as_deref(), Some("Local failed to start."));
-        assert!(runtime.server_url().is_empty());
-        assert!(
-            !events
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner)
-                .is_empty()
-        );
-    }
-
-    #[tokio::test]
-    async fn refuses_wsl_off_windows_without_touching_the_backend() {
-        let events = Arc::new(Mutex::new(Vec::new()));
-        let runtime = controller(ModeInputs::default(), events);
-
-        let state = runtime.set_preference(BackendMode::Wsl, None).await;
-
-        assert_eq!(
-            state.ok().and_then(|s| s.error).as_deref(),
-            Some("WSL backend is only supported on Windows.")
-        );
-    }
-}
+#[path = "runtime_tests.rs"]
+mod tests;

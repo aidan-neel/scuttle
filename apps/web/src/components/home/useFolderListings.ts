@@ -1,5 +1,7 @@
+import { type Resource, resourceValue } from "@scuttle/client-runtime";
 import type { DirectoryEntry } from "@scuttle/contracts";
 import { useEffect, useState } from "react";
+import { createResourceCache, useResourceEntries } from "@/lib/resourceCache.ts";
 import { useWorkspaceActions } from "@/lib/workspace.tsx";
 
 export type FolderListing =
@@ -48,30 +50,40 @@ export function resolveFileSearch(
   return { kind: "ready", name, entries: listing.kind === "loaded" ? listing.entries : [] };
 }
 
+type ListDirectory = ReturnType<typeof useWorkspaceActions>["listDirectory"];
+
+const createListingCache = (listDirectory: ListDirectory) =>
+  createResourceCache<ReadonlyArray<DirectoryEntry>>({
+    fetch: async (dir) => (await listDirectory(dir, { includeFiles: true })).entries,
+    describeError: (error) => (error instanceof Error ? error.message : "Could not list files."),
+  });
+
+const toListing = (state: Resource<ReadonlyArray<DirectoryEntry>>): FolderListing => {
+  const entries = resourceValue(state);
+  if (entries !== undefined) return { kind: "loaded", entries };
+
+  return state.kind === "failed" ? { kind: "failed", message: state.error } : { kind: "loading" };
+};
+
+/**
+ * Folder listings for file search, cached for the composer's lifetime: reopening the menu shows a
+ * folder listed before at once and refreshes it in the background.
+ */
 export function useFolderListings(
   enabled: boolean,
   wantedDir: (listings: FolderListings) => string | null,
 ): FolderListings {
   const { listDirectory } = useWorkspaceActions();
-  const [listings, setListings] = useState<FolderListings>({});
-  if (!enabled && Object.keys(listings).length > 0) setListings({});
+  const [cache] = useState(() => createListingCache(listDirectory));
+  const snapshot = useResourceEntries(cache);
+  const listings: FolderListings = Object.fromEntries(
+    [...snapshot].map(([dir, state]) => [dir, toListing(state)]),
+  );
   const wanted = enabled ? wantedDir(listings) : null;
-  const fetchDir = wanted !== null && !(wanted in listings) ? wanted : null;
 
   useEffect(() => {
-    if (fetchDir === null) return;
-    const settle = (listing: FolderListing) =>
-      setListings((previous) => ({ ...previous, [fetchDir]: listing }));
-    settle({ kind: "loading" });
-    listDirectory(fetchDir, { includeFiles: true })
-      .then((result) => settle({ kind: "loaded", entries: result.entries }))
-      .catch((error: unknown) =>
-        settle({
-          kind: "failed",
-          message: error instanceof Error ? error.message : "Could not list files.",
-        }),
-      );
-  }, [fetchDir]);
+    if (wanted !== null) cache.refresh(wanted);
+  }, [cache, wanted]);
 
   return listings;
 }

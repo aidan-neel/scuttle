@@ -1,8 +1,16 @@
 import { Folder as FolderIcon, Monitor as MonitorIcon } from "@mynaui/icons-react";
-import { describeApiError } from "@scuttle/client-runtime";
-import type { ThreadWorktreeStatus, WorktreeInfo, WorktreeSettings } from "@scuttle/contracts";
-import { useEffect, useState } from "react";
-import { getPlatformApi } from "@/lib/platformEvents.ts";
+import { resourceValue } from "@scuttle/client-runtime";
+import type { ThreadWorktreeStatus } from "@scuttle/contracts";
+import { useEffect } from "react";
+import { useResource } from "@/lib/resourceCache.ts";
+import {
+  prefetchWorktreeData,
+  projectWorktreesCache,
+  SETTINGS_KEY,
+  threadStatusCache,
+  toLoadable,
+  worktreeSettingsCache,
+} from "@/lib/worktreeResources.ts";
 import { LocationPill, type PillState } from "./LocationPill.tsx";
 import { LocationSwitcher } from "./LocationSwitcher.tsx";
 import {
@@ -16,15 +24,6 @@ import {
 import { NewWorktreeForm } from "./NewWorktreeForm.tsx";
 import { ThreadLocalList, ThreadWorktreeList, worktreeMissing } from "./ThreadLocationLists.tsx";
 import type { ThreadLocationControl } from "./useThreadLocationControls.ts";
-
-const fetchStatus = (threadId: string): Promise<Loadable<ThreadWorktreeStatus>> =>
-  getPlatformApi()
-    .then((api) => api.getThreadWorktreeStatus(threadId))
-    .then(
-      (value) => ({ kind: "ready", value }) as const,
-      (error: unknown) =>
-        ({ kind: "error", message: describeApiError(error, "Status unavailable.") }) as const,
-    );
 
 const pillState = (
   control: ThreadLocationControl,
@@ -55,54 +54,22 @@ const createBlocked = (control: ThreadLocationControl): string | null => {
 export function WorktreeLocationPopover({ control }: { readonly control: ThreadLocationControl }) {
   const { thread } = control;
   const local = thread.runtime === "local";
-  const [loaded, setLoaded] = useState<{
-    readonly threadId: string;
-    readonly status: Loadable<ThreadWorktreeStatus>;
-  }>({ threadId: thread.id, status: { kind: "idle" } });
-  const [worktrees, setWorktrees] = useState<Loadable<ReadonlyArray<WorktreeInfo>>>({
-    kind: "idle",
-  });
-  const [settings, setSettings] = useState<WorktreeSettings | null>(null);
-  const status: Loadable<ThreadWorktreeStatus> =
-    loaded.threadId === thread.id ? loaded.status : { kind: "idle" };
-
   const threadId = thread.id;
   const turnState = thread.status.kind;
-  useEffect(() => {
-    let live = true;
-    void fetchStatus(threadId).then((next) => {
-      if (live) setLoaded({ threadId, status: next });
-    });
-    return () => {
-      live = false;
-    };
-  }, [threadId, thread.runtime, thread.worktreePath, thread.branch, turnState]);
+  const status = toLoadable(useResource(threadStatusCache, threadId, { enabled: false }));
+  const worktrees = toLoadable(useResource(projectWorktreesCache, thread.projectId));
+  const settingsState = useResource(worktreeSettingsCache, SETTINGS_KEY);
+  const settings = resourceValue(settingsState) ?? null;
 
   const loadStatus = () => {
-    if (status.kind !== "ready") setLoaded({ threadId, status: { kind: "loading" } });
-    void fetchStatus(threadId).then((next) => setLoaded({ threadId, status: next }));
+    threadStatusCache.invalidate(threadId);
+    threadStatusCache.refresh(threadId);
   };
 
-  const loadWorktrees = () => {
-    setWorktrees((prev) => (prev.kind === "ready" ? prev : { kind: "loading" }));
-    void getPlatformApi()
-      .then((api) => api.listProjectWorktrees(thread.projectId))
-      .then(
-        (value) => setWorktrees({ kind: "ready", value }),
-        (error: unknown) =>
-          setWorktrees({
-            kind: "error",
-            message: describeApiError(error, "Could not list worktrees."),
-          }),
-      );
-  };
+  // The status changes with the checkout and after each turn, so those refetch it as well as mounting.
+  useEffect(loadStatus, [threadId, thread.runtime, thread.worktreePath, thread.branch, turnState]);
 
-  const loadSettings = () => {
-    if (settings !== null) return;
-    void getPlatformApi()
-      .then((api) => api.getWorktreeSettings())
-      .then(setSettings, () => undefined);
-  };
+  const loadWorktrees = () => projectWorktreesCache.refresh(thread.projectId);
 
   const state = pillState(control, status);
   const implicitBase = local
@@ -135,11 +102,7 @@ export function WorktreeLocationPopover({ control }: { readonly control: ThreadL
       currentTab={local ? "local" : "worktree"}
       worktreeCount={worktrees.kind === "ready" ? linkedWorktrees(worktrees.value).length : null}
       createBlockedReason={createBlockedReason}
-      onOpen={() => {
-        loadStatus();
-        loadWorktrees();
-        loadSettings();
-      }}
+      onOpen={() => prefetchWorktreeData(thread.projectId, threadId)}
       renderList={(view) =>
         view.tab === "local" ? (
           <ThreadLocalList control={control} status={status} worktrees={worktrees} view={view} />

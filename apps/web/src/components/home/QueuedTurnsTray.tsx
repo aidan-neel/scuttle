@@ -250,13 +250,8 @@ export function useQueuedTurnsTray({
   const act = async (item: QueuedTurn, run: () => Promise<unknown>, fallback: string) => {
     setBusyId(item.id);
     onError(null);
-    try {
-      await run();
-    } catch (error) {
-      onError(describeApiError(error, fallback));
-    } finally {
-      setBusyId(null);
-    }
+    await run().catch((error: unknown) => onError(describeApiError(error, fallback)));
+    setBusyId(null);
   };
 
   const submitEdit = async (

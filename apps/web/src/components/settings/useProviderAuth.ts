@@ -1,7 +1,7 @@
 import { createScuttleProviderAuthApi, describeApiError } from "@scuttle/client-runtime";
 import type { ProviderAuthInfo } from "@scuttle/contracts";
 import { createContext, use, useEffect, useEffectEvent, useRef, useState } from "react";
-import { useWorkspace } from "@/lib/workspace.tsx";
+import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
 
 export const providerAuthApi = createScuttleProviderAuthApi();
 
@@ -30,7 +30,8 @@ export const useProviderAuthInfo = (providerId: string): ProviderAuthInfo | null
 };
 
 export function useProviderAuthList() {
-  const { providers, updateProvider } = useWorkspace();
+  const providers = useWorkspaceSelector((s) => s.providers);
+  const { updateProvider } = useWorkspaceActions();
   const [list, setList] = useState<ProviderAuthList>({ kind: "loading" });
   const latest = useRef(0);
 

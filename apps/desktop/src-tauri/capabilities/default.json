@@ -16,6 +16,7 @@
     "allow-close-window",
     "allow-start-window-drag",
     "allow-get-window-state",
+    "allow-set-zoom",
     "allow-get-update-state",
     "allow-check-for-update",
     "allow-download-update",

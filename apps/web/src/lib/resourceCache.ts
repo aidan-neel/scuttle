@@ -1,0 +1,152 @@
+import {
+  idleResource,
+  isResourceInFlight,
+  reduceResource,
+  type Resource,
+  type ResourceEvent,
+  resourceRequestStarted,
+  resourceValue,
+} from "@scuttle/client-runtime";
+import { useEffect, useSyncExternalStore } from "react";
+
+export interface ResourceCache<V> {
+  readonly get: (key: string) => Resource<V>;
+  /** Every entry, as an immutable snapshot that is replaced on each change. */
+  readonly entries: () => ReadonlyMap<string, Resource<V>>;
+  readonly subscribe: (listener: () => void) => () => void;
+  /** Starts a fetch unless one is already in flight; the cached value stays on show meanwhile. */
+  readonly refresh: (key: string) => void;
+  /** Refreshes, then resolves with the value. Rejects only when there is no value at all. */
+  readonly ensure: (key: string) => Promise<V>;
+  /** Applies a push delta to a loaded value. */
+  readonly patch: (key: string, update: (value: V) => V) => void;
+  /** Marks the value stale; a fetch in flight is followed by one more. */
+  readonly invalidate: (key: string) => void;
+  /** Drops cached data and resets the entry to idle. */
+  readonly evict: (key: string) => void;
+}
+
+interface Waiter<V> {
+  readonly resolve: (value: V) => void;
+  readonly reject: (error: Error) => void;
+}
+
+/**
+ * A keyed stale-while-revalidate store over the `Resource` machine. Entries outlive the components
+ * that read them, so a menu reopened on another thread shows its last data at once and refreshes in
+ * the background; errors never drop a cached value.
+ */
+export function createResourceCache<V>(options: {
+  readonly fetch: (key: string) => Promise<V>;
+  readonly describeError: (error: unknown) => string;
+  readonly maxEntries?: number;
+}): ResourceCache<V> {
+  const maxEntries = options.maxEntries ?? 64;
+  const entries = new Map<string, Resource<V>>();
+  const waiters = new Map<string, Waiter<V>[]>();
+  const listeners = new Set<() => void>();
+  let snapshot: ReadonlyMap<string, Resource<V>> | null = null;
+
+  const get = (key: string): Resource<V> => entries.get(key) ?? idleResource;
+
+  const trim = () => {
+    for (const [key, entry] of entries) {
+      if (entries.size <= maxEntries) return;
+      if (!isResourceInFlight(entry) && !waiters.has(key)) entries.delete(key);
+    }
+  };
+
+  const settleWaiters = (key: string, state: Resource<V>) => {
+    const pending = waiters.get(key);
+    if (pending === undefined || isResourceInFlight(state)) return;
+    waiters.delete(key);
+    const value = resourceValue(state);
+    for (const waiter of pending) {
+      if (value !== undefined) waiter.resolve(value);
+      else waiter.reject(new Error(state.kind === "failed" ? state.error : "No data."));
+    }
+  };
+
+  const dispatch = (key: string, event: ResourceEvent<V>) => {
+    const previous = get(key);
+    const next = reduceResource(previous, event);
+    if (next === previous) return;
+    entries.delete(key);
+    entries.set(key, next);
+    if (resourceRequestStarted(previous, next)) run(key, next.seq);
+    trim();
+    settleWaiters(key, next);
+    snapshot = null;
+    for (const listener of listeners) listener();
+  };
+
+  const run = (key: string, seq: number) => {
+    void new Promise<V>((resolve) => resolve(options.fetch(key))).then(
+      (value) => dispatch(key, { kind: "resolved", seq, value }),
+      (error: unknown) =>
+        dispatch(key, { kind: "rejected", seq, error: options.describeError(error) }),
+    );
+  };
+
+  const refresh = (key: string) => dispatch(key, { kind: "request" });
+
+  return {
+    get,
+    entries: () => {
+      snapshot ??= new Map(entries);
+      return snapshot;
+    },
+    subscribe: (listener) => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    refresh,
+    ensure: (key) => {
+      refresh(key);
+      return new Promise<V>((resolve, reject) => {
+        waiters.set(key, [...(waiters.get(key) ?? []), { resolve, reject }]);
+        settleWaiters(key, get(key));
+      });
+    },
+    patch: (key, update) => {
+      const value = resourceValue(get(key));
+      if (value !== undefined) dispatch(key, { kind: "patch", value: update(value) });
+    },
+    invalidate: (key) => dispatch(key, { kind: "invalidate" }),
+    evict: (key) => dispatch(key, { kind: "evict" }),
+  };
+}
+
+/**
+ * Reads one cache entry. While `enabled`, revalidates it whenever `key` changes or the component
+ * mounts, and every `refreshMs`. A null key reads nothing and fetches nothing.
+ */
+export function useResource<V>(
+  cache: ResourceCache<V>,
+  key: string | null,
+  policy: { readonly enabled?: boolean; readonly refreshMs?: number } = {},
+): Resource<V> {
+  const { enabled = true, refreshMs } = policy;
+  const read = () => (key === null ? idleResource : cache.get(key));
+  const state = useSyncExternalStore(cache.subscribe, read, read);
+
+  useEffect(() => {
+    if (key === null || !enabled) return;
+    if (state.kind === "idle") cache.refresh(key);
+  }, [cache, key, enabled, state.kind]);
+
+  useEffect(() => {
+    if (key === null || !enabled) return;
+    cache.refresh(key);
+    if (refreshMs === undefined) return;
+    const timer = setInterval(() => cache.refresh(key), refreshMs);
+    return () => clearInterval(timer);
+  }, [cache, key, enabled, refreshMs]);
+
+  return state;
+}
+
+/** Every entry of the cache, for callers that read several keys at once. */
+export function useResourceEntries<V>(cache: ResourceCache<V>): ReadonlyMap<string, Resource<V>> {
+  return useSyncExternalStore(cache.subscribe, cache.entries, cache.entries);
+}

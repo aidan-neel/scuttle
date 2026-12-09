@@ -6,6 +6,7 @@ import type {
   RuntimeMode,
   ThreadDetail,
   ThreadRuntime,
+  ThreadTurn,
 } from "@scuttle/contracts";
 import { useNavigate } from "@tanstack/react-router";
 import { AnimatePresence, motion } from "motion/react";
@@ -65,6 +66,25 @@ import { LeadIdentityContext } from "./leadIdentity.ts";
 import { useTask } from "./useTask.ts";
 import { showsWelcomeHalo } from "./welcomeHalo.ts";
 
+type PlacedTurn = Pick<ThreadTurn, "id" | "startedAt">;
+
+/**
+ * The turns as handoffs and crew rounds place against them. A reply that streams in keeps the
+ * same list, so the rows after each turn keep their props and skip the render.
+ */
+function usePlacedTurns<T extends PlacedTurn>(turns: ReadonlyArray<T>): ReadonlyArray<T> {
+  const [placed, setPlaced] = useState(turns);
+  const same =
+    placed.length === turns.length &&
+    placed.every((turn, index) => {
+      const next = turns[index];
+      return next !== undefined && turn.id === next.id && turn.startedAt === next.startedAt;
+    });
+  if (!same) setPlaced(turns);
+
+  return same ? placed : turns;
+}
+
 interface AgentConversationProps {
   readonly agent: Agent;
   readonly detail: ThreadDetail;
@@ -100,7 +120,8 @@ export function AgentConversation({ agent, detail, onViewAgent, jump }: AgentCon
   const introTask = useTask();
   const { thread } = detail;
   const turns = visibleConversationTurns(detail.turns);
-  const handoffs = placeHandoffs(detail.environmentHandoffs, turns);
+  const placedTurns = usePlacedTurns(turns);
+  const handoffs = placeHandoffs(detail.environmentHandoffs, placedTurns);
   const waiting = useWaitingOn(thread, detail.turns);
   const live = useThreadLive(thread.id);
   const online = useServerOnline();
@@ -113,7 +134,7 @@ export function AgentConversation({ agent, detail, onViewAgent, jump }: AgentCon
     online,
   });
   const crewRounds = groupCrewRounds(
-    turns,
+    placedTurns,
     (work?.delegations ?? []).filter((d) => d.parentThreadId === thread.id),
   );
   const isRunning = thread.status.kind === "running" || thread.status.kind === "needs-input";
@@ -306,7 +327,8 @@ export function AgentConversation({ agent, detail, onViewAgent, jump }: AgentCon
                   revealTurnId={revealTurnId}
                   checkpoints={detail.checkpoints}
                   visualizations={detail.visualizations}
-                  onRewind={isRunning ? undefined : rewind.requestRewind}
+                  onRewind={rewind.requestRewind}
+                  canRewind={!isRunning}
                   lastTurnFollowed={lastTurnFollowed}
                   renderAfterTurn={(turnId) => (
                     <>

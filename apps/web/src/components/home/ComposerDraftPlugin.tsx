@@ -9,7 +9,10 @@ import {
   $setComposerPlainText,
   COMPOSER_HISTORY_TAG,
   DRAFT_RESTORE_TAG,
+  isContentUpdate,
   keepFocusTags,
+  readEditorContent,
+  updatedEditorContent,
 } from "./ComposerLexicalPlugins.tsx";
 import {
   orderDraftChips,
@@ -26,13 +29,18 @@ import {
   sameDraft,
   type SavedDraft,
 } from "./composerDrafts.ts";
-import { type ComposerEmbed, restoreComposerEmbed, storedImageEmbed } from "./composerEmbeds.ts";
+import {
+  type ComposerEmbed,
+  type ComposerSegment,
+  restoreComposerEmbed,
+  storedImageEmbed,
+} from "./composerEmbeds.ts";
 
-export function $readSavedDraft(): SavedDraft {
+const savedDraftOf = (segments: ReadonlyArray<ComposerSegment>): SavedDraft => {
   let text = "";
   const images: DraftImage[] = [];
   const embeds: DraftEmbed[] = [];
-  for (const segment of $readSnapshot().segments) {
+  for (const segment of segments) {
     if (segment.kind === "text") {
       text += segment.text;
       continue;
@@ -54,7 +62,34 @@ export function $readSavedDraft(): SavedDraft {
   }
 
   return { text, images, embeds };
-}
+};
+
+export const $readSavedDraft = (): SavedDraft => savedDraftOf($readSnapshot().segments);
+
+/** Combines two drafts with a blank line between them, shifting the second's chip offsets. */
+export const mergeSavedDrafts = (first: SavedDraft, second: SavedDraft): SavedDraft => {
+  const firstEmpty =
+    first.text.length === 0 && first.images.length === 0 && first.embeds.length === 0;
+  if (firstEmpty) return second;
+  const secondEmpty =
+    second.text.length === 0 && second.images.length === 0 && second.embeds.length === 0;
+  if (secondEmpty) return first;
+  const sep = "\n\n";
+  const textOffset = first.text.length + sep.length;
+  const imageOffset = first.images.length;
+  return {
+    text: `${first.text}${sep}${second.text}`,
+    images: [...first.images, ...second.images.map((img) => ({ ...img, at: img.at + textOffset }))],
+    embeds: [
+      ...first.embeds,
+      ...second.embeds.map((item) => ({
+        ...item,
+        at: item.at + textOffset,
+        imagesBefore: item.imagesBefore + imageOffset,
+      })),
+    ],
+  };
+};
 
 export function $setSavedDraft({ text, images, embeds }: SavedDraft): void {
   $setComposerPlainText("");
@@ -85,7 +120,7 @@ export function ComposerDraftPlugin({ draftKey }: { readonly draftKey: string })
 
   useEffect(() => {
     const saved = readComposerDraft(draftKey);
-    const hasContent = editor.getEditorState().read(() => $readSnapshot().segments.length > 0);
+    const hasContent = readEditorContent(editor.getEditorState(), editor).segments.length > 0;
     if (saved !== null || hasContent) {
       editor.update(() => $setSavedDraft(saved ?? EMPTY_DRAFT), {
         tag: [DRAFT_RESTORE_TAG, ...keepFocusTags(editor)],
@@ -94,9 +129,11 @@ export function ComposerDraftPlugin({ draftKey }: { readonly draftKey: string })
     }
     let last = saved ?? EMPTY_DRAFT;
     const autosave = createDraftAutosave({ key: draftKey, onQuit: desktopQuitSignal() });
-    const unregister = editor.registerUpdateListener(({ editorState, tags }) => {
+    const unregister = editor.registerUpdateListener((payload) => {
+      const { tags } = payload;
       if (tags.has(DRAFT_RESTORE_TAG) || tags.has(COMPOSER_HISTORY_TAG)) return;
-      const draft = editorState.read($readSavedDraft, { editor });
+      if (!isContentUpdate(payload)) return;
+      const draft = savedDraftOf(updatedEditorContent(payload, editor).segments);
       if (sameDraft(draft, last)) return;
       const chipsChanged =
         !sameDraftChips(draft, last) ||

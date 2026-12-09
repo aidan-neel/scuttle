@@ -276,7 +276,10 @@ export function ThreadList({
 
   // Deleting the open thread leaves for Home, and Base UI would then return focus to the row the
   // dialog opened from, which is gone. Home's composer takes it instead.
-  const deleteReturnFocus = leavingReturnFocus(deletePopupRef, leavingRef);
+  const deleteReturnFocus = {
+    popupRef: deletePopupRef,
+    finalFocus: () => leavingReturnFocus(deletePopupRef, leavingRef).finalFocus(),
+  };
 
   const confirmDelete = async (thread: Thread, options: DeleteThreadOptions) => {
     const leaving = pathname === `/threads/${thread.id}`;

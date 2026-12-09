@@ -8,10 +8,15 @@ import { flattenSections } from "../../../src/components/home/ComposerPalette.ts
 import { resetRenderModeCache } from "../../../src/lib/renderMode.ts";
 import type { WorkspaceState } from "../../../src/lib/workspace.tsx";
 import { createInitialWorkspaceState } from "../../../src/lib/workspaceReducer.ts";
+import {
+  installPaletteProbe,
+  type PaletteState,
+  removePaletteProbe,
+  shownPalette,
+  usePaletteProbe,
+} from "../../support/paletteProbe.tsx";
 
 type ClientModule = typeof import("react-dom/client");
-type PaletteModule = typeof import("../../../src/components/home/useComposerPalette.ts");
-type PaletteState = ReturnType<PaletteModule["useComposerPalette"]>;
 
 const WORKSPACE = Bun.resolveSync("../../../src/lib/workspace.tsx", import.meta.dir);
 
@@ -43,7 +48,6 @@ const selection = (slug: string, effort: EffortLevel): ModelSelection => ({
 
 let originalWorkspace: object;
 let client: ClientModule;
-let palettes: PaletteModule;
 let root: Root | null = null;
 let palette: PaletteState | null = null;
 let setText: (text: string) => void = () => undefined;
@@ -60,7 +64,7 @@ beforeAll(async () => {
   GlobalRegistrator.register();
   Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
   client = await import("react-dom/client");
-  palettes = await import("../../../src/components/home/useComposerPalette.ts");
+  await installPaletteProbe();
 });
 
 afterEach(async () => {
@@ -72,6 +76,7 @@ afterEach(async () => {
 });
 
 afterAll(async () => {
+  await removePaletteProbe();
   await mock.module(WORKSPACE, () => originalWorkspace);
   resetRenderModeCache();
   Reflect.deleteProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT");
@@ -83,7 +88,7 @@ const noop = () => undefined;
 function Harness({ modelSelection }: { readonly modelSelection: ModelSelection }) {
   const [text, setEditorText] = useState("");
   setText = setEditorText;
-  palette = palettes.useComposerPalette({
+  const probe = usePaletteProbe({
     caret: { nodeKey: "n1", text, offset: text.length },
     ops: {
       replaceWithEmbed: noop,
@@ -104,7 +109,8 @@ function Harness({ modelSelection }: { readonly modelSelection: ModelSelection }
     },
   });
 
-  return null;
+  palette = probe.state;
+  return probe.menu;
 }
 
 const mount = async (modelSelection: ModelSelection) => {
@@ -125,10 +131,10 @@ const press = async (key: string) => {
 };
 
 const highlighted = () => {
-  const content = palette?.content;
-  if (content == null || palette === null) throw new Error("Expected an open palette");
+  const shown = shownPalette();
+  if (shown === null) throw new Error("Expected an open palette");
 
-  return flattenSections(content.sections)[palette.activeIndex]?.label;
+  return flattenSections(shown.content.sections)[shown.activeIndex]?.label;
 };
 
 const openReasoning = async () => {
@@ -151,7 +157,7 @@ describe("slash submenu highlight", () => {
       await mount(selection("claude-opus-5-5", effort));
       await openReasoning();
 
-      expect(palette?.content?.title).toBe("Reasoning · Claude Opus 5.5");
+      expect(shownPalette()?.content?.title).toBe("Reasoning · Claude Opus 5.5");
       expect(highlighted()).toBe(label);
 
       await press("Enter");
@@ -164,7 +170,7 @@ describe("slash submenu highlight", () => {
     await mount(selection("opus-mini", "high"));
     await openModel();
 
-    expect(palette?.activeIndex).toBe(1);
+    expect(shownPalette()?.activeIndex).toBe(1);
     expect(highlighted()).toBe("Opus Mini");
 
     await press("Enter");
@@ -177,7 +183,7 @@ describe("slash submenu highlight", () => {
     await openReasoning();
     await type("/e");
 
-    expect(palette?.activeIndex).toBe(0);
+    expect(shownPalette()?.activeIndex).toBe(0);
     expect(highlighted()).toBe("Extra High");
   });
 
@@ -186,7 +192,7 @@ describe("slash submenu highlight", () => {
     await openModel();
     await type("/op");
 
-    expect(palette?.activeIndex).toBe(0);
+    expect(shownPalette()?.activeIndex).toBe(0);
     expect(highlighted()).toBe("Opus Mini");
   });
 
@@ -209,7 +215,7 @@ describe("slash submenu highlight", () => {
 
     await press("Backspace");
 
-    expect(palette?.content?.title).toBeUndefined();
+    expect(shownPalette()?.content?.title).toBeUndefined();
 
     await openReasoning();
 
@@ -233,7 +239,7 @@ describe("slash submenu highlight", () => {
     await mount(selection("retired-model", "high"));
     await openModel();
 
-    expect(palette?.activeIndex).toBe(0);
+    expect(shownPalette()?.activeIndex).toBe(0);
     expect(highlighted()).toBe("Claude Opus 5.5");
   });
 
@@ -255,7 +261,7 @@ describe("slash submenu highlight", () => {
     await mount(selection("opus-mini", "high"));
     await type("/");
 
-    expect(palette?.activeIndex).toBe(0);
+    expect(shownPalette()?.activeIndex).toBe(0);
     expect(highlighted()).toBe("Plan mode");
   });
 });

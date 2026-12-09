@@ -97,11 +97,7 @@ export const touchThreadDetail = (
   return next;
 };
 
-export const mergeThreadDetailSnapshot = (
-  existing: ThreadDetail | undefined,
-  incoming: ThreadDetail,
-): ThreadDetail => {
-  if (existing === undefined) return incoming;
+const mergeRunningTurns = (existing: ThreadDetail, incoming: ThreadDetail): ThreadDetail => {
   if (!incoming.turns.some((turn) => turn.status === "running")) return incoming;
 
   const prevById = new Map<string, ThreadTurn>();
@@ -133,6 +129,63 @@ export const mergeThreadDetailSnapshot = (
     };
   });
   return merged ? { ...incoming, turns } : incoming;
+};
+
+const sameData = (a: unknown, b: unknown): boolean => {
+  if (Object.is(a, b)) return true;
+  if (typeof a !== "object" || typeof b !== "object" || a === null || b === null) return false;
+  if (Array.isArray(a) || Array.isArray(b)) {
+    if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) return false;
+    return a.every((item, index) => sameData(item, b[index]));
+  }
+  const keys = Object.keys(a);
+  if (keys.length !== Object.keys(b).length) return false;
+  return keys.every(
+    (key) => Object.hasOwn(b, key) && sameData(Reflect.get(a, key), Reflect.get(b, key)),
+  );
+};
+
+/** `next`, reusing every item of `previous` that has the same id and data, and `previous` itself if all match. */
+const shareById = <T extends { readonly id: string }>(
+  previous: ReadonlyArray<T>,
+  next: ReadonlyArray<T>,
+  share: (before: T, after: T) => T,
+): ReadonlyArray<T> => {
+  const byId = new Map(previous.map((item) => [item.id, item]));
+  const shared = next.map((item) => {
+    const before = byId.get(item.id);
+    return before === undefined ? item : share(before, item);
+  });
+  const unchanged =
+    shared.length === previous.length && shared.every((item, index) => item === previous[index]);
+  return unchanged ? previous : shared;
+};
+
+const shareLeaf = <T>(before: T, after: T): T => (sameData(before, after) ? before : after);
+
+const shareTurn = (before: ThreadTurn, after: ThreadTurn): ThreadTurn => {
+  if (sameData(before, after)) return before;
+  const activities = shareById(before.activities, after.activities, shareLeaf);
+  const approvals = shareById(before.approvals, after.approvals, shareLeaf);
+  if (activities === after.activities && approvals === after.approvals) return after;
+  return { ...after, activities, approvals };
+};
+
+/**
+ * Merges a fresh snapshot into the cached detail. Streamed text the snapshot has not caught up with
+ * is kept, and every turn, activity, and approval whose data did not change keeps its object, so
+ * reopening a thread re-renders and re-parses only what changed.
+ */
+export const mergeThreadDetailSnapshot = (
+  existing: ThreadDetail | undefined,
+  incoming: ThreadDetail,
+): ThreadDetail => {
+  if (existing === undefined) return incoming;
+  const merged = mergeRunningTurns(existing, incoming);
+  const turns = shareById(existing.turns, merged.turns, shareTurn);
+  const thread = shareLeaf(existing.thread, merged.thread);
+  const rest = { ...merged, thread, turns };
+  return sameData(existing, rest) ? existing : rest;
 };
 
 export const applyChannelDelta = (

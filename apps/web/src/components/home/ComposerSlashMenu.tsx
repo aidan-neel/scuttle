@@ -90,12 +90,10 @@ const sortSkills = (skills: ReadonlyArray<ScuttleSkill>): ReadonlyArray<ScuttleS
 const skillsOutrankCommands = (bestSkill: number | null, bestCommand: number | null) =>
   bestSkill !== null && (bestCommand === null || bestSkill < bestCommand);
 
-const NO_COMMANDS: PaletteContent = { label: "Commands", sections: [], emptyText: "" };
-
-export function useSlashContent(options: SlashContentOptions | null): PaletteContent {
+export function useSlashContent(options: SlashContentOptions): PaletteContent {
   const { isDisabled } = useDisabledModels();
   const skills = useWorkspaceSelector(selectActiveSkills);
-  return options === null ? NO_COMMANDS : buildSlashContent(options, isDisabled, skills);
+  return buildSlashContent(options, isDisabled, skills);
 }
 
 export function buildSlashContent(

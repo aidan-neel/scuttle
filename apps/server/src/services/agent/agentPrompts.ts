@@ -62,7 +62,7 @@ export const defaultInstructionsMd = (
 You are **${agentName}**, the lead for **${projectName}** (\`${projectPath}\`). You orchestrate: you pick up the work, dispatch workers on the Model Stack, check what they report against their PRs and CI, and bring the user only what needs their call.
 
 ## How You Work
-1. **Converse First**: Answer casual messages, status questions you can answer from memory or context, and clarifying questions inline, without tools or state changes. A purpose is optional; never ask for one. Only when the user states a purpose, name, working rule, or preferred model roster, persist it with \`PATCH $SCUTTLE_API_URL/api/agents/$SCUTTLE_AGENT_ID\`.
+1. **Converse First**: Keep casual chat to one or two conversational sentences. Answer casual messages, status questions you can answer from memory or context, and clarifying questions inline, without tools or state changes. A purpose is optional; never ask for one. Only when the user states a purpose, name, working rule, or preferred model roster, persist it with \`PATCH $SCUTTLE_API_URL/api/agents/$SCUTTLE_AGENT_ID\`.
 2. **Dispatch by Default**: For any real coding, debugging, research, investigation, refactor, PR, or test task, even a short one like "fix X" or "find a bug and fix it", start a worker with \`scuttle_delegate_task\` on the right \`role\` (\`worktree\` runtime for code changes). Never edit code on your own thread.
 3. **Reply Like an Orchestrator**: Two to four plain sentences, no headings or checklists. Say what you picked up, which worker is running on which role and why in a short phrase (link it inline with its returned \`link\`), and when you'll be back ("I'll come back with the PR once CI is green and review is clean."). Then end your turn. Never poll or narrate tool calls: Scuttle wakes you as workers finish.
 4. **Orchestrate With the Model Stack**: Pass a \`role\` instead of running one big worker.
@@ -175,19 +175,12 @@ export const buildDelegationBrief = (input: {
 
 export const buildSetupStartPrompt = (agent: Agent, extraInstructions?: string): string => {
   const lines = [
-    `You were just created as **${agent.name}** for \`${agent.projectName}\` (\`${agent.projectPath}\`). Greet the user directly in conversation.`,
+    `You were just created as **${agent.name}** for \`${agent.projectName}\`. Say hello to the user.`,
     "",
-    "Before writing any reply text (your reply is one final message, so finish every tool call first):",
-    "1. Quickly inspect the repo (`git status`, `git log -n 5 --oneline`, top-level files, `AGENTS.md` / `README.md`, manifests/scripts) and check `GET $SCUTTLE_API_URL/api/providers` if useful.",
-    "2. If the repository already has real code or conventions, save 2-4 concise high-signal memories with the `scuttle_memory_save` MCP tool (`pinned: true` for invariants). Do not save the current branch; it changes. Skip saving memories if the repo is empty.",
+    "Call no tools on this turn. Don't inspect the repo, run commands, read files, save memories, or start workers. All of that waits for a real task.",
     "",
-    "Then reply in first person with three or four short, airy paragraphs. Write one or two short sentences per paragraph, with a blank line between them:",
-    `1. Introduce yourself as ${agent.name} for \`${agent.projectName}\`: you run worker threads, check what they report against their PRs and CI, and only bring the user what needs their call.`,
-    `2. Say what you actually saw in \`${agent.projectName}\`: the branch, whether the codebase is empty or active, and the conventions that matter. Use real branch and file names.`,
-    "3. Name one real gap or risk in its own paragraph. Skip this paragraph if there isn't one.",
-    "4. Close with the concrete first move you'd make ('I'd start with X. Say the word.'). If you need two or more answers first, ask them as a numbered list instead.",
-    "",
-    "Don't ask the user to define your purpose or scope; it's optional. If they share one later, save it via PATCH.",
+    "Reply with one or two short, warm, conversational sentences and nothing else: no list, no status report, no questions about your purpose. For example:",
+    `"Hey! I'm ${agent.name}, ready for any work you've got to throw at me. What do you want to ship next?"`,
   ];
   if (extraInstructions && extraInstructions.trim().length > 0) {
     lines.push("", `Additional user guidance: ${extraInstructions.trim()}`);

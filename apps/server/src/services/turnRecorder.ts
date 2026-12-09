@@ -26,6 +26,9 @@ import {
 
 type HarnessEventOf<K extends HarnessEvent["kind"]> = Extract<HarnessEvent, { readonly kind: K }>;
 
+// A usage broadcast carries the whole thread and turn, and providers report usage per delta.
+const USAGE_BROADCAST_INTERVAL_MS = 500;
+
 export const makeTurnRecorder = (input: {
   readonly db: Database;
   readonly eventBus: EventBus.EventBus["Service"];
@@ -63,6 +66,8 @@ export const makeTurnRecorder = (input: {
   let latestUsage: TurnUsage | undefined;
   let turnTotals: TurnUsage | undefined;
   let firstTokenMs: number | undefined;
+  let usageBroadcastAt = 0;
+  let pendingUsageBroadcast: ReturnType<typeof setTimeout> | undefined;
 
   const closeThinkingIfOpen = () => {
     if (!thinkingActivityKey) return;
@@ -108,6 +113,26 @@ export const makeTurnRecorder = (input: {
   const publishCurrentTurn = (modelSelection: Thread["modelSelection"]) => {
     const currentTurn = readTurnById(db, turn.id, modelSelection);
     if (currentTurn) eventBus.publishSync({ kind: "turn.upserted", turn: currentTurn });
+  };
+
+  const broadcastUsage = () => {
+    clearTimeout(pendingUsageBroadcast);
+    pendingUsageBroadcast = undefined;
+    usageBroadcastAt = Date.now();
+    liveTurnBuffer.flush(turn.id);
+    const refreshed = readThreadById(db, thread.id);
+    if (!refreshed) return;
+    eventBus.publishSync({ kind: "thread.upserted", thread: refreshed });
+    publishCurrentTurn(refreshed.modelSelection);
+  };
+
+  const scheduleUsageBroadcast = () => {
+    if (pendingUsageBroadcast !== undefined) return;
+    const wait = usageBroadcastAt + USAGE_BROADCAST_INTERVAL_MS - Date.now();
+    if (wait <= 0) return broadcastUsage();
+    pendingUsageBroadcast = setTimeout(() => {
+      if (!isClosed()) broadcastUsage();
+    }, wait);
   };
 
   const recordSession = (event: HarnessEventOf<"session">) => {
@@ -263,7 +288,6 @@ export const makeTurnRecorder = (input: {
   const recordUsage = (event: HarnessEventOf<"usage">) => {
     latestUsage = carryContextWindow(event.usage, thread.lastUsage);
     const encoded = JSON.stringify(latestUsage);
-    liveTurnBuffer.flush(turn.id);
     db.query("UPDATE turns SET usage_json = ? WHERE id = ?").run(encoded, turn.id);
     if (event.turnTotals) {
       turnTotals = event.turnTotals;
@@ -272,11 +296,7 @@ export const makeTurnRecorder = (input: {
     db.query(
       "UPDATE threads SET last_usage_json = ?, updated_at = ? WHERE id = ? AND session_epoch = ?",
     ).run(encoded, new Date().toISOString(), thread.id, turnEpoch);
-
-    const refreshed = readThreadById(db, thread.id);
-    if (!refreshed) return;
-    eventBus.publishSync({ kind: "thread.upserted", thread: refreshed });
-    publishCurrentTurn(refreshed.modelSelection);
+    scheduleUsageBroadcast();
   };
 
   const handleEvent = (event: HarnessEvent) => {
@@ -308,6 +328,7 @@ export const makeTurnRecorder = (input: {
   };
 
   const closeActivities = (completedAt: string, finalStatus: "completed" | "failed") => {
+    if (pendingUsageBroadcast !== undefined) broadcastUsage();
     closeThinkingIfOpen();
     for (const [key, item] of activitiesByKey.entries()) {
       if (item.status !== "running") continue;

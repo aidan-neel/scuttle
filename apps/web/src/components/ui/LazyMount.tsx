@@ -1,13 +1,15 @@
-import { type ReactNode, Suspense, useEffect, useState } from "react";
+import { isValidElement, type ReactNode, Suspense, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { Button } from "./Button.tsx";
 import { LazyChunkBoundary } from "./LazyChunkBoundary.tsx";
+import { preloadWhenIdle } from "./preloadableLazy.ts";
 
 /**
  * Renders lazily loaded children only once `when` first turns true, then keeps them mounted so
  * close animations and return focus still run. Keeps cold dialogs out of the boot bundle.
  * `onDismiss` closes the owner's open state: Escape while the chunk is still loading calls it,
- * so the dialog never pops open late, and so does Close on the failed-chunk notice.
+ * so the dialog never pops open late, and so does Close on the failed-chunk notice. A preloadable
+ * child loads its chunk once the browser is idle, so the first open renders without suspending.
  */
 export function LazyMount({
   when,
@@ -20,6 +22,10 @@ export function LazyMount({
 }) {
   const [mounted, setMounted] = useState(when);
   if (when && !mounted) setMounted(true);
+  const component = isValidElement(children) ? children.type : null;
+
+  useEffect(() => preloadWhenIdle(component), [component]);
+
   if (!mounted) return null;
 
   return (

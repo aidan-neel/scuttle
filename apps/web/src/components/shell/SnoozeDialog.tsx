@@ -3,7 +3,6 @@ import { type FormEvent, useState } from "react";
 import { Button } from "@/components/ui/Button.tsx";
 import { Calendar } from "@/components/ui/Calendar.tsx";
 import { DialogAlert, DialogShell, DialogTitle } from "@/components/ui/DialogShell.tsx";
-import { DotSpinner } from "@/components/ui/DotSpinner.tsx";
 import { calendarDateAfter, parseCalendarDate } from "@/lib/calendarDate.ts";
 
 export interface SnoozeTarget {
@@ -78,40 +77,25 @@ export function SnoozeOptions({
 }
 
 function SnoozeForm({
-  thread,
+  failed,
   onClose,
   onSnooze,
 }: {
-  readonly thread: SnoozeTarget;
+  readonly failed: boolean;
   readonly onClose: () => void;
-  readonly onSnooze: (threadId: Thread["id"], until: string) => Promise<unknown>;
+  readonly onSnooze: (wake: Date) => void;
 }) {
   const [now] = useState(() => new Date());
   const [custom, setCustom] = useState(false);
   const [date, setDate] = useState(() => calendarDateAfter(1, now));
   const [time, setTime] = useState("09:00");
-  const [pending, setPending] = useState(false);
-  const [failed, setFailed] = useState(false);
 
   const customWake = customSnoozeTime(date, time);
   const customInFuture = customWake !== null && customWake.getTime() > Date.now();
 
-  const snooze = async (wake: Date) => {
-    if (pending) return;
-    setPending(true);
-    setFailed(false);
-    try {
-      await onSnooze(thread.id, wake.toISOString());
-      onClose();
-    } catch {
-      setFailed(true);
-    }
-    setPending(false);
-  };
-
   const submitCustom = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (customWake !== null && customInFuture) void snooze(customWake);
+    if (customWake !== null && customInFuture) onSnooze(customWake);
   };
 
   return (
@@ -123,12 +107,11 @@ function SnoozeForm({
         </p>
       </div>
       <div className="px-3 pt-3">
-        <SnoozeOptions now={now} pending={pending} onPick={(wake) => void snooze(wake)} />
+        <SnoozeOptions now={now} pending={false} onPick={onSnooze} />
         <button
           type="button"
           tabIndex={0}
           aria-expanded={custom}
-          disabled={pending}
           className={OPTION_CLASS}
           onClick={() => setCustom((open) => !open)}
         >
@@ -144,7 +127,6 @@ function SnoozeForm({
               type="time"
               aria-label="Wake time"
               value={time}
-              disabled={pending}
               onChange={(event) => setTime(event.target.value)}
               className="h-8 flex-1 rounded-control bg-chrome px-3 text-label text-fg tabular-nums shadow-raised outline-none focus:shadow-focus disabled:opacity-50"
             />
@@ -158,17 +140,11 @@ function SnoozeForm({
             <DialogAlert message="Pick a time in the future." />
           )}
         </div>
-        <Button type="button" variant="ghost" size="dialog" disabled={pending} onClick={onClose}>
+        <Button type="button" variant="ghost" size="dialog" onClick={onClose}>
           Cancel
         </Button>
         {custom && (
-          <Button
-            type="submit"
-            variant="primary"
-            size="dialog"
-            disabled={!customInFuture || pending}
-          >
-            {pending && <DotSpinner variant="working" label="Snoozing" />}
+          <Button type="submit" variant="primary" size="dialog" disabled={!customInFuture}>
             Snooze
           </Button>
         )}
@@ -177,6 +153,10 @@ function SnoozeForm({
   );
 }
 
+/**
+ * Picking a wake time closes the dialog at once and the thread leaves the list optimistically. If
+ * the snooze fails, the thread comes back and the dialog reopens with the error.
+ */
 export function SnoozeDialog({
   thread,
   onOpenChange,
@@ -186,18 +166,32 @@ export function SnoozeDialog({
   readonly onOpenChange: (open: boolean) => void;
   readonly onSnooze: (threadId: Thread["id"], until: string) => Promise<unknown>;
 }) {
+  const [failure, setFailure] = useState<SnoozeTarget | null>(null);
+  const target = thread ?? failure;
+  const retrying = failure !== null && failure.id === target?.id;
+
+  const close = () => {
+    setFailure(null);
+    onOpenChange(false);
+  };
+
+  const snooze = (snoozed: SnoozeTarget, wake: Date) => {
+    close();
+    void onSnooze(snoozed.id, wake.toISOString()).catch(() => setFailure(snoozed));
+  };
+
   return (
     <DialogShell
-      open={thread !== null}
-      onOpenChange={onOpenChange}
+      open={target !== null}
+      onOpenChange={(open) => (open ? onOpenChange(true) : close())}
       className="top-[18vh] w-[min(22.5rem,calc(100vw-2rem))]"
     >
-      {thread !== null && (
+      {target !== null && (
         <SnoozeForm
-          key={thread.id}
-          thread={thread}
-          onClose={() => onOpenChange(false)}
-          onSnooze={onSnooze}
+          key={`${target.id}:${retrying}`}
+          failed={retrying}
+          onClose={close}
+          onSnooze={(wake) => snooze(target, wake)}
         />
       )}
     </DialogShell>

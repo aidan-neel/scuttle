@@ -150,7 +150,68 @@ describe("bridge.js", () => {
     const { bridge, dom } = install({ platform: "win32" });
 
     expect(bridge.info.platform).toBe("win32");
-    expect([...dom.keys()].sort()).toEqual(["error", "mousedown", "unhandledrejection"]);
+    expect([...dom.keys()].sort()).toEqual([
+      "contextmenu",
+      "error",
+      "keydown",
+      "mousedown",
+      "unhandledrejection",
+    ]);
+  });
+
+  it("suppresses the native context menu on Windows without stopping propagation", () => {
+    const { dom } = install({ platform: "win32" });
+    const calls: string[] = [];
+    const event = {
+      defaultPrevented: false,
+      preventDefault: () => calls.push("preventDefault"),
+      stopPropagation: () => calls.push("stopPropagation"),
+    };
+
+    dom.get("contextmenu")?.(event);
+    dom.get("contextmenu")?.({ ...event, defaultPrevented: true });
+
+    expect(calls).toEqual(["preventDefault"]);
+  });
+
+  it("keeps the native context menu off Windows", () => {
+    for (const platform of ["darwin", "linux"]) {
+      expect(install({ platform }).dom.has("contextmenu")).toBe(false);
+    }
+  });
+
+  it("steps the zoom with the platform's modifier and plus, minus, or zero", () => {
+    const press = (platform: string, init: Record<string, unknown>) => {
+      const { invoked, dom } = install({ platform });
+      let prevented = false;
+      dom.get("keydown")?.({
+        defaultPrevented: false,
+        altKey: false,
+        ctrlKey: false,
+        metaKey: false,
+        preventDefault: () => {
+          prevented = true;
+        },
+        ...init,
+      });
+      const zoom = invoked.filter(([command]) => command === "set_zoom");
+      return { zoom, prevented };
+    };
+
+    expect(press("win32", { key: "=", ctrlKey: true }).zoom).toEqual([
+      ["set_zoom", { step: "in" }],
+    ]);
+    expect(press("linux", { key: "-", ctrlKey: true }).zoom).toEqual([
+      ["set_zoom", { step: "out" }],
+    ]);
+    expect(press("darwin", { key: "0", metaKey: true })).toEqual({
+      zoom: [["set_zoom", { step: "reset" }]],
+      prevented: true,
+    });
+    expect(press("darwin", { key: "=", ctrlKey: true }).zoom).toEqual([]);
+    expect(press("win32", { key: "=", ctrlKey: true, altKey: true }).zoom).toEqual([]);
+    expect(press("win32", { key: "=", ctrlKey: true, defaultPrevented: true }).zoom).toEqual([]);
+    expect(press("win32", { key: "a", ctrlKey: true })).toEqual({ zoom: [], prevented: false });
   });
 
   it("forwards host navigation requests to every listener", () => {

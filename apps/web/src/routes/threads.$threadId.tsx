@@ -303,7 +303,8 @@ function ThreadView({
                 revealTurnId={revealTurnId}
                 checkpoints={detail.checkpoints}
                 visualizations={detail.visualizations}
-                onRewind={isRunning ? undefined : rewind.requestRewind}
+                onRewind={rewind.requestRewind}
+                canRewind={!isRunning}
                 hidePromptTurnId={briefTurnId(turns, crewDelegation)}
                 agentPromptAuthor={crewParent?.name}
                 returnFocusId={threadComposerId(thread.id)}

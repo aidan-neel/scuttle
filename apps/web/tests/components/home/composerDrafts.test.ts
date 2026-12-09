@@ -1,5 +1,5 @@
 /// <reference types="bun" />
-import { describe, expect, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
 import {
   COMPOSER_DRAFT_LIMIT,
   COMPOSER_DRAFT_MAX_CHARS,
@@ -163,6 +163,33 @@ describe("composerDrafts", () => {
     saveComposerDraft("home", { text: long, images, embeds: [] }, storage);
     const stored = parseComposerDrafts(data.get(COMPOSER_DRAFTS_KEY) ?? null);
     expect(stored[0]?.images).toEqual([{ ...SHOT, at: 1 }]);
+  });
+
+  test("saves and clears a draft without re-parsing every stored draft", () => {
+    const { storage } = memoryStorage();
+    for (let i = 0; i < COMPOSER_DRAFT_LIMIT; i += 1) {
+      saveComposerDraft(`thread:${i}`, text(`draft ${i}`), storage);
+    }
+    const parse = spyOn(JSON, "parse");
+    const stringify = spyOn(JSON, "stringify");
+    saveComposerDraft("thread:3", text("edited"), storage);
+    deleteComposerDraft("thread:4", storage);
+    const parseCalls = parse.mock.calls.length;
+    const stringifyCalls = stringify.mock.calls.length;
+    parse.mockRestore();
+    stringify.mockRestore();
+    expect(parseCalls).toBe(0);
+    expect(stringifyCalls).toBeLessThanOrEqual(2);
+    expect(readComposerDraft("thread:3", storage)?.text).toBe("edited");
+    expect(readComposerDraft("thread:4", storage)).toBeNull();
+    expect(readComposerDraft("thread:5", storage)?.text).toBe("draft 5");
+  });
+
+  test("reads drafts another tab wrote after this one cached them", () => {
+    const { storage, data } = memoryStorage();
+    saveComposerDraft("home", text("mine"), storage);
+    data.set(COMPOSER_DRAFTS_KEY, JSON.stringify([{ key: "home", text: "theirs" }]));
+    expect(readComposerDraft("home", storage)?.text).toBe("theirs");
   });
 
   test("reports a draft as saved only when storage accepted it", () => {
