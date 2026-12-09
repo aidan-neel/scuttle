@@ -31,7 +31,7 @@ export function LocationPill({
         className="min-w-0 truncate leading-[1.125rem]"
       >
         {prefix !== undefined && `${prefix} `}
-        <span className="font-mono text-meta">{label}</span>
+        {label}
       </span>
       {state === "dirty" && (
         <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-warning" />

@@ -91,12 +91,12 @@ const openPopup = async (trigger: HTMLButtonElement) => {
 };
 
 describe("location chip", () => {
-  test("shows the worktree's branch in mono with a folder icon and no runtime prefix", async () => {
+  test("shows the worktree's branch in the sans UI font with a folder icon and no runtime prefix", async () => {
     const { trigger } = await renderChip();
 
     expect(trigger.getAttribute("aria-label")).toBe(`Location: ${THREAD.branch}, worktree`);
     expect(trigger.textContent).toBe(THREAD.branch);
-    expect(trigger.querySelector(".font-mono")?.textContent).toBe(THREAD.branch);
+    expect(trigger.querySelector(".font-mono")).toBeNull();
     expect(trigger.querySelector(".bg-warning")).toBeNull();
   });
 
