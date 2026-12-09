@@ -1,5 +1,4 @@
 import {
-  ChevronDown as ChevronDownIcon,
   ChevronRight as ChevronRightIcon,
   Cog as CogIcon,
   DangerCircle as DangerCircleIcon,
@@ -9,16 +8,16 @@ import {
   Terminal as TerminalIcon,
 } from "@mynaui/icons-react";
 import type { ActivityItem, ThreadTurn } from "@scuttle/contracts";
-import { AnimatePresence, useReducedMotion } from "motion/react";
+import { AnimatePresence } from "motion/react";
 import { useId, useState } from "react";
 import { ToolPhrase } from "@/components/ui/CodePill.tsx";
 import { DotSpinner } from "@/components/ui/DotSpinner.tsx";
 import { HeightReveal } from "@/components/ui/HeightReveal.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { RollingText } from "@/components/ui/RollingText.tsx";
+import { Shimmer } from "@/components/ui/Shimmer.tsx";
 import { useLiveNow } from "@/lib/liveClock.ts";
 import { elapsedSince, formatLiveElapsed } from "@/lib/livePresence.ts";
-import { isSoftwareRenderer } from "@/lib/renderMode.ts";
 import { cn } from "@/lib/utils";
 
 const STATUS_LEAD: Record<ThreadTurn["status"], string> = {
@@ -69,21 +68,35 @@ const settledMs = (turn: ThreadTurn): number => {
 
 const MIN_RECEIPT_MS = 1000;
 
+const isFailedStep = (step: ActivityItem) => step.status === "failed" || step.kind === "error";
+
+const failedNote = (turn: ThreadTurn): string => {
+  if (turn.status !== "completed") return "";
+  const failed = turn.activities.filter(isFailedStep).length;
+  return failed > 0 ? `, ${failed} failed` : "";
+};
+
+const stepMs = (step: ActivityItem): number | null => {
+  if (step.durationMs !== undefined) return step.durationMs;
+  if (step.completedAt === undefined) return null;
+  return Date.parse(step.completedAt) - Date.parse(step.startedAt);
+};
+
 const LIVE_STEP_LIMIT = 6;
 
-/** One mask sweeps the whole label, so the lead and every rolling digit share a single phase. */
 function StatusClock({ turn }: { readonly turn: ThreadTurn }) {
   const live = turn.status === "running";
   const now = useLiveNow(live);
-  const reduced = useReducedMotion() === true;
-  const shimmer = live && !reduced && !isSoftwareRenderer();
   const ms = live ? elapsedSince(turn.startedAt, now) : Math.max(settledMs(turn), MIN_RECEIPT_MS);
 
   return (
-    <span data-work-live={live ? "" : undefined} data-work-shimmer={shimmer ? "" : undefined}>
-      {`${STATUS_LEAD[turn.status]} `}
-      <RollingText text={formatLiveElapsed(ms)} live={live} />
-    </span>
+    <Shimmer active={live}>
+      <span data-work-live={live ? "" : undefined}>
+        {`${STATUS_LEAD[turn.status]} `}
+        <RollingText text={formatLiveElapsed(ms)} live={live} />
+        {failedNote(turn)}
+      </span>
+    </Shimmer>
   );
 }
 
@@ -101,7 +114,8 @@ function TraceStep({ step, live }: { readonly step: ActivityItem; readonly live:
   const [open, setOpen] = useState(false);
   const detail = step.detail?.trim() ?? "";
   const canExpand = detail.length > 0;
-  const failed = step.status === "failed" || step.kind === "error";
+  const failed = isFailedStep(step);
+  const took = live ? null : stepMs(step);
 
   return (
     <li>
@@ -139,6 +153,11 @@ function TraceStep({ step, live }: { readonly step: ActivityItem; readonly live:
           />
         </span>
         {live && <StepClock since={step.startedAt} />}
+        {took !== null && took >= MIN_RECEIPT_MS && (
+          <span data-step-took="" className="shrink-0 text-fg-faint tabular-nums">
+            {formatLiveElapsed(took)}
+          </span>
+        )}
       </button>
       <AnimatePresence initial={false}>
         {open && canExpand && (
@@ -194,10 +213,10 @@ export function WorkProgress({ turn }: { readonly turn: ThreadTurn }) {
             <StatusClock turn={turn} />
             {hasTrace && (
               <Icon
-                icon={working ? ChevronDownIcon : ChevronRightIcon}
+                icon={ChevronRightIcon}
                 className={cn(
                   "size-3 shrink-0 transition-transform duration-(--dur-hover) motion-reduce:transition-none",
-                  open && (working ? "rotate-180" : "rotate-90"),
+                  open && "rotate-90",
                 )}
               />
             )}

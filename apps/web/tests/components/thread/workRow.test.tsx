@@ -261,18 +261,56 @@ describe("WorkProgress row", () => {
 
   test("sweeps one shimmer over the whole label and none over its glyphs while running", async () => {
     const button = await render(makeTurn());
-    const shimmer = button?.querySelector("[data-work-shimmer]");
+    const shimmer = button?.querySelector("[data-shimmer]");
 
     expect(shimmer?.textContent).toContain("Working for");
     expect(shimmer?.querySelector("[data-rolling]")).not.toBeNull();
-    expect(document.querySelectorAll("[data-work-shimmer]").length).toBe(1);
+    expect(document.querySelectorAll("[data-shimmer]").length).toBe(1);
+  });
+
+  test("points its chevron right while closed and down once opened", async () => {
+    const button = await render(makeTurn({ activities: [step("running")] }));
+    const chevron = () => button?.querySelector("svg.size-3");
+
+    expect(chevron()?.getAttribute("class")).not.toContain("rotate-90");
+
+    await act(async () => (button as HTMLButtonElement).click());
+
+    expect(chevron()?.getAttribute("class")).toContain("rotate-90");
+  });
+
+  test("counts failed steps in the Worked for receipt", async () => {
+    const failed = { ...step("failed", "broken"), kind: "error" } as const;
+    const button = await render(
+      makeTurn({
+        status: "completed",
+        durationMs: 75_000,
+        activities: [step("completed"), failed],
+      }),
+    );
+
+    expect(button?.textContent).toBe("Worked for 1m 15s, 1 failed");
+  });
+
+  test("ends each settled step with how long it took", async () => {
+    const slow = { ...step("completed", "slow"), durationMs: 4_000 };
+    const quick = { ...step("completed", "quick"), durationMs: 200 };
+    const button = await render(
+      makeTurn({ status: "completed", durationMs: 9_000, activities: [slow, quick] }),
+    );
+    await act(async () => (button as HTMLButtonElement).click());
+    const took = [...document.querySelectorAll("ol li")].map(
+      (node) => node.querySelector("[data-step-took]")?.textContent ?? null,
+    );
+
+    expect(took).toEqual(["4s", null]);
   });
 
   test("drops the shimmer once the turn settles", async () => {
     await render(makeTurn());
     await render(makeTurn({ status: "completed", durationMs: 4_000 }));
 
-    expect(document.querySelector("[data-work-shimmer]")).toBeNull();
+    expect(document.querySelector("[data-shimmer]")).toBeNull();
   });
 
   test("drops the shimmer on a software renderer", async () => {
@@ -282,7 +320,7 @@ describe("WorkProgress row", () => {
       await render(makeTurn());
 
       expect(document.querySelector("[data-work-live]")).not.toBeNull();
-      expect(document.querySelector("[data-work-shimmer]")).toBeNull();
+      expect(document.querySelector("[data-shimmer]")).toBeNull();
     } finally {
       Reflect.set(HTMLCanvasElement.prototype, "getContext", () => fakeGpu);
       resetRenderModeCache();
