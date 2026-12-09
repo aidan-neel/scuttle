@@ -104,6 +104,12 @@ const installLinux = async (meta: DesktopChannelMeta, build: TauriBuild, opts: I
   NodeFS.chmodSync(paths.appImage, 0o755);
   NodeFS.mkdirSync(NodePath.dirname(paths.desktopEntry), { recursive: true });
   NodeFS.writeFileSync(paths.desktopEntry, renderDesktopEntry(meta, paths.appImage));
+  const iconSource = NodePath.join(import.meta.dirname, "../apps/desktop/assets/icon.png");
+  if (NodeFS.existsSync(iconSource)) {
+    const iconTarget = NodePath.join(HOME, ".local/share/icons/hicolor/256x256/apps/scuttle.png");
+    NodeFS.mkdirSync(NodePath.dirname(iconTarget), { recursive: true });
+    NodeFS.copyFileSync(iconSource, iconTarget);
+  }
 
   log(`\n${meta.productName} ${wasInstalled ? "updated" : "installed"}: ${paths.appImage}`);
   log(`  Launcher entry: ${paths.desktopEntry}`);

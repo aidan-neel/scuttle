@@ -147,6 +147,19 @@ export function createOverlayEngine<T extends object>(adapter: {
   const step = (id: string, entry: Entry<T>, lane: Lane<T>, event: FieldWriteEvent<Patch<T>>) => {
     const previous = lane.state;
     lane.state = reduceFieldWrite(previous, event, samePatch);
+    if (
+      event.kind === "intent" &&
+      previous.kind === "writing" &&
+      previous.queued.kind === "some" &&
+      lane.state.kind === "writing" &&
+      lane.state.queued.kind === "none"
+    ) {
+      const nextSeq = lane.state.seq + 1;
+      const activeSeq = lane.state.seq;
+      lane.waiters = lane.waiters.map((waiter) =>
+        waiter.seq === nextSeq ? { ...waiter, seq: activeSeq } : waiter,
+      );
+    }
     const settledSeq =
       event.kind === "ack" || event.kind === "nack" || event.kind === "timeout" ? event.seq : null;
     if (settledSeq !== null && previous.kind === "writing" && previous.seq === settledSeq) {
@@ -172,7 +185,6 @@ export function createOverlayEngine<T extends object>(adapter: {
       (saved) => {
         clearTimeout(timer);
         if (saved !== null) acceptTruth(entry, saved);
-        else entry.truth = applyPatch(entry.truth, value);
         step(id, entry, lane, { kind: "ack", seq, truth: truthFor(lane, saved ?? entry.truth) });
         settle(id, entry);
       },

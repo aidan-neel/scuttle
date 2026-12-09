@@ -10,6 +10,7 @@ import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
+import { checkpointWorkSettled } from "./checkpointQueue.ts";
 import {
   applyLineDeltas,
   describeRemote,
@@ -300,6 +301,7 @@ const make = Effect.sync(() => {
     input: GitCheckoutInput,
   ) {
     const root = yield* requireRoot(cwd, "checkout");
+    yield* checkpointWorkSettled({ cwd: root });
     const valid = yield* runGit(root, ["check-ref-format", "--branch", input.branch]);
     if (valid.exitCode !== 0 || input.branch.startsWith("-")) {
       return yield* new GitServiceError({

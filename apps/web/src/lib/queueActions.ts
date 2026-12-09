@@ -25,18 +25,32 @@ export const createQueueActions = (
   const find = (threadId: string, queuedId: string) =>
     store.getState().threadDetails[threadId]?.queuedTurns?.find((item) => item.id === queuedId);
 
+  const insertAt = (
+    queued: ReadonlyArray<QueuedTurn>,
+    item: QueuedTurn,
+    index: number,
+  ): ReadonlyArray<QueuedTurn> => {
+    const rest = queued.filter((candidate) => candidate.id !== item.id);
+    const at = Math.max(0, Math.min(index, rest.length));
+    return [...rest.slice(0, at), item, ...rest.slice(at)];
+  };
+
   const withdraw = async <R>(
     threadId: string,
     queuedId: string,
     run: () => Promise<R>,
-  ): Promise<R> => {
-    const previous = find(threadId, queuedId);
+  ): Promise<{ readonly result: R; readonly index: number }> => {
+    const before = store.getState().threadDetails[threadId]?.queuedTurns ?? [];
+    const index = before.findIndex((item) => item.id === queuedId);
+    const previous = index >= 0 ? before[index] : undefined;
     replace(threadId, (queued) => queued.filter((item) => item.id !== queuedId));
+    const afterRemove = store.getState().threadDetails[threadId]?.queuedTurns;
     try {
-      return await run();
+      return { result: await run(), index };
     } catch (error) {
-      if (previous !== undefined && find(threadId, queuedId) === undefined) {
-        replace(threadId, (queued) => [...queued, previous]);
+      const current = store.getState().threadDetails[threadId]?.queuedTurns;
+      if (previous !== undefined && current === afterRemove) {
+        replace(threadId, (queued) => insertAt(queued, previous, index));
       }
       throw error;
     }
@@ -66,17 +80,15 @@ export const createQueueActions = (
         throw error;
       }
     },
-    cancelQueuedTurn: (threadId, queuedId) =>
-      withdraw(threadId, queuedId, () => getApi().cancelQueuedTurn(threadId, queuedId)),
+    cancelQueuedTurn: async (threadId, queuedId) => {
+      await withdraw(threadId, queuedId, () => getApi().cancelQueuedTurn(threadId, queuedId));
+    },
     promoteQueuedTurn: async (threadId, queuedId) => {
-      const result = await withdraw(threadId, queuedId, () =>
+      const { result, index } = await withdraw(threadId, queuedId, () =>
         getApi().promoteQueuedTurn(threadId, queuedId),
       );
       if (result.kind === "queued") {
-        replace(threadId, (queued) => [
-          ...queued.filter((item) => item.id !== result.queuedTurn.id),
-          result.queuedTurn,
-        ]);
+        replace(threadId, (queued) => insertAt(queued, result.queuedTurn, index));
       } else {
         dispatchPush({ kind: "turn.upserted", turn: result.turn });
       }

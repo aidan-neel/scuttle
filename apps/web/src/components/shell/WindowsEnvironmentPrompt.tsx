@@ -157,7 +157,12 @@ export function WindowsEnvironmentPrompt() {
         />
       </div>
       <div className="min-h-5 px-5 pt-3 pb-4">
-        {step.kind === "failed" && <DialogAlert message={step.message} wrap />}
+        {step.kind === "failed" ? (
+          <DialogAlert message={step.message} wrap />
+        ) : (
+          step.kind === "choosing" &&
+          state.error !== null && <DialogAlert message={state.error} wrap />
+        )}
       </div>
     </DialogShell>
   );

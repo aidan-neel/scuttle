@@ -1,6 +1,7 @@
 import { describeApiError } from "@scuttle/client-runtime";
 import type { CloudStatus, CloudUser } from "@scuttle/contracts";
 import { useSyncExternalStore } from "react";
+import { resetLinkedEnvironmentsCache } from "@/components/environment/linkedEnvironments.ts";
 import { getCloudApi } from "@/components/settings/cloudClient.ts";
 
 export type CloudAccountLoad =
@@ -17,9 +18,16 @@ let revision = 0;
 let retryTimer: ReturnType<typeof setTimeout> | undefined;
 const listeners = new Set<() => void>();
 
+const accountIdentity = (load: CloudAccountLoad): string | null =>
+  load.kind === "ready" && load.status.account.kind === "signed-in"
+    ? load.status.account.user.id
+    : null;
+
 /** A failed load retries while anything still watches, so a slow server start recovers on its own. */
 const publish = (next: CloudAccountLoad) => {
+  const previousUser = accountIdentity(current);
   current = next;
+  if (previousUser !== accountIdentity(next)) resetLinkedEnvironmentsCache();
   clearTimeout(retryTimer);
   if (next.kind === "failed" && listeners.size > 0) {
     retryTimer = setTimeout(() => void refreshCloudAccount(), RETRY_MS);
@@ -79,5 +87,6 @@ export const signedInUser = (load: CloudAccountLoad): CloudUser | null =>
 export const signOutOfCloud = async (): Promise<void> => {
   const api = await getCloudApi();
   await api.signOut();
+  resetLinkedEnvironmentsCache();
   await refreshCloudAccount();
 };

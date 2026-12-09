@@ -126,6 +126,47 @@ describe("optimistic thread writes", () => {
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(shown()?.status.kind).toBe("idle");
   });
+
+  test("a null ack never overwrites a newer server status push", async () => {
+    const { store, serverPush, shown } = setup();
+    const request = deferred<Thread | null>();
+    const pending = writeThreadOptimistic({
+      store,
+      threadId: "t1",
+      patch: { status: { kind: "running", startedAt: LATER, phase: "thinking" } },
+      run: () => request.promise,
+      lane: "send:null-ack",
+    });
+    expect(shown()?.status.kind).toBe("running");
+
+    serverPush(makeThread("t1", { status: { kind: "error", message: "boom" }, updatedAt: LATER }));
+    request.resolve(null);
+    await pending;
+    expect(shown()?.status.kind).toBe("error");
+    expect(optimismFor(store).threads.isEmpty()).toBe(true);
+  });
+
+  test("reverting a queued write back to the in-flight value settles every waiter and cleans up", async () => {
+    const { store, shown } = setup();
+    const first = deferred<Thread>();
+    const write = (title: string) =>
+      writeThreadOptimistic({
+        store,
+        threadId: "t1",
+        patch: { title },
+        run: () => first.promise,
+      });
+
+    const p1 = write("B");
+    const p2 = write("C");
+    const p3 = write("B");
+    expect(shown()?.title).toBe("B");
+
+    first.resolve(makeThread("t1", { title: "B", updatedAt: LATER }));
+    await Promise.all([p1, p2, p3]);
+    expect(shown()?.title).toBe("B");
+    expect(optimismFor(store).threads.isEmpty()).toBe(true);
+  });
 });
 
 describe("optimistic thread removal", () => {

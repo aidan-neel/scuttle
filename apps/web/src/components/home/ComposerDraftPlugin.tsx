@@ -66,6 +66,31 @@ const savedDraftOf = (segments: ReadonlyArray<ComposerSegment>): SavedDraft => {
 
 export const $readSavedDraft = (): SavedDraft => savedDraftOf($readSnapshot().segments);
 
+/** Combines two drafts with a blank line between them, shifting the second's chip offsets. */
+export const mergeSavedDrafts = (first: SavedDraft, second: SavedDraft): SavedDraft => {
+  const firstEmpty =
+    first.text.length === 0 && first.images.length === 0 && first.embeds.length === 0;
+  if (firstEmpty) return second;
+  const secondEmpty =
+    second.text.length === 0 && second.images.length === 0 && second.embeds.length === 0;
+  if (secondEmpty) return first;
+  const sep = "\n\n";
+  const textOffset = first.text.length + sep.length;
+  const imageOffset = first.images.length;
+  return {
+    text: `${first.text}${sep}${second.text}`,
+    images: [...first.images, ...second.images.map((img) => ({ ...img, at: img.at + textOffset }))],
+    embeds: [
+      ...first.embeds,
+      ...second.embeds.map((item) => ({
+        ...item,
+        at: item.at + textOffset,
+        imagesBefore: item.imagesBefore + imageOffset,
+      })),
+    ],
+  };
+};
+
 export function $setSavedDraft({ text, images, embeds }: SavedDraft): void {
   $setComposerPlainText("");
   let from = 0;

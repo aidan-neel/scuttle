@@ -168,7 +168,7 @@ const shareTurn = (before: ThreadTurn, after: ThreadTurn): ThreadTurn => {
   const activities = shareById(before.activities, after.activities, shareLeaf);
   const approvals = shareById(before.approvals, after.approvals, shareLeaf);
   if (activities === after.activities && approvals === after.approvals) return after;
-  return { ...after, activities: [...activities], approvals: [...approvals] };
+  return { ...after, activities, approvals };
 };
 
 /**

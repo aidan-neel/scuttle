@@ -56,7 +56,12 @@ import {
   SUBMIT_CLEAR_TAG,
   stepComposerHistory,
 } from "./ComposerLexicalPlugins.tsx";
-import { $readSavedDraft, ComposerDraftPlugin } from "./ComposerDraftPlugin.tsx";
+import {
+  $readSavedDraft,
+  $setSavedDraft,
+  ComposerDraftPlugin,
+  mergeSavedDrafts,
+} from "./ComposerDraftPlugin.tsx";
 import { ComposerImageDiscardPlugin } from "./ComposerImageDiscardPlugin.tsx";
 import { ComposerPaletteMenu } from "./ComposerPaletteMenu.tsx";
 import type { SlashOptions } from "./ComposerSlashMenu.tsx";
@@ -70,7 +75,7 @@ import {
   type StoredImage,
 } from "./composerEmbeds.ts";
 import { lastSnippetIndex } from "./composerDraftEmbeds.ts";
-import { deleteComposerDraft, saveComposerDraft } from "./composerDrafts.ts";
+import { deleteComposerDraft, readComposerDraft, saveComposerDraft } from "./composerDrafts.ts";
 import { type ComposerView, EMPTY_VIEW, nextComposerView } from "./composerView.ts";
 import { IDLE_HISTORY, reconcileHistoryBrowse, recordHistoryPrompt } from "./composerHistory.ts";
 import { type ScreenedFiles, useComposerFileIngest } from "./useComposerFileIngest.ts";
@@ -278,13 +283,21 @@ export function ComposerSurface({
         reconcileTrackedBlobUrls(blobUrls, editor.read($readSnapshot).embeds);
         return;
       }
+      const failedDraft = submittedState.read($readSavedDraft, { editor });
       if (draftKeyRef.current !== submittedKey) {
-        saveComposerDraft(submittedKey, submittedState.read($readSavedDraft, { editor }));
+        const existing = readComposerDraft(submittedKey);
+        saveComposerDraft(
+          submittedKey,
+          existing === null ? failedDraft : mergeSavedDrafts(existing, failedDraft),
+        );
         return;
       }
       if (serializeComposerSegments(editor.read($readSnapshot).segments) === null) {
         editor.setEditorState(submittedState);
+        return;
       }
+      const currentDraft = editor.read($readSavedDraft);
+      editor.update(() => $setSavedDraft(mergeSavedDrafts(currentDraft, failedDraft)));
     };
     void run();
   };

@@ -121,6 +121,16 @@ describe("Resource<V> model", () => {
     },
     {
       kind: "step",
+      name: "a stale response to a dirty revalidation never erases the newer patched value",
+      holds: (before, event, after) =>
+        before.r.kind !== "revalidating" ||
+        !before.r.dirty ||
+        event.kind !== "resolved" ||
+        event.seq !== before.r.seq ||
+        (after.r.kind === "revalidating" && after.r.value === before.r.value),
+    },
+    {
+      kind: "step",
       name: "a push delta during a fetch forces a refetch, since the response may predate it",
       holds: (before, event, after) =>
         event.kind !== "patch" ||

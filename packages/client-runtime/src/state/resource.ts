@@ -59,7 +59,13 @@ const settle = <V>(
   value: V,
 ): Resource<V> =>
   state.dirty
-    ? { kind: "revalidating", seq: state.seq + 1, value, dirty: false, error: null }
+    ? {
+        kind: "revalidating",
+        seq: state.seq + 1,
+        value: state.kind === "revalidating" ? state.value : value,
+        dirty: false,
+        error: null,
+      }
     : { kind: "ready", seq: state.seq, value, stale: false, error: null };
 
 export const reduceResource = <V>(state: Resource<V>, event: ResourceEvent<V>): Resource<V> => {
