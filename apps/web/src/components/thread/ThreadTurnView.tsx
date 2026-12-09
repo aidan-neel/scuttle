@@ -290,7 +290,7 @@ export const ThreadTurnView = memo(function ThreadTurnView({
         </div>
       )}
 
-      <div className="space-y-1.5">
+      <div className="flex flex-col gap-1.5">
         <LandingWorkRow entering={entering && opening}>
           <WorkProgress turn={turn} />
         </LandingWorkRow>

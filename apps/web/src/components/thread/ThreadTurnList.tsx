@@ -209,7 +209,7 @@ function TurnReveal({
 
   return (
     <div ref={box} className={cn(padded && lead === "joins" && "-mt-8")}>
-      <div ref={content} className={cn(padded && "pt-8")}>
+      <div ref={content} className={cn("flow-root", padded && "pt-8")}>
         {children(opening)}
       </div>
     </div>

@@ -57,7 +57,8 @@ describe("resolveScuttleUpdate", () => {
       kind: "error",
       message: "offline",
     });
-    expect(inDesktop(desktop({ status: "unsupported" }))).toEqual({ kind: "up-to-date" });
+    expect(inDesktop(desktop({ status: "up-to-date" }))).toEqual({ kind: "up-to-date" });
+    expect(inDesktop(desktop({ status: "unsupported" }))).toEqual({ kind: "unsupported" });
   });
 
   test("install in-app on desktop even when the host cannot auto-update", () => {
@@ -95,6 +96,7 @@ describe("resolveScuttleUpdate", () => {
 describe("isSidebarUpdateVisible", () => {
   test("hide the sidebar button unless an update is actionable", () => {
     expect(isSidebarUpdateVisible({ kind: "up-to-date" })).toBe(false);
+    expect(isSidebarUpdateVisible({ kind: "unsupported" })).toBe(false);
     expect(isSidebarUpdateVisible({ kind: "checking" })).toBe(false);
     expect(isSidebarUpdateVisible({ kind: "error", message: "offline" })).toBe(false);
     expect(

@@ -1,5 +1,4 @@
 import { describe, expect, test } from "bun:test";
-import { followStepCapPx } from "../../../src/components/thread/autoScroller.ts";
 import { installStickToBottomDom, openConversation } from "../../support/stickToBottomHarness.tsx";
 
 installStickToBottomDom();
@@ -174,8 +173,23 @@ describe("useStickToBottom when content grows under a pinned reader", () => {
     expect(moves.every((move) => move >= 0)).toBe(true);
     expect(moves.filter((move) => move > 0).length).toBeGreaterThan(4);
     expect(Math.max(...moves)).toBeLessThan(400 / 2);
-    expect(moves.length * 16).toBeLessThanOrEqual(400 / followStepCapPx(1) + 6 * 16);
+    expect(moves.length * 16).toBeLessThanOrEqual(210);
     expect(view.showsAtBottom()).toBe(true);
+  });
+
+  test("absorbs streaming growth into a running ease without teleporting mid-flight", async () => {
+    const view = await openConversation(2_000);
+    view.box.contentHeight += 400;
+    await view.resize();
+    await view.frame();
+    const midFlight = view.box.scrollTop;
+
+    view.box.contentHeight += 48;
+    await view.resize();
+
+    expect(view.box.scrollTop).toBe(midFlight);
+    await view.settle();
+    expect(view.box.gap).toBe(0);
   });
 
   test("lands at once when content settles right after the conversation opens", async () => {

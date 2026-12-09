@@ -60,6 +60,7 @@ import {
   ConversationPageSkeleton,
   RoutePendingSkeleton,
 } from "@/components/ui/SkeletonSamples.tsx";
+import { HeightStepContext } from "@/lib/useMeasuredHeight.ts";
 import { useWheelScrollGuard } from "@/lib/useWheelScrollGuard.ts";
 import { useThreadDetail, useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
 
@@ -178,12 +179,8 @@ function ThreadView({
   useComposerFocusRetention(threadComposerId(thread.id), scrollRef);
   const turns = visibleConversationTurns(detail.turns);
   const handoffs = placeHandoffs(detail.environmentHandoffs, turns);
-  const { isAtBottom, scrollToBottom, unpin, anchoredTurnId, scrollHold } = useStickToBottom(
-    scrollRef,
-    contentRef,
-    turns,
-    thread.id,
-  );
+  const { isAtBottom, scrollToBottom, unpin, anchoredTurnId, scrollHold, layoutStepped } =
+    useStickToBottom(scrollRef, contentRef, turns, thread.id);
   const revealTurnId = useTurnJump({
     turnId: jumpTurnId,
     settled: detailSettled,
@@ -280,7 +277,7 @@ function ThreadView({
   };
 
   return (
-    <>
+    <HeightStepContext value={layoutStepped}>
       <div className="relative flex min-h-0 flex-1 flex-col">
         <div
           ref={scrollRef}
@@ -384,6 +381,6 @@ function ThreadView({
         </VoiceNoticeStack>
       </ComposerDock>
       <RewindDialog {...rewind.dialog} />
-    </>
+    </HeightStepContext>
   );
 }

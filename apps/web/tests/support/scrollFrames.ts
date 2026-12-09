@@ -65,6 +65,8 @@ export class FakeClock implements FrameClock {
     this.#pending.delete(id);
   };
 
+  readonly nowMs = () => this.#now;
+
   get idle() {
     return this.#pending.size === 0;
   }

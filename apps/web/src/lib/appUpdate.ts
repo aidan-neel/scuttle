@@ -5,6 +5,7 @@ import { getDesktopBridge } from "./desktopBridge.ts";
 export type ScuttleUpdateView =
   | { readonly kind: "checking" }
   | { readonly kind: "up-to-date" }
+  | { readonly kind: "unsupported" }
   | { readonly kind: "error"; readonly message: string }
   | { readonly kind: "install"; readonly version: string | undefined }
   | {
@@ -36,9 +37,11 @@ const desktopView = (state: DesktopUpdateState | null): ScuttleUpdateView => {
       return { kind: "restart" };
     case "applying":
       return { kind: "restarting" };
+    case "unsupported":
+      return { kind: "unsupported" };
     case "error":
       return { kind: "error", message: state.message ?? "Couldn't check for updates." };
-    default:
+    case "up-to-date":
       return { kind: "up-to-date" };
   }
 };

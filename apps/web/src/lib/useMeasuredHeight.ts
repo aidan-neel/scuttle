@@ -222,7 +222,7 @@ const createHeightSpring = (
     }
     if (pinned) box.style.height = "";
     const px = box.getBoundingClientRect().height;
-    if (content !== null) chromePx = px - contentHeight(content, contentPx);
+    if (content !== null) chromePx = px - content.getBoundingClientRect().height;
     if (pinned) box.style.height = `${paintedPx}px`;
     return px;
   };
