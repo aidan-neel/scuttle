@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.6.2] - 2026-12-09
+
+### Performance and optimistic UI
+
+- **Instant menus and dialogs:** replaced `React.lazy` Suspense stalls with `preloadableLazy` and shared stale-while-revalidate `Resource<V>` caches across model, environment, worktree, checkout, folder, and dev-server pickers (cold ModelPicker open cut from 347 ms to 41 ms).
+- **Zero-lag composer and transcripts:** eliminated hidden mention/slash menu rebuilds on every keystroke, cached decoded drafts, skipped caret-only editor work, fixed React Compiler skips across composer/scroll/sidebar hooks, stabilized rewind callbacks so turns do not re-render on send/finish, rendered open streaming code fences as one text node, and replaced repainting shimmer/scroll masks with compositor-only equivalents (typing script work cut 48% idle and 35% while streaming).
+- **Fast server replies and worktrees:** `GET /worktrees` returns immediately from cached status (1,747 ms to 21 ms on 123 worktrees) while keeping live dirty checks on removal; post-turn git checkpoints run asynchronously behind a per-checkout queue (reply-to-settled cut from ~185 ms to 2 ms) with seeded scratch indexes; usage broadcasts throttle to 500 ms.
+- **Formally verified optimistic state:** added pure finite state machines (`Resource`, `Menu`, `FieldWrite`, `Removal`, `Create`, `Location`) verified by an exhaustive BFS model checker (86,379 reachable states, 291,872 transitions) with per-field optimistic overlays and safe rollback across thread, bot, queue, and project actions.
+
+### Desktop, UX, and release fixes
+
+- **Windows desktop polish:** suppressed the native Windows WebView2 browser context menu while keeping Scuttle's custom menus; added a first-run WSL vs Windows environment prompt when WSL is available; debounced window move/resize bounds sampling.
+- **105% default desktop zoom:** starts desktop windows at 1.05x, reapplies on page load, and adds `Ctrl/Cmd + =, -, 0` zoom shortcuts around the 1.05x baseline.
+- **Thread polish and conversational bots:** unified inline file chips to match 19 px inline code pills (was 23.44 px); tightened bot first greetings to 1–2 conversational sentences with no tool calls.
+- **Release pipelines:** fixed `pr-labels.yml` startup failures, regenerated draft release notes on reused drafts in `cut-release.yml`, added PR cross-compile and smoke tests to `release-cli.yml`, and installed the Linux launcher icon with matching `StartupWMClass=scuttle`.
+
 ## [0.6.1] - 2026-12-09
 
 ### Changes
