@@ -36,6 +36,7 @@ import { ScrollToEndButton } from "@/components/thread/ScrollToEndButton.tsx";
 import { ThreadNotices } from "@/components/thread/ThreadNotices.tsx";
 import { threadNotices } from "@/components/thread/threadNotices.ts";
 import { ThreadTurnList } from "@/components/thread/ThreadTurnList.tsx";
+import { useTranscriptSelection } from "@/components/thread/useTranscriptSelection.ts";
 import { EnvironmentHandoffList } from "@/components/environment/EnvironmentHandoffCard.tsx";
 import { placeHandoffs } from "@/components/environment/handoffPlacement.ts";
 import { RemoteThreadNotice } from "@/components/environment/RemoteThreadNotice.tsx";
@@ -115,6 +116,7 @@ export function AgentConversation({ agent, detail, onViewAgent, jump }: AgentCon
   const contentRef = useRef<HTMLDivElement | null>(null);
   const composerRef = useRef<ComposerHandle | null>(null);
   useWheelScrollGuard(scrollRef);
+  useTranscriptSelection(scrollRef);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [compacting, setCompacting] = useState(false);
   const introTask = useTask();
