@@ -1,5 +1,5 @@
 import { Refresh as RefreshIcon } from "@mynaui/icons-react";
-import type { DesktopBackendMode, DesktopInfo } from "@scuttle/contracts";
+import type { DesktopBackendMode, DesktopInfo, DesktopRuntimeState } from "@scuttle/contracts";
 import { useEffect, useState } from "react";
 import { Skeleton } from "skullet/react";
 import { Button } from "@/components/ui/Button.tsx";
