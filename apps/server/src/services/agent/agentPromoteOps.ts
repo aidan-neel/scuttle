@@ -37,7 +37,7 @@ import { AgentServiceError, notFound } from "./errors.ts";
 import { resolveSummarizerModel } from "./handoffSummarizer.ts";
 
 export const PROMOTION_TIMEOUT_MS = 45_000;
-export const PROMOTION_MAX_OUTPUT_CHARS = 32 * 1024;
+export const PROMOTION_MAX_OUTPUT_BYTES = 32 * 1024;
 
 /** Who is asking for the promotion; `undefined` kind means an unidentified agent session. */
 export interface PromotionCaller {
@@ -103,7 +103,7 @@ export const makePromotionModel = (deps: {
           dataDir: deps.dataDir,
         },
         timeoutMs: PROMOTION_TIMEOUT_MS,
-        maxOutputChars: PROMOTION_MAX_OUTPUT_CHARS,
+        maxOutputBytes: PROMOTION_MAX_OUTPUT_BYTES,
       });
       return outcome.kind === "replied" ? outcome.text : undefined;
     } finally {

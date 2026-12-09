@@ -297,6 +297,27 @@ describe("adoptComposerDraft", () => {
     expect(readComposerDraft("thread:t1", storage)?.text).toBe("old");
   });
 
+  test("renames the key in one write at the draft limit without evicting any other draft", () => {
+    const { storage, writes } = memoryStorage();
+    for (let i = 0; i < COMPOSER_DRAFT_LIMIT - 1; i += 1) {
+      saveComposerDraft(`thread:other-${i}`, text(`keep ${i}`), storage);
+    }
+    saveComposerDraft("thread:t1", text("half-typed"), storage);
+    const keysBefore = parseComposerDrafts(storage.getItem(COMPOSER_DRAFTS_KEY)).map((e) => e.key);
+    expect(keysBefore).toHaveLength(COMPOSER_DRAFT_LIMIT);
+
+    const writesBefore = writes();
+    adoptComposerDraft("agent:a1", "thread:t1", storage);
+
+    expect(writes() - writesBefore).toBe(1);
+    const keysAfter = parseComposerDrafts(storage.getItem(COMPOSER_DRAFTS_KEY)).map((e) => e.key);
+    expect(keysAfter).toHaveLength(COMPOSER_DRAFT_LIMIT);
+    expect(keysAfter).not.toContain("thread:t1");
+    expect(keysAfter).toContain("agent:a1");
+    expect(keysAfter).toContain("thread:other-0");
+    expect(readComposerDraft("agent:a1", storage)?.text).toBe("half-typed");
+  });
+
   test("returns null when neither key holds a draft", () => {
     const { storage } = memoryStorage();
 

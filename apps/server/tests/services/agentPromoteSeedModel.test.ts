@@ -12,7 +12,7 @@ import {
   writeModelTierScope,
 } from "../../src/services/ModelTierService.ts";
 import {
-  PROMOTION_MAX_OUTPUT_CHARS,
+  PROMOTION_MAX_OUTPUT_BYTES,
   makePromotionModel,
 } from "../../src/services/agent/agentPromoteOps.ts";
 
@@ -108,7 +108,7 @@ describe("promotion seed model", () => {
       probe: () => Effect.die("not used"),
       runTurn: async (input) => {
         for (let i = 0; i < 100 && !input.signal.aborted; i += 1) {
-          input.emit({ kind: "assistant.delta", text: "x".repeat(PROMOTION_MAX_OUTPUT_CHARS / 4) });
+          input.emit({ kind: "assistant.delta", text: "x".repeat(PROMOTION_MAX_OUTPUT_BYTES / 4) });
         }
         return { finalText: "never reached" };
       },

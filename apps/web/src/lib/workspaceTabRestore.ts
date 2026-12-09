@@ -9,6 +9,7 @@ import {
   threadTabIds,
   updateStoredTabs,
   upsertOpenTab,
+  type WorkspaceTab,
 } from "./workspaceTabs.ts";
 
 declare module "@tanstack/react-router" {
@@ -40,10 +41,16 @@ export const createWorkspaceTabRestore = (history: Pick<RouterHistory, "location
     if (workspace.loading || workspace.error !== null) return;
     pending = false;
 
-    const tab = stored.tabs.find((tab) => tabKey(tab) === stored.lastActiveKey);
-    if (tab === undefined) return;
+    const saved = stored.tabs.find((tab) => tabKey(tab) === stored.lastActiveKey);
+    if (saved === undefined) return;
 
     const { agents, threads } = workspace;
+    const promoted =
+      saved.kind === "thread"
+        ? agents.find((agent) => agent.primaryThreadId === saved.threadId)
+        : undefined;
+    const tab: WorkspaceTab =
+      promoted === undefined ? saved : { kind: "agent", agentId: promoted.id };
     const validTabs = pruneOpenTabs(
       [tab],
       new Set(agents.map((agent) => agent.id)),

@@ -13,7 +13,7 @@ import type {
   WorkerRuntimeMode,
 } from "@scuttle/contracts";
 import { stricterRuntimeMode } from "@scuttle/contracts";
-import { AgentDelegationId, type AgentIssueId, type ThreadId } from "@scuttle/shared/ids";
+import { AgentDelegationId, AgentId, type AgentIssueId, type ThreadId } from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
 import type * as EventBus from "../EventBus.ts";
 import type * as GitService from "../GitService.ts";
@@ -35,12 +35,13 @@ import { describeIssueAttachments, issueTurnAttachments } from "./agentIssueAtta
 import { advanceLinkedIssue, saveAutomaticIssueUpdate } from "./agentIssueTransitions.ts";
 import { buildDelegationBrief } from "./agentPrompts.ts";
 import { supportedRuntime } from "./agentRuntime.ts";
-import { listMemories, readAgentById } from "./agentStore.ts";
+import { listMemories, readAgentById, readAgentByPrimaryThreadId } from "./agentStore.ts";
 import {
   formatDelegationLink,
   insertDelegation,
   issueKeyPrefix,
   nextWorkKey,
+  readAgentIdForThread,
   readIssueById,
 } from "./agentWorkStore.ts";
 import type { WorkerSlot, WorkerSlots } from "./agentWorkerSlots.ts";
@@ -227,9 +228,14 @@ export const makeAgentDelegationCore = (deps: {
           ...crew,
         });
 
+    const ownerId =
+      input.agent?.id ??
+      readAgentByPrimaryThreadId(db, input.parentThreadId)?.id ??
+      readAgentIdForThread(db, input.parentThreadId);
+    const agentId = ownerId ? AgentId.make(ownerId) : undefined;
     const delegation: AgentDelegation = {
       id: delegationId,
-      ...(input.agent ? { agentId: input.agent.id } : {}),
+      ...(agentId ? { agentId } : {}),
       parentThreadId: input.parentThreadId,
       childThreadId: childThread.id,
       key,

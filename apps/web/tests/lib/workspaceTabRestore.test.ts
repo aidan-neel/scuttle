@@ -52,6 +52,15 @@ describe("workspace tab startup", () => {
     expect(history.location.href).toBe("/");
   });
 
+  it("restores a saved thread tab that became a Bot's primary thread to that Bot", () => {
+    const history = createMemoryHistory({ initialEntries: ["/"] });
+    const promoted = { ...workspace, agents: [{ id: "bot-2", primaryThreadId: thread.threadId }] };
+
+    createWorkspaceTabRestore(history).restore(storedTabs(thread), promoted);
+
+    expect(history.location.href).toBe("/bots/bot-2");
+  });
+
   it("stays on home when there is no saved active tab", () => {
     const history = createMemoryHistory({ initialEntries: ["/"] });
 
