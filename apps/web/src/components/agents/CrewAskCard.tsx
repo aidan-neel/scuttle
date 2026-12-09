@@ -28,7 +28,6 @@ export function CrewAskCard({
       >
         <SubagentInlineLink
           threadId={member.childThreadId}
-          glyph="none"
           label={<span className="font-medium">{member.name}</span>}
         />{" "}
         {question ? "has a question" : "needs your approval"}

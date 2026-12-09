@@ -43,7 +43,7 @@ export const workerPhrase = (
 };
 
 /** A 1px optical drop, because the line box's middle sits above the capitals' and x-height's. */
-export const FACE_ON_TEXT = "translate-y-px";
+const FACE_ON_TEXT = "translate-y-px";
 
 const PHRASE_TONE: Record<WorkerPhrase["tone"], string> = {
   faint: "text-fg-faint",
@@ -100,7 +100,6 @@ function CrewRowWorker({
         <span className="flex w-15 shrink-0 min-w-0">
           <SubagentInlineLink
             threadId={delegation.childThreadId}
-            glyph="none"
             label={<span className="block truncate">{name}</span>}
           />
         </span>
