@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Changes
+
+- The move dialog is now titled **Move** plus the thread or bot name. It shows the route from the current machine to the one you pick and lists only machines you can move to, with a Ready, Online, or Offline pill on each. The folder override stays collapsed behind **Change**.
+
 ### Fixes
 
 - WSL and Windows now find provider CLIs installed by nvm, fnm, Yarn, Linuxbrew, Scoop, Antigravity, and in `~/bin`. WSL reads your interactive login-shell `PATH` and prefers Linux CLIs over Windows ones.

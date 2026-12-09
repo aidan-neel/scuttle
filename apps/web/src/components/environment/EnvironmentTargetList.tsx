@@ -3,9 +3,9 @@ import { RadioGroup } from "@base-ui/react/radio-group";
 import { Monitor as MonitorIcon, Servers as ServersIcon } from "@mynaui/icons-react";
 import type { ReactNode } from "react";
 import type { EnvironmentId, LinkedEnvironment } from "@scuttle/contracts";
-import { environmentPlatform, lastSeenLabel } from "@/components/settings/cloudFormat.ts";
+import { environmentPlatform, relativeAgo } from "@/components/settings/cloudFormat.ts";
 import { Icon } from "@/components/ui/Icon.tsx";
-import { remoteEnvironments } from "@/lib/localMachine.ts";
+import { type LocalMachine, remoteEnvironments } from "@/lib/localMachine.ts";
 import { useLocalMachine } from "@/lib/useLocalMachine.ts";
 import { cn } from "@/lib/utils";
 import { EnvironmentStatusDot } from "./EnvironmentStatusDot.tsx";
@@ -14,43 +14,85 @@ export const LOCAL_TARGET = "local";
 
 export type TargetKey = typeof LOCAL_TARGET | EnvironmentId;
 
-const ROW_CLASS =
-  "group flex h-11 w-full cursor-pointer items-center gap-3 rounded-row px-3 text-left outline-none transition-colors duration-(--dur-hover) hover:bg-(--wash) focus-visible:shadow-focus data-[checked]:bg-selected data-[disabled]:cursor-default data-[disabled]:hover:bg-transparent";
+export type MoveDestination =
+  | { readonly kind: "local"; readonly key: typeof LOCAL_TARGET }
+  | {
+      readonly kind: "remote";
+      readonly key: EnvironmentId;
+      readonly environment: LinkedEnvironment;
+    };
+
+export const moveDestinations = (
+  machine: LocalMachine,
+  environments: ReadonlyArray<LinkedEnvironment>,
+  currentId: EnvironmentId | null,
+): ReadonlyArray<MoveDestination> => {
+  const remote = remoteEnvironments(machine, environments)
+    .filter((environment) => environment.id !== currentId)
+    .map((environment): MoveDestination => ({ kind: "remote", key: environment.id, environment }));
+
+  return currentId === null ? remote : [{ kind: "local", key: LOCAL_TARGET }, ...remote];
+};
+
+export const offlineLabel = (lastSeenAt: string | null) => {
+  const ago = relativeAgo(lastSeenAt);
+
+  return ago === null ? "Offline" : `Offline · ${ago}`;
+};
+
+export function LocalMachineIcon({ machine }: { readonly machine: LocalMachine }) {
+  return <Icon icon={machine.viewerIsHere ? MonitorIcon : ServersIcon} className="size-4" />;
+}
+
+const ROW_CLASS = [
+  "flex h-12 w-full cursor-pointer items-center gap-3 rounded-row px-3 text-left outline-none",
+  "transition-[background-color,box-shadow] duration-(--dur-hover) ease-hover",
+  "hover:bg-(--wash) focus-visible:shadow-focus",
+  "data-[checked]:shadow-raised data-[checked]:[background:linear-gradient(180deg,var(--fill-raised-top),var(--fill-raised-bottom))]",
+  "data-[checked]:focus-visible:shadow-[var(--shadow-focus),var(--shadow-raised)]",
+  "data-[disabled]:cursor-default data-[disabled]:hover:bg-transparent",
+].join(" ");
+
+function StatusPill({ ready, label }: { readonly ready: boolean; readonly label: string }) {
+  return (
+    <span
+      className={cn(
+        "inline-flex h-5 max-w-36 shrink-0 items-center gap-1.5 rounded-chip px-1.5 text-meta",
+        ready
+          ? "bg-(--wash) text-fg-secondary"
+          : "text-fg-muted shadow-[inset_0_0_0_1px_var(--color-dialog-line)]",
+      )}
+    >
+      <span
+        aria-hidden
+        className={cn("size-1.5 shrink-0 rounded-full", ready ? "bg-success" : "bg-fg-faint")}
+      />
+      <span className="truncate">{label}</span>
+    </span>
+  );
+}
 
 function TargetRow({
   value,
-  current,
   name,
   detail,
   status,
   marker,
 }: {
   readonly value: TargetKey;
-  readonly current: boolean;
   readonly name: string;
   readonly detail: string;
-  readonly status: string;
+  readonly status: ReactNode;
   readonly marker: ReactNode;
 }) {
   return (
-    <Radio.Root value={value} disabled={current} className={ROW_CLASS}>
+    <Radio.Root value={value} className={ROW_CLASS}>
       <span className="grid size-4 shrink-0 place-items-center text-fg-muted">{marker}</span>
       <span className="flex min-w-0 flex-1 flex-col">
-        <span
-          className={cn(
-            "truncate text-body leading-5 font-medium",
-            current ? "text-fg-muted" : "text-fg",
-          )}
-        >
-          {name}
-        </span>
+        <span className="truncate text-body leading-5 font-medium text-fg">{name}</span>
         <span className="truncate text-meta text-fg-muted">{detail}</span>
       </span>
-      <span className="shrink-0 text-meta text-fg-muted">{current ? "Current" : status}</span>
-      <span
-        aria-hidden
-        className="grid size-4 shrink-0 place-items-center rounded-full shadow-[inset_0_0_0_1.5px_var(--color-edge-strong)] group-data-[checked]:shadow-[inset_0_0_0_4.5px_var(--color-fg)] group-data-[disabled]:opacity-0 transition-shadow duration-150"
-      />
+      {status}
     </Radio.Root>
   );
 }
@@ -60,48 +102,62 @@ export function EnvironmentTargetList({
   onValueChange,
   currentId,
   environments,
+  disabled = false,
 }: {
   readonly value: TargetKey | null;
   readonly onValueChange: (value: TargetKey) => void;
   readonly currentId: EnvironmentId | null;
   readonly environments: ReadonlyArray<LinkedEnvironment>;
+  readonly disabled?: boolean;
 }) {
   const machine = useLocalMachine();
-  const remote = remoteEnvironments(machine, environments);
+  const destinations = moveDestinations(machine, environments, currentId);
   const localFallback = machine.viewerIsHere ? "Runs on this machine" : "Runs with this Scuttle";
+  if (destinations.length === 0) return null;
 
   return (
     <RadioGroup
-      aria-label="Target environment"
+      aria-label="Destination"
       value={value}
+      disabled={disabled}
       onValueChange={(next) => {
-        const picked =
-          next === LOCAL_TARGET ? LOCAL_TARGET : remote.find((env) => env.id === next)?.id;
-        if (picked !== undefined) onValueChange(picked);
+        const picked = destinations.find((destination) => destination.key === next);
+        if (picked !== undefined) onValueChange(picked.key);
       }}
-      className="flex flex-col gap-px"
+      className="flex flex-col gap-0.5 rounded-canvas bg-fg/[0.025] p-1 shadow-[inset_0_0_0_1px_var(--color-dialog-line)]"
     >
-      <TargetRow
-        value={LOCAL_TARGET}
-        current={currentId === null}
-        name={machine.label}
-        detail={machine.detail ?? localFallback}
-        status=""
-        marker={<Icon icon={machine.viewerIsHere ? MonitorIcon : ServersIcon} className="size-4" />}
-      />
-      {remote.map((environment) => (
-        <TargetRow
-          key={environment.id}
-          value={environment.id}
-          current={currentId === environment.id}
-          name={environment.name}
-          detail={`${environmentPlatform(environment)} · ${environment.hostname}`}
-          status={
-            environment.status === "online" ? "Online" : lastSeenLabel(environment.lastSeenAt)
-          }
-          marker={<EnvironmentStatusDot status={environment.status} className="size-2" />}
-        />
-      ))}
+      {destinations.map((destination) =>
+        destination.kind === "local" ? (
+          <TargetRow
+            key={destination.key}
+            value={destination.key}
+            name={machine.label}
+            detail={machine.detail ?? localFallback}
+            status={<StatusPill ready label="Ready" />}
+            marker={<LocalMachineIcon machine={machine} />}
+          />
+        ) : (
+          <TargetRow
+            key={destination.key}
+            value={destination.key}
+            name={destination.environment.name}
+            detail={`${environmentPlatform(destination.environment)} · ${destination.environment.hostname}`}
+            status={
+              destination.environment.status === "online" ? (
+                <StatusPill ready label="Online" />
+              ) : (
+                <StatusPill
+                  ready={false}
+                  label={offlineLabel(destination.environment.lastSeenAt)}
+                />
+              )
+            }
+            marker={
+              <EnvironmentStatusDot status={destination.environment.status} className="size-2" />
+            }
+          />
+        ),
+      )}
     </RadioGroup>
   );
 }

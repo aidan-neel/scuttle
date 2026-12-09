@@ -115,13 +115,14 @@ describe("ThreadEnvironmentPill", () => {
     );
     await openPill();
     await pickMenuRadio("build-box");
-    await waitForText(document.body, "Move to environment");
+    await waitForText(document.body, "Move Thread t1");
 
     const checked = document.querySelector('[role="radio"][aria-checked="true"]');
+    const route = document.querySelector('[aria-live="polite"]');
     expect(checked?.textContent).toContain("build-box");
-    expect(document.querySelector<HTMLInputElement>('input[spellcheck="false"]')?.value).toBe(
-      "/repo/app",
-    );
+    expect(route?.textContent).toContain("homeserver");
+    expect(route?.textContent).toContain("build-box");
+    expect(document.querySelector('[title="/repo/app"]')?.textContent).toBe("/repo/app");
   });
 
   test("a bot shows its machine and is locked while its turn runs", async () => {

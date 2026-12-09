@@ -101,7 +101,7 @@ const moveFromTray = async (ctx: ScenarioContext) => {
   const item = await page.pick(`${MENU} [role="menuitemradio"]`, { text: "build-box" });
   if (item === null) throw new Error("The environment menu has no build-box row.");
   await page.click(item);
-  await bodyIncludes(page, "Move to environment", 5_000);
+  await bodyIncludes(page, "handoff summary", 5_000);
   await Bun.sleep(400);
   check(
     "Picking build-box in the tray opens the move with build-box chosen",
