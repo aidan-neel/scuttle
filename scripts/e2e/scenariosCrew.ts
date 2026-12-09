@@ -167,11 +167,7 @@ const inlineLinkAndHoverCard: Scenario = {
       text: probe.text,
       key: seed.key,
     });
-    check(
-      "Crew link leads with the worker's 14-16px face",
-      Number(probe.face) >= 14 && Number(probe.face) <= 16,
-      probe.face,
-    );
+    check("Crew link is a plain link with no face", Number(probe.face) === 0, probe.face);
     check(
       "Crew key uses the link accent token (--color-input)",
       sameColor(linkColor, rgbOf(probe.token)),
@@ -206,7 +202,7 @@ const inlineLinkAndHoverCard: Scenario = {
         const popup = document.querySelector("[data-e2e-crew-card]");
         const rows = [...(popup.firstElementChild?.children ?? [])];
         const box = (el) => { const r = el.getBoundingClientRect(); return { top: r.top, bottom: r.bottom }; };
-        const [header, title, meta, extra] = rows;
+        const [header, title, meta] = rows;
         const keySpan = header ? [...header.querySelectorAll("span")].find((s) => s.textContent.trim() === ${js(seed.key)}) : null;
         const avatar = header?.firstElementChild;
         return {
@@ -220,8 +216,7 @@ const inlineLinkAndHoverCard: Scenario = {
           semibold: Number(getComputedStyle(document.documentElement).getPropertyValue("--font-weight-semibold")),
           titleText: title?.textContent.trim() ?? "",
           metaText: meta?.textContent ?? "",
-          extraText: extra?.textContent.trim() ?? "",
-          extraBorder: extra ? getComputedStyle(extra).borderTopWidth : "",
+          popupBorder: getComputedStyle(popup).borderTopWidth,
         };
       })()`),
       "hoverCard",
@@ -229,7 +224,8 @@ const inlineLinkAndHoverCard: Scenario = {
     const rows = records(card.rows, "hoverCard.rows");
     const tops = rows.map((row) => Number(row.top));
     const bottoms = rows.map((row) => Number(row.bottom));
-    check("Hover card has header, title, meta and summary rows", card.rowCount === 4, rows);
+    check("Hover card has only header, title and meta rows", card.rowCount === 3, rows);
+    check("Hover card draws one edge, with no CSS border", card.popupBorder === "0px", card);
     check("Header row shows the key", card.headerHasKey === true, card.headerText);
     check(
       "Header row leads with the parent avatar",
@@ -250,21 +246,16 @@ const inlineLinkAndHoverCard: Scenario = {
     );
     const metaText = String(card.metaText);
     check(
-      "Meta row shows project, runtime, branch and model",
-      metaText.includes("repo") &&
-        metaText.includes("Local") &&
-        metaText.includes("main") &&
-        metaText.includes(ctx.fx.model.model),
+      "Meta row shows the model and elapsed time, with no project or worktree",
+      metaText.includes(ctx.fx.model.model) &&
+        /\d+s$/.test(metaText.trim()) &&
+        !metaText.includes("Local") &&
+        !metaText.includes("repo"),
       metaText,
     );
     check(
-      "Summary section is separated and non-empty",
-      String(card.extraText).length > 0 && card.extraBorder !== "0px",
-      { text: card.extraText, border: card.extraBorder },
-    );
-    check(
-      "Rows stack top-to-bottom: header → title → meta → summary",
-      tops.length === 4 &&
+      "Rows stack top-to-bottom: header → title → meta",
+      tops.length === 3 &&
         tops.every(
           (top, i) => i === 0 || (top > (tops[i - 1] ?? 0) && top >= (bottoms[i - 1] ?? 0) - 1),
         ),
@@ -300,7 +291,7 @@ const lifecycleAndBriefCard: Scenario = {
     const headline = String(await page.text(header).catch(() => ""));
     check(
       "The Lead waits on the named worker, once",
-      headline.startsWith(`Waiting on ${seed.key} · `) && headline.split(seed.key).length === 2,
+      headline.startsWith(`Waiting on ${seed.key} for `) && headline.split(seed.key).length === 2,
       headline,
     );
     check(

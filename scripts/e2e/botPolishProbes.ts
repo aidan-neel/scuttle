@@ -75,14 +75,6 @@ export const FACE_MOTION = `(() => {
   return { faces: faces.length, ringed, moving };
 })()`;
 
-/** Inline faces that overlap their neighbours in each face group. */
-export const OVERLAPS = `[...document.querySelectorAll("[data-crew-row]")].flatMap((row) => {
-  const boxes = [...row.querySelectorAll(":is([data-crew-name], [data-face-row]) .bot-identicon")]
-    .map((face) => face.getBoundingClientRect())
-    .filter((box) => box.width > 0);
-  return boxes.slice(1).filter((box, index) => box.left < boxes[index].right - 0.5).length;
-}).reduce((sum, count) => sum + count, 0)`;
-
 /** How far an element's centre sits from the reading column's centre, in whole px. */
 export const centreOffset = (selector: string) => `(() => {
   const node = document.querySelector(${JSON.stringify(selector)});
