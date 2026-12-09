@@ -239,8 +239,35 @@ describe("agent voice", () => {
       expect(prompt).not.toContain("—");
       expect(prompt).not.toContain("bold lead-ins");
     }
-    expect(buildSetupStartPrompt(agent)).toContain("with a blank line between them");
     db.close();
+  });
+
+  it("makes the first greeting short and forbids repo inspection and tool calls", () => {
+    const { db, agent } = setup("claude");
+    const prompt = buildSetupStartPrompt(agent);
+
+    expect(prompt).toContain("Call no tools on this turn.");
+    expect(prompt).toContain("Don't inspect the repo");
+    expect(prompt).toContain("save memories");
+    expect(prompt).toContain("one or two short, warm, conversational sentences");
+    expect(prompt).toContain("I'm Demo, ready for any work");
+    expect(prompt).not.toMatch(/git status|git log|scuttle_memory_save|\/api\/providers/);
+    expect(prompt).not.toContain("Additional user guidance");
+    expect(buildSetupStartPrompt(agent, "  Focus on tests  ")).toEndWith(
+      "\n\nAdditional user guidance: Focus on tests",
+    );
+    db.close();
+  });
+
+  it("lets a first hello through and keeps casual chat to a couple of sentences", () => {
+    expect(THREAD_VOICE_GUIDELINES).toContain("A first hello is one short line");
+    expect(THREAD_VOICE_GUIDELINES).not.toContain("Skip preambles, greetings");
+    expect(AGENT_VOICE_GUIDELINES).toContain(
+      "Casual chat gets one or two conversational sentences",
+    );
+    expect(defaultInstructionsMd("Demo", "demo", "/tmp/demo")).toContain(
+      "Keep casual chat to one or two conversational sentences.",
+    );
   });
 
   it("drops an unedited voice section stored by an earlier release and keeps an edited one", () => {
