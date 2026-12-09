@@ -22,6 +22,8 @@ export interface ResourceCache<V> {
   readonly patch: (key: string, update: (value: V) => V) => void;
   /** Marks the value stale; a fetch in flight is followed by one more. */
   readonly invalidate: (key: string) => void;
+  /** Drops cached data and resets the entry to idle. */
+  readonly evict: (key: string) => void;
 }
 
 interface Waiter<V> {
@@ -111,6 +113,7 @@ export function createResourceCache<V>(options: {
       if (value !== undefined) dispatch(key, { kind: "patch", value: update(value) });
     },
     invalidate: (key) => dispatch(key, { kind: "invalidate" }),
+    evict: (key) => dispatch(key, { kind: "evict" }),
   };
 }
 
