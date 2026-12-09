@@ -1,5 +1,7 @@
-import type { ProviderKind } from "@scuttle/contracts";
+import { charsToTokens, type ProviderKind } from "@scuttle/contracts";
+import type { SectionTokens } from "../contextBudgetTelemetry.ts";
 import {
+  autoloadedRuleTokens,
   formatRepoContextParts,
   REPO_CONTEXT_WITHDRAWN,
   REPO_RULES_WITHDRAWN,
@@ -40,7 +42,17 @@ export interface RepoDelivery {
   readonly sections: ReadonlyArray<string>;
   readonly withdrawal: ReadonlyArray<string>;
   readonly hash: string | null;
+  /** What the repo context weighs in the window, whether or not this turn re-sends it. */
+  readonly tokens: { readonly rules: number; readonly skills: number };
 }
+
+const NO_REPO_TOKENS = { rules: 0, skills: 0 } as const;
+
+export const addRepoTokens = (base: SectionTokens, repo: RepoDelivery): SectionTokens => ({
+  ...base,
+  rules: base.rules + repo.tokens.rules,
+  skills: base.skills + repo.tokens.skills,
+});
 
 const withdrawalFor = (parts: { readonly rules: string; readonly skills: string }): string =>
   parts.skills.length > 0 ? REPO_RULES_WITHDRAWN : REPO_CONTEXT_WITHDRAWN;
@@ -59,12 +71,20 @@ export const planRepoDelivery = (input: {
 }): RepoDelivery => {
   const previous = storedRepoHash(input.storedHash);
   if (input.snapshot === undefined || input.snapshot.incomplete) {
-    return { sections: [], withdrawal: [], hash: previous };
+    return { sections: [], withdrawal: [], hash: previous, tokens: NO_REPO_TOKENS };
   }
   const parts = formatRepoContextParts(input.snapshot, input.providerKind);
   const sections = [parts.rules, parts.skills].filter((section) => section.length > 0);
   const withdraw = parts.rules.length === 0 && hadRules(previous) && !input.isFreshProviderSession;
   const withdrawal = withdraw ? [withdrawalFor(parts)] : [];
-  if (sections.length > 0) return { sections, withdrawal, hash: encodeRepoHash(parts) };
-  return { sections: [], withdrawal, hash: previous === null ? null : EMPTY_REPO_HASH };
+  if (sections.length === 0) {
+    const hash = previous === null ? null : EMPTY_REPO_HASH;
+    return { sections: [], withdrawal, hash, tokens: NO_REPO_TOKENS };
+  }
+  const tokens = {
+    rules:
+      charsToTokens(parts.rules.length) + autoloadedRuleTokens(input.snapshot, input.providerKind),
+    skills: charsToTokens(parts.skills.length),
+  };
+  return { sections, withdrawal, hash: encodeRepoHash(parts), tokens };
 };

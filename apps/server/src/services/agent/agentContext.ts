@@ -20,14 +20,7 @@ import {
 } from "../contextBudgetTelemetry.ts";
 import { readPerformanceTrackingEnabled } from "../ModelPerformanceService.ts";
 import { readScopedModelTierConfigs } from "../ModelTierService.ts";
-import { toScuttleSkills } from "../contextScan/formatRepoContext.ts";
-import { escapeClosingTags, escapeXmlAttribute } from "../contextScan/promptSafety.ts";
 import type { RepoContextSnapshot } from "../contextScan/snapshot.ts";
-import {
-  getCachedVendoredSkills,
-  looksLikeSkillInvocation,
-  matchSkillInvocation,
-} from "../SkillService.ts";
 import { readSkillSettings } from "../skillSettings.ts";
 import { hasCompletedTurnInEpoch, readThreadContextHash } from "../threadStore.ts";
 import { workKeyPrefix } from "./agentIssueStore.ts";
@@ -55,9 +48,10 @@ import {
 } from "./agentWorkStore.ts";
 import type { PendingContextEffects } from "./turnContextEffects.ts";
 import { formatMemoryLine, matchMemories } from "./memoryMatching.ts";
-import { composeContextHash, planRepoDelivery } from "./repoDelivery.ts";
+import { addRepoTokens, composeContextHash, planRepoDelivery } from "./repoDelivery.ts";
 import { hashContext } from "./turnContextItems.ts";
 import { formatPreviousTurnInterruption } from "./previousTurnContext.ts";
+import { formatSkillPreamble } from "./skillPreamble.ts";
 import { assembleTurnNotes } from "./turnNotes.ts";
 import { SEND_IMAGE_HINT } from "./workerBrief.ts";
 
@@ -92,38 +86,6 @@ const formatModelStack = (agent: Agent, resolvedTiers: ResolvedModelTiers): stri
   return legacyLines.length === 0
     ? tierBlock
     : `${tierBlock}\nAgent role overrides:\n${legacyLines.join("\n")}`;
-};
-
-const formatSkillPreamble = (input: {
-  readonly skillsRoot: string | undefined;
-  readonly repoContextScan: RepoContextSnapshot | undefined;
-  readonly prompt: string;
-  readonly resolvedTiers: ResolvedModelTiers;
-}): string => {
-  const { skillsRoot, prompt } = input;
-  if (!looksLikeSkillInvocation(prompt)) return prompt;
-  const vendored = skillsRoot ? getCachedVendoredSkills(skillsRoot) : [];
-  const skills = [...vendored, ...toScuttleSkills(input.repoContextScan?.scan.skills ?? [])];
-  const invocation = matchSkillInvocation(skills, prompt);
-  if (invocation === null) return prompt;
-  const { skill, remainder } = invocation;
-  const isRepoSkill = skill.source === "repo";
-  const attr = (value: string) => (isRepoSkill ? escapeXmlAttribute(value) : value);
-  const bodyPath = isRepoSkill ? escapeClosingTags(skill.path) : skill.path;
-  const header = [
-    `<scuttle_skill command="${skill.command}" name="${attr(skill.name)}" path="${attr(skill.path)}"${isRepoSkill ? ' source="repo"' : ` root="${skillsRoot}"`}>`,
-    `Read and follow the skill instructions at \`${bodyPath}\`.`,
-    ...(isRepoSkill
-      ? []
-      : [
-          `Vendored sibling skills live at \`${skillsRoot}/skills/<name>/SKILL.md\`, subagent definitions at \`${skillsRoot}/agents/\`, and standards at \`${skillsRoot}/AGENTS.md\`.`,
-        ]),
-    "",
-    "Effective Scuttle model stack (Agent -> Project -> Global -> astack models.md):",
-    formatResolvedModelTiers(input.resolvedTiers),
-    "</scuttle_skill>",
-  ].join("\n");
-  return remainder.length > 0 ? `${header}\n\n${remainder}` : header;
 };
 
 const selectPinnedMemories = (db: Database, agentId: string): ReadonlyArray<AgentMemory> =>
@@ -428,12 +390,15 @@ export const wrapPromptForThread = (input: {
       ),
       ...(agentId ? { agentId } : {}),
       ...(activeDelegation ? { delegationId: activeDelegation.id } : {}),
-      sectionTokens: sectionTokensFromChars({
-        system: THREAD_VOICE_CONTEXT.length + childContext.length,
-        rules: 0,
-        skills: skillPreambleChars,
-        environment: joinedChars([handoff, ...notes.fresh, threadDelta.header, interruption]),
-      }),
+      sectionTokens: addRepoTokens(
+        sectionTokensFromChars({
+          system: THREAD_VOICE_CONTEXT.length + childContext.length,
+          rules: 0,
+          skills: skillPreambleChars,
+          environment: joinedChars([handoff, ...notes.fresh, threadDelta.header, interruption]),
+        }),
+        repo,
+      ),
       pendingEffects: {
         ...(repoNeedsDelivery ? { contextHash: repoThreadHash } : {}),
         results: seenResults(threadDelta.surfacedDelegations),
@@ -497,13 +462,17 @@ export const wrapPromptForThread = (input: {
       isResumedSession,
     ),
     agentId: agent.id,
-    sectionTokens: sectionTokensFromChars({
-      system: stable.length - instructionsChars - stablePinnedChars,
-      rules: instructionsChars,
-      skills: skillPreambleChars,
-      environment:
-        pinnedChars + joinedChars([checkout, handoff, ...notes.fresh, delta.header, interruption]),
-    }),
+    sectionTokens: addRepoTokens(
+      sectionTokensFromChars({
+        system: stable.length - instructionsChars - stablePinnedChars,
+        rules: instructionsChars,
+        skills: skillPreambleChars,
+        environment:
+          pinnedChars +
+          joinedChars([checkout, handoff, ...notes.fresh, delta.header, interruption]),
+      }),
+      repo,
+    ),
     pendingEffects: {
       ...(needsFullContext ? { contextHash: profileHash } : {}),
       results: seenResults(delta.surfacedDelegations),

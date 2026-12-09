@@ -72,6 +72,19 @@ const autoLoadedNames = (
 const isAutoLoaded = (rule: RepoContextFile, autoLoaded: ReadonlyArray<string>): boolean =>
   rule.scopeDir.length === 0 && autoLoaded.includes(basename(rule.relPath));
 
+/** Tokens the harness itself spends loading root rule files, counted once per distinct file content. */
+export const autoloadedRuleTokens = (
+  snapshot: RepoContextSnapshot,
+  providerKind: ProviderKind,
+): number => {
+  const autoLoaded = autoLoadedNames(snapshot, providerKind);
+  const bySha = new Map<string, number>();
+  for (const rule of snapshot.scan.rules) {
+    if (isAutoLoaded(rule, autoLoaded)) bySha.set(rule.sha256, rule.tokenEstimate);
+  }
+  return [...bySha.values()].reduce((total, tokens) => total + tokens, 0);
+};
+
 const wantsInline = (rule: RepoContextFile): boolean =>
   rule.alwaysApply === true ||
   (rule.scopeDir.length === 0 && ROOT_INSTRUCTION_KINDS.has(rule.kind));
