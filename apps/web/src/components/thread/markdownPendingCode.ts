@@ -52,6 +52,26 @@ const findClosingRun = (text: string, from: number, length: number): number => {
   return -1;
 };
 
+/** Where the code span opening at `index` ends, or -1 when its closing run has not arrived. */
+export const codeSpanEnd = (text: string, index: number): number => {
+  const length = runEnd(text, index) - index;
+  const close = findClosingRun(text, index + length, length);
+  return close === -1 ? -1 : close + length;
+};
+
+/** The reply's last paragraph when it holds `marker` outside fenced code, or null. */
+export const lastProseParagraph = (
+  text: string,
+  scan: FenceScan,
+  marker: string,
+): string | null => {
+  const blankLine = text.lastIndexOf("\n\n");
+  const paragraph = blankLine === -1 ? text : text.slice(blankLine + 2);
+  if (!paragraph.includes(marker)) return null;
+  if (new RegExp(FENCE_LINE.source, "m").test(paragraph) || isInsideFence(text, scan)) return null;
+  return paragraph;
+};
+
 const danglingOpener = (paragraph: string): { index: number; length: number } | null => {
   let index = 0;
 
@@ -81,10 +101,8 @@ const danglingOpener = (paragraph: string): { index: number; length: number } | 
  * opener with nothing after it yet is hidden. Fenced code and escaped backticks are left alone.
  */
 export const closePendingCodeSpan = (text: string, scan = createFenceScan()): string => {
-  const blankLine = text.lastIndexOf("\n\n");
-  const paragraph = blankLine === -1 ? text : text.slice(blankLine + 2);
-  if (!paragraph.includes("`")) return text;
-  if (new RegExp(FENCE_LINE.source, "m").test(paragraph) || isInsideFence(text, scan)) return text;
+  const paragraph = lastProseParagraph(text, scan, "`");
+  if (paragraph === null) return text;
 
   const opener = danglingOpener(paragraph);
   if (opener === null) return text;
