@@ -15,10 +15,9 @@ import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
-import { ServerConfig } from "../config.ts";
 import * as Sqlite from "../persistence/Sqlite.ts";
-import { readAstackModelsFallback, registerAstackModelsFallback } from "./astackModelsFallback.ts";
 import * as EventBus from "./EventBus.ts";
+import { diffModelTierConfig, recordModelStackChange } from "./modelStackChanges.ts";
 import { pickQuotaAwareSeat, type SeatQuotaDecision } from "./usage/limits/quotaFallback.ts";
 
 interface TierTarget {
@@ -51,6 +50,10 @@ export const readModelStackEnabled = (db: Database): boolean =>
     .get(ENABLED_META_KEY)?.value === "1";
 
 export const writeModelStackEnabled = (db: Database, enabled: boolean): void => {
+  if (readModelStackEnabled(db) !== enabled)
+    recordModelStackChange(db, "global", null, [
+      `model stack: ${enabled ? "off -> on" : "on -> off"}`,
+    ]);
   db.prepare(
     "INSERT INTO scuttle_meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
   ).run(ENABLED_META_KEY, enabled ? "1" : "0");
@@ -95,6 +98,15 @@ const sanitizeConfig = (config: ModelTierConfig): ModelTierConfig => ({
     : {}),
 });
 
+const readScopeConfig = (db: Database, scopeKey: string): ModelTierConfig => {
+  const row = db
+    .query<{ readonly config_json: string }, [string]>(
+      "SELECT config_json FROM model_tier_configs WHERE scope_key = ?",
+    )
+    .get(scopeKey);
+  return row ? sanitizeConfig(parseConfigJson(row.config_json)) : {};
+};
+
 export const readScopedModelTierConfigs = (db: Database): ScopedModelTierConfigs => {
   const rows = db
     .query<ModelTierRow, []>(
@@ -118,14 +130,7 @@ export const readScopedModelTierConfigs = (db: Database): ScopedModelTierConfigs
     }
   }
 
-  const astack = readAstackModelsFallback(db);
-  return {
-    enabled: readModelStackEnabled(db),
-    global,
-    projects,
-    agents,
-    ...omitUndefined({ astack }),
-  };
+  return { enabled: readModelStackEnabled(db), global, projects, agents };
 };
 
 export const writeModelTierScope = (
@@ -135,11 +140,17 @@ export const writeModelTierScope = (
 ): ScopedModelTierConfigs => {
   const scopeKey = modelTierScopeKey(scope);
   const cleaned = sanitizeConfig(config);
+  const targetId =
+    scope.kind === "project" ? scope.projectId : scope.kind === "agent" ? scope.agentId : null;
+  recordModelStackChange(
+    db,
+    scope.kind,
+    targetId,
+    diffModelTierConfig(readScopeConfig(db, scopeKey), cleaned),
+  );
   if (isConfigEmpty(cleaned)) {
     db.prepare("DELETE FROM model_tier_configs WHERE scope_key = ?").run(scopeKey);
   } else {
-    const targetId =
-      scope.kind === "project" ? scope.projectId : scope.kind === "agent" ? scope.agentId : null;
     const now = new Date().toISOString();
     db.prepare(
       `INSERT INTO model_tier_configs (scope_key, scope_kind, target_id, config_json, updated_at)
@@ -171,8 +182,6 @@ export class ModelTierService extends Context.Service<
 const make = Effect.gen(function* () {
   const { db } = yield* Sqlite.SqliteDatabase;
   const eventBus = yield* EventBus.EventBus;
-  const { astackModelsPath } = yield* ServerConfig;
-  if (astackModelsPath !== undefined) registerAstackModelsFallback(db, { path: astackModelsPath });
 
   const getAll = () => Effect.sync(() => readScopedModelTierConfigs(db));
 

@@ -357,7 +357,6 @@ export const SETTINGS_GROUPS: ReadonlyArray<SectionGroup> = [
           "Map nano, small, medium, large, xlarge, max, design, panel, and council models globally, per project, or per bot.",
         icon: MicrochipIcon,
         keywords: [
-          "astack",
           "tier",
           "nano",
           "small",

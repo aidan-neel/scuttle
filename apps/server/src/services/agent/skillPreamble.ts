@@ -33,7 +33,7 @@ export const formatSkillPreamble = (input: {
           `Vendored sibling skills live at \`${skillsRoot}/skills/<name>/SKILL.md\`, subagent definitions at \`${skillsRoot}/agents/\`, and standards at \`${skillsRoot}/AGENTS.md\`.`,
         ]),
     "",
-    "Effective Scuttle model stack (Agent -> Project -> Global -> astack models.md):",
+    "Effective Scuttle model stack (Agent -> Project -> Global; nothing is set by default):",
     formatResolvedModelTiers(input.resolvedTiers),
     "</scuttle_skill>",
   ].join("\n");

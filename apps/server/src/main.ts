@@ -2,7 +2,6 @@ import * as Effect from "effect/Effect";
 import { defaultServerConfig } from "./config.ts";
 import { hydrateShellPath } from "./providers/shellPath.ts";
 import { startScuttleServer } from "./server.ts";
-import { defaultAstackModelsPath } from "./services/astackModelsFallback.ts";
 
 const isAddrInUseError = (err: unknown): boolean =>
   typeof err === "object" &&
@@ -11,13 +10,12 @@ const isAddrInUseError = (err: unknown): boolean =>
   (err as { readonly code?: unknown }).code === "EADDRINUSE";
 
 const startWithFallback = async () => {
-  const astackModelsPath = defaultAstackModelsPath();
   const config = defaultServerConfig();
   try {
-    return await startScuttleServer({ astackModelsPath });
+    return await startScuttleServer();
   } catch (err) {
     if (process.env.SCUTTLE_PORT_FALLBACK === "1" && config.port !== 0 && isAddrInUseError(err)) {
-      return await startScuttleServer({ astackModelsPath, port: 0 });
+      return await startScuttleServer({ port: 0 });
     }
     throw err;
   }

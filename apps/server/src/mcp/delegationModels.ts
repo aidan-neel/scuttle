@@ -10,7 +10,6 @@ import { resolveRoleModel } from "../services/agent/roleModels.ts";
 import { readAgentIdForThread } from "../services/agent/agentWorkStore.ts";
 import type { DelegationWarning, ModelSource } from "./delegationMcpTypes.ts";
 import type { McpSessionContext } from "./McpSessionRegistry.ts";
-import type { Seat } from "../services/agent/agentSeatOps.ts";
 import type { DelegateSeatsMcpInput, DelegateTaskMcpInput } from "./delegateTaskArgs.ts";
 
 const resolveContext = (db: Database, session: McpSessionContext) => {
@@ -25,7 +24,7 @@ const resolveContext = (db: Database, session: McpSessionContext) => {
 };
 
 const STACK_OFF_NOTE =
-  "The model stack is off in Settings, so every role, panel, and council runs one worker on your own model and effort. Pass providerId and model to pick a different worker model.";
+  "The model stack is off in Settings, so every single-model role runs on your own model and effort, and panel and council cannot start. Pass providerId and model to pick a different worker model.";
 
 export const describeRoleModels = (db: Database, session: McpSessionContext) => {
   const { agent, tiers } = resolveContext(db, session);
@@ -35,12 +34,14 @@ export const describeRoleModels = (db: Database, session: McpSessionContext) => 
     return found ? [[role, { ...found.model, source: found.source }] as const] : [];
   });
   const multiSeat = C.MultiSeatRole.literals.flatMap((role) => {
-    const { value: seats = [], source } = tiers[role];
-    return seats.length > 0 ? [[role, { seats, source }] as const] : [];
+    const slot = tiers[role];
+    return slot.kind === "set" && slot.value.length > 0
+      ? [[role, { seats: slot.value, source: slot.source }] as const]
+      : [];
   });
   return {
     configured: { ...Object.fromEntries(single), ...Object.fromEntries(multiSeat) },
-    note: "`configured` is what each role runs here. `source` is the model-tier scope (agent, project, global, or astack for ~/.config/astack/models.md) or agent-profile (the agent's own model stack). `panel` and `council` start one worker per entry in `seats`. Any other role missing from it runs the worker on your own model and effort. Pass providerId and model to pick a cheaper worker.",
+    note: "`configured` is what each role runs here. `source` is the model-tier scope (agent, project, or global) or agent-profile (the agent's own model stack). `panel` and `council` start one worker per entry in `seats`. `panel` and `council` fail until the user adds seats in Settings → Model stack. Any other role missing from it runs the worker on your own model and effort. Pass providerId and model to pick a cheaper worker.",
   };
 };
 
@@ -121,7 +122,9 @@ export const pickModel = (
   if (!found) return { selection: undefined, source: "agent-default" };
   const selection = input.effort ? { ...found.model, effort: input.effort } : found.model;
   if (found.source === "agent-profile") return { selection, source: "agent-profile" };
-  const size = C.MODEL_TIER_SIZES.find((candidate) => tiers.sizes[candidate].value === found.model);
+  const size = C.MODEL_TIER_SIZES.find(
+    (candidate) => C.slotValue(tiers.sizes[candidate]) === found.model,
+  );
   if (!size) return { selection, source: "role-tier" };
   return {
     selection,
@@ -162,60 +165,36 @@ export const fallBackOnQuota = Effect.fn("delegationModels.fallBackOnQuota")(fun
 });
 
 interface SeatChoice {
-  readonly seats: ReadonlyArray<Seat>;
+  readonly seats: ReadonlyArray<C.ModelSelection>;
   readonly source: ModelSource;
-  readonly configured: number;
 }
+
+export const emptySeatsMessage = (role: C.MultiSeatRole, stackEnabled: boolean): string =>
+  stackEnabled
+    ? `Role "${role}" has 0 seats, so no ${role} can start. Ask the user to add ${role} seats in Settings → Model stack, then try again. Pass providerId and model to run one worker instead.`
+    : `Role "${role}" has 0 seats because the model stack is off, so no ${role} can start. Ask the user to turn on the model stack and add ${role} seats in Settings → Model stack, then try again. Pass providerId and model to run one worker instead.`;
 
 export const pickSeats = (
   db: Database,
   session: McpSessionContext,
   input: Pick<DelegateSeatsMcpInput, "role" | "effort">,
 ): SeatChoice => {
-  const { agent, tiers } = resolveContext(db, session);
-  if (!tiers.enabled) return { seats: [undefined], source: "model-stack-off", configured: 0 };
-  const withEffort = (seat: Seat): Seat =>
-    seat && input.effort ? { ...seat, effort: input.effort } : seat;
-  const configured = tiers[input.role].value ?? [];
-  if (configured.length > 0)
-    return {
-      seats: configured.map(withEffort),
-      source: "role-tier",
-      configured: configured.length,
-    };
-  const reviewer = resolveRoleModel(tiers, agent, "review");
-  return {
-    seats: [withEffort(reviewer?.model)],
-    source: !reviewer
-      ? "agent-default"
-      : reviewer.source === "agent-profile"
-        ? "agent-profile"
-        : "role-tier",
-    configured: 0,
-  };
+  const { tiers } = resolveContext(db, session);
+  const configured = C.slotValue(tiers[input.role]) ?? [];
+  if (configured.length === 0) throw new Error(emptySeatsMessage(input.role, tiers.enabled));
+  const withEffort = (seat: C.ModelSelection): C.ModelSelection =>
+    input.effort ? { ...seat, effort: input.effort } : seat;
+  return { seats: configured.map(withEffort), source: "role-tier" };
 };
 
-export const singleSeatWarning = (
-  role: C.MultiSeatRole,
-  choice: Pick<SeatChoice, "source" | "configured">,
-  model: string | undefined,
-): string => {
-  const runs = `one worker runs on ${model ?? "its model"} instead of an independent ${role}`;
-  if (choice.source === "model-stack-off")
-    return `The model stack is off, so ${runs}. To give ${role} its own seats, ask the user to turn on the model stack in Settings → Model stack.`;
-  const { configured } = choice;
-  const cause =
-    configured === 0
-      ? `Role "${role}" has no seats configured`
-      : `Role "${role}" has only one seat configured`;
-  return `${cause}, so ${runs}. Add seats in Settings → Model stack, or a "${role}:" line in ~/.config/astack/models.md.`;
-};
+export const singleSeatWarning = (role: C.MultiSeatRole, model: string | undefined): string =>
+  `Role "${role}" has only one seat configured, so one worker runs on ${model ?? "its model"} instead of an independent ${role}. Add seats in Settings → Model stack.`;
 
 export const fallthroughWarning = (role: string | undefined, sel: C.ModelSelection): string => {
   const cause =
     role === undefined
       ? "No model or role was given"
-      : `Role "${role}" has no model tier configured (it inherits at every scope)`;
+      : `Role "${role}" has no model tier configured (it is not set at any scope)`;
   const effort = sel.effort ? ` at ${sel.effort} effort` : "";
   return `${cause}, so the worker runs on this agent's own model ${sel.model}${effort}, at its price. For a cheaper worker pass a role with a configured tier (such as nano or small), or model and effort. To configure tiers, ask the user to open Settings → Model stack.`;
 };

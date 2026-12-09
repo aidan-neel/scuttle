@@ -59,7 +59,7 @@ export function realDeps(signal: AbortSignal): CliDeps {
 }
 
 async function startServer(request: ServeRequest): Promise<RunningServer> {
-  const { defaultAstackModelsPath, startScuttleServer } = await import("@scuttle/server/server");
+  const { startScuttleServer } = await import("@scuttle/server/server");
   const skillsRoot = installSkills(request.stateDir, embeddedSkills, embeddedSkillsId);
 
   return startScuttleServer(
@@ -70,7 +70,6 @@ async function startServer(request: ServeRequest): Promise<RunningServer> {
       dataDir: request.stateDir,
       seedCwdProject: request.seedCwdProject,
       version: VERSION,
-      astackModelsPath: defaultAstackModelsPath(),
       ...omitUndefined({ skillsRoot }),
     },
     { embeddedWebAssets },

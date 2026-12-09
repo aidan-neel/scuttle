@@ -20,6 +20,7 @@ import {
 } from "../contextBudgetTelemetry.ts";
 import { readPerformanceTrackingEnabled } from "../ModelPerformanceService.ts";
 import { readScopedModelTierConfigs } from "../ModelTierService.ts";
+import { readPendingModelStackNotice } from "../modelStackChanges.ts";
 import type { RepoContextSnapshot } from "../contextScan/snapshot.ts";
 import { readSkillSettings } from "../skillSettings.ts";
 import { hasCompletedTurnInEpoch, readThreadContextHash } from "../threadStore.ts";
@@ -130,7 +131,7 @@ const buildStableContext = (input: {
     "Instructions (instructionsMd):",
     agentInstructions(agent),
     "",
-    "Model Stack (Agent -> Project -> Global -> astack models.md):",
+    "Model Stack (Agent -> Project -> Global; nothing is set by default):",
     formatModelStack(agent, resolvedTiers),
     ...(pinned === null ? [] : ["", "Pinned Invariants:", formatPinnedInvariants(pinned)]),
     ...(includeRestBridge
@@ -428,6 +429,7 @@ export const wrapPromptForThread = (input: {
   const profileHash = composeContextHash(hashContext(baseSections.join("\n")), repo.hash);
   const needsFullContext = isFreshProviderSession || storedHash !== profileHash;
   const delta = assembleAgentDelta({ db, agentId: agent.id, profileHash });
+  const stackNotice = readPendingModelStackNotice(db, agent);
   const notes = assembleTurnNotes(
     db,
     thread,
@@ -444,6 +446,7 @@ export const wrapPromptForThread = (input: {
       : []),
     ...(isFreshProviderSession ? notes.fresh : notes.resumed),
     ...ifPresent(delta.header),
+    ...ifPresent(stackNotice?.text ?? ""),
     ...ifPresent(interruption),
   ];
   const freshCtxSections = [
@@ -451,6 +454,7 @@ export const wrapPromptForThread = (input: {
     ...ifPresent(handoff),
     ...notes.fresh,
     ...ifPresent(delta.header),
+    ...ifPresent(stackNotice?.text ?? ""),
   ];
 
   return {
@@ -469,7 +473,14 @@ export const wrapPromptForThread = (input: {
         skills: skillPreambleChars,
         environment:
           pinnedChars +
-          joinedChars([checkout, handoff, ...notes.fresh, delta.header, interruption]),
+          joinedChars([
+            checkout,
+            handoff,
+            ...notes.fresh,
+            delta.header,
+            stackNotice?.text ?? "",
+            interruption,
+          ]),
       }),
       repo,
     ),
@@ -478,6 +489,9 @@ export const wrapPromptForThread = (input: {
       results: seenResults(delta.surfacedDelegations),
       memoryIds: [...(needsFullContext ? pinnedIds : []), ...notes.newMemoryIds],
       shownItems: notes.shown,
+      ...(stackNotice
+        ? { modelStackSeen: { agentId: agent.id, throughSeq: stackNotice.throughSeq } }
+        : {}),
     },
   };
 };
