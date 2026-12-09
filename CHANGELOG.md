@@ -1,5 +1,14 @@
 # Changelog
 
+## [Unreleased]
+
+### Bot turns
+
+- **Queue, don't interrupt:** a message sent to a bot while its turn runs now waits in the queued tray and runs next, so the bot finishes reporting the workers it started. Alt+Enter or **Steer now** still steers on purpose, and a worker wakeup that arrives while a queued message is starting waits behind it.
+- **No half-written links:** a streaming reply holds back a trailing link or image until its closing paren arrives, and a stopped reply drops it instead of showing `[SCUT`.
+- **Stopped turns keep their report:** after a stop, the bot is told which workers that turn started, with links, so its next reply opens with the report the user missed.
+- **Announce before dispatch:** bots write one short line naming what they're about to do and which worker role runs it, then start the worker, then finish with the links. Step-by-step narration stays off.
+
 ## [0.6.3] - 2026-12-09
 
 ### Freeze and deadlock fixes

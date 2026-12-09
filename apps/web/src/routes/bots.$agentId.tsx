@@ -56,7 +56,7 @@ function AgentView({ agentId }: { readonly agentId: string }) {
     detail !== undefined &&
     workEpoch === syncEpoch &&
     detailEpoch === syncEpoch;
-  const { loadAgentDetail, updateAgent, setActiveThread, sendAgentTurn } = useWorkspaceActions();
+  const { loadAgentDetail, updateAgent, setActiveThread, sendTurn } = useWorkspaceActions();
   const [load, setLoad] = useState<LoadState>(() =>
     isAgentId(agentId) && isFresh ? { kind: "loaded" } : { kind: "loading" },
   );
@@ -166,9 +166,10 @@ function AgentView({ agentId }: { readonly agentId: string }) {
           />
         }
         onSendToThread={async (prompt) => {
-          await sendAgentTurn(agent.id, {
+          await sendTurn(thread.id, {
             prompt,
             modelSelection: thread.modelSelection,
+            mode: "queue",
           });
         }}
       >

@@ -418,6 +418,7 @@ export function AgentConversation({ agent, detail, onViewAgent, jump }: AgentCon
               updateThread(thread.id, { compactAtTokens: tokens }).then(() => undefined)
             }
             running={isRunning}
+            activeDispatch="queue"
             stoppable={waiting !== null}
             onSubmit={handleSubmit}
             onStop={isRunning ? handleStop : handleStopWorkers}

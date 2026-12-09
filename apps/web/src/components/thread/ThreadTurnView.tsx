@@ -30,6 +30,7 @@ import { renderEntityText } from "./EntityHoverCards.tsx";
 import { ImageAttachmentList, isImageAttachment } from "./ImageAttachments.tsx";
 import { unembeddedAttachments } from "./markdownImages.ts";
 import { AttachmentGallery, ImageGalleryProvider } from "./MarkdownImageGallery.tsx";
+import { trimPendingLink } from "./markdownPendingLink.ts";
 import { MarkdownView, PacedMarkdownView } from "./MarkdownView.tsx";
 import { isQuestionApproval } from "./questionModel.ts";
 import { useSmoothedStream } from "./useSmoothedStream.ts";
@@ -191,17 +192,21 @@ export const ThreadTurnView = memo(function ThreadTurnView({
 }: ThreadTurnViewProps) {
   const imageAttachments = (turn.attachments ?? []).filter(isImageAttachment);
   const streaming = turn.status === "running";
+  const replyText =
+    streaming || turn.status === "completed"
+      ? turn.assistantMessage
+      : trimPendingLink(turn.assistantMessage);
   const sentImages = unembeddedAttachments(
-    turn.assistantMessage,
+    replyText,
     turn.assistantAttachments ?? NO_SENT_IMAGES,
     streaming,
   );
-  const hasReply = turn.assistantMessage.trim().length > 0;
+  const hasReply = replyText.trim().length > 0;
   const reduced = useReducedMotion() === true;
   const [repliedAtMount] = useState(hasReply);
   const [liveAtMount] = useState(!hasReply || streaming);
   const replyShown = useMotionValue(repliedAtMount ? 1 : 0);
-  const reply = useSmoothedStream(turn.assistantMessage, streaming);
+  const reply = useSmoothedStream(replyText, streaming);
   // A turn that has laid out in full keeps doing so: deferring it later sizes it at the
   // placeholder for a frame, before the browser sees it is in view, and the view jumps.
   const [laidOutInFull, setLaidOutInFull] = useState(false);
@@ -291,7 +296,7 @@ export const ThreadTurnView = memo(function ThreadTurnView({
 
         <div className="relative space-y-4 empty:hidden">
           <ImageGalleryProvider
-            markdown={turn.assistantMessage}
+            markdown={replyText}
             attachments={sentImages}
             threadId={turn.threadId}
           >
@@ -302,16 +307,12 @@ export const ThreadTurnView = memo(function ThreadTurnView({
                 live={replyLive}
                 opacity={replyShown}
               >
-                <PacedMarkdownView
-                  content={turn.assistantMessage}
-                  text={reply.text}
-                  live={replyLive}
-                />
+                <PacedMarkdownView content={replyText} text={reply.text} live={replyLive} />
               </GrowingReply>
             )}
             {hasReply && !liveAtMount && (
               <div data-transcript-row="" className="response-prose">
-                <MarkdownView content={turn.assistantMessage} />
+                <MarkdownView content={replyText} />
               </div>
             )}
             {sentImages.length > 0 && (

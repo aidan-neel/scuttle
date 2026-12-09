@@ -1,13 +1,14 @@
 import type { Token } from "marked";
 import { lexMarkdown } from "./markdownLex.ts";
 import { closePendingCodeSpan, createFenceScan, type FenceScan } from "./markdownPendingCode.ts";
+import { trimPendingLink } from "./markdownPendingLink.ts";
 
 const UNSETTLED_LINE = /^ {0,3}(?:`+[^`\n]*|~{3,}.*|[-=]+ *)$/;
 
 export const settledStreamingText = (text: string, fences?: FenceScan): string => {
   const lineStart = text.lastIndexOf("\n") + 1;
   if (UNSETTLED_LINE.test(text.slice(lineStart))) return text.slice(0, lineStart);
-  return closePendingCodeSpan(text, fences);
+  return closePendingCodeSpan(trimPendingLink(text, fences), fences);
 };
 
 export const openTailStart = (tokens: ReadonlyArray<{ readonly raw: string }>): number => {

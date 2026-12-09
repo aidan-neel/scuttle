@@ -1,13 +1,19 @@
 import type { Database } from "bun:sqlite";
 import { RESTART_ERROR } from "./agentMaintenanceStore.ts";
-import { inertTags } from "./agentText.ts";
+import { readAgentByPrimaryThreadId } from "./agentStore.ts";
+import { inertTags, truncate } from "./agentText.ts";
+import { formatDelegationMention, listDelegationsByParentThread } from "./agentWorkStore.ts";
 
 const EXCERPT_CHARS = 600;
+const MAX_STEPS = 8;
 
 interface PreviousTurnRow {
+  readonly id: string;
   readonly status: string;
   readonly error: string | null;
   readonly assistant_message: string;
+  readonly started_at: string;
+  readonly completed_at: string | null;
 }
 
 const readPreviousTurn = (
@@ -17,7 +23,7 @@ const readPreviousTurn = (
 ): PreviousTurnRow | null =>
   db
     .query<PreviousTurnRow, [string, number]>(
-      `SELECT status, error, assistant_message FROM turns
+      `SELECT id, status, error, assistant_message, started_at, completed_at FROM turns
        WHERE thread_id = ? AND session_epoch = ? AND status != 'running'
        ORDER BY seq DESC LIMIT 1`,
     )
@@ -42,6 +48,38 @@ const formatExcerpt = (text: string): ReadonlyArray<string> => {
   ];
 };
 
+const startedWorkers = (db: Database, threadId: string, turn: PreviousTurnRow) =>
+  listDelegationsByParentThread(db, threadId)
+    .filter((d) => d.createdAt >= turn.started_at)
+    .filter((d) => turn.completed_at === null || d.createdAt <= turn.completed_at)
+    .toReversed()
+    .map((d) => `- Started ${formatDelegationMention(d)} on the ${d.role} role.`);
+
+const finishedSteps = (db: Database, turnId: string) =>
+  db
+    .query<{ readonly label: string }, [string, number]>(
+      `SELECT label FROM activities
+       WHERE turn_id = ? AND kind NOT IN ('thinking', 'compaction') AND status = 'completed'
+       ORDER BY seq ASC LIMIT ?`,
+    )
+    .all(turnId, MAX_STEPS)
+    .map((row) => `- ${inertTags(truncate(row.label, 160))}`);
+
+// Steps only help a bot finish its report; a plain thread's excerpt already says where it stopped.
+const formatDoneWork = (db: Database, threadId: string, turn: PreviousTurnRow) => {
+  const workers = startedWorkers(db, threadId, turn);
+  const isBot = readAgentByPrimaryThreadId(db, threadId) !== null;
+  const steps = isBot ? finishedSteps(db, turn.id) : [];
+  const stepLines = steps.length > 0 ? ["Steps that finished before it stopped:", ...steps] : [];
+  if (workers.length === 0) return stepLines;
+  return [
+    "Before it stopped, you started these workers, and the user has not seen a report of them:",
+    ...workers,
+    ...stepLines,
+    "Open your next reply with the report they missed: name each worker above with its link and what it is doing, then answer their new message.",
+  ];
+};
+
 /** Explains a cut-off previous turn, whose transcript the provider may close with a placeholder reply. */
 export const formatPreviousTurnInterruption = (
   db: Database,
@@ -55,6 +93,7 @@ export const formatPreviousTurnInterruption = (
     "<scuttle_previous_turn_interrupted>",
     describeEnding(previous),
     ...formatExcerpt(previous.assistant_message),
+    ...formatDoneWork(db, threadId, previous),
     'A "No response requested." reply in your history was added by the interruption. You did not choose to skip answering, so do not apologize for it. Pick up from where the reply stopped if the user still needs it.',
     "</scuttle_previous_turn_interrupted>",
   ].join("\n");

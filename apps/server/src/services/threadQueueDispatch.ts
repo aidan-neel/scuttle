@@ -16,6 +16,7 @@ import type {
 import type { ThreadId } from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
 import { ABORTED_RUN_WAIT_MS } from "../providers/processTermination.ts";
+import { readAgentByPrimaryThreadId } from "./agent/agentStore.ts";
 import type * as EventBus from "./EventBus.ts";
 import type * as ProviderService from "./ProviderService.ts";
 import {
@@ -72,15 +73,19 @@ export const supersedeActiveRun = (
   });
 };
 
-// A bot's wakeup report finishes before a person's message runs, so steering it would cut the report off.
+// A bot's turn often ends by reporting the workers it just started, so steering it would cut the
+// report off. A person's message to a bot waits for the turn unless they steer on purpose.
 const midRunMode = (
+  db: Database,
   activeRuns: ReadonlyMap<string, ActiveRun>,
   threadId: ThreadId,
   turnInput: SendTurnInput,
 ): SendTurnMode => {
   const active = activeRuns.get(threadId);
   const reporting = active?.origin === "system" && active.settling !== true;
-  return reporting ? "queue" : (turnInput.mode ?? "steer");
+  if (reporting) return "queue";
+  if (turnInput.mode !== undefined) return turnInput.mode;
+  return readAgentByPrimaryThreadId(db, threadId) === null ? "steer" : "queue";
 };
 
 export const stopRunForPendingLocation = (
@@ -94,7 +99,7 @@ export const stopRunForPendingLocation = (
   origin: TurnOrigin,
 ): Promise<void> =>
   !isAutomatedOrigin(origin) &&
-  midRunMode(run.activeRuns, threadId, turnInput) !== "queue" &&
+  midRunMode(run.db, run.activeRuns, threadId, turnInput) !== "queue" &&
   run.activeRuns.has(threadId) &&
   hasPendingThreadLocation(run.db, threadId)
     ? supersedeActiveRun(run.activeRuns, run.pendingApprovals, threadId)
@@ -175,7 +180,7 @@ export const dispatchMidRunTurn = (input: {
       error: "This thread already has a turn running. Stop it before sending another message.",
     };
   }
-  const mode = midRunMode(input.activeRuns, existing.id, turnInput);
+  const mode = midRunMode(db, input.activeRuns, existing.id, turnInput);
   if (mode !== "queue" && hasPendingThreadLocation(db, existing.id)) {
     return {
       error:
