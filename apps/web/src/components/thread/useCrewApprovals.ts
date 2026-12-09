@@ -14,12 +14,21 @@ const getCrewApi = (): Promise<ScuttleCrewApi> => {
   return pending;
 };
 
-const waitingSignature = (state: WorkspaceState): string =>
-  state.threads
+const signatures = new WeakMap<WorkspaceState["threads"], string>();
+
+const waitingSignature = ({ threads }: WorkspaceState): string => {
+  const cached = signatures.get(threads);
+  if (cached !== undefined) return cached;
+
+  const signature = threads
     .flatMap((thread) =>
       thread.status.kind === "needs-input" ? [`${thread.id}:${thread.status.approvalId}`] : [],
     )
     .join(",");
+  signatures.set(threads, signature);
+
+  return signature;
+};
 
 export function useCrewApprovals(threadId: string) {
   const waiting = useWorkspaceSelector(waitingSignature);

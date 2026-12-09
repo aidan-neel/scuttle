@@ -8,10 +8,15 @@ import { resetRenderModeCache } from "../../../src/lib/renderMode.ts";
 import type { WorkspaceState } from "../../../src/lib/workspace.tsx";
 import { createInitialWorkspaceState } from "../../../src/lib/workspaceReducer.ts";
 import { makeAgent, makeThread } from "../../support/workspaceFixtures.ts";
+import {
+  installPaletteProbe,
+  type PaletteState,
+  removePaletteProbe,
+  shownPalette,
+  usePaletteProbe,
+} from "../../support/paletteProbe.tsx";
 
 type ClientModule = typeof import("react-dom/client");
-type PaletteModule = typeof import("../../../src/components/home/useComposerPalette.ts");
-type PaletteState = ReturnType<PaletteModule["useComposerPalette"]>;
 
 const WORKSPACE = Bun.resolveSync("../../../src/lib/workspace.tsx", import.meta.dir);
 const ROOT = "/repo";
@@ -43,7 +48,6 @@ let embeds: ComposerEmbed[] = [];
 let latest: PaletteState | null = null;
 let originalWorkspace: object;
 let client: ClientModule;
-let palette: PaletteModule;
 let root: Root | null = null;
 
 const listDirectory = (path: string) =>
@@ -61,7 +65,7 @@ beforeAll(async () => {
   GlobalRegistrator.register();
   Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
   client = await import("react-dom/client");
-  palette = await import("../../../src/components/home/useComposerPalette.ts");
+  await installPaletteProbe();
 });
 
 afterEach(async () => {
@@ -74,6 +78,7 @@ afterEach(async () => {
 });
 
 afterAll(async () => {
+  await removePaletteProbe();
   await mock.module(WORKSPACE, () => originalWorkspace);
   resetRenderModeCache();
   Reflect.deleteProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT");
@@ -89,14 +94,15 @@ const ops = {
 };
 
 function Probe({ text }: { text: string }) {
-  latest = palette.useComposerPalette({
+  const probe = usePaletteProbe({
     caret: { nodeKey: "n1", text, offset: text.length },
     ops,
     filesRoot: ROOT,
     focused: true,
     slash: null,
   });
-  return null;
+  latest = probe.state;
+  return probe.menu;
 }
 
 const type = async (text: string) => {
@@ -123,15 +129,17 @@ const pressEnter = async () => {
 };
 
 const sectionLabels = () =>
-  latest?.content?.sections
-    .filter((section) => section.items.length > 0)
+  shownPalette()
+    ?.content?.sections.filter((section) => section.items.length > 0)
     .map((section) => section.label);
 
 const section = (label: string) =>
-  latest?.content?.sections.find((entry) => entry.label === label)?.items.map((item) => item.label);
+  shownPalette()
+    ?.content?.sections.find((entry) => entry.label === label)
+    ?.items.map((item) => item.label);
 
 const allLabels = () =>
-  latest?.content?.sections.flatMap((entry) => entry.items.map((item) => item.label));
+  shownPalette()?.content?.sections.flatMap((entry) => entry.items.map((item) => item.label));
 
 const useWorkspace = ({
   agents = [],
@@ -308,12 +316,15 @@ describe("@ ranking leaves the existing behavior alone", () => {
     });
     await type("@");
 
-    expect(latest?.content?.sections.map((entry) => entry.label)).toEqual(["Recent", undefined]);
-    expect(latest?.content?.sections.at(-1)?.items.map((item) => item.label)).toEqual([
-      "Bots",
-      "Threads",
-      "Files",
+    expect(shownPalette()?.content?.sections.map((entry) => entry.label)).toEqual([
+      "Recent",
+      undefined,
     ]);
+    expect(
+      shownPalette()
+        ?.content?.sections.at(-1)
+        ?.items.map((item) => item.label),
+    ).toEqual(["Bots", "Threads", "Files"]);
   });
 
   test("the current thread stays out of ranked root and submenu results", async () => {

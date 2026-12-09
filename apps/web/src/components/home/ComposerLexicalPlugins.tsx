@@ -24,6 +24,7 @@ import {
   type RangeSelection,
   SKIP_DOM_SELECTION_TAG,
   SKIP_SELECTION_FOCUS_TAG,
+  type UpdateListenerPayload,
 } from "lexical";
 import { useEffect, useEffectEvent } from "react";
 import { getDesktopBridge } from "@/lib/desktopBridge.ts";
@@ -61,9 +62,12 @@ interface PlacedEmbed {
   readonly embed: ComposerEmbed;
 }
 
-export interface EditorSnapshot {
+export interface EditorContent {
   readonly segments: ReadonlyArray<ComposerSegment>;
   readonly embeds: ReadonlyArray<PlacedEmbed>;
+}
+
+export interface EditorSnapshot extends EditorContent {
   readonly caret: EditorCaret | null;
 }
 
@@ -98,7 +102,7 @@ function $readCaret(): EditorCaret | null {
   return { nodeKey: node.getKey(), text: node.getTextContent(), offset: selection.anchor.offset };
 }
 
-export function $readSnapshot(): EditorSnapshot {
+function $readContent(): EditorContent {
   const segments: ComposerSegment[] = [];
   const embeds: PlacedEmbed[] = [];
   let text = "";
@@ -122,8 +126,39 @@ export function $readSnapshot(): EditorSnapshot {
     }
   });
   flush();
-  return { segments, embeds, caret: $readCaret() };
+  return { segments, embeds };
 }
+
+export const $readSnapshot = (): EditorSnapshot => ({ ...$readContent(), caret: $readCaret() });
+
+// Every composer plugin reads the same committed state, so the document is walked once per state.
+const contentByState = new WeakMap<EditorState, EditorContent>();
+
+export const readEditorContent = (editorState: EditorState, editor: LexicalEditor) => {
+  const known = contentByState.get(editorState);
+  if (known !== undefined) return known;
+  const content = editorState.read($readContent, { editor });
+  contentByState.set(editorState, content);
+
+  return content;
+};
+
+/** A selection-only update leaves every node clean, so it keeps the content it had before. */
+export const isContentUpdate = ({
+  dirtyElements,
+  dirtyLeaves,
+}: Pick<UpdateListenerPayload, "dirtyElements" | "dirtyLeaves">) =>
+  dirtyElements.size > 0 || dirtyLeaves.size > 0;
+
+export const updatedEditorContent = (payload: UpdateListenerPayload, editor: LexicalEditor) => {
+  const previous = contentByState.get(payload.prevEditorState);
+  if (previous !== undefined && !isContentUpdate(payload)) {
+    contentByState.set(payload.editorState, previous);
+    return previous;
+  }
+
+  return readEditorContent(payload.editorState, editor);
+};
 
 export const $rangeSelection = (): RangeSelection => {
   const selection = $getSelection();
@@ -289,7 +324,7 @@ export function $setComposerDraft(text: string, images: ReadonlyArray<StoredImag
   $insertEmbedsAtSelection(images.map((image) => storedImageEmbed(image)));
 }
 
-export const snapshotPlainText = (snapshot: EditorSnapshot): string =>
+export const snapshotPlainText = (snapshot: Pick<EditorContent, "segments">): string =>
   snapshot.segments.map((segment) => (segment.kind === "text" ? segment.text : "\uFFFC")).join("");
 
 export function stepComposerHistory(
@@ -335,7 +370,12 @@ export function classifyComposerPaste(event: ClipboardEvent): ComposerPaste | nu
 interface ComposerEditorPluginProps {
   readonly onKeyDown?: (event: KeyboardEvent) => boolean;
   readonly onPaste: (event: ClipboardEvent) => boolean;
-  readonly onUpdate: (snapshot: EditorSnapshot, tags: ReadonlySet<string>) => void;
+  /** `contentChanged` is false when only the selection moved, so the segments are unchanged. */
+  readonly onUpdate: (
+    snapshot: EditorSnapshot,
+    tags: ReadonlySet<string>,
+    contentChanged: boolean,
+  ) => void;
 }
 
 const isAppShortcut = (event: KeyboardEvent) =>
@@ -381,8 +421,10 @@ export function ComposerEditorPlugin({ onKeyDown, onPaste, onUpdate }: ComposerE
         },
         COMMAND_PRIORITY_HIGH,
       ),
-      editor.registerUpdateListener(({ editorState, tags }) => {
-        update(editorState.read($readSnapshot, { editor }), tags);
+      editor.registerUpdateListener((payload) => {
+        const content = updatedEditorContent(payload, editor);
+        const caret = payload.editorState.read($readCaret, { editor });
+        update({ ...content, caret }, payload.tags, isContentUpdate(payload));
       }),
     );
   }, [editor]);

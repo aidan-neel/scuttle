@@ -73,7 +73,6 @@ const mentionLabels = async (
       view,
       query,
       filesRoot: undefined,
-      enabled: true,
       drill: noop,
       embed: noop,
     });

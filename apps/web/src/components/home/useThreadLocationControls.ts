@@ -87,16 +87,17 @@ export function useThreadLocationControls({
     if (busy || disabled) return false;
     onError(null);
     setBusy(true);
-    try {
-      await task();
-      await refresh();
-      return true;
-    } catch (error) {
-      onError(describeApiError(error, fallback));
-      return false;
-    } finally {
-      setBusy(false);
-    }
+    const done = await task()
+      .then(refresh)
+      .then(
+        () => true,
+        (error: unknown) => {
+          onError(describeApiError(error, fallback));
+          return false;
+        },
+      );
+    setBusy(false);
+    return done;
   };
 
   const handleBranchChange = (nextBranch: string) => {

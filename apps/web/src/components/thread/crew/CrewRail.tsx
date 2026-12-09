@@ -69,6 +69,12 @@ function WorkerNode({
   );
 }
 
+function LiveCrewTape({ actors }: { readonly actors: ReadonlyMap<string, TapeActor> }) {
+  const { tape, byThread } = useLiveState();
+
+  return <CrewTape tape={tape} byThread={byThread} actors={actors} />;
+}
+
 export function CrewRail({
   thread,
   className,
@@ -83,7 +89,6 @@ export function CrewRail({
   );
   const live = useThreadLive(thread.id);
   const crew = useCrew(thread.id, live?.roundStartedAt, "last-round");
-  const { tape, byThread } = useLiveState();
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const leadName = lead?.name ?? "Lead";
   const leadAvatar = lead === undefined ? deriveBotAvatar(thread.id) : botAvatarFor(lead);
@@ -159,7 +164,7 @@ export function CrewRail({
         </ul>
       </div>
       <div className="mx-4 h-px shrink-0 bg-line" />
-      <CrewTape tape={tape} byThread={byThread} actors={actors} />
+      <LiveCrewTape actors={actors} />
     </aside>
   );
 }

@@ -12,7 +12,7 @@ import { ISSUE_PRIORITY_META, ISSUE_STATE_META } from "@/components/issues/issue
 import { Icon, type UiIcon } from "@/components/ui/Icon.tsx";
 import { getPlatformApi } from "@/lib/platformEvents.ts";
 import { cn } from "@/lib/utils";
-import { useWorkspaceSelector } from "@/lib/workspace.tsx";
+import { useWorkspaceSelector, type WorkspaceState } from "@/lib/workspace.tsx";
 import {
   type EntityRef,
   isIssueKey,
@@ -300,6 +300,72 @@ export function EntityLink({
   }
 }
 
+interface InProject {
+  readonly id: string;
+  readonly projectId: string;
+}
+
+// Which ids sit in each project, cached per list, so a thread that only changed its status or
+// update time leaves the resolver, and every linkified line that uses it, as they were.
+const membersByList = new WeakMap<ReadonlyArray<InProject>, Map<string, string>>();
+
+const projectMembers = (items: ReadonlyArray<InProject>, projectId: string): string => {
+  let byProject = membersByList.get(items);
+  if (byProject === undefined) {
+    byProject = new Map();
+    membersByList.set(items, byProject);
+  }
+  const known = byProject.get(projectId);
+  if (known !== undefined) return known;
+  const members = items
+    .filter((item) => item.projectId === projectId)
+    .map((item) => item.id)
+    .join(" ");
+  byProject.set(projectId, members);
+
+  return members;
+};
+
+interface SharedResolver {
+  readonly issues: WorkspaceState["issues"];
+  readonly workers: WorkspaceState["delegationLinks"];
+  readonly projectId: string | null;
+  readonly agentMembers: string;
+  readonly threadMembers: string;
+  readonly resolve: ReturnType<typeof keyResolver>;
+}
+
+let sharedResolver: SharedResolver | null = null;
+
+/** One bare-key resolver for every linkified line, rebuilt only when what it resolves changes. */
+const selectKeyResolver = (s: WorkspaceState, projectId: string | null) => {
+  const agentMembers = projectId === null ? "" : projectMembers(s.agents, projectId);
+  const threadMembers = projectId === null ? "" : projectMembers(s.threads, projectId);
+  const shared = sharedResolver;
+  if (
+    shared !== null &&
+    shared.issues === s.issues &&
+    shared.workers === s.delegationLinks &&
+    shared.projectId === projectId &&
+    shared.agentMembers === agentMembers &&
+    shared.threadMembers === threadMembers
+  ) {
+    return shared.resolve;
+  }
+  const scope = projectKeyScope(projectId, { agents: s.agents, threads: s.threads });
+  const resolve = keyResolver(s.issues, s.delegationLinks, scope);
+  sharedResolver = {
+    issues: s.issues,
+    workers: s.delegationLinks,
+    projectId,
+    agentMembers,
+    threadMembers,
+    resolve,
+  };
+
+  return resolve;
+};
+
 function LinkifiedText({
   text,
   options,
@@ -307,13 +373,9 @@ function LinkifiedText({
   readonly text: string;
   readonly options?: LinkifyOptions | undefined;
 }) {
-  const issues = useWorkspaceSelector((s) => s.issues);
-  const workers = useWorkspaceSelector((s) => s.delegationLinks);
-  const agents = useWorkspaceSelector((s) => s.agents);
-  const threads = useWorkspaceSelector((s) => s.threads);
   const projectId = useContext(BareKeyProjectContext);
-  const scope = projectKeyScope(projectId, { agents, threads });
-  const segments = linkifyText(text, keyResolver(issues, workers, scope), options);
+  const resolveKey = useWorkspaceSelector((s) => selectKeyResolver(s, projectId));
+  const segments = linkifyText(text, resolveKey, options);
   return segments.map((segment, idx) =>
     segment.kind === "text" ? (
       segment.text

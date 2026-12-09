@@ -5,7 +5,16 @@ import type {
   ThreadVisualization,
 } from "@scuttle/contracts";
 import { AnimatePresence, useReducedMotion } from "motion/react";
-import { createRef, type ReactNode, type RefObject, use, useRef, useState } from "react";
+import {
+  createRef,
+  memo,
+  type ReactNode,
+  type RefObject,
+  use,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { ScuttleVizCard } from "@/components/viz/index.ts";
 import { formatTurnTimestamp, shouldShowTurnTimestamp } from "@/lib/format.ts";
 import { isOptimisticTurnId, rewindTargetFor } from "@/lib/threadDetailReducer.ts";
@@ -262,6 +271,17 @@ function TurnGroup({
   );
 }
 
+/** What renders after one turn. It only re-renders when the list hands it a new renderer. */
+const AfterTurn = memo(function AfterTurn({
+  turnId,
+  render,
+}: {
+  readonly turnId: string;
+  readonly render: (turnId: string) => ReactNode;
+}) {
+  return render(turnId);
+});
+
 const sameTurns = (track: TurnKeys, threadId: string, turns: ReadonlyArray<KeyedTurn>) =>
   track.threadId === threadId &&
   track.turns.length === turns.length &&
@@ -285,6 +305,8 @@ interface ThreadTurnListProps {
   readonly checkpoints?: ReadonlyArray<ThreadCheckpoint> | undefined;
   readonly visualizations?: ReadonlyArray<ThreadVisualization> | undefined;
   readonly onRewind?: ((turnId: string) => void) | undefined;
+  /** False while a turn runs. Turns that can rewind keep one stable handler across renders. */
+  readonly canRewind?: boolean;
   readonly renderAfterTurn?: ((turnId: string) => ReactNode) | undefined;
   /** Something renders under the last turn, after the turn or after the list, such as a live tail. */
   readonly lastTurnFollowed?: boolean;
@@ -311,6 +333,7 @@ export function ThreadTurnList({
   checkpoints = NO_CHECKPOINTS,
   visualizations = NO_VISUALIZATIONS,
   onRewind,
+  canRewind = true,
   renderAfterTurn,
   lastTurnFollowed = false,
   hidePromptTurnId = null,
@@ -356,6 +379,12 @@ export function ThreadTurnList({
     earlierCount,
     onReach: showEarlier,
   });
+
+  const rewindRef = useRef(onRewind);
+  useLayoutEffect(() => {
+    rewindRef.current = onRewind;
+  });
+  const rewindTurn = (turnId: string) => rewindRef.current?.(turnId);
 
   const vizByTurn = groupVisualizationsByTurn(visualizations);
   const unlinked = unlinkedVisualizations(allTurns, visualizations);
@@ -418,7 +447,7 @@ export function ThreadTurnList({
                         entering={keyed.entering.has(turn.id)}
                         eager={rendersEagerly(turnWindow, index)}
                         visualizations={vizByTurn.get(turn.id) ?? NO_VISUALIZATIONS}
-                        onRewind={rewindable.has(turn.id) ? onRewind : undefined}
+                        onRewind={canRewind && rewindable.has(turn.id) ? rewindTurn : undefined}
                         hidePrompt={turn.id === hidePromptTurnId}
                         agentPromptAuthor={agentPromptAuthor}
                         returnFocusId={returnFocusId}
@@ -427,7 +456,7 @@ export function ThreadTurnList({
                         onRespondApproval={onRespondApproval}
                         opening={opening}
                       />
-                      {renderAfterTurn?.(turn.id)}
+                      {renderAfterTurn && <AfterTurn turnId={turn.id} render={renderAfterTurn} />}
                     </>
                   )}
                 </TurnReveal>

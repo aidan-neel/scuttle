@@ -1,25 +1,25 @@
 import { ContextMenu } from "@base-ui/react/context-menu";
-import type { Agent } from "@scuttle/contracts";
+import type { Agent, Thread } from "@scuttle/contracts";
 import type { ProjectId } from "@scuttle/shared/ids";
 import { useNavigate, useRouterState } from "@tanstack/react-router";
-import { useEffect, useRef, useState } from "react";
+import { memo, useEffect, useRef, useState } from "react";
 import { Skeleton } from "skullet/react";
 import { AgentContextMenuContent } from "@/components/agents/AgentActionsMenu.tsx";
 import { crewKeyLabel } from "@/components/agents/crewModel.ts";
 import { REMOVE_AGENT_DESCRIPTION } from "@/components/agents/removeAgentCopy.ts";
 import { LazyMount } from "@/components/ui/LazyMount.tsx";
 import { SidebarAgentListSkeleton } from "@/components/ui/SkeletonSamples.tsx";
-import {
-  type AgentActivityStatus,
-  findWorkersNeedingYou,
-  resolveAgentActivityStatus,
-} from "@/lib/agentStatus.ts";
+import { findWorkersNeedingYou, resolveAgentActivityStatus } from "@/lib/agentStatus.ts";
 import { compareIsoDesc } from "@/lib/collections.ts";
 import { useOpenerReturnFocus } from "@/lib/openerReturnFocus.ts";
 import { removalNeighbors, useRemovalFocus } from "@/lib/removalFocus.ts";
 import { patchSidebarSkeletonHints, readSidebarSkeletonHints } from "@/lib/skeletonLayout.ts";
 import { cn } from "@/lib/utils";
-import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
+import {
+  useWorkspaceActions,
+  useWorkspaceSelector,
+  type WorkspaceState,
+} from "@/lib/workspace.tsx";
 import { AgentRowContent } from "./AgentRowContent.tsx";
 import { LazyAgentProfileDialog, LazyAgentWorkersModal, LazyConfirmDialog } from "./lazyDialogs.ts";
 import { SectionHeader, type SectionMenuEntry } from "./SectionHeader.tsx";
@@ -40,6 +40,109 @@ export const orderAgents = (agents: ReadonlyArray<Agent>, sort: AgentSort): Read
       : compareIsoDesc(a.updatedAt, b.updatedAt);
   });
 
+const threadIndexes = new WeakMap<ReadonlyArray<Thread>, ReadonlyMap<string, Thread>>();
+
+const threadIndex = (threads: ReadonlyArray<Thread>) => {
+  const cached = threadIndexes.get(threads);
+  if (cached !== undefined) return cached;
+
+  const index = new Map(threads.map((thread) => [thread.id, thread]));
+  threadIndexes.set(threads, index);
+
+  return index;
+};
+
+const agentIndexes = new WeakMap<ReadonlyArray<Agent>, ReadonlyMap<string, Agent>>();
+
+const agentsByPrimaryThread = (agents: ReadonlyArray<Agent>) => {
+  const cached = agentIndexes.get(agents);
+  if (cached !== undefined) return cached;
+
+  const index = new Map(agents.map((agent) => [agent.primaryThreadId, agent]));
+  agentIndexes.set(agents, index);
+
+  return index;
+};
+
+const WORKER_SEPARATOR = "\n";
+
+const selectWaitingWorkers = (state: WorkspaceState, agent: Agent): string => {
+  const workers = [...state.delegationLinks, ...(state.agentWork[agent.id]?.delegations ?? [])];
+  const agentsByThread = agentsByPrimaryThread(state.agents);
+
+  return findWorkersNeedingYou(agent, workers, threadIndex(state.threads))
+    .map((worker) => agentsByThread.get(worker.childThreadId)?.name ?? crewKeyLabel(worker))
+    .join(WORKER_SEPARATOR);
+};
+
+interface AgentRowActions {
+  readonly open: (agent: Agent) => void;
+  readonly prefetch: (agent: Agent) => void;
+  readonly markMenuRow: (row: HTMLElement) => void;
+  readonly menuRow: () => HTMLElement | null;
+  readonly openProfile: (agent: Agent, opener: HTMLElement | null) => void;
+  readonly requestRemove: (agent: Agent) => void;
+  readonly openWorkers: (agent: Agent) => void;
+}
+
+interface AgentRowProps {
+  readonly agent: Agent;
+  readonly isCurrent: boolean;
+  readonly isFiltered: boolean;
+  readonly actions: AgentRowActions;
+}
+
+const AgentRow = memo(function AgentRow({ agent, isCurrent, isFiltered, actions }: AgentRowProps) {
+  const thread = useWorkspaceSelector((s) => threadIndex(s.threads).get(agent.primaryThreadId));
+  const delegations = useWorkspaceSelector((s) => s.agentWork[agent.id]?.delegations);
+  const waitingKey = useWorkspaceSelector((s) => selectWaitingWorkers(s, agent));
+  const waitingWorkers = waitingKey === "" ? [] : waitingKey.split(WORKER_SEPARATOR);
+  const status = resolveAgentActivityStatus(agent, thread, delegations, waitingWorkers.length);
+  const isSelected = isCurrent || isFiltered;
+
+  return (
+    <li>
+      <ContextMenu.Root>
+        <ContextMenu.Trigger
+          render={
+            <button
+              type="button"
+              tabIndex={0}
+              data-agent-row={agent.id}
+              aria-current={isSelected ? "page" : undefined}
+              onClick={() => actions.open(agent)}
+              onContextMenu={(event) => actions.markMenuRow(event.currentTarget)}
+              onMouseEnter={() => actions.prefetch(agent)}
+              onFocus={() => actions.prefetch(agent)}
+              className={cn(
+                "flex w-full items-center gap-2.5 rounded-row p-2 text-left outline-none focus-visible:shadow-(--shadow-focus)",
+                isFiltered && !isCurrent ? "bg-fg/7" : sidebarRowSurface(isCurrent),
+                isCurrent && "focus-visible:shadow-[var(--shadow-focus),var(--shadow-raised)]",
+              )}
+            />
+          }
+        >
+          <AgentRowContent
+            agent={agent}
+            status={status}
+            thread={thread}
+            workersNeedingYou={waitingWorkers}
+          />
+        </ContextMenu.Trigger>
+        <AgentContextMenuContent
+          agent={agent}
+          opener={actions.menuRow}
+          handlers={{
+            onOpenProfile: (opener) => actions.openProfile(agent, opener),
+            onRequestRemove: () => actions.requestRemove(agent),
+            onOpenWorkers: () => actions.openWorkers(agent),
+          }}
+        />
+      </ContextMenu.Root>
+    </li>
+  );
+});
+
 interface AgentListProps {
   readonly filterProjectId: ProjectId | null;
   readonly onFilterChange: (projectId: ProjectId | null) => void;
@@ -48,9 +151,6 @@ interface AgentListProps {
 
 export function AgentList({ filterProjectId, onFilterChange, onCreateAgent }: AgentListProps) {
   const agents = useWorkspaceSelector((s) => s.agents);
-  const threads = useWorkspaceSelector((s) => s.threads);
-  const agentWork = useWorkspaceSelector((s) => s.agentWork);
-  const delegationLinks = useWorkspaceSelector((s) => s.delegationLinks);
   const loading = useWorkspaceSelector((s) => s.loading);
   const { deleteAgent, loadAgentDetail } = useWorkspaceActions();
   const navigate = useNavigate();
@@ -77,25 +177,6 @@ export function AgentList({ filterProjectId, onFilterChange, onCreateAgent }: Ag
     setProfileAgent(agent);
   };
 
-  const threadsById = new Map(threads.map((thread) => [thread.id, thread]));
-
-  const agentsByThread = new Map(agents.map((agent) => [agent.primaryThreadId, agent]));
-
-  const workersNeedingYou = (agent: Agent): ReadonlyArray<string> =>
-    findWorkersNeedingYou(
-      agent,
-      [...delegationLinks, ...(agentWork[agent.id]?.delegations ?? [])],
-      threadsById,
-    ).map((worker) => agentsByThread.get(worker.childThreadId)?.name ?? crewKeyLabel(worker));
-
-  const statusForAgent = (agent: Agent, waitingWorkers: number): AgentActivityStatus =>
-    resolveAgentActivityStatus(
-      agent,
-      threadsById.get(agent.primaryThreadId),
-      agentWork[agent.id]?.delegations,
-      waitingWorkers,
-    );
-
   const clearFilter: SectionMenuEntry = {
     kind: "action",
     label: "Clear filter",
@@ -114,8 +195,20 @@ export function AgentList({ filterProjectId, onFilterChange, onCreateAgent }: Ag
     ...(filterProjectId === null ? [] : [clearFilter]),
   ];
 
-  const openAgent = (agent: Agent) =>
-    void navigate({ to: "/bots/$agentId", params: { agentId: agent.id } });
+  const rowActions: AgentRowActions = {
+    open: (agent) => void navigate({ to: "/bots/$agentId", params: { agentId: agent.id } }),
+    prefetch: prefetchAgent,
+    markMenuRow: (row) => {
+      menuRowRef.current = row;
+    },
+    menuRow: () => menuRowRef.current,
+    openProfile,
+    requestRemove: setRemoving,
+    openWorkers: (agent) => {
+      setWorkersAgent(agent);
+      setWorkersOpen(true);
+    },
+  };
 
   const orderedAgents = orderAgents(agents, sort);
   const pinnedCount = orderedAgents.reduce((count, agent) => count + (agent.pinned ? 1 : 0), 0);
@@ -154,60 +247,15 @@ export function AgentList({ filterProjectId, onFilterChange, onCreateAgent }: Ag
           <SidebarAgentListSkeleton count={skeletonCount} />
         ) : (
           <ul ref={listRef} className="mt-0.5 flex flex-col gap-px">
-            {orderedAgents.map((agent) => {
-              const isFiltered = filterProjectId === agent.projectId;
-              const isCurrent = pathname === `/bots/${agent.id}`;
-              const isSelected = isCurrent || isFiltered;
-              const waitingWorkers = workersNeedingYou(agent);
-              const status = statusForAgent(agent, waitingWorkers.length);
-              return (
-                <li key={agent.id}>
-                  <ContextMenu.Root>
-                    <ContextMenu.Trigger
-                      render={
-                        <button
-                          type="button"
-                          tabIndex={0}
-                          data-agent-row={agent.id}
-                          aria-current={isSelected ? "page" : undefined}
-                          onClick={() => openAgent(agent)}
-                          onContextMenu={(event) => {
-                            menuRowRef.current = event.currentTarget;
-                          }}
-                          onMouseEnter={() => prefetchAgent(agent)}
-                          onFocus={() => prefetchAgent(agent)}
-                          className={cn(
-                            "flex w-full items-center gap-2.5 rounded-row p-2 text-left outline-none focus-visible:shadow-(--shadow-focus)",
-                            isFiltered && !isCurrent ? "bg-fg/7" : sidebarRowSurface(isCurrent),
-                            isCurrent &&
-                              "focus-visible:shadow-[var(--shadow-focus),var(--shadow-raised)]",
-                          )}
-                        />
-                      }
-                    >
-                      <AgentRowContent
-                        agent={agent}
-                        status={status}
-                        thread={threadsById.get(agent.primaryThreadId)}
-                        workersNeedingYou={waitingWorkers}
-                      />
-                    </ContextMenu.Trigger>
-                    <AgentContextMenuContent
-                      agent={agent}
-                      opener={() => menuRowRef.current}
-                      handlers={{
-                        onOpenProfile: (opener) => openProfile(agent, opener),
-                        onRequestRemove: () => setRemoving(agent),
-                        onOpenWorkers: () => {
-                          setWorkersAgent(agent);
-                          setWorkersOpen(true);
-                        },
-                      }}
-                    />
-                  </ContextMenu.Root>
-                </li>
-              );
-            })}
+            {orderedAgents.map((agent) => (
+              <AgentRow
+                key={agent.id}
+                agent={agent}
+                isCurrent={pathname === `/bots/${agent.id}`}
+                isFiltered={filterProjectId === agent.projectId}
+                actions={rowActions}
+              />
+            ))}
             {agents.length === 0 && !loading && (
               <li className="px-2 py-2 text-label text-fg-muted">
                 No bots yet. Press + to create one.

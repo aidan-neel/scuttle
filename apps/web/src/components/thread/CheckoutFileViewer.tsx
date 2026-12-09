@@ -4,6 +4,7 @@ import { describeApiError } from "@scuttle/client-runtime";
 import type { CheckoutFile } from "@scuttle/contracts";
 import {
   createContext,
+  type KeyboardEvent,
   type ReactNode,
   use,
   useEffect,
@@ -18,6 +19,7 @@ import { Icon } from "@/components/ui/Icon.tsx";
 import { getPlatformApi } from "@/lib/platformEvents.ts";
 import { cn } from "@/lib/utils";
 import { useHighlightedCode } from "./codeHighlight.ts";
+import { INLINE_ICON_CLASS } from "./HoverCard.tsx";
 import { formatRepoFileRef, parseRepoFileRef, type RepoFileRef } from "./repoFileRefs.ts";
 
 type OpenCheckoutFile = (ref: RepoFileRef) => void;
@@ -191,21 +193,28 @@ export function InlineCode({ text }: { readonly text: string }) {
   if (openFile === null || fileRef === null)
     return <CodePill className={INLINE_CODE}>{text}</CodePill>;
 
+  const onKeyDown = (event: KeyboardEvent<HTMLSpanElement>) => {
+    if (event.key !== "Enter" && event.key !== " ") return;
+    event.preventDefault();
+    openFile(fileRef);
+  };
+
   return (
-    <button
-      type="button"
+    <span
+      role="button"
       tabIndex={0}
       data-file-chip={fileRef.path}
       title={`Open ${formatRepoFileRef(fileRef)}`}
       onClick={() => openFile(fileRef)}
+      onKeyDown={onKeyDown}
       className={cn(
         CODE_PILL,
         INLINE_CODE,
-        "inline cursor-pointer text-left underline decoration-fg/20 underline-offset-2 outline-none transition-colors duration-(--dur-hover) hover:decoration-fg/60 focus-visible:shadow-focus",
+        "inline cursor-pointer underline decoration-fg/20 underline-offset-2 outline-none transition-colors duration-(--dur-hover) hover:decoration-fg/60 focus-visible:shadow-focus",
       )}
     >
-      <Icon icon={FileIcon} className="mr-1 inline size-3 -translate-y-px text-fg-muted" />
-      <code>{text}</code>
-    </button>
+      <Icon icon={FileIcon} className={cn(INLINE_ICON_CLASS, "text-fg-muted")} />
+      {text}
+    </span>
   );
 }

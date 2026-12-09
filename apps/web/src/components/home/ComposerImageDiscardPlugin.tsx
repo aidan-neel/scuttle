@@ -3,10 +3,13 @@ import { $getSelection, COMMAND_PRIORITY_CRITICAL, CUT_COMMAND, mergeRegister } 
 import { useEffect } from "react";
 import { $isComposerEmbedNode } from "./ComposerEmbedNode.tsx";
 import {
-  $readSnapshot,
   COMPOSER_HISTORY_TAG,
   DRAFT_RESTORE_TAG,
+  type EditorContent,
+  isContentUpdate,
+  readEditorContent,
   SUBMIT_CLEAR_TAG,
+  updatedEditorContent,
 } from "./ComposerLexicalPlugins.tsx";
 import {
   type ComposerEmbed,
@@ -24,8 +27,8 @@ const uploadedImageIds = (embeds: ReadonlyArray<ComposerEmbed>): ReadonlyArray<s
     embed.kind === "image" && embed.attachment.id !== undefined ? [embed.attachment.id] : [],
   );
 
-const $presentImageIds = (): ReadonlySet<string> =>
-  new Set(uploadedImageIds($readSnapshot().embeds.map(({ embed }) => embed)));
+const presentImageIds = ({ embeds }: EditorContent): ReadonlySet<string> =>
+  new Set(uploadedImageIds(embeds.map(({ embed }) => embed)));
 
 const $selectedImageIds = (): ReadonlyArray<string> => {
   const nodes = $getSelection()?.getNodes() ?? [];
@@ -40,7 +43,7 @@ export function ComposerImageDiscardPlugin() {
   const [editor] = useLexicalComposerContext();
 
   useEffect(() => {
-    let present = editor.getEditorState().read($presentImageIds);
+    let present = presentImageIds(readEditorContent(editor.getEditorState(), editor));
     const removed = new Set<string>();
     const cut = new Set<string>();
     const flush = () => {
@@ -62,9 +65,12 @@ export function ComposerImageDiscardPlugin() {
         },
         COMMAND_PRIORITY_CRITICAL,
       ),
-      editor.registerUpdateListener(({ editorState, tags }) => {
-        const next = editorState.read($presentImageIds);
-        if (tags.has(SUBMIT_CLEAR_TAG) || tags.has(DRAFT_RESTORE_TAG)) {
+      editor.registerUpdateListener((payload) => {
+        const { tags } = payload;
+        const settles = tags.has(SUBMIT_CLEAR_TAG) || tags.has(DRAFT_RESTORE_TAG);
+        if (!settles && !isContentUpdate(payload)) return;
+        const next = presentImageIds(updatedEditorContent(payload, editor));
+        if (settles) {
           flush();
         } else if (!tags.has(COMPOSER_HISTORY_TAG)) {
           const dropped = [...present].filter((id) => !next.has(id) && !cut.has(id));

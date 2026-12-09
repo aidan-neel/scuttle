@@ -4,6 +4,7 @@ import * as Schema from "effect/Schema";
 import { useSyncExternalStore } from "react";
 
 const STORAGE_KEY = "scuttle.thread-seen.v1";
+const WRITE_DELAY_MS = 1_000;
 
 const SeenMarks = Schema.Record(Schema.String, Schema.String);
 export type SeenMarks = typeof SeenMarks.Type;
@@ -69,6 +70,44 @@ const writeStoredMarks = (marks: SeenMarks) => {
   }
 };
 
+/**
+ * Holds the newest value and writes it once `delayMs` after the first change, so a burst of
+ * changes, such as a streaming thread, costs one write instead of one per change.
+ */
+export const createBatchedWriter = <T>(write: (value: T) => void, delayMs: number) => {
+  let pending: { readonly value: T } | null = null;
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  const flush = () => {
+    if (timer !== null) clearTimeout(timer);
+    timer = null;
+    if (pending === null) return;
+    const { value } = pending;
+    pending = null;
+    write(value);
+  };
+
+  return {
+    queue: (value: T) => {
+      pending = { value };
+      timer ??= setTimeout(flush, delayMs);
+    },
+    flush,
+  };
+};
+
+const markWriter = createBatchedWriter(writeStoredMarks, WRITE_DELAY_MS);
+let flushesOnHide = false;
+
+const queueStoredMarks = (next: SeenMarks) => {
+  markWriter.queue(next);
+  if (flushesOnHide || typeof window === "undefined") return;
+  flushesOnHide = true;
+  window.addEventListener("pagehide", markWriter.flush);
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "hidden") markWriter.flush();
+  });
+};
+
 let marks: SeenMarks | null = null;
 const listeners = new Set<() => void>();
 
@@ -86,7 +125,7 @@ export const observeThreads = (threads: ReadonlyArray<SeenThread>, openThreadId:
   if (next === marks) return;
 
   marks = next;
-  writeStoredMarks(next);
+  queueStoredMarks(next);
   for (const listener of listeners) listener();
 };
 

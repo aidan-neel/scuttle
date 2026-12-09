@@ -16,10 +16,15 @@ import { resetRenderModeCache } from "../../../src/lib/renderMode.ts";
 import type { WorkspaceState } from "../../../src/lib/workspace.tsx";
 import { createInitialWorkspaceState } from "../../../src/lib/workspaceReducer.ts";
 import { makeAgent, makeThread } from "../../support/workspaceFixtures.ts";
+import {
+  installPaletteProbe,
+  type PaletteState,
+  removePaletteProbe,
+  shownPalette,
+  usePaletteProbe,
+} from "../../support/paletteProbe.tsx";
 
 type ClientModule = typeof import("react-dom/client");
-type PaletteModule = typeof import("../../../src/components/home/useComposerPalette.ts");
-type PaletteState = ReturnType<PaletteModule["useComposerPalette"]>;
 
 const WORKSPACE = Bun.resolveSync("../../../src/lib/workspace.tsx", import.meta.dir);
 const ROOT = "/repo";
@@ -44,7 +49,6 @@ let latest: PaletteState | null = null;
 let editor: LexicalEditor = makeEditor();
 let originalWorkspace: object;
 let client: ClientModule;
-let palette: PaletteModule;
 let root: Root | null = null;
 
 function makeEditor() {
@@ -73,7 +77,7 @@ beforeAll(async () => {
   GlobalRegistrator.register();
   Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
   client = await import("react-dom/client");
-  palette = await import("../../../src/components/home/useComposerPalette.ts");
+  await installPaletteProbe();
 });
 
 afterEach(async () => {
@@ -86,6 +90,7 @@ afterEach(async () => {
 });
 
 afterAll(async () => {
+  await removePaletteProbe();
   await mock.module(WORKSPACE, () => originalWorkspace);
   resetRenderModeCache();
   Reflect.deleteProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT");
@@ -95,7 +100,7 @@ afterAll(async () => {
 const snapshot = () => editor.read($readSnapshot);
 
 function Probe({ caret }: { caret: EditorCaret | null }) {
-  latest = palette.useComposerPalette({
+  const probe = usePaletteProbe({
     caret,
     ops: {
       replaceWithEmbed: (trigger, embed) =>
@@ -110,7 +115,8 @@ function Probe({ caret }: { caret: EditorCaret | null }) {
     focused: true,
     slash: null,
   });
-  return null;
+  latest = probe.state;
+  return probe.menu;
 }
 
 const render = async () => {
@@ -157,10 +163,10 @@ const press = async (key: string) => {
 };
 
 const highlighted = () => {
-  const content = latest?.content;
-  if (content == null || latest === null) throw new Error("Expected an open @ menu");
+  const shown = shownPalette();
+  if (shown === null) throw new Error("Expected an open @ menu");
 
-  return flattenSections(content.sections)[latest.activeIndex]?.label;
+  return flattenSections(shown.content.sections)[shown.activeIndex]?.label;
 };
 
 const useWorkspace = (threads: ReadonlyArray<Thread> = []) => {
@@ -192,7 +198,7 @@ describe("@ mention queries span spaces while they still match", () => {
       { kind: "text", text: " " },
     ]);
     expect(caret).toMatchObject({ text: " ", offset: 1 });
-    expect(latest?.content).toBeNull();
+    expect(shownPalette()).toBeNull();
   });
 
   test("a multi-word thread title matches as it is typed", async () => {
@@ -223,7 +229,7 @@ describe("@ mention queries let prose through once nothing matches", () => {
     await type("@alice please check this");
     await settle();
 
-    expect(latest?.content).toBeNull();
+    expect(shownPalette()).toBeNull();
     expect(await press("Enter")).toBe(false);
   });
 
@@ -234,17 +240,17 @@ describe("@ mention queries let prose through once nothing matches", () => {
     expect(highlighted()).toBe("Siv");
 
     await typeMore(" is great");
-    expect(latest?.content).toBeNull();
+    expect(shownPalette()).toBeNull();
     expect(await press("Enter")).toBe(false);
   });
 
   test("the menu waits on a pending file listing, then closes when it has no match", async () => {
     useWorkspace();
     await type("@alice please");
-    expect(latest?.content?.loading).toBe(true);
+    expect(shownPalette()?.content?.loading).toBe(true);
 
     await settle();
-    expect(latest?.content).toBeNull();
+    expect(shownPalette()).toBeNull();
     expect(await press("Enter")).toBe(false);
   });
 
@@ -253,10 +259,10 @@ describe("@ mention queries let prose through once nothing matches", () => {
     await type("");
     await act(async () => latest?.openMentionCategory("agents"));
     await type("@zed");
-    expect(latest?.content?.emptyText).toBe("No matching bots");
+    expect(shownPalette()?.content?.emptyText).toBe("No matching bots");
 
     await typeMore(" please");
-    expect(latest?.content).toBeNull();
+    expect(shownPalette()).toBeNull();
     expect(await press("Enter")).toBe(false);
   });
 
@@ -265,7 +271,7 @@ describe("@ mention queries let prose through once nothing matches", () => {
 
     for (const draft of ["@ ", "mail email@example.com"]) {
       await type(draft);
-      expect(latest?.content).toBeNull();
+      expect(shownPalette()).toBeNull();
       expect(await press("Enter")).toBe(false);
     }
   });
@@ -278,14 +284,14 @@ describe("Escape dismisses the @ menu for the rest of the mention", () => {
     await settle();
 
     expect(await press("Escape")).toBe(true);
-    expect(latest?.content).toBeNull();
+    expect(shownPalette()).toBeNull();
 
     await typeMore("i");
-    expect(latest?.content).toBeNull();
+    expect(shownPalette()).toBeNull();
 
     await typeMore("r B");
     expect(snapshot().caret?.text).toBe("@Sivir B");
-    expect(latest?.content).toBeNull();
+    expect(shownPalette()).toBeNull();
     expect(await press("Enter")).toBe(false);
   });
 
@@ -296,7 +302,7 @@ describe("Escape dismisses the @ menu for the rest of the mention", () => {
     await press("Escape");
 
     await typeMore(" and ");
-    expect(latest?.content).toBeNull();
+    expect(shownPalette()).toBeNull();
 
     await typeMore("@Sivir B");
     expect(highlighted()).toBe("Sivir Builder");

@@ -51,7 +51,6 @@ import {
   type ComposerHistoryBrowse,
   classifyComposerPaste,
   DRAFT_RESTORE_TAG,
-  EMPTY_SNAPSHOT,
   type EditorSnapshot,
   snapshotPlainText,
   SUBMIT_CLEAR_TAG,
@@ -59,7 +58,7 @@ import {
 } from "./ComposerLexicalPlugins.tsx";
 import { $readSavedDraft, ComposerDraftPlugin } from "./ComposerDraftPlugin.tsx";
 import { ComposerImageDiscardPlugin } from "./ComposerImageDiscardPlugin.tsx";
-import { ComposerPalette, paletteOptionId } from "./ComposerPalette.tsx";
+import { ComposerPaletteMenu } from "./ComposerPaletteMenu.tsx";
 import type { SlashOptions } from "./ComposerSlashMenu.tsx";
 import {
   type ComposerEmbed,
@@ -72,9 +71,14 @@ import {
 } from "./composerEmbeds.ts";
 import { lastSnippetIndex } from "./composerDraftEmbeds.ts";
 import { deleteComposerDraft, saveComposerDraft } from "./composerDrafts.ts";
+import { type ComposerView, EMPTY_VIEW, nextComposerView } from "./composerView.ts";
 import { IDLE_HISTORY, reconcileHistoryBrowse, recordHistoryPrompt } from "./composerHistory.ts";
 import { type ScreenedFiles, useComposerFileIngest } from "./useComposerFileIngest.ts";
-import { type PaletteEditorOps, useComposerPalette } from "./useComposerPalette.ts";
+import {
+  type PaletteEditorOps,
+  readPaletteTrigger,
+  useComposerPalette,
+} from "./useComposerPalette.ts";
 
 interface ComposerDraftPayload {
   readonly prompt: string;
@@ -137,10 +141,9 @@ export function ComposerSurface({
   takeover = null,
 }: ComposerSurfaceProps) {
   const { enterBehavior, activeTurnDispatch } = usePreferences();
-  const [snapshot, setSnapshot] = useState<EditorSnapshot>(EMPTY_SNAPSHOT);
+  const [view, setView] = useState<ComposerView>(EMPTY_VIEW);
   const [focused, setFocused] = useState(false);
   const [previewKey, setPreviewKey] = useState<string | null>(null);
-  const [submitting, setSubmitting] = useState(false);
   const skills = useWorkspaceSelector(selectActiveSkills);
   const editorRef = useRef<LexicalEditor | null>(null);
   const rootRef = useRef<HTMLDivElement | null>(null);
@@ -164,18 +167,11 @@ export function ComposerSurface({
     editor.focus();
   };
 
-  const {
-    blobUrlsRef,
-    dragging,
-    uploadingCount,
-    uploadError,
-    clearUploadError,
-    addFiles,
-    ...ingest
-  } = useComposerFileIngest({
-    insertEmbeds: (embeds) => edit(() => $insertEmbedsAtSelection(embeds)),
-    screenFiles,
-  });
+  const { blobUrls, dragging, uploadingCount, uploadError, clearUploadError, addFiles, ...ingest } =
+    useComposerFileIngest({
+      insertEmbeds: (embeds) => edit(() => $insertEmbedsAtSelection(embeds)),
+      screenFiles,
+    });
 
   useImperativeHandle(ref, () => ({
     setDraft: (text, images = []) => edit(() => $setComposerDraft(text, images)),
@@ -205,26 +201,31 @@ export function ComposerSurface({
     insertTrigger: (char) => edit(() => $insertTriggerAtSelection(char)),
   };
 
-  const palette = useComposerPalette({ caret: snapshot.caret, ops, filesRoot, focused, slash });
+  const palette = useComposerPalette({ trigger: view.trigger, ops, filesRoot, focused, slash });
 
-  const draft = serializeComposerSegments(snapshot.segments);
-  const planNodePresent = snapshot.embeds.some(({ embed }) => isPlan(embed));
+  const planNodePresent = view.embeds.some(({ embed }) => isPlan(embed));
   const planPill =
     interactionMode === "plan" && onInteractionModeChange !== undefined && !planNodePresent;
-  const previewPlaced = snapshot.embeds.find(({ nodeKey }) => nodeKey === previewKey);
+  const previewPlaced = view.embeds.find(({ nodeKey }) => nodeKey === previewKey);
   const previewEmbed: PreviewableEmbed | null =
     previewPlaced?.embed.kind === "image" || previewPlaced?.embed.kind === "snippet"
       ? previewPlaced.embed
       : null;
 
-  const onEditorUpdate = (next: EditorSnapshot, tags: ReadonlySet<string>) => {
-    setSnapshot(next);
+  const onEditorUpdate = (
+    next: EditorSnapshot,
+    tags: ReadonlySet<string>,
+    contentChanged: boolean,
+  ) => {
+    const trigger = readPaletteTrigger(next.caret);
+    setView((current) => nextComposerView(current, next, trigger, contentChanged));
+    if (!contentChanged) return;
     const recalled = tags.has(COMPOSER_HISTORY_TAG);
     const restored = tags.has(DRAFT_RESTORE_TAG);
     if (restored) {
       historyRef.current = IDLE_HISTORY;
       snippetCountRef.current = lastSnippetIndex(next.embeds);
-      reconcileTrackedBlobUrls(blobUrlsRef.current, next.embeds);
+      reconcileTrackedBlobUrls(blobUrls, next.embeds);
     }
     if (!recalled) {
       historyRef.current = reconcileHistoryBrowse(historyRef.current, snapshotPlainText(next));
@@ -248,8 +249,8 @@ export function ComposerSurface({
   };
 
   const voice = useComposerVoice({ targetId: draftKey, editorRef, submit: () => submit() });
-  const ready = !disabled && !submitting && uploadingCount === 0;
-  const canSend = (draft !== null || voice.dictating) && ready;
+  const ready = !disabled && uploadingCount === 0;
+  const canSend = (view.hasDraft || voice.dictating) && ready;
 
   const submit = (flip = false) => {
     const editor = editorRef.current;
@@ -261,43 +262,31 @@ export function ComposerSurface({
     historyRef.current = IDLE_HISTORY;
     const submittedKey = draftKey;
     const mode = resolveSendMode(running, activeTurnDispatch, flip);
-    const shouldClearImmediately = running || mode === undefined;
-    const clearSubmitted = () => {
-      editor.update(() => $clearComposer(), { tag: SUBMIT_CLEAR_TAG });
-      editor.dispatchCommand(CLEAR_HISTORY_COMMAND, undefined);
-      snippetCountRef.current = 0;
-      deleteComposerDraft(submittedKey);
-    };
-    if (shouldClearImmediately) clearSubmitted();
-    setSubmitting(true);
+    // The composer clears and unlocks at once, so the next message can be typed and sent while
+    // this one is still on its way. A failed send puts the draft back only if nothing replaced it.
+    editor.update(() => $clearComposer(), { tag: SUBMIT_CLEAR_TAG });
+    editor.dispatchCommand(CLEAR_HISTORY_COMMAND, undefined);
+    snippetCountRef.current = 0;
+    deleteComposerDraft(submittedKey);
     const run = async () => {
       const outcome = await onSubmit({
         prompt: submittedDraft.prompt,
         attachments: submittedDraft.attachments,
         mode,
       });
-      if (outcome?.kind === "failed") {
-        if (draftKeyRef.current !== submittedKey) {
-          if (shouldClearImmediately) {
-            saveComposerDraft(submittedKey, submittedState.read($readSavedDraft, { editor }));
-          }
-          return;
-        }
-        if (
-          shouldClearImmediately &&
-          serializeComposerSegments(editor.read($readSnapshot).segments) === null
-        ) {
-          editor.setEditorState(submittedState);
-        }
+      if (outcome?.kind !== "failed") {
+        reconcileTrackedBlobUrls(blobUrls, editor.read($readSnapshot).embeds);
         return;
       }
-      if (!shouldClearImmediately) {
-        if (draftKeyRef.current === submittedKey) clearSubmitted();
-        else deleteComposerDraft(submittedKey);
+      if (draftKeyRef.current !== submittedKey) {
+        saveComposerDraft(submittedKey, submittedState.read($readSavedDraft, { editor }));
+        return;
       }
-      reconcileTrackedBlobUrls(blobUrlsRef.current, editor.read($readSnapshot).embeds);
+      if (serializeComposerSegments(editor.read($readSnapshot).segments) === null) {
+        editor.setEditorState(submittedState);
+      }
     };
-    void run().finally(() => setSubmitting(false));
+    void run();
   };
 
   const onEditorKeyDown = (event: KeyboardEvent): boolean => {
@@ -305,7 +294,7 @@ export function ComposerSurface({
     if (palette.handleKeyDown(event)) return true;
     const editor = editorRef.current;
     const stepped =
-      editor && history && palette.content === null
+      editor && history && palette.activeOptionId === null
         ? stepComposerHistory(editor, event, historyRef.current)
         : null;
     if (stepped !== null) {
@@ -351,12 +340,9 @@ export function ComposerSurface({
   };
 
   const paletteOpen =
-    palette.content === null
+    palette.activeOptionId === null
       ? null
-      : {
-          listboxId: palette.listboxId,
-          activeOptionId: paletteOptionId(palette.listboxId, palette.activeIndex),
-        };
+      : { listboxId: palette.listboxId, activeOptionId: palette.activeOptionId };
 
   return (
     <div data-composer="" className={cn(takenOver && "flex min-h-0 shrink! flex-col")}>
@@ -383,14 +369,7 @@ export function ComposerSurface({
         )}
       >
         <AnimatePresence mode="popLayout">{takeover}</AnimatePresence>
-        {palette.content && !takenOver && (
-          <ComposerPalette
-            listboxId={palette.listboxId}
-            content={palette.content}
-            activeIndex={palette.activeIndex}
-            onActiveIndexChange={palette.setActiveIndex}
-          />
-        )}
+        {palette.menu && !takenOver && <ComposerPaletteMenu {...palette.menu} />}
         <motion.div
           data-composer-body=""
           hidden={takenOver && !bodyLeaving}
@@ -434,7 +413,7 @@ export function ComposerSurface({
             onDismissUploadError={clearUploadError}
             running={running || stoppable}
             canSend={canSend}
-            hasDraft={draft !== null || voice.dictating}
+            hasDraft={view.hasDraft || voice.dictating}
             onStop={onStop}
             sendLabel={sendLabel}
             voice={<ComposerVoiceButton composerVoice={voice} disabled={disabled} />}

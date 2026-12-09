@@ -93,7 +93,7 @@ export function CodeBlock({
   const preRef = useRef<HTMLPreElement>(null);
   const tokens = useHighlightedCode(preRef, code, lang, appearance, streaming);
   const overflowing = useScrollOverflow(preRef, code, streaming);
-  const rowKinds = normalizeCodeLanguage(lang) === "diff" ? diffRowKinds(code) : null;
+  const rowKinds = !streaming && normalizeCodeLanguage(lang) === "diff" ? diffRowKinds(code) : null;
 
   const onCopy = () => {
     const write = navigator.clipboard?.writeText(code);
@@ -145,7 +145,7 @@ export function CodeBlock({
         )}
       >
         <code>
-          <CodeLines lines={tokens ?? plainLines(code)} rowKinds={rowKinds} />
+          {streaming ? code : <CodeLines lines={tokens ?? plainLines(code)} rowKinds={rowKinds} />}
         </code>
       </pre>
     </figure>

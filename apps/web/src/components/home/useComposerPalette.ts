@@ -1,19 +1,14 @@
-import { useId, useState } from "react";
-import { type MentionView, useMentionContent } from "./ComposerMentionMenu.tsx";
-import { type SlashOptions, type SlashView, useSlashContent } from "./ComposerSlashMenu.tsx";
-import { flattenSections, type PaletteContent } from "./ComposerPalette.tsx";
+import { useId, useRef, useState } from "react";
+import type { MentionView } from "./ComposerMentionMenu.tsx";
+import type { PaletteKeys, PaletteMenuProps } from "./ComposerPaletteMenu.tsx";
+import type { SlashOptions, SlashView } from "./ComposerSlashMenu.tsx";
 import type { EditorCaret } from "./ComposerLexicalPlugins.tsx";
 import type { ComposerEmbed } from "./composerEmbeds.ts";
-import {
-  type ComposerTrigger,
-  detectTrigger,
-  isMultiWordQuery,
-  type TriggerChar,
-} from "./composerTriggers.ts";
+import { type ComposerTrigger, detectTrigger, type TriggerChar } from "./composerTriggers.ts";
 
 export type MentionCategory = "agents" | "threads" | "files";
 
-interface PaletteTrigger extends ComposerTrigger {
+export interface PaletteTrigger extends ComposerTrigger {
   readonly nodeKey: string;
 }
 
@@ -23,14 +18,17 @@ export interface PaletteEditorOps {
   readonly insertTrigger: (char: TriggerChar) => void;
 }
 
-interface NavState {
-  readonly key: string;
+export interface PaletteNav {
   readonly mention: MentionView;
   readonly slash: SlashView;
 }
 
+interface NavState extends PaletteNav {
+  readonly key: string;
+}
+
 interface UseComposerPaletteOptions {
-  readonly caret: EditorCaret | null;
+  readonly trigger: PaletteTrigger | null;
   readonly ops: PaletteEditorOps;
   readonly filesRoot: string | undefined;
   readonly focused: boolean;
@@ -39,9 +37,10 @@ interface UseComposerPaletteOptions {
 
 interface ComposerPaletteState {
   readonly listboxId: string;
-  readonly content: PaletteContent | null;
-  readonly activeIndex: number;
-  readonly setActiveIndex: (index: number) => void;
+  /** The open menu's props, or null while no trigger sits at the caret. */
+  readonly menu: PaletteMenuProps | null;
+  /** The open menu's active option, or null while no menu shows. */
+  readonly activeOptionId: string | null;
   readonly handleKeyDown: (event: KeyboardEvent) => boolean;
   readonly openMentionCategory: (category: MentionCategory) => void;
   readonly openSlashMenu: () => void;
@@ -51,31 +50,43 @@ const MENTION_ROOT: MentionView = { kind: "root" };
 const SLASH_ROOT: SlashView = { kind: "root" };
 const INITIAL_NAV: NavState = { key: "", mention: MENTION_ROOT, slash: SLASH_ROOT };
 const PENDING_KEY = "pending";
-const NO_INDEX = { key: "", index: 0 };
 
-const viewId = (view: MentionView | SlashView) =>
-  view.kind === "files" ? `files:${view.dir}` : view.kind;
-
-const readTrigger = (caret: EditorCaret | null, slashOn: boolean): PaletteTrigger | null => {
+export const readPaletteTrigger = (caret: EditorCaret | null): PaletteTrigger | null => {
   if (caret === null) return null;
   const trigger = detectTrigger(caret.text, caret.offset);
-  if (trigger === null || (trigger.kind === "slash" && !slashOn)) return null;
-  return { ...trigger, nodeKey: caret.nodeKey };
+
+  return trigger === null ? null : { ...trigger, nodeKey: caret.nodeKey };
 };
 
+export const samePaletteTrigger = (a: PaletteTrigger | null, b: PaletteTrigger | null) =>
+  a === b ||
+  (a !== null &&
+    b !== null &&
+    a.nodeKey === b.nodeKey &&
+    a.kind === b.kind &&
+    a.start === b.start &&
+    a.end === b.end &&
+    a.query === b.query);
+
+/**
+ * The palette's navigation state. The menu's data lives in `ComposerPaletteMenu`, which mounts
+ * only while a trigger sits at the caret, so typing plain text never reads or ranks threads,
+ * bots, files, or skills.
+ */
 export function useComposerPalette({
-  caret,
+  trigger: caretTrigger,
   ops,
   filesRoot,
   focused,
   slash,
 }: UseComposerPaletteOptions): ComposerPaletteState {
   const listboxId = useId();
-  const trigger = readTrigger(caret, slash !== null);
+  const keysRef = useRef<PaletteKeys | null>(null);
+  const trigger = caretTrigger?.kind === "slash" && slash === null ? null : caretTrigger;
   const key = trigger ? `${trigger.nodeKey}:${trigger.kind}:${trigger.start}` : "";
   const [nav, setNav] = useState<NavState>(INITIAL_NAV);
   const [dismissed, setDismissed] = useState<string | null>(null);
-  const [indexState, setIndexState] = useState(NO_INDEX);
+  const [activeOptionId, setActiveOptionId] = useState<string | null>(null);
   const [previousKey, setPreviousKey] = useState(key);
   if (previousKey !== key) {
     setPreviousKey(key);
@@ -88,99 +99,37 @@ export function useComposerPalette({
   }
 
   const current = nav.key === key ? nav : { key, mention: MENTION_ROOT, slash: SLASH_ROOT };
-  const query = trigger?.query ?? "";
+  const showing = focused && trigger !== null && dismissed !== key;
 
   const clearQuery = () => {
     if (trigger) ops.replaceWithText(trigger, trigger.start + 1, "");
   };
 
-  const mentionContent = useMentionContent({
-    view: current.mention,
-    query,
-    filesRoot,
-    enabled: trigger?.kind === "mention",
-    drill: (mention) => {
-      setNav({ ...current, mention });
-      clearQuery();
-    },
-    embed: (embed) => {
-      if (trigger?.kind === "mention") ops.replaceWithEmbed(trigger, embed);
-    },
-  });
-
-  const slashContent = useSlashContent(
-    slash === null
+  const menu: PaletteMenuProps | null =
+    !showing || trigger === null
       ? null
       : {
-          ...slash,
-          view: current.slash,
-          query,
-          drill: (slashView) => {
-            setNav({ ...current, slash: slashView });
+          listboxId,
+          trigger,
+          nav: current,
+          filesRoot,
+          slash,
+          keysRef,
+          onActiveOptionChange: setActiveOptionId,
+          onDismiss: () => setDismissed(key),
+          onDrill: (next) => {
+            setNav({ ...current, ...next });
             clearQuery();
           },
-          run: (action) => {
-            if (trigger) ops.replaceWithText(trigger, trigger.start, "");
+          onEmbed: (embed) => ops.replaceWithEmbed(trigger, embed),
+          onRun: (action) => {
+            ops.replaceWithText(trigger, trigger.start, "");
             action();
           },
-          embed: (embed) => {
-            if (trigger?.kind === "slash") ops.replaceWithEmbed(trigger, embed);
-          },
-        },
-  );
+        };
 
-  const activeView = trigger?.kind === "slash" ? current.slash : current.mention;
-  const content = trigger?.kind === "slash" ? slashContent : mentionContent;
-  const items = flattenSections(content.sections);
-  const holdsEmptyView = activeView.kind !== "root" && !isMultiWordQuery(query);
-  const open =
-    focused &&
-    trigger !== null &&
-    dismissed !== key &&
-    (items.length > 0 || holdsEmptyView || content.loading === true);
-
-  const indexKey = `${key}|${viewId(activeView)}|${query}`;
-  const [previousIndexKey, setPreviousIndexKey] = useState(indexKey);
-  if (previousIndexKey !== indexKey) {
-    setPreviousIndexKey(indexKey);
-    if (indexState.key === indexKey && content.currentId !== undefined) setIndexState(NO_INDEX);
-  }
-
-  const currentIndex = query === "" ? items.findIndex((item) => item.id === content.currentId) : -1;
-  const activeIndex =
-    indexState.key === indexKey
-      ? Math.min(indexState.index, Math.max(items.length - 1, 0))
-      : Math.max(currentIndex, 0);
-  const setActiveIndex = (index: number) => setIndexState({ key: indexKey, index });
-
-  const handleKeyDown = (event: KeyboardEvent): boolean => {
-    if (!open) return false;
-    const consume = (action: () => void) => {
-      event.preventDefault();
-      action();
-      return true;
-    };
-    switch (event.key) {
-      case "Escape":
-        return consume(() => setDismissed(key));
-      case "Backspace":
-        if (query.length > 0 || !content.onBack) return false;
-        return consume(content.onBack);
-      case "ArrowDown":
-      case "ArrowUp": {
-        if (items.length === 0) return false;
-        const step = event.key === "ArrowDown" ? 1 : -1;
-        return consume(() => setActiveIndex((activeIndex + step + items.length) % items.length));
-      }
-      case "Enter":
-      case "Tab": {
-        if (event.shiftKey) return false;
-        return consume(() => items[activeIndex]?.onSelect());
-      }
-      default:
-        return false;
-    }
-  };
+  const handleKeyDown = (event: KeyboardEvent): boolean =>
+    keysRef.current?.handleKeyDown(event) ?? false;
 
   const openMentionCategory = (category: MentionCategory) => {
     const mention: MentionView =
@@ -202,9 +151,8 @@ export function useComposerPalette({
 
   return {
     listboxId,
-    content: open ? content : null,
-    activeIndex,
-    setActiveIndex,
+    menu,
+    activeOptionId: menu === null ? null : activeOptionId,
     handleKeyDown,
     openMentionCategory,
     openSlashMenu,

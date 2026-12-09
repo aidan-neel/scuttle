@@ -84,7 +84,20 @@ const inThread = (content: string) => (
 );
 
 const chip = (path: string) =>
-  document.querySelector<HTMLButtonElement>(`button[data-file-chip="${path}"]`);
+  document.querySelector<HTMLElement>(`[role="button"][data-file-chip="${path}"]`);
+
+const press = async (target: HTMLElement | null, key: string) => {
+  const event = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true });
+  await act(async () => target?.dispatchEvent(event));
+  return event.defaultPrevented;
+};
+
+const SERVED_APP: CheckoutFile = {
+  path: "apps/web/src/App.tsx",
+  content: "import a from 'a';\n\nexport const App = () => null;\n",
+  sizeBytes: 52,
+  truncated: false,
+};
 
 describe("inline repo file chips", () => {
   test("turn repo paths into file chips and leave other inline code alone", async () => {
@@ -94,10 +107,38 @@ describe("inline repo file chips", () => {
       "README.md",
       "apps/web/src/App.tsx:3",
     ]);
-    const plain = [...host.querySelectorAll("code")].filter((el) => el.closest("button") === null);
+    const plain = [...host.querySelectorAll("code")].filter(
+      (el) => el.closest("[data-file-chip]") === null,
+    );
     expect(plain.map((el) => el.textContent)).toEqual(["bun run check", "turn.status"]);
     expect(chip("README.md")?.getAttribute("tabindex")).toBe("0");
     expect(chip("README.md")?.className).toContain("focus-visible:shadow-focus");
+  });
+
+  test("render a chip as inline text so it keeps the line height of a plain pill", async () => {
+    await mount(inThread(REPLY));
+    const readme = chip("README.md");
+
+    expect(readme?.tagName).toBe("SPAN");
+    expect(readme?.className.split(" ")).toContain("inline");
+    expect(readme?.className).toContain("font-mono");
+    expect(readme?.querySelector("button, code")).toBeNull();
+    expect(readme?.querySelector("svg")?.getAttribute("class")).toContain("size-[0.875em]");
+  });
+
+  test("open a focused chip on Enter and Space and keep Space from scrolling the page", async () => {
+    served = async () => SERVED_APP;
+    await mount(inThread(REPLY));
+
+    expect(await press(chip("apps/web/src/App.tsx"), "Tab")).toBe(false);
+    expect(await press(chip("apps/web/src/App.tsx"), " ")).toBe(true);
+    await settle();
+    expect(reads).toEqual([{ threadId: "thread-1", path: "apps/web/src/App.tsx" }]);
+
+    reads.length = 0;
+    expect(await press(chip("README.md"), "Enter")).toBe(true);
+    await settle();
+    expect(reads.map((read) => read.path)).toEqual(["README.md"]);
   });
 
   test("keep every inline code a plain pill outside a thread", async () => {

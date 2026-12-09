@@ -8,11 +8,16 @@ import type { WorkspaceState } from "../../../src/lib/workspace.tsx";
 import { resetRenderModeCache } from "../../../src/lib/renderMode.ts";
 import { createInitialWorkspaceState } from "../../../src/lib/workspaceReducer.ts";
 import { makeAgent, makeThread } from "../../support/workspaceFixtures.ts";
+import {
+  installPaletteProbe,
+  type PaletteState,
+  removePaletteProbe,
+  shownPalette,
+  usePaletteProbe,
+} from "../../support/paletteProbe.tsx";
 
 type ClientModule = typeof import("react-dom/client");
-type PaletteModule = typeof import("../../../src/components/home/useComposerPalette.ts");
 type ListingsModule = typeof import("../../../src/components/home/useFolderListings.ts");
-type PaletteState = ReturnType<PaletteModule["useComposerPalette"]>;
 
 const WORKSPACE = Bun.resolveSync("../../../src/lib/workspace.tsx", import.meta.dir);
 const ROOT = "/repo";
@@ -50,7 +55,6 @@ let embeds: ComposerEmbed[] = [];
 let latest: PaletteState | null = null;
 let originalWorkspace: object;
 let client: ClientModule;
-let palette: PaletteModule;
 let listingsModule: ListingsModule;
 let root: Root | null = null;
 
@@ -78,7 +82,7 @@ beforeAll(async () => {
   GlobalRegistrator.register();
   Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
   client = await import("react-dom/client");
-  palette = await import("../../../src/components/home/useComposerPalette.ts");
+  await installPaletteProbe();
   listingsModule = await import("../../../src/components/home/useFolderListings.ts");
 });
 
@@ -93,6 +97,7 @@ afterEach(async () => {
 });
 
 afterAll(async () => {
+  await removePaletteProbe();
   await mock.module(WORKSPACE, () => originalWorkspace);
   resetRenderModeCache();
   Reflect.deleteProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT");
@@ -108,14 +113,15 @@ const ops = {
 };
 
 function Probe({ text, filesRoot }: { text: string; filesRoot: string | undefined }) {
-  latest = palette.useComposerPalette({
+  const probe = usePaletteProbe({
     caret: { nodeKey: "n1", text, offset: text.length },
     ops,
     filesRoot,
     focused: true,
     slash: null,
   });
-  return null;
+  latest = probe.state;
+  return probe.menu;
 }
 
 const type = async (
@@ -147,7 +153,9 @@ const press = async (key: string) => {
 };
 
 const section = (label: string) =>
-  latest?.content?.sections.find((entry) => entry.label === label)?.items.map((item) => item.label);
+  shownPalette()
+    ?.content?.sections.find((entry) => entry.label === label)
+    ?.items.map((item) => item.label);
 
 const useWorkspace = (activeThreadId: string | null = null) => {
   state = {
@@ -164,7 +172,7 @@ describe("top-level @ search over project files", () => {
     await type("@package");
 
     expect(requested).toEqual([ROOT]);
-    expect(latest?.content?.loading).toBe(true);
+    expect(shownPalette()?.content?.loading).toBe(true);
     expect(await press("Enter")).toBe(true);
     expect(embeds).toEqual([]);
   });
@@ -230,7 +238,7 @@ describe("top-level @ search over project files", () => {
     await settle();
 
     expect(requested).toEqual([ROOT]);
-    expect(latest?.content).toBeNull();
+    expect(shownPalette()).toBeNull();
     expect(await press("Enter")).toBe(false);
   });
 
@@ -238,7 +246,7 @@ describe("top-level @ search over project files", () => {
     useWorkspace();
     await type("@siv");
 
-    expect(latest?.content?.loading).toBe(false);
+    expect(shownPalette()?.content?.loading).toBe(false);
     expect(section("Bots")).toEqual(["Sivi"]);
   });
 
@@ -247,11 +255,11 @@ describe("top-level @ search over project files", () => {
     await type("@");
 
     expect(requested).toEqual([]);
-    expect(latest?.content?.sections.at(-1)?.items.map((item) => item.label)).toEqual([
-      "Bots",
-      "Threads",
-      "Files",
-    ]);
+    expect(
+      shownPalette()
+        ?.content?.sections.at(-1)
+        ?.items.map((item) => item.label),
+    ).toEqual(["Bots", "Threads", "Files"]);
   });
 
   test("without a files root, a file-only query requests nothing and closes", async () => {
@@ -259,7 +267,7 @@ describe("top-level @ search over project files", () => {
     await type("@package.j", { filesRoot: undefined });
 
     expect(requested).toEqual([]);
-    expect(latest?.content).toBeNull();
+    expect(shownPalette()).toBeNull();
     expect(await press("Enter")).toBe(false);
   });
 
@@ -282,12 +290,12 @@ describe("@ → Files submenu on the shared listings", () => {
   };
 
   const labels = () =>
-    latest?.content?.sections.flatMap((entry) => entry.items.map((item) => item.label));
+    shownPalette()?.content?.sections.flatMap((entry) => entry.items.map((item) => item.label));
 
   test("lists the workspace root and drills into a folder with its own request", async () => {
     await openFiles();
     expect(requested).toEqual([ROOT]);
-    expect(latest?.content?.loading).toBe(true);
+    expect(shownPalette()?.content?.loading).toBe(true);
 
     await settle();
     expect(labels()).toEqual(["apps", "packages", "README.md", "package.json"]);
@@ -296,7 +304,7 @@ describe("@ → Files submenu on the shared listings", () => {
     expect(requested).toEqual([ROOT, `${ROOT}/apps`]);
 
     await settle();
-    expect(latest?.content?.title).toBe("Files / apps");
+    expect(shownPalette()?.content?.title).toBe("Files / apps");
     expect(labels()).toEqual(["Use apps/", "web", "app.config.ts"]);
   });
 
@@ -307,8 +315,8 @@ describe("@ → Files submenu on the shared listings", () => {
     await press("Enter");
     await settle();
 
-    expect(latest?.content?.loading).toBe(false);
-    expect(latest?.content?.emptyText).toBe(`Directory not found: ${ROOT}/packages`);
+    expect(shownPalette()?.content?.loading).toBe(false);
+    expect(shownPalette()?.content?.emptyText).toBe(`Directory not found: ${ROOT}/packages`);
   });
 });
 

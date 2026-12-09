@@ -137,12 +137,37 @@ const storedForm = (entry: DraftEntry | undefined): string | null => {
   return Option.isSome(decoded) ? JSON.stringify(decoded.value) : null;
 };
 
+interface DecodedDrafts {
+  readonly raw: string | null;
+  readonly entries: ReadonlyArray<DraftEntry>;
+}
+
+// Typing saves one draft at a time, so the other drafts stay decoded and serialized between saves.
+const decodedDrafts = new WeakMap<DraftStorage, DecodedDrafts>();
+const entryJson = new WeakMap<DraftEntry, string>();
+
+const serializeEntry = (entry: DraftEntry): string => {
+  const known = entryJson.get(entry);
+  if (known !== undefined) return known;
+  const json = JSON.stringify(entry);
+  entryJson.set(entry, json);
+
+  return json;
+};
+
 const readEntries = (storage: DraftStorage): ReadonlyArray<DraftEntry> => {
+  let raw: string | null;
   try {
-    return parseComposerDrafts(storage.getItem(COMPOSER_DRAFTS_KEY));
+    raw = storage.getItem(COMPOSER_DRAFTS_KEY);
   } catch {
     return [];
   }
+  const cached = decodedDrafts.get(storage);
+  if (cached !== undefined && cached.raw === raw) return cached.entries;
+  const entries = parseComposerDrafts(raw);
+  decodedDrafts.set(storage, { raw, entries });
+
+  return entries;
 };
 
 export const readComposerDraft = (
@@ -168,12 +193,15 @@ export const listDraftImageIds = (storage: DraftStorage | null): ReadonlySet<str
 };
 
 const writeEntries = (storage: DraftStorage, entries: ReadonlyArray<DraftEntry>): boolean => {
+  const raw = `[${entries.map(serializeEntry).join(",")}]`;
   try {
-    storage.setItem(COMPOSER_DRAFTS_KEY, JSON.stringify(entries));
-    return true;
+    storage.setItem(COMPOSER_DRAFTS_KEY, raw);
   } catch {
     return false;
   }
+  decodedDrafts.set(storage, { raw, entries });
+
+  return true;
 };
 
 const persistEntries = (

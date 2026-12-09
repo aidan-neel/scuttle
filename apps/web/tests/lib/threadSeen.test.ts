@@ -1,5 +1,10 @@
 import { describe, expect, test } from "bun:test";
-import { advanceSeenMarks, isThreadUnread, parseSeenMarks } from "../../src/lib/threadSeen.ts";
+import {
+  advanceSeenMarks,
+  createBatchedWriter,
+  isThreadUnread,
+  parseSeenMarks,
+} from "../../src/lib/threadSeen.ts";
 import { makeThread } from "../support/workspaceFixtures.ts";
 
 const EARLIER = "2026-12-01T00:00:00.000Z";
@@ -94,5 +99,28 @@ describe("parseSeenMarks", () => {
   test("falls back to no marks when the stored value has the wrong shape", () => {
     expect(parseSeenMarks(JSON.stringify({ a: 42 }))).toEqual({});
     expect(parseSeenMarks(JSON.stringify(["a"]))).toEqual({});
+  });
+});
+
+describe("createBatchedWriter", () => {
+  test("writes only the newest value once after a burst of changes", async () => {
+    const written: Array<number> = [];
+    const writer = createBatchedWriter((value: number) => written.push(value), 5);
+    for (let value = 1; value <= 20; value += 1) writer.queue(value);
+    expect(written).toEqual([]);
+
+    await Bun.sleep(20);
+
+    expect(written).toEqual([20]);
+  });
+
+  test("writes a waiting value at once when flushed, as when the page hides", () => {
+    const written: Array<string> = [];
+    const writer = createBatchedWriter((value: string) => written.push(value), 60_000);
+    writer.queue("marks");
+    writer.flush();
+    writer.flush();
+
+    expect(written).toEqual(["marks"]);
   });
 });

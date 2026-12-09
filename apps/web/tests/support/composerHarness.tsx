@@ -135,7 +135,10 @@ export function setupComposerHarness() {
 
   async function mountComposer(
     draftKey: string,
-    options: { readonly onInteractionModeChange?: (mode: "default" | "plan") => void } = {},
+    options: {
+      readonly onInteractionModeChange?: (mode: "default" | "plan") => void;
+      readonly onSubmit?: () => Promise<{ readonly kind: "failed" } | void>;
+    } = {},
   ) {
     const composerRef = createRef<ComposerHandle>();
     const editorRef: { current: LexicalEditor | null } = { current: null };
@@ -153,6 +156,7 @@ export function setupComposerHarness() {
               onInteractionModeChange={options.onInteractionModeChange}
               onSubmit={(payload) => {
                 submitted.push(payload);
+                return options.onSubmit?.();
               }}
             />
           </LexicalComposer>,
