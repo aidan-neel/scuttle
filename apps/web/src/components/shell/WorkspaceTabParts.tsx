@@ -47,15 +47,9 @@ const CUE_DOT = {
   attention: { label: "Needs attention", className: "bg-attention" },
 } as const;
 
-export function TabLiveElapsed({
-  threadId,
-  active,
-}: {
-  readonly threadId: string;
-  readonly active: boolean;
-}) {
+export function TabLiveElapsed({ threadId }: { readonly threadId: string }) {
   const live = useThreadLive(threadId);
-  if (active || !isLiveActive(live) || live.activity.kind === "blocked") return null;
+  if (!isLiveActive(live) || live.activity.kind === "blocked") return null;
   return (
     <LiveElapsed
       since={live.turnStartedAt}
@@ -246,7 +240,7 @@ export function ThreadTab({
     >
       {children}
       <span className="max-w-[11rem] truncate font-medium">{title}</span>
-      <TabLiveElapsed threadId={threadId} active={active} />
+      <TabLiveElapsed threadId={threadId} />
       <TabStatus cue={cue} />
     </WorkspaceTabButton>
   );
