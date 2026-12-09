@@ -151,14 +151,58 @@ const healthStatus = async (url: string): Promise<number | string> => {
   }
 };
 
-/** WM_CLOSE through the main window, as the title bar's close button sends it; taskkill without /F sends the same message when no main window is reported. */
+/**
+ * Sends WM_CLOSE directly to the real "Scuttle" main window. Process.CloseMainWindow() cannot be
+ * used here because tao and tauri-plugin-single-instance create 0x0 WS_VISIBLE|WS_EX_TOOLWINDOW
+ * helper windows first, which .NET picks as MainWindowHandle instead of the app window.
+ */
 const closeLikeAUser = async (pid: number): Promise<string> => {
-  const closed = await runPowerShell(
-    `$p = Get-Process -Id ${pid} -ErrorAction Stop; if ($p.CloseMainWindow()) { 'CloseMainWindow' } else { 'none' }`,
-  );
-  if (closed.trim() === "CloseMainWindow") return "CloseMainWindow";
+  const script = `
+Add-Type -TypeDefinition @"
+using System;
+using System.Collections.Generic;
+using System.Runtime.InteropServices;
+using System.Text;
+public static class ScuttleWinClose {
+  public delegate bool EnumProc(IntPtr hWnd, IntPtr lParam);
+  [DllImport("user32.dll")] public static extern bool EnumWindows(EnumProc lpEnumFunc, IntPtr lParam);
+  [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint pid);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetWindowText(IntPtr hWnd, StringBuilder sb, int maxCount);
+  [DllImport("user32.dll")] public static extern int GetWindowLong(IntPtr hWnd, int nIndex);
+  [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr hWnd, uint Msg, IntPtr wParam, IntPtr lParam);
+  public static string CloseMain(uint targetPid) {
+    const int GWL_EXSTYLE = -20;
+    const int WS_EX_TOOLWINDOW = 0x00000080;
+    const uint WM_CLOSE = 0x0010;
+    var found = new List<string>();
+    IntPtr match = IntPtr.Zero;
+    EnumWindows((hWnd, lParam) => {
+      uint wp = 0;
+      GetWindowThreadProcessId(hWnd, out wp);
+      if (wp != targetPid) return true;
+      var sb = new StringBuilder(256);
+      GetWindowText(hWnd, sb, sb.Capacity);
+      string title = sb.ToString();
+      int ex = GetWindowLong(hWnd, GWL_EXSTYLE);
+      bool tool = (ex & WS_EX_TOOLWINDOW) != 0;
+      found.Add(title + (tool ? "[tool]" : ""));
+      if (!tool && title == "Scuttle") match = hWnd;
+      else if (match == IntPtr.Zero && !tool && title.Length > 0) match = hWnd;
+      return true;
+    }, IntPtr.Zero);
+    if (match != IntPtr.Zero && PostMessage(match, WM_CLOSE, IntPtr.Zero, IntPtr.Zero)) {
+      return "WM_CLOSE(Scuttle)";
+    }
+    return "none:" + string.Join(",", found);
+  }
+}
+"@
+[ScuttleWinClose]::CloseMain(${pid})
+`;
+  const closed = (await runPowerShell(script)).trim();
+  if (closed.startsWith("WM_CLOSE")) return closed;
   await runPowerShell(`taskkill.exe /PID ${pid} | Out-Null`);
-  return "taskkill (WM_CLOSE)";
+  return `taskkill (${closed})`;
 };
 
 const exitsWithin = async (app: Bun.Subprocess, ms: number) =>
