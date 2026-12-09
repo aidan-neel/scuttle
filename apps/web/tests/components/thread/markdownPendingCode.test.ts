@@ -1,6 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import { lexMarkdown } from "../../../src/components/thread/markdownLex.ts";
-import { closePendingCodeSpan } from "../../../src/components/thread/markdownPendingCode.ts";
+import {
+  closePendingCodeSpan,
+  createFenceScan,
+} from "../../../src/components/thread/markdownPendingCode.ts";
 import { settledStreamingText } from "../../../src/components/thread/markdownStream.ts";
 
 describe("closePendingCodeSpan", () => {
@@ -68,5 +71,50 @@ describe("closePendingCodeSpan", () => {
       expect(spans.length).toBe(1);
       expect(plain.join("").includes("`")).toBe(false);
     }
+  });
+});
+
+describe("closePendingCodeSpan across a stream", () => {
+  const REPLY = [
+    "Intro with `code` and a `pending",
+    "",
+    "```ts",
+    "const a = `x`;",
+    "~~~ not a close",
+    "```",
+    "",
+    "Then `more",
+    "",
+    "~~~~",
+    "inside `tick",
+    "~~~~",
+    "",
+    "Last `bit` and `open",
+  ].join("\n");
+
+  test("a scan resumed every tick matches a fresh scan at every prefix", () => {
+    const scan = createFenceScan();
+    for (let end = 0; end <= REPLY.length; end += 1) {
+      const prefix = REPLY.slice(0, end);
+      expect(closePendingCodeSpan(prefix, scan)).toBe(closePendingCodeSpan(prefix));
+    }
+  });
+
+  test("a scan rescans when the text stops extending what it saw", () => {
+    const scan = createFenceScan();
+    const fenced = "```ts\nopen\n\nstill `in";
+    expect(closePendingCodeSpan(fenced, scan)).toBe(fenced);
+
+    expect(closePendingCodeSpan("Plain\nopen\n\nnow `out", scan)).toBe("Plain\nopen\n\nnow `out`");
+  });
+
+  test("a resumed scan reads only the lines after the ones it saw", () => {
+    const scan = createFenceScan();
+    const head = `${"line\n".repeat(2_000)}\nRun \`a`;
+    closePendingCodeSpan(head, scan);
+
+    expect(scan.scanned.length).toBe(head.lastIndexOf("\n") + 1);
+    expect(closePendingCodeSpan(`${head}b`, scan)).toBe(`${head}b\``);
+    expect(scan.scanned.length).toBe(head.lastIndexOf("\n") + 1);
   });
 });

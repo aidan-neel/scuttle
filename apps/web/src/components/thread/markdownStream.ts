@@ -1,13 +1,13 @@
 import type { Token } from "marked";
 import { lexMarkdown } from "./markdownLex.ts";
-import { closePendingCodeSpan } from "./markdownPendingCode.ts";
+import { closePendingCodeSpan, createFenceScan, type FenceScan } from "./markdownPendingCode.ts";
 
 const UNSETTLED_LINE = /^ {0,3}(?:`+[^`\n]*|~{3,}.*|[-=]+ *)$/;
 
-export const settledStreamingText = (text: string): string => {
+export const settledStreamingText = (text: string, fences?: FenceScan): string => {
   const lineStart = text.lastIndexOf("\n") + 1;
   if (UNSETTLED_LINE.test(text.slice(lineStart))) return text.slice(0, lineStart);
-  return closePendingCodeSpan(text);
+  return closePendingCodeSpan(text, fences);
 };
 
 export const openTailStart = (tokens: ReadonlyArray<{ readonly raw: string }>): number => {
@@ -21,6 +21,7 @@ export interface MarkdownStreamCache {
   rawPrefix: string;
   tokens: Token[];
   fullFallback: boolean;
+  readonly fences: FenceScan;
 }
 
 export const createMarkdownStreamCache = (): MarkdownStreamCache => ({
@@ -28,6 +29,7 @@ export const createMarkdownStreamCache = (): MarkdownStreamCache => ({
   rawPrefix: "",
   tokens: [],
   fullFallback: false,
+  fences: createFenceScan(),
 });
 
 const resetCache = (cache: MarkdownStreamCache): void => {
@@ -50,11 +52,16 @@ const containsDefToken = (tokens: ReadonlyArray<Token>): boolean => {
   return false;
 };
 
-export function lexStreamingMarkdown(
-  text: string,
-  cache: MarkdownStreamCache,
-): { readonly settled: ReadonlyArray<Token>; readonly tail: ReadonlyArray<Token> } {
-  const rawSettled = settledStreamingText(text);
+interface StreamedMarkdown {
+  readonly settled: ReadonlyArray<Token>;
+  readonly tail: ReadonlyArray<Token>;
+  /** The settled text ends mid-word, so its last block is still growing. */
+  readonly openEnd: boolean;
+}
+
+export function lexStreamingMarkdown(text: string, cache: MarkdownStreamCache): StreamedMarkdown {
+  const rawSettled = settledStreamingText(text, cache.fences);
+  const openEnd = !/\s$/.test(rawSettled);
   // marked normalizes CRLF/CR to LF before populating token.raw, so match that coordinate space.
   const settledInput = rawSettled.includes("\r") ? rawSettled.replace(/\r\n?/g, "\n") : rawSettled;
 
@@ -68,7 +75,7 @@ export function lexStreamingMarkdown(
     const fullTokens = cache.prefixLength === 0 ? tailTokens : lexMarkdown(settledInput);
     resetCache(cache);
     cache.fullFallback = true;
-    return { settled: cache.tokens, tail: fullTokens };
+    return { settled: cache.tokens, tail: fullTokens, openEnd };
   }
 
   if (tailTokens.length >= 3) {
@@ -82,11 +89,13 @@ export function lexStreamingMarkdown(
     return {
       settled: cache.tokens,
       tail: tailTokens.slice(promoteCount),
+      openEnd,
     };
   }
 
   return {
     settled: cache.tokens,
     tail: tailTokens,
+    openEnd,
   };
 }

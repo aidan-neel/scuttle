@@ -1,3 +1,5 @@
+import { innermostOf } from "./nesting.ts";
+
 /** A transcript's width-capped column, the direct child of the box that scrolls it. */
 export const READING_COLUMN = "[data-reading-column]";
 const FRAMES = "[data-transcript-row]";
@@ -114,9 +116,6 @@ const scrubber = (el: HTMLElement) => {
   return scrub;
 };
 
-const innermost = (found: ReadonlyArray<HTMLElement>) =>
-  found.filter((el) => !found.some((other) => other !== el && el.contains(other)));
-
 const rowsIn = (found: ReadonlyArray<HTMLElement>, view: DOMRect): Array<Row> =>
   found.flatMap((el) => {
     const r = el.getBoundingClientRect();
@@ -130,7 +129,7 @@ const readTranscript = (column: HTMLElement): Transcript | null => {
   if (box === null) return null;
   const view = box.getBoundingClientRect();
   const atEnd = restsAtEnd(box);
-  const rows = rowsIn(innermost([...column.querySelectorAll<HTMLElement>(ROWS)]), view);
+  const rows = rowsIn(innermostOf([...column.querySelectorAll<HTMLElement>(ROWS)]), view);
   const frames = atEnd ? rowsIn([...column.querySelectorAll<HTMLElement>(FRAMES)], view) : [];
   for (const row of rows) row.within = frames.find((frame) => frame.el.contains(row.el)) ?? null;
   const whole = rows.filter((row) => row.top >= view.top && row.bottom <= view.bottom);

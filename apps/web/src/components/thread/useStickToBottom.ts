@@ -3,6 +3,7 @@ import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from "re
 import { prefersSmooth } from "@/lib/motion.ts";
 import {
   AT_BOTTOM_PX,
+  CLAMP_BAND_PX,
   carriedScrollPx,
   distanceFromBottom,
   isPacedGrowth,
@@ -19,7 +20,6 @@ import {
   UNPIN_SUPPRESS_MS,
 } from "./pinRules.ts";
 import { makeEndRoom, markAnchorReserve } from "./endRoom.ts";
-import { settleWatchTargets } from "./settleWatch.ts";
 
 export const OPEN_SETTLE_MS = 600;
 const READER_INPUT_MS = 300;
@@ -336,17 +336,24 @@ export function useStickToBottom(
     const observer = new ResizeObserver(onResize);
     observer.observe(content);
     observer.observe(el);
-    // Reduced motion lands every height in the commit that changes it. A resize observer would
-    // only correct the offset and the anchored reserve after the next frame's callbacks ran, so
-    // the correction runs as that commit's DOM changes settle, before any frame sees them.
-    const settler = new MutationObserver(onResize);
-    if (!prefersSmooth()) {
-      for (const watched of settleWatchTargets(el)) settler.observe(watched, SETTLE_WATCH);
-    }
+    // Reduced motion lands every height in the commit that changes it, so transcript mutations
+    // settle in the next frame's callbacks, before that commit paints: once per frame, since each
+    // settle reads layout. The resize observer already reports every composer dock resize.
+    let settleFrame: number | null = null;
+    const settleNextFrame = () => {
+      if (settleFrame !== null) return;
+      settleFrame = requestAnimationFrame(() => {
+        settleFrame = null;
+        settle(false);
+      });
+    };
+    const settler = new MutationObserver(settleNextFrame);
+    if (!prefersSmooth()) settler.observe(el, SETTLE_WATCH);
     return () => {
       settleRef.current = null;
       observer.disconnect();
       settler.disconnect();
+      if (settleFrame !== null) cancelAnimationFrame(settleFrame);
     };
   }, [contentRef, hasTurns, mark, resetKey, room, scroller, scrollRef]);
 
@@ -387,7 +394,9 @@ export function useStickToBottom(
         leaving && dist > ROUNDING_PX && relaxRoom(el) ? distanceFromBottom(el) : dist;
       const anchored = mark.distance() <= 1 && scrollTop > mark.top() + 1;
       const clamped = mark.distance() <= 1 && scrollTop < mark.top() - 1;
-      if (pinnedRef.current && !reading && !scroller.isActive() && (restDist > 1 || anchored)) {
+      // A box at fractional zoom may rest a pixel or two short of its end, which is the end.
+      const awayPx = restDist > CLAMP_BAND_PX;
+      if (pinnedRef.current && !reading && !scroller.isActive() && (awayPx || anchored)) {
         if (clamped) scroller.toBottom(el, false);
         else followToBottom(el);
         return;

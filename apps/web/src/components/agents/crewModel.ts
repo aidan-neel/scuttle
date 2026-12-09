@@ -5,6 +5,7 @@ import type {
   ThreadRuntime,
   ThreadTurn,
 } from "@scuttle/contracts";
+import { memoByRefs } from "@/lib/refMemo.ts";
 import { formatUsd } from "./agentCost.ts";
 
 type CrewSource = Pick<AgentDelegation, "key" | "title">;
@@ -22,40 +23,52 @@ export const findParentAgent = (
   agents.find((agent) => agent.id === input.agentId) ??
   agents.find((agent) => agent.primaryThreadId === input.parentThreadId);
 
+type AgentWork = Readonly<Record<string, { readonly delegations: ReadonlyArray<AgentDelegation> }>>;
+
 // Delegation links load with the sidebar; agent work only after an agent page has been opened.
-export const mapWorkerParents = (
-  agents: ReadonlyArray<Agent>,
-  links: ReadonlyArray<DelegationLink>,
-  work: Readonly<Record<string, { readonly delegations: ReadonlyArray<AgentDelegation> }>>,
-): ReadonlyMap<string, Agent> => {
-  const parents = new Map<string, Agent>();
-  for (const link of links) {
-    const parent = findParentAgent(agents, { parentThreadId: link.parentThreadId });
-    if (parent !== undefined) parents.set(link.childThreadId, parent);
-  }
-  for (const agent of agents) {
-    for (const delegation of work[agent.id]?.delegations ?? []) {
-      parents.set(delegation.childThreadId, agent);
+export const mapWorkerParents = memoByRefs(
+  (
+    agents: ReadonlyArray<Agent>,
+    links: ReadonlyArray<DelegationLink>,
+    work: AgentWork,
+  ): ReadonlyMap<string, Agent> => {
+    const parents = new Map<string, Agent>();
+    for (const link of links) {
+      const parent = findParentAgent(agents, { parentThreadId: link.parentThreadId });
+      if (parent !== undefined) parents.set(link.childThreadId, parent);
     }
-  }
-  return parents;
-};
+    for (const agent of agents) {
+      for (const delegation of work[agent.id]?.delegations ?? []) {
+        parents.set(delegation.childThreadId, agent);
+      }
+    }
+    return parents;
+  },
+);
+
+const delegationsByChild = memoByRefs(
+  (
+    byThread: Readonly<Record<string, ReadonlyArray<AgentDelegation>>>,
+    work: AgentWork,
+  ): ReadonlyMap<string, AgentDelegation> => {
+    const index = new Map<string, AgentDelegation>();
+    const add = (list: ReadonlyArray<AgentDelegation>) => {
+      for (const delegation of list) {
+        if (!index.has(delegation.childThreadId)) index.set(delegation.childThreadId, delegation);
+      }
+    };
+    for (const list of Object.values(byThread)) add(list);
+    for (const entry of Object.values(work)) add(entry.delegations);
+
+    return index;
+  },
+);
 
 export const findDelegationForThread = (
   threadId: string,
   byThread: Readonly<Record<string, ReadonlyArray<AgentDelegation>>>,
-  work: Readonly<Record<string, { readonly delegations: ReadonlyArray<AgentDelegation> }>>,
-): AgentDelegation | undefined => {
-  for (const list of Object.values(byThread)) {
-    const hit = list.find((d) => d.childThreadId === threadId);
-    if (hit !== undefined) return hit;
-  }
-  for (const entry of Object.values(work)) {
-    const hit = entry.delegations.find((d) => d.childThreadId === threadId);
-    if (hit !== undefined) return hit;
-  }
-  return undefined;
-};
+  work: AgentWork,
+): AgentDelegation | undefined => delegationsByChild(byThread, work).get(threadId);
 
 export const parseMs = (iso: string | undefined): number | null => {
   if (iso === undefined) return null;

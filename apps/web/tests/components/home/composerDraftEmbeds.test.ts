@@ -11,6 +11,7 @@ import {
   createSnippetEmbed,
 } from "../../../src/components/home/composerEmbeds.ts";
 import {
+  COMPOSER_DRAFT_LIMIT,
   COMPOSER_DRAFTS_KEY,
   type DraftStorage,
   listDraftImageIds,
@@ -190,6 +191,29 @@ describe("saved draft chips", () => {
     expect(saved).toBe(true);
     expect(readComposerDraft("thread:old", storage)).toBeNull();
     expect(readComposerDraft("thread:new", storage)?.text).toBe("n".repeat(120));
+  });
+
+  test("sheds the older half of the drafts per attempt instead of one draft per attempt", () => {
+    const { storage, data } = memoryStorage();
+    for (let i = 0; i < COMPOSER_DRAFT_LIMIT - 1; i += 1) {
+      saveComposerDraft(`thread:${i}`, { text: `draft ${i}`, images: [], embeds: [] }, storage);
+    }
+    let attempts = 0;
+    const full: DraftStorage = {
+      getItem: storage.getItem,
+      setItem: (key, value) => {
+        attempts += 1;
+        if (value.length > 200) throw new DOMException("full", "QuotaExceededError");
+        data.set(key, value);
+      },
+    };
+
+    const saved = saveComposerDraft("thread:new", { text: "new", images: [], embeds: [] }, full);
+
+    expect(saved).toBe(true);
+    expect(attempts).toBeLessThanOrEqual(7);
+    expect(readComposerDraft("thread:new", full)?.text).toBe("new");
+    expect(readComposerDraft("thread:0", full)).toBeNull();
   });
 
   test("falls back to text and images when the chips alone overflow storage", () => {

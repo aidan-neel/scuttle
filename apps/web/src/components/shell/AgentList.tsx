@@ -1,5 +1,5 @@
 import { ContextMenu } from "@base-ui/react/context-menu";
-import type { Agent, Thread } from "@scuttle/contracts";
+import type { Agent, AgentDelegation, DelegationLink, Thread } from "@scuttle/contracts";
 import type { ProjectId } from "@scuttle/shared/ids";
 import { useNavigate, useRouterState } from "@tanstack/react-router";
 import { memo, useEffect, useRef, useState } from "react";
@@ -13,6 +13,7 @@ import { findWorkersNeedingYou, resolveAgentActivityStatus } from "@/lib/agentSt
 import { compareIsoDesc } from "@/lib/collections.ts";
 import { useOpenerReturnFocus } from "@/lib/openerReturnFocus.ts";
 import { removalNeighbors, useRemovalFocus } from "@/lib/removalFocus.ts";
+import { memoByRefs } from "@/lib/refMemo.ts";
 import { patchSidebarSkeletonHints, readSidebarSkeletonHints } from "@/lib/skeletonLayout.ts";
 import { cn } from "@/lib/utils";
 import {
@@ -40,40 +41,47 @@ export const orderAgents = (agents: ReadonlyArray<Agent>, sort: AgentSort): Read
       : compareIsoDesc(a.updatedAt, b.updatedAt);
   });
 
-const threadIndexes = new WeakMap<ReadonlyArray<Thread>, ReadonlyMap<string, Thread>>();
+const threadIndex = memoByRefs(
+  (threads: ReadonlyArray<Thread>): ReadonlyMap<string, Thread> =>
+    new Map(threads.map((thread) => [thread.id, thread])),
+);
 
-const threadIndex = (threads: ReadonlyArray<Thread>) => {
-  const cached = threadIndexes.get(threads);
-  if (cached !== undefined) return cached;
-
-  const index = new Map(threads.map((thread) => [thread.id, thread]));
-  threadIndexes.set(threads, index);
-
-  return index;
-};
-
-const agentIndexes = new WeakMap<ReadonlyArray<Agent>, ReadonlyMap<string, Agent>>();
-
-const agentsByPrimaryThread = (agents: ReadonlyArray<Agent>) => {
-  const cached = agentIndexes.get(agents);
-  if (cached !== undefined) return cached;
-
-  const index = new Map(agents.map((agent) => [agent.primaryThreadId, agent]));
-  agentIndexes.set(agents, index);
-
-  return index;
-};
+const agentsByPrimaryThread = memoByRefs(
+  (agents: ReadonlyArray<Agent>): ReadonlyMap<string, Agent> =>
+    new Map(agents.map((agent) => [agent.primaryThreadId, agent])),
+);
 
 const WORKER_SEPARATOR = "\n";
 
-const selectWaitingWorkers = (state: WorkspaceState, agent: Agent): string => {
-  const workers = [...state.delegationLinks, ...(state.agentWork[agent.id]?.delegations ?? [])];
-  const agentsByThread = agentsByPrimaryThread(state.agents);
+type AgentWorkEntry = { readonly delegations: ReadonlyArray<AgentDelegation> };
 
-  return findWorkersNeedingYou(agent, workers, threadIndex(state.threads))
-    .map((worker) => agentsByThread.get(worker.childThreadId)?.name ?? crewKeyLabel(worker))
-    .join(WORKER_SEPARATOR);
-};
+const NO_WORK: AgentWorkEntry = { delegations: [] };
+
+const waitingWorkersKey = memoByRefs(
+  (
+    agent: Agent,
+    links: ReadonlyArray<DelegationLink>,
+    work: AgentWorkEntry,
+    threads: ReadonlyArray<Thread>,
+    agents: ReadonlyArray<Agent>,
+  ): string => {
+    const agentsByThread = agentsByPrimaryThread(agents);
+    return findWorkersNeedingYou(agent, [...links, ...work.delegations], threadIndex(threads))
+      .map((worker) => agentsByThread.get(worker.childThreadId)?.name ?? crewKeyLabel(worker))
+      .join(WORKER_SEPARATOR);
+  },
+);
+
+// Keyed on the slices it reads, so a streamed delta, which only touches thread details, costs
+// each row a few lookups instead of rebuilding its worker list.
+const selectWaitingWorkers = (state: WorkspaceState, agent: Agent): string =>
+  waitingWorkersKey(
+    agent,
+    state.delegationLinks,
+    state.agentWork[agent.id] ?? NO_WORK,
+    state.threads,
+    state.agents,
+  );
 
 interface AgentRowActions {
   readonly open: (agent: Agent) => void;
