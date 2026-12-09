@@ -1,5 +1,5 @@
 import type { Page } from "./cdpDriver.ts";
-import { createThread, waitForIdle } from "./fixtures.ts";
+import { createThread, waitForIdle, waitForRunning } from "./fixtures.ts";
 import {
   bodyIncludes,
   COMPOSER,
@@ -114,6 +114,75 @@ const moveFromTray = async (ctx: ScenarioContext) => {
   await page.waitForGone('[role="dialog"]', 5_000);
 };
 
+const pillLabelIs = (page: Page, label: string) =>
+  page
+    .waitFor(
+      `document.querySelector(${js(PILL)})?.getAttribute("aria-label") === ${js(label)}`,
+      20_000,
+    )
+    .then(
+      () => true,
+      () => false,
+    );
+
+const pickInPill = async (page: Page, name: string) => {
+  await openPill(page);
+  const item = await page.pick(`${MENU} [role="menuitemradio"]`, { text: name });
+  if (item === null) throw new Error(`The environment menu has no ${name} row.`);
+  await page.click(item);
+  await page.waitForGone(MENU, 5_000);
+};
+
+const queueDuringTurn = async (ctx: ScenarioContext) => {
+  const { h, fx, page, check } = ctx;
+  const threadId = await createThread(h, fx, "Busy environment thread [slow:14]");
+  await waitForRunning(h, threadId);
+  await openThread(ctx, threadId);
+  await page.waitForSelector(PILL, 20_000);
+  check(
+    "A running turn leaves the environment pill enabled",
+    (await page.eval(`document.querySelector(${js(PILL)})?.disabled`)) === false,
+  );
+
+  await pickInPill(page, "build-box");
+  check(
+    "Picking build-box mid-turn queues it behind the turn",
+    await pillLabelIs(page, "Environment: build-box, after this turn"),
+  );
+  check(
+    "Picking a machine mid-turn opens no move dialog",
+    (await page.count('[role="dialog"]')) === 0,
+  );
+  await Bun.sleep(300);
+  await ctx.shot("obsidian-thread-environment-queued");
+  await openPill(page);
+  check(
+    "The menu says when the queued move happens",
+    (await page.eval(
+      `document.querySelector(${js(MENU)})?.textContent?.includes("Moves to build-box when this turn ends.")`,
+    )) === true,
+  );
+  await ctx.shot("obsidian-thread-environment-queued-menu");
+  await page.press("Escape");
+  await page.waitForGone(MENU, 5_000);
+
+  await pickInPill(page, "This machine");
+  check(
+    "Picking This machine again cancels the queued move",
+    await pillLabelIs(page, "Environment: This machine"),
+  );
+
+  await pickInPill(page, "build-box");
+  await pillLabelIs(page, "Environment: build-box, after this turn");
+  await waitForIdle(h, threadId, 40_000);
+  check(
+    "The queued move applies once the turn ends",
+    await pillLabelIs(page, "Environment: build-box"),
+  );
+  await Bun.sleep(300);
+  await ctx.shot("obsidian-thread-environment-switched");
+};
+
 const environmentPicker: Scenario = {
   id: 94,
   name: "Environment pill in the Home and thread composer trays, with composer focus",
@@ -136,6 +205,7 @@ const environmentPicker: Scenario = {
     await openThread(ctx, threadId);
     await typeToFocus(ctx);
     await moveFromTray(ctx);
+    await queueDuringTurn(ctx);
   },
 };
 
