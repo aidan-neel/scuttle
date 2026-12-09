@@ -1,4 +1,5 @@
 import * as NodeFS from "node:fs";
+import * as NodePath from "node:path";
 
 export interface WindowsHostDirs {
   readonly localAppDataWin: string;
@@ -142,24 +143,118 @@ export const readWindowsHostDirs = async (): Promise<WindowsHostDirs> => {
   return { localAppDataWin, appDataWin, userProfileWin };
 };
 
+const BUN_WINDOWS_ASSET = "bun-windows-x64.zip";
+
+export const bunWindowsDownloadUrls = (version: string) => {
+  const clean = version.trim().replace(/^v/, "");
+  const base = `https://github.com/oven-sh/bun/releases/download/bun-v${clean}`;
+  return {
+    assetName: BUN_WINDOWS_ASSET,
+    zipUrl: `${base}/${BUN_WINDOWS_ASSET}`,
+    shaUrl: `${base}/SHASUMS256.txt`,
+  };
+};
+
+export const parseBunWindowsSha256 = (
+  shasumsText: string,
+  assetName = BUN_WINDOWS_ASSET,
+): string => {
+  for (const rawLine of shasumsText.split(/\r?\n/)) {
+    const match = /^([0-9a-fA-F]{64})\s+\*?(\S+)\s*$/.exec(rawLine.trim());
+    if (match?.[2] === assetName) return match[1]!.toLowerCase();
+  }
+  throw new Error(`SHASUMS256.txt did not list ${assetName}.`);
+};
+
+const readPinnedBunVersion = (): string => {
+  const versionFile = NodePath.resolve(import.meta.dirname, "../.bun-version");
+  const version = NodeFS.readFileSync(versionFile, "utf8").trim();
+  if (version.length === 0) throw new Error(`.bun-version at ${versionFile} is empty.`);
+  return version;
+};
+
+const findFileNamed = (dir: string, targetName: string): string | undefined => {
+  for (const entry of NodeFS.readdirSync(dir, { withFileTypes: true })) {
+    const full = NodePath.join(dir, entry.name);
+    if (entry.isFile() && entry.name.toLowerCase() === targetName.toLowerCase()) return full;
+    if (entry.isDirectory()) {
+      const nested = findFileNamed(full, targetName);
+      if (nested !== undefined) return nested;
+    }
+  }
+  return undefined;
+};
+
+const downloadBytes = async (url: string): Promise<Uint8Array> => {
+  const response = await fetch(url);
+  if (!response.ok) {
+    throw new Error(`Failed to download ${url} (${response.status} ${response.statusText}).`);
+  }
+  return new Uint8Array(await response.arrayBuffer());
+};
+
+const ensureCachedWindowsBun = async (localAppDataWin: string): Promise<string> => {
+  const version = readPinnedBunVersion();
+  const cacheDirWin = `${localAppDataWin}\\Scuttle\\cache\\bun-${version}`;
+  const cachedWinPath = `${cacheDirWin}\\bun.exe`;
+  const cacheDirFs = await toHostFsPath(cacheDirWin);
+  const cachedFsPath = NodePath.join(cacheDirFs, "bun.exe");
+  if (NodeFS.existsSync(cachedFsPath)) return cachedWinPath;
+
+  const { assetName, zipUrl, shaUrl } = bunWindowsDownloadUrls(version);
+  process.stdout.write(`Downloading Windows Bun ${version} into ${cacheDirWin}...\n`);
+  const [shaBytes, zipBytes] = await Promise.all([downloadBytes(shaUrl), downloadBytes(zipUrl)]);
+  const expectedSha = parseBunWindowsSha256(new TextDecoder().decode(shaBytes), assetName);
+  const actualSha = new Bun.CryptoHasher("sha256").update(zipBytes).digest("hex");
+  if (actualSha !== expectedSha) {
+    throw new Error(
+      `SHA-256 mismatch for ${assetName} (expected ${expectedSha}, got ${actualSha}).`,
+    );
+  }
+
+  const stageDirFs = `${cacheDirFs}.stage-${process.pid}`;
+  NodeFS.rmSync(stageDirFs, { recursive: true, force: true });
+  NodeFS.mkdirSync(stageDirFs, { recursive: true });
+  try {
+    const zipFs = NodePath.join(stageDirFs, assetName);
+    const extractDirFs = NodePath.join(stageDirFs, "extract");
+    NodeFS.writeFileSync(zipFs, zipBytes);
+    const [zipWin, extractWin] = await Promise.all([
+      toWindowsPath(zipFs),
+      toWindowsPath(extractDirFs),
+    ]);
+    await runPowerShell(
+      `$ErrorActionPreference = 'Stop'; Expand-Archive -LiteralPath ${psQuote(zipWin)} -DestinationPath ${psQuote(extractWin)} -Force`,
+    );
+    const extractedExe = findFileNamed(extractDirFs, "bun.exe");
+    if (extractedExe === undefined) {
+      throw new Error(`Archive ${assetName} did not contain bun.exe.`);
+    }
+    NodeFS.mkdirSync(cacheDirFs, { recursive: true });
+    NodeFS.copyFileSync(extractedExe, cachedFsPath);
+    return cachedWinPath;
+  } finally {
+    NodeFS.rmSync(stageDirFs, { recursive: true, force: true });
+  }
+};
+
 export const readWindowsHostEnv = async (): Promise<WindowsHostEnv> => {
   const dirs = await readWindowsHostDirs();
-  const [bun, rustc] = await Promise.all([
+  const [foundBun, rustc] = await Promise.all([
     findWindowsExecutable("bun", [`${dirs.userProfileWin}\\.bun\\bin\\bun.exe`]),
     findWindowsExecutable("rustc", [`${dirs.userProfileWin}\\.cargo\\bin\\rustc.exe`]),
   ]);
-
-  if (bun === undefined) {
-    throw new Error(
-      'Could not find bun.exe on Windows. Install Windows Bun in PowerShell: powershell -c "irm bun.sh/install.ps1 | iex" (or download the prebuilt installer from https://github.com/aidan-neel/scuttle/releases/latest).',
-    );
-  }
 
   if (rustc === undefined) {
     throw new Error(
       "Could not find rustc.exe on Windows. Install Windows Rust in PowerShell: winget install Rustlang.Rustup (or download the prebuilt installer from https://github.com/aidan-neel/scuttle/releases/latest).",
     );
   }
+
+  const bun: ResolvedWindowsExecutable = foundBun ?? {
+    winPath: await ensureCachedWindowsBun(dirs.localAppDataWin),
+    fromPath: false,
+  };
 
   const extraWinPathDirs = [bun, rustc]
     .filter((tool) => !tool.fromPath)

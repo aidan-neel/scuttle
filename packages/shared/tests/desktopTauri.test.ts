@@ -16,7 +16,12 @@ import {
   nsisLaunchScript,
   nsisUninstallArgs,
 } from "../../../scripts/desktop-unpack.ts";
-import { findWindowsExecutable, windowsBunCommand } from "../../../scripts/desktop-wsl.ts";
+import {
+  bunWindowsDownloadUrls,
+  findWindowsExecutable,
+  parseBunWindowsSha256,
+  windowsBunCommand,
+} from "../../../scripts/desktop-wsl.ts";
 
 const RUSTC_VV = `rustc 1.94.1 (e408947bf 2026-03-25)
 binary: rustc
@@ -242,6 +247,25 @@ describe("WSL Windows tool resolution", () => {
     );
     expect(script).toContain(
       "& 'C:\\Users\\me\\.bun\\bin\\bun.exe' 'x' '@tauri-apps/cli@2' 'build'; exit $LASTEXITCODE",
+    );
+  });
+
+  test("builds pinned Windows Bun download URLs and parses SHASUMS256.txt", () => {
+    expect(bunWindowsDownloadUrls("1.4.4")).toEqual({
+      assetName: "bun-windows-x64.zip",
+      zipUrl: "https://github.com/oven-sh/bun/releases/download/bun-v1.4.4/bun-windows-x64.zip",
+      shaUrl: "https://github.com/oven-sh/bun/releases/download/bun-v1.4.4/SHASUMS256.txt",
+    });
+
+    const sums = [
+      "0f20ce6674d4f2dbcc8c5d59fdf99f7ba45f8c3b367e0f5781cbfa30a1c78d99  bun-windows-x64-baseline.zip",
+      "CD2C0FCCC78F3EDE1F50CA827A15F063EDA13D4D150A3D0674F4F6E323D864A5  bun-windows-x64.zip",
+    ].join("\n");
+    expect(parseBunWindowsSha256(sums)).toBe(
+      "cd2c0fccc78f3ede1f50ca827a15f063eda13d4d150a3d0674f4f6e323d864a5",
+    );
+    expect(() => parseBunWindowsSha256("0".repeat(64) + "  other.zip\n")).toThrow(
+      "bun-windows-x64.zip",
     );
   });
 });
