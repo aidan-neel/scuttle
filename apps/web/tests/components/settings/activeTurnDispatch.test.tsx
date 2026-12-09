@@ -83,6 +83,7 @@ describe("ActiveTurnDispatchRow", () => {
     expect(html).toContain("While a turn is running");
     expect(html).toContain("Steer (default)");
     expect(html).toContain("Alt+Enter queues one instead.");
+    expect(html).toContain("Messages to a bot always wait for its turn, and Alt+Enter steers it.");
   });
 
   test("shows Queue when the person opted into it, with Steer one shortcut away", () => {
