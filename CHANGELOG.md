@@ -1,16 +1,17 @@
 # Changelog
 
-## [Unreleased]
+## [0.6.1] - 2026-12-09
 
 ### Changes
 
-- The move dialog is now titled **Move** plus the thread or bot name. It shows the route from the current machine to the one you pick and lists only machines you can move to, with a Ready, Online, or Offline pill on each. The folder override stays collapsed behind **Change**.
+- The move dialog is now titled **Move** plus the thread or bot name. It shows the route from the current machine to the one you pick and lists only machines you can move to, with a Ready, Online, or Offline pill on each. The folder override stays collapsed behind **Change** (#314).
 
 ### Fixes
 
-- WSL and Windows now find provider CLIs installed by nvm, fnm, Yarn, Linuxbrew, Scoop, Antigravity, and in `~/bin`. WSL reads your interactive login-shell `PATH` and prefers Linux CLIs over Windows ones.
-- The Windows installer shows the Scuttle icon.
-- The Windows CLI release asset is now `scuttle-cli-windows-x64.exe`, so it is not mistaken for the desktop app.
+- WSL and Windows now find provider CLIs installed by nvm, fnm, Yarn, Linuxbrew, Scoop, Antigravity, and in `~/bin`. WSL reads your interactive login-shell `PATH` and prefers Linux CLIs over Windows ones (#313).
+- The Windows installer shows the Scuttle icon (#313).
+- The Windows CLI release asset is now `scuttle-cli-windows-x64.exe`, so it is not mistaken for the desktop app (#313).
+- Fixed WSL `bun run desktop:install` Windows tool lookup (`%USERPROFILE%\.bun\bin` and `%USERPROFILE%\.cargo\bin` fallback) and updated installer URLs to `usescuttle.com` (#312).
 
 ## [0.6.0] - 2026-12-08
 
