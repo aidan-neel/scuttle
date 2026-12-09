@@ -185,26 +185,64 @@ const stepAt = (series: ReadonlyArray<Point>, i: number) => {
 
 const still = (delta: number | null) => delta === null || Math.abs(delta) <= 0.5;
 
+const smoothScrollFrames = (frames: ReadonlyArray<Frame>): ReadonlySet<number> => {
+  const deltas = frames.map((frame, i) => {
+    const prev = frames[i - 1]?.scroll?.[0];
+    const curr = frame.scroll?.[0];
+    return prev === undefined || curr === undefined ? null : curr - prev;
+  });
+  const smooth = new Set<number>();
+  for (let i = 1; i < frames.length; i += 1) {
+    const delta = deltas[i] ?? null;
+    if (still(delta) || delta === null) continue;
+    const prev = deltas[i - 1] ?? null;
+    const next = deltas[i + 1] ?? null;
+    const continues =
+      (prev !== null && Math.sign(prev) === Math.sign(delta) && !still(prev)) ||
+      (next !== null && Math.sign(next) === Math.sign(delta) && !still(next));
+    if (continues) smooth.add(frames[i]!.t);
+  }
+  return smooth;
+};
+
 /**
  * The fastest step in a series, in px per 16.7ms. A step between still frames is one jump
  * however long its frame took, so a long frame never excuses it; a step inside running motion
- * is scaled by its frame's length.
+ * is scaled by its frame's length. During a smooth multi-frame scroll, vertical edges are judged
+ * in transcript content coordinates so fast smooth scrolling isn't mistaken for a layout jump,
+ * while isolated single-frame scroll snaps are still caught on screen coordinates.
  */
-const fastest = (label: string, series: ReadonlyArray<Point>): Move | null => {
+const fastest = (
+  label: string,
+  series: ReadonlyArray<Point>,
+  layoutSeries?: ReadonlyArray<Point>,
+  smoothScroll?: ReadonlySet<number>,
+): Move | null => {
   let worst: Move | null = null;
   let travel = 0;
   let moving = 0;
   for (let i = 1; i < series.length; i += 1) {
-    const delta = stepAt(series, i);
+    const [t0] = series[i - 1] ?? [0];
+    const [t1, , masked] = series[i] ?? [0, null, false];
+    const screenDelta = stepAt(series, i);
+    const delta =
+      layoutSeries !== undefined && smoothScroll?.has(t1) ? stepAt(layoutSeries, i) : screenDelta;
     if (delta === null) continue;
 
     travel += Math.abs(delta);
     if (Math.abs(delta) > 0.5) moving += 1;
-    const [t0] = series[i - 1] ?? [0];
-    const [t1, , masked] = series[i] ?? [0, null, false];
     if (masked) continue;
 
-    const isolated = still(stepAt(series, i - 1)) && still(stepAt(series, i + 1));
+    const prevDelta =
+      layoutSeries !== undefined && smoothScroll?.has(t0)
+        ? stepAt(layoutSeries, i - 1)
+        : stepAt(series, i - 1);
+    const [t2] = series[i + 1] ?? [0];
+    const nextDelta =
+      layoutSeries !== undefined && smoothScroll?.has(t2)
+        ? stepAt(layoutSeries, i + 1)
+        : stepAt(series, i + 1);
+    const isolated = still(prevDelta) && still(nextDelta);
     const rate = isolated
       ? Math.abs(delta)
       : (Math.abs(delta) * FRAME_MS) / Math.max(t1 - t0, FRAME_MS);
@@ -223,30 +261,46 @@ const fastest = (label: string, series: ReadonlyArray<Point>): Move | null => {
 const onScreen = (s: Sample, edge: number) => (edge >= s.ct - 1 && edge <= s.cb + 1 ? edge : null);
 
 const DIMENSIONS = [
-  ["x", (s: Sample) => s.x, () => false],
-  ["y", (s: Sample) => onScreen(s, s.vy), () => false],
-  ["bottom", (s: Sample) => onScreen(s, s.vy + s.h), () => false],
-  ["width", (s: Sample) => s.w, (s: Sample) => s.opacity < CROSSFADE_OPACITY],
+  ["x", (s: Sample) => s.x, undefined, () => false],
+  [
+    "y",
+    (s: Sample) => onScreen(s, s.vy),
+    (s: Sample) => (onScreen(s, s.vy) === null ? null : s.y),
+    () => false,
+  ],
+  [
+    "bottom",
+    (s: Sample) => onScreen(s, s.vy + s.h),
+    (s: Sample) => (onScreen(s, s.vy + s.h) === null ? null : s.y + s.h),
+    () => false,
+  ],
+  ["width", (s: Sample) => s.w, undefined, (s: Sample) => s.opacity < CROSSFADE_OPACITY],
 ] as const;
 
 /**
- * Any edge that moves faster than 40px per 16.7ms on screen. A scroll correction that holds a
- * row in place is not a move; the rows it shoves are. A top or bottom edge counts only while it
- * is inside the area the element can show in, so a container's off-screen edge never does. A
- * width step is masked only on a frame where the element shows at under 80% opacity, the way a
- * crossfaded rewrap does.
+ * Any edge that moves faster than 40px per 16.7ms on screen (excluding continuous multi-frame
+ * scrolling, which is checked in content coordinates so layout jumps still fail). A scroll
+ * correction that holds a row in place is not a move; an isolated scroll snap that shoves rows
+ * is. A top or bottom edge counts only while it is inside the area the element can show in, so a
+ * container's off-screen edge never does. A width step is masked only on a frame where the
+ * element shows at under 80% opacity, the way a crossfaded rewrap does.
  */
 export const findFast = (
   runs: ReadonlyArray<Run>,
   frames: ReadonlyArray<Frame>,
   names: ReadonlyArray<string>,
 ) => {
+  const smoothScroll = smoothScrollFrames(frames);
   const moves: Array<Move> = [];
   for (const run of runs) {
     const name = names[run.track] ?? "?";
-    for (const [dim, pick, masked] of DIMENSIONS) {
+    for (const [dim, pick, pickLayout, masked] of DIMENSIONS) {
       const series = run.samples.map((s) => [s.t, pick(s), masked(s)] as const);
-      const move = fastest(`${name} ${dim}`, series);
+      const layoutSeries =
+        pickLayout === undefined
+          ? undefined
+          : run.samples.map((s) => [s.t, pickLayout(s), masked(s)] as const);
+      const move = fastest(`${name} ${dim}`, series, layoutSeries, smoothScroll);
       if (move !== null) moves.push(move);
     }
   }
@@ -254,7 +308,10 @@ export const findFast = (
   const gaps = frames.flatMap((f) =>
     f.scroll === null ? [] : [[f.t, f.scroll[1], false] as const],
   );
-  const endGap = fastest("transcript bottom gap", gaps);
+  const gapContent = frames.flatMap((f) =>
+    f.scroll === null ? [] : [[f.t, f.scroll[1] - f.scroll[0], false] as const],
+  );
+  const endGap = fastest("transcript bottom gap", gaps, gapContent, smoothScroll);
   if (endGap !== null) moves.push(endGap);
 
   const worstPerLabel = new Map<string, Move>();

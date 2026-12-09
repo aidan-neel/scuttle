@@ -236,6 +236,32 @@ describe("UpdatesSection", () => {
     }
   });
 
+  test("show local build status without update controls on Scuttle Dev", async () => {
+    hostState = desktopState({
+      status: "unsupported",
+      channel: "beta",
+      canAutoUpdate: false,
+      message: "Local dev builds are updated with bun run desktop:install.",
+    });
+    const view = await renderSection(true, trackBridge);
+    try {
+      const text = view.container.textContent ?? "";
+      expect(text).toContain("Local build");
+      expect(text).toContain("Local dev builds are updated with bun run desktop:install.");
+      expect(text).not.toContain("Up to date");
+      expect(text).not.toContain("Release track");
+      expect(text).not.toContain("v0.4.1beta");
+      expect(view.button("Check for updates")).toBeUndefined();
+      expect(calls).toEqual([]);
+
+      await act(async () => view.button("Check all")?.click());
+      await act(async () => Bun.sleep(0));
+      expect(calls).toEqual([]);
+    } finally {
+      await view.unmount();
+    }
+  });
+
   test("hide the release track when the host cannot switch it", async () => {
     hostState = desktopState({ status: "up-to-date" });
     const view = await renderSection(true);

@@ -303,14 +303,21 @@ export function useStickToBottom(
       // A bigger step from rest is a pop and still eases, unless a height engine reported it as
       // one step of its own paced move. Layout may have clamped the offset already, so it is set
       // from the last frame's.
-      const carriedPx =
-        paced && isPacedGrowth(growthPx)
+      // While an ease is already in flight, only shift forward for a growing dock so new content
+      // feeds smoothly into the running spring and a shrinking composer never pulls scrollTop back.
+      const carriedPx = scroller.isActive()
+        ? Math.max(
+            0,
+            viewportShrinkPx +
+              (growthPx < 0 ? Math.min(0, Math.max(growthPx, -viewportShrinkPx)) : 0),
+          )
+        : paced && isPacedGrowth(growthPx)
           ? viewportShrinkPx + growthPx
           : carriedScrollPx({
               viewportShrinkPx,
               growthPx,
               sinceResizeMs,
-              easing: scroller.isActive(),
+              easing: false,
             });
       if (carriedPx !== 0 || roomGrowthPx !== 0) {
         const carriedTop = mark.top() + carriedPx;

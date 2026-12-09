@@ -95,7 +95,8 @@ export function UpdatesSection() {
     setCheckingAll(true);
     setNotice(null);
     try {
-      await Promise.all([loadOverview(true, true), isDesktop ? checkScuttle() : null]);
+      const checkDesktop = isDesktop && desktopState?.status !== "unsupported";
+      await Promise.all([loadOverview(true, true), checkDesktop ? checkScuttle() : null]);
     } finally {
       setCheckingAll(false);
     }
@@ -228,7 +229,11 @@ export function UpdatesSection() {
               <UpdateRowTitle
                 name="Scuttle"
                 version={version}
-                tag={channel && channel !== "stable" ? channel : undefined}
+                tag={
+                  view.kind !== "unsupported" && channel && channel !== "stable"
+                    ? channel
+                    : undefined
+                }
               />
             }
             description={description}
@@ -252,7 +257,7 @@ export function UpdatesSection() {
             </div>
           )}
         </div>
-        {desktopBridge?.setUpdateTrack !== undefined && (
+        {desktopBridge?.setUpdateTrack !== undefined && view.kind !== "unsupported" && (
           <ReleaseTrackRow
             track={channel === "beta" ? "beta" : "stable"}
             disabled={trackLocked}

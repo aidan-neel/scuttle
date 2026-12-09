@@ -2,8 +2,8 @@ export const AT_BOTTOM_PX = 32;
 
 const SPRING_OMEGA = 30;
 const FIRST_FRAME_MS = 1000 / 60;
-/** The longest frame a step accounts for, so a stalled tab doesn't land a whole trip at once. */
-const MAX_FRAME_MS = 64;
+/** The longest frame a step accounts for (2 frames at 60Hz), so a busy commit never snaps the spring. */
+const MAX_FRAME_MS = 34;
 const SETTLED_PX = 0.5;
 const DRIFT_PX = 1.5;
 /**
@@ -11,15 +11,15 @@ const DRIFT_PX = 1.5;
  * offset. A box that stops within it is at its real end, and easing further only spins frames.
  */
 export const CLAMP_BAND_PX = 2;
-/** From rest, a follow settles in about 160ms and the reader's own trip in about 140ms. */
-const FOLLOW_OMEGA = 60;
+/** From rest, a follow settles in about 215ms and the reader's own trip in about 160ms. */
+const FOLLOW_OMEGA = 46;
 const REACH_OMEGA = 70;
 /**
- * The fastest a follow moves: 36px in a 60Hz frame, under the 40px a row on screen may move in
- * one, and 138px across a 64ms hitch. Bounding speed rather than a frame's step keeps the pace the
- * same at any refresh rate, and a hitch over a long gap still reads as motion instead of a cut.
+ * Upper bound on follow speed (14 px/ms: 233px in a 60Hz frame, 117px at 120Hz, 448px across a
+ * 32ms hitch). High enough that normal sends and streaming bursts ride the pure spring curve with
+ * genuine ease-in, while a stalled frame over a huge gap still reads as motion instead of a cut.
  */
-const FOLLOW_MAX_PX_PER_MS = 36 / FIRST_FRAME_MS;
+const FOLLOW_MAX_PX_PER_MS = 14;
 
 export const followStepCapPx = (dtMs: number): number => dtMs * FOLLOW_MAX_PX_PER_MS;
 
@@ -36,6 +36,7 @@ export interface FrameClock {
   /** `frameMs` names the frame, as `document.timeline.currentTime` does inside it. */
   readonly request: (callback: (frameMs: number) => void) => number;
   readonly cancel: (id: number) => void;
+  readonly nowMs?: () => number;
 }
 
 export interface Spring {
@@ -126,6 +127,7 @@ export const stepSpring = (
 const animationFrames: FrameClock = {
   request: (callback) => requestAnimationFrame(callback),
   cancel: (id) => cancelAnimationFrame(id),
+  nowMs: () => performance.now(),
 };
 
 interface Run {
@@ -135,6 +137,7 @@ interface Run {
   /** The offset this run last wrote, which layout may have moved since. */
   position: number;
   velocity: number;
+  startedMs: number | null;
   lastMs: number | null;
 }
 
@@ -147,12 +150,12 @@ interface AutoScroller {
 }
 
 /**
- * Where a run that last wrote `position` stands now. Layout that moved the box down, such as
- * scroll anchoring, is kept, so the view never goes back up to ease down again. A move up past
- * rounding is the offset clamping to a shorter end.
+ * Where a run that last wrote `position` stands now. Real layout shifts beyond sub-pixel zoom
+ * rounding (scroll anchoring, prepend corrections, or clamping to a shorter end) are adopted;
+ * sub-pixel DPR/zoom rounding noise is ignored so the spring stays continuous.
  */
 const standingAt = (position: number, scrollTop: number) =>
-  scrollTop > position || position - scrollTop > DRIFT_PX ? scrollTop : position;
+  Math.abs(scrollTop - position) > DRIFT_PX ? scrollTop : position;
 
 /**
  * Eases a scroll box to its bottom one animation frame at a time with a critically damped spring.
@@ -167,6 +170,7 @@ export const makeAutoScroller = (
   clock: FrameClock = animationFrames,
 ): AutoScroller => {
   let run: Run | null = null;
+  let observedFrameMs = FIRST_FRAME_MS;
 
   const cancel = () => {
     if (run !== null) clock.cancel(run.frameId);
@@ -179,13 +183,22 @@ export const makeAutoScroller = (
     onEnd(el);
   };
 
+  const firstFrameDt = (startedMs: number | null, frameMs: number): number => {
+    if (startedMs === null) return observedFrameMs;
+    const elapsed = frameMs - startedMs;
+    if (elapsed <= 0) return observedFrameMs;
+    return Math.min(observedFrameMs, Math.max(2, elapsed));
+  };
+
   const tick = (frameMs: number) => {
     if (run === null) return;
 
+    const rawDt = run.lastMs === null ? null : Math.max(0, frameMs - run.lastMs);
+    if (rawDt !== null && rawDt >= 3 && rawDt <= 34) {
+      observedFrameMs = observedFrameMs * 0.7 + rawDt * 0.3;
+    }
     const dtMs =
-      run.lastMs === null
-        ? FIRST_FRAME_MS
-        : Math.min(MAX_FRAME_MS, Math.max(0, frameMs - run.lastMs));
+      rawDt === null ? firstFrameDt(run.startedMs, frameMs) : Math.min(MAX_FRAME_MS, rawDt);
     run.lastMs = frameMs;
 
     const { el } = run;
@@ -211,14 +224,13 @@ export const makeAutoScroller = (
     const stepPx = distancePx - leftPx;
     run.position += stepPx;
     run.velocity = Math.max(0, Math.min(sprung.velocity, (stepPx / Math.max(dtMs, 1)) * 1000));
-    el.scrollTop = run.position;
+    el.scrollTop = Math.max(el.scrollTop, run.position);
     // A write the box clamped without moving at all means its real end sits short of the
     // computed one, as at fractional zoom and DPI; easing on would spin a frame loop forever.
     if (el.scrollTop <= standingTop && run.position - el.scrollTop > SETTLED_PX) {
       land(el);
       return;
     }
-
     run.frameId = clock.request(tick);
   };
 
@@ -240,6 +252,7 @@ export const makeAutoScroller = (
       pace,
       position: el.scrollTop,
       velocity: 0,
+      startedMs: clock.nowMs?.() ?? null,
       lastMs: null,
     };
   };
