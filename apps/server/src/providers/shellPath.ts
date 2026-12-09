@@ -5,10 +5,12 @@ import * as NodePath from "node:path";
 const MARKER = "__SCUTTLE_PATH__";
 const MARKED_PATH = new RegExp(`${MARKER}(.*?)${MARKER}`, "s");
 const PROBE_SCRIPT = `printf "${MARKER}%s${MARKER}" "$PATH"`;
-const PROBE_TIMEOUT_MS = 1_500;
+const PROBE_TIMEOUT_MS = 3_000;
+const TOTAL_PROBE_BUDGET_MS = 4_500;
 const MAX_PROBE_OUTPUT = 1_048_576;
 const HYDRATED_FLAG = "SCUTTLE_PATH_HYDRATED";
 const FALLBACK_SHELLS = ["/bin/zsh", "/bin/bash"];
+const WINDOWS_MOUNT = /^\/mnt\/[a-z](\/|$)/;
 
 const USER_TOOL_DIRS = [
   ".local/bin",
@@ -25,8 +27,31 @@ const USER_TOOL_DIRS = [
   "Library/pnpm",
   ".local/share/pnpm",
   ".cargo/bin",
+  "bin",
+  ".npm-packages/bin",
+  ".yarn/bin",
+  ".config/yarn/global/node_modules/.bin",
+  ".antigravity/bin",
+  ".antigravity/antigravity/bin",
 ];
-const SYSTEM_TOOL_DIRS = ["opt/homebrew/bin", "opt/homebrew/sbin", "usr/local/bin"];
+const SYSTEM_TOOL_DIRS = [
+  "opt/homebrew/bin",
+  "opt/homebrew/sbin",
+  "usr/local/bin",
+  "home/linuxbrew/.linuxbrew/bin",
+  "home/linuxbrew/.linuxbrew/sbin",
+];
+
+const WINDOWS_TOOL_DIRS = [
+  { base: "APPDATA", dir: "npm" },
+  { base: "LOCALAPPDATA", dir: "pnpm" },
+  { base: "USERPROFILE", dir: ".local/bin" },
+  { base: "USERPROFILE", dir: ".bun/bin" },
+  { base: "USERPROFILE", dir: ".cargo/bin" },
+  { base: "USERPROFILE", dir: ".opencode/bin" },
+  { base: "USERPROFILE", dir: ".volta/bin" },
+  { base: "USERPROFILE", dir: "scoop/shims" },
+] as const;
 
 type Env = Readonly<Record<string, string | undefined>>;
 
@@ -52,42 +77,92 @@ const isDirectory = (path: string): boolean => {
   }
 };
 
-const newestNvmBin = (home: string): ReadonlyArray<string> => {
-  const root = NodePath.join(home, ".nvm", "versions", "node");
-  if (!isDirectory(root)) return [];
+const versionedBins = (roots: ReadonlyArray<string>, bin: string): ReadonlyArray<string> =>
+  roots
+    .filter(isDirectory)
+    .flatMap((root) =>
+      NodeFS.readdirSync(root)
+        .filter((version) => /^v\d+\.\d+\.\d+$/.test(version))
+        .map((version) => ({ version, path: NodePath.join(root, version, bin) })),
+    )
+    .sort((left, right) => Bun.semver.order(right.version, left.version))
+    .map(({ path }) => path);
 
-  const newest = NodeFS.readdirSync(root)
-    .filter((name) => /^v\d+\.\d+\.\d+$/.test(name))
-    .sort(Bun.semver.order)
-    .at(-1);
+const allNvmBins = (home: string): ReadonlyArray<string> =>
+  versionedBins([NodePath.join(home, ".nvm", "versions", "node")], "bin");
 
-  return newest === undefined ? [] : [NodePath.join(root, newest, "bin")];
+const allFnmBins = (home: string): ReadonlyArray<string> =>
+  versionedBins(
+    [".fnm", ".local/share/fnm"].map((dir) => NodePath.join(home, dir, "node-versions")),
+    "installation/bin",
+  );
+
+const unixToolDirs = (home: string, systemRoot: string): ReadonlyArray<string> => [
+  ...USER_TOOL_DIRS.map((dir) => NodePath.join(home, dir)),
+  ...allNvmBins(home),
+  ...allFnmBins(home),
+  ...SYSTEM_TOOL_DIRS.map((dir) => NodePath.join(systemRoot, dir)),
+];
+
+// Windows env names are case-insensitive, but a copied env object is not.
+const windowsValue = (env: Env, name: string): string | undefined =>
+  Object.entries(env).find(([key]) => key.toUpperCase() === name)?.[1];
+
+const windowsToolDirs = (env: Env): ReadonlyArray<string> =>
+  WINDOWS_TOOL_DIRS.flatMap(({ base, dir }) => {
+    const root = windowsValue(env, base);
+
+    return root ? [NodePath.join(root, dir)] : [];
+  });
+
+const isWsl = (env: Env): boolean => Boolean(env.WSL_DISTRO_NAME || env.WSL_INTEROP);
+
+const mergePaths = (delimiter: string, ...paths: ReadonlyArray<string | undefined>): string => {
+  const entries = paths.flatMap((path) => path?.split(delimiter) ?? []);
+
+  return [...new Set(entries.filter((entry) => entry.length > 0))].join(delimiter);
 };
 
-const fallbackToolDirs = (home: string, systemRoot: string): ReadonlyArray<string> =>
-  [
-    ...USER_TOOL_DIRS.map((dir) => NodePath.join(home, dir)),
-    ...newestNvmBin(home),
-    ...SYSTEM_TOOL_DIRS.map((dir) => NodePath.join(systemRoot, dir)),
-  ].filter(isDirectory);
+const linuxFirst = (path: string): string => {
+  const entries = path.split(":");
+  const native = entries.filter((entry) => !WINDOWS_MOUNT.test(entry));
+  const interop = entries.filter((entry) => WINDOWS_MOUNT.test(entry));
 
-const mergePaths = (...paths: ReadonlyArray<string | undefined>): string => {
-  const entries = paths.flatMap((path) => path?.split(NodePath.delimiter) ?? []);
-
-  return [...new Set(entries.filter((entry) => entry.length > 0))].join(NodePath.delimiter);
+  return [...native, ...interop].join(":");
 };
 
-export const toolPath = (env: Env, options: ToolPathOptions = {}): string =>
-  mergePaths(env.PATH, ...fallbackToolDirs(homeOf(env, options), options.systemRoot ?? "/"));
+const pathKeys = (env: Env): ReadonlyArray<string> =>
+  Object.keys(env).filter((key) => key.toUpperCase() === "PATH");
+
+export const toolPath = (env: Env, options: ToolPathOptions = {}): string => {
+  if ((options.platform ?? process.platform) === "win32") {
+    // Later keys are overrides added on top of the inherited `Path`, so they are searched first.
+    const current = pathKeys(env).toReversed();
+
+    return mergePaths(
+      ";",
+      ...current.map((key) => env[key]),
+      ...windowsToolDirs(env).filter(isDirectory),
+    );
+  }
+
+  const fallbacks = unixToolDirs(homeOf(env, options), options.systemRoot ?? "/");
+  const merged = mergePaths(":", env.PATH, ...fallbacks.filter(isDirectory));
+
+  return isWsl(env) ? linuxFirst(merged) : merged;
+};
 
 export const withToolPath = <Value extends string | undefined>(
   env: Readonly<Record<string, Value>>,
   options: ToolPathOptions = {},
 ): Record<string, Value | string> => {
-  // Windows spells the variable `Path`, and GUI apps there already inherit the user's value.
-  if ((options.platform ?? process.platform) === "win32") return { ...env };
+  const platform = options.platform ?? process.platform;
+  if (platform !== "win32") return { ...env, PATH: toolPath(env, options) };
 
-  return { ...env, PATH: toolPath(env, options) };
+  const keys = pathKeys(env);
+  const others = Object.entries(env).filter(([key]) => !keys.includes(key));
+
+  return { ...Object.fromEntries(others), [keys[0] ?? "Path"]: toolPath(env, options) };
 };
 
 export const parseShellPath = (output: string): string | undefined => {
@@ -155,14 +230,23 @@ export const readLoginShellPath = async (
   options: ShellProbeOptions = {},
 ): Promise<string | undefined> => {
   const timeoutMs = options.timeoutMs ?? PROBE_TIMEOUT_MS;
+  const totalBudgetMs =
+    options.timeoutMs === undefined ? TOTAL_PROBE_BUDGET_MS : Math.max(timeoutMs * 2, timeoutMs);
+  const deadline = Date.now() + totalBudgetMs;
   const userShell = env.SHELL?.trim();
+  // Ubuntu's ~/.bashrc returns early unless the shell is interactive.
   const attempts = [
     ...(userShell ? [{ shell: userShell, flags: "-ilc" }] : []),
-    ...(options.fallbackShells ?? FALLBACK_SHELLS).map((shell) => ({ shell, flags: "-lc" })),
+    ...(options.fallbackShells ?? FALLBACK_SHELLS).flatMap((shell) => [
+      ...(shell === userShell ? [] : [{ shell, flags: "-ilc" }]),
+      { shell, flags: "-lc" },
+    ]),
   ];
 
   for (const { shell, flags } of attempts) {
-    const path = await probeShell(shell, flags, env, timeoutMs);
+    const remaining = deadline - Date.now();
+    if (remaining <= 0) return undefined;
+    const path = await probeShell(shell, flags, env, Math.min(timeoutMs, remaining));
     if (path !== undefined) return path;
   }
 
@@ -171,7 +255,7 @@ export const readLoginShellPath = async (
 
 const needsLoginShell = (env: Env, platform: NodeJS.Platform, home: string): boolean => {
   if (env[HYDRATED_FLAG] !== undefined) return false;
-  if (platform === "darwin") return true;
+  if (platform === "darwin" || env.SCUTTLE_HYDRATE_SHELL_PATH === "1" || isWsl(env)) return true;
 
   return !(env.PATH ?? "").split(":").some((entry) => entry.startsWith(`${home}/`));
 };
@@ -187,7 +271,8 @@ export const hydrateEnvPath = async (
   const loginPath = needsLoginShell(env, platform, home)
     ? await readLoginShellPath(env, options)
     : undefined;
-  env.PATH = toolPath({ ...env, PATH: mergePaths(env.PATH, loginPath) }, options);
+  // Login-shell PATH goes first so user-managed runtimes (nvm, fnm, mise) beat stale /usr/bin copies.
+  env.PATH = toolPath({ ...env, PATH: mergePaths(":", loginPath, env.PATH) }, options);
   env[HYDRATED_FLAG] = "1";
 };
 

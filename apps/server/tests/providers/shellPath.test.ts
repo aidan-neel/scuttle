@@ -10,6 +10,7 @@ import {
   parseShellPath,
   readLoginShellPath,
   toolPath,
+  withToolPath,
 } from "../../src/providers/shellPath.ts";
 
 const STRIPPED_PATH = "/usr/bin:/bin";
@@ -81,8 +82,25 @@ describe("resolveExecutable with a stripped GUI PATH", () => {
 
     await hydrateEnvPath(env, { platform: "darwin", systemRoot: root, fallbackShells: [] });
 
-    expect(env.PATH).toBe(`${STRIPPED_PATH}:${NodePath.dirname(claude)}`);
+    expect(env.PATH).toBe(`${NodePath.dirname(claude)}:${STRIPPED_PATH}`);
     expect(findClaude(root, env)).toBe(claude);
+  });
+
+  it("lets login-shell user paths beat an older binary already in system PATH", async () => {
+    const root = makeRoot();
+    const systemBin = NodePath.join(root, "sysbin");
+    const userBin = NodePath.join(root, "nvm", "bin");
+    writeScript(NodePath.join(systemBin, "claude"), "#!/bin/sh\n");
+    const userClaude = writeScript(NodePath.join(userBin, "claude"), "#!/bin/sh\n");
+    const shell = writeScript(
+      NodePath.join(root, "shell"),
+      `#!/bin/sh\nPATH="${userBin}:$PATH"\neval "$2"\n`,
+    );
+    const env = { PATH: systemBin, SHELL: shell, HOME: root, WSL_DISTRO_NAME: "Ubuntu" };
+
+    await hydrateEnvPath(env, { platform: "linux", systemRoot: root, fallbackShells: [] });
+
+    expect(findClaude(root, env)).toBe(userClaude);
   });
 });
 
@@ -133,6 +151,169 @@ describe("login-shell PATH probe", () => {
     await hydrateEnvPath(env, { platform: "linux", systemRoot: root, fallbackShells: [] });
 
     expect(NodeFS.existsSync(ran)).toBe(false);
+  });
+});
+
+describe("interactive login-shell hydration", () => {
+  const recordingShell = (path: string, log: string, body: string): string =>
+    writeScript(path, `#!/bin/sh\necho "$0 $1" >> "${log}"\n${body}\n`);
+
+  const hydrateWithBunOnPath = async (extra: Record<string, string>) => {
+    const root = makeRoot();
+    const shell = recordingShell(
+      NodePath.join(root, "shell"),
+      NodePath.join(root, "log"),
+      '[ "$1" = "-ilc" ] || exit 1\nPATH="/from/login:$PATH"\neval "$2"',
+    );
+    const env: Record<string, string> = {
+      PATH: `${root}/.bun/bin:${STRIPPED_PATH}`,
+      SHELL: shell,
+      HOME: root,
+      ...extra,
+    };
+
+    await hydrateEnvPath(env, { platform: "linux", systemRoot: root, fallbackShells: [] });
+
+    return env.PATH?.split(":");
+  };
+
+  it.each<Record<string, string>>([
+    { SCUTTLE_HYDRATE_SHELL_PATH: "1" },
+    { WSL_DISTRO_NAME: "Ubuntu" },
+    { WSL_INTEROP: "/run/WSL/1_interop" },
+  ])("runs when %o is set although PATH has a user directory", async (extra) => {
+    expect(await hydrateWithBunOnPath(extra)).toContain("/from/login");
+  });
+
+  it("does not run again in a process that inherited a hydrated PATH", async () => {
+    const path = await hydrateWithBunOnPath({
+      WSL_DISTRO_NAME: "Ubuntu",
+      SCUTTLE_PATH_HYDRATED: "1",
+    });
+
+    expect(path).not.toContain("/from/login");
+  });
+
+  it("tries each shell interactively first and never repeats an attempt", async () => {
+    const root = makeRoot();
+    const log = NodePath.join(root, "log");
+    const user = recordingShell(NodePath.join(root, "user"), log, "exit 1");
+    const other = recordingShell(NodePath.join(root, "other"), log, "exit 1");
+
+    await readLoginShellPath({ SHELL: user }, { fallbackShells: [other, user] });
+
+    const attempts = NodeFS.readFileSync(log, "utf8").trim().split("\n");
+
+    expect(attempts).toEqual([`${user} -ilc`, `${other} -ilc`, `${other} -lc`, `${user} -lc`]);
+  });
+});
+
+describe("version-manager and user tool directories", () => {
+  const nvmBin = (root: string, version: string) =>
+    NodePath.join(root, ".nvm", "versions", "node", version, "bin");
+
+  it("finds a CLI that only an older nvm version has", () => {
+    const root = makeRoot();
+    NodeFS.mkdirSync(nvmBin(root, "v22.12.0"), { recursive: true });
+    const claude = writeScript(NodePath.join(nvmBin(root, "v18.20.4"), "claude"), "#!/bin/sh\n");
+
+    expect(findClaude(root)).toBe(claude);
+  });
+
+  it.each([
+    "bin",
+    ".antigravity/bin",
+    ".antigravity/antigravity/bin",
+    ".fnm/node-versions/v22.12.0/installation/bin",
+    ".local/share/fnm/node-versions/v20.18.0/installation/bin",
+    "home/linuxbrew/.linuxbrew/bin",
+  ])("finds claude in %s", (dir) => {
+    const root = makeRoot();
+    const claude = writeScript(NodePath.join(root, dir, "claude"), "#!/bin/sh\n");
+
+    expect(findClaude(root)).toBe(claude);
+  });
+
+  it("prefers the newest fnm version across both fnm roots", () => {
+    const root = makeRoot();
+    const install = "node-versions/%/installation/bin/claude";
+    writeScript(NodePath.join(root, ".fnm", install.replace("%", "v9.11.2")), "#!/bin/sh\n");
+    const newest = writeScript(
+      NodePath.join(root, ".local/share/fnm", install.replace("%", "v22.12.0")),
+      "#!/bin/sh\n",
+    );
+
+    expect(findClaude(root)).toBe(newest);
+  });
+});
+
+describe("tool PATH inside WSL", () => {
+  it("searches Linux directories before Windows interop ones, keeping each group's order", () => {
+    const root = makeRoot();
+    const localBin = NodePath.join(root, ".local", "bin");
+    NodeFS.mkdirSync(localBin, { recursive: true });
+
+    const path = toolPath(
+      {
+        PATH: "/mnt/c/Users/me/npm:/usr/bin:/mnt/d/tools:/mnt/data/bin:/bin",
+        WSL_DISTRO_NAME: "Ubuntu",
+      },
+      { platform: "linux", userHome: root, systemRoot: root },
+    );
+
+    expect(path).toBe(`/usr/bin:/mnt/data/bin:/bin:${localBin}:/mnt/c/Users/me/npm:/mnt/d/tools`);
+  });
+
+  it("leaves /mnt entries in place outside WSL", () => {
+    const root = makeRoot();
+    const path = "/mnt/c/tools:/usr/bin";
+
+    expect(toolPath({ PATH: path }, { platform: "linux", userHome: root, systemRoot: root })).toBe(
+      path,
+    );
+  });
+});
+
+describe("tool PATH on native Windows", () => {
+  it.each([
+    ["APPDATA", "npm"],
+    ["LOCALAPPDATA", "pnpm"],
+    ["USERPROFILE", ".local/bin"],
+    ["USERPROFILE", ".bun/bin"],
+    ["USERPROFILE", ".cargo/bin"],
+    ["USERPROFILE", ".opencode/bin"],
+    ["USERPROFILE", ".volta/bin"],
+    ["USERPROFILE", "scoop/shims"],
+  ])("finds claude under %s in %s", (variable, dir) => {
+    const root = makeRoot();
+    const claude = writeScript(NodePath.join(root, dir, "claude"), "#!/bin/sh\n");
+
+    const found = resolveExecutable("", "claude", {
+      platform: "win32",
+      env: { [variable]: root },
+    });
+
+    expect(found).toBe(claude);
+  });
+
+  it("appends existing directories with ; and keeps the inherited Path spelling", () => {
+    const root = makeRoot();
+    const npm = NodePath.join(root, "npm");
+    NodeFS.mkdirSync(npm);
+
+    const env = withToolPath(
+      { Path: "C:\\Windows;C:\\Git", AppData: root, LOCALAPPDATA: root },
+      { platform: "win32" },
+    );
+
+    expect(env.Path).toBe(`C:\\Windows;C:\\Git;${npm}`);
+    expect(Object.keys(env)).not.toContain("PATH");
+  });
+
+  it("folds a PATH override into the inherited Path and searches it first", () => {
+    const env = withToolPath({ Path: "C:\\Windows", PATH: "C:\\Custom" }, { platform: "win32" });
+
+    expect(env).toEqual({ Path: "C:\\Custom;C:\\Windows" });
   });
 });
 

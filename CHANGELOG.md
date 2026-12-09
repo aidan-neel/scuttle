@@ -1,5 +1,13 @@
 # Changelog
 
+## [Unreleased]
+
+### Fixes
+
+- WSL and Windows now find provider CLIs installed by nvm, fnm, Yarn, Linuxbrew, Scoop, Antigravity, and in `~/bin`. WSL reads your interactive login-shell `PATH` and prefers Linux CLIs over Windows ones.
+- The Windows installer shows the Scuttle icon.
+- The Windows CLI release asset is now `scuttle-cli-windows-x64.exe`, so it is not mistaken for the desktop app.
+
 ## [0.6.0] - 2026-12-08
 
 ### Tauri v2 desktop app (#309)
