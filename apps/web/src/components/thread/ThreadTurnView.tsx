@@ -25,7 +25,6 @@ import { spring } from "@/lib/motion.ts";
 import { afterReveal } from "@/lib/revealReach.ts";
 import { useMeasuredHeight } from "@/lib/useMeasuredHeight.ts";
 import { cn } from "@/lib/utils";
-import { ActiveTurnSkeleton } from "./ActiveTurnSkeleton.tsx";
 import { ApprovalCard } from "./ApprovalCard.tsx";
 import { renderEntityText } from "./EntityHoverCards.tsx";
 import { ImageAttachmentList, isImageAttachment } from "./ImageAttachments.tsx";
@@ -51,10 +50,6 @@ interface ThreadTurnViewProps {
   readonly hidePrompt?: boolean;
   readonly agentPromptAuthor?: string | undefined;
   readonly returnFocusId: string;
-  /** Content follows the turn, such as the bot's live crew row, so no room under it is free. */
-  readonly followed?: boolean;
-  /** The thread waits on a secret the user has to paste, so the turn is not visibly working. */
-  readonly awaitingSecret?: boolean;
   readonly onRespondApproval: (
     threadId: string,
     approvalId: string,
@@ -192,8 +187,6 @@ export const ThreadTurnView = memo(function ThreadTurnView({
   hidePrompt = false,
   agentPromptAuthor,
   returnFocusId,
-  followed = false,
-  awaitingSecret = false,
   onRespondApproval,
 }: ThreadTurnViewProps) {
   const imageAttachments = (turn.attachments ?? []).filter(isImageAttachment);
@@ -219,8 +212,6 @@ export const ThreadTurnView = memo(function ThreadTurnView({
   const steer = isAgent ? parseParentSteer(turn.userMessage) : undefined;
   const prompt = steer ?? turn.userMessage;
   const clockTime = isSystem && timestamp === undefined ? formatClockTime(turn.startedAt) : "";
-  const awaitingUser =
-    awaitingSecret || turn.approvals.some((approval) => approval.status === "pending");
   const questions = turn.approvals.filter(isQuestionApproval);
   const permissions = turn.approvals.filter(
     (approval) => !isQuestionApproval(approval) && approval.status === "pending",
@@ -345,7 +336,6 @@ export const ThreadTurnView = memo(function ThreadTurnView({
           </div>
         </div>
       </LiveReveal>
-      <ActiveTurnSkeleton shown={streaming && !awaitingUser && !followed} />
     </motion.article>
   );
 });
