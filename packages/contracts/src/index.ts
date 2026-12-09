@@ -6,6 +6,7 @@ export * from "./design.ts";
 export * from "./device.ts";
 export * from "./devServer.ts";
 export * from "./environment.ts";
+export * from "./environmentMove.ts";
 export * from "./desktop.ts";
 export * from "./git.ts";
 export * from "./githubIssues.ts";

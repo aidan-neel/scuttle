@@ -13,7 +13,12 @@ import {
   parseThreadStatus,
   parseTurnUsage,
 } from "./rowDecoders.ts";
-import { type EnvironmentColumns, readEnvironmentBinding } from "./environment/environmentRows.ts";
+import {
+  type EnvironmentColumns,
+  type PendingEnvironmentColumns,
+  readEnvironmentBinding,
+  readPendingEnvironmentMove,
+} from "./environment/environmentRows.ts";
 import { logRuntimeEvent } from "./runtimeLog.ts";
 import { recordRecoveredTurnCosts } from "./turnCost.ts";
 
@@ -26,7 +31,7 @@ export {
   updateTurnOutcomeRow,
 } from "./turnQueries.ts";
 
-export interface ThreadRow extends EnvironmentColumns {
+export interface ThreadRow extends EnvironmentColumns, PendingEnvironmentColumns {
   readonly id: string;
   readonly project_id: string;
   readonly project_name: string;
@@ -67,6 +72,7 @@ const rowToThread = (row: ThreadRow): Thread => {
   const status = parseThreadStatus(row.status_json);
   const lastUsage = parseTurnUsage(row.last_usage_json);
   const environment = readEnvironmentBinding(row);
+  const pendingEnvironmentMove = readPendingEnvironmentMove(row);
 
   return {
     id: ThreadId.make(row.id),
@@ -101,6 +107,7 @@ const rowToThread = (row: ThreadRow): Thread => {
       ? { compactAtTokens: row.compact_at_tokens }
       : {}),
     ...(environment === null ? {} : { environment }),
+    ...(pendingEnvironmentMove === null ? {} : { pendingEnvironmentMove }),
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
