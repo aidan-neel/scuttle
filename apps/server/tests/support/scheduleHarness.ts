@@ -120,6 +120,7 @@ export const makeScheduleHarness = (initialNow = new Date("2026-06-01T12:00:00.0
     update: unused,
     remove: unused,
     listBranches: unused,
+    invalidateBranches: Effect.void,
     touchActivity: () => Effect.void,
     listDirectory: unused,
   });

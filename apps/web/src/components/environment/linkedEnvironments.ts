@@ -1,6 +1,7 @@
 import { describeApiError, type Resource, resourceValue } from "@scuttle/client-runtime";
 import type { EnvironmentId, LinkedEnvironment } from "@scuttle/contracts";
 import { getCloudApi } from "@/components/settings/cloudClient.ts";
+import { useEffect } from "react";
 import { createResourceCache, useResource } from "@/lib/resourceCache.ts";
 
 export type LinkedEnvironments =
@@ -33,15 +34,36 @@ const toLinked = (state: Resource<LinkedSnapshot>): LinkedEnvironments => {
   return state.kind === "failed" ? { kind: "error", message: state.error } : { kind: "loading" };
 };
 
+let consumers = 0;
+let ticker: ReturnType<typeof setInterval> | null = null;
+
+const acquireTicker = () => {
+  consumers += 1;
+  ticker ??= setInterval(() => linkedCache.refresh(KEY), REFRESH_MS);
+
+  return () => {
+    consumers -= 1;
+    if (consumers > 0 || ticker === null) return;
+    clearInterval(ticker);
+    ticker = null;
+  };
+};
+
+/** Starts the linked-machine fetch before a picker opens, so its menu paints with data. */
+export const warmLinkedEnvironments = () => linkedCache.refresh(KEY);
+
 /**
  * Lists the machines linked to the Scuttle Connect account. The list is cached across pickers and
  * threads: a picker opens with the last list at once, refreshes it in the background when `active`
- * turns on, and every 30 seconds while it stays on. A failed refresh keeps the last list.
+ * turns on, and every 30 seconds while it stays on. One timer serves every active reader. A failed
+ * refresh keeps the last list.
  */
 export function useLinkedEnvironments(
   active: boolean,
 ): readonly [LinkedEnvironments, retry: () => void] {
-  const state = useResource(linkedCache, KEY, { enabled: active, refreshMs: REFRESH_MS });
+  const state = useResource(linkedCache, KEY, { enabled: active });
+
+  useEffect(() => (active ? acquireTicker() : undefined), [active]);
 
   return [toLinked(state), () => linkedCache.refresh(KEY)];
 }

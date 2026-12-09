@@ -12,6 +12,7 @@ import {
 } from "./devServerState.ts";
 
 const KEY = "registry";
+const FRESH_MS = 3_000;
 
 const registry = createResourceCache<DevServerRegistry>({
   fetch: async () => {
@@ -24,13 +25,24 @@ const registry = createResourceCache<DevServerRegistry>({
 
 let stopEvents: (() => void) | null = null;
 let subscribers = 0;
+let refreshedAt = 0;
 
 /** Applies a push event, or the snapshot an action returned before its push arrives. */
 export const dispatchDevServerEvent = (event: DevServerPushEvent) =>
   registry.patch(KEY, (current) => applyDevServerEvent(current, event));
 
 /** Revalidates the list; the last list stays on screen while it loads and if it fails. */
-export const refreshDevServers = () => registry.refresh(KEY);
+export const refreshDevServers = () => {
+  refreshedAt = Date.now();
+  registry.refresh(KEY);
+};
+
+/** Opening the popover skips the fetch when a list landed in the last few seconds. */
+export const refreshDevServersIfStale = () => {
+  const fresh =
+    Date.now() - refreshedAt < FRESH_MS && resourceValue(registry.get(KEY)) !== undefined;
+  if (!fresh) refreshDevServers();
+};
 
 const subscribe = (listener: () => void) => {
   const unsubscribe = registry.subscribe(listener);
@@ -48,6 +60,7 @@ const subscribe = (listener: () => void) => {
     if (subscribers > 0 || stopEvents === null) return;
     stopEvents();
     stopEvents = null;
+    refreshedAt = 0;
     registry.invalidate(KEY);
   };
 };

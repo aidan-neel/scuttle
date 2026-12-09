@@ -8,6 +8,7 @@ import { AgentContextMenuContent } from "@/components/agents/AgentActionsMenu.ts
 import { crewKeyLabel } from "@/components/agents/crewModel.ts";
 import { REMOVE_AGENT_DESCRIPTION } from "@/components/agents/removeAgentCopy.ts";
 import { LazyMount } from "@/components/ui/LazyMount.tsx";
+import { preloadWhenIdle } from "@/components/ui/preloadableLazy.ts";
 import { SidebarAgentListSkeleton } from "@/components/ui/SkeletonSamples.tsx";
 import { findWorkersNeedingYou, resolveAgentActivityStatus } from "@/lib/agentStatus.ts";
 import { compareIsoDesc } from "@/lib/collections.ts";
@@ -174,6 +175,8 @@ export function AgentList({ filterProjectId, onFilterChange, onCreateAgent }: Ag
   const removalFocus = useRemovalFocus();
   const [workersAgent, setWorkersAgent] = useState<Agent | null>(null);
   const [workersOpen, setWorkersOpen] = useState(false);
+
+  useEffect(() => preloadWhenIdle(LazyAgentWorkersModal), []);
 
   const prefetchAgent = (agent: Agent) => {
     void loadAgentDetail(agent.id).catch(() => undefined);

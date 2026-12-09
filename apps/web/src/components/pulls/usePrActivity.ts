@@ -1,7 +1,8 @@
-import { describeApiError } from "@scuttle/client-runtime";
+import { describeApiError, type Resource, resourceValue } from "@scuttle/client-runtime";
 import type { PrCheckItem, PrCheckStatus, PrCommentItem } from "@scuttle/contracts";
-import { useEffect, useState } from "react";
+import { ProjectId } from "@scuttle/shared/ids";
 import { getPlatformApi } from "@/lib/platformEvents.ts";
+import { createResourceCache, useResource } from "@/lib/resourceCache.ts";
 import type { MergeFacts } from "./pullMergeState.ts";
 import type { PullRequestEntry } from "./pullRequestGroups.ts";
 
@@ -24,47 +25,54 @@ const CHECK_ORDER: Record<PrCheckStatus, number> = {
   skipped: 4,
 };
 
-const activityCache = new Map<string, PrActivity>();
+const keyOf = (entry: PullRequestEntry) => `${entry.projectId}#${entry.pull.number}`;
 
-const cachedState = (key: string): PrActivityState => {
-  const cached = activityCache.get(key);
-  return cached === undefined ? { kind: "loading" } : { kind: "ready", activity: cached };
+const readRequest = (key: string) => {
+  const split = key.lastIndexOf("#");
+
+  return { projectId: ProjectId.make(key.slice(0, split)), number: Number(key.slice(split + 1)) };
+};
+
+const activityCache = createResourceCache<PrActivity>({
+  fetch: async (key) => {
+    const snapshot = await (await getPlatformApi()).readPr(readRequest(key));
+
+    return {
+      checks: snapshot.checks.toSorted((a, b) => CHECK_ORDER[a.status] - CHECK_ORDER[b.status]),
+      comments: snapshot.comments.toSorted((a, b) => b.createdAt.localeCompare(a.createdAt)),
+      merge: {
+        state: snapshot.state,
+        isDraft: snapshot.isDraft,
+        mergeable: snapshot.mergeable,
+        failedChecks: snapshot.failedChecks,
+        pendingChecks: snapshot.pendingChecks,
+        headSha: snapshot.headSha,
+        baseBranch: snapshot.baseBranch,
+      },
+    };
+  },
+  describeError: (error) => describeApiError(error, "Could not load checks."),
+  maxEntries: 32,
+});
+
+const toState = (resource: Resource<PrActivity>): PrActivityState => {
+  const activity = resourceValue(resource);
+  if (activity !== undefined) return { kind: "ready", activity };
+
+  return resource.kind === "failed"
+    ? { kind: "error", message: resource.error }
+    : { kind: "loading" };
+};
+
+/** Starts a row's checks request on hover or focus so the detail pane opens with them in hand. */
+export const warmPrActivity = (entry: PullRequestEntry) => {
+  const key = keyOf(entry);
+  if (resourceValue(activityCache.get(key)) === undefined) activityCache.refresh(key);
 };
 
 export function usePrActivity(entry: PullRequestEntry) {
-  const [state, setState] = useState<PrActivityState>(() => cachedState(entry.key));
-  const [attempt, setAttempt] = useState(0);
+  const key = keyOf(entry);
+  const resource = useResource(activityCache, key);
 
-  useEffect(() => {
-    let active = true;
-    setState(cachedState(entry.key));
-    void getPlatformApi()
-      .then((api) => api.readPr({ projectId: entry.projectId, number: entry.pull.number }))
-      .then((snapshot) => {
-        const activity = {
-          checks: snapshot.checks.toSorted((a, b) => CHECK_ORDER[a.status] - CHECK_ORDER[b.status]),
-          comments: snapshot.comments.toSorted((a, b) => b.createdAt.localeCompare(a.createdAt)),
-          merge: {
-            state: snapshot.state,
-            isDraft: snapshot.isDraft,
-            mergeable: snapshot.mergeable,
-            failedChecks: snapshot.failedChecks,
-            pendingChecks: snapshot.pendingChecks,
-            headSha: snapshot.headSha,
-            baseBranch: snapshot.baseBranch,
-          },
-        };
-        activityCache.set(entry.key, activity);
-        if (active) setState({ kind: "ready", activity });
-      })
-      .catch((error: unknown) => {
-        if (!active || activityCache.has(entry.key)) return;
-        setState({ kind: "error", message: describeApiError(error, "Could not load checks.") });
-      });
-    return () => {
-      active = false;
-    };
-  }, [entry.key, attempt]);
-
-  return { state, retry: () => setAttempt((value) => value + 1) };
+  return { state: toState(resource), retry: () => activityCache.refresh(key) };
 }

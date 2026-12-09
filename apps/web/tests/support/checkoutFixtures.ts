@@ -7,6 +7,7 @@ export const checkoutState = (
   choose: () => undefined,
   worktrees: [],
   loadingWorktrees: false,
+  refreshWorktrees: () => undefined,
   reloadWorktrees: () => undefined,
   worktree: null,
   fields: () => ({ runtime: "worktree", branch: "main" }),

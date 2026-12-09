@@ -1,5 +1,5 @@
 import { Popover } from "@base-ui/react/popover";
-import { type KeyboardEvent, type ReactNode, useRef, useState } from "react";
+import { type KeyboardEvent, type ReactNode, useDeferredValue, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { MorphHeight, settleMorphedContent } from "@/components/ui/MorphHeight.tsx";
 import { pillTriggerClass } from "@/components/ui/Picker.tsx";
@@ -72,6 +72,7 @@ export function LocationSwitcher({
   worktreeCount,
   createBlockedReason,
   onOpen,
+  onWarm,
   renderList,
   renderForm,
 }: {
@@ -82,12 +83,14 @@ export function LocationSwitcher({
   readonly worktreeCount: number | null;
   readonly createBlockedReason: string | null;
   readonly onOpen: () => void;
+  readonly onWarm: () => void;
   readonly renderList: (view: SwitcherView) => ReactNode;
   readonly renderForm: (seed: FormSeed, actions: FormActions) => ReactNode;
 }) {
   const [open, setOpen] = useState(false);
   const [tab, setTab] = useState<LocationTab>(currentTab);
   const [query, setQuery] = useState("");
+  const deferredQuery = useDeferredValue(query);
   const [form, setForm] = useState<FormSeed | null>(null);
   const filterRef = useRef<HTMLInputElement | null>(null);
   const bodyRef = useRef<HTMLDivElement | null>(null);
@@ -98,8 +101,26 @@ export function LocationSwitcher({
   const lastInputRef = useRef<"keyboard" | "mouse">("mouse");
 
   const reshape = (change: () => void) => {
+    unpinList();
     settleMorphedContent(bodyRef.current);
     change();
+  };
+
+  // Typing narrows the list; holding its height keeps the morph for tab and form switches only.
+  const unpinList = () => {
+    if (listRef.current !== null) listRef.current.style.minHeight = "";
+  };
+
+  const pinList = () => {
+    const list = listRef.current;
+    if (list !== null && list.style.minHeight === "")
+      list.style.minHeight = `${list.offsetHeight}px`;
+  };
+
+  const changeQuery = (next: string) => {
+    if (next === "") unpinList();
+    else pinList();
+    setQuery(next);
   };
 
   // Base UI pulls focus back to the popup a frame after the focused field unmounts, so the
@@ -111,7 +132,7 @@ export function LocationSwitcher({
 
   const view: SwitcherView = {
     tab,
-    query,
+    query: deferredQuery,
     openForm: (seed) => {
       if (createBlockedReason !== null) return;
       reshape(() => {
@@ -164,7 +185,13 @@ export function LocationSwitcher({
         onOpen();
       }}
     >
-      <Popover.Trigger aria-label={triggerLabel} className={LOCATION_TRIGGER_CLASS}>
+      <Popover.Trigger
+        aria-label={triggerLabel}
+        className={LOCATION_TRIGGER_CLASS}
+        onPointerEnter={onWarm}
+        onPointerDown={onWarm}
+        onFocus={onWarm}
+      >
         {trigger}
       </Popover.Trigger>
       <Popover.Portal>
@@ -205,9 +232,9 @@ export function LocationSwitcher({
                           placeholder={
                             tab === "worktree" ? "Filter worktrees and branches" : "Filter branches"
                           }
-                          onQueryChange={setQuery}
+                          onQueryChange={changeQuery}
                           onClear={() => {
-                            setQuery("");
+                            changeQuery("");
                             filterRef.current?.focus();
                           }}
                           onFirstRow={() => rows()[0]?.focus()}

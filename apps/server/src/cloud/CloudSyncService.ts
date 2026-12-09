@@ -30,6 +30,7 @@ import { type CloudCall, type CloudFetch, makeCloudClient } from "./cloudClient.
 import { type CloudError, CloudRequestError } from "./cloudErrors.ts";
 import { makeCloudSession, withoutSession } from "./cloudSession.ts";
 import { CloudStateStore } from "./cloudStateStore.ts";
+import { makeEnvironmentListCache } from "./environmentListCache.ts";
 import { decideSync } from "./settingsSyncDecision.ts";
 
 const INVALID_PAIRING_CODE_MESSAGE =
@@ -88,6 +89,18 @@ export const layer = (options: CloudSyncServiceOptions = {}) =>
 
       const cloudUrl = () => config.cloud.url;
       const { activeSession, clearSession, authed } = makeCloudSession(store, cloudUrl);
+
+      const environmentList = makeEnvironmentListCache({
+        request: authed(({ baseUrl, token }) =>
+          client.request(
+            { baseUrl, method: "GET", path: "/v1/environments", token },
+            EnvironmentList,
+          ),
+        ),
+        activeToken: () => activeSession()?.token ?? null,
+        now,
+      });
+      const forgetEnvironments = environmentList.forget;
 
       if (config.cloud.urlRejectedBy !== null) {
         yield* Effect.logWarning(
@@ -165,6 +178,7 @@ export const layer = (options: CloudSyncServiceOptions = {}) =>
 
       const storeSession = (baseUrl: string, token: string, user: CloudUser) =>
         Effect.gen(function* () {
+          forgetEnvironments();
           const replaced = activeSession();
           yield* store.update((state) => ({
             ...state,
@@ -308,6 +322,7 @@ export const layer = (options: CloudSyncServiceOptions = {}) =>
 
       const signOut = Effect.fn("CloudSyncService.signOut")(function* () {
         const session = activeSession();
+        forgetEnvironments();
         if (!session) return;
         yield* logoutBestEffort(session.issuer, session.token);
         yield* clearSession(session.token);
@@ -315,6 +330,7 @@ export const layer = (options: CloudSyncServiceOptions = {}) =>
 
       const deleteAccount = Effect.fn("CloudSyncService.deleteAccount")(function* () {
         const token = activeSession()?.token;
+        forgetEnvironments();
         yield* authed(({ baseUrl, token: bearer }) =>
           client.requestEmpty({ baseUrl, method: "DELETE", path: "/v1/account", token: bearer }),
         );
@@ -389,12 +405,7 @@ export const layer = (options: CloudSyncServiceOptions = {}) =>
       });
 
       const listEnvironments = Effect.fn("CloudSyncService.listEnvironments")(function* () {
-        return yield* authed(({ baseUrl, token }) =>
-          client.request(
-            { baseUrl, method: "GET", path: "/v1/environments", token },
-            EnvironmentList,
-          ),
-        );
+        return yield* environmentList.list;
       });
 
       const approvePairing = Effect.fn("CloudSyncService.approvePairing")(function* (
@@ -407,7 +418,7 @@ export const layer = (options: CloudSyncServiceOptions = {}) =>
           );
         }
 
-        return yield* authed(({ baseUrl, token }) =>
+        const approved = yield* authed(({ baseUrl, token }) =>
           client.request(
             {
               baseUrl,
@@ -419,6 +430,9 @@ export const layer = (options: CloudSyncServiceOptions = {}) =>
             PairApproveResponse,
           ),
         );
+        forgetEnvironments();
+
+        return approved;
       });
 
       const removeEnvironment = Effect.fn("CloudSyncService.removeEnvironment")(function* (
@@ -432,6 +446,7 @@ export const layer = (options: CloudSyncServiceOptions = {}) =>
             token,
           }),
         );
+        forgetEnvironments();
       });
 
       const startupSession = activeSession();

@@ -91,15 +91,20 @@ export const describeHead = Effect.fn("gitWorktree.describeHead")(function* (
   cwd: string,
   baseBranch: string,
 ) {
-  const head = yield* runGit(cwd, ["rev-parse", "--short", "HEAD"]);
+  const refs = [`origin/${baseBranch}`, baseBranch];
+  const [head, ...found] = yield* Effect.all(
+    [
+      runGit(cwd, ["rev-parse", "--short", "HEAD"]),
+      ...refs.map((ref) => runGit(cwd, ["rev-parse", "--verify", "--quiet", "--short", ref])),
+    ],
+    { concurrency: "unbounded" },
+  );
   if (head.exitCode !== 0) return undefined;
   const commit = `commit ${head.stdout.trim()}`;
   // Many refs can share the commit, so only the requested base is worth naming.
-  for (const ref of [`origin/${baseBranch}`, baseBranch]) {
-    const found = yield* runGit(cwd, ["rev-parse", "--verify", "--quiet", "--short", ref]);
-    if (found.stdout.trim() === head.stdout.trim()) return `${ref}, ${commit}`;
-  }
-  return commit;
+  const index = found.findIndex((result) => result.stdout.trim() === head.stdout.trim());
+
+  return index < 0 ? commit : `${refs[index]}, ${commit}`;
 });
 
 export const listWorktrees = Effect.fn("gitWorktree.listWorktrees")(function* (repoRoot: string) {
@@ -115,6 +120,7 @@ export const listWorktrees = Effect.fn("gitWorktree.listWorktrees")(function* (r
 // Up to this many worktrees, a first listing is fast enough to wait for.
 const LIVE_STATUS_LIMIT = 8;
 const STATUS_TTL_MS = 20_000;
+const FEW_STATUS_TTL_MS = 3_000;
 const STATUS_CONCURRENCY = 4;
 
 const hasCheckout = (entry: WorktreeInfo) => !entry.isBare && NodeFS.existsSync(entry.path);
@@ -146,7 +152,7 @@ export const makeDirtyStatusCache = Effect.gen(function* () {
     if (probedNow.size > 0) yield* probeAll([...probedNow]);
 
     const now = yield* Clock.currentTimeMillis;
-    const ttl = few ? 0 : STATUS_TTL_MS;
+    const ttl = few ? FEW_STATUS_TTL_MS : STATUS_TTL_MS;
     const stale = paths.filter(
       (path) => !probedNow.has(path) && now - (known.get(path)?.checkedAt ?? -Infinity) >= ttl,
     );

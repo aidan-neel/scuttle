@@ -183,22 +183,44 @@ export function SidebarThreadListSkeleton({ count = 4 }: { readonly count?: numb
 }
 
 const SETTINGS_NAV_SAMPLE = [
-  { label: "Workspace", items: ["General", "Appearance", "Usage", "Shortcuts"] },
-  { label: "Agents", items: ["Providers", "MCP servers", "Model stack", "Skills"] },
+  {
+    label: "Workspace",
+    items: [
+      "General",
+      "Connect & Account",
+      "Environments",
+      "Devices",
+      "Appearance",
+      "Usage",
+      "Performance",
+      "Shortcuts",
+      "Voice",
+    ],
+  },
+  {
+    label: "Agents",
+    items: ["Providers", "MCP servers", "Model stack", "Schedules", "Skills", "Projects", "Git"],
+  },
+  { label: "System", items: ["Updates", "Backend"] },
 ] as const;
 
 export function SettingsSidebarSkeleton() {
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-2">
-      <div skullet-block="" className="h-8 w-full rounded-control" />
-      <div className="flex flex-1 flex-col gap-4 pt-1">
+      <div skullet-block="" className="h-8 w-full rounded-row" />
+      <div className="scrollbar-none flex min-h-0 flex-1 flex-col gap-4 overflow-hidden pt-1 pb-4 mask-[linear-gradient(to_bottom,transparent,black_8px,black_calc(100%-24px),transparent)]">
         {SETTINGS_NAV_SAMPLE.map((group) => (
           <div key={group.label} className="flex flex-col gap-px">
             <div className="px-2 pb-1 text-meta font-medium text-fg-muted">{group.label}</div>
             {group.items.map((item) => (
-              <div key={item} className="flex h-8 items-center gap-2.5 rounded-row px-2">
-                <span skullet-block="" className="size-4 shrink-0 rounded-[4px]" />
-                <span className="text-body text-fg-muted">{item}</span>
+              <div
+                key={item}
+                className="flex h-8 items-center gap-2.5 rounded-row px-2 text-body text-fg-muted"
+              >
+                <span className="inline-flex min-w-0 items-center gap-2.5">
+                  <span skullet-block="" className="size-[1.0625rem] shrink-0 rounded-[4px]" />
+                  <span className="truncate">{item}</span>
+                </span>
               </div>
             ))}
           </div>

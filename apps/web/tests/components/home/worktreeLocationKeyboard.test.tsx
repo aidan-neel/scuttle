@@ -194,7 +194,60 @@ describe("Location popover: Local | Worktree switcher", () => {
   });
 });
 
+describe("Location popover: optimistic close", () => {
+  test("picking a worktree closes the popover before the server answers", async () => {
+    const attach = Promise.withResolvers<boolean>();
+    const { log, composer } = await openPopover({
+      onAttachWorktree: (worktree) => {
+        log.attached.push(worktree.path);
+        return attach.promise;
+      },
+    });
+
+    await act(async () => pointerClick(rowNamed(popup(), "stale-3c4d")));
+    await settle();
+    expect(log.attached).toEqual(["/repo/worktrees/stale-3c4d"]);
+    expect(document.querySelector("[aria-label='Thread location']")).toBeNull();
+    expect(document.activeElement).toBe(composer);
+
+    attach.resolve(true);
+  });
+
+  test("moving back to the local checkout closes the popover before the server answers", async () => {
+    const local = Promise.withResolvers<boolean>();
+    let asked = false;
+    await openPopover({
+      onSwitchToLocal: () => {
+        asked = true;
+        return local.promise;
+      },
+    });
+    await act(async () => radioNamed(popup(), "Local").click());
+    await settle();
+
+    await act(async () =>
+      pointerClick(rowNamed(popup(), "Move this thread to the local checkout")),
+    );
+    await settle();
+    expect(asked).toBe(true);
+    expect(document.querySelector("[aria-label='Thread location']")).toBeNull();
+
+    local.resolve(true);
+  });
+});
+
 describe("Location popover: inline filter", () => {
+  test("holds the list height while typing so the popup does not morph per keystroke", async () => {
+    await openPopover();
+    const list = popup().querySelector<HTMLElement>("[class*='overflow-y-auto']");
+
+    await typeInto(filterOf(popup()), "st");
+    expect(list?.style.minHeight).not.toBe("");
+
+    await typeInto(filterOf(popup()), "");
+    expect(list?.style.minHeight).toBe("");
+  });
+
   test("narrows worktrees and branches as you type", async () => {
     await openPopover();
     await typeInto(filterOf(popup()), "stale");

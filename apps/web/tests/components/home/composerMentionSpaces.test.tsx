@@ -23,6 +23,7 @@ import {
   shownPalette,
   usePaletteProbe,
 } from "../../support/paletteProbe.tsx";
+import { clearFolderListings } from "../../../src/components/home/useFolderListings.ts";
 
 type ClientModule = typeof import("react-dom/client");
 
@@ -61,7 +62,7 @@ function makeEditor() {
   });
 }
 
-const listDirectory = (path: string) =>
+const listDirectory = (path = "") =>
   new Promise<DirectoryListing>((resolve) => {
     const entries = path === ROOT ? [file("README.md"), file("package.json")] : [];
     pending.push(() => resolve({ path, parentPath: null, entries }));
@@ -83,6 +84,7 @@ beforeAll(async () => {
 afterEach(async () => {
   await act(async () => root?.unmount());
   root = null;
+  clearFolderListings(listDirectory);
   pending = [];
   latest = null;
   editor = makeEditor();

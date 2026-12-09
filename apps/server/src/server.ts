@@ -37,6 +37,8 @@ export interface ScuttleServerHandle {
   readonly stop: () => Promise<void>;
 }
 
+const ORPHAN_REAP_DELAY_MS = 3_000;
+
 // Git, worktree, and usage work on slow Windows and WSL disks can outlast Bun's idle timeout.
 const LONG_RUNNING_API_PREFIXES = [
   `${DEVICE_HUB_ROUTE_PREFIX}/`,
@@ -282,7 +284,7 @@ export const startScuttleServer = async (
     Effect.flatMap(AgentService.AgentService, (agents) => agents.resumeAfterRestart()),
   );
 
-  setTimeout(() => {
+  const reapTimer = setTimeout(() => {
     const reaped = reapOrphanedChromium();
     if (reaped.killed === 0) return;
     runtime.runFork(
@@ -290,13 +292,15 @@ export const startScuttleServer = async (
         `Stopped ${reaped.killed} orphaned Chromium processes left by an earlier server.`,
       ),
     );
-  }, 0);
+  }, ORPHAN_REAP_DELAY_MS);
+  reapTimer.unref();
 
   return {
     host: config.host,
     port: boundPort,
     url: boundUrl,
     stop: async () => {
+      clearTimeout(reapTimer);
       unsubscribeBus();
       clients.clear();
       await server.stop(true);

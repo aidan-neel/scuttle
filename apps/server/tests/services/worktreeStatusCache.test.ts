@@ -68,6 +68,8 @@ describe("worktree dirty status in a repository with many worktrees", () => {
       NodeFS.mkdirSync(NodePath.join(first, "build", "nested"), { recursive: true });
       NodeFS.writeFileSync(NodePath.join(first, "build", "nested", "out.txt"), "wip\n");
       expect(yield* flags).toEqual([false, false, false]);
+      yield* TestClock.adjust("4 seconds");
+      expect(yield* flags).toEqual([false, false, false]);
       for (let attempt = 0; attempt < 200; attempt += 1) {
         if ((yield* flags)[1] === true) break;
         yield* Effect.promise(() => Bun.sleep(20));
@@ -75,6 +77,26 @@ describe("worktree dirty status in a repository with many worktrees", () => {
       expect(yield* flags).toEqual([false, true, false]);
     });
 
-    await Effect.runPromise(program.pipe(Effect.scoped));
+    await Effect.runPromise(program.pipe(Effect.scoped, Effect.provide(TestClock.layer())));
+  });
+
+  it("answers from the cache without probing again inside the few-worktrees window", async () => {
+    const { repo, first } = addWorktrees(2);
+
+    const program = Effect.gen(function* () {
+      const cache = yield* makeDirtyStatusCache;
+      const flags = Effect.flatMap(listWorktrees(repo), (all) => cache.annotate(repo, all)).pipe(
+        Effect.map((all) => all.map((wt) => wt.isDirty)),
+      );
+      yield* flags;
+
+      NodeFS.writeFileSync(NodePath.join(first, "scratch.txt"), "wip\n");
+      yield* TestClock.adjust("2 seconds");
+      yield* Effect.promise(() => Bun.sleep(150));
+
+      expect(yield* flags).toEqual([false, false, false]);
+    });
+
+    await Effect.runPromise(program.pipe(Effect.scoped, Effect.provide(TestClock.layer())));
   });
 });

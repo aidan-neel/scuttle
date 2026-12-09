@@ -6,6 +6,7 @@ import type {
   GitRemote,
   GitStatus,
 } from "@scuttle/contracts";
+import * as Cache from "effect/Cache";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -42,6 +43,8 @@ interface RepoInspection {
 const runGit = (cwd: string, args: ReadonlyArray<string>, timeoutMs?: number) =>
   runCommand(["git", ...args], { cwd, ...(timeoutMs !== undefined ? { timeoutMs } : {}) });
 
+const BRANCH_LIST_TTL_MS = 3_000;
+const BRANCH_LIST_CAPACITY = 64;
 const NETWORK_TIMEOUT_MS = 120_000;
 const LONG_TIMEOUT_MS = 600_000;
 
@@ -50,7 +53,10 @@ export class GitService extends Context.Service<
   {
     readonly inspectRepo: (dirPath: string) => Effect.Effect<RepoInspection>;
     readonly currentBranch: (cwd: string) => Effect.Effect<string | null>;
+    /** Answers repeat calls for one repo within a few seconds from one shared git run. */
     readonly listBranches: (repoPath: string) => Effect.Effect<ReadonlyArray<GitBranchInfo>>;
+    /** Drops cached branch lists after a change made outside `checkout`, such as adding a worktree. */
+    readonly invalidateBranches: Effect.Effect<void>;
     readonly status: (cwd: string, known: KnownForgeHosts) => Effect.Effect<GitStatus>;
     readonly commit: (cwd: string, input: GitCommitInput) => Effect.Effect<string, GitServiceError>;
     readonly push: (cwd: string) => Effect.Effect<string, GitServiceError>;
@@ -62,7 +68,7 @@ export class GitService extends Context.Service<
   }
 >()("scuttle/server/GitService") {}
 
-const make = Effect.sync(() => {
+const make = Effect.gen(function* () {
   const currentBranch = Effect.fn("GitService.currentBranch")(function* (cwd: string) {
     const result = yield* runGit(cwd, ["symbolic-ref", "--quiet", "HEAD"]);
     const ref = result.stdout.trim();
@@ -78,13 +84,15 @@ const make = Effect.sync(() => {
       return { isGitRepo: false, rootPath: resolved, defaultBranch: "main", currentBranch: "main" };
     }
     const rootPath = rootRes.stdout.trim() || resolved;
-    const checkoutBranch = (yield* currentBranch(rootPath)) ?? "main";
-
-    const originHead = yield* runGit(rootPath, [
-      "symbolic-ref",
-      "--short",
-      "refs/remotes/origin/HEAD",
-    ]);
+    const [currentRef, originHead, branches] = yield* Effect.all(
+      [
+        currentBranch(rootPath),
+        runGit(rootPath, ["symbolic-ref", "--short", "refs/remotes/origin/HEAD"]),
+        runGit(rootPath, ["branch", "--format=%(refname:short)"]),
+      ],
+      { concurrency: "unbounded" },
+    );
+    const checkoutBranch = currentRef ?? "main";
     let defaultBranch = checkoutBranch;
     if (originHead.exitCode === 0) {
       const ref = originHead.stdout.trim();
@@ -93,7 +101,6 @@ const make = Effect.sync(() => {
         defaultBranch = ref.slice(slash + 1);
       }
     } else {
-      const branches = yield* runGit(rootPath, ["branch", "--format=%(refname:short)"]);
       const names = branches.stdout
         .split(/\r?\n/)
         .map((line) => line.trim())
@@ -110,7 +117,7 @@ const make = Effect.sync(() => {
     };
   });
 
-  const listBranches = Effect.fn("GitService.listBranches")(function* (repoPath: string) {
+  const listBranchesFresh = Effect.fn("GitService.listBranchesFresh")(function* (repoPath: string) {
     const inspection = yield* inspectRepo(repoPath);
     if (!inspection.isGitRepo) {
       return [{ name: "main", isCurrent: true, isDefault: true, isWorktree: false }];
@@ -163,6 +170,14 @@ const make = Effect.sync(() => {
     });
     return branches;
   });
+
+  const branchCache = yield* Cache.make({
+    lookup: listBranchesFresh,
+    capacity: BRANCH_LIST_CAPACITY,
+    timeToLive: `${BRANCH_LIST_TTL_MS} millis`,
+  });
+  const listBranches = (repoPath: string) => Cache.get(branchCache, repoPath);
+  const invalidateBranches = Cache.invalidateAll(branchCache);
 
   const requireRoot = Effect.fn("GitService.requireRoot")(function* (
     cwd: string,
@@ -314,6 +329,7 @@ const make = Effect.sync(() => {
       root,
       create ? ["switch", "-c", input.branch] : ["switch", input.branch],
     );
+    yield* invalidateBranches;
     if (switched.exitCode !== 0) return yield* fail("checkout", switched);
     return create ? `Created and switched to ${input.branch}` : `Switched to ${input.branch}`;
   });
@@ -322,6 +338,7 @@ const make = Effect.sync(() => {
     inspectRepo,
     currentBranch,
     listBranches,
+    invalidateBranches,
     status,
     commit,
     push,

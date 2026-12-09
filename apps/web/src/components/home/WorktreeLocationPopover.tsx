@@ -9,6 +9,7 @@ import {
   SETTINGS_KEY,
   threadStatusCache,
   toLoadable,
+  warmWorktreeData,
   worktreeSettingsCache,
 } from "@/lib/worktreeResources.ts";
 import { LocationPill, type PillState } from "./LocationPill.tsx";
@@ -81,16 +82,15 @@ export function WorktreeLocationPopover({ control }: { readonly control: ThreadL
     status.kind === "ready" ? status.value.startFromOriginDefault : true;
   const createBlockedReason = createBlocked(control);
 
-  const create = (request: NewWorktreeRequest, close: () => void) =>
-    void control
-      .onMoveToWorktree(handoffRequest(request, implicitBase))
-      .then((ok) => ok && close());
+  const create = (request: NewWorktreeRequest, close: () => void) => {
+    close();
+    void control.onMoveToWorktree(handoffRequest(request, implicitBase));
+  };
 
-  const recreate = (close: () => void) =>
-    void control.onRestoreWorktree().then((ok) => {
-      if (ok) loadStatus();
-      if (ok) close();
-    });
+  const recreate = (close: () => void) => {
+    close();
+    void control.onRestoreWorktree().then((ok) => ok && loadStatus());
+  };
 
   return (
     <LocationSwitcher
@@ -103,6 +103,10 @@ export function WorktreeLocationPopover({ control }: { readonly control: ThreadL
       worktreeCount={worktrees.kind === "ready" ? linkedWorktrees(worktrees.value).length : null}
       createBlockedReason={createBlockedReason}
       onOpen={() => prefetchWorktreeData(thread.projectId, threadId)}
+      onWarm={() => {
+        warmWorktreeData(thread.projectId, threadId);
+        control.onWarm();
+      }}
       renderList={(view) =>
         view.tab === "local" ? (
           <ThreadLocalList control={control} status={status} worktrees={worktrees} view={view} />

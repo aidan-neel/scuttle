@@ -58,13 +58,19 @@ const make = Effect.gen(function* () {
 
   const status = Effect.fn("ThreadWorktreeService.status")(function* (threadId: ThreadId) {
     const { thread, project } = yield* requireThreadAndProject(threadId);
-    const settings = yield* worktrees.getSettings();
     const path = thread.runtime === "worktree" ? (thread.worktreePath ?? null) : null;
     const checkout = path ?? thread.cwd;
     const exists = NodeFS.existsSync(checkout);
-    const changed = exists ? yield* worktrees.changedFiles(checkout) : [];
-    const restorable =
-      path !== null && !exists && (yield* worktrees.restorable(project, path, thread.branch));
+    const [settings, changed, restorable] = yield* Effect.all(
+      [
+        worktrees.getSettings(),
+        exists ? worktrees.changedFiles(checkout) : Effect.succeed([]),
+        path !== null && !exists
+          ? worktrees.restorable(project, path, thread.branch)
+          : Effect.succeed(false),
+      ],
+      { concurrency: "unbounded" },
+    );
     return {
       attached: path !== null,
       path,
@@ -127,6 +133,7 @@ const make = Effect.gen(function* () {
             carryChanges: currentWorktree === null && !startsClean,
             runSetupScript: input.runSetupScript !== false,
           });
+    yield* projects.invalidateBranches;
     const moved = yield* threads
       .update(thread.id, { runtime: "worktree", worktreePath: created.worktreePath })
       .pipe(

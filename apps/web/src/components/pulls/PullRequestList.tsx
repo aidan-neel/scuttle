@@ -18,6 +18,7 @@ import {
   pullRequestGroupId,
 } from "./pullRequestGroups.ts";
 import { numberLabel, repoName } from "./pullRequestSearch.ts";
+import { warmPrActivity } from "./usePrActivity.ts";
 
 const GROUP_TONE: Record<PullRequestGroupId, string> = {
   ready: "text-success",
@@ -89,7 +90,11 @@ function PullRequestRow({
         data-pull-row=""
         data-pull-key={entry.key}
         tabIndex={tabStop ? 0 : -1}
-        onFocus={onFocus}
+        onFocus={() => {
+          warmPrActivity(entry);
+          onFocus();
+        }}
+        onPointerEnter={() => warmPrActivity(entry)}
         onClick={(event) => event.currentTarget.focus()}
         aria-current={selected ? "true" : undefined}
         className={cn(

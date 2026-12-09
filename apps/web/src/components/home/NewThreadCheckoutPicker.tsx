@@ -7,12 +7,13 @@ import { resourceValue } from "@scuttle/client-runtime";
 import type { GitBranchInfo, WorktreeInfo } from "@scuttle/contracts";
 import { useState } from "react";
 import { useResource } from "@/lib/resourceCache.ts";
-import { SETTINGS_KEY, worktreeSettingsCache } from "@/lib/worktreeResources.ts";
+import { SETTINGS_KEY, warmWorktreeData, worktreeSettingsCache } from "@/lib/worktreeResources.ts";
 import { worktreeLabel } from "@/lib/worktreeLabel.ts";
 import { LocationPill } from "./LocationPill.tsx";
 import { LocationSwitcher, type SwitcherView } from "./LocationSwitcher.tsx";
 import {
-  branchHolder,
+  branchHolders,
+  capRows,
   filterBranches,
   filterWorktrees,
   typedWorktreeBranch,
@@ -28,6 +29,7 @@ import {
   ThreadsTag,
 } from "./LocationSwitcherParts.tsx";
 import type { NewThreadCheckoutState } from "./NewThreadCheckout.tsx";
+import { MoreRowsHint } from "./ThreadLocationLists.tsx";
 import { NewWorktreeForm } from "./NewWorktreeForm.tsx";
 import { RemoveWorktreeAction } from "./WorktreeRowActions.tsx";
 
@@ -77,8 +79,10 @@ function WorktreeChoices({
 }: ListProps) {
   const [error, setError] = useState<string | null>(null);
   const { choice } = checkout;
-  const entries = filterWorktrees(checkout.worktrees, view.query);
-  const bases = filterBranches(branches, view.query);
+  const entryMatches = capRows(filterWorktrees(checkout.worktrees, view.query));
+  const baseMatches = capRows(filterBranches(branches, view.query));
+  const entries = entryMatches.rows;
+  const bases = baseMatches.rows;
   const typed = typedWorktreeBranch(view.query, branches, checkout.worktrees);
   const startNew = (base: string, name: string | null) => {
     onBranchChange(base);
@@ -129,6 +133,7 @@ function WorktreeChoices({
               />
             );
           })}
+          <MoreRowsHint hidden={entryMatches.hidden} />
         </RowSection>
       )}
       {bases.length > 0 && (
@@ -146,6 +151,7 @@ function WorktreeChoices({
               onSelect={() => startNew(base.name, null)}
             />
           ))}
+          <MoreRowsHint hidden={baseMatches.hidden} />
         </RowSection>
       )}
       {typed !== null && (
@@ -168,18 +174,19 @@ function WorktreeChoices({
 }
 
 function LocalChoices({ checkout, branches, branch, onBranchChange, view }: ListProps) {
-  const matches = filterBranches(branches, view.query);
+  const { rows: matches, hidden } = capRows(filterBranches(branches, view.query));
   if (matches.length === 0) return <EmptyRows>No branches match “{view.query.trim()}”</EmptyRows>;
 
+  const holders = branchHolders(checkout.worktrees);
   return (
     <RowSection title="Branches">
       {matches.map((option) => {
-        const holder = branchHolder(option.name, checkout.worktrees);
+        const holder = holders.get(option.name);
         return (
           <LocalBranchRow
             key={option.name}
             name={option.name}
-            holder={holder === null ? null : worktreeLabel(holder.path)}
+            holder={holder === undefined ? null : worktreeLabel(holder.path)}
             badge={option.isCurrent ? "current" : null}
             checked={checkout.choice.kind === "local" && option.name === branch}
             disabled={false}
@@ -191,6 +198,7 @@ function LocalChoices({ checkout, branches, branch, onBranchChange, view }: List
           />
         );
       })}
+      <MoreRowsHint hidden={hidden} />
     </RowSection>
   );
 }
@@ -202,6 +210,7 @@ export function NewThreadCheckoutPicker({
   onBranchChange,
   projectId = null,
   projectPath = null,
+  onWarmBranches,
 }: {
   readonly checkout: NewThreadCheckoutState;
   readonly branches: ReadonlyArray<GitBranchInfo>;
@@ -209,6 +218,7 @@ export function NewThreadCheckoutPicker({
   readonly onBranchChange: (branch: string) => void;
   readonly projectId?: string | null;
   readonly projectPath?: string | null;
+  readonly onWarmBranches?: () => void;
 }) {
   const settingsState = useResource(worktreeSettingsCache, SETTINGS_KEY);
   const settings = resourceValue(settingsState) ?? null;
@@ -231,8 +241,12 @@ export function NewThreadCheckoutPicker({
       worktreeCount={checkout.loadingWorktrees ? null : checkout.worktrees.length}
       createBlockedReason={null}
       onOpen={() => {
-        checkout.reloadWorktrees();
+        checkout.refreshWorktrees();
         worktreeSettingsCache.refresh(SETTINGS_KEY);
+      }}
+      onWarm={() => {
+        warmWorktreeData(projectId, null);
+        onWarmBranches?.();
       }}
       renderList={(view) =>
         view.tab === "local" ? (

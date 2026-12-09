@@ -30,6 +30,21 @@ const refreshLocalHealth = () => {
     });
 };
 
+let consumers = 0;
+let ticker: ReturnType<typeof setInterval> | null = null;
+
+const acquireTicker = () => {
+  consumers += 1;
+  ticker ??= setInterval(refreshLocalHealth, REFRESH_MS);
+
+  return () => {
+    consumers -= 1;
+    if (consumers > 0 || ticker === null) return;
+    clearInterval(ticker);
+    ticker = null;
+  };
+};
+
 const subscribe = (listener: () => void) => {
   listeners.add(listener);
   return () => void listeners.delete(listener);
@@ -53,9 +68,8 @@ export function useLocalMachine(): LocalMachine {
 
   useEffect(() => {
     refreshLocalHealth();
-    const timer = setInterval(refreshLocalHealth, REFRESH_MS);
 
-    return () => clearInterval(timer);
+    return acquireTicker();
   }, []);
 
   return deriveLocalMachine({

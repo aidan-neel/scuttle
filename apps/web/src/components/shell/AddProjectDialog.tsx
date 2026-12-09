@@ -27,7 +27,7 @@ import { Icon } from "@/components/ui/Icon.tsx";
 import { Identicon } from "@/components/ui/Identicon.tsx";
 import { SegmentedControl } from "@/components/ui/SegmentedControl.tsx";
 import { PlaceholderRows } from "@/components/ui/SkeletonSamples.tsx";
-import { createResourceCache } from "@/lib/resourceCache.ts";
+import { BROWSE_HOME_KEY, browseListingCache } from "@/components/home/useFolderListings.ts";
 import { cn } from "@/lib/utils";
 import { useWorkspaceActions } from "@/lib/workspace.tsx";
 import {
@@ -40,7 +40,6 @@ import { FolderRow, keepFocus } from "./FolderRow.tsx";
 import { GitHubRepoPicker } from "./GitHubRepoPicker.tsx";
 
 const LISTING_LIMIT = 100;
-const HOME_KEY = "~home";
 
 interface AddProjectDialogProps {
   readonly open: boolean;
@@ -95,12 +94,7 @@ export function AddProjectDialog({ open, onOpenChange, onAdded }: AddProjectDial
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const requestRef = useRef(0);
-  const [folders] = useState(() =>
-    createResourceCache<DirectoryListing>({
-      fetch: (key) => listDirectory(key === HOME_KEY ? undefined : key),
-      describeError: (error) => describeApiError(error, "Couldn’t open this folder."),
-    }),
-  );
+  const folders = browseListingCache(listDirectory);
   const [listing, setListing] = useState<DirectoryListing | null>(null);
   const [homePath, setHomePath] = useState<string | null>(null);
   const [knownRepos, setKnownRepos] = useState<Readonly<Record<string, boolean>>>({});
@@ -144,7 +138,7 @@ export function AddProjectDialog({ open, onOpenChange, onAdded }: AddProjectDial
   // A folder listed before shows at once and refreshes silently; only a new folder shows loading.
   const browse = async (path?: string) => {
     const request = ++requestRef.current;
-    const key = path ?? HOME_KEY;
+    const key = path ?? BROWSE_HOME_KEY;
     const cached = resourceValue(folders.get(key));
     if (cached === undefined) setStatus({ kind: "loading" });
     else enter(cached, path);

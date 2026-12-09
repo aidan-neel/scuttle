@@ -26,7 +26,7 @@ pub const MAX_STOP: Duration = GRACEFUL_STOP
     .saturating_add(SIGNAL_TIMEOUT)
     .saturating_add(SIGNAL_GRACE);
 const STARTUP_PROBE_TIMEOUT: Duration = Duration::from_millis(1_500);
-const STARTUP_PROBE_INTERVAL: Duration = Duration::from_millis(100);
+const STARTUP_PROBE_INTERVAL: Duration = Duration::from_millis(25);
 const STDERR_DRAIN: Duration = Duration::from_millis(250);
 const MAX_STDERR_TAIL: usize = 8_192;
 

@@ -11,7 +11,8 @@ import { Icon } from "@/components/ui/Icon.tsx";
 import { worktreeLabel } from "@/lib/worktreeLabel.ts";
 import type { SwitcherView } from "./LocationSwitcher.tsx";
 import {
-  branchHolder,
+  branchHolders,
+  capRows,
   filterBranches,
   filterWorktrees,
   linkedWorktrees,
@@ -29,6 +30,11 @@ import {
 } from "./LocationSwitcherParts.tsx";
 import type { ThreadLocationControl } from "./useThreadLocationControls.ts";
 import { RecreateWorktreeAction, RemoveWorktreeAction } from "./WorktreeRowActions.tsx";
+
+export function MoreRowsHint({ hidden }: { readonly hidden: number }) {
+  if (hidden === 0) return null;
+  return <p className="px-2 py-1 text-meta text-fg-faint">{hidden} more — keep typing to filter</p>;
+}
 
 export const worktreeMissing = (status: Loadable<ThreadWorktreeStatus>): boolean =>
   status.kind === "ready" && status.value.attached && !status.value.exists;
@@ -83,10 +89,14 @@ export function ThreadWorktreeList({
   const { thread, busy, running } = control;
   const all = ready(worktrees);
   const currentPath = thread.runtime === "worktree" ? (thread.worktreePath ?? null) : null;
-  const entries = filterWorktrees(worktreeEntries(control, all), view.query).toSorted(
-    (a, b) => Number(b.path === currentPath) - Number(a.path === currentPath),
+  const entryMatches = capRows(
+    filterWorktrees(worktreeEntries(control, all), view.query).toSorted(
+      (a, b) => Number(b.path === currentPath) - Number(a.path === currentPath),
+    ),
   );
-  const branches = filterBranches(control.branches, view.query);
+  const entries = entryMatches.rows;
+  const branchMatches = capRows(filterBranches(control.branches, view.query));
+  const branches = branchMatches.rows;
   const typed = typedWorktreeBranch(view.query, control.branches, all);
   const restorable = status.kind === "ready" && status.value.restorable;
 
@@ -104,7 +114,8 @@ export function ThreadWorktreeList({
         view.close();
         return;
       }
-      void control.onAttachWorktree(entry).then((ok) => ok && view.close());
+      view.close();
+      void control.onAttachWorktree(entry);
     };
 
     let trailing = null;
@@ -146,7 +157,12 @@ export function ThreadWorktreeList({
   return (
     <>
       <ErrorLine message={worktrees.kind === "error" ? worktrees.message : error} />
-      {entries.length > 0 && <RowSection title="Worktrees">{entries.map(worktreeRow)}</RowSection>}
+      {entries.length > 0 && (
+        <RowSection title="Worktrees">
+          {entries.map(worktreeRow)}
+          <MoreRowsHint hidden={entryMatches.hidden} />
+        </RowSection>
+      )}
       {loading && entries.length === 0 && (
         <div className="flex items-center gap-2 px-2 pt-2 text-meta text-fg-faint">
           <DotSpinner variant="working" label="Loading worktrees" className="size-3" />
@@ -166,6 +182,7 @@ export function ThreadWorktreeList({
               onSelect={() => view.openForm({ base: branch.name })}
             />
           ))}
+          <MoreRowsHint hidden={branchMatches.hidden} />
         </RowSection>
       )}
       {typed !== null && (
@@ -235,25 +252,29 @@ export function ThreadLocalList({
           subtitle={localBranch}
           hint={running ? "After this turn" : undefined}
           disabled={busy}
-          onSelect={() => void control.onSwitchToLocal().then((ok) => ok && view.close())}
+          onSelect={() => {
+            view.close();
+            void control.onSwitchToLocal();
+          }}
         />
       </RowSection>
     );
   }
 
-  const all = ready(worktrees);
-  const branches = filterBranches(control.branches, view.query);
+  const holders = branchHolders(ready(worktrees));
+  const matches = filterBranches(control.branches, view.query);
+  const { rows: branches, hidden } = capRows(matches);
   return (
     <>
       <LocalStatus branch={thread.branch} status={status} />
       <RowSection title="Branches">
         {branches.map((branch) => {
-          const holder = branchHolder(branch.name, all);
+          const holder = holders.get(branch.name);
           return (
             <LocalBranchRow
               key={branch.name}
               name={branch.name}
-              holder={holder === null ? null : worktreeLabel(holder.path)}
+              holder={holder === undefined ? null : worktreeLabel(holder.path)}
               badge={branch.isDefault ? "default" : null}
               checked={branch.name === thread.branch}
               disabled={busy}
@@ -264,6 +285,7 @@ export function ThreadLocalList({
             />
           );
         })}
+        <MoreRowsHint hidden={hidden} />
         {branches.length === 0 && <EmptyRows>No branches match “{view.query.trim()}”</EmptyRows>}
       </RowSection>
     </>

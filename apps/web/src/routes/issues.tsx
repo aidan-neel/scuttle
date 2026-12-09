@@ -11,7 +11,6 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { AnimatePresence, motion } from "motion/react";
 import { type ReactNode, useRef, useState } from "react";
 import { botAvatarFor } from "@scuttle/shared/botAvatar";
-import { CreateIssueDialog } from "@/components/issues/CreateIssueDialog.tsx";
 import { IssueCardMenuProvider } from "@/components/issues/IssueCardMenuProvider.tsx";
 import { IssueColumn } from "@/components/issues/IssueColumn.tsx";
 import { IssueSearchField } from "@/components/issues/IssueSearchField.tsx";
@@ -31,12 +30,18 @@ import {
 } from "@/components/issues/issueMeta.ts";
 import { Button } from "@/components/ui/Button.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
+import { LazyMount } from "@/components/ui/LazyMount.tsx";
+import { preloadableLazy } from "@/components/ui/preloadableLazy.ts";
 import { BotIdenticon } from "@/components/ui/BotIdenticon.tsx";
 import { MENU_ITEM_CLASS, MenuGroup, MenuPopup, MenuSeparator } from "@/components/ui/Menu.tsx";
 import { HorizontalSlidingIndicator } from "@/components/ui/SlidingTabIndicator.tsx";
 import { useOpenerReturnFocus } from "@/lib/openerReturnFocus.ts";
 import { cn } from "@/lib/utils.ts";
 import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
+
+const LazyCreateIssueDialog = preloadableLazy(() =>
+  import("@/components/issues/CreateIssueDialog.tsx").then((m) => m.CreateIssueDialog),
+);
 
 interface IssuesSearch {
   readonly issue?: string;
@@ -400,15 +405,17 @@ function IssuesPage() {
         )}
       </AnimatePresence>
 
-      <CreateIssueDialog
-        open={createOpen}
-        onOpenChange={setCreateOpen}
-        agents={agents}
-        initialState={createInitialState}
-        defaultAgentId={filterAgent?.id}
-        onCreated={selectIssue}
-        returnFocus={returnFocus}
-      />
+      <LazyMount when={createOpen} onDismiss={() => setCreateOpen(false)}>
+        <LazyCreateIssueDialog
+          open={createOpen}
+          onOpenChange={setCreateOpen}
+          agents={agents}
+          initialState={createInitialState}
+          defaultAgentId={filterAgent?.id}
+          onCreated={selectIssue}
+          returnFocus={returnFocus}
+        />
+      </LazyMount>
     </motion.section>
   );
 }

@@ -34,6 +34,7 @@ import { runCliWithStdin } from "./providerLoginProcess.ts";
 import { makeLoginSupervisor } from "./providerLoginSupervisor.ts";
 import { toLoginSession } from "./providerLoginSession.ts";
 import { terminalLoginCommand } from "./providerTerminalCommand.ts";
+import { hydrateShellPath } from "./shellPath.ts";
 
 const DEFAULT_LOGIN_TIMEOUT_MS = 10 * 60_000;
 const DEFAULT_RETENTION_MS = 5 * 60_000;
@@ -234,6 +235,7 @@ const make = (options: ProviderAuthOptions = {}) =>
       Effect.gen(function* () {
         const { sink } = spec;
         if (sink.kind === "cli") {
+          yield* Effect.promise(() => hydrateShellPath());
           const executable = resolveExecutable(
             config.binaryPath,
             getBuiltInProviderSpec(config.kind).defaultBinary,
@@ -320,6 +322,7 @@ const make = (options: ProviderAuthOptions = {}) =>
     const runSignOutCommand = (config: ProviderConfig) =>
       Effect.gen(function* () {
         const args = getAuthRuntimeSpec(config.kind).signOutArgs;
+        yield* Effect.promise(() => hydrateShellPath());
         const executable = resolveExecutable(
           config.binaryPath,
           getBuiltInProviderSpec(config.kind).defaultBinary,

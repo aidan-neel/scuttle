@@ -26,7 +26,12 @@ import { useComposerReturnFocus } from "@/lib/composerFocus.ts";
 import { bindingLabel, remoteEnvironments } from "@/lib/localMachine.ts";
 import { useLocalMachine } from "@/lib/useLocalMachine.ts";
 import { EnvironmentStatusDot } from "./EnvironmentStatusDot.tsx";
-import { type LinkedEnvironments, linkedList, linkSettingsSection } from "./linkedEnvironments.ts";
+import {
+  type LinkedEnvironments,
+  linkedList,
+  linkSettingsSection,
+  warmLinkedEnvironments,
+} from "./linkedEnvironments.ts";
 
 const LOCAL_VALUE = "";
 
@@ -101,6 +106,9 @@ export function EnvironmentPicker({
         aria-label={`Environment: ${label}`}
         disabled={disabled}
         className={pillTriggerClass(className, variant)}
+        onPointerEnter={warmLinkedEnvironments}
+        onPointerDown={warmLinkedEnvironments}
+        onFocus={warmLinkedEnvironments}
       >
         {local && marker === "icon" ? (
           <Icon icon={LocalIcon} />

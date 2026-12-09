@@ -419,6 +419,7 @@ export function ComposerSurface({
             plusMenu={{
               editorRef: rootRef,
               filesAvailable: filesRoot !== undefined,
+              filesRoot,
               onUpload: () => fileInputRef.current?.click(),
               onMention: palette.openMentionCategory,
               onSkills: slash === null || skills.length === 0 ? undefined : palette.openSlashMenu,

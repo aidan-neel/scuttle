@@ -38,12 +38,29 @@ export const filterBranches = (
   query: string,
 ): ReadonlyArray<GitBranchInfo> => branches.filter((branch) => matchesQuery(query, [branch.name]));
 
-/** The linked worktree that has `branch` checked out, which git refuses to check out twice. */
-export const branchHolder = (
-  branch: string,
+/** Branch name to the linked worktree that has it checked out, which git refuses to do twice. */
+export const branchHolders = (
   worktrees: ReadonlyArray<WorktreeInfo>,
-): WorktreeInfo | null =>
-  linkedWorktrees(worktrees).find((entry) => entry.branch === branch) ?? null;
+): ReadonlyMap<string, WorktreeInfo> => {
+  const holders = new Map<string, WorktreeInfo>();
+  for (const entry of linkedWorktrees(worktrees)) {
+    if (entry.branch !== null && !holders.has(entry.branch)) holders.set(entry.branch, entry);
+  }
+
+  return holders;
+};
+
+export const ROW_LIMIT = 100;
+
+export interface CappedRows<T> {
+  readonly rows: ReadonlyArray<T>;
+  readonly hidden: number;
+}
+
+export const capRows = <T>(rows: ReadonlyArray<T>, limit: number = ROW_LIMIT): CappedRows<T> => ({
+  rows: rows.length > limit ? rows.slice(0, limit) : rows,
+  hidden: Math.max(0, rows.length - limit),
+});
 
 export const typedWorktreeBranch = (
   query: string,

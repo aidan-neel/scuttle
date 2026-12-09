@@ -1,7 +1,9 @@
 import type { DesignFile, DesignFileDetail, DesignPresence } from "@scuttle/contracts";
-import { type DesignFileId, isThreadId } from "@scuttle/shared/ids";
+import { DesignFileId, isThreadId } from "@scuttle/shared/ids";
+import { resourceValue } from "@scuttle/client-runtime";
 import { useEffect, useState } from "react";
 import { getPlatformApi, usePlatformEvents } from "@/lib/platformEvents.ts";
+import { createResourceCache } from "@/lib/resourceCache.ts";
 import {
   pickActiveFile,
   removeArtboard,
@@ -29,6 +31,19 @@ interface ThreadDesignState {
   readonly presence: DesignPresence | null;
   readonly detail: LoadedDetail;
 }
+
+const DETAIL_ERROR = "Couldn't load this design file. Check the server, then retry.";
+
+const designDetails = createResourceCache<DesignFileDetail>({
+  fetch: async (fileId) => (await getPlatformApi()).getDesignFile(DesignFileId.make(fileId)),
+  describeError: () => DETAIL_ERROR,
+  maxEntries: 16,
+});
+
+/** Starts loading a file's detail before it is picked, so switching files paints at once. */
+export const warmDesignFile = (fileId: DesignFileId) => {
+  if (resourceValue(designDetails.get(fileId)) === undefined) designDetails.refresh(fileId);
+};
 
 const designFilesCache = new Map<string, ReadonlyArray<DesignFile>>();
 
@@ -96,23 +111,18 @@ export function useThreadDesign({
   useEffect(() => {
     if (!shouldLoad || activeFileId === null) return;
     let alive = true;
-    void (async () => {
-      try {
-        const detail = await (await getPlatformApi()).getDesignFile(activeFileId);
+    designDetails.ensure(activeFileId).then(
+      (detail) => {
         if (alive) setState((s) => ({ ...s, detail: { kind: "ready", detail } }));
-      } catch {
-        if (alive) {
-          setState((s) => ({
-            ...s,
-            detail: {
-              kind: "error",
-              fileId: activeFileId,
-              message: "Couldn't load this design file. Check the server, then retry.",
-            },
-          }));
-        }
-      }
-    })();
+      },
+      () => {
+        if (!alive) return;
+        setState((s) => ({
+          ...s,
+          detail: { kind: "error", fileId: activeFileId, message: DETAIL_ERROR },
+        }));
+      },
+    );
     return () => {
       alive = false;
     };
@@ -138,11 +148,13 @@ export function useThreadDesign({
           event.file.pageCount !== undefined &&
           event.file.pageCount !== detail.detail.pages.length
         ) {
+          designDetails.evict(event.file.id);
           setReloadKey((k) => k + 1);
         }
         return;
       }
       case "design.file.deleted":
+        designDetails.evict(event.fileId);
         setState((s) => {
           const files = removeFile(s.files, event.fileId);
           if (s.threadId === threadId) designFilesCache.set(threadId, files);
@@ -195,13 +207,16 @@ export function useThreadDesign({
   });
 
   const loaded = current.detail;
+  const cachedDetail = shouldLoad ? resourceValue(designDetails.get(activeFileId)) : undefined;
   const detail: DesignDetailState = !shouldLoad
     ? IDLE
     : loaded.kind === "ready" && loaded.detail.file.id === activeFileId
       ? loaded
       : loaded.kind === "error" && loaded.fileId === activeFileId
         ? loaded
-        : LOADING;
+        : cachedDetail === undefined
+          ? LOADING
+          : { kind: "ready", detail: cachedDetail };
 
   return {
     files: current.files,
@@ -210,6 +225,7 @@ export function useThreadDesign({
     presence: current.presence,
     available: validThread,
     reload: () => {
+      if (activeFileId !== null) designDetails.evict(activeFileId);
       setState((s) => ({ ...s, detail: IDLE }));
       setReloadKey((k) => k + 1);
     },

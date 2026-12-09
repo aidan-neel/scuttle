@@ -15,6 +15,7 @@ import {
   shownPalette,
   usePaletteProbe,
 } from "../../support/paletteProbe.tsx";
+import { clearFolderListings } from "../../../src/components/home/useFolderListings.ts";
 
 type ClientModule = typeof import("react-dom/client");
 
@@ -50,7 +51,7 @@ let originalWorkspace: object;
 let client: ClientModule;
 let root: Root | null = null;
 
-const listDirectory = (path: string) =>
+const listDirectory = (path = "") =>
   new Promise<DirectoryListing>((resolve) => {
     pending.push(() => resolve({ path, parentPath: null, entries: TREE[path] ?? [] }));
   });
@@ -71,6 +72,7 @@ beforeAll(async () => {
 afterEach(async () => {
   await act(async () => root?.unmount());
   root = null;
+  clearFolderListings(listDirectory);
   pending = [];
   embeds = [];
   latest = null;
