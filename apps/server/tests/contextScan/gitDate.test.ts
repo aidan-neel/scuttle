@@ -8,6 +8,7 @@ import {
   mapWithConcurrency,
   readHeadSha,
 } from "../../src/services/contextScan/gitDate.ts";
+import { readHeadShaFromDisk } from "../../src/services/contextScan/gitHead.ts";
 import { daysAgoIso, type Fixture, makeFixture, NOW_MS } from "./repoFixture.ts";
 
 const FAR = Number.MAX_SAFE_INTEGER;
@@ -211,5 +212,46 @@ describe("readHeadSha", () => {
   it("returns undefined for an unborn branch", async () => {
     fixture = makeFixture({ git: true });
     expect(await readHeadSha(fixture.dir)).toBeUndefined();
+  });
+});
+
+describe("readHeadShaFromDisk special files", () => {
+  const posix = process.platform !== "win32" && NodeFS.existsSync("/dev/zero");
+
+  const mkfifo = (path: string): void => {
+    const res = Bun.spawnSync(["mkfifo", path], { stdout: "pipe", stderr: "pipe" });
+    if (res.exitCode !== 0) throw new Error(`mkfifo ${path}: ${res.stderr.toString()}`);
+  };
+
+  it.skipIf(!posix)("returns undefined when .git is a symlink to /dev/zero", async () => {
+    fixture = makeFixture({ git: false });
+    NodeFS.symlinkSync("/dev/zero", NodePath.join(fixture.dir, ".git"));
+    expect(await readHeadShaFromDisk(fixture.dir)).toBeUndefined();
+  });
+
+  it.skipIf(!posix)("returns undefined when .git is a FIFO", async () => {
+    fixture = makeFixture({ git: false });
+    mkfifo(NodePath.join(fixture.dir, ".git"));
+    expect(await readHeadShaFromDisk(fixture.dir)).toBeUndefined();
+  });
+
+  it.skipIf(!posix)("returns undefined when .git/HEAD is a FIFO", async () => {
+    fixture = makeFixture({ git: false });
+    NodeFS.mkdirSync(NodePath.join(fixture.dir, ".git"));
+    mkfifo(NodePath.join(fixture.dir, ".git", "HEAD"));
+    expect(await readHeadShaFromDisk(fixture.dir)).toBeUndefined();
+  });
+
+  it("returns undefined when .git/HEAD is larger than 4 KiB", async () => {
+    fixture = makeFixture({ git: false });
+    fixture.write(".git/HEAD", `${"a".repeat(40)}${" ".repeat(5000)}`);
+    expect(await readHeadShaFromDisk(fixture.dir)).toBeUndefined();
+  });
+
+  it("still reads a normal loose HEAD", async () => {
+    fixture = makeFixture({ git: false });
+    const sha = "b".repeat(40);
+    fixture.write(".git/HEAD", `${sha}\n`);
+    expect(await readHeadShaFromDisk(fixture.dir)).toBe(sha);
   });
 });
