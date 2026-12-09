@@ -69,6 +69,7 @@ interface WalkContext {
   readonly canonicalRoot: string;
   readonly rules: DiscoveredRule[];
   readonly skills: DiscoveredSkill[];
+  readonly deadlineAtMs: number;
   visited: number;
 }
 
@@ -88,7 +89,7 @@ const readCountedDir = async (
   ctx: WalkContext,
   dir: string,
 ): Promise<ReadonlyArray<Dirent> | null> => {
-  if (ctx.visited >= MAX_SCAN_DIRS) return null;
+  if (ctx.visited >= MAX_SCAN_DIRS || Date.now() >= ctx.deadlineAtMs) return null;
   const entries = await NodeFSP.readdir(dir, { withFileTypes: true }).catch(() => null);
   if (entries === null) return null;
   ctx.visited += 1;
@@ -197,15 +198,20 @@ const discoverAtDir = async (
 /**
  * Walks the checkout without following symlinks out of it or into dot, vendored, or build
  * directories. Every directory read, including rule and skill directories, counts toward one cap.
+ * Once the scan deadline passes it stops reading directories and returns what it found.
  */
-export const discoverRepoContext = async (root: string): Promise<Discovery> => {
-  const canonicalRoot = await NodeFSP.realpath(root).catch(() => null);
+export const discoverRepoContext = async (
+  root: string,
+  options?: { readonly deadlineAtMs?: number; readonly canonicalRoot?: string },
+): Promise<Discovery> => {
+  const canonicalRoot = options?.canonicalRoot ?? (await NodeFSP.realpath(root).catch(() => null));
   if (canonicalRoot === null) return { rules: [], skills: [] };
   const ctx: WalkContext = {
     displayRoot: NodePath.resolve(root),
     canonicalRoot,
     rules: [],
     skills: [],
+    deadlineAtMs: options?.deadlineAtMs ?? Number.POSITIVE_INFINITY,
     visited: 0,
   };
 

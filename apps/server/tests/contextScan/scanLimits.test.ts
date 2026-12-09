@@ -10,6 +10,7 @@ import {
 } from "../../src/services/contextScan/RepoContextScanService.ts";
 import { GIT_DATE_CONCURRENCY, readHeadSha } from "../../src/services/contextScan/gitDate.ts";
 import { buildSnapshot, inspectCheckout } from "../../src/services/contextScan/repoContextScan.ts";
+import { discoverRepoContext } from "../../src/services/contextScan/scanDiscovery.ts";
 import { type Fixture, makeFixture, NOW_MS } from "./repoFixture.ts";
 
 let fixture: Fixture;
@@ -68,8 +69,50 @@ describe("one shared git pool", () => {
   });
 });
 
+describe("shared git pool across scans", () => {
+  const originalPath = process.env.PATH;
+  let shimDir: string;
+  const roots: Fixture[] = [];
+  afterEach(() => {
+    process.env.PATH = originalPath;
+    NodeFS.rmSync(shimDir, { recursive: true, force: true });
+    for (const root of roots.splice(0)) root.dispose();
+  });
+
+  it("never runs more than 8 git processes at once across two concurrent scans of different checkouts", async () => {
+    for (let r = 0; r < 2; r += 1) {
+      const root = makeFixture({ git: true });
+      for (let i = 0; i < 12; i += 1) root.write(`.capy/rules/rule-${i}.md`, `rule ${r}-${i}`);
+      root.commit("many", 3);
+      roots.push(root);
+    }
+    shimDir = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "gitshim-"));
+    const script = [
+      "#!/bin/sh",
+      `d="${shimDir}"`,
+      'touch "$d/run.$$"',
+      'ls "$d" | grep -c "^run\\." >> "$d/peak.log"',
+      "sleep 0.1",
+      'rm -f "$d/run.$$"',
+      `exec "${Bun.which("git")!}" "$@"`,
+    ].join("\n");
+    NodeFS.writeFileSync(NodePath.join(shimDir, "git"), script, { mode: 0o755 });
+    process.env.PATH = `${shimDir}:${originalPath}`;
+    await Promise.all(
+      roots.map((root) => scanRepoContext(root.dir, { nowMs: NOW_MS, force: true })),
+    );
+    const peaks = NodeFS.readFileSync(NodePath.join(shimDir, "peak.log"), "utf8")
+      .split("\n")
+      .filter((line) => line.length > 0)
+      .map(Number);
+    expect(peaks.length).toBeGreaterThan(20);
+    expect(Math.max(...peaks)).toBeLessThanOrEqual(GIT_DATE_CONCURRENCY);
+    expect(Math.max(...peaks)).toBeGreaterThan(4);
+  });
+});
+
 describe("scan deadline", () => {
-  it("dates every file by mtime when the deadline has already passed", async () => {
+  it("reads nothing and returns cleanly when the whole-scan deadline has already passed", async () => {
     fixture = makeFixture({ git: true });
     fixture.write("AGENTS.md", "rules");
     fixture.write(".agents/skills/deploy/SKILL.md", "---\nname: Deploy\n---\nx");
@@ -84,9 +127,19 @@ describe("scan deadline", () => {
       deadlineAtMs: Date.now() - 1,
     });
     expect(scan.headSha).toBe(headSha);
-    expect(scan.rules[0]?.lastCommitSha).toBeUndefined();
-    expect(scan.skills[0]?.lastCommitSha).toBeUndefined();
-    expect(scan.rules[0]?.ageDays).toBeLessThan(1);
+    expect(scan.rules).toEqual([]);
+    expect(scan.skills).toEqual([]);
+  });
+
+  it("stops discovery and stat at the deadline instead of walking the checkout", async () => {
+    fixture = makeFixture({ git: false });
+    fixture.write("AGENTS.md", "rules");
+    fixture.write(".agents/skills/deploy/SKILL.md", "---\nname: Deploy\n---\nx");
+    const expired = await discoverRepoContext(fixture.dir, { deadlineAtMs: Date.now() - 1 });
+    expect(expired).toEqual({ rules: [], skills: [] });
+    const inspected = await inspectCheckout(fixture.dir, Date.now() - 1);
+    expect(inspected.stated.rules).toEqual([]);
+    expect(inspected.stated.skills).toEqual([]);
   });
 });
 

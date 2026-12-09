@@ -79,21 +79,42 @@ describe("bounded fd reads", () => {
   it("returns the text of a regular file", async () => {
     fixture = makeFixture({ git: false });
     fixture.write("a.md", "hello");
-    expect(await readBoundedText(NodePath.join(fixture.dir, "a.md"))).toBe("hello");
+    expect(await readBoundedText(NodePath.join(fixture.dir, "a.md"), fixture.dir)).toBe("hello");
   });
 
   it("refuses a symlink at the final path component", async () => {
     fixture = makeFixture({ git: false });
     fixture.write("a.md", "hello");
     link("a.md", "b.md");
-    expect(await readBoundedText(NodePath.join(fixture.dir, "b.md"))).toBeNull();
+    expect(await readBoundedText(NodePath.join(fixture.dir, "b.md"), fixture.dir)).toBeNull();
   });
 
   it("refuses a file larger than the byte limit and a directory", async () => {
     fixture = makeFixture({ git: false });
     fixture.write("big.md", "x".repeat(MAX_CONTEXT_FILE_BYTES + 1));
-    expect(await readBoundedText(NodePath.join(fixture.dir, "big.md"))).toBeNull();
-    expect(await readBoundedText(fixture.dir)).toBeNull();
+    expect(await readBoundedText(NodePath.join(fixture.dir, "big.md"), fixture.dir)).toBeNull();
+    expect(await readBoundedText(fixture.dir, fixture.dir)).toBeNull();
+  });
+});
+
+describe("bounded reads re-verify confinement at open", () => {
+  it("rejects a file reached through a parent directory swapped for an outside symlink", async () => {
+    fixture = makeFixture({ git: false });
+    fixture.write("rules/a.md", "inside");
+    const discovered = NodePath.join(fixture.dir, "rules/a.md");
+    expect(await readBoundedText(discovered, fixture.dir)).toBe("inside");
+
+    NodeFS.writeFileSync(NodePath.join(outside, "a.md"), "outside secret");
+    NodeFS.rmSync(NodePath.join(fixture.dir, "rules"), { recursive: true });
+    link(outside, "rules");
+    expect(await readBoundedText(discovered, fixture.dir)).toBeNull();
+  });
+
+  it("rejects a real path outside the canonical root", async () => {
+    fixture = makeFixture({ git: false });
+    const secret = NodePath.join(outside, "secret.md");
+    NodeFS.writeFileSync(secret, "outside secret");
+    expect(await readBoundedText(secret, fixture.dir)).toBeNull();
   });
 });
 

@@ -122,6 +122,25 @@ describe("repo skill invocation", () => {
     expect(prompt.endsWith("to staging")).toBe(true);
   });
 
+  it("keeps the exact checkout path in the instruction text and escapes it only in attributes", async () => {
+    const parent = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "ctxquote-"));
+    try {
+      const checkout = NodePath.join(parent, 'my "quoted"  repo');
+      const skillDir = NodePath.join(checkout, ".agents/skills/deploy");
+      NodeFS.mkdirSync(skillDir, { recursive: true });
+      NodeFS.writeFileSync(NodePath.join(skillDir, "SKILL.md"), "---\nname: Deploy\n---\nx");
+      const env = setup("claude", { plain: true });
+      db = env.db;
+      const scan = await scanRepoContext(checkout, { nowMs: NOW_MS, force: true });
+      const { prompt } = wrap(env, scan, { userPrompt: "/repo:deploy now" });
+      const exact = `${checkout}/.agents/skills/deploy/SKILL.md`;
+      expect(prompt).toContain(`Read and follow the skill instructions at \`${exact}\`.`);
+      expect(prompt).toContain(`path="${exact.replaceAll('"', "&quot;")}"`);
+    } finally {
+      NodeFS.rmSync(parent, { recursive: true, force: true });
+    }
+  });
+
   it("leaves an unknown command untouched", async () => {
     const env = setup("claude", { plain: true });
     db = env.db;

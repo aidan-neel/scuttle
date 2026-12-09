@@ -68,16 +68,31 @@ describe("formatRepoContext inlining", () => {
     },
   );
 
-  it.each(["opencode", "copilot"] as const)(
-    "inlines neither root file for %s, which loads both itself",
-    async (kind) => {
-      seed();
-      const text = rulesSection(await scan(), kind);
-      expect(text).not.toContain("AGENTS-BODY");
-      expect(text).not.toContain("CLAUDE-BODY");
-      expect(text).toContain("ALWAYS-BODY");
-    },
-  );
+  it("suppresses AGENTS.md for opencode but still inlines CLAUDE.md when both exist", async () => {
+    seed();
+    const text = rulesSection(await scan(), "opencode");
+    expect(text).not.toContain("AGENTS-BODY");
+    expect(text).toContain("CLAUDE-BODY");
+    expect(text).toContain("ALWAYS-BODY");
+  });
+
+  it("suppresses CLAUDE.md for opencode only when AGENTS.md is absent", async () => {
+    fixture = makeFixture({ git: true });
+    fixture.write("CLAUDE.md", "CLAUDE-ONLY-BODY");
+    fixture.commit("claude only", 1);
+    expect(rulesSection(await scan(), "opencode")).not.toContain("CLAUDE-ONLY-BODY");
+  });
+
+  it("inlines none of AGENTS.md, CLAUDE.md, or GEMINI.md for copilot", async () => {
+    seed();
+    fixture.write("GEMINI.md", "GEMINI-BODY");
+    fixture.commit("gemini", 1);
+    const text = rulesSection(await scan(), "copilot");
+    expect(text).not.toContain("AGENTS-BODY");
+    expect(text).not.toContain("CLAUDE-BODY");
+    expect(text).not.toContain("GEMINI-BODY");
+    expect(text).toContain("ALWAYS-BODY");
+  });
 
   it("inlines identical root files once", async () => {
     fixture = makeFixture({ git: true });

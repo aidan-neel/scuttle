@@ -4,6 +4,25 @@ export const SCAN_DEADLINE_MS = 5_000;
 
 const GIT_TIMEOUT_MS = 10_000;
 
+let activeGit = 0;
+
+const gitWaiters: Array<() => void> = [];
+
+/** One process-wide pool, so concurrent scans of different checkouts together never exceed the cap. */
+const acquireGitSlot = async (): Promise<void> => {
+  if (activeGit < GIT_DATE_CONCURRENCY) {
+    activeGit += 1;
+    return;
+  }
+  await new Promise<void>((resolve) => gitWaiters.push(resolve));
+};
+
+const releaseGitSlot = (): void => {
+  const next = gitWaiters.shift();
+  if (next === undefined) activeGit -= 1;
+  else next();
+};
+
 const MS_PER_DAY = 86_400_000;
 
 export interface FileDate {
@@ -34,9 +53,11 @@ const runGit = async (
   args: ReadonlyArray<string>,
   deadlineAtMs: number,
 ): Promise<string | null> => {
-  const timeout = Math.min(GIT_TIMEOUT_MS, deadlineAtMs - Date.now());
-  if (timeout <= 0) return null;
+  if (deadlineAtMs - Date.now() <= 0) return null;
+  await acquireGitSlot();
   try {
+    const timeout = Math.min(GIT_TIMEOUT_MS, deadlineAtMs - Date.now());
+    if (timeout <= 0) return null;
     const proc = Bun.spawn(["git", "--literal-pathspecs", "-C", cwd, ...args], {
       stdout: "pipe",
       stderr: "ignore",
@@ -48,6 +69,8 @@ const runGit = async (
     return exitCode === 0 ? output.trim() : null;
   } catch {
     return null;
+  } finally {
+    releaseGitSlot();
   }
 };
 

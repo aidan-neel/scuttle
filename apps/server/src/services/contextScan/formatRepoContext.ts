@@ -8,15 +8,23 @@ import { escapeMarkup, toAttributeValue, toSingleLine } from "./promptSafety.ts"
 import type { RepoContextSnapshot } from "./snapshot.ts";
 
 /** Root files each harness already loads into its own context, so Scuttle must not inline them again. */
-export const HARNESS_AUTOLOADED_ROOT_FILES: Readonly<Record<ProviderKind, ReadonlyArray<string>>> =
-  {
-    claude: ["CLAUDE.md"],
-    codex: ["AGENTS.md"],
-    antigravity: [],
-    opencode: ["AGENTS.md", "CLAUDE.md"],
-    copilot: ["AGENTS.md", "CLAUDE.md"],
-    "acp-registry": [],
-  };
+export const autoloadedRootFiles = (
+  providerKind: ProviderKind,
+  presentRootNames: ReadonlySet<string>,
+): ReadonlyArray<string> => {
+  switch (providerKind) {
+    case "claude":
+      return ["CLAUDE.md"];
+    case "codex":
+      return ["AGENTS.md"];
+    case "opencode":
+      return presentRootNames.has("AGENTS.md") ? ["AGENTS.md"] : ["CLAUDE.md"];
+    case "copilot":
+      return ["AGENTS.md", "CLAUDE.md", "GEMINI.md"];
+    default:
+      return [];
+  }
+};
 
 export const REPO_CONTEXT_MAX_CHARS = 20_000;
 export const INLINE_FILE_CHARS = 6_000;
@@ -26,6 +34,9 @@ export const REPO_SKILL_COMMAND_PREFIX = "/repo:";
 
 export const REPO_CONTEXT_WITHDRAWN =
   "<scuttle_repo_rules>All previously loaded repository rules and skills were removed. Stop following them.</scuttle_repo_rules>";
+
+export const REPO_RULES_WITHDRAWN =
+  "<scuttle_repo_rules>All previously loaded repository rules were removed.</scuttle_repo_rules>";
 
 const MANIFEST_RULES_CHARS = 7_000;
 const MANIFEST_SKILLS_CHARS = 4_000;
@@ -47,9 +58,19 @@ const basename = (relPath: string): string => relPath.slice(relPath.lastIndexOf(
 
 const scopeLabel = (scopeDir: string): string => (scopeDir.length === 0 ? "." : scopeDir);
 
-const isAutoLoaded = (rule: RepoContextFile, providerKind: ProviderKind): boolean =>
-  rule.scopeDir.length === 0 &&
-  HARNESS_AUTOLOADED_ROOT_FILES[providerKind].includes(basename(rule.relPath));
+const autoLoadedNames = (
+  snapshot: RepoContextSnapshot,
+  providerKind: ProviderKind,
+): ReadonlyArray<string> =>
+  autoloadedRootFiles(
+    providerKind,
+    new Set(
+      snapshot.scan.rules.filter((r) => r.scopeDir.length === 0).map((r) => basename(r.relPath)),
+    ),
+  );
+
+const isAutoLoaded = (rule: RepoContextFile, autoLoaded: ReadonlyArray<string>): boolean =>
+  rule.scopeDir.length === 0 && autoLoaded.includes(basename(rule.relPath));
 
 const wantsInline = (rule: RepoContextFile): boolean =>
   rule.alwaysApply === true ||
@@ -58,13 +79,13 @@ const wantsInline = (rule: RepoContextFile): boolean =>
 const dateNote = (item: { readonly lastModifiedIso: string; readonly stale: boolean }): string =>
   `modified ${item.lastModifiedIso.slice(0, 10)}${item.stale ? " [STALE]" : ""}`;
 
-const formatRuleLine = (rule: RepoContextFile, providerKind: ProviderKind): string => {
+const formatRuleLine = (rule: RepoContextFile, autoLoaded: ReadonlyArray<string>): string => {
   const parts = [
     `- ${toSingleLine(rule.relPath, MAX_PATH_CHARS)} [${rule.kind}] scope=${toSingleLine(scopeLabel(rule.scopeDir), MAX_PATH_CHARS)}`,
     ...(rule.alwaysApply === true ? ["alwaysApply"] : []),
     ...(rule.globs ? [`globs=${toSingleLine(rule.globs.join(","), MAX_GLOBS_CHARS)}`] : []),
     dateNote(rule),
-    ...(isAutoLoaded(rule, providerKind) ? ["[auto-loaded by harness]"] : []),
+    ...(isAutoLoaded(rule, autoLoaded) ? ["[auto-loaded by harness]"] : []),
     ...(rule.description ? [`- ${toSingleLine(rule.description, MAX_DESCRIPTION_CHARS)}`] : []),
   ];
   return parts.join(" ");
@@ -96,18 +117,18 @@ const fitLines = (
 
 const selectInlineRules = (
   snapshot: RepoContextSnapshot,
-  providerKind: ProviderKind,
+  autoLoaded: ReadonlyArray<string>,
   budget: number,
 ): ReadonlyArray<string> => {
   const seen = new Set<string>();
   for (const rule of snapshot.scan.rules) {
-    if (isAutoLoaded(rule, providerKind)) seen.add(rule.sha256);
+    if (isAutoLoaded(rule, autoLoaded)) seen.add(rule.sha256);
   }
   const blocks: string[] = [];
   let remaining = budget;
   for (const rule of snapshot.scan.rules) {
     const body = snapshot.bodies.get(rule.relPath);
-    const skip = !wantsInline(rule) || isAutoLoaded(rule, providerKind) || seen.has(rule.sha256);
+    const skip = !wantsInline(rule) || isAutoLoaded(rule, autoLoaded) || seen.has(rule.sha256);
     if (skip || body === undefined) continue;
     const path = toAttributeValue(rule.relPath, MAX_PATH_CHARS);
     const frame = `<rule path="${path}">\n\n[truncated, read ${path} for the rest]\n</rule>`;
@@ -131,8 +152,9 @@ export const formatRepoRules = (
 ): string => {
   const { rules } = snapshot.scan;
   if (rules.length === 0) return "";
+  const autoLoaded = autoLoadedNames(snapshot, providerKind);
   const manifest = fitLines(
-    rules.map((rule) => formatRuleLine(rule, providerKind)),
+    rules.map((rule) => formatRuleLine(rule, autoLoaded)),
     MANIFEST_RULES_CHARS,
     "rule files",
   );
@@ -147,7 +169,7 @@ export const formatRepoRules = (
       "</scuttle_repo_rules>",
     ].join("\n");
   const inlineBudget = budget - frame([]).length - 2;
-  return frame(inlineBudget > 0 ? selectInlineRules(snapshot, providerKind, inlineBudget) : []);
+  return frame(inlineBudget > 0 ? selectInlineRules(snapshot, autoLoaded, inlineBudget) : []);
 };
 
 export const formatRepoSkills = (snapshot: RepoContextSnapshot): string => {
@@ -162,13 +184,21 @@ export const formatRepoSkills = (snapshot: RepoContextSnapshot): string => {
 };
 
 /** Renders both sections within one shared budget, so the complete repo context stays under 20,000 characters. */
+export const formatRepoContextParts = (
+  snapshot: RepoContextSnapshot,
+  providerKind: ProviderKind,
+): { readonly rules: string; readonly skills: string } => {
+  const skills = formatRepoSkills(snapshot);
+  const rules = formatRepoRules(snapshot, providerKind, REPO_CONTEXT_MAX_CHARS - skills.length - 1);
+  return { rules, skills };
+};
+
 export const formatRepoContext = (
   snapshot: RepoContextSnapshot | undefined,
   providerKind: ProviderKind,
 ): ReadonlyArray<string> => {
   if (snapshot === undefined) return [];
-  const skills = formatRepoSkills(snapshot);
-  const rules = formatRepoRules(snapshot, providerKind, REPO_CONTEXT_MAX_CHARS - skills.length - 1);
+  const { rules, skills } = formatRepoContextParts(snapshot, providerKind);
   return [rules, skills].filter((section) => section.length > 0);
 };
 

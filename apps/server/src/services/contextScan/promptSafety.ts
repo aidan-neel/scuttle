@@ -16,3 +16,21 @@ export const toSingleLine = (text: string, max: number): string => {
 /** Makes repository text safe inside a double-quoted prompt attribute. */
 export const toAttributeValue = (text: string, max: number): string =>
   toSingleLine(text, max).replace(/"/g, "'");
+
+const ATTRIBUTE_ESCAPES: Readonly<Record<string, string>> = {
+  "&": "&amp;",
+  '"': "&quot;",
+  "<": "&lt;",
+  ">": "&gt;",
+  "\n": "&#10;",
+  "\r": "&#13;",
+};
+
+/** XML-escapes text for a double-quoted tag attribute without altering any other character. */
+export const escapeXmlAttribute = (text: string): string =>
+  text.replace(/[&"<>\n\r]/g, (char) => ATTRIBUTE_ESCAPES[char]!);
+
+const CLOSING_TAG_RE = /<\/(scuttle_)/gi;
+
+/** Keeps exact text readable but stops it from closing a `<scuttle_*>` block. */
+export const escapeClosingTags = (text: string): string => text.replace(CLOSING_TAG_RE, "<\\/$1");

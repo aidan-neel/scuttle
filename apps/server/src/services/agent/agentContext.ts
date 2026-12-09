@@ -21,7 +21,7 @@ import {
 import { readPerformanceTrackingEnabled } from "../ModelPerformanceService.ts";
 import { readScopedModelTierConfigs } from "../ModelTierService.ts";
 import { toScuttleSkills } from "../contextScan/formatRepoContext.ts";
-import { toAttributeValue } from "../contextScan/promptSafety.ts";
+import { escapeClosingTags, escapeXmlAttribute } from "../contextScan/promptSafety.ts";
 import type { RepoContextSnapshot } from "../contextScan/snapshot.ts";
 import {
   getCachedVendoredSkills,
@@ -108,10 +108,11 @@ const formatSkillPreamble = (input: {
   if (invocation === null) return prompt;
   const { skill, remainder } = invocation;
   const isRepoSkill = skill.source === "repo";
-  const attr = (value: string) => (isRepoSkill ? toAttributeValue(value, 300) : value);
+  const attr = (value: string) => (isRepoSkill ? escapeXmlAttribute(value) : value);
+  const bodyPath = isRepoSkill ? escapeClosingTags(skill.path) : skill.path;
   const header = [
     `<scuttle_skill command="${skill.command}" name="${attr(skill.name)}" path="${attr(skill.path)}"${isRepoSkill ? ' source="repo"' : ` root="${skillsRoot}"`}>`,
-    `Read and follow the skill instructions at \`${attr(skill.path)}\`.`,
+    `Read and follow the skill instructions at \`${bodyPath}\`.`,
     ...(isRepoSkill
       ? []
       : [

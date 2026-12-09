@@ -55,7 +55,12 @@ const refresh = async (
     return snapshot;
   }
   const snapshot = await buildSnapshot({ cwd, headSha, stated, nowMs, deadlineAtMs });
-  writeCache(cwd, { signature, snapshot, checkedAtMs: nowMs });
+  const cutShort = Date.now() >= deadlineAtMs;
+  writeCache(cwd, {
+    signature: cutShort ? `deadline:${signature}` : signature,
+    snapshot,
+    checkedAtMs: nowMs,
+  });
   return snapshot;
 };
 

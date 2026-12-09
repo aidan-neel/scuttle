@@ -16,6 +16,8 @@ import { setup, wrap } from "./agentFixture.ts";
 import { type Fixture, makeFixture, NOW_MS } from "./repoFixture.ts";
 
 const WITHDRAWN = "All previously loaded repository rules and skills were removed";
+const RULES_WITHDRAWN =
+  "<scuttle_repo_rules>All previously loaded repository rules were removed.</scuttle_repo_rules>";
 
 let fixture: Fixture;
 let db: Database | undefined;
@@ -67,6 +69,33 @@ describe.each([
     const next = wrap(env, empty, { resumed: true });
     expect(next.prompt).toBe("hey");
     expect(next.pendingEffects.contextHash).toBeUndefined();
+  });
+
+  it("withdraws deleted rules even when a repo skill remains", async () => {
+    const env = setup("antigravity", { plain });
+    db = env.db;
+    const first = wrap(env, await snapshot());
+    updateThreadContextHash(env.db, env.thread.id, first.pendingEffects.contextHash!, 0);
+    NodeFS.rmSync(NodePath.join(fixture.dir, "AGENTS.md"));
+
+    const resumed = wrap(env, await snapshot(), { resumed: true });
+    expect(resumed.prompt).toContain(RULES_WITHDRAWN);
+    expect(resumed.prompt).toContain("<scuttle_repo_skills>");
+    expect(resumed.prompt).not.toContain("ROOT-RULES-V1");
+
+    updateThreadContextHash(env.db, env.thread.id, resumed.pendingEffects.contextHash!, 0);
+    const next = wrap(env, await snapshot(), { resumed: true });
+    expect(next.prompt).not.toContain(RULES_WITHDRAWN);
+  });
+
+  it("stays quiet when only the skills change and no rule was ever loaded", async () => {
+    NodeFS.rmSync(NodePath.join(fixture.dir, "AGENTS.md"));
+    const env = setup("antigravity", { plain });
+    db = env.db;
+    const first = wrap(env, await snapshot());
+    updateThreadContextHash(env.db, env.thread.id, first.pendingEffects.contextHash!, 0);
+    const resumed = wrap(env, await snapshot(), { resumed: true });
+    expect(resumed.prompt).not.toContain(RULES_WITHDRAWN);
   });
 
   it("does not withdraw when no scan is available", async () => {

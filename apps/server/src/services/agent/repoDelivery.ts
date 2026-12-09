@@ -1,11 +1,19 @@
 import type { ProviderKind } from "@scuttle/contracts";
-import { formatRepoContext, REPO_CONTEXT_WITHDRAWN } from "../contextScan/formatRepoContext.ts";
+import {
+  formatRepoContextParts,
+  REPO_CONTEXT_WITHDRAWN,
+  REPO_RULES_WITHDRAWN,
+} from "../contextScan/formatRepoContext.ts";
 import type { RepoContextSnapshot } from "../contextScan/snapshot.ts";
 import { hashContext } from "./turnContextItems.ts";
 
 export const EMPTY_REPO_HASH = "empty";
 
 const REPO_MARKER = "#repo:";
+
+const RULES_PREFIX = "r:";
+
+const SKILLS_PREFIX = "|s:";
 
 export const composeContextHash = (base: string, repoHash: string | null): string =>
   repoHash === null ? base : `${base}${REPO_MARKER}${repoHash}`;
@@ -15,15 +23,32 @@ export const storedRepoHash = (stored: string | null): string | null => {
   return stored === null || index < 0 ? null : stored.slice(index + REPO_MARKER.length);
 };
 
+/** A stored hash from before rules and skills were hashed apart counts as rules when it is not empty. */
+const hadRules = (previous: string | null): boolean => {
+  if (previous === null || previous === EMPTY_REPO_HASH) return false;
+  if (!previous.startsWith(RULES_PREFIX)) return true;
+  const rulesHash = previous.slice(RULES_PREFIX.length, previous.indexOf(SKILLS_PREFIX));
+  return rulesHash !== EMPTY_REPO_HASH;
+};
+
+const encodeRepoHash = (parts: { readonly rules: string; readonly skills: string }): string => {
+  const hashOf = (section: string) => (section.length > 0 ? hashContext(section) : EMPTY_REPO_HASH);
+  return `${RULES_PREFIX}${hashOf(parts.rules)}${SKILLS_PREFIX}${hashOf(parts.skills)}`;
+};
+
 export interface RepoDelivery {
   readonly sections: ReadonlyArray<string>;
   readonly withdrawal: ReadonlyArray<string>;
   readonly hash: string | null;
 }
 
+const withdrawalFor = (parts: { readonly rules: string; readonly skills: string }): string =>
+  parts.skills.length > 0 ? REPO_RULES_WITHDRAWN : REPO_CONTEXT_WITHDRAWN;
+
 /**
  * Decides what repo context a turn carries. No scan keeps the stored state untouched. A scan
- * that found nothing, after the session loaded rules, records "empty" and withdraws them.
+ * with no rules, after the session loaded rules, withdraws them even when repo skills remain.
+ * The stored hash keeps the rules and skills hashes apart so that loss is visible.
  */
 export const planRepoDelivery = (input: {
   readonly snapshot: RepoContextSnapshot | undefined;
@@ -33,14 +58,10 @@ export const planRepoDelivery = (input: {
 }): RepoDelivery => {
   const previous = storedRepoHash(input.storedHash);
   if (input.snapshot === undefined) return { sections: [], withdrawal: [], hash: previous };
-  const sections = formatRepoContext(input.snapshot, input.providerKind);
-  if (sections.length > 0) {
-    return { sections, withdrawal: [], hash: hashContext(sections.join("\n")) };
-  }
-  const hadRules = previous !== null && previous !== EMPTY_REPO_HASH;
-  return {
-    sections: [],
-    withdrawal: hadRules && !input.isFreshProviderSession ? [REPO_CONTEXT_WITHDRAWN] : [],
-    hash: previous === null ? null : EMPTY_REPO_HASH,
-  };
+  const parts = formatRepoContextParts(input.snapshot, input.providerKind);
+  const sections = [parts.rules, parts.skills].filter((section) => section.length > 0);
+  const withdraw = parts.rules.length === 0 && hadRules(previous) && !input.isFreshProviderSession;
+  const withdrawal = withdraw ? [withdrawalFor(parts)] : [];
+  if (sections.length > 0) return { sections, withdrawal, hash: encodeRepoHash(parts) };
+  return { sections: [], withdrawal, hash: previous === null ? null : EMPTY_REPO_HASH };
 };

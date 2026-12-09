@@ -7,6 +7,8 @@ import {
   type RepoSkillEntry,
 } from "@scuttle/contracts";
 import { omitUndefined } from "@scuttle/shared/object";
+import * as NodeFSP from "node:fs/promises";
+import * as NodePath from "node:path";
 import { readBoundedText, statRegularFile } from "./boundedRead.ts";
 import {
   frontmatterBoolean,
@@ -42,22 +44,29 @@ interface FileStat {
 }
 
 interface StatedDiscovery {
+  readonly canonicalRoot: string;
   readonly rules: ReadonlyArray<DiscoveredRule & FileStat>;
   readonly skills: ReadonlyArray<DiscoveredSkill & FileStat>;
 }
 
 const sha256 = (text: string): string => createHash("sha256").update(text).digest("hex");
 
-const statDiscovery = async (discovery: Discovery): Promise<StatedDiscovery> => {
-  const stat = <T extends { readonly realPath: string }>(item: T) =>
-    statRegularFile(item.realPath).then((fileStat) =>
-      fileStat === null ? null : { ...item, ...fileStat },
-    );
+const statDiscovery = async (
+  discovery: Discovery,
+  canonicalRoot: string,
+  deadlineAtMs: number,
+): Promise<StatedDiscovery> => {
+  const stat = async <T extends { readonly realPath: string }>(item: T) => {
+    if (Date.now() >= deadlineAtMs) return null;
+    const fileStat = await statRegularFile(item.realPath);
+    return fileStat === null ? null : { ...item, ...fileStat };
+  };
   const [rules, skills] = await Promise.all([
     mapWithConcurrency(discovery.rules, FS_CONCURRENCY, stat),
     mapWithConcurrency(discovery.skills, FS_CONCURRENCY, stat),
   ]);
   return {
+    canonicalRoot,
     rules: rules.filter((item) => item !== null),
     skills: skills.filter((item) => item !== null),
   };
@@ -133,10 +142,15 @@ const fingerprintOf = (
   return sha256(lines.join("\n")).slice(0, 16);
 };
 
-const readTexts = async <T extends { readonly realPath: string }>(items: ReadonlyArray<T>) => {
+const readTexts = async <T extends { readonly realPath: string }>(
+  items: ReadonlyArray<T>,
+  canonicalRoot: string,
+  deadlineAtMs: number,
+) => {
   const read = await mapWithConcurrency(items, FS_CONCURRENCY, async (item) => ({
     item,
-    content: await readBoundedText(item.realPath),
+    content:
+      Date.now() >= deadlineAtMs ? null : await readBoundedText(item.realPath, canonicalRoot),
   }));
   return read.flatMap(({ item, content }) => (content === null ? [] : [{ item, content }]));
 };
@@ -152,8 +166,8 @@ export interface ScanInput {
 export const buildSnapshot = async (input: ScanInput): Promise<RepoContextSnapshot> => {
   const { cwd, headSha, stated, nowMs, deadlineAtMs } = input;
   const [readableRules, readableSkills] = await Promise.all([
-    readTexts(stated.rules),
-    readTexts(stated.skills),
+    readTexts(stated.rules, stated.canonicalRoot, deadlineAtMs),
+    readTexts(stated.skills, stated.canonicalRoot, deadlineAtMs),
   ]);
   const dates = await mapWithConcurrency(
     [...readableRules, ...readableSkills],
@@ -213,10 +227,11 @@ export const reageSnapshot = (
 };
 
 export const inspectCheckout = async (cwd: string, deadlineAtMs: number) => {
+  const canonicalRoot = (await NodeFSP.realpath(cwd).catch(() => null)) ?? NodePath.resolve(cwd);
   const [headSha, discovery] = await Promise.all([
     readHeadSha(cwd, deadlineAtMs),
-    discoverRepoContext(cwd),
+    discoverRepoContext(cwd, { deadlineAtMs, canonicalRoot }),
   ]);
-  const stated = await statDiscovery(discovery);
+  const stated = await statDiscovery(discovery, canonicalRoot, deadlineAtMs);
   return { headSha, stated, signature: signatureOf(headSha, stated) };
 };
