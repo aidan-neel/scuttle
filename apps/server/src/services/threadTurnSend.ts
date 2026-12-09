@@ -11,6 +11,7 @@ import {
   type StartSteeringTurn,
   stopRunForPendingLocation,
 } from "./threadQueueDispatch.ts";
+import { listQueuedTurnsByThread } from "./threadQueueStore.ts";
 import { ThreadServiceError } from "./threadServiceTypes.ts";
 import { readThreadById } from "./threadStore.ts";
 import { startPreparedTurn } from "./threadTurnDispatch.ts";
@@ -91,7 +92,9 @@ export const makeThreadTurnSend = (deps: {
     }
     // A message queued during the last turn is starting, so an automated turn that arrived after it
     // waits its turn. Wakeups read this error as busy and try again.
-    if (isAutomatedOrigin(origin) && deps.isDrainingQueue(threadId)) {
+    const queuedStarting =
+      deps.isDrainingQueue(threadId) && listQueuedTurnsByThread(db, threadId).length > 0;
+    if (isAutomatedOrigin(origin) && queuedStarting) {
       return yield* new ThreadServiceError({
         detail: "This thread already has a turn running: a queued message is starting.",
       });
