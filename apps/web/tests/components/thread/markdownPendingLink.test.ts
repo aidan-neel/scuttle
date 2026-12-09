@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { trimPendingLink } from "../../../src/components/thread/markdownPendingLink.ts";
+import { lexMarkdown } from "../../../src/components/thread/markdownLex.ts";
 import { settledStreamingText } from "../../../src/components/thread/markdownStream.ts";
 
 const THREAD_LINK = "[SCUT-4](scuttle-thread://3f9c1d2e)";
@@ -72,6 +73,28 @@ describe("trimPendingLink", () => {
     }
   });
 
+  test("cuts a half-written link on the line right after a closed fence", () => {
+    expect(trimPendingLink("```ts\nconst a = 1;\n```\nSee [the PR](https://example.com/p")).toBe(
+      "```ts\nconst a = 1;\n```\nSee ",
+    );
+    expect(trimPendingLink("~~~\ncode\n~~~\nSee [SCUT")).toBe("~~~\ncode\n~~~\nSee ");
+  });
+
+  test("keeps a finished link after a closed fence and brackets inside the fence", () => {
+    for (const text of [
+      `\`\`\`\ncode\n\`\`\`\nSee ${THREAD_LINK}`,
+      "```md\n[x](http\n```",
+      "```md\n[x](http\n```\nDone.",
+    ]) {
+      expect(trimPendingLink(text)).toBe(text);
+    }
+  });
+
+  test("leaves everything alone while a fence is still open", () => {
+    const text = "Intro\n```md\n[SCUT-4](scuttle-thr";
+    expect(trimPendingLink(text)).toBe(text);
+  });
+
   test("leaves an escaped bracket alone", () => {
     expect(trimPendingLink("Literal \\[SCUT")).toBe("Literal \\[SCUT");
   });
@@ -82,6 +105,15 @@ describe("settledStreamingText with a pending link", () => {
     const partial = "Dispatched [SCUT-4](scuttle-thread://3f9c";
     expect(settledStreamingText(partial)).toBe("Dispatched ");
     expect(settledStreamingText(`Dispatched ${THREAD_LINK}`)).toBe(`Dispatched ${THREAD_LINK}`);
+  });
+
+  test("never lets the lexer link a half-written URL after a fence", () => {
+    const settled = settledStreamingText("```ts\nconst a = 1;\n```\nSee [the PR](https://exa");
+    const tokens = lexMarkdown(settled);
+    const json = JSON.stringify(tokens);
+
+    expect(json).not.toContain('"type":"link"');
+    expect(settled.endsWith("See ")).toBe(true);
   });
 
   test("still closes a pending code span before an unfinished link", () => {

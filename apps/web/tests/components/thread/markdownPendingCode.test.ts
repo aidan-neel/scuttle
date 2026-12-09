@@ -39,6 +39,12 @@ describe("closePendingCodeSpan", () => {
     expect(closePendingCodeSpan(closed)).toBe(closed);
   });
 
+  test("closes a span in the prose right after a closed fence", () => {
+    expect(closePendingCodeSpan("```ts\nconst a = `x\n```\nThen run `sleep")).toBe(
+      "```ts\nconst a = `x\n```\nThen run `sleep`",
+    );
+  });
+
   test("looks only at the last paragraph", () => {
     expect(closePendingCodeSpan("Stray ` tick\n\nThen `code")).toBe("Stray ` tick\n\nThen `code`");
     expect(closePendingCodeSpan("Stray ` tick\n\nPlain next")).toBe("Stray ` tick\n\nPlain next");
