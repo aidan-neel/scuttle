@@ -1,5 +1,5 @@
 import type { ThreadTurn } from "@scuttle/contracts";
-import { AT_BOTTOM_PX } from "./autoScroller.ts";
+import { AT_BOTTOM_PX, distanceFromBottom, type ScrollBox } from "./autoScroller.ts";
 
 export const STICK_THRESHOLD_PX = 220;
 export const UNPIN_SUPPRESS_MS = 800;
@@ -95,3 +95,22 @@ export const classifyTurnChange = (
  */
 export const relaxedRoomPx = (roomPx: number, slackPx: number): number =>
   Math.max(0, roomPx - Math.max(0, slackPx));
+
+/** Where the view last stood, so a scroll event can tell the reader's moves from the view's own. */
+export const makeScrollMark = () => {
+  let top = 0;
+  let distance = 0;
+
+  return {
+    top: () => top,
+    distance: () => distance,
+    set: (topPx: number, distancePx: number) => {
+      top = topPx;
+      distance = distancePx;
+    },
+    record: (el: ScrollBox) => {
+      top = el.scrollTop;
+      distance = distanceFromBottom(el);
+    },
+  };
+};

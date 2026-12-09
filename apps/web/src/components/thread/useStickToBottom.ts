@@ -7,13 +7,13 @@ import {
   distanceFromBottom,
   isPacedGrowth,
   makeAutoScroller,
-  type ScrollBox,
 } from "./autoScroller.ts";
 import {
   canAnchorTurn,
   classifyTurnChange,
   computeAnchoredTurnMinHeight,
   computeNextPinned,
+  makeScrollMark,
   shouldRepinAfterResize,
   type TurnTrack,
   UNPIN_SUPPRESS_MS,
@@ -91,25 +91,6 @@ const contentOf = (
 
 const bottomPaddingOf = (el: HTMLElement) =>
   Number.parseFloat(getComputedStyle(el).paddingBottom) || 0;
-
-/** Where the view last stood, so a scroll event can tell the reader's moves from the view's own. */
-const makeScrollMark = () => {
-  let top = 0;
-  let distance = 0;
-
-  return {
-    top: () => top,
-    distance: () => distance,
-    set: (topPx: number, distancePx: number) => {
-      top = topPx;
-      distance = distancePx;
-    },
-    record: (el: ScrollBox) => {
-      top = el.scrollTop;
-      distance = distanceFromBottom(el);
-    },
-  };
-};
 
 const consumesKey = (target: EventTarget | null, key: string) =>
   target instanceof HTMLElement &&
@@ -338,6 +319,15 @@ export function useStickToBottom(
         else el.scrollTop = carriedPx >= 0 ? Math.max(el.scrollTop, carriedTop) : carriedTop;
         mark.record(el);
       }
+      if (
+        carriedPx === 0 &&
+        roomGrowthPx === 0 &&
+        mark.distance() <= 1 &&
+        el.scrollTop < mark.top() - 1
+      ) {
+        el.scrollTop = mark.top();
+        mark.record(el);
+      }
       if (!reaching) followToBottom(el);
     };
     const onResize = () => settle(false);
@@ -396,8 +386,10 @@ export function useStickToBottom(
       const restDist =
         leaving && dist > ROUNDING_PX && relaxRoom(el) ? distanceFromBottom(el) : dist;
       const anchored = mark.distance() <= 1 && scrollTop > mark.top() + 1;
+      const clamped = mark.distance() <= 1 && scrollTop < mark.top() - 1;
       if (pinnedRef.current && !reading && !scroller.isActive() && (restDist > 1 || anchored)) {
-        followToBottom(el);
+        if (clamped) scroller.toBottom(el, false);
+        else followToBottom(el);
         return;
       }
 
