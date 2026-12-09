@@ -14,6 +14,7 @@ import {
 import { ThreadServiceError } from "./threadServiceTypes.ts";
 import { readThreadById } from "./threadStore.ts";
 import { startPreparedTurn } from "./threadTurnDispatch.ts";
+import { isAutomatedOrigin } from "./turnQueries.ts";
 import type { ActiveRun, PendingApprovalResolver, TurnRunnerDeps } from "./turnRunner.ts";
 
 export const makeThreadTurnSend = (deps: {
@@ -26,6 +27,7 @@ export const makeThreadTurnSend = (deps: {
   readonly apiBaseUrl: () => string;
   readonly skillsRoot: string;
   readonly rolloverInProgress: (threadId: ThreadId) => Promise<void> | undefined;
+  readonly isDrainingQueue: (threadId: ThreadId) => boolean;
   readonly requireThread: (threadId: ThreadId) => Effect.Effect<Thread, ThreadServiceError>;
   readonly requireEnabledProvider: (
     providerId: Thread["modelSelection"]["providerId"],
@@ -87,6 +89,13 @@ export const makeThreadTurnSend = (deps: {
       }
       return outcome.result;
     }
+    // A message queued during the last turn is starting, so an automated turn that arrived after it
+    // waits its turn. Wakeups read this error as busy and try again.
+    if (isAutomatedOrigin(origin) && deps.isDrainingQueue(threadId)) {
+      return yield* new ThreadServiceError({
+        detail: "This thread already has a turn running: a queued message is starting.",
+      });
+    }
     const turn = yield* startingTurn(() =>
       startPreparedTurn({
         db,
@@ -108,7 +117,12 @@ export const makeThreadTurnSend = (deps: {
     input: SendTurnInput,
     options?: { readonly origin?: TurnOrigin },
   ) {
-    const outcome = yield* dispatchTurn(threadId, input, options);
+    // Callers here need a turn back, so a message to a busy bot steers instead of queueing.
+    const outcome = yield* dispatchTurn(
+      threadId,
+      { ...input, mode: input.mode ?? "steer" },
+      options,
+    );
     if (outcome.kind === "queued") {
       return yield* new ThreadServiceError({
         detail: `Turn queued (${outcome.queuedTurn.id}) while thread is running.`,

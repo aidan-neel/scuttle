@@ -269,6 +269,7 @@ const make = Effect.gen(function* () {
     apiBaseUrl: () => config.apiBaseUrlRef.url,
     skillsRoot: config.skillsRoot,
     rolloverInProgress: rollovers.inProgress,
+    isDrainingQueue,
     requireThread,
     requireEnabledProvider,
     steeringTurnStarter,
