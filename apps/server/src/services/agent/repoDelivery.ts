@@ -46,7 +46,8 @@ const withdrawalFor = (parts: { readonly rules: string; readonly skills: string 
   parts.skills.length > 0 ? REPO_RULES_WITHDRAWN : REPO_CONTEXT_WITHDRAWN;
 
 /**
- * Decides what repo context a turn carries. No scan keeps the stored state untouched. A scan
+ * Decides what repo context a turn carries. No scan, or a scan the deadline cut short, keeps the
+ * stored state untouched and never withdraws anything. A scan
  * with no rules, after the session loaded rules, withdraws them even when repo skills remain.
  * The stored hash keeps the rules and skills hashes apart so that loss is visible.
  */
@@ -57,7 +58,9 @@ export const planRepoDelivery = (input: {
   readonly isFreshProviderSession: boolean;
 }): RepoDelivery => {
   const previous = storedRepoHash(input.storedHash);
-  if (input.snapshot === undefined) return { sections: [], withdrawal: [], hash: previous };
+  if (input.snapshot === undefined || input.snapshot.incomplete) {
+    return { sections: [], withdrawal: [], hash: previous };
+  }
   const parts = formatRepoContextParts(input.snapshot, input.providerKind);
   const sections = [parts.rules, parts.skills].filter((section) => section.length > 0);
   const withdraw = parts.rules.length === 0 && hadRules(previous) && !input.isFreshProviderSession;

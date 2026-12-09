@@ -55,13 +55,14 @@ const refresh = async (
     return snapshot;
   }
   const snapshot = await buildSnapshot({ cwd, headSha, stated, nowMs, deadlineAtMs });
-  const cutShort = Date.now() >= deadlineAtMs;
-  writeCache(cwd, {
-    signature: cutShort ? `deadline:${signature}` : signature,
-    snapshot,
-    checkedAtMs: nowMs,
-  });
-  return snapshot;
+  if (!snapshot.incomplete) {
+    writeCache(cwd, { signature, snapshot, checkedAtMs: nowMs });
+    return snapshot;
+  }
+  const lastComplete = existing !== undefined && !existing.snapshot.incomplete;
+  const kept = lastComplete ? reageSnapshot(existing.snapshot, nowMs) : snapshot;
+  writeCache(cwd, { signature: `deadline:${signature}`, snapshot: kept, checkedAtMs: nowMs });
+  return kept;
 };
 
 /** `force` skips the freshness window and the stat signature, so edited content is always re-read. */

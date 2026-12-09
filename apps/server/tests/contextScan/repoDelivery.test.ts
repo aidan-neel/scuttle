@@ -11,7 +11,7 @@ import {
   warmRepoContext,
 } from "../../src/services/contextScan/RepoContextScanService.ts";
 import type { RepoContextSnapshot } from "../../src/services/contextScan/snapshot.ts";
-import { updateThreadContextHash } from "../../src/services/threadStore.ts";
+import { readThreadContextHash, updateThreadContextHash } from "../../src/services/threadStore.ts";
 import { setup, wrap } from "./agentFixture.ts";
 import { type Fixture, makeFixture, NOW_MS } from "./repoFixture.ts";
 
@@ -96,6 +96,16 @@ describe.each([
     updateThreadContextHash(env.db, env.thread.id, first.pendingEffects.contextHash!, 0);
     const resumed = wrap(env, await snapshot(), { resumed: true });
     expect(resumed.prompt).not.toContain(RULES_WITHDRAWN);
+  });
+
+  it("keeps the delivered rules and the stored hash when the scan hit its deadline", async () => {
+    const { env, empty } = await deliverThenDelete();
+    const stored = readThreadContextHash(env.db, env.thread.id);
+    const cutShort = wrap(env, { ...empty, incomplete: true }, { resumed: true });
+    expect(cutShort.prompt).toBe("hey");
+    expect(cutShort.pendingEffects.contextHash).toBeUndefined();
+    expect(readThreadContextHash(env.db, env.thread.id)).toBe(stored);
+    expect(stored).toContain("#repo:r:");
   });
 
   it("does not withdraw when no scan is available", async () => {

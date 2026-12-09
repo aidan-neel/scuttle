@@ -202,7 +202,7 @@ export const buildSnapshot = async (input: ScanInput): Promise<RepoContextSnapsh
       0,
     ),
   };
-  return { scan, bodies };
+  return { scan, bodies, incomplete: Date.now() >= deadlineAtMs };
 };
 
 const reageItems = <T extends { readonly lastModifiedIso: string; readonly ageDays: number }>(
@@ -222,6 +222,7 @@ export const reageSnapshot = (
   if (rules === snapshot.scan.rules && skills === snapshot.scan.skills) return snapshot;
   return {
     bodies: snapshot.bodies,
+    incomplete: snapshot.incomplete,
     scan: { ...snapshot.scan, scannedAt: new Date(nowMs).toISOString(), rules, skills },
   };
 };
