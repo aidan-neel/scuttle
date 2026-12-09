@@ -55,7 +55,7 @@ describe("worktree dirty status in a repository with many worktrees", () => {
     await Effect.runPromise(program.pipe(Effect.scoped, Effect.provide(TestClock.layer())));
   });
 
-  it("reports live status on every call when there are few worktrees", async () => {
+  it("waits for the first status when there are few worktrees, then answers from the cache and refreshes behind the reply", async () => {
     const { repo, first } = addWorktrees(2);
 
     const program = Effect.gen(function* () {
@@ -65,7 +65,13 @@ describe("worktree dirty status in a repository with many worktrees", () => {
       );
       expect(yield* flags).toEqual([false, false, false]);
 
-      NodeFS.writeFileSync(NodePath.join(first, "scratch.txt"), "wip\n");
+      NodeFS.mkdirSync(NodePath.join(first, "build", "nested"), { recursive: true });
+      NodeFS.writeFileSync(NodePath.join(first, "build", "nested", "out.txt"), "wip\n");
+      expect(yield* flags).toEqual([false, false, false]);
+      for (let attempt = 0; attempt < 200; attempt += 1) {
+        if ((yield* flags)[1] === true) break;
+        yield* Effect.promise(() => Bun.sleep(20));
+      }
       expect(yield* flags).toEqual([false, true, false]);
     });
 

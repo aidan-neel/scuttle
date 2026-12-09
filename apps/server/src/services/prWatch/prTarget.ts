@@ -53,17 +53,18 @@ export const makePrTargetResolver = <E>(deps: {
     let cwd: string | undefined;
     let projectId = input.projectId;
     if (input.threadId) {
-      const detail = yield* deps.threads.getDetail(input.threadId).pipe(
-        Effect.map((d) => d.thread),
-        Effect.catch((err) =>
-          opts.requireThread
-            ? Effect.fail(deps.fail("not-found", err.message))
-            : Effect.succeed(null),
-        ),
-      );
-      if (detail) {
-        cwd = detail.cwd;
-        projectId = detail.projectId;
+      const thread = yield* deps.threads
+        .get(input.threadId)
+        .pipe(
+          Effect.catch((err) =>
+            opts.requireThread
+              ? Effect.fail(deps.fail("not-found", err.message))
+              : Effect.succeed(null),
+          ),
+        );
+      if (thread) {
+        cwd = thread.cwd;
+        projectId = thread.projectId;
       }
     } else if (input.projectId) {
       const p = yield* deps.projects.get(input.projectId).pipe(Effect.option);

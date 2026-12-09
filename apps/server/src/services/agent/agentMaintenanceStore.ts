@@ -139,7 +139,6 @@ export const purgeAgentRows = (db: Database, agentId: string, work: AgentOwnedWo
     for (const table of [
       "agent_issue_activities",
       "agent_issues",
-      "agent_memories_fts",
       "agent_memories",
       "agent_checkins",
     ]) {
@@ -162,7 +161,7 @@ const ORPHAN_CLEANUP_SQL = [
   "DELETE FROM agent_delegations WHERE agent_id IS NOT NULL AND agent_id NOT IN (SELECT id FROM agents)",
   "DELETE FROM agent_issue_activities WHERE agent_id NOT IN (SELECT id FROM agents)",
   "DELETE FROM agent_issues WHERE agent_id NOT IN (SELECT id FROM agents)",
-  "DELETE FROM agent_memories_fts WHERE agent_id NOT IN (SELECT id FROM agents)",
+  "DELETE FROM agent_memories_fts WHERE rowid NOT IN (SELECT rowid FROM agent_memories WHERE superseded_at IS NULL AND agent_id IN (SELECT id FROM agents))",
   "DELETE FROM agent_memories WHERE agent_id NOT IN (SELECT id FROM agents)",
   "DELETE FROM agent_checkins WHERE agent_id NOT IN (SELECT id FROM agents)",
   "DELETE FROM model_tier_configs WHERE scope_kind = 'agent' AND target_id NOT IN (SELECT id FROM agents)",

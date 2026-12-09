@@ -221,66 +221,50 @@ export const findActiveMemoryByNormalizedTitle = (
 };
 
 export const insertMemory = (db: Database, memory: AgentMemory): void => {
-  db.transaction(() => {
-    db.prepare(
-      `INSERT INTO agent_memories
+  db.prepare(
+    `INSERT INTO agent_memories
          (id, agent_id, category, title, content, pinned, source, last_accessed_at, hit_count, supersedes_id, superseded_at, created_at, updated_at)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    ).run(
-      memory.id,
-      memory.agentId,
-      memory.category,
-      memory.title,
-      memory.content,
-      memory.pinned ? 1 : 0,
-      memory.source,
-      memory.lastAccessedAt ?? null,
-      memory.hitCount ?? 0,
-      memory.supersedesId ?? null,
-      memory.supersededAt ?? null,
-      memory.createdAt,
-      memory.updatedAt,
-    );
-    db.prepare(
-      "INSERT INTO agent_memories_fts (id, agent_id, title, content) VALUES (?, ?, ?, ?)",
-    ).run(memory.id, memory.agentId, memory.title, memory.content);
-  })();
+  ).run(
+    memory.id,
+    memory.agentId,
+    memory.category,
+    memory.title,
+    memory.content,
+    memory.pinned ? 1 : 0,
+    memory.source,
+    memory.lastAccessedAt ?? null,
+    memory.hitCount ?? 0,
+    memory.supersedesId ?? null,
+    memory.supersededAt ?? null,
+    memory.createdAt,
+    memory.updatedAt,
+  );
 };
 
 export const updateMemoryRow = (db: Database, memory: AgentMemory): void => {
-  db.transaction(() => {
-    db.prepare(
-      `UPDATE agent_memories
+  db.prepare(
+    `UPDATE agent_memories
        SET category = ?, title = ?, content = ?, pinned = ?, last_accessed_at = ?, hit_count = ?,
            supersedes_id = ?, superseded_at = ?, updated_at = ?
        WHERE id = ? AND agent_id = ?`,
-    ).run(
-      memory.category,
-      memory.title,
-      memory.content,
-      memory.pinned ? 1 : 0,
-      memory.lastAccessedAt ?? null,
-      memory.hitCount ?? 0,
-      memory.supersedesId ?? null,
-      memory.supersededAt ?? null,
-      memory.updatedAt,
-      memory.id,
-      memory.agentId,
-    );
-    db.prepare("DELETE FROM agent_memories_fts WHERE id = ?").run(memory.id);
-    if (!memory.supersededAt) {
-      db.prepare(
-        "INSERT INTO agent_memories_fts (id, agent_id, title, content) VALUES (?, ?, ?, ?)",
-      ).run(memory.id, memory.agentId, memory.title, memory.content);
-    }
-  })();
+  ).run(
+    memory.category,
+    memory.title,
+    memory.content,
+    memory.pinned ? 1 : 0,
+    memory.lastAccessedAt ?? null,
+    memory.hitCount ?? 0,
+    memory.supersedesId ?? null,
+    memory.supersededAt ?? null,
+    memory.updatedAt,
+    memory.id,
+    memory.agentId,
+  );
 };
 
 export const deleteMemoryRow = (db: Database, agentId: string, memoryId: string): void => {
-  db.transaction(() => {
-    db.prepare("DELETE FROM agent_memories_fts WHERE id = ?").run(memoryId);
-    db.prepare("DELETE FROM agent_memories WHERE id = ? AND agent_id = ?").run(memoryId, agentId);
-  })();
+  db.prepare("DELETE FROM agent_memories WHERE id = ? AND agent_id = ?").run(memoryId, agentId);
 };
 
 export const recordMemoryAccess = (

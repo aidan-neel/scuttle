@@ -284,8 +284,8 @@ const makePrWatchService = (options?: PrWatchServiceOptions) =>
     const pollOne = Effect.fn("PrWatchService.pollOne")(function* (watchId: PrWatchId) {
       const existing = readWatch(db, watchId);
       if (!existing) return yield* failWatch("not-found", `PR watch "${watchId}" was not found.`);
-      const detailOpt = yield* threads.getDetail(existing.threadId).pipe(Effect.option);
-      const cwd = detailOpt._tag === "Some" ? detailOpt.value.thread.cwd : undefined;
+      const threadOpt = yield* threads.get(existing.threadId).pipe(Effect.option);
+      const cwd = threadOpt._tag === "Some" ? threadOpt.value.cwd : undefined;
       const target = withGithub({
         forge: existing.forge,
         repo: existing.repo,

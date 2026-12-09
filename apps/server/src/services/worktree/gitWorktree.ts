@@ -23,6 +23,9 @@ export const canonicalPath = (path: string): string => {
   }
 };
 
+export const canonicalPathAsync = (path: string): Effect.Effect<string> =>
+  Effect.promise(() => NodeFS.promises.realpath(path).catch(() => NodePath.resolve(path)));
+
 export const isInsideDir = (child: string, parent: string): boolean => {
   const rel = NodePath.relative(canonicalPath(parent), canonicalPath(child));
   return rel.length > 0 && !rel.startsWith("..") && !NodePath.isAbsolute(rel);
@@ -78,8 +81,11 @@ export const listLocalChanges = (cwd: string): Effect.Effect<ReadonlyArray<Chang
 export const listChangedFiles = (cwd: string): Effect.Effect<ReadonlyArray<string>> =>
   Effect.map(listLocalChanges(cwd), (changes) => changes.map((change) => change.path));
 
+// "normal" reports an untracked folder as one line instead of walking every file inside it.
 export const isDirty = (cwd: string): Effect.Effect<boolean> =>
-  Effect.map(listChangedFiles(cwd), (files) => files.length > 0);
+  runGit(cwd, ["status", "--porcelain", "--untracked-files=normal"]).pipe(
+    Effect.map((res) => res.exitCode === 0 && res.stdout.trim().length > 0),
+  );
 
 export const describeHead = Effect.fn("gitWorktree.describeHead")(function* (
   cwd: string,
@@ -106,7 +112,7 @@ export const listWorktrees = Effect.fn("gitWorktree.listWorktrees")(function* (r
   }));
 });
 
-// Up to this many worktrees, checking all of them is fast enough to wait for.
+// Up to this many worktrees, a first listing is fast enough to wait for.
 const LIVE_STATUS_LIMIT = 8;
 const STATUS_TTL_MS = 20_000;
 const STATUS_CONCURRENCY = 4;
@@ -126,25 +132,29 @@ export const makeDirtyStatusCache = Effect.gen(function* () {
   const probeAll = (paths: ReadonlyArray<string>) =>
     Effect.forEach(paths, probe, { concurrency: STATUS_CONCURRENCY, discard: true });
 
-  /** Adds `isDirty` where known. Large repos answer from the cache and refresh behind the reply. */
+  /**
+   * Adds `isDirty` where known and refreshes old answers behind the reply. Only a small
+   * repo's first listing waits for git.
+   */
   const annotate = Effect.fn("gitWorktree.annotateDirtyStatus")(function* (
     repoRoot: string,
     entries: ReadonlyArray<WorktreeInfo>,
   ) {
     const paths = entries.filter(hasCheckout).map((entry) => entry.path);
-    if (entries.length <= LIVE_STATUS_LIMIT) {
-      yield* probeAll(paths);
-    } else {
-      const now = yield* Clock.currentTimeMillis;
-      const stale = paths.filter(
-        (path) => now - (known.get(path)?.checkedAt ?? -Infinity) >= STATUS_TTL_MS,
-      );
-      if (stale.length > 0) {
-        yield* FiberMap.run(refreshes, repoRoot, probeAll(stale), {
-          onlyIfMissing: true,
-          startImmediately: false,
-        });
-      }
+    const few = entries.length <= LIVE_STATUS_LIMIT;
+    const probedNow = new Set(few ? paths.filter((path) => !known.has(path)) : []);
+    if (probedNow.size > 0) yield* probeAll([...probedNow]);
+
+    const now = yield* Clock.currentTimeMillis;
+    const ttl = few ? 0 : STATUS_TTL_MS;
+    const stale = paths.filter(
+      (path) => !probedNow.has(path) && now - (known.get(path)?.checkedAt ?? -Infinity) >= ttl,
+    );
+    if (stale.length > 0) {
+      yield* FiberMap.run(refreshes, repoRoot, probeAll(stale), {
+        onlyIfMissing: true,
+        startImmediately: false,
+      });
     }
 
     const checkedOut = new Set(paths);

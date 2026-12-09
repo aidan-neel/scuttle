@@ -229,8 +229,8 @@ const make = (options: ScheduledTaskServiceOptions = {}) =>
     ) {
       yield* projects.get(input.projectId).pipe(Effect.mapError(mapErr));
       if (input.threadId) {
-        const detail = yield* threads.getDetail(input.threadId).pipe(Effect.mapError(mapErr));
-        if (detail.thread.projectId !== input.projectId) {
+        const thread = yield* threads.get(input.threadId).pipe(Effect.mapError(mapErr));
+        if (thread.projectId !== input.projectId) {
           return yield* failTask(
             `Thread "${input.threadId}" does not belong to project "${input.projectId}".`,
           );
@@ -270,8 +270,8 @@ const make = (options: ScheduledTaskServiceOptions = {}) =>
     const dispatchTaskTarget = (task: ScheduledTask, prompt: string) =>
       Effect.gen(function* () {
         if (task.threadId) {
-          const detailOpt = yield* threads.getDetail(task.threadId).pipe(Effect.option);
-          if (detailOpt._tag === "Some") {
+          const threadOpt = yield* threads.get(task.threadId).pipe(Effect.option);
+          if (threadOpt._tag === "Some") {
             const sent = yield* threads.dispatchTurn(
               task.threadId,
               {

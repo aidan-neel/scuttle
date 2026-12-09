@@ -26,7 +26,8 @@ import {
 
 type HarnessEventOf<K extends HarnessEvent["kind"]> = Extract<HarnessEvent, { readonly kind: K }>;
 
-// A usage broadcast carries the whole thread and turn, and providers report usage per delta.
+// A usage broadcast carries the whole thread and turn, and providers report usage per delta,
+// so usage is saved and broadcast together at most this often.
 const USAGE_BROADCAST_INTERVAL_MS = 500;
 
 export const makeTurnRecorder = (input: {
@@ -68,6 +69,9 @@ export const makeTurnRecorder = (input: {
   let firstTokenMs: number | undefined;
   let usageBroadcastAt = 0;
   let pendingUsageBroadcast: ReturnType<typeof setTimeout> | undefined;
+  let unsavedUsage:
+    | { readonly encoded: string; readonly totals: TurnUsage | undefined }
+    | undefined;
 
   const closeThinkingIfOpen = () => {
     if (!thinkingActivityKey) return;
@@ -115,10 +119,24 @@ export const makeTurnRecorder = (input: {
     if (currentTurn) eventBus.publishSync({ kind: "turn.upserted", turn: currentTurn });
   };
 
+  const saveUsage = () => {
+    if (unsavedUsage === undefined) return;
+    const { encoded, totals } = unsavedUsage;
+    unsavedUsage = undefined;
+    db.transaction(() => {
+      db.query("UPDATE turns SET usage_json = ? WHERE id = ?").run(encoded, turn.id);
+      if (totals) recordTurnTotals(db, turn.id, totals);
+      db.query(
+        "UPDATE threads SET last_usage_json = ?, updated_at = ? WHERE id = ? AND session_epoch = ?",
+      ).run(encoded, new Date().toISOString(), thread.id, turnEpoch);
+    })();
+  };
+
   const broadcastUsage = () => {
     clearTimeout(pendingUsageBroadcast);
     pendingUsageBroadcast = undefined;
     usageBroadcastAt = Date.now();
+    saveUsage();
     liveTurnBuffer.flush(turn.id);
     const refreshed = readThreadById(db, thread.id);
     if (!refreshed) return;
@@ -131,7 +149,8 @@ export const makeTurnRecorder = (input: {
     const wait = usageBroadcastAt + USAGE_BROADCAST_INTERVAL_MS - Date.now();
     if (wait <= 0) return broadcastUsage();
     pendingUsageBroadcast = setTimeout(() => {
-      if (!isClosed()) broadcastUsage();
+      if (isClosed()) saveUsage();
+      else broadcastUsage();
     }, wait);
   };
 
@@ -287,15 +306,11 @@ export const makeTurnRecorder = (input: {
 
   const recordUsage = (event: HarnessEventOf<"usage">) => {
     latestUsage = carryContextWindow(event.usage, thread.lastUsage);
-    const encoded = JSON.stringify(latestUsage);
-    db.query("UPDATE turns SET usage_json = ? WHERE id = ?").run(encoded, turn.id);
-    if (event.turnTotals) {
-      turnTotals = event.turnTotals;
-      recordTurnTotals(db, turn.id, event.turnTotals);
-    }
-    db.query(
-      "UPDATE threads SET last_usage_json = ?, updated_at = ? WHERE id = ? AND session_epoch = ?",
-    ).run(encoded, new Date().toISOString(), thread.id, turnEpoch);
+    if (event.turnTotals) turnTotals = event.turnTotals;
+    unsavedUsage = {
+      encoded: JSON.stringify(latestUsage),
+      totals: event.turnTotals ?? unsavedUsage?.totals,
+    };
     scheduleUsageBroadcast();
   };
 

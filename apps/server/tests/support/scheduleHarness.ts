@@ -130,6 +130,14 @@ export const makeScheduleHarness = (initialNow = new Date("2026-06-01T12:00:00.0
   const threadLayer = Layer.succeed(ThreadService.ThreadService, {
     list: () => Effect.succeed([...storedThreads.values()]),
     listLive: () => Effect.succeed([]),
+    get: (threadId) => {
+      const thread = storedThreads.get(threadId);
+      return thread
+        ? Effect.succeed(thread)
+        : Effect.fail(
+            new ThreadService.ThreadServiceError({ detail: `Thread "${threadId}" was not found.` }),
+          );
+    },
     getDetail: (threadId) => {
       const thread = storedThreads.get(threadId);
       return thread

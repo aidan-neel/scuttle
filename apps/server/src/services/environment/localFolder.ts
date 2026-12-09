@@ -7,3 +7,9 @@ export const isLocalDirectory = (path: string): boolean => {
     return false;
   }
 };
+
+export const isLocalDirectoryAsync = (path: string): Promise<boolean> =>
+  NodeFS.promises.stat(path).then(
+    (stats) => stats.isDirectory(),
+    () => false,
+  );
