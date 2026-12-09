@@ -64,6 +64,27 @@ const botMidTurnQueue: Scenario = {
     await page.waitFor(`!(${STEER_NOW})`, 10_000);
     await ctx.shot("queued-ran");
 
+    const reportPath = NodePath.join(h.tempRoot, "dispatch-report.md");
+    NodeFS.writeFileSync(reportPath, "Started the design worker. I'll be back with the PR.");
+    await typeInComposer(page, `Dispatch it [tool] [stream:${reportPath}]`);
+    await page.press("Enter");
+    await waitForThread(h, thread, (detail) => turnsOf(detail).length === 3, 15_000);
+    await waitForIdle(h, thread, 15_000);
+    await page.waitFor(`(${TURN_TEXT}).includes("I'll be back with the PR.")`, 10_000);
+    const lastTurn = String(
+      await page.eval(
+        `[...document.querySelectorAll("article[data-turn-id]")].at(-1)?.innerText ?? ""`,
+      ),
+    );
+    const before = lastTurn.indexOf("fake-acp model=");
+    const afterTool = lastTurn.indexOf("Started the design worker.");
+    check(
+      "Text before a tool call and text after it render as one reply, in order, under one work row",
+      before !== -1 && afterTool > before && lastTurn.includes("Worked for"),
+      lastTurn,
+    );
+    await ctx.shot("announce-then-report");
+
     const replyPath = NodePath.join(h.tempRoot, "partial-link.md");
     NodeFS.writeFileSync(replyPath, PARTIAL_LINK);
     await typeInComposer(page, `Report back [stream:${replyPath}]`);
