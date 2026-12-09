@@ -1,5 +1,6 @@
 import type { Database } from "bun:sqlite";
 import { RESTART_ERROR } from "./agentMaintenanceStore.ts";
+import { readAgentByPrimaryThreadId } from "./agentStore.ts";
 import { inertTags, truncate } from "./agentText.ts";
 import { formatDelegationMention, listDelegationsByParentThread } from "./agentWorkStore.ts";
 
@@ -64,14 +65,17 @@ const finishedSteps = (db: Database, turnId: string) =>
     .all(turnId, MAX_STEPS)
     .map((row) => `- ${inertTags(truncate(row.label, 160))}`);
 
+// Steps only help a bot finish its report; a plain thread's excerpt already says where it stopped.
 const formatDoneWork = (db: Database, threadId: string, turn: PreviousTurnRow) => {
   const workers = startedWorkers(db, threadId, turn);
-  const steps = finishedSteps(db, turn.id);
-  if (workers.length === 0 && steps.length === 0) return [];
+  const isBot = readAgentByPrimaryThreadId(db, threadId) !== null;
+  const steps = isBot ? finishedSteps(db, turn.id) : [];
+  const stepLines = steps.length > 0 ? ["Steps that finished before it stopped:", ...steps] : [];
+  if (workers.length === 0) return stepLines;
   return [
-    "Before it stopped, you had already done this, and the user has not seen a report of it:",
+    "Before it stopped, you started these workers, and the user has not seen a report of them:",
     ...workers,
-    ...(steps.length > 0 ? ["Steps that finished:", ...steps] : []),
+    ...stepLines,
     "Open your next reply with the report they missed: name each worker above with its link and what it is doing, then answer their new message.",
   ];
 };
