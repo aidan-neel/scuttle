@@ -46,7 +46,7 @@ Scuttle is a fast, easily installable local-first app running across **web** and
 Run before finishing any change:
 
 ```bash
-bun run check          # fmt:check + lint + typecheck + test + rust:check + check:file-length
+bun run check          # parallel static checks (fmt, lint, file-length, test-layout, tauri-safety) + typecheck + test + rust:check
 ```
 
 Run before any release, and after changing the desktop shell, the server bundle, or the web build:
@@ -57,7 +57,7 @@ bun run desktop:verify # compile the desktop app, check the bundle, run every E2
 
 `desktop:verify` is the release verification command. It runs the `desktop:compile` Tauri build without installing, unpacks the result into a private folder (the `.app` on macOS, the extracted AppImage on Linux, a silent NSIS install on Windows), checks the bundle layout (app executable, `scuttle-bun` sidecar, `server/server.mjs` and `stdioBridge.mjs`, every referenced `web/` asset, `astack/skills`), boots the bundled `server/server.mjs` with the bundled `web/` on isolated state, and requires every `scripts/e2e` scenario to pass with no console errors or failed requests. Pass `--bundle <dir>` to check an already unpacked bundle. It drives the UI in headless Chromium and does not open the Tauri window, so check window chrome, the desktop bridge, and webview behavior by hand.
 
-The release workflows also run `scripts/desktop-verify-windows.ts`, `desktop-verify-macos.ts`, and `desktop-verify-linux.ts` on the packaged installers (`*_x64-setup.exe`, `.dmg` and `Scuttle.app.tar.gz`, `.AppImage` and `.deb`) before anything reaches a release.
+The release workflows also run `scripts/desktop-verify-windows.ts`, `scripts/desktop-smoke-windows.ts` (real Tauri WebView2 boot/health/quit smoke check on Windows CI), `desktop-verify-macos.ts`, and `desktop-verify-linux.ts` on the packaged installers (`*_x64-setup.exe`, `.dmg` and `Scuttle.app.tar.gz`, `.AppImage` and `.deb`) before anything reaches a release.
 
 For fast iteration:
 
