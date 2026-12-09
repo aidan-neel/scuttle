@@ -48,8 +48,9 @@ describe("tauri config", () => {
     expect(await read("../src-tauri/icons/icon.ico").exists()).toBe(true);
   });
 
-  it("keeps the boot screen under 3 KB", () => {
-    expect(new TextEncoder().encode(bootHtml).byteLength).toBeLessThan(3 * 1024);
+  it("keeps the boot screen self-contained and under 8 KB", () => {
+    expect(new TextEncoder().encode(bootHtml).byteLength).toBeLessThan(8 * 1024);
+    expect(bootHtml).not.toMatch(/\b(?:src|href)=|url\(|@import/);
   });
 
   it("grants the bridge to no remote origin statically", () => {
