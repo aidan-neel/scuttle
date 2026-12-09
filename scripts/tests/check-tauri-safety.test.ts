@@ -2,7 +2,7 @@ import { describe, expect, it } from "bun:test";
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 
-import { findViolations, maskRust } from "../check-tauri-safety.ts";
+import { findCssViolations, findViolations, maskRust } from "../check-tauri-safety.ts";
 
 const rules = (source: string, path = "commands.rs") =>
   findViolations([{ path, source }]).map((violation) => [violation.rule, violation.line]);
@@ -59,6 +59,11 @@ pub fn report_renderer_error(shell: State<'_, Shell>, report: Value) {
 fn write_it(path: String) -> Reply<()> {
     std::fs::write(path, b"{").map_err(failed)
 }
+
+#[tauri::command]
+pub fn start_window_drag(window: Window) -> Reply<()> {
+    window.start_dragging().map_err(failed)
+}
 `;
 
     expect(rules(source)).toEqual([
@@ -67,6 +72,7 @@ fn write_it(path: String) -> Reply<()> {
       ["sync-command", 13],
       ["sync-command", 18],
       ["sync-command", 23],
+      ["sync-command", 28],
     ]);
   });
 
@@ -151,5 +157,29 @@ fn create_main(app: &AppHandle) {
 `;
 
     expect(rules(source, "window.rs")).toEqual([]);
+  });
+});
+
+describe("css app-region", () => {
+  it("flags -webkit-app-region and app-region declarations while ignoring comments", () => {
+    const source = `
+/* -webkit-app-region: drag; */
+.desktop-drag {
+  -webkit-app-region: drag;
+  app-region: drag;
+  user-select: none;
+}
+`;
+
+    const found = findCssViolations([{ path: "index.css", source }]).map((v) => [v.rule, v.line]);
+    expect(found).toEqual([
+      ["css-app-region", 4],
+      ["css-app-region", 5],
+    ]);
+  });
+
+  it("allows clean desktop-drag rules without app-region", () => {
+    const source = `.desktop-drag { user-select: none; }`;
+    expect(findCssViolations([{ path: "index.css", source }])).toEqual([]);
   });
 });

@@ -175,22 +175,21 @@ describe("Sidebar toggle", () => {
     expect(providerRenders.count).toBe(before);
   });
 
-  test("lays the rail out at its final width once while the canvas glides on transform", async () => {
+  test("glides the rail width smoothly while keeping the canvas untransformed", async () => {
     const { rail, canvas } = await renderShell();
     const openWidth = rail.style.width;
 
     const collapse = await toggleAndWatch("Collapse sidebar", rail, canvas);
-    expect(collapse.widths).toEqual(["0.5rem"]);
-    expect(collapse.transforms.length).toBeGreaterThan(2);
-    expect(collapse.transforms.every((t) => t === "none" || t.startsWith("translateX("))).toBe(
-      true,
-    );
-    expect(canvas.style.transform).toBe("none");
+    expect(collapse.widths.length).toBeGreaterThan(2);
+    expect(collapse.widths.at(-1)).toBe("calc(0px + 0.5rem)");
+    expect(collapse.transforms.every((t) => t === "" || t === "none")).toBe(true);
+    expect(canvas.style.transform).toBe("");
 
     const expand = await toggleAndWatch("Expand sidebar", rail, canvas);
-    expect(expand.widths).toEqual([openWidth]);
-    expect(expand.transforms.length).toBeGreaterThan(2);
-    expect(canvas.style.transform).toBe("none");
+    expect(expand.widths.length).toBeGreaterThan(2);
+    expect(expand.widths.at(-1)).toBe(openWidth);
+    expect(expand.transforms.every((t) => t === "" || t === "none")).toBe(true);
+    expect(canvas.style.transform).toBe("");
   });
 
   test("hands keyboard focus across and keeps the hidden toggle inert", async () => {

@@ -62,12 +62,12 @@ pub async fn save_file(app: AppHandle, input: SaveFileInput) -> Reply<SavedFile>
 }
 
 #[tauri::command]
-pub fn minimize_window(window: Window) -> Reply<()> {
+pub async fn minimize_window(window: Window) -> Reply<()> {
     window.minimize().map_err(failed)
 }
 
 #[tauri::command]
-pub fn toggle_maximize_window(window: Window) -> Reply<()> {
+pub async fn toggle_maximize_window(window: Window) -> Reply<()> {
     if window.is_maximized().map_err(failed)? {
         window.unmaximize().map_err(failed)
     } else {
@@ -76,17 +76,17 @@ pub fn toggle_maximize_window(window: Window) -> Reply<()> {
 }
 
 #[tauri::command]
-pub fn close_window(window: Window) -> Reply<()> {
+pub async fn close_window(window: Window) -> Reply<()> {
     window.close().map_err(failed)
 }
 
 #[tauri::command]
-pub fn start_window_drag(window: Window) -> Reply<()> {
+pub async fn start_window_drag(window: Window) -> Reply<()> {
     window.start_dragging().map_err(failed)
 }
 
 #[tauri::command]
-pub fn get_window_state(window: Window) -> WindowState {
+pub async fn get_window_state(window: Window) -> WindowState {
     window::window_state(&window)
 }
 
@@ -125,12 +125,12 @@ pub async fn set_update_track(shell: State<'_, Shell>, track: Track) -> Reply<Up
 }
 
 #[tauri::command]
-pub fn set_voice_global_shortcut(
+pub async fn set_voice_global_shortcut(
     app: AppHandle,
     shell: State<'_, Shell>,
     input: ShortcutInput,
-) -> ShortcutResult {
-    shell.voice.set_shortcut(&app, &input)
+) -> Reply<ShortcutResult> {
+    Ok(shell.voice.set_shortcut(&app, &input))
 }
 
 #[tauri::command]

@@ -3,7 +3,7 @@ import { type MotionValue, motion, motionValue, useTransform } from "motion/reac
 import { createContext, type ReactNode, use } from "react";
 import { Button } from "@/components/ui/Button.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
-import { expandButtonOpacity, expandSlotOpen } from "@/lib/sidebarMotion.ts";
+import { expandButtonOpacity, expandSlotFraction } from "@/lib/sidebarMotion.ts";
 import { cn } from "@/lib/utils.ts";
 
 interface SidebarChromeValue {
@@ -31,9 +31,6 @@ export function SidebarChromeProvider({
   );
 }
 
-const OPEN_SLOT = "minmax(0, 1fr)";
-const CLOSED_SLOT = "minmax(0, 0fr)";
-
 interface ExpandSidebarButtonProps {
   readonly className?: string;
   readonly contentClassName?: string;
@@ -48,21 +45,23 @@ export function ExpandSidebarButton({
   divider = false,
 }: ExpandSidebarButtonProps) {
   const { collapsed, progress, onExpand } = use(SidebarChromeContext);
-  const slotOpen = useTransform(progress, (p) => expandSlotOpen(false, p));
-  const columns = useTransform(slotOpen, (open) => (open ? OPEN_SLOT : CLOSED_SLOT));
+  const slotFraction = useTransform(progress, expandSlotFraction);
+  const columns = useTransform(slotFraction, (fraction) => `minmax(0, ${fraction}fr)`);
   const opacity = useTransform(progress, expandButtonOpacity);
-  const visibility = useTransform(slotOpen, (open) => (open ? "visible" : "hidden"));
+  const visibility = useTransform(slotFraction, (fraction) =>
+    fraction > 0 ? "visible" : "hidden",
+  );
 
   return (
     <motion.div
       inert={!collapsed}
       style={{
-        gridTemplateColumns: collapsed ? OPEN_SLOT : columns,
+        gridTemplateColumns: columns,
         opacity,
         visibility: collapsed ? "visible" : visibility,
         pointerEvents: collapsed ? "auto" : "none",
       }}
-      className={cn("hidden md:grid", className)}
+      className={cn("hidden overflow-hidden md:grid", className)}
     >
       <div className={cn("flex w-max items-center", contentClassName)}>
         <Button

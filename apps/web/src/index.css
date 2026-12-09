@@ -372,20 +372,7 @@ html[data-render="software"] .scrim-backdrop {
 }
 
 .desktop-drag {
-  -webkit-app-region: drag;
-  app-region: drag;
   user-select: none;
-}
-
-.desktop-no-drag,
-.desktop-drag button,
-.desktop-drag a,
-.desktop-drag input,
-.desktop-drag select,
-.desktop-drag textarea,
-.desktop-drag [role="button"] {
-  -webkit-app-region: no-drag;
-  app-region: no-drag;
 }
 
 /* The lower half of a stacked thread: the trays above the composer scroll, the composer never leaves. */

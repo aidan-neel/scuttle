@@ -9,7 +9,7 @@ export interface RustSource {
 export interface Violation {
   readonly path: string;
   readonly line: number;
-  readonly rule: "sync-command" | "navigation-open" | "page-load-zoom";
+  readonly rule: "sync-command" | "navigation-open" | "page-load-zoom" | "css-app-region";
   readonly message: string;
 }
 
@@ -19,6 +19,7 @@ interface Span {
 }
 
 const DEFAULT_DIR = "apps/desktop/src-tauri/src";
+const DEFAULT_WEB_SRC_DIR = "apps/web/src";
 
 // Sync commands run on the main thread inside WebView2's IPC callback. Each of these re-enters
 // the event loop, opens a window, shells out, or touches the disk, which deadlocks or stalls it.
@@ -27,11 +28,18 @@ const MAIN_THREAD_HAZARDS: readonly (readonly [RegExp, string])[] = [
   [/\bopen_in_browser\s*\(/, "open_in_browser"],
   [/\bopen_url\s*\(/, "open_url"],
   [/\bset_hud\s*\(/, "set_hud"],
+  [/\bset_shortcut\s*\(/, "set_shortcut"],
   [/\bset_zoom\s*\(/, "set_zoom"],
   [/\bzoom\s*\.\s*step\s*\(/, "Zoom::step (calls set_zoom)"],
+  [
+    /\bwindow\s*\.\s*(?:start_dragging|minimize|maximize|unmaximize|close)\s*\(/,
+    "a Win32 window state call",
+  ],
+  [/\bwindow_state\s*\(/, "window_state"],
   [/\blog\s*\.\s*(?:error|warn|info|log)\s*\(/, "the desktop log"],
   [/\bfs::/, "fs::"],
 ];
+const CSS_APP_REGION = /(?:^|[\s;{])(?:-webkit-)?app-region\s*:/gm;
 const BROWSER_OPEN = /\bopen_in_browser\s*\(|\bopen_url\s*\(/g;
 const DETACHED_CALL = /\b(?:spawn_blocking|spawn)\s*\(/g;
 const COMMAND_ATTRIBUTE = /#\[tauri::command\b[^\]]*\]/g;
@@ -204,9 +212,22 @@ export const findViolations = (files: readonly RustSource[]): Violation[] =>
     ];
   });
 
-const readRustSources = (dir: string): RustSource[] =>
+export const findCssViolations = (files: readonly RustSource[]): Violation[] =>
+  files.flatMap(({ path, source }) => {
+    const stripped = source.replace(/\/\*[\s\S]*?\*\//g, (match) => blank(match));
+
+    return [...stripped.matchAll(CSS_APP_REGION)].map((match) => ({
+      path,
+      line: lineAt(stripped, match.index),
+      rule: "css-app-region" as const,
+      message:
+        "CSS `app-region` activates WebView2's non-client region hit-testing on Windows, which conflicts with bridge.js `start_window_drag` and stalls animated headers. Remove it and rely on `.desktop-drag`.",
+    }));
+  });
+
+const readSources = (dir: string, extension: string): RustSource[] =>
   NodeFS.readdirSync(dir, { recursive: true, withFileTypes: true })
-    .filter((entry) => entry.isFile() && entry.name.endsWith(".rs"))
+    .filter((entry) => entry.isFile() && entry.name.endsWith(extension))
     .map((entry) => NodePath.join(entry.parentPath, entry.name))
     .toSorted()
     .map((path) => ({ path, source: NodeFS.readFileSync(path, "utf8") }));
@@ -218,8 +239,12 @@ if (import.meta.main) {
     process.exit(2);
   }
 
-  const files = readRustSources(dir);
-  const violations = findViolations(files);
+  const files = readSources(dir, ".rs");
+  const cssFiles =
+    process.argv[2] === undefined && NodeFS.existsSync(DEFAULT_WEB_SRC_DIR)
+      ? readSources(DEFAULT_WEB_SRC_DIR, ".css")
+      : [];
+  const violations = [...findViolations(files), ...findCssViolations(cssFiles)];
   for (const violation of violations) {
     console.error(`${violation.path}:${violation.line}: [${violation.rule}] ${violation.message}`);
   }
@@ -229,5 +254,5 @@ if (import.meta.main) {
     process.exit(1);
   }
 
-  console.log(`tauri safety ok (${files.length} files)`);
+  console.log(`tauri safety ok (${files.length} rust, ${cssFiles.length} css files)`);
 }
