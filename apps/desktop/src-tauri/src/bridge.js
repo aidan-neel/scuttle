@@ -145,6 +145,7 @@
     if (!step) return;
 
     event.preventDefault();
+    if (event.repeat) return;
     fireAndForget("set_zoom", { step });
   });
 

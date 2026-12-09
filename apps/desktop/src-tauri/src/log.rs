@@ -1,7 +1,9 @@
-use std::fs::{self, OpenOptions};
+use std::fs::{self, File, OpenOptions};
 use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, LazyLock, Mutex};
+use std::sync::LazyLock;
+use std::sync::mpsc::{self, Receiver, SyncSender};
+use std::thread;
 
 use regex::Regex;
 use serde_json::{Map, Value, json};
@@ -13,6 +15,7 @@ pub const DESKTOP_LOG_MAX_BYTES: u64 = 2 * 1024 * 1024;
 const MAX_FIELD_CHARS: usize = 4_000;
 const MAX_DEPTH: usize = 4;
 const MAX_ARRAY_ITEMS: usize = 50;
+const LOG_QUEUE: usize = 1_024;
 
 static SECRET_KEY: LazyLock<Regex> = LazyLock::new(|| {
     compiled(r"(?i)token|secret|password|passwd|authorization|cookie|api[-_]?key|credential")
@@ -48,10 +51,17 @@ fn compiled(pattern: &str) -> Regex {
 }
 
 /// Appends to `<dir>/<name>` and moves it to `<stem>.1.log` once it would pass `max_bytes`.
+/// A dedicated thread owns the open file, so callers never touch the disk. When the queue is
+/// full, lines are dropped rather than stalling a server pipe or the UI thread.
 #[derive(Clone)]
 pub struct RotatingLog {
-    inner: Arc<Mutex<Paths>>,
+    queue: SyncSender<Job>,
     max_bytes: u64,
+}
+
+enum Job {
+    Append(Vec<u8>),
+    Flush(mpsc::Sender<()>),
 }
 
 struct Paths {
@@ -63,46 +73,106 @@ struct Paths {
 impl RotatingLog {
     pub fn new(dir: &Path, file_name: &str, max_bytes: u64) -> Self {
         let stem = file_name.strip_suffix(".log").unwrap_or(file_name);
-        let paths = Paths {
-            dir: dir.to_path_buf(),
-            current: dir.join(file_name),
-            archive: dir.join(format!("{stem}.1.log")),
-        };
-
-        Self {
-            inner: Arc::new(Mutex::new(paths)),
+        let writer = Writer {
+            paths: Paths {
+                dir: dir.to_path_buf(),
+                current: dir.join(file_name),
+                archive: dir.join(format!("{stem}.1.log")),
+            },
             max_bytes,
-        }
+            file: None,
+            written: 0,
+        };
+        let (queue, jobs) = mpsc::sync_channel(LOG_QUEUE);
+        let _ = thread::Builder::new()
+            .name(format!("log-{stem}"))
+            .spawn(move || writer.run(&jobs));
+
+        Self { queue, max_bytes }
     }
 
     pub fn append(&self, bytes: &[u8]) {
-        let Ok(paths) = self.inner.lock() else {
-            return;
-        };
         let keep = usize::try_from(self.max_bytes).unwrap_or(usize::MAX);
         let tail = &bytes[bytes.len().saturating_sub(keep)..];
 
-        // Logging is best effort: a full disk or a locked file must never take the shell down.
-        let _ = append_rotating(&paths, tail, self.max_bytes);
+        let _ = self.queue.try_send(Job::Append(tail.to_vec()));
+    }
+
+    /// Blocks until every line queued before this call is on disk.
+    pub fn flush(&self) {
+        let (done, finished) = mpsc::channel();
+        if self.queue.send(Job::Flush(done)).is_ok() {
+            let _ = finished.recv();
+        }
     }
 }
 
-fn append_rotating(paths: &Paths, bytes: &[u8], max_bytes: u64) -> std::io::Result<()> {
-    match fs::symlink_metadata(&paths.current) {
-        Ok(meta) if !meta.is_file() => return Ok(()),
-        Ok(meta) if meta.len() + bytes.len() as u64 > max_bytes => {
-            fs::rename(&paths.current, &paths.archive)?;
+struct Writer {
+    paths: Paths,
+    max_bytes: u64,
+    file: Option<File>,
+    written: u64,
+}
+
+impl Writer {
+    fn run(mut self, jobs: &Receiver<Job>) {
+        for job in jobs {
+            match job {
+                // Logging is best effort: a full disk or a locked file must never take the shell down.
+                Job::Append(bytes) => {
+                    if self.write(&bytes).is_err() {
+                        self.file = None;
+                    }
+                }
+                Job::Flush(done) => {
+                    let _ = done.send(());
+                }
+            }
         }
-        Ok(_) => {}
-        Err(_) => create_private_dir(&paths.dir)?,
     }
 
-    let mut options = OpenOptions::new();
-    options.create(true).append(true);
-    #[cfg(unix)]
-    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<()> {
+        let incoming = bytes.len() as u64;
+        if self.file.is_some() && self.written + incoming > self.max_bytes {
+            self.file = None;
+            fs::rename(&self.paths.current, &self.paths.archive)?;
+            self.written = 0;
+        }
 
-    options.open(&paths.current)?.write_all(bytes)
+        let file = match self.file.take() {
+            Some(file) => file,
+            None => self.open(incoming)?,
+        };
+        self.file.insert(file).write_all(bytes)?;
+        self.written += incoming;
+
+        Ok(())
+    }
+
+    fn open(&mut self, incoming: u64) -> std::io::Result<File> {
+        let paths = &self.paths;
+        self.written = match fs::symlink_metadata(&paths.current) {
+            Ok(meta) if !meta.is_file() => {
+                return Err(std::io::Error::other("the log path is not a regular file"));
+            }
+            Ok(meta) if meta.len() + incoming > self.max_bytes => {
+                fs::rename(&paths.current, &paths.archive)?;
+                0
+            }
+            Ok(meta) => meta.len(),
+            Err(_) => {
+                create_private_dir(&paths.dir)?;
+                0
+            }
+        };
+
+        let mut options = OpenOptions::new();
+        options.create(true).append(true);
+        #[cfg(unix)]
+        std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+
+        options.open(&paths.current)
+    }
 }
 
 fn create_private_dir(dir: &Path) -> std::io::Result<()> {
@@ -162,6 +232,10 @@ impl DesktopLog {
 
     pub fn error(&self, event: &str, detail: &Value) {
         self.log(Level::Error, event, detail);
+    }
+
+    pub fn flush(&self) {
+        self.file.flush();
     }
 }
 
@@ -296,6 +370,7 @@ mod tests {
         let log = RotatingLog::new(&dir, "server.log", 10);
         log.append(b"123456");
         log.append(b"789012");
+        log.flush();
 
         assert_eq!(
             fs::read(dir.join("server.1.log")).unwrap_or_default(),
@@ -311,12 +386,31 @@ mod tests {
     #[test]
     fn keeps_only_the_tail_of_an_oversized_chunk() {
         let dir = scratch_dir("tail");
-        RotatingLog::new(&dir, "server.log", 4).append(b"abcdef");
+        let log = RotatingLog::new(&dir, "server.log", 4);
+        log.append(b"abcdef");
+        log.flush();
 
         assert_eq!(
             fs::read(dir.join("server.log")).unwrap_or_default(),
             b"cdef"
         );
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn keeps_appending_to_the_open_file_until_the_cap() {
+        let dir = scratch_dir("reuse");
+        let log = RotatingLog::new(&dir, "server.log", 8);
+        for line in [b"ab", b"cd", b"ef", b"gh", b"ij"] {
+            log.append(line);
+        }
+        log.flush();
+
+        assert_eq!(
+            fs::read(dir.join("server.1.log")).unwrap_or_default(),
+            b"abcdefgh"
+        );
+        assert_eq!(fs::read(dir.join("server.log")).unwrap_or_default(), b"ij");
         let _ = fs::remove_dir_all(dir);
     }
 }
