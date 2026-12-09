@@ -14,6 +14,7 @@ import { ABORTED_RUN_WAIT_MS } from "../providers/processTermination.ts";
 import { getHarnessAdapter } from "../providers/registry.ts";
 import type { ApprovalDecision, HarnessTurnInput, HarnessTurnResult } from "../providers/types.ts";
 import type { IngestAssistantImages } from "./assistantImageIngest.ts";
+import { queueCheckpointWork, waitForCheckpointWork } from "./checkpointQueue.ts";
 import type * as CheckpointService from "./CheckpointService.ts";
 import type * as EventBus from "./EventBus.ts";
 import { readActiveDelegationByChildThread } from "./agent/agentWorkStore.ts";
@@ -149,6 +150,22 @@ export const launchTurnExecution = (
     return controller.signal.aborted ? "aborted" : "provider_interrupted";
   };
 
+  const queuePostTurnCheckpoint = () => {
+    const { checkpointService } = deps;
+    if (!checkpointService) return undefined;
+
+    return queueCheckpointWork({ cwd: thread.cwd, threadId: thread.id }, () =>
+      capturePostTurnCheckpoint({
+        db,
+        eventBus,
+        checkpointService,
+        thread,
+        turnId: turn.id,
+        preTurnCommitOid,
+      }),
+    );
+  };
+
   const settleTurn = async (outcome: {
     readonly status: Exclude<TurnStatus, "running">;
     readonly finalMessage: string;
@@ -243,17 +260,10 @@ export const launchTurnExecution = (
       }
       if (activeRun.origin === "user")
         titleThreadFromFirstUserTurn(db, eventBus, thread.id, thread.title);
-      if (deps.checkpointService) {
-        await capturePostTurnCheckpoint({
-          db,
-          eventBus,
-          checkpointService: deps.checkpointService,
-          thread,
-          turnId: turn.id,
-          preTurnCommitOid,
-        });
-      }
     }
+
+    // Queued before the thread reads idle, so whatever starts next waits for it.
+    const checkpoint = outcome.commitEffects ? queuePostTurnCheckpoint() : undefined;
 
     if (performance && !isClosed())
       eventBus.publishSync({ kind: "perf.recorded", run: performance });
@@ -276,12 +286,14 @@ export const launchTurnExecution = (
       deps.onTurnSettled?.(thread.id, outcome.status);
     }
     if (ownsThread && outcome.status === "failed") deps.onTurnFailed?.(thread.id, settledTurn);
+    await checkpoint;
   };
 
   const adapter = getHarnessAdapter(thread.modelSelection.providerKind);
   const runAdapter = async (): Promise<HarnessTurnResult> => {
     if (launchOptions?.waitBeforeStart) await launchOptions.waitBeforeStart;
     if (deps.checkpointService && !controller.signal.aborted && !isClosed()) {
+      await waitForCheckpointWork({ cwd: thread.cwd, threadId: thread.id });
       preTurnCommitOid = await capturePreTurnSnapshot({
         db,
         eventBus,

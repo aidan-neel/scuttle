@@ -5,6 +5,7 @@ import type { ThreadCheckpoint } from "@scuttle/contracts";
 import * as Effect from "effect/Effect";
 import { claudeAdapter } from "../../src/providers/claudeAdapter.ts";
 import type { HarnessTurnResult } from "../../src/providers/types.ts";
+import { checkpointWorkSettled } from "../../src/services/checkpointQueue.ts";
 import * as ThreadService from "../../src/services/ThreadService.ts";
 import { awaitTurn, runApp, startThread } from "../support/appRun.ts";
 import { gitSync } from "../support/gitRepo.ts";
@@ -50,6 +51,7 @@ describe("Turn diff baseline", () => {
         const created = yield* startThread(repo, "turn-diff", "Turn one");
         const tid = created.thread.id;
         yield* awaitTurn(events, { userMessage: "Turn one" });
+        yield* checkpointWorkSettled({ cwd: repo });
 
         NodeFS.appendFileSync(NodePath.join(repo, "b.txt"), "b1\nb2\n");
         gitSync(repo, "add", "b.txt");
@@ -57,10 +59,12 @@ describe("Turn diff baseline", () => {
         NodeFS.appendFileSync(NodePath.join(repo, "shared.txt"), "user\n");
         yield* threads.sendTurn(tid, { prompt: "Turn two" });
         yield* awaitTurn(events, { userMessage: "Turn two" });
+        yield* checkpointWorkSettled({ cwd: repo });
 
         NodeFS.appendFileSync(NodePath.join(repo, "e.txt"), "e1\n");
         yield* threads.sendTurn(tid, { prompt: "Turn three" });
         yield* awaitTurn(events, { userMessage: "Turn three" });
+        yield* checkpointWorkSettled({ cwd: repo });
 
         const checkpoints = (yield* threads.getDetail(tid)).checkpoints ?? [];
         expect(checkpoints.map((cp) => cp.ordinal)).toEqual([0, 1, 2, 3]);

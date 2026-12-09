@@ -5,7 +5,9 @@ import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
+import { seedScratchIndex } from "./checkpointIndex.ts";
 import { publishObjectDirectory } from "./checkpointObjects.ts";
+import { allCheckpointWorkSettled, checkpointWorkSettled } from "./checkpointQueue.ts";
 import { isSafeRepoPath } from "./gitForge/gitParse.ts";
 
 export class CheckpointError extends Schema.TaggedError<CheckpointError>()("CheckpointError", {
@@ -207,13 +209,14 @@ const inspectWorktree = (cwd: string) =>
     }
     const lines = revParse.stdout.replace(/\n$/, "").split("\n");
     if (lines[0]?.trim() !== "true") return null;
-    const [, topLevel, gitCommonDir, , rawHead] = lines;
-    if (!topLevel || !gitCommonDir)
+    const [, topLevel, gitCommonDir, indexPath, rawHead] = lines;
+    if (!topLevel || !gitCommonDir || !indexPath)
       return yield* fail("inspectWorktree", "Unexpected rev-parse output.");
     const head = revParse.exitCode === 0 ? rawHead?.trim() : undefined;
     return {
       topLevel,
       gitCommonDir,
+      indexPath,
       headOid: head && /^[0-9a-f]{40,64}$/.test(head) ? head : null,
     };
   });
@@ -267,6 +270,7 @@ const publishPrivateObjects = (privateDir: string, sharedDir: string) =>
 interface GitWorktree {
   readonly topLevel: string;
   readonly gitCommonDir: string;
+  readonly indexPath: string;
   readonly headOid: string | null;
 }
 
@@ -307,7 +311,14 @@ const writeWorkingTreeCommit = (
     };
     const git = (args: ReadonlyArray<string>) => captureGit(repo.topLevel, args, env);
 
-    if (repo.headOid) yield* git([...INDEX_CFG, "read-tree", repo.headOid]);
+    if (repo.headOid) {
+      yield* seedScratchIndex({
+        git: (args) => git([...INDEX_CFG, ...args]),
+        sourceIndex: repo.indexPath,
+        scratchIndex: scratch.index,
+        headOid: repo.headOid,
+      });
+    }
     yield* git([...INDEX_CFG, ...words("-c core.safecrlf=false add -A -- ."), ...excludePathspecs]);
     const treeOid = gitStdout(yield* git([...INDEX_CFG, "write-tree"]));
     const parentArgs = repo.headOid ? ["-p", repo.headOid] : [];
@@ -448,13 +459,19 @@ export class CheckpointService extends Context.Service<
 
 export const layer = Layer.effect(
   CheckpointService,
-  Effect.sync(() =>
-    CheckpointService.of({
-      captureSnapshot,
+  Effect.gen(function* () {
+    yield* Effect.addFinalizer(() => allCheckpointWorkSettled);
+
+    // A queued job calls the first two, so they must not wait for the queue.
+    return CheckpointService.of({
       captureCheckpoint,
-      restoreCheckpoint,
       diffCheckpointSummary,
-      deleteThreadCheckpoints,
-    }),
-  ),
+      captureSnapshot: (input) =>
+        Effect.andThen(checkpointWorkSettled(input), captureSnapshot(input)),
+      restoreCheckpoint: (input) =>
+        Effect.andThen(checkpointWorkSettled(input), restoreCheckpoint(input)),
+      deleteThreadCheckpoints: (input) =>
+        Effect.andThen(checkpointWorkSettled(input), deleteThreadCheckpoints(input)),
+    });
+  }),
 );

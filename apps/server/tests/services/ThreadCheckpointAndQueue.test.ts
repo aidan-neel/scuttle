@@ -16,6 +16,7 @@ import * as Sqlite from "../../src/persistence/Sqlite.ts";
 import { claudeAdapter } from "../../src/providers/claudeAdapter.ts";
 import { codexAdapter } from "../../src/providers/codexAdapter.ts";
 import type { HarnessTurnInput, HarnessTurnResult } from "../../src/providers/types.ts";
+import { checkpointWorkSettled } from "../../src/services/checkpointQueue.ts";
 import * as EventBus from "../../src/services/EventBus.ts";
 import * as ModelPerformanceService from "../../src/services/ModelPerformanceService.ts";
 import * as ThreadService from "../../src/services/ThreadService.ts";
@@ -69,6 +70,7 @@ describe("Thread checkpoints, rewind, queue/steer, telemetry, and visualizations
         yield* awaitTurn(events, { userMessage: "First" });
         const t2 = yield* threads.sendTurn(tid, { prompt: "Second" });
         yield* awaitTurn(events, { userMessage: "Second" });
+        yield* checkpointWorkSettled({ cwd: repo });
 
         VisualizationStore.upsertVisualization(
           db,
