@@ -118,15 +118,16 @@ jobs:
         with:
           bun-version-file: .bun-version
 
-      - name: Install toolchain from rust-toolchain.toml
-        run: rustup toolchain install
-
-      - name: Install Tauri system libraries
+      # rustup installs the toolchain from rust-toolchain.toml while apt installs the libraries.
+      - name: Install toolchain and Tauri system libraries
         run: |
+          rustup toolchain install &
+          rustup_pid=$!
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
+          sudo apt-get install -y --no-install-recommends -o Dpkg::Options::="--force-unsafe-io" \
             libwebkit2gtk-4.1-dev build-essential curl wget file libxdo-dev libssl-dev \
             libayatana-appindicator3-dev librsvg2-dev pkg-config libfuse2 xdg-utils
+          wait "$rustup_pid"
 
       - uses: Swatinem/rust-cache@v2
         with:

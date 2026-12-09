@@ -40,7 +40,9 @@ jobs:
       - name: Test layout
         run: bun run check:test-layout
 
-      # The web build generates routeTree.gen.ts, which typecheck needs.
+      - name: Tauri WebView2 safety
+        run: bun run check:tauri-safety
+
       - name: Build web and server
         run: bun run build
 
@@ -57,25 +59,28 @@ jobs:
     name: Rust
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    env:
+      CARGO_PROFILE_DEV_DEBUG: line-tables-only
+      CARGO_PROFILE_TEST_DEBUG: line-tables-only
     steps:
       - uses: actions/checkout@v7
 
-      - uses: oven-sh/setup-bun@v2
-        with:
-          bun-version-file: .bun-version
-
-      - name: Install toolchain from rust-toolchain.toml
-        run: rustup toolchain install
-
       # Clippy and tests build the Tauri shell in apps/desktop/src-tauri, which links WebKitGTK.
-      - name: Install Tauri system libraries
+      # rustup installs the toolchain from rust-toolchain.toml while apt installs the libraries.
+      - name: Install toolchain and Tauri system libraries
         run: |
+          rustup toolchain install &
+          rustup_pid=$!
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            libwebkit2gtk-4.1-dev build-essential curl wget file libxdo-dev libssl-dev \
+          sudo apt-get install -y --no-install-recommends -o Dpkg::Options::="--force-unsafe-io" \
+            libwebkit2gtk-4.1-dev build-essential libxdo-dev libssl-dev \
             libayatana-appindicator3-dev librsvg2-dev pkg-config
+          wait "$rustup_pid"
 
       - uses: Swatinem/rust-cache@v2
 
       - name: Format, clippy, and test
-        run: bun run rust:check
+        run: |
+          cargo fmt --all --check
+          cargo clippy --workspace --all-targets --locked -- -D warnings
+          cargo test --workspace --locked
