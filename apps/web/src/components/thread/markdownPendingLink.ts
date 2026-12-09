@@ -1,4 +1,9 @@
-import { codeSpanEnd, createFenceScan, lastProseParagraph } from "./markdownPendingCode.ts";
+import {
+  codeSpanEnd,
+  createFenceScan,
+  type FenceScan,
+  lastProseParagraph,
+} from "./markdownPendingCode.ts";
 
 const MAX_LINK_TEXT = 200;
 const TASK_BOX = /^[ xX]$/;
@@ -19,8 +24,12 @@ const destinationEnd = (text: string, from: number): number => {
 const openerAt = (line: string, index: number): number =>
   line[index - 1] === "!" ? index - 1 : index;
 
-/** Where the paragraph's unfinished link or image starts, or -1 when it has none. */
-const pendingLinkStart = (paragraph: string): number => {
+/**
+ * Where the paragraph's unfinished link or image starts, or -1 when it has none. A reply that is
+ * still streaming also holds back a label that may yet get its destination; a `settled` one has
+ * nothing more coming, so only a destination cut off mid-way counts.
+ */
+const pendingLinkStart = (paragraph: string, settled: boolean): number => {
   const openers: number[] = [];
   let index = 0;
 
@@ -45,7 +54,7 @@ const pendingLinkStart = (paragraph: string): number => {
 
     const opener = openers.pop();
     const label = opener === undefined ? "" : paragraph.slice(opener, index).replace(/^!?\[/, "");
-    if (opener !== undefined && index + 1 === paragraph.length) {
+    if (!settled && opener !== undefined && index + 1 === paragraph.length) {
       return label.trim().length > 0 && !TASK_BOX.test(label) ? opener : -1;
     }
     if (opener === undefined || paragraph[index + 1] !== "(") {
@@ -59,18 +68,29 @@ const pendingLinkStart = (paragraph: string): number => {
   }
 
   const first = openers[0];
-  return first !== undefined && paragraph.length - first <= MAX_LINK_TEXT ? first : -1;
+  return !settled && first !== undefined && paragraph.length - first <= MAX_LINK_TEXT ? first : -1;
 };
 
-/**
- * Cuts a link or image at the end of a reply whose closing paren has not arrived, such as
- * `[SCUT-4](scuttle-thread://ab`, so a half-written link or chip never renders. A streaming
- * reply shows it once it closes; a stopped reply drops it. Fenced and inline code are left alone.
- */
-export const trimPendingLink = (text: string, scan = createFenceScan()): string => {
+const trimPending = (text: string, scan: FenceScan, settled: boolean): string => {
   const paragraph = lastProseParagraph(text, scan, "[");
   if (paragraph === null) return text;
 
-  const start = pendingLinkStart(paragraph);
+  const start = pendingLinkStart(paragraph, settled);
   return start === -1 ? text : text.slice(0, text.length - paragraph.length + start);
 };
+
+/**
+ * Cuts a link or image at the end of a streaming reply that has not finished, such as
+ * `[SCUT-4](scuttle-thread://ab` or a bare `[SCUT`, so a half-written link or chip never renders.
+ * The reply shows it once it closes or once it is clearly not a link. Fenced and inline code are
+ * left alone.
+ */
+export const trimPendingLink = (text: string, scan = createFenceScan()): string =>
+  trimPending(text, scan, false);
+
+/**
+ * The same cut for a reply that stopped or failed. Plain brackets such as `[0, 5)` or `[1]` are
+ * text there, so only a destination that never closed is dropped.
+ */
+export const trimSettledPendingLink = (text: string): string =>
+  trimPending(text, createFenceScan(), true);
