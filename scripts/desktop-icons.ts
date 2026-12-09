@@ -4,7 +4,7 @@ import * as NodePath from "node:path";
 import { findChromiumExecutable } from "../apps/server/src/services/browser/findChromium.ts";
 
 const ASSETS = NodePath.join(import.meta.dir, "../apps/desktop/assets");
-const SOURCE = NodePath.join(ASSETS, "icon.svg");
+const DEV_ICONS = NodePath.join(import.meta.dir, "../apps/desktop/src-tauri/icons-dev");
 
 const ICONSET: ReadonlyArray<readonly [string, number]> = [
   ["icon_16x16.png", 16],
@@ -21,10 +21,30 @@ const ICONSET: ReadonlyArray<readonly [string, number]> = [
 
 const ICO_SIZES = [16, 32, 48, 64, 128, 256];
 
-const render = (chromium: string, work: string, size: number): Uint8Array => {
+const TAURI_PNGS: ReadonlyArray<readonly [string, number]> = [
+  ["32x32.png", 32],
+  ["128x128.png", 128],
+  ["128x128@2x.png", 256],
+  ["icon.png", 512],
+];
+
+const ICNS_TYPES: ReadonlyArray<readonly [string, number]> = [
+  ["icp4", 16],
+  ["icp5", 32],
+  ["icp6", 64],
+  ["ic07", 128],
+  ["ic08", 256],
+  ["ic09", 512],
+  ["ic10", 1024],
+  ["ic11", 32],
+  ["ic12", 64],
+  ["ic13", 256],
+  ["ic14", 512],
+];
+
+const render = (chromium: string, work: string, svg: string, size: number): Uint8Array => {
   const page = NodePath.join(work, `icon-${size}.html`);
   const out = NodePath.join(work, `icon-${size}.png`);
-  const svg = NodeFS.readFileSync(SOURCE, "utf8");
   NodeFS.writeFileSync(
     page,
     `<!doctype html><style>html,body{margin:0;background:transparent}svg{display:block;width:${size}px;height:${size}px}</style>${svg}`,
@@ -82,23 +102,58 @@ const packIco = (entries: ReadonlyArray<readonly [number, Uint8Array]>): Uint8Ar
   return ico;
 };
 
+/** An ICNS whose entries are PNGs, which macOS 10.7 and later read at every size. */
+const packIcns = (entries: ReadonlyArray<readonly [string, Uint8Array]>): Uint8Array => {
+  const total = 8 + entries.reduce((sum, [, png]) => sum + 8 + png.length, 0);
+  const icns = new Uint8Array(total);
+  const view = new DataView(icns.buffer);
+  const ascii = new TextEncoder();
+  icns.set(ascii.encode("icns"), 0);
+  view.setUint32(4, total);
+
+  let offset = 8;
+  for (const [type, png] of entries) {
+    icns.set(ascii.encode(type), offset);
+    view.setUint32(offset + 4, 8 + png.length);
+    icns.set(png, offset + 8);
+    offset += 8 + png.length;
+  }
+
+  return icns;
+};
+
+const env = process.argv.slice(2).includes("--env=dev") ? "dev" : "stable";
+const source = NodePath.join(ASSETS, env === "dev" ? "icon-dev.svg" : "icon.svg");
+const svg = NodeFS.readFileSync(source, "utf8");
+
 const chromium = findChromiumExecutable();
 if (chromium === null) {
   throw new Error("No Chromium found. Install Chromium or set SCUTTLE_CHROMIUM_PATH.");
 }
 
 const work = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "scuttle-icons-"));
-const sizes = [...new Set([...ICONSET.map(([, size]) => size), ...ICO_SIZES])];
-const rendered = new Map(sizes.map((size) => [size, render(chromium, work, size)] as const));
+const namedSizes = [...ICONSET, ...TAURI_PNGS, ...ICNS_TYPES].map(([, size]) => size);
+const sizes = [...new Set([...namedSizes, ...ICO_SIZES])];
+const rendered = new Map(sizes.map((size) => [size, render(chromium, work, svg, size)] as const));
 const png = (size: number) => rendered.get(size) ?? new Uint8Array();
+const ico = packIco(ICO_SIZES.map((size) => [size, png(size)] as const));
 
-for (const [name, size] of ICONSET) {
-  NodeFS.writeFileSync(NodePath.join(ASSETS, "icon.iconset", name), png(size));
+if (env === "dev") {
+  NodeFS.mkdirSync(DEV_ICONS, { recursive: true });
+  for (const [name, size] of TAURI_PNGS) {
+    NodeFS.writeFileSync(NodePath.join(DEV_ICONS, name), png(size));
+  }
+  NodeFS.writeFileSync(NodePath.join(DEV_ICONS, "icon.ico"), ico);
+  NodeFS.writeFileSync(
+    NodePath.join(DEV_ICONS, "icon.icns"),
+    packIcns(ICNS_TYPES.map(([type, size]) => [type, png(size)] as const)),
+  );
+} else {
+  for (const [name, size] of ICONSET) {
+    NodeFS.writeFileSync(NodePath.join(ASSETS, "icon.iconset", name), png(size));
+  }
+  NodeFS.writeFileSync(NodePath.join(ASSETS, "icon.png"), png(512));
+  NodeFS.writeFileSync(NodePath.join(ASSETS, "icon.ico"), ico);
 }
-NodeFS.writeFileSync(NodePath.join(ASSETS, "icon.png"), png(512));
-NodeFS.writeFileSync(
-  NodePath.join(ASSETS, "icon.ico"),
-  packIco(ICO_SIZES.map((size) => [size, png(size)] as const)),
-);
 NodeFS.rmSync(work, { recursive: true, force: true });
-console.log(`Rendered ${ICONSET.length} iconset PNGs, icon.png and icon.ico from icon.svg`);
+console.log(`Rendered the ${env} icons from ${NodePath.basename(source)}`);
