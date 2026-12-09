@@ -323,7 +323,7 @@ export function WorkspaceTabBar({
               >
                 {agentIcon(agent, activity)}
                 <span className="max-w-[10.5rem] truncate font-medium">{agent.name}</span>
-                <TabLiveElapsed threadId={agent.primaryThreadId} active={isActive} />
+                <TabLiveElapsed threadId={agent.primaryThreadId} />
                 <TabStatus cue={cue} />
               </WorkspaceTabButton>
             );
