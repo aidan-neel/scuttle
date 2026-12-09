@@ -154,16 +154,16 @@ function TraceStep({ step, live }: { readonly step: ActivityItem; readonly live:
 }
 
 /**
- * A running turn lists its latest steps under the clock and folds back into the receipt when it
- * settles. Once the user toggles the row, their choice holds for the rest of the turn.
+ * The row starts collapsed. Opened while running, it lists the latest steps under the clock; once
+ * the turn settles it shows the full trace. The user's toggle holds for the rest of the turn.
  */
 export function WorkProgress({ turn }: { readonly turn: ThreadTurn }) {
   const [toggled, setToggled] = useState<boolean | null>(null);
   const panelId = useId();
   const working = turn.status === "running";
   const allSteps = turn.activities.filter((activity) => activity.kind !== "thinking");
-  const open = toggled ?? (working && allSteps.length > 0);
-  const live = working && toggled === null;
+  const open = toggled ?? false;
+  const live = working && allSteps.length > 0;
   const thinking = live ? "" : turn.thinkingText.trim();
   const steps = live ? allSteps.slice(-LIVE_STEP_LIMIT) : allSteps;
   const earlier = allSteps.length - steps.length;

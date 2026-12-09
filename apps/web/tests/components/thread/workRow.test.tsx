@@ -184,8 +184,16 @@ describe("WorkProgress row", () => {
     expect(button?.parentElement?.parentElement?.className).toContain("justify-center");
   });
 
-  test("lists live steps under Working for with a code pill and a clock only on the running step", async () => {
-    await render(makeTurn({ activities: [step("completed"), step("running")] }));
+  test("starts collapsed while a running turn has steps", async () => {
+    const button = await render(makeTurn({ activities: [step("completed"), step("running")] }));
+
+    expect(button?.getAttribute("aria-expanded")).toBe("false");
+    expect(document.querySelector("[data-work-steps]")).toBeNull();
+  });
+
+  test("lists live steps under Working for once opened, with a code pill and a clock only on the running step", async () => {
+    const button = await render(makeTurn({ activities: [step("completed"), step("running")] }));
+    await act(async () => (button as HTMLButtonElement).click());
     const steps = [...document.querySelectorAll("[data-work-steps='live'] ol li button")];
 
     expect(steps.map((node) => node.querySelector("span.truncate")?.textContent)).toEqual([
@@ -213,13 +221,14 @@ describe("WorkProgress row", () => {
 
   test("keeps the latest six steps while live and counts the earlier ones", async () => {
     const many = Array.from({ length: 9 }, (_, index) => step("completed", `done-${index}`));
-    await render(makeTurn({ activities: many }));
+    const button = await render(makeTurn({ activities: many }));
+    await act(async () => (button as HTMLButtonElement).click());
 
     expect(document.querySelectorAll("ol li").length).toBe(6);
     expect(document.querySelector("[data-work-steps]")?.textContent).toContain("3 earlier steps");
   });
 
-  test("folds the live steps back into a closed receipt once the turn completes", async () => {
+  test("settles into a closed receipt when the user never opened the row", async () => {
     await render(makeTurn({ activities: [step("running")] }));
     const button = await render(
       makeTurn({ status: "completed", activities: [step("completed")], durationMs: 9_000 }),
@@ -232,7 +241,6 @@ describe("WorkProgress row", () => {
   test("keeps the trace open after completion when the user opened it during the turn", async () => {
     const button = await render(makeTurn({ activities: [step("running")] }));
     await act(async () => (button as HTMLButtonElement).click());
-    await act(async () => (button as HTMLButtonElement).click());
     await render(makeTurn({ status: "completed", activities: [step("completed")] }));
 
     expect(button?.getAttribute("aria-expanded")).toBe("true");
@@ -241,6 +249,7 @@ describe("WorkProgress row", () => {
 
   test("stays closed after completion when the user closed the live steps", async () => {
     const button = await render(makeTurn({ activities: [step("running")] }));
+    await act(async () => (button as HTMLButtonElement).click());
     await act(async () => (button as HTMLButtonElement).click());
 
     expect(document.querySelector("[data-work-steps]")).toBeNull();
