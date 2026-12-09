@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import type { PromoteThreadToAgentInput, PromoteThreadToAgentResult } from "@scuttle/contracts";
 import { AgentId, AgentMemoryId, ProjectId } from "@scuttle/shared/ids";
+import type { PromotionCaller } from "../../src/services/agent/agentPromoteOps.ts";
 import { listSessionTools } from "../../src/mcp/sessionTools.ts";
 import { SCUTTLE_MCP_TOOLS } from "../../src/mcp/mcpToolDefs.ts";
 import { dispatchThreadOrchestrationMcpTool } from "../../src/mcp/threadOrchestrationMcpTools.ts";
@@ -55,7 +56,11 @@ describe("scuttle_thread_promote_to_agent", () => {
     const calls: Array<{ threadId: string; input: PromoteThreadToAgentInput }> = [];
     const deps = {
       ...harness.deps,
-      promoteThread: async (threadId: string, input: PromoteThreadToAgentInput) => {
+      promoteThread: async (
+        threadId: string,
+        input: PromoteThreadToAgentInput,
+        _caller: PromotionCaller,
+      ) => {
         calls.push({ threadId, input });
         return result(threadId);
       },
@@ -78,6 +83,37 @@ describe("scuttle_thread_promote_to_agent", () => {
       seededMemories: [{ memoryId: "mem-1", title: "Origin thread goal", pinned: true }],
     });
     expect(String(out.link)).toContain("Parser Lead");
+  });
+
+  it("passes the authenticated session's provider kind, not the promoted thread's", async () => {
+    const harness = makeOrchestrationHarness();
+    harness.addThread("target", { title: "Parser work" });
+    harness.db
+      .query(
+        "INSERT INTO provider_configs (id, kind, name, binary_path, created_at, updated_at) VALUES ('codex-1', 'codex', 'Codex', 'codex', 't', 't')",
+      )
+      .run();
+    const callers: PromotionCaller[] = [];
+    const deps = {
+      ...harness.deps,
+      promoteThread: async (
+        threadId: string,
+        _input: PromoteThreadToAgentInput,
+        caller: PromotionCaller,
+      ) => {
+        callers.push(caller);
+        return result(threadId);
+      },
+    };
+
+    await dispatchThreadOrchestrationMcpTool(
+      "scuttle_thread_promote_to_agent",
+      { threadId: "target" },
+      { ...session, providerId: "codex-1" },
+      deps as never,
+    );
+
+    expect(callers).toEqual([{ providerKind: "codex" }]);
   });
 
   it("refuses to promote the calling thread mid-turn and unknown threads", async () => {

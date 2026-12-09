@@ -13,6 +13,7 @@ import { focusEditorElement, focusIsLost } from "@/lib/editorReturnFocus.ts";
 import { leavingReturnFocus, useOpenerReturnFocus } from "@/lib/openerReturnFocus.ts";
 import { focusFirstAvailable, removalNeighbors } from "@/lib/removalFocus.ts";
 import { patchSidebarSkeletonHints, readSidebarSkeletonHints } from "@/lib/skeletonLayout.ts";
+import { isScratchProjectId } from "@/lib/scratchProjects.ts";
 import { collectDelegatedThreadIds, selectSidebarThreads } from "@/lib/sidebarThreads.ts";
 import { isThreadUnread, observeThreads, useSeenMarks } from "@/lib/threadSeen.ts";
 import { remToPx } from "@/lib/uiScale.ts";
@@ -79,6 +80,7 @@ export function ThreadList({
   const threads = useWorkspaceSelector((s) => s.threads);
   const loading = useWorkspaceSelector((s) => s.loading);
   const agentThreadIds = useWorkspaceSelector((s) => s.agentThreadIds);
+  const projects = useWorkspaceSelector((s) => s.projects);
   const selectedProjectId = useWorkspaceSelector((s) => s.selectedProjectId);
   const links = useWorkspaceSelector((s) => s.delegationLinks);
   const agentWork = useWorkspaceSelector((s) => s.agentWork);
@@ -144,8 +146,10 @@ export function ThreadList({
   const workersThread = threads.find((thread) => thread.id === workersThreadId);
   const movingThread = threads.find((thread) => thread.id === movingThreadId);
   const promotingThread = threads.find((thread) => thread.id === promotingThreadId);
-  const canPromote = (threadId: Thread["id"]) =>
-    !agentThreadIds.has(threadId) && !delegatedThreadIds.has(threadId);
+  const canPromote = (thread: Thread) =>
+    !agentThreadIds.has(thread.id) &&
+    !delegatedThreadIds.has(thread.id) &&
+    !isScratchProjectId(projects, thread.projectId);
 
   const showSkeleton = loading && open.length === 0 && skeletonHints.openThreads > 0;
 
@@ -322,7 +326,7 @@ export function ThreadList({
                           isThreadUnread(thread, seenMarks, activeThreadId))
                       }
                       workerCount={workerCounts.get(thread.id) ?? 0}
-                      promotable={canPromote(thread.id)}
+                      promotable={canPromote(thread)}
                       actions={rowActions}
                       onPrefetch={prefetchThreadById}
                     />
@@ -339,7 +343,7 @@ export function ThreadList({
               thread={menuThread}
               actions={rowActions}
               workerCount={workerCounts.get(menuThread.id) ?? 0}
-              promotable={canPromote(menuThread.id)}
+              promotable={canPromote(menuThread)}
             />
           )}
         </ContextMenu.Root>

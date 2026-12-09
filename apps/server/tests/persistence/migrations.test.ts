@@ -21,7 +21,7 @@ describe("versioned migrations and skill header scanning", () => {
     }
   });
 
-  it("initializes fresh DB at user_version 5 with nullable agent_id and provider_configs.home_path idempotently", () => {
+  it("initializes fresh DB at user_version 6 with nullable agent_id and provider_configs.home_path idempotently", () => {
     const db = new Database(":memory:");
     try {
       db.run("PRAGMA foreign_keys = ON;");
@@ -30,7 +30,7 @@ describe("versioned migrations and skill header scanning", () => {
       const version = db
         .query<{ readonly user_version: number }, []>("PRAGMA user_version")
         .get()?.user_version;
-      expect(version).toBe(5);
+      expect(version).toBe(6);
 
       const delegationCols = db
         .query<{ readonly name: string; readonly notnull: number }, []>(
@@ -67,13 +67,13 @@ describe("versioned migrations and skill header scanning", () => {
       const versionAfterSecond = db
         .query<{ readonly user_version: number }, []>("PRAGMA user_version")
         .get()?.user_version;
-      expect(versionAfterSecond).toBe(5);
+      expect(versionAfterSecond).toBe(6);
     } finally {
       db.close();
     }
   });
 
-  it("upgrades v1 DB to v5 by adding idx_threads_non_idle and v3 columns", () => {
+  it("upgrades v1 DB to v6 by adding idx_threads_non_idle and v3 columns", () => {
     const db = new Database(":memory:");
     try {
       db.run("PRAGMA foreign_keys = ON;");
@@ -85,7 +85,7 @@ describe("versioned migrations and skill header scanning", () => {
 
       expect(
         db.query<{ readonly user_version: number }, []>("PRAGMA user_version").get()?.user_version,
-      ).toBe(5);
+      ).toBe(6);
       const indexes = db
         .query<{ readonly name: string }, []>("SELECT name FROM sqlite_master WHERE type = 'index'")
         .all()
@@ -96,7 +96,7 @@ describe("versioned migrations and skill header scanning", () => {
     }
   });
 
-  it("upgrades v2 DB to v5 by adding delegation key and thread active_runtime columns", () => {
+  it("upgrades v2 DB to v6 by adding delegation key and thread active_runtime columns", () => {
     const db = new Database(":memory:");
     try {
       applyScuttleMigrations(db);
@@ -115,7 +115,39 @@ describe("versioned migrations and skill header scanning", () => {
       expect(columnsOf("threads")).toContain("active_runtime");
       expect(
         db.query<{ readonly user_version: number }, []>("PRAGMA user_version").get()?.user_version,
-      ).toBe(5);
+      ).toBe(6);
+    } finally {
+      db.close();
+    }
+  });
+
+  it("upgrades a v5 DB to a unique agents.primary_thread_id index that rejects a second Bot on one thread", () => {
+    const db = new Database(":memory:");
+    try {
+      db.run("PRAGMA foreign_keys = OFF;");
+      applyScuttleMigrations(db);
+      db.run("DROP INDEX idx_agents_primary_thread_unique;");
+      db.run("CREATE INDEX idx_agents_primary_thread_id ON agents(primary_thread_id);");
+      db.run("PRAGMA user_version = 5;");
+
+      applyScuttleMigrations(db);
+
+      const indexes = db
+        .query<{ readonly name: string }, []>("SELECT name FROM sqlite_master WHERE type = 'index'")
+        .all()
+        .map((r) => r.name);
+      expect(indexes).toContain("idx_agents_primary_thread_unique");
+      expect(indexes).not.toContain("idx_agents_primary_thread_id");
+      const insertAgent = (id: string) =>
+        db
+          .query(
+            `INSERT INTO agents (id, project_id, name, purpose, primary_thread_id, runtime, model_selection_json, model_stack_json, instructions_md, pinned, needs_attention, created_at, updated_at)
+             VALUES (?, 'p', 'Bot', '', 'thread-1', 'local', '{}', '{}', '', 0, 0, 't', 't')`,
+          )
+          .run(id);
+      insertAgent("agent-1");
+      expect(() => insertAgent("agent-2")).toThrow(/UNIQUE/);
+      applyScuttleMigrations(db);
     } finally {
       db.close();
     }
@@ -205,7 +237,7 @@ describe("versioned migrations and skill header scanning", () => {
 
       expect(
         db.query<{ readonly user_version: number }, []>("PRAGMA user_version").get()?.user_version,
-      ).toBe(5);
+      ).toBe(6);
       expect(
         db.query<{ readonly foreign_keys: number }, []>("PRAGMA foreign_keys").get()?.foreign_keys,
       ).toBe(1);

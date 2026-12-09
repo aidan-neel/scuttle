@@ -14,6 +14,7 @@ export const runOneShotTurn = async (input: {
   readonly adapter: HarnessAdapter;
   readonly turn: Omit<HarnessTurnInput, "signal" | "emit">;
   readonly timeoutMs: number;
+  readonly maxOutputChars?: number;
   readonly signal?: AbortSignal;
 }): Promise<OneShotOutcome> => {
   if (input.signal?.aborted) return { kind: "failed", reason: "stopped before it started" };
@@ -21,13 +22,20 @@ export const runOneShotTurn = async (input: {
   const abort = () => controller.abort();
   input.signal?.addEventListener("abort", abort, { once: true });
   let streamed = "";
+  let settle: ((outcome: OneShotOutcome) => void) | undefined;
   const emit = (event: HarnessEvent) => {
     if (event.kind === "assistant.delta") streamed += event.text;
     else if (event.kind === "assistant.replace") streamed = event.text;
     else if (event.kind === "approval.requested") event.resolve(DECLINE);
+    if (input.maxOutputChars !== undefined && streamed.length > input.maxOutputChars) {
+      streamed = "";
+      controller.abort();
+      settle?.({ kind: "failed", reason: `reply longer than ${input.maxOutputChars} characters` });
+    }
   };
   let timer: ReturnType<typeof setTimeout> | undefined;
   const deadline = new Promise<OneShotOutcome>((resolve) => {
+    settle = resolve;
     timer = setTimeout(() => {
       controller.abort();
       resolve({ kind: "failed", reason: `no reply within ${input.timeoutMs} ms` });

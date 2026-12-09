@@ -4,11 +4,13 @@ import {
   closeOpenTab,
   closeOtherTabs,
   closeTabsToRight,
+  convertPromotedThreadTabs,
   pruneOpenTabs,
   pruneSettledTabs,
   readStoredTabs,
   showsWorkspaceTabBar,
   syncTabLabels,
+  updateStoredTabs,
   tabFromPathname,
   tabKey,
   tabPath,
@@ -249,5 +251,65 @@ describe("canCloseToRight", () => {
 
   it("is false for a tab that is not rendered", () => {
     expect(canCloseToRight(["thread:a"], "thread:gone")).toBe(false);
+  });
+});
+
+describe("convertPromotedThreadTabs", () => {
+  const agent = { id: "ag-1", name: "Parser Lead", primaryThreadId: "th-1" };
+  const stored = (tabs: ReadonlyArray<WorkspaceTab>, lastActiveKey: string | null = null) =>
+    updateStoredTabs({ tabs: [], lastActiveKey: null }, tabs, lastActiveKey);
+
+  it("turns an inactive thread tab into its Bot's tab in the same position", () => {
+    const before = stored([
+      { kind: "thread", threadId: "th-0" },
+      { kind: "thread", threadId: "th-1", label: "Old title" },
+      { kind: "agent", agentId: "ag-9" },
+    ]);
+
+    const after = convertPromotedThreadTabs(before, [agent]);
+
+    expect(after.tabs).toEqual([
+      { kind: "thread", threadId: "th-0" },
+      { kind: "agent", agentId: "ag-1", label: "Parser Lead" },
+      { kind: "agent", agentId: "ag-9" },
+    ]);
+  });
+
+  it("follows the active tab to its new key", () => {
+    const before = stored([{ kind: "thread", threadId: "th-1" }], "thread:th-1");
+
+    expect(convertPromotedThreadTabs(before, [agent]).lastActiveKey).toBe("agent:ag-1");
+  });
+
+  it("drops the thread tab when the Bot's tab is already open", () => {
+    const before = stored([
+      { kind: "agent", agentId: "ag-1" },
+      { kind: "thread", threadId: "th-1" },
+    ]);
+
+    expect(convertPromotedThreadTabs(before, [agent]).tabs).toEqual([
+      { kind: "agent", agentId: "ag-1" },
+    ]);
+  });
+
+  it("returns the same state when no open thread tab belongs to a Bot", () => {
+    const before = stored([{ kind: "thread", threadId: "th-0" }], "thread:th-0");
+
+    expect(convertPromotedThreadTabs(before, [agent])).toBe(before);
+  });
+
+  it("keeps the converted tab through the settled-list prune", () => {
+    const converted = convertPromotedThreadTabs(stored([{ kind: "thread", threadId: "th-1" }]), [
+      agent,
+    ]);
+
+    const pruned = pruneSettledTabs(converted.tabs, {
+      loading: false,
+      error: null,
+      agentIds: new Set(["ag-1"]),
+      threadIds: threadTabIds([{ id: "th-1" }], [agent]),
+    });
+
+    expect(pruned).toEqual([{ kind: "agent", agentId: "ag-1", label: "Parser Lead" }]);
   });
 });

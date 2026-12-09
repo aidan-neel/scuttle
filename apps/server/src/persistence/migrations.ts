@@ -15,7 +15,7 @@ import {
 import { ensureThreadFeatureSchemas, ensureThreadTriageSchemas } from "./threadSchemas.ts";
 
 // Bump CURRENT_SCHEMA_VERSION and add a versioned migration step for future schema changes.
-const CURRENT_SCHEMA_VERSION = 5;
+const CURRENT_SCHEMA_VERSION = 6;
 
 const SCHEMA_TABLES_SQL = `
   CREATE TABLE IF NOT EXISTS scuttle_meta (
@@ -325,7 +325,6 @@ const SCHEMA_INDEXES_SQL = `
   CREATE INDEX IF NOT EXISTS idx_approvals_thread_created ON approvals(thread_id, created_at);
   CREATE INDEX IF NOT EXISTS idx_approvals_pending ON approvals(id) WHERE status = 'pending';
   CREATE INDEX IF NOT EXISTS idx_agents_project_id ON agents(project_id);
-  CREATE INDEX IF NOT EXISTS idx_agents_primary_thread_id ON agents(primary_thread_id);
   CREATE INDEX IF NOT EXISTS idx_agent_memories_agent_id ON agent_memories(agent_id, pinned DESC, updated_at DESC);
   CREATE INDEX IF NOT EXISTS idx_agent_issues_agent_id ON agent_issues(agent_id, updated_at DESC);
   CREATE INDEX IF NOT EXISTS idx_agent_issue_activities_issue_id ON agent_issue_activities(issue_id, created_at ASC);
@@ -343,6 +342,13 @@ const SCHEMA_INDEXES_SQL = `
   CREATE INDEX IF NOT EXISTS idx_usage_source_files_provider ON usage_source_files(provider_kind, session_id);
   CREATE INDEX IF NOT EXISTS idx_usage_buckets_hour ON usage_buckets(bucket_hour, provider_kind);
 `;
+
+const ensureAgentPrimaryThreadUnique = (db: Database): void => {
+  db.run("DROP INDEX IF EXISTS idx_agents_primary_thread_id;");
+  db.run(
+    "CREATE UNIQUE INDEX IF NOT EXISTS idx_agents_primary_thread_unique ON agents(primary_thread_id);",
+  );
+};
 
 const ensureV3Columns = (db: Database): void => {
   ensureColumn(db, "agent_delegations", "key", "TEXT");
@@ -374,6 +380,7 @@ export const applyScuttleMigrations = (db: Database): void => {
       ensureDelegationColumns(db);
       ensureThreadTriageSchemas(db);
       if (version < 5) repairCostSessionBaselines(db);
+      if (version < 6) ensureAgentPrimaryThreadUnique(db);
       db.run(`PRAGMA user_version = ${CURRENT_SCHEMA_VERSION};`);
     })();
     scopeProjectPathsByEnvironment(db);
@@ -409,6 +416,7 @@ export const applyScuttleMigrations = (db: Database): void => {
       ensureV3Columns(db);
       ensureThreadTriageSchemas(db);
       db.run(SCHEMA_INDEXES_SQL);
+      ensureAgentPrimaryThreadUnique(db);
       db.run(`PRAGMA user_version = ${CURRENT_SCHEMA_VERSION};`);
     })();
   } finally {

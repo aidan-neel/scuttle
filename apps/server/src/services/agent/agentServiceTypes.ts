@@ -1,3 +1,4 @@
+import type { PromotionCaller } from "./agentPromoteOps.ts";
 import type {
   Agent,
   AgentCheckIn,
@@ -86,6 +87,7 @@ interface AgentServiceShape {
   readonly promoteThread: (
     threadId: ThreadId,
     input: PromoteThreadToAgentInput,
+    caller?: PromotionCaller,
   ) => Effect.Effect<PromoteThreadToAgentResult, AgentServiceError>;
   readonly sendTurn: (
     agentId: AgentId,

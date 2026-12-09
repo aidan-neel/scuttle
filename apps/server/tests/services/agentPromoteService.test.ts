@@ -6,8 +6,7 @@ import * as Schema from "effect/Schema";
 import { sessionToolNames } from "../../src/mcp/sessionTools.ts";
 import * as Sqlite from "../../src/persistence/Sqlite.ts";
 import { claudeAdapter } from "../../src/providers/claudeAdapter.ts";
-import type { HarnessTurnInput, HarnessTurnResult } from "../../src/providers/types.ts";
-import { makeAppLayer } from "../../src/server.ts";
+import type { HarnessTurnInput } from "../../src/providers/types.ts";
 import * as AgentService from "../../src/services/AgentService.ts";
 import { wrapPromptForThread } from "../../src/services/agent/agentContext.ts";
 import {
@@ -17,50 +16,10 @@ import {
 import type { PromotionModel } from "../../src/services/agent/agentPromoteOps.ts";
 import * as ThreadService from "../../src/services/ThreadService.ts";
 import { readThreadById } from "../../src/services/threadStore.ts";
-import { SONNET_4_5, apiRequest, awaitTurn, runApp, startThread } from "../support/appRun.ts";
+import { SONNET_4_5, awaitTurn, runApp, startThread } from "../support/appRun.ts";
 import { useTempDirs } from "../support/tempDirs.ts";
+import { MODEL_REPLY, call, layerWith, mockClaude } from "../support/promoteSupport.ts";
 import { waitUntil } from "../support/wait.ts";
-
-const MODEL_REPLY = JSON.stringify({
-  name: "Parser Lead",
-  purpose: "Owns the streaming parser rewrite.",
-  instructionsAppend: "Run `bun test` before pushing.",
-  memories: [
-    {
-      category: "decision",
-      title: "Stream tokens",
-      content: "Chosen to bound memory.",
-      pinned: true,
-    },
-    {
-      category: "convention",
-      title: "Tests first",
-      content: "Write the failing test first.",
-      pinned: false,
-    },
-  ],
-  scratchpad: "Next: handle trailing commas.",
-});
-
-const layerWith = (promotionModel: PromotionModel) =>
-  makeAppLayer({ dbPath: ":memory:" }, undefined, { wakeupDebounceMs: 60_000, promotionModel });
-
-const mockClaude = (prompts: HarnessTurnInput[] = []) =>
-  spyOn(claudeAdapter, "runTurn").mockImplementation(
-    async (input: HarnessTurnInput): Promise<HarnessTurnResult> => {
-      prompts.push(input);
-      const sessionId = input.providerSessionId ?? "promote-sess";
-      input.emit({ kind: "session", providerSessionId: sessionId });
-      return { finalText: "Parser streams tokens now.", providerSessionId: sessionId };
-    },
-  );
-
-const call = (threadId: string, body?: unknown) =>
-  apiRequest("POST", `/api/threads/${threadId}/promote-to-agent`, body).pipe(
-    Effect.flatMap((res) =>
-      Effect.promise(async () => ({ status: res!.status, json: (await res!.json()) as unknown })),
-    ),
-  );
 
 describe("promote thread to Bot", () => {
   const temp = useTempDirs();
@@ -121,16 +80,17 @@ describe("promote thread to Bot", () => {
               modelSelection: before.modelSelection,
             });
 
-            expect(result.agent.instructionsMd).toContain("## From This Thread");
-            expect(result.agent.instructionsMd).toContain("Run `bun test` before pushing.");
+            expect(result.agent.instructionsMd).not.toContain("bun test");
+            expect(result.agent.instructionsMd).not.toContain("From This Thread");
 
             expect(result.seededMemories.map((m) => m.title)).toEqual([
               "Stream tokens",
               "Tests first",
+              "Conventions from the origin thread",
             ]);
             expect(
               (yield* agents.listMemories(result.agent.id)).map((m) => m.pinned).sort(),
-            ).toEqual([false, true]);
+            ).toEqual([false, false, true]);
 
             expect((yield* agents.readScratchpad(result.agent.id)).content).toBe(
               "Next: handle trailing commas.",
@@ -157,7 +117,7 @@ describe("promote thread to Bot", () => {
               events.some((e) => e.kind === "agent.upserted" && e.agent.id === result.agent.id),
             ).toBe(true);
 
-            expect(events.filter((e) => e.kind === "agent.memory.upserted")).toHaveLength(2);
+            expect(events.filter((e) => e.kind === "agent.memory.upserted")).toHaveLength(3);
 
             const wrapped = wrapPromptForThread({
               db,

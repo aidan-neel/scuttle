@@ -51,7 +51,7 @@ export const buildThreadMcpWiring = Effect.gen(function* () {
     projects,
     subscribe: eventBus.subscribe,
     currentBranch: (path) => run(git.currentBranch(path)),
-    promoteThread: (threadId, input) => run(agents.promoteThread(threadId, input)),
+    promoteThread: (threadId, input, caller) => run(agents.promoteThread(threadId, input, caller)),
   };
 
   const extensions: ReadonlyArray<McpExtension> = [

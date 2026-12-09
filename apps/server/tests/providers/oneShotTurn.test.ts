@@ -103,4 +103,24 @@ describe("runOneShotTurn", () => {
     expect(skipped.kind).toBe("failed");
     expect(started).toBe(false);
   });
+
+  it("stops a runaway reply at the output cap without waiting for the adapter", async () => {
+    let aborted = false;
+    const outcome = await runOneShotTurn({
+      adapter: adapter(
+        (input) =>
+          new Promise(() => {
+            input.signal.addEventListener("abort", () => {
+              aborted = true;
+            });
+            input.emit({ kind: "assistant.delta", text: "x".repeat(50) });
+          }),
+      ),
+      turn,
+      timeoutMs: 5_000,
+      maxOutputChars: 10,
+    });
+    expect(outcome).toEqual({ kind: "failed", reason: "reply longer than 10 characters" });
+    expect(aborted).toBe(true);
+  });
 });

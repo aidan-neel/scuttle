@@ -21,6 +21,7 @@ import {
   toDraftEmbed,
 } from "./composerDraftEmbeds.ts";
 import {
+  adoptComposerDraft,
   createDraftAutosave,
   type DraftEmbed,
   type DraftImage,
@@ -115,11 +116,20 @@ const desktopQuitSignal = () => {
   return onBeforeQuit === undefined ? undefined : (listener: () => void) => onBeforeQuit(listener);
 };
 
-export function ComposerDraftPlugin({ draftKey }: { readonly draftKey: string }) {
+export function ComposerDraftPlugin({
+  draftKey,
+  adoptDraftKey,
+}: {
+  readonly draftKey: string;
+  readonly adoptDraftKey?: string | undefined;
+}) {
   const [editor] = useLexicalComposerContext();
 
   useEffect(() => {
-    const saved = readComposerDraft(draftKey);
+    const saved =
+      adoptDraftKey === undefined
+        ? readComposerDraft(draftKey)
+        : adoptComposerDraft(draftKey, adoptDraftKey);
     const hasContent = readEditorContent(editor.getEditorState(), editor).segments.length > 0;
     if (saved !== null || hasContent) {
       editor.update(() => $setSavedDraft(saved ?? EMPTY_DRAFT), {
@@ -146,7 +156,7 @@ export function ComposerDraftPlugin({ draftKey }: { readonly draftKey: string })
       unregister();
       autosave.dispose();
     };
-  }, [editor, draftKey]);
+  }, [editor, draftKey, adoptDraftKey]);
 
   return null;
 }

@@ -27,7 +27,7 @@ export function ThreadHeaderMenu({ thread }: { readonly thread: Thread }) {
   const [workersOpen, setWorkersOpen] = useState(false);
   const [moveOpen, setMoveOpen] = useState(false);
   const [promoteOpen, setPromoteOpen] = useState(false);
-  const canPromote = useCanPromoteThread(thread.id);
+  const canPromote = useCanPromoteThread(thread);
   const busy = thread.status.kind === "running" || thread.status.kind === "needs-input";
 
   return (

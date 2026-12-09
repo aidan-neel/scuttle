@@ -254,6 +254,21 @@ export const deleteComposerDraft = (
   saveComposerDraft(key, EMPTY_DRAFT, storage);
 };
 
+export const adoptComposerDraft = (
+  key: string,
+  fromKey: string,
+  storage: DraftStorage | null = browserStorage(),
+): SavedDraft | null => {
+  const own = readComposerDraft(key, storage);
+  if (own !== null) return own;
+  const inherited = readComposerDraft(fromKey, storage);
+  if (inherited === null) return null;
+  saveComposerDraft(key, inherited, storage);
+  deleteComposerDraft(fromKey, storage);
+
+  return inherited;
+};
+
 type QuitSignal = (listener: () => void) => () => void;
 
 export const createDraftAutosave = ({

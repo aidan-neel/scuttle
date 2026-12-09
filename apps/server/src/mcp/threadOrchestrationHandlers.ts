@@ -12,7 +12,9 @@ import { omitUndefined } from "@scuttle/shared/object";
 import { ProjectId, ThreadId, TurnId } from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
+import { readCallerProviderKind } from "../services/antigravityOrchestration.ts";
 import { formatThreadLink } from "../services/agent/agentLinks.ts";
+import type { PromotionCaller } from "../services/agent/agentPromoteOps.ts";
 import type * as EventBus from "../services/EventBus.ts";
 import type * as ProjectService from "../services/ProjectService.ts";
 import type * as ThreadService from "../services/ThreadService.ts";
@@ -56,6 +58,7 @@ export interface ThreadOrchestrationDeps {
   readonly promoteThread: (
     threadId: ThreadId,
     input: PromoteThreadToAgentInput,
+    caller: PromotionCaller,
   ) => Promise<PromoteThreadToAgentResult>;
 }
 
@@ -450,6 +453,7 @@ export const promoteThreadToAgent = async (
   const { agent, seededMemories, seedSource } = await deps.promoteThread(
     ThreadId.make(target.id),
     input,
+    { providerKind: readCallerProviderKind(deps.db, session) },
   );
   return {
     agentId: agent.id,

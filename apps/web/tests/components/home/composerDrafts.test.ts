@@ -1,6 +1,7 @@
 /// <reference types="bun" />
 import { describe, expect, spyOn, test } from "bun:test";
 import {
+  adoptComposerDraft,
   COMPOSER_DRAFT_LIMIT,
   COMPOSER_DRAFT_MAX_CHARS,
   COMPOSER_DRAFTS_KEY,
@@ -271,5 +272,34 @@ describe("createDraftAutosave", () => {
     doc.dispatchEvent(new Event("visibilitychange"));
     expect(readComposerDraft("thread:a", storage)?.text).toBe("typed before switching away");
     autosave.dispose();
+  });
+});
+
+describe("adoptComposerDraft", () => {
+  test("moves a thread's unsent draft to the Bot that took the thread over", () => {
+    const { storage } = memoryStorage();
+    saveComposerDraft("thread:t1", { ...text("half-typed"), images: [SHOT] }, storage);
+
+    const adopted = adoptComposerDraft("agent:a1", "thread:t1", storage);
+
+    expect(adopted?.text).toBe("half-typed");
+    expect(readComposerDraft("agent:a1", storage)).toEqual(adopted);
+    expect(readComposerDraft("agent:a1", storage)?.images).toEqual([SHOT]);
+    expect(readComposerDraft("thread:t1", storage)).toBeNull();
+  });
+
+  test("keeps a draft the Bot already has and leaves the thread's draft alone", () => {
+    const { storage } = memoryStorage();
+    saveComposerDraft("thread:t1", text("old"), storage);
+    saveComposerDraft("agent:a1", text("newer"), storage);
+
+    expect(adoptComposerDraft("agent:a1", "thread:t1", storage)?.text).toBe("newer");
+    expect(readComposerDraft("thread:t1", storage)?.text).toBe("old");
+  });
+
+  test("returns null when neither key holds a draft", () => {
+    const { storage } = memoryStorage();
+
+    expect(adoptComposerDraft("agent:a1", "thread:t1", storage)).toBeNull();
   });
 });

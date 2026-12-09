@@ -203,6 +203,46 @@ export const updateStoredTabs = (
     : { tabs, lastActiveKey };
 };
 
+interface PromotedAgent {
+  readonly id: string;
+  readonly name: string;
+  readonly primaryThreadId: string;
+}
+
+// A thread that became a Bot's home keeps its place in the strip as that Bot's tab.
+export const convertPromotedThreadTabs = (
+  stored: StoredWorkspaceTabs,
+  agents: ReadonlyArray<PromotedAgent>,
+): StoredWorkspaceTabs => {
+  const byThread = new Map(agents.map((agent) => [agent.primaryThreadId, agent]));
+  const seen = new Set<string>();
+  const tabs: WorkspaceTab[] = [];
+  let changed = false;
+  for (const tab of stored.tabs) {
+    const agent = tab.kind === "thread" ? byThread.get(tab.threadId) : undefined;
+    const next: WorkspaceTab =
+      agent === undefined ? tab : { kind: "agent", agentId: agent.id, label: agent.name };
+    changed ||= next !== tab;
+    if (seen.has(tabKey(next))) {
+      changed = true;
+      continue;
+    }
+    seen.add(tabKey(next));
+    tabs.push(next);
+  }
+  if (!changed) return stored;
+  const activeThreadId = stored.lastActiveKey?.startsWith("thread:")
+    ? stored.lastActiveKey.slice("thread:".length)
+    : undefined;
+  const activeAgent = activeThreadId === undefined ? undefined : byThread.get(activeThreadId);
+
+  return updateStoredTabs(
+    stored,
+    tabs,
+    activeAgent === undefined ? stored.lastActiveKey : `agent:${activeAgent.id}`,
+  );
+};
+
 const isWorkspaceTab = Schema.is(WorkspaceTabSchema);
 const isStoredTabs = Schema.is(
   Schema.Struct({

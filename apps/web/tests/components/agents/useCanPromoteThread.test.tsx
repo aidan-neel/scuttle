@@ -23,9 +23,11 @@ afterAll(async () => {
   await mock.module(WORKSPACE, () => originals);
 });
 
-const canPromote = (threadId: string, next: Partial<WorkspaceState>) => {
+const canPromote = (threadId: string, next: Partial<WorkspaceState>, projectId = "p1") => {
   state = { ...createInitialWorkspaceState(), ...next };
-  const Probe = () => <p>{String(hook.useCanPromoteThread(threadId as never))}</p>;
+  const Probe = () => (
+    <p>{String(hook.useCanPromoteThread({ id: threadId, projectId } as never))}</p>
+  );
 
   return renderToStaticMarkup(<Probe />).includes("true");
 };
@@ -47,5 +49,15 @@ describe("useCanPromoteThread", () => {
       canPromote("t1", { threadDelegations: { parent: [{ childThreadId: "t1" }] as never } }),
     ).toBe(false);
     expect(canPromote("t2", { delegationLinks: [link] })).toBe(true);
+  });
+
+  test("blocks a thread in the scratch project, matching the server guard", () => {
+    const projects = [
+      { id: "scratch", isScratch: true },
+      { id: "p1", isScratch: false },
+    ] as never;
+
+    expect(canPromote("t1", { projects }, "scratch")).toBe(false);
+    expect(canPromote("t1", { projects }, "p1")).toBe(true);
   });
 });

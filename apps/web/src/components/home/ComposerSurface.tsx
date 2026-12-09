@@ -100,6 +100,8 @@ interface ComposerSurfaceProps {
   readonly ref?: Ref<ComposerHandle>;
   readonly id?: string;
   readonly draftKey?: string;
+  /** A draft saved under this key moves to `draftKey` when `draftKey` has none yet. */
+  readonly adoptDraftKey?: string;
   readonly placeholder?: string | undefined;
   readonly ariaLabel?: string;
   readonly sendLabel?: string;
@@ -127,6 +129,7 @@ export function ComposerSurface({
   ref,
   id = COMPOSER_ID,
   draftKey = id,
+  adoptDraftKey,
   placeholder = "Ask anything, / for commands, @ for context",
   ariaLabel = "Task",
   sendLabel = "Send message",
@@ -366,7 +369,7 @@ export function ComposerSurface({
         onUpdate={onEditorUpdate}
       />
       <HistoryPlugin />
-      <ComposerDraftPlugin draftKey={draftKey} />
+      <ComposerDraftPlugin draftKey={draftKey} adoptDraftKey={adoptDraftKey} />
       <ComposerImageDiscardPlugin />
       <form
         ref={formRef}

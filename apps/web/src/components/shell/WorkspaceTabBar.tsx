@@ -15,6 +15,7 @@ import {
   closeOpenTab,
   closeOtherTabs,
   closeTabsToRight,
+  convertPromotedThreadTabs,
   readStoredTabs,
   shortcutTabIndex,
   showsWorkspaceTabBar,
@@ -138,10 +139,11 @@ export function WorkspaceTabBar({
     const threadIds = threadTabIds(threads, agents);
 
     setStored((prev) => {
-      const pruned = pruneSettledTabs(prev.tabs, { loading, error, agentIds, threadIds });
+      const converted = convertPromotedThreadTabs(prev, agents);
+      const pruned = pruneSettledTabs(converted.tabs, { loading, error, agentIds, threadIds });
       const labeled = syncTabLabels(pruned, agentLabels, threadLabels);
 
-      return updateStoredTabs(prev, labeled);
+      return updateStoredTabs(converted, labeled);
     });
   }, [loading, error, agents, threads, activeKey]);
 

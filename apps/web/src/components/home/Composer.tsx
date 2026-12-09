@@ -42,6 +42,7 @@ interface ComposerProps {
   readonly ref?: Ref<ComposerHandle>;
   readonly id?: string;
   readonly draftKey?: string;
+  readonly adoptDraftKey?: string;
   readonly placeholder?: string | undefined;
   readonly providers: ReadonlyArray<ProviderSnapshot>;
   readonly modelSelection: ModelSelection;
