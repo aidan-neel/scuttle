@@ -7,6 +7,7 @@ import type { Root } from "react-dom/client";
 import type { WorkspaceState } from "../../../src/lib/workspace.tsx";
 import { createInitialWorkspaceState } from "../../../src/lib/workspaceReducer.ts";
 import { LEAD_WORK_HOLD_MS } from "../../../src/components/agents/crewRounds.ts";
+import { resetRenderModeCache } from "../../../src/lib/renderMode.ts";
 import { makeDelegation } from "../../support/workspaceFixtures.ts";
 
 type ClientModule = typeof import("react-dom/client");
@@ -66,6 +67,14 @@ afterAll(async () => {
   Reflect.deleteProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT");
   await GlobalRegistrator.unregister();
 });
+
+const HARDWARE_GPU = {
+  getExtension: (name: string) =>
+    name === "WEBGL_debug_renderer_info"
+      ? { UNMASKED_RENDERER_WEBGL: 1, UNMASKED_VENDOR_WEBGL: 2 }
+      : { loseContext: () => undefined },
+  getParameter: () => "Apple M3",
+};
 
 const ago = (ms: number) => new Date(Date.now() - ms).toISOString();
 
@@ -128,7 +137,7 @@ describe("CrewRow", () => {
     expect(names.every((name) => name.className.includes("text-input"))).toBe(true);
     expect(host.querySelector("button .bot-identicon")).toBeNull();
     expect(host.querySelector("button")?.textContent).toMatch(
-      /^Waiting on SCUT-9, SCUT-10 & SCUT-11 · /,
+      /^Waiting on SCUT-9, SCUT-10 & SCUT-11 for \d+m \d+s$/,
     );
     expect(host.querySelector("[data-face-row]")).toBeNull();
   });
@@ -143,7 +152,9 @@ describe("CrewRow", () => {
     const host = await mount({ delegations: crew(4), current: true });
 
     expect(host.querySelector("[data-crew-name]")).toBeNull();
-    expect(host.querySelector("button")?.textContent).toMatch(/^Waiting on 4 workers · /);
+    expect(host.querySelector("button")?.textContent).toMatch(
+      /^Waiting on 4 workers for \d+m \d+s$/,
+    );
   });
 
   test("carries the clock only while the Lead waits on the row", async () => {
@@ -166,7 +177,7 @@ describe("CrewRow", () => {
     }
 
     expect(seen).toEqual([true, true]);
-    expect(host.querySelector("button")?.textContent).toMatch(/^Waiting on SCUT-9 & SCUT-10 · /);
+    expect(host.querySelector("button")?.textContent).toMatch(/^Waiting on SCUT-9 & SCUT-10 for /);
   });
 
   test("drops its clock with Waiting on once the Lead's own turn holds the live edge", async () => {
@@ -186,7 +197,7 @@ describe("CrewRow", () => {
 
     expect(button?.getAttribute("aria-expanded")).toBe("true");
     expect(button?.getAttribute("tabindex")).toBe("0");
-    expect(button?.textContent).toMatch(/^Waiting on 3 workers · /);
+    expect(button?.textContent).toMatch(/^Waiting on 3 workers for /);
     expect(host.querySelectorAll("[data-crew-worker]").length).toBe(3);
   });
 
@@ -214,7 +225,7 @@ describe("CrewRow", () => {
     expect(button?.disabled).toBe(true);
     expect(button?.getAttribute("tabindex")).toBe("-1");
     expect(button?.hasAttribute("aria-expanded")).toBe(false);
-    expect(button?.textContent).toMatch(/^Waiting on 3 workers · /);
+    expect(button?.textContent).toMatch(/^Waiting on 3 workers for /);
     expect(button?.querySelector("svg.size-3")).toBeNull();
   });
 
@@ -235,47 +246,80 @@ describe("CrewRow", () => {
     expect(host.querySelector("[data-crew-clock]")).not.toBeNull();
   });
 
-  test("freezes into a faint receipt led by the finished workers' faces", async () => {
+  test("freezes into one faint receipt line with no faces", async () => {
     const done = (key: string) =>
       worker(key, { status: "completed", createdAt: ago(300_000), completedAt: ago(48_000) });
     const host = await mount({ delegations: [done("SCUT-9"), done("SCUT-10"), done("SCUT-11")] });
     const button = host.querySelector("button");
 
     expect(host.querySelector("[data-crew-row]")?.getAttribute("data-crew-row")).toBe("done");
-    expect(host.querySelectorAll("[data-face-row] .bot-identicon").length).toBe(3);
+    expect(host.querySelector(".bot-identicon")).toBeNull();
     expect(host.querySelector("[data-crew-receipt]")?.textContent).toBe(
-      "SCUT-9, SCUT-10 & SCUT-11 finished · 4m 12s",
+      "SCUT-9, SCUT-10 & SCUT-11 finished, worked for 4m 12s",
     );
+    expect(button?.querySelector("svg.text-danger")).toBeNull();
     expect(button?.className).toContain("text-fg-faint");
+  });
+
+  test("ends a receipt with a red glyph when a worker failed", async () => {
+    const host = await mount({
+      delegations: [
+        worker("SCUT-9", { status: "completed", completedAt: ago(10_000) }),
+        worker("SCUT-10", { status: "failed", completedAt: ago(10_000) }),
+      ],
+    });
+
+    expect(host.querySelector("[data-crew-receipt]")?.textContent).toBe(
+      "SCUT-9 & SCUT-10 finished, worked for 1m 05s, 1 failed",
+    );
+    expect(host.querySelector("button svg.text-danger")).not.toBeNull();
+  });
+
+  test("points its chevron right while closed and down once opened", async () => {
+    const host = await mount({ delegations: crew(2), current: true });
+    const button = host.querySelector("button");
+    const chevron = () => button?.querySelector("svg.size-3")?.getAttribute("class");
+
+    expect(chevron()).toContain("rotate-0");
+
+    await act(async () => button?.click());
+
+    expect(chevron()).toContain("rotate-90");
+  });
+
+  test("shimmers only while the Lead waits on the row", async () => {
+    const getContext = HTMLCanvasElement.prototype.getContext;
+    Reflect.set(HTMLCanvasElement.prototype, "getContext", () => HARDWARE_GPU);
+    resetRenderModeCache();
+    try {
+      const waited = await mount({ delegations: crew(2), current: true });
+      expect(waited.querySelector("[data-shimmer]")).not.toBeNull();
+      await act(async () => root?.unmount());
+
+      const plain = await mount({ delegations: crew(2) });
+      expect(plain.querySelector("[data-shimmer]")).toBeNull();
+    } finally {
+      Reflect.set(HTMLCanvasElement.prototype, "getContext", getContext);
+      resetRenderModeCache();
+    }
   });
 });
 
 describe("SubagentInlineLink", () => {
-  const render = async (glyph: "face" | "none" = "face") => {
+  test("reads as a plain link in prose with no face before the key", async () => {
     const host = document.createElement("div");
     document.body.append(host);
     await act(async () => {
       root = client.createRoot(host);
       root.render(
         <p>
-          Asked{" "}
-          <inlineLink.SubagentInlineLink threadId="child-SCUT-9" label="SCUT-9" glyph={glyph} />
+          Asked <inlineLink.SubagentInlineLink threadId="child-SCUT-9" label="SCUT-9" />
         </p>,
       );
     });
+    const link = host.querySelector("a");
 
-    return host;
-  };
-
-  test("leads a worker link in prose with its face, sized and centred on the text", async () => {
-    const face = (await render()).querySelector("a .bot-identicon");
-
-    expect(face?.className).toContain("size-[1.0625em]");
-    expect(face?.className).toContain("align-[-0.18em]");
-    expect(face?.querySelector(".bi-body")?.getAttribute("stroke")).toBeNull();
-  });
-
-  test("drops the face where a row already shows one", async () => {
-    expect((await render("none")).querySelector("a .bot-identicon")).toBeNull();
+    expect(link?.textContent).toBe("SCUT-9");
+    expect(link?.querySelector(".bot-identicon, svg")).toBeNull();
   });
 });

@@ -4,7 +4,6 @@ import {
   FACE_MOTION,
   LIVE_CLOCKS,
   namesInInputBlue,
-  OVERLAPS,
   WORK_ROW_FACES,
   WORK_ROW_STYLE,
   workerAligns,
@@ -148,7 +147,10 @@ const startCrew = async (ctx: ScenarioContext, lead: Lead) => [
 const crewCollapsed = async (ctx: ScenarioContext, crew: ReadonlyArray<CrewSeed>) => {
   const { page, check } = ctx;
   await page.waitForSelector(`${CREW_ROW}[data-crew-row="live"]`, 20_000);
-  await page.waitFor(`document.querySelector(${js(CREW_HEADER)})?.innerText.includes("·")`, 10_000);
+  await page.waitFor(
+    `document.querySelector(${js(CREW_HEADER)})?.innerText.includes(" for ")`,
+    10_000,
+  );
   await Bun.sleep(1200);
   const header = String(await page.text(CREW_HEADER));
   const names = crew.map((seed) => seed.key);
@@ -156,7 +158,7 @@ const crewCollapsed = async (ctx: ScenarioContext, crew: ReadonlyArray<CrewSeed>
     "Collapsed, the one crew row names every worker and shows one clock",
     header.startsWith("Waiting on") &&
       names.every((name) => header.includes(name)) &&
-      /· \d+s/.test(header),
+      / for \d+s$/.test(header),
     header,
   );
   const blue = asRecord(await page.eval(namesInInputBlue(`${CREW_ROW} [data-crew-name]`)), "names");
@@ -269,34 +271,22 @@ const finished = async (ctx: ScenarioContext, lead: Lead, crew: ReadonlyArray<Cr
   await page.waitForSelector(`${CREW_ROW}[data-crew-row="done"]`, 20_000);
   const receipt = String(await page.text(CREW_HEADER));
   check(
-    "Finished, the row freezes into a receipt led by the workers' faces",
-    /finished · \d+s/.test(receipt) &&
-      (await page.count(`${CREW_ROW} [data-face-row] .bot-identicon`)) === 3,
+    "Finished, the row freezes into one faceless receipt line with how long the round took",
+    /finished, worked for \d+s/.test(receipt) && !(await page.exists(`${CREW_ROW} .bot-identicon`)),
     receipt,
   );
-  check("The receipt's faces never overlap", (await page.eval(OVERLAPS)) === 0);
   await checkCentred(ctx, CREW_HEADER, "The crew receipt");
-  await checkWorkerAligns(
-    ctx,
-    `${CREW_ROW} button[aria-expanded]`,
-    "[data-crew-receipt]",
-    "Receipt",
-  );
 
   const worker = crew[0];
   await h.apiOk("POST", `/api/threads/${lead.primaryThreadId}/turns`, {
     prompt: `All landed: \`stripe_event_keys\` [thread:${worker?.childThreadId ?? ""}]`,
   });
   await waitForIdle(h, lead.primaryThreadId);
-  await page.waitForSelector(".response-prose a .bot-identicon", 15_000);
-  await page.eval(ALIGN_HELPER);
-  const prose = await page.eval(
-    `window.__align(document.querySelector(".response-prose a .bot-identicon"), document.querySelector(".response-prose a .bot-identicon").closest("a"))`,
-  );
+  const proseLink = `.response-prose a[href=${js(`/threads/${worker?.childThreadId ?? ""}`)}]`;
+  await page.waitForSelector(proseLink, 15_000);
   check(
-    `A worker link in prose carries the worker's face, centred within ${ALIGN_TOLERANCE_PX}px`,
-    centred(prose === null ? null : (asRecord(prose, "prose") as Align)),
-    prose,
+    "A worker link in prose is a plain link with no face",
+    !(await page.exists(`${proseLink} .bot-identicon`)),
   );
   const pill = await page.style(".response-prose code", [
     "background-color",

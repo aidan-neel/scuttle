@@ -49,7 +49,6 @@ function WorkerLinks({ workers }: { readonly workers: ReadonlyArray<WaitingWorke
             </InlineSwap>
             <SubagentInlineLink
               threadId={worker.threadId}
-              glyph="none"
               label={
                 <span className="inline-block max-w-[min(16rem,30cqw)] truncate align-bottom">
                   {worker.label}

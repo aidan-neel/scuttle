@@ -106,18 +106,28 @@ export const roundSince = (round: ReadonlyArray<Pick<AgentDelegation, "createdAt
 
 const plural = (count: number, word: string) => `${count} ${word}`;
 
+const outcome = (who: string, failed: number, stopped: number, total: number) => {
+  if (failed === total) return `${who} failed`;
+  if (stopped === total) return `${who} stopped`;
+  return `${who} finished`;
+};
+
+/** One line per settled round: who and how it ended, how long it took, then what went wrong. */
 export const receiptText = (
   round: ReadonlyArray<Pick<AgentDelegation, "status">>,
   names: ReadonlyArray<string>,
+  span: string | null,
 ): string => {
   const who = namedWorkers(names) === null ? workerCount(names.length) : joinNames(names);
   const failed = round.filter((delegation) => delegation.status === "failed").length;
   const stopped = round.filter((delegation) => delegation.status === "canceled").length;
-  if (failed === round.length) return `${who} failed`;
-  if (stopped === round.length) return `${who} stopped`;
-  const misses = [
-    failed > 0 ? plural(failed, "failed") : null,
-    stopped > 0 ? plural(stopped, "stopped") : null,
-  ].filter((part) => part !== null);
-  return [`${who} finished`, ...misses].join(" · ");
+  const mixed = failed < round.length && stopped < round.length;
+  return [
+    outcome(who, failed, stopped, round.length),
+    span === null ? null : `worked for ${span}`,
+    mixed && failed > 0 ? plural(failed, "failed") : null,
+    mixed && stopped > 0 ? plural(stopped, "stopped") : null,
+  ]
+    .filter((part) => part !== null)
+    .join(", ");
 };

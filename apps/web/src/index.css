@@ -149,27 +149,49 @@
   }
 }
 
-/* One opacity pulse over the whole "Working for 42s" label, so every glyph and rolling digit
-   shares it. Opacity runs on the compositor, so the label never repaints while it pulses. */
-[data-work-shimmer] {
-  color: var(--color-fg-secondary);
-  animation: work-shimmer 2.6s var(--ease-hover) infinite;
+/* The label shows at full strength and a veil in the canvas colour dims it back to muted. The veil
+   is three labels wide with a clear gap in the middle, and only its transform moves, so the sheen
+   crosses every glyph and rolling digit in one phase without repainting the label. */
+[data-shimmer] {
+  --shimmer-veil: color-mix(in oklab, var(--color-canvas) 31%, transparent);
+  color: var(--color-fg);
+  overflow-x: clip;
 }
 
-@keyframes work-shimmer {
-  0%,
-  100% {
-    opacity: 0.62;
+[data-shimmer]::after {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  left: 0;
+  width: 300%;
+  pointer-events: none;
+  background: linear-gradient(
+    90deg,
+    var(--shimmer-veil) 0% 40%,
+    transparent 50%,
+    var(--shimmer-veil) 60% 100%
+  );
+  animation: shimmer-sweep 2.4s var(--ease-hover) infinite;
+  will-change: transform;
+}
+
+@keyframes shimmer-sweep {
+  0% {
+    transform: translateX(-66.667%);
   }
-  30% {
-    opacity: 1;
+  65%,
+  100% {
+    transform: translateX(0);
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  [data-work-shimmer] {
+  [data-shimmer] {
     color: inherit;
-    animation: none;
+  }
+
+  [data-shimmer]::after {
+    display: none;
   }
 }
 
