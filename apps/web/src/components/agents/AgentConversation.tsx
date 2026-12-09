@@ -239,11 +239,6 @@ export function AgentConversation({ agent, detail, onViewAgent, jump }: AgentCon
 
   const lastTurnId = turns.at(-1)?.id;
   const tailTurnId = tailRoundKey(crewRounds, lastTurnId);
-  const lastTurnFollowed =
-    tailTurnId !== undefined ||
-    needsYou.size > 0 ||
-    crew.otherAsks.length > 0 ||
-    handoffs.afterTurn.has(lastTurnId ?? "");
   // The round the tail let go of this commit lands under its turn, right where the tail held it.
   const [tail, setTail] = useState({ turnId: tailTurnId, handedOver: tailTurnId });
   if (tail.turnId !== tailTurnId) {
@@ -329,7 +324,6 @@ export function AgentConversation({ agent, detail, onViewAgent, jump }: AgentCon
                   visualizations={detail.visualizations}
                   onRewind={rewind.requestRewind}
                   canRewind={!isRunning}
-                  lastTurnFollowed={lastTurnFollowed}
                   renderAfterTurn={(turnId) => (
                     <>
                       <EnvironmentHandoffList handoffs={handoffs.afterTurn.get(turnId)} />
