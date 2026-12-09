@@ -94,6 +94,64 @@ const toggleRail = async (ctx: ScenarioContext) => {
   }
 };
 
+const CANVAS = "[data-workspace-canvas]";
+const RIGHT_EDGE_DRIFT_PX = 1.5;
+const MONOTONIC_TOLERANCE_PX = 2;
+
+const assertNoSidebarLayoutShift = async (ctx: ScenarioContext) => {
+  await ctx.page.emulateReducedMotion(false);
+  const runToggle = async (label: string, selector: string, direction: "left" | "right") => {
+    await ctx.page.eval(`(() => {
+      const canvas = document.querySelector(${js(CANVAS)});
+      const composer = document.querySelector(${js(COMPOSER)});
+      window.__shiftSamples = [];
+      window.__shiftStop = false;
+      const sample = () => {
+        if (canvas && composer) {
+          window.__shiftSamples.push({
+            right: canvas.getBoundingClientRect().right,
+            transform: getComputedStyle(canvas).transform,
+            composerLeft: composer.getBoundingClientRect().left,
+          });
+        }
+        if (!window.__shiftStop) requestAnimationFrame(sample);
+      };
+      sample();
+    })()`);
+    await ctx.page.click(selector);
+    await Bun.sleep(450);
+    const result = asRecord(
+      await ctx.page.eval(`(() => {
+        window.__shiftStop = true;
+        const samples = window.__shiftSamples ?? [];
+        const rights = samples.map((s) => s.right);
+        const rightDrift = rights.length ? Math.max(...rights) - Math.min(...rights) : 0;
+        const transformed = samples.some((s) => s.transform !== "none");
+        const xs = samples.map((s) => s.composerLeft);
+        let maxReversal = 0;
+        for (let i = 1; i < xs.length; i += 1) {
+          const delta = xs[i] - xs[i - 1];
+          const wrongWay = ${js(direction)} === "left" ? delta : -delta;
+          if (wrongWay > maxReversal) maxReversal = wrongWay;
+        }
+        return { frames: samples.length, rightDrift, transformed, maxReversal };
+      })()`),
+      `${label} shift samples`,
+    );
+    ctx.check(
+      `${label} keeps canvas right edge pinned without transform or composer reversal`,
+      asNumber(result.rightDrift, "rightDrift") <= RIGHT_EDGE_DRIFT_PX &&
+        result.transformed === false &&
+        asNumber(result.maxReversal, "maxReversal") <= MONOTONIC_TOLERANCE_PX,
+      result,
+    );
+  };
+
+  await runToggle("Sidebar collapse", COLLAPSE, "left");
+  await runToggle("Sidebar expand", EXPAND, "right");
+  await ctx.page.emulateReducedMotion(true);
+};
+
 const watchLongTasks = async (ctx: ScenarioContext, what: string, act: () => Promise<void>) => {
   const since = await now(ctx);
   await act();
@@ -173,6 +231,7 @@ const freezeAudit: Scenario = {
     check("An idle transcript never scrolls itself", idle.scrolls === 0 && idle.drift === 0, idle);
 
     await watchLongTasks(ctx, "Collapsing and expanding the sidebar", () => toggleSidebar(ctx));
+    await assertNoSidebarLayoutShift(ctx);
     await watchLongTasks(ctx, "Opening and closing the crew rail", () => toggleRail(ctx));
     const settled = asRecord(await page.eval(IDLE_WINDOW), "idle after toggles");
     check(

@@ -12,7 +12,6 @@ import {
   toggleSidebarVisibility,
   useMediaQuery,
 } from "@/lib/sidebarDrawer.ts";
-import { sidebarRailWidth } from "@/lib/sidebarMotion.ts";
 import { SIDEBAR } from "@/lib/sidebarWidth.ts";
 import { cn } from "@/lib/utils.ts";
 import { NEW_THREAD_LOCATION } from "@/lib/workspaceTabRestore.ts";
@@ -164,11 +163,10 @@ export function ShellLayout({
             </SidebarDrawer>
           )
         ) : (
-          // No z-index here: the canvas paints over the rail and covers the sidebar as it glides.
-          <aside
+          <motion.aside
             data-sidebar-rail=""
-            style={{ width: sidebarRailWidth(rail.width, !rail.open) }}
-            className="relative hidden shrink-0 md:block"
+            style={{ width: rail.frameWidth }}
+            className="relative hidden shrink-0 overflow-hidden md:block"
           >
             <Sidebar
               {...sidebarProps}
@@ -185,7 +183,7 @@ export function ShellLayout({
                 onReset={rail.resetWidth}
               />
             )}
-          </aside>
+          </motion.aside>
         )}
         <main className="relative flex min-w-0 flex-1 flex-col md:p-2 md:pl-0">
           {desktopChrome.showWindowControls && (
@@ -208,9 +206,8 @@ export function ShellLayout({
               )}
             </div>
           )}
-          <motion.div
+          <div
             data-workspace-canvas=""
-            style={rail.canvasStyle}
             className={cn(
               "relative isolate flex min-h-0 flex-1 flex-col overflow-hidden bg-canvas md:rounded-canvas md:border md:border-canvas-edge md:shadow-(--shadow-canvas)",
               tabBarVisible && "[--workspace-tab-bar-height:2.75rem]",
@@ -226,7 +223,7 @@ export function ShellLayout({
             {!hasRouteHeader && <ExpandSidebarButton className="absolute top-2 left-2.5 z-30" />}
             {children}
             <GlobalVoiceIndicator />
-          </motion.div>
+          </div>
         </main>
       </div>
       <LazyMount when={searchOpen} onDismiss={() => setSearchOpen(false)}>

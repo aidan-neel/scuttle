@@ -12,28 +12,18 @@ const snap01 = (value: number) => {
   return clamped < 1e-5 ? 0 : clamped > 1 - 1e-5 ? 1 : clamped;
 };
 
-export const sidebarRailWidth = (width: number, collapsed: boolean) =>
-  collapsed ? `${COLLAPSED_GUTTER_REM}rem` : `${width}px`;
+export const sidebarFrameWidth = (width: number, progress: number) => {
+  const p = snap01(progress);
 
-/**
- * Moves the canvas from where the committed rail width puts it to where the rail edge is drawn at
- * `progress`, so a toggle lays out once and the canvas glides on the compositor.
- */
-export const sidebarCanvasShift = (width: number, progress: number, collapsed: boolean) => {
-  const travel = collapsed ? 1 - snap01(progress) : -snap01(progress);
-  if (travel === 0) return "none";
-
-  return `translateX(calc((${width}px - ${COLLAPSED_GUTTER_REM}rem) * ${travel}))`;
+  return `calc(${width * (1 - p)}px + ${COLLAPSED_GUTTER_REM * p}rem)`;
 };
 
 export const sidebarContentOpacity = (progress: number) =>
   clamp01((1 - progress) / (1 - SIDEBAR_CONTENT_FADE_START));
 
-export const expandButtonOpacity = (progress: number) => clamp01(progress / EXPAND_BUTTON_SHOWN_AT);
+export const expandSlotFraction = (progress: number) => clamp01(progress / EXPAND_BUTTON_SHOWN_AT);
 
-/** The Expand sidebar slot opens in one step on collapse and closes once the rail has landed open. */
-export const expandSlotOpen = (collapsed: boolean, progress: number) =>
-  collapsed || snap01(progress) > 0;
+export const expandButtonOpacity = expandSlotFraction;
 
 export const rightSidebarContentWidth = (width: number) =>
   `min(${width}px, max(0px, 100cqi - ${RIGHT_SIDEBAR_MIN_MAIN_REM}rem))`;
