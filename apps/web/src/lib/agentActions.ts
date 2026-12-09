@@ -17,7 +17,6 @@ import type {
   DelegateAgentTaskInput,
   PromoteThreadToAgentInput,
   PromoteThreadToAgentResult,
-  SendTurnInput,
   ServerPushEvent,
   SetupAgentStartInput,
   ThreadTurn,
@@ -44,7 +43,6 @@ export interface AgentActions {
   ) => Promise<PromoteThreadToAgentResult>;
   readonly updateAgent: (agentId: AgentId, input: UpdateAgentInput) => Promise<Agent>;
   readonly deleteAgent: (agentId: AgentId) => Promise<void>;
-  readonly sendAgentTurn: (agentId: AgentId, input: SendTurnInput) => Promise<ThreadTurn>;
   readonly startAgentSetup: (agentId: AgentId, input?: SetupAgentStartInput) => Promise<ThreadTurn>;
   readonly createMemory: (agentId: AgentId, input: CreateMemoryInput) => Promise<AgentMemory>;
   readonly updateMemory: (
@@ -166,7 +164,6 @@ export const createAgentActions = (
       await api().deleteAgent(agentId);
       onEvent({ kind: "agent.deleted", agentId });
     },
-    sendAgentTurn: async (agentId, input) => upsertTurn(await api().sendAgentTurn(agentId, input)),
     startAgentSetup: async (agentId, input) =>
       upsertTurn(await api().startAgentSetup(agentId, input)),
     createMemory: async (agentId, input) =>
