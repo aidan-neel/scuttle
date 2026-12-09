@@ -132,6 +132,11 @@ export function useResource<V>(
 
   useEffect(() => {
     if (key === null || !enabled) return;
+    if (state.kind === "idle") cache.refresh(key);
+  }, [cache, key, enabled, state.kind]);
+
+  useEffect(() => {
+    if (key === null || !enabled) return;
     cache.refresh(key);
     if (refreshMs === undefined) return;
     const timer = setInterval(() => cache.refresh(key), refreshMs);

@@ -26,8 +26,9 @@ const accountIdentity = (load: CloudAccountLoad): string | null =>
 /** A failed load retries while anything still watches, so a slow server start recovers on its own. */
 const publish = (next: CloudAccountLoad) => {
   const previousUser = accountIdentity(current);
+  const nextUser = accountIdentity(next);
   current = next;
-  if (previousUser !== accountIdentity(next)) resetLinkedEnvironmentsCache();
+  if (previousUser !== null && previousUser !== nextUser) resetLinkedEnvironmentsCache();
   clearTimeout(retryTimer);
   if (next.kind === "failed" && listeners.size > 0) {
     retryTimer = setTimeout(() => void refreshCloudAccount(), RETRY_MS);

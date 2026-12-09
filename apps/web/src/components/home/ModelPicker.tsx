@@ -6,7 +6,7 @@ import { ProviderMarkLogo } from "@/components/ui/AcpAgentLogo.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { LazyBoundary } from "@/components/ui/LazyMount.tsx";
 import { PillChevron, pillTriggerClass } from "@/components/ui/Picker.tsx";
-import { preloadableLazy, preloadWhenIdle } from "@/components/ui/preloadableLazy.ts";
+import { preloadableLazy } from "@/components/ui/preloadableLazy.ts";
 import { useDisabledModels } from "@/lib/disabledModels.ts";
 import { EFFORT_LABELS, RUNTIME_MODE_LABELS } from "@/lib/format.ts";
 import { modelFavoriteKey } from "@/lib/modelFavorites.ts";
@@ -72,7 +72,9 @@ export function ModelPicker({
   const activeEffort = currentModel ? resolveEffort(currentModel, selection?.effort) : undefined;
   const pill = variant !== "field";
 
-  useEffect(() => preloadWhenIdle(LazyModelPickerPopup), []);
+  useEffect(() => {
+    warmPopup();
+  }, []);
 
   return (
     <Popover.Root
