@@ -79,7 +79,7 @@ describe("renderBundleConfig", () => {
     expect(config.bundle.createUpdaterArtifacts).toBe(false);
   });
 
-  test("gives the dev channel the blueprint icon in the app and NSIS installer", () => {
+  test("gives the compiled dev channel the light blue icon in the app and NSIS installer", () => {
     const config = renderBundleConfig(DESKTOP_CHANNEL_META.dev, { updaterArtifacts: false });
     expect(config.bundle).toMatchObject({
       icon: [
