@@ -22,7 +22,7 @@ import type {
   DelegateTaskMcpResult,
   TaskStatusMcpResult,
 } from "./delegationMcpTypes.ts";
-import { SCUTTLE_MCP_TOOLS } from "./mcpToolDefs.ts";
+import { listedMcpTools } from "./mcpToolDefs.ts";
 import {
   listSessionTools,
   searchTools,
@@ -259,8 +259,6 @@ const toToolResult = (payload: unknown, isError = false): Record<string, unknown
   };
 };
 
-const PERF_MCP_TOOL_NAMES = new Set(["scuttle_perf_record", "scuttle_perf_query"]);
-
 class UnknownToolError extends Error {
   constructor(toolName: string) {
     super(`Unknown MCP tool: ${toolName}`);
@@ -268,9 +266,7 @@ class UnknownToolError extends Error {
 }
 
 const listedTools = (deps: ScuttleMcpDeps) =>
-  deps.isPerfTrackingEnabled?.() === false
-    ? SCUTTLE_MCP_TOOLS.filter((tool) => !PERF_MCP_TOOL_NAMES.has(tool.name))
-    : SCUTTLE_MCP_TOOLS;
+  listedMcpTools(deps.isPerfTrackingEnabled?.() !== false);
 
 const assertPerfTrackingEnabled = (deps: ScuttleMcpDeps): void => {
   if (deps.isPerfTrackingEnabled?.() === false) {

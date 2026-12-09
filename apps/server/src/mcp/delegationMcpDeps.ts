@@ -235,6 +235,7 @@ export const makeDelegationMcpHandlers = (deps: {
         : {}),
       ...(resolvedApprovals.length > 0 ? { resolvedApprovals } : {}),
       ...threadLocation(db, childThreadId),
+      ...omitUndefined({ contextBreakdown: detail?.thread.lastUsage?.contextBreakdown }),
       telemetry,
     };
   };

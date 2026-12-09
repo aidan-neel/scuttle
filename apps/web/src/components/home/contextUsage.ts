@@ -2,6 +2,9 @@ import {
   type ActivityKind,
   type ContextWindowEvidence,
   charsToTokens,
+  CONTEXT_BREAKDOWN_KEYS,
+  type ContextBreakdown,
+  type ContextBreakdownKey,
   contextOccupancyTokens,
   DEFAULT_SYSTEM_CHARS,
   defaultCompactAtTokens,
@@ -12,7 +15,17 @@ import {
   type TurnUsage,
 } from "@scuttle/contracts";
 
-export type ContextSegmentKey = "system" | "tools" | "conversation";
+export type ContextSegmentKey = ContextBreakdownKey;
+
+const SEGMENT_LABEL: Record<ContextSegmentKey, string> = {
+  system: "System prompt",
+  tools: "Tools & activities",
+  rules: "Rules",
+  skills: "Skills",
+  mcp: "MCP tools",
+  environment: "Environment",
+  conversation: "Conversation",
+};
 
 interface ContextSegment {
   readonly key: ContextSegmentKey;
@@ -127,6 +140,47 @@ function systemOverheadTokens(
   return overhead ?? estSystem;
 }
 
+const breakdownSegments = (breakdown: ContextBreakdown): ReadonlyArray<ContextSegment> =>
+  CONTEXT_BREAKDOWN_KEYS.map((key) => ({
+    key,
+    label: SEGMENT_LABEL[key],
+    tokens: breakdown[key],
+  }));
+
+// Turns stored before the server reported a breakdown: a guess from the char counts.
+function legacyUsageSegments(input: {
+  readonly turns: ReadonlyArray<ContextTurn>;
+  readonly model: string;
+  readonly estSystem: number;
+  readonly usedTokens: number;
+  readonly scanCount: number;
+  readonly sessionEpoch: number | undefined;
+  readonly activeSummary: string | undefined;
+}): ReadonlyArray<ContextSegment> {
+  const { turns, usedTokens } = input;
+  const baseSystem = systemOverheadTokens(turns, input.model, input.estSystem);
+  const systemTokens = usedTokens === 0 ? 0 : Math.min(usedTokens, baseSystem);
+  const remaining = Math.max(0, usedTokens - systemTokens);
+  let toolsTokens = 0;
+
+  if (remaining > 0 && turns.length > 0) {
+    const totals = sumTurns(turns, input.scanCount, input.sessionEpoch);
+    const summaryChars = input.activeSummary?.trim().length ?? 0;
+    const estTools = charsToTokens(totals.tools);
+    const estConversation = charsToTokens(summaryChars + totals.convo);
+    const totalEstimated = estTools + estConversation;
+    if (totalEstimated > 0) {
+      toolsTokens = Math.min(remaining, Math.round((remaining * estTools) / totalEstimated));
+    }
+  }
+
+  return [
+    { key: "system", label: SEGMENT_LABEL.system, tokens: systemTokens },
+    { key: "tools", label: SEGMENT_LABEL.tools, tokens: toolsTokens },
+    { key: "conversation", label: SEGMENT_LABEL.conversation, tokens: remaining - toolsTokens },
+  ];
+}
+
 interface LastUsageCacheEntry {
   readonly model: string;
   readonly systemChars: number;
@@ -168,34 +222,23 @@ export function estimateContextUsage({
     }
 
     const windowTokens = sessionWindowTokens(model, lastUsage, turns);
-    const baseSystem = systemOverheadTokens(turns, model, estSystem);
     const usedTokens = contextOccupancyTokens(lastUsage);
-    const systemTokens = usedTokens === 0 ? 0 : Math.min(usedTokens, baseSystem);
-    const remaining = Math.max(0, usedTokens - systemTokens);
-    let toolsTokens = 0;
-
-    if (remaining > 0 && turns.length > 0) {
-      const scanCount = hasRunningTail && completedCount > 0 ? completedCount : turns.length;
-      const totals = sumTurns(turns, scanCount, sessionEpoch);
-      const summaryChars = activeSummary?.trim().length ?? 0;
-      const estTools = charsToTokens(totals.tools);
-      const estConversation = charsToTokens(summaryChars + totals.convo);
-      const totalEstimated = estTools + estConversation;
-      if (totalEstimated > 0) {
-        toolsTokens = Math.min(remaining, Math.round((remaining * estTools) / totalEstimated));
-      }
-    }
-
-    const conversationTokens = remaining - toolsTokens;
     const result: ComposerContextUsage = {
       usedTokens,
       windowTokens,
       compactAtTokens: defaultCompactAtTokens(windowTokens),
-      segments: [
-        { key: "system", label: "System prompt", tokens: systemTokens },
-        { key: "tools", label: "Tools & activities", tokens: toolsTokens },
-        { key: "conversation", label: "Conversation", tokens: conversationTokens },
-      ],
+      segments:
+        lastUsage.contextBreakdown !== undefined
+          ? breakdownSegments(lastUsage.contextBreakdown)
+          : legacyUsageSegments({
+              turns,
+              model,
+              estSystem,
+              usedTokens,
+              scanCount: hasRunningTail && completedCount > 0 ? completedCount : turns.length,
+              sessionEpoch,
+              activeSummary,
+            }),
     };
     lastUsageCache.set(lastUsage, {
       model,
@@ -218,9 +261,9 @@ export function estimateContextUsage({
   const estConversation = charsToTokens(summaryChars + totals.convo);
 
   const segments: ReadonlyArray<ContextSegment> = [
-    { key: "system", label: "System prompt", tokens: systemTokens },
-    { key: "tools", label: "Tools & activities", tokens: estTools },
-    { key: "conversation", label: "Conversation", tokens: estConversation },
+    { key: "system", label: SEGMENT_LABEL.system, tokens: systemTokens },
+    { key: "tools", label: SEGMENT_LABEL.tools, tokens: estTools },
+    { key: "conversation", label: SEGMENT_LABEL.conversation, tokens: estConversation },
   ];
   return {
     usedTokens: segments.reduce((sum, segment) => sum + segment.tokens, 0),

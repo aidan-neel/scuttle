@@ -13,6 +13,11 @@ import {
   type Thread,
 } from "@scuttle/contracts";
 import { formatResolvedApprovals, listResolvedPermissionApprovals } from "../approvalOutcomes.ts";
+import {
+  joinedChars,
+  type SectionTokens,
+  sectionTokensFromChars,
+} from "../contextBudgetTelemetry.ts";
 import { readPerformanceTrackingEnabled } from "../ModelPerformanceService.ts";
 import { readScopedModelTierConfigs } from "../ModelTierService.ts";
 import {
@@ -65,6 +70,11 @@ const ROLES: ReadonlyArray<keyof AgentModelStack> = [
   "review",
   "fast",
 ];
+
+const MAX_INSTRUCTIONS_CHARS = 6000;
+
+const agentInstructions = (agent: Agent): string =>
+  truncate(omitRetiredVoiceSection(agent.instructionsMd), MAX_INSTRUCTIONS_CHARS);
 
 const formatModelStack = (agent: Agent, resolvedTiers: ResolvedModelTiers): string => {
   const tierBlock = formatResolvedModelTiers(resolvedTiers);
@@ -141,7 +151,7 @@ const buildStableContext = (input: {
     AGENT_ORCHESTRATION_GUIDELINES,
     "",
     "Instructions (instructionsMd):",
-    truncate(omitRetiredVoiceSection(agent.instructionsMd), 6000),
+    agentInstructions(agent),
     "",
     "Model Stack (Agent -> Project -> Global -> astack models.md):",
     formatModelStack(agent, resolvedTiers),
@@ -302,6 +312,8 @@ interface WrappedThreadPrompt {
   readonly agentId?: string;
   readonly delegationId?: string;
   readonly pendingEffects: PendingContextEffects;
+  /** What the turn's own sections weigh, whether or not this turn re-sends them. */
+  readonly sectionTokens: SectionTokens;
 }
 
 const packSections = (
@@ -339,6 +351,7 @@ export const wrapPromptForThread = (input: {
   const effectiveUserPrompt = skillsRoot
     ? formatSkillPreamble({ skillsRoot, prompt: userPrompt, resolvedTiers })
     : userPrompt;
+  const skillPreambleChars = Math.max(0, effectiveUserPrompt.length - userPrompt.length);
   const hasCompletedTurn = hasCompletedTurnInEpoch(db, thread.id, thread.sessionEpoch ?? 0);
   const isResumedSession = Boolean(thread.providerSessionId);
   const isFreshProviderSession = !isResumedSession || !hasCompletedTurn;
@@ -383,6 +396,12 @@ export const wrapPromptForThread = (input: {
       ),
       ...(agentId ? { agentId } : {}),
       ...(activeDelegation ? { delegationId: activeDelegation.id } : {}),
+      sectionTokens: sectionTokensFromChars({
+        system: THREAD_VOICE_CONTEXT.length + childContext.length,
+        rules: 0,
+        skills: skillPreambleChars,
+        environment: joinedChars([handoff, ...notes.fresh, threadDelta.header, interruption]),
+      }),
       pendingEffects: {
         results: seenResults(threadDelta.surfacedDelegations),
         memoryIds: [],
@@ -401,6 +420,9 @@ export const wrapPromptForThread = (input: {
     includeRestBridge: !useSystemAppend,
   });
   const checkout = formatCheckoutContext(thread);
+  const instructionsChars = agentInstructions(agent).length;
+  const pinnedChars = formatPinnedInvariants(pinned).length;
+  const stablePinnedChars = useSystemAppend ? 0 : pinnedChars;
   const profileSections = useSystemAppend
     ? [checkout, formatPinnedContext(pinned)]
     : [checkout, stable];
@@ -438,6 +460,13 @@ export const wrapPromptForThread = (input: {
       isResumedSession,
     ),
     agentId: agent.id,
+    sectionTokens: sectionTokensFromChars({
+      system: stable.length - instructionsChars - stablePinnedChars,
+      rules: instructionsChars,
+      skills: skillPreambleChars,
+      environment:
+        pinnedChars + joinedChars([checkout, handoff, ...notes.fresh, delta.header, interruption]),
+    }),
     pendingEffects: {
       ...(needsFullContext ? { contextHash: profileHash } : {}),
       results: seenResults(delta.surfacedDelegations),

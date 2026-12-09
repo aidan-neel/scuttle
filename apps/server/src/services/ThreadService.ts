@@ -61,10 +61,10 @@ import {
 import {
   buildTurnRunnerDeps,
   createThreadAndStartTurn,
-  insertThreadWithProject,
   scuttleMcpServerFor,
   startPreparedTurn,
 } from "./threadTurnDispatch.ts";
+import { insertThreadWithProject } from "./threadInsert.ts";
 import { makeThreadTurnSend } from "./threadTurnSend.ts";
 import type { ActiveRun, PendingApprovalResolver } from "./turnRunner.ts";
 import * as VisualizationStore from "./VisualizationStore.ts";

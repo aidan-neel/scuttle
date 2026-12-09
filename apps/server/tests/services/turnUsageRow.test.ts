@@ -19,4 +19,49 @@ describe("parseTurnUsage", () => {
       parseTurnUsage(JSON.stringify({ inputTokens: 2, outputTokens: 1, startContextTokens: "x" })),
     ).toBeUndefined();
   });
+
+  it("round-trips a context breakdown stored with a turn's usage", () => {
+    const usage = {
+      inputTokens: 2,
+      outputTokens: 107,
+      cacheReadTokens: 45_717,
+      contextBreakdown: {
+        system: 30_000,
+        tools: 9_000,
+        rules: 500,
+        skills: 200,
+        mcp: 4_000,
+        environment: 300,
+        conversation: 1_826,
+      },
+    };
+    expect(parseTurnUsage(JSON.stringify(usage))).toEqual(usage);
+  });
+
+  it("reads usage stored without a breakdown as usage without one", () => {
+    const parsed = parseTurnUsage(JSON.stringify({ inputTokens: 2, outputTokens: 1 }));
+    expect(parsed).toEqual({ inputTokens: 2, outputTokens: 1 });
+    expect(parsed).not.toHaveProperty("contextBreakdown");
+  });
+
+  it("drops a malformed or negative breakdown and keeps the rest of the usage", () => {
+    const base = { inputTokens: 2, outputTokens: 1 };
+    const full = {
+      system: 1,
+      tools: 1,
+      rules: 1,
+      skills: 1,
+      mcp: 1,
+      environment: 1,
+      conversation: 1,
+    };
+    for (const contextBreakdown of [
+      { ...full, mcp: -1 },
+      { system: 1 },
+      "x",
+      { ...full, tools: "1" },
+    ]) {
+      expect(parseTurnUsage(JSON.stringify({ ...base, contextBreakdown }))).toEqual(base);
+    }
+  });
 });

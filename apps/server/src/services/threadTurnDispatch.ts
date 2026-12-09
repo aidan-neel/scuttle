@@ -45,7 +45,8 @@ import {
 import type { SessionRollovers } from "./sessionRollover.ts";
 import { activeSkillsRoot } from "./skillSettings.ts";
 import { prepareThreadForTurn } from "./threadLocationUpdate.ts";
-import { createThreadWithLocation } from "./threadRuntime.ts";
+import { insertThreadWithProject } from "./threadInsert.ts";
+import { measurePreTurnBudget } from "./turnContextBudget.ts";
 import { resolveTurnAttachments } from "./turnRunInput.ts";
 import type * as WorktreeService from "./WorktreeService.ts";
 import {
@@ -176,6 +177,19 @@ const stageThreadTurn = (input: {
     ...agentDeviceEnv(db),
   };
   const externalMcpServers = listEnabledExternalMcpServers(db, thread.projectId);
+  const contextBudget = measurePreTurnBudget({
+    db,
+    thread,
+    turnId: turn.id,
+    sections: wrapped.sectionTokens,
+    prompt,
+    textAttachments: attachments.textOnly,
+    imageAttachmentCount: attachments.images.length,
+    mcpSession: mcpRegistryByRunner.has(runnerDeps)
+      ? { agentId: wrapped.agentId, delegationId: wrapped.delegationId }
+      : null,
+    externalServerCount: externalMcpServers.length,
+  });
 
   const launch = (supersede: SupersedeRun | undefined) => {
     eventBus.publishSync({ kind: "thread.upserted", thread });
@@ -198,6 +212,7 @@ const stageThreadTurn = (input: {
       resolvedAttachments: attachments.images,
       mcpServer,
       externalMcpServers,
+      contextBudget,
       // The user never sees a bounce turn, so results it carries stay due for a visible one.
       pendingEffects:
         origin === "bounce" ? { ...wrapped.pendingEffects, results: [] } : wrapped.pendingEffects,
@@ -286,44 +301,6 @@ export const startPreparedTurn = (input: {
   staged.launch(input.supersede);
   return staged.turn;
 };
-
-export const insertThreadWithProject = (deps: {
-  readonly db: Database;
-  readonly eventBus: EventBus.EventBus["Service"];
-  readonly worktrees: WorktreeService.WorktreeService["Service"];
-  readonly projects: ProjectService.ProjectService["Service"];
-  readonly input: {
-    readonly projectId: CreateThreadInput["projectId"];
-    readonly title: string;
-    readonly runtime: CreateThreadInput["runtime"];
-    readonly branch: string;
-    readonly modelSelection: CreateThreadInput["modelSelection"];
-    readonly runtimeMode?: CreateThreadInput["runtimeMode"];
-    readonly interactionMode?: CreateThreadInput["interactionMode"];
-    readonly setupWorktree?: boolean;
-    readonly headBranch?: string | undefined;
-    readonly worktreePath?: string | undefined;
-    readonly startFromOrigin?: boolean | undefined;
-    readonly environment?: EnvironmentBinding | null | undefined;
-    readonly initialStatus: ThreadStatus;
-  };
-}) =>
-  deps.projects.get(deps.input.projectId).pipe(
-    Effect.mapError((err) => err.message),
-    Effect.flatMap((project) =>
-      createThreadWithLocation({
-        db: deps.db,
-        eventBus: deps.eventBus,
-        worktrees: deps.worktrees,
-        project,
-        ...deps.input,
-        environment:
-          deps.input.environment === undefined
-            ? (project.environment ?? null)
-            : deps.input.environment,
-      }),
-    ),
-  );
 
 export const buildTurnRunnerDeps = (deps: {
   readonly db: Database;

@@ -1,4 +1,4 @@
-import type { MultiSeatRole, TurnUsage } from "@scuttle/contracts";
+import type { ContextBreakdown, MultiSeatRole, TurnUsage } from "@scuttle/contracts";
 import type { CompactionTelemetry } from "../services/turnCost.ts";
 import type { ResolvedApprovalView } from "../services/approvalOutcomes.ts";
 import type { TaskApprovalView } from "./taskApprovalsView.ts";
@@ -110,5 +110,6 @@ export interface TaskStatusMcpResult {
   readonly resolvedApprovals?: ReadonlyArray<ResolvedApprovalView> | undefined;
   readonly worktreePath?: string | undefined;
   readonly branch?: string | undefined;
+  readonly contextBreakdown?: ContextBreakdown | undefined;
   readonly telemetry?: TaskTelemetry | RunningTelemetry | undefined;
 }

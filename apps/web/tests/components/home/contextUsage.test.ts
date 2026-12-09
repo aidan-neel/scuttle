@@ -361,3 +361,58 @@ describe("parseCompactAtInput", () => {
     expect(parseCompactAtInput("400,000", 5_000_000)).toBe(400_000);
   });
 });
+
+describe("estimateContextUsage with a server breakdown", () => {
+  const contextBreakdown = {
+    system: 30_000,
+    tools: 6_500,
+    rules: 1_200,
+    skills: 800,
+    mcp: 2_500,
+    environment: 900,
+    conversation: 100,
+  };
+  const lastUsage = {
+    inputTokens: 2,
+    outputTokens: 100,
+    cacheReadTokens: 41_898,
+    contextBreakdown,
+  };
+
+  test("builds all seven segments from the breakdown without guessing a system size", () => {
+    const usage = estimateContextUsage({
+      turns: [turn("a".repeat(40_000), "b", "c")],
+      systemChars: 192_000,
+      model: "claude-sonnet-5-5",
+      lastUsage,
+    });
+
+    expect(usage.segments.map((s) => [s.key, s.tokens])).toEqual([
+      ["system", 30_000],
+      ["tools", 6_500],
+      ["rules", 1_200],
+      ["skills", 800],
+      ["mcp", 2_500],
+      ["environment", 900],
+      ["conversation", 100],
+    ]);
+    expect(usage.usedTokens).toBe(42_000);
+  });
+
+  test("returns the same usage object for the same lastUsage so memoized consumers hold", () => {
+    const input = { turns: [], model: "claude-sonnet-5-5", lastUsage };
+
+    expect(estimateContextUsage(input)).toBe(estimateContextUsage(input));
+  });
+
+  test("keeps the three estimated segments for usage without a breakdown", () => {
+    const usage = estimateContextUsage({
+      turns: [turn("a".repeat(400), "b".repeat(400), "c".repeat(396))],
+      systemChars: 4_000,
+      model: "claude-sonnet-4-5",
+      lastUsage: { inputTokens: 10_000, outputTokens: 2_000 },
+    });
+
+    expect(usage.segments.map((s) => s.key)).toEqual(["system", "tools", "conversation"]);
+  });
+});

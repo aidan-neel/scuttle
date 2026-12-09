@@ -1,6 +1,7 @@
 import { omitUndefined } from "@scuttle/shared/object";
 import {
   type AntigravityAuthMethod,
+  type ContextBreakdown,
   type EffortLevel,
   type InteractionMode,
   type ModelSelection,
@@ -132,6 +133,27 @@ export const parseThreadStatus = (raw: string): ThreadStatus => {
 const isOptionalNumber = (value: unknown): value is number | undefined =>
   value === undefined || (typeof value === "number" && Number.isFinite(value));
 
+const isNonNegativeNumber = (value: unknown): value is number =>
+  typeof value === "number" && Number.isFinite(value) && value >= 0;
+
+const parseContextBreakdown = (raw: unknown): ContextBreakdown | undefined => {
+  if (!isRecord(raw)) return undefined;
+  const { system, tools, rules, skills, mcp, environment, conversation } = raw;
+  if (
+    !isNonNegativeNumber(system) ||
+    !isNonNegativeNumber(tools) ||
+    !isNonNegativeNumber(rules) ||
+    !isNonNegativeNumber(skills) ||
+    !isNonNegativeNumber(mcp) ||
+    !isNonNegativeNumber(environment) ||
+    !isNonNegativeNumber(conversation)
+  ) {
+    return undefined;
+  }
+
+  return { system, tools, rules, skills, mcp, environment, conversation };
+};
+
 export const parseTurnUsage = (raw: string | null | undefined): TurnUsage | undefined => {
   if (!raw) return undefined;
   const parsed = safeJsonParse(raw);
@@ -143,6 +165,7 @@ export const parseTurnUsage = (raw: string | null | undefined): TurnUsage | unde
     cacheCreationTokens,
     contextWindowTokens,
     startContextTokens,
+    contextBreakdown,
   } = parsed;
   if (
     typeof inputTokens !== "number" ||
@@ -164,6 +187,7 @@ export const parseTurnUsage = (raw: string | null | undefined): TurnUsage | unde
       cacheCreationTokens,
       contextWindowTokens,
       startContextTokens,
+      contextBreakdown: parseContextBreakdown(contextBreakdown),
     }),
   };
 };

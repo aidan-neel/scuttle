@@ -155,7 +155,7 @@ describe("delegation MCP responses", () => {
     expect(running.startedAt).toBe(running.runStartedAt);
     expect(result.settled.issue?.state).toBe("in_review");
     expect(result.missing).toContain("scuttle_issue_list");
-    expect(result.read).toContain('"lastCallUsage":{"inputTokens":2,"outputTokens":5}');
+    expect(result.read).toContain('"lastCallUsage":{"inputTokens":2,"outputTokens":5');
     expect(result.read).not.toContain('"usage"');
     expect(result.settled.summary).toBe("FINAL REPORT: done.");
     expect(result.settled.telemetry).toMatchObject({ cacheCreationTokens: 7 });
