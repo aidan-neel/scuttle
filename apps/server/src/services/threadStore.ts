@@ -20,6 +20,7 @@ import { recordRecoveredTurnCosts } from "./turnCost.ts";
 export {
   hasCompletedTurnInEpoch,
   insertTurnRow,
+  nextTurnSeq,
   readTurnById,
   readTurnsForThread,
   updateTurnOutcomeRow,

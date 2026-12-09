@@ -21,6 +21,12 @@ import {
 import { readPerformanceTrackingEnabled } from "../ModelPerformanceService.ts";
 import { readScopedModelTierConfigs } from "../ModelTierService.ts";
 import {
+  formatRepoContext,
+  mergeSkills,
+  toScuttleSkills,
+} from "../contextScan/formatRepoContext.ts";
+import type { RepoContextSnapshot } from "../contextScan/snapshot.ts";
+import {
   getCachedVendoredSkills,
   looksLikeSkillInvocation,
   matchSkillInvocation,
@@ -91,18 +97,27 @@ const formatModelStack = (agent: Agent, resolvedTiers: ResolvedModelTiers): stri
 };
 
 const formatSkillPreamble = (input: {
-  readonly skillsRoot: string;
+  readonly skillsRoot: string | undefined;
+  readonly repoContextScan: RepoContextSnapshot | undefined;
   readonly prompt: string;
   readonly resolvedTiers: ResolvedModelTiers;
 }): string => {
-  if (!looksLikeSkillInvocation(input.prompt)) return input.prompt;
-  const invocation = matchSkillInvocation(getCachedVendoredSkills(input.skillsRoot), input.prompt);
-  if (invocation === null) return input.prompt;
+  const { skillsRoot, prompt } = input;
+  if (!looksLikeSkillInvocation(prompt)) return prompt;
+  const vendored = skillsRoot ? getCachedVendoredSkills(skillsRoot) : [];
+  const skills = mergeSkills(vendored, toScuttleSkills(input.repoContextScan?.scan.skills ?? []));
+  const invocation = matchSkillInvocation(skills, prompt);
+  if (invocation === null) return prompt;
   const { skill, remainder } = invocation;
+  const isRepoSkill = skill.source === "repo";
   const header = [
-    `<scuttle_skill command="${skill.command}" name="${skill.name}" path="${skill.path}" root="${input.skillsRoot}">`,
+    `<scuttle_skill command="${skill.command}" name="${skill.name}" path="${skill.path}"${isRepoSkill ? ' source="repo"' : ` root="${skillsRoot}"`}>`,
     `Read and follow the skill instructions at \`${skill.path}\`.`,
-    `Vendored sibling skills live at \`${input.skillsRoot}/skills/<name>/SKILL.md\`, subagent definitions at \`${input.skillsRoot}/agents/\`, and standards at \`${input.skillsRoot}/AGENTS.md\`.`,
+    ...(isRepoSkill
+      ? []
+      : [
+          `Vendored sibling skills live at \`${skillsRoot}/skills/<name>/SKILL.md\`, subagent definitions at \`${skillsRoot}/agents/\`, and standards at \`${skillsRoot}/AGENTS.md\`.`,
+        ]),
     "",
     "Effective Scuttle model stack (Agent -> Project -> Global -> astack models.md):",
     formatResolvedModelTiers(input.resolvedTiers),
@@ -338,8 +353,10 @@ export const wrapPromptForThread = (input: {
   readonly skillsRoot?: string | undefined;
   readonly providerKind?: ProviderKind | undefined;
   readonly userMessage?: string | undefined;
+  readonly repoContextScan?: RepoContextSnapshot | undefined;
 }): WrappedThreadPrompt => {
   const { db, thread, userPrompt, apiBaseUrl, skillsRoot, userMessage = "" } = input;
+  const { repoContextScan } = input;
   const effectiveKind = input.providerKind ?? thread.modelSelection.providerKind;
   // Antigravity takes static instructions as a system prompt that it replaces on every resume.
   const useSystemAppend = effectiveKind === "antigravity";
@@ -348,9 +365,17 @@ export const wrapPromptForThread = (input: {
     projectId: thread.projectId,
     ...(agent ? { agentId: agent.id } : {}),
   });
-  const effectiveUserPrompt = skillsRoot
-    ? formatSkillPreamble({ skillsRoot, prompt: userPrompt, resolvedTiers })
-    : userPrompt;
+  const effectiveUserPrompt = formatSkillPreamble({
+    skillsRoot,
+    repoContextScan,
+    prompt: userPrompt,
+    resolvedTiers,
+  });
+  const repoSections = formatRepoContext(repoContextScan, effectiveKind);
+  const repoHash =
+    repoContextScan && repoSections.length > 0
+      ? hashContext(`${repoContextScan.scan.fingerprint}:${effectiveKind}`)
+      : null;
   const skillPreambleChars = Math.max(0, effectiveUserPrompt.length - userPrompt.length);
   const hasCompletedTurn = hasCompletedTurnInEpoch(db, thread.id, thread.sessionEpoch ?? 0);
   const isResumedSession = Boolean(thread.providerSessionId);
@@ -370,10 +395,14 @@ export const wrapPromptForThread = (input: {
       ? formatChildDelegationContext(activeDelegation, readPerformanceTrackingEnabled(db))
       : "";
     const turnChildContext = useSystemAppend ? "" : childContext;
+    const repoNeedsDelivery =
+      repoHash !== null &&
+      (isFreshProviderSession || readThreadContextHash(db, thread.id) !== repoHash);
     const ctxSections = [
       ...(isFreshProviderSession ? [THREAD_VOICE_CONTEXT] : []),
       ...(isFreshProviderSession ? ifPresent(turnChildContext) : []),
       ...(isFreshProviderSession ? ifPresent(handoff) : []),
+      ...(repoNeedsDelivery ? repoSections : []),
       ...(isFreshProviderSession ? notes.fresh : notes.resumed),
       ...ifPresent(threadDelta.header),
       ...ifPresent(interruption),
@@ -382,6 +411,7 @@ export const wrapPromptForThread = (input: {
       THREAD_VOICE_CONTEXT,
       ...ifPresent(turnChildContext),
       ...ifPresent(handoff),
+      ...repoSections,
       ...notes.fresh,
       ...ifPresent(threadDelta.header),
     ];
@@ -403,6 +433,7 @@ export const wrapPromptForThread = (input: {
         environment: joinedChars([handoff, ...notes.fresh, threadDelta.header, interruption]),
       }),
       pendingEffects: {
+        ...(repoNeedsDelivery ? { contextHash: repoHash } : {}),
         results: seenResults(threadDelta.surfacedDelegations),
         memoryIds: [],
         shownItems: notes.shown,
@@ -423,10 +454,13 @@ export const wrapPromptForThread = (input: {
   const instructionsChars = agentInstructions(agent).length;
   const pinnedChars = formatPinnedInvariants(pinned).length;
   const stablePinnedChars = useSystemAppend ? 0 : pinnedChars;
-  const profileSections = useSystemAppend
+  const baseSections = useSystemAppend
     ? [checkout, formatPinnedContext(pinned)]
     : [checkout, stable];
-  const profileHash = hashContext(profileSections.join("\n"));
+  const profileSections = [...baseSections, ...repoSections];
+  const profileHash = hashContext(
+    [...baseSections, ...(repoHash === null ? [] : [repoHash])].join("\n"),
+  );
   const needsFullContext =
     isFreshProviderSession || readThreadContextHash(db, thread.id) !== profileHash;
   const delta = assembleAgentDelta({ db, agentId: agent.id, profileHash });

@@ -339,6 +339,13 @@ export const hasCompletedTurnInEpoch = (
   return row !== null;
 };
 
+export const nextTurnSeq = (db: Database, threadId: string): number =>
+  db
+    .query<{ next_seq: number }, [string]>(
+      "SELECT COALESCE(MAX(seq), 0) + 1 AS next_seq FROM turns WHERE thread_id = ?",
+    )
+    .get(threadId)?.next_seq ?? 1;
+
 export const insertTurnRow = (db: Database, seq: number, turn: ThreadTurn): void => {
   const attachmentsJson =
     turn.attachments && turn.attachments.length > 0 ? JSON.stringify(turn.attachments) : null;

@@ -10,6 +10,7 @@ import type {
 import type { ThreadId } from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
 import { checkpointWorkSettled } from "./checkpointQueue.ts";
+import { warmRepoContext } from "./contextScan/RepoContextScanService.ts";
 import * as Semaphore from "effect/Semaphore";
 import { readAgentByPrimaryThreadId } from "./agent/agentStore.ts";
 import type * as EventBus from "./EventBus.ts";
@@ -327,4 +328,5 @@ export const prepareThreadForTurn = (
             Effect.map(() => readThreadById(deps.db, prepared.id) ?? prepared),
           ),
     ),
+    Effect.tap((prepared) => warmRepoContext(prepared.cwd)),
   );

@@ -72,7 +72,7 @@ export const ScuttleSkill = Schema.Struct({
   name: Schema.String,
   description: Schema.String,
   path: Schema.String,
-  source: Schema.Literals(["vendored"]),
+  source: Schema.Literals(["vendored", "repo"]),
   hidden: Schema.Boolean,
 });
 export type ScuttleSkill = typeof ScuttleSkill.Type;
