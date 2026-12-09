@@ -203,7 +203,14 @@ const buildNative = async (meta: DesktopChannelMeta, updater: boolean): Promise<
   return collectBuild(platform, candidates);
 };
 
-const CRATE_SOURCES = ["Cargo.toml", "Cargo.lock", "rust-toolchain.toml", "crates", TAURI_DIR_REL];
+export const WSL_MIRROR_SOURCES = [
+  "Cargo.toml",
+  "Cargo.lock",
+  "rust-toolchain.toml",
+  "crates",
+  "apps/desktop/boot",
+  TAURI_DIR_REL,
+] as const;
 const STAGED_ONLY = new Set(["target", "binaries", "resources", BUNDLE_CONFIG_FILE]);
 
 // Keeps the stage's cargo target folder so each WSL build is incremental.
@@ -218,7 +225,7 @@ const removeStaleSources = async (target: string) => {
 };
 
 export const mirrorCrateSources = async (stageRoot: string) => {
-  for (const rel of CRATE_SOURCES) {
+  for (const rel of WSL_MIRROR_SOURCES) {
     const source = NodePath.join(REPO_ROOT, rel);
     if (!NodeFS.existsSync(source)) continue;
 

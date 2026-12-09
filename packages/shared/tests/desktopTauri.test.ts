@@ -10,6 +10,7 @@ import {
   sidecarFileName,
   tauriBuildArgs,
   tauriSigningEnv,
+  WSL_MIRROR_SOURCES,
 } from "../../../scripts/desktop-tauri.ts";
 import {
   nsisInstallArgs,
@@ -267,5 +268,10 @@ describe("WSL Windows tool resolution", () => {
     expect(() => parseBunWindowsSha256("0".repeat(64) + "  other.zip\n")).toThrow(
       "bun-windows-x64.zip",
     );
+  });
+
+  test("mirrors the desktop boot frontend alongside the Rust workspace for WSL builds", () => {
+    expect(WSL_MIRROR_SOURCES).toContain("apps/desktop/boot");
+    expect(WSL_MIRROR_SOURCES).toContain("apps/desktop/src-tauri");
   });
 });
