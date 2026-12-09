@@ -154,6 +154,8 @@ const scrolledToStart = async (list: HTMLElement) => {
   await act(async () => list.dispatchEvent(new Event("scroll")));
 };
 
+const nextFrame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+
 const resizeCallbacks: Array<() => void> = [];
 const resizeTargets = new Set<Element>();
 
@@ -263,6 +265,41 @@ describe("WorkspaceTabStrip", () => {
     expect(list.hasAttribute("data-overflow-end")).toBe(true);
   });
 
+  test("coalesces a burst of resizes into one adjustment on the next frame", async () => {
+    const original = globalThis.ResizeObserver;
+    globalThis.ResizeObserver = RecordingResizeObserver;
+    try {
+      const { list } = await renderStrip();
+      const bar = layOutTabs(list);
+      await activate(LAST_TAB);
+      const reads = { count: 0 };
+      const clientWidth = Object.getOwnPropertyDescriptor(list, "clientWidth");
+      Object.defineProperty(list, "clientWidth", {
+        configurable: true,
+        get: () => {
+          reads.count += 1;
+          return bar.width;
+        },
+      });
+
+      for (let burst = 0; burst < 5; burst += 1) {
+        for (const callback of resizeCallbacks) callback();
+      }
+      expect(reads.count).toBe(0);
+
+      await act(nextFrame);
+      const afterOneFrame = reads.count;
+      await act(nextFrame);
+      expect(afterOneFrame).toBeGreaterThan(0);
+      expect(reads.count).toBe(afterOneFrame);
+      if (clientWidth !== undefined) Object.defineProperty(list, "clientWidth", clientWidth);
+    } finally {
+      globalThis.ResizeObserver = original;
+      resizeCallbacks.length = 0;
+      resizeTargets.clear();
+    }
+  });
+
   test("scrolls the active last tab into view when it resizes without a DOM change", async () => {
     const original = globalThis.ResizeObserver;
     globalThis.ResizeObserver = RecordingResizeObserver;
@@ -281,6 +318,7 @@ describe("WorkspaceTabStrip", () => {
       await act(async () => {
         widenLastTab(list, bar);
         for (const callback of resizeCallbacks) callback();
+        await nextFrame();
       });
 
       expect(list.scrollLeft).toBe(SCROLL_END + RENAME_GROWTH_PX);

@@ -107,13 +107,21 @@ const leadOf = (tab: HTMLElement) => {
   return icon instanceof HTMLElement ? icon.offsetLeft + icon.offsetWidth : 0;
 };
 
+// Reads every tab before writing any attribute, so a write never forces layout for the next read.
 const markEdges = (list: HTMLElement) => {
-  const edges = tabListEdges(list);
+  const view = {
+    scrollLeft: list.scrollLeft,
+    clientWidth: list.clientWidth,
+    scrollWidth: list.scrollWidth,
+  };
+  const tabs = [...list.querySelectorAll<HTMLElement>('[role="tab"]')];
+  const cuts = tabs.map((tab) => tabFadeCut(view, { ...spanOf(tab), lead: leadOf(tab) }));
+  const edges = tabListEdges(view);
+
   list.toggleAttribute("data-overflow-start", edges.start);
   list.toggleAttribute("data-overflow-end", edges.end);
-
-  for (const tab of list.querySelectorAll<HTMLElement>('[role="tab"]')) {
-    const cut = tabFadeCut(list, { ...spanOf(tab), lead: leadOf(tab) });
+  for (const [index, tab] of tabs.entries()) {
+    const cut = cuts[index] ?? null;
     if (cut === null) tab.removeAttribute("data-fade-cut");
     else tab.setAttribute("data-fade-cut", cut);
   }
@@ -126,7 +134,7 @@ const snapWidened = (list: HTMLElement) => {
   const tabs = [...list.querySelectorAll<HTMLElement>('[role="tab"]')].map(spanOf);
   const active = list.querySelector<HTMLElement>(ACTIVE_TAB_SELECTOR);
   const next = widenedScrollLeft(list, tabs, active === null ? null : spanOf(active));
-  if (Math.abs(next - list.scrollLeft) >= 1) list.scrollTo({ left: next, behavior: "smooth" });
+  if (Math.abs(next - list.scrollLeft) >= 1) list.scrollLeft = next;
 };
 
 export function useTabListScroll(list: HTMLDivElement | null, activeKey: string | null) {
@@ -196,18 +204,24 @@ export function useTabListScroll(list: HTMLDivElement | null, activeKey: string 
       attributeFilter: TAB_SELECTION_ATTRIBUTES,
     });
     let width = list.clientWidth;
-    const resize = new ResizeObserver(() => {
+    let frame = 0;
+    const adjust = () => {
+      frame = 0;
       const widened = list.clientWidth > width;
       if (tabListNarrowed(width, list.clientWidth, list.scrollWidth)) revealedRef.current = null;
       width = list.clientWidth;
       follow();
       if (widened) snapWidened(list);
+    };
+    const resize = new ResizeObserver(() => {
+      if (frame === 0) frame = requestAnimationFrame(adjust);
     });
     resize.observe(list);
     list.addEventListener("wheel", onWheel, { passive: false });
     list.addEventListener("scroll", settle, { passive: true });
     follow();
     return () => {
+      cancelAnimationFrame(frame);
       mutation.disconnect();
       resize.disconnect();
       list.removeEventListener("wheel", onWheel);

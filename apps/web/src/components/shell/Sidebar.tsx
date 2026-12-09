@@ -67,6 +67,7 @@ export function Sidebar({
 }: SidebarProps) {
   const contentOpacity = useTransform(collapseProgress, sidebarContentOpacity);
   const contentX = useTransform(collapseProgress, [SIDEBAR_CONTENT_FADE_START, 1], [0, -8]);
+  const restVisibility = useTransform(collapseProgress, (p) => (p < 1 ? "visible" : "hidden"));
   const needsYouCount = useWorkspaceSelector((s) => s.needsYouIssueCount);
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   const isIssues = pathname === "/issues";
@@ -100,7 +101,12 @@ export function Sidebar({
     <>
       <motion.div
         inert={!open}
-        style={{ width: contentWidth, opacity: contentOpacity, x: contentX }}
+        style={{
+          width: contentWidth,
+          opacity: contentOpacity,
+          x: contentX,
+          visibility: open ? "visible" : restVisibility,
+        }}
         className="flex h-full shrink-0 flex-col px-2 pt-[calc(0.5rem+1px)] pb-2"
       >
         {isSettings ? (

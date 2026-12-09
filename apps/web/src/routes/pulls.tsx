@@ -68,9 +68,6 @@ function PullRequestsPage() {
   const [tab, setTab] = useState<PullTab>("open");
   const [projectFilter, setProjectFilter] = useState(ALL_PROJECTS);
   const [query, setQuery] = useState("");
-  const panesRef = useRef<HTMLDivElement>(null);
-  const panesWidth = useElementWidth(panesRef);
-  const split = wide && fitsSplit(panesWidth);
   const detailWidth = usePullDetailWidth();
 
   const entries = state.kind === "ready" ? state.entries : [];
@@ -84,6 +81,10 @@ function PullRequestsPage() {
   const visible = tab === "watching" ? watchedMatches : openMatches;
   const groups = groupPullRequests(visible);
   const selected = entries.find((entry) => entry.key === selectedParam);
+  const panesRef = useRef<HTMLDivElement>(null);
+  const detailShown = wide && selected !== undefined;
+  const panesWidth = useElementWidth(panesRef, detailShown ? undefined : fitsSplit);
+  const split = wide && fitsSplit(panesWidth);
   const showList = split || selected === undefined;
   const projectsWithPulls = projects.filter((project) =>
     entries.some((entry) => entry.projectId === project.id),

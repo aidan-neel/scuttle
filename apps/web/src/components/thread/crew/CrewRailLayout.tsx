@@ -141,9 +141,10 @@ function useReadingColumn(
       const columnState = drawn.current;
       if (state === null || columnState === null) return;
       state.width = content.offsetWidth;
+      const gliding = stopGlide.current !== null || columnState.dock !== null;
+      if (!state.open && !gliding && state.rest === 0) return;
       const placed = placeColumn(box, content, state.open);
       setOver(placed.over);
-      const gliding = stopGlide.current !== null || columnState.dock !== null;
       if (!gliding && placed.column === columnState.column && placed.rest === state.rest) return;
       stopGlide.current?.();
       stopGlide.current = null;

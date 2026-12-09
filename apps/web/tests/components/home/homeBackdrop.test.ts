@@ -1,8 +1,8 @@
 import { describe, expect, test } from "bun:test";
 
 const homeRoute = await Bun.file(new URL("../../../src/routes/index.tsx", import.meta.url)).text();
-const appShell = await Bun.file(
-  new URL("../../../src/components/shell/AppShell.tsx", import.meta.url),
+const shellLayout = await Bun.file(
+  new URL("../../../src/components/shell/ShellLayout.tsx", import.meta.url),
 ).text();
 
 const classesAfter = (source: string, marker: string) => {
@@ -43,8 +43,8 @@ describe("home glyph backdrop", () => {
   });
 
   test("renders in the canvas after the tab bar, so the frame starts below it", () => {
-    const tabBar = appShell.indexOf("<WorkspaceTabBar");
-    const routeContent = appShell.indexOf("{children}");
+    const tabBar = shellLayout.indexOf("<WorkspaceTabBar");
+    const routeContent = shellLayout.indexOf("{children}");
 
     expect(tabBar).toBeGreaterThan(-1);
     expect(tabBar).toBeLessThan(routeContent);
