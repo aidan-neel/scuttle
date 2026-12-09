@@ -45,7 +45,6 @@ export const ScopedModelTierConfigs = Schema.Struct({
   global: ModelTierConfig,
   projects: Schema.Record(Schema.String, ModelTierConfig),
   agents: Schema.Record(Schema.String, ModelTierConfig),
-  astack: Schema.optionalKey(ModelTierConfig),
   enabled: Schema.Boolean,
 });
 export type ScopedModelTierConfigs = typeof ScopedModelTierConfigs.Type;
@@ -97,12 +96,11 @@ export const UpdateSkillSettingsInput = Schema.Struct({
 });
 export type UpdateSkillSettingsInput = typeof UpdateSkillSettingsInput.Type;
 
-export type ModelTierSource = "agent" | "project" | "global" | "astack" | "inherit";
+export type ModelTierSource = "agent" | "project" | "global";
 
-interface ResolvedSlot<T> {
-  readonly value: T | undefined;
-  readonly source: ModelTierSource;
-}
+export type ResolvedSlot<T> =
+  | { readonly kind: "unset" }
+  | { readonly kind: "set"; readonly value: T; readonly source: ModelTierSource };
 
 export interface ResolvedModelTiers {
   readonly enabled: boolean;
@@ -123,36 +121,34 @@ export const modelTierScopeKey = (scope: ModelTierScope): string => {
   }
 };
 
+export const slotValue = <T>(slot: ResolvedSlot<T>): T | undefined =>
+  slot.kind === "set" ? slot.value : undefined;
+
+const UNSET = { kind: "unset" } as const;
+
 const pickLayer = <T>(
-  layers: ReadonlyArray<{
-    readonly source: Exclude<ModelTierSource, "inherit">;
-    readonly value: T | undefined;
-  }>,
+  layers: ReadonlyArray<{ readonly source: ModelTierSource; readonly value: T | undefined }>,
 ): ResolvedSlot<T> => {
   for (const layer of layers) {
-    if (layer.value !== undefined) {
-      return { value: layer.value, source: layer.source };
-    }
+    if (layer.value !== undefined) return { kind: "set", value: layer.value, source: layer.source };
   }
-  return { value: undefined, source: "inherit" };
+  return UNSET;
 };
-
-const INHERIT = { value: undefined, source: "inherit" } as const;
 
 const STACK_OFF: ResolvedModelTiers = {
   enabled: false,
-  budget: INHERIT,
+  budget: UNSET,
   sizes: {
-    nano: INHERIT,
-    small: INHERIT,
-    medium: INHERIT,
-    large: INHERIT,
-    xlarge: INHERIT,
-    max: INHERIT,
-    design: INHERIT,
+    nano: UNSET,
+    small: UNSET,
+    medium: UNSET,
+    large: UNSET,
+    xlarge: UNSET,
+    max: UNSET,
+    design: UNSET,
   },
-  panel: INHERIT,
-  council: INHERIT,
+  panel: UNSET,
+  council: UNSET,
 };
 
 export const resolveEffectiveModelTiers = (
@@ -168,7 +164,6 @@ export const resolveEffectiveModelTiers = (
     { source: "agent" as const, value: agentCfg?.[key] },
     { source: "project" as const, value: projectCfg?.[key] },
     { source: "global" as const, value: globalCfg[key] },
-    { source: "astack" as const, value: configs.astack?.[key] },
   ];
 
   return {
@@ -188,18 +183,18 @@ export const resolveEffectiveModelTiers = (
   };
 };
 
-const formatSelection = (sel: ModelSelection): string =>
+export const formatModelSelection = (sel: ModelSelection): string =>
   `${sel.providerId}/${sel.model}${sel.effort ? ` effort=${sel.effort}` : ""}`;
+
+const firstSet = (
+  ...slots: ReadonlyArray<ResolvedSlot<ModelSelection>>
+): ResolvedSlot<ModelSelection> => slots.find((slot) => slot.kind === "set") ?? UNSET;
 
 export const resolveSlotForRole = (
   resolved: ResolvedModelTiers,
   role: string,
-): ResolvedSlot<ModelSelection> | undefined => {
+): ResolvedSlot<ModelSelection> => {
   const { sizes, panel } = resolved;
-  const first = (...slots: ReadonlyArray<ResolvedSlot<ModelSelection>>) => {
-    const set = slots.filter((slot) => slot.value !== undefined);
-    return set.find((slot) => slot.source !== "astack") ?? set[0];
-  };
   switch (role) {
     case "nano":
     case "small":
@@ -208,48 +203,59 @@ export const resolveSlotForRole = (
     case "xlarge":
     case "max":
     case "design":
-      return first(sizes[role]);
+      return sizes[role];
     case "fast":
-      return first(sizes.nano, sizes.small);
+      return firstSet(sizes.nano, sizes.small);
     case "workhorse":
-      return first(sizes.medium, sizes.small);
+      return firstSet(sizes.medium, sizes.small);
     case "review":
-      return first({ value: panel.value?.[0], source: panel.source }, sizes.large);
+      return firstSet(
+        panel.kind === "set" && panel.value[0]
+          ? { kind: "set", value: panel.value[0], source: panel.source }
+          : UNSET,
+        sizes.large,
+      );
     default:
-      return undefined;
+      return UNSET;
   }
 };
 
 export const resolveModelForRole = (
   resolved: ResolvedModelTiers,
   role: string,
-): ModelSelection | undefined => resolveSlotForRole(resolved, role)?.value;
+): ModelSelection | undefined => {
+  const slot = resolveSlotForRole(resolved, role);
+  return slot.kind === "set" ? slot.value : undefined;
+};
+
+const formatSeats = (name: string, slot: ResolvedSlot<ReadonlyArray<ModelSelection>>): string =>
+  slot.kind === "set" && slot.value.length > 0
+    ? `${name}: ${slot.value.map(formatModelSelection).join(", ")} (${slot.source})`
+    : `${name}: not set (0 seats)`;
 
 export const formatResolvedModelTiers = (resolved: ResolvedModelTiers): string => {
   if (!resolved.enabled) return "Model stack is off, so every worker runs on your own model.";
   const lines: string[] = [];
-  if (resolved.budget.value) {
+  if (resolved.budget.kind === "set") {
     lines.push(`budget: ${resolved.budget.value} (${resolved.budget.source})`);
   }
   for (const size of MODEL_TIER_SIZES) {
     const slot = resolved.sizes[size];
     lines.push(
-      slot.value ? `${size}: ${formatSelection(slot.value)} (${slot.source})` : `${size}: inherit`,
+      slot.kind === "set"
+        ? `${size}: ${formatModelSelection(slot.value)} (${slot.source})`
+        : `${size}: not set (runs on your own model)`,
     );
   }
-  if (resolved.panel.value && resolved.panel.value.length > 0) {
+  lines.push(formatSeats("panel", resolved.panel), formatSeats("council", resolved.council));
+  const unsetSizes = MODEL_TIER_SIZES.filter((size) => resolved.sizes[size].kind === "unset");
+  const emptySeats = (["panel", "council"] as const).filter(
+    (role) => (slotValue(resolved[role])?.length ?? 0) === 0,
+  );
+  const unset = [...unsetSizes, ...emptySeats];
+  if (unset.length > 0)
     lines.push(
-      `panel: ${resolved.panel.value.map(formatSelection).join(", ")} (${resolved.panel.source})`,
+      `Unset: ${unset.join(", ")}. A single-model role that is unset runs on your own model. panel and council with 0 seats cannot start until the user adds seats in Settings > Model stack.`,
     );
-  } else {
-    lines.push("panel: inherit");
-  }
-  if (resolved.council.value && resolved.council.value.length > 0) {
-    lines.push(
-      `council: ${resolved.council.value.map(formatSelection).join(", ")} (${resolved.council.source})`,
-    );
-  } else {
-    lines.push("council: inherit");
-  }
   return lines.join("\n");
 };

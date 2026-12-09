@@ -27,7 +27,6 @@ export interface ServerConfigValues {
   readonly webDistDir: string | undefined;
   readonly skillsRoot: string;
   /** Model tiers of last resort. Unset unless an entrypoint opts in. */
-  readonly astackModelsPath: string | undefined;
   readonly seedCwdProject: boolean;
   readonly version: string;
   readonly limits: ServerLimits;
@@ -154,7 +153,6 @@ export const defaultServerConfig = (overrides?: ServerConfigOverrides): ServerCo
     scratchRoot,
     webDistDir,
     skillsRoot,
-    astackModelsPath: overrides?.astackModelsPath,
     seedCwdProject: overrides?.seedCwdProject ?? process.env.SCUTTLE_SEED_CWD_PROJECT !== "0",
     version: overrides?.version ?? "0.1.0",
     limits: overrides?.limits ?? readServerLimits(process.env),

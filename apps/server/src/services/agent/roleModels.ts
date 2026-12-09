@@ -10,7 +10,7 @@ import {
 import { readScopedModelTierConfigs } from "../ModelTierService.ts";
 import type { RoleModelLine } from "./workerBrief.ts";
 
-type RoleModelSource = Exclude<ModelTierSource, "inherit"> | "agent-profile";
+type RoleModelSource = ModelTierSource | "agent-profile";
 
 interface RoleModel {
   readonly model: ModelSelection;
@@ -24,12 +24,9 @@ export const resolveRoleModel = (
 ): RoleModel | undefined => {
   if (!tiers.enabled) return undefined;
   const slot = resolveSlotForRole(tiers, role);
+  if (slot.kind === "set") return { model: slot.value, source: slot.source };
   const profile = isMultiSeatRole(role) ? undefined : agent?.modelStack[role];
-  if (profile && (!slot?.value || slot.source === "astack"))
-    return { model: profile, source: "agent-profile" };
-  return slot?.value && slot.source !== "inherit"
-    ? { model: slot.value, source: slot.source }
-    : undefined;
+  return profile ? { model: profile, source: "agent-profile" } : undefined;
 };
 
 const ROLE_ALIASES: ReadonlySet<AgentModelRole> = new Set(["agent", "workhorse", "review", "fast"]);
@@ -47,8 +44,10 @@ export const listRoleModels = (
   return AgentModelRole.literals.flatMap((role): ReadonlyArray<RoleModelLine> => {
     if (ROLE_ALIASES.has(role)) return [];
     if (isMultiSeatRole(role)) {
-      const seats = tiers[role].value ?? [];
-      return seats.length > 0 ? [{ role, model: seats.map((s) => s.model).join(" + ") }] : [];
+      const slot = tiers[role];
+      return slot.kind === "set" && slot.value.length > 0
+        ? [{ role, model: slot.value.map((s) => s.model).join(" + ") }]
+        : [];
     }
     const found = resolveRoleModel(tiers, agent, role);
     if (!found) return [];

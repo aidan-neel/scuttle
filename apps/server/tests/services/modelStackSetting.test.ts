@@ -72,8 +72,8 @@ describe("model stack setting", () => {
     const agent = { modelStack: { small: NANO } };
 
     const off = resolveEffectiveModelTiers(readScopedModelTierConfigs(db));
-    expect(off.sizes.nano).toEqual({ value: undefined, source: "inherit" });
-    expect(off.panel.value).toBeUndefined();
+    expect(off.sizes.nano).toEqual({ kind: "unset" });
+    expect(off.panel).toEqual({ kind: "unset" });
     expect(resolveRoleModel(off, agent, "nano")).toBeUndefined();
     expect(resolveRoleModel(off, agent, "small")).toBeUndefined();
 

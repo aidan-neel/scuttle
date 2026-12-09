@@ -6,6 +6,7 @@ import {
   type ModelTierSize,
   type ProviderSnapshot,
   type ResolvedModelTiers,
+  slotValue,
 } from "@scuttle/contracts";
 import { ModelPicker } from "@/components/home/ModelPicker.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
@@ -44,7 +45,7 @@ const sameSelection = (a: ModelSelection, b: ModelSelection) =>
   a.helperModels === b.helperModels;
 
 const sharedSelection = (resolved: ResolvedModelTiers): ModelSelection | null => {
-  const [first, ...rest] = MODEL_TIER_SIZES.map((size) => resolved.sizes[size].value);
+  const [first, ...rest] = MODEL_TIER_SIZES.map((size) => slotValue(resolved.sizes[size]));
   if (first === undefined) return null;
   return rest.every((value) => value !== undefined && sameSelection(value, first)) ? first : null;
 };
@@ -88,7 +89,8 @@ export function ModelSizesGroup({
       {MODEL_TIER_SIZES.map((size) => {
         const info = SIZE_INFO[size];
         const slot = resolved.sizes[size];
-        const inheritedTag = inheritedSourceLabel(slot.source, scopeKind, projectName);
+        const inheritedTag =
+          slot.kind === "set" ? inheritedSourceLabel(slot.source, scopeKind, projectName) : null;
         return (
           <div
             key={size}
@@ -97,7 +99,7 @@ export function ModelSizesGroup({
             <div className="min-w-0 flex-1 basis-40">
               <div className="flex items-center gap-2">
                 <span className="text-body text-fg">{info.label}</span>
-                {inheritedTag !== null && slot.value !== undefined && (
+                {inheritedTag !== null && (
                   <span className="rounded-chip bg-fg/6 px-1.5 py-0.5 text-meta text-fg-muted">
                     {inheritedTag}
                   </span>
@@ -108,8 +110,8 @@ export function ModelSizesGroup({
             <div className="flex shrink-0 items-center gap-1">
               <ModelPicker
                 providers={providers}
-                selection={slot.value ?? null}
-                placeholder={scopeKind === "global" ? "Thread model" : "Inherit"}
+                selection={slotValue(slot) ?? null}
+                placeholder={scopeKind === "global" ? "Not set" : "Inherit"}
                 align="end"
                 onChange={(next) => onSizeChange(size, next)}
               />

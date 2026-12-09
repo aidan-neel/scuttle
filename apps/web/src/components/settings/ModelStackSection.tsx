@@ -2,6 +2,7 @@ import {
   type ModelTierConfig,
   type ModelTierScope,
   resolveEffectiveModelTiers,
+  slotValue,
 } from "@scuttle/contracts";
 import { useState } from "react";
 import { botAvatarFor } from "@scuttle/shared/botAvatar";
@@ -216,22 +217,27 @@ export function ModelStackSection({
             key={`${scopeKind}-${activeProject?.id ?? ""}-${activeAgent?.id ?? ""}`}
             title="Review panels"
           >
-            {REVIEW_GROUPS.map((group) => (
-              <SeatGroupRow
-                key={group.key}
-                title={group.title}
-                description={group.description}
-                seats={resolved[group.key].value ?? []}
-                source={resolved[group.key].source}
-                scopeKind={scopeKind}
-                projectName={effectiveProjectName}
-                overridden={currentLayer[group.key] !== undefined}
-                providers={providers}
-                fallbackSelection={defaultModelSelection}
-                onChange={(next) => patchLayer(group.key, next.length > 0 ? [...next] : undefined)}
-                onReset={() => patchLayer(group.key, undefined)}
-              />
-            ))}
+            {REVIEW_GROUPS.map((group) => {
+              const slot = resolved[group.key];
+              return (
+                <SeatGroupRow
+                  key={group.key}
+                  title={group.title}
+                  description={group.description}
+                  seats={slotValue(slot) ?? []}
+                  source={slot.kind === "set" ? slot.source : null}
+                  scopeKind={scopeKind}
+                  projectName={effectiveProjectName}
+                  overridden={currentLayer[group.key] !== undefined}
+                  providers={providers}
+                  fallbackSelection={defaultModelSelection}
+                  onChange={(next) =>
+                    patchLayer(group.key, next.length > 0 ? [...next] : undefined)
+                  }
+                  onReset={() => patchLayer(group.key, undefined)}
+                />
+              );
+            })}
           </SettingsGroup>
         </>
       )}

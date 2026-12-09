@@ -93,11 +93,11 @@ describe("astack vendored skills and scoped model tiers", () => {
 
     const all = readScopedModelTierConfigs(db);
     const resolved = resolveEffectiveModelTiers(all, { projectId, agentId });
-    expect(resolved.budget).toEqual({ value: "large", source: "global" });
-    expect(resolved.sizes.nano).toEqual({ value: nano, source: "global" });
-    expect(resolved.sizes.medium).toEqual({ value: projectMedium, source: "project" });
-    expect(resolved.sizes.design).toEqual({ value: agentDesign, source: "agent" });
-    expect(resolved.sizes.max).toEqual({ value: undefined, source: "inherit" });
+    expect(resolved.budget).toEqual({ kind: "set", value: "large", source: "global" });
+    expect(resolved.sizes.nano).toEqual({ kind: "set", value: nano, source: "global" });
+    expect(resolved.sizes.medium).toEqual({ kind: "set", value: projectMedium, source: "project" });
+    expect(resolved.sizes.design).toEqual({ kind: "set", value: agentDesign, source: "agent" });
+    expect(resolved.sizes.max).toEqual({ kind: "unset" });
     expect(resolveModelForRole(resolved, "workhorse")?.model).toBe("claude-sonnet-5-5");
     expect(resolveModelForRole(resolved, "fast")?.model).toBe("gemini-4-flash");
     expect(resolveModelForRole(resolved, "review")?.model).toBe("gpt-6.2-sol");
@@ -108,7 +108,7 @@ describe("astack vendored skills and scoped model tiers", () => {
       projectId,
       agentId,
     });
-    expect(afterClear.sizes.medium).toEqual({ value: globalMedium, source: "global" });
+    expect(afterClear.sizes.medium).toEqual({ kind: "set", value: globalMedium, source: "global" });
     db.close();
   });
 

@@ -1,5 +1,6 @@
 import type { Database } from "bun:sqlite";
 import type * as EventBus from "../EventBus.ts";
+import { markModelStackSeen } from "../modelStackChanges.ts";
 import { updateThreadContextHash } from "../threadStore.ts";
 import { recordMemoryAccess } from "./agentMemoryStore.ts";
 import {
@@ -15,6 +16,7 @@ export interface PendingContextEffects {
   readonly results: ReadonlyArray<SeenResult>;
   readonly memoryIds: ReadonlyArray<string>;
   readonly shownItems: ReadonlyArray<ShownItem>;
+  readonly modelStackSeen?: { readonly agentId: string; readonly throughSeq: number };
 }
 
 export const commitTurnContextEffects = (input: {
@@ -31,6 +33,8 @@ export const commitTurnContextEffects = (input: {
   recordMemoryAccess(db, effects.memoryIds, completedAt);
   saveShownItems(db, threadId, sessionEpoch, effects.shownItems);
   markDelegationsParentNotified(db, effects.results, completedAt);
+  if (effects.modelStackSeen)
+    markModelStackSeen(db, effects.modelStackSeen.agentId, effects.modelStackSeen.throughSeq);
   for (const { delegationId } of effects.results) {
     const delegation = readDelegationByDelegationId(db, delegationId);
     if (delegation) eventBus.publishSync({ kind: "agent.delegation.upserted", delegation });
