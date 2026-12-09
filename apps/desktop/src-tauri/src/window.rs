@@ -1,10 +1,7 @@
-use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, PoisonError};
-use std::time::Duration;
+use std::sync::{Mutex, PoisonError};
 
 use serde::{Deserialize, Serialize};
-use tauri::webview::NewWindowResponse;
+use tauri::webview::{NewWindowResponse, PageLoadEvent};
 use tauri::window::Color;
 use tauri::{
     AppHandle, Emitter, Manager, Monitor, PhysicalPosition, PhysicalSize, Url, WebviewUrl,
@@ -12,15 +9,12 @@ use tauri::{
 };
 use tauri_plugin_opener::OpenerExt;
 
-use crate::bridge::{NAVIGATE_EVENT, WINDOW_STATE_EVENT};
+use crate::bridge::NAVIGATE_EVENT;
 use crate::shell::Shell;
-use crate::window_frame::{
-    Display, Frame, Insets, MIN_SIZE, Observed, Placement, maximized_insets, track, write_placement,
-};
+use crate::window_frame::{Display, Frame, Insets, MIN_SIZE, Placement, maximized_insets};
 
 pub const MAIN_LABEL: &str = "main";
 const BACKGROUND: Color = Color(14, 15, 18, 255);
-const SETTLE_DELAY: Duration = Duration::from_millis(250);
 pub const DEFAULT_ZOOM: f64 = 1.05;
 const ZOOM_RANGE: (f64, f64) = (0.8, 1.5);
 const ZOOM_STEP: f64 = 0.1;
@@ -79,6 +73,14 @@ pub fn open_in_browser(app: &AppHandle, url: &str) -> Result<(), String> {
         .map_err(|error| format!("Could not open {url}: {error}"))
 }
 
+/// `ShellExecuteExW` can block for seconds, so it never runs inside a `WebView2` callback.
+fn open_in_browser_detached(app: &AppHandle, url: &Url) {
+    let (app, url) = (app.clone(), url.to_string());
+    tauri::async_runtime::spawn_blocking(move || {
+        let _ = open_in_browser(&app, &url);
+    });
+}
+
 fn rect(position: PhysicalPosition<i32>, size: PhysicalSize<u32>) -> Frame {
     Frame {
         x: position.x,
@@ -113,7 +115,7 @@ pub fn displays(app: &AppHandle) -> Vec<Display> {
         .collect()
 }
 
-fn current_frame(window: &Window) -> Option<Frame> {
+pub(crate) fn current_frame(window: &Window) -> Option<Frame> {
     Some(rect(
         window.outer_position().ok()?,
         window.inner_size().ok()?,
@@ -172,96 +174,35 @@ impl Zoom {
         *self.0.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    pub fn step(&self, window: &WebviewWindow, step: ZoomStep) -> tauri::Result<f64> {
+    fn store(&self, update: impl FnOnce(f64) -> f64) -> f64 {
         let mut current = self.0.lock().unwrap_or_else(PoisonError::into_inner);
-        let next = next_zoom(*current, step);
-        window.set_zoom(next)?;
-        *current = next;
+        let previous = *current;
+        *current = update(previous);
+
+        previous
+    }
+
+    /// Stores the new factor before calling `set_zoom`, which re-enters the event loop, so the
+    /// lock is never held across it.
+    pub fn step(&self, window: &WebviewWindow, step: ZoomStep) -> tauri::Result<f64> {
+        let previous = self.store(|current| next_zoom(current, step));
+        let next = next_zoom(previous, step);
+        if (next - previous).abs() < f64::EPSILON {
+            return Ok(next);
+        }
+
+        if let Err(error) = window.set_zoom(next) {
+            self.store(|current| {
+                if (current - next).abs() < f64::EPSILON {
+                    previous
+                } else {
+                    current
+                }
+            });
+            return Err(error);
+        }
 
         Ok(next)
-    }
-}
-
-/// Remembers the last normal frame and maximized flag. A burst of move or resize events is
-/// sampled once when it starts and once after it settles, then saved, so each OS tick during a
-/// drag costs one atomic increment instead of window queries and a spawned task.
-pub struct FrameTracker {
-    dir: PathBuf,
-    placement: Mutex<Placement>,
-    last_state: Mutex<Option<WindowState>>,
-    generation: AtomicU64,
-    settling: AtomicBool,
-}
-
-impl FrameTracker {
-    pub fn new(dir: PathBuf, initial: Placement) -> Arc<Self> {
-        Arc::new(Self {
-            dir,
-            placement: Mutex::new(initial),
-            last_state: Mutex::new(None),
-            generation: AtomicU64::new(0),
-            settling: AtomicBool::new(false),
-        })
-    }
-
-    pub fn observe(self: &Arc<Self>, window: &Window) {
-        self.generation.fetch_add(1, Ordering::SeqCst);
-        if self.settling.swap(true, Ordering::SeqCst) {
-            return;
-        }
-
-        self.sample(window);
-        let (tracker, window) = (Arc::clone(self), window.clone());
-        tauri::async_runtime::spawn(async move { tracker.settle(&window).await });
-    }
-
-    async fn settle(&self, window: &Window) {
-        let mut seen = self.generation.load(Ordering::SeqCst);
-        loop {
-            tokio::time::sleep(SETTLE_DELAY).await;
-            let latest = self.generation.load(Ordering::SeqCst);
-            if latest == seen {
-                break;
-            }
-            seen = latest;
-        }
-
-        self.settling.store(false, Ordering::SeqCst);
-        self.sample(window);
-        self.flush();
-    }
-
-    fn sample(&self, window: &Window) {
-        let state = window_state(window);
-        let changed = self
-            .last_state
-            .lock()
-            .map(|mut last| last.replace(state) != Some(state))
-            .unwrap_or(true);
-        if changed {
-            let _ = window.emit(WINDOW_STATE_EVENT, state);
-        }
-
-        let Some(frame) = current_frame(window) else {
-            return;
-        };
-        let observed = Observed {
-            minimized: window.is_minimized().unwrap_or(false),
-            fullscreen: window.is_fullscreen().unwrap_or(false),
-            maximized: state.maximized,
-            frame,
-        };
-        if let Ok(mut placement) = self.placement.lock() {
-            *placement = track(*placement, observed);
-        }
-    }
-
-    pub fn flush(&self) {
-        let placement = *self
-            .placement
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner);
-        let _ = write_placement(&self.dir, placement);
     }
 }
 
@@ -290,14 +231,17 @@ pub fn create_main(app: &AppHandle, spec: MainWindow) -> tauri::Result<WebviewWi
         .visible(false)
         .background_color(BACKGROUND)
         .initialization_script(spec.init_script)
-        .on_page_load(|webview, _payload| {
+        .on_page_load(|webview, payload| {
+            if payload.event() != PageLoadEvent::Finished {
+                return;
+            }
             let zoom = webview.try_state::<Shell>().map(|shell| shell.zoom.get());
             let _ = webview.set_zoom(zoom.unwrap_or(DEFAULT_ZOOM));
         })
         .on_navigation(move |url| match live_destination(&nav_app, url) {
             Destination::InApp => true,
             Destination::External => {
-                let _ = open_in_browser(&nav_app, url.as_str());
+                open_in_browser_detached(&nav_app, url);
                 false
             }
             Destination::Blocked => false,
@@ -307,9 +251,7 @@ pub fn create_main(app: &AppHandle, spec: MainWindow) -> tauri::Result<WebviewWi
                 Destination::InApp => {
                     let _ = popup_app.emit(NAVIGATE_EVENT, router_href(&url));
                 }
-                Destination::External => {
-                    let _ = open_in_browser(&popup_app, url.as_str());
-                }
+                Destination::External => open_in_browser_detached(&popup_app, &url),
                 Destination::Blocked => {}
             }
             NewWindowResponse::Deny

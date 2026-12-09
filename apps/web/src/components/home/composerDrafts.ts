@@ -209,8 +209,9 @@ const persistEntries = (
   key: string,
   next: ReadonlyArray<DraftEntry>,
 ): { readonly saved: boolean; readonly entry: DraftEntry | undefined } => {
-  for (let oldest = 0; oldest < next.length; oldest += 1) {
-    const kept = next.slice(oldest);
+  // Each failed write copies every draft and throws synchronously, so a full storage sheds the
+  // older half of what is left per attempt: a handful of tries, not one per stored draft.
+  for (let kept = next; kept.length > 0; kept = kept.slice(Math.ceil(kept.length / 2))) {
     if (writeEntries(storage, kept)) return { saved: true, entry: kept.find((e) => e.key === key) };
   }
   const entry = next.find((candidate) => candidate.key === key);

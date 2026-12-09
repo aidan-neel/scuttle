@@ -52,9 +52,14 @@ const CREATED_HOLD_MS = 750;
 interface CreateAgentDialogProps {
   readonly open: boolean;
   readonly onOpenChange: (open: boolean) => void;
+  readonly createdHoldMs?: number;
 }
 
-export function CreateAgentDialog({ open, onOpenChange }: CreateAgentDialogProps) {
+export function CreateAgentDialog({
+  open,
+  onOpenChange,
+  createdHoldMs = CREATED_HOLD_MS,
+}: CreateAgentDialogProps) {
   const projects = useWorkspaceSelector((s) => s.projects);
   const providers = useWorkspaceSelector((s) => s.providers);
   const selectedProjectId = useWorkspaceSelector((s) => s.selectedProjectId);
@@ -85,9 +90,9 @@ export function CreateAgentDialog({ open, onOpenChange }: CreateAgentDialogProps
       onOpenChange(false);
       await navigate({ to: "/bots/$agentId", params: { agentId: createdAgentId } });
       focusWhenMounted(agentComposerId(createdAgentId), leaving);
-    }, CREATED_HOLD_MS);
+    }, createdHoldMs);
     return () => clearTimeout(timer);
-  }, [createdAgentId]);
+  }, [createdAgentId, createdHoldMs]);
 
   const target = resolveNewThreadTarget({
     projects,

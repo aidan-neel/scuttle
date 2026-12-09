@@ -18,8 +18,8 @@ const insetWithin = (root: HTMLElement, overlay: HTMLElement) =>
  * Takes the controls an overlay mostly hides out of the Tab order while it is open, so the
  * keyboard never lands on something the reader cannot see. Focus on a control that goes under
  * moves on to the nearest visible one. Coverage is checked again on resize, and for any control
- * that takes focus without having been seen yet. Only marks controls it found interactive, and
- * gives back exactly those.
+ * that takes focus without having been seen yet, at most once a frame and only when the covered
+ * box moved. Only marks controls it found interactive, and gives back exactly those.
  */
 export function useCoveredInert(
   cover: RefObject<HTMLElement | null>,
@@ -52,14 +52,30 @@ export function useCoveredInert(
       if (stranded !== null) handFocusOn(stranded, scope);
     };
 
-    let watcher: IntersectionObserver | null = null;
-    const observeWithin = (node: Element) => {
-      if (node.matches(FOCUSABLE)) watcher?.observe(node);
-      for (const el of node.querySelectorAll(FOCUSABLE)) watcher?.observe(el);
+    const release = () => {
+      for (const el of marked) el.removeAttribute("inert");
+      marked.clear();
     };
+
+    let watcher: IntersectionObserver | null = null;
+    let margin: string | null = null;
+    const observeWithin = (node: Element) => {
+      if (watcher === null) return;
+      if (node.matches(FOCUSABLE)) watcher.observe(node);
+      for (const el of node.querySelectorAll(FOCUSABLE)) watcher.observe(el);
+    };
+    // Docked beside the content, the overlay covers none of it, so nothing is watched.
     const watch = () => {
+      const floating = getComputedStyle(overlay).position === "absolute";
+      const rootMargin = floating ? insetWithin(root, overlay) : null;
+      if (rootMargin === margin) return;
+      margin = rootMargin;
       watcher?.disconnect();
-      const rootMargin = insetWithin(root, overlay);
+      watcher = null;
+      if (rootMargin === null) {
+        release();
+        return;
+      }
       watcher = new IntersectionObserver(settle, { root, rootMargin, threshold: [0, COVERED] });
       observeWithin(scope);
     };
@@ -69,6 +85,15 @@ export function useCoveredInert(
       }
     };
 
+    let frame = 0;
+    const scheduleWatch = () => {
+      if (frame !== 0) return;
+      frame = requestAnimationFrame(() => {
+        frame = 0;
+        watch();
+      });
+    };
+
     const additions = new MutationObserver((records) => {
       for (const record of records) {
         for (const node of record.addedNodes) {
@@ -76,7 +101,7 @@ export function useCoveredInert(
         }
       }
     });
-    const resizes = new ResizeObserver(watch);
+    const resizes = new ResizeObserver(scheduleWatch);
     resizes.observe(overlay);
     resizes.observe(root);
     additions.observe(scope, { childList: true, subtree: true });
@@ -87,8 +112,9 @@ export function useCoveredInert(
       resizes.disconnect();
       additions.disconnect();
       document.removeEventListener("focusin", onFocusIn);
+      cancelAnimationFrame(frame);
       watcher?.disconnect();
-      for (const el of marked) el.removeAttribute("inert");
+      release();
     };
   }, [active, content, cover]);
 }

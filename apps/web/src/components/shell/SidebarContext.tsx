@@ -3,7 +3,7 @@ import { type MotionValue, motion, motionValue, useTransform } from "motion/reac
 import { createContext, type ReactNode, use } from "react";
 import { Button } from "@/components/ui/Button.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
-import { expandButtonOpacity, expandSlotFraction } from "@/lib/sidebarMotion.ts";
+import { expandButtonOpacity, expandSlotOpen } from "@/lib/sidebarMotion.ts";
 import { cn } from "@/lib/utils.ts";
 
 interface SidebarChromeValue {
@@ -31,6 +31,9 @@ export function SidebarChromeProvider({
   );
 }
 
+const OPEN_SLOT = "minmax(0, 1fr)";
+const CLOSED_SLOT = "minmax(0, 0fr)";
+
 interface ExpandSidebarButtonProps {
   readonly className?: string;
   readonly contentClassName?: string;
@@ -45,15 +48,16 @@ export function ExpandSidebarButton({
   divider = false,
 }: ExpandSidebarButtonProps) {
   const { collapsed, progress, onExpand } = use(SidebarChromeContext);
-  const columns = useTransform(progress, (p) => `minmax(0, ${expandSlotFraction(p)}fr)`);
+  const slotOpen = useTransform(progress, (p) => expandSlotOpen(false, p));
+  const columns = useTransform(slotOpen, (open) => (open ? OPEN_SLOT : CLOSED_SLOT));
   const opacity = useTransform(progress, expandButtonOpacity);
-  const visibility = useTransform(progress, (p) => (p > 0 ? "visible" : "hidden"));
+  const visibility = useTransform(slotOpen, (open) => (open ? "visible" : "hidden"));
 
   return (
     <motion.div
       inert={!collapsed}
       style={{
-        gridTemplateColumns: columns,
+        gridTemplateColumns: collapsed ? OPEN_SLOT : columns,
         opacity,
         visibility: collapsed ? "visible" : visibility,
         pointerEvents: collapsed ? "auto" : "none",

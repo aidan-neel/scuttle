@@ -1,15 +1,37 @@
 const FENCE_LINE = /^ {0,3}(`{3,}|~{3,})(.*)$/gm;
 
-const isInsideFence = (text: string): boolean => {
-  let open: string | null = null;
+/** How far a stream's text has been scanned for fences: whole lines only, and the fence still open. */
+export interface FenceScan {
+  scanned: string;
+  open: string | null;
+}
 
-  for (const match of text.matchAll(FENCE_LINE)) {
-    const marker = match[1] ?? "";
-    if (open === null) open = marker;
-    else if (marker[0] === open[0] && marker.length >= open.length && !(match[2] ?? "").trim()) {
-      open = null;
-    }
+export const createFenceScan = (): FenceScan => ({ scanned: "", open: null });
+
+const afterFenceLine = (open: string | null, match: RegExpMatchArray): string | null => {
+  const marker = match[1] ?? "";
+  if (open === null) return marker;
+  const closes = marker[0] === open[0] && marker.length >= open.length && !(match[2] ?? "").trim();
+  return closes ? null : open;
+};
+
+/**
+ * Whether `text` ends inside a fenced block. When `text` extends what `scan` saw, only the new
+ * lines are read, so a streaming reply costs its tail instead of the whole message each tick.
+ */
+const isInsideFence = (text: string, scan: FenceScan): boolean => {
+  if (!text.startsWith(scan.scanned)) {
+    scan.scanned = "";
+    scan.open = null;
   }
+  const from = scan.scanned.length;
+  const lineStart = text.lastIndexOf("\n") + 1;
+  let open = scan.open;
+  for (const match of text.slice(from).matchAll(FENCE_LINE)) {
+    open = afterFenceLine(open, match);
+    if (from + match.index < lineStart) scan.open = open;
+  }
+  scan.scanned = text.slice(0, lineStart);
 
   return open !== null;
 };
@@ -58,11 +80,11 @@ const danglingOpener = (paragraph: string): { index: number; length: number } | 
  * raw backticks until it closes. Closing it ahead of time lets the pill grow word by word; an
  * opener with nothing after it yet is hidden. Fenced code and escaped backticks are left alone.
  */
-export const closePendingCodeSpan = (text: string): string => {
+export const closePendingCodeSpan = (text: string, scan = createFenceScan()): string => {
   const blankLine = text.lastIndexOf("\n\n");
   const paragraph = blankLine === -1 ? text : text.slice(blankLine + 2);
   if (!paragraph.includes("`")) return text;
-  if (new RegExp(FENCE_LINE.source, "m").test(paragraph) || isInsideFence(text)) return text;
+  if (new RegExp(FENCE_LINE.source, "m").test(paragraph) || isInsideFence(text, scan)) return text;
 
   const opener = danglingOpener(paragraph);
   if (opener === null) return text;

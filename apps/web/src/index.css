@@ -192,47 +192,12 @@
   );
 }
 
-@keyframes scroll-fade-y-mask {
-  0% {
-    mask-image: linear-gradient(to bottom, #000 0%, #000 calc(100% - 20px), transparent 100%);
-    -webkit-mask-image: linear-gradient(
-      to bottom,
-      #000 0%,
-      #000 calc(100% - 20px),
-      transparent 100%
-    );
-  }
-  4%,
-  96% {
-    mask-image: linear-gradient(
-      to bottom,
-      transparent 0%,
-      #000 14px,
-      #000 calc(100% - 20px),
-      transparent 100%
-    );
-    -webkit-mask-image: linear-gradient(
-      to bottom,
-      transparent 0%,
-      #000 14px,
-      #000 calc(100% - 20px),
-      transparent 100%
-    );
-  }
-  100% {
-    mask-image: linear-gradient(to bottom, transparent 0%, #000 14px, #000 100%);
-    -webkit-mask-image: linear-gradient(to bottom, transparent 0%, #000 14px, #000 100%);
-  }
-}
-
-/* Sidebar lists start with almost no padding, so their top fade waits until they scroll. */
-@supports (animation-timeline: scroll()) {
-  .scrollbar-none.scroll-fade-y {
-    animation-name: scroll-fade-y-mask;
-    animation-timing-function: linear;
-    animation-fill-mode: both;
-    animation-timeline: scroll(self);
-  }
+/* Sidebar lists start with almost no padding, so a top fade would clip their first row at rest.
+   They fade only the bottom edge, statically: a mask that followed the scroll repainted the whole
+   list on every scrolled frame. */
+.scrollbar-none.scroll-fade-y {
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 20px), transparent 100%);
+  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 20px), transparent 100%);
 }
 
 [data-wheel-scrolling] > * {

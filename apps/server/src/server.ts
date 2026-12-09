@@ -37,9 +37,18 @@ export interface ScuttleServerHandle {
   readonly stop: () => Promise<void>;
 }
 
+// Git, worktree, and usage work on slow Windows and WSL disks can outlast Bun's idle timeout.
+const LONG_RUNNING_API_PREFIXES = [
+  `${DEVICE_HUB_ROUTE_PREFIX}/`,
+  "/api/threads",
+  "/api/projects/",
+  "/api/git/",
+  "/api/usage",
+];
+
 /** These requests can outlast Bun's idle timeout, so their timeout is lifted. */
 const isLongRunningApiRequest = (method: string, pathname: string): boolean =>
-  pathname.startsWith(`${DEVICE_HUB_ROUTE_PREFIX}/`) ||
+  LONG_RUNNING_API_PREFIXES.some((prefix) => pathname.startsWith(prefix)) ||
   pathname === "/api/devices/list" ||
   (method.toUpperCase() === "POST" &&
     (pathname === "/api/cloud/projects" ||

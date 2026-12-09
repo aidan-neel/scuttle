@@ -190,13 +190,32 @@ const markdownImages = (markdown: string): ReadonlyArray<GalleryImage> => {
   return images;
 };
 
-/** Attachments the message does not already show inline, each listed once. */
+const ATTACHMENT_URL = /\/api\/attachments\//i;
+const ATTACHMENT_IMAGE =
+  /!\[(?:\\.|[^\]\\\n])*\]\(\s*<?\/api\/attachments\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\b/gi;
+
+/** The attachment ids `markdown` shows inline. A reply still streaming is matched, not lexed. */
+const embeddedIds = (markdown: string, streaming: boolean): ReadonlySet<string> => {
+  if (!ATTACHMENT_URL.test(markdown)) return new Set();
+  if (streaming) {
+    return new Set(
+      Array.from(markdown.matchAll(ATTACHMENT_IMAGE), (m) => (m[1] ?? "").toLowerCase()),
+    );
+  }
+  return new Set(markdownImages(markdown).map(imageKey));
+};
+
+/**
+ * Attachments the message does not already show inline, each listed once. While `streaming`, a
+ * pattern stands in for the lexer, so a reply growing every frame is not lexed whole every frame.
+ */
 export const unembeddedAttachments = (
   markdown: string,
   attachments: ReadonlyArray<AssistantAttachment>,
+  streaming = false,
 ): ReadonlyArray<AssistantAttachment> => {
   if (attachments.length === 0) return attachments;
-  const shown = new Set(markdownImages(markdown).map(imageKey));
+  const shown = new Set(embeddedIds(markdown, streaming));
   return attachments.filter((attachment) => {
     const id = attachment.id.toLowerCase();
     if (shown.has(id)) return false;

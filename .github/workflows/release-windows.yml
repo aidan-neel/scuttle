@@ -158,6 +158,13 @@ jobs:
             bun scripts/desktop-verify-windows.ts
           fi
 
+      # Installs the app again and launches the real Scuttle.exe in WebView2 on isolated state:
+      # fails on a boot stall past 25s, a renderer or backend error, an unhealthy server, or a
+      # window close that does not exit the app within 15s.
+      - name: Smoke test the desktop app
+        shell: bash
+        run: bun scripts/desktop-smoke-windows.ts
+
       - name: Write updater fragment
         if: github.event_name != 'pull_request'
         shell: bash

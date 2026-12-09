@@ -50,7 +50,7 @@ describe("workspace tab bar surface", () => {
   });
 
   test("the Home backdrop reaches up behind the tab bar by its height", () => {
-    const shell = read("../../../src/components/shell/AppShell.tsx");
+    const shell = read("../../../src/components/shell/ShellLayout.tsx");
     const home = read("../../../src/routes/index.tsx");
 
     expect(shell).toContain('tabBarVisible && "[--workspace-tab-bar-height:2.75rem]"');

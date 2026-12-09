@@ -10,7 +10,6 @@ use tauri::{AppHandle, Manager, State, Url, WebviewWindow, Window};
 
 use crate::bridge::DesktopInfo;
 use crate::file_save::{self, SaveFileInput, SavedFile};
-use crate::log::sanitize;
 use crate::runtime_pref::{BackendMode, RuntimeState};
 use crate::shell::Shell;
 use crate::update_state::UpdateState;
@@ -38,7 +37,7 @@ pub fn get_boot_state(shell: State<'_, Shell>) -> Value {
 }
 
 #[tauri::command]
-pub fn open_external(app: AppHandle, url: String) -> Reply<()> {
+pub async fn open_external(app: AppHandle, url: String) -> Reply<()> {
     let parsed = Url::parse(&url).map_err(|_| format!("{url} is not a valid link."))?;
     if !matches!(parsed.scheme(), "http" | "https" | "mailto") {
         return Err(format!(
@@ -47,7 +46,11 @@ pub fn open_external(app: AppHandle, url: String) -> Reply<()> {
         ));
     }
 
-    window::open_in_browser(&app, parsed.as_str())
+    let opened = tauri::async_runtime::spawn_blocking(move || {
+        window::open_in_browser(&app, parsed.as_str())
+    });
+
+    opened.await.map_err(failed)?
 }
 
 #[tauri::command]
@@ -88,7 +91,11 @@ pub fn get_window_state(window: Window) -> WindowState {
 }
 
 #[tauri::command]
-pub fn set_zoom(window: WebviewWindow, shell: State<'_, Shell>, step: ZoomStep) -> Reply<f64> {
+pub async fn set_zoom(
+    window: WebviewWindow,
+    shell: State<'_, Shell>,
+    step: ZoomStep,
+) -> Reply<f64> {
     shell.zoom.step(&window, step).map_err(failed)
 }
 
@@ -127,8 +134,14 @@ pub fn set_voice_global_shortcut(
 }
 
 #[tauri::command]
-pub fn set_voice_hud_state(app: AppHandle, shell: State<'_, Shell>, state: HudState) {
-    shell.voice.set_hud(&app, &state);
+pub async fn set_voice_hud_state(
+    app: AppHandle,
+    shell: State<'_, Shell>,
+    state: HudState,
+) -> Reply<()> {
+    shell.voice.set_hud(&app, state);
+
+    Ok(())
 }
 
 #[tauri::command]
@@ -163,6 +176,8 @@ pub fn retry_backend(shell: State<'_, Shell>) {
 }
 
 #[tauri::command]
-pub fn report_renderer_error(shell: State<'_, Shell>, report: Value) {
-    shell.log.error("renderer-error", &sanitize(&report, 0));
+pub async fn report_renderer_error(shell: State<'_, Shell>, report: Value) -> Reply<()> {
+    shell.log.error("renderer-error", &report);
+
+    Ok(())
 }

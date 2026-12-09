@@ -22,7 +22,11 @@ const decodeToolResponse = Schema.decodeUnknownSync(
   }),
 );
 const decodeDelegated = Schema.decodeUnknownSync(
-  Schema.Struct({ delegationId: Schema.String, childThreadId: Schema.String }),
+  Schema.Struct({
+    delegationId: Schema.String,
+    childThreadId: Schema.String,
+    worktreePath: Schema.String,
+  }),
 );
 const decodeTurns = Schema.decodeUnknownSync(
   Schema.Struct({
@@ -33,11 +37,15 @@ const decodeTurns = Schema.decodeUnknownSync(
 );
 
 describe("delegation friction fixes", () => {
-  const advisorSettings: Array<string | undefined> = [];
+  const advisorTurns: Array<{ readonly cwd: string; readonly disableAdvisor: string | undefined }> =
+    [];
   const app = useSharedApp("scuttle-dfx-", {
     inMemoryDb: true,
     claudeTurn: async (input) => {
-      advisorSettings.push(input.extraEnv?.CLAUDE_CODE_DISABLE_ADVISOR_TOOL);
+      advisorTurns.push({
+        cwd: input.cwd,
+        disableAdvisor: input.extraEnv?.CLAUDE_CODE_DISABLE_ADVISOR_TOOL,
+      });
       return { finalText: "done" };
     },
   });
@@ -144,8 +152,16 @@ describe("delegation friction fixes", () => {
       },
     });
     // The large worker keeps the advisor; the routine nested one stays without it across its follow-up.
-    expect(advisorSettings.filter((setting) => setting === "1")).toHaveLength(2);
-    expect(advisorSettings[0]).toBeUndefined();
+    expect(
+      advisorTurns
+        .filter((turn) => turn.cwd === result.first.worktreePath)
+        .map((turn) => turn.disableAdvisor),
+    ).toEqual([undefined]);
+    expect(
+      advisorTurns
+        .filter((turn) => turn.cwd === result.fromCleanWorktree.worktreePath)
+        .map((turn) => turn.disableAdvisor),
+    ).toEqual(["1", "1"]);
     expect(result.capabilities).toMatchObject({
       roleModels: { configured: { agent: { source: "agent-profile" } } },
     });
@@ -156,7 +172,7 @@ describe("delegation friction fixes", () => {
   }, 20_000);
 
   it("passes helperModels, includeUnavailable, and includeActivities through MCP decoding", async () => {
-    advisorSettings.length = 0;
+    advisorTurns.length = 0;
     const capabilityInputs: Array<Parameters<ScuttleMcpDeps["getCapabilities"]>[1]> = [];
     const { deps, projectId, threadId } = await app.run(
       Effect.gen(function* () {
@@ -233,7 +249,11 @@ describe("delegation friction fixes", () => {
     });
 
     expect(capabilityInputs).toEqual([{ includeUnavailable: true }]);
-    expect(advisorSettings).toEqual(["1"]);
+    expect(
+      advisorTurns
+        .filter((turn) => turn.cwd === worker.worktreePath)
+        .map((turn) => turn.disableAdvisor),
+    ).toEqual(["1"]);
     expect(await read("summary")).toHaveProperty("activities");
     expect(await read("none")).not.toHaveProperty("activities");
     expect(rejected.isError).toBe(true);

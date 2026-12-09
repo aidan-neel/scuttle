@@ -258,7 +258,7 @@ const filterExcludePathspecs = (cwd: string, excludePaths?: ReadonlyArray<string
   });
 
 const publishPrivateObjects = (privateDir: string, sharedDir: string) =>
-  Effect.try({
+  Effect.tryPromise({
     try: () => publishObjectDirectory(privateDir, sharedDir),
     catch: (err) =>
       new CheckpointError({
@@ -301,7 +301,7 @@ const writeWorkingTreeCommit = (
   scratch: ScratchStore,
 ) =>
   Effect.gen(function* () {
-    NodeFS.mkdirSync(scratch.privateObjects, { recursive: true });
+    yield* Effect.promise(() => NodeFS.promises.mkdir(scratch.privateObjects, { recursive: true }));
     const env: Record<string, string> = {
       GIT_INDEX_FILE: scratch.index,
       GIT_OBJECT_DIRECTORY: scratch.privateObjects,
@@ -340,11 +340,13 @@ const commitWorkingTree = (repo: GitWorktree, excludePaths: ReadonlyArray<string
       sharedObjects,
       privateObjects: NodePath.join(sharedObjects, `tmp_scuttle_ckpt_${id}`),
     };
-    const removeScratch = Effect.sync(() => {
-      NodeFS.rmSync(scratch.index, { force: true });
-      NodeFS.rmSync(`${scratch.index}.lock`, { force: true });
-      NodeFS.rmSync(scratch.privateObjects, { recursive: true, force: true });
-    });
+    const removeScratch = Effect.promise(() =>
+      Promise.all([
+        NodeFS.promises.rm(scratch.index, { force: true }),
+        NodeFS.promises.rm(`${scratch.index}.lock`, { force: true }),
+        NodeFS.promises.rm(scratch.privateObjects, { recursive: true, force: true }),
+      ]),
+    );
 
     return yield* writeWorkingTreeCommit(repo, excludePathspecs, scratch).pipe(
       Effect.ensuring(removeScratch),

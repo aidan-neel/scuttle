@@ -27,11 +27,12 @@
     "lint": "oxlint --ignore-pattern 'vendor/**'",
     "fmt": "oxfmt --write .",
     "fmt:check": "oxfmt --check .",
-    "test": "bun test --path-ignore-patterns 'apps/desktop/src-tauri/**' packages apps/server apps/web apps/desktop apps/site apps/cli",
+    "test": "bun test --parallel=4 --path-ignore-patterns 'apps/desktop/src-tauri/**' packages apps/server apps/web apps/desktop apps/site apps/cli scripts/tests",
     "rust:check": "cargo fmt --all --check && cargo clippy --workspace --all-targets --locked -- -D warnings && cargo test --workspace --locked",
-    "check:file-length": "sh scripts/check-file-length.sh",
+    "check:file-length": "bun run scripts/check-file-length.ts",
     "check:test-layout": "sh scripts/check-test-layout.sh",
-    "check": "bun run fmt:check && bun run lint && bun run typecheck && bun run test && bun run rust:check && bun run check:file-length && bun run check:test-layout"
+    "check:tauri-safety": "bun run scripts/check-tauri-safety.ts",
+    "check": "bun run scripts/check.ts"
   },
   "devDependencies": {
     "@types/bun": "^1.4.5",

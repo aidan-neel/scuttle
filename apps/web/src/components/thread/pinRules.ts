@@ -96,6 +96,23 @@ export const classifyTurnChange = (
 export const relaxedRoomPx = (roomPx: number, slackPx: number): number =>
   Math.max(0, roomPx - Math.max(0, slackPx));
 
+export const SCROLL_KEYS: ReadonlySet<string> = new Set([
+  "ArrowUp",
+  "ArrowDown",
+  "PageUp",
+  "PageDown",
+  "Home",
+  "End",
+  " ",
+  "Tab",
+]);
+
+export const consumesKey = (target: EventTarget | null, key: string): boolean =>
+  target instanceof HTMLElement &&
+  (target.isContentEditable ||
+    target.matches("input, textarea, select") ||
+    (key === " " && target.matches("button, a, summary, [role=button]")));
+
 /** Where the view last stood, so a scroll event can tell the reader's moves from the view's own. */
 export const makeScrollMark = () => {
   let top = 0;

@@ -4,7 +4,7 @@ import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 import type { UpdateWorktreeSettingsInput, WorktreeSettings } from "@scuttle/contracts";
 import * as Effect from "effect/Effect";
-import { canonicalPath, isInsideDir } from "./gitWorktree.ts";
+import { canonicalPath, canonicalPathAsync, isInsideDir } from "./gitWorktree.ts";
 
 const ROOT_KEY = "worktree.root";
 const PREFIX_KEY = "worktree.branch_prefix";
@@ -125,17 +125,44 @@ export const isOwnedWorktree = (db: Database, path: string): boolean => {
   return recorded || isInsideDir(path, LEGACY_WORKTREE_ROOT);
 };
 
+interface ThreadRef {
+  readonly id: string;
+  readonly title: string;
+}
+
+const worktreeThreadRows = (db: Database) =>
+  db
+    .query<ThreadRef & { readonly worktree_path: string }, []>(
+      "SELECT id, title, worktree_path FROM threads WHERE worktree_path IS NOT NULL",
+    )
+    .all();
+
 export const threadsUsingWorktree = (
   db: Database,
   path: string,
   excludeThreadId?: string,
-): ReadonlyArray<{ readonly id: string; readonly title: string }> => {
+): ReadonlyArray<ThreadRef> => {
   const target = canonicalPath(path);
-  return db
-    .query<{ readonly id: string; readonly title: string; readonly worktree_path: string }, []>(
-      "SELECT id, title, worktree_path FROM threads WHERE worktree_path IS NOT NULL",
-    )
-    .all()
+  return worktreeThreadRows(db)
     .filter((row) => row.id !== excludeThreadId && canonicalPath(row.worktree_path) === target)
     .map((row) => ({ id: row.id, title: row.title }));
 };
+
+/** Threads keyed by canonical worktree path, resolving each distinct path once. */
+export const threadsByWorktreePath = Effect.fn("worktreeSettings.threadsByWorktreePath")(function* (
+  db: Database,
+) {
+  const rows = worktreeThreadRows(db);
+  const distinct = [...new Set(rows.map((row) => row.worktree_path))];
+  const resolved = yield* Effect.forEach(distinct, canonicalPathAsync, { concurrency: 16 });
+  const canonical = new Map(distinct.map((path, index) => [path, resolved[index] ?? path]));
+  const byPath = new Map<string, ThreadRef[]>();
+  for (const row of rows) {
+    const key = canonical.get(row.worktree_path) ?? row.worktree_path;
+    const users = byPath.get(key) ?? [];
+    users.push({ id: row.id, title: row.title });
+    byPath.set(key, users);
+  }
+
+  return byPath;
+});

@@ -88,18 +88,22 @@ const source = (path: string) =>
   Bun.file(new URL(`../../../src/components/${path}`, import.meta.url)).text();
 
 describe("narrow headers", () => {
-  it("pad the AppShell narrow header past the macOS traffic lights", async () => {
-    const appShell = await source("shell/AppShell.tsx");
-    const header = appShell.slice(appShell.indexOf("onDoubleClick={handleDesktopDragDoubleClick}"));
+  it("pad the shell narrow header past the macOS traffic lights", async () => {
+    const shellLayout = await source("shell/ShellLayout.tsx");
+    const header = shellLayout.slice(
+      shellLayout.indexOf("onDoubleClick={handleDesktopDragDoubleClick}"),
+    );
 
     expect(header).toMatch(
       /className="[^"]*pl-\[calc\(0\.5rem\+var\(--desktop-mac-left-inset\)\)\][^"]*md:hidden"/,
     );
   });
 
-  it("center the AppShell narrow header on the macOS traffic lights", async () => {
-    const appShell = await source("shell/AppShell.tsx");
-    const header = appShell.slice(appShell.indexOf("onDoubleClick={handleDesktopDragDoubleClick}"));
+  it("center the shell narrow header on the macOS traffic lights", async () => {
+    const shellLayout = await source("shell/ShellLayout.tsx");
+    const header = shellLayout.slice(
+      shellLayout.indexOf("onDoubleClick={handleDesktopDragDoubleClick}"),
+    );
 
     expect(header).toMatch(
       /className="desktop-drag relative z-10 flex h-\[max\(2\.75rem,var\(--desktop-mac-titlebar-height\)\)\] [^"]*md:hidden"/,

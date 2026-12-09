@@ -1,5 +1,6 @@
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 use serde_json::json;
@@ -21,6 +22,8 @@ const HUD_SIZE: (f64, f64) = (320.0, 56.0);
 const HUD_BOTTOM_MARGIN: f64 = 18.0;
 const INSERTED_HIDE: Duration = Duration::from_millis(1_400);
 const ERROR_HIDE: Duration = Duration::from_millis(2_500);
+/// Same-phase updates (audio level, elapsed time) reach the HUD at most this often.
+const HUD_FRAME: Duration = Duration::from_millis(33);
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "lowercase")]
@@ -110,18 +113,43 @@ fn hud_url() -> WebviewUrl {
         .map_or(WebviewUrl::default(), WebviewUrl::CustomProtocol)
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Delivery {
+    Skip,
+    Now,
+    After(Duration),
+}
+
+/// Phase changes go out at once; a burst of same-phase updates is coalesced to one per frame.
+pub fn delivery(previous: &HudState, next: &HudState, since_push: Option<Duration>) -> Delivery {
+    if previous == next {
+        return Delivery::Skip;
+    }
+    if previous.phase != next.phase {
+        return Delivery::Now;
+    }
+
+    match since_push.and_then(|elapsed| HUD_FRAME.checked_sub(elapsed)) {
+        Some(wait) if !wait.is_zero() => Delivery::After(wait),
+        _ => Delivery::Now,
+    }
+}
+
 #[derive(Default)]
 struct Hud {
     state: HudState,
     visible: bool,
     loaded: bool,
     generation: u64,
+    pushed_at: Option<Instant>,
+    trailing: bool,
 }
 
 #[derive(Default)]
 pub struct Voice {
     accelerator: Mutex<Option<String>>,
     hud: Mutex<Hud>,
+    creating: AtomicBool,
 }
 
 fn locked<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -182,14 +210,47 @@ impl Voice {
         }
     }
 
-    pub fn set_hud(self: &Arc<Self>, app: &AppHandle, state: &HudState) {
-        let generation = {
+    /// Never holds `hud` across a window call: building or evaluating in a webview while another
+    /// thread waits on the lock deadlocks `WebView2`.
+    pub fn set_hud(self: &Arc<Self>, app: &AppHandle, state: HudState) {
+        let plan = {
             let mut hud = locked(&self.hud);
-            hud.generation += 1;
-            hud.state = state.clone();
-            hud.generation
+            let plan = delivery(&hud.state, &state, hud.pushed_at.map(|at| at.elapsed()));
+            if plan != Delivery::Skip {
+                hud.generation += 1;
+                hud.state = state;
+            }
+            match plan {
+                Delivery::After(_) if hud.trailing => Delivery::Skip,
+                Delivery::After(_) => {
+                    hud.trailing = true;
+                    plan
+                }
+                _ => plan,
+            }
         };
-        if state.phase == Phase::Idle {
+
+        match plan {
+            Delivery::Skip => {}
+            Delivery::Now => self.deliver(app),
+            Delivery::After(wait) => {
+                let (voice, app) = (Arc::clone(self), app.clone());
+                tauri::async_runtime::spawn(async move {
+                    tokio::time::sleep(wait).await;
+                    locked(&voice.hud).trailing = false;
+                    voice.deliver(&app);
+                });
+            }
+        }
+    }
+
+    fn deliver(self: &Arc<Self>, app: &AppHandle) {
+        let (phase, generation) = {
+            let mut hud = locked(&self.hud);
+            hud.pushed_at = Some(Instant::now());
+            (hud.state.phase, hud.generation)
+        };
+        if phase == Phase::Idle {
             self.hide(app);
             return;
         }
@@ -199,7 +260,7 @@ impl Voice {
         };
         self.push(&window);
         self.show(app, &window);
-        let delay = match state.phase {
+        let delay = match phase {
             Phase::Inserted => INSERTED_HIDE,
             Phase::Error => ERROR_HIDE,
             _ => return,
@@ -221,14 +282,18 @@ impl Voice {
         });
     }
 
+    /// While one caller builds the HUD, others skip: the page-load hook pushes the latest state.
     fn ensure_window(self: &Arc<Self>, app: &AppHandle) -> Option<WebviewWindow> {
         if let Some(window) = app.get_webview_window(HUD_LABEL) {
             return Some(window);
         }
+        if self.creating.swap(true, Ordering::SeqCst) {
+            return None;
+        }
 
         locked(&self.hud).loaded = false;
         let voice = Arc::clone(self);
-        WebviewWindowBuilder::new(app, HUD_LABEL, hud_url())
+        let built = WebviewWindowBuilder::new(app, HUD_LABEL, hud_url())
             .title("Scuttle Voice")
             .inner_size(HUD_SIZE.0, HUD_SIZE.1)
             .decorations(false)
@@ -248,7 +313,10 @@ impl Voice {
                 }
             })
             .build()
-            .ok()
+            .ok();
+        self.creating.store(false, Ordering::SeqCst);
+
+        built
     }
 
     fn push(&self, window: &WebviewWindow) {
@@ -347,5 +415,45 @@ mod tests {
         assert_eq!(state.phase, Phase::Recording);
         assert_eq!(state.elapsed_ms, Some(1200.0));
         assert!(serde_json::from_value::<HudState>(json!({ "phase": "shouting" })).is_err());
+    }
+
+    fn recording(level: f64) -> HudState {
+        HudState {
+            phase: Phase::Recording,
+            level: Some(level),
+            ..HudState::default()
+        }
+    }
+
+    #[test]
+    fn skips_a_hud_state_identical_to_the_last_one() {
+        let state = recording(0.4);
+
+        assert_eq!(delivery(&state, &state, None), Delivery::Skip);
+    }
+
+    #[test]
+    fn delivers_phase_changes_at_once_even_inside_a_frame() {
+        let next = HudState {
+            phase: Phase::Transcribing,
+            ..HudState::default()
+        };
+
+        assert_eq!(
+            delivery(&recording(0.4), &next, Some(Duration::ZERO)),
+            Delivery::Now
+        );
+    }
+
+    #[test]
+    fn coalesces_same_phase_level_updates_to_one_per_frame() {
+        let (previous, next) = (recording(0.4), recording(0.5));
+
+        assert_eq!(
+            delivery(&previous, &next, Some(Duration::from_millis(13))),
+            Delivery::After(Duration::from_millis(20))
+        );
+        assert_eq!(delivery(&previous, &next, Some(HUD_FRAME)), Delivery::Now);
+        assert_eq!(delivery(&previous, &next, None), Delivery::Now);
     }
 }

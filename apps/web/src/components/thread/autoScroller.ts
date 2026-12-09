@@ -6,6 +6,11 @@ const FIRST_FRAME_MS = 1000 / 60;
 const MAX_FRAME_MS = 34;
 const SETTLED_PX = 0.5;
 const DRIFT_PX = 1.5;
+/**
+ * How far short of `scrollHeight - clientHeight` a box at fractional zoom and DPI may clamp its
+ * offset. A box that stops within it is at its real end, and easing further only spins frames.
+ */
+export const CLAMP_BAND_PX = 2;
 /** From rest, a follow settles in about 215ms and the reader's own trip in about 160ms. */
 const FOLLOW_OMEGA = 46;
 const REACH_OMEGA = 70;
@@ -197,7 +202,8 @@ export const makeAutoScroller = (
     run.lastMs = frameMs;
 
     const { el } = run;
-    run.position = standingAt(run.position, el.scrollTop);
+    const standingTop = el.scrollTop;
+    run.position = standingAt(run.position, standingTop);
     const distancePx = bottomOf(el) - run.position;
     if (distancePx <= SETTLED_PX) {
       land(el);
@@ -219,11 +225,17 @@ export const makeAutoScroller = (
     run.position += stepPx;
     run.velocity = Math.max(0, Math.min(sprung.velocity, (stepPx / Math.max(dtMs, 1)) * 1000));
     el.scrollTop = Math.max(el.scrollTop, run.position);
+    // A write the box clamped without moving at all means its real end sits short of the
+    // computed one, as at fractional zoom and DPI; easing on would spin a frame loop forever.
+    if (el.scrollTop <= standingTop && run.position - el.scrollTop > SETTLED_PX) {
+      land(el);
+      return;
+    }
     run.frameId = clock.request(tick);
   };
 
   const toBottom = (el: ScrollBox, smooth: boolean, pace: ScrollPace = "follow") => {
-    if (!smooth || distanceFromBottom(el) <= SETTLED_PX) {
+    if (!smooth || distanceFromBottom(el) <= CLAMP_BAND_PX) {
       land(el);
       return;
     }

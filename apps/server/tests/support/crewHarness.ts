@@ -48,6 +48,8 @@ export const makeCrewHarness = async (
     readonly completionProbe?: CompletionProbe;
     /** How long a worker takes to exit once its run is stopped, like a provider process does. */
     readonly stopDelayMs?: number;
+    /** The wakeup debounce; while other workers run, a partial wakeup waits 12 of these. */
+    readonly wakeupDebounceMs?: number;
   } = {},
 ) => {
   const root = NodeFS.realpathSync(
@@ -95,7 +97,7 @@ export const makeCrewHarness = async (
       },
       undefined,
       {
-        wakeupDebounceMs: 15,
+        wakeupDebounceMs: options.wakeupDebounceMs ?? 15,
         enableCheckInScheduler: false,
         ...(options.completionProbe ? { completionProbe: options.completionProbe } : {}),
       },

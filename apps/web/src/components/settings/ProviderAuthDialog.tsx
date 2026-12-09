@@ -222,12 +222,16 @@ function LoginFlow({
   onRetry,
   onClose,
   onStatusChange,
+  pollMs,
+  closeAfterConnectedMs,
 }: {
   readonly provider: ProviderSnapshot;
   readonly cancelRef: RefObject<HTMLButtonElement | null>;
   readonly onRetry: () => void;
   readonly onClose: () => void;
   readonly onStatusChange: () => void;
+  readonly pollMs: number;
+  readonly closeAfterConnectedMs: number;
 }) {
   const [view, setView] = useState<FlowView>({ kind: "starting" });
   const latest = useRef<ProviderLoginSession | null>(null);
@@ -286,7 +290,7 @@ function LoginFlow({
         observeFromEffect(session);
         if (isLoginSettled(session.state)) return;
         const poll = () => providerAuthApi.getLogin(provider.id, session.id);
-        timer = setTimeout(() => void step(poll), POLL_MS);
+        timer = setTimeout(() => void step(poll), pollMs);
       } catch (cause) {
         if (active) requestFailed(cause);
       }
@@ -300,15 +304,15 @@ function LoginFlow({
       if (session === null) cancelOnArrival = true;
       else cancel(session);
     };
-  }, [provider.id]);
+  }, [provider.id, pollMs]);
 
   const closeAfterConnected = useEffectEvent(onClose);
 
   useEffect(() => {
     if (view.kind !== "connected") return;
-    const timer = setTimeout(closeAfterConnected, CLOSE_AFTER_CONNECTED_MS);
+    const timer = setTimeout(closeAfterConnected, closeAfterConnectedMs);
     return () => clearTimeout(timer);
-  }, [view.kind]);
+  }, [view.kind, closeAfterConnectedMs]);
 
   const url = view.kind === "awaiting_user" ? externalHref(view.url) : null;
   const host = urlHost(url);
@@ -380,11 +384,15 @@ export function ProviderAuthDialog({
   open,
   onOpenChange,
   onStatusChange,
+  pollMs = POLL_MS,
+  closeAfterConnectedMs = CLOSE_AFTER_CONNECTED_MS,
 }: {
   readonly provider: ProviderSnapshot | null;
   readonly open: boolean;
   readonly onOpenChange: (open: boolean) => void;
   readonly onStatusChange: () => void;
+  readonly pollMs?: number;
+  readonly closeAfterConnectedMs?: number;
 }) {
   const cancelRef = useRef<HTMLButtonElement>(null);
   const [attempt, setAttempt] = useState(0);
@@ -404,6 +412,8 @@ export function ProviderAuthDialog({
           onRetry={() => setAttempt((current) => current + 1)}
           onClose={() => onOpenChange(false)}
           onStatusChange={onStatusChange}
+          pollMs={pollMs}
+          closeAfterConnectedMs={closeAfterConnectedMs}
         />
       )}
     </DialogShell>

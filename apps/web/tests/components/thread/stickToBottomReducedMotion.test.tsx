@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
-import { settleWatchTargets } from "../../../src/components/thread/settleWatch.ts";
+import { act } from "react";
 import { installStickToBottomDom, openConversation } from "../../support/stickToBottomHarness.tsx";
 
 installStickToBottomDom();
@@ -13,29 +13,6 @@ const reducedMotion = (query: string) => ({
   addListener: () => {},
   removeListener: () => {},
   dispatchEvent: () => false,
-});
-
-describe("settleWatchTargets", () => {
-  test("watches the transcript and the composer dock that shares its column", () => {
-    const column = document.createElement("div");
-    const frame = document.createElement("div");
-    const scroller = document.createElement("div");
-    const dock = document.createElement("div");
-    dock.className = "composer-dock";
-    frame.append(scroller);
-    column.append(frame, dock);
-
-    expect(settleWatchTargets(scroller)).toEqual([scroller, dock]);
-  });
-
-  test("watches only the transcript when no composer dock sits beside it", () => {
-    const frame = document.createElement("div");
-    const scroller = document.createElement("div");
-    frame.append(scroller);
-    document.body.append(frame);
-
-    expect(settleWatchTargets(scroller)).toEqual([scroller]);
-  });
 });
 
 describe("useStickToBottom under reduced motion", () => {
@@ -70,5 +47,30 @@ describe("useStickToBottom under reduced motion", () => {
     expect(
       watched.every((node) => node instanceof HTMLElement && node.dataset.atBottom !== undefined),
     ).toBe(true);
+  });
+
+  test("settles a burst of transcript mutations once, in the next frame", async () => {
+    const { box, frame } = await openConversation(2_000);
+    const content = box.content;
+    if (content === null) throw new Error("The conversation never attached its content");
+    const request = globalThis.requestAnimationFrame;
+    let requested = 0;
+    globalThis.requestAnimationFrame = (callback) => {
+      requested += 1;
+      return request(callback);
+    };
+
+    await act(async () => {
+      for (let step = 0; step < 20; step += 1) content.className = `step-${step}`;
+      await Promise.resolve();
+    });
+    await act(async () => {
+      for (let step = 0; step < 20; step += 1) content.style.opacity = String(step / 20);
+      await Promise.resolve();
+    });
+
+    expect(requested).toBe(1);
+    await frame();
+    globalThis.requestAnimationFrame = request;
   });
 });

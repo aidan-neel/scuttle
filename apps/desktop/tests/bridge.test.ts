@@ -214,6 +214,25 @@ describe("bridge.js", () => {
     expect(press("win32", { key: "a", ctrlKey: true })).toEqual({ zoom: [], prevented: false });
   });
 
+  it("swallows held-down zoom keys without stepping again", () => {
+    const { invoked, dom } = install({ platform: "win32" });
+    let prevented = false;
+    dom.get("keydown")?.({
+      key: "=",
+      ctrlKey: true,
+      metaKey: false,
+      altKey: false,
+      repeat: true,
+      defaultPrevented: false,
+      preventDefault: () => {
+        prevented = true;
+      },
+    });
+
+    expect(invoked.filter(([command]) => command === "set_zoom")).toEqual([]);
+    expect(prevented).toBe(true);
+  });
+
   it("forwards host navigation requests to every listener", () => {
     const { bridge, events } = install();
     const seen: unknown[] = [];

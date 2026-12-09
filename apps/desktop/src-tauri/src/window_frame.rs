@@ -245,7 +245,9 @@ pub fn write_placement(dir: &Path, placement: Placement) -> std::io::Result<bool
         maximized: Some(placement.maximized),
     };
     fs::create_dir_all(dir)?;
-    fs::write(dir.join(FILE_NAME), serde_json::to_vec(&saved)?)?;
+    let staged = dir.join(format!("{FILE_NAME}.tmp"));
+    fs::write(&staged, serde_json::to_vec(&saved)?)?;
+    fs::rename(staged, dir.join(FILE_NAME))?;
 
     Ok(true)
 }

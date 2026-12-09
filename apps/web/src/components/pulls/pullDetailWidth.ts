@@ -67,20 +67,36 @@ export function usePullDetailWidth() {
   };
 }
 
-export function useElementWidth(element: RefObject<HTMLElement | null>): number | null {
+const exactWidth = (width: number | null) => width;
+
+/**
+ * The element's width, re-rendering only when `bucket` maps a new width to a new value. Pass a
+ * coarse bucket, such as `fitsSplit`, while nothing reads the exact width.
+ */
+export function useElementWidth(
+  element: RefObject<HTMLElement | null>,
+  bucket: (width: number | null) => unknown = exactWidth,
+): number | null {
   const [width, setWidth] = useState<number | null>(null);
 
   useLayoutEffect(() => {
     const target = element.current;
     if (target === null) return;
-    const measure = (px: number) => setWidth(px > 0 ? px : null);
+    let shown: { readonly key: unknown } | null = null;
+    const measure = (px: number) => {
+      const next = px > 0 ? px : null;
+      const key = bucket(next);
+      if (shown !== null && Object.is(shown.key, key)) return;
+      shown = { key };
+      setWidth(next);
+    };
     measure(target.getBoundingClientRect().width);
     const observer = new ResizeObserver(([entry]) =>
       measure(entry?.borderBoxSize[0]?.inlineSize ?? 0),
     );
     observer.observe(target);
     return () => observer.disconnect();
-  }, [element]);
+  }, [bucket, element]);
 
   return width;
 }

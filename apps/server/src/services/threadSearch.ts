@@ -77,6 +77,9 @@ const TURN_SEARCH_COLUMNS = `
   COALESCE(t.completed_at, t.started_at) AS matched_at
 `;
 
+// Substring matches FTS prefix queries miss, scanned over recent turns only.
+const LIKE_FALLBACK_WINDOW = 2_000;
+
 interface TitleRow {
   readonly id: string;
   readonly title: string;
@@ -144,14 +147,14 @@ export const searchThreadsInDb = (
       const sql = projectId
         ? `SELECT ${TURN_SEARCH_COLUMNS}
            FROM turns_fts f
-           JOIN turns t ON t.id = f.turn_id
+           JOIN turns t ON t.rowid = f.rowid
            JOIN threads th ON th.id = t.thread_id
            WHERE turns_fts MATCH ? AND th.project_id = ?
            ORDER BY bm25(turns_fts) ASC, matched_at DESC
            LIMIT ?`
         : `SELECT ${TURN_SEARCH_COLUMNS}
            FROM turns_fts f
-           JOIN turns t ON t.id = f.turn_id
+           JOIN turns t ON t.rowid = f.rowid
            JOIN threads th ON th.id = t.thread_id
            WHERE turns_fts MATCH ?
            ORDER BY bm25(turns_fts) ASC, matched_at DESC
@@ -166,20 +169,22 @@ export const searchThreadsInDb = (
   }
 
   if (matches.length < limit) {
-    const likeSql = projectId
-      ? `SELECT ${TURN_SEARCH_COLUMNS}
-         FROM turns t
-         JOIN threads th ON th.id = t.thread_id
+    const recentTurns = projectId
+      ? `SELECT t.rowid AS rid, t.user_message, t.assistant_message
+         FROM turns t JOIN threads th ON th.id = t.thread_id
          WHERE th.project_id = ?
-           AND (t.user_message LIKE ? ESCAPE '\\' OR t.assistant_message LIKE ? ESCAPE '\\')
-         ORDER BY matched_at DESC
-         LIMIT ?`
-      : `SELECT ${TURN_SEARCH_COLUMNS}
-         FROM turns t
-         JOIN threads th ON th.id = t.thread_id
-         WHERE (t.user_message LIKE ? ESCAPE '\\' OR t.assistant_message LIKE ? ESCAPE '\\')
-         ORDER BY matched_at DESC
-         LIMIT ?`;
+         ORDER BY t.rowid DESC LIMIT ${LIKE_FALLBACK_WINDOW}`
+      : `SELECT rowid AS rid, user_message, assistant_message
+         FROM turns ORDER BY rowid DESC LIMIT ${LIKE_FALLBACK_WINDOW}`;
+    const likeSql = `SELECT ${TURN_SEARCH_COLUMNS}
+      FROM turns t
+      JOIN threads th ON th.id = t.thread_id
+      WHERE t.rowid IN (
+        SELECT rid FROM (${recentTurns})
+        WHERE user_message LIKE ? ESCAPE '\\' OR assistant_message LIKE ? ESCAPE '\\'
+        ORDER BY rid DESC LIMIT ?
+      )
+      ORDER BY matched_at DESC`;
     const rows = projectId
       ? db
           .query<FtsTurnRow, [string, string, string, number]>(likeSql)

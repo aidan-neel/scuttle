@@ -1,5 +1,6 @@
 import { type AnimationPlaybackControls, animate, type MotionValue } from "motion/react";
 import { crossfade, spring } from "@/lib/motion.ts";
+import { outermostOf } from "./nesting.ts";
 import { holdReader } from "./readerHold.ts";
 
 const COLUMN_WIDTH = "--container-composer";
@@ -51,9 +52,7 @@ const holdControls = (content: HTMLElement, dock: HTMLElement | null, rewrap: ()
   const found = [...content.querySelectorAll<HTMLElement>(CONTROLS)].filter(
     (control) => dock?.contains(control) !== true,
   );
-  const controls = found.filter(
-    (control) => !found.some((outer) => outer !== control && outer.contains(control)),
-  );
+  const controls = outermostOf(found);
   const before = controls.map((control) => control.getBoundingClientRect().left);
   rewrap();
 

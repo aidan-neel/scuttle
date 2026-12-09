@@ -76,6 +76,10 @@ const mockThreadLayer = (db: Database, thread: Thread, dispatched: Wake[]) => {
   return Layer.succeed(ThreadService.ThreadService, {
     list: () => Effect.succeed([thread]),
     listLive: () => Effect.succeed([]),
+    get: (id) =>
+      id === thread.id
+        ? Effect.succeed(thread)
+        : Effect.fail(new ThreadServiceError({ detail: "missing" })),
     getDetail: (id) =>
       id === thread.id
         ? Effect.succeed(detail)

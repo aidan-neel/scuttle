@@ -190,11 +190,12 @@ export const ThreadTurnView = memo(function ThreadTurnView({
   onRespondApproval,
 }: ThreadTurnViewProps) {
   const imageAttachments = (turn.attachments ?? []).filter(isImageAttachment);
+  const streaming = turn.status === "running";
   const sentImages = unembeddedAttachments(
     turn.assistantMessage,
     turn.assistantAttachments ?? NO_SENT_IMAGES,
+    streaming,
   );
-  const streaming = turn.status === "running";
   const hasReply = turn.assistantMessage.trim().length > 0;
   const reduced = useReducedMotion() === true;
   const [repliedAtMount] = useState(hasReply);

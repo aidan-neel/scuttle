@@ -13,7 +13,6 @@ import {
   lexStreamingMarkdown,
   type MarkdownStreamCache,
   openTailStart,
-  settledStreamingText,
 } from "./markdownStream.ts";
 import { lexMarkdown } from "./markdownLex.ts";
 import { groupImageBlocks, toGalleryImage } from "./markdownImages.ts";
@@ -393,13 +392,13 @@ function MarkdownBody({
     );
   }
 
-  const { settled, tail } = lexStreamingMarkdown(text, getStreamCache(cacheId));
+  const { settled, tail, openEnd } = lexStreamingMarkdown(text, getStreamCache(cacheId));
   return (
     <div ref={bodyRef} className={BODY_CLASS}>
       <MarkdownBlocks
         tokens={[...settled, ...tail]}
         settledCount={settled.length}
-        openEnd={!/\s$/.test(settledStreamingText(text))}
+        openEnd={openEnd}
       />
     </div>
   );

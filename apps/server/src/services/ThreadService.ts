@@ -437,6 +437,7 @@ const make = Effect.gen(function* () {
   return ThreadService.of({
     list,
     listLive,
+    get: requireThread,
     getDetail,
     create,
     createIdle,

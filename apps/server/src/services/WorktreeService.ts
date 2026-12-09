@@ -22,6 +22,7 @@ import {
   addWorktree,
   type ChangedFile,
   canonicalPath,
+  canonicalPathAsync,
   carryChangesInto,
   describeHead,
   dropUntouchedBranch,
@@ -60,6 +61,7 @@ import {
   readCreatedBranch,
   recordOwnedWorktree,
   removeEmptyWorktreeFolder,
+  threadsByWorktreePath,
   threadsUsingWorktree,
   validateWorktreeSettingsInput,
   writeWorktreeSettings,
@@ -383,8 +385,13 @@ const make = Effect.gen(function* () {
   ) {
     const root = yield* requireRepoRoot(yield* requireProject(projectId));
     const listed = yield* dirtyStatus.annotate(root, yield* registeredWorktrees(root));
-    return listed.map((wt): WorktreeInfo => {
-      const users = wt.isMain ? [] : threadsUsingWorktree(db, wt.path);
+    const usersByPath = yield* threadsByWorktreePath(db);
+    const canonicalPaths = yield* Effect.forEach(listed, (wt) => canonicalPathAsync(wt.path), {
+      concurrency: 16,
+    });
+    return listed.map((wt, index): WorktreeInfo => {
+      const path = canonicalPaths[index] ?? wt.path;
+      const users = wt.isMain ? [] : (usersByPath.get(path) ?? []);
       return users.length > 0 ? { ...wt, usedBy: users.map((t) => t.title) } : wt;
     });
   });

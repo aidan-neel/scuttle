@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.6.3] - 2026-12-09
+
+### Freeze and deadlock fixes
+
+- **Web render and scroll loops:** fixed an infinite `useSyncExternalStore` render loop in `EntityHoverCards` when linkified text mounted under two different project scopes simultaneously (such as a thread transcript alongside a `CrewDock` permission prompt); fixed an infinite 60fps `autoScroller` loop under Desktop's 105% zoom and fractional Windows DPI clamping; coalesced reduced-motion `MutationObserver` callbacks to one frame; replaced O(N²) DOM `.contains()` scans on Crew Rail toggle with O(N) ancestor walks; WeakMap-cached 60Hz streaming selectors (`AgentList`, `SubagentInlineLink`, `IssueInlineLink`); avoided redundant Markdown streaming scans and 80-step synchronous `localStorage` quota loops; removed the non-composited scroll-driven sidebar `mask-image` animation.
+- **Instant sidebar collapse:** moved sidebar layout state below `SkulletProvider` (dropping `flushSync`) and replaced 23–24 per-frame layout width reflows with a single layout pass plus compositor-only canvas glide; stopped `useCoveredInert` from rebuilding `IntersectionObserver` + `querySelectorAll(FOCUSABLE)` on unchanged margins, batched `useTabListScroll` DOM reads before writes, and bucketed `/pulls` width updates.
+- **Desktop shell WebView2 deadlocks and stalls:** moved `set_voice_hud_state` (fixing the `wry#583` Windows WebView2 window-creation deadlock), `open_external`, `set_zoom`, and `report_renderer_error` to async commands; moved browser opens off `on_navigation`/`on_new_window` callbacks; released the zoom lock before `set_zoom`, applied zoom only on `PageLoadEvent::Finished`, and ignored zoom key repeat; moved `FrameTracker` to one main-thread hop with serialized atomic file saves; hid the main window immediately on quit; moved `RotatingLog` disk writes to a dedicated writer thread with bounded queue; stopped blocking Local boot up to 10s on `wsl.exe -l -v`.
+- **Server FTS5 and event-loop stalls:** migrated `turns_fts` and `agent_memories_fts` to direct row-id deletes (replacing unindexed full-table scans every 150ms during streaming and O(N²) boot backfill — 3,000-turn boot cut from ~844ms to ~1ms); skipped mid-stream FTS re-tokenization; replaced O(W × T) `WorktreeService` `realpathSync` loops and `ProjectService`/`CheckpointService` sync FS calls with async batched operations; batched `turnRecorder` usage writes into the 500ms broadcast window; added lightweight `ThreadService.get` for git/PR/schedule metadata lookups; bounded search `LIKE` fallback and lifted Bun's 10s HTTP idle timeout for git/worktree/thread/usage routes.
+
+### Freeze-prevention gates and faster checks
+
+- **Automated freeze gates:** added `bun run check:tauri-safety` (prevents sync WebView2/window/browser commands), `eventLoopBudget.test.ts` (seeded 2,000-turn server event-loop lag gate), E2E scenario 95 (`scenariosFreeze.ts` at 1.3125x fractional DPI + reduced motion + long-task and runaway-render watchdogs), and `scripts/desktop-smoke-windows.ts` in `release-windows.yml`.
+- **Faster checks and CI:** rewrote `check:file-length` in Bun (`8.4s` to `0.06s`), parallelized `scripts/typecheck.ts` (including `scripts/`), enabled `bun test --parallel=4`, added parallel `scripts/check.ts`, sped up top 5 sleep-heavy tests by ~21s, and optimized CI `Rust` / Linux builds with `profile = "minimal"`, `CARGO_PROFILE_DEV_DEBUG=line-tables-only`, `--force-unsafe-io`, and parallel `rustup` + `apt-get`.
+
 ## [0.6.2] - 2026-12-09
 
 ### Performance and optimistic UI

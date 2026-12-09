@@ -64,6 +64,8 @@ export interface AskUserResult {
 export interface ThreadServiceShape {
   readonly list: () => Effect.Effect<ReadonlyArray<Thread>>;
   readonly listLive: () => Effect.Effect<ReadonlyArray<ThreadLive>>;
+  /** The thread row alone, for callers that need its cwd or project but not its turns. */
+  readonly get: (threadId: ThreadId) => Effect.Effect<Thread, ThreadServiceError>;
   readonly getDetail: (threadId: ThreadId) => Effect.Effect<ThreadDetail, ThreadServiceError>;
   readonly create: (input: CreateThreadInput) => Effect.Effect<ThreadDetail, ThreadServiceError>;
   readonly createIdle: (input: {

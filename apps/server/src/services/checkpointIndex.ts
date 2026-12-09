@@ -1,4 +1,4 @@
-import * as NodeFS from "node:fs";
+import * as NodeFS from "node:fs/promises";
 import * as Effect from "effect/Effect";
 
 type ScratchGit<E> = (args: ReadonlyArray<string>) => Effect.Effect<{ readonly stdout: string }, E>;
@@ -7,11 +7,11 @@ type ScratchGit<E> = (args: ReadonlyArray<string>) => Effect.Effect<{ readonly s
 const HIDES_EDITS = /(^|\0)[a-zS] /;
 
 const copyIndex = (source: string, target: string) =>
-  Effect.try(() => {
-    const { atimeMs, mtimeMs } = NodeFS.statSync(source);
-    NodeFS.copyFileSync(source, target);
+  Effect.tryPromise(async () => {
+    const { atimeMs, mtimeMs } = await NodeFS.stat(source);
+    await NodeFS.copyFile(source, target);
     // A newer mtime on the copy would make git trust entries it should re-read ("racy git").
-    NodeFS.utimesSync(target, atimeMs / 1000, (Math.floor(mtimeMs) - 1) / 1000);
+    await NodeFS.utimes(target, atimeMs / 1000, (Math.floor(mtimeMs) - 1) / 1000);
   });
 
 /**
@@ -25,10 +25,10 @@ export const seedScratchIndex = <E>(input: {
   readonly headOid: string;
 }) => {
   const { git, scratchIndex, headOid } = input;
-  const readHeadFromScratch = Effect.suspend(() => {
-    NodeFS.rmSync(scratchIndex, { force: true });
-    return Effect.asVoid(git(["read-tree", headOid]));
-  });
+  const readHeadFromScratch = Effect.promise(() => NodeFS.rm(scratchIndex, { force: true })).pipe(
+    Effect.andThen(git(["read-tree", headOid])),
+    Effect.asVoid,
+  );
 
   return copyIndex(input.sourceIndex, scratchIndex).pipe(
     Effect.andThen(git(["read-tree", "--reset", headOid])),

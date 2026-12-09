@@ -149,6 +149,21 @@ describe("unembeddedAttachments", () => {
     const sent = [attachment(A)];
     expect(unembeddedAttachments(`\`${img(A)}\` [x](${url(A)})`, sent)).toEqual(sent);
   });
+
+  test("while streaming, drops attachments the reply embeds without lexing it", () => {
+    const sent = [attachment(A), attachment(B), attachment(C)];
+    const reply = `See ${img(A.toUpperCase(), "a \\[b\\]")} and [link](${url(B)}) then ![half](${url(C).slice(0, 20)}`;
+
+    expect(unembeddedAttachments(reply, sent, true)).toEqual([attachment(B), attachment(C)]);
+    expect(unembeddedAttachments(reply, sent, false)).toEqual([attachment(B), attachment(C)]);
+  });
+
+  test("keeps every attachment of a reply that names no attachment URL", () => {
+    const sent = [attachment(A), attachment(A)];
+    expect(unembeddedAttachments("![pic](https://example.com/a.png)", sent, false)).toEqual([
+      attachment(A),
+    ]);
+  });
 });
 
 describe("collectGalleryImages", () => {

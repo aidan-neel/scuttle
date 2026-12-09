@@ -11,6 +11,7 @@ import { openExternalUrl } from "@/components/git/gitApi.ts";
 import { ISSUE_PRIORITY_META, ISSUE_STATE_META } from "@/components/issues/issueMeta.ts";
 import { Icon, type UiIcon } from "@/components/ui/Icon.tsx";
 import { getPlatformApi } from "@/lib/platformEvents.ts";
+import { memoByRefs } from "@/lib/refMemo.ts";
 import { cn } from "@/lib/utils";
 import { useWorkspaceSelector, type WorkspaceState } from "@/lib/workspace.tsx";
 import {
@@ -209,6 +210,22 @@ const issueIcon = (issue: AgentIssue | undefined): { icon: UiIcon; className: st
   return { icon: meta.icon, className: meta.iconClass };
 };
 
+interface IssueIndex {
+  readonly byId: ReadonlyMap<string, AgentIssue>;
+  readonly byKey: ReadonlyMap<string, AgentIssue>;
+}
+
+const issueIndex = memoByRefs((issues: ReadonlyArray<AgentIssue>): IssueIndex => {
+  const byId = new Map<string, AgentIssue>();
+  const byKey = new Map<string, AgentIssue>();
+  for (const issue of issues) {
+    byId.set(issue.id, issue);
+    if (!byKey.has(issue.key)) byKey.set(issue.key, issue);
+  }
+
+  return { byId, byKey };
+});
+
 function IssueInlineLink({
   issueKey: refKey,
   issueId,
@@ -219,9 +236,11 @@ function IssueInlineLink({
   readonly label?: ReactNode;
 }) {
   const navigate = useNavigate();
-  const issue = useWorkspaceSelector((s) =>
-    s.issues.find((i) => (issueId !== undefined ? i.id === issueId : i.key === refKey)),
-  );
+  const issue = useWorkspaceSelector((s) => {
+    const index = issueIndex(s.issues);
+    if (issueId !== undefined) return index.byId.get(issueId);
+    return refKey === null ? undefined : index.byKey.get(refKey);
+  });
   const loading = useWorkspaceSelector((s) => s.loading);
   const issueKey = issue?.key ?? refKey ?? "Issue";
   const agentId = issue?.assignee.kind === "agent" ? issue.assignee.agentId : null;
@@ -320,6 +339,7 @@ const projectMembers = (items: ReadonlyArray<InProject>, projectId: string): str
   const members = items
     .filter((item) => item.projectId === projectId)
     .map((item) => item.id)
+    .toSorted()
     .join(" ");
   byProject.set(projectId, members);
 
@@ -335,18 +355,29 @@ interface SharedResolver {
   readonly resolve: ReturnType<typeof keyResolver>;
 }
 
-let sharedResolver: SharedResolver | null = null;
+const MAX_SHARED_RESOLVERS = 64;
 
-/** One bare-key resolver for every linkified line, rebuilt only when what it resolves changes. */
+// One slot per project: lines scoped to different projects mount side by side, and a single shared
+// slot made each one's snapshot check evict the other's, so useSyncExternalStore never settled.
+const sharedResolvers = new Map<string | null, SharedResolver>();
+
+const rememberResolver = (shared: SharedResolver) => {
+  sharedResolvers.delete(shared.projectId);
+  sharedResolvers.set(shared.projectId, shared);
+  if (sharedResolvers.size <= MAX_SHARED_RESOLVERS) return;
+  const oldest = sharedResolvers.keys().next();
+  if (oldest.done !== true) sharedResolvers.delete(oldest.value);
+};
+
+/** One bare-key resolver per project, rebuilt only when what it resolves changes. */
 const selectKeyResolver = (s: WorkspaceState, projectId: string | null) => {
   const agentMembers = projectId === null ? "" : projectMembers(s.agents, projectId);
   const threadMembers = projectId === null ? "" : projectMembers(s.threads, projectId);
-  const shared = sharedResolver;
+  const shared = sharedResolvers.get(projectId);
   if (
-    shared !== null &&
+    shared !== undefined &&
     shared.issues === s.issues &&
     shared.workers === s.delegationLinks &&
-    shared.projectId === projectId &&
     shared.agentMembers === agentMembers &&
     shared.threadMembers === threadMembers
   ) {
@@ -354,14 +385,14 @@ const selectKeyResolver = (s: WorkspaceState, projectId: string | null) => {
   }
   const scope = projectKeyScope(projectId, { agents: s.agents, threads: s.threads });
   const resolve = keyResolver(s.issues, s.delegationLinks, scope);
-  sharedResolver = {
+  rememberResolver({
     issues: s.issues,
     workers: s.delegationLinks,
     projectId,
     agentMembers,
     threadMembers,
     resolve,
-  };
+  });
 
   return resolve;
 };

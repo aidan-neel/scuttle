@@ -260,20 +260,20 @@ const makeGitForgeService = (options: GitForgeOptions) =>
           ),
         );
       if (target.threadId === null) return project.path;
-      const detail = yield* threads
-        .getDetail(target.threadId)
+      const thread = yield* threads
+        .get(target.threadId)
         .pipe(
           Effect.mapError(
             (error) => new GitForgeError({ reason: "not-found", detail: error.message }),
           ),
         );
-      if (detail.thread.projectId !== project.id) {
+      if (thread.projectId !== project.id) {
         return yield* new GitForgeError({
           reason: "not-found",
           detail: `Thread "${target.threadId}" does not belong to project "${project.id}".`,
         });
       }
-      return detail.thread.cwd;
+      return thread.cwd;
     });
 
     const repoOps = makeForgeRepoOps({

@@ -80,6 +80,20 @@ export const summarize = (results: ReadonlyArray<ScenarioResult>) => {
   log(`\n${passed}/${results.length} scenarios passed`);
 };
 
+/** A cold Chromium on a busy host can take longer than CDP's Page.navigate timeout to commit its first page. */
+const warmUp = async (driver: Driver, url: string) => {
+  const page = await driver.newPage();
+  const started = Date.now();
+  try {
+    await page.goto(url);
+  } catch {
+    await page.waitFor("document.readyState === 'complete'", 30_000).catch(() => undefined);
+  } finally {
+    await page.close();
+  }
+  log(`browser warm-up took ${Date.now() - started}ms`);
+};
+
 export const runScenarioSuite = async (options: {
   readonly web: WebMode;
   readonly keepTemp: boolean;
@@ -98,6 +112,7 @@ export const runScenarioSuite = async (options: {
   try {
     const fx = await setupFixture(h);
     log(`fixture repo ${fx.repoDir}, fake provider ${fx.model.providerId}`);
+    await warmUp(driver, `${h.webUrl ?? h.serverUrl}/`);
     return await runScenarios(SCENARIOS, {
       h,
       fx,

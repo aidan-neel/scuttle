@@ -7,6 +7,7 @@ use serde_json::json;
 use tauri::{App, AppHandle, Emitter, Manager, RunEvent, WebviewUrl, Window, WindowEvent};
 
 use crate::bridge::{self, BEFORE_QUIT_EVENT, DesktopInfo, Platform, RUNTIME_STATE_EVENT};
+use crate::frame_tracker::FrameTracker;
 use crate::ipc_scope::{IpcGrants, origin_of};
 use crate::launcher::ShellLauncher;
 use crate::log::{DesktopLog, RotatingLog, SERVER_LOG_MAX_BYTES};
@@ -18,7 +19,7 @@ use crate::update_state::UpdateState;
 use crate::update_track::{read_track, sanitize_repo};
 use crate::updater::UpdateController;
 use crate::voice::Voice;
-use crate::window::{self, FrameTracker, MAIN_LABEL, MainWindow, Zoom};
+use crate::window::{self, MAIN_LABEL, MainWindow, Zoom};
 use crate::window_frame::read_placement;
 
 const SHUTDOWN_BUDGET: Duration = Duration::from_secs(12);
@@ -92,6 +93,9 @@ impl Shell {
 
         self.log.info("quit-requested", &json!({}));
         self.frames.flush();
+        if let Some(window) = app.get_webview_window(MAIN_LABEL) {
+            let _ = window.hide();
+        }
         let _ = app.emit(BEFORE_QUIT_EVENT, ());
         Voice::dispose(app);
         let runtime = self.runtime().cloned();
@@ -100,9 +104,9 @@ impl Shell {
             if let Some(runtime) = runtime {
                 let _ = tokio::time::timeout(SHUTDOWN_BUDGET, runtime.stop()).await;
             }
-            app.state::<Shell>()
-                .cleaned_up
-                .store(true, Ordering::SeqCst);
+            let shell = app.state::<Shell>();
+            shell.log.flush();
+            shell.cleaned_up.store(true, Ordering::SeqCst);
             app.exit(0);
         });
     }

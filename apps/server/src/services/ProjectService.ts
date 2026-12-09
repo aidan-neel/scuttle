@@ -25,7 +25,7 @@ import { expandHome } from "../providers/catalog.ts";
 import { listProjectIssueAttachmentIds, listThreadAttachmentIds } from "./attachmentReferences.ts";
 import { pruneAttachments } from "./AttachmentService.ts";
 import { environmentResolver } from "./environment/EnvironmentDirectory.ts";
-import { isLocalDirectory } from "./environment/localFolder.ts";
+import { isLocalDirectoryAsync } from "./environment/localFolder.ts";
 import { readEnvironmentBinding } from "./environment/environmentRows.ts";
 import * as EventBus from "./EventBus.ts";
 import * as GitService from "./GitService.ts";
@@ -62,7 +62,7 @@ interface ProjectRow {
 const PROJECT_COLUMNS =
   "id, name, path, is_git_repo, is_scratch, default_branch, last_message, last_activity_at, worktree_setup_script, thread_code, environment_id, environment_name, created_at, updated_at";
 
-const rowToProject = (row: ProjectRow): Project => ({
+const rowToProject = (row: ProjectRow, folderPresent: boolean): Project => ({
   id: ProjectId.make(row.id),
   name: row.name,
   path: row.path,
@@ -78,10 +78,15 @@ const rowToProject = (row: ProjectRow): Project => ({
     threadCode: row.thread_code || undefined,
     environment: readEnvironmentBinding(row) ?? undefined,
   }),
-  ...(row.environment_id === null && row.is_scratch === 0 && !isLocalDirectory(row.path)
-    ? { folderMissing: true as const }
-    : {}),
+  ...(folderPresent ? {} : { folderMissing: true as const }),
 });
+
+const toProject = (row: ProjectRow): Effect.Effect<Project> =>
+  row.environment_id !== null || row.is_scratch === 1
+    ? Effect.succeed(rowToProject(row, true))
+    : Effect.promise(() => isLocalDirectoryAsync(row.path)).pipe(
+        Effect.map((present) => rowToProject(row, present)),
+      );
 
 const decodeWorkspacePath = Schema.decodeUnknownEffect(WorkspacePath);
 
@@ -124,7 +129,7 @@ const make = Effect.gen(function* () {
       : NodePath.join(NodeOS.homedir(), ".scuttle", "scratch");
 
   const list = () =>
-    Effect.sync(() => {
+    Effect.suspend(() => {
       const rows = db
         .query<ProjectRow, []>(
           `SELECT ${PROJECT_COLUMNS}
@@ -132,7 +137,7 @@ const make = Effect.gen(function* () {
            ORDER BY COALESCE(last_activity_at, updated_at) DESC`,
         )
         .all();
-      return rows.map(rowToProject);
+      return Effect.forEach(rows, toProject, { concurrency: 16 });
     });
 
   const get = Effect.fn("ProjectService.get")(function* (id: ProjectId) {
@@ -142,7 +147,7 @@ const make = Effect.gen(function* () {
     if (!row) {
       return yield* new ProjectServiceError({ detail: `Project "${id}" was not found.` });
     }
-    return rowToProject(row);
+    return yield* toProject(row);
   });
 
   const findByPath = (path: string, environment: EnvironmentBinding | null) =>
@@ -161,7 +166,7 @@ const make = Effect.gen(function* () {
     readonly isScratch: boolean;
   }) {
     const existing = findByPath(row.path, row.environment);
-    if (existing) return rowToProject(existing);
+    if (existing) return yield* toProject(existing);
 
     const id = ProjectId.make(crypto.randomUUID());
     const name = row.name?.trim() || NodePath.basename(row.path) || "project";
@@ -269,7 +274,7 @@ const make = Effect.gen(function* () {
         Effect.mapError((detail) => new ProjectServiceError({ detail })),
       );
     }
-    if (existing) return rowToProject(existing);
+    if (existing) return yield* toProject(existing);
 
     return yield* insertProject({
       path,

@@ -3,6 +3,7 @@ import { ensureAgentMemorySchemas } from "./agentMemorySchemas.ts";
 import { ensureEnvironmentSchemas } from "./environmentSchemas.ts";
 import { ensureGithubSyncSchemas } from "./githubSyncSchemas.ts";
 import { ensureColumn } from "./legacyDelegationMigration.ts";
+import { ensureTurnSearchIndex } from "./turnSearchIndex.ts";
 
 // A v0 database rebuilds this table, so these columns are added after the rebuild.
 export const ensureDelegationColumns = (db: Database): void => {
@@ -240,45 +241,11 @@ export const ensurePlatformSchemas = (db: Database): void => {
     ON external_mcp_servers(name, COALESCE(project_id, ''));
     CREATE INDEX IF NOT EXISTS idx_external_mcp_project
     ON external_mcp_servers(project_id, name ASC);
-
-    CREATE VIRTUAL TABLE IF NOT EXISTS turns_fts USING fts5(
-      turn_id UNINDEXED,
-      thread_id UNINDEXED,
-      user_message,
-      assistant_message
-    );
-
-    CREATE TRIGGER IF NOT EXISTS trg_turns_fts_ai
-    AFTER INSERT ON turns
-    BEGIN
-      INSERT INTO turns_fts(turn_id, thread_id, user_message, assistant_message)
-      VALUES (new.id, new.thread_id, new.user_message, new.assistant_message);
-    END;
-
-    CREATE TRIGGER IF NOT EXISTS trg_turns_fts_au
-    AFTER UPDATE OF user_message, assistant_message ON turns
-    BEGIN
-      DELETE FROM turns_fts WHERE turn_id = old.id;
-      INSERT INTO turns_fts(turn_id, thread_id, user_message, assistant_message)
-      VALUES (new.id, new.thread_id, new.user_message, new.assistant_message);
-    END;
-
-    CREATE TRIGGER IF NOT EXISTS trg_turns_fts_ad
-    AFTER DELETE ON turns
-    BEGIN
-      DELETE FROM turns_fts WHERE turn_id = old.id;
-    END;
   `);
   ensureColumn(db, "scuttle_worktrees", "created_branch", "TEXT");
   ensureColumn(db, "scuttle_worktrees", "start_sha", "TEXT");
   ensureColumn(db, "scheduled_task_runs", "turn_id", "TEXT");
-
-  db.run(`
-    INSERT INTO turns_fts(turn_id, thread_id, user_message, assistant_message)
-    SELECT t.id, t.thread_id, t.user_message, t.assistant_message
-    FROM turns t
-    WHERE NOT EXISTS (SELECT 1 FROM turns_fts f WHERE f.turn_id = t.id);
-  `);
+  ensureTurnSearchIndex(db);
   ensureGithubSyncSchemas(db);
   ensureAgentMemorySchemas(db);
 };

@@ -392,12 +392,13 @@ mod tests {
         });
         let ready = format!(r#"{READY_PREFIX}{{"host":"127.0.0.1","port":1,"url":"{url}"}}"#);
         let dir = scratch_dir("server");
+        let log = RotatingLog::new(&dir, "server.log", 1024);
         let spec = ServerSpec {
             label: "test server".into(),
             program: PathBuf::from("sh"),
             args: vec!["-c".into(), format!("echo '{ready}'; cat >/dev/null")],
             env: Vec::new(),
-            log: RotatingLog::new(&dir, "server.log", 1024),
+            log: log.clone(),
             wsl_distro: None,
             start_timeout: Duration::from_secs(5),
         };
@@ -411,6 +412,7 @@ mod tests {
             started.elapsed() < GRACEFUL_STOP,
             "stdin EOF should end the server"
         );
+        log.flush();
         let log = std::fs::read_to_string(dir.join("server.log")).unwrap_or_default();
         assert!(log.contains(READY_PREFIX));
         let _ = std::fs::remove_dir_all(dir);
@@ -443,6 +445,7 @@ mod tests {
     #[tokio::test]
     async fn redacts_secrets_from_the_server_log_and_the_startup_error() {
         let dir = scratch_dir("server-redact");
+        let log = RotatingLog::new(&dir, "server.log", 4096);
         let spec = ServerSpec {
             label: "test server".into(),
             program: PathBuf::from("sh"),
@@ -452,7 +455,7 @@ mod tests {
                     .into(),
             ],
             env: Vec::new(),
-            log: RotatingLog::new(&dir, "server.log", 4096),
+            log: log.clone(),
             wsl_distro: None,
             start_timeout: Duration::from_secs(5),
         };
@@ -461,6 +464,7 @@ mod tests {
             .await
             .err()
             .unwrap_or_default();
+        log.flush();
         let log = std::fs::read_to_string(dir.join("server.log")).unwrap_or_default();
 
         for text in [&error, &log] {
