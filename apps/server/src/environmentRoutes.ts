@@ -1,4 +1,4 @@
-import { MoveEnvironmentInput } from "@scuttle/contracts";
+import { MoveEnvironmentInput, QueueEnvironmentMoveInput } from "@scuttle/contracts";
 import { AgentId, ThreadId } from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
 import { jsonError, makeResponders, matchRoute, readAndDecode } from "./httpHelpers.ts";
@@ -29,6 +29,17 @@ export const handleEnvironmentApiRequest = (
       return yield* respond(
         readAndDecode(request, MoveEnvironmentInput).pipe(
           Effect.flatMap((input) => threads.moveEnvironment(threadId, input)),
+        ),
+      );
+    }
+
+    const pendingMove = matchRoute(url.pathname, /^\/api\/threads\/([^/]+)\/environment-move$/);
+    if (pendingMove !== null) {
+      const threads = yield* ThreadService.ThreadService;
+      const threadId = ThreadId.make(pendingMove[0]!);
+      return yield* respond(
+        readAndDecode(request, QueueEnvironmentMoveInput).pipe(
+          Effect.flatMap((input) => threads.queueEnvironmentMove(threadId, input)),
         ),
       );
     }

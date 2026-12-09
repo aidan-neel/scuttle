@@ -111,6 +111,7 @@ const mockThreadLayer = (db: Database, thread: Thread, dispatched: Wake[]) => {
     rename: unused,
     compact: unused,
     moveEnvironment: () => Effect.die("unused"),
+    queueEnvironmentMove: () => Effect.die("unused"),
     rewindThread: unused,
     rewindPreflight: unused,
     listQueuedTurns: unused,

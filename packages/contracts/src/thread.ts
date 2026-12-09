@@ -1,7 +1,12 @@
 import { ActivityId, ApprovalId, ProjectId, ThreadId, TurnId } from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
-import { EnvironmentBinding, EnvironmentChoice, EnvironmentHandoff } from "./environment.ts";
+import {
+  EnvironmentBinding,
+  EnvironmentChoice,
+  EnvironmentHandoff,
+  PendingEnvironmentMove,
+} from "./environment.ts";
 import { InteractionMode, ModelSelection, RuntimeMode } from "./provider.ts";
 import { ThreadVisualization } from "./viz.ts";
 
@@ -145,6 +150,8 @@ export const Thread = Schema.Struct({
   lastUsage: Schema.optionalKey(TurnUsage),
   compactAtTokens: Schema.optionalKey(Schema.Number),
   environment: Schema.optionalKey(EnvironmentBinding),
+  /** Absent when no move waits for the running turn to end. */
+  pendingEnvironmentMove: Schema.optionalKey(PendingEnvironmentMove),
   createdAt: Schema.String,
   updatedAt: Schema.String,
 });
@@ -491,9 +498,3 @@ export const CompactThreadResult = Schema.Struct({
   sessionEpoch: Schema.Number,
 });
 export type CompactThreadResult = typeof CompactThreadResult.Type;
-
-export const MoveThreadEnvironmentResult = Schema.Struct({
-  thread: Thread,
-  handoff: EnvironmentHandoff,
-});
-export type MoveThreadEnvironmentResult = typeof MoveThreadEnvironmentResult.Type;

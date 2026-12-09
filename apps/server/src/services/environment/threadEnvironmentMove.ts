@@ -38,9 +38,9 @@ export class EnvironmentMoveError extends Schema.TaggedError<EnvironmentMoveErro
   }
 }
 
-const expandLocalPath = (path: string): string => NodePath.resolve(expandHome(path));
+export const expandLocalPath = (path: string): string => NodePath.resolve(expandHome(path));
 
-const isBusy = (thread: Thread): boolean =>
+export const isBusy = (thread: Thread): boolean =>
   thread.status.kind === "running" || thread.status.kind === "needs-input";
 
 export interface EnvironmentMoverDeps {
@@ -48,14 +48,14 @@ export interface EnvironmentMoverDeps {
   readonly eventBus: EventBus.EventBus["Service"];
   readonly activeRuns: ReadonlyMap<string, unknown>;
   readonly compact: (thread: Thread, input: CompactThreadInput) => Promise<CompactThreadResult>;
-  readonly drainQueue: (threadId: ThreadId) => Promise<unknown>;
   readonly getProject: (id: ProjectId) => Effect.Effect<Project, { readonly message: string }>;
   readonly resolveEnvironment: EnvironmentResolver;
 }
 
 /**
  * Moves a thread to another machine: writes a handoff of the conversation through the session
- * rollover, binds the thread to the target, and records the move for its transcript.
+ * rollover, binds the thread to the target, records the move for its transcript, and drops any
+ * move that was waiting for a turn to end. The caller drains the queue afterwards.
  */
 export const makeEnvironmentMover = (deps: EnvironmentMoverDeps) =>
   Effect.fn("ThreadService.moveEnvironment")(function* (
@@ -112,7 +112,8 @@ export const makeEnvironmentMover = (deps: EnvironmentMoverDeps) =>
       db.prepare(
         `UPDATE threads
          SET environment_id = ?, environment_name = ?, cwd = ?, runtime = ?, active_runtime = NULL,
-             active_summary = ?, updated_at = ?
+             active_summary = ?, pending_environment_at = NULL, pending_environment_id = NULL,
+             pending_environment_name = NULL, updated_at = ?
          WHERE id = ?`,
       ).run(
         plan.to?.id ?? null,
@@ -141,7 +142,6 @@ export const makeEnvironmentMover = (deps: EnvironmentMoverDeps) =>
     eventBus.publishSync({ kind: "thread.environmentHandoff", handoff });
     const agent = readAgentByPrimaryThreadId(db, thread.id);
     if (agent !== null) eventBus.publishSync({ kind: "agent.upserted", agent });
-    if (plan.to === null) void deps.drainQueue(thread.id).catch(() => undefined);
 
     return { thread: moved, handoff } satisfies MoveThreadEnvironmentResult;
   });
