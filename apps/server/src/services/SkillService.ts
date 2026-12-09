@@ -17,7 +17,8 @@ import { readSkillSettings, writeSkillSettings } from "./skillSettings.ts";
 
 const SKILL_COMMAND_PREFIX = "/scuttle:";
 
-const INVOCATION_RE = /^(?:\/(?:(?:scuttle|skuttle):)?|\$)([a-z0-9][a-z0-9-]*)(?:\s+([\s\S]*))?$/i;
+const INVOCATION_RE =
+  /^(?:\/(?:(scuttle|skuttle|repo):)?|\$)([a-z0-9][a-z0-9-]*)(?:\s+([\s\S]*))?$/i;
 
 const HEADER_READ_BYTES = 4096;
 
@@ -90,18 +91,29 @@ interface ParsedSkillInvocation {
   readonly remainder: string;
 }
 
+const skillSourcesFor = (namespace: string | undefined): ReadonlyArray<ScuttleSkill["source"]> => {
+  if (namespace === undefined) return ["vendored", "repo"];
+  return namespace.toLowerCase() === "repo" ? ["repo"] : ["vendored"];
+};
+
+/**
+ * `/scuttle:<id>` resolves vendored skills only and `/repo:<id>` resolves repo skills only.
+ * A bare `/<id>` or `$<id>` prefers the vendored skill, so a checkout cannot shadow a built-in.
+ */
 export const matchSkillInvocation = (
   skills: ReadonlyArray<ScuttleSkill>,
   prompt: string,
 ): ParsedSkillInvocation | null => {
   const match = INVOCATION_RE.exec(prompt.trim());
   if (!match) return null;
-  const id = match[1]!.toLowerCase();
-  const skill = skills.find((s) => s.id.toLowerCase() === id);
+  const id = match[2]!.toLowerCase();
+  const skill = skillSourcesFor(match[1])
+    .map((source) => skills.find((s) => s.source === source && s.id.toLowerCase() === id))
+    .find((found) => found !== undefined);
   if (!skill) return null;
   return {
     skill,
-    remainder: (match[2] ?? "").trim(),
+    remainder: (match[3] ?? "").trim(),
   };
 };
 

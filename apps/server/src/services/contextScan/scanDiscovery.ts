@@ -47,6 +47,7 @@ const SKILL_DIRS: ReadonlyArray<ReadonlyArray<string>> = [
 export interface DiscoveredRule {
   readonly relPath: string;
   readonly absPath: string;
+  readonly realPath: string;
   readonly kind: RepoRuleKind;
   readonly scopeDir: string;
 }
@@ -55,6 +56,7 @@ export interface DiscoveredSkill {
   readonly id: string;
   readonly relPath: string;
   readonly absPath: string;
+  readonly realPath: string;
 }
 
 export interface Discovery {
@@ -62,89 +64,155 @@ export interface Discovery {
   readonly skills: ReadonlyArray<DiscoveredSkill>;
 }
 
-const readDirSafe = async (dir: string): Promise<ReadonlyArray<Dirent>> => {
-  try {
-    const entries = await NodeFSP.readdir(dir, { withFileTypes: true });
-    return entries.toSorted((a, b) => a.name.localeCompare(b.name));
-  } catch {
-    return [];
-  }
+interface WalkContext {
+  readonly displayRoot: string;
+  readonly canonicalRoot: string;
+  readonly rules: DiscoveredRule[];
+  readonly skills: DiscoveredSkill[];
+  visited: number;
+}
+
+export const isInside = (canonicalRoot: string, resolved: string): boolean =>
+  resolved === canonicalRoot || resolved.startsWith(canonicalRoot + NodePath.sep);
+
+/** Resolves symlinks and returns the real path only when it stays inside the canonical checkout root. */
+export const confine = async (canonicalRoot: string, target: string): Promise<string | null> => {
+  const resolved = await NodeFSP.realpath(target).catch(() => null);
+  return resolved !== null && isInside(canonicalRoot, resolved) ? resolved : null;
+};
+
+const sortedEntries = (entries: ReadonlyArray<Dirent>): ReadonlyArray<Dirent> =>
+  entries.toSorted((a, b) => a.name.localeCompare(b.name));
+
+const readCountedDir = async (
+  ctx: WalkContext,
+  dir: string,
+): Promise<ReadonlyArray<Dirent> | null> => {
+  if (ctx.visited >= MAX_SCAN_DIRS) return null;
+  const entries = await NodeFSP.readdir(dir, { withFileTypes: true }).catch(() => null);
+  if (entries === null) return null;
+  ctx.visited += 1;
+  return sortedEntries(entries);
+};
+
+/** Reads a configured rule or skill directory only after its real path is confirmed inside the checkout. */
+const readConfinedDir = async (
+  ctx: WalkContext,
+  relDir: string,
+): Promise<{ readonly realDir: string; readonly entries: ReadonlyArray<Dirent> }> => {
+  const realDir = await confine(ctx.canonicalRoot, NodePath.join(ctx.canonicalRoot, relDir));
+  if (realDir === null) return { realDir: "", entries: [] };
+  return { realDir, entries: (await readCountedDir(ctx, realDir)) ?? [] };
 };
 
 const toRel = (...segments: ReadonlyArray<string>): string =>
   segments.filter((segment) => segment.length > 0).join("/");
 
 const walkRuleDir = async (
-  root: string,
+  ctx: WalkContext,
   scopeDir: string,
   spec: RuleDirSpec,
   relDir: string,
   depth: number,
-  found: DiscoveredRule[],
 ): Promise<void> => {
   if (depth > MAX_SCAN_DEPTH) return;
-  for (const entry of await readDirSafe(NodePath.join(root, relDir))) {
-    if (found.length >= MAX_RULE_FILES) return;
+  const { realDir, entries } = await readConfinedDir(ctx, relDir);
+  for (const entry of entries) {
+    if (ctx.rules.length >= MAX_RULE_FILES) return;
     const relPath = `${relDir}/${entry.name}`;
     if (entry.isDirectory()) {
-      await walkRuleDir(root, scopeDir, spec, relPath, depth + 1, found);
+      await walkRuleDir(ctx, scopeDir, spec, relPath, depth + 1);
       continue;
     }
     const matches = spec.extensions.some((ext) => entry.name.endsWith(ext));
     if (!entry.isFile() || !matches) continue;
-    found.push({ relPath, absPath: NodePath.join(root, relPath), kind: spec.kind, scopeDir });
+    const realPath = NodePath.join(realDir, entry.name);
+    const absPath = NodePath.join(ctx.displayRoot, relPath);
+    ctx.rules.push({ relPath, absPath, realPath, kind: spec.kind, scopeDir });
   }
 };
 
 const discoverSkillsIn = async (
-  root: string,
+  ctx: WalkContext,
   scopeDir: string,
   segments: ReadonlyArray<string>,
-  found: DiscoveredSkill[],
 ): Promise<void> => {
   const relDir = toRel(scopeDir, ...segments);
-  for (const entry of await readDirSafe(NodePath.join(root, relDir))) {
-    if (found.length >= MAX_SKILL_FILES) return;
+  const { realDir, entries } = await readConfinedDir(ctx, relDir);
+  for (const entry of entries) {
+    if (ctx.skills.length >= MAX_SKILL_FILES) return;
     if (!entry.isDirectory()) continue;
     const relPath = `${relDir}/${entry.name}/SKILL.md`;
-    const absPath = NodePath.join(root, relPath);
-    const skillFile = await NodeFSP.lstat(absPath).catch(() => null);
+    const realPath = NodePath.join(realDir, entry.name, "SKILL.md");
+    const skillFile = await NodeFSP.lstat(realPath).catch(() => null);
     if (skillFile?.isFile() !== true) continue;
-    found.push({ id: entry.name, relPath, absPath });
+    ctx.skills.push({
+      id: entry.name,
+      relPath,
+      absPath: NodePath.join(ctx.displayRoot, relPath),
+      realPath,
+    });
   }
+};
+
+/** A root instruction file may be a symlink only when its target is a regular file inside the checkout. */
+const resolveInstructionFile = async (
+  ctx: WalkContext,
+  entry: Dirent,
+  relPath: string,
+): Promise<string | null> => {
+  if (entry.isFile()) return NodePath.join(ctx.canonicalRoot, relPath);
+  if (!entry.isSymbolicLink()) return null;
+  const real = await confine(ctx.canonicalRoot, NodePath.join(ctx.canonicalRoot, relPath));
+  if (real === null) return null;
+  const target = await NodeFSP.stat(real).catch(() => null);
+  return target?.isFile() === true ? real : null;
 };
 
 const discoverAtDir = async (
-  root: string,
+  ctx: WalkContext,
   scopeDir: string,
   entries: ReadonlyArray<Dirent>,
-  rules: DiscoveredRule[],
-  skills: DiscoveredSkill[],
 ): Promise<void> => {
   for (const entry of entries) {
     const kind = INSTRUCTION_FILES[entry.name];
-    if (kind === undefined || !entry.isFile()) continue;
+    if (kind === undefined) continue;
     const relPath = toRel(scopeDir, entry.name);
-    rules.push({ relPath, absPath: NodePath.join(root, relPath), kind, scopeDir });
+    const realPath = await resolveInstructionFile(ctx, entry, relPath);
+    if (realPath === null) continue;
+    ctx.rules.push({
+      relPath,
+      absPath: NodePath.join(ctx.displayRoot, relPath),
+      realPath,
+      kind,
+      scopeDir,
+    });
   }
   for (const spec of RULE_DIRS) {
-    const relDir = toRel(scopeDir, ...spec.segments);
-    await walkRuleDir(root, scopeDir, spec, relDir, 0, rules);
+    await walkRuleDir(ctx, scopeDir, spec, toRel(scopeDir, ...spec.segments), 0);
   }
-  for (const segments of SKILL_DIRS) await discoverSkillsIn(root, scopeDir, segments, skills);
+  for (const segments of SKILL_DIRS) await discoverSkillsIn(ctx, scopeDir, segments);
 };
 
-/** Walks the checkout without following symlinks or entering dot, vendored, or build directories. */
+/**
+ * Walks the checkout without following symlinks out of it or into dot, vendored, or build
+ * directories. Every directory read, including rule and skill directories, counts toward one cap.
+ */
 export const discoverRepoContext = async (root: string): Promise<Discovery> => {
-  const rules: DiscoveredRule[] = [];
-  const skills: DiscoveredSkill[] = [];
-  let visited = 0;
+  const canonicalRoot = await NodeFSP.realpath(root).catch(() => null);
+  if (canonicalRoot === null) return { rules: [], skills: [] };
+  const ctx: WalkContext = {
+    displayRoot: NodePath.resolve(root),
+    canonicalRoot,
+    rules: [],
+    skills: [],
+    visited: 0,
+  };
 
   const walk = async (scopeDir: string, depth: number): Promise<void> => {
-    if (visited >= MAX_SCAN_DIRS) return;
-    visited += 1;
-    const entries = await readDirSafe(NodePath.join(root, scopeDir));
-    await discoverAtDir(root, scopeDir, entries, rules, skills);
+    const entries = await readCountedDir(ctx, NodePath.join(canonicalRoot, scopeDir));
+    if (entries === null) return;
+    await discoverAtDir(ctx, scopeDir, entries);
     if (depth >= MAX_SCAN_DEPTH) return;
     for (const entry of entries) {
       const skipped = SKIPPED_DIRS.has(entry.name) || entry.name.startsWith(".");
@@ -155,7 +223,7 @@ export const discoverRepoContext = async (root: string): Promise<Discovery> => {
 
   await walk("", 0);
   return {
-    rules: rules.slice(0, MAX_RULE_FILES),
-    skills: skills.slice(0, MAX_SKILL_FILES),
+    rules: ctx.rules.slice(0, MAX_RULE_FILES),
+    skills: ctx.skills.slice(0, MAX_SKILL_FILES),
   };
 };

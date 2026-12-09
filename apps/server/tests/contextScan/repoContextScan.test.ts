@@ -96,7 +96,7 @@ describe("scanRepoContext in a git checkout", () => {
   it("serves a repeat scan from the cache and rebuilds when a file changes", async () => {
     seedRepo();
     const first = await scanRepoContext(fixture.dir, { nowMs: NOW_MS, force: true });
-    expect(peekRepoContext(fixture.dir)).toBe(first);
+    expect(peekRepoContext({ cwd: fixture.dir })).toBe(first);
     expect(await scanRepoContext(fixture.dir, { nowMs: NOW_MS + 1_000 })).toBe(first);
 
     const unchanged = await scanRepoContext(fixture.dir, { nowMs: NOW_MS + 60_000 });

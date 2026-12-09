@@ -1,12 +1,16 @@
 import { ProjectId, ThreadId } from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
-import { jsonError, makeResponders, matchRoute } from "./httpHelpers.ts";
+import { jsonError, matchRoute } from "./httpHelpers.ts";
 import * as Sqlite from "./persistence/Sqlite.ts";
 import * as RepoContextScanService from "./services/contextScan/RepoContextScanService.ts";
 import * as ProjectService from "./services/ProjectService.ts";
 import { readThreadById } from "./services/threadStore.ts";
 
-const { respond } = makeResponders((error) => jsonError(error.message, 404));
+const linkedEnvironmentError = (name: string): Response =>
+  jsonError(
+    `The checkout lives on ${name}, so it can't be scanned here. Scan it from that environment.`,
+    400,
+  );
 
 export const handleContextScanApiRequest = (
   request: Request,
@@ -30,14 +34,16 @@ export const handleContextScanApiRequest = (
 
     if (projectRoute !== null) {
       const projects = yield* ProjectService.ProjectService;
-      return yield* respond(
-        projects
-          .get(ProjectId.make(projectRoute[0]!))
-          .pipe(Effect.flatMap((project) => toResponse(project.path))),
-      );
+      const project = yield* projects.get(ProjectId.make(projectRoute[0]!)).pipe(Effect.result);
+      if (project._tag === "Failure") return jsonError(project.failure.message, 404);
+      if (project.success.environment !== undefined) {
+        return linkedEnvironmentError(project.success.environment.name);
+      }
+      return Response.json(yield* toResponse(project.success.path));
     }
     const { db } = yield* Sqlite.SqliteDatabase;
     const thread = readThreadById(db, ThreadId.make(threadRoute![0]!));
     if (thread === null) return jsonError("Thread was not found.", 404);
+    if (thread.environment !== undefined) return linkedEnvironmentError(thread.environment.name);
     return Response.json(yield* toResponse(thread.cwd));
   });

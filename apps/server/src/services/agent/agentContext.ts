@@ -20,11 +20,8 @@ import {
 } from "../contextBudgetTelemetry.ts";
 import { readPerformanceTrackingEnabled } from "../ModelPerformanceService.ts";
 import { readScopedModelTierConfigs } from "../ModelTierService.ts";
-import {
-  formatRepoContext,
-  mergeSkills,
-  toScuttleSkills,
-} from "../contextScan/formatRepoContext.ts";
+import { toScuttleSkills } from "../contextScan/formatRepoContext.ts";
+import { toAttributeValue } from "../contextScan/promptSafety.ts";
 import type { RepoContextSnapshot } from "../contextScan/snapshot.ts";
 import {
   getCachedVendoredSkills,
@@ -58,6 +55,7 @@ import {
 } from "./agentWorkStore.ts";
 import type { PendingContextEffects } from "./turnContextEffects.ts";
 import { formatMemoryLine, matchMemories } from "./memoryMatching.ts";
+import { composeContextHash, planRepoDelivery } from "./repoDelivery.ts";
 import { hashContext } from "./turnContextItems.ts";
 import { formatPreviousTurnInterruption } from "./previousTurnContext.ts";
 import { assembleTurnNotes } from "./turnNotes.ts";
@@ -105,14 +103,15 @@ const formatSkillPreamble = (input: {
   const { skillsRoot, prompt } = input;
   if (!looksLikeSkillInvocation(prompt)) return prompt;
   const vendored = skillsRoot ? getCachedVendoredSkills(skillsRoot) : [];
-  const skills = mergeSkills(vendored, toScuttleSkills(input.repoContextScan?.scan.skills ?? []));
+  const skills = [...vendored, ...toScuttleSkills(input.repoContextScan?.scan.skills ?? [])];
   const invocation = matchSkillInvocation(skills, prompt);
   if (invocation === null) return prompt;
   const { skill, remainder } = invocation;
   const isRepoSkill = skill.source === "repo";
+  const attr = (value: string) => (isRepoSkill ? toAttributeValue(value, 300) : value);
   const header = [
-    `<scuttle_skill command="${skill.command}" name="${skill.name}" path="${skill.path}"${isRepoSkill ? ' source="repo"' : ` root="${skillsRoot}"`}>`,
-    `Read and follow the skill instructions at \`${skill.path}\`.`,
+    `<scuttle_skill command="${skill.command}" name="${attr(skill.name)}" path="${attr(skill.path)}"${isRepoSkill ? ' source="repo"' : ` root="${skillsRoot}"`}>`,
+    `Read and follow the skill instructions at \`${attr(skill.path)}\`.`,
     ...(isRepoSkill
       ? []
       : [
@@ -371,15 +370,17 @@ export const wrapPromptForThread = (input: {
     prompt: userPrompt,
     resolvedTiers,
   });
-  const repoSections = formatRepoContext(repoContextScan, effectiveKind);
-  const repoHash =
-    repoContextScan && repoSections.length > 0
-      ? hashContext(`${repoContextScan.scan.fingerprint}:${effectiveKind}`)
-      : null;
   const skillPreambleChars = Math.max(0, effectiveUserPrompt.length - userPrompt.length);
   const hasCompletedTurn = hasCompletedTurnInEpoch(db, thread.id, thread.sessionEpoch ?? 0);
   const isResumedSession = Boolean(thread.providerSessionId);
   const isFreshProviderSession = !isResumedSession || !hasCompletedTurn;
+  const storedHash = readThreadContextHash(db, thread.id);
+  const repo = planRepoDelivery({
+    snapshot: repoContextScan,
+    providerKind: effectiveKind,
+    storedHash,
+    isFreshProviderSession,
+  });
   const activeSummary = thread.activeSummary?.trim() ?? "";
   const handoff = activeSummary.length > 0 ? formatSessionHandoff(activeSummary) : "";
   const interruption = isResumedSession
@@ -395,14 +396,14 @@ export const wrapPromptForThread = (input: {
       ? formatChildDelegationContext(activeDelegation, readPerformanceTrackingEnabled(db))
       : "";
     const turnChildContext = useSystemAppend ? "" : childContext;
+    const repoThreadHash = repo.hash === null ? null : composeContextHash("", repo.hash);
     const repoNeedsDelivery =
-      repoHash !== null &&
-      (isFreshProviderSession || readThreadContextHash(db, thread.id) !== repoHash);
+      repoThreadHash !== null && (isFreshProviderSession || storedHash !== repoThreadHash);
     const ctxSections = [
       ...(isFreshProviderSession ? [THREAD_VOICE_CONTEXT] : []),
       ...(isFreshProviderSession ? ifPresent(turnChildContext) : []),
       ...(isFreshProviderSession ? ifPresent(handoff) : []),
-      ...(repoNeedsDelivery ? repoSections : []),
+      ...(repoNeedsDelivery ? [...repo.sections, ...repo.withdrawal] : []),
       ...(isFreshProviderSession ? notes.fresh : notes.resumed),
       ...ifPresent(threadDelta.header),
       ...ifPresent(interruption),
@@ -411,7 +412,7 @@ export const wrapPromptForThread = (input: {
       THREAD_VOICE_CONTEXT,
       ...ifPresent(turnChildContext),
       ...ifPresent(handoff),
-      ...repoSections,
+      ...repo.sections,
       ...notes.fresh,
       ...ifPresent(threadDelta.header),
     ];
@@ -433,7 +434,7 @@ export const wrapPromptForThread = (input: {
         environment: joinedChars([handoff, ...notes.fresh, threadDelta.header, interruption]),
       }),
       pendingEffects: {
-        ...(repoNeedsDelivery ? { contextHash: repoHash } : {}),
+        ...(repoNeedsDelivery ? { contextHash: repoThreadHash } : {}),
         results: seenResults(threadDelta.surfacedDelegations),
         memoryIds: [],
         shownItems: notes.shown,
@@ -457,12 +458,9 @@ export const wrapPromptForThread = (input: {
   const baseSections = useSystemAppend
     ? [checkout, formatPinnedContext(pinned)]
     : [checkout, stable];
-  const profileSections = [...baseSections, ...repoSections];
-  const profileHash = hashContext(
-    [...baseSections, ...(repoHash === null ? [] : [repoHash])].join("\n"),
-  );
-  const needsFullContext =
-    isFreshProviderSession || readThreadContextHash(db, thread.id) !== profileHash;
+  const profileSections = [...baseSections, ...repo.sections];
+  const profileHash = composeContextHash(hashContext(baseSections.join("\n")), repo.hash);
+  const needsFullContext = isFreshProviderSession || storedHash !== profileHash;
   const delta = assembleAgentDelta({ db, agentId: agent.id, profileHash });
   const notes = assembleTurnNotes(
     db,
@@ -472,7 +470,11 @@ export const wrapPromptForThread = (input: {
   );
   const ctxSections = [
     ...(needsFullContext
-      ? [...profileSections, ...(isFreshProviderSession ? ifPresent(handoff) : [])]
+      ? [
+          ...profileSections,
+          ...repo.withdrawal,
+          ...(isFreshProviderSession ? ifPresent(handoff) : []),
+        ]
       : []),
     ...(isFreshProviderSession ? notes.fresh : notes.resumed),
     ...ifPresent(delta.header),

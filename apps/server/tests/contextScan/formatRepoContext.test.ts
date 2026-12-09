@@ -1,10 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
-import { ProviderKind, type ScuttleSkill } from "@scuttle/contracts";
+import { ProviderKind } from "@scuttle/contracts";
 import {
   formatRepoContext,
   INLINE_FILE_CHARS,
-  INLINE_TOTAL_CHARS,
-  mergeSkills,
+  REPO_CONTEXT_MAX_CHARS,
   toScuttleSkills,
 } from "../../src/services/contextScan/formatRepoContext.ts";
 import {
@@ -59,13 +58,24 @@ describe("formatRepoContext inlining", () => {
     expect(text).toContain("CLAUDE-BODY");
   });
 
-  it.each(["antigravity", "opencode", "copilot", "acp-registry"] as const)(
+  it.each(["antigravity", "acp-registry"] as const)(
     "inlines both root files for %s",
     async (kind) => {
       seed();
       const text = rulesSection(await scan(), kind);
       expect(text).toContain("AGENTS-BODY");
       expect(text).toContain("CLAUDE-BODY");
+    },
+  );
+
+  it.each(["opencode", "copilot"] as const)(
+    "inlines neither root file for %s, which loads both itself",
+    async (kind) => {
+      seed();
+      const text = rulesSection(await scan(), kind);
+      expect(text).not.toContain("AGENTS-BODY");
+      expect(text).not.toContain("CLAUDE-BODY");
+      expect(text).toContain("ALWAYS-BODY");
     },
   );
 
@@ -93,7 +103,7 @@ describe("formatRepoContext inlining", () => {
     fixture.commit("big", 1);
     const text = rulesSection(await scan(), "antigravity");
     const inlined = text.slice(0, text.indexOf("Manifest:"));
-    expect(inlined.length).toBeLessThan(INLINE_TOTAL_CHARS + 1_500);
+    expect(text.length).toBeLessThanOrEqual(REPO_CONTEXT_MAX_CHARS);
     expect(inlined).toContain("[truncated, read AGENTS.md for the rest]");
     expect(inlined.match(/a{100,}/)![0].length).toBeLessThanOrEqual(INLINE_FILE_CHARS);
   });
@@ -105,7 +115,7 @@ describe("formatRepoContext manifest", () => {
     const text = rulesSection(await scan(), "claude");
     const manifest = text.slice(text.indexOf("Manifest:"));
     expect(manifest).toMatch(
-      /- CLAUDE\.md \[claude_md\] scope=\. modified \S+ \(120d \[STALE\]\) \[auto-loaded by harness\]/,
+      /- CLAUDE\.md \[claude_md\] scope=\. modified \d{4}-\d{2}-\d{2} \[STALE\] \[auto-loaded by harness\]/,
     );
     expect(manifest).not.toMatch(/- AGENTS\.md[^\n]*auto-loaded/);
     expect(manifest).toContain("packages/api/AGENTS.md [agents_md] scope=packages/api");
@@ -118,7 +128,7 @@ describe("formatRepoContext manifest", () => {
     seed(3);
     const text = rulesSection(await scan(), "codex");
     const manifest = text.slice(text.indexOf("Manifest:"));
-    expect(manifest).toContain("(3d)");
+    expect(manifest).toMatch(/modified \d{4}-\d{2}-\d{2}(?! \[STALE\])/);
     expect(manifest).not.toContain("[STALE]");
   });
 
@@ -127,7 +137,7 @@ describe("formatRepoContext manifest", () => {
     const sections = formatRepoContext(await scan(), "claude");
     const skills = sections.find((s) => s.startsWith("<scuttle_repo_skills>"))!;
     expect(skills).toMatch(
-      /- deploy: Deploy - Ship it \(\.agents\/skills\/deploy\/SKILL\.md, modified \S+, 120d \[STALE\]\)/,
+      /- deploy: Deploy - Ship it \(\.agents\/skills\/deploy\/SKILL\.md, modified \d{4}-\d{2}-\d{2} \[STALE\]\)/,
     );
   });
 
@@ -139,21 +149,14 @@ describe("formatRepoContext manifest", () => {
 });
 
 describe("repo skills as invocable skills", () => {
-  const vendored = (id: string): ScuttleSkill => ({
-    id,
-    command: `/scuttle:${id}`,
-    name: id,
-    description: "vendored",
-    path: `/astack/skills/${id}/SKILL.md`,
-    source: "vendored",
-    hidden: false,
-  });
-
-  it("lets a repo skill win an id collision and keeps other vendored skills", async () => {
+  it("maps repo skills to the /repo: namespace, never /scuttle:", async () => {
     seed();
     const repo = toScuttleSkills((await scan()).scan.skills);
-    expect(repo[0]).toMatchObject({ id: "deploy", source: "repo", hidden: false });
-    const merged = mergeSkills([vendored("deploy"), vendored("go")], repo);
-    expect(merged.map((s) => `${s.id}:${s.source}`)).toEqual(["deploy:repo", "go:vendored"]);
+    expect(repo[0]).toMatchObject({
+      id: "deploy",
+      command: "/repo:deploy",
+      source: "repo",
+      hidden: false,
+    });
   });
 });

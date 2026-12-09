@@ -1,83 +1,81 @@
-export type FrontmatterValue = string | ReadonlyArray<string>;
+import * as Schema from "effect/Schema";
+
+export type FrontmatterFields = Readonly<Record<string, unknown>>;
 
 const FRONTMATTER_RE = /^---\r?\n([\s\S]*?)\r?\n---/;
 
-export const unquoteYaml = (value: string): string => {
-  const trimmed = value.trim();
-  if (trimmed.length >= 2 && trimmed.startsWith('"') && trimmed.endsWith('"')) {
-    return trimmed.slice(1, -1).replace(/\\"/g, '"').replace(/\\\\/g, "\\");
+const BARE_SCALAR_LINE_RE = /^([A-Za-z0-9_-]+):[ \t]+([^\s[{"'|>].*)$/;
+
+const FieldsSchema = Schema.Record(Schema.String, Schema.Unknown);
+
+const decodeFields = Schema.decodeUnknownOption(FieldsSchema);
+
+const parseYamlFields = (yaml: string): FrontmatterFields | null => {
+  try {
+    const fields = decodeFields(Bun.YAML.parse(yaml));
+    return fields._tag === "Some" ? fields.value : null;
+  } catch {
+    return null;
   }
-  if (trimmed.length >= 2 && trimmed.startsWith("'") && trimmed.endsWith("'")) {
-    return trimmed.slice(1, -1).replace(/''/g, "'");
-  }
-  return trimmed;
 };
 
-const parseInlineList = (value: string): ReadonlyArray<string> | null => {
-  if (!value.startsWith("[") || !value.endsWith("]")) return null;
-  return value
-    .slice(1, -1)
-    .split(",")
-    .map(unquoteYaml)
-    .filter((item) => item.length > 0);
-};
+/** Quotes bare one-line values so unquoted glob lists and colons in descriptions still parse. */
+const quoteBareScalars = (yaml: string): string =>
+  yaml
+    .split(/\r?\n/)
+    .map((line) => {
+      const match = BARE_SCALAR_LINE_RE.exec(line);
+      return match === null ? line : `${match[1]}: ${JSON.stringify(match[2]!.trim())}`;
+    })
+    .join("\n");
 
-export const parseFrontmatter = (markdown: string): Readonly<Record<string, FrontmatterValue>> => {
+export const parseFrontmatter = (markdown: string): FrontmatterFields => {
   const match = FRONTMATTER_RE.exec(markdown);
-  if (!match) return {};
-  const fields: Record<string, FrontmatterValue> = {};
-  let listKey: string | null = null;
-  for (const line of match[1]!.split(/\r?\n/)) {
-    const item = /^\s+-\s+(.*)$/.exec(line);
-    if (item && listKey !== null) {
-      const current = fields[listKey];
-      fields[listKey] = [...(Array.isArray(current) ? current : []), unquoteYaml(item[1]!)];
+  if (match === null) return {};
+  const yaml = match[1]!;
+  return parseYamlFields(yaml) ?? parseYamlFields(quoteBareScalars(yaml)) ?? {};
+};
+
+export const frontmatterString = (fields: FrontmatterFields, key: string): string | undefined => {
+  const value = fields[key];
+  return typeof value === "string" && value.trim().length > 0 ? value.trim() : undefined;
+};
+
+/** Splits a comma separated glob string without breaking brace groups such as `src/{a,b}/**`. */
+export const splitGlobList = (value: string): ReadonlyArray<string> => {
+  const items: string[] = [];
+  let depth = 0;
+  let current = "";
+  for (const char of value) {
+    if (char === "{") depth += 1;
+    if (char === "}") depth = Math.max(0, depth - 1);
+    if (char === "," && depth === 0) {
+      items.push(current);
+      current = "";
       continue;
     }
-    const idx = line.indexOf(":");
-    listKey = null;
-    if (idx <= 0) continue;
-    const key = line.slice(0, idx).trim();
-    const raw = line.slice(idx + 1).trim();
-    if (key.length === 0) continue;
-    if (raw.length === 0) {
-      listKey = key;
-      fields[key] = [];
-      continue;
-    }
-    fields[key] = parseInlineList(raw) ?? unquoteYaml(raw);
+    current += char;
   }
-  return fields;
+  items.push(current);
+  return items.map((item) => item.trim()).filter((item) => item.length > 0);
 };
 
-export const frontmatterString = (
-  fields: Readonly<Record<string, FrontmatterValue>>,
-  key: string,
-): string | undefined => {
+export const frontmatterList = (fields: FrontmatterFields, key: string): ReadonlyArray<string> => {
   const value = fields[key];
-  return typeof value === "string" && value.length > 0 ? value : undefined;
-};
-
-export const frontmatterList = (
-  fields: Readonly<Record<string, FrontmatterValue>>,
-  key: string,
-): ReadonlyArray<string> => {
-  const value = fields[key];
-  if (value === undefined) return [];
-  if (typeof value !== "string") return value.filter((item) => item.length > 0);
+  if (typeof value === "string") return splitGlobList(value);
+  if (!Array.isArray(value)) return [];
   return value
-    .split(",")
+    .filter((item): item is string => typeof item === "string")
     .map((item) => item.trim())
     .filter((item) => item.length > 0);
 };
 
-export const frontmatterBoolean = (
-  fields: Readonly<Record<string, FrontmatterValue>>,
-  key: string,
-): boolean | undefined => {
-  const value = frontmatterString(fields, key)?.toLowerCase();
-  const parsed: Record<string, boolean> = { true: true, false: false };
-  return value === undefined ? undefined : parsed[value];
+export const frontmatterBoolean = (fields: FrontmatterFields, key: string): boolean | undefined => {
+  const value = fields[key];
+  if (typeof value === "boolean") return value;
+  const text = frontmatterString(fields, key)?.toLowerCase();
+  if (text === "true") return true;
+  return text === "false" ? false : undefined;
 };
 
 export const parseSkillFrontmatter = (

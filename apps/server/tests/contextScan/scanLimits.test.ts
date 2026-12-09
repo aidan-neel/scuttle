@@ -1,0 +1,113 @@
+import { afterEach, beforeEach, describe, expect, it } from "bun:test";
+import * as NodeFS from "node:fs";
+import * as NodeOS from "node:os";
+import * as NodePath from "node:path";
+import {
+  clearRepoContextCache,
+  MAX_CACHED_CHECKOUTS,
+  peekRepoContext,
+  scanRepoContext,
+} from "../../src/services/contextScan/RepoContextScanService.ts";
+import { GIT_DATE_CONCURRENCY, readHeadSha } from "../../src/services/contextScan/gitDate.ts";
+import { buildSnapshot, inspectCheckout } from "../../src/services/contextScan/repoContextScan.ts";
+import { type Fixture, makeFixture, NOW_MS } from "./repoFixture.ts";
+
+let fixture: Fixture;
+beforeEach(clearRepoContextCache);
+afterEach(() => fixture.dispose());
+
+describe("one shared git pool", () => {
+  const originalPath = process.env.PATH;
+  let shimDir: string;
+  afterEach(() => {
+    process.env.PATH = originalPath;
+    NodeFS.rmSync(shimDir, { recursive: true, force: true });
+  });
+
+  const installCountingShim = () => {
+    shimDir = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "gitshim-"));
+    const realGit = Bun.which("git")!;
+    const script = [
+      "#!/bin/sh",
+      `d="${shimDir}"`,
+      'touch "$d/run.$$"',
+      'ls "$d" | grep -c "^run\\." >> "$d/peak.log"',
+      "sleep 0.15",
+      'rm -f "$d/run.$$"',
+      `exec "${realGit}" "$@"`,
+    ].join("\n");
+    NodeFS.writeFileSync(NodePath.join(shimDir, "git"), script, { mode: 0o755 });
+    process.env.PATH = `${shimDir}:${originalPath}`;
+  };
+
+  it("never runs more than 8 git processes at once across rules and skills together", async () => {
+    fixture = makeFixture({ git: true });
+    for (let i = 0; i < 20; i += 1) {
+      fixture.write(`.capy/rules/rule-${i}.md`, `rule ${i}`);
+      fixture.write(`.agents/skills/skill-${i}/SKILL.md`, `---\nname: S${i}\n---\nx`);
+    }
+    fixture.commit("many", 3);
+    installCountingShim();
+    const headSha = await readHeadSha(fixture.dir);
+    const { stated } = await inspectCheckout(fixture.dir, Date.now() + 60_000);
+    NodeFS.writeFileSync(NodePath.join(shimDir, "peak.log"), "");
+    await buildSnapshot({
+      cwd: fixture.dir,
+      headSha,
+      stated,
+      nowMs: NOW_MS,
+      deadlineAtMs: Date.now() + 60_000,
+    });
+    const peaks = NodeFS.readFileSync(NodePath.join(shimDir, "peak.log"), "utf8")
+      .split("\n")
+      .filter((line) => line.length > 0)
+      .map(Number);
+    expect(peaks).toHaveLength(40);
+    expect(Math.max(...peaks)).toBeLessThanOrEqual(GIT_DATE_CONCURRENCY);
+    expect(Math.max(...peaks)).toBeGreaterThan(2);
+  });
+});
+
+describe("scan deadline", () => {
+  it("dates every file by mtime when the deadline has already passed", async () => {
+    fixture = makeFixture({ git: true });
+    fixture.write("AGENTS.md", "rules");
+    fixture.write(".agents/skills/deploy/SKILL.md", "---\nname: Deploy\n---\nx");
+    fixture.commit("seed", 100);
+    const headSha = await readHeadSha(fixture.dir);
+    const { stated } = await inspectCheckout(fixture.dir, Date.now() + 60_000);
+    const { scan } = await buildSnapshot({
+      cwd: fixture.dir,
+      headSha,
+      stated,
+      nowMs: Date.now(),
+      deadlineAtMs: Date.now() - 1,
+    });
+    expect(scan.headSha).toBe(headSha);
+    expect(scan.rules[0]?.lastCommitSha).toBeUndefined();
+    expect(scan.skills[0]?.lastCommitSha).toBeUndefined();
+    expect(scan.rules[0]?.ageDays).toBeLessThan(1);
+  });
+});
+
+describe("cache eviction", () => {
+  const roots: Fixture[] = [];
+  afterEach(() => {
+    for (const root of roots.splice(0)) root.dispose();
+  });
+
+  it("keeps at most the newest 64 checkouts and refreshes recency on a read", async () => {
+    fixture = makeFixture({ git: false });
+    for (let i = 0; i < MAX_CACHED_CHECKOUTS; i += 1) {
+      const root = makeFixture({ git: false });
+      root.write("AGENTS.md", `rules ${i}`);
+      roots.push(root);
+      await scanRepoContext(root.dir, { nowMs: NOW_MS, force: true });
+    }
+    expect(peekRepoContext({ cwd: roots[0]!.dir })).toBeDefined();
+    await scanRepoContext(fixture.dir, { nowMs: NOW_MS, force: true });
+    expect(peekRepoContext({ cwd: roots[1]!.dir })).toBeUndefined();
+    expect(peekRepoContext({ cwd: roots[0]!.dir })).toBeDefined();
+    expect(peekRepoContext({ cwd: fixture.dir })).toBeDefined();
+  });
+});

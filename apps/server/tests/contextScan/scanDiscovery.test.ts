@@ -101,7 +101,6 @@ describe("discoverRepoContext", () => {
     fixture.write("real.md", "outside the rule dirs");
     NodeFS.mkdirSync(NodePath.join(fixture.dir, ".claude/rules"), { recursive: true });
     NodeFS.symlinkSync("../../real.md", NodePath.join(fixture.dir, ".claude/rules/link.md"));
-    NodeFS.symlinkSync("real.md", NodePath.join(fixture.dir, "AGENTS.md"));
     fixture.write("shared/SKILL.md", "x");
     NodeFS.mkdirSync(NodePath.join(fixture.dir, ".agents/skills"), { recursive: true });
     NodeFS.symlinkSync("../../shared", NodePath.join(fixture.dir, ".agents/skills/linked"));

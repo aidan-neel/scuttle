@@ -1,5 +1,7 @@
 export const GIT_DATE_CONCURRENCY = 8;
 
+export const SCAN_DEADLINE_MS = 5_000;
+
 const GIT_TIMEOUT_MS = 10_000;
 
 const MS_PER_DAY = 86_400_000;
@@ -27,13 +29,19 @@ export const mapWithConcurrency = async <A, B>(
   return results;
 };
 
-const runGit = async (cwd: string, args: ReadonlyArray<string>): Promise<string | null> => {
+const runGit = async (
+  cwd: string,
+  args: ReadonlyArray<string>,
+  deadlineAtMs: number,
+): Promise<string | null> => {
+  const timeout = Math.min(GIT_TIMEOUT_MS, deadlineAtMs - Date.now());
+  if (timeout <= 0) return null;
   try {
-    const proc = Bun.spawn(["git", "-C", cwd, ...args], {
+    const proc = Bun.spawn(["git", "--literal-pathspecs", "-C", cwd, ...args], {
       stdout: "pipe",
       stderr: "ignore",
       stdin: "ignore",
-      timeout: GIT_TIMEOUT_MS,
+      timeout,
       env: { ...process.env, GIT_OPTIONAL_LOCKS: "0", GIT_TERMINAL_PROMPT: "0" },
     });
     const [output, exitCode] = await Promise.all([new Response(proc.stdout).text(), proc.exited]);
@@ -43,8 +51,11 @@ const runGit = async (cwd: string, args: ReadonlyArray<string>): Promise<string 
   }
 };
 
-export const readHeadSha = async (cwd: string): Promise<string | undefined> => {
-  const output = await runGit(cwd, ["rev-parse", "--verify", "HEAD"]);
+export const readHeadSha = async (
+  cwd: string,
+  deadlineAtMs = Date.now() + SCAN_DEADLINE_MS,
+): Promise<string | undefined> => {
+  const output = await runGit(cwd, ["rev-parse", "--verify", "HEAD"], deadlineAtMs);
   return output !== null && /^[0-9a-f]{40,64}$/.test(output) ? output : undefined;
 };
 
@@ -52,11 +63,16 @@ export const dateFile = async (input: {
   readonly cwd: string;
   readonly relPath: string;
   readonly mtimeMs: number;
-  readonly inGit: boolean;
+  readonly headSha: string | undefined;
+  readonly deadlineAtMs: number;
 }): Promise<FileDate> => {
   const mtimeIso = new Date(input.mtimeMs).toISOString();
-  if (!input.inGit) return { lastModifiedIso: mtimeIso };
-  const output = await runGit(input.cwd, ["log", "-1", "--format=%ct %H", "--", input.relPath]);
+  if (input.headSha === undefined) return { lastModifiedIso: mtimeIso };
+  const output = await runGit(
+    input.cwd,
+    ["log", "-1", "--format=%ct %H", input.headSha, "--", input.relPath],
+    input.deadlineAtMs,
+  );
   const match = output === null ? null : /^(\d+) ([0-9a-f]{40,64})$/.exec(output);
   if (match === null) return { lastModifiedIso: mtimeIso };
   return {

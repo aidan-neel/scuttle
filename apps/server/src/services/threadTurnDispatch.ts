@@ -157,7 +157,7 @@ const stageThreadTurn = (input: {
     skillsRoot,
     providerKind: providerConfig.kind,
     userMessage: origin === "user" ? prompt : undefined,
-    repoContextScan: peekRepoContext(thread.cwd),
+    repoContextScan: peekRepoContext(thread),
   });
   const fullPrompt = formatPromptWithAttachments(wrapped.prompt, attachments.textOnly);
   const freshSessionPrompt = wrapped.freshSessionPrompt
@@ -439,7 +439,7 @@ export const createThreadAndStartTurn = (deps: {
       initialStatus: { kind: "running", startedAt: new Date().toISOString(), phase: "thinking" },
     },
   }).pipe(
-    Effect.tap((thread) => warmRepoContext(thread.cwd)),
+    Effect.tap(warmRepoContext),
     Effect.flatMap((thread) =>
       startingTurn(() =>
         startPreparedTurn({

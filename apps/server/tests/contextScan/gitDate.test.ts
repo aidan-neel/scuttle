@@ -9,6 +9,8 @@ import {
 } from "../../src/services/contextScan/gitDate.ts";
 import { daysAgoIso, type Fixture, makeFixture, NOW_MS } from "./repoFixture.ts";
 
+const FAR = Number.MAX_SAFE_INTEGER;
+
 let fixture: Fixture;
 afterEach(() => fixture.dispose());
 
@@ -24,7 +26,8 @@ describe("dateFile", () => {
       cwd: fixture.dir,
       relPath: "AGENTS.md",
       mtimeMs: NOW_MS,
-      inGit: head !== undefined,
+      headSha: head,
+      deadlineAtMs: FAR,
     });
     expect(date.lastModifiedIso).toBe(daysAgoIso(200));
     expect(date.lastCommitSha).toMatch(/^[0-9a-f]{40}$/);
@@ -36,7 +39,14 @@ describe("dateFile", () => {
     fixture.commit("init", 10);
     fixture.write("AGENTS.md", "untracked");
     const mtimeMs = NOW_MS - 3 * 86_400_000;
-    const date = await dateFile({ cwd: fixture.dir, relPath: "AGENTS.md", mtimeMs, inGit: true });
+    const headSha = await readHeadSha(fixture.dir);
+    const date = await dateFile({
+      cwd: fixture.dir,
+      relPath: "AGENTS.md",
+      mtimeMs,
+      headSha,
+      deadlineAtMs: FAR,
+    });
     expect(date).toEqual({ lastModifiedIso: new Date(mtimeMs).toISOString() });
   });
 
@@ -47,7 +57,8 @@ describe("dateFile", () => {
       cwd: fixture.dir,
       relPath: "AGENTS.md",
       mtimeMs: NOW_MS,
-      inGit: false,
+      headSha: undefined,
+      deadlineAtMs: FAR,
     });
     expect(date).toEqual({ lastModifiedIso: new Date(NOW_MS).toISOString() });
   });
@@ -58,8 +69,62 @@ describe("dateFile", () => {
     fixture.commit("init", 1);
     const marker = NodePath.join(fixture.dir, "pwned");
     const relPath = `a; touch ${marker}; $(touch ${marker}).md`;
-    await dateFile({ cwd: fixture.dir, relPath, mtimeMs: NOW_MS, inGit: true });
+    await dateFile({
+      cwd: fixture.dir,
+      relPath,
+      mtimeMs: NOW_MS,
+      headSha: await readHeadSha(fixture.dir),
+      deadlineAtMs: FAR,
+    });
     expect(NodeFS.existsSync(marker)).toBe(false);
+  });
+});
+
+describe("dateFile git scoping", () => {
+  it("treats glob characters in a file name literally", async () => {
+    fixture = makeFixture({ git: true });
+    fixture.write("[web].md", "bracketed");
+    fixture.commit("old bracketed", 200);
+    fixture.write("w.md", "single letter");
+    fixture.commit("new sibling", 5);
+    const date = await dateFile({
+      cwd: fixture.dir,
+      relPath: "[web].md",
+      mtimeMs: NOW_MS,
+      headSha: await readHeadSha(fixture.dir),
+      deadlineAtMs: FAR,
+    });
+    expect(date.lastModifiedIso).toBe(daysAgoIso(200));
+  });
+
+  it("reads history from the pinned HEAD, not from whatever the branch moved to", async () => {
+    fixture = makeFixture({ git: true });
+    fixture.write("AGENTS.md", "v1");
+    const pinned = fixture.commit("v1", 100);
+    fixture.write("AGENTS.md", "v2");
+    fixture.commit("v2", 5);
+    const date = await dateFile({
+      cwd: fixture.dir,
+      relPath: "AGENTS.md",
+      mtimeMs: NOW_MS,
+      headSha: pinned,
+      deadlineAtMs: FAR,
+    });
+    expect(date).toEqual({ lastModifiedIso: daysAgoIso(100), lastCommitSha: pinned });
+  });
+
+  it("falls back to the file mtime without spawning git once the deadline has passed", async () => {
+    fixture = makeFixture({ git: true });
+    fixture.write("AGENTS.md", "v1");
+    fixture.commit("v1", 100);
+    const date = await dateFile({
+      cwd: fixture.dir,
+      relPath: "AGENTS.md",
+      mtimeMs: NOW_MS,
+      headSha: await readHeadSha(fixture.dir),
+      deadlineAtMs: Date.now() - 1,
+    });
+    expect(date).toEqual({ lastModifiedIso: new Date(NOW_MS).toISOString() });
   });
 });
 

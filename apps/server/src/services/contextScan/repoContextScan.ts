@@ -1,5 +1,4 @@
 import { createHash } from "node:crypto";
-import * as NodeFSP from "node:fs/promises";
 import {
   charsToTokens,
   REPO_CONTEXT_STALE_DAYS,
@@ -8,6 +7,7 @@ import {
   type RepoSkillEntry,
 } from "@scuttle/contracts";
 import { omitUndefined } from "@scuttle/shared/object";
+import { readBoundedText, statRegularFile } from "./boundedRead.ts";
 import {
   frontmatterBoolean,
   frontmatterList,
@@ -32,8 +32,9 @@ import {
 } from "./scanDiscovery.ts";
 import type { RepoContextBody, RepoContextSnapshot } from "./snapshot.ts";
 
-export const MAX_CONTEXT_FILE_BYTES = 512 * 1024;
 export const BODY_CAP_CHARS = 8_000;
+
+const FS_CONCURRENCY = 16;
 
 interface FileStat {
   readonly mtimeMs: number;
@@ -47,20 +48,14 @@ interface StatedDiscovery {
 
 const sha256 = (text: string): string => createHash("sha256").update(text).digest("hex");
 
-const statFile = async (absPath: string): Promise<FileStat | null> => {
-  const stat = await NodeFSP.lstat(absPath).catch(() => null);
-  if (stat === null || !stat.isFile() || stat.size > MAX_CONTEXT_FILE_BYTES) return null;
-  return { mtimeMs: stat.mtimeMs, size: stat.size };
-};
-
 const statDiscovery = async (discovery: Discovery): Promise<StatedDiscovery> => {
-  const stat = <T extends { readonly absPath: string }>(item: T) =>
-    statFile(item.absPath).then((fileStat) =>
+  const stat = <T extends { readonly realPath: string }>(item: T) =>
+    statRegularFile(item.realPath).then((fileStat) =>
       fileStat === null ? null : { ...item, ...fileStat },
     );
   const [rules, skills] = await Promise.all([
-    mapWithConcurrency(discovery.rules, 16, stat),
-    mapWithConcurrency(discovery.skills, 16, stat),
+    mapWithConcurrency(discovery.rules, FS_CONCURRENCY, stat),
+    mapWithConcurrency(discovery.skills, FS_CONCURRENCY, stat),
   ]);
   return {
     rules: rules.filter((item) => item !== null),
@@ -138,44 +133,46 @@ const fingerprintOf = (
   return sha256(lines.join("\n")).slice(0, 16);
 };
 
-const readTexts = <T extends { readonly absPath: string }>(items: ReadonlyArray<T>) =>
-  mapWithConcurrency(items, 16, async (item) => ({
+const readTexts = async <T extends { readonly realPath: string }>(items: ReadonlyArray<T>) => {
+  const read = await mapWithConcurrency(items, FS_CONCURRENCY, async (item) => ({
     item,
-    content: await NodeFSP.readFile(item.absPath, "utf8").catch(() => null),
+    content: await readBoundedText(item.realPath),
   }));
+  return read.flatMap(({ item, content }) => (content === null ? [] : [{ item, content }]));
+};
 
 export interface ScanInput {
   readonly cwd: string;
   readonly headSha: string | undefined;
   readonly stated: StatedDiscovery;
   readonly nowMs: number;
+  readonly deadlineAtMs: number;
 }
 
 export const buildSnapshot = async (input: ScanInput): Promise<RepoContextSnapshot> => {
-  const { cwd, headSha, stated, nowMs } = input;
-  const inGit = headSha !== undefined;
-  const dated = <T extends { readonly relPath: string; readonly mtimeMs: number }>(item: T) =>
-    dateFile({ cwd, relPath: item.relPath, mtimeMs: item.mtimeMs, inGit });
-  const [ruleTexts, skillTexts] = await Promise.all([
+  const { cwd, headSha, stated, nowMs, deadlineAtMs } = input;
+  const [readableRules, readableSkills] = await Promise.all([
     readTexts(stated.rules),
     readTexts(stated.skills),
   ]);
-  const readableRules = ruleTexts.filter((entry) => entry.content !== null);
-  const readableSkills = skillTexts.filter((entry) => entry.content !== null);
-  const [ruleDates, skillDates] = await Promise.all([
-    mapWithConcurrency(readableRules, GIT_DATE_CONCURRENCY, (entry) => dated(entry.item)),
-    mapWithConcurrency(readableSkills, GIT_DATE_CONCURRENCY, (entry) => dated(entry.item)),
-  ]);
+  const dates = await mapWithConcurrency(
+    [...readableRules, ...readableSkills],
+    GIT_DATE_CONCURRENCY,
+    ({ item }) =>
+      dateFile({ cwd, relPath: item.relPath, mtimeMs: item.mtimeMs, headSha, deadlineAtMs }),
+  );
+  const ruleDates = dates.slice(0, readableRules.length);
+  const skillDates = dates.slice(readableRules.length);
   const rules = readableRules
-    .map((entry, i) => buildRule(entry.item, entry.content!, ruleDates[i]!, nowMs))
+    .map((entry, i) => buildRule(entry.item, entry.content, ruleDates[i]!, nowMs))
     .toSorted((a, b) => a.relPath.localeCompare(b.relPath));
   const skills = readableSkills
-    .map((entry, i) => buildSkill(entry.item, entry.content!, skillDates[i]!, nowMs))
+    .map((entry, i) => buildSkill(entry.item, entry.content, skillDates[i]!, nowMs))
     .toSorted((a, b) => a.relPath.localeCompare(b.relPath));
   const bodies = new Map<string, RepoContextBody>(
     readableRules.map(({ item, content }) => [
       item.relPath,
-      { text: content!.slice(0, BODY_CAP_CHARS), truncated: content!.length > BODY_CAP_CHARS },
+      { text: content.slice(0, BODY_CAP_CHARS), truncated: content.length > BODY_CAP_CHARS },
     ]),
   );
   const scan: RepoContextScanResult = {
@@ -215,8 +212,11 @@ export const reageSnapshot = (
   };
 };
 
-export const inspectCheckout = async (cwd: string) => {
-  const [headSha, discovery] = await Promise.all([readHeadSha(cwd), discoverRepoContext(cwd)]);
+export const inspectCheckout = async (cwd: string, deadlineAtMs: number) => {
+  const [headSha, discovery] = await Promise.all([
+    readHeadSha(cwd, deadlineAtMs),
+    discoverRepoContext(cwd),
+  ]);
   const stated = await statDiscovery(discovery);
   return { headSha, stated, signature: signatureOf(headSha, stated) };
 };

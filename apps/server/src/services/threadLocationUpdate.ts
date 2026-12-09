@@ -328,5 +328,5 @@ export const prepareThreadForTurn = (
             Effect.map(() => readThreadById(deps.db, prepared.id) ?? prepared),
           ),
     ),
-    Effect.tap((prepared) => warmRepoContext(prepared.cwd)),
+    Effect.tap(warmRepoContext),
   );
