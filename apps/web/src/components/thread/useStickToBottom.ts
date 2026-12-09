@@ -14,7 +14,9 @@ import {
   classifyTurnChange,
   computeAnchoredTurnMinHeight,
   computeNextPinned,
+  consumesKey,
   makeScrollMark,
+  SCROLL_KEYS,
   shouldRepinAfterResize,
   type TurnTrack,
   UNPIN_SUPPRESS_MS,
@@ -26,16 +28,6 @@ const READER_INPUT_MS = 300;
 const SETTLE_WATCH = { subtree: true, childList: true, attributeFilter: ["style", "class"] };
 const ROUNDING_PX = 0.5;
 const keepNothing = () => {};
-const SCROLL_KEYS = new Set([
-  "ArrowUp",
-  "ArrowDown",
-  "PageUp",
-  "PageDown",
-  "Home",
-  "End",
-  " ",
-  "Tab",
-]);
 
 /**
  * For a list that mounts content above the reader. WebKit has no CSS scroll anchoring, so the
@@ -91,12 +83,6 @@ const contentOf = (
 
 const bottomPaddingOf = (el: HTMLElement) =>
   Number.parseFloat(getComputedStyle(el).paddingBottom) || 0;
-
-const consumesKey = (target: EventTarget | null, key: string) =>
-  target instanceof HTMLElement &&
-  (target.isContentEditable ||
-    target.matches("input, textarea, select") ||
-    (key === " " && target.matches("button, a, summary, [role=button]")));
 
 export function useStickToBottom(
   scrollRef: RefObject<HTMLDivElement | null>,
