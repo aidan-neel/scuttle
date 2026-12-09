@@ -1,14 +1,28 @@
 import type { ScuttleApiClient } from "@scuttle/client-runtime";
 import type { Thread } from "@scuttle/contracts";
-import { settleThreadOptimistic, updateThreadOptimistic } from "./workspaceLoaders.ts";
+import { threadDraftKey } from "@/components/home/composerDrafts.ts";
+import { discardComposerDrafts } from "@/components/home/composerImageDiscards.ts";
+import { optimismFor } from "./optimisticStore.ts";
+import {
+  organizePatch,
+  settleThreadOptimistic,
+  updateThreadOptimistic,
+  writeThreadOptimistic,
+} from "./workspaceLoaders.ts";
 import type { WorkspaceStore } from "./workspaceStore.ts";
 import type { WorkspaceActions } from "./workspaceTypes.ts";
 
 type ThreadMutations = Pick<
   WorkspaceActions,
-  "settleThread" | "organizeThread" | "updateThread" | "renameThread"
+  | "settleThread"
+  | "organizeThread"
+  | "updateThread"
+  | "renameThread"
+  | "deleteThread"
+  | "interruptTurn"
 >;
 
+/** Every thread mutation shows its result at once and rolls back only its own fields on failure. */
 export const createThreadActions = (
   getApi: () => ScuttleApiClient,
   deps: { readonly store: WorkspaceStore; readonly pushThread: (thread: Thread) => void },
@@ -24,11 +38,13 @@ export const createThreadActions = (
         pushThread,
         run: () => getApi().settleThread(threadId, { settled }),
       }),
-    organizeThread: async (threadId, input) => {
-      const thread = await getApi().organizeThread(threadId, input);
-      pushThread(thread);
-      return thread;
-    },
+    organizeThread: (threadId, input) =>
+      writeThreadOptimistic({
+        store,
+        threadId,
+        patch: organizePatch(input),
+        run: () => getApi().organizeThread(threadId, input),
+      }),
     updateThread: (threadId, input) =>
       updateThreadOptimistic({
         store,
@@ -45,5 +61,27 @@ export const createThreadActions = (
         pushThread,
         run: () => getApi().renameThread(threadId, { title }),
       }),
+    deleteThread: async (threadId, options) => {
+      const current = store.getState().threads.find((thread) => thread.id === threadId);
+      const request = () => getApi().deleteThread(threadId, options);
+      await (current === undefined
+        ? request()
+        : optimismFor(store).threads.remove(current, request));
+      discardComposerDrafts([threadDraftKey(threadId)], getApi().deleteAttachment);
+    },
+    interruptTurn: async (threadId) => {
+      const thread = store.getState().threads.find((candidate) => candidate.id === threadId);
+      if (thread?.status.kind !== "running") return getApi().interruptTurn(threadId);
+      await writeThreadOptimistic({
+        store,
+        threadId,
+        patch: { status: { kind: "idle" } },
+        run: () =>
+          getApi()
+            .interruptTurn(threadId)
+            .then(() => null),
+        lane: "interrupt",
+      });
+    },
   };
 };

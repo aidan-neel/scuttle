@@ -16,7 +16,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
-import { projectDraftKeys, threadDraftKey } from "@/components/home/composerDrafts.ts";
+import { projectDraftKeys } from "@/components/home/composerDrafts.ts";
 import {
   discardComposerDrafts,
   drainImageDiscards,
@@ -38,7 +38,6 @@ import {
   decodeThreadDelegations,
   fetchDecodedJson,
   getCachedAgentDetail,
-  replaceThreadQueue,
   sendTurnWithOptimism,
   updateProviderOptimistic,
 } from "./workspaceLoaders.ts";
@@ -48,6 +47,8 @@ import {
   createInitialWorkspaceState,
   type WorkspaceState,
 } from "./workspaceReducer.ts";
+import { optimismFor, withOptimism } from "./optimisticStore.ts";
+import { createQueueActions } from "./queueActions.ts";
 import { createWorkspaceStore, type WorkspaceStore } from "./workspaceStore.ts";
 import { createWorkspaceSync, type WorkspaceSyncController } from "./workspaceSync.ts";
 import type { Workspace, WorkspaceActions } from "./workspaceTypes.ts";
@@ -94,7 +95,7 @@ const createWorkspaceController = (): WorkspaceController => {
     string,
     { readonly syncEpoch: number; readonly fetchedAt: number }
   >();
-  const store = createWorkspaceStore(createInitialWorkspaceState());
+  const store = withOptimism(createWorkspaceStore(createInitialWorkspaceState()));
 
   const resolveBaseUrl = async (): Promise<string> => {
     if (resolvedBaseUrl !== undefined) return resolvedBaseUrl.replace(/\/+$/, "");
@@ -156,9 +157,6 @@ const createWorkspaceController = (): WorkspaceController => {
     }
   };
 
-  const replaceQueue = (threadId: string, update: Parameters<typeof replaceThreadQueue>[3]) =>
-    replaceThreadQueue(store, dispatchPush, threadId, update);
-
   const dispatchIfCurrent = (startEpoch: number, action: Action) => {
     wsSupervisor?.flush();
     if (store.getState().syncEpoch === startEpoch) store.dispatch(action);
@@ -171,6 +169,11 @@ const createWorkspaceController = (): WorkspaceController => {
 
   const agentActions = createAgentActions(() => api, {
     getIssues: () => store.getState().issues,
+    writeAgent: (agentId, patch, run) => {
+      const current = store.getState().agents.find((agent) => agent.id === agentId);
+      if (current === undefined) return run();
+      return optimismFor(store).agents.write(current, patch, run);
+    },
     onEvent: dispatchPush,
     onDetail: (detail) => {
       wsSupervisor?.flush();
@@ -198,6 +201,7 @@ const createWorkspaceController = (): WorkspaceController => {
     ...agentActions,
     ...createThreadActions(() => api, { store, pushThread }),
     ...createProjectActions(() => api, store),
+    ...createQueueActions(() => api, store, dispatchPush),
     selectProject: (projectId) => store.dispatch({ kind: "selectProject", projectId }),
     setActiveThread: (threadId) => store.dispatch({ kind: "setActiveThread", threadId }),
     setDefaultModelSelection: (selection) =>
@@ -315,41 +319,15 @@ const createWorkspaceController = (): WorkspaceController => {
     },
     getRewindPreflight: (threadId, checkpointOrdinal) =>
       api.getRewindPreflight(threadId, checkpointOrdinal),
-    editQueuedTurn: async (threadId, queuedId, input) => {
-      const updated = await api.editQueuedTurn(threadId, queuedId, input);
-      replaceQueue(threadId, (queued) => queued.map((q) => (q.id === updated.id ? updated : q)));
-      return updated;
-    },
-    cancelQueuedTurn: async (threadId, queuedId) => {
-      await api.cancelQueuedTurn(threadId, queuedId);
-      replaceQueue(threadId, (queued) => queued.filter((q) => q.id !== queuedId));
-    },
-    promoteQueuedTurn: async (threadId, queuedId) => {
-      const result = await api.promoteQueuedTurn(threadId, queuedId);
-      if (result.kind === "queued") {
-        replaceQueue(threadId, (queued) =>
-          queued.map((q) => (q.id === result.queuedTurn.id ? result.queuedTurn : q)),
-        );
-      } else {
-        replaceQueue(threadId, (queued) => queued.filter((q) => q.id !== queuedId));
-        store.dispatch({ kind: "push", event: { kind: "turn.upserted", turn: result.turn } });
-      }
-      return result;
-    },
     getPerformanceSummary: (query) => api.getPerformanceSummary(query),
     updatePerformanceSettings: (input) => api.updatePerformanceSettings(input),
     rateModelRun: (input) => api.rateModelRun(input),
     deletePerformanceRun: (runId) => api.deletePerformanceRun(runId),
-    interruptTurn: (threadId) => api.interruptTurn(threadId),
     stopWorkers: (threadId) => api.stopWorkers(threadId),
     compactThread: async (threadId, input) => {
       const result = await api.compactThread(threadId, input);
       pushThread(result.thread);
       return result;
-    },
-    deleteThread: async (threadId, options) => {
-      await api.deleteThread(threadId, options);
-      discardComposerDrafts([threadDraftKey(threadId)], api.deleteAttachment);
     },
     respondApproval: (threadId, approvalId, input) =>
       api.respondApproval(threadId, approvalId, input),

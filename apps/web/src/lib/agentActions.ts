@@ -25,6 +25,7 @@ import type {
   UpdateMemoryInput,
 } from "@scuttle/contracts";
 import type { AgentDelegationId, AgentId, AgentIssueId, AgentMemoryId } from "@scuttle/shared/ids";
+import type { Patch } from "./optimisticOverlay.ts";
 
 export interface AgentActions {
   readonly loadAgentDetail: (agentId: AgentId) => Promise<AgentDetail>;
@@ -74,8 +75,31 @@ export interface AgentActions {
   readonly runCheckIn: (agentId: AgentId, input?: TriggerCheckInInput) => Promise<AgentCheckIn>;
 }
 
+/** What a bot update changes, ahead of the server's answer: model, runtime, pin, and profile. */
+const agentPatch = (input: UpdateAgentInput): Patch<Agent> => ({
+  ...omitUndefined({
+    name: input.name,
+    avatar: input.avatar,
+    purpose: input.purpose,
+    runtime: input.runtime,
+    modelSelection: input.modelSelection,
+    modelStack: input.modelStack,
+    instructionsMd: input.instructionsMd,
+    pinned: input.pinned,
+    needsAttention: input.needsAttention,
+  }),
+  ...(input.checkInIntervalMinutes === undefined
+    ? {}
+    : { checkInIntervalMinutes: input.checkInIntervalMinutes ?? undefined }),
+});
+
 interface AgentActionSinks {
   readonly getIssues: () => ReadonlyArray<AgentIssue>;
+  readonly writeAgent: (
+    agentId: AgentId,
+    patch: Patch<Agent>,
+    run: () => Promise<Agent>,
+  ) => Promise<Agent>;
   readonly onEvent: (event: ServerPushEvent) => void;
   readonly onDetail: (detail: AgentDetail) => void;
   readonly onIssueActivities: (
@@ -86,7 +110,7 @@ interface AgentActionSinks {
 
 export const createAgentActions = (
   api: () => ScuttleApiClient,
-  { getIssues, onEvent, onDetail, onIssueActivities }: AgentActionSinks,
+  { getIssues, writeAgent, onEvent, onDetail, onIssueActivities }: AgentActionSinks,
 ): AgentActions => {
   const upsertAgent = (agent: Agent) => {
     onEvent({ kind: "agent.upserted", agent });
@@ -116,7 +140,10 @@ export const createAgentActions = (
       return detail;
     },
     createAgent: async (input) => upsertAgent(await api().createAgent(input)),
-    updateAgent: async (agentId, input) => upsertAgent(await api().updateAgent(agentId, input)),
+    updateAgent: async (agentId, input) =>
+      upsertAgent(
+        await writeAgent(agentId, agentPatch(input), () => api().updateAgent(agentId, input)),
+      ),
     deleteAgent: async (agentId) => {
       await api().deleteAgent(agentId);
       onEvent({ kind: "agent.deleted", agentId });

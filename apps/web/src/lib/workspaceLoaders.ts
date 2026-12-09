@@ -7,6 +7,7 @@ import {
   type QueuedTurn,
   type SendTurnInput,
   type SendTurnResult,
+  type OrganizeThreadInput,
   type ServerPushEvent,
   type Thread,
   type UpdateProviderConfigInput,
@@ -14,6 +15,8 @@ import {
 } from "@scuttle/contracts";
 import type * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
+import type { Patch } from "./optimisticOverlay.ts";
+import { optimismFor } from "./optimisticStore.ts";
 import { createOptimisticTurn, removeOptimisticTurn } from "./threadDetailReducer.ts";
 import type { WorkspaceState } from "./workspaceReducer.ts";
 import type { WorkspaceStore } from "./workspaceStore.ts";
@@ -124,6 +127,9 @@ export const applySendTurnResult = (
   dispatchPush({ kind: "turn.upserted", turn: result.turn });
 };
 
+let sendTurnCounter = 0;
+
+/** Shows the user's turn and a running thread at once; both roll back if the send fails. */
 export const sendTurnWithOptimism = async (params: {
   readonly store: WorkspaceStore;
   readonly threadId: string;
@@ -154,8 +160,20 @@ export const sendTurnWithOptimism = async (params: {
       detail: removeOptimisticTurn(current, optimistic.id),
     });
   };
+  const sending = send(threadId, input);
+  if (optimistic !== null && existing?.thread.status.kind !== "running") {
+    sendTurnCounter += 1;
+    const running = { kind: "running", startedAt: now(), phase: "thinking" } as const;
+    void writeThreadOptimistic({
+      store,
+      threadId,
+      patch: { status: running },
+      run: () => sending.then(() => null),
+      lane: `send:${sendTurnCounter}`,
+    }).catch(() => undefined);
+  }
   try {
-    const result = await send(threadId, input);
+    const result = await sending;
     if (result.kind === "queued") dropOptimistic();
     applyResult(threadId, result);
     return result;
@@ -165,22 +183,53 @@ export const sendTurnWithOptimism = async (params: {
   }
 };
 
-const pushThreadOptimistically = async (
-  store: WorkspaceStore,
-  threadId: string,
-  pushThread: (thread: Thread) => void,
-  optimistic: (previous: Thread) => Thread,
-  run: () => Promise<Thread>,
-): Promise<Thread> => {
-  const previous = store.getState().threads.find((t) => t.id === threadId);
-  if (previous !== undefined) pushThread(optimistic(previous));
-  try {
-    const thread = await run();
-    pushThread(thread);
-    return thread;
-  } catch (error) {
-    if (previous !== undefined) pushThread(previous);
-    throw error;
+/**
+ * Shows `patch` on the thread at once and sends `run`. Rollback is per field: a failure retires only
+ * this write's overlay, so the thread falls back to its newest server copy, pushes included.
+ */
+export const writeThreadOptimistic = (params: {
+  readonly store: WorkspaceStore;
+  readonly threadId: string;
+  readonly patch: Patch<Thread>;
+  readonly run: () => Promise<Thread | null>;
+  readonly lane?: string;
+}): Promise<Thread> => {
+  const { store, threadId, patch, run, lane } = params;
+  const current = store.getState().threads.find((thread) => thread.id === threadId);
+  if (current === undefined) {
+    return run().then((thread) => {
+      if (thread === null) throw new Error("The thread is no longer in the workspace.");
+      store.dispatch({ kind: "push", event: { kind: "thread.upserted", thread } });
+      return thread;
+    });
+  }
+
+  return optimismFor(store).threads.write(current, patch, run, lane === undefined ? {} : { lane });
+};
+
+const now = () => new Date().toISOString();
+
+const stamp = (on: boolean) => (on ? now() : undefined);
+
+/** What a triage action changes on the thread, ahead of the server's answer. */
+export const organizePatch = (input: OrganizeThreadInput): Patch<Thread> => {
+  switch (input.action) {
+    case "pin":
+    case "unpin":
+      return { pinnedAt: stamp(input.action === "pin") };
+    case "snooze":
+      return { snoozedUntil: input.snoozedUntil };
+    case "unsnooze":
+      return { snoozedUntil: undefined };
+    case "settle":
+    case "unsettle":
+      return { settledAt: stamp(input.action === "settle") };
+    case "archive":
+    case "unarchive":
+      return { archivedAt: stamp(input.action === "archive") };
+    case "mark_unread":
+    case "mark_read":
+      return { unreadAt: stamp(input.action === "mark_unread") };
   }
 };
 
@@ -190,16 +239,30 @@ export const settleThreadOptimistic = (params: {
   readonly settled: boolean;
   readonly pushThread: (thread: Thread) => void;
   readonly run: () => Promise<Thread>;
-}): Promise<Thread> => {
-  const { store, threadId, settled, pushThread, run } = params;
-  return pushThreadOptimistically(
-    store,
-    threadId,
-    pushThread,
-    ({ settledAt: _previousSettledAt, ...rest }) =>
-      settled ? { ...rest, settledAt: new Date().toISOString() } : rest,
-    run,
-  );
+}): Promise<Thread> =>
+  writeThreadOptimistic({
+    ...params,
+    patch: organizePatch({ action: params.settled ? "settle" : "unsettle" }),
+  });
+
+/** The thread fields an update changes, worktree path included, ahead of the server's answer. */
+export const updateThreadPatch = (input: UpdateThreadInput): Patch<Thread> => {
+  const leavesWorktree = input.runtime === "local" && input.worktreePath === undefined;
+  return {
+    ...omitUndefined({
+      title: input.title,
+      runtime: input.runtime,
+      branch: input.branch,
+      modelSelection: input.modelSelection,
+      runtimeMode: input.runtimeMode,
+      interactionMode: input.interactionMode,
+      worktreePath: input.worktreePath,
+    }),
+    ...(leavesWorktree ? { worktreePath: undefined } : {}),
+    ...(input.compactAtTokens === undefined
+      ? {}
+      : { compactAtTokens: input.compactAtTokens ?? undefined }),
+  };
 };
 
 export const updateThreadOptimistic = (params: {
@@ -208,28 +271,7 @@ export const updateThreadOptimistic = (params: {
   readonly input: UpdateThreadInput;
   readonly pushThread: (thread: Thread) => void;
   readonly run: () => Promise<Thread>;
-}): Promise<Thread> => {
-  const { store, threadId, input, pushThread, run } = params;
-  return pushThreadOptimistically(
-    store,
-    threadId,
-    pushThread,
-    ({ compactAtTokens, ...rest }) => ({
-      ...rest,
-      ...omitUndefined({
-        title: input.title,
-        runtime: input.runtime,
-        branch: input.branch,
-        modelSelection: input.modelSelection,
-        runtimeMode: input.runtimeMode,
-        interactionMode: input.interactionMode,
-        compactAtTokens:
-          input.compactAtTokens === null ? undefined : (input.compactAtTokens ?? compactAtTokens),
-      }),
-    }),
-    run,
-  );
-};
+}): Promise<Thread> => writeThreadOptimistic({ ...params, patch: updateThreadPatch(params.input) });
 
 export const updateProviderOptimistic = async (params: {
   readonly store: WorkspaceStore;

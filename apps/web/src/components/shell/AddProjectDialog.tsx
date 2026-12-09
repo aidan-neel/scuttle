@@ -8,7 +8,7 @@ import {
   Home as HomeIcon,
   Search as SearchIcon,
 } from "@mynaui/icons-react";
-import { describeApiError } from "@scuttle/client-runtime";
+import { describeApiError, resourceValue } from "@scuttle/client-runtime";
 import {
   type DirectoryEntry,
   type DirectoryListing,
@@ -27,6 +27,7 @@ import { Icon } from "@/components/ui/Icon.tsx";
 import { Identicon } from "@/components/ui/Identicon.tsx";
 import { SegmentedControl } from "@/components/ui/SegmentedControl.tsx";
 import { PlaceholderRows } from "@/components/ui/SkeletonSamples.tsx";
+import { createResourceCache } from "@/lib/resourceCache.ts";
 import { cn } from "@/lib/utils";
 import { useWorkspaceActions } from "@/lib/workspace.tsx";
 import {
@@ -39,6 +40,7 @@ import { FolderRow, keepFocus } from "./FolderRow.tsx";
 import { GitHubRepoPicker } from "./GitHubRepoPicker.tsx";
 
 const LISTING_LIMIT = 100;
+const HOME_KEY = "~home";
 
 interface AddProjectDialogProps {
   readonly open: boolean;
@@ -93,6 +95,12 @@ export function AddProjectDialog({ open, onOpenChange, onAdded }: AddProjectDial
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const requestRef = useRef(0);
+  const [folders] = useState(() =>
+    createResourceCache<DirectoryListing>({
+      fetch: (key) => listDirectory(key === HOME_KEY ? undefined : key),
+      describeError: (error) => describeApiError(error, "Couldn’t open this folder."),
+    }),
+  );
   const [listing, setListing] = useState<DirectoryListing | null>(null);
   const [homePath, setHomePath] = useState<string | null>(null);
   const [knownRepos, setKnownRepos] = useState<Readonly<Record<string, boolean>>>({});
@@ -119,22 +127,34 @@ export function AddProjectDialog({ open, onOpenChange, onAdded }: AddProjectDial
   const labelFor = (path: string | undefined) =>
     path === undefined ? "Home" : path === query.trim() ? path : basename(path);
 
+  const enter = (next: DirectoryListing, path: string | undefined) => {
+    setListing(next);
+    if (path === undefined) setHomePath((home) => home ?? next.path);
+    resetInput();
+    listRef.current?.scrollTo({ top: 0 });
+    rememberRepos(next.entries);
+    if (knownRepos[next.path] === undefined && next.parentPath !== null) {
+      folders.ensure(next.parentPath).then(
+        (parent) => rememberRepos(parent.entries),
+        () => undefined,
+      );
+    }
+  };
+
+  // A folder listed before shows at once and refreshes silently; only a new folder shows loading.
   const browse = async (path?: string) => {
     const request = ++requestRef.current;
-    setStatus({ kind: "loading" });
+    const key = path ?? HOME_KEY;
+    const cached = resourceValue(folders.get(key));
+    if (cached === undefined) setStatus({ kind: "loading" });
+    else enter(cached, path);
     try {
-      const next = await listDirectory(path);
+      const next = await folders.ensure(key);
       if (request !== requestRef.current) return;
-      setListing(next);
-      if (path === undefined) setHomePath((home) => home ?? next.path);
-      resetInput();
-      listRef.current?.scrollTo({ top: 0 });
-      rememberRepos(next.entries);
-      if (knownRepos[next.path] === undefined && next.parentPath !== null) {
-        listDirectory(next.parentPath).then(
-          (parent) => rememberRepos(parent.entries),
-          () => undefined,
-        );
+      if (cached === undefined) enter(next, path);
+      else {
+        setListing(next);
+        rememberRepos(next.entries);
       }
     } catch {
       if (request !== requestRef.current) return;
