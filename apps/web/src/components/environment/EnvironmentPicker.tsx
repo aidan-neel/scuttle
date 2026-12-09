@@ -23,12 +23,20 @@ import {
   pillTriggerClass,
 } from "@/components/ui/Picker.tsx";
 import { useComposerReturnFocus } from "@/lib/composerFocus.ts";
+import { cn } from "@/lib/utils";
 import { bindingLabel, remoteEnvironments } from "@/lib/localMachine.ts";
 import { useLocalMachine } from "@/lib/useLocalMachine.ts";
 import { EnvironmentStatusDot } from "./EnvironmentStatusDot.tsx";
 import { type LinkedEnvironments, linkedList, linkSettingsSection } from "./linkedEnvironments.ts";
 
 const LOCAL_VALUE = "";
+
+/** A short line after the machine name, with the full sentence at the top of the menu. */
+export interface EnvironmentPickerNote {
+  readonly tone: "pending" | "error";
+  readonly text: string;
+  readonly detail: string;
+}
 
 const linkHint = (state: LinkedEnvironments): string | null => {
   if (state.kind === "signed-out") return "Sign in to Scuttle Connect to add a machine";
@@ -67,6 +75,7 @@ export function EnvironmentPicker({
   align = "end",
   marker = "icon",
   disabled = false,
+  note = null,
   className,
   labelClassName,
 }: {
@@ -81,6 +90,7 @@ export function EnvironmentPicker({
   /** `status` puts a status dot before This machine too, where a computer icon would repeat. */
   readonly marker?: "icon" | "status";
   readonly disabled?: boolean;
+  readonly note?: EnvironmentPickerNote | null;
   readonly className?: string;
   readonly labelClassName?: string;
 }) {
@@ -98,7 +108,7 @@ export function EnvironmentPicker({
   return (
     <Menu.Root>
       <Menu.Trigger
-        aria-label={`Environment: ${label}`}
+        aria-label={`Environment: ${label}${note === null ? "" : `, ${note.text}`}`}
         disabled={disabled}
         className={pillTriggerClass(className, variant)}
       >
@@ -110,6 +120,18 @@ export function EnvironmentPicker({
           </span>
         )}
         <PillLabel className={labelClassName}>{label}</PillLabel>
+        {note !== null && (
+          <span
+            title={note.detail}
+            className={cn(
+              "shrink-0 text-meta leading-[1.125rem]",
+              note.tone === "error" ? "text-danger" : "text-fg-faint",
+              labelClassName,
+            )}
+          >
+            {note.text}
+          </span>
+        )}
         <PillChevron />
       </Menu.Trigger>
       <MenuPopup
@@ -120,6 +142,16 @@ export function EnvironmentPicker({
         finalFocus={finalFocus}
         className="w-80 max-w-[calc(100vw-2rem)]"
       >
+        {note !== null && (
+          <p
+            className={cn(
+              "px-2 pt-1 pb-1.5 text-meta text-pretty",
+              note.tone === "error" ? "text-danger" : "text-fg-muted",
+            )}
+          >
+            {note.detail}
+          </p>
+        )}
         <Menu.RadioGroup
           value={value?.id ?? LOCAL_VALUE}
           onValueChange={(next: unknown) => {

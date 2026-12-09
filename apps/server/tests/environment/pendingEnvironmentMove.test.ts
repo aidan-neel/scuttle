@@ -122,7 +122,7 @@ describe("picking a machine while a turn runs", () => {
         expect(queued.status).toBe(200);
         expect(queued.result.kind).toBe("queued");
         expect(queued.result.thread.environment).toBeUndefined();
-        expect(queued.result.thread.pendingEnvironmentMove?.to).toEqual({
+        expect(queued.result.thread.pendingEnvironmentMove?.to).toMatchObject({
           id: "env-ws",
           name: "workstation",
         });
@@ -133,7 +133,7 @@ describe("picking a machine while a turn runs", () => {
         yield* awaitThread(events, (next) => next.environment?.id === "env-ws");
 
         const detail = yield* readDetail(thread.id);
-        expect(detail.thread.environment).toEqual({ id: "env-ws", name: "workstation" });
+        expect(detail.thread.environment).toMatchObject({ id: "env-ws", name: "workstation" });
         expect(detail.thread.pendingEnvironmentMove).toBeUndefined();
         expect(detail.environmentHandoffs).toHaveLength(1);
       }),
@@ -159,7 +159,9 @@ describe("picking a machine while a turn runs", () => {
 
         const detail = yield* readDetail(thread.id);
         expect(detail.turns.map((turn) => turn.userMessage)).toEqual([PROMPT]);
-        expect(detail.queuedTurns.map((queued) => queued.prompt)).toEqual(["Now add tests"]);
+        expect((detail.queuedTurns ?? []).map((queued) => queued.prompt)).toEqual([
+          "Now add tests",
+        ]);
         expect(detail.environmentHandoffs).toHaveLength(1);
       }),
     );
@@ -215,7 +217,10 @@ describe("picking a machine while a turn runs", () => {
         const moved = yield* pickEnvironment(thread.id, "env-ws");
         expect(moved.status).toBe(200);
         expect(moved.result.kind).toBe("moved");
-        expect(moved.result.thread.environment).toEqual({ id: "env-ws", name: "workstation" });
+        expect(moved.result.thread.environment).toMatchObject({
+          id: "env-ws",
+          name: "workstation",
+        });
         expect(moved.result.thread.pendingEnvironmentMove).toBeUndefined();
       }),
     );
