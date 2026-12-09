@@ -3,6 +3,9 @@ export const LOAD_EARLIER_BATCH = 24;
 export const FIRST_PAINT_TURNS = 2;
 export const FILL_STEP_TURNS = 4;
 
+/** Fired on the transcript scroller by select all, so the turn window mounts every turn first. */
+export const REVEAL_ALL_TURNS_EVENT = "scuttle:reveal-all-turns";
+
 export function computeInitialVisibleStart(total: number, windowSize: number): number {
   if (total <= 0) return 0;
   return Math.max(0, total - Math.max(0, windowSize));

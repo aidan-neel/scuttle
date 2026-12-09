@@ -1,5 +1,6 @@
 import { type RefObject, useEffect } from "react";
 import { isSelectAllChord, selectsOwnText } from "@/lib/globalShortcuts.ts";
+import { REVEAL_ALL_TURNS_EVENT } from "./turnWindow.ts";
 
 const DRAG_SLOP_PX = 4;
 const TURN = "article[data-turn-id]";
@@ -63,7 +64,8 @@ export const selectionSpansTurns = (
 
 /**
  * Lets the reader drag across the whole transcript and copy it. Ctrl/Cmd+A selects the transcript
- * instead of the page around it, and the click that ends a drag selection doesn't open an embed.
+ * instead of the page around it, after the turn window has mounted every turn, and the click that
+ * ends a drag selection doesn't open an embed.
  */
 export function useTranscriptSelection(rootRef: RefObject<HTMLElement | null>) {
   useEffect(() => {
@@ -76,6 +78,7 @@ export function useTranscriptSelection(rootRef: RefObject<HTMLElement | null>) {
       const selection = window.getSelection();
       if (selection === null || !selectAllBelongsTo(root, event.target, selection)) return;
       event.preventDefault();
+      root.dispatchEvent(new Event(REVEAL_ALL_TURNS_EVENT));
       selection.selectAllChildren(root);
     };
 
