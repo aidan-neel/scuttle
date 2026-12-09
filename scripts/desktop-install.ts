@@ -59,9 +59,10 @@ export const renderDesktopEntry = (meta: DesktopChannelMeta, appImage: string): 
 Type=Application
 Name=${meta.productName}
 Exec="${appImage}"
+Icon=scuttle
 Terminal=false
 Categories=Development;
-StartupWMClass=${meta.productName}
+StartupWMClass=scuttle
 `;
 
 const installWindows = async (

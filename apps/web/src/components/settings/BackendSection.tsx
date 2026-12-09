@@ -1,5 +1,5 @@
 import { Refresh as RefreshIcon } from "@mynaui/icons-react";
-import type { DesktopBackendMode, DesktopInfo, DesktopRuntimeState } from "@scuttle/contracts";
+import type { DesktopBackendMode, DesktopInfo } from "@scuttle/contracts";
 import { useEffect, useState } from "react";
 import { Skeleton } from "skullet/react";
 import { Button } from "@/components/ui/Button.tsx";
@@ -7,6 +7,7 @@ import { DotSpinner } from "@/components/ui/DotSpinner.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { Picker, type PickerOption } from "@/components/ui/Picker.tsx";
 import { getDesktopBridge } from "@/lib/desktopBridge.ts";
+import { useDesktopRuntimeState } from "@/lib/useDesktopRuntimeState.ts";
 import { useServerConnection } from "@/lib/useServerConnection.ts";
 import { cn } from "@/lib/utils";
 import { useWorkspaceSelector } from "@/lib/workspace.tsx";
@@ -78,26 +79,6 @@ function useDesktopInfo(): DesktopInfo | null {
     };
   }, []);
   return info;
-}
-
-function useDesktopRuntimeState(): DesktopRuntimeState | null {
-  const [state, setState] = useState<DesktopRuntimeState | null>(null);
-  useEffect(() => {
-    const bridge = getDesktopBridge();
-    if (bridge === null) return;
-    let active = true;
-    const unsubscribe = bridge.onRuntimeStateChange?.((next) => {
-      if (active) setState(next);
-    });
-    void bridge.getRuntimeState?.().then((next) => {
-      if (active) setState(next);
-    });
-    return () => {
-      active = false;
-      unsubscribe?.();
-    };
-  }, []);
-  return state;
 }
 
 function ServerStatus() {

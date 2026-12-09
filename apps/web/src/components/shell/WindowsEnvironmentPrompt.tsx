@@ -1,10 +1,11 @@
 import { Dialog } from "@base-ui/react/dialog";
 import type { DesktopBackendMode, DesktopPlatform, DesktopRuntimeState } from "@scuttle/contracts";
-import { type Ref, useEffect, useRef, useState } from "react";
+import { type Ref, useRef, useState } from "react";
 import { DialogAlert, DialogShell, DialogTitle } from "@/components/ui/DialogShell.tsx";
 import { DotSpinner } from "@/components/ui/DotSpinner.tsx";
 import { Picker } from "@/components/ui/Picker.tsx";
 import { getDesktopBridge } from "@/lib/desktopBridge.ts";
+import { useDesktopRuntimeState } from "@/lib/useDesktopRuntimeState.ts";
 import { cn } from "@/lib/utils";
 
 type Step =
@@ -32,23 +33,6 @@ export const initialDistro = (state: DesktopRuntimeState): string | null => {
     state.availableDistros.find((d) => d.isDefault)?.name ?? state.availableDistros[0]?.name ?? null
   );
 };
-
-function useRuntimeState(): DesktopRuntimeState | null {
-  const [state, setState] = useState<DesktopRuntimeState | null>(null);
-  useEffect(() => {
-    const bridge = getDesktopBridge();
-    if (bridge === null) return;
-    let active = true;
-    const unsubscribe = bridge.onRuntimeStateChange?.((next) => {
-      if (active) setState(next);
-    });
-    return () => {
-      active = false;
-      unsubscribe?.();
-    };
-  }, []);
-  return state;
-}
 
 function Choice({
   title,
@@ -94,7 +78,7 @@ function Choice({
 
 export function WindowsEnvironmentPrompt() {
   const bridge = getDesktopBridge();
-  const state = useRuntimeState();
+  const state = useDesktopRuntimeState();
   const [step, setStep] = useState<Step>(CHOOSING);
   const [picked, setPicked] = useState<string | null>(null);
   const wslRef = useRef<HTMLButtonElement>(null);
