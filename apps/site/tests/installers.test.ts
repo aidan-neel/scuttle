@@ -20,7 +20,6 @@ const RELEASE_ASSETS = [
   "scuttle-linux-x64",
   "scuttle-cli-windows-x64.exe",
   "SHA256SUMS",
-  "win-x64-Scuttle-Setup.zip",
 ] as const;
 
 const readPublic = (name: string) => NodeFS.readFileSync(NodePath.join(PUBLIC_DIR, name), "utf8");
@@ -51,13 +50,24 @@ const shellMatches = (os: string, arch: string): readonly string[] => {
 
 const installerFunctions = () => readPublic("install.sh").replace(/^main "\$@"$/m, "");
 
+const FAKE_APPIMAGE = `#!/bin/sh
+[ "$1" = --appimage-extract ] || exit 1
+mkdir -p squashfs-root/usr/share/icons/hicolor/128x128/apps
+echo icon >squashfs-root/usr/share/icons/hicolor/128x128/apps/scuttle.png
+`;
+
+const readIfPresent = (path: string) =>
+  NodeFS.existsSync(path) ? NodeFS.readFileSync(path, "utf8") : null;
+
 // Runs install_linux_asset against a throwaway HOME, with curl and the FUSE probe stubbed.
-const installAppImage = (fuseStatus: 0 | 1) => {
+const installAppImage = (fuseStatus: 0 | 1, appImage = "") => {
   const home = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "scuttle-install-"));
   const script = `${installerFunctions()}
 curl() {
   while [ "$1" != "-o" ]; do shift; done
-  : >"$2"
+  cat >"$2" <<'APPIMAGE'
+${appImage}
+APPIMAGE
 }
 has_fuse2() { return ${fuseStatus}; }
 install_linux_asset "${RELEASE_URL}/Scuttle_0.6.0_amd64.AppImage"`;
@@ -67,7 +77,13 @@ install_linux_asset "${RELEASE_URL}/Scuttle_0.6.0_amd64.AppImage"`;
       stdout: "pipe",
       stderr: "pipe",
     });
-    return { exitCode: result.exitCode, output: result.stdout.toString() };
+    const share = NodePath.join(home, ".local/share");
+    return {
+      exitCode: result.exitCode,
+      output: result.stdout.toString(),
+      entry: readIfPresent(NodePath.join(share, "applications/dev.scuttle.app.desktop")),
+      icon: readIfPresent(NodePath.join(share, "icons/hicolor/128x128/apps/scuttle.png")),
+    };
   } finally {
     NodeFS.rmSync(home, { recursive: true, force: true });
   }
@@ -120,6 +136,23 @@ describe("install.sh", () => {
     const { exitCode, output } = installAppImage(0);
     expect(exitCode).toBe(0);
     expect(output).not.toContain("libfuse");
+  });
+
+  test("gives the launcher entry the icon bundled in the AppImage", () => {
+    const { exitCode, output, entry, icon } = installAppImage(0, FAKE_APPIMAGE);
+    expect(exitCode).toBe(0);
+    expect(entry).toContain("\nIcon=scuttle\n");
+    expect(entry).toContain("\nStartupWMClass=scuttle\n");
+    expect(icon).toBe("icon\n");
+    expect(output).not.toContain("icon, so");
+  });
+
+  test("still installs and says why when the AppImage yields no icon", () => {
+    const { exitCode, output, entry, icon } = installAppImage(0);
+    expect(exitCode).toBe(0);
+    expect(entry).toContain("\nIcon=scuttle\n");
+    expect(icon).toBeNull();
+    expect(output).toContain("could not extract the Scuttle icon");
   });
 
   test("builds from source without the Electrobun devkit step", () => {

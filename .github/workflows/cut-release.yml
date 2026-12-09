@@ -49,7 +49,8 @@ jobs:
         run: bun scripts/release.ts verify >> "$GITHUB_OUTPUT"
 
       # The tag is created when the draft is published, so a failed build leaves no tag behind.
-      # Running this workflow again reuses a draft left by an earlier failed run.
+      # Running this workflow again reuses a draft left by an earlier failed run and regenerates its
+      # notes, which would otherwise still describe the earlier commit.
       - name: Create or reuse the draft
         env:
           GH_TOKEN: ${{ github.token }}
@@ -66,7 +67,11 @@ jobs:
               echo "::error::${TAG} is already published."
               exit 1
             fi
-            gh release edit "${TAG}" --target "${GITHUB_SHA}"
+            notes="${RUNNER_TEMP}/release-notes.md"
+            gh api -X POST "repos/${GH_REPO}/releases/generate-notes" \
+              -f "tag_name=${TAG}" -f "target_commitish=${GITHUB_SHA}" --jq .body > "${notes}"
+            gh release edit "${TAG}" --target "${GITHUB_SHA}" --prerelease="${PRERELEASE}" \
+              --notes-file "${notes}"
           else
             flags=()
             if [ "${PRERELEASE}" = "true" ]; then flags+=(--prerelease); fi

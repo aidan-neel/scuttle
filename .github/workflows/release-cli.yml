@@ -3,8 +3,14 @@ name: Release CLI
 # Compiles the standalone scuttle CLI for macOS and Linux (arm64 and x64) and Windows (x64)
 # with `bun build --compile` and uploads the binaries and SHA256SUMS to an existing GitHub
 # Release. The installer at scripts/install.sh downloads the macOS and Linux ones from
-# releases/latest.
+# releases/latest. Pull requests that touch the CLI compile and smoke test it and never upload.
 on:
+  pull_request:
+    paths:
+      - .bun-version
+      - .github/workflows/release-cli.yml
+      - bun.lock
+      - apps/cli/**
   workflow_call:
     inputs:
       tag:
@@ -22,21 +28,24 @@ on:
         description: Release tag to upload to, like v1.2.3
         required: true
         type: string
+      ref:
+        description: Commit to build. Defaults to the tag; set it for a draft release, which has no tag yet.
+        required: false
+        type: string
+        default: ""
 
 permissions:
   contents: read
 
 concurrency:
-  group: release-cli-${{ inputs.tag }}
-  cancel-in-progress: false
+  group: release-cli-${{ inputs.tag || github.event.pull_request.number }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   build:
     name: Build CLI
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    permissions:
-      contents: write
     steps:
       - uses: actions/checkout@v7
         with:
@@ -53,9 +62,46 @@ jobs:
       - name: Compile for every target
         run: bun run --cwd apps/cli build --all
 
+      # TAG is empty on pull requests, which have no release version to match.
+      - name: Smoke test the Linux x64 binary
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          version="$(./apps/cli/dist/scuttle-linux-x64 --version)"
+          echo "${version}"
+          ./apps/cli/dist/scuttle-linux-x64 --help
+          if [ -n "${TAG}" ] && [ "v${version}" != "${TAG}" ]; then
+            echo "::error::The CLI reports ${version}, not ${TAG}. Set ref to a commit with that version."
+            exit 1
+          fi
+
+      - uses: actions/upload-artifact@v7
+        if: github.event_name != 'pull_request'
+        with:
+          name: release-cli
+          path: |
+            apps/cli/dist/scuttle-*
+            apps/cli/dist/SHA256SUMS
+          if-no-files-found: error
+          retention-days: 7
+
+  upload:
+    name: Upload to release
+    needs: build
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: release-cli
+          path: release-artifacts
+
       - name: Upload to the release
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           TAG: ${{ inputs.tag }}
-        run: gh release upload "${TAG}" apps/cli/dist/scuttle-* apps/cli/dist/SHA256SUMS --clobber
+        run: gh release upload "${TAG}" release-artifacts/* --clobber

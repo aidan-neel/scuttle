@@ -2,19 +2,23 @@ name: PR labels
 
 # Labels each pull request from its Conventional Commits title so .github/release.yml can
 # group the generated release notes. It never checks out or runs pull request code.
+# GitHub blocks pull_request_target on public repositories by default, so this uses
+# pull_request; fork pull requests get a read-only token there and are skipped.
 on:
-  pull_request_target:
+  pull_request:
     types:
       - opened
       - edited
       - reopened
 
 permissions:
+  issues: write
   pull-requests: write
 
 jobs:
   label:
     name: Label from title
+    if: github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -24,12 +28,25 @@ jobs:
           GH_REPO: ${{ github.repository }}
           NUMBER: ${{ github.event.pull_request.number }}
           TITLE: ${{ github.event.pull_request.title }}
+          PREVIOUS_TITLE: ${{ github.event.changes.title.from }}
         run: |
-          case "${TITLE}" in
-            "chore(release)"*) label=release ;;
-            feat*) label=feature ;;
-            fix*) label=fix ;;
-            perf*) label=performance ;;
-            *) exit 0 ;;
-          esac
-          gh api "repos/${GH_REPO}/issues/${NUMBER}/labels" -f "labels[]=${label}" --silent
+          label_for() {
+            case "$1" in
+              "chore(release)"*) echo release ;;
+              feat:* | feat!:* | "feat("*) echo feature ;;
+              fix:* | fix!:* | "fix("*) echo fix ;;
+              perf:* | perf!:* | "perf("*) echo performance ;;
+            esac
+          }
+          label="$(label_for "${TITLE}")"
+          previous="$(label_for "${PREVIOUS_TITLE}")"
+
+          # A retitled pull request must not stay in its old release notes category.
+          if [ -n "${previous}" ] && [ "${previous}" != "${label}" ]; then
+            gh api -X DELETE "repos/${GH_REPO}/issues/${NUMBER}/labels/${previous}" --silent ||
+              echo "::warning::Could not remove the ${previous} label. Remove it by hand if it is still set."
+          fi
+
+          if [ -n "${label}" ]; then
+            gh api "repos/${GH_REPO}/issues/${NUMBER}/labels" -f "labels[]=${label}" --silent
+          fi
