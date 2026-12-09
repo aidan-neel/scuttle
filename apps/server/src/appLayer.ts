@@ -37,6 +37,7 @@ import * as ProviderAuthService from "./providers/ProviderAuthService.ts";
 import * as ProviderService from "./services/ProviderService.ts";
 import * as PrWatchService from "./services/PrWatchService.ts";
 import * as ScheduledTaskService from "./services/ScheduledTaskService.ts";
+import * as RepoContextScanService from "./services/contextScan/RepoContextScanService.ts";
 import * as SkillService from "./services/SkillService.ts";
 import * as ThreadService from "./services/ThreadService.ts";
 import * as ThreadTriage from "./services/threadTriage.ts";
@@ -301,6 +302,7 @@ export const makeAppLayer = (
     localImageLayer,
     attachmentSweepLayer,
     skillLayer,
+    RepoContextScanService.layer,
     usageLayer,
     usageLimitLayer,
     modelTierLayer,

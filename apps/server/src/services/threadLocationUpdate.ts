@@ -10,6 +10,7 @@ import type {
 import type { ThreadId } from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
 import { checkpointWorkSettled } from "./checkpointQueue.ts";
+import { warmRepoContext } from "./contextScan/RepoContextScanService.ts";
 import * as Semaphore from "effect/Semaphore";
 import { readAgentByPrimaryThreadId } from "./agent/agentStore.ts";
 import type * as EventBus from "./EventBus.ts";
@@ -321,10 +322,15 @@ export const prepareThreadForTurn = (
     Effect.flatMap(requireWorktreeOnDisk),
     Effect.flatMap((prepared) =>
       readAgentByPrimaryThreadId(deps.db, prepared.id) === null
-        ? Effect.succeed(prepared)
-        : refreshLocalThreadBranch(deps, prepared.id).pipe(
-            Effect.mapError((err) => err.message),
-            Effect.map(() => readThreadById(deps.db, prepared.id) ?? prepared),
-          ),
+        ? warmRepoContext(prepared).pipe(Effect.as(prepared))
+        : Effect.all(
+            [
+              refreshLocalThreadBranch(deps, prepared.id).pipe(
+                Effect.mapError((err) => err.message),
+              ),
+              warmRepoContext(prepared),
+            ],
+            { concurrency: "unbounded" },
+          ).pipe(Effect.map(() => readThreadById(deps.db, prepared.id) ?? prepared)),
     ),
   );

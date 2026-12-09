@@ -43,6 +43,7 @@ import {
   turnStartError,
 } from "./threadQueueDispatch.ts";
 import type { SessionRollovers } from "./sessionRollover.ts";
+import { peekRepoContext, warmRepoContext } from "./contextScan/RepoContextScanService.ts";
 import { activeSkillsRoot } from "./skillSettings.ts";
 import { prepareThreadForTurn } from "./threadLocationUpdate.ts";
 import { insertThreadWithProject } from "./threadInsert.ts";
@@ -53,6 +54,7 @@ import {
   deriveThreadInputTitle,
   formatPromptWithAttachments,
   insertTurnRow,
+  nextTurnSeq,
   readSessionModelSelection,
   readThreadById,
 } from "./threadStore.ts";
@@ -127,12 +129,7 @@ const stageThreadTurn = (input: {
   } = input;
   const skillsRoot = activeSkillsRoot(db, input.skillsRoot);
 
-  const seq =
-    db
-      .query<{ next_seq: number }, [string]>(
-        "SELECT COALESCE(MAX(seq), 0) + 1 AS next_seq FROM turns WHERE thread_id = ?",
-      )
-      .get(thread.id)?.next_seq ?? 1;
+  const seq = nextTurnSeq(db, thread.id);
   const attachments = resolveTurnAttachments(db, input.attachments ?? []);
   const turn: ThreadTurn = {
     id: TurnId.make(crypto.randomUUID()),
@@ -160,6 +157,7 @@ const stageThreadTurn = (input: {
     skillsRoot,
     providerKind: providerConfig.kind,
     userMessage: origin === "user" ? prompt : undefined,
+    repoContextScan: peekRepoContext(thread),
   });
   const fullPrompt = formatPromptWithAttachments(wrapped.prompt, attachments.textOnly);
   const freshSessionPrompt = wrapped.freshSessionPrompt
@@ -441,6 +439,7 @@ export const createThreadAndStartTurn = (deps: {
       initialStatus: { kind: "running", startedAt: new Date().toISOString(), phase: "thinking" },
     },
   }).pipe(
+    Effect.tap(warmRepoContext),
     Effect.flatMap((thread) =>
       startingTurn(() =>
         startPreparedTurn({

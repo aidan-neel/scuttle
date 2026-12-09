@@ -11,46 +11,14 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as ServerConfig from "../config.ts";
 import * as Sqlite from "../persistence/Sqlite.ts";
+import { parseSkillFrontmatter } from "./contextScan/frontmatter.ts";
 import * as EventBus from "./EventBus.ts";
 import { readSkillSettings, writeSkillSettings } from "./skillSettings.ts";
 
 const SKILL_COMMAND_PREFIX = "/scuttle:";
 
-const INVOCATION_RE = /^(?:\/(?:(?:scuttle|skuttle):)?|\$)([a-z0-9][a-z0-9-]*)(?:\s+([\s\S]*))?$/i;
-
-const unquoteYaml = (value: string): string => {
-  const trimmed = value.trim();
-  if (trimmed.length >= 2 && trimmed.startsWith('"') && trimmed.endsWith('"')) {
-    return trimmed.slice(1, -1).replace(/\\"/g, '"').replace(/\\\\/g, "\\");
-  }
-  if (trimmed.length >= 2 && trimmed.startsWith("'") && trimmed.endsWith("'")) {
-    return trimmed.slice(1, -1).replace(/''/g, "'");
-  }
-  return trimmed;
-};
-
-const parseSkillFrontmatter = (
-  markdown: string,
-  fallbackId: string,
-): { readonly name: string; readonly description: string; readonly hidden: boolean } => {
-  const match = /^---\r?\n([\s\S]*?)\r?\n---/.exec(markdown);
-  if (!match) {
-    return { name: fallbackId, description: "", hidden: false };
-  }
-  const fields: Record<string, string> = {};
-  for (const line of match[1]!.split(/\r?\n/)) {
-    const idx = line.indexOf(":");
-    if (idx <= 0) continue;
-    const key = line.slice(0, idx).trim();
-    const val = unquoteYaml(line.slice(idx + 1));
-    if (key.length > 0) fields[key] = val;
-  }
-  return {
-    name: fields.name && fields.name.length > 0 ? fields.name : fallbackId,
-    description: fields.description ?? "",
-    hidden: fields["disable-model-invocation"]?.toLowerCase() === "true",
-  };
-};
+const INVOCATION_RE =
+  /^(?:\/(?:(scuttle|skuttle|repo):)?|\$)([a-z0-9][a-z0-9-]*)(?:\s+([\s\S]*))?$/i;
 
 const HEADER_READ_BYTES = 4096;
 
@@ -123,18 +91,29 @@ interface ParsedSkillInvocation {
   readonly remainder: string;
 }
 
+const skillSourcesFor = (namespace: string | undefined): ReadonlyArray<ScuttleSkill["source"]> => {
+  if (namespace === undefined) return ["vendored", "repo"];
+  return namespace.toLowerCase() === "repo" ? ["repo"] : ["vendored"];
+};
+
+/**
+ * `/scuttle:<id>` resolves vendored skills only and `/repo:<id>` resolves repo skills only.
+ * A bare `/<id>` or `$<id>` prefers the vendored skill, so a checkout cannot shadow a built-in.
+ */
 export const matchSkillInvocation = (
   skills: ReadonlyArray<ScuttleSkill>,
   prompt: string,
 ): ParsedSkillInvocation | null => {
   const match = INVOCATION_RE.exec(prompt.trim());
   if (!match) return null;
-  const id = match[1]!.toLowerCase();
-  const skill = skills.find((s) => s.id.toLowerCase() === id);
+  const id = match[2]!.toLowerCase();
+  const skill = skillSourcesFor(match[1])
+    .map((source) => skills.find((s) => s.source === source && s.id.toLowerCase() === id))
+    .find((found) => found !== undefined);
   if (!skill) return null;
   return {
     skill,
-    remainder: (match[2] ?? "").trim(),
+    remainder: (match[3] ?? "").trim(),
   };
 };
 

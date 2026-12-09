@@ -13,6 +13,7 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { handleAgentApiRequest } from "./agentRoutes.ts";
 import { handleCloudApiRequest } from "./cloud/cloudRoutes.ts";
+import { handleContextScanApiRequest } from "./contextScanRoutes.ts";
 import type { CloudProjectsService } from "./cloud/CloudProjectsService.ts";
 import type { CloudSyncService } from "./cloud/CloudSyncService.ts";
 import { handleGithubIssueApiRequest } from "./githubIssueRoutes.ts";
@@ -52,6 +53,7 @@ import type * as Sqlite from "./persistence/Sqlite.ts";
 import * as CheckoutFileService from "./services/CheckoutFileService.ts";
 import * as HealthService from "./services/HealthService.ts";
 import type * as ModelPerformanceService from "./services/ModelPerformanceService.ts";
+import type * as RepoContextScanService from "./services/contextScan/RepoContextScanService.ts";
 import * as ModelTierService from "./services/ModelTierService.ts";
 import type * as PreviewService from "./services/PreviewService.ts";
 import * as ProjectService from "./services/ProjectService.ts";
@@ -102,6 +104,7 @@ type ApiServices =
   | ProviderAuthService
   | ProviderService.ProviderService
   | PrWatchService.PrWatchService
+  | RepoContextScanService.RepoContextScanService
   | ScheduledTaskService.ScheduledTaskService
   | SecretRequestService.SecretRequestService
   | SkillService.SkillService
@@ -131,6 +134,7 @@ const API_ROUTE_MODULES = [
   handleScheduleApiRequest,
   handleSecretApiRequest,
   handleCheckoutFileApiRequest,
+  handleContextScanApiRequest,
   handleDesignApiRequest,
   handleExternalMcpAndSearchRequest,
   handleUpdateApiRequest,
