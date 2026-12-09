@@ -4,6 +4,7 @@ import { tanstackRouter } from "@tanstack/router-plugin/vite";
 import react from "@vitejs/plugin-react";
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "vite";
+import { devIconsPlugin } from "./vite/devIconsPlugin.ts";
 import { stripLegacyWoffPlugin } from "./vite/stripLegacyWoffPlugin.ts";
 import { webBuildIdPlugin } from "./vite/webBuildIdPlugin.ts";
 
@@ -30,6 +31,7 @@ export default defineConfig({
     tailwindcss(),
     webBuildIdPlugin(),
     stripLegacyWoffPlugin(),
+    devIconsPlugin(),
   ],
   resolve: {
     alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) },

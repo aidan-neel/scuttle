@@ -2,6 +2,7 @@ import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 import { DESKTOP_DIR, log, REPO_ROOT, rmWithRetry, runChecked } from "./compile-desktop-shared.ts";
 import type { DesktopChannelMeta } from "./desktop-compile-args.ts";
+import { tauriIconConfig } from "./desktop-icon-flavors.ts";
 import { buildWebInto, bundleServerEntrypoint } from "./desktop-payload.ts";
 import {
   capture,
@@ -66,19 +67,6 @@ export const parseRustHostTriple = (rustcVersionVerbose: string): string => {
 export const sidecarFileName = (triple: string): string =>
   `${SIDECAR_NAME}-${triple}${triple.includes("-windows-") ? ".exe" : ""}`;
 
-const DEV_ICON_DIR = "icons-dev";
-
-export const DEV_ICON_CONFIG = {
-  icon: [
-    `${DEV_ICON_DIR}/32x32.png`,
-    `${DEV_ICON_DIR}/128x128.png`,
-    `${DEV_ICON_DIR}/128x128@2x.png`,
-    `${DEV_ICON_DIR}/icon.icns`,
-    `${DEV_ICON_DIR}/icon.ico`,
-  ],
-  windows: { nsis: { installerIcon: `${DEV_ICON_DIR}/icon.ico` } },
-};
-
 // The overlay is merged into tauri.conf.json with JSON merge patch, so null deletes a key.
 export const renderBundleConfig = (
   meta: DesktopChannelMeta,
@@ -97,8 +85,14 @@ export const renderBundleConfig = (
       "resources/web/": "web/",
       "resources/astack/": "astack/",
     },
-    ...(meta.env === "dev" ? DEV_ICON_CONFIG : {}),
+    ...(meta.env === "dev" ? tauriIconConfig("dev") : {}),
   },
+});
+
+// The dev servers already run, so Tauri points at Vite instead of starting its own command.
+export const renderDevConfig = (devUrl: string) => ({
+  build: { devUrl, beforeDevCommand: null },
+  bundle: { icon: tauriIconConfig("dev-server").icon },
 });
 
 export const tauriSigningEnv = (
