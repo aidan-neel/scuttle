@@ -45,6 +45,7 @@ describe("SidebarUpdateView", () => {
 
   test.each<ScuttleUpdateView>([
     { kind: "up-to-date" },
+    { kind: "unsupported" },
     { kind: "checking" },
     { kind: "error", message: "offline" },
   ])("render nothing for %o", async (view) => {

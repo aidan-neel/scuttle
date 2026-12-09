@@ -52,7 +52,7 @@ describe("makeAutoScroller", () => {
     expect(moves.every((move) => move >= 0)).toBe(true);
     expect(moves.filter((move) => move > 0).length).toBeGreaterThan(4);
     expect(Math.max(...moves)).toBeLessThan(400 / 2);
-    expect(moves.length * FRAME_MS).toBeLessThanOrEqual(400 / followStepCapPx(1) + 6 * FRAME_MS);
+    expect(moves.length * FRAME_MS).toBeLessThanOrEqual(220);
     expect(box.scrollTop).toBe(1000);
     expect(ends).toHaveLength(1);
   });
@@ -155,15 +155,15 @@ describe("makeAutoScroller", () => {
     steady.clock.frame();
     busy.clock.frame();
 
-    for (let frame = 0; frame < 3; frame += 1) steady.clock.frame();
-    busy.clock.frame(3 * FRAME_MS);
+    for (let frame = 0; frame < 2; frame += 1) steady.clock.frame();
+    busy.clock.frame(2 * FRAME_MS);
 
     expect(busy.box.scrollTop).toBeCloseTo(steady.box.scrollTop, 5);
   });
 
-  test("a 64ms frame mid-follow over a 1,000px gap keeps the follow's speed instead of cutting across", () => {
-    const follow = setupScroller(new FakeBox(1_400, 0));
-    const reach = setupScroller(new FakeBox(1_400, 0));
+  test("a 32ms frame mid-follow over a 3,000px gap keeps the follow's speed instead of cutting across", () => {
+    const follow = setupScroller(new FakeBox(3_400, 0));
+    const reach = setupScroller(new FakeBox(3_400, 0));
     follow.scroller.toBottom(follow.box, true, "follow");
     reach.scroller.toBottom(reach.box, true, "reach");
     follow.clock.frame();
@@ -171,18 +171,37 @@ describe("makeAutoScroller", () => {
     const followFrom = follow.box.scrollTop;
     const reachFrom = reach.box.scrollTop;
 
-    follow.clock.frame(64);
-    reach.clock.frame(64);
+    follow.clock.frame(32);
+    reach.clock.frame(32);
 
     expect(follow.box.scrollTop - followFrom).toBeGreaterThan(0);
-    expect(follow.box.scrollTop - followFrom).toBeCloseTo(followStepCapPx(64), 5);
-    expect(followStepCapPx(64)).toBeCloseTo(138.24, 5);
-    expect(reach.box.scrollTop - reachFrom).toBeGreaterThan(followStepCapPx(64));
+    expect(follow.box.scrollTop - followFrom).toBeCloseTo(followStepCapPx(32), 5);
+    expect(followStepCapPx(32)).toBeCloseTo(448, 5);
+    expect(reach.box.scrollTop - reachFrom).toBeGreaterThan(followStepCapPx(32));
     expect(steps(follow.play()).every((move) => move >= 0)).toBe(true);
     expect(follow.box.scrollTop).toBe(follow.box.bottom);
   });
 
-  test("a stalled frame counts as at most 64ms, so it never lands the whole trip in one jump", () => {
+  test("ignores sub-pixel zoom rounding noise while preserving real anchor moves", () => {
+    const { box, scroller, clock } = setupScroller(new FakeBox(1_400, 0));
+    scroller.toBottom(box, true);
+    clock.frame();
+    const first = box.scrollTop;
+    box.anchorBy(0.35);
+    clock.frame();
+    const secondStep = box.scrollTop - first;
+
+    const clean = setupScroller(new FakeBox(1_400, 0));
+    clean.scroller.toBottom(clean.box, true);
+    clean.clock.frame();
+    const cleanFirst = clean.box.scrollTop;
+    clean.clock.frame();
+    const cleanSecondStep = clean.box.scrollTop - cleanFirst;
+
+    expect(secondStep).toBeCloseTo(cleanSecondStep, 5);
+  });
+
+  test("a stalled frame counts as at most 34ms, so it never lands the whole trip in one jump", () => {
     const stalled = setupScroller(new FakeBox(20_000, 0));
     const capped = setupScroller(new FakeBox(20_000, 0));
     for (const run of [stalled, capped]) {
@@ -191,7 +210,7 @@ describe("makeAutoScroller", () => {
     }
 
     stalled.clock.frame(500);
-    capped.clock.frame(64);
+    capped.clock.frame(34);
 
     expect(stalled.box.scrollTop).toBeCloseTo(capped.box.scrollTop, 5);
     expect(stalled.box.scrollTop).toBeLessThan(stalled.box.bottom);

@@ -153,6 +153,8 @@ export function ScuttleUpdateControl({
           Retry
         </Button>
       );
+    case "unsupported":
+      return <UpdateStatusBadge tone="muted" label="Local build" />;
     case "up-to-date":
       return (
         <>
