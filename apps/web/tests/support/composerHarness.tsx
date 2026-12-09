@@ -136,6 +136,7 @@ export function setupComposerHarness() {
   async function mountComposer(
     draftKey: string,
     options: {
+      readonly adoptDraftKey?: string;
       readonly onInteractionModeChange?: (mode: "default" | "plan") => void;
       readonly onSubmit?: () => Promise<{ readonly kind: "failed" } | void>;
     } = {},
@@ -152,6 +153,9 @@ export function setupComposerHarness() {
             <surface.ComposerSurface
               ref={composerRef}
               draftKey={key}
+              {...(options.adoptDraftKey === undefined
+                ? {}
+                : { adoptDraftKey: options.adoptDraftKey })}
               slash={null}
               onInteractionModeChange={options.onInteractionModeChange}
               onSubmit={(payload) => {

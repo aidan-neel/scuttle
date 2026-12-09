@@ -103,4 +103,54 @@ describe("runOneShotTurn", () => {
     expect(skipped.kind).toBe("failed");
     expect(started).toBe(false);
   });
+
+  it("stops a runaway reply at the output cap without waiting for the adapter", async () => {
+    let aborted = false;
+    const outcome = await runOneShotTurn({
+      adapter: adapter(
+        (input) =>
+          new Promise(() => {
+            input.signal.addEventListener("abort", () => {
+              aborted = true;
+            });
+            input.emit({ kind: "assistant.delta", text: "x".repeat(50) });
+          }),
+      ),
+      turn,
+      timeoutMs: 5_000,
+      maxOutputBytes: 10,
+    });
+    expect(outcome).toEqual({ kind: "failed", reason: "reply longer than 10 bytes" });
+    expect(aborted).toBe(true);
+  });
+
+  it("counts UTF-8 bytes, not characters, when it caps a streamed reply", async () => {
+    const outcome = await runOneShotTurn({
+      adapter: adapter(async (input) => {
+        input.emit({ kind: "assistant.delta", text: "é".repeat(6) });
+        return { finalText: "unused" };
+      }),
+      turn,
+      timeoutMs: 5_000,
+      maxOutputBytes: 10,
+    });
+
+    expect(outcome).toEqual({ kind: "failed", reason: "reply longer than 10 bytes" });
+  });
+
+  it("caps a final-only reply by UTF-8 bytes and keeps one that fits", async () => {
+    const finalOnly = (finalText: string) =>
+      runOneShotTurn({
+        adapter: adapter(async () => ({ finalText })),
+        turn,
+        timeoutMs: 5_000,
+        maxOutputBytes: 10,
+      });
+
+    expect(await finalOnly("é".repeat(6))).toEqual({
+      kind: "failed",
+      reason: "reply longer than 10 bytes",
+    });
+    expect(await finalOnly("é".repeat(5))).toEqual({ kind: "replied", text: "é".repeat(5) });
+  });
 });

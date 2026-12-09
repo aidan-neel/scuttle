@@ -2,15 +2,18 @@ import { Menu } from "@base-ui/react/menu";
 import {
   ArrowLeftRight as ArrowLeftRightIcon,
   Dots as DotsIcon,
+  Rocket as RocketIcon,
   Users as UsersIcon,
 } from "@mynaui/icons-react";
 import type { Thread } from "@scuttle/contracts";
 import { useState } from "react";
 import { DevServersPopover } from "@/components/devServers/DevServersPopover.tsx";
 import { useThreadWorkers } from "@/components/agents/agentWorkers.ts";
+import { useCanPromoteThread } from "@/components/agents/useCanPromoteThread.ts";
 import { EnvironmentBadge } from "@/components/environment/EnvironmentBadge.tsx";
 import {
   LazyMoveEnvironmentDialog,
+  LazyPromoteThreadDialog,
   LazyThreadWorkersModal,
 } from "@/components/shell/lazyDialogs.ts";
 import { buttonClass } from "@/components/ui/Button.tsx";
@@ -23,6 +26,8 @@ export function ThreadHeaderMenu({ thread }: { readonly thread: Thread }) {
   const workerCount = useThreadWorkers(thread.id).length;
   const [workersOpen, setWorkersOpen] = useState(false);
   const [moveOpen, setMoveOpen] = useState(false);
+  const [promoteOpen, setPromoteOpen] = useState(false);
+  const canPromote = useCanPromoteThread(thread);
   const busy = thread.status.kind === "running" || thread.status.kind === "needs-input";
 
   return (
@@ -55,10 +60,24 @@ export function ThreadHeaderMenu({ thread }: { readonly thread: Thread }) {
             <span className="flex-1">Move to environment…</span>
             {busy && <span className="pl-4 text-fg-muted">Running</span>}
           </Menu.Item>
+          {canPromote && (
+            <Menu.Item
+              disabled={busy}
+              onClick={() => setPromoteOpen(true)}
+              className={MENU_ITEM_CLASS}
+            >
+              <Icon icon={RocketIcon} className="text-fg-muted" />
+              <span className="flex-1">Promote to Bot…</span>
+              {busy && <span className="pl-4 text-fg-muted">Running</span>}
+            </Menu.Item>
+          )}
         </MenuPopup>
       </Menu.Root>
       <LazyMount when={workersOpen} onDismiss={() => setWorkersOpen(false)}>
         <LazyThreadWorkersModal thread={thread} open={workersOpen} onOpenChange={setWorkersOpen} />
+      </LazyMount>
+      <LazyMount when={promoteOpen} onDismiss={() => setPromoteOpen(false)}>
+        <LazyPromoteThreadDialog thread={thread} open={promoteOpen} onOpenChange={setPromoteOpen} />
       </LazyMount>
       <LazyMount when={moveOpen} onDismiss={() => setMoveOpen(false)}>
         <LazyMoveEnvironmentDialog

@@ -26,3 +26,23 @@ export const selectSidebarThreads = (
         : open.filter((thread) => thread.projectId === filterProjectId),
   };
 };
+
+interface DelegatedChild {
+  readonly childThreadId: string;
+}
+
+export function collectDelegatedThreadIds(
+  links: ReadonlyArray<DelegatedChild>,
+  agentWork: Readonly<Record<string, { readonly delegations: ReadonlyArray<DelegatedChild> }>>,
+  threadDelegations: Readonly<Record<string, ReadonlyArray<DelegatedChild>>>,
+): ReadonlySet<string> {
+  const ids = new Set<string>();
+  for (const link of links) ids.add(link.childThreadId);
+  for (const work of Object.values(agentWork)) {
+    for (const delegation of work.delegations) ids.add(delegation.childThreadId);
+  }
+  for (const list of Object.values(threadDelegations)) {
+    for (const delegation of list) ids.add(delegation.childThreadId);
+  }
+  return ids;
+}

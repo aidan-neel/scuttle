@@ -1,6 +1,6 @@
 /// <reference types="bun" />
 import { describe, expect, test } from "bun:test";
-import { collectDelegatedThreadIds } from "../../../src/components/shell/ThreadList.tsx";
+import { collectDelegatedThreadIds } from "../../../src/lib/sidebarThreads.ts";
 
 describe("collectDelegatedThreadIds", () => {
   test("merges child thread ids from links, agent work, and thread delegations", () => {

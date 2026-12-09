@@ -391,3 +391,20 @@ export const MoveAgentEnvironmentResult = Schema.Struct({
   handoff: EnvironmentHandoff,
 });
 export type MoveAgentEnvironmentResult = typeof MoveAgentEnvironmentResult.Type;
+
+export const PromoteThreadToAgentInput = Schema.Struct({
+  name: Schema.optionalKey(Schema.Trim.check(Schema.isNonEmpty(), Schema.isMaxLength(120))),
+  purpose: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(400))),
+  seedFromHistory: Schema.optionalKey(Schema.Boolean),
+});
+export type PromoteThreadToAgentInput = typeof PromoteThreadToAgentInput.Type;
+
+export const PromoteThreadSeedSource = Schema.Literals(["model", "fallback", "none"]);
+export type PromoteThreadSeedSource = typeof PromoteThreadSeedSource.Type;
+
+export const PromoteThreadToAgentResult = Schema.Struct({
+  agent: Agent,
+  seededMemories: Schema.Array(AgentMemory),
+  seedSource: PromoteThreadSeedSource,
+});
+export type PromoteThreadToAgentResult = typeof PromoteThreadToAgentResult.Type;

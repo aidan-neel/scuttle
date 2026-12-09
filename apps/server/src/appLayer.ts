@@ -54,7 +54,11 @@ export const makeAppLayer = (
   forgeOptions: GitForgeService.GitForgeOptions = GitForgeService.readGitForgeOptions(process.env),
   agentOptions?: Pick<
     AgentService.AgentServiceOptions,
-    "askParentTimeoutMs" | "enableCheckInScheduler" | "wakeupDebounceMs" | "completionProbe"
+    | "askParentTimeoutMs"
+    | "enableCheckInScheduler"
+    | "wakeupDebounceMs"
+    | "completionProbe"
+    | "promotionModel"
   >,
   mcpRegistry?: McpSessionRegistry,
   platformOptions?: {

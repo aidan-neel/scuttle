@@ -254,6 +254,26 @@ export const deleteComposerDraft = (
   saveComposerDraft(key, EMPTY_DRAFT, storage);
 };
 
+export const adoptComposerDraft = (
+  key: string,
+  fromKey: string,
+  storage: DraftStorage | null = browserStorage(),
+): SavedDraft | null => {
+  if (storage === null) return null;
+  const own = readComposerDraft(key, storage);
+  if (own !== null) return own;
+  const inherited = readComposerDraft(fromKey, storage);
+  if (inherited === null) return null;
+  const entries = readEntries(storage);
+  const renamed = entries.map((entry) => (entry.key === fromKey ? { ...entry, key } : entry));
+  const session = sessionDraftsOf(storage);
+  const { saved, entry } = persistEntries(storage, key, renamed);
+  session.delete(fromKey);
+  if (saved) session.set(key, { draft: inherited, stored: storedForm(entry) });
+
+  return inherited;
+};
+
 type QuitSignal = (listener: () => void) => () => void;
 
 export const createDraftAutosave = ({

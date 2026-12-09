@@ -146,6 +146,6 @@ describe("GitHub issue migration on a populated database", () => {
         "SELECT name FROM sqlite_master WHERE name LIKE 'github_issue_%' AND type = 'table'",
       ).length,
     ).toBe(2);
-    expect(syncRows(h, "PRAGMA user_version")[0]).toEqual({ user_version: 5 });
+    expect(syncRows(h, "PRAGMA user_version")[0]).toEqual({ user_version: 6 });
   });
 });
