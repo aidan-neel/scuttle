@@ -262,18 +262,19 @@ export function WorkspaceTabBar({
     return thread === undefined ? null : threadIcon(thread, active);
   };
 
-  const overflowItems: ReadonlyArray<OverflowTabItem> = drawnTabs.map((tab) => {
-    const key = tabKey(tab);
-    const active = key === activeKey;
+  const buildOverflowItems = (): ReadonlyArray<OverflowTabItem> =>
+    drawnTabs.map((tab) => {
+      const key = tabKey(tab);
+      const active = key === activeKey;
 
-    return {
-      tab,
-      key,
-      label: tabLabel(tab, agentMap, threadMap),
-      icon: tabIcon(tab, active),
-      active,
-    };
-  });
+      return {
+        tab,
+        key,
+        label: tabLabel(tab, agentMap, threadMap),
+        icon: tabIcon(tab, active),
+        active,
+      };
+    });
 
   return (
     <>
@@ -285,7 +286,7 @@ export function WorkspaceTabBar({
         overflow={
           <WorkspaceTabOverflow
             list={tabList}
-            items={overflowItems}
+            items={buildOverflowItems}
             onSelect={(tab) => void navigate({ to: tabPath(tab) })}
           />
         }

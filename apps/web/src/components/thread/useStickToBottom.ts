@@ -1,6 +1,7 @@
 import type { ThreadTurn } from "@scuttle/contracts";
 import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { prefersSmooth } from "@/lib/motion.ts";
+import { createBlockResizeFilter } from "@/lib/resizeFilter.ts";
 import {
   AT_BOTTOM_PX,
   CLAMP_BAND_PX,
@@ -323,7 +324,11 @@ export function useStickToBottom(
       }
       if (!reaching) followToBottom(el);
     };
-    const onResize = () => settle(false);
+    const hasBlockResize = createBlockResizeFilter();
+    const onResize = (entries: ReadonlyArray<ResizeObserverEntry>) => {
+      if (!hasBlockResize(entries)) return;
+      settle(false);
+    };
     settleRef.current = settle;
 
     const observer = new ResizeObserver(onResize);

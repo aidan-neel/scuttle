@@ -8,10 +8,18 @@ import type { WorkspaceState } from "@/lib/workspaceReducer.ts";
 const EMPTY: ReadonlyArray<CrewApproval> = [];
 
 let pending: Promise<ScuttleCrewApi> | null = null;
+let cacheKey = "";
+const approvalsCache = new Map<string, ReadonlyArray<CrewApproval>>();
 
 const getCrewApi = (): Promise<ScuttleCrewApi> => {
   pending ??= resolveDesktopServerUrl().then(createScuttleCrewApi);
   return pending;
+};
+
+const syncApprovalsCache = (epochKey: string) => {
+  if (cacheKey === epochKey) return;
+  cacheKey = epochKey;
+  approvalsCache.clear();
 };
 
 const signatures = new WeakMap<WorkspaceState["threads"], string>();
@@ -31,38 +39,65 @@ const waitingSignature = ({ threads }: WorkspaceState): string => {
 };
 
 export function useCrewApprovals(threadId: string) {
+  const loading = useWorkspaceSelector((s) => s.loading);
   const waiting = useWorkspaceSelector(waitingSignature);
   const syncEpoch = useWorkspaceSelector((s) => s.syncEpoch);
+  const epochKey = `${syncEpoch}:${waiting}`;
+  syncApprovalsCache(epochKey);
+  const cached = approvalsCache.get(threadId);
   const [loaded, setLoaded] = useState<{
     readonly threadId: string;
+    readonly epochKey: string;
     readonly approvals: ReadonlyArray<CrewApproval>;
-  } | null>(null);
+  } | null>(() => (cached === undefined ? null : { threadId, epochKey, approvals: cached }));
 
   useEffect(() => {
+    if (!loading && waiting === "") {
+      approvalsCache.set(threadId, EMPTY);
+      setLoaded((current) =>
+        current?.threadId === threadId &&
+        current.epochKey === epochKey &&
+        current.approvals === EMPTY
+          ? current
+          : { threadId, epochKey, approvals: EMPTY },
+      );
+      return;
+    }
+
+    const hit = approvalsCache.get(threadId);
+    if (hit !== undefined) {
+      setLoaded((current) =>
+        current?.threadId === threadId && current.epochKey === epochKey && current.approvals === hit
+          ? current
+          : { threadId, epochKey, approvals: hit },
+      );
+      return;
+    }
+
     let active = true;
     void getCrewApi()
       .then((api) => api.listCrewApprovals(threadId))
       .then(
         (approvals) => {
-          if (active) setLoaded({ threadId, approvals });
+          if (cacheKey === epochKey) approvalsCache.set(threadId, approvals);
+          if (active) setLoaded({ threadId, epochKey, approvals });
         },
         () => undefined,
       );
     return () => {
       active = false;
     };
-  }, [threadId, waiting, syncEpoch]);
+  }, [threadId, loading, waiting, syncEpoch, epochKey]);
 
-  const approvals = loaded?.threadId === threadId ? loaded.approvals : EMPTY;
-  const resolve = (approvalId: string) =>
-    setLoaded((current) =>
-      current === null
-        ? current
-        : {
-            ...current,
-            approvals: current.approvals.filter((item) => item.approval.id !== approvalId),
-          },
-    );
+  const approvals =
+    loaded?.threadId === threadId && loaded.epochKey === epochKey
+      ? loaded.approvals
+      : (cached ?? EMPTY);
+  const resolve = (approvalId: string) => {
+    const next = approvals.filter((item) => item.approval.id !== approvalId);
+    if (cacheKey === epochKey) approvalsCache.set(threadId, next);
+    setLoaded({ threadId, epochKey, approvals: next });
+  };
 
   return { approvals, resolve };
 }

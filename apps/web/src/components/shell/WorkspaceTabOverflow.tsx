@@ -5,6 +5,7 @@ import { buttonClass } from "@/components/ui/Button.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { MENU_ITEM_CLASS, MenuPopup } from "@/components/ui/Menu.tsx";
 import type { WorkspaceTab } from "@/lib/workspaceTabs.ts";
+import { isLiveElapsedMutation } from "./useTabListScroll.ts";
 
 export interface OverflowTabItem {
   readonly tab: WorkspaceTab;
@@ -19,13 +20,24 @@ export function useTabListOverflowing(list: HTMLElement | null): boolean {
 
   useEffect(() => {
     if (list === null) return;
-    const measure = () => setOverflowing(list.scrollWidth > list.clientWidth + 1);
+    let frame = 0;
+    const measure = () => {
+      frame = 0;
+      setOverflowing(list.scrollWidth > list.clientWidth + 1);
+    };
+    const schedule = () => {
+      if (frame === 0) frame = requestAnimationFrame(measure);
+    };
     measure();
-    const resize = new ResizeObserver(measure);
+    const resize = new ResizeObserver(schedule);
     resize.observe(list);
-    const mutation = new MutationObserver(measure);
+    const mutation = new MutationObserver((records) => {
+      if (records.every(isLiveElapsedMutation)) return;
+      schedule();
+    });
     mutation.observe(list, { childList: true, subtree: true, characterData: true });
     return () => {
+      cancelAnimationFrame(frame);
       resize.disconnect();
       mutation.disconnect();
     };
@@ -40,14 +52,16 @@ export function WorkspaceTabOverflow({
   onSelect,
 }: {
   readonly list: HTMLElement | null;
-  readonly items: ReadonlyArray<OverflowTabItem>;
+  readonly items: ReadonlyArray<OverflowTabItem> | (() => ReadonlyArray<OverflowTabItem>);
   readonly onSelect: (tab: WorkspaceTab) => void;
 }) {
   const overflowing = useTabListOverflowing(list);
+  const [open, setOpen] = useState(false);
   if (!overflowing) return null;
+  const resolvedItems = open ? (typeof items === "function" ? items() : items) : [];
 
   return (
-    <Menu.Root>
+    <Menu.Root open={open} onOpenChange={setOpen}>
       <Menu.Trigger
         aria-label="Show all open tabs"
         className={buttonClass(
@@ -59,7 +73,7 @@ export function WorkspaceTabOverflow({
         <Icon icon={ChevronDownIcon} />
       </Menu.Trigger>
       <MenuPopup label="Open tabs" align="end">
-        {items.map((item) => (
+        {resolvedItems.map((item) => (
           <Menu.Item
             key={item.key}
             className={MENU_ITEM_CLASS}
