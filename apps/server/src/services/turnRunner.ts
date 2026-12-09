@@ -26,6 +26,7 @@ import type { LiveTracker } from "./live/liveTracker.ts";
 import { LiveTurnBuffer } from "./liveTurnBuffer.ts";
 import { logRuntimeEvent } from "./runtimeLog.ts";
 import { capturePostTurnCheckpoint, capturePreTurnSnapshot } from "./threadCheckpointStore.ts";
+import { type PreTurnBudget, withContextBreakdown } from "./contextBudgetTelemetry.ts";
 import { readThreadById } from "./threadStore.ts";
 import {
   estimateTurnCost,
@@ -84,6 +85,7 @@ export interface TurnLaunchOptions extends Pick<
   | "externalMcpServers"
 > {
   readonly pendingEffects?: PendingContextEffects | undefined;
+  readonly contextBudget?: PreTurnBudget | undefined;
   readonly waitBeforeStart?: Promise<void> | undefined;
 }
 
@@ -133,6 +135,7 @@ export const launchTurnExecution = (
     turn,
     turnEpoch,
     run: activeRun,
+    contextBudget: launchOptions?.contextBudget,
     isClosed: () => activeRun.settling === true || isClosed(),
   });
 
@@ -190,6 +193,11 @@ export const launchTurnExecution = (
     if (isClosed()) return;
 
     const { assistantText, thinkingText, turnTotals, firstTokenMs } = recorder.output();
+    const budgetedUsage = withContextBreakdown(
+      outcome.usage,
+      launchOptions?.contextBudget,
+      assistantText.length + thinkingText.length,
+    );
     const reportedUsage = result?.turnTotals ?? turnTotals ?? outcome.usage;
     const interrupted = outcome.status === "interrupted";
     const billedUsage = interrupted
@@ -209,7 +217,8 @@ export const launchTurnExecution = (
         (outcome.status === "completed" ? undefined : estimateTurnCost(model, billedUsage));
       const settledTurn = persistSettledTurn(db, turnEpoch, turn, {
         ...outcome,
-        finalizedUsage: interrupted ? billedUsage : outcome.usage,
+        usage: budgetedUsage,
+        finalizedUsage: interrupted ? billedUsage : budgetedUsage,
         costUsd,
         finalMessage,
         thinkingText,

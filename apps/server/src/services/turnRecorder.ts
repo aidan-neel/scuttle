@@ -12,6 +12,7 @@ import { ActivityId, ApprovalId, type ThreadId } from "@scuttle/shared/ids";
 import { paragraphSeparator } from "../providers/assistantTextJoin.ts";
 import type { HarnessEvent } from "../providers/types.ts";
 import type * as EventBus from "./EventBus.ts";
+import { type PreTurnBudget, withContextBreakdown } from "./contextBudgetTelemetry.ts";
 import type { LiveTracker } from "./live/liveTracker.ts";
 import type { LiveTurnBuffer } from "./liveTurnBuffer.ts";
 import { readThreadById, readTurnById } from "./threadStore.ts";
@@ -41,6 +42,7 @@ export const makeTurnRecorder = (input: {
   readonly turn: ThreadTurn;
   readonly turnEpoch: number;
   readonly run: ActiveRun;
+  readonly contextBudget?: PreTurnBudget | undefined;
   readonly isClosed: () => boolean;
 }) => {
   const {
@@ -54,6 +56,7 @@ export const makeTurnRecorder = (input: {
     turn,
     turnEpoch,
     run,
+    contextBudget,
     isClosed,
   } = input;
   const startedMs = Date.parse(turn.startedAt);
@@ -305,7 +308,11 @@ export const makeTurnRecorder = (input: {
   };
 
   const recordUsage = (event: HarnessEventOf<"usage">) => {
-    latestUsage = carryContextWindow(event.usage, thread.lastUsage);
+    latestUsage = withContextBreakdown(
+      carryContextWindow(event.usage, thread.lastUsage),
+      contextBudget,
+      assistantText.length + thinkingText.length,
+    );
     if (event.turnTotals) turnTotals = event.turnTotals;
     unsavedUsage = {
       encoded: JSON.stringify(latestUsage),

@@ -273,8 +273,11 @@ describe("provider usage parsing and turnRunner persistence", () => {
           );
 
           const detail = yield* threads.getDetail(created.thread.id);
-          expect(detail.thread.lastUsage).toEqual(expectedUsage);
-          expect(detail.turns[0]?.usage).toEqual(expectedUsage);
+          expect(detail.thread.lastUsage).toMatchObject(expectedUsage);
+          expect(detail.turns[0]?.usage).toMatchObject(expectedUsage);
+          expect(detail.turns[0]?.usage?.contextBreakdown).toEqual(
+            detail.thread.lastUsage?.contextBreakdown,
+          );
           unsub();
         }),
       );

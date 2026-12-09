@@ -85,6 +85,29 @@ export const ThreadStatus = Schema.Union([
 ]);
 export type ThreadStatus = typeof ThreadStatus.Type;
 
+export const CONTEXT_BREAKDOWN_KEYS = [
+  "system",
+  "tools",
+  "rules",
+  "skills",
+  "mcp",
+  "environment",
+  "conversation",
+] as const;
+export type ContextBreakdownKey = (typeof CONTEXT_BREAKDOWN_KEYS)[number];
+
+/** Where a session's context tokens went. The buckets sum to the turn's context occupancy. */
+export const ContextBreakdown = Schema.Struct({
+  system: Schema.Number,
+  tools: Schema.Number,
+  rules: Schema.Number,
+  skills: Schema.Number,
+  mcp: Schema.Number,
+  environment: Schema.Number,
+  conversation: Schema.Number,
+});
+export type ContextBreakdown = typeof ContextBreakdown.Type;
+
 export const TurnUsage = Schema.Struct({
   inputTokens: Schema.Number,
   outputTokens: Schema.Number,
@@ -93,6 +116,7 @@ export const TurnUsage = Schema.Struct({
   contextWindowTokens: Schema.optionalKey(Schema.Number),
   /** Context the turn's first request held, before any tool output joined it. */
   startContextTokens: Schema.optionalKey(Schema.Number),
+  contextBreakdown: Schema.optionalKey(ContextBreakdown),
 });
 export type TurnUsage = typeof TurnUsage.Type;
 

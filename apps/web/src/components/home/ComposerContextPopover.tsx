@@ -3,22 +3,12 @@ import { Check as CheckIcon } from "@mynaui/icons-react";
 import { useEffect, useRef, useState } from "react";
 import { LazyCompactAtDialog } from "@/components/shell/lazyDialogs.ts";
 import { Icon } from "@/components/ui/Icon.tsx";
+import { ContextSegments } from "./ContextSegments.tsx";
 import { LazyMount } from "@/components/ui/LazyMount.tsx";
 import { useCompactAtOverride, writeCompactAtOverride } from "@/components/settings/preferences.ts";
 import { useComposerReturnFocus } from "@/lib/composerFocus.ts";
 import { cn } from "@/lib/utils";
-import {
-  clampCompactAt,
-  type ComposerContextUsage,
-  type ContextSegmentKey,
-  formatTokens,
-} from "./contextUsage.ts";
-
-const SEGMENT_COLOR: Record<ContextSegmentKey, string> = {
-  system: "bg-fg-muted",
-  tools: "bg-claude",
-  conversation: "bg-primary",
-};
+import { clampCompactAt, type ComposerContextUsage, formatTokens } from "./contextUsage.ts";
 
 const RING_RADIUS = 8;
 const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
@@ -139,30 +129,7 @@ export function ComposerContextPopover({
                 <span className="text-body font-medium text-fg">Context</span>
                 <span className="text-label tabular-nums text-fg-muted">{summary}</span>
               </div>
-              <div className="mt-2.5 flex h-1.5 overflow-hidden rounded-full bg-fg/8">
-                {usage.segments.map((segment) => (
-                  <span
-                    key={segment.key}
-                    className={SEGMENT_COLOR[segment.key]}
-                    style={{ width: `${percentOf(segment.tokens, compactAtTokens)}%` }}
-                  />
-                ))}
-              </div>
-              <ul className="mt-2.5 space-y-1">
-                {usage.segments.map((segment) => (
-                  <li key={segment.key} className="flex h-6 items-center gap-2 text-label">
-                    <span
-                      className={cn("size-2 shrink-0 rounded-full", SEGMENT_COLOR[segment.key])}
-                    />
-                    <span className="min-w-0 flex-1 truncate text-fg-secondary">
-                      {segment.label}
-                    </span>
-                    <span className="tabular-nums text-fg-muted">
-                      {formatTokens(segment.tokens)}
-                    </span>
-                  </li>
-                ))}
-              </ul>
+              <ContextSegments segments={usage.segments} budgetTokens={compactAtTokens} />
               <div className="mt-2.5 rounded-control shadow-[inset_0_0_0_1px_var(--color-edge)]">
                 <button
                   type="button"

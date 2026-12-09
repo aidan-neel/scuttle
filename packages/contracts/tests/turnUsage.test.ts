@@ -22,4 +22,27 @@ describe("TurnUsage", () => {
       outputTokens: 20,
     });
   });
+
+  test("keeps a per-category context breakdown beside the provider's tokens", () => {
+    const usage = {
+      inputTokens: 2,
+      outputTokens: 20,
+      contextBreakdown: {
+        system: 10,
+        tools: 4,
+        rules: 1,
+        skills: 1,
+        mcp: 3,
+        environment: 1,
+        conversation: 2,
+      },
+    };
+    expect(decode(usage)).toEqual(usage);
+  });
+
+  test("rejects a breakdown missing a category", () => {
+    expect(() =>
+      decode({ inputTokens: 2, outputTokens: 20, contextBreakdown: { system: 10 } }),
+    ).toThrow();
+  });
 });
