@@ -48,6 +48,16 @@ type MoveThread = (
 
 const RETRY_DELAYS_MS: ReadonlyArray<number> = [2_000, 5_000, 15_000, 30_000, 60_000];
 
+/** A backoff timer still waiting to fire, or one that fired and whose attempt is running. */
+type Retry =
+  | {
+      readonly kind: "waiting";
+      readonly attempt: number;
+      readonly timer: Timer;
+      readonly retryAt: number;
+    }
+  | { readonly kind: "due"; readonly attempt: number };
+
 export interface PendingEnvironmentMoveDeps {
   readonly db: Database;
   readonly eventBus: EventBus.EventBus["Service"];
@@ -89,12 +99,13 @@ const describeFailure = (cause: Cause.Cause<EnvironmentMoveError>): PendingMoveF
 export const makePendingEnvironmentMoves = (deps: PendingEnvironmentMoveDeps) => {
   const { db, eventBus, boundary } = deps;
   const moving = new Map<ThreadId, PendingEnvironmentMove["to"]>();
-  const retries = new Map<ThreadId, { readonly attempt: number; readonly timer: Timer }>();
+  const retries = new Map<ThreadId, Retry>();
 
   const isRunning = (thread: Thread) => deps.activeRuns.has(thread.id) || isBusy(thread);
 
   const stopRetrying = (threadId: ThreadId) => {
-    clearTimeout(retries.get(threadId)?.timer);
+    const retry = retries.get(threadId);
+    if (retry?.kind === "waiting") clearTimeout(retry.timer);
     retries.delete(threadId);
   };
 
@@ -205,9 +216,13 @@ export const makePendingEnvironmentMoves = (deps: PendingEnvironmentMoveDeps) =>
 
   const retryLater = (threadId: ThreadId, delayMs: number) => {
     const attempt = (retries.get(threadId)?.attempt ?? 0) + 1;
-    clearTimeout(retries.get(threadId)?.timer);
-    const timer = setTimeout(() => void deps.drainQueue(threadId), delayMs);
-    retries.set(threadId, { attempt, timer });
+    const timer = setTimeout(() => {
+      retries.set(threadId, { kind: "due", attempt });
+      deps.drainQueue(threadId).catch((error: unknown) => {
+        Effect.runFork(Effect.logWarning(`Kept the move of thread ${threadId}. ${String(error)}`));
+      });
+    }, delayMs);
+    retries.set(threadId, { kind: "waiting", attempt, timer, retryAt: Date.now() + delayMs });
   };
 
   /**
@@ -234,9 +249,16 @@ export const makePendingEnvironmentMoves = (deps: PendingEnvironmentMoveDeps) =>
     const unchanged = readPendingMoveRequestId(db, threadId) === requestId;
     if (latest === null || isRunning(latest) || !unchanged) return { kind: "none" };
 
+    // A send during the backoff tries again early, but only the timer's own attempt counts.
+    const failure = describeFailure(exit.cause);
+    const retry = retries.get(threadId);
+    if (failure.kind === "transient" && retry?.kind === "waiting") {
+      return { ...failure, kind: "retrying", delayMs: Math.max(0, retry.retryAt - Date.now()) };
+    }
+
     const outcome = decidePendingMoveFailure({
-      failure: describeFailure(exit.cause),
-      attempt: retries.get(threadId)?.attempt ?? 0,
+      failure,
+      attempt: retry?.attempt ?? 0,
       delaysMs: RETRY_DELAYS_MS,
     });
     const label = environmentLabel(pending.to);
@@ -268,7 +290,7 @@ export const makePendingEnvironmentMoves = (deps: PendingEnvironmentMoveDeps) =>
   };
 
   const dispose = () => {
-    for (const retry of retries.values()) clearTimeout(retry.timer);
+    for (const retry of retries.values()) if (retry.kind === "waiting") clearTimeout(retry.timer);
     retries.clear();
   };
 

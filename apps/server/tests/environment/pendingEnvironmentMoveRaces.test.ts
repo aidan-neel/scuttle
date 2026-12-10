@@ -172,6 +172,35 @@ describe("a queued machine move that fails", () => {
     );
   });
 
+  it("keeps the move through more sends than it has retries while the directory is down", async () => {
+    const turns = holdTurns();
+    const lookups = environmentLookups((n) =>
+      n >= 2 ? json({ error: "unavailable" }, 503) : undefined,
+    );
+    const path = dirs.make("scuttle-pending-env-repo-");
+    await runLinked(
+      dirs.make("scuttle-pending-env-"),
+      () =>
+        Effect.gen(function* () {
+          const thread = yield* startRunningThread(path);
+          yield* pickEnvironment(thread.id, "env-ws");
+          turns.release();
+          yield* lookups.reached(2);
+
+          for (const n of [3, 4, 5, 6, 7, 8, 9]) {
+            expect((yield* sendMessage(thread.id, `Message ${n}`)).kind).toBe("queued");
+            yield* lookups.reached(n);
+          }
+
+          const detail = yield* readDetail(thread.id);
+          expect(detail.thread.pendingEnvironmentMove?.to).toMatchObject({ id: "env-ws" });
+          expect(detail.thread.status.kind).not.toBe("error");
+          expect(detail.turns.map((turn) => turn.userMessage)).toEqual([PROMPT]);
+        }),
+      lookups.handler,
+    );
+  });
+
   it("drops the move and says why on the thread when the machine is no longer linked", async () => {
     const turns = holdTurns();
     const lookups = environmentLookups((n) => (n === 2 ? json({ environments: [] }) : undefined));
