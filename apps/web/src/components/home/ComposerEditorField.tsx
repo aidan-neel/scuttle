@@ -4,7 +4,8 @@ import { PlainTextPlugin } from "@lexical/react/LexicalPlainTextPlugin";
 import type { RefObject } from "react";
 import { cn } from "@/lib/utils";
 import { COMPOSER_INLINE_EDITOR } from "./ComposerBottomBar.tsx";
-import { EmbedTokenContext } from "./ComposerEmbedNode.tsx";
+import { EmbedTokenContext, numberImageEmbeds } from "./ComposerEmbedNode.tsx";
+import type { EditorContent } from "./ComposerLexicalPlugins.tsx";
 
 // macOS WebKit autocorrect and macOS 15 inline predictions rewrite "mul(" to "multiple(". React
 // has no writingSuggestions prop, so only the lowercase spelling reaches the DOM without a warning.
@@ -25,6 +26,7 @@ interface ComposerEditorFieldProps {
   readonly palette: { readonly listboxId: string; readonly activeOptionId: string } | null;
   readonly onFocusChange: (focused: boolean) => void;
   readonly onPreviewEmbed: (nodeKey: string) => void;
+  readonly embeds: EditorContent["embeds"];
 }
 
 /** The composer's editable draft: a combobox over the palette, with its placeholder. */
@@ -37,9 +39,12 @@ export function ComposerEditorField({
   palette,
   onFocusChange,
   onPreviewEmbed,
+  embeds,
 }: ComposerEditorFieldProps) {
   return (
-    <EmbedTokenContext value={{ onPreview: onPreviewEmbed }}>
+    <EmbedTokenContext
+      value={{ onPreview: onPreviewEmbed, imageNumbers: numberImageEmbeds(embeds) }}
+    >
       <div className={cn("relative min-w-0 basis-full", compact && COMPOSER_INLINE_EDITOR)}>
         <PlainTextPlugin
           contentEditable={

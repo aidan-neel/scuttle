@@ -405,6 +405,7 @@ export function ComposerSurface({
             palette={paletteOpen}
             onFocusChange={setFocused}
             onPreviewEmbed={setPreviewKey}
+            embeds={view.embeds}
           />
           <input
             ref={fileInputRef}

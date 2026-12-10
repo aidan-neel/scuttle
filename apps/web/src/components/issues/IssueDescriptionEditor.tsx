@@ -7,7 +7,7 @@ import { HistoryPlugin } from "@lexical/react/LexicalHistoryPlugin";
 import { PlainTextPlugin } from "@lexical/react/LexicalPlainTextPlugin";
 import { $setSelection } from "lexical";
 import { type ReactNode, useEffect, useState } from "react";
-import { EmbedTokenContext } from "@/components/home/ComposerEmbedNode.tsx";
+import { EmbedTokenContext, numberImageEmbeds } from "@/components/home/ComposerEmbedNode.tsx";
 import { ComposerEmbedPreviewDialog } from "@/components/home/ComposerEmbedPreviewDialog.tsx";
 import {
   $removeEmbedNode,
@@ -62,7 +62,9 @@ export function IssueDescriptionField({
 
   return (
     <>
-      <EmbedTokenContext value={{ onPreview: setPreviewKey }}>
+      <EmbedTokenContext
+        value={{ onPreview: setPreviewKey, imageNumbers: numberImageEmbeds(snapshot.embeds) }}
+      >
         <div className="relative mt-2.5">
           <PlainTextPlugin
             contentEditable={
