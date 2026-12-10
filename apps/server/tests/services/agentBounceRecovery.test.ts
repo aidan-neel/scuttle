@@ -86,37 +86,38 @@ const spyGatedTurns = (childGate: Promise<void>, parentStarted: () => void) =>
     },
   );
 
+const spyBlockingParentTurns = (parentStarted: () => void, failParent: () => boolean) =>
+  spyOn(claudeAdapter, "runTurn").mockImplementation(
+    async (input: HarnessTurnInput): Promise<HarnessTurnResult> => {
+      if (input.prompt.includes("You are a delegated")) {
+        await Bun.sleep(10);
+        return { finalText: "Child turn finished" };
+      }
+      if (input.prompt.includes("Worker question from")) {
+        if (failParent()) throw new Error("Parent model crashed");
+        parentStarted();
+        return abortableWait(input.signal);
+      }
+      return { finalText: "Ok" };
+    },
+  );
+
 describe("Agent delegation bounce-back recovery and edge cases", () => {
   const temp = useTempDirs();
   afterEach(() => mock.restore());
 
-  it("handles timeout interrupt, cancelDelegation, parent turn failure, and compaction", async () => {
+  it("times out an unanswered question and restores the delegation to running", async () => {
     const { repo } = temp.gitRepo("scuttle-bounce-rec-");
-
-    let mode: "block-parent" | "fail-parent" = "block-parent";
-    let blockedParentStarted = Promise.withResolvers<void>();
-
-    spyOn(claudeAdapter, "runTurn").mockImplementation(
-      async (input: HarnessTurnInput): Promise<HarnessTurnResult> => {
-        if (input.prompt.includes("You are a delegated")) {
-          await Bun.sleep(10);
-          return { finalText: "Child turn finished" };
-        }
-        if (input.prompt.includes("Worker question from")) {
-          if (mode === "fail-parent") throw new Error("Parent model crashed");
-          blockedParentStarted.resolve();
-          return abortableWait(input.signal);
-        }
-        return { finalText: "Ok" };
-      },
+    spyBlockingParentTurns(
+      () => undefined,
+      () => false,
     );
 
     await runApp(
-      (_events, runtime) =>
+      () =>
         Effect.gen(function* () {
           const { db } = yield* Sqlite.SqliteDatabase;
           const agents = yield* AgentService.AgentService;
-          const threads = yield* ThreadService.ThreadService;
 
           const { agent } = yield* createProjectAgent(repo, "edge-repo");
 
@@ -136,15 +137,36 @@ describe("Agent delegation bounce-back recovery and edge cases", () => {
           expect(readDelegationById(db, agent.id, dTimeout.id)?.status).toBe("running");
 
           yield* waitThreadIdle(db, agent.primaryThreadId);
-          blockedParentStarted = Promise.withResolvers<void>();
+        }),
+      makeBounceLayer(60),
+    );
+  });
+
+  it("handles cancelDelegation while waiting, parent turn failure, and compaction", async () => {
+    const { repo } = temp.gitRepo("scuttle-bounce-rec-");
+
+    let failParent = false;
+    const blockedParentStarted = Promise.withResolvers<void>();
+    spyBlockingParentTurns(blockedParentStarted.resolve, () => failParent);
+
+    await runApp(
+      (_events, runtime) =>
+        Effect.gen(function* () {
+          const { db } = yield* Sqlite.SqliteDatabase;
+          const agents = yield* AgentService.AgentService;
+          const threads = yield* ThreadService.ThreadService;
+
+          const { agent } = yield* createProjectAgent(repo, "edge-repo");
+
+          const dCancel = yield* delegateCompletedToRunning(db, agents, agent.id, "Cancel worker");
 
           const askWaitPromise = runtime.runPromise(
-            agents.askParent(agent.id, dTimeout.id, { question: "Cancel while waiting" }),
+            agents.askParent(agent.id, dCancel.id, { question: "Cancel while waiting" }),
           );
           yield* Effect.promise(() => blockedParentStarted.promise);
 
           expect(listUnnotifiedSettledDelegations(db, agent.id).map((d) => d.id)).not.toContain(
-            dTimeout.id,
+            dCancel.id,
           );
           const checkInWhileWaiting = yield* agents.runCheckIn(agent.id);
           expect(checkInWhileWaiting.activeDelegations).toBe(1);
@@ -155,13 +177,14 @@ describe("Agent delegation bounce-back recovery and edge cases", () => {
             turns: primaryDetail.turns,
           });
           expect(summary).toMatch(
-            /\[waiting_parent\] \[EDGE-\d+\]\(scuttle-thread:\/\/[^)]+\) Timeout worker/,
+            /\[waiting_parent\] \[EDGE-\d+\]\(scuttle-thread:\/\/[^)]+\) Cancel worker/,
           );
 
-          const canceledDelegation = yield* agents.cancelDelegation(agent.id, dTimeout.id);
+          const canceledDelegation = yield* agents.cancelDelegation(agent.id, dCancel.id);
           expect(canceledDelegation.status).toBe("canceled");
           const canceledQuestion = yield* Effect.promise(() => askWaitPromise);
           expect(canceledQuestion.status).toBe("canceled");
+          expect(canceledQuestion.error).not.toContain("Timed out");
 
           yield* waitThreadIdle(db, agent.primaryThreadId);
 
@@ -173,7 +196,7 @@ describe("Agent delegation bounce-back recovery and edge cases", () => {
           );
           yield* agents.update(agent.id, { needsAttention: false });
 
-          mode = "fail-parent";
+          failParent = true;
           const failedQuestion = yield* agents.askParent(agent.id, dFail.id, {
             question: "Parent fails here",
           });
@@ -182,7 +205,7 @@ describe("Agent delegation bounce-back recovery and edge cases", () => {
           expect(readDelegationById(db, agent.id, dFail.id)?.status).toBe("running");
           expect(readAgentById(db, agent.id)?.needsAttention).toBe(true);
         }),
-      makeBounceLayer(60),
+      makeBounceLayer(),
     );
   });
 
