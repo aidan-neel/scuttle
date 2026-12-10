@@ -377,7 +377,7 @@ export function ComposerSurface({
         onKeyDown={onFormKeyDown}
         {...(takenOver ? {} : ingest.dropHandlers)}
         className={cn(
-          "relative rounded-composer border border-edge bg-panel transition-[background-color,border-color] duration-150 ease-out focus-within:border-edge-strong",
+          "relative rounded-composer bg-panel shadow-raised transition-[background-color] duration-150 ease-out",
           takenOver ? "flex min-h-0 flex-col" : "focus-within:bg-raised",
         )}
       >
