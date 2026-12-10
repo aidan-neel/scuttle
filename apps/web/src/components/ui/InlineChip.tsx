@@ -90,6 +90,7 @@ export function InlineChipButton({
   return (
     <button
       type="button"
+      tabIndex={0}
       aria-label={label}
       {...props}
       className={cn(
