@@ -11,7 +11,7 @@ const SIDEBAR_NEW_THREAD = 'aside .desktop-drag button[aria-label="New thread"]'
 const BOT_NAME = 'input[aria-label="Bot name"]';
 const SETTINGS_LINKS = 'nav[aria-label="Settings"] a';
 const PROVIDER_ROWS = "button[aria-pressed]:has(> .sr-only)";
-const SKILL_ROWS = '[role="group"][aria-label="Built-in skills"] button[data-roving-item]';
+const SKILL_ROWS = '[role="group"][aria-label="Skills"] button[data-roving-item]';
 const DICTATION_RECORDER = "[data-shortcut-recorder] button[aria-pressed]";
 const VOICE_LINK = 'section:has([data-shortcut-recorder]) a[href="/settings/voice"]';
 
