@@ -21,11 +21,7 @@ export function CrewAskCard({
 
   return (
     <div data-crew-ask={approval.id} className={ASK_CARD}>
-      <AskHeader
-        face={
-          <BotIdenticon avatar={member.avatar} seed={member.avatarSeed} size="row" mood="waiting" />
-        }
-      >
+      <AskHeader face={<BotIdenticon avatar={member.avatar} size="row" mood="waiting" />}>
         <SubagentInlineLink
           threadId={member.childThreadId}
           label={<span className="font-medium">{member.name}</span>}

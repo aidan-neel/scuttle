@@ -38,33 +38,13 @@ const render = async (mood: BotMood) => {
   }
   const current = root;
   await act(async () => {
-    current.render(
-      <BotIdenticon avatar={{ shape: "orb", color: "blue" }} size="md" mood={mood} still />,
-    );
+    current.render(<BotIdenticon avatar={{ shape: "orb", color: "blue" }} size="md" mood={mood} />);
   });
 
   return document.querySelector<HTMLElement>(".bot-identicon");
 };
 
-describe("BotIdenticon mood swaps", () => {
-  test("mounts still in its first mood, with no swap blink", async () => {
-    const face = await render("error");
-
-    expect(face?.dataset.mood).toBe("error");
-    expect(face?.hasAttribute("data-swapped")).toBe(false);
-  });
-
-  test("marks the face swapped and remounts its eyes when the mood changes", async () => {
-    const before = (await render("thinking"))?.querySelector(".bi-eyes");
-    const face = await render("working");
-    const after = face?.querySelector(".bi-eyes");
-
-    expect(face?.dataset.mood).toBe("working");
-    expect(face?.hasAttribute("data-swapped")).toBe(true);
-    expect(after).not.toBeNull();
-    expect(after).not.toBe(before);
-  });
-
+describe("BotIdenticon mood changes", () => {
   test("shows a done face when busy work settles, but not when an ask or error clears", async () => {
     for (const busy of ["thinking", "working", "streaming", "compacting"] as const) {
       await render(busy);

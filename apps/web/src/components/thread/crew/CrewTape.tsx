@@ -12,7 +12,6 @@ export type TapeFilter = "all" | "needs-me" | "workers";
 export interface TapeActor {
   readonly name: string;
   readonly avatar: BotAvatar;
-  readonly seed: string;
   readonly isLead: boolean;
 }
 
@@ -148,7 +147,7 @@ export function CrewTape({
                   >
                     {CLOCK.format(entry.at)}
                   </time>
-                  <BotIdenticon avatar={actor.avatar} seed={actor.seed} size="sm" still />
+                  <BotIdenticon avatar={actor.avatar} size="sm" />
                   <p className="min-w-0 flex-1 truncate text-label text-fg-secondary">
                     <span className="font-medium text-fg">{actor.name}</span>{" "}
                     <span className={isOpenAsk(entry, byThread) ? "text-attention" : undefined}>

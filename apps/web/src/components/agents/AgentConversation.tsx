@@ -136,7 +136,7 @@ export function AgentConversation({ agent, detail, onViewAgent, jump }: AgentCon
   });
   const leadIdentity = {
     name: agent.name,
-    face: <BotIdenticon avatar={botAvatarFor(agent)} seed={agent.id} size="sm" mood="waiting" />,
+    face: <BotIdenticon avatar={botAvatarFor(agent)} size="sm" mood="waiting" />,
   };
   const composerId = agentComposerId(agent.id);
   useComposerFocusRetention(composerId, scrollRef);
@@ -270,12 +270,7 @@ export function AgentConversation({ agent, detail, onViewAgent, jump }: AgentCon
                     className="absolute -top-6 left-1/2 -z-10 h-36 w-80 max-w-full -translate-x-1/2 opacity-80 [mask-image:radial-gradient(closest-side,#000_35%,transparent)]"
                   />
                 )}
-                <BotIdenticon
-                  avatar={botAvatarFor(agent)}
-                  size="xl"
-                  mood={botMood}
-                  seed={agent.id}
-                />
+                <BotIdenticon avatar={botAvatarFor(agent)} size="xl" mood={botMood} />
                 <h2 className="mt-3 font-display text-[1.375rem] leading-tight font-medium tracking-tight text-fg">
                   {agent.name}
                 </h2>

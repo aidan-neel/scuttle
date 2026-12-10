@@ -124,7 +124,7 @@ export function AgentRowContent({
   return (
     <>
       <span className="relative inline-flex shrink-0">
-        <BotIdenticon avatar={botAvatarFor(agent)} size="lg" mood={mood} seed={agent.id} />
+        <BotIdenticon avatar={botAvatarFor(agent)} size="lg" mood={mood} />
         {cue !== null && <BotCueDot key={cue} cue={cue} size="lg" />}
       </span>
       <span className="flex min-w-0 flex-1 flex-col">
