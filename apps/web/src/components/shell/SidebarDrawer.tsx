@@ -44,7 +44,7 @@ export function SidebarDrawer({ open, onOpenChange, container, children }: Sideb
             {...{ [SIDEBAR_DRAWER_ATTRIBUTE]: "" }}
             {...(open ? {} : { role: "none" })}
             className={cn(
-              "pointer-events-auto h-full w-[min(17.5rem,calc(100vw-2.5rem))] overflow-hidden overscroll-contain bg-sidebar text-fg shadow-[1px_0_0_var(--color-edge),8px_0_24px_rgb(0_0_0/28%)] outline-none [transform:translateX(var(--drawer-swipe-movement-x))] data-ending-style:[transform:translateX(-100%)] data-starting-style:[transform:translateX(-100%)]",
+              "pointer-events-auto h-full w-[min(17.5rem,calc(100vw-2.5rem))] overflow-hidden overscroll-contain bg-sidebar text-fg shadow-[1px_0_0_var(--color-edge)] outline-none [transform:translateX(var(--drawer-swipe-movement-x))] data-ending-style:[transform:translateX(-100%)] data-starting-style:[transform:translateX(-100%)]",
               !still &&
                 "transition-transform duration-200 ease-[cubic-bezier(0.32,0.72,0,1)] data-swiping:duration-0",
             )}

@@ -3,12 +3,11 @@
     inset 0 0 0 1px var(--color-edge), inset 0 1px 0 var(--color-edge-highlight),
     0 1px 2px rgb(0 0 0 / 22%);
   --shadow-primary: inset 0 1px 0 rgb(255 255 255 / 32%), 0 1px 2px rgb(0 0 0 / 28%);
-  --shadow-tab: inset 0 1px 0 rgb(255 255 255 / 10%), 0 1px 2px rgb(0 0 0 / 22%);
+  --shadow-tab: inset 0 0 0 1px var(--color-edge);
   --shadow-composer:
     inset 0 0 0 1px var(--color-edge), 0 3px 8px rgb(0 0 0 / 9%), 0 2px 5px rgb(0 0 0 / 9%),
     0 1px 1px rgb(0 0 0 / 10%);
   --shadow-composer-focus: inset 0 0 0 1px var(--color-edge-strong), 0 4px 12px rgb(0 0 0 / 14%);
-  --shadow-canvas: 0 0 0 1px var(--color-edge-outline), 0 1px 3px rgb(0 0 0 / 18%);
   --shadow-focus: 0 0 0 2px color-mix(in oklch, var(--color-primary) 52%, transparent);
   --shadow-dialog:
     inset 0 0 0 1px var(--color-edge), inset 0 1px 0 var(--color-edge-highlight),
@@ -54,10 +53,6 @@
 
 @utility shadow-composer-focus {
   box-shadow: var(--shadow-composer-focus);
-}
-
-@utility shadow-canvas {
-  box-shadow: var(--shadow-canvas);
 }
 
 @utility shadow-focus {
@@ -119,7 +114,6 @@ html[data-appearance="light"] {
   --shadow-tab: inset 0 0 0 1px var(--color-edge);
   --shadow-composer: inset 0 0 0 1px var(--color-edge);
   --shadow-composer-focus: inset 0 0 0 1px var(--color-edge-strong);
-  --shadow-canvas: none;
   --shadow-focus: 0 0 0 2px color-mix(in oklab, var(--color-primary) 42%, transparent);
   --shadow-dialog: inset 0 0 0 1px var(--color-edge-strong);
   --shadow-menu: inset 0 0 0 1px var(--color-edge-strong);

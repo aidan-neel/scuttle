@@ -42,7 +42,7 @@ export function DesignInspectorPanel({
   return (
     <aside
       aria-label="Artboard inspector"
-      className="flex w-75 max-w-[calc(100vw-2rem)] shrink-0 flex-col border-l border-line bg-sidebar shadow-[-12px_0_32px_-16px_rgb(0_0_0/45%)]"
+      className="flex w-75 max-w-[calc(100vw-2rem)] shrink-0 flex-col border-l border-line bg-sidebar"
     >
       <header className="flex h-10 shrink-0 items-center gap-2 border-b border-line pr-2 pl-4">
         <h2 className="min-w-0 flex-1 truncate text-label font-medium text-fg">
