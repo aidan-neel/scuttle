@@ -250,6 +250,7 @@ export const makePendingEnvironmentMoves = (deps: PendingEnvironmentMoveDeps) =>
     const pending = thread?.pendingEnvironmentMove;
     if (thread === null || pending === undefined || isRunning(thread)) return { kind: "none" };
 
+    const early = retries.get(threadId)?.kind === "waiting";
     const requestId = readPendingMoveRequestId(db, threadId);
     moving.set(threadId, pending.to);
     const exit = await Effect.runPromiseExit(
@@ -264,13 +265,15 @@ export const makePendingEnvironmentMoves = (deps: PendingEnvironmentMoveDeps) =>
     const unchanged = readPendingMoveRequestId(db, threadId) === requestId;
     if (latest === null || isRunning(latest) || !unchanged) return { kind: "none" };
 
-    // A send during the backoff tries again early, but only the timer's own attempt counts.
+    // A send during the backoff tries again early, but only an attempt that starts once the timer
+    // is due counts, even when the early one fails after the timer has fired.
     const failure = describeFailure(exit.cause);
     const retry = retries.get(threadId);
     const nextAfter = after === "drain" || retry?.after === "drain" ? "drain" : "hold";
-    if (failure.kind === "transient" && retry?.kind === "waiting") {
+    if (failure.kind === "transient" && early && retry !== undefined) {
       retries.set(threadId, { ...retry, after: nextAfter });
-      return { ...failure, kind: "retrying", delayMs: Math.max(0, retry.retryAt - Date.now()) };
+      const delayMs = retry.kind === "waiting" ? Math.max(0, retry.retryAt - Date.now()) : 0;
+      return { ...failure, kind: "retrying", delayMs };
     }
 
     const outcome = decidePendingMoveFailure({
