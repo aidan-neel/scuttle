@@ -122,7 +122,8 @@ const mount = async ({
 };
 
 const header = (host: HTMLElement) => host.querySelector<HTMLElement>("[data-crew-header]");
-const toggle = (host: HTMLElement) => host.querySelector("[data-crew-header] button");
+const toggle = (host: HTMLElement) =>
+  host.querySelector<HTMLButtonElement>("[data-crew-header] button");
 
 const rerender = (delegations: ReadonlyArray<AgentDelegation>, current: boolean) =>
   act(async () =>
@@ -248,7 +249,7 @@ describe("CrewRow", () => {
     const words = host.querySelector<HTMLElement>("[data-crew-header] > span");
     const button = toggle(host);
 
-    expect(button?.tagName).toBe("BUTTON");
+    expect(button?.tabIndex).toBe(0);
     expect(button?.getAttribute("aria-label")).toBe("Show workers");
 
     await act(async () => words?.click());

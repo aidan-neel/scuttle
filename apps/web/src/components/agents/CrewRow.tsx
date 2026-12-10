@@ -180,6 +180,7 @@ export function CrewRow({
           <InlineShow when={!railOpen}>
             <button
               type="button"
+              tabIndex={0}
               aria-expanded={open}
               aria-controls={listId}
               aria-label={open ? "Hide workers" : "Show workers"}
