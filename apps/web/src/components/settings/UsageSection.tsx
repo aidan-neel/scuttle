@@ -13,7 +13,6 @@ import { BrandLogo } from "@/components/ui/BrandLogo.tsx";
 import { Button } from "@/components/ui/Button.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { Picker, type PickerOption } from "@/components/ui/Picker.tsx";
-import { HorizontalSlidingIndicator } from "@/components/ui/SlidingTabIndicator.tsx";
 import { easeOut } from "@/lib/motion.ts";
 import { cn } from "@/lib/utils";
 import { SettingsGroup } from "./primitives.tsx";
@@ -144,10 +143,6 @@ export function UsageSection() {
           aria-label="Time range"
           className="relative inline-flex rounded-control bg-panel p-0.5 shadow-raised"
         >
-          <HorizontalSlidingIndicator
-            activeKey={range}
-            className="rounded-[5px] bg-selected shadow-raised"
-          />
           {RANGE_OPTIONS.map((option) => (
             <button
               key={option.value}
@@ -155,7 +150,7 @@ export function UsageSection() {
               tabIndex={0}
               aria-pressed={range === option.value}
               onClick={() => setRange(option.value)}
-              className="relative h-7 cursor-pointer rounded-[5px] px-2.5 text-label font-medium text-fg-muted outline-none transition-colors duration-(--dur-hover) ease-hover hover:text-fg active:scale-[0.98] focus-visible:shadow-focus aria-pressed:text-fg"
+              className="relative h-7 cursor-pointer rounded-[5px] px-2.5 text-label font-medium text-fg-muted outline-none transition-colors duration-(--dur-hover) ease-hover hover:text-fg active:scale-[0.98] focus-visible:shadow-focus aria-pressed:bg-selected aria-pressed:text-fg aria-pressed:not-focus-visible:shadow-raised"
             >
               <span className="relative z-10">{option.label}</span>
             </button>
@@ -399,7 +394,6 @@ function UsageReportContent({
         models={report.models}
         series={report.series}
         granularity={report.granularity}
-        isSample={isSample}
       />
 
       <div className="flex items-center justify-between px-0.5 text-meta text-fg-faint tabular-nums">

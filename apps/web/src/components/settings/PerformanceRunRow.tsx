@@ -6,7 +6,6 @@ import { useState } from "react";
 import { Button } from "@/components/ui/Button.tsx";
 import { DialogAlert } from "@/components/ui/DialogShell.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
-import { HorizontalSlidingIndicator } from "@/components/ui/SlidingTabIndicator.tsx";
 import { formatElapsedSeconds, formatRelativeAge } from "@/lib/format.ts";
 import { cn } from "@/lib/utils";
 import { formatUsd } from "./usage/usageFormat.ts";
@@ -43,10 +42,6 @@ function Segmented<T extends string>({
       aria-label={label}
       className="relative flex rounded-control bg-fg/5 p-0.5"
     >
-      <HorizontalSlidingIndicator
-        activeKey={value}
-        className="rounded-[5px] bg-selected shadow-raised"
-      />
       {options.map((option) => {
         const active = option === value;
         return (
@@ -59,7 +54,9 @@ function Segmented<T extends string>({
             onClick={() => onChange(option)}
             className={cn(
               "relative h-6 flex-1 cursor-pointer rounded-[5px] text-meta capitalize outline-none transition-colors duration-(--dur-hover) focus-visible:shadow-focus",
-              active ? "font-medium text-fg" : "text-fg-muted hover:text-fg",
+              active
+                ? "bg-selected font-medium text-fg not-focus-visible:shadow-raised"
+                : "text-fg-muted hover:text-fg",
             )}
           >
             <span className="relative z-10">{option}</span>

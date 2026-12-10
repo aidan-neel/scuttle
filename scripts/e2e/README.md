@@ -65,7 +65,7 @@ The server binds to port 0 (`SCUTTLE_PORT=0`), and Vite binds to a free port. In
 2. Tabs: right-click → "Close tab" works, middle-click closes a tab, tabs have no X buttons, and the top bar shows no working spinners while a thread runs.
 3. ScrollRuler is gone from the DOM and from the source tree.
 4. The header doors read Changes, Pull request, Browser in that order, and the side-panel toggle is the rightmost header control. Each door's height is within 1px of the toggle's and centred with it. The toggle doesn't move when the panel opens.
-5. The tab bar doesn't move vertically while the conversation scrolls or the composer grows. Tabs share one baseline after horizontal scrolling. The active-tab indicator doesn't jump. Cumulative layout shift stays under 0.05. Viz cards use MorphHeight (checked statically).
+5. The tab bar doesn't move vertically while the conversation scrolls or the composer grows. Tabs share one baseline after horizontal scrolling. The active tab doesn't jump. Cumulative layout shift stays under 0.05. Viz cards use MorphHeight (checked statically).
 6. Compact-At save shows a checkmark and the value persists. Create Bot shows a checkmark and "Created".
 7. Starting voice input doesn't shift the composer or change its height. The voice pill sits on the toolbar row. VoiceQuickSetupDialog's height morphs without jumps.
 8. Deleting an agent leaves zero rows in any `agent_*` table, the FTS index, `model_tier_configs`, threads or turns, and `PRAGMA foreign_key_check` is clean.

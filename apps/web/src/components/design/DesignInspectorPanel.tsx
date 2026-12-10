@@ -6,7 +6,6 @@ import type { DesignArtboardId } from "@scuttle/shared/ids";
 import { type ReactNode, useState } from "react";
 import { Button } from "@/components/ui/Button.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
-import { HorizontalSlidingIndicator } from "@/components/ui/SlidingTabIndicator.tsx";
 import { Switch } from "@/components/ui/Switch.tsx";
 import { getPlatformApi } from "@/lib/platformEvents.ts";
 import { cn } from "@/lib/utils.ts";
@@ -228,12 +227,12 @@ function ArtboardInspector({
         className="flex flex-col gap-3 px-4 py-3.5"
       >
         <Tabs.List className="relative flex gap-0.5 rounded-control bg-panel p-0.5 shadow-[inset_0_0_0_1px_var(--color-edge)]">
-          <HorizontalSlidingIndicator
-            activeKey={inspectorTab}
-            className="rounded-chip bg-selected shadow-[inset_0_0_0_1px_var(--color-edge)]"
-          />
           {INSPECTOR_TABS.map((item) => (
-            <Tabs.Tab key={item.id} value={item.id} className={TAB}>
+            <Tabs.Tab
+              key={item.id}
+              value={item.id}
+              className={`${TAB} data-active:bg-selected data-active:not-focus-visible:shadow-[inset_0_0_0_1px_var(--color-edge)]`}
+            >
               <span className="relative z-10">{item.label}</span>
             </Tabs.Tab>
           ))}

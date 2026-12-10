@@ -6,7 +6,6 @@ import {
 } from "@mynaui/icons-react";
 import { useState } from "react";
 import { Icon } from "@/components/ui/Icon.tsx";
-import { HorizontalSlidingIndicator } from "@/components/ui/SlidingTabIndicator.tsx";
 import { cn } from "@/lib/utils";
 import {
   applyVizFilter,
@@ -53,7 +52,6 @@ function VizTablePills({
 }) {
   return (
     <div className="relative flex flex-wrap items-center gap-2">
-      <HorizontalSlidingIndicator activeKey={activeValue} className="rounded-chip bg-selected" />
       {pills.map((p) => {
         const active = activeValue === p.value;
         return (
@@ -65,7 +63,7 @@ function VizTablePills({
             onClick={() => onSelect(p.value)}
             className={cn(
               PILL,
-              active ? "text-fg" : "text-fg-muted hover:bg-(--wash) hover:text-fg",
+              active ? "bg-selected text-fg" : "text-fg-muted hover:bg-(--wash) hover:text-fg",
             )}
           >
             <span className="relative z-10">{p.label}</span>
