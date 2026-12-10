@@ -126,13 +126,9 @@ const bareKeys: Scenario = {
 
     const spinners = await page.eval(`(() => {
       const find = (text) => [...${LAST_REPLY}.querySelectorAll(${js(ENTITY_LINKS)})].find((a) => a.textContent.trim() === text);
-      return [${js(key)}, ${js(done.key)}].map((text) => find(text)?.querySelector('.bot-identicon[role="img"]')?.getAttribute("aria-label") ?? null);
+      return [${js(key)}, ${js(done.key)}].map((text) => find(text) !== undefined && find(text).querySelector(".bot-identicon") === null);
     })()`);
-    check(
-      "Only the running worker's link face says it is running",
-      js(spinners) === js(["Running", null]),
-      spinners,
-    );
+    check("Worker links in prose carry no face", js(spinners) === js([true, true]), spinners);
 
     const later = await delegateFromCaptain(ctx, captain, "Later", "Later brief [slow:120]");
     check(

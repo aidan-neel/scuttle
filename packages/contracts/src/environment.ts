@@ -37,6 +37,19 @@ export const MoveEnvironmentInput = Schema.Struct({
 });
 export type MoveEnvironmentInput = typeof MoveEnvironmentInput.Type;
 
+/** A move to another machine picked while a turn runs. It applies once that turn ends. */
+export const PendingEnvironmentMove = Schema.Struct({
+  to: Schema.NullOr(EnvironmentBinding),
+  queuedAt: Schema.String,
+});
+export type PendingEnvironmentMove = typeof PendingEnvironmentMove.Type;
+
+/** Picks the machine a thread moves to: now when idle, after the running turn otherwise. */
+export const QueueEnvironmentMoveInput = Schema.Struct({
+  targetEnvironmentId: EnvironmentChoice,
+});
+export type QueueEnvironmentMoveInput = typeof QueueEnvironmentMoveInput.Type;
+
 export const EnvironmentHandoffId = Schema.String.pipe(Schema.brand("EnvironmentHandoffId"));
 export type EnvironmentHandoffId = typeof EnvironmentHandoffId.Type;
 

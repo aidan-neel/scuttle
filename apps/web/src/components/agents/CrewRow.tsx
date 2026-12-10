@@ -1,13 +1,13 @@
-import { ChevronRight as ChevronRightIcon } from "@mynaui/icons-react";
+import { ChevronRight as ChevronRightIcon, XCircle as XCircleIcon } from "@mynaui/icons-react";
 import type { Agent, AgentDelegation } from "@scuttle/contracts";
 import { AnimatePresence, useIsPresent } from "motion/react";
 import { useId, useState } from "react";
-import { FaceRow } from "@/components/thread/crew/FaceRow.tsx";
 import { FOLLOWED_ROW, markFollowedRow } from "@/components/thread/endRoom.ts";
-import { delegationFace, workerName } from "@/components/thread/crew/useCrew.ts";
+import { workerName } from "@/components/thread/crew/useCrew.ts";
 import { HeightReveal } from "@/components/ui/HeightReveal.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { RollingText } from "@/components/ui/RollingText.tsx";
+import { Shimmer } from "@/components/ui/Shimmer.tsx";
 import { isDelegationActive } from "@/lib/agentStatus.ts";
 import { useLiveNow } from "@/lib/liveClock.ts";
 import { crossfade, settleSpring } from "@/lib/motion.ts";
@@ -15,7 +15,7 @@ import { useHeldValue } from "@/lib/useHeldValue.ts";
 import { elapsedSince, formatLiveElapsed } from "@/lib/livePresence.ts";
 import { cn } from "@/lib/utils.ts";
 import { useWorkspaceSelector } from "@/lib/workspace.tsx";
-import { CrewRowWorkers, FACE_ON_TEXT } from "./CrewRowWorkers.tsx";
+import { CrewRowWorkers } from "./CrewRowWorkers.tsx";
 import { InlineShow, InlineSwap } from "./InlineMotion.tsx";
 import {
   crewVerb,
@@ -55,19 +55,11 @@ function Clock({ since }: { readonly since: string }) {
   );
 }
 
-const SEPARATOR = <span aria-hidden>{" · "}</span>;
-
 /**
  * The receipt can be far wider than the live words, so the width eases at a long move's pace. The
  * words still fade at a crossfade's, so the narrowing box never clips one that is still lit.
  */
 const PHASE_SWAP = { ...settleSpring(300), opacity: crossfade } as const;
-
-/** Down while live and closed, up once opened; a receipt points right, and down once opened. */
-const chevronTurn = (live: boolean, open: boolean) => {
-  if (live) return open ? "-rotate-90" : "rotate-90";
-  return open ? "rotate-90" : "rotate-0";
-};
 
 /**
  * Only the row the Lead waits on says "Waiting on" and shows the clock. Both leave together once the
@@ -129,30 +121,22 @@ export function CrewRow({
       </InlineSwap>
       <InlineShow when={!waitedOn}>{" working"}</InlineShow>
       <InlineShow when={waitedOn && since !== undefined}>
-        {SEPARATOR}
+        {" for "}
         {since !== undefined && <Clock since={since} />}
       </InlineShow>
     </>
   );
+  const anyFailed = delegations.some((delegation) => delegation.status === "failed");
   const receipt = live ? null : (
     <>
-      <FaceRow
-        className={FACE_ON_TEXT}
-        faces={delegations.map((delegation) => ({
-          id: delegation.id,
-          ...delegationFace(delegation, botFor(delegation)),
-        }))}
-      />
-      <span data-crew-receipt="" className="ml-[3px]">
+      <span data-crew-receipt="" className="tabular-nums">
         {receiptText(
           delegations,
           delegations.map((delegation) => workerName(delegation, botFor(delegation))),
+          span,
         )}
-        <InlineShow when={span !== null}>
-          {SEPARATOR}
-          <span className="tabular-nums">{span}</span>
-        </InlineShow>
       </span>
+      {anyFailed && <Icon icon={XCircleIcon} className="ml-1 size-3.5 shrink-0 text-danger" />}
     </>
   );
 
@@ -181,7 +165,7 @@ export function CrewRow({
         >
           <span className="flex min-w-0 items-center overflow-hidden">
             <InlineShow when={live} transition={PHASE_SWAP}>
-              <span className="inline-flex items-center">{headline}</span>
+              <Shimmer active={live && waitedOn}>{headline}</Shimmer>
             </InlineShow>
             <InlineShow when={!live} transition={PHASE_SWAP}>
               <span className="inline-flex items-center">{receipt}</span>
@@ -193,7 +177,7 @@ export function CrewRow({
                 icon={ChevronRightIcon}
                 className={cn(
                   "size-3 shrink-0 transition-transform duration-(--dur-hover) motion-reduce:transition-none",
-                  chevronTurn(live, open),
+                  open ? "rotate-90" : "rotate-0",
                 )}
               />
             </span>

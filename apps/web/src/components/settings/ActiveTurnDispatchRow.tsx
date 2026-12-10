@@ -11,7 +11,7 @@ const ACTIVE_DISPATCH_OPTIONS: ReadonlyArray<PickerOption<ActiveTurnDispatch>> =
 export const activeDispatchDescription = (mode: ActiveTurnDispatch, isMac: boolean): string => {
   const flip = formatShortcut(isMac, ["alt"], "Enter");
   return mode === "steer"
-    ? `New messages redirect the running turn. ${flip} queues one instead.`
+    ? `New messages redirect the running turn. ${flip} queues one instead. Messages to a bot always wait for its turn, and ${flip} steers it.`
     : `New messages wait until the turn ends. ${flip} steers one instead.`;
 };
 

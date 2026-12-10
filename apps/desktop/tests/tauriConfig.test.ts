@@ -48,7 +48,7 @@ describe("tauri config", () => {
     expect(await read("../src-tauri/icons/icon.ico").exists()).toBe(true);
   });
 
-  it("ships every icon the dev channel overlay points at", async () => {
+  it("ships every icon the compiled Dev and dev server overlays point at", async () => {
     const files = [
       "32x32.png",
       "128x128.png",
@@ -57,8 +57,10 @@ describe("tauri config", () => {
       "icon.icns",
       "icon.ico",
     ];
-    for (const file of files) {
-      expect(await read(`../src-tauri/icons-dev/${file}`).exists()).toBe(true);
+    for (const dir of ["icons-dev", "icons-dev-server"]) {
+      for (const file of files) {
+        expect(await read(`../src-tauri/${dir}/${file}`).exists()).toBe(true);
+      }
     }
   });
 

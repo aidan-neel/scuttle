@@ -161,31 +161,26 @@ describe("delegating to a panel or council", () => {
     expect(second.warnings?.map((w) => w.code)).toEqual(["seat_failed", "seat_failed"]);
   });
 
-  it("falls back to one reviewer, with a warning, when no seats are configured", async () => {
-    crew.useStack({ large: SOL });
-    const result = await fanOut({ role: "council", effort: "low" });
-    expect(result.delegations.map((d) => [d.model, d.effort, d.title])).toEqual([
-      [SOL.model, "low", "Review (council 1/1: gpt-6.2-sol)"],
-    ]);
-    expect(result.warnings?.map((w) => w.code)).toEqual(["single_seat"]);
-    expect(result.warnings?.[0]?.message).toContain('Role "council" has no seats configured');
+  it("fails with where to add seats when the role has 0 seats", async () => {
+    crew.useStack({ large: SOL, panel: [OPUS, SOL] });
+    const call = fanOut({ role: "council", effort: "low" });
+    await expect(call).rejects.toThrow('Role "council" has 0 seats');
+    await expect(call).rejects.toThrow("Settings → Model stack");
+    expect(crew.workers()).toEqual([]);
   });
 
-  it("falls back to the captain's own model when the stack is empty", async () => {
+  it("fails both roles when the stack is on but empty", async () => {
     crew.useStack({});
-    const result = await fanOut();
-    expect(result.delegations).toMatchObject([
-      { model: crew.agent.modelSelection.model, modelSource: "agent-default" },
-    ]);
-    expect(result.warnings?.map((w) => w.code)).toEqual(["single_seat"]);
+    await expect(fanOut()).rejects.toThrow('Role "panel" has 0 seats');
+    await expect(fanOut({ role: "council" })).rejects.toThrow('Role "council" has 0 seats');
+    expect(crew.workers()).toEqual([]);
   });
 
-  it("runs one worker on the captain's own model when the model stack is off", async () => {
-    const result = await fanOut();
-    expect(result.delegations).toMatchObject([
-      { model: crew.agent.modelSelection.model, modelSource: "model-stack-off" },
-    ]);
-    expect(result.warnings?.[0]?.message).toContain("Settings → Model stack");
+  it("fails and says to turn the model stack on when it is off", async () => {
+    const call = fanOut();
+    await expect(call).rejects.toThrow("the model stack is off");
+    await expect(call).rejects.toThrow("Settings → Model stack");
+    expect(crew.workers()).toEqual([]);
   });
 
   it("warns that a one-seat panel is not independent", async () => {

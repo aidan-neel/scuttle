@@ -1,6 +1,7 @@
 import type {
   CompactThreadInput,
   CreateThreadInput,
+  MoveEnvironmentInput,
   ProviderConfig,
   RespondApprovalInput,
   RewindThreadInput,
@@ -21,6 +22,7 @@ import { environmentResolver } from "./environment/EnvironmentDirectory.ts";
 import { listEnvironmentHandoffs } from "./environment/environmentHandoffStore.ts";
 import { localPlacementProblem } from "./environment/localPlacement.ts";
 import { remoteStartBlockReason } from "./environment/remoteTurnGuard.ts";
+import { makePendingEnvironmentMoves } from "./environment/pendingEnvironmentMoves.ts";
 import { makeEnvironmentMover } from "./environment/threadEnvironmentMove.ts";
 import * as EventBus from "./EventBus.ts";
 import * as GitService from "./GitService.ts";
@@ -165,6 +167,7 @@ const make = Effect.gen(function* () {
     maxTurnMs: config.limits.maxTurnMs,
     updateThreadStatus,
     isDisposed: () => disposed,
+    applyPendingEnvironmentMove: (threadId) => pendingMoves.applyAtTurnEnd(threadId),
     rollovers,
   });
 
@@ -269,6 +272,7 @@ const make = Effect.gen(function* () {
     apiBaseUrl: () => config.apiBaseUrlRef.url,
     skillsRoot: config.skillsRoot,
     rolloverInProgress: rollovers.inProgress,
+    isDrainingQueue,
     requireThread,
     requireEnabledProvider,
     steeringTurnStarter,
@@ -307,15 +311,34 @@ const make = Effect.gen(function* () {
     return result;
   });
 
-  const moveEnvironment = makeEnvironmentMover({
+  const moveThreadEnvironment = makeEnvironmentMover({
     db,
     eventBus,
     activeRuns,
     compact: rollovers.compact,
-    drainQueue,
     getProject: projects.get,
     resolveEnvironment,
   });
+
+  const moveEnvironment = (threadId: ThreadId, input: MoveEnvironmentInput) =>
+    moveThreadEnvironment(threadId, input).pipe(
+      Effect.tap(({ thread }) =>
+        Effect.sync(() => {
+          if (thread.environment === undefined) void drainQueue(threadId).catch(() => undefined);
+        }),
+      ),
+    );
+
+  const pendingMoves = makePendingEnvironmentMoves({
+    db,
+    eventBus,
+    activeRuns,
+    getProject: projects.get,
+    resolveEnvironment,
+    moveNow: moveEnvironment,
+    moveAtTurnEnd: moveThreadEnvironment,
+  });
+  pendingMoves.resumeLeftovers();
 
   const rewindThread = Effect.fn("ThreadService.rewindThread")(function* (
     threadId: ThreadId,
@@ -448,6 +471,7 @@ const make = Effect.gen(function* () {
     rename: (threadId, title) => renameThreadTitle(db, eventBus, threadId, title),
     compact,
     moveEnvironment,
+    queueEnvironmentMove: pendingMoves.request,
     rewindThread,
     rewindPreflight: (threadId, checkpointOrdinal) =>
       Effect.flatMap(requireThread(threadId), (thread) =>

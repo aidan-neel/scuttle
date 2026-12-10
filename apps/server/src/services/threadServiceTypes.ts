@@ -6,6 +6,8 @@ import type {
   EnvironmentBinding,
   MoveEnvironmentInput,
   MoveThreadEnvironmentResult,
+  QueueEnvironmentMoveInput,
+  QueueEnvironmentMoveResult,
   QueuedTurn,
   RespondApprovalInput,
   RewindPreflight,
@@ -107,6 +109,10 @@ export interface ThreadServiceShape {
     threadId: ThreadId,
     input: MoveEnvironmentInput,
   ) => Effect.Effect<MoveThreadEnvironmentResult, EnvironmentMoveError>;
+  readonly queueEnvironmentMove: (
+    threadId: ThreadId,
+    input: QueueEnvironmentMoveInput,
+  ) => Effect.Effect<QueueEnvironmentMoveResult, EnvironmentMoveError>;
   readonly rewindThread: (
     threadId: ThreadId,
     input: RewindThreadInput,

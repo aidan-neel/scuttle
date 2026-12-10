@@ -320,6 +320,7 @@ export const buildTurnRunnerDeps = (deps: {
   readonly maxTurnMs: number | null;
   readonly updateThreadStatus: (threadId: ThreadId, status: ThreadStatus) => Thread | null;
   readonly isDisposed: () => boolean;
+  readonly applyPendingEnvironmentMove?: (threadId: ThreadId) => Promise<void>;
   readonly rollovers?: Pick<
     SessionRollovers,
     "afterTurnSettled" | "afterTurnFailed" | "inProgress"
@@ -334,6 +335,7 @@ export const buildTurnRunnerDeps = (deps: {
     draining.add(threadId);
     const rolling = deps.rollovers?.inProgress(threadId) ?? Promise.resolve();
     return rolling
+      .then(() => deps.applyPendingEnvironmentMove?.(threadId))
       .then(() =>
         drainNextQueuedTurn({
           db: deps.db,
@@ -384,8 +386,14 @@ export const buildTurnRunnerDeps = (deps: {
       );
     },
     onTurnFailed: (threadId, turn) => {
-      void deps.rollovers?.afterTurnFailed(threadId, turn)?.then((recovered) => {
-        if (!recovered || deps.isDisposed()) return;
+      const recovery = deps.rollovers?.afterTurnFailed(threadId, turn) ?? Promise.resolve(false);
+      void recovery.then((recovered) => {
+        if (deps.isDisposed()) return;
+        if (!recovered) {
+          void deps.applyPendingEnvironmentMove?.(threadId);
+          return;
+        }
+
         queueRetryFirst({ db: deps.db, eventBus: deps.eventBus, threadId, turn });
         void drainQueue(threadId);
       });

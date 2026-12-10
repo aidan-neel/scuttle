@@ -2,9 +2,17 @@ import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 import { findChromiumExecutable } from "../apps/server/src/services/browser/findChromium.ts";
+import {
+  ICON_FLAVORS,
+  type IconFlavor,
+  orangeFromBlueSvg,
+  parseIconFlavor,
+} from "./desktop-icon-flavors.ts";
 
 const ASSETS = NodePath.join(import.meta.dir, "../apps/desktop/assets");
-const DEV_ICONS = NodePath.join(import.meta.dir, "../apps/desktop/src-tauri/icons-dev");
+const TAURI_DIR = NodePath.join(import.meta.dir, "../apps/desktop/src-tauri");
+const WEB_DEV_ICONS = NodePath.join(import.meta.dir, "../apps/web/dev-icons");
+const APPLE_TOUCH_SIZE = 180;
 
 const ICONSET: ReadonlyArray<readonly [string, number]> = [
   ["icon_16x16.png", 16],
@@ -122,9 +130,17 @@ const packIcns = (entries: ReadonlyArray<readonly [string, Uint8Array]>): Uint8A
   return icns;
 };
 
-const env = process.argv.slice(2).includes("--env=dev") ? "dev" : "stable";
-const source = NodePath.join(ASSETS, env === "dev" ? "icon-dev.svg" : "icon.svg");
-const svg = NodeFS.readFileSync(source, "utf8");
+const readSvg = (flavor: IconFlavor): string => {
+  const read = (name: string) => NodeFS.readFileSync(NodePath.join(ASSETS, name), "utf8");
+  if (flavor === "stable") return read("icon.svg");
+  if (flavor === "dev") return read("icon-dev.svg");
+
+  return orangeFromBlueSvg(read("icon-dev.svg"));
+};
+
+const flavorArg = process.argv.slice(2).find((arg) => arg.startsWith("--flavor="));
+const flavor = parseIconFlavor(flavorArg?.slice("--flavor=".length) ?? "stable");
+const svg = readSvg(flavor);
 
 const chromium = findChromiumExecutable();
 if (chromium === null) {
@@ -133,27 +149,38 @@ if (chromium === null) {
 
 const work = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "scuttle-icons-"));
 const namedSizes = [...ICONSET, ...TAURI_PNGS, ...ICNS_TYPES].map(([, size]) => size);
-const sizes = [...new Set([...namedSizes, ...ICO_SIZES])];
+const sizes = [...new Set([...namedSizes, ...ICO_SIZES, APPLE_TOUCH_SIZE])];
 const rendered = new Map(sizes.map((size) => [size, render(chromium, work, svg, size)] as const));
 const png = (size: number) => rendered.get(size) ?? new Uint8Array();
 const ico = packIco(ICO_SIZES.map((size) => [size, png(size)] as const));
 
-if (env === "dev") {
-  NodeFS.mkdirSync(DEV_ICONS, { recursive: true });
+const writeTauriIcons = (dir: string) => {
+  NodeFS.mkdirSync(dir, { recursive: true });
   for (const [name, size] of TAURI_PNGS) {
-    NodeFS.writeFileSync(NodePath.join(DEV_ICONS, name), png(size));
+    NodeFS.writeFileSync(NodePath.join(dir, name), png(size));
   }
-  NodeFS.writeFileSync(NodePath.join(DEV_ICONS, "icon.ico"), ico);
+  NodeFS.writeFileSync(NodePath.join(dir, "icon.ico"), ico);
   NodeFS.writeFileSync(
-    NodePath.join(DEV_ICONS, "icon.icns"),
+    NodePath.join(dir, "icon.icns"),
     packIcns(ICNS_TYPES.map(([type, size]) => [type, png(size)] as const)),
   );
-} else {
+};
+
+if (flavor === "stable") {
   for (const [name, size] of ICONSET) {
     NodeFS.writeFileSync(NodePath.join(ASSETS, "icon.iconset", name), png(size));
   }
   NodeFS.writeFileSync(NodePath.join(ASSETS, "icon.png"), png(512));
   NodeFS.writeFileSync(NodePath.join(ASSETS, "icon.ico"), ico);
+} else {
+  writeTauriIcons(NodePath.join(TAURI_DIR, ICON_FLAVORS[flavor].tauriDir));
+}
+
+if (flavor === "dev-server") {
+  NodeFS.mkdirSync(WEB_DEV_ICONS, { recursive: true });
+  NodeFS.writeFileSync(NodePath.join(WEB_DEV_ICONS, "favicon.svg"), svg);
+  NodeFS.writeFileSync(NodePath.join(WEB_DEV_ICONS, "favicon.ico"), ico);
+  NodeFS.writeFileSync(NodePath.join(WEB_DEV_ICONS, "apple-touch-icon.png"), png(APPLE_TOUCH_SIZE));
 }
 NodeFS.rmSync(work, { recursive: true, force: true });
-console.log(`Rendered the ${env} icons from ${NodePath.basename(source)}`);
+console.log(`Rendered the ${flavor} icons`);

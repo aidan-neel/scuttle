@@ -4,6 +4,7 @@ import {
   mostConstrainedWindow,
   type ProviderUsageLimitSnapshot,
   type ResolvedModelTiers,
+  slotValue,
   windowLimitsModel,
 } from "@scuttle/contracts";
 
@@ -78,14 +79,14 @@ export const pickQuotaAwareSeat = (input: {
 }): SeatQuotaDecision => {
   const { tiers, size, limits } = input;
   const minRemaining = input.minRemainingPercent ?? DEFAULT_MIN_REMAINING_PERCENT;
-  const selection = tiers.sizes[size].value;
+  const selection = slotValue(tiers.sizes[size]);
   if (selection === undefined) return { kind: "unset", size };
 
   const pressure = selectionQuotaPressure(selection, limits, minRemaining);
   if (pressure === undefined) return { kind: "primary", size, selection };
 
   for (const candidateSize of fallbackSizes(size)) {
-    const candidate = tiers.sizes[candidateSize].value;
+    const candidate = slotValue(tiers.sizes[candidateSize]);
     if (candidate === undefined || input.eligible?.(candidate) === false) continue;
     if (selectionQuotaPressure(candidate, limits, minRemaining) !== undefined) continue;
     return {

@@ -1,3 +1,4 @@
+import { ensureModelStackSchema } from "./modelStackSchema.ts";
 import type { Database } from "bun:sqlite";
 import { ensureAgentMemorySchemas } from "./agentMemorySchemas.ts";
 import { ensureEnvironmentSchemas } from "./environmentSchemas.ts";
@@ -248,4 +249,5 @@ export const ensurePlatformSchemas = (db: Database): void => {
   ensureTurnSearchIndex(db);
   ensureGithubSyncSchemas(db);
   ensureAgentMemorySchemas(db);
+  ensureModelStackSchema(db);
 };

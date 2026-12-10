@@ -19,6 +19,20 @@ const modelSelection: ModelSelection = {
   model: "any-model",
 };
 
+const CHILD = {
+  id: ThreadId.make("child-1"),
+  projectId: ProjectId.make("proj-1"),
+  projectName: "demo",
+  title: "Fix tab widths",
+  runtime: "local",
+  branch: "main",
+  cwd: "/tmp/demo",
+  modelSelection,
+  runtimeMode: "auto",
+  interactionMode: "default",
+  status: { kind: "idle" },
+} as const;
+
 const setup = (options: { readonly bot: boolean }) => {
   const db = new Database(":memory:");
   applyScuttleMigrations(db);
@@ -135,6 +149,82 @@ describe("previous turn interruption context", () => {
     expect(wrapped.prompt).toContain(TAG);
     expect(wrapped.prompt).toContain("Your previous turn failed: Turn exceeded 30 minutes.");
     expect(wrapped.prompt).toContain("Nothing from it reached the user.");
+    db.close();
+  });
+
+  const LATER = "2026-12-03T00:05:00.000Z";
+  const EARLIER = "2026-12-02T23:00:00.000Z";
+
+  const seedWork = (db: Database, threadId: string) => {
+    insertThreadRow(db, { ...CHILD, now: NOW });
+    insertThreadRow(db, { ...CHILD, id: ThreadId.make("child-0"), title: "Old worker", now: NOW });
+    db.prepare(
+      `INSERT INTO agent_delegations (id, parent_thread_id, child_thread_id, key, role, kind, title, brief, model_selection_json, status, created_at)
+       VALUES ('d-0', ?1, 'child-0', 'DEMO-3', 'small', 'task', 'Old worker', 'x', '{}', 'running', ?2),
+              ('d-1', ?1, 'child-1', 'DEMO-4', 'design', 'task', 'Fix tab widths', 'x', '{}', 'running', ?3)`,
+    ).run(threadId, EARLIER, NOW);
+  };
+
+  const seedSteps = (db: Database, threadId: string) =>
+    db
+      .prepare(
+        `INSERT INTO activities (id, turn_id, thread_id, seq, kind, label, active_label, status, started_at)
+         VALUES ('a-1', 'turn-2', ?1, 1, 'tool', 'Delegated Fix tab widths', 'Delegating', 'completed', ?2),
+                ('a-2', 'turn-2', ?1, 2, 'thinking', 'Thought', 'Thinking', 'completed', ?2),
+                ('a-3', 'turn-2', ?1, 3, 'tool', 'Messaging worker', 'Messaging', 'running', ?2)`,
+      )
+      .run(threadId, NOW);
+
+  it("tells a bot which workers its stopped turn started and which steps finished", () => {
+    const { db, thread } = setup({ bot: true });
+    const next = wrapNextTurn(db, thread);
+    seedWork(db, thread.id);
+    seedSteps(db, thread.id);
+    const wrapped = next({ status: "interrupted", assistant: "I'm going to steer [SCUT" });
+    expect(wrapped.prompt).toContain("the user has not seen a report of them");
+    expect(wrapped.prompt).toContain(
+      "- Started [DEMO-4](scuttle-thread://child-1) Fix tab widths on the design role.",
+    );
+    expect(wrapped.prompt).not.toContain("DEMO-3");
+    expect(wrapped.prompt).toContain(
+      "Steps that finished before it stopped:\n- Delegated Fix tab widths\nOpen",
+    );
+    expect(wrapped.prompt).not.toContain("Thought");
+    expect(wrapped.prompt).not.toContain("Messaging worker");
+    expect(wrapped.prompt).toContain("name each worker above with its link");
+    db.close();
+  });
+
+  it("lists a bot's finished steps without asking for a report when it started no worker", () => {
+    const { db, thread } = setup({ bot: true });
+    const next = wrapNextTurn(db, thread);
+    seedSteps(db, thread.id);
+    const wrapped = next({ status: "interrupted", assistant: "Half" });
+    expect(wrapped.prompt).toContain("Steps that finished before it stopped:");
+    expect(wrapped.prompt).not.toContain("name each worker above");
+    db.close();
+  });
+
+  it("leaves steps out on a plain thread", () => {
+    const { db, thread } = setup({ bot: false });
+    const next = wrapNextTurn(db, thread);
+    seedSteps(db, thread.id);
+    const wrapped = next({ status: "interrupted", assistant: "Half" });
+    expect(wrapped.prompt).not.toContain("Steps that finished");
+    expect(wrapped.prompt).not.toContain("name each worker above");
+    db.close();
+  });
+
+  it("leaves out workers started after the stopped turn ended", () => {
+    const { db, thread } = setup({ bot: true });
+    const next = wrapNextTurn(db, thread);
+    insertThreadRow(db, { ...CHILD, now: NOW });
+    db.prepare(
+      `INSERT INTO agent_delegations (id, parent_thread_id, child_thread_id, key, role, kind, title, brief, model_selection_json, status, created_at)
+       VALUES ('d-2', ?, 'child-1', 'DEMO-5', 'small', 'task', 'Later', 'x', '{}', 'running', ?)`,
+    ).run(thread.id, LATER);
+    const wrapped = next({ status: "interrupted", assistant: "Half" });
+    expect(wrapped.prompt).not.toContain("DEMO-5");
     db.close();
   });
 

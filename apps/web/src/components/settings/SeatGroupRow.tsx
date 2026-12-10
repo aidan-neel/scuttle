@@ -32,9 +32,8 @@ export const inheritedSourceLabel = (
   scopeKind: StackScopeKind,
   projectName?: string,
 ): string | null => {
-  if (source === scopeKind || source === "inherit") return null;
+  if (source === scopeKind) return null;
   if (source === "global") return "Global";
-  if (source === "astack") return "models.md";
   if (source === "project") return projectName ?? "Project";
   return "Bot";
 };
@@ -55,7 +54,7 @@ export function SeatGroupRow({
   readonly title: string;
   readonly description: string;
   readonly seats: ReadonlyArray<ModelSelection>;
-  readonly source: ModelTierSource;
+  readonly source: ModelTierSource | null;
   readonly scopeKind: StackScopeKind;
   readonly projectName: string | undefined;
   readonly overridden: boolean;
@@ -64,7 +63,7 @@ export function SeatGroupRow({
   readonly onChange: (next: ReadonlyArray<ModelSelection>) => void;
   readonly onReset: () => void;
 }) {
-  const badge = inheritedSourceLabel(source, scopeKind, projectName);
+  const badge = source === null ? null : inheritedSourceLabel(source, scopeKind, projectName);
   const distinctProviders = new Set(seats.map((seat) => seat.providerKind)).size;
   const hasDuplicateVendor = seats.length > 1 && distinctProviders < seats.length;
 
@@ -101,6 +100,8 @@ export function SeatGroupRow({
           </Button>
         </div>
       </div>
+
+      {seats.length === 0 && <p className="text-label text-fg-faint">Not set</p>}
 
       {seats.length > 0 && (
         <div className="flex flex-col gap-1.5">

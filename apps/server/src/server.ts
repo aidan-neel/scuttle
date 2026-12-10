@@ -28,7 +28,6 @@ import {
 } from "./staticAssets.ts";
 
 export { makeAppLayer };
-export { defaultAstackModelsPath } from "./services/astackModelsFallback.ts";
 
 export interface ScuttleServerHandle {
   readonly host: string;

@@ -48,6 +48,7 @@ import { SIDEBAR_KEYBOARD_SCENARIOS } from "./scenariosSidebarKeyboard.ts";
 import { SKILLS_CARD_SCENARIOS } from "./scenariosSkillsCard.ts";
 import { SWARM_SCENARIOS } from "./scenariosSwarm.ts";
 import { BOT_POLISH_SCENARIOS } from "./scenariosBotPolish.ts";
+import { BOT_QUEUE_SCENARIOS } from "./scenariosBotQueue.ts";
 import { TAIL_STREAM_SCENARIOS } from "./scenariosTailStream.ts";
 import { TAB_SCENARIOS } from "./scenariosTabs.ts";
 import { TRANSITION_SCENARIOS } from "./scenariosTransitions.ts";
@@ -121,6 +122,7 @@ export const SCENARIOS: ReadonlyArray<Scenario> = [
   ...APPROVAL_CARD_SCENARIOS,
   ...SCRATCH_PROJECT_SCENARIOS,
   ...BOT_STATE_SCENARIOS,
+  ...BOT_QUEUE_SCENARIOS,
   ...ENVIRONMENT_PICKER_SCENARIOS,
   ...FREEZE_SCENARIOS,
 ].toSorted((a, b) => a.id - b.id);

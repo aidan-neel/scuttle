@@ -106,14 +106,19 @@ describe("crew row words", () => {
     expect(crewVerb([{ status: "waiting_parent" }, { status: "running" }])).toBe("Waiting on");
   });
 
-  test("writes the finished receipt with names, a count, or what did not finish", () => {
+  test("writes the finished receipt as one line with names, a count, how long, and what missed", () => {
     const done = { status: "completed" } as const;
-    expect(receiptText([done, done, done], ["SCUT-9", "SCUT-10", "SCUT-11"])).toBe(
-      "SCUT-9, SCUT-10 & SCUT-11 finished",
+    expect(receiptText([done, done, done], ["SCUT-9", "SCUT-10", "SCUT-11"], "4m 12s")).toBe(
+      "SCUT-9, SCUT-10 & SCUT-11 finished, worked for 4m 12s",
     );
-    expect(receiptText([done, done, done, done], ["a", "b", "c", "d"])).toBe("4 workers finished");
-    expect(receiptText([done, { status: "failed" }], ["a", "b"])).toBe("a & b finished · 1 failed");
-    expect(receiptText([{ status: "canceled" }], ["a"])).toBe("a stopped");
+    expect(receiptText([done, done, done, done], ["a", "b", "c", "d"], null)).toBe(
+      "4 workers finished",
+    );
+    expect(receiptText([done, { status: "failed" }], ["a", "b"], "36s")).toBe(
+      "a & b finished, worked for 36s, 1 failed",
+    );
+    expect(receiptText([{ status: "failed" }], ["a"], "36s")).toBe("a failed, worked for 36s");
+    expect(receiptText([{ status: "canceled" }], ["a"], null)).toBe("a stopped");
   });
 
   test("freezes the clock at the span from the first hand-off to the last finish", () => {

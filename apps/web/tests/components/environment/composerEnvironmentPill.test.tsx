@@ -11,6 +11,7 @@ import {
   BUILD_BOX,
   nextTask,
   renderComponent,
+  requests,
   setRoutes,
   SIGNED_IN,
   SIGNED_OUT,
@@ -39,6 +40,12 @@ const signedIn = () =>
     "/api/cloud/status": { status: 200, body: SIGNED_IN },
     "/api/cloud/environments": { status: 200, body: { environments: [BUILD_BOX] } },
   });
+
+const RUNNING = { kind: "running", startedAt: "2026-12-07T00:00:00Z", phase: "working" } as const;
+const WAITING = { to: BUILD, queuedAt: "2026-12-07T00:00:00Z" };
+
+const moveRequests = () =>
+  requests.filter((request) => request.url.endsWith("/environment-move")).map((r) => r.body);
 
 const pill = () => document.querySelector<HTMLButtonElement>('button[aria-label^="Environment: "]');
 
@@ -125,18 +132,49 @@ describe("ThreadEnvironmentPill", () => {
     expect(document.querySelector('[title="/repo/app"]')?.textContent).toBe("/repo/app");
   });
 
-  test("a bot shows its machine and is locked while its turn runs", async () => {
+  test("a running bot keeps its picker open and queues the machine picked", async () => {
     setLocalHealth(HEALTH);
     signedIn();
-    const thread = makeThread("t1", {
-      status: { kind: "running", startedAt: "2026-12-07T00:00:00Z", phase: "working" },
-    });
+    const thread = makeThread("t1", { status: RUNNING });
     const agent = makeAgent("a1", "t1");
     await renderComponent(
       () => <ThreadEnvironmentPill subject={{ kind: "bot", agent, thread }} />,
       "homeserver",
     );
 
-    expect(pill()?.disabled).toBe(true);
+    expect(pill()?.disabled).toBe(false);
+    await openPill();
+    await pickMenuRadio("build-box");
+
+    expect(moveRequests()).toEqual([{ targetEnvironmentId: "env_1" }]);
+    expect(document.body.textContent).not.toContain("Move Thread t1");
+  });
+
+  test("shows the queued machine with a hint that it waits for the turn", async () => {
+    setLocalHealth(HEALTH);
+    signedIn();
+    const thread = makeThread("t1", { status: RUNNING, pendingEnvironmentMove: WAITING });
+    await renderComponent(
+      () => <ThreadEnvironmentPill subject={{ kind: "thread", thread }} />,
+      "after this turn",
+    );
+
+    expect(pill()?.getAttribute("aria-label")).toBe("Environment: build-box, after this turn");
+    await openPill();
+    expect(document.body.textContent).toContain("Moves to build-box when this turn ends.");
+  });
+
+  test("picking the current machine while a move waits cancels it", async () => {
+    setLocalHealth(HEALTH);
+    signedIn();
+    const thread = makeThread("t1", { status: RUNNING, pendingEnvironmentMove: WAITING });
+    await renderComponent(
+      () => <ThreadEnvironmentPill subject={{ kind: "thread", thread }} />,
+      "after this turn",
+    );
+    await openPill();
+    await pickMenuRadio("homeserver");
+
+    expect(moveRequests()).toEqual([{ targetEnvironmentId: null }]);
   });
 });

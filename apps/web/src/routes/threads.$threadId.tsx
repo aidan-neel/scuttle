@@ -46,6 +46,7 @@ import { ThreadPanels } from "@/components/thread/ThreadPanels.tsx";
 import { ThreadNotices } from "@/components/thread/ThreadNotices.tsx";
 import { threadNotices } from "@/components/thread/threadNotices.ts";
 import { ThreadTurnList } from "@/components/thread/ThreadTurnList.tsx";
+import { useTranscriptSelection } from "@/components/thread/useTranscriptSelection.ts";
 import { EnvironmentHandoffList } from "@/components/environment/EnvironmentHandoffCard.tsx";
 import { placeHandoffs } from "@/components/environment/handoffPlacement.ts";
 import { RemoteThreadNotice } from "@/components/environment/RemoteThreadNotice.tsx";
@@ -169,6 +170,7 @@ function ThreadView({
   const contentRef = useRef<HTMLDivElement | null>(null);
   const composerRef = useRef<ComposerHandle | null>(null);
   useWheelScrollGuard(scrollRef);
+  useTranscriptSelection(scrollRef);
   const { turnId: jumpTurnId } = Route.useSearch();
   const navigate = Route.useNavigate();
   const detailSettled = useWorkspaceSelector(

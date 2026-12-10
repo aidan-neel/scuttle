@@ -34,7 +34,23 @@ describe("default bot instructions", () => {
       expect(text).toContain("I'll come back with the PR once CI is green and review is clean.");
       expect(text).toMatch(/which worker.*role.*why/s);
     }
-    expect(instructions).toContain("Never poll or narrate tool calls");
+    expect(instructions).toContain("Never poll or narrate each step");
+  });
+
+  it("announces the dispatch in one short line before starting the worker", () => {
+    const announce = "I'm going to dispatch a design worker to fix the tab widths.";
+    for (const text of [instructions, AGENT_VOICE_GUIDELINES]) {
+      expect(text).toContain(announce);
+      expect(text).toMatch(/one or two short sentences saying what you're about to do/);
+    }
+    expect(AGENT_VOICE_GUIDELINES).toContain("then call `scuttle_delegate_task`");
+    expect(AGENT_VOICE_GUIDELINES).toContain("without repeating it");
+    expect(AGENT_VOICE_GUIDELINES).toContain("Never narrate play-by-play");
+    expect(AGENT_VOICE_GUIDELINES).toContain(
+      "The single announce line before a dispatch is the only text that comes before a tool call.",
+    );
+    expect(AGENT_VOICE_GUIDELINES).not.toContain("one final, permanent message");
+    expect(AGENT_VOICE_GUIDELINES).not.toContain("The one exception");
   });
 
   it("documents the live browser toolkit", () => {

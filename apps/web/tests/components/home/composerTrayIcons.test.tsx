@@ -66,7 +66,7 @@ describe("composer tray chips in a narrow tray", () => {
 
     expect(html).toContain('aria-label="Checkout: New worktree from main"');
     expect(html).toContain('title="New worktree from main"');
-    expect(labelSpan(html, "main")).toContain("font-mono");
+    expect(html).not.toContain("font-mono");
     expect(html).not.toContain(TRAY_ICON_LABEL);
     expect(html).not.toContain(TRAY_ICON_CHIP);
   });
@@ -92,7 +92,7 @@ describe("composer tray chips in a narrow tray", () => {
     );
 
     expect(html).toContain('aria-label="Checkout: Existing worktree feat/existing"');
-    expect(labelSpan(html, "feat/existing")).toContain("font-mono");
+    expect(html).not.toContain("font-mono");
   });
 
   test("a local checkout shows only the branch, with no Local prefix", () => {
