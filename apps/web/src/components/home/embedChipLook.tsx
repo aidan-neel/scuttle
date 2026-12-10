@@ -148,7 +148,6 @@ function contextLook(embed: EmbedOf<"context">): EmbedChipLook {
           <BotIdenticon
             avatar={embed.avatar}
             size="sm"
-            still
             className="inline-block align-[-0.1875rem]"
           />
         ),
