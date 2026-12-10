@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import type { ThreadAttachment } from "@scuttle/contracts";
+import type { PromptChipSpan, ThreadAttachment } from "@scuttle/contracts";
 import { KEY_DOWN_COMMAND, UNDO_COMMAND } from "lexical";
 import { act } from "react";
 import { DRAFTS_KEY, setupComposerHarness } from "../../support/composerHarness.tsx";
@@ -19,7 +19,7 @@ const LOGO = {
   sizeBytes: 512,
 } as const satisfies ThreadAttachment;
 
-const imageChipAt = (at: number) => [
+const imageChipAt = (at: number): ReadonlyArray<PromptChipSpan> => [
   { start: at, end: at, chip: { kind: "image", attachment: 0 } },
 ];
 

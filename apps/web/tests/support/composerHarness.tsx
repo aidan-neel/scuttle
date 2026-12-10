@@ -2,7 +2,7 @@ import { GlobalRegistrator } from "@happy-dom/global-registrator";
 import { LexicalComposer } from "@lexical/react/LexicalComposer";
 import { EditorRefPlugin } from "@lexical/react/LexicalEditorRefPlugin";
 import { afterAll, afterEach, beforeAll, beforeEach, mock } from "bun:test";
-import type { ThreadAttachment, UploadedAttachment } from "@scuttle/contracts";
+import type { PromptChipSpan, ThreadAttachment, UploadedAttachment } from "@scuttle/contracts";
 import {
   $createNodeSelection,
   $getRoot,
@@ -23,7 +23,11 @@ type ClientModule = typeof import("react-dom/client");
 type MotionModule = typeof import("motion/react");
 type SurfaceModule = typeof import("../../src/components/home/ComposerSurface.tsx");
 type PluginsModule = typeof import("../../src/components/home/ComposerLexicalPlugins.tsx");
-type Submitted = { readonly prompt: string; readonly attachments: ReadonlyArray<ThreadAttachment> };
+type Submitted = {
+  readonly prompt: string;
+  readonly attachments: ReadonlyArray<ThreadAttachment>;
+  readonly promptChips: ReadonlyArray<PromptChipSpan>;
+};
 
 export interface FetchCall {
   readonly url: string;
