@@ -53,8 +53,36 @@ export const capture = async (argv: ReadonlyArray<string>, cwd?: string) => {
   return { stdout: stdout.trim(), stderr: stderr.trim(), exitCode };
 };
 
+type Captured = Awaited<ReturnType<typeof capture>>;
+
+const INTEROP_RETRY_DELAYS_MS = [500, 1500, 3000];
+
+export const isInteropLaunchFailure = (result: Captured): boolean =>
+  result.exitCode !== 0 && /UtilAcceptVsock|accept4 failed/.test(result.stderr);
+
+export const retryInteropLaunch = async (
+  run: () => Promise<Captured>,
+  delaysMs: readonly number[] = INTEROP_RETRY_DELAYS_MS,
+  sleep: (ms: number) => Promise<unknown> = Bun.sleep,
+): Promise<Captured> => {
+  let result = await run();
+  for (const delayMs of delaysMs) {
+    if (!isInteropLaunchFailure(result)) return result;
+    await sleep(delayMs);
+    result = await run();
+  }
+  if (!isInteropLaunchFailure(result)) return result;
+
+  throw new Error(
+    `WSL could not start a Windows process after ${delaysMs.length + 1} tries (${result.stderr}). Run \`wsl --shutdown\` in PowerShell, reopen your WSL terminal, and try again.`,
+  );
+};
+
+const captureWindows = (argv: ReadonlyArray<string>) =>
+  retryInteropLaunch(() => capture(argv, WINDOWS_CWD));
+
 export const readWindowsCommandOutput = async (command: string): Promise<string> => {
-  const { stdout, stderr, exitCode } = await capture(["cmd.exe", "/c", command], WINDOWS_CWD);
+  const { stdout, stderr, exitCode } = await captureWindows(["cmd.exe", "/c", command]);
   if (exitCode !== 0) {
     throw new Error(`Windows command failed (${exitCode}): ${stderr || command}`);
   }
@@ -63,10 +91,13 @@ export const readWindowsCommandOutput = async (command: string): Promise<string>
 
 export const runPowerShell = async (script: string): Promise<string> => {
   const encoded = Buffer.from(script, "utf16le").toString("base64");
-  const { stdout, stderr, exitCode } = await capture(
-    ["powershell.exe", "-NoProfile", "-NonInteractive", "-EncodedCommand", encoded],
-    WINDOWS_CWD,
-  );
+  const { stdout, stderr, exitCode } = await captureWindows([
+    "powershell.exe",
+    "-NoProfile",
+    "-NonInteractive",
+    "-EncodedCommand",
+    encoded,
+  ]);
   if (exitCode !== 0) throw new Error(`PowerShell failed (${exitCode}): ${stderr || stdout}`);
   return stdout;
 };
@@ -98,7 +129,7 @@ const firstLine = (output: string): string | undefined =>
     .find((line) => line.length > 0);
 
 const whereWindowsCommand = async (command: string): Promise<string | undefined> => {
-  const { stdout, exitCode } = await capture(["cmd.exe", "/c", `where ${command}`], WINDOWS_CWD);
+  const { stdout, exitCode } = await captureWindows(["cmd.exe", "/c", `where ${command}`]);
   return exitCode === 0 ? firstLine(stdout) : undefined;
 };
 
@@ -134,13 +165,23 @@ export const findWindowsExecutable = async (
   return undefined;
 };
 
-export const readWindowsHostDirs = async (): Promise<WindowsHostDirs> => {
-  const [localAppDataWin, appDataWin, userProfileWin] = await Promise.all([
-    readWindowsCommandOutput("echo %LOCALAPPDATA%"),
-    readWindowsCommandOutput("echo %APPDATA%"),
-    readWindowsCommandOutput("echo %USERPROFILE%"),
-  ]);
+export const parseWindowsHostDirs = (output: string): WindowsHostDirs => {
+  const [localAppDataWin, appDataWin, userProfileWin] = output
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter((line) => line.length > 0);
+  if (!localAppDataWin || !appDataWin || !userProfileWin || output.includes("%")) {
+    throw new Error(`Could not read the Windows user folders from cmd.exe output: ${output}`);
+  }
+
   return { localAppDataWin, appDataWin, userProfileWin };
+};
+
+export const readWindowsHostDirs = async (): Promise<WindowsHostDirs> => {
+  const output = await readWindowsCommandOutput(
+    "echo %LOCALAPPDATA%& echo %APPDATA%& echo %USERPROFILE%",
+  );
+  return parseWindowsHostDirs(output);
 };
 
 const BUN_WINDOWS_ASSET = "bun-windows-x64.zip";
