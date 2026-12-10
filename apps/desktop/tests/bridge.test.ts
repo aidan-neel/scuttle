@@ -59,12 +59,15 @@ class FakeElement {
 
 const DRAG_EXCLUDED =
   '.desktop-no-drag, button, a, input, select, textarea, [role="button"], [role="tab"]';
+const NATIVE_MENU_TARGETS =
+  'input, textarea, [contenteditable]:not([contenteditable="false"]), a[href], img';
 
 interface InstallOptions {
   readonly hostname?: string;
   readonly platform?: string;
   readonly flavor?: string;
   readonly replies?: object;
+  readonly selection?: string;
 }
 
 const install = (options: InstallOptions = {}) => {
@@ -75,6 +78,7 @@ const install = (options: InstallOptions = {}) => {
   const page: Record<string, unknown> = {
     location: { protocol: "http:", hostname, origin: `http://${hostname}:4312`, pathname: "/" },
     Element: FakeElement,
+    getSelection: () => options.selection ?? "",
     addEventListener: (type: string, listener: DomListener) => dom.set(type, listener),
     __TAURI__: {
       core: {
@@ -188,6 +192,27 @@ describe("bridge.js", () => {
     dom.get("contextmenu")?.({ ...event, defaultPrevented: true });
 
     expect(calls).toEqual(["preventDefault"]);
+  });
+
+  it("keeps the native context menu on Windows for fields, links, images, and selected text", () => {
+    const rightClick = (target: FakeElement, selection = "") => {
+      const { dom } = install({ platform: "win32", selection });
+      let prevented = false;
+      dom.get("contextmenu")?.({
+        defaultPrevented: false,
+        target,
+        preventDefault: () => {
+          prevented = true;
+        },
+      });
+      return prevented;
+    };
+    const chrome = new FakeElement(new Set());
+    const editable = new FakeElement(new Set([NATIVE_MENU_TARGETS]));
+
+    expect(rightClick(editable)).toBe(false);
+    expect(rightClick(chrome, "selected words")).toBe(false);
+    expect(rightClick(chrome)).toBe(true);
   });
 
   it("keeps the native context menu off Windows", () => {
