@@ -1,5 +1,11 @@
 import type { Database } from "bun:sqlite";
-import type { ProviderConfig, SendTurnInput, Thread, TurnOrigin } from "@scuttle/contracts";
+import type {
+  ProviderConfig,
+  SendTurnInput,
+  SendTurnResult,
+  Thread,
+  TurnOrigin,
+} from "@scuttle/contracts";
 import type { ThreadId } from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
 import type * as EventBus from "./EventBus.ts";
@@ -7,13 +13,14 @@ import { prepareThreadForTurn } from "./threadLocationUpdate.ts";
 import {
   dispatchMidRunTurn,
   deferDuringRollover as deferQueued,
+  queueTurn,
   startingTurn,
   type StartSteeringTurn,
   stopRunForPendingLocation,
 } from "./threadQueueDispatch.ts";
-import { listQueuedTurnsByThread } from "./threadQueueStore.ts";
 import { ThreadServiceError } from "./threadServiceTypes.ts";
 import { readThreadById } from "./threadStore.ts";
+import type { ThreadTurnBoundary } from "./threadTurnBoundary.ts";
 import { startPreparedTurn } from "./threadTurnDispatch.ts";
 import { isAutomatedOrigin } from "./turnQueries.ts";
 import type { ActiveRun, PendingApprovalResolver, TurnRunnerDeps } from "./turnRunner.ts";
@@ -28,7 +35,7 @@ export const makeThreadTurnSend = (deps: {
   readonly apiBaseUrl: () => string;
   readonly skillsRoot: string;
   readonly rolloverInProgress: (threadId: ThreadId) => Promise<void> | undefined;
-  readonly isDrainingQueue: (threadId: ThreadId) => boolean;
+  readonly boundary: ThreadTurnBoundary;
   readonly requireThread: (threadId: ThreadId) => Effect.Effect<Thread, ThreadServiceError>;
   readonly requireEnabledProvider: (
     providerId: Thread["modelSelection"]["providerId"],
@@ -45,6 +52,47 @@ export const makeThreadTurnSend = (deps: {
     Effect.promise(() =>
       deferQueued(deps.rolloverInProgress(threadId), { db, eventBus, threadId, turnInput, origin }),
     );
+
+  // Between two turns the thread applies a waiting machine move and starts its queue. A message sent
+  // then joins the queue, and an automated turn reads as busy so its wakeup tries again later.
+  const isHeld = (threadId: ThreadId) =>
+    activeRuns.has(threadId) ||
+    deps.boundary.isHeld(threadId) ||
+    readThreadById(db, threadId)?.pendingEnvironmentMove !== undefined;
+
+  const startOrHold = (
+    prepared: Thread,
+    input: SendTurnInput,
+    origin: TurnOrigin,
+    providerConfig: ProviderConfig,
+  ): Effect.Effect<SendTurnResult, ThreadServiceError> => {
+    const threadId = prepared.id;
+    if (isHeld(threadId) && isAutomatedOrigin(origin)) {
+      return Effect.fail(
+        new ThreadServiceError({
+          detail: "This thread already has a turn running: a queued message or move is starting.",
+        }),
+      );
+    }
+    if (isHeld(threadId)) {
+      const queued = queueTurn({ db, eventBus, threadId, turnInput: input, origin });
+      deps.boundary.requestDrain(threadId);
+      return Effect.succeed(queued);
+    }
+
+    const turn = startPreparedTurn({
+      db,
+      eventBus,
+      runnerDeps: deps.runnerDeps,
+      existing: prepared,
+      turnInput: input,
+      origin,
+      providerConfig,
+      apiBaseUrl: deps.apiBaseUrl(),
+      skillsRoot: deps.skillsRoot,
+    });
+    return Effect.succeed({ kind: "started", turn });
+  };
 
   const dispatchTurn = Effect.fn("ThreadService.dispatchTurn")(function* (
     threadId: ThreadId,
@@ -90,29 +138,9 @@ export const makeThreadTurnSend = (deps: {
       }
       return outcome.result;
     }
-    // A message queued during the last turn is starting, so an automated turn that arrived after it
-    // waits its turn. Wakeups read this error as busy and try again.
-    const queuedStarting =
-      deps.isDrainingQueue(threadId) && listQueuedTurnsByThread(db, threadId).length > 0;
-    if (isAutomatedOrigin(origin) && queuedStarting) {
-      return yield* new ThreadServiceError({
-        detail: "This thread already has a turn running: a queued message is starting.",
-      });
-    }
-    const turn = yield* startingTurn(() =>
-      startPreparedTurn({
-        db,
-        eventBus,
-        runnerDeps: deps.runnerDeps,
-        existing: prepared,
-        turnInput: input,
-        origin,
-        providerConfig,
-        apiBaseUrl: deps.apiBaseUrl(),
-        skillsRoot: deps.skillsRoot,
-      }),
+    return yield* startingTurn(() => startOrHold(prepared, input, origin, providerConfig)).pipe(
+      Effect.flatten,
     );
-    return { kind: "started" as const, turn };
   });
 
   const sendTurn = Effect.fn("ThreadService.sendTurn")(function* (

@@ -71,6 +71,7 @@ export const makeAppLayer = (
     readonly updateOptions?: UpdateService.UpdateServiceOptions;
     readonly enableTelemetry?: boolean;
     readonly cloudFetch?: CloudFetch;
+    readonly cloudNow?: () => Date;
     readonly cloudProjectsOptions?: CloudProjectsService.CloudProjectsServiceOptions;
     readonly machineHeartbeatCredsPath?: string | null;
     readonly deviceOptions?: DeviceService.DeviceServiceOptions;
@@ -138,10 +139,10 @@ export const makeAppLayer = (
     Layer.provide(providerLayer),
   );
   const cloudStateLayer = CloudStateStore.layer.pipe(Layer.provide(configLayer));
-  const cloudSyncLayer = CloudSyncService.layer({ fetch: platformOptions?.cloudFetch }).pipe(
-    Layer.provide(configLayer),
-    Layer.provide(cloudStateLayer),
-  );
+  const cloudSyncLayer = CloudSyncService.layer({
+    fetch: platformOptions?.cloudFetch,
+    now: platformOptions?.cloudNow,
+  }).pipe(Layer.provide(configLayer), Layer.provide(cloudStateLayer));
   const environmentDirectoryLayer = EnvironmentDirectory.layer.pipe(Layer.provide(cloudSyncLayer));
   const projectLayer = ProjectService.layer.pipe(
     Layer.provide(environmentDirectoryLayer),

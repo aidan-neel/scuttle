@@ -1,4 +1,4 @@
-import { DEVICE_HUB_ROUTE_PREFIX, SPEECH_STREAM_PATH } from "@scuttle/contracts";
+import { BOTS_MCP_PATH, DEVICE_HUB_ROUTE_PREFIX, SPEECH_STREAM_PATH } from "@scuttle/contracts";
 import type { ServerWebSocket } from "bun";
 import * as Effect from "effect/Effect";
 import * as ManagedRuntime from "effect/ManagedRuntime";
@@ -9,11 +9,13 @@ import { prepareHubSocket } from "./deviceRoutes.ts";
 import { makeAppLayer } from "./appLayer.ts";
 import { isAllowedLocalOrigin, maybeCompressJsonResponse, withCors } from "./httpResponse.ts";
 import { handleApiRequest } from "./httpRoutes.ts";
+import { startBotsMcp } from "./mcp/botsMcpStartup.ts";
 import { makeMcpSessionRegistry } from "./mcp/McpSessionRegistry.ts";
 import { createScuttleMcpHandler } from "./mcp/ScuttleMcpServer.ts";
 import { buildScuttleMcpDeps } from "./mcp/wireMcpDeps.ts";
 import { handleRpcMessage } from "./rpc.ts";
 import * as AgentService from "./services/AgentService.ts";
+import { makeBotMessaging } from "./services/botMessaging.ts";
 import { CdpBrowserEngine } from "./services/browser/CdpBrowserEngine.ts";
 import { reapOrphanedChromium } from "./services/browser/chromiumProcess.ts";
 import type { HubSocketRelay } from "./services/device/DeviceHubProxy.ts";
@@ -126,16 +128,22 @@ export const startScuttleServer = async (
     }),
   );
 
-  const { eventBus, mcpDeps } = await runtime.runPromise(
+  const { eventBus, mcpDeps, bots } = await runtime.runPromise(
     Effect.gen(function* () {
       const health = yield* HealthService.HealthService;
       yield* health.check();
       const eventBus = yield* EventBus.EventBus;
       const mcpDeps = yield* buildScuttleMcpDeps;
-      return { eventBus, mcpDeps };
+      const bots = yield* makeBotMessaging;
+      return { eventBus, mcpDeps, bots };
     }),
   );
   const mcpHandler = createScuttleMcpHandler({ registry: mcpRegistry, deps: mcpDeps });
+  const botsMcp = startBotsMcp({
+    dataDir: config.dataDir,
+    bots,
+    warn: (message) => runtime.runFork(Effect.logWarning(message)),
+  });
 
   type WsClientData =
     | { readonly kind: "rpc" }
@@ -163,6 +171,11 @@ export const startScuttleServer = async (
         async fetch(request, bunServer) {
           const url = new URL(request.url);
           const origin = request.headers.get("origin");
+
+          if (url.pathname === BOTS_MCP_PATH) {
+            if (request.method.toUpperCase() === "POST") bunServer.timeout(request, 0);
+            return botsMcp.handler(request);
+          }
 
           if (url.pathname === "/mcp") {
             if (request.method === "OPTIONS") return mcpPreflightResponse(origin);
@@ -204,6 +217,10 @@ export const startScuttleServer = async (
                 : { headers: { "Sec-WebSocket-Protocol": plan.protocol } }),
             });
             return upgraded ? undefined : new Response("WebSocket upgrade failed", { status: 400 });
+          }
+
+          if (url.pathname === "/api/mcp/bots/connection" && request.method === "GET") {
+            return withCors(Response.json(botsMcp.connection()), origin);
           }
 
           if (url.pathname.startsWith("/api/")) {
@@ -278,6 +295,7 @@ export const startScuttleServer = async (
   const urlHost = config.host.includes(":") ? `[${config.host}]` : config.host;
   const boundUrl = `http://${urlHost}:${boundPort}`;
   config.apiBaseUrlRef.url = boundUrl;
+  botsMcp.announce(config.host, boundPort);
   // The woken turns call this server back, so it has to be listening first.
   await runtime.runPromise(
     Effect.flatMap(AgentService.AgentService, (agents) => agents.resumeAfterRestart()),
@@ -302,6 +320,7 @@ export const startScuttleServer = async (
       clearTimeout(reapTimer);
       unsubscribeBus();
       clients.clear();
+      botsMcp.withdraw();
       await server.stop(true);
       const results = await Promise.allSettled([browserEngine.dispose(), runtime.dispose()]);
       const failure = results.find((result) => result.status === "rejected");

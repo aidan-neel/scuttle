@@ -30,7 +30,7 @@ import { renderEntityText } from "./EntityHoverCards.tsx";
 import { ImageAttachmentList, isImageAttachment } from "./ImageAttachments.tsx";
 import { unembeddedAttachments } from "./markdownImages.ts";
 import { AttachmentGallery, ImageGalleryProvider } from "./MarkdownImageGallery.tsx";
-import { trimPendingLink } from "./markdownPendingLink.ts";
+import { trimSettledPendingLink } from "./markdownPendingLink.ts";
 import { MarkdownView, PacedMarkdownView } from "./MarkdownView.tsx";
 import { isQuestionApproval } from "./questionModel.ts";
 import { useSmoothedStream } from "./useSmoothedStream.ts";
@@ -195,7 +195,7 @@ export const ThreadTurnView = memo(function ThreadTurnView({
   const replyText =
     streaming || turn.status === "completed"
       ? turn.assistantMessage
-      : trimPendingLink(turn.assistantMessage);
+      : trimSettledPendingLink(turn.assistantMessage);
   const sentImages = unembeddedAttachments(
     replyText,
     turn.assistantAttachments ?? NO_SENT_IMAGES,

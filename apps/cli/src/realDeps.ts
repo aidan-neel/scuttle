@@ -22,6 +22,7 @@ export function realDeps(signal: AbortSignal): CliDeps {
     fetch,
     env: process.env,
     homeDir: homedir(),
+    stdin: process.stdin,
     stdout: (text) => void process.stdout.write(text),
     stderr: (text) => void process.stderr.write(text),
     sleep: (ms, abort) =>

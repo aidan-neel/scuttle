@@ -5,8 +5,7 @@ import * as Effect from "effect/Effect";
 import * as ServerConfig from "../../src/config.ts";
 import * as Sqlite from "../../src/persistence/Sqlite.ts";
 import { wrapPromptForThread } from "../../src/services/agent/agentContext.ts";
-import { commitTurnContextEffects } from "../../src/services/agent/turnContextEffects.ts";
-import * as EventBus from "../../src/services/EventBus.ts";
+import { commitAcceptedPromptEffects } from "../../src/services/agent/turnContextEffects.ts";
 import {
   writeModelStackEnabled,
   writeModelTierScope,
@@ -34,7 +33,6 @@ describe("the model stack change notice", () => {
       Effect.gen(function* () {
         const config = yield* ServerConfig.ServerConfig;
         const { db } = yield* Sqlite.SqliteDatabase;
-        const eventBus = yield* EventBus.EventBus;
         const { agent } = yield* createProjectAgent(temp.gitRepo(repoName).repo, "repo");
         const thread = readThreadById(db, agent.primaryThreadId)!;
         const wrap = () =>
@@ -44,21 +42,14 @@ describe("the model stack change notice", () => {
             userPrompt: "Go",
             apiBaseUrl: config.apiBaseUrlRef.url,
           });
-        const complete = (effects: ReturnType<typeof wrap>["pendingEffects"]) =>
-          commitTurnContextEffects({
-            db,
-            eventBus,
-            threadId: thread.id,
-            sessionEpoch: thread.sessionEpoch ?? 0,
-            completedAt: new Date().toISOString(),
-            effects,
-          });
-        run({ db, agent, wrap, complete });
+        const accept = (effects: ReturnType<typeof wrap>["pendingEffects"]) =>
+          commitAcceptedPromptEffects(db, effects);
+        run({ db, agent, wrap, accept });
       }),
     );
 
   it("lists what changed, old to new, on the next turn and then never again", async () => {
-    await turn("scuttle-notice-", ({ db, wrap, complete }) => {
+    await turn("scuttle-notice-", ({ db, wrap, accept }) => {
       writeModelStackEnabled(db, true);
       writeModelTierScope(db, { kind: "global" }, { nano: NANO });
       writeModelTierScope(db, { kind: "global" }, { nano: NEXT_NANO, panel: [NANO] });
@@ -73,16 +64,16 @@ describe("the model stack change notice", () => {
       expect(first.prompt).toContain("panel: 0 seats -> claude/claude-haiku-5-5 effort=low");
 
       expect(wrap().prompt).toContain(NOTICE_OPEN);
-      complete(first.pendingEffects);
+      accept(first.pendingEffects);
       expect(wrap().prompt).not.toContain(NOTICE_OPEN);
       expect(wrap().pendingEffects.modelStackSeen).toBeUndefined();
     });
   });
 
   it("delivers a later change as its own notice", async () => {
-    await turn("scuttle-notice-later-", ({ db, wrap, complete }) => {
+    await turn("scuttle-notice-later-", ({ db, wrap, accept }) => {
       writeModelStackEnabled(db, true);
-      complete(wrap().pendingEffects);
+      accept(wrap().pendingEffects);
 
       writeModelTierScope(db, { kind: "global" }, { nano: NANO });
       const next = wrap();
@@ -92,10 +83,10 @@ describe("the model stack change notice", () => {
   });
 
   it("skips a save that changes nothing and a scope that belongs to another bot", async () => {
-    await turn("scuttle-notice-scope-", ({ db, wrap, complete }) => {
+    await turn("scuttle-notice-scope-", ({ db, wrap, accept }) => {
       writeModelStackEnabled(db, true);
       writeModelTierScope(db, { kind: "global" }, { nano: NANO });
-      complete(wrap().pendingEffects);
+      accept(wrap().pendingEffects);
 
       writeModelTierScope(db, { kind: "global" }, { nano: NANO });
       writeModelStackEnabled(db, true);
@@ -113,5 +104,5 @@ interface TurnContext {
   readonly db: import("bun:sqlite").Database;
   readonly agent: { readonly id: string };
   readonly wrap: () => ReturnType<typeof wrapPromptForThread>;
-  readonly complete: (effects: ReturnType<typeof wrapPromptForThread>["pendingEffects"]) => void;
+  readonly accept: (effects: ReturnType<typeof wrapPromptForThread>["pendingEffects"]) => void;
 }

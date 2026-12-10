@@ -16,6 +16,7 @@ import {
   isFilling,
   loadEarlierTurns,
   openTurnWindow,
+  REVEAL_ALL_TURNS_EVENT,
   revealTurn,
   type TurnWindow,
   turnsToCover,
@@ -118,6 +119,16 @@ export function useTurnWindow({
       startTransition(() => update(step));
     });
   }, [filling, scrollHold, start, threadId, total]);
+
+  // Select all has to reach the earliest turns too, and the selection is built right after this.
+  useEffect(() => {
+    const scroller = scrollRef.current;
+    if (scroller === null) return;
+    const revealAll = () => flushSync(() => update((window) => revealTurn(window, 0)));
+    scroller.addEventListener(REVEAL_ALL_TURNS_EVENT, revealAll);
+
+    return () => scroller.removeEventListener(REVEAL_ALL_TURNS_EVENT, revealAll);
+  }, [scrollRef, threadId, total]);
 
   // The caller moves focus once the batch is in the DOM, so it commits before this returns.
   const loadEarlier = () => flushSync(() => update(loadEarlierTurns));

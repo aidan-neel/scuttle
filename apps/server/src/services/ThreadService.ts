@@ -147,7 +147,7 @@ const make = Effect.gen(function* () {
   });
   yield* Effect.addFinalizer(() => Effect.sync(rollovers.dispose));
 
-  const { runnerDeps, drainQueue, isDrainingQueue } = buildTurnRunnerDeps({
+  const { runnerDeps, drainQueue, boundary } = buildTurnRunnerDeps({
     db,
     eventBus,
     git,
@@ -167,7 +167,7 @@ const make = Effect.gen(function* () {
     maxTurnMs: config.limits.maxTurnMs,
     updateThreadStatus,
     isDisposed: () => disposed,
-    applyPendingEnvironmentMove: (threadId) => pendingMoves.applyAtTurnEnd(threadId),
+    applyPendingEnvironmentMove: (threadId, after) => pendingMoves.applyPending(threadId, after),
     rollovers,
   });
 
@@ -272,7 +272,7 @@ const make = Effect.gen(function* () {
     apiBaseUrl: () => config.apiBaseUrlRef.url,
     skillsRoot: config.skillsRoot,
     rolloverInProgress: rollovers.inProgress,
-    isDrainingQueue,
+    boundary,
     requireThread,
     requireEnabledProvider,
     steeringTurnStarter,
@@ -320,8 +320,12 @@ const make = Effect.gen(function* () {
     resolveEnvironment,
   });
 
-  const moveEnvironment = (threadId: ThreadId, input: MoveEnvironmentInput) =>
-    moveThreadEnvironment(threadId, input).pipe(
+  const moveEnvironment = (
+    threadId: ThreadId,
+    input: MoveEnvironmentInput,
+    pendingRequestId?: string | null,
+  ) =>
+    moveThreadEnvironment(threadId, input, pendingRequestId).pipe(
       Effect.tap(({ thread }) =>
         Effect.sync(() => {
           if (thread.environment === undefined) void drainQueue(threadId).catch(() => undefined);
@@ -333,11 +337,15 @@ const make = Effect.gen(function* () {
     db,
     eventBus,
     activeRuns,
+    boundary,
     getProject: projects.get,
     resolveEnvironment,
+    updateThreadStatus,
     moveNow: moveEnvironment,
     moveAtTurnEnd: moveThreadEnvironment,
+    drainQueue,
   });
+  yield* Effect.addFinalizer(() => Effect.sync(pendingMoves.dispose));
   pendingMoves.resumeLeftovers();
 
   const rewindThread = Effect.fn("ThreadService.rewindThread")(function* (
@@ -364,7 +372,7 @@ const make = Effect.gen(function* () {
     requireEnabledProvider,
     steeringTurnStarter,
     drainQueue,
-    isDrainingQueue,
+    isDrainingQueue: boundary.isHeld,
   });
 
   const listVisualizations = Effect.fn("ThreadService.listVisualizations")(function* (
@@ -470,7 +478,8 @@ const make = Effect.gen(function* () {
     settle,
     rename: (threadId, title) => renameThreadTitle(db, eventBus, threadId, title),
     compact,
-    moveEnvironment,
+    moveEnvironment: (threadId, input) =>
+      boundary.runEffect(threadId, moveEnvironment(threadId, input)),
     queueEnvironmentMove: pendingMoves.request,
     rewindThread,
     rewindPreflight: (threadId, checkpointOrdinal) =>

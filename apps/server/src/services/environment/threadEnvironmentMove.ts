@@ -17,8 +17,9 @@ import { truncate } from "../agent/agentText.ts";
 import { MAX_SUMMARY_CHARS } from "../compactionSummary.ts";
 import type * as EventBus from "../EventBus.ts";
 import { readThreadById } from "../threadStore.ts";
-import type { EnvironmentResolver } from "./EnvironmentDirectory.ts";
+import type { EnvironmentDirectoryError, EnvironmentResolver } from "./EnvironmentDirectory.ts";
 import { insertEnvironmentHandoff, readLastTurnId } from "./environmentHandoffStore.ts";
+import { readPendingMoveRequestId } from "./pendingEnvironmentMoveStore.ts";
 import { isLocalDirectory } from "./localFolder.ts";
 import {
   environmentHandoffFocus,
@@ -29,7 +30,7 @@ import {
 export class EnvironmentMoveError extends Schema.TaggedError<EnvironmentMoveError>()(
   "EnvironmentMoveError",
   {
-    reason: Schema.Literals(["not-found", "conflict", "invalid"]),
+    reason: Schema.Literals(["not-found", "conflict", "invalid", "unavailable"]),
     detail: Schema.String,
   },
 ) {
@@ -37,6 +38,13 @@ export class EnvironmentMoveError extends Schema.TaggedError<EnvironmentMoveErro
     return this.detail;
   }
 }
+
+/** Keeps "couldn't reach the directory" apart from "that machine isn't linked". */
+export const directoryMoveError = (error: EnvironmentDirectoryError) =>
+  new EnvironmentMoveError({
+    reason: error.reason === "unavailable" ? "unavailable" : "invalid",
+    detail: error.message,
+  });
 
 export const expandLocalPath = (path: string): string => NodePath.resolve(expandHome(path));
 
@@ -56,11 +64,13 @@ export interface EnvironmentMoverDeps {
  * Moves a thread to another machine: writes a handoff of the conversation through the session
  * rollover, binds the thread to the target, records the move for its transcript, and drops any
  * move that was waiting for a turn to end. The caller drains the queue afterwards.
+ * `pendingRequestId` is the waiting move the caller saw; the move stops if it changed meanwhile.
  */
 export const makeEnvironmentMover = (deps: EnvironmentMoverDeps) =>
   Effect.fn("ThreadService.moveEnvironment")(function* (
     threadId: ThreadId,
     input: MoveEnvironmentInput,
+    pendingRequestId: string | null = readPendingMoveRequestId(deps.db, threadId),
   ) {
     const { db, eventBus } = deps;
     const thread = readThreadById(db, threadId);
@@ -76,7 +86,7 @@ export const makeEnvironmentMover = (deps: EnvironmentMoverDeps) =>
     const project = yield* deps.getProject(thread.projectId).pipe(Effect.mapError(invalid));
     const target = yield* deps
       .resolveEnvironment(input.targetEnvironmentId)
-      .pipe(Effect.mapError(invalid));
+      .pipe(Effect.mapError(directoryMoveError));
     const plan = planEnvironmentMove({
       thread,
       project,
@@ -94,8 +104,8 @@ export const makeEnvironmentMover = (deps: EnvironmentMoverDeps) =>
       try: () => deps.compact(thread, { focus: environmentHandoffFocus(plan) }),
       catch: (error) =>
         new EnvironmentMoveError({
-          reason: "conflict",
-          detail: error instanceof Error ? error.message : String(error),
+          reason: "unavailable",
+          detail: `Could not write the handoff: ${error instanceof Error ? error.message : String(error)}`,
         }),
     });
 
@@ -109,21 +119,25 @@ export const makeEnvironmentMover = (deps: EnvironmentMoverDeps) =>
       });
     }
     const handoff = db.transaction(() => {
-      db.prepare(
-        `UPDATE threads
-         SET environment_id = ?, environment_name = ?, cwd = ?, runtime = ?, active_runtime = NULL,
-             active_summary = ?, pending_environment_at = NULL, pending_environment_id = NULL,
-             pending_environment_name = NULL, updated_at = ?
-         WHERE id = ?`,
-      ).run(
-        plan.to?.id ?? null,
-        plan.to?.name ?? null,
-        plan.toCwd,
-        plan.runtime,
-        note,
-        now,
-        thread.id,
-      );
+      const bound = db
+        .prepare(
+          `UPDATE threads
+           SET environment_id = ?, environment_name = ?, cwd = ?, runtime = ?, active_runtime = NULL,
+               active_summary = ?, pending_environment_at = NULL, pending_environment_id = NULL,
+               pending_environment_name = NULL, pending_environment_request_id = NULL, updated_at = ?
+           WHERE id = ? AND pending_environment_request_id IS ?`,
+        )
+        .run(
+          plan.to?.id ?? null,
+          plan.to?.name ?? null,
+          plan.toCwd,
+          plan.runtime,
+          note,
+          now,
+          thread.id,
+          pendingRequestId,
+        );
+      if (bound.changes === 0) return null;
 
       return insertEnvironmentHandoff(db, {
         threadId: thread.id,
@@ -136,6 +150,12 @@ export const makeEnvironmentMover = (deps: EnvironmentMoverDeps) =>
         createdAt: now,
       });
     })();
+    if (handoff === null) {
+      return yield* new EnvironmentMoveError({
+        reason: "conflict",
+        detail: "The machine for this thread changed while the handoff was being written.",
+      });
+    }
 
     const moved = readThreadById(db, thread.id) ?? compacted.thread;
     eventBus.publishSync({ kind: "thread.upserted", thread: moved });

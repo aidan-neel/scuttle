@@ -72,7 +72,7 @@ describe("Send next on a thread with no run", () => {
     expect(run.runCount()).toBe(1);
   });
 
-  it("leaves the message queued when another run starts while it is being sent", async () => {
+  it("queues a new message behind the one Send next is starting", async () => {
     const run = await erroredRunWithQueue("One");
     await run.setEnabled(true);
     const release = run.holdNextPreparation();
@@ -80,13 +80,13 @@ describe("Send next on a thread with no run", () => {
     const sending = run.sendNext(run.queuedId("One"));
     await waitUntil(() => run.preparations() > before);
     run.holdRuns();
-    await run.send("Newer");
+    expect((await run.send("Newer")).kind).toBe("queued");
     release();
-    expect((await sending).kind).toBe("queued");
-    expect(run.queued()).toEqual(["One"]);
+    expect((await sending).kind).toBe("started");
+    expect(run.queued()).toEqual(["Newer"]);
     run.finishRun();
     await waitUntil(() => run.runCount() === 3 && run.status()?.kind === "idle");
-    expect(run.sentPrompts()).toEqual(["First", "Newer", "One"]);
+    expect(run.sentPrompts()).toEqual(["First", "One", "Newer"]);
   });
 
   it("does not start a second run when a new message finishes preparing after it starts", async () => {

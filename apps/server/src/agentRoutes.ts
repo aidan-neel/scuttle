@@ -31,6 +31,7 @@ import {
   matchRoute,
   readAndDecode,
   readOptionalAndDecode,
+  sendTurnResultBody,
 } from "./httpHelpers.ts";
 import type { AgentErrorReason } from "./services/agent/errors.ts";
 import * as AgentService from "./services/AgentService.ts";
@@ -210,7 +211,8 @@ export const handleAgentApiRequest = (
       const id = AgentId.make(agentTurns[0]!);
       return yield* respond(
         readAndDecode(request, SendTurnInput).pipe(
-          Effect.flatMap((input) => agents.sendTurn(id, input)),
+          Effect.flatMap((input) => agents.dispatchTurn(id, input)),
+          Effect.map(sendTurnResultBody),
         ),
         201,
       );

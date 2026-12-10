@@ -13,13 +13,19 @@ import { omitUndefined } from "@scuttle/shared/object";
 import { ABORTED_RUN_WAIT_MS } from "../providers/processTermination.ts";
 import { getHarnessAdapter } from "../providers/registry.ts";
 import { hydrateShellPath } from "../providers/shellPath.ts";
-import type { ApprovalDecision, HarnessTurnInput, HarnessTurnResult } from "../providers/types.ts";
+import type {
+  ApprovalDecision,
+  HarnessEvent,
+  HarnessTurnInput,
+  HarnessTurnResult,
+} from "../providers/types.ts";
 import type { IngestAssistantImages } from "./assistantImageIngest.ts";
 import { queueCheckpointWork, waitForCheckpointWork } from "./checkpointQueue.ts";
 import type * as CheckpointService from "./CheckpointService.ts";
 import type * as EventBus from "./EventBus.ts";
 import { readActiveDelegationByChildThread } from "./agent/agentWorkStore.ts";
 import {
+  commitAcceptedPromptEffects,
   commitTurnContextEffects,
   type PendingContextEffects,
 } from "./agent/turnContextEffects.ts";
@@ -58,6 +64,24 @@ export interface PendingApprovalResolver {
   readonly turnId: TurnId;
   readonly resolve: (decision: ApprovalDecision) => void;
 }
+
+/**
+ * Whether the model has acted on the prompt: it wrote, thought, or used a tool. Session, usage,
+ * compaction, and error events come from the CLI around the model, so they don't count.
+ */
+const showsModelWork = (event: HarnessEvent): boolean => {
+  switch (event.kind) {
+    case "thinking.delta":
+    case "assistant.delta":
+    case "assistant.replace":
+    case "approval.requested":
+      return true;
+    case "activity.started":
+      return event.activityKind !== "compaction" && event.activityKind !== "error";
+    default:
+      return false;
+  }
+};
 
 export interface TurnRunnerDeps {
   readonly db: Database;
@@ -139,6 +163,13 @@ export const launchTurnExecution = (
     contextBudget: launchOptions?.contextBudget,
     isClosed: () => activeRun.settling === true || isClosed(),
   });
+
+  let promptAccepted = false;
+  const acceptPrompt = () => {
+    if (promptAccepted || isClosed() || !launchOptions?.pendingEffects) return;
+    promptAccepted = true;
+    commitAcceptedPromptEffects(db, launchOptions.pendingEffects);
+  };
 
   const releaseRun = () => {
     if (activeRuns.get(thread.id)?.turnId === turn.id) activeRuns.delete(thread.id);
@@ -258,6 +289,7 @@ export const launchTurnExecution = (
     });
 
     if (outcome.commitEffects) {
+      acceptPrompt();
       if (launchOptions?.pendingEffects) {
         commitTurnContextEffects({
           db,
@@ -326,7 +358,10 @@ export const launchTurnExecution = (
         launchOptions,
       }),
       signal: controller.signal,
-      emit: recorder.handleEvent,
+      emit: (event) => {
+        if (showsModelWork(event)) acceptPrompt();
+        recorder.handleEvent(event);
+      },
     });
   };
   // Time spent on a person's answer, or on a parent's, is not the turn's own work.

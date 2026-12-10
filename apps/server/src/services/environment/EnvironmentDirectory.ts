@@ -7,7 +7,7 @@ import { CloudSyncService } from "../../cloud/CloudSyncService.ts";
 
 export class EnvironmentDirectoryError extends Schema.TaggedError<EnvironmentDirectoryError>()(
   "EnvironmentDirectoryError",
-  { detail: Schema.String },
+  { reason: Schema.Literals(["unavailable", "not-linked"]), detail: Schema.String },
 ) {
   override get message(): string {
     return this.detail;
@@ -38,6 +38,7 @@ export const layer = Layer.effect(
         Effect.mapError(
           (error) =>
             new EnvironmentDirectoryError({
+              reason: "unavailable",
               detail: `Could not check linked environments: ${error.message}`,
             }),
         ),
@@ -45,6 +46,7 @@ export const layer = Layer.effect(
       const found = environments.find((environment) => environment.id === choice);
       if (found === undefined) {
         return yield* new EnvironmentDirectoryError({
+          reason: "not-linked",
           detail: `Environment "${choice}" is not linked to your Scuttle Connect account. Link it with scuttle pair, then try again.`,
         });
       }
@@ -70,6 +72,7 @@ export const environmentResolver: Effect.Effect<EnvironmentResolver> = Effect.ge
 
     return Effect.fail(
       new EnvironmentDirectoryError({
+        reason: "unavailable",
         detail: "Linked environments are not available on this server.",
       }),
     );

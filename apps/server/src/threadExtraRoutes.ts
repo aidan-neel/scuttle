@@ -16,6 +16,7 @@ import {
   notFoundByMessage,
   notFoundOrBadRequest,
   readAndDecode,
+  sendTurnResultBody,
 } from "./httpHelpers.ts";
 import * as ModelPerformanceService from "./services/ModelPerformanceService.ts";
 import * as ThreadService from "./services/ThreadService.ts";
@@ -95,16 +96,7 @@ export const handleThreadExtraApiRequest = (
       const id = ThreadId.make(threadQueuePromote[0]!);
       const queuedId = threadQueuePromote[1]!;
       return yield* threads.promoteQueuedTurn(id, queuedId).pipe(
-        Effect.map((res) =>
-          res.kind === "queued"
-            ? Response.json({ kind: "queued", disposition: "queued", queuedTurn: res.queuedTurn })
-            : Response.json({
-                ...res.turn,
-                kind: res.kind,
-                disposition: res.kind,
-                turn: res.turn,
-              }),
-        ),
+        Effect.map((res) => Response.json(sendTurnResultBody(res))),
         Effect.catch((err) => Effect.succeed(notFoundOrBadRequest(err))),
       );
     }

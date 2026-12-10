@@ -151,12 +151,14 @@ export const completedTurn = (
 
 export interface CloudAppOptions {
   readonly dataDir: string;
+  readonly dbPath?: string | undefined;
   readonly fake: ReturnType<typeof makeFakeCloud>;
   readonly cloudUrl?: string;
   readonly cloudUrlRejectedBy?: "SCUTTLE_CONNECT_URL" | "SCUTTLE_CLOUD_URL" | null;
   readonly telemetryBlockedBy?: "DO_NOT_TRACK" | "SCUTTLE_TELEMETRY" | null;
   readonly enableTelemetry?: boolean;
   readonly cloudProjects?: CloudProjectsServiceOptions;
+  readonly cloudNow?: () => Date;
 }
 
 export const runCloudApp = (
@@ -171,7 +173,7 @@ export const runCloudApp = (
       body(events, (event) => Effect.flatMap(EventBus.EventBus, (bus) => bus.publish(event))),
     makeAppLayer(
       {
-        dbPath: ":memory:",
+        dbPath: options.dbPath ?? ":memory:",
         dataDir: options.dataDir,
         seedCwdProject: false,
         cloud: {
@@ -185,6 +187,7 @@ export const runCloudApp = (
       undefined,
       {
         cloudFetch: options.fake.fetch,
+        ...(options.cloudNow === undefined ? {} : { cloudNow: options.cloudNow }),
         enableTelemetry: options.enableTelemetry ?? false,
         ...(options.cloudProjects === undefined
           ? {}
