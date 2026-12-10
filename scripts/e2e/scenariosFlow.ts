@@ -5,9 +5,11 @@ import {
   createThread,
   gitWorktrees,
   threadOf,
+  threadStatus,
   turnsOf,
   waitForIdle,
   waitForRunning,
+  waitForThread,
 } from "./fixtures.ts";
 import { asRecord, getArray, getString, optString, records } from "./json.ts";
 import {
@@ -159,7 +161,21 @@ const hiddenWorkers: Scenario = {
     );
     await ctx.shot("worker-hidden");
     await waitForIdle(h, child);
+    await waitForThread(
+      h,
+      parent,
+      (detail) => {
+        const turns = turnsOf(detail);
+        return (
+          threadStatus(detail) === "idle" &&
+          turns.length >= 2 &&
+          turns.every((turn) => turn.status !== "running")
+        );
+      },
+      30_000,
+    );
     await page.waitForSelector('[data-crew-row="done"]', 10_000);
+    await Bun.sleep(400);
     await page.click('[data-crew-row="done"] > div > button[aria-expanded]');
     const workerLink = `[data-crew-row] [aria-label="Workers"] a[href=${js(`/threads/${child}`)}]`;
     const linkShown = await succeeds(page.waitForSelector(workerLink, 5_000));
