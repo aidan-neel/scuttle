@@ -19,6 +19,10 @@ const LOGO = {
   sizeBytes: 512,
 } as const satisfies ThreadAttachment;
 
+const imageChipAt = (at: number) => [
+  { start: at, end: at, chip: { kind: "image", attachment: 0 } },
+];
+
 const {
   deleted,
   mountComposer,
@@ -56,7 +60,9 @@ describe("composer draft images", () => {
     ).not.toBeNull();
 
     await send(second.container);
-    expect(second.submitted).toEqual([{ prompt: "Fix this layout please", attachments: [SHOT] }]);
+    expect(second.submitted).toEqual([
+      { prompt: "Fix this layout please", attachments: [SHOT], promptChips: imageChipAt(15) },
+    ]);
     expect(deleted).toEqual([]);
   });
 
@@ -96,7 +102,9 @@ describe("composer draft images", () => {
     await send(container);
 
     expect(container.querySelector("[data-embed-kind='image'] img")).toBeNull();
-    expect(submitted).toEqual([{ prompt: "Old", attachments: [SHOT] }]);
+    expect(submitted).toEqual([
+      { prompt: "Old", attachments: [SHOT], promptChips: imageChipAt(3) },
+    ]);
   });
 
   test("an image-only draft is kept", async () => {
@@ -117,7 +125,9 @@ describe("composer draft images", () => {
 
     await send(container);
 
-    expect(submitted).toEqual([{ prompt: "Compare", attachments: [LOGO] }]);
+    expect(submitted).toEqual([
+      { prompt: "Compare", attachments: [LOGO], promptChips: imageChipAt(7) },
+    ]);
     expect(deleted).toEqual([SHOT.id]);
   });
 
@@ -153,7 +163,9 @@ describe("composer draft images", () => {
     await send(container);
     await unmount();
 
-    expect(submitted).toEqual([{ prompt: "Ship it", attachments: [SHOT] }]);
+    expect(submitted).toEqual([
+      { prompt: "Ship it", attachments: [SHOT], promptChips: imageChipAt(6) },
+    ]);
     expect(deleted).toEqual([]);
   });
 

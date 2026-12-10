@@ -1,5 +1,5 @@
 import type { EditorContent } from "./ComposerLexicalPlugins.tsx";
-import { serializeComposerSegments } from "./composerEmbeds.ts";
+import { serializeComposerSegments } from "./composerSerialize.ts";
 import { type PaletteTrigger, samePaletteTrigger } from "./useComposerPalette.ts";
 
 type PlacedEmbeds = EditorContent["embeds"];

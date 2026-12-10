@@ -178,6 +178,7 @@ export function AgentConversation({ agent, detail, onViewAgent, jump }: AgentCon
       prompt: payload.prompt,
       modelSelection: payload.modelSelection,
       ...(payload.attachments.length > 0 ? { attachments: [...payload.attachments] } : {}),
+      ...(payload.promptChips.length > 0 ? { promptChips: [...payload.promptChips] } : {}),
     };
     try {
       const edited = await queue.submitEdit(payload);

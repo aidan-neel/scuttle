@@ -3,6 +3,7 @@ import type {
   InteractionMode,
   ModelSelection,
   PendingApproval,
+  PromptChipSpan,
   ProviderSnapshot,
   RespondApprovalInput,
   RuntimeMode,
@@ -30,6 +31,7 @@ export interface ComposerSubmitPayload {
   readonly prompt: string;
   readonly modelSelection: ModelSelection;
   readonly attachments: ReadonlyArray<ThreadAttachment>;
+  readonly promptChips: ReadonlyArray<PromptChipSpan>;
   readonly mode?: ActiveDispatchMode | undefined;
 }
 

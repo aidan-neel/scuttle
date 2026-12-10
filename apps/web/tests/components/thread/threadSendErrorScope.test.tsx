@@ -67,7 +67,14 @@ const stubs: Record<string, () => object> = {
       <button
         type="button"
         id={id}
-        onClick={() => void onSubmit({ prompt: "hi", attachments: [], modelSelection: TEST_MODEL })}
+        onClick={() =>
+          void onSubmit({
+            prompt: "hi",
+            attachments: [],
+            promptChips: [],
+            modelSelection: TEST_MODEL,
+          })
+        }
       >
         Send
       </button>

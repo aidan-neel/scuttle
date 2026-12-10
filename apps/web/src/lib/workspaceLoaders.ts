@@ -147,6 +147,7 @@ export const sendTurnWithOptimism = async (params: {
           prompt: input.prompt,
           modelSelection: input.modelSelection ?? existing.thread.modelSelection,
           attachments: input.attachments,
+          promptChips: input.promptChips,
         })
       : null;
   if (optimistic !== null) {

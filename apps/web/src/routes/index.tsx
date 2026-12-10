@@ -157,6 +157,7 @@ function HomePage() {
         interactionMode,
         ...(environment === null ? {} : { environmentId: environment.id }),
         ...(payload.attachments.length > 0 ? { attachments: [...payload.attachments] } : {}),
+        ...(payload.promptChips.length > 0 ? { promptChips: [...payload.promptChips] } : {}),
       });
       await navigate({ to: "/threads/$threadId", params: { threadId: detail.thread.id } });
     } catch (error) {

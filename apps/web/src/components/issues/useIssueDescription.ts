@@ -7,11 +7,8 @@ import {
   EMPTY_SNAPSHOT,
   type EditorSnapshot,
 } from "@/components/home/ComposerLexicalPlugins.tsx";
-import {
-  deleteImageAttachment,
-  serializeComposerSegments,
-  uploadImageAttachment,
-} from "@/components/home/composerEmbeds.ts";
+import { deleteImageAttachment, uploadImageAttachment } from "@/components/home/composerEmbeds.ts";
+import { serializeComposerSegments } from "@/components/home/composerSerialize.ts";
 import { useComposerFileIngest } from "@/components/home/useComposerFileIngest.ts";
 import { createIssueImageDraft, screenIssueImages } from "./issueImages.ts";
 
