@@ -6,6 +6,7 @@ import {
   ComposerActionRow,
   flipDispatchMode,
   isQueueShortcut,
+  queuedInsteadOfSteerNotice,
   resolveSendMode,
   toSubmitOutcome,
 } from "../../../src/components/home/ComposerBottomBar.tsx";
@@ -99,6 +100,18 @@ describe("dispatch outcome", () => {
     const result: SendTurnResult = { kind: "queued", queuedTurn: queued("new", 5) };
     const outcome = toSubmitOutcome(result, [queued("a", 1), queued("b", 3), queued("c", 9)]);
     expect(outcome).toEqual({ kind: "queued", position: 3 });
+  });
+
+  test("a steer the server had to queue explains why it waits", () => {
+    const result: SendTurnResult = { kind: "queued", queuedTurn: queued("new", 1) };
+    expect(queuedInsteadOfSteerNotice("steer", result)).toContain("couldn't be steered right now");
+  });
+
+  test("a queue on purpose or a steer that landed shows no notice", () => {
+    const result: SendTurnResult = { kind: "queued", queuedTurn: queued("new", 1) };
+    expect(queuedInsteadOfSteerNotice("queue", result)).toBeNull();
+    expect(queuedInsteadOfSteerNotice(undefined, result)).toBeNull();
+    expect(queuedInsteadOfSteerNotice("steer", { kind: "steered", turn })).toBeNull();
   });
 
   test("steered and started results pass through", () => {

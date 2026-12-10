@@ -37,4 +37,8 @@ describe("composerShortcutRows", () => {
       ["Upload attachment", "Ctrl /"],
     ]);
   });
+
+  test("names the Alt+Enter action the same way on bots and threads", () => {
+    expect(labels(false)["Queue message while running"]).toBe("Alt Enter");
+  });
 });

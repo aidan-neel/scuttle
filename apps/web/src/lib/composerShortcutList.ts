@@ -28,9 +28,7 @@ export const composerShortcutRows = ({
   },
   {
     action:
-      activeTurnDispatch === "steer"
-        ? "Queue message while running (steers a bot)"
-        : "Steer turn while running",
+      activeTurnDispatch === "steer" ? "Queue message while running" : "Steer turn while running",
     keys: shortcutKeys(isMac, ["alt"], "Enter"),
   },
   { action: "Stop the running agent", keys: ["Esc"] },

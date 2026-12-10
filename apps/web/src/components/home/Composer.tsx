@@ -50,8 +50,6 @@ interface ComposerProps {
   readonly modelSelection: ModelSelection;
   readonly onModelSelectionChange: (selection: ModelSelection) => void;
   readonly running?: boolean;
-  /** Overrides the "While a turn is running" setting for this composer. */
-  readonly activeDispatch?: ActiveDispatchMode;
   /** Shows Stop and lets Esc stop without a running turn, such as while workers run. */
   readonly stoppable?: boolean;
   readonly disabled?: boolean;

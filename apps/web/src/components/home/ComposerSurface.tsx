@@ -105,8 +105,6 @@ interface ComposerSurfaceProps {
   readonly sendLabel?: string;
   readonly slash: SlashOptions | null;
   readonly running?: boolean;
-  /** Overrides the "While a turn is running" setting for this composer. */
-  readonly activeDispatch?: ActiveDispatchMode | undefined;
   readonly stoppable?: boolean;
   readonly disabled?: boolean;
   readonly onSubmit: (
@@ -135,7 +133,6 @@ export function ComposerSurface({
   sendLabel = "Send message",
   slash,
   running = false,
-  activeDispatch,
   stoppable = false,
   disabled = false,
   onSubmit,
@@ -270,7 +267,7 @@ export function ComposerSurface({
     if (history) recordHistoryPrompt(submittedDraft.prompt);
     historyRef.current = IDLE_HISTORY;
     const submittedKey = draftKey;
-    const mode = resolveSendMode(running, activeDispatch ?? activeTurnDispatch, flip);
+    const mode = resolveSendMode(running, activeTurnDispatch, flip);
     // The composer clears and unlocks at once, so the next message can be typed and sent while
     // this one is still on its way. A failed send puts the draft back only if nothing replaced it.
     editor.update(() => $clearComposer(), { tag: SUBMIT_CLEAR_TAG });
