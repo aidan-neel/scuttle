@@ -149,9 +149,9 @@ export const createLiveStore = (now: () => number = Date.now): LiveStore => {
 export const liveStore = createLiveStore();
 
 export function useThreadLive(threadId: string | undefined): ThreadLive | undefined {
-  return useSyncExternalStore(liveStore.subscribe, () =>
-    threadId === undefined ? undefined : liveStore.getState().byThread.get(threadId),
-  );
+  const read = () =>
+    threadId === undefined ? undefined : liveStore.getState().byThread.get(threadId);
+  return useSyncExternalStore(liveStore.subscribe, read, read);
 }
 
 export function useLiveState(): LiveState {
