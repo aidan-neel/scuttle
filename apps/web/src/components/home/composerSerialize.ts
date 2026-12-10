@@ -102,7 +102,7 @@ const joinPieces = (
   }
 
   const text = out.trim();
-  return { text, spans: shiftSpans(spans, text.length - out.trimStart().length, text.length) };
+  return { text, spans: shiftSpans(spans, out.trimStart().length - out.length, text.length) };
 };
 
 export function serializeComposerSegments(

@@ -104,4 +104,19 @@ describe("serializeComposerSegments chips", () => {
       { start: 5, end: 5, chip: { kind: "image", attachment: 0 } },
     ]);
   });
+
+  test("shifts chips by the leading spaces trimmed, never the trailing ones", () => {
+    const draft = serializeComposerSegments([
+      text("  see "),
+      image("a.png"),
+      text(" this "),
+      image("b.png"),
+      text(" now   "),
+    ]);
+    expect(draft?.prompt).toBe("see this now");
+    expect(draft?.promptChips).toEqual([
+      { start: 4, end: 4, chip: { kind: "image", attachment: 0 } },
+      { start: 9, end: 9, chip: { kind: "image", attachment: 1 } },
+    ]);
+  });
 });
