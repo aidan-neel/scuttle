@@ -211,7 +211,7 @@ const runCodexTurn = async (input: HarnessTurnInput): Promise<HarnessTurnResult>
         finalAssistantText = text;
         if (streamedAssistant.length === 0) {
           firstToken.mark();
-          input.emit({ kind: "assistant.replace", text });
+          input.emit({ kind: "assistant.replace", text, author: "model" });
         }
       }
       return;

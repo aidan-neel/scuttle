@@ -67,15 +67,17 @@ export interface PendingApprovalResolver {
 
 /**
  * Whether the model has acted on the prompt: it wrote, thought, or used a tool. Session, usage,
- * compaction, and error events come from the CLI around the model, so they don't count.
+ * compaction, and error events, and replies the CLI wrote itself, come from the CLI around the
+ * model, so they don't count.
  */
 const showsModelWork = (event: HarnessEvent): boolean => {
   switch (event.kind) {
     case "thinking.delta":
     case "assistant.delta":
-    case "assistant.replace":
     case "approval.requested":
       return true;
+    case "assistant.replace":
+      return event.author === "model";
     case "activity.started":
       return event.activityKind !== "compaction" && event.activityKind !== "error";
     default:

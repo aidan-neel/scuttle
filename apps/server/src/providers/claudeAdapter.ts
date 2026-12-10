@@ -99,11 +99,13 @@ const probeClaude: ProbeableAdapter["probe"] = (config, options) =>
     };
   });
 
-// Claude Code writes its own stand-in reply for a turn with nothing to say, as after an
-// interruption, and marks the frame with this model. It is not the model's answer. Other synthetic
-// frames, such as API errors, still show.
+// Claude Code marks the frames it writes itself, such as API errors, with this model.
+const isSynthetic = (message: Record<string, unknown>) => message.model === "<synthetic>";
+
+// Its stand-in reply for a turn with nothing to say, as after an interruption, is not the model's
+// answer. Other synthetic frames still show.
 const isNoResponsePlaceholder = (message: Record<string, unknown>, text: string) =>
-  message.model === "<synthetic>" && text.trim() === "No response requested.";
+  isSynthetic(message) && text.trim() === "No response requested.";
 
 const runClaudeTurn = async (input: HarnessTurnInput): Promise<HarnessTurnResult> => {
   const spec = getBuiltInProviderSpec("claude");
@@ -265,7 +267,11 @@ const runClaudeTurn = async (input: HarnessTurnInput): Promise<HarnessTurnResult
       if (messageText.length > 0 && streamedAssistant.length === 0) {
         firstToken.mark();
         streamedAssistant = messageText;
-        input.emit({ kind: "assistant.replace", text: messageText });
+        input.emit({
+          kind: "assistant.replace",
+          text: messageText,
+          author: isSynthetic(message) ? "harness" : "model",
+        });
       }
     };
 
@@ -303,7 +309,7 @@ const runClaudeTurn = async (input: HarnessTurnInput): Promise<HarnessTurnResult
       ) {
         finalResultText = parsed.result;
         if (streamedAssistant.length === 0) {
-          input.emit({ kind: "assistant.replace", text: parsed.result });
+          input.emit({ kind: "assistant.replace", text: parsed.result, author: "model" });
         }
       }
 
