@@ -38,6 +38,7 @@ pub fn run() {
             commands::get_desktop_info,
             commands::get_boot_state,
             commands::open_external,
+            commands::open_folder,
             commands::save_file,
             commands::minimize_window,
             commands::toggle_maximize_window,

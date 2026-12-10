@@ -21,6 +21,7 @@ interface BridgeUnderTest {
 const BRIDGE_METHODS = [
   "getDesktopInfo",
   "openExternal",
+  "openFolder",
   "saveFile",
   "minimizeWindow",
   "toggleMaximizeWindow",
