@@ -7,7 +7,9 @@ import {
   EnvironmentHandoff,
   PendingEnvironmentMove,
 } from "./environment.ts";
+import { PromptChips } from "./promptChips.ts";
 import { InteractionMode, ModelSelection, RuntimeMode } from "./provider.ts";
+import { AssistantAttachment, ThreadAttachment } from "./threadAttachments.ts";
 import { ThreadVisualization } from "./viz.ts";
 
 export const ThreadRuntime = Schema.Literals(["local", "worktree"]);
@@ -233,50 +235,13 @@ export type TurnStatus = typeof TurnStatus.Type;
 export const TurnOrigin = Schema.Literals(["user", "system", "agent", "bounce"]);
 export type TurnOrigin = typeof TurnOrigin.Type;
 
-const AttachmentKind = Schema.Literals(["image", "file"]);
-
-export const ThreadAttachment = Schema.Struct({
-  id: Schema.optionalKey(Schema.String),
-  kind: Schema.optionalKey(AttachmentKind),
-  name: Schema.String,
-  path: Schema.optionalKey(Schema.String),
-  content: Schema.optionalKey(Schema.String),
-  mimeType: Schema.optionalKey(Schema.String),
-  sizeBytes: Schema.optionalKey(Schema.Number),
-});
-export type ThreadAttachment = typeof ThreadAttachment.Type;
-
-export const UploadedAttachment = Schema.Struct({
-  id: Schema.String,
-  kind: AttachmentKind,
-  name: Schema.String,
-  mimeType: Schema.String,
-  sizeBytes: Schema.Number,
-  url: Schema.String,
-});
-export type UploadedAttachment = typeof UploadedAttachment.Type;
-
-export const LocalImageStatus = Schema.Union([
-  Schema.Struct({ kind: Schema.Literal("viewable"), mimeType: Schema.String }),
-  Schema.Struct({ kind: Schema.Literal("unavailable"), reason: Schema.String }),
-]);
-export type LocalImageStatus = typeof LocalImageStatus.Type;
-
-export const AssistantAttachment = Schema.Struct({
-  id: Schema.String,
-  name: Schema.String,
-  mimeType: Schema.String,
-  sizeBytes: Schema.Number,
-  caption: Schema.optionalKey(Schema.String),
-});
-export type AssistantAttachment = typeof AssistantAttachment.Type;
-
 export const ThreadTurn = Schema.Struct({
   id: TurnId,
   threadId: ThreadId,
   origin: Schema.optionalKey(TurnOrigin),
   sessionEpoch: Schema.optionalKey(Schema.Number),
   userMessage: Schema.String,
+  promptChips: Schema.optionalKey(PromptChips),
   assistantMessage: Schema.String,
   thinkingText: Schema.String,
   status: TurnStatus,
@@ -316,6 +281,7 @@ export const QueuedTurn = Schema.Struct({
   threadId: ThreadId,
   prompt: Schema.String,
   attachments: Schema.optionalKey(Schema.Array(ThreadAttachment)),
+  promptChips: Schema.optionalKey(PromptChips),
   modelSelection: Schema.optionalKey(ModelSelection),
   runtimeMode: Schema.optionalKey(RuntimeMode),
   interactionMode: Schema.optionalKey(InteractionMode),
@@ -380,6 +346,7 @@ export const CreateThreadInput = Schema.Struct({
   runtimeMode: Schema.optionalKey(RuntimeMode),
   interactionMode: Schema.optionalKey(InteractionMode),
   attachments: Schema.optionalKey(Schema.Array(ThreadAttachment)),
+  promptChips: Schema.optionalKey(PromptChips),
   worktreePath: Schema.optionalKey(Schema.String.check(Schema.isMinLength(1))),
   worktreeBranch: Schema.optionalKey(Schema.String.check(Schema.isMinLength(1))),
   startFromOrigin: Schema.optionalKey(Schema.Boolean),
@@ -397,6 +364,7 @@ export const SendTurnInput = Schema.Struct({
   runtimeMode: Schema.optionalKey(RuntimeMode),
   interactionMode: Schema.optionalKey(InteractionMode),
   attachments: Schema.optionalKey(Schema.Array(ThreadAttachment)),
+  promptChips: Schema.optionalKey(PromptChips),
 }).check(requirePromptOrAttachment);
 export type SendTurnInput = typeof SendTurnInput.Type;
 

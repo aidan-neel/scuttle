@@ -38,3 +38,5 @@ export * from "./gitRemoteUrl.ts";
 export * from "./usageLimits.ts";
 export * from "./checkoutFile.ts";
 export * from "./threadContext.ts";
+export * from "./promptChips.ts";
+export * from "./threadAttachments.ts";
