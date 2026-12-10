@@ -24,6 +24,16 @@ interface StdioJsonRpcOptions {
   readonly onStderr?: (text: string) => void;
 }
 
+export class JsonRpcResponseError extends Error {
+  constructor(
+    message: string,
+    readonly code: number | undefined,
+  ) {
+    super(message);
+    this.name = "JsonRpcResponseError";
+  }
+}
+
 interface PendingRpcCall {
   readonly resolve: (value: unknown) => void;
   readonly reject: (reason: Error) => void;
@@ -205,7 +215,8 @@ export class StdioJsonRpcProcess {
         const errObj = isObject(parsed.error) ? parsed.error : undefined;
         const msg =
           typeof errObj?.message === "string" ? errObj.message : JSON.stringify(parsed.error);
-        call.reject(new Error(msg));
+        const code = typeof errObj?.code === "number" ? errObj.code : undefined;
+        call.reject(new JsonRpcResponseError(msg, code));
       } else {
         call.resolve(parsed.result);
       }
