@@ -20,6 +20,7 @@ import type * as CheckpointService from "./CheckpointService.ts";
 import type * as EventBus from "./EventBus.ts";
 import { readActiveDelegationByChildThread } from "./agent/agentWorkStore.ts";
 import {
+  commitAcceptedPromptEffects,
   commitTurnContextEffects,
   type PendingContextEffects,
 } from "./agent/turnContextEffects.ts";
@@ -140,6 +141,14 @@ export const launchTurnExecution = (
     isClosed: () => activeRun.settling === true || isClosed(),
   });
 
+  // The provider took the prompt once it sends anything back, or once the turn completes.
+  let promptAccepted = false;
+  const acceptPrompt = () => {
+    if (promptAccepted || isClosed() || !launchOptions?.pendingEffects) return;
+    promptAccepted = true;
+    commitAcceptedPromptEffects(db, launchOptions.pendingEffects);
+  };
+
   const releaseRun = () => {
     if (activeRuns.get(thread.id)?.turnId === turn.id) activeRuns.delete(thread.id);
     for (const [approvalId, entry] of pendingApprovals.entries()) {
@@ -258,6 +267,7 @@ export const launchTurnExecution = (
     });
 
     if (outcome.commitEffects) {
+      acceptPrompt();
       if (launchOptions?.pendingEffects) {
         commitTurnContextEffects({
           db,
@@ -326,7 +336,10 @@ export const launchTurnExecution = (
         launchOptions,
       }),
       signal: controller.signal,
-      emit: recorder.handleEvent,
+      emit: (event) => {
+        acceptPrompt();
+        recorder.handleEvent(event);
+      },
     });
   };
   // Time spent on a person's answer, or on a parent's, is not the turn's own work.

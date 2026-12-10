@@ -10,7 +10,11 @@ import {
 } from "./agentWorkStore.ts";
 import { saveShownItems, type ShownItem } from "./turnContextItems.ts";
 
-/** What a turn's context showed the model. It counts as delivered only once the turn completes. */
+/**
+ * What a turn's context showed the model. Most of it counts as delivered only once the turn
+ * completes. `modelStackSeen` counts once the provider accepts the prompt, so the notice goes out
+ * exactly once per change even when the turn is then stopped.
+ */
 export interface PendingContextEffects {
   readonly contextHash?: string;
   readonly results: ReadonlyArray<SeenResult>;
@@ -18,6 +22,12 @@ export interface PendingContextEffects {
   readonly shownItems: ReadonlyArray<ShownItem>;
   readonly modelStackSeen?: { readonly agentId: string; readonly throughSeq: number };
 }
+
+/** Records what the model has seen as soon as the provider accepts the prompt. */
+export const commitAcceptedPromptEffects = (db: Database, effects: PendingContextEffects): void => {
+  if (effects.modelStackSeen)
+    markModelStackSeen(db, effects.modelStackSeen.agentId, effects.modelStackSeen.throughSeq);
+};
 
 export const commitTurnContextEffects = (input: {
   readonly db: Database;
@@ -33,8 +43,6 @@ export const commitTurnContextEffects = (input: {
   recordMemoryAccess(db, effects.memoryIds, completedAt);
   saveShownItems(db, threadId, sessionEpoch, effects.shownItems);
   markDelegationsParentNotified(db, effects.results, completedAt);
-  if (effects.modelStackSeen)
-    markModelStackSeen(db, effects.modelStackSeen.agentId, effects.modelStackSeen.throughSeq);
   for (const { delegationId } of effects.results) {
     const delegation = readDelegationByDelegationId(db, delegationId);
     if (delegation) eventBus.publishSync({ kind: "agent.delegation.upserted", delegation });
