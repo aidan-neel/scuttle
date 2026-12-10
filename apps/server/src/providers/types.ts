@@ -63,7 +63,12 @@ export type HarnessEvent =
   | { readonly kind: "session"; readonly providerSessionId: string }
   | { readonly kind: "thinking.delta"; readonly text: string }
   | { readonly kind: "assistant.delta"; readonly text: string }
-  | { readonly kind: "assistant.replace"; readonly text: string }
+  | {
+      readonly kind: "assistant.replace";
+      readonly text: string;
+      /** `harness` marks a reply the CLI wrote itself, such as an API error, not the model. */
+      readonly author: "model" | "harness";
+    }
   | {
       readonly kind: "activity.started";
       readonly key: string;

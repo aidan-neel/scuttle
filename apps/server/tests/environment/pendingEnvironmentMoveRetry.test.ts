@@ -46,6 +46,25 @@ describe("a waiting machine move that retries", () => {
     rig.moves.dispose();
   });
 
+  it("starts the queue once when a send's early lookup after a failed turn fails late", async () => {
+    const rig = makePendingMoveRig([30]);
+
+    const applied = rig.moves.applyAlone(rig.threadId);
+    await rig.answer(1, "unavailable");
+    await applied;
+    const sent = rig.drainQueue();
+    await waitUntil(() => rig.attempts() === 2);
+    await Bun.sleep(60);
+    await rig.answer(2, "unavailable");
+    await sent;
+    await rig.answer(3, "moved");
+    await waitUntil(() => rig.pendingMove() === undefined);
+    await Bun.sleep(20);
+
+    expect(rig.drains()).toBe(1);
+    rig.moves.dispose();
+  });
+
   it("keeps the move when an early lookup fails only after the last retry came due", async () => {
     const rig = makePendingMoveRig([30]);
 

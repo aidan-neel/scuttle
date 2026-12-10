@@ -23,7 +23,7 @@ type Answer = "moved" | "unavailable";
 /**
  * Runs the waiting-move service on one idle thread with a move to the workstation saved. Every
  * attempt to apply the move waits until the test answers it, and the queue drain only records
- * that it ran.
+ * that it ran. A drain asked of the turn boundary runs the queue drain, as the real wiring does.
  */
 export const makePendingMoveRig = (retryDelaysMs: ReadonlyArray<number>) => {
   const db = makeDb();
@@ -62,8 +62,9 @@ export const makePendingMoveRig = (retryDelaysMs: ReadonlyArray<number>) => {
       },
     );
 
-  const boundary = makeThreadTurnBoundary(() => {
+  const boundary = makeThreadTurnBoundary((id) => {
     drainRequests += 1;
+    void drainQueue(id);
   });
   const moves = makePendingEnvironmentMoves({
     db,

@@ -26,6 +26,7 @@ import {
   type AfterPendingMove,
   decidePendingMove,
   decidePendingMoveFailure,
+  mergeAfterPendingMove,
   type PendingMoveFailure,
   type PendingMoveOutcome,
 } from "./pendingEnvironmentMovePlan.ts";
@@ -242,7 +243,8 @@ export const makePendingEnvironmentMoves = (deps: PendingEnvironmentMoveDeps) =>
   /**
    * Applies the thread's waiting move, if any. The caller holds the thread's turn boundary. A move
    * that couldn't reach its machine stays waiting and retries; a definite no clears it and shows
-   * why on the thread. A send during the wait asks for the queue, so a held one starts after all.
+   * why on the thread. A send during the wait asks for the queue, so a held one starts after all,
+   * even when the attempt that moves it was queued to hold before the send's own attempt failed.
    */
   const applyPending = async (
     threadId: ThreadId,
@@ -259,7 +261,9 @@ export const makePendingEnvironmentMoves = (deps: PendingEnvironmentMoveDeps) =>
       deps.moveAtTurnEnd(threadId, { targetEnvironmentId: pending.to?.id ?? null }, requestId),
     ).finally(() => moving.delete(threadId));
     if (Exit.isSuccess(exit)) {
+      const wanted = mergeAfterPendingMove(after, retries.get(threadId)?.after);
       stopRetrying(threadId);
+      if (after === "hold" && wanted === "drain") boundary.requestDrain(threadId);
       return { kind: "moved" };
     }
 
@@ -271,7 +275,7 @@ export const makePendingEnvironmentMoves = (deps: PendingEnvironmentMoveDeps) =>
     // is due counts, even when the early one fails after the timer has fired.
     const failure = describeFailure(exit.cause);
     const retry = retries.get(threadId);
-    const nextAfter = after === "drain" || retry?.after === "drain" ? "drain" : "hold";
+    const nextAfter = mergeAfterPendingMove(after, retry?.after);
     if (failure.kind === "transient" && early && retry !== undefined) {
       retries.set(threadId, { ...retry, after: nextAfter });
       const delayMs = retry.kind === "waiting" ? Math.max(0, retry.retryAt - Date.now()) : 0;

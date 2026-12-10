@@ -95,8 +95,11 @@ export const runLinked = (
       }),
   );
 
-/** Holds each turn open until `release` runs, so moves can be picked mid-turn. */
-export const holdTurns = () => {
+/**
+ * Holds each turn open until `release` runs, so moves can be picked mid-turn. Each turn then
+ * completes, or fails when `ending` is "failed".
+ */
+export const holdTurns = (ending: "completed" | "failed" = "completed") => {
   const gate = Promise.withResolvers<void>();
   const runTurn = spyOn(claudeAdapter, "runTurn").mockImplementation(
     async (input: HarnessTurnInput): Promise<HarnessTurnResult> => {
@@ -105,6 +108,7 @@ export const holdTurns = () => {
         gate.promise,
         new Promise((resolve) => input.signal?.addEventListener("abort", resolve)),
       ]);
+      if (ending === "failed") throw new Error("The provider is overloaded.");
       return { finalText: "Wired the parser.", providerSessionId: "claude-sess-1" };
     },
   );
