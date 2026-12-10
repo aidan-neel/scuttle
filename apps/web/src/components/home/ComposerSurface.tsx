@@ -1,6 +1,6 @@
 import { EditorRefPlugin } from "@lexical/react/LexicalEditorRefPlugin";
 import { HistoryPlugin } from "@lexical/react/LexicalHistoryPlugin";
-import type { InteractionMode, ThreadAttachment } from "@scuttle/contracts";
+import type { InteractionMode } from "@scuttle/contracts";
 import { CLEAR_HISTORY_COMMAND, HISTORIC_TAG, type LexicalEditor } from "lexical";
 import { AnimatePresence, motion } from "motion/react";
 import {
@@ -71,9 +71,9 @@ import {
   createSnippetEmbed,
   extractInlineSkillCommand,
   reconcileTrackedBlobUrls,
-  serializeComposerSegments,
   type StoredImage,
 } from "./composerEmbeds.ts";
+import { type ComposerDraft, serializeComposerSegments } from "./composerSerialize.ts";
 import { lastSnippetIndex } from "./composerDraftEmbeds.ts";
 import { deleteComposerDraft, readComposerDraft, saveComposerDraft } from "./composerDrafts.ts";
 import { type ComposerView, EMPTY_VIEW, nextComposerView } from "./composerView.ts";
@@ -85,9 +85,7 @@ import {
   useComposerPalette,
 } from "./useComposerPalette.ts";
 
-interface ComposerDraftPayload {
-  readonly prompt: string;
-  readonly attachments: ReadonlyArray<ThreadAttachment>;
+interface ComposerDraftPayload extends ComposerDraft {
   readonly mode?: ActiveDispatchMode | undefined;
 }
 
@@ -281,8 +279,7 @@ export function ComposerSurface({
     deleteComposerDraft(submittedKey);
     const run = async () => {
       const outcome = await onSubmit({
-        prompt: submittedDraft.prompt,
-        attachments: submittedDraft.attachments,
+        ...submittedDraft,
         mode,
       });
       if (outcome?.kind !== "failed") {

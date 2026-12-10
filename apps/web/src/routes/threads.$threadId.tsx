@@ -277,6 +277,7 @@ function ThreadView({
         modelSelection: payload.modelSelection,
         ...omitUndefined({ mode: payload.mode }),
         ...(payload.attachments.length > 0 ? { attachments: [...payload.attachments] } : {}),
+        ...(payload.promptChips.length > 0 ? { promptChips: [...payload.promptChips] } : {}),
       });
       return toSubmitOutcome(result, queue.tray.items);
     } catch (error) {

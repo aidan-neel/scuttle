@@ -9,8 +9,8 @@ import {
   createPlanEmbed,
   createSkillEmbed,
   createSnippetEmbed,
-  serializeComposerSegments,
 } from "../../../src/components/home/composerEmbeds.ts";
+import { serializeComposerSegments } from "../../../src/components/home/composerSerialize.ts";
 import { COMPOSER_DRAFT_EMBED_BUDGET } from "../../../src/components/home/composerDraftEmbeds.ts";
 import {
   drainImageDiscards,

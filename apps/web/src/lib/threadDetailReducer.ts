@@ -24,12 +24,16 @@ export const createOptimisticTurn = (input: {
   readonly prompt: string;
   readonly modelSelection: ModelSelection;
   readonly attachments?: ReadonlyArray<ThreadAttachment> | undefined;
+  readonly promptChips?: ThreadTurn["promptChips"] | undefined;
 }): ThreadTurn => {
   optimisticCounter += 1;
   return {
     id: TurnId.make(`${OPTIMISTIC_TURN_PREFIX}${Date.now()}-${optimisticCounter}`),
     threadId: input.threadId,
     userMessage: input.prompt,
+    ...(input.promptChips !== undefined && input.promptChips.length > 0
+      ? { promptChips: input.promptChips }
+      : {}),
     assistantMessage: "",
     thinkingText: "",
     status: "running",

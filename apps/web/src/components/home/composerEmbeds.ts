@@ -79,11 +79,6 @@ export type ComposerSegment =
   | { readonly kind: "text"; readonly text: string }
   | { readonly kind: "embed"; readonly embed: ComposerEmbed };
 
-interface ComposerDraft {
-  readonly prompt: string;
-  readonly attachments: ReadonlyArray<ThreadAttachment>;
-}
-
 export type FileBadgeTone = "ts" | "js" | "rust" | "md" | "json" | "css" | "py" | "shell" | "data";
 
 interface FileBadge {
@@ -424,74 +419,4 @@ export function formatByteSize(bytes: number): string {
   if (kb < 1024) return `${kb < 10 ? kb.toFixed(1) : Math.round(kb)} KB`;
   const mb = kb / 1024;
   return `${mb < 10 ? mb.toFixed(1) : Math.round(mb)} MB`;
-}
-
-type Piece = { readonly kind: "text"; readonly text: string } | { readonly kind: "gap" };
-
-const inlinePiece = (
-  embed: ComposerEmbed,
-): { readonly piece: Piece; readonly attachment: ThreadAttachment | null } => {
-  switch (embed.kind) {
-    case "context":
-      return { piece: { kind: "text", text: embed.token }, attachment: null };
-    case "image":
-      return { piece: { kind: "gap" }, attachment: embed.attachment };
-    case "file":
-      return {
-        piece: { kind: "text", text: `[File: ${embed.name}]` },
-        attachment: embed.attachment,
-      };
-    case "snippet":
-      return {
-        piece: { kind: "text", text: `[Snippet: ${embed.label}]` },
-        attachment: { name: embed.label, content: embed.content, mimeType: "text/plain" },
-      };
-    case "skill":
-    case "command":
-      return { piece: { kind: "gap" }, attachment: null };
-  }
-};
-
-const joinAcrossGap = (before: string, after: string): string => {
-  if (/[ \t]$/.test(before) && /^[ \t]/.test(after)) return before + after.slice(1);
-  const glued = /\S$/.test(before) && /^[^\s.,;:!?)\]}]/.test(after);
-  return glued ? `${before} ${after}` : before + after;
-};
-
-const joinPieces = (pieces: ReadonlyArray<Piece>): string => {
-  let out = "";
-  let afterGap = false;
-  for (const piece of pieces) {
-    if (piece.kind === "gap") {
-      afterGap = true;
-      continue;
-    }
-    out = afterGap ? joinAcrossGap(out, piece.text) : out + piece.text;
-    afterGap = false;
-  }
-  return out.trim();
-};
-
-export function serializeComposerSegments(
-  segments: ReadonlyArray<ComposerSegment>,
-): ComposerDraft | null {
-  const pieces: Piece[] = [];
-  const attachments: ThreadAttachment[] = [];
-  let skillCommand: string | null = null;
-  for (const segment of segments) {
-    if (segment.kind === "text") {
-      pieces.push({ kind: "text", text: segment.text });
-      continue;
-    }
-    const { piece, attachment } = inlinePiece(segment.embed);
-    pieces.push(piece);
-    if (attachment) attachments.push(attachment);
-    if (segment.embed.kind === "skill" && skillCommand === null) {
-      skillCommand = segment.embed.command;
-    }
-  }
-  const body = joinPieces(pieces);
-  if (body.length === 0 && skillCommand === null && attachments.length === 0) return null;
-  const prompt = skillCommand === null ? body : `${skillCommand} ${body}`.trim();
-  return { prompt, attachments };
 }

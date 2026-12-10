@@ -17,9 +17,9 @@ import {
   loadFileEmbeds,
   reconcileTrackedBlobUrls,
   restoreComposerEmbed,
-  serializeComposerSegments,
   shouldEmbedPastedText,
 } from "@/components/home/composerEmbeds.ts";
+import { serializeComposerSegments } from "@/components/home/composerSerialize.ts";
 
 const skill = (id: string): ScuttleSkill => ({
   id,
@@ -318,11 +318,10 @@ describe("serializeComposerSegments", () => {
       text(" and "),
       embed(folder),
     ]);
-    expect(draft).toEqual({
-      prompt:
-        "ask @Sivir to read [useStickToBottom.ts](apps/web/src/components/thread/useStickToBottom.ts) and @src/app/",
-      attachments: [],
-    });
+    expect(draft?.prompt).toBe(
+      "ask @Sivir to read [useStickToBottom.ts](apps/web/src/components/thread/useStickToBottom.ts) and @src/app/",
+    );
+    expect(draft?.attachments).toEqual([]);
   });
 
   test("sends images as attachments without naming them in the text, and names files and snippets inline", () => {
@@ -366,10 +365,9 @@ describe("serializeComposerSegments", () => {
   });
 
   test("submits an image with no text as an attachment-only draft", () => {
-    expect(serializeComposerSegments([image, text(" ")])).toEqual({
-      prompt: "",
-      attachments: [{ name: "image.png", mimeType: "image/png" }],
-    });
+    const draft = serializeComposerSegments([image, text(" ")]);
+    expect(draft?.prompt).toBe("");
+    expect(draft?.attachments).toEqual([{ name: "image.png", mimeType: "image/png" }]);
     expect(serializeComposerSegments([plan, image])?.attachments).toHaveLength(1);
   });
 
