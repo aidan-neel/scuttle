@@ -58,6 +58,10 @@ export const saveAutomaticIssueUpdate = (
   eventBus.publishSync({ kind: "agent.issue.activity.created", activity });
 };
 
+/** A failed round left the issue in Needs you, so a retry takes it back to In progress. */
+export const isStartable = (state: AgentIssueState): boolean =>
+  state === "backlog" || state === "todo" || state === "needs_you";
+
 const roundOutcome = (statuses: ReadonlyArray<string>): AgentIssueState => {
   if (statuses.some((status) => status === "completed" || status === "needs_review"))
     return "in_review";

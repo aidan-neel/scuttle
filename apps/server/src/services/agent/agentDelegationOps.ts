@@ -33,7 +33,7 @@ import type { CompletionProbe } from "./completionCheck.ts";
 import { makeDelegationFollowUpOps } from "./agentDelegationFollowUp.ts";
 import { makeDelegationWakeup, type SendTurn } from "./agentDelegationWakeup.ts";
 import { issueTurnAttachments } from "./agentIssueAttachments.ts";
-import { saveAutomaticIssueUpdate } from "./agentIssueTransitions.ts";
+import { isStartable, saveAutomaticIssueUpdate } from "./agentIssueTransitions.ts";
 import { makeAgentPeerOps } from "./agentPeerOps.ts";
 import { recordAgentReply } from "./agentReplySummary.ts";
 import { makeSeatFanOut } from "./agentSeatOps.ts";
@@ -335,7 +335,7 @@ export const makeAgentDelegationOps = (deps: {
       ...issue,
       assignedThreadId: runner.primaryThreadId,
       assignee: { kind: "agent", agentId: runner.id },
-      state: issue.state === "backlog" || issue.state === "todo" ? "in_progress" : issue.state,
+      state: isStartable(issue.state) ? "in_progress" : issue.state,
       updatedAt: new Date().toISOString(),
     };
     saveAutomaticIssueUpdate(
