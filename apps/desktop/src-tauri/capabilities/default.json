@@ -27,6 +27,8 @@
     "allow-get-runtime-state",
     "allow-set-runtime-preference",
     "allow-retry-backend",
-    "allow-report-renderer-error"
+    "allow-report-renderer-error",
+    "allow-get-keep-running-in-background",
+    "allow-set-keep-running-in-background"
   ]
 }

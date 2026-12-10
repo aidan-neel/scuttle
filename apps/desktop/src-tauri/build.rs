@@ -20,6 +20,8 @@ const COMMANDS: &[&str] = &[
     "set_runtime_preference",
     "retry_backend",
     "report_renderer_error",
+    "get_keep_running_in_background",
+    "set_keep_running_in_background",
 ];
 
 fn main() {

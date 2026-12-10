@@ -7,6 +7,7 @@ import { getDesktopBridge } from "./lib/desktopBridge.ts";
 import { installWindowDragGuard } from "./lib/desktopWindowDrag.ts";
 import { initRenderMode } from "./lib/renderMode.ts";
 import { clearStaleSkulletShapes } from "./lib/skeletonLayout.ts";
+import { showBackgroundNotice } from "./lib/turnNotifications.ts";
 import { prefetchInitialWorkspace } from "./lib/workspace.tsx";
 import { routeTree } from "./routeTree.gen.ts";
 
@@ -26,6 +27,8 @@ const desktopBridge = getDesktopBridge();
 desktopBridge?.onNavigate?.((href) => {
   void router.navigate({ href });
 });
+
+desktopBridge?.onMovedToBackground?.(() => showBackgroundNotice(desktopBridge.info?.platform));
 
 if (desktopBridge !== null) installWindowDragGuard(desktopBridge);
 

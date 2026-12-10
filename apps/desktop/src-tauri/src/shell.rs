@@ -6,6 +6,7 @@ use std::time::Duration;
 use serde_json::json;
 use tauri::{App, AppHandle, Emitter, Manager, RunEvent, WebviewUrl, Window, WindowEvent};
 
+use crate::background::{self, Background, CloseSource};
 use crate::bridge::{self, BEFORE_QUIT_EVENT, DesktopInfo, Platform, RUNTIME_STATE_EVENT};
 use crate::frame_tracker::FrameTracker;
 use crate::ipc_scope::{IpcGrants, origin_of};
@@ -43,6 +44,7 @@ pub struct Shell {
     pub voice: Arc<Voice>,
     pub frames: Arc<FrameTracker>,
     pub zoom: Zoom,
+    pub background: Background,
     dev_origin: Option<String>,
     quitting: AtomicBool,
     cleaned_up: AtomicBool,
@@ -263,6 +265,7 @@ pub fn setup(app: &mut App) -> Result<(), Box<dyn std::error::Error>> {
         backend,
         updater: Arc::clone(&updater),
         voice: Arc::new(Voice::default()),
+        background: Background::load(data_dir.clone()),
         frames: FrameTracker::new(data_dir, placement),
         zoom: Zoom::default(),
         dev_origin,
@@ -282,6 +285,12 @@ pub fn setup(app: &mut App) -> Result<(), Box<dyn std::error::Error>> {
             placement,
         },
     )?;
+    if let Err(error) = crate::tray::install(&handle) {
+        let shell = handle.state::<Shell>();
+        shell
+            .log
+            .error("tray-failed", &json!({ "error": error.to_string() }));
+    }
     if !is_dev_build {
         updater.spawn_background_checks();
     }
@@ -301,13 +310,18 @@ pub fn on_window_event(window: &Window, event: &WindowEvent) {
         WindowEvent::Moved(_) | WindowEvent::Resized(_) => shell.frames.observe(window),
         WindowEvent::CloseRequested { api, .. } => {
             api.prevent_close();
-            shell.quit(window.app_handle());
+            background::close_main(window.app_handle(), CloseSource::Native);
         }
         _ => {}
     }
 }
 
 pub fn on_run_event(app: &AppHandle, event: RunEvent) {
+    #[cfg(target_os = "macos")]
+    if let RunEvent::Reopen { .. } = event {
+        window::focus_main(app);
+        return;
+    }
     let RunEvent::ExitRequested { code, api, .. } = event else {
         return;
     };

@@ -104,4 +104,7 @@ export interface DesktopBridge {
     readonly wslDistro?: string | null;
   }) => Promise<DesktopRuntimeState>;
   readonly onRuntimeStateChange?: (listener: (state: DesktopRuntimeState) => void) => () => void;
+  readonly getKeepRunningInBackground?: () => Promise<boolean>;
+  readonly setKeepRunningInBackground?: (enabled: boolean) => Promise<boolean>;
+  readonly onMovedToBackground?: (listener: () => void) => () => void;
 }

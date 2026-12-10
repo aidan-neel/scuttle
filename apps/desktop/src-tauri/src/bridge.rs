@@ -7,6 +7,7 @@ pub const WINDOW_STATE_EVENT: &str = "scuttle://window-state";
 pub const RUNTIME_STATE_EVENT: &str = "scuttle://runtime-state";
 pub const NAVIGATE_EVENT: &str = "scuttle://navigate";
 pub const BEFORE_QUIT_EVENT: &str = "scuttle://before-quit";
+pub const MOVED_TO_BACKGROUND_EVENT: &str = "scuttle://moved-to-background";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 pub enum Platform {
@@ -54,7 +55,7 @@ mod tests {
     const BOOT_HTML: &str = include_str!("../../boot/index.html");
     const BUILD_RS: &str = include_str!("../build.rs");
     const LIB_RS: &str = include_str!("lib.rs");
-    const CONTRACT_METHODS: [&str; 24] = [
+    const CONTRACT_METHODS: [&str; 27] = [
         "info",
         "getDesktopInfo",
         "openExternal",
@@ -79,6 +80,9 @@ mod tests {
         "getRuntimeState",
         "setRuntimePreference",
         "onRuntimeStateChange",
+        "getKeepRunningInBackground",
+        "setKeepRunningInBackground",
+        "onMovedToBackground",
     ];
 
     fn invoked_commands(source: &str) -> Vec<&str> {
@@ -127,6 +131,7 @@ mod tests {
             RUNTIME_STATE_EVENT,
             NAVIGATE_EVENT,
             BEFORE_QUIT_EVENT,
+            MOVED_TO_BACKGROUND_EVENT,
             crate::updater::EVENT,
             crate::voice::HOTKEY_EVENT,
         ] {
