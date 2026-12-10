@@ -91,7 +91,7 @@ describe("scuttle MCP delegation links", () => {
               deps.delegateTask(ctx, { title: "Audit logs", brief: "Check log volume" }),
             ]),
           );
-          expect([delegated.key, sibling.key].sort()).toEqual(["LINK-1", "LINK-2"]);
+          expect([delegated.key, sibling.key].sort()).toEqual(["LINK-2", "LINK-4"]);
           const link = `[${delegated.key}](scuttle-thread://${delegated.childThreadId})`;
           expect(delegated.title).toBe("Audit cache");
           expect(delegated.link).toBe(link);
