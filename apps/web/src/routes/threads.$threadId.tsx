@@ -18,6 +18,11 @@ import {
   type ComposerSubmitPayload,
 } from "@/components/home/Composer.tsx";
 import {
+  ContextClearedDivider,
+  isContextClearedTail,
+} from "@/components/thread/ContextClearedDivider.tsx";
+import { useClearThread } from "@/components/thread/useClearThread.ts";
+import {
   type ComposerSubmitOutcome,
   toSubmitOutcome,
 } from "@/components/home/ComposerBottomBar.tsx";
@@ -227,11 +232,20 @@ function ThreadView({
     });
   };
 
+  const clear = useClearThread({
+    threadId: thread.id,
+    isRunning,
+    compacting,
+    onError: setSubmitError,
+  });
+
   const handleSubmit = async (payload: ComposerSubmitPayload): Promise<ComposerSubmitOutcome> => {
     setSubmitError(null);
     try {
       const edited = await queue.submitEdit(payload);
       if (edited !== null) return edited;
+      const cleared = clear.submitClear(payload);
+      if (cleared !== null) return cleared;
       if (payload.mode !== "queue") scrollToBottom();
       const result = await sendTurn(thread.id, {
         prompt: payload.prompt,
@@ -312,6 +326,7 @@ function ThreadView({
                   <EnvironmentHandoffList handoffs={handoffs.afterTurn.get(turnId)} />
                 )}
               />
+              <ContextClearedDivider visible={isContextClearedTail(detail.turns, thread)} />
               <WaitingAnnouncement waiting={waiting} />
             </div>
           </BareKeyProjectContext>
@@ -370,6 +385,7 @@ function ThreadView({
             runtimeMode={thread.runtimeMode}
             onRuntimeModeChange={handleRuntimeModeChange}
             onCompact={compacting ? undefined : handleCompact}
+            onClear={clear.onClear}
             filesRoot={thread.cwd}
             environment={<ThreadEnvironmentPill subject={{ kind: "thread", thread }} />}
             status={status}

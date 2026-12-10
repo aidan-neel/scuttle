@@ -58,6 +58,7 @@ const OPTIONS: Parameters<typeof buildSlashContent>[0] = {
   interactionMode: "default",
   onInteractionModeChange: noop,
   onCompact: noop,
+  onClear: noop,
   onNewThread: noop,
   view: { kind: "root" },
   query: "",
@@ -91,6 +92,7 @@ describe("slash menu ranking", () => {
       "reasoning",
       "new",
       "compact",
+      "clear",
     ]);
     expect(sections[1]?.items.map((item) => item.id)).toEqual([
       "skill:go",
@@ -111,6 +113,24 @@ describe("slash menu ranking", () => {
   test("keeps commands first when the best command and skill match tie", () => {
     expect(ids("c")[0]).toBe("compact");
     expect(ids("c")).toContain("skill:council");
+    expect(ids("c")).toContain("clear");
+  });
+
+  test("leads with clear for /cl and /clear", () => {
+    expect(ids("cl")[0]).toBe("clear");
+    expect(ids("clear")[0]).toBe("clear");
+  });
+
+  test("omits clear when no clear handler is given", () => {
+    const withoutClear = buildSlashContent(
+      { ...OPTIONS, onClear: undefined, query: "clear" },
+      () => false,
+      SKILLS,
+    );
+
+    expect(
+      withoutClear.sections.flatMap((section) => section.items.map((i) => i.id)),
+    ).not.toContain("clear");
   });
 
   test("ranks a skill id prefix above a skill description match", () => {
