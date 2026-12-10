@@ -3,6 +3,7 @@ import type { Agent, AgentIssue } from "@scuttle/contracts";
 import type { ThreadId } from "@scuttle/shared/ids";
 import type * as EventBus from "../EventBus.ts";
 import { insertNewIssue } from "./agentIssueCreate.ts";
+import { markTrackingIssue } from "./agentIssueStore.ts";
 import type { AgentServiceError } from "./errors.ts";
 
 export const TRACKING_DESCRIPTION_LIMIT = 4_000;
@@ -12,9 +13,9 @@ export interface TrackingIssue {
 }
 
 export const trackingDescription = (brief: string): string => {
-  const trimmed = brief.trim();
-  if (trimmed.length <= TRACKING_DESCRIPTION_LIMIT) return trimmed;
-  return `${trimmed.slice(0, TRACKING_DESCRIPTION_LIMIT).trimEnd()}\n\n…`;
+  const chars = Array.from(brief.trim());
+  if (chars.length <= TRACKING_DESCRIPTION_LIMIT) return chars.join("");
+  return `${chars.slice(0, TRACKING_DESCRIPTION_LIMIT).join("").trimEnd()}\n\n…`;
 };
 
 /**
@@ -50,6 +51,7 @@ export const makeTrackingIssue = (
       new Set(),
     );
     if (saved.kind === "rejected") return saved.error;
+    markTrackingIssue(db, saved.issue.id);
     eventBus.publishSync({ kind: "agent.issue.activity.created", activity: saved.activity });
     eventBus.publishSync({ kind: "agent.issue.upserted", issue: saved.issue });
     created = saved.issue;
