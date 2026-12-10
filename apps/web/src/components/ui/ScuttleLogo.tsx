@@ -5,7 +5,7 @@ export const SCUTTLE_MARK_PATH =
 
 const EYE = { height: 22.845, radius: 4.5, width: 10.821 } as const;
 
-function ScuttleMark({ className }: { className?: string }) {
+export function ScuttleMark({ className }: { className?: string }) {
   return (
     <svg
       viewBox="0 0 120 120"
