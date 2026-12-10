@@ -4,7 +4,6 @@ import * as Effect from "effect/Effect";
 export interface ThreadTurnBoundary {
   /** Runs `task` once every earlier task on the thread has finished. */
   readonly run: <A>(threadId: ThreadId, task: () => Promise<A>) => Promise<A>;
-  /** Runs `effect` the same way, keeping its typed failure. */
   readonly runEffect: <A, E>(
     threadId: ThreadId,
     effect: Effect.Effect<A, E>,

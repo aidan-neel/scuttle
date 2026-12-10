@@ -2,7 +2,6 @@ import type { Database } from "bun:sqlite";
 import type { PendingEnvironmentMove } from "@scuttle/contracts";
 import type { ThreadId } from "@scuttle/shared/ids";
 
-/** Saves the thread's waiting move under a fresh request id, or clears it. Returns that id. */
 export const writePendingMove = (
   db: Database,
   threadId: ThreadId,
@@ -24,7 +23,6 @@ export const writePendingMove = (
   return requestId;
 };
 
-/** Clears the waiting move only while it is still the one picked under `requestId`. */
 export const clearPendingMoveIfCurrent = (
   db: Database,
   threadId: ThreadId,

@@ -48,7 +48,6 @@ type MoveThread = (
 
 const RETRY_DELAYS_MS: ReadonlyArray<number> = [2_000, 5_000, 15_000, 30_000, 60_000];
 
-/** A backoff timer still waiting to fire, or one that fired and whose attempt is running. */
 type Retry =
   | {
       readonly kind: "waiting";

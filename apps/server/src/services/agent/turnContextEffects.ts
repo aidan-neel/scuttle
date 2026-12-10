@@ -23,7 +23,6 @@ export interface PendingContextEffects {
   readonly modelStackSeen?: { readonly agentId: string; readonly throughSeq: number };
 }
 
-/** Records what the model has seen as soon as the provider accepts the prompt. */
 export const commitAcceptedPromptEffects = (db: Database, effects: PendingContextEffects): void => {
   if (effects.modelStackSeen)
     markModelStackSeen(db, effects.modelStackSeen.agentId, effects.modelStackSeen.throughSeq);
