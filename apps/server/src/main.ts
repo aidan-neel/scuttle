@@ -22,9 +22,9 @@ const startWithFallback = async () => {
   }
 };
 
-installProcessGuard();
 void hydrateShellPath();
 const handle = await startWithFallback();
+installProcessGuard();
 process.stdout.write(
   `SCUTTLE_SERVER_READY ${JSON.stringify({ host: handle.host, port: handle.port, url: handle.url })}\n`,
 );
