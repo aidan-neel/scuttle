@@ -1,38 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, spyOn } from "bun:test";
 import type { SendTurnInput } from "@scuttle/contracts";
-import { AgentId } from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
 import { claudeAdapter } from "../../src/providers/claudeAdapter.ts";
-import type { HarnessTurnInput, HarnessTurnResult } from "../../src/providers/types.ts";
-import { insertAgent } from "../../src/services/agent/agentStore.ts";
+import type { HarnessTurnResult } from "../../src/providers/types.ts";
 import { until } from "../support/crewHarness.ts";
-import { CLAUDE, makeQueueHarness, type QueueHarness } from "../support/queueHarness.ts";
-
-const NOW = "2026-12-09T00:00:00.000Z";
-
-const runUntilStopped = (input: HarnessTurnInput) =>
-  new Promise<HarnessTurnResult>((resolve) => {
-    input.signal.addEventListener("abort", () => resolve({ interrupted: true }));
-  });
-
-const makeBotThread = (env: QueueHarness) =>
-  insertAgent(env.db, {
-    id: AgentId.make("agent-1"),
-    projectId: env.thread.projectId,
-    projectName: "queue",
-    projectPath: env.thread.cwd,
-    name: "Bot",
-    purpose: "",
-    primaryThreadId: env.thread.id,
-    runtime: "local",
-    modelSelection: CLAUDE,
-    modelStack: {},
-    instructionsMd: "",
-    pinned: false,
-    needsAttention: false,
-    createdAt: NOW,
-    updatedAt: NOW,
-  });
+import {
+  makeBotThread,
+  makeQueueHarness,
+  type QueueHarness,
+  runUntilStopped,
+} from "../support/queueHarness.ts";
 
 describe("a person's message sent while a bot's turn runs", () => {
   let env: QueueHarness;

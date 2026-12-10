@@ -71,14 +71,15 @@ export const supersedeActiveRun = (
   });
 };
 
-// A bot's turn often ends by reporting the workers it just started, so steering it would cut the
-// report off. A person's message to a bot waits for the turn unless they steer on purpose.
+// A wakeup or a bot's turn often ends by reporting the workers it just started, so a message that
+// leaves the choice to Scuttle waits for it. An explicit steer or queue always wins.
 const midRunMode = (
   db: Database,
   activeRuns: ReadonlyMap<string, ActiveRun>,
   threadId: ThreadId,
   turnInput: SendTurnInput,
 ): SendTurnMode => {
+  if (turnInput.mode === "steer" || turnInput.mode === "queue") return turnInput.mode;
   const active = activeRuns.get(threadId);
   const reporting = active?.origin === "system" && active.settling !== true;
   if (reporting) return "queue";
