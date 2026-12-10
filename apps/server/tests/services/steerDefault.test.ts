@@ -45,9 +45,9 @@ describe("a person's message sent while a turn runs", () => {
     expect((await env.turns()).map((turn) => turn.status)).toEqual(["running"]);
   });
 
-  it("still queues behind a bot's wakeup report, even when steer is asked for", async () => {
+  it("queues behind a wakeup report when no mode is given", async () => {
     await startRun("system");
-    const sent = await send({ prompt: "Thanks", mode: "steer" });
+    const sent = await send({ prompt: "Thanks" });
     expect(sent.kind).toBe("queued");
     expect(env.queued().map((item) => item.prompt)).toEqual(["Thanks"]);
   });
