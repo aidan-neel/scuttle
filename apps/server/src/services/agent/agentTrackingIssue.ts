@@ -1,0 +1,59 @@
+import type { Database } from "bun:sqlite";
+import type { Agent, AgentIssue } from "@scuttle/contracts";
+import type { ThreadId } from "@scuttle/shared/ids";
+import type * as EventBus from "../EventBus.ts";
+import { insertNewIssue } from "./agentIssueCreate.ts";
+import type { AgentServiceError } from "./errors.ts";
+
+export const TRACKING_DESCRIPTION_LIMIT = 4_000;
+
+export interface TrackingIssue {
+  readonly issue: () => AgentIssue | AgentServiceError;
+}
+
+export const trackingDescription = (brief: string): string => {
+  const trimmed = brief.trim();
+  if (trimmed.length <= TRACKING_DESCRIPTION_LIMIT) return trimmed;
+  return `${trimmed.slice(0, TRACKING_DESCRIPTION_LIMIT).trimEnd()}\n\n…`;
+};
+
+/**
+ * The issue that tracks a captain's worker when it names none. Only the agent's own thread gets
+ * one, so a worker's scouts and helpers don't flood the board. The issue is inserted on first use
+ * and reused after, so every seat of a panel or council round shares it.
+ */
+export const makeTrackingIssue = (
+  db: Database,
+  eventBus: EventBus.EventBus["Service"],
+  request: {
+    readonly agent: Agent | null;
+    readonly parentThreadId: ThreadId;
+    readonly title: string;
+    readonly brief: string;
+  },
+): TrackingIssue | null => {
+  const { agent } = request;
+  if (agent === null || request.parentThreadId !== agent.primaryThreadId) return null;
+  let created: AgentIssue | null = null;
+  const issue = () => {
+    if (created !== null) return created;
+    const saved = insertNewIssue(
+      db,
+      agent.id,
+      {
+        title: request.title.trim() || "Delegated task",
+        description: trackingDescription(request.brief),
+        state: "todo",
+        assignee: { kind: "agent", agentId: agent.id },
+        actor: "agent",
+      },
+      new Set(),
+    );
+    if (saved.kind === "rejected") return saved.error;
+    eventBus.publishSync({ kind: "agent.issue.activity.created", activity: saved.activity });
+    eventBus.publishSync({ kind: "agent.issue.upserted", issue: saved.issue });
+    created = saved.issue;
+    return created;
+  };
+  return { issue };
+};

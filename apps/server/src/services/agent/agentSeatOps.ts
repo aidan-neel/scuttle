@@ -91,6 +91,13 @@ export const makeSeatFanOut = (deps: {
       else plans.push({ label, plan });
     }
 
+    // One issue tracks the whole round, whichever seat is created first.
+    const tracking = core.trackRound(request);
+    const tracked = plans.map(({ label, plan }) => ({
+      label,
+      plan: plan.linkedIssue ? plan : { ...plan, tracking },
+    }));
+
     const keepSucceeded = <A>(
       results: ReadonlyArray<{
         readonly label: string;
@@ -106,7 +113,7 @@ export const makeSeatFanOut = (deps: {
     // Every seat is active before any starts, so a quick seat can neither wake the parent nor
     // move the linked issue ahead of the others.
     const created = keepSucceeded(
-      yield* core.withSlots(plans, (claims) =>
+      yield* core.withSlots(tracked, (claims) =>
         Effect.forEach(
           claims,
           ({ item: { label, plan }, slot }) =>
