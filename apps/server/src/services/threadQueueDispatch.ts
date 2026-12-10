@@ -33,12 +33,10 @@ import { interruptThreadRun } from "./threadRewind.ts";
 import { ThreadServiceError } from "./threadServiceTypes.ts";
 import { readThreadById } from "./threadStore.ts";
 import { isAutomatedOrigin } from "./turnQueries.ts";
+import type { TurnMessageInput } from "./turnRunInput.ts";
 import type { ActiveRun, PendingApprovalResolver } from "./turnRunner.ts";
 
-type SteeringTurnInput = Pick<
-  SendTurnInput,
-  "prompt" | "attachments" | "modelSelection" | "runtimeMode" | "interactionMode"
-> & { readonly origin?: TurnOrigin };
+type SteeringTurnInput = TurnMessageInput & { readonly origin?: TurnOrigin };
 
 /** Stops the run a new turn replaces. Resolves once that run has ended. */
 export type SupersedeRun = () => Promise<void>;
@@ -126,6 +124,7 @@ export const queueTurn = (input: {
     prompt: turnInput.prompt,
     ...omitUndefined({
       attachments: turnInput.attachments,
+      promptChips: turnInput.promptChips,
       modelSelection: turnInput.modelSelection,
       runtimeMode: turnInput.runtimeMode,
       interactionMode: turnInput.interactionMode,
@@ -147,7 +146,11 @@ export const queueRetryFirst = (input: {
   const queued = enqueueTurn(db, {
     threadId,
     prompt: turn.userMessage,
-    ...omitUndefined({ attachments: turn.attachments, origin: turn.origin }),
+    ...omitUndefined({
+      attachments: turn.attachments,
+      promptChips: turn.promptChips,
+      origin: turn.origin,
+    }),
   });
   moveQueuedTurnToFront(db, threadId, queued.id);
   publishQueue(db, input.eventBus, threadId);
@@ -202,6 +205,7 @@ const queuedTurnInput = (item: QueuedTurn): SteeringTurnInput => ({
   prompt: item.prompt,
   ...omitUndefined({
     attachments: item.attachments,
+    promptChips: item.promptChips,
     modelSelection: item.modelSelection,
     runtimeMode: item.runtimeMode,
     interactionMode: item.interactionMode,

@@ -42,7 +42,7 @@ import * as SkillService from "./services/SkillService.ts";
 import * as ThreadService from "./services/ThreadService.ts";
 import * as ThreadTriage from "./services/threadTriage.ts";
 import * as ThreadWorktreeService from "./services/ThreadWorktreeService.ts";
-import { registerMcpSessionRegistry } from "./services/threadTurnDispatch.ts";
+import { registerMcpSessionRegistry } from "./services/scuttleMcpRegistry.ts";
 import * as UpdateService from "./services/UpdateService.ts";
 import * as UsageLimitService from "./services/UsageLimitService.ts";
 import * as UsageService from "./services/UsageService.ts";

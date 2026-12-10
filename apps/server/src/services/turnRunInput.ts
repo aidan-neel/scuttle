@@ -1,5 +1,12 @@
 import type { Database } from "bun:sqlite";
-import type { ProviderConfig, Thread, ThreadAttachment } from "@scuttle/contracts";
+import {
+  keepValidPromptChips,
+  type PromptChips,
+  type ProviderConfig,
+  type SendTurnInput,
+  type Thread,
+  type ThreadAttachment,
+} from "@scuttle/contracts";
 import type { HarnessTurnInput, ResolvedAttachment } from "../providers/types.ts";
 import { tryReadStoredAttachment } from "./AttachmentService.ts";
 import type { TurnLaunchOptions } from "./turnRunner.ts";
@@ -71,4 +78,19 @@ export const resolveTurnAttachments = (
     textOnly.push(kept);
   }
   return { persisted, images, textOnly };
+};
+
+export type TurnMessageInput = Pick<
+  SendTurnInput,
+  "prompt" | "attachments" | "promptChips" | "modelSelection" | "runtimeMode" | "interactionMode"
+>;
+
+export const turnPromptChips = (
+  prompt: string,
+  attachments: ReadonlyArray<ThreadAttachment>,
+  chips: PromptChips | undefined,
+): { readonly promptChips?: PromptChips } => {
+  const kept = keepValidPromptChips(prompt, attachments.length, chips ?? []);
+
+  return kept.length > 0 ? { promptChips: kept } : {};
 };

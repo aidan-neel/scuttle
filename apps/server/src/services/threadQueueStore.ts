@@ -4,6 +4,7 @@ import {
   type EditQueuedTurnInput,
   type InteractionMode,
   ModelSelection,
+  type PromptChips,
   type QueuedTurn,
   type QueuedTurnStatus,
   type RuntimeMode,
@@ -15,7 +16,9 @@ import * as Schema from "effect/Schema";
 import {
   INTERACTION_MODES,
   lookupEnum,
+  parsePromptChips,
   parseThreadAttachments,
+  promptChipsJson,
   RUNTIME_MODES,
   safeJsonParse,
   TURN_ORIGINS,
@@ -26,6 +29,7 @@ interface QueuedTurnRow {
   readonly thread_id: string;
   readonly prompt: string;
   readonly attachments_json: string | null;
+  readonly prompt_chips_json: string | null;
   readonly model_selection_json: string | null;
   readonly runtime_mode: string | null;
   readonly interaction_mode: string | null;
@@ -46,6 +50,7 @@ const decodeModelSelection = Schema.decodeUnknownOption(ModelSelection);
 
 const rowToQueuedTurn = (row: QueuedTurnRow): QueuedTurn => {
   const attachments = parseThreadAttachments(row.attachments_json);
+  const promptChips = parsePromptChips(row.prompt_chips_json);
   const msOpt = row.model_selection_json
     ? decodeModelSelection(safeJsonParse(row.model_selection_json))
     : null;
@@ -57,6 +62,7 @@ const rowToQueuedTurn = (row: QueuedTurnRow): QueuedTurn => {
     threadId: ThreadId.make(row.thread_id),
     prompt: row.prompt,
     ...(attachments.length > 0 ? { attachments: [...attachments] } : {}),
+    ...(promptChips.length > 0 ? { promptChips } : {}),
     ...(msOpt && msOpt._tag === "Some" ? { modelSelection: msOpt.value } : {}),
     ...omitUndefined({ runtimeMode, interactionMode, origin }),
     position: row.position,
@@ -96,6 +102,7 @@ export const enqueueTurn = (
     readonly threadId: ThreadId;
     readonly prompt: string;
     readonly attachments?: ReadonlyArray<ThreadAttachment>;
+    readonly promptChips?: PromptChips;
     readonly modelSelection?: ModelSelection;
     readonly runtimeMode?: RuntimeMode;
     readonly interactionMode?: InteractionMode;
@@ -116,13 +123,14 @@ export const enqueueTurn = (
         .get(input.threadId)?.next_pos ?? 0;
     db.query(
       `INSERT INTO queued_turns
-         (id, thread_id, prompt, attachments_json, model_selection_json, runtime_mode, interaction_mode, origin, position, status, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'queued', ?, ?)`,
+         (id, thread_id, prompt, attachments_json, prompt_chips_json, model_selection_json, runtime_mode, interaction_mode, origin, position, status, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'queued', ?, ?)`,
     ).run(
       id,
       input.threadId,
       input.prompt,
       attachmentsJson,
+      promptChipsJson(input.promptChips),
       modelSelectionJson,
       input.runtimeMode ?? null,
       input.interactionMode ?? null,
@@ -149,9 +157,13 @@ export const editQueuedTurnRow = (
   if (!existing) return null;
   const nextAtt = input.attachments !== undefined ? input.attachments : existing.attachments;
   const attachmentsJson = nextAtt && nextAtt.length > 0 ? JSON.stringify(nextAtt) : null;
+  const chipsJson =
+    input.prompt === existing.prompt && input.attachments === undefined
+      ? promptChipsJson(existing.promptChips)
+      : null;
   db.query(
-    "UPDATE queued_turns SET prompt = ?, attachments_json = ?, updated_at = ? WHERE id = ? AND thread_id = ? AND status = 'queued'",
-  ).run(input.prompt, attachmentsJson, new Date().toISOString(), queuedId, threadId);
+    "UPDATE queued_turns SET prompt = ?, attachments_json = ?, prompt_chips_json = ?, updated_at = ? WHERE id = ? AND thread_id = ? AND status = 'queued'",
+  ).run(input.prompt, attachmentsJson, chipsJson, new Date().toISOString(), queuedId, threadId);
   return readQueuedTurnById(db, threadId, queuedId);
 };
 
