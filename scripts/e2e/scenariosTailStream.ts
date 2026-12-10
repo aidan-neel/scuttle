@@ -188,7 +188,7 @@ const tailFollowsStream: Scenario = {
 const SAMPLE_INLINE = `(() => {
   const state = { frames: 0, tracks: {}, running: true };
   const targets = {
-    header: () => document.querySelector('[data-crew-row="live"] > div > button'),
+    header: () => document.querySelector('[data-crew-row="live"] [data-crew-header]'),
   };
   const read = (now) => {
     state.frames += 1;

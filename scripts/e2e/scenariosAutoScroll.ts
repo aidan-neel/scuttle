@@ -10,13 +10,7 @@ import {
   succeeds,
   typeInComposer,
 } from "./scenarioKit.ts";
-import {
-  delegateFromCaptain,
-  LIVE_CREW_ROW,
-  settleCrew,
-  startCaptain,
-  WAITING_LINE,
-} from "./scenariosCrew.ts";
+import { delegateFromCaptain, LIVE_CREW_ROW, settleCrew, startCaptain } from "./scenariosCrew.ts";
 
 const AT_BOTTOM_PX = 32;
 const MAX_LINE_GAP_PX = 64;
@@ -263,8 +257,7 @@ const crewLinePlacement: Scenario = {
     check(
       "The live crew row ends the transcript instead of sitting in a turn",
       (await page.exists(`[data-bot-tail] ${LIVE_CREW_ROW}`)) &&
-        !(await page.exists(`article[data-turn-id] ${LIVE_CREW_ROW}`)) &&
-        !(await page.exists(WAITING_LINE)),
+        !(await page.exists(`article[data-turn-id] ${LIVE_CREW_ROW}`)),
     );
     await ctx.shot("running");
 

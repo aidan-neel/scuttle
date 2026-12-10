@@ -10,7 +10,6 @@ const TRACKED = [
   "[data-bot-tail] > *",
   "[data-crew-rail]",
   "[data-crew-rail] li",
-  '[role="group"][aria-label="Waiting on workers"]',
   "form:has([data-composer-input])",
   'form button[aria-label="Send message"]',
   'form button[aria-label="Stop running turn"]',
