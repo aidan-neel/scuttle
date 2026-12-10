@@ -81,4 +81,31 @@ describe("a waiting machine move that retries", () => {
     });
     rig.moves.dispose();
   });
+
+  it("keeps a held queue held when the move is cancelled after a failed turn", async () => {
+    const rig = makePendingMoveRig([1_000]);
+
+    const applied = rig.moves.applyAlone(rig.threadId);
+    await rig.answer(1, "unavailable");
+    await applied;
+    expect((await rig.cancel()).kind).toBe("cancelled");
+    await Bun.sleep(20);
+
+    expect(rig.pendingMove()).toBeUndefined();
+    expect(rig.drainRequests()).toBe(0);
+    rig.moves.dispose();
+  });
+
+  it("asks for the queue when the move is cancelled after a turn that ended well", async () => {
+    const rig = makePendingMoveRig([1_000]);
+
+    const turnEnd = rig.drainQueue();
+    await rig.answer(1, "unavailable");
+    await turnEnd;
+    expect((await rig.cancel()).kind).toBe("cancelled");
+    await waitUntil(() => rig.drainRequests() === 1);
+
+    expect(rig.pendingMove()).toBeUndefined();
+    rig.moves.dispose();
+  });
 });

@@ -134,9 +134,9 @@ export const pickEnvironment = (threadId: string, targetEnvironmentId: string | 
     }),
   );
 
-export const sendMessage = (threadId: string, prompt: string) =>
+export const sendMessage = (threadId: string, prompt: string, mode?: "queue") =>
   Effect.map(
-    call("POST", `/api/threads/${threadId}/turns`, { prompt }),
+    call("POST", `/api/threads/${threadId}/turns`, { prompt, mode }),
     (response) => response.body as { readonly kind: string },
   );
 

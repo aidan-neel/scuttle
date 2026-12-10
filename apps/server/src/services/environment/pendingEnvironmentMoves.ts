@@ -176,11 +176,12 @@ export const makePendingEnvironmentMoves = (deps: PendingEnvironmentMoveDeps) =>
       }
       case "unchanged":
         return { kind: "unchanged", thread } satisfies QueueEnvironmentMoveResult;
-      case "cancel":
-        return {
-          kind: "cancelled",
-          thread: save(thread, null),
-        } satisfies QueueEnvironmentMoveResult;
+      case "cancel": {
+        const retry = retries.get(threadId);
+        const cancelled = save(thread, null);
+        if (retry?.after === "drain") boundary.requestDrain(threadId);
+        return { kind: "cancelled", thread: cancelled } satisfies QueueEnvironmentMoveResult;
+      }
       case "queue":
         yield* checkTarget(thread, target);
         return {

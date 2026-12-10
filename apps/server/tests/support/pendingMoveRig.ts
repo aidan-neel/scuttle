@@ -33,6 +33,7 @@ export const makePendingMoveRig = (retryDelaysMs: ReadonlyArray<number>) => {
   const attempts: Array<(answer: Answer) => void> = [];
   const statuses: ThreadStatus[] = [];
   let drains = 0;
+  let drainRequests = 0;
 
   const moveAtTurnEnd = (_: unknown, __: unknown, requestId: string | null) =>
     Effect.flatMap(
@@ -61,7 +62,9 @@ export const makePendingMoveRig = (retryDelaysMs: ReadonlyArray<number>) => {
       },
     );
 
-  const boundary = makeThreadTurnBoundary(() => undefined);
+  const boundary = makeThreadTurnBoundary(() => {
+    drainRequests += 1;
+  });
   const moves = makePendingEnvironmentMoves({
     db,
     eventBus: {
@@ -72,7 +75,7 @@ export const makePendingMoveRig = (retryDelaysMs: ReadonlyArray<number>) => {
     activeRuns: new Map(),
     boundary,
     getProject: () => Effect.die("Not used."),
-    resolveEnvironment: () => Effect.succeed(WORKSTATION),
+    resolveEnvironment: (choice) => Effect.succeed(choice === null ? null : WORKSTATION),
     updateThreadStatus: (_, status) => {
       statuses.push(status);
       return null;
@@ -93,6 +96,9 @@ export const makePendingMoveRig = (retryDelaysMs: ReadonlyArray<number>) => {
     moves,
     statuses,
     drains: () => drains,
+    drainRequests: () => drainRequests,
+    /** Picks this machine, the one the thread already runs on, which cancels the waiting move. */
+    cancel: () => Effect.runPromise(moves.request(threadId, { targetEnvironmentId: null })),
     /** Drains the queue as a turn end or a send does: applies the move, then starts the queue. */
     drainQueue: () => drainQueue(threadId),
     /** Answers the nth attempt (1-based) once it has started. */
