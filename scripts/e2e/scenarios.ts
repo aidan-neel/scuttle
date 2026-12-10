@@ -11,6 +11,7 @@ import { BOUNCE_SCENARIOS } from "./scenariosBounce.ts";
 import { COMPOSER_SCENARIOS } from "./scenariosComposer.ts";
 import { COMPOSER_CARET_SCENARIOS } from "./scenariosComposerCaret.ts";
 import { COMPOSER_IMAGE_SCENARIOS } from "./scenariosComposerImages.ts";
+import { PROMPT_CHIP_SCENARIOS } from "./scenariosPromptChips.ts";
 import { ENVIRONMENT_PICKER_SCENARIOS } from "./scenariosEnvironmentPicker.ts";
 import { COMPOSER_PICKER_SCENARIOS } from "./scenariosComposerPickers.ts";
 import { COMPOSER_UNIFIED_SCENARIOS } from "./scenariosComposerUnified.ts";
@@ -83,6 +84,7 @@ export const SCENARIOS: ReadonlyArray<Scenario> = [
   ...MEDIA_SCENARIOS,
   ...LOCAL_IMAGE_SCENARIOS,
   ...COMPOSER_IMAGE_SCENARIOS,
+  ...PROMPT_CHIP_SCENARIOS,
   ...SWARM_SCENARIOS,
   ...VOICE_SCENARIOS,
   ...VOICE_THREAD_SCENARIOS,
