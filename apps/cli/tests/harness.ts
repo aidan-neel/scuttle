@@ -93,6 +93,7 @@ export function makeHarness(responder: Responder, overrides: Partial<CliDeps> = 
     fetch: fakeFetch as typeof fetch,
     env: {},
     homeDir: home,
+    stdin: (async function* () {})(),
     stdout: (text) => void out.push(text),
     stderr: (text) => void err.push(text),
     sleep: async () => {},

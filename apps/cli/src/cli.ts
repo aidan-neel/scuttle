@@ -2,6 +2,7 @@ import { parseArgs } from "node:util";
 
 import { agentCommand } from "./commands/agent.ts";
 import { connectCommand } from "./commands/connect.ts";
+import { mcpCommand } from "./commands/mcp.ts";
 import { pairCommand } from "./commands/pair.ts";
 import { serveCommand } from "./commands/serve.ts";
 import { serviceCommand } from "./commands/service.ts";
@@ -19,6 +20,7 @@ const OPTIONS = {
   port: { type: "string" },
   host: { type: "string" },
   "state-dir": { type: "string" },
+  "data-dir": { type: "string" },
   open: { type: "boolean" },
   help: { type: "boolean", short: "h" },
   version: { type: "boolean", short: "v" },
@@ -85,6 +87,8 @@ export async function runCli(argv: readonly string[], deps: CliDeps): Promise<nu
       return connectCommand(deps, { server, localUrl: values["local-url"] });
     case "service":
       return serviceCommand(deps, rest[0]);
+    case "mcp":
+      return mcpCommand(deps, rest[0], { dataDir: values["data-dir"] });
     default:
       return agentCommand(deps, rest[0], { server, localUrl: values["local-url"] });
   }

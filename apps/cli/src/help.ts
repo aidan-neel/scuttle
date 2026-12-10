@@ -11,6 +11,7 @@ Commands:
   service    Manage the always-on background service (install, uninstall, status, restart)
   connect    Stay online in the foreground: heartbeat to Scuttle Connect
   agent      Run connect in the background until logout (start, stop, status)
+  mcp        Let other apps, such as T3 Code or Claude Code, message your Bots over MCP
 
 Options:
   -h, --help     Show help (also: scuttle <command> --help)
@@ -87,6 +88,19 @@ It does not survive a restart; \`scuttle pair\` installs a service that does.
   start   Launch the background agent
   stop    Stop it
   status  Show whether it is running
+`,
+  mcp: `Usage: scuttle mcp [config|rotate-token] [--data-dir DIR]
+
+Connects MCP clients on this machine to your Scuttle Bots. With no subcommand it
+runs an MCP server on stdin and stdout that forwards to the running Scuttle, so a
+client config only needs { "command": "scuttle", "args": ["mcp"] }.
+
+  config        Print ready-to-paste configs for T3 Code, Claude Code, Codex, and HTTP
+  rotate-token  Replace the Bots token; HTTP clients then need the new one
+  --data-dir    Scuttle's data folder (default: the running Scuttle app or server;
+                also read from SCUTTLE_DATA_DIR or SCUTTLE_DB_PATH)
+
+Scuttle must be running: open the app or run \`scuttle serve\`.
 `,
   service: `Usage: scuttle service <install|uninstall|status|restart>
 

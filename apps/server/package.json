@@ -12,6 +12,10 @@
       "types": "./src/server.ts",
       "default": "./src/server.ts"
     },
+    "./botsMcp": {
+      "types": "./src/mcp/botsMcpAuth.ts",
+      "default": "./src/mcp/botsMcpAuth.ts"
+    },
     "./stdioBridge": {
       "types": "./src/mcp/stdioBridge.ts",
       "default": "./src/mcp/stdioBridge.ts"
