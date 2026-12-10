@@ -32,7 +32,11 @@ import {
 } from "./agentCrew.ts";
 import { makeDelegationPolicy } from "./agentDelegationPolicy.ts";
 import { describeIssueAttachments, issueTurnAttachments } from "./agentIssueAttachments.ts";
-import { advanceLinkedIssue, saveAutomaticIssueUpdate } from "./agentIssueTransitions.ts";
+import {
+  advanceLinkedIssue,
+  isStartable,
+  saveAutomaticIssueUpdate,
+} from "./agentIssueTransitions.ts";
 import { buildDelegationBrief } from "./agentPrompts.ts";
 import { supportedRuntime } from "./agentRuntime.ts";
 import { listMemories, readAgentById, readAgentByPrimaryThreadId } from "./agentStore.ts";
@@ -302,10 +306,7 @@ export const makeAgentDelegationCore = (deps: {
           linkedIssue.assignee.kind === "unassigned"
             ? { kind: "agent", agentId: input.agent.id }
             : linkedIssue.assignee,
-        state:
-          linkedIssue.state === "backlog" || linkedIssue.state === "todo"
-            ? "in_progress"
-            : linkedIssue.state,
+        state: isStartable(linkedIssue.state) ? "in_progress" : linkedIssue.state,
         updatedAt: new Date().toISOString(),
       };
       saveAutomaticIssueUpdate(db, eventBus, linkedIssue, updatedIssue, `when ${key} started`);
