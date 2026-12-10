@@ -18,6 +18,7 @@ import type { PromotionCaller } from "../services/agent/agentPromoteOps.ts";
 import type * as EventBus from "../services/EventBus.ts";
 import type * as ProjectService from "../services/ProjectService.ts";
 import type * as ThreadService from "../services/ThreadService.ts";
+import { clearThreadContext } from "../services/threadCompaction.ts";
 import { searchThreadsInDb } from "../services/threadSearch.ts";
 import { readThreadById } from "../services/threadStore.ts";
 import { readTurnFinalReport } from "../services/turnQueries.ts";
@@ -134,12 +135,8 @@ const waitForThread = (
 };
 
 export const resetThreadSession = (db: Database, threadId: string): void => {
-  db.query(
-    `UPDATE threads
-     SET session_epoch = session_epoch + 1, active_summary = NULL, provider_session_id = NULL,
-         last_context_hash = NULL, last_usage_json = NULL
-     WHERE id = ?`,
-  ).run(threadId);
+  const thread = readThreadById(db, threadId);
+  if (thread) clearThreadContext({ db, thread });
 };
 
 const resolveProject = async (
