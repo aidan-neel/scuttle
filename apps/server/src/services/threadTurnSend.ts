@@ -34,6 +34,7 @@ export const makeThreadTurnSend = (deps: {
   readonly locationDeps: Parameters<typeof prepareThreadForTurn>[0];
   readonly apiBaseUrl: () => string;
   readonly skillsRoot: string;
+  readonly personalSkillsDir: string;
   readonly rolloverInProgress: (threadId: ThreadId) => Promise<void> | undefined;
   readonly boundary: ThreadTurnBoundary;
   readonly requireThread: (threadId: ThreadId) => Effect.Effect<Thread, ThreadServiceError>;
@@ -95,6 +96,7 @@ export const makeThreadTurnSend = (deps: {
       providerConfig,
       apiBaseUrl: deps.apiBaseUrl(),
       skillsRoot: deps.skillsRoot,
+      personalSkillsDir: deps.personalSkillsDir,
     });
     return Effect.succeed({ kind: "started", turn });
   };

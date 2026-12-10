@@ -27,7 +27,7 @@ import {
 import { AgentIssue, AgentIssueActivity } from "./agentIssue.ts";
 import { DeviceServiceState } from "./device.ts";
 import { EnvironmentBinding, EnvironmentHandoff } from "./environment.ts";
-import { ScopedModelTierConfigs, SkillSettings } from "./astack.ts";
+import { ScopedModelTierConfigs, ScuttleSkill, SkillSettings } from "./astack.ts";
 import {
   DesignArtboard,
   DesignComment,
@@ -253,6 +253,11 @@ const SkillSettingsUpdatedEvent = Schema.Struct({
   settings: SkillSettings,
 });
 
+const SkillCatalogUpdatedEvent = Schema.Struct({
+  kind: Schema.Literals(["skills.catalog.updated"]),
+  skills: Schema.Array(ScuttleSkill),
+});
+
 const PreviewTabUpdatedEvent = Schema.Struct({
   kind: Schema.Literals(["preview.updated"]),
   tab: PreviewTab,
@@ -407,6 +412,7 @@ export const ServerPushEvent = Schema.Union([
   PerfRecordedEvent,
   PerfSettingsUpdatedEvent,
   SkillSettingsUpdatedEvent,
+  SkillCatalogUpdatedEvent,
   PreviewTabUpdatedEvent,
   PreviewTabClosedEvent,
   GithubSyncUpdatedEvent,
