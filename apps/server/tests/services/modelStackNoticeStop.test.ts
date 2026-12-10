@@ -4,7 +4,11 @@ import { ProviderId } from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
 import * as Sqlite from "../../src/persistence/Sqlite.ts";
 import { claudeAdapter } from "../../src/providers/claudeAdapter.ts";
-import type { HarnessTurnInput, HarnessTurnResult } from "../../src/providers/types.ts";
+import type {
+  HarnessEvent,
+  HarnessTurnInput,
+  HarnessTurnResult,
+} from "../../src/providers/types.ts";
 import {
   writeModelStackEnabled,
   writeModelTierScope,
@@ -30,24 +34,30 @@ afterEach(() => {
 
 const sentText = (input: HarnessTurnInput) => `${input.prompt}\n${input.freshSessionPrompt ?? ""}`;
 
-/**
- * The first turn runs until it is stopped, after the provider replies or before it does. The CLI
- * reports its session before it calls the model, so that alone is not a reply.
- */
-const stopFirstTurn = (providerReplies: boolean) =>
+const SESSION: HarnessEvent = { kind: "session", providerSessionId: "claude-sess-1" };
+const THINKING: HarnessEvent = { kind: "thinking.delta", text: "Reading the stack." };
+const COMPACTION: HarnessEvent = {
+  kind: "activity.started",
+  key: "context-compaction-1",
+  activityKind: "compaction",
+  label: "Compacted context",
+  activeLabel: "Compacting context",
+};
+
+/** The first turn emits `events` and then runs until it is stopped. */
+const stopFirstTurn = (events: ReadonlyArray<HarnessEvent>) =>
   spyOn(claudeAdapter, "runTurn")
     .mockImplementationOnce(
       (input: HarnessTurnInput) =>
         new Promise<HarnessTurnResult>((resolve) => {
-          input.emit({ kind: "session", providerSessionId: "claude-sess-1" });
-          if (providerReplies) input.emit({ kind: "thinking.delta", text: "Reading the stack." });
+          for (const event of events) input.emit(event);
           input.signal.addEventListener("abort", () => resolve({ interrupted: true }));
         }),
     )
     .mockImplementation(async () => ({ finalText: "Ok." }));
 
-const twoTurnsWithAStop = (providerReplies: boolean) => {
-  const runTurn = stopFirstTurn(providerReplies);
+const twoTurnsWithAStop = (emitted: ReadonlyArray<HarnessEvent>, resent: boolean) => {
+  const runTurn = stopFirstTurn(emitted);
   return runApp((events) =>
     Effect.gen(function* () {
       const { db } = yield* Sqlite.SqliteDatabase;
@@ -67,16 +77,20 @@ const twoTurnsWithAStop = (providerReplies: boolean) => {
       yield* threads.sendTurn(agent.primaryThreadId, { prompt: "Go on" });
       yield* awaitTurn(events, { userMessage: "Go on" });
       return runTurn.mock.calls.map(([input]) => sentText(input).includes(NOTICE_OPEN));
-    }).pipe(Effect.map((carried) => expect(carried).toEqual([true, !providerReplies]))),
+    }).pipe(Effect.map((carried) => expect(carried).toEqual([true, resent]))),
   );
 };
 
 describe("the model stack notice on a stopped turn", () => {
   it("is not sent again once the provider took the prompt that carried it", async () => {
-    await twoTurnsWithAStop(true);
+    await twoTurnsWithAStop([SESSION, THINKING], false);
   });
 
   it("is sent again when the turn stopped before the provider took the prompt", async () => {
-    await twoTurnsWithAStop(false);
+    await twoTurnsWithAStop([SESSION], true);
+  });
+
+  it("is sent again when the turn stopped after only a compaction status", async () => {
+    await twoTurnsWithAStop([SESSION, COMPACTION], true);
   });
 });

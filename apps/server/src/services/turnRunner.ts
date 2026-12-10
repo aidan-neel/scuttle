@@ -13,7 +13,12 @@ import { omitUndefined } from "@scuttle/shared/object";
 import { ABORTED_RUN_WAIT_MS } from "../providers/processTermination.ts";
 import { getHarnessAdapter } from "../providers/registry.ts";
 import { hydrateShellPath } from "../providers/shellPath.ts";
-import type { ApprovalDecision, HarnessTurnInput, HarnessTurnResult } from "../providers/types.ts";
+import type {
+  ApprovalDecision,
+  HarnessEvent,
+  HarnessTurnInput,
+  HarnessTurnResult,
+} from "../providers/types.ts";
 import type { IngestAssistantImages } from "./assistantImageIngest.ts";
 import { queueCheckpointWork, waitForCheckpointWork } from "./checkpointQueue.ts";
 import type * as CheckpointService from "./CheckpointService.ts";
@@ -59,6 +64,24 @@ export interface PendingApprovalResolver {
   readonly turnId: TurnId;
   readonly resolve: (decision: ApprovalDecision) => void;
 }
+
+/**
+ * Whether the model has acted on the prompt: it wrote, thought, or used a tool. Session, usage,
+ * compaction, and error events come from the CLI around the model, so they don't count.
+ */
+const showsModelWork = (event: HarnessEvent): boolean => {
+  switch (event.kind) {
+    case "thinking.delta":
+    case "assistant.delta":
+    case "assistant.replace":
+    case "approval.requested":
+      return true;
+    case "activity.started":
+      return event.activityKind !== "compaction" && event.activityKind !== "error";
+    default:
+      return false;
+  }
+};
 
 export interface TurnRunnerDeps {
   readonly db: Database;
@@ -141,8 +164,6 @@ export const launchTurnExecution = (
     isClosed: () => activeRun.settling === true || isClosed(),
   });
 
-  // The provider took the prompt once the model sends anything back, or once the turn completes.
-  // A CLI reports its session before it calls the model, so that event alone doesn't count.
   let promptAccepted = false;
   const acceptPrompt = () => {
     if (promptAccepted || isClosed() || !launchOptions?.pendingEffects) return;
@@ -338,7 +359,7 @@ export const launchTurnExecution = (
       }),
       signal: controller.signal,
       emit: (event) => {
-        if (event.kind !== "session") acceptPrompt();
+        if (showsModelWork(event)) acceptPrompt();
         recorder.handleEvent(event);
       },
     });
