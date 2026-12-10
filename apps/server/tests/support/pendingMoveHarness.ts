@@ -1,12 +1,14 @@
 import { spyOn } from "bun:test";
-import type {
+import {
   Project,
   QueueEnvironmentMoveResult,
-  ServerPushEvent,
-  Thread,
+  SendTurnResult,
+  type ServerPushEvent,
+  type Thread,
   ThreadDetail,
 } from "@scuttle/contracts";
 import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
 import { claudeAdapter } from "../../src/providers/claudeAdapter.ts";
 import type { HarnessTurnInput, HarnessTurnResult } from "../../src/providers/types.ts";
 import {
@@ -114,9 +116,15 @@ export const restoreTurns = () => {
   (claudeAdapter.runTurn as { mockRestore?: () => void }).mockRestore?.();
 };
 
+const decodeProject = Schema.decodeUnknownSync(Project);
+const decodeDetail = Schema.decodeUnknownSync(ThreadDetail);
+const decodeMoveResult = Schema.decodeUnknownSync(QueueEnvironmentMoveResult);
+const decodeSendResult = Schema.decodeUnknownSync(SendTurnResult);
+const decodeRefusal = Schema.decodeUnknownSync(Schema.Struct({ error: Schema.String }));
+
 export const startRunningThread = (path: string) =>
   Effect.gen(function* () {
-    const project = (yield* call("POST", "/api/projects", { path })).body as Project;
+    const project = decodeProject((yield* call("POST", "/api/projects", { path })).body);
     const created = yield* call("POST", "/api/threads", {
       projectId: project.id,
       prompt: PROMPT,
@@ -125,26 +133,33 @@ export const startRunningThread = (path: string) =>
       modelSelection: SONNET_4_5,
     });
 
-    return (created.body as ThreadDetail).thread;
+    return decodeDetail(created.body).thread;
   });
 
+const postMove = (threadId: string, targetEnvironmentId: string | null) =>
+  call("POST", `/api/threads/${threadId}/environment-move`, { targetEnvironmentId });
+
+/** Picks a machine for the thread and expects the server to take the pick. */
 export const pickEnvironment = (threadId: string, targetEnvironmentId: string | null) =>
-  Effect.map(
-    call("POST", `/api/threads/${threadId}/environment-move`, { targetEnvironmentId }),
-    (response) => ({
-      status: response.status,
-      result: response.body as QueueEnvironmentMoveResult,
-    }),
-  );
+  Effect.map(postMove(threadId, targetEnvironmentId), (response) => ({
+    status: response.status,
+    result: decodeMoveResult(response.body),
+  }));
+
+/** Picks a machine for the thread and expects the server to refuse the pick. */
+export const refusedPick = (threadId: string, targetEnvironmentId: string | null) =>
+  Effect.map(postMove(threadId, targetEnvironmentId), (response) => ({
+    status: response.status,
+    error: decodeRefusal(response.body).error,
+  }));
 
 export const sendMessage = (threadId: string, prompt: string, mode?: "queue") =>
-  Effect.map(
-    call("POST", `/api/threads/${threadId}/turns`, { prompt, mode }),
-    (response) => response.body as { readonly kind: string },
+  Effect.map(call("POST", `/api/threads/${threadId}/turns`, { prompt, mode }), (response) =>
+    decodeSendResult(response.body),
   );
 
 export const readDetail = (threadId: string) =>
-  Effect.map(call("GET", `/api/threads/${threadId}`), (response) => response.body as ThreadDetail);
+  Effect.map(call("GET", `/api/threads/${threadId}`), (response) => decodeDetail(response.body));
 
 export const awaitThread = (
   events: ReadonlyArray<ServerPushEvent>,

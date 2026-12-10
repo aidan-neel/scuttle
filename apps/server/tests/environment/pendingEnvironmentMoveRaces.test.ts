@@ -12,6 +12,7 @@ import {
   PROMPT,
   pickEnvironment,
   readDetail,
+  refusedPick,
   restoreTurns,
   runLinked,
   sendMessage,
@@ -94,9 +95,9 @@ describe("the turn boundary of a queued machine move", () => {
           turns.release();
           yield* lookups.reached(2);
 
-          const cancel = yield* pickEnvironment(thread.id, null);
+          const cancel = yield* refusedPick(thread.id, null);
           expect(cancel.status).toBe(409);
-          expect(JSON.stringify(cancel.result)).toContain("already moving to workstation");
+          expect(cancel.error).toContain("already moving to workstation");
 
           apply.open();
           yield* awaitThread(events, (next) => next.environment?.id === "env-ws");

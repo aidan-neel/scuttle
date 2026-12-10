@@ -8,6 +8,7 @@ import {
   PROMPT,
   pickEnvironment,
   readDetail,
+  refusedPick,
   restoreTurns,
   runLinked,
   startRunningThread,
@@ -139,11 +140,11 @@ describe("picking a machine while a turn runs", () => {
     const path = dirs.make("scuttle-pending-env-repo-");
     await runLinked(dirs.make("scuttle-pending-env-"), () =>
       Effect.gen(function* () {
-        const missing = yield* pickEnvironment("nope", "env-ws");
+        const missing = yield* refusedPick("nope", "env-ws");
         expect(missing.status).toBe(404);
 
         const thread = yield* startRunningThread(path);
-        const unlinked = yield* pickEnvironment(thread.id, "env-missing");
+        const unlinked = yield* refusedPick(thread.id, "env-missing");
         expect(unlinked.status).toBe(400);
         expect((yield* readDetail(thread.id)).thread.pendingEnvironmentMove).toBeUndefined();
       }),
