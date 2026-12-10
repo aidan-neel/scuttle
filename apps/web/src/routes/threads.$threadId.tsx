@@ -25,6 +25,7 @@ import {
 import { useClearThread } from "@/components/thread/useClearThread.ts";
 import {
   type ComposerSubmitOutcome,
+  queuedInsteadOfSteerNotice,
   toSubmitOutcome,
 } from "@/components/home/ComposerBottomBar.tsx";
 import { threadDraftKey } from "@/components/home/composerDrafts.ts";
@@ -278,6 +279,7 @@ function ThreadView({
         ...omitUndefined({ mode: payload.mode }),
         ...(payload.attachments.length > 0 ? { attachments: [...payload.attachments] } : {}),
       });
+      setSubmitError(queuedInsteadOfSteerNotice(payload.mode, result));
       return toSubmitOutcome(result, queue.tray.items);
     } catch (error) {
       setSubmitError(describeApiError(error, "Failed to send message."));

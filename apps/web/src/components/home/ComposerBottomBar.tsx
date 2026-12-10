@@ -63,6 +63,14 @@ export const toSubmitOutcome = (
   return { kind: "queued", position: ahead.length + 1 };
 };
 
+export const queuedInsteadOfSteerNotice = (
+  mode: ActiveDispatchMode | undefined,
+  result: SendTurnResult,
+): string | null =>
+  mode === "steer" && result.kind === "queued"
+    ? "Your message couldn't be steered right now, because the thread is moving machines or starting its next message. It's queued and runs next."
+    : null;
+
 export const COMPOSER_INLINE_EDITOR = "@lg/composer:order-1 @lg/composer:basis-0 @lg/composer:grow";
 const COMPOSER_INLINE_TRAILING = "@lg/composer:order-2";
 

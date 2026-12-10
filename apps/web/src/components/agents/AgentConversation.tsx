@@ -23,6 +23,7 @@ import {
 import { useClearThread } from "@/components/thread/useClearThread.ts";
 import {
   type ComposerSubmitOutcome,
+  queuedInsteadOfSteerNotice,
   toSubmitOutcome,
 } from "@/components/home/ComposerBottomBar.tsx";
 import { HALO_ACCENT } from "@/components/backdrop/accents.ts";
@@ -189,6 +190,7 @@ export function AgentConversation({ agent, detail, onViewAgent, jump }: AgentCon
         ...input,
         ...(payload.mode !== undefined ? { mode: payload.mode } : {}),
       });
+      setSubmitError(queuedInsteadOfSteerNotice(payload.mode, result));
       return toSubmitOutcome(result, queue.tray.items);
     } catch (error) {
       setSubmitError(describeApiError(error, "Failed to send message."));
@@ -384,7 +386,6 @@ export function AgentConversation({ agent, detail, onViewAgent, jump }: AgentCon
               updateThread(thread.id, { compactAtTokens: tokens }).then(() => undefined)
             }
             running={isRunning}
-            activeDispatch="queue"
             stoppable={waiting !== null}
             onSubmit={handleSubmit}
             onStop={isRunning ? handleStop : handleStopWorkers}
