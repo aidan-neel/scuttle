@@ -141,7 +141,8 @@ export const launchTurnExecution = (
     isClosed: () => activeRun.settling === true || isClosed(),
   });
 
-  // The provider took the prompt once it sends anything back, or once the turn completes.
+  // The provider took the prompt once the model sends anything back, or once the turn completes.
+  // A CLI reports its session before it calls the model, so that event alone doesn't count.
   let promptAccepted = false;
   const acceptPrompt = () => {
     if (promptAccepted || isClosed() || !launchOptions?.pendingEffects) return;
@@ -337,7 +338,7 @@ export const launchTurnExecution = (
       }),
       signal: controller.signal,
       emit: (event) => {
-        acceptPrompt();
+        if (event.kind !== "session") acceptPrompt();
         recorder.handleEvent(event);
       },
     });

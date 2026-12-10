@@ -30,12 +30,16 @@ afterEach(() => {
 
 const sentText = (input: HarnessTurnInput) => `${input.prompt}\n${input.freshSessionPrompt ?? ""}`;
 
-/** The first turn runs until it is stopped, after the provider replies or before it does. */
+/**
+ * The first turn runs until it is stopped, after the provider replies or before it does. The CLI
+ * reports its session before it calls the model, so that alone is not a reply.
+ */
 const stopFirstTurn = (providerReplies: boolean) =>
   spyOn(claudeAdapter, "runTurn")
     .mockImplementationOnce(
       (input: HarnessTurnInput) =>
         new Promise<HarnessTurnResult>((resolve) => {
+          input.emit({ kind: "session", providerSessionId: "claude-sess-1" });
           if (providerReplies) input.emit({ kind: "thinking.delta", text: "Reading the stack." });
           input.signal.addEventListener("abort", () => resolve({ interrupted: true }));
         }),
