@@ -77,10 +77,11 @@ mod tests {
     const BOOT_HTML: &str = include_str!("../../boot/index.html");
     const BUILD_RS: &str = include_str!("../build.rs");
     const LIB_RS: &str = include_str!("lib.rs");
-    const CONTRACT_METHODS: [&str; 27] = [
+    const CONTRACT_METHODS: [&str; 28] = [
         "info",
         "getDesktopInfo",
         "openExternal",
+        "openFolder",
         "saveFile",
         "minimizeWindow",
         "toggleMaximizeWindow",
