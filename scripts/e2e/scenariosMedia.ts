@@ -27,6 +27,7 @@ const probeTurn = async (ctx: ScenarioContext, index: number) => {
     .catch(() => undefined);
   return asRecord(
     await ctx.page.eval(`(() => {
+      ${TILE_COLLISIONS}
       const turn = ${turn};
       const imgs = [...turn.querySelectorAll("img")];
       const grid = turn.querySelector("[data-image-grid]");
@@ -41,11 +42,23 @@ const probeTurn = async (ctx: ScenarioContext, index: number) => {
         widths: imgs.map((img) => img.naturalWidth),
         heights: imgs.map((img) => Math.round(img.getBoundingClientRect().height)),
         srcs: imgs.map((img) => new URL(img.src).pathname),
+        collisions: tileCollisions(turn),
       };
     })()`),
     `turn ${index}`,
   );
 };
+
+const TILE_COLLISIONS = `const tileCollisions = (turn) => {
+  const grid = turn.querySelector("[data-image-grid]");
+  if (!grid) return 0;
+  const box = grid.getBoundingClientRect();
+  const tiles = [...grid.querySelectorAll('[data-image-card="tile"]')].map((el) => el.getBoundingClientRect());
+  const escapes = tiles.filter((r) => r.left < box.left - 0.5 || r.right > box.right + 0.5).length;
+  const hits = tiles.flatMap((a, i) => tiles.slice(i + 1).filter((b) =>
+    a.left < b.right - 0.5 && b.left < a.right - 0.5 && a.top < b.bottom - 0.5 && b.top < a.bottom - 0.5));
+  return escapes + hits.length;
+};`;
 
 const counterText = (ctx: ScenarioContext) => ctx.page.text(COUNTER);
 
@@ -135,6 +148,9 @@ const agentImages: Scenario = {
     const fake = NodePath.join(shots, "secret.png");
     NodeFS.writeFileSync(fake, "API_KEY=not-an-image\n");
     const relative = NodePath.relative(fx.repoDir, wide);
+    const tall = write("tall.png", [90, 90, 150], 300, 900);
+    const caption = (label: string) =>
+      `${label}: a long variant caption that keeps going well past the width of one grid tile`;
 
     const send = async (prompt: string) => {
       await h.apiOk("POST", `/api/threads/${threadId}/turns`, { prompt });
@@ -177,6 +193,10 @@ const agentImages: Scenario = {
       "A text file named .png is never stored",
       String(third?.assistantMessage).includes(`![Fake](${fake})`),
       third?.assistantMessage,
+    );
+
+    await send(
+      `[image:${before}|${caption("Variant A")}][image:${wide}|${caption("Variant B")}][image:${tall}|${caption("Variant C")}]`,
     );
 
     const live = await probeTurn(ctx, 2);
@@ -232,6 +252,18 @@ const agentImages: Scenario = {
       sent.fallbacks,
     );
     await ctx.shot("sent");
+
+    for (const width of [1200, 700]) {
+      await page.resize(width, 800);
+      await Bun.sleep(400);
+      const captioned = await probeTurn(ctx, 3);
+      check(
+        `Long-captioned tiles of mixed shapes never overlap at ${width}px`,
+        captioned.tiles === 3 && captioned.loaded === 3 && captioned.collisions === 0,
+        captioned,
+      );
+      await ctx.shot(`captioned-${width}`);
+    }
 
     await page.resize(390, 800);
     await Bun.sleep(400);
