@@ -197,6 +197,7 @@ export const makeAgentDelegationCore = (deps: {
       })
       .pipe(Effect.mapError(rejected));
 
+    // The issue takes its key first, since the work key counts existing issue and worker rows.
     const tracked = plan.linkedIssue ?? tracking?.issue() ?? null;
     if (tracked instanceof AgentServiceError) {
       yield* threads.remove(childThread.id).pipe(Effect.ignore);
