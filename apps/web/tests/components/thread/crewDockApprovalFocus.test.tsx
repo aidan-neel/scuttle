@@ -4,14 +4,14 @@ import type { CrewApproval, PendingApproval, RespondApprovalInput } from "@scutt
 import { deriveBotAvatar } from "@scuttle/shared/botAvatar";
 import { AgentDelegationId, ApprovalId, ThreadId, TurnId } from "@scuttle/shared/ids";
 import * as motion from "motion/react";
-import { act, useLayoutEffect, useState } from "react";
+import { act, type ReactNode, useLayoutEffect, useState } from "react";
 import type { Root } from "react-dom/client";
 import type { Crew, CrewMember } from "../../../src/components/thread/crew/useCrew.ts";
 import { resetRenderModeCache } from "../../../src/lib/renderMode.ts";
 
 type ClientModule = typeof import("react-dom/client");
 type RouterModule = typeof import("@tanstack/react-router");
-type DockListModule = typeof import("../../../src/components/thread/crew/CrewDockList.tsx");
+type TailModule = typeof import("../../../src/components/agents/BotLiveTail.tsx");
 type CardModule = typeof import("../../../src/components/thread/ApprovalCard.tsx");
 type CrewModule = typeof import("../../../src/components/thread/crew/useCrew.ts");
 
@@ -24,10 +24,16 @@ const ISO_LAYOUT_EFFECT = Bun.resolveSync(
 const COMPOSER_ID = "composer-lead";
 const AT = "2026-12-04T00:00:00.000Z";
 
+const SUBAGENT_LINK = Bun.resolveSync(
+  "../../../src/components/thread/SubagentInlineLink.tsx",
+  import.meta.dir,
+);
+
 let isoLayoutEffect: Record<string, unknown>;
+let originalLink: Record<string, unknown>;
 let client: ClientModule;
 let routerModule: RouterModule;
-let dockList: DockListModule;
+let liveTail: TailModule;
 let cardModule: CardModule;
 let crewModule: CrewModule;
 let root: Root | null = null;
@@ -36,11 +42,16 @@ beforeAll(async () => {
   motion.MotionGlobalConfig.skipAnimations = true;
   isoLayoutEffect = { ...(await import(ISO_LAYOUT_EFFECT)) };
   await mock.module(ISO_LAYOUT_EFFECT, () => ({ useIsoLayoutEffect: useLayoutEffect }));
+  originalLink = { ...(await import(SUBAGENT_LINK)) };
+  await mock.module(SUBAGENT_LINK, () => ({
+    ...originalLink,
+    SubagentInlineLink: ({ label }: { readonly label: ReactNode }) => <>{label}</>,
+  }));
   GlobalRegistrator.register({ settings: { device: { prefersReducedMotion: "reduce" } } });
   Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
   client = await import("react-dom/client");
   routerModule = await import("@tanstack/react-router");
-  dockList = await import("../../../src/components/thread/crew/CrewDockList.tsx");
+  liveTail = await import("../../../src/components/agents/BotLiveTail.tsx");
   cardModule = await import("../../../src/components/thread/ApprovalCard.tsx");
   crewModule = await import("../../../src/components/thread/crew/useCrew.ts");
 });
@@ -54,6 +65,7 @@ afterEach(async () => {
 afterAll(async () => {
   motion.MotionGlobalConfig.skipAnimations = false;
   await mock.module(ISO_LAYOUT_EFFECT, () => isoLayoutEffect);
+  await mock.module(SUBAGENT_LINK, () => originalLink);
   resetRenderModeCache();
   Reflect.deleteProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT");
   await GlobalRegistrator.unregister();
@@ -122,10 +134,10 @@ interface Setup {
 
 const harness: { clear: (approvalId: string) => void } = { clear: () => {} };
 
-// Mirrors the thread page: the lead's cards in the turn list, then the crew dock above the composer.
+// Mirrors the thread page: the lead's cards in the turn list, then the live crew tail.
 function Thread({ setup, answer }: { readonly setup: Setup; readonly answer: Deferred }) {
   const { ApprovalCard } = cardModule;
-  const { CrewDockList } = dockList;
+  const { BotLiveTail } = liveTail;
   const { sortCrew } = crewModule;
   const [members, setMembers] = useState<ReadonlyArray<CrewMember>>(() =>
     setup.workers.map(asking),
@@ -158,7 +170,14 @@ function Thread({ setup, answer }: { readonly setup: Setup; readonly answer: Def
         )}
       </div>
       <form>
-        <CrewDockList crew={crew} expanded returnFocusId={COMPOSER_ID} onOpenWorker={() => {}} />
+        <BotLiveTail
+          crewRow={null}
+          crewRowLive={false}
+          handingOver={false}
+          crew={crew}
+          returnFocusId={COMPOSER_ID}
+          onOpenWorker={() => {}}
+        />
         <textarea id={COMPOSER_ID} aria-label="Message" />
       </form>
       <input aria-label="Elsewhere" />
@@ -193,7 +212,7 @@ const NESTED_ASKS = '[aria-label="Subagents waiting on you"]';
 const pressButton = (selector: string, label: string) =>
   act(async () => {
     const ask = document.querySelector<HTMLElement>(selector);
-    if (ask === null) throw new Error(`The dock does not show ${selector}.`);
+    if (ask === null) throw new Error(`The live tail does not show ${selector}.`);
     const button = [...ask.querySelectorAll("button")].find(
       (candidate) => candidate.textContent === label,
     );
@@ -220,7 +239,7 @@ const focusedAsk = () => {
 
 const composer = () => document.getElementById(COMPOSER_ID);
 
-describe("crew dock approval focus return", () => {
+describe("live crew tail approval focus return", () => {
   test("allowing one of two worker asks moves focus to the ask still waiting", async () => {
     const answer = await renderThread({
       workers: [crewAsk("first", "scut-1"), crewAsk("second", "scut-2")],
@@ -263,7 +282,7 @@ describe("crew dock approval focus return", () => {
     expect(document.activeElement).toBe(document.querySelector('[data-approval-id="lead-write"]'));
   });
 
-  test("answering the lead's card moves focus to a worker ask still waiting in the dock", async () => {
+  test("answering the lead's card moves focus to a worker ask still waiting in the live tail", async () => {
     const lead = permission("lead-write", "lead");
     await renderThread({ workers: [crewAsk("only", "scut-1")], lead });
 
