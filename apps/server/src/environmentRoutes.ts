@@ -6,7 +6,12 @@ import * as AgentService from "./services/AgentService.ts";
 import { EnvironmentMoveError } from "./services/environment/threadEnvironmentMove.ts";
 import * as ThreadService from "./services/ThreadService.ts";
 
-const STATUS_BY_REASON = { "not-found": 404, conflict: 409, invalid: 400 } as const;
+const STATUS_BY_REASON = {
+  "not-found": 404,
+  conflict: 409,
+  invalid: 400,
+  unavailable: 503,
+} as const;
 
 const { respond } = makeResponders((error) =>
   jsonError(

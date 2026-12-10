@@ -229,7 +229,6 @@ export interface ScuttleApiClient {
   readonly getAgentDetail: (agentId: string) => Promise<AgentDetail>;
   readonly updateAgent: (agentId: string, input: UpdateAgentInput) => Promise<Agent>;
   readonly deleteAgent: (agentId: string) => Promise<void>;
-  readonly sendAgentTurn: (agentId: string, input: SendTurnInput) => Promise<ThreadTurn>;
   readonly startAgentSetup: (agentId: string, input?: SetupAgentStartInput) => Promise<ThreadTurn>;
   readonly listAgentMemories: (
     agentId: string,
@@ -433,8 +432,6 @@ export const createScuttleApiClient = (baseUrl?: string): ScuttleApiClient => {
     getAgentDetail: (agentId) => json(agentPath(agentId), undefined, decodeAgentDetail),
     updateAgent: (agentId, input) => json(agentPath(agentId), patchJson(input), decodeAgent),
     deleteAgent: (agentId) => empty(agentPath(agentId), { method: "DELETE" }),
-    sendAgentTurn: (agentId, input) =>
-      json(agentPath(agentId, "/turns"), postJson(input), decodeTurn),
     startAgentSetup: (agentId, input) =>
       json(agentPath(agentId, "/setup/start"), postJson(input ?? {}), decodeTurn),
     listAgentMemories: (agentId, query) => {

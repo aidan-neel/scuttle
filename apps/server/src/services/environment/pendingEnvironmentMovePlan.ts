@@ -30,3 +30,40 @@ export const decidePendingMove = (input: {
 
   return { kind: "queue", pending: { to: target, queuedAt: input.now } };
 };
+
+/** Whether the queue starts once the waiting move applies, or stays held after a failed turn. */
+export type AfterPendingMove = "drain" | "hold";
+
+/** What applying a waiting move did. Only `none` and `moved` let the queue run next. */
+export type PendingMoveOutcome =
+  | { readonly kind: "none" }
+  | { readonly kind: "moved" }
+  | { readonly kind: "retrying"; readonly detail: string; readonly delayMs: number }
+  | { readonly kind: "rejected"; readonly detail: string };
+
+export type PendingMoveFailure =
+  | { readonly kind: "transient"; readonly detail: string }
+  | { readonly kind: "rejected"; readonly detail: string };
+
+/**
+ * Splits a failed move into one worth retrying (the directory or the handoff couldn't be reached)
+ * and a definite no (the machine isn't linked, the folder is gone, the thread is already there).
+ * `attempt` counts the retries already made; once `delaysMs` runs out the move is rejected.
+ */
+export const decidePendingMoveFailure = (input: {
+  readonly failure: PendingMoveFailure;
+  readonly attempt: number;
+  readonly delaysMs: ReadonlyArray<number>;
+}): Exclude<PendingMoveOutcome, { readonly kind: "none" | "moved" }> => {
+  const { failure, attempt, delaysMs } = input;
+  if (failure.kind === "rejected") return failure;
+
+  const delayMs = delaysMs[attempt];
+  if (delayMs === undefined) {
+    return {
+      kind: "rejected",
+      detail: `${failure.detail} Gave up after ${attempt + 1} tries.`,
+    };
+  }
+  return { kind: "retrying", detail: failure.detail, delayMs };
+};

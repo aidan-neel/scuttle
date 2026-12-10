@@ -161,6 +161,16 @@ export const makeAgentService = (options: AgentServiceOptions = DEFAULT_OPTIONS)
       return yield* sendThreadTurn(agent.primaryThreadId, input, turnOptions);
     });
 
+    const dispatchTurn = Effect.fn("AgentService.dispatchTurn")(function* (
+      agentId: AgentId,
+      input: SendTurnInput,
+    ) {
+      const agent = yield* requireAgent(agentId);
+      return yield* threads
+        .dispatchTurn(agent.primaryThreadId, input)
+        .pipe(Effect.mapError(toRejectedError));
+    });
+
     const crewFindingOps = makeCrewFindingOps(db);
     const memoryOps = makeAgentMemoryOps({ db, eventBus, requireAgent });
     const scratchpadOps = makeAgentScratchpadOps({ db, requireAgent });
@@ -368,6 +378,7 @@ export const makeAgentService = (options: AgentServiceOptions = DEFAULT_OPTIONS)
       remove,
       promoteThread: promoteOps.promote,
       sendTurn,
+      dispatchTurn,
       startSetup,
       listMemories: memoryOps.list,
       searchMemories: memoryOps.search,

@@ -99,6 +99,12 @@ const probeClaude: ProbeableAdapter["probe"] = (config, options) =>
     };
   });
 
+// Claude Code writes its own stand-in reply for a turn with nothing to say, as after an
+// interruption, and marks the frame with this model. It is not the model's answer. Other synthetic
+// frames, such as API errors, still show.
+const isNoResponsePlaceholder = (message: Record<string, unknown>, text: string) =>
+  message.model === "<synthetic>" && text.trim() === "No response requested.";
+
 const runClaudeTurn = async (input: HarnessTurnInput): Promise<HarnessTurnResult> => {
   const spec = getBuiltInProviderSpec("claude");
   const executable = resolveExecutable(input.config.binaryPath, spec.defaultBinary);
@@ -140,6 +146,7 @@ const runClaudeTurn = async (input: HarnessTurnInput): Promise<HarnessTurnResult
 
     let providerSessionId = input.providerSessionId;
     let streamedAssistant = "";
+    let placeholderReply: string | undefined;
     let textBlockBreakPending = false;
     let finalResultText: string | undefined;
     let resultError: string | undefined;
@@ -241,12 +248,19 @@ const runClaudeTurn = async (input: HarnessTurnInput): Promise<HarnessTurnResult
       }
     };
 
-    const onAssistantMessage = (content: ReadonlyArray<unknown>) => {
+    const onAssistantMessage = (
+      message: Record<string, unknown>,
+      content: ReadonlyArray<unknown>,
+    ) => {
       let messageText = "";
       for (const block of content) {
         if (!isObject(block)) continue;
         if (block.type === "tool_use") onToolUse(block, true);
         else if (block.type === "text" && typeof block.text === "string") messageText += block.text;
+      }
+      if (isNoResponsePlaceholder(message, messageText)) {
+        placeholderReply = messageText;
+        return;
       }
       if (messageText.length > 0 && streamedAssistant.length === 0) {
         firstToken.mark();
@@ -282,7 +296,11 @@ const runClaudeTurn = async (input: HarnessTurnInput): Promise<HarnessTurnResult
 
       if (parsed.is_error === true) {
         resultError = asString(parsed.result) ?? "Claude Code returned an error.";
-      } else if (typeof parsed.result === "string" && parsed.result.length > 0) {
+      } else if (
+        typeof parsed.result === "string" &&
+        parsed.result.length > 0 &&
+        !(streamedAssistant.length === 0 && parsed.result === placeholderReply)
+      ) {
         finalResultText = parsed.result;
         if (streamedAssistant.length === 0) {
           input.emit({ kind: "assistant.replace", text: parsed.result });
@@ -327,7 +345,7 @@ const runClaudeTurn = async (input: HarnessTurnInput): Promise<HarnessTurnResult
           return;
         case "assistant":
           if (isObject(parsed.message) && Array.isArray(parsed.message.content)) {
-            onAssistantMessage(parsed.message.content);
+            onAssistantMessage(parsed.message, parsed.message.content);
           }
           return;
         case "user":

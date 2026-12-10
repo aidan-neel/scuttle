@@ -27,6 +27,7 @@ import type {
   MultiSeatRole,
   ProviderKind,
   SendTurnInput,
+  SendTurnResult,
   SetupAgentStartInput,
   ThreadTurn,
   TriggerCheckInInput,
@@ -89,11 +90,17 @@ interface AgentServiceShape {
     input: PromoteThreadToAgentInput,
     caller?: PromotionCaller,
   ) => Effect.Effect<PromoteThreadToAgentResult, AgentServiceError>;
+  /** Starts a turn on the bot's main thread, steering a busy one. For callers that need a turn back. */
   readonly sendTurn: (
     agentId: AgentId,
     input: SendTurnInput,
     options?: { readonly origin?: TurnOrigin },
   ) => Effect.Effect<ThreadTurn, AgentServiceError>;
+  /** Sends a person's message as the composer does: queued behind a running turn unless it steers. */
+  readonly dispatchTurn: (
+    agentId: AgentId,
+    input: SendTurnInput,
+  ) => Effect.Effect<SendTurnResult, AgentServiceError>;
   readonly startSetup: (
     agentId: AgentId,
     input?: SetupAgentStartInput,

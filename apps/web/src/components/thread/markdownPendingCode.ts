@@ -59,7 +59,11 @@ export const codeSpanEnd = (text: string, index: number): number => {
   return close === -1 ? -1 : close + length;
 };
 
-/** The reply's last paragraph when it holds `marker` outside fenced code, or null. */
+/**
+ * The reply's last stretch of prose when it holds `marker` outside fenced code, or null. A fence
+ * that closed inside the last paragraph ends the stretch before it, so prose on the line after a
+ * closing fence counts and the fence's own lines never do.
+ */
 export const lastProseParagraph = (
   text: string,
   scan: FenceScan,
@@ -67,9 +71,12 @@ export const lastProseParagraph = (
 ): string | null => {
   const blankLine = text.lastIndexOf("\n\n");
   const paragraph = blankLine === -1 ? text : text.slice(blankLine + 2);
-  if (!paragraph.includes(marker)) return null;
-  if (new RegExp(FENCE_LINE.source, "m").test(paragraph) || isInsideFence(text, scan)) return null;
-  return paragraph;
+  if (!paragraph.includes(marker) || isInsideFence(text, scan)) return null;
+
+  const lastFence = [...paragraph.matchAll(FENCE_LINE)].at(-1);
+  const prose = lastFence ? paragraph.slice(lastFence.index + lastFence[0].length) : paragraph;
+
+  return prose.includes(marker) ? prose : null;
 };
 
 const danglingOpener = (paragraph: string): { index: number; length: number } | null => {

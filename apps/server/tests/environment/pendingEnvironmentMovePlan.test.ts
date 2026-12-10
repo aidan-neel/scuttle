@@ -1,7 +1,10 @@
 import { describe, expect, it } from "bun:test";
 import { EnvironmentId, type Thread } from "@scuttle/contracts";
 import { ProjectId, ProviderId, ThreadId } from "@scuttle/shared/ids";
-import { decidePendingMove } from "../../src/services/environment/pendingEnvironmentMovePlan.ts";
+import {
+  decidePendingMove,
+  decidePendingMoveFailure,
+} from "../../src/services/environment/pendingEnvironmentMovePlan.ts";
 
 const WORKSTATION = { id: EnvironmentId.make("env-ws"), name: "workstation" };
 const LAPTOP = { id: EnvironmentId.make("env-lt"), name: "laptop" };
@@ -61,5 +64,37 @@ describe("decidePendingMove", () => {
     expect(
       decidePendingMove({ thread: idle, target: WORKSTATION, isRunning: false, now: NOW }),
     ).toEqual({ kind: "move-now" });
+  });
+});
+
+describe("deciding what a failed waiting move does", () => {
+  const delaysMs = [2_000, 5_000];
+  const unreachable = {
+    kind: "transient",
+    detail: "Could not check linked environments.",
+  } as const;
+
+  it("retries an unreachable directory after the next delay", () => {
+    expect(decidePendingMoveFailure({ failure: unreachable, attempt: 0, delaysMs })).toEqual({
+      kind: "retrying",
+      detail: unreachable.detail,
+      delayMs: 2_000,
+    });
+    expect(decidePendingMoveFailure({ failure: unreachable, attempt: 1, delaysMs })).toMatchObject({
+      kind: "retrying",
+      delayMs: 5_000,
+    });
+  });
+
+  it("gives up once the delays run out", () => {
+    expect(decidePendingMoveFailure({ failure: unreachable, attempt: 2, delaysMs })).toEqual({
+      kind: "rejected",
+      detail: "Could not check linked environments. Gave up after 3 tries.",
+    });
+  });
+
+  it("rejects a definite no at once", () => {
+    const unlinked = { kind: "rejected", detail: "Environment is not linked." } as const;
+    expect(decidePendingMoveFailure({ failure: unlinked, attempt: 0, delaysMs })).toEqual(unlinked);
   });
 });
