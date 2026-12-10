@@ -10,6 +10,7 @@ import type {
 } from "@scuttle/contracts";
 import type { ThreadId, TurnId } from "@scuttle/shared/ids";
 import { omitUndefined } from "@scuttle/shared/object";
+import { retryWhileBusy } from "../persistence/sqliteBusy.ts";
 import { ABORTED_RUN_WAIT_MS } from "../providers/processTermination.ts";
 import { getHarnessAdapter } from "../providers/registry.ts";
 import { hydrateShellPath } from "../providers/shellPath.ts";
@@ -49,6 +50,8 @@ import {
   titleThreadFromFirstUserTurn,
 } from "./turnRunnerHelpers.ts";
 import { runWithTurnTimeout, type TurnTimeoutError } from "./turnTimeout.ts";
+
+const SETTLE_RETRY = { attempts: 6, delayMs: 1_000 };
 
 export interface ActiveRun {
   readonly turnId: TurnId;
@@ -238,48 +241,51 @@ export const launchTurnExecution = (
       ? interruptedTurnUsage(reportedUsage, assistantText.length)
       : reportedUsage;
     const { model, providerId, effort } = turn.modelSelection;
-    const { settledTurn, performance } = db.transaction(() => {
-      const reportedCost = recordHarnessResult(db, thread.id, turn.id, {
-        ...result,
-        ...omitUndefined({
-          finalText: report,
-          turnTotals: interrupted ? billedUsage : result?.turnTotals,
-        }),
-      });
-      const costUsd =
-        reportedCost ??
-        (outcome.status === "completed" ? undefined : estimateTurnCost(model, billedUsage));
-      const settledTurn = persistSettledTurn(db, turnEpoch, turn, {
-        ...outcome,
-        usage: budgetedUsage,
-        finalizedUsage: interrupted ? billedUsage : budgetedUsage,
-        costUsd,
-        finalMessage,
-        thinkingText,
-        completedAt,
-        durationMs,
-      });
-
-      const performance = recordTurnPerformance(
-        db,
-        {
-          providerId,
-          model,
-          threadId: thread.id,
-          turnId: turn.id,
-          durationMs,
+    const { settledTurn, performance } = await retryWhileBusy(
+      db.transaction(() => {
+        const reportedCost = recordHarnessResult(db, thread.id, turn.id, {
+          ...result,
           ...omitUndefined({
-            effort,
-            firstTokenMs: result?.firstTokenMs ?? firstTokenMs,
-            costUsd: outcome.status === "completed" ? costUsd : (settledTurn.costUsd ?? 0),
+            finalText: report,
+            turnTotals: interrupted ? billedUsage : result?.turnTotals,
           }),
-        },
-        billedUsage,
-        completedAt,
-      );
+        });
+        const costUsd =
+          reportedCost ??
+          (outcome.status === "completed" ? undefined : estimateTurnCost(model, billedUsage));
+        const settledTurn = persistSettledTurn(db, turnEpoch, turn, {
+          ...outcome,
+          usage: budgetedUsage,
+          finalizedUsage: interrupted ? billedUsage : budgetedUsage,
+          costUsd,
+          finalMessage,
+          thinkingText,
+          completedAt,
+          durationMs,
+        });
 
-      return { settledTurn, performance };
-    })();
+        const performance = recordTurnPerformance(
+          db,
+          {
+            providerId,
+            model,
+            threadId: thread.id,
+            turnId: turn.id,
+            durationMs,
+            ...omitUndefined({
+              effort,
+              firstTokenMs: result?.firstTokenMs ?? firstTokenMs,
+              costUsd: outcome.status === "completed" ? costUsd : (settledTurn.costUsd ?? 0),
+            }),
+          },
+          billedUsage,
+          completedAt,
+        );
+
+        return { settledTurn, performance };
+      }),
+      SETTLE_RETRY,
+    );
     liveTurnBuffer.delete(turn.id);
     logRuntimeEvent({
       event: "turn.finished",
