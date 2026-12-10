@@ -39,6 +39,12 @@ const synthetic = (text: string) => ({
   message: { model: "<synthetic>", content: [{ type: "text", text }] },
 });
 
+const modelReply = (text: string) => ({
+  type: "assistant",
+  session_id: "s1",
+  message: { model: MODEL, content: [{ type: "text", text }] },
+});
+
 const result = (text: string) => ({
   type: "result",
   session_id: "s1",
@@ -57,5 +63,17 @@ describe("Claude's no-response placeholder", () => {
     const turn = await runTurnPrinting([result("The build passes.")]);
 
     expect(turn).toMatchObject({ status: "completed", assistantMessage: "The build passes." });
+  });
+
+  it("keeps a model reply whose text matches the placeholder", async () => {
+    const turn = await runTurnPrinting([modelReply(PLACEHOLDER), result(PLACEHOLDER)]);
+
+    expect(turn).toMatchObject({ status: "completed", assistantMessage: PLACEHOLDER });
+  });
+
+  it("keeps a non-streamed reply whose text matches the placeholder", async () => {
+    const turn = await runTurnPrinting([result(PLACEHOLDER)]);
+
+    expect(turn).toMatchObject({ status: "completed", assistantMessage: PLACEHOLDER });
   });
 });
