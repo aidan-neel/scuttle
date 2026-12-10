@@ -1,6 +1,6 @@
 import type { Database } from "bun:sqlite";
 import type { PendingEnvironmentMove } from "@scuttle/contracts";
-import type { ThreadId } from "@scuttle/shared/ids";
+import { ThreadId } from "@scuttle/shared/ids";
 
 export const writePendingMove = (
   db: Database,
@@ -43,3 +43,20 @@ export const readPendingMoveRequestId = (db: Database, threadId: ThreadId): stri
       "SELECT pending_environment_request_id AS id FROM threads WHERE id = ?",
     )
     .get(threadId)?.id ?? null;
+
+/** Every thread with a waiting move, and whether its last turn failed, which holds its queue. */
+export const listPendingMoveThreads = (
+  db: Database,
+): ReadonlyArray<{ readonly threadId: ThreadId; readonly lastTurnFailed: boolean }> =>
+  db
+    .query<{ readonly id: string; readonly last_status: string | null }, []>(
+      `SELECT t.id,
+              (SELECT status FROM turns WHERE thread_id = t.id ORDER BY seq DESC LIMIT 1) AS last_status
+       FROM threads t
+       WHERE t.pending_environment_at IS NOT NULL`,
+    )
+    .all()
+    .map((row) => ({
+      threadId: ThreadId.make(row.id),
+      lastTurnFailed: row.last_status === "failed",
+    }));

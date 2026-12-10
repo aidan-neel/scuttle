@@ -82,12 +82,15 @@ export const runLinked = (
   dataDir: string,
   body: (events: ServerPushEvent[]) => Effect.Effect<void, unknown, AppServices>,
   handler: CloudHandler = environmentLookups().handler,
+  dbPath?: string,
 ): Promise<void> =>
-  runCloudApp({ dataDir, fake: makeFakeCloud(handler), cloudNow: steppingClock() }, (events) =>
-    Effect.gen(function* () {
-      yield* signIn;
-      yield* body(events);
-    }),
+  runCloudApp(
+    { dataDir, dbPath, fake: makeFakeCloud(handler), cloudNow: steppingClock() },
+    (events) =>
+      Effect.gen(function* () {
+        yield* signIn;
+        yield* body(events);
+      }),
   );
 
 /** Holds each turn open until `release` runs, so moves can be picked mid-turn. */

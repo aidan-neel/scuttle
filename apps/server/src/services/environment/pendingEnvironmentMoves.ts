@@ -11,7 +11,7 @@ import {
   type Thread,
   type ThreadStatus,
 } from "@scuttle/contracts";
-import { type ProjectId, ThreadId } from "@scuttle/shared/ids";
+import type { ProjectId, ThreadId } from "@scuttle/shared/ids";
 import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
@@ -31,6 +31,7 @@ import {
 } from "./pendingEnvironmentMovePlan.ts";
 import {
   clearPendingMoveIfCurrent,
+  listPendingMoveThreads,
   readPendingMoveRequestId,
   writePendingMove,
 } from "./pendingEnvironmentMoveStore.ts";
@@ -300,14 +301,18 @@ export const makePendingEnvironmentMoves = (deps: PendingEnvironmentMoveDeps) =>
   const applyAlone = (threadId: ThreadId): Promise<PendingMoveOutcome> =>
     boundary.run(threadId, () => applyPending(threadId, "hold"));
 
-  /** A restart interrupts the turn a move waited on, so the move applies now. */
+  /**
+   * A restart interrupts the turn a move waited on, so each waiting move applies now and its queue
+   * starts after it, as at a turn end. A send meanwhile queues behind the saved messages. After a
+   * failed turn the move applies alone and the queue stays held.
+   */
   const resumeLeftovers = (): void => {
-    const rows = db
-      .query<{ readonly id: string }, []>(
-        "SELECT id FROM threads WHERE pending_environment_at IS NOT NULL",
-      )
-      .all();
-    for (const row of rows) void applyAlone(ThreadId.make(row.id));
+    for (const { threadId, lastTurnFailed } of listPendingMoveThreads(db)) {
+      const resumed = lastTurnFailed ? applyAlone(threadId) : deps.drainQueue(threadId);
+      resumed.catch((error: unknown) => {
+        Effect.runFork(Effect.logWarning(`Kept the move of thread ${threadId}. ${String(error)}`));
+      });
+    }
   };
 
   const dispose = () => {

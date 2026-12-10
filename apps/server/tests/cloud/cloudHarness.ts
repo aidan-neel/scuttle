@@ -151,6 +151,7 @@ export const completedTurn = (
 
 export interface CloudAppOptions {
   readonly dataDir: string;
+  readonly dbPath?: string | undefined;
   readonly fake: ReturnType<typeof makeFakeCloud>;
   readonly cloudUrl?: string;
   readonly cloudUrlRejectedBy?: "SCUTTLE_CONNECT_URL" | "SCUTTLE_CLOUD_URL" | null;
@@ -172,7 +173,7 @@ export const runCloudApp = (
       body(events, (event) => Effect.flatMap(EventBus.EventBus, (bus) => bus.publish(event))),
     makeAppLayer(
       {
-        dbPath: ":memory:",
+        dbPath: options.dbPath ?? ":memory:",
         dataDir: options.dataDir,
         seedCwdProject: false,
         cloud: {
