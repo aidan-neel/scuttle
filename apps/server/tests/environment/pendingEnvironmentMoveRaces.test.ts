@@ -202,6 +202,37 @@ describe("a queued machine move that fails", () => {
     );
   });
 
+  it("never tries the held queue when it moves on a retry after a failed turn", async () => {
+    const turns = holdTurns("failed");
+    const lookups = environmentLookups((n) =>
+      n === 2 ? json({ error: "unavailable" }, 503) : undefined,
+    );
+    const path = dirs.make("scuttle-pending-env-repo-");
+    await runLinked(
+      dirs.make("scuttle-pending-env-"),
+      (events) =>
+        Effect.gen(function* () {
+          const thread = yield* startRunningThread(path);
+          yield* pickEnvironment(thread.id, "env-ws");
+          expect((yield* sendMessage(thread.id, FOLLOW_UP, "queue")).kind).toBe("queued");
+          turns.release();
+          yield* lookups.reached(3);
+          yield* awaitThread(events, (next) => next.environment?.id === "env-ws");
+          yield* Effect.sleep("200 millis");
+
+          const detail = yield* readDetail(thread.id);
+          expect(detail.turns.map((turn) => turn.userMessage)).toEqual([PROMPT]);
+          expect((detail.queuedTurns ?? []).map((queued) => queued.prompt)).toEqual([FOLLOW_UP]);
+          expect(detail.environmentHandoffs).toHaveLength(1);
+          expect(detail.thread.status).toEqual({
+            kind: "error",
+            message: "The provider is overloaded.",
+          });
+        }),
+      lookups.handler,
+    );
+  }, 15_000);
+
   it("drops the move and says why on the thread when the machine is no longer linked", async () => {
     const turns = holdTurns();
     const lookups = environmentLookups((n) => (n === 2 ? json({ environments: [] }) : undefined));
