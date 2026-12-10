@@ -224,9 +224,12 @@ const crewExpanded = async (
 const railOpen = async (ctx: ScenarioContext) => {
   const { page, check } = ctx;
   await page.click(SHOW_RAIL);
-  await page.waitForSelector(`${CREW_ROW} button:disabled`, 5_000);
+  await page.waitFor(
+    `document.querySelector(${js(`${CREW_ROW} button[aria-expanded]`)}) === null`,
+    5_000,
+  );
   await Bun.sleep(900);
-  const text = String(await page.text(`${CREW_ROW} button:disabled`));
+  const text = String(await page.text(CREW_HEADER));
   check(
     "With the Crew Rail open the stream row only counts, with no chevron",
     text.startsWith("Waiting on 3 workers") &&
