@@ -18,7 +18,7 @@ describe("GitHub issue sync routes", () => {
     const response = await h.run(handleGithubIssueApiRequest(request, new URL(request.url)));
     return response === null
       ? null
-      : { status: response.status, json: (await response.json()) as any };
+      : { status: response.status, json: JSON.parse(await response.text()) };
   };
 
   const seed = () => {

@@ -1,0 +1,9 @@
+#!/bin/sh
+set -eu
+
+[ "${SKIP_HOOKS:-}" = "1" ] && exit 0
+
+bun run scripts/check.ts --fast || {
+  echo "pre-push: fast checks failed. Fix them, or skip once with SKIP_HOOKS=1 git push ..." >&2
+  exit 1
+}

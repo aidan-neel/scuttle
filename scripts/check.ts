@@ -2,16 +2,82 @@ import * as NodePath from "node:path";
 
 const REPO_ROOT = NodePath.join(import.meta.dirname, "..");
 
-const CHECKS = [
+const STATIC_CHECKS = [
   "fmt:check",
   "lint",
   "check:file-length",
   "check:test-layout",
   "check:tauri-safety",
   "typecheck",
-  "test",
-  "rust:check",
 ] as const;
+
+export interface CheckArgs {
+  readonly fast: boolean;
+  readonly withBuilds: boolean;
+  readonly skipRust: boolean;
+  readonly skipTests: boolean;
+}
+
+export interface CheckStep {
+  readonly name: string;
+  readonly command: ReadonlyArray<string>;
+  readonly after: string | null;
+}
+
+const FLAGS = {
+  "--fast": "fast",
+  "--with-builds": "withBuilds",
+  "--skip-rust": "skipRust",
+  "--skip-tests": "skipTests",
+} as const satisfies Record<string, keyof CheckArgs>;
+
+const isFlag = (arg: string): arg is keyof typeof FLAGS => Object.hasOwn(FLAGS, arg);
+
+export const parseCheckArgs = (argv: ReadonlyArray<string>): CheckArgs => {
+  const args = { fast: false, withBuilds: false, skipRust: false, skipTests: false };
+
+  for (const arg of argv) {
+    if (!isFlag(arg)) {
+      throw new Error(`Unknown argument "${arg}". Supported: ${Object.keys(FLAGS).join(", ")}.`);
+    }
+
+    args[FLAGS[arg]] = true;
+  }
+
+  return args;
+};
+
+const script = (name: string, after: string | null = null): CheckStep => ({
+  name,
+  command: ["bun", "run", name],
+  after,
+});
+
+// The nine tsc processes peak near 4 GB together. Starting the test workers or the Vite builds on
+// top of them got tsc OOM-killed on a busy host, and typecheck takes only a few seconds.
+const buildSteps = (): ReadonlyArray<CheckStep> => [
+  script("build", "typecheck"),
+  script("build:site", "typecheck"),
+  {
+    name: "cli:build",
+    command: ["bun", "run", "apps/cli/scripts/build.ts", "--web-dist", "apps/web/dist"],
+    after: "build",
+  },
+];
+
+export const buildPlan = (args: CheckArgs): ReadonlyArray<CheckStep> => {
+  const steps: CheckStep[] = STATIC_CHECKS.map((name) => script(name));
+
+  if (args.fast) return args.withBuilds ? [...steps, ...buildSteps()] : steps;
+
+  if (!args.skipRust) steps.push(script("rust:check"));
+
+  steps.push(...buildSteps());
+
+  if (!args.skipTests) steps.push(script("test", "typecheck"));
+
+  return steps;
+};
 
 interface Outcome {
   readonly name: string;
@@ -20,9 +86,9 @@ interface Outcome {
   readonly output: string;
 }
 
-const runCheck = async (name: string): Promise<Outcome> => {
+const runStep = async (step: CheckStep): Promise<Outcome> => {
   const started = performance.now();
-  const proc = Bun.spawn(["bun", "run", name], {
+  const proc = Bun.spawn([...step.command], {
     cwd: REPO_ROOT,
     stdin: "ignore",
     stdout: "pipe",
@@ -33,51 +99,74 @@ const runCheck = async (name: string): Promise<Outcome> => {
     new Response(proc.stderr).text(),
     proc.exited,
   ]);
-  const outcome = {
-    name,
-    code,
-    seconds: (performance.now() - started) / 1000,
-    output: `${stdout}${stderr}`,
-  };
+  const seconds = (performance.now() - started) / 1000;
 
-  console.log(`${code === 0 ? "✓" : "✗"} ${name} (${outcome.seconds.toFixed(1)}s)`);
+  console.log(`${code === 0 ? "✓" : "✗"} ${step.name} (${seconds.toFixed(1)}s)`);
 
-  return outcome;
+  return { name: step.name, code, seconds, output: `${stdout}${stderr}` };
 };
 
-const started = performance.now();
-console.log(`Running ${CHECKS.length} checks in parallel (test starts after typecheck)...`);
+const runPlan = (plan: ReadonlyArray<CheckStep>) => {
+  const running = new Map<string, Promise<Outcome>>();
 
-// The nine tsc processes peak near 4 GB together. Starting the test workers on top of them got
-// tsc OOM-killed on a busy host, and typecheck takes only a few seconds.
-const typecheck = runCheck("typecheck");
-const outcomes = await Promise.all(
-  CHECKS.map((name) => {
-    if (name === "typecheck") return typecheck;
-    if (name === "test") return typecheck.then(() => runCheck(name));
+  for (const step of plan) {
+    const dependency = step.after === null ? undefined : running.get(step.after);
+    running.set(step.name, dependency ? dependency.then(() => runStep(step)) : runStep(step));
+  }
 
-    return runCheck(name);
-  }),
-);
-const failures = outcomes.filter((outcome) => outcome.code !== 0);
+  return Promise.all(running.values());
+};
 
-for (const failure of failures) {
-  console.error(
-    `\n━━ ${failure.name} failed (exit ${failure.code}) ━━\n${failure.output.trimEnd()}`,
-  );
+const report = (
+  plan: ReadonlyArray<CheckStep>,
+  outcomes: ReadonlyArray<Outcome>,
+  total: string,
+) => {
+  const failures = outcomes.filter((outcome) => outcome.code !== 0);
+
+  for (const failure of failures) {
+    console.error(
+      `\n━━ ${failure.name} failed (exit ${failure.code}) ━━\n${failure.output.trimEnd()}`,
+    );
+  }
+
+  const width = Math.max(...plan.map((step) => step.name.length));
+  console.log(`\n${"Check".padEnd(width + 2)} ${"Status".padEnd(7)} Time`);
+
+  for (const outcome of outcomes) {
+    const status = outcome.code === 0 ? "pass" : "FAIL";
+    console.log(outcome.name.padEnd(width + 2), status.padEnd(7), `${outcome.seconds.toFixed(1)}s`);
+  }
+
+  if (failures.length > 0) {
+    console.error(`\n${failures.length} of ${plan.length} checks failed in ${total}s.`);
+
+    return 1;
+  }
+
+  console.log(`\nAll ${plan.length} checks passed in ${total}s.`);
+
+  return 0;
+};
+
+const main = async () => {
+  const plan = buildPlan(parseCheckArgs(process.argv.slice(2)));
+  const deferred = plan.filter((step) => step.after !== null).map((step) => step.name);
+  const started = performance.now();
+  const note = deferred.length > 0 ? ` (${deferred.join(", ")} wait on dependencies)` : "";
+
+  console.log(`Running ${plan.length} checks in parallel${note}...`);
+
+  const outcomes = await runPlan(plan);
+
+  return report(plan, outcomes, ((performance.now() - started) / 1000).toFixed(1));
+};
+
+if (import.meta.main) {
+  try {
+    process.exit(await main());
+  } catch (error) {
+    console.error(error instanceof Error ? error.message : error);
+    process.exit(2);
+  }
 }
-
-const width = Math.max(...CHECKS.map((name) => name.length));
-console.log(`\n${"Check".padEnd(width + 2)} ${"Status".padEnd(7)} Time`);
-for (const outcome of outcomes) {
-  const status = outcome.code === 0 ? "pass" : "FAIL";
-  console.log(outcome.name.padEnd(width + 2), status.padEnd(7), `${outcome.seconds.toFixed(1)}s`);
-}
-
-const total = ((performance.now() - started) / 1000).toFixed(1);
-if (failures.length > 0) {
-  console.error(`\n${failures.length} of ${CHECKS.length} checks failed in ${total}s.`);
-  process.exit(1);
-}
-
-console.log(`\nAll ${CHECKS.length} checks passed in ${total}s.`);

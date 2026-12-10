@@ -1,8 +1,10 @@
 import type { Database } from "bun:sqlite";
-import type { Agent, ModelSelection, ModelTierSource } from "@scuttle/contracts";
 import {
+  type Agent,
   AgentModelRole,
   isMultiSeatRole,
+  type ModelSelection,
+  type ModelTierSource,
   resolveEffectiveModelTiers,
   type ResolvedModelTiers,
   resolveSlotForRole,

@@ -260,7 +260,14 @@ const fastest = (
 
 const onScreen = (s: Sample, edge: number) => (edge >= s.ct - 1 && edge <= s.cb + 1 ? edge : null);
 
-const DIMENSIONS = [
+type Dimension = readonly [
+  name: string,
+  pick: (s: Sample) => number | null,
+  pickLayout: ((s: Sample) => number | null) | undefined,
+  masked: (s: Sample) => boolean,
+];
+
+const DIMENSIONS: ReadonlyArray<Dimension> = [
   ["x", (s: Sample) => s.x, undefined, () => false],
   [
     "y",
@@ -275,7 +282,7 @@ const DIMENSIONS = [
     () => false,
   ],
   ["width", (s: Sample) => s.w, undefined, (s: Sample) => s.opacity < CROSSFADE_OPACITY],
-] as const;
+];
 
 /**
  * Any edge that moves faster than 40px per 16.7ms on screen (excluding continuous multi-frame

@@ -34,3 +34,8 @@ apps/web/src/routeTree.gen.ts
 # OS / Editor
 .DS_Store
 Thumbs.db
+
+# Playwright output
+test-results/
+playwright-report/
+blob-report/

@@ -9,6 +9,7 @@ import { setupFixture } from "./fixtures.ts";
 import { startHarness, type WebMode } from "./harness.ts";
 import { runScenarios, type ScenarioResult } from "./scenarioKit.ts";
 import { SCENARIOS } from "./scenarios.ts";
+import { parseShard, selectShard } from "./shard.ts";
 import { runSteerLive } from "./steerLive.ts";
 
 const USAGE = `Usage: bun scripts/e2e/run.ts [--scenarios] [--dogfood] [--steer] [options]
@@ -18,6 +19,8 @@ const USAGE = `Usage: bun scripts/e2e/run.ts [--scenarios] [--dogfood] [--steer]
   --steer                   Steer a real agent mid-run from Chromium (see steerLive.ts)
   --screenshots-dir <dir>   Where to write screenshots + report.json (default: tmp dir)
   --only <ids>              Comma-separated scenario ids, e.g. --only 1,4,11
+  --shard <i/N>             Run shard i of N (round-robin over scenario ids); not with --only
+  --list-scenarios          Print the scenarios --only/--shard select and exit without Chromium
   --web <vite|dist>         Serve the live tree through Vite (default) or apps/web/dist
   --desktop-bundle <dir>    Run the server and web assets of this compiled desktop bundle
   --keep-temp               Keep the isolated temp DB/data/home for inspection
@@ -59,6 +62,18 @@ const parseOnly = (value: string | undefined): ReadonlySet<number> | null => {
   const ids = value.split(",").map((part) => Number.parseInt(part.trim(), 10));
   if (ids.some((id) => !Number.isFinite(id))) throw new Error(`Invalid --only value: ${value}`);
   return new Set(ids);
+};
+
+const selectScenarioIds = (
+  only: string | undefined,
+  shard: string | undefined,
+): ReadonlySet<number> | null => {
+  if (shard === undefined) return parseOnly(only);
+  if (only !== undefined) throw new Error("Pass either --only or --shard, not both.");
+
+  const ids = [...new Set(SCENARIOS.map((scenario) => scenario.id))];
+
+  return new Set(selectShard(ids, parseShard(shard)));
 };
 
 export const summarize = (results: ReadonlyArray<ScenarioResult>) => {
@@ -136,6 +151,8 @@ export const main = async (argv: ReadonlyArray<string>): Promise<number> => {
       steer: { type: "boolean", default: false },
       "screenshots-dir": { type: "string" },
       only: { type: "string" },
+      shard: { type: "string" },
+      "list-scenarios": { type: "boolean", default: false },
       web: { type: "string" },
       "desktop-bundle": { type: "string" },
       "keep-temp": { type: "boolean", default: false },
@@ -158,6 +175,15 @@ export const main = async (argv: ReadonlyArray<string>): Promise<number> => {
     log(USAGE);
     return values.help ? 0 : 2;
   }
+
+  const selected = selectScenarioIds(values.only, values.shard);
+  if (values["list-scenarios"]) {
+    const listed = SCENARIOS.filter((scenario) => selected === null || selected.has(scenario.id));
+    for (const scenario of listed) log(`[${String(scenario.id).padStart(2)}] ${scenario.name}`);
+    log(`${listed.length}/${SCENARIOS.length} scenarios selected`);
+    return 0;
+  }
+
   const stamp = new Date().toISOString().replace(/[:.]/g, "-");
   const screenshotsDir = NodePath.resolve(
     values["screenshots-dir"] ?? NodePath.join(NodeOS.tmpdir(), `scuttle-e2e-artifacts-${stamp}`),
@@ -170,7 +196,7 @@ export const main = async (argv: ReadonlyArray<string>): Promise<number> => {
     const results = await runScenarioSuite({
       web,
       keepTemp: values["keep-temp"],
-      only: parseOnly(values.only),
+      only: selected,
       screenshotsDir,
     });
     summarize(results);
