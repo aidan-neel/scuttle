@@ -4,6 +4,9 @@ import * as NodePath from "node:path";
 import type {
   AcpRegistryAgentSummary,
   ApplyUpdateResult,
+  EnvironmentUpdateReport,
+  EnvironmentUpdateRequestId,
+  EnvironmentUpdateRun,
   ProviderSnapshot,
   ProviderUpdateStatus,
   UpdateOverview,
@@ -33,6 +36,7 @@ import {
   inspectLocalGitCheckout,
   runCommandWithOutput,
 } from "./updateHelpers.ts";
+import { makeUpdateRunner } from "./updateRun.ts";
 import {
   buildDesktopReleaseStatus,
   buildWebUpdateStatus,
@@ -98,6 +102,11 @@ export class UpdateService extends Context.Service<
       id: ProviderId,
     ) => Effect.Effect<ApplyUpdateResult, UpdateServiceError>;
     readonly applyWebUpdate: () => Effect.Effect<ApplyUpdateResult, UpdateServiceError>;
+    readonly applyAll: (options?: {
+      readonly requestId?: EnvironmentUpdateRequestId;
+    }) => Effect.Effect<EnvironmentUpdateRun>;
+    readonly report: () => Effect.Effect<EnvironmentUpdateReport>;
+    readonly installAppPending: () => Effect.Effect<boolean>;
   }
 >()("scuttle/server/UpdateService") {}
 
@@ -435,11 +444,22 @@ const make = (options: UpdateServiceOptions = {}) =>
       );
     });
 
+    const updateRun = makeUpdateRunner({
+      isDesktop: config.cloud.isDesktop,
+      scope: yield* Effect.scope,
+      getOverview,
+      updateProvider,
+      applyWebUpdate,
+    });
+
     return UpdateService.of({
       getOverview,
       checkProvider,
       updateProvider,
       applyWebUpdate,
+      applyAll: updateRun.applyAll,
+      report: updateRun.report,
+      installAppPending: updateRun.installAppPending,
     });
   });
 

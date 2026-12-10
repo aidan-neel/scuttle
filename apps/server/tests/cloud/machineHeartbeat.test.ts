@@ -9,6 +9,7 @@ import * as ServerConfig from "../../src/config.ts";
 import * as MachineHeartbeat from "../../src/cloud/MachineHeartbeat.ts";
 import { useTempDirs } from "../support/tempDirs.ts";
 import { type CloudHandler, json, makeFakeCloud } from "./cloudHarness.ts";
+import { makeFakeUpdates, REPORT } from "./fakeUpdates.ts";
 
 const dirs = useTempDirs();
 
@@ -42,28 +43,33 @@ const run = (
     readonly fake: ReturnType<typeof makeFakeCloud>;
     readonly credsPath: string;
     readonly current: () => Effect.Effect<unknown>;
+    readonly applyCalls: ReadonlyArray<string | undefined>;
   }) => Effect.Effect<void>,
 ) => {
   const credsPath = NodePath.join(dirs.make("scuttle-heartbeat-"), "cloud.json");
   const fake = makeFakeCloud(handler);
+  const updates = makeFakeUpdates();
   if (credsFile === "present") writeCreds(credsPath);
   else if (credsFile !== "missing") writeCreds(credsPath, credsFile.overrides);
 
   const config = ServerConfig.layer({ dbPath: ":memory:", port: 0, version: "9.9.9-test" });
   const program = Effect.gen(function* () {
     const context = yield* Layer.build(
-      MachineHeartbeat.layer({ credsPath, fetch: fake.fetch }).pipe(Layer.provide(config)),
+      MachineHeartbeat.layer({ credsPath, fetch: fake.fetch }).pipe(
+        Layer.provide(config),
+        Layer.provide(updates.layer),
+      ),
     );
     const service = Context.get(context, MachineHeartbeat.MachineHeartbeat);
     yield* settle();
-    yield* body({ fake, credsPath, current: service.current });
+    yield* body({ fake, credsPath, current: service.current, applyCalls: updates.applyCalls });
   });
 
   return Effect.runPromise(program.pipe(Effect.scoped, Effect.provide(TestClock.layer())));
 };
 
 describe("MachineHeartbeat", () => {
-  it("heartbeats at once with the bearer token and the server version", async () => {
+  it("heartbeats at once with the bearer token, the server version, and the update report", async () => {
     await run("present", ok(), ({ fake }) =>
       Effect.sync(() => {
         expect(fake.calls).toHaveLength(1);
@@ -74,7 +80,44 @@ describe("MachineHeartbeat", () => {
         expect(JSON.parse(call?.body ?? "null")).toEqual({
           scuttleVersion: "9.9.9-test",
           localServer: "up",
+          updates: REPORT,
         });
+      }),
+    );
+  });
+
+  it("starts an update run once per new request id from the heartbeat response", async () => {
+    const requesting =
+      (id: string): CloudHandler =>
+      () =>
+        json({
+          environmentId: "env_abc",
+          status: "online",
+          nextHeartbeatSeconds: 30,
+          updateRequest: { id, requestedAt: "2026-12-10T00:00:00.000Z" },
+        });
+
+    await run("present", requesting("req-1"), ({ fake, applyCalls }) =>
+      Effect.gen(function* () {
+        expect(applyCalls).toEqual(["req-1"]);
+
+        yield* TestClock.adjust("30 seconds");
+        yield* settle();
+        expect(fake.calls).toHaveLength(2);
+        expect(applyCalls).toEqual(["req-1"]);
+
+        fake.setHandler(requesting("req-2"));
+        yield* TestClock.adjust("30 seconds");
+        yield* settle();
+        expect(applyCalls).toEqual(["req-1", "req-2"]);
+      }),
+    );
+  });
+
+  it("starts no update run when the heartbeat response carries no request", async () => {
+    await run("present", ok(), ({ applyCalls }) =>
+      Effect.sync(() => {
+        expect(applyCalls).toEqual([]);
       }),
     );
   });
