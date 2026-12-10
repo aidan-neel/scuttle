@@ -9,7 +9,7 @@ use tauri::{
 };
 use tauri_plugin_opener::OpenerExt;
 
-use crate::bridge::NAVIGATE_EVENT;
+use crate::bridge::{BuildFlavor, NAVIGATE_EVENT};
 use crate::shell::Shell;
 use crate::window_frame::{Display, Frame, Insets, MIN_SIZE, Placement, maximized_insets};
 
@@ -210,6 +210,15 @@ pub struct MainWindow {
     pub url: WebviewUrl,
     pub init_script: String,
     pub placement: Placement,
+    pub flavor: BuildFlavor,
+}
+
+fn background_color(flavor: BuildFlavor) -> Color {
+    match flavor {
+        BuildFlavor::Stable => BACKGROUND,
+        BuildFlavor::Dev => Color(40, 114, 236, 255),
+        BuildFlavor::DevServer => Color(236, 139, 40, 255),
+    }
 }
 
 /// Read on every navigation, so a backend restart or switch moves the trusted origin with it.
@@ -229,7 +238,7 @@ pub fn create_main(app: &AppHandle, spec: MainWindow) -> tauri::Result<WebviewWi
         .inner_size(1280.0, 820.0)
         .min_inner_size(MIN_SIZE.0, MIN_SIZE.1)
         .visible(false)
-        .background_color(BACKGROUND)
+        .background_color(background_color(spec.flavor))
         .initialization_script(spec.init_script)
         .on_page_load(|webview, payload| {
             if payload.event() != PageLoadEvent::Finished {
@@ -377,6 +386,19 @@ mod tests {
         assert!((next_zoom(1.45, ZoomStep::Reset) - DEFAULT_ZOOM).abs() < f64::EPSILON);
         assert!((next_zoom(1.45, ZoomStep::In) - 1.5).abs() < f64::EPSILON);
         assert!((next_zoom(0.85, ZoomStep::Out) - 0.8).abs() < f64::EPSILON);
+    }
+
+    #[test]
+    fn paints_the_initial_window_per_build_flavor() {
+        assert_eq!(
+            background_color(BuildFlavor::Stable),
+            Color(14, 15, 18, 255)
+        );
+        assert_eq!(background_color(BuildFlavor::Dev), Color(40, 114, 236, 255));
+        assert_eq!(
+            background_color(BuildFlavor::DevServer),
+            Color(236, 139, 40, 255)
+        );
     }
 
     #[test]

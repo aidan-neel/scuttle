@@ -9,9 +9,13 @@ import type { DesktopUpdateState, DesktopUpdateTrack } from "./update.ts";
 export const DesktopPlatform = Schema.Literals(["darwin", "linux", "win32"]);
 export type DesktopPlatform = typeof DesktopPlatform.Type;
 
+export const DesktopBuildFlavor = Schema.Literals(["stable", "dev", "dev-server"]);
+export type DesktopBuildFlavor = typeof DesktopBuildFlavor.Type;
+
 export const DesktopInfo = Schema.Struct({
   platform: DesktopPlatform,
   appVersion: Schema.String,
+  flavor: Schema.optionalKey(DesktopBuildFlavor),
   serverUrl: Schema.String,
 });
 export type DesktopInfo = typeof DesktopInfo.Type;

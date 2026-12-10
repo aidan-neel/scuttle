@@ -16,7 +16,10 @@ beforeAll(async () => {
       NodeFS.writeFileSync(NodePath.join(root, dir, path), `${dir}${path}`);
     }
   }
-  NodeFS.writeFileSync(NodePath.join(root, "index.html"), "<!doctype html><html></html>");
+  NodeFS.writeFileSync(
+    NodePath.join(root, "index.html"),
+    '<!doctype html><html><body><div id="root"></div></body></html>',
+  );
 
   server = await createServer({
     root,
@@ -44,6 +47,18 @@ describe("devIconsPlugin", () => {
     }
   });
 
+  test("injects the orange dev server boot splash into the root under vite dev", async () => {
+    const base = server?.resolvedUrls?.local[0] ?? "";
+    const html = await (await fetch(new URL("/", base))).text();
+
+    expect(html).toContain('<div id="root"><div class="scuttle-dev-splash"');
+    for (const marker of ["#ffa05c", "#ff993d", "#ec8b28", "#d6811f", "#fcf9f7", "#a86b16"]) {
+      expect(html).toContain(marker);
+    }
+    expect(html).toContain("32px 32px");
+    expect(html).toContain("128px 128px");
+  });
+
   test("keeps the public icons in a production build", async () => {
     await build({
       root,
@@ -56,6 +71,11 @@ describe("devIconsPlugin", () => {
     for (const path of DEV_ICON_TYPES.keys()) {
       expect(NodeFS.readFileSync(NodePath.join(root, "dist", path), "utf8")).toBe(`public${path}`);
     }
+
+    const html = NodeFS.readFileSync(NodePath.join(root, "dist", "index.html"), "utf8");
+    expect(html).toContain('<div id="root"></div>');
+    expect(html).not.toContain("scuttle-dev-splash");
+    expect(html).not.toContain("#ffa05c");
   }, 30_000);
 
   test("has every icon it serves checked in", () => {

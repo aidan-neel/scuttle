@@ -6,7 +6,11 @@ type Handler = (event: { readonly payload: unknown }) => void;
 type DomListener = (event: Record<string, unknown>) => void;
 
 interface BridgeUnderTest {
-  readonly info: { readonly platform: string; readonly serverUrl: string };
+  readonly info: {
+    readonly platform: string;
+    readonly flavor?: string;
+    readonly serverUrl: string;
+  };
   readonly getDesktopInfo: () => Promise<{ readonly serverUrl: string }>;
   readonly onWindowStateChange: (listener: (state: unknown) => void) => () => void;
   readonly onNavigate: (listener: (href: unknown) => void) => () => void;
@@ -59,6 +63,7 @@ const DRAG_EXCLUDED =
 interface InstallOptions {
   readonly hostname?: string;
   readonly platform?: string;
+  readonly flavor?: string;
   readonly replies?: object;
 }
 
@@ -86,7 +91,12 @@ const install = (options: InstallOptions = {}) => {
       },
     },
   };
-  const boot = { platform: options.platform ?? "linux", appVersion: "0.5.1", serverUrl: "" };
+  const boot = {
+    platform: options.platform ?? "linux",
+    appVersion: "0.5.1",
+    flavor: options.flavor,
+    serverUrl: "",
+  };
   new Function("window", "__SCUTTLE_BOOT__", bridgeSource)(page, boot);
   const bridge = Reflect.get(page, "scuttleDesktop");
   if (!isBridge(bridge)) throw new Error("bridge.js did not install window.scuttleDesktop");
@@ -102,6 +112,12 @@ describe("bridge.js", () => {
 
     expect(Object.isFrozen(bridge)).toBe(true);
     expect(bridge.info.platform).toBe("linux");
+  });
+
+  it("passes the build flavor through the boot info", () => {
+    expect(install({ flavor: "dev" }).bridge.info.flavor).toBe("dev");
+    expect(install({ flavor: "dev-server" }).bridge.info.flavor).toBe("dev-server");
+    expect(install().bridge.info.flavor).toBeUndefined();
   });
 
   it("reports the page origin as the server URL when served over http", async () => {

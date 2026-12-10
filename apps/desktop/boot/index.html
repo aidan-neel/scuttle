@@ -5,6 +5,13 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="color-scheme" content="dark light" />
     <title>Scuttle</title>
+    <script>
+      (() => {
+        const flavor =
+          window.scuttleDesktop?.info?.flavor ?? new URLSearchParams(location.search).get("flavor");
+        if (flavor === "dev") document.documentElement.dataset.flavor = flavor;
+      })();
+    </script>
     <style>
       :root {
         --bg: #0e0e0d;
@@ -28,6 +35,87 @@
           --rest: #1b1b19;
           --sheen: rgb(255 255 255 / 20%);
         }
+      }
+      :root[data-flavor="dev"] {
+        --bg: #2872ec;
+        --fg: #fff;
+        --muted: rgb(238 245 255 / 88%);
+        --edge: rgb(255 255 255 / 36%);
+        --raise: rgb(255 255 255 / 14%);
+        --eye: #1642a8;
+        --rest: #f7f9fc;
+        --p1: #5ca8ff;
+        --p2: #3d8cff;
+        --p3: #2872ec;
+        --p4: #1f5fd6;
+        --depth: rgb(22 70 176 / 22%);
+        --g1: rgb(238 245 255 / 14%);
+        --g2: rgb(244 248 255 / 26%);
+        --draft: #eaf2ff;
+        --shadow: rgb(14 53 148 / 34%);
+        --sheen: rgb(255 255 255 / 72%);
+      }
+      :root[data-flavor] body {
+        background:
+          linear-gradient(to bottom, transparent 50%, var(--depth)),
+          linear-gradient(var(--g1) 1px, transparent 1px),
+          linear-gradient(90deg, var(--g1) 1px, transparent 1px),
+          linear-gradient(var(--g2) 2px, transparent 2px),
+          linear-gradient(90deg, var(--g2) 2px, transparent 2px),
+          radial-gradient(circle at 50% 27%, var(--p1), var(--p2) 42%, var(--p3) 78%, var(--p4));
+        background-color: var(--p3);
+        background-size:
+          100% 100%,
+          32px 32px,
+          32px 32px,
+          128px 128px,
+          128px 128px,
+          100% 100%;
+      }
+      :root[data-flavor] .mark {
+        filter: drop-shadow(0 10px 18px var(--shadow));
+      }
+      .reticle {
+        display: none;
+      }
+      :root[data-flavor] .reticle {
+        display: block;
+        position: absolute;
+        top: 50%;
+        left: 50%;
+        width: 184px;
+        height: 184px;
+        overflow: visible;
+        color: var(--draft);
+        transform: translate(-50%, -50%);
+      }
+      :root[data-flavor] button:focus-visible {
+        outline-color: rgb(255 255 255 / 85%);
+      }
+      :root[data-flavor] main[data-mood="error"] .reticle {
+        display: none;
+      }
+      :root[data-flavor] main[data-mood="error"] .note {
+        bottom: auto;
+        width: fit-content;
+        max-width: min(460px, calc(100% - 48px));
+        max-height: calc(50% - 64px);
+        margin: 0 auto;
+        padding: 14px 18px;
+        border: 1px solid rgb(255 255 255 / 22%);
+        border-radius: 12px;
+        background: rgb(10 24 62 / 84%);
+        box-shadow: 0 12px 32px rgb(6 18 52 / 35%);
+      }
+      :root[data-flavor] main[data-mood="error"] #status {
+        color: #fff;
+      }
+      :root[data-flavor] main[data-mood="error"] #error {
+        color: #e6efff;
+      }
+      :root[data-flavor] main[data-mood="error"] #retry {
+        background: rgb(255 255 255 / 16%);
+        color: #fff;
       }
       html,
       body {
@@ -220,6 +308,25 @@
   <body>
     <div class="desktop-drag titlebar"></div>
     <main data-mood="loading">
+      <svg
+        class="reticle"
+        viewBox="0 0 200 200"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="1.6"
+        stroke-linecap="round"
+        aria-hidden="true"
+      >
+        <circle cx="100" cy="100" r="69" stroke-dasharray="7 6" opacity=".55" />
+        <path
+          d="M45 33v6M155 33v6M45 36h110M45 161v6M155 161v6M45 164h110M33 45h6M33 155h6M36 45v110M161 45h6M161 155h6M164 45v110"
+          opacity=".7"
+        />
+        <path
+          d="M23 27h8M27 23v8M169 24l7 7M176 24l-7 7M24 169l7 7M31 169l-7 7M169 173h8M173 169v8"
+          opacity=".75"
+        />
+      </svg>
       <div class="mark" aria-hidden="true">
         <div class="body"></div>
         <svg viewBox="17 17 86 86">
@@ -273,6 +380,7 @@
       const check = async () => {
         const state = await invoke("get_boot_state").catch(() => null);
         if (leaving) return;
+        if (state && state.flavor === "dev") document.documentElement.dataset.flavor = state.flavor;
         if (state && state.serverUrl) {
           leaving = true;
           location.replace(state.serverUrl);
