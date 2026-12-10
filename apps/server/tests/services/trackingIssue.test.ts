@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
-import { AgentDelegationId, ProviderId } from "@scuttle/shared/ids";
+import type { UpdateIssueInput } from "@scuttle/contracts";
+import { AgentDelegationId, AgentIssueId, ProviderId } from "@scuttle/shared/ids";
 import { listIssues } from "../../src/services/agent/agentIssueStore.ts";
 import {
   TRACKING_DESCRIPTION_LIMIT,
@@ -109,6 +110,44 @@ describe("the tracking issue of a captain's worker", () => {
     expect(issues()[0]?.state).toBe("todo");
   });
 
+  it("returns to in_review when a retry completes after a failed round", async () => {
+    await delegate("Flaky");
+    crew.fail("Flaky");
+    await until(() => crew.active() === 0);
+    const [issue] = issues();
+    expect(issue?.state).toBe("needs_you");
+
+    await delegate("Retry", { issueId: issue!.key });
+    expect(crew.issueState(issue!.id)).toBe("in_progress");
+    crew.finish("Retry");
+    await until(() => crew.active() === 0);
+
+    expect(crew.issueState(issue!.id)).toBe("in_review");
+  });
+
+  it("wakes the agent for a comment or a reassignment, not for a field edit", async () => {
+    await delegate("Quiet");
+    const issueId = AgentIssueId.make(issues()[0]!.id);
+    const captainTurns = async () => (await crew.turns()).length;
+    const before = await captainTurns();
+    const update = (input: UpdateIssueInput) =>
+      crew.run(crew.agents.updateIssue(crew.agent.id, issueId, input));
+
+    await update({ priority: "urgent", state: "todo", title: "Quiet, renamed" });
+    await Bun.sleep(50);
+    expect(await captainTurns()).toBe(before);
+
+    await update({ assignee: { kind: "user" } });
+    await update({ assignee: { kind: "agent", agentId: crew.agent.id } });
+    await until(async () => {
+      const turns = await crew.turns();
+      return turns.length === before + 1 && turns.every((turn) => turn.status !== "running");
+    });
+
+    await crew.run(crew.agents.addIssueComment(crew.agent.id, issueId, { body: "Any news?" }));
+    await until(async () => (await captainTurns()) > before + 1);
+  });
+
   it("is not created for a worker's own helpers", async () => {
     const parent = await delegate("Lead");
     await crew.mcp.delegateTask(
@@ -125,6 +164,11 @@ describe("the tracking issue of a captain's worker", () => {
 describe("a tracking issue description", () => {
   it("keeps a short brief as written", () => {
     expect(trackingDescription("  **Do** the thing\n")).toBe("**Do** the thing");
+  });
+
+  it("never splits a character outside the basic plane", () => {
+    const description = trackingDescription("😀".repeat(TRACKING_DESCRIPTION_LIMIT + 1));
+    expect(description).toBe(`${"😀".repeat(TRACKING_DESCRIPTION_LIMIT)}\n\n…`);
   });
 
   it("trims a long brief", () => {
