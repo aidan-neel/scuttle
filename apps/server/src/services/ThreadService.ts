@@ -1,5 +1,4 @@
 import type {
-  CompactThreadInput,
   CreateThreadInput,
   MoveEnvironmentInput,
   ProviderConfig,
@@ -34,6 +33,7 @@ import { listCheckpointsByThread } from "./threadCheckpointStore.ts";
 import type { StartSteeringTurn } from "./threadQueueDispatch.ts";
 import { updateThreadState } from "./threadLocationUpdate.ts";
 import { makeThreadQueueOps } from "./threadQueueOps.ts";
+import { makeThreadContextOps } from "./threadCompaction.ts";
 import { makeSessionRollovers } from "./sessionRollover.ts";
 import { listQueuedTurnsByThread } from "./threadQueueStore.ts";
 import {
@@ -292,23 +292,13 @@ const make = Effect.gen(function* () {
     return settleThreadRow(db, eventBus, threadId, settled);
   });
 
-  const compact = Effect.fn("ThreadService.compact")(function* (
-    threadId: ThreadId,
-    input?: CompactThreadInput,
-  ) {
-    if (activeRuns.has(threadId)) {
-      return yield* new ThreadServiceError({
-        detail: "Stop the running turn before compacting this thread.",
-      });
-    }
-    const existing = yield* requireThread(threadId);
-    const result = yield* Effect.tryPromise({
-      try: () => rollovers.compact(existing, input),
-      catch: (error) =>
-        new ThreadServiceError({ detail: error instanceof Error ? error.message : String(error) }),
-    });
-    void drainQueue(threadId).catch(() => undefined);
-    return result;
+  const { clear, compact } = makeThreadContextOps({
+    db,
+    eventBus,
+    activeRuns,
+    rollovers,
+    requireThread,
+    drainQueue,
   });
 
   const moveThreadEnvironment = makeEnvironmentMover({
@@ -477,6 +467,7 @@ const make = Effect.gen(function* () {
     interrupt,
     settle,
     rename: (threadId, title) => renameThreadTitle(db, eventBus, threadId, title),
+    clear,
     compact,
     moveEnvironment: (threadId, input) =>
       boundary.runEffect(threadId, moveEnvironment(threadId, input)),

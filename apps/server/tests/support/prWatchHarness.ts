@@ -109,6 +109,7 @@ const mockThreadLayer = (db: Database, thread: Thread, dispatched: Wake[]) => {
     interrupt: unused,
     settle: unused,
     rename: unused,
+    clear: unused,
     compact: unused,
     moveEnvironment: () => Effect.die("unused"),
     queueEnvironmentMove: () => Effect.die("unused"),

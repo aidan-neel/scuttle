@@ -100,6 +100,12 @@ export const handleThreadApiRequest = (
       );
     }
 
+    const threadClear = matchRoute(pathname, /^\/api\/threads\/([^/]+)\/clear$/);
+    if (method === "POST" && threadClear !== null) {
+      const threadService = yield* ThreadService.ThreadService;
+      return yield* badRequest.respond(threadService.clear(ThreadId.make(threadClear[0]!)));
+    }
+
     const threadById = matchRoute(pathname, /^\/api\/threads\/([^/]+)$/);
     if (threadById !== null) {
       const threadService = yield* ThreadService.ThreadService;

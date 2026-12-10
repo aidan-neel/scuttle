@@ -18,6 +18,11 @@ import {
   type ComposerSubmitPayload,
 } from "@/components/home/Composer.tsx";
 import {
+  ContextClearedDivider,
+  isContextClearedTail,
+} from "@/components/thread/ContextClearedDivider.tsx";
+import { useClearThread } from "@/components/thread/useClearThread.ts";
+import {
   type ComposerSubmitOutcome,
   toSubmitOutcome,
 } from "@/components/home/ComposerBottomBar.tsx";
@@ -178,6 +183,13 @@ export function AgentConversation({ agent, detail, onViewAgent, jump }: AgentCon
     onError: setSubmitError,
   });
 
+  const clear = useClearThread({
+    threadId: thread.id,
+    isRunning,
+    compacting,
+    onError: setSubmitError,
+  });
+
   const handleSubmit = async (payload: ComposerSubmitPayload): Promise<ComposerSubmitOutcome> => {
     setSubmitError(null);
     const input = {
@@ -188,6 +200,8 @@ export function AgentConversation({ agent, detail, onViewAgent, jump }: AgentCon
     try {
       const edited = await queue.submitEdit(payload);
       if (edited !== null) return edited;
+      const cleared = clear.submitClear(payload);
+      if (cleared !== null) return cleared;
       if (payload.mode !== "queue") scrollToBottom();
       const result = await sendTurn(thread.id, {
         ...input,
@@ -345,6 +359,7 @@ export function AgentConversation({ agent, detail, onViewAgent, jump }: AgentCon
                   onRespondApproval={respondApproval}
                 />
               </LeadIdentityContext>
+              <ContextClearedDivider visible={isContextClearedTail(detail.turns, thread)} />
               <HoldEndContext value={scrollHold.holdEnd}>
                 <BotLiveTail
                   crewRow={renderCrewRow(tailTurnId)}
@@ -411,6 +426,7 @@ export function AgentConversation({ agent, detail, onViewAgent, jump }: AgentCon
             runtimeMode={thread.runtimeMode}
             onRuntimeModeChange={handleRuntimeModeChange}
             onCompact={compacting ? undefined : handleCompact}
+            onClear={clear.onClear}
             filesRoot={thread.cwd}
             environment={<ThreadEnvironmentPill subject={{ kind: "bot", agent, thread }} />}
             status={status}

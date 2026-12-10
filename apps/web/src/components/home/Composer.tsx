@@ -62,6 +62,7 @@ interface ComposerProps {
   readonly runtimeMode?: RuntimeMode;
   readonly onRuntimeModeChange?: (mode: RuntimeMode) => void;
   readonly onCompact?: (() => void) | undefined;
+  readonly onClear?: (() => void) | undefined;
   readonly filesRoot?: string | undefined;
   readonly project?: ComposerProjectControl | undefined;
   /** The environment pill, beside the project in the tray. */
@@ -84,6 +85,7 @@ export function Composer({
   runtimeMode,
   onRuntimeModeChange,
   onCompact,
+  onClear,
   project,
   environment,
   status,
@@ -111,6 +113,7 @@ export function Composer({
           interactionMode,
           onInteractionModeChange,
           onCompact: running || disabled ? undefined : onCompact,
+          onClear: running || disabled ? undefined : onClear,
           onNewThread: () =>
             void navigate(NEW_THREAD_LOCATION).then(() =>
               document.getElementById(COMPOSER_ID)?.focus(),

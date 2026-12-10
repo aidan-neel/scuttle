@@ -1,8 +1,18 @@
 import type { Database } from "bun:sqlite";
-import type { CompactThreadResult, Thread } from "@scuttle/contracts";
+import type {
+  ClearThreadResult,
+  CompactThreadInput,
+  CompactThreadResult,
+  Thread,
+} from "@scuttle/contracts";
+import type { ThreadId } from "@scuttle/shared/ids";
+import * as Effect from "effect/Effect";
+import type * as EventBus from "./EventBus.ts";
 import { HANDOFF_SECTIONS, singleLine } from "./compactionSections.ts";
 import { buildCompactionSummary } from "./compactionSummary.ts";
-import { readThreadById, readTurnsForThread } from "./threadStore.ts";
+import type { SessionRollovers } from "./sessionRollover.ts";
+import { ThreadServiceError } from "./threadServiceTypes.ts";
+import { readThreadById, readThreadContextHash, readTurnsForThread } from "./threadStore.ts";
 
 const preserveExistingSummary = (existingSummary: string, focus?: string): string => {
   const trimmedFocus = focus ? singleLine(focus, 400) : "";
@@ -101,4 +111,111 @@ export const maybeRolloverThreadSession = (input: {
   if (!hasSessionWithTurns) return { thread: input.thread, rolledOver: false };
   const result = rolloverThreadSession({ db: input.db, thread: input.thread });
   return { thread: result.thread, rolledOver: true };
+};
+
+const hasContextToClear = (db: Database, thread: Thread, currentEpoch: number): boolean => {
+  const hasTurnsInEpoch =
+    db
+      .query<{ readonly one: number }, [string, number]>(
+        "SELECT 1 AS one FROM turns WHERE thread_id = ? AND session_epoch = ? LIMIT 1",
+      )
+      .get(thread.id, currentEpoch) !== null;
+
+  return (
+    hasTurnsInEpoch ||
+    thread.providerSessionId !== undefined ||
+    thread.activeSummary !== undefined ||
+    thread.lastUsage !== undefined ||
+    readThreadContextHash(db, thread.id) !== null
+  );
+};
+
+export const clearThreadContext = (input: {
+  readonly db: Database;
+  readonly thread: Thread;
+}): { readonly result: ClearThreadResult; readonly changed: boolean } => {
+  const { db, thread } = input;
+  const currentEpoch = thread.sessionEpoch ?? 0;
+  if (!hasContextToClear(db, thread, currentEpoch)) {
+    return { result: { thread, sessionEpoch: currentEpoch }, changed: false };
+  }
+
+  const nextEpoch = currentEpoch + 1;
+  const now = new Date().toISOString();
+  const { changes } = db
+    .prepare(
+      `UPDATE threads
+       SET session_epoch = ?,
+           active_summary = NULL,
+           provider_session_id = NULL,
+           last_context_hash = NULL,
+           last_usage_json = NULL,
+           updated_at = ?
+       WHERE id = ? AND session_epoch = ?`,
+    )
+    .run(nextEpoch, now, thread.id, currentEpoch);
+  if (changes === 0) {
+    const current = readThreadById(db, thread.id) ?? thread;
+    return { result: { thread: current, sessionEpoch: current.sessionEpoch ?? 0 }, changed: false };
+  }
+
+  const updated = readThreadById(db, thread.id) ?? {
+    ...thread,
+    sessionEpoch: nextEpoch,
+    updatedAt: now,
+  };
+
+  return { result: { thread: updated, sessionEpoch: nextEpoch }, changed: true };
+};
+
+export const makeThreadContextOps = (deps: {
+  readonly db: Database;
+  readonly eventBus: EventBus.EventBus["Service"];
+  readonly activeRuns: ReadonlyMap<string, unknown>;
+  readonly rollovers: Pick<SessionRollovers, "inProgress" | "compact">;
+  readonly requireThread: (threadId: ThreadId) => Effect.Effect<Thread, ThreadServiceError>;
+  readonly drainQueue: (threadId: ThreadId) => Promise<unknown>;
+}) => {
+  const clear = Effect.fn("ThreadService.clear")(function* (threadId: ThreadId) {
+    if (deps.activeRuns.has(threadId)) {
+      return yield* new ThreadServiceError({
+        detail: "Stop the running turn before clearing this thread's context.",
+      });
+    }
+    if (deps.rollovers.inProgress(threadId) !== undefined) {
+      return yield* new ThreadServiceError({
+        detail: "Wait for compaction to finish before clearing this thread's context.",
+      });
+    }
+
+    const existing = yield* deps.requireThread(threadId);
+    const { result, changed } = clearThreadContext({ db: deps.db, thread: existing });
+    if (changed) deps.eventBus.publishSync({ kind: "thread.upserted", thread: result.thread });
+    void deps.drainQueue(threadId).catch(() => undefined);
+
+    return result;
+  });
+
+  const compact = Effect.fn("ThreadService.compact")(function* (
+    threadId: ThreadId,
+    input?: CompactThreadInput,
+  ) {
+    if (deps.activeRuns.has(threadId)) {
+      return yield* new ThreadServiceError({
+        detail: "Stop the running turn before compacting this thread.",
+      });
+    }
+
+    const existing = yield* deps.requireThread(threadId);
+    const result = yield* Effect.tryPromise({
+      try: () => deps.rollovers.compact(existing, input),
+      catch: (error) =>
+        new ThreadServiceError({ detail: error instanceof Error ? error.message : String(error) }),
+    });
+    void deps.drainQueue(threadId).catch(() => undefined);
+
+    return result;
+  });
+
+  return { clear, compact };
 };

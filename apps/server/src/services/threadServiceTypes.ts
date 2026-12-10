@@ -1,5 +1,6 @@
 import type {
   CompactThreadInput,
+  ClearThreadResult,
   CompactThreadResult,
   CreateThreadInput,
   EditQueuedTurnInput,
@@ -101,6 +102,7 @@ export interface ThreadServiceShape {
     threadId: ThreadId,
     settled: boolean,
   ) => Effect.Effect<Thread, ThreadServiceError>;
+  readonly clear: (threadId: ThreadId) => Effect.Effect<ClearThreadResult, ThreadServiceError>;
   readonly compact: (
     threadId: ThreadId,
     input?: CompactThreadInput,

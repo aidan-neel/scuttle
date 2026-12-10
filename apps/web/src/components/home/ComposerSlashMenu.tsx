@@ -1,6 +1,7 @@
 import {
   Sparkles as SparklesIcon,
   Minimize as MinimizeIcon,
+  Refresh as RefreshIcon,
   Command as CommandIcon,
   Microchip as MicrochipIcon,
   Lamp as LampIcon,
@@ -36,6 +37,7 @@ export interface SlashOptions {
   readonly interactionMode: InteractionMode | undefined;
   readonly onInteractionModeChange: ((mode: InteractionMode) => void) | undefined;
   readonly onCompact: (() => void) | undefined;
+  readonly onClear?: (() => void) | undefined;
   readonly onNewThread: () => void;
 }
 
@@ -96,6 +98,9 @@ export function useSlashContent(options: SlashContentOptions): PaletteContent {
   return buildSlashContent(options, isDisabled, skills);
 }
 
+export const isClearCommandPrompt = (prompt: string, attachmentCount: number): boolean =>
+  attachmentCount === 0 && prompt.trim() === "/clear";
+
 export function buildSlashContent(
   {
     providers,
@@ -104,6 +109,7 @@ export function buildSlashContent(
     interactionMode,
     onInteractionModeChange,
     onCompact,
+    onClear,
     onNewThread,
     view,
     query,
@@ -186,6 +192,18 @@ export function buildSlashContent(
                 hint: "/compact",
                 icon: MinimizeIcon,
                 onSelect: () => run(onCompact),
+              },
+            ]
+          : []),
+        ...(onClear
+          ? [
+              {
+                id: "clear",
+                label: "Clear context",
+                command: "/clear",
+                hint: "/clear",
+                icon: RefreshIcon,
+                onSelect: () => run(onClear),
               },
             ]
           : []),

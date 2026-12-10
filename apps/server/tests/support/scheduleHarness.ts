@@ -177,6 +177,7 @@ export const makeScheduleHarness = (initialNow = new Date("2026-06-01T12:00:00.0
     interrupt: unused,
     settle: unused,
     rename: unused,
+    clear: unused,
     compact: unused,
     moveEnvironment: unused,
     queueEnvironmentMove: unused,

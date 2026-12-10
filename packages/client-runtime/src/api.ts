@@ -12,6 +12,7 @@ import {
   type AskDelegationParentInput,
   type AssignAgentIssueInput,
   AssignAgentIssueResult,
+  type ClearThreadResult,
   type CompactThreadInput,
   CompactThreadResult,
   type CreateAgentInput,
@@ -73,68 +74,60 @@ import {
   WorkspaceSnapshot,
 } from "@scuttle/contracts";
 import * as Effect from "effect/Effect";
-import * as Schema from "effect/Schema";
+import { patchJson, postJson, putJson, requestJsonSync, requestVoid } from "./httpHelpers.ts";
 import {
-  lazyDecode,
-  patchJson,
-  postJson,
-  putJson,
-  requestJsonSync,
-  requestVoid,
-} from "./httpHelpers.ts";
+  decodeAcpRegistryAgents,
+  decodeAgent,
+  decodeAgentCheckIn,
+  decodeAgentDelegation,
+  decodeAgentDelegationQuestion,
+  decodeAgentDelegationQuestions,
+  decodeAgentDetail,
+  decodeAgentIssue,
+  decodeAgentIssueActivities,
+  decodeAgentIssueActivity,
+  decodeAgentIssues,
+  decodeAgentMemories,
+  decodeAgentMemory,
+  decodeAgents,
+  decodeAssignIssueResult,
+  decodeBranches,
+  decodeClearThreadResult,
+  decodeCompactThreadResult,
+  decodeDirectory,
+  decodeGithubSync,
+  decodeGithubSyncs,
+  decodeLocalImageStatus,
+  decodeModelTiers,
+  decodePerfRun,
+  decodePerformanceSettings,
+  decodePerformanceSummary,
+  decodeProject,
+  decodePromoteResult,
+  decodeProvider,
+  decodeProviders,
+  decodeQueuedTurn,
+  decodeQueuedTurns,
+  decodeRewindPreflight,
+  decodeRewindResult,
+  decodeSendTurnResponse,
+  decodeSendTurnResult,
+  decodeSkillDetail,
+  decodeSkillSettings,
+  decodeSkills,
+  decodeThread,
+  decodeThreadDetail,
+  decodeTurn,
+  decodeUploadedAttachment,
+  decodeUsageReport,
+  decodeVisualizations,
+  decodeWorkspace,
+  toSendTurnResult,
+} from "./apiDecoders.ts";
 import { performanceQueryString } from "./performanceQuery.ts";
 
 export { createScuttleGitApi, type GitTargetRef, type ScuttleGitApi } from "./gitApi.ts";
 export { describeApiError } from "./httpHelpers.ts";
-
-const decodeWorkspace = lazyDecode(WorkspaceSnapshot);
-const decodeAgents = lazyDecode(Schema.Array(Agent));
-const decodeAgent = lazyDecode(Agent);
-const decodeAgentDetail = lazyDecode(AgentDetail);
-const decodeAgentMemories = lazyDecode(Schema.Array(AgentMemory));
-const decodeAgentMemory = lazyDecode(AgentMemory);
-const decodeAgentIssues = lazyDecode(Schema.Array(AgentIssue));
-const decodeAgentIssue = lazyDecode(AgentIssue);
-const decodeGithubSync = lazyDecode(ProjectGithubSync);
-const decodeGithubSyncs = lazyDecode(Schema.Array(ProjectGithubSync));
-const decodeAgentIssueActivities = lazyDecode(Schema.Array(AgentIssueActivity));
-const decodeAgentIssueActivity = lazyDecode(AgentIssueActivity);
-const decodeAgentDelegation = lazyDecode(AgentDelegation);
-const decodeAgentDelegationQuestion = lazyDecode(AgentDelegationQuestion);
-const decodeAgentDelegationQuestions = lazyDecode(Schema.Array(AgentDelegationQuestion));
-const decodeAssignIssueResult = lazyDecode(AssignAgentIssueResult);
-const decodeAgentCheckIn = lazyDecode(AgentCheckIn);
-const decodePromoteResult = lazyDecode(PromoteThreadToAgentResult);
-const decodeProject = lazyDecode(Project);
-const decodeBranches = lazyDecode(Schema.Array(GitBranchInfo));
-const decodeDirectory = lazyDecode(DirectoryListing);
-const decodeProviders = lazyDecode(Schema.Array(ProviderSnapshot));
-const decodeProvider = lazyDecode(ProviderSnapshot);
-const decodeAcpRegistryAgents = lazyDecode(Schema.Array(AcpRegistryAgentSummary));
-const decodeThread = lazyDecode(Thread);
-const decodeThreadDetail = lazyDecode(ThreadDetail);
-const decodeCompactThreadResult = lazyDecode(CompactThreadResult);
-const decodeTurn = lazyDecode(ThreadTurn);
-const decodeUploadedAttachment = lazyDecode(UploadedAttachment);
-const decodeLocalImageStatus = lazyDecode(LocalImageStatus);
-const decodeSkills = lazyDecode(Schema.Array(ScuttleSkill));
-const decodeSkillDetail = lazyDecode(ScuttleSkillDetail);
-const decodeSkillSettings = lazyDecode(SkillSettings);
-const decodeModelTiers = lazyDecode(ScopedModelTierConfigs);
-const decodeUsageReport = lazyDecode(UsageReport);
-const decodeSendTurnResponse = lazyDecode(Schema.Union([SendTurnResult, ThreadTurn]));
-const decodeRewindResult = lazyDecode(RewindThreadResult);
-const decodeRewindPreflight = lazyDecode(RewindPreflight);
-const decodeQueuedTurn = lazyDecode(QueuedTurn);
-const decodeQueuedTurns = lazyDecode(Schema.Array(QueuedTurn));
-const decodeSendTurnResult = lazyDecode(SendTurnResult);
-const decodeVisualizations = lazyDecode(Schema.Array(ThreadVisualization));
-const decodePerformanceSummary = lazyDecode(ModelPerformanceSummary);
-const decodePerformanceSettings = lazyDecode(PerformanceSettings);
-const decodePerfRun = lazyDecode(ModelPerfRun);
-
-const toSendTurnResult = (response: SendTurnResult | ThreadTurn): SendTurnResult =>
-  "kind" in response ? response : { kind: "started", turn: response };
 
 export interface ScuttleApiClient {
   readonly getWorkspace: () => Promise<WorkspaceSnapshot>;
@@ -210,6 +203,7 @@ export interface ScuttleApiClient {
     threadId: string,
     input?: CompactThreadInput,
   ) => Promise<CompactThreadResult>;
+  readonly clearThread: (threadId: string) => Promise<ClearThreadResult>;
   readonly updateThread: (threadId: string, input: UpdateThreadInput) => Promise<Thread>;
   readonly deleteThread: (
     threadId: string,
@@ -417,6 +411,8 @@ export const createScuttleApiClient = (baseUrl?: string): ScuttleApiClient => {
       json(threadPath(threadId, "/rename"), postJson(input), decodeThread),
     compactThread: (threadId, input) =>
       json(threadPath(threadId, "/compact"), postJson(input ?? {}), decodeCompactThreadResult),
+    clearThread: (threadId) =>
+      json(threadPath(threadId, "/clear"), postJson({}), decodeClearThreadResult),
     updateThread: (threadId, input) => json(threadPath(threadId), patchJson(input), decodeThread),
     deleteThread: (threadId, options) =>
       empty(

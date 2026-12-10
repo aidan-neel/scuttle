@@ -35,6 +35,7 @@ type ApiPassthroughKeys =
   | "interruptTurn"
   | "stopWorkers"
   | "compactThread"
+  | "clearThread"
   | "updateThread"
   | "deleteThread"
   | "respondApproval"
