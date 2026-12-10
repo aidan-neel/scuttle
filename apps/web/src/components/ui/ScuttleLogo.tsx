@@ -77,9 +77,11 @@ function ScuttleWordmark({ animated = false }: { animated?: boolean }) {
 export function ScuttleLogo({
   className,
   animated = false,
+  wordmark = true,
 }: {
   className?: string;
   animated?: boolean;
+  wordmark?: boolean;
 }) {
   const reducedMotion = useReducedMotion() === true;
   const playMotion = animated && !reducedMotion && !isSoftwareRenderer();
@@ -126,7 +128,7 @@ export function ScuttleLogo({
       ) : (
         mark
       )}
-      <ScuttleWordmark animated={playMotion} />
+      {wordmark && <ScuttleWordmark animated={playMotion} />}
     </span>
   );
 }
