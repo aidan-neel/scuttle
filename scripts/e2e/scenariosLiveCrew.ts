@@ -27,7 +27,7 @@ import { type CrewSeed, delegateFromCaptain, settleCrew } from "./scenariosCrew.
 const THEME_KEY = "scuttle.preferences.v1";
 const TAIL = "[data-bot-tail]";
 const WORKERS_LINE = '[data-crew-row="live"]';
-const CREW_HEADER = `${WORKERS_LINE} > div > :is(button, p)`;
+const CREW_HEADER = `${WORKERS_LINE} > div > :is([data-crew-header], p)`;
 const LEAD_WORK_ROW = '[data-work-row="working"]';
 const SHOW_RAIL = 'button[aria-label="Show live crew rail"]';
 const HIDE_RAIL = 'button[aria-label="Close live crew rail"]';
@@ -207,7 +207,7 @@ const liveCrewTail: Scenario = {
     await page.eval(SAMPLE_RAIL_OPENING);
     check(
       "The crew row opens its own roster, not the rail",
-      (await page.eval(`document.querySelector(${js(CREW_HEADER)})?.tagName`)) === "BUTTON",
+      await page.exists(`${CREW_HEADER} button[aria-expanded]`),
     );
     await page.click(SHOW_RAIL);
     await page.waitForSelector(RAIL, 5_000);

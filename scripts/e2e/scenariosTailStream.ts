@@ -318,7 +318,7 @@ const focusSurvivesSummary: Scenario = {
     await page.resize(1440, 900);
     await page.goto(ctx.url(`/bots/${lead.agentId}`));
     await page.waitForSelector(ROW, 20_000);
-    await page.click(`${ROW} > div > button[aria-expanded]`);
+    await page.click(`${ROW} [data-crew-header] button[aria-expanded]`);
     await page.waitForSelector(workerLink(watcher.childThreadId), 20_000);
     await Bun.sleep(400);
     const faces = records(await page.eval(FACE_PAINT), "faces");
@@ -340,7 +340,7 @@ const focusSurvivesSummary: Scenario = {
     await Bun.sleep(600);
     await ctx.shot("needs-you");
     await checkInlineMotion(ctx, "needs-you in");
-    const header = String(await page.text(`${ROW} > div > button`));
+    const header = String(await page.text(`${ROW} > div > [data-crew-header]`));
     check(
       "The open crew row counts both workers and the asking worker's phrase turns amber",
       header.startsWith("Waiting on 2 workers") &&
