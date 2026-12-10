@@ -58,6 +58,29 @@ function ImageThumbnail({
   );
 }
 
+/** One lightbox that pages through `attachments`, opened at an index from any control. */
+export function useImageLightbox(attachments: ReadonlyArray<ImageAttachment>) {
+  const [preview, setPreview] = useState<{ readonly index: number | null } | null>(null);
+  const { rememberOpener, returnFocus } = useOpenerReturnFocus();
+
+  const open = (index: number, opener: HTMLElement) => {
+    rememberOpener(opener);
+    setPreview({ index });
+  };
+
+  const lightbox = preview !== null && (
+    <ImageGalleryLightbox
+      images={attachments.map(uploadedToImage)}
+      index={preview.index}
+      onIndexChange={(index) => setPreview({ index })}
+      onClose={() => setPreview({ index: null })}
+      returnFocus={returnFocus}
+    />
+  );
+
+  return { open, lightbox };
+}
+
 /** Thumbnails of uploaded images, with one lightbox that pages through them. */
 export function ImageAttachmentList({
   attachments,
@@ -67,8 +90,7 @@ export function ImageAttachmentList({
   readonly className?: string;
 }) {
   const srcFor = useAttachmentSrc(attachments.length > 0);
-  const [preview, setPreview] = useState<{ readonly index: number | null } | null>(null);
-  const { rememberOpener, returnFocus } = useOpenerReturnFocus();
+  const { open, lightbox } = useImageLightbox(attachments);
 
   return (
     <>
@@ -78,22 +100,11 @@ export function ImageAttachmentList({
             key={attachment.id}
             attachment={attachment}
             src={srcFor(attachment.id)}
-            onPreview={(opener) => {
-              rememberOpener(opener);
-              setPreview({ index });
-            }}
+            onPreview={(opener) => open(index, opener)}
           />
         ))}
       </div>
-      {preview !== null && (
-        <ImageGalleryLightbox
-          images={attachments.map(uploadedToImage)}
-          index={preview.index}
-          onIndexChange={(index) => setPreview({ index })}
-          onClose={() => setPreview({ index: null })}
-          returnFocus={returnFocus}
-        />
-      )}
+      {lightbox}
     </>
   );
 }

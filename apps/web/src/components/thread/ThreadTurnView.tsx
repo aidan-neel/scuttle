@@ -27,13 +27,13 @@ import { afterReveal } from "@/lib/revealReach.ts";
 import { useMeasuredHeight } from "@/lib/useMeasuredHeight.ts";
 import { cn } from "@/lib/utils";
 import { ApprovalCard } from "./ApprovalCard.tsx";
-import { renderEntityText } from "./EntityHoverCards.tsx";
 import { ImageAttachmentList, isImageAttachment } from "./ImageAttachments.tsx";
 import { unembeddedAttachments } from "./markdownImages.ts";
 import { AttachmentGallery, ImageGalleryProvider } from "./MarkdownImageGallery.tsx";
 import { trimSettledPendingLink } from "./markdownPendingLink.ts";
 import { MarkdownView, PacedMarkdownView } from "./MarkdownView.tsx";
 import { isQuestionApproval } from "./questionModel.ts";
+import { UserPromptText } from "./UserPromptText.tsx";
 import { useSmoothedStream } from "./useSmoothedStream.ts";
 import { WorkProgress } from "./WorkProgress.tsx";
 
@@ -60,8 +60,6 @@ interface ThreadTurnViewProps {
 }
 
 const NO_SENT_IMAGES: ReadonlyArray<AssistantAttachment> = [];
-
-const USER_TEXT = { userPlainText: true };
 
 /**
  * A landing turn rises 8px as it fades in. Reduced motion skips the rise but would still paint the
@@ -283,7 +281,7 @@ export const ThreadTurnView = memo(function ThreadTurnView({
                 <Icon icon={RewindIcon} />
               </Button>
             )}
-            {prompt.length > 0 && (
+            {(prompt.length > 0 || (!isAgent && (turn.promptChips?.length ?? 0) > 0)) && (
               <div
                 data-user-bubble=""
                 className={cn(
@@ -291,11 +289,7 @@ export const ThreadTurnView = memo(function ThreadTurnView({
                   !isAgent && "whitespace-pre-wrap",
                 )}
               >
-                {isAgent ? (
-                  <MarkdownView content={prompt} />
-                ) : (
-                  renderEntityText(turn.userMessage, turn.id, USER_TEXT)
-                )}
+                {isAgent ? <MarkdownView content={prompt} /> : <UserPromptText turn={turn} />}
               </div>
             )}
           </div>

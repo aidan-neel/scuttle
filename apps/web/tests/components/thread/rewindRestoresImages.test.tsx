@@ -138,6 +138,12 @@ const send = async (container: HTMLElement) => {
   await act(async () => button.click());
 };
 
+const imageChipAt = (at: number) => ({
+  start: at,
+  end: at,
+  chip: { kind: "image", attachment: 0 },
+});
+
 describe("rewinding to before a turn with an image", () => {
   test("puts the prompt and the image chip back so a resend sends both", async () => {
     const { container, submitted } = await rewindFirstTurn("Fix this layout");
@@ -149,7 +155,9 @@ describe("rewinding to before a turn with an image", () => {
     expect(container.textContent).toContain("Fix this layout");
 
     await send(container);
-    expect(submitted).toEqual([{ prompt: "Fix this layout", attachments: [IMAGE] }]);
+    expect(submitted).toMatchObject([
+      { prompt: "Fix this layout", attachments: [IMAGE], promptChips: [imageChipAt(15)] },
+    ]);
   });
 
   test("restores an attachment-only turn as a sendable image chip", async () => {
@@ -158,6 +166,8 @@ describe("rewinding to before a turn with an image", () => {
     expect(container.querySelector(`img[src$="/api/attachments/${IMAGE.id}"]`)).not.toBeNull();
 
     await send(container);
-    expect(submitted).toEqual([{ prompt: "", attachments: [IMAGE] }]);
+    expect(submitted).toMatchObject([
+      { prompt: "", attachments: [IMAGE], promptChips: [imageChipAt(0)] },
+    ]);
   });
 });
