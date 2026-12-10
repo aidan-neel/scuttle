@@ -31,6 +31,9 @@ export const decidePendingMove = (input: {
   return { kind: "queue", pending: { to: target, queuedAt: input.now } };
 };
 
+/** Whether the queue starts once the waiting move applies, or stays held after a failed turn. */
+export type AfterPendingMove = "drain" | "hold";
+
 /** What applying a waiting move did. Only `none` and `moved` let the queue run next. */
 export type PendingMoveOutcome =
   | { readonly kind: "none" }

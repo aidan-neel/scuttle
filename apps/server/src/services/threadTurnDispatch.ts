@@ -42,7 +42,10 @@ import {
   type SupersedeRun,
   turnStartError,
 } from "./threadQueueDispatch.ts";
-import type { PendingMoveOutcome } from "./environment/pendingEnvironmentMovePlan.ts";
+import type {
+  AfterPendingMove,
+  PendingMoveOutcome,
+} from "./environment/pendingEnvironmentMovePlan.ts";
 import type { SessionRollovers } from "./sessionRollover.ts";
 import { makeThreadTurnBoundary, type ThreadTurnBoundary } from "./threadTurnBoundary.ts";
 import { peekRepoContext, warmRepoContext } from "./contextScan/RepoContextScanService.ts";
@@ -323,7 +326,10 @@ export const buildTurnRunnerDeps = (deps: {
   readonly updateThreadStatus: (threadId: ThreadId, status: ThreadStatus) => Thread | null;
   readonly isDisposed: () => boolean;
   /** Applies the thread's waiting machine move. The caller holds the thread's turn boundary. */
-  readonly applyPendingEnvironmentMove?: (threadId: ThreadId) => Promise<PendingMoveOutcome>;
+  readonly applyPendingEnvironmentMove?: (
+    threadId: ThreadId,
+    after: AfterPendingMove,
+  ) => Promise<PendingMoveOutcome>;
   readonly rollovers?: Pick<
     SessionRollovers,
     "afterTurnSettled" | "afterTurnFailed" | "inProgress"
@@ -342,13 +348,16 @@ export const buildTurnRunnerDeps = (deps: {
   const boundary = makeThreadTurnBoundary((threadId) => {
     void drainQueue(threadId).catch(keepQueued(threadId));
   });
-  const applyPendingMove = async (threadId: ThreadId): Promise<PendingMoveOutcome> =>
-    (await deps.applyPendingEnvironmentMove?.(threadId)) ?? { kind: "none" };
+  const applyPendingMove = async (
+    threadId: ThreadId,
+    after: AfterPendingMove,
+  ): Promise<PendingMoveOutcome> =>
+    (await deps.applyPendingEnvironmentMove?.(threadId, after)) ?? { kind: "none" };
 
   const drainQueue = (threadId: ThreadId, queuedId?: string) =>
     boundary.run(threadId, async (): Promise<QueueDrainOutcome> => {
       await deps.rollovers?.inProgress(threadId);
-      const move = await applyPendingMove(threadId);
+      const move = await applyPendingMove(threadId, "drain");
       if (move.kind === "rejected") return { kind: "blocked", detail: move.detail };
       if (move.kind === "retrying") return { kind: "idle" };
 
@@ -397,7 +406,7 @@ export const buildTurnRunnerDeps = (deps: {
       void recovery.then((recovered) => {
         if (deps.isDisposed()) return;
         if (!recovered) {
-          void boundary.run(threadId, () => applyPendingMove(threadId));
+          void boundary.run(threadId, () => applyPendingMove(threadId, "hold"));
           return;
         }
 

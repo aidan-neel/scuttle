@@ -167,7 +167,7 @@ const make = Effect.gen(function* () {
     maxTurnMs: config.limits.maxTurnMs,
     updateThreadStatus,
     isDisposed: () => disposed,
-    applyPendingEnvironmentMove: (threadId) => pendingMoves.applyPending(threadId),
+    applyPendingEnvironmentMove: (threadId, after) => pendingMoves.applyPending(threadId, after),
     rollovers,
   });
 

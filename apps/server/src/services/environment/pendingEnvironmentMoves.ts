@@ -23,6 +23,7 @@ import type { EnvironmentResolver } from "./EnvironmentDirectory.ts";
 import { planEnvironmentMove } from "./environmentMovePlan.ts";
 import { isLocalDirectory } from "./localFolder.ts";
 import {
+  type AfterPendingMove,
   decidePendingMove,
   decidePendingMoveFailure,
   type PendingMoveFailure,
@@ -54,8 +55,9 @@ type Retry =
       readonly attempt: number;
       readonly timer: Timer;
       readonly retryAt: number;
+      readonly after: AfterPendingMove;
     }
-  | { readonly kind: "due"; readonly attempt: number };
+  | { readonly kind: "due"; readonly attempt: number; readonly after: AfterPendingMove };
 
 export interface PendingEnvironmentMoveDeps {
   readonly db: Database;
@@ -71,6 +73,7 @@ export interface PendingEnvironmentMoveDeps {
   readonly moveAtTurnEnd: MoveThread;
   /** Applies the waiting move again and then starts the queue, as a turn end does. */
   readonly drainQueue: (threadId: ThreadId) => Promise<unknown>;
+  readonly retryDelaysMs?: ReadonlyArray<number>;
 }
 
 const invalid = (error: { readonly message: string }) =>
@@ -213,23 +216,36 @@ export const makePendingEnvironmentMoves = (deps: PendingEnvironmentMoveDeps) =>
     if (deps.updateThreadStatus(threadId, { kind: "error", message }) === null) publish(threadId);
   };
 
-  const retryLater = (threadId: ThreadId, delayMs: number) => {
+  const retryLater = (threadId: ThreadId, delayMs: number, after: AfterPendingMove) => {
     const attempt = (retries.get(threadId)?.attempt ?? 0) + 1;
     const timer = setTimeout(() => {
-      retries.set(threadId, { kind: "due", attempt });
-      deps.drainQueue(threadId).catch((error: unknown) => {
+      const retry = retries.get(threadId);
+      if (retry?.kind !== "waiting" || retry.timer !== timer) return;
+
+      retries.set(threadId, { kind: "due", attempt, after: retry.after });
+      const retried = retry.after === "drain" ? deps.drainQueue(threadId) : applyAlone(threadId);
+      retried.catch((error: unknown) => {
         Effect.runFork(Effect.logWarning(`Kept the move of thread ${threadId}. ${String(error)}`));
       });
     }, delayMs);
-    retries.set(threadId, { kind: "waiting", attempt, timer, retryAt: Date.now() + delayMs });
+    retries.set(threadId, {
+      kind: "waiting",
+      attempt,
+      timer,
+      retryAt: Date.now() + delayMs,
+      after,
+    });
   };
 
   /**
    * Applies the thread's waiting move, if any. The caller holds the thread's turn boundary. A move
    * that couldn't reach its machine stays waiting and retries; a definite no clears it and shows
-   * why on the thread.
+   * why on the thread. A send during the wait asks for the queue, so a held one starts after all.
    */
-  const applyPending = async (threadId: ThreadId): Promise<PendingMoveOutcome> => {
+  const applyPending = async (
+    threadId: ThreadId,
+    after: AfterPendingMove,
+  ): Promise<PendingMoveOutcome> => {
     const thread = readThreadById(db, threadId);
     const pending = thread?.pendingEnvironmentMove;
     if (thread === null || pending === undefined || isRunning(thread)) return { kind: "none" };
@@ -251,20 +267,22 @@ export const makePendingEnvironmentMoves = (deps: PendingEnvironmentMoveDeps) =>
     // A send during the backoff tries again early, but only the timer's own attempt counts.
     const failure = describeFailure(exit.cause);
     const retry = retries.get(threadId);
+    const nextAfter = after === "drain" || retry?.after === "drain" ? "drain" : "hold";
     if (failure.kind === "transient" && retry?.kind === "waiting") {
+      retries.set(threadId, { ...retry, after: nextAfter });
       return { ...failure, kind: "retrying", delayMs: Math.max(0, retry.retryAt - Date.now()) };
     }
 
     const outcome = decidePendingMoveFailure({
       failure,
       attempt: retry?.attempt ?? 0,
-      delaysMs: RETRY_DELAYS_MS,
+      delaysMs: deps.retryDelaysMs ?? RETRY_DELAYS_MS,
     });
     const label = environmentLabel(pending.to);
     if (outcome.kind === "rejected") {
       reject(threadId, requestId, `Could not move this thread to ${label}. ${outcome.detail}`);
     } else {
-      retryLater(threadId, outcome.delayMs);
+      retryLater(threadId, outcome.delayMs, nextAfter);
     }
     Effect.runFork(
       Effect.logWarning(
@@ -276,7 +294,7 @@ export const makePendingEnvironmentMoves = (deps: PendingEnvironmentMoveDeps) =>
 
   /** Applies the waiting move on its own, as after a failed turn, which leaves the queue held. */
   const applyAlone = (threadId: ThreadId): Promise<PendingMoveOutcome> =>
-    boundary.run(threadId, () => applyPending(threadId));
+    boundary.run(threadId, () => applyPending(threadId, "hold"));
 
   /** A restart interrupts the turn a move waited on, so the move applies now. */
   const resumeLeftovers = (): void => {
