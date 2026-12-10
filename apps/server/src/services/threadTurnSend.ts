@@ -48,10 +48,15 @@ export const makeThreadTurnSend = (deps: {
   const { db, eventBus, activeRuns, pendingApprovals, requireThread } = deps;
   const runState = { db, activeRuns, pendingApprovals };
 
+  // A person's message queued during a rollover asks for the queue, as it does on a held thread,
+  // so it still starts when the rollover was a move's handoff after a failed turn.
   const deferDuringRollover = (threadId: ThreadId, turnInput: SendTurnInput, origin: TurnOrigin) =>
-    Effect.promise(() =>
-      deferQueued(deps.rolloverInProgress(threadId), { db, eventBus, threadId, turnInput, origin }),
-    );
+    Effect.promise(async () => {
+      const rolling = deps.rolloverInProgress(threadId);
+      const queued = await deferQueued(rolling, { db, eventBus, threadId, turnInput, origin });
+      if (queued !== undefined) deps.boundary.requestDrain(threadId);
+      return queued;
+    });
 
   // Between two turns the thread applies a waiting machine move and starts its queue. A message sent
   // then joins the queue, and an automated turn reads as busy so its wakeup tries again later.
