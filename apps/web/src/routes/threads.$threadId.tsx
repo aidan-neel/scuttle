@@ -374,10 +374,10 @@ function ThreadView({
                   }
                 />
               </HoldEndContext>
-              <WaitingAnnouncement waiting={waiting} />
             </div>
           </BareKeyProjectContext>
         </motion.div>
+        <WaitingAnnouncement waiting={waiting} />
         <ScrollToEndButton
           visible={!isAtBottom}
           onClick={scrollToBottom}
