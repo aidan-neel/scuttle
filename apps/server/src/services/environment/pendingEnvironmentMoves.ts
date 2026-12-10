@@ -1,6 +1,7 @@
 import type { Database } from "bun:sqlite";
 import {
   environmentLabel,
+  type EnvironmentBinding,
   type MoveEnvironmentInput,
   type MoveThreadEnvironmentResult,
   type PendingEnvironmentMove,
@@ -8,67 +9,105 @@ import {
   type QueueEnvironmentMoveInput,
   type QueueEnvironmentMoveResult,
   type Thread,
+  type ThreadStatus,
 } from "@scuttle/contracts";
 import { type ProjectId, ThreadId } from "@scuttle/shared/ids";
 import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
+import * as Option from "effect/Option";
 import type * as EventBus from "../EventBus.ts";
+import type { ThreadTurnBoundary } from "../threadTurnBoundary.ts";
 import { readThreadById } from "../threadStore.ts";
 import type { EnvironmentResolver } from "./EnvironmentDirectory.ts";
 import { planEnvironmentMove } from "./environmentMovePlan.ts";
 import { isLocalDirectory } from "./localFolder.ts";
-import { decidePendingMove } from "./pendingEnvironmentMovePlan.ts";
-import { EnvironmentMoveError, expandLocalPath, isBusy } from "./threadEnvironmentMove.ts";
+import {
+  decidePendingMove,
+  decidePendingMoveFailure,
+  type PendingMoveFailure,
+  type PendingMoveOutcome,
+} from "./pendingEnvironmentMovePlan.ts";
+import {
+  clearPendingMoveIfCurrent,
+  readPendingMoveRequestId,
+  writePendingMove,
+} from "./pendingEnvironmentMoveStore.ts";
+import {
+  directoryMoveError,
+  EnvironmentMoveError,
+  expandLocalPath,
+  isBusy,
+} from "./threadEnvironmentMove.ts";
 
 type MoveThread = (
   threadId: ThreadId,
   input: MoveEnvironmentInput,
+  pendingRequestId: string | null,
 ) => Effect.Effect<MoveThreadEnvironmentResult, EnvironmentMoveError>;
+
+const RETRY_DELAYS_MS: ReadonlyArray<number> = [2_000, 5_000, 15_000, 30_000, 60_000];
 
 export interface PendingEnvironmentMoveDeps {
   readonly db: Database;
   readonly eventBus: EventBus.EventBus["Service"];
   readonly activeRuns: ReadonlyMap<string, unknown>;
+  readonly boundary: ThreadTurnBoundary;
   readonly getProject: (id: ProjectId) => Effect.Effect<Project, { readonly message: string }>;
   readonly resolveEnvironment: EnvironmentResolver;
+  readonly updateThreadStatus: (threadId: ThreadId, status: ThreadStatus) => Thread | null;
   /** Moves an idle thread and drains its queue. */
   readonly moveNow: MoveThread;
   /** Moves a thread whose turn just ended; the turn-end caller drains the queue. */
   readonly moveAtTurnEnd: MoveThread;
+  /** Applies the waiting move again and then starts the queue, as a turn end does. */
+  readonly drainQueue: (threadId: ThreadId) => Promise<unknown>;
 }
-
-const writePendingMove = (
-  db: Database,
-  threadId: ThreadId,
-  pending: PendingEnvironmentMove | null,
-): void => {
-  db.prepare(
-    `UPDATE threads
-     SET pending_environment_at = ?, pending_environment_id = ?, pending_environment_name = ?
-     WHERE id = ?`,
-  ).run(pending?.queuedAt ?? null, pending?.to?.id ?? null, pending?.to?.name ?? null, threadId);
-};
 
 const invalid = (error: { readonly message: string }) =>
   new EnvironmentMoveError({ reason: "invalid", detail: error.message });
 
+const notFound = (threadId: ThreadId) =>
+  new EnvironmentMoveError({ reason: "not-found", detail: `Thread "${threadId}" was not found.` });
+
+const bindingId = (binding: EnvironmentBinding | null | undefined) => binding?.id ?? null;
+
+const describeFailure = (cause: Cause.Cause<EnvironmentMoveError>): PendingMoveFailure => {
+  const error = Option.getOrUndefined(Cause.findErrorOption(cause));
+  if (error === undefined) return { kind: "transient", detail: Cause.pretty(cause) };
+
+  return error.reason === "unavailable"
+    ? { kind: "transient", detail: error.detail }
+    : { kind: "rejected", detail: error.detail };
+};
+
 /**
  * Queues a move to another machine behind the running turn and applies it once the turn ends,
  * before the next queued message starts. The move lives on the thread row, so every client sees
- * it and a restart still applies it.
+ * it and a restart still applies it. Every step runs inside the thread's turn boundary.
  */
 export const makePendingEnvironmentMoves = (deps: PendingEnvironmentMoveDeps) => {
-  const { db, eventBus } = deps;
-  const applying = new Map<ThreadId, Promise<void>>();
+  const { db, eventBus, boundary } = deps;
+  const moving = new Map<ThreadId, PendingEnvironmentMove["to"]>();
+  const retries = new Map<ThreadId, { readonly attempt: number; readonly timer: Timer }>();
 
   const isRunning = (thread: Thread) => deps.activeRuns.has(thread.id) || isBusy(thread);
 
-  const save = (thread: Thread, pending: PendingEnvironmentMove | null): Thread => {
-    writePendingMove(db, thread.id, pending);
-    const saved = readThreadById(db, thread.id) ?? thread;
-    eventBus.publishSync({ kind: "thread.upserted", thread: saved });
+  const stopRetrying = (threadId: ThreadId) => {
+    clearTimeout(retries.get(threadId)?.timer);
+    retries.delete(threadId);
+  };
+
+  const publish = (threadId: ThreadId) => {
+    const saved = readThreadById(db, threadId);
+    if (saved !== null) eventBus.publishSync({ kind: "thread.upserted", thread: saved });
     return saved;
+  };
+
+  const save = (thread: Thread, pending: PendingEnvironmentMove | null): Thread => {
+    stopRetrying(thread.id);
+    writePendingMove(db, thread.id, pending);
+    return publish(thread.id) ?? thread;
   };
 
   const checkTarget = Effect.fn("ThreadService.checkPendingEnvironmentMove")(function* (
@@ -90,31 +129,36 @@ export const makePendingEnvironmentMoves = (deps: PendingEnvironmentMoveDeps) =>
     }
   });
 
-  const request = Effect.fn("ThreadService.queueEnvironmentMove")(function* (
+  /** Decides on the thread as it is now, inside its turn boundary, so no turn starts meanwhile. */
+  const decide = Effect.fn("ThreadService.decideEnvironmentMove")(function* (
     threadId: ThreadId,
+    picked: Thread,
+    target: PendingEnvironmentMove["to"],
     input: QueueEnvironmentMoveInput,
   ) {
     const thread = readThreadById(db, threadId);
-    if (thread === null) {
+    if (thread === null) return yield* notFound(threadId);
+    if (bindingId(thread.environment) !== bindingId(picked.environment)) {
       return yield* new EnvironmentMoveError({
-        reason: "not-found",
-        detail: `Thread "${threadId}" was not found.`,
+        reason: "conflict",
+        detail: `This thread moved to ${environmentLabel(thread.environment)} while you picked. Pick again.`,
       });
     }
 
-    const target = yield* deps
-      .resolveEnvironment(input.targetEnvironmentId)
-      .pipe(Effect.mapError(invalid));
     const decision = decidePendingMove({
       thread,
       target,
       isRunning: isRunning(thread),
       now: new Date().toISOString(),
     });
-
     switch (decision.kind) {
       case "move-now": {
-        const moved = yield* deps.moveNow(threadId, input);
+        stopRetrying(threadId);
+        const pendingRequestId = readPendingMoveRequestId(db, threadId);
+        moving.set(threadId, target);
+        const moved = yield* deps
+          .moveNow(threadId, input, pendingRequestId)
+          .pipe(Effect.ensuring(Effect.sync(() => moving.delete(threadId))));
         return { kind: "moved", ...moved } satisfies QueueEnvironmentMoveResult;
       }
       case "unchanged":
@@ -133,39 +177,85 @@ export const makePendingEnvironmentMoves = (deps: PendingEnvironmentMoveDeps) =>
     }
   });
 
-  const apply = async (threadId: ThreadId): Promise<void> => {
+  const request = Effect.fn("ThreadService.queueEnvironmentMove")(function* (
+    threadId: ThreadId,
+    input: QueueEnvironmentMoveInput,
+  ) {
+    const picked = readThreadById(db, threadId);
+    if (picked === null) return yield* notFound(threadId);
+    const inFlight = moving.get(threadId);
+    if (inFlight !== undefined) {
+      return yield* new EnvironmentMoveError({
+        reason: "conflict",
+        detail: `This thread is already moving to ${environmentLabel(inFlight)}. Pick again once the move finishes.`,
+      });
+    }
+
+    const target = yield* deps
+      .resolveEnvironment(input.targetEnvironmentId)
+      .pipe(Effect.mapError(directoryMoveError));
+    return yield* boundary.runEffect(threadId, decide(threadId, picked, target, input));
+  });
+
+  const reject = (threadId: ThreadId, requestId: string | null, message: string) => {
+    stopRetrying(threadId);
+    if (!clearPendingMoveIfCurrent(db, threadId, requestId)) return;
+    if (deps.updateThreadStatus(threadId, { kind: "error", message }) === null) publish(threadId);
+  };
+
+  const retryLater = (threadId: ThreadId, delayMs: number) => {
+    const attempt = (retries.get(threadId)?.attempt ?? 0) + 1;
+    clearTimeout(retries.get(threadId)?.timer);
+    const timer = setTimeout(() => void deps.drainQueue(threadId), delayMs);
+    retries.set(threadId, { attempt, timer });
+  };
+
+  /**
+   * Applies the thread's waiting move, if any. The caller holds the thread's turn boundary. A move
+   * that couldn't reach its machine stays waiting and retries; a definite no clears it and shows
+   * why on the thread.
+   */
+  const applyPending = async (threadId: ThreadId): Promise<PendingMoveOutcome> => {
     const thread = readThreadById(db, threadId);
     const pending = thread?.pendingEnvironmentMove;
-    if (thread === null || pending === undefined || isRunning(thread)) return;
+    if (thread === null || pending === undefined || isRunning(thread)) return { kind: "none" };
 
+    const requestId = readPendingMoveRequestId(db, threadId);
+    moving.set(threadId, pending.to);
     const exit = await Effect.runPromiseExit(
-      deps.moveAtTurnEnd(threadId, { targetEnvironmentId: pending.to?.id ?? null }),
-    );
-    if (Exit.isSuccess(exit)) return;
+      deps.moveAtTurnEnd(threadId, { targetEnvironmentId: pending.to?.id ?? null }, requestId),
+    ).finally(() => moving.delete(threadId));
+    if (Exit.isSuccess(exit)) {
+      stopRetrying(threadId);
+      return { kind: "moved" };
+    }
 
     const latest = readThreadById(db, threadId);
-    if (latest === null || isRunning(latest)) return;
-    save(latest, null);
+    const unchanged = readPendingMoveRequestId(db, threadId) === requestId;
+    if (latest === null || isRunning(latest) || !unchanged) return { kind: "none" };
+
+    const outcome = decidePendingMoveFailure({
+      failure: describeFailure(exit.cause),
+      attempt: retries.get(threadId)?.attempt ?? 0,
+      delaysMs: RETRY_DELAYS_MS,
+    });
+    const label = environmentLabel(pending.to);
+    if (outcome.kind === "rejected") {
+      reject(threadId, requestId, `Could not move this thread to ${label}. ${outcome.detail}`);
+    } else {
+      retryLater(threadId, outcome.delayMs);
+    }
     Effect.runFork(
       Effect.logWarning(
-        `Dropped the move of thread ${threadId} to ${environmentLabel(pending.to)}. ${Cause.pretty(exit.cause)}`,
+        `Move of thread ${threadId} to ${label}: ${outcome.kind}. ${outcome.detail}`,
       ),
     );
+    return outcome;
   };
 
-  /** Applies the thread's waiting move, if any. Concurrent calls share one attempt. */
-  const applyAtTurnEnd = (threadId: ThreadId): Promise<void> => {
-    const current = applying.get(threadId);
-    if (current !== undefined) return current;
-
-    const run = apply(threadId)
-      .catch((error: unknown) => {
-        Effect.runFork(Effect.logWarning(`Kept the move of thread ${threadId}. ${String(error)}`));
-      })
-      .finally(() => applying.delete(threadId));
-    applying.set(threadId, run);
-    return run;
-  };
+  /** Applies the waiting move on its own, as after a failed turn, which leaves the queue held. */
+  const applyAlone = (threadId: ThreadId): Promise<PendingMoveOutcome> =>
+    boundary.run(threadId, () => applyPending(threadId));
 
   /** A restart interrupts the turn a move waited on, so the move applies now. */
   const resumeLeftovers = (): void => {
@@ -174,8 +264,13 @@ export const makePendingEnvironmentMoves = (deps: PendingEnvironmentMoveDeps) =>
         "SELECT id FROM threads WHERE pending_environment_at IS NOT NULL",
       )
       .all();
-    for (const row of rows) void applyAtTurnEnd(ThreadId.make(row.id));
+    for (const row of rows) void applyAlone(ThreadId.make(row.id));
   };
 
-  return { request, applyAtTurnEnd, resumeLeftovers };
+  const dispose = () => {
+    for (const retry of retries.values()) clearTimeout(retry.timer);
+    retries.clear();
+  };
+
+  return { request, applyPending, applyAlone, resumeLeftovers, dispose };
 };

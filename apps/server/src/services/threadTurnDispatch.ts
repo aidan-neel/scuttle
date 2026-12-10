@@ -42,7 +42,9 @@ import {
   type SupersedeRun,
   turnStartError,
 } from "./threadQueueDispatch.ts";
+import type { PendingMoveOutcome } from "./environment/pendingEnvironmentMovePlan.ts";
 import type { SessionRollovers } from "./sessionRollover.ts";
+import { makeThreadTurnBoundary, type ThreadTurnBoundary } from "./threadTurnBoundary.ts";
 import { peekRepoContext, warmRepoContext } from "./contextScan/RepoContextScanService.ts";
 import { activeSkillsRoot } from "./skillSettings.ts";
 import { prepareThreadForTurn } from "./threadLocationUpdate.ts";
@@ -320,7 +322,8 @@ export const buildTurnRunnerDeps = (deps: {
   readonly maxTurnMs: number | null;
   readonly updateThreadStatus: (threadId: ThreadId, status: ThreadStatus) => Thread | null;
   readonly isDisposed: () => boolean;
-  readonly applyPendingEnvironmentMove?: (threadId: ThreadId) => Promise<void>;
+  /** Applies the thread's waiting machine move. The caller holds the thread's turn boundary. */
+  readonly applyPendingEnvironmentMove?: (threadId: ThreadId) => Promise<PendingMoveOutcome>;
   readonly rollovers?: Pick<
     SessionRollovers,
     "afterTurnSettled" | "afterTurnFailed" | "inProgress"
@@ -328,42 +331,52 @@ export const buildTurnRunnerDeps = (deps: {
 }): {
   readonly runnerDeps: TurnRunnerDeps;
   readonly drainQueue: (threadId: ThreadId, queuedId?: string) => Promise<QueueDrainOutcome>;
-  readonly isDrainingQueue: (threadId: ThreadId) => boolean;
+  readonly boundary: ThreadTurnBoundary;
 } => {
-  const draining = new Set<ThreadId>();
-  const drainQueue = (threadId: ThreadId, queuedId?: string) => {
-    draining.add(threadId);
-    const rolling = deps.rollovers?.inProgress(threadId) ?? Promise.resolve();
-    return rolling
-      .then(() => deps.applyPendingEnvironmentMove?.(threadId))
-      .then(() =>
-        drainNextQueuedTurn({
-          db: deps.db,
-          eventBus: deps.eventBus,
-          activeRuns: deps.activeRuns,
-          updateThreadStatus: deps.updateThreadStatus,
-          providers: deps.providers,
-          threadId,
-          queuedId,
-          isClosed: () => deps.isDisposed() || deps.deletingThreads.has(threadId),
-          prepareThread: (thread) => Effect.runPromise(prepareThreadForTurn(deps, thread)),
-          startTurn: (existing, turnInput, providerConfig, claim) =>
-            startPreparedTurn({
-              db: deps.db,
-              eventBus: deps.eventBus,
-              runnerDeps,
-              existing,
-              turnInput,
-              claim,
-              origin: turnInput.origin ?? "user",
-              providerConfig,
-              apiBaseUrl: deps.apiBaseUrlRef.url,
-              skillsRoot: deps.skillsRoot,
-            }),
-        }),
-      )
-      .finally(() => draining.delete(threadId));
-  };
+  const keepQueued = (threadId: ThreadId) => (error: unknown) =>
+    Effect.runFork(
+      Effect.logWarning(
+        `Kept the queued message on thread ${threadId}. ${turnStartError(error).detail}`,
+      ),
+    );
+  const boundary = makeThreadTurnBoundary((threadId) => {
+    void drainQueue(threadId).catch(keepQueued(threadId));
+  });
+  const applyPendingMove = async (threadId: ThreadId): Promise<PendingMoveOutcome> =>
+    (await deps.applyPendingEnvironmentMove?.(threadId)) ?? { kind: "none" };
+
+  const drainQueue = (threadId: ThreadId, queuedId?: string) =>
+    boundary.run(threadId, async (): Promise<QueueDrainOutcome> => {
+      await deps.rollovers?.inProgress(threadId);
+      const move = await applyPendingMove(threadId);
+      if (move.kind === "rejected") return { kind: "blocked", detail: move.detail };
+      if (move.kind === "retrying") return { kind: "idle" };
+
+      return drainNextQueuedTurn({
+        db: deps.db,
+        eventBus: deps.eventBus,
+        activeRuns: deps.activeRuns,
+        updateThreadStatus: deps.updateThreadStatus,
+        providers: deps.providers,
+        threadId,
+        queuedId,
+        isClosed: () => deps.isDisposed() || deps.deletingThreads.has(threadId),
+        prepareThread: (thread) => Effect.runPromise(prepareThreadForTurn(deps, thread)),
+        startTurn: (existing, turnInput, providerConfig, claim) =>
+          startPreparedTurn({
+            db: deps.db,
+            eventBus: deps.eventBus,
+            runnerDeps,
+            existing,
+            turnInput,
+            claim,
+            origin: turnInput.origin ?? "user",
+            providerConfig,
+            apiBaseUrl: deps.apiBaseUrlRef.url,
+            skillsRoot: deps.skillsRoot,
+          }),
+      });
+    });
 
   const runnerDeps: TurnRunnerDeps = {
     db: deps.db,
@@ -377,20 +390,14 @@ export const buildTurnRunnerDeps = (deps: {
       Effect.runPromise(ingestAssistantImages(input, deps.attachments.saveUpload)),
     onTurnSettled: (threadId, status) => {
       void deps.rollovers?.afterTurnSettled(threadId, status);
-      void drainQueue(threadId).catch((error: unknown) =>
-        Effect.runFork(
-          Effect.logWarning(
-            `Kept the queued message on thread ${threadId}. ${turnStartError(error).detail}`,
-          ),
-        ),
-      );
+      void drainQueue(threadId).catch(keepQueued(threadId));
     },
     onTurnFailed: (threadId, turn) => {
       const recovery = deps.rollovers?.afterTurnFailed(threadId, turn) ?? Promise.resolve(false);
       void recovery.then((recovered) => {
         if (deps.isDisposed()) return;
         if (!recovered) {
-          void deps.applyPendingEnvironmentMove?.(threadId);
+          void boundary.run(threadId, () => applyPendingMove(threadId));
           return;
         }
 
@@ -411,7 +418,7 @@ export const buildTurnRunnerDeps = (deps: {
 
   const mcpRegistry = mcpRegistryByApiRef.get(deps.apiBaseUrlRef);
   if (mcpRegistry) mcpRegistryByRunner.set(runnerDeps, mcpRegistry);
-  return { runnerDeps, drainQueue, isDrainingQueue: (threadId) => draining.has(threadId) };
+  return { runnerDeps, drainQueue, boundary };
 };
 
 export const createThreadAndStartTurn = (deps: {
