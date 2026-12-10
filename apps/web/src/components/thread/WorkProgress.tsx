@@ -7,7 +7,7 @@ import {
   Sparkles as SparklesIcon,
   Terminal as TerminalIcon,
 } from "@mynaui/icons-react";
-import type { ActivityItem, ThreadTurn } from "@scuttle/contracts";
+import type { ActivityItem, ThreadLive, ThreadTurn } from "@scuttle/contracts";
 import { AnimatePresence } from "motion/react";
 import { useId, useState } from "react";
 import { ToolPhrase } from "@/components/ui/CodePill.tsx";
@@ -18,7 +18,9 @@ import { RollingText } from "@/components/ui/RollingText.tsx";
 import { Shimmer } from "@/components/ui/Shimmer.tsx";
 import { useLiveNow } from "@/lib/liveClock.ts";
 import { elapsedSince, formatLiveElapsed } from "@/lib/livePresence.ts";
+import { useThreadLive } from "@/lib/liveStore.ts";
 import { cn } from "@/lib/utils";
+import { useWorkReveal, type WorkReveal } from "./workReveal.ts";
 
 const STATUS_LEAD: Record<ThreadTurn["status"], string> = {
   running: "Working for",
@@ -58,6 +60,25 @@ export const resolveLiveStepSummary = (turn: ThreadTurn): string | null => {
     if (text.length > 0) return text;
   }
   return null;
+};
+
+export const resolveActivityLine = (
+  turn: ThreadTurn,
+  live: ThreadLive | undefined,
+): string | null => {
+  if (turn.status !== "running") return null;
+  const waitingOnYou = turn.approvals.some((approval) => approval.status === "pending");
+  if (!waitingOnYou && live?.activity.kind === "tool") {
+    const text = (live.activity.note ?? live.activity.phrase).trim();
+    if (text.length > 0) return text;
+  }
+  return resolveLiveStepSummary(turn);
+};
+
+const REVEAL_CLASS: Record<WorkReveal, string> = {
+  instant: "",
+  hidden: "invisible opacity-0",
+  fade: "opacity-100 transition-opacity duration-200 ease-out motion-reduce:transition-none",
 };
 
 const settledMs = (turn: ThreadTurn): number => {
@@ -188,9 +209,17 @@ export function WorkProgress({ turn }: { readonly turn: ThreadTurn }) {
   const earlier = allSteps.length - steps.length;
   const hasTrace = allSteps.length > 0 || turn.thinkingText.trim().length > 0;
   const shown = open && (steps.length > 0 || thinking.length > 0);
+  const reveal = useWorkReveal(turn);
+  const threadLive = useThreadLive(working ? turn.threadId : undefined);
+  const activity = open ? null : resolveActivityLine(turn, threadLive);
 
   return (
-    <div data-work-row={working ? "working" : "receipt"}>
+    <div
+      data-work-row={working ? "working" : "receipt"}
+      data-work-reveal={reveal}
+      aria-hidden={reveal === "hidden" ? true : undefined}
+      className={REVEAL_CLASS[reveal]}
+    >
       <div className="flex h-7 items-center justify-center">
         <div data-work-head="" className="flex min-w-0 items-center">
           <button
@@ -223,6 +252,23 @@ export function WorkProgress({ turn }: { readonly turn: ThreadTurn }) {
           </button>
         </div>
       </div>
+
+      <AnimatePresence initial={false}>
+        {activity !== null && (
+          <HeightReveal key="activity" className="overflow-hidden">
+            <p
+              data-work-activity=""
+              className="flex min-w-0 pt-0.5 pb-1 text-[0.8125rem] leading-[1.125rem] text-fg-muted"
+            >
+              <Shimmer active className="max-w-full min-w-0">
+                <span className="truncate">
+                  <ToolPhrase phrase={activity} pillClassName="text-fg-secondary" />
+                </span>
+              </Shimmer>
+            </p>
+          </HeightReveal>
+        )}
+      </AnimatePresence>
 
       <AnimatePresence initial={false}>
         {shown && (
