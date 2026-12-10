@@ -20,7 +20,9 @@ import { parseAssistantAttachments } from "./assistantAttachments.ts";
 import {
   lookupEnum,
   parseModelSelection,
+  parsePromptChips,
   parseThreadAttachments,
+  promptChipsJson,
   parseTurnUsage,
   safeJsonParse,
   TURN_ORIGINS,
@@ -44,6 +46,7 @@ export interface TurnRow {
   readonly usage_json?: string | null;
   readonly assistant_attachments_json?: string | null;
   readonly attachments_json?: string | null;
+  readonly prompt_chips_json?: string | null;
   readonly error: string | null;
   readonly model_selection_json: string;
   readonly answers_worker?: number;
@@ -178,6 +181,7 @@ export const rowToTurn = (
   const usage = parseTurnUsage(row.usage_json);
   const assistantAttachments = parseAssistantAttachments(row.assistant_attachments_json);
   const attachments = parseThreadAttachments(row.attachments_json);
+  const promptChips = parsePromptChips(row.prompt_chips_json);
 
   return {
     id: TurnId.make(row.id),
@@ -185,6 +189,7 @@ export const rowToTurn = (
     ...(origin !== undefined && origin !== "user" ? { origin } : {}),
     ...(typeof row.session_epoch === "number" ? { sessionEpoch: row.session_epoch } : {}),
     userMessage: row.user_message,
+    ...(promptChips.length > 0 ? { promptChips } : {}),
     assistantMessage: row.assistant_message,
     thinkingText: row.thinking_text,
     status,
@@ -351,8 +356,8 @@ export const insertTurnRow = (db: Database, seq: number, turn: ThreadTurn): void
     turn.attachments && turn.attachments.length > 0 ? JSON.stringify(turn.attachments) : null;
   db.query(
     `INSERT INTO turns
-       (id, thread_id, seq, origin, session_epoch, user_message, assistant_message, thinking_text, status, started_at, model_selection_json, attachments_json)
-     VALUES (?, ?, ?, ?, ?, ?, '', '', 'running', ?, ?, ?)`,
+       (id, thread_id, seq, origin, session_epoch, user_message, assistant_message, thinking_text, status, started_at, model_selection_json, attachments_json, prompt_chips_json)
+     VALUES (?, ?, ?, ?, ?, ?, '', '', 'running', ?, ?, ?, ?)`,
   ).run(
     turn.id,
     turn.threadId,
@@ -363,6 +368,7 @@ export const insertTurnRow = (db: Database, seq: number, turn: ThreadTurn): void
     turn.startedAt,
     JSON.stringify(turn.modelSelection),
     attachmentsJson,
+    promptChipsJson(turn.promptChips),
   );
 };
 
