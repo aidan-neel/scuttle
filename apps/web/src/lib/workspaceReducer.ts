@@ -281,6 +281,8 @@ const applyCoreEvent = (state: WorkspaceState, event: ServerPushEvent): Workspac
       return { ...state, modelTiers: event.modelTiers };
     case "skills.settings.updated":
       return { ...state, skillSettings: event.settings };
+    case "skills.catalog.updated":
+      return { ...state, skills: event.skills };
     case "perf.recorded":
     case "perf.settings.updated":
       return { ...state, perfRevision: state.perfRevision + 1 };
