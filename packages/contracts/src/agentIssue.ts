@@ -1,7 +1,7 @@
 import { AgentId, AgentIssueActivityId, AgentIssueId, ThreadId } from "@scuttle/shared/ids";
 import * as Schema from "effect/Schema";
 import { GithubIssueLink } from "./githubIssues.ts";
-import { UploadedAttachment } from "./thread.ts";
+import { UploadedAttachment } from "./threadAttachments.ts";
 
 const NonEmpty = Schema.String.check(Schema.isMinLength(1));
 
