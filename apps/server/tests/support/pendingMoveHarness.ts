@@ -69,12 +69,21 @@ export const heldLookup = (then: () => Response = linkedEnvironments) => {
   return { response: gate.promise.then(then), open: () => gate.resolve() };
 };
 
+const LIST_CACHE_STEP_MS = 60_000;
+
+/** A clock that moves past the machine list cache on every read, so each lookup reaches the fake cloud. */
+const steppingClock = () => {
+  let ticks = 0;
+
+  return () => new Date(++ticks * LIST_CACHE_STEP_MS);
+};
+
 export const runLinked = (
   dataDir: string,
   body: (events: ServerPushEvent[]) => Effect.Effect<void, unknown, AppServices>,
   handler: CloudHandler = environmentLookups().handler,
 ): Promise<void> =>
-  runCloudApp({ dataDir, fake: makeFakeCloud(handler) }, (events) =>
+  runCloudApp({ dataDir, fake: makeFakeCloud(handler), cloudNow: steppingClock() }, (events) =>
     Effect.gen(function* () {
       yield* signIn;
       yield* body(events);

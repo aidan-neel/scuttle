@@ -48,7 +48,7 @@ const ACCOUNT_CHANGED_MESSAGE =
 
 export interface CloudSyncServiceOptions {
   readonly fetch?: CloudFetch | undefined;
-  readonly now?: () => Date;
+  readonly now?: (() => Date) | undefined;
 }
 
 export class CloudSyncService extends Context.Service<

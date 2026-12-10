@@ -157,6 +157,7 @@ export interface CloudAppOptions {
   readonly telemetryBlockedBy?: "DO_NOT_TRACK" | "SCUTTLE_TELEMETRY" | null;
   readonly enableTelemetry?: boolean;
   readonly cloudProjects?: CloudProjectsServiceOptions;
+  readonly cloudNow?: () => Date;
 }
 
 export const runCloudApp = (
@@ -185,6 +186,7 @@ export const runCloudApp = (
       undefined,
       {
         cloudFetch: options.fake.fetch,
+        ...(options.cloudNow === undefined ? {} : { cloudNow: options.cloudNow }),
         enableTelemetry: options.enableTelemetry ?? false,
         ...(options.cloudProjects === undefined
           ? {}
