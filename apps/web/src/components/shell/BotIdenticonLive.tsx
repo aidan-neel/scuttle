@@ -22,12 +22,6 @@ export function LiveBotIdenticon({
   const mood = useAgentMood({ agent, status, thread });
 
   return (
-    <BotIdenticon
-      avatar={botAvatarFor(agent)}
-      size={size}
-      mood={mood}
-      seed={agent.id}
-      className={className}
-    />
+    <BotIdenticon avatar={botAvatarFor(agent)} size={size} mood={mood} className={className} />
   );
 }

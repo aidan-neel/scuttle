@@ -58,7 +58,7 @@ describe("picker selection", () => {
 });
 
 describe("BotIdenticonPreview", () => {
-  test("renders a large, labelled preview that idles", () => {
+  test("renders a large, labelled preview in its idle face", () => {
     const html = renderToStaticMarkup(
       <BotIdenticonPreview avatar={{ shape: "drop", color: "teal" }} />,
     );
@@ -66,6 +66,5 @@ describe("BotIdenticonPreview", () => {
     expect(html).toContain('aria-label="Teal Drop bot"');
     expect(html).toContain("size-24");
     expect(html).toContain('data-mood="idle"');
-    expect(html).toContain("data-idle=");
   });
 });

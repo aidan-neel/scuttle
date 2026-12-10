@@ -15,7 +15,7 @@ const DOT_SIZE: Readonly<Record<BotIdenticonSize, string>> = {
 const CUE_FILL: Readonly<Record<BotCue, string>> = {
   attention: "bg-attention",
   danger: "bg-danger",
-  done: "bg-success animate-check-pop motion-reduce:animate-none",
+  done: "bg-success",
   offline: "bg-chrome shadow-[inset_0_0_0_1.5px_var(--color-fg-faint)]",
 };
 

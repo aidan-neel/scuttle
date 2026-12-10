@@ -1,15 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import type { ActivityItem, LiveActivity, Thread, ThreadLive } from "@scuttle/contracts";
 import { ActivityId, ApprovalId, ThreadId, TurnId } from "@scuttle/shared/ids";
-import {
-  BOT_IDLE_ROUTINES,
-  BOT_MOODS,
-  botCueFor,
-  botIdlePersonality,
-  botMoodFor,
-  celebratesAfter,
-  liveMoodFor,
-} from "@/lib/botMood.ts";
+import { BOT_MOODS, botCueFor, botMoodFor, celebratesAfter, liveMoodFor } from "@/lib/botMood.ts";
 import { makeThread, makeTurn, TEST_TIME } from "../support/workspaceFixtures.ts";
 
 const running = (phase: "thinking" | "working"): Thread =>
@@ -197,27 +189,6 @@ describe("celebratesAfter", () => {
       const busy = ["thinking", "working", "streaming", "compacting"].includes(previous);
       expect(celebratesAfter(previous, "idle")).toBe(busy);
       expect(celebratesAfter(previous, "error")).toBe(false);
-    }
-  });
-});
-
-describe("botIdlePersonality", () => {
-  const seeds = Array.from({ length: 48 }, (_, index) => `agent-${index}`);
-
-  test("returns the same idle personality for the same bot every time", () => {
-    for (const seed of seeds) {
-      expect(botIdlePersonality(seed)).toEqual(botIdlePersonality(seed));
-    }
-  });
-
-  test("spreads sibling bots across every routine and phase", () => {
-    const personalities = seeds.map(botIdlePersonality);
-
-    expect(new Set(personalities.map((p) => p.routine))).toEqual(new Set(BOT_IDLE_ROUTINES));
-    expect(new Set(personalities.map((p) => p.phase)).size).toBeGreaterThan(40);
-    for (const { phase } of personalities) {
-      expect(phase).toBeGreaterThanOrEqual(0);
-      expect(phase).toBeLessThan(1);
     }
   });
 });

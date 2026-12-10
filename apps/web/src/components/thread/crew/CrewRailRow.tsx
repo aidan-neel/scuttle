@@ -47,7 +47,6 @@ function Location({
 export function RailRow({
   name,
   avatar,
-  seed,
   presence,
   branch,
   runtime,
@@ -58,7 +57,6 @@ export function RailRow({
 }: {
   readonly name: string;
   readonly avatar: BotAvatar;
-  readonly seed: string;
   readonly presence: Presence | null;
   readonly branch?: string | undefined;
   readonly runtime?: string | undefined;
@@ -82,10 +80,8 @@ export function RailRow({
       )}
       <BotIdenticon
         avatar={avatar}
-        seed={seed}
         size="rail"
         mood={presence === null ? "idle" : presenceMood(presence)}
-        still
         className="mt-px"
       />
       <div className="flex min-w-0 flex-1 flex-col">

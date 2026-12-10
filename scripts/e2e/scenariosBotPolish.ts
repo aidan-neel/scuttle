@@ -54,7 +54,7 @@ const checkFaces = async (ctx: ScenarioContext, where: string) => {
   const faces = asRecord(await ctx.page.eval(FACE_MOTION), "faces");
   ctx.check(`${where}: no face in the transcript wears a ring`, faces.ringed === 0, faces);
   ctx.check(
-    `${where}: no face in the transcript hops or floats up and down`,
+    `${where}: no face in the transcript animates`,
     asArray(faces.moving, "moving").length === 0,
     faces,
   );

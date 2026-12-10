@@ -202,7 +202,7 @@ function HomePage() {
             </div>
           )}
           <div className="-mt-6 mb-12 flex justify-center">
-            <ScuttleLogo animated className="text-[1.75rem] text-fg" />
+            <ScuttleLogo className="text-[1.75rem] text-fg" />
           </div>
           <Composer
             draftKey="home"
