@@ -34,6 +34,7 @@ import {
   GeneralSection,
   ShortcutsSection,
 } from "@/components/settings/WorkspaceSections.tsx";
+import { PERFORMANCE_TAB_ENABLED } from "@/lib/featureFlags.ts";
 import { parseSettingsSearch } from "@/lib/settingsSearch.ts";
 import { useWorkspaceSelector } from "@/lib/workspace.tsx";
 
@@ -74,7 +75,7 @@ function SectionBody({
     case "usage":
       return <UsageSection />;
     case "performance":
-      return <PerformanceSection />;
+      return PERFORMANCE_TAB_ENABLED ? <PerformanceSection /> : null;
     case "shortcuts":
       return <ShortcutsSection />;
     case "voice":

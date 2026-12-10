@@ -1,5 +1,6 @@
 import type { BotAvatar, ThreadRuntime } from "@scuttle/contracts";
 import { Skeleton } from "skullet/react";
+import { SETTINGS_GROUPS } from "@/components/settings/sections.ts";
 import { BotIdenticon } from "@/components/ui/BotIdenticon.tsx";
 import { repeatSamples } from "@/lib/skeletonLayout.ts";
 import { cn } from "@/lib/utils.ts";
@@ -182,27 +183,10 @@ export function SidebarThreadListSkeleton({ count = 4 }: { readonly count?: numb
   );
 }
 
-const SETTINGS_NAV_SAMPLE = [
-  {
-    label: "Workspace",
-    items: [
-      "General",
-      "Connect & Account",
-      "Environments",
-      "Devices",
-      "Appearance",
-      "Usage",
-      "Performance",
-      "Shortcuts",
-      "Voice",
-    ],
-  },
-  {
-    label: "Agents",
-    items: ["Providers", "MCP servers", "Model stack", "Schedules", "Skills", "Projects", "Git"],
-  },
-  { label: "System", items: ["Updates", "Backend"] },
-] as const;
+const SETTINGS_NAV_SAMPLE = SETTINGS_GROUPS.map((group) => ({
+  label: group.label,
+  items: group.sections.map((section) => section.label),
+}));
 
 export function SettingsSidebarSkeleton() {
   return (
