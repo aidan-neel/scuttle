@@ -70,7 +70,20 @@ const advertisedEfforts = (thinkingOption: Record<string, unknown> | undefined) 
     const effort = isObject(option) ? toEffort(option.value ?? option.id) : undefined;
     if (effort) efforts.add(effort);
   }
-  return Array.from(efforts);
+  return ALL_EFFORT_LEVELS.filter((level) => efforts.has(level));
+};
+
+const FALLBACK_DEFAULT_EFFORTS: ReadonlyArray<EffortLevel> = ["high", "medium"];
+
+export const acpModelEfforts = (sessionResult: unknown) => {
+  const thinkingOption = findThinkingOption(sessionResult);
+  const efforts = advertisedEfforts(thinkingOption);
+  const current = thinkingOption ? toEffort(thinkingOption.currentValue) : undefined;
+  const defaultEffort =
+    current && efforts.includes(current)
+      ? current
+      : (FALLBACK_DEFAULT_EFFORTS.find((level) => efforts.includes(level)) ?? efforts[0]);
+  return { efforts, defaultEffort };
 };
 
 export const extractAcpModels = (
@@ -79,10 +92,7 @@ export const extractAcpModels = (
 ): ReadonlyArray<ProviderModel> => {
   if (!isObject(sessionResult)) return fallback;
 
-  const thinkingOption = findThinkingOption(sessionResult);
-  const efforts = advertisedEfforts(thinkingOption);
-  const defaultEffort = thinkingOption ? toEffort(thinkingOption.currentValue) : undefined;
-
+  const { efforts, defaultEffort } = acpModelEfforts(sessionResult);
   const modelOption = findModelOption(sessionResult);
   const legacyModels = isObject(sessionResult.models) ? sessionResult.models : undefined;
   const models =

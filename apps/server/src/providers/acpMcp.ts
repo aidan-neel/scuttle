@@ -190,6 +190,12 @@ const deleteProbeSession = async (
   await rpc.request("session/delete", { sessionId }, 7_000).catch(() => null);
 };
 
+type AcpModelRefiner = (
+  rpc: StdioJsonRpcProcess,
+  sessionId: string,
+  models: ReadonlyArray<ProviderModel>,
+) => Promise<ReadonlyArray<ProviderModel>>;
+
 export const runAcpSessionProbe = async (
   rpc: StdioJsonRpcProcess,
   agentId: string,
@@ -201,6 +207,7 @@ export const runAcpSessionProbe = async (
   ) => ReadonlyArray<ProviderModel>,
   cwd: string,
   config?: Pick<ProviderConfig, "kind" | "authMethod">,
+  refineModels?: AcpModelRefiner,
 ) => {
   let models: ReadonlyArray<ProviderModel> = spec.fallbackModels;
   let status: ProviderSnapshot["status"] = "ready";
@@ -230,6 +237,9 @@ export const runAcpSessionProbe = async (
         return null;
       });
     if (sessionRes !== null) models = extractModels(sessionRes, spec.fallbackModels);
+    const probeSessionId = isObject(sessionRes) ? asString(sessionRes.sessionId) : undefined;
+    if (refineModels && probeSessionId && models !== spec.fallbackModels)
+      models = await refineModels(rpc, probeSessionId, models);
     await deleteProbeSession(rpc, initResult, sessionRes);
   } catch (err) {
     if (!versionOk) {
