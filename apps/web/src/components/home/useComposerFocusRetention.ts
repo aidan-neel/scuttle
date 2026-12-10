@@ -1,12 +1,7 @@
 import { type RefObject, useEffect } from "react";
 import { returnFocusToComposer } from "@/components/thread/approvalFocus.ts";
 import { focusEditorElement } from "@/lib/editorReturnFocus.ts";
-import {
-  isCanvasWhitespace,
-  openingViewTakesFocus,
-  popupIsOpen,
-  typesIntoComposer,
-} from "@/lib/composerFocus.ts";
+import { openingViewTakesFocus, popupIsOpen, typesIntoComposer } from "@/lib/composerFocus.ts";
 
 // A touch screen would raise its keyboard over the page every time a conversation opened.
 const hasFinePointer = () => window.matchMedia("(pointer: fine)").matches;
@@ -21,12 +16,13 @@ const focusDraftNow = (composerId: string) => {
 };
 
 /**
- * Keeps the reader's place in the composer: focus lands there when the view opens, after a press on
- * the canvas's empty space, and when the reader starts typing with nothing else focused.
+ * Focuses the composer when the view opens and when the reader starts typing with nothing else
+ * focused. A press elsewhere is left alone, so a press outside the composer takes focus away.
  */
 export function useComposerFocusRetention(
   composerId: string,
-  canvasRef: RefObject<HTMLElement | null>,
+  // Kept so existing callers keep their call shape; the canvas no longer takes focus.
+  _canvasRef: RefObject<HTMLElement | null>,
 ) {
   useEffect(() => {
     if (!hasFinePointer()) return;
@@ -36,26 +32,15 @@ export function useComposerFocusRetention(
   }, [composerId]);
 
   useEffect(() => {
-    const canvas = canvasRef.current;
-
-    const onClick = (event: MouseEvent) => {
-      if (canvas === null || event.button !== 0 || event.defaultPrevented) return;
-      if (!(event.target instanceof Element) || !isCanvasWhitespace(event.target, canvas)) return;
-      if (window.getSelection()?.isCollapsed === false || popupIsOpen()) return;
-      returnFocusToComposer(composerId);
-    };
-
     const onKeyDown = (event: KeyboardEvent) => {
       if (!typesIntoComposer(event, document.activeElement, popupIsOpen())) return;
       focusDraftNow(composerId);
     };
 
-    canvas?.addEventListener("click", onClick);
     window.addEventListener("keydown", onKeyDown);
 
     return () => {
-      canvas?.removeEventListener("click", onClick);
       window.removeEventListener("keydown", onKeyDown);
     };
-  }, [composerId, canvasRef]);
+  }, [composerId]);
 }
