@@ -258,7 +258,11 @@ export function setupComposerHarness() {
     await act(async () => {
       chip.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, detail: 1 }));
     });
-    await settle();
+    const deadline = Date.now() + 2_000;
+    while (document.querySelector('[role="dialog"]') === null && Date.now() < deadline)
+      await settle();
+    if (document.querySelector('[role="dialog"]') === null)
+      throw new Error(`The ${name} preview did not open.`);
   };
 
   const removeChipFromPreview = async (container: HTMLElement, name: string) => {

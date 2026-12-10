@@ -302,8 +302,12 @@ const midRunChanges: Scenario = {
     await Bun.sleep(500);
     const disabled = await page.eval(`(() => {
       const bar = document.querySelector(${js(COMPOSER)})?.closest("form, section, div.max-w-composer")?.parentElement ?? document;
-      return ["Fake Fast", "Local", "main"].map((label) => {
-        const btn = [...bar.querySelectorAll("button")].find((b) => b.textContent.trim().startsWith(label));
+      const pickers = [
+        ["Fake Fast", (b) => b.textContent.trim().startsWith("Fake Fast")],
+        ["Location: main, local checkout", (b) => b.getAttribute("aria-label")?.startsWith("Location: main, local checkout") === true],
+      ];
+      return pickers.map(([label, matches]) => {
+        const btn = [...bar.querySelectorAll("button")].find(matches);
         return { label, found: !!btn, disabled: !!btn && (btn.disabled || btn.getAttribute("aria-disabled") === "true" || btn.hasAttribute("data-disabled")) };
       });
     })()`);

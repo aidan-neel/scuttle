@@ -37,8 +37,20 @@ const crowdedReloadWarnings = async (ctx: ScenarioContext) => {
   return skeletonWarnings(ctx);
 };
 
+const settledRect = async (ctx: ScenarioContext, selector: string) => {
+  let last = JSON.stringify(await ctx.page.rect(selector));
+  for (let i = 0; i < 20; i += 1) {
+    await Bun.sleep(100);
+    const next = JSON.stringify(await ctx.page.rect(selector));
+    if (next === last) return;
+    last = next;
+  }
+};
+
 const hoverText = async (ctx: ScenarioContext, selector: string) => {
   const { page } = ctx;
+  // The issue sheet slides in, so a hover aimed at a link mid-slide lands beside it.
+  await settledRect(ctx, selector);
   await page.hover(selector);
   await page.waitFor(POPUP_OPEN, 3_000).catch(() => undefined);
   await Bun.sleep(300);

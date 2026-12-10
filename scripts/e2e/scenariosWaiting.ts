@@ -16,6 +16,10 @@ import {
   startCaptain,
 } from "./scenariosCrew.ts";
 
+/** Mirrors `LEAD_WORK_HOLD_MS` in apps/web/src/components/agents/crewRounds.ts. */
+const LEAD_WORK_HOLD_MS = 1_200;
+const HAND_OVER_SLACK_MS = 300;
+
 const readConversation = async (ctx: ScenarioContext) =>
   asRecord(
     await ctx.page.eval(`(() => {
@@ -69,7 +73,8 @@ const watchConversation = (ctx: ScenarioContext) =>
   ctx.page.eval(`(() => {
     const column = document.querySelector("article[data-turn-id]").closest('[class*="max-w-composer"]');
     const said = () => column.querySelector(':scope > p[role="status"]')?.textContent ?? "missing";
-    const seen = { samples: 0, missing: 0, doubled: 0, working: 0, overlap: 0, announced: [said()] };
+    const seen = { samples: 0, missing: 0, doubled: 0, working: 0, overlap: 0, overlapMs: 0, announced: [said()] };
+    let overlapFrom = null;
     const read = () => {
       const lines = document.querySelectorAll(${js(LIVE_CREW_ROW)}).length;
       const clocks = [...column.querySelectorAll("[data-work-live], [data-crew-clock]")]
@@ -82,7 +87,11 @@ const watchConversation = (ctx: ScenarioContext) =>
       if (lines === 0) seen.missing += 1;
       if (lines > 1 || clocks > 1) seen.doubled += 1;
       if (working) seen.working += 1;
-      if (working && crewClock) seen.overlap += 1;
+      if (working && crewClock) {
+        seen.overlap += 1;
+        overlapFrom ??= performance.now();
+        seen.overlapMs = Math.round(performance.now() - overlapFrom);
+      }
       if (said() !== seen.announced.at(-1)) seen.announced.push(said());
     };
     new MutationObserver(read).observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true });
@@ -208,8 +217,8 @@ const oneLineAcrossTurns: Scenario = {
     await checkOneLine(ctx, "after the new message", rest);
     const seen = await watched(ctx);
     check(
-      `The crew row's clock and a "Working" label never show together`,
-      Number(seen.working) > 0 && seen.overlap === 0,
+      `The crew row hands its clock to the Lead's "Working" label within the ${LEAD_WORK_HOLD_MS}ms hold`,
+      Number(seen.working) > 0 && Number(seen.overlapMs) <= LEAD_WORK_HOLD_MS + HAND_OVER_SLACK_MS,
       seen,
     );
     await ctx.shot("returned");

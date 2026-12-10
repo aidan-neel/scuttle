@@ -1,4 +1,5 @@
 import { createAgent, createThread, waitForIdle } from "./fixtures.ts";
+import { issueSheetSettled } from "./issueSheetKit.ts";
 import { asRecord, getString } from "./json.ts";
 import {
   FIXTURE_PR_URL,
@@ -46,6 +47,7 @@ const drawerLinks: Scenario = {
     await stubPrRead(page);
     await page.goto(ctx.url("/issues?issue=QA-20"));
     await page.waitForSelector('[aria-label="Close issue"]', 10_000);
+    await page.waitFor(issueSheetSettled, 3_000);
     const issueLink = `${DRAWER} a[href="/issues?issue=QA-21"]`;
     await page
       .waitFor(`document.querySelectorAll(${js(issueLink)}).length >= 3`, 8_000)

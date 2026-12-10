@@ -115,12 +115,12 @@ describe("useThreadRowMenu", () => {
     expect(host.textContent).toBe("none");
   });
 
-  test("clears the row when the menu closes", async () => {
+  test("keeps the row mounted when the menu closes", async () => {
     const host = await mount();
     await act(async () => current().onOpenChange(true, details(row("t-4")).value));
 
     await act(async () => current().onOpenChange(false, details(null).value));
 
-    expect(host.textContent).toBe("none");
+    expect(host.textContent).toBe("t-4");
   });
 });

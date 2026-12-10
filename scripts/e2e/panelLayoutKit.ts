@@ -1,11 +1,11 @@
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
-import { createThread, threadStatus, turnsOf, waitForThread } from "./fixtures.ts";
+import { createThread, threadStatus, turnsOf, waitForIdle, waitForThread } from "./fixtures.ts";
+import { REPO_ROOT } from "./harness.ts";
 import { asRecord, type JsonRecord } from "./json.ts";
-import { COMPOSER, js, mcpDirective, type ScenarioContext } from "./scenarioKit.ts";
+import { COMPOSER, js, mcpDirective, openThread, type ScenarioContext } from "./scenarioKit.ts";
 
-export const TOGGLE =
-  'header [aria-label="Show side panel"], header [aria-label="Hide side panel"]';
+export const TOGGLE = 'header [aria-label="Show workspace"], header [aria-label="Hide workspace"]';
 export const STOP = '[aria-label="Stop running turn"]';
 export const PANEL = "[data-side-pane] aside:not([inert])";
 export const CLOSE = `${PANEL} [aria-label="Close panel"]`;
@@ -13,7 +13,40 @@ export const QUESTION = '[aria-label="Question from the agent"]';
 export const CARD = "[data-approval-id]";
 export const COMMIT = 'textarea[aria-label="Commit message"]';
 export const door = (name: string) =>
-  `header [aria-label="Side panels"] button[aria-label^=${js(name)}]`;
+  `[data-side-pane] nav[aria-label="Workspace"] button[aria-label^=${js(name)}]`;
+
+const PANELS_SOURCE = "apps/web/src/components/thread/ThreadPanels.tsx";
+
+const workspacePaneEnabled = () => {
+  const source = NodeFS.readFileSync(NodePath.join(REPO_ROOT, PANELS_SOURCE), "utf8");
+  const flag = /export const THREAD_RIGHT_SIDEBAR_ENABLED = (true|false);/.exec(source);
+  if (flag === null) {
+    throw new Error(
+      `${PANELS_SOURCE} no longer declares THREAD_RIGHT_SIDEBAR_ENABLED; update workspaceHidden in panelLayoutKit.ts.`,
+    );
+  }
+
+  return flag[1] === "true";
+};
+
+/**
+ * While the thread workspace pane is switched off (#283), checks that a thread shows no trace of
+ * it and returns true so the scenario stops there. The rest of the scenario needs the pane.
+ */
+export const workspaceHidden = async (ctx: ScenarioContext) => {
+  if (workspacePaneEnabled()) return false;
+
+  const id = await createThread(ctx.h, ctx.fx, "Workspace pane hidden");
+  await waitForIdle(ctx.h, id);
+  await openThread(ctx, id);
+  const traces = await ctx.page.count(`${TOGGLE}, [data-side-pane]`);
+  ctx.check("The hidden workspace pane leaves no toggle or pane", traces === 0, traces);
+  ctx.note(
+    `THREAD_RIGHT_SIDEBAR_ENABLED is false in ${PANELS_SOURCE}, so the pane checks are skipped`,
+  );
+
+  return true;
+};
 
 /** The panel's usable height once it does not own the whole thread area. */
 export const MIN_PANEL_PX = 280;

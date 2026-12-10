@@ -144,7 +144,12 @@ const SCROLL_CASES: ReadonlyArray<Case> = [
   },
   {
     name: "a scroll snap that shoves the visible lines is flagged",
-    act: `at(200, () => { scroller.scrollTop -= 120; });`,
+    act: `
+      at(200, () => {
+        scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: -120 }));
+        scroller.scrollTop -= 120;
+      });
+    `,
     cleanup: `
       document.querySelector("[data-tx-spacer]")?.remove();
       scroller.scrollTop = scroller.scrollHeight;

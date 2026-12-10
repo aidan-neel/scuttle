@@ -1,4 +1,5 @@
 import { createAgent } from "./fixtures.ts";
+import { issueSheetSettled } from "./issueSheetKit.ts";
 import { asRecord, getString } from "./json.ts";
 import { COMPOSER_HISTORY_KEY, js, type Scenario, succeeds } from "./scenarioKit.ts";
 
@@ -31,10 +32,6 @@ const waitTrue = (promise: Promise<unknown>) =>
 const sheetText = `document.querySelector(${js(SHEET)})?.textContent ?? ""`;
 const commentText = `document.querySelector(${js(COMMENT)})?.textContent ?? ""`;
 const activeInSheet = `document.querySelector(${js(SHEET)})?.contains(document.activeElement) === true`;
-const sheetSettled = `(() => {
-  const panel = document.querySelector(${js(`${SHEET} > div`)});
-  return panel !== null && getComputedStyle(panel).transform === "none";
-})()`;
 
 const issueSheet: Scenario = {
   id: 53,
@@ -228,7 +225,7 @@ const issueSheet: Scenario = {
     );
     check("A shared key opens the issue that was clicked", rightDup);
 
-    await page.waitFor(sheetSettled, 3_000);
+    await page.waitFor(issueSheetSettled, 3_000);
     const titleButton = await page.pick(`${SHEET} h2 button`);
     if (titleButton !== null) await page.click(titleButton);
     await page.waitForSelector(`${SHEET} textarea[aria-label="Title"]`, 3_000);
@@ -244,6 +241,7 @@ const issueSheet: Scenario = {
 
     await page.goto(ctx.url("/issues?issue=SH-3"));
     await page.waitFor(`(${sheetText}).includes("Owned by Harbor")`, 10_000);
+    await page.waitFor(issueSheetSettled, 3_000);
     const run = await page.pick(`${SHEET} button`, { text: "Run with Quill Sheet" });
     check("Run with agent targets the assignee", run !== null);
     if (run !== null) await page.click(run);

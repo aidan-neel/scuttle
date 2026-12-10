@@ -142,6 +142,8 @@ const draftDurability: Scenario = {
 
     await page.click(COMPOSER);
     await page.press("Enter");
+    await page.waitFor(`(document.querySelector(${js(COMPOSER)})?.innerText ?? "").trim() === ""`);
+    await page.waitFor(`document.querySelector("main")?.innerText.includes("draft B")`);
     await waitForIdle(h, second);
     const sent = await reload(ctx, `/threads/${second}`);
     check("A sent draft does not come back after reload", sent === "", sent);

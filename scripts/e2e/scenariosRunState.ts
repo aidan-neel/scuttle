@@ -112,6 +112,7 @@ const checkPermissionPill = async (
   await asked;
   await waitForIdle(h, threadId);
   await waitForPill(ctx, `${surface}: answered, it reads Scroll to end again`, "Scroll to end");
+  check(`${surface}: answered, the card closes`, await succeeds(page.waitForGone(CARD, 4_000)));
 };
 
 const permissionPill: Scenario = {
@@ -232,7 +233,9 @@ const stopSendSlot: Scenario = {
   name: "Stop and Send share one slot while a run has a draft",
   run: async (ctx) => {
     const { h, fx, page, check } = ctx;
-    const id = await createThread(h, fx, "Stop beside send [slow:60]");
+    // The next turn quotes this stopped reply, and the fake agent obeys the first [slow] it sees,
+    // so the steered turn below inherits the delay and must finish within waitForIdle.
+    const id = await createThread(h, fx, "Stop beside send [slow:15]");
     await waitForRunning(h, id);
     await openThread(ctx, id);
     await page.waitForSelector(STOP, 10_000);
@@ -278,7 +281,7 @@ const stopSendSlot: Scenario = {
 
     await page.click(COMPOSER);
     await page.press("End");
-    await page.type(" [slow:60]");
+    await page.type(" [slow:15]");
     await page.press("Enter");
     await waitForRunning(h, id);
     await page.waitForSelector(STOP, 5_000);

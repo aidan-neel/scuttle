@@ -2,6 +2,11 @@ import { innermostOf } from "./nesting.ts";
 
 /** A transcript's width-capped column, the direct child of the box that scrolls it. */
 export const READING_COLUMN = "[data-reading-column]";
+/**
+ * Sent to a transcript's scroll box when its column rewraps outside a commit the view watches, so
+ * the view settles its end at once instead of in that frame's resize callbacks.
+ */
+export const SETTLE_END = "scuttle:settle-end";
 const FRAMES = "[data-transcript-row]";
 const RESERVE = "[data-anchor-reserve]";
 const ROWS =
@@ -384,10 +389,14 @@ export function holdReader(content: HTMLElement) {
     frame = requestAnimationFrame(tick);
   };
 
-  /** Lands a rewrap in one commit: only the reader's place is kept, nothing eases. */
+  /**
+   * Lands a rewrap in one commit: only the reader's place is kept, nothing eases. The scroll view
+   * settles first, so the end it lands on is past any room the rewrap filled, not before it.
+   */
   const startAtOnce = () => {
     for (const transcript of transcripts) {
       const { box } = transcript;
+      box.dispatchEvent(new Event(SETTLE_END));
       if (transcript.atEnd) scrollTo(transcript, box.scrollHeight - box.clientHeight);
       else anchorReader(transcript);
     }

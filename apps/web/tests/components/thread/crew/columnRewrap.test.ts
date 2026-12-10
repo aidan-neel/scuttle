@@ -1,6 +1,7 @@
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { rewrapAtOnce } from "../../../../src/components/thread/crew/columnRewrap.ts";
+import { SETTLE_END } from "../../../../src/components/thread/crew/readerHold.ts";
 
 beforeAll(() => {
   GlobalRegistrator.register();
@@ -19,7 +20,7 @@ const scrolling = (scrollTop: number, contentPx: number) => {
   transcript.append(column);
   content.append(transcript);
   document.body.append(content);
-  const state = { scrollTop, contentPx };
+  const state = { scrollTop, contentPx, writes: [] as Array<number> };
   Object.defineProperties(transcript, {
     clientHeight: { get: () => 600 },
     scrollHeight: { get: () => state.contentPx },
@@ -27,6 +28,7 @@ const scrolling = (scrollTop: number, contentPx: number) => {
       get: () => state.scrollTop,
       set: (value: number) => {
         state.scrollTop = Math.min(value, state.contentPx - 600);
+        state.writes.push(state.scrollTop);
       },
     },
   });
@@ -60,6 +62,19 @@ describe("rewrapAtOnce", () => {
     });
 
     expect(state.scrollTop).toBe(1585);
+  });
+
+  test("lands a transcript at its end only after the view spends the end room the rewrap filled", () => {
+    const { content, transcript, state } = scrolling(1400, 2000);
+    transcript.addEventListener(SETTLE_END, () => {
+      state.contentPx -= 120;
+    });
+
+    rewrapAtOnce(content, () => {
+      state.contentPx = 2185;
+    });
+
+    expect(state.writes).toEqual([1465]);
   });
 
   test("keeps the paragraph the reader is on in place when the rewrap grows the rows above it", () => {

@@ -6,6 +6,7 @@ import {
   waitForRunning,
 } from "./fixtures.ts";
 import { asRecord, getNumber, getRecord, records } from "./json.ts";
+import { TOGGLE, workspaceHidden } from "./panelLayoutKit.ts";
 import {
   bodyIncludes,
   clickSidebarThread,
@@ -173,12 +174,12 @@ const headerAlignment: Scenario = {
   id: 4,
   name: "Right sidebar toggle position and header badge alignment",
   run: async (ctx) => {
+    if (await workspaceHidden(ctx)) return;
     const { h, fx, page, check } = ctx;
     const id = await createThread(h, fx, "Header alignment");
     await waitForIdle(h, id);
     await openThread(ctx, id);
-    const toggleSel =
-      'header [aria-label="Show side panel"], header [aria-label="Hide side panel"]';
+    const toggleSel = TOGGLE;
     await page.waitForSelector(toggleSel, 10_000);
     const layout = await page.eval(`(() => {
       const toggle = document.querySelector(${js(toggleSel)});

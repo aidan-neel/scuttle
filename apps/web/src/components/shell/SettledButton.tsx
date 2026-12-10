@@ -31,6 +31,8 @@ import { useThreadRowMenu } from "./useThreadRowMenu.ts";
 
 const SETTLED_ROW_HEIGHT_REM = 2;
 
+const RESTORED_ROW_FRAMES = 30;
+
 const elementsWith = (attribute: string, root: ParentNode | null | undefined) => [
   ...(root?.querySelectorAll<HTMLElement>(`[${attribute}]`) ?? []),
 ];
@@ -93,11 +95,21 @@ export function SettledSection({ projectId, newThreadRef }: SettledSectionProps)
     void settleThread(threadId, false);
     if (!hadFocus || neighbors.length > 0) return;
 
+    focusRestoredRow(threadId, RESTORED_ROW_FRAMES);
+  };
+
+  // The restored row can mount a few frames after the settled row leaves on a busy main thread.
+  const focusRestoredRow = (threadId: Thread["id"], framesLeft: number) => {
     requestAnimationFrame(() => {
       if (!focusIsLost()) return;
       const restored = elementsWith("data-thread-row", document).find(
         (element) => element.dataset.threadRow === threadId,
       );
+      if (restored === undefined && framesLeft > 1) {
+        focusRestoredRow(threadId, framesLeft - 1);
+        return;
+      }
+
       focusFirstAvailable([restored, newThreadRef.current]);
     });
   };

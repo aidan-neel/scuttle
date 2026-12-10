@@ -3,6 +3,7 @@ import { createThread, waitForIdle, waitForRunning } from "./fixtures.ts";
 import { asRecord } from "./json.ts";
 import {
   askQuestion,
+  door,
   pickDoor,
   queueMessages,
   resizeArea,
@@ -137,6 +138,11 @@ const noticeInStackedThread = async (ctx: ScenarioContext) => {
   const id = await askQuestion(ctx, "Voice problem in a stacked thread");
   await queueMessages(ctx, id, 3);
   await openThread(ctx, id);
+  if (!(await page.exists(door("Changes")))) {
+    ctx.note("Skipped the stacked panel check: the thread's right sidebar is hidden.");
+    await settle(ctx, id);
+    return;
+  }
   await resizeArea(ctx, 390, 961);
   await pickDoor(ctx, "Changes");
   await typeDraft(ctx, 12);

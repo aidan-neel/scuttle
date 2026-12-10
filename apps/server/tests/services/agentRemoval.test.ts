@@ -123,6 +123,9 @@ describe("agent removal", () => {
           db.prepare(
             "INSERT INTO model_tier_configs (scope_key, scope_kind, target_id, config_json, updated_at) VALUES (?, 'agent', ?, '{}', ?)",
           ).run(`agent:${doomed.id}`, doomed.id, now);
+          db.prepare(
+            "INSERT INTO model_stack_changes (scope_kind, target_id, lines_json, created_at) VALUES ('agent', ?, '[]', ?), ('agent', ?, '[]', ?)",
+          ).run(doomed.id, now, keeper.id, now);
 
           // The worker's checkpoint refs live in the shared repository, not in its worktree.
           yield* Effect.promise(() =>
@@ -153,6 +156,8 @@ describe("agent removal", () => {
           expect(countWhere(db, "scheduled_tasks", "id", "st-1")).toBe(0);
           expect(countWhere(db, "pr_watches", "id", "pw-1")).toBe(0);
           expect(countWhere(db, "model_tier_configs", "target_id", doomed.id)).toBe(0);
+          expect(countWhere(db, "model_stack_changes", "target_id", doomed.id)).toBe(0);
+          expect(countWhere(db, "model_stack_changes", "target_id", keeper.id)).toBe(1);
           expect(events.some((e) => e.kind === "schedule.deleted" && e.taskId === "st-1")).toBe(
             true,
           );
@@ -236,6 +241,8 @@ describe("agent removal", () => {
         VALUES ('d-ghost', 'ghost', 't1', 't2', 'medium', 'task', 'x', 'x', '${sel}', 'completed', '${now}'),
                ('d-thread', NULL, 't1', 't2', 'medium', 'task', 'x', 'x', '${sel}', 'completed', '${now}');
         INSERT INTO model_tier_configs (scope_key, scope_kind, target_id, config_json, updated_at) VALUES ('agent:ghost', 'agent', 'ghost', '{}', '${now}');
+        INSERT INTO model_stack_changes (scope_kind, target_id, lines_json, created_at)
+        VALUES ('agent', 'ghost', '[]', '${now}'), ('agent', 'live', '[]', '${now}'), ('project', 'p', '[]', '${now}');
       `);
 
       expect(purgeOrphanedAgentRows(db)).toBeGreaterThan(0);
@@ -253,6 +260,9 @@ describe("agent removal", () => {
       expect(
         ids("SELECT scope_key AS id FROM model_tier_configs WHERE scope_kind = 'agent'"),
       ).toEqual([]);
+      expect(
+        ids("SELECT target_id AS id FROM model_stack_changes ORDER BY scope_kind, target_id"),
+      ).toEqual(["live", "p"]);
       expect(ids("SELECT id FROM threads ORDER BY id")).toEqual(["t1", "t2"]);
     } finally {
       db.close();

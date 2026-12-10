@@ -94,6 +94,9 @@ const removeFromTabMenu = async ({ h, fx, page, check, url }: ScenarioContext) =
   const { agentId } = await createAgent(h, fx, name, { runtime: "local" });
   await page.goto(url(`/bots/${agentId}`));
   await bodyIncludes(page, name, 20_000);
+  // The sidebar names the bot before its page mounts; the page's composer takes focus on mount.
+  const composer = js(`composer-agent-${agentId}`);
+  await page.waitFor(`document.activeElement?.id === ${composer}`, 20_000);
   await openAndCloseNewBot(page);
   await removeAgentFromTabMenu(page, name);
   const { status } = await h.api("GET", `/api/agents/${agentId}`);

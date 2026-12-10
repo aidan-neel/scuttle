@@ -1,6 +1,5 @@
 import type { Thread, ThreadTurn } from "@scuttle/contracts";
-import type { ApprovalId } from "@scuttle/shared/ids";
-import { type ReactNode, useLayoutEffect, useReducer, useRef } from "react";
+import { type ReactNode, useLayoutEffect, useRef } from "react";
 import { flushSync } from "react-dom";
 import { FloatingSimulatorLayer } from "@/components/device/FloatingSimulatorLayer.tsx";
 import { SimulatorDockContext, useSimulatorDockState } from "@/components/device/simulatorDock.ts";
@@ -20,17 +19,14 @@ import { useWorkspaceSelector } from "@/lib/workspace.tsx";
 import { CrewRailLayout } from "./crew/CrewRailLayout.tsx";
 import { PanelToggle, WorkspaceRail } from "./PanelDoors.tsx";
 import { buildDoors, type DoorId } from "./panelDoors.ts";
-import { ThreadPanelContext } from "./panelContext.ts";
-import { findPendingInput } from "./pendingInput.ts";
+import { InputNeededStatus, useInputNeeded } from "./inputNeeded.tsx";
+import { ThreadPanelContext, UNCOVERED_PANEL } from "./panelContext.ts";
 import { ThreadSidePane, useThreadSidePane } from "./ThreadSidePane.tsx";
 import { usePanelLayout } from "./usePanelLayout.ts";
 
 const LIVE_PANEL = "aside:not([inert])";
 const COMPOSER = "[data-composer-input]";
 const QUESTION = "[data-question-panel]";
-
-const addOnce = (ids: ReadonlyArray<ApprovalId>, id: ApprovalId) =>
-  ids.includes(id) ? ids : [...ids, id];
 
 export const THREAD_RIGHT_SIDEBAR_ENABLED = false;
 
@@ -44,15 +40,23 @@ interface ThreadPanelsProps {
 }
 
 export function ThreadPanels(props: ThreadPanelsProps) {
-  if (!THREAD_RIGHT_SIDEBAR_ENABLED) {
-    return (
-      <CrewRailLayout thread={props.thread} headerMenu={props.headerMenu}>
-        {props.children}
-      </CrewRailLayout>
-    );
-  }
+  if (!THREAD_RIGHT_SIDEBAR_ENABLED) return <ThreadConversationPanels {...props} />;
 
   return <ThreadWorkspacePanels {...props} />;
+}
+
+function ThreadConversationPanels({ thread, turns, headerMenu, children }: ThreadPanelsProps) {
+  const input = useInputNeeded(turns ?? [], false);
+  const panel = { ...UNCOVERED_PANEL, inputNeeded: input.pending, announce: input.announce };
+
+  return (
+    <ThreadPanelContext value={panel}>
+      <CrewRailLayout thread={thread} headerMenu={headerMenu}>
+        {children}
+      </CrewRailLayout>
+      <InputNeededStatus announcing={input.announcing} />
+    </ThreadPanelContext>
+  );
 }
 
 export function ThreadWorkspacePanels({
@@ -122,12 +126,7 @@ export function ThreadWorkspacePanels({
   const openDoor = (door: DoorId) =>
     door === "design" ? sidePane.openDesign(null) : showSurface(door);
 
-  const [announced, announce] = useReducer(addOnce, []);
-  const { permissionId, questionId } = findPendingInput(turns ?? []);
-  const pendingIds = [permissionId, questionId].filter((id) => id !== null);
-  const unannounced = covered ? pendingIds.find((id) => !announced.includes(id)) : undefined;
-  if (unannounced !== undefined) announce(unannounced);
-  const lastAnnounced = announced.at(-1);
+  const input = useInputNeeded(turns ?? [], covered);
 
   const focusToggle = () => {
     toggleRef.current?.focus();
@@ -145,7 +144,7 @@ export function ThreadWorkspacePanels({
   const revealPermissionRef = useRef<(() => void) | null>(null);
   const revealInput = () => {
     flushSync(sidePane.close);
-    if (permissionId === null) {
+    if (input.permissionId === null) {
       threadRef.current?.querySelector<HTMLElement>(QUESTION)?.focus();
     } else {
       revealPermissionRef.current?.();
@@ -165,10 +164,10 @@ export function ThreadWorkspacePanels({
     layout,
     covered,
     title: doors.find((door) => door.pressed)?.label ?? "Workspace",
-    inputNeeded: pendingIds.length > 0,
+    inputNeeded: input.pending,
     onClose: closePane,
     onRevealInput: revealInput,
-    announce,
+    announce: input.announce,
     revealPermissionRef,
   };
 
@@ -212,11 +211,7 @@ export function ThreadWorkspacePanels({
               {simulatorDock.floating && <FloatingSimulatorLayer />}
             </section>
             <div ref={paneRef} data-side-pane="" className="contents">
-              <span role="status" className="sr-only">
-                {lastAnnounced !== undefined && pendingIds.includes(lastAnnounced) && (
-                  <span key={lastAnnounced}>Input needed</span>
-                )}
-              </span>
+              <InputNeededStatus announcing={input.announcing} />
               <ThreadSidePane
                 sidePane={sidePane}
                 threadId={thread.id}

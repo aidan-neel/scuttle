@@ -167,6 +167,8 @@ const filterFromBotMenu = async ({ page, check, url }: ScenarioContext, agentId:
   await page.goto(url(`/bots/${agentId}`));
   const options = 'header button[aria-label="Keys Bot options"]';
   await page.waitForSelector(options, 20_000);
+  // The bot view focuses its composer once it loads, which would take focus back from the menu.
+  await focusSettlesOn(page, `document.activeElement?.closest("[data-composer-input]") != null`);
   await page.focus(options);
   await page.press("Enter");
   await chooseMenuItem(page, "Filter threads");

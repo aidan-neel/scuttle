@@ -315,9 +315,11 @@ export const findFast = (
   const gaps = frames.flatMap((f) =>
     f.scroll === null ? [] : [[f.t, f.scroll[1], false] as const],
   );
-  const gapContent = frames.flatMap((f) =>
-    f.scroll === null ? [] : [[f.t, f.scroll[1] - f.scroll[0], false] as const],
-  );
+  const gapContent = frames.flatMap((f) => {
+    if (f.scroll === null) return [];
+    const [top, gap] = f.scroll;
+    return [[f.t, gap > 0 ? gap - top : null, false] as const];
+  });
   const endGap = fastest("transcript bottom gap", gaps, gapContent, smoothScroll);
   if (endGap !== null) moves.push(endGap);
 
