@@ -177,6 +177,19 @@ export const openAcpSession = async (
   return { sessionId, sessionResult, turnPrompt };
 };
 
+// Agents that share the user's own session store would otherwise list one empty session per probe.
+const deleteProbeSession = async (
+  rpc: StdioJsonRpcProcess,
+  initResult: unknown,
+  sessionResult: unknown,
+) => {
+  const capabilities = isObject(initResult) ? initResult.agentCapabilities : undefined;
+  const sessionCapabilities = isObject(capabilities) ? capabilities.sessionCapabilities : undefined;
+  const sessionId = isObject(sessionResult) ? asString(sessionResult.sessionId) : undefined;
+  if (!sessionId || !isObject(sessionCapabilities) || !isObject(sessionCapabilities.delete)) return;
+  await rpc.request("session/delete", { sessionId }, 7_000).catch(() => null);
+};
+
 export const runAcpSessionProbe = async (
   rpc: StdioJsonRpcProcess,
   agentId: string,
@@ -193,7 +206,7 @@ export const runAcpSessionProbe = async (
   let status: ProviderSnapshot["status"] = "ready";
   let message: string | undefined;
   try {
-    await rpc.request("initialize", acpInitParams(agentId), 7_000);
+    const initResult = await rpc.request("initialize", acpInitParams(agentId), 7_000);
     // Google sign-in can open a browser from `authenticate`, which a background probe must not do.
     const probeMethod = config ? antigravityAcpAuthMethod(config) : undefined;
     if (config && probeMethod && probeMethod !== "oauth-personal") {
@@ -217,6 +230,7 @@ export const runAcpSessionProbe = async (
         return null;
       });
     if (sessionRes !== null) models = extractModels(sessionRes, spec.fallbackModels);
+    await deleteProbeSession(rpc, initResult, sessionRes);
   } catch (err) {
     if (!versionOk) {
       status = "unavailable";
