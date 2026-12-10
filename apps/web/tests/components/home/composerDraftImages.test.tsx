@@ -174,7 +174,7 @@ describe("composer draft images", () => {
     await unmount();
 
     expect(submitted).toEqual([
-      { prompt: "Ship it", attachments: [SHOT], promptChips: imageChipAt(6) },
+      { prompt: "Ship it", attachments: [SHOT], promptChips: imageChipAt(7) },
     ]);
     expect(deleted).toEqual([]);
   });
