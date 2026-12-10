@@ -16,10 +16,6 @@ import {
   startCaptain,
 } from "./scenariosCrew.ts";
 
-/** Mirrors `LEAD_WORK_HOLD_MS` in apps/web/src/components/agents/crewRounds.ts. */
-const LEAD_WORK_HOLD_MS = 1_200;
-const HAND_OVER_SLACK_MS = 300;
-
 const readConversation = async (ctx: ScenarioContext) =>
   asRecord(
     await ctx.page.eval(`(() => {
@@ -41,10 +37,10 @@ const readConversation = async (ctx: ScenarioContext) =>
 
 /** Up to three workers are named in the header; four or more are counted. */
 const headlineFor = (seeds: ReadonlyArray<CrewSeed>) => {
-  if (seeds.length > 3) return `Waiting on ${seeds.length} workers`;
+  if (seeds.length > 3) return `${seeds.length} workers working`;
   const keys = seeds.map((seed) => seed.key);
   const last = keys.pop();
-  return `Waiting on ${keys.length === 0 ? last : `${keys.join(", ")} & ${last}`}`;
+  return `${keys.length === 0 ? last : `${keys.join(", ")} & ${last}`} working`;
 };
 
 const lineCounts = (ctx: ScenarioContext, seeds: ReadonlyArray<CrewSeed>) =>
@@ -59,13 +55,13 @@ const checkOneLine = async (ctx: ScenarioContext, when: string, seeds: ReadonlyA
   const counted = await lineCounts(ctx, seeds);
   const view = await readConversation(ctx);
   ctx.check(`[${when}] The crew row reads "${headlineFor(seeds)}"`, counted, view.header);
-  ctx.check(`[${when}] The crew row carries the one clock`, view.clock === true, view);
+  ctx.check(`[${when}] The crew row carries no clock`, view.clock === false, view);
   ctx.check(
     `[${when}] There is one live crew row, at the end of the transcript below every message`,
     view.lineCount === 1 && view.docked === true,
     view,
   );
-  ctx.check(`[${when}] No earlier message says "Waiting on"`, view.waitingOnCount === 1, view);
+  ctx.check(`[${when}] Nothing on screen says "Waiting on"`, view.waitingOnCount === 0, view);
 };
 
 /** Samples the conversation after every DOM change, so a one-frame flicker cannot slip through. */
@@ -73,25 +69,17 @@ const watchConversation = (ctx: ScenarioContext) =>
   ctx.page.eval(`(() => {
     const column = document.querySelector("article[data-turn-id]").closest('[class*="max-w-composer"]');
     const said = () => column.querySelector(':scope > p[role="status"]')?.textContent ?? "missing";
-    const seen = { samples: 0, missing: 0, doubled: 0, working: 0, overlap: 0, overlapMs: 0, announced: [said()] };
-    let overlapFrom = null;
+    const seen = { samples: 0, missing: 0, doubled: 0, working: 0, announced: [said()] };
     const read = () => {
       const lines = document.querySelectorAll(${js(LIVE_CREW_ROW)}).length;
       const clocks = [...column.querySelectorAll("[data-work-live], [data-crew-clock]")]
         .filter((clock) => !clock.closest("[data-leaving]")).length;
-      const crewClock = [...column.querySelectorAll(${js(`${LIVE_CREW_ROW} [data-crew-clock]`)})]
-        .some((clock) => !clock.closest("[data-leaving]"));
       const working = [...column.querySelectorAll("article[data-turn-id] button")]
         .some((button) => button.textContent.startsWith("Working"));
       seen.samples += 1;
       if (lines === 0) seen.missing += 1;
       if (lines > 1 || clocks > 1) seen.doubled += 1;
       if (working) seen.working += 1;
-      if (working && crewClock) {
-        seen.overlap += 1;
-        overlapFrom ??= performance.now();
-        seen.overlapMs = Math.round(performance.now() - overlapFrom);
-      }
       if (said() !== seen.announced.at(-1)) seen.announced.push(said());
     };
     new MutationObserver(read).observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true });
@@ -112,8 +100,13 @@ const answerWorker = async (ctx: ScenarioContext, captainThreadId: string, asker
   await waitForThread(h, captainThreadId, (detail) =>
     turnsOf(detail).some((turn) => turn.origin === "bounce" && turn.status === "running"),
   );
-  const asking = await succeeds(page.waitForSelector(`${LIVE_CREW_ROW} [data-crew-clock]`, 4_000));
-  check("The crew row keeps its clock while the Lead answers a worker", asking);
+  const asking = await succeeds(
+    page.waitFor(
+      `document.querySelector(${js(CREW_HEADER)})?.textContent.endsWith("working")`,
+      4_000,
+    ),
+  );
+  check("The crew row keeps naming its workers while the Lead answers one", asking);
   await Bun.sleep(1_500);
   check(
     "The hidden turn adds no message to the conversation",
@@ -124,14 +117,10 @@ const answerWorker = async (ctx: ScenarioContext, captainThreadId: string, asker
   await waitForThread(h, captainThreadId, (detail) =>
     turnsOf(detail).every((turn) => turn.status === "completed"),
   );
-  await page.waitFor(
-    `!document.querySelector(${js(CREW_HEADER)})?.textContent.includes("Answering")`,
-    10_000,
-  );
   await Bun.sleep(500);
   const seen = await watched(ctx);
   check(
-    "The crew row never flickers, and the clock never doubles, as the hidden turn starts and ends",
+    "The crew row never flickers or doubles as the hidden turn starts and ends",
     Number(seen.samples) > 0 && seen.missing === 0 && seen.doubled === 0,
     seen,
   );
@@ -202,7 +191,7 @@ const oneLineAcrossTurns: Scenario = {
         4_000,
       ),
     );
-    check("During the agent's own turn the crew row gives up the clock", handed);
+    check("During the agent's own turn the crew row still names its workers", handed);
     const during = await readConversation(ctx);
     check(`Nothing says "Waiting on" during the turn`, during.waitingOnCount === 0, during);
     await ctx.shot("own-turn");
@@ -217,8 +206,8 @@ const oneLineAcrossTurns: Scenario = {
     await checkOneLine(ctx, "after the new message", rest);
     const seen = await watched(ctx);
     check(
-      `The crew row hands its clock to the Lead's "Working" label within the ${LEAD_WORK_HOLD_MS}ms hold`,
-      Number(seen.working) > 0 && Number(seen.overlapMs) <= LEAD_WORK_HOLD_MS + HAND_OVER_SLACK_MS,
+      "The crew row never goes missing or doubles through the agent's own turn",
+      seen.missing === 0 && seen.doubled === 0,
       seen,
     );
     await ctx.shot("returned");

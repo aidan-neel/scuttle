@@ -188,7 +188,7 @@ const tailFollowsStream: Scenario = {
 const SAMPLE_INLINE = `(() => {
   const state = { frames: 0, tracks: {}, running: true };
   const targets = {
-    timer: () => document.querySelector('[data-crew-row="live"] [data-crew-clock]'),
+    header: () => document.querySelector('[data-crew-row="live"] > div > button'),
   };
   const read = (now) => {
     state.frames += 1;
@@ -236,7 +236,7 @@ const checkInlineMotion = async (ctx: ScenarioContext, label: string) => {
   });
   ctx.note(`INLINE ${label} ${JSON.stringify(result)}`);
   ctx.check(
-    `${label}: the crew row's clock slides at most ${MAX_STEP_PX}px per ${FRAME_MS}ms, never most of the way in one frame`,
+    `${label}: the crew row's header edge slides at most ${MAX_STEP_PX}px per ${FRAME_MS}ms, never most of the way in one frame`,
     jumps.length === 0,
     jumps,
   );
@@ -343,7 +343,7 @@ const focusSurvivesSummary: Scenario = {
     const header = String(await page.text(`${ROW} > div > [data-crew-header]`));
     check(
       "The open crew row counts both workers and the asking worker's phrase turns amber",
-      header.startsWith("Waiting on 2 workers") &&
+      header.startsWith("2 workers working") &&
         (await page.exists(`${ROW} [data-crew-worker=${js(asker.childThreadId)}] .text-attention`)),
       header,
     );
