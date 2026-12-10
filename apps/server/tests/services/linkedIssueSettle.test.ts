@@ -117,12 +117,20 @@ describe("an issue shared by several workers", () => {
     expect(crew.issueState(issueId)).toBe("in_review");
   });
 
-  it("stays in progress when no worker completed", async () => {
+  it("needs you when no worker completed and one failed", async () => {
     const [first] = await start("A", "B");
     await crew.run(crew.agents.cancelDelegationById(first!.id));
     crew.fail("B");
     await until(() => crew.active() === 0);
+    expect(crew.issueState(issueId)).toBe("needs_you");
+  });
+
+  it("returns to todo when every worker was canceled", async () => {
+    const [first, second] = await start("A", "B");
+    await crew.run(crew.agents.cancelDelegationById(first!.id));
     expect(crew.issueState(issueId)).toBe("in_progress");
+    await crew.run(crew.agents.cancelDelegationById(second!.id));
+    expect(crew.issueState(issueId)).toBe("todo");
   });
 
   it("does not count a worker that completed before the failed one began", async () => {
@@ -136,7 +144,7 @@ describe("an issue shared by several workers", () => {
     await start("B");
     crew.fail("B");
     await until(() => crew.active() === 0);
-    expect(crew.issueState(issueId)).toBe("in_progress");
+    expect(crew.issueState(issueId)).toBe("needs_you");
   });
 
   it("ignores active workers on other issues", async () => {
