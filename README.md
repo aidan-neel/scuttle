@@ -26,7 +26,7 @@ curl -fsSL https://api.usescuttle.com/install.sh | sh
 scuttle serve
 ```
 
-`scuttle serve` runs the server with the web app built in and prints its URL, `http://127.0.0.1:4310` by default. It keeps its database in `~/.scuttle` and stops on Ctrl-C. Pass `--port 0` for a free port, `--state-dir <dir>` for another state folder, or `--open` to open a browser. `--host` binds another address. Scuttle has no login, so anyone who reaches a non-loopback address can use it. To show the machine in Scuttle Connect, run `scuttle pair` once, then `scuttle agent start`. See [docs/connect.md](docs/connect.md).
+`scuttle serve` runs the server with the web app built in and prints its URL, `http://127.0.0.1:4310` by default. It keeps its database in `~/.scuttle` and stops on Ctrl-C. Pass `--port 0` for a free port, `--state-dir <dir>` for another state folder, or `--open` to open a browser. `--host` binds another address. Scuttle has no login, so anyone who reaches a non-loopback address can use it. To show the machine in Scuttle Connect, run `scuttle pair` once, then `scuttle agent start`. See [docs/connect.md](docs/connect.md). To message your Bots from T3 Code, Claude Code, Codex, or another MCP client, see [docs/mcp.md](docs/mcp.md).
 
 `bun run cli:build` compiles the binary for this machine into `apps/cli/dist/scuttle`, and `bun run --cwd apps/cli build --all` builds every release target.
 

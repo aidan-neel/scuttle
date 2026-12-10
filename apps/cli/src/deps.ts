@@ -20,6 +20,7 @@ export interface CliDeps {
   fetch: typeof fetch;
   env: Readonly<Record<string, string | undefined>>;
   homeDir: string;
+  stdin: AsyncIterable<string | Uint8Array>;
   stdout: (text: string) => void;
   stderr: (text: string) => void;
   sleep: (ms: number, signal: AbortSignal) => Promise<void>;
