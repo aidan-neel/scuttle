@@ -23,10 +23,10 @@ import {
 const EMBEDDED = `${COMPOSER} img`;
 const PNG = encodePng(320, 200, [90, 140, 200]).toString("base64");
 
-const loaded = (selector: string) =>
+export const loaded = (selector: string) =>
   `(() => { const imgs = [...document.querySelectorAll(${js(selector)})]; return imgs.length > 0 && imgs.every((img) => img.complete && img.naturalWidth > 0); })()`;
 
-const pasteImage = async (ctx: ScenarioContext) => {
+export const pasteImage = async (ctx: ScenarioContext) => {
   await ctx.page.click(COMPOSER);
   await ctx.page.eval(`(() => {
     const bytes = Uint8Array.from(atob(${js(PNG)}), (c) => c.charCodeAt(0));
@@ -39,7 +39,7 @@ const pasteImage = async (ctx: ScenarioContext) => {
   await ctx.page.waitFor(loaded(EMBEDDED), 10_000);
 };
 
-const composerEmpty = (ctx: ScenarioContext) =>
+export const composerEmpty = (ctx: ScenarioContext) =>
   ctx.page.waitFor(
     `(document.querySelector(${js(COMPOSER)})?.innerText ?? "").replace(/\\u200b/g, "").trim() === "" && document.querySelector(${js(EMBEDDED)}) === null`,
     10_000,
@@ -58,10 +58,13 @@ const probeMessage = async (ctx: ScenarioContext, turnId: string) => {
   return asRecord(
     await ctx.page.eval(`(() => {
       const message = document.querySelector(${js(message)});
+      const bubble = message?.querySelector("[data-user-bubble]");
+      const strip = [...(message?.querySelectorAll("img") ?? [])].filter((img) => !img.closest("[data-user-bubble]"));
       return {
-        bubble: message?.querySelector("[data-user-bubble]")?.textContent ?? null,
-        thumbnails: message?.querySelectorAll("img").length ?? 0,
-        loaded: [...(message?.querySelectorAll("img") ?? [])].filter((img) => img.complete && img.naturalWidth === 320).length,
+        bubble: bubble ? bubble.textContent.replace(/\\s+/g, " ").trim() : null,
+        chips: [...(bubble?.querySelectorAll("[data-chip-kind] [data-label]") ?? [])].map((label) => label.dataset.label),
+        thumbnails: strip.length,
+        loaded: strip.filter((img) => img.complete && img.naturalWidth === 320).length,
         literal: (message?.textContent ?? "").includes("[Image"),
         painted: [...(message?.querySelectorAll("img, [data-user-bubble]") ?? [])].every((el) => el.checkVisibility({ contentVisibilityAuto: true, visibilityProperty: true })),
       };
@@ -90,12 +93,13 @@ const checkSent = async (
   if (turn === undefined) return;
   const probe = await probeMessage(ctx, String(turn.id));
   ctx.check(
-    `${label}: one loaded thumbnail and no [Image: ...] text`,
+    `${label}: one loaded thumbnail, an Image #1 chip, and no [Image: ...] text`,
     probe.loaded === 1 &&
       probe.thumbnails === 1 &&
       probe.literal === false &&
       probe.painted === true &&
-      probe.bubble === text,
+      probe.bubble === (text ?? "") &&
+      Bun.deepEquals(probe.chips, ["Image #1"]),
     probe,
   );
 };
