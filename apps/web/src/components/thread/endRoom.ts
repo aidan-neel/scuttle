@@ -14,7 +14,8 @@ export const QUIET_END = "data-end-quiet";
 /**
  * Set on a live row at the end that grows in place, such as a crew row whose roster gains a
  * worker. The view follows that growth instead of spending end room on it, so a box that arrives
- * below the row a moment later spends the room and the view only ever moves one way.
+ * below the row a moment later spends the room and the view only ever moves one way. Room the row
+ * left by shrinking is spent first, so opening and closing it never piles room up.
  */
 export const FOLLOWED_ROW = "data-end-followed";
 
@@ -133,6 +134,8 @@ export const makeEndRoom = (
   /** Room a send's grown view stands on, kept until new content arrives to fill it. */
   let covering = false;
   let followedPx: number | null = null;
+  /** Room a followed row left by shrinking, which its own next growth spends before the view follows. */
+  let followedRoomPx = 0;
   let drainRun = 0;
   let draining = false;
   let quietSinceMs: number | null = null;
@@ -241,8 +244,13 @@ export const makeEndRoom = (
   const settleHold = (content: HTMLElement, scroller: HTMLElement, hold: EndHold) => {
     held = null;
     const topPx = scroller.scrollTop;
+    const followedNowPx = followedHeightPx(content);
+    const shrankPx = Math.max(0, (followedPx ?? followedNowPx) - followedNowPx);
+    followedPx = followedNowPx;
     setFloor(content, null);
     writeRoom(content, roomTo(content, hold.floorPx));
+    // That row grows back into the room it left instead of pushing the view further down.
+    followedRoomPx = Math.min(roomPx, followedRoomPx + shrankPx);
     flowPx = flowOf(content);
     scroller.scrollTop = topPx;
     if (settledQuiet(content)) drain(content);
@@ -303,12 +311,18 @@ export const makeEndRoom = (
     },
     fill: (content) => {
       if (held !== null) return;
+      followedRoomPx = Math.min(followedRoomPx, roomPx);
       const nextFollowedPx = followedHeightPx(content);
       const followedGrowthPx = Math.max(0, nextFollowedPx - (followedPx ?? nextFollowedPx));
       followedPx = nextFollowedPx;
+      const spendingPx = Math.min(followedRoomPx, followedGrowthPx);
+      followedRoomPx -= spendingPx;
       if (flowPx !== null && flowOf(content) > flowPx + ROUNDING_PX) covering = false;
       if (roomPx > 0 && flowPx !== null) {
-        writeRoom(content, Math.min(roomPx, roomTo(content, flowPx + followedGrowthPx + roomPx)));
+        writeRoom(
+          content,
+          Math.min(roomPx, roomTo(content, flowPx + followedGrowthPx + roomPx - spendingPx)),
+        );
       }
       flowPx = flowOf(content);
       if (settledQuiet(content)) drain(content);
@@ -325,6 +339,7 @@ export const makeEndRoom = (
       held = null;
       flowPx = null;
       followedPx = null;
+      followedRoomPx = 0;
       leavingQuietly = 0;
     },
   };
