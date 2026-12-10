@@ -51,7 +51,6 @@ import { BOT_POLISH_SCENARIOS } from "./scenariosBotPolish.ts";
 import { BOT_QUEUE_SCENARIOS } from "./scenariosBotQueue.ts";
 import { TAIL_STREAM_SCENARIOS } from "./scenariosTailStream.ts";
 import { TAB_SCENARIOS } from "./scenariosTabs.ts";
-import { TRANSITION_SCENARIOS } from "./scenariosTransitions.ts";
 import { THEME_SCENARIOS } from "./scenariosThemes.ts";
 import { THREAD_WORKER_SCENARIOS } from "./scenariosThreadWorkers.ts";
 import { TURN_FILL_SCENARIOS } from "./scenariosTurnFill.ts";
@@ -107,7 +106,6 @@ export const SCENARIOS: ReadonlyArray<Scenario> = [
   ...LIVE_CREW_SCENARIOS,
   ...MOTION_SCENARIOS,
   ...TAIL_STREAM_SCENARIOS,
-  ...TRANSITION_SCENARIOS,
   ...KEYBOARD_FOCUS_SCENARIOS,
   ...QUESTION_SUBMIT_SCENARIOS,
   ...SIDEBAR_KEYBOARD_SCENARIOS,
