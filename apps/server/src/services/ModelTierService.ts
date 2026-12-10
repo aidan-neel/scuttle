@@ -17,7 +17,8 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as Sqlite from "../persistence/Sqlite.ts";
 import * as EventBus from "./EventBus.ts";
-import { diffModelTierConfig, recordModelStackChange } from "./modelStackChanges.ts";
+import { recordModelStackEdit } from "./modelStackChanges.ts";
+import { diffModelTierConfig } from "./modelStackDiff.ts";
 import { pickQuotaAwareSeat, type SeatQuotaDecision } from "./usage/limits/quotaFallback.ts";
 
 interface TierTarget {
@@ -50,10 +51,9 @@ export const readModelStackEnabled = (db: Database): boolean =>
     .get(ENABLED_META_KEY)?.value === "1";
 
 export const writeModelStackEnabled = (db: Database, enabled: boolean): void => {
-  if (readModelStackEnabled(db) !== enabled)
-    recordModelStackChange(db, "global", null, [
-      `model stack: ${enabled ? "off -> on" : "on -> off"}`,
-    ]);
+  const before = readModelStackEnabled(db);
+  if (before !== enabled)
+    recordModelStackEdit(db, { kind: "enabled", before, after: enabled }, null);
   db.prepare(
     "INSERT INTO scuttle_meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
   ).run(ENABLED_META_KEY, enabled ? "1" : "0");
@@ -142,12 +142,13 @@ export const writeModelTierScope = (
   const cleaned = sanitizeConfig(config);
   const targetId =
     scope.kind === "project" ? scope.projectId : scope.kind === "agent" ? scope.agentId : null;
-  recordModelStackChange(
-    db,
-    scope.kind,
-    targetId,
-    diffModelTierConfig(readScopeConfig(db, scopeKey), cleaned),
-  );
+  const before = readScopeConfig(db, scopeKey);
+  if (diffModelTierConfig(before, cleaned).length > 0)
+    recordModelStackEdit(
+      db,
+      { kind: "tiers", scope: scope.kind, before, after: cleaned },
+      targetId,
+    );
   if (isConfigEmpty(cleaned)) {
     db.prepare("DELETE FROM model_tier_configs WHERE scope_key = ?").run(scopeKey);
   } else {
