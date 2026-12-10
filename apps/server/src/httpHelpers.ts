@@ -1,3 +1,4 @@
+import type { SendTurnResult } from "@scuttle/contracts";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
@@ -84,3 +85,9 @@ export const matchRoute = (pathname: string, pattern: RegExp): ReadonlyArray<str
   if (!match) return null;
   return match.slice(1).map((segment) => decodeURIComponent(segment));
 };
+
+/** A send's result, with a started or steered turn's fields also at the top for older clients. */
+export const sendTurnResultBody = (result: SendTurnResult) =>
+  result.kind === "queued"
+    ? { kind: "queued", disposition: "queued", queuedTurn: result.queuedTurn }
+    : { ...result.turn, kind: result.kind, disposition: result.kind, turn: result.turn };

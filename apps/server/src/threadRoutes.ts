@@ -16,6 +16,7 @@ import {
   notFound,
   readAndDecode,
   readOptionalAndDecode,
+  sendTurnResultBody,
 } from "./httpHelpers.ts";
 import * as ThreadService from "./services/ThreadService.ts";
 
@@ -60,19 +61,7 @@ export const handleThreadApiRequest = (
         Effect.flatMap((input) =>
           threadService.dispatchTurn(ThreadId.make(threadTurns[0]!), input),
         ),
-        Effect.map((outcome) =>
-          Response.json(
-            outcome.kind === "queued"
-              ? { kind: "queued", disposition: "queued", queuedTurn: outcome.queuedTurn }
-              : {
-                  ...outcome.turn,
-                  kind: outcome.kind,
-                  disposition: outcome.kind,
-                  turn: outcome.turn,
-                },
-            { status: 201 },
-          ),
-        ),
+        Effect.map((outcome) => Response.json(sendTurnResultBody(outcome), { status: 201 })),
         Effect.catch((err) => Effect.succeed(jsonError(err.message, 400))),
       );
     }
