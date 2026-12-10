@@ -52,7 +52,7 @@ import { findPendingQuestion } from "@/components/thread/questionModel.ts";
 import { BareKeyProjectContext } from "@/components/thread/entityScope.ts";
 import { useStickToBottom } from "@/components/thread/useStickToBottom.ts";
 import { useTurnJump } from "@/components/thread/useTurnJump.ts";
-import { useWaitingOn, WaitingAnnouncement } from "@/components/thread/WaitingLine.tsx";
+import { useWaitingOn, WaitingAnnouncement } from "@/components/thread/WaitingAnnouncement.tsx";
 import { useCrew } from "@/components/thread/crew/useCrew.ts";
 import { BotIdenticon } from "@/components/ui/BotIdenticon.tsx";
 import { useThreadLive } from "@/lib/liveStore.ts";
@@ -131,7 +131,6 @@ export function AgentConversation({ agent, detail, onViewAgent, jump }: AgentCon
     turns,
     rounds: crewRounds,
     crew,
-    waiting: waiting !== null,
     railOpen,
   });
   const leadIdentity = {
