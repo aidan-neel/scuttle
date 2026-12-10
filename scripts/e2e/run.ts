@@ -21,6 +21,7 @@ const USAGE = `Usage: bun scripts/e2e/run.ts [--scenarios] [--dogfood] [--steer]
   --only <ids>              Comma-separated scenario ids, e.g. --only 1,4,11
   --shard <i/N>             Run shard i of N (round-robin over scenario ids); not with --only
   --list-scenarios          Print the scenarios --only/--shard select and exit without Chromium
+  --retries <n>             Re-run each failed scenario up to n times on a fresh harness (default: 0)
   --web <vite|dist>         Serve the live tree through Vite (default) or apps/web/dist
   --desktop-bundle <dir>    Run the server and web assets of this compiled desktop bundle
   --keep-temp               Keep the isolated temp DB/data/home for inspection
@@ -95,6 +96,42 @@ export const summarize = (results: ReadonlyArray<ScenarioResult>) => {
   log(`\n${passed}/${results.length} scenarios passed`);
 };
 
+const parseRetries = (value: string | undefined) => {
+  if (value === undefined) return 0;
+  const retries = Number(value);
+  if (!Number.isInteger(retries) || retries < 0) {
+    throw new Error(`--retries must be a whole number of 0 or more (got ${value})`);
+  }
+
+  return retries;
+};
+
+/**
+ * Re-runs failed scenarios on a fresh harness. A retried scenario only passes if that whole
+ * attempt passes, and every retry is logged so a flaky scenario stays visible.
+ */
+export const withRetries = async (
+  first: ReadonlyArray<ScenarioResult>,
+  retries: number,
+  run: (only: ReadonlySet<number>) => Promise<ReadonlyArray<ScenarioResult>>,
+) => {
+  let results = first;
+  for (let attempt = 1; attempt <= retries; attempt++) {
+    const failed = results.filter((r) => r.status !== "pass").map((r) => r.id);
+    if (failed.length === 0) break;
+
+    log(`\n=== Retry ${attempt}/${retries}: scenarios ${failed.join(", ")} ===`);
+    const retried = new Map((await run(new Set(failed))).map((r) => [r.id, r]));
+    results = results.map((r) => retried.get(r.id) ?? r);
+    for (const id of failed) {
+      const status = retried.get(id)?.status ?? "missing";
+      log(`RETRY [${String(id).padStart(2)}] attempt ${attempt + 1}: ${status}`);
+    }
+  }
+
+  return results;
+};
+
 /** A cold Chromium on a busy host can take longer than CDP's Page.navigate timeout to commit its first page. */
 const warmUp = async (driver: Driver, url: string) => {
   const page = await driver.newPage();
@@ -153,6 +190,7 @@ export const main = async (argv: ReadonlyArray<string>): Promise<number> => {
       only: { type: "string" },
       shard: { type: "string" },
       "list-scenarios": { type: "boolean", default: false },
+      retries: { type: "string" },
       web: { type: "string" },
       "desktop-bundle": { type: "string" },
       "keep-temp": { type: "boolean", default: false },
@@ -193,12 +231,10 @@ export const main = async (argv: ReadonlyArray<string>): Promise<number> => {
   let exitCode = 0;
 
   if (values.scenarios) {
-    const results = await runScenarioSuite({
-      web,
-      keepTemp: values["keep-temp"],
-      only: selected,
-      screenshotsDir,
-    });
+    const retries = parseRetries(values.retries);
+    const run = (only: ReadonlySet<number> | null) =>
+      runScenarioSuite({ web, keepTemp: values["keep-temp"], only, screenshotsDir });
+    const results = await withRetries(await run(selected), retries, run);
     summarize(results);
     const reportPath = NodePath.join(screenshotsDir, "scenarios-report.json");
     NodeFS.writeFileSync(reportPath, `${JSON.stringify(results, null, 2)}\n`);

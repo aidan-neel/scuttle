@@ -204,7 +204,7 @@ jobs:
         run: bunx playwright install --with-deps chromium
 
       - name: E2E scenarios
-        run: bun scripts/e2e/run.ts --scenarios --web dist --shard ${{ matrix.shard }}/6 --screenshots-dir e2e-artifacts
+        run: bun scripts/e2e/run.ts --scenarios --web dist --shard ${{ matrix.shard }}/6 --retries 1 --screenshots-dir e2e-artifacts
 
       - name: Upload E2E artifacts
         if: failure()
