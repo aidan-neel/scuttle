@@ -12,6 +12,7 @@ import { getString } from "./json.ts";
 import { COMPOSER, type Scenario, typeInComposer } from "./scenarioKit.ts";
 
 const QUEUED = "Also check the footer [silent]";
+const STEERED = "Use the other file instead [silent]";
 const PAUSES = "⏸".repeat(6);
 const PARTIAL_LINK = `I'm going to steer [SCUT-4](scuttle-thread://missing${PAUSES}-thread) next.`;
 const TURN_TEXT = `[...document.querySelectorAll("article[data-turn-id]")].map((el) => el.innerText).join("\\n")`;
@@ -25,7 +26,7 @@ const turnRows = (detail: Parameters<typeof turnsOf>[0]) =>
 
 const botMidTurnQueue: Scenario = {
   id: 96,
-  name: "Bot turns: a mid-turn message queues, and a cut-off link never renders half-written",
+  name: "Bot turns: Alt+Enter mid-turn queues, and a cut-off link never renders half-written",
   run: async (ctx) => {
     const { h, fx, page, check } = ctx;
     const bot = await createAgent(h, fx, "Queue Lead");
@@ -37,11 +38,11 @@ const botMidTurnQueue: Scenario = {
     await page.press("Enter");
     await waitForRunning(h, thread);
     await typeInComposer(page, QUEUED);
-    await page.press("Enter");
+    await page.press("Enter", ["Alt"]);
     await page.waitFor(STEER_NOW, 10_000);
     const midTurn = turnRows(await getThreadDetail(h, thread));
     check(
-      "A message sent mid-turn waits in the queue instead of stopping the bot",
+      "A message queued mid-turn waits in the queue instead of stopping the bot",
       midTurn.length === 1 && midTurn[0]?.status === "running",
       midTurn,
     );
@@ -118,4 +119,34 @@ const botMidTurnQueue: Scenario = {
   },
 };
 
-export const BOT_QUEUE_SCENARIOS: ReadonlyArray<Scenario> = [botMidTurnQueue];
+const botMidTurnSteer: Scenario = {
+  id: 97,
+  name: "Bot turns: Enter mid-turn steers the running turn under the default setting",
+  run: async (ctx) => {
+    const { h, fx, page, check } = ctx;
+    const bot = await createAgent(h, fx, "Steer Lead");
+    const thread = bot.primaryThreadId;
+    await page.goto(ctx.url(`/bots/${bot.agentId}`));
+    await page.waitForSelector(COMPOSER, 30_000);
+
+    await typeInComposer(page, "Fix the tab widths [slow:20]");
+    await page.press("Enter");
+    await waitForRunning(h, thread);
+    await typeInComposer(page, STEERED);
+    await page.press("Enter");
+    await waitForThread(h, thread, (detail) => turnsOf(detail).length === 2, 15_000);
+    const settled = turnRows(await waitForIdle(h, thread, 30_000));
+    check(
+      "The running turn stops and the message runs as its own turn",
+      settled.length === 2 &&
+        settled[0]?.status === "interrupted" &&
+        settled[1]?.prompt === STEERED &&
+        settled[1]?.status === "completed",
+      settled,
+    );
+    check("Nothing waits in the queue", !(await page.eval(STEER_NOW)));
+    await ctx.shot("steered-mid-turn");
+  },
+};
+
+export const BOT_QUEUE_SCENARIOS: ReadonlyArray<Scenario> = [botMidTurnQueue, botMidTurnSteer];
