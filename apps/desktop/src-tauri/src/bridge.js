@@ -17,6 +17,8 @@
   };
   const DRAG_EXCLUDED =
     '.desktop-no-drag, button, a, input, select, textarea, [role="button"], [role="tab"]';
+  const NATIVE_MENU_TARGETS =
+    'input, textarea, [contenteditable]:not([contenteditable="false"]), a[href], img';
   const ERROR_WINDOW_MS = 60000;
   const MAX_ERRORS_PER_WINDOW = 20;
   const MAX_FIELD_CHARS = 8000;
@@ -151,11 +153,21 @@
     fireAndForget("set_zoom", { step });
   });
 
-  // WebView2's browser menu (Back, Reload, Inspect) has no place in a desktop app. Scuttle's own
-  // context menus still open, since this runs after them and never stops propagation.
+  // WebView2's browser menu (Back, Reload, Inspect) has no place on plain chrome, but text fields,
+  // selections, links, and images keep it for paste, copy, and save. Scuttle's own context menus
+  // still open, since this runs after them and never stops propagation.
+  const keepsNativeMenu = (target, selectedText) =>
+    selectedText.length > 0 || Boolean(target && target.closest(NATIVE_MENU_TARGETS));
+
   if (boot.platform === "win32") {
     window.addEventListener("contextmenu", (event) => {
-      if (!event.defaultPrevented) event.preventDefault();
+      if (event.defaultPrevented) return;
+
+      const target = event.target instanceof window.Element ? event.target : null;
+      const selection = window.getSelection ? window.getSelection() : null;
+      if (keepsNativeMenu(target, selection ? String(selection) : "")) return;
+
+      event.preventDefault();
     });
   }
 
