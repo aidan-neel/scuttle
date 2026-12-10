@@ -148,17 +148,17 @@ const crewCollapsed = async (ctx: ScenarioContext, crew: ReadonlyArray<CrewSeed>
   const { page, check } = ctx;
   await page.waitForSelector(`${CREW_ROW}[data-crew-row="live"]`, 20_000);
   await page.waitFor(
-    `document.querySelector(${js(CREW_HEADER)})?.innerText.includes(" for ")`,
+    `document.querySelector(${js(CREW_HEADER)})?.innerText.trim().endsWith("working")`,
     10_000,
   );
   await Bun.sleep(1200);
   const header = String(await page.text(CREW_HEADER));
   const names = crew.map((seed) => seed.key);
   check(
-    "Collapsed, the one crew row names every worker and shows one clock",
-    header.startsWith("Waiting on") &&
+    "Collapsed, the one crew row names every worker as working, with no Waiting on or clock",
+    !header.includes("Waiting on") &&
       names.every((name) => header.includes(name)) &&
-      / for \d+s$/.test(header),
+      header.trim().endsWith("working"),
     header,
   );
   const blue = asRecord(await page.eval(namesInInputBlue(`${CREW_ROW} [data-crew-name]`)), "names");
@@ -172,10 +172,10 @@ const crewCollapsed = async (ctx: ScenarioContext, crew: ReadonlyArray<CrewSeed>
     (await page.count(CREW_ROW)) === 1 &&
       !(await page.exists("[data-crew-handoff], [data-crew-workers], [data-bot-lead]")),
   );
-  await checkCentred(ctx, CREW_HEADER, "Waiting on");
+  await checkCentred(ctx, CREW_HEADER, "Crew working");
   await checkFaces(ctx, "Crew collapsed");
   await ctx.shot("crew-collapsed");
-  await zoomCentred(ctx, CREW_HEADER, "alignment-crop-waiting");
+  await zoomCentred(ctx, CREW_HEADER, "alignment-crop-working");
 };
 
 const crewExpanded = async (
@@ -189,7 +189,7 @@ const crewExpanded = async (
   await page.waitForSelector(`${CREW_ROW} [data-crew-worker]`, 5_000);
   await page.waitFor(`document.querySelector('${CREW_HEADER} [data-leaving]') === null`, 5_000);
   const header = String(await page.text(CREW_HEADER));
-  check("Open, the header counts the workers", header.startsWith("Waiting on 3 workers"), header);
+  check("Open, the header counts the workers", header.startsWith("3 workers working"), header);
   const rows = await page.eval(
     `[...document.querySelectorAll("[data-crew-worker]")].map((row) => [row.getBoundingClientRect().height, row.querySelector(".bot-identicon").getBoundingClientRect().height])`,
   );
@@ -232,7 +232,7 @@ const railOpen = async (ctx: ScenarioContext) => {
   const text = String(await page.text(CREW_HEADER));
   check(
     "With the Crew Rail open the stream row only counts, with no chevron",
-    text.startsWith("Waiting on 3 workers") &&
+    text.startsWith("3 workers working") &&
       !(await page.exists(`${CREW_ROW} button[aria-expanded]`)),
     text,
   );
@@ -245,7 +245,7 @@ const narrow = async (ctx: ScenarioContext) => {
   const { page } = ctx;
   await page.resize(760, 900);
   await Bun.sleep(700);
-  await checkCentred(ctx, CREW_HEADER, "Narrow Waiting on");
+  await checkCentred(ctx, CREW_HEADER, "Narrow crew working");
   await ctx.shot("crew-narrow");
   await page.resize(1440, 900);
   await Bun.sleep(500);
