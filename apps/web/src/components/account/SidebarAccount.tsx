@@ -24,7 +24,7 @@ import {
 import { accountDisplayName, AccountAvatar, accountSubtitle } from "./AccountAvatar.tsx";
 
 const TRIGGER_CLASS =
-  "-ml-1.5 flex h-9 min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-row px-1.5 text-left outline-none transition-colors duration-(--dur-hover) ease-hover hover:bg-(--wash) focus-visible:shadow-focus data-popup-open:bg-(--wash)";
+  "grid size-7 shrink-0 cursor-pointer place-items-center rounded-full outline-none transition-colors duration-(--dur-hover) ease-hover hover:bg-(--wash) focus-visible:shadow-focus data-popup-open:bg-(--wash)";
 
 function PlaceholderAvatar({ loading }: { readonly loading: boolean }) {
   if (loading) {
@@ -45,21 +45,18 @@ const identityFor = (load: CloudAccountLoad, user: CloudUser | null) => {
   if (user !== null) {
     return {
       avatar: <AccountAvatar user={user} size="sm" />,
-      title: accountDisplayName(user),
       label: `Account: ${accountDisplayName(user)}`,
     };
   }
   if (load.kind === "ready") {
     return {
       avatar: <PlaceholderAvatar loading={false} />,
-      title: "Guest",
       label: "Account: guest",
     };
   }
 
   return {
     avatar: <PlaceholderAvatar loading={load.kind === "loading"} />,
-    title: <span className="text-fg-muted">Account</span>,
     label: "Account",
   };
 };
@@ -115,11 +112,10 @@ export function SidebarAccount({ actions }: { readonly actions: ReactNode }) {
           {signOutError}
         </p>
       )}
-      <div className="flex h-9 items-center gap-2 pr-1 pl-2">
+      <div className="flex h-9 items-center gap-2 pr-1 pl-1.5">
         <Menu.Root>
           <Menu.Trigger tabIndex={0} aria-label={identity.label} className={TRIGGER_CLASS}>
             {identity.avatar}
-            <span className="min-w-0 flex-1 truncate text-label text-fg">{identity.title}</span>
           </Menu.Trigger>
           <MenuPopup label="Account" side="top" className="w-60">
             {user !== null && (
@@ -149,7 +145,7 @@ export function SidebarAccount({ actions }: { readonly actions: ReactNode }) {
             )}
           </MenuPopup>
         </Menu.Root>
-        {actions}
+        <div className="ml-auto flex items-center gap-2">{actions}</div>
       </div>
       <LazyMount when={signInOpen} onDismiss={() => setSignInOpen(false)}>
         <LazySignInDialog open={signInOpen} onOpenChange={setSignInOpen} />
