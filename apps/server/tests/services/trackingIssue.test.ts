@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
-import { ProviderId } from "@scuttle/shared/ids";
+import { AgentDelegationId, ProviderId } from "@scuttle/shared/ids";
 import { listIssues } from "../../src/services/agent/agentIssueStore.ts";
 import {
   TRACKING_DESCRIPTION_LIMIT,
@@ -41,6 +41,7 @@ describe("the tracking issue of a captain's worker", () => {
       assignedThreadId: result.childThreadId,
     });
     expect(crew.workers()[0]?.issueId).toBe(issue!.id);
+    expect(result.key).not.toBe(issue!.key);
     expect(result.issue).toEqual({
       key: issue!.key,
       state: "in_progress",
@@ -82,6 +83,7 @@ describe("the tracking issue of a captain's worker", () => {
       new Set([issues()[0]!.id]),
     );
     expect(result.delegations.every((d) => d.issue?.key === issues()[0]!.key)).toBe(true);
+    expect(new Set([issues()[0]!.key, ...result.delegations.map((d) => d.key)]).size).toBe(3);
   });
 
   it("gets the PR the worker reports and moves to in_review", async () => {
@@ -102,7 +104,7 @@ describe("the tracking issue of a captain's worker", () => {
 
   it("returns to todo when its worker is canceled", async () => {
     const result = await delegate("Stop me");
-    await crew.run(crew.agents.cancelDelegationById(result.delegationId));
+    await crew.run(crew.agents.cancelDelegationById(AgentDelegationId.make(result.delegationId)));
 
     expect(issues()[0]?.state).toBe("todo");
   });
