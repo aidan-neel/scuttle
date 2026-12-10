@@ -92,27 +92,25 @@ describe("composer focus retention", () => {
     expect(document.activeElement).toBe(input);
   });
 
-  test("a press on the canvas's empty space focuses the composer", async () => {
+  test("clicking out of the composer onto empty canvas space leaves it blurred", async () => {
     await renderComponent(() => <View composerId="composer-a" />, "Copy");
+    composer("composer-a")?.focus();
+    expect(document.activeElement).toBe(composer("composer-a"));
+
     blur();
     await clickOn(byTestId("gap"));
 
-    expect(document.activeElement).toBe(composer("composer-a"));
+    expect(document.activeElement).toBe(document.body);
   });
 
-  test("a press on text, a button, or after selecting text never takes focus", async () => {
+  test("a press on text or a control never takes focus", async () => {
     await renderComponent(() => <View composerId="composer-a" />, "Copy");
     blur();
     await clickOn(byTestId("prose"));
     await clickOn(byTestId("gap")?.querySelector("button") ?? null);
-    expect(document.activeElement).not.toBe(composer("composer-a"));
-
-    const prose = byTestId("prose")?.firstChild;
-    if (prose) window.getSelection()?.setBaseAndExtent(prose, 0, prose, 4);
     await clickOn(byTestId("gap"));
 
-    expect(document.activeElement).not.toBe(composer("composer-a"));
-    window.getSelection()?.removeAllRanges();
+    expect(document.activeElement).toBe(document.body);
   });
 
   test("typing a printable key or pasting with nothing focused moves into the composer", async () => {

@@ -34,7 +34,12 @@ pub fn get_desktop_info(shell: State<'_, Shell>) -> DesktopInfo {
 pub fn get_boot_state(shell: State<'_, Shell>) -> Value {
     let runtime = shell.runtime_state();
 
-    json!({ "serverUrl": shell.server_url(), "error": runtime.error, "switching": runtime.switching })
+    json!({
+        "serverUrl": shell.server_url(),
+        "error": runtime.error,
+        "switching": runtime.switching,
+        "flavor": shell.flavor.as_str(),
+    })
 }
 
 #[tauri::command]

@@ -5,9 +5,11 @@ import {
   createThread,
   gitWorktrees,
   threadOf,
+  threadStatus,
   turnsOf,
   waitForIdle,
   waitForRunning,
+  waitForThread,
 } from "./fixtures.ts";
 import { asRecord, getArray, getString, optString, records } from "./json.ts";
 import {
@@ -158,12 +160,29 @@ const hiddenWorkers: Scenario = {
       tabs,
     );
     await ctx.shot("worker-hidden");
-    const link =
-      (await page.pick(`a[href=${js(`/threads/${child}`)}]`)) ??
-      (await page.pick("button", { text: "Hidden worker", exact: true }));
-    check("Parent thread exposes a clickable worker entry", link !== null);
-    if (link === null) return;
-    await page.click(link);
+    await waitForIdle(h, child);
+    await waitForThread(
+      h,
+      parent,
+      (detail) => {
+        const turns = turnsOf(detail);
+        return (
+          threadStatus(detail) === "idle" &&
+          turns.length >= 2 &&
+          turns.every((turn) => turn.status !== "running")
+        );
+      },
+      30_000,
+    );
+    await page.waitForSelector('[data-crew-row="done"]', 10_000);
+    await Bun.sleep(400);
+    await page.click('[data-crew-row="done"] > div > button[aria-expanded]');
+    const workerLink = `[data-crew-row] [aria-label="Workers"] a[href=${js(`/threads/${child}`)}]`;
+    const linkShown = await succeeds(page.waitForSelector(workerLink, 5_000));
+    check("Parent thread exposes a clickable worker entry", linkShown);
+    if (!linkShown) return;
+    await Bun.sleep(600);
+    await page.click(workerLink);
     await page.waitFor(`location.pathname === ${js(`/threads/${child}`)}`, 10_000);
     await Bun.sleep(600);
     const afterTabs = await page.eval(

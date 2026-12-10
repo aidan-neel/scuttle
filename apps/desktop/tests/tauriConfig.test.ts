@@ -64,9 +64,27 @@ describe("tauri config", () => {
     }
   });
 
-  it("keeps the boot screen self-contained and under 8 KB", () => {
-    expect(new TextEncoder().encode(bootHtml).byteLength).toBeLessThan(8 * 1024);
+  it("keeps the boot screen self-contained and under 12 KB", () => {
+    expect(new TextEncoder().encode(bootHtml).byteLength).toBeLessThan(12 * 1024);
     expect(bootHtml).not.toMatch(/\b(?:src|href)=|url\(|@import/);
+  });
+
+  it("styles the blueprint boot screen for the compiled dev build only", () => {
+    expect(bootHtml).toContain(':root[data-flavor="dev"]');
+    expect(bootHtml).toContain("#2872ec");
+    expect(bootHtml).not.toContain(':root[data-flavor="dev-server"]');
+    expect(bootHtml).not.toContain("#ec8b28");
+    expect(bootHtml).toMatch(
+      /:root\[data-flavor="dev"\] \{[^}]*--sheen: rgb\(255 255 255 \/ 72%\);/,
+    );
+  });
+
+  it("keeps the dev blueprint error state readable over a dark scrim", () => {
+    expect(bootHtml).toContain(':root[data-flavor] main[data-mood="error"] .reticle');
+    expect(bootHtml).toContain(':root[data-flavor] main[data-mood="error"] .note');
+    expect(bootHtml).toContain("background: rgb(10 24 62 / 84%)");
+    expect(bootHtml).toContain("color: #e6efff");
+    expect(bootHtml).toContain("background: rgb(255 255 255 / 16%)");
   });
 
   it("drags the boot window only from its top strip, not from the whole screen", () => {

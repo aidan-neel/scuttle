@@ -340,10 +340,9 @@ export const ThreadTurnView = memo(function ThreadTurnView({
           {visualizations.map((viz) => (
             <ScuttleVizCard key={viz.id} spec={viz.spec} className="my-3" />
           ))}
-
-          <AnimatePresence initial={false}>{permissions.map(renderApproval)}</AnimatePresence>
         </div>
       </div>
+      <AnimatePresence initial={false}>{permissions.map(renderApproval)}</AnimatePresence>
       <LiveReveal
         shown={turn.status === "failed" && turn.error !== undefined && turn.error.length > 0}
       >

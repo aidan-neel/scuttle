@@ -7,7 +7,9 @@ use serde_json::json;
 use tauri::{App, AppHandle, Emitter, Manager, RunEvent, WebviewUrl, Window, WindowEvent};
 
 use crate::background::{self, Background, CloseSource};
-use crate::bridge::{self, BEFORE_QUIT_EVENT, DesktopInfo, Platform, RUNTIME_STATE_EVENT};
+use crate::bridge::{
+    self, BEFORE_QUIT_EVENT, BuildFlavor, DesktopInfo, Platform, RUNTIME_STATE_EVENT,
+};
 use crate::frame_tracker::FrameTracker;
 use crate::ipc_scope::{IpcGrants, origin_of};
 use crate::launcher::ShellLauncher;
@@ -38,6 +40,7 @@ pub enum Backend {
 pub struct Shell {
     pub platform: Platform,
     pub app_version: String,
+    pub flavor: BuildFlavor,
     pub log: DesktopLog,
     pub backend: Backend,
     pub updater: Arc<UpdateController>,
@@ -70,6 +73,7 @@ impl Shell {
         DesktopInfo {
             platform: self.platform,
             app_version: self.app_version.clone(),
+            flavor: self.flavor,
             server_url: self.server_url(),
         }
     }
@@ -188,6 +192,16 @@ fn is_dev_identifier(identifier: &str) -> bool {
     identifier.rsplit('.').next() == Some("dev")
 }
 
+fn build_flavor(is_dev: bool, identifier: &str) -> BuildFlavor {
+    if is_dev {
+        BuildFlavor::DevServer
+    } else if is_dev_identifier(identifier) {
+        BuildFlavor::Dev
+    } else {
+        BuildFlavor::Stable
+    }
+}
+
 /// `Scuttle Dev` installs (`dev.scuttle.app.dev`) keep their WSL state apart from stable's.
 fn wsl_data_folder(identifier: &str) -> &'static str {
     if is_dev_identifier(identifier) {
@@ -234,7 +248,8 @@ pub fn setup(app: &mut App) -> Result<(), Box<dyn std::error::Error>> {
         .flatten()
         .and_then(|url| origin_of(url.as_str()));
 
-    let is_dev_build = tauri::is_dev() || is_dev_identifier(&app.config().identifier);
+    let flavor = build_flavor(tauri::is_dev(), &app.config().identifier);
+    let is_dev_build = flavor != BuildFlavor::Stable;
     let track = read_track(&data_dir, &package_version);
     let initial_update = if is_dev_build {
         UpdateState::unsupported(
@@ -261,6 +276,7 @@ pub fn setup(app: &mut App) -> Result<(), Box<dyn std::error::Error>> {
     let shell = Shell {
         platform,
         app_version,
+        flavor,
         log,
         backend,
         updater: Arc::clone(&updater),
@@ -283,6 +299,7 @@ pub fn setup(app: &mut App) -> Result<(), Box<dyn std::error::Error>> {
             url: window_url,
             init_script,
             placement,
+            flavor,
         },
     )?;
     if let Err(error) = crate::tray::install(&handle) {
@@ -346,5 +363,22 @@ mod tests {
     fn keeps_scuttle_dev_wsl_state_apart_from_stable() {
         assert_eq!(wsl_data_folder("dev.scuttle.app.dev"), "scuttle-dev");
         assert_eq!(wsl_data_folder("dev.scuttle.app"), "scuttle");
+    }
+
+    #[test]
+    fn detects_build_flavor_from_dev_mode_and_identifier() {
+        assert_eq!(build_flavor(false, "dev.scuttle.app"), BuildFlavor::Stable);
+        assert_eq!(build_flavor(false, "dev.scuttle.app.dev"), BuildFlavor::Dev);
+        assert_eq!(
+            build_flavor(true, "dev.scuttle.app"),
+            BuildFlavor::DevServer
+        );
+        assert_eq!(
+            build_flavor(true, "dev.scuttle.app.dev"),
+            BuildFlavor::DevServer
+        );
+        assert_eq!(BuildFlavor::Stable.as_str(), "stable");
+        assert_eq!(BuildFlavor::Dev.as_str(), "dev");
+        assert_eq!(BuildFlavor::DevServer.as_str(), "dev-server");
     }
 }

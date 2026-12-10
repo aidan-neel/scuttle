@@ -20,6 +20,7 @@ import {
 import { CloudIcon } from "@/components/ui/CloudIcon.tsx";
 import type { UiIcon } from "@/components/ui/Icon.tsx";
 import { composerShortcutSearchTerms } from "@/lib/composerShortcutList.ts";
+import { PERFORMANCE_TAB_ENABLED } from "@/lib/featureFlags.ts";
 import { shortcutSearchTerms } from "@/lib/globalShortcutList.ts";
 
 export const SECTION_IDS = [
@@ -65,7 +66,7 @@ export interface SectionGroup {
   readonly sections: ReadonlyArray<SectionEntry>;
 }
 
-export const SETTINGS_GROUPS: ReadonlyArray<SectionGroup> = [
+const RAW_SETTINGS_GROUPS: ReadonlyArray<SectionGroup> = [
   {
     label: "Workspace",
     sections: [
@@ -139,15 +140,7 @@ export const SETTINGS_GROUPS: ReadonlyArray<SectionGroup> = [
         label: "Environments",
         description: "Remote machines linked to your Scuttle Connect account.",
         icon: MonitorIcon,
-        keywords: [
-          "environments",
-          "pair",
-          "pairing code",
-          "link machine",
-          "machine",
-          "remote",
-          "scuttle pair",
-        ],
+        keywords: ["pair", "pairing code", "link machine", "machine", "remote", "scuttle pair"],
       },
       {
         id: "devices",
@@ -464,12 +457,19 @@ export const SETTINGS_GROUPS: ReadonlyArray<SectionGroup> = [
   },
 ];
 
+export const SETTINGS_GROUPS: ReadonlyArray<SectionGroup> = RAW_SETTINGS_GROUPS.map((group) => ({
+  ...group,
+  sections: group.sections.filter(
+    (section) => PERFORMANCE_TAB_ENABLED || section.id !== "performance",
+  ),
+}));
+
 export const ALL_SECTIONS = SETTINGS_GROUPS.flatMap((group) => group.sections);
 
 export const DEFAULT_SECTION: SectionId = "general";
 
 export const parseSectionId = (value: unknown): SectionId | undefined =>
-  SECTION_IDS.find((id) => id === value);
+  ALL_SECTIONS.find((section) => section.id === value)?.id;
 
 const SECTION_ALIASES: Readonly<Record<string, SectionId>> = {
   models: "providers",

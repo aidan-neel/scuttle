@@ -6,10 +6,9 @@ import type {
   RuntimeMode,
   ThreadDetail,
   ThreadRuntime,
-  ThreadTurn,
 } from "@scuttle/contracts";
 import { useNavigate } from "@tanstack/react-router";
-import { AnimatePresence, motion } from "motion/react";
+import { motion } from "motion/react";
 import { useRef, useState } from "react";
 import { botAvatarFor } from "@scuttle/shared/botAvatar";
 import {
@@ -55,10 +54,9 @@ import { useTurnJump } from "@/components/thread/useTurnJump.ts";
 import { useWaitingOn, WaitingAnnouncement } from "@/components/thread/WaitingLine.tsx";
 import { useCrew } from "@/components/thread/crew/useCrew.ts";
 import { BotIdenticon } from "@/components/ui/BotIdenticon.tsx";
-import { HeightReveal } from "@/components/ui/HeightReveal.tsx";
 import { useThreadLive } from "@/lib/liveStore.ts";
 import { useServerOnline } from "@/lib/serverLink.ts";
-import { isDelegationActive, resolveAgentActivityStatus } from "@/lib/agentStatus.ts";
+import { resolveAgentActivityStatus } from "@/lib/agentStatus.ts";
 import { botMoodFor } from "@/lib/botMood.ts";
 import { useCrewRailOpen } from "@/lib/crewRail.ts";
 import { HeightStepContext, HoldEndContext } from "@/lib/useMeasuredHeight.ts";
@@ -66,30 +64,11 @@ import { useWheelScrollGuard } from "@/lib/useWheelScrollGuard.ts";
 import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
 import { AgentIntroActions, type IntroduceAction } from "./AgentIntroActions.tsx";
 import { BotLiveTail } from "./BotLiveTail.tsx";
-import { CrewRow } from "./CrewRow.tsx";
-import { groupCrewRounds, tailRoundKey } from "./crewRounds.ts";
+import { groupCrewRounds } from "./crewRounds.ts";
 import { LeadIdentityContext } from "./leadIdentity.ts";
+import { useCrewTail, usePlacedTurns } from "./useCrewTail.tsx";
 import { useTask } from "./useTask.ts";
 import { showsWelcomeHalo } from "./welcomeHalo.ts";
-
-type PlacedTurn = Pick<ThreadTurn, "id" | "startedAt">;
-
-/**
- * The turns as handoffs and crew rounds place against them. A reply that streams in keeps the
- * same list, so the rows after each turn keep their props and skip the render.
- */
-function usePlacedTurns<T extends PlacedTurn>(turns: ReadonlyArray<T>): ReadonlyArray<T> {
-  const [placed, setPlaced] = useState(turns);
-  const same =
-    placed.length === turns.length &&
-    placed.every((turn, index) => {
-      const next = turns[index];
-      return next !== undefined && turn.id === next.id && turn.startedAt === next.startedAt;
-    });
-  if (!same) setPlaced(turns);
-
-  return same ? placed : turns;
-}
 
 interface AgentConversationProps {
   readonly agent: Agent;
@@ -147,10 +126,13 @@ export function AgentConversation({ agent, detail, onViewAgent, jump }: AgentCon
   const isRunning = thread.status.kind === "running" || thread.status.kind === "needs-input";
   const crew = useCrew(thread.id, live?.roundStartedAt);
   const railOpen = useCrewRailOpen();
-  const needsYou = new Set(
-    crew.members.filter((member) => member.approval !== undefined).map((m) => m.delegationId),
-  );
-  const waitedTurnId = waiting === null ? undefined : [...crewRounds.keys()].at(-1);
+  const { liveTail, turnCrewRow } = useCrewTail({
+    turns,
+    rounds: crewRounds,
+    crew,
+    waiting: waiting !== null,
+    railOpen,
+  });
   const leadIdentity = {
     name: agent.name,
     face: <BotIdenticon avatar={botAvatarFor(agent)} seed={agent.id} size="sm" mood="waiting" />,
@@ -253,29 +235,6 @@ export function AgentConversation({ agent, detail, onViewAgent, jump }: AgentCon
     void stopWorkers(thread.id);
   };
 
-  const lastTurnId = turns.at(-1)?.id;
-  const tailTurnId = tailRoundKey(crewRounds, lastTurnId);
-  // The round the tail let go of this commit lands under its turn, right where the tail held it.
-  const [tail, setTail] = useState({ turnId: tailTurnId, handedOver: tailTurnId });
-  if (tail.turnId !== tailTurnId) {
-    const handedOver =
-      tail.turnId !== undefined && crewRounds.has(tail.turnId) ? tail.turnId : undefined;
-    setTail({ turnId: tailTurnId, handedOver });
-  }
-  const renderCrewRow = (turnId: string | undefined) => {
-    const round = turnId === undefined ? undefined : crewRounds.get(turnId);
-    if (round === undefined) return null;
-
-    return (
-      <CrewRow
-        delegations={round}
-        needsYou={needsYou}
-        railOpen={railOpen}
-        current={turnId === waitedTurnId}
-      />
-    );
-  };
-
   const introduce: IntroduceAction =
     detail.turns.length === 0 && !isRunning
       ? {
@@ -343,16 +302,7 @@ export function AgentConversation({ agent, detail, onViewAgent, jump }: AgentCon
                   renderAfterTurn={(turnId) => (
                     <>
                       <EnvironmentHandoffList handoffs={handoffs.afterTurn.get(turnId)} />
-                      <AnimatePresence initial={false}>
-                        {turnId !== tailTurnId && crewRounds.has(turnId) && (
-                          <HeightReveal
-                            key="crew-row"
-                            arrives={turnId === tail.handedOver ? "in-place" : "reveal"}
-                          >
-                            {renderCrewRow(turnId)}
-                          </HeightReveal>
-                        )}
-                      </AnimatePresence>
+                      {turnCrewRow(turnId)}
                     </>
                   )}
                   returnFocusId={composerId}
@@ -362,9 +312,7 @@ export function AgentConversation({ agent, detail, onViewAgent, jump }: AgentCon
               <ContextClearedDivider visible={isContextClearedTail(detail.turns, thread)} />
               <HoldEndContext value={scrollHold.holdEnd}>
                 <BotLiveTail
-                  crewRow={renderCrewRow(tailTurnId)}
-                  crewRowLive={crewRounds.get(tailTurnId ?? "")?.some(isDelegationActive) === true}
-                  handingOver={tail.handedOver !== undefined}
+                  {...liveTail}
                   crew={crew}
                   returnFocusId={composerId}
                   onOpenWorker={(childThreadId) =>

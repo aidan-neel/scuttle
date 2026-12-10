@@ -9,6 +9,7 @@ import type {
   ThreadRuntime,
 } from "@scuttle/contracts";
 import { createFileRoute, Navigate } from "@tanstack/react-router";
+import { motion } from "motion/react";
 import { useEffect, useRef, useState } from "react";
 import { Skeleton } from "skullet/react";
 import { findParentAgent } from "@/components/agents/crewModel.ts";
@@ -43,9 +44,11 @@ import {
 } from "@/components/thread/CrewBriefCard.tsx";
 import { RewindDialog, useRewindFlow } from "@/components/thread/RewindDialog.tsx";
 import { ScrollToEndButton } from "@/components/thread/ScrollToEndButton.tsx";
+import { BotLiveTail } from "@/components/agents/BotLiveTail.tsx";
+import { groupCrewRounds } from "@/components/agents/crewRounds.ts";
+import { useCrewTail, usePlacedTurns } from "@/components/agents/useCrewTail.tsx";
 import { ComposerDock } from "@/components/thread/ComposerDock.tsx";
-import { CrewDock } from "@/components/thread/crew/CrewDock.tsx";
-import { ThreadDelegationsBar } from "@/components/thread/ThreadDelegationsBar.tsx";
+import { useCrew } from "@/components/thread/crew/useCrew.ts";
 import { ThreadHeaderMenu } from "@/components/thread/ThreadHeaderMenu.tsx";
 import { ThreadPanels } from "@/components/thread/ThreadPanels.tsx";
 import { ThreadNotices } from "@/components/thread/ThreadNotices.tsx";
@@ -66,9 +69,13 @@ import {
   ConversationPageSkeleton,
   RoutePendingSkeleton,
 } from "@/components/ui/SkeletonSamples.tsx";
-import { HeightStepContext } from "@/lib/useMeasuredHeight.ts";
+import { useCrewRailOpen } from "@/lib/crewRail.ts";
+import { useThreadLive } from "@/lib/liveStore.ts";
+import { HeightStepContext, HoldEndContext } from "@/lib/useMeasuredHeight.ts";
 import { useWheelScrollGuard } from "@/lib/useWheelScrollGuard.ts";
 import { useThreadDetail, useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
+
+const EMPTY_DELEGATIONS: ReadonlyArray<AgentDelegation> = [];
 
 export const Route = createFileRoute("/threads/$threadId")({
   pendingMs: 0,
@@ -185,7 +192,8 @@ function ThreadView({
   const { thread } = detail;
   useComposerFocusRetention(threadComposerId(thread.id), scrollRef);
   const turns = visibleConversationTurns(detail.turns);
-  const handoffs = placeHandoffs(detail.environmentHandoffs, turns);
+  const placedTurns = usePlacedTurns(turns);
+  const handoffs = placeHandoffs(detail.environmentHandoffs, placedTurns);
   const { isAtBottom, scrollToBottom, unpin, anchoredTurnId, scrollHold, layoutStepped } =
     useStickToBottom(scrollRef, contentRef, turns, thread.id);
   const revealTurnId = useTurnJump({
@@ -204,6 +212,23 @@ function ThreadView({
     onError: setSubmitError,
   });
   const waiting = useWaitingOn(thread, detail.turns);
+  const live = useThreadLive(thread.id);
+  const delegations = useWorkspaceSelector(
+    (s) => s.threadDelegations[thread.id] ?? EMPTY_DELEGATIONS,
+  );
+  const crewRounds = groupCrewRounds(
+    placedTurns,
+    delegations.filter((d) => d.parentThreadId === thread.id),
+  );
+  const crew = useCrew(thread.id, live?.roundStartedAt);
+  const railOpen = useCrewRailOpen();
+  const { liveTail, turnCrewRow } = useCrewTail({
+    turns,
+    rounds: crewRounds,
+    crew,
+    waiting: waiting !== null,
+    railOpen,
+  });
   const rewind = useRewindFlow({ detail, composerRef });
   const agents = useWorkspaceSelector((s) => s.agents);
   const crewParent = crewDelegation ? findParentAgent(agents, crewDelegation) : undefined;
@@ -295,16 +320,21 @@ function ThreadView({
   return (
     <HeightStepContext value={layoutStepped}>
       <div className="relative flex min-h-0 flex-1 flex-col">
-        <div
+        <motion.div
           ref={scrollRef}
-          className="scroll-fade-y flex-1 overflow-y-auto px-4 pt-8 pb-10 [scrollbar-gutter:stable_both-edges]"
+          layoutScroll
+          data-transcript-scroller=""
+          className="scroll-fade-y flex flex-1 flex-col overflow-y-auto px-4 pt-8 pb-10 [scrollbar-gutter:stable_both-edges]"
         >
           <BareKeyProjectContext value={thread.projectId}>
-            <div ref={contentRef} data-reading-column="" className="mx-auto w-full max-w-composer">
+            <div
+              ref={contentRef}
+              data-reading-column=""
+              className="relative mx-auto flex w-full max-w-composer flex-col"
+            >
               {crewDelegation !== undefined && (
                 <CrewBriefCard thread={thread} delegation={crewDelegation} />
               )}
-              <ThreadDelegationsBar threadId={thread.id} hideRunningCount={waiting !== null} />
               <EnvironmentHandoffList handoffs={handoffs.leading} />
               <ThreadTurnList
                 turns={turns}
@@ -313,6 +343,7 @@ function ThreadView({
                 scrollRef={scrollRef}
                 scrollHold={scrollHold}
                 anchoredTurnId={anchoredTurnId}
+                anchorReserve="overflow"
                 revealTurnId={revealTurnId}
                 checkpoints={detail.checkpoints}
                 visualizations={detail.visualizations}
@@ -323,14 +354,30 @@ function ThreadView({
                 returnFocusId={threadComposerId(thread.id)}
                 onRespondApproval={respondApproval}
                 renderAfterTurn={(turnId) => (
-                  <EnvironmentHandoffList handoffs={handoffs.afterTurn.get(turnId)} />
+                  <>
+                    <EnvironmentHandoffList handoffs={handoffs.afterTurn.get(turnId)} />
+                    {turnCrewRow(turnId)}
+                  </>
                 )}
               />
               <ContextClearedDivider visible={isContextClearedTail(detail.turns, thread)} />
-              <WaitingAnnouncement waiting={waiting} />
+              <HoldEndContext value={scrollHold.holdEnd}>
+                <BotLiveTail
+                  {...liveTail}
+                  crew={crew}
+                  returnFocusId={threadComposerId(thread.id)}
+                  onOpenWorker={(childThreadId) =>
+                    void navigate({
+                      to: "/threads/$threadId",
+                      params: { threadId: childThreadId },
+                    })
+                  }
+                />
+              </HoldEndContext>
             </div>
           </BareKeyProjectContext>
-        </div>
+        </motion.div>
+        <WaitingAnnouncement waiting={waiting} />
         <ScrollToEndButton
           visible={!isAtBottom}
           onClick={scrollToBottom}
@@ -356,12 +403,6 @@ function ThreadView({
           })}
         />
         <VoiceNoticeStack>
-          <CrewDock
-            threadId={thread.id}
-            returnFocusId={threadComposerId(thread.id)}
-            waiting={waiting}
-            onStopWorkers={handleStopWorkers}
-          />
           <QueuedTurnsTray {...queue.tray} />
           <Composer
             ref={composerRef}
@@ -378,8 +419,9 @@ function ThreadView({
             modelSelection={thread.modelSelection}
             onModelSelectionChange={handleModelSelectionChange}
             running={isRunning}
+            stoppable={waiting !== null}
             onSubmit={handleSubmit}
-            onStop={handleStop}
+            onStop={isRunning ? handleStop : handleStopWorkers}
             interactionMode={thread.interactionMode}
             onInteractionModeChange={handleInteractionModeChange}
             runtimeMode={thread.runtimeMode}

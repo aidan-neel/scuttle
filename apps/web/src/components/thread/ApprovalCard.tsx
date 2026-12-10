@@ -30,7 +30,7 @@ interface ApprovalCardProps {
  * cancels the gap its container adds at once, and padding inside the clip opens it over time.
  */
 const REVEAL_GAP = {
-  turn: { outer: "-mt-4 mb-0", inner: "py-4" },
+  turn: { outer: "", inner: "py-4" },
   list: { outer: "-mt-8", inner: "pt-8" },
 } as const;
 

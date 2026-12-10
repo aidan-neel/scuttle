@@ -1,7 +1,14 @@
-import { Image as ImageIcon } from "@mynaui/icons-react";
+import {
+  Check as CheckIcon,
+  Copy as CopyIcon,
+  Download as DownloadIcon,
+  Image as ImageIcon,
+} from "@mynaui/icons-react";
 import type { AssistantAttachment } from "@scuttle/contracts";
 import { createContext, type ReactNode, useContext, useState } from "react";
+import { buttonClass } from "@/components/ui/Button.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
+import { copyImageToClipboard, saveImage } from "@/lib/imageActions.ts";
 import { useOpenerReturnFocus } from "@/lib/openerReturnFocus.ts";
 import { cn } from "@/lib/utils";
 import { ImageGalleryLightbox } from "./ImageGalleryLightbox.tsx";
@@ -95,7 +102,22 @@ function ImageFallback({ image }: { readonly image: GalleryImage }) {
   );
 }
 
+type CardAction =
+  | {
+      readonly src: string;
+      readonly action: "copy" | "save";
+      readonly kind: "done";
+      readonly message: string;
+    }
+  | {
+      readonly src: string;
+      readonly action: "copy" | "save";
+      readonly kind: "failed";
+      readonly message: string;
+    };
+
 // Markup stays phrasing content (button, span, img) because cards also render inside paragraphs.
+// The wrapper is a relative span so quick actions are siblings of the preview button, never nested inside it.
 function ImageCard({
   image,
   variant,
@@ -107,6 +129,8 @@ function ImageCard({
   const loaded = useImageSrc(image.source, gallery?.threadId ?? null);
   const src = loaded.kind === "ready" ? loaded.src : undefined;
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
+  const [loadedSrc, setLoadedSrc] = useState<string | null>(null);
+  const [action, setAction] = useState<CardAction | null>(null);
   const tile = variant === "tile";
 
   if (loaded.kind === "unavailable" || (src !== undefined && src === failedSrc)) {
@@ -119,47 +143,142 @@ function ImageCard({
     );
   }
 
+  const imageLoading = src !== undefined && loadedSrc !== src;
+  const shownAction = action?.src === src ? action : null;
+
+  const copy = async () => {
+    if (src === undefined) return;
+    try {
+      await copyImageToClipboard(src);
+      setAction({ src, action: "copy", kind: "done", message: "Copied" });
+    } catch (error) {
+      setAction({
+        src,
+        action: "copy",
+        kind: "failed",
+        message: error instanceof Error ? error.message : "The image could not be copied.",
+      });
+    }
+  };
+
+  const save = async () => {
+    if (src === undefined) return;
+    try {
+      const result = await saveImage(src, image.name);
+      setAction({
+        src,
+        action: "save",
+        kind: "done",
+        message: result.kind === "opened-externally" ? "Opened in browser" : "Saved",
+      });
+    } catch (error) {
+      setAction({
+        src,
+        action: "save",
+        kind: "failed",
+        message: error instanceof Error ? error.message : "The image could not be saved.",
+      });
+    }
+  };
+
   return (
-    <button
-      type="button"
-      tabIndex={0}
-      data-image-card={variant}
-      aria-label={`View ${image.name}`}
-      onClick={(event) => gallery?.openImage(image, event.currentTarget)}
+    <span
+      data-image-card-wrap={variant}
       className={cn(
-        "cursor-zoom-in overflow-hidden rounded-card border border-edge/70 bg-chrome/60 text-left align-top transition-[border-color] duration-(--dur-hover) hover:border-edge-strong focus-visible:shadow-focus focus-visible:outline-none",
-        tile ? "flex min-w-0 flex-col" : "block w-fit max-w-full",
+        "group/image relative align-top",
+        tile ? "block min-w-0" : "inline-block max-w-full",
       )}
     >
-      {src === undefined ? (
-        <span className={cn("block", tile ? "aspect-[16/10] w-full" : "h-40 w-64 max-w-full")} />
-      ) : (
-        <img
-          src={src}
-          alt={image.alt || image.name}
-          loading="lazy"
-          decoding="async"
-          referrerPolicy="no-referrer"
-          onError={() => setFailedSrc(src)}
-          className={
-            tile
-              ? "block aspect-[16/10] w-full object-cover"
-              : "mx-auto block max-h-[26rem] max-w-full object-contain"
-          }
-        />
-      )}
-      {image.alt.length > 0 && (
+      <button
+        type="button"
+        tabIndex={0}
+        data-image-card={variant}
+        aria-label={`View ${image.name}`}
+        onClick={(event) => gallery?.openImage(image, event.currentTarget)}
+        className={cn(
+          "cursor-zoom-in overflow-hidden rounded-card border border-edge/70 bg-chrome/60 text-left align-top transition-[border-color] duration-(--dur-hover) hover:border-edge-strong focus-visible:shadow-focus focus-visible:outline-none",
+          tile
+            ? "flex min-w-0 flex-col"
+            : cn(
+                "block w-fit max-w-full",
+                // An unloaded <img> has no intrinsic width; without this floor the w-fit card
+                // collapses and the w-0 caption wraps one character per line.
+                image.alt.length > 0 && "min-w-[min(16rem,100%)]",
+              ),
+        )}
+      >
+        {src === undefined ? (
+          <span className={cn("block", tile ? "aspect-[16/10] w-full" : "h-40 w-64 max-w-full")} />
+        ) : (
+          <img
+            src={src}
+            alt={image.alt || image.name}
+            loading="lazy"
+            decoding="async"
+            referrerPolicy="no-referrer"
+            onLoad={() => setLoadedSrc(src)}
+            onError={() => setFailedSrc(src)}
+            data-image-loading={imageLoading && !tile ? "" : undefined}
+            className={
+              tile
+                ? "block aspect-[16/10] w-full object-cover"
+                : cn(
+                    "mx-auto block max-h-[26rem] max-w-full object-contain",
+                    imageLoading && "h-40 min-w-[min(16rem,100%)]",
+                  )
+            }
+          />
+        )}
+        {image.alt.length > 0 && (
+          <span
+            data-image-caption=""
+            className={cn(
+              "block border-t border-edge/60 font-sans text-meta text-fg-muted",
+              tile ? "truncate px-2.5 py-1.5" : "w-0 min-w-full px-3 py-1.5",
+            )}
+          >
+            {image.alt}
+          </span>
+        )}
+      </button>
+      {src !== undefined && (
         <span
-          data-image-caption=""
-          className={cn(
-            "block border-t border-edge/60 font-sans text-meta text-fg-muted",
-            tile ? "truncate px-2.5 py-1.5" : "w-0 min-w-full px-3 py-1.5",
-          )}
+          data-image-actions=""
+          className="absolute top-2 right-2 flex gap-1 opacity-0 transition-opacity duration-(--dur-hover) group-focus-within/image:opacity-100 group-hover/image:opacity-100"
         >
-          {image.alt}
+          <button
+            type="button"
+            tabIndex={0}
+            aria-label="Copy image"
+            title={shownAction?.action === "copy" ? shownAction.message : "Copy image"}
+            onClick={() => void copy()}
+            className={buttonClass("secondary", "icon-sm")}
+          >
+            <Icon
+              icon={
+                shownAction?.action === "copy" && shownAction.kind === "done" ? CheckIcon : CopyIcon
+              }
+            />
+          </button>
+          <button
+            type="button"
+            tabIndex={0}
+            aria-label="Save image"
+            title={shownAction?.action === "save" ? shownAction.message : "Save image"}
+            onClick={() => void save()}
+            className={buttonClass("secondary", "icon-sm")}
+          >
+            <Icon
+              icon={
+                shownAction?.action === "save" && shownAction.kind === "done"
+                  ? CheckIcon
+                  : DownloadIcon
+              }
+            />
+          </button>
         </span>
       )}
-    </button>
+    </span>
   );
 }
 

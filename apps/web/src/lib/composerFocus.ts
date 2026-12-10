@@ -16,9 +16,6 @@ const OPEN_POPUP = '[role="dialog"], [role="alertdialog"], [role="menu"]';
 const COMPOSITE_WIDGET =
   '[role="listbox"], [role="menu"], [role="menubar"], [role="tree"], [role="treegrid"], [role="grid"], [role="tablist"], [role="radiogroup"], [role="dialog"], [role="alertdialog"]';
 
-const INTERACTIVE =
-  'a, button, input, textarea, select, label, summary, details, iframe, img, svg, video, canvas, pre, code, [contenteditable], [tabindex], [role="button"], [role="link"], [role="menuitem"], [role="option"], [role="tab"], [role="checkbox"], [role="radio"], [role="switch"], [role="slider"], [role="textbox"], [role="combobox"], [role="dialog"], [role="alertdialog"]';
-
 type TypingKey = Pick<
   KeyboardEvent,
   "key" | "metaKey" | "ctrlKey" | "altKey" | "isComposing" | "defaultPrevented"
@@ -63,20 +60,6 @@ export const typesIntoComposer = (
   if (!isPrintable(event) && !isPasteChord(event)) return false;
 
   return canTakeComposerFocus(active, popupOpen);
-};
-
-const hasOwnText = (element: Element) =>
-  [...element.childNodes].some(
-    (node) => node.nodeType === Node.TEXT_NODE && (node.textContent ?? "").trim() !== "",
-  );
-
-/** A press on the canvas's empty space: not a control, not text a reader may want to select. */
-export const isCanvasWhitespace = (target: Element, canvas: Element): boolean => {
-  if (!canvas.contains(target)) return false;
-  const control = target.closest(INTERACTIVE);
-  if (control !== null && control !== canvas && canvas.contains(control)) return false;
-
-  return !hasOwnText(target);
 };
 
 const composerRoot = (editor: HTMLElement) => editor.closest("[data-composer]");

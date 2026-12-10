@@ -31,12 +31,34 @@ impl Platform {
     }
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
+pub enum BuildFlavor {
+    #[serde(rename = "stable")]
+    #[default]
+    Stable,
+    #[serde(rename = "dev")]
+    Dev,
+    #[serde(rename = "dev-server")]
+    DevServer,
+}
+
+impl BuildFlavor {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Stable => "stable",
+            Self::Dev => "dev",
+            Self::DevServer => "dev-server",
+        }
+    }
+}
+
 /// The `DesktopInfo` wire shape.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DesktopInfo {
     pub platform: Platform,
     pub app_version: String,
+    pub flavor: BuildFlavor,
     pub server_url: String,
 }
 
@@ -100,6 +122,7 @@ mod tests {
         DesktopInfo {
             platform: Platform::Win32,
             app_version: "0.5.1".into(),
+            flavor: BuildFlavor::Stable,
             server_url: "http://127.0.0.1:4312".into(),
         }
     }
@@ -110,7 +133,7 @@ mod tests {
 
         assert_eq!(BRIDGE_JS.matches(BOOT_PLACEHOLDER).count(), 1);
         assert!(script.ends_with(
-            "})(window, {\"platform\":\"win32\",\"appVersion\":\"0.5.1\",\"serverUrl\":\"http://127.0.0.1:4312\"});\n"
+            "})(window, {\"platform\":\"win32\",\"appVersion\":\"0.5.1\",\"flavor\":\"stable\",\"serverUrl\":\"http://127.0.0.1:4312\"});\n"
         ));
     }
 

@@ -1,5 +1,5 @@
 // Injected into the main webview on every page load. Before injection the shell replaces the
-// boot placeholder on the last line with `{ platform, appVersion, serverUrl }`.
+// boot placeholder on the last line with `{ platform, appVersion, flavor, serverUrl }`.
 (function installScuttleDesktop(window, boot) {
   "use strict";
 

@@ -1,37 +1,43 @@
 import { Dialog } from "@base-ui/react/dialog";
 import {
+  Check as CheckIcon,
   ChevronLeft as ChevronLeftIcon,
   ChevronRight as ChevronRightIcon,
+  Copy as CopyIcon,
   Download as DownloadIcon,
+  ExternalLink as ExternalLinkIcon,
   Image as ImageIcon,
+  Link as LinkIcon,
   X as XIcon,
 } from "@mynaui/icons-react";
 import { useEffect, useState } from "react";
-import { openExternalUrl } from "@/components/git/gitApi.ts";
 import { Button } from "@/components/ui/Button.tsx";
 import { DialogShell } from "@/components/ui/DialogShell.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
+import {
+  copyImageLink,
+  copyImageToClipboard,
+  copyableImageLink,
+  externalImageUrl,
+  openImageExternally,
+  saveImage,
+} from "@/lib/imageActions.ts";
 import type { OpenerReturnFocus } from "@/lib/openerReturnFocus.ts";
-import { saveBlob } from "@/lib/saveBlob.ts";
 import { type GalleryImage, imageKey } from "./markdownImages.ts";
 import { useImageSrc } from "./useImageSrc.ts";
 
-type SaveStatus = { readonly key: string } & (
+type ActionStatus = { readonly key: string } & (
   | { readonly kind: "saving" }
   | { readonly kind: "saved"; readonly path: string }
-  | { readonly kind: "failed"; readonly message: string }
+  | { readonly kind: "copying" }
+  | { readonly kind: "copied" }
+  | { readonly kind: "copyingLink" }
+  | { readonly kind: "linkCopied" }
+  | { readonly kind: "failed"; readonly action: "save" | "copy" | "link"; readonly message: string }
 );
 
-// A cached <img> response carries no CORS headers, so the desktop window must refetch it.
-const fetchImage = async (src: string): Promise<Blob | null> => {
-  try {
-    const response = await fetch(src, { cache: "no-store" });
-
-    return response.ok ? await response.blob() : null;
-  } catch {
-    return null;
-  }
-};
+const errorMessage = (error: unknown, fallback: string) =>
+  error instanceof Error ? error.message : fallback;
 
 export function ImageGalleryLightbox({
   images,
@@ -58,29 +64,66 @@ export function ImageGalleryLightbox({
   const image = images[shown];
   const loaded = useImageSrc(image?.source, threadId);
   const src = loaded.kind === "ready" ? loaded.src : undefined;
-  const [saveStatus, setSaveStatus] = useState<SaveStatus | null>(null);
-  if (!open && saveStatus !== null) setSaveStatus(null);
+  const [actionStatus, setActionStatus] = useState<ActionStatus | null>(null);
+  if (!open && actionStatus !== null) setActionStatus(null);
   const shownStatus =
-    image !== undefined && saveStatus?.key === imageKey(image) ? saveStatus : null;
+    image !== undefined && actionStatus?.key === imageKey(image) ? actionStatus : null;
+  const link = image === undefined ? null : copyableImageLink(image, src);
+  const externalUrl = image === undefined ? null : externalImageUrl(image);
+  const linkLabel = image?.source.kind === "local" ? "Copy image path" : "Copy image link";
+  const linkCopiedLabel = image?.source.kind === "local" ? "Path copied" : "Link copied";
 
   const download = async (target: GalleryImage, from: string) => {
     const key = imageKey(target);
-    if (saveStatus?.key === key && saveStatus.kind === "saving") return;
+    if (actionStatus?.key === key && actionStatus.kind === "saving") return;
 
-    setSaveStatus({ key, kind: "saving" });
-    const blob = await fetchImage(from);
-    if (blob === null) {
-      setSaveStatus(null);
-      openExternalUrl(new URL(from, window.location.href).href);
-      return;
-    }
-
+    setActionStatus({ key, kind: "saving" });
     try {
-      const result = await saveBlob(blob, target.name);
-      setSaveStatus(result.kind === "saved" ? { key, kind: "saved", path: result.path } : null);
+      const result = await saveImage(from, target.name);
+      setActionStatus(result.kind === "saved" ? { key, kind: "saved", path: result.path } : null);
     } catch (error) {
-      const message = error instanceof Error ? error.message : "The image could not be saved.";
-      setSaveStatus({ key, kind: "failed", message });
+      setActionStatus({
+        key,
+        kind: "failed",
+        action: "save",
+        message: errorMessage(error, "The image could not be saved."),
+      });
+    }
+  };
+
+  const copy = async (target: GalleryImage, from: string) => {
+    const key = imageKey(target);
+    if (actionStatus?.key === key && actionStatus.kind === "copying") return;
+
+    setActionStatus({ key, kind: "copying" });
+    try {
+      await copyImageToClipboard(from);
+      setActionStatus({ key, kind: "copied" });
+    } catch (error) {
+      setActionStatus({
+        key,
+        kind: "failed",
+        action: "copy",
+        message: errorMessage(error, "The image could not be copied."),
+      });
+    }
+  };
+
+  const copyLink = async (target: GalleryImage, from: string | undefined) => {
+    const key = imageKey(target);
+    if (actionStatus?.key === key && actionStatus.kind === "copyingLink") return;
+
+    setActionStatus({ key, kind: "copyingLink" });
+    try {
+      await copyImageLink(target, from);
+      setActionStatus({ key, kind: "linkCopied" });
+    } catch (error) {
+      setActionStatus({
+        key,
+        kind: "failed",
+        action: "link",
+        message: errorMessage(error, "The link could not be copied."),
+      });
     }
   };
 
@@ -140,13 +183,27 @@ export function ImageGalleryLightbox({
                 Saved to Downloads
               </span>
             )}
+            {shownStatus?.kind === "copied" && (
+              <span role="status" className="shrink-0 text-meta text-fg-muted">
+                Copied
+              </span>
+            )}
+            {shownStatus?.kind === "linkCopied" && (
+              <span role="status" className="shrink-0 text-meta text-fg-muted">
+                {linkCopiedLabel}
+              </span>
+            )}
             {shownStatus?.kind === "failed" && (
               <span
                 role="status"
                 title={shownStatus.message}
                 className="min-w-0 truncate text-meta text-fg-muted"
               >
-                Couldn't save: {shownStatus.message}
+                {shownStatus.action === "save"
+                  ? `Couldn't save: ${shownStatus.message}`
+                  : shownStatus.action === "copy"
+                    ? `Couldn't copy: ${shownStatus.message}`
+                    : `Couldn't copy link: ${shownStatus.message}`}
               </span>
             )}
             <Button
@@ -154,13 +211,54 @@ export function ImageGalleryLightbox({
               variant="ghost"
               size="icon"
               aria-label="Download image"
+              title="Save image"
               disabled={src === undefined}
+              aria-busy={shownStatus?.kind === "saving" || undefined}
               onClick={() => {
                 if (src !== undefined) void download(image, src);
               }}
             >
               <Icon icon={DownloadIcon} />
             </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              aria-label="Copy image"
+              title={shownStatus?.kind === "copied" ? "Copied" : "Copy image"}
+              disabled={src === undefined}
+              aria-busy={shownStatus?.kind === "copying" || undefined}
+              onClick={() => {
+                if (src !== undefined) void copy(image, src);
+              }}
+            >
+              <Icon icon={shownStatus?.kind === "copied" ? CheckIcon : CopyIcon} />
+            </Button>
+            {link !== null && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                aria-label={linkLabel}
+                title={shownStatus?.kind === "linkCopied" ? linkCopiedLabel : linkLabel}
+                aria-busy={shownStatus?.kind === "copyingLink" || undefined}
+                onClick={() => void copyLink(image, src)}
+              >
+                <Icon icon={shownStatus?.kind === "linkCopied" ? CheckIcon : LinkIcon} />
+              </Button>
+            )}
+            {externalUrl !== null && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                aria-label="Open image in browser"
+                title="Open image in browser"
+                onClick={() => openImageExternally(image)}
+              >
+                <Icon icon={ExternalLinkIcon} />
+              </Button>
+            )}
             <Dialog.Close
               aria-label="Close preview"
               render={<Button type="button" variant="ghost" size="icon" />}
