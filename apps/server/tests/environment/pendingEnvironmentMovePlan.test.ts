@@ -4,6 +4,7 @@ import { ProjectId, ProviderId, ThreadId } from "@scuttle/shared/ids";
 import {
   decidePendingMove,
   decidePendingMoveFailure,
+  mergeAfterPendingMove,
 } from "../../src/services/environment/pendingEnvironmentMovePlan.ts";
 
 const WORKSTATION = { id: EnvironmentId.make("env-ws"), name: "workstation" };
@@ -96,5 +97,18 @@ describe("deciding what a failed waiting move does", () => {
   it("rejects a definite no at once", () => {
     const unlinked = { kind: "rejected", detail: "Environment is not linked." } as const;
     expect(decidePendingMoveFailure({ failure: unlinked, attempt: 0, delaysMs })).toEqual(unlinked);
+  });
+});
+
+describe("what a waiting move does with the queue once it applies", () => {
+  it("drains when either the attempt or the recorded move asks for it", () => {
+    expect(mergeAfterPendingMove("drain", undefined)).toBe("drain");
+    expect(mergeAfterPendingMove("hold", "drain")).toBe("drain");
+    expect(mergeAfterPendingMove("drain", "hold")).toBe("drain");
+  });
+
+  it("holds when neither asks for the queue", () => {
+    expect(mergeAfterPendingMove("hold", undefined)).toBe("hold");
+    expect(mergeAfterPendingMove("hold", "hold")).toBe("hold");
   });
 });

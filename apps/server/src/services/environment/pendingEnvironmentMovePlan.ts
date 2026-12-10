@@ -34,6 +34,12 @@ export const decidePendingMove = (input: {
 /** Whether the queue starts once the waiting move applies, or stays held after a failed turn. */
 export type AfterPendingMove = "drain" | "hold";
 
+/** Merges what an attempt asks for with what the waiting move recorded: any ask to drain wins. */
+export const mergeAfterPendingMove = (
+  asked: AfterPendingMove,
+  recorded: AfterPendingMove | undefined,
+): AfterPendingMove => (asked === "drain" || recorded === "drain" ? "drain" : "hold");
+
 /** What applying a waiting move did. Only `none` and `moved` let the queue run next. */
 export type PendingMoveOutcome =
   | { readonly kind: "none" }
