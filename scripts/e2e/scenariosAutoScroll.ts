@@ -64,9 +64,9 @@ const inView = (elementExpr: string) =>
 const bubble = (prefix: string) =>
   `[...document.querySelectorAll("article[data-turn-id] .bg-bubble")].find((el) => el.textContent.startsWith(${js(prefix)}))`;
 
-const send = async (ctx: ScenarioContext, text: string, steer = false) => {
+const send = async (ctx: ScenarioContext, text: string) => {
   await typeInComposer(ctx.page, text);
-  await ctx.page.press("Enter", steer ? ["Alt"] : []);
+  await ctx.page.press("Enter");
 };
 
 const scrollUp = async (ctx: ScenarioContext) => {
@@ -150,7 +150,7 @@ const steerAutoScroll: Scenario = {
     });
     await waitForRunning(h, captain.primaryThreadId);
     await bodyIncludes(page, "captain work line 60");
-    await send(ctx, "captain steer [slow:1]", true);
+    await send(ctx, "captain steer [slow:1]");
     await reachesBottom(
       ctx,
       "Steering the captain scrolls its bubble into view",
