@@ -37,6 +37,16 @@ const {
 } = setupComposerHarness();
 
 describe("composer draft images", () => {
+  test("image chips are numbered in the order they sit in the draft", async () => {
+    const { container, composer } = await mountComposer("thread:numbered");
+    await act(async () => composer.setDraft("Compare", [SHOT, LOGO]));
+
+    const labels = [...container.querySelectorAll("[data-embed-kind='image'] [data-label]")].map(
+      (label) => label.getAttribute("data-label"),
+    );
+    expect(labels).toEqual(["Image #1", "Image #2"]);
+  });
+
   test("a draft keeps its image chip in place across a full remount", async () => {
     const first = await mountComposer("thread:relaunch");
     await act(async () => first.composer.setDraft("Fix this layout", [SHOT]));
