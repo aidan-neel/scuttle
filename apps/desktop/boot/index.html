@@ -43,6 +43,12 @@
           Inter,
           sans-serif;
       }
+      .titlebar {
+        position: fixed;
+        inset: 0 0 auto;
+        z-index: 1;
+        height: 44px;
+      }
       main {
         --mark: var(--fg);
 
@@ -212,7 +218,8 @@
     </style>
   </head>
   <body>
-    <main class="desktop-drag" data-mood="loading">
+    <div class="desktop-drag titlebar"></div>
+    <main data-mood="loading">
       <div class="mark" aria-hidden="true">
         <div class="body"></div>
         <svg viewBox="17 17 86 86">

@@ -69,6 +69,11 @@ describe("tauri config", () => {
     expect(bootHtml).not.toMatch(/\b(?:src|href)=|url\(|@import/);
   });
 
+  it("drags the boot window only from its top strip, not from the whole screen", () => {
+    expect(bootHtml).not.toMatch(/<main[^>]*desktop-drag/);
+    expect(bootHtml).toMatch(/<div class="desktop-drag titlebar"><\/div>/);
+  });
+
   it("grants the bridge to no remote origin statically", () => {
     expect(field(capability, "local")).toBe(true);
     expect(field(capability, "remote")).toBeUndefined();
