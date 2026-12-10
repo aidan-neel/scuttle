@@ -11,6 +11,7 @@ import { useDesktopRuntimeState } from "@/lib/useDesktopRuntimeState.ts";
 import { useServerConnection } from "@/lib/useServerConnection.ts";
 import { cn } from "@/lib/utils";
 import { useWorkspaceSelector } from "@/lib/workspace.tsx";
+import { KeepRunningRow } from "./KeepRunningRow.tsx";
 import { PickerRow, SettingsGroup, SettingsRow } from "./primitives.tsx";
 import { ServerStatusSkeleton } from "./SettingsSkeletons.tsx";
 
@@ -238,6 +239,7 @@ export function BackendSection() {
               control={<Value>{PLATFORM_LABELS[desktop.platform] ?? desktop.platform}</Value>}
             />
             <SettingsRow title="App version" control={<Value mono>{desktop.appVersion}</Value>} />
+            <KeepRunningRow platform={desktop.platform} />
           </>
         )}
         <SettingsRow

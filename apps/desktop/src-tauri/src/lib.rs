@@ -1,3 +1,4 @@
+mod background;
 mod bridge;
 mod commands;
 mod file_save;
@@ -13,6 +14,7 @@ mod runtime_pref;
 mod runtime_watch;
 mod server;
 mod shell;
+mod tray;
 mod update_state;
 mod update_track;
 mod updater;
@@ -54,6 +56,8 @@ pub fn run() {
             commands::set_runtime_preference,
             commands::retry_backend,
             commands::report_renderer_error,
+            commands::get_keep_running_in_background,
+            commands::set_keep_running_in_background,
         ])
         .on_window_event(shell::on_window_event)
         .setup(shell::setup)

@@ -13,6 +13,7 @@
     voiceHotkey: "scuttle://voice-hotkey",
     navigate: "scuttle://navigate",
     beforeQuit: "scuttle://before-quit",
+    movedToBackground: "scuttle://moved-to-background",
   };
   const DRAG_EXCLUDED =
     '.desktop-no-drag, button, a, input, select, textarea, [role="button"], [role="tab"]';
@@ -96,6 +97,7 @@
   const runtimeState = createState(EVENTS.runtimeState, "get_runtime_state");
   const onVoiceHotkey = createSignal(EVENTS.voiceHotkey);
   const onBeforeQuit = createSignal(EVENTS.beforeQuit);
+  const onMovedToBackground = createSignal(EVENTS.movedToBackground);
   const onNavigate = createSignal(EVENTS.navigate);
 
   let errorWindowStart = 0;
@@ -202,6 +204,10 @@
           },
         }),
       onRuntimeStateChange: runtimeState.subscribe,
+      getKeepRunningInBackground: () => invoke("get_keep_running_in_background"),
+      setKeepRunningInBackground: (enabled) =>
+        invoke("set_keep_running_in_background", { enabled: enabled === true }),
+      onMovedToBackground,
     }),
     configurable: false,
     enumerable: false,

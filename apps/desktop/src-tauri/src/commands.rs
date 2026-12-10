@@ -8,6 +8,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use tauri::{AppHandle, Manager, State, Url, WebviewWindow, Window};
 
+use crate::background::{self, CloseSource};
 use crate::bridge::DesktopInfo;
 use crate::file_save::{self, SaveFileInput, SavedFile};
 use crate::runtime_pref::{BackendMode, RuntimeState};
@@ -76,8 +77,10 @@ pub async fn toggle_maximize_window(window: Window) -> Reply<()> {
 }
 
 #[tauri::command]
-pub async fn close_window(window: Window) -> Reply<()> {
-    window.close().map_err(failed)
+pub async fn close_window(app: AppHandle) -> Reply<()> {
+    background::close_main(&app, CloseSource::TitlebarButton);
+
+    Ok(())
 }
 
 #[tauri::command]
@@ -180,4 +183,16 @@ pub async fn report_renderer_error(shell: State<'_, Shell>, report: Value) -> Re
     shell.log.error("renderer-error", &report);
 
     Ok(())
+}
+
+#[tauri::command]
+pub fn get_keep_running_in_background(shell: State<'_, Shell>) -> bool {
+    shell.background.keep_running()
+}
+
+#[tauri::command]
+pub fn set_keep_running_in_background(shell: State<'_, Shell>, enabled: bool) -> Reply<bool> {
+    shell.background.set_keep_running(enabled).map_err(|error| {
+        format!("Could not save the background setting, so it is unchanged: {error}")
+    })
 }

@@ -456,6 +456,8 @@ export const SETTINGS_GROUPS: ReadonlyArray<SectionGroup> = [
           "port",
           "environment",
           "wsl",
+          "background",
+          "tray",
         ],
       },
     ],

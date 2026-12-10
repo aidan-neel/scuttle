@@ -1,4 +1,4 @@
-import type { ServerPushEvent, Thread, TurnStatus } from "@scuttle/contracts";
+import type { DesktopPlatform, ServerPushEvent, Thread, TurnStatus } from "@scuttle/contracts";
 import { readPreferences } from "@/components/settings/preferences.ts";
 
 const notificationsUnsupported = () =>
@@ -49,6 +49,21 @@ const showOsNotification = (input: {
       }
       notification.close();
     };
+  } catch {
+    // Ignore environments that restrict Notification construction.
+  }
+};
+
+export const showBackgroundNotice = (platform: DesktopPlatform | undefined): void => {
+  if (notificationsUnsupported() || Notification.permission !== "granted") return;
+  const place = platform === "darwin" ? "the menu bar" : "the tray";
+  try {
+    const notice = new Notification("Scuttle is still running", {
+      body: `Bots keep working in the background. Open Scuttle from ${place} to come back.`,
+      tag: "scuttle-background",
+      silent: true,
+    });
+    notice.onclick = () => notice.close();
   } catch {
     // Ignore environments that restrict Notification construction.
   }
