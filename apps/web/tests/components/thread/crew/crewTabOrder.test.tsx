@@ -2,7 +2,6 @@ import { describe, expect, test } from "bun:test";
 import { deriveBotAvatar } from "@scuttle/shared/botAvatar";
 import { ThreadId } from "@scuttle/shared/ids";
 import { renderToStaticMarkup } from "react-dom/server";
-import { WaitingLine } from "../../../../src/components/thread/WaitingLine.tsx";
 import { CrewToggle } from "../../../../src/components/thread/crew/CrewDock.tsx";
 import { RailRow } from "../../../../src/components/thread/crew/CrewRailRow.tsx";
 import { CrewTape } from "../../../../src/components/thread/crew/CrewTape.tsx";
@@ -66,17 +65,6 @@ describe("Crew rail Tab order", () => {
 });
 
 describe("Crew dock Tab order", () => {
-  test("Stop all workers is in the Tab order with a focus ring", () => {
-    const html = renderToStaticMarkup(
-      <WaitingLine
-        waiting={{ running: [], asking: [] }}
-        returnFocusId="composer-lead"
-        onStop={() => undefined}
-      />,
-    );
-    expectTabbable(buttonsOf(html), 1);
-  });
-
   test("the crew collapse toggle is in the Tab order with a focus ring", () => {
     const html = renderToStaticMarkup(
       <CrewToggle members={[worker]} expanded onToggle={() => undefined} />,

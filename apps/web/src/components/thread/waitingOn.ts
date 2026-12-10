@@ -3,7 +3,7 @@ import { crewKeyLabel, memberSeparator } from "@/components/agents/crewModel.ts"
 import { isDelegationActive } from "@/lib/agentStatus.ts";
 import { visibleConversationTurns } from "./conversationTurns.ts";
 
-export interface WaitingWorker {
+interface WaitingWorker {
   readonly threadId: string;
   readonly label: string;
 }
@@ -41,7 +41,7 @@ export const resolveWaitingOn = (input: {
   };
 };
 
-export const askingText = (count: number): string =>
+const askingText = (count: number): string =>
   count === 1 ? "is waiting for an answer" : "are waiting for an answer";
 
 const nameWorkers = (workers: ReadonlyArray<WaitingWorker>): string =>
