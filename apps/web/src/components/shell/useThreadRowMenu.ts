@@ -15,9 +15,9 @@ export function useThreadRowMenu() {
   };
 
   const onOpenChange = (nextOpen: boolean, details: ContextMenu.Root.ChangeEventDetails) => {
+    // The popup stays mounted through its close; unmounting it would pull focus out of a dialog an item just opened.
     if (!nextOpen) {
       pressedThreadId.current = null;
-      setMenuThreadId(null);
       return;
     }
     const targetId = threadIdAt(details.event.target) ?? pressedThreadId.current;

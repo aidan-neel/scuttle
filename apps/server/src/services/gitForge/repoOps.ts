@@ -8,10 +8,9 @@ import type {
 import * as Effect from "effect/Effect";
 import type * as GitService from "../GitService.ts";
 import { fromHttpError, GitForgeError } from "./errors.ts";
-import type { ForgeHttpError } from "./forgeHttp.ts";
 import { CLI_BINARY, type CliDetection } from "./forgeCli.ts";
 import type { StoredForgeAccount } from "./forgeAccounts.ts";
-import type { FetchFn } from "./forgeHttp.ts";
+import type { FetchFn, ForgeHttpError } from "./forgeHttp.ts";
 import type { KnownForgeHosts } from "./gitParse.ts";
 import type { CommandRunner } from "./processRunner.ts";
 import { listOpenPullRequestsWithStatus } from "./pullRequestStatus.ts";

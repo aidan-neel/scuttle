@@ -1,4 +1,5 @@
 import { createAgent } from "./fixtures.ts";
+import { workspaceHidden } from "./panelLayoutKit.ts";
 import { FIXTURE_PR_URL, type Scenario, succeeds } from "./scenarioKit.ts";
 
 const REMOTE = "https://github.com/scuttle-e2e/fixture.git";
@@ -17,6 +18,7 @@ const agentPrWatch: Scenario = {
   id: 21,
   name: "Agent view shows the agent's PR watches",
   run: async (ctx) => {
+    if (await workspaceHidden(ctx)) return;
     const { h, fx, page, check } = ctx;
     const git = (...args: ReadonlyArray<string>) =>
       Bun.spawnSync(["git", "-C", fx.repoDir, ...args], { stdout: "pipe", stderr: "pipe" });

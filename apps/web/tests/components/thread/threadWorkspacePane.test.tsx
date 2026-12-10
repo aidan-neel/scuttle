@@ -1,13 +1,14 @@
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
 import { afterAll, afterEach, beforeAll, describe, expect, mock, test } from "bun:test";
 import type { GitStatus, PreviewTab, Project, Thread } from "@scuttle/contracts";
-import { PreviewTabId, ProjectId } from "@scuttle/shared/ids";
+import { ApprovalId, PreviewTabId, ProjectId, TurnId } from "@scuttle/shared/ids";
 import * as motion from "motion/react";
-import { act, type ReactNode, useLayoutEffect } from "react";
+import { act, type ReactNode, useEffect, useLayoutEffect } from "react";
 import type { Root } from "react-dom/client";
 import type { WorkspaceState } from "../../../src/lib/workspace.tsx";
 import { createInitialWorkspaceState } from "../../../src/lib/workspaceReducer.ts";
-import { makeAgent, makeThread, TEST_TIME } from "../../support/workspaceFixtures.ts";
+import { useThreadPanel } from "../../../src/components/thread/panelContext.ts";
+import { makeAgent, makeThread, makeTurn, TEST_TIME } from "../../support/workspaceFixtures.ts";
 
 type PanelsModule = typeof import("../../../src/components/thread/ThreadPanels.tsx");
 type EventsModule = typeof import("../../../src/lib/platformEvents.ts");
@@ -209,6 +210,46 @@ describe("thread panels with the right sidebar turned off", () => {
     expect(workspace()).toBeNull();
     expect(document.querySelector("[data-side-pane]")).toBeNull();
     expect(document.body.textContent).toContain("Transcript");
+  });
+
+  test("announces Input needed once the scroll pill reports a permission out of view", async () => {
+    const asking = ApprovalId.make("approval-1");
+    const turn = makeTurn(BOT_THREAD.id, "turn-1", {
+      approvals: [
+        {
+          id: asking,
+          threadId: BOT_THREAD.id,
+          turnId: TurnId.make("turn-1"),
+          kind: "permission",
+          title: "Run bun test",
+          options: [{ id: "allow", label: "Allow once" }],
+          status: "pending",
+          createdAt: TEST_TIME,
+        },
+      ],
+    });
+    const OutOfView = () => {
+      const { announce } = useThreadPanel();
+      useEffect(() => announce(asking), [announce]);
+      return null;
+    };
+    const host = document.createElement("div");
+    document.body.append(host);
+    root = client.createRoot(host);
+    await act(async () => {
+      root?.render(
+        <panels.ThreadPanels
+          thread={BOT_THREAD}
+          turns={[turn]}
+          onSendToThread={async () => undefined}
+        >
+          <OutOfView />
+        </panels.ThreadPanels>,
+      );
+    });
+
+    const said = [...document.querySelectorAll('[role="status"]')].map((el) => el.textContent);
+    expect(said).toContain("Input needed");
   });
 });
 

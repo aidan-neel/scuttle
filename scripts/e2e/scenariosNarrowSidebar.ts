@@ -187,9 +187,9 @@ const narrowSidebarDrawer: Scenario = {
     await page.waitFor(`!!document.querySelector('[role="menuitem"]')`, 3_000);
     const rename = await page.pick('[role="menuitem"]', { text: "Rename thread", exact: true });
     if (rename !== null) await page.click(rename);
-    await page.waitForSelector(inDrawer(TITLE_INPUT), 3_000);
+    await page.waitForSelector(TITLE_INPUT, 3_000);
     await Bun.sleep(300);
-    const field = await page.rect(inDrawer(TITLE_INPUT));
+    const field = await page.rect(TITLE_INPUT);
     const popupBefore = await page.rect(DRAWER);
     if (field !== null) {
       const y = field.y + field.height / 2;
@@ -197,17 +197,17 @@ const narrowSidebarDrawer: Scenario = {
     }
     await Bun.sleep(300);
     check(
-      "Drag-selecting in the drawer's rename field neither moves nor dismisses the drawer",
+      "Drag-selecting in a rename dialog opened from the drawer neither moves nor dismisses the drawer",
       (await drawerState(page)).open &&
-        (await page.exists(inDrawer(TITLE_INPUT))) &&
+        (await page.exists(TITLE_INPUT)) &&
         JSON.stringify(await page.rect(DRAWER)) === JSON.stringify(popupBefore),
       { popupBefore, popupAfter: await page.rect(DRAWER) },
     );
     await page.press("Escape");
     await Bun.sleep(300);
     check(
-      "Escape in the rename field cancels the rename and keeps the drawer open",
-      (await drawerState(page)).open && !(await page.exists(inDrawer(TITLE_INPUT))),
+      "Escape in the rename dialog cancels the rename and keeps the drawer open",
+      (await drawerState(page)).open && !(await page.exists(TITLE_INPUT)),
     );
     await page.press("Escape");
     await drawerClosed(page);

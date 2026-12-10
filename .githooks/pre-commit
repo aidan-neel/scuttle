@@ -1,0 +1,28 @@
+#!/bin/sh
+set -eu
+
+[ "${SKIP_HOOKS:-}" = "1" ] && exit 0
+
+staged=$(git diff --cached --name-only --diff-filter=ACMR -z \
+  | tr '\0' '\n' \
+  | grep -E '\.(js|mjs|cjs|ts|mts|cts|jsx|tsx|json|jsonc|css|md)$' \
+  | grep -vE '(^|/)vendor/|routeTree\.gen\.ts$' || true)
+
+[ -z "$staged" ] && exit 0
+
+fail() {
+  echo "pre-commit: $1 failed. $2, restage, and commit again." >&2
+  echo "Skip once with SKIP_HOOKS=1 git commit ..." >&2
+  exit 1
+}
+
+printf '%s\n' "$staged" | tr '\n' '\0' | xargs -0 node_modules/.bin/oxfmt --check --no-error-on-unmatched-pattern || fail "oxfmt --check" "Run \`bun run fmt\`"
+
+lintable=$(printf '%s\n' "$staged" | grep -E '\.(js|mjs|cjs|ts|mts|cts|jsx|tsx)$' || true)
+if [ -n "$lintable" ]; then
+  printf '%s\n' "$lintable" | tr '\n' '\0' | xargs -0 node_modules/.bin/oxlint --deny-warnings || fail "oxlint" "Fix the lint errors above"
+fi
+
+if printf '%s\n' "$staged" | grep -qE '/src/.*\.test\.'; then
+  bun run check:test-layout || fail "check:test-layout" "Move the test files from src/ to tests/"
+fi

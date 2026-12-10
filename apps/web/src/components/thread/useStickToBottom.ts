@@ -22,6 +22,7 @@ import {
   type TurnTrack,
   UNPIN_SUPPRESS_MS,
 } from "./pinRules.ts";
+import { SETTLE_END } from "./crew/readerHold.ts";
 import { makeEndRoom, markAnchorReserve } from "./endRoom.ts";
 
 export const OPEN_SETTLE_MS = 600;
@@ -326,9 +327,10 @@ export function useStickToBottom(
     };
     const hasBlockResize = createBlockResizeFilter();
     const onResize = (entries: ReadonlyArray<ResizeObserverEntry>) => {
-      if (!hasBlockResize(entries)) return;
-      settle(false);
+      if (hasBlockResize(entries)) settle(false);
     };
+    const settleNow = () => settle(false);
+    el.addEventListener(SETTLE_END, settleNow);
     settleRef.current = settle;
 
     const observer = new ResizeObserver(onResize);
@@ -349,6 +351,7 @@ export function useStickToBottom(
     if (!prefersSmooth()) settler.observe(el, SETTLE_WATCH);
     return () => {
       settleRef.current = null;
+      el.removeEventListener(SETTLE_END, settleNow);
       observer.disconnect();
       settler.disconnect();
       if (settleFrame !== null) cancelAnimationFrame(settleFrame);

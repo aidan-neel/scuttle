@@ -14,6 +14,7 @@ import {
 const LIGHTBOX = "[data-image-lightbox]";
 const COUNTER = "[data-image-counter]";
 const GRID = '[data-image-grid="3"]';
+const TRANSCRIPT = ".scroll-fade-y:has(article[data-turn-id])";
 
 const probeTurn = async (ctx: ScenarioContext, index: number) => {
   const turn = `document.querySelectorAll("article[data-turn-id]")[${index}]`;
@@ -60,6 +61,11 @@ const waitForCounter = async (ctx: ScenarioContext, label: string, text: string)
 
 const checkLightbox = async (ctx: ScenarioContext) => {
   const { page, check } = ctx;
+  // Only reader input stops the transcript following its end, so wheel up before scrolling to the
+  // grid, then wait out the wheel guard that briefly turns off pointer events.
+  await page.scrollBy(TRANSCRIPT, -400);
+  await page.eval(`document.querySelector('${GRID}').scrollIntoView({ block: "center" })`);
+  await Bun.sleep(300);
   await page.click(`${GRID} [data-image-card="tile"]`);
   await page.waitForSelector(LIGHTBOX, 5_000);
   await waitForCounter(ctx, "Clicking tile 1 opens the lightbox on 1 / 3", "1 / 3");
@@ -96,7 +102,7 @@ const checkLightbox = async (ctx: ScenarioContext) => {
   const download = await page
     .waitFor("window.__e2eDownloads.length > 0 && JSON.stringify(window.__e2eDownloads)", 5_000)
     .catch(() => null);
-  check("Download saves the shown image", download === '[["After","blob:"]]', download);
+  check("Download saves the shown image", download === '[["After.png","blob:"]]', download);
 
   await page.press("Escape");
   await page.waitForGone(LIGHTBOX, 5_000);

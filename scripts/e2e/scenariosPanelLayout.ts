@@ -32,6 +32,7 @@ import {
   tabStopsInThread,
   TOGGLE,
   typeDraft,
+  workspaceHidden,
 } from "./panelLayoutKit.ts";
 import {
   checkTouchTarget,
@@ -52,6 +53,7 @@ const coverAll: Scenario = {
   id: 48,
   name: "On a short narrow thread an open panel covers everything and closes in one step",
   run: async (ctx) => {
+    if (await workspaceHidden(ctx)) return;
     const { h, fx, page, check } = ctx;
     addChangedFiles(fx.repoDir, 30);
     const asking = await askQuestion(ctx, "Cover asks");
@@ -184,6 +186,7 @@ const inputCue: Scenario = {
   id: 49,
   name: "A request behind a covering panel is announced once and one tap away",
   run: async (ctx) => {
+    if (await workspaceHidden(ctx)) return;
     const { h, fx, page, check } = ctx;
     addChangedFiles(fx.repoDir, 30);
     const history = Array.from({ length: 60 }, (_, i) => `History ${i}`).join("\n");
@@ -270,6 +273,7 @@ const stackedLayout: Scenario = {
   id: 50,
   name: "A tall narrow thread stacks the panel, and crossing a threshold loses nothing",
   run: async (ctx) => {
+    if (await workspaceHidden(ctx)) return;
     const { h, fx, page, check } = ctx;
     addChangedFiles(fx.repoDir, 60);
     const running = await createThread(h, fx, "Stacked [slow:90]");

@@ -1,4 +1,5 @@
 import { createAgent } from "./fixtures.ts";
+import { issueSheetSettled } from "./issueSheetKit.ts";
 import { asRecord, getString, records } from "./json.ts";
 import { encodePng } from "./png.ts";
 import { js, type Scenario, type ScenarioContext, succeeds } from "./scenarioKit.ts";
@@ -49,6 +50,7 @@ const issueImagePaste: Scenario = {
 
     await page.goto(ctx.url("/issues?issue=PST-1"));
     await page.waitFor(`(${sheetText}).includes("Original description")`, 10_000);
+    await page.waitFor(issueSheetSettled, 3_000);
     await page.click(`${SHEET} [aria-label="Edit description"]`);
     const editing = await succeeds(page.waitFor(`document.querySelector(${js(EDITOR)}) !== null`));
     check("Clicking the description opens the editor", editing);

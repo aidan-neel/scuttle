@@ -17,7 +17,7 @@ interface ThreadPanelState {
 
 const noop = () => undefined;
 
-export const ThreadPanelContext = createContext<ThreadPanelState>({
+export const UNCOVERED_PANEL: ThreadPanelState = {
   layout: "beside",
   covered: false,
   title: "",
@@ -26,6 +26,8 @@ export const ThreadPanelContext = createContext<ThreadPanelState>({
   onRevealInput: noop,
   announce: noop,
   revealPermissionRef: { current: null },
-});
+};
+
+export const ThreadPanelContext = createContext(UNCOVERED_PANEL);
 
 export const useThreadPanel = () => useContext(ThreadPanelContext);

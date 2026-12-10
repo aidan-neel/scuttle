@@ -19,7 +19,7 @@ import {
   type ScenarioContext,
   succeeds,
 } from "./scenarioKit.ts";
-import { CLOSE, door, STOP, TOGGLE } from "./panelLayoutKit.ts";
+import { CLOSE, door, STOP, TOGGLE, workspaceHidden } from "./panelLayoutKit.ts";
 
 const TOOLTIP = "[data-tooltip-popup]";
 
@@ -54,6 +54,7 @@ const doors: Scenario = {
   id: 38,
   name: "Header doors open, switch, and close panels by mouse, keys, Escape, and toggle",
   run: async (ctx) => {
+    if (await workspaceHidden(ctx)) return;
     const { h, fx, page, check } = ctx;
     const scratch = NodePath.join(fx.repoDir, "doors.txt");
     NodeFS.writeFileSync(scratch, "changed\n");
@@ -167,6 +168,7 @@ const narrowDoors: Scenario = {
   id: 39,
   name: "Narrow headers keep every door; Stop and the 44px toggle stay reachable",
   run: async (ctx) => {
+    if (await workspaceHidden(ctx)) return;
     const { h, fx, page, check } = ctx;
     const { primaryThreadId, agentId } = await createAgent(h, fx, "Narrow Agent");
     await h.apiOk("POST", "/api/design/files", { name: "Board", threadId: primaryThreadId });
@@ -272,6 +274,7 @@ const noRepoDoors: Scenario = {
   id: 40,
   name: "Outside a Git repository the two Git doors are disabled",
   run: async (ctx) => {
+    if (await workspaceHidden(ctx)) return;
     const { h, fx, page, check } = ctx;
     const dir = NodePath.join(h.tempRoot, "plain-folder");
     NodeFS.mkdirSync(dir, { recursive: true });

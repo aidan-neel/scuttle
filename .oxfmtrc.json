@@ -7,6 +7,9 @@
     "vendor/**",
     "**/.hutch/**",
     "apps/web/src/routeTree.gen.ts",
+    "test-results/**",
+    "playwright-report/**",
+    "blob-report/**",
     "Cargo.lock",
     "bun.lock"
   ]

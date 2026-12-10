@@ -336,9 +336,11 @@ const captureLiveMotion = async (ctx: ScenarioContext) => {
   const sidebarMoods = await page.eval(
     `[...document.querySelectorAll(${js(SIDEBAR_IDENTICON)})].map((bot) => bot.dataset.mood)`,
   );
-  const tabMoods = await page.eval(
-    `[...document.querySelectorAll("main header:not(:has(h2)) .bot-identicon")].map((bot) => bot.dataset.mood)`,
-  );
+  const tabMoods = await page.eval(`(() => {
+    const tabs = [...document.querySelectorAll("main header:not(:has(h2)) .bot-identicon")];
+    const moodOf = (name) => tabs.find((bot) => bot.parentElement.textContent.startsWith(name))?.dataset.mood ?? null;
+    return { pip: moodOf("Pip Ponders"), ivy: moodOf("Ivy Idle") };
+  })()`);
   for (let frame = 1; frame <= 4; frame += 1) {
     const started = Date.now();
     await ctx.shot(`live-motion-frame-${frame}`);
@@ -350,7 +352,9 @@ const captureLiveMotion = async (ctx: ScenarioContext) => {
     ["working", "streaming", "waiting", "happy", "error", "idle"].every((mood) => shown.has(mood)),
     { sidebarMoods },
   );
-  check("Bot tabs follow live mood", js(tabMoods) === js(["streaming", "idle"]), { tabMoods });
+  check("Bot tabs follow live mood", js(tabMoods) === js({ pip: "streaming", ivy: "idle" }), {
+    tabMoods,
+  });
 };
 
 const botIdenticons: Scenario = {

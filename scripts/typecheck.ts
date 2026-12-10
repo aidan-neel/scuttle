@@ -7,7 +7,7 @@ const ROUTE_TREE = NodePath.join(WEB_DIR, "src/routeTree.gen.ts");
 const LOCAL_TSC = NodePath.join(REPO_ROOT, "node_modules/.bin/tsc");
 const TSC = NodeFS.existsSync(LOCAL_TSC) ? [LOCAL_TSC] : ["bunx", "tsc"];
 
-const targets = [
+const baseTargets = [
   "packages/contracts",
   "packages/shared",
   "packages/client-runtime",
@@ -17,7 +17,13 @@ const targets = [
   "apps/site",
   "apps/cli",
   "scripts",
+  "scripts/e2e",
+  "e2e",
 ];
+
+const targets = baseTargets.filter((target) =>
+  NodeFS.existsSync(NodePath.join(REPO_ROOT, target, "tsconfig.json")),
+);
 
 interface Result {
   readonly label: string;

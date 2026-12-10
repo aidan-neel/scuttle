@@ -220,6 +220,9 @@ const composerImages: Scenario = {
     );
     await page.goto(ctx.url("/"));
     await page.waitForSelector(COMPOSER, 30_000);
+    await page.click('button[aria-label="New thread"]');
+    await page.waitFor(`location.pathname === "/"`, 10_000);
+    await page.waitForSelector(COMPOSER, 30_000);
     await Bun.sleep(400);
     await pasteImage(ctx);
     await page.type("new thread with this");
@@ -239,7 +242,8 @@ const rewindImages: Scenario = {
   name: "Rewinding puts an image-only message back in the composer and deletes later images",
   run: async (ctx) => {
     const { h, fx, page, check } = ctx;
-    const threadId = await createThread(h, fx, "Rewind images base");
+    // Other scenarios' threads share the main checkout, which would turn off restoring files.
+    const threadId = await createThread(h, fx, "Rewind images base", { runtime: "worktree" });
     await waitForIdle(h, threadId);
     await openThread(ctx, threadId);
 
@@ -258,6 +262,7 @@ const rewindImages: Scenario = {
 
     const rewindButton = `[data-turn-id=${js(String(imageOnly?.id))}] button[aria-label="Rewind to before this message"]`;
     await page.waitForSelector(rewindButton, 10_000);
+    await page.scrollBy(".scroll-fade-y:has(article[data-turn-id])", -400);
     await page.eval(
       `document.querySelector(${js(rewindButton)}).scrollIntoView({ block: "center" })`,
     );
