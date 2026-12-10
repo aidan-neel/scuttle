@@ -7,6 +7,7 @@ export const ProviderKind = Schema.Literals([
   "antigravity",
   "opencode",
   "copilot",
+  "muse",
   "acp-registry",
 ]);
 export type ProviderKind = typeof ProviderKind.Type;

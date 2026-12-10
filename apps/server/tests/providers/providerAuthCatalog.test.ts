@@ -16,6 +16,7 @@ const KINDS: ReadonlyArray<ProviderKind> = [
   "antigravity",
   "opencode",
   "copilot",
+  "muse",
   "acp-registry",
 ];
 
@@ -103,7 +104,11 @@ describe("auth catalog", () => {
   });
 
   it("only offers sign-out where the CLI can do it", () => {
-    expect(KINDS.filter((kind) => getAuthCapabilities(kind).signOut)).toEqual(["claude", "codex"]);
+    expect(KINDS.filter((kind) => getAuthCapabilities(kind).signOut)).toEqual([
+      "claude",
+      "codex",
+      "muse",
+    ]);
     expect(getAuthRuntimeSpec("claude").signOutArgs).toEqual(["auth", "logout"]);
     expect(getAuthRuntimeSpec("codex").signOutArgs).toEqual(["logout"]);
   });

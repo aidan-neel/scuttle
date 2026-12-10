@@ -12,6 +12,7 @@ interface BuiltInProviderSpec {
   readonly defaultBinary: string;
   readonly setupHint: string;
   readonly fallbackModels: ReadonlyArray<ProviderModel>;
+  readonly discoveredModelEfforts?: Pick<ProviderModel, "efforts" | "defaultEffort">;
 }
 
 const STANDARD_EFFORTS: ReadonlyArray<EffortLevel> = ["low", "medium", "high"];
@@ -23,6 +24,7 @@ export const ALL_EFFORT_LEVELS: ReadonlyArray<EffortLevel> = [
   "max",
 ];
 const CODEX_EFFORTS: ReadonlyArray<EffortLevel> = ["low", "medium", "high", "xhigh"];
+const MUSE_EFFORTS = { efforts: [...ALL_EFFORT_LEVELS], defaultEffort: "high" } as const;
 
 const BUILT_IN_PROVIDERS: ReadonlyArray<BuiltInProviderSpec> = [
   {
@@ -136,6 +138,19 @@ const BUILT_IN_PROVIDERS: ReadonlyArray<BuiltInProviderSpec> = [
         efforts: [],
       },
     ],
+  },
+  {
+    id: ProviderId.make("muse"),
+    kind: "muse",
+    name: "Muse Code",
+    defaultBinary: "muse",
+    setupHint: "Install Muse Code (`muse`) and run `muse login`.",
+    fallbackModels: [
+      { slug: "muse-ember-1.1", name: "muse-ember-1.1", isDefault: true, ...MUSE_EFFORTS },
+      { slug: "muse-wonder-1.0", name: "muse-wonder-1.0", ...MUSE_EFFORTS },
+      { slug: "muse-spark-1.3", name: "muse-spark-1.3", ...MUSE_EFFORTS },
+    ],
+    discoveredModelEfforts: MUSE_EFFORTS,
   },
   {
     id: ProviderId.make("copilot"),

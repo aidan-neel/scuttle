@@ -7,6 +7,7 @@ const VALID_PROVIDERS = new Set<ProviderKind>([
   "antigravity",
   "opencode",
   "copilot",
+  "muse",
 ]);
 
 const isProviderKind = (v: string): v is ProviderKind => VALID_PROVIDERS.has(v as ProviderKind);

@@ -290,6 +290,12 @@ export const detectBuiltInUpdatePlan = (
         displayCommand: "opencode upgrade",
       };
     }
+    case "muse":
+      return {
+        method: "manual",
+        canSelfUpdate: false,
+        displayCommand: "Muse Code updates itself when it starts",
+      };
     case "antigravity":
       return {
         method: "manual",

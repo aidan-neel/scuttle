@@ -14,6 +14,7 @@ type ProviderIsolationKind =
   | "antigravity"
   | "opencode"
   | "copilot"
+  | "muse"
   | "acp-registry";
 
 interface ProviderIsolationConfig {
