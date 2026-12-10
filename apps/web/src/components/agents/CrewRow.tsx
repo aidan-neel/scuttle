@@ -1,9 +1,10 @@
 import { ChevronRight as ChevronRightIcon, XCircle as XCircleIcon } from "@mynaui/icons-react";
 import type { Agent, AgentDelegation } from "@scuttle/contracts";
 import { AnimatePresence, useIsPresent } from "motion/react";
-import { useId, useState } from "react";
+import { type MouseEvent, useId, useState } from "react";
 import { FOLLOWED_ROW, markFollowedRow } from "@/components/thread/endRoom.ts";
 import { workerName } from "@/components/thread/crew/useCrew.ts";
+import { SubagentInlineLink } from "@/components/thread/SubagentInlineLink.tsx";
 import { HeightReveal } from "@/components/ui/HeightReveal.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { RollingText } from "@/components/ui/RollingText.tsx";
@@ -40,7 +41,10 @@ function NamedIds({ workers }: { readonly workers: ReadonlyArray<Named> }) {
     <span key={delegation.id} className="contents">
       {nameSeparator(index, workers.length)}
       <span data-crew-name="" className="shrink-0 font-medium text-input">
-        {workerName(delegation, bot)}
+        <SubagentInlineLink
+          threadId={delegation.childThreadId}
+          label={workerName(delegation, bot)}
+        />
       </span>
     </span>
   ));
@@ -126,6 +130,12 @@ export function CrewRow({
       </InlineShow>
     </>
   );
+  const toggle = () => setOpenWhile(open ? null : phase);
+  const toggleFromWords = (event: MouseEvent<HTMLElement>) => {
+    const target = event.target instanceof Element ? event.target : null;
+    if (!target || !event.currentTarget.contains(target) || target.closest("a, button")) return;
+    toggle();
+  };
   const anyFailed = delegations.some((delegation) => delegation.status === "failed");
   const receipt = live ? null : (
     <>
@@ -148,19 +158,15 @@ export function CrewRow({
       className="flex flex-col items-center pt-3"
     >
       <div className="flex h-7 max-w-full items-center">
-        <button
-          type="button"
-          tabIndex={railOpen ? -1 : 0}
-          disabled={railOpen}
-          aria-expanded={railOpen ? undefined : open}
-          aria-controls={railOpen ? undefined : listId}
-          onClick={() => setOpenWhile(open ? null : phase)}
+        <div
+          data-crew-header=""
+          onClick={railOpen ? undefined : toggleFromWords}
           className={cn(
             ROW_TEXT,
-            "flex min-w-0 items-center rounded-chip whitespace-pre outline-none transition-colors duration-(--dur-hover) focus-visible:shadow-focus enabled:cursor-pointer",
-            live
-              ? "text-fg-muted enabled:hover:text-fg-secondary"
-              : "text-fg-faint enabled:hover:text-fg-muted",
+            "flex min-w-0 items-center whitespace-pre transition-colors duration-(--dur-hover)",
+            !railOpen && "cursor-pointer",
+            live ? "text-fg-muted" : "text-fg-faint",
+            !railOpen && (live ? "hover:text-fg-secondary" : "hover:text-fg-muted"),
           )}
         >
           <span className="flex min-w-0 items-center overflow-hidden">
@@ -172,7 +178,14 @@ export function CrewRow({
             </InlineShow>
           </span>
           <InlineShow when={!railOpen}>
-            <span className="flex items-center pl-1">
+            <button
+              type="button"
+              aria-expanded={open}
+              aria-controls={listId}
+              aria-label={open ? "Hide workers" : "Show workers"}
+              onClick={toggle}
+              className="flex cursor-pointer items-center rounded-chip pl-1 outline-none focus-visible:shadow-focus"
+            >
               <Icon
                 icon={ChevronRightIcon}
                 className={cn(
@@ -180,9 +193,9 @@ export function CrewRow({
                   open ? "rotate-90" : "rotate-0",
                 )}
               />
-            </span>
+            </button>
           </InlineShow>
-        </button>
+        </div>
       </div>
       <AnimatePresence initial={false}>
         {expanded && (
