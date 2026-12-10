@@ -27,7 +27,6 @@ import {
   MenuRadioItem,
   MenuSeparator,
 } from "@/components/ui/Menu.tsx";
-import { HorizontalSlidingIndicator } from "@/components/ui/SlidingTabIndicator.tsx";
 import { Tooltip } from "@/components/ui/Tooltip.tsx";
 import { cn } from "@/lib/utils.ts";
 import { copyArtboardHtml, copyArtboardJsx, downloadArtboardPng } from "./designActions.ts";
@@ -142,10 +141,6 @@ export function DesignToolbar(props: DesignToolbarProps) {
         aria-label="Canvas view"
         className="relative ml-1 flex items-center gap-0.5 rounded-control bg-panel p-0.5 shadow-[inset_0_0_0_1px_var(--color-edge)]"
       >
-        <HorizontalSlidingIndicator
-          activeKey={viewMode}
-          className="rounded-chip bg-selected shadow-[inset_0_0_0_1px_var(--color-edge)]"
-        />
         {VIEW_MODES.map((mode) => (
           <Tooltip key={mode.id} content={mode.label}>
             <button
@@ -155,7 +150,7 @@ export function DesignToolbar(props: DesignToolbarProps) {
               aria-checked={viewMode === mode.id}
               aria-label={mode.label}
               onClick={() => props.onViewModeChange(mode.id)}
-              className="relative grid size-6 cursor-pointer place-items-center rounded-chip text-fg-muted outline-none transition-colors duration-(--dur-hover) hover:text-fg focus-visible:shadow-focus aria-checked:text-fg"
+              className="relative grid size-6 cursor-pointer place-items-center rounded-chip text-fg-muted outline-none transition-colors duration-(--dur-hover) hover:text-fg focus-visible:shadow-focus aria-checked:bg-selected aria-checked:text-fg aria-checked:not-focus-visible:shadow-[inset_0_0_0_1px_var(--color-edge)]"
             >
               <Icon icon={mode.icon} className="relative size-3.5" />
             </button>

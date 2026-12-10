@@ -4,7 +4,6 @@ import type { PreviewTab } from "@scuttle/contracts";
 import { Button } from "@/components/ui/Button.tsx";
 import { DotSpinner } from "@/components/ui/DotSpinner.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
-import { HorizontalSlidingIndicator } from "@/components/ui/SlidingTabIndicator.tsx";
 import { getPlatformApi } from "@/lib/platformEvents.ts";
 import { cn } from "@/lib/utils";
 import { displayPreviewAddress } from "./previewModel.ts";
@@ -37,11 +36,6 @@ export function PreviewTabStrip({
         aria-label="Browser tabs"
         className="relative flex min-w-0 gap-0.5 overflow-x-auto scrollbar-none"
       >
-        <HorizontalSlidingIndicator
-          activeKey={activeId}
-          selector="[data-tab-active]"
-          className="rounded-control bg-raised shadow-raised"
-        />
         {tabs.map((tab) => (
           <TabPill
             key={tab.id}
@@ -82,7 +76,9 @@ function TabPill({
       data-tab-active={active || undefined}
       className={cn(
         "group/tab relative flex h-7 max-w-44 min-w-0 shrink-0 items-center rounded-control text-label transition-[background-color,color] duration-(--dur-hover) ease-hover",
-        active ? "text-fg" : "text-fg-muted hover:bg-(--wash) hover:text-fg",
+        active
+          ? "bg-raised text-fg shadow-raised"
+          : "text-fg-muted hover:bg-(--wash) hover:text-fg",
       )}
     >
       <button

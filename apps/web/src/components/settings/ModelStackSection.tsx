@@ -10,7 +10,6 @@ import { Button } from "@/components/ui/Button.tsx";
 import { BotIdenticon } from "@/components/ui/BotIdenticon.tsx";
 import { Identicon } from "@/components/ui/Identicon.tsx";
 import { Picker } from "@/components/ui/Picker.tsx";
-import { HorizontalSlidingIndicator } from "@/components/ui/SlidingTabIndicator.tsx";
 import { cn } from "@/lib/utils";
 import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
 import { ModelStackGate } from "./ModelStackGate.tsx";
@@ -131,10 +130,6 @@ export function ModelStackSection({
           aria-label="Configuration scope"
           className="relative flex items-center gap-1"
         >
-          <HorizontalSlidingIndicator
-            activeKey={scopeKind}
-            className="rounded-control bg-panel shadow-raised"
-          />
           {SCOPE_OPTIONS.map(({ kind, label }) => {
             const active = scopeKind === kind;
             return (
@@ -146,7 +141,9 @@ export function ModelStackSection({
                 onClick={() => setScopeKind(kind)}
                 className={cn(
                   "relative inline-flex h-8 cursor-pointer items-center rounded-control px-3 text-label outline-none transition-colors duration-(--dur-hover) ease-hover active:scale-[0.98] focus-visible:shadow-focus",
-                  active ? "text-fg" : "text-fg-muted hover:bg-(--wash) hover:text-fg-secondary",
+                  active
+                    ? "bg-panel text-fg not-focus-visible:shadow-raised"
+                    : "text-fg-muted hover:bg-(--wash) hover:text-fg-secondary",
                 )}
               >
                 <span className="relative z-10">{label}</span>

@@ -287,14 +287,14 @@ const tabStability: Scenario = {
     await Bun.sleep(300);
     const tabYs = (await page.rects(TAB)).map((r) => Math.round(r.y * 10) / 10);
     check("All tabs share one baseline after horizontal scroll", new Set(tabYs).size <= 1, tabYs);
-    const indicator = await page.sampleRect(`${TABLIST} > span[aria-hidden]`, 600, async () => {
+    const active = await page.sampleRect(`${TAB}[aria-selected="true"]`, 600, async () => {
       const first = await page.pick(TAB, { nth: 0 });
       if (first !== null) await page.click(first);
     });
     check(
-      "Active tab indicator does not jump vertically",
-      indicator.samples === 0 || indicator.maxY - indicator.minY <= 0.5,
-      indicator,
+      "Active tab does not jump vertically",
+      active.samples === 0 || active.maxY - active.minY <= 0.5,
+      active,
     );
     const shift = await page.layoutShiftScore();
     check("Layout shift during scroll/typing/tab switch stays below 0.05", shift < 0.05, { shift });

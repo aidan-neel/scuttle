@@ -17,7 +17,6 @@ import { ConfirmDialog } from "@/components/ui/ConfirmDialog.tsx";
 import { HeightReveal } from "@/components/ui/HeightReveal.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { ScrollFadeArea } from "@/components/ui/ScrollFadeArea.tsx";
-import { HorizontalSlidingIndicator } from "@/components/ui/SlidingTabIndicator.tsx";
 import { formatElapsedSeconds } from "@/lib/format.ts";
 import { cn } from "@/lib/utils";
 import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
@@ -98,10 +97,6 @@ function Pills<T extends string>({
 }) {
   return (
     <div role="group" aria-label={label} className="relative flex flex-wrap gap-1">
-      <HorizontalSlidingIndicator
-        activeKey={value}
-        className="rounded-chip bg-selected shadow-raised"
-      />
       {options.map((option) => {
         const active = option.value === value;
         return (
@@ -113,7 +108,9 @@ function Pills<T extends string>({
             onClick={() => onChange(option.value)}
             className={cn(
               "relative h-7 cursor-pointer rounded-chip px-2.5 text-label capitalize outline-none transition-colors duration-(--dur-hover) focus-visible:shadow-focus active:scale-[0.98]",
-              active ? "text-fg" : "text-fg-muted hover:text-fg",
+              active
+                ? "bg-selected text-fg not-focus-visible:shadow-raised"
+                : "text-fg-muted hover:text-fg",
             )}
           >
             <span className="relative z-10">{option.label}</span>
