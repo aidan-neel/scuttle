@@ -176,7 +176,7 @@ const hiddenWorkers: Scenario = {
     );
     await page.waitForSelector('[data-crew-row="done"]', 10_000);
     await Bun.sleep(400);
-    await page.click('[data-crew-row="done"] > div > button[aria-expanded]');
+    await page.click('[data-crew-row="done"] [data-crew-header] button[aria-expanded]');
     const workerLink = `[data-crew-row] [aria-label="Workers"] a[href=${js(`/threads/${child}`)}]`;
     const linkShown = await succeeds(page.waitForSelector(workerLink, 5_000));
     check("Parent thread exposes a clickable worker entry", linkShown);

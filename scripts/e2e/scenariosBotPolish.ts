@@ -16,7 +16,7 @@ import { type CrewSeed, delegateFromCaptain, settleCrew } from "./scenariosCrew.
 const THEME_KEY = "scuttle.preferences.v1";
 const WORK_ROW = "[data-work-row] button";
 const CREW_ROW = "[data-crew-row]";
-const CREW_HEADER = `${CREW_ROW} :is(button[aria-expanded], p)`;
+const CREW_HEADER = `${CREW_ROW} :is([data-crew-header], p)`;
 const SHOW_RAIL = 'button[aria-label="Show live crew rail"]';
 const HIDE_RAIL = 'button[aria-label="Close live crew rail"]';
 const HEADER_FACE = `document.querySelector("main header:has(h2) .bot-identicon")`;

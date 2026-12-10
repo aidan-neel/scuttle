@@ -13,7 +13,7 @@ import { type CrewSeed, delegateFromCaptain, settleCrew } from "./scenariosCrew.
 const SHOW_RAIL = 'button[aria-label="Show live crew rail"]';
 const HIDE_RAIL = 'button[aria-label="Close live crew rail"]';
 const LIVE_CREW_ROW = '[data-crew-row="live"]';
-const HANDOFF_TOGGLE = "[data-crew-row] > div > button[aria-expanded]";
+const HANDOFF_TOGGLE = "[data-crew-row] [data-crew-header] button[aria-expanded]";
 const ASK = "[data-bot-tail] [data-crew-ask]";
 
 const list = (value: unknown) => (Array.isArray(value) ? value.map(String) : []);
