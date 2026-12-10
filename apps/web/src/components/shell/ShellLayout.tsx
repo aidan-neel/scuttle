@@ -192,7 +192,7 @@ export function ShellLayout({
           {!isSettings && (
             <div
               onDoubleClick={handleDesktopDragDoubleClick}
-              className="desktop-drag relative z-10 flex h-[max(2.75rem,var(--desktop-mac-titlebar-height))] shrink-0 items-center bg-sidebar pr-[calc(0.5rem+var(--desktop-controls-inset))] pl-[calc(0.5rem+var(--desktop-mac-left-inset))] shadow-[inset_0_-1px_0_rgb(0_0_0/55%),0_1px_0_var(--color-edge)] md:hidden"
+              className="desktop-drag relative z-10 flex h-[max(2.75rem,var(--desktop-mac-titlebar-height))] shrink-0 items-center border-b border-edge bg-sidebar pr-[calc(0.5rem+var(--desktop-controls-inset))] pl-[calc(0.5rem+var(--desktop-mac-left-inset))] md:hidden"
             >
               <NarrowSidebarButton open={drawerOpen} onToggle={() => setDrawerOpen(!drawerOpen)} />
               {desktopChrome.showLogo && (
@@ -209,7 +209,7 @@ export function ShellLayout({
           <div
             data-workspace-canvas=""
             className={cn(
-              "relative isolate flex min-h-0 flex-1 flex-col overflow-hidden bg-canvas md:rounded-canvas md:border md:border-canvas-edge md:shadow-(--shadow-canvas)",
+              "relative isolate flex min-h-0 flex-1 flex-col overflow-hidden bg-canvas md:rounded-canvas md:border md:border-canvas-edge",
               tabBarVisible && "[--workspace-tab-bar-height:2.75rem]",
             )}
           >
