@@ -247,3 +247,42 @@ describe("image card quick actions", () => {
     expect(find('[data-image-card="tile"] [data-image-caption]')).not.toBeNull();
   });
 });
+
+describe("image grid layout", () => {
+  const tileImage = (name: string, alt: string): GalleryImage => ({
+    source: { kind: "remote", url: `https://example.com/${name}` },
+    alt,
+    name,
+  });
+
+  test("keeps three captioned tiles inside their own grid cells", async () => {
+    const images = [
+      tileImage("a.png", DIAGRAM.alt),
+      tileImage("b.png", "Variant B with another long caption"),
+      tileImage("c.png", "Variant C"),
+    ];
+    await mount(<gallery.MarkdownImages images={images} />);
+
+    const grid = find('[data-image-grid="3"]');
+    expect(classesOf(grid)).toEqual(expect.arrayContaining(["grid", "grid-cols-2"]));
+    const wraps = [...document.querySelectorAll('[data-image-card-wrap="tile"]')];
+    const cards = [...document.querySelectorAll('[data-image-card="tile"]')];
+    expect(wraps).toHaveLength(3);
+    expect(wraps.every((wrap) => wrap.parentElement === grid)).toBe(true);
+    for (const wrap of wraps) expect(classesOf(wrap)).toContain("min-w-0");
+    for (const card of cards)
+      expect(classesOf(card)).toEqual(expect.arrayContaining(["w-full", "min-w-0"]));
+  });
+
+  test("clamps tile captions to two lines and keeps the full text in the title", async () => {
+    await mount(<gallery.MarkdownImages images={[DIAGRAM, NO_ALT]} />);
+
+    const caption = find('[data-image-card="tile"] [data-image-caption]');
+    expect(classesOf(caption)).not.toContain("truncate");
+    expect(classesOf(caption.firstElementChild)).toEqual(
+      expect.arrayContaining(["line-clamp-2", "wrap-anywhere"]),
+    );
+    expect(caption.textContent).toBe(DIAGRAM.alt);
+    expect(caption.getAttribute("title")).toBe(DIAGRAM.alt);
+  });
+});

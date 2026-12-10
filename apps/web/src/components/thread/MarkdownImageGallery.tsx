@@ -135,7 +135,7 @@ function ImageCard({
 
   if (loaded.kind === "unavailable" || (src !== undefined && src === failedSrc)) {
     return tile ? (
-      <span className="flex min-h-24 items-center justify-center rounded-card border border-edge/70 bg-chrome/60 p-2">
+      <span className="flex min-h-24 min-w-0 items-center justify-center rounded-card border border-edge/70 bg-chrome/60 p-2">
         <ImageFallback image={image} />
       </span>
     ) : (
@@ -198,7 +198,7 @@ function ImageCard({
         className={cn(
           "cursor-zoom-in overflow-hidden rounded-card border border-edge/70 bg-chrome/60 text-left align-top transition-[border-color] duration-(--dur-hover) hover:border-edge-strong focus-visible:shadow-focus focus-visible:outline-none",
           tile
-            ? "flex min-w-0 flex-col"
+            ? "flex w-full min-w-0 flex-col"
             : cn(
                 "block w-fit max-w-full",
                 // An unloaded <img> has no intrinsic width; without this floor the w-fit card
@@ -232,12 +232,13 @@ function ImageCard({
         {image.alt.length > 0 && (
           <span
             data-image-caption=""
+            title={tile ? image.alt : undefined}
             className={cn(
               "block border-t border-edge/60 font-sans text-meta text-fg-muted",
-              tile ? "truncate px-2.5 py-1.5" : "w-0 min-w-full px-3 py-1.5",
+              tile ? "px-2.5 py-1.5" : "w-0 min-w-full px-3 py-1.5",
             )}
           >
-            {image.alt}
+            {tile ? <span className="line-clamp-2 wrap-anywhere">{image.alt}</span> : image.alt}
           </span>
         )}
       </button>
