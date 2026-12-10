@@ -5,6 +5,7 @@ import {
   UpdateModelTierConfigInput,
   UpdateProjectInput,
   UpdateSkillSettingsInput,
+  UpdateSkillSourcesInput,
   UsageProviderFilter,
   UsageRange,
 } from "@scuttle/contracts";
@@ -281,6 +282,23 @@ export const handleApiRequest = (
           ),
         );
       }
+    }
+
+    if (pathname === "/api/skill-sources") {
+      const skillService = yield* SkillService.SkillService;
+      if (method === "GET") return Response.json(yield* skillService.getSources());
+      if (method === "PUT") {
+        return yield* badRequest.respond(
+          readAndDecode(request, UpdateSkillSourcesInput).pipe(
+            Effect.flatMap((input) => skillService.updateSources(input)),
+          ),
+        );
+      }
+    }
+
+    if (method === "POST" && pathname === "/api/skill-sources/rescan") {
+      const skillService = yield* SkillService.SkillService;
+      return Response.json(yield* skillService.rescan());
     }
 
     const skillById = matchRoute(pathname, /^\/api\/skills\/([^/]+)$/);

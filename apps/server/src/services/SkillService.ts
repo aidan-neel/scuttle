@@ -4,18 +4,26 @@ import type {
   ScuttleSkill,
   ScuttleSkillDetail,
   SkillSettings,
+  SkillSourcesState,
   UpdateSkillSettingsInput,
+  UpdateSkillSourcesInput,
 } from "@scuttle/contracts";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Schema from "effect/Schema";
 import * as ServerConfig from "../config.ts";
 import * as Sqlite from "../persistence/Sqlite.ts";
 import { parseSkillFrontmatter } from "./contextScan/frontmatter.ts";
 import * as EventBus from "./EventBus.ts";
+import {
+  loadSkillCatalog,
+  MAX_SKILL_FILE_BYTES,
+  SKILL_COMMAND_PREFIX,
+  type SkillCatalog,
+} from "./skills/personalSkills.ts";
+import { readExtraSkillDirs, writeExtraSkillDirs } from "./skills/skillSourcesStore.ts";
 import { readSkillSettings, writeSkillSettings } from "./skillSettings.ts";
-
-const SKILL_COMMAND_PREFIX = "/scuttle:";
 
 const INVOCATION_RE =
   /^(?:\/(?:(scuttle|skuttle|repo):)?|\$)([a-z0-9][a-z0-9-]*)(?:\s+([\s\S]*))?$/i;
@@ -92,13 +100,13 @@ interface ParsedSkillInvocation {
 }
 
 const skillSourcesFor = (namespace: string | undefined): ReadonlyArray<ScuttleSkill["source"]> => {
-  if (namespace === undefined) return ["vendored", "repo"];
-  return namespace.toLowerCase() === "repo" ? ["repo"] : ["vendored"];
+  if (namespace === undefined) return ["personal", "vendored", "repo"];
+  return namespace.toLowerCase() === "repo" ? ["repo"] : ["personal", "vendored"];
 };
 
 /**
- * `/scuttle:<id>` resolves vendored skills only and `/repo:<id>` resolves repo skills only.
- * A bare `/<id>` or `$<id>` prefers the vendored skill, so a checkout cannot shadow a built-in.
+ * `/scuttle:<id>` resolves personal and vendored skills and `/repo:<id>` resolves repo skills only.
+ * A bare `/<id>` or `$<id>` prefers the user's own skills, so a checkout cannot shadow them.
  */
 export const matchSkillInvocation = (
   skills: ReadonlyArray<ScuttleSkill>,
@@ -171,6 +179,7 @@ const readSkillDetail = (
   }
 
   try {
+    if (NodeFS.statSync(targetPath).size > MAX_SKILL_FILE_BYTES) return null;
     const raw = NodeFS.readFileSync(targetPath, "utf8");
     const content = activeFile === "SKILL.md" ? stripFrontmatter(raw) : raw;
     return {
@@ -184,6 +193,33 @@ const readSkillDetail = (
   }
 };
 
+export class SkillSourcesError extends Schema.TaggedError<SkillSourcesError>()(
+  "SkillSourcesError",
+  { path: Schema.String, reason: Schema.String },
+) {
+  override get message(): string {
+    return `${this.path}: ${this.reason}`;
+  }
+}
+
+const normalizeExtraDirs = Effect.fn("SkillService.normalizeExtraDirs")(function* (
+  dirs: ReadonlyArray<string>,
+) {
+  const normalized: string[] = [];
+  for (const raw of dirs) {
+    const expanded = ServerConfig.expandHomeDir(raw.trim());
+    if (!NodePath.isAbsolute(expanded)) {
+      return yield* new SkillSourcesError({
+        path: raw,
+        reason: "Use an absolute path, or one that starts with ~/.",
+      });
+    }
+    const resolved = NodePath.resolve(expanded);
+    if (!normalized.includes(resolved)) normalized.push(resolved);
+  }
+  return normalized;
+});
+
 export class SkillService extends Context.Service<
   SkillService,
   {
@@ -193,18 +229,47 @@ export class SkillService extends Context.Service<
     readonly resolveInvocation: (prompt: string) => Effect.Effect<ParsedSkillInvocation | null>;
     readonly getSettings: () => Effect.Effect<SkillSettings>;
     readonly updateSettings: (input: UpdateSkillSettingsInput) => Effect.Effect<SkillSettings>;
+    readonly getSources: () => Effect.Effect<SkillSourcesState>;
+    readonly updateSources: (
+      input: UpdateSkillSourcesInput,
+    ) => Effect.Effect<SkillSourcesState, SkillSourcesError>;
+    readonly rescan: () => Effect.Effect<SkillSourcesState>;
   }
 >()("scuttle/server/SkillService") {}
+
+const ensureDir = (dir: string) =>
+  Effect.try(() => NodeFS.mkdirSync(dir, { recursive: true })).pipe(
+    Effect.catch((cause) =>
+      Effect.logWarning("Could not create the personal skills folder", cause),
+    ),
+  );
 
 const make = Effect.gen(function* () {
   const config = yield* ServerConfig.ServerConfig;
   const { db } = yield* Sqlite.SqliteDatabase;
   const eventBus = yield* EventBus.EventBus;
-  let cached: ReadonlyArray<ScuttleSkill> | undefined;
-  const getSkills = (): ReadonlyArray<ScuttleSkill> => {
-    cached ??= getCachedVendoredSkills(config.skillsRoot);
-    return cached;
-  };
+  const personalDir = config.personalSkillsDir;
+  const load = (): SkillCatalog =>
+    loadSkillCatalog({
+      bundled: getCachedVendoredSkills(config.skillsRoot),
+      personalDir,
+      extraDirs: readExtraSkillDirs(db),
+    });
+
+  yield* ensureDir(personalDir);
+  let catalog: SkillCatalog | undefined;
+  const current = () => (catalog ??= load());
+  const getSkills = () => current().skills;
+  const sources = (): SkillSourcesState => ({
+    personalDir,
+    extraDirs: readExtraSkillDirs(db),
+    errors: current().errors,
+  });
+  const rescan = Effect.fn("SkillService.rescan")(function* () {
+    catalog = load();
+    yield* eventBus.publish({ kind: "skills.catalog.updated", skills: catalog.skills });
+    return sources();
+  });
 
   return {
     skillsRoot: config.skillsRoot,
@@ -221,6 +286,15 @@ const make = Effect.gen(function* () {
       yield* eventBus.publish({ kind: "skills.settings.updated", settings });
       return settings;
     }),
+    getSources: () => Effect.sync(sources),
+    updateSources: Effect.fn("SkillService.updateSources")(function* (
+      input: UpdateSkillSourcesInput,
+    ) {
+      const extraDirs = yield* normalizeExtraDirs(input.extraDirs);
+      writeExtraSkillDirs(db, extraDirs);
+      return yield* rescan();
+    }),
+    rescan,
   };
 });
 
