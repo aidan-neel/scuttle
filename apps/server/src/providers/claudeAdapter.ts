@@ -99,6 +99,10 @@ const probeClaude: ProbeableAdapter["probe"] = (config, options) =>
     };
   });
 
+// Claude Code's stand-in reply for a turn with nothing to say, as after an interruption. It is not
+// the model's answer, so a turn that carries only this one completes with no reply.
+const isNoResponsePlaceholder = (text: string) => text.trim() === "No response requested.";
+
 const runClaudeTurn = async (input: HarnessTurnInput): Promise<HarnessTurnResult> => {
   const spec = getBuiltInProviderSpec("claude");
   const executable = resolveExecutable(input.config.binaryPath, spec.defaultBinary);
@@ -248,7 +252,8 @@ const runClaudeTurn = async (input: HarnessTurnInput): Promise<HarnessTurnResult
         if (block.type === "tool_use") onToolUse(block, true);
         else if (block.type === "text" && typeof block.text === "string") messageText += block.text;
       }
-      if (messageText.length > 0 && streamedAssistant.length === 0) {
+      const placeholder = isNoResponsePlaceholder(messageText);
+      if (messageText.length > 0 && streamedAssistant.length === 0 && !placeholder) {
         firstToken.mark();
         streamedAssistant = messageText;
         input.emit({ kind: "assistant.replace", text: messageText });
@@ -282,7 +287,11 @@ const runClaudeTurn = async (input: HarnessTurnInput): Promise<HarnessTurnResult
 
       if (parsed.is_error === true) {
         resultError = asString(parsed.result) ?? "Claude Code returned an error.";
-      } else if (typeof parsed.result === "string" && parsed.result.length > 0) {
+      } else if (
+        typeof parsed.result === "string" &&
+        parsed.result.length > 0 &&
+        !(streamedAssistant.length === 0 && isNoResponsePlaceholder(parsed.result))
+      ) {
         finalResultText = parsed.result;
         if (streamedAssistant.length === 0) {
           input.emit({ kind: "assistant.replace", text: parsed.result });
