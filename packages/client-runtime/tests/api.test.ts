@@ -233,4 +233,45 @@ describe("client-runtime Agent API", () => {
       },
     ]);
   });
+
+  it("calls POST /api/threads/:id/clear and decodes ClearThreadResult", async () => {
+    const thread = {
+      id: AGENT.primaryThreadId,
+      projectId: AGENT.projectId,
+      projectName: AGENT.projectName,
+      title: "Scuttle",
+      runtime: "local" as const,
+      branch: "main",
+      cwd: "/repo",
+      modelSelection: MODEL,
+      runtimeMode: "auto" as const,
+      interactionMode: "default" as const,
+      status: { kind: "idle" as const },
+      sessionEpoch: 2,
+      createdAt: "2026-11-25T00:00:00Z",
+      updatedAt: "2026-11-25T00:00:00Z",
+    };
+
+    const calls: { url: string; method: string; body: string | undefined }[] = [];
+    Object.assign(globalThis, {
+      fetch: async (input: string | URL | Request, init?: RequestInit) => {
+        const url =
+          typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+        calls.push({
+          url: new URL(url).pathname,
+          method: init?.method ?? "GET",
+          body: typeof init?.body === "string" ? init.body : undefined,
+        });
+        return Response.json({ thread, sessionEpoch: 2 });
+      },
+    });
+
+    const client = createScuttleApiClient("http://127.0.0.1:4310");
+    const result = await client.clearThread(thread.id);
+    expect(result.sessionEpoch).toBe(2);
+    expect(result.thread.id).toBe(thread.id);
+    expect(calls).toEqual([
+      { url: "/api/threads/thread-1/clear", method: "POST", body: JSON.stringify({}) },
+    ]);
+  });
 });
