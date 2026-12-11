@@ -45,6 +45,7 @@ export const PROVIDER_KINDS = {
   antigravity: "antigravity",
   opencode: "opencode",
   copilot: "copilot",
+  muse: "muse",
   "acp-registry": "acp-registry",
 } as const satisfies Record<ProviderKind, ProviderKind>;
 

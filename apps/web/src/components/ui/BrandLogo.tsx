@@ -1,6 +1,6 @@
 import { Zap as ZapIcon } from "@mynaui/icons-react";
 import type { ProviderKind } from "@scuttle/contracts";
-import { siClaude, siGithubcopilot } from "simple-icons";
+import { siClaude, siGithubcopilot, siMetaai } from "simple-icons";
 import antigravitySvg from "@/assets/antigravity.svg";
 import { cn } from "@/lib/utils";
 import { Icon } from "./Icon.tsx";
@@ -14,7 +14,7 @@ interface SinglePathBrand {
   readonly path: string;
 }
 
-const SINGLE_PATH_BRANDS: Record<"claude" | "codex" | "copilot", SinglePathBrand> = {
+const SINGLE_PATH_BRANDS: Record<"claude" | "codex" | "copilot" | "muse", SinglePathBrand> = {
   claude: {
     title: siClaude.title,
     viewBox: "0 0 24 24",
@@ -32,6 +32,12 @@ const SINGLE_PATH_BRANDS: Record<"claude" | "codex" | "copilot", SinglePathBrand
     viewBox: "0 0 24 24",
     fill: "var(--color-fg-secondary)",
     path: siGithubcopilot.path,
+  },
+  muse: {
+    title: "Muse Code",
+    viewBox: "0 0 24 24",
+    fill: `#${siMetaai.hex}`,
+    path: siMetaai.path,
   },
 };
 

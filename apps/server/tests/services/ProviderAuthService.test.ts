@@ -296,6 +296,7 @@ describe("ProviderAuthService login", () => {
       "codex",
       "antigravity",
       "opencode",
+      "muse",
       "copilot",
     ]);
     expect(NodeFS.existsSync(NodePath.join(h.dataDir, "credentials"))).toBe(false);

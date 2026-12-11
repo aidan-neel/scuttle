@@ -6,6 +6,7 @@ import type {
   ProviderKind,
   ProviderSnapshot,
 } from "@scuttle/contracts";
+import * as Schema from "effect/Schema";
 import { redactSecrets, safeErrorLine, stripAnsi } from "./loginOutput.ts";
 
 export type ApiKeySink =
@@ -91,6 +92,18 @@ export const parseCodexAccountHint = (output: string): string | null => {
   if (/logged in using chatgpt/i.test(line)) return "ChatGPT account";
   if (/logged in using an api key/i.test(line)) return "API key";
   return redactSecrets(line).slice(0, MAX_HINT_LENGTH);
+};
+
+const MuseUsage = Schema.fromJsonString(
+  Schema.Struct({ allowance: Schema.Struct({ tier: Schema.String }) }),
+);
+const decodeMuseUsage = Schema.decodeUnknownOption(MuseUsage);
+
+export const parseMuseAccountHint = (output: string): string | null => {
+  const usage = decodeMuseUsage(output.trim());
+  if (usage._tag === "None") return null;
+
+  return redactSecrets(usage.value.allowance.tier).slice(0, MAX_HINT_LENGTH) || null;
 };
 
 const none: CatalogEntry = {
@@ -246,6 +259,21 @@ const CATALOG: Readonly<Record<ProviderKind, CatalogEntry>> = {
           },
         }),
       },
+    },
+  },
+  muse: {
+    capabilities: {
+      login: { kind: "terminal", command: "muse login" },
+      apiKey: null,
+      signOut: true,
+      installCommand: null,
+    },
+    runtime: {
+      loginArgs: null,
+      signOutArgs: ["logout"],
+      statusCheck: { args: ["usage", "--json"], isSignedIn: () => true },
+      accountHint: { args: ["usage", "--json"], parse: parseMuseAccountHint },
+      apiKey: null,
     },
   },
   "acp-registry": none,
