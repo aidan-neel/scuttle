@@ -32,7 +32,6 @@ interface CrewTailOptions {
   readonly turns: ReadonlyArray<PlacedTurn>;
   readonly rounds: CrewRounds;
   readonly crew: Pick<Crew, "members">;
-  readonly waiting: boolean;
   readonly railOpen: boolean;
 }
 
@@ -49,11 +48,10 @@ export interface CrewTail {
   readonly turnCrewRow: (turnId: string) => ReactNode;
 }
 
-export function useCrewTail({ turns, rounds, crew, waiting, railOpen }: CrewTailOptions): CrewTail {
+export function useCrewTail({ turns, rounds, crew, railOpen }: CrewTailOptions): CrewTail {
   const needsYou = new Set(
     crew.members.filter((member) => member.approval !== undefined).map((m) => m.delegationId),
   );
-  const waitedTurnId = waiting ? [...rounds.keys()].at(-1) : undefined;
   const tailTurnId = tailRoundKey(rounds, turns.at(-1)?.id);
   // The round the tail let go of this commit lands under its turn, right where the tail held it.
   const [tail, setTail] = useState({ turnId: tailTurnId, handedOver: tailTurnId });
@@ -67,14 +65,7 @@ export function useCrewTail({ turns, rounds, crew, waiting, railOpen }: CrewTail
     const round = turnId === undefined ? undefined : rounds.get(turnId);
     if (round === undefined) return null;
 
-    return (
-      <CrewRow
-        delegations={round}
-        needsYou={needsYou}
-        railOpen={railOpen}
-        current={turnId === waitedTurnId}
-      />
-    );
+    return <CrewRow delegations={round} needsYou={needsYou} railOpen={railOpen} />;
   };
 
   const turnCrewRow = (turnId: string) => (

@@ -3,10 +3,6 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { useLeaveSettings } from "@/components/shell/settingsNavigation.ts";
 import { Icon } from "@/components/ui/Icon.tsx";
-import {
-  HorizontalSlidingIndicator,
-  VerticalSlidingIndicator,
-} from "@/components/ui/SlidingTabIndicator.tsx";
 import { cn } from "@/lib/utils";
 import { SearchField } from "./primitives.tsx";
 import { ALL_SECTIONS, type SectionEntry, type SectionId } from "./sections.ts";
@@ -47,7 +43,6 @@ export function SettingsSidebarNav({ active }: { readonly active: SectionId }) {
         aria-label="Settings"
         className="scrollbar-none relative flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto pt-1 pb-4 mask-[linear-gradient(to_bottom,transparent,black_8px,black_calc(100%-24px),transparent)]"
       >
-        <VerticalSlidingIndicator activeKey={active} className="rounded-row bg-fg/7" />
         {groups.map((group) => (
           <div key={group.label} className="flex flex-col gap-px">
             <div className="px-2 pb-1 text-meta font-medium text-fg-muted">{group.label}</div>
@@ -63,7 +58,9 @@ export function SettingsSidebarNav({ active }: { readonly active: SectionId }) {
                   aria-current={selected ? "page" : undefined}
                   className={cn(
                     ITEM,
-                    selected ? "text-fg" : "text-fg-muted hover:bg-fg/4 hover:text-fg-secondary",
+                    selected
+                      ? "bg-fg/7 text-fg"
+                      : "text-fg-muted hover:bg-fg/4 hover:text-fg-secondary",
                   )}
                 >
                   <span className="relative z-10 inline-flex min-w-0 items-center gap-2.5">
@@ -104,7 +101,6 @@ export function SettingsNavCompact({ active }: { readonly active: SectionId }) {
         aria-label="Settings"
         className="scrollbar-none relative flex gap-1 overflow-x-auto px-0.5 pb-0.5"
       >
-        <HorizontalSlidingIndicator activeKey={active} className="rounded-chip bg-fg/7" />
         {ALL_SECTIONS.map((section) => {
           const selected = section.id === active;
           return (
@@ -118,7 +114,9 @@ export function SettingsNavCompact({ active }: { readonly active: SectionId }) {
               className={cn(
                 ITEM,
                 "h-7 shrink-0 gap-1.5 rounded-chip px-2 text-label",
-                selected ? "text-fg" : "text-fg-muted hover:bg-(--wash) hover:text-fg-secondary",
+                selected
+                  ? "bg-fg/7 text-fg"
+                  : "text-fg-muted hover:bg-(--wash) hover:text-fg-secondary",
               )}
             >
               <span className="relative z-10 inline-flex items-center gap-1.5">

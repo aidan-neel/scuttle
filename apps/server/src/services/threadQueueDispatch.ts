@@ -33,12 +33,10 @@ import { interruptThreadRun } from "./threadRewind.ts";
 import { ThreadServiceError } from "./threadServiceTypes.ts";
 import { readThreadById } from "./threadStore.ts";
 import { isAutomatedOrigin } from "./turnQueries.ts";
+import type { TurnMessageInput } from "./turnRunInput.ts";
 import type { ActiveRun, PendingApprovalResolver } from "./turnRunner.ts";
 
-type SteeringTurnInput = Pick<
-  SendTurnInput,
-  "prompt" | "attachments" | "modelSelection" | "runtimeMode" | "interactionMode"
-> & { readonly origin?: TurnOrigin };
+type SteeringTurnInput = TurnMessageInput & { readonly origin?: TurnOrigin };
 
 /** Stops the run a new turn replaces. Resolves once that run has ended. */
 export type SupersedeRun = () => Promise<void>;
@@ -73,14 +71,15 @@ export const supersedeActiveRun = (
   });
 };
 
-// A bot's turn often ends by reporting the workers it just started, so steering it would cut the
-// report off. A person's message to a bot waits for the turn unless they steer on purpose.
+// A wakeup or a bot's turn often ends by reporting the workers it just started, so a message that
+// leaves the choice to Scuttle waits for it. An explicit steer or queue always wins.
 const midRunMode = (
   db: Database,
   activeRuns: ReadonlyMap<string, ActiveRun>,
   threadId: ThreadId,
   turnInput: SendTurnInput,
 ): SendTurnMode => {
+  if (turnInput.mode === "steer" || turnInput.mode === "queue") return turnInput.mode;
   const active = activeRuns.get(threadId);
   const reporting = active?.origin === "system" && active.settling !== true;
   if (reporting) return "queue";
@@ -126,6 +125,7 @@ export const queueTurn = (input: {
     prompt: turnInput.prompt,
     ...omitUndefined({
       attachments: turnInput.attachments,
+      promptChips: turnInput.promptChips,
       modelSelection: turnInput.modelSelection,
       runtimeMode: turnInput.runtimeMode,
       interactionMode: turnInput.interactionMode,
@@ -147,7 +147,11 @@ export const queueRetryFirst = (input: {
   const queued = enqueueTurn(db, {
     threadId,
     prompt: turn.userMessage,
-    ...omitUndefined({ attachments: turn.attachments, origin: turn.origin }),
+    ...omitUndefined({
+      attachments: turn.attachments,
+      promptChips: turn.promptChips,
+      origin: turn.origin,
+    }),
   });
   moveQueuedTurnToFront(db, threadId, queued.id);
   publishQueue(db, input.eventBus, threadId);
@@ -202,6 +206,7 @@ const queuedTurnInput = (item: QueuedTurn): SteeringTurnInput => ({
   prompt: item.prompt,
   ...omitUndefined({
     attachments: item.attachments,
+    promptChips: item.promptChips,
     modelSelection: item.modelSelection,
     runtimeMode: item.runtimeMode,
     interactionMode: item.interactionMode,

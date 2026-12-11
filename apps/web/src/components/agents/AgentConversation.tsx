@@ -23,6 +23,7 @@ import {
 import { useClearThread } from "@/components/thread/useClearThread.ts";
 import {
   type ComposerSubmitOutcome,
+  queuedInsteadOfSteerNotice,
   toSubmitOutcome,
 } from "@/components/home/ComposerBottomBar.tsx";
 import { HALO_ACCENT } from "@/components/backdrop/accents.ts";
@@ -51,7 +52,7 @@ import { findPendingQuestion } from "@/components/thread/questionModel.ts";
 import { BareKeyProjectContext } from "@/components/thread/entityScope.ts";
 import { useStickToBottom } from "@/components/thread/useStickToBottom.ts";
 import { useTurnJump } from "@/components/thread/useTurnJump.ts";
-import { useWaitingOn, WaitingAnnouncement } from "@/components/thread/WaitingLine.tsx";
+import { useWaitingOn, WaitingAnnouncement } from "@/components/thread/WaitingAnnouncement.tsx";
 import { useCrew } from "@/components/thread/crew/useCrew.ts";
 import { BotIdenticon } from "@/components/ui/BotIdenticon.tsx";
 import { useThreadLive } from "@/lib/liveStore.ts";
@@ -130,12 +131,11 @@ export function AgentConversation({ agent, detail, onViewAgent, jump }: AgentCon
     turns,
     rounds: crewRounds,
     crew,
-    waiting: waiting !== null,
     railOpen,
   });
   const leadIdentity = {
     name: agent.name,
-    face: <BotIdenticon avatar={botAvatarFor(agent)} seed={agent.id} size="sm" mood="waiting" />,
+    face: <BotIdenticon avatar={botAvatarFor(agent)} size="sm" mood="waiting" />,
   };
   const composerId = agentComposerId(agent.id);
   useComposerFocusRetention(composerId, scrollRef);
@@ -178,6 +178,7 @@ export function AgentConversation({ agent, detail, onViewAgent, jump }: AgentCon
       prompt: payload.prompt,
       modelSelection: payload.modelSelection,
       ...(payload.attachments.length > 0 ? { attachments: [...payload.attachments] } : {}),
+      ...(payload.promptChips.length > 0 ? { promptChips: [...payload.promptChips] } : {}),
     };
     try {
       const edited = await queue.submitEdit(payload);
@@ -189,6 +190,7 @@ export function AgentConversation({ agent, detail, onViewAgent, jump }: AgentCon
         ...input,
         ...(payload.mode !== undefined ? { mode: payload.mode } : {}),
       });
+      setSubmitError(queuedInsteadOfSteerNotice(payload.mode, result));
       return toSubmitOutcome(result, queue.tray.items);
     } catch (error) {
       setSubmitError(describeApiError(error, "Failed to send message."));
@@ -267,12 +269,7 @@ export function AgentConversation({ agent, detail, onViewAgent, jump }: AgentCon
                     className="absolute -top-6 left-1/2 -z-10 h-36 w-80 max-w-full -translate-x-1/2 opacity-80 [mask-image:radial-gradient(closest-side,#000_35%,transparent)]"
                   />
                 )}
-                <BotIdenticon
-                  avatar={botAvatarFor(agent)}
-                  size="xl"
-                  mood={botMood}
-                  seed={agent.id}
-                />
+                <BotIdenticon avatar={botAvatarFor(agent)} size="xl" mood={botMood} />
                 <h2 className="mt-3 font-display text-[1.375rem] leading-tight font-medium tracking-tight text-fg">
                   {agent.name}
                 </h2>
@@ -384,7 +381,6 @@ export function AgentConversation({ agent, detail, onViewAgent, jump }: AgentCon
               updateThread(thread.id, { compactAtTokens: tokens }).then(() => undefined)
             }
             running={isRunning}
-            activeDispatch="queue"
             stoppable={waiting !== null}
             onSubmit={handleSubmit}
             onStop={isRunning ? handleStop : handleStopWorkers}

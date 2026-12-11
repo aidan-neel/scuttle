@@ -4,7 +4,6 @@ import { Check as CheckIcon } from "@mynaui/icons-react";
 import { Button } from "@/components/ui/Button.tsx";
 import { DotSpinner } from "@/components/ui/DotSpinner.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
-import { HorizontalSlidingIndicator } from "@/components/ui/SlidingTabIndicator.tsx";
 import { SwapText } from "@/components/ui/SwapText.tsx";
 import { cn } from "@/lib/utils";
 import { AUTH_COPY, AUTH_MODES, type AuthMode } from "./authForm.ts";
@@ -34,10 +33,6 @@ export function AuthModeSwitch({
       }}
       className="relative flex h-8 rounded-control bg-fg/[0.05] p-0.5 in-data-[appearance=light]:[box-shadow:inset_0_0_0_1px_color-mix(in_oklab,var(--color-edge)_60%,transparent)]"
     >
-      <HorizontalSlidingIndicator
-        activeKey={mode}
-        className={`${SEGMENT_RADIUS} shadow-raised [background:linear-gradient(180deg,var(--fill-raised-top),var(--fill-raised-bottom))]`}
-      />
       {AUTH_MODES.map((option) => (
         <Radio.Root
           key={option}
@@ -45,7 +40,7 @@ export function AuthModeSwitch({
           className={cn(
             "relative grid flex-1 cursor-pointer place-items-center text-label text-fg-muted outline-none select-none",
             "transition-[color,opacity] duration-(--dur-hover) ease-hover hover:text-fg-secondary focus-visible:shadow-focus",
-            "data-checked:font-medium data-checked:text-fg data-disabled:cursor-default data-disabled:opacity-60",
+            "data-checked:font-medium data-checked:text-fg data-checked:[background:linear-gradient(180deg,var(--fill-raised-top),var(--fill-raised-bottom))] data-checked:not-focus-visible:shadow-raised data-disabled:cursor-default data-disabled:opacity-60",
             SEGMENT_RADIUS,
           )}
         >

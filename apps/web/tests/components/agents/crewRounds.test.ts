@@ -4,7 +4,6 @@ import type { AgentDelegation, ThreadLive } from "@scuttle/contracts";
 import { ActivityId, ThreadId, TurnId } from "@scuttle/shared/ids";
 import { workerPhrase } from "../../../src/components/agents/CrewRowWorkers.tsx";
 import {
-  crewVerb,
   groupCrewRounds,
   tailRoundKey,
   namedWorkers,
@@ -99,11 +98,6 @@ describe("crew row words", () => {
   test("names up to three workers and counts four or more", () => {
     expect(namedWorkers(["a", "b", "c"])).toEqual(["a", "b", "c"]);
     expect(namedWorkers(["a", "b", "c", "d"])).toBeNull();
-  });
-
-  test("answers when every running worker waits on the Lead, else waits on them", () => {
-    expect(crewVerb([{ status: "waiting_parent" }])).toBe("Answering");
-    expect(crewVerb([{ status: "waiting_parent" }, { status: "running" }])).toBe("Waiting on");
   });
 
   test("writes the finished receipt as one line with names, a count, how long, and what missed", () => {

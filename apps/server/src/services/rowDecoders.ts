@@ -6,6 +6,7 @@ import {
   type InteractionMode,
   type ModelSelection,
   type ProviderKind,
+  PromptChips,
   type RuntimeMode,
   ThreadAttachment,
   type ThreadRuntime,
@@ -90,6 +91,17 @@ export const parseThreadAttachments = (
   const decoded = decodeThreadAttachments(safeJsonParse(raw));
   return decoded._tag === "Some" ? decoded.value : [];
 };
+
+const decodePromptChips = Schema.decodeUnknownOption(PromptChips);
+
+export const parsePromptChips = (raw: string | null | undefined): PromptChips => {
+  if (!raw) return [];
+  const decoded = decodePromptChips(safeJsonParse(raw));
+  return decoded._tag === "Some" ? decoded.value : [];
+};
+
+export const promptChipsJson = (chips: PromptChips | undefined): string | null =>
+  chips && chips.length > 0 ? JSON.stringify(chips) : null;
 
 export const FALLBACK_MODEL: ModelSelection = {
   providerId: ProviderId.make("claude"),

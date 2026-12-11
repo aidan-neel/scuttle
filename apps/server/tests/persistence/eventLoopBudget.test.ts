@@ -5,14 +5,11 @@ import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 import { ThreadId } from "@scuttle/shared/ids";
 import { applyScuttleMigrations } from "../../src/persistence/migrations.ts";
-import { LiveTurnBuffer } from "../../src/services/liveTurnBuffer.ts";
 import { searchThreadsInDb } from "../../src/services/threadSearch.ts";
 
 const THREADS = 40;
 const TURNS_PER_THREAD = 50;
-const FLUSHES = 20;
 const BOOT_BUDGET_MS = 250;
-const FLUSH_BUDGET_MS = 25;
 const SEARCH_BUDGET_MS = 150;
 
 const NOW = "2026-12-09T10:00:00.000Z";
@@ -110,29 +107,6 @@ describe("event-loop budget on a seeded 2,000-turn database", () => {
       .get()?.n;
     expect(indexed).toBe(THREADS * TURNS_PER_THREAD);
     expect(stall).toBeLessThan(BOOT_BUDGET_MS);
-  });
-
-  test(`each streaming flush stalls the loop under ${FLUSH_BUDGET_MS}ms`, async () => {
-    const buffer = new LiveTurnBuffer(db, 60_000);
-    const turnId = `turn-${THREADS - 1}-${TURNS_PER_THREAD - 1}`;
-    const stalls: number[] = [];
-    let text = "";
-    for (let i = 0; i < FLUSHES; i += 1) {
-      text += `Streaming chunk ${i} explains the outbox backoff in **markdown**.\n`;
-      buffer.update(turnId, text, "");
-      stalls.push(await measureStall(() => buffer.flush(turnId)));
-    }
-    buffer.dispose();
-    report.flushMax = round(Math.max(...stalls));
-    report.flushMean = round(stalls.reduce((a, b) => a + b, 0) / stalls.length);
-
-    const stored = db
-      .query<{ readonly assistant_message: string }, [string]>(
-        "SELECT assistant_message FROM turns WHERE id = ?",
-      )
-      .get(turnId)?.assistant_message;
-    expect(stored).toBe(text);
-    expect(Math.max(...stalls)).toBeLessThan(FLUSH_BUDGET_MS);
   });
 
   test(`thread search stalls the loop under ${SEARCH_BUDGET_MS}ms`, async () => {

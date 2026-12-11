@@ -157,6 +157,7 @@ function HomePage() {
         interactionMode,
         ...(environment === null ? {} : { environmentId: environment.id }),
         ...(payload.attachments.length > 0 ? { attachments: [...payload.attachments] } : {}),
+        ...(payload.promptChips.length > 0 ? { promptChips: [...payload.promptChips] } : {}),
       });
       await navigate({ to: "/threads/$threadId", params: { threadId: detail.thread.id } });
     } catch (error) {
@@ -201,7 +202,7 @@ function HomePage() {
             </div>
           )}
           <div className="-mt-6 mb-12 flex justify-center">
-            <ScuttleLogo animated className="text-[1.75rem] text-fg" />
+            <ScuttleLogo className="text-[1.75rem] text-fg" />
           </div>
           <Composer
             draftKey="home"

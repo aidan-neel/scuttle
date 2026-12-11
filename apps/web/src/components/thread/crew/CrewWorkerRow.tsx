@@ -119,10 +119,8 @@ export function CrewWorkerRow({ member, returnFocusId, onRespond }: CrewWorkerRo
       <div className="flex h-8 min-w-0 items-center gap-2.5 rounded-chip pr-1 pl-2 hover:bg-(--wash)">
         <BotIdenticon
           avatar={member.avatar}
-          seed={member.avatarSeed}
           size="sm"
           mood={memberMood(presence, live, finished)}
-          still
         />
         <button
           type="button"

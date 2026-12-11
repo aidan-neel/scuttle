@@ -1,0 +1,74 @@
+import { describe, expect, it } from "bun:test";
+import type { ModelSelection, ModelTierConfig } from "@scuttle/contracts";
+import { ProviderId } from "@scuttle/shared/ids";
+import { collapseModelStackEdits, type ModelStackEdit } from "../../src/services/modelStackDiff.ts";
+
+const model = (slug: string): ModelSelection => ({
+  providerId: ProviderId.make("claude"),
+  providerKind: "claude",
+  model: slug,
+});
+
+const A = model("a");
+const B = model("b");
+const C = model("c");
+
+const tiers = (
+  before: ModelTierConfig,
+  after: ModelTierConfig,
+  scope: "global" | "project" | "agent" = "global",
+): ModelStackEdit => ({ kind: "tiers", scope, before, after });
+
+describe("collapseModelStackEdits", () => {
+  it("turns a run of edits into one old -> new line per role", () => {
+    const sections = collapseModelStackEdits([
+      tiers({ medium: A }, { medium: B }),
+      tiers({ medium: B }, { medium: C }),
+      tiers({ medium: C }, { medium: C, nano: A }),
+    ]);
+    expect(sections).toEqual([
+      { label: "Global", lines: ["nano: not set -> claude/a", "medium: claude/a -> claude/c"] },
+    ]);
+  });
+
+  it("shows nothing when a role is changed and changed back", () => {
+    expect(
+      collapseModelStackEdits([
+        tiers({ medium: A }, { medium: B }),
+        tiers({ medium: B }, { medium: A }),
+        { kind: "enabled", before: true, after: false },
+        { kind: "enabled", before: false, after: true },
+      ]),
+    ).toEqual([]);
+  });
+
+  it("shows only the final seat list after many panel and council edits", () => {
+    const edits: ModelStackEdit[] = [];
+    let panel: ReadonlyArray<ModelSelection> = [A];
+    for (const next of [[A, B], [A, B, C], [B, C], [B], [B, C]]) {
+      edits.push(tiers({ panel: [...panel] }, { panel: next }));
+      panel = next;
+    }
+    edits.push(tiers({ panel: [...panel] }, { panel: [...panel], council: [C] }));
+    edits.push(tiers({ panel: [...panel], council: [C] }, { panel: [...panel] }));
+    expect(collapseModelStackEdits(edits)).toEqual([
+      { label: "Global", lines: ["panel is now: claude/b, claude/c"] },
+    ]);
+  });
+
+  it("keeps each scope's net change apart and reports the stack switch first", () => {
+    expect(
+      collapseModelStackEdits([
+        tiers({}, { small: A }, "agent"),
+        { kind: "enabled", before: false, after: true },
+        tiers({ small: B }, { small: C }, "project"),
+        tiers({ panel: [A] }, {}),
+      ]),
+    ).toEqual([
+      { label: "Model stack", lines: ["turned on"] },
+      { label: "Global", lines: ["panel is now: no seats"] },
+      { label: "This project", lines: ["small: claude/b -> claude/c"] },
+      { label: "This agent", lines: ["small: not set -> claude/a"] },
+    ]);
+  });
+});

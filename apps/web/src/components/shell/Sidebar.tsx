@@ -30,7 +30,7 @@ import { AgentList } from "./AgentList.tsx";
 import { LazyCreateAgentDialog } from "./lazyDialogs.ts";
 import { SettledSection } from "./SettledButton.tsx";
 import { useLeaveSettings } from "./settingsNavigation.ts";
-import { SidebarUpdateButton } from "./SidebarUpdateButton.tsx";
+import { SidebarUpdateBadge } from "./SidebarUpdateBadge.tsx";
 import { SkillsOptInPrompt } from "./SkillsOptInCard.tsx";
 import { type SettledNotice, SettleToast } from "./SettleToast.tsx";
 import { useThreadFilter } from "./threadFilter.tsx";
@@ -216,11 +216,10 @@ export function Sidebar({
 
         {!isSettings && <SkillsOptInPrompt />}
 
-        <SidebarUpdateButton />
-
         <SidebarAccount
           actions={
             <>
+              <SidebarUpdateBadge />
               <Tooltip
                 content={needsYouCount > 0 ? `Issues (${needsYouCount} need you)` : "Issues"}
               >

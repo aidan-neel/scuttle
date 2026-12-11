@@ -231,3 +231,106 @@ async fn waits_for_the_distro_listing_when_wsl_has_no_saved_distro() {
     assert_eq!(before, 0);
     assert!(resumed.is_ok());
 }
+
+/// Serves `/api/health` and starts `sh` servers whose first run crashes right after it is ready.
+#[cfg(unix)]
+struct CrashOnce {
+    url: String,
+    starts: Arc<Mutex<u32>>,
+}
+
+#[cfg(unix)]
+impl Launcher for CrashOnce {
+    fn start(&self, _target: Target) -> BoxFuture<Result<ServerHandle, String>> {
+        let starts = Arc::clone(&self.starts);
+        let url = self.url.clone();
+        Box::pin(async move {
+            let run = {
+                let mut starts = starts.lock().unwrap_or_else(PoisonError::into_inner);
+                *starts += 1;
+                *starts
+            };
+            let ready =
+                format!(r#"SCUTTLE_SERVER_READY {{"host":"127.0.0.1","port":1,"url":"{url}"}}"#);
+            let body = if run == 1 {
+                "sleep 0.3; exit 1"
+            } else {
+                "cat >/dev/null"
+            };
+            let spec = crate::server::ServerSpec {
+                label: "test server".into(),
+                program: "sh".into(),
+                args: vec!["-c".into(), format!("echo '{ready}'; {body}")],
+                env: Vec::new(),
+                log: crate::log::RotatingLog::new(
+                    &crate::test_support::scratch_dir("crash-once"),
+                    "server.log",
+                    4096,
+                ),
+                wsl_distro: None,
+                start_timeout: Duration::from_secs(5),
+            };
+            crate::server::spawn(spec, &crate::test_support::http_client()).await
+        })
+    }
+
+    fn list_distros(&self) -> BoxFuture<Vec<WslDistro>> {
+        Box::pin(async { Vec::new() })
+    }
+}
+
+#[cfg(unix)]
+async fn serve_health() -> Result<String, String> {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+        .await
+        .map_err(|e| e.to_string())?;
+    let url = format!(
+        "http://{}",
+        listener.local_addr().map_err(|e| e.to_string())?
+    );
+    tokio::spawn(async move {
+        while let Ok((mut socket, _)) = listener.accept().await {
+            let mut buffer = [0_u8; 1024];
+            let _ = socket.read(&mut buffer).await;
+            let _ = socket
+                .write_all(b"HTTP/1.1 200 OK\r\ncontent-length: 2\r\nconnection: close\r\n\r\nok")
+                .await;
+        }
+    });
+
+    Ok(url)
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn restarts_a_server_that_exits_on_its_own_but_not_one_it_stopped() -> Result<(), String> {
+    let starts = Arc::new(Mutex::new(0));
+    let launcher = CrashOnce {
+        url: serve_health().await?,
+        starts: Arc::clone(&starts),
+    };
+    let runtime = RuntimeController::new(
+        Box::new(launcher),
+        Arc::new(|_| {}),
+        std::env::temp_dir(),
+        ModeInputs::default(),
+        crate::test_support::http_client(),
+    );
+    let count = || *starts.lock().unwrap_or_else(PoisonError::into_inner);
+
+    runtime.start(false).await;
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(5);
+    while count() < 2 && tokio::time::Instant::now() < deadline {
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    let restarted = count();
+    runtime.stop().await;
+    tokio::time::sleep(Duration::from_secs(1)).await;
+
+    assert_eq!(restarted, 2, "the crashed server was not started again");
+    assert_eq!(count(), 2, "a deliberate stop started the server again");
+    assert!(runtime.server_url().is_empty());
+    Ok(())
+}

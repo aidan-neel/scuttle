@@ -6,7 +6,7 @@ import { isAgentThread } from "@/lib/agentState.ts";
 import { formatRelativeAge } from "@/lib/format.ts";
 import { FALLBACK_TIER, queryTier, rankByQuery } from "@/lib/queryRank.ts";
 import { useWorkspaceSelector } from "@/lib/workspace.tsx";
-import { FileBadgeMark } from "./ComposerEmbedNode.tsx";
+import { FileBadgeMark } from "./embedChipLook.tsx";
 import type { PaletteContent, PaletteItem } from "./ComposerPalette.tsx";
 import { type ComposerEmbed, createAgentEmbed, createContextEmbed } from "./composerEmbeds.ts";
 import { resolveFileSearch, useFolderListings } from "./useFolderListings.ts";

@@ -45,8 +45,11 @@ export const ensurePlatformSchemas = (db: Database): void => {
   ensureColumn(db, "turns", "cost_detail_json", "TEXT");
   ensureColumn(db, "turns", "final_report", "TEXT");
   ensureColumn(db, "agent_issues", "attachments_json", "TEXT");
+  ensureColumn(db, "agent_issues", "is_tracking", "INTEGER NOT NULL DEFAULT 0");
   ensureColumn(db, "turns", "assistant_attachments_json", "TEXT");
   ensureColumn(db, "queued_turns", "origin", "TEXT");
+  ensureColumn(db, "turns", "prompt_chips_json", "TEXT");
+  ensureColumn(db, "queued_turns", "prompt_chips_json", "TEXT");
   ensureColumn(db, "approvals", "resolved_at", "TEXT");
   ensureEnvironmentSchemas(db);
   db.run(`

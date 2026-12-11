@@ -63,10 +63,10 @@ describe("delegation keys", () => {
             title: "Fix sidebar",
           }),
         );
-        expect(first.key).toBe("SCUT-1");
-        expect(second.key).toBe("SCUT-2");
+        expect(first.key).toBe("SCUT-2");
+        expect(second.key).toBe("SCUT-4");
         expect(first.title).toBe("Remove conversation outline rail");
-        expect(first.link).toBe(`[SCUT-1](scuttle-thread://${first.childThreadId})`);
+        expect(first.link).toBe(`[SCUT-2](scuttle-thread://${first.childThreadId})`);
 
         const standalone = yield* threads.createIdle({
           projectId: proj.id,
@@ -82,13 +82,13 @@ describe("delegation keys", () => {
             runtime: "local",
           }),
         );
-        expect(fromThread.key).toBe("SCUT-3");
-        expect(fromThread.link).toBe(`[SCUT-3](scuttle-thread://${fromThread.childThreadId})`);
+        expect(fromThread.key).toBe("SCUT-5");
+        expect(fromThread.link).toBe(`[SCUT-5](scuttle-thread://${fromThread.childThreadId})`);
 
         const issue = decodeIssue(
           yield* api("POST", `/api/agents/${agent.id}/issues`, { title: "Shares the counter" }),
         );
-        expect(issue.key).toBe("SCUT-4");
+        expect(issue.key).toBe("SCUT-6");
 
         const byAgent = decodeDelegations(yield* api("GET", `/api/agents/${agent.id}/delegations`));
         expect(byAgent.map((d) => d.link)).toContain(first.link!);
@@ -97,7 +97,7 @@ describe("delegation keys", () => {
         );
         expect(byThread[0]?.link).toBe(fromThread.link!);
         const byId = decodeDelegation(yield* api("GET", `/api/delegations/${second.id}`));
-        expect(byId.key).toBe("SCUT-2");
+        expect(byId.key).toBe("SCUT-4");
         expect(byId.link).toBe(second.link!);
 
         yield* Effect.promise(() =>
@@ -110,12 +110,12 @@ describe("delegation keys", () => {
         const links = decodeLinks(yield* api("GET", "/api/delegations"));
         expect(links.map((l) => [l.key, l.status])).toEqual(
           expect.arrayContaining([
-            ["SCUT-1", "completed"],
             ["SCUT-2", "completed"],
-            ["SCUT-3", "completed"],
+            ["SCUT-4", "completed"],
+            ["SCUT-5", "completed"],
           ]),
         );
-        expect(readThreadById(db, first.childThreadId)?.title).toBe("SCUT-1");
+        expect(readThreadById(db, first.childThreadId)?.title).toBe("SCUT-2");
       }),
     );
   });
@@ -146,7 +146,7 @@ describe("delegation keys", () => {
           }),
         );
         expect(issue.key).toBe("SCUT-1");
-        expect(delegated.key).toBe("SCUT-2");
+        expect(delegated.key).toBe("SCUT-3");
       }),
     );
   });

@@ -55,7 +55,8 @@ const bareKeys: Scenario = {
     await settleCrew(ctx, done);
     const running = await delegateFromCaptain(ctx, captain, "Running", "Running brief [slow:120]");
     const issue = await createIssue(ctx, captain.agentId, "Key target");
-    const next = issue.replace(/\d+$/, (n) => String(Number(n) + 1));
+    const bump = (k: string) => k.replace(/\d+$/, (n) => String(Number(n) + 1));
+    const next = bump(issue);
 
     const otherProject = await createProject(
       h,
@@ -131,9 +132,10 @@ const bareKeys: Scenario = {
     check("Worker links in prose carry no face", js(spinners) === js([true, true]), spinners);
 
     const later = await delegateFromCaptain(ctx, captain, "Later", "Later brief [slow:120]");
+    // The worker's tracking issue takes the next key, and the worker the one after it.
     check(
-      "A key links without a reload once its worker starts",
-      later.key === next && (await showsLinks(ctx, [...expected, next])),
+      "A key links without a reload once its work starts",
+      later.key === bump(next) && (await showsLinks(ctx, [...expected, next])),
       { later: later.key, next, links: await page.eval(replyLinks) },
     );
 

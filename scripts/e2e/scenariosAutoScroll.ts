@@ -10,13 +10,7 @@ import {
   succeeds,
   typeInComposer,
 } from "./scenarioKit.ts";
-import {
-  delegateFromCaptain,
-  LIVE_CREW_ROW,
-  settleCrew,
-  startCaptain,
-  WAITING_LINE,
-} from "./scenariosCrew.ts";
+import { delegateFromCaptain, LIVE_CREW_ROW, settleCrew, startCaptain } from "./scenariosCrew.ts";
 
 const AT_BOTTOM_PX = 32;
 const MAX_LINE_GAP_PX = 64;
@@ -64,9 +58,9 @@ const inView = (elementExpr: string) =>
 const bubble = (prefix: string) =>
   `[...document.querySelectorAll("article[data-turn-id] .bg-bubble")].find((el) => el.textContent.startsWith(${js(prefix)}))`;
 
-const send = async (ctx: ScenarioContext, text: string, steer = false) => {
+const send = async (ctx: ScenarioContext, text: string) => {
   await typeInComposer(ctx.page, text);
-  await ctx.page.press("Enter", steer ? ["Alt"] : []);
+  await ctx.page.press("Enter");
 };
 
 const scrollUp = async (ctx: ScenarioContext) => {
@@ -150,7 +144,7 @@ const steerAutoScroll: Scenario = {
     });
     await waitForRunning(h, captain.primaryThreadId);
     await bodyIncludes(page, "captain work line 60");
-    await send(ctx, "captain steer [slow:1]", true);
+    await send(ctx, "captain steer [slow:1]");
     await reachesBottom(
       ctx,
       "Steering the captain scrolls its bubble into view",
@@ -263,8 +257,7 @@ const crewLinePlacement: Scenario = {
     check(
       "The live crew row ends the transcript instead of sitting in a turn",
       (await page.exists(`[data-bot-tail] ${LIVE_CREW_ROW}`)) &&
-        !(await page.exists(`article[data-turn-id] ${LIVE_CREW_ROW}`)) &&
-        !(await page.exists(WAITING_LINE)),
+        !(await page.exists(`article[data-turn-id] ${LIVE_CREW_ROW}`)),
     );
     await ctx.shot("running");
 

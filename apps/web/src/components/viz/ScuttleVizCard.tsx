@@ -13,7 +13,6 @@ import { Button } from "@/components/ui/Button.tsx";
 import { DialogCloseButton, DialogShell } from "@/components/ui/DialogShell.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { MorphHeight } from "@/components/ui/MorphHeight.tsx";
-import { HorizontalSlidingIndicator } from "@/components/ui/SlidingTabIndicator.tsx";
 import { cn } from "@/lib/utils";
 import { VizChart } from "./VizChart.tsx";
 import { VizComparison } from "./VizComparison.tsx";
@@ -119,7 +118,7 @@ function BlockView({
 }
 
 const TAB =
-  "relative flex h-9 cursor-pointer items-center gap-1.5 px-2 text-label text-fg-muted outline-none select-none transition-colors duration-(--dur-hover) hover:text-fg focus-visible:text-fg data-active:text-fg";
+  "relative flex h-9 cursor-pointer items-center gap-1.5 px-2 text-label text-fg-muted outline-none select-none transition-colors duration-(--dur-hover) hover:text-fg focus-visible:text-fg data-active:text-fg data-active:after:absolute data-active:after:inset-x-2 data-active:after:-bottom-px data-active:after:h-0.5 data-active:after:rounded-full data-active:after:bg-fg";
 
 function CardBody({
   spec,
@@ -250,12 +249,6 @@ function CardBody({
                       )}
                     </Tabs.Tab>
                   ))}
-                  <HorizontalSlidingIndicator
-                    activeKey={state.tabId ?? tabs[0]?.id}
-                    insetX={8}
-                    matchCross={false}
-                    className="-bottom-px h-0.5 rounded-full bg-fg"
-                  />
                 </Tabs.List>
                 <Tabs.Panel
                   value={state.tabId ?? tabs[0]?.id}

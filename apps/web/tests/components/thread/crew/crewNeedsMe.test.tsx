@@ -18,7 +18,6 @@ const SINCE = "2026-12-04T23:39:32.000Z";
 const actor = (name: string, isLead: boolean): TapeActor => ({
   name,
   avatar: deriveBotAvatar(name),
-  seed: name,
   isLead,
 });
 const ACTORS = new Map([

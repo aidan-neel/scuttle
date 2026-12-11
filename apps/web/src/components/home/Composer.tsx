@@ -3,6 +3,7 @@ import type {
   InteractionMode,
   ModelSelection,
   PendingApproval,
+  PromptChipSpan,
   ProviderSnapshot,
   RespondApprovalInput,
   RuntimeMode,
@@ -30,6 +31,7 @@ export interface ComposerSubmitPayload {
   readonly prompt: string;
   readonly modelSelection: ModelSelection;
   readonly attachments: ReadonlyArray<ThreadAttachment>;
+  readonly promptChips: ReadonlyArray<PromptChipSpan>;
   readonly mode?: ActiveDispatchMode | undefined;
 }
 
@@ -48,8 +50,6 @@ interface ComposerProps {
   readonly modelSelection: ModelSelection;
   readonly onModelSelectionChange: (selection: ModelSelection) => void;
   readonly running?: boolean;
-  /** Overrides the "While a turn is running" setting for this composer. */
-  readonly activeDispatch?: ActiveDispatchMode;
   /** Shows Stop and lets Esc stop without a running turn, such as while workers run. */
   readonly stoppable?: boolean;
   readonly disabled?: boolean;

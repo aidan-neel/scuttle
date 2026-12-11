@@ -112,7 +112,7 @@ function Composer() {
     <LexicalComposer initialConfig={{ ...COMPOSER_EDITOR_CONFIG, namespace: "preview-focus-test" }}>
       <EditorRefPlugin editorRef={editorRef} />
       <ComposerEditorPlugin onKeyDown={() => false} onPaste={() => false} onUpdate={setSnapshot} />
-      <EmbedTokenContext value={{ onPreview: setPreviewKey }}>
+      <EmbedTokenContext value={{ onPreview: setPreviewKey, imageNumbers: new Map() }}>
         <PlainTextPlugin
           contentEditable={<ContentEditable ref={rootRef} aria-label="Task" />}
           ErrorBoundary={LexicalErrorBoundary}

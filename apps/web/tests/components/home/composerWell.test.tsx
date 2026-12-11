@@ -319,9 +319,10 @@ describe("new-thread hero", () => {
 });
 
 describe("composer card", () => {
-  test("draws one 1px edge with no padded frame or nested well inside it", () => {
+  test("wears the raised button edge with no padded frame or nested well inside it", () => {
     const form = composerSurface.match(/<form[\s\S]*?"(relative [^"]+)"/)?.[1]?.split(" ") ?? [];
-    expect(form).toEqual(expect.arrayContaining(["rounded-composer", "border", "border-edge"]));
+    expect(form).toEqual(expect.arrayContaining(["rounded-composer", "shadow-raised"]));
+    expect(form).not.toContain("border");
     expect(form.filter((name) => /^p-|shadow-composer/.test(name))).toEqual([]);
     expect(composerSurface).not.toContain("data-composer-well");
     expect(composerSurface).not.toMatch(/rounded-control bg-canvas/);

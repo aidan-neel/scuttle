@@ -91,10 +91,8 @@ function CrewRowWorker({
       >
         <BotIdenticon
           avatar={face.avatar}
-          seed={face.avatarSeed}
           size="row"
           mood={faceMood(delegation, needsYou, live)}
-          still
           className={FACE_ON_TEXT}
         />
         <span className="flex w-15 shrink-0 min-w-0">

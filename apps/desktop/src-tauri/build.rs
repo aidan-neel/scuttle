@@ -2,6 +2,7 @@ const COMMANDS: &[&str] = &[
     "get_desktop_info",
     "get_boot_state",
     "open_external",
+    "open_folder",
     "save_file",
     "minimize_window",
     "toggle_maximize_window",

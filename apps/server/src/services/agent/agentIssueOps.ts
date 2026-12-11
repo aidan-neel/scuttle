@@ -23,6 +23,7 @@ import type * as GitService from "../GitService.ts";
 import type { FetchFn } from "../gitForge/forgeHttp.ts";
 import type { CommandRunner } from "../gitForge/processRunner.ts";
 import { readAgentById, updateAgentRow } from "./agentStore.ts";
+import { isTrackingIssue } from "./agentIssueStore.ts";
 import {
   deleteIssueRow,
   insertIssueActivity,
@@ -312,7 +313,9 @@ export const makeAgentIssueOps = (deps: {
       if (existing.state === "needs_you" && nextState !== "needs_you") {
         clearAttentionIfResolved(agent.id, now);
       }
-      if (input.notifyAgent !== false && changes.length > 0) {
+      const ownTrackingEdit =
+        isTrackingIssue(db, existing.id) && assigneeEquals(existing.assignee, nextAssignee);
+      if (input.notifyAgent !== false && changes.length > 0 && !ownTrackingEdit) {
         const targetAgentId =
           nextAssignee.kind === "agent"
             ? nextAssignee.agentId

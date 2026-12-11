@@ -8,6 +8,7 @@ import { cn } from "@/lib/utils";
 import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
 import { SearchField, SettingsGroup, SwitchRow } from "./primitives.tsx";
 import { SkillsListSkeleton } from "./SettingsSkeletons.tsx";
+import { SkillSourcesGroup } from "./SkillSourcesGroup.tsx";
 
 export function SkillsToggleGroup({
   settings,
@@ -22,7 +23,7 @@ export function SkillsToggleGroup({
     <SettingsGroup title="Availability">
       <SwitchRow
         title="Use skills"
-        description="Let agents load the built-in /scuttle:* playbooks. Off by default."
+        description="Let agents load the built-in and personal /scuttle:* skills. Off by default."
         checked={settings?.enabled ?? false}
         disabled={settings === null}
         onCheckedChange={onEnabledChange}
@@ -85,6 +86,7 @@ export function SkillsSection({
         error={toggleError}
         onEnabledChange={setEnabled}
       />
+      <SkillSourcesGroup />
       <SettingsGroup title={isInitialLoading ? "Skills" : `${skills.length} skills`}>
         <div className="flex items-center gap-2 border-b border-line px-3 py-2.5">
           <SearchField
@@ -108,7 +110,7 @@ export function SkillsSection({
         ) : (
           <div
             role="group"
-            aria-label="Built-in skills"
+            aria-label="Skills"
             onKeyDown={moveRovingFocus}
             className="divide-y divide-line"
           >
@@ -135,6 +137,13 @@ export function SkillsSection({
                     <code className="font-mono text-label font-medium text-fg">
                       {skill.command}
                     </code>
+                    {skill.source === "personal" && (
+                      <span className="rounded-chip bg-fg/6 px-1.5 py-0.5 text-meta text-fg-muted">
+                        {skill.overridesBuiltIn === true
+                          ? "Personal, overrides built-in"
+                          : "Personal"}
+                      </span>
+                    )}
                     {skill.hidden && (
                       <span className="rounded-chip bg-fg/6 px-1.5 py-0.5 text-meta text-fg-muted">
                         Slash only

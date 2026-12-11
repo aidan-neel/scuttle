@@ -25,6 +25,7 @@ import {
 import { useClearThread } from "@/components/thread/useClearThread.ts";
 import {
   type ComposerSubmitOutcome,
+  queuedInsteadOfSteerNotice,
   toSubmitOutcome,
 } from "@/components/home/ComposerBottomBar.tsx";
 import { threadDraftKey } from "@/components/home/composerDrafts.ts";
@@ -62,7 +63,7 @@ import { parseTurnSearch } from "@/components/thread/turnSearch.ts";
 import { visibleConversationTurns } from "@/components/thread/conversationTurns.ts";
 import { findPendingQuestion } from "@/components/thread/questionModel.ts";
 import { BareKeyProjectContext } from "@/components/thread/entityScope.ts";
-import { useWaitingOn, WaitingAnnouncement } from "@/components/thread/WaitingLine.tsx";
+import { useWaitingOn, WaitingAnnouncement } from "@/components/thread/WaitingAnnouncement.tsx";
 import { useStickToBottom } from "@/components/thread/useStickToBottom.ts";
 import { useTurnJump } from "@/components/thread/useTurnJump.ts";
 import {
@@ -226,7 +227,6 @@ function ThreadView({
     turns,
     rounds: crewRounds,
     crew,
-    waiting: waiting !== null,
     railOpen,
   });
   const rewind = useRewindFlow({ detail, composerRef });
@@ -277,7 +277,9 @@ function ThreadView({
         modelSelection: payload.modelSelection,
         ...omitUndefined({ mode: payload.mode }),
         ...(payload.attachments.length > 0 ? { attachments: [...payload.attachments] } : {}),
+        ...(payload.promptChips.length > 0 ? { promptChips: [...payload.promptChips] } : {}),
       });
+      setSubmitError(queuedInsteadOfSteerNotice(payload.mode, result));
       return toSubmitOutcome(result, queue.tray.items);
     } catch (error) {
       setSubmitError(describeApiError(error, "Failed to send message."));

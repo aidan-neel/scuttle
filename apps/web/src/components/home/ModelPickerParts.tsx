@@ -1,7 +1,6 @@
 import { motion } from "motion/react";
 import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
 import { ProviderMarkLogo } from "@/components/ui/AcpAgentLogo.tsx";
-import { HorizontalSlidingIndicator } from "@/components/ui/SlidingTabIndicator.tsx";
 import type { ChipItem } from "@/lib/modelGrouping.ts";
 import { spring } from "@/lib/motion.ts";
 import { remToPx } from "@/lib/uiScale.ts";
@@ -69,10 +68,6 @@ export function FilterChips({
       }}
       className="relative flex items-center gap-0.5 overflow-x-auto px-1.5 py-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
     >
-      <HorizontalSlidingIndicator
-        activeKey={active}
-        className="rounded-chip bg-fg/[0.09] shadow-[inset_0_0_0_1px_var(--color-edge)]"
-      />
       {items.map((item) => {
         const selected = item.key === active;
         return (
@@ -84,7 +79,9 @@ export function FilterChips({
             onMouseDown={(event) => event.preventDefault()}
             onClick={() => onSelect(item.key)}
             className={`relative flex h-6 shrink-0 cursor-pointer items-center gap-1 rounded-chip px-2 text-meta whitespace-nowrap outline-none transition-colors duration-100 active:scale-[0.98] focus-visible:shadow-focus ${
-              selected ? "text-fg" : "text-fg-muted hover:bg-(--wash) hover:text-fg-secondary"
+              selected
+                ? "bg-fg/[0.09] text-fg not-focus-visible:shadow-[inset_0_0_0_1px_var(--color-edge)]"
+                : "text-fg-muted hover:bg-(--wash) hover:text-fg-secondary"
             }`}
           >
             <span className="relative z-10 inline-flex items-center gap-1">

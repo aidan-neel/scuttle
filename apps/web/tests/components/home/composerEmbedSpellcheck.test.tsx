@@ -91,7 +91,7 @@ const EMBEDS: ReadonlyArray<readonly [string, ComposerEmbed, string]> = [
       previewUrl: null,
       attachment: attachment("shott.png", "image/png"),
     },
-    "shott.png",
+    "Image",
   ],
   [
     "skill",

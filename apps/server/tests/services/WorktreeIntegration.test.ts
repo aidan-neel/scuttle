@@ -181,7 +181,7 @@ describe("worktree integration", () => {
       }),
     );
     expect(issue.key).toBe("ACME-1");
-    expect(delegation.key).toBe("ACME-2");
+    expect(delegation.key).toBe("ACME-3");
   });
 
   it("exposes worktree status, list, and handoff as Scuttle MCP tools", async () => {

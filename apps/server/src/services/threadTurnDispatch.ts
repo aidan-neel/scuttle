@@ -3,8 +3,8 @@ import type { Database } from "bun:sqlite";
 import type {
   CreateThreadInput,
   EnvironmentBinding,
+  PromptChips,
   ProviderConfig,
-  SendTurnInput,
   Thread,
   ThreadAttachment,
   ThreadStatus,
@@ -14,7 +14,6 @@ import type {
 import { type ThreadId, TurnId } from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
 import { helperModelEnv } from "../providers/claudeEnv.ts";
-import type { HarnessTurnInput } from "../providers/types.ts";
 import { ingestAssistantImages } from "./assistantImageIngest.ts";
 import type { AttachmentService } from "./AttachmentService.ts";
 import { wrapPromptForThread } from "./agent/agentContext.ts";
@@ -25,8 +24,6 @@ import { listEnabledExternalMcpServers } from "./ExternalMcpService.ts";
 import { remoteTurnBlockReason } from "./environment/remoteTurnGuard.ts";
 import type * as EventBus from "./EventBus.ts";
 import type * as GitService from "./GitService.ts";
-import type { IssueMcpTokenInput, McpSessionRegistry } from "../mcp/McpSessionRegistry.ts";
-import { listsQuestionTool } from "../mcp/sessionTools.ts";
 import type { LiveTracker } from "./live/liveTracker.ts";
 import type { LiveTurnBuffer } from "./liveTurnBuffer.ts";
 import type * as ProjectService from "./ProjectService.ts";
@@ -49,11 +46,16 @@ import type {
 import type { SessionRollovers } from "./sessionRollover.ts";
 import { makeThreadTurnBoundary, type ThreadTurnBoundary } from "./threadTurnBoundary.ts";
 import { peekRepoContext, warmRepoContext } from "./contextScan/RepoContextScanService.ts";
+import {
+  bindRunnerMcpRegistry,
+  runnerMcpRegistry,
+  scuttleMcpServer,
+} from "./scuttleMcpRegistry.ts";
 import { activeSkillsRoot } from "./skillSettings.ts";
 import { prepareThreadForTurn } from "./threadLocationUpdate.ts";
 import { insertThreadWithProject } from "./threadInsert.ts";
 import { measurePreTurnBudget } from "./turnContextBudget.ts";
-import { resolveTurnAttachments } from "./turnRunInput.ts";
+import { resolveTurnAttachments, type TurnMessageInput, turnPromptChips } from "./turnRunInput.ts";
 import type * as WorktreeService from "./WorktreeService.ts";
 import {
   deriveThreadInputTitle,
@@ -73,37 +75,6 @@ import {
 
 const ATTACHMENT_ONLY_PROMPT = "(This message has no text, only the attachments.)";
 
-const mcpRegistryByApiRef = new WeakMap<{ readonly url: string }, McpSessionRegistry>();
-const mcpRegistryByRunner = new WeakMap<TurnRunnerDeps, McpSessionRegistry>();
-
-export const registerMcpSessionRegistry = (
-  apiBaseUrlRef: { readonly url: string },
-  registry: McpSessionRegistry,
-): void => {
-  mcpRegistryByApiRef.set(apiBaseUrlRef, registry);
-};
-
-const scuttleMcpServer = (
-  registry: McpSessionRegistry | undefined,
-  apiBaseUrl: string,
-  claims: IssueMcpTokenInput,
-): HarnessTurnInput["mcpServer"] =>
-  registry
-    ? {
-        url: `${apiBaseUrl.replace(/\/+$/, "")}/mcp`,
-        authorizationHeader: registry.issueToken(claims).authorizationHeader,
-        threadId: claims.threadId,
-        offersQuestionTool: listsQuestionTool(claims),
-      }
-    : undefined;
-
-/** The Scuttle MCP server a turn outside the runner uses, when the server registered one. */
-export const scuttleMcpServerFor = (
-  apiBaseUrlRef: { readonly url: string },
-  claims: IssueMcpTokenInput,
-): HarnessTurnInput["mcpServer"] =>
-  scuttleMcpServer(mcpRegistryByApiRef.get(apiBaseUrlRef), apiBaseUrlRef.url, claims);
-
 /** Writes what the turn's start needs. `launch` runs it, once the caller has committed those writes. */
 const stageThreadTurn = (input: {
   readonly db: Database;
@@ -113,10 +84,12 @@ const stageThreadTurn = (input: {
   readonly startedAt: string;
   readonly prompt: string;
   readonly attachments: ReadonlyArray<ThreadAttachment> | undefined;
+  readonly promptChips: PromptChips | undefined;
   readonly origin: TurnOrigin;
   readonly providerConfig: ProviderConfig;
   readonly apiBaseUrl: string;
   readonly skillsRoot?: string | undefined;
+  readonly personalSkillsDir?: string | undefined;
 }): {
   readonly turn: ThreadTurn;
   readonly launch: (supersede: SupersedeRun | undefined) => void;
@@ -142,6 +115,7 @@ const stageThreadTurn = (input: {
     ...(origin === "user" ? {} : { origin }),
     sessionEpoch: thread.sessionEpoch ?? 0,
     userMessage: prompt,
+    ...turnPromptChips(prompt, attachments.persisted, input.promptChips),
     assistantMessage: "",
     thinkingText: "",
     status: "running",
@@ -160,6 +134,7 @@ const stageThreadTurn = (input: {
     userPrompt: prompt.trim().length > 0 ? prompt : ATTACHMENT_ONLY_PROMPT,
     apiBaseUrl,
     skillsRoot,
+    personalSkillsDir: input.personalSkillsDir,
     providerKind: providerConfig.kind,
     userMessage: origin === "user" ? prompt : undefined,
     repoContextScan: peekRepoContext(thread),
@@ -188,9 +163,10 @@ const stageThreadTurn = (input: {
     prompt,
     textAttachments: attachments.textOnly,
     imageAttachmentCount: attachments.images.length,
-    mcpSession: mcpRegistryByRunner.has(runnerDeps)
-      ? { agentId: wrapped.agentId, delegationId: wrapped.delegationId }
-      : null,
+    mcpSession:
+      runnerMcpRegistry(runnerDeps) !== undefined
+        ? { agentId: wrapped.agentId, delegationId: wrapped.delegationId }
+        : null,
     externalServerCount: externalMcpServers.length,
   });
 
@@ -199,7 +175,7 @@ const stageThreadTurn = (input: {
     eventBus.publishSync({ kind: "turn.upserted", turn });
 
     const waitBeforeStart = supersede?.();
-    const mcpServer = scuttleMcpServer(mcpRegistryByRunner.get(runnerDeps), apiBaseUrl, {
+    const mcpServer = scuttleMcpServer(runnerMcpRegistry(runnerDeps), apiBaseUrl, {
       threadId: thread.id,
       projectId: thread.projectId,
       ...omitUndefined({
@@ -234,14 +210,12 @@ export const startPreparedTurn = (input: {
   readonly eventBus: EventBus.EventBus["Service"];
   readonly runnerDeps: TurnRunnerDeps;
   readonly existing: Thread;
-  readonly turnInput: Pick<
-    SendTurnInput,
-    "prompt" | "attachments" | "modelSelection" | "runtimeMode" | "interactionMode"
-  >;
+  readonly turnInput: TurnMessageInput;
   readonly origin: TurnOrigin;
   readonly providerConfig: ProviderConfig;
   readonly apiBaseUrl: string;
   readonly skillsRoot?: string | undefined;
+  readonly personalSkillsDir?: string | undefined;
   readonly claim?: ClaimQueuedTurn | undefined;
   readonly supersede?: SupersedeRun | undefined;
 }): ThreadTurn => {
@@ -294,10 +268,12 @@ export const startPreparedTurn = (input: {
       startedAt,
       prompt: turnInput.prompt,
       attachments: turnInput.attachments,
+      promptChips: turnInput.promptChips,
       origin: input.origin,
       providerConfig: input.providerConfig,
       apiBaseUrl: input.apiBaseUrl,
       skillsRoot: input.skillsRoot,
+      personalSkillsDir: input.personalSkillsDir,
     });
   })();
 
@@ -321,6 +297,7 @@ export const buildTurnRunnerDeps = (deps: {
   readonly deletingThreads: ReadonlySet<string>;
   readonly apiBaseUrlRef: { readonly url: string };
   readonly skillsRoot?: string | undefined;
+  readonly personalSkillsDir?: string | undefined;
   readonly dataDir?: string | undefined;
   readonly maxTurnMs: number | null;
   readonly updateThreadStatus: (threadId: ThreadId, status: ThreadStatus) => Thread | null;
@@ -383,6 +360,7 @@ export const buildTurnRunnerDeps = (deps: {
             providerConfig,
             apiBaseUrl: deps.apiBaseUrlRef.url,
             skillsRoot: deps.skillsRoot,
+            personalSkillsDir: deps.personalSkillsDir,
           }),
       });
     });
@@ -425,8 +403,7 @@ export const buildTurnRunnerDeps = (deps: {
     isDisposed: deps.isDisposed,
   };
 
-  const mcpRegistry = mcpRegistryByApiRef.get(deps.apiBaseUrlRef);
-  if (mcpRegistry) mcpRegistryByRunner.set(runnerDeps, mcpRegistry);
+  bindRunnerMcpRegistry(deps.apiBaseUrlRef, runnerDeps);
   return { runnerDeps, drainQueue, boundary };
 };
 
@@ -441,6 +418,7 @@ export const createThreadAndStartTurn = (deps: {
   readonly providerConfig: ProviderConfig;
   readonly apiBaseUrl: string;
   readonly skillsRoot?: string | undefined;
+  readonly personalSkillsDir?: string | undefined;
 }) =>
   insertThreadWithProject({
     db: deps.db,
@@ -473,12 +451,16 @@ export const createThreadAndStartTurn = (deps: {
           existing: thread,
           turnInput: {
             prompt: deps.input.prompt,
-            ...omitUndefined({ attachments: deps.input.attachments }),
+            ...omitUndefined({
+              attachments: deps.input.attachments,
+              promptChips: deps.input.promptChips,
+            }),
           },
           origin: "user",
           providerConfig: deps.providerConfig,
           apiBaseUrl: deps.apiBaseUrl,
           skillsRoot: deps.skillsRoot,
+          personalSkillsDir: deps.personalSkillsDir,
         }),
       ).pipe(
         Effect.mapError((error) => error.detail),

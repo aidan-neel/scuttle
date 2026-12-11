@@ -225,21 +225,23 @@ const checkGuestCta = async (ctx: ScenarioContext) => {
   );
   const account = await page.eval(`(() => {
     const trigger = document.querySelector(${js(ACCOUNT_TRIGGER)});
+    const box = trigger?.getBoundingClientRect();
     const avatar = trigger?.querySelector("span[aria-hidden]")?.getBoundingClientRect();
-    const name = trigger?.querySelector("span.truncate")?.getBoundingClientRect();
     return {
       text: trigger?.textContent?.trim() ?? null,
       status: trigger?.querySelector('[role="status"]') !== null,
-      offset: avatar && name ? Math.abs(avatar.top + avatar.height / 2 - (name.top + name.height / 2)) : null,
+      width: box?.width ?? null,
+      avatar: avatar?.width ?? null,
     };
   })()`);
   const footer = asRecord(account, "account");
   check(
-    "The account footer shows only the avatar and Guest, centered, with no server status",
-    footer.text === "Guest" &&
+    "The account footer is an avatar-only button with no name or server status",
+    footer.text === "" &&
       footer.status === false &&
-      typeof footer.offset === "number" &&
-      footer.offset <= 1,
+      typeof footer.width === "number" &&
+      typeof footer.avatar === "number" &&
+      footer.width - footer.avatar <= 8,
     footer,
   );
   await ctx.shot("guest-cta");

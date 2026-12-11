@@ -139,7 +139,7 @@ export const SCUTTLE_MCP_TOOLS: ReadonlyArray<McpToolDefinition> = [
         issueId: {
           ...s,
           description:
-            "Link an issue by key (SCUT-3) or id; it moves from backlog or todo to in_progress now, and to in_review once every worker on it has settled. A follow-up message does not move it back.",
+            "Link an issue by key (SCUT-3) or id; it moves from backlog or todo to in_progress now, and to in_review once every worker on it has settled (needs_you if none finished and one failed, todo if all were canceled). A follow-up message does not move it back. Left out, an agent's own delegation gets a new tracking issue, shared by every panel or council seat.",
         },
       },
       ["title", "brief"],

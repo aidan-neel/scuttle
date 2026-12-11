@@ -3,9 +3,9 @@ import { asRecord, getString, isRecord, type JsonRecord, records } from "./json.
 import { checkHandoffMotion, SAMPLE_HANDOFF } from "./handoffMotion.ts";
 import { js, type Scenario, type ScenarioContext, succeeds, within } from "./scenarioKit.ts";
 
-export const WAITING_LINE = '[role="group"][aria-label="Waiting on workers"]';
 export const LIVE_CREW_ROW = '[data-crew-row="live"]';
-export const CREW_HEADER = `${LIVE_CREW_ROW} > div > :is(button, p)`;
+export const CREW_HEADER = `${LIVE_CREW_ROW} > div > :is([data-crew-header], p)`;
+const CREW_TOGGLE = `${CREW_HEADER} button[aria-expanded]`;
 const BRIEF_CARD = 'section[aria-label="Brief"]';
 const CREW_KEY = /^[A-Z][A-Z0-9]*-\d+$/;
 
@@ -290,16 +290,17 @@ const lifecycleAndBriefCard: Scenario = {
     check("The crew row follows the turn that delegated and names the worker", docked);
     const headline = String(await page.text(header).catch(() => ""));
     check(
-      "The Lead waits on the named worker, once",
-      headline.startsWith(`Waiting on ${seed.key} for `) && headline.split(seed.key).length === 2,
+      "The crew row names the working worker, once",
+      headline.startsWith(`${seed.key} working`) && headline.split(seed.key).length === 2,
       headline,
     );
     check(
       "The crew row starts collapsed",
-      (await page.eval(`document.querySelector(${js(header)})?.getAttribute("aria-expanded")`)) ===
-        "false",
+      (await page.eval(
+        `document.querySelector(${js(CREW_TOGGLE)})?.getAttribute("aria-expanded")`,
+      )) === "false",
     );
-    await page.click(header);
+    await page.click(CREW_TOGGLE);
     const workerRow = `${row} [aria-label="Workers"] a[href=${js(`/threads/${seed.childThreadId}`)}]`;
     check(
       "Opening it lists the worker with a link to its thread",
