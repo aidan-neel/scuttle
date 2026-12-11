@@ -6,6 +6,7 @@ import * as Schema from "effect/Schema";
 import type { CloudFetch } from "../../src/cloud/cloudClient.ts";
 import type { CloudProjectsServiceOptions } from "../../src/cloud/CloudProjectsService.ts";
 import { handleApiRequest } from "../../src/httpRoutes.ts";
+import type { UpdateServiceOptions } from "../../src/services/UpdateService.ts";
 import { makeAppLayer } from "../../src/server.ts";
 import { apiRequest, runApp, type AppServices } from "../support/appRun.ts";
 import * as EventBus from "../../src/services/EventBus.ts";
@@ -159,6 +160,7 @@ export interface CloudAppOptions {
   readonly enableTelemetry?: boolean;
   readonly cloudProjects?: CloudProjectsServiceOptions;
   readonly cloudNow?: () => Date;
+  readonly updateOptions?: UpdateServiceOptions;
 }
 
 export const runCloudApp = (
@@ -189,6 +191,7 @@ export const runCloudApp = (
         cloudFetch: options.fake.fetch,
         ...(options.cloudNow === undefined ? {} : { cloudNow: options.cloudNow }),
         enableTelemetry: options.enableTelemetry ?? false,
+        ...(options.updateOptions === undefined ? {} : { updateOptions: options.updateOptions }),
         ...(options.cloudProjects === undefined
           ? {}
           : { cloudProjectsOptions: options.cloudProjects }),

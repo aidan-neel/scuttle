@@ -23,7 +23,6 @@ const WORKER: CrewMember = {
   status: "running",
   createdAt: "2026-12-05T00:00:00.000Z",
   avatar: deriveBotAvatar("scut-3"),
-  avatarSeed: "scut-3",
   isBot: false,
   brief: "Count to 120",
 };

@@ -63,7 +63,7 @@ import { parseTurnSearch } from "@/components/thread/turnSearch.ts";
 import { visibleConversationTurns } from "@/components/thread/conversationTurns.ts";
 import { findPendingQuestion } from "@/components/thread/questionModel.ts";
 import { BareKeyProjectContext } from "@/components/thread/entityScope.ts";
-import { useWaitingOn, WaitingAnnouncement } from "@/components/thread/WaitingLine.tsx";
+import { useWaitingOn, WaitingAnnouncement } from "@/components/thread/WaitingAnnouncement.tsx";
 import { useStickToBottom } from "@/components/thread/useStickToBottom.ts";
 import { useTurnJump } from "@/components/thread/useTurnJump.ts";
 import {
@@ -227,7 +227,6 @@ function ThreadView({
     turns,
     rounds: crewRounds,
     crew,
-    waiting: waiting !== null,
     railOpen,
   });
   const rewind = useRewindFlow({ detail, composerRef });

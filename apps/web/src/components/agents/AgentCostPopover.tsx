@@ -2,7 +2,6 @@ import { Popover } from "@base-ui/react/popover";
 import { useNavigate } from "@tanstack/react-router";
 import type { AgentDelegation, Thread } from "@scuttle/contracts";
 import { type RefObject, useState } from "react";
-import { HorizontalSlidingIndicator } from "@/components/ui/SlidingTabIndicator.tsx";
 import { cn } from "@/lib/utils";
 import { useWorkspaceSelector } from "@/lib/workspace.tsx";
 import { type AgentCost, formatUsd, summarizeAgentCost } from "./agentCost.ts";
@@ -112,10 +111,6 @@ function CostBreakdown({
         aria-label="Cost view"
         className="relative mt-3 grid grid-cols-2 rounded-control bg-canvas p-0.5 shadow-[inset_0_0_0_1px_var(--color-line)]"
       >
-        <HorizontalSlidingIndicator
-          activeKey={tab}
-          className="rounded-[5px] bg-selected shadow-raised"
-        />
         {(
           [
             { id: "thread", label: "By thread" },
@@ -133,7 +128,9 @@ function CostBreakdown({
               onClick={() => onTabChange(item.id)}
               className={cn(
                 "relative h-7 cursor-pointer rounded-[5px] px-2 text-label font-medium outline-none transition-colors duration-100 active:scale-[0.98] focus-visible:shadow-focus",
-                selected ? "text-fg" : "text-fg-muted hover:text-fg",
+                selected
+                  ? "bg-selected text-fg not-focus-visible:shadow-raised"
+                  : "text-fg-muted hover:text-fg",
               )}
             >
               <span className="relative z-10">{item.label}</span>

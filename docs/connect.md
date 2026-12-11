@@ -103,6 +103,7 @@ Connect server." and everything else keeps working.
 | `POST /v1/environments/pair/poll`        | poll secret                                | `PairPollRequest` → `PairPollResponse`                                                      |
 | `POST /v1/environments/pair/approve`     | user, rate-limited                         | `PairApproveRequest` → `PairApproveResponse`                                                |
 | `POST /v1/environments/:id/heartbeat`    | that environment's machine token           | `HeartbeatRequest` → `HeartbeatResponse`                                                    |
+| `POST /v1/environments/:id/updates`      | owner                                      | → `RequestEnvironmentUpdateResponse`; asks that machine to update everything                |
 | `DELETE /v1/environments/:id`            | owner, or that environment's machine token | → 204                                                                                       |
 | `POST /v1/telemetry/events`              | none, rate-limited                         | `TelemetryBatch` → 202 `TelemetryBatchResponse`; 400 on any unknown field, 413 over 64 KiB  |
 
@@ -171,6 +172,21 @@ it next to the pairing, and `scuttle unpair` stops and removes it before deletin
 the background until logout. Neither is needed while the service runs. Both probe
 `http://127.0.0.1:4310`; pass `--local-url` when `scuttle serve` runs on another port or address.
 While the service runs, it holds port 4310, so `scuttle serve` needs another `--port`.
+
+### Updating every machine
+
+Each heartbeat carries an `updates` report: the Scuttle and provider CLI updates the machine has
+not installed yet, and the state of its latest update run. **Update everywhere** in Scuttle calls
+`POST /api/updates/everywhere` on the local server. That server starts its own update run, then
+calls `POST /v1/environments/:id/updates` for each other linked machine that reports a pending
+update, runs an older Scuttle, or runs a build too old to send a report. `GET /api/updates/fleet`
+returns the same overview without starting anything.
+
+Connect returns the request as `updateRequest` in that machine's next heartbeat response, and keeps
+returning it until the machine reports a finished run with the same id. The machine runs one update
+at a time and ignores a request id it already started. A run installs every provider CLI update it
+can, then the Scuttle web build or git checkout. The desktop app installs its own update: the run
+sets `installApp` in the overview, and the desktop app installs the update when it is idle.
 
 ### Projects, bots, and threads on a linked machine
 

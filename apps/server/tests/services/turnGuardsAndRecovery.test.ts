@@ -213,7 +213,7 @@ describe("turn guards and deferred commit", () => {
           expect(retryPrompt).toContain("<scuttle_agent_context>");
           expect(retryPrompt).toContain("BatchTask-0");
           expect(retryPrompt).toContain("BatchTask-9");
-          expect(retryPrompt).not.toContain("BatchTask-10");
+          expect(retryPrompt).not.toContain("BatchTask-10 (delegation");
           expect(readThreadContextHash(db, agent.primaryThreadId)).not.toBeNull();
 
           const notifiedAfterFirst = listDelegations(db, agent.id, 20).filter(

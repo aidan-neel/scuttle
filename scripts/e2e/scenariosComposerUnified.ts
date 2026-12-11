@@ -41,8 +41,8 @@ const TRAY = '[aria-label="Queued messages"]';
 const DRAWER = "[data-composer-tray]";
 const QUESTION = '[aria-label="Question from the agent"]';
 const RECEIPT = '[aria-label="Answered question"]';
-const HERO_HEIGHT_PX = 109;
-const COMPACT_HEIGHT_PX = 48;
+const HERO_HEIGHT_PX = 107;
+const COMPACT_HEIGHT_PX = 46;
 const SHELF_INSET_PX = 16;
 /** The shortest thread a stacked panel leaves, from STACKED_HALF_REM in panelLayout.ts. */
 const STACKED_THREAD_PX = 480;
@@ -132,10 +132,10 @@ const checkComposerBox = async (
   check(`${where}: no microphone chevron beside it`, !(await page.exists(`${FORM} ${PICKER}`)));
   const edge = await page.style(FORM, ["border-top-width", "padding-top", "box-shadow"]);
   check(
-    `${where}: one 1px border and no bezel`,
-    edge["border-top-width"] === "1px" &&
+    `${where}: the raised button edge and no bezel`,
+    edge["border-top-width"] === "0px" &&
       edge["padding-top"] === "0px" &&
-      edge["box-shadow"] === "none",
+      edge["box-shadow"]?.includes("0px 0px 0px 1px inset") === true,
     edge,
   );
   return form;

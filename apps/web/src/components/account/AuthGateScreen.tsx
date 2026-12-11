@@ -29,7 +29,7 @@ function GateColumn({ onGuest }: { readonly onGuest: () => void }) {
   return (
     <main className="mx-auto w-full max-w-[23rem] px-4 pt-[max(3.5rem,calc(var(--desktop-mac-titlebar-height)+1rem),16vh)] pb-10">
       <div className="flex flex-col items-center text-center">
-        <ScuttleLogo animated className="text-[1.375rem] text-fg" />
+        <ScuttleLogo className="text-[1.375rem] text-fg" />
         <motion.div {...gateEntrance(1)} className="mt-5 flex flex-col items-center">
           <h1 className="font-display text-[1.375rem] leading-7 font-medium tracking-tight text-fg">
             <SwapText swapKey={mode}>{HEADING[mode]}</SwapText>

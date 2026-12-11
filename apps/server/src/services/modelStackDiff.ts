@@ -1,0 +1,115 @@
+import {
+  formatModelSelection,
+  MODEL_TIER_SIZES,
+  type ModelSelection,
+  ModelTierConfig,
+} from "@scuttle/contracts";
+import * as Schema from "effect/Schema";
+
+const TierScopeKind = Schema.Literals(["global", "project", "agent"]);
+type TierScopeKind = typeof TierScopeKind.Type;
+
+export const ModelStackEdit = Schema.Union([
+  Schema.Struct({
+    kind: Schema.Literals(["enabled"]),
+    before: Schema.Boolean,
+    after: Schema.Boolean,
+  }),
+  Schema.Struct({
+    kind: Schema.Literals(["tiers"]),
+    scope: TierScopeKind,
+    before: ModelTierConfig,
+    after: ModelTierConfig,
+  }),
+]);
+export type ModelStackEdit = typeof ModelStackEdit.Type;
+type ToggleEdit = Extract<ModelStackEdit, { readonly kind: "enabled" }>;
+type TierEdit = Extract<ModelStackEdit, { readonly kind: "tiers" }>;
+
+const NOT_SET = "not set";
+
+const formatSize = (selection: ModelSelection | undefined): string =>
+  selection ? formatModelSelection(selection) : NOT_SET;
+
+const formatSeats = (seats: ReadonlyArray<ModelSelection> | undefined): string =>
+  seats && seats.length > 0 ? seats.map(formatModelSelection).join(", ") : "no seats";
+
+/** One line per role that differs, as "role: old -> new"; seat lists show only the final list. */
+export const diffModelTierConfig = (
+  before: ModelTierConfig,
+  after: ModelTierConfig,
+): ReadonlyArray<string> => {
+  const lines: string[] = [];
+  if (before.budget !== after.budget)
+    lines.push(`budget: ${before.budget ?? NOT_SET} -> ${after.budget ?? NOT_SET}`);
+
+  for (const size of MODEL_TIER_SIZES) {
+    const from = formatSize(before[size]);
+    const to = formatSize(after[size]);
+    if (from !== to) lines.push(`${size}: ${from} -> ${to}`);
+  }
+
+  for (const role of ["panel", "council"] as const) {
+    const to = formatSeats(after[role]);
+    if (formatSeats(before[role]) !== to) lines.push(`${role} is now: ${to}`);
+  }
+
+  return lines;
+};
+
+export interface ModelStackSection {
+  readonly label: string;
+  readonly lines: ReadonlyArray<string>;
+}
+
+const SCOPE_LABELS: Readonly<Record<TierScopeKind, string>> = {
+  global: "Global",
+  project: "This project",
+  agent: "This agent",
+};
+
+const SCOPE_ORDER: ReadonlyArray<TierScopeKind> = ["global", "project", "agent"];
+
+const firstAndLast = <T>(items: ReadonlyArray<T>): readonly [T, T] | null => {
+  const first = items[0];
+  const last = items.at(-1);
+  return first === undefined || last === undefined ? null : [first, last];
+};
+
+/**
+ * Collapses edits, oldest first, into the net change per scope: the state before the first edit
+ * against the state after the last. A role changed and changed back drops out.
+ */
+export const collapseModelStackEdits = (
+  edits: ReadonlyArray<ModelStackEdit>,
+): ReadonlyArray<ModelStackSection> => {
+  const sections: ModelStackSection[] = [];
+  const toggles = firstAndLast(edits.filter((edit): edit is ToggleEdit => edit.kind === "enabled"));
+  if (toggles && toggles[0].before !== toggles[1].after)
+    sections.push({
+      label: "Model stack",
+      lines: [toggles[1].after ? "turned on" : "turned off"],
+    });
+
+  for (const scope of SCOPE_ORDER) {
+    const span = firstAndLast(
+      edits.filter((edit): edit is TierEdit => edit.kind === "tiers" && edit.scope === scope),
+    );
+    if (!span) continue;
+    const lines = diffModelTierConfig(span[0].before, span[1].after);
+    if (lines.length > 0) sections.push({ label: SCOPE_LABELS[scope], lines });
+  }
+
+  return sections;
+};
+
+export const formatModelStackNotice = (sections: ReadonlyArray<ModelStackSection>): string =>
+  [
+    "<scuttle_model_stack_changes>",
+    "The user changed the model stack since your last turn. Net change (old -> new); it applies to your next delegation, and running workers keep their model:",
+    ...sections.flatMap((section) => [
+      `${section.label}:`,
+      ...section.lines.map((line) => `- ${line}`),
+    ]),
+    "</scuttle_model_stack_changes>",
+  ].join("\n");

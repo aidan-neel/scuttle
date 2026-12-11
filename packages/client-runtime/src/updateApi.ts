@@ -1,10 +1,16 @@
-import { ApplyUpdateResult, ProviderUpdateStatus, UpdateOverview } from "@scuttle/contracts";
+import {
+  ApplyUpdateResult,
+  FleetUpdateOverview,
+  ProviderUpdateStatus,
+  UpdateOverview,
+} from "@scuttle/contracts";
 import * as Effect from "effect/Effect";
 import { lazyDecode, postJson, requestJsonSync } from "./httpHelpers.ts";
 
 const decodeUpdateOverview = lazyDecode(UpdateOverview);
 const decodeProviderUpdateStatus = lazyDecode(ProviderUpdateStatus);
 const decodeApplyUpdateResult = lazyDecode(ApplyUpdateResult);
+const decodeFleetUpdateOverview = lazyDecode(FleetUpdateOverview);
 
 interface ScuttleUpdateApi {
   readonly getOverview: (options?: {
@@ -15,6 +21,8 @@ interface ScuttleUpdateApi {
   readonly applyWebUpdate: () => Promise<ApplyUpdateResult>;
   readonly checkProvider: (providerId: string) => Promise<ProviderUpdateStatus>;
   readonly applyProviderUpdate: (providerId: string) => Promise<ApplyUpdateResult>;
+  readonly getFleet: () => Promise<FleetUpdateOverview>;
+  readonly updateEverywhere: () => Promise<FleetUpdateOverview>;
 }
 
 export const createScuttleUpdateApi = (baseUrl?: string): ScuttleUpdateApi => {
@@ -50,5 +58,7 @@ export const createScuttleUpdateApi = (baseUrl?: string): ScuttleUpdateApi => {
         postJson(),
         decodeApplyUpdateResult,
       ),
+    getFleet: () => json("/api/updates/fleet", undefined, decodeFleetUpdateOverview),
+    updateEverywhere: () => json("/api/updates/everywhere", postJson(), decodeFleetUpdateOverview),
   };
 };

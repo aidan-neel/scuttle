@@ -12,7 +12,6 @@ export type TapeFilter = "all" | "needs-me" | "workers";
 export interface TapeActor {
   readonly name: string;
   readonly avatar: BotAvatar;
-  readonly seed: string;
   readonly isLead: boolean;
 }
 
@@ -96,17 +95,11 @@ export function CrewTape({
             onClick={() => setFilter(id)}
             className={cn(
               "relative isolate flex h-7 cursor-pointer items-center justify-center gap-1 rounded-chip text-label outline-none transition-colors duration-(--dur-hover) focus-visible:shadow-focus motion-reduce:transition-none",
-              filter === id ? "font-medium text-fg" : "text-fg-secondary hover:text-fg",
+              filter === id
+                ? "bg-raised font-medium text-fg not-focus-visible:shadow-raised"
+                : "text-fg-secondary hover:text-fg",
             )}
           >
-            {filter === id && (
-              <motion.span
-                layoutId="crew-tape-filter"
-                aria-hidden
-                transition={spring.snappy}
-                className="absolute inset-0 -z-10 rounded-chip bg-raised shadow-raised"
-              />
-            )}
             {label}
             <span
               className={cn(
@@ -148,7 +141,7 @@ export function CrewTape({
                   >
                     {CLOCK.format(entry.at)}
                   </time>
-                  <BotIdenticon avatar={actor.avatar} seed={actor.seed} size="sm" still />
+                  <BotIdenticon avatar={actor.avatar} size="sm" />
                   <p className="min-w-0 flex-1 truncate text-label text-fg-secondary">
                     <span className="font-medium text-fg">{actor.name}</span>{" "}
                     <span className={isOpenAsk(entry, byThread) ? "text-attention" : undefined}>

@@ -60,6 +60,13 @@ pub async fn open_external(app: AppHandle, url: String) -> Reply<()> {
 }
 
 #[tauri::command]
+pub async fn open_folder(app: AppHandle, path: String) -> Reply<()> {
+    let opened = tauri::async_runtime::spawn_blocking(move || window::open_folder(&app, &path));
+
+    opened.await.map_err(failed)?
+}
+
+#[tauri::command]
 pub async fn save_file(app: AppHandle, input: SaveFileInput) -> Reply<SavedFile> {
     let dir = app.path().download_dir().map_err(failed)?;
     let saved = tauri::async_runtime::spawn_blocking(move || file_save::save(&dir, &input));

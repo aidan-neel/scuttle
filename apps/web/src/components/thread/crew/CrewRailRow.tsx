@@ -1,10 +1,8 @@
 import { GitBranch as GitBranchIcon } from "@mynaui/icons-react";
 import type { BotAvatar } from "@scuttle/shared/botAvatar";
-import { motion } from "motion/react";
 import { BotIdenticon } from "@/components/ui/BotIdenticon.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
 import type { Presence } from "@/lib/livePresence.ts";
-import { spring } from "@/lib/motion.ts";
 import { cn } from "@/lib/utils.ts";
 import { presenceMood } from "./CrewWorkerRow.tsx";
 
@@ -47,7 +45,6 @@ function Location({
 export function RailRow({
   name,
   avatar,
-  seed,
   presence,
   branch,
   runtime,
@@ -58,7 +55,6 @@ export function RailRow({
 }: {
   readonly name: string;
   readonly avatar: BotAvatar;
-  readonly seed: string;
   readonly presence: Presence | null;
   readonly branch?: string | undefined;
   readonly runtime?: string | undefined;
@@ -70,22 +66,15 @@ export function RailRow({
   return (
     <div
       data-selected={selected ? "" : undefined}
-      className="relative isolate flex min-w-0 gap-2.5 rounded-row px-2 py-1.5"
-    >
-      {selected && (
-        <motion.span
-          layoutId="crew-rail-selected"
-          aria-hidden
-          transition={spring.snappy}
-          className="absolute inset-0 -z-10 rounded-row bg-fg/6"
-        />
+      className={cn(
+        "relative isolate flex min-w-0 gap-2.5 rounded-row px-2 py-1.5",
+        selected && "bg-fg/6",
       )}
+    >
       <BotIdenticon
         avatar={avatar}
-        seed={seed}
         size="rail"
         mood={presence === null ? "idle" : presenceMood(presence)}
-        still
         className="mt-px"
       />
       <div className="flex min-w-0 flex-1 flex-col">

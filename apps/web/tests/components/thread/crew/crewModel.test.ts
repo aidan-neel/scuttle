@@ -85,7 +85,6 @@ describe("filterTape", () => {
   const actor = (isLead: boolean): TapeActor => ({
     name: isLead ? "Lead" : "Ada",
     avatar: deriveBotAvatar("s"),
-    seed: "s",
     isLead,
   });
   const actors = new Map([

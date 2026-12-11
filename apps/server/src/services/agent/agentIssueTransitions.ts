@@ -58,14 +58,26 @@ export const saveAutomaticIssueUpdate = (
   eventBus.publishSync({ kind: "agent.issue.activity.created", activity });
 };
 
+/** A failed round left the issue in Needs you, so a retry takes it back to In progress. */
+export const isStartable = (state: AgentIssueState): boolean =>
+  state === "backlog" || state === "todo" || state === "needs_you";
+
+const roundOutcome = (statuses: ReadonlyArray<string>): AgentIssueState => {
+  if (statuses.some((status) => status === "completed" || status === "needs_review"))
+    return "in_review";
+  if (statuses.includes("failed")) return "needs_you";
+  return "todo";
+};
+
 interface SettledPr {
   readonly url?: string | undefined;
   readonly number?: number | undefined;
 }
 
 /**
- * Records a settled worker on its linked issue. The issue reaches In review only once no other
- * worker on it is active, whichever worker settles last and however that worker ended.
+ * Records a settled worker on its linked issue once no other worker on it is active, whichever
+ * worker settles last. It reaches In review when a worker of this round finished its work,
+ * Needs you when none did and one failed, and Todo when every one was canceled.
  */
 export const advanceLinkedIssue = (
   db: Database,
@@ -77,16 +89,17 @@ export const advanceLinkedIssue = (
     settled.issueId && settled.agentId ? readIssueById(db, settled.agentId, settled.issueId) : null;
   if (!issue) return;
   const others = listOtherIssueWorkers(db, issue.id, settled.id);
-  const finished = (status: string) => status === "completed" || status === "needs_review";
-  const someWorkerCompleted =
-    finished(settled.status) ||
-    others.some((o) => finished(o.status) && (o.completedAt ?? "") >= settled.createdAt);
+  const round = [
+    settled.status,
+    ...others.filter((o) => (o.completedAt ?? "") >= settled.createdAt).map((o) => o.status),
+  ];
   const isWorkable =
     issue.state === "backlog" || issue.state === "todo" || issue.state === "in_progress";
   const allSettled = !others.some((o) => isActiveDelegationStatus(o.status));
+  const outcome = roundOutcome(round);
   const next: AgentIssue = {
     ...issue,
-    state: isWorkable && someWorkerCompleted && allSettled ? "in_review" : issue.state,
+    state: isWorkable && allSettled ? outcome : issue.state,
     ...omitUndefined({ prUrl: pr.url || undefined, prNumber: pr.number }),
     updatedAt: settled.completedAt ?? new Date().toISOString(),
   };

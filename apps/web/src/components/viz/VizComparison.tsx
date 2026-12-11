@@ -1,6 +1,5 @@
 import type { Tone, VizComparisonBlock, VizComparisonItem } from "@scuttle/contracts";
 import { useState } from "react";
-import { HorizontalSlidingIndicator } from "@/components/ui/SlidingTabIndicator.tsx";
 import { cn } from "@/lib/utils";
 import { applyVizFilter, statusTone, TONE_BADGE, TONE_DOT, type VizFilter } from "./vizModel.ts";
 
@@ -29,7 +28,6 @@ function VizComparisonChips({
 }) {
   return (
     <div className="relative flex flex-wrap items-center gap-1">
-      <HorizontalSlidingIndicator activeKey={activeKey} className="rounded-chip bg-selected" />
       {chips.map((chip) => {
         const active = activeKey === chip.key;
         return (
@@ -41,7 +39,7 @@ function VizComparisonChips({
             onClick={() => onSelect(chip.key)}
             className={cn(
               CHIP,
-              active ? "text-fg" : "text-fg-muted hover:bg-(--wash) hover:text-fg",
+              active ? "bg-selected text-fg" : "text-fg-muted hover:bg-(--wash) hover:text-fg",
             )}
           >
             {chip.tone !== null && (

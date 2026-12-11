@@ -314,6 +314,7 @@ export const wrapPromptForThread = (input: {
   readonly userPrompt: string;
   readonly apiBaseUrl: string;
   readonly skillsRoot?: string | undefined;
+  readonly personalSkillsDir?: string | undefined;
   readonly providerKind?: ProviderKind | undefined;
   readonly userMessage?: string | undefined;
   readonly repoContextScan?: RepoContextSnapshot | undefined;
@@ -329,7 +330,9 @@ export const wrapPromptForThread = (input: {
     ...(agent ? { agentId: agent.id } : {}),
   });
   const effectiveUserPrompt = formatSkillPreamble({
+    db,
     skillsRoot,
+    personalSkillsDir: input.personalSkillsDir,
     repoContextScan,
     prompt: userPrompt,
     resolvedTiers,

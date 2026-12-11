@@ -1,5 +1,4 @@
 import type { KeyboardEvent } from "react";
-import { HorizontalSlidingIndicator } from "@/components/ui/SlidingTabIndicator.tsx";
 import { cn } from "@/lib/utils.ts";
 
 export type PullTab = "open" | "watching";
@@ -50,11 +49,6 @@ export function PullTabs({
       aria-label="Pull request filters"
       className="relative flex items-center gap-5 self-stretch"
     >
-      <HorizontalSlidingIndicator
-        activeKey={tab}
-        matchCross={false}
-        className="bottom-[-1px] h-0.5 rounded-full bg-fg"
-      />
       {TABS.map((item, index) => {
         const active = item.id === tab;
         const count = counts[item.id];
@@ -71,7 +65,9 @@ export function PullTabs({
             onKeyDown={(event) => handleKeyDown(event, index)}
             className={cn(
               "relative flex h-full cursor-pointer items-center gap-1.5 text-body outline-none transition-colors duration-(--dur-hover) ease-hover focus-visible:shadow-focus",
-              active ? "text-fg" : "text-fg-muted hover:text-fg-secondary",
+              active
+                ? "text-fg after:absolute after:inset-x-0 after:-bottom-px after:h-0.5 after:rounded-full after:bg-fg"
+                : "text-fg-muted hover:text-fg-secondary",
             )}
           >
             {item.label}{" "}

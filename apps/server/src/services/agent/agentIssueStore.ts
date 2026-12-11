@@ -324,6 +324,17 @@ export const updateIssueRow = (db: Database, issue: AgentIssue): void => {
   );
 };
 
+export const markTrackingIssue = (db: Database, issueId: string): void => {
+  db.prepare("UPDATE agent_issues SET is_tracking = 1 WHERE id = ?").run(issueId);
+};
+
+export const isTrackingIssue = (db: Database, issueId: string): boolean =>
+  db
+    .query<{ readonly is_tracking: number }, [string]>(
+      "SELECT is_tracking FROM agent_issues WHERE id = ?",
+    )
+    .get(issueId)?.is_tracking === 1;
+
 export const deleteIssueRow = (db: Database, agentId: string, issueId: string): void => {
   db.prepare("DELETE FROM agent_issues WHERE id = ? AND agent_id = ?").run(issueId, agentId);
 };

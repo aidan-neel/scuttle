@@ -1,6 +1,6 @@
 import { createAgent } from "./fixtures.ts";
 import { issueSheetSettled } from "./issueSheetKit.ts";
-import { asRecord, getString } from "./json.ts";
+import { asArray, asRecord, getString } from "./json.ts";
 import { COMPOSER_HISTORY_KEY, js, type Scenario, succeeds } from "./scenarioKit.ts";
 
 const SHEET = "[data-issue-sheet]";
@@ -38,6 +38,17 @@ const issueSheet: Scenario = {
   name: "Issue sheet keeps drafts, steps the column and recovers from errors",
   run: async (ctx) => {
     const { h, fx, page, check } = ctx;
+    // Workers from earlier scenarios leave tracking issues in review on the shared board.
+    for (const leftover of asArray(await h.apiOk("GET", "/api/issues"), "issues")) {
+      const issue = asRecord(leftover, "issue");
+      if (issue.state !== "in_review") continue;
+      const agentId = getString(issue, "agentId", "issue");
+      const issueId = getString(issue, "id", "issue");
+      await h.apiOk("PATCH", `/api/agents/${agentId}/issues/${issueId}`, {
+        state: "done",
+        actor: "agent",
+      });
+    }
     const harbor = await createAgent(h, fx, "Harbor Sheet");
     const quill = await createAgent(h, fx, "Quill Sheet");
     const create = async (agentId: string, body: Record<string, unknown>) =>

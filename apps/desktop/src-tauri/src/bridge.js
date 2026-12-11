@@ -176,6 +176,8 @@
       info,
       getDesktopInfo: () => invoke("get_desktop_info").then(withServerUrl, () => info),
       openExternal: (url) => invoke("open_external", { url }).then(ignore),
+      openFolder: (path) =>
+        invoke("open_folder", { path: typeof path === "string" ? path : "" }).then(ignore),
       saveFile: (input) =>
         invoke("save_file", {
           input: {

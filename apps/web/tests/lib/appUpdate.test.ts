@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { DesktopUpdateState, UpdateOverview } from "@scuttle/contracts";
-import { isSidebarUpdateVisible, resolveScuttleUpdate } from "../../src/lib/appUpdate.ts";
+import { resolveScuttleUpdate } from "../../src/lib/appUpdate.ts";
 
 const CHECKED_AT = "2026-12-08T00:00:00.000Z";
 
@@ -90,19 +90,5 @@ describe("resolveScuttleUpdate", () => {
       ),
     ).toMatchObject({ kind: "manual", version: "0.4.2" });
     expect(inBrowser(overview({}))).toEqual({ kind: "up-to-date" });
-  });
-});
-
-describe("isSidebarUpdateVisible", () => {
-  test("hide the sidebar button unless an update is actionable", () => {
-    expect(isSidebarUpdateVisible({ kind: "up-to-date" })).toBe(false);
-    expect(isSidebarUpdateVisible({ kind: "unsupported" })).toBe(false);
-    expect(isSidebarUpdateVisible({ kind: "checking" })).toBe(false);
-    expect(isSidebarUpdateVisible({ kind: "error", message: "offline" })).toBe(false);
-    expect(
-      isSidebarUpdateVisible({ kind: "manual", version: undefined, releaseUrl: undefined }),
-    ).toBe(false);
-    expect(isSidebarUpdateVisible({ kind: "install", version: "0.4.2" })).toBe(true);
-    expect(isSidebarUpdateVisible({ kind: "reload" })).toBe(true);
   });
 });

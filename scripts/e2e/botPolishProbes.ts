@@ -52,26 +52,15 @@ export const LIVE_CLOCKS = `document.querySelectorAll('[data-reading-column] :is
 /** Faces on any turn's work row: a thread shows none beside its turns. */
 export const WORK_ROW_FACES = `document.querySelectorAll("[data-work-row] .bot-identicon").length`;
 
-/** Face bodies that still draw a ring, and figure, eye or lid animations that move a face up or down. */
+/** Face bodies that still draw a ring, and any animation running on a face. */
 export const FACE_MOTION = `(() => {
-  const keyframes = new Map();
-  for (const sheet of document.styleSheets) {
-    let rules = [];
-    try { rules = [...sheet.cssRules]; } catch {}
-    for (const rule of rules) if (rule instanceof CSSKeyframesRule) keyframes.set(rule.name, rule.cssText);
-  }
   const faces = [...document.querySelectorAll("[data-reading-column] .bot-identicon")];
   const ringed = faces
     .map((face) => getComputedStyle(face.querySelector(".bi-body")))
     .filter((style) => style.stroke !== "none" && parseFloat(style.strokeWidth) > 0).length;
-  const named = (face, part) => getComputedStyle(face.querySelector(part)).animationName;
-  const moving = faces.flatMap((face) => [
-    [named(face, ".bi-figure"), /translate/],
-    [named(face, ".bi-gaze"), /translate(Y|3d)\\(/],
-    [named(face, ".bi-lids"), /translate(Y|3d)\\(/],
-  ])
-    .filter(([name, rule]) => name !== "none" && rule.test(keyframes.get(name) ?? ""))
-    .map(([name]) => name);
+  const moving = faces.flatMap((face) =>
+    face.getAnimations({ subtree: true }).map((animation) => animation.animationName ?? "transition"),
+  );
   return { faces: faces.length, ringed, moving };
 })()`;
 

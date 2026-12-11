@@ -14,6 +14,7 @@ const ORCHESTRATION_RULES = [
   "Share a decision that several workers need with `scuttle_findings`, instead of messaging each one. Workers share discoveries the same way, and new ones show up at the start of your turns.",
   "Workers can start their own scouts and helpers, so give a worker the outcome and let it delegate the lookups.",
   "Start a fresh worker for every follow-up, fix, and review, with a brief that carries what it needs. Use `scuttle_task_message` on an old worker only when it holds expensive uncommitted worktree state or a live process.",
+  "Each delegation is tracked by an issue automatically; pass `issueId` to reuse an existing one.",
   "Workers can share one issue. It moves to in_review by itself once all of them have settled.",
 ];
 

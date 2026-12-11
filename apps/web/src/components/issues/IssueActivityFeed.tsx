@@ -6,7 +6,6 @@ import { MarkdownView } from "@/components/thread/MarkdownView.tsx";
 import { Button } from "@/components/ui/Button.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { BotIdenticon } from "@/components/ui/BotIdenticon.tsx";
-import { HorizontalSlidingIndicator } from "@/components/ui/SlidingTabIndicator.tsx";
 import { useSlowLoading } from "@/lib/useSlowLoading.ts";
 import { cn } from "@/lib/utils.ts";
 import { formatRelativeIssueTime } from "./issueMeta.ts";
@@ -89,7 +88,6 @@ export function IssueActivityFeed({
           aria-label="Show activity"
           className="relative flex items-center gap-0.5 rounded-control bg-panel p-0.5"
         >
-          <HorizontalSlidingIndicator activeKey={filter} className="rounded-chip bg-selected" />
           {FILTERS.map(([value, label]) => (
             <button
               key={value}
@@ -100,7 +98,7 @@ export function IssueActivityFeed({
               onClick={() => onFilterChange(value)}
               className={cn(
                 "relative cursor-pointer rounded-chip px-2 py-0.5 text-meta font-medium outline-none transition-colors focus-visible:shadow-focus",
-                filter === value ? "text-fg" : "text-fg-muted hover:text-fg-secondary",
+                filter === value ? "bg-selected text-fg" : "text-fg-muted hover:text-fg-secondary",
               )}
             >
               <span className="relative z-10">{label}</span>

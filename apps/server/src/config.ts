@@ -26,6 +26,7 @@ export interface ServerConfigValues {
   readonly scratchRoot: string;
   readonly webDistDir: string | undefined;
   readonly skillsRoot: string;
+  readonly personalSkillsDir: string;
   /** Model tiers of last resort. Unset unless an entrypoint opts in. */
   readonly seedCwdProject: boolean;
   readonly version: string;
@@ -57,7 +58,7 @@ const resolveDefaultSkillsRoot = (): string => {
 
 const ephemeralDataDirPrefix = () => NodePath.join(NodeOS.tmpdir(), "scuttle-mem-");
 
-const expandHomeDir = (value: string): string => {
+export const expandHomeDir = (value: string): string => {
   if (value === "~") return NodeOS.homedir();
   if (value.startsWith("~/") || value.startsWith("~\\")) {
     return NodePath.join(NodeOS.homedir(), value.slice(2));
@@ -138,6 +139,12 @@ export const defaultServerConfig = (overrides?: ServerConfigOverrides): ServerCo
         ? NodePath.join(dataDir, "scratch")
         : NodePath.join(NodeOS.homedir(), ".scuttle", "scratch")),
   );
+  const personalSkillsDir = expandHomeDir(
+    overrides?.personalSkillsDir ??
+      (isolatedDataDir
+        ? NodePath.join(dataDir, "skills")
+        : NodePath.join(NodeOS.homedir(), ".scuttle", "skills")),
+  );
   const rawWebDistDir = overrides?.webDistDir ?? process.env.SCUTTLE_WEB_DIST_DIR;
   const webDistDir = rawWebDistDir !== undefined ? expandHomeDir(rawWebDistDir) : undefined;
   const skillsRoot = expandHomeDir(
@@ -153,6 +160,7 @@ export const defaultServerConfig = (overrides?: ServerConfigOverrides): ServerCo
     scratchRoot,
     webDistDir,
     skillsRoot,
+    personalSkillsDir,
     seedCwdProject: overrides?.seedCwdProject ?? process.env.SCUTTLE_SEED_CWD_PROJECT !== "0",
     version: overrides?.version ?? "0.1.0",
     limits: overrides?.limits ?? readServerLimits(process.env),
