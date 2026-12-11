@@ -37,7 +37,13 @@ export function ScuttleMark({ className }: { className?: string }) {
   );
 }
 
-export function ScuttleLogo({ className }: { className?: string }) {
+export function ScuttleLogo({
+  className,
+  wordmark = true,
+}: {
+  className?: string;
+  wordmark?: boolean;
+}) {
   return (
     <span
       role="img"
@@ -45,12 +51,14 @@ export function ScuttleLogo({ className }: { className?: string }) {
       className={cn("flex items-center gap-[0.25em] text-base", className)}
     >
       <ScuttleMark className="size-[1.5em]" />
-      <span
-        aria-hidden
-        className="shrink-0 font-brand text-[1em] leading-[1.25em] font-[500] tracking-[-0.02em]"
-      >
-        scuttle
-      </span>
+      {wordmark && (
+        <span
+          aria-hidden
+          className="shrink-0 font-brand text-[1em] leading-[1.25em] font-[500] tracking-[-0.02em]"
+        >
+          scuttle
+        </span>
+      )}
     </span>
   );
 }

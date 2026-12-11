@@ -38,6 +38,14 @@ describe("ScuttleLogo", () => {
     expect(markup).toContain('role="img" aria-label="Scuttle"');
   });
 
+  test("shows only the mark, still labelled Scuttle, when the wordmark is off", () => {
+    const mark = renderToStaticMarkup(<ScuttleLogo className="text-fg" wordmark={false} />);
+
+    expect(mark).toContain('role="img" aria-label="Scuttle"');
+    expect(mark).toContain(`d="${SCUTTLE_MARK_PATH}"`);
+    expect(mark).not.toContain(">scuttle</span>");
+  });
+
   test("scales from its font size so the Home hero only sets text size", () => {
     const hero = renderToStaticMarkup(<ScuttleLogo className="text-[1.75rem] text-fg" />);
 

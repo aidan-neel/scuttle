@@ -133,7 +133,7 @@ export function Sidebar({
                 tabIndex={0}
                 className="flex items-center rounded-control outline-none focus-visible:shadow-focus"
               >
-                <ScuttleLogo className="text-fg" />
+                <ScuttleLogo className="text-fg" wordmark={false} />
               </Link>
             )}
             <div className="flex-1" />

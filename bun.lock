@@ -16,7 +16,7 @@
     },
     "apps/cli": {
       "name": "@scuttle/cli",
-      "version": "0.6.4",
+      "version": "0.6.5",
       "bin": {
         "scuttle": "./src/main.ts",
       },
@@ -29,14 +29,14 @@
     },
     "apps/desktop": {
       "name": "@scuttle/desktop",
-      "version": "0.6.4",
+      "version": "0.6.5",
       "devDependencies": {
         "@tauri-apps/cli": "^2.13.0",
       },
     },
     "apps/server": {
       "name": "@scuttle/server",
-      "version": "0.6.4",
+      "version": "0.6.5",
       "dependencies": {
         "@effect/platform-bun": "^4.1.5",
         "@scuttle/contracts": "workspace:*",
@@ -48,7 +48,7 @@
     },
     "apps/site": {
       "name": "@scuttle/site",
-      "version": "0.6.4",
+      "version": "0.6.5",
       "dependencies": {
         "@fontsource-variable/inter": "^5.3.0",
         "@fontsource/geist-mono": "^5.3.0",
@@ -71,7 +71,7 @@
     },
     "apps/web": {
       "name": "@scuttle/web",
-      "version": "0.6.4",
+      "version": "0.6.5",
       "dependencies": {
         "@base-ui/react": "^1.9.0",
         "@fontsource-variable/inter": "^5.3.0",
@@ -127,7 +127,7 @@
     },
     "packages/client-runtime": {
       "name": "@scuttle/client-runtime",
-      "version": "0.6.4",
+      "version": "0.6.5",
       "dependencies": {
         "@scuttle/contracts": "workspace:*",
         "@scuttle/shared": "workspace:*",
@@ -136,7 +136,7 @@
     },
     "packages/contracts": {
       "name": "@scuttle/contracts",
-      "version": "0.6.4",
+      "version": "0.6.5",
       "dependencies": {
         "@scuttle/shared": "workspace:*",
         "effect": "^4.1.5",
@@ -144,7 +144,7 @@
     },
     "packages/shared": {
       "name": "@scuttle/shared",
-      "version": "0.6.4",
+      "version": "0.6.5",
       "dependencies": {
         "@noble/hashes": "^2.4.0",
         "effect": "^4.1.5",

@@ -201,7 +201,7 @@ export function ShellLayout({
                   {...NEW_THREAD_LOCATION}
                   className="flex h-9 items-center rounded-control px-2 outline-none focus-visible:shadow-focus"
                 >
-                  <ScuttleLogo className="text-fg" />
+                  <ScuttleLogo className="text-fg" wordmark={false} />
                 </Link>
               )}
             </div>
