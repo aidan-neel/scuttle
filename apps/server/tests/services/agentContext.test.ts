@@ -198,6 +198,7 @@ describe("agentContext & check-in scheduler", () => {
             listMemories(db, agent.id, 10).find((m) => m.id === pinnedMemory.id)?.hitCount,
           ).toBe(2);
 
+          yield* agents.updateIssue(agent.id, del.issueId!, { state: "done", actor: "agent" });
           yield* agents.sendTurn(agent.id, { prompt: "Fifth turn clean" });
           yield* Effect.promise(() =>
             waitUntil(() =>

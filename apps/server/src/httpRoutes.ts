@@ -5,6 +5,7 @@ import {
   UpdateModelTierConfigInput,
   UpdateProjectInput,
   UpdateSkillSettingsInput,
+  UpdateSkillSourcesInput,
   UsageProviderFilter,
   UsageRange,
 } from "@scuttle/contracts";
@@ -68,6 +69,7 @@ import * as SkillService from "./services/SkillService.ts";
 import * as ThreadService from "./services/ThreadService.ts";
 import * as ThreadTriage from "./services/threadTriage.ts";
 import type * as ThreadWorktreeService from "./services/ThreadWorktreeService.ts";
+import type * as FleetUpdateService from "./services/FleetUpdateService.ts";
 import type * as UpdateService from "./services/UpdateService.ts";
 import type * as UsageLimitService from "./services/UsageLimitService.ts";
 import * as UsageService from "./services/UsageService.ts";
@@ -76,7 +78,7 @@ import type * as SpeechService from "./speech/SpeechService.ts";
 import { handleSpeechApiRequest } from "./speech/speechRoutes.ts";
 import { handleThreadExtraApiRequest } from "./threadExtraRoutes.ts";
 import { handleThreadApiRequest } from "./threadRoutes.ts";
-import { handleUpdateApiRequest } from "./updateRoutes.ts";
+import { handleFleetUpdateApiRequest, handleUpdateApiRequest } from "./updateRoutes.ts";
 import { handleUsageLimitApiRequest } from "./usageLimitRoutes.ts";
 import { handleWorktreeApiRequest } from "./worktreeRoutes.ts";
 
@@ -115,6 +117,7 @@ type ApiServices =
   | ThreadWorktreeService.ThreadWorktreeService
   | TunnelService
   | UpdateService.UpdateService
+  | FleetUpdateService.FleetUpdateService
   | UsageService.UsageService
   | UsageLimitService.UsageLimitService
   | WorktreeService.WorktreeService;
@@ -138,6 +141,7 @@ const API_ROUTE_MODULES = [
   handleDesignApiRequest,
   handleExternalMcpAndSearchRequest,
   handleUpdateApiRequest,
+  handleFleetUpdateApiRequest,
   handleUsageLimitApiRequest,
   handleCloudApiRequest,
   handleSpeechApiRequest,
@@ -281,6 +285,23 @@ export const handleApiRequest = (
           ),
         );
       }
+    }
+
+    if (pathname === "/api/skill-sources") {
+      const skillService = yield* SkillService.SkillService;
+      if (method === "GET") return Response.json(yield* skillService.getSources());
+      if (method === "PUT") {
+        return yield* badRequest.respond(
+          readAndDecode(request, UpdateSkillSourcesInput).pipe(
+            Effect.flatMap((input) => skillService.updateSources(input)),
+          ),
+        );
+      }
+    }
+
+    if (method === "POST" && pathname === "/api/skill-sources/rescan") {
+      const skillService = yield* SkillService.SkillService;
+      return Response.json(yield* skillService.rescan());
     }
 
     const skillById = matchRoute(pathname, /^\/api\/skills\/([^/]+)$/);

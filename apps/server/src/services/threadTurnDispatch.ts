@@ -89,6 +89,7 @@ const stageThreadTurn = (input: {
   readonly providerConfig: ProviderConfig;
   readonly apiBaseUrl: string;
   readonly skillsRoot?: string | undefined;
+  readonly personalSkillsDir?: string | undefined;
 }): {
   readonly turn: ThreadTurn;
   readonly launch: (supersede: SupersedeRun | undefined) => void;
@@ -133,6 +134,7 @@ const stageThreadTurn = (input: {
     userPrompt: prompt.trim().length > 0 ? prompt : ATTACHMENT_ONLY_PROMPT,
     apiBaseUrl,
     skillsRoot,
+    personalSkillsDir: input.personalSkillsDir,
     providerKind: providerConfig.kind,
     userMessage: origin === "user" ? prompt : undefined,
     repoContextScan: peekRepoContext(thread),
@@ -213,6 +215,7 @@ export const startPreparedTurn = (input: {
   readonly providerConfig: ProviderConfig;
   readonly apiBaseUrl: string;
   readonly skillsRoot?: string | undefined;
+  readonly personalSkillsDir?: string | undefined;
   readonly claim?: ClaimQueuedTurn | undefined;
   readonly supersede?: SupersedeRun | undefined;
 }): ThreadTurn => {
@@ -270,6 +273,7 @@ export const startPreparedTurn = (input: {
       providerConfig: input.providerConfig,
       apiBaseUrl: input.apiBaseUrl,
       skillsRoot: input.skillsRoot,
+      personalSkillsDir: input.personalSkillsDir,
     });
   })();
 
@@ -293,6 +297,7 @@ export const buildTurnRunnerDeps = (deps: {
   readonly deletingThreads: ReadonlySet<string>;
   readonly apiBaseUrlRef: { readonly url: string };
   readonly skillsRoot?: string | undefined;
+  readonly personalSkillsDir?: string | undefined;
   readonly dataDir?: string | undefined;
   readonly maxTurnMs: number | null;
   readonly updateThreadStatus: (threadId: ThreadId, status: ThreadStatus) => Thread | null;
@@ -355,6 +360,7 @@ export const buildTurnRunnerDeps = (deps: {
             providerConfig,
             apiBaseUrl: deps.apiBaseUrlRef.url,
             skillsRoot: deps.skillsRoot,
+            personalSkillsDir: deps.personalSkillsDir,
           }),
       });
     });
@@ -412,6 +418,7 @@ export const createThreadAndStartTurn = (deps: {
   readonly providerConfig: ProviderConfig;
   readonly apiBaseUrl: string;
   readonly skillsRoot?: string | undefined;
+  readonly personalSkillsDir?: string | undefined;
 }) =>
   insertThreadWithProject({
     db: deps.db,
@@ -453,6 +460,7 @@ export const createThreadAndStartTurn = (deps: {
           providerConfig: deps.providerConfig,
           apiBaseUrl: deps.apiBaseUrl,
           skillsRoot: deps.skillsRoot,
+          personalSkillsDir: deps.personalSkillsDir,
         }),
       ).pipe(
         Effect.mapError((error) => error.detail),

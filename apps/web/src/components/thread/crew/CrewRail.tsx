@@ -47,7 +47,6 @@ function WorkerNode({
       <RailRow
         name={member.name}
         avatar={member.avatar}
-        seed={member.avatarSeed}
         presence={presence}
         branch={member.branch}
         runtime={member.runtime}
@@ -97,12 +96,12 @@ export function CrewRail({
     crew.members.find((member) => member.childThreadId === selectedId) ??
     crew.members.find(isMemberActive);
   const actors = new Map<string, TapeActor>([
-    [thread.id, { name: leadName, avatar: leadAvatar, seed: lead?.id ?? thread.id, isLead: true }],
+    [thread.id, { name: leadName, avatar: leadAvatar, isLead: true }],
     ...crew.members.map(
       (member) =>
         [
           member.childThreadId,
-          { name: member.name, avatar: member.avatar, seed: member.avatarSeed, isLead: false },
+          { name: member.name, avatar: member.avatar, isLead: false },
         ] as const,
     ),
   ]);
@@ -134,7 +133,6 @@ export function CrewRail({
         <RailRow
           name={leadName}
           avatar={leadAvatar}
-          seed={lead?.id ?? thread.id}
           presence={presence}
           branch={thread.branch}
           runtime={thread.runtime}

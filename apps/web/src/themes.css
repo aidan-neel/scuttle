@@ -3,12 +3,11 @@
     inset 0 0 0 1px var(--color-edge), inset 0 1px 0 var(--color-edge-highlight),
     0 1px 2px rgb(0 0 0 / 22%);
   --shadow-primary: inset 0 1px 0 rgb(255 255 255 / 32%), 0 1px 2px rgb(0 0 0 / 28%);
-  --shadow-tab: inset 0 1px 0 rgb(255 255 255 / 10%), 0 1px 2px rgb(0 0 0 / 22%);
+  --shadow-tab: inset 0 0 0 1px var(--color-edge);
   --shadow-composer:
     inset 0 0 0 1px var(--color-edge), 0 3px 8px rgb(0 0 0 / 9%), 0 2px 5px rgb(0 0 0 / 9%),
     0 1px 1px rgb(0 0 0 / 10%);
   --shadow-composer-focus: inset 0 0 0 1px var(--color-edge-strong), 0 4px 12px rgb(0 0 0 / 14%);
-  --shadow-canvas: 0 0 0 1px var(--color-edge-outline), 0 1px 3px rgb(0 0 0 / 18%);
   --shadow-focus: 0 0 0 2px color-mix(in oklch, var(--color-primary) 52%, transparent);
   --shadow-dialog:
     inset 0 0 0 1px var(--color-edge), inset 0 1px 0 var(--color-edge-highlight),
@@ -54,10 +53,6 @@
 
 @utility shadow-composer-focus {
   box-shadow: var(--shadow-composer-focus);
-}
-
-@utility shadow-canvas {
-  box-shadow: var(--shadow-canvas);
 }
 
 @utility shadow-focus {
@@ -119,7 +114,6 @@ html[data-appearance="light"] {
   --shadow-tab: inset 0 0 0 1px var(--color-edge);
   --shadow-composer: inset 0 0 0 1px var(--color-edge);
   --shadow-composer-focus: inset 0 0 0 1px var(--color-edge-strong);
-  --shadow-canvas: none;
   --shadow-focus: 0 0 0 2px color-mix(in oklab, var(--color-primary) 42%, transparent);
   --shadow-dialog: inset 0 0 0 1px var(--color-edge-strong);
   --shadow-menu: inset 0 0 0 1px var(--color-edge-strong);
@@ -250,6 +244,134 @@ html[data-theme="espresso"] {
   --fill-primary-press-top: #c46445;
   --fill-primary-press-bottom: #b95b3d;
   --dither-ink: #382e26;
+}
+
+html[data-theme="charcoal"] {
+  --color-chrome: #1c1c1c;
+  --color-sidebar: #1c1c1c;
+  --color-canvas: #161616;
+  --color-panel: #1e1e1e;
+  --color-raised: #262626;
+  --color-hover: #292929;
+  --color-menu: #222222;
+  --color-selected: #292929;
+  --color-bubble: #232323;
+  --color-line: rgb(255 255 255 / 5.5%);
+  --color-edge: rgb(255 255 255 / 9%);
+  --color-edge-strong: rgb(255 255 255 / 13%);
+  --color-edge-highlight: transparent;
+  --color-edge-outline: transparent;
+  --color-canvas-edge: transparent;
+  --color-fg: #e3e3e1;
+  --color-fg-secondary: #bdbdbb;
+  --color-fg-muted: #a0a09e;
+  --color-fg-faint: #8f8f8d;
+  --color-primary: #2383e2;
+  --color-primary-top: #2383e2;
+  --color-on-primary: #ffffff;
+  --color-input: #4a9eea;
+  --color-dialog: #222222;
+  --code-pill-bg: rgb(135 131 120 / 20%);
+  --wash: rgb(255 255 255 / 5.5%);
+  --wash-strong: rgb(255 255 255 / 8.5%);
+  --fill-raised-top: rgb(255 255 255 / 5.5%);
+  --fill-raised-bottom: rgb(255 255 255 / 5.5%);
+  --fill-raised-hover-top: rgb(255 255 255 / 8.5%);
+  --fill-raised-hover-bottom: rgb(255 255 255 / 8.5%);
+  --fill-raised-press-top: rgb(255 255 255 / 4%);
+  --fill-raised-press-bottom: rgb(255 255 255 / 4%);
+  --fill-primary-hover-top: #0077d4;
+  --fill-primary-hover-bottom: #0077d4;
+  --fill-primary-press-top: #006dc2;
+  --fill-primary-press-bottom: #006dc2;
+  --shadow-raised: none;
+  --shadow-primary: 0 0 transparent;
+  --shadow-tab: none;
+  --shadow-composer: inset 0 0 0 1px var(--color-edge);
+  --shadow-composer-focus: inset 0 0 0 1px var(--color-edge-strong);
+  --shadow-canvas: none;
+  --radius-canvas: 0.5rem;
+  --dither-ink: #262626;
+}
+
+html[data-theme="charcoal"] .response-prose code {
+  color: #ff7369;
+}
+
+html[data-theme="github-dark"] {
+  --color-chrome: #010409;
+  --color-sidebar: #010409;
+  --color-canvas: #0d1117;
+  --color-panel: #151b23;
+  --color-raised: #212830;
+  --color-hover: #262c36;
+  --color-menu: #151b23;
+  --color-selected: #2a313c;
+  --color-line: #21262d;
+  --color-edge: #3d444d;
+  --color-edge-strong: #4c545e;
+  --color-canvas-edge: #3d444d;
+  --color-fg: #f0f6fc;
+  --color-fg-secondary: #d1d7e0;
+  --color-fg-muted: #9198a1;
+  --color-fg-faint: #8b929b;
+  --color-primary: #1f6feb;
+  --color-primary-top: #2a78f0;
+  --color-on-primary: #ffffff;
+  --color-success: #3fb950;
+  --color-warning: #d29922;
+  --color-danger: #f85149;
+  --color-merged: #ab7df8;
+  --color-input: #4493f8;
+  --color-avatar: #1f2b44;
+  --color-on-avatar: #b6d1fb;
+  --color-dialog: #151b23;
+  --code-pill-bg: rgb(101 108 118 / 20%);
+  --fill-primary-hover-top: #2a78f0;
+  --fill-primary-hover-bottom: #2368dd;
+  --fill-primary-press-top: #1d62d4;
+  --fill-primary-press-bottom: #1a59c2;
+  --dither-ink: #262c36;
+}
+
+html[data-theme="one-dark"] {
+  --color-chrome: #1e2227;
+  --color-sidebar: #21252b;
+  --color-canvas: #282c34;
+  --color-panel: #2c313a;
+  --color-raised: #2f343d;
+  --color-hover: #333842;
+  --color-menu: #2c313a;
+  --color-selected: #3a3f4b;
+  --color-line: #181a1f;
+  --color-edge: rgb(255 255 255 / 8%);
+  --color-edge-strong: rgb(255 255 255 / 14%);
+  --color-canvas-edge: #181a1f;
+  --color-fg: #dcdfe4;
+  --color-fg-secondary: #c3c8d0;
+  --color-fg-muted: #abb2bf;
+  --color-fg-faint: #9da5b3;
+  --color-primary: #4d78cc;
+  --color-primary-top: #5782d6;
+  --color-on-primary: #ffffff;
+  --color-success: #98c379;
+  --color-warning: #e5c07b;
+  --color-danger: #e06c75;
+  --color-merged: #c678dd;
+  --color-input: #61afef;
+  --color-avatar: #3b3f58;
+  --color-on-avatar: #d2c1f0;
+  --color-dialog: #2c313a;
+  --code-pill-bg: rgb(255 255 255 / 7%);
+  --fill-primary-hover-top: #5782d6;
+  --fill-primary-hover-bottom: #4a73c4;
+  --fill-primary-press-top: #456cb8;
+  --fill-primary-press-bottom: #4065ab;
+  --dither-ink: #333842;
+}
+
+html[data-theme="one-dark"] .response-prose code {
+  color: #e5c07b;
 }
 
 html[data-theme="daylight"] {

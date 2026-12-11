@@ -37,21 +37,12 @@ const appears = (ctx: ScenarioContext, expression: string) =>
     .then(() => true)
     .catch(() => false);
 
-const waitingLineSaysAsking = (ctx: ScenarioContext, seed: CrewSeed) =>
+const crewRowNamesWorker = (ctx: ScenarioContext, seed: CrewSeed) =>
   appears(
     ctx,
     `(() => {
       const text = document.querySelector(${js(CREW_HEADER)})?.textContent ?? "";
-      return text.startsWith(${js(`Answering ${seed.key}`)});
-    })()`,
-  );
-
-const waitingLineListsRunning = (ctx: ScenarioContext, seed: CrewSeed) =>
-  appears(
-    ctx,
-    `(() => {
-      const text = document.querySelector(${js(CREW_HEADER)})?.textContent ?? "";
-      return text.startsWith(${js(`Waiting on ${seed.key}`)});
+      return text.startsWith(${js(`${seed.key} working`)});
     })()`,
   );
 
@@ -120,8 +111,8 @@ const bounceTurns: Scenario = {
       bounceTurnsOf(running).map((turn) => turn.origin),
     );
     check(
-      "While the Captain answers, its crew row says which worker it is answering",
-      await waitingLineSaysAsking(ctx, seed),
+      "While the Captain answers, its crew row names the worker",
+      await crewRowNamesWorker(ctx, seed),
     );
     await Bun.sleep(800);
     await checkHidden(ctx, "answering", before);
@@ -134,8 +125,8 @@ const bounceTurns: Scenario = {
       first,
     );
     check(
-      "After the answer the crew row waits on the worker by name",
-      await waitingLineListsRunning(ctx, seed),
+      "After the answer the crew row still names the worker",
+      await crewRowNamesWorker(ctx, seed),
     );
     await checkHidden(ctx, "answered", before);
 

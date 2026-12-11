@@ -202,6 +202,64 @@ export type EnvironmentStatus = typeof EnvironmentStatus.Type;
 export const LocalServerState = Schema.Literals(["up", "down", "unknown"]);
 export type LocalServerState = typeof LocalServerState.Type;
 
+export const EnvironmentUpdateRequestId = Bounded(64).pipe(
+  Schema.brand("EnvironmentUpdateRequestId"),
+);
+export type EnvironmentUpdateRequestId = typeof EnvironmentUpdateRequestId.Type;
+
+/** Where one component stands on a machine. A report leaves out components that are up to date. */
+export const EnvironmentUpdateItemState = Schema.Literals([
+  "available",
+  "updating",
+  "updated",
+  "restart-required",
+  "manual",
+  "failed",
+]);
+export type EnvironmentUpdateItemState = typeof EnvironmentUpdateItemState.Type;
+
+export const EnvironmentUpdateItem = Schema.Struct({
+  id: Bounded(64),
+  kind: Schema.Literals(["scuttle", "provider"]),
+  name: Bounded(100),
+  providerKind: Schema.optionalKey(Bounded(32)),
+  acpAgentId: Schema.optionalKey(Bounded(100)),
+  currentVersion: Schema.optionalKey(Bounded(40)),
+  latestVersion: Schema.optionalKey(Bounded(40)),
+  state: EnvironmentUpdateItemState,
+  message: Schema.optionalKey(Bounded(300)),
+});
+export type EnvironmentUpdateItem = typeof EnvironmentUpdateItem.Type;
+
+export const EnvironmentUpdateRun = Schema.Struct({
+  requestId: EnvironmentUpdateRequestId,
+  phase: Schema.Literals(["running", "finished"]),
+  startedAt: Timestamp,
+  finishedAt: Schema.optionalKey(Timestamp),
+});
+export type EnvironmentUpdateRun = typeof EnvironmentUpdateRun.Type;
+
+export const MAX_UPDATE_REPORT_ITEMS = 32;
+
+export const EnvironmentUpdateReport = Schema.Struct({
+  checkedAt: Timestamp,
+  items: Schema.Array(EnvironmentUpdateItem).check(Schema.isMaxLength(MAX_UPDATE_REPORT_ITEMS)),
+  run: Schema.optionalKey(EnvironmentUpdateRun),
+});
+export type EnvironmentUpdateReport = typeof EnvironmentUpdateReport.Type;
+
+/** An "update everything" request. It stays pending until the machine reports a finished run for it. */
+export const EnvironmentUpdateRequest = Schema.Struct({
+  id: EnvironmentUpdateRequestId,
+  requestedAt: Timestamp,
+});
+export type EnvironmentUpdateRequest = typeof EnvironmentUpdateRequest.Type;
+
+export const RequestEnvironmentUpdateResponse = Schema.Struct({
+  request: EnvironmentUpdateRequest,
+});
+export type RequestEnvironmentUpdateResponse = typeof RequestEnvironmentUpdateResponse.Type;
+
 export const LinkedEnvironment = Schema.Struct({
   id: EnvironmentId,
   name: Bounded(100),
@@ -213,6 +271,8 @@ export const LinkedEnvironment = Schema.Struct({
   localServer: LocalServerState,
   lastSeenAt: Schema.NullOr(Timestamp),
   createdAt: Timestamp,
+  updates: Schema.optionalKey(EnvironmentUpdateReport),
+  pendingUpdate: Schema.optionalKey(EnvironmentUpdateRequest),
 });
 export type LinkedEnvironment = typeof LinkedEnvironment.Type;
 
@@ -226,6 +286,7 @@ export const HeartbeatRequest = Schema.Struct({
   scuttleVersion: Schema.optionalKey(Bounded(40)),
   localServer: Schema.optionalKey(LocalServerState),
   reachability: Schema.optionalKey(Bounded(300)),
+  updates: Schema.optionalKey(EnvironmentUpdateReport),
 });
 export type HeartbeatRequest = typeof HeartbeatRequest.Type;
 
@@ -233,6 +294,7 @@ export const HeartbeatResponse = Schema.Struct({
   environmentId: EnvironmentId,
   status: EnvironmentStatus,
   nextHeartbeatSeconds: Schema.Number,
+  updateRequest: Schema.optionalKey(EnvironmentUpdateRequest),
 });
 export type HeartbeatResponse = typeof HeartbeatResponse.Type;
 

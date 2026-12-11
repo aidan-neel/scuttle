@@ -104,6 +104,7 @@ export const buildDelegationBrief = (input: {
   readonly brief: string;
   readonly pinnedMemories: ReadonlyArray<AgentMemory>;
   readonly issue?: AgentIssue | null;
+  readonly issueIsTracking?: boolean;
   readonly issueImages?: ReadonlyArray<string>;
   readonly isWorktree?: boolean;
   readonly sharedBranch?: string | undefined;
@@ -118,7 +119,13 @@ export const buildDelegationBrief = (input: {
     input.brief,
   ];
 
-  if (input.issue) {
+  if (input.issue && input.issueIsTracking) {
+    sections.push(
+      "",
+      `## Tracking Issue (${input.issue.key})`,
+      "Scuttle opened this issue to track your task and moves its state as your task runs, so don't update it or report on its status.",
+    );
+  } else if (input.issue) {
     sections.push(
       "",
       `## Linked Issue (${input.issue.key})`,

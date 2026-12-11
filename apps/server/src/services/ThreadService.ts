@@ -163,6 +163,7 @@ const make = Effect.gen(function* () {
     deletingThreads,
     apiBaseUrlRef: config.apiBaseUrlRef,
     skillsRoot: config.skillsRoot,
+    personalSkillsDir: config.personalSkillsDir,
     dataDir: config.dataDir,
     maxTurnMs: config.limits.maxTurnMs,
     updateThreadStatus,
@@ -205,6 +206,7 @@ const make = Effect.gen(function* () {
         providerConfig,
         apiBaseUrl: config.apiBaseUrlRef.url,
         skillsRoot: config.skillsRoot,
+        personalSkillsDir: config.personalSkillsDir,
         supersede,
         claim,
       });
@@ -259,6 +261,7 @@ const make = Effect.gen(function* () {
       providerConfig,
       apiBaseUrl: config.apiBaseUrlRef.url,
       skillsRoot: config.skillsRoot,
+      personalSkillsDir: config.personalSkillsDir,
     }).pipe(Effect.mapError((detail) => new ThreadServiceError({ detail })));
   });
 
@@ -271,6 +274,7 @@ const make = Effect.gen(function* () {
     locationDeps: { db, eventBus, git, worktrees, projects, updateThreadStatus },
     apiBaseUrl: () => config.apiBaseUrlRef.url,
     skillsRoot: config.skillsRoot,
+    personalSkillsDir: config.personalSkillsDir,
     rolloverInProgress: rollovers.inProgress,
     boundary,
     requireThread,

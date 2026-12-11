@@ -10,5 +10,6 @@ export * from "./speechApi.ts";
 export * from "./speechStream.ts";
 export * from "./cloudApi.ts";
 export * from "./providerAuthApi.ts";
+export * from "./skillSourcesApi.ts";
 export * from "./usageLimitsApi.ts";
 export * from "./state/index.ts";

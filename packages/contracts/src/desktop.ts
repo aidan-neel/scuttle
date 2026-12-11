@@ -81,6 +81,7 @@ export interface DesktopBridge {
   readonly info?: DesktopInfo;
   readonly getDesktopInfo: () => Promise<DesktopInfo>;
   readonly openExternal: (url: string) => Promise<void>;
+  readonly openFolder?: (path: string) => Promise<void>;
   readonly saveFile?: (input: DesktopSaveFileInput) => Promise<DesktopSavedFile>;
   readonly minimizeWindow?: () => Promise<void>;
   readonly toggleMaximizeWindow?: () => Promise<void>;

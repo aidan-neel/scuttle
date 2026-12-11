@@ -43,6 +43,7 @@ import * as ThreadService from "./services/ThreadService.ts";
 import * as ThreadTriage from "./services/threadTriage.ts";
 import * as ThreadWorktreeService from "./services/ThreadWorktreeService.ts";
 import { registerMcpSessionRegistry } from "./services/scuttleMcpRegistry.ts";
+import * as FleetUpdateService from "./services/FleetUpdateService.ts";
 import * as UpdateService from "./services/UpdateService.ts";
 import * as UsageLimitService from "./services/UsageLimitService.ts";
 import * as UsageService from "./services/UsageService.ts";
@@ -90,15 +91,6 @@ export const makeAppLayer = (
   const modelPerformanceLayer = ModelPerformanceService.layer().pipe(
     Layer.provide(sqliteLayer),
     Layer.provide(eventBusLayer),
-  );
-  const machineHeartbeatLayer = MachineHeartbeat.layer({
-    credsPath: platformOptions?.machineHeartbeatCredsPath ?? null,
-    fetch: platformOptions?.cloudFetch,
-  }).pipe(Layer.provide(configLayer));
-  const healthLayer = HealthService.layer.pipe(
-    Layer.provide(sqliteLayer),
-    Layer.provide(configLayer),
-    Layer.provide(machineHeartbeatLayer),
   );
   const checkoutFileLayer = CheckoutFileService.layer.pipe(Layer.provide(sqliteLayer));
   const attachmentLayer = AttachmentService.layer.pipe(
@@ -266,6 +258,21 @@ export const makeAppLayer = (
     Layer.provide(providerLayer),
     Layer.provide(eventBusLayer),
   );
+  const machineHeartbeatLayer = MachineHeartbeat.layer({
+    credsPath: platformOptions?.machineHeartbeatCredsPath ?? null,
+    fetch: platformOptions?.cloudFetch,
+  }).pipe(Layer.provide(configLayer), Layer.provide(updateLayer));
+  const healthLayer = HealthService.layer.pipe(
+    Layer.provide(sqliteLayer),
+    Layer.provide(configLayer),
+    Layer.provide(machineHeartbeatLayer),
+  );
+  const fleetUpdateLayer = FleetUpdateService.layer.pipe(
+    Layer.provide(configLayer),
+    Layer.provide(updateLayer),
+    Layer.provide(cloudSyncLayer),
+    Layer.provide(machineHeartbeatLayer),
+  );
   const telemetryLayer = TelemetryService.layer({
     enabled: platformOptions?.enableTelemetry ?? false,
     fetch: platformOptions?.cloudFetch,
@@ -325,6 +332,7 @@ export const makeAppLayer = (
     htmlPreviewLayer,
     secretRequestLayer,
     updateLayer,
+    fleetUpdateLayer,
     cloudSyncLayer,
     cloudProjectsLayer,
     telemetryLayer,

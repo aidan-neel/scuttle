@@ -10,6 +10,7 @@
     "allow-get-desktop-info",
     "allow-get-boot-state",
     "allow-open-external",
+    "allow-open-folder",
     "allow-save-file",
     "allow-minimize-window",
     "allow-toggle-maximize-window",

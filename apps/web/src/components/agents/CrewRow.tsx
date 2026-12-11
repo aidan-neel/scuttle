@@ -7,27 +7,13 @@ import { workerName } from "@/components/thread/crew/useCrew.ts";
 import { SubagentInlineLink } from "@/components/thread/SubagentInlineLink.tsx";
 import { HeightReveal } from "@/components/ui/HeightReveal.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
-import { RollingText } from "@/components/ui/RollingText.tsx";
-import { Shimmer } from "@/components/ui/Shimmer.tsx";
 import { isDelegationActive } from "@/lib/agentStatus.ts";
-import { useLiveNow } from "@/lib/liveClock.ts";
 import { crossfade, settleSpring } from "@/lib/motion.ts";
-import { useHeldValue } from "@/lib/useHeldValue.ts";
-import { elapsedSince, formatLiveElapsed } from "@/lib/livePresence.ts";
 import { cn } from "@/lib/utils.ts";
 import { useWorkspaceSelector } from "@/lib/workspace.tsx";
 import { CrewRowWorkers } from "./CrewRowWorkers.tsx";
 import { InlineShow, InlineSwap } from "./InlineMotion.tsx";
-import {
-  crewVerb,
-  LEAD_WORK_HOLD_MS,
-  nameSeparator,
-  namedWorkers,
-  receiptText,
-  roundSince,
-  roundSpan,
-  workerCount,
-} from "./crewRounds.ts";
+import { nameSeparator, namedWorkers, receiptText, roundSpan, workerCount } from "./crewRounds.ts";
 
 const ROW_TEXT = "text-[0.8125rem] leading-[1.125rem] font-normal";
 
@@ -50,15 +36,6 @@ function NamedIds({ workers }: { readonly workers: ReadonlyArray<Named> }) {
   ));
 }
 
-function Clock({ since }: { readonly since: string }) {
-  const now = useLiveNow(true);
-  return (
-    <span data-crew-clock="">
-      <RollingText text={formatLiveElapsed(elapsedSince(since, now))} live />
-    </span>
-  );
-}
-
 /**
  * The receipt can be far wider than the live words, so the width eases at a long move's pace. The
  * words still fade at a crossfade's, so the narrowing box never clips one that is still lit.
@@ -66,10 +43,7 @@ function Clock({ since }: { readonly since: string }) {
 const PHASE_SWAP = { ...settleSpring(300), opacity: crossfade } as const;
 
 /**
- * Only the row the Lead waits on says "Waiting on" and shows the clock. Both leave together once the
- * Lead's own turn has held the live edge for `LEAD_WORK_HOLD_MS`, so a short wake-up turn never
- * blinks them out and back, and the transcript settles on the Lead's one clock. The Lead's face
- * never sits here: it stays on the Lead's own words. The header is centred and
+ * The Lead's face never sits here: it stays on the Lead's own words. The header is centred and
  * its words crossfade in place as workers join, leave or open into the roster, which stays
  * left-aligned below it. With the Crew Rail open the rail owns the roster, so the row only counts
  * and does not open. When its last worker settles, the row turns into its receipt where it sits:
@@ -78,19 +52,16 @@ const PHASE_SWAP = { ...settleSpring(300), opacity: crossfade } as const;
 export function CrewRow({
   delegations,
   needsYou,
-  current,
   railOpen,
 }: {
   readonly delegations: ReadonlyArray<AgentDelegation>;
   readonly needsYou: ReadonlySet<string>;
-  readonly current: boolean;
   readonly railOpen: boolean;
 }) {
   const agents = useWorkspaceSelector((s) => s.agents);
   const [openWhile, setOpenWhile] = useState<"live" | "done" | null>(null);
   const listId = useId();
   const present = useIsPresent();
-  const waitedOn = useHeldValue(current, String(current), current ? 0 : LEAD_WORK_HOLD_MS);
   if (delegations.length === 0) return null;
 
   const botFor = (delegation: AgentDelegation) =>
@@ -99,7 +70,6 @@ export function CrewRow({
   const live = active.length > 0;
   const phase = live ? "live" : "done";
   const open = openWhile === phase;
-  const since = roundSince(delegations);
   const named = namedWorkers(active.map((delegation) => ({ delegation, bot: botFor(delegation) })));
   const expanded = open && !railOpen;
   const span = roundSpan(delegations);
@@ -108,12 +78,8 @@ export function CrewRow({
   const whoText = counted
     ? workerCount(active.length)
     : named.map(({ delegation, bot }) => workerName(delegation, bot)).join(",");
-  const verb = `${crewVerb(active)} `;
   const headline = !live ? null : (
     <>
-      <InlineShow when={waitedOn}>
-        <InlineSwap text={verb}>{verb}</InlineSwap>
-      </InlineShow>
       <InlineSwap text={whoText}>
         {counted ? (
           workerCount(active.length)
@@ -123,11 +89,7 @@ export function CrewRow({
           </span>
         )}
       </InlineSwap>
-      <InlineShow when={!waitedOn}>{" working"}</InlineShow>
-      <InlineShow when={waitedOn && since !== undefined}>
-        {" for "}
-        {since !== undefined && <Clock since={since} />}
-      </InlineShow>
+      {" working"}
     </>
   );
   const toggle = () => setOpenWhile(open ? null : phase);
@@ -171,7 +133,7 @@ export function CrewRow({
         >
           <span className="flex min-w-0 items-center overflow-hidden">
             <InlineShow when={live} transition={PHASE_SWAP}>
-              <Shimmer active={live && waitedOn}>{headline}</Shimmer>
+              <span className="inline-flex items-center">{headline}</span>
             </InlineShow>
             <InlineShow when={!live} transition={PHASE_SWAP}>
               <span className="inline-flex items-center">{receipt}</span>

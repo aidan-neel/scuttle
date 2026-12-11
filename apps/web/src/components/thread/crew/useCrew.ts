@@ -18,7 +18,6 @@ export interface CrewMember extends CrewMemberStatus {
   readonly delegationId: string;
   readonly childThreadId: string;
   readonly avatar: BotAvatar;
-  readonly avatarSeed: string;
   readonly isBot: boolean;
   readonly branch?: string | undefined;
   readonly runtime?: Thread["runtime"] | undefined;
@@ -92,13 +91,12 @@ export const sortCrew = <Member extends CrewMemberStatus>(
 export const delegationFace = (
   delegation: { readonly key?: string | undefined; readonly childThreadId: string },
   bot: Agent | undefined,
-): { readonly avatar: BotAvatar; readonly avatarSeed: string } => {
-  const avatarSeed = bot?.id ?? delegation.key ?? delegation.childThreadId;
-  return {
-    avatar: bot === undefined ? deriveBotAvatar(avatarSeed) : botAvatarFor(bot),
-    avatarSeed,
-  };
-};
+): { readonly avatar: BotAvatar } => ({
+  avatar:
+    bot === undefined
+      ? deriveBotAvatar(delegation.key ?? delegation.childThreadId)
+      : botAvatarFor(bot),
+});
 
 export const toCrewMember = (
   delegation: AgentDelegation,
@@ -106,7 +104,7 @@ export const toCrewMember = (
   child: Thread | undefined,
   approval: CrewApproval | undefined,
 ): CrewMember => {
-  const { avatar, avatarSeed } = delegationFace(delegation, bot);
+  const { avatar } = delegationFace(delegation, bot);
   return {
     delegationId: delegation.id,
     childThreadId: delegation.childThreadId,
@@ -116,7 +114,6 @@ export const toCrewMember = (
     completedAt: delegation.completedAt,
     resultSummary: delegation.resultSummary,
     avatar,
-    avatarSeed,
     isBot: bot !== undefined,
     branch: child?.branch,
     runtime: child?.runtime,

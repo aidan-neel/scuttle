@@ -6,7 +6,6 @@ import { Skeleton } from "skullet/react";
 import { MarkdownView } from "@/components/thread/MarkdownView.tsx";
 import { Button } from "@/components/ui/Button.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
-import { HorizontalSlidingIndicator } from "@/components/ui/SlidingTabIndicator.tsx";
 import { spring } from "@/lib/motion.ts";
 import { cn } from "@/lib/utils";
 import { useWorkspaceActions } from "@/lib/workspace.tsx";
@@ -134,10 +133,6 @@ function SkillSidebarBody({
             aria-label="Skill files"
             className="scrollbar-none relative -mx-1 flex items-center gap-1 overflow-x-auto pt-0.5 pr-8 pl-1 [mask-image:linear-gradient(to_right,black_calc(100%-28px),transparent)]"
           >
-            <HorizontalSlidingIndicator
-              activeKey={activeFile}
-              className="rounded-chip bg-fg/10 shadow-[inset_0_0_0_1px_var(--color-edge)]"
-            />
             {files.map((file) => {
               const selected = file === activeFile;
               return (
@@ -151,7 +146,7 @@ function SkillSidebarBody({
                   className={cn(
                     "relative inline-flex h-6 shrink-0 cursor-pointer items-center rounded-chip px-2 font-mono text-meta outline-none transition-colors duration-(--dur-hover) active:scale-[0.98] focus-visible:shadow-focus",
                     selected
-                      ? "text-fg"
+                      ? "bg-fg/10 text-fg not-focus-visible:shadow-[inset_0_0_0_1px_var(--color-edge)]"
                       : "text-fg-muted hover:bg-(--wash) hover:text-fg-secondary",
                   )}
                 >

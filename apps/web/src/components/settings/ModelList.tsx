@@ -4,7 +4,6 @@ import { useRef, useState } from "react";
 import { useListWindow } from "@/components/shell/useListWindow.ts";
 import { Button } from "@/components/ui/Button.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
-import { HorizontalSlidingIndicator } from "@/components/ui/SlidingTabIndicator.tsx";
 import { Switch } from "@/components/ui/Switch.tsx";
 import { useDisabledModels } from "@/lib/disabledModels.ts";
 import { modelFavoriteKey, useFavoriteModels } from "@/lib/modelFavorites.ts";
@@ -43,7 +42,9 @@ function UpstreamPill({
       onClick={onSelect}
       className={cn(
         "relative inline-flex h-6 shrink-0 cursor-pointer items-center gap-1.5 rounded-full px-2.5 text-label outline-none transition-colors duration-(--dur-hover) ease-hover active:scale-[0.98] focus-visible:shadow-focus",
-        active ? "text-fg" : "text-fg-muted hover:bg-(--wash) hover:text-fg-secondary",
+        active
+          ? "bg-fg/10 text-fg not-focus-visible:shadow-[inset_0_0_0_1px_var(--color-edge)]"
+          : "text-fg-muted hover:bg-(--wash) hover:text-fg-secondary",
       )}
     >
       <span className="relative z-10 inline-flex items-center gap-1.5">
@@ -73,10 +74,6 @@ function UpstreamPills({
       aria-label="Filter by upstream provider"
       className="scrollbar-none relative -mx-1 flex gap-1 overflow-x-auto py-0.5 pr-8 pl-1 [mask-image:linear-gradient(to_right,black_calc(100%-32px),transparent)]"
     >
-      <HorizontalSlidingIndicator
-        activeKey={active}
-        className="rounded-full bg-fg/10 shadow-[inset_0_0_0_1px_var(--color-edge)]"
-      />
       <UpstreamPill
         label="All"
         count={total}

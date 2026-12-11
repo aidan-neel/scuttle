@@ -66,19 +66,6 @@ export const resolveScuttleUpdate = (input: {
 }): ScuttleUpdateView =>
   input.isDesktop ? desktopView(input.desktopState) : browserView(input.overview);
 
-const SIDEBAR_KINDS: ReadonlySet<ScuttleUpdateView["kind"]> = new Set([
-  "install",
-  "downloading",
-  "restart",
-  "restarting",
-  "reload",
-  "self-update",
-  "manual",
-]);
-
-export const isSidebarUpdateVisible = (view: ScuttleUpdateView): boolean =>
-  SIDEBAR_KINDS.has(view.kind) && (view.kind !== "manual" || view.version !== undefined);
-
 interface UpdateSnapshot {
   readonly desktopState: DesktopUpdateState | null;
   readonly overview: UpdateOverview | null;

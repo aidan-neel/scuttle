@@ -10,7 +10,6 @@ import { type ReactNode, useState } from "react";
 import { BrandLogo } from "@/components/ui/BrandLogo.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { ScrollFadeArea } from "@/components/ui/ScrollFadeArea.tsx";
-import { HorizontalSlidingIndicator } from "@/components/ui/SlidingTabIndicator.tsx";
 import { cn } from "@/lib/utils";
 import { SettingsGroup } from "../primitives.tsx";
 import {
@@ -227,12 +226,10 @@ export function UsageBreakdownCard({
   models,
   series,
   granularity,
-  isSample = false,
 }: {
   readonly models: ReadonlyArray<UsageModelSummary>;
   readonly series: ReadonlyArray<UsageTimePoint>;
   readonly granularity: UsageGranularity;
-  readonly isSample?: boolean;
 }) {
   const [tab, setTab] = useState<BreakdownTab>("model");
   const [sortColumn, setSortColumn] = useState<SortColumn>("tokens");
@@ -289,11 +286,6 @@ export function UsageBreakdownCard({
           aria-label="Breakdown view"
           className="relative inline-flex rounded-control bg-canvas p-0.5 shadow-[inset_0_0_0_1px_var(--color-line)]"
         >
-          <HorizontalSlidingIndicator
-            activeKey={tab}
-            instant={isSample}
-            className="rounded-[5px] bg-selected shadow-raised"
-          />
           {(
             [
               { id: "model", label: "Model" },
@@ -311,7 +303,9 @@ export function UsageBreakdownCard({
                 onClick={() => handleTabChange(item.id)}
                 className={cn(
                   "relative h-6 cursor-pointer rounded-[5px] px-2.5 text-meta font-medium outline-none transition-colors duration-(--dur-hover) active:scale-[0.98] focus-visible:shadow-focus",
-                  selected ? "text-fg" : "text-fg-muted hover:text-fg",
+                  selected
+                    ? "bg-selected text-fg not-focus-visible:shadow-raised"
+                    : "text-fg-muted hover:text-fg",
                 )}
               >
                 <span className="relative z-10">{item.label}</span>

@@ -100,7 +100,6 @@ const asking = (ask: CrewApproval): CrewMember => ({
   status: "running",
   createdAt: AT,
   avatar: deriveBotAvatar(ask.childThreadId),
-  avatarSeed: ask.childThreadId,
   isBot: false,
   brief: ask.title,
   approval: ask,

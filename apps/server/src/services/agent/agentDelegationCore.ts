@@ -32,10 +32,15 @@ import {
 } from "./agentCrew.ts";
 import { makeDelegationPolicy } from "./agentDelegationPolicy.ts";
 import { describeIssueAttachments, issueTurnAttachments } from "./agentIssueAttachments.ts";
-import { advanceLinkedIssue, saveAutomaticIssueUpdate } from "./agentIssueTransitions.ts";
+import {
+  advanceLinkedIssue,
+  isStartable,
+  saveAutomaticIssueUpdate,
+} from "./agentIssueTransitions.ts";
 import { buildDelegationBrief } from "./agentPrompts.ts";
 import { supportedRuntime } from "./agentRuntime.ts";
 import { listMemories, readAgentById, readAgentByPrimaryThreadId } from "./agentStore.ts";
+import { makeTrackingIssue } from "./agentTrackingIssue.ts";
 import {
   formatDelegationLink,
   insertDelegation,
@@ -167,14 +172,15 @@ export const makeAgentDelegationCore = (deps: {
         detail: "headBranch needs the worktree runtime in a Git repository with a commit.",
       });
     }
-    return { input, linkedIssue, resolved, runtime, shared };
+    const tracking = linkedIssue ? null : makeTrackingIssue(db, eventBus, input);
+    return { input, linkedIssue, tracking, resolved, runtime, shared };
   });
 
   const create = Effect.fn("AgentService.createDelegation")(function* (
     plan: Effect.Success<ReturnType<typeof resolve>>,
     slot: WorkerSlot,
   ) {
-    const { input, linkedIssue, resolved, runtime, shared } = plan;
+    const { input, resolved, runtime, shared, tracking } = plan;
     const selection = withHelperDefault(input, resolved);
     const maxBounces = input.maxBounces ?? 3;
     const delegationId = AgentDelegationId.make(crypto.randomUUID());
@@ -194,6 +200,14 @@ export const makeAgentDelegationCore = (deps: {
         worktreePath: shared?.worktreePath,
       })
       .pipe(Effect.mapError(rejected));
+
+    // The issue takes its key first, since the work key counts existing issue and worker rows.
+    const tracked = plan.linkedIssue ?? tracking?.issue() ?? null;
+    if (tracked instanceof AgentServiceError) {
+      yield* threads.remove(childThread.id).pipe(Effect.ignore);
+      return yield* tracked;
+    }
+    const linkedIssue = tracked;
 
     const key = nextWorkKey(db, input.project.threadCode ?? issueKeyPrefix(input.project.name));
     const crew = {
@@ -215,6 +229,7 @@ export const makeAgentDelegationCore = (deps: {
           brief: input.brief,
           pinnedMemories: listMemories(db, input.agent.id, 30).filter((m) => m.pinned),
           issue: linkedIssue,
+          issueIsTracking: plan.linkedIssue === null && linkedIssue !== null,
           issueImages: linkedIssue ? describeIssueAttachments(db, linkedIssue) : [],
           ...crew,
         })
@@ -291,10 +306,7 @@ export const makeAgentDelegationCore = (deps: {
           linkedIssue.assignee.kind === "unassigned"
             ? { kind: "agent", agentId: input.agent.id }
             : linkedIssue.assignee,
-        state:
-          linkedIssue.state === "backlog" || linkedIssue.state === "todo"
-            ? "in_progress"
-            : linkedIssue.state,
+        state: isStartable(linkedIssue.state) ? "in_progress" : linkedIssue.state,
         updatedAt: new Date().toISOString(),
       };
       saveAutomaticIssueUpdate(db, eventBus, linkedIssue, updatedIssue, `when ${key} started`);
@@ -312,7 +324,9 @@ export const makeAgentDelegationCore = (deps: {
     return yield* start(created);
   });
 
-  return { resolve, create, start, delegate, withSlots: slots.withSlots };
+  const trackRound = (request: DelegationRequest) => makeTrackingIssue(db, eventBus, request);
+
+  return { resolve, create, start, delegate, trackRound, withSlots: slots.withSlots };
 };
 
 export type DelegationPlan = Effect.Success<ReturnType<AgentDelegationCore["resolve"]>>;

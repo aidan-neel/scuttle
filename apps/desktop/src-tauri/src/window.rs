@@ -73,6 +73,19 @@ pub fn open_in_browser(app: &AppHandle, url: &str) -> Result<(), String> {
         .map_err(|error| format!("Could not open {url}: {error}"))
 }
 
+/// Opens a folder in the system file manager. Only existing absolute directories qualify, so a page
+/// cannot hand the opener a file or program to launch.
+pub fn open_folder(app: &AppHandle, path: &str) -> Result<(), String> {
+    let folder = std::path::Path::new(path);
+    if !folder.is_absolute() || !folder.is_dir() {
+        return Err(format!("{path} is not a folder on this computer."));
+    }
+
+    app.opener()
+        .open_path(path, None::<&str>)
+        .map_err(|error| format!("Could not open {path}: {error}"))
+}
+
 /// `ShellExecuteExW` can block for seconds, so it never runs inside a `WebView2` callback.
 fn open_in_browser_detached(app: &AppHandle, url: &Url) {
     let (app, url) = (app.clone(), url.to_string());

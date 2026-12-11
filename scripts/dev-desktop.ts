@@ -1,6 +1,7 @@
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 import { DESKTOP_DIR, REPO_ROOT } from "./compile-desktop-shared.ts";
+import { devServerOptions, superviseDevServer } from "./dev-server-supervisor.ts";
 import {
   mirrorCrateSources,
   renderDevConfig,
@@ -66,14 +67,14 @@ const spawnDevServer = (filter: string) =>
     stdio: ["ignore", "inherit", "inherit"],
   });
 
-const server = spawnDevServer("@scuttle/server");
+const server = superviseDevServer(devServerOptions(REPO_ROOT, process.env));
 const web = spawnDevServer("@scuttle/web");
 let desktop: Bun.Subprocess | null = null;
 
 const shutdown = () => {
   desktop?.kill();
   web.kill();
-  server.kill();
+  server.stop();
 };
 
 for (const signal of ["SIGINT", "SIGTERM"] as const) {
@@ -86,7 +87,7 @@ for (const signal of ["SIGINT", "SIGTERM"] as const) {
 try {
   await waitForHttp(WEB_DEV_URL, 20_000);
   desktop = await spawnTauriDev();
-  const exitCode = await Promise.race([desktop.exited, server.exited, web.exited]);
+  const exitCode = await Promise.race([desktop.exited, web.exited]);
   shutdown();
   process.exit(exitCode);
 } catch (error) {

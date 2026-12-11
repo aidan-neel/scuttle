@@ -25,6 +25,14 @@ const NANO = model("claude-haiku-5-5");
 const NEXT_NANO = model("claude-haiku-5-6");
 const NOTICE_OPEN = "<scuttle_model_stack_changes>";
 
+const noticeOf = (prompt: string): ReadonlyArray<string> | null => {
+  const block =
+    /<scuttle_model_stack_changes>\n[^\n]*\n([\s\S]*?)\n<\/scuttle_model_stack_changes>/.exec(
+      prompt,
+    );
+  return block?.[1]?.split("\n") ?? null;
+};
+
 describe("the model stack change notice", () => {
   const temp = useTempDirs();
 
@@ -48,26 +56,85 @@ describe("the model stack change notice", () => {
       }),
     );
 
-  it("lists what changed, old to new, on the next turn and then never again", async () => {
+  it("shows the net change on the next turn and then never again", async () => {
     await turn("scuttle-notice-", ({ db, wrap, accept }) => {
       writeModelStackEnabled(db, true);
       writeModelTierScope(db, { kind: "global" }, { nano: NANO });
       writeModelTierScope(db, { kind: "global" }, { nano: NEXT_NANO, panel: [NANO] });
 
       const first = wrap();
-      expect(first.prompt).toContain(NOTICE_OPEN);
-      expect(first.prompt).toContain("model stack: off -> on");
-      expect(first.prompt).toContain("nano: not set -> claude/claude-haiku-5-5 effort=low");
-      expect(first.prompt).toContain(
-        "nano: claude/claude-haiku-5-5 effort=low -> claude/claude-haiku-5-6 effort=low",
-      );
-      expect(first.prompt).toContain("panel: 0 seats -> claude/claude-haiku-5-5 effort=low");
+      expect(noticeOf(first.prompt)).toEqual([
+        "Model stack:",
+        "- turned on",
+        "Global:",
+        "- nano: not set -> claude/claude-haiku-5-6 effort=low",
+        "- panel is now: claude/claude-haiku-5-5 effort=low",
+      ]);
 
       expect(wrap().prompt).toContain(NOTICE_OPEN);
       accept(first.pendingEffects);
       expect(wrap().prompt).not.toContain(NOTICE_OPEN);
       expect(wrap().pendingEffects.modelStackSeen).toBeUndefined();
     });
+  });
+
+  it("shows nothing when the edits since the last turn cancel out", async () => {
+    await turn("scuttle-notice-revert-", ({ db, wrap, accept }) => {
+      writeModelStackEnabled(db, true);
+      writeModelTierScope(db, { kind: "global" }, { nano: NANO });
+      accept(wrap().pendingEffects);
+
+      writeModelTierScope(db, { kind: "global" }, { nano: NEXT_NANO, panel: [NANO] });
+      writeModelStackEnabled(db, false);
+      writeModelStackEnabled(db, true);
+      writeModelTierScope(db, { kind: "global" }, { nano: NANO });
+      expect(wrap().prompt).not.toContain(NOTICE_OPEN);
+
+      writeModelTierScope(db, { kind: "global" }, { nano: NEXT_NANO });
+      expect(noticeOf(wrap().prompt)).toEqual([
+        "Global:",
+        "- nano: claude/claude-haiku-5-5 effort=low -> claude/claude-haiku-5-6 effort=low",
+      ]);
+    });
+  });
+
+  it("gives each bot its own net change since its own last turn", async () => {
+    await runApp((_events) =>
+      Effect.gen(function* () {
+        const config = yield* ServerConfig.ServerConfig;
+        const { db } = yield* Sqlite.SqliteDatabase;
+        const wrapFor = (threadId: string) => () =>
+          wrapPromptForThread({
+            db,
+            thread: readThreadById(db, threadId)!,
+            userPrompt: "Go",
+            apiBaseUrl: config.apiBaseUrlRef.url,
+          });
+        const first = yield* createProjectAgent(temp.gitRepo("scuttle-notice-a-").repo, "a");
+        const second = yield* createProjectAgent(temp.gitRepo("scuttle-notice-b-").repo, "b");
+        const wrapFirst = wrapFor(first.agent.primaryThreadId);
+        const wrapSecond = wrapFor(second.agent.primaryThreadId);
+        writeModelStackEnabled(db, true);
+        writeModelTierScope(db, { kind: "global" }, { nano: NANO });
+        commitAcceptedPromptEffects(db, wrapFirst().pendingEffects);
+
+        writeModelTierScope(db, { kind: "global" }, { nano: NEXT_NANO });
+        writeModelTierScope(db, { kind: "agent", agentId: second.agent.id }, { small: NANO });
+
+        expect(noticeOf(wrapFirst().prompt)).toEqual([
+          "Global:",
+          "- nano: claude/claude-haiku-5-5 effort=low -> claude/claude-haiku-5-6 effort=low",
+        ]);
+        expect(noticeOf(wrapSecond().prompt)).toEqual([
+          "Model stack:",
+          "- turned on",
+          "Global:",
+          "- nano: not set -> claude/claude-haiku-5-6 effort=low",
+          "This agent:",
+          "- small: not set -> claude/claude-haiku-5-5 effort=low",
+        ]);
+      }),
+    );
   });
 
   it("delivers a later change as its own notice", async () => {
@@ -77,8 +144,10 @@ describe("the model stack change notice", () => {
 
       writeModelTierScope(db, { kind: "global" }, { nano: NANO });
       const next = wrap();
-      expect(next.prompt).toContain("nano: not set -> claude/claude-haiku-5-5 effort=low");
-      expect(next.prompt).not.toContain("model stack: off -> on");
+      expect(noticeOf(next.prompt)).toEqual([
+        "Global:",
+        "- nano: not set -> claude/claude-haiku-5-5 effort=low",
+      ]);
     });
   });
 

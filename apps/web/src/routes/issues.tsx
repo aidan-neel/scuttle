@@ -34,7 +34,6 @@ import { LazyMount } from "@/components/ui/LazyMount.tsx";
 import { preloadableLazy } from "@/components/ui/preloadableLazy.ts";
 import { BotIdenticon } from "@/components/ui/BotIdenticon.tsx";
 import { MENU_ITEM_CLASS, MenuGroup, MenuPopup, MenuSeparator } from "@/components/ui/Menu.tsx";
-import { HorizontalSlidingIndicator } from "@/components/ui/SlidingTabIndicator.tsx";
 import { useOpenerReturnFocus } from "@/lib/openerReturnFocus.ts";
 import { cn } from "@/lib/utils.ts";
 import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
@@ -220,10 +219,6 @@ function IssuesPage() {
               aria-label="Issue filters"
               className="relative flex items-center gap-0.5 rounded-control border border-edge bg-panel p-0.5"
             >
-              <HorizontalSlidingIndicator
-                activeKey={preset}
-                className="rounded-chip bg-selected shadow-[inset_0_0_0_1px_var(--color-edge)]"
-              />
               {PRESET_TABS.map((tab) => {
                 const active = preset === tab.id;
                 return (
@@ -236,7 +231,9 @@ function IssuesPage() {
                     onClick={() => setPreset(tab.id)}
                     className={cn(
                       "relative cursor-pointer rounded-chip px-2.5 py-1 text-label font-medium outline-none transition-colors duration-(--dur-hover) ease-hover focus-visible:shadow-focus",
-                      active ? "text-fg" : "text-fg-muted hover:text-fg-secondary",
+                      active
+                        ? "bg-selected text-fg not-focus-visible:shadow-[inset_0_0_0_1px_var(--color-edge)]"
+                        : "text-fg-muted hover:text-fg-secondary",
                     )}
                   >
                     <span className="relative z-10">{tab.label}</span>

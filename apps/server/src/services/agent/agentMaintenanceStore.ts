@@ -144,7 +144,7 @@ export const purgeAgentRows = (db: Database, agentId: string, work: AgentOwnedWo
     ]) {
       db.prepare(`DELETE FROM ${table} WHERE agent_id = ?`).run(agentId);
     }
-    for (const table of ["model_tier_configs", "model_stack_changes"]) {
+    for (const table of ["model_tier_configs", "model_stack_edits"]) {
       db.prepare(`DELETE FROM ${table} WHERE scope_kind = 'agent' AND target_id = ?`).run(agentId);
     }
     db.prepare(
@@ -165,7 +165,7 @@ const ORPHAN_CLEANUP_SQL = [
   "DELETE FROM agent_memories WHERE agent_id NOT IN (SELECT id FROM agents)",
   "DELETE FROM agent_checkins WHERE agent_id NOT IN (SELECT id FROM agents)",
   "DELETE FROM model_tier_configs WHERE scope_kind = 'agent' AND target_id NOT IN (SELECT id FROM agents)",
-  "DELETE FROM model_stack_changes WHERE scope_kind = 'agent' AND target_id NOT IN (SELECT id FROM agents)",
+  "DELETE FROM model_stack_edits WHERE scope_kind = 'agent' AND target_id NOT IN (SELECT id FROM agents)",
 ];
 
 export const purgeOrphanedAgentRows = (db: Database): number => {

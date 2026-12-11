@@ -9,7 +9,6 @@ const FACES_MAX = 4;
 export interface RowFace {
   readonly id: string;
   readonly avatar: BotAvatar;
-  readonly avatarSeed: string;
 }
 
 /** Borderless faces side by side with a 3px gap: without rings, overlapping faces would merge. */
@@ -35,7 +34,7 @@ export function FaceRow({
             className="flex overflow-x-clip"
           >
             <span className="flex pr-[3px]">
-              <BotIdenticon avatar={face.avatar} seed={face.avatarSeed} size="sm" still />
+              <BotIdenticon avatar={face.avatar} size="sm" />
             </span>
           </motion.span>
         ))}

@@ -69,12 +69,6 @@ export const groupCrewRounds = (
   return out;
 };
 
-/**
- * How long the crew row keeps reading Waiting on, and keeps its clock, after the Lead's own turn
- * takes the live edge, so a reply that starts within a second never flips the row over and back.
- */
-export const LEAD_WORK_HOLD_MS = 1_200;
-
 const NAMED_MAX = 3;
 
 export const workerCount = (count: number): string =>
@@ -88,11 +82,6 @@ export const nameSeparator = (index: number, total: number): string => {
   return index === total - 1 ? " & " : ", ";
 };
 
-export const crewVerb = (active: ReadonlyArray<Pick<AgentDelegation, "status">>): string =>
-  active.length > 0 && active.every((delegation) => delegation.status === "waiting_parent")
-    ? "Answering"
-    : "Waiting on";
-
 export const roundSpan = (round: ReadonlyArray<RoundDelegation>): string | null => {
   const start = startOf(round);
   const end = endOf(round);
@@ -100,9 +89,6 @@ export const roundSpan = (round: ReadonlyArray<RoundDelegation>): string | null 
     ? formatLiveElapsed(end - start)
     : null;
 };
-
-export const roundSince = (round: ReadonlyArray<Pick<AgentDelegation, "createdAt">>) =>
-  round.map((delegation) => delegation.createdAt).toSorted()[0];
 
 const plural = (count: number, word: string) => `${count} ${word}`;
 

@@ -1,5 +1,6 @@
 import * as Effect from "effect/Effect";
 import { defaultServerConfig } from "./config.ts";
+import { installProcessGuard } from "./processGuard.ts";
 import { hydrateShellPath } from "./providers/shellPath.ts";
 import { startScuttleServer } from "./server.ts";
 
@@ -23,6 +24,7 @@ const startWithFallback = async () => {
 
 void hydrateShellPath();
 const handle = await startWithFallback();
+installProcessGuard();
 process.stdout.write(
   `SCUTTLE_SERVER_READY ${JSON.stringify({ host: handle.host, port: handle.port, url: handle.url })}\n`,
 );
