@@ -362,41 +362,50 @@ describe("shadowHomes Antigravity and XDG isolation", () => {
     expect(NodeFS.existsSync(NodePath.join(expectedShadow, "state"))).toBe(true);
   });
 
-  it("gives OpenCode a private session DB unless a shadow home or explicit OPENCODE_DB is set", () => {
+  it("leaves OpenCode on its own database so runs see the credentials `opencode auth` stored", () => {
     const root = makeTempDir("scuttle-opencode-db-");
     const userHome = NodePath.join(root, "home");
     const dataDir = NodePath.join(root, "data");
-    const options = {
-      userHome,
-      platform: "linux" as const,
-      baseEnv: { HOME: userHome, OPENCODE_DB: "/shared/opencode.db" },
-    };
+    const options = { userHome, platform: "linux" as const, baseEnv: { HOME: userHome } };
 
-    const isolated = materializeProviderRuntime(
+    const shared = materializeProviderRuntime(
       { instanceId: "opencode", kind: "opencode", dataDir },
       options,
     );
-    const expectedDir = NodePath.join(dataDir, "providers", "opencode", "opencode");
-    expect(isolated.env.OPENCODE_DB).toBe(NodePath.join(expectedDir, "opencode.db"));
-    expect(NodeFS.existsSync(expectedDir)).toBe(true);
-    expect(isolated.env.XDG_DATA_HOME).toBeUndefined();
+    expect(shared.env.OPENCODE_DB).toBeUndefined();
+    expect(shared.env.XDG_DATA_HOME).toBeUndefined();
+    expect(NodeFS.existsSync(NodePath.join(dataDir, "providers", "opencode"))).toBe(false);
+
+    const inherited = materializeProviderRuntime(
+      { instanceId: "opencode", kind: "opencode", dataDir },
+      { ...options, baseEnv: { HOME: userHome, OPENCODE_DB: "/shared/opencode.db" } },
+    );
+    expect(inherited.env.OPENCODE_DB).toBe("/shared/opencode.db");
 
     const configured = materializeProviderRuntime(
       { instanceId: "opencode", kind: "opencode", dataDir, env: { OPENCODE_DB: "~/mine.db" } },
       options,
     );
     expect(configured.env.OPENCODE_DB).toBe(NodePath.join(userHome, "mine.db"));
+  });
 
+  it("drops an inherited OPENCODE_DB when an OpenCode shadow home isolates its data", () => {
+    const root = makeTempDir("scuttle-opencode-shadow-db-");
+    const userHome = NodePath.join(root, "home");
     const shadowed = materializeProviderRuntime(
-      { instanceId: "opencode", kind: "opencode", dataDir, shadowHomePath: "~/oc-shadow" },
-      options,
+      {
+        instanceId: "opencode",
+        kind: "opencode",
+        dataDir: NodePath.join(root, "data"),
+        shadowHomePath: "~/oc-shadow",
+      },
+      {
+        userHome,
+        platform: "linux",
+        baseEnv: { HOME: userHome, OPENCODE_DB: "/shared/opencode.db" },
+      },
     );
     expect(shadowed.env.OPENCODE_DB).toBeUndefined();
-
-    const copilot = materializeProviderRuntime(
-      { instanceId: "copilot", kind: "copilot", dataDir },
-      options,
-    );
-    expect(copilot.env.OPENCODE_DB).toBe("/shared/opencode.db");
+    expect(shadowed.env.XDG_DATA_HOME).toBe(NodePath.join(userHome, "oc-shadow", "data"));
   });
 });

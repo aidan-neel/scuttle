@@ -399,30 +399,17 @@ const resolveAntigravityRuntime = (
   };
 };
 
-const opencodeSessionDbPath = (config: ProviderIsolationConfig): string => {
-  const dir = NodePath.join(
-    NodePath.resolve(config.dataDir),
-    "providers",
-    "opencode",
-    sanitizeInstanceId(config.instanceId),
-  );
-  NodeFS.mkdirSync(dir, { recursive: true });
-  return NodePath.join(dir, "opencode.db");
-};
-
 const resolveXdgRuntime = (
   config: ProviderIsolationConfig,
   baseEnv: Readonly<Record<string, string | undefined>>,
   userHome: string,
   platform: NodeJS.Platform,
 ): ResolvedProviderRuntime => {
-  const isOpencode = config.kind === "opencode";
-  const stripKeys = isOpencode ? OPENCODE_MANAGED_VARS : new Set<string>();
-  const env = buildMergedEnv(baseEnv, stripKeys, config.env, userHome, platform);
   const explicitShadow = config.shadowHomePath?.trim() ?? "";
-  // A private session DB keeps Scuttle's threads out of OpenCode's own session list while
-  // auth.json and config stay shared with the user's OpenCode.
-  if (isOpencode && !explicitShadow) env.OPENCODE_DB ??= opencodeSessionDbPath(config);
+  // OpenCode 2 keeps provider credentials in its database, so only a shadow home may move it.
+  const stripKeys =
+    config.kind === "opencode" && explicitShadow ? OPENCODE_MANAGED_VARS : new Set<string>();
+  const env = buildMergedEnv(baseEnv, stripKeys, config.env, userHome, platform);
   if (explicitShadow) {
     const shadowHome = NodePath.resolve(expandHomePath(explicitShadow, userHome));
     const [configDir, dataDir, stateDir] = (["config", "data", "state"] as const).map((sub) => {
