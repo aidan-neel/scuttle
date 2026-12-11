@@ -8,7 +8,6 @@ import {
   siJetbrains,
   siKimi,
   siLangchain,
-  siMetaai,
   siMinimax,
   siMistralai,
   siQwen,
@@ -24,6 +23,7 @@ const BUILTIN_BRAND_BY_ACP_ID: Readonly<Record<string, Exclude<Brand, "acp-regis
   "claude-acp": "claude",
   "codex-acp": "codex",
   "github-copilot-cli": "copilot",
+  "muse-code": "muse",
   opencode: "opencode",
   "opencode-v2": "opencode",
 };
@@ -64,11 +64,6 @@ const SIMPLE_ICON_BY_ACP_ID: Readonly<Record<string, SimpleIconBrand>> = {
     title: "Mistral Vibe",
     path: siMistralai.path,
     fill: `#${siMistralai.hex}`,
-  },
-  "muse-code": {
-    title: "Muse Code",
-    path: siMetaai.path,
-    fill: `#${siMetaai.hex}`,
   },
   "qwen-code": {
     title: "Qwen Code",

@@ -1,6 +1,7 @@
 import { omitUndefined } from "@scuttle/shared/object";
 import * as NodeOS from "node:os";
 import type {
+  EffortLevel,
   ProviderConfig,
   ProviderKind,
   ProviderModel,
@@ -52,12 +53,13 @@ import { parseAcpCostUsd, parseAcpUsage } from "./usageParsing.ts";
 
 type AcpProviderKind = Extract<
   ProviderKind,
-  "antigravity" | "opencode" | "copilot" | "acp-registry"
+  "antigravity" | "opencode" | "copilot" | "muse" | "acp-registry"
 >;
 const ACP_BASE_ARGS: Record<AcpProviderKind, ReadonlyArray<string>> = {
   antigravity: ["acp"],
   opencode: ["acp"],
   copilot: ["--acp"],
+  muse: ["acp"],
   "acp-registry": [],
 };
 
@@ -80,11 +82,29 @@ const resolveAcpBinary = (kind: AcpProviderKind, config: ProviderConfig, default
     ? undefined
     : resolveExecutable(config.binaryPath, defaultBinary);
 
+const effortLaunchArgs = (kind: AcpProviderKind, effort: EffortLevel | undefined) =>
+  kind === "muse" && effort ? ["-c", `reasoning_effort="${effort}"`] : [];
+
 const buildAcpArgs = (
   kind: AcpProviderKind,
   runtime: ResolvedProviderRuntime,
   launchArgs: string,
-) => [...ACP_BASE_ARGS[kind], ...runtime.extraLaunchArgs, ...tokenizeLaunchArgs(launchArgs)];
+  effort?: EffortLevel,
+) => [
+  ...ACP_BASE_ARGS[kind],
+  ...effortLaunchArgs(kind, effort),
+  ...runtime.extraLaunchArgs,
+  ...tokenizeLaunchArgs(launchArgs),
+];
+
+const withStaticEfforts =
+  (efforts: Pick<ProviderModel, "efforts" | "defaultEffort"> | undefined) =>
+  (sessionResult: unknown, fallback: ReadonlyArray<ProviderModel>) => {
+    const models = extractAcpModels(sessionResult, fallback);
+    if (!efforts) return models;
+
+    return models.map((model) => (model.efforts.length > 0 ? model : { ...model, ...efforts }));
+  };
 
 const DEFAULT_PERM_OPTIONS = [
   { id: "allow_once", label: "Allow once" },
@@ -325,7 +345,9 @@ export const createAcpAdapter = (kind: AcpProviderKind): ProbeableAdapter => ({
           config.acpAgentId ?? kind,
           spec,
           versionProbe.ok,
-          extractAcpModels,
+          withStaticEfforts(
+            "discoveredModelEfforts" in spec ? spec.discoveredModelEfforts : undefined,
+          ),
           NodeOS.homedir(),
           config,
           discoversEffortsPerModel(config.acpAgentId ?? kind) ? discoverPerModelEfforts : undefined,
@@ -355,7 +377,7 @@ export const createAcpAdapter = (kind: AcpProviderKind): ProbeableAdapter => ({
 
     const rpc = new StdioJsonRpcProcess({
       command: executable,
-      args: buildAcpArgs(kind, runtime, input.config.launchArgs),
+      args: buildAcpArgs(kind, runtime, input.config.launchArgs, input.effort),
       cwd: input.cwd,
       env: { ...runtime.env, ...input.extraEnv },
       replaceEnv: true,

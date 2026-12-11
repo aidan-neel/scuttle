@@ -13,6 +13,7 @@ const ADAPTERS: Record<ProviderKind, ProbeableAdapter> = {
   antigravity: createAcpAdapter("antigravity"),
   opencode: createAcpAdapter("opencode"),
   copilot: createAcpAdapter("copilot"),
+  muse: createAcpAdapter("muse"),
   "acp-registry": createAcpAdapter("acp-registry"),
 };
 

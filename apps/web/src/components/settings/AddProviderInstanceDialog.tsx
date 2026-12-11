@@ -48,6 +48,11 @@ const KIND_OPTIONS: ReadonlyArray<PickerOption<AccountProviderKind>> = [
     label: "GitHub Copilot",
     icon: <BrandLogo brand="copilot" className="size-[0.9375rem]" />,
   },
+  {
+    value: "muse",
+    label: "Muse Code",
+    icon: <BrandLogo brand="muse" className="size-[0.9375rem]" />,
+  },
 ];
 
 export const ANTIGRAVITY_AUTH_OPTIONS: ReadonlyArray<PickerOption<AntigravityAuthMethod>> = [
