@@ -77,3 +77,7 @@ export const extractQuirkToolTitle = (agentId: string, update: unknown): string 
 
 // Copilot's session/new reports a built-in default rather than the configured model.
 export const shouldAlwaysSetModel = (agentId: string): boolean => isCopilotAgent(agentId);
+
+// OpenCode's effort option lists the selected model's variants, which differ per model.
+export const discoversEffortsPerModel = (agentId: string): boolean =>
+  normalizeAgentId(agentId) === "opencode";

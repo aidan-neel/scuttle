@@ -13,7 +13,7 @@ import { isStandaloneBinaryDir } from "../standaloneBinary.ts";
 import { buildClientCapabilitiesMeta } from "./acpQuirks.ts";
 import { antigravityAcpAuthMethod } from "./antigravityPolicy.ts";
 import { asString, errorMessage, isObject } from "./guards.ts";
-import type { StdioJsonRpcProcess } from "./stdioJsonRpc.ts";
+import { JsonRpcResponseError, type StdioJsonRpcProcess } from "./stdioJsonRpc.ts";
 import type { HarnessTurnInput } from "./types.ts";
 
 const STDIO_BRIDGE_CANDIDATES = [
@@ -190,6 +190,20 @@ const deleteProbeSession = async (
   await rpc.request("session/delete", { sessionId }, 7_000).catch(() => null);
 };
 
+// ACP reserves -32000 for auth_required; older agents only say so in the message.
+const ACP_AUTH_REQUIRED = -32000;
+const AUTH_FAILURE_MESSAGE = /auth|sign\s*in|log\s*in|unauthenticated|api\s*key/i;
+
+const isAcpAuthFailure = (err: unknown) =>
+  (err instanceof JsonRpcResponseError && err.code === ACP_AUTH_REQUIRED) ||
+  AUTH_FAILURE_MESSAGE.test(errorMessage(err));
+
+type AcpModelRefiner = (
+  rpc: StdioJsonRpcProcess,
+  sessionId: string,
+  models: ReadonlyArray<ProviderModel>,
+) => Promise<ReadonlyArray<ProviderModel>>;
+
 export const runAcpSessionProbe = async (
   rpc: StdioJsonRpcProcess,
   agentId: string,
@@ -201,6 +215,7 @@ export const runAcpSessionProbe = async (
   ) => ReadonlyArray<ProviderModel>,
   cwd: string,
   config?: Pick<ProviderConfig, "kind" | "authMethod">,
+  refineModels?: AcpModelRefiner,
 ) => {
   let models: ReadonlyArray<ProviderModel> = spec.fallbackModels;
   let status: ProviderSnapshot["status"] = "ready";
@@ -222,14 +237,16 @@ export const runAcpSessionProbe = async (
     const sessionRes = await rpc
       .request("session/new", { cwd, mcpServers: [] }, 7_000)
       .catch((err: unknown) => {
-        const msg = errorMessage(err);
-        if (/auth|sign\s*in|login|unauthenticated/i.test(msg)) {
+        if (isAcpAuthFailure(err)) {
           status = "unauthenticated";
-          message = msg;
+          message = errorMessage(err);
         }
         return null;
       });
     if (sessionRes !== null) models = extractModels(sessionRes, spec.fallbackModels);
+    const probeSessionId = isObject(sessionRes) ? asString(sessionRes.sessionId) : undefined;
+    if (refineModels && probeSessionId && models !== spec.fallbackModels)
+      models = await refineModels(rpc, probeSessionId, models);
     await deleteProbeSession(rpc, initResult, sessionRes);
   } catch (err) {
     if (!versionOk) {

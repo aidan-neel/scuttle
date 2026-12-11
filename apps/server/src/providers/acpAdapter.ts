@@ -15,8 +15,10 @@ import {
   openAcpSession,
   runAcpSessionProbe,
 } from "./acpMcp.ts";
+import { discoverPerModelEfforts } from "./acpModelEfforts.ts";
 import { currentAcpModel, extractAcpModels, findThinkingOption } from "./acpModels.ts";
 import {
+  discoversEffortsPerModel,
   extractQuirkToolTitle,
   filterPermissionOptions,
   shouldAlwaysSetModel,
@@ -249,6 +251,10 @@ export const handleAcpPermission = async (
 const setOption = (rpc: StdioJsonRpcProcess, sessionId: string, configId: string, value: string) =>
   rpc.request("session/set_config_option", { sessionId, configId, value });
 
+const offersValue = (option: Record<string, unknown>, value: string) =>
+  !Array.isArray(option.options) ||
+  option.options.some((entry) => isObject(entry) && (entry.value ?? entry.id) === value);
+
 const applyAcpModelAndEffort = async (
   rpc: StdioJsonRpcProcess,
   agentId: string,
@@ -260,16 +266,17 @@ const applyAcpModelAndEffort = async (
     input.model.trim() &&
     input.model !== "default" &&
     (shouldAlwaysSetModel(agentId) || currentAcpModel(sessionResult) !== input.model);
-  if (wantsModel) {
-    await setOption(rpc, sessionId, "model", input.model).catch(() =>
-      rpc.request("session/set_model", { sessionId, modelId: input.model }).catch(() => null),
-    );
-  }
+  const modelResult = wantsModel
+    ? await setOption(rpc, sessionId, "model", input.model).catch(() =>
+        rpc.request("session/set_model", { sessionId, modelId: input.model }).catch(() => null),
+      )
+    : null;
 
-  const thinkingId = input.effort ? asString(findThinkingOption(sessionResult)?.id) : undefined;
-  if (input.effort && thinkingId) {
-    await setOption(rpc, sessionId, thinkingId, input.effort).catch(() => null);
-  }
+  // The effort choices can change with the model, as with OpenCode's per-model variants.
+  const thinking = findThinkingOption(modelResult) ?? findThinkingOption(sessionResult);
+  const thinkingId = asString(thinking?.id);
+  if (!input.effort || !thinking || !thinkingId || !offersValue(thinking, input.effort)) return;
+  await setOption(rpc, sessionId, thinkingId, input.effort).catch(() => null);
 };
 
 export const createAcpAdapter = (kind: AcpProviderKind): ProbeableAdapter => ({
@@ -321,6 +328,7 @@ export const createAcpAdapter = (kind: AcpProviderKind): ProbeableAdapter => ({
           extractAcpModels,
           NodeOS.homedir(),
           config,
+          discoversEffortsPerModel(config.acpAgentId ?? kind) ? discoverPerModelEfforts : undefined,
         )),
       };
     }),
