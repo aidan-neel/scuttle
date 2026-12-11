@@ -2,6 +2,7 @@ import { ProviderId } from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { badRequest, matchRoute, notFoundByMessage, readOptionalAndDecode } from "./httpHelpers.ts";
+import * as FleetUpdateService from "./services/FleetUpdateService.ts";
 import * as UpdateService from "./services/UpdateService.ts";
 
 const CheckUpdatesBody = Schema.Struct({
@@ -59,6 +60,26 @@ export const handleUpdateApiRequest = (
       const updates = yield* UpdateService.UpdateService;
       const id = ProviderId.make(providerApply[0]!);
       return yield* notFoundByMessage.respond(updates.updateProvider(id));
+    }
+
+    return null;
+  });
+
+export const handleFleetUpdateApiRequest = (
+  request: Request,
+  url: URL,
+): Effect.Effect<Response | null, never, FleetUpdateService.FleetUpdateService> =>
+  Effect.gen(function* () {
+    const method = request.method.toUpperCase();
+
+    if (method === "GET" && url.pathname === "/api/updates/fleet") {
+      const fleet = yield* FleetUpdateService.FleetUpdateService;
+      return Response.json(yield* fleet.overview());
+    }
+
+    if (method === "POST" && url.pathname === "/api/updates/everywhere") {
+      const fleet = yield* FleetUpdateService.FleetUpdateService;
+      return Response.json(yield* fleet.updateEverywhere());
     }
 
     return null;

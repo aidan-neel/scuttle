@@ -13,6 +13,7 @@ import {
   type PairApproveRequest,
   PairApproveResponse,
   PasswordAuthResponse,
+  RequestEnvironmentUpdateResponse,
   type PasswordSignInInput,
   SettingsConflict,
   SettingsSnapshot,
@@ -74,6 +75,9 @@ export class CloudSyncService extends Context.Service<
       input: PairApproveRequest,
     ) => Effect.Effect<PairApproveResponse, CloudError>;
     readonly removeEnvironment: (id: string) => Effect.Effect<void, CloudError>;
+    readonly requestEnvironmentUpdate: (
+      id: string,
+    ) => Effect.Effect<RequestEnvironmentUpdateResponse, CloudError>;
   }
 >()("scuttle/server/CloudSyncService") {}
 
@@ -449,6 +453,25 @@ export const layer = (options: CloudSyncServiceOptions = {}) =>
         forgetEnvironments();
       });
 
+      const requestEnvironmentUpdate = Effect.fn("CloudSyncService.requestEnvironmentUpdate")(
+        function* (id: string) {
+          const requested = yield* authed(({ baseUrl, token }) =>
+            client.request(
+              {
+                baseUrl,
+                method: "POST",
+                path: `/v1/environments/${encodeURIComponent(id)}/updates`,
+                token,
+              },
+              RequestEnvironmentUpdateResponse,
+            ),
+          );
+          forgetEnvironments();
+
+          return requested;
+        },
+      );
+
       const startupSession = activeSession();
       if (startupSession !== null) {
         yield* refreshAccountHash(startupSession.token).pipe(Effect.forkScoped);
@@ -469,6 +492,7 @@ export const layer = (options: CloudSyncServiceOptions = {}) =>
         listEnvironments,
         approvePairing,
         removeEnvironment,
+        requestEnvironmentUpdate,
       });
     }),
   );
