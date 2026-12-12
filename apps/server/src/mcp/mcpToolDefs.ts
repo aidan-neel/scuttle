@@ -1,4 +1,9 @@
-import { AgentDelegationKind, AgentModelRole, WorkerRuntimeMode } from "@scuttle/contracts";
+import {
+  AgentDelegationKind,
+  BuiltInAgentModelRole,
+  CUSTOM_ROLE_PATTERN,
+  WorkerRuntimeMode,
+} from "@scuttle/contracts";
 import { DESIGN_MCP_TOOLS } from "./designToolDefs.ts";
 import { DEVICE_MCP_TOOLS } from "./deviceMcpTools.ts";
 import { DEV_SERVER_MCP_TOOLS } from "./devServerMcpTools.ts";
@@ -121,9 +126,9 @@ export const SCUTTLE_MCP_TOOLS: ReadonlyArray<McpToolDefinition> = [
         },
         role: {
           type: "string",
-          enum: [...AgentModelRole.literals],
+          anyOf: [{ enum: [...BuiltInAgentModelRole.literals] }, { pattern: CUSTOM_ROLE_PATTERN }],
           description:
-            "Optional astack tier/role when providerId/model omitted: nano (read-only lookups), small (routine edits, verification), medium (default), design (UI), large/xlarge/max (hard problems), panel/council (independent review, one worker per seat).",
+            "Use a configured custom:<name> key for custom roles. Optional astack tier/role when providerId/model omitted: nano (read-only lookups), small (routine edits, verification), medium (default), design (UI), large/xlarge/max (hard problems), panel/council (independent review, one worker per seat).",
         },
         kind: { type: "string", enum: [...AgentDelegationKind.literals], default: "task" },
         branch: { ...s, description: "Optional base branch when runtime='worktree'." },

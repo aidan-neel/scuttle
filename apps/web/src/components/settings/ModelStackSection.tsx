@@ -1,17 +1,20 @@
 import {
   type ModelTierConfig,
   type ModelTierScope,
+  modelTierScopeKey,
   resolveEffectiveModelTiers,
   slotValue,
 } from "@scuttle/contracts";
 import { useState } from "react";
 import { botAvatarFor } from "@scuttle/shared/botAvatar";
+import { ConfirmDialog } from "@/components/ui/ConfirmDialog.tsx";
 import { Button } from "@/components/ui/Button.tsx";
 import { BotIdenticon } from "@/components/ui/BotIdenticon.tsx";
 import { Identicon } from "@/components/ui/Identicon.tsx";
 import { Picker } from "@/components/ui/Picker.tsx";
 import { cn } from "@/lib/utils";
 import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
+import { CustomRolesGroup } from "./CustomRolesGroup.tsx";
 import { ModelStackGate } from "./ModelStackGate.tsx";
 import { ModelSizesGroup, withAllModelSizes } from "./ModelSizesGroup.tsx";
 import { SettingsGroup } from "./primitives.tsx";
@@ -48,6 +51,7 @@ export function ModelStackSection({
   const defaultModelSelection = useWorkspaceSelector((s) => s.defaultModelSelection);
   const { updateModelTiers, setModelStackEnabled } = useWorkspaceActions();
 
+  const [resetScope, setResetScope] = useState<string | null>(null);
   const [scopeKind, setScopeKind] = useState<StackScopeKind>(initialScope);
   const [selectedProjectId, setSelectedProjectId] = useState<string>(
     initialProjectId ?? projects[0]?.id ?? "",
@@ -128,7 +132,7 @@ export function ModelStackSection({
         <div
           role="group"
           aria-label="Configuration scope"
-          className="relative flex items-center gap-1"
+          className="relative flex items-center rounded-control bg-fg/5 p-0.5"
         >
           {SCOPE_OPTIONS.map(({ kind, label }) => {
             const active = scopeKind === kind;
@@ -140,7 +144,7 @@ export function ModelStackSection({
                 aria-pressed={active}
                 onClick={() => setScopeKind(kind)}
                 className={cn(
-                  "relative inline-flex h-8 cursor-pointer items-center rounded-control px-3 text-label outline-none transition-colors duration-(--dur-hover) ease-hover active:scale-[0.98] focus-visible:shadow-focus",
+                  "relative inline-flex h-7 cursor-pointer items-center rounded-control px-3 text-label outline-none transition-colors duration-(--dur-hover) ease-hover active:scale-[0.98] focus-visible:shadow-focus",
                   active
                     ? "bg-panel text-fg not-focus-visible:shadow-raised"
                     : "text-fg-muted hover:bg-(--wash) hover:text-fg-secondary",
@@ -184,7 +188,7 @@ export function ModelStackSection({
           <Button
             variant="ghost"
             size="sm"
-            onClick={() => persist({})}
+            onClick={() => setResetScope(modelTierScopeKey(activeScope))}
             className="text-meta text-fg-muted"
           >
             {scopeKind === "global" ? "Clear all" : "Reset overrides"}
@@ -192,6 +196,44 @@ export function ModelStackSection({
         )}
       </div>
 
+      {activeScope && (
+        <div className="-mt-3 rounded-control border border-line px-3 py-2 text-label text-fg-muted">
+          {scopeKind !== "global" && (
+            <div className="mb-1 flex items-center gap-2 text-fg-secondary">
+              <span>Global</span>
+              <span aria-hidden>&rarr;</span>
+              <span className="truncate">{effectiveProjectName}</span>
+              {scopeKind === "agent" && (
+                <>
+                  <span aria-hidden>&rarr;</span>
+                  <span className="truncate text-fg">{activeAgent?.name}</span>
+                </>
+              )}
+            </div>
+          )}
+          {scopeKind === "global"
+            ? "Defaults for all projects and bots."
+            : scopeKind === "project"
+              ? "Overrides global defaults for this project."
+              : "Overrides project and global defaults for this bot."}
+        </div>
+      )}
+      {activeScope && (
+        <ConfirmDialog
+          open={resetScope === modelTierScopeKey(activeScope)}
+          onOpenChange={(open) => {
+            if (!open) setResetScope(null);
+          }}
+          title={scopeKind === "global" ? "Clear global model stack?" : "Reset overrides?"}
+          description={
+            scopeKind === "global"
+              ? "This clears global model choices, custom roles and review seats. Project and bot overrides stay in place."
+              : "This removes local model choices, custom roles and review seats. Inherited settings will apply again."
+          }
+          confirmLabel={scopeKind === "global" ? "Clear all" : "Reset overrides"}
+          onConfirm={() => updateModelTiers(activeScope, {}).then(() => undefined)}
+        />
+      )}
       {activeScope === null ? (
         <div className="rounded-card bg-panel px-4 py-5 text-label text-fg-muted shadow-raised">
           {scopeKind === "project"
@@ -201,6 +243,8 @@ export function ModelStackSection({
       ) : (
         <>
           <ModelSizesGroup
+            key={"sizes-" + modelTierScopeKey(activeScope)}
+            onBatch={persist}
             providers={providers}
             layer={currentLayer}
             resolved={resolved}
@@ -208,6 +252,15 @@ export function ModelStackSection({
             projectName={effectiveProjectName}
             onSizeChange={patchLayer}
             onSetAll={(next) => persist(withAllModelSizes(currentLayer, next))}
+          />
+
+          <CustomRolesGroup
+            key={modelTierScopeKey(activeScope)}
+            roles={resolved.customRoles}
+            local={currentLayer.customRoles ?? []}
+            scope={scopeKind}
+            providers={providers}
+            onChange={(roles) => patchLayer("customRoles", roles.length ? roles : undefined)}
           />
 
           <SettingsGroup

@@ -12,6 +12,7 @@ import {
   TurnId,
 } from "@scuttle/shared/ids";
 import * as Schema from "effect/Schema";
+import { CustomRoleKey } from "./astack.ts";
 import { AgentIssue } from "./agentIssue.ts";
 import { EnvironmentBinding, EnvironmentChoice, EnvironmentHandoff } from "./environment.ts";
 import { EffortLevel, ModelSelection, WorkerRuntimeMode } from "./provider.ts";
@@ -34,7 +35,7 @@ export const MultiSeatRole = Schema.Literals(["panel", "council"]);
 export type MultiSeatRole = typeof MultiSeatRole.Type;
 export const isMultiSeatRole = Schema.is(MultiSeatRole);
 
-export const AgentModelRole = Schema.Literals([
+export const BuiltInAgentModelRole = Schema.Literals([
   "nano",
   "small",
   "medium",
@@ -48,6 +49,8 @@ export const AgentModelRole = Schema.Literals([
   "fast",
   ...MultiSeatRole.literals,
 ]);
+export const AgentModelRole = Schema.Union([BuiltInAgentModelRole, CustomRoleKey]);
+export const isBuiltInAgentModelRole = Schema.is(BuiltInAgentModelRole);
 export type AgentModelRole = typeof AgentModelRole.Type;
 
 export const AgentModelStack = Schema.Struct({

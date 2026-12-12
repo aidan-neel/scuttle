@@ -70,6 +70,7 @@ const parseConfigJson = (raw: string): ModelTierConfig => {
 };
 
 const isConfigEmpty = (config: ModelTierConfig): boolean =>
+  !config.customRoles?.length &&
   config.budget === undefined &&
   config.nano === undefined &&
   config.small === undefined &&
@@ -92,6 +93,7 @@ const sanitizeConfig = (config: ModelTierConfig): ModelTierConfig => ({
     max: config.max,
     design: config.design,
   }),
+  ...(config.customRoles?.length ? { customRoles: config.customRoles } : {}),
   ...(config.panel !== undefined && config.panel.length > 0 ? { panel: [...config.panel] } : {}),
   ...(config.council !== undefined && config.council.length > 0
     ? { council: [...config.council] }

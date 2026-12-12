@@ -1,7 +1,9 @@
 import type { Database } from "bun:sqlite";
 import {
   type Agent,
-  AgentModelRole,
+  type AgentModelRole,
+  BuiltInAgentModelRole,
+  isBuiltInAgentModelRole,
   isMultiSeatRole,
   type ModelSelection,
   type ModelTierSource,
@@ -27,7 +29,8 @@ export const resolveRoleModel = (
   if (!tiers.enabled) return undefined;
   const slot = resolveSlotForRole(tiers, role);
   if (slot.kind === "set") return { model: slot.value, source: slot.source };
-  const profile = isMultiSeatRole(role) ? undefined : agent?.modelStack[role];
+  const profile =
+    !isBuiltInAgentModelRole(role) || isMultiSeatRole(role) ? undefined : agent?.modelStack[role];
   return profile ? { model: profile, source: "agent-profile" } : undefined;
 };
 
@@ -43,17 +46,22 @@ export const listRoleModels = (
     projectId,
     ...(agent ? { agentId: agent.id } : {}),
   });
-  return AgentModelRole.literals.flatMap((role): ReadonlyArray<RoleModelLine> => {
-    if (ROLE_ALIASES.has(role)) return [];
-    if (isMultiSeatRole(role)) {
-      const slot = tiers[role];
-      return slot.kind === "set" && slot.value.length > 0
-        ? [{ role, model: slot.value.map((s) => s.model).join(" + ") }]
-        : [];
-    }
-    const found = resolveRoleModel(tiers, agent, role);
-    if (!found) return [];
-    const { model, effort } = found.model;
-    return [{ role, model: effort ? `${model} (${effort})` : model }];
-  });
+  return [...BuiltInAgentModelRole.literals, ...tiers.customRoles.map((item) => item.key)].flatMap(
+    (role): ReadonlyArray<RoleModelLine> => {
+      const custom = tiers.customRoles.find((item) => item.key === role);
+      if (custom)
+        return [{ role, model: custom.selection.model + " (" + custom.description + ")" }];
+      if (ROLE_ALIASES.has(role)) return [];
+      if (isMultiSeatRole(role)) {
+        const slot = tiers[role];
+        return slot.kind === "set" && slot.value.length > 0
+          ? [{ role, model: slot.value.map((s) => s.model).join(" + ") }]
+          : [];
+      }
+      const found = resolveRoleModel(tiers, agent, role);
+      if (!found) return [];
+      const { model, effort } = found.model;
+      return [{ role, model: effort ? `${model} (${effort})` : model }];
+    },
+  );
 };

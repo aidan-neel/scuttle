@@ -49,6 +49,22 @@ export const diffModelTierConfig = (
     if (from !== to) lines.push(`${size}: ${from} -> ${to}`);
   }
 
+  const custom = (config: ModelTierConfig) =>
+    new Map(
+      config.customRoles?.map((role) => [
+        role.key,
+        role.name + " / " + formatModelSelection(role.selection) + " (" + role.description + ")",
+      ]),
+    );
+  const oldRoles = custom(before);
+  const newRoles = custom(after);
+  for (const key of new Set([...oldRoles.keys(), ...newRoles.keys()])) {
+    if (oldRoles.get(key) !== newRoles.get(key))
+      lines.push(
+        key + ": " + (oldRoles.get(key) ?? NOT_SET) + " -> " + (newRoles.get(key) ?? NOT_SET),
+      );
+  }
+
   for (const role of ["panel", "council"] as const) {
     const to = formatSeats(after[role]);
     if (formatSeats(before[role]) !== to) lines.push(`${role} is now: ${to}`);

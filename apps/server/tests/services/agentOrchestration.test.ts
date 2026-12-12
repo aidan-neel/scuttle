@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { AgentModelRole, isMultiSeatRole, MODEL_TIER_SIZES } from "@scuttle/contracts";
+import { BuiltInAgentModelRole, isMultiSeatRole, MODEL_TIER_SIZES } from "@scuttle/contracts";
 import { SCUTTLE_MCP_TOOLS } from "../../src/mcp/mcpToolDefs.ts";
 import { DELEGATION_WAKEUP_PROMPT } from "../../src/services/agent/agentDelegationWakeup.ts";
 import { AGENT_ORCHESTRATION_GUIDELINES } from "../../src/services/agent/agentOrchestration.ts";
@@ -37,9 +37,16 @@ describe("model stack orchestration", () => {
   it("offers every contract role on the delegate tool", () => {
     const tool = SCUTTLE_MCP_TOOLS.find((t) => t.name === "scuttle_delegate_task");
     expect(tool?.inputSchema).toMatchObject({
-      properties: { role: { enum: [...AgentModelRole.literals] } },
+      properties: {
+        role: {
+          anyOf: [
+            { enum: [...BuiltInAgentModelRole.literals] },
+            { pattern: expect.stringContaining("custom:") },
+          ],
+        },
+      },
     });
-    expect(AgentModelRole.literals.filter(isMultiSeatRole)).toEqual(["panel", "council"]);
+    expect(BuiltInAgentModelRole.literals.filter(isMultiSeatRole)).toEqual(["panel", "council"]);
   });
 
   it("reaches agents whose stored instructions predate it", async () => {

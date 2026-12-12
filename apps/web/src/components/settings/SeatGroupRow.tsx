@@ -65,6 +65,7 @@ export function SeatGroupRow({
 }) {
   const badge = source === null ? null : inheritedSourceLabel(source, scopeKind, projectName);
   const distinctProviders = new Set(seats.map((seat) => seat.providerKind)).size;
+  const minimum = title === "Panel" ? 2 : 3;
   const hasDuplicateVendor = seats.length > 1 && distinctProviders < seats.length;
 
   return (
@@ -73,6 +74,21 @@ export function SeatGroupRow({
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-body text-fg">{title}</span>
+            <span className="flex gap-1" aria-hidden>
+              {Array.from({ length: minimum }, (_, index) => (
+                <span
+                  key={index}
+                  className={
+                    index < distinctProviders
+                      ? "h-1 w-3 rounded-full bg-success"
+                      : "h-1 w-3 rounded-full bg-fg/15"
+                  }
+                />
+              ))}
+            </span>
+            <span className="text-meta text-fg-muted">
+              {distinctProviders} of {minimum} providers
+            </span>
             {badge !== null && seats.length > 0 && (
               <span className="rounded-chip bg-fg/6 px-1.5 py-0.5 text-meta text-fg-muted">
                 {badge}
@@ -82,7 +98,13 @@ export function SeatGroupRow({
               <span className="text-meta text-warning">Use different providers</span>
             )}
           </div>
-          <p className="mt-0.5 text-label text-fg-muted">{description}</p>
+          {badge && (
+            <p className="text-meta text-fg-muted">Editing copies these seats to this scope.</p>
+          )}
+          <p className="mt-0.5 text-label text-fg-muted">
+            {description}
+            {seats.length > 0 && " / " + seats.length + (seats.length === 1 ? " seat" : " seats")}
+          </p>
         </div>
         <div className="flex shrink-0 items-center gap-1">
           {overridden && (
@@ -100,8 +122,6 @@ export function SeatGroupRow({
           </Button>
         </div>
       </div>
-
-      {seats.length === 0 && <p className="text-label text-fg-faint">Not set</p>}
 
       {seats.length > 0 && (
         <div className="flex flex-col gap-1.5">

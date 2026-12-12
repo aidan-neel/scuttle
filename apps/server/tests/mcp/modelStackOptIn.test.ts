@@ -24,7 +24,7 @@ describe("the opt-in model stack", () => {
   });
   afterEach(() => crew.dispose());
 
-  const delegate = (role: ModelTierSize) =>
+  const delegate = (role: string) =>
     crew.mcp.delegateTask(crew.captain, {
       title: `${role} worker`,
       brief: "Do it",
@@ -64,6 +64,28 @@ describe("the opt-in model stack", () => {
       model: crew.agent.modelSelection.model,
       modelSource: "model-stack-off",
     });
+  });
+
+  it("routes custom roles by scope and restores inherited models after a reset", async () => {
+    const role = {
+      key: "custom:docs",
+      name: "Docs",
+      description: "Write guides",
+      selection: tierModel("small"),
+    };
+    crew.useStack({ customRoles: [role] });
+    const scope = { kind: "agent", agentId: crew.agent.id } as const;
+    writeModelTierScope(crew.db, scope, {
+      customRoles: [{ ...role, selection: tierModel("large") }],
+    });
+    expect(await delegate(role.key)).toMatchObject({
+      model: "claude-large-tier",
+      modelSource: "role-tier",
+    });
+    writeModelTierScope(crew.db, scope, {});
+    expect(await delegate(role.key)).toMatchObject({ model: "claude-small-tier" });
+    writeModelTierScope(crew.db, { kind: "global" }, {});
+    expect(readScopedModelTierConfigs(crew.db).global).toEqual({});
   });
 
   it("still honors an explicit model while off", async () => {

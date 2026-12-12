@@ -99,6 +99,7 @@ const render = async () => {
           sizeChanges.push([size, next]);
           setLayer((prev) => ({ ...prev, [size]: next }));
         }}
+        onBatch={setLayer}
         onSetAll={(next) => setLayer((prev) => withAllModelSizes(prev, next))}
       />
     );
@@ -167,6 +168,22 @@ describe("ModelSizesGroup", () => {
     expect(nanoPicker?.getAttribute("aria-expanded")).toBe("false");
   });
 
+  test("sets only the selected sizes", async () => {
+    const { container } = await render();
+    const checks = container.querySelectorAll<HTMLInputElement>("input[type=checkbox]");
+    await act(async () => {
+      checks[0]?.click();
+    });
+    await act(async () => {
+      checks[2]?.click();
+    });
+    expect(container.textContent).toContain("Set 2 selected");
+    await openPicker(pickers(container)[0]);
+    await click(modelRow("Opus 5.5"));
+    expect(container.textContent?.match(/Opus 5\.5/g)?.length).toBe(2);
+    expect(container.textContent).toContain("Set all sizes");
+  });
+
   test("Set all sizes applies one pick to every size in a single action", async () => {
     const { container, sizeChanges } = await render();
     expect(container.textContent).toContain("Set all sizes");
@@ -179,4 +196,59 @@ describe("ModelSizesGroup", () => {
     expect(sizeChanges).toEqual([]);
     expect(container.textContent?.match(/Opus 5\.5/g)?.length).toBe(MODEL_TIER_SIZES.length + 1);
   });
+});
+
+test("adds a custom role through the model picker and preserves its key on rename", async () => {
+  const { CustomRolesGroup } =
+    await import("../../../src/components/settings/CustomRolesGroup.tsx");
+  function Harness() {
+    const [layer, setLayer] = useState<ModelTierConfig>({});
+    const resolved = resolveEffectiveModelTiers({
+      ...EMPTY_SCOPED_MODEL_TIERS,
+      enabled: true,
+      global: layer,
+    });
+    return (
+      <CustomRolesGroup
+        roles={resolved.customRoles}
+        local={layer.customRoles ?? []}
+        scope="global"
+        providers={[PROVIDER]}
+        onChange={(customRoles) => setLayer({ customRoles })}
+      />
+    );
+  }
+  const container = document.createElement("div");
+  document.body.append(container);
+  root = client.createRoot(container);
+  await act(async () => root?.render(<Harness />));
+  const button = (text: string) =>
+    buttons(document.body).find((item) => item.textContent?.trim() === text);
+  const typeText = async (index: number, text: string) => {
+    const input = document.querySelectorAll("form input")[index];
+    const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
+    await act(async () => {
+      set?.call(input, text);
+      input?.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+  };
+  const submit = async () =>
+    act(async () =>
+      document
+        .querySelector("form")
+        ?.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })),
+    );
+  await click(button("Add role"));
+  await typeText(0, "API Docs");
+  await typeText(1, "Write reference pages");
+  await openPicker(button("Choose model"));
+  await click(modelRow("Opus 5.5"));
+  await submit();
+  expect(container.textContent).toContain("API Docs");
+  expect(container.textContent).toContain("Opus 5.5");
+  await click(button("Edit"));
+  await typeText(0, "Guides");
+  expect(document.body.textContent).toContain("custom:api-docs");
+  await submit();
+  expect(container.textContent).toContain("Guides");
 });

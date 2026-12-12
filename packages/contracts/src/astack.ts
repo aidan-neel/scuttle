@@ -27,7 +27,27 @@ export const ModelTierScope = Schema.Union([
 ]);
 export type ModelTierScope = typeof ModelTierScope.Type;
 
+export const CUSTOM_ROLE_PATTERN = "^custom:[a-z][a-z0-9-]{0,39}$";
+export const CustomRoleKey = Schema.String.check(Schema.isPattern(new RegExp(CUSTOM_ROLE_PATTERN)));
+export const CustomModelRole = Schema.Struct({
+  key: CustomRoleKey,
+  name: Schema.String.check(Schema.isMaxLength(40), Schema.isPattern(/^[^\r\n]*\S[^\r\n]*$/)),
+  description: Schema.String.check(
+    Schema.isMaxLength(160),
+    Schema.isPattern(/^[^\r\n]*\S[^\r\n]*$/),
+  ),
+  selection: ModelSelection,
+});
+export type CustomModelRole = typeof CustomModelRole.Type;
+
+const CustomRoles = Schema.Array(CustomModelRole).check(
+  Schema.makeFilter(
+    (roles) => roles.length <= 32 && new Set(roles.map((role) => role.key)).size === roles.length,
+  ),
+);
+
 export const ModelTierConfig = Schema.Struct({
+  customRoles: Schema.optionalKey(CustomRoles),
   budget: Schema.optionalKey(ReasoningBudget),
   nano: Schema.optionalKey(ModelSelection),
   small: Schema.optionalKey(ModelSelection),
@@ -105,6 +125,7 @@ export type ResolvedSlot<T> =
 
 export interface ResolvedModelTiers {
   readonly enabled: boolean;
+  readonly customRoles: ReadonlyArray<CustomModelRole & { readonly source: ModelTierSource }>;
   readonly budget: ResolvedSlot<ReasoningBudget>;
   readonly sizes: Readonly<Record<ModelTierSize, ResolvedSlot<ModelSelection>>>;
   readonly panel: ResolvedSlot<ReadonlyArray<ModelSelection>>;
@@ -138,6 +159,7 @@ const pickLayer = <T>(
 
 const STACK_OFF: ResolvedModelTiers = {
   enabled: false,
+  customRoles: [],
   budget: UNSET,
   sizes: {
     nano: UNSET,
@@ -167,8 +189,14 @@ export const resolveEffectiveModelTiers = (
     { source: "global" as const, value: globalCfg[key] },
   ];
 
+  const custom = new Map<string, CustomModelRole & { readonly source: ModelTierSource }>();
+  for (const { source, value } of layers("customRoles").reverse()) {
+    for (const role of value ?? []) custom.set(role.key, { ...role, source });
+  }
+
   return {
     enabled: true,
+    customRoles: [...custom.values()],
     budget: pickLayer(layers("budget")),
     sizes: {
       nano: pickLayer(layers("nano")),
@@ -216,8 +244,10 @@ export const resolveSlotForRole = (
           : UNSET,
         sizes.large,
       );
-    default:
-      return UNSET;
+    default: {
+      const custom = resolved.customRoles.find((item) => item.key === role);
+      return custom ? { kind: "set", value: custom.selection, source: custom.source } : UNSET;
+    }
   }
 };
 
@@ -248,6 +278,10 @@ export const formatResolvedModelTiers = (resolved: ResolvedModelTiers): string =
         : `${size}: not set (runs on your own model)`,
     );
   }
+  for (const role of resolved.customRoles)
+    lines.push(
+      `${role.key}: ${formatModelSelection(role.selection)} (${role.source}) - ${role.description}`,
+    );
   lines.push(formatSeats("panel", resolved.panel), formatSeats("council", resolved.council));
   const unsetSizes = MODEL_TIER_SIZES.filter((size) => resolved.sizes[size].kind === "unset");
   const emptySeats = (["panel", "council"] as const).filter(

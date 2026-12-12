@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
-import { SettingsGroup, SwitchRow } from "./primitives.tsx";
+import { Switch } from "@/components/ui/Switch.tsx";
+import { SettingsHeader } from "./primitives.tsx";
 
 export function ModelStackGate({
   enabled,
@@ -14,14 +15,24 @@ export function ModelStackGate({
 }) {
   return (
     <div className="space-y-6">
-      <SettingsGroup>
-        <SwitchRow
-          title="Enable model stack"
-          description="Route delegated tasks to different models by size. When off, bots use their selected model for all workers."
-          checked={enabled}
-          onCheckedChange={onEnabledChange}
-        />
-      </SettingsGroup>
+      <div className="space-y-1">
+        <div className="flex items-center justify-between gap-4">
+          <SettingsHeader title="Model stack" />
+          <div className="flex items-center gap-2 text-label text-fg-muted">
+            {enabled ? "On" : "Off"}
+            <Switch
+              aria-label="Enable model stack"
+              checked={enabled}
+              onCheckedChange={onEnabledChange}
+            />
+          </div>
+        </div>
+        <p className="text-body text-fg-muted">
+          {enabled
+            ? "Route delegated work by task size or role. Unassigned tasks use the bot's model."
+            : "When off, bots use their selected model for all workers. Your saved settings stay here."}
+        </p>
+      </div>
 
       {error && (
         <div className="rounded-control border border-danger/30 bg-danger/10 px-3 py-2 text-label text-danger">
