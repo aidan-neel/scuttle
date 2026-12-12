@@ -266,7 +266,7 @@ export const ThreadTurnView = memo(function ThreadTurnView({
       ) : (
         <div
           data-user-message=""
-          className={cn("flex flex-col items-end gap-1.5", lead ? "mb-4" : "mb-6")}
+          className={cn("flex flex-col items-end gap-1.5", lead ? "mb-1" : "mb-6")}
         >
           {isAgent && (
             <AgentPromptLabel
@@ -312,7 +312,7 @@ export const ThreadTurnView = memo(function ThreadTurnView({
         </div>
       )}
 
-      <div data-bot-reply={botReply ? "" : undefined} className="flex flex-col gap-1.5">
+      <div className="flex flex-col gap-1.5">
         <LandingWorkRow entering={entering && opening}>
           <WorkProgress turn={turn} sender={lead?.name} />
         </LandingWorkRow>
@@ -337,12 +337,17 @@ export const ThreadTurnView = memo(function ThreadTurnView({
                 live={replyLive}
                 opacity={replyShown}
               >
-                <PacedMarkdownView content={replyText} text={reply.text} live={replyLive} />
+                <PacedMarkdownView
+                  bubbles={botReply}
+                  content={replyText}
+                  text={reply.text}
+                  live={replyLive}
+                />
               </GrowingReply>
             )}
             {hasReply && !liveAtMount && (
               <div data-transcript-row="" className="response-prose">
-                <MarkdownView content={replyText} />
+                <MarkdownView bubbles={botReply} content={replyText} />
               </div>
             )}
             {sentImages.length > 0 && (

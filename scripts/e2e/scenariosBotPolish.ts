@@ -121,10 +121,16 @@ const workingBeforeOutput = async (ctx: ScenarioContext, lead: Lead) => {
   await narrowWorking(ctx);
   await waitForIdle(h, lead.primaryThreadId);
   await page.waitForSelector('[data-work-row="receipt"]', 10_000);
+  const receipt = String(await page.text(WORK_ROW)).trim();
   check(
-    "The bot name replaces the timer when work finishes",
-    String(await page.text(WORK_ROW)).trim() === "Scuttle Lead",
+    "A quiet Activity toggle replaces the timer when work finishes",
+    receipt === "Activity",
+    receipt,
   );
+  const named = await page.eval(
+    `[...document.querySelectorAll("[data-work-row]")].filter((row) => /Scuttle Lead|failed/.test(row.innerText)).length`,
+  );
+  check("No work row repeats the bot's name or a failed count", named === 0, named);
 };
 
 const narrowWorking = async (ctx: ScenarioContext) => {
