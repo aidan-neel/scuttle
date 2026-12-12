@@ -39,6 +39,28 @@ test("custom roles merge by key, preserve unrelated roles and respect the stack 
   expect(formatResolvedModelTiers(off)).not.toContain("custom:docs");
 });
 
+test("legacy sizes and named roles resolve to the same scoped assignments", () => {
+  const selection = docs("old").selection;
+  for (const [old, name] of Object.entries({
+    nano: "exploration",
+    small: "verification",
+    medium: "worker",
+    large: "hard",
+    max: "escalation",
+    design: "design",
+    xlarge: "xlarge",
+  })) {
+    const resolved = resolveEffectiveModelTiers({
+      enabled: true,
+      global: { [old]: selection },
+      projects: {},
+      agents: {},
+    });
+    expect(resolveModelForRole(resolved, name)).toEqual(selection);
+    expect(resolveModelForRole(resolved, old)).toEqual(selection);
+  }
+});
+
 test("wire input rejects duplicate keys, blank instructions and built-in collisions", () => {
   const valid = Schema.is(ModelTierConfig);
   const role = docs("model");

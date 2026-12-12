@@ -11,7 +11,7 @@ describe("decodeDelegateTaskArgs", () => {
 
   it("lists the allowed roles when the role is unknown", () => {
     expect(() => decodeDelegateTaskArgs({ ...base, role: "huge" })).toThrow(
-      'Invalid role "huge". Allowed values: nano, small, medium, large, xlarge, max, design, agent, workhorse, review, fast, panel, council, custom:<name>.',
+      'Invalid role "huge". Allowed values: nano, small, medium, large, xlarge, max, coding, worker, exploration, verification, debugging, design, kernel, ml, hard, escalation, agent, workhorse, review, fast, panel, council, custom:<name>.',
     );
   });
 

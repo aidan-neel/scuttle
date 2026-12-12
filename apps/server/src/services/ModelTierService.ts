@@ -72,6 +72,10 @@ const parseConfigJson = (raw: string): ModelTierConfig => {
 const isConfigEmpty = (config: ModelTierConfig): boolean =>
   !config.customRoles?.length &&
   config.budget === undefined &&
+  !config.coding &&
+  !config.debugging &&
+  !config.kernel &&
+  !config.ml &&
   config.nano === undefined &&
   config.small === undefined &&
   config.medium === undefined &&
@@ -85,6 +89,10 @@ const isConfigEmpty = (config: ModelTierConfig): boolean =>
 const sanitizeConfig = (config: ModelTierConfig): ModelTierConfig => ({
   ...omitUndefined({
     budget: config.budget,
+    coding: config.coding,
+    debugging: config.debugging,
+    kernel: config.kernel,
+    ml: config.ml,
     nano: config.nano,
     small: config.small,
     medium: config.medium,

@@ -122,13 +122,13 @@ export const SCUTTLE_MCP_TOOLS: ReadonlyArray<McpToolDefinition> = [
           type: "string",
           enum: ["off"],
           description:
-            "Claude workers only: turn off Claude Code's advisor and its session-title call, which otherwise bill extra models inside the worker's runs (the advisor is often the costlier one). Default: off for nano, small, medium, fast, and workhorse, and for a call with no role; on for design, large, xlarge, max, review, panel, and council.",
+            "Claude workers only: turn off Claude Code's advisor and its session-title call, which otherwise bill extra models inside the worker's runs (the advisor is often the costlier one). Default: off for exploration, verification, worker, coding, nano, small, medium, fast, and workhorse, and for a call with no role; on for design, large, xlarge, max, review, panel, and council.",
         },
         role: {
           type: "string",
           anyOf: [{ enum: [...BuiltInAgentModelRole.literals] }, { pattern: CUSTOM_ROLE_PATTERN }],
           description:
-            "Use a configured custom:<name> key for custom roles. Optional astack tier/role when providerId/model omitted: nano (read-only lookups), small (routine edits, verification), medium (default), design (UI), large/xlarge/max (hard problems), panel/council (independent review, one worker per seat).",
+            "For an explicit workflow choose coding, worker (default), exploration, verification, debugging, design, kernel, ml, hard, escalation, or a configured custom:<name>. Legacy sizes work. review selects one reviewer. panel and council start ordered groups.",
         },
         kind: { type: "string", enum: [...AgentDelegationKind.literals], default: "task" },
         branch: { ...s, description: "Optional base branch when runtime='worktree'." },
