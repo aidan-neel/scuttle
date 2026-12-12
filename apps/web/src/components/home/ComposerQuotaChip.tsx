@@ -8,14 +8,15 @@ import {
   formatQuotaPercent,
   formatResetCountdown,
   quotaTone,
-} from "@/components/settings/usage/usageLimitFormat.ts";
+  settleProviderLimits,
+} from "@/components/settings/limits/limitsModel.ts";
 import { Tooltip } from "@/components/ui/Tooltip.tsx";
 import { useLiveNow } from "@/lib/liveClock.ts";
 import { useUsageLimits } from "@/lib/usageLimits.ts";
 import { cn } from "@/lib/utils";
 
 export function ComposerQuotaChipView({
-  snapshot,
+  snapshot: report,
   model,
   nowMs,
 }: {
@@ -23,6 +24,7 @@ export function ComposerQuotaChipView({
   readonly model: string;
   readonly nowMs: number;
 }) {
+  const snapshot = report === undefined ? undefined : settleProviderLimits(report, nowMs);
   const pressing = composerQuotaWindow(snapshot, model);
   if (snapshot === undefined || pressing === undefined) return null;
 

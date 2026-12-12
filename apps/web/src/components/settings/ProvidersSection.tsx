@@ -1,4 +1,5 @@
 import {
+  Check as CheckIcon,
   Plus as PlusIcon,
   TrashTwo as TrashTwoIcon,
   Download as DownloadIcon,
@@ -19,6 +20,7 @@ import { DotSpinner } from "@/components/ui/DotSpinner.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { Picker } from "@/components/ui/Picker.tsx";
 import { Switch } from "@/components/ui/Switch.tsx";
+import { refreshFleetUpdates } from "@/lib/fleetUpdateStore.ts";
 import { cn } from "@/lib/utils";
 import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
 import { AcpRegistryBrowser } from "./AcpRegistryBrowser.tsx";
@@ -172,6 +174,7 @@ function ProviderRuntime({
   const edit = (patch: Partial<RuntimeDraft>) => setDraft((current) => ({ ...current, ...patch }));
 
   const run = (patch: Parameters<typeof updateProvider>[1]) => {
+    setUpdateNote(null);
     setBusy(true);
     void updateProvider(provider.id, patch).finally(() => {
       setBusy(false);
@@ -183,8 +186,12 @@ function ProviderRuntime({
     setUpdateNote(null);
     try {
       const result = await updateApi.applyProviderUpdate(provider.id);
+      if (!result.ok) throw new Error(result.message);
+      refreshFleetUpdates();
       setUpdateNote({ tone: "ok", text: result.message });
-      await refreshWorkspace();
+      await refreshWorkspace().catch(() =>
+        setUpdateNote({ tone: "ok", text: result.message + " Re-check to refresh the version." }),
+      );
     } catch (err) {
       setUpdateNote({
         tone: "error",
@@ -233,7 +240,7 @@ function ProviderRuntime({
                 ) : (
                   <Icon icon={DownloadIcon} />
                 )}
-                {updating ? "Updating…" : "Update"}
+                {updating ? "Updating…" : updateNote?.tone === "error" ? "Retry update" : "Update"}
               </Button>
             )}
             <Button variant="ghost" size="sm" disabled={busy || updating} onClick={() => run({})}>
@@ -247,10 +254,13 @@ function ProviderRuntime({
           <div
             role={updateNote.tone === "error" ? "alert" : "status"}
             className={cn(
-              "px-4 py-2 text-label",
+              "flex items-center gap-2 px-4 py-2 text-label wrap-anywhere",
               updateNote.tone === "error" ? "text-danger" : "text-success",
             )}
           >
+            {updateNote.tone === "ok" && (
+              <Icon icon={CheckIcon} className="size-4 shrink-0 motion-safe:animate-check-pop" />
+            )}
             {updateNote.text}
           </div>
         )}

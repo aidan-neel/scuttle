@@ -3,7 +3,7 @@ import type { FleetUpdateOverview } from "@scuttle/contracts";
 import { useEffect } from "react";
 import { installDesktopUpdate, useUpdateSnapshot } from "./appUpdate.ts";
 import { getDesktopBridge } from "./desktopBridge.ts";
-import { isFleetRunning } from "./fleetUpdates.ts";
+import { isFleetRunning, reconcileDesktopUpdates } from "./fleetUpdates.ts";
 import { createResourceCache, useResource } from "./resourceCache.ts";
 import { useWorkspaceSelector } from "./workspace.tsx";
 
@@ -14,7 +14,7 @@ export type FleetLoad =
 
 const KEY = "fleet";
 const IDLE_REFRESH_MS = 30_000;
-const RUNNING_REFRESH_MS = 3_000;
+const RUNNING_REFRESH_MS = 1_500;
 
 const updateApi = createScuttleUpdateApi();
 
@@ -23,7 +23,10 @@ const fleetCache = createResourceCache<FleetUpdateOverview>({
   describeError: (error) => describeApiError(error, "Couldn’t check for updates."),
 });
 
+export const refreshFleetUpdates = () => fleetCache.invalidate(KEY);
+
 export function useFleetUpdates(): FleetLoad {
+  const { desktopState } = useUpdateSnapshot();
   const state = useResource(fleetCache, KEY, { refreshMs: IDLE_REFRESH_MS });
   const overview = resourceValue(state);
   const running = overview !== undefined && isFleetRunning(overview);
@@ -34,7 +37,8 @@ export function useFleetUpdates(): FleetLoad {
     return () => clearInterval(timer);
   }, [running]);
 
-  if (overview !== undefined) return { kind: "ready", overview };
+  if (overview !== undefined)
+    return { kind: "ready", overview: reconcileDesktopUpdates(overview, desktopState) };
 
   return state.kind === "failed" ? { kind: "error", message: state.error } : { kind: "loading" };
 }

@@ -1,3 +1,4 @@
+import { DitherChoice } from "@/components/backdrop/patterns";
 import { RuntimeMode } from "@scuttle/contracts";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
@@ -37,6 +38,7 @@ const StoredPreferences = Schema.Struct({
   activeTurnDispatch: Schema.optionalKey(ActiveTurnDispatch),
   microphone: Schema.optionalKey(Schema.NullOr(MicrophoneChoice)),
   ditherBackground: Schema.optionalKey(Schema.Boolean),
+  ditherPattern: Schema.optionalKey(DitherChoice),
   backdropStyle: Schema.optionalKey(BackdropStyle),
   theme: Schema.optionalKey(ThemeId),
   sansFont: Schema.optionalKey(SansFontId),
@@ -57,6 +59,7 @@ const DEFAULTS: Preferences = {
   microphone: null,
   ditherBackground: true,
   backdropStyle: "dither",
+  ditherPattern: "random",
   theme: DEFAULT_THEME_ID,
   sansFont: DEFAULT_SANS_FONT,
   displayFont: DEFAULT_DISPLAY_FONT,

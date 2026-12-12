@@ -164,7 +164,7 @@ describe("applyAll", () => {
 
           const during = yield* runner.report();
           expect(during.run?.phase).toBe("running");
-          expect(during.items.map((item) => item.state)).toEqual(["updating", "updating"]);
+          expect(during.items.map((item) => item.state)).toEqual(["updating", "available"]);
 
           current = overviewOf();
           yield* Deferred.succeed(gate, undefined);

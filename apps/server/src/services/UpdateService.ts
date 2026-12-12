@@ -134,6 +134,7 @@ const make = (options: UpdateServiceOptions = {}) =>
     let webUpdateInFlight = false;
 
     const getRelease = async (refresh: boolean): Promise<GithubReleaseInfo | null> => {
+      if (ServerConfig.desktopBuild?.env === "dev") return null;
       const now = Date.now();
       if (!refresh && cachedRelease !== null && now - cachedRelease.fetchedAt < CACHE_TTL_MS) {
         return cachedRelease.info;
@@ -154,13 +155,12 @@ const make = (options: UpdateServiceOptions = {}) =>
       return version;
     };
 
-    const checkSingleProvider = async (
+    const resolveProviderStatus = async (
       snap: ProviderSnapshot,
       acpIndex: ReadonlyMap<string, AcpRegistryAgentSummary> | null,
       refresh: boolean,
       checkedAt: string,
     ): Promise<ProviderUpdateStatus> => {
-      if (inFlightProviders.has(snap.id)) return updatingProviderStatus(snap, checkedAt);
       if (snap.kind === "acp-registry") {
         const entry = snap.acpAgentId ? acpIndex?.get(snap.acpAgentId) : undefined;
         return acpProviderStatus(snap, entry, checkedAt);
@@ -173,6 +173,16 @@ const make = (options: UpdateServiceOptions = {}) =>
         : undefined;
       return versionedBuiltInProviderStatus(snap, plan, latestVersion, checkedAt);
     };
+
+    const checkSingleProvider: typeof resolveProviderStatus = async (
+      snap,
+      acpIndex,
+      refresh,
+      checkedAt,
+    ) =>
+      inFlightProviders.has(snap.id)
+        ? updatingProviderStatus(snap, checkedAt)
+        : resolveProviderStatus(snap, acpIndex, refresh, checkedAt);
 
     const loadAcpIndex = (refresh: boolean) =>
       providers.listAcpRegistry(refresh ? { refresh: true } : undefined).pipe(
@@ -232,7 +242,7 @@ const make = (options: UpdateServiceOptions = {}) =>
         .pipe(Effect.mapError(toUpdateServiceError));
       const acpIndex = yield* loadAcpIndex(false);
       const providerStatus = yield* Effect.promise(() =>
-        checkSingleProvider(upgraded, acpIndex, false, new Date().toISOString()),
+        resolveProviderStatus(upgraded, acpIndex, false, new Date().toISOString()),
       );
 
       return providerUpdateResult({
@@ -273,7 +283,7 @@ const make = (options: UpdateServiceOptions = {}) =>
           yield* providers.refreshOne(sibling.id).pipe(Effect.catch(() => Effect.void));
         }
         const providerStatus = yield* Effect.promise(() =>
-          checkSingleProvider(refreshed, null, true, new Date().toISOString()),
+          resolveProviderStatus(refreshed, null, true, new Date().toISOString()),
         );
 
         return providerUpdateResult({

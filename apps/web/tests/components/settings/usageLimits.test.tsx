@@ -3,13 +3,19 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { ProviderUsageLimitSnapshot, UsageLimitWindow } from "@scuttle/contracts";
 import { ProviderId } from "@scuttle/shared/ids";
 import { renderToStaticMarkup } from "react-dom/server";
+import type { UsageLimitsState } from "../../../src/lib/usageLimits.ts";
 import { ComposerQuotaChipView } from "../../../src/components/home/ComposerQuotaChip.tsx";
-import { UsageLimitsList } from "../../../src/components/settings/usage/UsageLimitBars.tsx";
+import { LimitsView } from "../../../src/components/settings/LimitsSection.tsx";
+import { ProviderLimitsList } from "../../../src/components/settings/limits/ProviderLimits.tsx";
 import {
   composerQuotaWindow,
   formatResetCountdown,
+  formatResetTime,
+  groupProviderLimits,
+  limitWindowTitle,
   quotaTone,
-} from "../../../src/components/settings/usage/usageLimitFormat.ts";
+  settleProviderLimits,
+} from "../../../src/components/settings/limits/limitsModel.ts";
 
 const NOW_MS = Date.parse("2026-12-07T18:00:00.000Z");
 const IN_2H_14M = new Date(NOW_MS + (2 * 60 + 14) * 60_000).toISOString();
@@ -69,41 +75,116 @@ describe("usage limit formatting", () => {
   });
 });
 
-describe("UsageLimitsList", () => {
+describe("plan limit model", () => {
+  test("treats a window whose reset has passed as full again", () => {
+    const lapsed = window("5h", 100, { resetsAt: new Date(NOW_MS - 1).toISOString() });
+    const settled = settleProviderLimits({ ...snapshot([lapsed]), status: "exhausted" }, NOW_MS);
+
+    expect(settled.windows[0]?.remainingPercent).toBe(100);
+    expect(settled.status).toBe("ok");
+  });
+
+  test("keeps the reported status of a provider without windows", () => {
+    const unavailable = { ...snapshot([]), status: "unavailable" as const };
+
+    expect(settleProviderLimits(unavailable, NOW_MS).status).toBe("unavailable");
+  });
+
+  test("separates providers that report windows from those that do not", () => {
+    const metered = snapshot([window("5h", 10)]);
+    const unmetered = { ...snapshot([]), providerId: ProviderId.make("codex") };
+
+    expect(groupProviderLimits([unmetered, metered])).toEqual({
+      metered: [metered],
+      unmetered: [unmetered],
+    });
+  });
+
+  test("names windows by cadence and falls back to the provider label", () => {
+    expect(limitWindowTitle(window("5h", 0))).toBe("Session");
+    expect(limitWindowTitle(window("7d · Opus", 0))).toBe("Weekly");
+    expect(limitWindowTitle(window("Flash", 0, { kind: "other" }))).toBe("Flash");
+  });
+
+  test("gives a reset time only for a reset still ahead", () => {
+    expect(formatResetTime(IN_2H_14M, NOW_MS)).not.toBeNull();
+    expect(formatResetTime(new Date(NOW_MS - 1).toISOString(), NOW_MS)).toBeNull();
+    expect(formatResetTime(undefined, NOW_MS)).toBeNull();
+  });
+});
+
+describe("ProviderLimitsList", () => {
   test("renders a meter per window with remaining percent, countdown, and tone", () => {
     const html = renderToStaticMarkup(
-      <UsageLimitsList
-        report={{
-          providers: [snapshot([window("5h", 82, { resetsAt: IN_2H_14M }), window("7d", 97)])],
-          generatedAt: "2026-12-07T18:00:00.000Z",
-        }}
+      <ProviderLimitsList
+        providers={[snapshot([window("5h", 82, { resetsAt: IN_2H_14M }), window("7d", 97)])]}
         nowMs={NOW_MS}
       />,
     );
 
-    expect(html).toContain('aria-label="Claude 5h limit used"');
-    expect(html).toContain('aria-valuenow="82"');
+    expect(html).toContain('aria-label="Claude 5h remaining"');
+    expect(html).toContain('aria-valuenow="18"');
     expect(html).toContain('data-tone="warning"');
     expect(html).toContain('data-tone="danger"');
     expect(html).toContain("18% left");
     expect(html).toContain("Resets in 2h 14m");
   });
 
-  test("shows the provider message when limits are unavailable", () => {
+  test("flags a provider that has reached a limit", () => {
     const html = renderToStaticMarkup(
-      <UsageLimitsList
-        report={{
-          providers: [
-            { ...snapshot([]), status: "unavailable", message: "Sign in to see limits." },
-          ],
-          generatedAt: "2026-12-07T18:00:00.000Z",
-        }}
+      <ProviderLimitsList
+        providers={[{ ...snapshot([window("5h", 100)]), status: "exhausted" }]}
+        nowMs={NOW_MS}
+      />,
+    );
+
+    expect(html).toContain("Limit reached");
+    expect(html).toContain("None left");
+  });
+
+  test("lists providers without limits apart, with their message", () => {
+    const html = renderToStaticMarkup(
+      <ProviderLimitsList
+        providers={[{ ...snapshot([]), status: "unavailable", message: "Sign in to see limits." }]}
         nowMs={NOW_MS}
       />,
     );
 
     expect(html).toContain("Sign in to see limits.");
     expect(html).not.toContain('role="meter"');
+  });
+});
+
+describe("LimitsView", () => {
+  const render = (state: UsageLimitsState) =>
+    renderToStaticMarkup(<LimitsView state={state} nowMs={NOW_MS} onRefresh={() => undefined} />);
+  const report = { providers: [snapshot([window("5h", 40)])], generatedAt: IN_2H_14M };
+
+  test("shows the load error with a retry when no report has arrived", () => {
+    const html = render({ kind: "error", message: "Server unreachable." });
+
+    expect(html).toContain('role="alert"');
+    expect(html).toContain("Server unreachable.");
+    expect(html).toContain("Retry");
+  });
+
+  test("keeps the last report visible when a refresh fails", () => {
+    const html = render({
+      kind: "ready",
+      report,
+      refresh: { kind: "failed", message: "Server unreachable." },
+    });
+
+    expect(html).toContain("Refresh failed, showing the last report: Server unreachable.");
+    expect(html).toContain('aria-label="Claude 5h remaining"');
+  });
+
+  test("marks the refresh control busy while checking", () => {
+    const html = render({ kind: "ready", report, refresh: { kind: "refreshing" } });
+
+    expect(html).toContain('aria-label="Refresh plan limits"');
+    expect(html).toContain('aria-busy="true"');
+    expect(html).toContain("Checking providers…");
   });
 });
 
@@ -114,6 +195,12 @@ describe("ComposerQuotaChipView", () => {
   test("renders nothing while quota is healthy or unknown", () => {
     expect(render(snapshot([window("5h", 60), window("7d", 74)]))).toBe("");
     expect(render(undefined)).toBe("");
+  });
+
+  test("clears the warning when the window resets just like the Limits page", () => {
+    expect(
+      render(snapshot([window("5h", 100, { resetsAt: new Date(NOW_MS).toISOString() })])),
+    ).toBe("");
   });
 
   test("shows a calm warning chip with remaining percent near the limit", () => {
