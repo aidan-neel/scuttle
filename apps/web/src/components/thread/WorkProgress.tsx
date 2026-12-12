@@ -227,7 +227,7 @@ export function WorkProgress({
       aria-hidden={reveal === "hidden" ? true : undefined}
       className={REVEAL_CLASS[reveal]}
     >
-      <div className={cn("flex items-center", receipt ? "ml-11 h-4" : "h-7 justify-center")}>
+      <div className={cn("flex h-7 items-center", receipt ? "ml-11" : "justify-center")}>
         <div data-work-head="" className="flex min-w-0 items-center">
           <button
             type="button"
