@@ -332,6 +332,7 @@ async fn wait_child(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(unix)]
     use crate::test_support::scratch_dir;
 
     #[test]

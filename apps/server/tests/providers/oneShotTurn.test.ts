@@ -1,8 +1,9 @@
-import { describe, expect, it } from "bun:test";
+import { beforeAll, describe, expect, it } from "bun:test";
 import type { ProviderConfig } from "@scuttle/contracts";
 import { ProviderId } from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
 import { runOneShotTurn } from "../../src/providers/oneShotTurn.ts";
+import { hydrateShellPath } from "../../src/providers/shellPath.ts";
 import type {
   ApprovalDecision,
   HarnessAdapter,
@@ -37,6 +38,8 @@ const turn = {
 } as const;
 
 describe("runOneShotTurn", () => {
+  beforeAll(hydrateShellPath);
+
   it("returns the streamed reply and declines every approval", async () => {
     const decisions: ApprovalDecision[] = [];
     const outcome = await runOneShotTurn({

@@ -1,7 +1,8 @@
 import * as NodeFS from "node:fs";
+import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 
-export const CHROMIUM_PROFILE_ROOT = "/tmp";
+export const CHROMIUM_PROFILE_ROOT = process.platform === "win32" ? NodeOS.tmpdir() : "/tmp";
 const PROFILE_PREFIX = "scuttle-cdp-";
 const OWNED_PROFILE_RE = /^scuttle-cdp-(\d+)-[0-9a-f]{8}$/;
 const LEGACY_PROFILE_RE = /^scuttle-cdp-[0-9a-f]{8}$/;

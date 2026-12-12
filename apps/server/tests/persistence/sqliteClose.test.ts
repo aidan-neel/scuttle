@@ -22,7 +22,9 @@ const openDirtyWalDatabase = () => {
   db.run("CREATE TABLE rows (body TEXT)");
   const insert = db.prepare("INSERT INTO rows (body) VALUES (?)");
 
-  for (let index = 0; index < 500; index += 1) insert.run("x".repeat(512));
+  db.transaction(() => {
+    for (let index = 0; index < 500; index += 1) insert.run("x".repeat(512));
+  })();
 
   return { db, walPath: `${dbPath}-wal` };
 };

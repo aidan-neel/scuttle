@@ -215,9 +215,9 @@ describe("AttachmentService and HTTP routes", () => {
     const dbPath = NodePath.join(root, "state.sqlite");
     const runtime = ManagedRuntime.make(makeAppLayer({ dbPath, dataDir: root }));
 
-    let capturedInput: HarnessTurnInput | undefined;
+    const captured = Promise.withResolvers<HarnessTurnInput>();
     const runTurnSpy = spyOn(claudeAdapter, "runTurn").mockImplementation(async (input) => {
-      capturedInput = input;
+      captured.resolve(input);
       return { finalText: "Looked at image." };
     });
 
@@ -305,17 +305,17 @@ describe("AttachmentService and HTTP routes", () => {
         }),
       );
 
-      await new Promise((resolve) => setTimeout(resolve, 30));
+      const capturedInput = await captured.promise;
 
       expect(capturedInput).toBeDefined();
-      expect(capturedInput!.prompt).not.toContain("Attached file: bug.png");
-      expect(capturedInput!.prompt).toContain('<attached_file name="notes.txt">');
-      expect(capturedInput!.resolvedAttachments).toHaveLength(1);
-      expect(capturedInput!.resolvedAttachments![0]!.id).toBe(uploaded.id);
-      expect(capturedInput!.resolvedAttachments![0]!.path).toBe(
+      expect(capturedInput.prompt).not.toContain("Attached file: bug.png");
+      expect(capturedInput.prompt).toContain('<attached_file name="notes.txt">');
+      expect(capturedInput.resolvedAttachments).toHaveLength(1);
+      expect(capturedInput.resolvedAttachments![0]!.id).toBe(uploaded.id);
+      expect(capturedInput.resolvedAttachments![0]!.path).toBe(
         NodePath.join(root, "attachments", `${uploaded.id}.png`),
       );
-      expect(capturedInput!.resolvedAttachments![0]!.bytes).toEqual(PNG_BYTES);
+      expect(capturedInput.resolvedAttachments![0]!.bytes).toEqual(PNG_BYTES);
 
       const persistedTurns = await runtime.runPromise(
         Effect.gen(function* () {

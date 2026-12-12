@@ -1,5 +1,6 @@
-import { afterEach, describe, expect, it, spyOn } from "bun:test";
+import { afterEach, beforeAll, describe, expect, it, spyOn } from "bun:test";
 import { getHarnessAdapter } from "../../src/providers/registry.ts";
+import { hydrateShellPath } from "../../src/providers/shellPath.ts";
 import type { HarnessTurnInput, HarnessTurnResult } from "../../src/providers/types.ts";
 import { DELEGATION_WAKEUP_PROMPT } from "../../src/services/agent/agentDelegationWakeup.ts";
 import { readThreadById } from "../../src/services/threadStore.ts";
@@ -46,6 +47,8 @@ describe("the working time of a turn", () => {
 });
 
 describe("a turn that works past the time limit", () => {
+  beforeAll(hydrateShellPath);
+
   let crew: CrewHarness;
   const restores: Array<() => void> = [];
   const start = async (maxTurnMs: number | null = LIMIT_MS) => {

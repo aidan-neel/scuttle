@@ -1,8 +1,7 @@
-import { afterEach, beforeEach, describe, expect, it, spyOn } from "bun:test";
+import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import { CreateThreadInput, EditQueuedTurnInput, SendTurnInput } from "@scuttle/contracts";
 import { ThreadId } from "@scuttle/shared/ids";
 import * as Schema from "effect/Schema";
-import { getHarnessAdapter } from "../../src/providers/registry.ts";
 import { type CrewHarness, makeCrewHarness, until } from "../support/crewHarness.ts";
 
 const IMAGE = { name: "image.png", mimeType: "image/png" };
@@ -35,7 +34,6 @@ describe("messages with attachments and no text", () => {
   });
 
   it("store an empty message and never send the provider an empty prompt, queued or not", async () => {
-    const runTurn = spyOn(getHarnessAdapter("claude"), "runTurn");
     const worker = await crew.delegate("busy");
     const threadId = ThreadId.make(worker.childThreadId);
     const input = { prompt: "", attachments: [IMAGE] };
@@ -48,6 +46,6 @@ describe("messages with attachments and no text", () => {
       userMessage: "",
       attachments: [IMAGE],
     });
-    expect(runTurn.mock.calls.at(-1)?.[0].prompt).toContain("This message has no text");
+    expect(crew.prompts).toContainEqual(expect.stringContaining("This message has no text"));
   });
 });
