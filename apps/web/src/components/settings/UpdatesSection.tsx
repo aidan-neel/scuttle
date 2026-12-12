@@ -15,6 +15,7 @@ import {
   useUpdateSnapshot,
 } from "@/lib/appUpdate.ts";
 import { getDesktopBridge } from "@/lib/desktopBridge.ts";
+import { refreshFleetUpdates } from "@/lib/fleetUpdateStore.ts";
 import { cn } from "@/lib/utils";
 import { WEB_APP_BUILD_ID, WEB_APP_VERSION } from "@/lib/webBuild.ts";
 import { useWorkspaceActions } from "@/lib/workspace.tsx";
@@ -50,15 +51,19 @@ export function UpdatesSection() {
   const [error, setError] = useState<string | null>(null);
 
   const loadOverview = async (refresh = false, silent = false) => {
-    if (!silent) setLoading(true);
+    setLoading(true);
     setError(null);
     try {
       const next = refresh
         ? await updateApi.checkAll({ clientBuildId: WEB_APP_BUILD_ID })
         : await updateApi.getOverview({ clientBuildId: WEB_APP_BUILD_ID });
       setUpdateOverview(next);
+      if (refresh) {
+        setProviderMessages({});
+        refreshFleetUpdates();
+      }
     } catch (err) {
-      if (getUpdateSnapshot().overview === null || !silent) {
+      if (getUpdateSnapshot().overview === null || refresh || !silent) {
         setError(describeApiError(err, "Failed to check for updates."));
       }
     } finally {
@@ -90,6 +95,27 @@ export function UpdatesSection() {
       void runScuttleAction(checkDesktopUpdate, "Failed to check for updates.");
     }
   }, []);
+
+  useEffect(() => {
+    const active = overview?.providers.filter((entry) => entry.status === "updating") ?? [];
+    if (!active.length || loading) return;
+    let cancelled = false;
+    let timer: ReturnType<typeof setTimeout>;
+    const poll = async () => {
+      await Promise.allSettled(
+        active.map(async (entry) => {
+          const next = await updateApi.checkProvider(entry.providerId);
+          if (!cancelled && next.status !== "updating") replaceProvider(entry.providerId, next);
+        }),
+      );
+      if (!cancelled) timer = setTimeout(poll, 3000);
+    };
+    timer = setTimeout(poll, 3000);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [overview, loading]);
 
   const checkAll = async () => {
     setCheckingAll(true);
@@ -147,6 +173,7 @@ export function UpdatesSection() {
 
   const runProviderAction = async (
     providerId: string,
+    operation: "check" | "update",
     setPendingIds: Dispatch<SetStateAction<ReadonlySet<string>>>,
     action: () => Promise<void>,
     fallback: string,
@@ -156,7 +183,11 @@ export function UpdatesSection() {
     try {
       await action();
     } catch (err) {
-      setProviderMessage(providerId, { tone: "error", text: describeApiError(err, fallback) });
+      setProviderMessage(providerId, {
+        tone: "error",
+        operation,
+        text: describeApiError(err, fallback),
+      });
     } finally {
       setPendingIds((prev) => {
         const next = new Set(prev);
@@ -169,20 +200,29 @@ export function UpdatesSection() {
   const checkSingleProvider = (providerId: string) =>
     runProviderAction(
       providerId,
+      "check",
       setCheckingProviderIds,
-      async () => replaceProvider(providerId, await updateApi.checkProvider(providerId)),
+      async () => {
+        replaceProvider(providerId, await updateApi.checkProvider(providerId));
+        refreshFleetUpdates();
+      },
       "Update check failed.",
     );
 
   const updateSingleProvider = (providerId: string) =>
     runProviderAction(
       providerId,
+      "update",
       setUpdatingProviderIds,
       async () => {
         const result = await updateApi.applyProviderUpdate(providerId);
+        if (!result.ok) throw new Error(result.message);
         setProviderMessage(providerId, { tone: "ok", text: result.message });
         if (result.providerStatus) replaceProvider(providerId, result.providerStatus);
-        await refreshWorkspace();
+        refreshFleetUpdates();
+        await refreshWorkspace().catch((err) =>
+          setError(describeApiError(err, "Could not refresh the workspace.")),
+        );
       },
       "Provider update failed.",
     );
@@ -196,7 +236,8 @@ export function UpdatesSection() {
     : (overview?.web.currentVersion ?? WEB_APP_VERSION);
   const channel = desktopState?.channel;
   const description = notice ?? (isDesktop ? desktopState?.message : overview?.web.message);
-  const busy = scuttleBusy || checkingAll;
+  const providerBusy = checkingProviderIds.size > 0 || updatingProviderIds.size > 0;
+  const busy = scuttleBusy || checkingAll || loading || providerBusy;
   const trackLocked = view.kind === "downloading" || view.kind === "restarting" || switchingTrack;
 
   return (
@@ -205,11 +246,14 @@ export function UpdatesSection() {
         <Button
           variant="secondary"
           size="sm"
-          disabled={checkingAll || loading}
+          disabled={busy || trackLocked}
           onClick={() => void checkAll()}
         >
-          <Icon icon={RefreshIcon} className={cn((checkingAll || loading) && "animate-spin")} />
-          Check all
+          <Icon
+            icon={RefreshIcon}
+            className={cn((checkingAll || loading) && "motion-safe:animate-spin")}
+          />
+          {checkingAll || loading ? "Checking…" : "Check all"}
         </Button>
       </div>
 
@@ -268,7 +312,7 @@ export function UpdatesSection() {
 
       <ProviderUpdatesGroup
         providers={overview?.providers ?? null}
-        loading={loading}
+        loading={loading || checkingAll}
         checkingIds={checkingProviderIds}
         updatingIds={updatingProviderIds}
         messages={providerMessages}

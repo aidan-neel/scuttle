@@ -5,8 +5,16 @@ import { DEFAULT_CLOUD_URL } from "@scuttle/contracts";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import serverPackage from "../package.json";
 import { normalizeCloudUrl } from "./cloud/cloudUrl.ts";
 import { readServerLimits, type ServerLimits } from "./serverLimits.ts";
+
+declare const __SCUTTLE_DESKTOP_BUILD__: {
+  readonly version: string;
+  readonly env: "dev" | "stable";
+};
+export const desktopBuild =
+  typeof __SCUTTLE_DESKTOP_BUILD__ === "undefined" ? undefined : __SCUTTLE_DESKTOP_BUILD__;
 
 export type CloudUrlEnvVar = "SCUTTLE_CONNECT_URL" | "SCUTTLE_CLOUD_URL";
 
@@ -103,7 +111,7 @@ const readCloudConfig = (overrides?: Partial<CloudConfig>): CloudConfig => {
       overrides !== undefined && "telemetryBlockedBy" in overrides
         ? (overrides.telemetryBlockedBy ?? null)
         : telemetryBlockedBy,
-    isDesktop: overrides?.isDesktop ?? false,
+    isDesktop: overrides?.isDesktop ?? desktopBuild !== undefined,
   };
 };
 
@@ -162,7 +170,7 @@ export const defaultServerConfig = (overrides?: ServerConfigOverrides): ServerCo
     skillsRoot,
     personalSkillsDir,
     seedCwdProject: overrides?.seedCwdProject ?? process.env.SCUTTLE_SEED_CWD_PROJECT !== "0",
-    version: overrides?.version ?? "0.1.0",
+    version: overrides?.version ?? desktopBuild?.version ?? serverPackage.version,
     limits: overrides?.limits ?? readServerLimits(process.env),
     apiBaseUrlRef: overrides?.apiBaseUrlRef ?? {
       url: `http://${host}:${resolvedPort > 0 ? resolvedPort : 4310}`,

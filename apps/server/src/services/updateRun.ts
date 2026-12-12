@@ -102,13 +102,14 @@ export const makeUpdateRunner = (deps: UpdateRunDeps) => {
     Effect.gen(function* () {
       const plan = planTargets(yield* deps.getOverview({ refresh: true }));
       outcomes.clear();
-      for (const target of plan.targets) record(target.item, { state: "updating" });
-      if (plan.scuttle !== undefined && plan.scuttle.state !== "manual") {
-        record(plan.scuttle, { state: "updating" });
+      for (const target of plan.targets) {
+        record(target.item, { state: "updating" });
+        yield* applyTarget(target);
       }
-
-      for (const target of plan.targets) yield* applyTarget(target);
-      if (plan.scuttle !== undefined) yield* applyScuttle(plan.scuttle);
+      if (plan.scuttle !== undefined) {
+        if (plan.scuttle.state !== "manual") record(plan.scuttle, { state: "updating" });
+        yield* applyScuttle(plan.scuttle);
+      }
     }).pipe(
       Effect.ensuring(
         Effect.gen(function* () {

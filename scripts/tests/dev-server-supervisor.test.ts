@@ -61,7 +61,11 @@ describe("superviseDevServer", () => {
     const dir = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "scuttle-dev-supervisor-"));
     const starts = NodePath.join(dir, "starts");
     const server = superviseDevServer({
-      command: ["sh", "-c", `echo start >> "${starts}"; exit 1`],
+      command: [
+        process.execPath,
+        "-e",
+        'require("node:fs").appendFileSync("starts", "start\\n"); process.exit(1)',
+      ],
       cwd: dir,
       healthUrl: "http://127.0.0.1:9/api/health",
     });
@@ -83,3 +87,38 @@ describe("superviseDevServer", () => {
     }
   }, 20_000);
 });
+
+it("restarts once for a burst of source edits and releases the watcher on stop", async () => {
+  const dir = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "scuttle-dev-watch-"));
+  const source = NodePath.join(dir, "src");
+  NodeFS.mkdirSync(source);
+  const starts = NodePath.join(dir, "starts");
+  const count = () => NodeFS.readFileSync(starts, { flag: "a+" }).length;
+  const server = superviseDevServer({
+    command: [
+      process.execPath,
+      "-e",
+      'require("node:fs").appendFileSync("starts", "x"); setInterval(() => {}, 1000)',
+    ],
+    cwd: dir,
+    watchDirs: [source],
+    healthUrl: "http://127.0.0.1:9/api/health",
+  });
+  try {
+    const deadline = Date.now() + 7000;
+    while (count() < 1 && Date.now() < deadline) await Bun.sleep(50);
+    expect(count()).toBe(1);
+    for (const value of ["one", "two", "three"])
+      NodeFS.writeFileSync(NodePath.join(source, "file.ts"), value);
+    while (count() < 2 && Date.now() < deadline) await Bun.sleep(50);
+    await Bun.sleep(350);
+    expect(count()).toBe(2);
+    server.stop();
+    NodeFS.writeFileSync(NodePath.join(source, "file.ts"), "done");
+    await Bun.sleep(350);
+    expect(count()).toBe(2);
+  } finally {
+    server.stop();
+    NodeFS.rmSync(dir, { recursive: true, force: true });
+  }
+}, 10000);

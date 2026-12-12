@@ -87,7 +87,7 @@ describe("UpdateService & ACP icon proxy", () => {
     const realBuildId = computeWebBuildId(webDist);
 
     const cfgLayer = ServerConfig.layer({
-      dbPath: NodePath.join(dir, "state.sqlite"),
+      dbPath: ":memory:",
       dataDir: dir,
       webDistDir: webDist,
       version: "0.1.0",
@@ -133,7 +133,11 @@ describe("UpdateService & ACP icon proxy", () => {
   it("caches and serves ACP registry icons and upgrades ACP agents individually", async () => {
     const dir = makeTempDir();
     const binSource = NodePath.join(dir, "fake-agent.sh");
-    NodeFS.writeFileSync(binSource, "#!/bin/sh\necho ok\n", { mode: 0o755 });
+    NodeFS.writeFileSync(
+      binSource,
+      process.platform === "win32" ? "@echo ok\r\n" : "#!/bin/sh\necho ok\n",
+      { mode: 0o755 },
+    );
     const binBytes = NodeFS.readFileSync(binSource);
     const svgBody =
       '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6" fill="currentColor"/></svg>';
@@ -156,9 +160,9 @@ describe("UpdateService & ACP icon proxy", () => {
                 icon: "https://cdn.agentclientprotocol.com/registry/v1/latest/amp-acp.svg",
                 distribution: {
                   binary: {
-                    "linux-x86_64": {
+                    [process.platform === "win32" ? "windows-x86_64" : "linux-x86_64"]: {
                       archive: `https://example.com/amp-${version}`,
-                      cmd: "amp-acp",
+                      cmd: process.platform === "win32" ? "amp-acp.cmd" : "amp-acp",
                     },
                   },
                 },
@@ -182,7 +186,7 @@ describe("UpdateService & ACP icon proxy", () => {
     }) as unknown as typeof fetch;
 
     const cfgLayer = ServerConfig.layer({
-      dbPath: NodePath.join(dir, "state.sqlite"),
+      dbPath: ":memory:",
       dataDir: dir,
       version: "0.1.0",
     });
@@ -190,7 +194,7 @@ describe("UpdateService & ACP icon proxy", () => {
     const eventBusLayer = EventBus.layer;
     const providerLayer = ProviderService.makeLayer({
       fetchFn: mockFetch,
-      registryPlatform: "linux",
+      registryPlatform: process.platform === "win32" ? "win32" : "linux",
       registryArch: "x64",
     }).pipe(Layer.provide(cfgLayer), Layer.provide(sqliteLayer), Layer.provide(eventBusLayer));
     const updateLayer = UpdateService.makeLayer({
@@ -251,6 +255,9 @@ describe("UpdateService & ACP icon proxy", () => {
         expect(body.ok).toBe(true);
         expect(body.previousVersion).toBe("1.0.0");
         expect(body.newVersion).toBe("1.2.0");
+        expect(body).toMatchObject({
+          providerStatus: { status: "up-to-date", currentVersion: "1.2.0" },
+        });
 
         const after = yield* updates.checkProvider(installed.id, { refresh: true });
         expect(after.status).toBe("up-to-date");
@@ -269,9 +276,13 @@ describe("UpdateService & ACP icon proxy", () => {
 
   it("updates a built-in provider individually using its detected command", async () => {
     const dir = makeTempDir();
-    const fakeClaude = NodePath.join(dir, "claude");
+    const fakeClaude = NodePath.join(dir, process.platform === "win32" ? "claude.cmd" : "claude");
     let currentCliVersion = "2.1.100";
     const writeFakeCli = () => {
+      if (process.platform === "win32") {
+        NodeFS.writeFileSync(fakeClaude, `@echo claude ${currentCliVersion}\r\n`);
+        return;
+      }
       NodeFS.writeFileSync(fakeClaude, `#!/bin/sh\necho "claude ${currentCliVersion}"\n`, {
         mode: 0o755,
       });
@@ -280,7 +291,7 @@ describe("UpdateService & ACP icon proxy", () => {
 
     const ranCommands: Array<readonly string[]> = [];
     const cfgLayer = ServerConfig.layer({
-      dbPath: NodePath.join(dir, "state.sqlite"),
+      dbPath: ":memory:",
       dataDir: dir,
       version: "0.1.0",
     });
@@ -325,6 +336,8 @@ describe("UpdateService & ACP icon proxy", () => {
 
         const applied = yield* updates.updateProvider(claudeId);
         expect(applied.ok).toBe(true);
+        expect(applied.providerStatus?.status).toBe("up-to-date");
+        expect(applied.providerStatus?.currentVersion).toBe("2.1.332");
         expect(applied.previousVersion).toBe("2.1.100");
         expect(applied.newVersion).toBe("2.1.332");
         expect(ranCommands).toEqual([[fakeClaude, "update"]]);

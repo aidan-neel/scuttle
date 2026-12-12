@@ -5,7 +5,7 @@ import { act, useLayoutEffect, useState } from "react";
 import type { Root } from "react-dom/client";
 type ClientModule = typeof import("react-dom/client");
 type GateModule = typeof import("../../../src/components/settings/ModelStackGate.tsx");
-type SizesModule = typeof import("../../../src/components/settings/ModelSizesGroup.tsx");
+type SizesModule = typeof import("../../../src/components/settings/TaskRoles.tsx");
 
 let client: ClientModule;
 let gate: GateModule;
@@ -26,7 +26,7 @@ beforeAll(async () => {
   Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
   client = await import("react-dom/client");
   gate = await import("../../../src/components/settings/ModelStackGate.tsx");
-  sizes = await import("../../../src/components/settings/ModelSizesGroup.tsx");
+  sizes = await import("../../../src/components/settings/TaskRoles.tsx");
 });
 
 afterEach(async () => {
@@ -44,7 +44,7 @@ afterAll(async () => {
 const render = async () => {
   const toggles: boolean[] = [];
   const { ModelStackGate } = gate;
-  const { ModelSizesGroup } = sizes;
+  const { TaskRoles } = sizes;
   function Harness() {
     const [enabled, setEnabled] = useState(EMPTY_SCOPED_MODEL_TIERS.enabled);
     return (
@@ -56,14 +56,13 @@ const render = async () => {
         }}
         error={null}
       >
-        <ModelSizesGroup
+        <TaskRoles
           providers={[]}
           layer={{}}
           resolved={resolveEffectiveModelTiers({ ...EMPTY_SCOPED_MODEL_TIERS, enabled })}
           scopeKind="global"
           projectName={undefined}
-          onSizeChange={() => undefined}
-          onSetAll={() => undefined}
+          onChange={() => undefined}
         />
       </ModelStackGate>
     );
@@ -83,7 +82,7 @@ describe("ModelStackGate", () => {
     const { container } = await render();
     expect(toggle(container)?.getAttribute("aria-checked")).toBe("false");
     expect(container.textContent).toContain("When off, bots use their selected model");
-    expect(container.textContent).not.toContain("Set all sizes");
+    expect(container.textContent).not.toContain("Investigation");
   });
 
   test("shows the size pickers once the user opts in", async () => {
@@ -91,6 +90,6 @@ describe("ModelStackGate", () => {
     await act(async () => toggle(container)?.click());
     expect(toggles).toEqual([true]);
     expect(toggle(container)?.getAttribute("aria-checked")).toBe("true");
-    expect(container.textContent).toContain("Set all sizes");
+    expect(container.textContent).toContain("Investigation");
   });
 });

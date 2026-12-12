@@ -4,6 +4,7 @@ import {
   CdpBrowserEngine,
   type CdpPageHandle,
 } from "../../apps/server/src/services/browser/CdpBrowserEngine.ts";
+import { cdpProfiles, cleanupProfiles } from "./cdpProfiles.ts";
 import { findChromiumExecutable } from "../../apps/server/src/services/browser/findChromium.ts";
 import { type Diagnostics, recordDiagnostics } from "./cdpDiagnostics.ts";
 import { asArray, asBoolean, asNumber, asRecord, asRect, type Rect } from "./json.ts";
@@ -440,29 +441,6 @@ export class Page {
   }
 }
 
-const CDP_PROFILE_PREFIX = "scuttle-cdp-";
-
-const cdpProfiles = (): ReadonlySet<string> => {
-  try {
-    return new Set(NodeFS.readdirSync("/tmp").filter((n) => n.startsWith(CDP_PROFILE_PREFIX)));
-  } catch {
-    return new Set();
-  }
-};
-
-const ownerAlive = (profile: string): boolean => {
-  try {
-    const pid = Number(
-      /-(\d+)$/.exec(NodeFS.readlinkSync(NodePath.join(profile, "SingletonLock")))?.[1],
-    );
-    if (!Number.isInteger(pid)) return false;
-    process.kill(pid, 0);
-    return true;
-  } catch {
-    return false;
-  }
-};
-
 export class Driver {
   private constructor(
     private readonly engine: CdpBrowserEngine,
@@ -490,10 +468,6 @@ export class Driver {
   async close() {
     await this.engine.dispose();
     await Bun.sleep(1_000);
-    for (const name of cdpProfiles()) {
-      const profile = NodePath.join("/tmp", name);
-      if (this.profilesBefore.has(name) || ownerAlive(profile)) continue;
-      NodeFS.rmSync(profile, { recursive: true, force: true });
-    }
+    await cleanupProfiles(this.profilesBefore);
   }
 }

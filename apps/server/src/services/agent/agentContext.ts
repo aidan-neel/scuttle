@@ -5,6 +5,8 @@ import {
   type AgentDelegation,
   type AgentMemory,
   type AgentModelStack,
+  MODEL_TIER_SIZES,
+  SPECIALIST_ROLES,
   formatResolvedModelTiers,
   isActiveDelegationStatus,
   type ProviderKind,
@@ -57,13 +59,8 @@ import { assembleTurnNotes } from "./turnNotes.ts";
 import { SEND_IMAGE_HINT } from "./workerBrief.ts";
 
 const ROLES: ReadonlyArray<keyof AgentModelStack> = [
-  "nano",
-  "small",
-  "medium",
-  "large",
-  "xlarge",
-  "max",
-  "design",
+  ...SPECIALIST_ROLES,
+  ...MODEL_TIER_SIZES,
   "agent",
   "workhorse",
   "review",
@@ -143,7 +140,7 @@ const buildStableContext = (input: {
             ? [`- List vendored /scuttle:* skills: curl -sS "${apiBaseUrl}/api/skills"`]
             : []),
           `- Read or update scoped model tiers (global/project/agent): GET/PUT "${apiBaseUrl}/api/model-tiers"`,
-          `- Delegate worker (role: nano|small|medium|large|xlarge|max|design|workhorse|review|fast; panel and council need the scuttle_delegate_task MCP tool): curl -sS -X POST "${agentBase}/delegations" -H "Content-Type: application/json" -d '{"role":"medium","kind":"pr","title":"...","brief":"...","runtime":"worktree"}' (returns a short "key" like ${keyPrefix}-42, shared with issue keys, and a ready "link"; put the "link" in your reply verbatim)`,
+          `- Delegate worker (workflow role: coding|worker|exploration|verification|debugging|design|kernel|ml|hard|escalation|review or a configured custom key; panel and council need the scuttle_delegate_task MCP tool): curl -sS -X POST "${agentBase}/delegations" -H "Content-Type: application/json" -d '{"role":"medium","kind":"pr","title":"...","brief":"...","runtime":"worktree"}' (returns a short "key" like ${keyPrefix}-42, shared with issue keys, and a ready "link"; put the "link" in your reply verbatim)`,
           `- Delegation status or follow-up (prefer the scuttle_task_status / scuttle_task_answer / scuttle_task_message MCP tools): GET "${apiBaseUrl}/api/delegations/<delegationId>" returns id, key, status, title, childThreadId, modelSelection, resultSummary; POST "${apiBaseUrl}/api/delegations/<delegationId>/messages" with '{"message":"..."}' reopens a settled or canceled worker (only when it holds uncommitted state or a live process). Don't poll: Scuttle starts a turn here as workers settle`,
           `- REST fallback for issues and memories (always send "actor":"agent" / "source":"agent"): GET/POST ${agentBase}/issues, PATCH/DELETE ${agentBase}/issues/<issueId>, POST ${agentBase}/issues/<issueId>/comments, GET ${agentBase}/issues/<issueId>/activities (comments and state history; <issueId> is the id, not the key), GET ${agentBase}/memories?q=<query>, scratchpad GET/PUT ${agentBase}/scratchpad with '{"content":"...","mode":"replace"}'`,
           `- Trigger check-in: POST "${agentBase}/checkins"`,

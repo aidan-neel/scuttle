@@ -100,7 +100,7 @@ const list = (value: unknown) => (Array.isArray(value) ? value.map(Number) : [])
 
 const REPLY_AT_REST = `(() => {
   const articles = document.querySelectorAll("article[data-turn-id]");
-  const box = articles[articles.length - 1]?.querySelector(".response-prose")?.parentElement;
+  const box = articles[articles.length - 1]?.querySelector(".response-prose")?.closest("[data-assistant-messages] > div");
   return box ? box.style.height + "|" + box.style.overflowY : "missing";
 })()`;
 

@@ -1,6 +1,7 @@
 import {
   formatModelSelection,
   MODEL_TIER_SIZES,
+  SPECIALIST_ROLES,
   type ModelSelection,
   ModelTierConfig,
 } from "@scuttle/contracts";
@@ -43,10 +44,26 @@ export const diffModelTierConfig = (
   if (before.budget !== after.budget)
     lines.push(`budget: ${before.budget ?? NOT_SET} -> ${after.budget ?? NOT_SET}`);
 
-  for (const size of MODEL_TIER_SIZES) {
+  for (const size of [...MODEL_TIER_SIZES, ...SPECIALIST_ROLES]) {
     const from = formatSize(before[size]);
     const to = formatSize(after[size]);
     if (from !== to) lines.push(`${size}: ${from} -> ${to}`);
+  }
+
+  const custom = (config: ModelTierConfig) =>
+    new Map(
+      config.customRoles?.map((role) => [
+        role.key,
+        role.name + " / " + formatModelSelection(role.selection) + " (" + role.description + ")",
+      ]),
+    );
+  const oldRoles = custom(before);
+  const newRoles = custom(after);
+  for (const key of new Set([...oldRoles.keys(), ...newRoles.keys()])) {
+    if (oldRoles.get(key) !== newRoles.get(key))
+      lines.push(
+        key + ": " + (oldRoles.get(key) ?? NOT_SET) + " -> " + (newRoles.get(key) ?? NOT_SET),
+      );
   }
 
   for (const role of ["panel", "council"] as const) {

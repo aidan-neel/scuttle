@@ -1,4 +1,5 @@
 import type {
+  DesktopUpdateState,
   EnvironmentUpdateItem,
   EnvironmentUpdateItemState,
   FleetUpdateOverview,
@@ -6,6 +7,21 @@ import type {
 } from "@scuttle/contracts";
 
 export const THIS_MACHINE = "This machine";
+
+export const reconcileDesktopUpdates = (
+  overview: FleetUpdateOverview,
+  desktop: DesktopUpdateState | null,
+): FleetUpdateOverview => {
+  if (desktop?.status !== "unsupported" && desktop?.status !== "up-to-date") return overview;
+  return {
+    ...overview,
+    installApp: false,
+    local: {
+      ...overview.local,
+      items: overview.local.items.filter((item) => item.kind !== "scuttle"),
+    },
+  };
+};
 
 export interface FleetFailure {
   readonly machine: string;
@@ -36,6 +52,7 @@ export interface FleetSummary {
   readonly count: number;
   readonly running: boolean;
   readonly badge: FleetBadge;
+  readonly settled: number;
   readonly done: ReadonlyArray<string>;
   readonly canUpdate: boolean;
 }
@@ -87,7 +104,7 @@ const mergeRow = (
     item: worse ? item : row.item,
     state: worse ? item.state : row.state,
     machines: row.machines.includes(machine) ? row.machines : [...row.machines, machine],
-    latestVersion: row.latestVersion ?? item.latestVersion,
+    latestVersion: worse ? item.latestVersion : row.latestVersion,
     failure: row.failure ?? failureOf(item, machine),
   };
 };
@@ -144,9 +161,9 @@ const badgeFor = (
   rows: ReadonlyArray<FleetUpdateRow>,
   count: number,
   running: boolean,
+  settled: number,
 ): FleetBadge => {
   if (running) {
-    const settled = rows.filter((row) => SETTLED.has(row.state)).length;
     const progress = rows.length === 0 ? 0 : settled / rows.length;
 
     return { kind: "running", progress, activity: activityLabel(rows) };
@@ -162,13 +179,15 @@ export const summarizeFleet = (overview: FleetUpdateOverview): FleetSummary => {
   const rows = groupFleetRows(overview);
   const count = rows.filter((row) => row.state !== "updated").length;
   const running = isFleetRunning(overview);
+  const settled = rows.filter((row) => SETTLED.has(row.state)).length;
 
   return {
     rows,
     notes: fleetNotes(overview),
     count,
     running,
-    badge: badgeFor(overview, rows, count, running),
+    badge: badgeFor(overview, rows, count, running, settled),
+    settled,
     done: rows.filter((row) => row.state === "updated").map((row) => row.item.name),
     canUpdate: !running && rows.some((row) => row.state === "available" || row.state === "failed"),
   };

@@ -1,19 +1,22 @@
 import {
   type ModelTierConfig,
   type ModelTierScope,
+  modelTierScopeKey,
   resolveEffectiveModelTiers,
   slotValue,
 } from "@scuttle/contracts";
 import { useState } from "react";
 import { botAvatarFor } from "@scuttle/shared/botAvatar";
+import { ConfirmDialog } from "@/components/ui/ConfirmDialog.tsx";
 import { Button } from "@/components/ui/Button.tsx";
 import { BotIdenticon } from "@/components/ui/BotIdenticon.tsx";
 import { Identicon } from "@/components/ui/Identicon.tsx";
 import { Picker } from "@/components/ui/Picker.tsx";
 import { cn } from "@/lib/utils";
 import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
+import { CustomRolesGroup } from "./CustomRolesGroup.tsx";
 import { ModelStackGate } from "./ModelStackGate.tsx";
-import { ModelSizesGroup, withAllModelSizes } from "./ModelSizesGroup.tsx";
+import { TaskRoles } from "./TaskRoles.tsx";
 import { SettingsGroup } from "./primitives.tsx";
 import { SeatGroupRow } from "./SeatGroupRow.tsx";
 
@@ -32,8 +35,8 @@ const SCOPE_OPTIONS: ReadonlyArray<{ readonly kind: StackScopeKind; readonly lab
 ];
 
 const REVIEW_GROUPS = [
-  { key: "panel", title: "Panel", description: "2+ providers" },
-  { key: "council", title: "Council", description: "3 providers · /scuttle:council" },
+  { key: "panel", title: "Review", description: "2 to 6 distinct models" },
+  { key: "council", title: "Council", description: "3 or 4 vendors at high effort or above" },
 ] as const;
 
 export function ModelStackSection({
@@ -48,6 +51,7 @@ export function ModelStackSection({
   const defaultModelSelection = useWorkspaceSelector((s) => s.defaultModelSelection);
   const { updateModelTiers, setModelStackEnabled } = useWorkspaceActions();
 
+  const [resetScope, setResetScope] = useState<string | null>(null);
   const [scopeKind, setScopeKind] = useState<StackScopeKind>(initialScope);
   const [selectedProjectId, setSelectedProjectId] = useState<string>(
     initialProjectId ?? projects[0]?.id ?? "",
@@ -128,7 +132,7 @@ export function ModelStackSection({
         <div
           role="group"
           aria-label="Configuration scope"
-          className="relative flex items-center gap-1"
+          className="relative flex items-center rounded-control bg-fg/5 p-0.5"
         >
           {SCOPE_OPTIONS.map(({ kind, label }) => {
             const active = scopeKind === kind;
@@ -140,9 +144,9 @@ export function ModelStackSection({
                 aria-pressed={active}
                 onClick={() => setScopeKind(kind)}
                 className={cn(
-                  "relative inline-flex h-8 cursor-pointer items-center rounded-control px-3 text-label outline-none transition-colors duration-(--dur-hover) ease-hover active:scale-[0.98] focus-visible:shadow-focus",
+                  "relative inline-flex h-7 cursor-pointer items-center rounded-control px-3 text-label outline-none transition-colors duration-(--dur-hover) ease-hover active:scale-[0.98] focus-visible:shadow-focus",
                   active
-                    ? "bg-panel text-fg not-focus-visible:shadow-raised"
+                    ? "bg-primary text-on-primary shadow-raised"
                     : "text-fg-muted hover:bg-(--wash) hover:text-fg-secondary",
                 )}
               >
@@ -184,7 +188,7 @@ export function ModelStackSection({
           <Button
             variant="ghost"
             size="sm"
-            onClick={() => persist({})}
+            onClick={() => setResetScope(modelTierScopeKey(activeScope))}
             className="text-meta text-fg-muted"
           >
             {scopeKind === "global" ? "Clear all" : "Reset overrides"}
@@ -192,6 +196,22 @@ export function ModelStackSection({
         )}
       </div>
 
+      {activeScope && (
+        <ConfirmDialog
+          open={resetScope === modelTierScopeKey(activeScope)}
+          onOpenChange={(open) => {
+            if (!open) setResetScope(null);
+          }}
+          title={scopeKind === "global" ? "Clear global model stack?" : "Reset overrides?"}
+          description={
+            scopeKind === "global"
+              ? "This clears global model choices, custom roles and review seats. Project and bot overrides stay in place."
+              : "This removes local model choices, custom roles and review seats. Inherited settings will apply again."
+          }
+          confirmLabel={scopeKind === "global" ? "Clear all" : "Reset overrides"}
+          onConfirm={() => updateModelTiers(activeScope, {}).then(() => undefined)}
+        />
+      )}
       {activeScope === null ? (
         <div className="rounded-card bg-panel px-4 py-5 text-label text-fg-muted shadow-raised">
           {scopeKind === "project"
@@ -200,25 +220,34 @@ export function ModelStackSection({
         </div>
       ) : (
         <>
-          <ModelSizesGroup
+          <CustomRolesGroup
+            key={modelTierScopeKey(activeScope)}
+            roles={resolved.customRoles}
+            local={currentLayer.customRoles ?? []}
+            scope={scopeKind}
             providers={providers}
-            layer={currentLayer}
-            resolved={resolved}
-            scopeKind={scopeKind}
-            projectName={effectiveProjectName}
-            onSizeChange={patchLayer}
-            onSetAll={(next) => persist(withAllModelSizes(currentLayer, next))}
-          />
+            onChange={(roles) => patchLayer("customRoles", roles.length ? roles : undefined)}
+          >
+            <TaskRoles
+              providers={providers}
+              layer={currentLayer}
+              resolved={resolved}
+              scopeKind={scopeKind}
+              projectName={effectiveProjectName}
+              onChange={patchLayer}
+            />
+          </CustomRolesGroup>
 
           <SettingsGroup
             key={`${scopeKind}-${activeProject?.id ?? ""}-${activeAgent?.id ?? ""}`}
-            title="Review panels"
+            title="Review groups"
           >
             {REVIEW_GROUPS.map((group) => {
               const slot = resolved[group.key];
               return (
                 <SeatGroupRow
                   key={group.key}
+                  group={group.key}
                   title={group.title}
                   description={group.description}
                   seats={slotValue(slot) ?? []}

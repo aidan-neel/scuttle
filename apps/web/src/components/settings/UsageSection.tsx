@@ -20,7 +20,6 @@ import { SAMPLE_USAGE_REPORT } from "./usage/sampleUsage.ts";
 import { UsageBreakdownCard, UsageProvidersCard } from "./usage/UsageBreakdown.tsx";
 import { TokenTypeBreakdown } from "./usage/TokenTypeBreakdown.tsx";
 import { UsageChart } from "./usage/UsageChart.tsx";
-import { UsageLimitBars } from "./usage/UsageLimitBars.tsx";
 import {
   formatSessions,
   formatTokens,
@@ -136,8 +135,6 @@ export function UsageSection() {
 
   return (
     <div className="space-y-6">
-      <UsageLimitBars />
-
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div
           role="group"

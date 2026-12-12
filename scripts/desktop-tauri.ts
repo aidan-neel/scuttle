@@ -128,7 +128,12 @@ export const tauriBuildArgs = (platform: DesktopPlatform): readonly string[] => 
   BUNDLE_TARGETS[platform].join(","),
 ];
 
-const stagePayload = async (tauriDir: string, bunExecutable: string, triple: string) => {
+const stagePayload = async (
+  tauriDir: string,
+  bunExecutable: string,
+  triple: string,
+  meta: DesktopChannelMeta,
+) => {
   if (!NodeFS.existsSync(VENDORED_SKILLS_DIR)) {
     throw new Error(`Missing ${VENDORED_SKILLS_DIR}. Run \`sh scripts/sync-astack.sh\` first.`);
   }
@@ -140,7 +145,7 @@ const stagePayload = async (tauriDir: string, bunExecutable: string, triple: str
   }
 
   await buildWebInto(NodePath.join(resourcesDir, "web"));
-  await bundleServerEntrypoint(NodePath.join(resourcesDir, "server"));
+  await bundleServerEntrypoint(NodePath.join(resourcesDir, "server"), meta);
   NodeFS.cpSync(VENDORED_SKILLS_DIR, NodePath.join(resourcesDir, "astack/skills"), {
     recursive: true,
   });
@@ -197,7 +202,7 @@ const buildNative = async (meta: DesktopChannelMeta, updater: boolean): Promise<
   const rustc = await capture(["rustc", "-vV"], tauriDir);
   if (rustc.exitCode !== 0) throw new Error(`rustc -vV failed: ${rustc.stderr}`);
 
-  await stagePayload(tauriDir, process.execPath, parseRustHostTriple(rustc.stdout));
+  await stagePayload(tauriDir, process.execPath, parseRustHostTriple(rustc.stdout), meta);
   writeBundleConfig(tauriDir, meta, updater);
   const candidates = bundleRootCandidates(REPO_ROOT, tauriDir, process.env.CARGO_TARGET_DIR);
   await clearBundleRoots(candidates);
@@ -278,7 +283,7 @@ const buildFromWsl = async (meta: DesktopChannelMeta, updater: boolean): Promise
     );
   }
   const triple = parseRustHostTriple(rustc.stdout);
-  await stagePayload(tauriDir, win.bunExeExecPath, triple);
+  await stagePayload(tauriDir, win.bunExeExecPath, triple, meta);
   writeBundleConfig(tauriDir, meta, updater);
   const candidates = bundleRootCandidates(stageRoot, tauriDir);
   await clearBundleRoots(candidates);

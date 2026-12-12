@@ -38,7 +38,7 @@
     "test:scenarios": "bun scripts/e2e/run.ts --scenarios",
     "rust:check": "cargo fmt --all --check && cargo clippy --workspace --all-targets --locked -- -D warnings && cargo test --workspace --locked",
     "check:file-length": "bun run scripts/check-file-length.ts",
-    "check:test-layout": "sh scripts/check-test-layout.sh",
+    "check:test-layout": "bun scripts/check-test-layout.ts",
     "check:tauri-safety": "bun run scripts/check-tauri-safety.ts",
     "check:fast": "bun run scripts/check.ts --fast",
     "check:builds": "bun run scripts/check.ts --fast --with-builds",

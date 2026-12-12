@@ -1,5 +1,8 @@
 import { Check as CheckIcon } from "@mynaui/icons-react";
 import { useEffect, useState } from "react";
+import { DitherBackdrop } from "@/components/backdrop/DitherBackdrop";
+import { PATTERN_OPTIONS } from "@/components/backdrop/patterns";
+import { isSoftwareRenderer } from "@/lib/renderMode";
 import { ModelPicker } from "@/components/home/ModelPicker.tsx";
 import { Button } from "@/components/ui/Button.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
@@ -230,7 +233,7 @@ function ThemeCard({
 }
 
 export function AppearanceSection() {
-  const { theme, ditherBackground, backdropStyle } = usePreferences();
+  const { theme, ditherBackground, backdropStyle, ditherPattern } = usePreferences();
   const reducedMotion = usePrefersReducedMotion();
 
   useEffect(() => () => applyTheme(readPreferences().theme), []);
@@ -272,7 +275,7 @@ export function AppearanceSection() {
           title="Backdrop style"
           description={
             backdropStyle === "dither"
-              ? "Soft ripples in a fine ordered dither."
+              ? "Animated edges that fade toward the center."
               : "A different glyph-art scene on each visit."
           }
           value={backdropStyle}
@@ -280,6 +283,27 @@ export function AppearanceSection() {
           disabled={!ditherBackground}
           onValueChange={(value) => writePreference("backdropStyle", value)}
         />
+        {backdropStyle === "dither" && (
+          <>
+            <PickerRow
+              title="Dither pattern"
+              description={
+                ditherPattern === "random"
+                  ? "A different pattern on each visit to New thread."
+                  : undefined
+              }
+              value={ditherPattern}
+              options={PATTERN_OPTIONS}
+              disabled={!ditherBackground}
+              onValueChange={(value) => writePreference("ditherPattern", value)}
+            />
+            {ditherBackground && !isSoftwareRenderer() && (
+              <div className="relative h-32 overflow-hidden bg-canvas">
+                <DitherBackdrop preview />
+              </div>
+            )}
+          </>
+        )}
       </SettingsGroup>
       <SettingsGroup title="Motion" anchor={settingsGroupAnchor("appearance", "motion")}>
         <SettingsRow

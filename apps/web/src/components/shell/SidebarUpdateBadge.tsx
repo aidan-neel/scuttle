@@ -2,6 +2,7 @@ import { Popover } from "@base-ui/react/popover";
 import { Download as DownloadIcon, Refresh as RefreshIcon } from "@mynaui/icons-react";
 import { useState } from "react";
 import { Button, buttonClass } from "@/components/ui/Button.tsx";
+import { DotSpinner } from "@/components/ui/DotSpinner.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { Tooltip } from "@/components/ui/Tooltip.tsx";
 import { installDesktopUpdate, useUpdateSnapshot } from "@/lib/appUpdate.ts";
@@ -12,14 +13,13 @@ import { cn } from "@/lib/utils";
 import { FleetUpdatePanel, UPDATE_TINT } from "./FleetUpdatePanel.tsx";
 
 const POPUP_CLASS =
-  "flex max-h-[min(32rem,var(--available-height))] w-[min(18.75rem,calc(100vw-1.5rem))] origin-(--transform-origin) flex-col rounded-canvas bg-menu p-1.5 shadow-menu outline-none transition-[opacity,scale,translate] duration-130 ease-out-quint data-ending-style:scale-98 data-ending-style:opacity-0 data-ending-style:duration-75 data-starting-style:translate-y-1 data-starting-style:scale-97 data-starting-style:opacity-0";
+  "flex max-h-[min(32rem,var(--available-height))] w-[min(21rem,calc(100vw-1.5rem))] origin-(--transform-origin) flex-col rounded-canvas bg-menu p-1.5 shadow-menu outline-none transition-[opacity,scale,translate] duration-130 ease-out-quint data-ending-style:scale-98 data-ending-style:opacity-0 data-ending-style:duration-75 data-starting-style:translate-y-1 data-starting-style:scale-97 data-starting-style:opacity-0";
 
 const RING_RADIUS = 9.75;
 const RING_LENGTH = 2 * Math.PI * RING_RADIUS;
-const RING_MIN_FILL = 0.08;
 
 function ProgressRing({ progress }: { readonly progress: number }) {
-  const fill = Math.max(RING_MIN_FILL, Math.min(1, progress));
+  const fill = Math.max(0, Math.min(1, progress));
 
   return (
     <svg aria-hidden viewBox="0 0 22 22" className="size-[1.375rem] -rotate-90">
@@ -110,7 +110,11 @@ export function SidebarUpdateBadge() {
           )}
         >
           {badge.kind === "running" ? (
-            <ProgressRing progress={badge.progress} />
+            badge.progress === 0 ? (
+              <DotSpinner variant="working" label={badge.activity} className="size-5" />
+            ) : (
+              <ProgressRing progress={badge.progress} />
+            )
           ) : (
             <Icon icon={DownloadIcon} className="size-4" />
           )}

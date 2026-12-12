@@ -1,9 +1,9 @@
 import { Check as CheckIcon } from "@mynaui/icons-react";
 import type { Token, Tokens } from "marked";
-import { memo, type ReactNode, useEffect, useId, useLayoutEffect, useRef } from "react";
+import { memo, type ReactNode, useEffect, useId } from "react";
 import { openExternalLinkClick } from "@/components/git/gitApi.ts";
 import { Icon } from "@/components/ui/Icon.tsx";
-import { easeOut } from "@/lib/motion.ts";
+import { useBlockReveal } from "./useBlockReveal.ts";
 import { InlineCode } from "./CheckoutFileViewer.tsx";
 import { EntityLink, renderEntityText } from "./EntityHoverCards.tsx";
 import { classifyLinkTarget, hasCustomLabel } from "./entityLinks.ts";
@@ -26,8 +26,6 @@ import {
 import { useSmoothedStream } from "./useSmoothedStream.ts";
 
 const MAX_STREAM_CACHES = 128;
-const BLOCK_REVEAL: Keyframe[] = [{ opacity: 0 }, { opacity: 1 }];
-const BLOCK_REVEAL_TIMING = { duration: 160, easing: `cubic-bezier(${easeOut.join(",")})` };
 
 const streamCaches = new Map<string, MarkdownStreamCache>();
 
@@ -358,41 +356,39 @@ const getStreamCache = (cacheId: string): MarkdownStreamCache => {
   return cache;
 };
 
-function useBlockReveal() {
-  const bodyRef = useRef<HTMLDivElement>(null);
-  const seenRef = useRef<WeakSet<Element> | null>(null);
-
-  useLayoutEffect(() => {
-    const body = bodyRef.current;
-    if (body === null) return;
-
-    const firstCommit = seenRef.current === null;
-    const seen = seenRef.current ?? new WeakSet<Element>();
-    seenRef.current = seen;
-    for (const block of body.children) {
-      if (seen.has(block)) continue;
-
-      seen.add(block);
-      if (!firstCommit) block.animate(BLOCK_REVEAL, BLOCK_REVEAL_TIMING);
-    }
-  });
-
-  return bodyRef;
-}
+export const MessageMarkdown = memo(function MessageMarkdown({
+  content,
+  bubbles = false,
+}: {
+  readonly content: string;
+  readonly bubbles?: boolean;
+}) {
+  return (
+    <MarkdownBody
+      bubbles={bubbles}
+      text={content}
+      live={false}
+      softWrapped={false}
+      reveal="message"
+    />
+  );
+});
 
 function MarkdownBody({
   text,
   live,
   softWrapped,
   bubbles,
+  reveal = "block",
 }: {
   readonly text: string;
   readonly live: boolean;
   readonly softWrapped: boolean;
   readonly bubbles: boolean;
+  readonly reveal?: "message" | "block";
 }) {
   const cacheId = useId();
-  const bodyRef = useBlockReveal();
+  const bodyRef = useBlockReveal(reveal);
 
   useEffect(
     () => () => {
@@ -461,25 +457,6 @@ export const MarkdownView = memo(function MarkdownView({
         streaming={streaming}
         softWrapped={softWrapped}
       />
-    </MarkdownGalleryScope>
-  );
-});
-
-/** Markdown whose caller paces `text` in from `content` with `useSmoothedStream`, `live` until it lands. */
-export const PacedMarkdownView = memo(function PacedMarkdownView({
-  content,
-  text,
-  live,
-  bubbles = false,
-}: {
-  readonly bubbles?: boolean;
-  readonly content: string;
-  readonly text: string;
-  readonly live: boolean;
-}) {
-  return (
-    <MarkdownGalleryScope markdown={content}>
-      <MarkdownBody bubbles={bubbles} text={text} live={live} softWrapped={false} />
     </MarkdownGalleryScope>
   );
 });

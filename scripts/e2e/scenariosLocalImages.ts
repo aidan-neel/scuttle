@@ -16,10 +16,14 @@ const lastTurnImage = (ctx: ScenarioContext) =>
     return { found: true, path: url.pathname, pathParam: url.searchParams.get("path"), loaded: img.complete && img.naturalWidth > 0, width: img.naturalWidth };
   })()`);
 
-const waitForLoadedImage = (ctx: ScenarioContext) =>
+const waitForLoadedImage = (ctx: ScenarioContext, prefix: string) =>
   succeeds(
     ctx.page.waitFor(
-      `(() => { const img = ${LAST_TURN}?.querySelector("[data-image-card] img"); return Boolean(img && img.complete && img.naturalWidth > 0); })()`,
+      `(() => {
+        const img = ${LAST_TURN}?.querySelector("[data-image-card] img");
+        return Boolean(img && img.complete && img.naturalWidth > 0 &&
+          new URL(img.src).pathname.startsWith(${JSON.stringify(prefix)}));
+      })()`,
       10_000,
     ),
   );
@@ -44,7 +48,7 @@ const localImages: Scenario = {
     await h.apiOk("POST", `/api/threads/${threadId}/turns`, { prompt: `[stream:${reply}]` });
     await waitForRunning(h, threadId);
 
-    const loadedLive = await waitForLoadedImage(ctx);
+    const loadedLive = await waitForLoadedImage(ctx, `/api/threads/${threadId}/local-image`);
     const live = asRecord(await lastTurnImage(ctx), "live image");
     check(
       "While the reply streams, the local path loads through the thread's local-image route",
@@ -67,7 +71,7 @@ const localImages: Scenario = {
     await page.press("Escape");
 
     await waitForIdle(h, threadId, 60_000);
-    const loadedSettled = await waitForLoadedImage(ctx);
+    const loadedSettled = await waitForLoadedImage(ctx, "/api/attachments/");
     const settled = asRecord(await lastTurnImage(ctx), "settled image");
     check(
       "After the reply settles, the same image loads from its stored copy",

@@ -329,4 +329,65 @@ describe("UpdatesSection", () => {
       await view.unmount();
     }
   });
+
+  test("keeps provider progress visible, retries a failed install and shows the new version", async () => {
+    const provider = {
+      providerId: "codex",
+      providerKind: "codex",
+      providerName: "Codex",
+      currentVersion: "1.0.0",
+      latestVersion: "1.1.0",
+      status: "available",
+      canSelfUpdate: true,
+      updateMethod: "npm",
+      checkedAt: CHECKED_AT,
+    };
+    const pending = Promise.withResolvers<Response>();
+    let attempts = 0;
+    Reflect.set(globalThis, "fetch", async (input: string | Request) => {
+      const url = typeof input === "string" ? input : input.url;
+      if (url.endsWith("/apply")) {
+        attempts++;
+        if (attempts === 1) return pending.promise;
+        return Response.json({
+          ok: true,
+          target: "provider",
+          reloadRequired: false,
+          message: "Installed",
+          providerStatus: { ...provider, currentVersion: "1.1.0", status: "up-to-date" },
+        });
+      }
+      return Response.json({ ...OVERVIEW, providers: [provider] });
+    });
+    const view = await renderSection(false);
+    try {
+      expect(view.container.textContent).toContain("v1.0.0 → v1.1.0");
+      await act(async () => view.button("Update")?.click());
+      expect(view.container.textContent).toContain("Updating…");
+      expect(view.button("Check all")?.disabled).toBe(true);
+      await act(async () => {
+        pending.resolve(
+          Response.json({
+            ok: false,
+            target: "provider",
+            reloadRequired: false,
+            message: "Install failed",
+          }),
+        );
+        await Bun.sleep(0);
+      });
+      expect(view.container.querySelector('[role="alert"]')?.textContent).toContain(
+        "Install failed",
+      );
+      await act(async () => view.button("Retry update")?.click());
+      await act(async () => Bun.sleep(0));
+      expect(attempts).toBe(2);
+      expect(view.container.textContent).toContain("Updated");
+      expect(view.container.textContent).not.toContain("v1.0.0");
+      expect(view.container.querySelector('[role="alert"]')).toBeNull();
+    } finally {
+      await view.unmount();
+      Reflect.set(globalThis, "fetch", async () => Response.json(OVERVIEW));
+    }
+  });
 });

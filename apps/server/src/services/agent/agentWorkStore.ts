@@ -1,10 +1,11 @@
 import { omitUndefined } from "@scuttle/shared/object";
+import { AgentModelRole } from "@scuttle/contracts";
+import * as Schema from "effect/Schema";
 import type { Database } from "bun:sqlite";
 import type {
   AgentDelegation,
   AgentDelegationKind,
   AgentDelegationStatus,
-  AgentModelRole,
   DelegationLink,
 } from "@scuttle/contracts";
 import { AgentDelegationId, AgentId, AgentIssueId, ThreadId } from "@scuttle/shared/ids";
@@ -65,21 +66,7 @@ interface DelegationRow {
   readonly completed_at: string | null;
 }
 
-const AGENT_MODEL_ROLES = {
-  nano: "nano",
-  small: "small",
-  medium: "medium",
-  large: "large",
-  xlarge: "xlarge",
-  max: "max",
-  design: "design",
-  agent: "agent",
-  workhorse: "workhorse",
-  review: "review",
-  fast: "fast",
-  panel: "panel",
-  council: "council",
-} as const satisfies Record<AgentModelRole, AgentModelRole>;
+const isModelRole = Schema.is(AgentModelRole);
 
 const DELEGATION_KINDS = {
   task: "task",
@@ -115,7 +102,7 @@ const rowToDelegation = (row: DelegationRow): AgentDelegation => ({
   childThreadId: ThreadId.make(row.child_thread_id),
   ...(row.key !== null ? { key: row.key } : {}),
   link: formatThreadLink(row.key ?? row.title, row.child_thread_id),
-  role: lookupEnum(AGENT_MODEL_ROLES, row.role) ?? "workhorse",
+  role: isModelRole(row.role) ? row.role : "workhorse",
   kind: lookupEnum(DELEGATION_KINDS, row.kind) ?? "task",
   title: row.title,
   brief: row.brief,

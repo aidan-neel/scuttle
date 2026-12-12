@@ -15,7 +15,7 @@
 
 </div>
 
-Scuttle runs coding agents such as Claude, Codex, Copilot and OpenCode on your own machine. Give a bot a task in plain words. It plans the work, hands parts to a crew of workers, and wakes up when they finish. Bot replies group short messages together. Select Activity above a reply to inspect the steps the bot took, or expand a file count to see the edits recorded for that turn. Each worker gets a key such as `RELA-1`, and you can open its thread or peek at its live output from the bot's reply. The server, its SQLite database and every checkout stay on your machine, and the same app runs in a browser or as the desktop app.
+Scuttle runs coding agents such as Claude, Codex, Copilot and OpenCode on your own machine. Give a bot a task in plain words. It works in the current thread by default. Use an explicit workflow command such as `/go` to allow delegation for that task. Bot replies group short messages together. Select Activity above a reply to inspect the steps the bot took, or expand a file count to see the edits recorded for that turn. Each worker gets a key such as `RELA-1`, and you can open its thread or peek at its live output from the bot's reply. The server, its SQLite database and every checkout stay on your machine, and the same app runs in a browser or as the desktop app.
 
 ## Ask a bot to create another agent
 
@@ -145,6 +145,14 @@ To ship signed and notarized macOS builds instead, add the `APPLE_CERTIFICATE` (
 
 First install on Linux: `curl -fsSL https://usescuttle.com/install.sh | sh` installs the AppImage into `~/.local/share/scuttle/desktop` with a launcher entry. You can also run the AppImage directly, or install the `.deb` with `sudo apt install ./Scuttle_<version>_amd64.deb`. Both AppImage and `.deb` installs update in-app via signed Tauri manifests.
 
+## Model stack
+
+In **Settings → Model stack**, enable routing and choose a model and effort for each task role. Bot overrides take precedence over project settings, then global defaults. Unassigned roles use the bot's own model. Add a custom role with a name, a description of when to use it, and a model. Renaming it preserves its delegation key.
+
+Exploration, Verification, Worker, Hard and Escalation share existing Nano, Small, Medium, Large and Max assignments respectively. Design keeps its assignment. XLarge stays visible when configured. Coding, Debugging, Kernel and ML have independent settings.
+
+Review uses two to six distinct models. Council uses three or four distinct vendors at High effort or above. Order seats with Up and Down, then save. A single `review` uses the first Review seat when available. Use `panel` for all Review seats and `council` for Council.
+
 ## Stack
 
 | Layer                            | Technologies                                                              |
@@ -159,5 +167,7 @@ First install on Linux: `curl -fsSL https://usescuttle.com/install.sh | sh` inst
 ```bash
 bun run check
 ```
+
+On Windows, `bun run check` runs the unit suite in WSL when the default distribution has Bash, Bun, Git, and tar. The tests use Unix signals, shell scripts, and symbolic links. The runner copies tracked and non-ignored untracked files into a temporary directory, installs dependencies from the frozen lockfile, and removes the copy after the run. Builds, static checks, and Rust checks stay on Windows. Set `SCUTTLE_NATIVE_TESTS=1` or run `bun run test` to exercise native Windows behavior.
 
 Pull requests into `main` must pass the **CI** workflow (`Checks` and `Rust`). `main` accepts changes only through pull requests, and force pushes and deletion are blocked.

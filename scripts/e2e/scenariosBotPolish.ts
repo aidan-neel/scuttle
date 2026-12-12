@@ -88,6 +88,25 @@ const checkCentred = async (ctx: ScenarioContext, selector: string, what: string
   );
 };
 
+const workInset = (ctx: ScenarioContext) =>
+  ctx.page.eval(`(() => {
+    const button = document.querySelector(${js(WORK_ROW)});
+    const column = button?.closest("[data-reading-column]");
+    return column ? button.getBoundingClientRect().left - column.getBoundingClientRect().left : null;
+  })()`);
+
+const checkSenderAlignment = async (ctx: ScenarioContext, timer: unknown, width: number) => {
+  const sender = await workInset(ctx);
+  ctx.check(
+    `At ${width}px the timer and sender share the same inset within 1px`,
+    typeof timer === "number" &&
+      typeof sender === "number" &&
+      Math.abs(timer - sender) <= 1 &&
+      Math.abs(sender - 44) <= 1,
+    { timer, sender },
+  );
+};
+
 const workingBeforeOutput = async (ctx: ScenarioContext, lead: Lead) => {
   const { h, page, check } = ctx;
   await h.apiOk("POST", `/api/threads/${lead.primaryThreadId}/turns`, {
@@ -105,7 +124,7 @@ const workingBeforeOutput = async (ctx: ScenarioContext, lead: Lead) => {
     JSON.stringify(style) === JSON.stringify({ weight: "400", size: "13px", spinner: false }),
     style,
   );
-  await checkCentred(ctx, WORK_ROW, "Working for");
+  const wideTimer = await workInset(ctx);
   check(
     "No separate Thinking row or Lead line repeats the work row's clock",
     !(await page.exists("[data-bot-lead], [data-presence]")),
@@ -118,7 +137,7 @@ const workingBeforeOutput = async (ctx: ScenarioContext, lead: Lead) => {
     mood,
   );
   await ctx.shot("working-pre-output");
-  await narrowWorking(ctx);
+  const narrowTimer = await narrowWorking(ctx);
   await waitForIdle(h, lead.primaryThreadId);
   await page.waitForSelector('[data-work-row="receipt"]', 10_000);
   const receipt = String(await page.text(WORK_ROW)).trim();
@@ -131,6 +150,10 @@ const workingBeforeOutput = async (ctx: ScenarioContext, lead: Lead) => {
     `[...document.querySelectorAll("[data-work-row]")].filter((row) => /Scuttle Lead|failed/.test(row.innerText)).length`,
   );
   check("No work row repeats the bot's name or a failed count", named === 0, named);
+  await checkSenderAlignment(ctx, wideTimer, 1440);
+  await page.resize(760, 900);
+  await checkSenderAlignment(ctx, narrowTimer, 760);
+  await page.resize(1440, 900);
 };
 
 const narrowWorking = async (ctx: ScenarioContext) => {
@@ -138,9 +161,10 @@ const narrowWorking = async (ctx: ScenarioContext) => {
   await page.resize(760, 900);
   await Bun.sleep(700);
   check("Narrow, the work row still carries no face", (await page.eval(WORK_ROW_FACES)) === 0);
-  await checkCentred(ctx, WORK_ROW, "Narrow Working for");
+  const timer = await workInset(ctx);
   await page.resize(1440, 900);
   await Bun.sleep(500);
+  return timer;
 };
 
 const startCrew = async (ctx: ScenarioContext, lead: Lead) => [

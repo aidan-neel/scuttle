@@ -6,6 +6,7 @@ import {
   fleetNotes,
   groupFleetRows,
   noteLabel,
+  reconcileDesktopUpdates,
   summarizeFleet,
   THIS_MACHINE,
   updatesTitle,
@@ -131,6 +132,28 @@ describe("fleetNotes", () => {
 });
 
 describe("summarizeFleet", () => {
+  test("respects the native updater without hiding provider or remote app updates", () => {
+    const input = fleet(
+      [scuttle("available"), claude("available")],
+      [machine("studio", { updates: report([scuttle("available")]) })],
+      { installApp: true },
+    );
+    for (const status of ["unsupported", "up-to-date"] as const) {
+      const result = reconcileDesktopUpdates(input, {
+        status,
+        currentVersion: "0.19.0",
+        channel: "stable",
+        canAutoUpdate: false,
+      });
+      expect(result.installApp).toBe(false);
+      expect(groupFleetRows(result).map((row) => [row.item.id, row.machines])).toEqual([
+        ["scuttle", ["studio"]],
+        ["claude", [THIS_MACHINE]],
+      ]);
+    }
+    expect(reconcileDesktopUpdates(input, null)).toBe(input);
+  });
+
   test("counts distinct items that need action, not machines", () => {
     const summary = summarizeFleet(
       fleet(
@@ -166,6 +189,7 @@ describe("summarizeFleet", () => {
       progress: 0.5,
       activity: "Updating Claude Code",
     });
+    expect(summary.settled).toBe(1);
     expect(summary.done).toEqual(["Scuttle"]);
     expect(summary.canUpdate).toBe(false);
   });

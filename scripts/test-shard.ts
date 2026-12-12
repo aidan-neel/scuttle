@@ -126,6 +126,24 @@ export const selectShard = (files: ReadonlyArray<string>, shard: Shard | null) =
   return sorted.filter((_, position) => position % shard.total === shard.index - 1);
 };
 
+export const batchTestFiles = (files: ReadonlyArray<string>, budget: number) => {
+  const batches: string[][] = [];
+  let batch: string[] = [];
+  let size = 0;
+  for (const file of files) {
+    const length = file.length + 5;
+    if (batch.length && size + length > budget) {
+      batches.push(batch);
+      batch = [];
+      size = 0;
+    }
+    batch.push(file);
+    size += length;
+  }
+  if (batch.length) batches.push(batch);
+  return batches;
+};
+
 const main = async () => {
   const args = parseShardArgs(process.argv.slice(2));
   const root = NodePath.join(import.meta.dirname, "..");
@@ -146,12 +164,18 @@ const main = async () => {
 
   console.log(`Shard ${label}: ${files.length} test files, ${args.parallel} workers.`);
 
-  const proc = Bun.spawn(
-    ["bun", "test", `--parallel=${args.parallel}`, ...files.map((file) => `./${file}`)],
-    { cwd: root, stdin: "ignore", stdout: "inherit", stderr: "inherit" },
-  );
-
-  return proc.exited;
+  // CreateProcess limits the entire command line to 32,767 UTF-16 code units.
+  const batches = process.platform === "win32" ? batchTestFiles(files, 30_000) : [files];
+  let result = 0;
+  for (const batch of batches) {
+    const proc = Bun.spawn(
+      ["bun", "test", `--parallel=${args.parallel}`, ...batch.map((file) => `./${file}`)],
+      { cwd: root, stdin: "ignore", stdout: "inherit", stderr: "inherit" },
+    );
+    const code = await proc.exited;
+    if (code !== 0) result = code;
+  }
+  return result;
 };
 
 if (import.meta.main) {

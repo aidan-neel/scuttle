@@ -52,13 +52,13 @@ export const setTheme = async (ctx: ScenarioContext, theme: string) => {
   await ctx.page.eval(`localStorage.setItem(${js(PREFERENCES)}, ${js(JSON.stringify(next))})`);
 };
 
-export const signUp = async (ctx: ScenarioContext) => {
+export const signUp = async (ctx: ScenarioContext, email = EMAIL) => {
   const { page, check } = ctx;
   await openSettings(ctx, "cloud", "Not signed in");
   await page.click(`${ACCOUNT_GROUP} button`);
   await page.waitForSelector(DIALOG, 5_000);
   await clickText(page, '[role="radio"]', "Create account");
-  await typeInto(page, `${DIALOG} input[type="email"]`, EMAIL);
+  await typeInto(page, `${DIALOG} input[type="email"]`, email);
   await typeInto(page, `${DIALOG} input[autocomplete="new-password"]`, PASSWORD);
   await typeInto(page, `${DIALOG} input[autocomplete="name"]`, "Ada Lovelace");
   await page.press("Enter");
@@ -66,7 +66,7 @@ export const signUp = async (ctx: ScenarioContext) => {
   await page.waitFor(`document.body.textContent.includes("Sign out")`, 10_000);
   check(
     "Creating an account against the Connect stub signs in",
-    (await page.text(ACCOUNT_GROUP))?.includes(EMAIL) === true,
+    (await page.text(ACCOUNT_GROUP))?.includes(email) === true,
   );
 };
 

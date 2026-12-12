@@ -67,7 +67,7 @@ export function ComposerEditorField({
               className={cn(
                 "block w-full overflow-x-hidden overflow-y-auto px-3.5 text-prompt break-words whitespace-pre-wrap text-fg caret-fg outline-none",
                 compact
-                  ? "max-h-[12.5rem] min-h-12 pt-3 pb-1 @lg/composer:min-h-[2.875rem] @lg/composer:px-1.5 @lg/composer:py-3"
+                  ? "max-h-[12.5rem] min-h-11 pt-2.5 pb-1 @lg/composer:px-1.5 @lg/composer:py-[0.6875rem]"
                   : "max-h-[13.75rem] min-h-[4.3125rem] pt-[0.9375rem] pb-1.5",
               )}
             />
@@ -76,7 +76,9 @@ export function ComposerEditorField({
             <div
               className={cn(
                 "pointer-events-none absolute right-3.5 left-3.5 truncate text-prompt text-fg-muted select-none",
-                compact ? "top-3 @lg/composer:inset-x-1.5" : "top-[0.9375rem]",
+                compact
+                  ? "top-2.5 @lg/composer:inset-x-1.5 @lg/composer:top-[0.6875rem]"
+                  : "top-[0.9375rem]",
               )}
             >
               {placeholder}

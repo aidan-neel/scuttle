@@ -18,9 +18,13 @@ describe("worker questions while the parent turn is running", () => {
       NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "scuttle-dq-")),
     );
     const gate = Promise.withResolvers<void>();
+    const parentStarted = Promise.withResolvers<void>();
     const parentPrompts: Array<string> = [];
     const spy = spyOn(claudeAdapter, "runTurn").mockImplementation(async (input) => {
-      if (!input.prompt.includes("You are a delegated")) parentPrompts.push(input.prompt);
+      if (!input.prompt.includes("You are a delegated")) {
+        parentPrompts.push(input.prompt);
+        parentStarted.resolve();
+      }
       await gate.promise;
       return { finalText: "Done." };
     });
@@ -44,6 +48,7 @@ describe("worker questions while the parent turn is running", () => {
             lastSeenAt: Date.now(),
           };
           yield* agents.sendTurn(agent.id, { prompt: "Delegate and wait." });
+          yield* Effect.promise(() => parentStarted.promise);
           const delegation = yield* agents.delegateTask(agent.id, {
             role: "small",
             kind: "task",

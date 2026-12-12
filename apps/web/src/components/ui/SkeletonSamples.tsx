@@ -36,7 +36,7 @@ export function ConversationPageSkeleton({
   return (
     <section className="flex min-h-0 flex-1 flex-col">
       <SkulletSampleMarker />
-      <div className="flex-1 overflow-y-auto px-4 pt-8 pb-10 [scrollbar-gutter:stable_both-edges]">
+      <div className="flex-1 overflow-y-auto px-4 pt-8 pb-8 [scrollbar-gutter:stable_both-edges]">
         <div className="mx-auto w-full max-w-composer space-y-8">
           {header === "placeholder" ? (
             <header className="flex flex-col items-center pt-2 pb-7 text-center">
@@ -83,13 +83,13 @@ export function ConversationPageSkeleton({
         </div>
       </div>
 
-      <div className="shrink-0 px-4 pt-0 pb-4">
+      <div className="shrink-0 px-4 pt-0 pb-2">
         <div className="@container/composer mx-auto w-full max-w-composer">
           <div
             skullet-block=""
-            className="h-[5.5rem] w-full rounded-composer bg-panel shadow-composer @lg/composer:h-12"
+            className="h-[5.5rem] w-full rounded-composer bg-panel shadow-composer @lg/composer:h-11"
           />
-          <div className="flex min-h-[2.375rem] items-center justify-between px-1 pt-1">
+          <div className="flex min-h-9 items-center justify-between px-1 pt-0.5">
             <div className="flex items-center gap-3">
               <span className="text-label text-fg-muted">{runtimeLabel}</span>
               <span className="text-label text-fg-muted">{branchLabel}</span>

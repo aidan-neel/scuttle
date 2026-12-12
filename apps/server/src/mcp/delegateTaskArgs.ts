@@ -1,6 +1,7 @@
 import {
   AgentDelegationKind,
   AgentModelRole,
+  BuiltInAgentModelRole,
   EffortLevel,
   isMultiSeatRole,
   type MultiSeatRole,
@@ -31,7 +32,11 @@ export type DelegateTaskMcpInput = typeof DelegateTaskArgsSchema.Type;
 export type DelegateSeatsMcpInput = DelegateTaskMcpInput & { readonly role: MultiSeatRole };
 
 const LITERAL_ARGS = [
-  { name: "role", allowed: AgentModelRole.literals, is: Schema.is(AgentModelRole) },
+  {
+    name: "role",
+    allowed: [...BuiltInAgentModelRole.literals, "custom:<name>"],
+    is: Schema.is(AgentModelRole),
+  },
   { name: "kind", allowed: AgentDelegationKind.literals, is: Schema.is(AgentDelegationKind) },
   { name: "runtimeMode", allowed: WorkerRuntimeMode.literals, is: Schema.is(WorkerRuntimeMode) },
 ] as const;

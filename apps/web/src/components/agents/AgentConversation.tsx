@@ -5,7 +5,6 @@ import type {
   ModelSelection,
   RuntimeMode,
   ThreadDetail,
-  ThreadRuntime,
 } from "@scuttle/contracts";
 import { useNavigate } from "@tanstack/react-router";
 import { motion } from "motion/react";
@@ -33,8 +32,6 @@ import { ThreadEnvironmentPill } from "@/components/home/ComposerEnvironmentPill
 import { estimateContextUsage } from "@/components/home/contextUsage.ts";
 import { QueuedTurnsTray, useQueuedTurnsTray } from "@/components/home/QueuedTurnsTray.tsx";
 import { useComposerFocusRetention } from "@/components/home/useComposerFocusRetention.ts";
-import { useThreadLocationControls } from "@/components/home/useThreadLocationControls.ts";
-import { WorktreeSetupNotice } from "@/components/home/WorktreeSetupNotice.tsx";
 import { agentComposerId } from "@/components/shell/AppShell.tsx";
 import { RewindDialog, useRewindFlow } from "@/components/thread/RewindDialog.tsx";
 import { ScrollToEndButton } from "@/components/thread/ScrollToEndButton.tsx";
@@ -159,13 +156,6 @@ export function AgentConversation({ agent, detail, onViewAgent, jump }: AgentCon
     sessionEpoch: thread.sessionEpoch,
     activeSummary: thread.activeSummary,
   });
-  const handleRuntimeUpdate = (runtime: ThreadRuntime) => updateAgent(agent.id, { runtime });
-  const status = useThreadLocationControls({
-    thread,
-    disabled: false,
-    onRuntimeUpdate: handleRuntimeUpdate,
-    onError: setSubmitError,
-  });
 
   const clear = useClearThread({
     threadId: thread.id,
@@ -256,7 +246,7 @@ export function AgentConversation({ agent, detail, onViewAgent, jump }: AgentCon
           ref={scrollRef}
           layoutScroll
           data-transcript-scroller=""
-          className="scroll-fade-y flex flex-1 flex-col overflow-y-auto px-4 pt-8 pb-10 [scrollbar-gutter:stable_both-edges]"
+          className="scroll-fade-y flex flex-1 flex-col overflow-y-auto px-4 pt-8 pb-8 [scrollbar-gutter:stable_both-edges]"
         >
           <BareKeyProjectContext value={thread.projectId}>
             <div
@@ -336,12 +326,6 @@ export function AgentConversation({ agent, detail, onViewAgent, jump }: AgentCon
       </div>
 
       <ComposerDock>
-        {status.location?.setupFailure != null && (
-          <WorktreeSetupNotice
-            setup={status.location.setupFailure}
-            onDismiss={status.location.onDismissSetupFailure}
-          />
-        )}
         <RemoteThreadNotice subject={{ kind: "bot", agent, thread }} />
         <ThreadNotices
           notices={threadNotices({
@@ -376,7 +360,6 @@ export function AgentConversation({ agent, detail, onViewAgent, jump }: AgentCon
             onClear={clear.onClear}
             filesRoot={thread.cwd}
             environment={<ThreadEnvironmentPill subject={{ kind: "bot", agent, thread }} />}
-            status={status}
             contextUsage={contextUsage}
             threadCompactAtTokens={thread.compactAtTokens}
             onCompactAtChange={(tokens) =>

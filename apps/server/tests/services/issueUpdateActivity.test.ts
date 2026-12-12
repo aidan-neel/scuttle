@@ -6,7 +6,7 @@ import { recordClaudeTurns, useSharedApp } from "../support/sharedApp.ts";
 
 describe("issue update activity", () => {
   const { run, newProjectAgent } = useSharedApp("scuttle-act-");
-  const { turns } = recordClaudeTurns();
+  const { turns, nextTurn } = recordClaudeTurns();
 
   const scenario = (patchesFor: (related: AgentIssue) => ReadonlyArray<UpdateIssueInput>) =>
     run(
@@ -14,18 +14,20 @@ describe("issue update activity", () => {
         const agents = yield* AgentService.AgentService;
         const { agent } = yield* newProjectAgent("act");
         const related = yield* agents.createIssue(agent.id, { title: "Related" });
+        const created = turns.length;
         const issue = yield* agents.createIssue(agent.id, {
           title: "Old",
           labels: ["storage"],
           assignee: { kind: "agent", agentId: agent.id },
         });
-        yield* Effect.promise(() => Bun.sleep(50));
+        yield* Effect.promise(() => nextTurn(created));
         const baseline = (yield* agents.listIssueActivities(agent.id, issue.id)).length;
         const turnsBefore = turns.length;
         for (const patch of patchesFor(related))
           yield* agents.updateIssue(agent.id, issue.id, patch);
-        yield* Effect.promise(() => Bun.sleep(50));
         const activities = yield* agents.listIssueActivities(agent.id, issue.id);
+        if (activities.length > baseline) yield* Effect.promise(() => nextTurn(turnsBefore));
+        else yield* Effect.promise(() => Bun.sleep(50));
         return {
           related,
           added: activities.slice(baseline),

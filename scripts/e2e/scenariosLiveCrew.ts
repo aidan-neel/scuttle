@@ -102,7 +102,7 @@ const focusInComposer = (ctx: ScenarioContext) =>
   ctx.page.eval(`document.activeElement?.closest(${js(COMPOSER)}) != null`);
 
 /** Escape goes to an open question first, then the composer's Stop, and only then to the rail. */
-const escapeOrder = async (ctx: ScenarioContext, lead: Lead) => {
+const escapeOrder = async (ctx: ScenarioContext, lead: Lead, asking: CrewSeed) => {
   const { h, page, check } = ctx;
   await page.resize(1440, 900);
   await page.goto(ctx.url(`/bots/${lead.agentId}`));
@@ -115,6 +115,24 @@ const escapeOrder = async (ctx: ScenarioContext, lead: Lead) => {
   check(
     "Escape in the composer stops the running turn before it closes the rail",
     stopped && (await page.exists(RAIL)),
+  );
+  await h
+    .apiOk("POST", `/api/threads/${lead.primaryThreadId}/workers/stop`, {})
+    .catch(() => undefined);
+  await h
+    .apiOk("POST", `/api/threads/${lead.primaryThreadId}/interrupt`, {})
+    .catch(() => undefined);
+  await h
+    .apiOk("POST", `/api/threads/${asking.childThreadId}/interrupt`, {})
+    .catch(() => undefined);
+  const folded = await succeeds(page.waitForGone(WORKERS_LINE, 30_000));
+  check(
+    "The crew row stops being live once the Lead and its crew stop",
+    folded,
+    asRecord(
+      await page.eval(`({ text: document.querySelector(${js(TAIL)})?.innerText ?? null })`),
+      "tail",
+    ),
   );
   await page.waitForGone(STOP, 30_000);
   await page.focus(COMPOSER);
@@ -169,7 +187,7 @@ const liveCrewTail: Scenario = {
     });
     await waitForRunning(h, lead.primaryThreadId);
 
-    await page.resize(1440, 940);
+    await page.resize(1504, 940);
     await page.goto(ctx.url(`/bots/${lead.agentId}`));
     await page.waitForSelector(WORKERS_LINE, 20_000);
     check("No crew dock sits above the composer", !(await page.exists("[data-crew-dock]")));
@@ -222,11 +240,11 @@ const liveCrewTail: Scenario = {
     );
     const overlay = asRecord(await page.eval(RAIL_LAYOUT), "rail layout");
     check(
-      "Opening the rail at 1440px never rewraps the transcript",
+      "Opening the rail at 1504px never rewraps the transcript",
       asArray(overlay.columnWidths, "column widths").length === 1,
       overlay,
     );
-    check("At 1440px the rail floats instead of docking", !overlay.docked, overlay);
+    check("At 1504px the rail floats instead of docking", !overlay.docked, overlay);
     check(
       "Opening the floating rail glides the transcript aside instead of jumping",
       glides(overlay, 50),
@@ -246,6 +264,7 @@ const liveCrewTail: Scenario = {
       [1440, 940],
       [1440, 900],
       [1280, 800],
+      [1344, 800],
     ] as const) {
       await page.resize(width, height);
       await Bun.sleep(500);
@@ -284,7 +303,7 @@ const liveCrewTail: Scenario = {
       await Bun.sleep(800);
       const glide = asRecord(await page.eval(RAIL_LAYOUT), "rail layout");
       check(
-        `At 1280x800 ${motion} the rail rewraps the column once and glides it without a jump`,
+        `At 1344x800 ${motion} the rail rewraps the column once and glides it without a jump`,
         glides(glide, 20) &&
           asArray(glide.columnWidths, "column widths").length === 2 &&
           Number(glide.leftRoom) >= 36,
@@ -296,12 +315,12 @@ const liveCrewTail: Scenario = {
       );
       const rewraps = asArray(rewrap.rewraps, "rewraps").map((r) => asRecord(r, "rewrap"));
       check(
-        `At 1280x800 ${motion} the rail, the column rewraps under a crossfade`,
+        `At 1344x800 ${motion} the rail, the column rewraps under a crossfade`,
         rewraps.length === 1 && Number(rewraps[0]?.opacity) < 0.8,
         rewrap,
       );
       check(
-        `At 1280x800 ${motion} the rail, no control moves faster than ${GLIDE_MAX_PX_PER_FRAME}px per frame`,
+        `At 1344x800 ${motion} the rail, no control moves faster than ${GLIDE_MAX_PX_PER_FRAME}px per frame`,
         Number(rewrap.controls) > 0 && asArray(rewrap.jumps, "jumps").length === 0,
         rewrap,
       );
@@ -459,26 +478,7 @@ const liveCrewTail: Scenario = {
     await Bun.sleep(800);
     await ctx.shot("narrow-740");
 
-    await escapeOrder(ctx, lead);
-
-    await h
-      .apiOk("POST", `/api/threads/${lead.primaryThreadId}/workers/stop`, {})
-      .catch(() => undefined);
-    await h
-      .apiOk("POST", `/api/threads/${lead.primaryThreadId}/interrupt`, {})
-      .catch(() => undefined);
-    await h
-      .apiOk("POST", `/api/threads/${asking.childThreadId}/interrupt`, {})
-      .catch(() => undefined);
-    const folded = await succeeds(page.waitForGone(WORKERS_LINE, 30_000));
-    check(
-      "The crew row stops being live once the Lead and its crew stop",
-      folded,
-      asRecord(
-        await page.eval(`({ text: document.querySelector(${js(TAIL)})?.innerText ?? null })`),
-        "tail",
-      ),
-    );
+    await escapeOrder(ctx, lead, asking);
   },
 };
 

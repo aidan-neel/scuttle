@@ -2,6 +2,7 @@ import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 import { log, REPO_ROOT, runChecked } from "./compile-desktop-shared.ts";
+import type { DesktopChannelMeta } from "./desktop-compile-args.ts";
 
 export type RunCommand = (
   cmd: readonly string[],
@@ -32,7 +33,12 @@ export const buildWebInto = async (outDir: string, run: RunCommand = runChecked)
   }
 };
 
-const bundleServerEntry = (entry: string, outfile: string, run: RunCommand) =>
+const bundleServerEntry = (
+  entry: string,
+  outfile: string,
+  meta: DesktopChannelMeta,
+  run: RunCommand,
+) =>
   run(
     [
       "bun",
@@ -40,6 +46,7 @@ const bundleServerEntry = (entry: string, outfile: string, run: RunCommand) =>
       `apps/server/src/${entry}`,
       "--target=bun",
       "--format=esm",
+      `--define=__SCUTTLE_DESKTOP_BUILD__=${JSON.stringify({ version: meta.version, env: meta.env })}`,
       `--outfile=${outfile}`,
     ],
     { cwd: REPO_ROOT },
@@ -52,10 +59,16 @@ const recreateDir = (dir: string) => {
 
 export const bundleServerEntrypoint = async (
   outDir: string,
+  meta: DesktopChannelMeta,
   run: RunCommand = runChecked,
 ): Promise<void> => {
   log("Bundling @scuttle/server entrypoint and MCP bridge...");
   recreateDir(outDir);
-  await bundleServerEntry("main.ts", NodePath.join(outDir, "server.mjs"), run);
-  await bundleServerEntry("mcp/stdioBridge.ts", NodePath.join(outDir, "stdioBridge.mjs"), run);
+  await bundleServerEntry("main.ts", NodePath.join(outDir, "server.mjs"), meta, run);
+  await bundleServerEntry(
+    "mcp/stdioBridge.ts",
+    NodePath.join(outDir, "stdioBridge.mjs"),
+    meta,
+    run,
+  );
 };

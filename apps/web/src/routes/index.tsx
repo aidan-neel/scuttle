@@ -194,7 +194,7 @@ function HomePage() {
           transition={
             software ? { duration: 0 } : { duration: reducedMotion ? 0.16 : 0.36, ease: easeOut }
           }
-          className="my-auto w-full max-w-composer shrink-0"
+          className="my-auto w-full max-w-[50rem] shrink-0"
         >
           {submitError && (
             <div className="mb-2 rounded-control border border-danger/30 bg-danger/10 px-3 py-2 text-label text-danger">

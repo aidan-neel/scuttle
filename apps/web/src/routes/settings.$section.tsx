@@ -27,6 +27,7 @@ import { SkillViewerSidebar } from "@/components/settings/SkillViewerSidebar.tsx
 import { PerformanceSection } from "@/components/settings/PerformanceSection.tsx";
 import { SchedulesSection } from "@/components/settings/SchedulesSection.tsx";
 import { UpdatesSection } from "@/components/settings/UpdatesSection.tsx";
+import { LimitsSection } from "@/components/settings/LimitsSection.tsx";
 import { UsageSection } from "@/components/settings/UsageSection.tsx";
 import { VoiceSection } from "@/components/settings/VoiceSection.tsx";
 import {
@@ -74,6 +75,8 @@ function SectionBody({
       return <AppearanceSection />;
     case "usage":
       return <UsageSection />;
+    case "limits":
+      return <LimitsSection />;
     case "performance":
       return PERFORMANCE_TAB_ENABLED ? <PerformanceSection /> : null;
     case "shortcuts":
@@ -136,8 +139,10 @@ function SettingsPage() {
       <SettingsNavCompact active={section} />
       <div className="flex min-h-0 flex-1 overflow-hidden">
         <div key={section} className="scrollbar-none min-h-0 flex-1 overflow-y-auto">
-          <div className="mx-auto w-full max-w-[40rem] space-y-6 px-4 pt-8 pb-16 md:pt-10">
-            <SettingsHeader title={entry.label} />
+          <div
+            className={`mx-auto w-full space-y-6 px-4 pt-8 pb-16 md:pt-10 ${section === "stack" ? "max-w-[48rem]" : "max-w-[40rem]"}`}
+          >
+            {section !== "stack" && <SettingsHeader title={entry.label} />}
             <SectionBody
               id={section}
               scope={scope}

@@ -5,6 +5,7 @@ import * as NodePath from "node:path";
 import * as Effect from "effect/Effect";
 import * as ManagedRuntime from "effect/ManagedRuntime";
 import * as ServerConfig from "../../src/config.ts";
+import serverPackage from "../../package.json";
 
 const populateDataDir = async (overrides: Partial<ServerConfig.ServerConfigValues>) => {
   const runtime = ManagedRuntime.make(ServerConfig.layer(overrides));
@@ -19,6 +20,11 @@ const populateDataDir = async (overrides: Partial<ServerConfig.ServerConfigValue
 };
 
 describe("ServerConfig.layer", () => {
+  test("uses the package version unless the entrypoint supplies its own", () => {
+    expect(ServerConfig.defaultServerConfig().version).toBe(serverPackage.version);
+    expect(ServerConfig.defaultServerConfig({ version: "1.2.3" }).version).toBe("1.2.3");
+  });
+
   test("removes the generated data directory when an in-memory server is disposed", async () => {
     const dataDir = await populateDataDir({ dbPath: ":memory:" });
 

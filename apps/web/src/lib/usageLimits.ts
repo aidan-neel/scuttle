@@ -3,76 +3,108 @@ import type { ProviderUsageLimitSnapshot, UsageLimitsReport } from "@scuttle/con
 import { useEffect, useSyncExternalStore } from "react";
 import { usePlatformEvents } from "./platformEvents.ts";
 
+export type UsageLimitsRefresh =
+  | { readonly kind: "idle" }
+  | { readonly kind: "refreshing" }
+  | { readonly kind: "failed"; readonly message: string };
+
 export type UsageLimitsState =
   | { readonly kind: "loading" }
-  | { readonly kind: "ready"; readonly report: UsageLimitsReport; readonly refreshing: boolean }
+  | {
+      readonly kind: "ready";
+      readonly report: UsageLimitsReport;
+      readonly refresh: UsageLimitsRefresh;
+    }
   | { readonly kind: "error"; readonly message: string };
 
+export interface UsageLimitsSource {
+  readonly getLimits: (options?: { readonly refresh?: boolean }) => Promise<UsageLimitsReport>;
+}
+
+export interface UsageLimitsStore {
+  readonly read: () => UsageLimitsState;
+  readonly subscribe: (listener: () => void) => () => void;
+  readonly load: (refresh?: boolean) => Promise<void>;
+  readonly applySnapshot: (snapshot: ProviderUsageLimitSnapshot) => void;
+}
+
 const STALE_MS = 60_000;
+const LOAD_FAILED = "Could not load plan limits.";
 
-const api = createScuttleUsageLimitsApi();
-const listeners = new Set<() => void>();
-let state: UsageLimitsState = { kind: "loading" };
-let fetchedAtMs = 0;
-let inflight: Promise<void> | null = null;
+export const createUsageLimitsStore = (
+  source: UsageLimitsSource,
+  now: () => number = Date.now,
+): UsageLimitsStore => {
+  const listeners = new Set<() => void>();
+  let state: UsageLimitsState = { kind: "loading" };
+  let fetchedAtMs = 0;
+  let inflight: Promise<void> | null = null;
 
-const publish = (next: UsageLimitsState) => {
-  state = next;
-  for (const listener of listeners) listener();
-};
-
-export const loadUsageLimits = (refresh = false): Promise<void> => {
-  if (inflight !== null) return inflight;
-  if (!refresh && state.kind === "ready" && Date.now() - fetchedAtMs < STALE_MS) {
-    return Promise.resolve();
-  }
-  if (state.kind === "ready") publish({ ...state, refreshing: true });
-
-  inflight = api
-    .getLimits(refresh ? { refresh: true } : undefined)
-    .then((report) => {
-      fetchedAtMs = Date.now();
-      publish({ kind: "ready", report, refreshing: false });
-    })
-    .catch((cause: unknown) => {
-      publish(
-        state.kind === "ready"
-          ? { ...state, refreshing: false }
-          : { kind: "error", message: describeApiError(cause, "Could not load plan limits.") },
-      );
-    })
-    .finally(() => {
-      inflight = null;
-    });
-  return inflight;
-};
-
-export const applyUsageLimitSnapshot = (snapshot: ProviderUsageLimitSnapshot): void => {
-  if (state.kind !== "ready") return;
-  const current = state.report.providers;
-  const index = current.findIndex((entry) => entry.providerId === snapshot.providerId);
-  const providers = index === -1 ? [...current, snapshot] : current.with(index, snapshot);
-  publish({ ...state, report: { ...state.report, providers } });
-};
-
-const subscribe = (listener: () => void) => {
-  listeners.add(listener);
-  return () => {
-    listeners.delete(listener);
+  const publish = (next: UsageLimitsState) => {
+    state = next;
+    for (const listener of listeners) listener();
   };
+
+  const settle = (cause: unknown) => {
+    const message = describeApiError(cause, LOAD_FAILED);
+    publish(
+      state.kind === "ready"
+        ? { ...state, refresh: { kind: "failed", message } }
+        : { kind: "error", message },
+    );
+  };
+
+  const load = (refresh = false): Promise<void> => {
+    if (inflight !== null) return inflight;
+    if (!refresh && state.kind === "ready" && now() - fetchedAtMs < STALE_MS) {
+      return Promise.resolve();
+    }
+    if (state.kind === "ready") publish({ ...state, refresh: { kind: "refreshing" } });
+    if (state.kind === "error") publish({ kind: "loading" });
+
+    inflight = source
+      .getLimits(refresh ? { refresh: true } : undefined)
+      .then((report) => {
+        fetchedAtMs = now();
+        publish({ kind: "ready", report, refresh: { kind: "idle" } });
+      }, settle)
+      .finally(() => {
+        inflight = null;
+      });
+    return inflight;
+  };
+
+  const applySnapshot = (snapshot: ProviderUsageLimitSnapshot) => {
+    if (state.kind !== "ready") return;
+    const current = state.report.providers;
+    const index = current.findIndex((entry) => entry.providerId === snapshot.providerId);
+    const providers = index === -1 ? [...current, snapshot] : current.with(index, snapshot);
+    publish({ ...state, report: { ...state.report, providers } });
+  };
+
+  const subscribe = (listener: () => void) => {
+    listeners.add(listener);
+    return () => {
+      listeners.delete(listener);
+    };
+  };
+
+  return { read: () => state, subscribe, load, applySnapshot };
 };
 
-const readState = () => state;
+const usageLimits = createUsageLimitsStore(createScuttleUsageLimitsApi());
+
+export const loadUsageLimits = usageLimits.load;
 
 export function useUsageLimits(): UsageLimitsState {
-  const current = useSyncExternalStore(subscribe, readState, readState);
+  const current = useSyncExternalStore(usageLimits.subscribe, usageLimits.read, usageLimits.read);
 
   useEffect(() => {
-    void loadUsageLimits();
+    void usageLimits.load();
   }, []);
 
   usePlatformEvents((event) => {
-    if (event.kind === "usageLimits.updated") applyUsageLimitSnapshot(event.snapshot);
+    if (event.kind === "usageLimits.updated") usageLimits.applySnapshot(event.snapshot);
   });
 
   return current;

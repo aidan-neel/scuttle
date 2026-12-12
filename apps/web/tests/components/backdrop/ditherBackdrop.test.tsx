@@ -3,12 +3,9 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } fr
 import { act } from "react";
 import type { ReactNode } from "react";
 import type { Root } from "react-dom/client";
-import {
-  DitherBackdrop,
-  ripplesStillTime,
-} from "../../../src/components/backdrop/DitherBackdrop.tsx";
+import { DitherBackdrop } from "../../../src/components/backdrop/DitherBackdrop.tsx";
+import { DitherPattern, RANDOM_PATTERNS } from "../../../src/components/backdrop/patterns.ts";
 import { HomeBackdrop } from "../../../src/components/backdrop/HomeBackdrop.tsx";
-import { CAUSTIC_RIPPLES } from "../../../src/components/backdrop/ripples.ts";
 import { createFakeGl, type FakeGl } from "../../support/fakeWebGl.ts";
 import { type FrameDom, installFrameDom } from "../../support/frameDom.ts";
 
@@ -50,6 +47,7 @@ afterEach(async () => {
   dom.restore();
   document.body.innerHTML = "";
   localStorage.clear();
+  sessionStorage.clear();
 });
 
 afterAll(async () => {
@@ -58,27 +56,27 @@ afterAll(async () => {
 });
 
 describe("DitherBackdrop", () => {
-  test("draws the ripples once at the seeded still moment and requests no frames", async () => {
-    for (const seed of [0, 21, 996]) {
-      fakeGl = createFakeGl();
-      const element = await mount(<DitherBackdrop seed={seed} />);
-      dom.step(30, 100);
+  test("keeps the moving fade aligned to the pane", async () => {
+    localStorage.setItem(PREFERENCES_KEY, JSON.stringify({ ditherPattern: "fade" }));
+    const element = await mount(<DitherBackdrop />);
+    dom.step(30, 100);
 
-      expect(element?.dataset.state).toBe("static");
-      expect(element?.dataset.backdrop).toBe(CAUSTIC_RIPPLES.id);
-      expect(element?.getAttribute("aria-hidden")).toBe("true");
-      expect(dom.pendingFrames()).toBe(0);
-      expect(new Set(fakeGl.times)).toEqual(new Set([ripplesStillTime(seed)]));
-      await act(async () => root?.unmount());
-    }
+    expect(element?.dataset.state).toBe("running");
+    expect(element?.dataset.backdrop).toBe("fade");
+    expect(element?.getAttribute("aria-hidden")).toBe("true");
+    expect(element?.classList.contains("inset-0")).toBe(true);
+    expect(element?.classList.contains("w-screen")).toBe(false);
+    expect(dom.pendingFrames()).toBeGreaterThan(0);
+    expect(new Set(fakeGl.times).size).toBeGreaterThan(2);
   });
 
-  test("compiles the restored ripples field into the shader", async () => {
-    await mount(<DitherBackdrop seed={3} />);
-
-    expect(fakeGl.sources.some((source) => source.includes("float d3 = length(q - c3);"))).toBe(
-      true,
-    );
+  test("respects reduced motion", async () => {
+    dom.state.reducedMotion = true;
+    const element = await mount(<DitherBackdrop />);
+    dom.step(30, 100);
+    expect(element?.dataset.state).toBe("static");
+    expect(dom.pendingFrames()).toBe(0);
+    expect(new Set(fakeGl.times)).toEqual(new Set([0]));
   });
 });
 
@@ -88,6 +86,34 @@ describe("HomeBackdrop", () => {
 
     expect(element?.dataset.backdropMode).toBe("dither");
   });
+
+  test("shuffles the illustrated patterns once per visit and skips previews", async () => {
+    const ids = [];
+    for (let i = 0; i <= RANDOM_PATTERNS.length; i++) {
+      const element = await mount(<HomeBackdrop />);
+      const id = element?.dataset.backdrop;
+      ids.push(id);
+      await act(async () => root?.render(<HomeBackdrop />));
+      expect(element?.dataset.backdrop).toBe(id);
+      await act(async () => root?.unmount());
+      if (i === 0) {
+        await mount(<DitherBackdrop preview />);
+        await act(async () => root?.unmount());
+      }
+    }
+    expect(new Set(ids.slice(0, -1))).toEqual(new Set(RANDOM_PATTERNS));
+    expect(ids.at(-1)).not.toBe(ids.at(-2));
+  });
+
+  for (const value of DitherPattern.literals) {
+    test(`loads the stored ${value} pattern with motion`, async () => {
+      localStorage.setItem(PREFERENCES_KEY, JSON.stringify({ ditherPattern: value }));
+      const element = await mount(<HomeBackdrop />);
+      expect(element?.dataset.backdrop).toBe(value);
+      expect(element?.dataset.state).toBe("running");
+      expect(dom.pendingFrames()).toBeGreaterThan(0);
+    });
+  }
 
   test("shows glyph art when the backdrop style is glyph", async () => {
     localStorage.setItem(PREFERENCES_KEY, JSON.stringify({ backdropStyle: "glyph" }));

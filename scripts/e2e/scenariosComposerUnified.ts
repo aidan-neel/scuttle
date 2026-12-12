@@ -42,7 +42,7 @@ const DRAWER = "[data-composer-tray]";
 const QUESTION = '[aria-label="Question from the agent"]';
 const RECEIPT = '[aria-label="Answered question"]';
 const HERO_HEIGHT_PX = 107;
-const COMPACT_HEIGHT_PX = 46;
+const COMPACT_HEIGHT_PX = 44;
 const SHELF_INSET_PX = 16;
 /** The shortest thread a stacked panel leaves, from STACKED_HALF_REM in panelLayout.ts. */
 const STACKED_THREAD_PX = 480;

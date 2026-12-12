@@ -15,6 +15,23 @@ export const MODEL_TIER_SIZES = [
 export const ModelTierSize = Schema.Literals([...MODEL_TIER_SIZES]);
 export type ModelTierSize = typeof ModelTierSize.Type;
 
+export const SPECIALIST_ROLES = ["coding", "debugging", "kernel", "ml"] as const;
+export const TASK_ROLE_KEYS = {
+  coding: "coding",
+  worker: "medium",
+  exploration: "nano",
+  verification: "small",
+  debugging: "debugging",
+  design: "design",
+  kernel: "kernel",
+  ml: "ml",
+  hard: "large",
+  escalation: "max",
+} as const;
+export type TaskRole = keyof typeof TASK_ROLE_KEYS;
+export const isTaskRole = (role: string): role is TaskRole => Object.hasOwn(TASK_ROLE_KEYS, role);
+export const TASK_ROLES = Object.keys(TASK_ROLE_KEYS).filter(isTaskRole);
+
 const REASONING_BUDGETS = ["small", "medium", "large", "unlimited"] as const;
 
 export const ReasoningBudget = Schema.Literals([...REASONING_BUDGETS]);
@@ -27,8 +44,32 @@ export const ModelTierScope = Schema.Union([
 ]);
 export type ModelTierScope = typeof ModelTierScope.Type;
 
+export const CUSTOM_ROLE_PATTERN = "^custom:[a-z][a-z0-9-]{0,39}$";
+export const CustomRoleKey = Schema.String.check(Schema.isPattern(new RegExp(CUSTOM_ROLE_PATTERN)));
+export const CustomModelRole = Schema.Struct({
+  key: CustomRoleKey,
+  name: Schema.String.check(Schema.isMaxLength(40), Schema.isPattern(/^[^\r\n]*\S[^\r\n]*$/)),
+  description: Schema.String.check(
+    Schema.isMaxLength(160),
+    Schema.isPattern(/^[^\r\n]*\S[^\r\n]*$/),
+  ),
+  selection: ModelSelection,
+});
+export type CustomModelRole = typeof CustomModelRole.Type;
+
+const CustomRoles = Schema.Array(CustomModelRole).check(
+  Schema.makeFilter(
+    (roles) => roles.length <= 32 && new Set(roles.map((role) => role.key)).size === roles.length,
+  ),
+);
+
 export const ModelTierConfig = Schema.Struct({
+  customRoles: Schema.optionalKey(CustomRoles),
   budget: Schema.optionalKey(ReasoningBudget),
+  coding: Schema.optionalKey(ModelSelection),
+  debugging: Schema.optionalKey(ModelSelection),
+  kernel: Schema.optionalKey(ModelSelection),
+  ml: Schema.optionalKey(ModelSelection),
   nano: Schema.optionalKey(ModelSelection),
   small: Schema.optionalKey(ModelSelection),
   medium: Schema.optionalKey(ModelSelection),
@@ -105,7 +146,11 @@ export type ResolvedSlot<T> =
 
 export interface ResolvedModelTiers {
   readonly enabled: boolean;
+  readonly customRoles: ReadonlyArray<CustomModelRole & { readonly source: ModelTierSource }>;
   readonly budget: ResolvedSlot<ReasoningBudget>;
+  readonly specialists: Readonly<
+    Record<(typeof SPECIALIST_ROLES)[number], ResolvedSlot<ModelSelection>>
+  >;
   readonly sizes: Readonly<Record<ModelTierSize, ResolvedSlot<ModelSelection>>>;
   readonly panel: ResolvedSlot<ReadonlyArray<ModelSelection>>;
   readonly council: ResolvedSlot<ReadonlyArray<ModelSelection>>;
@@ -138,6 +183,8 @@ const pickLayer = <T>(
 
 const STACK_OFF: ResolvedModelTiers = {
   enabled: false,
+  customRoles: [],
+  specialists: { coding: UNSET, debugging: UNSET, kernel: UNSET, ml: UNSET },
   budget: UNSET,
   sizes: {
     nano: UNSET,
@@ -167,8 +214,20 @@ export const resolveEffectiveModelTiers = (
     { source: "global" as const, value: globalCfg[key] },
   ];
 
+  const custom = new Map<string, CustomModelRole & { readonly source: ModelTierSource }>();
+  for (const { source, value } of layers("customRoles").reverse()) {
+    for (const role of value ?? []) custom.set(role.key, { ...role, source });
+  }
+
   return {
     enabled: true,
+    customRoles: [...custom.values()],
+    specialists: {
+      coding: pickLayer(layers("coding")),
+      debugging: pickLayer(layers("debugging")),
+      kernel: pickLayer(layers("kernel")),
+      ml: pickLayer(layers("ml")),
+    },
     budget: pickLayer(layers("budget")),
     sizes: {
       nano: pickLayer(layers("nano")),
@@ -196,7 +255,13 @@ export const resolveSlotForRole = (
   role: string,
 ): ResolvedSlot<ModelSelection> => {
   const { sizes, panel } = resolved;
-  switch (role) {
+  const key = isTaskRole(role) ? TASK_ROLE_KEYS[role] : role;
+  switch (key) {
+    case "coding":
+    case "debugging":
+    case "kernel":
+    case "ml":
+      return resolved.specialists[key];
     case "nano":
     case "small":
     case "medium":
@@ -204,7 +269,7 @@ export const resolveSlotForRole = (
     case "xlarge":
     case "max":
     case "design":
-      return sizes[role];
+      return sizes[key];
     case "fast":
       return firstSet(sizes.nano, sizes.small);
     case "workhorse":
@@ -216,8 +281,10 @@ export const resolveSlotForRole = (
           : UNSET,
         sizes.large,
       );
-    default:
-      return UNSET;
+    default: {
+      const custom = resolved.customRoles.find((item) => item.key === role);
+      return custom ? { kind: "set", value: custom.selection, source: custom.source } : UNSET;
+    }
   }
 };
 
@@ -248,6 +315,24 @@ export const formatResolvedModelTiers = (resolved: ResolvedModelTiers): string =
         : `${size}: not set (runs on your own model)`,
     );
   }
+  for (const name of TASK_ROLES) {
+    const key = TASK_ROLE_KEYS[name];
+    if (name !== key) lines.push(name + " uses " + key);
+    else if (name !== "design") {
+      const slot = resolveSlotForRole(resolved, name);
+      lines.push(
+        name +
+          ": " +
+          (slot.kind === "set"
+            ? formatModelSelection(slot.value) + " (" + slot.source + ")"
+            : "not set (runs on your own model)"),
+      );
+    }
+  }
+  for (const role of resolved.customRoles)
+    lines.push(
+      `${role.key}: ${formatModelSelection(role.selection)} (${role.source}) - ${role.description}`,
+    );
   lines.push(formatSeats("panel", resolved.panel), formatSeats("council", resolved.council));
   const unsetSizes = MODEL_TIER_SIZES.filter((size) => resolved.sizes[size].kind === "unset");
   const emptySeats = (["panel", "council"] as const).filter(

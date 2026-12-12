@@ -96,3 +96,25 @@ describe("ThreadTurnView live mark", () => {
     expect(live()).toBe(false);
   });
 });
+
+describe("thread message delivery", () => {
+  test("delivers whole messages between typing bubbles", async () => {
+    root = client.createRoot(document.body.appendChild(document.createElement("div")));
+    const update = (assistantMessage: string, status: ThreadTurn["status"] = "running") =>
+      render(true, { ...TURN, assistantMessage, status });
+    const messages = () =>
+      Array.from(document.querySelectorAll("[data-assistant-messages] p"), (p) => p.textContent);
+
+    await update("First");
+    expect(messages()).toEqual([]);
+    expect(document.querySelector("[data-typing-bubble]")).not.toBeNull();
+    await update("First message.\n\nSec");
+    expect(messages()).toEqual(["First message."]);
+    await update("First message.\n\nSecond");
+    expect(messages()).toEqual(["First message."]);
+    expect(document.querySelector("[data-typing-bubble]")).not.toBeNull();
+    await update("First message.\n\nSecond message.", "completed");
+    expect(messages()).toEqual(["First message.", "Second message."]);
+    expect(document.querySelector("[data-typing-bubble]")).toBeNull();
+  });
+});

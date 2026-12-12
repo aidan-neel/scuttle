@@ -1,3 +1,4 @@
+import * as NodePath from "node:path";
 import { threadOf, waitForIdle } from "./fixtures.ts";
 import { asRecord } from "./json.ts";
 import { CHECKOUT, COMPOSER, js, LOCATION, type Scenario, typeInComposer } from "./scenarioKit.ts";
@@ -68,7 +69,7 @@ const noProjectThread: Scenario = {
       );
       check(
         "It runs locally in the managed scratch folder",
-        thread.runtime === "local" && String(thread.cwd).endsWith("/scratch"),
+        thread.runtime === "local" && thread.cwd === NodePath.join(h.dataDir, "scratch"),
         { runtime: thread.runtime, cwd: thread.cwd },
       );
 

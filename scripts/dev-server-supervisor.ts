@@ -1,3 +1,5 @@
+import { watch } from "node:fs";
+
 const BACKOFF_BASE_MS = 500;
 const BACKOFF_MAX_MS = 30_000;
 const HEALTHY_RESET_MS = 60_000;
@@ -60,7 +62,18 @@ export const devServerOptions = (
   const origin =
     env.SCUTTLE_SERVER_PROXY_TARGET ?? `http://127.0.0.1:${env.SCUTTLE_PORT ?? env.PORT ?? 4310}`;
   return {
-    command: ["bun", "--watch", "src/main.ts"],
+    command:
+      process.platform === "win32"
+        ? [process.execPath, "src/main.ts"]
+        : ["bun", "--watch", "src/main.ts"],
+    watchDirs:
+      process.platform === "win32"
+        ? [
+            `${repoRoot}/apps/server/src`,
+            `${repoRoot}/packages/contracts/src`,
+            `${repoRoot}/packages/shared/src`,
+          ]
+        : [],
     cwd: `${repoRoot}/apps/server`,
     healthUrl: `${origin.replace(/\/+$/, "")}/api/health`,
   };
@@ -70,6 +83,7 @@ interface SupervisorOptions {
   readonly command: ReadonlyArray<string>;
   readonly cwd: string;
   readonly healthUrl: string;
+  readonly watchDirs?: readonly string[];
 }
 
 export interface SupervisedServer {
@@ -82,6 +96,10 @@ const isHealthy = (url: string): Promise<boolean> =>
     .catch(() => false);
 
 const killGroup = (child: Bun.Subprocess) => {
+  if (process.platform === "win32") {
+    if (child.exitCode === null) child.kill();
+    return;
+  }
   try {
     process.kill(-child.pid, "SIGKILL");
   } catch (error) {
@@ -95,27 +113,42 @@ export const superviseDevServer = (options: SupervisorOptions): SupervisedServer
   let attempt = 0;
   let child: Bun.Subprocess | null = null;
 
+  let reload = false;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const watchers = options.watchDirs?.map((dir) =>
+    watch(dir, { recursive: true }, () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        reload = true;
+        if (child !== null) killGroup(child);
+      }, 150);
+    }),
+  );
+
   const run = async () => {
     while (!stopped) {
       const current = Bun.spawn([...options.command], {
         cwd: options.cwd,
-        env: process.env,
-        stdio: ["ignore", "inherit", "inherit"],
-        detached: true,
+        env:
+          process.platform === "win32"
+            ? { ...process.env, SCUTTLE_EXIT_ON_STDIN_EOF: "1" }
+            : process.env,
+        stdin: process.platform === "win32" ? "pipe" : "ignore",
+        stdout: "inherit",
+        stderr: "inherit",
+        detached: process.platform !== "win32",
       });
       child = current;
-      let exited = false;
-      void current.exited.then(() => {
-        exited = true;
-      });
 
       let state = initialProbeState(Date.now());
       let reason = "";
       while (!stopped && reason === "") {
-        await Bun.sleep(PROBE_INTERVAL_MS);
-        const probe: Probe = exited
-          ? { exited: true }
-          : { exited: false, healthy: await isHealthy(options.healthUrl) };
+        await Promise.race([Bun.sleep(PROBE_INTERVAL_MS), current.exited]);
+        if (stopped) return;
+        const probe: Probe =
+          current.exitCode !== null || current.signalCode !== null
+            ? { exited: true }
+            : { exited: false, healthy: await isHealthy(options.healthUrl) };
         const verdict = judge(state, probe, Date.now());
         if (verdict.kind === "restart") reason = verdict.reason;
         else {
@@ -124,8 +157,14 @@ export const superviseDevServer = (options: SupervisorOptions): SupervisedServer
         }
       }
 
-      killGroup(current);
       if (stopped) return;
+      killGroup(current);
+      await current.exited;
+      child = null;
+      if (reload) {
+        reload = false;
+        continue;
+      }
 
       const delay = restartDelayMs(attempt);
       attempt += 1;
@@ -135,7 +174,10 @@ export const superviseDevServer = (options: SupervisorOptions): SupervisedServer
   };
 
   const stop = () => {
+    if (stopped) return;
     stopped = true;
+    clearTimeout(timer);
+    for (const watcher of watchers ?? []) watcher.close();
     if (child !== null) killGroup(child);
   };
   for (const signal of ["SIGINT", "SIGTERM"] as const) process.on(signal, stop);

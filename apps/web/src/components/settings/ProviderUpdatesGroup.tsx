@@ -45,22 +45,27 @@ export function UpdateStatusBadge({
   );
 }
 
-export interface ProviderUpdateFeedback {
-  readonly tone: "ok" | "error";
-  readonly text: string;
-}
+export type ProviderUpdateFeedback =
+  | { readonly tone: "ok"; readonly text: string }
+  | { readonly tone: "error"; readonly operation: "check" | "update"; readonly text: string };
 
-const versionLabel = (entry: ProviderUpdateStatus): string | null => {
-  if (entry.currentVersion === undefined) {
-    return entry.latestVersion === undefined ? null : `latest v${entry.latestVersion}`;
-  }
+function ProviderVersion({ entry }: { readonly entry: ProviderUpdateStatus }) {
+  const current = entry.currentVersion;
+  const next = entry.latestVersion;
   const pending = entry.status === "available" || entry.status === "updating";
-  return pending &&
-    entry.latestVersion !== undefined &&
-    entry.latestVersion !== entry.currentVersion
-    ? `v${entry.currentVersion} → v${entry.latestVersion}`
-    : `v${entry.currentVersion}`;
-};
+  if (!current && !next) return null;
+  return (
+    <span className="font-mono text-meta wrap-anywhere text-fg-muted">
+      {current && <>v{current}</>}
+      {next && (!current || (pending && next !== current)) && (
+        <>
+          {current ? " → " : "Latest "}
+          <span className="text-fg">v{next}</span>
+        </>
+      )}
+    </span>
+  );
+}
 
 type DetailLine = {
   readonly tone: "ok" | "error" | "muted";
@@ -72,6 +77,7 @@ const detailLine = (
   entry: ProviderUpdateStatus,
   feedback: ProviderUpdateFeedback | undefined,
 ): DetailLine | null => {
+  if (feedback?.tone === "ok" && entry.status === "up-to-date") return null;
   if (feedback !== undefined) return { tone: feedback.tone, text: feedback.text, mono: false };
   switch (entry.status) {
     case "error":
@@ -94,23 +100,11 @@ const STATUS_TEXT: Partial<Record<ProviderUpdateStatus["status"], string>> = {
   "not-installed": "Not installed",
   manual: "Manual",
   unknown: "Unknown",
-  error: "Check failed",
 };
 
-function StatusText({
-  children,
-  tone = "muted",
-}: {
-  readonly children: ReactNode;
-  readonly tone?: "muted" | "danger";
-}) {
+function StatusText({ children }: { readonly children: ReactNode }) {
   return (
-    <span
-      className={cn(
-        "inline-flex items-center gap-1 px-1 text-label whitespace-nowrap",
-        tone === "danger" ? "text-danger" : "text-fg-muted",
-      )}
-    >
+    <span className="inline-flex items-center gap-1 px-1 text-label whitespace-nowrap text-fg-muted">
       {children}
     </span>
   );
@@ -118,50 +112,82 @@ function StatusText({
 
 function ProviderUpdateAction({
   entry,
-  busy,
+  checking,
   updating,
+  feedback,
+  onCheck,
   onUpdate,
 }: {
   readonly entry: ProviderUpdateStatus;
-  readonly busy: boolean;
+  readonly checking: boolean;
   readonly updating: boolean;
+  readonly feedback: ProviderUpdateFeedback | undefined;
+  readonly onCheck: () => void;
   readonly onUpdate: () => void;
 }) {
   const available = entry.status === "available";
-  const selfUpdate =
-    updating || (entry.canSelfUpdate && (available || entry.status === "up-to-date"));
-  const website =
-    !selfUpdate && entry.releaseUrl !== undefined && entry.status !== "up-to-date"
-      ? entry.releaseUrl
-      : null;
+  const current = entry.status === "up-to-date";
+  const website = entry.releaseUrl;
+  const failed = feedback?.tone === "error";
+  const retryCheck = (failed && feedback.operation === "check") || entry.status === "error";
+  const success = current && feedback?.tone === "ok";
+  if (updating || checking) {
+    const action = updating ? "Updating" : "Checking";
+    return (
+      <StatusText>
+        <DotSpinner variant="working" label={`${action} ${entry.providerName}`} />
+        {action}…
+      </StatusText>
+    );
+  }
+  if (retryCheck)
+    return (
+      <Button variant="secondary" size="sm" onClick={onCheck}>
+        <Icon icon={RefreshIcon} />
+        Retry check
+      </Button>
+    );
+  if (entry.canSelfUpdate && (available || current)) {
+    return (
+      <>
+        {current && !failed && (
+          <StatusText>
+            <Icon
+              icon={CheckIcon}
+              className={cn("size-3.5 text-success", success && "motion-safe:animate-check-pop")}
+            />
+            {success ? "Updated" : "Up to date"}
+          </StatusText>
+        )}
+        {current && !failed ? (
+          <Button
+            size="icon-sm"
+            variant="ghost"
+            aria-label={`Reinstall ${entry.providerName}`}
+            onClick={onUpdate}
+          >
+            <Icon icon={DownloadIcon} />
+          </Button>
+        ) : (
+          <Button variant={failed ? "secondary" : "primary"} size="sm" onClick={onUpdate}>
+            <Icon icon={failed ? RefreshIcon : DownloadIcon} />
+            {failed ? "Retry update" : "Update"}
+          </Button>
+        )}
+      </>
+    );
+  }
   return (
     <>
-      {updating || (available && entry.canSelfUpdate) ? null : entry.status === "up-to-date" ? (
+      {current ? (
         <StatusText>
-          <Icon icon={CheckIcon} className="size-[0.8125rem] text-success" />
+          <Icon icon={CheckIcon} className="size-3.5 text-success" />
           Up to date
         </StatusText>
       ) : (
-        <StatusText tone={entry.status === "error" ? "danger" : "muted"}>
-          {STATUS_TEXT[entry.status]}
-        </StatusText>
+        <StatusText>{STATUS_TEXT[entry.status]}</StatusText>
       )}
-      {selfUpdate && (
-        <Button
-          variant={updating ? "secondary" : available ? "primary" : "ghost"}
-          size="sm"
-          disabled={updating || busy}
-          onClick={onUpdate}
-        >
-          {updating ? (
-            <DotSpinner variant="working" label={`Updating ${entry.providerName}`} />
-          ) : (
-            available && <Icon icon={DownloadIcon} />
-          )}
-          {updating ? "Updating…" : available ? "Update" : "Reinstall"}
-        </Button>
-      )}
-      {website !== null && (
+      {!current && website && (
         <Button variant="ghost" size="sm" onClick={() => openExternalUrl(website)}>
           Website
           <Icon icon={ExternalLinkIcon} />
@@ -199,13 +225,19 @@ export function ProviderUpdatesGroup({
       ) : (
         <div className="divide-y divide-line">
           {providers?.map((entry) => {
-            const isChecking = checkingIds.has(entry.providerId);
+            const isChecking = loading || checkingIds.has(entry.providerId);
             const isUpdating = updatingIds.has(entry.providerId) || entry.status === "updating";
-            const version = versionLabel(entry);
-            const detail = detailLine(entry, messages[entry.providerId]);
+            const feedback = messages[entry.providerId];
+            const detail = isChecking || isUpdating ? null : detailLine(entry, feedback);
 
             return (
-              <div key={entry.providerId} className="flex items-center gap-3 px-4 py-3">
+              <div
+                key={entry.providerId}
+                className={cn(
+                  "flex flex-wrap items-center gap-x-3 gap-y-1.5 px-4 py-3 motion-safe:transition-colors motion-safe:duration-200",
+                  isUpdating && "bg-primary/8",
+                )}
+              >
                 <div className="flex size-7 shrink-0 items-center justify-center rounded-chip bg-fg/[0.06] shadow-[inset_0_0_0_1px_var(--color-edge)]">
                   <ProviderMarkLogo
                     kind={entry.providerKind}
@@ -214,50 +246,56 @@ export function ProviderUpdatesGroup({
                     className="size-[1.1875rem]"
                   />
                 </div>
-                <div className="min-w-0 flex-1">
+                <div className="min-w-0 flex-[1_1_9rem]">
                   <div className="flex min-w-0 flex-wrap items-baseline gap-x-2">
                     <span className="max-w-full truncate text-body font-medium text-fg">
                       {entry.providerName}
                     </span>
-                    {version !== null && (
-                      <span className="shrink-0 font-mono text-meta whitespace-nowrap text-fg-muted">
-                        {version}
-                      </span>
-                    )}
+                    <ProviderVersion entry={entry} />
                   </div>
-                  {detail !== null && (
-                    <p
-                      className={cn(
-                        "mt-0.5 truncate text-label",
-                        detail.mono && "font-mono text-meta",
-                        detail.tone === "error"
-                          ? "text-danger"
-                          : detail.tone === "ok"
-                            ? "text-success"
-                            : "text-fg-muted",
-                      )}
-                    >
-                      {detail.text}
-                    </p>
-                  )}
                 </div>
-                <div className="flex shrink-0 items-center gap-1.5">
+                <div aria-live="polite" className="ml-auto flex shrink-0 items-center gap-1.5">
                   <ProviderUpdateAction
                     entry={entry}
-                    busy={isChecking || isUpdating}
+                    checking={isChecking}
+                    feedback={feedback}
+                    onCheck={() => onCheckProvider(entry.providerId)}
                     updating={isUpdating}
                     onUpdate={() => onUpdateProvider(entry.providerId)}
                   />
-                  <Button
-                    variant="ghost"
-                    size="icon-sm"
-                    aria-label={`Check ${entry.providerName} for updates`}
-                    disabled={isChecking || isUpdating}
-                    onClick={() => onCheckProvider(entry.providerId)}
-                  >
-                    <Icon icon={RefreshIcon} className={cn(isChecking && "animate-spin")} />
-                  </Button>
+                  {entry.status !== "error" &&
+                    !(feedback?.tone === "error" && feedback.operation === "check") && (
+                      <Button
+                        variant="ghost"
+                        size="icon-sm"
+                        className="group"
+                        aria-label={`Check ${entry.providerName} for updates`}
+                        disabled={isChecking || isUpdating}
+                        onClick={() => onCheckProvider(entry.providerId)}
+                      >
+                        <Icon
+                          icon={RefreshIcon}
+                          className="motion-safe:transition-transform motion-safe:group-hover:rotate-45"
+                        />
+                      </Button>
+                    )}
                 </div>
+                {detail && (
+                  <p
+                    role={detail.tone === "error" ? "alert" : "status"}
+                    className={cn(
+                      "w-full pl-10 text-label wrap-anywhere select-text",
+                      detail.mono && "font-mono text-meta",
+                      detail.tone === "error"
+                        ? "text-danger"
+                        : detail.tone === "ok"
+                          ? "text-success"
+                          : "text-fg-muted",
+                    )}
+                  >
+                    {detail.text}
+                  </p>
+                )}
               </div>
             );
           })}

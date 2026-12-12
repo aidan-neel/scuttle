@@ -2,6 +2,7 @@ import { omitUndefined } from "@scuttle/shared/object";
 import type { Database } from "bun:sqlite";
 import {
   type ModelSelection,
+  reviewGroupError,
   ModelTierConfig,
   type ModelTierScope,
   type ModelTierSize,
@@ -70,7 +71,12 @@ const parseConfigJson = (raw: string): ModelTierConfig => {
 };
 
 const isConfigEmpty = (config: ModelTierConfig): boolean =>
+  !config.customRoles?.length &&
   config.budget === undefined &&
+  !config.coding &&
+  !config.debugging &&
+  !config.kernel &&
+  !config.ml &&
   config.nano === undefined &&
   config.small === undefined &&
   config.medium === undefined &&
@@ -84,6 +90,10 @@ const isConfigEmpty = (config: ModelTierConfig): boolean =>
 const sanitizeConfig = (config: ModelTierConfig): ModelTierConfig => ({
   ...omitUndefined({
     budget: config.budget,
+    coding: config.coding,
+    debugging: config.debugging,
+    kernel: config.kernel,
+    ml: config.ml,
     nano: config.nano,
     small: config.small,
     medium: config.medium,
@@ -92,6 +102,7 @@ const sanitizeConfig = (config: ModelTierConfig): ModelTierConfig => ({
     max: config.max,
     design: config.design,
   }),
+  ...(config.customRoles?.length ? { customRoles: config.customRoles } : {}),
   ...(config.panel !== undefined && config.panel.length > 0 ? { panel: [...config.panel] } : {}),
   ...(config.council !== undefined && config.council.length > 0
     ? { council: [...config.council] }
@@ -164,6 +175,11 @@ export const writeModelTierScope = (
   return readScopedModelTierConfigs(db);
 };
 
+export class InvalidReviewGroup extends Schema.TaggedError<InvalidReviewGroup>()(
+  "InvalidReviewGroup",
+  { message: Schema.String },
+) {}
+
 export class ModelTierService extends Context.Service<
   ModelTierService,
   {
@@ -171,7 +187,7 @@ export class ModelTierService extends Context.Service<
     readonly setScope: (
       scope: ModelTierScope,
       config: ModelTierConfig,
-    ) => Effect.Effect<ScopedModelTierConfigs>;
+    ) => Effect.Effect<ScopedModelTierConfigs, InvalidReviewGroup>;
     readonly setEnabled: (enabled: boolean) => Effect.Effect<ScopedModelTierConfigs>;
     readonly resolveFor: (target?: TierTarget) => Effect.Effect<ResolvedModelTiers>;
     readonly resolveQuotaAwareSeat: (
@@ -190,6 +206,14 @@ const make = Effect.gen(function* () {
     scope: ModelTierScope,
     config: ModelTierConfig,
   ) {
+    const previous = readScopeConfig(db, modelTierScopeKey(scope));
+    for (const group of ["panel", "council"] as const) {
+      const seats = config[group];
+      if (!seats?.length || JSON.stringify(previous[group]) === JSON.stringify(seats)) continue;
+      const message = reviewGroupError(group, seats);
+      if (message) return yield* new InvalidReviewGroup({ message });
+    }
+
     const next = writeModelTierScope(db, scope, config);
     yield* eventBus.publish({ kind: "modelTiers.updated", modelTiers: next });
     return next;

@@ -29,7 +29,7 @@ const STACK_OFF_NOTE =
 export const describeRoleModels = (db: Database, session: McpSessionContext) => {
   const { agent, tiers } = resolveContext(db, session);
   if (!tiers.enabled) return { configured: {}, note: STACK_OFF_NOTE };
-  const single = C.AgentModelRole.literals.flatMap((role) => {
+  const single = C.BuiltInAgentModelRole.literals.flatMap((role) => {
     const found = resolveRoleModel(tiers, agent, role);
     return found ? [[role, { ...found.model, source: found.source }] as const] : [];
   });
@@ -40,7 +40,16 @@ export const describeRoleModels = (db: Database, session: McpSessionContext) => 
       : [];
   });
   return {
-    configured: { ...Object.fromEntries(single), ...Object.fromEntries(multiSeat) },
+    configured: {
+      ...Object.fromEntries(single),
+      ...Object.fromEntries(
+        tiers.customRoles.map((role) => [
+          role.key,
+          { ...role.selection, source: role.source, description: role.description },
+        ]),
+      ),
+      ...Object.fromEntries(multiSeat),
+    },
     note: "`configured` is what each role runs here. `source` is the model-tier scope (agent, project, or global) or agent-profile (the agent's own model stack). `panel` and `council` start one worker per entry in `seats`. `panel` and `council` fail until the user adds seats in Settings → Model stack. Any other role missing from it runs the worker on your own model and effort. Pass providerId and model to pick a cheaper worker.",
   };
 };
@@ -119,6 +128,8 @@ export const pickModel = (
   if (!tiers.enabled) return { selection: undefined, source: "model-stack-off" };
   // A delegation with no role runs as "medium", so that role's model is what gets used.
   const found = resolveRoleModel(tiers, agent, input.role ?? "medium");
+  if (!found && input.role?.startsWith("custom:"))
+    throw new Error("Unknown custom role: " + input.role);
   if (!found) return { selection: undefined, source: "agent-default" };
   const selection = input.effort ? { ...found.model, effort: input.effort } : found.model;
   if (found.source === "agent-profile") return { selection, source: "agent-profile" };

@@ -49,3 +49,24 @@ describe("a reply that stopped or failed", () => {
     });
   }
 });
+
+describe("message delivery", () => {
+  it("shows a typing bubble instead of an unfinished paragraph", () => {
+    const first = render(turn("The first", "running"));
+    expect(first).toContain("data-typing-bubble");
+    expect(first).not.toContain("The first");
+    const next = render(turn("The first message.\n\nThe sec", "running"));
+    expect(next).toContain("The first message.");
+    expect(next).not.toContain("The sec");
+    expect(next).toContain("data-typing-bubble");
+    const done = render(turn("The first message.\n\nThe second.", "completed"));
+    expect(done).toContain("The second.");
+    expect(done).not.toContain("data-typing-bubble");
+  });
+
+  it("keeps blank lines inside unfinished code out of the transcript", () => {
+    const html = render(turn("Example.\r\n\r\n```ts\nconst partial = 1;\n\nmore", "running"));
+    expect(html).toContain("Example.");
+    expect(html).not.toContain("partial");
+  });
+});

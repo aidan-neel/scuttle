@@ -2,10 +2,8 @@ import { GlobalRegistrator } from "@happy-dom/global-registrator";
 import { afterAll, afterEach, beforeAll, describe, expect, mock, test } from "bun:test";
 import {
   EMPTY_SCOPED_MODEL_TIERS,
-  MODEL_TIER_SIZES,
   type ModelSelection,
   type ModelTierConfig,
-  type ModelTierSize,
   type ProviderSnapshot,
   resolveEffectiveModelTiers,
 } from "@scuttle/contracts";
@@ -13,7 +11,7 @@ import { ProviderId } from "@scuttle/shared/ids";
 import { act, useLayoutEffect, useState } from "react";
 import type { Root } from "react-dom/client";
 type ClientModule = typeof import("react-dom/client");
-type SizesModule = typeof import("../../../src/components/settings/ModelSizesGroup.tsx");
+type SizesModule = typeof import("../../../src/components/settings/TaskRoles.tsx");
 
 const PROVIDER: ProviderSnapshot = {
   id: ProviderId.make("claude"),
@@ -63,7 +61,7 @@ beforeAll(async () => {
   client = await import("react-dom/client");
   motion = await import("motion/react");
   motion.MotionGlobalConfig.skipAnimations = true;
-  sizes = await import("../../../src/components/settings/ModelSizesGroup.tsx");
+  sizes = await import("../../../src/components/settings/TaskRoles.tsx");
 });
 
 afterEach(async () => {
@@ -80,12 +78,12 @@ afterAll(async () => {
 });
 
 const render = async () => {
-  const sizeChanges: Array<[ModelTierSize, ModelSelection | undefined]> = [];
-  const { ModelSizesGroup, withAllModelSizes } = sizes;
+  const sizeChanges: Array<[string, ModelSelection | undefined]> = [];
+  const { TaskRoles } = sizes;
   function Harness() {
     const [layer, setLayer] = useState<ModelTierConfig>({});
     return (
-      <ModelSizesGroup
+      <TaskRoles
         providers={[PROVIDER]}
         layer={layer}
         resolved={resolveEffectiveModelTiers({
@@ -95,11 +93,10 @@ const render = async () => {
         })}
         scopeKind="global"
         projectName={undefined}
-        onSizeChange={(size, next) => {
+        onChange={(size, next) => {
           sizeChanges.push([size, next]);
           setLayer((prev) => ({ ...prev, [size]: next }));
         }}
-        onSetAll={(next) => setLayer((prev) => withAllModelSizes(prev, next))}
       />
     );
   }
@@ -140,24 +137,10 @@ const modelRow = (name: string) =>
     (option) => option.textContent?.trim() === name,
   );
 
-describe("withAllModelSizes", () => {
-  test("sets every size and keeps budget and review seats", () => {
-    const layer: ModelTierConfig = {
-      budget: "large",
-      small: { ...OPUS, effort: "low" },
-      panel: [OPUS],
-    };
-    const next = sizes.withAllModelSizes(layer, OPUS);
-    expect(next.budget).toBe("large");
-    expect(next.panel).toEqual([OPUS]);
-    for (const size of MODEL_TIER_SIZES) expect(next[size]).toEqual(OPUS);
-  });
-});
-
-describe("ModelSizesGroup", () => {
+describe("TaskRoles", () => {
   test("closes a size picker as soon as a model is picked", async () => {
     const { container, sizeChanges } = await render();
-    const [, nanoPicker] = pickers(container);
+    const [, , nanoPicker] = pickers(container);
     await openPicker(nanoPicker);
     expect(nanoPicker?.getAttribute("aria-expanded")).toBe("true");
 
@@ -167,16 +150,70 @@ describe("ModelSizesGroup", () => {
     expect(nanoPicker?.getAttribute("aria-expanded")).toBe("false");
   });
 
-  test("Set all sizes applies one pick to every size in a single action", async () => {
+  test("shows grouped roles and changes Coding independently of Worker", async () => {
     const { container, sizeChanges } = await render();
-    expect(container.textContent).toContain("Set all sizes");
-    const [setAllPicker] = pickers(container);
-    await openPicker(setAllPicker);
-
+    expect(container.textContent).toContain("Investigation");
+    expect(container.textContent).toContain("Escalation");
+    expect(pickers(container)).toHaveLength(10);
+    await openPicker(pickers(container)[0]);
     await click(modelRow("Opus 5.5"));
-
-    expect(setAllPicker?.getAttribute("aria-expanded")).toBe("false");
-    expect(sizeChanges).toEqual([]);
-    expect(container.textContent?.match(/Opus 5\.5/g)?.length).toBe(MODEL_TIER_SIZES.length + 1);
+    expect(sizeChanges).toEqual([["coding", OPUS]]);
+    expect(container.textContent?.match(/Opus 5\.5/g)).toHaveLength(1);
+    expect(container.textContent).toContain("High");
   });
+});
+
+test("adds a custom role through the model picker and preserves its key on rename", async () => {
+  const { CustomRolesGroup } =
+    await import("../../../src/components/settings/CustomRolesGroup.tsx");
+  function Harness() {
+    const [layer, setLayer] = useState<ModelTierConfig>({});
+    const resolved = resolveEffectiveModelTiers({
+      ...EMPTY_SCOPED_MODEL_TIERS,
+      enabled: true,
+      global: layer,
+    });
+    return (
+      <CustomRolesGroup
+        roles={resolved.customRoles}
+        local={layer.customRoles ?? []}
+        scope="global"
+        providers={[PROVIDER]}
+        onChange={(customRoles) => setLayer({ customRoles })}
+      />
+    );
+  }
+  const container = document.createElement("div");
+  document.body.append(container);
+  root = client.createRoot(container);
+  await act(async () => root?.render(<Harness />));
+  const button = (text: string) =>
+    buttons(document.body).find((item) => item.textContent?.trim() === text);
+  const typeText = async (index: number, text: string) => {
+    const input = document.querySelectorAll("form input")[index];
+    const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
+    await act(async () => {
+      set?.call(input, text);
+      input?.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+  };
+  const submit = async () =>
+    act(async () =>
+      document
+        .querySelector("form")
+        ?.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })),
+    );
+  await click(button("Add role"));
+  await typeText(0, "API Docs");
+  await typeText(1, "Write reference pages");
+  await openPicker(button("Choose model"));
+  await click(modelRow("Opus 5.5"));
+  await submit();
+  expect(container.textContent).toContain("API Docs");
+  expect(container.textContent).toContain("Opus 5.5");
+  await click(button("Edit"));
+  await typeText(0, "Guides");
+  expect(document.body.textContent).toContain("custom:api-docs");
+  await submit();
+  expect(container.textContent).toContain("Guides");
 });

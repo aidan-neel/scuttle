@@ -11,8 +11,15 @@ describe("decodeDelegateTaskArgs", () => {
 
   it("lists the allowed roles when the role is unknown", () => {
     expect(() => decodeDelegateTaskArgs({ ...base, role: "huge" })).toThrow(
-      'Invalid role "huge". Allowed values: nano, small, medium, large, xlarge, max, design, agent, workhorse, review, fast, panel, council.',
+      'Invalid role "huge". Allowed values: nano, small, medium, large, xlarge, max, coding, worker, exploration, verification, debugging, design, kernel, ml, hard, escalation, agent, workhorse, review, fast, panel, council, custom:<name>.',
     );
+  });
+
+  it("accepts custom role keys and rejects malformed ones", () => {
+    expect(decodeDelegateTaskArgs({ ...base, role: "custom:api-docs" }).role).toBe(
+      "custom:api-docs",
+    );
+    expect(() => decodeDelegateTaskArgs({ ...base, role: "custom:" })).toThrow("Invalid role");
   });
 
   it("lists the allowed kinds when the kind is unknown", () => {

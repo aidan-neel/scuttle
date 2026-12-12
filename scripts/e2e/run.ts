@@ -174,8 +174,11 @@ export const runScenarioSuite = async (options: {
       log,
     });
   } finally {
-    await driver.close();
-    await h.stop();
+    try {
+      await driver.close();
+    } finally {
+      await h.stop();
+    }
   }
 };
 
