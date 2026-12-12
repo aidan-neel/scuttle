@@ -10,6 +10,14 @@ const STACK_ROLES = [...MODEL_TIER_SIZES, "panel", "council"];
 const instructions = defaultInstructionsMd("Demo", "demo", "/tmp/demo");
 
 describe("model stack orchestration", () => {
+  it("gives leads responsibility for worktree selection and preserving local edits", () => {
+    expect(AGENT_ORCHESTRATION_GUIDELINES).toContain("Manage branches and worktrees yourself.");
+    expect(AGENT_ORCHESTRATION_GUIDELINES).toContain("scuttle_worktree_status");
+    expect(AGENT_ORCHESTRATION_GUIDELINES).toContain(
+      "Never move uncommitted changes without permission.",
+    );
+  });
+
   it.each([
     ["live guidelines", AGENT_ORCHESTRATION_GUIDELINES],
     ["default instructions", instructions],

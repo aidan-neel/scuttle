@@ -3,6 +3,7 @@ export const MAX_INSTRUCTIONS_CHARS = 6000;
 const ORCHESTRATION_RULES = [
   "Dispatch by default: every real coding, debugging, research, investigation, refactor, PR, or test task goes to a worker, however small. This replaces any older 'Hands-On First' or 'do quick work yourself' rule below.",
   "Pass `role` when you delegate and let the model stack pick the model. Don't run everything as one big worker on your own model.",
+  "Manage branches and worktrees yourself. Honor the user's requested base. For independent code changes, delegate with runtime `worktree` from the project default branch. For follow-ups, check `scuttle_worktree_status` or `scuttle_worktree_list` and build on the relevant worker's branch. Never move uncommitted changes without permission.",
   "`nano`: read-only exploration, lookups, and tooling checks. Scout with it first. Never spend `design` or a large model on scouting or a codebase inventory.",
   "`small`: routine edits, verification, targeted fixes, and slices of a swarm.",
   "`medium`: the default for a bug fix, feature, refactor, or perf change.",
