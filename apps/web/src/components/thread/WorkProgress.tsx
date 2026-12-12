@@ -91,9 +91,11 @@ const MIN_RECEIPT_MS = 1000;
 
 const isFailedStep = (step: ActivityItem) => step.status === "failed" || step.kind === "error";
 
+const failedCount = (turn: ThreadTurn) => turn.activities.filter(isFailedStep).length;
+
 const failedNote = (turn: ThreadTurn): string => {
   if (turn.status !== "completed") return "";
-  const failed = turn.activities.filter(isFailedStep).length;
+  const failed = failedCount(turn);
   return failed > 0 ? `, ${failed} failed` : "";
 };
 
@@ -204,7 +206,7 @@ export function WorkProgress({
   readonly turn: ThreadTurn;
   readonly sender?: string | undefined;
 }) {
-  const receipt = turn.status === "completed" ? sender : undefined;
+  const receipt = turn.status === "completed" && sender !== undefined;
   const [toggled, setToggled] = useState<boolean | null>(null);
   const panelId = useId();
   const working = turn.status === "running";
@@ -215,6 +217,7 @@ export function WorkProgress({
   const steps = live ? allSteps.slice(-LIVE_STEP_LIMIT) : allSteps;
   const earlier = allSteps.length - steps.length;
   const hasTrace = allSteps.length > 0 || turn.thinkingText.trim().length > 0;
+  const failed = receipt ? failedCount(turn) : 0;
   const shown = open && (steps.length > 0 || thinking.length > 0);
   const reveal = useWorkReveal(turn);
   const threadLive = useThreadLive(working ? turn.threadId : undefined);
@@ -227,44 +230,45 @@ export function WorkProgress({
       aria-hidden={reveal === "hidden" ? true : undefined}
       className={REVEAL_CLASS[reveal]}
     >
-      <div className={cn("flex h-7 items-center", receipt ? "ml-11" : "justify-center")}>
-        <div data-work-head="" className="flex min-w-0 items-center">
-          <button
-            type="button"
-            tabIndex={0}
-            disabled={!hasTrace}
-            aria-expanded={hasTrace ? open : undefined}
-            aria-controls={hasTrace ? panelId : undefined}
-            onClick={() => setToggled(!open)}
-            className={cn(
-              "inline-flex max-w-full items-center gap-1 rounded-[0.25rem] text-[0.8125rem] leading-[1.125rem] font-normal outline-none transition-colors duration-(--dur-hover) focus-visible:shadow-focus",
-              turn.status === "failed"
-                ? "text-danger/80"
-                : working
-                  ? "text-fg-muted enabled:hover:text-fg-secondary"
-                  : "text-fg-faint enabled:hover:text-fg-muted",
-              "enabled:cursor-pointer",
-            )}
-          >
-            {receipt ? (
-              <span className="truncate text-fg-muted">
-                {receipt}
-                {failedNote(turn)}
-              </span>
-            ) : (
-              <StatusClock turn={turn} />
-            )}
-            {hasTrace && (
-              <Icon
-                icon={ChevronRightIcon}
-                className={cn(
-                  "size-3 shrink-0 transition-transform duration-(--dur-hover) motion-reduce:transition-none",
-                  open && "rotate-90",
-                )}
-              />
-            )}
-          </button>
-        </div>
+      <div
+        className={cn(
+          "flex items-center",
+          sender ? "h-5" : "h-7",
+          receipt ? "ml-11" : "justify-center",
+        )}
+      >
+        {(hasTrace || !receipt) && (
+          <div data-work-head="" className="flex min-w-0 items-center">
+            <button
+              type="button"
+              tabIndex={0}
+              disabled={!hasTrace}
+              aria-expanded={hasTrace ? open : undefined}
+              aria-controls={hasTrace ? panelId : undefined}
+              onClick={() => setToggled(!open)}
+              className={cn(
+                "inline-flex max-w-full items-center gap-1 rounded-[0.25rem] text-[0.8125rem] leading-[1.125rem] font-normal outline-none transition-colors duration-(--dur-hover) focus-visible:shadow-focus",
+                turn.status === "failed"
+                  ? "text-danger/80"
+                  : working
+                    ? "text-fg-muted enabled:hover:text-fg-secondary"
+                    : "text-fg-faint enabled:hover:text-fg-muted",
+                "enabled:cursor-pointer",
+              )}
+            >
+              {receipt ? <span className="truncate">Activity</span> : <StatusClock turn={turn} />}
+              {hasTrace && (
+                <Icon
+                  icon={ChevronRightIcon}
+                  className={cn(
+                    "size-3 shrink-0 transition-transform duration-(--dur-hover) motion-reduce:transition-none",
+                    open && "rotate-90",
+                  )}
+                />
+              )}
+            </button>
+          </div>
+        )}
       </div>
 
       <AnimatePresence initial={false}>
@@ -291,6 +295,14 @@ export function WorkProgress({
               {thinking.length > 0 && (
                 <p className="border-l border-line/80 pl-3 text-[0.8125rem] leading-[1.6] whitespace-pre-wrap break-words text-fg-muted">
                   {thinking}
+                </p>
+              )}
+              {failed > 0 && (
+                <p
+                  data-work-failed=""
+                  className="pl-6 text-[0.75rem] leading-[1.125rem] text-danger/80 tabular-nums"
+                >
+                  {failed === 1 ? "1 step failed" : `${failed} steps failed`}
                 </p>
               )}
               {earlier > 0 && (

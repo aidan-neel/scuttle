@@ -87,3 +87,39 @@ describe("MarkdownView stream completion", () => {
     expect(revealed.length).toBe(0);
   });
 });
+
+describe("bot message bubbles", () => {
+  test("keeps lists with their lead-ins as a reply streams and settles", async () => {
+    const content =
+      "Found two issues.\n\nDetails\n\n- First\n- Second\n\nTwo questions\n\n1. Where?\n2. When?";
+    const container = document.createElement("div");
+    document.body.append(container);
+    root = client.createRoot(container);
+    const show = async (text: string, streaming: boolean) => {
+      await act(async () =>
+        root?.render(<MarkdownView content={text} streaming={streaming} bubbles />),
+      );
+
+      return [...container.querySelectorAll("[data-message-bubble]")];
+    };
+
+    const initial = await show("Found two issues.\n\nDetails", true);
+    expect(initial).toHaveLength(2);
+
+    const live = await show(content, true);
+    expect(live).toHaveLength(3);
+    expect(live[1] === initial[1]).toBe(true);
+    expect(live[1]?.querySelectorAll("ul li")).toHaveLength(2);
+    expect(live[2]?.querySelectorAll("ol li")).toHaveLength(2);
+
+    const settled = await show(content, false);
+    expect(settled).toHaveLength(3);
+    expect(settled.every((node, index) => node === live[index])).toBe(true);
+  });
+
+  test("ordinary thread lists remain document blocks", async () => {
+    const container = await mount("Details\n\n- First\n- Second", false);
+    expect(container.querySelector("[data-message-bubble]")).toBeNull();
+    expect(container.querySelectorAll("p + ul li")).toHaveLength(2);
+  });
+});

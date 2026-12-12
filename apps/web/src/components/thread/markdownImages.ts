@@ -27,7 +27,7 @@ export interface GalleryImage {
   readonly meta?: string | undefined;
 }
 
-type MarkdownPart =
+export type MarkdownPart =
   | { readonly kind: "token"; readonly token: Token; readonly index: number }
   | { readonly kind: "images"; readonly images: ReadonlyArray<GalleryImage> };
 

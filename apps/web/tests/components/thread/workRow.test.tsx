@@ -139,17 +139,49 @@ describe("WorkProgress row", () => {
     expect(document.querySelector("[data-work-live]")).not.toBeNull();
   });
 
-  test("a completed bot reply opens its trace from the sender name", async () => {
+  test("a completed bot reply opens its trace from a quiet Activity toggle, never its name", async () => {
     const turn = makeTurn({ status: "completed", activities: [step("completed")] });
     const button = await render(turn, "Pip");
 
-    expect(button?.textContent).toBe("Pip");
+    expect(button?.textContent).toBe("Activity");
+    expect(button?.className).toContain("text-fg-faint");
     await act(async () => {
       button?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     });
     expect(document.querySelector('[data-work-steps="trace"]')?.textContent).toContain(
       "Read src/webhooks/stripe.ts",
     );
+  });
+
+  test("keeps a bot reply's failed count out of its label and shows it in the trace", async () => {
+    const failed = { ...step("failed", "broken"), kind: "error" } as const;
+    const button = await render(
+      makeTurn({ status: "completed", activities: [step("completed"), failed] }),
+      "Pip",
+    );
+
+    expect(button?.textContent).toBe("Activity");
+    await act(async () => {
+      button?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+    expect(document.querySelector("[data-work-failed]")?.textContent).toBe("1 step failed");
+  });
+
+  test("shows nothing under a completed bot reply that left no trace", async () => {
+    await render(
+      makeTurn({ status: "completed", assistantMessage: "Hi", durationMs: 2_000 }),
+      "Pip",
+    );
+
+    expect(document.querySelector("[data-work-row]")?.textContent).toBe("");
+    expect(document.querySelector("[data-work-row] button")).toBeNull();
+  });
+
+  test("a running bot turn still reads Working for with its clock", async () => {
+    const button = await render(makeTurn({ activities: [step("running")] }), "Pip");
+
+    expect(button?.textContent).toMatch(/^Working for/);
+    expect(button?.textContent).not.toContain("Pip");
   });
 
   test("turns into a faint Worked for receipt once the running turn completes", async () => {

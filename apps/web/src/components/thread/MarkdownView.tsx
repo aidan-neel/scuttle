@@ -16,6 +16,7 @@ import {
 } from "./markdownStream.ts";
 import { lexMarkdown } from "./markdownLex.ts";
 import { groupImageBlocks, toGalleryImage } from "./markdownImages.ts";
+import { groupMessageBlocks } from "./markdownMessages.ts";
 import { withoutTaskCheckbox } from "./markdownTasks.ts";
 import {
   InlineMarkdownImage,
@@ -305,15 +306,18 @@ const MarkdownBlock = memo(function MarkdownBlock({
 });
 
 function MarkdownBlocks({
+  bubbles,
   tokens,
   settledCount,
   openEnd = false,
 }: {
   readonly tokens: ReadonlyArray<Token>;
+  readonly bubbles: boolean;
   readonly settledCount: number;
   readonly openEnd?: boolean;
 }) {
-  return groupImageBlocks(tokens).map((part, idx) => {
+  const parts = groupImageBlocks(tokens);
+  const blocks = parts.map((part, idx) => {
     const key = `b-${idx}`;
     return part.kind === "images" ? (
       <MarkdownImages key={key} images={part.images} />
@@ -327,6 +331,18 @@ function MarkdownBlocks({
       />
     );
   });
+
+  if (!bubbles) return blocks;
+
+  return groupMessageBlocks(parts).map((group) =>
+    group.kind === "block" ? (
+      blocks[group.index]
+    ) : (
+      <div key={group.index} data-message-bubble="">
+        {group.indices.map((index) => blocks[index])}
+      </div>
+    ),
+  );
 }
 
 const getStreamCache = (cacheId: string): MarkdownStreamCache => {
@@ -368,10 +384,12 @@ function MarkdownBody({
   text,
   live,
   softWrapped,
+  bubbles,
 }: {
   readonly text: string;
   readonly live: boolean;
   readonly softWrapped: boolean;
+  readonly bubbles: boolean;
 }) {
   const cacheId = useId();
   const bodyRef = useBlockReveal();
@@ -383,20 +401,15 @@ function MarkdownBody({
     [cacheId],
   );
 
-  if (!live) {
-    const tokens = lexMarkdown(text, softWrapped);
-    return (
-      <div ref={bodyRef} className={BODY_CLASS}>
-        <MarkdownBlocks tokens={tokens} settledCount={tokens.length} />
-      </div>
-    );
-  }
+  const { settled, tail, openEnd } = live
+    ? lexStreamingMarkdown(text, getStreamCache(cacheId))
+    : { settled: lexMarkdown(text, softWrapped), tail: [], openEnd: false };
 
-  const { settled, tail, openEnd } = lexStreamingMarkdown(text, getStreamCache(cacheId));
   return (
     <div ref={bodyRef} className={BODY_CLASS}>
       <MarkdownBlocks
-        tokens={[...settled, ...tail]}
+        bubbles={bubbles}
+        tokens={live ? [...settled, ...tail] : settled}
         settledCount={settled.length}
         openEnd={openEnd}
       />
@@ -408,16 +421,26 @@ function SmoothedMarkdownBody({
   content,
   streaming,
   softWrapped,
+  bubbles,
 }: {
   readonly content: string;
   readonly streaming: boolean;
   readonly softWrapped: boolean;
+  readonly bubbles: boolean;
 }) {
   const { text, typing } = useSmoothedStream(content, streaming);
-  return <MarkdownBody text={text} live={streaming || typing} softWrapped={softWrapped} />;
+  return (
+    <MarkdownBody
+      bubbles={bubbles}
+      text={text}
+      live={streaming || typing}
+      softWrapped={softWrapped}
+    />
+  );
 }
 
 interface MarkdownViewProps {
+  readonly bubbles?: boolean;
   readonly content: string;
   readonly streaming?: boolean;
   /** Hard-wrapped documents: a single newline is a space instead of a line break. */
@@ -428,10 +451,16 @@ export const MarkdownView = memo(function MarkdownView({
   content,
   streaming = false,
   softWrapped = false,
+  bubbles = false,
 }: MarkdownViewProps) {
   return (
     <MarkdownGalleryScope markdown={content}>
-      <SmoothedMarkdownBody content={content} streaming={streaming} softWrapped={softWrapped} />
+      <SmoothedMarkdownBody
+        bubbles={bubbles}
+        content={content}
+        streaming={streaming}
+        softWrapped={softWrapped}
+      />
     </MarkdownGalleryScope>
   );
 });
@@ -441,14 +470,16 @@ export const PacedMarkdownView = memo(function PacedMarkdownView({
   content,
   text,
   live,
+  bubbles = false,
 }: {
+  readonly bubbles?: boolean;
   readonly content: string;
   readonly text: string;
   readonly live: boolean;
 }) {
   return (
     <MarkdownGalleryScope markdown={content}>
-      <MarkdownBody text={text} live={live} softWrapped={false} />
+      <MarkdownBody bubbles={bubbles} text={text} live={live} softWrapped={false} />
     </MarkdownGalleryScope>
   );
 });

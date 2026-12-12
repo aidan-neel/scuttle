@@ -4,7 +4,7 @@
 
 ### Bot conversations
 
-- Bot replies group short messages together and show the bot’s avatar beside the latest reply. The bot’s name replaces the finished timer and opens the activity log.
+- Bot replies keep lists and quotes in the same bubble as their introduction. Only the latest reply shows the avatar. Select Activity to see completed steps and failures.
 - Expand the file count under a turn to see paths and line counts for up to 100 files recorded in new checkpoints. Older checkpoints keep their totals.
 - Active tabs and sidebar rows use a flat fill. The sync prompt blends into the sidebar. Questions appear in a compact card above the composer.
 
