@@ -10,7 +10,7 @@ const KEYCAP = cn(
   "rounded-chip font-mono text-[0.6875rem] text-fg-muted shadow-[inset_0_0_0_1px_var(--color-edge-strong)]",
 );
 const ROW =
-  "flex w-full items-start gap-2.5 rounded-row px-2.5 py-2 text-left transition-[background-color,box-shadow] duration-(--dur-hover)";
+  "flex w-full items-start gap-2.5 rounded-row px-2.5 py-1.5 text-left transition-[background-color,box-shadow] duration-(--dur-hover)";
 const ROW_SELECTED = "bg-raised shadow-[inset_0_0_0_1px_var(--color-edge-strong)]";
 
 function SelectedMark({ multi }: { readonly multi: boolean }) {
@@ -74,9 +74,11 @@ export function QuestionOptionRow({
         </kbd>
       )}
       <span className="min-w-0 flex-1">
-        <span className="block text-body break-words text-fg">{option.label}</span>
+        <span className="block text-body font-medium break-words text-fg">{option.label}</span>
         {showDetail && (
-          <span className="block text-label break-words text-fg-muted">{option.description}</span>
+          <span className="mt-px block text-label break-words text-fg-muted">
+            {option.description}
+          </span>
         )}
       </span>
     </button>

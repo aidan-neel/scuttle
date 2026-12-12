@@ -126,7 +126,6 @@ const AgentRow = memo(function AgentRow({ agent, isCurrent, isFiltered, actions 
               className={cn(
                 "flex w-full items-center gap-2.5 rounded-row p-2 text-left outline-none focus-visible:shadow-(--shadow-focus)",
                 isFiltered && !isCurrent ? "bg-fg/7" : sidebarRowSurface(isCurrent),
-                isCurrent && "focus-visible:shadow-[var(--shadow-focus),var(--shadow-raised)]",
               )}
             />
           }

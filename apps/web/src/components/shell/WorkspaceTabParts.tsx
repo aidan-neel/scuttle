@@ -88,7 +88,7 @@ const inactiveSizing = (label: string) =>
 export const tabClass = (active: boolean, label: string) =>
   cn(
     "desktop-no-drag relative flex h-8 items-center gap-2 rounded-row px-2.5 text-label data-[fade-cut=whole]:pointer-events-none data-[fade-cut=whole]:opacity-0 [&[data-fade-cut=lead]>:first-child]:invisible",
-    active ? "shrink-0 bg-selected shadow-(--shadow-tab)" : inactiveSizing(label),
+    active ? "shrink-0 bg-fg/7" : inactiveSizing(label),
   );
 
 export function WorkspaceTabButton({

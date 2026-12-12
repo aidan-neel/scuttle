@@ -3,7 +3,6 @@
     inset 0 0 0 1px var(--color-edge), inset 0 1px 0 var(--color-edge-highlight),
     0 1px 2px rgb(0 0 0 / 22%);
   --shadow-primary: inset 0 1px 0 rgb(255 255 255 / 32%), 0 1px 2px rgb(0 0 0 / 28%);
-  --shadow-tab: inset 0 0 0 1px var(--color-edge);
   --shadow-composer:
     inset 0 0 0 1px var(--color-edge), 0 3px 8px rgb(0 0 0 / 9%), 0 2px 5px rgb(0 0 0 / 9%),
     0 1px 1px rgb(0 0 0 / 10%);
@@ -42,10 +41,6 @@
 
 @utility shadow-primary {
   box-shadow: var(--shadow-primary);
-}
-
-@utility shadow-tab {
-  box-shadow: var(--shadow-tab);
 }
 
 @utility shadow-composer {
@@ -113,7 +108,6 @@ html[data-appearance="light"] {
   --scrollbar-thumb-active: rgb(15 23 42 / 44%);
   --shadow-raised: inset 0 0 0 1px var(--color-edge);
   --shadow-primary: 0 0 transparent;
-  --shadow-tab: inset 0 0 0 1px var(--color-edge);
   --shadow-composer: inset 0 0 0 1px var(--color-edge);
   --shadow-composer-focus: inset 0 0 0 1px var(--color-edge-strong);
   --shadow-focus: 0 0 0 2px color-mix(in oklab, var(--color-primary) 42%, transparent);
@@ -288,7 +282,6 @@ html[data-theme="charcoal"] {
   --fill-primary-press-bottom: #006dc2;
   --shadow-raised: none;
   --shadow-primary: 0 0 transparent;
-  --shadow-tab: none;
   --shadow-composer: inset 0 0 0 1px var(--color-edge);
   --shadow-composer-focus: inset 0 0 0 1px var(--color-edge-strong);
   --shadow-canvas: none;

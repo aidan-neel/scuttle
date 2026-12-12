@@ -8,6 +8,12 @@ export const visibleConversationTurns = <T extends Pick<ThreadTurn, "origin">>(
   turns: ReadonlyArray<T>,
 ): ReadonlyArray<T> => turns.filter((turn) => !isBounce(turn));
 
+export const latestReplyTurn = (turns: ReadonlyArray<ThreadTurn>) =>
+  turns.findLast(
+    (turn) =>
+      turn.assistantMessage.trim().length > 0 || (turn.assistantAttachments?.length ?? 0) > 0,
+  );
+
 /** Permission requests that no visible turn renders. The question panel covers pending questions. */
 export const hiddenPermissionRequests = (
   turns: ReadonlyArray<ThreadTurn>,

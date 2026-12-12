@@ -80,10 +80,16 @@ const botMidTurnQueue: Scenario = {
     const before = lastTurn.indexOf("fake-acp model=");
     const afterTool = lastTurn.indexOf("Started the design worker.");
     check(
-      "Text before a tool call and text after it render as one reply, in order, under one work row",
-      before !== -1 && afterTool > before && lastTurn.includes("Worked for"),
+      "Bot text stays in order without a completion timer",
+      before !== -1 && afterTool > before && !lastTurn.includes("Worked for"),
       lastTurn,
     );
+    const latestAvatar = await page.eval(`(() => {
+      const avatars = document.querySelectorAll("[data-reply-avatar]");
+      const latest = [...document.querySelectorAll("article[data-turn-id]")].at(-1);
+      return avatars.length === 1 && latest?.contains(avatars[0]);
+    })()`);
+    check("Only the latest reply carries the bot avatar", latestAvatar === true);
     await ctx.shot("announce-then-report");
 
     const replyPath = NodePath.join(h.tempRoot, "partial-link.md");

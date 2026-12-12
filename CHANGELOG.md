@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+### Bot conversations
+
+- Bot replies group short messages together and show the bot’s avatar beside the latest reply. The bot’s name replaces the finished timer and opens the activity log.
+- Expand the file count under a turn to see paths and line counts for up to 100 files recorded in new checkpoints. Older checkpoints keep their totals.
+- Active tabs and sidebar rows use a flat fill. The sync prompt blends into the sidebar. Questions appear in a compact card above the composer.
+
 ### Bot turns
 
 - Ask a bot to create a reusable agent in the same project. Describe its job, constraints and preferred model. The bot saves its instructions and links to its new thread.

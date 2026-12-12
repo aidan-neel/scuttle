@@ -70,6 +70,10 @@ describe("Turn diff baseline", () => {
         expect(checkpoints.map((cp) => cp.ordinal)).toEqual([0, 1, 2, 3]);
         expect(diffOf(checkpoints[1])).toEqual({ filesChanged: 1, insertions: 1, deletions: 0 });
         expect(diffOf(checkpoints[2])).toEqual({ filesChanged: 2, insertions: 2, deletions: 0 });
+        expect(checkpoints[2]?.files).toEqual([
+          { path: "d.txt", insertions: 1, deletions: 0 },
+          { path: "shared.txt", insertions: 1, deletions: 0 },
+        ]);
         expect(diffOf(checkpoints[3])).toEqual({ filesChanged: 0, insertions: 0, deletions: 0 });
         expect(listScuttleRefs(repo)).toEqual(checkpoints.map((cp) => cp.ref));
 

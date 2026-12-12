@@ -3,6 +3,7 @@ import type {
   AssistantAttachment,
   PendingApproval,
   RespondApprovalInput,
+  ThreadCheckpoint,
   ThreadTurn,
   ThreadVisualization,
 } from "@scuttle/contracts";
@@ -16,7 +17,9 @@ import {
   useMotionValue,
   useReducedMotion,
 } from "motion/react";
-import { memo, type ReactNode, type RefObject, useEffect, useRef, useState } from "react";
+import { memo, type ReactNode, type RefObject, use, useEffect, useRef, useState } from "react";
+import { LeadIdentityContext } from "@/components/agents/leadIdentity.ts";
+import { BotIdenticon } from "@/components/ui/BotIdenticon.tsx";
 import { Button } from "@/components/ui/Button.tsx";
 import { HeightReveal } from "@/components/ui/HeightReveal.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
@@ -33,12 +36,15 @@ import { AttachmentGallery, ImageGalleryProvider } from "./MarkdownImageGallery.
 import { trimSettledPendingLink } from "./markdownPendingLink.ts";
 import { MarkdownView, PacedMarkdownView } from "./MarkdownView.tsx";
 import { isQuestionApproval } from "./questionModel.ts";
+import { TurnChanges } from "./TurnChanges.tsx";
 import { UserPromptText } from "./UserPromptText.tsx";
 import { useSmoothedStream } from "./useSmoothedStream.ts";
 import { WorkProgress } from "./WorkProgress.tsx";
 
 interface ThreadTurnViewProps {
   readonly turn: ThreadTurn;
+  readonly checkpoint?: ThreadCheckpoint | undefined;
+  readonly latestReply?: boolean;
   readonly timestamp?: string | undefined;
   readonly anchored?: boolean;
   /** A turn that just arrived, as opposed to one already on the page or loaded from history. */
@@ -178,6 +184,8 @@ function AgentPromptLabel({ author, steer }: { readonly author: string; readonly
 
 export const ThreadTurnView = memo(function ThreadTurnView({
   turn,
+  latestReply,
+  checkpoint,
   timestamp,
   anchored = false,
   entering = false,
@@ -190,6 +198,7 @@ export const ThreadTurnView = memo(function ThreadTurnView({
   returnFocusId,
   onRespondApproval,
 }: ThreadTurnViewProps) {
+  const lead = use(LeadIdentityContext);
   const imageAttachments = (turn.attachments ?? []).filter(isImageAttachment);
   const streaming = turn.status === "running";
   const replyText =
@@ -202,6 +211,7 @@ export const ThreadTurnView = memo(function ThreadTurnView({
     streaming,
   );
   const hasReply = replyText.trim().length > 0;
+  const botReply = lead !== null && (hasReply || sentImages.length > 0);
   const reduced = useReducedMotion() === true;
   const [repliedAtMount] = useState(hasReply);
   const [liveAtMount] = useState(!hasReply || streaming);
@@ -254,7 +264,10 @@ export const ThreadTurnView = memo(function ThreadTurnView({
           <p className="mb-2 text-center text-meta text-fg-faint tabular-nums">{clockTime}</p>
         )
       ) : (
-        <div data-user-message="" className="mb-6 flex flex-col items-end gap-1.5">
+        <div
+          data-user-message=""
+          className={cn("flex flex-col items-end gap-1.5", lead ? "mb-4" : "mb-6")}
+        >
           {isAgent && (
             <AgentPromptLabel
               author={peerAuthor(turn.userMessage) ?? agentPromptAuthor ?? "the parent agent"}
@@ -285,7 +298,10 @@ export const ThreadTurnView = memo(function ThreadTurnView({
               <div
                 data-user-bubble=""
                 className={cn(
-                  "min-w-0 rounded-canvas bg-bubble px-3.5 py-2 text-[0.90625rem] leading-[1.5] text-fg break-words",
+                  "min-w-0 break-words",
+                  lead && !isAgent
+                    ? "rounded-[9px] bg-primary px-3 py-1.5 text-sm leading-5 text-on-primary"
+                    : "rounded-canvas bg-bubble px-3.5 py-2 text-[0.90625rem] leading-[1.5] text-fg",
                   !isAgent && "whitespace-pre-wrap",
                 )}
               >
@@ -296,14 +312,19 @@ export const ThreadTurnView = memo(function ThreadTurnView({
         </div>
       )}
 
-      <div className="flex flex-col gap-1.5">
+      <div data-bot-reply={botReply ? "" : undefined} className="flex flex-col gap-1.5">
         <LandingWorkRow entering={entering && opening}>
-          <WorkProgress turn={turn} />
+          <WorkProgress turn={turn} sender={lead?.name} />
         </LandingWorkRow>
 
         {questions.map(renderApproval)}
 
-        <div className="relative space-y-4 empty:hidden">
+        <div className={cn("relative space-y-4 empty:hidden", botReply && "ml-8")}>
+          {botReply && latestReply && (
+            <div data-reply-avatar="" className="absolute bottom-1 -left-8 mb-0">
+              <BotIdenticon avatar={lead.avatar} size="md" />
+            </div>
+          )}
           <ImageGalleryProvider
             markdown={replyText}
             attachments={sentImages}
@@ -336,6 +357,11 @@ export const ThreadTurnView = memo(function ThreadTurnView({
           ))}
         </div>
       </div>
+      {checkpoint && (
+        <div className={lead ? "ml-8" : undefined}>
+          <TurnChanges checkpoint={checkpoint} />
+        </div>
+      )}
       <AnimatePresence initial={false}>{permissions.map(renderApproval)}</AnimatePresence>
       <LiveReveal
         shown={turn.status === "failed" && turn.error !== undefined && turn.error.length > 0}

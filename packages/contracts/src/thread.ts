@@ -259,6 +259,14 @@ export const ThreadTurn = Schema.Struct({
 });
 export type ThreadTurn = typeof ThreadTurn.Type;
 
+export const CheckpointFiles = Schema.Array(
+  Schema.Struct({
+    path: Schema.String,
+    insertions: Schema.Number,
+    deletions: Schema.Number,
+  }),
+);
+
 export const ThreadCheckpoint = Schema.Struct({
   id: Schema.String,
   threadId: ThreadId,
@@ -266,6 +274,7 @@ export const ThreadCheckpoint = Schema.Struct({
   ordinal: Schema.Number,
   ref: Schema.String,
   commitOid: Schema.String,
+  files: Schema.optionalKey(CheckpointFiles),
   filesChanged: Schema.Number,
   insertions: Schema.Number,
   deletions: Schema.Number,

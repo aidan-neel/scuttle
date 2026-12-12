@@ -1,12 +1,17 @@
 import type { Database } from "bun:sqlite";
-import type { Thread, ThreadCheckpoint } from "@scuttle/contracts";
+import { CheckpointFiles, type Thread, type ThreadCheckpoint } from "@scuttle/contracts";
 import { ThreadId, TurnId } from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
 import type * as CheckpointService from "./CheckpointService.ts";
 import type * as EventBus from "./EventBus.ts";
 import { readThreadById } from "./threadStore.ts";
 
+const decodeFiles = Schema.decodeUnknownSync(Schema.fromJsonString(CheckpointFiles));
+const MAX_CHECKPOINT_FILES = 100;
+
 interface CheckpointRow {
+  readonly files_json: string | null;
   readonly id: string;
   readonly thread_id: string;
   readonly turn_id: string | null;
@@ -27,6 +32,7 @@ const rowToCheckpoint = (row: CheckpointRow): ThreadCheckpoint => ({
   ref: row.ref,
   commitOid: row.commit_oid,
   filesChanged: row.files_changed,
+  ...(row.files_json === null ? {} : { files: decodeFiles(row.files_json) }),
   insertions: row.insertions,
   deletions: row.deletions,
   createdAt: row.created_at,
@@ -59,8 +65,8 @@ export const readCheckpointByOrdinal = (
 const insertCheckpointRow = (db: Database, cp: ThreadCheckpoint): ThreadCheckpoint => {
   db.query(
     `INSERT OR IGNORE INTO thread_checkpoints
-       (id, thread_id, turn_id, ordinal, ref, commit_oid, files_changed, insertions, deletions, created_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       (id, thread_id, turn_id, ordinal, ref, commit_oid, files_changed, insertions, deletions, created_at, files_json)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   ).run(
     cp.id,
     cp.threadId,
@@ -72,6 +78,7 @@ const insertCheckpointRow = (db: Database, cp: ThreadCheckpoint): ThreadCheckpoi
     cp.insertions,
     cp.deletions,
     cp.createdAt,
+    cp.files ? JSON.stringify(cp.files) : null,
   );
   return readCheckpointByOrdinal(db, cp.threadId, cp.ordinal) ?? cp;
 };
@@ -150,15 +157,14 @@ export const capturePostTurnCheckpoint = async (input: {
     );
     if (!captured || !readThreadById(db, thread.id)) return null;
     const fromRef = input.preTurnCommitOid ?? prev?.ref;
+    const emptyDiff = { filesChanged: 0, insertions: 0, deletions: 0, files: [] };
     const diff = fromRef
       ? await Effect.runPromise(
           checkpointService
             .diffCheckpointSummary({ cwd: thread.cwd, fromRef, toRef: captured.ref })
-            .pipe(
-              Effect.catch(() => Effect.succeed({ filesChanged: 0, insertions: 0, deletions: 0 })),
-            ),
+            .pipe(Effect.catch(() => Effect.succeed(emptyDiff))),
         )
-      : { filesChanged: 0, insertions: 0, deletions: 0 };
+      : emptyDiff;
     const stored = insertCheckpointRow(db, {
       id: crypto.randomUUID(),
       threadId: thread.id,
@@ -167,6 +173,7 @@ export const capturePostTurnCheckpoint = async (input: {
       ref: captured.ref,
       commitOid: captured.commitOid,
       filesChanged: diff.filesChanged,
+      ...(diff.filesChanged > 0 ? { files: diff.files.slice(0, MAX_CHECKPOINT_FILES) } : {}),
       insertions: diff.insertions,
       deletions: diff.deletions,
       createdAt: captured.capturedAt,

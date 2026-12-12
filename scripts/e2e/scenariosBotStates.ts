@@ -135,24 +135,29 @@ const LABEL_CONTRAST = (name: string) => `(() => {
   const label = row?.querySelector("[data-row-status]");
   if (!label) return null;
   const ctx = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
-  const rgb = (color) => {
-    ctx.clearRect(0, 0, 1, 1);
+  const paint = (color) => {
     ctx.fillStyle = color;
     ctx.fillRect(0, 0, 1, 1);
-    return [...ctx.getImageData(0, 0, 1, 1).data.slice(0, 3)];
   };
+  const rgb = () => [...ctx.getImageData(0, 0, 1, 1).data.slice(0, 3)];
+
   const lum = ([r, g, b]) => {
     const ch = (v) => { v /= 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; };
     return 0.2126 * ch(r) + 0.7152 * ch(g) + 0.0722 * ch(b);
   };
-  let node = row;
-  let bg = "rgba(0, 0, 0, 0)";
-  while (node && (bg === "rgba(0, 0, 0, 0)" || bg === "transparent")) {
-    bg = getComputedStyle(node).backgroundColor;
-    node = node.parentElement;
+
+  const layers = [];
+  for (let node = label; node; node = node.parentElement) {
+    layers.push(getComputedStyle(node).backgroundColor);
   }
-  const [a, b] = [lum(rgb(getComputedStyle(label).color)), lum(rgb(bg))].sort((x, y) => y - x);
-  return { ratio: Math.round(((a + 0.05) / (b + 0.05)) * 100) / 100, color: getComputedStyle(label).color, bg };
+
+  layers.reverse().forEach(paint);
+  const bg = rgb();
+  const color = getComputedStyle(label).color;
+  paint(color);
+  const [a, b] = [lum(rgb()), lum(bg)].sort((x, y) => y - x);
+
+  return { ratio: Math.round(((a + 0.05) / (b + 0.05)) * 100) / 100, color, bg };
 })()`;
 
 const BADGE_FIT = (name: string) => `(() => {

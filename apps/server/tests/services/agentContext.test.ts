@@ -101,7 +101,7 @@ describe("agentContext & check-in scheduler", () => {
           expect(recordedPrompts[0]!.prompt).toContain("/memories?q=");
           expect(recordedPrompts[0]!.prompt).not.toContain("Purpose:");
           expect(recordedPrompts[0]!.prompt).toContain(
-            "one permanent message, never an in-progress thinking trace",
+            "Each short paragraph appears as a separate chat bubble",
           );
           expect(recordedPrompts[0]!.prompt).toContain("status line during a long tool call");
           expect(recordedPrompts[0]!.prompt).toContain("Stay conversational and proportional.");

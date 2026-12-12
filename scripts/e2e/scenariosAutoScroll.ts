@@ -56,7 +56,7 @@ const inView = (elementExpr: string) =>
   })()`;
 
 const bubble = (prefix: string) =>
-  `[...document.querySelectorAll("article[data-turn-id] .bg-bubble")].find((el) => el.textContent.startsWith(${js(prefix)}))`;
+  `[...document.querySelectorAll("article[data-turn-id] [data-user-bubble]")].find((el) => el.textContent.startsWith(${js(prefix)}))`;
 
 const send = async (ctx: ScenarioContext, text: string) => {
   await typeInComposer(ctx.page, text);
@@ -184,7 +184,7 @@ const WAKE_SETTLED = `new Promise((done) => {
   const topOf = () => [...document.querySelectorAll("article[data-turn-id]")].at(-1)?.getBoundingClientRect().top;
   const isWake = () => {
     const last = [...document.querySelectorAll("article[data-turn-id]")].at(-1);
-    return last !== undefined && last.querySelector("[data-crew-row], .bg-bubble") === null;
+    return last !== undefined && last.querySelector("[data-crew-row], [data-user-bubble]") === null;
   };
   let still = 0;
   let last = topOf();
@@ -214,7 +214,7 @@ const probeWake = async (ctx: ScenarioContext) => {
         },
         wake: {
           top: last.getBoundingClientRect().top,
-          hasBubble: Boolean(last.querySelector(".bg-bubble")),
+          hasBubble: Boolean(last.querySelector("[data-user-bubble]")),
           hasLine: Boolean(last.querySelector("[data-crew-row]")),
           text: last.innerText.slice(0, 80),
         },
