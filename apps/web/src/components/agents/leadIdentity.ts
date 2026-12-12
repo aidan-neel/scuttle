@@ -1,7 +1,9 @@
+import type { BotAvatar } from "@scuttle/shared/botAvatar";
 import { createContext, type ReactNode } from "react";
 
 export interface LeadIdentity {
   readonly name: string;
+  readonly avatar: BotAvatar;
   readonly face: ReactNode;
 }
 

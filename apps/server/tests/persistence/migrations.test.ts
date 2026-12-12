@@ -21,7 +21,7 @@ describe("versioned migrations and skill header scanning", () => {
     }
   });
 
-  it("initializes fresh DB at user_version 6 with nullable agent_id and provider_configs.home_path idempotently", () => {
+  it("initializes fresh DB at user_version 7 with nullable agent_id and provider_configs.home_path idempotently", () => {
     const db = new Database(":memory:");
     try {
       db.run("PRAGMA foreign_keys = ON;");
@@ -30,7 +30,7 @@ describe("versioned migrations and skill header scanning", () => {
       const version = db
         .query<{ readonly user_version: number }, []>("PRAGMA user_version")
         .get()?.user_version;
-      expect(version).toBe(6);
+      expect(version).toBe(7);
 
       const delegationCols = db
         .query<{ readonly name: string; readonly notnull: number }, []>(
@@ -67,13 +67,13 @@ describe("versioned migrations and skill header scanning", () => {
       const versionAfterSecond = db
         .query<{ readonly user_version: number }, []>("PRAGMA user_version")
         .get()?.user_version;
-      expect(versionAfterSecond).toBe(6);
+      expect(versionAfterSecond).toBe(7);
     } finally {
       db.close();
     }
   });
 
-  it("upgrades v1 DB to v6 by adding idx_threads_non_idle and v3 columns", () => {
+  it("upgrades v1 DB to v7 by adding idx_threads_non_idle and v3 columns", () => {
     const db = new Database(":memory:");
     try {
       db.run("PRAGMA foreign_keys = ON;");
@@ -85,7 +85,7 @@ describe("versioned migrations and skill header scanning", () => {
 
       expect(
         db.query<{ readonly user_version: number }, []>("PRAGMA user_version").get()?.user_version,
-      ).toBe(6);
+      ).toBe(7);
       const indexes = db
         .query<{ readonly name: string }, []>("SELECT name FROM sqlite_master WHERE type = 'index'")
         .all()
@@ -96,7 +96,7 @@ describe("versioned migrations and skill header scanning", () => {
     }
   });
 
-  it("upgrades v2 DB to v6 by adding delegation key and thread active_runtime columns", () => {
+  it("upgrades v2 DB to v7 by adding delegation key and thread active_runtime columns", () => {
     const db = new Database(":memory:");
     try {
       applyScuttleMigrations(db);
@@ -115,10 +115,28 @@ describe("versioned migrations and skill header scanning", () => {
       expect(columnsOf("threads")).toContain("active_runtime");
       expect(
         db.query<{ readonly user_version: number }, []>("PRAGMA user_version").get()?.user_version,
-      ).toBe(6);
+      ).toBe(7);
     } finally {
       db.close();
     }
+  });
+
+  it("keeps older checkpoint totals when adding file details to a v6 database", () => {
+    using db = new Database(":memory:");
+    applyScuttleMigrations(db);
+    db.run(`
+      ALTER TABLE thread_checkpoints DROP COLUMN files_json;
+      INSERT INTO thread_checkpoints (id, thread_id, ordinal, ref, commit_oid, files_changed, created_at)
+      VALUES ('cp', 'thread', 1, 'ref', 'oid', 3, 't');
+      PRAGMA user_version = 6;
+    `);
+
+    applyScuttleMigrations(db);
+
+    expect(db.query("SELECT files_changed, files_json FROM thread_checkpoints").get()).toEqual({
+      files_changed: 3,
+      files_json: null,
+    });
   });
 
   it("upgrades a v5 DB to a unique agents.primary_thread_id index that rejects a second Bot on one thread", () => {
@@ -237,7 +255,7 @@ describe("versioned migrations and skill header scanning", () => {
 
       expect(
         db.query<{ readonly user_version: number }, []>("PRAGMA user_version").get()?.user_version,
-      ).toBe(6);
+      ).toBe(7);
       expect(
         db.query<{ readonly foreign_keys: number }, []>("PRAGMA foreign_keys").get()?.foreign_keys,
       ).toBe(1);

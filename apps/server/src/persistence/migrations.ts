@@ -15,7 +15,7 @@ import {
 import { ensureThreadFeatureSchemas, ensureThreadTriageSchemas } from "./threadSchemas.ts";
 
 // Bump CURRENT_SCHEMA_VERSION and add a versioned migration step for future schema changes.
-const CURRENT_SCHEMA_VERSION = 6;
+const CURRENT_SCHEMA_VERSION = 7;
 
 const SCHEMA_TABLES_SQL = `
   CREATE TABLE IF NOT EXISTS scuttle_meta (
@@ -381,6 +381,7 @@ export const applyScuttleMigrations = (db: Database): void => {
       ensureThreadTriageSchemas(db);
       if (version < 5) repairCostSessionBaselines(db);
       if (version < 6) ensureAgentPrimaryThreadUnique(db);
+      if (version < 7) ensureThreadFeatureSchemas(db);
       db.run(`PRAGMA user_version = ${CURRENT_SCHEMA_VERSION};`);
     })();
     scopeProjectPathsByEnvironment(db);

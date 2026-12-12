@@ -197,7 +197,14 @@ function TraceStep({ step, live }: { readonly step: ActivityItem; readonly live:
  * The row starts collapsed. Opened while running, it lists the latest steps under the clock; once
  * the turn settles it shows the full trace. The user's toggle holds for the rest of the turn.
  */
-export function WorkProgress({ turn }: { readonly turn: ThreadTurn }) {
+export function WorkProgress({
+  turn,
+  sender,
+}: {
+  readonly turn: ThreadTurn;
+  readonly sender?: string | undefined;
+}) {
+  const receipt = turn.status === "completed" ? sender : undefined;
   const [toggled, setToggled] = useState<boolean | null>(null);
   const panelId = useId();
   const working = turn.status === "running";
@@ -220,7 +227,7 @@ export function WorkProgress({ turn }: { readonly turn: ThreadTurn }) {
       aria-hidden={reveal === "hidden" ? true : undefined}
       className={REVEAL_CLASS[reveal]}
     >
-      <div className="flex h-7 items-center justify-center">
+      <div className={cn("flex items-center", receipt ? "ml-11 h-4" : "h-7 justify-center")}>
         <div data-work-head="" className="flex min-w-0 items-center">
           <button
             type="button"
@@ -239,7 +246,14 @@ export function WorkProgress({ turn }: { readonly turn: ThreadTurn }) {
               "enabled:cursor-pointer",
             )}
           >
-            <StatusClock turn={turn} />
+            {receipt ? (
+              <span className="truncate text-fg-muted">
+                {receipt}
+                {failedNote(turn)}
+              </span>
+            ) : (
+              <StatusClock turn={turn} />
+            )}
             {hasTrace && (
               <Icon
                 icon={ChevronRightIcon}

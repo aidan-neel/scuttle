@@ -145,6 +145,7 @@ describe("question takeover card", () => {
   test("opens on the first question with a progress count, keycaps, and the key hint", async () => {
     const { container } = await renderTakeover();
     const section = find(container, 'section[aria-label="Question from the agent"]');
+    expect(section.textContent).toContain("Needs you");
     expect(section.textContent).toContain("Question 1 of 3");
     expect(section.textContent).toContain("Scope");
     expect(section.textContent).toContain("Which sync should the retry policy cover?");
@@ -290,15 +291,21 @@ describe("question takeover card", () => {
     expect(container.textContent).toContain("Question 1 of 3");
   });
 
-  test("Escape and the Skip button dismiss the question", async () => {
+  test("Escape, the Dismiss button, and the close button dismiss the question", async () => {
     const first = await renderTakeover();
     await press("Escape");
     expect(first.onRespond).toHaveBeenCalledWith("approval-1", { dismissed: true });
     await act(async () => root?.unmount());
 
     const second = await renderTakeover();
-    await act(async () => buttonNamed(second.container, "SkipEsc").click());
+    await act(async () => buttonNamed(second.container, "DismissEsc").click());
     expect(second.onRespond).toHaveBeenCalledWith("approval-1", { dismissed: true });
+    await act(async () => root?.unmount());
+
+    const third = await renderTakeover();
+    expect(find(third.container, '[aria-label="Dismiss question"]')).toBeDefined();
+    await act(async () => find(third.container, '[aria-label="Dismiss question"]').click());
+    expect(third.onRespond).toHaveBeenCalledWith("approval-1", { dismissed: true });
   });
 
   test("an option whose description repeats its label shows the label once", async () => {
@@ -337,8 +344,8 @@ describe("the takeover inside the composer card", () => {
     const buttons = [...find(container, "footer").querySelectorAll("button")];
     expect(
       buttons.map((button) => button.getAttribute("aria-label") ?? button.textContent),
-    ).toEqual(["Stop running turn", "Next"]);
-    await act(async () => buttons[0]?.click());
+    ).toEqual(["DismissEsc", "Stop running turn", "Next"]);
+    await act(async () => buttons[1]?.click());
     expect(onStop).toHaveBeenCalledTimes(1);
   });
 

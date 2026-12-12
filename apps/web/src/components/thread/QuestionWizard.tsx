@@ -1,6 +1,7 @@
 import {
   ChevronLeft as ChevronLeftIcon,
   ChevronRight as ChevronRightIcon,
+  X as XIcon,
 } from "@mynaui/icons-react";
 import type { PendingApproval, RespondApprovalInput, UserInputQuestion } from "@scuttle/contracts";
 import { motion } from "motion/react";
@@ -124,28 +125,27 @@ export function QuestionWizard({
       onPointerDown={wizard.claimKeys}
       className="@container/question flex min-h-0 flex-col outline-none"
     >
-      <header className="flex h-10 shrink-0 items-center gap-2 pr-2 pl-3.5">
+      <header className="flex shrink-0 items-center gap-2 px-3.5 pt-2.5 pb-1">
+        <span className="shrink-0 text-meta font-medium text-fg-muted">Needs you</span>
         {total > 1 && (
           <StepProgress questions={questions} flow={wizard.flow} onStep={wizard.moveTo} />
         )}
-        <span className="shrink-0 text-label font-medium text-fg-secondary tabular-nums">
+        <span className="shrink-0 text-meta text-fg-muted tabular-nums">
           {total > 1 ? (
             <>
-              <span
-                id={`${labelId}-step`}
-                className="@max-md/question:hidden"
-              >{`Question ${step + 1} of ${total}`}</span>
-              <span className="hidden @max-md/question:inline">
-                <span className="sr-only">Question </span>
-                {`${step + 1} of ${total}`}
+              <span id={`${labelId}-step`} className="sr-only">
+                {`Question ${step + 1} of ${total}`}
               </span>
+              <span aria-hidden>{`${step + 1} of ${total}`}</span>
             </>
           ) : (
-            <span id={`${labelId}-step`}>Question</span>
+            <span id={`${labelId}-step`} className="sr-only">
+              Question
+            </span>
           )}
         </span>
         {topic !== null && (
-          <span className="min-w-0 truncate rounded-chip bg-(--wash) px-1.5 text-label leading-5 text-fg-muted">
+          <span className="min-w-0 truncate rounded-chip bg-(--wash) px-1.5 text-meta leading-5 text-fg-muted">
             {topic}
           </span>
         )}
@@ -164,11 +164,16 @@ export function QuestionWizard({
               <Icon icon={delta < 0 ? ChevronLeftIcon : ChevronRightIcon} />
             </Button>
           ))}
-        <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={wizard.skip}>
-          Skip
-          <kbd className="font-mono text-[0.6875rem] text-fg-faint @max-md/question:hidden">
-            Esc
-          </kbd>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-sm"
+          aria-label="Dismiss question"
+          tooltip="Dismiss"
+          disabled={busy}
+          onClick={wizard.skip}
+        >
+          <Icon icon={XIcon} />
         </Button>
       </header>
 
@@ -187,7 +192,7 @@ export function QuestionWizard({
             <div
               role={multi ? "group" : "radiogroup"}
               aria-label={question.question}
-              className="scrollbar-none mx-0.5 mt-2 flex max-h-[min(16rem,40dvh)] min-h-14 flex-col gap-0.5 overflow-y-auto p-0.5"
+              className="scrollbar-none mx-0.5 mt-1.5 flex max-h-[min(16rem,40dvh)] min-h-11 flex-col gap-px overflow-y-auto p-0.5"
             >
               {question.options.map((option, index) => (
                 <QuestionOptionRow
@@ -213,7 +218,7 @@ export function QuestionWizard({
           className="pointer-events-none absolute inset-x-0 top-0"
         />
         {question.allowCustom !== false && (
-          <div className={cn("shrink-0 px-1", question.options.length === 0 && "mt-2")}>
+          <div className={cn("shrink-0 px-1 pt-1", question.options.length === 0 && "mt-1")}>
             <QuestionCustomRow
               text={draft.customText}
               chosen={draft.usingCustom}
@@ -239,30 +244,37 @@ export function QuestionWizard({
         )}
       </div>
 
-      <footer className="mt-1 flex shrink-0 items-center gap-2 pr-2 pb-2 pl-3.5">
+      <footer className="mt-1 flex shrink-0 items-center gap-2 px-3.5 pb-2.5 pointer-coarse:gap-4">
+        <Button type="button" variant="secondary" size="sm" disabled={busy} onClick={wizard.skip}>
+          Dismiss
+          <kbd
+            aria-hidden
+            className="font-mono text-[0.6875rem] text-fg-faint @max-md/question:hidden"
+          >
+            Esc
+          </kbd>
+        </Button>
         {wizard.error !== null ? (
           <span role="alert" className="min-w-0 flex-1 truncate text-label text-danger">
             {wizard.error}
           </span>
         ) : (
-          <span className="min-w-0 flex-1 truncate text-label text-fg-muted">{hint}</span>
+          <span className="min-w-0 flex-1 truncate text-meta text-fg-muted">{hint}</span>
         )}
-        <div className="flex shrink-0 items-center gap-1 pointer-coarse:gap-4">
-          {onStop !== undefined && <ComposerStopSlot onStop={onStop} />}
-          <Button
-            ref={wizard.submitRef}
-            type="button"
-            variant={(isLast ? wizard.ready : answered) ? "primary" : "secondary"}
-            size="dialog"
-            morphWidth={false}
-            disabled={busy || (isLast && !wizard.ready)}
-            onClick={wizard.advance}
-            className="gap-1 pr-2 font-medium"
-          >
-            {isLast ? (total > 1 ? "Send answers" : "Send answer") : "Next"}
-            {isLast ? <SendArrowIcon /> : <Icon icon={ChevronRightIcon} />}
-          </Button>
-        </div>
+        {onStop !== undefined && <ComposerStopSlot onStop={onStop} />}
+        <Button
+          ref={wizard.submitRef}
+          type="button"
+          variant={(isLast ? wizard.ready : answered) ? "primary" : "secondary"}
+          size="dialog"
+          morphWidth={false}
+          disabled={busy || (isLast && !wizard.ready)}
+          onClick={wizard.advance}
+          className="gap-1 pr-2 font-medium"
+        >
+          {isLast ? (total > 1 ? "Send answers" : "Send answer") : "Next"}
+          {isLast ? <SendArrowIcon /> : <Icon icon={ChevronRightIcon} />}
+        </Button>
       </footer>
     </div>
   );

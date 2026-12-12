@@ -47,6 +47,7 @@ export const ensureThreadFeatureSchemas = (db: Database): void => {
     CREATE INDEX IF NOT EXISTS idx_thread_visualizations_turn
     ON thread_visualizations(turn_id);
   `);
+  ensureColumn(db, "thread_checkpoints", "files_json", "TEXT");
 };
 
 export const ensureThreadTriageSchemas = (db: Database): void => {

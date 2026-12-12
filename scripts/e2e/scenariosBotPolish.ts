@@ -122,10 +122,9 @@ const workingBeforeOutput = async (ctx: ScenarioContext, lead: Lead) => {
   await waitForIdle(h, lead.primaryThreadId);
   await page.waitForSelector('[data-work-row="receipt"]', 10_000);
   check(
-    "Once the turn settles the row freezes into a Worked for receipt",
-    /^Worked for \d+s/.test(String(await page.text(WORK_ROW))),
+    "The bot name replaces the timer when work finishes",
+    String(await page.text(WORK_ROW)).trim() === "Scuttle Lead",
   );
-  await checkCentred(ctx, WORK_ROW, "Worked for");
 };
 
 const narrowWorking = async (ctx: ScenarioContext) => {

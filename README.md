@@ -15,7 +15,7 @@
 
 </div>
 
-Scuttle runs coding agents such as Claude, Codex, Copilot and OpenCode on your own machine. Give a bot a task in plain words. It plans the work, hands parts to a crew of workers, and wakes up when they finish. Each worker gets a key such as `RELA-1`, and you can open its thread or peek at its live output from the bot's reply. The server, its SQLite database and every checkout stay on your machine, and the same app runs in a browser or as the desktop app.
+Scuttle runs coding agents such as Claude, Codex, Copilot and OpenCode on your own machine. Give a bot a task in plain words. It plans the work, hands parts to a crew of workers, and wakes up when they finish. Bot replies group short messages together. Select the bot’s name above a reply to see its activity, or expand a file count to see the edits recorded for that turn. Each worker gets a key such as `RELA-1`, and you can open its thread or peek at its live output from the bot's reply. The server, its SQLite database and every checkout stay on your machine, and the same app runs in a browser or as the desktop app.
 
 ## Install
 

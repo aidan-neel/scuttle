@@ -85,14 +85,14 @@ const step = (status: ActivityItem["status"], id: string = status): ActivityItem
   startedAt: ago(5_000),
 });
 
-const render = async (turn: ThreadTurn) => {
+const render = async (turn: ThreadTurn, sender?: string) => {
   if (root === null) {
     const host = document.createElement("div");
     document.body.append(host);
     root = client.createRoot(host);
   }
   const next = root;
-  await act(async () => next.render(<work.WorkProgress turn={turn} />));
+  await act(async () => next.render(<work.WorkProgress turn={turn} sender={sender} />));
   return document.querySelector("[data-work-row] button");
 };
 
@@ -137,6 +137,19 @@ describe("WorkProgress row", () => {
 
     expect(button?.textContent).toMatch(/^Working for/);
     expect(document.querySelector("[data-work-live]")).not.toBeNull();
+  });
+
+  test("a completed bot reply opens its trace from the sender name", async () => {
+    const turn = makeTurn({ status: "completed", activities: [step("completed")] });
+    const button = await render(turn, "Pip");
+
+    expect(button?.textContent).toBe("Pip");
+    await act(async () => {
+      button?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+    expect(document.querySelector('[data-work-steps="trace"]')?.textContent).toContain(
+      "Read src/webhooks/stripe.ts",
+    );
   });
 
   test("turns into a faint Worked for receipt once the running turn completes", async () => {

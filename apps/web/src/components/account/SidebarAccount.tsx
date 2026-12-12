@@ -68,7 +68,7 @@ function GuestSyncPrompt({ onOpen }: { readonly onOpen: () => void }) {
       tabIndex={0}
       onClick={onOpen}
       aria-label="Sync your environments: sign in"
-      className="group/sync mb-1.5 flex h-8 w-full min-w-0 cursor-pointer items-center gap-2 rounded-row bg-fg/[0.04] pr-1.5 pl-2.5 text-left text-label shadow-[inset_0_0_0_1px_var(--color-edge)] outline-none transition-colors duration-(--dur-hover) ease-hover hover:bg-(--wash) focus-visible:shadow-focus"
+      className="group/sync mb-1.5 flex h-8 w-full min-w-0 cursor-pointer items-center gap-2 rounded-row pr-1.5 pl-2.5 text-left text-label outline-none transition-colors duration-(--dur-hover) ease-hover hover:bg-(--wash) focus-visible:shadow-focus"
     >
       <Icon icon={CloudIcon} className="size-[0.9375rem] shrink-0 text-fg-muted" />
       <span className="min-w-0 flex-1 truncate text-fg-secondary group-hover/sync:text-fg">

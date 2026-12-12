@@ -24,7 +24,7 @@ import { cn } from "@/lib/utils.ts";
 import { ApprovalCard } from "./ApprovalCard.tsx";
 import { CheckoutFileProvider } from "./CheckoutFileViewer.tsx";
 import { SecretRequestCards, useSecretRequests } from "./SecretRequestCard.tsx";
-import { hiddenPermissionRequests } from "./conversationTurns.ts";
+import { hiddenPermissionRequests, latestReplyTurn } from "./conversationTurns.ts";
 import { PlaceKeeper } from "./PlaceKeeper.tsx";
 import { ThreadTurnView } from "./ThreadTurnView.tsx";
 import type { ScrollHold } from "./useStickToBottom.ts";
@@ -383,6 +383,10 @@ export function ThreadTurnList({
   });
   const rewindTurn = (turnId: string) => rewindRef.current?.(turnId);
 
+  const latestReply = latestReplyTurn(turns);
+  const changes = new Map(
+    checkpoints.filter((cp) => cp.filesChanged > 0).map((cp) => [cp.turnId, cp]),
+  );
   const vizByTurn = groupVisualizationsByTurn(visualizations);
   const unlinked = unlinkedVisualizations(allTurns, visualizations);
   const permissionRequests = hiddenPermissionRequests(allTurns);
@@ -435,6 +439,8 @@ export function ThreadTurnList({
                     <>
                       <ThreadTurnView
                         turn={turn}
+                        latestReply={turn === latestReply}
+                        checkpoint={changes.get(turn.id)}
                         timestamp={
                           // The brief card above already shows when the first prompt was sent.
                           turn.id === hidePromptTurnId ? undefined : turnTimestamp(turns, index)
