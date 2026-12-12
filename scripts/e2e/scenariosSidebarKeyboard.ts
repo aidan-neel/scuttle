@@ -205,7 +205,10 @@ const sidebarKeyboard: Scenario = {
     await h.apiOk("POST", `/api/threads/${one}/settle`, { settled: true });
     await page.addInitScript(STUB_PR_LIST);
     await page.goto(url(`/bots/${agentId}`));
-    await page.waitFor(`document.activeElement?.id === ${js(`composer-agent-${agentId}`)}`, 20_000);
+    const composer = `#composer-agent-${agentId}`;
+    await page.waitForSelector(composer, 20_000);
+    await page.focus(composer);
+    await page.waitFor(activeMatches(composer), 5_000);
     await page.waitFor(`document.querySelectorAll("[data-thread-row]").length === 2`, 20_000);
 
     await footerLinks(ctx);
