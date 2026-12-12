@@ -246,7 +246,7 @@ export function AgentConversation({ agent, detail, onViewAgent, jump }: AgentCon
           ref={scrollRef}
           layoutScroll
           data-transcript-scroller=""
-          className="scroll-fade-y flex flex-1 flex-col overflow-y-auto px-4 pt-8 pb-10 [scrollbar-gutter:stable_both-edges]"
+          className="scroll-fade-y flex flex-1 flex-col overflow-y-auto px-4 pt-8 pb-8 [scrollbar-gutter:stable_both-edges]"
         >
           <BareKeyProjectContext value={thread.projectId}>
             <div

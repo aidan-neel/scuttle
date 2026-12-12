@@ -232,9 +232,9 @@ export function WorkProgress({
     >
       <div
         className={cn(
-          "flex items-center",
-          sender ? "h-5" : "h-7",
-          receipt ? "ml-11" : "justify-center",
+          "flex h-7",
+          receipt ? "relative top-0.5 items-end" : "items-center",
+          sender ? "ml-11" : "justify-center",
         )}
       >
         {(hasTrace || !receipt) && (

@@ -48,13 +48,13 @@ describe("backdrop blending", () => {
     expect(backdrop).toContain("maskImage: BACKDROP_EDGE_FEATHER");
   });
 
-  test("the default Home backdrop is the dither, softened and brighter while composing", () => {
+  test("the default Home backdrop is the dither, with steady opacity while composing", () => {
     const markup = renderToStaticMarkup(<HomeBackdrop />);
 
     expect(markup).toContain('data-backdrop-mode="dither"');
     expect(markup).not.toContain(`opacity:${GLYPH_BACKDROP_STRENGTH}`);
     expect(markup).toContain("opacity-55");
-    expect(markup).toContain("group-has-[form:focus-within]/home:opacity-70");
+    expect(markup).not.toContain("focus-within");
   });
 
   test("dither accents multiply their caller's opacity by the accent strength", () => {

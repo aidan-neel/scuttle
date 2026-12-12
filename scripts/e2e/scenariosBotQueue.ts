@@ -100,12 +100,16 @@ const botMidTurnQueue: Scenario = {
     NodeFS.writeFileSync(replyPath, PARTIAL_LINK);
     await typeInComposer(page, `Report back [stream:${replyPath}]`);
     await page.press("Enter");
-    await page.waitFor(`(${TURN_TEXT}).includes("I'm going to steer")`, 15_000);
-    await Bun.sleep(1_500);
+    await waitForThread(h, thread, (detail) =>
+      String(turnsOf(detail).at(-1)?.assistantMessage).includes("scuttle-thread://missing"),
+    );
+    await page.waitForSelector("article[data-turn-live] [data-typing-bubble]", 5_000);
     const streaming = String(await page.eval(TURN_TEXT));
     check(
-      "A streaming reply holds back a link until its closing paren arrives",
-      !streaming.includes("[SCUT") && !streaming.includes("scuttle-thread"),
+      "A message containing an unfinished link stays behind the typing indicator",
+      !streaming.includes("I'm going to steer") &&
+        !streaming.includes("[SCUT") &&
+        !streaming.includes("scuttle-thread"),
       streaming.slice(-200),
     );
     await ctx.shot("streaming-held-link");

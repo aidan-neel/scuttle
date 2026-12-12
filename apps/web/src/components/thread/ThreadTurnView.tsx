@@ -33,12 +33,11 @@ import { ApprovalCard } from "./ApprovalCard.tsx";
 import { ImageAttachmentList, isImageAttachment } from "./ImageAttachments.tsx";
 import { unembeddedAttachments } from "./markdownImages.ts";
 import { AttachmentGallery, ImageGalleryProvider } from "./MarkdownImageGallery.tsx";
-import { trimSettledPendingLink } from "./markdownPendingLink.ts";
-import { MarkdownView, PacedMarkdownView } from "./MarkdownView.tsx";
+import { MarkdownView, MessageMarkdown } from "./MarkdownView.tsx";
 import { isQuestionApproval } from "./questionModel.ts";
 import { TurnChanges } from "./TurnChanges.tsx";
 import { UserPromptText } from "./UserPromptText.tsx";
-import { useSmoothedStream } from "./useSmoothedStream.ts";
+import { useDeliveredReply } from "./useDeliveredReply.ts";
 import { WorkProgress } from "./WorkProgress.tsx";
 
 interface ThreadTurnViewProps {
@@ -119,33 +118,42 @@ function LandingWorkRow({
  * Inside a turn that is still opening, the turn's engine already follows it, so it waits.
  */
 function GrowingReply({
-  entering,
   opening,
   live,
-  opacity,
   children,
 }: {
-  readonly entering: boolean;
   readonly opening: boolean;
   readonly live: boolean;
-  readonly opacity: MotionValue<number>;
   readonly children: ReactNode;
 }) {
   const box = useRef<HTMLDivElement | null>(null);
   const content = useRef<HTMLDivElement | null>(null);
-  useRevealFade(content, opacity);
   useMeasuredHeight(box, {
     content: opening ? undefined : content,
     holding: live && !opening,
-    fromZero: entering && !opening,
   });
 
   return (
-    <motion.div ref={box} style={{ opacity }}>
-      <div ref={content} data-transcript-row="" className="response-prose">
+    <div ref={box}>
+      <div ref={content} className="flow-root">
         {children}
       </div>
-    </motion.div>
+    </div>
+  );
+}
+
+function TypingBubble({ following }: { readonly following: boolean }) {
+  return (
+    <div
+      role="status"
+      aria-label="Typing"
+      data-typing-bubble=""
+      data-following={following ? "" : undefined}
+    >
+      <span />
+      <span />
+      <span />
+    </div>
   );
 }
 
@@ -201,28 +209,21 @@ export const ThreadTurnView = memo(function ThreadTurnView({
   const lead = use(LeadIdentityContext);
   const imageAttachments = (turn.attachments ?? []).filter(isImageAttachment);
   const streaming = turn.status === "running";
-  const replyText =
-    streaming || turn.status === "completed"
-      ? turn.assistantMessage
-      : trimSettledPendingLink(turn.assistantMessage);
+  const { content: replyText, typing } = useDeliveredReply(turn);
   const sentImages = unembeddedAttachments(
     replyText,
     turn.assistantAttachments ?? NO_SENT_IMAGES,
     streaming,
   );
   const hasReply = replyText.trim().length > 0;
-  const botReply = lead !== null && (hasReply || sentImages.length > 0);
+  const botReply = lead !== null && (typing || hasReply || sentImages.length > 0);
   const reduced = useReducedMotion() === true;
-  const [repliedAtMount] = useState(hasReply);
-  const [liveAtMount] = useState(!hasReply || streaming);
-  const replyShown = useMotionValue(repliedAtMount ? 1 : 0);
-  const reply = useSmoothedStream(replyText, streaming);
+  const [liveAtMount] = useState(streaming);
   // A turn that has laid out in full keeps doing so: deferring it later sizes it at the
   // placeholder for a frame, before the browser sees it is in view, and the view jumps.
   const [laidOutInFull, setLaidOutInFull] = useState(false);
   const inFull = streaming || anchored || eager || laidOutInFull;
   if (inFull && !laidOutInFull) setLaidOutInFull(true);
-  const replyLive = streaming || reply.typing;
   const isSystem = turn.origin === "system";
   const isAgent = turn.origin === "agent";
   const steer = isAgent ? parseParentSteer(turn.userMessage) : undefined;
@@ -239,6 +240,27 @@ export const ThreadTurnView = memo(function ThreadTurnView({
       returnFocusId={returnFocusId}
       onRespond={(input) => onRespondApproval(turn.threadId, approval.id, input)}
     />
+  );
+
+  const messages = (
+    <>
+      {(hasReply || liveAtMount) && (
+        <div data-transcript-row="" className="response-prose">
+          <MessageMarkdown bubbles={botReply} content={replyText} />
+        </div>
+      )}
+      {sentImages.length > 0 && (
+        <div data-sent-images="" className={hasReply ? "mt-4" : undefined}>
+          <AttachmentGallery attachments={sentImages} />
+        </div>
+      )}
+      {visualizations.map((viz) => (
+        <ScuttleVizCard key={viz.id} spec={viz.spec} className="my-3" />
+      ))}
+      {typing && (
+        <TypingBubble key={replyText.length} following={hasReply || sentImages.length > 0} />
+      )}
+    </>
   );
 
   return (
@@ -319,7 +341,7 @@ export const ThreadTurnView = memo(function ThreadTurnView({
 
         {questions.map(renderApproval)}
 
-        <div className={cn("relative space-y-4 empty:hidden", botReply && "ml-8")}>
+        <div data-assistant-messages="" className={cn("relative empty:hidden", botReply && "ml-8")}>
           {botReply && latestReply && (
             <div data-reply-avatar="" className="absolute bottom-1 -left-8 mb-0">
               <BotIdenticon avatar={lead.avatar} size="md" />
@@ -330,36 +352,14 @@ export const ThreadTurnView = memo(function ThreadTurnView({
             attachments={sentImages}
             threadId={turn.threadId}
           >
-            {hasReply && liveAtMount && (
-              <GrowingReply
-                entering={!repliedAtMount}
-                opening={opening}
-                live={replyLive}
-                opacity={replyShown}
-              >
-                <PacedMarkdownView
-                  bubbles={botReply}
-                  content={replyText}
-                  text={reply.text}
-                  live={replyLive}
-                />
+            {liveAtMount ? (
+              <GrowingReply opening={opening} live={streaming}>
+                {messages}
               </GrowingReply>
-            )}
-            {hasReply && !liveAtMount && (
-              <div data-transcript-row="" className="response-prose">
-                <MarkdownView bubbles={botReply} content={replyText} />
-              </div>
-            )}
-            {sentImages.length > 0 && (
-              <div data-sent-images="">
-                <AttachmentGallery attachments={sentImages} />
-              </div>
+            ) : (
+              messages
             )}
           </ImageGalleryProvider>
-
-          {visualizations.map((viz) => (
-            <ScuttleVizCard key={viz.id} spec={viz.spec} className="my-3" />
-          ))}
         </div>
       </div>
       {checkpoint && (

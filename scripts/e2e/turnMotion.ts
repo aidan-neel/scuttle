@@ -34,7 +34,7 @@ const START = `(() => {
     const last = turns[turns.length - 1];
     const wrapper = last?.parentElement?.parentElement;
     const shown = wrapper ?? last;
-    const reply = last?.querySelector(".response-prose")?.parentElement;
+    const reply = last?.querySelector(".response-prose")?.closest("[data-assistant-messages] > div");
     const card = last?.querySelector("[data-permission-card]");
     frames.push({
       t: performance.now(),

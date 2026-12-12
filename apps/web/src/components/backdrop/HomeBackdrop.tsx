@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useShufflePick } from "./useShufflePick";
 import { BACKDROP_SCENE_IDS, getBackdropScene } from "@/components/backdrop/catalog";
 import {
   BACKDROP_EDGE_FEATHER,
@@ -8,7 +8,7 @@ import {
 } from "@/components/backdrop/blend";
 import { DitherBackdrop } from "@/components/backdrop/DitherBackdrop";
 import type { BackdropScene } from "@/components/backdrop/scenes/kit";
-import { drawFromBag, parseBag, unitRandom } from "@/components/backdrop/shuffle";
+import { drawFromBag, unitRandom } from "@/components/backdrop/shuffle";
 import type { ShuffleBag } from "@/components/backdrop/shuffle";
 import { useBackdropStyle } from "@/components/settings/preferences.ts";
 import { GlyphField } from "@/lib/glyph/GlyphField";
@@ -31,28 +31,8 @@ export const pickGlyphScene = (bag: ShuffleBag, random: () => number): GlyphPick
   return { bag: draw.bag, scene: getBackdropScene(draw.id), seed: randomSeed(random) };
 };
 
-const sessionStore = (): Storage | null => {
-  try {
-    return typeof sessionStorage === "undefined" ? null : sessionStorage;
-  } catch {
-    return null;
-  }
-};
-
 function GlyphBackdrop() {
-  const [pick] = useState(() =>
-    pickGlyphScene(parseBag(sessionStore()?.getItem(BAG_KEY) ?? null), Math.random),
-  );
-
-  useEffect(() => {
-    try {
-      sessionStore()?.setItem(BAG_KEY, JSON.stringify(pick.bag));
-    } catch {
-      // Storage can be full or blocked; the next view simply reshuffles.
-    }
-  }, [pick]);
-
-  const { scene, seed } = pick;
+  const { scene, seed } = useShufflePick(BAG_KEY, pickGlyphScene);
 
   return (
     <div className="absolute inset-0" style={{ maskImage: BACKDROP_TOP_FEATHER }}>
@@ -80,11 +60,6 @@ function GlyphBackdrop() {
 
 export function HomeBackdrop() {
   const style = useBackdropStyle();
-  const [ditherSeed] = useState(() => randomSeed(Math.random));
 
-  return style === "dither" ? (
-    <DitherBackdrop className={FULL_BLEED} seed={ditherSeed} />
-  ) : (
-    <GlyphBackdrop />
-  );
+  return style === "dither" ? <DitherBackdrop /> : <GlyphBackdrop />;
 }

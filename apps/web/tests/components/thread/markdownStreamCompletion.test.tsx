@@ -1,8 +1,8 @@
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
-import { afterAll, afterEach, beforeAll, describe, expect, test } from "bun:test";
+import { afterAll, afterEach, beforeAll, describe, expect, spyOn, test } from "bun:test";
 import { act } from "react";
 import type { Root } from "react-dom/client";
-import { MarkdownView } from "../../../src/components/thread/MarkdownView.tsx";
+import { MarkdownView, MessageMarkdown } from "../../../src/components/thread/MarkdownView.tsx";
 
 type ClientModule = typeof import("react-dom/client");
 
@@ -52,6 +52,47 @@ const rerender = async (content: string, streaming: boolean) => {
 };
 
 const REPLY = "First paragraph of the reply.\n\nSecond paragraph, still streaming";
+
+describe("whole message arrivals", () => {
+  const render = async (content: string) => {
+    root ??= client.createRoot(document.body.appendChild(document.createElement("div")));
+    await act(async () => root?.render(<MessageMarkdown content={content} />));
+  };
+
+  test("animates only new messages and staggers a batch in reading order", async () => {
+    const delays: number[] = [];
+    Element.prototype.animate = function (this: Element, ...args) {
+      const options = args[1];
+      if (typeof options === "object") delays.push(options.delay ?? 0);
+      revealed.push(this);
+      return originalAnimate.apply(this, args);
+    };
+    await render("");
+    await render("First.");
+    await render("First.\n\nSecond.\n\nThird.");
+    await render("First.\n\nSecond.\n\nThird.");
+    expect(revealed.map((node) => node.textContent)).toEqual(["First.", "Second.", "Third."]);
+    expect(delays[0]).toBe(0);
+    expect(delays[1]).toBe(0);
+    expect(delays[2]).toBeGreaterThan(0);
+  });
+
+  test("opens history without replaying it and skips motion when reduced", async () => {
+    recordReveals();
+    await render("Previous message.");
+    expect(revealed).toHaveLength(0);
+    const media = window.matchMedia("(prefers-reduced-motion: reduce)");
+    Object.defineProperty(media, "matches", { value: true });
+    const query = spyOn(window, "matchMedia").mockReturnValue(media);
+    try {
+      await render("Previous message.\n\nNew message.");
+      expect(document.querySelectorAll("p")).toHaveLength(2);
+      expect(revealed).toHaveLength(0);
+    } finally {
+      query.mockRestore();
+    }
+  });
+});
 
 describe("MarkdownView stream completion", () => {
   test("keeps the same body and block nodes when a streamed reply completes", async () => {
