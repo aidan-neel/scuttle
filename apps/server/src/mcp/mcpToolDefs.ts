@@ -10,6 +10,7 @@ import { PULL_REQUEST_MCP_TOOLS } from "./pullRequestMcpTools.ts";
 import { PR_WATCH_MCP_TOOLS } from "./prWatchMcpTools.ts";
 import { SCHEDULE_MCP_TOOLS } from "./scheduleMcpTools.ts";
 import { WORKTREE_MCP_TOOLS } from "./worktreeMcpTools.ts";
+import { AGENT_CREATE_TOOL } from "./agentCreateMcpTool.ts";
 import { AGENT_RESOURCE_MCP_TOOLS } from "./agentResourceMcpTools.ts";
 import { SCRATCHPAD_MCP_TOOLS } from "./scratchpadMcpTools.ts";
 import { ENVIRONMENT_MCP_TOOLS } from "./environmentMcpTools.ts";
@@ -235,6 +236,7 @@ export const SCUTTLE_MCP_TOOLS: ReadonlyArray<McpToolDefinition> = [
   ...WORKTREE_MCP_TOOLS,
   ...DELEGATION_MCP_TOOLS,
   ...DESIGN_MCP_TOOLS,
+  AGENT_CREATE_TOOL,
   ...AGENT_RESOURCE_MCP_TOOLS,
   ...SCRATCHPAD_MCP_TOOLS,
   ...THREAD_ORCHESTRATION_MCP_TOOLS,

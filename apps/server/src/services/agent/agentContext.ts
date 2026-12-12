@@ -28,7 +28,7 @@ import { workKeyPrefix } from "./agentIssueStore.ts";
 import { formatPrLink } from "./agentLinks.ts";
 import { readScratchpad } from "./agentScratchpadStore.ts";
 import { listMemories, readAgentByPrimaryThreadId } from "./agentStore.ts";
-import { AGENT_ORCHESTRATION_GUIDELINES } from "./agentOrchestration.ts";
+import { AGENT_ORCHESTRATION_GUIDELINES, MAX_INSTRUCTIONS_CHARS } from "./agentOrchestration.ts";
 import { truncate } from "./agentText.ts";
 import {
   AGENT_VOICE_GUIDELINES,
@@ -69,8 +69,6 @@ const ROLES: ReadonlyArray<keyof AgentModelStack> = [
   "review",
   "fast",
 ];
-
-const MAX_INSTRUCTIONS_CHARS = 6000;
 
 const agentInstructions = (agent: Agent): string =>
   truncate(omitRetiredVoiceSection(agent.instructionsMd), MAX_INSTRUCTIONS_CHARS);

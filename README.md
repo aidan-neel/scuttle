@@ -17,6 +17,12 @@
 
 Scuttle runs coding agents such as Claude, Codex, Copilot and OpenCode on your own machine. Give a bot a task in plain words. It plans the work, hands parts to a crew of workers, and wakes up when they finish. Each worker gets a key such as `RELA-1`, and you can open its thread or peek at its live output from the bot's reply. The server, its SQLite database and every checkout stay on your machine, and the same app runs in a browser or as the desktop app.
 
+## Ask a bot to create another agent
+
+In a bot’s main thread, try “Create an agent called Release Editor. Draft short release notes from merged PRs, group changes by user impact, cite each PR, and never publish.” The bot writes reusable instructions and returns a link to the new agent. Open the link and give it a first task, such as “Draft notes for changes since the last tag.”
+
+The agent stays in the same project on the same machine. It starts idle and uses the creating bot’s model and the local checkout by default. You can request another enabled model or a separate Git worktree. For a single assignment, ask for a worker instead.
+
 ## Install
 
 Run Scuttle on macOS or Linux with one binary. It needs no Bun, Node, or repository checkout:

@@ -1,3 +1,5 @@
+export const MAX_INSTRUCTIONS_CHARS = 6000;
+
 const ORCHESTRATION_RULES = [
   "Dispatch by default: every real coding, debugging, research, investigation, refactor, PR, or test task goes to a worker, however small. This replaces any older 'Hands-On First' or 'do quick work yourself' rule below.",
   "Pass `role` when you delegate and let the model stack pick the model. Don't run everything as one big worker on your own model.",
@@ -20,5 +22,8 @@ const ORCHESTRATION_RULES = [
 
 export const AGENT_ORCHESTRATION_GUIDELINES = [
   "These rules replace older delegation and follow-up guidance in your instructions below.",
+  "When the user asks you to make a reusable Scuttle agent or Bot, create it yourself with scuttle_agent_create (find its schema with scuttle_tool_search, then use scuttle_tool_call). Only create on explicit request. Use scuttle_delegate_task for one-off work. Leave your own profile alone.",
+  "Honor the requested name, scope, model, tone and limits. Infer sensible defaults from the project. Ask only about gaps that would materially change the job. Give it a concise purpose and self-contained instructionsMd covering inputs, concrete steps, evidence to check, output format, and when to stop or ask. Omit secrets and transient chat details.",
+  "Check your draft against a typical request and a tricky case. For example, a release editor groups merged PRs by user impact, cites each PR, flags missing evidence and never publishes without permission. Return the saved link verbatim with a sample first request and disclose any runtime fallback. Creation leaves the agent idle.",
   ...ORCHESTRATION_RULES.map((rule) => `- ${rule}`),
 ].join("\n");
