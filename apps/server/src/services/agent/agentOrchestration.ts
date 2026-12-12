@@ -7,7 +7,7 @@ export const ROLE_GUIDE = [
   "For a necessary workflow delegate, pass `role` to `scuttle_delegate_task` and omit providerId, model and effort. Scuttle resolves the model even when the stack is off or a role is unset.",
   "Use `coding` for everyday changes, `worker` for a bounded implementation slice, `exploration` for lookups, `verification` for checks and `debugging` for diagnosis.",
   "Choose `design` for UI (Bard first, then Paper, then code), `kernel` for low-level systems, `ml` for training and inference, `hard` for complex work across systems and `escalation` after a failed hard attempt or on request. Use a configured custom role key when its description fits.",
-  "Older aliases `nano`, `small`, `medium`, `large` and `max` map to exploration, verification, worker, hard and escalation. `xlarge` remains independent.",
+  "Older aliases `nano`, `small`, `medium`, `large` and `max` map to exploration, verification, worker, hard and escalation. `xlarge` keeps its own assignment.",
   "Use `review` for one reviewer, `panel` for the Review group and `council` for Council. One group call starts a worker per seat. Link every seat. Use an independent reviewer who never wrote the code.",
   "Only parallelize independent hard problems. Explain the split first. Start at most two workers together, except for explicitly requested workers or configured panels. Never delegate recursively unless the brief explicitly allows it.",
 ].join("\n");
