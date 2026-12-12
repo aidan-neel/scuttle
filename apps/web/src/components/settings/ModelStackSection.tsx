@@ -16,7 +16,7 @@ import { cn } from "@/lib/utils";
 import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
 import { CustomRolesGroup } from "./CustomRolesGroup.tsx";
 import { ModelStackGate } from "./ModelStackGate.tsx";
-import { ModelSizesGroup, withAllModelSizes } from "./ModelSizesGroup.tsx";
+import { TaskRoles } from "./TaskRoles.tsx";
 import { SettingsGroup } from "./primitives.tsx";
 import { SeatGroupRow } from "./SeatGroupRow.tsx";
 
@@ -35,8 +35,8 @@ const SCOPE_OPTIONS: ReadonlyArray<{ readonly kind: StackScopeKind; readonly lab
 ];
 
 const REVIEW_GROUPS = [
-  { key: "panel", title: "Panel", description: "2+ providers" },
-  { key: "council", title: "Council", description: "3 providers · /scuttle:council" },
+  { key: "panel", title: "Review", description: "2 to 6 distinct models" },
+  { key: "council", title: "Council", description: "3 or 4 vendors at high effort or above" },
 ] as const;
 
 export function ModelStackSection({
@@ -146,7 +146,7 @@ export function ModelStackSection({
                 className={cn(
                   "relative inline-flex h-7 cursor-pointer items-center rounded-control px-3 text-label outline-none transition-colors duration-(--dur-hover) ease-hover active:scale-[0.98] focus-visible:shadow-focus",
                   active
-                    ? "bg-panel text-fg not-focus-visible:shadow-raised"
+                    ? "bg-primary text-on-primary shadow-raised"
                     : "text-fg-muted hover:bg-(--wash) hover:text-fg-secondary",
                 )}
               >
@@ -197,28 +197,6 @@ export function ModelStackSection({
       </div>
 
       {activeScope && (
-        <div className="-mt-3 rounded-control border border-line px-3 py-2 text-label text-fg-muted">
-          {scopeKind !== "global" && (
-            <div className="mb-1 flex items-center gap-2 text-fg-secondary">
-              <span>Global</span>
-              <span aria-hidden>&rarr;</span>
-              <span className="truncate">{effectiveProjectName}</span>
-              {scopeKind === "agent" && (
-                <>
-                  <span aria-hidden>&rarr;</span>
-                  <span className="truncate text-fg">{activeAgent?.name}</span>
-                </>
-              )}
-            </div>
-          )}
-          {scopeKind === "global"
-            ? "Defaults for all projects and bots."
-            : scopeKind === "project"
-              ? "Overrides global defaults for this project."
-              : "Overrides project and global defaults for this bot."}
-        </div>
-      )}
-      {activeScope && (
         <ConfirmDialog
           open={resetScope === modelTierScopeKey(activeScope)}
           onOpenChange={(open) => {
@@ -242,18 +220,6 @@ export function ModelStackSection({
         </div>
       ) : (
         <>
-          <ModelSizesGroup
-            key={"sizes-" + modelTierScopeKey(activeScope)}
-            onBatch={persist}
-            providers={providers}
-            layer={currentLayer}
-            resolved={resolved}
-            scopeKind={scopeKind}
-            projectName={effectiveProjectName}
-            onSizeChange={patchLayer}
-            onSetAll={(next) => persist(withAllModelSizes(currentLayer, next))}
-          />
-
           <CustomRolesGroup
             key={modelTierScopeKey(activeScope)}
             roles={resolved.customRoles}
@@ -261,17 +227,27 @@ export function ModelStackSection({
             scope={scopeKind}
             providers={providers}
             onChange={(roles) => patchLayer("customRoles", roles.length ? roles : undefined)}
-          />
+          >
+            <TaskRoles
+              providers={providers}
+              layer={currentLayer}
+              resolved={resolved}
+              scopeKind={scopeKind}
+              projectName={effectiveProjectName}
+              onChange={patchLayer}
+            />
+          </CustomRolesGroup>
 
           <SettingsGroup
             key={`${scopeKind}-${activeProject?.id ?? ""}-${activeAgent?.id ?? ""}`}
-            title="Review panels"
+            title="Review groups"
           >
             {REVIEW_GROUPS.map((group) => {
               const slot = resolved[group.key];
               return (
                 <SeatGroupRow
                   key={group.key}
+                  group={group.key}
                   title={group.title}
                   description={group.description}
                   seats={slotValue(slot) ?? []}

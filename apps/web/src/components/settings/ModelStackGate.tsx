@@ -29,7 +29,7 @@ export function ModelStackGate({
         </div>
         <p className="text-body text-fg-muted">
           {enabled
-            ? "Route delegated work by task size or role. Unassigned tasks use the bot's model."
+            ? "Workflows use these roles when delegating. Unassigned roles use the bot's model."
             : "When off, bots use their selected model for all workers. Your saved settings stay here."}
         </p>
       </div>
