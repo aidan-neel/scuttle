@@ -2,11 +2,13 @@ import type { Database } from "bun:sqlite";
 import * as C from "@scuttle/contracts";
 import * as Ids from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
+import * as Semaphore from "effect/Semaphore";
 import * as Exit from "effect/Exit";
 import { omitUndefined } from "@scuttle/shared/object";
 import * as Sqlite from "../persistence/Sqlite.ts";
 import { appendAssistantAttachment } from "../services/assistantAttachments.ts";
 import * as AgentService from "../services/AgentService.ts";
+import { authorAgent } from "../services/agent/agentAuthoring.ts";
 import { readAgentById } from "../services/agent/agentStore.ts";
 import { readAgentIdForThread } from "../services/agent/agentWorkStore.ts";
 import { readCallerProviderKind } from "../services/antigravityOrchestration.ts";
@@ -29,6 +31,7 @@ import {
   AGENT_RESOURCE_MCP_TOOL_NAMES,
   dispatchAgentResourceMcpTool,
 } from "./agentResourceMcpTools.ts";
+import { AGENT_CREATE_TOOL, decodeAgentProfile } from "./agentCreateMcpTool.ts";
 import { makeAntigravityGuard } from "./antigravityGuard.ts";
 import { buildCapabilitiesProviders, listHiddenProviders } from "./capabilitiesView.ts";
 import { makeDelegationMcpHandlers } from "./delegationMcpDeps.ts";
@@ -168,7 +171,17 @@ export const buildScuttleMcpDeps = Effect.gen(function* () {
     usageLimits,
   });
 
+  const authoring = Semaphore.makeUnsafe(1);
   const extensions: ReadonlyArray<McpExtension> = [
+    [
+      [AGENT_CREATE_TOOL.name],
+      (_name, args, session) =>
+        run(
+          authoring.withPermit(
+            authorAgent(db, agentSvc, provSvc, session, decodeAgentProfile(args)),
+          ),
+        ),
+    ],
     ...threadWiring.extensions,
     ...automationExtensions,
     devServerExtension,
