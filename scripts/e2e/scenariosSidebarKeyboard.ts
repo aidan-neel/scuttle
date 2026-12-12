@@ -165,12 +165,19 @@ const searchPage = async ({ page, check }: ScenarioContext, query: string, path:
   );
 };
 
-const filterFromBotMenu = async ({ page, check, url }: ScenarioContext, agentId: string) => {
+const openBot = async ({ page, url }: ScenarioContext, agentId: string) => {
   await page.goto(url(`/bots/${agentId}`));
+  const composer = `#composer-agent-${agentId}`;
+  await page.waitForSelector(composer, 20_000);
+  await page.focus(composer);
+  await page.waitFor(activeMatches(composer), 5_000);
+};
+
+const filterFromBotMenu = async (ctx: ScenarioContext, agentId: string) => {
+  const { page, check } = ctx;
+  await openBot(ctx, agentId);
   const options = 'header button[aria-label="Keys Bot options"]';
   await page.waitForSelector(options, 20_000);
-  // The bot view focuses its composer once it loads, which would take focus back from the menu.
-  await focusSettlesOn(page, `document.activeElement?.closest("[data-composer-input]") != null`);
   await page.focus(options);
   await page.press("Enter");
   await chooseMenuItem(page, "Filter threads");
@@ -191,7 +198,7 @@ const sidebarKeyboard: Scenario = {
   id: 72,
   name: "Sidebar keyboard: footer, Settled list, menu Settle, Unsettle focus, ⌘K pages, bot Filter threads",
   run: async (ctx) => {
-    const { h, fx, page, url } = ctx;
+    const { h, fx, page } = ctx;
     const ids: Array<string> = [];
     for (const name of ["Keys one", "Keys two", "Keys three", "Keys four"]) {
       const id = await createThread(h, fx, name);
@@ -204,8 +211,7 @@ const sidebarKeyboard: Scenario = {
     await h.apiOk("POST", `/api/threads/${two}/settle`, { settled: true });
     await h.apiOk("POST", `/api/threads/${one}/settle`, { settled: true });
     await page.addInitScript(STUB_PR_LIST);
-    await page.goto(url(`/bots/${agentId}`));
-    await page.waitFor(`document.activeElement?.id === ${js(`composer-agent-${agentId}`)}`, 20_000);
+    await openBot(ctx, agentId);
     await page.waitFor(`document.querySelectorAll("[data-thread-row]").length === 2`, 20_000);
 
     await footerLinks(ctx);
