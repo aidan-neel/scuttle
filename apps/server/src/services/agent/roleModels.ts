@@ -10,6 +10,8 @@ import {
   resolveEffectiveModelTiers,
   type ResolvedModelTiers,
   resolveSlotForRole,
+  isTaskRole,
+  TASK_ROLE_KEYS,
 } from "@scuttle/contracts";
 import { readScopedModelTierConfigs } from "../ModelTierService.ts";
 import type { RoleModelLine } from "./workerBrief.ts";
@@ -29,8 +31,9 @@ export const resolveRoleModel = (
   if (!tiers.enabled) return undefined;
   const slot = resolveSlotForRole(tiers, role);
   if (slot.kind === "set") return { model: slot.value, source: slot.source };
-  const profile =
-    !isBuiltInAgentModelRole(role) || isMultiSeatRole(role) ? undefined : agent?.modelStack[role];
+  if (!isBuiltInAgentModelRole(role) || isMultiSeatRole(role)) return undefined;
+  const key = isTaskRole(role) ? TASK_ROLE_KEYS[role] : role;
+  const profile = agent?.modelStack[key];
   return profile ? { model: profile, source: "agent-profile" } : undefined;
 };
 

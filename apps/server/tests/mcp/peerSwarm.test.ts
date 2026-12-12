@@ -323,7 +323,9 @@ describe("a crew of workers on one issue", () => {
       await expect(start("four", { runtime: "local" }, as(third))).rejects.toThrow(
         "at most 3 levels deep",
       );
-      expect(await firstPrompt(second)).toContain("You can start your own workers");
+      expect(await firstPrompt(second)).toContain(
+        "Only if your workflow brief explicitly permits delegation",
+      );
       expect(await firstPrompt(third)).toContain("deepest delegation level");
     });
 

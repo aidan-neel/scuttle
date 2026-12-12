@@ -88,6 +88,18 @@ describe("the opt-in model stack", () => {
     expect(readScopedModelTierConfigs(crew.db).global).toEqual({});
   });
 
+  it("accepts task names on old stacks and independently routes new specialists", async () => {
+    crew.useStack({
+      medium: tierModel("medium"),
+      coding: tierModel("large"),
+      kernel: tierModel("max"),
+    });
+    expect(await delegate("worker")).toMatchObject({ model: "claude-medium-tier" });
+    expect(await delegate("coding")).toMatchObject({ model: "claude-large-tier" });
+    expect(await delegate("kernel")).toMatchObject({ model: "claude-max-tier" });
+    expect(await delegate("ml")).toMatchObject({ modelSource: "agent-default" });
+  });
+
   it("still honors an explicit model while off", async () => {
     const worker = await crew.mcp.delegateTask(crew.captain, {
       title: "Explicit",
