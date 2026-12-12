@@ -212,7 +212,7 @@ describe("agent voice", () => {
     expect(AGENT_VOICE_GUIDELINES).toContain(
       "\n\nWaiting on you:\n\n1. **What should we start on?** ",
     );
-    expect(AGENT_VOICE_GUIDELINES).toContain("Dispatch by default.");
+    expect(AGENT_VOICE_GUIDELINES).toContain("Work inline by default.");
     expect(AGENT_VOICE_GUIDELINES).toContain("scuttle-issue://<issueId>");
     expect(AGENT_VOICE_GUIDELINES).not.toMatch(
       /claude|anthropic|codex|openai|gpt|gemini|antigravity|opencode|copilot/i,
