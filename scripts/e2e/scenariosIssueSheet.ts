@@ -103,6 +103,7 @@ const issueSheet: Scenario = {
       page.waitFor(`(${sheetText}).includes("Activity did not load.")`, 6_000),
     );
     check("A failed activity request shows an error instead of a skeleton", failed);
+    await page.waitFor(issueSheetSettled, 5_000);
     await ctx.shot("activity-error");
     await page.eval(`sessionStorage.removeItem(${js(FAIL_KEY)})`);
     const retry = await page.pick(`${SHEET} button`, { text: "Try again" });

@@ -48,19 +48,37 @@ export const addWorktree = (fx: Fixture, h: Harness, branch: string): string => 
   return path;
 };
 
-const installFakeProvider = async (h: Harness): Promise<ModelSelectionInput> => {
-  const wrapper = NodePath.join(h.tempRoot, "fake-acp-agent.sh");
+const fakeProviderBinary = (h: Harness) => {
   const agentScript = NodePath.join(import.meta.dir, "fakeAcpAgent.ts");
+  if (process.platform === "win32") {
+    const binary = NodePath.join(h.tempRoot, "fake-acp-agent.exe");
+    const build = Bun.spawnSync([
+      process.execPath,
+      "build",
+      "--compile",
+      agentScript,
+      "--outfile",
+      binary,
+    ]);
+    if (build.exitCode !== 0)
+      throw new Error(`Fake provider build failed: ${build.stderr.toString()}`);
+    return binary;
+  }
+  const wrapper = NodePath.join(h.tempRoot, "fake-acp-agent.sh");
   NodeFS.writeFileSync(
     wrapper,
     `#!/bin/sh\nexec ${JSON.stringify(process.execPath)} ${JSON.stringify(agentScript)} "$@"\n`,
     { mode: 0o755 },
   );
+  return wrapper;
+};
+
+const installFakeProvider = async (h: Harness): Promise<ModelSelectionInput> => {
   const created = asRecord(
     await h.apiOk("POST", "/api/providers", {
       kind: "acp-registry",
       name: "E2E Fake",
-      binaryPath: wrapper,
+      binaryPath: fakeProviderBinary(h),
       acpAgentId: "scuttle-e2e-fake",
     }),
     "provider",

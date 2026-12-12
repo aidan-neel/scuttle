@@ -131,6 +131,22 @@ const settingsReturn: Scenario = {
     await open(ctx, issuePath);
     await openSettingsByCog(page);
     await openSection(page, "usage");
+    const refreshLimits = 'button[aria-label="Refresh plan limits"]';
+    check(
+      "Usage excludes plan limits",
+      (await page.eval(`!document.querySelector(${js(refreshLimits)})`)) === true,
+    );
+    await openSection(page, "limits");
+    await page.waitForSelector(refreshLimits);
+    check(
+      "Limits settles on a report without an error",
+      await succeeds(
+        page.waitFor(
+          `document.querySelector(${js(refreshLimits)})?.getAttribute("aria-busy") === "false" && !document.querySelector('main [role="alert"]')`,
+          15_000,
+        ),
+      ),
+    );
     check("Back keeps the issue search and hash", (await pressBack(page)) === issuePath);
 
     await open(ctx, "/");

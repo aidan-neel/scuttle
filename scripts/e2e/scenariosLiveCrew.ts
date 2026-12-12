@@ -102,7 +102,7 @@ const focusInComposer = (ctx: ScenarioContext) =>
   ctx.page.eval(`document.activeElement?.closest(${js(COMPOSER)}) != null`);
 
 /** Escape goes to an open question first, then the composer's Stop, and only then to the rail. */
-const escapeOrder = async (ctx: ScenarioContext, lead: Lead) => {
+const escapeOrder = async (ctx: ScenarioContext, lead: Lead, asking: CrewSeed) => {
   const { h, page, check } = ctx;
   await page.resize(1440, 900);
   await page.goto(ctx.url(`/bots/${lead.agentId}`));
@@ -115,6 +115,24 @@ const escapeOrder = async (ctx: ScenarioContext, lead: Lead) => {
   check(
     "Escape in the composer stops the running turn before it closes the rail",
     stopped && (await page.exists(RAIL)),
+  );
+  await h
+    .apiOk("POST", `/api/threads/${lead.primaryThreadId}/workers/stop`, {})
+    .catch(() => undefined);
+  await h
+    .apiOk("POST", `/api/threads/${lead.primaryThreadId}/interrupt`, {})
+    .catch(() => undefined);
+  await h
+    .apiOk("POST", `/api/threads/${asking.childThreadId}/interrupt`, {})
+    .catch(() => undefined);
+  const folded = await succeeds(page.waitForGone(WORKERS_LINE, 30_000));
+  check(
+    "The crew row stops being live once the Lead and its crew stop",
+    folded,
+    asRecord(
+      await page.eval(`({ text: document.querySelector(${js(TAIL)})?.innerText ?? null })`),
+      "tail",
+    ),
   );
   await page.waitForGone(STOP, 30_000);
   await page.focus(COMPOSER);
@@ -459,26 +477,7 @@ const liveCrewTail: Scenario = {
     await Bun.sleep(800);
     await ctx.shot("narrow-740");
 
-    await escapeOrder(ctx, lead);
-
-    await h
-      .apiOk("POST", `/api/threads/${lead.primaryThreadId}/workers/stop`, {})
-      .catch(() => undefined);
-    await h
-      .apiOk("POST", `/api/threads/${lead.primaryThreadId}/interrupt`, {})
-      .catch(() => undefined);
-    await h
-      .apiOk("POST", `/api/threads/${asking.childThreadId}/interrupt`, {})
-      .catch(() => undefined);
-    const folded = await succeeds(page.waitForGone(WORKERS_LINE, 30_000));
-    check(
-      "The crew row stops being live once the Lead and its crew stop",
-      folded,
-      asRecord(
-        await page.eval(`({ text: document.querySelector(${js(TAIL)})?.innerText ?? null })`),
-        "tail",
-      ),
-    );
+    await escapeOrder(ctx, lead, asking);
   },
 };
 

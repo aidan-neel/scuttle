@@ -136,8 +136,10 @@ const STUB_PULLS = `(() => {
 const paneWidth = async (ctx: ScenarioContext): Promise<number> =>
   (await ctx.page.rect(PANE))?.width ?? 0;
 
-const rowKey = (index: number) =>
-  `document.querySelectorAll(${js(ROW)})[${index}]?.dataset.pullKey ?? ""`;
+const rowKey = (number: number) =>
+  `[...document.querySelectorAll(${js(ROW)})].find(row =>
+    row.querySelector("[data-pull-number]")?.textContent.trim() === "#${number}"
+  )?.dataset.pullKey ?? ""`;
 
 const openPulls = async (ctx: ScenarioContext, search = "") => {
   await ctx.page.goto(ctx.url(`/pulls${search}`));
@@ -201,7 +203,7 @@ const openAndSwitch = async (ctx: ScenarioContext) => {
   await ctx.shot("obsidian-open");
 
   await page.eval(`void (window.__pullPane = document.querySelector(${js(PANE)}))`);
-  const second = String(await page.eval(rowKey(2)));
+  const second = String(await page.eval(rowKey(227)));
   await sampleFrames(ctx, 400);
   await page.click(`[data-pull-key=${js(second)}]`);
   await page.waitFor(`document.querySelector(${js(TITLE)})?.textContent.includes("crew row")`);
@@ -274,7 +276,7 @@ const daylight = async (ctx: ScenarioContext) => {
   const { page, check } = ctx;
   await page.eval(`localStorage.setItem(${js(THEME_KEY)}, JSON.stringify({ theme: "daylight" }))`);
   await page.eval(`localStorage.removeItem(${js(WIDTH_KEY)})`);
-  const key = String(await page.eval(rowKey(0)));
+  const key = String(await page.eval(rowKey(231)));
   await openPulls(ctx, `?pr=${encodeURIComponent(key)}`);
   await page.waitForSelector(TITLE, 10_000);
   await Bun.sleep(700);
@@ -322,7 +324,7 @@ const reducedMotion = async (ctx: ScenarioContext) => {
   await page.emulateReducedMotion(true);
   await page.eval(`localStorage.setItem(${js(THEME_KEY)}, JSON.stringify({ theme: "obsidian" }))`);
   await openPulls(ctx);
-  const longBase = String(await page.eval(rowKey(3)));
+  const longBase = String(await page.eval(rowKey(224)));
   await sampleFrames(ctx, 300);
   await page.click(`[data-pull-key=${js(longBase)}]`);
   await Bun.sleep(400);

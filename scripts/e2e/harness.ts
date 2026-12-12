@@ -89,6 +89,7 @@ const assertIsolatedPath = (candidate: string) => {
 
 const prepareHome = (homeDir: string, mode: HomeMode) => {
   NodeFS.mkdirSync(homeDir, { recursive: true });
+  if (process.platform === "win32" && mode === "isolated") return;
   const realHome = NodeOS.homedir();
   const entries = mode === "linked" ? LINKED_HOME_ENTRIES : ISOLATED_HOME_ENTRIES;
   for (const entry of entries) {
@@ -304,6 +305,7 @@ export const startHarness = async (options: HarnessOptions): Promise<Harness> =>
     ...inheritedEnv(),
     SCUTTLE_CONNECT_URL: connect.url,
     HOME: homeDir,
+    ...(process.platform === "win32" ? { USERPROFILE: homeDir } : {}),
     SCUTTLE_HOST: "127.0.0.1",
     SCUTTLE_PORT: "0",
     SCUTTLE_DB_PATH: dbPath,

@@ -41,7 +41,8 @@ const recordStream = (ctx: ScenarioContext) =>
       const article = ${LAST_REPLY};
       if (!article) return;
       const reply = [...article.querySelectorAll(".response-prose")].at(-1)?.innerText ?? "";
-      window.__keyFrames.push({ turn: article.dataset.turnId, text: reply, links: ${replyLinks} });
+      const typing = article.querySelector("[data-typing-bubble]") !== null;
+      window.__keyFrames.push({ turn: article.dataset.turnId, text: reply, typing, links: ${replyLinks} });
     }).observe(document.body, { childList: true, subtree: true, characterData: true });
   })()`);
 
@@ -101,11 +102,17 @@ const bareKeys: Scenario = {
     );
     const linksOf = (frame: (typeof frames)[number]) =>
       Array.isArray(frame.links) ? frame.links.map(String) : [];
-    const typing = frames.filter((frame) => String(frame.text).trimEnd().endsWith(`Typing ${key}`));
+    const typing = frames.filter(
+      (frame) => frame.typing && String(frame.text).includes("Not ours:"),
+    );
+    const partial = frames.find((frame) => {
+      const text = String(frame.text);
+      return text.includes("Typing ") && !text.includes(`Typing ${key}2 now.`);
+    });
     check(
-      "A key still being typed is shown as text",
-      typing.length > 0 && typing.every((f) => linksOf(f).join() === expected.join()),
-      { frames: typing.length, links: typing.map(linksOf).at(-1) },
+      "An unfinished key stays hidden while delivered messages keep their links",
+      typing.length > 0 && !partial && typing.every((f) => linksOf(f).join() === expected.join()),
+      { frames: typing.length, partial, links: typing.map(linksOf).at(-1) },
     );
     const flickered = frames.find((frame) => {
       const links = linksOf(frame);
@@ -113,7 +120,8 @@ const bareKeys: Scenario = {
     });
     check(
       "While streaming, links only appear, each once and for good",
-      frames.length > 50 && flickered === undefined,
+      new Set(frames.map((frame) => frame.text)).size >= reply.split("\n\n").length &&
+        flickered === undefined,
       { frames: frames.length, flickered: flickered && linksOf(flickered) },
     );
     const lookups = await page.eval(`performance.getEntriesByType("resource")

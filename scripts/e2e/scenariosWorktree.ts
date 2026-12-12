@@ -68,11 +68,13 @@ const newThreadCheckout: Scenario = {
     await page.addInitScript(GPU_PROBE_STUB);
     const existing = addWorktree(fx, h, "e2e-existing-16");
     await page.goto(ctx.url("/"));
-    await page.waitForSelector(CHECKOUT, 20_000);
+    await page.waitForSelector(COMPOSER, 20_000);
     await page.eval(
       `localStorage.setItem("scuttle.defaultModelSelection.v1", ${js(JSON.stringify(fx.model))})`,
     );
     await page.goto(ctx.url("/"));
+    await page.waitForSelector(COMPOSER, 20_000);
+    await page.click('button[aria-label="New thread"]');
     await page.waitForSelector(CHECKOUT, 20_000);
     check(
       "Git project defaults to New worktree on its base branch",

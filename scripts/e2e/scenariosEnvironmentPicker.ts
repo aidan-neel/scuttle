@@ -59,6 +59,8 @@ const shootPill = async (ctx: ScenarioContext, theme: string, where: string, pat
   if (path === "/") {
     await page.goto(ctx.url("/"));
     await page.waitForSelector(COMPOSER, 20_000);
+    await page.click('button[aria-label="New thread"]');
+    await page.waitFor('location.pathname === "/"');
   } else {
     await openThread(ctx, path.slice("/threads/".length));
   }
@@ -191,7 +193,8 @@ const environmentPicker: Scenario = {
     await page.resize(1440, 960);
     const threadId = await createThread(h, fx, "Environment thread");
     await waitForIdle(h, threadId);
-    await signUp(ctx);
+    await h.apiOk("POST", "/api/cloud/signout", {});
+    await signUp(ctx, "environment-picker@example.com");
     await openSettings(ctx, "environments", "Linked environments");
     await linkMachine(ctx);
 

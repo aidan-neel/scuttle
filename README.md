@@ -160,4 +160,6 @@ First install on Linux: `curl -fsSL https://usescuttle.com/install.sh | sh` inst
 bun run check
 ```
 
+On Windows, `bun run check` runs the unit suite in WSL when the default distribution has Bash, Bun, Git, and tar. The tests use Unix signals, shell scripts, and symbolic links. The runner copies tracked and non-ignored untracked files into a temporary directory, installs dependencies from the frozen lockfile, and removes the copy after the run. Builds, static checks, and Rust checks stay on Windows. Set `SCUTTLE_NATIVE_TESTS=1` or run `bun run test` to exercise native Windows behavior.
+
 Pull requests into `main` must pass the **CI** workflow (`Checks` and `Rust`). `main` accepts changes only through pull requests, and force pushes and deletion are blocked.

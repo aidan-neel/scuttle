@@ -1,7 +1,7 @@
 import type { Page } from "./cdpDriver.ts";
 import { createAgent, createThread, waitForIdle } from "./fixtures.ts";
 import { asArray, asRecord, asString, getArray, getNumber, optString, records } from "./json.ts";
-import { js, type Scenario, type ScenarioContext } from "./scenarioKit.ts";
+import { js, type Scenario, type ScenarioContext, waitForStill } from "./scenarioKit.ts";
 import { STUB_PR_LIST } from "./scenariosPrWatch.ts";
 
 const ACTIVE = "document.activeElement?.outerHTML.slice(0, 160)";
@@ -51,7 +51,9 @@ const idsOf = async (page: Page, attribute: string) =>
 const chooseMenuItem = async (page: Page, label: string) => {
   const item = `[...document.querySelectorAll('[role="menuitem"]')].find((el) => el.textContent === ${js(label)})`;
   await page.waitFor(`${item} !== undefined`, 5_000);
+  await waitForStill(page, '[role="menu"]');
   await page.eval(`${item}.focus()`);
+  await page.waitFor(`document.activeElement === ${item}`, 5_000);
   await page.press("Enter");
 };
 
@@ -202,7 +204,8 @@ const sidebarKeyboard: Scenario = {
     await h.apiOk("POST", `/api/threads/${two}/settle`, { settled: true });
     await h.apiOk("POST", `/api/threads/${one}/settle`, { settled: true });
     await page.addInitScript(STUB_PR_LIST);
-    await page.goto(url("/"));
+    await page.goto(url(`/bots/${agentId}`));
+    await page.waitFor(`document.activeElement?.id === ${js(`composer-agent-${agentId}`)}`, 20_000);
     await page.waitFor(`document.querySelectorAll("[data-thread-row]").length === 2`, 20_000);
 
     await footerLinks(ctx);

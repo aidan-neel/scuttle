@@ -65,7 +65,7 @@ const buildSteps = (): ReadonlyArray<CheckStep> => [
   },
 ];
 
-export const buildPlan = (args: CheckArgs): ReadonlyArray<CheckStep> => {
+export const buildPlan = (args: CheckArgs, useWsl = false): ReadonlyArray<CheckStep> => {
   const steps: CheckStep[] = STATIC_CHECKS.map((name) => script(name));
 
   if (args.fast) return args.withBuilds ? [...steps, ...buildSteps()] : steps;
@@ -74,7 +74,10 @@ export const buildPlan = (args: CheckArgs): ReadonlyArray<CheckStep> => {
 
   steps.push(...buildSteps());
 
-  if (!args.skipTests) steps.push(script("test", "typecheck"));
+  if (!args.skipTests) {
+    const test = script("test", "typecheck");
+    steps.push(useWsl ? { ...test, command: ["bun", "scripts/test-wsl.ts"] } : test);
+  }
 
   return steps;
 };
@@ -149,8 +152,25 @@ const report = (
   return 0;
 };
 
+const hasWslTools = () =>
+  process.platform === "win32" &&
+  process.env.SCUTTLE_NATIVE_TESTS !== "1" &&
+  Bun.which("wsl.exe") !== null &&
+  Bun.which("tar.exe") !== null &&
+  Bun.spawnSync(["wsl.exe", "--exec", "bash", "scripts/test-wsl.sh", "--probe"], {
+    stdout: "ignore",
+    stderr: "ignore",
+  }).exitCode === 0;
+
 const main = async () => {
-  const plan = buildPlan(parseCheckArgs(process.argv.slice(2)));
+  const args = parseCheckArgs(process.argv.slice(2));
+  const useWsl = !args.fast && !args.skipTests && hasWslTools();
+  const plan = buildPlan(args, useWsl);
+  if (useWsl) {
+    console.log(
+      "Running the unit suite in WSL for Unix process, symlink and shell fixtures. Other checks run on Windows.",
+    );
+  }
   const deferred = plan.filter((step) => step.after !== null).map((step) => step.name);
   const started = performance.now();
   const note = deferred.length > 0 ? ` (${deferred.join(", ")} wait on dependencies)` : "";

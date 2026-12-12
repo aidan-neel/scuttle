@@ -68,6 +68,19 @@ describe("buildPlan", () => {
     ]);
   });
 
+  it("uses WSL only for the unit suite when available on Windows", () => {
+    const native = buildPlan(parseCheckArgs([]));
+    const windows = buildPlan(parseCheckArgs([]), true);
+    expect(windows).toEqual(
+      native.map((step) =>
+        step.name === "test" ? { ...step, command: ["bun", "scripts/test-wsl.ts"] } : step,
+      ),
+    );
+    expect(buildPlan(parseCheckArgs(["--skip-tests"]), true)).not.toContainEqual(
+      expect.objectContaining({ name: "test" }),
+    );
+  });
+
   it("drops rust and tests when skipped", () => {
     expect(names(["--skip-rust"])).not.toContain("rust:check");
     expect(names(["--skip-tests"])).not.toContain("test");

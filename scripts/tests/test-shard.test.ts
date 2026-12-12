@@ -4,6 +4,7 @@ import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 
 import {
+  batchTestFiles,
   defaultParallel,
   discoverTestFiles,
   isExcludedTestPath,
@@ -149,6 +150,13 @@ describe("discoverTestFiles", () => {
 
   it("returns nothing when no test root exists", () => {
     expect(discoverTestFiles(repoWith(["README.md"]))).toEqual([]);
+  });
+});
+
+describe("batchTestFiles", () => {
+  it("counts quoting, prefixes and separators without dropping files at a boundary", () => {
+    expect(batchTestFiles(["a b", "c", "d"], 14)).toEqual([["a b", "c"], ["d"]]);
+    expect(batchTestFiles([], 14)).toEqual([]);
   });
 });
 

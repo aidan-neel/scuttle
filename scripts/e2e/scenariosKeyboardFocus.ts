@@ -67,6 +67,7 @@ const threadRows = async (page: Page) =>
 const settleFromKeyboard = async (page: Page, threadId: string) => {
   await page.focus(`li[data-thread-id=${js(threadId)}] button[aria-label^="Settle "]`);
   await page.press("Enter");
+  await page.waitFor(`!document.querySelector(${js(`[data-thread-row=${js(threadId)}]`)})`, 3_000);
 };
 
 // Earlier scenarios leave open threads behind, so settle those first and keep only these three rows.
