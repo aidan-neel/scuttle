@@ -23,7 +23,7 @@ import {
   UNPIN_SUPPRESS_MS,
 } from "./pinRules.ts";
 import { SETTLE_END } from "./crew/readerHold.ts";
-import { makeEndRoom, markAnchorReserve } from "./endRoom.ts";
+import { bottomPaddingOf, makeEndRoom, markAnchorReserve } from "./endRoom.ts";
 
 export const OPEN_SETTLE_MS = 600;
 const READER_INPUT_MS = 300;
@@ -82,9 +82,6 @@ const contentOf = (
   const content = contentRef?.current ?? scrollRef.current?.firstElementChild;
   return content instanceof HTMLElement ? content : null;
 };
-
-const bottomPaddingOf = (el: HTMLElement) =>
-  Number.parseFloat(getComputedStyle(el).paddingBottom) || 0;
 
 export function useStickToBottom(
   scrollRef: RefObject<HTMLDivElement | null>,
@@ -244,8 +241,8 @@ export function useStickToBottom(
     suppressPinUntilRef.current = 0;
     room.clear(contentOf(scrollRef, contentRef));
     el.scrollTop = el.scrollHeight;
-    mark.record(el);
-    setIsAtBottom(true);
+    mark.set(el.scrollTop, 0);
+    setIsAtBottom((prev) => (prev ? prev : true));
     return scroller.cancel;
   }, [contentRef, hasTurns, mark, resetKey, room, scroller, scrollRef]);
 
@@ -282,7 +279,8 @@ export function useStickToBottom(
         });
       }
       if (!pinnedRef.current) {
-        setIsAtBottom(distanceFromBottom(el) <= AT_BOTTOM_PX);
+        const nextAtBottom = distanceFromBottom(el) <= AT_BOTTOM_PX;
+        setIsAtBottom((prev) => (prev === nextAtBottom ? prev : nextAtBottom));
         return;
       }
       if (touchingRef.current || pressingRef.current) return;
@@ -374,7 +372,7 @@ export function useStickToBottom(
 
     const onScroll = () => {
       const scrollTop = el.scrollTop;
-      const dist = distanceFromBottom(el);
+      const dist = Math.max(0, el.scrollHeight - scrollTop - el.clientHeight);
       const reading = readerScrolling();
       const wasPinned = pinnedRef.current;
       pinnedRef.current = computeNextPinned({

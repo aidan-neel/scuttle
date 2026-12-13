@@ -32,4 +32,18 @@ describe("lexMarkdown", () => {
   test("still reads GFM tables", () => {
     expect(lexMarkdown("| a |\n| - |\n| 1 |")[0]?.type).toBe("table");
   });
+
+  test("hands back the tokens it already lexed for the same text", () => {
+    const text = "A settled reply about `ids.ts` and its ids.";
+
+    expect(lexMarkdown(text)).toBe(lexMarkdown(text));
+    expect(lexMarkdown(text)).not.toBe(lexMarkdown(text, true));
+  });
+
+  test("lexes a reply too large to keep every time", () => {
+    const text = `${"A long line of prose. ".repeat(6_000)}\n\nTail.`;
+    expect(text.length).toBeGreaterThan(64 * 1024);
+
+    expect(lexMarkdown(text)).not.toBe(lexMarkdown(text));
+  });
 });

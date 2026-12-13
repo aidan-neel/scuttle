@@ -242,4 +242,24 @@ describe("selectionSpansTurns", () => {
 
     expect(selectionSpansTurns(pick(host, "[data-scroller]"), null)).toBe(false);
   });
+
+  test("is false for a selection inside a field outside the transcript", () => {
+    const host = mount();
+    window.getSelection()?.collapse(pick(host, "[data-sidebar]").firstChild, 2);
+
+    expect(selectionSpansTurns(pick(host, "[data-scroller]"), window.getSelection())).toBe(false);
+  });
+
+  test("is true for a selection that starts outside the transcript and ends inside it", () => {
+    const host = mount();
+    const selection = window.getSelection();
+    selection?.setBaseAndExtent(
+      pick(host, "[data-sidebar]").firstChild as Node,
+      0,
+      pick(host, "[data-text=two]").firstChild as Node,
+      3,
+    );
+
+    expect(selectionSpansTurns(pick(host, "[data-scroller]"), selection)).toBe(true);
+  });
 });

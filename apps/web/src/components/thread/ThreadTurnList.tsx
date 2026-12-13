@@ -5,25 +5,16 @@ import type {
   ThreadVisualization,
 } from "@scuttle/contracts";
 import { AnimatePresence, useReducedMotion } from "motion/react";
-import {
-  createRef,
-  memo,
-  type ReactNode,
-  type RefObject,
-  use,
-  useLayoutEffect,
-  useRef,
-  useState,
-} from "react";
+import { memo, type ReactNode, type RefObject, useLayoutEffect, useRef, useState } from "react";
 import { ScuttleVizCard } from "@/components/viz/index.ts";
 import { formatTurnTimestamp, shouldShowTurnTimestamp } from "@/lib/format.ts";
 import { isOptimisticTurnId, rewindTargetFor } from "@/lib/threadDetailReducer.ts";
-import { FollowTravelContext, HoldEndContext, useMeasuredHeight } from "@/lib/useMeasuredHeight.ts";
+import { FollowTravelContext, HoldEndContext } from "@/lib/useMeasuredHeight.ts";
 import { ViewportRootContext } from "@/lib/useNearViewport.ts";
-import { cn } from "@/lib/utils.ts";
 import { ApprovalCard } from "./ApprovalCard.tsx";
 import { CheckoutFileProvider } from "./CheckoutFileViewer.tsx";
 import { SecretRequestCards, useSecretRequests } from "./SecretRequestCard.tsx";
+import { TurnGroup, TurnReveal } from "./TurnReveal.tsx";
 import { hiddenPermissionRequests, latestReplyTurn } from "./conversationTurns.ts";
 import { PlaceKeeper } from "./PlaceKeeper.tsx";
 import { ThreadTurnView } from "./ThreadTurnView.tsx";
@@ -171,106 +162,6 @@ export const trackTurnKeys = (
   return { threadId, turns, keys, entering };
 };
 
-const AT_REST: RefObject<HTMLDivElement | null> = createRef();
-
-/** The list's `gap-8`, which a landing turn carries inside its box so the gap opens with it. */
-const TURN_GAP_PX = 32;
-
-type TurnLead = "none" | "joins" | "follows";
-
-/**
- * A turn that lands opens from zero height and follows its content until it first comes to rest,
- * so whatever renders after the list rides down with it instead of jumping past it. While it
- * opens it is the only height engine: its reply leaves growth to it, then takes over once it rests.
- * A turn after another carries the gap above it as padding: one that joins a group pulls itself
- * up over the gap, and the first turn of a group that follows leaves that pull to its group.
- */
-function TurnReveal({
-  entering,
-  lead,
-  children,
-}: {
-  readonly entering: boolean;
-  readonly lead: TurnLead;
-  readonly children: (opening: boolean) => ReactNode;
-}) {
-  const box = useRef<HTMLDivElement | null>(null);
-  const content = useRef<HTMLDivElement | null>(null);
-  const reduced = useReducedMotion() === true;
-  const [opening, setOpening] = useState(entering);
-  const [padded] = useState(entering && lead !== "none" && !reduced);
-  const travelLeft = use(FollowTravelContext);
-  useMeasuredHeight(opening ? box : AT_REST, {
-    content,
-    fromZero: entering,
-    onRest: () => setOpening(false),
-    lag: opening ? travelLeft : undefined,
-  });
-
-  return (
-    <div ref={box} className={cn(padded && lead === "joins" && "-mt-8")}>
-      <div ref={content} className={cn("flow-root", padded && "pt-8")}>
-        {children(opening)}
-      </div>
-    </div>
-  );
-}
-
-/**
- * A group that lands after another pulls up over the list's gap, which its first turn opens. A
- * group can't lay out shorter than zero, so the pull sits here instead of on that turn's box.
- */
-function TurnGroup({
-  pulls,
-  scrollHold,
-  anchored,
-  overflowReserve,
-  children,
-}: {
-  readonly pulls: boolean;
-  /** Its reserve refs size the anchored turn's reserve to the view as the view resizes. */
-  readonly scrollHold: ScrollHold;
-  readonly anchored: boolean;
-  readonly overflowReserve: boolean;
-  readonly children: ReactNode;
-}) {
-  const reduced = useReducedMotion() === true;
-  const [pulled] = useState(pulls && !reduced);
-
-  // `transition-none`: reduced motion's global transition rule would land a new reserve a frame
-  // after the scroll that relies on it.
-  return (
-    <div
-      ref={
-        anchored && !overflowReserve
-          ? scrollHold.anchorReserve(pulled ? TURN_GAP_PX : 0)
-          : undefined
-      }
-      data-turn-group=""
-      className={cn(
-        "flex flex-col gap-8 transition-none",
-        pulled && "-mt-8",
-        overflowReserve && "relative",
-      )}
-    >
-      {children}
-      {overflowReserve && (
-        // An absolute box still extends the scroll range. pb-10 matches the scroller's own
-        // bottom padding, which only in-flow content gets.
-        <div
-          ref={scrollHold.overflowReserve}
-          aria-hidden
-          data-anchor-reserve=""
-          className={cn(
-            "pointer-events-none invisible absolute inset-x-0 box-content pb-10 transition-none",
-            pulled ? "top-8" : "top-0",
-          )}
-        />
-      )}
-    </div>
-  );
-}
-
 /** What renders after one turn. It only re-renders when the list hands it a new renderer. */
 const AfterTurn = memo(function AfterTurn({
   turnId,
@@ -384,6 +275,7 @@ export function ThreadTurnList({
   const rewindTurn = (turnId: string) => rewindRef.current?.(turnId);
 
   const latestReply = latestReplyTurn(turns);
+  const reducedMotion = useReducedMotion() === true;
   const changes = new Map(
     checkpoints.filter((cp) => cp.filesChanged > 0).map((cp) => [cp.turnId, cp]),
   );
@@ -425,6 +317,7 @@ export function ThreadTurnList({
             <TurnGroup
               key={keyOf(group.id)}
               pulls={follows && first !== undefined && keyed.entering.has(first)}
+              reduced={reducedMotion}
               scrollHold={scrollHold}
               anchored={anchored}
               overflowReserve={overflowReserve}
@@ -433,6 +326,7 @@ export function ThreadTurnList({
                 <TurnReveal
                   key={keyOf(turn.id)}
                   entering={keyed.entering.has(turn.id)}
+                  reduced={reducedMotion}
                   lead={turnIndex > 0 ? "joins" : follows ? "follows" : "none"}
                 >
                   {(opening) => (

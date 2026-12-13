@@ -1,4 +1,4 @@
-import { type RefObject, useRef } from "react";
+import { type RefObject, useRef, useState } from "react";
 import { focusEditorElement, focusLeft } from "./editorReturnFocus.ts";
 
 const THREAD_VIEW = "[data-thread-view]";
@@ -27,29 +27,32 @@ export function useOpenerReturnFocus() {
   const popupRef = useRef<HTMLDivElement | null>(null);
   const openerRef = useRef<HTMLElement | null>(null);
   const composerRef = useRef<HTMLElement | null>(null);
+  // A list of rows hands these to every row, so they keep one identity for the life of the list.
+  const [focus] = useState(() => {
+    const rememberOpener = (opener: HTMLElement | null) => {
+      openerRef.current = opener;
+      composerRef.current =
+        opener?.closest(THREAD_VIEW)?.querySelector<HTMLElement>(COMPOSER) ?? null;
+    };
 
-  const rememberOpener = (opener: HTMLElement | null) => {
-    openerRef.current = opener;
-    composerRef.current =
-      opener?.closest(THREAD_VIEW)?.querySelector<HTMLElement>(COMPOSER) ?? null;
-  };
+    // A `finalFocus` function turns off Base UI's own check, so this keeps it: focus that already
+    // left the popup for the page stays where it went.
+    const finalFocus = () => {
+      if (focusLeft(popupRef.current)) return false;
 
-  // A `finalFocus` function turns off Base UI's own check, so this keeps it: focus that already
-  // left the popup for the page stays where it went.
-  const finalFocus = () => {
-    if (focusLeft(popupRef.current)) return false;
+      const opener = openerRef.current;
+      if (opener === null) return true;
+      if (opener.isConnected) return opener;
 
-    const opener = openerRef.current;
-    if (opener === null) return true;
-    if (opener.isConnected) return opener;
+      const composer = composerRef.current;
+      if (composer?.isConnected === true) queueMicrotask(() => focusEditorElement(composer));
 
-    const composer = composerRef.current;
-    if (composer?.isConnected === true) queueMicrotask(() => focusEditorElement(composer));
+      return false;
+    };
 
-    return false;
-  };
+    const returnFocus: OpenerReturnFocus = { popupRef, finalFocus };
+    return { rememberOpener, returnFocus };
+  });
 
-  const returnFocus: OpenerReturnFocus = { popupRef, finalFocus };
-
-  return { rememberOpener, returnFocus };
+  return focus;
 }
