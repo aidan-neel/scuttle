@@ -55,7 +55,9 @@ interface WsOpenInfo {
   readonly isReconnect: boolean;
 }
 
-interface WsSupervisorOptions {
+export interface WsSupervisorOptions {
+  readonly wsUrl?: string;
+  readonly resolveWsUrl?: () => string | Promise<string>;
   readonly baseUrl?: string | undefined;
   readonly onEvent?: (event: ServerPushEvent) => void;
   readonly onEvents?: (events: ReadonlyArray<ServerPushEvent>) => void;
@@ -147,11 +149,29 @@ export const createWsSupervisor = (options: WsSupervisorOptions): WsSupervisorHa
     }
   };
 
-  const connect = () => {
+  const reconnect = () => {
+    options.onClose?.();
+    if (disposed) return;
+    attempt += 1;
+    const delayMs = Math.min(8_000, 400 * 2 ** Math.min(attempt - 1, 4));
+    reconnectTimer = setTimeout(connect, delayMs);
+  };
+
+  const connect = async () => {
     if (disposed) return;
     clearTimers();
-    const url = resolveWebSocketUrl(options.baseUrl);
-    const ws = new WebSocket(url);
+    let ws: WebSocket;
+    try {
+      const url = options.resolveWsUrl
+        ? await options.resolveWsUrl()
+        : (options.wsUrl ?? resolveWebSocketUrl(options.baseUrl));
+      if (disposed) return;
+      ws = new WebSocket(url);
+    } catch {
+      if (!disposed) reconnect();
+      return;
+    }
+
     socket = ws;
 
     ws.addEventListener("open", () => {
@@ -193,11 +213,7 @@ export const createWsSupervisor = (options: WsSupervisorOptions): WsSupervisorHa
       if (socket === ws) {
         socket = null;
       }
-      options.onClose?.();
-      if (disposed) return;
-      attempt += 1;
-      const delayMs = Math.min(8_000, 400 * 2 ** Math.min(attempt - 1, 4));
-      reconnectTimer = setTimeout(connect, delayMs);
+      reconnect();
     });
 
     ws.addEventListener("error", () => {

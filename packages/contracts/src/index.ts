@@ -19,6 +19,7 @@ export * from "./preview.ts";
 export * from "./provider.ts";
 export * from "./providerAuth.ts";
 export * from "./prWatch.ts";
+export * from "./relay.ts";
 export * from "./rpc.ts";
 export * from "./schedule.ts";
 export * from "./secrets.ts";

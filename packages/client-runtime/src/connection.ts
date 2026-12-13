@@ -2,6 +2,19 @@ import { HealthStatus, RpcResponse } from "@scuttle/contracts";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
+export interface ClientRequestOptions {
+  readonly headers?: Readonly<Record<string, string>>;
+  readonly authToken?: string;
+}
+
+export const clientHeaders = (options?: ClientRequestOptions, initial?: HeadersInit) => {
+  const headers = new Headers(options?.headers);
+  if (initial) new Headers(initial).forEach((value, name) => headers.set(name, value));
+  if (options?.authToken) headers.set("Authorization", `Bearer ${options.authToken}`);
+
+  return headers;
+};
+
 export type ConnectionState =
   | { readonly kind: "idle" }
   | { readonly kind: "connecting"; readonly attempt: number }
@@ -43,10 +56,11 @@ export const resolveWebSocketUrl = (explicitBaseUrl?: string): string => {
 
 export const fetchServerHealth = Effect.fn("ClientRuntime.fetchServerHealth")(function* (
   baseUrl?: string,
+  options?: ClientRequestOptions,
 ) {
   const endpoint = `${resolveBaseHttpUrl(baseUrl)}/api/health`;
   const response = yield* Effect.tryPromise({
-    try: () => fetch(endpoint),
+    try: () => fetch(endpoint, { headers: clientHeaders(options) }),
     catch: (cause) => new ServerFetchError({ endpoint, cause }),
   });
   if (!response.ok) {

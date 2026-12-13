@@ -261,6 +261,8 @@ export const RequestEnvironmentUpdateResponse = Schema.Struct({
 export type RequestEnvironmentUpdateResponse = typeof RequestEnvironmentUpdateResponse.Type;
 
 export const LinkedEnvironment = Schema.Struct({
+  reachability: Schema.optionalKey(Schema.NullOr(Bounded(300))),
+  relayConnected: Schema.optionalKey(Schema.Boolean),
   id: EnvironmentId,
   name: Bounded(100),
   hostname: Bounded(255),

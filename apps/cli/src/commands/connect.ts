@@ -1,6 +1,7 @@
 import { serverMismatch } from "../cloud.ts";
 import { readCreds } from "../creds.ts";
 import { type CliDeps, say, warn } from "../deps.ts";
+import { cliTunnel } from "../tunnel.ts";
 import { runHeartbeats } from "../heartbeat.ts";
 import { browserUrl, DEFAULT_SERVE_HOST, DEFAULT_SERVE_PORT } from "./serve.ts";
 
@@ -32,7 +33,11 @@ export async function connectCommand(
 
   say(deps, `Connecting "${creds.environmentName}" to ${creds.server}. Ctrl-C to stop.`);
 
-  const end = await runHeartbeats(deps, creds, options.localUrl || DEFAULT_LOCAL_URL);
+  const localUrl = options.localUrl || DEFAULT_LOCAL_URL;
+  const tunnel = cliTunnel(deps, creds, localUrl);
+  const end = await runHeartbeats(deps, creds, localUrl, undefined, tunnel.probe).finally(
+    tunnel.close,
+  );
 
   if (end.kind === "revoked") {
     warn(deps, REVOKED_MESSAGE);
