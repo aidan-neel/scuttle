@@ -57,8 +57,8 @@ const forward = async (local: string, frame: RequestFrame, signal: AbortSignal):
     headers: { "content-type": "application/json" },
     bodyBase64: Buffer.from(JSON.stringify({ error: message })).toString("base64"),
   });
-  const url = URL.parse(path, local);
-  if (!path.startsWith("/api/") || !url?.pathname.startsWith("/api/") || url.origin !== local)
+  const url = URL.parse(local + path);
+  if (!path.startsWith("/api/") || !url?.href.startsWith(`${local}/api/`))
     return error(403, "Only local API paths are allowed.");
 
   const timeout = /^\/api\/(threads|git)\//.test(path) ? 120_000 : 30_000;
@@ -164,7 +164,10 @@ const bridge = (base: string, send: Send) => {
       case "ws.close": {
         const client = clients.get(frame.sid);
         clients.delete(frame.sid);
-        client?.socket.close();
+        const code = frame.code ?? 1000;
+        const reason = frame.reason ?? "";
+        const allowed = code === 1000 || (code >= 3000 && code <= 4999);
+        client?.socket.close(allowed ? code : 1000, Buffer.byteLength(reason) <= 123 ? reason : "");
         break;
       }
     }
@@ -192,6 +195,7 @@ export const startTunnel = (creds: MachineCreds, localUrl: string, random = Math
     return null;
   if (local.hostname === "0.0.0.0") local.hostname = "127.0.0.1";
   if (local.hostname === "[::]") local.hostname = "[::1]";
+  const base = local.origin + local.pathname.replace(/\/+$/, "");
   const endpoint = `${server.replace(/^http/, "ws")}/v1/environments/${encodeURIComponent(creds.environmentId)}/tunnel`;
   let stopped = false;
   let attempt = 0;
@@ -209,7 +213,7 @@ export const startTunnel = (creds: MachineCreds, localUrl: string, random = Math
     const ws = new WebSocket(endpoint, {
       headers: { Authorization: `Bearer ${creds.machineToken}` },
     });
-    const session = bridge(local.origin, (frame) => {
+    const session = bridge(base, (frame) => {
       if (ws.readyState !== WebSocket.OPEN) return;
       if (ws.bufferedAmount > RELAY_FRAME_LIMIT) return ws.close();
       ws.send(JSON.stringify(frame));

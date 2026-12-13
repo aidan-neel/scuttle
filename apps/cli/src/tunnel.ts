@@ -20,7 +20,9 @@ export const cliTunnel = (deps: CliDeps, creds: Creds, localUrl: string) => {
       close();
       return;
     }
-    if (!stop && !health.value.linkedEnvironment) stop = startTunnel(creds, localUrl, deps.random);
+    const linked = health.value.linkedEnvironment;
+    if (linked && linked.id !== creds.environmentId) return close();
+    if (!stop && !linked) stop = startTunnel(creds, localUrl, deps.random);
   };
 
   return { probe, close };

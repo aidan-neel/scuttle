@@ -21,7 +21,7 @@ test("wildcard listeners prefer Tailscale, then LAN, without advertising loopbac
   expect(reachability("http://10.0.0.2:4310", "off")).toBeUndefined();
   expect(reachability("http://10.0.0.2:4310", "https://user@box")).toBeUndefined();
   expect(reachability("http://10.0.0.2:4310", "https://box/")).toBe("https://box");
-  expect(reachability("http://10.0.0.2:4310")).toBe("http://10.0.0.2:4310");
+  expect(reachability("http://10.0.0.2:4310/local/")).toBe("http://10.0.0.2:4310/local");
 });
 
 test("a machine never dials a nonlocal plaintext Connect server", () => {
@@ -32,13 +32,13 @@ test("a machine never dials a nonlocal plaintext Connect server", () => {
 
 test("tunnel authenticates, proxies only local API paths, and queues early messages until the local socket opens", async () => {
   const seen: string[] = [];
-  const closed = Promise.withResolvers<void>();
+  const closed = Promise.withResolvers<number>();
   const local = Bun.serve({
     hostname: "127.0.0.1",
     port: 0,
     fetch(request, server) {
       const url = new URL(request.url);
-      if (url.pathname === "/ws" && server.upgrade(request)) return;
+      if (url.pathname === "/local/ws" && server.upgrade(request)) return;
       seen.push(
         `${request.method} ${url.pathname}${url.search} ${request.headers.get("authorization")}`,
       );
@@ -48,8 +48,8 @@ test("tunnel authenticates, proxies only local API paths, and queues early messa
       message(ws, data) {
         ws.send(data);
       },
-      close() {
-        closed.resolve();
+      close(_ws, code) {
+        closed.resolve(code);
       },
     },
   });
@@ -87,20 +87,20 @@ test("tunnel authenticates, proxies only local API paths, and queues early messa
       message(ws, data) {
         received.push(decode(data.toString()));
         if (received.length === 4) {
-          ws.send(JSON.stringify({ t: "ws.close", sid: "s" }));
+          ws.send(JSON.stringify({ t: "ws.close", sid: "s", code: 4003 }));
           done.resolve();
         }
       },
     },
   });
-  const stop = startTunnel({ ...creds, server: cloud.url.origin }, local.url.origin);
+  const stop = startTunnel({ ...creds, server: cloud.url.origin }, `${local.url.origin}/local/`);
 
   try {
     await done.promise;
-    await closed.promise;
+    expect(await closed.promise).toBe(4003);
     expect(auth).toBe("Bearer machine-test");
     expect(path).toBe("/v1/environments/env_box/tunnel");
-    expect(seen).toEqual(["POST /api/attachments?x=1 null"]);
+    expect(seen).toEqual(["POST /local/api/attachments?x=1 null"]);
     expect(received).toContainEqual({ t: "pong" });
     expect(received).toContainEqual({ t: "ws.msg", sid: "s", data: "{opaque" });
     expect(received.find((frame) => frame.t === "http.res" && frame.id === "a")).toMatchObject({

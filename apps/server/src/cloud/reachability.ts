@@ -39,5 +39,7 @@ export const reachability = (
     url.hostname = host;
   } else if (!tailscale(url.hostname) && !lan(url.hostname)) return undefined;
 
-  return url.origin;
+  const base = url.origin + url.pathname.replace(/\/+$/, "");
+
+  return base.length <= 300 ? base : undefined;
 };
