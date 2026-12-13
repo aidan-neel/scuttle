@@ -4,7 +4,7 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import { ServerConfig } from "../config.ts";
 import { normalizeCloudUrl } from "./cloudUrl.ts";
-import { type MachineCreds, readMachineCreds } from "./machineCreds.ts";
+import { makeCredsSignal, type MachineCreds, readMachineCreds } from "./machineCreds.ts";
 
 type RequestFrame = Extract<RelayFrame, { t: "http.req" }>;
 type Reply = Extract<RelayFrame, { t: "http.res" }>;
@@ -256,7 +256,7 @@ export const startTunnel = (creds: MachineCreds, localUrl: string, random = Math
   };
 };
 
-export const layer = (credsPath: string | null) =>
+export const layer = (credsPath: string | null, signal = makeCredsSignal()) =>
   Layer.effectDiscard(
     Effect.gen(function* () {
       if (!credsPath) return;
@@ -284,7 +284,7 @@ export const layer = (credsPath: string | null) =>
         Effect.gen(function* () {
           while (config.port === 0 && config.apiBaseUrlRef.url === initialUrl)
             yield* Effect.sleep("50 millis");
-          yield* Effect.forever(refresh.pipe(Effect.andThen(Effect.sleep("5 seconds"))));
+          yield* signal.watch(refresh.pipe(Effect.as(5)));
         }),
       );
     }),

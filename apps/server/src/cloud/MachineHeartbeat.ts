@@ -15,7 +15,12 @@ import { type CloudFetch, makeCloudClient } from "./cloudClient.ts";
 import { CloudRequestError, CloudSignedOutError } from "./cloudErrors.ts";
 import { normalizeCloudUrl } from "./cloudUrl.ts";
 import { reachability } from "./reachability.ts";
-import { type MachineCreds, readMachineCreds } from "./machineCreds.ts";
+import {
+  type CredsSignal,
+  makeCredsSignal,
+  type MachineCreds,
+  readMachineCreds,
+} from "./machineCreds.ts";
 
 const RETRY_SECONDS = 30;
 const MIN_SECONDS = 5;
@@ -26,6 +31,7 @@ const REPORT_TIMEOUT = Duration.seconds(10);
 export interface MachineHeartbeatOptions {
   /** The loop runs only when an entrypoint passes the CLI's pairing file, so tests never read the real home. */
   readonly credsPath: string | null;
+  readonly signal?: CredsSignal;
   readonly reachabilityUrl?: string | undefined;
   readonly fetch?: CloudFetch | undefined;
 }
@@ -142,11 +148,7 @@ export const layer = (options: MachineHeartbeatOptions) =>
       });
 
       if (options.credsPath !== null) {
-        yield* iteration.pipe(
-          Effect.flatMap((seconds) => Effect.sleep(Duration.seconds(seconds))),
-          Effect.forever,
-          Effect.forkScoped,
-        );
+        yield* (options.signal ?? makeCredsSignal()).watch(iteration).pipe(Effect.forkScoped);
       }
 
       return MachineHeartbeat.of({ current: () => Effect.sync(() => state.binding) });

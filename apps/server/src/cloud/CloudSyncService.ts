@@ -31,6 +31,8 @@ import { type CloudCall, type CloudFetch, makeCloudClient } from "./cloudClient.
 import { type CloudError, CloudRequestError } from "./cloudErrors.ts";
 import { makeCloudSession, withoutSession } from "./cloudSession.ts";
 import { CloudStateStore } from "./cloudStateStore.ts";
+import { makeSessionLifecycle } from "./cloudSessionLifecycle.ts";
+import { makeLocalEnvironment, type LocalEnvironmentOptions } from "./localEnvironmentAutoPair.ts";
 import { makeEnvironmentListCache } from "./environmentListCache.ts";
 import { decideSync } from "./settingsSyncDecision.ts";
 
@@ -47,7 +49,7 @@ const WRONG_PASSWORD_MESSAGE = "The current password is incorrect.";
 const ACCOUNT_CHANGED_MESSAGE =
   "The signed-in account changed. Settings will sync with the new one.";
 
-export interface CloudSyncServiceOptions {
+export interface CloudSyncServiceOptions extends LocalEnvironmentOptions {
   readonly fetch?: CloudFetch | undefined;
   readonly now?: (() => Date) | undefined;
 }
@@ -92,7 +94,8 @@ export const layer = (options: CloudSyncServiceOptions = {}) =>
       let pendingSignIn: { readonly deviceCode: string; readonly baseUrl: string } | null = null;
 
       const cloudUrl = () => config.cloud.url;
-      const { activeSession, clearSession, authed } = makeCloudSession(store, cloudUrl);
+      const sessionApi = makeCloudSession(store, cloudUrl);
+      const { activeSession, authed } = sessionApi;
 
       const environmentList = makeEnvironmentListCache({
         request: authed(({ baseUrl, token }) =>
@@ -105,6 +108,9 @@ export const layer = (options: CloudSyncServiceOptions = {}) =>
         now,
       });
       const forgetEnvironments = environmentList.forget;
+      const local = makeLocalEnvironment(options, config, store, client, now, forgetEnvironments);
+      const { startup, storeSession, signOut, deleteAccount, removeEnvironment } =
+        makeSessionLifecycle(store, client, sessionApi, local, now, forgetEnvironments);
 
       if (config.cloud.urlRejectedBy !== null) {
         yield* Effect.logWarning(
@@ -133,11 +139,6 @@ export const layer = (options: CloudSyncServiceOptions = {}) =>
         }),
       );
 
-      const logoutBestEffort = (baseUrl: string, token: string) =>
-        client
-          .requestEmpty({ baseUrl, method: "POST", path: "/v1/auth/logout", token })
-          .pipe(Effect.ignore);
-
       const recordSync = (version: number) =>
         store.update((state) => ({
           ...state,
@@ -159,47 +160,6 @@ export const layer = (options: CloudSyncServiceOptions = {}) =>
 
         return yield* status();
       });
-
-      const refreshAccountHash = (token: string) =>
-        authed(({ baseUrl, token: bearer }) =>
-          client.request(
-            { baseUrl, method: "GET", path: "/v1/auth/me", token: bearer },
-            AuthMeResponse,
-          ),
-        ).pipe(
-          Effect.flatMap((me) =>
-            store.update((state) =>
-              state.session?.token === token
-                ? {
-                    ...state,
-                    session: { ...state.session, accountHash: me.accountHash },
-                  }
-                : state,
-            ),
-          ),
-          Effect.ignore,
-        );
-
-      const storeSession = (baseUrl: string, token: string, user: CloudUser) =>
-        Effect.gen(function* () {
-          forgetEnvironments();
-          const replaced = activeSession();
-          yield* store.update((state) => ({
-            ...state,
-            session: {
-              token,
-              issuer: baseUrl,
-              user,
-              signedInAt: now().toISOString(),
-              accountHash: null,
-            },
-            sync: { ...state.sync, version: null, lastSyncedAt: null },
-          }));
-          if (replaced !== null && replaced.token !== token) {
-            yield* logoutBestEffort(replaced.issuer, replaced.token);
-          }
-          yield* refreshAccountHash(token);
-        });
 
       const startSignIn = Effect.fn("CloudSyncService.startSignIn")(function* () {
         const baseUrl = cloudUrl();
@@ -324,23 +284,6 @@ export const layer = (options: CloudSyncServiceOptions = {}) =>
         );
       });
 
-      const signOut = Effect.fn("CloudSyncService.signOut")(function* () {
-        const session = activeSession();
-        forgetEnvironments();
-        if (!session) return;
-        yield* logoutBestEffort(session.issuer, session.token);
-        yield* clearSession(session.token);
-      });
-
-      const deleteAccount = Effect.fn("CloudSyncService.deleteAccount")(function* () {
-        const token = activeSession()?.token;
-        forgetEnvironments();
-        yield* authed(({ baseUrl, token: bearer }) =>
-          client.requestEmpty({ baseUrl, method: "DELETE", path: "/v1/account", token: bearer }),
-        );
-        if (token !== undefined) yield* clearSession(token);
-      });
-
       const syncSettings = Effect.fn("CloudSyncService.syncSettings")(function* (
         input: SyncSettingsInput,
       ) {
@@ -439,20 +382,6 @@ export const layer = (options: CloudSyncServiceOptions = {}) =>
         return approved;
       });
 
-      const removeEnvironment = Effect.fn("CloudSyncService.removeEnvironment")(function* (
-        id: string,
-      ) {
-        yield* authed(({ baseUrl, token }) =>
-          client.requestEmpty({
-            baseUrl,
-            method: "DELETE",
-            path: `/v1/environments/${encodeURIComponent(id)}`,
-            token,
-          }),
-        );
-        forgetEnvironments();
-      });
-
       const requestEnvironmentUpdate = Effect.fn("CloudSyncService.requestEnvironmentUpdate")(
         function* (id: string) {
           const requested = yield* authed(({ baseUrl, token }) =>
@@ -472,10 +401,7 @@ export const layer = (options: CloudSyncServiceOptions = {}) =>
         },
       );
 
-      const startupSession = activeSession();
-      if (startupSession !== null) {
-        yield* refreshAccountHash(startupSession.token).pipe(Effect.forkScoped);
-      }
+      yield* startup.pipe(Effect.forkScoped);
 
       return CloudSyncService.of({
         status,

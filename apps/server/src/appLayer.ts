@@ -5,6 +5,7 @@ import * as CloudStateStore from "./cloud/cloudStateStore.ts";
 import * as CloudSyncService from "./cloud/CloudSyncService.ts";
 import * as EnvironmentDirectory from "./services/environment/EnvironmentDirectory.ts";
 import * as ConnectTunnel from "./cloud/ConnectTunnel.ts";
+import { makeCredsSignal } from "./cloud/machineCreds.ts";
 import * as MachineHeartbeat from "./cloud/MachineHeartbeat.ts";
 import * as TelemetryService from "./cloud/TelemetryService.ts";
 import * as ServerConfig from "./config.ts";
@@ -134,7 +135,13 @@ export const makeAppLayer = (
     Layer.provide(providerLayer),
   );
   const cloudStateLayer = CloudStateStore.layer.pipe(Layer.provide(configLayer));
+  const credsPath = platformOptions?.machineHeartbeatCredsPath ?? null;
+  const signal = makeCredsSignal();
+  const reachabilityUrl = process.env.SCUTTLE_REACHABILITY_URL;
   const cloudSyncLayer = CloudSyncService.layer({
+    credsPath,
+    signal,
+    reachabilityUrl,
     fetch: platformOptions?.cloudFetch,
     now: platformOptions?.cloudNow,
   }).pipe(Layer.provide(configLayer), Layer.provide(cloudStateLayer));
@@ -261,11 +268,13 @@ export const makeAppLayer = (
     Layer.provide(providerLayer),
     Layer.provide(eventBusLayer),
   );
-  const credsPath = platformOptions?.machineHeartbeatCredsPath ?? null;
-  const connectTunnelLayer = ConnectTunnel.layer(credsPath).pipe(Layer.provide(configLayer));
+  const connectTunnelLayer = ConnectTunnel.layer(credsPath, signal).pipe(
+    Layer.provide(configLayer),
+  );
   const machineHeartbeatLayer = MachineHeartbeat.layer({
     credsPath,
-    reachabilityUrl: process.env.SCUTTLE_REACHABILITY_URL,
+    signal,
+    reachabilityUrl,
     fetch: platformOptions?.cloudFetch,
   }).pipe(Layer.provide(configLayer), Layer.provide(updateLayer));
   const healthLayer = HealthService.layer.pipe(
