@@ -28,7 +28,7 @@ public enum AuthState: Sendable, Equatable {
     }
 }
 
-public enum ThreadFilterMode: String, Sendable, CaseIterable, Identifiable {
+public enum ThreadFilterMode: String, Sendable, CaseIterable, Identifiable, Hashable {
     case all = "All"
     case active = "Live"
     case needsInput = "Needs Input"
@@ -49,6 +49,30 @@ public struct ThreadDetailState: Sendable, Equatable {
     public var loading: Bool
     public var error: String?
     public var streaming: StreamingState?
+
+    mutating func applyStreamingDelta(_ delta: CoalescedTurnDelta, at now: Date) {
+        if streaming?.turnId == delta.turnId {
+            if !delta.assistantDelta.isEmpty {
+                streaming?.assistantText.append(delta.assistantDelta)
+            }
+            if !delta.thinkingDelta.isEmpty {
+                streaming?.thinkingText.append(delta.thinkingDelta)
+            }
+            streaming?.updatedAt = now
+        } else {
+            let existingTurn = detail?.turns.last { $0.id == delta.turnId }
+            var assistant = existingTurn?.assistantMessage ?? ""
+            var thinking = existingTurn?.thinkingText ?? ""
+            if !delta.assistantDelta.isEmpty { assistant.append(delta.assistantDelta) }
+            if !delta.thinkingDelta.isEmpty { thinking.append(delta.thinkingDelta) }
+            streaming = StreamingState(
+                turnId: delta.turnId,
+                assistantText: assistant,
+                thinkingText: thinking,
+                updatedAt: now
+            )
+        }
+    }
 }
 
 public struct EnvironmentConnectionState: Sendable, Equatable {
@@ -74,7 +98,7 @@ public struct UserPreferences: Codable, Sendable, Equatable {
     )
 }
 
-struct PersistedSession: Codable {
+struct PersistedSession: Codable, Sendable {
     let kind: String
     let user: CloudUser?
     let connectURL: String?
@@ -91,23 +115,41 @@ public final class ScuttleStore {
     public var environmentsLoading = false
     public var environmentsError: String?
     public var activeEnvironmentId: String?
-    public var connections: [String: EnvironmentConnectionState] = [:]
+    public var connections: [String: EnvironmentConnectionState] = [:] {
+        didSet {
+            if !isInternalConnectionUpdate {
+                workspaceGeneration &+= 1
+                cachedThreadIndex = nil
+                liveOverrides.removeAll(keepingCapacity: true)
+            }
+        }
+    }
     public var threadDetails: [String: ThreadDetailState] = [:]
-    public var perf: PerfHudSnapshot = .empty
+
+    private var perfVersion: UInt64 = 0
+    private var liveVersion: UInt64 = 0
+
+    public var perf: PerfHudSnapshot {
+        _ = perfVersion
+        return perfTracker.snapshot()
+    }
 
     let cache: any KeyValueCache
     let httpTransport: any HTTPTransport
     let racer: TransportRacer
     let perfTracker = PerfTracker()
-    let encoder = JSONEncoder()
     let decoder = JSONDecoder()
 
+    @ObservationIgnored let cacheWriter: BackgroundCacheWriter
     @ObservationIgnored var envClients: [String: EnvironmentClient] = [:]
     @ObservationIgnored var wsManager: WebSocketManager?
     @ObservationIgnored var coalescer: DeltaCoalescer?
     @ObservationIgnored var devicePollTask: Task<Void, Never>?
     @ObservationIgnored var settingsVersion = 0
-    @ObservationIgnored var cachedThreadIndex: (envId: String, count: Int, entries: [(ThreadItem, String)])?
+    @ObservationIgnored var workspaceGeneration: UInt64 = 0
+    @ObservationIgnored var isInternalConnectionUpdate = false
+    @ObservationIgnored var cachedThreadIndex: ThreadIndex?
+    @ObservationIgnored var liveOverrides: [String: [String: ThreadLive]] = [:]
 
     public init(
         cache: any KeyValueCache = DiskKeychainCache(),
@@ -115,15 +157,21 @@ public final class ScuttleStore {
         enableSockets: Bool = true
     ) {
         self.cache = cache
+        self.cacheWriter = BackgroundCacheWriter(cache: cache)
         self.httpTransport = httpTransport
         self.racer = TransportRacer(transport: httpTransport)
 
         if enableSockets {
-            self.coalescer = DeltaCoalescer(frameBudgetMs: 16) { [weak self] batch, durationMs in
+            let coalescer = DeltaCoalescer(frameBudgetMs: 16) { [weak self] batch, durationMs in
                 await self?.applyDeltaBatch(batch, durationMs: durationMs)
             }
+            self.coalescer = coalescer
             self.wsManager = WebSocketManager(
                 onEvent: { [weak self] envId, event in
+                    if case .turnDelta(let delta) = event {
+                        await coalescer.push(delta)
+                        return
+                    }
                     await self?.handleServerEvent(environmentId: envId, event: event)
                 },
                 onStatus: { [weak self] envId, connected, attempt in
@@ -148,11 +196,26 @@ public final class ScuttleStore {
     }
 
     public var onlineEnvironmentCount: Int {
-        environments.filter(\.isOnline).count
+        var count = 0
+        for env in environments where env.isOnline { count += 1 }
+        return count
     }
 
     public func liveActivity(for threadId: String) -> ThreadLive? {
-        activeWorkspace.live?.first { $0.threadId == threadId }
+        _ = liveVersion
+        guard let envId = activeEnvironmentId else { return nil }
+        if let override = liveOverrides[envId]?[threadId] {
+            return override
+        }
+        return ensureThreadIndex(for: envId).liveById[threadId]
+    }
+
+    public func filterCount(for filter: ThreadFilterMode) -> Int {
+        if filter == .active {
+            _ = liveVersion
+        }
+        guard let envId = activeEnvironmentId else { return 0 }
+        return ensureThreadIndex(for: envId).count(for: filter)
     }
 
     public func filteredThreads(
@@ -160,62 +223,33 @@ public final class ScuttleStore {
         filter: ThreadFilterMode,
         projectId: String? = nil
     ) -> [ThreadItem] {
-        let workspace = activeWorkspace
-        let envId = activeEnvironmentId ?? ""
-        let indexed: [(ThreadItem, String)]
-        if let cached = cachedThreadIndex, cached.envId == envId, cached.count == workspace.threads.count {
-            indexed = cached.entries
-        } else {
-            let built = workspace.threads
-                .filter { $0.archivedAt == nil }
-                .sorted { lhs, rhs in
-                    let lp = lhs.pinnedAt != nil
-                    let rp = rhs.pinnedAt != nil
-                    if lp != rp { return lp }
-                    return lhs.updatedAt > rhs.updatedAt
-                }
-                .map { ($0, "\($0.title) \($0.projectName) \($0.branch)".lowercased()) }
-            cachedThreadIndex = (envId, workspace.threads.count, built)
-            indexed = built
+        if filter == .active {
+            _ = liveVersion
         }
-
-        let needle = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        if needle.isEmpty && filter == .all && projectId == nil {
-            return indexed.map(\.0)
-        }
-
-        let liveById = Dictionary(uniqueKeysWithValues: (workspace.live ?? []).map { ($0.threadId, $0) })
-        var results: [ThreadItem] = []
-        results.reserveCapacity(indexed.count)
-
-        for (thread, searchText) in indexed {
-            if let projectId, thread.projectId != projectId { continue }
-            switch filter {
-            case .all: break
-            case .active:
-                let active = thread.status.isRunning || (liveById[thread.id]?.isActive == true)
-                if !active { continue }
-            case .needsInput:
-                if !thread.status.isNeedsInput { continue }
-            case .pinned:
-                if thread.pinnedAt == nil { continue }
-            }
-            if !needle.isEmpty && !searchText.contains(needle) { continue }
-            results.append(thread)
-        }
-        return results
+        guard let envId = activeEnvironmentId else { return [] }
+        return ensureThreadIndex(for: envId).filtered(query: query, filter: filter, projectId: projectId)
     }
 
     public func recordUIInteraction(_ name: String, durationMs: Double) {
         perfTracker.record(name, durationMs: durationMs)
-        perf = perfTracker.snapshot()
+        publishPerfIfNeeded()
     }
 
     func recordPerf(_ name: String, since started: ContinuousClock.Instant, clock: ContinuousClock) {
         let elapsed = clock.now - started
         let ms = Double(elapsed.components.seconds) * 1000.0 + Double(elapsed.components.attoseconds) / 1e15
         perfTracker.record(name, durationMs: ms)
-        perf = perfTracker.snapshot()
+        publishPerfIfNeeded()
+    }
+
+    func publishPerfIfNeeded() {
+        if preferences.showPerfHud {
+            perfVersion &+= 1
+        }
+    }
+
+    func bumpPerfVersion() {
+        perfVersion &+= 1
     }
 
     func makeConnectClient() -> ConnectClient {
@@ -240,22 +274,62 @@ public final class ScuttleStore {
         return state
     }
 
+    func setConnection(
+        _ state: EnvironmentConnectionState,
+        for envId: String,
+        invalidatesThreads: Bool,
+        clearsLiveOverrides: Bool = false
+    ) {
+        isInternalConnectionUpdate = true
+        connections[envId] = state
+        isInternalConnectionUpdate = false
+
+        if clearsLiveOverrides {
+            liveOverrides.removeValue(forKey: envId)
+        }
+        if invalidatesThreads {
+            workspaceGeneration &+= 1
+            if cachedThreadIndex?.envId == envId {
+                cachedThreadIndex = nil
+            }
+        }
+    }
+
     func updateWorkspaceCounts(_ state: inout EnvironmentConnectionState) {
         guard let ws = state.workspace else {
             state.activeThreads = 0
             state.unreadApprovals = 0
             return
         }
-        state.activeThreads = ws.threads.filter { $0.archivedAt == nil && $0.status.isRunning }.count
-        state.unreadApprovals = ws.threads.filter { $0.archivedAt == nil && $0.status.isNeedsInput }.count
+        var active = 0
+        var approvals = 0
+        for thread in ws.threads where thread.archivedAt == nil {
+            if thread.status.isRunning {
+                active += 1
+            } else if thread.status.isNeedsInput {
+                approvals += 1
+            }
+        }
+        state.activeThreads = active
+        state.unreadApprovals = approvals
+    }
+
+    func persistEncoded<T: Encodable & Sendable>(_ value: T, forKey key: String) {
+        cacheWriter.write(value, forKey: key)
+    }
+
+    func persistRawData(_ data: Data, forKey key: String) {
+        cacheWriter.writeData(data, forKey: key)
+    }
+
+    func flushCacheWrites() async {
+        await cacheWriter.flush()
     }
 
     func persistEnvironments() {
-        if let data = try? encoder.encode(environments) {
-            cache.writeData(data, forKey: "environments")
-        }
+        persistEncoded(environments, forKey: "environments")
         if let activeEnvironmentId {
-            cache.writeData(Data(activeEnvironmentId.utf8), forKey: "active_env_id")
+            persistRawData(Data(activeEnvironmentId.utf8), forKey: "active_env_id")
         }
     }
 
@@ -280,22 +354,15 @@ public final class ScuttleStore {
 
     func applyDeltaBatch(_ batch: [CoalescedTurnDelta], durationMs: Double) {
         perfTracker.record("ws.deltaBatch", durationMs: durationMs)
-        let now = Date()
-        for delta in batch {
-            guard var state = threadDetails[delta.threadId] else { continue }
-            let sameTurn = state.streaming?.turnId == delta.turnId
-            let existingTurn = state.detail?.turns.first { $0.id == delta.turnId }
-            let baseAssistant = sameTurn ? (state.streaming?.assistantText ?? "") : (existingTurn?.assistantMessage ?? "")
-            let baseThinking = sameTurn ? (state.streaming?.thinkingText ?? "") : (existingTurn?.thinkingText ?? "")
-            state.streaming = StreamingState(
-                turnId: delta.turnId,
-                assistantText: delta.assistantDelta.isEmpty ? baseAssistant : baseAssistant + delta.assistantDelta,
-                thinkingText: delta.thinkingDelta.isEmpty ? baseThinking : baseThinking + delta.thinkingDelta,
-                updatedAt: now
-            )
-            threadDetails[delta.threadId] = state
+        if !batch.isEmpty && !threadDetails.isEmpty {
+            let now = Date()
+            for delta in batch {
+                if threadDetails[delta.threadId] != nil {
+                    threadDetails[delta.threadId]?.applyStreamingDelta(delta, at: now)
+                }
+            }
         }
-        perf = perfTracker.snapshot()
+        publishPerfIfNeeded()
     }
 
     func handleSocketStatus(environmentId: String, connected: Bool, attempt: Int) async {
@@ -303,40 +370,61 @@ public final class ScuttleStore {
         perfTracker.setActiveWsConnections(count)
         if var state = connections[environmentId] {
             state.transport = state.transport.withSocketState(connected: connected, reconnectAttempt: attempt)
-            connections[environmentId] = state
+            setConnection(state, for: environmentId, invalidatesThreads: false)
         }
-        perf = perfTracker.snapshot()
+        publishPerfIfNeeded()
     }
 
     func applyEventToWorkspace(envId: String, event: ServerPushEvent) {
+        if case .threadLive(let live) = event {
+            guard connections[envId]?.workspace != nil else { return }
+            if liveOverrides[envId]?[live.threadId] == live { return }
+            liveOverrides[envId, default: [:]][live.threadId] = live
+            if let index = cachedThreadIndex, index.envId == envId {
+                index.applyLiveUpdate(live)
+            }
+            liveVersion &+= 1
+            return
+        }
+
         guard var conn = connections[envId], let ws = conn.workspace else { return }
         var projects = ws.projects
         var threads = ws.threads
         var providers = ws.providers
         var agents = ws.agents
         var issues = ws.issues ?? []
-        var live = ws.live ?? []
+        var threadsChanged = false
 
         switch event {
         case .projectUpserted(let p): upsert(&projects, p)
         case .projectDeleted(let id): projects.removeAll { $0.id == id }
-        case .threadUpserted(let t): upsert(&threads, t, prepend: true)
-        case .threadDeleted(let id): threads.removeAll { $0.id == id }
+        case .threadUpserted(let t):
+            upsert(&threads, t, prepend: true)
+            threadsChanged = true
+        case .threadDeleted(let id):
+            threads.removeAll { $0.id == id }
+            threadsChanged = true
         case .providerUpdated(let p): upsert(&providers, p)
         case .agentUpserted(let a): upsert(&agents, a)
         case .agentDeleted(let id): agents.removeAll { $0.id == id }
         case .issueUpserted(let i): upsert(&issues, i)
         case .issueDeleted(let id): issues.removeAll { $0.id == id }
-        case .threadLive(let l):
-            if let idx = live.firstIndex(where: { $0.threadId == l.threadId }) { live[idx] = l } else { live.append(l) }
         default:
             return
         }
 
-        conn.workspace = WorkspaceSnapshot(projects: projects, threads: threads, providers: providers, agents: agents, issues: issues, live: live)
-        updateWorkspaceCounts(&conn)
-        connections[envId] = conn
-        if envId == activeEnvironmentId { cachedThreadIndex = nil }
+        conn.workspace = WorkspaceSnapshot(
+            projects: projects,
+            threads: threads,
+            providers: providers,
+            agents: agents,
+            issues: issues,
+            live: ws.live
+        )
+        if threadsChanged {
+            updateWorkspaceCounts(&conn)
+        }
+        setConnection(conn, for: envId, invalidatesThreads: threadsChanged)
     }
 
     func applyEventToThreadDetail(event: ServerPushEvent) {
@@ -373,5 +461,22 @@ public final class ScuttleStore {
         default:
             break
         }
+    }
+
+    private func ensureThreadIndex(for envId: String) -> ThreadIndex {
+        _ = connections.isEmpty
+        if let cached = cachedThreadIndex,
+           cached.envId == envId,
+           cached.generation == workspaceGeneration {
+            return cached
+        }
+        let built = ThreadIndex(
+            envId: envId,
+            generation: workspaceGeneration,
+            workspace: connections[envId]?.workspace ?? WorkspaceSnapshot(),
+            liveOverrides: liveOverrides[envId]
+        )
+        cachedThreadIndex = built
+        return built
     }
 }

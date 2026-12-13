@@ -1,4 +1,6 @@
+import Darwin
 import Foundation
+import os
 
 public enum MarkdownBlock: Sendable, Equatable, Identifiable {
     case paragraph(id: Int, text: String)
@@ -19,44 +21,244 @@ public enum MarkdownBlock: Sendable, Equatable, Identifiable {
     }
 }
 
-private final class CachedBlocks: NSObject {
-    let blocks: [MarkdownBlock]
-    init(_ blocks: [MarkdownBlock]) { self.blocks = blocks }
-}
-
 public enum MarkdownParser {
-    private nonisolated(unsafe) static let cache: NSCache<NSString, CachedBlocks> = {
-        let c = NSCache<NSString, CachedBlocks>()
-        c.countLimit = 128
-        return c
-    }()
+    private struct StreamSlot {
+        var lastText: String
+        var lastBlocks: [MarkdownBlock]
+        var checkpointOffset: Int
+        var stableBlocks: [MarkdownBlock]
+    }
+
+    private struct CacheState {
+        var staticCache: [String: [MarkdownBlock]] = [:]
+        var staticOrder: [String] = []
+        var maxStaticByteCount = 0
+        var streamSlots: [StreamSlot] = []
+    }
+
+    private static let maxStaticEntries = 128
+    private static let maxStreamSlots = 4
+    private static let cacheState = OSAllocatedUnfairLock(initialState: CacheState())
 
     public static func clearCache() {
-        cache.removeAllObjects()
+        cacheState.withLock { state in
+            state.staticCache.removeAll(keepingCapacity: true)
+            state.staticOrder.removeAll(keepingCapacity: true)
+            state.maxStaticByteCount = 0
+            state.streamSlots.removeAll(keepingCapacity: true)
+        }
+    }
+
+    private enum CacheLookup {
+        case hit([MarkdownBlock])
+        case incremental(offset: Int, stableBlocks: [MarkdownBlock], slotIndex: Int)
+        case miss
     }
 
     public static func parse(_ text: String) -> [MarkdownBlock] {
         guard !text.isEmpty else { return [] }
-        let key = text as NSString
-        if let hit = cache.object(forKey: key) {
-            return hit.blocks
+
+        let byteCount = text.utf8.count
+        let lookup: CacheLookup = cacheState.withLock { state in
+            for i in state.streamSlots.indices {
+                let slot = state.streamSlots[i]
+                if slot.lastText.utf8.count == byteCount && slot.lastText == text {
+                    if i != 0 {
+                        let hit = state.streamSlots.remove(at: i)
+                        state.streamSlots.insert(hit, at: 0)
+                    }
+                    return .hit(slot.lastBlocks)
+                }
+            }
+
+            if byteCount <= state.maxStaticByteCount, let hit = state.staticCache[text] {
+                return .hit(hit)
+            }
+
+            for i in state.streamSlots.indices {
+                let slot = state.streamSlots[i]
+                let offset = slot.checkpointOffset
+                if offset > 0 && byteCount > offset && utf8PrefixEquals(text, slot.lastText, length: offset) {
+                    return .incremental(offset: offset, stableBlocks: slot.stableBlocks, slotIndex: i)
+                }
+            }
+            return .miss
         }
 
-        var blocks: [MarkdownBlock] = []
-        var nextId = 0
-        var paragraphLines: [String] = []
+        let parsed: ParseResult
+        let matchedSlotIndex: Int?
+        switch lookup {
+        case .hit(let blocks):
+            return blocks
+        case .incremental(let offset, let stableBlocks, let slotIndex):
+            parsed = parseDocument(text, startOffset: offset, initialBlocks: stableBlocks)
+            matchedSlotIndex = slotIndex
+        case .miss:
+            parsed = parseDocument(text, startOffset: 0, initialBlocks: [])
+            matchedSlotIndex = nil
+        }
+
+        let stableBlocks: [MarkdownBlock]
+        if parsed.stableBlockCount == parsed.blocks.count {
+            stableBlocks = parsed.blocks
+        } else if parsed.stableBlockCount == 0 {
+            stableBlocks = []
+        } else {
+            stableBlocks = Array(parsed.blocks.prefix(parsed.stableBlockCount))
+        }
+
+        let newSlot = StreamSlot(
+            lastText: text,
+            lastBlocks: parsed.blocks,
+            checkpointOffset: parsed.checkpointOffset,
+            stableBlocks: stableBlocks
+        )
+
+        cacheState.withLock { state in
+            if let slotIndex = matchedSlotIndex, slotIndex < state.streamSlots.count {
+                state.streamSlots.remove(at: slotIndex)
+            } else if state.streamSlots.count >= maxStreamSlots {
+                state.streamSlots.removeLast()
+            }
+            state.streamSlots.insert(newSlot, at: 0)
+
+            if matchedSlotIndex == nil {
+                if state.staticCache[text] == nil {
+                    if state.staticOrder.count >= maxStaticEntries {
+                        let evicted = state.staticOrder.removeFirst()
+                        state.staticCache.removeValue(forKey: evicted)
+                    }
+                    state.staticOrder.append(text)
+                }
+                state.staticCache[text] = parsed.blocks
+                if byteCount > state.maxStaticByteCount {
+                    state.maxStaticByteCount = byteCount
+                }
+            }
+        }
+
+        return parsed.blocks
+    }
+
+    private struct ParseResult {
+        let blocks: [MarkdownBlock]
+        let checkpointOffset: Int
+        let stableBlockCount: Int
+    }
+
+    private static func utf8PrefixEquals(_ lhs: String, _ rhs: String, length: Int) -> Bool {
+        let fast = lhs.utf8.withContiguousStorageIfAvailable { lBuf -> Bool? in
+            rhs.utf8.withContiguousStorageIfAvailable { rBuf -> Bool in
+                guard lBuf.count >= length, rBuf.count >= length,
+                      let lBase = lBuf.baseAddress, let rBase = rBuf.baseAddress
+                else { return false }
+                return memcmp(lBase, rBase, length) == 0
+            }
+        }
+        if let fast, let result = fast {
+            return result
+        }
+        var li = lhs.utf8.startIndex
+        var ri = rhs.utf8.startIndex
+        for _ in 0..<length {
+            if lhs.utf8[li] != rhs.utf8[ri] { return false }
+            li = lhs.utf8.index(after: li)
+            ri = rhs.utf8.index(after: ri)
+        }
+        return true
+    }
+
+    private static func parseDocument(
+        _ text: String,
+        startOffset: Int,
+        initialBlocks: [MarkdownBlock]
+    ) -> ParseResult {
+        if let result = text.utf8.withContiguousStorageIfAvailable({ buf in
+            parseUTF8Buffer(buf, startOffset: startOffset, initialBlocks: initialBlocks)
+        }) {
+            return result
+        }
+        let copied = Array(text.utf8)
+        return copied.withUnsafeBufferPointer { buf in
+            parseUTF8Buffer(buf, startOffset: startOffset, initialBlocks: initialBlocks)
+        }
+    }
+
+    private static func parseUTF8Buffer(
+        _ buf: UnsafeBufferPointer<UInt8>,
+        startOffset: Int,
+        initialBlocks: [MarkdownBlock]
+    ) -> ParseResult {
+        let count = buf.count
+        var blocks = initialBlocks
+        var nextId = blocks.count
+        var checkpointOffset = startOffset
+        var stableBlockCount = blocks.count
+
+        var paraActive = false
+        var paraStart = 0
+        var paraEnd = 0
+        var paraHasCR = false
+        var paraScratch: [UInt8] = []
+
         var quoteLines: [String] = []
         var listItems: [String] = []
 
         var inFence = false
         var fenceLang = ""
-        var fenceLines: [String] = []
+        var fenceHasLines = false
+        var fenceStart = 0
+        var fenceEnd = 0
+        var fenceHasCR = false
+        var fenceScratch: [UInt8] = []
+
+        func appendParagraphLine(start: Int, end: Int) {
+            if !paraActive {
+                paraActive = true
+                paraStart = start
+                paraEnd = end
+                paraHasCR = false
+            } else if !paraHasCR && start == paraEnd + 1 && buf[paraEnd] == 0x0A {
+                paraEnd = end
+            } else {
+                if !paraHasCR {
+                    paraHasCR = true
+                    paraScratch.removeAll(keepingCapacity: true)
+                    paraScratch.append(contentsOf: buf[paraStart..<paraEnd])
+                }
+                paraScratch.append(0x0A)
+                paraScratch.append(contentsOf: buf[start..<end])
+            }
+        }
+
+        func appendFenceLine(start: Int, end: Int) {
+            if !fenceHasLines {
+                fenceHasLines = true
+                fenceStart = start
+                fenceEnd = end
+                fenceHasCR = false
+            } else if !fenceHasCR && start == fenceEnd + 1 && buf[fenceEnd] == 0x0A {
+                fenceEnd = end
+            } else {
+                if !fenceHasCR {
+                    fenceHasCR = true
+                    fenceScratch.removeAll(keepingCapacity: true)
+                    fenceScratch.append(contentsOf: buf[fenceStart..<fenceEnd])
+                }
+                fenceScratch.append(0x0A)
+                fenceScratch.append(contentsOf: buf[start..<end])
+            }
+        }
 
         func flushParagraph() {
-            guard !paragraphLines.isEmpty else { return }
-            blocks.append(.paragraph(id: nextId, text: paragraphLines.joined(separator: "\n")))
+            guard paraActive else { return }
+            let content = paraHasCR
+                ? String(decoding: paraScratch, as: UTF8.self)
+                : String(decoding: buf[paraStart..<paraEnd], as: UTF8.self)
+            blocks.append(.paragraph(id: nextId, text: content))
             nextId += 1
-            paragraphLines.removeAll(keepingCapacity: true)
+            paraActive = false
+            paraHasCR = false
         }
 
         func flushQuote() {
@@ -79,106 +281,194 @@ public enum MarkdownParser {
             flushList()
         }
 
-        for rawLine in text.split(separator: "\n", omittingEmptySubsequences: false) {
-            let line = rawLine.hasSuffix("\r") ? String(rawLine.dropLast()) : String(rawLine)
-            let trimmed = line.drop(while: { $0 == " " || $0 == "\t" })
+        var pos = startOffset
+        while true {
+            let nlIdx = findNewline(in: buf, from: pos, count: count)
+            let hasNewline = nlIdx != nil
+            let rawEnd = nlIdx ?? count
+            let lineEnd = (rawEnd > pos && buf[rawEnd - 1] == 0x0D) ? (rawEnd - 1) : rawEnd
+            let trimmedStart = skipLeadingSpaces(in: buf, from: pos, to: lineEnd)
+            let trimmedEmpty = trimmedStart == lineEnd
 
             if inFence {
-                if trimmed.hasPrefix("```") {
-                    blocks.append(.code(id: nextId, language: fenceLang, code: fenceLines.joined(separator: "\n")))
+                if hasThreeBackticks(in: buf, at: trimmedStart, limit: lineEnd) {
+                    let code: String
+                    if !fenceHasLines {
+                        code = ""
+                    } else if fenceHasCR {
+                        code = String(decoding: fenceScratch, as: UTF8.self)
+                    } else {
+                        code = String(decoding: buf[fenceStart..<fenceEnd], as: UTF8.self)
+                    }
+                    blocks.append(.code(id: nextId, language: fenceLang, code: code))
                     nextId += 1
-                    fenceLines.removeAll(keepingCapacity: true)
+                    fenceHasLines = false
+                    fenceHasCR = false
                     fenceLang = ""
                     inFence = false
+                    if hasNewline {
+                        checkpointOffset = rawEnd + 1
+                        stableBlockCount = blocks.count
+                    }
                 } else {
-                    fenceLines.append(line)
+                    appendFenceLine(start: pos, end: lineEnd)
                 }
-                continue
-            }
-
-            if trimmed.hasPrefix("```") {
+            } else if hasThreeBackticks(in: buf, at: trimmedStart, limit: lineEnd) {
                 flushAll()
+                checkpointOffset = pos
+                stableBlockCount = blocks.count
                 inFence = true
-                fenceLang = String(trimmed.dropFirst(3)).trimmingCharacters(in: .whitespaces)
-                continue
-            }
-
-            if trimmed.isEmpty {
+                fenceHasLines = false
+                fenceHasCR = false
+                fenceLang = decodeTrimmedSpaces(buf, from: trimmedStart + 3, to: lineEnd)
+            } else if trimmedEmpty {
                 flushAll()
-                continue
-            }
-
-            if let heading = parseHeading(line) {
+                if hasNewline {
+                    checkpointOffset = rawEnd + 1
+                    stableBlockCount = blocks.count
+                }
+            } else if let heading = parseHeading(buf, from: pos, to: lineEnd) {
                 flushAll()
                 blocks.append(.heading(id: nextId, level: heading.level, text: heading.text))
                 nextId += 1
-                continue
-            }
-
-            if trimmed.hasPrefix(">") {
+                if hasNewline {
+                    checkpointOffset = rawEnd + 1
+                    stableBlockCount = blocks.count
+                }
+            } else if buf[trimmedStart] == 0x3E {
+                let hadOther = paraActive || !listItems.isEmpty
                 flushParagraph()
                 flushList()
-                let after = trimmed.dropFirst()
-                let body = after.hasPrefix(" ") ? String(after.dropFirst()) : String(after)
-                quoteLines.append(body)
-                continue
-            }
-
-            if let item = parseListItem(trimmed) {
+                if hadOther {
+                    checkpointOffset = pos
+                    stableBlockCount = blocks.count
+                }
+                var bodyStart = trimmedStart + 1
+                if bodyStart < lineEnd && buf[bodyStart] == 0x20 {
+                    bodyStart += 1
+                }
+                quoteLines.append(String(decoding: buf[bodyStart..<lineEnd], as: UTF8.self))
+            } else if let item = parseListItem(buf, from: trimmedStart, to: lineEnd) {
+                let hadOther = paraActive || !quoteLines.isEmpty
                 flushParagraph()
                 flushQuote()
+                if hadOther {
+                    checkpointOffset = pos
+                    stableBlockCount = blocks.count
+                }
                 listItems.append(item)
-                continue
+            } else {
+                let hadOther = !quoteLines.isEmpty || !listItems.isEmpty
+                flushQuote()
+                flushList()
+                if hadOther && hasNewline {
+                    checkpointOffset = pos
+                    stableBlockCount = blocks.count
+                }
+                appendParagraphLine(start: pos, end: lineEnd)
             }
 
-            flushQuote()
-            flushList()
-            paragraphLines.append(line)
+            if let nlIdx {
+                pos = nlIdx + 1
+            } else {
+                break
+            }
         }
 
         if inFence {
-            blocks.append(.code(id: nextId, language: fenceLang, code: fenceLines.joined(separator: "\n")))
+            let code: String
+            if !fenceHasLines {
+                code = ""
+            } else if fenceHasCR {
+                code = String(decoding: fenceScratch, as: UTF8.self)
+            } else {
+                code = String(decoding: buf[fenceStart..<fenceEnd], as: UTF8.self)
+            }
+            blocks.append(.code(id: nextId, language: fenceLang, code: code))
         } else {
             flushAll()
         }
 
-        cache.setObject(CachedBlocks(blocks), forKey: key)
-        return blocks
+        return ParseResult(
+            blocks: blocks,
+            checkpointOffset: checkpointOffset,
+            stableBlockCount: stableBlockCount
+        )
     }
 
-    private static func parseHeading(_ line: String) -> (level: Int, text: String)? {
-        guard line.hasPrefix("#") else { return nil }
-        var level = 0
-        var idx = line.startIndex
-        while level < 3 && idx < line.endIndex && line[idx] == "#" {
-            level += 1
-            idx = line.index(after: idx)
+    private static func findNewline(in buf: UnsafeBufferPointer<UInt8>, from pos: Int, count: Int) -> Int? {
+        guard pos < count, let base = buf.baseAddress else { return nil }
+        guard let found = memchr(base.advanced(by: pos), 0x0A, count - pos) else { return nil }
+        return base.distance(to: found.assumingMemoryBound(to: UInt8.self))
+    }
+
+    private static func skipLeadingSpaces(in buf: UnsafeBufferPointer<UInt8>, from start: Int, to end: Int) -> Int {
+        var i = start
+        while i < end {
+            let b = buf[i]
+            if b == 0x20 || b == 0x09 {
+                i += 1
+            } else {
+                break
+            }
         }
-        guard idx < line.endIndex && line[idx] == " " else { return nil }
-        let title = String(line[line.index(after: idx)...]).trimmingCharacters(in: .whitespaces)
+        return i
+    }
+
+    private static func hasThreeBackticks(in buf: UnsafeBufferPointer<UInt8>, at pos: Int, limit: Int) -> Bool {
+        pos + 3 <= limit && buf[pos] == 0x60 && buf[pos + 1] == 0x60 && buf[pos + 2] == 0x60
+    }
+
+    private static func decodeTrimmedSpaces(_ buf: UnsafeBufferPointer<UInt8>, from start: Int, to end: Int) -> String {
+        var lo = start
+        var hi = end
+        while lo < hi && (buf[lo] == 0x20 || buf[lo] == 0x09) { lo += 1 }
+        while hi > lo && (buf[hi - 1] == 0x20 || buf[hi - 1] == 0x09) { hi -= 1 }
+        guard lo < hi else { return "" }
+        if buf[lo] >= 0x80 || buf[hi - 1] >= 0x80 {
+            return String(decoding: buf[lo..<hi], as: UTF8.self).trimmingCharacters(in: .whitespaces)
+        }
+        return String(decoding: buf[lo..<hi], as: UTF8.self)
+    }
+
+    private static func parseHeading(
+        _ buf: UnsafeBufferPointer<UInt8>,
+        from start: Int,
+        to end: Int
+    ) -> (level: Int, text: String)? {
+        guard start < end && buf[start] == 0x23 else { return nil }
+        var level = 0
+        var i = start
+        while level < 3 && i < end && buf[i] == 0x23 {
+            level += 1
+            i += 1
+        }
+        guard i < end && buf[i] == 0x20 else { return nil }
+        let title = decodeTrimmedSpaces(buf, from: i + 1, to: end)
         guard !title.isEmpty else { return nil }
         return (level, title)
     }
 
-    private static func parseListItem(_ trimmed: Substring) -> String? {
-        guard trimmed.count >= 2 else { return nil }
-        let first = trimmed.first
-        let second = trimmed[trimmed.index(after: trimmed.startIndex)]
-        if (first == "-" || first == "*" || first == "+") && second == " " {
-            return String(trimmed.dropFirst(2)).trimmingCharacters(in: .whitespaces)
+    private static func parseListItem(
+        _ buf: UnsafeBufferPointer<UInt8>,
+        from start: Int,
+        to end: Int
+    ) -> String? {
+        guard end - start >= 2 else { return nil }
+        let first = buf[start]
+        let second = buf[start + 1]
+        if (first == 0x2D || first == 0x2A || first == 0x2B) && second == 0x20 {
+            return decodeTrimmedSpaces(buf, from: start + 2, to: end)
         }
 
-        var idx = trimmed.startIndex
+        var i = start
         var digits = 0
-        while digits < 4 && idx < trimmed.endIndex && trimmed[idx].isNumber {
+        while digits < 4 && i < end && buf[i] >= 0x30 && buf[i] <= 0x39 {
             digits += 1
-            idx = trimmed.index(after: idx)
+            i += 1
         }
-        if digits > 0 && idx < trimmed.endIndex && (trimmed[idx] == "." || trimmed[idx] == ")") {
-            let next = trimmed.index(after: idx)
-            if next < trimmed.endIndex && trimmed[next] == " " {
-                return String(trimmed[trimmed.index(after: next)...]).trimmingCharacters(in: .whitespaces)
-            }
+        if digits > 0 && i + 1 < end && (buf[i] == 0x2E || buf[i] == 0x29) && buf[i + 1] == 0x20 {
+            return decodeTrimmedSpaces(buf, from: i + 2, to: end)
         }
         return nil
     }

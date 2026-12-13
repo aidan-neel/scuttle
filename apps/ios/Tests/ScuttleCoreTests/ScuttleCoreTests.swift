@@ -182,4 +182,103 @@ struct ScuttleCoreTests {
             Issue.record("Expected environmentHandoff push event")
         }
     }
+
+    @Test("Incremental streaming MarkdownParser matches cold parse across all edge cases")
+    func incrementalMarkdownEquivalence() {
+        let chunks: [String] = [
+            "Intro line 1\r\n",
+            "Intro line 2\n\n",
+            "#",
+            "# Heading 1\n",
+            "-",
+            " first item\n",
+            "- second item\n",
+            "Paragraph right after list\n",
+            "> quote one\n",
+            "> quote two\n",
+            "```",
+            "swift\nlet a = 1\r\nlet b = 2\n",
+            "``",
+            "`\n",
+            "1. ordered one\n2) ordered two\n\nTail prose without newline",
+        ]
+
+        var incrementalHistory: [[MarkdownBlock]] = []
+        MarkdownParser.clearCache()
+        var acc = ""
+        for chunk in chunks {
+            acc.append(chunk)
+            incrementalHistory.append(MarkdownParser.parse(acc))
+        }
+
+        acc = ""
+        for (idx, chunk) in chunks.enumerated() {
+            acc.append(chunk)
+            MarkdownParser.clearCache()
+            let cold = MarkdownParser.parse(acc)
+            #expect(incrementalHistory[idx] == cold, "Mismatch at chunk \(idx)")
+        }
+    }
+
+    @Test("Store pre-indexed buckets, live overrides, filterCount, and in-place streaming stay consistent")
+    @MainActor
+    func storeIndexAndLiveConsistency() async {
+        let store = PreviewFixtures.makePopulatedStore()
+        #expect(store.filterCount(for: .all) == 4)
+        #expect(store.filterCount(for: .active) == 1)
+        #expect(store.filterCount(for: .needsInput) == 1)
+        #expect(store.filterCount(for: .pinned) == 1)
+        #expect(store.liveActivity(for: "thread-ada")?.isActive == true)
+
+        store.applyEventToWorkspace(
+            envId: "env-mini",
+            event: .threadLive(
+                ThreadLive(
+                    threadId: "thread-release",
+                    activity: LiveActivity(kind: "working", phrase: "Drafting changelog")
+                )
+            )
+        )
+        #expect(store.liveActivity(for: "thread-release")?.activity.phrase == "Drafting changelog")
+        #expect(store.filterCount(for: .active) == 2)
+
+        store.applyEventToWorkspace(
+            envId: "env-mini",
+            event: .threadLive(
+                ThreadLive(
+                    threadId: "thread-release",
+                    activity: LiveActivity(kind: "settled")
+                )
+            )
+        )
+        #expect(store.filterCount(for: .active) == 1)
+
+        store.applyDeltaBatch(
+            [CoalescedTurnDelta(threadId: "thread-ada", turnId: "turn-stream", assistantDelta: "Hello ", thinkingDelta: "plan ")],
+            durationMs: 0.1
+        )
+        store.applyDeltaBatch(
+            [CoalescedTurnDelta(threadId: "thread-ada", turnId: "turn-stream", assistantDelta: "world", thinkingDelta: "done")],
+            durationMs: 0.1
+        )
+        #expect(store.threadDetails["thread-ada"]?.streaming?.assistantText == "Hello world")
+        #expect(store.threadDetails["thread-ada"]?.streaming?.thinkingText == "plan done")
+
+        store.updatePreferences { $0.theme = .nord }
+        await store.flushCacheWrites()
+        #expect(store.cache.readData(forKey: "preferences") != nil)
+    }
+
+    @Test("Formatting ISO-8601 fast parser and formatter match standard dates")
+    func formattingFastISO8601() {
+        let base = Date(timeIntervalSince1970: 1_797_156_000)
+        let iso = Formatting.iso8601String(from: base)
+        let parsed = Formatting.parseISO8601(iso)
+        #expect(parsed == base)
+        #expect(Formatting.relativeTime(iso, now: base.addingTimeInterval(5)) == "now")
+        #expect(Formatting.relativeTime(iso, now: base.addingTimeInterval(120)) == "2m")
+        #expect(Formatting.parseISO8601("2026-12-13T10:00:00.250Z") != nil)
+        #expect(Formatting.parseISO8601("2026-12-13T12:00:00+02:00") == Formatting.parseISO8601("2026-12-13T10:00:00Z"))
+        #expect(Formatting.parseISO8601("not-a-date") == nil)
+    }
 }

@@ -16,7 +16,7 @@ extension ScuttleStore {
                 activeEnvironmentId = merged.first(where: \.isOnline)?.id ?? merged.first?.id
             }
             for env in merged where connections[env.id] == nil {
-                connections[env.id] = makeConnectionState(for: env, workspace: nil)
+                setConnection(makeConnectionState(for: env, workspace: nil), for: env.id, invalidatesThreads: false)
             }
             persistEnvironments()
 
@@ -46,12 +46,12 @@ extension ScuttleStore {
             var state = connections[environmentId] ?? makeConnectionState(for: env, workspace: cachedWs)
             state.workspace = cachedWs
             updateWorkspaceCounts(&state)
-            connections[environmentId] = state
+            setConnection(state, for: environmentId, invalidatesThreads: true, clearsLiveOverrides: true)
         }
 
         activeEnvironmentId = environmentId
         cachedThreadIndex = nil
-        cache.writeData(Data(environmentId.utf8), forKey: "active_env_id")
+        persistRawData(Data(environmentId.utf8), forKey: "active_env_id")
         recordPerf("env.switch", since: started, clock: clock)
 
         Task { await self.refreshWorkspace(for: env) }
@@ -64,7 +64,7 @@ extension ScuttleStore {
         let paired = try await makeConnectClient().approvePairing(token: token, code: code, name: name)
         environments.removeAll { $0.id == paired.id }
         environments.append(paired)
-        connections[paired.id] = makeConnectionState(for: paired, workspace: nil)
+        setConnection(makeConnectionState(for: paired, workspace: nil), for: paired.id, invalidatesThreads: false)
         persistEnvironments()
         Task { await self.refreshWorkspace(for: paired) }
         return paired
@@ -84,6 +84,7 @@ extension ScuttleStore {
         await wsManager?.disconnect(environmentId: environmentId)
         envClients.removeValue(forKey: environmentId)
         environments.removeAll { $0.id == environmentId }
+        liveOverrides.removeValue(forKey: environmentId)
         connections.removeValue(forKey: environmentId)
         if activeEnvironmentId == environmentId {
             activeEnvironmentId = environments.first?.id
@@ -118,8 +119,8 @@ extension ScuttleStore {
             let fresh = try await client.getThreadDetail(threadId: threadId)
             let streaming = threadDetails[threadId]?.streaming
             threadDetails[threadId] = ThreadDetailState(detail: fresh, loading: false, error: nil, streaming: streaming)
-            if let envId, let data = try? encoder.encode(fresh) {
-                cache.writeData(data, forKey: "thread_\(envId)_\(threadId)")
+            if let envId {
+                persistEncoded(fresh, forKey: "thread_\(envId)_\(threadId)")
             }
         } catch {
             var existing = threadDetails[threadId] ?? ThreadDetailState(detail: nil, loading: false, error: nil, streaming: nil)
@@ -146,12 +147,13 @@ extension ScuttleStore {
         let started = clock.now
 
         if var current = threadDetails[threadId], let detail = current.detail {
+            let now = Date()
             let optimistic = ThreadTurn(
-                id: "optimistic-\(Int(Date().timeIntervalSince1970 * 1000))",
+                id: "optimistic-\(Int(now.timeIntervalSince1970 * 1000))",
                 threadId: detail.thread.id,
                 userMessage: prompt,
                 status: "running",
-                startedAt: ISO8601DateFormatter().string(from: Date()),
+                startedAt: Formatting.iso8601String(from: now),
                 modelSelection: modelSelection ?? detail.thread.modelSelection
             )
             current.detail = ThreadDetail(
@@ -278,14 +280,14 @@ extension ScuttleStore {
     func refreshWorkspace(for env: LinkedEnvironment) async {
         if var existing = connections[env.id] {
             existing.refreshing = true
-            connections[env.id] = existing
+            setConnection(existing, for: env.id, invalidatesThreads: false)
         }
 
         let client = await resolveClient(for: env)
         guard let client else {
             if var existing = connections[env.id] {
                 existing.refreshing = false
-                connections[env.id] = existing
+                setConnection(existing, for: env.id, invalidatesThreads: false)
             }
             return
         }
@@ -296,12 +298,9 @@ extension ScuttleStore {
             state.workspace = workspace
             state.refreshing = false
             updateWorkspaceCounts(&state)
-            connections[env.id] = state
-            if env.id == activeEnvironmentId { cachedThreadIndex = nil }
+            setConnection(state, for: env.id, invalidatesThreads: true, clearsLiveOverrides: true)
 
-            if let data = try? encoder.encode(workspace) {
-                cache.writeData(data, forKey: "workspace_\(env.id)")
-            }
+            persistEncoded(workspace, forKey: "workspace_\(env.id)")
             if env.id == activeEnvironmentId {
                 for thread in workspace.threads.prefix(3) where threadDetails[thread.id]?.detail == nil {
                     Task {
@@ -310,9 +309,7 @@ extension ScuttleStore {
                             self.threadDetails[thread.id] = ThreadDetailState(
                                 detail: detail, loading: false, error: nil, streaming: nil
                             )
-                            if let d = try? self.encoder.encode(detail) {
-                                self.cache.writeData(d, forKey: "thread_\(env.id)_\(thread.id)")
-                            }
+                            self.persistEncoded(detail, forKey: "thread_\(env.id)_\(thread.id)")
                         }
                     }
                 }
@@ -320,7 +317,7 @@ extension ScuttleStore {
         } catch {
             if var existing = connections[env.id] {
                 existing.refreshing = false
-                connections[env.id] = existing
+                setConnection(existing, for: env.id, invalidatesThreads: false)
             }
         }
     }
@@ -332,7 +329,7 @@ extension ScuttleStore {
         let telemetry = await racer.race(environment: env, connectClient: connectClient, sessionToken: token)
         var state = connections[env.id] ?? makeConnectionState(for: env, workspace: nil)
         state.transport = telemetry
-        connections[env.id] = state
+        setConnection(state, for: env.id, invalidatesThreads: false)
 
         guard let baseURL = telemetry.baseURL else { return nil }
         let envClient = EnvironmentClient(

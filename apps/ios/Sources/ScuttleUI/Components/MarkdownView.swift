@@ -3,12 +3,18 @@ import SwiftUI
 
 /// Assistant markdown rendered either as borderless thread prose or stacked Scuttle bot bubbles
 /// matching `apps/web/src/components/thread/messages.css` and `markdownMessages.ts`.
-struct MarkdownView: View {
+struct MarkdownView: View, Equatable {
     let text: String
     var bubbles: Bool = false
     var followedByTyping: Bool = false
 
     @Environment(\.palette) private var palette
+
+    nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.text == rhs.text
+            && lhs.bubbles == rhs.bubbles
+            && lhs.followedByTyping == rhs.followedByTyping
+    }
 
     var body: some View {
         let parsed = MarkdownParser.parse(text)
@@ -22,10 +28,17 @@ struct MarkdownView: View {
 
                     switch group {
                     case .bubble(_, let blocks):
-                        botBubble(blocks: blocks, mergesTop: prevIsBubble, mergesBottom: nextIsBubble)
-                            .padding(.top, index == 0 ? 0 : (prevIsBubble ? 4 : 10))
+                        MarkdownBubbleView(
+                            blocks: blocks,
+                            mergesTop: prevIsBubble,
+                            mergesBottom: nextIsBubble,
+                            palette: palette
+                        )
+                        .equatable()
+                        .padding(.top, index == 0 ? 0 : (prevIsBubble ? 4 : 10))
                     case .block(_, let block):
-                        blockView(block, inBubble: false)
+                        MarkdownBlockView(block: block, inBubble: false, palette: palette)
+                            .equatable()
                             .padding(.top, index == 0 ? 0 : 10)
                     }
                 }
@@ -34,14 +47,29 @@ struct MarkdownView: View {
         } else {
             VStack(alignment: .leading, spacing: 12) {
                 ForEach(parsed) { block in
-                    blockView(block, inBubble: false)
+                    MarkdownBlockView(block: block, inBubble: false, palette: palette)
+                        .equatable()
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
+}
 
-    private func botBubble(blocks: [MarkdownBlock], mergesTop: Bool, mergesBottom: Bool) -> some View {
+private struct MarkdownBubbleView: View, Equatable {
+    let blocks: [MarkdownBlock]
+    let mergesTop: Bool
+    let mergesBottom: Bool
+    let palette: ScuttlePalette
+
+    nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.blocks == rhs.blocks
+            && lhs.mergesTop == rhs.mergesTop
+            && lhs.mergesBottom == rhs.mergesBottom
+            && lhs.palette == rhs.palette
+    }
+
+    var body: some View {
         let shape = UnevenRoundedRectangle(
             topLeadingRadius: mergesTop ? 5 : 14,
             bottomLeadingRadius: mergesBottom ? 5 : 14,
@@ -50,10 +78,11 @@ struct MarkdownView: View {
             style: .continuous
         )
 
-        return HStack(spacing: 0) {
+        HStack(spacing: 0) {
             VStack(alignment: .leading, spacing: 6) {
                 ForEach(blocks) { block in
-                    blockView(block, inBubble: true)
+                    MarkdownBlockView(block: block, inBubble: true, palette: palette)
+                        .equatable()
                 }
             }
             .padding(.horizontal, 13)
@@ -64,9 +93,20 @@ struct MarkdownView: View {
             Spacer(minLength: 24)
         }
     }
+}
 
-    @ViewBuilder
-    private func blockView(_ block: MarkdownBlock, inBubble: Bool) -> some View {
+private struct MarkdownBlockView: View, Equatable {
+    let block: MarkdownBlock
+    let inBubble: Bool
+    let palette: ScuttlePalette
+
+    nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.block == rhs.block
+            && lhs.inBubble == rhs.inBubble
+            && lhs.palette == rhs.palette
+    }
+
+    var body: some View {
         switch block {
         case .paragraph(_, let text):
             prose(text, size: inBubble ? 14.5 : 15, expandWidth: !inBubble)
@@ -131,6 +171,7 @@ private enum MessageBlockGroup: Identifiable {
 private enum MessageBlockGrouper {
     static func group(_ blocks: [MarkdownBlock]) -> [MessageBlockGroup] {
         var groups: [MessageBlockGroup] = []
+        groups.reserveCapacity(blocks.count)
         var prevWasHeading = false
 
         for block in blocks {
@@ -174,66 +215,148 @@ private enum MessageBlockGrouper {
 
 /// Inline `code`, **bold**, and worker tags such as **RELA-1**, which take the accent colour
 /// the way the desktop transcript shows them.
+@MainActor
 enum InlineMarkdown {
     private static let codePad = "\u{202F}"
+    private static let maxCacheEntries = 512
+
+    private struct CacheKey: Hashable {
+        let source: String
+        let sizeBits: UInt64
+        let isDark: Bool
+        let fg: Color
+        let codePill: Color
+        let accent: Color
+    }
+
+    private static var cache: [CacheKey: AttributedString] = [:]
+    private static var order: [CacheKey] = []
+
+    static func clearCache() {
+        cache.removeAll(keepingCapacity: true)
+        order.removeAll(keepingCapacity: true)
+    }
 
     static func attributed(_ source: String, palette: ScuttlePalette, size: CGFloat) -> AttributedString {
+        guard !source.isEmpty else { return AttributedString() }
+
+        let key = CacheKey(
+            source: source,
+            sizeBits: Double(size).bitPattern,
+            isDark: palette.isDark,
+            fg: palette.fg,
+            codePill: palette.codePill,
+            accent: palette.accent
+        )
+        if let hit = cache[key] {
+            return hit
+        }
+
+        let built = buildAttributed(source, palette: palette, size: size)
+        if order.count >= maxCacheEntries {
+            let evictCount = maxCacheEntries / 4
+            for i in 0..<evictCount {
+                cache.removeValue(forKey: order[i])
+            }
+            order.removeFirst(evictCount)
+        }
+        cache[key] = built
+        order.append(key)
+        return built
+    }
+
+    private static func buildAttributed(_ source: String, palette: ScuttlePalette, size: CGFloat) -> AttributedString {
+        var hasMarkup = false
+        for byte in source.utf8 {
+            if byte == 0x60 || byte == 0x2A {
+                hasMarkup = true
+                break
+            }
+        }
+        if !hasMarkup {
+            return AttributedString(source)
+        }
+
         var result = AttributedString()
-        var plain = ""
+        var plainStart = source.startIndex
         var cursor = source.startIndex
 
-        func flushPlain() {
-            guard !plain.isEmpty else { return }
-            result.append(AttributedString(plain))
-            plain = ""
+        func flushPlain(upTo end: String.Index) {
+            guard plainStart < end else { return }
+            result.append(AttributedString(source[plainStart..<end]))
         }
 
         while cursor < source.endIndex {
-            let rest = source[cursor...]
-            if rest.hasPrefix("`"), let close = source[source.index(after: cursor)...].firstIndex(of: "`") {
-                flushPlain()
-                result.append(codeRun(String(source[source.index(after: cursor)..<close]), palette: palette, size: size))
-                cursor = source.index(after: close)
-            } else if rest.hasPrefix("**"), let close = source[source.index(cursor, offsetBy: 2)...].range(of: "**") {
-                flushPlain()
-                result.append(boldRun(String(source[source.index(cursor, offsetBy: 2)..<close.lowerBound]), palette: palette, size: size))
-                cursor = close.upperBound
-            } else {
-                plain.append(source[cursor])
-                cursor = source.index(after: cursor)
+            let ch = source[cursor]
+            if ch == "`" {
+                let afterOpen = source.index(after: cursor)
+                if let close = source[afterOpen...].firstIndex(of: "`") {
+                    flushPlain(upTo: cursor)
+                    result.append(codeRun(String(source[afterOpen..<close]), palette: palette, size: size))
+                    cursor = source.index(after: close)
+                    plainStart = cursor
+                    continue
+                }
+            } else if ch == "*" {
+                let second = source.index(after: cursor)
+                if second < source.endIndex && source[second] == "*" {
+                    let afterOpen = source.index(after: second)
+                    if let close = source[afterOpen...].range(of: "**") {
+                        flushPlain(upTo: cursor)
+                        result.append(boldRun(String(source[afterOpen..<close.lowerBound]), palette: palette, size: size))
+                        cursor = close.upperBound
+                        plainStart = cursor
+                        continue
+                    }
+                }
             }
+            cursor = source.index(after: cursor)
         }
-        flushPlain()
-
+        flushPlain(upTo: source.endIndex)
         return result
     }
 
     private static func codeRun(_ code: String, palette: ScuttlePalette, size: CGFloat) -> AttributedString {
         var run = AttributedString(codePad + code + codePad)
-        let font: Font = .system(size: size * 0.86, weight: .medium, design: .monospaced)
-        let ink: Color = palette.fg
-        let fill: Color = palette.codePill
-        run.font = font
-        run.foregroundColor = ink
-        run.backgroundColor = fill
+        run.font = .system(size: size * 0.86, weight: .medium, design: .monospaced)
+        run.foregroundColor = palette.fg
+        run.backgroundColor = palette.codePill
         return run
     }
 
     private static func boldRun(_ text: String, palette: ScuttlePalette, size: CGFloat) -> AttributedString {
         var run = AttributedString(text)
-        let font: Font = .system(size: size, weight: .semibold)
-        run.font = font
+        run.font = .system(size: size, weight: .semibold)
         if isWorkerTag(text) {
-            let ink: Color = palette.accent
-            run.foregroundColor = ink
+            run.foregroundColor = palette.accent
         }
         return run
     }
 
     private static func isWorkerTag(_ text: String) -> Bool {
-        let parts = text.split(separator: "-", omittingEmptySubsequences: false)
-        guard parts.count == 2, parts[0].count >= 2, !parts[1].isEmpty else { return false }
-        return parts[0].allSatisfy { $0.isASCII && $0.isUppercase } && parts[1].allSatisfy { $0.isASCII && $0.isNumber }
+        let utf8 = text.utf8
+        var dashIdx: String.UTF8View.Index?
+        var prefixLen = 0
+        var i = utf8.startIndex
+        while i < utf8.endIndex {
+            let b = utf8[i]
+            if b == 0x2D {
+                dashIdx = i
+                break
+            }
+            guard b >= 0x41 && b <= 0x5A else { return false }
+            prefixLen += 1
+            i = utf8.index(after: i)
+        }
+        guard prefixLen >= 2, let dash = dashIdx else { return false }
+        var j = utf8.index(after: dash)
+        guard j < utf8.endIndex else { return false }
+        while j < utf8.endIndex {
+            let b = utf8[j]
+            guard b >= 0x30 && b <= 0x39 else { return false }
+            j = utf8.index(after: j)
+        }
+        return true
     }
 }
 

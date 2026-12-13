@@ -27,7 +27,12 @@ extension ScuttleStore {
                 cachedWs = try? decoder.decode(WorkspaceSnapshot.self, from: wsData)
                 perfTracker.recordCacheAccess(hit: cachedWs != nil)
             }
-            connections[env.id] = makeConnectionState(for: env, workspace: cachedWs)
+            setConnection(
+                makeConnectionState(for: env, workspace: cachedWs),
+                for: env.id,
+                invalidatesThreads: cachedWs != nil,
+                clearsLiveOverrides: true
+            )
         }
 
         if let sessionData = cache.readData(forKey: "auth_session"),
@@ -126,7 +131,7 @@ extension ScuttleStore {
             throw APIError(statusCode: 0, message: "Enter a valid http:// or https:// server URL.")
         }
         let display = (label?.trimmingCharacters(in: .whitespacesAndNewlines)).flatMap { $0.isEmpty ? nil : $0 } ?? host
-        let nowISO = ISO8601DateFormatter().string(from: Date())
+        let nowISO = Formatting.iso8601String()
         let directEnv = LinkedEnvironment(
             id: "direct:\(clean)",
             name: display,
@@ -151,11 +156,11 @@ extension ScuttleStore {
             auth = .directOnly(directURL: clean, label: display)
             cache.removeSecret(forKey: "session_token")
             let session = PersistedSession(kind: "direct-only", user: nil, connectURL: nil, directURL: clean, label: display)
-            if let data = try? encoder.encode(session) { cache.writeData(data, forKey: "auth_session") }
+            persistEncoded(session, forKey: "auth_session")
         }
 
         activeEnvironmentId = directEnv.id
-        connections[directEnv.id] = makeConnectionState(for: directEnv, workspace: nil)
+        setConnection(makeConnectionState(for: directEnv, workspace: nil), for: directEnv.id, invalidatesThreads: true, clearsLiveOverrides: true)
         persistEnvironments()
         await refreshWorkspace(for: directEnv)
         recordPerf("env.directConnect", since: started, clock: clock)
@@ -169,26 +174,29 @@ extension ScuttleStore {
         await wsManager?.disconnectAll()
         envClients.removeAll()
         cache.removeSecret(forKey: "session_token")
-        cache.remove(forKey: "auth_session")
-        cache.remove(forKey: "environments")
-        cache.remove(forKey: "active_env_id")
+        cacheWriter.remove(forKey: "auth_session")
+        cacheWriter.remove(forKey: "environments")
+        cacheWriter.remove(forKey: "active_env_id")
         auth = .signedOut
         environments = []
         activeEnvironmentId = nil
         connections = [:]
         threadDetails = [:]
         cachedThreadIndex = nil
+        liveOverrides.removeAll()
     }
 
     public func updatePreferences(_ mutate: (inout UserPreferences) -> Void) {
         let clock = ContinuousClock()
         let started = clock.now
         let previousTheme = preferences.theme
+        let previousShowPerfHud = preferences.showPerfHud
         mutate(&preferences)
         recordPerf("prefs.update", since: started, clock: clock)
-        if let data = try? encoder.encode(preferences) {
-            cache.writeData(data, forKey: "preferences")
+        if preferences.showPerfHud && !previousShowPerfHud {
+            bumpPerfVersion()
         }
+        persistEncoded(preferences, forKey: "preferences")
         if preferences.theme != previousTheme {
             let themeRaw = preferences.theme.rawValue
             Task { await self.pushSyncedTheme(themeRaw) }
@@ -198,7 +206,7 @@ extension ScuttleStore {
     func completeSignIn(token: String, user: CloudUser) async {
         cache.writeSecret(token, forKey: "session_token")
         let session = PersistedSession(kind: "signed-in", user: user, connectURL: preferences.connectURL, directURL: nil, label: nil)
-        if let data = try? encoder.encode(session) { cache.writeData(data, forKey: "auth_session") }
+        persistEncoded(session, forKey: "auth_session")
         auth = .signedIn(user: user, sessionToken: token, connectURL: preferences.connectURL)
         await refreshEnvironments()
         Task { await self.pullSyncedSettings() }
@@ -210,7 +218,7 @@ extension ScuttleStore {
         settingsVersion = snap.version
         if let raw = snap.settings.theme, let theme = ScuttleThemeID(rawValue: raw) {
             preferences.theme = theme
-            if let data = try? encoder.encode(preferences) { cache.writeData(data, forKey: "preferences") }
+            persistEncoded(preferences, forKey: "preferences")
         }
     }
 

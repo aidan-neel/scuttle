@@ -4,9 +4,10 @@ public enum PreviewFixtures {
     @MainActor
     public static func makePopulatedStore() -> ScuttleStore {
         let store = ScuttleStore(cache: MemoryCache(), enableSockets: false)
-        let now = ISO8601DateFormatter().string(from: Date())
-        let fiveMinAgo = ISO8601DateFormatter().string(from: Date().addingTimeInterval(-300))
-        let hourAgo = ISO8601DateFormatter().string(from: Date().addingTimeInterval(-3600))
+        let baseNow = Date()
+        let now = Formatting.iso8601String(from: baseNow)
+        let fiveMinAgo = Formatting.iso8601String(from: baseNow.addingTimeInterval(-300))
+        let hourAgo = Formatting.iso8601String(from: baseNow.addingTimeInterval(-3600))
 
         let user = CloudUser(
             id: "usr-aidan",

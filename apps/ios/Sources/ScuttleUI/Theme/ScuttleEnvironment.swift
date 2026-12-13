@@ -41,31 +41,37 @@ enum Motion {
 
 @MainActor
 enum Haptics {
+    #if os(iOS)
+    private static let selectionGenerator = UISelectionFeedbackGenerator()
+    private static let lightImpactGenerator = UIImpactFeedbackGenerator(style: .light)
+    private static let notificationGenerator = UINotificationFeedbackGenerator()
+    #endif
+
     static func selection(enabled: Bool) {
         #if os(iOS)
         guard enabled else { return }
-        UISelectionFeedbackGenerator().selectionChanged()
+        selectionGenerator.selectionChanged()
         #endif
     }
 
     static func tap(enabled: Bool) {
         #if os(iOS)
         guard enabled else { return }
-        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        lightImpactGenerator.impactOccurred()
         #endif
     }
 
     static func success(enabled: Bool) {
         #if os(iOS)
         guard enabled else { return }
-        UINotificationFeedbackGenerator().notificationOccurred(.success)
+        notificationGenerator.notificationOccurred(.success)
         #endif
     }
 
     static func warning(enabled: Bool) {
         #if os(iOS)
         guard enabled else { return }
-        UINotificationFeedbackGenerator().notificationOccurred(.warning)
+        notificationGenerator.notificationOccurred(.warning)
         #endif
     }
 }
