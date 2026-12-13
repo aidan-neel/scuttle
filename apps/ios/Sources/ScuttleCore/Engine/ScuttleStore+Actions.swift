@@ -1,0 +1,311 @@
+import Foundation
+
+extension ScuttleStore {
+    public func refreshEnvironments() async {
+        guard case .signedIn(_, let token, _) = auth else { return }
+        environmentsLoading = true
+        environmentsError = nil
+        do {
+            let fetched = try await makeConnectClient().listEnvironments(token: token)
+            let custom = environments.filter { $0.isCustomDirect == true }
+            let merged = fetched + custom
+            environments = merged
+            environmentsLoading = false
+
+            if activeEnvironmentId == nil || !merged.contains(where: { $0.id == activeEnvironmentId }) {
+                activeEnvironmentId = merged.first(where: \.isOnline)?.id ?? merged.first?.id
+            }
+            for env in merged where connections[env.id] == nil {
+                connections[env.id] = makeConnectionState(for: env, workspace: nil)
+            }
+            persistEnvironments()
+
+            if let active = activeEnvironment {
+                await refreshWorkspace(for: active)
+                for extra in merged where extra.id != active.id && extra.isOnline {
+                    Task { await self.refreshWorkspace(for: extra) }
+                }
+            }
+        } catch {
+            environmentsLoading = false
+            environmentsError = error.localizedDescription
+        }
+    }
+
+    public func selectEnvironment(_ environmentId: String) async {
+        let clock = ContinuousClock()
+        let started = clock.now
+        guard let env = environments.first(where: { $0.id == environmentId }) else { return }
+
+        let hadMemoryCache = connections[environmentId]?.workspace != nil
+        perfTracker.recordCacheAccess(hit: hadMemoryCache)
+        if !hadMemoryCache,
+           let wsData = cache.readData(forKey: "workspace_\(environmentId)"),
+           let cachedWs = try? decoder.decode(WorkspaceSnapshot.self, from: wsData) {
+            perfTracker.recordCacheAccess(hit: true)
+            var state = connections[environmentId] ?? makeConnectionState(for: env, workspace: cachedWs)
+            state.workspace = cachedWs
+            updateWorkspaceCounts(&state)
+            connections[environmentId] = state
+        }
+
+        activeEnvironmentId = environmentId
+        cachedThreadIndex = nil
+        cache.writeData(Data(environmentId.utf8), forKey: "active_env_id")
+        recordPerf("env.switch", since: started, clock: clock)
+
+        Task { await self.refreshWorkspace(for: env) }
+    }
+
+    public func approvePairing(code: String, name: String? = nil) async throws -> LinkedEnvironment {
+        guard case .signedIn(_, let token, _) = auth else {
+            throw APIError(statusCode: 401, message: "Sign in to Scuttle Connect first.")
+        }
+        let paired = try await makeConnectClient().approvePairing(token: token, code: code, name: name)
+        environments.removeAll { $0.id == paired.id }
+        environments.append(paired)
+        connections[paired.id] = makeConnectionState(for: paired, workspace: nil)
+        persistEnvironments()
+        Task { await self.refreshWorkspace(for: paired) }
+        return paired
+    }
+
+    public func requestEnvironmentUpdate(_ environmentId: String) async {
+        guard case .signedIn(_, let token, _) = auth else { return }
+        try? await makeConnectClient().requestEnvironmentUpdate(token: token, environmentId: environmentId)
+        await refreshEnvironments()
+    }
+
+    public func removeEnvironment(_ environmentId: String) async {
+        let target = environments.first { $0.id == environmentId }
+        if target?.isCustomDirect != true, case .signedIn(_, let token, _) = auth {
+            try? await makeConnectClient().removeEnvironment(token: token, environmentId: environmentId)
+        }
+        await wsManager?.disconnect(environmentId: environmentId)
+        envClients.removeValue(forKey: environmentId)
+        environments.removeAll { $0.id == environmentId }
+        connections.removeValue(forKey: environmentId)
+        if activeEnvironmentId == environmentId {
+            activeEnvironmentId = environments.first?.id
+        }
+        persistEnvironments()
+    }
+
+    public func refreshActiveWorkspace() async {
+        guard let active = activeEnvironment else { return }
+        await refreshWorkspace(for: active)
+    }
+
+    public func openThread(_ threadId: String) async {
+        let clock = ContinuousClock()
+        let started = clock.now
+        let envId = activeEnvironmentId
+        let hadMemory = threadDetails[threadId]?.detail != nil
+        perfTracker.recordCacheAccess(hit: hadMemory)
+
+        if !hadMemory, let envId,
+           let data = cache.readData(forKey: "thread_\(envId)_\(threadId)"),
+           let cached = try? decoder.decode(ThreadDetail.self, from: data) {
+            threadDetails[threadId] = ThreadDetailState(detail: cached, loading: false, error: nil, streaming: nil)
+        } else if threadDetails[threadId] == nil {
+            threadDetails[threadId] = ThreadDetailState(detail: nil, loading: true, error: nil, streaming: nil)
+        }
+
+        recordPerf("thread.switch", since: started, clock: clock)
+
+        do {
+            let client = try await activeEnvironmentClient()
+            let fresh = try await client.getThreadDetail(threadId: threadId)
+            let streaming = threadDetails[threadId]?.streaming
+            threadDetails[threadId] = ThreadDetailState(detail: fresh, loading: false, error: nil, streaming: streaming)
+            if let envId, let data = try? encoder.encode(fresh) {
+                cache.writeData(data, forKey: "thread_\(envId)_\(threadId)")
+            }
+        } catch {
+            var existing = threadDetails[threadId] ?? ThreadDetailState(detail: nil, loading: false, error: nil, streaming: nil)
+            existing.loading = false
+            existing.error = error.localizedDescription
+            threadDetails[threadId] = existing
+        }
+    }
+
+    public func createThread(projectId: String, title: String, model: ModelSelection) async throws -> ThreadDetail {
+        let client = try await activeEnvironmentClient()
+        let detail = try await client.createThread(
+            CreateThreadPayload(projectId: projectId, title: title, modelSelection: model)
+        )
+        if let envId = activeEnvironmentId {
+            applyEventToWorkspace(envId: envId, event: .threadUpserted(detail.thread))
+            threadDetails[detail.thread.id] = ThreadDetailState(detail: detail, loading: false, error: nil, streaming: nil)
+        }
+        return detail
+    }
+
+    public func sendTurn(threadId: String, prompt: String, modelSelection: ModelSelection? = nil) async throws {
+        let clock = ContinuousClock()
+        let started = clock.now
+
+        if var current = threadDetails[threadId], let detail = current.detail {
+            let optimistic = ThreadTurn(
+                id: "optimistic-\(Int(Date().timeIntervalSince1970 * 1000))",
+                threadId: detail.thread.id,
+                userMessage: prompt,
+                status: "running",
+                startedAt: ISO8601DateFormatter().string(from: Date()),
+                modelSelection: modelSelection ?? detail.thread.modelSelection
+            )
+            current.detail = ThreadDetail(thread: detail.thread, turns: detail.turns + [optimistic])
+            threadDetails[threadId] = current
+        }
+        recordPerf("turn.sendOptimistic", since: started, clock: clock)
+
+        let client = try await activeEnvironmentClient()
+        let returned = try await client.sendTurn(
+            threadId: threadId,
+            payload: SendTurnPayload(prompt: prompt, modelSelection: modelSelection)
+        )
+        if let returned, var current = threadDetails[threadId], let detail = current.detail {
+            let cleaned = detail.turns.filter { !$0.id.hasPrefix("optimistic-") && $0.id != returned.id }
+            current.detail = ThreadDetail(thread: detail.thread, turns: cleaned + [returned])
+            threadDetails[threadId] = current
+        }
+    }
+
+    public func interruptTurn(threadId: String) async {
+        guard let client = try? await activeEnvironmentClient() else { return }
+        try? await client.interruptTurn(threadId: threadId)
+    }
+
+    public func respondApproval(threadId: String, approvalId: String, optionId: String) async {
+        let clock = ContinuousClock()
+        let started = clock.now
+        if var current = threadDetails[threadId], let detail = current.detail {
+            let updatedTurns = detail.turns.map { turn in
+                let updatedApprovals = turn.approvals.map { appr in
+                    appr.id == approvalId
+                        ? PendingApproval(
+                            id: appr.id, threadId: appr.threadId, turnId: appr.turnId,
+                            kind: appr.kind, title: appr.title, description: appr.description,
+                            command: appr.command, options: appr.options, status: "resolved",
+                            selectedOptionId: optionId, createdAt: appr.createdAt
+                        )
+                        : appr
+                }
+                return ThreadTurn(
+                    id: turn.id, threadId: turn.threadId, origin: turn.origin,
+                    userMessage: turn.userMessage, assistantMessage: turn.assistantMessage,
+                    thinkingText: turn.thinkingText, status: turn.status,
+                    startedAt: turn.startedAt, completedAt: turn.completedAt,
+                    durationMs: turn.durationMs, costUsd: turn.costUsd, error: turn.error,
+                    modelSelection: turn.modelSelection, activities: turn.activities,
+                    approvals: updatedApprovals
+                )
+            }
+            current.detail = ThreadDetail(thread: detail.thread, turns: updatedTurns)
+            threadDetails[threadId] = current
+        }
+        recordPerf("approval.respond", since: started, clock: clock)
+
+        guard let client = try? await activeEnvironmentClient() else { return }
+        try? await client.respondApproval(threadId: threadId, approvalId: approvalId, optionId: optionId)
+    }
+
+    public func triggerAgentCheckIn(_ agentId: String) async {
+        guard let client = try? await activeEnvironmentClient() else { return }
+        try? await client.triggerAgentCheckIn(agentId: agentId)
+    }
+
+    func refreshWorkspace(for env: LinkedEnvironment) async {
+        if var existing = connections[env.id] {
+            existing.refreshing = true
+            connections[env.id] = existing
+        }
+
+        let client = await resolveClient(for: env)
+        guard let client else {
+            if var existing = connections[env.id] {
+                existing.refreshing = false
+                connections[env.id] = existing
+            }
+            return
+        }
+
+        do {
+            let workspace = try await client.getWorkspace()
+            var state = connections[env.id] ?? makeConnectionState(for: env, workspace: workspace)
+            state.workspace = workspace
+            state.refreshing = false
+            updateWorkspaceCounts(&state)
+            connections[env.id] = state
+            if env.id == activeEnvironmentId { cachedThreadIndex = nil }
+
+            if let data = try? encoder.encode(workspace) {
+                cache.writeData(data, forKey: "workspace_\(env.id)")
+            }
+            if env.id == activeEnvironmentId {
+                for thread in workspace.threads.prefix(3) where threadDetails[thread.id]?.detail == nil {
+                    Task {
+                        if let detail = try? await client.getThreadDetail(threadId: thread.id),
+                           self.threadDetails[thread.id]?.detail == nil {
+                            self.threadDetails[thread.id] = ThreadDetailState(
+                                detail: detail, loading: false, error: nil, streaming: nil
+                            )
+                            if let d = try? self.encoder.encode(detail) {
+                                self.cache.writeData(d, forKey: "thread_\(env.id)_\(thread.id)")
+                            }
+                        }
+                    }
+                }
+            }
+        } catch {
+            if var existing = connections[env.id] {
+                existing.refreshing = false
+                connections[env.id] = existing
+            }
+        }
+    }
+
+    func resolveClient(for env: LinkedEnvironment) async -> EnvironmentClient? {
+        if let cached = envClients[env.id] { return cached }
+        let token: String? = if case .signedIn(_, let t, _) = auth { t } else { nil }
+        let connectClient = token != nil ? makeConnectClient() : nil
+        let telemetry = await racer.race(environment: env, connectClient: connectClient, sessionToken: token)
+        var state = connections[env.id] ?? makeConnectionState(for: env, workspace: nil)
+        state.transport = telemetry
+        connections[env.id] = state
+
+        guard let baseURL = telemetry.baseURL else { return nil }
+        let envClient = EnvironmentClient(
+            baseURL: baseURL,
+            authToken: telemetry.route == .relay ? token : nil,
+            transport: httpTransport
+        )
+        envClients[env.id] = envClient
+
+        if let wsManager {
+            await wsManager.ensureConnected(environmentId: env.id) {
+                if telemetry.route == .direct {
+                    return URL(string: "\(URLNormalization.webSocketOrigin(baseURL))/ws")
+                }
+                if telemetry.route == .relay, let connectClient, let token {
+                    guard let ticket = try? await connectClient.createWsTicket(token: token, environmentId: env.id) else {
+                        return nil
+                    }
+                    return URL(string: connectClient.relayWebSocketURL(environmentId: env.id, ticket: ticket.ticket))
+                }
+                return nil
+            }
+        }
+        return envClient
+    }
+
+    func activeEnvironmentClient() async throws -> EnvironmentClient {
+        guard let env = activeEnvironment else {
+            throw APIError(statusCode: 0, message: "No active machine selected.")
+        }
+        guard let client = await resolveClient(for: env) else {
+            throw APIError(statusCode: 503, message: "Could not reach \(env.name).")
+        }
+        return client
+    }
+}

@@ -1,0 +1,367 @@
+import Foundation
+
+public struct ModelSelection: Codable, Sendable, Equatable {
+    public let providerId: String
+    public let providerKind: String
+    public let model: String
+    public let effort: String?
+
+    public init(providerId: String, providerKind: String, model: String, effort: String? = nil) {
+        self.providerId = providerId
+        self.providerKind = providerKind
+        self.model = model
+        self.effort = effort
+    }
+
+    public var displayName: String {
+        model
+            .split(separator: "/")
+            .last
+            .map(String.init) ?? model
+    }
+}
+
+public struct ProviderModelInfo: Codable, Sendable, Equatable, Identifiable {
+    public let id: String
+    public let label: String?
+
+    public init(id: String, label: String? = nil) {
+        self.id = id
+        self.label = label
+    }
+
+    public var displayName: String { label ?? id }
+}
+
+public struct ProviderSnapshot: Codable, Sendable, Equatable, Identifiable {
+    public let id: String
+    public let kind: String
+    public let name: String?
+    public let enabled: Bool?
+    public let models: [ProviderModelInfo]?
+
+    public init(
+        id: String,
+        kind: String,
+        name: String? = nil,
+        enabled: Bool? = true,
+        models: [ProviderModelInfo]? = nil
+    ) {
+        self.id = id
+        self.kind = kind
+        self.name = name
+        self.enabled = enabled
+        self.models = models
+    }
+
+    public var displayName: String { name ?? kind.capitalized }
+}
+
+public struct Project: Codable, Sendable, Equatable, Identifiable {
+    public let id: String
+    public let name: String
+    public let path: String
+    public let isGitRepo: Bool
+    public let isScratch: Bool?
+    public let defaultBranch: String
+    public let createdAt: String
+    public let updatedAt: String
+
+    public init(
+        id: String,
+        name: String,
+        path: String,
+        isGitRepo: Bool,
+        isScratch: Bool? = false,
+        defaultBranch: String,
+        createdAt: String,
+        updatedAt: String
+    ) {
+        self.id = id
+        self.name = name
+        self.path = path
+        self.isGitRepo = isGitRepo
+        self.isScratch = isScratch
+        self.defaultBranch = defaultBranch
+        self.createdAt = createdAt
+        self.updatedAt = updatedAt
+    }
+}
+
+public enum ThreadStatus: Codable, Sendable, Equatable {
+    case idle
+    case running(startedAt: String, phase: String)
+    case needsInput(approvalId: String)
+    case error(message: String)
+
+    private enum CodingKeys: String, CodingKey {
+        case kind, startedAt, phase, approvalId, message
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        let kind = try c.decode(String.self, forKey: .kind)
+        switch kind {
+        case "running":
+            self = .running(
+                startedAt: try c.decodeIfPresent(String.self, forKey: .startedAt) ?? "",
+                phase: try c.decodeIfPresent(String.self, forKey: .phase) ?? "working"
+            )
+        case "needs-input":
+            self = .needsInput(
+                approvalId: try c.decodeIfPresent(String.self, forKey: .approvalId) ?? ""
+            )
+        case "error":
+            self = .error(
+                message: try c.decodeIfPresent(String.self, forKey: .message) ?? "Error"
+            )
+        default:
+            self = .idle
+        }
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        switch self {
+        case .idle:
+            try c.encode("idle", forKey: .kind)
+        case .running(let startedAt, let phase):
+            try c.encode("running", forKey: .kind)
+            try c.encode(startedAt, forKey: .startedAt)
+            try c.encode(phase, forKey: .phase)
+        case .needsInput(let approvalId):
+            try c.encode("needs-input", forKey: .kind)
+            try c.encode(approvalId, forKey: .approvalId)
+        case .error(let message):
+            try c.encode("error", forKey: .kind)
+            try c.encode(message, forKey: .message)
+        }
+    }
+
+    public var isRunning: Bool {
+        if case .running = self { return true }
+        return false
+    }
+
+    public var isNeedsInput: Bool {
+        if case .needsInput = self { return true }
+        return false
+    }
+}
+
+public struct ThreadItem: Codable, Sendable, Equatable, Identifiable {
+    public let id: String
+    public let projectId: String
+    public let projectName: String
+    public let title: String
+    public let runtime: String
+    public let branch: String
+    public let cwd: String
+    public let modelSelection: ModelSelection
+    public let runtimeMode: String
+    public let interactionMode: String
+    public let status: ThreadStatus
+    public let costUsd: Double?
+    public let pinnedAt: String?
+    public let archivedAt: String?
+    public let unreadAt: String?
+    public let activeSummary: String?
+    public let createdAt: String
+    public let updatedAt: String
+
+    public init(
+        id: String,
+        projectId: String,
+        projectName: String,
+        title: String,
+        runtime: String = "local",
+        branch: String = "main",
+        cwd: String = "",
+        modelSelection: ModelSelection,
+        runtimeMode: String = "auto",
+        interactionMode: String = "default",
+        status: ThreadStatus = .idle,
+        costUsd: Double? = nil,
+        pinnedAt: String? = nil,
+        archivedAt: String? = nil,
+        unreadAt: String? = nil,
+        activeSummary: String? = nil,
+        createdAt: String,
+        updatedAt: String
+    ) {
+        self.id = id
+        self.projectId = projectId
+        self.projectName = projectName
+        self.title = title
+        self.runtime = runtime
+        self.branch = branch
+        self.cwd = cwd
+        self.modelSelection = modelSelection
+        self.runtimeMode = runtimeMode
+        self.interactionMode = interactionMode
+        self.status = status
+        self.costUsd = costUsd
+        self.pinnedAt = pinnedAt
+        self.archivedAt = archivedAt
+        self.unreadAt = unreadAt
+        self.activeSummary = activeSummary
+        self.createdAt = createdAt
+        self.updatedAt = updatedAt
+    }
+}
+
+public struct ActivityItem: Codable, Sendable, Equatable, Identifiable {
+    public let id: String
+    public let turnId: String
+    public let threadId: String
+    public let kind: String
+    public let label: String
+    public let activeLabel: String
+    public let detail: String?
+    public let status: String
+    public let startedAt: String
+    public let completedAt: String?
+    public let durationMs: Double?
+
+    public init(
+        id: String,
+        turnId: String,
+        threadId: String,
+        kind: String,
+        label: String,
+        activeLabel: String,
+        detail: String? = nil,
+        status: String,
+        startedAt: String,
+        completedAt: String? = nil,
+        durationMs: Double? = nil
+    ) {
+        self.id = id
+        self.turnId = turnId
+        self.threadId = threadId
+        self.kind = kind
+        self.label = label
+        self.activeLabel = activeLabel
+        self.detail = detail
+        self.status = status
+        self.startedAt = startedAt
+        self.completedAt = completedAt
+        self.durationMs = durationMs
+    }
+}
+
+public struct ApprovalOption: Codable, Sendable, Equatable, Identifiable {
+    public let id: String
+    public let label: String
+    public let description: String?
+
+    public init(id: String, label: String, description: String? = nil) {
+        self.id = id
+        self.label = label
+        self.description = description
+    }
+}
+
+public struct PendingApproval: Codable, Sendable, Equatable, Identifiable {
+    public let id: String
+    public let threadId: String
+    public let turnId: String
+    public let kind: String
+    public let title: String
+    public let description: String?
+    public let command: String?
+    public let options: [ApprovalOption]
+    public let status: String
+    public let selectedOptionId: String?
+    public let createdAt: String
+
+    public init(
+        id: String,
+        threadId: String,
+        turnId: String,
+        kind: String = "permission",
+        title: String,
+        description: String? = nil,
+        command: String? = nil,
+        options: [ApprovalOption],
+        status: String = "pending",
+        selectedOptionId: String? = nil,
+        createdAt: String
+    ) {
+        self.id = id
+        self.threadId = threadId
+        self.turnId = turnId
+        self.kind = kind
+        self.title = title
+        self.description = description
+        self.command = command
+        self.options = options
+        self.status = status
+        self.selectedOptionId = selectedOptionId
+        self.createdAt = createdAt
+    }
+
+    public var isPending: Bool { status == "pending" }
+}
+
+public struct ThreadTurn: Codable, Sendable, Equatable, Identifiable {
+    public let id: String
+    public let threadId: String
+    public let origin: String?
+    public let userMessage: String
+    public let assistantMessage: String
+    public let thinkingText: String
+    public let status: String
+    public let startedAt: String
+    public let completedAt: String?
+    public let durationMs: Double?
+    public let costUsd: Double?
+    public let error: String?
+    public let modelSelection: ModelSelection
+    public let activities: [ActivityItem]
+    public let approvals: [PendingApproval]
+
+    public init(
+        id: String,
+        threadId: String,
+        origin: String? = "user",
+        userMessage: String,
+        assistantMessage: String = "",
+        thinkingText: String = "",
+        status: String = "completed",
+        startedAt: String,
+        completedAt: String? = nil,
+        durationMs: Double? = nil,
+        costUsd: Double? = nil,
+        error: String? = nil,
+        modelSelection: ModelSelection,
+        activities: [ActivityItem] = [],
+        approvals: [PendingApproval] = []
+    ) {
+        self.id = id
+        self.threadId = threadId
+        self.origin = origin
+        self.userMessage = userMessage
+        self.assistantMessage = assistantMessage
+        self.thinkingText = thinkingText
+        self.status = status
+        self.startedAt = startedAt
+        self.completedAt = completedAt
+        self.durationMs = durationMs
+        self.costUsd = costUsd
+        self.error = error
+        self.modelSelection = modelSelection
+        self.activities = activities
+        self.approvals = approvals
+    }
+}
+
+public struct ThreadDetail: Codable, Sendable, Equatable {
+    public let thread: ThreadItem
+    public let turns: [ThreadTurn]
+
+    public init(thread: ThreadItem, turns: [ThreadTurn]) {
+        self.thread = thread
+        self.turns = turns
+    }
+}

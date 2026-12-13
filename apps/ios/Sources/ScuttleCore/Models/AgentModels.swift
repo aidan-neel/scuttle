@@ -1,0 +1,147 @@
+import Foundation
+
+public struct BotAvatar: Codable, Sendable, Equatable {
+    public let shape: String
+    public let color: String
+
+    public init(shape: String = "blob", color: String = "mint") {
+        self.shape = shape
+        self.color = color
+    }
+}
+
+public struct AgentItem: Codable, Sendable, Equatable, Identifiable {
+    public let id: String
+    public let name: String
+    public let role: String?
+    public let purpose: String?
+    public let threadId: String?
+    public let projectId: String?
+    public let status: String?
+    public let avatar: BotAvatar?
+    public let activeWorkers: Int?
+    public let updatedAt: String?
+
+    public init(
+        id: String,
+        name: String,
+        role: String? = nil,
+        purpose: String? = nil,
+        threadId: String? = nil,
+        projectId: String? = nil,
+        status: String? = nil,
+        avatar: BotAvatar? = nil,
+        activeWorkers: Int? = nil,
+        updatedAt: String? = nil
+    ) {
+        self.id = id
+        self.name = name
+        self.role = role
+        self.purpose = purpose
+        self.threadId = threadId
+        self.projectId = projectId
+        self.status = status
+        self.avatar = avatar
+        self.activeWorkers = activeWorkers
+        self.updatedAt = updatedAt
+    }
+}
+
+public struct AgentIssue: Codable, Sendable, Equatable, Identifiable {
+    public let id: String
+    public let agentId: String?
+    public let title: String
+    public let status: String
+    public let priority: String?
+    public let updatedAt: String?
+
+    public init(
+        id: String,
+        agentId: String? = nil,
+        title: String,
+        status: String,
+        priority: String? = nil,
+        updatedAt: String? = nil
+    ) {
+        self.id = id
+        self.agentId = agentId
+        self.title = title
+        self.status = status
+        self.priority = priority
+        self.updatedAt = updatedAt
+    }
+}
+
+public struct LiveActivity: Codable, Sendable, Equatable {
+    public let kind: String
+    public let since: String?
+    public let phrase: String?
+    public let note: String?
+    public let approvalId: String?
+    public let outcome: String?
+    public let workedMs: Double?
+
+    public init(
+        kind: String,
+        since: String? = nil,
+        phrase: String? = nil,
+        note: String? = nil,
+        approvalId: String? = nil,
+        outcome: String? = nil,
+        workedMs: Double? = nil
+    ) {
+        self.kind = kind
+        self.since = since
+        self.phrase = phrase
+        self.note = note
+        self.approvalId = approvalId
+        self.outcome = outcome
+        self.workedMs = workedMs
+    }
+}
+
+public struct ThreadLive: Codable, Sendable, Equatable {
+    public let threadId: String
+    public let turnStartedAt: String?
+    public let roundStartedAt: String?
+    public let activity: LiveActivity
+
+    public init(
+        threadId: String,
+        turnStartedAt: String? = nil,
+        roundStartedAt: String? = nil,
+        activity: LiveActivity
+    ) {
+        self.threadId = threadId
+        self.turnStartedAt = turnStartedAt
+        self.roundStartedAt = roundStartedAt
+        self.activity = activity
+    }
+
+    public var isActive: Bool { activity.kind != "settled" }
+}
+
+public struct WorkspaceSnapshot: Codable, Sendable, Equatable {
+    public let projects: [Project]
+    public let threads: [ThreadItem]
+    public let providers: [ProviderSnapshot]
+    public let agents: [AgentItem]
+    public let issues: [AgentIssue]?
+    public let live: [ThreadLive]?
+
+    public init(
+        projects: [Project] = [],
+        threads: [ThreadItem] = [],
+        providers: [ProviderSnapshot] = [],
+        agents: [AgentItem] = [],
+        issues: [AgentIssue]? = [],
+        live: [ThreadLive]? = []
+    ) {
+        self.projects = projects
+        self.threads = threads
+        self.providers = providers
+        self.agents = agents
+        self.issues = issues
+        self.live = live
+    }
+}
