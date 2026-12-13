@@ -23,7 +23,7 @@ struct LoginScreen: View {
                 panel
                 Text("Sessions stay on this device. Machines connect directly or through the Scuttle relay.")
                     .font(.system(size: 12))
-                    .foregroundStyle(palette.fgFaint)
+                    .foregroundStyle(palette.fgSubtle)
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.horizontal, 24)

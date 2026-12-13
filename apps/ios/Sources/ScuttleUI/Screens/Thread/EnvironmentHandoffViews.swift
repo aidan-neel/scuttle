@@ -57,7 +57,7 @@ struct EnvironmentHandoffCard: View {
                 VStack(alignment: .leading, spacing: 8) {
                     Text(cwdLine)
                         .font(.system(size: 11.5, design: .monospaced))
-                        .foregroundStyle(palette.fgFaint)
+                        .foregroundStyle(palette.fgSubtle)
                         .lineLimit(1)
                         .truncationMode(.middle)
                     MarkdownView(text: handoff.summary)
@@ -117,19 +117,19 @@ struct MoveEnvironmentSheet: View {
                             selectedTargetId = destination.id
                         } label: {
                             HStack(spacing: 10) {
-                                StatusDot(color: destination.isOnline ? palette.success : palette.fgFaint)
+                                StatusDot(color: destination.isOnline ? palette.success : palette.fgSubtle)
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(destination.name)
                                         .font(.system(size: 14.5, weight: .medium))
                                         .foregroundStyle(palette.fg)
                                     Text(destination.detail)
                                         .font(.system(size: 11.5, design: .monospaced))
-                                        .foregroundStyle(palette.fgFaint)
+                                        .foregroundStyle(palette.fgSubtle)
                                 }
                                 Spacer()
                                 Image(systemName: "checkmark")
                                     .font(.system(size: 13, weight: .bold))
-                                    .foregroundStyle(palette.accent)
+                                    .foregroundStyle(palette.accentText)
                                     .opacity(resolvedTargetId == destination.id ? 1 : 0)
                             }
                             .padding(.horizontal, 14)

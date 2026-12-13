@@ -23,7 +23,7 @@ struct SectionHeader<Trailing: View>: View {
         HStack(spacing: 8) {
             Text(title)
                 .font(.system(size: 12, weight: .medium))
-                .foregroundStyle(palette.fgFaint)
+                .foregroundStyle(palette.fgSubtle)
             Spacer(minLength: 0)
             trailing()
         }
@@ -101,7 +101,7 @@ struct GroupedSection<Content: View>: View {
             if let title {
                 Text(title)
                     .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(palette.fgFaint)
+                    .foregroundStyle(palette.fgSubtle)
                     .padding(.horizontal, 6)
                     .padding(.bottom, 8)
             }
@@ -116,7 +116,7 @@ struct GroupedSection<Content: View>: View {
             if let footer {
                 Text(footer)
                     .font(.system(size: 12))
-                    .foregroundStyle(palette.fgFaint)
+                    .foregroundStyle(palette.fgSubtle)
                     .padding(.horizontal, 6)
                     .padding(.top, 8)
                     .fixedSize(horizontal: false, vertical: true)

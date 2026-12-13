@@ -55,7 +55,7 @@ private struct FilledBody: View {
         let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
 
         let fill = isPrimary ? (isEnabled ? palette.primaryFill : palette.raised) : palette.raised
-        let labelColor = isPrimary ? (isEnabled ? palette.onPrimary : palette.fgFaint) : (isEnabled ? palette.fg : palette.fgFaint)
+        let labelColor = isPrimary ? (isEnabled ? palette.onPrimary : palette.fgSubtle) : (isEnabled ? palette.fg : palette.fgSubtle)
         let border = (isPrimary && isEnabled) ? Color.clear : palette.edge
 
         configuration.label
@@ -119,7 +119,7 @@ struct ScuttleField: View {
             if let systemImage {
                 Image(systemName: systemImage)
                     .font(.system(size: 13, weight: .medium))
-                    .foregroundStyle(palette.fgFaint)
+                    .foregroundStyle(palette.fgSubtle)
                     .frame(width: 16)
             }
             input
@@ -142,7 +142,7 @@ struct ScuttleField: View {
         if isSnapshotRendering {
             Text(snapshotText)
                 .font(font)
-                .foregroundStyle(text.isEmpty ? palette.fgFaint : palette.fg)
+                .foregroundStyle(text.isEmpty ? palette.fgSubtle : palette.fg)
                 .frame(maxWidth: .infinity, alignment: .leading)
         } else if kind == .password {
             SecureField(text: $text, prompt: prompt) { Text(placeholder) }
@@ -160,7 +160,7 @@ struct ScuttleField: View {
     }
 
     private var prompt: Text {
-        Text(placeholder).foregroundStyle(palette.fgFaint)
+        Text(placeholder).foregroundStyle(palette.fgSubtle)
     }
 
     private var snapshotText: String {
@@ -233,7 +233,7 @@ struct FilterPill: View {
                 Text(title)
                 if let count, count > 0 {
                     Text("\(count)")
-                        .foregroundStyle(isSelected ? palette.fgMuted : palette.fgFaint)
+                        .foregroundStyle(isSelected ? palette.fgMuted : palette.fgSubtle)
                 }
             }
             .font(.system(size: 13, weight: isSelected ? .semibold : .medium).monospacedDigit())

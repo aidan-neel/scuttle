@@ -31,7 +31,7 @@ struct PerfHudPill: View {
 
     private func metric(_ label: String, _ value: Double?) -> some View {
         HStack(spacing: 3) {
-            Text(label).foregroundStyle(palette.fgFaint)
+            Text(label).foregroundStyle(palette.fgSubtle)
             Text(Formatting.latencyMs(value)).foregroundStyle(palette.fg)
         }
     }

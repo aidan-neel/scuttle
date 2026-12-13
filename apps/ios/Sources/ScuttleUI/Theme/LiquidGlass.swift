@@ -19,7 +19,7 @@ private struct LiquidGlassModifier<S: InsettableShape>: ViewModifier {
             if isSnapshotRendering {
                 content.background { CarbonGlass(shape: shape) }
             } else {
-                content.glassEffect(.regular.interactive(), in: shape)
+                content.glassEffect(.regular, in: shape)
             }
         } else {
             content.background { CarbonGlass(shape: shape) }
@@ -50,7 +50,7 @@ private struct CarbonGlass<S: InsettableShape>: View {
             shape.strokeBorder(rim, lineWidth: 0.5)
         }
         .compositingGroup()
-        .shadow(color: palette.glass.shadow, radius: 18, x: 0, y: 8)
+        .shadow(color: palette.glass.shadow, radius: 30, x: 0, y: 10)
         .shadow(color: palette.glass.shadow.opacity(0.5), radius: 2, x: 0, y: 1)
     }
 

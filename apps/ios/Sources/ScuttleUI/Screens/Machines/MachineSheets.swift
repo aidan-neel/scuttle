@@ -112,9 +112,9 @@ struct PairMachineSheet: View {
         Group {
             if isSnapshotRendering {
                 Text(code.isEmpty ? "XXXX-XXXX" : code)
-                    .foregroundStyle(code.isEmpty ? palette.fgFaint.opacity(0.6) : palette.fg)
+                    .foregroundStyle(code.isEmpty ? palette.fgSubtle : palette.fg)
             } else {
-                TextField(text: $code, prompt: Text("XXXX-XXXX").foregroundStyle(palette.fgFaint.opacity(0.6))) {
+                TextField(text: $code, prompt: Text("XXXX-XXXX").foregroundStyle(palette.fgSubtle)) {
                     Text("Pairing code")
                 }
                 .foregroundStyle(palette.fg)
@@ -189,7 +189,7 @@ struct AddDirectURLSheet: View {
 
                 Text("Tailscale names such as mini.tailnet.ts.net work too.")
                     .font(.system(size: 12))
-                    .foregroundStyle(palette.fgFaint)
+                    .foregroundStyle(palette.fgSubtle)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
