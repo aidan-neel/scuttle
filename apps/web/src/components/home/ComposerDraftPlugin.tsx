@@ -166,8 +166,10 @@ export function ComposerDraftPlugin({
         return;
       }
       // Typing only moves text, so the walk over the document waits for the save that needs it.
+      // Read the captured snapshot so a later history recall never overwrites the unsent draft.
+      const state = payload.editorState;
       autosave.queueLazy(() => {
-        const draft = editor.getEditorState().read($readSavedDraft);
+        const draft = state.read($readSavedDraft);
         if (sameDraft(draft, last)) return null;
         last = draft;
         return draft;
