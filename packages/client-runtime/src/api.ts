@@ -74,6 +74,7 @@ import {
   WorkspaceSnapshot,
 } from "@scuttle/contracts";
 import * as Effect from "effect/Effect";
+import type { ClientRequestOptions } from "./connection.ts";
 import { patchJson, postJson, putJson, requestJsonSync, requestVoid } from "./httpHelpers.ts";
 import {
   decodeAcpRegistryAgents,
@@ -291,11 +292,14 @@ export interface ScuttleApiClient {
   ) => Promise<AgentCheckIn>;
 }
 
-export const createScuttleApiClient = (baseUrl?: string): ScuttleApiClient => {
+export const createScuttleApiClient = (
+  baseUrl?: string,
+  options?: ClientRequestOptions,
+): ScuttleApiClient => {
   const json = <A>(path: string, init: RequestInit | undefined, decode: (input: unknown) => A) =>
-    Effect.runPromise(requestJsonSync(baseUrl, path, init, decode));
+    Effect.runPromise(requestJsonSync(baseUrl, path, init, decode, options));
   const empty = (path: string, init: RequestInit | undefined) =>
-    Effect.runPromise(requestVoid(baseUrl, path, init));
+    Effect.runPromise(requestVoid(baseUrl, path, init, options));
   const githubSyncPath = (projectId: string) =>
     `/api/projects/${encodeURIComponent(projectId)}/github-issues/sync`;
   const agentPath = (agentId: string, suffix = "") =>
