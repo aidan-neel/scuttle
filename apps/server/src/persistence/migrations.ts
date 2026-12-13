@@ -353,18 +353,30 @@ const ensureAgentPrimaryThreadUnique = (db: Database): void => {
 };
 
 // Keeps thread cost aggregation an index-only scan on databases created before the index existed.
-const ensureTurnCostIndex = (db: Database): void => {
+const ensureTurnCostIndex = (db: Database, existing?: ReadonlySet<string>): void => {
+  if (existing?.has("idx_turns_thread_cost") === true) return;
   db.run("CREATE INDEX IF NOT EXISTS idx_turns_thread_cost ON turns(thread_id, cost_usd);");
 };
 
 // Turn reads and search run correlated delegation lookups, so their filters need a composite index.
-const ensureDelegationCorrelationIndexes = (db: Database): void => {
-  db.run(
-    "CREATE INDEX IF NOT EXISTS idx_agent_delegations_child_created ON agent_delegations(child_thread_id, created_at DESC);",
-  );
-  db.run(
-    "CREATE INDEX IF NOT EXISTS idx_agent_delegation_questions_parent_turn ON agent_delegation_questions(parent_thread_id, parent_turn_id);",
-  );
+const ensureDelegationCorrelationIndexes = (db: Database, existing?: ReadonlySet<string>): void => {
+  if (existing?.has("idx_agent_delegations_child_created") !== true) {
+    db.run(
+      "CREATE INDEX IF NOT EXISTS idx_agent_delegations_child_created ON agent_delegations(child_thread_id, created_at DESC);",
+    );
+  }
+  if (existing?.has("idx_agent_delegation_questions_parent_turn") !== true) {
+    db.run(
+      "CREATE INDEX IF NOT EXISTS idx_agent_delegation_questions_parent_turn ON agent_delegation_questions(parent_thread_id, parent_turn_id);",
+    );
+  }
+};
+
+const readIndexNames = (db: Database): ReadonlySet<string> => {
+  const rows = db
+    .query<{ readonly name: string }, []>("SELECT name FROM sqlite_master WHERE type = 'index'")
+    .all();
+  return new Set(rows.map((row) => row.name));
 };
 
 const ensureV3Columns = (db: Database): void => {
@@ -377,11 +389,12 @@ export const applyScuttleMigrations = (db: Database): void => {
   const version =
     db.query<{ readonly user_version: number }, []>("PRAGMA user_version").get()?.user_version ?? 0;
   if (version >= CURRENT_SCHEMA_VERSION) {
+    const indexNames = readIndexNames(db);
     ensurePlatformSchemas(db);
-    ensureDelegationColumns(db);
+    ensureDelegationColumns(db, indexNames);
     ensureThreadTriageSchemas(db);
-    ensureTurnCostIndex(db);
-    ensureDelegationCorrelationIndexes(db);
+    ensureTurnCostIndex(db, indexNames);
+    ensureDelegationCorrelationIndexes(db, indexNames);
     scopeProjectPathsByEnvironment(db);
     return;
   }

@@ -123,6 +123,65 @@ describe("WebSocket event batcher", () => {
     batcher.dispose();
   });
 
+  it("keeps a tool burst interleaved with deltas to one frame per activity and channel", () => {
+    const { sent, batcher } = collect();
+    batcher.enqueue(activityEvent(activity("tool-1", "Read")));
+    batcher.enqueue(activityEvent(activity("tool-2", "Grep")));
+    batcher.enqueue(delta(0, "First "));
+    batcher.enqueue(activityEvent({ ...activity("tool-1", "Read"), status: "completed" }));
+    batcher.enqueue(delta(6, "second "));
+    batcher.enqueue(activityEvent({ ...activity("tool-2", "Grep"), status: "completed" }));
+    batcher.enqueue(delta(13, "third"));
+    batcher.flush();
+
+    expect(sent.map((event) => event.kind)).toEqual([
+      "turn.activity",
+      "turn.activity",
+      "turn.delta",
+    ]);
+    expect(sent[0]?.kind === "turn.activity" ? sent[0].activity.status : null).toBe("completed");
+    expect(sent[0]?.kind === "turn.activity" ? sent[0].activity.label : null).toBe("Read");
+    expect(sent[1]?.kind === "turn.activity" ? sent[1].activity.status : null).toBe("completed");
+    expect(sent[2]?.kind === "turn.delta" ? sent[2].delta : null).toBe("First second third");
+    expect(sent[2]?.kind === "turn.delta" ? sent[2].offset : null).toBe(0);
+    batcher.dispose();
+  });
+
+  it("keeps interleaved channels in their own delta slots", () => {
+    const { sent, batcher } = collect();
+    batcher.enqueue(delta(0, "think", "thinking"));
+    batcher.enqueue(delta(0, "answer"));
+    batcher.enqueue(delta(5, "ing", "thinking"));
+    batcher.enqueue(delta(6, " text"));
+    batcher.flush();
+
+    expect(
+      sent.map((event) =>
+        event.kind === "turn.delta" ? `${event.channel}:${event.delta}` : event.kind,
+      ),
+    ).toEqual(["thinking:thinking", "assistant:answer text"]);
+    batcher.dispose();
+  });
+
+  it("flushes the whole queue in order before a non-coalescable event", () => {
+    const { sent, batcher } = collect();
+    batcher.enqueue(activityEvent(activity("tool-1", "Read")));
+    batcher.enqueue(delta(0, "text"));
+    batcher.enqueue(turnUpserted());
+    batcher.enqueue(delta(4, " after"));
+    batcher.flush();
+
+    expect(sent.map((event) => event.kind)).toEqual([
+      "turn.activity",
+      "turn.delta",
+      "turn.upserted",
+      "turn.delta",
+    ]);
+    expect(sent[1]?.kind === "turn.delta" ? sent[1].delta : null).toBe("text");
+    expect(sent[3]?.kind === "turn.delta" ? sent[3].delta : null).toBe(" after");
+    batcher.dispose();
+  });
+
   it("delivers a coalesced frame on the flush timer", async () => {
     const sent: ServerPushEvent[] = [];
     const batcher = createWsEventBatcher((event) => sent.push(event), 2);

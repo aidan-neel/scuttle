@@ -3,6 +3,7 @@ import type { Database } from "bun:sqlite";
 import type {
   ActivityItem,
   PendingApproval,
+  ServerPushEvent,
   Thread,
   ThreadStatus,
   ThreadTurn,
@@ -13,19 +14,28 @@ import { paragraphSeparator } from "../providers/assistantTextJoin.ts";
 import type { HarnessEvent } from "../providers/types.ts";
 import type * as EventBus from "./EventBus.ts";
 import { type PreTurnBudget, withContextBreakdown } from "./contextBudgetTelemetry.ts";
-import type { LiveActivityBuffer } from "./liveActivityBuffer.ts";
+import type { LiveActivityBuffer, PendingActivityRows } from "./liveActivityBuffer.ts";
 import type { LiveTracker } from "./live/liveTracker.ts";
 import type { LiveTurnBuffer } from "./liveTurnBuffer.ts";
 import { readThreadById, readTurnById } from "./threadStore.ts";
 import { carryContextWindow, recordTurnTotals } from "./turnCost.ts";
 import type { ActiveRun, PendingApprovalResolver } from "./turnRunner.ts";
-import { insertApprovalRow } from "./turnRunnerHelpers.ts";
+import { insertApprovalRow, upsertActivityRow, updateActivityRow } from "./turnRunnerHelpers.ts";
 
 type HarnessEventOf<K extends HarnessEvent["kind"]> = Extract<HarnessEvent, { readonly kind: K }>;
 
 // A usage broadcast carries the whole thread and turn, and providers report usage per delta,
 // so usage is saved and broadcast together at most this often.
 const USAGE_BROADCAST_INTERVAL_MS = 500;
+
+/** Everything settlement writes with the turn, computed before the transaction and replay-safe. */
+interface SettlementBatch {
+  readonly usage: { readonly encoded: string; readonly totals: TurnUsage | undefined } | undefined;
+  readonly inserts: PendingActivityRows["inserts"];
+  readonly updates: PendingActivityRows["updates"];
+  readonly finalized: ReadonlyArray<ActivityItem>;
+  readonly events: ReadonlyArray<ServerPushEvent>;
+}
 
 export const makeTurnRecorder = (input: {
   readonly db: Database;
@@ -356,29 +366,110 @@ export const makeTurnRecorder = (input: {
     }
   };
 
-  const closeActivities = (completedAt: string, finalStatus: "completed" | "failed") => {
-    db.transaction(() => {
-      if (pendingUsageBroadcast !== undefined) broadcastUsage();
-      closeThinkingIfOpen();
-      for (const [key, item] of activitiesByKey.entries()) {
-        if (item.status !== "running") continue;
-        const doneItem: ActivityItem = {
-          ...item,
-          status: finalStatus,
-          completedAt,
-          durationMs: Math.max(0, Date.parse(completedAt) - Date.parse(item.startedAt)),
-        };
-        activitiesByKey.set(key, doneItem);
-        liveActivityBuffer.update(doneItem);
-        eventBus.publishSync({ kind: "turn.activity", activity: doneItem });
+  const finishActivity = (
+    item: ActivityItem,
+    status: "completed" | "failed",
+    completedAt: string,
+  ): ActivityItem => ({
+    ...item,
+    status,
+    completedAt,
+    durationMs: Math.max(0, Date.parse(completedAt) - Date.parse(item.startedAt)),
+  });
+
+  const usageKey = (totals: TurnUsage | undefined): string =>
+    totals === undefined ? "" : JSON.stringify(totals);
+
+  const prepareSettlement = (
+    completedAt: string,
+    finalStatus: "completed" | "failed",
+  ): SettlementBatch => {
+    const finalized: Array<ActivityItem> = [];
+    const thinkingId = thinkingActivityKey;
+    if (thinkingId !== null) {
+      const thinking = activitiesByKey.get(thinkingId);
+      if (thinking?.status === "running") {
+        finalized.push(finishActivity(thinking, "completed", completedAt));
       }
-      liveActivityBuffer.flushTurn(turn.id);
-    })();
+    }
+    for (const item of activitiesByKey.values()) {
+      if (item.status !== "running" || item.id === thinkingId) continue;
+      finalized.push(finishActivity(item, finalStatus, completedAt));
+    }
+
+    const pending = liveActivityBuffer.pendingTurnRows(turn.id);
+    const finalById = new Map(finalized.map((item) => [item.id, item]));
+    const insertedIds = new Set(pending.inserts.map((entry) => entry.item.id));
+    const updatedIds = new Set(pending.updates.map((item) => item.id));
+    const inserts = pending.inserts.map((entry) => ({
+      seq: entry.seq,
+      item: finalById.get(entry.item.id) ?? entry.item,
+    }));
+    const updates = pending.updates.map((item) => finalById.get(item.id) ?? item);
+    for (const item of finalized) {
+      if (insertedIds.has(item.id) || updatedIds.has(item.id)) continue;
+      updates.push(item);
+    }
+
+    const usage =
+      unsavedUsage !== undefined &&
+      (unsavedUsage.encoded !== savedUsageKey || usageKey(unsavedUsage.totals) !== savedTotalsKey)
+        ? unsavedUsage
+        : undefined;
+
+    return {
+      usage,
+      inserts,
+      updates,
+      finalized,
+      events: finalized.map((activity) => ({ kind: "turn.activity", activity })),
+    };
+  };
+
+  const applySettlement = (batch: SettlementBatch): ReadonlyArray<ServerPushEvent> => {
+    if (batch.usage !== undefined) {
+      db.query("UPDATE turns SET usage_json = ? WHERE id = ?").run(batch.usage.encoded, turn.id);
+      if (batch.usage.totals) recordTurnTotals(db, turn.id, batch.usage.totals);
+      db.query(
+        "UPDATE threads SET last_usage_json = ?, updated_at = ? WHERE id = ? AND session_epoch = ?",
+      ).run(batch.usage.encoded, new Date().toISOString(), thread.id, turnEpoch);
+    }
+    for (const entry of batch.inserts) upsertActivityRow(db, entry.seq, entry.item);
+    for (const item of batch.updates) updateActivityRow(db, item);
+    if (batch.usage === undefined) return [];
+
+    liveTurnBuffer.flush(turn.id);
+    const refreshed = readThreadById(db, thread.id);
+    if (!refreshed) return [];
+    const events: Array<ServerPushEvent> = [{ kind: "thread.upserted", thread: refreshed }];
+    const currentTurn = readTurnById(db, turn.id, refreshed.modelSelection);
+    if (currentTurn) events.push({ kind: "turn.upserted", turn: currentTurn });
+    return events;
+  };
+
+  const commitSettlement = (batch: SettlementBatch): void => {
+    if (batch.usage !== undefined) {
+      savedUsageKey = batch.usage.encoded;
+      savedTotalsKey = usageKey(batch.usage.totals);
+    }
+    unsavedUsage = undefined;
+    clearTimeout(pendingUsageBroadcast);
+    pendingUsageBroadcast = undefined;
+    thinkingActivityKey = null;
+
+    const finalById = new Map(batch.finalized.map((item) => [item.id, item]));
+    for (const [key, item] of activitiesByKey) {
+      const done = finalById.get(item.id);
+      if (done !== undefined) activitiesByKey.set(key, done);
+    }
+    liveActivityBuffer.forgetTurn(turn.id);
   };
 
   return {
     handleEvent,
-    closeActivities,
+    prepareSettlement,
+    applySettlement,
+    commitSettlement,
     output: () => ({ assistantText, thinkingText, latestUsage, turnTotals, firstTokenMs }),
   };
 };

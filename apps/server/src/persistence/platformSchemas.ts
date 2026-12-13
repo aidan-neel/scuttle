@@ -7,7 +7,10 @@ import { ensureColumn } from "./legacyDelegationMigration.ts";
 import { ensureTurnSearchIndex } from "./turnSearchIndex.ts";
 
 // A v0 database rebuilds this table, so these columns are added after the rebuild.
-export const ensureDelegationColumns = (db: Database): void => {
+export const ensureDelegationColumns = (
+  db: Database,
+  existingIndexes?: ReadonlySet<string>,
+): void => {
   ensureColumn(db, "agent_delegations", "interrupted_at", "TEXT");
   ensureColumn(db, "agent_delegations", "batch_id", "TEXT");
   const activeIndex = db
@@ -18,6 +21,7 @@ export const ensureDelegationColumns = (db: Database): void => {
   if (activeIndex?.sql && !activeIndex.sql.includes("'queued'"))
     db.run(`DROP INDEX idx_agent_delegations_active;
       CREATE INDEX idx_agent_delegations_active ON agent_delegations(agent_id, status) WHERE status IN ('queued', 'running', 'waiting_parent');`);
+  if (existingIndexes?.has("idx_agent_delegations_batch") === true) return;
   db.run(
     "CREATE INDEX IF NOT EXISTS idx_agent_delegations_batch ON agent_delegations(batch_id) WHERE batch_id IS NOT NULL",
   );

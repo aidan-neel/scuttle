@@ -22,6 +22,7 @@ import type {
   TaskStatusMcpResult,
 } from "./delegationMcpTypes.ts";
 import { createMcpHttpHandler, jsonRpcError, UnknownToolError } from "./mcpHttpTransport.ts";
+import { type McpReadCache, mcpReadToolCacheKey } from "./mcpReadCache.ts";
 import { listedMcpToolNames, listedMcpTools } from "./mcpToolDefs.ts";
 import {
   decodeToolCallArgs,
@@ -170,6 +171,7 @@ export interface ScuttleMcpDeps {
     args: Record<string, unknown>,
     session: McpSessionContext,
   ) => Promise<{ readonly handled: true; readonly result: unknown } | { readonly handled: false }>;
+  readonly readCache?: McpReadCache | undefined;
 }
 
 interface ScuttleMcpServerOptions {
@@ -308,6 +310,14 @@ export const createScuttleMcpHandler = (
   options: ScuttleMcpServerOptions,
 ): ((req: Request) => Promise<Response>) => {
   const { registry, deps } = options;
+  const { readCache } = deps;
+  const cacheKey = (name: string, args: Record<string, unknown>, session: McpSessionContext) =>
+    mcpReadToolCacheKey({
+      tool: name,
+      args,
+      session,
+      perfTrackingEnabled: deps.isPerfTrackingEnabled?.() !== false,
+    });
 
   return createMcpHttpHandler<McpSessionContext>({
     serverName: "scuttle",
@@ -316,5 +326,19 @@ export const createScuttleMcpHandler = (
       jsonRpcError(null, -32001, "Unauthorized: missing or invalid Bearer token.", 401),
     listTools: (session) => listSessionTools(listedTools(deps), session),
     callTool: (name, args, session) => dispatchToolCall(name, args, session, deps),
+    ...(readCache === undefined
+      ? {}
+      : {
+          toolResultCache: {
+            lookup: (name, args, session) => {
+              const key = cacheKey(name, args, session);
+              return key === null ? null : readCache.lookup(key);
+            },
+            store: (name, args, session, resultJson) => {
+              const key = cacheKey(name, args, session);
+              if (key !== null) readCache.store(key, resultJson);
+            },
+          },
+        }),
   });
 };

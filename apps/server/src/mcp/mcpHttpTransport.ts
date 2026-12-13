@@ -24,6 +24,16 @@ export class UnknownToolError extends Error {
 const jsonRpcSuccess = (id: RequestId, result: unknown, headers?: Record<string, string>) =>
   Response.json({ jsonrpc: "2.0", id, result }, { status: 200, ...omitUndefined({ headers }) });
 
+const jsonRpcSuccessSerialized = (
+  id: RequestId,
+  resultJson: string,
+  headers: Record<string, string>,
+): Response =>
+  new Response(`{"jsonrpc":"2.0","id":${JSON.stringify(id)},"result":${resultJson}}`, {
+    status: 200,
+    headers: { "content-type": "application/json", ...headers },
+  });
+
 export const jsonRpcError = (
   id: RequestId,
   code: number,
@@ -89,6 +99,16 @@ export interface McpHttpServerSpec<Ctx> {
   readonly listTools: (ctx: Ctx) => ReadonlyArray<unknown>;
   /** Throws `UnknownToolError` for a tool it does not know; any other throw is a tool error. */
   readonly callTool: (name: string, args: Record<string, unknown>, ctx: Ctx) => Promise<unknown>;
+  /** Read-only tools can replay a previously serialized result instead of running the backend. */
+  readonly toolResultCache?: {
+    readonly lookup: (name: string, args: Record<string, unknown>, ctx: Ctx) => string | null;
+    readonly store: (
+      name: string,
+      args: Record<string, unknown>,
+      ctx: Ctx,
+      resultJson: string,
+    ) => void;
+  };
 }
 
 const callTool = async <Ctx>(
@@ -106,9 +126,15 @@ const callTool = async <Ctx>(
     return jsonRpcError(requestId, -32602, message, 200, headers);
   }
 
+  const args = call.arguments ?? {};
+  const cached = spec.toolResultCache?.lookup(call.name, args, ctx) ?? null;
+  if (cached !== null) return jsonRpcSuccessSerialized(requestId, cached, headers);
+
   try {
-    const result = await spec.callTool(call.name, call.arguments ?? {}, ctx);
-    return jsonRpcSuccess(requestId, toToolResult(result, false), headers);
+    const result = await spec.callTool(call.name, args, ctx);
+    const resultJson = JSON.stringify(toToolResult(result, false));
+    spec.toolResultCache?.store(call.name, args, ctx, resultJson);
+    return jsonRpcSuccessSerialized(requestId, resultJson, headers);
   } catch (error) {
     if (error instanceof UnknownToolError) {
       return jsonRpcError(requestId, -32602, error.message, 200, headers);

@@ -27,24 +27,36 @@ import {
 } from "./turnQueries.ts";
 import type { TurnRunnerDeps } from "./turnRunner.ts";
 
+const ACTIVITY_COLUMNS =
+  "id, turn_id, thread_id, seq, kind, label, active_label, detail, status, started_at, completed_at, duration_ms";
+const ACTIVITY_PLACEHOLDERS = "?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?";
+
+const activityValues = (seq: number, item: ActivityItem): Array<string | number | null> => [
+  item.id,
+  item.turnId,
+  item.threadId,
+  seq,
+  item.kind,
+  item.label,
+  item.activeLabel,
+  item.detail ?? null,
+  item.status,
+  item.startedAt,
+  item.completedAt ?? null,
+  item.durationMs ?? null,
+];
+
 export const insertActivityRow = (db: Database, seq: number, item: ActivityItem): void => {
-  db.query(
-    `INSERT INTO activities (id, turn_id, thread_id, seq, kind, label, active_label, detail, status, started_at, completed_at, duration_ms)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-  ).run(
-    item.id,
-    item.turnId,
-    item.threadId,
-    seq,
-    item.kind,
-    item.label,
-    item.activeLabel,
-    item.detail ?? null,
-    item.status,
-    item.startedAt,
-    item.completedAt ?? null,
-    item.durationMs ?? null,
+  db.query(`INSERT INTO activities (${ACTIVITY_COLUMNS}) VALUES (${ACTIVITY_PLACEHOLDERS})`).run(
+    ...activityValues(seq, item),
   );
+};
+
+/** Writes a whole activity row even when a retried settlement already inserted it. */
+export const upsertActivityRow = (db: Database, seq: number, item: ActivityItem): void => {
+  db.query(
+    `INSERT OR REPLACE INTO activities (${ACTIVITY_COLUMNS}) VALUES (${ACTIVITY_PLACEHOLDERS})`,
+  ).run(...activityValues(seq, item));
 };
 
 export const updateActivityRow = (db: Database, item: ActivityItem): void => {

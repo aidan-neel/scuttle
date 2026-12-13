@@ -15,16 +15,41 @@ export const bumpResponseCacheMemoryVersion = (): void => {
   memoryVersion += 1;
 };
 
-interface CacheVersion {
+export interface CacheVersion {
   readonly dbChanges: number;
   readonly dataVersion: number;
   readonly memoryVersion: number;
 }
-
 interface CacheEntry {
   readonly bytes: Uint8Array;
   readonly version: CacheVersion;
 }
+
+/**
+ * The coherence stamp for anything derived from SQLite or in-memory live state. `total_changes`
+ * covers writes on this connection and `data_version` covers another connection's commits, so an
+ * entry is dropped on any write from any handle.
+ */
+export const readResponseCacheVersion = (db: Database): CacheVersion | null => {
+  try {
+    const changes = db.query<{ readonly tc: number }, []>("SELECT total_changes() AS tc").get();
+    const dataVersion = db
+      .query<{ readonly data_version: number }, []>("PRAGMA data_version")
+      .get();
+    return {
+      dbChanges: changes?.tc ?? 0,
+      dataVersion: dataVersion?.data_version ?? 0,
+      memoryVersion,
+    };
+  } catch {
+    return null;
+  }
+};
+
+export const sameResponseCacheVersion = (left: CacheVersion, right: CacheVersion): boolean =>
+  left.dbChanges === right.dbChanges &&
+  left.dataVersion === right.dataVersion &&
+  left.memoryVersion === right.memoryVersion;
 
 export interface ResponseCacheLimits {
   readonly maxEntries?: number;
@@ -39,11 +64,6 @@ export interface ResponseCacheShape {
 export class ResponseCache extends Context.Service<ResponseCache, ResponseCacheShape>()(
   "scuttle/server/ResponseCache",
 ) {}
-
-const sameVersion = (left: CacheVersion, right: CacheVersion): boolean =>
-  left.dbChanges === right.dbChanges &&
-  left.dataVersion === right.dataVersion &&
-  left.memoryVersion === right.memoryVersion;
 
 const jsonResponse = (bytes: Uint8Array): Response =>
   new Response(bytes, {
@@ -62,21 +82,7 @@ export const makeResponseCache = (
 
   // total_changes covers writes on this connection; data_version changes when another connection
   // commits, which is how a direct SQLite edit from another handle invalidates the entry too.
-  const readVersion = (): CacheVersion | null => {
-    try {
-      const changes = db.query<{ readonly tc: number }, []>("SELECT total_changes() AS tc").get();
-      const dataVersion = db
-        .query<{ readonly data_version: number }, []>("PRAGMA data_version")
-        .get();
-      return {
-        dbChanges: changes?.tc ?? 0,
-        dataVersion: dataVersion?.data_version ?? 0,
-        memoryVersion,
-      };
-    } catch {
-      return null;
-    }
-  };
+  const readVersion = (): CacheVersion | null => readResponseCacheVersion(db);
 
   const forget = (key: string): void => {
     const entry = entries.get(key);
@@ -100,7 +106,7 @@ export const makeResponseCache = (
     const entry = entries.get(key);
     if (entry === undefined) return null;
     const version = readVersion();
-    if (version === null || !sameVersion(entry.version, version)) {
+    if (version === null || !sameResponseCacheVersion(entry.version, version)) {
       forget(key);
       return null;
     }

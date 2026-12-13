@@ -1,26 +1,11 @@
 import * as Effect from "effect/Effect";
 import { handleAgentApiRequest } from "./agentRoutes.ts";
-import { handleCloudApiRequest } from "./cloud/cloudRoutes.ts";
 import type { CloudProjectsService } from "./cloud/CloudProjectsService.ts";
 import type { CloudSyncService } from "./cloud/CloudSyncService.ts";
-import { handleContextScanApiRequest } from "./contextScanRoutes.ts";
 import { type CoreApiServices, handleCoreApiRequest } from "./coreApiRoutes.ts";
-import { handleDesignApiRequest } from "./designRoutes.ts";
-import { handleDeviceApiRequest } from "./deviceRoutes.ts";
-import { handleDevServerApiRequest } from "./devServerRoutes.ts";
-import { handleEnvironmentApiRequest } from "./environmentRoutes.ts";
 import { handleExternalMcpAndSearchRequest } from "./externalMcpRoutes.ts";
-import { handleCheckoutFileApiRequest } from "./checkoutFileRoutes.ts";
-import { handleGitApiRequest } from "./gitRoutes.ts";
-import { handleGithubIssueApiRequest } from "./githubIssueRoutes.ts";
 import { jsonError } from "./httpHelpers.ts";
-import { handleLocalImageApiRequest } from "./localImageRoutes.ts";
-import { handlePreviewApiRequest } from "./previewRoutes.ts";
-import { handleProviderAuthApiRequest } from "./providerAuthRoutes.ts";
 import { handleProviderApiRequest } from "./providerRoutes.ts";
-import { handlePrWatchApiRequest } from "./prWatchRoutes.ts";
-import { handleScheduleApiRequest } from "./scheduleRoutes.ts";
-import { handleSecretApiRequest } from "./secretRoutes.ts";
 import type * as AgentService from "./services/AgentService.ts";
 import type * as AttachmentService from "./services/AttachmentService.ts";
 import type * as DesignCanvasService from "./services/DesignCanvasService.ts";
@@ -55,7 +40,6 @@ import type * as WorktreeService from "./services/WorktreeService.ts";
 import type * as Sqlite from "./persistence/Sqlite.ts";
 import type * as ResponseCache from "./responseCache.ts";
 import type * as SpeechService from "./speech/SpeechService.ts";
-import { handleSpeechApiRequest } from "./speech/speechRoutes.ts";
 import { handleThreadExtraApiRequest } from "./threadExtraRoutes.ts";
 import { handleThreadApiRequest } from "./threadRoutes.ts";
 import { handleFleetUpdateApiRequest, handleUpdateApiRequest } from "./updateRoutes.ts";
@@ -107,6 +91,88 @@ type ApiRouteHandler = (
 ) => Effect.Effect<Response | null, never, ApiServices>;
 
 const API_PREFIX = "/api/";
+
+/**
+ * Cold route modules load on the first request to their segment. The module import is cached by
+ * the runtime, and `loaded` skips the promise hop on every later request.
+ */
+const lazyRoute = <K extends string, M extends Record<K, ApiRouteHandler>>(
+  load: () => Promise<M>,
+  name: K,
+): ApiRouteHandler => {
+  let loaded: M | null = null;
+  return (request, url) => {
+    if (loaded !== null) return loaded[name](request, url);
+    return Effect.promise(load).pipe(
+      Effect.flatMap((module) => {
+        loaded = module;
+        return module[name](request, url);
+      }),
+    );
+  };
+};
+
+const handleCheckoutFileApiRequest = lazyRoute(
+  () => import("./checkoutFileRoutes.ts"),
+  "handleCheckoutFileApiRequest",
+);
+const handleCloudApiRequest = lazyRoute(
+  () => import("./cloud/cloudRoutes.ts"),
+  "handleCloudApiRequest",
+);
+const handleContextScanApiRequest = lazyRoute(
+  () => import("./contextScanRoutes.ts"),
+  "handleContextScanApiRequest",
+);
+const handleDesignApiRequest = lazyRoute(
+  () => import("./designRoutes.ts"),
+  "handleDesignApiRequest",
+);
+const handleDeviceApiRequest = lazyRoute(
+  () => import("./deviceRoutes.ts"),
+  "handleDeviceApiRequest",
+);
+const handleDevServerApiRequest = lazyRoute(
+  () => import("./devServerRoutes.ts"),
+  "handleDevServerApiRequest",
+);
+const handleEnvironmentApiRequest = lazyRoute(
+  () => import("./environmentRoutes.ts"),
+  "handleEnvironmentApiRequest",
+);
+const handleGitApiRequest = lazyRoute(() => import("./gitRoutes.ts"), "handleGitApiRequest");
+const handleGithubIssueApiRequest = lazyRoute(
+  () => import("./githubIssueRoutes.ts"),
+  "handleGithubIssueApiRequest",
+);
+const handleLocalImageApiRequest = lazyRoute(
+  () => import("./localImageRoutes.ts"),
+  "handleLocalImageApiRequest",
+);
+const handlePreviewApiRequest = lazyRoute(
+  () => import("./previewRoutes.ts"),
+  "handlePreviewApiRequest",
+);
+const handleProviderAuthApiRequest = lazyRoute(
+  () => import("./providerAuthRoutes.ts"),
+  "handleProviderAuthApiRequest",
+);
+const handlePrWatchApiRequest = lazyRoute(
+  () => import("./prWatchRoutes.ts"),
+  "handlePrWatchApiRequest",
+);
+const handleScheduleApiRequest = lazyRoute(
+  () => import("./scheduleRoutes.ts"),
+  "handleScheduleApiRequest",
+);
+const handleSecretApiRequest = lazyRoute(
+  () => import("./secretRoutes.ts"),
+  "handleSecretApiRequest",
+);
+const handleSpeechApiRequest = lazyRoute(
+  () => import("./speech/speechRoutes.ts"),
+  "handleSpeechApiRequest",
+);
 
 // Every module that owns a path under a first segment, in the original registry order. Extending
 // this map needs the same care as adding a route: overlap inside a segment keeps its order.

@@ -222,7 +222,6 @@ export const launchTurnExecution = (
     activeRun.settling = true;
     const completedAt = new Date().toISOString();
     const durationMs = Math.max(0, Date.parse(completedAt) - startedMs);
-    recorder.closeActivities(completedAt, outcome.status === "failed" ? "failed" : "completed");
     const { result } = outcome;
     const { finalMessage, report } = await ingestReplyImages(
       deps,
@@ -245,8 +244,13 @@ export const launchTurnExecution = (
       ? interruptedTurnUsage(reportedUsage, assistantText.length)
       : reportedUsage;
     const { model, providerId, effort } = turn.modelSelection;
-    const { settledTurn, performance } = await retryWhileBusy(
+    const batch = recorder.prepareSettlement(
+      completedAt,
+      outcome.status === "failed" ? "failed" : "completed",
+    );
+    const { settledTurn, performance, events } = await retryWhileBusy(
       db.transaction(() => {
+        const events = recorder.applySettlement(batch);
         const reportedCost = recordHarnessResult(db, thread.id, turn.id, {
           ...result,
           ...omitUndefined({
@@ -286,10 +290,12 @@ export const launchTurnExecution = (
           completedAt,
         );
 
-        return { settledTurn, performance };
+        return { settledTurn, performance, events };
       }),
       SETTLE_RETRY,
     );
+    recorder.commitSettlement(batch);
+    for (const event of [...events, ...batch.events]) eventBus.publishSync(event);
     liveTurnBuffer.delete(turn.id);
     logRuntimeEvent({
       event: "turn.finished",

@@ -11,6 +11,9 @@ const isTurnActivity = (event: ServerPushEvent): event is TurnActivity =>
 const isCoalescable = (event: ServerPushEvent): event is Coalescable =>
   isTurnDelta(event) || isTurnActivity(event);
 
+const deltaSlotKey = (event: TurnDelta): string =>
+  `${event.threadId}\u0000${event.turnId}\u0000${event.channel}`;
+
 const mergeDeltas = (previous: TurnDelta, next: TurnDelta): TurnDelta | null => {
   if (
     previous.threadId !== next.threadId ||
@@ -26,26 +29,25 @@ const mergeDeltas = (previous: TurnDelta, next: TurnDelta): TurnDelta | null => 
   return { ...previous, delta: `${previous.delta}${next.delta}` };
 };
 
-const mergeActivities = (previous: TurnActivity, next: TurnActivity): TurnActivity | null =>
-  previous.activity.id === next.activity.id ? next : null;
-
-const merge = (previous: Coalescable, next: Coalescable): Coalescable | null => {
-  if (isTurnDelta(previous) && isTurnDelta(next)) return mergeDeltas(previous, next);
-  if (isTurnActivity(previous) && isTurnActivity(next)) return mergeActivities(previous, next);
-  return null;
-};
-
 export interface WsEventBatcher {
   readonly enqueue: (event: ServerPushEvent) => void;
   readonly flush: () => void;
   readonly dispose: () => void;
 }
 
+/**
+ * Holds coalescable events in arrival order for one flush window. A later activity update for the
+ * same id rewrites its queued slot, and a contiguous delta for one channel extends its slot, so a
+ * tool burst interleaved with turn text still leaves only one frame per distinct piece of state.
+ * Any other event flushes the queue first, which keeps ordering exact.
+ */
 export const createWsEventBatcher = (
   send: (event: ServerPushEvent) => void,
   flushDelayMs = 8,
 ): WsEventBatcher => {
-  let pending: Coalescable | null = null;
+  const queue: Array<Coalescable> = [];
+  const activitySlots = new Map<string, number>();
+  const deltaSlots = new Map<string, number>();
   let timer: ReturnType<typeof setTimeout> | null = null;
   let disposed = false;
 
@@ -55,12 +57,18 @@ export const createWsEventBatcher = (
     timer = null;
   };
 
+  const clearQueue = () => {
+    queue.length = 0;
+    activitySlots.clear();
+    deltaSlots.clear();
+  };
+
   const flush = () => {
     clearTimer();
-    if (pending === null) return;
-    const event = pending;
-    pending = null;
-    send(event);
+    if (queue.length === 0) return;
+    const events = queue.slice();
+    clearQueue();
+    for (const event of events) send(event);
   };
 
   const schedule = () => {
@@ -72,6 +80,38 @@ export const createWsEventBatcher = (
     timer.unref?.();
   };
 
+  const enqueueDelta = (event: TurnDelta) => {
+    const key = deltaSlotKey(event);
+    const slot = deltaSlots.get(key);
+    if (slot !== undefined) {
+      const previous = queue[slot];
+      if (previous !== undefined && isTurnDelta(previous)) {
+        const merged = mergeDeltas(previous, event);
+        if (merged !== null) {
+          queue[slot] = merged;
+          schedule();
+          return;
+        }
+      }
+    }
+    deltaSlots.set(key, queue.length);
+    queue.push(event);
+    schedule();
+  };
+
+  const enqueueActivity = (event: TurnActivity) => {
+    const { id } = event.activity;
+    const slot = activitySlots.get(id);
+    if (slot !== undefined) {
+      queue[slot] = event;
+      schedule();
+      return;
+    }
+    activitySlots.set(id, queue.length);
+    queue.push(event);
+    schedule();
+  };
+
   const enqueue = (event: ServerPushEvent) => {
     if (disposed) return;
     if (!isCoalescable(event)) {
@@ -79,16 +119,8 @@ export const createWsEventBatcher = (
       send(event);
       return;
     }
-    if (pending !== null) {
-      const coalesced = merge(pending, event);
-      if (coalesced !== null) {
-        pending = coalesced;
-        return;
-      }
-      flush();
-    }
-    pending = event;
-    schedule();
+    if (isTurnDelta(event)) enqueueDelta(event);
+    else enqueueActivity(event);
   };
 
   return {

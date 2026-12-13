@@ -128,6 +128,59 @@ const setup = () => {
 const activityEvents = (published: ReadonlyArray<ServerPushEvent>): ActivityItem[] =>
   published.flatMap((event) => (event.kind === "turn.activity" ? [event.activity] : []));
 
+const settle = (
+  db: Database,
+  recorder: ReturnType<typeof makeTurnRecorder>,
+  publish: EventBus.EventBus["Service"]["publishSync"],
+  completedAt: string,
+  finalStatus: "completed" | "failed",
+) => {
+  const batch = recorder.prepareSettlement(completedAt, finalStatus);
+  const events = db.transaction(() => recorder.applySettlement(batch))();
+  recorder.commitSettlement(batch);
+  for (const event of [...events, ...batch.events]) publish(event);
+};
+
+describe("turnRecorder settlement batch", () => {
+  it("writes activities only inside the caller's transaction and publishes after commit", () => {
+    const { db, turn, bus, recorder, cleanup } = setup();
+    try {
+      recorder.handleEvent({
+        kind: "activity.started",
+        key: "shell-1",
+        activityKind: "command",
+        label: "Ran tests",
+        activeLabel: "Run the unit tests",
+      });
+      expect(activityEvents(bus.published)).toHaveLength(1);
+
+      const batch = recorder.prepareSettlement("2026-12-13T00:01:00.000Z", "completed");
+      expect(readTurnChildren(db, turn.id).activities).toEqual([]);
+
+      expect(() =>
+        db.transaction(() => {
+          recorder.applySettlement(batch);
+          throw new Error("rollback");
+        })(),
+      ).toThrow("rollback");
+      expect(readTurnChildren(db, turn.id).activities).toEqual([]);
+      expect(activityEvents(bus.published)).toHaveLength(1);
+
+      db.transaction(() => recorder.applySettlement(batch))();
+      const persisted = readTurnChildren(db, turn.id).activities;
+      expect(persisted.map((item) => item.status)).toEqual(["completed"]);
+      expect(activityEvents(bus.published)).toHaveLength(1);
+
+      recorder.commitSettlement(batch);
+      for (const event of batch.events) bus.service.publishSync(event);
+      expect(activityEvents(bus.published)).toHaveLength(2);
+      expect(activityEvents(bus.published)[1]?.status).toBe("completed");
+    } finally {
+      cleanup();
+    }
+  });
+});
+
 describe("turnRecorder activity writes", () => {
   it("buffers activity writes, publishes every event, and flushes at approvals and settlement", () => {
     const { db, turn, bus, statuses, recorder, cleanup } = setup();
@@ -195,7 +248,7 @@ describe("turnRecorder activity writes", () => {
       });
       expect(readTurnChildren(db, turn.id).activities).toHaveLength(1);
 
-      recorder.closeActivities("2026-12-13T00:01:00.000Z", "failed");
+      settle(db, recorder, bus.service.publishSync, "2026-12-13T00:01:00.000Z", "failed");
 
       const settled = readTurnChildren(db, turn.id).activities;
       expect(settled).toHaveLength(2);
@@ -243,7 +296,7 @@ describe("turnRecorder activity writes", () => {
       expect(midBurst).toHaveLength(0);
       expect(readTurnChildren(db, turn.id).activities).toEqual([]);
 
-      recorder.closeActivities("2026-12-13T00:01:00.000Z", "completed");
+      settle(db, recorder, bus.service.publishSync, "2026-12-13T00:01:00.000Z", "completed");
 
       const broadcasts = bus.published.filter(
         (event) => event.kind === "turn.upserted" && event.turn.id === turn.id,

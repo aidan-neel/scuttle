@@ -8,6 +8,11 @@ interface PendingInsert {
   item: ActivityItem;
 }
 
+export interface PendingActivityRows {
+  readonly inserts: ReadonlyArray<PendingInsert>;
+  readonly updates: ReadonlyArray<ActivityItem>;
+}
+
 export class LiveActivityBuffer {
   private readonly inserts = new Map<string, PendingInsert>();
   private readonly updates = new Map<string, ActivityItem>();
@@ -37,6 +42,23 @@ export class LiveActivityBuffer {
 
   flushTurn(turnId: string): void {
     this.flushWhere((item) => item.turnId === turnId);
+  }
+
+  /** Rows a flush would write for one turn, without writing or dropping them. */
+  pendingTurnRows(turnId: string): PendingActivityRows {
+    const inserts = [...this.inserts.values()].filter((entry) => entry.item.turnId === turnId);
+    const updates = [...this.updates.values()].filter((item) => item.turnId === turnId);
+    return { inserts, updates };
+  }
+
+  /** Drops one turn's buffered rows after they were written inside a caller's transaction. */
+  forgetTurn(turnId: string): void {
+    for (const [id, entry] of this.inserts) {
+      if (entry.item.turnId === turnId) this.inserts.delete(id);
+    }
+    for (const [id, item] of this.updates) {
+      if (item.turnId === turnId) this.updates.delete(id);
+    }
   }
 
   flushThread(threadId: string): void {

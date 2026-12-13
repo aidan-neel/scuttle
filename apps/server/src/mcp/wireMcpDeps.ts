@@ -49,6 +49,7 @@ import { buildDevServerMcpExtension } from "./devServerMcpWiring.ts";
 import { describeRoleModels } from "./delegationModels.ts";
 import type { McpSessionContext } from "./McpSessionRegistry.ts";
 import { type McpExtension, readRunningTurn } from "./mcpExtensions.ts";
+import { makeMcpReadCache } from "./mcpReadCache.ts";
 import { buildAutomationMcpExtensions } from "./automationMcpWiring.ts";
 import { buildThreadMcpWiring } from "./threadMcpWiring.ts";
 import { dispatchMediaMcpTool, MEDIA_MCP_TOOL_NAMES } from "./mediaMcpTools.ts";
@@ -288,6 +289,7 @@ export const buildScuttleMcpDeps = Effect.gen(function* () {
   );
 
   return {
+    readCache: makeMcpReadCache(db),
     renderViz: (session, spec) => {
       const saved = saveVisualization(session.threadId, spec);
       return {
