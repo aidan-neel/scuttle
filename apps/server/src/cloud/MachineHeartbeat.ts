@@ -14,6 +14,7 @@ import * as UpdateService from "../services/UpdateService.ts";
 import { type CloudFetch, makeCloudClient } from "./cloudClient.ts";
 import { CloudRequestError, CloudSignedOutError } from "./cloudErrors.ts";
 import { normalizeCloudUrl } from "./cloudUrl.ts";
+import { reachability } from "./reachability.ts";
 import { type MachineCreds, readMachineCreds } from "./machineCreds.ts";
 
 const RETRY_SECONDS = 30;
@@ -25,6 +26,7 @@ const REPORT_TIMEOUT = Duration.seconds(10);
 export interface MachineHeartbeatOptions {
   /** The loop runs only when an entrypoint passes the CLI's pairing file, so tests never read the real home. */
   readonly credsPath: string | null;
+  readonly reachabilityUrl?: string | undefined;
   readonly fetch?: CloudFetch | undefined;
 }
 
@@ -64,13 +66,20 @@ export const layer = (options: MachineHeartbeatOptions) =>
               }),
             );
 
+      const initialUrl = config.apiBaseUrlRef.url;
       const heartbeatBody = updates.report().pipe(
         Effect.timeoutOption(REPORT_TIMEOUT),
-        Effect.map((report) => ({
-          scuttleVersion: config.version,
-          localServer: "up" as const,
-          ...(Option.isSome(report) ? { updates: report.value } : {}),
-        })),
+        Effect.map((report) => {
+          const local = config.apiBaseUrlRef.url;
+          const bound = config.port === 0 && local === initialUrl ? "" : local;
+          const direct = reachability(bound, options.reachabilityUrl);
+          return {
+            ...(direct ? { reachability: direct } : {}),
+            scuttleVersion: config.version,
+            localServer: "up" as const,
+            ...(Option.isSome(report) ? { updates: report.value } : {}),
+          };
+        }),
       );
 
       const beat = (creds: MachineCreds, baseUrl: string) =>
