@@ -31,6 +31,7 @@ import {
   type PendingContextEffects,
 } from "./agent/turnContextEffects.ts";
 import type { LiveTracker } from "./live/liveTracker.ts";
+import { LiveActivityBuffer } from "./liveActivityBuffer.ts";
 import { LiveTurnBuffer } from "./liveTurnBuffer.ts";
 import { logRuntimeEvent } from "./runtimeLog.ts";
 import { capturePostTurnCheckpoint, capturePreTurnSnapshot } from "./threadCheckpointStore.ts";
@@ -94,6 +95,7 @@ export interface TurnRunnerDeps {
   readonly activeRuns: Map<string, ActiveRun>;
   readonly pendingApprovals: Map<string, PendingApprovalResolver>;
   readonly liveTurnBuffer?: LiveTurnBuffer;
+  readonly liveActivityBuffer?: LiveActivityBuffer;
   readonly recordLiveOutput?: LiveTracker["recordOutput"];
   readonly checkpointService?: CheckpointService.CheckpointService["Service"];
   readonly ingestImages?: IngestAssistantImages;
@@ -139,6 +141,7 @@ export const launchTurnExecution = (
   } = deps;
   const isClosed = () => isDisposed?.() === true;
   const liveTurnBuffer = deps.liveTurnBuffer ?? new LiveTurnBuffer(db);
+  const liveActivityBuffer = deps.liveActivityBuffer ?? new LiveActivityBuffer(db);
   const turnEpoch = turn.sessionEpoch ?? thread.sessionEpoch ?? 0;
   const controller = new AbortController();
   const done = Promise.withResolvers<void>();
@@ -158,6 +161,7 @@ export const launchTurnExecution = (
     db,
     eventBus,
     liveTurnBuffer,
+    liveActivityBuffer,
     recordLiveOutput: deps.recordLiveOutput,
     pendingApprovals,
     updateThreadStatus,
@@ -425,6 +429,11 @@ export const launchTurnExecution = (
     .finally(() => {
       releaseRun();
       liveTurnBuffer.delete(turn.id);
+      try {
+        liveActivityBuffer.flushTurn(turn.id);
+      } catch {
+        // Settlement already persisted every activity; a closed database needs no further writes.
+      }
       done.resolve();
     });
 };

@@ -13,17 +13,13 @@ import { paragraphSeparator } from "../providers/assistantTextJoin.ts";
 import type { HarnessEvent } from "../providers/types.ts";
 import type * as EventBus from "./EventBus.ts";
 import { type PreTurnBudget, withContextBreakdown } from "./contextBudgetTelemetry.ts";
+import type { LiveActivityBuffer } from "./liveActivityBuffer.ts";
 import type { LiveTracker } from "./live/liveTracker.ts";
 import type { LiveTurnBuffer } from "./liveTurnBuffer.ts";
 import { readThreadById, readTurnById } from "./threadStore.ts";
 import { carryContextWindow, recordTurnTotals } from "./turnCost.ts";
 import type { ActiveRun, PendingApprovalResolver } from "./turnRunner.ts";
-import {
-  finishActivityRow,
-  insertActivityRow,
-  insertApprovalRow,
-  updateActivityRow,
-} from "./turnRunnerHelpers.ts";
+import { insertApprovalRow } from "./turnRunnerHelpers.ts";
 
 type HarnessEventOf<K extends HarnessEvent["kind"]> = Extract<HarnessEvent, { readonly kind: K }>;
 
@@ -35,6 +31,7 @@ export const makeTurnRecorder = (input: {
   readonly db: Database;
   readonly eventBus: EventBus.EventBus["Service"];
   readonly liveTurnBuffer: LiveTurnBuffer;
+  readonly liveActivityBuffer: LiveActivityBuffer;
   readonly recordLiveOutput?: LiveTracker["recordOutput"] | undefined;
   readonly pendingApprovals: Map<string, PendingApprovalResolver>;
   readonly updateThreadStatus: (threadId: ThreadId, status: ThreadStatus) => Thread | null;
@@ -49,6 +46,7 @@ export const makeTurnRecorder = (input: {
     db,
     eventBus,
     liveTurnBuffer,
+    liveActivityBuffer,
     recordLiveOutput,
     pendingApprovals,
     updateThreadStatus,
@@ -89,7 +87,7 @@ export const makeTurnRecorder = (input: {
       durationMs: Math.max(0, Date.parse(now) - Date.parse(item.startedAt)),
     };
     activitiesByKey.set(item.id, updated);
-    finishActivityRow(db, updated);
+    liveActivityBuffer.update(updated);
     eventBus.publishSync({ kind: "turn.activity", activity: updated });
   };
 
@@ -109,7 +107,7 @@ export const makeTurnRecorder = (input: {
     };
     thinkingActivityKey = id;
     activitiesByKey.set(id, item);
-    insertActivityRow(db, activitySeq, item);
+    liveActivityBuffer.insert(activitySeq, item);
     eventBus.publishSync({ kind: "turn.activity", activity: item });
   };
 
@@ -141,6 +139,7 @@ export const makeTurnRecorder = (input: {
     usageBroadcastAt = Date.now();
     saveUsage();
     liveTurnBuffer.flush(turn.id);
+    liveActivityBuffer.flushTurn(turn.id);
     const refreshed = readThreadById(db, thread.id);
     if (!refreshed) return;
     eventBus.publishSync({ kind: "thread.upserted", thread: refreshed });
@@ -213,6 +212,7 @@ export const makeTurnRecorder = (input: {
     assistantText = event.text;
     liveTurnBuffer.update(turn.id, assistantText, thinkingText);
     liveTurnBuffer.flush(turn.id);
+    liveActivityBuffer.flushTurn(turn.id);
 
     const refreshed = readThreadById(db, thread.id);
     if (refreshed) publishCurrentTurn(refreshed.modelSelection);
@@ -246,7 +246,7 @@ export const makeTurnRecorder = (input: {
       startedAt: new Date().toISOString(),
     };
     activitiesByKey.set(event.key, item);
-    insertActivityRow(db, activitySeq, item);
+    liveActivityBuffer.insert(activitySeq, item);
     eventBus.publishSync({ kind: "turn.activity", activity: item });
   };
 
@@ -269,7 +269,7 @@ export const makeTurnRecorder = (input: {
       ...omitUndefined({ durationMs }),
     };
     activitiesByKey.set(event.key, updated);
-    updateActivityRow(db, updated);
+    liveActivityBuffer.update(updated);
     eventBus.publishSync({ kind: "turn.activity", activity: updated });
   };
 
@@ -296,6 +296,7 @@ export const makeTurnRecorder = (input: {
       status: "pending",
       createdAt: new Date().toISOString(),
     };
+    liveActivityBuffer.flushTurn(turn.id);
     insertApprovalRow(db, approval);
     pendingApprovals.set(approvalId, {
       threadId: thread.id,
@@ -361,9 +362,10 @@ export const makeTurnRecorder = (input: {
         durationMs: Math.max(0, Date.parse(completedAt) - Date.parse(item.startedAt)),
       };
       activitiesByKey.set(key, doneItem);
-      finishActivityRow(db, doneItem);
+      liveActivityBuffer.update(doneItem);
       eventBus.publishSync({ kind: "turn.activity", activity: doneItem });
     }
+    liveActivityBuffer.flushTurn(turn.id);
   };
 
   return {

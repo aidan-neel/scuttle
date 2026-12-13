@@ -1,0 +1,251 @@
+import { Database } from "bun:sqlite";
+import { describe, expect, it } from "bun:test";
+import type {
+  ActivityItem,
+  ModelSelection,
+  ServerPushEvent,
+  Thread,
+  ThreadStatus,
+  ThreadTurn,
+} from "@scuttle/contracts";
+import { ProjectId, ProviderId, ThreadId, TurnId } from "@scuttle/shared/ids";
+import * as Effect from "effect/Effect";
+import { applyScuttleMigrations } from "../../src/persistence/migrations.ts";
+import type * as EventBus from "../../src/services/EventBus.ts";
+import { LiveActivityBuffer } from "../../src/services/liveActivityBuffer.ts";
+import { LiveTurnBuffer } from "../../src/services/liveTurnBuffer.ts";
+import { insertTurnRow } from "../../src/services/threadStore.ts";
+import { readTurnChildren } from "../../src/services/turnQueries.ts";
+import { makeTurnRecorder } from "../../src/services/turnRecorder.ts";
+import type { ActiveRun } from "../../src/services/turnRunner.ts";
+
+const NOW = "2026-12-13T00:00:00.000Z";
+const THREAD_ID = ThreadId.make("thread-1");
+const TURN_ID = TurnId.make("turn-1");
+const MODEL_SELECTION: ModelSelection = {
+  providerId: ProviderId.make("claude"),
+  providerKind: "claude",
+  model: "sonnet",
+};
+
+const seedDb = (): Database => {
+  const db = new Database(":memory:");
+  db.run("PRAGMA foreign_keys = ON;");
+  applyScuttleMigrations(db);
+  db.query(
+    "INSERT INTO projects (id, name, path, created_at, updated_at) VALUES (?, ?, ?, ?, ?)",
+  ).run("project-1", "Scuttle", "/tmp/scuttle", NOW, NOW);
+  db.query(
+    `INSERT INTO threads
+       (id, project_id, project_name, title, runtime, branch, cwd, provider_id, provider_kind, model, status_json, created_at, updated_at)
+     VALUES (?, 'project-1', 'Scuttle', 'Thread 1', 'local', 'main', '/tmp/scuttle', 'claude', 'claude', 'sonnet', ?, ?, ?)`,
+  ).run(
+    THREAD_ID,
+    JSON.stringify({ kind: "running", startedAt: NOW, phase: "thinking" }),
+    NOW,
+    NOW,
+  );
+  return db;
+};
+
+const threadFixture = (): Thread => ({
+  id: THREAD_ID,
+  projectId: ProjectId.make("project-1"),
+  projectName: "Scuttle",
+  title: "Thread 1",
+  runtime: "local",
+  branch: "main",
+  cwd: "/tmp/scuttle",
+  modelSelection: MODEL_SELECTION,
+  runtimeMode: "auto",
+  interactionMode: "default",
+  status: { kind: "running", startedAt: NOW, phase: "thinking" },
+  createdAt: NOW,
+  updatedAt: NOW,
+});
+
+const turnFixture = (): ThreadTurn => ({
+  id: TURN_ID,
+  threadId: THREAD_ID,
+  userMessage: "Fix the tests",
+  assistantMessage: "",
+  thinkingText: "",
+  status: "running",
+  startedAt: NOW,
+  modelSelection: MODEL_SELECTION,
+  activities: [],
+  approvals: [],
+});
+
+const makeBus = () => {
+  const published: ServerPushEvent[] = [];
+  const service = {
+    publish: () => Effect.void,
+    publishSync: (event: ServerPushEvent) => published.push(event),
+    subscribe: () => () => {},
+  } satisfies EventBus.EventBus["Service"];
+  return { published, service };
+};
+
+const setup = () => {
+  const db = seedDb();
+  const turn = turnFixture();
+  insertTurnRow(db, 1, turn);
+  const bus = makeBus();
+  const statuses: ThreadStatus[] = [];
+  const buffer = new LiveActivityBuffer(db, 60_000);
+  const textBuffer = new LiveTurnBuffer(db, 60_000);
+  const run: ActiveRun = {
+    turnId: turn.id,
+    origin: "user",
+    controller: new AbortController(),
+    donePromise: Promise.resolve(),
+  };
+  const recorder = makeTurnRecorder({
+    db,
+    eventBus: bus.service,
+    liveTurnBuffer: textBuffer,
+    liveActivityBuffer: buffer,
+    pendingApprovals: new Map(),
+    updateThreadStatus: (_threadId, status) => {
+      statuses.push(status);
+      return null;
+    },
+    thread: threadFixture(),
+    turn,
+    turnEpoch: 0,
+    run,
+    isClosed: () => false,
+  });
+  const cleanup = () => {
+    buffer.dispose();
+    textBuffer.dispose();
+    db.close();
+  };
+  return { db, turn, bus, statuses, buffer, recorder, cleanup };
+};
+
+const activityEvents = (published: ReadonlyArray<ServerPushEvent>): ActivityItem[] =>
+  published.flatMap((event) => (event.kind === "turn.activity" ? [event.activity] : []));
+
+describe("turnRecorder activity writes", () => {
+  it("buffers activity writes, publishes every event, and flushes at approvals and settlement", () => {
+    const { db, turn, bus, statuses, recorder, cleanup } = setup();
+    try {
+      recorder.handleEvent({
+        kind: "activity.started",
+        key: "shell-1",
+        activityKind: "command",
+        label: "Ran tests",
+        activeLabel: "Run the unit tests",
+        detail: "bun test",
+      });
+
+      expect(readTurnChildren(db, turn.id).activities).toEqual([]);
+      expect(statuses).toEqual([{ kind: "running", startedAt: NOW, phase: "working" }]);
+
+      const [started] = activityEvents(bus.published);
+      expect(started?.turnId).toBe(TURN_ID);
+      expect(started?.threadId).toBe(THREAD_ID);
+      expect(started?.kind).toBe("command");
+      expect(started?.label).toBe("Ran tests");
+      expect(started?.activeLabel).toBe("Run the unit tests");
+      expect(started?.detail).toBe("bun test");
+      expect(started?.status).toBe("running");
+      expect(started?.startedAt).toBeString();
+
+      recorder.handleEvent({
+        kind: "activity.updated",
+        key: "shell-1",
+        status: "completed",
+        durationMs: 250,
+      });
+
+      expect(readTurnChildren(db, turn.id).activities).toEqual([]);
+      const events = activityEvents(bus.published);
+      expect(events).toHaveLength(2);
+      expect(events[1]?.status).toBe("completed");
+      expect(events[1]?.durationMs).toBe(250);
+      expect(events[1]?.completedAt).toBeString();
+
+      recorder.handleEvent({
+        kind: "approval.requested",
+        requestId: "request-1",
+        approvalKind: "permission",
+        title: "Run the unit tests",
+        command: "bun test",
+        options: [{ id: "allow", label: "Allow" }],
+        resolve: () => {},
+      });
+
+      const flushed = readTurnChildren(db, turn.id);
+      expect(flushed.activities.map((item) => item.status)).toEqual(["completed"]);
+      expect(flushed.activities[0]?.durationMs).toBe(250);
+      expect(readTurnChildren(db, turn.id).approvals.map((item) => item.status)).toEqual([
+        "pending",
+      ]);
+      expect(activityEvents(bus.published)).toHaveLength(2);
+
+      recorder.handleEvent({
+        kind: "activity.started",
+        key: "shell-2",
+        activityKind: "command",
+        label: "Running lint",
+        activeLabel: "Run lint",
+      });
+      expect(readTurnChildren(db, turn.id).activities).toHaveLength(1);
+
+      recorder.closeActivities("2026-12-13T00:01:00.000Z", "failed");
+
+      const settled = readTurnChildren(db, turn.id).activities;
+      expect(settled).toHaveLength(2);
+      expect(settled.map((item) => item.status)).toEqual(["completed", "failed"]);
+      const published = activityEvents(bus.published);
+      expect(published).toHaveLength(4);
+
+      const byId = new Map(settled.map((item) => [item.id, item]));
+      const latestById = new Map<ActivityItem["id"], ActivityItem>();
+      for (const event of published) latestById.set(event.id, event);
+      expect(latestById.size).toBe(2);
+      for (const [id, event] of latestById) {
+        const persisted = byId.get(id);
+        expect(persisted?.status).toBe(event.status);
+        expect(persisted?.label).toBe(event.label);
+        expect(persisted?.activeLabel).toBe(event.activeLabel);
+        expect(persisted?.completedAt).toBe(event.completedAt);
+        expect(persisted?.durationMs).toBe(event.durationMs);
+      }
+    } finally {
+      cleanup();
+    }
+  });
+
+  it("flushes buffered activities before the usage broadcast reads the turn", () => {
+    const { db, turn, bus, recorder, cleanup } = setup();
+    try {
+      recorder.handleEvent({
+        kind: "activity.started",
+        key: "shell-1",
+        activityKind: "command",
+        label: "Ran tests",
+        activeLabel: "Run the unit tests",
+      });
+      expect(readTurnChildren(db, turn.id).activities).toEqual([]);
+
+      recorder.handleEvent({
+        kind: "usage",
+        usage: { inputTokens: 10, outputTokens: 5 },
+      });
+
+      const broadcasts = bus.published.filter(
+        (event) => event.kind === "turn.upserted" && event.turn.id === turn.id,
+      );
+      expect(broadcasts).toHaveLength(1);
+      const broadcast = broadcasts[0];
+      expect(broadcast?.kind === "turn.upserted" ? broadcast.turn.activities : []).toHaveLength(1);
+      expect(readTurnChildren(db, turn.id).activities).toHaveLength(1);
+    } finally {
+      cleanup();
+    }
+  });
+});

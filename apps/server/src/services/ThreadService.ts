@@ -26,6 +26,7 @@ import { makeEnvironmentMover } from "./environment/threadEnvironmentMove.ts";
 import * as EventBus from "./EventBus.ts";
 import * as GitService from "./GitService.ts";
 import { makeLiveTracker } from "./live/liveTracker.ts";
+import { LiveActivityBuffer } from "./liveActivityBuffer.ts";
 import { LiveTurnBuffer } from "./liveTurnBuffer.ts";
 import * as ProjectService from "./ProjectService.ts";
 import * as ProviderService from "./ProviderService.ts";
@@ -105,6 +106,7 @@ const make = Effect.gen(function* () {
   const pendingApprovals = new Map<string, PendingApprovalResolver>();
   const deletingThreads = new Set<string>();
   const liveTurnBuffer = new LiveTurnBuffer(db);
+  const liveActivityBuffer = new LiveActivityBuffer(db);
   const liveTracker = makeLiveTracker({ eventBus });
   let disposed = false;
 
@@ -116,6 +118,7 @@ const make = Effect.gen(function* () {
       pendingApprovals.clear();
       deletingThreads.clear();
       liveTurnBuffer.dispose();
+      liveActivityBuffer.dispose();
       liveTracker.dispose();
     }),
   );
@@ -155,6 +158,7 @@ const make = Effect.gen(function* () {
     activeRuns,
     pendingApprovals,
     liveTurnBuffer,
+    liveActivityBuffer,
     recordLiveOutput: liveTracker.recordOutput,
     checkpointService,
     attachments,
@@ -216,6 +220,7 @@ const make = Effect.gen(function* () {
 
   const getDetail = Effect.fn("ThreadService.getDetail")(function* (threadId: ThreadId) {
     const thread = yield* requireThread(threadId);
+    liveActivityBuffer.flushThread(threadId);
     return {
       thread,
       turns: readTurnsForThread(db, thread).map((t) => liveTurnBuffer.overlayTurn(t)),

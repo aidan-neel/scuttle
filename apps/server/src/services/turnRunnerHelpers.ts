@@ -29,8 +29,8 @@ import type { TurnRunnerDeps } from "./turnRunner.ts";
 
 export const insertActivityRow = (db: Database, seq: number, item: ActivityItem): void => {
   db.query(
-    `INSERT INTO activities (id, turn_id, thread_id, seq, kind, label, active_label, detail, status, started_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO activities (id, turn_id, thread_id, seq, kind, label, active_label, detail, status, started_at, completed_at, duration_ms)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   ).run(
     item.id,
     item.turnId,
@@ -42,6 +42,8 @@ export const insertActivityRow = (db: Database, seq: number, item: ActivityItem)
     item.detail ?? null,
     item.status,
     item.startedAt,
+    item.completedAt ?? null,
+    item.durationMs ?? null,
   );
 };
 
@@ -55,15 +57,6 @@ export const updateActivityRow = (db: Database, item: ActivityItem): void => {
     item.detail ?? null,
     item.completedAt ?? null,
     item.durationMs ?? null,
-    item.id,
-  );
-};
-
-export const finishActivityRow = (db: Database, item: ActivityItem): void => {
-  db.query("UPDATE activities SET status = ?, completed_at = ?, duration_ms = ? WHERE id = ?").run(
-    item.status,
-    item.completedAt ?? null,
-    item.durationMs ?? 0,
     item.id,
   );
 };

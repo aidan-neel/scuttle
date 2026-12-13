@@ -41,15 +41,29 @@ const parseSsePayloads = (text: string): ReadonlyArray<unknown> => {
   return payloads;
 };
 
-const readResponsePayloads = async (response: Response): Promise<ReadonlyArray<unknown>> => {
-  if (response.status === 202 || response.status === 204) return [];
-  const text = await response.text();
-  if (text.trim().length === 0) return [];
-  const contentType = (response.headers.get("content-type") ?? "").toLowerCase();
-  if (contentType.includes("text/event-stream")) return parseSsePayloads(text);
+const parseJsonPayloads = (text: string): ReadonlyArray<unknown> => {
   const parsed: unknown = JSON.parse(text);
   return Array.isArray(parsed) ? parsed : [parsed];
 };
+
+interface ResponseBody {
+  readonly text: string;
+  readonly contentType: string;
+}
+
+const readResponseBody = async (response: Response): Promise<ResponseBody | null> => {
+  if (response.status === 202 || response.status === 204) return null;
+  const text = (await response.text()).trim();
+  if (text.length === 0) return null;
+  return { text, contentType: (response.headers.get("content-type") ?? "").toLowerCase() };
+};
+
+const isSingleLineJsonObject = (body: ResponseBody): boolean =>
+  !body.contentType.includes("text/event-stream") &&
+  body.text.startsWith("{") &&
+  body.text.endsWith("}") &&
+  !body.text.includes("\n") &&
+  !body.text.includes("\r");
 
 export const runStdioBridge = async (options: StdioBridgeOptions): Promise<void> => {
   const fetchImpl = options.fetchImpl ?? fetch;
@@ -94,7 +108,16 @@ export const runStdioBridge = async (options: StdioBridgeOptions): Promise<void>
         }
         return;
       }
-      for (const entry of await readResponsePayloads(response)) {
+      const body = await readResponseBody(response);
+      if (body === null) return;
+      if (protocolVersion !== null && isSingleLineJsonObject(body)) {
+        options.output.write(`${body.text}\n`);
+        return;
+      }
+      const payloads = body.contentType.includes("text/event-stream")
+        ? parseSsePayloads(body.text)
+        : parseJsonPayloads(body.text);
+      for (const entry of payloads) {
         const version = getProp(getProp(entry, "result"), "protocolVersion");
         if (typeof version === "string" && version.length > 0) protocolVersion = version;
         writeMessage(entry);

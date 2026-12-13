@@ -2,7 +2,7 @@ import * as Crypto from "node:crypto";
 import { omitUndefined } from "@scuttle/shared/object";
 import * as Schema from "effect/Schema";
 import { errorMessage, isObject } from "../providers/guards.ts";
-import { ToolCallArgs } from "./sessionTools.ts";
+import { decodeToolCallArgs, type ToolCall } from "./sessionTools.ts";
 
 type RequestId = string | number | null;
 
@@ -12,6 +12,8 @@ const JsonRpcRequestSchema = Schema.Struct({
   method: Schema.String.check(Schema.isMinLength(1)),
   params: Schema.optionalKey(Schema.Unknown),
 });
+
+const decodeJsonRpcRequest = Schema.decodeUnknownSync(JsonRpcRequestSchema);
 
 export class UnknownToolError extends Error {
   constructor(toolName: string, hint = "") {
@@ -96,9 +98,9 @@ const callTool = async <Ctx>(
   ctx: Ctx,
   headers: Record<string, string>,
 ): Promise<Response> => {
-  let call: typeof ToolCallArgs.Type;
+  let call: ToolCall;
   try {
-    call = Schema.decodeUnknownSync(ToolCallArgs)(params ?? {});
+    call = decodeToolCallArgs(params ?? {});
   } catch (error) {
     const message = `Invalid tools/call params: ${errorMessage(error)}`;
     return jsonRpcError(requestId, -32602, message, 200, headers);
@@ -143,7 +145,7 @@ export const createMcpHttpHandler =
 
     let rpcRequest: typeof JsonRpcRequestSchema.Type;
     try {
-      rpcRequest = Schema.decodeUnknownSync(JsonRpcRequestSchema)(rawBody);
+      rpcRequest = decodeJsonRpcRequest(rawBody);
     } catch (error) {
       const message = `Invalid Request: ${errorMessage(error)}`;
       return jsonRpcError(rawRequestId(rawBody), -32600, message, 400, responseHeaders);

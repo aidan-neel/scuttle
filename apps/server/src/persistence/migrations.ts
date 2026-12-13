@@ -350,6 +350,11 @@ const ensureAgentPrimaryThreadUnique = (db: Database): void => {
   );
 };
 
+// Keeps thread cost aggregation an index-only scan on databases created before the index existed.
+const ensureTurnCostIndex = (db: Database): void => {
+  db.run("CREATE INDEX IF NOT EXISTS idx_turns_thread_cost ON turns(thread_id, cost_usd);");
+};
+
 const ensureV3Columns = (db: Database): void => {
   ensureColumn(db, "agent_delegations", "key", "TEXT");
   ensureColumn(db, "threads", "active_runtime", "TEXT");
@@ -363,6 +368,7 @@ export const applyScuttleMigrations = (db: Database): void => {
     ensurePlatformSchemas(db);
     ensureDelegationColumns(db);
     ensureThreadTriageSchemas(db);
+    ensureTurnCostIndex(db);
     scopeProjectPathsByEnvironment(db);
     return;
   }
@@ -382,6 +388,7 @@ export const applyScuttleMigrations = (db: Database): void => {
       if (version < 5) repairCostSessionBaselines(db);
       if (version < 6) ensureAgentPrimaryThreadUnique(db);
       if (version < 7) ensureThreadFeatureSchemas(db);
+      ensureTurnCostIndex(db);
       db.run(`PRAGMA user_version = ${CURRENT_SCHEMA_VERSION};`);
     })();
     scopeProjectPathsByEnvironment(db);
@@ -418,6 +425,7 @@ export const applyScuttleMigrations = (db: Database): void => {
       ensureThreadTriageSchemas(db);
       db.run(SCHEMA_INDEXES_SQL);
       ensureAgentPrimaryThreadUnique(db);
+      ensureTurnCostIndex(db);
       db.run(`PRAGMA user_version = ${CURRENT_SCHEMA_VERSION};`);
     })();
   } finally {

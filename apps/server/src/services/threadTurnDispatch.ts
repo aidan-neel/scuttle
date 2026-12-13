@@ -25,6 +25,7 @@ import { remoteTurnBlockReason } from "./environment/remoteTurnGuard.ts";
 import type * as EventBus from "./EventBus.ts";
 import type * as GitService from "./GitService.ts";
 import type { LiveTracker } from "./live/liveTracker.ts";
+import type { LiveActivityBuffer } from "./liveActivityBuffer.ts";
 import type { LiveTurnBuffer } from "./liveTurnBuffer.ts";
 import type * as ProjectService from "./ProjectService.ts";
 import type * as ProviderService from "./ProviderService.ts";
@@ -230,6 +231,7 @@ export const startPreparedTurn = (input: {
   const supersededTurnId = input.runnerDeps.activeRuns.get(existing.id)?.turnId;
   if (selectionChanged && supersededTurnId !== undefined) {
     input.runnerDeps.liveTurnBuffer?.flush(supersededTurnId);
+    input.runnerDeps.liveActivityBuffer?.flushTurn(supersededTurnId);
   }
 
   const startedAt = new Date().toISOString();
@@ -289,6 +291,7 @@ export const buildTurnRunnerDeps = (deps: {
   readonly activeRuns: Map<string, ActiveRun>;
   readonly pendingApprovals: Map<string, PendingApprovalResolver>;
   readonly liveTurnBuffer: LiveTurnBuffer;
+  readonly liveActivityBuffer: LiveActivityBuffer;
   readonly recordLiveOutput: LiveTracker["recordOutput"];
   readonly checkpointService: CheckpointService.CheckpointService["Service"];
   readonly attachments: AttachmentService["Service"];
@@ -371,6 +374,7 @@ export const buildTurnRunnerDeps = (deps: {
     activeRuns: deps.activeRuns,
     pendingApprovals: deps.pendingApprovals,
     liveTurnBuffer: deps.liveTurnBuffer,
+    liveActivityBuffer: deps.liveActivityBuffer,
     recordLiveOutput: deps.recordLiveOutput,
     checkpointService: deps.checkpointService,
     ingestImages: (input) =>

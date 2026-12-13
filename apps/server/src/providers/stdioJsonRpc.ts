@@ -56,13 +56,15 @@ export const readLines = async (
     if (done) return buffer.trim();
 
     buffer += decoder.decode(value, { stream: true });
+    let start = 0;
     let newlineIdx = buffer.indexOf("\n");
     while (newlineIdx !== -1) {
-      const line = buffer.slice(0, newlineIdx).replace(/\r$/, "").trim();
-      buffer = buffer.slice(newlineIdx + 1);
+      const line = buffer.slice(start, newlineIdx).replace(/\r$/, "").trim();
+      start = newlineIdx + 1;
       if (line.length > 0) onLine(line);
-      newlineIdx = buffer.indexOf("\n");
+      newlineIdx = buffer.indexOf("\n", start);
     }
+    buffer = buffer.slice(start);
   }
 };
 

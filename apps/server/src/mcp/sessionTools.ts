@@ -66,12 +66,21 @@ const WORKER_TOOL_NAMES: ReadonlySet<string> = new Set([
   "scuttle_task_status",
 ]);
 
+type SessionKind = "plain" | "lead" | "worker";
+
+const sessionKind = (session: Pick<McpSessionContext, "agentId" | "delegationId">): SessionKind => {
+  if (session.delegationId !== undefined) return "worker";
+  return session.agentId !== undefined ? "lead" : "plain";
+};
+
+const toolNamesFor = (kind: SessionKind): ReadonlySet<string> => {
+  if (kind === "worker") return WORKER_TOOL_NAMES;
+  return kind === "lead" ? LEAD_TOOL_NAMES : PLAIN_TOOL_NAMES;
+};
+
 export const sessionToolNames = (
   session: Pick<McpSessionContext, "agentId" | "delegationId">,
-): ReadonlySet<string> => {
-  if (session.delegationId !== undefined) return WORKER_TOOL_NAMES;
-  return session.agentId !== undefined ? LEAD_TOOL_NAMES : PLAIN_TOOL_NAMES;
-};
+): ReadonlySet<string> => toolNamesFor(sessionKind(session));
 
 export const listsQuestionTool = (
   session: Pick<McpSessionContext, "agentId" | "delegationId">,
@@ -83,16 +92,34 @@ export const listsQuestionTool = (
  * Claude Code defers listed MCP tools unless `anthropic/alwaysLoad` opts them out.
  * Sorted by name so the list, and the provider's cached prompt prefix, is the same on every turn.
  */
+export interface ListedMcpTool extends McpToolDefinition {
+  readonly _meta: { readonly "anthropic/alwaysLoad": true };
+}
+
+const listedToolCache = new WeakMap<
+  ReadonlyArray<McpToolDefinition>,
+  Map<SessionKind, ReadonlyArray<ListedMcpTool>>
+>();
+
 export const listSessionTools = (
   catalog: ReadonlyArray<McpToolDefinition>,
   session: Pick<McpSessionContext, "agentId" | "delegationId">,
-) => {
-  const names = sessionToolNames(session);
-  const listed = [...catalog.filter((tool) => names.has(tool.name)), ...DISCOVERY_TOOLS];
+): ReadonlyArray<ListedMcpTool> => {
+  const kind = sessionKind(session);
+  let byKind = listedToolCache.get(catalog);
+  if (byKind === undefined) {
+    byKind = new Map();
+    listedToolCache.set(catalog, byKind);
+  }
+  const cached = byKind.get(kind);
+  if (cached !== undefined) return cached;
 
-  return listed
+  const names = toolNamesFor(kind);
+  const listed = [...catalog.filter((tool) => names.has(tool.name)), ...DISCOVERY_TOOLS]
     .toSorted((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
-    .map((tool) => ({ ...tool, _meta: { "anthropic/alwaysLoad": true } }));
+    .map((tool): ListedMcpTool => ({ ...tool, _meta: { "anthropic/alwaysLoad": true } }));
+  byKind.set(kind, listed);
+  return listed;
 };
 
 const ToolSearchArgs = Schema.Struct({
@@ -110,6 +137,12 @@ export const ToolCallArgs = Schema.Struct({
   name: Schema.String.check(Schema.isMinLength(1)),
   arguments: Schema.optionalKey(Schema.Record(Schema.String, Schema.Unknown)),
 });
+
+export const decodeToolCallArgs = Schema.decodeUnknownSync(ToolCallArgs);
+
+export type ToolCall = typeof ToolCallArgs.Type;
+
+const decodeToolSearchArgs = Schema.decodeUnknownSync(ToolSearchArgs);
 
 const SELECT_PREFIX = "select:";
 
@@ -130,7 +163,7 @@ const scoreTool = (tool: McpToolDefinition, terms: ReadonlyArray<string>): numbe
 
 /** Catalog tools matching a keyword query or a `select:` list, best match first. */
 export const searchTools = (catalog: ReadonlyArray<McpToolDefinition>, rawArgs: unknown) => {
-  const args = Schema.decodeUnknownSync(ToolSearchArgs)(rawArgs);
+  const args = decodeToolSearchArgs(rawArgs);
   const query = args.query.trim();
   const limit = args.limit ?? DEFAULT_SEARCH_LIMIT;
 
