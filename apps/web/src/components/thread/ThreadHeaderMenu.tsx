@@ -35,7 +35,7 @@ export function ThreadHeaderMenu({ thread }: { readonly thread: Thread }) {
     <>
       <EnvironmentBadge environment={thread.environment} />
       <DevServersPopover projectId={thread.projectId} threadId={thread.id} cwd={thread.cwd} />
-      <Menu.Root>
+      <Menu.Root modal={false}>
         <Tooltip content="Thread options">
           <Menu.Trigger
             aria-label="Thread options"

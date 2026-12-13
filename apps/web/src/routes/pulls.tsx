@@ -149,7 +149,7 @@ function PullRequestsPage() {
                 }}
               />
               <div className="flex-1" />
-              <Menu.Root>
+              <Menu.Root modal={false}>
                 <Menu.Trigger className="inline-flex h-7 max-w-48 cursor-pointer items-center gap-1.5 rounded-control border border-edge bg-panel px-2.5 text-label text-fg-secondary outline-none hover:border-edge-strong hover:text-fg focus-visible:shadow-focus">
                   <span className="truncate">
                     {projects.find((project) => project.id === projectFilter)?.name ??

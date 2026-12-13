@@ -61,7 +61,7 @@ export function WorkspaceTabOverflow({
   const resolvedItems = open ? (typeof items === "function" ? items() : items) : [];
 
   return (
-    <Menu.Root open={open} onOpenChange={setOpen}>
+    <Menu.Root modal={false} open={open} onOpenChange={setOpen}>
       <Menu.Trigger
         aria-label="Show all open tabs"
         className={buttonClass(

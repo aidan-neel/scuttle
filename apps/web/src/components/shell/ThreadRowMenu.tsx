@@ -273,8 +273,8 @@ export function ThreadContextMenuContent({
 }
 
 // An item that removes the row runs once the menu has closed, with focus back on its trigger, so the
-// row's own focus handoff applies. Run while open, the modal menu pulls focus back into itself and
-// then unmounts with the row, dropping focus to <body>.
+// row's own focus handoff applies. Run while the menu is open, it unmounts with the row and drops
+// focus to <body>.
 export function ThreadRowMenu({ thread, actions, workerCount, promotable }: ThreadMenuProps) {
   const triggerRef = useRef<HTMLButtonElement | null>(null);
   const popupRef = useRef<HTMLDivElement | null>(null);
@@ -291,7 +291,7 @@ export function ThreadRowMenu({ thread, actions, workerCount, promotable }: Thre
   };
 
   return (
-    <Menu.Root onOpenChangeComplete={runAfterClose}>
+    <Menu.Root modal={false} onOpenChangeComplete={runAfterClose}>
       <Tooltip content="Thread options">
         <Menu.Trigger
           ref={triggerRef}

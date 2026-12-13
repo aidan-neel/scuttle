@@ -125,7 +125,7 @@ export function Picker<Value extends string>({
   const finalFocus = useComposerReturnFocus(popupRef);
 
   return (
-    <Menu.Root>
+    <Menu.Root modal={false}>
       <Menu.Trigger
         disabled={disabled}
         aria-label={`${label}: ${current?.label ?? ""}`}

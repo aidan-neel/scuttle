@@ -54,7 +54,7 @@ export function ComposerPlusMenu({
   };
 
   return (
-    <Menu.Root>
+    <Menu.Root modal={false}>
       <Tooltip content="Add context">
         <Menu.Trigger
           aria-label="Add context"
