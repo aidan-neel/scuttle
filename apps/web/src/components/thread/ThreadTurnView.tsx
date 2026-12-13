@@ -21,7 +21,6 @@ import { memo, type ReactNode, type RefObject, use, useEffect, useRef, useState 
 import { LeadIdentityContext } from "@/components/agents/leadIdentity.ts";
 import { BotIdenticon } from "@/components/ui/BotIdenticon.tsx";
 import { Button } from "@/components/ui/Button.tsx";
-import { HeightReveal } from "@/components/ui/HeightReveal.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { formatClockTime } from "@/lib/format.ts";
 import { spring } from "@/lib/motion.ts";
@@ -164,21 +163,6 @@ function TypingBubble({ following }: { readonly following: boolean }) {
   );
 }
 
-/** Spacing lives inside the box, so a live insertion grows from zero instead of adding a gap at once. */
-function LiveReveal({
-  shown,
-  children,
-}: {
-  readonly shown: boolean;
-  readonly children: ReactNode;
-}) {
-  return (
-    <AnimatePresence initial={false}>
-      {shown && <HeightReveal>{children}</HeightReveal>}
-    </AnimatePresence>
-  );
-}
-
 interface TurnFrameProps {
   readonly turnId: string;
   readonly live: boolean;
@@ -292,7 +276,6 @@ export const ThreadTurnView = memo(function ThreadTurnView({
   // Almost every turn never asks for permission, so only one that did mounts the exit animation.
   const [hadPermission, setHadPermission] = useState(permissions.length > 0);
   if (permissions.length > 0 && !hadPermission) setHadPermission(true);
-  const failed = turn.status === "failed" && (turn.error?.length ?? 0) > 0;
 
   const messages = (
     <>
@@ -419,15 +402,6 @@ export const ThreadTurnView = memo(function ThreadTurnView({
       )}
       {(permissions.length > 0 || hadPermission) && (
         <AnimatePresence initial={false}>{permissions.map(renderApproval)}</AnimatePresence>
-      )}
-      {(streaming || failed) && (
-        <LiveReveal shown={failed}>
-          <div className="pt-4">
-            <div className="rounded-card border border-danger/25 bg-danger/10 px-3.5 py-2.5 text-label text-danger">
-              {turn.error}
-            </div>
-          </div>
-        </LiveReveal>
       )}
     </TurnFrame>
   );
