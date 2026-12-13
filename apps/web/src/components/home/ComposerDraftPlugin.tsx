@@ -125,11 +125,13 @@ export function ComposerDraftPlugin({
   const applyDraft = (key: string): SavedDraft => {
     const saved =
       adoptDraftKey === undefined ? readComposerDraft(key) : adoptComposerDraft(key, adoptDraftKey);
-    // Always writes, so a switch to a thread with no draft empties the previous thread's text.
-    editor.update(() => $setSavedDraft(saved ?? EMPTY_DRAFT), {
-      tag: [DRAFT_RESTORE_TAG, ...keepFocusTags(editor)],
-    });
-    editor.dispatchCommand(CLEAR_HISTORY_COMMAND, undefined);
+    const hasContent = readEditorContent(editor.getEditorState(), editor).segments.length > 0;
+    if (saved !== null || hasContent) {
+      editor.update(() => $setSavedDraft(saved ?? EMPTY_DRAFT), {
+        tag: [DRAFT_RESTORE_TAG, ...keepFocusTags(editor)],
+      });
+      editor.dispatchCommand(CLEAR_HISTORY_COMMAND, undefined);
+    }
     restoredKey.current = key;
     return saved ?? EMPTY_DRAFT;
   };
