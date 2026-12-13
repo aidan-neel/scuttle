@@ -78,6 +78,7 @@ export function ModelPickerPopup({
   onRuntimeModeChange,
 }: ModelPickerPopupProps) {
   const popupRef = useRef<HTMLDivElement | null>(null);
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
   const finalFocus = useComposerReturnFocus(popupRef);
   const [query, setQuery] = useState("");
   const [toggledGroups, setToggledGroups] = useState<ReadonlySet<string>>(new Set());
@@ -237,9 +238,18 @@ export function ModelPickerPopup({
 
   return (
     <Popover.Portal>
-      <Popover.Positioner side={side} align={align} sideOffset={8} className="z-50 outline-none">
+      <Popover.Positioner
+        side={side}
+        align={align}
+        sideOffset={8}
+        positionMethod="fixed"
+        collisionBoundary={typeof document === "undefined" ? undefined : document.documentElement}
+        disableAnchorTracking
+        className="z-50 outline-none"
+      >
         <Popover.Popup
           ref={popupRef}
+          initialFocus={searchInputRef}
           finalFocus={finalFocus}
           className="pointer-events-none outline-none"
         >
@@ -257,6 +267,7 @@ export function ModelPickerPopup({
               <div className="flex items-center gap-1.5 border-b border-edge px-2.5 py-2">
                 <Icon icon={SearchIcon} className="size-[0.9375rem] shrink-0 text-fg-muted" />
                 <input
+                  ref={searchInputRef}
                   type="text"
                   role="combobox"
                   aria-label="Search models"

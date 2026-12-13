@@ -229,12 +229,14 @@ pub fn setup(app: &mut App) -> Result<(), Box<dyn std::error::Error>> {
     );
 
     let http = reqwest::Client::builder().build()?;
+    // The sidecar is always probed on loopback, so its client never consults an OS proxy or PAC.
+    let loopback_http = reqwest::Client::builder().no_proxy().build()?;
     let grants = Arc::new(IpcGrants::default());
     let backend = if let Some(url) = fixed_url(&handle, &env) {
         grants.allow(&handle, &url)?;
         Backend::Fixed(url)
     } else {
-        let runtime = managed_runtime(&handle, &env, &data_dir, &log, &http, grants);
+        let runtime = managed_runtime(&handle, &env, &data_dir, &log, &loopback_http, grants);
         let starting = Arc::clone(&runtime);
         tauri::async_runtime::spawn(async move { starting.start(false).await });
         Backend::Managed(runtime)

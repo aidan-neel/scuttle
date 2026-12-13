@@ -81,6 +81,10 @@ export interface DelegationRequest {
 
 // Routine work should not pay for an advisor model that costs more than the worker.
 const ROUTINE_ROLES: ReadonlySet<AgentModelRole> = new Set([
+  "exploration",
+  "verification",
+  "worker",
+  "coding",
   "nano",
   "small",
   "medium",

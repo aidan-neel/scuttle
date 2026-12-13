@@ -1,5 +1,5 @@
 import { type RefObject, useEffect } from "react";
-import { isSelectAllChord, selectsOwnText } from "@/lib/globalShortcuts.ts";
+import { isEditableElement, isSelectAllChord, selectsOwnText } from "@/lib/globalShortcuts.ts";
 import { REVEAL_ALL_TURNS_EVENT } from "./turnWindow.ts";
 
 const DRAG_SLOP_PX = 4;
@@ -43,6 +43,18 @@ const turnOf = (node: Node | null): Element | null =>
   (node instanceof Element ? node : (node?.parentElement ?? null))?.closest(TURN) ?? null;
 
 /**
+ * Whether two nodes outside the transcript share an ancestor that leaves the transcript out. A
+ * range between them then cannot reach it, which saves `intersectsNode` from laying anything out.
+ */
+const confinedOutside = (root: Element, from: Node, to: Node): boolean => {
+  for (let node: Node | null = from; node !== null && node !== root; node = node.parentNode) {
+    if (!node.contains(to)) continue;
+    return !node.contains(root);
+  }
+  return false;
+};
+
+/**
  * Whether the selection reaches past one turn. Turns off screen skip their layout and drop out of
  * the selected text, so a selection like this needs every turn laid out in full.
  */
@@ -54,12 +66,27 @@ export const selectionSpansTurns = (
   > | null,
 ): boolean => {
   if (selection === null || selection.isCollapsed || selection.rangeCount === 0) return false;
-  if (!selection.getRangeAt(0).intersectsNode(root)) return false;
-  const { anchorNode, focusNode } = selection;
-  if (!root.contains(anchorNode) || !root.contains(focusNode)) return true;
-  const turn = turnOf(anchorNode);
 
-  return turn === null || turn !== turnOf(focusNode);
+  const { anchorNode, focusNode } = selection;
+  if (anchorNode !== null && focusNode !== null) {
+    const anchorIn = root.contains(anchorNode);
+    if (anchorIn !== root.contains(focusNode)) return true;
+    if (anchorIn) {
+      const turn = turnOf(anchorNode);
+      return turn === null || turn !== turnOf(focusNode);
+    }
+    // A field or dialog outside the transcript holds both ends of the selection.
+    if (confinedOutside(root, anchorNode, focusNode)) return false;
+  }
+
+  return selection.getRangeAt(0).intersectsNode(root);
+};
+
+/** A field or dialog outside the transcript owns the selection, so it cannot span turns. */
+const selectionIsElsewhere = (root: Element): boolean => {
+  const active = document.activeElement;
+  if (active === null || root.contains(active)) return false;
+  return isEditableElement(active) || active.closest("dialog, [role='dialog']") !== null;
 };
 
 /**
@@ -96,8 +123,20 @@ export function useTranscriptSelection(rootRef: RefObject<HTMLElement | null>) {
       event.stopPropagation();
     };
 
+    // Every keystroke in a field and every drag step reports a selection, so the check runs once
+    // per frame, and never while a field or dialog outside the transcript holds focus.
+    let frame: number | null = null;
+    const apply = () => {
+      frame = null;
+      const spans = selectionSpansTurns(root, window.getSelection());
+      if (spans !== root.hasAttribute(SPANS_TURNS)) root.toggleAttribute(SPANS_TURNS, spans);
+    };
     const onSelectionChange = () => {
-      root.toggleAttribute(SPANS_TURNS, selectionSpansTurns(root, window.getSelection()));
+      if (selectionIsElsewhere(root)) {
+        if (root.hasAttribute(SPANS_TURNS)) root.removeAttribute(SPANS_TURNS);
+        return;
+      }
+      frame ??= requestAnimationFrame(apply);
     };
 
     window.addEventListener("keydown", onKeyDown);
@@ -106,6 +145,7 @@ export function useTranscriptSelection(rootRef: RefObject<HTMLElement | null>) {
     root.addEventListener("click", onClick, true);
 
     return () => {
+      if (frame !== null) cancelAnimationFrame(frame);
       window.removeEventListener("keydown", onKeyDown);
       document.removeEventListener("selectionchange", onSelectionChange);
       root.removeAttribute(SPANS_TURNS);

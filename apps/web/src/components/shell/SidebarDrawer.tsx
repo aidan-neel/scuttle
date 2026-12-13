@@ -1,14 +1,13 @@
 import { Drawer } from "@base-ui/react/drawer";
-import { PanelLeftSolid as PanelLeftSolidIcon } from "@mynaui/icons-react";
 import { useRouter } from "@tanstack/react-router";
 import { useReducedMotion } from "motion/react";
 import { type ReactNode, useEffect } from "react";
-import { Button } from "@/components/ui/Button.tsx";
-import { Icon } from "@/components/ui/Icon.tsx";
 import { useEditorReturnFocus } from "@/lib/editorReturnFocus.ts";
 import { isSoftwareRenderer } from "@/lib/renderMode.ts";
 import { SIDEBAR_DRAWER_ATTRIBUTE } from "@/lib/sidebarDrawer.ts";
 import { cn } from "@/lib/utils.ts";
+
+export { NarrowSidebarButton } from "./NarrowSidebarButton.tsx";
 
 interface SidebarDrawerProps {
   readonly open: boolean;
@@ -54,27 +53,5 @@ export function SidebarDrawer({ open, onOpenChange, container, children }: Sideb
         </Drawer.Viewport>
       </Drawer.Portal>
     </Drawer.Root>
-  );
-}
-
-export function NarrowSidebarButton({
-  open,
-  onToggle,
-}: {
-  readonly open: boolean;
-  readonly onToggle: () => void;
-}) {
-  return (
-    <Button
-      variant="ghost"
-      size="icon"
-      aria-label={open ? "Close sidebar" : "Open sidebar"}
-      aria-expanded={open}
-      tooltipSide="bottom"
-      onClick={onToggle}
-      className="desktop-no-drag"
-    >
-      <Icon icon={PanelLeftSolidIcon} />
-    </Button>
   );
 }

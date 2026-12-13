@@ -1,6 +1,38 @@
-import { createCn } from "cn/config";
+import { type CnFunction, createCn } from "cn/config";
 
 // The names of the `--text-*` sizes in index.css. An unlisted one merges as a colour and is dropped.
 export const TEXT_SIZES = ["meta", "label", "button", "body", "prompt", "title"];
 
-export const cn = createCn({ extend: { theme: { text: TEXT_SIZES } } });
+const CACHE_MAX = 1024;
+
+let merge: CnFunction | null = null;
+
+const engine = (): CnFunction => {
+  merge ??= createCn({ extend: { theme: { text: TEXT_SIZES } }, cacheSize: 2048 });
+  return merge;
+};
+
+const results = new Map<string, string>();
+
+const merged = (value: string): string => {
+  const hit = results.get(value);
+  if (hit !== undefined) return hit;
+  const result = engine()(value);
+  if (results.size >= CACHE_MAX) results.clear();
+  results.set(value, result);
+  return result;
+};
+
+/** `cn`, with the common all-string calls answered from a bounded map. */
+export const cn: CnFunction = (...inputs) => {
+  if (inputs.length === 0) return "";
+
+  let joined = "";
+  for (const input of inputs) {
+    if (!input) continue;
+    if (typeof input !== "string") return engine()(...inputs);
+    joined = joined === "" ? input : `${joined} ${input}`;
+  }
+
+  return joined === "" ? "" : merged(joined);
+};

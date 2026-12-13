@@ -57,6 +57,15 @@ function getCachedHaystack<T extends object>(
   return computed;
 }
 
+/** A thread's title already shows in its own row, so it is not repeated as a message row. */
+function messagesOutsideThreadRows(
+  matches: ReadonlyArray<ThreadSearchMatch>,
+  threads: ReadonlyArray<Thread>,
+): ReadonlyArray<ThreadSearchMatch> {
+  const shown = new Set(threads.map((thread) => thread.id));
+  return matches.filter((match) => match.role !== "title" || !shown.has(match.threadId));
+}
+
 interface SearchDialogProps {
   readonly open: boolean;
   readonly onOpenChange: (open: boolean) => void;
@@ -115,6 +124,7 @@ function SearchDialogContent({
 
   useEffect(() => {
     if (trimmed.length < 2) {
+      if (messageResult === null && !searching) return;
       setMessageResult(null);
       setSearching(false);
       return;
@@ -174,19 +184,23 @@ function SearchDialogContent({
       if (matchedThreads.length >= THREAD_LIMIT) break;
     }
   }
-  const matchedThreadIds = new Set(matchedThreads.map((t) => t.id));
   const filteredMessages =
     trimmed.length >= 2 && messageResult?.query === q
-      ? messageResult.matches.filter((m) => m.role !== "title" || !matchedThreadIds.has(m.threadId))
+      ? messagesOutsideThreadRows(messageResult.matches, matchedThreads)
       : [];
-  const matchedProjects =
-    q.length === 0
-      ? projects.slice(0, DEFAULT_PROJECT_LIMIT)
-      : projects.filter((p) =>
-          getCachedHaystack(projectSearchCache, p, (item) => `${item.name}\0${item.path}`).includes(
-            q,
-          ),
-        );
+  const matchedProjects: Project[] = [];
+  if (q.length === 0) {
+    matchedProjects.push(...projects.slice(0, DEFAULT_PROJECT_LIMIT));
+  } else {
+    for (const p of projects) {
+      if (
+        getCachedHaystack(projectSearchCache, p, (item) => `${item.name}\0${item.path}`).includes(q)
+      ) {
+        matchedProjects.push(p);
+        if (matchedProjects.length >= DEFAULT_PROJECT_LIMIT) break;
+      }
+    }
+  }
   const showInitialSkeleton =
     workspaceLoading && agents.length === 0 && threads.length === 0 && projects.length === 0;
   const showMessageSkeleton = trimmed.length >= 2 && searching && filteredMessages.length === 0;

@@ -241,46 +241,60 @@ export function useQueuedTurnsTray({
   readonly onError: (message: string | null) => void;
 }) {
   const { editQueuedTurn, cancelQueuedTurn, promoteQueuedTurn } = useWorkspaceActions();
-  const [editingId, setEditingId] = useState<string | null>(null);
-  const [busyId, setBusyId] = useState<string | null>(null);
   const threadId = detail.thread.id;
+  const [editing, setEditing] = useState<{ readonly threadId: string; readonly id: string } | null>(
+    null,
+  );
+  const [busy, setBusy] = useState<{
+    readonly threadId: string;
+    readonly id: string | null;
+  } | null>(null);
+  const [scopeThreadId, setScopeThreadId] = useState(threadId);
+  // The tray follows the open thread, so a switch drops an edit or a send that belonged to the last.
+  if (scopeThreadId !== threadId) {
+    setScopeThreadId(threadId);
+    setEditing(null);
+    setBusy(null);
+  }
   const items = activeQueuedTurns(detail.queuedTurns ?? []);
-  const editing = items.find((item) => item.id === editingId) ?? null;
+  const editingId = editing?.threadId === threadId ? editing.id : null;
+  const busyId = busy?.threadId === threadId ? busy.id : null;
+  const editingItem = items.find((item) => item.id === editingId) ?? null;
 
   const act = async (item: QueuedTurn, run: () => Promise<unknown>, fallback: string) => {
-    setBusyId(item.id);
+    setBusy({ threadId, id: item.id });
     onError(null);
     await run().catch((error: unknown) => onError(describeApiError(error, fallback)));
-    setBusyId(null);
+    setBusy({ threadId, id: null });
   };
 
   const submitEdit = async (
     payload: ComposerSubmitPayload,
   ): Promise<ComposerSubmitOutcome | null> => {
-    if (editing === null) return null;
-    const updated = await editQueuedTurn(threadId, editing.id, {
+    if (editingItem === null) return null;
+    const updated = await editQueuedTurn(threadId, editingItem.id, {
       prompt: payload.prompt,
       ...(payload.attachments.length > 0
-        ? { attachments: [...(editing.attachments ?? []), ...payload.attachments] }
+        ? { attachments: [...(editingItem.attachments ?? []), ...payload.attachments] }
         : {}),
     });
-    setEditingId(null);
+    setEditing(null);
     return updated.status === "queued" ? { kind: "edited" } : null;
   };
 
   const tray: QueuedTurnsTrayProps = {
     items,
     running,
-    editingId: editing?.id ?? null,
+    editingId,
     busyId,
     onSteerNow: (item) =>
       void act(item, () => promoteQueuedTurn(threadId, item.id), "Could not send that message."),
     onEdit: (item) => {
-      setEditingId(item.id);
+      setEditing({ threadId, id: item.id });
       composerRef.current?.setDraft(item.prompt);
     },
     onCancelEdit: () => {
-      setEditingId(null);
+      setEditing(null);
       composerRef.current?.setDraft("");
     },
     onRemove: (item) =>

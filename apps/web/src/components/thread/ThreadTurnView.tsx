@@ -21,15 +21,14 @@ import { memo, type ReactNode, type RefObject, use, useEffect, useRef, useState 
 import { LeadIdentityContext } from "@/components/agents/leadIdentity.ts";
 import { BotIdenticon } from "@/components/ui/BotIdenticon.tsx";
 import { Button } from "@/components/ui/Button.tsx";
-import { HeightReveal } from "@/components/ui/HeightReveal.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
-import { ScuttleVizCard } from "@/components/viz/index.ts";
 import { formatClockTime } from "@/lib/format.ts";
 import { spring } from "@/lib/motion.ts";
 import { afterReveal } from "@/lib/revealReach.ts";
 import { useMeasuredHeight } from "@/lib/useMeasuredHeight.ts";
 import { cn } from "@/lib/utils";
 import { ApprovalCard } from "./ApprovalCard.tsx";
+import { DeferredVizCard } from "./DeferredPanels.tsx";
 import { ImageAttachmentList, isImageAttachment } from "./ImageAttachments.tsx";
 import { unembeddedAttachments } from "./markdownImages.ts";
 import { AttachmentGallery, ImageGalleryProvider } from "./MarkdownImageGallery.tsx";
@@ -95,15 +94,9 @@ function useRevealFade(target: RefObject<HTMLElement | null>, opacity: MotionVal
 }
 
 /** The work row of a turn that lands, which its opening uncovers last. */
-function LandingWorkRow({
-  entering,
-  children,
-}: {
-  readonly entering: boolean;
-  readonly children: ReactNode;
-}) {
+function FadingWorkRow({ children }: { readonly children: ReactNode }) {
   const row = useRef<HTMLDivElement | null>(null);
-  const opacity = useMotionValue(entering ? 0 : 1);
+  const opacity = useMotionValue(0);
   useRevealFade(row, opacity);
 
   return (
@@ -111,6 +104,19 @@ function LandingWorkRow({
       {children}
     </motion.div>
   );
+}
+
+function LandingWorkRow({
+  entering,
+  children,
+}: {
+  readonly entering: boolean;
+  readonly children: ReactNode;
+}) {
+  const [fades] = useState(entering);
+  if (!fades) return <div style={{ opacity: 1 }}>{children}</div>;
+
+  return <FadingWorkRow>{children}</FadingWorkRow>;
 }
 
 /**
@@ -157,18 +163,42 @@ function TypingBubble({ following }: { readonly following: boolean }) {
   );
 }
 
-/** Spacing lives inside the box, so a live insertion grows from zero instead of adding a gap at once. */
-function LiveReveal({
-  shown,
-  children,
-}: {
-  readonly shown: boolean;
+interface TurnFrameProps {
+  readonly turnId: string;
+  readonly live: boolean;
+  readonly className: string;
   readonly children: ReactNode;
-}) {
+}
+
+/** A landing turn rises and fades; every other turn is a plain box that never animates. */
+function LandingFrame({ turnId, live, className, children }: TurnFrameProps) {
+  const reduced = useReducedMotion() === true;
+
   return (
-    <AnimatePresence initial={false}>
-      {shown && <HeightReveal>{children}</HeightReveal>}
-    </AnimatePresence>
+    <motion.article
+      data-turn-id={turnId}
+      data-turn-live={live ? "" : undefined}
+      initial={enteringFrom(reduced)}
+      animate={{ opacity: 1, y: 0 }}
+      transition={spring.smooth}
+      className={className}
+    >
+      {children}
+    </motion.article>
+  );
+}
+
+function TurnFrame({ landing, ...frame }: TurnFrameProps & { readonly landing: boolean }) {
+  if (landing) return <LandingFrame {...frame} />;
+
+  return (
+    <article
+      data-turn-id={frame.turnId}
+      data-turn-live={frame.live ? "" : undefined}
+      className={frame.className}
+    >
+      {frame.children}
+    </article>
   );
 }
 
@@ -217,7 +247,8 @@ export const ThreadTurnView = memo(function ThreadTurnView({
   );
   const hasReply = replyText.trim().length > 0;
   const botReply = lead !== null && (typing || hasReply || sentImages.length > 0);
-  const reduced = useReducedMotion() === true;
+  // A turn mounts either as a landing one or as a settled one, and keeps that frame for its life.
+  const [landing] = useState(entering);
   const [liveAtMount] = useState(streaming);
   // A turn that has laid out in full keeps doing so: deferring it later sizes it at the
   // placeholder for a frame, before the browser sees it is in view, and the view jumps.
@@ -242,6 +273,10 @@ export const ThreadTurnView = memo(function ThreadTurnView({
     />
   );
 
+  // Almost every turn never asks for permission, so only one that did mounts the exit animation.
+  const [hadPermission, setHadPermission] = useState(permissions.length > 0);
+  if (permissions.length > 0 && !hadPermission) setHadPermission(true);
+
   const messages = (
     <>
       {(hasReply || liveAtMount) && (
@@ -255,7 +290,7 @@ export const ThreadTurnView = memo(function ThreadTurnView({
         </div>
       )}
       {visualizations.map((viz) => (
-        <ScuttleVizCard key={viz.id} spec={viz.spec} className="my-3" />
+        <DeferredVizCard key={viz.id} spec={viz.spec} className="my-3" />
       ))}
       {typing && (
         <TypingBubble key={replyText.length} following={hasReply || sentImages.length > 0} />
@@ -264,12 +299,10 @@ export const ThreadTurnView = memo(function ThreadTurnView({
   );
 
   return (
-    <motion.article
-      data-turn-id={turn.id}
-      data-turn-live={streaming ? "" : undefined}
-      initial={entering ? enteringFrom(reduced) : false}
-      animate={{ opacity: 1, y: 0 }}
-      transition={spring.smooth}
+    <TurnFrame
+      landing={landing}
+      turnId={turn.id}
+      live={streaming}
       className={
         inFull
           ? "scroll-mt-6 outline-none focus-visible:shadow-focus"
@@ -335,7 +368,7 @@ export const ThreadTurnView = memo(function ThreadTurnView({
       )}
 
       <div className="flex flex-col gap-1.5">
-        <LandingWorkRow entering={entering && opening}>
+        <LandingWorkRow entering={landing && opening}>
           <WorkProgress turn={turn} sender={lead?.name} />
         </LandingWorkRow>
 
@@ -367,16 +400,9 @@ export const ThreadTurnView = memo(function ThreadTurnView({
           <TurnChanges checkpoint={checkpoint} />
         </div>
       )}
-      <AnimatePresence initial={false}>{permissions.map(renderApproval)}</AnimatePresence>
-      <LiveReveal
-        shown={turn.status === "failed" && turn.error !== undefined && turn.error.length > 0}
-      >
-        <div className="pt-4">
-          <div className="rounded-card border border-danger/25 bg-danger/10 px-3.5 py-2.5 text-label text-danger">
-            {turn.error}
-          </div>
-        </div>
-      </LiveReveal>
-    </motion.article>
+      {(permissions.length > 0 || hadPermission) && (
+        <AnimatePresence initial={false}>{permissions.map(renderApproval)}</AnimatePresence>
+      )}
+    </TurnFrame>
   );
 });

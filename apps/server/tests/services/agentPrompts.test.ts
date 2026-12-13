@@ -7,25 +7,13 @@ import { AGENT_VOICE_GUIDELINES } from "../../src/services/agent/agentVoice.ts";
 const instructions = defaultInstructionsMd("Demo", "demo", "/tmp/demo");
 
 describe("default bot instructions", () => {
-  it("dispatches every real task to a worker instead of editing on the lead thread", () => {
-    expect(instructions).toContain("**Dispatch by Default**");
-    expect(instructions).toContain('even a short one like "fix X" or "find a bug and fix it"');
-    expect(instructions).toContain("Never edit code on your own thread.");
-    expect(instructions).toContain("`scuttle_delegate_task`");
-    expect(instructions).not.toContain("Hands-On First");
-    expect(instructions).not.toContain("a single-file edit");
-    expect(AGENT_VOICE_GUIDELINES).toContain("Dispatch by default.");
-    expect(AGENT_VOICE_GUIDELINES).not.toContain("Be hands-on");
-    expect(AGENT_ORCHESTRATION_GUIDELINES).toContain("replaces any older 'Hands-On First'");
-  });
-
-  it("answers only conversation, status, and clarifying questions inline", () => {
-    expect(instructions).toMatch(
-      /Answer casual messages, status questions you can answer from memory or context, and clarifying questions inline/,
-    );
-    expect(AGENT_VOICE_GUIDELINES).toContain(
-      "Answer inline only casual conversation, status questions you can settle from memory or context, and clarifying questions.",
-    );
+  it("requires an explicit workflow in new and existing bot guidance", () => {
+    for (const text of [instructions, AGENT_VOICE_GUIDELINES, AGENT_ORCHESTRATION_GUIDELINES]) {
+      expect(text).toContain("Work inline by default.");
+      expect(text).toContain("Only an explicit workflow command");
+      expect(text).not.toContain("Never edit code on your own thread.");
+      expect(text).not.toMatch(/dispatch by default/i);
+    }
   });
 
   it("asks for short orchestrator replies that name the worker, role, and return point", () => {

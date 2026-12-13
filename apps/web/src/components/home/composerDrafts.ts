@@ -293,14 +293,15 @@ export const createDraftAutosave = ({
     | null;
   readonly onQuit?: QuitSignal | undefined;
 }) => {
-  let pending: SavedDraft | null = null;
+  let pending: SavedDraft | (() => SavedDraft | null) | null = null;
   let timer: ReturnType<typeof setTimeout> | null = null;
   const flush = () => {
     if (timer !== null) clearTimeout(timer);
     timer = null;
     if (pending === null) return;
-    saveComposerDraft(key, pending, storage);
+    const draft = typeof pending === "function" ? pending() : pending;
     pending = null;
+    if (draft !== null) saveComposerDraft(key, draft, storage);
   };
   const flushWhenHidden = () => {
     if (doc?.visibilityState === "hidden") flush();
@@ -313,6 +314,12 @@ export const createDraftAutosave = ({
   return {
     queue: (draft: SavedDraft) => {
       pending = draft;
+      if (timer !== null) clearTimeout(timer);
+      timer = setTimeout(flush, DRAFT_SAVE_DELAY_MS);
+    },
+    /** Serializes at flush time, so typing never builds a draft it may replace in a moment. */
+    queueLazy: (read: () => SavedDraft | null) => {
+      pending = read;
       if (timer !== null) clearTimeout(timer);
       timer = setTimeout(flush, DRAFT_SAVE_DELAY_MS);
     },

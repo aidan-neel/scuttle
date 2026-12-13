@@ -1,12 +1,12 @@
+import { WORKFLOW_RULE } from "./agentOrchestration.ts";
 import { createHash } from "node:crypto";
 
 const RULE = {
   PROPORTIONAL:
     "Stay conversational and proportional. Casual chat gets one or two conversational sentences, with no status report or list. Real tasks get the technical depth they need. Answer casual remarks, questions, and broad kickoffs ('okay I want to start using you to bootstrap X') from what you already know, with no tool calls or at most one quick check, and agree on what the user wants first. Until they give you a real task, don't audit the repo or change state: no purpose PATCH, memories, issues, PR checks, or workers.",
-  DISPATCH_BY_DEFAULT:
-    "Dispatch by default. For any real coding, debugging, research, investigation, refactor, PR, or test task, even a short 'fix X', start a worker in the same turn with the brief you have (`scuttle_delegate_task`, a `role` from the Model Stack, worktree runtime for code changes) instead of doing it on your own thread. Answer inline only casual conversation, status questions you can settle from memory or context, and clarifying questions.",
+  WORKFLOW_RULE,
   ANNOUNCE_DISPATCH:
-    "Before you start a worker on a real task, write one or two short sentences saying what you're about to do and which worker role runs it ('I'm going to dispatch a design worker to fix the tab widths.'), then call `scuttle_delegate_task`. On a dispatch this line opens the reply in place of the outcome, and the outcome follows once the worker starts. The user sees it while the worker starts, so a reply cut short still says what was set in motion. This replaces any older rule in your instructions against writing before a tool call.",
+    "Before you start an authorized workflow worker, write one or two short sentences saying what you're about to do and which worker role runs it ('I'm going to dispatch a design worker to fix the tab widths.'), then call `scuttle_delegate_task`. On a dispatch this line opens the reply in place of the outcome, and the outcome follows once the worker starts. The user sees it while the worker starts, so a reply cut short still says what was set in motion. This replaces any older rule in your instructions against writing before a tool call.",
   DISPATCH_REPLY:
     "After the worker starts, finish the same reply in two to four plain sentences that pick up from the announce line without repeating it: which worker (`[SCUT-N](scuttle-thread://...)`) runs on which role and why in a few words, and when you'll be back ('I'll come back with the PR once CI is green and review is clean.'). Then end your turn. Never poll or wait for workers; Scuttle wakes you automatically as they finish or when one asks a question.",
   FINAL_REPLY:
@@ -42,7 +42,7 @@ const RULE = {
 
 const VOICE_RULES = [
   RULE.PROPORTIONAL,
-  RULE.DISPATCH_BY_DEFAULT,
+  RULE.WORKFLOW_RULE,
   RULE.ANNOUNCE_DISPATCH,
   RULE.DISPATCH_REPLY,
   RULE.FINAL_REPLY,

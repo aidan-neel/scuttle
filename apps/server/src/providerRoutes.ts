@@ -6,6 +6,13 @@ import {
 import { ProviderId } from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
 import { jsonError, matchRoute, notFoundByMessage, readAndDecode } from "./httpHelpers.ts";
+import { wantsGzipJsonResponse } from "./httpResponse.ts";
+import {
+  cachedJsonResponse,
+  passthroughResponseCache,
+  ResponseCache,
+  type ResponseCacheShape,
+} from "./responseCache.ts";
 import * as ProviderService from "./services/ProviderService.ts";
 
 type ProviderServiceShape = ProviderService.ProviderService["Service"];
@@ -17,12 +24,18 @@ export const handleProviderRoute = (
   url: URL,
   providers: ProviderServiceShape,
   method: string,
+  cache: ResponseCacheShape = passthroughResponseCache,
 ): Effect.Effect<Response | null> => {
   const pathname = url.pathname;
   const upperMethod = method.toUpperCase();
 
   if (upperMethod === "GET" && pathname === "/api/providers") {
-    return providers.listSnapshots().pipe(Effect.map((list) => Response.json(list)));
+    return cachedJsonResponse(
+      cache,
+      pathname,
+      providers.listSnapshots().pipe(Effect.map((list) => Response.json(list))),
+      wantsGzipJsonResponse(req, url),
+    );
   }
 
   if (upperMethod === "POST" && pathname === "/api/providers") {
@@ -95,8 +108,9 @@ export const handleProviderRoute = (
 export const handleProviderApiRequest = (
   req: Request,
   url: URL,
-): Effect.Effect<Response | null, never, ProviderService.ProviderService> =>
+): Effect.Effect<Response | null, never, ProviderService.ProviderService | ResponseCache> =>
   Effect.gen(function* () {
     const providers = yield* ProviderService.ProviderService;
-    return yield* handleProviderRoute(req, url, providers, req.method);
+    const cache = yield* ResponseCache;
+    return yield* handleProviderRoute(req, url, providers, req.method, cache);
   });

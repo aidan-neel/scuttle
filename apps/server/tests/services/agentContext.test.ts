@@ -105,10 +105,10 @@ describe("agentContext & check-in scheduler", () => {
           );
           expect(recordedPrompts[0]!.prompt).toContain("status line during a long tool call");
           expect(recordedPrompts[0]!.prompt).toContain("Stay conversational and proportional.");
-          expect(recordedPrompts[0]!.prompt).toContain("Dispatch by default.");
+          expect(recordedPrompts[0]!.prompt).toContain("Work inline by default.");
           expect(recordedPrompts[0]!.prompt).toContain("Write short, airy paragraphs");
           expect(recordedPrompts[0]!.prompt).not.toContain("scuttle_task_wait");
-          expect(recordedPrompts[0]!.prompt).toContain("Dispatch by Default");
+          expect(recordedPrompts[0]!.prompt).toContain("Workflow commands");
           expect(recordedPrompts[0]!.prompt).toContain(
             "returned directly to the waiting worker so it can proceed.",
           );

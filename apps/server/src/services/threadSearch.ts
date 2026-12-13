@@ -1,6 +1,6 @@
 import type { Database } from "bun:sqlite";
 import {
-  ProviderKind,
+  type ProviderKind,
   type ThreadSearchMatch,
   type ThreadSearchResponse,
   type ThreadSearchRole,
@@ -8,15 +8,9 @@ import {
 import { ProjectId, ThreadId, TurnId } from "@scuttle/shared/ids";
 import { markdownToPlainText } from "@scuttle/shared/markdownPlainText";
 import { searchTerms, wholeSearchTermPattern } from "@scuttle/shared/searchText";
-import * as Schema from "effect/Schema";
-import { lookupEnum, TURN_ORIGINS } from "./rowDecoders.ts";
+import { lookupEnum, PROVIDER_KINDS, TURN_ORIGINS } from "./rowDecoders.ts";
 
-const decodeProviderKind = Schema.decodeUnknownOption(ProviderKind);
-
-const toProviderKind = (raw: string): ProviderKind => {
-  const opt = decodeProviderKind(raw);
-  return opt._tag === "Some" ? opt.value : "claude";
-};
+const toProviderKind = (raw: string): ProviderKind => lookupEnum(PROVIDER_KINDS, raw) ?? "claude";
 
 export const buildFtsQuery = (query: string): string | null => {
   const terms = searchTerms(query);
@@ -90,12 +84,22 @@ interface TitleRow {
   readonly updated_at: string;
 }
 
-const matchScore = (text: string, terms: ReadonlyArray<string>): number => {
+interface TermMatcher {
+  readonly pattern: RegExp | null;
+  readonly lower: string;
+}
+
+const compileTermMatchers = (terms: ReadonlyArray<string>): ReadonlyArray<TermMatcher> =>
+  terms.map((term) => ({ pattern: wholeSearchTermPattern([term]), lower: term.toLowerCase() }));
+
+const matchScore = (text: string, matchers: ReadonlyArray<TermMatcher>): number => {
   const lower = text.toLowerCase();
-  return terms.reduce((score, term) => {
-    if (wholeSearchTermPattern([term])?.test(text)) return score + terms.length + 1;
-    return score + Number(lower.includes(term.toLowerCase()));
-  }, 0);
+  let score = 0;
+  for (const matcher of matchers) {
+    if (matcher.pattern?.test(text) === true) score += matchers.length + 1;
+    else if (lower.includes(matcher.lower)) score += 1;
+  }
+  return score;
 };
 
 export const searchThreadsInDb = (
@@ -110,6 +114,7 @@ export const searchThreadsInDb = (
   const projectId = options?.projectId?.trim() || null;
   const ftsQuery = buildFtsQuery(query);
   const terms = searchTerms(query);
+  const matchers = compileTermMatchers(terms);
   const likePattern = `%${query.replace(/[%_\\]/g, (c) => `\\${c}`)}%`;
 
   const matches: ThreadSearchMatch[] = [];
@@ -121,7 +126,9 @@ export const searchThreadsInDb = (
     const user = plainSearchText(row.user_message);
     const assistant = plainSearchText(row.assistant_message);
     const role: ThreadSearchRole =
-      assistant && matchScore(assistant, terms) >= matchScore(user, terms) ? "assistant" : "user";
+      assistant && matchScore(assistant, matchers) >= matchScore(user, matchers)
+        ? "assistant"
+        : "user";
     const origin = row.delegation_brief === 1 ? "agent" : lookupEnum(TURN_ORIGINS, row.origin);
     const authorName =
       role === "user" && origin === "agent" ? (row.delegator_name ?? undefined) : undefined;

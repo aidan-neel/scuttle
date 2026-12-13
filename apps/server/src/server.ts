@@ -28,6 +28,7 @@ import {
   serveStaticFile,
   type StaticAssetCache,
 } from "./staticAssets.ts";
+import { createWsEventBatcher } from "./wsEventBatcher.ts";
 
 export { makeAppLayer };
 
@@ -151,7 +152,7 @@ export const startScuttleServer = async (
     | { readonly kind: "deviceHub"; readonly relay: HubSocketRelay };
 
   const clients = new Set<ServerWebSocket<WsClientData>>();
-  const unsubscribeBus = eventBus.subscribe((event) => {
+  const wsEvents = createWsEventBatcher((event) => {
     if (clients.size === 0) return;
     const encoded = JSON.stringify(event);
     for (const client of clients) {
@@ -161,6 +162,10 @@ export const startScuttleServer = async (
         clients.delete(client);
       }
     }
+  });
+  const unsubscribeBus = eventBus.subscribe((event) => {
+    if (clients.size === 0) return;
+    wsEvents.enqueue(event);
   });
 
   const server = await bindOrRelease(
@@ -287,6 +292,7 @@ export const startScuttleServer = async (
       }),
     async () => {
       unsubscribeBus();
+      wsEvents.dispose();
       await Promise.allSettled([browserEngine.dispose(), runtime.dispose()]);
     },
   );
@@ -319,6 +325,7 @@ export const startScuttleServer = async (
     stop: async () => {
       clearTimeout(reapTimer);
       unsubscribeBus();
+      wsEvents.dispose();
       clients.clear();
       botsMcp.withdraw();
       await server.stop(true);

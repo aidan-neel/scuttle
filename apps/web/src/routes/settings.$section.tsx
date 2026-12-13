@@ -1,19 +1,30 @@
 import type { ScuttleSkill } from "@scuttle/contracts";
 import { createFileRoute, redirect } from "@tanstack/react-router";
 import { useState } from "react";
-import { ProjectsSection } from "@/components/settings/AgentSections.tsx";
-import { CloudSection } from "@/components/settings/CloudSection.tsx";
-import { BackendSection } from "@/components/settings/BackendSection.tsx";
-import { DevicesSettingsTab } from "@/components/settings/DevicesSettingsTab.tsx";
-import { EnvironmentsSection } from "@/components/settings/EnvironmentsSection.tsx";
-import { GitSection } from "@/components/settings/GitSection.tsx";
-import { McpServersSection } from "@/components/settings/McpServersSection.tsx";
+import { SkeletonSuspense } from "skullet/react";
 import {
-  ModelStackSection,
-  type StackScopeKind,
-} from "@/components/settings/ModelStackSection.tsx";
+  LazyAppearanceSection,
+  LazyBackendSection,
+  LazyCloudSection,
+  LazyDevicesSettingsTab,
+  LazyEnvironmentsSection,
+  LazyGeneralSection,
+  LazyGitSection,
+  LazyLimitsSection,
+  LazyMcpServersSection,
+  LazyModelStackSection,
+  LazyPerformanceSection,
+  LazyProjectsSection,
+  LazyProvidersSection,
+  LazySchedulesSection,
+  LazyShortcutsSection,
+  LazySkillsSection,
+  LazyUpdatesSection,
+  LazyUsageSection,
+  LazyVoiceSection,
+} from "@/components/settings/lazySections.ts";
+import type { StackScopeKind } from "@/components/settings/ModelStackSection.tsx";
 import { SettingsHeader } from "@/components/settings/primitives.tsx";
-import { ProvidersSection } from "@/components/settings/ProvidersSection.tsx";
 import {
   DEFAULT_SECTION,
   parseSectionId,
@@ -22,19 +33,7 @@ import {
   sectionById,
 } from "@/components/settings/sections.ts";
 import { SettingsNavCompact } from "@/components/settings/SettingsNav.tsx";
-import { SkillsSection } from "@/components/settings/SkillsSection.tsx";
 import { SkillViewerSidebar } from "@/components/settings/SkillViewerSidebar.tsx";
-import { PerformanceSection } from "@/components/settings/PerformanceSection.tsx";
-import { SchedulesSection } from "@/components/settings/SchedulesSection.tsx";
-import { UpdatesSection } from "@/components/settings/UpdatesSection.tsx";
-import { LimitsSection } from "@/components/settings/LimitsSection.tsx";
-import { UsageSection } from "@/components/settings/UsageSection.tsx";
-import { VoiceSection } from "@/components/settings/VoiceSection.tsx";
-import {
-  AppearanceSection,
-  GeneralSection,
-  ShortcutsSection,
-} from "@/components/settings/WorkspaceSections.tsx";
 import { PERFORMANCE_TAB_ENABLED } from "@/lib/featureFlags.ts";
 import { parseSettingsSearch } from "@/lib/settingsSearch.ts";
 import { useWorkspaceSelector } from "@/lib/workspace.tsx";
@@ -70,26 +69,26 @@ function SectionBody({
 }) {
   switch (id) {
     case "general":
-      return <GeneralSection />;
+      return <LazyGeneralSection />;
     case "appearance":
-      return <AppearanceSection />;
+      return <LazyAppearanceSection />;
     case "usage":
-      return <UsageSection />;
+      return <LazyUsageSection />;
     case "limits":
-      return <LimitsSection />;
+      return <LazyLimitsSection />;
     case "performance":
-      return PERFORMANCE_TAB_ENABLED ? <PerformanceSection /> : null;
+      return PERFORMANCE_TAB_ENABLED ? <LazyPerformanceSection /> : null;
     case "shortcuts":
-      return <ShortcutsSection />;
+      return <LazyShortcutsSection />;
     case "voice":
-      return <VoiceSection />;
+      return <LazyVoiceSection />;
     case "providers":
-      return <ProvidersSection />;
+      return <LazyProvidersSection />;
     case "mcp":
-      return <McpServersSection />;
+      return <LazyMcpServersSection />;
     case "stack":
       return (
-        <ModelStackSection
+        <LazyModelStackSection
           key={`${scope ?? "global"}-${projectId ?? ""}-${agentId ?? ""}`}
           initialScope={scope}
           initialProjectId={projectId}
@@ -97,24 +96,37 @@ function SectionBody({
         />
       );
     case "schedules":
-      return <SchedulesSection />;
+      return <LazySchedulesSection />;
     case "skills":
-      return <SkillsSection selectedSkillId={selectedSkillId} onSelectSkill={onSelectSkill} />;
+      return <LazySkillsSection selectedSkillId={selectedSkillId} onSelectSkill={onSelectSkill} />;
     case "projects":
-      return <ProjectsSection />;
+      return <LazyProjectsSection />;
     case "git":
-      return <GitSection />;
+      return <LazyGitSection />;
     case "updates":
-      return <UpdatesSection />;
+      return <LazyUpdatesSection />;
     case "backend":
-      return <BackendSection />;
+      return <LazyBackendSection />;
     case "cloud":
-      return <CloudSection />;
+      return <LazyCloudSection />;
     case "environments":
-      return <EnvironmentsSection />;
+      return <LazyEnvironmentsSection />;
     case "devices":
-      return <DevicesSettingsTab />;
+      return <LazyDevicesSettingsTab />;
   }
+}
+
+function SectionSkeleton() {
+  return (
+    <div aria-hidden className="space-y-6">
+      {["first", "second"].map((group) => (
+        <div key={group} className="space-y-2">
+          <div skullet-block="" className="h-3.5 w-28 rounded-full" />
+          <div skullet-block="" className="h-24 rounded-card" />
+        </div>
+      ))}
+    </div>
+  );
 }
 
 function SettingsPage() {
@@ -143,14 +155,20 @@ function SettingsPage() {
             className={`mx-auto w-full space-y-6 px-4 pt-8 pb-16 md:pt-10 ${section === "stack" ? "max-w-[48rem]" : "max-w-[40rem]"}`}
           >
             {section !== "stack" && <SettingsHeader title={entry.label} />}
-            <SectionBody
-              id={section}
-              scope={scope}
-              projectId={projectId}
-              agentId={agentId}
-              selectedSkillId={openSkill?.id ?? null}
-              onSelectSkill={handleSelectSkill}
-            />
+            <SkeletonSuspense
+              id="settings-section"
+              label={`Loading ${entry.label.toLowerCase()} settings`}
+              skeleton={<SectionSkeleton />}
+            >
+              <SectionBody
+                id={section}
+                scope={scope}
+                projectId={projectId}
+                agentId={agentId}
+                selectedSkillId={openSkill?.id ?? null}
+                onSelectSkill={handleSelectSkill}
+              />
+            </SkeletonSuspense>
           </div>
         </div>
         <SkillViewerSidebar skill={openSkill} onClose={() => setSelectedSkillId(null)} />

@@ -1,6 +1,7 @@
 import {
   formatModelSelection,
   MODEL_TIER_SIZES,
+  SPECIALIST_ROLES,
   type ModelSelection,
   ModelTierConfig,
 } from "@scuttle/contracts";
@@ -43,7 +44,7 @@ export const diffModelTierConfig = (
   if (before.budget !== after.budget)
     lines.push(`budget: ${before.budget ?? NOT_SET} -> ${after.budget ?? NOT_SET}`);
 
-  for (const size of MODEL_TIER_SIZES) {
+  for (const size of [...MODEL_TIER_SIZES, ...SPECIALIST_ROLES]) {
     const from = formatSize(before[size]);
     const to = formatSize(after[size]);
     if (from !== to) lines.push(`${size}: ${from} -> ${to}`);

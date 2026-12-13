@@ -52,4 +52,26 @@ describe("nextComposerView", () => {
 
     expect(nextComposerView(typed, { segments: [], embeds: [] }, null, true).hasDraft).toBe(false);
   });
+
+  test("counts neither whitespace nor a lone command chip as a draft", () => {
+    const blank = nextComposerView(EMPTY_VIEW, text("  \n "), null, true);
+    expect(blank.hasDraft).toBe(false);
+
+    const command = {
+      segments: [
+        {
+          kind: "embed" as const,
+          embed: { kind: "command" as const, id: "c1", command: "plan" as const, label: "Plan" },
+        },
+      ],
+      embeds: [],
+    };
+    expect(nextComposerView(EMPTY_VIEW, command, null, true).hasDraft).toBe(false);
+
+    const spoken = {
+      segments: [{ kind: "text" as const, text: "hello " }, ...command.segments],
+      embeds: [],
+    };
+    expect(nextComposerView(EMPTY_VIEW, spoken, null, true).hasDraft).toBe(true);
+  });
 });

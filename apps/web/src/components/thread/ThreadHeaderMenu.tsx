@@ -35,7 +35,7 @@ export function ThreadHeaderMenu({ thread }: { readonly thread: Thread }) {
     <>
       <EnvironmentBadge environment={thread.environment} />
       <DevServersPopover projectId={thread.projectId} threadId={thread.id} cwd={thread.cwd} />
-      <Menu.Root>
+      <Menu.Root modal={false}>
         <Tooltip content="Thread options">
           <Menu.Trigger
             aria-label="Thread options"
@@ -48,7 +48,7 @@ export function ThreadHeaderMenu({ thread }: { readonly thread: Thread }) {
             <Icon icon={DotsIcon} />
           </Menu.Trigger>
         </Tooltip>
-        <MenuPopup label={`${thread.title} actions`} align="end">
+        <MenuPopup label={`${thread.title} actions`} align="end" disableAnchorTracking>
           {workerCount > 0 && (
             <Menu.Item onClick={() => setWorkersOpen(true)} className={MENU_ITEM_CLASS}>
               <Icon icon={UsersIcon} className="text-fg-muted" />

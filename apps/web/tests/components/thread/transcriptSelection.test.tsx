@@ -1,5 +1,5 @@
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
-import { afterAll, afterEach, beforeAll, describe, expect, test } from "bun:test";
+import { afterAll, afterEach, beforeAll, describe, expect, spyOn, test } from "bun:test";
 import { act, useRef } from "react";
 import type { Root } from "react-dom/client";
 
@@ -202,6 +202,43 @@ describe("endsTextDrag", () => {
   });
 });
 
+describe("selection change checks", () => {
+  const nextFrame = () =>
+    new Promise((resolve) => {
+      requestAnimationFrame(() => resolve(null));
+    });
+
+  test("reads no selection while the composer outside the transcript holds focus", () => {
+    const host = mount();
+    const scroller = pick(host, "[data-scroller]");
+    pick(host, "[data-composer]").focus();
+    scroller.setAttribute("data-spans-turns", "");
+    const read = spyOn(window, "getSelection");
+
+    document.dispatchEvent(new Event("selectionchange"));
+
+    expect(read).not.toHaveBeenCalled();
+    expect(scroller.hasAttribute("data-spans-turns")).toBe(false);
+    read.mockRestore();
+  });
+
+  test("checks once for repeated selection events in the same frame", async () => {
+    const host = mount();
+    const scroller = pick(host, "[data-scroller]");
+    window.getSelection()?.selectAllChildren(pick(host, "[data-text=one]"));
+    const read = spyOn(window, "getSelection");
+
+    document.dispatchEvent(new Event("selectionchange"));
+    document.dispatchEvent(new Event("selectionchange"));
+    expect(read).not.toHaveBeenCalled();
+
+    await nextFrame();
+    expect(read).toHaveBeenCalledTimes(1);
+    expect(scroller.hasAttribute("data-spans-turns")).toBe(false);
+    read.mockRestore();
+  });
+});
+
 describe("selectionSpansTurns", () => {
   const rangeOf = (host: HTMLElement, from: string, to: string) => {
     const start = pick(host, from).firstChild;
@@ -241,5 +278,25 @@ describe("selectionSpansTurns", () => {
     const host = mount();
 
     expect(selectionSpansTurns(pick(host, "[data-scroller]"), null)).toBe(false);
+  });
+
+  test("is false for a selection inside a field outside the transcript", () => {
+    const host = mount();
+    window.getSelection()?.collapse(pick(host, "[data-sidebar]").firstChild, 2);
+
+    expect(selectionSpansTurns(pick(host, "[data-scroller]"), window.getSelection())).toBe(false);
+  });
+
+  test("is true for a selection that starts outside the transcript and ends inside it", () => {
+    const host = mount();
+    const selection = window.getSelection();
+    selection?.setBaseAndExtent(
+      pick(host, "[data-sidebar]").firstChild as Node,
+      0,
+      pick(host, "[data-text=two]").firstChild as Node,
+      3,
+    );
+
+    expect(selectionSpansTurns(pick(host, "[data-scroller]"), selection)).toBe(true);
   });
 });

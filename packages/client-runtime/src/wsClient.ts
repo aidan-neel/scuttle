@@ -1,9 +1,55 @@
-import { type ServerPushEvent, ServerWsMessage, TurnDeltaEvent } from "@scuttle/contracts";
+import {
+  ApprovalUpdatedEvent,
+  type ServerPushEvent,
+  ServerWsMessage,
+  ThreadDeletedEvent,
+  ThreadLiveEvent,
+  ThreadUpsertedEvent,
+  TurnActivityEvent,
+  TurnDeltaEvent,
+  TurnUpsertedEvent,
+} from "@scuttle/contracts";
+import type * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { resolveWebSocketUrl } from "./connection.ts";
 
-const decodeTurnDelta = Schema.decodeUnknownOption(TurnDeltaEvent);
-const decodeWsMessage = Schema.decodeUnknownOption(ServerWsMessage);
+type PushDecoder = (input: unknown) => ServerPushEvent | null;
+
+const lazyPushDecoder = <A extends ServerPushEvent>(
+  schema: Schema.ConstraintDecoder<A, never>,
+): PushDecoder => {
+  let decoder: ((input: unknown) => Option.Option<A>) | undefined;
+  return (input: unknown) => {
+    decoder ??= Schema.decodeUnknownOption(schema);
+    const decoded = decoder(input);
+    return decoded._tag === "Some" ? decoded.value : null;
+  };
+};
+
+const KIND_DECODERS: ReadonlyMap<string, PushDecoder> = new Map<string, PushDecoder>([
+  ["turn.delta", lazyPushDecoder(TurnDeltaEvent)],
+  ["turn.activity", lazyPushDecoder(TurnActivityEvent)],
+  ["turn.upserted", lazyPushDecoder(TurnUpsertedEvent)],
+  ["thread.upserted", lazyPushDecoder(ThreadUpsertedEvent)],
+  ["thread.live", lazyPushDecoder(ThreadLiveEvent)],
+  ["thread.deleted", lazyPushDecoder(ThreadDeletedEvent)],
+  ["approval.updated", lazyPushDecoder(ApprovalUpdatedEvent)],
+]);
+
+const lazyDecodeOption = <A>(schema: Schema.ConstraintDecoder<A, never>) => {
+  let decoder: ((input: unknown) => Option.Option<A>) | undefined;
+  return (input: unknown) => {
+    decoder ??= Schema.decodeUnknownOption(schema);
+    return decoder(input);
+  };
+};
+
+const decodeWsMessage = lazyDecodeOption(ServerWsMessage);
+
+const readKind = (value: unknown): string | null => {
+  if (typeof value !== "object" || value === null || !("kind" in value)) return null;
+  return typeof value.kind === "string" ? value.kind : null;
+};
 
 interface WsOpenInfo {
   readonly isReconnect: boolean;
@@ -27,16 +73,11 @@ export interface WsSupervisorHandle {
 const isPushEvent = (message: ServerWsMessage): message is ServerPushEvent =>
   message.kind !== "pong" && message.kind !== "health" && message.kind !== "error";
 
-const isTurnDeltaCandidate = (value: unknown): boolean =>
-  typeof value === "object" && value !== null && "kind" in value && value.kind === "turn.delta";
-
 export const decodeServerPushEvent = (parsed: unknown): ServerPushEvent | null => {
-  if (isTurnDeltaCandidate(parsed)) {
-    const delta = decodeTurnDelta(parsed);
-    if (delta._tag === "Some") {
-      return delta.value;
-    }
-  }
+  const kind = readKind(parsed);
+  const kindDecoder = kind === null ? undefined : KIND_DECODERS.get(kind);
+  if (kindDecoder !== undefined) return kindDecoder(parsed);
+
   const decoded = decodeWsMessage(parsed);
   return decoded._tag === "Some" && isPushEvent(decoded.value) ? decoded.value : null;
 };

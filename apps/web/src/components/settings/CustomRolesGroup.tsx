@@ -6,7 +6,7 @@ import type {
   ProviderSnapshot,
   ResolvedModelTiers,
 } from "@scuttle/contracts";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { ModelPicker } from "@/components/home/ModelPicker.tsx";
 import { Button } from "@/components/ui/Button.tsx";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog.tsx";
@@ -17,10 +17,12 @@ import {
   DialogCloseButton,
 } from "@/components/ui/DialogShell.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
+import { RolePicker } from "./RolePicker.tsx";
 import { SettingsGroup } from "./primitives.tsx";
 import { inheritedSourceLabel } from "./SeatGroupRow.tsx";
 
 interface Props {
+  readonly children?: ReactNode;
   readonly roles: ResolvedModelTiers["customRoles"];
   readonly local: ReadonlyArray<CustomModelRole>;
   readonly providers: ReadonlyArray<ProviderSnapshot>;
@@ -33,7 +35,7 @@ type Action = { kind: "create" } | { kind: "edit" | "remove"; role: CustomModelR
 const field =
   "mt-1.5 block h-9 w-full rounded-control border border-edge bg-panel px-3 text-body text-fg outline-none focus-visible:shadow-focus";
 
-export function CustomRolesGroup({ roles, local, providers, scope, onChange }: Props) {
+export function CustomRolesGroup({ roles, local, providers, scope, onChange, children }: Props) {
   const [action, setAction] = useState<Action | null>(null);
   const close = () => setAction(null);
   const full = local.length >= 32;
@@ -47,10 +49,10 @@ export function CustomRolesGroup({ roles, local, providers, scope, onChange }: P
   };
   return (
     <SettingsGroup
-      title="Custom roles"
+      title="Task roles"
       action={
         <Button
-          variant="secondary"
+          variant="primary"
           size="sm"
           disabled={full}
           onClick={() => setAction({ kind: "create" })}
@@ -59,6 +61,8 @@ export function CustomRolesGroup({ roles, local, providers, scope, onChange }: P
         </Button>
       }
     >
+      {children}
+      <h3 className="bg-fg/[0.035] px-4 py-1.5 text-meta font-medium text-fg-muted">Custom</h3>
       {full && (
         <p className="px-4 py-2 text-label text-fg-muted">All 32 roles in this scope are in use.</p>
       )}
@@ -86,7 +90,8 @@ export function CustomRolesGroup({ roles, local, providers, scope, onChange }: P
               {full && inherited ? (
                 <span className="text-label">{role.selection.model}</span>
               ) : (
-                <ModelPicker
+                <RolePicker
+                  label={role.name}
                   selection={role.selection}
                   providers={providers}
                   onChange={(selection) => save({ ...role, selection })}

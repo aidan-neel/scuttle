@@ -2,6 +2,7 @@ import type { ServerPushEvent } from "@scuttle/contracts";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import { bumpResponseCacheMemoryVersion } from "../responseCache.ts";
 
 type EventSubscriber = (event: ServerPushEvent) => void;
 
@@ -18,6 +19,7 @@ const make = Effect.sync(() => {
   const subscribers = new Set<EventSubscriber>();
 
   const publishSync = (event: ServerPushEvent) => {
+    bumpResponseCacheMemoryVersion();
     for (const subscriber of subscribers) {
       try {
         subscriber(event);

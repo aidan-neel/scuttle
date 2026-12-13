@@ -243,16 +243,17 @@ export const bodyIncludes = (page: Page, text: string, timeoutMs = 10_000) =>
 export const repoFileExists = (relative: string) =>
   NodeFS.existsSync(NodePath.join(REPO_ROOT, relative));
 
-export const repoGrep = (pattern: string, relativeDir: string): ReadonlyArray<string> => {
-  const result = Bun.spawnSync(["grep", "-rlE", pattern, NodePath.join(REPO_ROOT, relativeDir)], {
-    stdout: "pipe",
-    stderr: "ignore",
-  });
-  return result.stdout
-    .toString()
-    .split("\n")
-    .filter((line) => line.length > 0)
-    .map((line) => NodePath.relative(REPO_ROOT, line));
+export const repoGrep = (text: string, relativeDir: string): ReadonlyArray<string> => {
+  const cwd = NodePath.join(REPO_ROOT, relativeDir);
+  const files = new Bun.Glob("**/*").scanSync({ cwd, onlyFiles: true, dot: true });
+  const matches: string[] = [];
+  for (const file of files) {
+    if (NodeFS.readFileSync(NodePath.join(cwd, file), "utf8").includes(text)) {
+      matches.push(NodePath.join(relativeDir, file));
+    }
+  }
+
+  return matches;
 };
 
 export const within = (a: number, b: number, tolerance: number) => Math.abs(a - b) <= tolerance;

@@ -1,12 +1,13 @@
 import { describe, expect, test } from "bun:test";
 import { Glob } from "bun";
+import { fileURLToPath } from "node:url";
 
 // macOS WebKit with Full Keyboard Access off (AppleKeyboardUIMode=0) leaves a <button>, <a href>
 // or <Link> out of the Tab order unless it carries an explicit tabindex. Every raw control in
 // apps/web/src must state one: 0 for a standalone control, -1 for one that is intentionally not a
 // Tab stop.
 
-const SRC = new URL("../../src/", import.meta.url).pathname;
+const SRC = fileURLToPath(new URL("../../src/", import.meta.url));
 const OPENING_TAG = /<(button|a|Link)(?=[\s/>])/g;
 
 type Control = { readonly file: string; readonly line: number; readonly tag: string };
@@ -42,7 +43,7 @@ const untabbedControls = async (): Promise<Control[]> => {
       if (tag === "a" && !/\shref=/.test(opening)) continue;
 
       const line = source.slice(0, match.index).split("\n").length;
-      controls.push({ file, line, tag });
+      controls.push({ file: file.replaceAll("\\", "/"), line, tag });
     }
   }
 

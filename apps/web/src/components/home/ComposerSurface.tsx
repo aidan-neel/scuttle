@@ -9,6 +9,7 @@ import {
   type Ref,
   useEffect,
   useImperativeHandle,
+  useLayoutEffect,
   useRef,
   useState,
 } from "react";
@@ -147,9 +148,15 @@ export function ComposerSurface({
   takeover = null,
 }: ComposerSurfaceProps) {
   const { enterBehavior, activeTurnDispatch } = usePreferences();
-  const [view, setView] = useState<ComposerView>(EMPTY_VIEW);
+  const [viewState, setViewState] = useState<{
+    readonly draftKey: string;
+    readonly view: ComposerView;
+  }>({ draftKey, view: EMPTY_VIEW });
   const [focused, setFocused] = useState(false);
-  const [previewKey, setPreviewKey] = useState<string | null>(null);
+  const [previewState, setPreviewState] = useState<{
+    readonly draftKey: string;
+    readonly nodeKey: string | null;
+  }>({ draftKey, nodeKey: null });
   const skills = useWorkspaceSelector(selectActiveSkills);
   const editorRef = useRef<LexicalEditor | null>(null);
   const rootRef = useRef<HTMLDivElement | null>(null);
@@ -161,9 +168,33 @@ export function ComposerSurface({
   const formRef = useRef<HTMLFormElement | null>(null);
   const takenOver = takeover !== null;
   const { bodyLeaving, bodyFade } = useComposerTakeover(formRef, rootRef, takeover);
+  // The surface is reused across drafts now, so its view never shows the draft it just left.
+  const view = viewState.draftKey === draftKey ? viewState.view : EMPTY_VIEW;
+  const previewKey = previewState.draftKey === draftKey ? previewState.nodeKey : null;
+
+  const changeView = (recipe: (current: ComposerView) => ComposerView) =>
+    setViewState((previous) => {
+      const current = previous.draftKey === draftKey ? previous.view : EMPTY_VIEW;
+      const next = recipe(current);
+      return previous.draftKey === draftKey && next === previous.view
+        ? previous
+        : { draftKey, view: next };
+    });
+
+  const showPreview = (nodeKey: string | null) =>
+    setPreviewState((previous) =>
+      previous.draftKey === draftKey && previous.nodeKey === nodeKey
+        ? previous
+        : { draftKey, nodeKey },
+    );
 
   useEffect(() => {
     draftKeyRef.current = draftKey;
+  }, [draftKey]);
+
+  useLayoutEffect(() => {
+    historyRef.current = IDLE_HISTORY;
+    snippetCountRef.current = 0;
   }, [draftKey]);
 
   const edit = (fn: () => void) => {
@@ -175,6 +206,7 @@ export function ComposerSurface({
 
   const { blobUrls, dragging, uploadingCount, uploadError, clearUploadError, addFiles, ...ingest } =
     useComposerFileIngest({
+      resetKey: draftKey,
       insertEmbeds: (embeds) => edit(() => $insertEmbedsAtSelection(embeds)),
       screenFiles,
     });
@@ -224,7 +256,7 @@ export function ComposerSurface({
     contentChanged: boolean,
   ) => {
     const trigger = readPaletteTrigger(next.caret);
-    setView((current) => nextComposerView(current, next, trigger, contentChanged));
+    changeView((current) => nextComposerView(current, next, trigger, contentChanged));
     if (!contentChanged) return;
     const recalled = tags.has(COMPOSER_HISTORY_TAG);
     const restored = tags.has(DRAFT_RESTORE_TAG);
@@ -401,7 +433,7 @@ export function ComposerSurface({
             compact={compact}
             palette={paletteOpen}
             onFocusChange={setFocused}
-            onPreviewEmbed={setPreviewKey}
+            onPreviewEmbed={showPreview}
             embeds={view.embeds}
           />
           <input
@@ -437,11 +469,11 @@ export function ComposerSurface({
         </motion.div>
         <ComposerDropOverlay active={dragging} />
       </form>
-      <LazyMount when={previewEmbed !== null} onDismiss={() => setPreviewKey(null)}>
+      <LazyMount when={previewEmbed !== null} onDismiss={() => showPreview(null)}>
         <LazyComposerEmbedPreviewDialog
           embed={previewEmbed}
           returnFocusRef={rootRef}
-          onClose={() => setPreviewKey(null)}
+          onClose={() => showPreview(null)}
           onRemove={() => {
             if (previewKey !== null) edit(() => $removeEmbedNode(previewKey));
           }}

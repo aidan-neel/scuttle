@@ -1,8 +1,8 @@
-import { Plus as PlusIcon, X as XIcon } from "@mynaui/icons-react";
+import { useState } from "react";
+import { REVIEW_LIMITS, reviewGroupError, reviewVendor } from "@scuttle/contracts";
 import type { ModelSelection, ModelTierSource, ProviderSnapshot } from "@scuttle/contracts";
-import { ModelPicker } from "@/components/home/ModelPicker.tsx";
+import { RolePicker } from "./RolePicker.tsx";
 import { Button } from "@/components/ui/Button.tsx";
-import { Icon } from "@/components/ui/Icon.tsx";
 import type { StackScopeKind } from "./ModelStackSection.tsx";
 
 const pickNextSeat = (
@@ -10,9 +10,19 @@ const pickNextSeat = (
   existing: ReadonlyArray<ModelSelection>,
   fallback: ModelSelection,
 ): ModelSelection => {
-  const usedKinds = new Set(existing.map((s) => s.providerKind));
+  const usedKinds = new Set(existing.map(reviewVendor));
   const ready = providers.filter((p) => p.enabled && p.status === "ready" && p.models.length > 0);
-  const candidate = ready.find((p) => !usedKinds.has(p.kind)) ?? ready[0];
+  const candidate =
+    ready.find(
+      (p) =>
+        !usedKinds.has(
+          reviewVendor({
+            providerId: p.id,
+            providerKind: p.kind,
+            model: p.defaultModel ?? p.models[0]?.slug ?? "",
+          }),
+        ),
+    ) ?? ready[0];
   const model =
     candidate?.models.find((m) => m.slug === candidate.defaultModel) ??
     candidate?.models.find((m) => m.isDefault) ??
@@ -39,6 +49,7 @@ export const inheritedSourceLabel = (
 };
 
 export function SeatGroupRow({
+  group,
   title,
   description,
   seats,
@@ -51,6 +62,7 @@ export function SeatGroupRow({
   onChange,
   onReset,
 }: {
+  readonly group: keyof typeof REVIEW_LIMITS;
   readonly title: string;
   readonly description: string;
   readonly seats: ReadonlyArray<ModelSelection>;
@@ -64,94 +76,132 @@ export function SeatGroupRow({
   readonly onReset: () => void;
 }) {
   const badge = source === null ? null : inheritedSourceLabel(source, scopeKind, projectName);
-  const distinctProviders = new Set(seats.map((seat) => seat.providerKind)).size;
-  const minimum = title === "Panel" ? 2 : 3;
-  const hasDuplicateVendor = seats.length > 1 && distinctProviders < seats.length;
+  const [draft, setDraft] = useState<ReadonlyArray<ModelSelection> | null>(null);
+  const { max } = REVIEW_LIMITS[group];
+  const error = draft && reviewGroupError(group, draft);
+
+  function move(index: number, offset: number) {
+    if (!draft) return;
+    const next = [...draft];
+    const [item] = next.splice(index, 1);
+    if (!item) return;
+    next.splice(index + offset, 0, item);
+    setDraft(next);
+  }
 
   return (
-    <div className="space-y-2.5 px-4 py-3">
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="text-body text-fg">{title}</span>
-            <span className="flex gap-1" aria-hidden>
-              {Array.from({ length: minimum }, (_, index) => (
-                <span
-                  key={index}
-                  className={
-                    index < distinctProviders
-                      ? "h-1 w-3 rounded-full bg-success"
-                      : "h-1 w-3 rounded-full bg-fg/15"
-                  }
-                />
-              ))}
-            </span>
-            <span className="text-meta text-fg-muted">
-              {distinctProviders} of {minimum} providers
-            </span>
-            {badge !== null && seats.length > 0 && (
-              <span className="rounded-chip bg-fg/6 px-1.5 py-0.5 text-meta text-fg-muted">
-                {badge}
-              </span>
-            )}
-            {hasDuplicateVendor && (
-              <span className="text-meta text-warning">Use different providers</span>
-            )}
-          </div>
-          {badge && (
-            <p className="text-meta text-fg-muted">Editing copies these seats to this scope.</p>
-          )}
-          <p className="mt-0.5 text-label text-fg-muted">
-            {description}
-            {seats.length > 0 && " / " + seats.length + (seats.length === 1 ? " seat" : " seats")}
-          </p>
-        </div>
-        <div className="flex shrink-0 items-center gap-1">
-          {overridden && (
-            <Button variant="ghost" size="sm" onClick={onReset} className="text-meta text-fg-muted">
-              {scopeKind === "global" ? "Clear" : "Reset"}
-            </Button>
-          )}
+    <div className="space-y-2 px-4 py-2.5">
+      <div className="flex items-center gap-3">
+        <span className="w-20 shrink-0 text-body font-medium text-fg">{title}</span>
+        <span
+          className="min-w-0 flex-1 truncate text-label text-fg-muted"
+          title={seats.map((s) => s.model).join(", ")}
+        >
+          {seats.length
+            ? seats
+                .map(
+                  (s) =>
+                    providers
+                      .find((p) => p.id === s.providerId)
+                      ?.models.find((m) => m.slug === s.model)?.name ?? s.model,
+                )
+                .join("  /  ")
+            : description}
+        </span>
+        {badge && <span className="text-meta text-fg-muted">{badge}</span>}
+        {!draft && (
           <Button
             variant="ghost"
             size="sm"
-            onClick={() => onChange([...seats, pickNextSeat(providers, seats, fallbackSelection)])}
+            aria-label={"Edit " + title}
+            onClick={() => setDraft(seats)}
           >
-            <Icon icon={PlusIcon} />
-            Add seat
+            {seats.length ? "Edit" : "Set up"}
           </Button>
-        </div>
+        )}
       </div>
-
-      {seats.length > 0 && (
-        <div className="flex flex-col gap-1.5">
-          {seats.map((seat, idx) => (
-            <div
-              key={`${seat.providerId}-${seat.model}-${idx}`}
-              className="flex items-center justify-between gap-2 rounded-row bg-fg/[0.03] py-1 pr-1.5 pl-1.5 shadow-[inset_0_0_0_1px_var(--color-edge)]"
-            >
-              <ModelPicker
-                providers={providers}
+      {draft && (
+        <>
+          <div className="text-label text-fg-muted">
+            {description}. Put your preferred reviewer first.
+            {badge ? " Saving creates an override here." : ""}
+          </div>
+          {draft.map((seat, index) => (
+            <div key={index} className="flex flex-wrap items-center gap-2">
+              <span className="text-meta text-fg-muted">{index + 1}</span>
+              <RolePicker
+                label={title + " seat " + (index + 1)}
                 selection={seat}
-                align="start"
-                onChange={(next) => {
-                  const copy = [...seats];
-                  copy[idx] = next;
-                  onChange(copy);
-                }}
+                providers={providers}
+                onChange={(next) => setDraft(draft.with(index, next))}
               />
-              <button
-                type="button"
-                tabIndex={0}
-                aria-label={`Remove seat ${idx + 1} from ${title}`}
-                onClick={() => onChange(seats.filter((_, i) => i !== idx))}
-                className="flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-chip text-fg-faint outline-none transition-colors hover:bg-(--wash) hover:text-fg focus-visible:shadow-focus"
-              >
-                <Icon icon={XIcon} className="size-[0.8125rem]" />
-              </button>
+              <div className="ml-auto flex items-center">
+                <Button variant="ghost" size="sm" disabled={!index} onClick={() => move(index, -1)}>
+                  Up
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  disabled={index === draft.length - 1}
+                  onClick={() => move(index, 1)}
+                >
+                  Down
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => setDraft(draft.filter((_, i) => i !== index))}
+                >
+                  Remove
+                </Button>
+              </div>
             </div>
           ))}
-        </div>
+          {error && (
+            <p role="status" className="text-label text-fg-muted">
+              {error}
+            </p>
+          )}
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              variant="secondary"
+              size="sm"
+              disabled={draft.length >= max}
+              onClick={() =>
+                setDraft([...draft, pickNextSeat(providers, draft, fallbackSelection)])
+              }
+            >
+              Add seat
+            </Button>
+            {overridden && (
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => {
+                  onReset();
+                  setDraft(null);
+                }}
+              >
+                {scopeKind === "global" ? "Clear group" : "Reset override"}
+              </Button>
+            )}
+            <span className="flex-1" />
+            <Button variant="ghost" size="sm" onClick={() => setDraft(null)}>
+              Cancel
+            </Button>
+            <Button
+              variant="primary"
+              size="sm"
+              disabled={!!error}
+              onClick={() => {
+                onChange(draft);
+                setDraft(null);
+              }}
+            >
+              Save
+            </Button>
+          </div>
+        </>
       )}
     </div>
   );

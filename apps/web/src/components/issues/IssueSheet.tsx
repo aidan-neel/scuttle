@@ -175,7 +175,7 @@ export function IssueSheet({
                     <Icon icon={expanded ? MinimizeOneIcon : MaximizeIcon} />
                   </HeaderButton>
                 </span>
-                <Menu.Root>
+                <Menu.Root modal={false}>
                   <Tooltip content="More actions">
                     <Menu.Trigger
                       aria-label="More actions"

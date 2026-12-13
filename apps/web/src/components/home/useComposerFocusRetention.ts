@@ -26,14 +26,14 @@ export function useComposerFocusRetention(
 ) {
   useEffect(() => {
     if (!hasFinePointer()) return;
-    if (openingViewTakesFocus(document.activeElement, popupIsOpen())) {
+    if (openingViewTakesFocus(document.activeElement, popupIsOpen)) {
       returnFocusToComposer(composerId);
     }
   }, [composerId]);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (!typesIntoComposer(event, document.activeElement, popupIsOpen())) return;
+      if (!typesIntoComposer(event, document.activeElement, popupIsOpen)) return;
       focusDraftNow(composerId);
     };
 

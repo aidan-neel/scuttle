@@ -31,6 +31,7 @@ import {
   type PendingContextEffects,
 } from "./agent/turnContextEffects.ts";
 import type { LiveTracker } from "./live/liveTracker.ts";
+import { LiveActivityBuffer } from "./liveActivityBuffer.ts";
 import { LiveTurnBuffer } from "./liveTurnBuffer.ts";
 import { logRuntimeEvent } from "./runtimeLog.ts";
 import { capturePostTurnCheckpoint, capturePreTurnSnapshot } from "./threadCheckpointStore.ts";
@@ -94,6 +95,7 @@ export interface TurnRunnerDeps {
   readonly activeRuns: Map<string, ActiveRun>;
   readonly pendingApprovals: Map<string, PendingApprovalResolver>;
   readonly liveTurnBuffer?: LiveTurnBuffer;
+  readonly liveActivityBuffer?: LiveActivityBuffer;
   readonly recordLiveOutput?: LiveTracker["recordOutput"];
   readonly checkpointService?: CheckpointService.CheckpointService["Service"];
   readonly ingestImages?: IngestAssistantImages;
@@ -139,6 +141,7 @@ export const launchTurnExecution = (
   } = deps;
   const isClosed = () => isDisposed?.() === true;
   const liveTurnBuffer = deps.liveTurnBuffer ?? new LiveTurnBuffer(db);
+  const liveActivityBuffer = deps.liveActivityBuffer ?? new LiveActivityBuffer(db);
   const turnEpoch = turn.sessionEpoch ?? thread.sessionEpoch ?? 0;
   const controller = new AbortController();
   const done = Promise.withResolvers<void>();
@@ -158,6 +161,7 @@ export const launchTurnExecution = (
     db,
     eventBus,
     liveTurnBuffer,
+    liveActivityBuffer,
     recordLiveOutput: deps.recordLiveOutput,
     pendingApprovals,
     updateThreadStatus,
@@ -218,7 +222,6 @@ export const launchTurnExecution = (
     activeRun.settling = true;
     const completedAt = new Date().toISOString();
     const durationMs = Math.max(0, Date.parse(completedAt) - startedMs);
-    recorder.closeActivities(completedAt, outcome.status === "failed" ? "failed" : "completed");
     const { result } = outcome;
     const { finalMessage, report } = await ingestReplyImages(
       deps,
@@ -229,6 +232,9 @@ export const launchTurnExecution = (
     );
     if (isClosed()) return;
 
+    const trimmedReport = (report ?? result?.finalText)?.trim();
+    const finalReport =
+      trimmedReport !== undefined && trimmedReport.length > 0 ? trimmedReport : undefined;
     const { assistantText, thinkingText, turnTotals, firstTokenMs } = recorder.output();
     const budgetedUsage = withContextBreakdown(
       outcome.usage,
@@ -241,15 +247,27 @@ export const launchTurnExecution = (
       ? interruptedTurnUsage(reportedUsage, assistantText.length)
       : reportedUsage;
     const { model, providerId, effort } = turn.modelSelection;
-    const { settledTurn, performance } = await retryWhileBusy(
+    const batch = recorder.prepareSettlement(
+      completedAt,
+      outcome.status === "failed" ? "failed" : "completed",
+    );
+    const { settledTurn, performance, events } = await retryWhileBusy(
       db.transaction(() => {
-        const reportedCost = recordHarnessResult(db, thread.id, turn.id, {
-          ...result,
-          ...omitUndefined({
-            finalText: report,
-            turnTotals: interrupted ? billedUsage : result?.turnTotals,
-          }),
-        });
+        const events = recorder.applySettlement(batch);
+        const reportedCost = recordHarnessResult(
+          db,
+          thread.id,
+          turn.id,
+          {
+            ...result,
+            ...omitUndefined({
+              finalText: report,
+              turnTotals: interrupted ? billedUsage : result?.turnTotals,
+            }),
+          },
+          // The outcome row writes the final report in its single UPDATE.
+          { writeFinalReport: false },
+        );
         const costUsd =
           reportedCost ??
           (outcome.status === "completed" ? undefined : estimateTurnCost(model, billedUsage));
@@ -260,6 +278,7 @@ export const launchTurnExecution = (
           costUsd,
           finalMessage,
           thinkingText,
+          finalReport,
           completedAt,
           durationMs,
         });
@@ -282,10 +301,12 @@ export const launchTurnExecution = (
           completedAt,
         );
 
-        return { settledTurn, performance };
+        return { settledTurn, performance, events };
       }),
       SETTLE_RETRY,
     );
+    recorder.commitSettlement(batch);
+    for (const event of [...events, ...batch.events]) eventBus.publishSync(event);
     liveTurnBuffer.delete(turn.id);
     logRuntimeEvent({
       event: "turn.finished",
@@ -425,6 +446,11 @@ export const launchTurnExecution = (
     .finally(() => {
       releaseRun();
       liveTurnBuffer.delete(turn.id);
+      try {
+        liveActivityBuffer.flushTurn(turn.id);
+      } catch {
+        // Settlement already persisted every activity; a closed database needs no further writes.
+      }
       done.resolve();
     });
 };

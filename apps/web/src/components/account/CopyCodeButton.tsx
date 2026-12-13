@@ -17,7 +17,13 @@ const LOOK = {
   failed: { icon: XIcon, label: "Copy failed", tone: "text-danger" },
 } as const;
 
-export function CopyCodeButton({ code }: { readonly code: string }) {
+export function CopyCodeButton({
+  code,
+  label = "Copy code",
+}: {
+  readonly code: string;
+  readonly label?: string;
+}) {
   const [state, setState] = useState<CopyState>({ status: "idle", attempt: 0 });
   const attempts = useRef(0);
   const look = LOOK[state.status];
@@ -48,7 +54,7 @@ export function CopyCodeButton({ code }: { readonly code: string }) {
     <button
       type="button"
       tabIndex={0}
-      aria-label="Copy code"
+      aria-label={label}
       onClick={() => void copy()}
       className={cn(
         "-mr-1.5 flex h-6 cursor-pointer items-center gap-1 rounded-chip px-1.5 text-meta outline-none transition-[color,background-color,box-shadow] duration-(--dur-hover) ease-hover hover:bg-(--wash) hover:text-fg focus-visible:shadow-focus active:scale-[0.96]",

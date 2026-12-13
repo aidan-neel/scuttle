@@ -1,5 +1,5 @@
 import type { EditorContent } from "./ComposerLexicalPlugins.tsx";
-import { serializeComposerSegments } from "./composerSerialize.ts";
+import { hasComposerDraft } from "./composerSerialize.ts";
 import { type PaletteTrigger, samePaletteTrigger } from "./useComposerPalette.ts";
 
 type PlacedEmbeds = EditorContent["embeds"];
@@ -13,7 +13,7 @@ export interface ComposerView {
 
 export const EMPTY_VIEW: ComposerView = { hasDraft: false, embeds: [], trigger: null };
 
-const sameEmbeds = (a: PlacedEmbeds, b: PlacedEmbeds) =>
+export const sameComposerEmbeds = (a: PlacedEmbeds, b: PlacedEmbeds) =>
   a === b ||
   (a.length === b.length &&
     a.every((placed, index) => {
@@ -33,11 +33,11 @@ export const nextComposerView = (
   trigger: PaletteTrigger | null,
   contentChanged: boolean,
 ): ComposerView => {
-  const hasDraft = contentChanged
-    ? serializeComposerSegments(content.segments) !== null
-    : current.hasDraft;
+  const hasDraft = contentChanged ? hasComposerDraft(content.segments) : current.hasDraft;
   const embeds =
-    contentChanged && !sameEmbeds(current.embeds, content.embeds) ? content.embeds : current.embeds;
+    contentChanged && !sameComposerEmbeds(current.embeds, content.embeds)
+      ? content.embeds
+      : current.embeds;
   const sameTrigger = samePaletteTrigger(current.trigger, trigger);
   if (hasDraft === current.hasDraft && embeds === current.embeds && sameTrigger) return current;
 

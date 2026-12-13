@@ -26,7 +26,7 @@ import {
   SKIP_SELECTION_FOCUS_TAG,
   type UpdateListenerPayload,
 } from "lexical";
-import { useEffect, useEffectEvent } from "react";
+import { useEffectEvent, useLayoutEffect } from "react";
 import { getDesktopBridge } from "@/lib/desktopBridge.ts";
 import { resolveGlobalShortcut } from "@/lib/globalShortcuts.ts";
 import { IS_MAC } from "@/speech/VoiceContext.tsx";
@@ -391,7 +391,8 @@ export function ComposerEditorPlugin({ onKeyDown, onPaste, onUpdate }: ComposerE
   const paste = useEffectEvent(onPaste);
   const update = useEffectEvent(onUpdate);
 
-  useEffect(() => {
+  // Registers in the layout phase so it sees the draft restore that runs in the same phase.
+  useLayoutEffect(() => {
     return mergeRegister(
       registerSmartPunctuationGuard(editor),
       editor.registerCommand(

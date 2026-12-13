@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+### Model stack
+
+- Choose models and effort by task role, add custom roles, and order Review and Council seats. Existing size assignments still work.
+- Bots work inline by default. An explicit workflow command enables delegation for the current task.
+
 ### Bot conversations
 
 - Bot replies keep lists and quotes in the same bubble as their introduction. Only the latest reply shows the avatar. Select Activity to see completed steps and failures.

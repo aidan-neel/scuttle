@@ -116,10 +116,31 @@ if (!fontsSettled && typeof document !== "undefined" && document.fonts !== undef
   });
 }
 
+const REDUCED_MOTION_QUERY = "(prefers-reduced-motion: reduce)";
+
+let reducedMotion: boolean | null = null;
+
+const prefersReducedMotion = (): boolean => {
+  if (reducedMotion !== null) return reducedMotion;
+  if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
+    reducedMotion = true;
+    return reducedMotion;
+  }
+
+  const query = window.matchMedia(REDUCED_MOTION_QUERY);
+  reducedMotion = query.matches;
+  query.addEventListener("change", (event) => {
+    reducedMotion = event.matches;
+  });
+
+  return reducedMotion;
+};
+
 const motionAllowed = () =>
   fontsSettled &&
+  typeof document !== "undefined" &&
   document.documentElement.dataset.render !== "software" &&
-  !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  !prefersReducedMotion();
 
 function useMorphWidth(enabled: boolean) {
   const outerRef = useRef<HTMLSpanElement>(null);
@@ -132,11 +153,11 @@ function useMorphWidth(enabled: boolean) {
     let previous: number | null = null;
     const settle = (event: TransitionEvent) => {
       if (event.target !== outer || event.propertyName !== "width") return;
+      outer.removeEventListener("transitionend", settle);
       outer.style.width = "";
       outer.style.transition = "";
       outer.style.overflowX = "";
     };
-    outer.addEventListener("transitionend", settle);
     const stop = observeMorph(inner, (next) => {
       const from = outer.style.width === "" ? previous : outer.getBoundingClientRect().width;
       previous = next;
@@ -148,6 +169,7 @@ function useMorphWidth(enabled: boolean) {
       outer.getBoundingClientRect();
       outer.style.transition = MORPH_TRANSITION;
       outer.style.width = `${next}px`;
+      outer.addEventListener("transitionend", settle);
     });
     return () => {
       stop();

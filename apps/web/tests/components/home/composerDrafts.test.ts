@@ -246,6 +246,27 @@ describe("createDraftAutosave", () => {
     autosave.dispose();
   });
 
+  test("serializes a lazy draft only when the save runs", () => {
+    const { storage, writes } = memoryStorage();
+    const autosave = createDraftAutosave({ key: "thread:a", storage, page: null });
+    let reads = 0;
+    autosave.queueLazy(() => {
+      reads += 1;
+      return text("typed lazily");
+    });
+    expect(reads).toBe(0);
+    autosave.dispose();
+    expect(reads).toBe(1);
+    expect(readComposerDraft("thread:a", storage)?.text).toBe("typed lazily");
+
+    const skipped = createDraftAutosave({ key: "thread:b", storage, page: null });
+    skipped.queueLazy(() => null);
+    const before = writes();
+    skipped.dispose();
+    expect(writes()).toBe(before);
+    autosave.dispose();
+  });
+
   test("persists a waiting draft when the desktop app is about to quit", () => {
     const { storage } = memoryStorage();
     const listeners = new Set<() => void>();

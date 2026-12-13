@@ -110,17 +110,17 @@ const ProjectDeletedEvent = Schema.Struct({
   projectId: ProjectId,
 });
 
-const ThreadUpsertedEvent = Schema.Struct({
+export const ThreadUpsertedEvent = Schema.Struct({
   kind: Schema.Literals(["thread.upserted"]),
   thread: Thread,
 });
 
-const ThreadDeletedEvent = Schema.Struct({
+export const ThreadDeletedEvent = Schema.Struct({
   kind: Schema.Literals(["thread.deleted"]),
   threadId: ThreadId,
 });
 
-const TurnUpsertedEvent = Schema.Struct({
+export const TurnUpsertedEvent = Schema.Struct({
   kind: Schema.Literals(["turn.upserted"]),
   turn: ThreadTurn,
 });
@@ -134,17 +134,17 @@ export const TurnDeltaEvent = Schema.Struct({
   offset: Schema.optionalKey(Schema.Number),
 });
 
-const TurnActivityEvent = Schema.Struct({
+export const TurnActivityEvent = Schema.Struct({
   kind: Schema.Literals(["turn.activity"]),
   activity: ActivityItem,
 });
 
-const ThreadLiveEvent = Schema.Struct({
+export const ThreadLiveEvent = Schema.Struct({
   kind: Schema.Literals(["thread.live"]),
   live: ThreadLive,
 });
 
-const ApprovalUpdatedEvent = Schema.Struct({
+export const ApprovalUpdatedEvent = Schema.Struct({
   kind: Schema.Literals(["approval.updated"]),
   approval: PendingApproval,
 });

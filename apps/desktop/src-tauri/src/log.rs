@@ -45,6 +45,38 @@ static SECRET_VALUES: LazyLock<Vec<(Regex, &'static str)>> = LazyLock::new(|| {
     .collect()
 });
 
+/// Substrings every secret pattern needs, so a line without one skips the regex passes entirely.
+const SECRET_HINTS: &[&[u8]] = &[
+    b"://",
+    b"bearer",
+    b"basic",
+    b"sk-",
+    b"pk-",
+    b"rk-",
+    b"gh",
+    b"token",
+    b"secret",
+    b"pass",
+    b"api",
+    b"private",
+    b"credential",
+    b"cookie",
+    b"auth",
+];
+
+fn involves_secret(text: &str) -> bool {
+    let bytes = text.as_bytes();
+    SECRET_HINTS
+        .iter()
+        .any(|hint| contains_ascii_ci(bytes, hint))
+}
+
+fn contains_ascii_ci(haystack: &[u8], needle: &[u8]) -> bool {
+    haystack
+        .windows(needle.len())
+        .any(|window| window.eq_ignore_ascii_case(needle))
+}
+
 #[allow(clippy::expect_used)]
 fn compiled(pattern: &str) -> Regex {
     Regex::new(pattern).expect("redaction patterns are static and valid")
@@ -250,6 +282,9 @@ pub fn log_entry(ts: &str, level: Level, event: &str, detail: &Value) -> String 
 
 /// Masks tokens, credentials, and secret assignments in free text such as server output.
 pub fn redact_secrets(text: &str) -> String {
+    if !involves_secret(text) {
+        return text.to_owned();
+    }
     SECRET_VALUES
         .iter()
         .fold(text.to_owned(), |current, (pattern, replacement)| {
@@ -323,6 +358,23 @@ mod tests {
         let redacted = redact_text("keys sk-abcdefghijk ghp_abcdefghijklmnop");
 
         assert_eq!(redacted, "keys sk-[redacted] ghp_[redacted]");
+    }
+
+    #[test]
+    fn skips_the_regex_passes_for_lines_without_secret_markers() {
+        let line = "server listening on 127.0.0.1 port 4310";
+
+        assert!(!involves_secret(line));
+        assert_eq!(redact_secrets(line), line);
+    }
+
+    #[test]
+    fn keeps_redacting_lines_that_carry_a_marker() {
+        assert!(involves_secret("Connection: keep-alive AUTHORIZATION"));
+        assert_eq!(
+            redact_secrets("API_KEY=xyz password=hunter2"),
+            "API_KEY=[redacted] password=[redacted]"
+        );
     }
 
     #[test]
