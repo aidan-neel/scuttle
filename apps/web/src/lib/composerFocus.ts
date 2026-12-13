@@ -24,6 +24,9 @@ type TypingKey = Pick<
 export const popupIsOpen = (root: ParentNode = document): boolean =>
   root.querySelector(OPEN_POPUP) !== null;
 
+/** Answers whether a popup is open, asked only once a caller needs the answer. */
+export type PopupProbe = () => boolean;
+
 const isPasteChord = (event: TypingKey) =>
   (event.metaKey || event.ctrlKey) && !event.altKey && event.key.toLowerCase() === "v";
 
@@ -39,27 +42,28 @@ const isPrintable = (event: TypingKey) =>
 const isBody = (element: Element | null) => element === null || element.tagName === "BODY";
 
 /** Whether focus can move to the composer without leaving a field, a popup, or a list's typeahead. */
-export const canTakeComposerFocus = (active: Element | null, popupOpen: boolean): boolean => {
-  if (popupOpen) return false;
-  if (isBody(active)) return true;
+export const canTakeComposerFocus = (active: Element | null, hasOpenPopup: PopupProbe): boolean => {
+  if (isEditableElement(active)) return false;
+  if (hasOpenPopup()) return false;
 
-  return !isEditableElement(active) && active?.closest(COMPOSITE_WIDGET) === null;
+  return isBody(active) || active?.closest(COMPOSITE_WIDGET) === null;
 };
 
 /** A view that opens takes focus from a click, never from a control the reader reached by keyboard. */
-export const openingViewTakesFocus = (active: Element | null, popupOpen: boolean): boolean =>
-  canTakeComposerFocus(active, popupOpen) && (isBody(active) || !active?.matches(":focus-visible"));
+export const openingViewTakesFocus = (active: Element | null, hasOpenPopup: PopupProbe): boolean =>
+  canTakeComposerFocus(active, hasOpenPopup) &&
+  (isBody(active) || !active?.matches(":focus-visible"));
 
 /** A printable key or a paste outside any field should land in the composer. */
 export const typesIntoComposer = (
   event: TypingKey,
   active: Element | null,
-  popupOpen: boolean,
+  hasOpenPopup: PopupProbe,
 ): boolean => {
   if (event.defaultPrevented || event.isComposing) return false;
   if (!isPrintable(event) && !isPasteChord(event)) return false;
 
-  return canTakeComposerFocus(active, popupOpen);
+  return canTakeComposerFocus(active, hasOpenPopup);
 };
 
 const composerRoot = (editor: HTMLElement) => editor.closest("[data-composer]");

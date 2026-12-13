@@ -5,7 +5,7 @@ import {
   useReducedMotion,
   useTransform,
 } from "motion/react";
-import { useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { spring } from "@/lib/motion";
 import { sidebarFrameWidth } from "@/lib/sidebarMotion.ts";
 import { focusGoesInert, focusShownSidebarToggle } from "@/lib/sidebarToggleFocus.ts";
@@ -27,19 +27,22 @@ export function useSidebarGlide() {
   const reduceMotion = useReducedMotion() === true;
   const collapseAnimation = useRef<AnimationPlaybackControls | null>(null);
 
-  const toggle = (next: boolean) => {
-    const shown = next ? "collapse" : "expand";
-    const handOffFocus = focusGoesInert(shown);
-    setOpen(next);
-    // Motion shows the Expand sidebar button on its next frame, and a hidden button can't take focus.
-    if (handOffFocus) requestAnimationFrame(() => focusShownSidebarToggle(shown));
+  const toggle = useCallback(
+    (next: boolean) => {
+      const shown = next ? "collapse" : "expand";
+      const handOffFocus = focusGoesInert(shown);
+      setOpen(next);
+      // Motion shows the Expand sidebar button on its next frame, and a hidden button can't take focus.
+      if (handOffFocus) requestAnimationFrame(() => focusShownSidebarToggle(shown));
 
-    const target = next ? 0 : 1;
-    collapseAnimation.current?.stop();
-    collapseAnimation.current = null;
-    if (reduceMotion) collapseProgress.jump(target);
-    else collapseAnimation.current = animate(collapseProgress, target, spring.sidebar);
-  };
+      const target = next ? 0 : 1;
+      collapseAnimation.current?.stop();
+      collapseAnimation.current = null;
+      if (reduceMotion) collapseProgress.jump(target);
+      else collapseAnimation.current = animate(collapseProgress, target, spring.sidebar);
+    },
+    [collapseProgress, reduceMotion],
+  );
 
   const resize = (next: number) => {
     const clamped = clampSidebarWidth(next);

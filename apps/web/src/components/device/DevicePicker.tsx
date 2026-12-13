@@ -47,7 +47,7 @@ export function DevicePicker({ devices, selected, onSelect }: DevicePickerProps)
   const groups = groupByHost(devices);
 
   return (
-    <Menu.Root>
+    <Menu.Root modal={false}>
       <Menu.Trigger
         aria-label={`Device: ${selected?.name ?? "none"}`}
         className={pillTriggerClass("min-w-0 max-w-64")}

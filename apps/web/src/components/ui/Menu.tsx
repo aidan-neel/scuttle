@@ -22,6 +22,7 @@ export function MenuPopup({
   className,
   popupRef,
   finalFocus,
+  disableAnchorTracking = false,
 }: {
   children: ReactNode;
   label: string;
@@ -30,10 +31,24 @@ export function MenuPopup({
   className?: string;
   popupRef?: RefObject<HTMLDivElement | null>;
   finalFocus?: Menu.Popup.Props["finalFocus"];
+  /** For a trigger that cannot scroll while the menu is open: skips observing its ancestors. */
+  disableAnchorTracking?: boolean;
 }) {
+  // The viewport as an explicit boundary keeps `getClippingRect` from walking every
+  // overflow ancestor of the trigger on each position update.
+  const viewport = typeof document === "undefined" ? undefined : document.documentElement;
+
   return (
     <Menu.Portal>
-      <Menu.Positioner side={side} sideOffset={4} align={align} className="z-50 outline-none">
+      <Menu.Positioner
+        side={side}
+        sideOffset={4}
+        align={align}
+        positionMethod="fixed"
+        collisionBoundary={viewport}
+        disableAnchorTracking={disableAnchorTracking}
+        className="z-50 outline-none"
+      >
         <Menu.Popup
           ref={popupRef}
           aria-label={label}

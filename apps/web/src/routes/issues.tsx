@@ -244,7 +244,7 @@ function IssuesPage() {
 
             <div className="flex-1" />
 
-            <Menu.Root>
+            <Menu.Root modal={false}>
               <Menu.Trigger
                 className={cn(
                   "inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-control border border-edge bg-panel px-2.5 text-label text-fg-secondary outline-none hover:border-edge-strong hover:text-fg",

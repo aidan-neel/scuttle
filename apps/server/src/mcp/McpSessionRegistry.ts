@@ -59,6 +59,7 @@ export const makeMcpSessionRegistry = (options?: McpSessionRegistryOptions): Mcp
   const ttlMs = options?.ttlMs ?? DEFAULT_MCP_SESSION_TTL_MS;
   const now = options?.now ?? (() => Date.now());
   const sessions = new Map<string, StoredSession>();
+  const verifiedTokens = new Map<string, string>();
 
   const isExpired = (entry: StoredSession, timestamp: number): boolean =>
     timestamp - entry.context.lastSeenAt > ttlMs;
@@ -91,6 +92,24 @@ export const makeMcpSessionRegistry = (options?: McpSessionRegistryOptions): Mcp
   const verifyAuthorization: McpSessionRegistry["verifyAuthorization"] = (authHeader) => {
     const token = extractBearerToken(authHeader);
     if (token === null) return null;
+
+    const cachedKey = verifiedTokens.get(token);
+    if (cachedKey !== undefined) {
+      const cached = sessions.get(cachedKey);
+      if (cached === undefined) {
+        verifiedTokens.delete(token);
+        return null;
+      }
+      const timestamp = now();
+      if (isExpired(cached, timestamp)) {
+        sessions.delete(cachedKey);
+        verifiedTokens.delete(token);
+        return null;
+      }
+      cached.context.lastSeenAt = timestamp;
+      return { ...cached.context };
+    }
+
     const candidateDigest = sha256Digest(token);
     const key = candidateDigest.toString("hex");
     const entry = sessions.get(key);
@@ -106,6 +125,7 @@ export const makeMcpSessionRegistry = (options?: McpSessionRegistryOptions): Mcp
       sessions.delete(key);
       return null;
     }
+    verifiedTokens.set(token, key);
     entry.context.lastSeenAt = timestamp;
     return { ...entry.context };
   };
@@ -118,6 +138,9 @@ export const makeMcpSessionRegistry = (options?: McpSessionRegistryOptions): Mcp
         removed += 1;
       }
     }
+    for (const [token, key] of verifiedTokens) {
+      if (!sessions.has(key)) verifiedTokens.delete(token);
+    }
     return removed;
   };
 
@@ -129,6 +152,9 @@ export const makeMcpSessionRegistry = (options?: McpSessionRegistryOptions): Mcp
         sessions.delete(key);
         removed += 1;
       }
+    }
+    for (const [token, key] of verifiedTokens) {
+      if (!sessions.has(key)) verifiedTokens.delete(token);
     }
     return removed;
   };

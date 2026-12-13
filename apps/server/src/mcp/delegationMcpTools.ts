@@ -9,6 +9,10 @@ const NonEmpty = Schema.String.check(Schema.isMinLength(1));
 const MessageArgs = Schema.Struct({ delegationId: NonEmpty, message: NonEmpty });
 const AnswerArgs = Schema.Struct({ delegationId: NonEmpty, answer: NonEmpty });
 
+const decodeMessageArgs = Schema.decodeUnknownSync(MessageArgs);
+const decodeAnswerArgs = Schema.decodeUnknownSync(AnswerArgs);
+const decodeAskParentArgs = Schema.decodeUnknownSync(AskDelegationParentInput);
+
 export const DELEGATION_MCP_TOOLS: ReadonlyArray<McpToolDefinition> = [
   {
     name: "scuttle_task_answer",
@@ -103,21 +107,21 @@ export const dispatchDelegationMcpTool = async (
 ): Promise<unknown> => {
   switch (name) {
     case "scuttle_task_answer": {
-      const input = Schema.decodeUnknownSync(AnswerArgs)(args);
+      const input = decodeAnswerArgs(args);
       deps.guard.assertDelegation(input.delegationId, "answering a worker's question");
       await deps.answer(input.delegationId, input.answer);
       return await deps.status(input.delegationId);
     }
     case "scuttle_ask_parent":
-      return await deps.ask(Schema.decodeUnknownSync(AskDelegationParentInput)(args));
+      return await deps.ask(decodeAskParentArgs(args));
     case "scuttle_task_message": {
-      const input = Schema.decodeUnknownSync(MessageArgs)(args);
+      const input = decodeMessageArgs(args);
       deps.guard.assertDelegation(input.delegationId, "messaging a worker");
       await deps.message(input.delegationId, input.message);
       return await deps.status(input.delegationId);
     }
     case "scuttle_task_steer": {
-      const input = Schema.decodeUnknownSync(MessageArgs)(args);
+      const input = decodeMessageArgs(args);
       deps.guard.assertDelegation(input.delegationId, "steering a worker");
       await deps.steer(input.delegationId, input.message);
       return { ...(await deps.status(input.delegationId)), delivery: "new_turn" };

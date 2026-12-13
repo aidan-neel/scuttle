@@ -133,6 +133,28 @@ describe("composer focus retention", () => {
     expect(document.activeElement).toBe(document.body);
   });
 
+  test("typing in the composer runs no page-wide overlay lookup", async () => {
+    await renderComponent(() => <View composerId="composer-a" />, "Copy");
+    expect(document.activeElement).toBe(composer("composer-a"));
+
+    const original: typeof document.querySelector = document.querySelector.bind(document);
+    let lookups = 0;
+    function counted<E extends Element = Element>(selectors: string): E | null {
+      lookups += 1;
+      return original<E>(selectors);
+    }
+    document.querySelector = counted;
+    try {
+      for (const key of ["h", "i", "j"]) {
+        await act(async () => press(key));
+      }
+    } finally {
+      document.querySelector = original;
+    }
+
+    expect(lookups).toBe(0);
+  });
+
   test("typing never leaves a field, a focused button's Space, shortcuts, or an open dialog", async () => {
     const host = await renderComponent(() => <View composerId="composer-a" />, "Copy");
     const search = host.querySelector<HTMLInputElement>('input[aria-label="Search"]');

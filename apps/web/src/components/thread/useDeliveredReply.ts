@@ -22,6 +22,7 @@ export function useDeliveredReply(turn: ThreadTurn) {
   const paused = approval !== undefined || step?.status === "running";
   const boundary = approval?.id ?? step?.id;
   const [sent, setSent] = useState(() => ({ boundary, text: paused ? text : "" }));
+  const [delivered, setDelivered] = useState({ prefix: "", text: "" });
 
   if (turn.status !== "running") {
     return {
@@ -37,7 +38,12 @@ export function useDeliveredReply(turn: ThreadTurn) {
 
   const normalized = text.replaceAll("\r\n", "\n");
   const end = normalized.lastIndexOf("\n\n");
-  const completed = completedMessages(end < 0 ? "" : normalized.slice(0, end + 2));
+  const prefix = end < 0 ? "" : normalized.slice(0, end + 2);
+  // The prefix holds every message but the open one, so a chunk inside that last message leaves
+  // the lexer and the split alone.
+  const stale = delivered.prefix !== prefix;
+  const completed = stale ? completedMessages(prefix) : delivered.text;
+  if (stale) setDelivered({ prefix, text: completed });
   return {
     content: completed.length > confirmed.length ? completed : confirmed,
     typing: !paused,

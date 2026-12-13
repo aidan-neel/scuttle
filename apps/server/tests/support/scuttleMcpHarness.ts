@@ -31,7 +31,7 @@ interface DelEntry {
   model: string;
 }
 
-const makeHarness = () => {
+const makeHarness = (overrides?: (db: Database) => Partial<ScuttleMcpDeps>) => {
   const db = new Database(":memory:");
   let nowMs = Date.parse("2026-11-27T12:00:00.000Z");
   const perfService = makeModelPerformanceService(db, { now: () => nowMs });
@@ -173,6 +173,7 @@ const makeHarness = () => {
       extensionCalls.push({ name, args });
       return { handled: true, result: [{ id: "a" }] };
     },
+    ...overrides?.(db),
   };
 
   const handler = createScuttleMcpHandler({ registry, deps });
@@ -216,8 +217,11 @@ const makeHarness = () => {
   return { db, registry, vizStore, extensionCalls, handler, issued, rpc, callTool };
 };
 
-export const withHarness = async (fn: (h: ReturnType<typeof makeHarness>) => Promise<void>) => {
-  const h = makeHarness();
+export const withHarness = async (
+  fn: (h: ReturnType<typeof makeHarness>) => Promise<void>,
+  overrides?: (db: Database) => Partial<ScuttleMcpDeps>,
+) => {
+  const h = makeHarness(overrides);
   try {
     await fn(h);
   } finally {

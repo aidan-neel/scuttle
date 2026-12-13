@@ -23,8 +23,11 @@ interface ResolveShortcutOptions {
   readonly isMac: boolean;
   readonly isDesktop: boolean;
   readonly isEditableTarget: boolean;
-  readonly hasOpenDialog?: boolean;
+  readonly hasOpenDialog?: boolean | (() => boolean);
 }
+
+const dialogIsOpen = (probe: boolean | (() => boolean) | undefined): boolean =>
+  typeof probe === "function" ? probe() : probe === true;
 
 export const isEditableElement = (target: EventTarget | null): boolean => {
   if (!(target instanceof HTMLElement)) return false;
@@ -130,7 +133,7 @@ export const resolveGlobalShortcut = (
   const altOnly = event.altKey && !event.metaKey && !event.ctrlKey && !event.shiftKey;
   const key = event.key.toLowerCase();
 
-  if (!options.isEditableTarget && !options.hasOpenDialog && isBareSlash(event)) {
+  if (!options.isEditableTarget && isBareSlash(event) && !dialogIsOpen(options.hasOpenDialog)) {
     return { kind: "focus-composer" };
   }
 

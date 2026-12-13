@@ -261,7 +261,17 @@ const PERF_MCP_TOOL_NAMES: ReadonlySet<string> = new Set([
   "scuttle_perf_query",
 ]);
 
+const LISTED_MCP_TOOLS_WITHOUT_PERF: ReadonlyArray<McpToolDefinition> = SCUTTLE_MCP_TOOLS.filter(
+  (tool) => !PERF_MCP_TOOL_NAMES.has(tool.name),
+);
+
+const LISTED_MCP_TOOL_NAMES_WITH_PERF: ReadonlySet<string> = new Set(SCUTTLE_MCP_TOOL_NAMES);
+const LISTED_MCP_TOOL_NAMES_WITHOUT_PERF: ReadonlySet<string> = new Set(
+  LISTED_MCP_TOOLS_WITHOUT_PERF.map((tool) => tool.name),
+);
+
 export const listedMcpTools = (perfTrackingEnabled: boolean): ReadonlyArray<McpToolDefinition> =>
-  perfTrackingEnabled
-    ? SCUTTLE_MCP_TOOLS
-    : SCUTTLE_MCP_TOOLS.filter((tool) => !PERF_MCP_TOOL_NAMES.has(tool.name));
+  perfTrackingEnabled ? SCUTTLE_MCP_TOOLS : LISTED_MCP_TOOLS_WITHOUT_PERF;
+
+export const listedMcpToolNames = (perfTrackingEnabled: boolean): ReadonlySet<string> =>
+  perfTrackingEnabled ? LISTED_MCP_TOOL_NAMES_WITH_PERF : LISTED_MCP_TOOL_NAMES_WITHOUT_PERF;

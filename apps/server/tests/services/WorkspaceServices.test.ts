@@ -121,4 +121,27 @@ describe("Workspace server services", () => {
       await server.stop();
     }
   });
+
+  it("serves repeated workspace reads from cache and invalidates after a write", async () => {
+    const server = await startScuttleServer({ port: 0, dbPath: ":memory:" });
+    try {
+      const first = await (await fetch(`${server.url}/api/workspace`)).text();
+      const second = await (await fetch(`${server.url}/api/workspace`)).text();
+      expect(second).toBe(first);
+      expect(second).not.toContain("No project");
+
+      const scratch = await fetch(`${server.url}/api/projects/scratch`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: "{}",
+      });
+      expect(scratch.status).toBe(200);
+
+      const third = await (await fetch(`${server.url}/api/workspace`)).text();
+      expect(third).not.toBe(first);
+      expect(third).toContain("No project");
+    } finally {
+      await server.stop();
+    }
+  });
 });

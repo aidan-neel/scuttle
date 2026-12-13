@@ -104,13 +104,14 @@ const setFloor = (content: HTMLElement, px: number | null) => {
   content.style.flexShrink = px === null ? "" : "0";
 };
 
-const paddingBottomOf = (el: Element) => Number.parseFloat(getComputedStyle(el).paddingBottom) || 0;
+export const bottomPaddingOf = (el: Element) =>
+  Number.parseFloat(getComputedStyle(el).paddingBottom) || 0;
 
 /** How far below the content's top an anchored reserve reaches, as content would. */
 const reserveReachPx = (content: HTMLElement) => {
   const topPx = content.getBoundingClientRect().top;
   const reaches = markedIn("reserve", content).map(
-    (el) => el.getBoundingClientRect().bottom - paddingBottomOf(el) - topPx,
+    (el) => el.getBoundingClientRect().bottom - bottomPaddingOf(el) - topPx,
   );
 
   return Math.max(0, ...reaches);
@@ -332,7 +333,7 @@ export const makeEndRoom = (
       stopWatchingQuiet();
       if (content !== null) {
         setFloor(content, null);
-        content.style.paddingBottom = "";
+        if (content.style.paddingBottom !== "") content.style.paddingBottom = "";
       }
       roomPx = 0;
       covering = false;

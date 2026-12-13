@@ -1,9 +1,10 @@
 import { ArrowLeft as ArrowLeftIcon } from "@mynaui/icons-react";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useLeaveSettings } from "@/components/shell/settingsNavigation.ts";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { cn } from "@/lib/utils";
+import { preloadSettingsSection } from "./lazySections.ts";
 import { SearchField } from "./primitives.tsx";
 import { ALL_SECTIONS, type SectionEntry, type SectionId } from "./sections.ts";
 import { filterSettingsGroups, matchingGroupAnchor } from "./sectionSearch.ts";
@@ -56,6 +57,8 @@ export function SettingsSidebarNav({ active }: { readonly active: SectionId }) {
                   {...groupHash(section, query)}
                   tabIndex={0}
                   aria-current={selected ? "page" : undefined}
+                  onPointerEnter={() => preloadSettingsSection(section.id)}
+                  onFocus={() => preloadSettingsSection(section.id)}
                   className={cn(
                     ITEM,
                     selected
@@ -80,12 +83,29 @@ export function SettingsSidebarNav({ active }: { readonly active: SectionId }) {
   );
 }
 
-const revealInline = (node: HTMLAnchorElement | null) => {
-  node?.scrollIntoView({ block: "nearest", inline: "nearest" });
+const revealWhenClipped = (nav: HTMLElement, item: HTMLElement) => {
+  const box = nav.getBoundingClientRect();
+  const rect = item.getBoundingClientRect();
+  if (rect.left >= box.left && rect.right <= box.right) return;
+  item.scrollIntoView({ block: "nearest", inline: "nearest" });
 };
 
 export function SettingsNavCompact({ active }: { readonly active: SectionId }) {
   const leaveSettings = useLeaveSettings();
+  const navRef = useRef<HTMLElement | null>(null);
+
+  useEffect(() => {
+    const nav = navRef.current;
+    if (nav === null) return;
+
+    const frame = requestAnimationFrame(() => {
+      const item = nav.querySelector<HTMLElement>('[aria-current="page"]');
+      if (item !== null) revealWhenClipped(nav, item);
+    });
+
+    return () => cancelAnimationFrame(frame);
+  }, [active]);
+
   return (
     <div className="flex shrink-0 flex-col gap-2 border-b border-line px-2 pt-[max(0.375rem,calc(var(--desktop-mac-titlebar-height)/2-1rem))] pb-2 md:hidden">
       <button
@@ -98,6 +118,7 @@ export function SettingsNavCompact({ active }: { readonly active: SectionId }) {
         <span>Settings</span>
       </button>
       <nav
+        ref={navRef}
         aria-label="Settings"
         className="scrollbar-none relative flex gap-1 overflow-x-auto px-0.5 pb-0.5"
       >
@@ -106,11 +127,12 @@ export function SettingsNavCompact({ active }: { readonly active: SectionId }) {
           return (
             <Link
               key={section.id}
-              ref={selected ? revealInline : undefined}
               to="/settings/$section"
               params={{ section: section.id }}
               tabIndex={0}
               aria-current={selected ? "page" : undefined}
+              onPointerEnter={() => preloadSettingsSection(section.id)}
+              onFocus={() => preloadSettingsSection(section.id)}
               className={cn(
                 ITEM,
                 "h-7 shrink-0 gap-1.5 rounded-chip px-2 text-label",

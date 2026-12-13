@@ -105,6 +105,12 @@ const joinPieces = (
   return { text, spans: shiftSpans(spans, out.trimStart().length - out.length, text.length) };
 };
 
+/** Whether the segments carry something sendable, without building the whole draft. */
+export const hasComposerDraft = (segments: ReadonlyArray<ComposerSegment>): boolean =>
+  segments.some((segment) =>
+    segment.kind === "embed" ? segment.embed.kind !== "command" : segment.text.trim().length > 0,
+  );
+
 export function serializeComposerSegments(
   segments: ReadonlyArray<ComposerSegment>,
 ): ComposerDraft | null {

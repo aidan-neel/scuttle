@@ -1,7 +1,6 @@
 import type { Thread, ThreadTurn } from "@scuttle/contracts";
 import { type ReactNode, useLayoutEffect, useRef } from "react";
 import { flushSync } from "react-dom";
-import { FloatingSimulatorLayer } from "@/components/device/FloatingSimulatorLayer.tsx";
 import { SimulatorDockContext, useSimulatorDockState } from "@/components/device/simulatorDock.ts";
 import { useThreadPrWatches } from "@/components/git/PrWatchSection.tsx";
 import { useGitStatus } from "@/components/git/useGitStatus.ts";
@@ -17,6 +16,7 @@ import { cn } from "@/lib/utils.ts";
 import { isScratchProjectId } from "@/lib/scratchProjects.ts";
 import { useWorkspaceSelector } from "@/lib/workspace.tsx";
 import { CrewRailLayout } from "./crew/CrewRailLayout.tsx";
+import { DeferredFloatingSimulatorLayer } from "./DeferredPanels.tsx";
 import { PanelToggle, WorkspaceRail } from "./PanelDoors.tsx";
 import { buildDoors, type DoorId } from "./panelDoors.ts";
 import { InputNeededStatus, useInputNeeded } from "./inputNeeded.tsx";
@@ -208,7 +208,7 @@ export function ThreadWorkspacePanels({
               >
                 {children}
               </CrewRailLayout>
-              {simulatorDock.floating && <FloatingSimulatorLayer />}
+              {simulatorDock.floating && <DeferredFloatingSimulatorLayer />}
             </section>
             <div ref={paneRef} data-side-pane="" className="contents">
               <InputNeededStatus announcing={input.announcing} />

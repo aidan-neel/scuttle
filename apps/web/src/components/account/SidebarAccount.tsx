@@ -113,7 +113,7 @@ export function SidebarAccount({ actions }: { readonly actions: ReactNode }) {
         </p>
       )}
       <div className="flex h-9 items-center gap-2 pr-1 pl-1.5">
-        <Menu.Root>
+        <Menu.Root modal={false}>
           <Menu.Trigger tabIndex={0} aria-label={identity.label} className={TRIGGER_CLASS}>
             {identity.avatar}
           </Menu.Trigger>

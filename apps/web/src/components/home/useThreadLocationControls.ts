@@ -67,11 +67,22 @@ export function useThreadLocationControls({
   );
   const scratch = useWorkspaceSelector((s) => isScratchProjectId(s.projects, thread.projectId));
   const { loadBranches, loadThreadDetail, updateThread } = useWorkspaceActions();
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState<{ readonly threadId: string; readonly active: boolean }>({
+    threadId: thread.id,
+    active: false,
+  });
   const [setupFailure, setSetupFailure] = useState<{
     readonly threadId: string;
     readonly setup: WorktreeSetupResult;
   } | null>(null);
+  const [scopeThreadId, setScopeThreadId] = useState(thread.id);
+  // The same view serves every thread, so a switch clears what belonged to the thread it left.
+  if (scopeThreadId !== thread.id) {
+    setScopeThreadId(thread.id);
+    setBusy({ threadId: thread.id, active: false });
+    setSetupFailure(null);
+  }
+  const taskRunning = busy.threadId === thread.id && busy.active;
   const running = thread.status.kind === "running";
 
   useEffect(() => {
@@ -85,9 +96,9 @@ export function useThreadLocationControls({
     ]);
 
   const runTask = async (task: () => Promise<unknown>, fallback: string): Promise<boolean> => {
-    if (busy || disabled) return false;
+    if (taskRunning || disabled) return false;
     onError(null);
-    setBusy(true);
+    setBusy({ threadId: thread.id, active: true });
     const done = await task()
       .then(refresh)
       .then(
@@ -97,12 +108,12 @@ export function useThreadLocationControls({
           return false;
         },
       );
-    setBusy(false);
+    setBusy({ threadId: thread.id, active: false });
     return done;
   };
 
   const handleBranchChange = (nextBranch: string) => {
-    const plan = planBranchChange(thread, nextBranch, busy || disabled);
+    const plan = planBranchChange(thread, nextBranch, taskRunning || disabled);
     if (plan === "skip") return;
     void runTask(
       plan === "defer"
@@ -128,7 +139,7 @@ export function useThreadLocationControls({
   const location: ThreadLocationControl = {
     thread,
     running,
-    busy,
+    busy: taskRunning,
     branches,
     onBranchChange: handleBranchChange,
     onWarm: () => {

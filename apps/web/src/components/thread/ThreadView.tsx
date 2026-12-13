@@ -1,0 +1,365 @@
+import { omitUndefined } from "@scuttle/shared/object";
+import { describeApiError } from "@scuttle/client-runtime";
+import type {
+  AgentDelegation,
+  InteractionMode,
+  ModelSelection,
+  RuntimeMode,
+  ThreadDetail,
+  ThreadRuntime,
+} from "@scuttle/contracts";
+import { motion } from "motion/react";
+import { useRef, useState } from "react";
+import { findParentAgent } from "@/components/agents/crewModel.ts";
+import {
+  Composer,
+  type ComposerHandle,
+  type ComposerSubmitPayload,
+} from "@/components/home/Composer.tsx";
+import {
+  ContextClearedDivider,
+  isContextClearedTail,
+} from "@/components/thread/ContextClearedDivider.tsx";
+import { useClearThread } from "@/components/thread/useClearThread.ts";
+import {
+  type ComposerSubmitOutcome,
+  queuedInsteadOfSteerNotice,
+  toSubmitOutcome,
+} from "@/components/home/ComposerBottomBar.tsx";
+import { threadDraftKey } from "@/components/home/composerDrafts.ts";
+import { ThreadEnvironmentPill } from "@/components/home/ComposerEnvironmentPill.tsx";
+import { estimateContextUsage } from "@/components/home/contextUsage.ts";
+import { QueuedTurnsTray, useQueuedTurnsTray } from "@/components/home/QueuedTurnsTray.tsx";
+import { useComposerFocusRetention } from "@/components/home/useComposerFocusRetention.ts";
+import { useThreadLocationControls } from "@/components/home/useThreadLocationControls.ts";
+import { VoiceNoticeStack } from "@/components/speech/VoiceNoticeStack.tsx";
+import { WorktreeSetupNotice } from "@/components/home/WorktreeSetupNotice.tsx";
+import { threadComposerId } from "@/components/shell/composerIds.ts";
+import { briefTurnId, CrewBriefCard } from "@/components/thread/CrewBriefCard.tsx";
+import { RewindDialog, useRewindFlow } from "@/components/thread/RewindDialog.tsx";
+import { ScrollToEndButton } from "@/components/thread/ScrollToEndButton.tsx";
+import { BotLiveTail } from "@/components/agents/BotLiveTail.tsx";
+import { groupCrewRounds } from "@/components/agents/crewRounds.ts";
+import { useCrewTail, usePlacedTurns } from "@/components/agents/useCrewTail.tsx";
+import { ComposerDock } from "@/components/thread/ComposerDock.tsx";
+import { useCrew } from "@/components/thread/crew/useCrew.ts";
+import { ThreadNotices } from "@/components/thread/ThreadNotices.tsx";
+import { threadNotices } from "@/components/thread/threadNotices.ts";
+import { ThreadTurnList } from "@/components/thread/ThreadTurnList.tsx";
+import { useTranscriptSelection } from "@/components/thread/useTranscriptSelection.ts";
+import { EnvironmentHandoffList } from "@/components/environment/EnvironmentHandoffCard.tsx";
+import { placeHandoffs } from "@/components/environment/handoffPlacement.ts";
+import { RemoteThreadNotice } from "@/components/environment/RemoteThreadNotice.tsx";
+import { visibleConversationTurns } from "@/components/thread/conversationTurns.ts";
+import { findPendingQuestion } from "@/components/thread/questionModel.ts";
+import { BareKeyProjectContext } from "@/components/thread/entityScope.ts";
+import { useWaitingOn, WaitingAnnouncement } from "@/components/thread/WaitingAnnouncement.tsx";
+import { useStickToBottom } from "@/components/thread/useStickToBottom.ts";
+import { useTurnJump } from "@/components/thread/useTurnJump.ts";
+import { useCrewRailOpen } from "@/lib/crewRail.ts";
+import { useThreadLive } from "@/lib/liveStore.ts";
+import { HeightStepContext, HoldEndContext } from "@/lib/useMeasuredHeight.ts";
+import { useWheelScrollGuard } from "@/lib/useWheelScrollGuard.ts";
+import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
+
+const EMPTY_DELEGATIONS: ReadonlyArray<AgentDelegation> = [];
+
+interface ThreadViewProps {
+  readonly detail: ThreadDetail;
+  readonly crewDelegation: AgentDelegation | undefined;
+  /** The turn a search hit asked for, until `onJumpHandled` clears the request. */
+  readonly jumpTurnId: string | undefined;
+  readonly onJumpHandled: () => void;
+  readonly onOpenThread: (threadId: string) => void;
+}
+
+/**
+ * The conversation and composer for one thread. It stays mounted across a switch, so every state
+ * it owns is scoped to the thread ID and the hooks it calls reset from their own key props.
+ */
+export function ThreadView({
+  detail,
+  crewDelegation,
+  jumpTurnId,
+  onJumpHandled,
+  onOpenThread,
+}: ThreadViewProps) {
+  const providers = useWorkspaceSelector((s) => s.providers);
+  const { sendTurn, interruptTurn, stopWorkers, updateThread, compactThread, respondApproval } =
+    useWorkspaceActions();
+  const scopedThreadId = detail.thread.id;
+  const [notice, setNotice] = useState<{
+    readonly threadId: string;
+    readonly error: string | null;
+  }>({ threadId: scopedThreadId, error: null });
+  const [compaction, setCompaction] = useState<{
+    readonly threadId: string;
+    readonly running: boolean;
+  }>({ threadId: scopedThreadId, running: false });
+  // A switch keeps this view mounted, so thread-owned transients clear in the switching render.
+  if (notice.threadId !== scopedThreadId) setNotice({ threadId: scopedThreadId, error: null });
+  if (compaction.threadId !== scopedThreadId) {
+    setCompaction({ threadId: scopedThreadId, running: false });
+  }
+  const submitError = notice.threadId === scopedThreadId ? notice.error : null;
+  const compacting = compaction.threadId === scopedThreadId && compaction.running;
+  const setSubmitError = (error: string | null) => setNotice({ threadId: scopedThreadId, error });
+  const scrollRef = useRef<HTMLDivElement | null>(null);
+  const contentRef = useRef<HTMLDivElement | null>(null);
+  const composerRef = useRef<ComposerHandle | null>(null);
+  useWheelScrollGuard(scrollRef);
+  useTranscriptSelection(scrollRef);
+  const detailSettled = useWorkspaceSelector(
+    (s) => s.threadDetailEpochs[detail.thread.id] === s.syncEpoch,
+  );
+
+  const { thread } = detail;
+  useComposerFocusRetention(threadComposerId(thread.id), scrollRef);
+  const turns = visibleConversationTurns(detail.turns);
+  const placedTurns = usePlacedTurns(turns);
+  const handoffs = placeHandoffs(detail.environmentHandoffs, placedTurns);
+  const { isAtBottom, scrollToBottom, unpin, anchoredTurnId, scrollHold, layoutStepped } =
+    useStickToBottom(scrollRef, contentRef, turns, thread.id);
+  const revealTurnId = useTurnJump({
+    turnId: jumpTurnId,
+    settled: detailSettled,
+    turns,
+    scrollRef,
+    unpin,
+    onHandled: onJumpHandled,
+  });
+  const isRunning = thread.status.kind === "running" || thread.status.kind === "needs-input";
+  const queue = useQueuedTurnsTray({
+    detail,
+    running: isRunning,
+    composerRef,
+    onError: setSubmitError,
+  });
+  const waiting = useWaitingOn(thread, detail.turns);
+  const live = useThreadLive(thread.id);
+  const delegations = useWorkspaceSelector(
+    (s) => s.threadDelegations[thread.id] ?? EMPTY_DELEGATIONS,
+  );
+  const crewRounds = groupCrewRounds(
+    placedTurns,
+    delegations.filter((d) => d.parentThreadId === thread.id),
+  );
+  const crew = useCrew(thread.id, live?.roundStartedAt);
+  const railOpen = useCrewRailOpen();
+  const { liveTail, turnCrewRow } = useCrewTail({
+    turns,
+    rounds: crewRounds,
+    crew,
+    railOpen,
+  });
+  const rewind = useRewindFlow({ detail, composerRef });
+  const agents = useWorkspaceSelector((s) => s.agents);
+  const crewParent = crewDelegation ? findParentAgent(agents, crewDelegation) : undefined;
+  const pendingQuestion = findPendingQuestion(detail.turns);
+  const contextUsage = estimateContextUsage({
+    turns: detail.turns,
+    model: thread.modelSelection.model,
+    lastUsage: thread.lastUsage,
+    sessionEpoch: thread.sessionEpoch,
+    activeSummary: thread.activeSummary,
+  });
+
+  const handleRuntimeUpdate = (runtime: ThreadRuntime) => updateThread(thread.id, { runtime });
+
+  const status = useThreadLocationControls({
+    thread,
+    disabled: false,
+    onRuntimeUpdate: handleRuntimeUpdate,
+    onError: setSubmitError,
+  });
+
+  const handleModelSelectionChange = (modelSelection: ModelSelection) => {
+    setSubmitError(null);
+    void updateThread(thread.id, { modelSelection }).catch((error: unknown) => {
+      setSubmitError(describeApiError(error, "Could not update model."));
+    });
+  };
+
+  const clear = useClearThread({
+    threadId: thread.id,
+    isRunning,
+    compacting,
+    onError: setSubmitError,
+  });
+
+  const handleSubmit = async (payload: ComposerSubmitPayload): Promise<ComposerSubmitOutcome> => {
+    setSubmitError(null);
+    try {
+      const edited = await queue.submitEdit(payload);
+      if (edited !== null) return edited;
+      const cleared = clear.submitClear(payload);
+      if (cleared !== null) return cleared;
+      if (payload.mode !== "queue") scrollToBottom();
+      const result = await sendTurn(thread.id, {
+        prompt: payload.prompt,
+        modelSelection: payload.modelSelection,
+        ...omitUndefined({ mode: payload.mode }),
+        ...(payload.attachments.length > 0 ? { attachments: [...payload.attachments] } : {}),
+        ...(payload.promptChips.length > 0 ? { promptChips: [...payload.promptChips] } : {}),
+      });
+      setSubmitError(queuedInsteadOfSteerNotice(payload.mode, result));
+      return toSubmitOutcome(result, queue.tray.items);
+    } catch (error) {
+      setSubmitError(describeApiError(error, "Failed to send message."));
+      return { kind: "failed" };
+    }
+  };
+
+  const handleCompact = () => {
+    if (compacting || isRunning) return;
+    setSubmitError(null);
+    setCompaction({ threadId: scopedThreadId, running: true });
+    void compactThread(scopedThreadId)
+      .catch((error: unknown) => {
+        setSubmitError(describeApiError(error, "Failed to compact thread."));
+      })
+      .finally(() => {
+        setCompaction({ threadId: scopedThreadId, running: false });
+      });
+  };
+
+  const handleStop = () => {
+    void interruptTurn(thread.id);
+  };
+
+  const handleStopWorkers = () => {
+    void stopWorkers(thread.id);
+  };
+
+  const handleInteractionModeChange = (interactionMode: InteractionMode) => {
+    void updateThread(thread.id, { interactionMode });
+  };
+
+  const handleRuntimeModeChange = (runtimeMode: RuntimeMode) => {
+    setSubmitError(null);
+    void updateThread(thread.id, { runtimeMode }).catch((error: unknown) => {
+      setSubmitError(describeApiError(error, "Could not change approvals."));
+    });
+  };
+
+  return (
+    <HeightStepContext value={layoutStepped}>
+      <div className="relative flex min-h-0 flex-1 flex-col">
+        <motion.div
+          ref={scrollRef}
+          layoutScroll
+          data-transcript-scroller=""
+          className="scroll-fade-y flex flex-1 flex-col overflow-y-auto px-4 pt-8 pb-8 [scrollbar-gutter:stable_both-edges]"
+        >
+          <BareKeyProjectContext value={thread.projectId}>
+            <div
+              ref={contentRef}
+              data-reading-column=""
+              className="relative mx-auto flex w-full max-w-composer flex-col"
+            >
+              {crewDelegation !== undefined && (
+                <CrewBriefCard thread={thread} delegation={crewDelegation} />
+              )}
+              <EnvironmentHandoffList handoffs={handoffs.leading} />
+              <ThreadTurnList
+                turns={turns}
+                allTurns={detail.turns}
+                threadId={thread.id}
+                scrollRef={scrollRef}
+                scrollHold={scrollHold}
+                anchoredTurnId={anchoredTurnId}
+                anchorReserve="overflow"
+                revealTurnId={revealTurnId}
+                checkpoints={detail.checkpoints}
+                visualizations={detail.visualizations}
+                onRewind={rewind.requestRewind}
+                canRewind={!isRunning}
+                hidePromptTurnId={briefTurnId(turns, crewDelegation)}
+                agentPromptAuthor={crewParent?.name}
+                returnFocusId={threadComposerId(thread.id)}
+                onRespondApproval={respondApproval}
+                renderAfterTurn={(turnId) => (
+                  <>
+                    <EnvironmentHandoffList handoffs={handoffs.afterTurn.get(turnId)} />
+                    {turnCrewRow(turnId)}
+                  </>
+                )}
+              />
+              <ContextClearedDivider visible={isContextClearedTail(detail.turns, thread)} />
+              <HoldEndContext value={scrollHold.holdEnd}>
+                <BotLiveTail
+                  {...liveTail}
+                  crew={crew}
+                  returnFocusId={threadComposerId(thread.id)}
+                  onOpenWorker={onOpenThread}
+                />
+              </HoldEndContext>
+            </div>
+          </BareKeyProjectContext>
+        </motion.div>
+        <WaitingAnnouncement waiting={waiting} />
+        <ScrollToEndButton
+          visible={!isAtBottom}
+          onClick={scrollToBottom}
+          scrollRef={scrollRef}
+          turns={detail.turns}
+          unpin={unpin}
+        />
+      </div>
+
+      <ComposerDock>
+        {status.location?.setupFailure != null && (
+          <WorktreeSetupNotice
+            setup={status.location.setupFailure}
+            onDismiss={status.location.onDismissSetupFailure}
+          />
+        )}
+        <RemoteThreadNotice subject={{ kind: "thread", thread }} />
+        <ThreadNotices
+          notices={threadNotices({
+            submitError,
+            status: thread.status,
+            turns: detail.turns,
+          })}
+        />
+        <VoiceNoticeStack>
+          <QueuedTurnsTray {...queue.tray} />
+          <Composer
+            ref={composerRef}
+            id={threadComposerId(thread.id)}
+            draftKey={threadDraftKey(thread.id)}
+            compact
+            question={
+              pendingQuestion && {
+                approval: pendingQuestion,
+                onRespond: (approvalId, input) => respondApproval(thread.id, approvalId, input),
+              }
+            }
+            providers={providers}
+            modelSelection={thread.modelSelection}
+            onModelSelectionChange={handleModelSelectionChange}
+            running={isRunning}
+            stoppable={waiting !== null}
+            onSubmit={handleSubmit}
+            onStop={isRunning ? handleStop : handleStopWorkers}
+            interactionMode={thread.interactionMode}
+            onInteractionModeChange={handleInteractionModeChange}
+            runtimeMode={thread.runtimeMode}
+            onRuntimeModeChange={handleRuntimeModeChange}
+            onCompact={compacting ? undefined : handleCompact}
+            onClear={clear.onClear}
+            filesRoot={thread.cwd}
+            environment={<ThreadEnvironmentPill subject={{ kind: "thread", thread }} />}
+            status={status}
+            contextUsage={contextUsage}
+            threadCompactAtTokens={thread.compactAtTokens}
+            onCompactAtChange={(tokens) =>
+              updateThread(thread.id, { compactAtTokens: tokens }).then(() => undefined)
+            }
+          />
+        </VoiceNoticeStack>
+      </ComposerDock>
+      <RewindDialog {...rewind.dialog} />
+    </HeightStepContext>
+  );
+}

@@ -3,7 +3,9 @@ import { CreateExternalMcpServerInput, UpdateExternalMcpServerInput } from "@scu
 import { McpServerId } from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
 import { jsonError, makeResponders, matchRoute, readAndDecode } from "./httpHelpers.ts";
+import { wantsGzipJsonResponse } from "./httpResponse.ts";
 import * as Sqlite from "./persistence/Sqlite.ts";
+import { cachedJsonResponse, ResponseCache } from "./responseCache.ts";
 import * as ExternalMcpService from "./services/ExternalMcpService.ts";
 import { searchThreadsInDb } from "./services/threadSearch.ts";
 
@@ -17,7 +19,7 @@ export const handleExternalMcpAndSearchRequest = (
 ): Effect.Effect<
   Response | null,
   never,
-  ExternalMcpService.ExternalMcpService | Sqlite.SqliteDatabase
+  ExternalMcpService.ExternalMcpService | ResponseCache | Sqlite.SqliteDatabase
 > =>
   Effect.gen(function* () {
     const method = request.method.toUpperCase();
@@ -25,15 +27,23 @@ export const handleExternalMcpAndSearchRequest = (
 
     if (method === "GET" && pathname === "/api/threads/search") {
       const { db } = yield* Sqlite.SqliteDatabase;
+      const cache = yield* ResponseCache;
       const query = url.searchParams.get("q") ?? "";
       const projectId = url.searchParams.get("projectId") ?? undefined;
       const limitRaw = url.searchParams.get("limit");
       const limit =
         limitRaw !== null && Number.isFinite(Number(limitRaw)) ? Number(limitRaw) : undefined;
-      return Response.json(
-        searchThreadsInDb(db, query, {
-          ...omitUndefined({ projectId: projectId || undefined, limit }),
-        }),
+      return yield* cachedJsonResponse(
+        cache,
+        `${pathname}${url.search}`,
+        Effect.sync(() =>
+          Response.json(
+            searchThreadsInDb(db, query, {
+              ...omitUndefined({ projectId: projectId || undefined, limit }),
+            }),
+          ),
+        ),
+        wantsGzipJsonResponse(request, url),
       );
     }
 

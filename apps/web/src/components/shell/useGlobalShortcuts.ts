@@ -1,7 +1,6 @@
 import { useEffect, useEffectEvent } from "react";
 import {
   type GlobalShortcutAction,
-  isBareSlash,
   isEditableElement,
   isHistoryBackspace,
   mayBeGlobalShortcut,
@@ -28,7 +27,7 @@ export function useGlobalShortcuts(isDesktop: boolean, run: (action: ShellShortc
       isMac: IS_MAC,
       isDesktop,
       isEditableTarget: isEditableElement(event.target),
-      hasOpenDialog: isBareSlash(event) && document.querySelector('[role="dialog"]') !== null,
+      hasOpenDialog: () => document.querySelector('[role="dialog"]') !== null,
     });
     if (action === null) return;
 

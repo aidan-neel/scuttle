@@ -143,13 +143,20 @@ const make = (options: SpeechServiceOptions = {}) =>
 
     const platform = options.platform ?? process.platform;
     const architecture = options.architecture ?? process.arch;
-    const libc = options.libc ?? detectLinuxLibc();
-    const unsupportedReason = speechUnsupportedReason({
-      platform,
-      architecture,
-      libc,
-      standaloneBinary: options.standaloneBinary ?? runsAsStandaloneBinary,
-    });
+    const standaloneBinary = options.standaloneBinary ?? runsAsStandaloneBinary;
+    // `process.report.getReport()` is costly, so libc detection waits for the first speech call.
+    let unsupported: string | null | undefined;
+    const unsupportedReason = (): string | null => {
+      if (unsupported === undefined) {
+        unsupported = speechUnsupportedReason({
+          platform,
+          architecture,
+          libc: options.libc ?? detectLinuxLibc(),
+          standaloneBinary,
+        });
+      }
+      return unsupported;
+    };
 
     const listGpuDevices =
       options.listGpuDevices ?? (() => listNativeSpeechGpuDevices(options.moduleUrl));
@@ -207,7 +214,7 @@ const make = (options: SpeechServiceOptions = {}) =>
     const modelsEffect = readModels(false);
 
     const requireSupported = Effect.suspend(() =>
-      unsupportedReason
+      unsupportedReason()
         ? Effect.fail(new SpeechUnsupportedPlatformError({ platform, architecture }))
         : Effect.void,
     );
@@ -266,7 +273,7 @@ const make = (options: SpeechServiceOptions = {}) =>
       status: readSettings("status").pipe(
         Effect.flatMap((settings) =>
           buildSpeechStatus({
-            unsupportedReason,
+            unsupportedReason: unsupportedReason(),
             settings,
             selected: selectedModel(settings),
             store,

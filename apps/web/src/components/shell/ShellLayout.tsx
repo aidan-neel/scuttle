@@ -1,10 +1,20 @@
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import { motion, useMotionValue } from "motion/react";
-import { type ReactNode, type RefObject, useRef, useState } from "react";
+import {
+  type ReactNode,
+  type RefObject,
+  Suspense,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { DEFAULT_SECTION, parseSectionId } from "@/components/settings/sections.ts";
 import { GlobalVoiceIndicator } from "@/components/speech/GlobalVoiceIndicator.tsx";
 import { ScuttleLogo } from "@/components/ui/ScuttleLogo.tsx";
 import { LazyMount } from "@/components/ui/LazyMount.tsx";
+import { preloadableLazy } from "@/components/ui/preloadableLazy.ts";
 import { isSettingsPath } from "@/lib/settingsReturn.ts";
 import {
   NARROW_VIEWPORT_QUERY,
@@ -20,8 +30,8 @@ import { desktopChromeStyle } from "./desktopChromeVars.ts";
 import { LazySearchDialog } from "./lazyDialogs.ts";
 import { ResizeHandle } from "./ResizeHandle.tsx";
 import { Sidebar } from "./Sidebar.tsx";
+import { NarrowSidebarButton } from "./NarrowSidebarButton.tsx";
 import { ExpandSidebarButton, SidebarChromeProvider } from "./SidebarContext.tsx";
-import { NarrowSidebarButton, SidebarDrawer } from "./SidebarDrawer.tsx";
 import { useGlobalShortcuts } from "./useGlobalShortcuts.ts";
 import { useSidebarGlide } from "./useSidebarGlide.ts";
 import {
@@ -31,6 +41,11 @@ import {
   WindowControls,
 } from "./WindowControls.tsx";
 import { type WorkspaceTabActions, WorkspaceTabBar } from "./WorkspaceTabBar.tsx";
+
+// Narrow viewports only: a desktop session never loads `@base-ui/react/drawer` for the drawer.
+const LazySidebarDrawer = preloadableLazy(() =>
+  import("./SidebarDrawer.tsx").then((module) => module.SidebarDrawer),
+);
 
 /**
  * The sidebar, canvas and their layout state. It sits below the app's providers so a sidebar
@@ -61,6 +76,9 @@ export function ShellLayout({
 
   const rail = useSidebarGlide();
   const isNarrow = useMediaQuery(NARROW_VIEWPORT_QUERY);
+  useEffect(() => {
+    if (isNarrow) void LazySidebarDrawer.preload();
+  }, [isNarrow]);
   const [drawerOpen, setDrawerOpen] = useState(false);
   if (!isNarrow && drawerOpen) setDrawerOpen(false);
   const [searchOpen, setSearchOpen] = useState(false);
@@ -78,26 +96,39 @@ export function ShellLayout({
     if (next.railOpen !== rail.open) rail.toggle(next.railOpen);
   };
 
-  const openSearch = () => {
+  const openSearch = useCallback(() => {
     setDrawerOpen(false);
     setSearchOpen(true);
-  };
+  }, []);
 
   const tabActionsRef = useRef<WorkspaceTabActions | null>(null);
 
-  const newThread = () => {
+  const newThread = useCallback(() => {
     void navigate({ ...NEW_THREAD_LOCATION, replace: location.pathname === "/" }).then(() =>
       document.getElementById(COMPOSER_ID)?.focus(),
     );
-  };
+  }, [navigate, location.pathname]);
 
-  const sidebarProps = {
-    isSettings,
-    showLogo: desktopChrome.showLogo,
-    settingsSection,
-    onNewThread: newThread,
-    onSearch: openSearch,
-  };
+  const sidebarProps = useMemo(
+    () => ({
+      isSettings,
+      showLogo: desktopChrome.showLogo,
+      settingsSection,
+      onNewThread: newThread,
+      onSearch: openSearch,
+    }),
+    [desktopChrome.showLogo, isSettings, newThread, openSearch, settingsSection],
+  );
+
+  const expandSidebar = useCallback(() => rail.toggle(true), [rail.toggle]);
+  const sidebarChrome = useMemo(
+    () => ({
+      collapsed: !rail.open,
+      progress: rail.collapseProgress,
+      onExpand: expandSidebar,
+    }),
+    [expandSidebar, rail.collapseProgress, rail.open],
+  );
 
   const otherDialogOpen = () => document.querySelector(OTHER_OPEN_DIALOG) !== null;
 
@@ -134,9 +165,9 @@ export function ShellLayout({
 
   return (
     <SidebarChromeProvider
-      collapsed={!rail.open}
-      progress={rail.collapseProgress}
-      onExpand={() => rail.toggle(true)}
+      collapsed={sidebarChrome.collapsed}
+      progress={sidebarChrome.progress}
+      onExpand={sidebarChrome.onExpand}
     >
       <div
         ref={setShellElement}
@@ -152,15 +183,21 @@ export function ShellLayout({
         )}
         {isNarrow ? (
           shellElement !== null && (
-            <SidebarDrawer open={drawerOpen} onOpenChange={setDrawerOpen} container={shellElement}>
-              <Sidebar
-                {...sidebarProps}
-                open
-                contentWidth={drawerWidth}
-                collapseProgress={drawerProgress}
-                onCollapse={() => setDrawerOpen(false)}
-              />
-            </SidebarDrawer>
+            <Suspense fallback={null}>
+              <LazySidebarDrawer
+                open={drawerOpen}
+                onOpenChange={setDrawerOpen}
+                container={shellElement}
+              >
+                <Sidebar
+                  {...sidebarProps}
+                  open
+                  contentWidth={drawerWidth}
+                  collapseProgress={drawerProgress}
+                  onCollapse={() => setDrawerOpen(false)}
+                />
+              </LazySidebarDrawer>
+            </Suspense>
           )
         ) : (
           <motion.aside

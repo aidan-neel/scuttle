@@ -244,7 +244,7 @@ export function CreateIssueDialog({
           <header className="flex shrink-0 items-center justify-between gap-3 px-6 pt-5 pb-3">
             <div className="flex min-w-0 items-center gap-2">
               {effectiveAgent ? (
-                <Menu.Root>
+                <Menu.Root modal={false}>
                   <Menu.Trigger className="inline-flex h-7 -ml-2 cursor-pointer items-center gap-1.5 rounded-control px-2 text-label font-medium text-fg-secondary outline-none transition-colors duration-(--dur-hover) ease-hover hover:bg-(--wash) hover:text-fg focus-visible:shadow-focus">
                     <BotIdenticon avatar={botAvatarFor(effectiveAgent)} size="sm" />
                     <span className="max-w-44 truncate">{effectiveAgent.name}</span>

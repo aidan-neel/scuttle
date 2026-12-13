@@ -18,12 +18,14 @@ import {
   readOptionalAndDecode,
   sendTurnResultBody,
 } from "./httpHelpers.ts";
+import { wantsGzipJsonResponse } from "./httpResponse.ts";
+import { cachedJsonResponse, ResponseCache } from "./responseCache.ts";
 import * as ThreadService from "./services/ThreadService.ts";
 
 export const handleThreadApiRequest = (
   request: Request,
   url: URL,
-): Effect.Effect<Response | null, never, ThreadService.ThreadService> =>
+): Effect.Effect<Response | null, never, ThreadService.ThreadService | ResponseCache> =>
   Effect.gen(function* () {
     const method = request.method.toUpperCase();
     const pathname = url.pathname;
@@ -111,7 +113,13 @@ export const handleThreadApiRequest = (
       const threadService = yield* ThreadService.ThreadService;
       const id = ThreadId.make(threadById[0]!);
       if (method === "GET") {
-        return yield* notFound.respond(threadService.getDetail(id));
+        const cache = yield* ResponseCache;
+        return yield* cachedJsonResponse(
+          cache,
+          pathname,
+          notFound.respond(threadService.getDetail(id)),
+          wantsGzipJsonResponse(request, url),
+        );
       }
       if (method === "PATCH") {
         return yield* badRequest.respond(

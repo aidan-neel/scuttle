@@ -46,12 +46,9 @@ describe("usage broadcasts while a turn streams", () => {
       }),
     );
 
-    expect(seen[0]).toEqual([[1, 1]]);
-    expect(seen[1]).toEqual([
-      [1, 1],
-      [40, 40],
-    ]);
+    expect(seen[0]).toEqual([]);
+    expect(seen[1]).toEqual([[40, 40]]);
     expect(broadcasts().at(-1)).toEqual([60, 60]);
-    expect(broadcasts().length).toBeLessThanOrEqual(4);
+    expect(broadcasts()).toHaveLength(2);
   });
 });
