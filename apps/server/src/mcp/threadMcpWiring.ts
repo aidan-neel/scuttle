@@ -76,14 +76,16 @@ export const buildThreadMcpWiring = Effect.gen(function* () {
 
   const handlers = {
     listThreads: async (session, input) => {
-      const allThreads = await run(threadSvc.list());
       const projectId = input.allProjects ? null : (input.projectId ?? session.projectId);
-      const threads = projectId
-        ? allThreads.filter((thread) => thread.projectId === projectId)
-        : allThreads;
+      const threads = await run(
+        threadSvc.listPage({
+          ...(projectId === null || projectId === undefined ? {} : { projectId }),
+          limit: input.limit ?? 20,
+        }),
+      );
       return {
         projectId,
-        threads: threads.slice(0, input.limit ?? 20).map((thread) => {
+        threads: threads.map((thread) => {
           const named = withTaskIdentity(db, thread);
           return {
             ...named,
@@ -94,14 +96,21 @@ export const buildThreadMcpWiring = Effect.gen(function* () {
       };
     },
     readThread: async (_session, input) => {
-      const detail = await run(threadSvc.getDetail(Ids.ThreadId.make(input.threadId)));
-      const delegation = findDel(db, undefined, detail.thread.id);
+      const compact = input.compact === true;
+      const includeActivities = input.includeActivities ?? "none";
+      const window = await run(
+        threadSvc.readTurnWindow(Ids.ThreadId.make(input.threadId), {
+          turnLimit: input.turnLimit ?? (compact ? 3 : 10),
+          includeActivities: !compact || includeActivities === "summary",
+        }),
+      );
+      const delegation = findDel(db, undefined, window.thread.id);
       const issue = linkedIssueRef(db, delegation?.agent_id, delegation?.issue_id);
 
       return {
-        threadId: detail.thread.id,
-        title: delegation?.title ?? detail.thread.title,
-        status: detail.thread.status.kind,
+        threadId: window.thread.id,
+        title: delegation?.title ?? window.thread.title,
+        status: window.thread.status.kind,
         ...(delegation
           ? {
               delegation: {
@@ -113,11 +122,12 @@ export const buildThreadMcpWiring = Effect.gen(function* () {
             }
           : {}),
         turns: buildThreadReadTurns({
-          turns: detail.turns.slice(-(input.turnLimit ?? (input.compact ? 3 : 10))),
+          turns: window.turns,
           questions: delegation ? listQuestionsByDelegationId(db, delegation.id) : [],
-          compact: input.compact === true,
-          includeActivities: input.includeActivities ?? "none",
+          compact,
+          includeActivities,
           finalReport: (turnId) => readTurnFinalReport(db, turnId),
+          toolActivityCounts: window.toolActivityCounts,
         }),
       };
     },

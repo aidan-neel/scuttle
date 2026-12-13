@@ -64,6 +64,14 @@ describe("client-runtime connection helpers", () => {
     ).toBeNull();
   });
 
+  test("falls back to the full push-event union for other kinds", () => {
+    expect(decodeServerPushEvent({ kind: "thread.deleted", threadId: "thread-1" })).toEqual({
+      kind: "thread.deleted",
+      threadId: ThreadId.make("thread-1"),
+    });
+    expect(decodeServerPushEvent({ kind: "thread.deleted" })).toBeNull();
+  });
+
   test("wsSupervisor flush() synchronously delivers queued push events", async () => {
     const server = Bun.serve({
       hostname: "127.0.0.1",

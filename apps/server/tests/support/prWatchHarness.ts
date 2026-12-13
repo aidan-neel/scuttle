@@ -75,6 +75,9 @@ const mockThreadLayer = (db: Database, thread: Thread, dispatched: Wake[]) => {
   };
   return Layer.succeed(ThreadService.ThreadService, {
     list: () => Effect.succeed([thread]),
+    listPage: () => Effect.succeed([thread]),
+    readTurnWindow: () =>
+      Effect.succeed({ thread, turns: [], toolActivityCounts: new Map<string, number>() }),
     listLive: () => Effect.succeed([]),
     get: (id) =>
       id === thread.id

@@ -221,6 +221,91 @@ const groupByTurn = <Row extends { readonly turn_id: string }, Item>(
   return grouped;
 };
 
+const placeholders = (count: number): string => Array.from({ length: count }, () => "?").join(", ");
+
+export interface RecentTurnWindow {
+  readonly turns: ReadonlyArray<ThreadTurn>;
+  readonly toolActivityCounts: ReadonlyMap<string, number>;
+}
+
+const toolActivityCountsFor = (
+  db: Database,
+  turnIds: ReadonlyArray<string>,
+): ReadonlyMap<string, number> => {
+  const inTurns = placeholders(turnIds.length);
+  const rows = db
+    .query<{ readonly turn_id: string; readonly n: number }, string[]>(
+      `SELECT turn_id, COUNT(*) AS n FROM activities
+       WHERE turn_id IN (${inTurns}) AND kind != 'thinking'
+       GROUP BY turn_id`,
+    )
+    .all(...turnIds);
+  return new Map(rows.map((row) => [row.turn_id, row.n]));
+};
+
+/** Reads only the newest turns of a thread, so a long thread never loads whole. */
+export const readRecentTurnsForThread = (
+  db: Database,
+  thread: Thread,
+  turnLimit: number,
+  includeActivities: boolean,
+): RecentTurnWindow => {
+  const limit = Math.max(1, Math.trunc(turnLimit));
+  const turnRows = db
+    .query<TurnRow, [string, number]>(
+      `${SELECT_TURN} WHERE t.thread_id = ? ORDER BY t.seq DESC LIMIT ?`,
+    )
+    .all(thread.id, limit)
+    .toReversed();
+  if (turnRows.length === 0) return { turns: [], toolActivityCounts: new Map() };
+
+  const turnIds = turnRows.map((row) => row.id);
+  const inTurns = placeholders(turnIds.length);
+  const activitiesByTurn = includeActivities
+    ? groupByTurn(
+        db
+          .query<ActivityRow, string[]>(
+            `SELECT * FROM activities WHERE turn_id IN (${inTurns}) ORDER BY seq ASC`,
+          )
+          .all(...turnIds),
+        rowToActivity,
+      )
+    : new Map<string, ActivityItem[]>();
+  const approvalsByTurn = groupByTurn(
+    db
+      .query<ApprovalRow, string[]>(
+        `SELECT * FROM approvals WHERE turn_id IN (${inTurns}) ORDER BY created_at ASC`,
+      )
+      .all(...turnIds),
+    rowToApproval,
+  );
+
+  let lastModelSelectionJson: string | null = null;
+  let lastModelSelection = thread.modelSelection;
+  const turns = turnRows.map((row) => {
+    let modelSelection: ModelSelection;
+    if (row.model_selection_json === lastModelSelectionJson) {
+      modelSelection = lastModelSelection;
+    } else {
+      modelSelection = parseModelSelection(row.model_selection_json, thread.modelSelection);
+      lastModelSelectionJson = row.model_selection_json;
+      lastModelSelection = modelSelection;
+    }
+    return rowToTurn(
+      row,
+      thread.modelSelection,
+      activitiesByTurn.get(row.id) ?? [],
+      approvalsByTurn.get(row.id) ?? [],
+      modelSelection,
+    );
+  });
+
+  return {
+    turns,
+    toolActivityCounts: includeActivities ? new Map() : toolActivityCountsFor(db, turnIds),
+  };
+};
+
 export const readTurnsForThread = (db: Database, thread: Thread): ReadonlyArray<ThreadTurn> => {
   const turnRows = db
     .query<TurnRow, [string]>(`${SELECT_TURN} WHERE t.thread_id = ? ORDER BY t.seq ASC`)

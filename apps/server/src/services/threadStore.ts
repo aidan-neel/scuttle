@@ -26,6 +26,7 @@ export {
   hasCompletedTurnInEpoch,
   insertTurnRow,
   nextTurnSeq,
+  readRecentTurnsForThread,
   readTurnById,
   readTurnsForThread,
   updateTurnOutcomeRow,
@@ -124,8 +125,9 @@ const THREAD_LIST_SELECT = `
   FROM threads t
   LEFT JOIN (SELECT thread_id, SUM(cost_usd) AS cost_usd FROM turns GROUP BY thread_id) tc
     ON tc.thread_id = t.id
-  ORDER BY t.updated_at DESC
 `;
+
+const THREAD_LIST_ORDER = "ORDER BY t.updated_at DESC";
 
 export const readThreadById = (db: Database, threadId: string): Thread | null => {
   const row = db.query<ThreadRow, [string]>(THREAD_BY_ID_SELECT).get(threadId);
@@ -133,7 +135,25 @@ export const readThreadById = (db: Database, threadId: string): Thread | null =>
 };
 
 export const listAllThreads = (db: Database): ReadonlyArray<Thread> => {
-  const rows = db.query<ThreadRow, []>(THREAD_LIST_SELECT).all();
+  const rows = db.query<ThreadRow, []>(`${THREAD_LIST_SELECT} ${THREAD_LIST_ORDER}`).all();
+  return rows.map(rowToThread);
+};
+
+export const listThreadsPage = (
+  db: Database,
+  options: { readonly projectId?: string | undefined; readonly limit: number },
+): ReadonlyArray<Thread> => {
+  const limit = Math.max(1, Math.trunc(options.limit));
+  const rows =
+    options.projectId === undefined
+      ? db
+          .query<ThreadRow, [number]>(`${THREAD_LIST_SELECT} ${THREAD_LIST_ORDER} LIMIT ?`)
+          .all(limit)
+      : db
+          .query<ThreadRow, [string, number]>(
+            `${THREAD_LIST_SELECT} WHERE t.project_id = ? ${THREAD_LIST_ORDER} LIMIT ?`,
+          )
+          .all(options.projectId, limit);
   return rows.map(rowToThread);
 };
 

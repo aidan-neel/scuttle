@@ -45,17 +45,13 @@ import {
   runThreadRewind,
   settleThreadRow,
 } from "./threadRewind.ts";
-import {
-  listAllThreads,
-  readThreadById,
-  readTurnsForThread,
-  recoverInterruptedThreads,
-} from "./threadStore.ts";
+import { readThreadById, readTurnsForThread, recoverInterruptedThreads } from "./threadStore.ts";
 import {
   askUserOnThread,
   isValidApprovalResponse,
   resolvePendingApproval,
 } from "./threadApprovals.ts";
+import { makeThreadPageOps } from "./threadPageOps.ts";
 import {
   type AskUserInput,
   ThreadServiceError,
@@ -215,8 +211,7 @@ const make = Effect.gen(function* () {
         claim,
       });
 
-  const list = () => Effect.sync(() => listAllThreads(db));
-  const listLive = () => Effect.sync(liveTracker.snapshot);
+  const pageOps = makeThreadPageOps({ db, liveTurnBuffer, liveActivityBuffer, requireThread });
 
   const getDetail = Effect.fn("ThreadService.getDetail")(function* (threadId: ThreadId) {
     const thread = yield* requireThread(threadId);
@@ -465,10 +460,12 @@ const make = Effect.gen(function* () {
   });
 
   return ThreadService.of({
-    list,
-    listLive,
+    list: pageOps.list,
+    listPage: pageOps.listPage,
+    listLive: () => Effect.sync(liveTracker.snapshot),
     get: requireThread,
     getDetail,
+    readTurnWindow: pageOps.readTurnWindow,
     create,
     createIdle,
     sendTurn,

@@ -1,9 +1,18 @@
 import { type ServerPushEvent, ServerWsMessage, TurnDeltaEvent } from "@scuttle/contracts";
+import type * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { resolveWebSocketUrl } from "./connection.ts";
 
-const decodeTurnDelta = Schema.decodeUnknownOption(TurnDeltaEvent);
-const decodeWsMessage = Schema.decodeUnknownOption(ServerWsMessage);
+const lazyDecodeOption = <A>(schema: Schema.ConstraintDecoder<A, never>) => {
+  let decoder: ((input: unknown) => Option.Option<A>) | undefined;
+  return (input: unknown) => {
+    decoder ??= Schema.decodeUnknownOption(schema);
+    return decoder(input);
+  };
+};
+
+const decodeTurnDelta = lazyDecodeOption(TurnDeltaEvent);
+const decodeWsMessage = lazyDecodeOption(ServerWsMessage);
 
 interface WsOpenInfo {
   readonly isReconnect: boolean;

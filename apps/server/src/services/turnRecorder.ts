@@ -73,6 +73,8 @@ export const makeTurnRecorder = (input: {
   let unsavedUsage:
     | { readonly encoded: string; readonly totals: TurnUsage | undefined }
     | undefined;
+  let savedUsageKey: string | undefined;
+  let savedTotalsKey: string | undefined;
 
   const closeThinkingIfOpen = () => {
     if (!thinkingActivityKey) return;
@@ -124,6 +126,10 @@ export const makeTurnRecorder = (input: {
     if (unsavedUsage === undefined) return;
     const { encoded, totals } = unsavedUsage;
     unsavedUsage = undefined;
+    const totalsKey = totals === undefined ? "" : JSON.stringify(totals);
+    if (encoded === savedUsageKey && totalsKey === savedTotalsKey) return;
+    savedUsageKey = encoded;
+    savedTotalsKey = totalsKey;
     db.transaction(() => {
       db.query("UPDATE turns SET usage_json = ? WHERE id = ?").run(encoded, turn.id);
       if (totals) recordTurnTotals(db, turn.id, totals);

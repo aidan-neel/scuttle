@@ -332,11 +332,13 @@ const SCHEMA_INDEXES_SQL = `
   CREATE INDEX IF NOT EXISTS idx_agent_issue_activities_comments ON agent_issue_activities(issue_id) WHERE kind = 'comment';
   CREATE INDEX IF NOT EXISTS idx_agent_delegations_agent_id ON agent_delegations(agent_id, created_at DESC);
   CREATE INDEX IF NOT EXISTS idx_agent_delegations_child_thread_id ON agent_delegations(child_thread_id);
+  CREATE INDEX IF NOT EXISTS idx_agent_delegations_child_created ON agent_delegations(child_thread_id, created_at DESC);
   CREATE INDEX IF NOT EXISTS idx_agent_delegations_parent_thread_id ON agent_delegations(parent_thread_id, created_at DESC);
   CREATE INDEX IF NOT EXISTS idx_agent_delegations_active ON agent_delegations(agent_id, status) WHERE status IN ('queued', 'running', 'waiting_parent');
   CREATE INDEX IF NOT EXISTS idx_agent_delegation_questions_delegation_id ON agent_delegation_questions(delegation_id, created_at ASC);
   CREATE INDEX IF NOT EXISTS idx_agent_delegation_questions_agent_status ON agent_delegation_questions(agent_id, status, created_at ASC);
   CREATE INDEX IF NOT EXISTS idx_agent_delegation_questions_parent_thread ON agent_delegation_questions(parent_thread_id, status, created_at ASC);
+  CREATE INDEX IF NOT EXISTS idx_agent_delegation_questions_parent_turn ON agent_delegation_questions(parent_thread_id, parent_turn_id);
   CREATE INDEX IF NOT EXISTS idx_agent_delegation_questions_pending ON agent_delegation_questions(delegation_id) WHERE status = 'pending';
   CREATE INDEX IF NOT EXISTS idx_agent_checkins_agent_id ON agent_checkins(agent_id, created_at DESC);
   CREATE INDEX IF NOT EXISTS idx_usage_source_files_provider ON usage_source_files(provider_kind, session_id);
@@ -355,6 +357,16 @@ const ensureTurnCostIndex = (db: Database): void => {
   db.run("CREATE INDEX IF NOT EXISTS idx_turns_thread_cost ON turns(thread_id, cost_usd);");
 };
 
+// Turn reads and search run correlated delegation lookups, so their filters need a composite index.
+const ensureDelegationCorrelationIndexes = (db: Database): void => {
+  db.run(
+    "CREATE INDEX IF NOT EXISTS idx_agent_delegations_child_created ON agent_delegations(child_thread_id, created_at DESC);",
+  );
+  db.run(
+    "CREATE INDEX IF NOT EXISTS idx_agent_delegation_questions_parent_turn ON agent_delegation_questions(parent_thread_id, parent_turn_id);",
+  );
+};
+
 const ensureV3Columns = (db: Database): void => {
   ensureColumn(db, "agent_delegations", "key", "TEXT");
   ensureColumn(db, "threads", "active_runtime", "TEXT");
@@ -369,6 +381,7 @@ export const applyScuttleMigrations = (db: Database): void => {
     ensureDelegationColumns(db);
     ensureThreadTriageSchemas(db);
     ensureTurnCostIndex(db);
+    ensureDelegationCorrelationIndexes(db);
     scopeProjectPathsByEnvironment(db);
     return;
   }
@@ -389,6 +402,7 @@ export const applyScuttleMigrations = (db: Database): void => {
       if (version < 6) ensureAgentPrimaryThreadUnique(db);
       if (version < 7) ensureThreadFeatureSchemas(db);
       ensureTurnCostIndex(db);
+      ensureDelegationCorrelationIndexes(db);
       db.run(`PRAGMA user_version = ${CURRENT_SCHEMA_VERSION};`);
     })();
     scopeProjectPathsByEnvironment(db);
@@ -426,6 +440,7 @@ export const applyScuttleMigrations = (db: Database): void => {
       db.run(SCHEMA_INDEXES_SQL);
       ensureAgentPrimaryThreadUnique(db);
       ensureTurnCostIndex(db);
+      ensureDelegationCorrelationIndexes(db);
       db.run(`PRAGMA user_version = ${CURRENT_SCHEMA_VERSION};`);
     })();
   } finally {
