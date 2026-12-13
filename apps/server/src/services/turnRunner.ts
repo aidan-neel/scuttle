@@ -232,6 +232,9 @@ export const launchTurnExecution = (
     );
     if (isClosed()) return;
 
+    const trimmedReport = (report ?? result?.finalText)?.trim();
+    const finalReport =
+      trimmedReport !== undefined && trimmedReport.length > 0 ? trimmedReport : undefined;
     const { assistantText, thinkingText, turnTotals, firstTokenMs } = recorder.output();
     const budgetedUsage = withContextBreakdown(
       outcome.usage,
@@ -251,13 +254,20 @@ export const launchTurnExecution = (
     const { settledTurn, performance, events } = await retryWhileBusy(
       db.transaction(() => {
         const events = recorder.applySettlement(batch);
-        const reportedCost = recordHarnessResult(db, thread.id, turn.id, {
-          ...result,
-          ...omitUndefined({
-            finalText: report,
-            turnTotals: interrupted ? billedUsage : result?.turnTotals,
-          }),
-        });
+        const reportedCost = recordHarnessResult(
+          db,
+          thread.id,
+          turn.id,
+          {
+            ...result,
+            ...omitUndefined({
+              finalText: report,
+              turnTotals: interrupted ? billedUsage : result?.turnTotals,
+            }),
+          },
+          // The outcome row writes the final report in its single UPDATE.
+          { writeFinalReport: false },
+        );
         const costUsd =
           reportedCost ??
           (outcome.status === "completed" ? undefined : estimateTurnCost(model, billedUsage));
@@ -268,6 +278,7 @@ export const launchTurnExecution = (
           costUsd,
           finalMessage,
           thinkingText,
+          finalReport,
           completedAt,
           durationMs,
         });

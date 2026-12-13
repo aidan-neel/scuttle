@@ -1,4 +1,4 @@
-const GZIP_THRESHOLD_BYTES = 4096;
+export const GZIP_THRESHOLD_BYTES = 4096;
 
 const appendVaryHeader = (headers: Headers, token: string): void => {
   const existing = headers.get("Vary");
@@ -57,6 +57,10 @@ export const acceptsGzip = (header: string | null): boolean => {
   }
   return false;
 };
+
+/** Whether this request would get gzipped JSON, matching `maybeCompressJsonResponse` exactly. */
+export const wantsGzipJsonResponse = (request: Request, url: URL): boolean =>
+  !isLoopbackHost(url.hostname) && acceptsGzip(request.headers.get("accept-encoding"));
 
 export const maybeCompressJsonResponse = async (
   request: Request,

@@ -273,7 +273,7 @@ describe("turnRecorder activity writes", () => {
     }
   });
 
-  it("flushes buffered activities and usage once, at settlement, when usage coalesces", () => {
+  it("broadcasts buffered activities and usage once, at settlement, when usage coalesces", () => {
     const { db, turn, bus, recorder, cleanup } = setup();
     try {
       recorder.handleEvent({
@@ -304,13 +304,17 @@ describe("turnRecorder activity writes", () => {
       expect(broadcasts).toHaveLength(1);
       const broadcast = broadcasts[0];
       expect(broadcast?.kind === "turn.upserted" ? broadcast.turn.activities : []).toHaveLength(1);
+      expect(broadcast?.kind === "turn.upserted" ? broadcast.turn.usage?.inputTokens : null).toBe(
+        10,
+      );
       expect(readTurnChildren(db, turn.id).activities).toHaveLength(1);
+      // The final outcome update owns usage_json, so the settlement broadcast reads it in memory.
       const persistedUsage = db
         .query<{ readonly usage_json: string | null }, [string]>(
           "SELECT usage_json FROM turns WHERE id = ?",
         )
         .get(turn.id);
-      expect(persistedUsage?.usage_json).toContain('"inputTokens":10');
+      expect(persistedUsage?.usage_json).toBeNull();
     } finally {
       cleanup();
     }

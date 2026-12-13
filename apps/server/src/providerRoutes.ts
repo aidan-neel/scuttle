@@ -6,6 +6,7 @@ import {
 import { ProviderId } from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
 import { jsonError, matchRoute, notFoundByMessage, readAndDecode } from "./httpHelpers.ts";
+import { wantsGzipJsonResponse } from "./httpResponse.ts";
 import {
   cachedJsonResponse,
   passthroughResponseCache,
@@ -33,6 +34,7 @@ export const handleProviderRoute = (
       cache,
       pathname,
       providers.listSnapshots().pipe(Effect.map((list) => Response.json(list))),
+      wantsGzipJsonResponse(req, url),
     );
   }
 

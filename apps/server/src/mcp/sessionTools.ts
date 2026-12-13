@@ -68,7 +68,9 @@ const WORKER_TOOL_NAMES: ReadonlySet<string> = new Set([
 
 type SessionKind = "plain" | "lead" | "worker";
 
-const sessionKind = (session: Pick<McpSessionContext, "agentId" | "delegationId">): SessionKind => {
+export const sessionKind = (
+  session: Pick<McpSessionContext, "agentId" | "delegationId">,
+): SessionKind => {
   if (session.delegationId !== undefined) return "worker";
   return session.agentId !== undefined ? "lead" : "plain";
 };

@@ -2,6 +2,7 @@ import type { Database } from "bun:sqlite";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import { GZIP_THRESHOLD_BYTES } from "./httpResponse.ts";
 import * as Sqlite from "./persistence/Sqlite.ts";
 
 const DEFAULT_MAX_ENTRIES = 24;
@@ -22,7 +23,12 @@ export interface CacheVersion {
 }
 interface CacheEntry {
   readonly bytes: Uint8Array;
+  gzipBytes: Uint8Array | null;
   readonly version: CacheVersion;
+}
+
+export interface ResponseCacheLookupOptions {
+  readonly gzip?: boolean;
 }
 
 /**
@@ -57,7 +63,7 @@ export interface ResponseCacheLimits {
 }
 
 export interface ResponseCacheShape {
-  readonly lookup: (key: string) => Response | null;
+  readonly lookup: (key: string, options?: ResponseCacheLookupOptions) => Response | null;
   readonly store: (key: string, response: Response) => Effect.Effect<Response>;
 }
 
@@ -70,6 +76,15 @@ const jsonResponse = (bytes: Uint8Array): Response =>
     status: 200,
     headers: { "Content-Type": JSON_CONTENT_TYPE },
   });
+
+const gzipJsonResponse = (bytes: Uint8Array): Response => {
+  const headers = new Headers({
+    "Content-Type": JSON_CONTENT_TYPE,
+    "Content-Encoding": "gzip",
+    Vary: "Accept-Encoding",
+  });
+  return new Response(bytes, { status: 200, headers });
+};
 
 export const makeResponseCache = (
   db: Database,
@@ -84,25 +99,43 @@ export const makeResponseCache = (
   // commits, which is how a direct SQLite edit from another handle invalidates the entry too.
   const readVersion = (): CacheVersion | null => readResponseCacheVersion(db);
 
+  const entryBytes = (entry: CacheEntry): number =>
+    entry.bytes.byteLength + (entry.gzipBytes?.byteLength ?? 0);
+
   const forget = (key: string): void => {
     const entry = entries.get(key);
     if (entry === undefined) return;
-    totalBytes -= entry.bytes.byteLength;
+    totalBytes -= entryBytes(entry);
     entries.delete(key);
   };
 
-  const remember = (key: string, bytes: Uint8Array, version: CacheVersion): void => {
-    forget(key);
-    entries.set(key, { bytes, version });
-    totalBytes += bytes.byteLength;
+  const evictOverflow = (keep: CacheEntry): void => {
     while (entries.size > maxEntries || totalBytes > maxTotalBytes) {
       const oldest = entries.keys().next();
       if (oldest.done) return;
+      if (entries.get(oldest.value) === keep && entries.size === 1) return;
       forget(oldest.value);
     }
   };
 
-  const lookup = (key: string): Response | null => {
+  const remember = (key: string, bytes: Uint8Array, version: CacheVersion): void => {
+    forget(key);
+    const entry: CacheEntry = { bytes, gzipBytes: null, version };
+    entries.set(key, entry);
+    totalBytes += bytes.byteLength;
+    evictOverflow(entry);
+  };
+
+  const gzipBytesFor = (entry: CacheEntry): Uint8Array => {
+    if (entry.gzipBytes === null) {
+      entry.gzipBytes = Bun.gzipSync(new Uint8Array(entry.bytes), { level: 1 });
+      totalBytes += entry.gzipBytes.byteLength;
+      evictOverflow(entry);
+    }
+    return entry.gzipBytes;
+  };
+
+  const lookup = (key: string, options: ResponseCacheLookupOptions = {}): Response | null => {
     const entry = entries.get(key);
     if (entry === undefined) return null;
     const version = readVersion();
@@ -112,6 +145,9 @@ export const makeResponseCache = (
     }
     entries.delete(key);
     entries.set(key, entry);
+    if (options.gzip === true && entry.bytes.byteLength > GZIP_THRESHOLD_BYTES) {
+      return gzipJsonResponse(gzipBytesFor(entry));
+    }
     return jsonResponse(entry.bytes);
   };
 
@@ -140,8 +176,9 @@ export const cachedJsonResponse = (
   cache: ResponseCacheShape,
   key: string,
   produce: Effect.Effect<Response>,
+  gzip = false,
 ): Effect.Effect<Response> => {
-  const hit = cache.lookup(key);
+  const hit = cache.lookup(key, { gzip });
   if (hit !== null) return Effect.succeed(hit);
   return produce.pipe(Effect.flatMap((response) => cache.store(key, response)));
 };

@@ -28,6 +28,7 @@ import {
   decodeToolCallArgs,
   listSessionTools,
   searchTools,
+  sessionKind,
   TOOL_CALL_NAME,
   TOOL_SEARCH_NAME,
 } from "./sessionTools.ts";
@@ -318,6 +319,19 @@ export const createScuttleMcpHandler = (
       session,
       perfTrackingEnabled: deps.isPerfTrackingEnabled?.() !== false,
     });
+  const listToolsJsonCache = new Map<string, string>();
+  const listToolsJson = (session: McpSessionContext): string => {
+    const perfTrackingEnabled = deps.isPerfTrackingEnabled?.() !== false;
+    const key = `${sessionKind(session)}\u0000${perfTrackingEnabled ? "perf" : "plain"}`;
+    let json = listToolsJsonCache.get(key);
+    if (json === undefined) {
+      json = JSON.stringify({
+        tools: listSessionTools(listedMcpTools(perfTrackingEnabled), session),
+      });
+      listToolsJsonCache.set(key, json);
+    }
+    return json;
+  };
 
   return createMcpHttpHandler<McpSessionContext>({
     serverName: "scuttle",
@@ -325,6 +339,7 @@ export const createScuttleMcpHandler = (
       registry.verifyAuthorization(req.headers.get("authorization")) ??
       jsonRpcError(null, -32001, "Unauthorized: missing or invalid Bearer token.", 401),
     listTools: (session) => listSessionTools(listedTools(deps), session),
+    listToolsJson,
     callTool: (name, args, session) => dispatchToolCall(name, args, session, deps),
     ...(readCache === undefined
       ? {}

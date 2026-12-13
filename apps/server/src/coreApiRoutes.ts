@@ -21,6 +21,7 @@ import {
   notFound,
   readAndDecode,
 } from "./httpHelpers.ts";
+import { wantsGzipJsonResponse } from "./httpResponse.ts";
 import type * as Sqlite from "./persistence/Sqlite.ts";
 import { cachedJsonResponse, ResponseCache } from "./responseCache.ts";
 import * as AgentService from "./services/AgentService.ts";
@@ -168,6 +169,7 @@ const handleWorkspace = (request: Request, url: URL) =>
           live,
         });
       }),
+      wantsGzipJsonResponse(request, url),
     );
   });
 

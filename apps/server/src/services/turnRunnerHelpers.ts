@@ -46,23 +46,43 @@ const activityValues = (seq: number, item: ActivityItem): Array<string | number 
   item.durationMs ?? null,
 ];
 
+const createActivityStatements = (db: Database) => ({
+  insert: db.query(
+    `INSERT INTO activities (${ACTIVITY_COLUMNS}) VALUES (${ACTIVITY_PLACEHOLDERS})`,
+  ),
+  upsert: db.query(
+    `INSERT OR REPLACE INTO activities (${ACTIVITY_COLUMNS}) VALUES (${ACTIVITY_PLACEHOLDERS})`,
+  ),
+  update: db.query(
+    "UPDATE activities SET status = ?, label = ?, active_label = ?, detail = ?, completed_at = ?, duration_ms = ? WHERE id = ?",
+  ),
+});
+
+// A settlement writes every buffered activity row on one connection, so its statements are
+// prepared once instead of once per row.
+type ActivityStatements = ReturnType<typeof createActivityStatements>;
+const activityStatements = new WeakMap<Database, ActivityStatements>();
+
+const statementsFor = (db: Database): ActivityStatements => {
+  let statements = activityStatements.get(db);
+  if (statements === undefined) {
+    statements = createActivityStatements(db);
+    activityStatements.set(db, statements);
+  }
+  return statements;
+};
+
 export const insertActivityRow = (db: Database, seq: number, item: ActivityItem): void => {
-  db.query(`INSERT INTO activities (${ACTIVITY_COLUMNS}) VALUES (${ACTIVITY_PLACEHOLDERS})`).run(
-    ...activityValues(seq, item),
-  );
+  statementsFor(db).insert.run(...activityValues(seq, item));
 };
 
 /** Writes a whole activity row even when a retried settlement already inserted it. */
 export const upsertActivityRow = (db: Database, seq: number, item: ActivityItem): void => {
-  db.query(
-    `INSERT OR REPLACE INTO activities (${ACTIVITY_COLUMNS}) VALUES (${ACTIVITY_PLACEHOLDERS})`,
-  ).run(...activityValues(seq, item));
+  statementsFor(db).upsert.run(...activityValues(seq, item));
 };
 
 export const updateActivityRow = (db: Database, item: ActivityItem): void => {
-  db.query(
-    "UPDATE activities SET status = ?, label = ?, active_label = ?, detail = ?, completed_at = ?, duration_ms = ? WHERE id = ?",
-  ).run(
+  statementsFor(db).update.run(
     item.status,
     item.label,
     item.activeLabel,
@@ -185,6 +205,7 @@ export const persistSettledTurn = (
     readonly usage?: TurnUsage | undefined;
     readonly finalizedUsage: TurnUsage | undefined;
     readonly errorMessage?: string | undefined;
+    readonly finalReport?: string | undefined;
   },
 ): ThreadTurn => {
   const assistantAttachments = readAssistantAttachments(db, turn.id);
@@ -200,6 +221,9 @@ export const persistSettledTurn = (
     ...(assistantAttachments.length > 0 ? { assistantAttachments } : {}),
     ...readTurnChildren(db, turn.id),
   };
-  updateTurnOutcomeRow(db, turn.threadId, turnEpoch, settled, { lastUsage: outcome.usage });
+  updateTurnOutcomeRow(db, turn.threadId, turnEpoch, settled, {
+    lastUsage: outcome.usage,
+    finalReport: outcome.finalReport,
+  });
   return settled;
 };

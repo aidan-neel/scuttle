@@ -462,11 +462,18 @@ export const updateTurnOutcomeRow = (
   threadId: string,
   turnEpoch: number,
   next: ThreadTurn,
-  { lastUsage }: { readonly lastUsage: ThreadTurn["usage"] } = { lastUsage: next.usage },
+  {
+    lastUsage,
+    finalReport,
+  }: {
+    readonly lastUsage: ThreadTurn["usage"];
+    readonly finalReport?: string | undefined;
+  } = { lastUsage: next.usage },
 ): void => {
   db.query(
     `UPDATE turns
-     SET assistant_message = ?, thinking_text = ?, status = ?, completed_at = ?, duration_ms = ?, cost_usd = ?, error = ?, usage_json = ?
+     SET assistant_message = ?, thinking_text = ?, status = ?, completed_at = ?, duration_ms = ?, cost_usd = ?, error = ?, usage_json = ?,
+         final_report = COALESCE(?, final_report)
      WHERE id = ?`,
   ).run(
     next.assistantMessage,
@@ -477,6 +484,7 @@ export const updateTurnOutcomeRow = (
     next.costUsd ?? 0,
     next.error ?? null,
     next.usage ? JSON.stringify(next.usage) : null,
+    finalReport ?? null,
     next.id,
   );
   if (lastUsage) {

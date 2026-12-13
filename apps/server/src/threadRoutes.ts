@@ -18,6 +18,7 @@ import {
   readOptionalAndDecode,
   sendTurnResultBody,
 } from "./httpHelpers.ts";
+import { wantsGzipJsonResponse } from "./httpResponse.ts";
 import { cachedJsonResponse, ResponseCache } from "./responseCache.ts";
 import * as ThreadService from "./services/ThreadService.ts";
 
@@ -117,6 +118,7 @@ export const handleThreadApiRequest = (
           cache,
           pathname,
           notFound.respond(threadService.getDetail(id)),
+          wantsGzipJsonResponse(request, url),
         );
       }
       if (method === "PATCH") {

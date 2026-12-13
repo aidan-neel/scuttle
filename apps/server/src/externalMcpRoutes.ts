@@ -3,6 +3,7 @@ import { CreateExternalMcpServerInput, UpdateExternalMcpServerInput } from "@scu
 import { McpServerId } from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
 import { jsonError, makeResponders, matchRoute, readAndDecode } from "./httpHelpers.ts";
+import { wantsGzipJsonResponse } from "./httpResponse.ts";
 import * as Sqlite from "./persistence/Sqlite.ts";
 import { cachedJsonResponse, ResponseCache } from "./responseCache.ts";
 import * as ExternalMcpService from "./services/ExternalMcpService.ts";
@@ -42,6 +43,7 @@ export const handleExternalMcpAndSearchRequest = (
             }),
           ),
         ),
+        wantsGzipJsonResponse(request, url),
       );
     }
 

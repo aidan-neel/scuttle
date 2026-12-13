@@ -1,12 +1,16 @@
 import { Database } from "bun:sqlite";
-import { afterAll, describe, expect, it } from "bun:test";
+import { afterAll, describe, expect, it, spyOn } from "bun:test";
 import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 import { ThreadId } from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
 import { applyScuttleMigrations } from "../src/persistence/migrations.ts";
-import { cachedJsonResponse, makeResponseCache } from "../src/responseCache.ts";
+import {
+  bumpResponseCacheMemoryVersion,
+  cachedJsonResponse,
+  makeResponseCache,
+} from "../src/responseCache.ts";
 import * as EventBus from "../src/services/EventBus.ts";
 
 const NOTES_SCHEMA = "CREATE TABLE IF NOT EXISTS cache_notes (id INTEGER PRIMARY KEY, body TEXT)";
@@ -117,6 +121,65 @@ describe("response cache", () => {
       bus.publishSync({ kind: "thread.deleted", threadId: ThreadId.make("thread-1") });
 
       expect(cache.lookup("/api/workspace")).toBeNull();
+    } finally {
+      db.close();
+    }
+  });
+
+  it("encodes a cached body once and serves the identical gzip bytes on later hits", async () => {
+    const db = memoryDb();
+    try {
+      const cache = makeResponseCache(db);
+      const key = "/api/workspace";
+      const threads = Array.from({ length: 160 }, (_, index) => ({
+        id: `thread-${index}`,
+        title: "x".repeat(40),
+      }));
+      await storeJson(cache, key, JSON.stringify(threads));
+      const uncompressed = cache.lookup(key);
+      expect(uncompressed).not.toBeNull();
+      const plain = await uncompressed!.text();
+      expect(plain.length).toBeGreaterThan(4096);
+
+      const gzipSpy = spyOn(Bun, "gzipSync");
+      try {
+        const first = cache.lookup(key, { gzip: true });
+        const second = cache.lookup(key, { gzip: true });
+
+        expect(first?.headers.get("content-encoding")).toBe("gzip");
+        expect(second?.headers.get("content-encoding")).toBe("gzip");
+        expect(first?.headers.get("vary")).toContain("Accept-Encoding");
+        expect(second?.headers.get("vary")).toContain("Accept-Encoding");
+        const firstBody = Bun.gunzipSync(new Uint8Array(await first!.arrayBuffer()));
+        const secondBody = Bun.gunzipSync(new Uint8Array(await second!.arrayBuffer()));
+        expect(new TextDecoder().decode(firstBody)).toBe(plain);
+        expect(new TextDecoder().decode(secondBody)).toBe(plain);
+        expect(gzipSpy).toHaveBeenCalledTimes(1);
+      } finally {
+        gzipSpy.mockRestore();
+      }
+
+      db.query("INSERT INTO cache_notes (body) VALUES (?)").run("changed");
+      expect(cache.lookup(key, { gzip: true })).toBeNull();
+
+      await storeJson(cache, key, JSON.stringify(threads));
+      expect(cache.lookup(key, { gzip: true })).not.toBeNull();
+      bumpResponseCacheMemoryVersion();
+      expect(cache.lookup(key, { gzip: true })).toBeNull();
+    } finally {
+      db.close();
+    }
+  });
+
+  it("leaves a cached body below the gzip threshold uncompressed", async () => {
+    const db = memoryDb();
+    try {
+      const cache = makeResponseCache(db);
+      await storeJson(cache, "/api/small", "tiny");
+
+      expect(
+        cache.lookup("/api/small", { gzip: true })?.headers.get("content-encoding"),
+      ).toBeNull();
     } finally {
       db.close();
     }

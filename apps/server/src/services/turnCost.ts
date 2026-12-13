@@ -128,16 +128,15 @@ const writeDetail = (
   turnId: string,
   { turnTotals, ...detail }: typeof StoredTurnCostDetail.Type,
 ): void => {
-  if (turnTotals !== undefined) {
-    db.query(
-      "UPDATE turns SET cost_detail_json = json_set(COALESCE(cost_detail_json, '{}'), '$.turnTotals', json(?)) WHERE id = ?",
-    ).run(JSON.stringify(turnTotals), turnId);
-  }
-
-  if (Object.keys(detail).length === 0) return;
+  const patch: Record<string, unknown> = { ...detail };
+  if (turnTotals !== undefined) patch.turnTotals = turnTotals;
+  if (Object.keys(patch).length === 0) return;
+  // `json_patch` merges objects, so the newest totals replace the old object instead of adding keys.
   db.query(
-    "UPDATE turns SET cost_detail_json = json_patch(COALESCE(cost_detail_json, '{}'), ?) WHERE id = ?",
-  ).run(JSON.stringify(detail), turnId);
+    turnTotals === undefined
+      ? "UPDATE turns SET cost_detail_json = json_patch(COALESCE(cost_detail_json, '{}'), ?) WHERE id = ?"
+      : "UPDATE turns SET cost_detail_json = json_patch(json_remove(COALESCE(cost_detail_json, '{}'), '$.turnTotals'), ?) WHERE id = ?",
+  ).run(JSON.stringify(patch), turnId);
 };
 
 export const recordTurnTotals = (db: Database, turnId: TurnId, turnTotals: TurnUsage): void =>
@@ -180,8 +179,13 @@ export const recordHarnessResult = (
     readonly turnTotals?: TurnUsage;
     readonly providerSessionId?: string;
   },
+  options: { readonly writeFinalReport?: boolean } = {},
 ): number | undefined => {
-  if (result.finalText !== undefined && result.finalText.trim().length > 0) {
+  if (
+    options.writeFinalReport !== false &&
+    result.finalText !== undefined &&
+    result.finalText.trim().length > 0
+  ) {
     db.query("UPDATE turns SET final_report = ? WHERE id = ?").run(result.finalText.trim(), turnId);
   }
   const cacheDetail = usageCostDetail(result.turnTotals);

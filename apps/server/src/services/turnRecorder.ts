@@ -30,7 +30,13 @@ const USAGE_BROADCAST_INTERVAL_MS = 500;
 
 /** Everything settlement writes with the turn, computed before the transaction and replay-safe. */
 interface SettlementBatch {
-  readonly usage: { readonly encoded: string; readonly totals: TurnUsage | undefined } | undefined;
+  readonly usage:
+    | {
+        readonly encoded: string;
+        readonly totals: TurnUsage | undefined;
+        readonly latest: TurnUsage | undefined;
+      }
+    | undefined;
   readonly inserts: PendingActivityRows["inserts"];
   readonly updates: PendingActivityRows["updates"];
   readonly finalized: ReadonlyArray<ActivityItem>;
@@ -81,7 +87,11 @@ export const makeTurnRecorder = (input: {
   let usageBroadcastAt = Date.now();
   let pendingUsageBroadcast: ReturnType<typeof setTimeout> | undefined;
   let unsavedUsage:
-    | { readonly encoded: string; readonly totals: TurnUsage | undefined }
+    | {
+        readonly encoded: string;
+        readonly totals: TurnUsage | undefined;
+        readonly latest: TurnUsage | undefined;
+      }
     | undefined;
   let savedUsageKey: string | undefined;
   let savedTotalsKey: string | undefined;
@@ -175,9 +185,16 @@ export const makeTurnRecorder = (input: {
   const recordSession = (event: HarnessEventOf<"session">) => {
     const changed = db
       .query(
-        "UPDATE threads SET provider_session_id = ?, updated_at = ? WHERE id = ? AND session_epoch = ?",
+        `UPDATE threads SET provider_session_id = ?, updated_at = ?
+         WHERE id = ? AND session_epoch = ? AND provider_session_id IS NOT ?`,
       )
-      .run(event.providerSessionId, new Date().toISOString(), thread.id, turnEpoch);
+      .run(
+        event.providerSessionId,
+        new Date().toISOString(),
+        thread.id,
+        turnEpoch,
+        event.providerSessionId,
+      );
     if (changed.changes === 0) return;
 
     const refreshed = readThreadById(db, thread.id);
@@ -334,6 +351,7 @@ export const makeTurnRecorder = (input: {
     unsavedUsage = {
       encoded: JSON.stringify(latestUsage),
       totals: event.turnTotals ?? unsavedUsage?.totals,
+      latest: latestUsage,
     };
     scheduleUsageBroadcast();
   };
@@ -427,23 +445,25 @@ export const makeTurnRecorder = (input: {
   };
 
   const applySettlement = (batch: SettlementBatch): ReadonlyArray<ServerPushEvent> => {
-    if (batch.usage !== undefined) {
-      db.query("UPDATE turns SET usage_json = ? WHERE id = ?").run(batch.usage.encoded, turn.id);
-      if (batch.usage.totals) recordTurnTotals(db, turn.id, batch.usage.totals);
-      db.query(
-        "UPDATE threads SET last_usage_json = ?, updated_at = ? WHERE id = ? AND session_epoch = ?",
-      ).run(batch.usage.encoded, new Date().toISOString(), thread.id, turnEpoch);
-    }
+    // The usage row, turn text, and thread usage land in the caller's final outcome update, so only
+    // the cost breakdown (which that update never writes) is persisted here.
+    if (batch.usage?.totals) recordTurnTotals(db, turn.id, batch.usage.totals);
     for (const entry of batch.inserts) upsertActivityRow(db, entry.seq, entry.item);
     for (const item of batch.updates) updateActivityRow(db, item);
     if (batch.usage === undefined) return [];
 
-    liveTurnBuffer.flush(turn.id);
     const refreshed = readThreadById(db, thread.id);
     if (!refreshed) return [];
     const events: Array<ServerPushEvent> = [{ kind: "thread.upserted", thread: refreshed }];
     const currentTurn = readTurnById(db, turn.id, refreshed.modelSelection);
-    if (currentTurn) events.push({ kind: "turn.upserted", turn: currentTurn });
+    if (currentTurn) {
+      const overlaid = liveTurnBuffer.overlayTurn(currentTurn);
+      events.push({
+        kind: "turn.upserted",
+        turn:
+          batch.usage.latest === undefined ? overlaid : { ...overlaid, usage: batch.usage.latest },
+      });
+    }
     return events;
   };
 

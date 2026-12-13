@@ -97,6 +97,8 @@ export interface McpHttpServerSpec<Ctx> {
   readonly instructions?: string;
   readonly authorize: (req: Request) => Ctx | Response;
   readonly listTools: (ctx: Ctx) => ReadonlyArray<unknown>;
+  /** Optional pre-serialized `{"tools":[...]}` body, cached by the server per session variant. */
+  readonly listToolsJson?: (ctx: Ctx) => string;
   /** Throws `UnknownToolError` for a tool it does not know; any other throw is a tool error. */
   readonly callTool: (name: string, args: Record<string, unknown>, ctx: Ctx) => Promise<unknown>;
   /** Read-only tools can replay a previously serialized result instead of running the backend. */
@@ -197,7 +199,11 @@ export const createMcpHttpHandler =
       case "ping":
         return jsonRpcSuccess(requestId, {}, responseHeaders);
       case "tools/list":
-        return jsonRpcSuccess(requestId, { tools: spec.listTools(ctx) }, responseHeaders);
+        return jsonRpcSuccessSerialized(
+          requestId,
+          spec.listToolsJson?.(ctx) ?? JSON.stringify({ tools: spec.listTools(ctx) }),
+          responseHeaders,
+        );
       case "tools/call":
         return await callTool(spec, requestId, rpcRequest.params, ctx, responseHeaders);
       default:
