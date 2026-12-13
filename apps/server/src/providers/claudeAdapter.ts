@@ -34,6 +34,7 @@ import { terminateProcess } from "./processTermination.ts";
 import { readLines } from "./stdioJsonRpc.ts";
 import { presentToolActivity } from "./toolLabel.ts";
 import type { HarnessTurnInput, HarnessTurnResult } from "./types.ts";
+import { resolveSpawnTarget } from "./windowsSpawn.ts";
 import {
   addTurnUsage,
   parseClaudeModelCosts,
@@ -125,7 +126,8 @@ const runClaudeTurn = async (input: HarnessTurnInput): Promise<HarnessTurnResult
     const env = buildClaudeTurnEnv(runtime.env, input.extraEnv, input.config.env);
 
     const firstToken = startFirstTokenClock();
-    const proc = Bun.spawn([executable, ...args], {
+    const target = resolveSpawnTarget(executable, args);
+    const proc = Bun.spawn([target.command, ...target.args], {
       cwd: input.cwd,
       env,
       stdin: "pipe",

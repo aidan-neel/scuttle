@@ -1,5 +1,6 @@
 import { ABORTED_RUN_WAIT_MS, terminateProcess } from "./processTermination.ts";
 import { killProcessTree } from "./processTree.ts";
+import { resolveSpawnTarget } from "./windowsSpawn.ts";
 
 const OUTPUT_CAP_BYTES = 64 * 1024;
 const DRAIN_GRACE_MS = 500;
@@ -36,7 +37,8 @@ export const spawnLoginProcess = (options: {
   readonly env: Record<string, string>;
   readonly onOutput: () => void;
 }): LoginProcess => {
-  const proc = Bun.spawn([options.executable, ...options.args], {
+  const target = resolveSpawnTarget(options.executable, options.args);
+  const proc = Bun.spawn([target.command, ...target.args], {
     env: options.env,
     stdin: "pipe",
     stdout: "pipe",
@@ -82,7 +84,8 @@ export const runCliWithStdin = async (
   timeoutMs: number,
 ): Promise<{ readonly ok: boolean; readonly output: string }> => {
   let output = "";
-  const proc = Bun.spawn([executable, ...args], {
+  const target = resolveSpawnTarget(executable, args);
+  const proc = Bun.spawn([target.command, ...target.args], {
     env,
     stdin: "pipe",
     stdout: "pipe",

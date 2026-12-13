@@ -1,6 +1,7 @@
 import type { Subprocess } from "bun";
 import { errorMessage, isObject } from "./guards.ts";
 import { terminateProcess } from "./processTermination.ts";
+import { resolveSpawnTarget } from "./windowsSpawn.ts";
 
 interface JsonRpcNotification {
   readonly method: string;
@@ -87,7 +88,8 @@ export class StdioJsonRpcProcess {
       }
     }
 
-    this.proc = Bun.spawn([options.command, ...options.args], {
+    const target = resolveSpawnTarget(options.command, options.args);
+    this.proc = Bun.spawn([target.command, ...target.args], {
       cwd: options.cwd,
       env: mergedEnv,
       stdin: "pipe",

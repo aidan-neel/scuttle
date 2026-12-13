@@ -82,6 +82,7 @@ const resolveAcpBinary = (kind: AcpProviderKind, config: ProviderConfig, default
     ? undefined
     : resolveExecutable(config.binaryPath, defaultBinary);
 
+// Muse takes `-c` values as JSON, so its effort must arrive quoted, as `reasoning_effort="high"`.
 const effortLaunchArgs = (kind: AcpProviderKind, effort: EffortLevel | undefined) =>
   kind === "muse" && effort ? ["-c", `reasoning_effort="${effort}"`] : [];
 
