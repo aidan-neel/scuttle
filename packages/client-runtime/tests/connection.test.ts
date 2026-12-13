@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { ServerPushEvent } from "@scuttle/contracts";
-import { ThreadId, TurnId } from "@scuttle/shared/ids";
+import { ScheduledTaskId, ThreadId, TurnId } from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
 import { parseServerRpcMessage, resolveWebSocketUrl } from "../src/connection.ts";
 import { createWsSupervisor, decodeServerPushEvent } from "../src/wsClient.ts";
@@ -64,12 +64,38 @@ describe("client-runtime connection helpers", () => {
     ).toBeNull();
   });
 
-  test("falls back to the full push-event union for other kinds", () => {
+  test("decodes hot push kinds with their own decoders", () => {
+    const activity = decodeServerPushEvent({
+      kind: "turn.activity",
+      activity: {
+        id: "activity-1",
+        turnId: "turn-1",
+        threadId: "thread-1",
+        kind: "command",
+        label: "Ran tests",
+        activeLabel: "Running tests",
+        status: "running",
+        startedAt: "2026-11-25T10:00:00.000Z",
+      },
+    });
+    expect(activity?.kind).toBe("turn.activity");
+
+    expect(decodeServerPushEvent({ kind: "turn.activity", activity: {} })).toBeNull();
+    expect(decodeServerPushEvent({ kind: "thread.upserted" })).toBeNull();
+    expect(decodeServerPushEvent({ kind: "approval.updated" })).toBeNull();
+    expect(decodeServerPushEvent({ kind: "thread.live" })).toBeNull();
+  });
+
+  test("falls back to the full push-event union for rare kinds", () => {
+    expect(decodeServerPushEvent({ kind: "schedule.deleted", taskId: "task-1" })).toEqual({
+      kind: "schedule.deleted",
+      taskId: ScheduledTaskId.make("task-1"),
+    });
+    expect(decodeServerPushEvent({ kind: "schedule.deleted" })).toBeNull();
     expect(decodeServerPushEvent({ kind: "thread.deleted", threadId: "thread-1" })).toEqual({
       kind: "thread.deleted",
       threadId: ThreadId.make("thread-1"),
     });
-    expect(decodeServerPushEvent({ kind: "thread.deleted" })).toBeNull();
   });
 
   test("wsSupervisor flush() synchronously delivers queued push events", async () => {

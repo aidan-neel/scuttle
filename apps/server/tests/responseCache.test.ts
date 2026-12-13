@@ -1,0 +1,160 @@
+import { Database } from "bun:sqlite";
+import { afterAll, describe, expect, it } from "bun:test";
+import * as NodeFS from "node:fs";
+import * as NodeOS from "node:os";
+import * as NodePath from "node:path";
+import { ThreadId } from "@scuttle/shared/ids";
+import * as Effect from "effect/Effect";
+import { applyScuttleMigrations } from "../src/persistence/migrations.ts";
+import { cachedJsonResponse, makeResponseCache } from "../src/responseCache.ts";
+import * as EventBus from "../src/services/EventBus.ts";
+
+const NOTES_SCHEMA = "CREATE TABLE IF NOT EXISTS cache_notes (id INTEGER PRIMARY KEY, body TEXT)";
+const tempDirs: Array<string> = [];
+
+const memoryDb = (): Database => {
+  const db = new Database(":memory:");
+  applyScuttleMigrations(db);
+  db.run(NOTES_SCHEMA);
+  return db;
+};
+
+const fileDb = (): { readonly db: Database; readonly path: string } => {
+  const dir = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "scuttle-response-cache-"));
+  tempDirs.push(dir);
+  const path = NodePath.join(dir, "cache.db");
+  const db = new Database(path, { create: true });
+  db.run("PRAGMA journal_mode = WAL;");
+  db.run(NOTES_SCHEMA);
+  return { db, path };
+};
+
+const countingProducer = () => {
+  const counter = { calls: 0 };
+  const produce = () =>
+    Effect.sync(() => {
+      counter.calls += 1;
+      return Response.json({ threads: [counter.calls] });
+    });
+  return { counter, produce };
+};
+
+const storeJson = async (cache: ReturnType<typeof makeResponseCache>, key: string, body: string) =>
+  await Effect.runPromise(cachedJsonResponse(cache, key, Effect.succeed(Response.json({ body }))));
+
+afterAll(() => {
+  for (const dir of tempDirs) NodeFS.rmSync(dir, { recursive: true, force: true });
+});
+
+describe("response cache", () => {
+  it("serves an identical body on a hit without running the producer again", async () => {
+    const db = memoryDb();
+    try {
+      const cache = makeResponseCache(db);
+      const { counter, produce } = countingProducer();
+
+      const first = await Effect.runPromise(cachedJsonResponse(cache, "/api/workspace", produce()));
+      const second = await Effect.runPromise(
+        cachedJsonResponse(cache, "/api/workspace", produce()),
+      );
+
+      expect(counter.calls).toBe(1);
+      expect(second.status).toBe(200);
+      expect(second.headers.get("content-type")).toContain("application/json");
+      expect(await second.text()).toBe(await first.text());
+    } finally {
+      db.close();
+    }
+  });
+
+  it("invalidates immediately when the same connection writes", async () => {
+    const db = memoryDb();
+    try {
+      const cache = makeResponseCache(db);
+      const { counter, produce } = countingProducer();
+      await Effect.runPromise(cachedJsonResponse(cache, "/api/providers", produce()));
+
+      db.query("INSERT INTO cache_notes (body) VALUES (?)").run("changed");
+
+      expect(cache.lookup("/api/providers")).toBeNull();
+      await Effect.runPromise(cachedJsonResponse(cache, "/api/providers", produce()));
+      expect(counter.calls).toBe(2);
+    } finally {
+      db.close();
+    }
+  });
+
+  it("invalidates when another connection commits a write", async () => {
+    const { db, path } = fileDb();
+    const other = new Database(path);
+    try {
+      const cache = makeResponseCache(db);
+      await storeJson(cache, "/api/threads/thread-1", "cached");
+      expect(cache.lookup("/api/threads/thread-1")).not.toBeNull();
+
+      other.query("INSERT INTO cache_notes (body) VALUES (?)").run("outside");
+
+      expect(cache.lookup("/api/threads/thread-1")).toBeNull();
+    } finally {
+      other.close();
+      db.close();
+    }
+  });
+
+  it("invalidates when the event bus publishes", async () => {
+    const db = memoryDb();
+    try {
+      const cache = makeResponseCache(db);
+      const { produce } = countingProducer();
+      const bus = await Effect.runPromise(
+        Effect.flatMap(EventBus.EventBus, (service) => Effect.sync(() => service)).pipe(
+          Effect.provide(EventBus.layer),
+        ),
+      );
+      await Effect.runPromise(cachedJsonResponse(cache, "/api/workspace", produce()));
+      expect(cache.lookup("/api/workspace")).not.toBeNull();
+
+      bus.publishSync({ kind: "thread.deleted", threadId: ThreadId.make("thread-1") });
+
+      expect(cache.lookup("/api/workspace")).toBeNull();
+    } finally {
+      db.close();
+    }
+  });
+
+  it("evicts the least recently used entries once the entry cap is reached", async () => {
+    const db = memoryDb();
+    try {
+      const cache = makeResponseCache(db, { maxEntries: 2, maxTotalBytes: 1_024 });
+      await storeJson(cache, "a", "a");
+      await storeJson(cache, "b", "b");
+      expect(cache.lookup("a")).not.toBeNull();
+
+      await storeJson(cache, "c", "c");
+
+      expect(cache.lookup("b")).toBeNull();
+      expect(cache.lookup("a")).not.toBeNull();
+      expect(cache.lookup("c")).not.toBeNull();
+    } finally {
+      db.close();
+    }
+  });
+
+  it("keeps total cached bytes capped by dropping older entries", async () => {
+    const db = memoryDb();
+    try {
+      const body = "x".repeat(400);
+      const cache = makeResponseCache(db, { maxEntries: 24, maxTotalBytes: 900 });
+      await storeJson(cache, "a", body);
+      await storeJson(cache, "b", body);
+
+      await storeJson(cache, "c", body);
+
+      expect(cache.lookup("a")).toBeNull();
+      expect(cache.lookup("b")).not.toBeNull();
+      expect(cache.lookup("c")).not.toBeNull();
+    } finally {
+      db.close();
+    }
+  });
+});

@@ -9,6 +9,7 @@ import * as TelemetryService from "./cloud/TelemetryService.ts";
 import * as ServerConfig from "./config.ts";
 import type { McpSessionRegistry } from "./mcp/McpSessionRegistry.ts";
 import * as Sqlite from "./persistence/Sqlite.ts";
+import * as ResponseCache from "./responseCache.ts";
 import * as AgentService from "./services/AgentService.ts";
 import * as AttachmentService from "./services/AttachmentService.ts";
 import * as AttachmentSweep from "./services/attachmentSweep.ts";
@@ -86,6 +87,7 @@ export const makeAppLayer = (
   const configLayer = ServerConfig.layer(resolvedConfig);
   const sqliteLayer = Sqlite.layer.pipe(Layer.provide(configLayer));
   const eventBusLayer = EventBus.layer;
+  const responseCacheLayer = ResponseCache.layer.pipe(Layer.provide(sqliteLayer));
   const gitLayer = GitService.layer;
   const checkpointLayer = CheckpointService.layer;
   const modelPerformanceLayer = ModelPerformanceService.layer().pipe(
@@ -298,6 +300,7 @@ export const makeAppLayer = (
   return Layer.mergeAll(
     configLayer,
     sqliteLayer,
+    responseCacheLayer,
     forgeAccountsLayer,
     eventBusLayer,
     gitLayer,

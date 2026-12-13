@@ -12,10 +12,11 @@ import * as ThreadService from "../services/ThreadService.ts";
 import * as ThreadTriage from "../services/threadTriage.ts";
 import { readTurnFinalReport } from "../services/turnQueries.ts";
 import {
-  describeThreadOwner,
+  applyTaskIdentity,
+  describeOwner,
   findDel,
   linkedIssueRef,
-  withTaskIdentity,
+  listThreadIdentities,
 } from "./delegationRows.ts";
 import { dispatchEnvironmentMcpTool, ENVIRONMENT_MCP_TOOL_NAMES } from "./environmentMcpTools.ts";
 import type { McpExtension } from "./mcpExtensions.ts";
@@ -83,13 +84,21 @@ export const buildThreadMcpWiring = Effect.gen(function* () {
           limit: input.limit ?? 20,
         }),
       );
+      const identities = listThreadIdentities(
+        db,
+        threads.map((thread) => thread.id),
+      );
       return {
         projectId,
         threads: threads.map((thread) => {
-          const named = withTaskIdentity(db, thread);
+          const identity = identities.get(thread.id) ?? {
+            agentId: null,
+            threadRole: "thread" as const,
+          };
+          const named = applyTaskIdentity(thread, identity);
           return {
             ...named,
-            ...describeThreadOwner(db, thread.id),
+            ...describeOwner(identity),
             link: formatThreadLink(named.key ?? named.title, thread.id),
           };
         }),

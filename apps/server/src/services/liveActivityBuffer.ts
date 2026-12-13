@@ -1,5 +1,6 @@
 import type { Database } from "bun:sqlite";
 import type { ActivityItem } from "@scuttle/contracts";
+import { bumpResponseCacheMemoryVersion } from "../responseCache.ts";
 import { insertActivityRow, updateActivityRow } from "./turnRunnerHelpers.ts";
 
 interface PendingInsert {
@@ -20,12 +21,14 @@ export class LiveActivityBuffer {
 
   insert(seq: number, item: ActivityItem): void {
     if (this.disposed) return;
+    bumpResponseCacheMemoryVersion();
     this.inserts.set(item.id, { seq, item });
     this.scheduleFlush();
   }
 
   update(item: ActivityItem): void {
     if (this.disposed) return;
+    bumpResponseCacheMemoryVersion();
     const pending = this.inserts.get(item.id);
     if (pending !== undefined) pending.item = item;
     else this.updates.set(item.id, item);

@@ -68,7 +68,7 @@ export const makeTurnRecorder = (input: {
   let latestUsage: TurnUsage | undefined;
   let turnTotals: TurnUsage | undefined;
   let firstTokenMs: number | undefined;
-  let usageBroadcastAt = 0;
+  let usageBroadcastAt = Date.now();
   let pendingUsageBroadcast: ReturnType<typeof setTimeout> | undefined;
   let unsavedUsage:
     | { readonly encoded: string; readonly totals: TurnUsage | undefined }
@@ -357,21 +357,23 @@ export const makeTurnRecorder = (input: {
   };
 
   const closeActivities = (completedAt: string, finalStatus: "completed" | "failed") => {
-    if (pendingUsageBroadcast !== undefined) broadcastUsage();
-    closeThinkingIfOpen();
-    for (const [key, item] of activitiesByKey.entries()) {
-      if (item.status !== "running") continue;
-      const doneItem: ActivityItem = {
-        ...item,
-        status: finalStatus,
-        completedAt,
-        durationMs: Math.max(0, Date.parse(completedAt) - Date.parse(item.startedAt)),
-      };
-      activitiesByKey.set(key, doneItem);
-      liveActivityBuffer.update(doneItem);
-      eventBus.publishSync({ kind: "turn.activity", activity: doneItem });
-    }
-    liveActivityBuffer.flushTurn(turn.id);
+    db.transaction(() => {
+      if (pendingUsageBroadcast !== undefined) broadcastUsage();
+      closeThinkingIfOpen();
+      for (const [key, item] of activitiesByKey.entries()) {
+        if (item.status !== "running") continue;
+        const doneItem: ActivityItem = {
+          ...item,
+          status: finalStatus,
+          completedAt,
+          durationMs: Math.max(0, Date.parse(completedAt) - Date.parse(item.startedAt)),
+        };
+        activitiesByKey.set(key, doneItem);
+        liveActivityBuffer.update(doneItem);
+        eventBus.publishSync({ kind: "turn.activity", activity: doneItem });
+      }
+      liveActivityBuffer.flushTurn(turn.id);
+    })();
   };
 
   return {

@@ -22,6 +22,7 @@ import {
   readAndDecode,
 } from "./httpHelpers.ts";
 import type * as Sqlite from "./persistence/Sqlite.ts";
+import { cachedJsonResponse, ResponseCache } from "./responseCache.ts";
 import * as AgentService from "./services/AgentService.ts";
 import * as AttachmentService from "./services/AttachmentService.ts";
 import * as HealthService from "./services/HealthService.ts";
@@ -40,6 +41,7 @@ export type CoreApiServices =
   | ModelTierService.ModelTierService
   | ProjectService.ProjectService
   | ProviderService.ProviderService
+  | ResponseCache
   | SkillService.SkillService
   | Sqlite.SqliteDatabase
   | ThreadService.ThreadService
@@ -122,35 +124,51 @@ const handleUsage = (request: Request, url: URL) =>
 const handleWorkspace = (request: Request, url: URL) =>
   Effect.gen(function* () {
     if (request.method.toUpperCase() !== "GET" || url.pathname !== "/api/workspace") return null;
+    const cache = yield* ResponseCache;
     const projectService = yield* ProjectService.ProjectService;
     const threadService = yield* ThreadService.ThreadService;
     const providerService = yield* ProviderService.ProviderService;
     const agentService = yield* AgentService.AgentService;
     const skillService = yield* SkillService.SkillService;
     const modelTierService = yield* ModelTierService.ModelTierService;
-    const [projects, threads, live, providers, agents, issues, skills, skillSettings, modelTiers] =
-      yield* Effect.all([
-        projectService.list(),
-        threadService.list(),
-        threadService.listLive(),
-        providerService.listSnapshots(),
-        agentService.list(),
-        agentService.listAllIssues(),
-        skillService.list(),
-        skillService.getSettings(),
-        modelTierService.getAll(),
-      ]);
-    return Response.json({
-      projects,
-      threads,
-      providers,
-      agents,
-      issues,
-      skills,
-      skillSettings,
-      modelTiers,
-      live,
-    });
+    return yield* cachedJsonResponse(
+      cache,
+      url.pathname,
+      Effect.gen(function* () {
+        const [
+          projects,
+          threads,
+          live,
+          providers,
+          agents,
+          issues,
+          skills,
+          skillSettings,
+          modelTiers,
+        ] = yield* Effect.all([
+          projectService.list(),
+          threadService.list(),
+          threadService.listLive(),
+          providerService.listSnapshots(),
+          agentService.list(),
+          agentService.listAllIssues(),
+          skillService.list(),
+          skillService.getSettings(),
+          modelTierService.getAll(),
+        ]);
+        return Response.json({
+          projects,
+          threads,
+          providers,
+          agents,
+          issues,
+          skills,
+          skillSettings,
+          modelTiers,
+          live,
+        });
+      }),
+    );
   });
 
 const handleIssues = (request: Request, url: URL) =>

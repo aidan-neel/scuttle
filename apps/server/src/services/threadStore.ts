@@ -121,10 +121,8 @@ const THREAD_BY_ID_SELECT = `
 `;
 
 const THREAD_LIST_SELECT = `
-  SELECT t.*, COALESCE(tc.cost_usd, 0) AS cost_usd
+  SELECT t.*, COALESCE((SELECT SUM(cost_usd) FROM turns WHERE thread_id = t.id), 0) AS cost_usd
   FROM threads t
-  LEFT JOIN (SELECT thread_id, SUM(cost_usd) AS cost_usd FROM turns GROUP BY thread_id) tc
-    ON tc.thread_id = t.id
 `;
 
 const THREAD_LIST_ORDER = "ORDER BY t.updated_at DESC";

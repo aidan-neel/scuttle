@@ -53,6 +53,7 @@ import type * as UsageLimitService from "./services/UsageLimitService.ts";
 import type * as UsageService from "./services/UsageService.ts";
 import type * as WorktreeService from "./services/WorktreeService.ts";
 import type * as Sqlite from "./persistence/Sqlite.ts";
+import type * as ResponseCache from "./responseCache.ts";
 import type * as SpeechService from "./speech/SpeechService.ts";
 import { handleSpeechApiRequest } from "./speech/speechRoutes.ts";
 import { handleThreadExtraApiRequest } from "./threadExtraRoutes.ts";
@@ -83,6 +84,7 @@ type ApiServices =
   | ProviderAuthService
   | ProviderService.ProviderService
   | PrWatchService.PrWatchService
+  | ResponseCache.ResponseCache
   | RepoContextScanService.RepoContextScanService
   | ScheduledTaskService.ScheduledTaskService
   | SecretRequestService.SecretRequestService

@@ -220,7 +220,7 @@ describe("turnRecorder activity writes", () => {
     }
   });
 
-  it("flushes buffered activities before the usage broadcast reads the turn", () => {
+  it("flushes buffered activities and usage once, at settlement, when usage coalesces", () => {
     const { db, turn, bus, recorder, cleanup } = setup();
     try {
       recorder.handleEvent({
@@ -237,6 +237,14 @@ describe("turnRecorder activity writes", () => {
         usage: { inputTokens: 10, outputTokens: 5 },
       });
 
+      const midBurst = bus.published.filter(
+        (event) => event.kind === "turn.upserted" && event.turn.id === turn.id,
+      );
+      expect(midBurst).toHaveLength(0);
+      expect(readTurnChildren(db, turn.id).activities).toEqual([]);
+
+      recorder.closeActivities("2026-12-13T00:01:00.000Z", "completed");
+
       const broadcasts = bus.published.filter(
         (event) => event.kind === "turn.upserted" && event.turn.id === turn.id,
       );
@@ -244,6 +252,12 @@ describe("turnRecorder activity writes", () => {
       const broadcast = broadcasts[0];
       expect(broadcast?.kind === "turn.upserted" ? broadcast.turn.activities : []).toHaveLength(1);
       expect(readTurnChildren(db, turn.id).activities).toHaveLength(1);
+      const persistedUsage = db
+        .query<{ readonly usage_json: string | null }, [string]>(
+          "SELECT usage_json FROM turns WHERE id = ?",
+        )
+        .get(turn.id);
+      expect(persistedUsage?.usage_json).toContain('"inputTokens":10');
     } finally {
       cleanup();
     }
