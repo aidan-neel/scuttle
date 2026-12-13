@@ -18,7 +18,7 @@ const AT = "2026-12-04T00:00:00.000Z";
 const source = (path: string) => Bun.file(new URL(`../../../src/${path}`, import.meta.url)).text();
 const composerSurface = await source("components/home/ComposerSurface.tsx");
 const composerEditorField = await source("components/home/ComposerEditorField.tsx");
-const threadRoute = await source("routes/threads.$threadId.tsx");
+const threadRoute = await source("components/thread/ThreadView.tsx");
 const agentConversation = await source("components/agents/AgentConversation.tsx");
 const homeRoute = await source("routes/index.tsx");
 const noop = () => undefined;

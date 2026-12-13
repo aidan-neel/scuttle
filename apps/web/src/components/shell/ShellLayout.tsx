@@ -1,6 +1,15 @@
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import { motion, useMotionValue } from "motion/react";
-import { type ReactNode, type RefObject, Suspense, useEffect, useRef, useState } from "react";
+import {
+  type ReactNode,
+  type RefObject,
+  Suspense,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { DEFAULT_SECTION, parseSectionId } from "@/components/settings/sections.ts";
 import { GlobalVoiceIndicator } from "@/components/speech/GlobalVoiceIndicator.tsx";
 import { ScuttleLogo } from "@/components/ui/ScuttleLogo.tsx";
@@ -87,26 +96,39 @@ export function ShellLayout({
     if (next.railOpen !== rail.open) rail.toggle(next.railOpen);
   };
 
-  const openSearch = () => {
+  const openSearch = useCallback(() => {
     setDrawerOpen(false);
     setSearchOpen(true);
-  };
+  }, []);
 
   const tabActionsRef = useRef<WorkspaceTabActions | null>(null);
 
-  const newThread = () => {
+  const newThread = useCallback(() => {
     void navigate({ ...NEW_THREAD_LOCATION, replace: location.pathname === "/" }).then(() =>
       document.getElementById(COMPOSER_ID)?.focus(),
     );
-  };
+  }, [navigate, location.pathname]);
 
-  const sidebarProps = {
-    isSettings,
-    showLogo: desktopChrome.showLogo,
-    settingsSection,
-    onNewThread: newThread,
-    onSearch: openSearch,
-  };
+  const sidebarProps = useMemo(
+    () => ({
+      isSettings,
+      showLogo: desktopChrome.showLogo,
+      settingsSection,
+      onNewThread: newThread,
+      onSearch: openSearch,
+    }),
+    [desktopChrome.showLogo, isSettings, newThread, openSearch, settingsSection],
+  );
+
+  const expandSidebar = useCallback(() => rail.toggle(true), [rail.toggle]);
+  const sidebarChrome = useMemo(
+    () => ({
+      collapsed: !rail.open,
+      progress: rail.collapseProgress,
+      onExpand: expandSidebar,
+    }),
+    [expandSidebar, rail.collapseProgress, rail.open],
+  );
 
   const otherDialogOpen = () => document.querySelector(OTHER_OPEN_DIALOG) !== null;
 
@@ -143,9 +165,9 @@ export function ShellLayout({
 
   return (
     <SidebarChromeProvider
-      collapsed={!rail.open}
-      progress={rail.collapseProgress}
-      onExpand={() => rail.toggle(true)}
+      collapsed={sidebarChrome.collapsed}
+      progress={sidebarChrome.progress}
+      onExpand={sidebarChrome.onExpand}
     >
       <div
         ref={setShellElement}

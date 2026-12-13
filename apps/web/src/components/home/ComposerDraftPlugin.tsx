@@ -1,6 +1,6 @@
 import { useLexicalComposerContext } from "@lexical/react/LexicalComposerContext";
 import { CLEAR_HISTORY_COMMAND } from "lexical";
-import { useEffect } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 import { getDesktopBridge } from "@/lib/desktopBridge.ts";
 import { $createComposerEmbedNode } from "./ComposerEmbedNode.tsx";
 import {
@@ -14,12 +14,7 @@ import {
   readEditorContent,
   updatedEditorContent,
 } from "./ComposerLexicalPlugins.tsx";
-import {
-  orderDraftChips,
-  sameDraftChips,
-  sameDraftOffsets,
-  toDraftEmbed,
-} from "./composerDraftEmbeds.ts";
+import { orderDraftChips, toDraftEmbed } from "./composerDraftEmbeds.ts";
 import {
   adoptComposerDraft,
   createDraftAutosave,
@@ -36,6 +31,7 @@ import {
   restoreComposerEmbed,
   storedImageEmbed,
 } from "./composerEmbeds.ts";
+import { sameComposerEmbeds } from "./composerView.ts";
 
 const savedDraftOf = (segments: ReadonlyArray<ComposerSegment>): SavedDraft => {
   let text = "";
@@ -124,33 +120,56 @@ export function ComposerDraftPlugin({
   readonly adoptDraftKey?: string | undefined;
 }) {
   const [editor] = useLexicalComposerContext();
+  const restoredKey = useRef<string | null>(null);
+
+  const applyDraft = (key: string): SavedDraft => {
+    const saved =
+      adoptDraftKey === undefined ? readComposerDraft(key) : adoptComposerDraft(key, adoptDraftKey);
+    // Always writes, so a switch to a thread with no draft empties the previous thread's text.
+    editor.update(() => $setSavedDraft(saved ?? EMPTY_DRAFT), {
+      tag: [DRAFT_RESTORE_TAG, ...keepFocusTags(editor)],
+    });
+    editor.dispatchCommand(CLEAR_HISTORY_COMMAND, undefined);
+    restoredKey.current = key;
+    return saved ?? EMPTY_DRAFT;
+  };
+
+  // A switch fills the editor before paint. The first mount waits for the editor's own first paint,
+  // whose setup would otherwise drop text that lands after the last chip.
+  useLayoutEffect(() => {
+    if (restoredKey.current === null || restoredKey.current === draftKey) return;
+    applyDraft(draftKey);
+  }, [draftKey, editor, adoptDraftKey]);
 
   useEffect(() => {
     const saved =
-      adoptDraftKey === undefined
-        ? readComposerDraft(draftKey)
-        : adoptComposerDraft(draftKey, adoptDraftKey);
-    const hasContent = readEditorContent(editor.getEditorState(), editor).segments.length > 0;
-    if (saved !== null || hasContent) {
-      editor.update(() => $setSavedDraft(saved ?? EMPTY_DRAFT), {
-        tag: [DRAFT_RESTORE_TAG, ...keepFocusTags(editor)],
-      });
-      editor.dispatchCommand(CLEAR_HISTORY_COMMAND, undefined);
-    }
-    let last = saved ?? EMPTY_DRAFT;
+      restoredKey.current === draftKey
+        ? (readComposerDraft(draftKey) ?? EMPTY_DRAFT)
+        : applyDraft(draftKey);
+    let last = saved;
+    let lastEmbeds = readEditorContent(editor.getEditorState(), editor).embeds;
     const autosave = createDraftAutosave({ key: draftKey, onQuit: desktopQuitSignal() });
     const unregister = editor.registerUpdateListener((payload) => {
       const { tags } = payload;
       if (tags.has(DRAFT_RESTORE_TAG) || tags.has(COMPOSER_HISTORY_TAG)) return;
       if (!isContentUpdate(payload)) return;
-      const draft = savedDraftOf(updatedEditorContent(payload, editor).segments);
-      if (sameDraft(draft, last)) return;
-      const chipsChanged =
-        !sameDraftChips(draft, last) ||
-        (draft.text === last.text && !sameDraftOffsets(draft, last));
-      last = draft;
-      if (chipsChanged) autosave.saveNow(draft);
-      else autosave.queue(draft);
+      const content = updatedEditorContent(payload, editor);
+      const embedsChanged = !sameComposerEmbeds(lastEmbeds, content.embeds);
+      lastEmbeds = content.embeds;
+      if (embedsChanged) {
+        const draft = savedDraftOf(content.segments);
+        if (sameDraft(draft, last)) return;
+        last = draft;
+        autosave.saveNow(draft);
+        return;
+      }
+      // Typing only moves text, so the walk over the document waits for the save that needs it.
+      autosave.queueLazy(() => {
+        const draft = editor.getEditorState().read($readSavedDraft);
+        if (sameDraft(draft, last)) return null;
+        last = draft;
+        return draft;
+      });
     });
     return () => {
       unregister();
