@@ -7,6 +7,7 @@ import {
   PairStartResponse,
 } from "@scuttle/contracts";
 
+import { reachability } from "../../server/src/cloud/reachability.ts";
 import type { Creds } from "./creds.ts";
 import type { CliDeps } from "./deps.ts";
 import { type ApiResult, callApi, callApiEmpty, normalizeServer } from "./http.ts";
@@ -57,11 +58,14 @@ export function serverMismatch(
   return `This machine is paired with ${creds.server}, but ${source} names ${requested}. Its token is only sent to ${creds.server}. Drop ${source}, or run \`scuttle unpair\` and then \`scuttle pair --server ${requested}\`.`;
 }
 
-export const pairStart = (deps: CliDeps, server: string, info: MachineInfo) =>
-  callApi(deps, server, "/v1/environments/pair/start", PairStartResponse, {
+export const pairStart = (deps: CliDeps, server: string, info: MachineInfo) => {
+  const direct = reachability("", deps.env.SCUTTLE_REACHABILITY_URL);
+
+  return callApi(deps, server, "/v1/environments/pair/start", PairStartResponse, {
     method: "POST",
-    body: info,
+    body: direct ? { ...info, reachability: direct } : info,
   });
+};
 
 export const pairPoll = (deps: CliDeps, server: string, pollSecret: string) =>
   callApi(deps, server, "/v1/environments/pair/poll", PairPollResponse, {

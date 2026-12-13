@@ -1,3 +1,4 @@
+import { reachability } from "../../server/src/cloud/reachability.ts";
 import type { LocalServerState } from "@scuttle/contracts";
 
 import { describeFailure, heartbeat, retryDelayMs } from "./cloud.ts";
@@ -17,15 +18,22 @@ export async function runHeartbeats(
   creds: Creds,
   localUrl: string,
   isCurrent: () => boolean = () => true,
+  onProbe?: (body: string) => void,
 ): Promise<HeartbeatEnd> {
+  const override = deps.env.SCUTTLE_REACHABILITY_URL;
   let failures = 0;
   let lastLocal: LocalServerState | null = null;
 
   while (!deps.signal.aborted) {
     if (!isCurrent()) return { kind: "changed" };
 
-    const localServer = await probeLocal(deps, localUrl);
-    const beat = await heartbeat(deps, creds, { scuttleVersion: deps.version, localServer });
+    const localServer = await probeLocal(deps, localUrl, onProbe);
+    const direct = reachability(localUrl, override);
+    const beat = await heartbeat(deps, creds, {
+      scuttleVersion: deps.version,
+      localServer,
+      ...(direct ? { reachability: direct } : {}),
+    });
 
     if (beat.kind === "status" && (beat.status === 401 || beat.status === 404)) {
       return { kind: "revoked" };
@@ -88,14 +96,20 @@ export async function waitOrWake(deps: CliDeps, totalMs: number): Promise<WaitEn
 export const isClockJump = (plannedMs: number, observedMs: number): boolean =>
   observedMs > Math.max(plannedMs, WAKE_CHECK_MS) * 2;
 
-async function probeLocal(deps: CliDeps, localUrl: string): Promise<LocalServerState> {
+async function probeLocal(
+  deps: CliDeps,
+  localUrl: string,
+  onProbe?: (body: string) => void,
+): Promise<LocalServerState> {
   try {
     const response = await deps.fetch(`${localUrl.replace(/\/+$/, "")}/api/health`, {
       signal: AbortSignal.any([deps.signal, AbortSignal.timeout(2000)]),
     });
 
+    onProbe?.(response.ok ? await response.text() : "");
     return response.ok ? "up" : "down";
   } catch {
+    onProbe?.("");
     return "down";
   }
 }
