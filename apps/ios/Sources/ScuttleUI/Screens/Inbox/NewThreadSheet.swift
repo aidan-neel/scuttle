@@ -18,6 +18,25 @@ struct NewThreadSheet: View {
     var body: some View {
         SheetScaffold(title: "New thread", subtitle: "Runs on \(store.activeEnvironment?.name ?? "your machine").") {
             VStack(alignment: .leading, spacing: 20) {
+                if !store.environments.isEmpty {
+                    picker(
+                        title: "Environment",
+                        rows: store.environments.map { env in
+                            PickerRow(
+                                id: env.id,
+                                title: env.name,
+                                detail: store.connections[env.id]?.transport.chipText ?? (env.isOnline ? "Online" : "Offline")
+                            )
+                        },
+                        selection: store.activeEnvironmentId
+                    ) { envId in
+                        guard envId != store.activeEnvironmentId else { return }
+                        projectId = nil
+                        modelId = nil
+                        Task { await store.selectEnvironment(envId) }
+                    }
+                }
+
                 VStack(spacing: 10) {
                     ScuttleField(placeholder: "Title", text: $title, systemImage: "text.alignleft")
                     ScuttleField(placeholder: "First message (optional)", text: $prompt, systemImage: "bubble.left")

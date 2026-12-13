@@ -9,12 +9,7 @@ struct SettingsScreen: View {
 
     var body: some View {
         ScuttleScroll {
-            VStack(alignment: .leading, spacing: 26) {
-                Text("Settings")
-                    .font(.system(size: 28, weight: .bold))
-                    .foregroundStyle(palette.fg)
-                    .padding(.horizontal, 4)
-
+            VStack(alignment: .leading, spacing: 22) {
                 accountSection
                 GroupedSection(title: "Appearance") {
                     ThemeSwatchPicker(selection: store.preferences.theme, onSelect: selectTheme)
@@ -24,7 +19,7 @@ struct SettingsScreen: View {
                 versionFooter
             }
             .padding(.horizontal, 16)
-            .padding(.top, 4)
+            .padding(.top, 8)
             .padding(.bottom, 130)
         }
         .background(palette.canvas.ignoresSafeArea())

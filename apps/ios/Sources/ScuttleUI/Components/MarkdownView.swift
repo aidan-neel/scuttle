@@ -1,41 +1,91 @@
 import ScuttleCore
 import SwiftUI
 
-/// Borderless assistant prose: paragraphs, headings, lists, quotes, and recessed code blocks.
+/// Assistant markdown rendered either as borderless thread prose or stacked Scuttle bot bubbles
+/// matching `apps/web/src/components/thread/messages.css` and `markdownMessages.ts`.
 struct MarkdownView: View {
     let text: String
+    var bubbles: Bool = false
+    var followedByTyping: Bool = false
 
     @Environment(\.palette) private var palette
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            ForEach(MarkdownParser.parse(text)) { block in
-                blockView(block)
+        let parsed = MarkdownParser.parse(text)
+        if bubbles {
+            let groups = MessageBlockGrouper.group(parsed)
+            VStack(alignment: .leading, spacing: 0) {
+                ForEach(Array(groups.enumerated()), id: \.element.id) { index, group in
+                    let prevIsBubble = index > 0 && groups[index - 1].isBubble
+                    let nextIsBubble = (index + 1 < groups.count && groups[index + 1].isBubble)
+                        || (index == groups.count - 1 && followedByTyping)
+
+                    switch group {
+                    case .bubble(_, let blocks):
+                        botBubble(blocks: blocks, mergesTop: prevIsBubble, mergesBottom: nextIsBubble)
+                            .padding(.top, index == 0 ? 0 : (prevIsBubble ? 4 : 10))
+                    case .block(_, let block):
+                        blockView(block, inBubble: false)
+                            .padding(.top, index == 0 ? 0 : 10)
+                    }
+                }
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        } else {
+            VStack(alignment: .leading, spacing: 12) {
+                ForEach(parsed) { block in
+                    blockView(block, inBubble: false)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func botBubble(blocks: [MarkdownBlock], mergesTop: Bool, mergesBottom: Bool) -> some View {
+        let shape = UnevenRoundedRectangle(
+            topLeadingRadius: mergesTop ? 5 : 14,
+            bottomLeadingRadius: mergesBottom ? 5 : 14,
+            bottomTrailingRadius: 14,
+            topTrailingRadius: 14,
+            style: .continuous
+        )
+
+        return HStack(spacing: 0) {
+            VStack(alignment: .leading, spacing: 6) {
+                ForEach(blocks) { block in
+                    blockView(block, inBubble: true)
+                }
+            }
+            .padding(.horizontal, 13)
+            .padding(.vertical, 8.5)
+            .background(palette.bubble, in: shape)
+            .overlay { shape.strokeBorder(palette.hairline, lineWidth: 0.5) }
+
+            Spacer(minLength: 24)
+        }
     }
 
     @ViewBuilder
-    private func blockView(_ block: MarkdownBlock) -> some View {
+    private func blockView(_ block: MarkdownBlock, inBubble: Bool) -> some View {
         switch block {
         case .paragraph(_, let text):
-            prose(text, size: 15)
+            prose(text, size: inBubble ? 14.5 : 15, expandWidth: !inBubble)
         case .heading(_, let level, let text):
-            Text(InlineMarkdown.attributed(text, palette: palette, size: level <= 1 ? 18 : 16))
-                .font(.system(size: level <= 1 ? 18 : 16, weight: .semibold))
+            Text(InlineMarkdown.attributed(text, palette: palette, size: level <= 1 ? 17 : 15.5))
+                .font(.system(size: level <= 1 ? 17 : 15.5, weight: .semibold))
                 .foregroundStyle(palette.fg)
-                .padding(.top, 4)
+                .padding(.top, inBubble ? 0 : 4)
+                .fixedSize(horizontal: false, vertical: true)
         case .code(_, let language, let code):
             CodeBlockView(language: language, code: code)
         case .list(_, let items):
-            VStack(alignment: .leading, spacing: 7) {
+            VStack(alignment: .leading, spacing: inBubble ? 5 : 7) {
                 ForEach(Array(items.enumerated()), id: \.offset) { _, item in
-                    HStack(alignment: .firstTextBaseline, spacing: 9) {
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
                         Text("•")
-                            .font(.system(size: 15, weight: .bold))
+                            .font(.system(size: 14.5, weight: .bold))
                             .foregroundStyle(palette.fgFaint)
-                        prose(item, size: 15)
+                        prose(item, size: inBubble ? 14.5 : 15, expandWidth: !inBubble)
                     }
                 }
             }
@@ -44,20 +94,81 @@ struct MarkdownView: View {
                 RoundedRectangle(cornerRadius: 1)
                     .fill(palette.edgeStrong)
                     .frame(width: 2)
-                prose(text, size: 14.5)
+                prose(text, size: 14, expandWidth: !inBubble)
                     .foregroundStyle(palette.fgMuted)
             }
             .fixedSize(horizontal: false, vertical: true)
         }
     }
 
-    private func prose(_ text: String, size: CGFloat) -> some View {
+    private func prose(_ text: String, size: CGFloat, expandWidth: Bool) -> some View {
         Text(InlineMarkdown.attributed(text, palette: palette, size: size))
             .font(.system(size: size))
             .foregroundStyle(palette.fg)
-            .lineSpacing(3.5)
+            .lineSpacing(3)
             .fixedSize(horizontal: false, vertical: true)
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .frame(maxWidth: expandWidth ? .infinity : nil, alignment: .leading)
+    }
+}
+
+private enum MessageBlockGroup: Identifiable {
+    case bubble(id: Int, blocks: [MarkdownBlock])
+    case block(id: Int, block: MarkdownBlock)
+
+    var id: Int {
+        switch self {
+        case .bubble(let id, _): id
+        case .block(let id, _): id
+        }
+    }
+
+    var isBubble: Bool {
+        if case .bubble = self { return true }
+        return false
+    }
+}
+
+private enum MessageBlockGrouper {
+    static func group(_ blocks: [MarkdownBlock]) -> [MessageBlockGroup] {
+        var groups: [MessageBlockGroup] = []
+        var prevWasHeading = false
+
+        for block in blocks {
+            let isCode: Bool
+            let isListOrQuote: Bool
+            let isHeading: Bool
+            switch block {
+            case .code:
+                isCode = true
+                isListOrQuote = false
+                isHeading = false
+            case .list, .quote:
+                isCode = false
+                isListOrQuote = true
+                isHeading = false
+            case .heading:
+                isCode = false
+                isListOrQuote = false
+                isHeading = true
+            case .paragraph:
+                isCode = false
+                isListOrQuote = false
+                isHeading = false
+            }
+
+            let continues = isListOrQuote || prevWasHeading
+            prevWasHeading = isHeading
+
+            if isCode {
+                groups.append(.block(id: block.id, block: block))
+            } else if continues, case .bubble(let id, var existing) = groups.last {
+                existing.append(block)
+                groups[groups.count - 1] = .bubble(id: id, blocks: existing)
+            } else {
+                groups.append(.bubble(id: block.id, blocks: [block]))
+            }
+        }
+        return groups
     }
 }
 

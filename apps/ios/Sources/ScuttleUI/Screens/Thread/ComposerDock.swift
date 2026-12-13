@@ -3,7 +3,8 @@ import SwiftUI
 
 /// What the composer's metadata strip shows under the input.
 struct ComposerMeta: Equatable {
-    let runtime: String
+    let environmentName: String
+    let isOnline: Bool
     let branch: String
     let mode: String
     let modelLabel: String
@@ -36,7 +37,11 @@ struct ComposerDock: View {
     let placeholder: String
     let isRunning: Bool
     let meta: ComposerMeta
+    let environments: [LinkedEnvironment]
+    let activeEnvironmentId: String?
     let modelChoices: [ModelChoice]
+    let onSelectEnvironment: (String) -> Void
+    let onManageEnvironments: () -> Void
     let onSelectModel: (ModelChoice) -> Void
     let onSend: () -> Void
     let onStop: () -> Void
@@ -143,14 +148,13 @@ struct ComposerDock: View {
     }
 
     private var metaStrip: some View {
-        HStack(spacing: 14) {
-            HStack(spacing: 5) {
-                Text(meta.runtime)
-                Circle().fill(palette.success).frame(width: 5, height: 5)
+        HStack(spacing: 12) {
+            environmentMenu
+            HStack(spacing: 4) {
+                Image(systemName: "arrow.triangle.branch").font(.system(size: 9.5, weight: .semibold))
                 Text(meta.branch)
                     .lineLimit(1)
                     .truncationMode(.middle)
-                Image(systemName: "chevron.down").font(.system(size: 8, weight: .bold))
             }
             HStack(spacing: 4) {
                 Image(systemName: "bolt.fill").font(.system(size: 9))
@@ -162,6 +166,53 @@ struct ComposerDock: View {
         .font(.system(size: 12, weight: .medium))
         .foregroundStyle(palette.fgFaint)
         .padding(.horizontal, 10)
+    }
+
+    @ViewBuilder
+    private var environmentMenu: some View {
+        let label = HStack(spacing: 5) {
+            Circle()
+                .fill(meta.isOnline ? palette.success : palette.fgFaint)
+                .frame(width: 5.5, height: 5.5)
+            Text(meta.environmentName)
+                .foregroundStyle(palette.fgMuted)
+                .lineLimit(1)
+            Image(systemName: "chevron.down")
+                .font(.system(size: 8, weight: .bold))
+        }
+
+        if isSnapshotRendering {
+            label
+        } else {
+            Menu {
+                ForEach(environments) { env in
+                    Button {
+                        onSelectEnvironment(env.id)
+                    } label: {
+                        if env.id == activeEnvironmentId {
+                            Label(env.name, systemImage: "checkmark")
+                        } else {
+                            Text(env.name)
+                        }
+                    }
+                }
+                if !environments.isEmpty {
+                    Divider()
+                }
+                Button {
+                    onManageEnvironments()
+                } label: {
+                    Label("Manage environments…", systemImage: "server.rack")
+                }
+            } label: {
+                label
+            }
+            .menuStyle(.button)
+            .menuIndicator(.hidden)
+            .buttonStyle(.plain)
+            .tint(palette.fgFaint)
+            .accessibilityLabel("Switch environment, current \(meta.environmentName)")
+        }
     }
 
     @ViewBuilder

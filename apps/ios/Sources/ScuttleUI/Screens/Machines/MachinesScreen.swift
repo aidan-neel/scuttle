@@ -9,10 +9,9 @@ struct MachinesScreen: View {
 
     var body: some View {
         ScuttleScroll {
-            VStack(alignment: .leading, spacing: 0) {
-                titleBlock
-                    .padding(.horizontal, 20)
-                    .padding(.bottom, 18)
+            VStack(alignment: .leading, spacing: 14) {
+                headerStrip
+                    .padding(.horizontal, 16)
 
                 if store.environments.isEmpty {
                     InboxEmptyState(
@@ -28,6 +27,7 @@ struct MachinesScreen: View {
 
                 Color.clear.frame(height: 120)
             }
+            .padding(.top, 6)
         }
         .background(palette.canvas.ignoresSafeArea())
         .safeAreaInset(edge: .top, spacing: 0) { topBar }
@@ -49,30 +49,33 @@ struct MachinesScreen: View {
         }
     }
 
-    private var titleBlock: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text("Machines")
-                .font(.system(size: 28, weight: .bold))
-                .foregroundStyle(palette.fg)
-            Text("\(store.onlineEnvironmentCount) of \(store.environments.count) online")
-                .font(.system(size: 14))
-                .foregroundStyle(palette.fgMuted)
-                .monospacedDigit()
+    private var headerStrip: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .firstTextBaseline) {
+                Text("Machines")
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundStyle(palette.fgMuted)
+                Spacer()
+                Text("\(store.onlineEnvironmentCount) of \(store.environments.count) online")
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(palette.fgFaint)
+                    .monospacedDigit()
+            }
+            .padding(.horizontal, 6)
 
             HStack(spacing: 8) {
                 ActionPill(title: "Pair Machine", systemImage: "link") { presentedSheet = .pair }
                 ActionPill(title: "Direct URL", systemImage: "network") { presentedSheet = .directURL }
+                Spacer(minLength: 0)
             }
-            .padding(.top, 12)
 
             if let error = store.environmentsError {
                 Label(error, systemImage: "exclamationmark.circle")
                     .font(.system(size: 12.5))
                     .foregroundStyle(palette.warning)
-                    .padding(.top, 10)
+                    .padding(.horizontal, 4)
             }
         }
-        .padding(.top, 4)
     }
 
     private var machineList: some View {

@@ -10,11 +10,12 @@ struct ThreadScreen: View {
     @State private var draft = ""
     @State private var modelOverride: ModelChoice?
     @State private var sendError: String?
+    @State private var isSwitcherPresented = false
 
     var body: some View {
         ScuttleScroll(anchorsToBottom: true) {
             transcript
-                .padding(.horizontal, 18)
+                .padding(.horizontal, 16)
                 .padding(.top, 10)
                 .padding(.bottom, 18)
         }
@@ -23,6 +24,10 @@ struct ThreadScreen: View {
         .safeAreaInset(edge: .bottom, spacing: 0) { composer }
         .hiddenNavigationBar()
         .task(id: threadId) { await store.openThread(threadId) }
+        .sheet(isPresented: $isSwitcherPresented) {
+            EnvironmentSwitcherSheet(store: store)
+                .scuttleSheet(palette: palette)
+        }
     }
 
     private var state: ThreadDetailState? {
@@ -57,16 +62,28 @@ struct ThreadScreen: View {
         ChromeTopBar {
             HStack(spacing: 10) {
                 GlassIconButton(systemImage: "chevron.left", accessibilityLabel: "Back") { dismiss() }
-                BotIdenticonView(avatar: avatar, size: 24, mood: isRunning ? .working : .idle)
+                if bot != nil {
+                    BotIdenticonView(avatar: avatar, size: 24, mood: isRunning ? .working : .idle)
+                }
                 VStack(alignment: .leading, spacing: 1) {
                     Text(displayName)
                         .font(.system(size: 15, weight: .semibold))
                         .foregroundStyle(palette.fg)
                         .lineLimit(1)
-                    Text(subtitle)
+                    Button {
+                        Haptics.selection(enabled: store.preferences.hapticsEnabled)
+                        isSwitcherPresented = true
+                    } label: {
+                        HStack(spacing: 4) {
+                            Text(subtitle)
+                                .lineLimit(1)
+                            Image(systemName: "chevron.down")
+                                .font(.system(size: 8, weight: .bold))
+                        }
                         .font(.system(size: 12))
                         .foregroundStyle(palette.fgFaint)
-                        .lineLimit(1)
+                    }
+                    .buttonStyle(PressableStyle(pressedScale: 0.96))
                 }
             }
         } trailing: {
@@ -88,19 +105,20 @@ struct ThreadScreen: View {
 
     @ViewBuilder
     private var transcript: some View {
+        let isBotThread = bot != nil
         if let detail = state?.detail {
-            VStack(alignment: .leading, spacing: 30) {
+            VStack(alignment: .leading, spacing: isBotThread ? 22 : 28) {
                 ForEach(detail.turns) { turn in
                     TurnView(
                         turn: turn,
-                        avatar: avatar,
+                        isBotThread: isBotThread,
                         livePhrase: turn.id == detail.turns.last?.id ? activePhrase : nil,
                         streaming: state?.streaming,
                         onRespond: respond
                     )
                 }
                 if let streaming = state?.streaming, !detail.turns.contains(where: { $0.id == streaming.turnId }) {
-                    StreamingTurnView(streaming: streaming, avatar: avatar)
+                    StreamingTurnView(streaming: streaming, isBotThread: isBotThread)
                 }
             }
         } else if let error = state?.error {
@@ -138,7 +156,11 @@ struct ThreadScreen: View {
                 placeholder: "Message \(displayName), / for commands, @ for context",
                 isRunning: isRunning,
                 meta: composerMeta,
+                environments: store.environments,
+                activeEnvironmentId: store.activeEnvironmentId,
                 modelChoices: modelChoices,
+                onSelectEnvironment: switchEnvironment,
+                onManageEnvironments: { isSwitcherPresented = true },
                 onSelectModel: { modelOverride = $0 },
                 onSend: send,
                 onStop: stop
@@ -153,11 +175,21 @@ struct ThreadScreen: View {
 
     private var composerMeta: ComposerMeta {
         ComposerMeta(
-            runtime: (thread?.runtime ?? "local").capitalized,
+            environmentName: store.activeEnvironment?.name ?? (thread?.runtime ?? "local").capitalized,
+            isOnline: store.activeEnvironment?.isOnline ?? false,
             branch: thread?.branch ?? "main",
             mode: (thread?.runtimeMode ?? "auto").capitalized,
             modelLabel: modelOverride?.label ?? currentModelLabel
         )
+    }
+
+    private func switchEnvironment(_ environmentId: String) {
+        guard environmentId != store.activeEnvironmentId else { return }
+        Haptics.selection(enabled: store.preferences.hapticsEnabled)
+        Task {
+            await store.selectEnvironment(environmentId)
+            dismiss()
+        }
     }
 
     private var currentModelLabel: String {

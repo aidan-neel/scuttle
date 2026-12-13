@@ -4,27 +4,51 @@ import SwiftUI
 struct EnvironmentSwitcherSheet: View {
     let store: ScuttleStore
 
+    @Environment(\.palette) private var palette
     @Environment(\.dismiss) private var dismiss
+    @State private var nestedSheet: NestedAction?
+
+    private enum NestedAction: String, Identifiable {
+        case pair, directURL
+        var id: String { rawValue }
+    }
 
     var body: some View {
-        SheetScaffold(title: "Switch machine", subtitle: "Threads and bots follow the machine you pick.") {
-            GroupedSection {
-                ForEach(Array(store.environments.enumerated()), id: \.element.id) { index, environment in
-                    if index > 0 {
-                        Hairline(leadingInset: 62)
+        SheetScaffold(title: "Switch environment", subtitle: "Threads and bots follow the machine you pick.") {
+            VStack(alignment: .leading, spacing: 14) {
+                GroupedSection {
+                    ForEach(Array(store.environments.enumerated()), id: \.element.id) { index, environment in
+                        if index > 0 {
+                            Hairline(leadingInset: 62)
+                        }
+                        Button {
+                            select(environment)
+                        } label: {
+                            MachineRow(
+                                environment: environment,
+                                transport: store.connections[environment.id]?.transport,
+                                isActive: environment.id == store.activeEnvironmentId
+                            )
+                        }
+                        .buttonStyle(RowButtonStyle())
                     }
-                    Button {
-                        select(environment)
-                    } label: {
-                        MachineRow(
-                            environment: environment,
-                            transport: store.connections[environment.id]?.transport,
-                            isActive: environment.id == store.activeEnvironmentId
-                        )
-                    }
-                    .buttonStyle(RowButtonStyle())
+                }
+
+                HStack(spacing: 8) {
+                    ActionPill(title: "Pair Machine", systemImage: "link") { nestedSheet = .pair }
+                    ActionPill(title: "Direct URL", systemImage: "network") { nestedSheet = .directURL }
+                    Spacer(minLength: 0)
                 }
             }
+        }
+        .sheet(item: $nestedSheet) { action in
+            Group {
+                switch action {
+                case .pair: PairMachineSheet(store: store)
+                case .directURL: AddDirectURLSheet(store: store)
+                }
+            }
+            .scuttleSheet(palette: palette, detents: [.large])
         }
     }
 
