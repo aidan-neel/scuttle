@@ -21,7 +21,6 @@ import { memo, type ReactNode, type RefObject, use, useEffect, useRef, useState 
 import { LeadIdentityContext } from "@/components/agents/leadIdentity.ts";
 import { BotIdenticon } from "@/components/ui/BotIdenticon.tsx";
 import { Button } from "@/components/ui/Button.tsx";
-import { HeightReveal } from "@/components/ui/HeightReveal.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { ScuttleVizCard } from "@/components/viz/index.ts";
 import { formatClockTime } from "@/lib/format.ts";
@@ -154,21 +153,6 @@ function TypingBubble({ following }: { readonly following: boolean }) {
       <span />
       <span />
     </div>
-  );
-}
-
-/** Spacing lives inside the box, so a live insertion grows from zero instead of adding a gap at once. */
-function LiveReveal({
-  shown,
-  children,
-}: {
-  readonly shown: boolean;
-  readonly children: ReactNode;
-}) {
-  return (
-    <AnimatePresence initial={false}>
-      {shown && <HeightReveal>{children}</HeightReveal>}
-    </AnimatePresence>
   );
 }
 
@@ -368,15 +352,6 @@ export const ThreadTurnView = memo(function ThreadTurnView({
         </div>
       )}
       <AnimatePresence initial={false}>{permissions.map(renderApproval)}</AnimatePresence>
-      <LiveReveal
-        shown={turn.status === "failed" && turn.error !== undefined && turn.error.length > 0}
-      >
-        <div className="pt-4">
-          <div className="rounded-card border border-danger/25 bg-danger/10 px-3.5 py-2.5 text-label text-danger">
-            {turn.error}
-          </div>
-        </div>
-      </LiveReveal>
     </motion.article>
   );
 });

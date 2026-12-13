@@ -10,6 +10,7 @@ import {
 import type { ActivityItem, ThreadLive, ThreadTurn } from "@scuttle/contracts";
 import { AnimatePresence } from "motion/react";
 import { useId, useState } from "react";
+import { CopyCodeButton } from "@/components/account/CopyCodeButton.tsx";
 import { ToolPhrase } from "@/components/ui/CodePill.tsx";
 import { DotSpinner } from "@/components/ui/DotSpinner.tsx";
 import { HeightReveal } from "@/components/ui/HeightReveal.tsx";
@@ -20,6 +21,7 @@ import { useLiveNow } from "@/lib/liveClock.ts";
 import { elapsedSince, formatLiveElapsed } from "@/lib/livePresence.ts";
 import { useThreadLive } from "@/lib/liveStore.ts";
 import { cn } from "@/lib/utils";
+import { TurnFailureMessage } from "./TurnFailure.tsx";
 import { useWorkReveal, type WorkReveal } from "./workReveal.ts";
 
 const STATUS_LEAD: Record<ThreadTurn["status"], string> = {
@@ -79,6 +81,30 @@ const REVEAL_CLASS: Record<WorkReveal, string> = {
   instant: "",
   hidden: "invisible opacity-0",
   fade: "opacity-100 transition-opacity duration-200 ease-out motion-reduce:transition-none",
+};
+
+const failureError = (turn: ThreadTurn): string =>
+  turn.status === "failed" ? (turn.error?.trim() ?? "") : "";
+
+const FAILURE_CARD = "w-fit rounded-card border border-edge bg-panel px-3 pt-0.5 pb-2.5";
+
+const headTone = (turn: ThreadTurn, failure: boolean, working: boolean): string => {
+  if (failure) return "font-medium text-fg";
+  if (turn.status === "failed") return "text-danger/80";
+  return working
+    ? "text-fg-muted enabled:hover:text-fg-secondary"
+    : "text-fg-faint enabled:hover:text-fg-muted";
+};
+
+const headLayout = (row: {
+  readonly failure: boolean;
+  readonly receipt: boolean;
+  readonly sender: string | undefined;
+}): string => {
+  if (row.failure) return "items-center gap-2";
+  const align = row.sender ? "ml-11" : "justify-center";
+
+  return row.receipt ? `relative top-0.5 items-end ${align}` : `items-center ${align}`;
 };
 
 const settledMs = (turn: ThreadTurn): number => {
@@ -222,21 +248,23 @@ export function WorkProgress({
   const reveal = useWorkReveal(turn);
   const threadLive = useThreadLive(working ? turn.threadId : undefined);
   const activity = open ? null : resolveActivityLine(turn, threadLive);
+  const error = failureError(turn);
+  const failure = error.length > 0;
 
   return (
     <div
       data-work-row={working ? "working" : "receipt"}
       data-work-reveal={reveal}
+      data-turn-failure={failure ? "" : undefined}
       aria-hidden={reveal === "hidden" ? true : undefined}
-      className={REVEAL_CLASS[reveal]}
+      className={cn(
+        REVEAL_CLASS[reveal],
+        failure && FAILURE_CARD,
+        failure && (sender ? "ml-8 max-w-[min(calc(100%-2rem),38rem)]" : "max-w-full"),
+      )}
     >
-      <div
-        className={cn(
-          "flex h-7",
-          receipt ? "relative top-0.5 items-end" : "items-center",
-          sender ? "ml-11" : "justify-center",
-        )}
-      >
+      <div className={cn("flex h-7", headLayout({ failure, receipt, sender }))}>
+        {failure && <Icon icon={DangerCircleIcon} className="size-3.5 shrink-0 text-danger" />}
         {(hasTrace || !receipt) && (
           <div data-work-head="" className="flex min-w-0 items-center">
             <button
@@ -248,11 +276,7 @@ export function WorkProgress({
               onClick={() => setToggled(!open)}
               className={cn(
                 "inline-flex max-w-full items-center gap-1 rounded-[0.25rem] text-[0.8125rem] leading-[1.125rem] font-normal outline-none transition-colors duration-(--dur-hover) focus-visible:shadow-focus",
-                turn.status === "failed"
-                  ? "text-danger/80"
-                  : working
-                    ? "text-fg-muted enabled:hover:text-fg-secondary"
-                    : "text-fg-faint enabled:hover:text-fg-muted",
+                headTone(turn, failure, working),
                 "enabled:cursor-pointer",
               )}
             >
@@ -269,7 +293,20 @@ export function WorkProgress({
             </button>
           </div>
         )}
+        {failure && (
+          <div className="ml-auto flex pl-4">
+            <CopyCodeButton code={error} label="Copy error" />
+          </div>
+        )}
       </div>
+
+      <AnimatePresence initial={false}>
+        {failure && (
+          <HeightReveal key="failure" className="overflow-hidden">
+            <TurnFailureMessage error={error} />
+          </HeightReveal>
+        )}
+      </AnimatePresence>
 
       <AnimatePresence initial={false}>
         {activity !== null && (
@@ -291,7 +328,13 @@ export function WorkProgress({
       <AnimatePresence initial={false}>
         {shown && (
           <HeightReveal id={panelId} className="overflow-hidden">
-            <div data-work-steps={live ? "live" : "trace"} className="flex flex-col gap-1 pt-1">
+            <div
+              data-work-steps={live ? "live" : "trace"}
+              className={cn(
+                "flex flex-col gap-1 pt-1",
+                failure && "mt-2.5 border-t border-line pt-2",
+              )}
+            >
               {thinking.length > 0 && (
                 <p className="border-l border-line/80 pl-3 text-[0.8125rem] leading-[1.6] whitespace-pre-wrap break-words text-fg-muted">
                   {thinking}
