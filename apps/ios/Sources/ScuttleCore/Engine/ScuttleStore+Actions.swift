@@ -154,7 +154,11 @@ extension ScuttleStore {
                 startedAt: ISO8601DateFormatter().string(from: Date()),
                 modelSelection: modelSelection ?? detail.thread.modelSelection
             )
-            current.detail = ThreadDetail(thread: detail.thread, turns: detail.turns + [optimistic])
+            current.detail = ThreadDetail(
+                thread: detail.thread,
+                turns: detail.turns + [optimistic],
+                environmentHandoffs: detail.environmentHandoffs
+            )
             threadDetails[threadId] = current
         }
         recordPerf("turn.sendOptimistic", since: started, clock: clock)
@@ -166,7 +170,11 @@ extension ScuttleStore {
         )
         if let returned, var current = threadDetails[threadId], let detail = current.detail {
             let cleaned = detail.turns.filter { !$0.id.hasPrefix("optimistic-") && $0.id != returned.id }
-            current.detail = ThreadDetail(thread: detail.thread, turns: cleaned + [returned])
+            current.detail = ThreadDetail(
+                thread: detail.thread,
+                turns: cleaned + [returned],
+                environmentHandoffs: detail.environmentHandoffs
+            )
             threadDetails[threadId] = current
         }
     }
@@ -201,7 +209,11 @@ extension ScuttleStore {
                     approvals: updatedApprovals
                 )
             }
-            current.detail = ThreadDetail(thread: detail.thread, turns: updatedTurns)
+            current.detail = ThreadDetail(
+                thread: detail.thread,
+                turns: updatedTurns,
+                environmentHandoffs: detail.environmentHandoffs
+            )
             threadDetails[threadId] = current
         }
         recordPerf("approval.respond", since: started, clock: clock)
@@ -213,6 +225,54 @@ extension ScuttleStore {
     public func triggerAgentCheckIn(_ agentId: String) async {
         guard let client = try? await activeEnvironmentClient() else { return }
         try? await client.triggerAgentCheckIn(agentId: agentId)
+    }
+
+    public func moveConversation(
+        threadId: String,
+        agentId: String?,
+        targetEnvironmentId: String?,
+        targetCwd: String? = nil
+    ) async throws -> EnvironmentHandoff {
+        let client = try await activeEnvironmentClient()
+        let result: MoveThreadEnvironmentResponse
+        if let agentId {
+            result = try await client.moveAgent(
+                agentId: agentId,
+                targetEnvironmentId: targetEnvironmentId,
+                targetCwd: targetCwd
+            )
+        } else {
+            result = try await client.moveThread(
+                threadId: threadId,
+                targetEnvironmentId: targetEnvironmentId,
+                targetCwd: targetCwd
+            )
+        }
+        applyMoveResult(thread: result.thread, handoff: result.handoff)
+        return result.handoff
+    }
+
+    public func queueConversationMove(
+        threadId: String,
+        targetEnvironmentId: String?
+    ) async throws -> QueueEnvironmentMoveResponse {
+        let client = try await activeEnvironmentClient()
+        let result = try await client.queueThreadMove(
+            threadId: threadId,
+            targetEnvironmentId: targetEnvironmentId
+        )
+        applyMoveResult(thread: result.thread, handoff: result.handoff)
+        return result
+    }
+
+    private func applyMoveResult(thread: ThreadItem, handoff: EnvironmentHandoff?) {
+        if let envId = activeEnvironmentId {
+            applyEventToWorkspace(envId: envId, event: .threadUpserted(thread))
+        }
+        applyEventToThreadDetail(event: .threadUpserted(thread))
+        if let handoff {
+            applyEventToThreadDetail(event: .environmentHandoff(handoff))
+        }
     }
 
     func refreshWorkspace(for env: LinkedEnvironment) async {

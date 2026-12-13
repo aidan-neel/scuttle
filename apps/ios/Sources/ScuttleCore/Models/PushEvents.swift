@@ -39,6 +39,7 @@ public enum ServerPushEvent: Sendable, Equatable {
     case issueUpserted(AgentIssue)
     case issueDeleted(String)
     case providerUpdated(ProviderSnapshot)
+    case environmentHandoff(EnvironmentHandoff)
     case ignored
 }
 
@@ -59,6 +60,7 @@ private struct AgentDeletedPayload: Decodable { let agentId: String }
 private struct IssueUpsertedPayload: Decodable { let issue: AgentIssue }
 private struct IssueDeletedPayload: Decodable { let issueId: String }
 private struct ProviderUpdatedPayload: Decodable { let provider: ProviderSnapshot }
+private struct EnvironmentHandoffPayload: Decodable { let handoff: EnvironmentHandoff }
 
 public enum PushEventDecoder {
     private static let decoder = JSONDecoder()
@@ -139,6 +141,11 @@ public enum PushEventDecoder {
                 return .ignored
             }
             return .providerUpdated(payload.provider)
+        case "thread.environmentHandoff":
+            guard let payload = try? decoder.decode(EnvironmentHandoffPayload.self, from: data) else {
+                return .ignored
+            }
+            return .environmentHandoff(payload.handoff)
         default:
             return .ignored
         }

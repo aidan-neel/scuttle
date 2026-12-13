@@ -106,6 +106,44 @@ public final class EnvironmentClient: Sendable {
         _ = try await sendRaw("/api/agents/\(encoded)/checkins", method: "POST", body: Empty())
     }
 
+    public func moveThread(
+        threadId: String,
+        targetEnvironmentId: String?,
+        targetCwd: String? = nil
+    ) async throws -> MoveThreadEnvironmentResponse {
+        let encoded = encodePath(threadId)
+        return try await request(
+            "/api/threads/\(encoded)/handoff-environment",
+            method: "POST",
+            body: MoveEnvironmentPayload(targetEnvironmentId: targetEnvironmentId, targetCwd: targetCwd)
+        )
+    }
+
+    public func moveAgent(
+        agentId: String,
+        targetEnvironmentId: String?,
+        targetCwd: String? = nil
+    ) async throws -> MoveThreadEnvironmentResponse {
+        let encoded = encodePath(agentId)
+        return try await request(
+            "/api/agents/\(encoded)/handoff-environment",
+            method: "POST",
+            body: MoveEnvironmentPayload(targetEnvironmentId: targetEnvironmentId, targetCwd: targetCwd)
+        )
+    }
+
+    public func queueThreadMove(
+        threadId: String,
+        targetEnvironmentId: String?
+    ) async throws -> QueueEnvironmentMoveResponse {
+        let encoded = encodePath(threadId)
+        return try await request(
+            "/api/threads/\(encoded)/environment-move",
+            method: "POST",
+            body: QueueEnvironmentMovePayload(targetEnvironmentId: targetEnvironmentId)
+        )
+    }
+
     private func encodePath(_ segment: String) -> String {
         segment.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? segment
     }

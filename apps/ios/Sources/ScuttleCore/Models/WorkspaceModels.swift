@@ -166,6 +166,8 @@ public struct ThreadItem: Codable, Sendable, Equatable, Identifiable {
     public let archivedAt: String?
     public let unreadAt: String?
     public let activeSummary: String?
+    public let environment: EnvironmentBinding?
+    public let pendingEnvironmentMove: PendingEnvironmentMove?
     public let createdAt: String
     public let updatedAt: String
 
@@ -186,6 +188,8 @@ public struct ThreadItem: Codable, Sendable, Equatable, Identifiable {
         archivedAt: String? = nil,
         unreadAt: String? = nil,
         activeSummary: String? = nil,
+        environment: EnvironmentBinding? = nil,
+        pendingEnvironmentMove: PendingEnvironmentMove? = nil,
         createdAt: String,
         updatedAt: String
     ) {
@@ -205,6 +209,8 @@ public struct ThreadItem: Codable, Sendable, Equatable, Identifiable {
         self.archivedAt = archivedAt
         self.unreadAt = unreadAt
         self.activeSummary = activeSummary
+        self.environment = environment
+        self.pendingEnvironmentMove = pendingEnvironmentMove
         self.createdAt = createdAt
         self.updatedAt = updatedAt
     }
@@ -359,9 +365,11 @@ public struct ThreadTurn: Codable, Sendable, Equatable, Identifiable {
 public struct ThreadDetail: Codable, Sendable, Equatable {
     public let thread: ThreadItem
     public let turns: [ThreadTurn]
+    public let environmentHandoffs: [EnvironmentHandoff]?
 
-    public init(thread: ThreadItem, turns: [ThreadTurn]) {
+    public init(thread: ThreadItem, turns: [ThreadTurn], environmentHandoffs: [EnvironmentHandoff]? = nil) {
         self.thread = thread
         self.turns = turns
+        self.environmentHandoffs = environmentHandoffs
     }
 }

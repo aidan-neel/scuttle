@@ -10,7 +10,10 @@ struct ThreadScreen: View {
     @State private var draft = ""
     @State private var modelOverride: ModelChoice?
     @State private var sendError: String?
+    @State private var moveNotice: String?
     @State private var isSwitcherPresented = false
+    @State private var pendingMoveTargetId: String?
+    @State private var isMoveSheetPresented = false
 
     var body: some View {
         ScuttleScroll(anchorsToBottom: true) {
@@ -27,6 +30,17 @@ struct ThreadScreen: View {
         .sheet(isPresented: $isSwitcherPresented) {
             EnvironmentSwitcherSheet(store: store)
                 .scuttleSheet(palette: palette)
+        }
+        .sheet(isPresented: $isMoveSheetPresented) {
+            if let thread {
+                MoveEnvironmentSheet(
+                    store: store,
+                    thread: thread,
+                    agent: bot,
+                    initialTargetId: pendingMoveTargetId
+                )
+                .scuttleSheet(palette: palette, detents: [.medium, .large])
+            }
         }
     }
 
@@ -106,8 +120,14 @@ struct ThreadScreen: View {
     @ViewBuilder
     private var transcript: some View {
         let isBotThread = bot != nil
+        let hostName = store.activeEnvironment?.name ?? "This machine"
         if let detail = state?.detail {
+            let handoffs = detail.environmentHandoffs ?? []
+            let leadingHandoffs = handoffs.filter { $0.afterTurnId == nil }
             VStack(alignment: .leading, spacing: isBotThread ? 22 : 28) {
+                ForEach(leadingHandoffs) { handoff in
+                    EnvironmentHandoffCard(handoff: handoff, hostName: hostName)
+                }
                 ForEach(detail.turns) { turn in
                     TurnView(
                         turn: turn,
@@ -116,6 +136,9 @@ struct ThreadScreen: View {
                         streaming: state?.streaming,
                         onRespond: respond
                     )
+                    ForEach(handoffs.filter { $0.afterTurnId == turn.id }) { handoff in
+                        EnvironmentHandoffCard(handoff: handoff, hostName: hostName)
+                    }
                 }
                 if let streaming = state?.streaming, !detail.turns.contains(where: { $0.id == streaming.turnId }) {
                     StreamingTurnView(streaming: streaming, isBotThread: isBotThread)
@@ -144,6 +167,13 @@ struct ThreadScreen: View {
 
     private var composer: some View {
         VStack(spacing: 6) {
+            if let note = pendingMoveBanner {
+                Label(note, systemImage: "arrow.left.arrow.right")
+                    .font(.system(size: 12))
+                    .foregroundStyle(palette.fgMuted)
+                    .padding(.horizontal, 20)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
             if let sendError {
                 Label(sendError, systemImage: "exclamationmark.circle")
                     .font(.system(size: 12.5))
@@ -157,9 +187,9 @@ struct ThreadScreen: View {
                 isRunning: isRunning,
                 meta: composerMeta,
                 environments: store.environments,
-                activeEnvironmentId: store.activeEnvironmentId,
+                activeEnvironmentId: activeExecutionEnvironmentId,
                 modelChoices: modelChoices,
-                onSelectEnvironment: switchEnvironment,
+                onSelectEnvironment: handleEnvironmentChoice,
                 onManageEnvironments: { isSwitcherPresented = true },
                 onSelectModel: { modelOverride = $0 },
                 onSend: send,
@@ -173,9 +203,25 @@ struct ThreadScreen: View {
         }
     }
 
+    private var activeExecutionEnvironmentId: String? {
+        thread?.pendingEnvironmentMove?.to?.id ?? thread?.environment?.id ?? store.activeEnvironmentId
+    }
+
+    private var pendingMoveBanner: String? {
+        if let pending = thread?.pendingEnvironmentMove {
+            let target = pending.to?.name ?? store.activeEnvironment?.name ?? "this machine"
+            return isRunning ? "Moves to \(target) after this turn" : "Moving to \(target)…"
+        }
+        return moveNotice
+    }
+
     private var composerMeta: ComposerMeta {
-        ComposerMeta(
-            environmentName: store.activeEnvironment?.name ?? (thread?.runtime ?? "local").capitalized,
+        let name = thread?.pendingEnvironmentMove?.to?.name
+            ?? thread?.environment?.name
+            ?? store.activeEnvironment?.name
+            ?? (thread?.runtime ?? "local").capitalized
+        return ComposerMeta(
+            environmentName: name,
             isOnline: store.activeEnvironment?.isOnline ?? false,
             branch: thread?.branch ?? "main",
             mode: (thread?.runtimeMode ?? "auto").capitalized,
@@ -183,13 +229,27 @@ struct ThreadScreen: View {
         )
     }
 
-    private func switchEnvironment(_ environmentId: String) {
-        guard environmentId != store.activeEnvironmentId else { return }
+    private func handleEnvironmentChoice(_ environmentId: String) {
+        guard let thread else { return }
         Haptics.selection(enabled: store.preferences.hapticsEnabled)
-        Task {
-            await store.selectEnvironment(environmentId)
-            dismiss()
+        let targetId: String? = environmentId == store.activeEnvironmentId ? nil : environmentId
+
+        if isRunning || thread.pendingEnvironmentMove != nil {
+            Task {
+                do {
+                    let result = try await store.queueConversationMove(threadId: thread.id, targetEnvironmentId: targetId)
+                    moveNotice = result.kind == "queued" ? "Move queued for after this turn." : nil
+                    sendError = nil
+                } catch {
+                    sendError = error.localizedDescription
+                }
+            }
+            return
         }
+
+        if targetId == thread.environment?.id { return }
+        pendingMoveTargetId = targetId ?? "__host__"
+        isMoveSheetPresented = true
     }
 
     private var currentModelLabel: String {

@@ -346,12 +346,30 @@ public final class ScuttleStore {
             var turns = detail.turns
             upsert(&turns, turn)
             if state.streaming?.turnId == turn.id && turn.status != "running" { state.streaming = nil }
-            state.detail = ThreadDetail(thread: detail.thread, turns: turns)
+            state.detail = ThreadDetail(
+                thread: detail.thread,
+                turns: turns,
+                environmentHandoffs: detail.environmentHandoffs
+            )
             threadDetails[turn.threadId] = state
         case .threadUpserted(let thread):
             guard var state = threadDetails[thread.id], let detail = state.detail else { return }
-            state.detail = ThreadDetail(thread: thread, turns: detail.turns)
+            state.detail = ThreadDetail(
+                thread: thread,
+                turns: detail.turns,
+                environmentHandoffs: detail.environmentHandoffs
+            )
             threadDetails[thread.id] = state
+        case .environmentHandoff(let handoff):
+            guard var state = threadDetails[handoff.threadId], let detail = state.detail else { return }
+            var handoffs = detail.environmentHandoffs ?? []
+            upsert(&handoffs, handoff)
+            state.detail = ThreadDetail(
+                thread: detail.thread,
+                turns: detail.turns,
+                environmentHandoffs: handoffs
+            )
+            threadDetails[handoff.threadId] = state
         default:
             break
         }

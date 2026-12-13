@@ -164,4 +164,22 @@ struct ScuttleCoreTests {
         #expect(switchMs < 5.0)
         #expect(URLNormalization.normalizePairingCode("k7qd 3mxh") == "K7QD-3MXH")
     }
+
+    @Test("Environment handoff push event and null-target move payload decode and encode cleanly")
+    func environmentHandoffCodec() throws {
+        let payload = MoveEnvironmentPayload(targetEnvironmentId: nil, targetCwd: nil)
+        let encoded = try String(decoding: JSONEncoder().encode(payload), as: UTF8.self)
+        #expect(encoded.contains(#""targetEnvironmentId":null"#))
+
+        let eventJSON = #"{"kind":"thread.environmentHandoff","handoff":{"id":"h-1","threadId":"t-1","afterTurnId":"turn-1","from":{"id":"env-pc","name":"Workstation"},"to":null,"fromCwd":"/repo","toCwd":"/Users/aidan/repo","summary":"Continue fixing tests.","createdAt":"2026-12-13T00:00:00Z"}}"#
+        let decoded = PushEventDecoder.decode(Data(eventJSON.utf8))
+        if case .environmentHandoff(let handoff) = decoded {
+            #expect(handoff.id == "h-1")
+            #expect(handoff.from?.name == "Workstation")
+            #expect(handoff.to == nil)
+            #expect(handoff.summary == "Continue fixing tests.")
+        } else {
+            Issue.record("Expected environmentHandoff push event")
+        }
+    }
 }
