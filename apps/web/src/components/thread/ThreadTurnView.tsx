@@ -23,13 +23,13 @@ import { BotIdenticon } from "@/components/ui/BotIdenticon.tsx";
 import { Button } from "@/components/ui/Button.tsx";
 import { HeightReveal } from "@/components/ui/HeightReveal.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
-import { ScuttleVizCard } from "@/components/viz/index.ts";
 import { formatClockTime } from "@/lib/format.ts";
 import { spring } from "@/lib/motion.ts";
 import { afterReveal } from "@/lib/revealReach.ts";
 import { useMeasuredHeight } from "@/lib/useMeasuredHeight.ts";
 import { cn } from "@/lib/utils";
 import { ApprovalCard } from "./ApprovalCard.tsx";
+import { DeferredVizCard } from "./DeferredPanels.tsx";
 import { ImageAttachmentList, isImageAttachment } from "./ImageAttachments.tsx";
 import { unembeddedAttachments } from "./markdownImages.ts";
 import { AttachmentGallery, ImageGalleryProvider } from "./MarkdownImageGallery.tsx";
@@ -307,7 +307,7 @@ export const ThreadTurnView = memo(function ThreadTurnView({
         </div>
       )}
       {visualizations.map((viz) => (
-        <ScuttleVizCard key={viz.id} spec={viz.spec} className="my-3" />
+        <DeferredVizCard key={viz.id} spec={viz.spec} className="my-3" />
       ))}
       {typing && (
         <TypingBubble key={replyText.length} following={hasReply || sentImages.length > 0} />

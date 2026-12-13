@@ -1,5 +1,5 @@
 import { type RefObject, useEffect } from "react";
-import { isSelectAllChord, selectsOwnText } from "@/lib/globalShortcuts.ts";
+import { isEditableElement, isSelectAllChord, selectsOwnText } from "@/lib/globalShortcuts.ts";
 import { REVEAL_ALL_TURNS_EVENT } from "./turnWindow.ts";
 
 const DRAG_SLOP_PX = 4;
@@ -82,6 +82,13 @@ export const selectionSpansTurns = (
   return selection.getRangeAt(0).intersectsNode(root);
 };
 
+/** A field or dialog outside the transcript owns the selection, so it cannot span turns. */
+const selectionIsElsewhere = (root: Element): boolean => {
+  const active = document.activeElement;
+  if (active === null || root.contains(active)) return false;
+  return isEditableElement(active) || active.closest("dialog, [role='dialog']") !== null;
+};
+
 /**
  * Lets the reader drag across the whole transcript and copy it. Ctrl/Cmd+A selects the transcript
  * instead of the page around it, after the turn window has mounted every turn, and the click that
@@ -116,9 +123,20 @@ export function useTranscriptSelection(rootRef: RefObject<HTMLElement | null>) {
       event.stopPropagation();
     };
 
-    const onSelectionChange = () => {
+    // Every keystroke in a field and every drag step reports a selection, so the check runs once
+    // per frame, and never while a field or dialog outside the transcript holds focus.
+    let frame: number | null = null;
+    const apply = () => {
+      frame = null;
       const spans = selectionSpansTurns(root, window.getSelection());
       if (spans !== root.hasAttribute(SPANS_TURNS)) root.toggleAttribute(SPANS_TURNS, spans);
+    };
+    const onSelectionChange = () => {
+      if (selectionIsElsewhere(root)) {
+        if (root.hasAttribute(SPANS_TURNS)) root.removeAttribute(SPANS_TURNS);
+        return;
+      }
+      frame ??= requestAnimationFrame(apply);
     };
 
     window.addEventListener("keydown", onKeyDown);
@@ -127,6 +145,7 @@ export function useTranscriptSelection(rootRef: RefObject<HTMLElement | null>) {
     root.addEventListener("click", onClick, true);
 
     return () => {
+      if (frame !== null) cancelAnimationFrame(frame);
       window.removeEventListener("keydown", onKeyDown);
       document.removeEventListener("selectionchange", onSelectionChange);
       root.removeAttribute(SPANS_TURNS);

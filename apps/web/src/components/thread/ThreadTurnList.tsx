@@ -6,13 +6,13 @@ import type {
 } from "@scuttle/contracts";
 import { AnimatePresence, useReducedMotion } from "motion/react";
 import { memo, type ReactNode, type RefObject, useLayoutEffect, useRef, useState } from "react";
-import { ScuttleVizCard } from "@/components/viz/index.ts";
 import { formatTurnTimestamp, shouldShowTurnTimestamp } from "@/lib/format.ts";
 import { isOptimisticTurnId, rewindTargetFor } from "@/lib/threadDetailReducer.ts";
 import { FollowTravelContext, HoldEndContext } from "@/lib/useMeasuredHeight.ts";
 import { ViewportRootContext } from "@/lib/useNearViewport.ts";
 import { ApprovalCard } from "./ApprovalCard.tsx";
 import { CheckoutFileProvider } from "./CheckoutFileViewer.tsx";
+import { DeferredVizCard } from "./DeferredPanels.tsx";
 import { SecretRequestCards, useSecretRequests } from "./SecretRequestCard.tsx";
 import { TurnGroup, TurnReveal } from "./TurnReveal.tsx";
 import { hiddenPermissionRequests, latestReplyTurn } from "./conversationTurns.ts";
@@ -361,7 +361,7 @@ export function ThreadTurnList({
         {unlinked.length > 0 && (
           <div className="flex flex-col gap-3">
             {unlinked.map((viz) => (
-              <ScuttleVizCard key={viz.id} spec={viz.spec} />
+              <DeferredVizCard key={viz.id} spec={viz.spec} />
             ))}
           </div>
         )}

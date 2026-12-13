@@ -1,5 +1,5 @@
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
-import { afterAll, afterEach, beforeAll, describe, expect, test } from "bun:test";
+import { afterAll, afterEach, beforeAll, describe, expect, spyOn, test } from "bun:test";
 import { act, useRef } from "react";
 import type { Root } from "react-dom/client";
 
@@ -199,6 +199,43 @@ describe("endsTextDrag", () => {
     const collapsed = { ...selectedBody(), isCollapsed: true };
 
     expect(endsTextDrag({ x: 5, y: 5 }, { x: 50, y: 5 }, collapsed, document.body)).toBe(false);
+  });
+});
+
+describe("selection change checks", () => {
+  const nextFrame = () =>
+    new Promise((resolve) => {
+      requestAnimationFrame(() => resolve(null));
+    });
+
+  test("reads no selection while the composer outside the transcript holds focus", () => {
+    const host = mount();
+    const scroller = pick(host, "[data-scroller]");
+    pick(host, "[data-composer]").focus();
+    scroller.setAttribute("data-spans-turns", "");
+    const read = spyOn(window, "getSelection");
+
+    document.dispatchEvent(new Event("selectionchange"));
+
+    expect(read).not.toHaveBeenCalled();
+    expect(scroller.hasAttribute("data-spans-turns")).toBe(false);
+    read.mockRestore();
+  });
+
+  test("checks once for repeated selection events in the same frame", async () => {
+    const host = mount();
+    const scroller = pick(host, "[data-scroller]");
+    window.getSelection()?.selectAllChildren(pick(host, "[data-text=one]"));
+    const read = spyOn(window, "getSelection");
+
+    document.dispatchEvent(new Event("selectionchange"));
+    document.dispatchEvent(new Event("selectionchange"));
+    expect(read).not.toHaveBeenCalled();
+
+    await nextFrame();
+    expect(read).toHaveBeenCalledTimes(1);
+    expect(scroller.hasAttribute("data-spans-turns")).toBe(false);
+    read.mockRestore();
   });
 });
 

@@ -71,7 +71,15 @@ export function ComposerPlusMenu({
         </Menu.Trigger>
       </Tooltip>
       <Menu.Portal>
-        <Menu.Positioner side="top" align="start" sideOffset={6} className="z-50 outline-none">
+        <Menu.Positioner
+          side="top"
+          align="start"
+          sideOffset={6}
+          positionMethod="fixed"
+          collisionBoundary={typeof document === "undefined" ? undefined : document.documentElement}
+          disableAnchorTracking
+          className="z-50 outline-none"
+        >
           <Menu.Popup
             aria-label="Add context"
             finalFocus={editorRef}

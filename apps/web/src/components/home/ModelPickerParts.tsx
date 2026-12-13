@@ -16,11 +16,9 @@ export function MorphingModelList({ children }: { readonly children: ReactNode }
   useLayoutEffect(() => {
     const el = innerRef.current;
     if (!el) return;
-    const measure = () => {
-      const next = Math.min(
-        Math.round(remToPx(MAX_LIST_HEIGHT_REM)),
-        Math.ceil(el.getBoundingClientRect().height),
-      );
+    const cap = Math.round(remToPx(MAX_LIST_HEIGHT_REM));
+    const apply = (height: number) => {
+      const next = Math.min(cap, Math.ceil(height));
       setState((prev) =>
         prev === null
           ? { height: next, animate: false }
@@ -29,9 +27,15 @@ export function MorphingModelList({ children }: { readonly children: ReactNode }
             : { height: next, animate: true },
       );
     };
+    const measure = () => apply(el.getBoundingClientRect().height);
     measure();
     if (typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver(measure);
+    const observer = new ResizeObserver((entries) => {
+      const entry = entries[0];
+      if (entry === undefined) return;
+      const box = entry.borderBoxSize[0];
+      apply(box === undefined ? el.getBoundingClientRect().height : box.blockSize);
+    });
     observer.observe(el);
     return () => observer.disconnect();
   }, []);

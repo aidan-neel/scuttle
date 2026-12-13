@@ -48,7 +48,7 @@ export function ThreadHeaderMenu({ thread }: { readonly thread: Thread }) {
             <Icon icon={DotsIcon} />
           </Menu.Trigger>
         </Tooltip>
-        <MenuPopup label={`${thread.title} actions`} align="end">
+        <MenuPopup label={`${thread.title} actions`} align="end" disableAnchorTracking>
           {workerCount > 0 && (
             <Menu.Item onClick={() => setWorkersOpen(true)} className={MENU_ITEM_CLASS}>
               <Icon icon={UsersIcon} className="text-fg-muted" />
