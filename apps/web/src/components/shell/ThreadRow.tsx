@@ -16,7 +16,7 @@ import {
   threadTitleTone,
 } from "@/lib/threadRowCue.ts";
 import { threadRowSurface } from "./sidebarRow.ts";
-import { type ThreadRowActions, ThreadRowMenu } from "./ThreadRowMenu.tsx";
+import { type ThreadRowActions, ThreadRowOptions } from "./ThreadRowMenu.tsx";
 
 const CUE_ICON_SIZE = "size-3.5";
 
@@ -136,7 +136,7 @@ export const ThreadRow = memo(function ThreadRow({
         >
           <Icon icon={CheckIcon} />
         </Button>
-        <ThreadRowMenu
+        <ThreadRowOptions
           thread={thread}
           actions={actions}
           workerCount={workerCount}

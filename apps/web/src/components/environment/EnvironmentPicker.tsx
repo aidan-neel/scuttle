@@ -111,7 +111,7 @@ export function EnvironmentPicker({
   const finalFocus = useComposerReturnFocus(popupRef);
 
   return (
-    <Menu.Root>
+    <Menu.Root modal={false}>
       <Menu.Trigger
         aria-label={`Environment: ${label}${note === null ? "" : `, ${note.text}`}`}
         disabled={disabled}

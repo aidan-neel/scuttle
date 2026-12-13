@@ -114,6 +114,8 @@ export const consumesKey = (target: EventTarget | null, key: string): boolean =>
     (key === " " && target.matches("button, a, summary, [role=button]")));
 
 /** Where the view last stood, so a scroll event can tell the reader's moves from the view's own. */
+export type ScrollMark = ReturnType<typeof makeScrollMark>;
+
 export const makeScrollMark = () => {
   let top = 0;
   let distance = 0;

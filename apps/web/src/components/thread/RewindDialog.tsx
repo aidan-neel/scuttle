@@ -206,12 +206,22 @@ export function useRewindFlow({
   readonly composerRef: RefObject<ComposerHandle | null>;
 }) {
   const { rewindThread, getRewindPreflight } = useWorkspaceActions();
+  const threadId = detail.thread.id;
   const [target, setTarget] = useState<{
+    readonly threadId: string;
     readonly turnId: string;
     readonly preflight: RewindPreflight | null;
   } | null>(null);
+  const [scopeThreadId, setScopeThreadId] = useState(threadId);
+  // The dialog belongs to one thread, so a switch closes it instead of reopening it on return.
+  if (scopeThreadId !== threadId) {
+    setScopeThreadId(threadId);
+    setTarget(null);
+  }
+  const activeTarget = target?.threadId === threadId ? target : null;
   const checkpoints = detail.checkpoints ?? [];
-  const plan = target === null ? null : planRewind(detail.turns, checkpoints, target.turnId);
+  const plan =
+    activeTarget === null ? null : planRewind(detail.turns, checkpoints, activeTarget.turnId);
 
   const latestRequest = useRef(0);
 
@@ -219,14 +229,14 @@ export function useRewindFlow({
     const request = ++latestRequest.current;
     const ordinal = planRewind(detail.turns, checkpoints, turnId)?.target.ordinal;
     if (ordinal === undefined) return;
-    const preflight = await getRewindPreflight(detail.thread.id, ordinal).catch(() => null);
+    const preflight = await getRewindPreflight(threadId, ordinal).catch(() => null);
     if (request !== latestRequest.current) return;
-    setTarget({ turnId, preflight });
+    setTarget({ threadId, turnId, preflight });
   };
 
   const confirm = async (restoreFiles: boolean) => {
     if (plan === null) return;
-    const result = await rewindThread(detail.thread.id, {
+    const result = await rewindThread(threadId, {
       checkpointOrdinal: plan.target.ordinal,
       restoreFiles,
     });
@@ -240,7 +250,7 @@ export function useRewindFlow({
     requestRewind: openRewind,
     dialog: {
       plan,
-      preflight: target?.preflight ?? null,
+      preflight: activeTarget?.preflight ?? null,
       onClose: () => setTarget(null),
       onConfirm: confirm,
     },

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import * as Effect from "effect/Effect";
 import { createAcpAdapter } from "../../src/providers/acpAdapter.ts";
+import { ALL_EFFORT_LEVELS } from "../../src/providers/catalog.ts";
 import {
   getAuthRuntimeSpec,
   parseMuseAccountHint,
@@ -97,6 +98,29 @@ describe("Muse Code provider", () => {
       method: "session/set_config_option",
       params: { sessionId: "m-1", configId: "model", value: "muse-spark-1.3" },
     });
+  });
+
+  it("passes every effort level as JSON with no other cmd.exe metacharacter", async () => {
+    const dir = temp.make("scuttle-muse-efforts-");
+    const agent = writeFakeAcpAgent(dir, museResults);
+
+    for (const effort of ALL_EFFORT_LEVELS) {
+      const { input } = makeHarnessInput("full-access", {
+        config: fakeProviderConfig("muse", "muse", agent.binaryPath),
+        cwd: dir,
+        dataDir: dir,
+        model: "muse-ember-1.1",
+        effort,
+      });
+      await createAcpAdapter("muse").runTurn(input);
+
+      const argv = agent.launches().at(-1) ?? [];
+      expect(argv.slice(0, 2)).toEqual(["acp", "-c"]);
+      const config = argv[2] ?? "";
+      expect(config.startsWith("reasoning_effort=")).toBe(true);
+      expect(JSON.parse(config.slice("reasoning_effort=".length))).toBe(effort);
+      expect(config.replaceAll('"', "")).not.toMatch(/[&|<>^%()!\r\n]/);
+    }
   });
 });
 

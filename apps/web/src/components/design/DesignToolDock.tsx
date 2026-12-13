@@ -108,7 +108,7 @@ export function DesignZoomMenu({
   readonly onFit: () => void;
 }) {
   return (
-    <Menu.Root>
+    <Menu.Root modal={false}>
       <Menu.Trigger
         data-canvas-control
         aria-label={`Zoom ${formatZoom(zoom)}`}

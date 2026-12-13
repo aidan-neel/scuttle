@@ -47,6 +47,7 @@ export const buildThreadReadTurns = (input: {
   readonly compact: boolean;
   readonly includeActivities: "none" | "summary";
   readonly finalReport: (turnId: ThreadTurn["id"]) => string | undefined;
+  readonly toolActivityCounts?: ReadonlyMap<string, number> | undefined;
 }) =>
   input.turns.map((turn) => {
     const { usage, ...rest } = turn;
@@ -62,7 +63,7 @@ export const buildThreadReadTurns = (input: {
       ...shared,
       userMessage: clip(userMessage, PROMPT_LIMIT),
       assistantMessage: input.finalReport(turn.id) ?? turn.assistantMessage,
-      activityCount: toolActivities(activities).length,
+      activityCount: input.toolActivityCounts?.get(turn.id) ?? toolActivities(activities).length,
       ...(input.includeActivities === "summary" ? summarizeActivities(activities) : {}),
     };
   });

@@ -13,6 +13,7 @@ import { materializeProviderRuntime, type ResolvedProviderRuntime } from "./shad
 import { withToolPath } from "./shellPath.ts";
 import type { ToolActivityPresentation } from "./toolLabel.ts";
 import type { HarnessAdapter, HarnessEvent } from "./types.ts";
+import { resolveSpawnTarget } from "./windowsSpawn.ts";
 
 export interface ProbeOptions {
   readonly dataDir?: string;
@@ -87,7 +88,8 @@ export const runCliProbe = async (
 ): Promise<{ readonly ok: boolean; readonly stdout: string; readonly stderr: string }> => {
   let killTimer: ReturnType<typeof setTimeout> | undefined;
   try {
-    const proc = Bun.spawn([command, ...args], {
+    const target = resolveSpawnTarget(command, args);
+    const proc = Bun.spawn([target.command, ...target.args], {
       stdout: "pipe",
       stderr: "pipe",
       env,

@@ -76,7 +76,7 @@ export function DesignToolbar(props: DesignToolbarProps) {
 
   return (
     <div className="flex h-10 shrink-0 items-center gap-1 border-b border-line px-2">
-      <Menu.Root>
+      <Menu.Root modal={false}>
         <Menu.Trigger className={cn(TRIGGER, "max-w-48")}>
           <span className="truncate font-medium">{activeFile.name}</span>
           <Icon icon={ChevronDownIcon} className="size-3.5 shrink-0 text-fg-muted" />
@@ -109,7 +109,7 @@ export function DesignToolbar(props: DesignToolbarProps) {
         </MenuPopup>
       </Menu.Root>
 
-      <Menu.Root>
+      <Menu.Root modal={false}>
         <Menu.Trigger className={cn(TRIGGER, "max-w-36")}>
           <span className="truncate">{activePage?.name ?? "No pages"}</span>
           <Icon icon={ChevronDownIcon} className="size-3.5 shrink-0 text-fg-muted" />
@@ -301,7 +301,7 @@ function ShareMenu({
         : "Share";
 
   return (
-    <Menu.Root>
+    <Menu.Root modal={false}>
       <Menu.Trigger
         aria-label="Share"
         disabled={artboard === null}

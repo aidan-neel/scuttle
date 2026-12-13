@@ -22,13 +22,15 @@ import type {
   TaskStatusMcpResult,
 } from "./delegationMcpTypes.ts";
 import { createMcpHttpHandler, jsonRpcError, UnknownToolError } from "./mcpHttpTransport.ts";
-import { listedMcpTools } from "./mcpToolDefs.ts";
+import { type McpReadCache, mcpReadToolCacheKey } from "./mcpReadCache.ts";
+import { listedMcpToolNames, listedMcpTools } from "./mcpToolDefs.ts";
 import {
+  decodeToolCallArgs,
   listSessionTools,
   searchTools,
+  sessionKind,
   TOOL_CALL_NAME,
   TOOL_SEARCH_NAME,
-  ToolCallArgs,
 } from "./sessionTools.ts";
 
 type MaybePromise<T> = Promise<T> | T;
@@ -170,6 +172,7 @@ export interface ScuttleMcpDeps {
     args: Record<string, unknown>,
     session: McpSessionContext,
   ) => Promise<{ readonly handled: true; readonly result: unknown } | { readonly handled: false }>;
+  readonly readCache?: McpReadCache | undefined;
 }
 
 interface ScuttleMcpServerOptions {
@@ -183,9 +186,20 @@ const UpdateVizArgsSchema = Schema.Struct({
   spec: Schema.optionalKey(Schema.Unknown),
 });
 
+const decodeCapabilitiesArgs = Schema.decodeUnknownSync(CapabilitiesArgsSchema);
+const decodeTaskStatusArgs = Schema.decodeUnknownSync(TaskStatusArgsSchema);
+const decodeTaskCancelArgs = Schema.decodeUnknownSync(TaskCancelArgsSchema);
+const decodeThreadListArgs = Schema.decodeUnknownSync(ThreadListArgsSchema);
+const decodeThreadReadArgs = Schema.decodeUnknownSync(ThreadReadArgsSchema);
+const decodeAskUserArgs = Schema.decodeUnknownSync(AskUserArgsSchema);
+const decodeUpdateVizArgs = Schema.decodeUnknownSync(UpdateVizArgsSchema);
+const decodeVizSpec = Schema.decodeUnknownSync(ScuttleVizSpec);
+const decodeRateModelRun = Schema.decodeUnknownSync(RateModelRunInput);
+const decodeModelPerfQuery = Schema.decodeUnknownSync(ModelPerfQueryInput);
+
 const decodeVizSpecWithHint = (raw: unknown): ScuttleVizSpec => {
   try {
-    return Schema.decodeUnknownSync(ScuttleVizSpec)(raw);
+    return decodeVizSpec(raw);
   } catch (error) {
     throw new Error(
       `Invalid ScuttleVizSpec: ${errorMessage(error)}. Use mode: "structured" with title and blocks/tabs (using semantic tones: neutral, primary, success, warning, danger), or mode: "sandbox" with title and html.`,
@@ -195,6 +209,9 @@ const decodeVizSpecWithHint = (raw: unknown): ScuttleVizSpec => {
 
 const listedTools = (deps: ScuttleMcpDeps) =>
   listedMcpTools(deps.isPerfTrackingEnabled?.() !== false);
+
+const listedToolNames = (deps: ScuttleMcpDeps) =>
+  listedMcpToolNames(deps.isPerfTrackingEnabled?.() !== false);
 
 const assertPerfTrackingEnabled = (deps: ScuttleMcpDeps): void => {
   if (deps.isPerfTrackingEnabled?.() === false) {
@@ -214,7 +231,7 @@ const dispatchToolCall = async (
       return await deps.renderViz(session, decodeVizSpecWithHint(rawSpec));
     }
     case "scuttle_viz_update": {
-      const parsed = Schema.decodeUnknownSync(UpdateVizArgsSchema)(args);
+      const parsed = decodeUpdateVizArgs(args);
       if (parsed.title === undefined && parsed.spec === undefined) {
         throw new Error("scuttle_viz_update requires at least one of 'title' or 'spec'.");
       }
@@ -241,16 +258,13 @@ const dispatchToolCall = async (
               ? { providerId: session.providerId }
               : {}),
           };
-      return await deps.recordPerf(session, Schema.decodeUnknownSync(RateModelRunInput)(enriched));
+      return await deps.recordPerf(session, decodeRateModelRun(enriched));
     }
     case "scuttle_perf_query":
       assertPerfTrackingEnabled(deps);
-      return await deps.queryPerf(session, Schema.decodeUnknownSync(ModelPerfQueryInput)(args));
+      return await deps.queryPerf(session, decodeModelPerfQuery(args));
     case "scuttle_capabilities":
-      return await deps.getCapabilities(
-        session,
-        Schema.decodeUnknownSync(CapabilitiesArgsSchema)(args),
-      );
+      return await deps.getCapabilities(session, decodeCapabilitiesArgs(args));
     case "scuttle_delegate_task": {
       const input = decodeDelegateTaskArgs(args);
       return wantsSeats(input)
@@ -258,25 +272,25 @@ const dispatchToolCall = async (
         : await deps.delegateTask(session, input);
     }
     case "scuttle_task_status": {
-      const input = Schema.decodeUnknownSync(TaskStatusArgsSchema)(args);
+      const input = decodeTaskStatusArgs(args);
       if (input.delegationId === undefined && input.childThreadId === undefined) {
         throw new Error("scuttle_task_status requires 'delegationId' or 'childThreadId'.");
       }
       return await deps.getTaskStatus(session, input);
     }
     case "scuttle_task_cancel":
-      return await deps.cancelTask(session, Schema.decodeUnknownSync(TaskCancelArgsSchema)(args));
+      return await deps.cancelTask(session, decodeTaskCancelArgs(args));
     case "scuttle_thread_list":
-      return await deps.listThreads(session, Schema.decodeUnknownSync(ThreadListArgsSchema)(args));
+      return await deps.listThreads(session, decodeThreadListArgs(args));
     case "scuttle_thread_read":
-      return await deps.readThread(session, Schema.decodeUnknownSync(ThreadReadArgsSchema)(args));
+      return await deps.readThread(session, decodeThreadReadArgs(args));
     case "scuttle_ask_user":
-      return await deps.askUser(session, Schema.decodeUnknownSync(AskUserArgsSchema)(args));
+      return await deps.askUser(session, decodeAskUserArgs(args));
     case TOOL_SEARCH_NAME:
       return searchTools(listedTools(deps), args);
     case TOOL_CALL_NAME: {
-      const call = Schema.decodeUnknownSync(ToolCallArgs)(args);
-      if (!listedTools(deps).some((tool) => tool.name === call.name)) {
+      const call = decodeToolCallArgs(args);
+      if (!listedToolNames(deps).has(call.name)) {
         throw new Error(
           `Unknown Scuttle tool "${call.name}". Find the exact name with scuttle_tool_search.`,
         );
@@ -297,6 +311,27 @@ export const createScuttleMcpHandler = (
   options: ScuttleMcpServerOptions,
 ): ((req: Request) => Promise<Response>) => {
   const { registry, deps } = options;
+  const { readCache } = deps;
+  const cacheKey = (name: string, args: Record<string, unknown>, session: McpSessionContext) =>
+    mcpReadToolCacheKey({
+      tool: name,
+      args,
+      session,
+      perfTrackingEnabled: deps.isPerfTrackingEnabled?.() !== false,
+    });
+  const listToolsJsonCache = new Map<string, string>();
+  const listToolsJson = (session: McpSessionContext): string => {
+    const perfTrackingEnabled = deps.isPerfTrackingEnabled?.() !== false;
+    const key = `${sessionKind(session)}\u0000${perfTrackingEnabled ? "perf" : "plain"}`;
+    let json = listToolsJsonCache.get(key);
+    if (json === undefined) {
+      json = JSON.stringify({
+        tools: listSessionTools(listedMcpTools(perfTrackingEnabled), session),
+      });
+      listToolsJsonCache.set(key, json);
+    }
+    return json;
+  };
 
   return createMcpHttpHandler<McpSessionContext>({
     serverName: "scuttle",
@@ -304,6 +339,21 @@ export const createScuttleMcpHandler = (
       registry.verifyAuthorization(req.headers.get("authorization")) ??
       jsonRpcError(null, -32001, "Unauthorized: missing or invalid Bearer token.", 401),
     listTools: (session) => listSessionTools(listedTools(deps), session),
+    listToolsJson,
     callTool: (name, args, session) => dispatchToolCall(name, args, session, deps),
+    ...(readCache === undefined
+      ? {}
+      : {
+          toolResultCache: {
+            lookup: (name, args, session) => {
+              const key = cacheKey(name, args, session);
+              return key === null ? null : readCache.lookup(key);
+            },
+            store: (name, args, session, resultJson) => {
+              const key = cacheKey(name, args, session);
+              if (key !== null) readCache.store(key, resultJson);
+            },
+          },
+        }),
   });
 };

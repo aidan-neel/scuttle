@@ -23,7 +23,9 @@ export function useTabListOverflowing(list: HTMLElement | null): boolean {
     let frame = 0;
     const measure = () => {
       frame = 0;
-      setOverflowing(list.scrollWidth > list.clientWidth + 1);
+      // A hidden strip reads a zero width, and has nothing to overflow.
+      const width = list.clientWidth;
+      setOverflowing(width > 0 && list.scrollWidth > width + 1);
     };
     const schedule = () => {
       if (frame === 0) frame = requestAnimationFrame(measure);
@@ -61,7 +63,7 @@ export function WorkspaceTabOverflow({
   const resolvedItems = open ? (typeof items === "function" ? items() : items) : [];
 
   return (
-    <Menu.Root open={open} onOpenChange={setOpen}>
+    <Menu.Root modal={false} open={open} onOpenChange={setOpen}>
       <Menu.Trigger
         aria-label="Show all open tabs"
         className={buttonClass(

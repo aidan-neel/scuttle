@@ -237,7 +237,7 @@ export function AgentHeaderMenu({
   return (
     <>
       <EnvironmentBadge environment={agent.environment} />
-      <Menu.Root>
+      <Menu.Root modal={false}>
         <Tooltip content={`${agent.name} options`}>
           <Menu.Trigger
             ref={triggerRef}

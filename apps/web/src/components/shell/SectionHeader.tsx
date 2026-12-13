@@ -112,7 +112,7 @@ export function SectionHeader({
         <Icon icon={PlusIcon} />
       </Button>
       {menu !== undefined && (
-        <Menu.Root>
+        <Menu.Root modal={false}>
           <Tooltip content={`${title} options`}>
             <Menu.Trigger
               aria-label={`${title} options`}

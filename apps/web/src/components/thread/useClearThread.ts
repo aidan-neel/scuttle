@@ -18,7 +18,18 @@ export function useClearThread({
   readonly onError: (message: string | null) => void;
 }) {
   const { clearThread } = useWorkspaceActions();
-  const [clearing, setClearing] = useState(false);
+  const [clearing, setClearing] = useState<{ readonly threadId: string; readonly active: boolean }>(
+    {
+      threadId,
+      active: false,
+    },
+  );
+  const [scopeThreadId, setScopeThreadId] = useState(threadId);
+  if (scopeThreadId !== threadId) {
+    setScopeThreadId(threadId);
+    setClearing({ threadId, active: false });
+  }
+  const clearingNow = clearing.threadId === threadId && clearing.active;
 
   const runClear = async (): Promise<ComposerSubmitOutcome> => {
     if (isRunning) {
@@ -31,10 +42,10 @@ export function useClearThread({
       return { kind: "failed" };
     }
 
-    if (clearing) return { kind: "started" };
+    if (clearingNow) return { kind: "started" };
 
     onError(null);
-    setClearing(true);
+    setClearing({ threadId, active: true });
 
     try {
       await clearThread(threadId);
@@ -42,13 +53,13 @@ export function useClearThread({
       onError(describeApiError(error, "Failed to clear context."));
       return { kind: "failed" };
     } finally {
-      setClearing(false);
+      setClearing({ threadId, active: false });
     }
 
     return { kind: "started" };
   };
 
-  const onClear = compacting || clearing ? undefined : () => void runClear();
+  const onClear = compacting || clearingNow ? undefined : () => void runClear();
 
   const submitClear = (payload: ComposerSubmitPayload): Promise<ComposerSubmitOutcome> | null =>
     isClearCommandPrompt(payload.prompt, payload.attachments.length) ? runClear() : null;

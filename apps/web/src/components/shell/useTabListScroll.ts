@@ -134,9 +134,6 @@ const markEdges = (list: HTMLElement) => {
   }
 };
 
-const revealTabScrollLeft = (list: HTMLElement, tab: HTMLElement) =>
-  revealScrollLeft(list, spanOf(tab));
-
 const snapWidened = (list: HTMLElement) => {
   const tabs = [...list.querySelectorAll<HTMLElement>('[role="tab"]')].map(spanOf);
   const active = list.querySelector<HTMLElement>(ACTIVE_TAB_SELECTOR);
@@ -149,27 +146,35 @@ export function useTabListScroll(list: HTMLDivElement | null, activeKey: string 
   const revealedWidthRef = useRef(0);
   const shownRef = useRef(false);
 
+  // Reads the active tab and its span once; a reveal already has both.
+  const settleWith = (active: HTMLElement | null, span: TabSpan | null) => {
+    if (list === null) return;
+    const target = span === null ? null : revealScrollLeft(list, span);
+    shownRef.current = target !== null && Math.abs(target - list.scrollLeft) < 1;
+    markEdges(list);
+  };
   const settle = () => {
     if (list === null) return;
     const active = list.querySelector<HTMLElement>(ACTIVE_TAB_SELECTOR);
-    shownRef.current =
-      active !== null && Math.abs(revealTabScrollLeft(list, active) - list.scrollLeft) < 1;
-    markEdges(list);
+    settleWith(active, active === null ? null : spanOf(active));
   };
 
   // Only a new active tab, a narrower bar, a header clamp, or a resize of the active tab while it
   // was in view scrolls; closing a tab never does.
   const reveal = () => {
     if (list === null) return;
+    // A hidden strip has no geometry to scroll; the resize observer reveals it when it returns.
+    if (list.clientWidth === 0) return;
     const active = list.querySelector<HTMLElement>(ACTIVE_TAB_SELECTOR);
-    const width = active?.offsetWidth ?? 0;
+    const span = active === null ? null : spanOf(active);
+    const width = span?.width ?? 0;
     const resized = shownRef.current && width !== revealedWidthRef.current;
-    if (active !== null && (active !== revealedRef.current || resized)) {
-      list.scrollLeft = revealTabScrollLeft(list, active);
+    if (span !== null && (active !== revealedRef.current || resized)) {
+      list.scrollLeft = revealScrollLeft(list, span);
     }
     revealedRef.current = active;
     revealedWidthRef.current = width;
-    settle();
+    settleWith(active, span);
   };
 
   useLayoutEffect(() => {

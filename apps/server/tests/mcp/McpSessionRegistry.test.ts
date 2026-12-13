@@ -34,3 +34,39 @@ describe("McpSessionRegistry", () => {
     expect(registry.verifyAuthorization(t5.authorizationHeader)?.threadId).toBe("th-2");
   });
 });
+
+describe("McpSessionRegistry verified-token cache", () => {
+  it("returns a fresh context copy, expires idle tokens, and forgets revoked threads", () => {
+    let nowMs = 5_000_000;
+    const registry = makeMcpSessionRegistry({ now: () => nowMs });
+    const token = registry.issueToken({ threadId: "th-cache", projectId: "proj-1" });
+
+    const first = registry.verifyAuthorization(token.authorizationHeader);
+    nowMs += 1_000;
+    const second = registry.verifyAuthorization(token.authorizationHeader);
+    expect(second?.threadId).toBe(first?.threadId);
+    expect(second?.projectId).toBe(first?.projectId);
+    expect(second?.createdAt).toBe(first?.createdAt);
+    expect(second).not.toBe(first);
+    expect(second?.lastSeenAt).toBe(5_001_000);
+
+    nowMs += DEFAULT_MCP_SESSION_TTL_MS + 1;
+    expect(registry.verifyAuthorization(token.authorizationHeader)).toBeNull();
+    expect(registry.verifyAuthorization(token.authorizationHeader)).toBeNull();
+
+    const other = registry.issueToken({ threadId: "th-keep", projectId: "proj-1" });
+    expect(registry.verifyAuthorization(other.authorizationHeader)?.threadId).toBe("th-keep");
+    expect(registry.revokeThread("th-keep")).toBe(1);
+    expect(registry.verifyAuthorization(other.authorizationHeader)).toBeNull();
+  });
+
+  it("ignores wrong tokens even after a valid token was cached", () => {
+    const nowMs = 9_000_000;
+    const registry = makeMcpSessionRegistry({ now: () => nowMs });
+    const token = registry.issueToken({ threadId: "th-1", projectId: "proj-1" });
+    expect(registry.verifyAuthorization(token.authorizationHeader)?.threadId).toBe("th-1");
+    expect(registry.verifyAuthorization(`Bearer ${token.token}x`)).toBeNull();
+    expect(registry.verifyAuthorization("Bearer ")).toBeNull();
+    expect(registry.verifyAuthorization("bearer  " + token.token)?.threadId).toBe("th-1");
+  });
+});

@@ -43,7 +43,7 @@ export function IssueStatePicker({
 }) {
   const meta = ISSUE_STATE_META[value];
   return (
-    <Menu.Root>
+    <Menu.Root modal={false}>
       <Menu.Trigger aria-label={`Status, ${meta.label}`} className={cn(className, "text-fg")}>
         <Icon icon={meta.icon} className={cn("size-[0.9375rem]", meta.iconClass)} />
         <span>{meta.label}</span>
@@ -81,7 +81,7 @@ export function IssuePriorityPicker({
   const meta = ISSUE_PRIORITY_META[value];
   const isMuted = value === "none";
   return (
-    <Menu.Root>
+    <Menu.Root modal={false}>
       <Menu.Trigger
         aria-label={`Priority, ${meta.label}`}
         className={cn(className, isMuted ? "text-fg-muted" : "text-fg")}
@@ -126,7 +126,7 @@ export function IssueAssigneePicker({
   const assigned = assignee.kind !== "unassigned";
 
   return (
-    <Menu.Root>
+    <Menu.Root modal={false}>
       <Menu.Trigger
         aria-label={`Assignee, ${assignedAgent?.name ?? (assignee.kind === "user" ? "Me" : "none")}`}
         className={cn(className, assigned ? "text-fg" : "text-fg-muted")}

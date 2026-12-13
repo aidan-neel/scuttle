@@ -1,6 +1,6 @@
 import { PanelLeftSolid as PanelLeftSolidIcon } from "@mynaui/icons-react";
 import { type MotionValue, motion, motionValue, useTransform } from "motion/react";
-import { createContext, type ReactNode, use } from "react";
+import { createContext, type ReactNode, use, useMemo } from "react";
 import { Button } from "@/components/ui/Button.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { expandButtonOpacity, expandSlotFraction } from "@/lib/sidebarMotion.ts";
@@ -24,11 +24,8 @@ export function SidebarChromeProvider({
   onExpand,
   children,
 }: SidebarChromeValue & { readonly children: ReactNode }) {
-  return (
-    <SidebarChromeContext value={{ collapsed, progress, onExpand }}>
-      {children}
-    </SidebarChromeContext>
-  );
+  const value = useMemo(() => ({ collapsed, progress, onExpand }), [collapsed, onExpand, progress]);
+  return <SidebarChromeContext value={value}>{children}</SidebarChromeContext>;
 }
 
 interface ExpandSidebarButtonProps {

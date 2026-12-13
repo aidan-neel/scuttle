@@ -20,7 +20,7 @@ import {
   Users as UsersIcon,
 } from "@mynaui/icons-react";
 import type { OrganizeThreadInput, Thread } from "@scuttle/contracts";
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import { buttonClass } from "@/components/ui/Button.tsx";
 import { Icon, type UiIcon } from "@/components/ui/Icon.tsx";
 import {
@@ -272,10 +272,59 @@ export function ThreadContextMenuContent({
   );
 }
 
+const TRIGGER_CLASS = "data-popup-open:bg-(--wash) data-popup-open:text-fg";
+
+/**
+ * The row's options button, holding its menu back until the row is used: a sidebar of many rows
+ * would otherwise mount a menu root, trigger and portal for every one of them on boot. A mouse
+ * hover or the click itself engages it, so the first click on the placeholder opens the menu.
+ */
+export function ThreadRowOptions({ thread, actions, workerCount, promotable }: ThreadMenuProps) {
+  const [engaged, setEngaged] = useState(false);
+  const [opened, setOpened] = useState(false);
+
+  if (engaged) {
+    return (
+      <ThreadRowMenu
+        thread={thread}
+        actions={actions}
+        workerCount={workerCount}
+        promotable={promotable}
+        defaultOpen={opened}
+      />
+    );
+  }
+
+  return (
+    <button
+      type="button"
+      tabIndex={0}
+      aria-label={`${thread.title} options`}
+      aria-haspopup="menu"
+      onPointerEnter={(event) => {
+        if (event.pointerType === "mouse") setEngaged(true);
+      }}
+      onClick={() => {
+        setOpened(true);
+        setEngaged(true);
+      }}
+      className={buttonClass("ghost", "icon-sm", TRIGGER_CLASS)}
+    >
+      <Icon icon={DotsIcon} />
+    </button>
+  );
+}
+
 // An item that removes the row runs once the menu has closed, with focus back on its trigger, so the
-// row's own focus handoff applies. Run while open, the modal menu pulls focus back into itself and
-// then unmounts with the row, dropping focus to <body>.
-export function ThreadRowMenu({ thread, actions, workerCount, promotable }: ThreadMenuProps) {
+// row's own focus handoff applies. Run while the menu is open, it unmounts with the row and drops
+// focus to <body>.
+export function ThreadRowMenu({
+  thread,
+  actions,
+  workerCount,
+  promotable,
+  defaultOpen = false,
+}: ThreadMenuProps & { readonly defaultOpen?: boolean }) {
   const triggerRef = useRef<HTMLButtonElement | null>(null);
   const popupRef = useRef<HTMLDivElement | null>(null);
   const afterCloseRef = useRef<(() => void) | null>(null);
@@ -291,16 +340,12 @@ export function ThreadRowMenu({ thread, actions, workerCount, promotable }: Thre
   };
 
   return (
-    <Menu.Root onOpenChangeComplete={runAfterClose}>
+    <Menu.Root modal={false} onOpenChangeComplete={runAfterClose} defaultOpen={defaultOpen}>
       <Tooltip content="Thread options">
         <Menu.Trigger
           ref={triggerRef}
           aria-label={`${thread.title} options`}
-          className={buttonClass(
-            "ghost",
-            "icon-sm",
-            "data-popup-open:bg-(--wash) data-popup-open:text-fg",
-          )}
+          className={buttonClass("ghost", "icon-sm", TRIGGER_CLASS)}
         >
           <Icon icon={DotsIcon} />
         </Menu.Trigger>

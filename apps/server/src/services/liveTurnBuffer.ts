@@ -1,5 +1,6 @@
 import type { Database } from "bun:sqlite";
 import type { ThreadTurn } from "@scuttle/contracts";
+import { bumpResponseCacheMemoryVersion } from "../responseCache.ts";
 
 interface LiveTurnEntry {
   assistantText: string;
@@ -22,6 +23,7 @@ export class LiveTurnBuffer {
 
   update(turnId: string, assistantText: string, thinkingText: string): void {
     if (this.disposed) return;
+    bumpResponseCacheMemoryVersion();
     let entry = this.entries.get(turnId);
     if (!entry) {
       entry = {
@@ -75,6 +77,7 @@ export class LiveTurnBuffer {
   delete(turnId: string): void {
     const entry = this.entries.get(turnId);
     if (!entry) return;
+    bumpResponseCacheMemoryVersion();
     if (entry.timer !== null) {
       clearTimeout(entry.timer);
       entry.timer = null;

@@ -141,7 +141,7 @@ interface Run {
   lastMs: number | null;
 }
 
-interface AutoScroller {
+export interface AutoScroller {
   readonly isActive: () => boolean;
   readonly toBottom: (el: ScrollBox, smooth: boolean, pace?: ScrollPace) => void;
   /** Moves a running ease and its box by `px` together, so it keeps its distance from the end. */

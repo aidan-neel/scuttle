@@ -18,4 +18,28 @@ describe("cn", () => {
   test("lets a later text size replace an earlier one", () => {
     expect(cn("text-body text-fg", "text-label")).toBe("text-fg text-label");
   });
+
+  test("merges a single class string that holds a conflict", () => {
+    expect(cn("px-2 px-4")).toBe("px-4");
+  });
+
+  test("skips empty and false arguments without merging", () => {
+    expect(cn()).toBe("");
+    expect(cn("")).toBe("");
+    expect(cn(false, undefined, "")).toBe("");
+    expect(cn("p-2", false, undefined)).toBe("p-2");
+  });
+
+  test("answers repeated calls from the cache with the same conflict-free result", () => {
+    const base = "flex items-center px-2 text-body";
+    expect(cn(base, "px-4")).toBe("flex items-center text-body px-4");
+    expect(cn(base, "px-4")).toBe("flex items-center text-body px-4");
+    expect(cn(base, "px-1", "text-label")).toBe("flex items-center px-1 text-label");
+    expect(cn(base, "px-1", "text-label")).toBe("flex items-center px-1 text-label");
+  });
+
+  test("still merges non-string arguments", () => {
+    expect(cn("p-2", ["px-3", null, false])).toBe("p-2 px-3");
+    expect(cn("p-2", { hidden: true, flex: false })).toBe("p-2 hidden");
+  });
 });

@@ -3,7 +3,6 @@ import type { DesignFileId } from "@scuttle/shared/ids";
 import { AnimatePresence } from "motion/react";
 import { type ReactNode, useState } from "react";
 import type { GitStatusState } from "@/components/git/useGitStatus.ts";
-import { ThreadDesignPanel } from "@/components/design/ThreadDesignPanel.tsx";
 import { useThreadDesign } from "@/components/design/useThreadDesign.ts";
 import { AnimatedRightPane } from "@/components/preview/AnimatedRightPane.tsx";
 import {
@@ -13,6 +12,7 @@ import {
 } from "@/components/preview/sidebarModel.ts";
 import { ThreadSidebar } from "@/components/preview/ThreadSidebar.tsx";
 import { type SidebarAgent, useThreadSidebar } from "@/components/preview/useThreadSidebar.ts";
+import { DeferredThreadDesignPanel } from "./DeferredPanels.tsx";
 import { paneToReopen } from "./panelDoors.ts";
 
 type SidePane =
@@ -157,7 +157,7 @@ export function ThreadSidePane({
         >
           <div className="flex min-h-0 flex-1">
             <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-              <ThreadDesignPanel
+              <DeferredThreadDesignPanel
                 design={sidePane.design}
                 threadId={threadId}
                 projectId={projectId}

@@ -66,10 +66,26 @@ export interface AskUserResult {
 
 export interface ThreadServiceShape {
   readonly list: () => Effect.Effect<ReadonlyArray<Thread>>;
+  readonly listPage: (options: {
+    readonly projectId?: string | undefined;
+    readonly limit: number;
+  }) => Effect.Effect<ReadonlyArray<Thread>>;
   readonly listLive: () => Effect.Effect<ReadonlyArray<ThreadLive>>;
   /** The thread row alone, for callers that need its cwd or project but not its turns. */
   readonly get: (threadId: ThreadId) => Effect.Effect<Thread, ThreadServiceError>;
   readonly getDetail: (threadId: ThreadId) => Effect.Effect<ThreadDetail, ThreadServiceError>;
+  /** Only the newest turns, so reading a long thread never loads its whole history. */
+  readonly readTurnWindow: (
+    threadId: ThreadId,
+    options: { readonly turnLimit: number; readonly includeActivities: boolean },
+  ) => Effect.Effect<
+    {
+      readonly thread: Thread;
+      readonly turns: ReadonlyArray<ThreadTurn>;
+      readonly toolActivityCounts: ReadonlyMap<string, number>;
+    },
+    ThreadServiceError
+  >;
   readonly create: (input: CreateThreadInput) => Effect.Effect<ThreadDetail, ThreadServiceError>;
   readonly createIdle: (input: {
     readonly projectId: CreateThreadInput["projectId"];

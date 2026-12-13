@@ -23,44 +23,16 @@ import {
   UNPIN_SUPPRESS_MS,
 } from "./pinRules.ts";
 import { SETTLE_END } from "./crew/readerHold.ts";
-import { makeEndRoom, markAnchorReserve } from "./endRoom.ts";
+import { bottomPaddingOf, makeEndRoom, markAnchorReserve } from "./endRoom.ts";
+import { makeScrollHold, type ReserveRef, type ScrollHold } from "./scrollHold.ts";
+
+export type { ScrollHold } from "./scrollHold.ts";
 
 export const OPEN_SETTLE_MS = 600;
 const READER_INPUT_MS = 300;
 const SETTLE_WATCH = { subtree: true, childList: true, attributeFilter: ["style", "class"] };
 const ROUNDING_PX = 0.5;
 const keepNothing = () => {};
-
-/**
- * For a list that mounts content above the reader. WebKit has no CSS scroll anchoring, so the
- * scroll offset has to follow the added height by hand.
- */
-export interface ScrollHold {
-  /** A resize above the reader is only corrected later while the view follows the bottom. */
-  readonly isPinned: () => boolean;
-  /**
-   * Notes the reader's place before content mounts above them. The returned function, called once
-   * that content is in the DOM, keeps the reader on the same content.
-   */
-  readonly holdPlace: () => () => void;
-  /**
-   * Content at the end calls this as it starts to leave and the result once it is gone. While a
-   * view that follows the end holds, the height that content gives back stays as blank room under
-   * the transcript, so the text in view holds still instead of sliding down as the offset clamps.
-   */
-  readonly holdEnd: () => () => void;
-  /** How far a follow that is still easing will still move the content: blank room under it doesn't count. */
-  readonly travelLeft: () => number;
-  /**
-   * A ref for the anchored turn's box, `extraPx` taller than the view's reserve. The view writes
-   * its `min-height` straight to the box as it resizes, so a resize never renders.
-   */
-  readonly anchorReserve: (extraPx: number) => ReserveRef;
-  /** The same for a reserve box that reaches past the content's flow instead of sizing a turn. */
-  readonly overflowReserve: ReserveRef;
-}
-
-type ReserveRef = (el: HTMLElement | null) => (() => void) | undefined;
 
 interface StickToBottom {
   readonly isAtBottom: boolean;
@@ -82,9 +54,6 @@ const contentOf = (
   const content = contentRef?.current ?? scrollRef.current?.firstElementChild;
   return content instanceof HTMLElement ? content : null;
 };
-
-const bottomPaddingOf = (el: HTMLElement) =>
-  Number.parseFloat(getComputedStyle(el).paddingBottom) || 0;
 
 export function useStickToBottom(
   scrollRef: RefObject<HTMLDivElement | null>,
@@ -181,28 +150,18 @@ export function useStickToBottom(
     return room.relax(content, el.getBoundingClientRect().bottom - bottomPaddingOf(el));
   };
 
-  const [scrollHold] = useState<ScrollHold>(() => ({
-    isPinned: () => pinnedRef.current,
-    holdPlace: () => {
-      const el = scrollRef.current;
-      if (!el) return keepNothing;
-      const before = { height: el.scrollHeight, top: el.scrollTop };
-      return () => {
-        const delta = el.scrollHeight - before.height;
-        if (delta > 0) el.scrollTop = before.top + delta;
-        // Without this the correction reads as the reader scrolling down, which pins them again.
-        mark.record(el);
-      };
-    },
-    holdEnd,
-    travelLeft: () => {
-      const el = scrollRef.current;
-      if (el === null || !scroller.isActive()) return 0;
-      return Math.max(0, distanceFromBottom(el) - room.heldPx());
-    },
-    anchorReserve,
-    overflowReserve: reserveRef(true, 0),
-  }));
+  const [scrollHold] = useState<ScrollHold>(() =>
+    makeScrollHold({
+      scrollRef,
+      pinned: () => pinnedRef.current,
+      mark,
+      room,
+      scroller,
+      holdEnd,
+      anchorReserve,
+      overflowReserve: reserveRef(true, 0),
+    }),
+  );
 
   const anchoredTurnId =
     anchor.key === resetKey ? anchor.turnId : lastTurnRunning ? lastTurnId : null;
@@ -244,8 +203,8 @@ export function useStickToBottom(
     suppressPinUntilRef.current = 0;
     room.clear(contentOf(scrollRef, contentRef));
     el.scrollTop = el.scrollHeight;
-    mark.record(el);
-    setIsAtBottom(true);
+    mark.set(el.scrollTop, 0);
+    setIsAtBottom((prev) => (prev ? prev : true));
     return scroller.cancel;
   }, [contentRef, hasTurns, mark, resetKey, room, scroller, scrollRef]);
 
@@ -267,22 +226,34 @@ export function useStickToBottom(
       const resizedPx = (viewportPxRef.current ?? viewportPx) - viewportPx;
       viewportPxRef.current = viewportPx;
       // The room is what the view stands on, so it resizes with the view before any layout reads it.
-      const roomGrowthPx = room.resize(content, resizedPx, reaching);
-      // The anchored turn's reserve has to shrink in this frame, or the end it pins moves twice.
-      if (resizedPx !== 0) resizeReserves(viewportPx);
-      const viewportShrinkPx = resizedPx + roomGrowthPx;
+      // With no resize and no room held, the resize has nothing to write.
+      let roomGrowthPx = 0;
+      if (resizedPx !== 0 || room.heldPx() !== 0) {
+        roomGrowthPx = room.resize(content, resizedPx, reaching);
+        // The anchored turn's reserve has to shrink in this frame, or the end it pins moves twice.
+        if (resizedPx !== 0) resizeReserves(viewportPx);
+      }
+      // Fill tracks the followed row and the content's flow even with no room, which a later
+      // resize spends.
       room.fill(content);
-      const growthPx = el.scrollHeight - contentPx - roomGrowthPx;
-      contentPx = el.scrollHeight;
-      if (!pinnedRef.current && performance.now() >= suppressPinUntilRef.current) {
+      const viewportShrinkPx = resizedPx + roomGrowthPx;
+      // One read of the box serves the growth, the clamp and the distance.
+      const scrollHeight = el.scrollHeight;
+      const bottomTop = Math.max(0, scrollHeight - viewportPx);
+      const growthPx = scrollHeight - contentPx - roomGrowthPx;
+      contentPx = scrollHeight;
+      let scrollTop = el.scrollTop;
+      let distancePx = Math.max(0, scrollHeight - scrollTop - viewportPx);
+      if (!pinnedRef.current && nowMs >= suppressPinUntilRef.current) {
         pinnedRef.current = shouldRepinAfterResize({
           viewportShrinkPx: resizedPx,
-          distanceFromBottom: distanceFromBottom(el),
-          overflowPx: el.scrollHeight - el.clientHeight,
+          distanceFromBottom: distancePx,
+          overflowPx: scrollHeight - viewportPx,
         });
       }
       if (!pinnedRef.current) {
-        setIsAtBottom(distanceFromBottom(el) <= AT_BOTTOM_PX);
+        const nextAtBottom = distancePx <= AT_BOTTOM_PX;
+        setIsAtBottom((prev) => (prev === nextAtBottom ? prev : nextAtBottom));
         return;
       }
       if (touchingRef.current || pressingRef.current) return;
@@ -310,20 +281,42 @@ export function useStickToBottom(
       if (carriedPx !== 0 || roomGrowthPx !== 0) {
         const carriedTop = mark.top() + carriedPx;
         // Anchoring may have moved the view further down already; a carry never pulls it back up.
-        if (scroller.isActive()) scroller.shift(carriedPx);
-        else el.scrollTop = carriedPx >= 0 ? Math.max(el.scrollTop, carriedTop) : carriedTop;
-        mark.record(el);
+        if (scroller.isActive()) {
+          scroller.shift(carriedPx);
+          scrollTop = el.scrollTop;
+        } else {
+          scrollTop = Math.min(
+            Math.max(0, carriedPx >= 0 ? Math.max(scrollTop, carriedTop) : carriedTop),
+            bottomTop,
+          );
+          el.scrollTop = scrollTop;
+        }
+        // Written back from the offset just set, so the mark never re-reads the box it changed.
+        distancePx = Math.max(0, scrollHeight - scrollTop - viewportPx);
+        mark.set(scrollTop, distancePx);
       }
       if (
         carriedPx === 0 &&
         roomGrowthPx === 0 &&
         mark.distance() <= 1 &&
-        el.scrollTop < mark.top() - 1
+        scrollTop < mark.top() - 1
       ) {
         el.scrollTop = mark.top();
-        mark.record(el);
+        scrollTop = Math.min(mark.top(), bottomTop);
+        distancePx = Math.max(0, scrollHeight - scrollTop - viewportPx);
+        mark.set(scrollTop, distancePx);
       }
-      if (!reaching) followToBottom(el);
+      if (reaching) return;
+      if (distancePx <= ROUNDING_PX && !scroller.isActive()) {
+        // Already at the end: land it from the offset just read, with no further layout reads.
+        if (distancePx > 0) {
+          el.scrollTop = bottomTop;
+          mark.set(bottomTop, 0);
+        }
+        setIsAtBottom((prev) => (prev ? prev : true));
+        return;
+      }
+      followToBottom(el);
     };
     const hasBlockResize = createBlockResizeFilter();
     const onResize = (entries: ReadonlyArray<ResizeObserverEntry>) => {
@@ -374,8 +367,11 @@ export function useStickToBottom(
 
     const onScroll = () => {
       const scrollTop = el.scrollTop;
-      const dist = distanceFromBottom(el);
       const reading = readerScrolling();
+      // The view's own writes report a scroll too. At the marked offset, with no reader input and
+      // no follow in flight, nothing moved since that mark.
+      if (!reading && !scroller.isActive() && scrollTop === mark.top()) return;
+      const dist = Math.max(0, el.scrollHeight - scrollTop - el.clientHeight);
       const wasPinned = pinnedRef.current;
       pinnedRef.current = computeNextPinned({
         currentlyPinned: wasPinned,

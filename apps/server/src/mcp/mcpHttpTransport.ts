@@ -2,7 +2,7 @@ import * as Crypto from "node:crypto";
 import { omitUndefined } from "@scuttle/shared/object";
 import * as Schema from "effect/Schema";
 import { errorMessage, isObject } from "../providers/guards.ts";
-import { ToolCallArgs } from "./sessionTools.ts";
+import { decodeToolCallArgs, type ToolCall } from "./sessionTools.ts";
 
 type RequestId = string | number | null;
 
@@ -13,6 +13,8 @@ const JsonRpcRequestSchema = Schema.Struct({
   params: Schema.optionalKey(Schema.Unknown),
 });
 
+const decodeJsonRpcRequest = Schema.decodeUnknownSync(JsonRpcRequestSchema);
+
 export class UnknownToolError extends Error {
   constructor(toolName: string, hint = "") {
     super(`Unknown MCP tool: ${toolName}${hint}`);
@@ -21,6 +23,16 @@ export class UnknownToolError extends Error {
 
 const jsonRpcSuccess = (id: RequestId, result: unknown, headers?: Record<string, string>) =>
   Response.json({ jsonrpc: "2.0", id, result }, { status: 200, ...omitUndefined({ headers }) });
+
+const jsonRpcSuccessSerialized = (
+  id: RequestId,
+  resultJson: string,
+  headers: Record<string, string>,
+): Response =>
+  new Response(`{"jsonrpc":"2.0","id":${JSON.stringify(id)},"result":${resultJson}}`, {
+    status: 200,
+    headers: { "content-type": "application/json", ...headers },
+  });
 
 export const jsonRpcError = (
   id: RequestId,
@@ -85,8 +97,20 @@ export interface McpHttpServerSpec<Ctx> {
   readonly instructions?: string;
   readonly authorize: (req: Request) => Ctx | Response;
   readonly listTools: (ctx: Ctx) => ReadonlyArray<unknown>;
+  /** Optional pre-serialized `{"tools":[...]}` body, cached by the server per session variant. */
+  readonly listToolsJson?: (ctx: Ctx) => string;
   /** Throws `UnknownToolError` for a tool it does not know; any other throw is a tool error. */
   readonly callTool: (name: string, args: Record<string, unknown>, ctx: Ctx) => Promise<unknown>;
+  /** Read-only tools can replay a previously serialized result instead of running the backend. */
+  readonly toolResultCache?: {
+    readonly lookup: (name: string, args: Record<string, unknown>, ctx: Ctx) => string | null;
+    readonly store: (
+      name: string,
+      args: Record<string, unknown>,
+      ctx: Ctx,
+      resultJson: string,
+    ) => void;
+  };
 }
 
 const callTool = async <Ctx>(
@@ -96,17 +120,23 @@ const callTool = async <Ctx>(
   ctx: Ctx,
   headers: Record<string, string>,
 ): Promise<Response> => {
-  let call: typeof ToolCallArgs.Type;
+  let call: ToolCall;
   try {
-    call = Schema.decodeUnknownSync(ToolCallArgs)(params ?? {});
+    call = decodeToolCallArgs(params ?? {});
   } catch (error) {
     const message = `Invalid tools/call params: ${errorMessage(error)}`;
     return jsonRpcError(requestId, -32602, message, 200, headers);
   }
 
+  const args = call.arguments ?? {};
+  const cached = spec.toolResultCache?.lookup(call.name, args, ctx) ?? null;
+  if (cached !== null) return jsonRpcSuccessSerialized(requestId, cached, headers);
+
   try {
-    const result = await spec.callTool(call.name, call.arguments ?? {}, ctx);
-    return jsonRpcSuccess(requestId, toToolResult(result, false), headers);
+    const result = await spec.callTool(call.name, args, ctx);
+    const resultJson = JSON.stringify(toToolResult(result, false));
+    spec.toolResultCache?.store(call.name, args, ctx, resultJson);
+    return jsonRpcSuccessSerialized(requestId, resultJson, headers);
   } catch (error) {
     if (error instanceof UnknownToolError) {
       return jsonRpcError(requestId, -32602, error.message, 200, headers);
@@ -143,7 +173,7 @@ export const createMcpHttpHandler =
 
     let rpcRequest: typeof JsonRpcRequestSchema.Type;
     try {
-      rpcRequest = Schema.decodeUnknownSync(JsonRpcRequestSchema)(rawBody);
+      rpcRequest = decodeJsonRpcRequest(rawBody);
     } catch (error) {
       const message = `Invalid Request: ${errorMessage(error)}`;
       return jsonRpcError(rawRequestId(rawBody), -32600, message, 400, responseHeaders);
@@ -169,7 +199,11 @@ export const createMcpHttpHandler =
       case "ping":
         return jsonRpcSuccess(requestId, {}, responseHeaders);
       case "tools/list":
-        return jsonRpcSuccess(requestId, { tools: spec.listTools(ctx) }, responseHeaders);
+        return jsonRpcSuccessSerialized(
+          requestId,
+          spec.listToolsJson?.(ctx) ?? JSON.stringify({ tools: spec.listTools(ctx) }),
+          responseHeaders,
+        );
       case "tools/call":
         return await callTool(spec, requestId, rpcRequest.params, ctx, responseHeaders);
       default:
