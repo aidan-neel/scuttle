@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, mock, spyOn } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import type { ThreadStatus } from "@scuttle/contracts";
 import { claudeAdapter } from "../../src/providers/claudeAdapter.ts";
 import { readTurnChildren } from "../../src/services/turnQueries.ts";
 import { readThreadById } from "../../src/services/threadStore.ts";
@@ -68,7 +69,11 @@ describe("turn settlement", () => {
     while (!run.settling && Date.now() < deadline) await Bun.sleep(5);
     expect(run.settling).toBe(true);
     run.superseded = true;
-    const replacement = { kind: "running", startedAt: new Date().toISOString(), phase: "thinking" };
+    const replacement: ThreadStatus = {
+      kind: "running",
+      startedAt: new Date().toISOString(),
+      phase: "thinking",
+    };
     writer
       .query("UPDATE threads SET status_json = ? WHERE id = ?")
       .run(JSON.stringify(replacement), threadId);
