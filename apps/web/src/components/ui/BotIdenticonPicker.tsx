@@ -38,12 +38,12 @@ interface BotIdenticonPickerProps {
 
 export function BotIdenticonPicker({ value, onChange, className }: BotIdenticonPickerProps) {
   return (
-    <div className={cn("flex flex-col items-center gap-4", className)}>
+    <div className={cn("@container w-full flex flex-col items-center gap-4", className)}>
       <RadioGroup
         aria-label="Bot shape"
         value={value.shape}
         onValueChange={(shape) => onChange(withShape(value, shape))}
-        className="grid grid-cols-7 gap-1.5"
+        className="grid grid-cols-4 gap-1.5 @min-[16.5rem]:grid-cols-5 @min-[23.25rem]:grid-cols-7"
       >
         {BOT_SHAPES.map((shape) => (
           <Radio.Root
@@ -65,7 +65,7 @@ export function BotIdenticonPicker({ value, onChange, className }: BotIdenticonP
         aria-label="Bot color"
         value={value.color}
         onValueChange={(color) => onChange(withColor(value, color))}
-        className="grid grid-cols-12 gap-1"
+        className="grid grid-cols-6 gap-2 @min-[23.75rem]:grid-cols-12 @min-[23.75rem]:gap-1"
       >
         {BOT_COLORS.map((color) => (
           <Radio.Root

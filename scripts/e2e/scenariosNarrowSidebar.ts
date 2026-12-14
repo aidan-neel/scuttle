@@ -213,6 +213,7 @@ const narrowSidebarDrawer: Scenario = {
     await drawerClosed(page);
 
     await openDrawer(page);
+    await page.resize(640, 480);
     await page.click(inDrawer('button[aria-label="New bot"]'));
     await page.waitForSelector(BOT_NAME, 3_000);
     await page.focus(BOT_NAME);
@@ -222,6 +223,14 @@ const narrowSidebarDrawer: Scenario = {
     await page.press("k", ["Control"]);
     await Bun.sleep(400);
     const keptForm = await page.eval(`document.querySelector(${js(BOT_NAME)})?.value ?? null`);
+    const footer = await page.rect('[role="dialog"] form footer');
+    check(
+      "Create Bot and Cancel are visible at the desktop minimum height",
+      footer !== null && footer.y >= 0 && footer.y + footer.height <= 480,
+      footer,
+    );
+    await page.resize(640, 800);
+
     check(
       "Ctrl+B and Ctrl+K over a Create Bot dialog opened from the drawer keep the drawer and the form",
       (await drawerState(page)).open && keptForm === "Half-typed bot",
