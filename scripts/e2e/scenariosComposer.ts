@@ -7,16 +7,11 @@ import {
   composerText,
   js,
   openThread,
+  replaceDraft,
   type Scenario,
   type ScenarioContext,
   typeInComposer,
 } from "./scenarioKit.ts";
-
-const clearComposer = async (page: Page) => {
-  await page.click(COMPOSER);
-  await page.press("a", ["Control"]);
-  await page.press("Backspace");
-};
 
 const arrow = async (page: Page, key: "ArrowUp" | "ArrowDown") => {
   await page.press(key);
@@ -77,8 +72,7 @@ const historyCycling: Scenario = {
       down,
     );
 
-    await clearComposer(page);
-    await page.type("line one");
+    await replaceDraft(page, "line one");
     await page.press("Enter", ["Shift"]);
     await page.type("line two");
     const moved = await arrow(page, "ArrowUp");
@@ -96,8 +90,7 @@ const historyCycling: Scenario = {
       restored,
     );
 
-    await clearComposer(page);
-    await page.type("kept while browsing");
+    await replaceDraft(page, "kept while browsing");
     await arrow(page, "ArrowUp");
     const afterBrowse = await reload(ctx, `/threads/${id}`);
     check(
@@ -118,8 +111,7 @@ const draftDurability: Scenario = {
     const second = await createThread(h, fx, "Durable draft two");
     await Promise.all([waitForIdle(h, first), waitForIdle(h, second)]);
     await openThread(ctx, first);
-    await clearComposer(page);
-    await page.type("typed right before reload");
+    await replaceDraft(page, "typed right before reload");
     const immediate = await reload(ctx, `/threads/${first}`);
     check(
       "Draft typed just before a reload is restored",
@@ -127,8 +119,7 @@ const draftDurability: Scenario = {
       immediate,
     );
 
-    await clearComposer(page);
-    await page.type("draft A");
+    await replaceDraft(page, "draft A");
     await clickSidebarThread(page, second);
     check("Second thread starts with its own empty draft", (await composerText(page)) === "");
     await typeInComposer(page, "draft B");

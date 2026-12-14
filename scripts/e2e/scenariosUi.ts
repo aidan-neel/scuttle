@@ -323,7 +323,7 @@ const checkmarkConfirmations: Scenario = {
       await page.domClick('[role="dialog"] button[aria-label^="Compact at"]');
       await page.waitForSelector('[role="dialog"] input', 5_000);
       await page.focus('[role="dialog"] input');
-      await page.press("a", ["Control"]);
+      await page.selectAll();
       await page.type("150000");
       const save = await page.pick('[role="dialog"] button', { text: "Save", exact: true });
       if (save === null) throw new Error("Compact-at Save button not found");
