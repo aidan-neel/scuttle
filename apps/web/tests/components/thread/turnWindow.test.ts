@@ -2,6 +2,11 @@
 import { describe, expect, test } from "bun:test";
 import type { ThreadTurn } from "@scuttle/contracts";
 import { TurnId } from "@scuttle/shared/ids";
+import {
+  openCachedTurnWindow,
+  rememberCoveredTurns,
+  resetCoveredTurnsCache,
+} from "../../../src/components/thread/useTurnWindow.ts";
 import { groupTurns } from "../../../src/components/thread/ThreadTurnList.tsx";
 import {
   computeInitialVisibleStart,
@@ -265,5 +270,39 @@ describe("groupTurns", () => {
       ["c", "c"],
     ]);
     expect(groupTurns(turns, 2).flatMap((g) => g.turns.map((t) => t.index))).toEqual([2, 3]);
+  });
+});
+
+describe("openCachedTurnWindow", () => {
+  test("reopens a revisited thread with its previously measured covering turn count", () => {
+    resetCoveredTurnsCache();
+    expect(openCachedTurnWindow("t-revisit", 4)).toMatchObject({ start: 2, fillTo: 0 });
+
+    rememberCoveredTurns("t-revisit", 4);
+    const reopened = openCachedTurnWindow("t-revisit", 4);
+    expect(reopened).toMatchObject({ start: 0, fillTo: 0, eagerFrom: 0 });
+    expect(isCovering(reopened)).toBe(false);
+    expect(isFilling(reopened)).toBe(false);
+
+    const longReopened = openCachedTurnWindow("t-revisit", 30);
+    expect(longReopened).toMatchObject({ start: 26, fillTo: 6, eagerFrom: 26 });
+    expect(isFilling(longReopened)).toBe(true);
+    resetCoveredTurnsCache();
+  });
+
+  test("caps remembered covering turns to the initial visible window and bounds cache size", () => {
+    resetCoveredTurnsCache();
+    rememberCoveredTurns("t-huge", 100);
+    expect(openCachedTurnWindow("t-huge", 40)).toMatchObject({
+      start: 40 - INITIAL_VISIBLE_TURNS,
+      fillTo: 40 - INITIAL_VISIBLE_TURNS,
+    });
+
+    for (let i = 0; i < 80; i += 1) {
+      rememberCoveredTurns(`t-${i}`, 5);
+    }
+    expect(openCachedTurnWindow("t-0", 10)).toMatchObject({ start: 10 - FIRST_PAINT_TURNS });
+    expect(openCachedTurnWindow("t-79", 10)).toMatchObject({ start: 5 });
+    resetCoveredTurnsCache();
   });
 });

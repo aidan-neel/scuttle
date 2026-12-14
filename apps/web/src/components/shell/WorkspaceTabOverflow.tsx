@@ -52,12 +52,17 @@ export function WorkspaceTabOverflow({
   list,
   items,
   onSelect,
+  overflowing: externalOverflowing,
 }: {
   readonly list: HTMLElement | null;
   readonly items: ReadonlyArray<OverflowTabItem> | (() => ReadonlyArray<OverflowTabItem>);
   readonly onSelect: (tab: WorkspaceTab) => void;
+  readonly overflowing?: boolean;
 }) {
-  const overflowing = useTabListOverflowing(list);
+  const measuredOverflowing = useTabListOverflowing(
+    externalOverflowing === undefined ? list : null,
+  );
+  const overflowing = externalOverflowing ?? measuredOverflowing;
   const [open, setOpen] = useState(false);
   if (!overflowing) return null;
   const resolvedItems = open ? (typeof items === "function" ? items() : items) : [];

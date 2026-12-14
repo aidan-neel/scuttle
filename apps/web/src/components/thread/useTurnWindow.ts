@@ -11,6 +11,7 @@ import {
   coverTurnWindow,
   endFill,
   FILL_STEP_TURNS,
+  FIRST_PAINT_TURNS,
   fillTurnWindow,
   isCovering,
   isFilling,
@@ -25,6 +26,32 @@ import {
 import type { ScrollHold } from "./useStickToBottom.ts";
 
 const FILL_IDLE_TIMEOUT_MS = 200;
+const MAX_COVERED_CACHE = 64;
+
+const coveredTurnsByThread = new Map<string, number>();
+
+export function rememberCoveredTurns(threadId: string, count: number): void {
+  if (count <= FIRST_PAINT_TURNS) return;
+  coveredTurnsByThread.delete(threadId);
+  coveredTurnsByThread.set(threadId, count);
+  if (coveredTurnsByThread.size > MAX_COVERED_CACHE) {
+    const oldest = coveredTurnsByThread.keys().next().value;
+    if (oldest !== undefined) coveredTurnsByThread.delete(oldest);
+  }
+}
+
+export function openCachedTurnWindow(threadId: string, total: number): TurnWindow {
+  const opened = openTurnWindow(threadId, total);
+  const cached = coveredTurnsByThread.get(threadId);
+  if (cached === undefined) return opened;
+  const mounted = total - opened.start;
+  if (cached <= mounted) return opened;
+  return coverTurnWindow(opened, cached - mounted);
+}
+
+export function resetCoveredTurnsCache(): void {
+  coveredTurnsByThread.clear();
+}
 
 const afterPaintWhenIdle = (run: () => void): (() => void) => {
   let cancel: () => void;
@@ -75,9 +102,13 @@ export function useTurnWindow({
   scrollHold,
   revealIndex,
 }: TurnWindowInput): TurnWindowView {
-  const [stored, setStored] = useState(() => openTurnWindow(threadId, total));
+  const [stored, setStored] = useState(() => openCachedTurnWindow(threadId, total));
   const held = useRef(false);
-  const current = revealTurn(turnWindowFor(stored, threadId, total), revealIndex);
+  const baseWindow =
+    stored.threadId !== threadId
+      ? openCachedTurnWindow(threadId, total)
+      : turnWindowFor(stored, threadId, total);
+  const current = revealTurn(baseWindow, revealIndex);
   if (current !== stored) setStored(current);
   const filling = isFilling(current);
   const covering = isCovering(current);
@@ -102,7 +133,13 @@ export function useTurnWindow({
       const missing = turnsToCover(total - start, list.offsetHeight, scroller.clientHeight);
       if (missing === 0) return;
       // The covering turns have to land before the first paint.
-      flushSync(() => update((window) => coverTurnWindow(window, missing)));
+      flushSync(() =>
+        update((window) => {
+          const next = coverTurnWindow(window, missing);
+          rememberCoveredTurns(threadId, total - next.start);
+          return next;
+        }),
+      );
     });
     return () => {
       cancelled = true;
