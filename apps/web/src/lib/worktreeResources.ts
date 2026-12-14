@@ -2,6 +2,7 @@ import { describeApiError, type Resource } from "@scuttle/client-runtime";
 import type { ThreadWorktreeStatus, WorktreeInfo, WorktreeSettings } from "@scuttle/contracts";
 import type { Loadable } from "@/components/home/locationSwitcherModel.ts";
 import { getPlatformApi } from "./platformEvents.ts";
+import { createLruCache } from "./lruCache.ts";
 import { createResourceCache } from "./resourceCache.ts";
 
 export const SETTINGS_KEY = "settings";
@@ -24,7 +25,7 @@ export const worktreeSettingsCache = createResourceCache<WorktreeSettings>({
 });
 
 const STATUS_STALE_MS = 10_000;
-const threadStatusSignatures = new Map<string, string>();
+const threadStatusSignatures = createLruCache<string, string>(64);
 
 /** Refreshes thread checkout status when its checkout or turn state changed, or when cached data aged out. */
 export const syncThreadWorktreeStatus = (threadId: string, signature: string): void => {
@@ -36,11 +37,6 @@ export const syncThreadWorktreeStatus = (threadId: string, signature: string): v
     return;
   }
   threadStatusCache.refreshIfStale(threadId, STATUS_STALE_MS);
-};
-
-export const evictThreadWorktreeStatus = (threadId: string): void => {
-  threadStatusSignatures.delete(threadId);
-  threadStatusCache.evict(threadId);
 };
 
 /** Warms everything a location or checkout picker shows, so it opens with data. */

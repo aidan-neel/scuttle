@@ -146,11 +146,9 @@ const secretRequestsCache = createResourceCache<ReadonlyArray<SecretRequest>>({
 
 let secretEventSubscribers = 0;
 let stopSecretEvents: (() => void) | null = null;
-let secretTeardownScheduled = false;
 
 const acquireSecretEventStream = () => {
   secretEventSubscribers += 1;
-  secretTeardownScheduled = false;
   if (stopSecretEvents === null) {
     stopSecretEvents = subscribePlatformEvents((event) => {
       if (event.kind !== "secret.request.updated") return;
@@ -158,22 +156,21 @@ const acquireSecretEventStream = () => {
       if (resourceValue(secretRequestsCache.get(targetId)) !== undefined) {
         secretRequestsCache.patch(targetId, (current) => withRequest(current, event.request));
       } else {
-        secretRequestsCache.refresh(targetId);
+        secretRequestsCache.invalidate(targetId);
       }
     });
   }
 
   return () => {
     secretEventSubscribers -= 1;
-    if (secretEventSubscribers > 0 || stopSecretEvents === null || secretTeardownScheduled) return;
-    secretTeardownScheduled = true;
+    if (secretEventSubscribers > 0) return;
+
+    // A direct tab switch mounts its replacement before this microtask runs.
     queueMicrotask(() => {
-      if (!secretTeardownScheduled || secretEventSubscribers > 0 || stopSecretEvents === null) {
-        return;
-      }
-      secretTeardownScheduled = false;
+      if (secretEventSubscribers > 0 || stopSecretEvents === null) return;
       stopSecretEvents();
       stopSecretEvents = null;
+      for (const key of secretRequestsCache.entries().keys()) secretRequestsCache.evict(key);
     });
   };
 };

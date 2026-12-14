@@ -1,11 +1,12 @@
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
-import { afterAll, afterEach, beforeAll, describe, expect, mock, test } from "bun:test";
+import { afterAll, afterEach, beforeAll, describe, expect, mock, spyOn, test } from "bun:test";
 import type { AnswerSecretRequestInput, SecretRequest } from "@scuttle/contracts";
 import { SecretRequestId } from "@scuttle/contracts";
 import { ThreadId } from "@scuttle/shared/ids";
 import { act, useLayoutEffect } from "react";
 import type { Root } from "react-dom/client";
 import { resetRenderModeCache } from "../../../src/lib/renderMode.ts";
+import { getPlatformApi } from "../../../src/lib/platformEvents.ts";
 
 type ClientModule = typeof import("react-dom/client");
 type CardModule = typeof import("../../../src/components/thread/SecretRequestCard.tsx");
@@ -55,6 +56,30 @@ const request: SecretRequest = {
   createdAt: "2026-12-07T00:00:00.000Z",
   expiresAt: "2026-12-07T00:10:00.000Z",
 };
+
+test("returning after leaving chat fetches requests that arrived while unsubscribed", async () => {
+  const api = await getPlatformApi();
+  const list = spyOn(api, "listSecretRequests")
+    .mockResolvedValueOnce([])
+    .mockResolvedValue([request]);
+  const container = document.createElement("div");
+  root = client.createRoot(container);
+
+  function Requests() {
+    const { requests } = cardModule.useSecretRequests(request.threadId);
+    return <span>{requests.length}</span>;
+  }
+
+  try {
+    await act(async () => root?.render(<Requests />));
+    expect(container.textContent).toBe("0");
+    await act(async () => root?.render(null));
+    await act(async () => root?.render(<Requests />));
+    expect(container.textContent).toBe("1");
+  } finally {
+    list.mockRestore();
+  }
+});
 
 const mount = async (onAnswer?: () => Promise<void>) => {
   const answers: Array<AnswerSecretRequestInput> = [];
