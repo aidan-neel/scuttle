@@ -8,7 +8,15 @@ struct ModelChoice: Identifiable, Equatable {
     let defaultEffort: String?
 
     var id: String { "\(selection.providerId)/\(selection.model)" }
-    var favoriteKey: String { "\(selection.providerId)::\(selection.model)" }
+
+    static func effortLabel(_ level: String) -> String {
+        level == "xhigh" ? "Extra high" : level.capitalized
+    }
+
+    func displayLabel(effort: String?) -> String {
+        guard let level = effort ?? selection.effort, !level.isEmpty else { return label }
+        return "\(label) · \(Self.effortLabel(level))"
+    }
 }
 
 extension WorkspaceSnapshot {
@@ -106,6 +114,7 @@ private struct ComposerEditor: View {
     @State private var pendingId: String?
     @State private var busy = false
     @State private var mounted = false
+    @State private var draftEnvironment: String?
     @State private var sendToken: UUID?
     @State private var error: String?
     @State private var confirmation: UUID?
@@ -147,32 +156,10 @@ private struct ComposerEditor: View {
                 }
                 .font(.footnote).padding(.horizontal, 8).buttonStyle(PressableStyle())
             }
-            if thread == nil, let manage {
-                DraftContextStrip(store: store, context: $context, project: project, branches: branches, manage: manage)
-                    .disabled(busy || pendingId != nil)
-            } else if let thread, let manage {
-                HStack(spacing: 6) {
-                    ActionMenu {
-                        if let moveEnvironment {
-                            Button("Move to another environment…", systemImage: "arrow.left.arrow.right", action: moveEnvironment)
-                        }
-                        Button("Manage environments…", systemImage: "desktopcomputer", action: manage)
-                    } label: {
-                        HStack(spacing: 5) {
-                            OnlineDot(online: store.activeEnvironment?.isOnline ?? true)
-                            Text(thread.environment?.name ?? store.activeEnvironment.map(prefs.name) ?? "Environment")
-                                .font(.system(size: 12.5, weight: .medium))
-                            Image(systemName: "chevron.down")
-                                .font(.system(size: 9, weight: .semibold))
-                                .foregroundStyle(palette.fgFaint)
-                        }
-                        .foregroundStyle(palette.fgMuted)
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 3)
-                    }
-                    Spacer(minLength: 0)
-                }
+            if let manage {
+                contextBar(manage: manage)
             }
+
             HStack(alignment: .bottom, spacing: 9) {
                 AttachmentMenu(text: $draft).disabled(busy)
                 input
@@ -191,11 +178,23 @@ private struct ComposerEditor: View {
         .onChange(of: draft.isEmpty) {
             if !draft.isEmpty { startedEditing?() }
         }
-        .onChange(of: store.activeEnvironmentId, initial: true) { restoreFailedDraft() }
-        .onChange(of: failedDrafts.version) { restoreFailedDraft() }
-        .onAppear { mounted = true }
-        .onDisappear { mounted = false }
+        .onChange(of: failedDrafts.version) {
+            if mounted { restoreFailedDraft() }
+        }
+        .onAppear {
+            mounted = true
+            draftEnvironment = store.activeEnvironmentId
+            restoreFailedDraft()
+            if thread == nil, !snapshot { focused = true }
+        }
+        .onDisappear {
+            mounted = false
+            guard let thread, let draftEnvironment, !draft.isEmpty else { return }
+            failedDrafts.save(draft, environment: draftEnvironment, thread: thread.id)
+            draft = ""
+        }
         .onChange(of: store.activeEnvironmentId) {
+            if mounted, thread == nil { restoreFailedDraft() }
             override = nil
             effort = nil
             pendingId = nil
@@ -215,6 +214,33 @@ private struct ComposerEditor: View {
             .environment(prefs)
             .scuttleSheet(palette: palette, detents: [.medium, .large])
         }
+    }
+
+    private func contextBar(manage: @escaping () -> Void) -> some View {
+        HStack(spacing: 8) {
+            if let thread {
+                ThreadEnvironmentMenu(store: store, thread: thread, move: moveEnvironment, manage: manage)
+            } else {
+                DraftContextStrip(store: store, context: $context, project: project, branches: branches, manage: manage)
+                    .disabled(busy || pendingId != nil)
+            }
+
+            Spacer(minLength: 0)
+
+            Button { pickingModel = true } label: {
+                Text(choice?.displayLabel(effort: effort) ?? "Choose model")
+                    .font(.system(size: 12.5, weight: .medium))
+                    .foregroundStyle(palette.fgMuted)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                    .frame(minHeight: 32)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(PressableStyle(pressedScale: 0.97))
+            .disabled(busy)
+        }
+        .padding(.horizontal, 8)
+        .padding(.bottom, -6)
     }
 
     private func restoreFailedDraft() {
@@ -285,7 +311,11 @@ private struct ComposerEditor: View {
             pickingModel = true
         } label: {
             HStack(spacing: 4) {
-                ProviderBrandMark(kind: choice?.selection.providerKind ?? "claude", size: 19)
+                if let choice {
+                    ProviderBrandMark(kind: choice.selection.providerKind, size: 19)
+                } else {
+                    Image(systemName: "cpu").foregroundStyle(palette.fgMuted)
+                }
                 Image(systemName: "chevron.down")
                     .font(.system(size: 10, weight: .semibold))
                     .foregroundStyle(palette.fgSubtle)

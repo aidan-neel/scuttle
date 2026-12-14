@@ -105,26 +105,7 @@ struct CreateBotSheet: View {
                         Hairline(leadingInset: 14)
                     }
 
-                    Button {
-                        pickingModel = true
-                    } label: {
-                        HStack(spacing: 8) {
-                            Text("Model")
-                            Spacer()
-                            if let model = activeModel {
-                                ProviderBrandMark(kind: model.selection.providerKind, size: 15)
-                                Text(model.label).foregroundStyle(palette.fgSubtle).lineLimit(1)
-                            } else {
-                                Text("Default").foregroundStyle(palette.fgSubtle)
-                            }
-                            Image(systemName: "chevron.right").font(.caption2).foregroundStyle(palette.fgFaint)
-                        }
-                        .font(.subheadline)
-                        .padding(.horizontal, 14)
-                        .frame(minHeight: 46)
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(RowButtonStyle())
+                    modelRow
                 }
 
                 if let error {
@@ -186,6 +167,8 @@ struct CreateBotSheet: View {
                                 }
                         }
                         .buttonStyle(LiquidGlassPressStyle())
+                        .accessibilityLabel(kind.rawValue.capitalized)
+                        .accessibilityAddTraits(selected ? .isSelected : [])
                     }
                 }
                 .padding(.horizontal, 2)
@@ -200,15 +183,19 @@ struct CreateBotSheet: View {
                         } label: {
                             Circle()
                                 .fill(BotSwatch(named: swatch).body)
-                                .frame(width: 24, height: 24)
+                                .frame(width: 26, height: 26)
                                 .padding(3)
                                 .overlay {
                                     if selected {
                                         Circle().strokeBorder(palette.fg, lineWidth: 2)
                                     }
                                 }
+                                .frame(width: 34, height: 44)
+                                .contentShape(Rectangle())
                         }
                         .buttonStyle(LiquidGlassPressStyle())
+                        .accessibilityLabel(swatch.capitalized)
+                        .accessibilityAddTraits(selected ? .isSelected : [])
                     }
                 }
                 .padding(.horizontal, 2)
@@ -232,6 +219,31 @@ struct CreateBotSheet: View {
         .padding(.vertical, 12)
         .background(palette.panel, in: shape)
         .overlay { shape.strokeBorder(palette.edge, lineWidth: 0.75) }
+    }
+
+    private var modelRow: some View {
+        Button {
+            pickingModel = true
+        } label: {
+            HStack(spacing: 8) {
+                Text("Model")
+                Spacer()
+                if let model = activeModel {
+                    ProviderBrandMark(kind: model.selection.providerKind, size: 15)
+                    Text(model.displayLabel(effort: chosenEffort))
+                        .foregroundStyle(palette.fgSubtle)
+                        .lineLimit(1)
+                } else {
+                    Text("Default").foregroundStyle(palette.fgSubtle)
+                }
+                Image(systemName: "chevron.right").font(.caption2).foregroundStyle(palette.fgFaint)
+            }
+            .font(.subheadline)
+            .padding(.horizontal, 14)
+            .frame(minHeight: 46)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(RowButtonStyle())
     }
 
     private func setupRow(_ title: String, value: String) -> some View {

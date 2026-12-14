@@ -5,6 +5,37 @@ import PhotosUI
 import Vision
 #endif
 
+struct ThreadEnvironmentMenu: View {
+    let store: ScuttleStore
+    let thread: ThreadItem
+    let move: (() -> Void)?
+    let manage: () -> Void
+
+    @Environment(WorkspacePreferences.self) private var prefs
+    @Environment(\.palette) private var palette
+
+    var body: some View {
+        ActionMenu {
+            if let move {
+                Button("Move to another environment…", systemImage: "arrow.left.arrow.right", action: move)
+            }
+            Button("Manage environments…", systemImage: "desktopcomputer", action: manage)
+        } label: {
+            HStack(spacing: 5) {
+                OnlineDot(online: store.activeEnvironment?.isOnline ?? true)
+                Text(thread.environment?.name ?? store.activeEnvironment.map(prefs.name) ?? "Environment")
+                    .font(.system(size: 12.5, weight: .medium))
+                    .lineLimit(1)
+                Image(systemName: "chevron.down")
+                    .font(.system(size: 9, weight: .semibold))
+            }
+            .foregroundStyle(palette.fgMuted)
+            .frame(minHeight: 34)
+            .contentShape(Rectangle())
+        }
+    }
+}
+
 struct DraftContextStrip: View {
     let store: ScuttleStore
     @Binding var context: ThreadDraft
@@ -29,7 +60,10 @@ struct DraftContextStrip: View {
                     OnlineDot(online: store.activeEnvironment?.isOnline == true)
                     Text(store.activeEnvironment.map(prefs.name) ?? "Environment")
                         .fontWeight(.medium)
+                    Image(systemName: "chevron.down").font(.system(size: 9, weight: .semibold))
                 }
+                .frame(minHeight: 34)
+                .contentShape(Rectangle())
                 .foregroundStyle(palette.fgMuted)
             }
 
@@ -57,14 +91,13 @@ struct DraftContextStrip: View {
                             .foregroundStyle(palette.fgFaint)
                     }
                     .foregroundStyle(palette.fgMuted)
+                    .frame(minHeight: 34)
+                    .contentShape(Rectangle())
                 }
             }
-            Spacer(minLength: 0)
         }
         .font(.system(size: 12.5))
         .lineLimit(1)
-        .padding(.horizontal, 6)
-        .padding(.bottom, 2)
     }
 }
 

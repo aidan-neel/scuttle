@@ -4,7 +4,7 @@ import SwiftUI
 struct ModelPickerSheet: View {
     let workspace: WorkspaceSnapshot
     let selected: ModelChoice?
-    let effort: String?
+    let allowsEffort: Bool
     let onSelect: (ModelChoice, String?) -> Void
     var onOpenProviders: (() -> Void)?
 
@@ -12,38 +12,53 @@ struct ModelPickerSheet: View {
     @Environment(\.palette) private var palette
     @Environment(\.dismiss) private var dismiss
     @State private var query = ""
+    @State private var providerID: String?
     @State private var chosenEffort: String
 
     init(
         workspace: WorkspaceSnapshot,
         selected: ModelChoice?,
         effort: String?,
+        allowsEffort: Bool = true,
         onSelect: @escaping (ModelChoice, String?) -> Void,
         onOpenProviders: (() -> Void)? = nil
     ) {
         self.workspace = workspace
         self.selected = selected
-        self.effort = effort
+        self.allowsEffort = allowsEffort
         self.onSelect = onSelect
         self.onOpenProviders = onOpenProviders
         _chosenEffort = State(initialValue: effort ?? selected?.selection.effort ?? "")
     }
 
     var body: some View {
+        let choices = workspace.modelChoices.filter { !prefs.isHiddenModel($0.id) }
+        let available = Set(choices.map(\.selection.providerId))
+        let providers = workspace.providers.filter { available.contains($0.id) }
+        let matches = filtered(choices)
+        let favorites = matches.filter { providerID == nil && prefs.isFavoriteModel($0.id) }
+        let pinned = Set(favorites.map(\.id))
+        let remaining = matches.filter { !pinned.contains($0.id) }
+        let groups = Dictionary(grouping: remaining, by: \.selection.providerId)
+
         SheetScaffold(title: "Model") {
             VStack(alignment: .leading, spacing: 16) {
                 searchField
-                if let levels = selected?.efforts, !levels.isEmpty {
-                    effortStrip(levels)
+                if providers.count > 1 {
+                    providerFilters(providers)
                 }
-                if visibleChoices.isEmpty {
+
+                if matches.isEmpty {
                     emptyState
                 } else {
                     if !favorites.isEmpty {
                         providerSection("Favorites", items: favorites)
                     }
-                    ForEach(grouped, id: \.provider.id) { group in
-                        providerSection(group.provider.displayName, items: group.items)
+
+                    ForEach(providers) { provider in
+                        if let items = groups[provider.id] {
+                            providerSection(provider.displayName, items: items)
+                        }
                     }
                 }
             }
@@ -51,33 +66,59 @@ struct ModelPickerSheet: View {
         }
     }
 
-    private var visibleChoices: [ModelChoice] {
-        let q = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        return workspace.modelChoices.filter { choice in
-            guard !prefs.isHiddenModel(choice.id) else { return false }
-            if q.isEmpty { return true }
-            return choice.label.lowercased().contains(q)
-                || choice.selection.model.lowercased().contains(q)
-                || choice.selection.providerId.lowercased().contains(q)
+    private func filtered(_ choices: [ModelChoice]) -> [ModelChoice] {
+        let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        let names = workspace.providers.filter { $0.displayName.localizedCaseInsensitiveContains(term) }
+        let matchingIDs = Set(names.map(\.id))
+
+        return choices.filter { choice in
+            let id = choice.selection.providerId
+            guard providerID == nil || providerID == id else { return false }
+
+            return term.isEmpty || matchingIDs.contains(id)
+                || choice.label.localizedCaseInsensitiveContains(term)
+                || choice.selection.model.localizedCaseInsensitiveContains(term)
+                || id.localizedCaseInsensitiveContains(term)
         }
     }
 
-    private var favorites: [ModelChoice] {
-        visibleChoices.filter { prefs.isFavoriteModel($0.id) }
+    private func providerFilters(_ providers: [ProviderSnapshot]) -> some View {
+        HorizontalStrip {
+            HStack(spacing: 6) {
+                providerFilter(nil)
+                ForEach(providers) { provider in providerFilter(provider) }
+            }
+        }
     }
 
-    private var grouped: [(provider: ProviderSnapshot, items: [ModelChoice])] {
-        let byProvider = Dictionary(grouping: visibleChoices, by: \.selection.providerId)
-        return workspace.providers.compactMap { provider in
-            guard let items = byProvider[provider.id], !items.isEmpty else { return nil }
-            return (provider, items)
+    private func providerFilter(_ provider: ProviderSnapshot?) -> some View {
+        let active = providerID == provider?.id
+
+        return Button {
+            providerID = provider?.id
+        } label: {
+            HStack(spacing: 6) {
+                if let provider {
+                    ProviderBrandMark(kind: provider.kind, size: 15)
+                }
+                Text(provider?.displayName ?? "All")
+                    .font(.footnote.weight(.medium))
+            }
+            .padding(.horizontal, 12)
+            .frame(minHeight: 34)
+            .foregroundStyle(active ? palette.fg : palette.fgMuted)
+            .background(active ? palette.raised : palette.chipFill, in: Capsule())
+            .overlay { Capsule().strokeBorder(active ? palette.edgeStrong : .clear) }
+            .frame(minHeight: 44)
         }
+        .buttonStyle(PressableStyle())
+        .accessibilityAddTraits(active ? .isSelected : [])
     }
 
     private var searchField: some View {
         HStack(spacing: 8) {
             Image(systemName: "magnifyingglass").foregroundStyle(palette.fgSubtle)
-            TextField("Search models", text: $query)
+            TextField("Search models", text: $query, prompt: Text("Search models").foregroundStyle(palette.fgSubtle))
                 .textFieldStyle(.plain)
                 .autocorrectionDisabled()
             if !query.isEmpty {
@@ -88,38 +129,37 @@ struct ModelPickerSheet: View {
         }
         .font(.subheadline)
         .padding(.horizontal, 12).frame(minHeight: 40)
-        .background(palette.recessed, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .background(palette.panel, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
     }
 
-    private func effortStrip(_ levels: [String]) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text("EFFORT").font(.caption2.weight(.semibold)).foregroundStyle(palette.fgSubtle).padding(.leading, 4)
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 6) {
-                    effortPill("Default", value: "")
-                    ForEach(levels, id: \.self) { level in
-                        effortPill(level.capitalized, value: level)
+    private func effortMenu(_ choice: ModelChoice, levels: [String]) -> some View {
+        ActionMenu {
+            ForEach(levels, id: \.self) { level in
+                Button {
+                    chosenEffort = level
+                    onSelect(choice, level)
+                } label: {
+                    if chosenEffort == level {
+                        Label(ModelChoice.effortLabel(level), systemImage: "checkmark")
+                    } else {
+                        Text(ModelChoice.effortLabel(level))
                     }
                 }
             }
-        }
-    }
-
-    private func effortPill(_ label: String, value: String) -> some View {
-        let active = chosenEffort == value
-        return Button {
-            chosenEffort = value
-            if let selected {
-                onSelect(selected, value.isEmpty ? nil : value)
-            }
         } label: {
-            Text(label)
-                .font(.footnote.weight(.medium))
-                .padding(.horizontal, 12).frame(minHeight: 32)
-                .background(active ? palette.primaryFill : palette.chipFill, in: Capsule())
-                .foregroundStyle(active ? palette.onPrimary : palette.fg)
+            HStack(spacing: 4) {
+                Text(chosenEffort.isEmpty ? "Effort" : ModelChoice.effortLabel(chosenEffort))
+                Image(systemName: "chevron.down").font(.caption2)
+            }
+            .font(.footnote.weight(.medium))
+            .padding(.horizontal, 10)
+            .frame(minHeight: 30)
+            .background(palette.chipFill, in: Capsule())
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
         }
-        .buttonStyle(PressableStyle())
+        .accessibilityLabel("Reasoning effort")
+        .accessibilityValue(ModelChoice.effortLabel(chosenEffort))
     }
 
     private func providerSection(_ title: String, items: [ModelChoice]) -> some View {
@@ -140,28 +180,36 @@ struct ModelPickerSheet: View {
     private func modelRow(_ choice: ModelChoice) -> some View {
         let active = selected?.id == choice.id
         let fav = prefs.isFavoriteModel(choice.id)
-        return HStack(spacing: 10) {
+
+        return HStack(spacing: 4) {
             Button {
-                let nextEffort = choice.efforts?.contains(chosenEffort) == true ? chosenEffort : choice.defaultEffort
+                let nextEffort = active && !chosenEffort.isEmpty ? chosenEffort : choice.defaultEffort
                 onSelect(choice, nextEffort)
                 dismiss()
             } label: {
                 HStack(spacing: 10) {
                     ProviderBrandMark(kind: choice.selection.providerKind, size: 16)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(choice.label).font(.subheadline.weight(active ? .semibold : .regular)).lineLimit(1)
-                        Text(choice.selection.model).font(.caption2.monospaced())
-                            .foregroundStyle(palette.fgSubtle).lineLimit(1)
-                    }
+                    Text(choice.label)
+                        .font(.subheadline.weight(active ? .semibold : .regular))
+                        .lineLimit(2)
+                        .multilineTextAlignment(.leading)
                     Spacer(minLength: 0)
                     if active {
                         Image(systemName: "checkmark").font(.caption.weight(.semibold))
                             .foregroundStyle(palette.accentText)
                     }
                 }
+                .padding(.leading, 12)
+                .padding(.trailing, 4)
+                .frame(minHeight: 48)
                 .contentShape(Rectangle())
             }
             .buttonStyle(RowButtonStyle())
+            .accessibilityAddTraits(active ? .isSelected : [])
+
+            if allowsEffort, active, let levels = choice.efforts, !levels.isEmpty {
+                effortMenu(choice, levels: levels)
+            }
 
             Button {
                 prefs.toggleFavoriteModel(choice.id)
@@ -169,12 +217,12 @@ struct ModelPickerSheet: View {
                 Image(systemName: fav ? "star.fill" : "star")
                     .font(.footnote)
                     .foregroundStyle(fav ? palette.warning : palette.fgFaint)
-                    .frame(width: 32, height: 32)
+                    .frame(width: 44, height: 44)
             }
             .buttonStyle(PressableStyle())
-            .accessibilityLabel(fav ? "Remove favorite" : "Favorite model")
+            .accessibilityLabel(fav ? "Remove \(choice.label) from favorites" : "Favorite \(choice.label)")
         }
-        .padding(.horizontal, 14).padding(.vertical, 8)
+        .background(active ? palette.accent.opacity(0.1) : Color.clear)
     }
 
     private var emptyState: some View {

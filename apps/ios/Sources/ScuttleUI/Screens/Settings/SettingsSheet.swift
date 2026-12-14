@@ -34,7 +34,9 @@ struct SettingsSheet: View {
             let choices = store.activeWorkspace.modelChoices
             let preferred = prefs.preferred("model")
             let selected = choices.first { $0.id == preferred } ?? choices.first
-            ModelPickerSheet(workspace: store.activeWorkspace, selected: selected, effort: nil) { picked, _ in
+            ModelPickerSheet(
+                workspace: store.activeWorkspace, selected: selected, effort: nil, allowsEffort: false
+            ) { picked, _ in
                 prefs["model"] = picked.id
             }
             .environment(prefs)
