@@ -63,7 +63,7 @@ bun run desktop:uninstall        # remove Scuttle Dev (add --purge-data to remov
 
 Each build stages the `scuttle-bun` sidecar (the running Bun), the bundled server, the web build, and the agent skills into `apps/desktop/src-tauri`, then runs `tauri build`. Windows produces one NSIS installer (`*_x64-setup.exe`), macOS a `.app` and `.dmg`, and Linux an `.AppImage` and `.deb`.
 
-On Linux, Scuttle enables WebKitGTK hardware acceleration when it can open a GPU render device. If the window flickers or appears blank, launch with `SCUTTLE_HARDWARE_ACCELERATION=off` to use software rendering. Scuttle respects WebKit and Mesa software overrides. macOS and Windows use their native webview settings.
+On Linux, Scuttle requests hardware acceleration when it can open a GPU render device. Otherwise WebKitGTK chooses the renderer at startup. If the window flickers or appears blank, launch with `WEBKIT_DISABLE_COMPOSITING_MODE=1` to disable accelerated compositing. Scuttle respects WebKit and Mesa software overrides. macOS and Windows use their native webview settings.
 
 The packaged desktop app writes server output to `logs/server.log` in its app data directory. Scuttle keeps one previous log, `server.1.log`, with a 5 MiB limit per file. Look under `~/Library/Application Support` on macOS, `%LOCALAPPDATA%` on Windows, or `$XDG_DATA_HOME` (default `~/.local/share`) on Linux, then open the folder for your Scuttle app and channel.
 

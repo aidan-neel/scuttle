@@ -13,7 +13,6 @@ const DRI_DIR: &str = "/dev/dri";
 pub enum GraphicsMode {
     Native,
     Hardware,
-    Software,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
@@ -34,7 +33,6 @@ pub struct GraphicsPolicy {
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct GraphicsEnv {
-    pub hardware_acceleration: Option<String>,
     pub webkit_disable_compositing_mode: Option<String>,
     pub webkit_disable_dmabuf_renderer: Option<String>,
     pub libgl_always_software: Option<String>,
@@ -49,21 +47,11 @@ impl GraphicsEnv {
         };
 
         Self {
-            hardware_acceleration: get("SCUTTLE_HARDWARE_ACCELERATION"),
             webkit_disable_compositing_mode: get("WEBKIT_DISABLE_COMPOSITING_MODE"),
             webkit_disable_dmabuf_renderer: get("WEBKIT_DISABLE_DMABUF_RENDERER"),
             libgl_always_software: get("LIBGL_ALWAYS_SOFTWARE"),
         }
     }
-}
-
-fn is_disabled_override(value: Option<&str>) -> bool {
-    value.is_some_and(|raw| {
-        matches!(
-            raw.to_ascii_lowercase().as_str(),
-            "0" | "false" | "off" | "no" | "disabled" | "software"
-        )
-    })
 }
 
 fn is_truthy_flag(value: Option<&str>) -> bool {
@@ -108,13 +96,12 @@ pub fn resolve_policy(
         };
     }
 
-    if is_disabled_override(env.hardware_acceleration.as_deref())
-        || is_truthy_flag(env.webkit_disable_compositing_mode.as_deref())
+    if is_truthy_flag(env.webkit_disable_compositing_mode.as_deref())
         || is_truthy_flag(env.webkit_disable_dmabuf_renderer.as_deref())
         || is_truthy_flag(env.libgl_always_software.as_deref())
     {
         return GraphicsPolicy {
-            mode: GraphicsMode::Software,
+            mode: GraphicsMode::Native,
             reason: GraphicsReason::EnvOverride,
         };
     }
@@ -126,7 +113,7 @@ pub fn resolve_policy(
         }
     } else {
         GraphicsPolicy {
-            mode: GraphicsMode::Software,
+            mode: GraphicsMode::Native,
             reason: GraphicsReason::NoRenderNodeAccess,
         }
     }
@@ -141,14 +128,14 @@ pub fn detect_policy(platform: Platform, env: &GraphicsEnv) -> GraphicsPolicy {
 pub fn apply_to_webview(window: &WebviewWindow, policy: GraphicsPolicy) {
     use webkit2gtk::{HardwareAccelerationPolicy, SettingsExt, WebViewExt};
 
-    let _ = window.with_webview(move |webview| {
+    // Forcing Never after window creation can crash WebKitGTK on displays without DRI.
+    if policy.mode == GraphicsMode::Native {
+        return;
+    }
+
+    let _ = window.with_webview(|webview| {
         if let Some(settings) = webview.inner().settings() {
-            let webkit_policy = match policy.mode {
-                GraphicsMode::Native => return,
-                GraphicsMode::Hardware => HardwareAccelerationPolicy::Always,
-                GraphicsMode::Software => HardwareAccelerationPolicy::Never,
-            };
-            settings.set_hardware_acceleration_policy(webkit_policy);
+            settings.set_hardware_acceleration_policy(HardwareAccelerationPolicy::Always);
         }
     });
 }
@@ -174,51 +161,30 @@ mod tests {
         assert_eq!(
             resolve_policy(Platform::Linux, &env, false),
             GraphicsPolicy {
-                mode: GraphicsMode::Software,
+                mode: GraphicsMode::Native,
                 reason: GraphicsReason::NoRenderNodeAccess,
             }
         );
     }
 
     #[test]
-    fn never_forces_linux_gpu_without_render_node_even_when_requested() {
+    fn leaves_webkit_in_control_when_compositing_is_disabled_at_startup() {
         let env = GraphicsEnv {
-            hardware_acceleration: Some("on".to_owned()),
+            webkit_disable_compositing_mode: Some("1".to_owned()),
             ..GraphicsEnv::default()
         };
 
         assert_eq!(
-            resolve_policy(Platform::Linux, &env, false),
+            resolve_policy(Platform::Linux, &env, true),
             GraphicsPolicy {
-                mode: GraphicsMode::Software,
-                reason: GraphicsReason::NoRenderNodeAccess,
+                mode: GraphicsMode::Native,
+                reason: GraphicsReason::EnvOverride,
             }
         );
     }
 
     #[test]
     fn respects_explicit_software_and_webkit_overrides() {
-        for value in ["off", "0", "false", "software", "DISABLED"] {
-            let env = GraphicsEnv {
-                hardware_acceleration: Some(value.to_owned()),
-                ..GraphicsEnv::default()
-            };
-            assert_eq!(
-                resolve_policy(Platform::Linux, &env, true),
-                GraphicsPolicy {
-                    mode: GraphicsMode::Software,
-                    reason: GraphicsReason::EnvOverride,
-                }
-            );
-            assert_eq!(
-                resolve_policy(Platform::Darwin, &env, false),
-                GraphicsPolicy {
-                    mode: GraphicsMode::Native,
-                    reason: GraphicsReason::PlatformNative,
-                }
-            );
-        }
-
         let dmabuf_off = GraphicsEnv {
             webkit_disable_dmabuf_renderer: Some("1".to_owned()),
             ..GraphicsEnv::default()
@@ -226,7 +192,7 @@ mod tests {
         assert_eq!(
             resolve_policy(Platform::Linux, &dmabuf_off, true),
             GraphicsPolicy {
-                mode: GraphicsMode::Software,
+                mode: GraphicsMode::Native,
                 reason: GraphicsReason::EnvOverride,
             }
         );
@@ -238,7 +204,7 @@ mod tests {
         assert_eq!(
             resolve_policy(Platform::Linux, &libgl_sw, true),
             GraphicsPolicy {
-                mode: GraphicsMode::Software,
+                mode: GraphicsMode::Native,
                 reason: GraphicsReason::EnvOverride,
             }
         );
