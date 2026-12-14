@@ -79,7 +79,27 @@ final class WorkspacePreferences {
 
     func project(in workspace: WorkspaceSnapshot) -> Project? {
         let id = preferred("project")
-        return workspace.projects.first { $0.id == id } ?? workspace.projects.first
+        let projects = workspace.localThreadProjects
+        return projects.first { $0.id == id } ?? projects.first
+    }
+}
+
+@MainActor @Observable
+final class FailedDrafts {
+    private struct Key: Hashable {
+        let environment: String
+        let thread: String?
+    }
+
+    private var drafts: [Key: String] = [:]
+
+    func save(_ text: String, environment: String, thread: String?) {
+        let key = Key(environment: environment, thread: thread)
+        drafts[key] = drafts[key].map { $0 + "\n" + text } ?? text
+    }
+
+    func take(environment: String, thread: String?) -> String? {
+        drafts.removeValue(forKey: Key(environment: environment, thread: thread))
     }
 }
 
@@ -97,6 +117,7 @@ struct DrawerShell: View {
     @GestureState(resetTransaction: Transaction(animation: Motion.snappy)) private var drag: CGFloat = 0
     @State private var restoring: Bool
     @State private var queue = FollowUpQueue()
+    @State private var failedDrafts = FailedDrafts()
 
     init(store: ScuttleStore, preview: ShellRoute? = nil, open: Bool = false) {
         self.store = store
@@ -181,6 +202,7 @@ struct DrawerShell: View {
         }
         .background { QueueDelivery(store: store) }
         .environment(queue)
+        .environment(failedDrafts)
         .onChange(of: store.activeEnvironmentId) {
             carryOverDraft = ""
             preferences = WorkspacePreferences(store)

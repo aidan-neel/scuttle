@@ -74,7 +74,7 @@ struct DraftThreadCanvas: View {
 
     private var workspace: WorkspaceSnapshot { store.activeWorkspace }
     private var project: Project? {
-        workspace.projects.first { $0.id == context.projectId } ?? prefs.project(in: workspace)
+        workspace.localThreadProjects.first { $0.id == context.projectId } ?? prefs.project(in: workspace)
     }
     private var branch: String { context.branch ?? project?.defaultBranch ?? "main" }
     private var diffLabel: String {
@@ -157,7 +157,7 @@ struct CanvasBar: View {
             let height: CGFloat = palette.isDark ? 24 : 14
             let canvas = palette.canvas
             LinearGradient(
-                colors: palette.isDark ? [canvas, .clear] : [.clear, canvas.opacity(0.7), .clear],
+                colors: palette.isDark ? [canvas, .clear] : [canvas.opacity(0.85), canvas.opacity(0.35), .clear],
                 startPoint: .top, endPoint: .bottom)
                 .frame(height: height).offset(y: height).allowsHitTesting(false)
         }

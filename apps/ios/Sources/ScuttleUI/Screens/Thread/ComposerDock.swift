@@ -11,6 +11,8 @@ struct ModelChoice: Identifiable, Equatable {
 }
 
 extension WorkspaceSnapshot {
+    var localThreadProjects: [Project] { projects.filter(\.canCreateLocalThread) }
+
     var modelChoices: [ModelChoice] {
         providers
             .filter { $0.enabled != false }
@@ -101,6 +103,7 @@ private struct ComposerEditor: View {
     let branches: [String]
 
     @Environment(FollowUpQueue.self) private var queue
+    @Environment(FailedDrafts.self) private var failedDrafts
     @Environment(WorkspacePreferences.self) private var prefs
     @Environment(\.palette) private var palette
     @Environment(\.isSnapshotRendering) private var snapshot
@@ -128,7 +131,7 @@ private struct ComposerEditor: View {
                         .lineLimit(message.error == nil ? 1 : nil)
                         .foregroundStyle(message.error == nil ? palette.fgSubtle : palette.danger)
                     Spacer()
-                    if message.error != nil {
+                    if message.error != nil || needsRetry(message, thread: thread) {
                         Button("Retry") { queue.retry(message) }
                             .foregroundStyle(palette.accentText)
                     }
@@ -176,12 +179,23 @@ private struct ComposerEditor: View {
                 focused = true
             }
         }
+        .onChange(of: store.activeEnvironmentId, initial: true) {
+            guard let env = store.activeEnvironmentId,
+                let restored = failedDrafts.take(environment: env, thread: thread?.id)
+            else { return }
+            draft = draft.isEmpty ? restored : restored + "\n" + draft
+        }
         .onChange(of: store.activeEnvironmentId) {
             override = nil
             effort = nil
             pendingId = nil
             error = nil
         }
+    }
+
+    private func needsRetry(_ message: FollowUpQueue.Message, thread: ThreadItem) -> Bool {
+        guard case .error = thread.status else { return false }
+        return !message.allowAfterError && !message.sending
     }
 
     private var mode: Binding<ComposerMode> {
@@ -217,7 +231,9 @@ private struct ComposerEditor: View {
         return HStack(spacing: 8) {
             AttachmentMenu(text: $draft).disabled(busy)
             if manage == nil {
-                ModeChip(mode: mode, height: 36, inheritedRuntime: context.mode == nil ? thread?.runtimeMode : nil)
+                ModeChip(
+                    mode: mode, height: 36, inheritedRuntime: thread?.runtimeMode,
+                    isUsingInherited: context.mode == nil, onSelectInherited: { context.mode = nil })
                     .disabled(busy)
             }
             Spacer(minLength: 0)
@@ -287,7 +303,7 @@ private struct ComposerEditor: View {
     private func send() {
         let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !busy, !text.isEmpty else { return }
-        guard let choice, thread != nil || project != nil else {
+        guard let choice, thread != nil || project?.canCreateLocalThread == true else {
             error = "Choose an environment with a project and model."
             Haptics.warning(enabled: store.preferences.hapticsEnabled)
             return
@@ -352,9 +368,13 @@ private struct ComposerEditor: View {
                         error: FollowUpQueue.uncertainDelivery))
                     return
                 }
-                guard env == store.activeEnvironmentId else { return }
+                guard env == store.activeEnvironmentId else {
+                    if let env { failedDrafts.save(submitted, environment: env, thread: thread?.id) }
+                    return
+                }
                 draft = draft.isEmpty ? submitted : submitted + "\n" + draft
-                self.error = thread == nil ? "Couldn’t start the thread." : error.localizedDescription
+                let message = error.localizedDescription
+                self.error = thread == nil && message.isEmpty ? "Couldn’t start the thread." : message
                 Haptics.warning(enabled: store.preferences.hapticsEnabled)
                 if let id = thread?.id ?? pendingId {
                     await store.openThread(id)

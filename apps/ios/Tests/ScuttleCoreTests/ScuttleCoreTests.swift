@@ -316,6 +316,7 @@ struct ScuttleCoreTests {
 
         await store.respondApproval(threadId: id, approvalId: pending.id, optionId: "allow")
 
+        #expect(store.threadDetails[id]?.error == nil)
         #expect(store.threadDetails[id]?.detail?.turns.first?.approvals.first?.status == "resolved")
         #expect(store.threadDetails[id]?.detail?.thread.status.isNeedsInput == false)
     }

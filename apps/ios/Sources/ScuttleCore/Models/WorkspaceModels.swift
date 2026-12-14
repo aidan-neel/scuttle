@@ -82,6 +82,10 @@ public struct Project: Codable, Sendable, Equatable, Identifiable {
     public let defaultBranch: String
     public let createdAt: String
     public let updatedAt: String
+    public let environment: EnvironmentBinding?
+    public let folderMissing: Bool?
+
+    public var canCreateLocalThread: Bool { environment == nil && folderMissing != true }
 
     public init(
         id: String,
@@ -91,8 +95,12 @@ public struct Project: Codable, Sendable, Equatable, Identifiable {
         isScratch: Bool? = false,
         defaultBranch: String,
         createdAt: String,
-        updatedAt: String
+        updatedAt: String,
+        environment: EnvironmentBinding? = nil,
+        folderMissing: Bool? = nil
     ) {
+        self.environment = environment
+        self.folderMissing = folderMissing
         self.id = id
         self.name = name
         self.path = path

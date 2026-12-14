@@ -117,7 +117,11 @@ public final class ScuttleStore {
     public var environments: [LinkedEnvironment] = []
     public var environmentsLoading = false
     public var environmentsError: String?
-    public var activeEnvironmentId: String?
+    public var activeEnvironmentId: String? {
+        didSet {
+            if oldValue != activeEnvironmentId { resetThreadRevisions() }
+        }
+    }
     public var connections: [String: EnvironmentConnectionState] = [:] {
         didSet {
             if !isInternalConnectionUpdate {
@@ -148,6 +152,7 @@ public final class ScuttleStore {
     @ObservationIgnored var wsManager: WebSocketManager?
     @ObservationIgnored var coalescer: DeltaCoalescer?
     @ObservationIgnored var devicePollTask: Task<Void, Never>?
+    @ObservationIgnored var threadDetailRevisions: [String: Int] = [:]
     @ObservationIgnored var approvalRevisions: [String: Int] = [:]
     @ObservationIgnored var settingsVersion = 0
     @ObservationIgnored var workspaceGeneration: UInt64 = 0
@@ -436,31 +441,36 @@ public final class ScuttleStore {
     func applyEventToThreadDetail(event: ServerPushEvent, environmentId: String? = nil) {
         switch event {
         case .turnUpserted(let turn):
-            for approval in turn.approvals {
+            for approval in turn.approvals where !approval.isPending {
                 approvalRevisions[approval.id, default: 0] += 1
             }
             if turn.status != "running", let coalescer {
-                Task { await coalescer.clearThread(turn.threadId) }
+                Task { await coalescer.clearTurn(turn.id) }
             }
 
             guard var state = threadDetails[turn.threadId], var detail = state.detail else { return }
+            threadDetailRevisions[turn.threadId, default: 0] += 1
             upsert(&detail.turns, turn)
             if state.streaming?.turnId == turn.id && turn.status != "running" { state.streaming = nil }
             state.detail = detail
             threadDetails[turn.threadId] = state
         case .threadUpserted(let thread):
+            guard threadDetails[thread.id]?.detail != nil else { return }
+            threadDetailRevisions[thread.id, default: 0] += 1
             threadDetails[thread.id]?.detail?.thread = thread
         case .turnActivity(let activity):
             guard var detail = threadDetails[activity.threadId]?.detail,
                 let index = detail.turns.lastIndex(where: { $0.id == activity.turnId })
             else { return }
+            threadDetailRevisions[activity.threadId, default: 0] += 1
             upsert(&detail.turns[index].activities, activity)
             threadDetails[activity.threadId]?.detail = detail
         case .approvalUpdated(let approval):
-            approvalRevisions[approval.id, default: 0] += 1
+            if !approval.isPending { approvalRevisions[approval.id, default: 0] += 1 }
             applyApproval(approval, environmentId: environmentId ?? activeEnvironmentId)
         case .environmentHandoff(let handoff):
             guard let detail = threadDetails[handoff.threadId]?.detail else { return }
+            threadDetailRevisions[handoff.threadId, default: 0] += 1
             var handoffs = detail.environmentHandoffs ?? []
             upsert(&handoffs, handoff)
             threadDetails[handoff.threadId]?.detail = ThreadDetail(

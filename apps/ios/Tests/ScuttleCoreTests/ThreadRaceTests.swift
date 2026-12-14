@@ -1,0 +1,133 @@
+import Foundation
+import Testing
+@testable import ScuttleCore
+
+@MainActor
+struct ThreadRaceTests {
+    @Test(arguments: [false, true])
+    func reloadKeepsLiveResolutionAndCompletion(completed: Bool) async throws {
+        let store = PreviewFixtures.makePopulatedStore()
+        let id = "thread-ada"
+        var stale = try #require(store.threadDetails[id]?.detail)
+        let original = try #require(stale.turns.first)
+        let pending = try #require(original.approvals.first)
+        let running = ThreadTurn(
+            id: original.id, threadId: id, userMessage: original.userMessage, status: "running",
+            startedAt: original.startedAt, modelSelection: original.modelSelection, approvals: [pending])
+        stale.thread.status = .needsInput(approvalId: pending.id)
+        stale.turns = [running]
+        store.threadDetails[id]?.detail = stale
+        store.threadDetails[id]?.streaming = StreamingState(
+            turnId: running.id, assistantText: "Partial", thinkingText: "", updatedAt: Date())
+
+        let history = ThreadTurn(
+            id: "older", threadId: id, userMessage: "Earlier", startedAt: original.startedAt,
+            modelSelection: original.modelSelection)
+        stale.turns.insert(history, at: 0)
+        let data = try JSONEncoder().encode(stale)
+        let resolved = PendingApproval(
+            id: pending.id, threadId: id, turnId: original.id, title: pending.title,
+            options: pending.options, status: "resolved", createdAt: pending.createdAt)
+        var settled = original
+        settled.approvals = [resolved]
+        let event: ServerPushEvent = completed ? .turnUpserted(settled) : .approvalUpdated(resolved)
+        store.envClients["env-mini"] = EnvironmentClient(
+            baseURL: "https://example.invalid", authToken: nil,
+            transport: MockTransport { _ in
+                await store.handleServerEvent(environmentId: "env-mini", event: event)
+                return HTTPResponseData(statusCode: 200, data: data)
+            })
+
+        await store.openThread(id)
+
+        let detail = try #require(store.threadDetails[id]?.detail)
+        #expect(detail.turns.map(\.id) == [history.id, original.id])
+        #expect(detail.turns.last?.approvals == [resolved])
+        #expect(detail.turns.last?.status == (completed ? "completed" : "running"))
+        #expect(!detail.thread.status.isNeedsInput)
+        #expect(detail.thread.status.isRunning == !completed)
+        #expect((store.threadDetails[id]?.streaming == nil) == completed)
+    }
+
+    @Test func reloadRetainsNewTurnAndEnvironmentSwitchResetsRevisions() async throws {
+        let store = PreviewFixtures.makePopulatedStore()
+        let id = "thread-ada"
+        var fetched = try #require(store.threadDetails[id]?.detail)
+        fetched.turns[0].approvals = []
+        fetched.thread.status = .idle
+        store.threadDetails[id]?.detail = fetched
+        let data = try JSONEncoder().encode(fetched)
+        let next = ThreadTurn(
+            id: "next", threadId: id, userMessage: "Next", status: "running",
+            startedAt: fetched.thread.updatedAt, modelSelection: fetched.thread.modelSelection)
+        store.envClients["env-mini"] = EnvironmentClient(
+            baseURL: "https://example.invalid", authToken: nil,
+            transport: MockTransport { _ in
+                await store.handleServerEvent(environmentId: "env-mini", event: .turnUpserted(next))
+                return HTTPResponseData(statusCode: 200, data: data)
+            })
+
+        await store.openThread(id)
+        #expect(store.threadDetails[id]?.detail?.turns == fetched.turns + [next])
+        #expect(store.threadDetails[id]?.detail?.thread.status.isRunning == true)
+
+        store.approvalRevisions["approval"] = 1
+        store.activeEnvironmentId = "env-pc"
+        #expect(store.threadDetailRevisions.isEmpty)
+        #expect(store.approvalRevisions.isEmpty)
+    }
+
+    @Test func pendingTurnPushDoesNotHideRejectedApproval() async throws {
+        let store = PreviewFixtures.makePopulatedStore()
+        let id = "thread-ada"
+        let turn = try #require(store.threadDetails[id]?.detail?.turns.first)
+        let pending = try #require(turn.approvals.first)
+        await store.handleServerEvent(environmentId: "env-mini", event: .approvalUpdated(pending))
+        store.envClients["env-mini"] = EnvironmentClient(
+            baseURL: "https://example.invalid", authToken: nil,
+            transport: MockTransport { _ in
+                await store.handleServerEvent(environmentId: "env-mini", event: .turnUpserted(turn))
+                throw URLError(.networkConnectionLost)
+            })
+
+        await store.respondApproval(threadId: id, approvalId: pending.id, optionId: "allow")
+
+        #expect(store.threadDetails[id]?.error != nil)
+        #expect(store.threadDetails[id]?.detail?.thread.status.isNeedsInput == true)
+        #expect(store.threadDetails[id]?.detail?.turns.first?.approvals == [pending])
+    }
+
+    @Test func settlingOneTurnKeepsTheNextTurnsBufferedText() async throws {
+        let store = PreviewFixtures.makePopulatedStore()
+        let id = "thread-ada"
+        let coalescer = DeltaCoalescer(frameBudgetMs: 60_000) { batch, duration in
+            await store.applyDeltaBatch(batch, durationMs: duration)
+        }
+        for turn in ["a", "b"] {
+            await coalescer.push(TurnDeltaEvent(threadId: id, turnId: turn, channel: "assistant", delta: turn))
+        }
+        await coalescer.clearTurn("a")
+        await coalescer.flush()
+
+        #expect(store.threadDetails[id]?.streaming?.assistantText == "b")
+    }
+
+    @Test func onlyAvailableLocalProjectsAllowCreation() throws {
+        func decode(_ extra: String) throws -> Project {
+            let json = """
+                {"id":"p","name":"P","path":"/p","isGitRepo":true,
+                 "defaultBranch":"main","createdAt":"","updatedAt":""\(extra)}
+                """
+            return try JSONDecoder().decode(Project.self, from: Data(json.utf8))
+        }
+
+        let remote = try decode(#","environment":{"id":"r","name":"Remote"}"#)
+        let missing = try decode(#","folderMissing":true"#)
+        let local = try decode("")
+        #expect(remote.environment?.id == "r")
+        #expect(!remote.canCreateLocalThread)
+        #expect(missing.folderMissing == true)
+        #expect(!missing.canCreateLocalThread)
+        #expect(local.canCreateLocalThread)
+    }
+}

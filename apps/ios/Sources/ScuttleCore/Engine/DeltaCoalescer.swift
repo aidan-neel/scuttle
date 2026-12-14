@@ -75,6 +75,10 @@ public actor DeltaCoalescer {
         await onFlush(merged, ms)
     }
 
+    public func clearTurn(_ turnId: String) {
+        buckets = buckets.filter { $0.key.turnId != turnId }
+    }
+
     public func clearThread(_ threadId: String) {
         buckets = buckets.filter { $0.key.threadId != threadId }
         if buckets.isEmpty {

@@ -42,7 +42,7 @@ struct ContextChipRow: View {
                 }.chip(palette)
             }
             ActionMenu {
-                ForEach(store.activeWorkspace.projects) { item in
+                ForEach(store.activeWorkspace.localThreadProjects) { item in
                     Button(item.name) {
                         context.projectId = item.id
                         context.branch = nil
@@ -76,26 +76,40 @@ struct ModeChip: View {
     @Binding var mode: ComposerMode
     let height: CGFloat
     var inheritedRuntime: String?
+    var isUsingInherited = false
+    var onSelectInherited: (() -> Void)?
     @Environment(\.palette) private var palette
 
-    private var label: String {
-        guard mode == .auto else { return mode.rawValue }
+    private var inheritedLabel: String? {
         switch inheritedRuntime {
         case "full-access": return "Full"
         case "auto-accept-edits": return "Edits"
-        default: return mode.rawValue
+        default: return nil
         }
+    }
+
+    private var selection: Binding<ComposerMode?> {
+        Binding(
+            get: { isUsingInherited && inheritedLabel != nil ? nil : mode },
+            set: { option in
+                if let option { mode = option } else { onSelectInherited?() }
+            })
     }
 
     var body: some View {
         ActionMenu {
-            ForEach(ComposerMode.allCases, id: \.self) { option in
-                Button(option.rawValue) { mode = option }
-            }
+            Picker("Mode", selection: selection) {
+                if let inheritedLabel {
+                    Text(inheritedLabel).tag(ComposerMode?.none)
+                }
+                ForEach(ComposerMode.allCases, id: \.self) { option in
+                    Text(option.rawValue).tag(Optional(option))
+                }
+            }.pickerStyle(.inline)
         } label: {
             HStack(spacing: 4) {
                 Image(systemName: "bolt.fill").font(.caption2)
-                Text(label)
+                Text(selection.wrappedValue?.rawValue ?? inheritedLabel ?? mode.rawValue)
             }.chip(palette, height: height)
         }
     }

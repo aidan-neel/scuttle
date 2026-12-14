@@ -1,6 +1,11 @@
 import Foundation
 
 extension ScuttleStore {
+    func resetThreadRevisions() {
+        threadDetailRevisions.removeAll()
+        approvalRevisions.removeAll()
+    }
+
     public func refreshEnvironments() async {
         guard case .signedIn(_, let token, _) = auth else { return }
         environmentsLoading = true
@@ -116,8 +121,13 @@ extension ScuttleStore {
 
         do {
             let client = try await activeEnvironmentClient()
-            let fresh = try await client.getThreadDetail(threadId: threadId)
+            let startRevision = threadDetailRevisions[threadId] ?? 0
+            var fresh = try await client.getThreadDetail(threadId: threadId)
             guard activeEnvironmentId == envId else { return }
+
+            if (threadDetailRevisions[threadId] ?? 0) != startRevision, let current = threadDetails[threadId]?.detail {
+                fresh = ThreadDetailMerger.merge(fetched: fresh, current: current)
+            }
 
             var streaming = threadDetails[threadId]?.streaming
             if let current = streaming {
@@ -130,7 +140,7 @@ extension ScuttleStore {
             }
 
             threadDetails[threadId] = ThreadDetailState(detail: fresh, loading: false, error: nil, streaming: streaming)
-            if let envId {
+            if let envId, !fresh.turns.contains(where: { $0.id.hasPrefix("optimistic-") }) {
                 persistEncoded(fresh, forKey: "thread_\(envId)_\(threadId)")
             }
         } catch {
@@ -207,11 +217,13 @@ extension ScuttleStore {
                 id: optimisticId, threadId: threadId, userMessage: prompt, status: "running",
                 startedAt: Formatting.iso8601String(from: Date()),
                 modelSelection: modelSelection ?? thread.modelSelection)
+            threadDetailRevisions[threadId, default: 0] += 1
             threadDetails[threadId]?.detail?.turns.append(optimistic)
         }
         defer {
             if envId == activeEnvironmentId,
                 let index = threadDetails[threadId]?.detail?.turns.firstIndex(where: { $0.id == optimisticId }) {
+                threadDetailRevisions[threadId, default: 0] += 1
                 threadDetails[threadId]?.detail?.turns.remove(at: index)
             }
         }
@@ -264,6 +276,7 @@ extension ScuttleStore {
             }
         }
 
+        if detail != nil { threadDetailRevisions[id, default: 0] += 1 }
         detail?.thread.status = thread.status
         threadDetails[id]?.detail = detail
         if let env, workspaceThread != nil {
@@ -299,8 +312,9 @@ extension ScuttleStore {
             threadDetails[threadId]?.error = error.localizedDescription
             if let request, let optimistic,
                 let turn = threadDetails[threadId]?.detail?.turns.last(where: { $0.id == request.turnId }),
-                turn.approvals.contains(optimistic) {
-                applyApproval(request, environmentId: env)
+                let latest = turn.approvals.first(where: { $0.id == approvalId }),
+                latest == optimistic || latest.isPending {
+                applyApproval(latest.isPending ? latest : request, environmentId: env)
             }
         }
     }

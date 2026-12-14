@@ -96,14 +96,18 @@ struct ThreadScreen: View {
     }
 
     private func retry(_ turn: ThreadTurn) {
+        let env = store.activeEnvironmentId
         retryError = nil
         Task {
+            guard env == store.activeEnvironmentId else { return }
             do {
                 try await store.sendTurn(
                     threadId: threadId, prompt: turn.userMessage, modelSelection: turn.modelSelection)
             } catch {
+                guard env == store.activeEnvironmentId else { return }
                 retryError = error.localizedDescription
                 await store.openThread(threadId)
+                guard env == store.activeEnvironmentId else { return }
                 Haptics.warning(enabled: store.preferences.hapticsEnabled)
             }
         }

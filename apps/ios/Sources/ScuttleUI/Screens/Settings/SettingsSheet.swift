@@ -82,7 +82,7 @@ struct SettingsSheet: View {
             Hairline(leadingInset: 14)
             selection("Mode", key: "mode", choices: ComposerMode.allCases.map { ($0.rawValue, $0.rawValue) })
             Hairline(leadingInset: 14)
-            selection("Project", key: "project", choices: workspace.projects.map { ($0.id, $0.name) })
+            selection("Project", key: "project", choices: workspace.localThreadProjects.map { ($0.id, $0.name) })
         }
     }
 

@@ -16,6 +16,7 @@ final class FollowUpQueue {
         var interactionMode: String?
         var error: String?
         var sending = false
+        var allowAfterError = false
     }
 
     var messages: [Message] = []
@@ -35,6 +36,7 @@ final class FollowUpQueue {
                 let turn = state.detail?.turns.last, turn.status != "running",
                 !turn.approvals.contains(where: \.isPending)
             else { continue }
+            if case .error = item.status, !message.allowAfterError { continue }
             return message
         }
         return nil
@@ -43,6 +45,7 @@ final class FollowUpQueue {
     func retry(_ message: Message) {
         guard let index = messages.firstIndex(where: { $0.id == message.id }) else { return }
         messages[index].error = nil
+        messages[index].allowAfterError = true
     }
 
     func remove(_ message: Message) {
