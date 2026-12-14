@@ -95,7 +95,15 @@ struct PerfBenchmarks {
             inboxSamples.append(Self.ms(clock.now - tInbox))
             #expect(totalFound > 300)
 
-            let initial = store.threadDetails["thread-ada"]?.detail?.turns.first?.assistantMessage ?? ""
+            guard let turn = store.threadDetails["thread-ada"]?.detail?.turns.first else {
+                Issue.record("Missing streaming fixture")
+                return
+            }
+            let initial = turn.assistantMessage
+            store.threadDetails["thread-ada"]?.detail?.turns[0] = ThreadTurn(
+                id: turn.id, threadId: turn.threadId, userMessage: turn.userMessage,
+                assistantMessage: initial, thinkingText: turn.thinkingText, status: "running",
+                startedAt: turn.startedAt, modelSelection: turn.modelSelection)
             let tDelta = clock.now
             for b in 0..<200 {
                 let batch = [

@@ -51,6 +51,9 @@ public struct ThreadDetailState: Sendable, Equatable {
     public var streaming: StreamingState?
 
     mutating func applyStreamingDelta(_ delta: CoalescedTurnDelta, at now: Date) {
+        let existingTurn = detail?.turns.last { $0.id == delta.turnId }
+        if let existingTurn, existingTurn.status != "running" { return }
+
         if streaming?.turnId == delta.turnId {
             if !delta.assistantDelta.isEmpty {
                 streaming?.assistantText.append(delta.assistantDelta)
@@ -60,7 +63,6 @@ public struct ThreadDetailState: Sendable, Equatable {
             }
             streaming?.updatedAt = now
         } else {
-            let existingTurn = detail?.turns.last { $0.id == delta.turnId }
             var assistant = existingTurn?.assistantMessage ?? ""
             var thinking = existingTurn?.thinkingText ?? ""
             if !delta.assistantDelta.isEmpty { assistant.append(delta.assistantDelta) }
@@ -146,6 +148,7 @@ public final class ScuttleStore {
     @ObservationIgnored var wsManager: WebSocketManager?
     @ObservationIgnored var coalescer: DeltaCoalescer?
     @ObservationIgnored var devicePollTask: Task<Void, Never>?
+    @ObservationIgnored var approvalRevisions: [String: Int] = [:]
     @ObservationIgnored var settingsVersion = 0
     @ObservationIgnored var workspaceGeneration: UInt64 = 0
     @ObservationIgnored var isInternalConnectionUpdate = false
@@ -433,6 +436,13 @@ public final class ScuttleStore {
     func applyEventToThreadDetail(event: ServerPushEvent, environmentId: String? = nil) {
         switch event {
         case .turnUpserted(let turn):
+            for approval in turn.approvals {
+                approvalRevisions[approval.id, default: 0] += 1
+            }
+            if turn.status != "running", let coalescer {
+                Task { await coalescer.clearThread(turn.threadId) }
+            }
+
             guard var state = threadDetails[turn.threadId], var detail = state.detail else { return }
             upsert(&detail.turns, turn)
             if state.streaming?.turnId == turn.id && turn.status != "running" { state.streaming = nil }
@@ -447,6 +457,7 @@ public final class ScuttleStore {
             upsert(&detail.turns[index].activities, activity)
             threadDetails[activity.threadId]?.detail = detail
         case .approvalUpdated(let approval):
+            approvalRevisions[approval.id, default: 0] += 1
             applyApproval(approval, environmentId: environmentId ?? activeEnvironmentId)
         case .environmentHandoff(let handoff):
             guard let detail = threadDetails[handoff.threadId]?.detail else { return }

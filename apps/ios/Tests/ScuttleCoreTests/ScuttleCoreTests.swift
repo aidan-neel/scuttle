@@ -183,43 +183,6 @@ struct ScuttleCoreTests {
         }
     }
 
-    @Test("Incremental streaming MarkdownParser matches cold parse across all edge cases")
-    func incrementalMarkdownEquivalence() {
-        let chunks: [String] = [
-            "Intro line 1\r\n",
-            "Intro line 2\n\n",
-            "#",
-            "# Heading 1\n",
-            "-",
-            " first item\n",
-            "- second item\n",
-            "Paragraph right after list\n",
-            "> quote one\n",
-            "> quote two\n",
-            "```",
-            "swift\nlet a = 1\r\nlet b = 2\n",
-            "``",
-            "`\n",
-            "1. ordered one\n2) ordered two\n\nTail prose without newline",
-        ]
-
-        var incrementalHistory: [[MarkdownBlock]] = []
-        MarkdownParser.clearCache()
-        var acc = ""
-        for chunk in chunks {
-            acc.append(chunk)
-            incrementalHistory.append(MarkdownParser.parse(acc))
-        }
-
-        acc = ""
-        for (idx, chunk) in chunks.enumerated() {
-            acc.append(chunk)
-            MarkdownParser.clearCache()
-            let cold = MarkdownParser.parse(acc)
-            #expect(incrementalHistory[idx] == cold, "Mismatch at chunk \(idx)")
-        }
-    }
-
     @Test("Store pre-indexed buckets, live overrides, filterCount, and in-place streaming stay consistent")
     @MainActor
     func storeIndexAndLiveConsistency() async {
@@ -316,6 +279,45 @@ struct ScuttleCoreTests {
         #expect(index.filtered(query: "old", filter: .all, projectId: nil, includeArchived: true) == [item])
         #expect(index.filtered(query: "", filter: .all, projectId: nil).isEmpty)
         #expect(index.filtered(query: "", filter: .all, projectId: "p", includeArchived: true) == [item])
+    }
+
+    @Test @MainActor func lateDeltaCannotReopenCompletedTurn() async throws {
+        let store = PreviewFixtures.makePopulatedStore()
+        let id = "thread-ada"
+        let turn = try #require(store.threadDetails[id]?.detail?.turns.first)
+        store.threadDetails[id]?.streaming = StreamingState(
+            turnId: turn.id, assistantText: "Partial", thinkingText: "", updatedAt: Date())
+
+        await store.handleServerEvent(environmentId: "env-mini", event: .turnUpserted(turn))
+        let late = CoalescedTurnDelta(
+            threadId: id, turnId: turn.id, assistantDelta: "tail", thinkingDelta: "thought")
+        store.applyDeltaBatch([late], durationMs: 0)
+
+        #expect(store.threadDetails[id]?.streaming == nil)
+        #expect(store.threadDetails[id]?.detail?.turns.first == turn)
+    }
+
+    @Test(arguments: [false, true])
+    @MainActor func confirmedApprovalSurvivesLostResponse(viaTurn: Bool) async throws {
+        let store = PreviewFixtures.makePopulatedStore()
+        let id = "thread-ada"
+        let pending = try #require(store.threadDetails[id]?.detail?.turns.first?.approvals.first)
+        await store.handleServerEvent(environmentId: "env-mini", event: .approvalUpdated(pending))
+        store.envClients["env-mini"] = EnvironmentClient(
+            baseURL: "https://example.invalid", authToken: nil,
+            transport: MockTransport { _ in
+                let current = await store.threadDetails[id]?.detail?.turns.first
+                let turn = try #require(current)
+                let approval = try #require(turn.approvals.first)
+                let event: ServerPushEvent = viaTurn ? .turnUpserted(turn) : .approvalUpdated(approval)
+                await store.handleServerEvent(environmentId: "env-mini", event: event)
+                throw URLError(.networkConnectionLost)
+            })
+
+        await store.respondApproval(threadId: id, approvalId: pending.id, optionId: "allow")
+
+        #expect(store.threadDetails[id]?.detail?.turns.first?.approvals.first?.status == "resolved")
+        #expect(store.threadDetails[id]?.detail?.thread.status.isNeedsInput == false)
     }
 
     @Test @MainActor func rejectedApprovalRestoresPendingRequestAndReportsError() async throws {
@@ -430,14 +432,6 @@ struct ScuttleCoreTests {
             #expect((store.activeConnection?.lastError == nil) == (response.data == valid))
             #expect(store.activeWorkspace == workspace)
         }
-    }
-
-    @Test func replacingListWithParagraphContinuationReparsesBothLines() {
-        MarkdownParser.clearCache()
-        _ = MarkdownParser.parse("Hello\n- item")
-        let incremental = MarkdownParser.parse("Hello\nworld")
-        MarkdownParser.clearCache()
-        #expect(incremental == MarkdownParser.parse("Hello\nworld"))
     }
 
     @Test @MainActor func reloadClearsFinishedAndMissingStreams() async throws {

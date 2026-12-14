@@ -200,6 +200,7 @@ extension ScuttleStore {
     ) async throws -> SendTurnOutcome {
         let clock = ContinuousClock()
         let started = clock.now
+        let envId = activeEnvironmentId
         let optimisticId = "optimistic-\(UUID())"
         if mode != "queue", let thread = threadDetails[threadId]?.detail?.thread {
             let optimistic = ThreadTurn(
@@ -209,7 +210,8 @@ extension ScuttleStore {
             threadDetails[threadId]?.detail?.turns.append(optimistic)
         }
         defer {
-            if let index = threadDetails[threadId]?.detail?.turns.firstIndex(where: { $0.id == optimisticId }) {
+            if envId == activeEnvironmentId,
+                let index = threadDetails[threadId]?.detail?.turns.firstIndex(where: { $0.id == optimisticId }) {
                 threadDetails[threadId]?.detail?.turns.remove(at: index)
             }
         }
@@ -226,7 +228,7 @@ extension ScuttleStore {
                 interactionMode: interactionMode
             )
         )
-        if case .started(let turn) = outcome,
+        if envId == activeEnvironmentId, case .started(let turn) = outcome,
             threadDetails[threadId]?.detail?.turns.contains(where: { $0.id == turn.id }) == false {
             applyEventToThreadDetail(event: .turnUpserted(turn))
         }
@@ -273,6 +275,7 @@ extension ScuttleStore {
         let clock = ContinuousClock()
         let started = clock.now
         let env = activeEnvironmentId
+        let expectedRevision = approvalRevisions[approvalId] ?? 0
         let request = threadDetails[threadId]?.detail?.turns.lazy.flatMap(\.approvals)
             .first { $0.id == approvalId && $0.isPending }
         var optimistic: PendingApproval?
@@ -292,7 +295,7 @@ extension ScuttleStore {
             let client = try await activeEnvironmentClient()
             try await client.respondApproval(threadId: threadId, approvalId: approvalId, optionId: optionId)
         } catch {
-            guard activeEnvironmentId == env else { return }
+            guard activeEnvironmentId == env, (approvalRevisions[approvalId] ?? 0) == expectedRevision else { return }
             threadDetails[threadId]?.error = error.localizedDescription
             if let request, let optimistic,
                 let turn = threadDetails[threadId]?.detail?.turns.last(where: { $0.id == request.turnId }),
@@ -313,6 +316,7 @@ extension ScuttleStore {
         targetEnvironmentId: String?,
         targetCwd: String? = nil
     ) async throws -> EnvironmentHandoff {
+        let envId = activeEnvironmentId
         let client = try await activeEnvironmentClient()
         let result: MoveThreadEnvironmentResponse
         if let agentId {
@@ -328,7 +332,7 @@ extension ScuttleStore {
                 targetCwd: targetCwd
             )
         }
-        applyMoveResult(thread: result.thread, handoff: result.handoff)
+        applyMoveResult(envId: envId, thread: result.thread, handoff: result.handoff)
         return result.handoff
     }
 
@@ -336,19 +340,21 @@ extension ScuttleStore {
         threadId: String,
         targetEnvironmentId: String?
     ) async throws -> QueueEnvironmentMoveResponse {
+        let envId = activeEnvironmentId
         let client = try await activeEnvironmentClient()
         let result = try await client.queueThreadMove(
             threadId: threadId,
             targetEnvironmentId: targetEnvironmentId
         )
-        applyMoveResult(thread: result.thread, handoff: result.handoff)
+        applyMoveResult(envId: envId, thread: result.thread, handoff: result.handoff)
         return result
     }
 
-    private func applyMoveResult(thread: ThreadItem, handoff: EnvironmentHandoff?) {
-        if let envId = activeEnvironmentId {
+    private func applyMoveResult(envId: String?, thread: ThreadItem, handoff: EnvironmentHandoff?) {
+        if let envId {
             applyEventToWorkspace(envId: envId, event: .threadUpserted(thread))
         }
+        guard activeEnvironmentId == envId else { return }
         applyEventToThreadDetail(event: .threadUpserted(thread))
         if let handoff {
             applyEventToThreadDetail(event: .environmentHandoff(handoff))
