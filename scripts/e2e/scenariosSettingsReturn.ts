@@ -36,7 +36,7 @@ const openSettingsByCog = async (page: Page) => {
 };
 
 const openSettingsByShortcut = async (page: Page) => {
-  await page.press(",", ["Control"]);
+  await page.shortcut(",");
   await settled(page, "/settings/general");
 };
 
@@ -151,7 +151,7 @@ const settingsReturn: Scenario = {
 
     await open(ctx, "/");
     await openSettingsByShortcut(page);
-    await page.press(",", ["Control"]);
+    await page.shortcut(",");
     await settled(page, "/");
     check("The shortcut toggles back to home", (await location(page)) === "/");
 

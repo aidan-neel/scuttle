@@ -53,7 +53,7 @@ const placement = async (ctx: ScenarioContext, mark: string) =>
 
 const searchAndOpen = async (ctx: ScenarioContext, mark: string) => {
   const { page } = ctx;
-  await page.press("k", ["Control"]);
+  await page.shortcut("k");
   await page.waitFor(`document.activeElement?.matches(${js(SEARCH_INPUT)}) === true`, 5_000);
   await page.type(mark);
   await page.waitFor(`document.querySelector(${js(SEARCH_INPUT)})?.value === ${js(mark)}`, 5_000);

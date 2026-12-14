@@ -293,6 +293,10 @@ export class Page {
     });
   }
 
+  async shortcut(key: string) {
+    await this.press(key, [process.platform === "darwin" ? "Meta" : "Control"]);
+  }
+
   async press(key: string, modifiers: ReadonlyArray<Modifier> = []) {
     const def = KEYS[key];
     const bits = modifiers.reduce((sum, mod) => sum + MODIFIER_BITS[mod], 0);
