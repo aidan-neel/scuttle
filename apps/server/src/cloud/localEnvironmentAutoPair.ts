@@ -8,9 +8,11 @@ import {
   PairStartResponse,
 } from "@scuttle/contracts";
 import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
 import * as Schema from "effect/Schema";
 import type { ServerConfigValues } from "../config.ts";
 import type { CloudClient } from "./cloudClient.ts";
+import { CloudRequestError, CloudSignedOutError, CloudUnavailableError } from "./cloudErrors.ts";
 import type { CloudState, CloudStateStore } from "./cloudStateStore.ts";
 import { normalizeCloudUrl } from "./cloudUrl.ts";
 import { type CredsSignal, readMachineCreds } from "./machineCreds.ts";
@@ -20,6 +22,7 @@ import { writePrivateJson } from "./writePrivateJson.ts";
 type Session = NonNullable<CloudState["session"]>;
 
 export interface LocalEnvironmentOptions {
+  readonly startupRetryMs?: readonly number[];
   readonly credsPath?: string | null;
   readonly signal?: CredsSignal;
   readonly reachabilityUrl?: string | undefined;
@@ -51,6 +54,21 @@ export const makeLocalEnvironment = (
     return creds && normalizeCloudUrl(creds.server) === server ? creds : null;
   };
 
+  const revoke = (session: Session, id: string) =>
+    client
+      .requestEmpty({
+        baseUrl: session.issuer,
+        method: "DELETE",
+        path: `/v1/environments/${encodeURIComponent(id)}`,
+        token: session.token,
+      })
+      .pipe(
+        Effect.catch((error) =>
+          Effect.logWarning(`Could not revoke the Connect environment. ${error.message}`),
+        ),
+        Effect.tap(() => Effect.sync(forget)),
+      );
+
   const register = Effect.fn("LocalEnvironment.register")(
     function* (session: Session, fresh: boolean, previous: CloudState["autoPair"]) {
       if (!path || !server || store.get().session?.token !== session.token) return;
@@ -61,14 +79,30 @@ export const makeLocalEnvironment = (
       }
 
       const auth = { baseUrl: server, token: session.token };
-      const creds = local();
-      if (creds) {
+      const creds = readMachineCreds(path);
+      const credsServer = creds && normalizeCloudUrl(creds.server);
+      const saved = store.get().autoPair;
+      const owned =
+        saved?.server === credsServer &&
+        saved.accountId === session.user.id &&
+        saved.environmentId === creds?.environmentId;
+
+      if (creds && credsServer !== server && !owned) {
+        return yield* Effect.logWarning(
+          "Preserved an existing machine pairing for another Connect server.",
+        );
+      }
+
+      if (creds && credsServer === server) {
         if (pair !== previous && pair?.environmentId === creds.environmentId) return;
         const list = yield* client.request(
           { ...auth, method: "GET", path: "/v1/environments" },
           EnvironmentList,
         );
         if (list.environments.some(({ id }) => id === creds.environmentId)) return;
+        if (pair?.environmentId === creds.environmentId) {
+          return yield* remove(session, { kind: "removed", id: creds.environmentId });
+        }
       }
 
       const localUrl = config.apiBaseUrlRef.url;
@@ -91,64 +125,89 @@ export const makeLocalEnvironment = (
         PairStartResponse,
       );
       if (store.get().session?.token !== session.token) return;
-      const { environment } = yield* client.request(
-        { ...post, path: "/v1/environments/pair/approve", token: session.token, body: { code } },
-        PairApproveResponse,
-      );
-      forget();
+      yield* Effect.acquireUseRelease(
+        client.request(
+          { ...post, path: "/v1/environments/pair/approve", token: session.token, body: { code } },
+          PairApproveResponse,
+        ),
+        ({ environment }) =>
+          Effect.gen(function* () {
+            forget();
 
-      const result = yield* client.request(
-        { ...post, path: "/v1/environments/pair/poll", body: { pollSecret } },
-        PairPollResponse,
-      );
-      if (result.status !== "approved" || environment.id !== result.environmentId) {
-        return yield* Effect.logWarning(
-          "Connect did not confirm this machine. Sign in again to retry.",
-        );
-      }
+            const result = yield* client.request(
+              { ...post, path: "/v1/environments/pair/poll", body: { pollSecret } },
+              PairPollResponse,
+            );
+            if (result.status !== "approved" || environment.id !== result.environmentId) {
+              return yield* Effect.fail(new Error("Connect did not confirm this machine."));
+            }
 
-      if (store.get().session?.token !== session.token) return;
-      const { environmentId, environmentName, accountLogin, machineToken } = result;
-      yield* Effect.try(() =>
-        writePrivateJson(path, {
-          server,
-          environmentId,
-          environmentName,
-          accountLogin,
-          machineToken,
-          pairedAt: now().toISOString(),
-        }),
+            if (store.get().session?.token !== session.token)
+              return yield* Effect.fail(new CloudSignedOutError());
+            const current = readMachineCreds(path);
+            if (
+              current &&
+              (current.server !== creds?.server || current.environmentId !== creds.environmentId)
+            ) {
+              return yield* Effect.fail(
+                new Error("Preserved a pairing changed during Connect registration."),
+              );
+            }
+
+            const { environmentId, environmentName, accountLogin, machineToken } = result;
+            yield* Effect.try({
+              try: () =>
+                writePrivateJson(path, {
+                  server,
+                  environmentId,
+                  environmentName,
+                  accountLogin,
+                  machineToken,
+                  pairedAt: now().toISOString(),
+                }),
+              catch: (cause) =>
+                cause instanceof Error ? cause : new Error("Could not write cloud.json."),
+            });
+            yield* store.update((state) => ({
+              ...state,
+              autoPair: { server, accountId: session.user.id, environmentId },
+            }));
+            options.signal?.notify();
+            forget();
+          }),
+        ({ environment }, exit) =>
+          Exit.isFailure(exit) ? revoke(session, environment.id) : Effect.void,
       );
-      options.signal?.notify();
-      forget();
-      yield* store.update((state) => ({
-        ...state,
-        autoPair: { server, accountId: session.user.id, environmentId },
-      }));
     },
-    Effect.catchCause(() =>
-      Effect.logWarning(
-        "Could not register this machine with Connect. Restart Scuttle or sign in again to retry.",
-      ),
-    ),
+    Effect.as(false),
+    Effect.catch((error) => {
+      const transient =
+        error instanceof CloudUnavailableError ||
+        (error instanceof CloudRequestError && error.status >= 500 && error.status < 600);
+      return Effect.logWarning(
+        `Could not register this machine with Connect. ${error.message}`,
+      ).pipe(Effect.as(transient));
+    }),
   );
 
   const remove = Effect.fn("LocalEnvironment.remove")(function* (
     session: Session,
-    removedId?: string,
+    reason: { kind: "removed"; id: string } | { kind: "signOut" | "deleteAccount" },
   ) {
     if (!path || !server) return;
     const pair = recorded(session);
-    const id = removedId ?? pair?.environmentId;
+    const id = reason.kind === "removed" ? reason.id : pair?.environmentId;
     if (!id || local()?.environmentId !== id) return;
 
-    if (removedId !== undefined) {
+    if (reason.kind === "signOut") yield* revoke(session, id);
+    if (reason.kind === "removed") {
       yield* store.update((state) => ({
         ...state,
         autoPair: { server, accountId: session.user.id, environmentId: null },
       }));
     }
 
+    if (local()?.environmentId !== id) return;
     yield* Effect.try(() => rmSync(path, { force: true })).pipe(
       Effect.catch(() =>
         Effect.logWarning(
@@ -157,8 +216,12 @@ export const makeLocalEnvironment = (
       ),
     );
     options.signal?.notify();
-    if (removedId === undefined) yield* store.update(withoutPair);
+    if (reason.kind !== "removed") yield* store.update(withoutPair);
   });
 
-  return { register, remove };
+  return {
+    register,
+    remove,
+    startupRetryMs: options.startupRetryMs ?? [5000, 15000, 45000, 120000],
+  };
 };

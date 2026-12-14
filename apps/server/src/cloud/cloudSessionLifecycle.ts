@@ -1,5 +1,6 @@
 import { AuthMeResponse, type CloudUser } from "@scuttle/contracts";
 import * as Effect from "effect/Effect";
+import * as Latch from "effect/Latch";
 import * as Semaphore from "effect/Semaphore";
 import type { CloudClient } from "./cloudClient.ts";
 import type { makeCloudSession } from "./cloudSession.ts";
@@ -15,6 +16,7 @@ export const makeSessionLifecycle = (
   forgetEnvironments: () => void,
 ) => {
   const lock = Semaphore.makeUnsafe(1);
+  const stopStartup = Latch.makeUnsafe();
 
   const logoutBestEffort = (baseUrl: string, token: string) =>
     client
@@ -58,6 +60,7 @@ export const makeSessionLifecycle = (
         },
         sync: { ...state.sync, version: null, lastSyncedAt: null },
       }));
+      stopStartup.openUnsafe();
       if (replaced !== null && replaced.token !== token) {
         yield* logoutBestEffort(replaced.issuer, replaced.token);
       }
@@ -68,18 +71,29 @@ export const makeSessionLifecycle = (
   };
 
   const initial = activeSession();
+  const startupAttempt = Effect.fn("CloudSyncService.startupAttempt")(function* (first: boolean) {
+    if (!initial || stopStartup.isOpen() || activeSession()?.token !== initial.token) return false;
+    if (first) yield* refreshAccountHash(initial.token);
+
+    return yield* local.register(initial, false, store.get().autoPair);
+  }, lock.withPermit);
+
   const startup = Effect.gen(function* () {
-    if (!initial || activeSession() !== initial) return;
-    yield* refreshAccountHash(initial.token);
-    yield* local.register(initial, false, store.get().autoPair);
-  }).pipe(lock.withPermit);
+    if (!(yield* startupAttempt(true))) return;
+
+    for (const delay of local.startupRetryMs) {
+      yield* stopStartup.await.pipe(Effect.timeoutOption(delay));
+      if (!(yield* startupAttempt(false))) return;
+    }
+  });
 
   const signOut = Effect.fn("CloudSyncService.signOut")(function* () {
     const session = activeSession();
     forgetEnvironments();
     if (!session) return;
+    stopStartup.openUnsafe();
+    yield* local.remove(session, { kind: "signOut" });
     yield* logoutBestEffort(session.issuer, session.token);
-    yield* local.remove(session);
     yield* clearSession(session.token);
   }, lock.withPermit);
 
@@ -90,7 +104,8 @@ export const makeSessionLifecycle = (
       client.requestEmpty({ baseUrl, method: "DELETE", path: "/v1/account", token }),
     );
     if (!session) return;
-    yield* local.remove(session);
+    stopStartup.openUnsafe();
+    yield* local.remove(session, { kind: "deleteAccount" });
     yield* clearSession(session.token);
   }, lock.withPermit);
 
@@ -105,7 +120,7 @@ export const makeSessionLifecycle = (
       }),
     );
     forgetEnvironments();
-    if (session) yield* local.remove(session, id);
+    if (session) yield* local.remove(session, { kind: "removed", id });
   }, lock.withPermit);
 
   return { startup, storeSession, signOut, deleteAccount, removeEnvironment };
