@@ -187,9 +187,9 @@ struct DrawerShell: View {
                                         .onEnded { value in
                                             let dx = value.translation.width
                                             let dy = abs(value.translation.height)
-                                            let isHorizontalBack = (dx > 64 && dy < dx * 0.55)
-                                                || (dx > 36 && value.predictedEndTranslation.width > 120 && dy < dx * 0.6)
-                                            if isHorizontalBack { pop() }
+                                            guard dy < abs(dx) * 0.5 else { return }
+                                            let flick = dx > 36 && value.predictedEndTranslation.width > 120
+                                            if dx > 64 || flick || dx < -140 { pop() }
                                         }
                                 )
                                 #endif

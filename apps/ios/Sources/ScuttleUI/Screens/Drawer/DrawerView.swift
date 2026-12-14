@@ -1,15 +1,6 @@
 import ScuttleCore
 import SwiftUI
 
-private enum SearchScope: String, CaseIterable, Identifiable {
-    case all = "All"
-    case needsYou = "Needs you"
-    case working = "Working"
-    case archived = "Archived"
-
-    var id: String { rawValue }
-}
-
 struct DrawerView: View {
     let store: ScuttleStore
     let selected: String?
@@ -41,7 +32,10 @@ struct DrawerView: View {
         .safeAreaInset(edge: .top, spacing: 0) {
             VStack(spacing: 0) {
                 topBar
-                searchBar
+                InboxSearchBar(
+                    query: $query, scope: $scope, searchFocused: $searchFocused,
+                    searching: searchFocused || isFiltering, endSearch: endSearch, present: present
+                )
             }
             .background(palette.sidebar.ignoresSafeArea(edges: .top))
         }
@@ -223,11 +217,7 @@ struct DrawerView: View {
                         .font(.subheadline.weight(.medium))
                         .foregroundStyle(palette.fgMuted)
 
-                    Button("Clear search") {
-                        query = ""
-                        scope = .all
-                        searchFocused = false
-                    }
+                    Button("Clear search", action: endSearch)
                     .font(.footnote.weight(.medium))
                     .foregroundStyle(palette.accentText)
                     .buttonStyle(PressableStyle())
@@ -279,95 +269,10 @@ struct DrawerView: View {
         }
     }
 
-    private var searchBar: some View {
-        VStack(spacing: 6) {
-            HStack(spacing: 6) {
-                HStack(spacing: 8) {
-                    Image(systemName: "magnifyingglass")
-                        .font(.system(size: 15, weight: .medium))
-                        .foregroundStyle(palette.fgSubtle)
-                    if snapshot {
-                        Text("Search bots and threads")
-                            .font(.system(size: 15.5))
-                            .foregroundStyle(palette.fgSubtle)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                    } else {
-                        TextField(
-                            "Search bots and threads",
-                            text: $query,
-                            prompt: Text("Search bots and threads").foregroundStyle(palette.fgSubtle)
-                        )
-                        .font(.system(size: 15.5))
-                        .textFieldStyle(.plain)
-                        .autocorrectionDisabled()
-                        .focused($searchFocused)
-                    }
-                    if !query.isEmpty {
-                        Button {
-                            query = ""
-                        } label: {
-                            Image(systemName: "xmark.circle.fill")
-                                .font(.system(size: 15.5))
-                                .foregroundStyle(palette.fgSubtle)
-                        }
-                        .buttonStyle(PressableStyle())
-                        .accessibilityLabel("Clear search")
-                    }
-                }
-                .padding(.horizontal, 14)
-                .frame(height: 38)
-                .background(palette.panel, in: Capsule())
-
-                Menu {
-                    Button("New bot", systemImage: "sparkles") { present(.createBot) }
-                    Divider()
-                    Button("Usage & Limits", systemImage: "chart.xyaxis.line") { present(.usage) }
-                    Button("Providers", systemImage: "cpu") { present(.providers) }
-                    Button("Environments", systemImage: "desktopcomputer") { present(.environments) }
-                    Divider()
-                    Button("Settings", systemImage: "gearshape") { present(.settings) }
-                } label: {
-                    Image(systemName: "square.grid.2x2")
-                        .font(.system(size: 19, weight: .medium))
-                        .foregroundStyle(palette.fg)
-                        .frame(width: 44, height: 44)
-                }
-                .accessibilityLabel("Workspace menu")
-            }
-            .padding(.leading, 16)
-            .padding(.trailing, 10)
-
-            if searchFocused || isFiltering {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 6) {
-                        ForEach(SearchScope.allCases) { item in
-                            let active = scope == item
-                            Button {
-                                scope = item
-                            } label: {
-                                Text(item.rawValue)
-                                    .font(.system(size: 13, weight: active ? .semibold : .medium))
-                                    .foregroundStyle(active ? palette.onPrimary : palette.fgMuted)
-                                    .padding(.horizontal, 10)
-                                    .frame(height: 32)
-                                    .background(
-                                        active ? palette.primaryFill : palette.panel,
-                                        in: Capsule()
-                                    )
-                                    .overlay {
-                                        if !active {
-                                            Capsule().strokeBorder(palette.edge, lineWidth: 0.75)
-                                        }
-                                    }
-                            }
-                        }
-                        .buttonStyle(PressableStyle())
-                    }
-                    .padding(.horizontal, 14)
-                }
-            }
-        }
-        .padding(.bottom, 6)
+    private func endSearch() {
+        query = ""
+        scope = .all
+        searchFocused = false
     }
 
     private var isFiltering: Bool {
