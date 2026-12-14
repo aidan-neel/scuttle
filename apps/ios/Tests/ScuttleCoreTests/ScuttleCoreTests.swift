@@ -284,7 +284,9 @@ struct ScuttleCoreTests {
 
     @Test func serverWorkspaceDecodesAndRoundTrips() throws {
         let json = """
-        {"projects":[],"threads":[],"agents":[{"id":"a","name":"Ada","primaryThreadId":"thread-ada"}],
+        {"projects":[],"threads":[],"agents":[{"id":"a","name":"Ada","primaryThreadId":"thread-ada",
+         "activeDelegationCount":2,"needsAttention":true}],
+         "issues":[{"id":"issue","agentId":"a","title":"Review","state":"open"}],
          "providers":[{"id":"p","kind":"codex","models":[{"slug":"gpt","name":"GPT",
          "efforts":["low","high"],"defaultEffort":"high"}]}]}
         """
@@ -295,8 +297,42 @@ struct ScuttleCoreTests {
         #expect(model.efforts == ["low", "high"])
         #expect(model.defaultEffort == "high")
         #expect(workspace.agents.first?.threadId == "thread-ada")
+        #expect(workspace.agents.first?.activeDelegationCount == 2)
+        #expect(workspace.agents.first?.needsAttention == true)
+        #expect(workspace.issues?.first?.status == "open")
         let cached = try JSONEncoder().encode(workspace)
         #expect(try JSONDecoder().decode(WorkspaceSnapshot.self, from: cached) == workspace)
+    }
+
+    @Test func archivedSearchKeepsDefaultResultsSeparate() {
+        let item = ThreadItem(
+            id: "old", projectId: "p", projectName: "Project", title: "Old task", branch: "main",
+            modelSelection: ModelSelection(providerId: "p", providerKind: "test", model: "m"),
+            archivedAt: "2026-12-13", createdAt: "2026-12-12", updatedAt: "2026-12-13")
+        let index = ThreadIndex(
+            envId: "env", generation: 0, workspace: WorkspaceSnapshot(threads: [item]), liveOverrides: nil)
+
+        #expect(index.filtered(query: "old", filter: .all, projectId: nil).isEmpty)
+        #expect(index.filtered(query: "old", filter: .all, projectId: nil, includeArchived: true) == [item])
+        #expect(index.filtered(query: "", filter: .all, projectId: nil).isEmpty)
+        #expect(index.filtered(query: "", filter: .all, projectId: "p", includeArchived: true) == [item])
+    }
+
+    @Test @MainActor func rejectedApprovalRestoresPendingRequestAndReportsError() async throws {
+        let store = PreviewFixtures.makePopulatedStore()
+        let id = "thread-ada"
+        let pending = try #require(store.threadDetails[id]?.detail?.turns.first?.approvals.first)
+        await store.handleServerEvent(environmentId: "env-mini", event: .approvalUpdated(pending))
+        let prior = store.threadDetails[id]?.detail
+        store.envClients["env-mini"] = EnvironmentClient(
+            baseURL: "https://example.invalid", authToken: nil,
+            transport: MockTransport { _ in HTTPResponseData(statusCode: 409, data: Data()) })
+
+        await store.respondApproval(threadId: id, approvalId: pending.id, optionId: "allow")
+
+        #expect(store.threadDetails[id]?.detail == prior)
+        #expect(store.threadDetails[id]?.error != nil)
+        #expect(store.filteredThreads(query: "", filter: .needsInput).contains { $0.id == id })
     }
 
     @Test @MainActor func pushesUpdateLoadedTurnAndApprovalCounts() async throws {

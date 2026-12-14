@@ -5,6 +5,7 @@ final class ThreadIndex {
     let envId: String
     let generation: UInt64
 
+    private let archivedThreads: [ThreadItem]
     let allThreads: [ThreadItem]
     let needsInputThreads: [ThreadItem]
     let pinnedThreads: [ThreadItem]
@@ -21,6 +22,7 @@ final class ThreadIndex {
         let needle: String
         let filter: ThreadFilterMode
         let projectId: String?
+        let includeArchived: Bool
     }
 
     init(
@@ -49,7 +51,12 @@ final class ThreadIndex {
         let source = workspace.threads
         var sortKeys: [(index: Int, pinned: Bool, updatedAt: String)] = []
         sortKeys.reserveCapacity(source.count)
-        for i in source.indices where source[i].archivedAt == nil {
+        var archived: [ThreadItem] = []
+        for i in source.indices {
+            if source[i].archivedAt != nil {
+                archived.append(source[i])
+                continue
+            }
             let t = source[i]
             sortKeys.append((i, t.pinnedAt != nil, t.updatedAt))
         }
@@ -78,6 +85,7 @@ final class ThreadIndex {
             }
         }
 
+        archivedThreads = archived
         self.allThreads = sorted
         self.activeThreads = active
         self.needsInputThreads = needsInput
@@ -111,13 +119,15 @@ final class ThreadIndex {
         threads(for: filter).count
     }
 
-    func filtered(query: String, filter: ThreadFilterMode, projectId: String?) -> [ThreadItem] {
-        if query.isEmpty && projectId == nil {
+    func filtered(
+        query: String, filter: ThreadFilterMode, projectId: String?, includeArchived: Bool = false
+    ) -> [ThreadItem] {
+        if query.isEmpty && projectId == nil && !includeArchived {
             return threads(for: filter)
         }
 
         let needle = Self.trimmedLowercased(query)
-        if needle.isEmpty && projectId == nil {
+        if needle.isEmpty && projectId == nil && !includeArchived {
             return threads(for: filter)
         }
 
@@ -125,18 +135,31 @@ final class ThreadIndex {
             ensureActiveThreadsFresh()
         }
 
-        let key = QueryKey(needle: needle, filter: filter, projectId: projectId)
+        let key = QueryKey(needle: needle, filter: filter, projectId: projectId, includeArchived: includeArchived)
         if let cached = queryCache[key] {
             return cached
         }
 
-        let result: [ThreadItem]
+        var result: [ThreadItem]
         if needle.isEmpty {
-            result = threads(for: filter).filter { $0.projectId == projectId }
+            result = threads(for: filter).filter { projectId == nil || $0.projectId == projectId }
         } else if filter == .all && projectId == nil, let asciiNeedle = Self.asciiBytesIfPure(needle) {
             result = searchAllThreadsASCII(asciiNeedle)
         } else {
             result = searchBucket(threads(for: filter), needle: needle, projectId: projectId)
+        }
+
+        if includeArchived && !archivedThreads.isEmpty {
+            let archived = archivedThreads.filter { thread in
+                if let projectId, thread.projectId != projectId { return false }
+                switch filter {
+                case .all: return true
+                case .active: return thread.status.isRunning || liveById[thread.id]?.isActive == true
+                case .needsInput: return thread.status.isNeedsInput
+                case .pinned: return thread.pinnedAt != nil
+                }
+            }
+            result += needle.isEmpty ? archived : searchBucket(archived, needle: needle, projectId: nil)
         }
 
         if queryCache.count >= 32 {

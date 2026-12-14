@@ -221,7 +221,7 @@ extension ScuttleStore {
         try? await client.interruptTurn(threadId: threadId)
     }
 
-    func applyApproval(_ approval: PendingApproval, environmentId env: String?) {
+    func applyApproval(_ approval: PendingApproval, environmentId env: String?, optimistic: Bool = false) {
         let id = approval.threadId
         var detail = threadDetails[id]?.detail
         let index = detail?.turns.lastIndex { $0.id == approval.turnId }
@@ -234,10 +234,10 @@ extension ScuttleStore {
 
         if approval.isPending {
             thread.status = .needsInput(approvalId: approval.id)
-        } else if case .needsInput(let current) = thread.status, current == approval.id {
+        } else if optimistic || thread.status == .needsInput(approvalId: approval.id) {
             if let pending = detail?.turns.lazy.flatMap(\.approvals).first(where: \.isPending) {
                 thread.status = .needsInput(approvalId: pending.id)
-            } else if let last = detail?.turns.last, last.status == "running" {
+            } else if let last = detail?.turns.last, optimistic || last.status == "running" {
                 thread.status = .running(startedAt: last.startedAt, phase: "working")
             } else {
                 thread.status = .idle
@@ -254,39 +254,31 @@ extension ScuttleStore {
     public func respondApproval(threadId: String, approvalId: String, optionId: String) async {
         let clock = ContinuousClock()
         let started = clock.now
-        if var current = threadDetails[threadId], let detail = current.detail {
-            let updatedTurns = detail.turns.map { turn in
-                let updatedApprovals = turn.approvals.map { appr in
-                    appr.id == approvalId
-                        ? PendingApproval(
-                            id: appr.id, threadId: appr.threadId, turnId: appr.turnId,
-                            kind: appr.kind, title: appr.title, description: appr.description,
-                            command: appr.command, options: appr.options, status: "resolved",
-                            selectedOptionId: optionId, createdAt: appr.createdAt
-                        )
-                        : appr
-                }
-                return ThreadTurn(
-                    id: turn.id, threadId: turn.threadId, origin: turn.origin,
-                    userMessage: turn.userMessage, assistantMessage: turn.assistantMessage,
-                    thinkingText: turn.thinkingText, status: turn.status,
-                    startedAt: turn.startedAt, completedAt: turn.completedAt,
-                    durationMs: turn.durationMs, costUsd: turn.costUsd, error: turn.error,
-                    modelSelection: turn.modelSelection, activities: turn.activities,
-                    approvals: updatedApprovals
-                )
-            }
-            current.detail = ThreadDetail(
-                thread: detail.thread,
-                turns: updatedTurns,
-                environmentHandoffs: detail.environmentHandoffs
-            )
-            threadDetails[threadId] = current
+        let env = activeEnvironmentId
+        let prior = threadDetails[threadId]
+        let workspaceThread = activeWorkspace.threads.first { $0.id == threadId }
+        if let request = prior?.detail?.turns.lazy.flatMap(\.approvals).first(where: { $0.id == approvalId }) {
+            let resolved = PendingApproval(
+                id: request.id, threadId: threadId, turnId: request.turnId,
+                kind: request.kind, title: request.title, description: request.description,
+                command: request.command, options: request.options, status: "resolved",
+                selectedOptionId: optionId, createdAt: request.createdAt)
+            applyApproval(resolved, environmentId: env, optimistic: true)
+            threadDetails[threadId]?.error = nil
         }
         recordPerf("approval.respond", since: started, clock: clock)
 
-        guard let client = try? await activeEnvironmentClient() else { return }
-        try? await client.respondApproval(threadId: threadId, approvalId: approvalId, optionId: optionId)
+        do {
+            let client = try await activeEnvironmentClient()
+            try await client.respondApproval(threadId: threadId, approvalId: approvalId, optionId: optionId)
+        } catch {
+            guard activeEnvironmentId == env else { return }
+            threadDetails[threadId] = prior
+            threadDetails[threadId]?.error = error.localizedDescription
+            if let env, let workspaceThread {
+                applyEventToWorkspace(envId: env, event: .threadUpserted(workspaceThread))
+            }
+        }
     }
 
     public func triggerAgentCheckIn(_ agentId: String) async {

@@ -19,6 +19,8 @@ public struct AgentItem: Codable, Sendable, Equatable, Identifiable {
     public let projectId: String?
     public let status: String?
     public let avatar: BotAvatar?
+    public let activeDelegationCount: Int?
+    public let needsAttention: Bool?
     public let activeWorkers: Int?
     public let updatedAt: String?
 
@@ -36,6 +38,8 @@ public struct AgentItem: Codable, Sendable, Equatable, Identifiable {
         projectId = try values.decodeIfPresent(String.self, forKey: .projectId)
         status = try values.decodeIfPresent(String.self, forKey: .status)
         avatar = try values.decodeIfPresent(BotAvatar.self, forKey: .avatar)
+        activeDelegationCount = try values.decodeIfPresent(Int.self, forKey: .activeDelegationCount)
+        needsAttention = try values.decodeIfPresent(Bool.self, forKey: .needsAttention)
         activeWorkers = try values.decodeIfPresent(Int.self, forKey: .activeWorkers)
         updatedAt = try values.decodeIfPresent(String.self, forKey: .updatedAt)
     }
@@ -49,6 +53,8 @@ public struct AgentItem: Codable, Sendable, Equatable, Identifiable {
         projectId: String? = nil,
         status: String? = nil,
         avatar: BotAvatar? = nil,
+        activeDelegationCount: Int? = nil,
+        needsAttention: Bool? = nil,
         activeWorkers: Int? = nil,
         updatedAt: String? = nil
     ) {
@@ -60,6 +66,8 @@ public struct AgentItem: Codable, Sendable, Equatable, Identifiable {
         self.projectId = projectId
         self.status = status
         self.avatar = avatar
+        self.activeDelegationCount = activeDelegationCount
+        self.needsAttention = needsAttention
         self.activeWorkers = activeWorkers
         self.updatedAt = updatedAt
     }
@@ -72,6 +80,19 @@ public struct AgentIssue: Codable, Sendable, Equatable, Identifiable {
     public let status: String
     public let priority: String?
     public let updatedAt: String?
+
+    private enum ServerKeys: CodingKey { case state }
+
+    public init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        id = try values.decode(String.self, forKey: .id)
+        agentId = try values.decodeIfPresent(String.self, forKey: .agentId)
+        title = try values.decode(String.self, forKey: .title)
+        status = try values.decodeIfPresent(String.self, forKey: .status)
+            ?? decoder.container(keyedBy: ServerKeys.self).decode(String.self, forKey: .state)
+        priority = try values.decodeIfPresent(String.self, forKey: .priority)
+        updatedAt = try values.decodeIfPresent(String.self, forKey: .updatedAt)
+    }
 
     public init(
         id: String,

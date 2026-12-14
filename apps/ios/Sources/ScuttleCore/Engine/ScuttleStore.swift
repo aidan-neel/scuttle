@@ -222,13 +222,15 @@ public final class ScuttleStore {
     public func filteredThreads(
         query: String,
         filter: ThreadFilterMode,
-        projectId: String? = nil
+        projectId: String? = nil,
+        includeArchived: Bool = false
     ) -> [ThreadItem] {
         if filter == .active {
             _ = liveVersion
         }
         guard let envId = activeEnvironmentId else { return [] }
-        return ensureThreadIndex(for: envId).filtered(query: query, filter: filter, projectId: projectId)
+        return ensureThreadIndex(for: envId).filtered(
+            query: query, filter: filter, projectId: projectId, includeArchived: includeArchived)
     }
 
     public func recordUIInteraction(_ name: String, durationMs: Double) {

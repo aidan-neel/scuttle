@@ -161,10 +161,11 @@ public final class BackgroundCacheWriter: Sendable {
         var generations: [String: UInt64] = [:]
         var pending: [String: PendingWrite] = [:]
         var order: [String] = []
-        var draining = false
+        var drainID: UUID?
         var drainTask: Task<Void, Never>?
 
-        mutating func next() -> (String, PendingWrite, UInt64)? {
+        mutating func next(for id: UUID) -> (String, PendingWrite, UInt64)? {
+            guard drainID == id else { return nil }
             while !order.isEmpty {
                 let key = order.removeFirst()
                 if let item = pending.removeValue(forKey: key) {
@@ -172,7 +173,7 @@ public final class BackgroundCacheWriter: Sendable {
                 }
             }
 
-            draining = false
+            drainID = nil
             drainTask = nil
             return nil
         }
@@ -205,75 +206,43 @@ public final class BackgroundCacheWriter: Sendable {
     }
 
     public func flush() async {
-        let existingTask = state.withLock { $0.drainTask }
-        await existingTask?.value
-        if state.withLock({ !$0.pending.isEmpty }) {
-            let task = ensureDrainTask()
-            await task?.value
+        while let task = state.withLock({ $0.drainTask }) {
+            await task.value
         }
     }
 
     private func enqueue(_ item: PendingWrite, forKey key: String) {
-        let shouldStart: Bool = state.withLock { s in
-            if s.pending[key] == nil {
-                s.order.append(key)
+        state.withLock { queue in
+            if queue.pending[key] == nil {
+                queue.order.append(key)
             }
-            s.pending[key] = item
-            if !s.draining {
-                s.draining = true
-                return true
+            queue.pending[key] = item
+            guard queue.drainTask == nil else { return }
+
+            let id = UUID()
+            queue.drainID = id
+            queue.drainTask = Task.detached(priority: .utility) { [self] in
+                drain(id)
             }
-            return false
-        }
-        if shouldStart {
-            startDrainTask()
         }
     }
 
-    private func ensureDrainTask() -> Task<Void, Never>? {
-        let result: (Task<Void, Never>?, Bool) = state.withLock { s in
-            if let existing = s.drainTask {
-                return (existing, false)
+    private func drain(_ id: UUID) {
+        let encoder = JSONEncoder()
+        while let (key, item, generation) = state.withLock({ $0.next(for: id) }) {
+            let data: Data?
+            switch item {
+            case .encode(let build):
+                data = build(encoder)
+            case .raw(let raw):
+                data = raw
             }
-            guard !s.pending.isEmpty else { return (nil, false) }
-            s.draining = true
-            return (nil, true)
-        }
-        if let existing = result.0 {
-            return existing
-        }
-        if result.1 {
-            return startDrainTask()
-        }
-        return nil
-    }
-
-    @discardableResult
-    private func startDrainTask() -> Task<Void, Never> {
-        let task = Task.detached(priority: .utility) { [weak self] in
-            guard let self else { return }
-            let encoder = JSONEncoder()
-            while let (key, item, generation) = self.state.withLock({ $0.next() }) {
-                let data: Data?
-                switch item {
-                case .encode(let build):
-                    data = build(encoder)
-                case .raw(let raw):
-                    data = raw
-                }
-                guard let data else { continue }
-                self.cacheAccess.withLock {
-                    let current = self.state.withLock { $0.generations[key, default: 0] }
-                    guard current == generation else { return }
-                    self.cache.writeData(data, forKey: key)
-                }
+            guard let data else { continue }
+            self.cacheAccess.withLock {
+                let current = self.state.withLock { $0.generations[key, default: 0] }
+                guard current == generation else { return }
+                self.cache.writeData(data, forKey: key)
             }
         }
-        state.withLock { s in
-            if s.draining {
-                s.drainTask = task
-            }
-        }
-        return task
     }
 }
