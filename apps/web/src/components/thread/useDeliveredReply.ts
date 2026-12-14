@@ -1,51 +1,104 @@
 import type { ThreadTurn } from "@scuttle/contracts";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { prefersSmooth } from "@/lib/motion.ts";
+import { groupImageBlocks } from "./markdownImages.ts";
 import { lexMarkdown } from "./markdownLex.ts";
+import { groupMessageBlocks } from "./markdownMessages.ts";
 import { trimSettledPendingLink } from "./markdownPendingLink.ts";
 
-function completedMessages(candidate: string) {
-  if (!candidate) return "";
-  // Only top-level blank lines separate messages. A code block can contain its own blank lines.
-  const blocks = lexMarkdown(candidate);
-  const boundary = blocks.findLastIndex((block) => block.type === "space");
-  if (boundary < 0) return "";
-  return blocks
-    .slice(0, boundary)
-    .map((block) => block.raw)
-    .join("");
+const pauseAfter = (characters: number) => Math.min(900, Math.max(350, characters * 5));
+
+function messageEnds(source: string, complete: boolean) {
+  const tokens = lexMarkdown(source);
+  const boundary = complete
+    ? tokens.length
+    : tokens.findLastIndex((token) => token.type === "space");
+  if (boundary < 0) return [];
+  const blocks = tokens.slice(0, boundary);
+  let length = 0;
+  let lastEnd = 0;
+  const previousEnds = blocks.map((block) => {
+    const previous = lastEnd;
+    length += block.raw.length;
+    if (block.type !== "space") lastEnd = length;
+    return previous;
+  });
+  const parts = groupImageBlocks(blocks);
+  const breaks: number[] = [];
+  for (const group of groupMessageBlocks(parts)) {
+    const part = parts[group.index];
+    // Galleries travel with the preceding message. Never split an inline image out of its paragraph.
+    if (part?.kind !== "token" || part.token.type === "def") continue;
+    const end = previousEnds[part.index];
+    if (end !== undefined && end > (breaks.at(-1) ?? 0)) breaks.push(end);
+  }
+  breaks.push(complete ? source.length : length);
+  return breaks;
 }
 
 export function useDeliveredReply(turn: ThreadTurn) {
-  const text = turn.assistantMessage;
+  const running = turn.status === "running";
   const approval = turn.approvals.find((item) => item.status === "pending");
   const step = turn.activities.findLast((item) => item.kind !== "thinking");
-  const paused = approval !== undefined || step?.status === "running";
+  const paused = running && (approval !== undefined || step?.status === "running");
   const boundary = approval?.id ?? step?.id;
-  const [sent, setSent] = useState(() => ({ boundary, text: paused ? text : "" }));
-  const [delivered, setDelivered] = useState({ prefix: "", text: "" });
+  const [cache, setCache] = useState({ source: "", running: true, ends: Array<number>() });
+  const [sent, setSent] = useState(() => ({
+    id: turn.id,
+    live: running,
+    boundary,
+    content: paused ? turn.assistantMessage.replaceAll("\r\n", "\n") : "",
+    delay: 0,
+  }));
+  const live = running || (sent.id === turn.id && sent.live && turn.status === "completed");
+  const delay = live && !paused ? sent.delay : 0;
+  // Start the gap when a bubble lands so a slow stream pays no extra delay.
+  useEffect(() => {
+    if (!delay) return;
+    const timer = setTimeout(() => setSent((current) => ({ ...current, delay: 0 })), delay);
+    return () => clearTimeout(timer);
+  }, [delay, sent.content, sent.id]);
 
-  if (turn.status !== "running") {
+  if (!live) {
+    const text = turn.assistantMessage;
     return {
       content: turn.status === "completed" ? text : trimSettledPendingLink(text),
       typing: false,
     };
   }
 
-  // A tool or approval can end a message before the provider sends a paragraph break.
-  const changed = sent.boundary !== boundary;
-  const confirmed = changed && paused ? text : text.startsWith(sent.text) ? sent.text : "";
-  if (changed || confirmed !== sent.text) setSent({ boundary, text: confirmed });
+  const text = turn.assistantMessage.replaceAll("\r\n", "\n");
+  const same = turn.id === sent.id && text.startsWith(sent.content);
+  const visible = same ? sent.content : "";
+  const flush = paused && (!same || boundary !== sent.boundary);
+  const split = text.lastIndexOf("\n\n");
+  const source = !running ? text : split < 0 ? "" : text.slice(0, split + 2);
+  const pace = !paused && (typeof window === "undefined" || prefersSmooth());
+  let content = visible;
+  let nextDelay = same && pace ? delay : 0;
+  if (flush) {
+    content = text;
+  } else if (!nextDelay && source.length > visible.length) {
+    const stale = cache.source !== source || cache.running !== running;
+    const ends = stale ? messageEnds(source, !running) : cache.ends;
+    if (stale) setCache({ source, running, ends });
+    const end = pace ? ends.find((value) => value > visible.length) : ends.at(-1);
+    if (end !== undefined && end > visible.length) {
+      content = source.slice(0, end);
+      if (pace) nextDelay = pauseAfter(end - visible.length);
+    }
+  }
 
-  const normalized = text.replaceAll("\r\n", "\n");
-  const end = normalized.lastIndexOf("\n\n");
-  const prefix = end < 0 ? "" : normalized.slice(0, end + 2);
-  // The prefix holds every message but the open one, so a chunk inside that last message leaves
-  // the lexer and the split alone.
-  const stale = delivered.prefix !== prefix;
-  const completed = stale ? completedMessages(prefix) : delivered.text;
-  if (stale) setDelivered({ prefix, text: completed });
-  return {
-    content: completed.length > confirmed.length ? completed : confirmed,
-    typing: !paused,
-  };
+  const done = !running && text.slice(content.length).trim() === "";
+  if (
+    done ||
+    !same ||
+    boundary !== sent.boundary ||
+    content !== sent.content ||
+    nextDelay !== sent.delay ||
+    !sent.live
+  ) {
+    setSent({ id: turn.id, live: !done, boundary, content, delay: done ? 0 : nextDelay });
+  }
+  return { content, typing: !paused && !done };
 }

@@ -1,7 +1,7 @@
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
-import { afterAll, afterEach, beforeAll, describe, expect, test } from "bun:test";
+import { afterAll, afterEach, beforeAll, describe, expect, jest, spyOn, test } from "bun:test";
 import type { ThreadTurn } from "@scuttle/contracts";
-import { ProviderId, ThreadId, TurnId } from "@scuttle/shared/ids";
+import { ActivityId, ApprovalId, ProviderId, ThreadId, TurnId } from "@scuttle/shared/ids";
 import * as motion from "motion/react";
 import { act } from "react";
 import type { Root } from "react-dom/client";
@@ -24,6 +24,7 @@ beforeAll(async () => {
 afterEach(async () => {
   await act(async () => root?.unmount());
   root = null;
+  jest.useRealTimers();
   document.body.innerHTML = "";
 });
 
@@ -97,24 +98,165 @@ describe("ThreadTurnView live mark", () => {
   });
 });
 
-describe("thread message delivery", () => {
-  test("delivers whole messages between typing bubbles", async () => {
-    root = client.createRoot(document.body.appendChild(document.createElement("div")));
-    const update = (assistantMessage: string, status: ThreadTurn["status"] = "running") =>
-      render(true, { ...TURN, assistantMessage, status });
-    const messages = () =>
-      Array.from(document.querySelectorAll("[data-assistant-messages] p"), (p) => p.textContent);
+const advance = (ms: number) => act(async () => jest.advanceTimersByTime(ms));
 
+const update = (assistantMessage: string, status: ThreadTurn["status"] = "running") =>
+  render(true, { ...TURN, assistantMessage, status });
+
+const checkReply = (paragraphs: string[], typing: boolean) => {
+  expect(
+    Array.from(document.querySelectorAll("[data-assistant-messages] p"), (p) => p.textContent),
+  ).toEqual(paragraphs);
+  expect(document.querySelector("[data-typing-bubble]") !== null).toBe(typing);
+};
+
+describe("paced replies", () => {
+  const text = "One\n\nTwo\n\nThree";
+  const mount = async (status: ThreadTurn["status"] = "running") => {
+    jest.useFakeTimers();
+    root = client.createRoot(document.body.appendChild(document.createElement("div")));
+    await update(status === "running" ? "" : text, status);
+  };
+
+  test("holds back an unfinished paragraph until completion and the gap have both passed", async () => {
+    await mount();
     await update("First");
-    expect(messages()).toEqual([]);
-    expect(document.querySelector("[data-typing-bubble]")).not.toBeNull();
+    checkReply([], true);
     await update("First message.\n\nSec");
-    expect(messages()).toEqual(["First message."]);
+    checkReply(["First message."], true);
     await update("First message.\n\nSecond");
-    expect(messages()).toEqual(["First message."]);
-    expect(document.querySelector("[data-typing-bubble]")).not.toBeNull();
+    checkReply(["First message."], true);
     await update("First message.\n\nSecond message.", "completed");
-    expect(messages()).toEqual(["First message.", "Second message."]);
+    checkReply(["First message."], true);
+    await advance(350);
+    checkReply(["First message.", "Second message."], false);
+  });
+
+  test("caps the pause after a long bubble and adds no delay to a slow stream", async () => {
+    await mount();
+    const long = "x".repeat(500);
+    await update(long + "\n\nTwo\n\n");
+    await advance(899);
+    checkReply([long], true);
+    await advance(1);
+    checkReply([long, "Two"], true);
+    await advance(1000);
+    await update(long + "\n\nTwo\n\nThree", "completed");
+    checkReply([long, "Two", "Three"], false);
+  });
+
+  test("opens completed history in full", async () => {
+    await mount("completed");
+    checkReply(["One", "Two", "Three"], false);
+  });
+
+  test("paces a single chunk while the last paragraph is still open", async () => {
+    await mount();
+    await update(text + "\n\n");
+    checkReply(["One"], true);
+    await advance(349);
+    await update(text + "\n\nTail");
+    checkReply(["One"], true);
+    await advance(1);
+    checkReply(["One", "Two"], true);
+    await advance(350);
+    checkReply(["One", "Two", "Three"], true);
+  });
+
+  test("finishes a buffered reply without restarting the gap", async () => {
+    await mount();
+    await update(text);
+    checkReply(["One"], true);
+    await advance(200);
+    await update(text, "completed");
+    checkReply(["One"], true);
+    await advance(150);
+    checkReply(["One", "Two"], true);
+    await advance(350);
+    checkReply(["One", "Two", "Three"], false);
+  });
+
+  test("reduced motion skips all gaps", async () => {
+    await mount();
+    const media = window.matchMedia("(prefers-reduced-motion: reduce)");
+    Object.defineProperty(media, "matches", { value: true });
+    const query = spyOn(window, "matchMedia").mockReturnValue(media);
+    try {
+      await update(text);
+      checkReply(["One", "Two"], true);
+      await update(text, "completed");
+      checkReply(["One", "Two", "Three"], false);
+    } finally {
+      query.mockRestore();
+    }
+  });
+
+  for (const status of ["failed", "interrupted"] as const) {
+    test(`${status} flushes the queue and trims an unfinished destination`, async () => {
+      await mount();
+      await update(text);
+      await update(text + " [link](https://example", status);
+      checkReply(["One", "Two", "Three "], false);
+      await advance(1000);
+      checkReply(["One", "Two", "Three "], false);
+    });
+  }
+
+  test("tool and approval boundaries confirm an open paragraph", async () => {
+    await mount();
+    const ids = { threadId: TURN.threadId, turnId: TURN.id };
+    await update(text);
+    await render(true, {
+      ...TURN,
+      status: "running",
+      assistantMessage: text,
+      activities: [
+        {
+          ...ids,
+          id: ActivityId.make("step"),
+          kind: "command",
+          label: "Check",
+          activeLabel: "Checking",
+          status: "running",
+          startedAt: TURN.startedAt,
+        },
+      ],
+    });
+    checkReply(["One", "Two", "Three"], false);
+    await update(text);
+    checkReply(["One", "Two", "Three"], true);
+    await render(true, {
+      ...TURN,
+      status: "running",
+      assistantMessage: text + "\n\nFour",
+      approvals: [
+        {
+          ...ids,
+          id: ApprovalId.make("approval"),
+          kind: "permission",
+          title: "Allow?",
+          options: [],
+          status: "pending",
+          createdAt: TURN.startedAt,
+        },
+      ],
+    });
+    checkReply(["One", "Two", "Three", "Four"], false);
+  });
+
+  test("keeps lists, code, links and trailing images intact", async () => {
+    await mount();
+    await update(
+      "Details\n\n- A\n\n- B\n\n```ts\na\n\nb\n```\n\n[End](https://example.com)\n\n![plot](https://example.com/a.png)",
+      "completed",
+    );
+    expect(document.querySelectorAll("li")).toHaveLength(2);
+    expect(document.querySelector("pre")).toBeNull();
+    await advance(350);
+    expect(document.querySelector("pre")?.textContent).toContain("a\n\nb");
+    await advance(350);
+    expect(document.querySelector("a")?.textContent).toContain("End");
+    expect(document.querySelector("img")).not.toBeNull();
     expect(document.querySelector("[data-typing-bubble]")).toBeNull();
   });
 });
