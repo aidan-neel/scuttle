@@ -247,7 +247,6 @@ struct ScuttleSwitch: View {
                 .overlay(alignment: isOn ? .trailing : .leading) {
                     Circle()
                         .fill(Color.white)
-                        .shadow(color: .black.opacity(0.25), radius: 2, y: 1)
                         .padding(2.5)
                 }
                 .frame(minHeight: 44)

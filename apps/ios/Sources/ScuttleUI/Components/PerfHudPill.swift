@@ -20,7 +20,7 @@ struct PerfHudPill: View {
         .foregroundStyle(palette.fgMuted)
         .padding(.horizontal, 10)
         .frame(height: 24)
-        .liquidGlass(in: Capsule())
+        .background(palette.panel, in: Capsule())
         .accessibilityElement(children: .combine)
         .accessibilityLabel("Performance: p95 \(Formatting.latencyMs(perf.p95InteractionMs))")
     }

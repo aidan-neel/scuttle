@@ -38,8 +38,13 @@ struct DrawerView: View {
         .scrollDismissesKeyboard(.interactively)
         #endif
         .refreshable { await store.refreshAccountAndWorkspaces() }
-        .safeAreaInset(edge: .top, spacing: 0) { topBar }
-        .safeAreaInset(edge: .bottom, spacing: 0) { bottomSearchDock }
+        .safeAreaInset(edge: .top, spacing: 0) {
+            VStack(spacing: 0) {
+                topBar
+                searchBar
+            }
+            .background(palette.sidebar.ignoresSafeArea(edges: .top))
+        }
         .background(palette.sidebar.ignoresSafeArea())
         .foregroundStyle(palette.fg)
         .buttonStyle(.plain)
@@ -63,7 +68,7 @@ struct DrawerView: View {
                     .padding(.horizontal, 12)
                     .frame(height: 32)
                     .scuttlePrimaryButton(in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-                    .buttonStyle(LiquidGlassPressStyle())
+                    .buttonStyle(PressableStyle())
             }
             .padding(12)
             .scuttleRaisedCard(cornerRadius: 12)
@@ -82,7 +87,7 @@ struct DrawerView: View {
                     .padding(.horizontal, 10)
                     .frame(height: 28)
                     .scuttleRaisedButton(in: RoundedRectangle(cornerRadius: 7, style: .continuous))
-                    .buttonStyle(LiquidGlassPressStyle())
+                    .buttonStyle(PressableStyle())
             }
             .padding(.horizontal, 16)
             .padding(.top, 6)
@@ -103,41 +108,40 @@ struct DrawerView: View {
                 ZStack {
                     if case .directOnly = store.auth {
                         Image(systemName: "gearshape")
-                            .font(.system(size: 17, weight: .medium))
+                            .font(.system(size: 21, weight: .medium))
                     } else {
                         Circle().fill(palette.accent)
-                            .frame(width: 26, height: 26)
+                            .frame(width: 32, height: 32)
                         Text(String(account.name.prefix(1)).uppercased())
-                            .font(.system(size: 13.5, weight: .semibold))
+                            .font(.system(size: 15, weight: .semibold))
                             .foregroundStyle(palette.onPrimary)
                     }
                 }
-                .frame(width: 38, height: 38)
-                .liquidGlass(in: Circle())
-                .contentShape(Rectangle().inset(by: -4))
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
             }
-            .buttonStyle(LiquidGlassPressStyle())
+            .buttonStyle(PressableStyle())
             .accessibilityLabel("Settings")
 
             Spacer(minLength: 0)
 
             Button(action: newThread) {
                 Image(systemName: "square.and.pencil")
-                    .font(.system(size: 17, weight: .medium))
-                    .frame(width: 38, height: 38)
-                    .liquidGlass(in: Circle())
-                    .contentShape(Rectangle().inset(by: -4))
+                    .font(.system(size: 21, weight: .medium))
+                    .foregroundStyle(palette.accentText)
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
             }
-            .buttonStyle(LiquidGlassPressStyle())
+            .buttonStyle(PressableStyle())
             .accessibilityLabel("New thread")
             .contextMenu {
                 Button("New thread", systemImage: "square.and.pencil", action: newThread)
                 Button("New bot", systemImage: "sparkles") { present(.createBot) }
             }
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 6)
-        .background(palette.sidebar.opacity(0.94))
+        .overlay { Text("Scuttle").font(.title3.bold()).accessibilityAddTraits(.isHeader) }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 3)
     }
 
     private func newThread() {
@@ -148,27 +152,23 @@ struct DrawerView: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
                 Text("Bots")
-                    .font(.system(size: 14, weight: .medium))
-                    .foregroundStyle(palette.fgMuted)
+                    .font(.title3.bold())
+                    .accessibilityAddTraits(.isHeader)
                 Spacer()
                 Button {
                     present(.createBot)
                 } label: {
                     HStack(spacing: 4) {
                         Image(systemName: "plus").font(.system(size: 11.5, weight: .semibold))
-                        Text("New bot").font(.system(size: 13, weight: .medium))
+                        Text("New bot").font(.subheadline.weight(.semibold))
                     }
-                    .foregroundStyle(palette.fg)
-                    .padding(.horizontal, 10)
-                    .frame(height: 30)
-                    .scuttleRaisedButton(in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-                    .contentShape(Rectangle().inset(by: -4))
+                    .foregroundStyle(palette.accentText)
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
                 }
-                .buttonStyle(LiquidGlassPressStyle())
+                .buttonStyle(PressableStyle())
             }
             .padding(.horizontal, 16)
-            .padding(.top, 10)
-            .padding(.bottom, 6)
 
             if matchingBots.isEmpty {
                 VStack(alignment: .leading, spacing: 10) {
@@ -196,7 +196,7 @@ struct DrawerView: View {
                         .frame(maxWidth: .infinity, minHeight: 36)
                         .scuttlePrimaryButton(in: RoundedRectangle(cornerRadius: 9, style: .continuous))
                     }
-                    .buttonStyle(LiquidGlassPressStyle(scale: 0.97))
+                    .buttonStyle(PressableStyle(pressedScale: 0.97))
                 }
                 .padding(14)
                 .scuttleRaisedCard(cornerRadius: 12)
@@ -237,8 +237,8 @@ struct DrawerView: View {
             } else if !isFiltering || !items.isEmpty {
                 HStack(spacing: 6) {
                     Text("Threads")
-                        .font(.system(size: 14, weight: .medium))
-                        .foregroundStyle(palette.fgMuted)
+                        .font(.title3.bold())
+                        .accessibilityAddTraits(.isHeader)
                     Spacer()
                     if !items.isEmpty {
                         Text("\(items.count)")
@@ -279,8 +279,64 @@ struct DrawerView: View {
         }
     }
 
-    private var bottomSearchDock: some View {
-        VStack(spacing: 8) {
+    private var searchBar: some View {
+        VStack(spacing: 6) {
+            HStack(spacing: 6) {
+                HStack(spacing: 8) {
+                    Image(systemName: "magnifyingglass")
+                        .font(.system(size: 15, weight: .medium))
+                        .foregroundStyle(palette.fgSubtle)
+                    if snapshot {
+                        Text("Search bots and threads")
+                            .font(.system(size: 15.5))
+                            .foregroundStyle(palette.fgSubtle)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    } else {
+                        TextField(
+                            "Search bots and threads",
+                            text: $query,
+                            prompt: Text("Search bots and threads").foregroundStyle(palette.fgSubtle)
+                        )
+                        .font(.system(size: 15.5))
+                        .textFieldStyle(.plain)
+                        .autocorrectionDisabled()
+                        .focused($searchFocused)
+                    }
+                    if !query.isEmpty {
+                        Button {
+                            query = ""
+                        } label: {
+                            Image(systemName: "xmark.circle.fill")
+                                .font(.system(size: 15.5))
+                                .foregroundStyle(palette.fgSubtle)
+                        }
+                        .buttonStyle(PressableStyle())
+                        .accessibilityLabel("Clear search")
+                    }
+                }
+                .padding(.horizontal, 14)
+                .frame(height: 38)
+                .background(palette.panel, in: Capsule())
+
+                Menu {
+                    Button("New bot", systemImage: "sparkles") { present(.createBot) }
+                    Divider()
+                    Button("Usage & Limits", systemImage: "chart.xyaxis.line") { present(.usage) }
+                    Button("Providers", systemImage: "cpu") { present(.providers) }
+                    Button("Environments", systemImage: "desktopcomputer") { present(.environments) }
+                    Divider()
+                    Button("Settings", systemImage: "gearshape") { present(.settings) }
+                } label: {
+                    Image(systemName: "square.grid.2x2")
+                        .font(.system(size: 19, weight: .medium))
+                        .foregroundStyle(palette.fg)
+                        .frame(width: 44, height: 44)
+                }
+                .accessibilityLabel("Workspace menu")
+            }
+            .padding(.leading, 16)
+            .padding(.trailing, 10)
+
             if searchFocused || isFiltering {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 6) {
@@ -290,10 +346,10 @@ struct DrawerView: View {
                                 scope = item
                             } label: {
                                 Text(item.rawValue)
-                                    .font(.system(size: 12, weight: active ? .semibold : .medium))
+                                    .font(.system(size: 13, weight: active ? .semibold : .medium))
                                     .foregroundStyle(active ? palette.onPrimary : palette.fgMuted)
                                     .padding(.horizontal, 10)
-                                    .frame(height: 26)
+                                    .frame(height: 32)
                                     .background(
                                         active ? palette.primaryFill : palette.panel,
                                         in: Capsule()
@@ -310,67 +366,8 @@ struct DrawerView: View {
                     .padding(.horizontal, 14)
                 }
             }
-
-            ScuttleGlassGroup(spacing: 10) {
-                HStack(spacing: 10) {
-                    Menu {
-                        Button("New bot", systemImage: "sparkles") { present(.createBot) }
-                        Divider()
-                        Button("Usage & Limits", systemImage: "chart.xyaxis.line") { present(.usage) }
-                        Button("Providers", systemImage: "cpu") { present(.providers) }
-                        Button("Environments", systemImage: "desktopcomputer") { present(.environments) }
-                        Divider()
-                        Button("Settings", systemImage: "gearshape") { present(.settings) }
-                    } label: {
-                        Image(systemName: "square.grid.2x2")
-                            .font(.system(size: 16.5, weight: .medium))
-                            .foregroundStyle(palette.fg)
-                            .frame(width: 44, height: 44)
-                            .liquidGlass(in: Circle())
-                    }
-                    .accessibilityLabel("Workspace menu")
-
-                    HStack(spacing: 8) {
-                        Image(systemName: "magnifyingglass")
-                            .font(.system(size: 15, weight: .medium))
-                            .foregroundStyle(palette.fgSubtle)
-                        if snapshot {
-                            Text("Search")
-                                .font(.system(size: 15.5))
-                                .foregroundStyle(palette.fgSubtle)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                        } else {
-                            TextField(
-                                "Search",
-                                text: $query,
-                                prompt: Text("Search").foregroundStyle(palette.fgSubtle)
-                            )
-                            .font(.system(size: 15.5))
-                            .textFieldStyle(.plain)
-                            .autocorrectionDisabled()
-                            .focused($searchFocused)
-                        }
-                        if !query.isEmpty {
-                            Button {
-                                query = ""
-                            } label: {
-                                Image(systemName: "xmark.circle.fill")
-                                    .font(.system(size: 15.5))
-                                    .foregroundStyle(palette.fgSubtle)
-                            }
-                            .buttonStyle(PressableStyle())
-                            .accessibilityLabel("Clear search")
-                        }
-                    }
-                    .padding(.horizontal, 14)
-                    .frame(height: 44)
-                    .liquidGlass(in: Capsule(), interactive: false)
-                }
-            }
-            .padding(.horizontal, 14)
         }
-        .padding(.top, 8)
-        .padding(.bottom, snapshot ? 10 : 12)
+        .padding(.bottom, 6)
     }
 
     private var isFiltering: Bool {

@@ -74,7 +74,7 @@ struct EnvironmentsSheet: View {
                     .foregroundStyle(palette.onPrimary)
                     .scuttlePrimaryButton(in: RoundedRectangle(cornerRadius: 11, style: .continuous))
             }
-            .buttonStyle(LiquidGlassPressStyle(scale: 0.96))
+            .buttonStyle(PressableStyle(pressedScale: 0.96))
             Button {
                 direct = true
             } label: {
@@ -85,7 +85,7 @@ struct EnvironmentsSheet: View {
                     .foregroundStyle(palette.fg)
                     .scuttleRaisedButton(in: RoundedRectangle(cornerRadius: 11, style: .continuous))
             }
-            .buttonStyle(LiquidGlassPressStyle(scale: 0.96))
+            .buttonStyle(PressableStyle(pressedScale: 0.96))
         }
     }
 

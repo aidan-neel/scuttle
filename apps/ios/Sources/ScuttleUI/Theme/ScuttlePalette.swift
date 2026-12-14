@@ -14,7 +14,6 @@ struct ScuttlePalette: Sendable, Equatable {
     let hairline: Color
     let edge: Color
     let edgeStrong: Color
-    let sheen: Color
     let fg: Color
     let fgMuted: Color
     let fgSubtle: Color
@@ -23,14 +22,12 @@ struct ScuttlePalette: Sendable, Equatable {
     var chipFill: Color { edgeInk.opacity(isDark ? 0.07 : 0.06) }
     let fgFaint: Color
     let accent: Color
-    let primaryTop: Color
     let success: Color
     let warning: Color
     let danger: Color
     let primaryFill: Color
     let onPrimary: Color
     let codePill: Color
-    let glass: GlassTokens
 
     func usageProviderColor(_ kind: String) -> Color {
         switch kind.lowercased() {
@@ -65,69 +62,69 @@ struct ScuttlePalette: Sendable, Equatable {
     }
 
     static let obsidian = ScuttlePalette(
-        dark: Surfaces(chrome: 0x080809, sidebar: 0x0B0B0C, canvas: 0x0F0F11, panel: 0x151518, grouped: 0x161619, raised: 0x1E1E22, bubble: 0x222226),
-        ink: Ink(fg: 0xF0F0F2, muted: 0xA8A8AE, subtle: 0x8A8A91, faint: 0x6E6E75),
-        accent: 0x3F6EF0, primaryTop: 0x5280FA, accentText: 0x7D9BFF,
-        signals: .carbon, edgeInk: .white, veil: 0x131316
+        dark: Surfaces(chrome: 0x000000, sidebar: 0x000000, canvas: 0x000000, panel: 0x17181B, grouped: 0x101113, raised: 0x202124, bubble: 0x202124),
+        ink: Ink(fg: 0xF5F6F7, muted: 0xAFB4BB, subtle: 0x959BA4, faint: 0x6E6E75),
+        accent: 0x3F6EF0, accentText: 0x7D9BFF,
+        signals: .carbon, edgeInk: .white
     )
 
     static let obsidianPaper = ScuttlePalette(
         dark: Surfaces(chrome: 0x090908, sidebar: 0x0C0C0B, canvas: 0x111110, panel: 0x171715, grouped: 0x181816, raised: 0x20201E, bubble: 0x1E1E1C),
         ink: Ink(fg: 0xEFECE6, muted: 0xA6A49E, subtle: 0x8A8882, faint: 0x706E68),
-        accent: 0x3F6EF0, primaryTop: 0x5280FA, accentText: 0x7D9BFF,
-        signals: .carbon, edgeInk: Color(hex: 0xFAF9F5), veil: 0x141412
+        accent: 0x3F6EF0, accentText: 0x7D9BFF,
+        signals: .carbon, edgeInk: Color(hex: 0xFAF9F5)
     )
 
     static let midnight = ScuttlePalette(
         dark: Surfaces(chrome: 0x090C14, sidebar: 0x0C111B, canvas: 0x101622, panel: 0x151D2C, grouped: 0x141B29, raised: 0x1A2436, bubble: 0x1A2436),
         ink: Ink(fg: 0xE8EDF5, muted: 0x9EACC4, subtle: 0x8B98AE, faint: 0x6F7D95),
-        accent: 0x4C8BF5, primaryTop: 0x5A95F7, accentText: 0x8AB4FF,
-        signals: .carbon, edgeInk: Color(hex: 0xC5D3EE), veil: 0x121A28
+        accent: 0x4C8BF5, accentText: 0x8AB4FF,
+        signals: .carbon, edgeInk: Color(hex: 0xC5D3EE)
     )
 
     static let nord = ScuttlePalette(
         dark: Surfaces(chrome: 0x22262F, sidebar: 0x272C36, canvas: 0x2E3440, panel: 0x353C4A, grouped: 0x333A47, raised: 0x3B4252, bubble: 0x3B4252),
         ink: Ink(fg: 0xECEFF4, muted: 0xBCC7D8, subtle: 0xA3AEC0, faint: 0x8A96AB),
-        accent: 0x88C0D0, primaryTop: 0x96CAD8, accentText: 0x88C0D0, onPrimary: 0x1A2029,
+        accent: 0x88C0D0, accentText: 0x88C0D0, onPrimary: 0x1A2029,
         signals: Signals(success: 0xA3BE8C, warning: 0xEBCB8B, danger: 0xBF616A),
-        edgeInk: Color(hex: 0xD8DEE9), veil: 0x2B313C
+        edgeInk: Color(hex: 0xD8DEE9)
     )
 
     static let espresso = ScuttlePalette(
         dark: Surfaces(chrome: 0x100D0B, sidebar: 0x14110F, canvas: 0x181512, panel: 0x1F1B17, grouped: 0x1D1915, raised: 0x26211C, bubble: 0x25201B),
         ink: Ink(fg: 0xEEE9E2, muted: 0xB1A89C, subtle: 0x958C80, faint: 0x857D73),
-        accent: 0xD97757, primaryTop: 0xE08364, accentText: 0xF0A489,
+        accent: 0xD97757, accentText: 0xF0A489,
         signals: Signals(success: 0x6BBF85, warning: 0xE8B45A, danger: 0xEA6C63),
-        edgeInk: Color(hex: 0xF5EBDD), veil: 0x1C1814
+        edgeInk: Color(hex: 0xF5EBDD)
     )
 
     static let charcoal = ScuttlePalette(
         dark: Surfaces(chrome: 0x0C0C0C, sidebar: 0x0F0F0F, canvas: 0x121212, panel: 0x181818, grouped: 0x191919, raised: 0x222222, bubble: 0x1F1F1F),
         ink: Ink(fg: 0xE6E6E4, muted: 0xA2A2A0, subtle: 0x8A8A88, faint: 0x727270),
-        accent: 0x2383E2, primaryTop: 0x3491EC, accentText: 0x4A9EEA,
-        signals: .carbon, edgeInk: .white, veil: 0x161616
+        accent: 0x2383E2, accentText: 0x4A9EEA,
+        signals: .carbon, edgeInk: .white
     )
 
     static let githubDark = ScuttlePalette(
         dark: Surfaces(chrome: 0x010409, sidebar: 0x010409, canvas: 0x0D1117, panel: 0x151B23, grouped: 0x151B23, raised: 0x212830, bubble: 0x212830),
         ink: Ink(fg: 0xF0F6FC, muted: 0x9198A1, subtle: 0x8B929B, faint: 0x6E7681),
-        accent: 0x1F6FEB, primaryTop: 0x2A78F0, accentText: 0x4493F8,
+        accent: 0x1F6FEB, accentText: 0x4493F8,
         signals: Signals(success: 0x3FB950, warning: 0xD29922, danger: 0xF85149),
-        edgeInk: Color(hex: 0xD1D7E0), veil: 0x151B23
+        edgeInk: Color(hex: 0xD1D7E0)
     )
 
     static let oneDark = ScuttlePalette(
         dark: Surfaces(chrome: 0x1E2227, sidebar: 0x21252B, canvas: 0x282C34, panel: 0x2C313A, grouped: 0x2C313A, raised: 0x2F343D, bubble: 0x2F343D),
         ink: Ink(fg: 0xDCDFE4, muted: 0xABB2BF, subtle: 0x9DA5B3, faint: 0x7F848E),
-        accent: 0x4D78CC, primaryTop: 0x5782D6, accentText: 0x61AFEF,
+        accent: 0x4D78CC, accentText: 0x61AFEF,
         signals: Signals(success: 0x98C379, warning: 0xE5C07B, danger: 0xE06C75),
-        edgeInk: Color(hex: 0xDCDFE4), veil: 0x282C34
+        edgeInk: Color(hex: 0xDCDFE4)
     )
 
     static let daylight = ScuttlePalette(
         light: Surfaces(chrome: 0xE9E9ED, sidebar: 0xEFEFF3, canvas: 0xFFFFFF, panel: 0xF7F7F9, grouped: 0xFFFFFF, raised: 0xFFFFFF, bubble: 0xF2F2F5),
         ink: Ink(fg: 0x141416, muted: 0x525159, subtle: 0x67666F, faint: 0x8A8992),
-        accent: 0x2563EB, primaryTop: 0x326EF0, accentText: 0x1D4ED8,
+        accent: 0x2563EB, accentText: 0x1D4ED8,
         signals: Signals(success: 0x166534, warning: 0x854D0E, danger: 0xB91C1C),
         edgeInk: Color(hex: 0x0F172A)
     )
@@ -135,18 +132,10 @@ struct ScuttlePalette: Sendable, Equatable {
     static let paper = ScuttlePalette(
         light: Surfaces(chrome: 0xEBE6DD, sidebar: 0xEEEAE1, canvas: 0xF8F5EF, panel: 0xFDFBF7, grouped: 0xFFFDF9, raised: 0xFFFFFF, bubble: 0xEFE9DF),
         ink: Ink(fg: 0x1F1B16, muted: 0x595046, subtle: 0x6E655A, faint: 0x8C8276),
-        accent: 0xC25934, primaryTop: 0xCC6541, accentText: 0xA3441F,
+        accent: 0xC25934, accentText: 0xA3441F,
         signals: Signals(success: 0x276749, warning: 0x8A5A14, danger: 0xA82626),
         edgeInk: Color(hex: 0x2A2116)
     )
-}
-
-struct GlassTokens: Sendable, Equatable {
-    let veil: Color
-    let solidVeil: Color
-    let rimTop: Color
-    let rimBottom: Color
-    let shadow: Color
 }
 
 private struct Surfaces {
@@ -179,12 +168,10 @@ private extension ScuttlePalette {
         dark surfaces: Surfaces,
         ink: Ink,
         accent: UInt32,
-        primaryTop: UInt32,
         accentText: UInt32,
         onPrimary: UInt32 = 0xFFFFFF,
         signals: Signals,
-        edgeInk: Color,
-        veil: UInt32
+        edgeInk: Color
     ) {
         self.init(
             isDark: true,
@@ -196,10 +183,9 @@ private extension ScuttlePalette {
             raised: Color(hex: surfaces.raised),
             bubble: Color(hex: surfaces.bubble),
             recessed: Color(hex: surfaces.sidebar),
-            hairline: edgeInk.opacity(0.075),
+            hairline: edgeInk.opacity(0.16),
             edge: edgeInk.opacity(0.085),
             edgeStrong: edgeInk.opacity(0.14),
-            sheen: edgeInk.opacity(0.045),
             fg: Color(hex: ink.fg),
             fgMuted: Color(hex: ink.muted),
             fgSubtle: Color(hex: ink.subtle),
@@ -207,20 +193,12 @@ private extension ScuttlePalette {
             edgeInk: edgeInk,
             fgFaint: Color(hex: ink.faint),
             accent: Color(hex: accent),
-            primaryTop: Color(hex: primaryTop),
             success: Color(hex: signals.success),
             warning: Color(hex: signals.warning),
             danger: Color(hex: signals.danger),
             primaryFill: Color(hex: accent),
             onPrimary: Color(hex: onPrimary),
-            codePill: edgeInk.opacity(0.08),
-            glass: GlassTokens(
-                veil: Color(hex: veil).opacity(0.88),
-                solidVeil: Color(hex: surfaces.panel).opacity(0.97),
-                rimTop: Color.white.opacity(0.15),
-                rimBottom: Color.white.opacity(0.05),
-                shadow: Color.black.opacity(0.46)
-            )
+            codePill: edgeInk.opacity(0.08)
         )
     }
 
@@ -228,7 +206,6 @@ private extension ScuttlePalette {
         light surfaces: Surfaces,
         ink: Ink,
         accent: UInt32,
-        primaryTop: UInt32,
         accentText: UInt32,
         signals: Signals,
         edgeInk: Color
@@ -243,10 +220,9 @@ private extension ScuttlePalette {
             raised: Color(hex: surfaces.raised),
             bubble: Color(hex: surfaces.bubble),
             recessed: Color(hex: surfaces.sidebar),
-            hairline: edgeInk.opacity(0.08),
+            hairline: edgeInk.opacity(0.14),
             edge: edgeInk.opacity(0.10),
             edgeStrong: edgeInk.opacity(0.18),
-            sheen: Color.white.opacity(0.75),
             fg: Color(hex: ink.fg),
             fgMuted: Color(hex: ink.muted),
             fgSubtle: Color(hex: ink.subtle),
@@ -254,20 +230,12 @@ private extension ScuttlePalette {
             edgeInk: edgeInk,
             fgFaint: Color(hex: ink.faint),
             accent: Color(hex: accent),
-            primaryTop: Color(hex: primaryTop),
             success: Color(hex: signals.success),
             warning: Color(hex: signals.warning),
             danger: Color(hex: signals.danger),
             primaryFill: Color(hex: accent),
             onPrimary: Color.white,
-            codePill: edgeInk.opacity(0.06),
-            glass: GlassTokens(
-                veil: Color.white.opacity(0.84),
-                solidVeil: Color.white.opacity(0.96),
-                rimTop: Color.white.opacity(0.9),
-                rimBottom: edgeInk.opacity(0.08),
-                shadow: edgeInk.opacity(0.08)
-            )
+            codePill: edgeInk.opacity(0.06)
         )
     }
 }

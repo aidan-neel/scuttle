@@ -74,13 +74,12 @@ struct LoginModeSwitch: View {
                                 RoundedRectangle(cornerRadius: 8, style: .continuous)
                                     .strokeBorder(palette.edge, lineWidth: 0.5)
                             }
-                            .shadow(color: .black.opacity(0.18), radius: 2, y: 1)
                             .matchedGeometryEffect(id: "login.segment", in: segmentSpace)
                     }
                 }
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressableStyle())
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 }

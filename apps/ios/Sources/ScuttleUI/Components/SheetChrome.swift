@@ -41,16 +41,18 @@ struct SheetScaffold<Content: View>: View {
                 dismiss()
             } label: {
                 Image(systemName: "xmark")
-                    .font(.system(size: 13, weight: .bold))
-                    .foregroundStyle(palette.fgMuted)
-                    .frame(width: 34, height: 34)
-                    .scuttleRaisedButton(in: Circle())
-                    .contentShape(Rectangle().inset(by: -5))
+                    .font(.system(size: 17, weight: .medium))
+                    .foregroundStyle(palette.fg)
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
             }
-            .buttonStyle(LiquidGlassPressStyle(scale: 0.9))
+            .buttonStyle(PressableStyle(pressedScale: 0.9))
             .accessibilityLabel("Close")
         }
-        .padding(.horizontal, 20)
+        .padding(.leading, 16)
+        .padding(.trailing, 6)
+        .padding(.bottom, 8)
+        .overlay(alignment: .bottom) { Hairline() }
         .padding(.bottom, 14)
     }
 }
@@ -63,7 +65,7 @@ extension View {
             .preferredColorScheme(palette.isDark ? .dark : .light)
             .presentationDetents(detents)
             .presentationDragIndicator(.visible)
-            .presentationCornerRadius(32)
+            .presentationCornerRadius(20)
             .presentationBackground(palette.sidebar)
     }
 }

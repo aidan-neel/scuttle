@@ -4,6 +4,7 @@
 
 ### iOS
 
+- Search bots and threads at the top of the inbox. Flat headers and controls keep conversation content separate from navigation in every theme.
 - Start a new thread from Home or an open conversation. Switching machines keeps the draft open. Swiping back from an existing chat saves an unfinished reply for that chat while the app is running.
 - The composer shows the selected model and effort. Filter models by provider or star favorites. New bots use the projects and models of the machine you choose.
 - Buttons show a visible press even on a quick tap. Bot conversations show a single progress line while work is in flight.

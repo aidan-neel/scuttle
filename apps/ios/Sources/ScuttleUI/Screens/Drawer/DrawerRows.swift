@@ -90,7 +90,7 @@ struct DrawerRow: View {
             }
             .frame(width: 18, height: 22)
             VStack(alignment: .leading, spacing: 3.5) {
-                Text(prefs.title(thread)).font(.system(size: 15.5, weight: selected ? .semibold : .medium))
+                Text(prefs.title(thread)).font(.system(size: 16, weight: selected ? .bold : .semibold))
                 HStack(spacing: 6) {
                     if isPinned {
                         Image(systemName: "pin.fill")
@@ -109,18 +109,19 @@ struct DrawerRow: View {
                         MachineBadge(name: machineName, online: machineOnline)
                     }
                 }
-                .font(.system(size: 13)).foregroundStyle(palette.fgSubtle)
+                .font(.system(size: 14)).foregroundStyle(palette.fgSubtle)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            Text(Formatting.relativeTime(thread.updatedAt)).font(.system(size: 12.5).monospacedDigit()).foregroundStyle(palette.fgSubtle)
+            Text(Formatting.relativeTime(thread.updatedAt)).font(.system(size: 13).monospacedDigit()).foregroundStyle(palette.fgSubtle)
                 .frame(width: 44, alignment: .trailing)
         }
         .lineLimit(1)
-        .padding(.horizontal, 10).padding(.vertical, 9)
+        .padding(.horizontal, 10).padding(.vertical, 12)
         .background(
             selected ? palette.raised : .clear,
             in: RoundedRectangle(cornerRadius: 8, style: .continuous)
         )
+        .overlay(alignment: .bottom) { Hairline(leadingInset: 34) }
         .accessibilityElement(children: .combine)
     }
 }
@@ -249,13 +250,13 @@ struct BotListRow: View {
                         Spacer(minLength: 4)
                         if let updated = entry.thread?.updatedAt ?? entry.bot.updatedAt {
                             Text(Formatting.relativeTime(updated))
-                                .font(.system(size: 12.5).monospacedDigit())
+                                .font(.system(size: 13).monospacedDigit())
                                 .foregroundStyle(palette.fgSubtle)
                         }
                     }
                     HStack(spacing: 6) {
                         subtitle
-                            .font(.system(size: 13.5))
+                            .font(.system(size: 14))
                             .lineLimit(1)
                         Spacer(minLength: 4)
                         if entry.thread?.status.isNeedsInput == true || entry.bot.needsAttention == true {
@@ -267,7 +268,8 @@ struct BotListRow: View {
                 }
             }
             .padding(.horizontal, 16)
-            .padding(.vertical, 9)
+            .padding(.vertical, 12)
+            .overlay(alignment: .bottom) { Hairline(leadingInset: 64) }
             .contentShape(Rectangle())
         }
         .buttonStyle(RowButtonStyle())
@@ -321,13 +323,10 @@ struct MachineBadge: View {
                 .fill(online ? palette.success : palette.fgFaint)
                 .frame(width: 5.5, height: 5.5)
             Text(name)
-                .font(.system(size: 11.5, weight: .medium))
+                .font(.system(size: 12.5))
                 .foregroundStyle(palette.fgSubtle)
                 .lineLimit(1)
         }
-        .padding(.horizontal, 7)
-        .padding(.vertical, 2.5)
-        .background(palette.panel, in: Capsule())
-        .overlay { Capsule().strokeBorder(palette.edge, lineWidth: 0.5) }
+        .accessibilityElement(children: .combine)
     }
 }

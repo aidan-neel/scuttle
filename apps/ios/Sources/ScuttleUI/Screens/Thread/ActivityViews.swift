@@ -48,7 +48,7 @@ struct ApprovalBanner: View {
                     } label: {
                         label(option.label, primary: false)
                     }
-                    .buttonStyle(LiquidGlassPressStyle(scale: 0.96))
+                    .buttonStyle(PressableStyle(pressedScale: 0.96))
                 }
                 if approvals.count > 1 {
                     ActionMenu {
@@ -58,23 +58,20 @@ struct ApprovalBanner: View {
                     } label: {
                         label(approval.kind == "question" ? "Choose" : "Approve", primary: true, menu: true)
                     }
-                    .buttonStyle(LiquidGlassPressStyle(scale: 0.96))
+                    .buttonStyle(PressableStyle(pressedScale: 0.96))
                 } else if let option = approvals.first {
                     Button {
                         onRespond(option.id)
                     } label: {
                         label(option.label, primary: true)
                     }
-                    .buttonStyle(LiquidGlassPressStyle(scale: 0.96))
+                    .buttonStyle(PressableStyle(pressedScale: 0.96))
                 }
             }
         }
         .buttonStyle(.plain).foregroundStyle(palette.fg)
         .padding(12)
-        .background {
-            shape.fill(palette.panel)
-                .shadow(color: .black.opacity(palette.isDark ? 0.22 : 0.06), radius: 2, y: 1)
-        }
+        .background(palette.panel, in: shape)
         .overlay { shape.strokeBorder(palette.edge, lineWidth: 0.5) }
     }
 

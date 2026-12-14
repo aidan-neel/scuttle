@@ -119,9 +119,9 @@ struct CreateBotSheet: View {
                         .font(.system(size: 15, weight: .semibold))
                         .foregroundStyle(palette.onPrimary)
                         .frame(maxWidth: .infinity, minHeight: 44)
-                        .scuttlePrimaryButton(in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                        .scuttlePrimaryButton(in: Capsule())
                 }
-                .buttonStyle(LiquidGlassPressStyle(scale: 0.97))
+                .buttonStyle(PressableStyle(pressedScale: 0.97))
                 .disabled(busy || targetEnv == nil || name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }
             .foregroundStyle(palette.fg)
@@ -166,7 +166,7 @@ struct CreateBotSheet: View {
                                     }
                                 }
                         }
-                        .buttonStyle(LiquidGlassPressStyle())
+                        .buttonStyle(PressableStyle())
                         .accessibilityLabel(kind.rawValue.capitalized)
                         .accessibilityAddTraits(selected ? .isSelected : [])
                     }
@@ -193,7 +193,7 @@ struct CreateBotSheet: View {
                                 .frame(width: 34, height: 44)
                                 .contentShape(Rectangle())
                         }
-                        .buttonStyle(LiquidGlassPressStyle())
+                        .buttonStyle(PressableStyle())
                         .accessibilityLabel(swatch.capitalized)
                         .accessibilityAddTraits(selected ? .isSelected : [])
                     }

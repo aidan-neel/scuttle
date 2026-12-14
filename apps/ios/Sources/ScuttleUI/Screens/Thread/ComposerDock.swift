@@ -170,11 +170,14 @@ private struct ComposerEditor: View {
             .padding(.leading, 10)
             .padding(.trailing, 8)
             .padding(.vertical, 7)
-            .liquidGlass(in: RoundedRectangle(cornerRadius: 25, style: .continuous), interactive: false)
+            .background(palette.panel, in: RoundedRectangle(cornerRadius: 23, style: .continuous))
         }
         .foregroundStyle(palette.fg).buttonStyle(.plain)
         .padding(.horizontal, 12)
-        .padding(.bottom, 12)
+        .padding(.bottom, 8)
+        .padding(.top, 4)
+        .background(palette.canvas.ignoresSafeArea(edges: .bottom))
+        .overlay(alignment: .top) { Hairline() }
         .onChange(of: draft.isEmpty) {
             if !draft.isEmpty { startedEditing?() }
         }
@@ -229,7 +232,7 @@ private struct ComposerEditor: View {
 
             Button { pickingModel = true } label: {
                 Text(choice?.displayLabel(effort: effort) ?? "Choose model")
-                    .font(.system(size: 12.5, weight: .medium))
+                    .font(.system(size: 13, weight: .medium))
                     .foregroundStyle(palette.fgMuted)
                     .lineLimit(1)
                     .truncationMode(.middle)
@@ -239,7 +242,7 @@ private struct ComposerEditor: View {
             .buttonStyle(PressableStyle(pressedScale: 0.97))
             .disabled(busy)
         }
-        .padding(.horizontal, 8)
+        .padding(.horizontal, 4)
         .padding(.bottom, -6)
     }
 
@@ -289,7 +292,7 @@ private struct ComposerEditor: View {
                     .scuttleRaisedButton(in: Circle())
                     .contentShape(Rectangle().inset(by: -5))
             }
-            .buttonStyle(LiquidGlassPressStyle())
+            .buttonStyle(PressableStyle())
             .accessibilityLabel("Stop")
         } else {
             Button(action: send) {
@@ -300,7 +303,7 @@ private struct ComposerEditor: View {
                     .modifier(SendCircleStyle(active: !empty))
                     .contentShape(Rectangle().inset(by: -5))
             }
-            .buttonStyle(LiquidGlassPressStyle())
+            .buttonStyle(PressableStyle())
             .disabled(busy || empty)
             .accessibilityLabel(isRunning ? "Queue" : "Send")
         }
@@ -324,7 +327,7 @@ private struct ComposerEditor: View {
             .padding(.horizontal, 5)
             .contentShape(Rectangle().inset(by: -5))
         }
-        .buttonStyle(LiquidGlassPressStyle())
+        .buttonStyle(PressableStyle())
         .accessibilityLabel(choice.map { "Model: \($0.label)" } ?? "Choose model")
     }
 
@@ -434,7 +437,7 @@ private struct SendCircleStyle: ViewModifier {
         if active {
             content.scuttlePrimaryButton(in: Circle())
         } else {
-            content.scuttleRaisedButton(in: Circle())
+            content.background(palette.chipFill, in: Circle())
         }
     }
 }

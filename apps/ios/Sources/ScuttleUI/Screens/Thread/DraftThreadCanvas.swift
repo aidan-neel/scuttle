@@ -86,91 +86,65 @@ struct CanvasBar: View {
     @Environment(\.palette) private var palette
 
     var body: some View {
-        ScuttleGlassGroup(spacing: 10) {
-            HStack(spacing: 10) {
-                Button(action: goBack) {
-                    HStack(spacing: 5) {
-                        Image(systemName: "chevron.left")
-                            .font(.system(size: 15.5, weight: .semibold))
-                        if badgeCount > 0 {
-                            Text("\(badgeCount)")
-                                .font(.system(size: 11.5, weight: .bold).monospacedDigit())
-                                .foregroundStyle(palette.canvas)
-                                .padding(.horizontal, 5.5)
-                                .frame(minWidth: 19, minHeight: 19)
-                                .background(palette.fg, in: Capsule())
-                        }
+        HStack(spacing: 6) {
+            Button(action: goBack) {
+                HStack(spacing: 3) {
+                    Image(systemName: "arrow.left")
+                        .font(.system(size: 20, weight: .medium))
+                    if badgeCount > 0 {
+                        Text("\(badgeCount)")
+                            .font(.caption2.bold().monospacedDigit())
+                            .foregroundStyle(palette.onPrimary)
+                            .padding(.horizontal, 5)
+                            .frame(minWidth: 18, minHeight: 18)
+                            .background(palette.primaryFill, in: Capsule())
                     }
-                    .padding(.horizontal, badgeCount > 0 ? 10 : 0)
-                    .frame(minWidth: 38, minHeight: 38)
-                    .liquidGlass(in: Capsule())
-                    .contentShape(Rectangle().inset(by: -4))
                 }
-                .buttonStyle(LiquidGlassPressStyle())
-                .accessibilityLabel("Back")
-
-                Spacer(minLength: 0)
-
-                centerPill
-
-                Spacer(minLength: 0)
-
-                if let newThread {
-                    Button(action: newThread) {
-                        Image(systemName: "square.and.pencil")
-                            .font(.system(size: 15.5, weight: .semibold))
-                            .frame(width: 38, height: 38)
-                            .liquidGlass(in: Circle())
-                            .contentShape(Rectangle().inset(by: -4))
-                    }
-                    .buttonStyle(LiquidGlassPressStyle())
-                    .accessibilityLabel("New thread")
-                } else {
-                    Color.clear.frame(width: 38, height: 38)
-                }
+                .frame(minWidth: 44, minHeight: 44)
+                .contentShape(Rectangle())
             }
-        }
-        .lineLimit(1)
-        .foregroundStyle(palette.fg)
-        .buttonStyle(.plain)
-        .padding(.horizontal, 14)
-        .padding(.vertical, 6)
-        .background {
-            LinearGradient(
-                colors: [palette.canvas, palette.canvas.opacity(0.85), .clear],
-                startPoint: .top, endPoint: .bottom
-            )
-            .ignoresSafeArea(edges: .top)
-            .allowsHitTesting(false)
-        }
-    }
+            .buttonStyle(PressableStyle())
+            .accessibilityLabel("Back")
 
-    @ViewBuilder private var centerPill: some View {
-        let content = HStack(spacing: 7) {
-            if let bot {
-                BotIdenticonView(avatar: bot.avatar ?? BotAvatar(), size: 22, mood: .idle)
-                Text(bot.name)
-                    .font(.system(size: 15.5, weight: .semibold))
+            if let menu {
+                Button(action: menu) {
+                    HStack(spacing: 8) {
+                        if let bot {
+                            BotIdenticonView(avatar: bot.avatar ?? BotAvatar(), size: 28, mood: .idle)
+                        }
+                        Text(title)
+                        Image(systemName: "chevron.down")
+                            .font(.caption2.weight(.semibold))
+                            .foregroundStyle(palette.fgSubtle)
+                    }
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(PressableStyle(pressedScale: 0.97))
+                .accessibilityHint("Shows thread actions")
             } else {
                 Text(title)
-                    .font(.system(size: 15.5, weight: .semibold))
             }
-            if menu != nil {
-                Image(systemName: "chevron.down")
-                    .font(.system(size: 10, weight: .semibold))
-                    .foregroundStyle(palette.fgMuted)
-            }
-        }
-        .padding(.horizontal, 14)
-        .frame(minHeight: 38)
-        .liquidGlass(in: Capsule(), interactive: menu != nil)
 
-        if let menu {
-            Button(action: menu) { content }
-                .buttonStyle(LiquidGlassPressStyle(scale: 0.96))
-                .accessibilityHint("Shows thread actions")
-        } else {
-            content
+            Spacer(minLength: 0)
+
+            if let newThread {
+                Button(action: newThread) {
+                    Image(systemName: "square.and.pencil")
+                        .font(.system(size: 20, weight: .medium))
+                        .foregroundStyle(palette.accentText)
+                        .frame(width: 44, height: 44)
+                }
+                .buttonStyle(PressableStyle())
+                .accessibilityLabel("New thread")
+            }
         }
+        .font(.headline)
+        .lineLimit(1)
+        .foregroundStyle(palette.fg)
+        .padding(.horizontal, 6)
+        .padding(.vertical, 3)
+        .background(palette.canvas.ignoresSafeArea(edges: .top))
+        .overlay(alignment: .bottom) { Hairline() }
     }
 }
