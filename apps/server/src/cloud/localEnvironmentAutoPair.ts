@@ -1,6 +1,7 @@
 import { rmSync } from "node:fs";
 import { hostname } from "node:os";
 import {
+  type EnvironmentId,
   EnvironmentList,
   MachineInfo,
   PairApproveResponse,
@@ -27,7 +28,7 @@ type Session = NonNullable<CloudState["session"]>;
 
 interface RegistrationRun {
   readonly fresh: boolean;
-  observedCredsId: string | null;
+  observedCredsId: EnvironmentId | null;
 }
 
 export interface LocalEnvironmentOptions {
@@ -64,6 +65,10 @@ export const makeLocalEnvironment = (
     return creds && normalizeCloudUrl(creds.server) === server ? creds : null;
   };
 
+  const isTransient = (error: unknown) =>
+    error instanceof CloudUnavailableError ||
+    (error instanceof CloudRequestError && error.status >= 500 && error.status < 600);
+
   const revoke = (auth: Pick<Session, "issuer" | "token">, id: string, fallbackToken?: string) => {
     const send = (token: string) =>
       client.requestEmpty({
@@ -75,9 +80,16 @@ export const makeLocalEnvironment = (
 
     return send(auth.token).pipe(
       Effect.catch((error) => (fallbackToken ? send(fallbackToken) : Effect.fail(error))),
-      Effect.catch((error) =>
-        Effect.logWarning(`Could not revoke the Connect environment. ${error.message}`),
-      ),
+      Effect.as("ok" as const),
+      Effect.catch((error) => {
+        if (error instanceof CloudRequestError && (error.status === 404 || error.status === 410)) {
+          return Effect.succeed("ok" as const);
+        }
+        const outcome = isTransient(error) ? ("retry" as const) : ("failed" as const);
+        return Effect.logWarning(`Could not revoke the Connect environment. ${error.message}`).pipe(
+          Effect.as(outcome),
+        );
+      }),
       Effect.tap(() => Effect.sync(forget)),
     );
   };
@@ -116,15 +128,25 @@ export const makeLocalEnvironment = (
       }
 
       const { fresh } = run;
+      const prior = store.get().autoPair;
+      const pair = recorded(session);
       if (!initialAttempt && run.observedCredsId !== null && read.kind === "missing") {
+        const missingId = run.observedCredsId;
+        if (pair?.environmentId !== missingId) {
+          yield* store.update((state) => ({
+            ...state,
+            autoPair: { server, accountId: session.user.id, environmentId: missingId },
+          }));
+        }
+        const outcome = yield* revoke(session, missingId);
+        if (outcome === "retry") {
+          return yield* Effect.fail(new CloudUnavailableError({ cloudUrl: server }));
+        }
         yield* optOut(session, server);
-        yield* revoke(session, run.observedCredsId);
         return;
       }
 
       run.observedCredsId = creds?.environmentId ?? null;
-      const prior = store.get().autoPair;
-      const pair = recorded(session);
       if (
         creds &&
         !pair &&
@@ -146,9 +168,15 @@ export const makeLocalEnvironment = (
       }
 
       if (!creds && pair?.environmentId) {
-        if (!fresh) yield* optOut(session, server);
-        yield* revoke(session, pair.environmentId);
-        if (!fresh || readMachineCredsState(path).kind !== "missing") return;
+        const outcome = yield* revoke(session, pair.environmentId);
+        if (outcome === "retry") {
+          return yield* Effect.fail(new CloudUnavailableError({ cloudUrl: server }));
+        }
+        if (!fresh) {
+          yield* optOut(session, server);
+          return;
+        }
+        if (readMachineCredsState(path).kind !== "missing") return;
         yield* store.update(withoutPair);
       }
 
@@ -280,9 +308,7 @@ export const makeLocalEnvironment = (
         ),
       ),
     Effect.catch((error) => {
-      const transient =
-        error instanceof CloudUnavailableError ||
-        (error instanceof CloudRequestError && error.status >= 500 && error.status < 600);
+      const transient = isTransient(error);
       return Effect.logWarning(
         `Could not register this machine with Connect. ${error.message}`,
       ).pipe(Effect.as(transient));
@@ -297,12 +323,18 @@ export const makeLocalEnvironment = (
     const pair = recorded(session);
     const id = reason.kind === "removed" ? reason.id : pair?.environmentId;
     const creds = local();
-    if (!id || (creds ? creds.environmentId : pair?.environmentId) !== id) return;
+    if (!id) return;
+    if (reason.kind === "removed" && (creds ? creds.environmentId : pair?.environmentId) !== id) {
+      return;
+    }
 
-    if (reason.kind === "signOut") yield* revoke(session, id, creds?.machineToken);
+    const ownsCreds = creds?.environmentId === id;
+    if (reason.kind === "signOut") {
+      yield* revoke(session, id, ownsCreds ? creds.machineToken : undefined);
+    }
     if (reason.kind === "removed") yield* optOut(session, server);
 
-    if (creds) {
+    if (ownsCreds && creds) {
       const current = local();
       if (current?.environmentId === id && current.machineToken === creds.machineToken) {
         yield* deleteCredentials(path);

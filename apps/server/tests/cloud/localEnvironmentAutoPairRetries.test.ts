@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { existsSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import * as Effect from "effect/Effect";
 import { CLOUD_URL, SESSION_TOKEN } from "./cloudHarness.ts";
 import {
@@ -190,12 +190,56 @@ describe("local environment retries", () => {
     await run((service) =>
       Effect.gen(function* () {
         yield* login(service);
-        remote.replaceOnDelete = true;
+        remote.replaceOnRevoke = true;
         yield* service.signOut();
       }),
     );
     expect(remote.linked).toBe(false);
     expect(state().autoPair).toBeUndefined();
     expect(existsSync(path)).toBe(true);
+    expect(JSON.parse(readFileSync(path, "utf8")).machineToken).toBe("replaced-token");
+  });
+
+  it("keeps revoking an offline CLI unpair across transient 503s before opting out", async () => {
+    const { run, login, remote, path, state, calls } = setup([30, 30]);
+    await run((service) =>
+      Effect.gen(function* () {
+        yield* login(service);
+        remote.fail = "/environments";
+        yield* login(service);
+        rmSync(path);
+        remote.fail = "/env_1";
+        yield* waitFor(() => calls("/env_1").length === 1);
+        expect(state().autoPair?.environmentId).toBe(environment.id);
+        expect(remote.linked).toBe(true);
+        remote.fail = "";
+        yield* waitFor(() => state().autoPair?.environmentId === null);
+      }),
+    );
+    expect(remote.linked).toBe(false);
+    expect(state().autoPair?.environmentId).toBeNull();
+    expect(calls("/pair/start")).toHaveLength(1);
+  });
+
+  it("revokes owned autoPair on signOut when a manual pairing replaced cloud.json", async () => {
+    const { run, login, remote, path, state } = setup();
+    await run((service) =>
+      Effect.gen(function* () {
+        yield* login(service);
+        writeFileSync(
+          path,
+          JSON.stringify({
+            ...approved,
+            server: CLOUD_URL,
+            environmentId: "env_2",
+            machineToken: "manual-env-2-token",
+          }),
+        );
+        yield* service.signOut();
+      }),
+    );
+    expect(remote.linked).toBe(false);
+    expect(state().autoPair).toBeUndefined();
+    expect(JSON.parse(readFileSync(path, "utf8")).environmentId).toBe("env_2");
   });
 });

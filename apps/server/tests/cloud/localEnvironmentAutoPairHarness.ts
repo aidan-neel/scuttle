@@ -67,6 +67,7 @@ export const setup = (startupRetryMs = [10, 20]) => {
     status: 503,
     replaceOnPoll: false,
     replaceOnDelete: false,
+    replaceOnRevoke: false,
     corruptOnPoll: false,
     blockState: false,
     holdStart: false,
@@ -112,6 +113,11 @@ export const setup = (startupRetryMs = [10, 20]) => {
       remote.credentialsAtDelete = existsSync(path);
       if (remote.rejectUserDelete && call.authorization !== "Bearer " + approved.machineToken)
         return json({}, 401);
+      if (remote.replaceOnRevoke)
+        writeFileSync(
+          path,
+          JSON.stringify({ ...approved, server: CLOUD_URL, machineToken: "replaced-token" }),
+        );
       remote.linked = false;
       return new Response(null, { status: 204 });
     }
