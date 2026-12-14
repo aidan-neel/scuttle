@@ -11,7 +11,7 @@ use time::format_description::well_known::Rfc3339;
 
 use crate::log::DesktopLog;
 use crate::runtime::RuntimeController;
-use crate::update_auto::{AutoAction, AutoInstallStatus, auto_update_enabled, decide_auto_action};
+use crate::update_auto::{AutoAction, AutoInstallStatus, decide_auto_action};
 use crate::update_state::{Release, Status, UpdateState};
 use crate::update_track::{
     GithubRelease, Manifest, Track, pick_beta_manifest, release_page_url, releases_api_url,
@@ -37,6 +37,7 @@ struct Pending {
 pub struct UpdateController {
     app: AppHandle,
     repo: String,
+    auto_update: bool,
     data_dir: PathBuf,
     http: reqwest::Client,
     loopback_http: reqwest::Client,
@@ -58,6 +59,7 @@ impl UpdateController {
     pub fn new(
         app: AppHandle,
         repo: String,
+        auto_update: bool,
         data_dir: PathBuf,
         http: reqwest::Client,
         loopback_http: reqwest::Client,
@@ -68,6 +70,7 @@ impl UpdateController {
         Arc::new(Self {
             app,
             repo,
+            auto_update,
             data_dir,
             http,
             loopback_http,
@@ -102,9 +105,7 @@ impl UpdateController {
             tokio::time::sleep(FIRST_CHECK_DELAY).await;
             loop {
                 let state = checker.check(true).await;
-                if state.status == Status::Available
-                    && auto_update_enabled(std::env::var("SCUTTLE_AUTO_UPDATE").ok().as_deref())
-                {
+                if state.status == Status::Available && checker.auto_update {
                     let _ = checker.download().await;
                 }
                 tokio::time::sleep(CHECK_INTERVAL).await;
@@ -165,9 +166,10 @@ impl UpdateController {
         if current.is_unsupported() || current.is_transferring() {
             return;
         }
-        let Some(status) = self.fetch_auto_install_status().await else {
+        let Some(mut status) = self.fetch_auto_install_status().await else {
             return;
         };
+        status.auto_update = status.auto_update && self.auto_update;
 
         let action = decide_auto_action(current.status, status, self.is_main_window_active());
         match action {
@@ -189,9 +191,10 @@ impl UpdateController {
                 if last_failed_apply.is_some_and(|at| at.elapsed() < APPLY_RETRY_COOLDOWN) {
                     return;
                 }
-                let Some(fresh) = self.fetch_auto_install_status().await else {
+                let Some(mut fresh) = self.fetch_auto_install_status().await else {
                     return;
                 };
+                fresh.auto_update = fresh.auto_update && self.auto_update;
                 if decide_auto_action(self.state().status, fresh, self.is_main_window_active())
                     != AutoAction::Apply
                 {
