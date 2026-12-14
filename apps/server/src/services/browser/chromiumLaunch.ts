@@ -22,12 +22,13 @@ const waitForDevToolsPort = async (
 
   while (Date.now() < deadline) {
     const remaining = Math.max(50, deadline - Date.now());
+    let timer: ReturnType<typeof setTimeout> | undefined;
     const result = await Promise.race([
       reader.read(),
-      new Promise<{ readonly done: true; readonly value: undefined }>((resolve) =>
-        setTimeout(() => resolve({ done: true, value: undefined }), remaining),
-      ),
-    ]);
+      new Promise<{ readonly done: true; readonly value: undefined }>((resolve) => {
+        timer = setTimeout(() => resolve({ done: true, value: undefined }), remaining);
+      }),
+    ]).finally(() => clearTimeout(timer));
     if (result.value) {
       buf += decoder.decode(result.value, { stream: true });
       const match = /DevTools listening on ws:\/\/127\.0\.0\.1:(\d+)\//.exec(buf);

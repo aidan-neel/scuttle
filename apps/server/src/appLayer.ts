@@ -40,6 +40,7 @@ import * as ProjectService from "./services/ProjectService.ts";
 import * as ProviderAuthService from "./providers/ProviderAuthService.ts";
 import * as ProviderService from "./services/ProviderService.ts";
 import * as PrWatchService from "./services/PrWatchService.ts";
+import * as ResourceWatcher from "./services/ResourceWatcherService.ts";
 import * as ScheduledTaskService from "./services/ScheduledTaskService.ts";
 import * as RepoContextScanService from "./services/contextScan/RepoContextScanService.ts";
 import * as SkillService from "./services/SkillService.ts";
@@ -68,6 +69,7 @@ export const makeAppLayer = (
   >,
   mcpRegistry?: McpSessionRegistry,
   platformOptions?: {
+    readonly enableResourceWatcher?: boolean;
     readonly browserEngine?: CdpBrowserEngine;
     readonly enablePrWatchPolling?: boolean;
     readonly enableGithubIssueSync?: boolean;
@@ -199,11 +201,20 @@ export const makeAppLayer = (
     Layer.provide(projectLayer),
     Layer.provide(threadLayer),
   );
+  const previewLayer = PreviewService.layer(sharedBrowser).pipe(
+    Layer.provide(configLayer),
+    Layer.provide(eventBusLayer),
+  );
+  const resourceLayer = ResourceWatcher.layer(
+    sharedBrowser,
+    platformOptions?.enableResourceWatcher ?? false,
+  ).pipe(Layer.provide(previewLayer), Layer.provide(sqliteLayer));
   const agentLayer = AgentService.layer({
     runner: forgeOptions.runner,
     fetch: forgeOptions.fetch,
     ...agentOptions,
   }).pipe(
+    Layer.provide(resourceLayer),
     Layer.provide(environmentDirectoryLayer),
     Layer.provide(configLayer),
     Layer.provide(sqliteLayer),
@@ -214,10 +225,6 @@ export const makeAppLayer = (
     Layer.provide(gitLayer),
     Layer.provide(gitForgeLayer),
     Layer.provide(forgeAccountsLayer),
-  );
-  const previewLayer = PreviewService.layer(sharedBrowser).pipe(
-    Layer.provide(configLayer),
-    Layer.provide(eventBusLayer),
   );
   const prWatchLayer = PrWatchService.layer({
     runner: forgeOptions.runner,
@@ -349,6 +356,7 @@ export const makeAppLayer = (
     threadWorktreeLayer,
     gitForgeLayer,
     agentLayer,
+    resourceLayer,
     previewLayer,
     prWatchLayer,
     githubIssueSyncLayer,

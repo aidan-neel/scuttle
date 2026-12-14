@@ -9,7 +9,10 @@ import { CHROMIUM_TEST_TIMEOUT_MS } from "../support/chromium.ts";
 const isAlive = (pid: number) => {
   try {
     process.kill(pid, 0);
-    return !NodeFS.readFileSync(`/proc/${pid}/stat`, "utf8").includes(") Z ");
+    return (
+      process.platform !== "linux" ||
+      !NodeFS.readFileSync(`/proc/${pid}/stat`, "utf8").includes(") Z ")
+    );
   } catch {
     return false;
   }
@@ -86,7 +89,7 @@ describe("CdpBrowserEngine lifecycle", () => {
     CHROMIUM_TEST_TIMEOUT_MS,
   );
 
-  test(
+  test.skipIf(process.platform !== "linux")(
     "reaps Chromium left running by a server that was killed",
     async () => {
       const dir = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "scuttle-orphan-"));

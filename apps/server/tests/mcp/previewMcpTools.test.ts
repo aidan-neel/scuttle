@@ -34,6 +34,7 @@ const makeRecorder = () => {
   const actions: Array<PreviewActionInput> = [];
   const history: Array<PreviewHistoryInput> = [];
   const service = PreviewService.of({
+    reapIdle: unused,
     listTabs: () => Effect.succeed([]),
     getTab: unused,
     openTab: unused,

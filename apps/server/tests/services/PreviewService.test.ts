@@ -105,6 +105,33 @@ describe("PreviewService integration", () => {
   });
 
   it(
+    "reaps idle sessions, recycles only the sampled browser and launches again",
+    async () => {
+      await Effect.runPromise(
+        Effect.gen(function* () {
+          const preview = yield* PreviewService.PreviewService;
+          const first = yield* preview.openTab({});
+          yield* preview.reapIdle(0);
+          expect((yield* preview.listTabs()).map((tab) => tab.id)).toEqual([first.id]);
+          yield* preview.reapIdle(Number.MAX_SAFE_INTEGER);
+          expect(yield* preview.listTabs()).toEqual([]);
+          yield* preview.openTab({});
+          const pid = engine.browserPid;
+          if (pid === null) throw new Error("Missing Chromium process");
+          yield* Effect.promise(() => engine.recycle(pid));
+          expect(engine.browserPid).toBeNull();
+          const next = yield* preview.openTab({});
+          yield* Effect.promise(() => engine.recycle(pid));
+          expect(engine.browserPid).not.toBeNull();
+          expect((yield* preview.listTabs()).map((tab) => tab.id)).toEqual([next.id]);
+          yield* preview.closeTab(next.id);
+        }).pipe(Effect.provide(previewLayer)),
+      );
+    },
+    CHROMIUM_TEST_TIMEOUT_MS,
+  );
+
+  it(
     "opens, snapshots, interacts, resizes, toggles dark mode, captures diagnostics & PNG, and closes cleanly",
     async () => {
       const events: Array<ServerPushEvent> = [];
