@@ -11,6 +11,8 @@ import type { ComponentProps, ReactNode } from "react";
 import type { ActiveTurnDispatch } from "@/components/settings/preferences.ts";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { Tooltip } from "@/components/ui/Tooltip.tsx";
+import { formatShortcut } from "@/lib/shortcutLabels.ts";
+import { IS_MAC } from "@/speech/VoiceContext.tsx";
 import { cn } from "@/lib/utils";
 import {
   type ComposerProjectControl,
@@ -91,6 +93,16 @@ export function PlanModePill({ onPlanOff }: { readonly onPlanOff: () => void }) 
   );
 }
 
+const alternateSend = formatShortcut(IS_MAC, ["alt"], "Enter");
+
+const sendHint = (mode: ActiveDispatchMode | undefined) => {
+  if (mode === undefined) return undefined;
+
+  return mode === "steer"
+    ? `Steer now · ${alternateSend} to queue`
+    : `Queue message · ${alternateSend} to steer`;
+};
+
 interface ComposerActionRowProps {
   readonly compact: boolean;
   readonly plusMenu: ComponentProps<typeof ComposerPlusMenu>;
@@ -99,10 +111,12 @@ interface ComposerActionRowProps {
   readonly uploadError: string | null;
   readonly onDismissUploadError: () => void;
   readonly running: boolean;
+  readonly stoppable?: boolean;
   readonly canSend: boolean;
   readonly hasDraft: boolean;
   readonly onStop: (() => void) | undefined;
   readonly sendLabel?: string;
+  readonly dispatchMode?: ActiveDispatchMode | undefined;
   readonly voice?: ReactNode;
   readonly voicePill?: ReactNode;
 }
@@ -115,10 +129,12 @@ export function ComposerActionRow({
   uploadError,
   onDismissUploadError,
   running,
+  stoppable = false,
   canSend,
   hasDraft,
   onStop,
   sendLabel = "Send message",
+  dispatchMode,
   voice,
   voicePill,
 }: ComposerActionRowProps) {
@@ -147,9 +163,11 @@ export function ComposerActionRow({
         <div className="flex items-center gap-1 pointer-coarse:ml-1 pointer-coarse:gap-4">
           <ComposerPrimaryAction
             label={sendLabel}
+            hint={hasDraft ? sendHint(dispatchMode) : undefined}
             ready={hasDraft}
             disabled={!canSend}
-            onStop={running ? onStop : undefined}
+            onStop={running || stoppable ? onStop : undefined}
+            stopLabel={running ? "Stop running turn" : "Stop all workers"}
           />
         </div>
       </div>

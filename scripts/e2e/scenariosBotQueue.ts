@@ -147,6 +147,14 @@ const botMidTurnSteer: Scenario = {
     await page.press("Enter");
     await waitForRunning(h, thread);
     await typeInComposer(page, STEERED);
+    await page.hover('button[data-send-state="ready"]');
+    await page.waitForSelector("[data-tooltip-popup]", 3_000);
+    const hint = await page.text("[data-tooltip-popup]");
+    check(
+      "The send tooltip explains steering and the queue shortcut",
+      hint?.includes("Steer now") === true && hint.includes("Enter to queue"),
+      hint,
+    );
     await page.press("Enter");
     await waitForThread(h, thread, (detail) => turnsOf(detail).length === 2, 15_000);
     const settled = turnRows(await waitForIdle(h, thread, 30_000));

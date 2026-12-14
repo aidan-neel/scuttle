@@ -82,10 +82,10 @@ export function AgentWorkersDialog({
                   onClick={() => openWorker(worker.threadId)}
                   onMouseEnter={() => onPrefetchWorker?.(worker.threadId)}
                   onFocus={() => onPrefetchWorker?.(worker.threadId)}
-                  className="flex w-full items-center gap-3 rounded-row px-3 py-2 text-left outline-none transition-colors duration-(--dur-hover) hover:bg-fg/5 focus-visible:shadow-(--shadow-focus)"
+                  className="grid w-full grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-x-3 gap-y-1 rounded-row px-3 py-2 text-left outline-none transition-colors duration-(--dur-hover) hover:bg-fg/5 focus-visible:shadow-(--shadow-focus)"
                 >
-                  <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                    <span className="flex min-w-0 items-baseline gap-1.5 text-body">
+                  <span className="flex min-w-0 flex-col gap-0.5 max-sm:contents">
+                    <span className="flex min-w-0 items-baseline gap-1.5 text-body max-sm:col-span-full">
                       {worker.key !== null && (
                         <span className="shrink-0 font-medium text-fg tabular-nums">
                           {worker.key}
@@ -93,7 +93,7 @@ export function AgentWorkersDialog({
                       )}
                       <span
                         className={cn(
-                          "min-w-0 truncate",
+                          "min-w-0 truncate max-sm:line-clamp-2 max-sm:whitespace-normal max-sm:wrap-anywhere",
                           worker.key === null ? "font-medium text-fg" : "text-fg-secondary",
                         )}
                       >
@@ -104,7 +104,7 @@ export function AgentWorkersDialog({
                       {worker.modelLabel}
                     </span>
                   </span>
-                  <span className="w-14 shrink-0 text-right text-label text-fg-muted tabular-nums">
+                  <span className="text-right text-label text-fg-muted tabular-nums sm:min-w-14">
                     {formatWorkerCost(worker.costUsd)}
                   </span>
                   <span

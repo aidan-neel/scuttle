@@ -2,8 +2,7 @@ import { js } from "./scenarioKit.ts";
 
 export const RAIL = "[data-crew-rail]";
 const SLOT = "[data-crew-rail-slot]";
-const SEND_OR_STOP =
-  'form button[aria-label="Send message"], form button[aria-label="Stop running turn"]';
+const SEND_OR_STOP = "form button[data-send-state]";
 const COMPOSER_FORM = "form:has([data-composer-input])";
 const COLUMN = "[data-transcript-scroller] > .max-w-composer";
 const ACTIVITY = `${RAIL} ol[aria-label="Activity"]`;

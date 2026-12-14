@@ -27,6 +27,7 @@ import { ModelPicker } from "@/components/home/ModelPicker.tsx";
 import { Button } from "@/components/ui/Button.tsx";
 import {
   DialogAlert,
+  DialogBody,
   DialogCloseButton,
   DialogFooter,
   DialogSettingRow,
@@ -166,85 +167,92 @@ export function CreateAgentDialog({
       initialFocus={nameRef}
       finalFocus={finalFocus}
       popupRef={popupRef}
-      className="top-[15vh] w-[min(28.25rem,calc(100vw-2rem))]"
+      className="inset-y-0 my-auto h-fit max-h-[calc(100dvh-2rem)] w-[min(28.25rem,calc(100vw-2rem))]"
     >
       <form
+        className="flex min-h-0 flex-col"
         onSubmit={(event) => {
           event.preventDefault();
           void create();
         }}
       >
         <Dialog.Title className="sr-only">New bot</Dialog.Title>
-        <DialogCloseButton />
+        <DialogBody>
+          <div className="relative">
+            <DialogCloseButton />
 
-        <div className="flex flex-col items-center px-8 pt-11 pb-7">
-          <BotIdenticonPreview avatar={avatar} />
-          <input
-            ref={nameRef}
-            value={name}
-            onChange={(event) => setName(event.target.value)}
-            placeholder={fallbackName}
-            aria-label="Bot name"
-            spellCheck={false}
-            className="mt-3 w-full rounded-control bg-transparent px-2 py-0.5 text-center text-[1.375rem] leading-7 font-semibold tracking-[-0.02em] text-fg caret-fg outline-none transition-colors duration-(--dur-hover) placeholder:text-fg-faint hover:bg-fg/3 focus-visible:bg-fg/4"
-          />
-          <BotIdenticonPicker value={avatar} onChange={setAvatarChoice} className="mt-5" />
-        </div>
+            <div className="flex flex-col items-center px-8 pt-11 pb-7">
+              <BotIdenticonPreview avatar={avatar} />
+              <input
+                ref={nameRef}
+                value={name}
+                onChange={(event) => setName(event.target.value)}
+                placeholder={fallbackName}
+                aria-label="Bot name"
+                spellCheck={false}
+                className="mt-3 w-full rounded-control bg-transparent px-2 py-0.5 text-center text-[1.375rem] leading-7 font-semibold tracking-[-0.02em] text-fg caret-fg outline-none transition-colors duration-(--dur-hover) placeholder:text-fg-faint hover:bg-fg/3 focus-visible:bg-fg/4"
+              />
+              <BotIdenticonPicker value={avatar} onChange={setAvatarChoice} className="mt-5" />
+            </div>
 
-        <DialogSettings className="pb-1.5">
-          <DialogSettingRow label="Project">
-            <Picker
-              label="Project"
-              value={target.kind === "project" ? target.project.id : NO_PROJECT_VALUE}
-              options={projectPickerOptions(projects, "size-3.5")}
-              onValueChange={(id) => {
-                setProjectChoice(id);
-                setEnvironmentChoice(undefined);
-              }}
-              action={{
-                label: "Add folder…",
-                icon: PlusIcon,
-                onSelect: () => setAddFolderOpen(true),
-              }}
-              variant="field"
-              className="max-w-60"
-            />
-          </DialogSettingRow>
-          <DialogSettingRow label="Environment">
-            <EnvironmentPicker
-              value={environment}
-              onValueChange={setEnvironmentChoice}
-              linked={linked}
-              onOpenSettings={() => onOpenChange(false)}
-              side="top"
-              className="max-w-60"
-            />
-          </DialogSettingRow>
-          {target.kind === "project" && target.project.folderMissing === true && onLocalMachine && (
-            <p role="alert" className="px-1 text-meta text-pretty text-danger">
-              {target.project.path} isn’t on {machine.label}. Pick the machine that has it.
-            </p>
-          )}
-          <DialogSettingRow label="Runtime">
-            <Picker
-              label="Runtime"
-              value={runtime}
-              options={RUNTIMES}
-              onValueChange={setRuntime}
-              disabled={environment !== null || scratch}
-              variant="field"
-            />
-          </DialogSettingRow>
-          <DialogSettingRow label="Model">
-            <ModelPicker
-              providers={providers}
-              selection={modelSelection}
-              onChange={setModelChoice}
-              align="end"
-              variant="field"
-            />
-          </DialogSettingRow>
-        </DialogSettings>
+            <DialogSettings className="pb-1.5">
+              <DialogSettingRow label="Project">
+                <Picker
+                  label="Project"
+                  value={target.kind === "project" ? target.project.id : NO_PROJECT_VALUE}
+                  options={projectPickerOptions(projects, "size-3.5")}
+                  onValueChange={(id) => {
+                    setProjectChoice(id);
+                    setEnvironmentChoice(undefined);
+                  }}
+                  action={{
+                    label: "Add folder…",
+                    icon: PlusIcon,
+                    onSelect: () => setAddFolderOpen(true),
+                  }}
+                  variant="field"
+                  className="max-w-60"
+                />
+              </DialogSettingRow>
+              <DialogSettingRow label="Environment">
+                <EnvironmentPicker
+                  value={environment}
+                  onValueChange={setEnvironmentChoice}
+                  linked={linked}
+                  onOpenSettings={() => onOpenChange(false)}
+                  side="top"
+                  className="max-w-60"
+                />
+              </DialogSettingRow>
+              {target.kind === "project" &&
+                target.project.folderMissing === true &&
+                onLocalMachine && (
+                  <p role="alert" className="px-1 text-meta text-pretty text-danger">
+                    {target.project.path} isn’t on {machine.label}. Pick the machine that has it.
+                  </p>
+                )}
+              <DialogSettingRow label="Runtime">
+                <Picker
+                  label="Runtime"
+                  value={runtime}
+                  options={RUNTIMES}
+                  onValueChange={setRuntime}
+                  disabled={environment !== null || scratch}
+                  variant="field"
+                />
+              </DialogSettingRow>
+              <DialogSettingRow label="Model">
+                <ModelPicker
+                  providers={providers}
+                  selection={modelSelection}
+                  onChange={setModelChoice}
+                  align="end"
+                  variant="field"
+                />
+              </DialogSettingRow>
+            </DialogSettings>
+          </div>
+        </DialogBody>
 
         <DialogFooter>
           <div className="min-w-0 flex-1">{error !== null && <DialogAlert message={error} />}</div>

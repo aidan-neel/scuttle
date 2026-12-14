@@ -36,10 +36,10 @@ const worktreeAndProjectSettings: Scenario = {
       await page.type("e2e-pre/");
       const save = await page.pick("button", { text: "Save", exact: true });
       check("Editing the prefix reveals a Save button", save !== null);
-      if (save !== null) await page.click(save);
-      const saved = await succeeds(
-        page.waitFor(`!document.body.innerText.includes("Saving…")`, 8_000),
-      );
+      if (save === null) throw new Error("Worktrees Save button not found");
+      await page.focus(save);
+      await page.press("Enter");
+      const saved = await succeeds(page.waitForGone(save, 8_000));
       const after = asRecord(await h.apiOk("GET", "/api/worktree-settings"), "worktreeSettings");
       check(
         "Branch prefix persisted to the server",

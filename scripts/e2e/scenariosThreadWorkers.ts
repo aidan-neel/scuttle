@@ -57,6 +57,17 @@ const openWorkersFromMenu = async (ctx: ScenarioContext, where: string, child: s
     dialog,
   );
   await ctx.shot(`workers-from-${where.toLowerCase()}`);
+  if (where === "Header") {
+    await page.resize(320, 640);
+    const readable = await page.eval(`(() => {
+      const button = document.querySelector(${js(row)});
+      const title = [...button.querySelectorAll("span")].find(el => el.textContent === "Plain worker");
+      return title.scrollWidth <= title.clientWidth && button.scrollWidth <= button.clientWidth;
+    })()`);
+    check("The task title fits beside its key on a narrow screen", readable === true);
+    await ctx.shot("workers-narrow");
+  }
+
   await page.click(row);
   await page.waitFor(`location.pathname === ${js(`/threads/${child}`)}`, 10_000);
   check(`${where} modal row opens the worker thread`, true);
