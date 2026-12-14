@@ -4,17 +4,10 @@ interface SidebarEmptyStateProps {
   readonly mark: ReactNode;
   readonly title: string;
   readonly action: string;
-  readonly shortcut?: string | undefined;
   readonly onAction: () => void;
 }
 
-export function SidebarEmptyState({
-  mark,
-  title,
-  action,
-  shortcut,
-  onAction,
-}: SidebarEmptyStateProps) {
+export function SidebarEmptyState({ mark, title, action, onAction }: SidebarEmptyStateProps) {
   return (
     <button
       type="button"
@@ -35,11 +28,6 @@ export function SidebarEmptyState({
           {action}
         </span>
       </span>
-      {shortcut !== undefined && (
-        <kbd className="shrink-0 self-start pt-0.5 font-sans text-meta text-fg-faint tabular-nums">
-          {shortcut}
-        </kbd>
-      )}
     </button>
   );
 }

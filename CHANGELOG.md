@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Sidebar
+
+- When there are no open threads, the sidebar keeps just the Threads heading and its controls.
+
 ### iOS
 
 - Idle workers are grouped under **Worker history** in the inbox. Search still finds their transcripts. Pinned workers and workers with unread updates, errors or requests stay visible.
