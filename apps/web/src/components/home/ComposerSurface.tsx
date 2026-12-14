@@ -464,6 +464,7 @@ export function ComposerSurface({
             hasDraft={view.hasDraft || voice.dictating}
             onStop={onStop}
             sendLabel={sendLabel}
+            dispatchMode={running ? activeTurnDispatch : undefined}
             voice={<ComposerVoiceButton composerVoice={voice} disabled={disabled} />}
             voicePill={<ComposerVoicePill composerVoice={voice} />}
           />
