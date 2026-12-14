@@ -59,20 +59,23 @@ export const makeLocalEnvironment = (
     return creds && normalizeCloudUrl(creds.server) === server ? creds : null;
   };
 
-  const revoke = (session: Session, id: string) =>
-    client
-      .requestEmpty({
-        baseUrl: session.issuer,
+  const revoke = (auth: Pick<Session, "issuer" | "token">, id: string, fallbackToken?: string) => {
+    const send = (token: string) =>
+      client.requestEmpty({
+        baseUrl: auth.issuer,
         method: "DELETE",
         path: `/v1/environments/${encodeURIComponent(id)}`,
-        token: session.token,
-      })
-      .pipe(
-        Effect.catch((error) =>
-          Effect.logWarning(`Could not revoke the Connect environment. ${error.message}`),
-        ),
-        Effect.tap(() => Effect.sync(forget)),
-      );
+        token,
+      });
+
+    return send(auth.token).pipe(
+      Effect.catch((error) => (fallbackToken ? send(fallbackToken) : Effect.fail(error))),
+      Effect.catch((error) =>
+        Effect.logWarning(`Could not revoke the Connect environment. ${error.message}`),
+      ),
+      Effect.tap(() => Effect.sync(forget)),
+    );
+  };
 
   const deleteCredentials = (file: string) =>
     Effect.try(() => rmSync(file, { force: true })).pipe(
@@ -115,6 +118,8 @@ export const makeLocalEnvironment = (
         prior?.server === server &&
         prior.environmentId === creds.environmentId
       ) {
+        yield* revoke({ issuer: server, token: creds.machineToken }, creds.environmentId);
+        if (local()?.machineToken !== creds.machineToken) return;
         yield* deleteCredentials(path);
         if (readMachineCredsState(path).kind !== "missing") return;
         yield* store.update(withoutPair);
@@ -126,9 +131,11 @@ export const makeLocalEnvironment = (
         yield* store.update(withoutPair);
       }
 
-      if (!creds && pair?.environmentId && !fresh) {
-        yield* optOut(session, server);
-        return yield* revoke(session, pair.environmentId);
+      if (!creds && pair?.environmentId) {
+        if (!fresh) yield* optOut(session, server);
+        yield* revoke(session, pair.environmentId);
+        if (!fresh || readMachineCredsState(path).kind !== "missing") return;
+        yield* store.update(withoutPair);
       }
 
       if (creds) {
@@ -155,6 +162,8 @@ export const makeLocalEnvironment = (
         if (local()?.machineToken !== creds.machineToken) return;
         if (!fresh) return yield* remove(session, { kind: "removed", id });
         yield* deleteCredentials(path);
+        if (readMachineCredsState(path).kind !== "missing") return;
+        if (owned) yield* store.update(withoutPair);
       }
 
       const localUrl = config.apiBaseUrlRef.url;
@@ -267,19 +276,23 @@ export const makeLocalEnvironment = (
 
   const remove = Effect.fn("LocalEnvironment.remove")(function* (
     session: Session,
-    reason: { kind: "removed"; id: string } | { kind: "signOut" | "deleteAccount" | "expired" },
+    reason: { kind: "removed"; id: string } | { kind: "signOut" | "deleteAccount" },
   ) {
     if (!path || !server) return;
     const pair = recorded(session);
     const id = reason.kind === "removed" ? reason.id : pair?.environmentId;
-    if (!id || local()?.environmentId !== id) return;
+    const creds = local();
+    if (!id || creds?.environmentId !== id) return;
 
-    if (reason.kind === "signOut") yield* revoke(session, id);
+    if (reason.kind === "signOut") yield* revoke(session, id, creds.machineToken);
     if (reason.kind === "removed") yield* optOut(session, server);
 
-    if (local()?.environmentId !== id) return;
+    const current = local();
+    if (current?.environmentId !== id || current.machineToken !== creds.machineToken) return;
     yield* deleteCredentials(path);
     if (reason.kind !== "removed") yield* store.update(withoutPair);
+
+    return true;
   });
 
   return {

@@ -61,9 +61,12 @@ export const setup = (startupRetryMs = [10, 20]) => {
   const state = () => State.makeStateStore(State.cloudStatePath(dataDir)).get();
   const remote = {
     linked: false,
+    credentialsAtDelete: false,
+    rejectUserDelete: false,
     fail: "",
     status: 503,
     replaceOnPoll: false,
+    replaceOnDelete: false,
     corruptOnPoll: false,
     blockState: false,
     holdStart: false,
@@ -106,6 +109,9 @@ export const setup = (startupRetryMs = [10, 20]) => {
     if (route === "/v1/environments")
       return json({ environments: remote.linked ? [environment] : [] });
     if (call.method === "DELETE" && route === "/v1/environments/env_1") {
+      remote.credentialsAtDelete = existsSync(path);
+      if (remote.rejectUserDelete && call.authorization !== "Bearer " + approved.machineToken)
+        return json({}, 401);
       remote.linked = false;
       return new Response(null, { status: 204 });
     }
@@ -118,7 +124,15 @@ export const setup = (startupRetryMs = [10, 20]) => {
     credsPath: string | null = path,
     heartbeat = false,
   ) => {
-    const signal = makeCredsSignal();
+    const changed = makeCredsSignal();
+    const signal = {
+      ...changed,
+      notify: () => {
+        if (remote.replaceOnDelete && !existsSync(path))
+          writeFileSync(path, JSON.stringify({ ...approved, server: "https://second.test" }));
+        changed.notify();
+      },
+    };
     const options = { credsPath, signal, fetch: fake.fetch, reachabilityUrl: "https://box.test/" };
     const config = ServerConfig.layer({
       dataDir,
@@ -145,11 +159,17 @@ export const setup = (startupRetryMs = [10, 20]) => {
     service.signInWithPassword(password).pipe(Effect.andThen(settled));
   const untilPaired = waitFor(() => existsSync(path));
 
-  const forgetSession = () =>
-    State.makeStateStore(State.cloudStatePath(dataDir)).update(({ session: _, ...rest }) => rest);
+  const expire = async () => {
+    await run(login);
+    remote.fail = "/auth/me";
+    remote.status = 401;
+    await run(() => waitFor(() => !state().session));
+    remote.fail = "";
+    remote.status = 503;
+  };
 
   return {
-    forgetSession,
+    expire,
     history: fake.calls,
     remote,
     path,

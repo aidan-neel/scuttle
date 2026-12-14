@@ -58,18 +58,19 @@ export const makeSessionLifecycle = (
     fresh: boolean,
     stop: Latch.Latch,
   ) => {
-    const attempt = Effect.gen(function* () {
-      if (stop.isOpen() || activeSession()?.token !== session.token) return false;
+    const attempt = (initialAttempt: boolean) =>
+      Effect.gen(function* () {
+        if (stop.isOpen() || activeSession()?.token !== session.token) return false;
 
-      return yield* local.register(session, fresh);
-    }).pipe(lock.withPermit);
+        return yield* local.register(session, initialAttempt && fresh);
+      }).pipe(lock.withPermit);
 
     return Effect.gen(function* () {
       yield* Effect.void.pipe(transitions.withPermit);
-      if (!(yield* attempt)) return;
+      if (!(yield* attempt(true))) return;
       for (const delay of local.startupRetryMs) {
         yield* Effect.sleep(delay);
-        if (!(yield* attempt)) return;
+        if (!(yield* attempt(false))) return;
       }
     }).pipe(Effect.raceFirst(stop.await));
   };
@@ -142,7 +143,9 @@ export const makeSessionLifecycle = (
       }),
     );
     forgetEnvironments();
-    if (session) yield* local.remove(session, { kind: "removed", id });
+    if (session && (yield* local.remove(session, { kind: "removed", id }))) {
+      stopRegistration.openUnsafe();
+    }
   }, lock.withPermit);
 
   return { startup, storeSession, signOut, deleteAccount, removeEnvironment };

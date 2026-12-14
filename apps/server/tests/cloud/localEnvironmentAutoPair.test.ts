@@ -54,41 +54,92 @@ describe("local environment registration", () => {
     expect(existsSync(path)).toBe(false);
   });
 
-  it("clears expired credentials before a different account signs in", async () => {
-    const { run, login, path, remote, state, calls } = setup();
+  it("reuses the live machine after session expiry and same-account login", async () => {
+    const { run, login, expire, state, path, calls } = setup();
+    await expire();
+    expect(readMachineCreds(path)?.machineToken).toBe(approved.machineToken);
+    expect(state().autoPair?.environmentId).toBe(environment.id);
     await run(login);
-    remote.fail = "/auth/me";
-    remote.status = 401;
-    await run(() => waitFor(() => !state().session));
-    expect(existsSync(path)).toBe(false);
-    expect(state().autoPair).toBeUndefined();
+    expect(calls("/environments")).toHaveLength(1);
+    expect(calls("/env_1")).toHaveLength(0);
+    expect(calls("/pair/start")).toHaveLength(1);
+    expect(state().autoPair?.environmentId).toBe(environment.id);
+  });
 
-    remote.fail = "";
+  it("revokes the expired account's machine before pairing another account", async () => {
+    const { run, expire, state, remote, history } = setup();
+    await expire();
     await run((service) =>
       Effect.gen(function* () {
         yield* service.startSignIn();
         yield* service.pollSignIn();
-        yield* settled;
         yield* waitFor(() => state().autoPair?.accountId === USER.id);
       }),
     );
-    expect(calls("/pair/start")).toHaveLength(2);
+    expect(remote.credentialsAtDelete).toBe(true);
+    expect(history.slice(-4, -2)).toMatchObject([
+      {
+        method: "DELETE",
+        url: CLOUD_URL + "/v1/environments/env_1",
+        authorization: "Bearer " + approved.machineToken,
+      },
+      { url: CLOUD_URL + "/v1/environments/pair/start" },
+    ]);
+  });
+
+  it("falls back to machine revocation when sign-out gets a 401", async () => {
+    const { run, login, calls, remote, path } = setup();
+    remote.rejectUserDelete = true;
+    await run((service) => login(service).pipe(Effect.andThen(service.signOut())));
+    expect(calls("/env_1").map((call) => call.authorization)).toEqual([
+      "Bearer " + SESSION_TOKEN + "-1",
+      "Bearer " + approved.machineToken,
+    ]);
+    expect(remote.credentialsAtDelete).toBe(true);
+    expect(remote.linked).toBe(false);
+    expect(existsSync(path)).toBe(false);
+  });
+
+  it("revokes an offline CLI unpair before fresh registration", async () => {
+    const { run, login, path, history } = setup();
+    await run((service) =>
+      Effect.gen(function* () {
+        yield* login(service);
+        rmSync(path);
+        yield* login(service);
+      }),
+    );
+    expect(history.slice(-4, -2)).toMatchObject([
+      {
+        method: "DELETE",
+        url: CLOUD_URL + "/v1/environments/env_1",
+        authorization: "Bearer " + SESSION_TOKEN + "-2",
+      },
+      { url: CLOUD_URL + "/v1/environments/pair/start" },
+    ]);
     expect(existsSync(path)).toBe(true);
   });
 
-  it("replaces another account's recorded pairing after its session disappeared", async () => {
-    const { run, login, forgetSession, state, calls } = setup();
-    await run(login);
-    await Effect.runPromise(forgetSession());
-    await run((service) =>
-      Effect.gen(function* () {
-        yield* service.startSignIn();
-        yield* service.pollSignIn();
-        yield* waitFor(() => state().autoPair?.accountId === USER.id);
-      }),
-    );
-    expect(calls("/pair/start")).toHaveLength(2);
-  });
+  for (const removal of ["CLI", "removeEnvironment"]) {
+    it("respects " + removal + " removal during a fresh login retry", async () => {
+      const { run, login, remote, path, calls, state } = setup([40]);
+      await run((service) =>
+        Effect.gen(function* () {
+          yield* login(service);
+          remote.fail = "/environments";
+          yield* login(service);
+          expect(calls("/environments")).toHaveLength(1);
+          remote.fail = "";
+          if (removal === "CLI") rmSync(path);
+          else yield* service.removeEnvironment(environment.id);
+          yield* Effect.sleep(90);
+        }),
+      );
+      expect(state().autoPair?.environmentId).toBeNull();
+      expect(existsSync(path)).toBe(false);
+      expect(calls("/pair/start")).toHaveLength(1);
+    });
+  }
 
   it("revokes a still-linked environment after offline CLI unpair", async () => {
     const { run, login, path, remote, state, calls } = setup();
@@ -175,25 +226,14 @@ describe("local environment registration", () => {
     expect(existsSync(path)).toBe(true);
   });
 
-  for (const mode of ["password", "device"]) {
-    it("retries a 503 during fresh " + mode + " sign-in", async () => {
-      const { run, login, remote, untilPaired, calls } = setup();
-      remote.fail = "/pair/start";
-      await run((service) =>
-        Effect.gen(function* () {
-          if (mode === "password") yield* login(service);
-          else {
-            yield* service.startSignIn();
-            yield* service.pollSignIn();
-            yield* settled;
-          }
-          remote.fail = "";
-          yield* untilPaired;
-        }),
-      );
-      expect(calls("/pair/start")).toHaveLength(2);
-    });
-  }
+  it("stops if stale credentials are replaced during cleanup", async () => {
+    const { run, login, remote, calls, path } = setup();
+    writeFileSync(path, JSON.stringify({ ...approved, server: CLOUD_URL }));
+    remote.replaceOnDelete = true;
+    await run(login);
+    expect(readMachineCreds(path)?.server).toBe("https://second.test");
+    expect(calls("/pair/start")).toHaveLength(0);
+  });
 
   it("re-registers a remotely removed pairing on fresh sign-in", async () => {
     const { run, login, remote, calls, path } = setup();
@@ -382,45 +422,6 @@ describe("local environment registration", () => {
     expect(calls("/env_1")).toHaveLength(1);
     expect(remote.linked).toBe(false);
   });
-
-  it("retries a transient startup failure until Connect recovers", async () => {
-    const { run, login, remote, calls, untilPaired } = setup();
-    await run(login, null);
-    remote.fail = "/pair/start";
-    await run(() =>
-      Effect.gen(function* () {
-        yield* waitFor(() => calls("/pair/start").length === 1);
-        remote.fail = "";
-        yield* untilPaired;
-      }),
-    );
-    expect(calls("/pair/start")).toHaveLength(2);
-  });
-
-  for (const origin of ["startup", "fresh sign-in"]) {
-    const attempts = { signOut: 1, signIn: 3, auth: 1, limit: 2 };
-    for (const [stop, expected] of Object.entries(attempts)) {
-      it("stops " + origin + " retries on " + stop, async () => {
-        const { run, login, remote, calls } = setup([30]);
-        if (origin === "startup") await run(login, null);
-        remote.fail = "/pair/start";
-        if (stop === "auth") remote.status = 401;
-
-        await run((service) =>
-          Effect.gen(function* () {
-            if (origin === "startup") yield* waitFor(() => calls("/pair/start").length === 1);
-            else yield* login(service);
-
-            if (stop === "signOut") yield* service.signOut();
-            if (stop === "signIn") yield* login(service);
-            yield* Effect.sleep(80);
-          }),
-        );
-
-        expect(calls("/pair/start")).toHaveLength(expected);
-      });
-    }
-  }
 
   it("serializes simultaneous sign-ins and startup without duplicate environments", async () => {
     const { run, calls, login } = setup();

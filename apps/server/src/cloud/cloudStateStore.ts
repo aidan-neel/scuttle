@@ -110,10 +110,6 @@ const initialState = (read: StateFileRead): CloudState => {
   return defaultState(read.kind === "missing");
 };
 
-type SessionCleanup = (
-  session: NonNullable<CloudState["session"]>,
-) => Effect.Effect<void, CloudRequestError>;
-
 type StateListener = (state: CloudState) => void;
 
 export class CloudStateStore extends Context.Service<
@@ -123,8 +119,6 @@ export class CloudStateStore extends Context.Service<
     readonly update: (
       change: (state: CloudState) => CloudState,
     ) => Effect.Effect<CloudState, CloudRequestError>;
-    readonly setSessionCleanup: (cleanup: SessionCleanup) => void;
-    readonly cleanupSession: SessionCleanup;
     readonly subscribe: (listener: StateListener) => () => void;
     /** The anonymous install id for `at`, rotated when it is older than 30 days. Never throws. */
     readonly installIdAt: (at: Date) => string;
@@ -138,7 +132,6 @@ export const makeStateStore = (path: string) => {
   const loaded = readStateFile(path);
   let current = initialState(loaded);
   let persisted = loaded.kind === "ok";
-  let cleanupSession: SessionCleanup = () => Effect.void;
   const listeners = new Set<StateListener>();
 
   const commit = (next: CloudState) => {
@@ -181,10 +174,6 @@ export const makeStateStore = (path: string) => {
   return CloudStateStore.of({
     get: () => current,
     update,
-    setSessionCleanup: (cleanup) => {
-      cleanupSession = cleanup;
-    },
-    cleanupSession: (session) => cleanupSession(session),
     subscribe: (listener) => {
       listeners.add(listener);
       return () => {

@@ -25,8 +25,6 @@ export const makeCloudSession = (store: CloudStateStore["Service"], cloudUrl: ()
     const session = activeSession();
     if (session?.token !== token) return store.get();
 
-    yield* store.cleanupSession(session);
-
     return yield* store.update((state) =>
       state.session?.token === token ? withoutSession(state) : state,
     );
