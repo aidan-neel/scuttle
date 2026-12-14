@@ -29,7 +29,7 @@ interface IssueDescriptionComposerProps {
 export function IssueDescriptionComposer({ controller, children }: IssueDescriptionComposerProps) {
   const { editorRef, setSnapshot, addFiles } = controller;
 
-  const onPaste = (event: ClipboardEvent): boolean => {
+  const onPaste = (event: ClipboardEvent | InputEvent): boolean => {
     const paste = classifyComposerPaste(event);
     if (paste?.kind !== "files") return false;
     event.preventDefault();
