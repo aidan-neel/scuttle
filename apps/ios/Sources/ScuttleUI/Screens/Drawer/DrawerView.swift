@@ -10,15 +10,6 @@ private enum SearchScope: String, CaseIterable, Identifiable {
     var id: String { rawValue }
 }
 
-private struct UnifiedThread: Identifiable {
-    let envId: String?
-    let machineName: String?
-    let machineOnline: Bool
-    let thread: ThreadItem
-
-    var id: String { "\(envId ?? "local"):\(thread.id)" }
-}
-
 struct DrawerView: View {
     let store: ScuttleStore
     let selected: String?
@@ -110,11 +101,16 @@ struct DrawerView: View {
         return HStack(spacing: 10) {
             Button { present(.settings) } label: {
                 ZStack {
-                    Circle().fill(palette.usageProviderColor("claude"))
-                        .frame(width: 26, height: 26)
-                    Text(String(account.name.prefix(1)).lowercased())
-                        .font(.system(size: 13.5, weight: .semibold))
-                        .foregroundStyle(.white)
+                    if case .directOnly = store.auth {
+                        Image(systemName: "gearshape")
+                            .font(.system(size: 17, weight: .medium))
+                    } else {
+                        Circle().fill(palette.accent)
+                            .frame(width: 26, height: 26)
+                        Text(String(account.name.prefix(1)).uppercased())
+                            .font(.system(size: 13.5, weight: .semibold))
+                            .foregroundStyle(palette.onPrimary)
+                    }
                 }
                 .frame(width: 38, height: 38)
                 .liquidGlass(in: Circle())
@@ -125,30 +121,27 @@ struct DrawerView: View {
 
             Spacer(minLength: 0)
 
-            Menu {
-                Button("New thread", systemImage: "square.and.pencil") {
-                    Haptics.selection(enabled: store.preferences.hapticsEnabled)
-                    navigate(store.activeEnvironmentId, .draft(UUID()))
-                }
-                Button("New bot", systemImage: "sparkles") {
-                    present(.createBot)
-                }
-            } label: {
-                Image(systemName: "plus")
+            Button(action: newThread) {
+                Image(systemName: "square.and.pencil")
                     .font(.system(size: 17, weight: .medium))
-                    .foregroundStyle(palette.fg)
                     .frame(width: 38, height: 38)
                     .liquidGlass(in: Circle())
                     .contentShape(Rectangle().inset(by: -4))
-            } primaryAction: {
-                Haptics.selection(enabled: store.preferences.hapticsEnabled)
-                navigate(store.activeEnvironmentId, .draft(UUID()))
             }
-            .accessibilityLabel("New thread or bot")
+            .buttonStyle(LiquidGlassPressStyle())
+            .accessibilityLabel("New thread")
+            .contextMenu {
+                Button("New thread", systemImage: "square.and.pencil", action: newThread)
+                Button("New bot", systemImage: "sparkles") { present(.createBot) }
+            }
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 6)
         .background(palette.sidebar.opacity(0.94))
+    }
+
+    private func newThread() {
+        navigate(store.activeEnvironmentId, .draft(UUID()))
     }
 
     private var botsSection: some View {
@@ -224,35 +217,49 @@ struct DrawerView: View {
     private var threadsSection: some View {
         let items = flatThreads
         return VStack(alignment: .leading, spacing: 0) {
-            if items.isEmpty && matchingBots.isEmpty {
+            if isFiltering && items.isEmpty && matchingBots.isEmpty {
                 VStack(spacing: 8) {
-                    Text(isFiltering ? "No matches for “\(query)”" : "No threads yet")
+                    Text(query.isEmpty ? "No matching conversations" : "No matches for “\(query)”")
                         .font(.subheadline.weight(.medium))
                         .foregroundStyle(palette.fgMuted)
-                    if isFiltering {
-                        Button("Clear search") {
-                            query = ""
-                            scope = .all
-                        }
-                        .font(.footnote.weight(.medium))
-                        .foregroundStyle(palette.accentText)
+
+                    Button("Clear search") {
+                        query = ""
+                        scope = .all
+                        searchFocused = false
                     }
+                    .font(.footnote.weight(.medium))
+                    .foregroundStyle(palette.accentText)
+                    .buttonStyle(PressableStyle())
                 }
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 40)
-            } else if !items.isEmpty {
+            } else if !isFiltering || !items.isEmpty {
                 HStack(spacing: 6) {
                     Text("Threads")
                         .font(.system(size: 14, weight: .medium))
                         .foregroundStyle(palette.fgMuted)
                     Spacer()
-                    Text("\(items.count)")
-                        .font(.system(size: 13).monospacedDigit())
-                        .foregroundStyle(palette.fgFaint)
+                    if !items.isEmpty {
+                        Text("\(items.count)")
+                            .font(.system(size: 13).monospacedDigit())
+                            .foregroundStyle(palette.fgSubtle)
+                    }
                 }
                 .padding(.horizontal, 16)
                 .padding(.top, 16)
                 .padding(.bottom, 6)
+
+                if items.isEmpty {
+                    Button(action: newThread) {
+                        Label("New thread", systemImage: "square.and.pencil")
+                            .font(.system(size: 15.5, weight: .medium))
+                            .frame(maxWidth: .infinity, minHeight: 46, alignment: .leading)
+                            .padding(.horizontal, 10)
+                    }
+                    .buttonStyle(RowButtonStyle())
+                    .padding(.horizontal, 8)
+                }
 
                 ForEach(items) { entry in
                     DrawerRow(
@@ -357,7 +364,7 @@ struct DrawerView: View {
                     }
                     .padding(.horizontal, 14)
                     .frame(height: 44)
-                    .liquidGlass(in: Capsule())
+                    .liquidGlass(in: Capsule(), interactive: false)
                 }
             }
             .padding(.horizontal, 14)

@@ -265,7 +265,6 @@ struct DrawerShell: View {
                 badgeCount: attentionCount,
                 goBack: pop,
                 newThread: {
-                    Haptics.selection(enabled: store.preferences.hapticsEnabled)
                     replaceTop(.draft(UUID()))
                 },
                 openSettings: { sheet = .settings },

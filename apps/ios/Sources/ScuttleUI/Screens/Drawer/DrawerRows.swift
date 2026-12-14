@@ -1,6 +1,15 @@
 import ScuttleCore
 import SwiftUI
 
+struct UnifiedThread: Identifiable {
+    let envId: String?
+    let machineName: String?
+    let machineOnline: Bool
+    let thread: ThreadItem
+
+    var id: String { "\(envId ?? "local"):\(thread.id)" }
+}
+
 struct DrawerRow: View {
     let store: ScuttleStore
     let thread: ThreadItem

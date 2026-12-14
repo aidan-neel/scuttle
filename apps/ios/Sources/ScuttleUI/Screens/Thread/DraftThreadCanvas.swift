@@ -115,16 +115,16 @@ struct CanvasBar: View {
 
                 Spacer(minLength: 0)
 
-                if let menu {
-                    Button(action: menu) {
-                        Image(systemName: "ellipsis")
+                if let newThread {
+                    Button(action: newThread) {
+                        Image(systemName: "square.and.pencil")
                             .font(.system(size: 15.5, weight: .semibold))
                             .frame(width: 38, height: 38)
                             .liquidGlass(in: Circle())
                             .contentShape(Rectangle().inset(by: -4))
                     }
                     .buttonStyle(LiquidGlassPressStyle())
-                    .accessibilityLabel("Thread actions")
+                    .accessibilityLabel("New thread")
                 } else {
                     Color.clear.frame(width: 38, height: 38)
                 }
@@ -155,10 +155,15 @@ struct CanvasBar: View {
                 Text(title)
                     .font(.system(size: 15.5, weight: .semibold))
             }
+            if menu != nil {
+                Image(systemName: "chevron.down")
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(palette.fgMuted)
+            }
         }
         .padding(.horizontal, 14)
         .frame(minHeight: 38)
-        .liquidGlass(in: Capsule())
+        .liquidGlass(in: Capsule(), interactive: menu != nil)
 
         if let menu {
             Button(action: menu) { content }
