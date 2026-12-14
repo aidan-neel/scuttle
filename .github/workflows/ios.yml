@@ -1,0 +1,53 @@
+name: iOS
+
+on:
+  pull_request:
+    paths:
+      - "apps/ios/**"
+      - ".github/workflows/ios.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  simulator:
+    name: iOS 26 simulator
+    runs-on: macos-26
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: apps/ios
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Test Swift packages
+        run: swift test -c release
+
+      - name: Build and launch the sample workspace
+        run: |
+          device=$(xcrun simctl list devices available -j | jq -er '
+            [.devices | to_entries[] | select(.key | contains(".iOS-26-"))
+              | .value[] | select(.name | startswith("iPhone"))] | last.udid')
+          xcrun simctl bootstatus "$device" -b
+          xcodebuild -quiet -project Scuttle.xcodeproj -scheme Scuttle \
+            -configuration Debug -destination "platform=iOS Simulator,id=$device" \
+            -derivedDataPath "$RUNNER_TEMP/derived" CODE_SIGNING_ALLOWED=NO build
+          xcrun simctl install "$device" "$RUNNER_TEMP/derived/Build/Products/Debug-iphonesimulator/Scuttle.app"
+          xcrun simctl ui "$device" appearance dark
+          launch=$(xcrun simctl launch "$device" dev.scuttle.ios --preview-fixtures)
+          sleep 4
+          kill -0 "${launch##*: }"
+          xcrun simctl io "$device" screenshot "$RUNNER_TEMP/scuttle.png"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ios-26-preview
+          path: ${{ runner.temp }}/scuttle.png
+          retention-days: 7
+          if-no-files-found: error
