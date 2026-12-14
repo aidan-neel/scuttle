@@ -236,6 +236,21 @@ public struct SettingsSnapshot: Codable, Sendable, Equatable {
     public let updatedAt: String?
 }
 
+public struct CloudProject: Codable, Sendable, Equatable, Identifiable {
+    public let id: String
+    public let name: String
+    public let repoUrl: String
+    public let githubRepo: String?
+    public let defaultBranch: String?
+    public let updatedAt: String
+    public let deletedAt: String?
+}
+
+public struct CloudProjectsSnapshot: Codable, Sendable, Equatable {
+    public let projects: [CloudProject]
+    public let syncedAt: String?
+}
+
 public struct UserPreferences: Codable, Sendable, Equatable {
     public var theme: ScuttleThemeID
     public var hapticsEnabled: Bool

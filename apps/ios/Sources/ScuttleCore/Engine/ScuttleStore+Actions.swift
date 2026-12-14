@@ -25,6 +25,11 @@ extension ScuttleStore {
                 for env in targets {
                     group.addTask { await self.refreshWorkspace(for: env) }
                 }
+                group.addTask {
+                    if let synced = try? await self.makeConnectClient().listCloudProjects(token: token) {
+                        await MainActor.run { self.cloudProjects = synced }
+                    }
+                }
             }
         } catch {
             environmentsLoading = false

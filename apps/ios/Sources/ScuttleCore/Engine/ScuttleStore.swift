@@ -120,6 +120,7 @@ public final class ScuttleStore {
     public var auth: AuthState = .hydrating
     public var preferences: UserPreferences = .default
     public var environments: [LinkedEnvironment] = []
+    public var cloudProjects: [CloudProject] = []
     public var environmentsLoading = false
     public var environmentsError: String?
     public var settingsSyncing = false

@@ -12,19 +12,34 @@ struct CreateBotSheet: View {
     @State private var purpose = ""
     @State private var instructions = ""
     @State private var shape: BotShapeKind = .cloud
-    @State private var color = "mint"
+    @State private var color = "teal"
+    @State private var selectedEnvId: String?
     @State private var projectId: String?
     @State private var chosenModel: ModelChoice?
     @State private var chosenEffort: String?
     @State private var pickingModel = false
+    @State private var managingEnvironments = false
     @State private var busy = false
     @State private var error: String?
 
-    private let colors = ["mint", "sky", "amber", "coral", "violet", "pink", "green", "orange", "teal", "white"]
+    private let colors = ["teal", "blue", "amber", "red", "violet", "pink", "green", "orange", "yellow", "brown", "white", "gray"]
+
+    private var targetEnvId: String? {
+        selectedEnvId ?? store.activeEnvironmentId ?? store.environments.first?.id
+    }
+
+    private var targetEnv: LinkedEnvironment? {
+        guard let id = targetEnvId else { return store.activeEnvironment }
+        return store.environments.first { $0.id == id }
+    }
+
+    private var targetWorkspace: WorkspaceSnapshot {
+        targetEnvId.flatMap { store.connections[$0]?.workspace } ?? store.activeWorkspace
+    }
 
     private var activeModel: ModelChoice? {
         if let chosenModel { return chosenModel }
-        let choices = store.activeWorkspace.modelChoices
+        let choices = targetWorkspace.modelChoices
         let pref = prefs.preferred("model")
         return choices.first { $0.id == pref } ?? choices.first
     }
@@ -45,18 +60,39 @@ struct CreateBotSheet: View {
                 }
 
                 GroupedSection(title: "Setup") {
-                    if store.environments.count > 1 {
-                        ActionMenu {
-                            ForEach(store.environments) { env in
-                                Button(prefs.name(env)) { Task { await store.selectEnvironment(env.id) } }
+                    ActionMenu {
+                        ForEach(store.environments) { env in
+                            let state = env.isOnline ? "Online" : "Offline"
+                            Button("\(prefs.name(env)) · \(state)") {
+                                selectedEnvId = env.id
+                                projectId = nil
+                                chosenModel = nil
                             }
-                        } label: {
-                            setupRow("Machine", value: store.activeEnvironment.map(prefs.name) ?? "Default")
                         }
-                        Hairline(leadingInset: 14)
+                        if !store.environments.isEmpty { Divider() }
+                        Button("Manage environments…", systemImage: "desktopcomputer") {
+                            managingEnvironments = true
+                        }
+                    } label: {
+                        HStack(spacing: 8) {
+                            Text("Environment")
+                            Spacer()
+                            if let env = targetEnv {
+                                OnlineDot(online: env.isOnline)
+                                Text(prefs.name(env)).foregroundStyle(palette.fgSubtle).lineLimit(1)
+                            } else {
+                                Text("Select environment").foregroundStyle(palette.warning).lineLimit(1)
+                            }
+                            Image(systemName: "chevron.down").font(.caption2).foregroundStyle(palette.fgFaint)
+                        }
+                        .font(.subheadline)
+                        .padding(.horizontal, 14)
+                        .frame(minHeight: 46)
+                        .contentShape(Rectangle())
                     }
+                    Hairline(leadingInset: 14)
 
-                    let projects = store.activeWorkspace.localThreadProjects
+                    let projects = targetWorkspace.localThreadProjects
                     if !projects.isEmpty {
                         ActionMenu {
                             Button("Auto") { projectId = nil }
@@ -113,6 +149,11 @@ struct CreateBotSheet: View {
             }
             .environment(prefs)
             .scuttleSheet(palette: palette, detents: [.medium, .large])
+        }
+        .sheet(isPresented: $managingEnvironments) {
+            EnvironmentsSheet(store: store)
+                .environment(prefs)
+                .scuttleSheet(palette: palette, detents: [.medium, .large])
         }
     }
 
@@ -223,14 +264,15 @@ struct CreateBotSheet: View {
             }
             let trimmedPurpose = purpose.trimmingCharacters(in: .whitespacesAndNewlines)
             let trimmedInstructions = instructions.trimmingCharacters(in: .whitespacesAndNewlines)
-            let envId = store.activeEnvironmentId
+            let envId = targetEnvId
             let created = try await store.createAgent(
                 name: trimmedName,
                 purpose: trimmedPurpose.isEmpty ? nil : trimmedPurpose,
                 instructionsMd: trimmedInstructions.isEmpty ? nil : trimmedInstructions,
                 avatar: BotAvatar(shape: shape.rawValue, color: color),
                 projectId: projectId,
-                modelSelection: selection
+                modelSelection: selection,
+                environmentId: envId
             )
             Haptics.success(enabled: store.preferences.hapticsEnabled)
             dismiss()

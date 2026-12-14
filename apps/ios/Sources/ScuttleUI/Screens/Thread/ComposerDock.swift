@@ -36,6 +36,7 @@ struct ComposerDock: View {
     @Binding var context: ThreadDraft
     var project: Project?
     var manage: (() -> Void)?
+    var moveEnvironment: (() -> Void)?
     var startedEditing: (() -> Void)?
     var created: ((String, String) -> Void)?
     var thread: ThreadItem?
@@ -51,6 +52,7 @@ struct ComposerDock: View {
         let choices = workspace.modelChoices.filter { !prefs.isHiddenModel($0.id) }
         ComposerEditor(
             store: store, context: $context, project: project, manage: manage,
+            moveEnvironment: moveEnvironment,
             startedEditing: startedEditing, created: created, thread: thread, botName: botName,
             isRunning: isRunning, defaultChoice: defaultChoice(from: choices),
             branches: branches(in: workspace), openSettings: openSettings,
@@ -82,6 +84,7 @@ private struct ComposerEditor: View {
     @Binding var context: ThreadDraft
     let project: Project?
     let manage: (() -> Void)?
+    let moveEnvironment: (() -> Void)?
     let startedEditing: (() -> Void)?
     let created: ((String, String) -> Void)?
     let thread: ThreadItem?
@@ -144,9 +147,31 @@ private struct ComposerEditor: View {
                 }
                 .font(.footnote).padding(.horizontal, 8)
             }
-            if let manage {
+            if thread == nil, let manage {
                 DraftContextStrip(store: store, context: $context, project: project, branches: branches, manage: manage)
                     .disabled(busy || pendingId != nil)
+            } else if let thread, let manage {
+                HStack(spacing: 6) {
+                    ActionMenu {
+                        if let moveEnvironment {
+                            Button("Move to another environment…", systemImage: "arrow.left.arrow.right", action: moveEnvironment)
+                        }
+                        Button("Manage environments…", systemImage: "desktopcomputer", action: manage)
+                    } label: {
+                        HStack(spacing: 5) {
+                            OnlineDot(online: store.activeEnvironment?.isOnline ?? true)
+                            Text(thread.environment?.name ?? store.activeEnvironment.map(prefs.name) ?? "Environment")
+                                .font(.system(size: 12.5, weight: .medium))
+                            Image(systemName: "chevron.down")
+                                .font(.system(size: 9, weight: .semibold))
+                                .foregroundStyle(palette.fgFaint)
+                        }
+                        .foregroundStyle(palette.fgMuted)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 3)
+                    }
+                    Spacer(minLength: 0)
+                }
             }
             HStack(alignment: .bottom, spacing: 9) {
                 AttachmentMenu(text: $draft).disabled(busy)

@@ -70,8 +70,8 @@ public actor TransportRacer {
 
     public init(
         transport: any HTTPTransport = URLSessionHTTPTransport(),
-        directTimeoutSeconds: TimeInterval = 0.45,
-        relayTimeoutSeconds: TimeInterval = 2.5,
+        directTimeoutSeconds: TimeInterval = 0.8,
+        relayTimeoutSeconds: TimeInterval = 8.0,
         directPreferenceMs: Double = 25,
         negativeCacheTTLSeconds: TimeInterval = 30
     ) {

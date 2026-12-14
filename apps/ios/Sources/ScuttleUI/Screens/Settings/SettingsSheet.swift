@@ -9,6 +9,7 @@ struct SettingsSheet: View {
     @Environment(\.isSnapshotRendering) private var snapshot
     @State private var notices = false
     @State private var pickingModel = false
+    @State private var managingEnvironments = false
 
     var body: some View {
         Group {
@@ -38,6 +39,11 @@ struct SettingsSheet: View {
             }
             .environment(prefs)
             .scuttleSheet(palette: palette, detents: [.medium, .large])
+        }
+        .sheet(isPresented: $managingEnvironments) {
+            EnvironmentsSheet(store: store)
+                .environment(prefs)
+                .scuttleSheet(palette: palette, detents: [.medium, .large])
         }
     }
 
@@ -114,6 +120,17 @@ struct SettingsSheet: View {
         let modelCount = ws.modelChoices.count
         let skillCount = ws.skills?.count ?? 0
         return GroupedSection(title: "Workspace & AI") {
+            Button {
+                managingEnvironments = true
+            } label: {
+                row("Environments") {
+                    Text("\(store.onlineEnvironmentCount)/\(store.environments.count) online")
+                        .foregroundStyle(palette.fgSubtle).lineLimit(1)
+                    Image(systemName: "chevron.right").font(.caption2).foregroundStyle(palette.fgFaint)
+                }
+            }
+            .buttonStyle(RowButtonStyle())
+            Hairline(leadingInset: 14)
             navLink("Providers & Auth", detail: "\(readyCount)/\(ws.providers.count) ready") {
                 ProvidersSettingsView(store: store)
             }

@@ -55,12 +55,47 @@ struct DrawerView: View {
     }
 
     @ViewBuilder private var homeContent: some View {
-        if let error = store.activeConnection?.lastError {
-            Text(error)
-                .font(.footnote)
-                .foregroundStyle(palette.danger)
-                .padding(.horizontal, 18)
-                .padding(.bottom, 8)
+        if store.environments.isEmpty {
+            HStack(spacing: 10) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("No environment connected")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(palette.fg)
+                    Text("Pair a machine or add a server URL to sync bots, projects, and providers.")
+                        .font(.system(size: 12.5))
+                        .foregroundStyle(palette.fgSubtle)
+                }
+                Spacer(minLength: 6)
+                Button("Set up") { present(.environments) }
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(palette.onPrimary)
+                    .padding(.horizontal, 12)
+                    .frame(height: 32)
+                    .scuttlePrimaryButton(in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    .buttonStyle(LiquidGlassPressStyle())
+            }
+            .padding(12)
+            .scuttleRaisedCard(cornerRadius: 12)
+            .padding(.horizontal, 16)
+            .padding(.top, 8)
+        } else if let error = store.activeConnection?.lastError {
+            HStack(spacing: 10) {
+                Text(error)
+                    .font(.footnote)
+                    .foregroundStyle(palette.danger)
+                    .lineLimit(2)
+                Spacer(minLength: 6)
+                Button("Environments") { present(.environments) }
+                    .font(.system(size: 12.5, weight: .medium))
+                    .foregroundStyle(palette.fg)
+                    .padding(.horizontal, 10)
+                    .frame(height: 28)
+                    .scuttleRaisedButton(in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+                    .buttonStyle(LiquidGlassPressStyle())
+            }
+            .padding(.horizontal, 16)
+            .padding(.top, 6)
+            .padding(.bottom, 6)
         }
 
         if !isFiltering || !matchingBots.isEmpty {
@@ -147,7 +182,7 @@ struct DrawerView: View {
             if matchingBots.isEmpty {
                 VStack(alignment: .leading, spacing: 10) {
                     HStack(spacing: 10) {
-                        BotIdenticonView(avatar: BotAvatar(shape: "cloud", color: "mint"), size: 32, mood: .idle)
+                        BotIdenticonView(avatar: BotAvatar(shape: "cloud", color: "teal"), size: 32, mood: .idle)
                             .opacity(0.85)
                         VStack(alignment: .leading, spacing: 2) {
                             Text("You have no bots")

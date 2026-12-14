@@ -1,18 +1,33 @@
 import SwiftUI
 
 struct PressableStyle: ButtonStyle {
-    var pressedScale: CGFloat = 0.96
+    var pressedScale: CGFloat = 0.95
 
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .contentShape(Rectangle())
-            .scaleEffect(configuration.isPressed ? pressedScale : 1)
-            .opacity(configuration.isPressed ? 0.82 : 1)
-            .animation(Motion.snappy, value: configuration.isPressed)
+        PressableBody(configuration: configuration, pressedScale: pressedScale)
+    }
+
+    private struct PressableBody: View {
+        let configuration: ButtonStyleConfiguration
+        let pressedScale: CGFloat
+
+        @Environment(\.palette) private var palette
+        @Environment(\.hapticsEnabled) private var hapticsEnabled
+
+        var body: some View {
+            configuration.label
+                .contentShape(Rectangle())
+                .scaleEffect(configuration.isPressed ? pressedScale : 1)
+                .brightness(configuration.isPressed ? (palette.isDark ? 0.1 : -0.05) : 0)
+                .opacity(configuration.isPressed ? 0.88 : 1)
+                .animation(.spring(response: 0.16, dampingFraction: 0.7), value: configuration.isPressed)
+                .onChange(of: configuration.isPressed) { _, pressed in
+                    if pressed { Haptics.tap(enabled: hapticsEnabled) }
+                }
+        }
     }
 }
 
-/// Flat list rows: no card, just a faint wash while the finger is down.
 struct RowButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         RowBody(configuration: configuration)
@@ -22,12 +37,17 @@ struct RowButtonStyle: ButtonStyle {
         let configuration: ButtonStyleConfiguration
 
         @Environment(\.palette) private var palette
+        @Environment(\.hapticsEnabled) private var hapticsEnabled
 
         var body: some View {
             configuration.label
                 .contentShape(Rectangle())
-                .background(palette.fg.opacity(configuration.isPressed ? 0.05 : 0))
-                .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
+                .scaleEffect(configuration.isPressed ? 0.985 : 1)
+                .background(palette.fg.opacity(configuration.isPressed ? 0.09 : 0))
+                .animation(.spring(response: 0.16, dampingFraction: 0.74), value: configuration.isPressed)
+                .onChange(of: configuration.isPressed) { _, pressed in
+                    if pressed { Haptics.selection(enabled: hapticsEnabled) }
+                }
         }
     }
 }

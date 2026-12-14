@@ -158,10 +158,26 @@ struct LiquidGlassPressStyle: ButtonStyle {
     var scale: CGFloat = 0.94
 
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .scaleEffect(configuration.isPressed ? scale : 1)
-            .brightness(configuration.isPressed ? 0.07 : 0)
-            .animation(.spring(response: 0.22, dampingFraction: 0.72), value: configuration.isPressed)
+        LiquidGlassPressBody(configuration: configuration, scale: scale)
+    }
+
+    private struct LiquidGlassPressBody: View {
+        let configuration: ButtonStyleConfiguration
+        let scale: CGFloat
+
+        @Environment(\.palette) private var palette
+        @Environment(\.hapticsEnabled) private var hapticsEnabled
+
+        var body: some View {
+            configuration.label
+                .scaleEffect(configuration.isPressed ? scale : 1)
+                .brightness(configuration.isPressed ? (palette.isDark ? 0.12 : -0.06) : 0)
+                .saturation(configuration.isPressed ? 1.12 : 1)
+                .animation(.spring(response: 0.16, dampingFraction: 0.68), value: configuration.isPressed)
+                .onChange(of: configuration.isPressed) { _, pressed in
+                    if pressed { Haptics.tap(enabled: hapticsEnabled) }
+                }
+        }
     }
 }
 

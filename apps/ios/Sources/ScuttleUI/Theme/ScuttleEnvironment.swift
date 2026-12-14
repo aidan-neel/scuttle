@@ -14,6 +14,10 @@ private struct SnapshotRenderingKey: EnvironmentKey {
     static let defaultValue = false
 }
 
+private struct HapticsEnabledKey: EnvironmentKey {
+    static let defaultValue = true
+}
+
 extension EnvironmentValues {
     var palette: ScuttlePalette {
         get { self[PaletteKey.self] }
@@ -25,6 +29,11 @@ extension EnvironmentValues {
     var isSnapshotRendering: Bool {
         get { self[SnapshotRenderingKey.self] }
         set { self[SnapshotRenderingKey.self] = newValue }
+    }
+
+    var hapticsEnabled: Bool {
+        get { self[HapticsEnabledKey.self] }
+        set { self[HapticsEnabledKey.self] = newValue }
     }
 }
 

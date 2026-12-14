@@ -9,6 +9,8 @@ struct ThreadScreen: View {
     let goBack: () -> Void
     let newThread: () -> Void
     let openSettings: () -> Void
+    let manageEnvironments: () -> Void
+    let moveEnvironment: (ThreadItem) -> Void
     let menu: (ThreadItem) -> Void
 
     @Environment(WorkspacePreferences.self) private var prefs
@@ -63,7 +65,9 @@ struct ThreadScreen: View {
                             .font(.caption).foregroundStyle(palette.fgSubtle)
                     }
                     ComposerDock(
-                        store: store, context: $context, thread: thread, botName: bot?.name,
+                        store: store, context: $context, manage: manageEnvironments,
+                        moveEnvironment: { moveEnvironment(thread) },
+                        thread: thread, botName: bot?.name,
                         isRunning: running, initialDraft: initialDraft, openSettings: openSettings)
                 }
             }

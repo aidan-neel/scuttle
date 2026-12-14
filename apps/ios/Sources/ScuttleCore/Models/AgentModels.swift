@@ -4,7 +4,7 @@ public struct BotAvatar: Codable, Sendable, Equatable {
     public let shape: String
     public let color: String
 
-    public init(shape: String = "blob", color: String = "mint") {
+    public init(shape: String = "orb", color: String = "teal") {
         self.shape = shape
         self.color = color
     }
@@ -187,6 +187,19 @@ public struct WorkspaceSnapshot: Codable, Sendable, Equatable {
     public let modelTiers: ScopedModelTierConfigs?
     public let live: [ThreadLive]?
 
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        projects = try c.decode(LossyArray<Project>.self, forKey: .projects).elements
+        threads = try c.decode(LossyArray<ThreadItem>.self, forKey: .threads).elements
+        providers = try c.decode(LossyArray<ProviderSnapshot>.self, forKey: .providers).elements
+        agents = try c.decode(LossyArray<AgentItem>.self, forKey: .agents).elements
+        issues = try? c.decodeIfPresent(LossyArray<AgentIssue>.self, forKey: .issues)?.elements
+        skills = try? c.decodeIfPresent(LossyArray<ScuttleSkill>.self, forKey: .skills)?.elements
+        skillSettings = try? c.decodeIfPresent(SkillSettings.self, forKey: .skillSettings)
+        modelTiers = try? c.decodeIfPresent(ScopedModelTierConfigs.self, forKey: .modelTiers)
+        live = try? c.decodeIfPresent(LossyArray<ThreadLive>.self, forKey: .live)?.elements
+    }
+
     public init(
         projects: [Project] = [],
         threads: [ThreadItem] = [],
@@ -207,5 +220,24 @@ public struct WorkspaceSnapshot: Codable, Sendable, Equatable {
         self.skillSettings = skillSettings
         self.modelTiers = modelTiers
         self.live = live
+    }
+}
+
+private struct LossyArray<Element: Decodable>: Decodable {
+    let elements: [Element]
+
+    private struct AnyDecodable: Decodable {}
+
+    init(from decoder: Decoder) throws {
+        var container = try decoder.unkeyedContainer()
+        var result: [Element] = []
+        while !container.isAtEnd {
+            if let value = try? container.decode(Element.self) {
+                result.append(value)
+            } else {
+                _ = try? container.decode(AnyDecodable.self)
+            }
+        }
+        elements = result
     }
 }

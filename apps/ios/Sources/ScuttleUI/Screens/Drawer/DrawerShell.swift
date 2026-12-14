@@ -269,6 +269,8 @@ struct DrawerShell: View {
                     replaceTop(.draft(UUID()))
                 },
                 openSettings: { sheet = .settings },
+                manageEnvironments: { sheet = .environments },
+                moveEnvironment: { sheet = .move($0) },
                 menu: { sheet = .threadMenu($0) }
             )
             .background(palette.canvas.ignoresSafeArea())

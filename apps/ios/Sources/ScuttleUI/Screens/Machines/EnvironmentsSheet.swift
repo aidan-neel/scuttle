@@ -26,8 +26,7 @@ struct EnvironmentsSheet: View {
                         }
                     }
                     .padding(.vertical, 4)
-                    .background(palette.canvas)
-                    .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    .scuttleRaisedCard(cornerRadius: 14)
                 }
                 if let error = store.environmentsError {
                     Text(error).foregroundStyle(palette.warning).font(.caption)
@@ -65,25 +64,29 @@ struct EnvironmentsSheet: View {
     }
 
     private var pairingActions: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: 10) {
             Button {
                 pairing = true
             } label: {
                 Label("Pair a machine", systemImage: "qrcode")
-                    .frame(maxWidth: .infinity, minHeight: 46)
+                    .font(.system(size: 14.5, weight: .semibold))
+                    .frame(maxWidth: .infinity, minHeight: 44)
                     .foregroundStyle(palette.onPrimary)
-                    .background(palette.primaryFill, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .scuttlePrimaryButton(in: RoundedRectangle(cornerRadius: 11, style: .continuous))
             }
+            .buttonStyle(LiquidGlassPressStyle(scale: 0.96))
             Button {
                 direct = true
             } label: {
-                Text("Add by URL").padding(.horizontal, 16).frame(minHeight: 46)
+                Text("Add by URL")
+                    .font(.system(size: 14.5, weight: .medium))
+                    .padding(.horizontal, 16)
+                    .frame(minHeight: 44)
                     .foregroundStyle(palette.fg)
-                    .background(
-                        palette.edgeInk.opacity(0.08), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .scuttleRaisedButton(in: RoundedRectangle(cornerRadius: 11, style: .continuous))
             }
+            .buttonStyle(LiquidGlassPressStyle(scale: 0.96))
         }
-        .font(.subheadline.weight(.semibold)).buttonStyle(PressableStyle())
     }
 
     private func machine(_ env: LinkedEnvironment) -> some View {

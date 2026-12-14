@@ -5,9 +5,9 @@ extension ScuttleStore {
         try await activeEnvironmentClient()
     }
 
-    public func ensureScratchProject() async throws -> Project {
-        let envId = activeEnvironmentId
-        let client = try await activeEnvironmentClient()
+    public func ensureScratchProject(in environmentId: String? = nil) async throws -> Project {
+        let envId = environmentId ?? activeEnvironmentId
+        let client = try await clientForEnvironment(envId)
         let project = try await client.ensureScratchProject()
         if let envId {
             applyWorkspaceMutation(envId: envId) { ws in
@@ -31,17 +31,20 @@ extension ScuttleStore {
         avatar: BotAvatar? = nil,
         projectId: String? = nil,
         modelSelection: ModelSelection? = nil,
-        startOnboarding: Bool = false
+        startOnboarding: Bool = false,
+        environmentId: String? = nil
     ) async throws -> AgentItem {
+        let targetEnvId = environmentId ?? activeEnvironmentId
+        let targetWorkspace = targetEnvId.flatMap { connections[$0]?.workspace } ?? activeWorkspace
         let resolvedProjectId: String
         if let projectId {
             resolvedProjectId = projectId
-        } else if let existing = activeWorkspace.projects.first(where: \.canCreateLocalThread) {
+        } else if let existing = targetWorkspace.projects.first(where: \.canCreateLocalThread) {
             resolvedProjectId = existing.id
         } else {
-            resolvedProjectId = try await ensureScratchProject().id
+            resolvedProjectId = try await ensureScratchProject(in: targetEnvId).id
         }
-        let client = try await activeEnvironmentClient()
+        let client = try await clientForEnvironment(targetEnvId)
         let created = try await client.createAgent(CreateAgentPayload(
             projectId: resolvedProjectId,
             name: name,
@@ -51,8 +54,22 @@ extension ScuttleStore {
             instructionsMd: instructionsMd,
             startOnboarding: startOnboarding
         ))
-        await refreshActiveWorkspace()
+        if let env = environments.first(where: { $0.id == targetEnvId }) {
+            await refreshWorkspace(for: env)
+        } else {
+            await refreshActiveWorkspace()
+        }
         return created
+    }
+
+    private func clientForEnvironment(_ envId: String?) async throws -> EnvironmentClient {
+        guard let envId, let env = environments.first(where: { $0.id == envId }) else {
+            return try await activeEnvironmentClient()
+        }
+        guard let client = await resolveClient(for: env) else {
+            throw APIError(statusCode: 503, message: "Could not reach \(env.name).")
+        }
+        return client
     }
 
     public func createProject(name: String, path: String) async throws -> Project {

@@ -13,6 +13,7 @@ public struct ScuttleRootView: View {
 
         content
             .environment(\.palette, palette)
+            .environment(\.hapticsEnabled, store.preferences.hapticsEnabled)
             .preferredColorScheme(palette.isDark ? .dark : .light)
             .tint(palette.accent)
             .animation(Motion.gentle, value: store.auth.hasAccess)
