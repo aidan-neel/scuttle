@@ -51,6 +51,7 @@ struct CreateBotSheet: View {
 
                 VStack(alignment: .leading, spacing: 10) {
                     botInput("Name (e.g. Scuttle Engineer)", text: $name)
+                        .autocorrectionDisabled()
                     botInput("Purpose (optional)", text: $purpose)
                     botInput("Instructions (optional)", text: $instructions, multiline: true)
                 }
