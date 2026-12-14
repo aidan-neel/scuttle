@@ -73,6 +73,7 @@ export const makeAgentDelegationOps = (deps: {
     "handlePrimaryOrParentTurnSettled" | "cancelForDelegation"
   >;
   readonly wakeupDebounceMs?: number;
+  readonly workerBlock: () => string | null;
   readonly maxActiveWorkers: number | null;
   readonly completionProbe: CompletionProbe;
 }) => {
@@ -91,7 +92,7 @@ export const makeAgentDelegationOps = (deps: {
     wakeupDebounceMs,
   } = deps;
 
-  const slots = makeWorkerSlots(db, deps.maxActiveWorkers);
+  const slots = makeWorkerSlots(db, deps.maxActiveWorkers, deps.workerBlock);
   const peers = makeAgentPeerOps({ db, eventBus, threads, slots });
 
   const settleWaitingWorker = (

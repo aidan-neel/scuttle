@@ -1,0 +1,97 @@
+import * as Context from "effect/Context";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import { SqliteDatabase } from "../persistence/Sqlite.ts";
+import { countActiveDelegations } from "./agent/agentWorkStore.ts";
+import type { CdpBrowserEngine } from "./browser/CdpBrowserEngine.ts";
+import { PreviewService } from "./PreviewService.ts";
+import {
+  classify,
+  type Pressure,
+  type ResourceLimits,
+  resourceLimits,
+  workerBlock,
+} from "./resources/policy.ts";
+import { makeSampler, type ResourceSample, type ResourceSampler } from "./resources/sampler.ts";
+
+export const makeWatcher = (
+  sampler: ResourceSampler,
+  limits: ResourceLimits,
+  previews: Pick<PreviewService["Service"], "reapIdle">,
+  browser: Pick<CdpBrowserEngine, "recycle">,
+) => {
+  let memory: Pressure = "normal";
+  let cpu: Pressure = "normal";
+  let latest: ResourceSample | null = null;
+  let unavailable = false;
+  const status = Effect.fn("ResourceWatcherService.status")(function* () {
+    return yield* Effect.sync(() => ({ memory, cpu, latest, limits, unavailable }));
+  });
+  const poll = Effect.fn("ResourceWatcherService.poll")(function* () {
+    const sample = yield* Effect.tryPromise(() => sampler.sample()).pipe(Effect.result);
+    if (sample._tag === "Failure") {
+      if (!unavailable) yield* Effect.logWarning("Resource sampling failed", sample.failure);
+      unavailable = true;
+      yield* previews.reapIdle(Date.now() - limits.previewIdleMs);
+      return;
+    }
+    unavailable = false;
+    const next = sample.success;
+    const previous = { memory, cpu };
+    memory = classify(1 - next.available, memory, limits.memory);
+    cpu = classify(next.cpuUsed, cpu, limits.cpu);
+    latest = next;
+    if (previous.memory !== memory || previous.cpu !== cpu) {
+      const log = memory === "normal" && cpu === "normal" ? Effect.logInfo : Effect.logWarning;
+      yield* log("Host resource pressure changed", { previous, memory, cpu, ...next });
+    }
+    const pid = next.browserPid;
+    if (
+      pid !== null &&
+      (memory === "critical" || (next.preview?.rssBytes ?? 0) >= limits.previewRssBytes)
+    ) {
+      yield* Effect.logWarning("Recycling preview Chromium", {
+        memory,
+        pid,
+        rssBytes: next.preview?.rssBytes,
+      });
+      yield* Effect.tryPromise(() => browser.recycle(pid)).pipe(
+        Effect.catch((error) => Effect.logWarning("Chromium recycle failed", error)),
+      );
+    } else {
+      yield* previews.reapIdle(next.sampledAt - limits.previewIdleMs);
+    }
+  });
+  return { status, poll, workerBlock: () => workerBlock(memory, cpu) };
+};
+
+export class ResourceWatcherService extends Context.Service<
+  ResourceWatcherService,
+  ReturnType<typeof makeWatcher>
+>()("scuttle/server/ResourceWatcherService") {}
+
+export const layer = (browser: CdpBrowserEngine, enabled: boolean) =>
+  Layer.effect(
+    ResourceWatcherService,
+    Effect.gen(function* () {
+      const { db } = yield* SqliteDatabase;
+      const previews = yield* PreviewService;
+      const limits = resourceLimits(process.env);
+      const watcher = makeWatcher(
+        makeSampler(
+          () => browser.browserPid,
+          () => countActiveDelegations(db),
+        ),
+        limits,
+        previews,
+        browser,
+      );
+      if (enabled) {
+        yield* watcher.poll();
+        yield* watcher
+          .poll()
+          .pipe(Effect.delay(limits.intervalMs), Effect.forever, Effect.forkScoped);
+      }
+      return watcher;
+    }),
+  );

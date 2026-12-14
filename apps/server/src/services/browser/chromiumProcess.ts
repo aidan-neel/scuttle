@@ -195,7 +195,8 @@ export const reapOrphanedChromium = (options?: {
   readonly procRoot?: string;
   readonly profileRoot?: string;
 }): { readonly killed: number; readonly removedProfiles: number } => {
-  if (process.platform !== "linux") return { killed: 0, removedProfiles: 0 };
+  if (process.platform !== "linux" && options?.procRoot === undefined)
+    return { killed: 0, removedProfiles: 0 };
 
   const procRoot = options?.procRoot ?? "/proc";
   const uid = process.getuid?.() ?? -1;
