@@ -41,6 +41,7 @@ struct DrawerRow: View {
         } actions: {
             actions
         }
+        .padding(.horizontal, 12)
         .alert("Rename thread", isPresented: $renaming) {
             TextField("Title", text: $name)
             Button("Save") { prefs.rename(thread, to: name, store: store) }
@@ -76,56 +77,43 @@ struct DrawerRow: View {
 
     private var row: some View {
         let signal = status
-        let isPinned = prefs.pinned(thread)
-        let project = thread.projectName.trimmingCharacters(in: .whitespacesAndNewlines)
-        return HStack(alignment: .top, spacing: 6) {
-            Group {
-                if signal.word == "Working" {
-                    WorkingDot()
-                } else if signal.word.isEmpty {
-                    Circle().strokeBorder(palette.fgFaint, lineWidth: 1).frame(width: 6.5, height: 6.5)
-                } else {
-                    Circle().fill(signal.color).frame(width: 6.5, height: 6.5)
-                }
+        return HStack(spacing: 10) {
+            if prefs.archived(thread) {
+                Image(systemName: "archivebox")
+                    .font(.system(size: 13))
+                    .foregroundStyle(palette.fgSubtle)
+                    .accessibilityLabel("Archived")
             }
-            .frame(width: 18, height: 22)
-            VStack(alignment: .leading, spacing: 3.5) {
+            VStack(alignment: .leading, spacing: 3) {
                 Text(thread.worker?.title ?? prefs.title(thread))
-                    .font(.system(size: 16, weight: selected ? .bold : .semibold))
-                HStack(spacing: 6) {
-                    if isPinned {
-                        Image(systemName: "pin.fill")
-                            .font(.system(size: 9.5))
-                            .foregroundStyle(palette.fgFaint)
-                    }
-                    if prefs.archived(thread) { Image(systemName: "archivebox").accessibilityLabel("Archived") }
-                    if !signal.word.isEmpty {
-                        Text(signal.word).foregroundStyle(signal.color).fixedSize()
-                    }
-                    if thread.worker != nil {
-                        Text(prefs.title(thread)).foregroundStyle(palette.fgSubtle)
-                    } else if !project.isEmpty {
-                        if !signal.word.isEmpty { Text("·").foregroundStyle(palette.fgFaint) }
-                        Text(project).foregroundStyle(palette.fgSubtle).lineLimit(1)
+                    .font(.system(size: 17, weight: selected ? .semibold : .regular))
+                    .foregroundStyle(palette.fg)
+                HStack(spacing: 8) {
+                    if !thread.projectName.isEmpty {
+                        Text(thread.projectName).font(.system(size: 13)).foregroundStyle(palette.fgSubtle)
                     }
                     if let machineName, !machineName.isEmpty {
                         MachineBadge(name: machineName, online: machineOnline)
                     }
                 }
-                .font(.system(size: 14)).foregroundStyle(palette.fgSubtle)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            Text(Formatting.relativeTime(thread.updatedAt)).font(.system(size: 13).monospacedDigit()).foregroundStyle(palette.fgSubtle)
-                .frame(width: 44, alignment: .trailing)
+            .padding(.vertical, 7)
+            if signal.word == "Working" {
+                WorkingDot()
+            } else if !signal.word.isEmpty {
+                Circle().fill(signal.color).frame(width: 7, height: 7)
+            }
         }
         .lineLimit(1)
-        .padding(.horizontal, 10).padding(.vertical, 12)
+        .padding(.horizontal, 12)
+        .frame(minHeight: 48)
         .background(
             selected ? palette.raised : .clear,
-            in: RoundedRectangle(cornerRadius: 8, style: .continuous)
+            in: RoundedRectangle(cornerRadius: 12, style: .continuous)
         )
-        .overlay(alignment: .bottom) { Hairline(leadingInset: 34) }
         .accessibilityElement(children: .combine)
+        .accessibilityValue(signal.word)
     }
 }
 
@@ -174,10 +162,6 @@ struct ThreadActionsSheet: View {
                     renaming = true
                 }
                 Button("Move to environment", systemImage: "arrow.left.arrow.right") { moving = true }
-                Button("Copy branch", systemImage: "doc.on.doc") {
-                    Clipboard.copy(thread.branch)
-                    close()
-                }
                 Button("Reload thread", systemImage: "arrow.clockwise") {
                     Task { await store.openThread(thread.id) }
                     close()
@@ -213,8 +197,9 @@ struct SheetActionStyle: PrimitiveButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         FeedbackButton(configuration: configuration, scale: 0.98, row: true) {
             configuration.label
-                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                .padding(.horizontal, 14)
+                .font(.system(size: 17))
+                .frame(maxWidth: .infinity, minHeight: 50, alignment: .leading)
+                .padding(.horizontal, 16)
                 .contentShape(Rectangle())
         }
     }
@@ -233,6 +218,7 @@ struct UnifiedBot: Identifiable {
 struct BotListRow: View {
     let store: ScuttleStore
     let entry: UnifiedBot
+    let showsMachine: Bool
     let open: () -> Void
 
     @Environment(\.palette) private var palette
@@ -240,42 +226,33 @@ struct BotListRow: View {
     var body: some View {
         Button(action: open) {
             HStack(spacing: 12) {
-                BotIdenticonView(avatar: entry.bot.avatar ?? BotAvatar(), size: 36, mood: isWorking ? .working : .idle)
-                VStack(alignment: .leading, spacing: 3) {
-                    HStack(alignment: .center, spacing: 6) {
+                BotIdenticonView(avatar: entry.bot.avatar ?? BotAvatar(), size: 30, mood: isWorking ? .working : .idle)
+                VStack(alignment: .leading, spacing: 1) {
+                    HStack(spacing: 6) {
                         Text(entry.bot.name)
-                            .font(.system(size: 16, weight: .semibold))
+                            .font(.system(size: 17))
                             .foregroundStyle(palette.fg)
-                            .lineLimit(1)
-                        if let machine = entry.machineName, !machine.isEmpty {
+                        if showsMachine, let machine = entry.machineName, !machine.isEmpty {
                             MachineBadge(name: machine, online: entry.machineOnline)
                         }
-                        Spacer(minLength: 4)
-                        if let updated = entry.thread?.updatedAt ?? entry.bot.updatedAt {
-                            Text(Formatting.relativeTime(updated))
-                                .font(.system(size: 13).monospacedDigit())
-                                .foregroundStyle(palette.fgSubtle)
-                        }
                     }
-                    HStack(spacing: 6) {
-                        subtitle
-                            .font(.system(size: 14))
-                            .lineLimit(1)
-                        Spacer(minLength: 4)
-                        if entry.thread?.status.isNeedsInput == true || entry.bot.needsAttention == true {
-                            Circle().fill(palette.warning).frame(width: 8, height: 8)
-                        } else if entry.thread?.unreadAt != nil {
-                            Circle().fill(palette.accent).frame(width: 8, height: 8)
-                        }
-                    }
+                    subtitle
+                        .font(.system(size: 14))
+                }
+                .lineLimit(1)
+                Spacer(minLength: 6)
+                if entry.thread?.status.isNeedsInput == true || entry.bot.needsAttention == true {
+                    Circle().fill(palette.warning).frame(width: 7, height: 7)
+                } else if entry.thread?.unreadAt != nil {
+                    Circle().fill(palette.accent).frame(width: 7, height: 7)
                 }
             }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 12)
-            .overlay(alignment: .bottom) { Hairline(leadingInset: 64) }
-            .contentShape(Rectangle())
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
+            .frame(minHeight: 54)
         }
         .buttonStyle(RowButtonStyle())
+        .padding(.horizontal, 12)
         .disabled(entry.bot.threadId == nil)
     }
 

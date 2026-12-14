@@ -1,0 +1,89 @@
+import SwiftUI
+
+struct RevealDrawer<Drawer: View, Canvas: View>: View {
+    @Binding var isOpen: Bool
+    @ViewBuilder var drawer: () -> Drawer
+    @ViewBuilder var canvas: () -> Canvas
+
+    @Environment(\.palette) private var palette
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @GestureState(resetTransaction: Transaction(animation: Motion.snappy)) private var drag: CGFloat = 0
+
+    private let edgeWidth: CGFloat = 28
+    private let cornerRadius: CGFloat = 38
+
+    var body: some View {
+        GeometryReader { geometry in
+            let width = min(geometry.size.width - 48, 380)
+            let offset = min(width, max(0, (isOpen ? width : 0) + drag))
+            let progress = width > 0 ? offset / width : 0
+
+            ZStack(alignment: .topLeading) {
+                drawer()
+                    .frame(width: width)
+                    .frame(maxHeight: .infinity)
+                    .offset(x: (offset - width) * 0.18)
+                    .allowsHitTesting(isOpen)
+                    .accessibilityHidden(!isOpen)
+
+                canvas()
+                    .frame(width: geometry.size.width, height: geometry.size.height)
+                    .allowsHitTesting(!isOpen)
+                    .accessibilityHidden(isOpen)
+                    .overlay { closeCatcher(progress: progress) }
+                    .mask {
+                        RoundedRectangle(cornerRadius: cornerRadius * progress, style: .continuous)
+                            .ignoresSafeArea()
+                    }
+                    .overlay {
+                        RoundedRectangle(cornerRadius: cornerRadius * progress, style: .continuous)
+                            .stroke(palette.edgeStrong.opacity(progress), lineWidth: 0.5)
+                            .ignoresSafeArea()
+                            .allowsHitTesting(false)
+                    }
+                    .offset(x: offset)
+                    .simultaneousGesture(dragGesture(width: width))
+            }
+        }
+        .background(palette.sidebar.ignoresSafeArea())
+        .onChange(of: isOpen) {
+            if isOpen { Keyboard.dismiss() }
+        }
+    }
+
+    private func closeCatcher(progress: CGFloat) -> some View {
+        Rectangle()
+            .fill(Color.black.opacity(0.22 * progress))
+            .ignoresSafeArea()
+            .contentShape(Rectangle())
+            .onTapGesture { setOpen(false) }
+            .allowsHitTesting(isOpen)
+            .accessibilityElement()
+            .accessibilityLabel("Close threads")
+            .accessibilityAddTraits(.isButton)
+            .accessibilityHidden(!isOpen)
+            .accessibilityAction { setOpen(false) }
+    }
+
+    private func dragGesture(width: CGFloat) -> some Gesture {
+        DragGesture(minimumDistance: 12)
+            .updating($drag) { value, state, _ in
+                guard isTracking(value) else { return }
+                state = value.translation.width
+            }
+            .onEnded { value in
+                guard isTracking(value) else { return }
+                let landing = (isOpen ? width : 0) + value.predictedEndTranslation.width
+                setOpen(landing > width / 2)
+            }
+    }
+
+    private func isTracking(_ value: DragGesture.Value) -> Bool {
+        let isHorizontal = abs(value.translation.width) > abs(value.translation.height) * 1.2
+        return isHorizontal && (isOpen || value.startLocation.x < edgeWidth)
+    }
+
+    private func setOpen(_ open: Bool) {
+        withAnimation(reduceMotion ? .easeOut(duration: 0.2) : Motion.snappy) { isOpen = open }
+    }
+}
