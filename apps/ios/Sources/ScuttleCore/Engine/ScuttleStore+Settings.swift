@@ -1,0 +1,240 @@
+import Foundation
+
+extension ScuttleStore {
+    public func environmentClient() async throws -> EnvironmentClient {
+        try await activeEnvironmentClient()
+    }
+
+    public func ensureScratchProject(in environmentId: String? = nil) async throws -> Project {
+        let envId = environmentId ?? activeEnvironmentId
+        let client = try await clientForEnvironment(envId)
+        let project = try await client.ensureScratchProject()
+        if let envId {
+            applyWorkspaceMutation(envId: envId) { ws in
+                var projects = ws.projects
+                if !projects.contains(where: { $0.id == project.id }) {
+                    projects.append(project)
+                }
+                return WorkspaceSnapshot(
+                    projects: projects, threads: ws.threads, providers: ws.providers,
+                    agents: ws.agents, issues: ws.issues, skills: ws.skills,
+                    skillSettings: ws.skillSettings, modelTiers: ws.modelTiers, live: ws.live)
+            }
+        }
+        return project
+    }
+
+    public func createAgent(
+        name: String,
+        purpose: String? = nil,
+        instructionsMd: String? = nil,
+        avatar: BotAvatar? = nil,
+        projectId: String? = nil,
+        modelSelection: ModelSelection? = nil,
+        startOnboarding: Bool = false,
+        environmentId: String? = nil
+    ) async throws -> AgentItem {
+        let targetEnvId = environmentId ?? activeEnvironmentId
+        let targetWorkspace = targetEnvId.flatMap { connections[$0]?.workspace }
+        let resolvedProjectId: String
+        if let projectId {
+            resolvedProjectId = projectId
+        } else if let existing = targetWorkspace?.projects.first(where: \.canCreateLocalThread) {
+            resolvedProjectId = existing.id
+        } else {
+            resolvedProjectId = try await ensureScratchProject(in: targetEnvId).id
+        }
+        let client = try await clientForEnvironment(targetEnvId)
+        let created = try await client.createAgent(CreateAgentPayload(
+            projectId: resolvedProjectId,
+            name: name,
+            avatar: avatar,
+            purpose: purpose,
+            modelSelection: modelSelection,
+            instructionsMd: instructionsMd,
+            startOnboarding: startOnboarding
+        ))
+        if let env = environments.first(where: { $0.id == targetEnvId }) {
+            await refreshWorkspace(for: env)
+        } else {
+            await refreshActiveWorkspace()
+        }
+        return created
+    }
+
+    private func clientForEnvironment(_ envId: String?) async throws -> EnvironmentClient {
+        guard let envId else { return try await activeEnvironmentClient() }
+
+        guard let env = environments.first(where: { $0.id == envId }) else {
+            throw APIError(statusCode: 404, message: "This environment is no longer linked. Select another environment.")
+        }
+        guard let client = await resolveClient(for: env) else {
+            throw APIError(statusCode: 503, message: "Could not reach \(env.name).")
+        }
+        return client
+    }
+
+    public func createProject(name: String, path: String) async throws -> Project {
+        let envId = activeEnvironmentId
+        let client = try await activeEnvironmentClient()
+        let project = try await client.createProject(name: name, path: path)
+        if let envId {
+            applyWorkspaceMutation(envId: envId) { ws in
+                var projects = ws.projects
+                if !projects.contains(where: { $0.id == project.id }) { projects.append(project) }
+                return WorkspaceSnapshot(
+                    projects: projects, threads: ws.threads, providers: ws.providers,
+                    agents: ws.agents, issues: ws.issues, skills: ws.skills,
+                    skillSettings: ws.skillSettings, modelTiers: ws.modelTiers, live: ws.live)
+            }
+        }
+        return project
+    }
+
+    public func deleteProject(id: String) async throws {
+        let envId = activeEnvironmentId
+        let client = try await activeEnvironmentClient()
+        try await client.deleteProject(id: id)
+        if let envId {
+            applyWorkspaceMutation(envId: envId) { ws in
+                WorkspaceSnapshot(
+                    projects: ws.projects.filter { $0.id != id },
+                    threads: ws.threads.filter { $0.projectId != id },
+                    providers: ws.providers, agents: ws.agents, issues: ws.issues,
+                    skills: ws.skills, skillSettings: ws.skillSettings,
+                    modelTiers: ws.modelTiers, live: ws.live)
+            }
+        }
+    }
+
+    public func refreshProviders() async throws -> [ProviderSnapshot] {
+        let envId = activeEnvironmentId
+        let client = try await activeEnvironmentClient()
+        let list = try await client.refreshProviders()
+        if let envId { replaceProviders(list, envId: envId) }
+        return list
+    }
+
+    public func updateProvider(id: String, patch: ProviderConfigPatch) async throws -> ProviderSnapshot {
+        let envId = activeEnvironmentId
+        let client = try await activeEnvironmentClient()
+        let updated = try await client.updateProvider(id: id, patch: patch)
+        if let envId { upsertProvider(updated, envId: envId) }
+        return updated
+    }
+
+    public func createProvider(_ payload: CreateProviderInstancePayload) async throws -> ProviderSnapshot {
+        let envId = activeEnvironmentId
+        let client = try await activeEnvironmentClient()
+        let created = try await client.createProvider(payload)
+        if let envId { upsertProvider(created, envId: envId) }
+        return created
+    }
+
+    public func deleteProvider(id: String) async throws {
+        let envId = activeEnvironmentId
+        let client = try await activeEnvironmentClient()
+        try await client.deleteProvider(id: id)
+        if let envId {
+            applyWorkspaceMutation(envId: envId) { ws in
+                WorkspaceSnapshot(
+                    projects: ws.projects, threads: ws.threads,
+                    providers: ws.providers.filter { $0.id != id },
+                    agents: ws.agents, issues: ws.issues, skills: ws.skills,
+                    skillSettings: ws.skillSettings, modelTiers: ws.modelTiers, live: ws.live)
+            }
+        }
+    }
+
+    public func installAcpAgent(agentId: String, name: String? = nil) async throws -> ProviderSnapshot {
+        let envId = activeEnvironmentId
+        let client = try await activeEnvironmentClient()
+        let created = try await client.installAcpAgent(agentId: agentId, name: name)
+        if let envId { upsertProvider(created, envId: envId) }
+        return created
+    }
+
+    public func setModelStackEnabled(_ enabled: Bool) async throws -> ScopedModelTierConfigs {
+        let envId = activeEnvironmentId
+        let client = try await activeEnvironmentClient()
+        let tiers = try await client.setModelStackEnabled(enabled)
+        if let envId { replaceModelTiers(tiers, envId: envId) }
+        return tiers
+    }
+
+    public func updateGlobalModelTiers(_ config: ModelTierConfig) async throws -> ScopedModelTierConfigs {
+        let envId = activeEnvironmentId
+        let client = try await activeEnvironmentClient()
+        let tiers = try await client.updateGlobalModelTiers(config)
+        if let envId { replaceModelTiers(tiers, envId: envId) }
+        return tiers
+    }
+
+    public func updateSkillSettings(enabled: Bool) async throws -> SkillSettings {
+        let envId = activeEnvironmentId
+        let client = try await activeEnvironmentClient()
+        let settings = try await client.updateSkillSettings(enabled: enabled)
+        if let envId {
+            applyWorkspaceMutation(envId: envId) { ws in
+                WorkspaceSnapshot(
+                    projects: ws.projects, threads: ws.threads, providers: ws.providers,
+                    agents: ws.agents, issues: ws.issues, skills: ws.skills,
+                    skillSettings: settings, modelTiers: ws.modelTiers, live: ws.live)
+            }
+        }
+        return settings
+    }
+
+    public func rescanSkills() async throws -> [ScuttleSkill] {
+        let envId = activeEnvironmentId
+        let client = try await activeEnvironmentClient()
+        let skills = try await client.rescanSkills()
+        if let envId {
+            applyWorkspaceMutation(envId: envId) { ws in
+                WorkspaceSnapshot(
+                    projects: ws.projects, threads: ws.threads, providers: ws.providers,
+                    agents: ws.agents, issues: ws.issues, skills: skills,
+                    skillSettings: ws.skillSettings, modelTiers: ws.modelTiers, live: ws.live)
+            }
+        }
+        return skills
+    }
+
+    private func replaceProviders(_ providers: [ProviderSnapshot], envId: String) {
+        applyWorkspaceMutation(envId: envId) { ws in
+            WorkspaceSnapshot(
+                projects: ws.projects, threads: ws.threads, providers: providers,
+                agents: ws.agents, issues: ws.issues, skills: ws.skills,
+                skillSettings: ws.skillSettings, modelTiers: ws.modelTiers, live: ws.live)
+        }
+    }
+
+    private func upsertProvider(_ provider: ProviderSnapshot, envId: String) {
+        applyWorkspaceMutation(envId: envId) { ws in
+            var providers = ws.providers
+            upsert(&providers, provider)
+            return WorkspaceSnapshot(
+                projects: ws.projects, threads: ws.threads, providers: providers,
+                agents: ws.agents, issues: ws.issues, skills: ws.skills,
+                skillSettings: ws.skillSettings, modelTiers: ws.modelTiers, live: ws.live)
+        }
+    }
+
+    private func replaceModelTiers(_ tiers: ScopedModelTierConfigs, envId: String) {
+        applyWorkspaceMutation(envId: envId) { ws in
+            WorkspaceSnapshot(
+                projects: ws.projects, threads: ws.threads, providers: ws.providers,
+                agents: ws.agents, issues: ws.issues, skills: ws.skills,
+                skillSettings: ws.skillSettings, modelTiers: tiers, live: ws.live)
+        }
+    }
+
+    private func applyWorkspaceMutation(envId: String, transform: (WorkspaceSnapshot) -> WorkspaceSnapshot) {
+        guard var conn = connections[envId], let ws = conn.workspace else { return }
+        let updated = transform(ws)
+        conn.workspace = updated
+        updateWorkspaceCounts(&conn)
+        setConnection(conn, for: envId, invalidatesThreads: true)
+        persistEncoded(updated, forKey: "workspace_\(envId)")
+    }
+}

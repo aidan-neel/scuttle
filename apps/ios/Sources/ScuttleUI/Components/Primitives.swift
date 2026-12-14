@@ -13,32 +13,6 @@ struct Hairline: View {
     }
 }
 
-struct SectionHeader<Trailing: View>: View {
-    let title: String
-    @ViewBuilder var trailing: () -> Trailing
-
-    @Environment(\.palette) private var palette
-
-    var body: some View {
-        HStack(spacing: 8) {
-            Text(title)
-                .font(.system(size: 12, weight: .medium))
-                .foregroundStyle(palette.fgFaint)
-            Spacer(minLength: 0)
-            trailing()
-        }
-        .padding(.horizontal, 20)
-        .padding(.top, 18)
-        .padding(.bottom, 6)
-    }
-}
-
-extension SectionHeader where Trailing == EmptyView {
-    init(title: String) {
-        self.init(title: title) { EmptyView() }
-    }
-}
-
 struct StatusDot: View {
     let color: Color
     var size: CGFloat = 6
@@ -65,6 +39,7 @@ struct ActivitySpinner: View {
 
     @Environment(\.palette) private var palette
     @Environment(\.isSnapshotRendering) private var isSnapshotRendering
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var isSpinning = false
 
     var body: some View {
@@ -80,7 +55,7 @@ struct ActivitySpinner: View {
         }
         .frame(width: size, height: size)
         .onAppear {
-            guard !isSnapshotRendering else { return }
+            guard !reduceMotion, !isSnapshotRendering else { return }
             withAnimation(.linear(duration: 0.9).repeatForever(autoreverses: false)) {
                 isSpinning = true
             }
@@ -100,53 +75,24 @@ struct GroupedSection<Content: View>: View {
         VStack(alignment: .leading, spacing: 0) {
             if let title {
                 Text(title)
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(palette.fgFaint)
+                    .font(.footnote.weight(.medium))
+                    .foregroundStyle(palette.fgSubtle)
                     .padding(.horizontal, 6)
                     .padding(.bottom, 8)
             }
 
             VStack(spacing: 0, content: content)
-                .background(palette.grouped, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                .overlay {
-                    RoundedRectangle(cornerRadius: 14, style: .continuous)
-                        .strokeBorder(palette.edge, lineWidth: 0.5)
-                }
+                .background(palette.canvas)
+                .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
 
             if let footer {
                 Text(footer)
                     .font(.system(size: 12))
-                    .foregroundStyle(palette.fgFaint)
+                    .foregroundStyle(palette.fgSubtle)
                     .padding(.horizontal, 6)
                     .padding(.top, 8)
                     .fixedSize(horizontal: false, vertical: true)
             }
-        }
-    }
-}
-
-struct ChipLabel: View {
-    let text: String
-    var systemImage: String?
-    var tint: Color?
-
-    @Environment(\.palette) private var palette
-
-    var body: some View {
-        HStack(spacing: 4) {
-            if let systemImage {
-                Image(systemName: systemImage)
-                    .font(.system(size: 9, weight: .semibold))
-            }
-            Text(text)
-                .font(.system(size: 11, weight: .medium).monospacedDigit())
-        }
-        .foregroundStyle(tint ?? palette.fgMuted)
-        .padding(.horizontal, 7)
-        .padding(.vertical, 3)
-        .background((tint ?? palette.fg).opacity(0.08), in: Capsule())
-        .overlay {
-            Capsule().strokeBorder((tint ?? palette.fg).opacity(0.1), lineWidth: 0.5)
         }
     }
 }

@@ -34,7 +34,7 @@ const parseJson = (text: string): unknown => {
 export const makeCloudClient = (fetchFn: CloudFetch) => {
   const send = (call: CloudCall) =>
     Effect.tryPromise({
-      try: async () => {
+      try: async (signal) => {
         const response = await fetchFn(`${call.baseUrl}${call.path}`, {
           method: call.method,
           headers: {
@@ -42,7 +42,7 @@ export const makeCloudClient = (fetchFn: CloudFetch) => {
             ...(call.token === undefined ? {} : { Authorization: `Bearer ${call.token}` }),
           },
           ...(call.body === undefined ? {} : { body: JSON.stringify(call.body) }),
-          signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+          signal: AbortSignal.any([signal, AbortSignal.timeout(REQUEST_TIMEOUT_MS)]),
         });
         return { status: response.status, body: parseJson(await response.text()) };
       },

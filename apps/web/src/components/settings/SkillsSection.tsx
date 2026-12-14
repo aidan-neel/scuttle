@@ -6,7 +6,7 @@ import { FeedbackLine } from "@/components/git/fields.tsx";
 import { moveRovingFocus } from "@/lib/rovingFocus.ts";
 import { cn } from "@/lib/utils";
 import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
-import { SearchField, SettingsGroup, SwitchRow } from "./primitives.tsx";
+import { SETTINGS_STACK, SearchField, SettingsGroup, SwitchRow } from "./primitives.tsx";
 import { SkillsListSkeleton } from "./SettingsSkeletons.tsx";
 import { SkillSourcesGroup } from "./SkillSourcesGroup.tsx";
 
@@ -80,7 +80,7 @@ export function SkillsSection({
   };
 
   return (
-    <div className="space-y-4">
+    <div className={SETTINGS_STACK}>
       <SkillsToggleGroup
         settings={skillSettings}
         error={toggleError}

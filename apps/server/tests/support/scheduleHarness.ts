@@ -147,6 +147,7 @@ export const makeScheduleHarness = (initialNow = new Date("2026-06-01T12:00:00.0
           );
     },
     listLive: () => Effect.succeed([]),
+    hasActiveRuns: () => Effect.succeed(false),
     get: (threadId) => {
       const thread = storedThreads.get(threadId);
       return thread

@@ -6,7 +6,7 @@ import type {
   ProviderSnapshot,
   ResolvedModelTiers,
 } from "@scuttle/contracts";
-import { type ReactNode, useState } from "react";
+import { useState } from "react";
 import { ModelPicker } from "@/components/home/ModelPicker.tsx";
 import { Button } from "@/components/ui/Button.tsx";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog.tsx";
@@ -17,12 +17,11 @@ import {
   DialogCloseButton,
 } from "@/components/ui/DialogShell.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
+import { SettingsGroup, SettingsRow } from "./primitives.tsx";
 import { RolePicker } from "./RolePicker.tsx";
-import { SettingsGroup } from "./primitives.tsx";
-import { inheritedSourceLabel } from "./SeatGroupRow.tsx";
+import { InheritedChip, inheritedSourceLabel } from "./stackInheritance.tsx";
 
 interface Props {
-  readonly children?: ReactNode;
   readonly roles: ResolvedModelTiers["customRoles"];
   readonly local: ReadonlyArray<CustomModelRole>;
   readonly providers: ReadonlyArray<ProviderSnapshot>;
@@ -35,7 +34,7 @@ type Action = { kind: "create" } | { kind: "edit" | "remove"; role: CustomModelR
 const field =
   "mt-1.5 block h-9 w-full rounded-control border border-edge bg-panel px-3 text-body text-fg outline-none focus-visible:shadow-focus";
 
-export function CustomRolesGroup({ roles, local, providers, scope, onChange, children }: Props) {
+export function CustomRolesGroup({ roles, local, providers, scope, onChange }: Props) {
   const [action, setAction] = useState<Action | null>(null);
   const close = () => setAction(null);
   const full = local.length >= 32;
@@ -49,10 +48,10 @@ export function CustomRolesGroup({ roles, local, providers, scope, onChange, chi
   };
   return (
     <SettingsGroup
-      title="Task roles"
+      title="Custom roles"
       action={
         <Button
-          variant="primary"
+          variant="secondary"
           size="sm"
           disabled={full}
           onClick={() => setAction({ kind: "create" })}
@@ -61,52 +60,49 @@ export function CustomRolesGroup({ roles, local, providers, scope, onChange, chi
         </Button>
       }
     >
-      {children}
-      <h3 className="bg-fg/[0.035] px-4 py-1.5 text-meta font-medium text-fg-muted">Custom</h3>
       {full && (
-        <p className="px-4 py-2 text-label text-fg-muted">All 32 roles in this scope are in use.</p>
+        <p className="px-4 py-3 text-label text-fg-muted">All 32 roles in this scope are in use.</p>
       )}
       {!roles.length && (
-        <p className="px-4 py-3 text-label text-fg-muted">
+        <p className="px-4 py-4 text-label text-fg-muted">
           Give tasks like writing docs or fixing flaky tests their own model.
         </p>
       )}
       {roles.map(({ source, ...role }) => {
         const inherited = inheritedSourceLabel(source, scope);
         return (
-          <div key={role.key} className="flex flex-wrap items-center gap-2 px-4 py-3">
-            <div className="min-w-0 flex-1 basis-40 break-words">
-              <div className="text-body text-fg">
-                {role.name}{" "}
-                {inherited && (
-                  <span className="rounded-chip bg-fg/6 px-1.5 py-0.5 text-meta text-fg-muted">
-                    {inherited}
-                  </span>
+          <SettingsRow
+            key={role.key}
+            title={
+              <span className="flex min-w-0 items-center gap-2">
+                <span className="truncate">{role.name}</span>
+                {inherited && <InheritedChip source={inherited} />}
+              </span>
+            }
+            description={<span className="break-words">{role.description}</span>}
+            control={
+              <div className="flex items-center gap-0.5">
+                {full && inherited ? (
+                  <span className="text-label">{role.selection.model}</span>
+                ) : (
+                  <RolePicker
+                    label={role.name}
+                    selection={role.selection}
+                    providers={providers}
+                    onChange={(selection) => save({ ...role, selection })}
+                  />
                 )}
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  disabled={!!inherited && full}
+                  onClick={() => setAction({ kind: "edit", role })}
+                >
+                  {inherited ? "Override" : "Edit"}
+                </Button>
               </div>
-              <p className="text-label text-fg-muted">{role.description}</p>
-            </div>
-            <div className="flex max-w-full items-center gap-1">
-              {full && inherited ? (
-                <span className="text-label">{role.selection.model}</span>
-              ) : (
-                <RolePicker
-                  label={role.name}
-                  selection={role.selection}
-                  providers={providers}
-                  onChange={(selection) => save({ ...role, selection })}
-                />
-              )}
-              <Button
-                variant="ghost"
-                size="sm"
-                disabled={!!inherited && full}
-                onClick={() => setAction({ kind: "edit", role })}
-              >
-                {inherited ? "Override" : "Edit"}
-              </Button>
-            </div>
-          </div>
+            }
+          />
         );
       })}
       {action?.kind === "remove" && (

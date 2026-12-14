@@ -117,12 +117,12 @@ describe("an issue shared by several workers", () => {
     expect(crew.issueState(issueId)).toBe("in_review");
   });
 
-  it("needs you when no worker completed and one failed", async () => {
+  it("returns to todo when no worker completed and one failed", async () => {
     const [first] = await start("A", "B");
     await crew.run(crew.agents.cancelDelegationById(first!.id));
     crew.fail("B");
     await until(() => crew.active() === 0);
-    expect(crew.issueState(issueId)).toBe("needs_you");
+    expect(crew.issueState(issueId)).toBe("todo");
   });
 
   it("returns to todo when every worker was canceled", async () => {
@@ -144,7 +144,7 @@ describe("an issue shared by several workers", () => {
     await start("B");
     crew.fail("B");
     await until(() => crew.active() === 0);
-    expect(crew.issueState(issueId)).toBe("needs_you");
+    expect(crew.issueState(issueId)).toBe("todo");
   });
 
   it("ignores active workers on other issues", async () => {

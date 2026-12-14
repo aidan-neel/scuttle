@@ -21,6 +21,8 @@ import { reapOrphanedChromium } from "./services/browser/chromiumProcess.ts";
 import type { HubSocketRelay } from "./services/device/DeviceHubProxy.ts";
 import * as EventBus from "./services/EventBus.ts";
 import * as HealthService from "./services/HealthService.ts";
+import * as ThreadService from "./services/ThreadService.ts";
+import { isAutoUpdateEnabled } from "./services/cliBinaryUpdate.ts";
 import { createVoiceSocketSession, type VoiceSocketSession } from "./speech/speechStream.ts";
 import {
   buildEmbeddedAssetCache,
@@ -36,6 +38,7 @@ export interface ScuttleServerHandle {
   readonly host: string;
   readonly port: number;
   readonly url: string;
+  readonly isBusy: () => Promise<boolean>;
   readonly stop: () => Promise<void>;
 }
 
@@ -99,6 +102,12 @@ const initialStaticAssets = (
 export interface ScuttleServerStartOptions {
   /** URL path (such as `/assets/app.js`) to a readable file, used when no web dist dir is set. */
   readonly embeddedWebAssets?: ReadonlyMap<string, string>;
+  /** Compiled standalone CLI binary path, enabling binary self-updates. */
+  readonly cliBinaryPath?: string;
+  /** Called after a standalone CLI binary update replaces the executable on disk. */
+  readonly onBinaryUpdated?: (version: string) => void;
+  /** Enables background auto-update checks on packaged builds (defaults to env SCUTTLE_AUTO_UPDATE). */
+  readonly autoUpdate?: boolean;
 }
 
 export const startScuttleServer = async (
@@ -114,6 +123,7 @@ export const startScuttleServer = async (
   const runtime = ManagedRuntime.make(
     makeAppLayer(config, undefined, undefined, mcpRegistry, {
       browserEngine,
+      enableResourceWatcher: true,
       enablePrWatchPolling: true,
       enableGithubIssueSync: process.env.SCUTTLE_GITHUB_ISSUE_SYNC !== "off",
       enableTaskScheduler: true,
@@ -121,6 +131,13 @@ export const startScuttleServer = async (
       cloudProjectsOptions: { autoSync: true },
       machineHeartbeatCredsPath: machineCredsPath(process.env),
       updateOptions: {
+        ...(startOptions.cliBinaryPath !== undefined
+          ? { cliBinaryPath: startOptions.cliBinaryPath }
+          : {}),
+        ...(startOptions.onBinaryUpdated !== undefined
+          ? { onBinaryUpdated: startOptions.onBinaryUpdated }
+          : {}),
+        autoUpdate: startOptions.autoUpdate ?? isAutoUpdateEnabled(process.env),
         onWebDistUpdated: (nextDir) => {
           const rebuilt = buildStaticAssetCache(nextDir);
           if (rebuilt !== null) staticAssetsHolder.current = rebuilt;
@@ -322,6 +339,10 @@ export const startScuttleServer = async (
     host: config.host,
     port: boundPort,
     url: boundUrl,
+    isBusy: () =>
+      runtime.runPromise(
+        Effect.flatMap(ThreadService.ThreadService, (threads) => threads.hasActiveRuns()),
+      ),
     stop: async () => {
       clearTimeout(reapTimer);
       unsubscribeBus();

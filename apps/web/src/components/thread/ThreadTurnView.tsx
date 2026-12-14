@@ -278,10 +278,10 @@ export const ThreadTurnView = memo(function ThreadTurnView({
     />
   );
 
-  // Almost every turn never asks for permission, so only one that did mounts the exit animation.
-  const [mountedWithPermission] = useState(permissions.length > 0);
-  const [hadPermission, setHadPermission] = useState(mountedWithPermission);
-  if (permissions.length > 0 && !hadPermission) setHadPermission(true);
+  const [firstPermission, setFirstPermission] = useState<"none" | "history" | "live">(
+    permissions.length > 0 ? "history" : "none",
+  );
+  if (firstPermission === "none" && permissions.length > 0) setFirstPermission("live");
 
   const messages = (
     <>
@@ -406,8 +406,8 @@ export const ThreadTurnView = memo(function ThreadTurnView({
           <TurnChanges checkpoint={checkpoint} />
         </div>
       )}
-      {(permissions.length > 0 || hadPermission) && (
-        <AnimatePresence initial={!mountedWithPermission}>
+      {firstPermission !== "none" && (
+        <AnimatePresence initial={firstPermission === "live"}>
           {permissions.map(renderApproval)}
         </AnimatePresence>
       )}

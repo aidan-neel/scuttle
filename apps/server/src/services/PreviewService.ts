@@ -30,7 +30,7 @@ import {
   type SnapshotEvalPayload,
   type WaitCheckPayload,
 } from "./browser/previewDomHelpers.ts";
-import { type TabSession, toPreviewTab } from "./browser/previewTabSession.ts";
+import { isIdle, type TabSession, toPreviewTab } from "./browser/previewTabSession.ts";
 import * as EventBus from "./EventBus.ts";
 
 const MAX_WAIT_TIMEOUT_MS = 60_000;
@@ -62,6 +62,7 @@ const runBrowser = <A>(fn: () => Promise<A>): Effect.Effect<A, PreviewServiceErr
 export class PreviewService extends Context.Service<
   PreviewService,
   {
+    readonly reapIdle: (cutoff: number) => Effect.Effect<void>;
     readonly listTabs: (threadId?: ThreadId) => Effect.Effect<ReadonlyArray<PreviewTab>>;
     readonly getTab: (tabId: PreviewTabId) => Effect.Effect<PreviewTab, PreviewServiceError>;
     readonly openTab: (input: PreviewOpenInput) => Effect.Effect<PreviewTab, PreviewServiceError>;
@@ -132,12 +133,14 @@ const make = (injectedEngine?: CdpBrowserEngine) =>
       session.revision += 1;
       session.updatedAt = new Date().toISOString();
       const tab = toPreviewTab(session);
+      if (!tabs.has(session.id)) return tab;
       eventBus.publishSync({ kind: "preview.updated", tab });
       return tab;
     };
 
     const getSession = (tabId: PreviewTabId): Effect.Effect<TabSession, PreviewServiceError> => {
       const session = tabs.get(tabId);
+      if (session) session.lastUsedAt = Date.now();
       return session
         ? Effect.succeed(session)
         : failWith("not-found", `Preview tab ${tabId} was not found.`);
@@ -225,6 +228,7 @@ const make = (injectedEngine?: CdpBrowserEngine) =>
           input.threadId !== undefined ? tab.threadId === input.threadId : true,
         );
         if (existing) {
+          existing.lastUsedAt = Date.now();
           if (
             input.preset !== undefined ||
             input.width !== undefined ||
@@ -266,10 +270,15 @@ const make = (injectedEngine?: CdpBrowserEngine) =>
         ...omitUndefined({ preset: dims.preset }),
         colorScheme: "system",
         revision: 0,
+        lastUsedAt: Date.now(),
         updatedAt: new Date().toISOString(),
       };
       tabs.set(id, session);
       session.unsubscribers.push(
+        page.cdp.onDisconnect(() => {
+          forget(session);
+          void page.close();
+        }),
         ...attachCdpDiagnostics(
           page.cdp,
           session.consoleErrors,
@@ -284,16 +293,29 @@ const make = (injectedEngine?: CdpBrowserEngine) =>
       );
     });
 
-    const closeTab = Effect.fn("PreviewService.closeTab")(function* (tabId: PreviewTabId) {
-      const session = yield* getSession(tabId);
-      tabs.delete(tabId);
+    const forget = (session: TabSession) => {
+      if (!tabs.delete(session.id)) return;
       for (const off of session.unsubscribers) off();
-      yield* runBrowser(() => session.page.close());
       eventBus.publishSync({
         kind: "preview.closed",
         tabId: session.id,
         ...omitUndefined({ threadId: session.threadId }),
       });
+    };
+
+    const closeTab = Effect.fn("PreviewService.closeTab")(function* (tabId: PreviewTabId) {
+      const session = yield* getSession(tabId);
+      forget(session);
+      yield* runBrowser(() => session.page.close());
+    });
+
+    const reapIdle = Effect.fn("PreviewService.reapIdle")(function* (cutoff: number) {
+      yield* Effect.forEach(
+        [...tabs.values()],
+        (session) =>
+          isIdle(session, cutoff) ? closeTab(session.id).pipe(Effect.ignore) : Effect.void,
+        { concurrency: 4, discard: true },
+      );
     });
 
     const navigate = Effect.fn("PreviewService.navigate")(function* (
@@ -444,6 +466,7 @@ const make = (injectedEngine?: CdpBrowserEngine) =>
     });
 
     return PreviewService.of({
+      reapIdle,
       listTabs,
       getTab,
       openTab,

@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { Switch } from "@/components/ui/Switch.tsx";
-import { SettingsHeader } from "./primitives.tsx";
+import { SETTINGS_STACK, SettingsHeader } from "./primitives.tsx";
 
 export function ModelStackGate({
   enabled,
@@ -14,11 +14,16 @@ export function ModelStackGate({
   readonly children: ReactNode;
 }) {
   return (
-    <div className="space-y-6">
-      <div className="space-y-1">
-        <div className="flex items-center justify-between gap-4">
-          <SettingsHeader title="Model stack" />
-          <div className="flex items-center gap-2 text-label text-fg-muted">
+    <div className={SETTINGS_STACK}>
+      <SettingsHeader
+        title="Model stack"
+        description={
+          enabled
+            ? "Workflows use these roles when delegating. Unassigned roles use the bot's model."
+            : "When off, bots use their selected model for all workers. Your saved settings stay here."
+        }
+        action={
+          <div className="flex items-center gap-2.5 text-label text-fg-muted">
             {enabled ? "On" : "Off"}
             <Switch
               aria-label="Enable model stack"
@@ -26,16 +31,14 @@ export function ModelStackGate({
               onCheckedChange={onEnabledChange}
             />
           </div>
-        </div>
-        <p className="text-body text-fg-muted">
-          {enabled
-            ? "Workflows use these roles when delegating. Unassigned roles use the bot's model."
-            : "When off, bots use their selected model for all workers. Your saved settings stay here."}
-        </p>
-      </div>
+        }
+      />
 
       {error && (
-        <div className="rounded-control border border-danger/30 bg-danger/10 px-3 py-2 text-label text-danger">
+        <div
+          role="alert"
+          className="-mt-3 rounded-control bg-danger/10 px-3 py-2 text-label text-danger shadow-[inset_0_0_0_1px_color-mix(in_oklab,var(--color-danger)_30%,transparent)]"
+        >
           {error}
         </div>
       )}

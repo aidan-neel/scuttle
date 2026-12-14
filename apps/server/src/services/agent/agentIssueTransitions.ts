@@ -40,45 +40,40 @@ export const saveAutomaticIssueUpdate = (
   before: AgentIssue,
   after: AgentIssue,
   cause: string,
+  activityIfUnchanged?: string,
 ): void => {
   updateIssueRow(db, after);
   eventBus.publishSync({ kind: "agent.issue.upserted", issue: after });
-  if (before.state === after.state) return;
+  const changed = before.state !== after.state;
+  const body = changed ? describeStateMove(before.state, after.state, cause) : activityIfUnchanged;
+  if (!body) return;
   const activity: AgentIssueActivity = {
     id: AgentIssueActivityId.make(crypto.randomUUID()),
     issueId: after.id,
     agentId: after.agentId,
     actorKind: "agent",
     actorAgentId: after.agentId,
-    kind: "state_changed",
-    body: describeStateMove(before.state, after.state, cause),
+    kind: changed ? "state_changed" : "updated",
+    body,
     createdAt: after.updatedAt,
   };
   insertIssueActivity(db, activity);
   eventBus.publishSync({ kind: "agent.issue.activity.created", activity });
 };
 
-/** A failed round left the issue in Needs you, so a retry takes it back to In progress. */
 export const isStartable = (state: AgentIssueState): boolean =>
-  state === "backlog" || state === "todo" || state === "needs_you";
+  state === "backlog" || state === "todo";
 
-const roundOutcome = (statuses: ReadonlyArray<string>): AgentIssueState => {
-  if (statuses.some((status) => status === "completed" || status === "needs_review"))
-    return "in_review";
-  if (statuses.includes("failed")) return "needs_you";
-  return "todo";
-};
+const roundOutcome = (statuses: ReadonlyArray<string>): AgentIssueState =>
+  statuses.some((status) => status === "completed" || status === "needs_review")
+    ? "in_review"
+    : "todo";
 
 interface SettledPr {
   readonly url?: string | undefined;
   readonly number?: number | undefined;
 }
 
-/**
- * Records a settled worker on its linked issue once no other worker on it is active, whichever
- * worker settles last. It reaches In review when a worker of this round finished its work,
- * Needs you when none did and one failed, and Todo when every one was canceled.
- */
 export const advanceLinkedIssue = (
   db: Database,
   eventBus: EventBus.EventBus["Service"],
@@ -93,8 +88,7 @@ export const advanceLinkedIssue = (
     settled.status,
     ...others.filter((o) => (o.completedAt ?? "") >= settled.createdAt).map((o) => o.status),
   ];
-  const isWorkable =
-    issue.state === "backlog" || issue.state === "todo" || issue.state === "in_progress";
+  const isWorkable = isStartable(issue.state) || issue.state === "in_progress";
   const allSettled = !others.some((o) => isActiveDelegationStatus(o.status));
   const outcome = roundOutcome(round);
   const next: AgentIssue = {
@@ -103,11 +97,14 @@ export const advanceLinkedIssue = (
     ...omitUndefined({ prUrl: pr.url || undefined, prNumber: pr.number }),
     updatedAt: settled.completedAt ?? new Date().toISOString(),
   };
+  const worker = settled.key ?? settled.title;
+  const failed = settled.status === "failed";
   saveAutomaticIssueUpdate(
     db,
     eventBus,
     issue,
     next,
-    `when ${settled.key ?? settled.title} finished`,
+    `when ${worker} ${failed ? "failed" : "finished"}`,
+    failed ? `${worker} failed.` : undefined,
   );
 };

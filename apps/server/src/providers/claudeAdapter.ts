@@ -34,6 +34,7 @@ import { terminateProcess } from "./processTermination.ts";
 import { readLines } from "./stdioJsonRpc.ts";
 import { presentToolActivity } from "./toolLabel.ts";
 import type { HarnessTurnInput, HarnessTurnResult } from "./types.ts";
+import { trackWorker } from "./workerProcesses.ts";
 import { resolveSpawnTarget } from "./windowsSpawn.ts";
 import {
   addTurnUsage,
@@ -136,6 +137,7 @@ const runClaudeTurn = async (input: HarnessTurnInput): Promise<HarnessTurnResult
       windowsHide: true,
     });
 
+    trackWorker(proc, input.extraEnv?.SCUTTLE_DELEGATION_ID);
     const stdin = makeClaudeStdin(proc.stdin);
     const onAbort = () => {
       stdin.endTurn("Turn interrupted.");

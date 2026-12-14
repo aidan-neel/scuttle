@@ -46,6 +46,8 @@ import { mapProviderKindLabel } from "./designCommentTools.ts";
 import { DESIGN_MCP_TOOL_NAMES, dispatchDesignMcpTool } from "./designMcpTools.ts";
 import { DEVICE_MCP_TOOL_NAMES, dispatchDeviceMcpTool } from "./deviceMcpTools.ts";
 import { buildDevServerMcpExtension } from "./devServerMcpWiring.ts";
+import { manageModelStack } from "../services/agent/modelStackEditing.ts";
+import { MODEL_STACK_TOOLS, decodeStackRequest } from "./modelStackMcpTools.ts";
 import { describeRoleModels } from "./delegationModels.ts";
 import type { McpSessionContext } from "./McpSessionRegistry.ts";
 import { type McpExtension, readRunningTurn } from "./mcpExtensions.ts";
@@ -182,6 +184,11 @@ export const buildScuttleMcpDeps = Effect.gen(function* () {
             authorAgent(db, agentSvc, provSvc, session, decodeAgentProfile(args)),
           ),
         ),
+    ],
+    [
+      MODEL_STACK_TOOLS.map((tool) => tool.name),
+      (name, args, session) =>
+        run(manageModelStack(db, modelTiers, provSvc, session, decodeStackRequest(name, args))),
     ],
     ...threadWiring.extensions,
     ...automationExtensions,

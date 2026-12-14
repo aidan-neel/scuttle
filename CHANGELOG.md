@@ -2,12 +2,24 @@
 
 ## [Unreleased]
 
+### iOS
+
+- Search bots and threads at the top of the inbox. Flat headers and controls keep conversation content separate from navigation in every theme.
+- Start a new thread from Home or an open conversation. Switching machines keeps the draft open. Swiping back from an existing chat saves an unfinished reply for that chat while the app is running.
+- The composer shows the selected model and effort. Filter models by provider or star favorites. New bots use the projects and models of the machine you choose.
+- Buttons show a visible press even on a quick tap. Bot conversations show a single progress line while work is in flight.
+
 ### Model stack
 
 - Choose models and effort by task role, add custom roles, and order Review and Council seats. Existing size assignments still work.
 - Bots work inline by default. An explicit workflow command enables delegation for the current task.
 
 ### Bot conversations
+
+- Create Bot keeps Cancel and Create Bot in reach on short screens. Shape and color choices wrap on narrow screens.
+- The Workers list gives task names more room on small screens. Costs below one cent show as `<$0.01`.
+- A Crew panel that covers the conversation closes when you switch tabs. A panel beside the conversation stays open.
+- When only workers are running, the Stop button says **Stop all workers**.
 
 - Bot replies keep lists and quotes in the same bubble as their introduction. Only the latest reply shows the avatar. Select Activity to see completed steps and failures.
 - Expand the file count under a turn to see paths and line counts for up to 100 files recorded in new checkpoints. Older checkpoints keep their totals.
@@ -16,7 +28,7 @@
 ### Bot turns
 
 - Ask a bot to create a reusable agent in the same project. Describe its job, constraints and preferred model. The bot saves its instructions and links to its new thread.
-- **Queue, don't interrupt:** a message sent to a bot while its turn runs now waits in the queued tray and runs next, so the bot finishes reporting the workers it started. Alt+Enter or **Steer now** still steers on purpose, and a worker wakeup that arrives while a queued message is starting waits behind it.
+- During a turn, hover over Send to see whether it steers or queues your message. By default, Send steers the current turn and Alt+Enter (Option+Enter on Mac) queues a message. Choose **Queue** in Settings to reverse those actions.
 - **No half-written links:** a streaming reply holds back a trailing link or image until its closing paren arrives, and a stopped reply drops it instead of showing `[SCUT`.
 - **Stopped turns keep their report:** after a stop, the bot is told which workers that turn started, with links, so its next reply opens with the report the user missed.
 - **Announce before dispatch:** bots write one short line naming what they're about to do and which worker role runs it, then start the worker, then finish with the links. Step-by-step narration stays off.

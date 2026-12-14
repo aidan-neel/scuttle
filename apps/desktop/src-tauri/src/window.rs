@@ -21,9 +21,22 @@ const ZOOM_STEP: f64 = 0.1;
 /// The boot page's origin on Windows and Android; `tauri://localhost` elsewhere.
 const BOOT_ORIGINS: [&str; 2] = ["http://tauri.localhost", "https://tauri.localhost"];
 const IN_APP_SCHEMES: [&str; 5] = ["tauri", "asset", "about", "blob", "data"];
-/// `MAC_TRAFFIC_LIGHTS` centres the close button at (28, 31); AppKit's button is 14×16.
-#[cfg(target_os = "macos")]
-const TRAFFIC_LIGHTS: (f64, f64) = (28.0 - 7.0, 31.0 - 8.0);
+/// Where the close button's centre lands, in window points: x matches `MAC_TRAFFIC_LIGHTS.centerX`,
+/// and y is the web's 31px top-row midline (`MAC_TRAFFIC_LIGHTS.centerY`) scaled by the webview zoom.
+#[cfg(any(target_os = "macos", test))]
+const TRAFFIC_LIGHT_CENTER: (f64, f64) = (28.0, 31.0 * DEFAULT_ZOOM);
+/// The native close button on macOS 26: 14×14 points, sitting 9 points above the titlebar's bottom.
+#[cfg(any(target_os = "macos", test))]
+const TRAFFIC_LIGHT_SIZE: f64 = 14.0;
+#[cfg(any(target_os = "macos", test))]
+const TRAFFIC_LIGHT_BOTTOM_GAP: f64 = 9.0;
+/// tao grows the titlebar to `button height + y` but keeps the button's bottom gap, so the button
+/// centre lands at `y + size / 2 - gap` from the top, not at `y + size / 2`.
+#[cfg(any(target_os = "macos", test))]
+const TRAFFIC_LIGHTS: (f64, f64) = (
+    TRAFFIC_LIGHT_CENTER.0 - TRAFFIC_LIGHT_SIZE / 2.0,
+    TRAFFIC_LIGHT_CENTER.1 - TRAFFIC_LIGHT_SIZE / 2.0 + TRAFFIC_LIGHT_BOTTOM_GAP,
+);
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
 pub struct WindowState {
@@ -399,6 +412,15 @@ mod tests {
         assert!((next_zoom(1.45, ZoomStep::Reset) - DEFAULT_ZOOM).abs() < f64::EPSILON);
         assert!((next_zoom(1.45, ZoomStep::In) - 1.5).abs() < f64::EPSILON);
         assert!((next_zoom(0.85, ZoomStep::Out) - 0.8).abs() < f64::EPSILON);
+    }
+
+    #[test]
+    fn centres_the_traffic_lights_on_the_zoomed_web_top_row() {
+        let titlebar_height = TRAFFIC_LIGHT_SIZE + TRAFFIC_LIGHTS.1;
+        let close_top = titlebar_height - TRAFFIC_LIGHT_BOTTOM_GAP - TRAFFIC_LIGHT_SIZE;
+        let close_center_y = close_top + TRAFFIC_LIGHT_SIZE / 2.0;
+        assert!((close_center_y - 31.0 * DEFAULT_ZOOM).abs() < 1e-9);
+        assert!((TRAFFIC_LIGHTS.0 + TRAFFIC_LIGHT_SIZE / 2.0 - 28.0).abs() < 1e-9);
     }
 
     #[test]

@@ -12,13 +12,14 @@ import {
   type ReactNode,
   type RefObject,
   useEffect,
+  useEffectEvent,
   useLayoutEffect,
   useRef,
   useState,
 } from "react";
 import { WorkspaceHeaderActions } from "@/components/shell/WorkspaceHeaderContext.tsx";
 import { canvasFloor } from "@/components/thread/ComposerDock.tsx";
-import { useCrewRailOpen } from "@/lib/crewRail.ts";
+import { rememberCrewRailOpen, setCrewRailOpen, useCrewRailOpen } from "@/lib/crewRail.ts";
 import { crossfade, spring } from "@/lib/motion.ts";
 import { createBlockResizeFilter } from "@/lib/resizeFilter.ts";
 import { cn } from "@/lib/utils.ts";
@@ -275,6 +276,16 @@ export function CrewRailLayout({
   const home = useRef<HTMLButtonElement | null>(null);
   const { x, fade, over } = useReadingColumn(area, conversation, open);
   useRailFloor(area);
+
+  useLayoutEffect(() => {
+    rememberCrewRailOpen(open && !over);
+  }, [open, over]);
+
+  const dismissOverlay = useEffectEvent(() => {
+    if (over) setCrewRailOpen(false);
+  });
+
+  useLayoutEffect(() => () => dismissOverlay(), [thread.id]);
 
   return (
     <RailFocusContext value={{ opener, home }}>

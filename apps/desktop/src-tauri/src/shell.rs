@@ -18,6 +18,7 @@ use crate::paths::{self, Env};
 use crate::runtime::{RuntimeController, RuntimeEvent, Sink};
 use crate::runtime_pref::{ModeInputs, RuntimeState, read_preference};
 use crate::server::MAX_STOP;
+use crate::update_auto::auto_update_enabled;
 use crate::update_state::UpdateState;
 use crate::update_track::{read_track, sanitize_repo};
 use crate::updater::UpdateController;
@@ -265,8 +266,10 @@ pub fn setup(app: &mut App) -> Result<(), Box<dyn std::error::Error>> {
     let updater = UpdateController::new(
         handle.clone(),
         sanitize_repo(env.update_repo.as_deref()),
+        auto_update_enabled(env.auto_update.as_deref()),
         data_dir.clone(),
         http,
+        loopback_http,
         log.clone(),
         match &backend {
             Backend::Managed(runtime) => Some(Arc::clone(runtime)),

@@ -1,0 +1,393 @@
+import ScuttleCore
+import SwiftUI
+
+struct ProviderDetailView: View {
+    let store: ScuttleStore
+    let providerId: String
+    let initialAuth: ProviderAuthInfo?
+
+    @Environment(\.palette) private var palette
+    @Environment(\.dismiss) private var dismiss
+    @State private var auth: ProviderAuthInfo?
+    @State private var apiKey = ""
+    @State private var loginCode = ""
+    @State private var binaryPath = ""
+    @State private var launchArgs = ""
+    @State private var defaultModel = ""
+    @State private var defaultEffort = ""
+    @State private var busy = false
+    @State private var notice: String?
+    @State private var error: String?
+
+    private var provider: ProviderSnapshot? {
+        store.activeWorkspace.providers.first { $0.id == providerId }
+    }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 18) {
+                if let error { Text(error).font(.footnote).foregroundStyle(palette.danger) }
+                if let notice { Text(notice).font(.footnote).foregroundStyle(palette.success) }
+                if let provider {
+                    statusSection(provider)
+                    authSection(provider)
+                    configSection(provider)
+                    if provider.isBuiltIn != true {
+                        GroupedSection(title: "Danger zone") {
+                            Button("Delete provider") { Task { await removeProvider() } }
+                                .buttonStyle(SheetActionStyle()).foregroundStyle(palette.danger)
+                        }
+                    }
+                }
+            }
+            .padding(16)
+            .foregroundStyle(palette.fg)
+        }
+        .background(palette.panel.ignoresSafeArea())
+        .navigationTitle(provider?.displayName ?? providerId)
+        .onAppear {
+            auth = initialAuth
+            syncFields()
+        }
+        .task { await refreshAuth() }
+    }
+
+    private func statusSection(_ provider: ProviderSnapshot) -> some View {
+        GroupedSection(title: "Status") {
+            VStack(alignment: .leading, spacing: 6) {
+                HStack {
+                    Text("State").foregroundStyle(palette.fgSubtle)
+                    Spacer()
+                    Text((provider.status ?? "ready").capitalized).fontWeight(.medium)
+                }
+                if let version = provider.version, !version.isEmpty {
+                    HStack {
+                        Text("Version").foregroundStyle(palette.fgSubtle)
+                        Spacer()
+                        Text(version).font(.footnote.monospaced())
+                    }
+                }
+                if let message = provider.message, !message.isEmpty {
+                    Text(message).font(.footnote).foregroundStyle(palette.warning)
+                }
+                if let hint = provider.setupHint, !hint.isEmpty {
+                    Text(hint).font(.caption).foregroundStyle(palette.fgSubtle)
+                }
+            }
+            .font(.subheadline).padding(14)
+        }
+    }
+
+    @ViewBuilder
+    private func authSection(_ provider: ProviderSnapshot) -> some View {
+        GroupedSection(title: "Authentication") {
+            VStack(alignment: .leading, spacing: 12) {
+                if let auth {
+                    HStack {
+                        Text("Account").foregroundStyle(palette.fgSubtle)
+                        Spacer()
+                        Text(authSummary(auth)).fontWeight(.medium)
+                    }
+                    .font(.subheadline)
+
+                    if let session = auth.login {
+                        loginSessionView(session)
+                    } else if auth.capabilities.login.kind != "none" {
+                        Button(busy ? "Starting sign-in…" : "Sign in to \(provider.displayName)") {
+                            Task { await startLogin() }
+                        }
+                        .font(.subheadline.weight(.medium)).foregroundStyle(palette.accentText)
+                        .disabled(busy)
+                    }
+
+                    if let spec = auth.capabilities.apiKey {
+                        Divider().overlay(palette.hairline)
+                        if let existing = auth.apiKey {
+                            HStack {
+                                Text("\(spec.label): \(existing.masked)")
+                                    .font(.caption.monospaced()).foregroundStyle(palette.fgSubtle)
+                                Spacer()
+                                Button("Remove") { Task { await removeKey() } }
+                                    .font(.caption.weight(.medium)).foregroundStyle(palette.danger)
+                            }
+                        }
+                        SecureField(spec.placeholder, text: $apiKey)
+                            .textFieldStyle(.plain).font(.subheadline.monospaced())
+                            .padding(10)
+                            .background(palette.recessed, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                        Button("Save API key") { Task { await saveKey() } }
+                            .font(.subheadline.weight(.medium)).foregroundStyle(palette.accentText)
+                            .disabled(busy || apiKey.trimmingCharacters(in: .whitespacesAndNewlines).count < 8)
+                    }
+
+                    if auth.capabilities.signOut, auth.status.kind == "connected" {
+                        Divider().overlay(palette.hairline)
+                        Button("Sign out provider") { Task { await signOutProvider() } }
+                            .font(.subheadline).foregroundStyle(palette.danger)
+                    }
+                } else {
+                    HStack(spacing: 8) {
+                        ActivitySpinner(size: 13)
+                        Text("Loading auth status…").font(.footnote).foregroundStyle(palette.fgSubtle)
+                    }
+                }
+            }
+            .padding(14)
+        }
+    }
+
+    @ViewBuilder
+    private func loginSessionView(_ session: ProviderLoginSession) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if let message = session.state.message, !message.isEmpty {
+                Text(message).font(.footnote).foregroundStyle(palette.fgMuted)
+            }
+            if let code = session.state.code, !code.isEmpty {
+                HStack {
+                    Text(code).font(.headline.monospaced())
+                    Spacer()
+                    Button("Copy") { copyText(code) }.font(.caption.weight(.medium)).foregroundStyle(palette.accentText)
+                }
+                .padding(10).background(palette.recessed, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            }
+            if let urlString = session.state.url, let url = URL(string: urlString) {
+                Link("Open sign-in page", destination: url)
+                    .font(.subheadline.weight(.medium)).foregroundStyle(palette.accentText)
+            }
+            if session.state.acceptsCode == true {
+                TextField("Paste verification code", text: $loginCode)
+                    .textFieldStyle(.plain).font(.subheadline.monospaced())
+                    .padding(10).background(palette.recessed, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                Button("Submit code") { Task { await submitCode(session.id) } }
+                    .font(.subheadline.weight(.medium)).foregroundStyle(palette.accentText)
+                    .disabled(busy || loginCode.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            }
+            HStack(spacing: 14) {
+                Button("Check status") { Task { await pollLogin(session.id) } }
+                    .font(.footnote.weight(.medium)).foregroundStyle(palette.accentText)
+                Button("Cancel") { Task { await cancelLogin(session.id) } }
+                    .font(.footnote).foregroundStyle(palette.danger)
+            }
+        }
+    }
+
+    private func configSection(_ provider: ProviderSnapshot) -> some View {
+        let models = provider.models ?? []
+        return GroupedSection(title: "Configuration") {
+            VStack(alignment: .leading, spacing: 12) {
+                if !models.isEmpty {
+                    Menu {
+                        ForEach(models.prefix(80)) { model in
+                            Button(model.displayName) { defaultModel = model.id }
+                        }
+                    } label: {
+                        HStack {
+                            Text("Default model")
+                            Spacer()
+                            Text(models.first { $0.id == defaultModel }?.displayName ?? (defaultModel.isEmpty ? "Auto" : defaultModel))
+                                .foregroundStyle(palette.fgSubtle).lineLimit(1)
+                            Image(systemName: "chevron.down").font(.caption2).foregroundStyle(palette.fgFaint)
+                        }
+                        .font(.subheadline)
+                    }
+                    .buttonStyle(.plain)
+                }
+
+                Menu {
+                    Button("Default") { defaultEffort = "" }
+                    ForEach(["low", "medium", "high", "xhigh", "max"], id: \.self) { level in
+                        Button(level.capitalized) { defaultEffort = level }
+                    }
+                } label: {
+                    HStack {
+                        Text("Default effort")
+                        Spacer()
+                        Text(defaultEffort.isEmpty ? "Default" : defaultEffort.capitalized)
+                            .foregroundStyle(palette.fgSubtle)
+                        Image(systemName: "chevron.down").font(.caption2).foregroundStyle(palette.fgFaint)
+                    }
+                    .font(.subheadline)
+                }
+                .buttonStyle(.plain)
+
+                Divider().overlay(palette.hairline)
+                field("Binary path", text: $binaryPath, placeholder: "Auto-detected on PATH")
+                field("Launch args", text: $launchArgs, placeholder: "Optional flags")
+                Button(busy ? "Saving…" : "Save configuration") { Task { await saveConfig() } }
+                    .font(.subheadline.weight(.medium)).foregroundStyle(palette.accentText)
+                    .disabled(busy)
+            }
+            .padding(14)
+        }
+    }
+
+    private func field(_ label: String, text: Binding<String>, placeholder: String) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(label).font(.caption).foregroundStyle(palette.fgSubtle)
+            TextField(placeholder, text: text)
+                .textFieldStyle(.plain).font(.subheadline.monospaced())
+                .autocorrectionDisabled()
+                .padding(10)
+                .background(palette.recessed, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        }
+    }
+
+    private func syncFields() {
+        guard let provider else { return }
+        binaryPath = provider.binaryPath ?? ""
+        launchArgs = provider.launchArgs ?? ""
+        defaultModel = provider.defaultModel ?? ""
+        defaultEffort = provider.defaultEffort ?? ""
+    }
+
+    private func authSummary(_ auth: ProviderAuthInfo) -> String {
+        switch auth.status.kind {
+        case "connected":
+            if let acct = auth.status.account, !acct.isEmpty { return acct }
+            return auth.status.method == "api_key" ? "API key" : "Connected"
+        case "signed_out": return "Signed out"
+        case "not_installed": return "Not installed"
+        case "disabled": return "Disabled"
+        case "error": return auth.status.message ?? "Error"
+        default: return auth.status.kind.capitalized
+        }
+    }
+
+    private func refreshAuth() async {
+        do {
+            let client = try await store.environmentClient()
+            auth = try await client.getProviderAuth(id: providerId)
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+
+    private func startLogin() async {
+        busy = true; error = nil; notice = nil; defer { busy = false }
+        do {
+            let client = try await store.environmentClient()
+            let session = try await client.startProviderLogin(id: providerId)
+            await refreshAuth()
+            if session.state.kind == "connected" {
+                _ = try? await store.refreshProviders()
+                notice = "Signed in."
+            }
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+
+    private func pollLogin(_ sessionId: String) async {
+        busy = true; error = nil; defer { busy = false }
+        do {
+            let client = try await store.environmentClient()
+            let session = try await client.getProviderLogin(id: providerId, sessionId: sessionId)
+            await refreshAuth()
+            if session.state.kind == "connected" {
+                _ = try? await store.refreshProviders()
+                notice = "Connected."
+            }
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+
+    private func submitCode(_ sessionId: String) async {
+        busy = true; error = nil; defer { busy = false }
+        do {
+            let client = try await store.environmentClient()
+            _ = try await client.submitProviderLoginCode(
+                id: providerId, sessionId: sessionId, code: loginCode.trimmingCharacters(in: .whitespacesAndNewlines))
+            loginCode = ""
+            await refreshAuth()
+            _ = try? await store.refreshProviders()
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+
+    private func cancelLogin(_ sessionId: String) async {
+        busy = true; error = nil; defer { busy = false }
+        do {
+            let client = try await store.environmentClient()
+            _ = try await client.cancelProviderLogin(id: providerId, sessionId: sessionId)
+            await refreshAuth()
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+
+    private func saveKey() async {
+        busy = true; error = nil; notice = nil; defer { busy = false }
+        do {
+            let client = try await store.environmentClient()
+            let res = try await client.saveProviderApiKey(
+                id: providerId, apiKey: apiKey.trimmingCharacters(in: .whitespacesAndNewlines))
+            if res.kind == "saved" {
+                apiKey = ""
+                auth = res.info
+                _ = try? await store.refreshProviders()
+                notice = "API key saved."
+            } else {
+                error = res.message ?? "API key was rejected."
+            }
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+
+    private func removeKey() async {
+        busy = true; error = nil; defer { busy = false }
+        do {
+            let client = try await store.environmentClient()
+            auth = try await client.removeProviderApiKey(id: providerId)
+            _ = try? await store.refreshProviders()
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+
+    private func signOutProvider() async {
+        busy = true; error = nil; defer { busy = false }
+        do {
+            let client = try await store.environmentClient()
+            auth = try await client.signOutProvider(id: providerId)
+            _ = try? await store.refreshProviders()
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+
+    private func saveConfig() async {
+        busy = true; error = nil; notice = nil; defer { busy = false }
+        do {
+            _ = try await store.updateProvider(
+                id: providerId,
+                patch: ProviderConfigPatch(
+                    binaryPath: binaryPath,
+                    launchArgs: launchArgs,
+                    defaultModel: defaultModel.isEmpty ? nil : defaultModel,
+                    defaultEffort: defaultEffort.isEmpty ? nil : defaultEffort
+                ))
+            notice = "Configuration saved."
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+
+    private func removeProvider() async {
+        busy = true; error = nil; defer { busy = false }
+        do {
+            try await store.deleteProvider(id: providerId)
+            dismiss()
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+
+    private func copyText(_ text: String) {
+        #if os(iOS)
+        UIPasteboard.general.string = text
+        #endif
+    }
+}

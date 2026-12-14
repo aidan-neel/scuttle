@@ -4,12 +4,48 @@ import SwiftUI
 
 @main
 struct ScuttleApp: App {
-    @State private var store = ScuttleStore()
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var store: ScuttleStore
+    private let isPreviewLaunch: Bool
+
+    init() {
+        #if DEBUG
+        let args = ProcessInfo.processInfo.arguments
+        let preview = args.contains("--preview-fixtures")
+        let emptyBots = args.contains("--empty-bots")
+        #else
+        let preview = false
+        let emptyBots = false
+        #endif
+        isPreviewLaunch = preview
+        let initial = preview ? PreviewFixtures.makePopulatedStore() : ScuttleStore()
+        if preview && emptyBots {
+            for (envId, conn) in initial.connections {
+                if let ws = conn.workspace {
+                    var updated = conn
+                    updated.workspace = WorkspaceSnapshot(
+                        projects: ws.projects, threads: ws.threads, providers: ws.providers,
+                        agents: [], issues: ws.issues, skills: ws.skills,
+                        skillSettings: ws.skillSettings, modelTiers: ws.modelTiers, live: ws.live
+                    )
+                    initial.connections[envId] = updated
+                }
+            }
+        }
+        _store = State(initialValue: initial)
+    }
 
     var body: some Scene {
         WindowGroup {
             ScuttleRootView(store: store)
-                .task { await store.hydrate() }
+                .task {
+                    guard !isPreviewLaunch else { return }
+                    await store.hydrate()
+                }
+                .onChange(of: scenePhase) { _, phase in
+                    guard !isPreviewLaunch, phase == .active, store.auth.hasAccess else { return }
+                    Task { await store.refreshAccountAndWorkspaces() }
+                }
         }
     }
 }

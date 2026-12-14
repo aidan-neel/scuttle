@@ -136,6 +136,11 @@ export class CdpClient {
     };
   }
 
+  onDisconnect(listener: () => void): () => void {
+    this.ws.addEventListener("close", listener, { once: true });
+    return () => this.ws.removeEventListener("close", listener);
+  }
+
   close(): void {
     if (this.closed) return;
     this.closed = true;

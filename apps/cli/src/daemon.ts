@@ -15,29 +15,103 @@ export const SERVER_RETRY_MS = 30_000;
 
 export const REVOKED_RETRY_MS = 15 * 60_000;
 
+export const RESTART_GRACE_MS = 3_000;
+
+export const RESTART_IDLE_POLL_MS = 2_000;
+
 /**
  * The always-on service: serves Scuttle locally and heartbeats to Scuttle Connect until
- * SIGTERM. It never exits on its own, so a supervisor never restarts it in a tight loop.
+ * SIGTERM (or until a binary self-update finishes and the server is idle, so the supervisor
+ * immediately relaunches the new version).
  */
 export async function runDaemon(deps: CliDeps): Promise<number> {
   say(deps, `Scuttle ${deps.version} service starting.`);
 
-  const server = await startLocalServer(deps, true);
+  const stopController = new AbortController();
+  const forwardAbort = () => stopController.abort();
 
-  await Promise.all([keepServing(deps, server), superviseHeartbeats(deps)]);
-  say(deps, "Scuttle service stopped.");
+  if (deps.signal.aborted) stopController.abort();
+  else deps.signal.addEventListener("abort", forwardAbort, { once: true });
 
-  return 0;
+  const daemonDeps: CliDeps = { ...deps, signal: stopController.signal };
+  const state: { server: RunningServer | null; restarting: boolean } = {
+    server: null,
+    restarting: false,
+  };
+
+  const scheduleRestart = (version: string) => {
+    if (state.restarting || daemonDeps.signal.aborted) return;
+    state.restarting = true;
+
+    void waitForIdleAndRestart(daemonDeps, state, version, () => stopController.abort());
+  };
+
+  try {
+    state.server = await startLocalServer(daemonDeps, true, scheduleRestart);
+
+    await Promise.all([
+      keepServing(daemonDeps, state, scheduleRestart),
+      superviseHeartbeats(daemonDeps, () => state.server?.handlesHeartbeats === true),
+    ]);
+    say(deps, "Scuttle service stopped.");
+
+    return 0;
+  } finally {
+    deps.signal.removeEventListener("abort", forwardAbort);
+  }
 }
 
-async function startLocalServer(deps: CliDeps, report: boolean): Promise<RunningServer | null> {
+async function waitForIdleAndRestart(
+  deps: CliDeps,
+  state: { readonly server: RunningServer | null },
+  version: string,
+  triggerStop: () => void,
+): Promise<void> {
+  await deps.sleep(RESTART_GRACE_MS, deps.signal);
+
+  let announcedWait = false;
+  while (!deps.signal.aborted && state.server?.isBusy !== undefined) {
+    let busy = false;
+    try {
+      busy = await state.server.isBusy();
+    } catch {
+      busy = false;
+    }
+
+    if (!busy) break;
+
+    if (!announcedWait) {
+      announcedWait = true;
+      say(
+        deps,
+        `Updated Scuttle to v${version}. Waiting for active turns to finish before restarting...`,
+      );
+    }
+
+    await deps.sleep(RESTART_IDLE_POLL_MS, deps.signal);
+  }
+
+  if (deps.signal.aborted) return;
+
+  say(deps, `Updated Scuttle to v${version}. Restarting service...`);
+  triggerStop();
+}
+
+async function startLocalServer(
+  deps: CliDeps,
+  report: boolean,
+  onBinaryUpdated: (version: string) => void,
+): Promise<RunningServer | null> {
   try {
-    const server = await deps.startServer({
-      host: DEFAULT_SERVE_HOST,
-      port: DEFAULT_SERVE_PORT,
-      stateDir: scuttleHome(deps),
-      seedCwdProject: false,
-    });
+    const server = await deps.startServer(
+      {
+        host: DEFAULT_SERVE_HOST,
+        port: DEFAULT_SERVE_PORT,
+        stateDir: scuttleHome(deps),
+        seedCwdProject: false,
+      },
+      { onBinaryUpdated },
+    );
 
     say(deps, `Scuttle is running at ${DEFAULT_LOCAL_URL}`);
 
@@ -53,22 +127,29 @@ async function startLocalServer(deps: CliDeps, report: boolean): Promise<Running
   }
 }
 
-async function keepServing(deps: CliDeps, first: RunningServer | null): Promise<void> {
-  let server = first;
-
-  while (server === null && !deps.signal.aborted) {
+async function keepServing(
+  deps: CliDeps,
+  state: { server: RunningServer | null },
+  onBinaryUpdated: (version: string) => void,
+): Promise<void> {
+  while (state.server === null && !deps.signal.aborted) {
     await waitOrWake(deps, SERVER_RETRY_MS);
 
-    if (!deps.signal.aborted) server = await startLocalServer(deps, false);
+    if (!deps.signal.aborted) {
+      state.server = await startLocalServer(deps, false, onBinaryUpdated);
+    }
   }
 
-  if (server === null) return;
+  if (state.server === null) return;
 
   await untilAborted(deps.signal);
-  await server.stop();
+  await state.server.stop();
 }
 
-async function superviseHeartbeats(deps: CliDeps): Promise<void> {
+async function superviseHeartbeats(
+  deps: CliDeps,
+  serverHandlesHeartbeats: () => boolean,
+): Promise<void> {
   let revoked: { token: string; at: number } | null = null;
   let waitingNotice: string | null = null;
 
@@ -80,6 +161,12 @@ async function superviseHeartbeats(deps: CliDeps): Promise<void> {
   };
 
   while (!deps.signal.aborted) {
+    if (serverHandlesHeartbeats()) {
+      await untilAborted(deps.signal);
+
+      return;
+    }
+
     const state = readCreds(deps);
 
     if (state.kind !== "ok") {
@@ -103,7 +190,12 @@ async function superviseHeartbeats(deps: CliDeps): Promise<void> {
     waitingNotice = null;
     say(deps, `Connecting "${creds.environmentName}" to ${creds.server}.`);
 
-    const end = await runHeartbeats(deps, creds, DEFAULT_LOCAL_URL, () => sameCreds(deps, creds));
+    const end = await runHeartbeats(
+      deps,
+      creds,
+      DEFAULT_LOCAL_URL,
+      () => sameCreds(deps, creds) && !serverHandlesHeartbeats(),
+    );
 
     revoked = end.kind === "revoked" ? { token: creds.machineToken, at: deps.now() } : null;
   }

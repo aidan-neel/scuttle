@@ -157,7 +157,8 @@ export class CdpBrowserEngine {
     this.idleTimer = null;
   }
 
-  private pageClosed(): void {
+  private pageClosed(browser: RunningBrowser): void {
+    if (browser !== this.running) return;
     this.openPages = Math.max(0, this.openPages - 1);
     if (this.disposed || this.openPages > 0 || this.idleTimer !== null) return;
     this.idleTimer = setTimeout(() => {
@@ -165,6 +166,10 @@ export class CdpBrowserEngine {
       if (this.openPages === 0) void this.closeBrowser();
     }, this.idleTimeoutMs);
     this.idleTimer.unref?.();
+  }
+
+  async recycle(pid: number): Promise<void> {
+    if (this.browserPid === pid) await this.closeBrowser();
   }
 
   private async closeBrowser(): Promise<void> {
@@ -191,6 +196,7 @@ export class CdpBrowserEngine {
       this.running = null;
       process.off("exit", this.killOnExit);
     });
+    this.openPages = 0;
     this.running = browser;
     process.once("exit", this.killOnExit);
 
@@ -209,7 +215,7 @@ export class CdpBrowserEngine {
     try {
       return await this.openPage(browser, options);
     } catch (error) {
-      this.pageClosed();
+      this.pageClosed(browser);
       throw error;
     }
   }
@@ -311,13 +317,14 @@ export class CdpBrowserEngine {
       if (closed) return;
       closed = true;
       cdp.close();
+      if (this.running !== browser) return;
       try {
         await fetch(`${browser.httpBase}/json/close/${target.id}`, {
           signal: AbortSignal.timeout(PAGE_CLOSE_TIMEOUT_MS),
         });
       } catch {
       } finally {
-        this.pageClosed();
+        this.pageClosed(browser);
       }
     };
 

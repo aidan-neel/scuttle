@@ -33,7 +33,7 @@ const SHOW_RAIL = 'button[aria-label="Show live crew rail"]';
 const HIDE_RAIL = 'button[aria-label="Close live crew rail"]';
 const COMPOSER = "[data-composer-input]";
 const QUESTION = '[aria-label="Question from the agent"]';
-const STOP = 'form button[aria-label="Stop running turn"]';
+const STOP = 'form button[data-send-state="stop"]';
 const GLIDE_MAX_PX_PER_FRAME = 40;
 const QUESTION_PROMPT = `Pick a fixture ${mcpDirective("scuttle_ask_user", {
   questions: [

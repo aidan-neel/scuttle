@@ -34,10 +34,16 @@ const limitMessage = (active: number, limit: number, wanted: number): string => 
   return `Scuttle already runs ${active} of at most ${limit} workers, ${ask}. If you have workers running, end your turn: Scuttle wakes you when one settles, and you can try again then. Otherwise do the work here, or cancel a worker you no longer need. To raise the limit, the user sets SCUTTLE_MAX_ACTIVE_WORKERS and restarts Scuttle.`;
 };
 
-export const makeWorkerSlots = (db: Database, limit: number | null): WorkerSlots => {
+export const makeWorkerSlots = (
+  db: Database,
+  limit: number | null,
+  workerBlock: () => string | null,
+): WorkerSlots => {
   let reserved = 0;
 
   const limitReached = (wanted: number): AgentServiceError | null => {
+    const pressure = workerBlock();
+    if (pressure) return new AgentServiceError({ reason: "rejected", detail: pressure });
     const active = countActiveDelegations(db) + reserved;
     return limit === null || active + wanted <= limit
       ? null

@@ -7,39 +7,66 @@ import { Switch } from "@/components/ui/Switch.tsx";
 import { cn } from "@/lib/utils";
 import { AnchoredGroup } from "./AnchoredGroup.tsx";
 
-export function SettingsHeader({ title }: { readonly title: string }) {
+export const SETTINGS_STACK = "flex flex-col gap-8";
+
+export function SettingsHeader({
+  title,
+  description,
+  action,
+}: {
+  readonly title: string;
+  readonly description?: ReactNode;
+  readonly action?: ReactNode;
+}) {
   return (
-    <header className="pb-1">
-      <h1 className="font-display text-[1.375rem] leading-7 font-medium tracking-tight text-fg">
-        {title}
-      </h1>
+    <header className="flex flex-col gap-1.5">
+      <div className="flex min-h-7 items-center justify-between gap-4">
+        <h1 className="font-display text-[1.375rem] leading-7 font-medium tracking-tight text-fg">
+          {title}
+        </h1>
+        {action}
+      </div>
+      {description !== undefined && (
+        <p className="max-w-[42rem] text-body text-pretty text-fg-muted">{description}</p>
+      )}
     </header>
   );
 }
 
 export function SettingsGroupHeading({
   title,
+  description,
   action,
 }: {
   readonly title?: string | undefined;
+  readonly description?: ReactNode;
   readonly action?: ReactNode;
 }) {
   return (
-    <div className="flex min-h-6 items-center justify-between gap-2 px-0.5">
-      {title !== undefined && <h2 className="text-label font-medium text-fg-secondary">{title}</h2>}
-      {action}
+    <div className="flex min-h-6 items-end justify-between gap-3 px-0.5">
+      <div className="min-w-0">
+        {title !== undefined && (
+          <h2 className="text-label font-medium text-fg-secondary">{title}</h2>
+        )}
+        {description !== undefined && (
+          <p className="mt-0.5 text-label text-pretty text-fg-muted">{description}</p>
+        )}
+      </div>
+      {action !== undefined && <div className="shrink-0">{action}</div>}
     </div>
   );
 }
 
 export function SettingsGroup({
   title,
+  description,
   action,
   anchor,
   children,
   className,
 }: {
   readonly title?: string;
+  readonly description?: ReactNode;
   readonly action?: ReactNode;
   readonly anchor?: string;
   readonly children: ReactNode;
@@ -48,7 +75,7 @@ export function SettingsGroup({
   const body = (
     <>
       {(title !== undefined || action !== undefined) && (
-        <SettingsGroupHeading title={title} action={action} />
+        <SettingsGroupHeading title={title} description={description} action={action} />
       )}
       <div
         className={cn(
@@ -62,9 +89,9 @@ export function SettingsGroup({
   );
 
   return anchor === undefined ? (
-    <section className="space-y-2">{body}</section>
+    <section className="flex flex-col gap-2.5">{body}</section>
   ) : (
-    <AnchoredGroup anchor={anchor} className="space-y-2">
+    <AnchoredGroup anchor={anchor} className="flex flex-col gap-2.5">
       {body}
     </AnchoredGroup>
   );

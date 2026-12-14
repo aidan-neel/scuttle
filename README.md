@@ -32,7 +32,7 @@ curl -fsSL https://api.usescuttle.com/install.sh | sh
 scuttle serve
 ```
 
-`scuttle serve` runs the server with the web app built in and prints its URL, `http://127.0.0.1:4310` by default. It keeps its database in `~/.scuttle` and stops on Ctrl-C. Pass `--port 0` for a free port, `--state-dir <dir>` for another state folder, or `--open` to open a browser. `--host` binds another address. Scuttle has no login, so anyone who reaches a non-loopback address can use it. To show the machine in Scuttle Connect, run `scuttle pair` once, then `scuttle agent start`. See [docs/connect.md](docs/connect.md). To message your Bots from T3 Code, Claude Code, Codex, or another MCP client, see [docs/mcp.md](docs/mcp.md).
+`scuttle serve` runs the server with the web app built in and prints its URL, `http://127.0.0.1:4310` by default. It keeps its database in `~/.scuttle` and stops on Ctrl-C. Pass `--port 0` for a free port, `--state-dir <dir>` for another state folder, or `--open` to open a browser. `--host` binds another address. Scuttle has no login, so anyone who reaches a non-loopback address can use it. Run `scuttle update` to update the binary on demand (and restart the background service if running). To show the machine in Scuttle Connect, run `scuttle pair` once, which installs an always-on service that auto-updates when idle. See [docs/connect.md](docs/connect.md). To message your Bots from T3 Code, Claude Code, Codex, or another MCP client, see [docs/mcp.md](docs/mcp.md).
 
 `bun run cli:build` compiles the binary for this machine into `apps/cli/dist/scuttle`, and `bun run --cwd apps/cli build --all` builds every release target.
 
@@ -125,7 +125,7 @@ Merging into `main` never releases. A release starts when you run `bun run relea
 
    Each platform installs and boots its build before uploading it. Cut Release then merges the platform signatures into the Tauri updater manifest `latest.json`, uploads it, and publishes the release.
 
-Installed apps update themselves with signed Tauri updates. **Settings → Updates** picks a track: **Stable** follows `releases/latest`, and **Beta** also takes prereleases. Every release, stable or prerelease, ships its own `latest.json`.
+Installed apps and paired CLI services check for new releases every 30 minutes and auto-update when idle (set `SCUTTLE_AUTO_UPDATE=off` to opt out). Desktop apps update in-place with signed Tauri updates; **Settings → Updates** picks a track: **Stable** follows `releases/latest`, and **Beta** also takes prereleases. Every release, stable or prerelease, ships its own `latest.json`.
 
 A version with a prerelease suffix (`0.3.0-rc.1`) must be published as a prerelease, and the reverse; the workflows fail otherwise. Prereleases never become the latest release, so the Stable track keeps updating from the newest stable one.
 

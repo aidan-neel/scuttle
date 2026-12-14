@@ -1,3 +1,4 @@
+import { EnvironmentUpdateRequestId } from "@scuttle/contracts";
 import { ProviderId } from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -7,6 +8,10 @@ import * as UpdateService from "./services/UpdateService.ts";
 
 const CheckUpdatesBody = Schema.Struct({
   clientBuildId: Schema.optionalKey(Schema.String),
+});
+
+const LocalApplyUpdatesBody = Schema.Struct({
+  requestId: Schema.optionalKey(EnvironmentUpdateRequestId),
 });
 
 export const handleUpdateApiRequest = (
@@ -38,6 +43,26 @@ export const handleUpdateApiRequest = (
               refresh: true,
               ...(body.clientBuildId ? { clientBuildId: body.clientBuildId } : {}),
             }),
+          ),
+        ),
+      );
+    }
+
+    if (method === "GET" && pathname === "/api/updates/auto-install") {
+      const updates = yield* UpdateService.UpdateService;
+
+      return Response.json(yield* updates.autoInstallStatus());
+    }
+
+    if (method === "POST" && pathname === "/api/updates/local-apply") {
+      const updates = yield* UpdateService.UpdateService;
+
+      return yield* badRequest.respond(
+        readOptionalAndDecode(request, LocalApplyUpdatesBody, {}).pipe(
+          Effect.flatMap((body) =>
+            updates.applyAll(
+              body.requestId === undefined ? undefined : { requestId: body.requestId },
+            ),
           ),
         ),
       );

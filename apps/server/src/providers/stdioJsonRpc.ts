@@ -1,6 +1,7 @@
 import type { Subprocess } from "bun";
 import { errorMessage, isObject } from "./guards.ts";
 import { terminateProcess } from "./processTermination.ts";
+import { trackWorker } from "./workerProcesses.ts";
 import { resolveSpawnTarget } from "./windowsSpawn.ts";
 
 interface JsonRpcNotification {
@@ -100,6 +101,7 @@ export class StdioJsonRpcProcess {
       windowsHide: true,
     });
 
+    trackWorker(this.proc, options.env?.SCUTTLE_DELEGATION_ID);
     void this.readStdout();
     void this.readStderr();
     void this.proc.exited.then((code) => {

@@ -5,7 +5,7 @@ import { basename, dirname, join } from "node:path";
 
 import { omitUndefined } from "@scuttle/shared/object";
 
-import type { CliDeps, ExecResult, RunningServer, ServeRequest } from "./deps.ts";
+import type { CliDeps, ExecResult, RunningServer, ServeCallbacks, ServeRequest } from "./deps.ts";
 import { embeddedSkills, embeddedSkillsId, embeddedWebAssets } from "./embedded.ts";
 import { installSkills } from "./skills.ts";
 
@@ -59,11 +59,15 @@ export function realDeps(signal: AbortSignal): CliDeps {
   };
 }
 
-async function startServer(request: ServeRequest): Promise<RunningServer> {
+async function startServer(
+  request: ServeRequest,
+  callbacks?: ServeCallbacks,
+): Promise<RunningServer> {
   const { startScuttleServer } = await import("@scuttle/server/server");
   const skillsRoot = installSkills(request.stateDir, embeddedSkills, embeddedSkillsId);
+  const cliBinaryPath = runsUnderBun() ? undefined : process.execPath;
 
-  return startScuttleServer(
+  const server = await startScuttleServer(
     {
       host: request.host,
       port: request.port,
@@ -73,8 +77,21 @@ async function startServer(request: ServeRequest): Promise<RunningServer> {
       version: VERSION,
       ...omitUndefined({ skillsRoot }),
     },
-    { embeddedWebAssets },
+    {
+      embeddedWebAssets,
+      ...omitUndefined({
+        cliBinaryPath,
+        onBinaryUpdated: callbacks?.onBinaryUpdated,
+      }),
+    },
   );
+
+  return {
+    port: server.port,
+    handlesHeartbeats: true,
+    isBusy: server.isBusy,
+    stop: server.stop,
+  };
 }
 
 function openUrl(url: string): Promise<boolean> {

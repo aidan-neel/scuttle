@@ -95,6 +95,12 @@ describe("Workspace server services", () => {
       expect(workspace.projects.length).toBeGreaterThanOrEqual(1);
       expect(workspace.providers.length).toBe(6);
 
+      const resources = await fetch(`${server.url}/api/system/resources`);
+      expect(resources.status).toBe(200);
+      expect(await resources.json()).toMatchObject({
+        latest: { activeWorkers: 0, server: { rssBytes: expect.any(Number) } },
+      });
+
       const dirRes = await fetch(`${server.url}/api/fs/list`);
       expect(dirRes.status).toBe(200);
     } finally {

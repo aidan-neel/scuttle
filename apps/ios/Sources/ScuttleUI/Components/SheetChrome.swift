@@ -1,7 +1,5 @@
 import SwiftUI
 
-/// The shared frame for every sheet: grabber, a title row with a quiet close button, and
-/// content on the panel surface.
 struct SheetScaffold<Content: View>: View {
     let title: String
     var subtitle: String?
@@ -12,48 +10,50 @@ struct SheetScaffold<Content: View>: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            Capsule()
-                .fill(palette.fg.opacity(0.18))
-                .frame(width: 36, height: 5)
-                .padding(.top, 8)
-
-            HStack(alignment: .firstTextBaseline) {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(title)
-                        .font(.system(size: 16, weight: .semibold))
-                        .foregroundStyle(palette.fg)
-                    if let subtitle {
-                        Text(subtitle)
-                            .font(.system(size: 13))
-                            .foregroundStyle(palette.fgMuted)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                }
-                Spacer()
-                Button {
-                    dismiss()
-                } label: {
-                    Image(systemName: "xmark")
-                        .font(.system(size: 12, weight: .bold))
-                        .foregroundStyle(palette.fgMuted)
-                        .frame(width: 30, height: 30)
-                        .background(palette.fg.opacity(0.08), in: Circle())
-                }
-                .buttonStyle(PressableStyle(pressedScale: 0.9))
-                .accessibilityLabel("Close")
-            }
-            .padding(.horizontal, 20)
-            .padding(.top, 14)
-            .padding(.bottom, 16)
+            Color.clear.frame(height: 18)
+            header
 
             ScuttleScroll {
                 content()
-                    .padding(.horizontal, 20)
+                    .padding(.horizontal, 16)
                     .padding(.bottom, 24)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .background(palette.panel.ignoresSafeArea())
+        .background(palette.sidebar.ignoresSafeArea())
+    }
+
+    private var header: some View {
+        HStack {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title)
+                    .font(.title3.weight(.semibold))
+                    .foregroundStyle(palette.fg)
+                if let subtitle {
+                    Text(subtitle)
+                        .font(.caption)
+                        .foregroundStyle(palette.fgSubtle)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            Spacer()
+            Button {
+                dismiss()
+            } label: {
+                Image(systemName: "xmark")
+                    .font(.system(size: 17, weight: .medium))
+                    .foregroundStyle(palette.fg)
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(PressableStyle(pressedScale: 0.9))
+            .accessibilityLabel("Close")
+        }
+        .padding(.leading, 16)
+        .padding(.trailing, 6)
+        .padding(.bottom, 8)
+        .overlay(alignment: .bottom) { Hairline() }
+        .padding(.bottom, 14)
     }
 }
 
@@ -64,8 +64,8 @@ extension View {
         environment(\.palette, palette)
             .preferredColorScheme(palette.isDark ? .dark : .light)
             .presentationDetents(detents)
-            .presentationDragIndicator(.hidden)
-            .presentationCornerRadius(24)
-            .presentationBackground(palette.panel)
+            .presentationDragIndicator(.visible)
+            .presentationCornerRadius(20)
+            .presentationBackground(palette.sidebar)
     }
 }

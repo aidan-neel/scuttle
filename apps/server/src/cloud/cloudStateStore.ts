@@ -1,12 +1,19 @@
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
-import { AccountHash, CloudProject, CloudUser } from "@scuttle/contracts";
+import {
+  AccountHash,
+  CloudProject,
+  CloudUser,
+  CloudUserId,
+  EnvironmentId,
+} from "@scuttle/contracts";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as ServerConfig from "../config.ts";
 import { CloudRequestError } from "./cloudErrors.ts";
+import { writePrivateJson } from "./writePrivateJson.ts";
 
 const CloudSession = Schema.Struct({
   token: Schema.String,
@@ -42,6 +49,13 @@ export const emptyProjectSync = (accountId: string | null): ProjectSyncState => 
 
 /** Files written before auto-sync existed start with it off, so an upgrade never overwrites local settings unasked. */
 const CloudStateFile = Schema.Struct({
+  autoPair: Schema.optionalKey(
+    Schema.Struct({
+      server: Schema.String,
+      accountId: CloudUserId,
+      environmentId: Schema.NullOr(EnvironmentId),
+    }),
+  ),
   session: Schema.optionalKey(CloudSession),
   sync: Schema.Struct({
     enabled: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
@@ -96,24 +110,6 @@ const initialState = (read: StateFileRead): CloudState => {
   return defaultState(read.kind === "missing");
 };
 
-/** The temp file is opened `wx` with mode 0600, so the token is never readable by others. */
-const writeStateFile = (path: string, state: CloudState) => {
-  NodeFS.mkdirSync(NodePath.dirname(path), { recursive: true });
-  const temp = `${path}.${process.pid}.${crypto.randomUUID()}.tmp`;
-  try {
-    const fd = NodeFS.openSync(temp, "wx", 0o600);
-    try {
-      NodeFS.writeSync(fd, JSON.stringify(state, null, 2));
-    } finally {
-      NodeFS.closeSync(fd);
-    }
-    NodeFS.renameSync(temp, path);
-  } catch (error) {
-    NodeFS.rmSync(temp, { force: true });
-    throw error;
-  }
-};
-
 type StateListener = (state: CloudState) => void;
 
 export class CloudStateStore extends Context.Service<
@@ -140,7 +136,7 @@ export const makeStateStore = (path: string) => {
 
   const commit = (next: CloudState) => {
     if (persisted && JSON.stringify(next) === JSON.stringify(current)) return;
-    writeStateFile(path, next);
+    writePrivateJson(path, next);
     current = next;
     persisted = true;
     for (const listener of listeners) listener(next);

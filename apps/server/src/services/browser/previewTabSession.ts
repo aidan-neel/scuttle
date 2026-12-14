@@ -26,8 +26,12 @@ export interface TabSession {
   preset?: PreviewViewportPreset;
   colorScheme: PreviewColorScheme;
   revision: number;
+  lastUsedAt: number;
   updatedAt: string;
 }
+
+export const isIdle = (session: Pick<TabSession, "lastUsedAt" | "loading">, cutoff: number) =>
+  !session.loading && session.lastUsedAt <= cutoff;
 
 export const toPreviewTab = (session: TabSession): PreviewTab => ({
   id: session.id,

@@ -31,6 +31,7 @@ import * as ModelTierService from "./services/ModelTierService.ts";
 import * as ProjectService from "./services/ProjectService.ts";
 import { removeProjectCascade } from "./services/projectRemoval.ts";
 import * as ProviderService from "./services/ProviderService.ts";
+import { ResourceWatcherService } from "./services/ResourceWatcherService.ts";
 import * as SkillService from "./services/SkillService.ts";
 import * as ThreadService from "./services/ThreadService.ts";
 import * as UsageService from "./services/UsageService.ts";
@@ -42,6 +43,7 @@ export type CoreApiServices =
   | ModelTierService.ModelTierService
   | ProjectService.ProjectService
   | ProviderService.ProviderService
+  | ResourceWatcherService
   | ResponseCache
   | SkillService.SkillService
   | Sqlite.SqliteDatabase
@@ -329,6 +331,15 @@ const CORE_SEGMENT_HANDLERS: ReadonlyMap<string, CoreSegmentHandler> = new Map<
   CoreSegmentHandler
 >([
   ["health", handleHealth],
+  [
+    "system",
+    (request, url) =>
+      Effect.gen(function* () {
+        if (request.method !== "GET" || url.pathname !== "/api/system/resources") return null;
+        const watcher = yield* ResourceWatcherService;
+        return Response.json(yield* watcher.status());
+      }),
+  ],
   ["attachments", handleAttachments],
   ["usage", handleUsage],
   ["workspace", handleWorkspace],
