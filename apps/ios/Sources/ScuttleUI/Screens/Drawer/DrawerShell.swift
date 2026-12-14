@@ -131,7 +131,9 @@ struct DrawerShell: View {
                     }
                     .accessibilityHidden(open)
                     .allowsHitTesting(!open)
-                    .overlay { peek(progress) }
+                    .overlay {
+                        Color.black.opacity((palette.isDark ? 0.42 : 0.18) * progress).allowsHitTesting(false)
+                    }
                     .clipShape(
                         UnevenRoundedRectangle(
                             topLeadingRadius: 44 * progress, bottomLeadingRadius: 44 * progress, style: .continuous
@@ -140,11 +142,23 @@ struct DrawerShell: View {
                     .offset(x: reduceMotion ? 0 : x)
 
                 if reduceMotion && open { drawer(width).transition(.opacity) }
+                if open {
+                    Button {
+                        toggle(false)
+                    } label: {
+                        Color.clear.contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .frame(width: proxy.size.width - width)
+                    .offset(x: width)
+                    .accessibilityLabel("Close threads")
+                }
             }
-            .background((open ? palette.chrome : palette.canvas).ignoresSafeArea())
             .simultaneousGesture(pan(width))
             .clipped()
         }
+        .background((open ? palette.chrome : palette.canvas).ignoresSafeArea())
+        .accessibilityHidden(sheet != nil)
         .environment(preferences)
         .sheet(item: $sheet) { item in
             sheetContent(item)
@@ -175,18 +189,6 @@ struct DrawerShell: View {
             .accessibilityElement(children: .contain)
             .accessibilityAddTraits(open ? .isModal : [])
             .accessibilityAction(.escape) { toggle(false) }
-    }
-
-    private func peek(_ progress: CGFloat) -> some View {
-        Button {
-            toggle(false)
-        } label: {
-            Color.black.opacity((palette.isDark ? 0.42 : 0.18) * progress)
-        }
-        .buttonStyle(.plain)
-        .allowsHitTesting(open)
-        .accessibilityHidden(!open)
-        .accessibilityLabel("Close threads")
     }
 
     @ViewBuilder private var canvas: some View {

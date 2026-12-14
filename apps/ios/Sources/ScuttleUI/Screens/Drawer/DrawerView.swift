@@ -55,7 +55,7 @@ struct DrawerView: View {
                 query = ""
             } label: {
                 Image(systemName: searching ? "xmark" : "magnifyingglass")
-                    .foregroundStyle(palette.fgMuted).frame(width: 44, height: 44)
+                    .foregroundStyle(palette.fgMuted).frame(width: 44, height: 44).contentShape(Rectangle())
             }
             .accessibilityLabel(searching ? "Close search" : "Search")
         }
@@ -163,7 +163,7 @@ private struct BotsStrip: View {
                                 .background(palette.chipFill, in: Circle()).padding(2)
                             Text("New")
                         }
-                        .frame(width: 48)
+                        .frame(width: 48).contentShape(Rectangle())
                     }
                 }
                 .font(.caption).lineLimit(1).padding(.horizontal, 16).padding(.vertical, 4)
@@ -182,7 +182,7 @@ private struct BotsStrip: View {
                     .overlay { Circle().stroke(working ? palette.accent : .clear, lineWidth: 2) }
                 Text(bot.name)
             }
-            .frame(width: 48)
+            .frame(width: 48).contentShape(Rectangle())
         }
         .disabled(bot.threadId == nil)
         .accessibilityValue(working ? "Working" : "Idle")
@@ -207,7 +207,7 @@ private struct DrawerFooter: View {
             }
             Spacer()
             Button(action: settings) {
-                Image(systemName: "gearshape").frame(width: 44, height: 44)
+                Image(systemName: "gearshape").frame(width: 44, height: 44).contentShape(Rectangle())
             }.accessibilityLabel("Settings")
         }
         .padding(16)
