@@ -16,6 +16,7 @@
 
 ### Bot conversations
 
+- When a provider repeats a failure as its reply, the conversation shows the error once and keeps any distinct partial answer.
 - Create Bot keeps Cancel and Create Bot in reach on short screens. Shape and color choices wrap on narrow screens.
 - The Workers list gives task names more room on small screens. Costs below one cent show as `<$0.01`.
 - A Crew panel that covers the conversation closes when you switch tabs. A panel beside the conversation stays open.

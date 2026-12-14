@@ -135,6 +135,21 @@ describe("splitTurnError", () => {
 });
 
 describe("a failed turn", () => {
+  test("shows the error once when the provider repeats it as a bot reply", async () => {
+    await render(failedTurn({ assistantMessage: `  ${AUTH}\n` }), { bot: true });
+
+    expect(card()?.querySelector("[data-turn-error]")?.textContent).toBe(AUTH);
+    expect(document.body.textContent?.split(AUTH)).toHaveLength(2);
+  });
+
+  test("keeps a partial reply that differs from the error", async () => {
+    const reply = "I checked both conversions.";
+    await render(failedTurn({ assistantMessage: reply }), { bot: true });
+
+    expect(document.body.textContent).toContain(reply);
+    expect(card()?.querySelector("[data-turn-error]")?.textContent).toBe(AUTH);
+  });
+
   test("shows one card with the status, the message and no separate error box", async () => {
     await render(failedTurn());
 

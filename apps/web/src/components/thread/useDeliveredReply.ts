@@ -61,6 +61,10 @@ export function useDeliveredReply(turn: ThreadTurn) {
 
   if (!live) {
     const text = turn.assistantMessage;
+    if (turn.status === "failed" && text.trim() === turn.error?.trim()) {
+      return { content: "", typing: false };
+    }
+
     return {
       content: turn.status === "completed" ? text : trimSettledPendingLink(text),
       typing: false,
