@@ -4,7 +4,6 @@ import SwiftUI
 struct WorkProgressView: View {
     let turn: ThreadTurn
     let thinkingText: String
-    let livePhrase: String?
     let running: Bool
 
     @Environment(\.palette) private var palette
@@ -28,18 +27,6 @@ struct WorkProgressView: View {
         if let pending = turn.approvals.first(where: \.isPending) {
             let title = pending.title.trimmingCharacters(in: .whitespacesAndNewlines)
             return title.isEmpty ? "Waiting on your input" : "Waiting on you · \(title)"
-        }
-        if let livePhrase {
-            let trimmed = livePhrase.trimmingCharacters(in: .whitespacesAndNewlines)
-            if !trimmed.isEmpty, trimmed.lowercased() != "thinking" { return trimmed }
-        }
-        if let active = steps.last(where: { $0.status == "running" }) {
-            let text = active.activeLabel.trimmingCharacters(in: .whitespacesAndNewlines)
-            return text.isEmpty ? active.label : text
-        }
-        if let last = steps.last {
-            let text = last.label.trimmingCharacters(in: .whitespacesAndNewlines)
-            return text.isEmpty ? nil : text
         }
         return nil
     }

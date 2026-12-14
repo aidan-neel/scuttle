@@ -3,13 +3,12 @@ import SwiftUI
 
 struct TurnView: View, Equatable {
     nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
-        lhs.turn == rhs.turn && lhs.bot == rhs.bot && lhs.livePhrase == rhs.livePhrase
+        lhs.turn == rhs.turn && lhs.bot == rhs.bot
             && lhs.streaming == rhs.streaming
     }
 
     let turn: ThreadTurn
     let bot: AgentItem?
-    let livePhrase: String?
     let streaming: StreamingState?
     let onRespond: (PendingApproval, String) -> Void
     let retry: () -> Void
@@ -26,7 +25,6 @@ struct TurnView: View, Equatable {
                 WorkProgressView(
                     turn: turn,
                     thinkingText: thinking,
-                    livePhrase: livePhrase,
                     running: isRunning
                 )
             }
