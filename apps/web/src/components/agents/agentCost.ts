@@ -5,6 +5,7 @@ import type {
   ProviderSnapshot,
   Thread,
 } from "@scuttle/contracts";
+import { formatUsd } from "@/components/settings/usage/usageFormat.ts";
 import { isAgentThread } from "@/lib/agentState.ts";
 import { formatLocation } from "./crewModel.ts";
 
@@ -40,7 +41,7 @@ export interface AgentCost {
   readonly byModel: ReadonlyArray<CostEntry>;
 }
 
-export const formatUsd = (amount: number): string => `$${amount.toFixed(2)}`;
+export { formatUsd };
 
 const colorAt = (index: number): string => PALETTE[index % PALETTE.length] ?? "#60a5fa";
 

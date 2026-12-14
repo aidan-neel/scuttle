@@ -120,6 +120,8 @@ describe("collectAgentWorkers", () => {
 
   test("formats cost as dollars, or a dash when nothing was spent", () => {
     expect(formatWorkerCost(1.234)).toBe("$1.23");
+    expect(formatWorkerCost(0.003)).toBe("<$0.01");
+    expect(formatWorkerCost(0.01)).toBe("$0.01");
     expect(formatWorkerCost(0)).toBe("—");
   });
 });
