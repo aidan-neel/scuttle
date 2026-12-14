@@ -24,35 +24,35 @@ struct SheetScaffold<Content: View>: View {
     }
 
     private var header: some View {
-        HStack {
+        HStack(alignment: .center, spacing: 12) {
             VStack(alignment: .leading, spacing: 3) {
                 Text(title)
-                    .font(.title3.weight(.semibold))
+                    .font(.system(size: 20, weight: .semibold))
                     .foregroundStyle(palette.fg)
+                    .accessibilityAddTraits(.isHeader)
                 if let subtitle {
                     Text(subtitle)
-                        .font(.caption)
+                        .font(.system(size: 14))
                         .foregroundStyle(palette.fgSubtle)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
-            Spacer()
+            Spacer(minLength: 0)
             Button {
                 dismiss()
             } label: {
                 Image(systemName: "xmark")
-                    .font(.system(size: 17, weight: .medium))
+                    .font(.system(size: 15, weight: .semibold))
                     .foregroundStyle(palette.fg)
                     .frame(width: 44, height: 44)
-                    .contentShape(Rectangle())
+                    .scuttleGlassControl(in: Circle())
+                    .contentShape(Circle())
             }
             .buttonStyle(PressableStyle(pressedScale: 0.9))
             .accessibilityLabel("Close")
         }
-        .padding(.leading, 16)
-        .padding(.trailing, 6)
-        .padding(.bottom, 8)
-        .overlay(alignment: .bottom) { Hairline() }
+        .padding(.leading, 20)
+        .padding(.trailing, 14)
         .padding(.bottom, 14)
     }
 }

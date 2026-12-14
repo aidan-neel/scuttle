@@ -5,99 +5,73 @@ import PhotosUI
 import Vision
 #endif
 
-struct ThreadEnvironmentMenu: View {
+struct DraftContextMenu: View {
     let store: ScuttleStore
-    let thread: ThreadItem
-    let move: (() -> Void)?
-    let manage: () -> Void
-
-    @Environment(WorkspacePreferences.self) private var prefs
-    @Environment(\.palette) private var palette
-
-    var body: some View {
-        ActionMenu {
-            if let move {
-                Button("Move to another environment…", systemImage: "arrow.left.arrow.right", action: move)
-            }
-            Button("Manage environments…", systemImage: "desktopcomputer", action: manage)
-        } label: {
-            HStack(spacing: 5) {
-                OnlineDot(online: store.activeEnvironment?.isOnline ?? true)
-                Text(thread.environment?.name ?? store.activeEnvironment.map(prefs.name) ?? "Environment")
-                    .font(.system(size: 12.5, weight: .medium))
-                    .lineLimit(1)
-                Image(systemName: "chevron.down")
-                    .font(.system(size: 9, weight: .semibold))
-            }
-            .foregroundStyle(palette.fgMuted)
-            .frame(minHeight: 34)
-            .contentShape(Rectangle())
-        }
-    }
-}
-
-struct DraftContextStrip: View {
-    let store: ScuttleStore
-    @Binding var context: ThreadDraft
+    @Binding var projectId: String?
     let project: Project?
-    let branches: [String]
     let manage: () -> Void
 
     @Environment(WorkspacePreferences.self) private var prefs
     @Environment(\.palette) private var palette
 
     var body: some View {
-        HStack(spacing: 6) {
-            ActionMenu {
+        let projects = store.activeWorkspace.localThreadProjects
+
+        ActionMenu {
+            Section("Machine") {
                 ForEach(store.environments) { env in
                     let route = store.connections[env.id]?.transport.chipText ?? "Offline"
-                    Button("\(prefs.name(env)) · \(route)") { Task { await store.selectEnvironment(env.id) } }
-                }
-                Divider()
-                Button("Manage environments…", action: manage)
-            } label: {
-                HStack(spacing: 5) {
-                    OnlineDot(online: store.activeEnvironment?.isOnline == true)
-                    Text(store.activeEnvironment.map(prefs.name) ?? "Environment")
-                        .fontWeight(.medium)
-                    Image(systemName: "chevron.down").font(.system(size: 9, weight: .semibold))
-                }
-                .frame(minHeight: 34)
-                .contentShape(Rectangle())
-                .foregroundStyle(palette.fgMuted)
-            }
-
-            if !store.activeWorkspace.localThreadProjects.isEmpty {
-                Text("·").foregroundStyle(palette.fgFaint)
-                ActionMenu {
-                    ForEach(store.activeWorkspace.localThreadProjects) { item in
-                        Button(item.name) {
-                            context.projectId = item.id
-                            context.branch = nil
+                    Button {
+                        Task { await store.selectEnvironment(env.id) }
+                    } label: {
+                        if env.id == store.activeEnvironmentId {
+                            Label("\(prefs.name(env)) · \(route)", systemImage: "checkmark")
+                        } else {
+                            Text("\(prefs.name(env)) · \(route)")
                         }
                     }
-                    if !branches.isEmpty {
-                        Menu("Branch from…") {
-                            ForEach(branches, id: \.self) { branch in
-                                Button(branch) { context.branch = branch }
+                }
+                Button("Manage environments…", systemImage: "desktopcomputer", action: manage)
+            }
+            if !projects.isEmpty {
+                Section("Project") {
+                    ForEach(projects) { item in
+                        Button {
+                            projectId = item.id
+                        } label: {
+                            if item.id == project?.id {
+                                Label(item.name, systemImage: "checkmark")
+                            } else {
+                                Text(item.name)
                             }
                         }
                     }
-                } label: {
-                    HStack(spacing: 4) {
-                        Text(project?.name ?? "No project")
-                        Image(systemName: "chevron.down")
-                            .font(.system(size: 9, weight: .semibold))
-                            .foregroundStyle(palette.fgFaint)
-                    }
-                    .foregroundStyle(palette.fgMuted)
-                    .frame(minHeight: 34)
-                    .contentShape(Rectangle())
                 }
             }
+        } label: {
+            HStack(spacing: 7) {
+                OnlineDot(online: store.activeEnvironment?.isOnline == true)
+                Text(label)
+                    .font(.system(size: 15, weight: .medium))
+                    .foregroundStyle(palette.fg)
+                Image(systemName: "chevron.down")
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(palette.fgSubtle)
+            }
+            .lineLimit(1)
+            .padding(.horizontal, 14)
+            .frame(height: 44)
+            .scuttleGlassControl(in: Capsule())
+            .contentShape(Capsule())
         }
-        .font(.system(size: 12.5))
-        .lineLimit(1)
+        .accessibilityLabel("Machine and project")
+        .accessibilityValue(label)
+    }
+
+    private var label: String {
+        let machine = store.activeEnvironment.map(prefs.name) ?? "No machine"
+        guard let project else { return machine }
+        return store.environments.count > 1 ? "\(project.name) · \(machine)" : project.name
     }
 }
 
@@ -122,10 +96,10 @@ struct AttachmentMenu: View {
             #endif
         } label: {
             Image(systemName: "plus")
-                .font(.system(size: 18, weight: .medium))
+                .font(.system(size: 19, weight: .regular))
                 .foregroundStyle(palette.fg)
-                .frame(width: 34, height: 34)
-                .contentShape(Rectangle().inset(by: -5))
+                .frame(width: 36, height: 36)
+                .contentShape(Circle().inset(by: -4))
         }
         .accessibilityLabel("Add context")
         #if os(iOS)

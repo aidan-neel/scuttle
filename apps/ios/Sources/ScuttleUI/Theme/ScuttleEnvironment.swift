@@ -100,28 +100,11 @@ enum Clipboard {
     }
 }
 
-extension View {
-    @ViewBuilder
-    func hiddenNavigationBar() -> some View {
+@MainActor
+enum Keyboard {
+    static func dismiss() {
         #if os(iOS)
-        self.toolbar(.hidden, for: .navigationBar)
-        #else
-        self
+        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
         #endif
     }
 }
-
-#if os(iOS)
-/// Hiding the navigation bar also disables UIKit's edge-swipe back gesture; re-enable it
-/// whenever there is a screen to pop back to.
-extension UINavigationController: @retroactive UIGestureRecognizerDelegate {
-    override open func viewDidLoad() {
-        super.viewDidLoad()
-        interactivePopGestureRecognizer?.delegate = self
-    }
-
-    public func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
-        viewControllers.count > 1
-    }
-}
-#endif

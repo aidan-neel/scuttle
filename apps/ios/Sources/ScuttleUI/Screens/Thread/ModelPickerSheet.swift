@@ -97,18 +97,17 @@ struct ModelPickerSheet: View {
         return Button {
             providerID = provider?.id
         } label: {
-            HStack(spacing: 6) {
+            HStack(spacing: 7) {
                 if let provider {
-                    ProviderBrandMark(kind: provider.kind, size: 15)
+                    ProviderBrandMark(kind: provider.kind, size: 16)
                 }
                 Text(provider?.displayName ?? "All")
-                    .font(.footnote.weight(.medium))
+                    .font(.system(size: 15, weight: active ? .semibold : .regular))
             }
-            .padding(.horizontal, 12)
-            .frame(minHeight: 34)
-            .foregroundStyle(active ? palette.fg : palette.fgMuted)
-            .background(active ? palette.raised : palette.chipFill, in: Capsule())
-            .overlay { Capsule().strokeBorder(active ? palette.edgeStrong : .clear) }
+            .padding(.horizontal, 14)
+            .frame(minHeight: 36)
+            .foregroundStyle(active ? palette.canvas : palette.fg)
+            .background(active ? palette.fg : palette.chipFill, in: Capsule())
             .frame(minHeight: 44)
         }
         .buttonStyle(PressableStyle())
@@ -127,9 +126,9 @@ struct ModelPickerSheet: View {
                 }.buttonStyle(PressableStyle())
             }
         }
-        .font(.subheadline)
-        .padding(.horizontal, 12).frame(minHeight: 40)
-        .background(palette.panel, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .font(.system(size: 17))
+        .padding(.horizontal, 16).frame(minHeight: 44)
+        .background(palette.chipFill, in: Capsule())
     }
 
     private func effortMenu(_ choice: ModelChoice, levels: [String]) -> some View {
@@ -147,13 +146,14 @@ struct ModelPickerSheet: View {
                 }
             }
         } label: {
-            HStack(spacing: 4) {
+            HStack(spacing: 5) {
                 Text(chosenEffort.isEmpty ? "Effort" : ModelChoice.effortLabel(chosenEffort))
-                Image(systemName: "chevron.down").font(.caption2)
+                Image(systemName: "chevron.up.chevron.down").font(.system(size: 10, weight: .semibold))
             }
-            .font(.footnote.weight(.medium))
-            .padding(.horizontal, 10)
-            .frame(minHeight: 30)
+            .font(.system(size: 14, weight: .medium))
+            .foregroundStyle(palette.fg)
+            .padding(.horizontal, 12)
+            .frame(minHeight: 32)
             .background(palette.chipFill, in: Capsule())
             .frame(minHeight: 44)
             .contentShape(Rectangle())
@@ -187,21 +187,21 @@ struct ModelPickerSheet: View {
                 onSelect(choice, nextEffort)
                 dismiss()
             } label: {
-                HStack(spacing: 10) {
-                    ProviderBrandMark(kind: choice.selection.providerKind, size: 16)
+                HStack(spacing: 12) {
+                    ProviderBrandMark(kind: choice.selection.providerKind, size: 18)
                     Text(choice.label)
-                        .font(.subheadline.weight(active ? .semibold : .regular))
+                        .font(.system(size: 17, weight: active ? .semibold : .regular))
                         .lineLimit(2)
                         .multilineTextAlignment(.leading)
                     Spacer(minLength: 0)
                     if active {
-                        Image(systemName: "checkmark").font(.caption.weight(.semibold))
-                            .foregroundStyle(palette.accentText)
+                        Image(systemName: "checkmark").font(.system(size: 15, weight: .semibold))
+                            .foregroundStyle(palette.fg)
                     }
                 }
-                .padding(.leading, 12)
+                .padding(.leading, 14)
                 .padding(.trailing, 4)
-                .frame(minHeight: 48)
+                .frame(minHeight: 52)
                 .contentShape(Rectangle())
             }
             .buttonStyle(RowButtonStyle())
@@ -222,7 +222,7 @@ struct ModelPickerSheet: View {
             .buttonStyle(PressableStyle())
             .accessibilityLabel(fav ? "Remove \(choice.label) from favorites" : "Favorite \(choice.label)")
         }
-        .background(active ? palette.accent.opacity(0.1) : Color.clear)
+        .background(active ? palette.chipFill : Color.clear)
     }
 
     private var emptyState: some View {

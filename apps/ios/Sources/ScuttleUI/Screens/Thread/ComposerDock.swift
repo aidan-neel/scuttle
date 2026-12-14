@@ -41,30 +41,23 @@ extension WorkspaceSnapshot {
 
 struct ComposerDock: View {
     let store: ScuttleStore
-    @Binding var context: ThreadDraft
     var project: Project?
-    var manage: (() -> Void)?
-    var moveEnvironment: (() -> Void)?
-    var startedEditing: (() -> Void)?
-    var created: ((String, String) -> Void)?
     var thread: ThreadItem?
     var botName: String?
     var isRunning = false
     var initialDraft = ""
+    var focusOnOpen = false
+    var created: ((String, String) -> Void)?
     var openSettings: (() -> Void)?
     var onOptimisticSend: ((String?) -> Void)?
     @Environment(WorkspacePreferences.self) private var prefs
 
     var body: some View {
-        let workspace = store.activeWorkspace
-        let choices = workspace.modelChoices.filter { !prefs.isHiddenModel($0.id) }
+        let choices = store.activeWorkspace.modelChoices.filter { !prefs.isHiddenModel($0.id) }
         ComposerEditor(
-            store: store, context: $context, project: project, manage: manage,
-            moveEnvironment: moveEnvironment,
-            startedEditing: startedEditing, created: created, thread: thread, botName: botName,
-            isRunning: isRunning, defaultChoice: defaultChoice(from: choices),
-            branches: branches(in: workspace), openSettings: openSettings,
-            onOptimisticSend: onOptimisticSend, draft: initialDraft)
+            store: store, project: project, created: created, thread: thread, botName: botName,
+            isRunning: isRunning, focusOnOpen: focusOnOpen, defaultChoice: defaultChoice(from: choices),
+            openSettings: openSettings, onOptimisticSend: onOptimisticSend, draft: initialDraft)
     }
 
     private func defaultChoice(from choices: [ModelChoice]) -> ModelChoice? {
@@ -79,27 +72,17 @@ struct ComposerDock: View {
         let preferred = prefs.preferred("model")
         return choices.first { $0.id == preferred } ?? choices.first
     }
-
-    private func branches(in workspace: WorkspaceSnapshot) -> [String] {
-        guard let project else { return [] }
-        let names = workspace.threads.lazy.filter { $0.projectId == project.id }.map(\.branch)
-        return Set(names).union([project.defaultBranch]).sorted()
-    }
 }
 
 private struct ComposerEditor: View {
     let store: ScuttleStore
-    @Binding var context: ThreadDraft
     let project: Project?
-    let manage: (() -> Void)?
-    let moveEnvironment: (() -> Void)?
-    let startedEditing: (() -> Void)?
     let created: ((String, String) -> Void)?
     let thread: ThreadItem?
     let botName: String?
     let isRunning: Bool
+    let focusOnOpen: Bool
     let defaultChoice: ModelChoice?
-    let branches: [String]
     let openSettings: (() -> Void)?
     let onOptimisticSend: ((String?) -> Void)?
 
@@ -124,63 +107,43 @@ private struct ComposerEditor: View {
     var body: some View {
         VStack(spacing: 8) {
             if let confirmation {
-                Text("Queued on server").font(.footnote).foregroundStyle(palette.fgSubtle)
-                    .task(id: confirmation) {
-                        try? await Task.sleep(for: .seconds(2))
-                        if !Task.isCancelled { self.confirmation = nil }
-                    }
+                ComposerNotice {
+                    Text("Queued on server").foregroundStyle(palette.fgSubtle)
+                }
+                .task(id: confirmation) {
+                    try? await Task.sleep(for: .seconds(2))
+                    if !Task.isCancelled { self.confirmation = nil }
+                }
             }
             if let thread, let message = queue.first(in: store.activeEnvironmentId, thread: thread.id) {
-                HStack {
-                    Text(message.error ?? "Queued on this device · \(message.prompt)")
-                        .lineLimit(message.error == nil ? 1 : nil)
-                        .foregroundStyle(message.error == nil ? palette.fgSubtle : palette.danger)
-                    Spacer()
-                    if message.error != nil || needsRetry(message, thread: thread) {
-                        Button("Retry") { queue.retry(message) }.foregroundStyle(palette.accentText)
-                    }
-                    Button(message.error == nil ? "Cancel" : "Restore") {
-                        if message.error != nil { draft = message.text }
-                        queue.remove(message)
-                    }
-                    .disabled(message.sending || (message.error != nil && !draft.isEmpty))
-                    .foregroundStyle(palette.accentText)
-                }
-                .font(.footnote).padding(.horizontal, 8).buttonStyle(PressableStyle())
+                queuedNotice(message, thread: thread)
             }
             if let error {
-                HStack {
+                ComposerNotice {
                     Text(error).foregroundStyle(palette.danger)
-                    Spacer()
+                    Spacer(minLength: 8)
                     Button("Retry", action: send).disabled(busy).foregroundStyle(palette.accentText)
                 }
-                .font(.footnote).padding(.horizontal, 8).buttonStyle(PressableStyle())
-            }
-            if let manage {
-                contextBar(manage: manage)
             }
 
-            HStack(alignment: .bottom, spacing: 9) {
+            ComposerCard(
+                draft: $draft,
+                focused: $focused,
+                placeholder: botName.map { "Message \($0)" } ?? "Ask anything",
+                send: sendState,
+                onSend: send,
+                onStop: stop
+            ) {
                 AttachmentMenu(text: $draft).disabled(busy)
-                input
-                    .padding(.vertical, 7)
-                modelTrigger.disabled(busy)
-                sendOrStopButton
+            } model: {
+                ModelCapsule(choice: choice, effort: effort) { pickingModel = true }
+                    .disabled(busy)
             }
-            .padding(.leading, 10)
-            .padding(.trailing, 8)
-            .padding(.vertical, 7)
-            .background(palette.panel, in: RoundedRectangle(cornerRadius: 23, style: .continuous))
         }
-        .foregroundStyle(palette.fg).buttonStyle(.plain)
         .padding(.horizontal, 12)
-        .padding(.bottom, 8)
-        .padding(.top, 4)
-        .background(palette.canvas.ignoresSafeArea(edges: .bottom))
-        .overlay(alignment: .top) { Hairline() }
-        .onChange(of: draft.isEmpty) {
-            if !draft.isEmpty { startedEditing?() }
-        }
+        .padding(.top, 6)
+        .padding(.bottom, focused ? 8 : 4)
+        .animation(Motion.snappy, value: error)
         .onChange(of: failedDrafts.version) {
             if mounted { restoreFailedDraft() }
         }
@@ -188,7 +151,7 @@ private struct ComposerEditor: View {
             mounted = true
             draftEnvironment = store.activeEnvironmentId
             restoreFailedDraft()
-            if thread == nil, !snapshot { focused = true }
+            if focusOnOpen && !snapshot { focused = true }
         }
         .onDisappear {
             mounted = false
@@ -219,31 +182,35 @@ private struct ComposerEditor: View {
         }
     }
 
-    private func contextBar(manage: @escaping () -> Void) -> some View {
-        HStack(spacing: 8) {
-            if let thread {
-                ThreadEnvironmentMenu(store: store, thread: thread, move: moveEnvironment, manage: manage)
-            } else {
-                DraftContextStrip(store: store, context: $context, project: project, branches: branches, manage: manage)
-                    .disabled(busy || pendingId != nil)
+    private func queuedNotice(_ message: FollowUpQueue.Message, thread: ThreadItem) -> some View {
+        ComposerNotice {
+            Text(message.error ?? "Queued on this device · \(message.prompt)")
+                .lineLimit(message.error == nil ? 1 : nil)
+                .foregroundStyle(message.error == nil ? palette.fgSubtle : palette.danger)
+            Spacer(minLength: 8)
+            if message.error != nil || needsRetry(message, thread: thread) {
+                Button("Retry") { queue.retry(message) }.foregroundStyle(palette.accentText)
             }
-
-            Spacer(minLength: 0)
-
-            Button { pickingModel = true } label: {
-                Text(choice?.displayLabel(effort: effort) ?? "Choose model")
-                    .font(.system(size: 13, weight: .medium))
-                    .foregroundStyle(palette.fgMuted)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                    .frame(minHeight: 32)
-                    .contentShape(Rectangle())
+            Button(message.error == nil ? "Cancel" : "Restore") {
+                if message.error != nil { draft = message.text }
+                queue.remove(message)
             }
-            .buttonStyle(PressableStyle(pressedScale: 0.97))
-            .disabled(busy)
+            .disabled(message.sending || (message.error != nil && !draft.isEmpty))
+            .foregroundStyle(palette.accentText)
         }
-        .padding(.horizontal, 4)
-        .padding(.bottom, -6)
+    }
+
+    private var sendState: SendState {
+        let empty = draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        if busy { return .busy }
+        if isRunning && empty && thread != nil { return .stop }
+        if empty { return .idle }
+        return isRunning ? .queue : .send
+    }
+
+    private func stop() {
+        guard let thread else { return }
+        Task { await store.interruptTurn(threadId: thread.id) }
     }
 
     private func restoreFailedDraft() {
@@ -259,77 +226,6 @@ private struct ComposerEditor: View {
     }
 
     private var choice: ModelChoice? { override ?? defaultChoice }
-
-    @ViewBuilder private var input: some View {
-        let placeholder = botName.map { "Message \($0)" } ?? "Ask anything"
-        if snapshot {
-            Text(placeholder)
-                .font(.system(size: 16))
-                .foregroundStyle(palette.fgSubtle)
-                .frame(maxWidth: .infinity, alignment: .leading)
-        } else {
-            let prompt = Text(placeholder).foregroundStyle(palette.fgSubtle)
-            TextField(placeholder, text: $draft, prompt: prompt, axis: .vertical)
-                .textFieldStyle(.plain)
-                .font(.system(size: 16))
-                .lineLimit(1...6)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .focused($focused)
-                .tint(palette.accent)
-        }
-    }
-
-    @ViewBuilder private var sendOrStopButton: some View {
-        let empty = draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        if isRunning && empty, let thread {
-            Button {
-                Task { await store.interruptTurn(threadId: thread.id) }
-            } label: {
-                RoundedRectangle(cornerRadius: 3, style: .continuous)
-                    .fill(palette.danger)
-                    .frame(width: 11.5, height: 11.5)
-                    .frame(width: 34, height: 34)
-                    .scuttleRaisedButton(in: Circle())
-                    .contentShape(Rectangle().inset(by: -5))
-            }
-            .buttonStyle(PressableStyle())
-            .accessibilityLabel("Stop")
-        } else {
-            Button(action: send) {
-                Image(systemName: "arrow.up")
-                    .font(.system(size: 15, weight: .bold))
-                    .foregroundStyle(empty ? palette.fgSubtle : palette.onPrimary)
-                    .frame(width: 34, height: 34)
-                    .modifier(SendCircleStyle(active: !empty))
-                    .contentShape(Rectangle().inset(by: -5))
-            }
-            .buttonStyle(PressableStyle())
-            .disabled(busy || empty)
-            .accessibilityLabel(isRunning ? "Queue" : "Send")
-        }
-    }
-
-    private var modelTrigger: some View {
-        Button {
-            pickingModel = true
-        } label: {
-            HStack(spacing: 4) {
-                if let choice {
-                    ProviderBrandMark(kind: choice.selection.providerKind, size: 19)
-                } else {
-                    Image(systemName: "cpu").foregroundStyle(palette.fgMuted)
-                }
-                Image(systemName: "chevron.down")
-                    .font(.system(size: 10, weight: .semibold))
-                    .foregroundStyle(palette.fgSubtle)
-            }
-            .frame(height: 34)
-            .padding(.horizontal, 5)
-            .contentShape(Rectangle().inset(by: -5))
-        }
-        .buttonStyle(PressableStyle())
-        .accessibilityLabel(choice.map { "Model: \($0.label)" } ?? "Choose model")
-    }
 
     private func send() {
         let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -383,13 +279,12 @@ private struct ComposerEditor: View {
                         resolvedProject = try await store.ensureScratchProject()
                         guard mounted, env == store.activeEnvironmentId, sendToken == token else { return }
                     }
-                    let targetBranch = context.branch ?? resolvedProject.defaultBranch
                     let detail = try await store.createThread(
                         projectId: resolvedProject.id,
                         prompt: text,
                         title: ThreadDraft.title(text),
-                        runtime: targetBranch == resolvedProject.defaultBranch ? "local" : "worktree",
-                        branch: targetBranch,
+                        runtime: "local",
+                        branch: resolvedProject.defaultBranch,
                         model: selection,
                         runtimeMode: runtimeMode,
                         interactionMode: interactionMode
@@ -424,20 +319,6 @@ private struct ComposerEditor: View {
                     await store.openThread(id)
                 }
             }
-        }
-    }
-}
-
-private struct SendCircleStyle: ViewModifier {
-    let active: Bool
-    @Environment(\.palette) private var palette
-
-    @ViewBuilder
-    func body(content: Content) -> some View {
-        if active {
-            content.scuttlePrimaryButton(in: Circle())
-        } else {
-            content.background(palette.chipFill, in: Circle())
         }
     }
 }
