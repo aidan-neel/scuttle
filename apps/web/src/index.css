@@ -412,7 +412,7 @@ html[data-render="software"] .scrim-backdrop {
   background-color: rgb(0 0 0 / 72%);
 }
 
-html[data-render="software"] .scroll-fade-y {
+html[data-render="software"] .scroll-fade-y:not(.scrollbar-none) {
   mask-image: none !important;
   -webkit-mask-image: none !important;
 }
