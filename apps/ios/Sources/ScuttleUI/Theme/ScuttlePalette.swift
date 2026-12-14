@@ -65,17 +65,17 @@ struct ScuttlePalette: Sendable, Equatable {
     }
 
     static let obsidian = ScuttlePalette(
-        dark: Surfaces(chrome: 0x0F0F0F, sidebar: 0x121212, canvas: 0x181818, panel: 0x202020, grouped: 0x1E1E1E, raised: 0x262626, bubble: 0x242424),
-        ink: Ink(fg: 0xEBEBEB, muted: 0xA3A3A3, subtle: 0x8A8A8A, faint: 0x737373),
-        accent: 0x3F6EF0, primaryTop: 0x4B7AF5, accentText: 0x7D9BFF,
-        signals: .carbon, edgeInk: .white, veil: 0x1B1B1B
+        dark: Surfaces(chrome: 0x080809, sidebar: 0x0B0B0C, canvas: 0x0F0F11, panel: 0x151518, grouped: 0x161619, raised: 0x1E1E22, bubble: 0x1C1C20),
+        ink: Ink(fg: 0xF0F0F2, muted: 0xA8A8AE, subtle: 0x8A8A91, faint: 0x6E6E75),
+        accent: 0x3F6EF0, primaryTop: 0x5280FA, accentText: 0x7D9BFF,
+        signals: .carbon, edgeInk: .white, veil: 0x131316
     )
 
     static let obsidianPaper = ScuttlePalette(
-        dark: Surfaces(chrome: 0x0E0E0D, sidebar: 0x10100F, canvas: 0x161615, panel: 0x1E1E1C, grouped: 0x1C1C1A, raised: 0x242422, bubble: 0x232321),
-        ink: Ink(fg: 0xEDECE8, muted: 0xA2A19B, subtle: 0x8B8A84, faint: 0x75746F),
-        accent: 0x3F6EF0, primaryTop: 0x4B7AF5, accentText: 0x7D9BFF,
-        signals: .carbon, edgeInk: Color(hex: 0xFAF9F5), veil: 0x1A1A18
+        dark: Surfaces(chrome: 0x090908, sidebar: 0x0C0C0B, canvas: 0x111110, panel: 0x171715, grouped: 0x181816, raised: 0x20201E, bubble: 0x1E1E1C),
+        ink: Ink(fg: 0xEFECE6, muted: 0xA6A49E, subtle: 0x8A8882, faint: 0x706E68),
+        accent: 0x3F6EF0, primaryTop: 0x5280FA, accentText: 0x7D9BFF,
+        signals: .carbon, edgeInk: Color(hex: 0xFAF9F5), veil: 0x141412
     )
 
     static let midnight = ScuttlePalette(
@@ -102,10 +102,10 @@ struct ScuttlePalette: Sendable, Equatable {
     )
 
     static let charcoal = ScuttlePalette(
-        dark: Surfaces(chrome: 0x1C1C1C, sidebar: 0x1C1C1C, canvas: 0x161616, panel: 0x1E1E1E, grouped: 0x1E1E1E, raised: 0x262626, bubble: 0x232323),
-        ink: Ink(fg: 0xE3E3E1, muted: 0xA0A09E, subtle: 0x8F8F8D, faint: 0x7A7A78),
-        accent: 0x2383E2, primaryTop: 0x2E8CE8, accentText: 0x4A9EEA,
-        signals: .carbon, edgeInk: .white, veil: 0x1E1E1E
+        dark: Surfaces(chrome: 0x0C0C0C, sidebar: 0x0F0F0F, canvas: 0x121212, panel: 0x181818, grouped: 0x191919, raised: 0x222222, bubble: 0x1F1F1F),
+        ink: Ink(fg: 0xE6E6E4, muted: 0xA2A2A0, subtle: 0x8A8A88, faint: 0x727270),
+        accent: 0x2383E2, primaryTop: 0x3491EC, accentText: 0x4A9EEA,
+        signals: .carbon, edgeInk: .white, veil: 0x161616
     )
 
     static let githubDark = ScuttlePalette(
@@ -215,11 +215,11 @@ private extension ScuttlePalette {
             onPrimary: Color(hex: onPrimary),
             codePill: edgeInk.opacity(0.08),
             glass: GlassTokens(
-                veil: Color(hex: veil).opacity(0.72),
-                solidVeil: Color(hex: surfaces.panel).opacity(0.96),
-                rimTop: Color.white.opacity(0.14),
-                rimBottom: Color.white.opacity(0.04),
-                shadow: Color.black.opacity(0.32)
+                veil: Color(hex: veil).opacity(0.88),
+                solidVeil: Color(hex: surfaces.panel).opacity(0.97),
+                rimTop: Color.white.opacity(0.15),
+                rimBottom: Color.white.opacity(0.05),
+                shadow: Color.black.opacity(0.46)
             )
         )
     }

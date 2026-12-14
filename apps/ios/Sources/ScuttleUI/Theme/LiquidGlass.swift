@@ -5,8 +5,16 @@ extension View {
         modifier(LiquidGlassModifier(shape: shape, interactive: interactive))
     }
 
-    func scuttleRaisedCard(cornerRadius: CGFloat = 8) -> some View {
+    func scuttleRaisedCard(cornerRadius: CGFloat = 10) -> some View {
         modifier(ScuttleRaisedCardModifier(cornerRadius: cornerRadius))
+    }
+
+    func scuttlePrimaryButton<S: InsettableShape>(in shape: S) -> some View {
+        modifier(ScuttlePrimaryButtonModifier(shape: shape))
+    }
+
+    func scuttleRaisedButton<S: InsettableShape>(in shape: S) -> some View {
+        modifier(ScuttleRaisedButtonModifier(shape: shape))
     }
 }
 
@@ -68,7 +76,7 @@ private struct CarbonGlass<S: InsettableShape>: View {
             if isSnapshotRendering {
                 shape.fill(palette.glass.solidVeil)
             } else {
-                shape.fill(.ultraThinMaterial)
+                shape.fill(.thinMaterial)
                 shape.fill(palette.glass.veil)
             }
 
@@ -78,21 +86,82 @@ private struct CarbonGlass<S: InsettableShape>: View {
                     startPoint: .top,
                     endPoint: .bottom
                 ),
-                lineWidth: 0.5
+                lineWidth: 0.75
             )
         }
-        .shadow(color: palette.glass.shadow, radius: 8, x: 0, y: 3)
+        .shadow(color: palette.glass.shadow, radius: 10, x: 0, y: 4)
+        .shadow(color: Color.black.opacity(palette.isDark ? 0.34 : 0.06), radius: 2, x: 0, y: 1)
+    }
+}
+
+private struct ScuttlePrimaryButtonModifier<S: InsettableShape>: ViewModifier {
+    let shape: S
+    @Environment(\.palette) private var palette
+
+    func body(content: Content) -> some View {
+        content
+            .background {
+                ZStack {
+                    shape.fill(
+                        LinearGradient(
+                            colors: [palette.primaryTop, palette.primaryFill],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        )
+                    )
+                    shape.strokeBorder(
+                        LinearGradient(
+                            colors: [Color.white.opacity(0.32), Color.white.opacity(0.04)],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        ),
+                        lineWidth: 0.75
+                    )
+                }
+            }
+            .shadow(color: Color.black.opacity(palette.isDark ? 0.42 : 0.16), radius: 3, x: 0, y: 1.5)
+            .shadow(color: palette.primaryFill.opacity(palette.isDark ? 0.28 : 0.18), radius: 7, x: 0, y: 2)
+    }
+}
+
+private struct ScuttleRaisedButtonModifier<S: InsettableShape>: ViewModifier {
+    let shape: S
+    @Environment(\.palette) private var palette
+
+    func body(content: Content) -> some View {
+        content
+            .background {
+                ZStack {
+                    shape.fill(
+                        LinearGradient(
+                            colors: [palette.raised, palette.panel],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        )
+                    )
+                    shape.strokeBorder(
+                        LinearGradient(
+                            colors: [palette.edgeStrong, palette.edge],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        ),
+                        lineWidth: 0.75
+                    )
+                }
+            }
+            .shadow(color: Color.black.opacity(palette.isDark ? 0.42 : 0.08), radius: 3, x: 0, y: 1.5)
+            .shadow(color: Color.black.opacity(palette.isDark ? 0.25 : 0.04), radius: 1, x: 0, y: 0.5)
     }
 }
 
 struct LiquidGlassPressStyle: ButtonStyle {
-    var scale: CGFloat = 0.92
+    var scale: CGFloat = 0.94
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .scaleEffect(configuration.isPressed ? scale : 1)
-            .brightness(configuration.isPressed ? 0.08 : 0)
-            .animation(.spring(response: 0.24, dampingFraction: 0.7), value: configuration.isPressed)
+            .brightness(configuration.isPressed ? 0.07 : 0)
+            .animation(.spring(response: 0.22, dampingFraction: 0.72), value: configuration.isPressed)
     }
 }
 
@@ -114,5 +183,6 @@ private struct ScuttleRaisedCardModifier: ViewModifier {
                     lineWidth: 0.75
                 )
             }
+            .shadow(color: Color.black.opacity(palette.isDark ? 0.30 : 0.05), radius: 4, x: 0, y: 2)
     }
 }

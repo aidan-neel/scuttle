@@ -72,6 +72,7 @@ struct AttachmentMenu: View {
     @Binding var text: String
     @Environment(\.palette) private var palette
     #if os(iOS)
+    @State private var pickingPhoto = false
     @State private var photo: PhotosPickerItem?
     @State private var file = false
     @State private var message: String?
@@ -80,21 +81,22 @@ struct AttachmentMenu: View {
     var body: some View {
         ActionMenu {
             #if os(iOS)
-            PhotosPicker(selection: $photo, matching: .images) { Label("Photo (extract text)", systemImage: "photo") }
-            Button("Text file", systemImage: "doc") { file = true }
-            Button("Paste diff", systemImage: "doc.on.clipboard") {
-                if let diff = UIPasteboard.general.string { append(diff) }
+            Button("Photo", systemImage: "photo") { pickingPhoto = true }
+            Button("File", systemImage: "doc") { file = true }
+            Button("Paste", systemImage: "doc.on.clipboard") {
+                if let value = UIPasteboard.general.string { append(value) }
             }
             #endif
         } label: {
             Image(systemName: "plus")
-                .font(.system(size: 15.5, weight: .medium))
+                .font(.system(size: 18, weight: .medium))
                 .foregroundStyle(palette.fg)
-                .frame(width: 28, height: 28)
-                .contentShape(Rectangle().inset(by: -6))
+                .frame(width: 34, height: 34)
+                .contentShape(Rectangle().inset(by: -5))
         }
         .accessibilityLabel("Add context")
         #if os(iOS)
+        .photosPicker(isPresented: $pickingPhoto, selection: $photo, matching: .images)
         .fileImporter(isPresented: $file, allowedContentTypes: [.text, .sourceCode, .json]) { result in
             do {
                 let url = try result.get()

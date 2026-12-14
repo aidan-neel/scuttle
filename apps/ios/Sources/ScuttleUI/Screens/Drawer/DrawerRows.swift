@@ -79,13 +79,13 @@ struct DrawerRow: View {
                     Circle().fill(signal.color).frame(width: 6.5, height: 6.5)
                 }
             }
-            .frame(width: 16, height: 19)
-            VStack(alignment: .leading, spacing: 2.5) {
-                Text(prefs.title(thread)).font(.system(size: 14.5, weight: selected ? .semibold : .medium))
-                HStack(spacing: 5) {
+            .frame(width: 18, height: 22)
+            VStack(alignment: .leading, spacing: 3.5) {
+                Text(prefs.title(thread)).font(.system(size: 15.5, weight: selected ? .semibold : .medium))
+                HStack(spacing: 6) {
                     if isPinned {
                         Image(systemName: "pin.fill")
-                            .font(.system(size: 9))
+                            .font(.system(size: 9.5))
                             .foregroundStyle(palette.fgFaint)
                     }
                     if prefs.archived(thread) { Image(systemName: "archivebox").accessibilityLabel("Archived") }
@@ -100,14 +100,14 @@ struct DrawerRow: View {
                         MachineBadge(name: machineName, online: machineOnline)
                     }
                 }
-                .font(.system(size: 12)).foregroundStyle(palette.fgSubtle)
+                .font(.system(size: 13)).foregroundStyle(palette.fgSubtle)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            Text(Formatting.relativeTime(thread.updatedAt)).font(.caption.monospacedDigit()).foregroundStyle(palette.fgSubtle)
-                .frame(width: 42, alignment: .trailing)
+            Text(Formatting.relativeTime(thread.updatedAt)).font(.system(size: 12.5).monospacedDigit()).foregroundStyle(palette.fgSubtle)
+                .frame(width: 44, alignment: .trailing)
         }
         .lineLimit(1)
-        .padding(.horizontal, 10).padding(.vertical, 7)
+        .padding(.horizontal, 10).padding(.vertical, 9)
         .background(
             selected ? palette.raised : .clear,
             in: RoundedRectangle(cornerRadius: 8, style: .continuous)
@@ -222,12 +222,12 @@ struct BotListRow: View {
 
     var body: some View {
         Button(action: open) {
-            HStack(spacing: 10) {
-                BotIdenticonView(avatar: entry.bot.avatar ?? BotAvatar(), size: 28, mood: isWorking ? .working : .idle)
-                VStack(alignment: .leading, spacing: 2) {
+            HStack(spacing: 12) {
+                BotIdenticonView(avatar: entry.bot.avatar ?? BotAvatar(), size: 36, mood: isWorking ? .working : .idle)
+                VStack(alignment: .leading, spacing: 3) {
                     HStack(alignment: .center, spacing: 6) {
                         Text(entry.bot.name)
-                            .font(.system(size: 14.5, weight: .semibold))
+                            .font(.system(size: 16, weight: .semibold))
                             .foregroundStyle(palette.fg)
                             .lineLimit(1)
                         if let machine = entry.machineName, !machine.isEmpty {
@@ -236,25 +236,25 @@ struct BotListRow: View {
                         Spacer(minLength: 4)
                         if let updated = entry.thread?.updatedAt ?? entry.bot.updatedAt {
                             Text(Formatting.relativeTime(updated))
-                                .font(.caption.monospacedDigit())
+                                .font(.system(size: 12.5).monospacedDigit())
                                 .foregroundStyle(palette.fgSubtle)
                         }
                     }
                     HStack(spacing: 6) {
                         subtitle
-                            .font(.system(size: 12.5))
+                            .font(.system(size: 13.5))
                             .lineLimit(1)
                         Spacer(minLength: 4)
                         if entry.thread?.status.isNeedsInput == true || entry.bot.needsAttention == true {
-                            Circle().fill(palette.warning).frame(width: 7, height: 7)
+                            Circle().fill(palette.warning).frame(width: 8, height: 8)
                         } else if entry.thread?.unreadAt != nil {
-                            Circle().fill(palette.accent).frame(width: 7, height: 7)
+                            Circle().fill(palette.accent).frame(width: 8, height: 8)
                         }
                     }
                 }
             }
             .padding(.horizontal, 16)
-            .padding(.vertical, 7)
+            .padding(.vertical, 9)
             .contentShape(Rectangle())
         }
         .buttonStyle(RowButtonStyle())
@@ -303,17 +303,18 @@ struct MachineBadge: View {
     @Environment(\.palette) private var palette
 
     var body: some View {
-        HStack(spacing: 4) {
+        HStack(spacing: 4.5) {
             Circle()
                 .fill(online ? palette.success : palette.fgFaint)
-                .frame(width: 5, height: 5)
+                .frame(width: 5.5, height: 5.5)
             Text(name)
-                .font(.system(size: 10.5, weight: .medium))
+                .font(.system(size: 11.5, weight: .medium))
                 .foregroundStyle(palette.fgSubtle)
                 .lineLimit(1)
         }
-        .padding(.horizontal, 6)
-        .padding(.vertical, 2)
-        .background(palette.chipFill, in: Capsule())
+        .padding(.horizontal, 7)
+        .padding(.vertical, 2.5)
+        .background(palette.panel, in: Capsule())
+        .overlay { Capsule().strokeBorder(palette.edge, lineWidth: 0.5) }
     }
 }

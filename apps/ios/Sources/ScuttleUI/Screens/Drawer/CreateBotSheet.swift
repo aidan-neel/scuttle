@@ -112,16 +112,10 @@ struct CreateBotSheet: View {
                     Task { await create() }
                 } label: {
                     Text(busy ? "Creating bot…" : "Create bot")
-                        .font(.subheadline.weight(.semibold))
-                        .frame(maxWidth: .infinity, minHeight: 44)
-                        .background(
-                            LinearGradient(
-                                colors: [palette.primaryTop, palette.primaryFill],
-                                startPoint: .top, endPoint: .bottom
-                            ),
-                            in: RoundedRectangle(cornerRadius: 10, style: .continuous)
-                        )
+                        .font(.system(size: 15, weight: .semibold))
                         .foregroundStyle(palette.onPrimary)
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .scuttlePrimaryButton(in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                 }
                 .buttonStyle(LiquidGlassPressStyle(scale: 0.97))
                 .disabled(busy || name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
@@ -140,7 +134,7 @@ struct CreateBotSheet: View {
 
     private var avatarPicker: some View {
         VStack(spacing: 14) {
-            BotIdenticonView(avatar: BotAvatar(shape: shape.rawValue, color: color), size: 52, mood: .idle)
+            BotIdenticonView(avatar: BotAvatar(shape: shape.rawValue, color: color), size: 60, mood: .idle)
                 .frame(maxWidth: .infinity)
 
             ScrollView(.horizontal, showsIndicators: false) {

@@ -86,25 +86,25 @@ struct CanvasBar: View {
     @Environment(\.palette) private var palette
 
     var body: some View {
-        ScuttleGlassGroup(spacing: 8) {
-            HStack(spacing: 8) {
+        ScuttleGlassGroup(spacing: 10) {
+            HStack(spacing: 10) {
                 Button(action: goBack) {
-                    HStack(spacing: 4) {
+                    HStack(spacing: 5) {
                         Image(systemName: "chevron.left")
-                            .font(.system(size: 14, weight: .semibold))
+                            .font(.system(size: 15.5, weight: .semibold))
                         if badgeCount > 0 {
                             Text("\(badgeCount)")
-                                .font(.system(size: 11, weight: .bold).monospacedDigit())
+                                .font(.system(size: 11.5, weight: .bold).monospacedDigit())
                                 .foregroundStyle(palette.canvas)
-                                .padding(.horizontal, 5)
-                                .frame(minWidth: 17, minHeight: 17)
+                                .padding(.horizontal, 5.5)
+                                .frame(minWidth: 19, minHeight: 19)
                                 .background(palette.fg, in: Capsule())
                         }
                     }
-                    .padding(.horizontal, badgeCount > 0 ? 9 : 0)
-                    .frame(minWidth: 34, minHeight: 34)
+                    .padding(.horizontal, badgeCount > 0 ? 10 : 0)
+                    .frame(minWidth: 38, minHeight: 38)
                     .liquidGlass(in: Capsule())
-                    .contentShape(Rectangle().inset(by: -5))
+                    .contentShape(Rectangle().inset(by: -4))
                 }
                 .buttonStyle(LiquidGlassPressStyle())
                 .accessibilityLabel("Back")
@@ -118,23 +118,23 @@ struct CanvasBar: View {
                 if let menu {
                     Button(action: menu) {
                         Image(systemName: "ellipsis")
-                            .font(.system(size: 14, weight: .semibold))
-                            .frame(width: 34, height: 34)
+                            .font(.system(size: 15.5, weight: .semibold))
+                            .frame(width: 38, height: 38)
                             .liquidGlass(in: Circle())
-                            .contentShape(Rectangle().inset(by: -5))
+                            .contentShape(Rectangle().inset(by: -4))
                     }
                     .buttonStyle(LiquidGlassPressStyle())
                     .accessibilityLabel("Thread actions")
                 } else {
-                    Color.clear.frame(width: 34, height: 34)
+                    Color.clear.frame(width: 38, height: 38)
                 }
             }
         }
         .lineLimit(1)
         .foregroundStyle(palette.fg)
         .buttonStyle(.plain)
-        .padding(.horizontal, 12)
-        .padding(.vertical, 5)
+        .padding(.horizontal, 14)
+        .padding(.vertical, 6)
         .background {
             LinearGradient(
                 colors: [palette.canvas, palette.canvas.opacity(0.85), .clear],
@@ -146,18 +146,18 @@ struct CanvasBar: View {
     }
 
     @ViewBuilder private var centerPill: some View {
-        let content = HStack(spacing: 6) {
+        let content = HStack(spacing: 7) {
             if let bot {
-                BotIdenticonView(avatar: bot.avatar ?? BotAvatar(), size: 18, mood: .idle)
+                BotIdenticonView(avatar: bot.avatar ?? BotAvatar(), size: 22, mood: .idle)
                 Text(bot.name)
-                    .font(.system(size: 14, weight: .semibold))
+                    .font(.system(size: 15.5, weight: .semibold))
             } else {
                 Text(title)
-                    .font(.system(size: 14, weight: .semibold))
+                    .font(.system(size: 15.5, weight: .semibold))
             }
         }
-        .padding(.horizontal, 12)
-        .frame(minHeight: 34)
+        .padding(.horizontal, 14)
+        .frame(minHeight: 38)
         .liquidGlass(in: Capsule())
 
         if let menu {

@@ -10,12 +10,29 @@ struct ScuttleApp: App {
 
     init() {
         #if DEBUG
-        let preview = ProcessInfo.processInfo.arguments.contains("--preview-fixtures")
+        let args = ProcessInfo.processInfo.arguments
+        let preview = args.contains("--preview-fixtures")
+        let emptyBots = args.contains("--empty-bots")
         #else
         let preview = false
+        let emptyBots = false
         #endif
         isPreviewLaunch = preview
-        _store = State(initialValue: preview ? PreviewFixtures.makePopulatedStore() : ScuttleStore())
+        let initial = preview ? PreviewFixtures.makePopulatedStore() : ScuttleStore()
+        if preview && emptyBots {
+            for (envId, conn) in initial.connections {
+                if let ws = conn.workspace {
+                    var updated = conn
+                    updated.workspace = WorkspaceSnapshot(
+                        projects: ws.projects, threads: ws.threads, providers: ws.providers,
+                        agents: [], issues: ws.issues, skills: ws.skills,
+                        skillSettings: ws.skillSettings, modelTiers: ws.modelTiers, live: ws.live
+                    )
+                    initial.connections[envId] = updated
+                }
+            }
+        }
+        _store = State(initialValue: initial)
     }
 
     var body: some Scene {

@@ -63,7 +63,7 @@ struct DrawerView: View {
                 .padding(.bottom, 8)
         }
 
-        if !matchingBots.isEmpty {
+        if !isFiltering || !matchingBots.isEmpty {
             botsSection
         }
 
@@ -76,14 +76,14 @@ struct DrawerView: View {
             Button { present(.settings) } label: {
                 ZStack {
                     Circle().fill(palette.usageProviderColor("claude"))
-                        .frame(width: 22, height: 22)
+                        .frame(width: 26, height: 26)
                     Text(String(account.name.prefix(1)).lowercased())
-                        .font(.system(size: 12, weight: .semibold))
+                        .font(.system(size: 13.5, weight: .semibold))
                         .foregroundStyle(.white)
                 }
-                .frame(width: 34, height: 34)
+                .frame(width: 38, height: 38)
                 .liquidGlass(in: Circle())
-                .contentShape(Rectangle().inset(by: -5))
+                .contentShape(Rectangle().inset(by: -4))
             }
             .buttonStyle(LiquidGlassPressStyle())
             .accessibilityLabel("Settings")
@@ -101,50 +101,88 @@ struct DrawerView: View {
                 }
             } label: {
                 Image(systemName: "plus")
-                    .font(.system(size: 15, weight: .medium))
-                    .frame(width: 34, height: 34)
+                    .font(.system(size: 17, weight: .medium))
+                    .foregroundStyle(palette.fg)
+                    .frame(width: 38, height: 38)
                     .liquidGlass(in: Circle())
-                    .contentShape(Rectangle().inset(by: -5))
+                    .contentShape(Rectangle().inset(by: -4))
             } primaryAction: {
                 Haptics.selection(enabled: store.preferences.hapticsEnabled)
                 navigate(store.activeEnvironmentId, .draft(UUID()))
             }
-            .buttonStyle(LiquidGlassPressStyle())
             .accessibilityLabel("New thread or bot")
         }
         .padding(.horizontal, 14)
-        .padding(.vertical, 5)
-        .background(palette.sidebar.opacity(0.92))
+        .padding(.vertical, 6)
+        .background(palette.sidebar.opacity(0.94))
     }
 
     private var botsSection: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
                 Text("Bots")
-                    .font(.system(size: 13, weight: .medium))
+                    .font(.system(size: 14, weight: .medium))
                     .foregroundStyle(palette.fgMuted)
                 Spacer()
                 Button {
                     Haptics.selection(enabled: store.preferences.hapticsEnabled)
                     present(.createBot)
                 } label: {
-                    HStack(spacing: 3) {
-                        Image(systemName: "plus").font(.system(size: 11, weight: .semibold))
-                        Text("New bot").font(.caption.weight(.medium))
+                    HStack(spacing: 4) {
+                        Image(systemName: "plus").font(.system(size: 11.5, weight: .semibold))
+                        Text("New bot").font(.system(size: 13, weight: .medium))
                     }
-                    .foregroundStyle(palette.accentText)
-                    .padding(.vertical, 4)
-                    .contentShape(Rectangle())
+                    .foregroundStyle(palette.fg)
+                    .padding(.horizontal, 10)
+                    .frame(height: 30)
+                    .scuttleRaisedButton(in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    .contentShape(Rectangle().inset(by: -4))
                 }
                 .buttonStyle(LiquidGlassPressStyle())
             }
-            .padding(.horizontal, 18)
+            .padding(.horizontal, 16)
             .padding(.top, 10)
-            .padding(.bottom, 4)
+            .padding(.bottom, 6)
 
-            ForEach(matchingBots) { entry in
-                BotListRow(store: store, entry: entry) {
-                    if let id = entry.bot.threadId { navigate(entry.envId, .thread(id)) }
+            if matchingBots.isEmpty {
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack(spacing: 10) {
+                        BotIdenticonView(avatar: BotAvatar(shape: "cloud", color: "mint"), size: 32, mood: .idle)
+                            .opacity(0.85)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("You have no bots")
+                                .font(.system(size: 15, weight: .semibold))
+                                .foregroundStyle(palette.fg)
+                            Text("Create a bot to work on a project and keep its own memory.")
+                                .font(.system(size: 13))
+                                .foregroundStyle(palette.fgSubtle)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                    Button {
+                        Haptics.selection(enabled: store.preferences.hapticsEnabled)
+                        present(.createBot)
+                    } label: {
+                        HStack(spacing: 5) {
+                            Image(systemName: "plus").font(.system(size: 12, weight: .bold))
+                            Text("New bot").font(.system(size: 14, weight: .semibold))
+                        }
+                        .foregroundStyle(palette.onPrimary)
+                        .frame(maxWidth: .infinity, minHeight: 36)
+                        .scuttlePrimaryButton(in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                    }
+                    .buttonStyle(LiquidGlassPressStyle(scale: 0.97))
+                }
+                .padding(14)
+                .scuttleRaisedCard(cornerRadius: 12)
+                .padding(.horizontal, 16)
+                .padding(.top, 4)
+                .padding(.bottom, 8)
+            } else {
+                ForEach(matchingBots) { entry in
+                    BotListRow(store: store, entry: entry) {
+                        if let id = entry.bot.threadId { navigate(entry.envId, .thread(id)) }
+                    }
                 }
             }
         }
@@ -173,16 +211,16 @@ struct DrawerView: View {
             } else if !items.isEmpty {
                 HStack(spacing: 6) {
                     Text("Threads")
-                        .font(.system(size: 12.5, weight: .medium))
+                        .font(.system(size: 14, weight: .medium))
                         .foregroundStyle(palette.fgMuted)
                     Spacer()
                     Text("\(items.count)")
-                        .font(.caption.monospacedDigit())
+                        .font(.system(size: 13).monospacedDigit())
                         .foregroundStyle(palette.fgFaint)
                 }
                 .padding(.horizontal, 16)
-                .padding(.top, 14)
-                .padding(.bottom, 4)
+                .padding(.top, 16)
+                .padding(.bottom, 6)
 
                 ForEach(items) { entry in
                     DrawerRow(
@@ -233,8 +271,8 @@ struct DrawerView: View {
                 }
             }
 
-            ScuttleGlassGroup(spacing: 8) {
-                HStack(spacing: 8) {
+            ScuttleGlassGroup(spacing: 10) {
+                HStack(spacing: 10) {
                     Menu {
                         Button("New bot", systemImage: "sparkles") { present(.createBot) }
                         Divider()
@@ -245,22 +283,20 @@ struct DrawerView: View {
                         Button("Settings", systemImage: "gearshape") { present(.settings) }
                     } label: {
                         Image(systemName: "square.grid.2x2")
-                            .font(.system(size: 14.5, weight: .medium))
+                            .font(.system(size: 16.5, weight: .medium))
                             .foregroundStyle(palette.fg)
-                            .frame(width: 38, height: 38)
+                            .frame(width: 44, height: 44)
                             .liquidGlass(in: Circle())
-                            .contentShape(Rectangle().inset(by: -3))
                     }
-                    .buttonStyle(LiquidGlassPressStyle())
                     .accessibilityLabel("Workspace menu")
 
-                    HStack(spacing: 7) {
+                    HStack(spacing: 8) {
                         Image(systemName: "magnifyingglass")
-                            .font(.system(size: 13.5, weight: .medium))
+                            .font(.system(size: 15, weight: .medium))
                             .foregroundStyle(palette.fgSubtle)
                         if snapshot {
                             Text("Search")
-                                .font(.system(size: 14.5))
+                                .font(.system(size: 15.5))
                                 .foregroundStyle(palette.fgSubtle)
                                 .frame(maxWidth: .infinity, alignment: .leading)
                         } else {
@@ -269,7 +305,7 @@ struct DrawerView: View {
                                 text: $query,
                                 prompt: Text("Search").foregroundStyle(palette.fgSubtle)
                             )
-                            .font(.system(size: 14.5))
+                            .font(.system(size: 15.5))
                             .textFieldStyle(.plain)
                             .autocorrectionDisabled()
                             .focused($searchFocused)
@@ -279,14 +315,14 @@ struct DrawerView: View {
                                 query = ""
                             } label: {
                                 Image(systemName: "xmark.circle.fill")
-                                    .font(.system(size: 14))
+                                    .font(.system(size: 15.5))
                                     .foregroundStyle(palette.fgSubtle)
                             }
                             .accessibilityLabel("Clear search")
                         }
                     }
-                    .padding(.horizontal, 12)
-                    .frame(height: 38)
+                    .padding(.horizontal, 14)
+                    .frame(height: 44)
                     .liquidGlass(in: Capsule())
                 }
             }

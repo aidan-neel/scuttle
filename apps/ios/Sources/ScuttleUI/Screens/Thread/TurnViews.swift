@@ -70,13 +70,13 @@ struct UserBubble: View {
     let text: String
 
     @Environment(\.palette) private var palette
-    @ScaledMetric(relativeTo: .body) private var size = 15.5
+    @ScaledMetric(relativeTo: .body) private var size = 16.0
 
     var body: some View {
         Text(text)
             .font(.system(size: size)).foregroundStyle(palette.fg).lineSpacing(3)
-            .padding(.horizontal, 14).padding(.vertical, 9)
-            .background(palette.bubble, in: RoundedRectangle(cornerRadius: 19, style: .continuous))
+            .padding(.horizontal, 14).padding(.vertical, 10)
+            .background(palette.bubble, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
             .fixedSize(horizontal: false, vertical: true)
             .textSelection(.enabled)
             .frame(maxWidth: .infinity, alignment: .trailing).padding(.leading, 48)

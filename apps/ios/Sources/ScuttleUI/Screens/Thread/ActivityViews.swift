@@ -18,10 +18,10 @@ struct ApprovalBanner: View {
         let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
         VStack(alignment: .leading, spacing: 9) {
             HStack(spacing: 7) {
-                Circle().fill(palette.warning).frame(width: 6.5, height: 6.5)
-                Text(approval.title).font(.system(size: 14, weight: .semibold))
+                Circle().fill(palette.warning).frame(width: 7, height: 7)
+                Text(approval.title).font(.system(size: 15, weight: .semibold))
                 Spacer(minLength: 0)
-                Text("Needs approval").font(.caption).foregroundStyle(palette.fgSubtle)
+                Text("Needs approval").font(.footnote).foregroundStyle(palette.fgSubtle)
             }
             if let description = approval.description {
                 Text(description).font(.footnote).foregroundStyle(palette.fgMuted)
@@ -79,27 +79,29 @@ struct ApprovalBanner: View {
     }
 
     private func label(_ title: String, primary: Bool, menu: Bool = false) -> some View {
-        HStack(spacing: 4) {
+        let shape = RoundedRectangle(cornerRadius: 9, style: .continuous)
+        return HStack(spacing: 4) {
             Text(title)
             if menu { Image(systemName: "chevron.down").font(.caption2) }
         }
-        .font(.system(size: 13.5, weight: primary ? .semibold : .medium))
+        .font(.system(size: 14.5, weight: primary ? .semibold : .medium))
         .foregroundStyle(primary ? palette.onPrimary : palette.fg)
-        .frame(maxWidth: .infinity, minHeight: 32)
-        .background {
-            let shape = RoundedRectangle(cornerRadius: 8, style: .continuous)
-            if primary {
-                shape.fill(
-                    LinearGradient(
-                        colors: [palette.primaryTop, palette.primaryFill],
-                        startPoint: .top, endPoint: .bottom
-                    )
-                )
-            } else {
-                shape.fill(palette.chipFill)
-                    .overlay { shape.strokeBorder(palette.edge, lineWidth: 0.75) }
-            }
+        .frame(maxWidth: .infinity, minHeight: 38)
+        .modifier(ApprovalButtonSurface(primary: primary, shape: shape))
+        .contentShape(Rectangle().inset(by: -3))
+    }
+}
+
+private struct ApprovalButtonSurface: ViewModifier {
+    let primary: Bool
+    let shape: RoundedRectangle
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if primary {
+            content.scuttlePrimaryButton(in: shape)
+        } else {
+            content.scuttleRaisedButton(in: shape)
         }
-        .contentShape(Rectangle().inset(by: -4))
     }
 }

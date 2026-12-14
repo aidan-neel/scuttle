@@ -20,7 +20,7 @@ struct SheetScaffold<Content: View>: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .background(palette.panel.ignoresSafeArea())
+        .background(palette.sidebar.ignoresSafeArea())
     }
 
     private var header: some View {
@@ -41,13 +41,13 @@ struct SheetScaffold<Content: View>: View {
                 dismiss()
             } label: {
                 Image(systemName: "xmark")
-                    .font(.system(size: 12, weight: .bold))
+                    .font(.system(size: 13, weight: .bold))
                     .foregroundStyle(palette.fgMuted)
-                    .frame(width: 32, height: 32)
-                    .background(palette.edgeInk.opacity(0.08), in: Circle())
-                    .frame(width: 44, height: 44)
+                    .frame(width: 34, height: 34)
+                    .scuttleRaisedButton(in: Circle())
+                    .contentShape(Rectangle().inset(by: -5))
             }
-            .buttonStyle(PressableStyle(pressedScale: 0.9))
+            .buttonStyle(LiquidGlassPressStyle(scale: 0.9))
             .accessibilityLabel("Close")
         }
         .padding(.horizontal, 20)
@@ -64,6 +64,6 @@ extension View {
             .presentationDetents(detents)
             .presentationDragIndicator(.visible)
             .presentationCornerRadius(32)
-            .presentationBackground(palette.panel)
+            .presentationBackground(palette.sidebar)
     }
 }

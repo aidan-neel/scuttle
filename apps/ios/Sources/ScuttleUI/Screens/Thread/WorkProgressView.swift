@@ -76,7 +76,7 @@ struct WorkProgressView: View {
                     baseColor: palette.fgSubtle,
                     highlightColor: palette.fg
                 )
-                .font(.system(size: 12.5))
+                .font(.system(size: 13))
                 .lineLimit(1)
                 .truncationMode(.tail)
                 .transition(.opacity)
@@ -118,13 +118,13 @@ struct WorkProgressView: View {
                     baseColor: palette.fgMuted,
                     highlightColor: palette.fg
                 )
-                .font(.system(size: 13, weight: .regular).monospacedDigit())
+                .font(.system(size: 13.5, weight: .regular).monospacedDigit())
                 .contentTransition(.numericText())
             }
         } else {
             let ms = settledMs
             Text("\(leadWord) \(Self.formatElapsed(ms))\(failedSuffix)")
-                .font(.system(size: 13, weight: .regular).monospacedDigit())
+                .font(.system(size: 13.5, weight: .regular).monospacedDigit())
                 .foregroundStyle(toneColor)
         }
     }
@@ -316,7 +316,7 @@ private struct TraceStepRow: View {
                     .frame(width: 14, height: 14)
 
                     Text(live && !step.activeLabel.isEmpty ? step.activeLabel : step.label)
-                        .font(.system(size: 12.5))
+                        .font(.system(size: 13))
                         .foregroundStyle(live ? palette.fgMuted : (failed ? palette.danger.opacity(0.9) : palette.fgSubtle))
                         .lineLimit(1)
                         .truncationMode(.middle)
