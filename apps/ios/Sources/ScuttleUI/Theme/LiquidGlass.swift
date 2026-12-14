@@ -121,8 +121,14 @@ private struct ScuttlePrimaryButtonModifier<S: InsettableShape>: ViewModifier {
                     )
                 }
             }
-            .shadow(color: Color.black.opacity(palette.isDark ? 0.42 : 0.16), radius: pressed ? 1 : 3, x: 0, y: pressed ? 0.5 : 1.5)
-            .shadow(color: palette.primaryFill.opacity(palette.isDark ? 0.28 : 0.18), radius: pressed ? 2 : 7, x: 0, y: 2)
+            .shadow(
+                color: Color.black.opacity(palette.isDark ? 0.42 : 0.16),
+                radius: pressed ? 1 : 3, x: 0, y: pressed ? 0.5 : 1.5
+            )
+            .shadow(
+                color: palette.primaryFill.opacity(palette.isDark ? 0.28 : 0.18),
+                radius: pressed ? 2 : 7, x: 0, y: 2
+            )
             .opacity(enabled ? 1 : 0.38)
     }
 }
@@ -153,7 +159,10 @@ private struct ScuttleRaisedButtonModifier<S: InsettableShape>: ViewModifier {
                     )
                 }
             }
-            .shadow(color: Color.black.opacity(palette.isDark ? 0.42 : 0.08), radius: pressed ? 1 : 3, x: 0, y: pressed ? 0.5 : 1.5)
+            .shadow(
+                color: Color.black.opacity(palette.isDark ? 0.42 : 0.08),
+                radius: pressed ? 1 : 3, x: 0, y: pressed ? 0.5 : 1.5
+            )
             .shadow(color: Color.black.opacity(palette.isDark ? 0.25 : 0.04), radius: 1, x: 0, y: 0.5)
     }
 }
