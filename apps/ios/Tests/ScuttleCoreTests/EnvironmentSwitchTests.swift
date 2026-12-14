@@ -20,8 +20,10 @@ struct EnvironmentSwitchTests {
         }
 
         let legacy = try decode("")
-        let unread = try decode(#""parentThreadId":"lead", "unreadAt":"2026-12-14","#)
-        var worker = try decode(#""parentThreadId":"lead","#)
+        let task = #""worker":{"parentThreadId":"lead","title":"Check ratios"},"#
+        let unread = try decode(task + #""unreadAt":"2026-12-14","#)
+        var worker = try decode(task)
+        #expect(worker.worker?.title == "Check ratios")
         #expect(!legacy.isIdleWorker)
         #expect(!unread.isIdleWorker)
         #expect(worker.isIdleWorker)

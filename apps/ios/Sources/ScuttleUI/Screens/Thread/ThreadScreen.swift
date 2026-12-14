@@ -103,6 +103,7 @@ struct ThreadScreen: View {
             ForEach(detail.turns) { turn in
                 TurnView(
                     turn: turn, bot: bot,
+                    workerTitle: turn.id == detail.turns.first?.id ? detail.thread.worker?.title : nil,
                     streaming: state?.streaming?.turnId == turn.id ? state?.streaming : nil,
                     onRespond: respond, retry: { retry(turn) })
                     .equatable()

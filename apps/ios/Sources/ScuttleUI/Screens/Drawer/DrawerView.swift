@@ -378,6 +378,7 @@ struct DrawerView: View {
                 if !trimmed.isEmpty {
                     let title = prefs.title(thread)
                     let hit = title.localizedCaseInsensitiveContains(trimmed)
+                        || thread.worker?.title.localizedCaseInsensitiveContains(trimmed) == true
                         || thread.projectName.localizedCaseInsensitiveContains(trimmed)
                         || (source.name?.localizedCaseInsensitiveContains(trimmed) ?? false)
                     if !hit { continue }
