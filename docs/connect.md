@@ -185,8 +185,21 @@ returns the same overview without starting anything.
 Connect returns the request as `updateRequest` in that machine's next heartbeat response, and keeps
 returning it until the machine reports a finished run with the same id. The machine runs one update
 at a time and ignores a request id it already started. A run installs every provider CLI update it
-can, then the Scuttle web build or git checkout. The desktop app installs its own update: the run
-sets `installApp` in the overview, and the desktop app installs the update when it is idle.
+can, then updates Scuttle itself:
+
+- **Standalone CLI (`scuttle service run`, `scuttle serve`)**: downloads the platform binary and
+  `SHA256SUMS` from GitHub Releases, verifies the SHA-256 checksum, atomically replaces the
+  executable, and (under `scuttle service run`) waits for active turns to finish before exiting so
+  `systemd` or `launchd` immediately relaunches on the new version. You can also run `scuttle update`
+  locally.
+- **Desktop app**: sets `installApp` in the overview and `/api/updates/auto-install`. The native
+  Tauri updater polls `/api/updates/auto-install` directly (even when hidden to the tray/menu bar),
+  forces a fresh manifest check if needed, downloads the signed update, and installs it as soon as
+  no turns are active.
+
+Packaged CLI services and desktop apps also check for new Scuttle releases every 30 minutes and
+auto-update when idle (desktop apps pre-download immediately and restart once idle and unfocused or
+hidden). Set `SCUTTLE_AUTO_UPDATE=off` to disable background auto-updates.
 
 ### Projects, bots, and threads on a linked machine
 

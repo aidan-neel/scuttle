@@ -154,6 +154,33 @@ describe("summarizeFleet", () => {
     expect(reconcileDesktopUpdates(input, null)).toBe(input);
   });
 
+  test("keeps installApp when native up-to-date state is older than the server check", () => {
+    const input = fleet([scuttle("available", { latestVersion: "0.20.0" })], [], {
+      installApp: true,
+    });
+    const stale = reconcileDesktopUpdates(input, {
+      status: "up-to-date",
+      currentVersion: "0.19.0",
+      channel: "stable",
+      canAutoUpdate: true,
+      checkedAt: "2026-12-10T09:00:00.000Z",
+    });
+
+    expect(stale.installApp).toBe(true);
+    expect(stale.local.items).toHaveLength(1);
+
+    const fresh = reconcileDesktopUpdates(input, {
+      status: "up-to-date",
+      currentVersion: "0.19.0",
+      channel: "stable",
+      canAutoUpdate: true,
+      checkedAt: CHECKED_AT,
+    });
+
+    expect(fresh.installApp).toBe(false);
+    expect(fresh.local.items).toHaveLength(0);
+  });
+
   test("counts distinct items that need action, not machines", () => {
     const summary = summarizeFleet(
       fleet(
