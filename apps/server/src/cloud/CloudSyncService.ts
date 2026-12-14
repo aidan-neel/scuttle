@@ -108,9 +108,25 @@ export const layer = (options: CloudSyncServiceOptions = {}) =>
         now,
       });
       const forgetEnvironments = environmentList.forget;
-      const local = makeLocalEnvironment(options, config, store, client, now, forgetEnvironments);
+      const local = makeLocalEnvironment(
+        options,
+        config,
+        store,
+        client,
+        now,
+        forgetEnvironments,
+        sessionApi.clearSession,
+      );
       const { startup, storeSession, signOut, deleteAccount, removeEnvironment } =
-        makeSessionLifecycle(store, client, sessionApi, local, now, forgetEnvironments);
+        makeSessionLifecycle(
+          store,
+          client,
+          sessionApi,
+          local,
+          now,
+          forgetEnvironments,
+          yield* Effect.scope,
+        );
 
       if (config.cloud.urlRejectedBy !== null) {
         yield* Effect.logWarning(

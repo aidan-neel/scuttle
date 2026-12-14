@@ -19,6 +19,10 @@ import { type CredsSignal, readMachineCreds } from "./machineCreds.ts";
 import { reachability } from "./reachability.ts";
 import { writePrivateJson } from "./writePrivateJson.ts";
 
+class LocalAutoPairError extends Schema.TaggedError<LocalAutoPairError>()("LocalAutoPairError", {
+  message: Schema.String,
+}) {}
+
 type Session = NonNullable<CloudState["session"]>;
 
 export interface LocalEnvironmentOptions {
@@ -37,6 +41,7 @@ export const makeLocalEnvironment = (
   client: CloudClient,
   now: () => Date,
   forget: () => void,
+  clearSession: (token: string) => Effect.Effect<CloudState, CloudRequestError>,
 ) => {
   const path = options.credsPath;
   const server = normalizeCloudUrl(config.cloud.url);
@@ -69,6 +74,22 @@ export const makeLocalEnvironment = (
         Effect.tap(() => Effect.sync(forget)),
       );
 
+  const deleteCredentials = (file: string) =>
+    Effect.try(() => rmSync(file, { force: true })).pipe(
+      Effect.catch(() =>
+        Effect.logWarning(
+          "Could not remove cloud.json. Check the Scuttle home folder permissions.",
+        ),
+      ),
+      Effect.tap(() => Effect.sync(() => options.signal?.notify())),
+    );
+
+  const optOut = (session: Session, server: string) =>
+    store.update((state) => ({
+      ...state,
+      autoPair: { server, accountId: session.user.id, environmentId: null },
+    }));
+
   const register = Effect.fn("LocalEnvironment.register")(
     function* (session: Session, fresh: boolean, previous: CloudState["autoPair"]) {
       if (!path || !server || store.get().session?.token !== session.token) return;
@@ -78,30 +99,40 @@ export const makeLocalEnvironment = (
         yield* store.update(withoutPair);
       }
 
-      const auth = { baseUrl: server, token: session.token };
       const creds = readMachineCreds(path);
-      const credsServer = creds && normalizeCloudUrl(creds.server);
-      const saved = store.get().autoPair;
-      const owned =
-        saved?.server === credsServer &&
-        saved.accountId === session.user.id &&
-        saved.environmentId === creds?.environmentId;
-
-      if (creds && credsServer !== server && !owned) {
+      if (creds && normalizeCloudUrl(creds.server) !== server) {
         return yield* Effect.logWarning(
           "Preserved an existing machine pairing for another Connect server.",
         );
       }
 
-      if (creds && credsServer === server) {
-        if (pair !== previous && pair?.environmentId === creds.environmentId) return;
+      const owned = creds !== null && pair?.environmentId === creds.environmentId;
+      if (owned && pair !== previous) return;
+
+      const login = creds?.accountLogin?.trim().toLowerCase();
+      if (creds && !owned && login && login !== session.user.login.toLowerCase()) {
+        return yield* Effect.logWarning("Preserved a manual pairing for another Connect account.");
+      }
+
+      const id = creds?.environmentId ?? pair?.environmentId;
+      if (id && (creds || !fresh)) {
         const list = yield* client.request(
-          { ...auth, method: "GET", path: "/v1/environments" },
+          { baseUrl: server, token: session.token, method: "GET", path: "/v1/environments" },
           EnvironmentList,
         );
-        if (list.environments.some(({ id }) => id === creds.environmentId)) return;
-        if (pair?.environmentId === creds.environmentId) {
-          return yield* remove(session, { kind: "removed", id: creds.environmentId });
+        const linked = list.environments.some((environment) => environment.id === id);
+        if (linked && creds) return;
+        if (!linked && !creds) return yield* optOut(session, server);
+        if (creds && !owned && !login) {
+          return yield* Effect.logWarning(
+            "Preserved a manual pairing with an unknown Connect account.",
+          );
+        }
+
+        if (owned) {
+          if (!fresh) return yield* remove(session, { kind: "removed", id });
+          if (local()?.machineToken !== creds.machineToken) return;
+          yield* deleteCredentials(path);
         }
       }
 
@@ -125,6 +156,17 @@ export const makeLocalEnvironment = (
         PairStartResponse,
       );
       if (store.get().session?.token !== session.token) return;
+
+      let writtenToken: string | undefined;
+      const rollback = Effect.fn("LocalEnvironment.rollback")(function* (id: string) {
+        const current = local();
+        if (current?.environmentId === id && current.machineToken === writtenToken) {
+          yield* deleteCredentials(path);
+        }
+
+        yield* revoke(session, id);
+      });
+
       yield* Effect.acquireUseRelease(
         client.request(
           { ...post, path: "/v1/environments/pair/approve", token: session.token, body: { code } },
@@ -139,7 +181,9 @@ export const makeLocalEnvironment = (
               PairPollResponse,
             );
             if (result.status !== "approved" || environment.id !== result.environmentId) {
-              return yield* Effect.fail(new Error("Connect did not confirm this machine."));
+              return yield* Effect.fail(
+                new LocalAutoPairError({ message: "Connect did not confirm this machine." }),
+              );
             }
 
             if (store.get().session?.token !== session.token)
@@ -147,16 +191,20 @@ export const makeLocalEnvironment = (
             const current = readMachineCreds(path);
             if (
               current &&
-              (current.server !== creds?.server || current.environmentId !== creds.environmentId)
+              (current.server !== creds?.server ||
+                current.environmentId !== creds.environmentId ||
+                current.machineToken !== creds.machineToken)
             ) {
               return yield* Effect.fail(
-                new Error("Preserved a pairing changed during Connect registration."),
+                new LocalAutoPairError({
+                  message: "Preserved a pairing changed during Connect registration.",
+                }),
               );
             }
 
             const { environmentId, environmentName, accountLogin, machineToken } = result;
             yield* Effect.try({
-              try: () =>
+              try: () => {
                 writePrivateJson(path, {
                   server,
                   environmentId,
@@ -164,9 +212,13 @@ export const makeLocalEnvironment = (
                   accountLogin,
                   machineToken,
                   pairedAt: now().toISOString(),
+                });
+                writtenToken = machineToken;
+              },
+              catch: () =>
+                new LocalAutoPairError({
+                  message: "Could not write cloud.json. Check the Scuttle home folder permissions.",
                 }),
-              catch: (cause) =>
-                cause instanceof Error ? cause : new Error("Could not write cloud.json."),
             });
             yield* store.update((state) => ({
               ...state,
@@ -175,11 +227,19 @@ export const makeLocalEnvironment = (
             options.signal?.notify();
             forget();
           }),
-        ({ environment }, exit) =>
-          Exit.isFailure(exit) ? revoke(session, environment.id) : Effect.void,
+        ({ environment }, exit) => (Exit.isFailure(exit) ? rollback(environment.id) : Effect.void),
       );
     },
     Effect.as(false),
+    (effect, session) =>
+      effect.pipe(
+        Effect.catchTag("CloudSignedOutError", () =>
+          clearSession(session.token).pipe(
+            Effect.catch((error) => Effect.logWarning(error.message)),
+            Effect.as(false),
+          ),
+        ),
+      ),
     Effect.catch((error) => {
       const transient =
         error instanceof CloudUnavailableError ||
@@ -200,22 +260,10 @@ export const makeLocalEnvironment = (
     if (!id || local()?.environmentId !== id) return;
 
     if (reason.kind === "signOut") yield* revoke(session, id);
-    if (reason.kind === "removed") {
-      yield* store.update((state) => ({
-        ...state,
-        autoPair: { server, accountId: session.user.id, environmentId: null },
-      }));
-    }
+    if (reason.kind === "removed") yield* optOut(session, server);
 
     if (local()?.environmentId !== id) return;
-    yield* Effect.try(() => rmSync(path, { force: true })).pipe(
-      Effect.catch(() =>
-        Effect.logWarning(
-          "Could not remove cloud.json. Check the Scuttle home folder permissions.",
-        ),
-      ),
-    );
-    options.signal?.notify();
+    yield* deleteCredentials(path);
     if (reason.kind !== "removed") yield* store.update(withoutPair);
   });
 

@@ -1,133 +1,132 @@
 import { describe, expect, it } from "bun:test";
-import { existsSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { hostname } from "node:os";
 import { join } from "node:path";
-import { CloudUserId, EnvironmentId } from "@scuttle/contracts";
+import { CloudUserId } from "@scuttle/contracts";
 import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
-import * as ServerConfig from "../../src/config.ts";
-import * as Cloud from "../../src/cloud/CloudSyncService.ts";
-import * as State from "../../src/cloud/cloudStateStore.ts";
-import { makeCredsSignal, readMachineCreds } from "../../src/cloud/machineCreds.ts";
-import * as Heartbeat from "../../src/cloud/MachineHeartbeat.ts";
-import { useTempDirs } from "../support/tempDirs.ts";
+import { readMachineCreds } from "../../src/cloud/machineCreds.ts";
+import { CLOUD_URL, PASSWORD_USER, SESSION_TOKEN, USER } from "./cloudHarness.ts";
 import {
-  CLOUD_URL,
-  json,
-  makeFakeCloud,
-  PASSWORD_USER,
-  SESSION_TOKEN,
-  standardHandler,
-  USER,
-} from "./cloudHarness.ts";
-import { makeFakeUpdates } from "./fakeUpdates.ts";
-
-const dirs = useTempDirs();
-const when = "2026-12-06T00:00:00.000Z";
-const password = {
-  mode: "sign-in",
-  email: PASSWORD_USER.email,
-  password: "test-password",
-} as const;
-const environment = {
-  id: EnvironmentId.make("env_1"),
-  name: "box",
-  hostname: "box.local",
-  os: "linux",
-  arch: "x64",
-  scuttleVersion: "0.2.0",
-  status: "online",
-  localServer: "up",
-  lastSeenAt: null,
-  createdAt: when,
-};
-const approved = {
-  environmentId: environment.id,
-  environmentName: environment.name,
-  machineToken: "machine-token-0123456789abcdef",
-  accountLogin: USER.login,
-};
-const pollSecret = "poll-secret-0123456789abcdef";
-const code = "K7QD-3MXH";
-
-const waitFor = (ready: () => boolean) =>
-  Effect.gen(function* () {
-    while (!ready()) yield* Effect.yieldNow;
-  }).pipe(Effect.timeout("2 seconds"));
-
-const setup = (startupRetryMs = [10, 20]) => {
-  const dataDir = dirs.make("scuttle-auto-pair-");
-  const path = join(dataDir, "cloud.json");
-  const state = () => State.makeStateStore(State.cloudStatePath(dataDir)).get();
-  const remote = { linked: false, fail: "", status: 503, replaceOnPoll: false };
-  const fake = makeFakeCloud((call) => {
-    const route = new URL(call.url).pathname;
-    if (remote.fail && route.endsWith(remote.fail)) return json({}, remote.status);
-    if (route.endsWith("/pair/start"))
-      return json({
-        code,
-        pollSecret,
-        approveUrl: CLOUD_URL + "/pair",
-        expiresAt: when,
-        intervalSeconds: 2,
-      });
-    if (route.endsWith("/pair/approve")) {
-      remote.linked = true;
-      return json({ environment });
-    }
-    if (route.endsWith("/pair/poll")) {
-      if (remote.replaceOnPoll)
-        writeFileSync(path, JSON.stringify({ ...approved, server: "https://second.test" }));
-      return json({ status: "approved", ...approved });
-    }
-    if (route.endsWith("/heartbeat"))
-      return json({ environmentId: environment.id, status: "online", nextHeartbeatSeconds: 30 });
-    if (route === "/v1/environments")
-      return json({ environments: remote.linked ? [environment] : [] });
-    if (call.method === "DELETE" && route === "/v1/environments/env_1") {
-      remote.linked = false;
-      return new Response(null, { status: 204 });
-    }
-
-    return standardHandler(call);
-  });
-  const calls = (suffix: string) => fake.calls.filter((call) => call.url.endsWith(suffix));
-  const run = (
-    test: (service: Cloud.CloudSyncService["Service"]) => Effect.Effect<void, unknown>,
-    credsPath: string | null = path,
-    heartbeat = false,
-  ) => {
-    const signal = makeCredsSignal();
-    const options = { credsPath, signal, fetch: fake.fetch, reachabilityUrl: "https://box.test/" };
-    const config = ServerConfig.layer({
-      dataDir,
-      dbPath: ":memory:",
-      cloud: { url: CLOUD_URL },
-      version: "0.2.0",
-    });
-    const cloud = Cloud.layer({ ...options, startupRetryMs, now: () => new Date(when) }).pipe(
-      Layer.provide(State.layer),
-    );
-    const layers = heartbeat
-      ? Layer.merge(cloud, Heartbeat.layer(options).pipe(Layer.provide(makeFakeUpdates().layer)))
-      : cloud;
-
-    return Effect.runPromise(
-      Effect.flatMap(Cloud.CloudSyncService, test).pipe(
-        Effect.provide(layers),
-        Effect.provide(config),
-      ),
-    );
-  };
-
-  const login = (service: Cloud.CloudSyncService["Service"]) =>
-    service.signInWithPassword(password).pipe(Effect.asVoid);
-  const untilPaired = waitFor(() => existsSync(path));
-
-  return { history: fake.calls, remote, path, calls, state, run, login, untilPaired };
-};
+  when,
+  environment,
+  approved,
+  pollSecret,
+  code,
+  waitFor,
+  setup,
+} from "./localEnvironmentAutoPairHarness.ts";
 
 describe("local environment registration", () => {
+  for (const accountLogin of [USER.login, undefined, " "]) {
+    it("preserves an unowned pairing with login " + String(accountLogin), async () => {
+      const { run, login, path, calls } = setup();
+      writeFileSync(path, JSON.stringify({ ...approved, server: CLOUD_URL, accountLogin }));
+      await run(login);
+      expect(calls("/pair/start")).toHaveLength(0);
+      expect(readMachineCreds(path)?.accountLogin).toBe(accountLogin);
+      if (accountLogin === USER.login) expect(calls("/environments")).toHaveLength(0);
+    });
+  }
+
+  it("revokes the previous account before logout even when replacement fails", async () => {
+    const { run, login, path, remote, history, state } = setup([]);
+    await run((service) =>
+      Effect.gen(function* () {
+        yield* login(service);
+        remote.deviceToken = "another-" + SESSION_TOKEN;
+        remote.fail = "/pair/start";
+        yield* service.startSignIn();
+        yield* service.pollSignIn();
+      }),
+    );
+
+    const routes = history.slice(-4).map((call) => new URL(call.url).pathname);
+    expect(routes).toEqual([
+      "/v1/environments/env_1",
+      "/v1/auth/logout",
+      "/v1/auth/me",
+      "/v1/environments/pair/start",
+    ]);
+    expect(history.at(-4)?.authorization).toBe("Bearer " + SESSION_TOKEN);
+    expect(state().session?.user.id).toBe(CloudUserId.make(USER.id));
+    expect(remote.linked).toBe(false);
+    expect(existsSync(path)).toBe(false);
+  });
+
+  it("persists CLI unpair across restarts until fresh login", async () => {
+    const { run, login, path, remote, state, calls } = setup();
+    await run(login);
+    rmSync(path);
+    remote.linked = false;
+    await run(() => waitFor(() => state().autoPair?.environmentId === null || existsSync(path)));
+    expect(state().autoPair?.environmentId).toBeNull();
+    await run(() =>
+      waitFor(() => calls("/auth/me").length === 3).pipe(Effect.andThen(Effect.sleep(10))),
+    );
+    expect(calls("/pair/start")).toHaveLength(1);
+    await run(login);
+    expect(existsSync(path)).toBe(true);
+  });
+
+  for (const mode of ["password", "device"]) {
+    it("retries a 503 during fresh " + mode + " sign-in", async () => {
+      const { run, login, remote, untilPaired, calls } = setup();
+      remote.fail = "/pair/start";
+      await run((service) =>
+        Effect.gen(function* () {
+          if (mode === "password") yield* login(service);
+          else {
+            yield* service.startSignIn();
+            yield* service.pollSignIn();
+          }
+          remote.fail = "";
+          yield* untilPaired;
+        }),
+      );
+      expect(calls("/pair/start")).toHaveLength(2);
+    });
+  }
+
+  it("re-registers a remotely removed pairing on fresh sign-in", async () => {
+    const { run, login, remote, calls, path } = setup();
+    await run((service) =>
+      Effect.gen(function* () {
+        yield* login(service);
+        remote.linked = false;
+        yield* login(service);
+      }),
+    );
+    expect(calls("/pair/start")).toHaveLength(2);
+    expect(existsSync(path)).toBe(true);
+  });
+
+  it("rolls back credentials and approval when ownership cannot be saved", async () => {
+    const { run, login, remote, path, calls } = setup([]);
+    remote.blockState = true;
+    await run(login);
+    expect(calls("/env_1")).toHaveLength(1);
+    expect(remote.linked).toBe(false);
+    expect(existsSync(path)).toBe(false);
+  });
+
+  it("clears the session on approval 401 and stops retrying", async () => {
+    const { run, login, remote, state, calls } = setup();
+    remote.fail = "/pair/approve";
+    remote.status = 401;
+    await run((service) => login(service).pipe(Effect.andThen(Effect.sleep(60))));
+    expect(state().session).toBeUndefined();
+    expect(calls("/pair/approve")).toHaveLength(1);
+  });
+
+  it("preserves previously owned credentials after changing Connect servers", async () => {
+    const { run, login, remote, path, calls } = setup();
+    await run(login);
+    remote.url = "https://second.test";
+    await run(login);
+    expect(calls("/pair/start")).toHaveLength(1);
+    expect(readMachineCreds(path)?.server).toBe(CLOUD_URL);
+  });
+
   it("registers a saved account on startup and persists private CLI credentials", async () => {
     const { run, login, path, state, untilPaired, calls } = setup();
     await run(login, null);
@@ -290,22 +289,29 @@ describe("local environment registration", () => {
     expect(calls("/pair/start")).toHaveLength(2);
   });
 
-  for (const stop of ["signOut", "signIn", "auth", "limit"]) {
-    it("stops startup retries on " + stop, async () => {
-      const { run, login, remote, calls } = setup([30]);
-      await run(login, null);
-      remote.fail = "/pair/start";
-      if (stop === "auth") remote.status = 401;
-      await run((service) =>
-        Effect.gen(function* () {
-          yield* waitFor(() => calls("/pair/start").length === 1);
-          if (stop === "signOut") yield* service.signOut();
-          if (stop === "signIn") yield* login(service);
-          yield* Effect.sleep(80);
-        }),
-      );
-      expect(calls("/pair/start")).toHaveLength(stop === "signIn" || stop === "limit" ? 2 : 1);
-    });
+  for (const origin of ["startup", "fresh sign-in"]) {
+    const attempts = { signOut: 1, signIn: 3, auth: 1, limit: 2 };
+    for (const [stop, expected] of Object.entries(attempts)) {
+      it("stops " + origin + " retries on " + stop, async () => {
+        const { run, login, remote, calls } = setup([30]);
+        if (origin === "startup") await run(login, null);
+        remote.fail = "/pair/start";
+        if (stop === "auth") remote.status = 401;
+
+        await run((service) =>
+          Effect.gen(function* () {
+            if (origin === "startup") yield* waitFor(() => calls("/pair/start").length === 1);
+            else yield* login(service);
+
+            if (stop === "signOut") yield* service.signOut();
+            if (stop === "signIn") yield* login(service);
+            yield* Effect.sleep(80);
+          }),
+        );
+
+        expect(calls("/pair/start")).toHaveLength(expected);
+      });
+    }
   }
 
   it("serializes simultaneous sign-ins and startup without duplicate environments", async () => {
