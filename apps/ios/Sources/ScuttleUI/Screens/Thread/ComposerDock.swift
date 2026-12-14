@@ -125,8 +125,13 @@ private struct ComposerEditor: View {
             if let thread, let message = queue.first(in: store.activeEnvironmentId, thread: thread.id) {
                 HStack {
                     Text(message.error ?? "Queued on this device · \(message.prompt)")
-                        .lineLimit(1).foregroundStyle(message.error == nil ? palette.fgSubtle : palette.danger)
+                        .lineLimit(message.error == nil ? 1 : nil)
+                        .foregroundStyle(message.error == nil ? palette.fgSubtle : palette.danger)
                     Spacer()
+                    if message.error != nil {
+                        Button("Retry") { queue.retry(message) }
+                            .foregroundStyle(palette.accentText)
+                    }
                     Button(message.error == nil ? "Cancel" : "Restore") {
                         if message.error != nil { draft = message.text }
                         queue.remove(message)
@@ -339,7 +344,8 @@ private struct ComposerEditor: View {
                 if queueOnServer, !rejected, let thread, let env {
                     queue.messages.append(.init(
                         environment: env, thread: thread.id, text: text, prompt: text,
-                        selection: selection, runtimeMode: runtimeMode, interactionMode: interactionMode))
+                        selection: selection, runtimeMode: runtimeMode, interactionMode: interactionMode,
+                        error: FollowUpQueue.uncertainDelivery))
                     return
                 }
                 draft = draft.isEmpty ? submitted : submitted + "\n" + draft

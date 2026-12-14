@@ -52,6 +52,10 @@ final class WorkspacePreferences {
 
     var hasLocalTitles: Bool { values.keys.contains { $0.hasPrefix("title.") } }
 
+    var hasLocalUnarchivedOverrides: Bool {
+        values.contains { $0.key.hasPrefix("archive.") && $0.value == "false" }
+    }
+
     func title(_ item: ThreadItem) -> String { values["title.\(item.id)"] ?? item.title }
     func name(_ env: LinkedEnvironment) -> String { names[env.id] ?? env.name }
 
@@ -197,7 +201,9 @@ struct DrawerShell: View {
     }
 
     private func drawer(_ width: CGFloat) -> some View {
-        DrawerView(store: store, selected: route.threadId, navigate: navigate, present: { sheet = $0 })
+        DrawerView(
+            store: store, selected: route.threadId, navigate: navigate, present: { sheet = $0 },
+            onArchiveActive: { navigate(Self.initialRoute(store, preferences)) })
             .id(store.activeEnvironmentId)
             .padding(snapshot ? ScuttleSnapshotView.insets : EdgeInsets())
             .frame(width: width)

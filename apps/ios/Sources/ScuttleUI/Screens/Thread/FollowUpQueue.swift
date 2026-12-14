@@ -3,6 +3,8 @@ import SwiftUI
 
 @MainActor @Observable
 final class FollowUpQueue {
+    static let uncertainDelivery = "Couldn’t confirm delivery — check thread or Retry"
+
     struct Message: Identifiable {
         let id = UUID()
         let environment: String
@@ -20,6 +22,11 @@ final class FollowUpQueue {
 
     func first(in environment: String?, thread: String) -> Message? {
         messages.first { $0.environment == environment && $0.thread == thread }
+    }
+
+    func retry(_ message: Message) {
+        guard let index = messages.firstIndex(where: { $0.id == message.id }) else { return }
+        messages[index].error = nil
     }
 
     func remove(_ message: Message) {
@@ -68,7 +75,7 @@ struct QueueDelivery: View {
         } catch {
             guard let index = queue.messages.firstIndex(where: { $0.id == message.id }) else { return }
             queue.messages[index].sending = false
-            queue.messages[index].error = error.localizedDescription
+            queue.messages[index].error = FollowUpQueue.uncertainDelivery
             Haptics.warning(enabled: store.preferences.hapticsEnabled)
             if store.activeEnvironmentId == message.environment { await store.openThread(message.thread) }
         }

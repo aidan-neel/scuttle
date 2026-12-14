@@ -32,18 +32,28 @@ struct SwipeRow<Content: View, Actions: View>: View {
     @ViewBuilder var content: () -> Content
     @ViewBuilder var actions: () -> Actions
     @State private var revealed = false
-    @GestureState private var drag: CGFloat = 0
+    private let actionWidth: CGFloat = 132
+    @GestureState(resetTransaction: Transaction(animation: Motion.snappy)) private var drag: CGFloat = 0
 
     var body: some View {
-        let offset = max(-132, min(0, (revealed ? -132 : 0) + drag))
+        let base: CGFloat = revealed ? -actionWidth : 0
+        let offset = max(-actionWidth, min(0, base + drag))
         ZStack(alignment: .trailing) {
             if offset < 0 {
                 HStack(spacing: 0, content: actions)
-                    .labelStyle(.iconOnly).frame(width: 132)
+                    .labelStyle(.iconOnly).frame(width: actionWidth)
                     .background(.primary.opacity(0.06))
                     .simultaneousGesture(TapGesture().onEnded { revealed = false })
             }
-            content().offset(x: offset)
+            content()
+                .allowsHitTesting(!revealed && drag == 0)
+                .overlay {
+                    if revealed || drag != 0 {
+                        Color.clear.contentShape(Rectangle())
+                            .onTapGesture { withAnimation(Motion.snappy) { revealed = false } }
+                    }
+                }
+                .offset(x: offset)
         }
         .clipped()
         .simultaneousGesture(
@@ -55,7 +65,8 @@ struct SwipeRow<Content: View, Actions: View>: View {
                 }
                 .onEnded { value in
                     guard abs(value.translation.width) > abs(value.translation.height) * 1.5 else { return }
-                    withAnimation(Motion.snappy) { revealed = value.predictedEndTranslation.width < -48 }
+                    let predicted = base + value.predictedEndTranslation.width
+                    withAnimation(Motion.snappy) { revealed = predicted < -48 }
                 })
     }
 }

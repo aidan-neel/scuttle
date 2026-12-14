@@ -6,6 +6,7 @@ struct DrawerRow: View {
     let thread: ThreadItem
     let selected: Bool
     let present: (ShellSheet) -> Void
+    let onArchiveActive: (() -> Void)?
     let open: () -> Void
 
     @Environment(WorkspacePreferences.self) private var prefs
@@ -47,6 +48,7 @@ struct DrawerRow: View {
         }
         Button {
             prefs["archive.\(thread.id)"] = String(!archived)
+            if selected && !archived { onArchiveActive?() }
         } label: {
             Label(archived ? "Unarchive" : "Archive", systemImage: "archivebox").frame(width: 66, height: 44)
         }

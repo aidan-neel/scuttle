@@ -6,6 +6,7 @@ struct DrawerView: View {
     let selected: String?
     let navigate: (ShellRoute) -> Void
     let present: (ShellSheet) -> Void
+    let onArchiveActive: (() -> Void)?
 
     @Environment(WorkspacePreferences.self) private var prefs
     @Environment(\.palette) private var palette
@@ -23,7 +24,7 @@ struct DrawerView: View {
             }
 
             ScuttleScroll {
-                if !searching {
+                if !searching, !visibleBots.isEmpty {
                     BotsStrip(store: store, agents: visibleBots, navigate: navigate)
                         .padding(.top, 18)
                 }
@@ -100,7 +101,7 @@ struct DrawerView: View {
 
     private var sections: [Group] {
         let bots = Set(store.activeWorkspace.agents.compactMap(\.threadId))
-        let includeArchived = searching && !query.isEmpty
+        let includeArchived = searching || prefs.hasLocalUnarchivedOverrides
         let matches = store.filteredThreads(query: query, filter: .all, includeArchived: includeArchived)
         let threads: [ThreadItem]
         if !query.isEmpty && prefs.hasLocalTitles {
@@ -152,7 +153,10 @@ struct DrawerView: View {
             .padding(.horizontal, 20).padding(.top, group.id == list.first?.id ? 14 : 20).padding(.bottom, 4)
 
             ForEach(group.threads) { thread in
-                DrawerRow(store: store, thread: thread, selected: thread.id == selected, present: present) {
+                DrawerRow(
+                    store: store, thread: thread, selected: thread.id == selected,
+                    present: present, onArchiveActive: onArchiveActive
+                ) {
                     navigate(.thread(thread.id))
                 }
                 .padding(.horizontal, 8)
@@ -174,16 +178,6 @@ private struct BotsStrip: View {
                 HStack(spacing: 12) {
                     ForEach(agents) { bot in
                         botButton(bot)
-                    }
-                    Button {
-                        navigate(.draft(UUID()))
-                    } label: {
-                        VStack(spacing: 6) {
-                            Image(systemName: "plus").font(.body).frame(width: 38, height: 38)
-                                .background(palette.chipFill, in: Circle()).padding(2)
-                            Text("New")
-                        }
-                        .frame(width: 48).contentShape(Rectangle())
                     }
                 }
                 .font(.caption).lineLimit(1).padding(.horizontal, 16).padding(.vertical, 4)
