@@ -278,7 +278,7 @@ struct BotListRow: View {
         } else if let phrase = entry.bot.threadId.flatMap({ store.liveActivity(for: $0, in: entry.envId)?.activity.phrase }), !phrase.isEmpty {
             Text(phrase).foregroundStyle(palette.fgSubtle)
         } else if let summary = entry.bot.lastSummary, !summary.isEmpty {
-            Text(summary).foregroundStyle(palette.fgSubtle)
+            Text(InlineMarkdown.botPreview(summary, palette: palette)).foregroundStyle(palette.fgSubtle)
         } else if let purpose = entry.bot.purpose, !purpose.isEmpty {
             Text(purpose).foregroundStyle(palette.fgSubtle)
         } else if let role = entry.bot.role, !role.isEmpty {

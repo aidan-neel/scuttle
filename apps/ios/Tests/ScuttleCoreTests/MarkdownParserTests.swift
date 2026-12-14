@@ -4,6 +4,17 @@ import Testing
 @testable import ScuttleUI
 
 struct MarkdownParserTests {
+    @MainActor @Test func botPreviewKeepsWorkerNamesWithoutReadingLinkDestinationsOrLaterLines() {
+        let summary = "\n**Done** by [PARC-2](scuttle-thread://worker-2)\n\nNext steps"
+        #expect(InlineMarkdown.botPreview(summary, palette: .obsidian) == "Done by PARC-2")
+    }
+
+    @MainActor @Test func botPreviewBoundsLongSingleLineReplies() {
+        let long = String(repeating: "👩🏽‍💻", count: 110)
+        #expect(InlineMarkdown.botPreview(long, palette: .obsidian) == String(long.prefix(96)) + "…")
+        #expect(InlineMarkdown.botPreview("Ready", palette: .obsidian) == "Ready")
+    }
+
     @MainActor @Test func workerLinksKeepTheirLabelAndDestinationOutsideCode() {
         let reference = "[PARC-2](scuttle-thread://worker-2)"
         let link = InlineMarkdown.attributed(reference, palette: .obsidian, size: 15)

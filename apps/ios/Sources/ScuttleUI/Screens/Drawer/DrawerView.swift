@@ -211,14 +211,8 @@ struct DrawerView: View {
             if showPinned { threadRows(pinned) }
         }
 
-        sectionHeader("Recents")
-        if recents.isEmpty {
-            Text("Threads you start show up here.")
-                .font(.system(size: 15))
-                .foregroundStyle(palette.fgSubtle)
-                .padding(.horizontal, 24)
-                .padding(.vertical, 8)
-        } else {
+        if !recents.isEmpty {
+            sectionHeader("Recents")
             threadRows(recents)
         }
 
