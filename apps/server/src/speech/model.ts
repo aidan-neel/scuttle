@@ -20,12 +20,22 @@ const SpeechCatalogModel = Schema.Struct({
 
 export type SpeechModel = typeof SpeechCatalogModel.Type;
 
-export const SPEECH_MODELS: ReadonlyArray<SpeechModel> = Schema.decodeUnknownSync(
-  Schema.Array(SpeechCatalogModel),
-)(catalog.models);
+let cachedModels: ReadonlyArray<SpeechModel> | null = null;
+let cachedModelsById: ReadonlyMap<string, SpeechModel> | null = null;
 
-export const getSpeechModel = (modelId: string): SpeechModel | undefined =>
-  SPEECH_MODELS.find((model) => model.id === modelId);
+export const getSpeechModels = (): ReadonlyArray<SpeechModel> => {
+  if (cachedModels === null) {
+    cachedModels = Schema.decodeUnknownSync(Schema.Array(SpeechCatalogModel))(catalog.models);
+  }
+  return cachedModels;
+};
+
+export const getSpeechModel = (modelId: string): SpeechModel | undefined => {
+  if (cachedModelsById === null) {
+    cachedModelsById = new Map(getSpeechModels().map((model) => [model.id, model]));
+  }
+  return cachedModelsById.get(modelId);
+};
 
 const SUPPORTED_PLATFORMS = new Set([
   "darwin-arm64",

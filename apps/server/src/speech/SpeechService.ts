@@ -21,8 +21,8 @@ import * as Sqlite from "../persistence/Sqlite.ts";
 import { runsAsStandaloneBinary } from "../standaloneBinary.ts";
 import {
   getSpeechModel,
+  getSpeechModels,
   isSpeechPlatformSupported,
-  SPEECH_MODELS,
   type SpeechModel,
 } from "./model.ts";
 import {
@@ -379,7 +379,7 @@ const make = (options: SpeechServiceOptions = {}) =>
         const linked = yield* runtime.exclusive(
           "model linking",
           store
-            .link(SPEECH_MODELS, source)
+            .link(getSpeechModels(), source)
             .pipe(Effect.mapError((cause) => toSpeechError("model linking", cause))),
         );
         const first = linked[0];

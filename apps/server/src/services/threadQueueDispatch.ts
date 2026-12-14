@@ -318,12 +318,13 @@ export const drainNextQueuedTurn = async (input: {
   };
 
   while (!cannotStart()) {
-    const thread = readThreadById(db, threadId);
     const next =
       queuedId === undefined
         ? listQueuedTurnsByThread(db, threadId)[0]
         : readQueuedTurnById(db, threadId, queuedId);
-    if (!thread || !next) break;
+    if (!next) break;
+    const thread = readThreadById(db, threadId);
+    if (!thread) break;
     const providerId = next.modelSelection?.providerId ?? thread.modelSelection.providerId;
     const config = await Effect.runPromise(
       input.providers.getConfig(providerId).pipe(Effect.result),

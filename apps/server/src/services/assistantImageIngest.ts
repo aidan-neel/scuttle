@@ -37,7 +37,7 @@ export const rewriteImageTargets = (
   source: string,
   replacements: ReadonlyMap<string, string>,
 ): string => {
-  if (replacements.size === 0) return source;
+  if (replacements.size === 0 || !source.includes("![")) return source;
   // marked reports raw text with LF endings, so positions are searched in the same form.
   const markdown = source.replace(/\r\n?/g, "\n");
   let rewritten = "";
@@ -62,6 +62,9 @@ export const ingestAssistantImages = Effect.fn("AssistantImageIngest.ingest")(fu
   input: AssistantImageIngestInput,
   saveUpload: (image: SaveUploadInput) => Effect.Effect<UploadedAttachment, AttachmentServiceError>,
 ) {
+  if (!input.markdown.includes("![")) {
+    return { markdown: input.markdown, replacements: new Map<string, string>() };
+  }
   const roots = realRoots(input.roots);
   const targets = new Set<string>();
   visitMarkdownImages(lex(input.markdown), (token) => {

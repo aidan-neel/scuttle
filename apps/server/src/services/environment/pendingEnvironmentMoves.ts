@@ -18,7 +18,7 @@ import * as Exit from "effect/Exit";
 import * as Option from "effect/Option";
 import type * as EventBus from "../EventBus.ts";
 import type { ThreadTurnBoundary } from "../threadTurnBoundary.ts";
-import { readThreadById } from "../threadStore.ts";
+import { hasPendingEnvironmentMove, readThreadById } from "../threadStore.ts";
 import type { EnvironmentResolver } from "./EnvironmentDirectory.ts";
 import { planEnvironmentMove } from "./environmentMovePlan.ts";
 import { isLocalDirectory } from "./localFolder.ts";
@@ -250,6 +250,7 @@ export const makePendingEnvironmentMoves = (deps: PendingEnvironmentMoveDeps) =>
     threadId: ThreadId,
     after: AfterPendingMove,
   ): Promise<PendingMoveOutcome> => {
+    if (!hasPendingEnvironmentMove(db, threadId)) return { kind: "none" };
     const thread = readThreadById(db, threadId);
     const pending = thread?.pendingEnvironmentMove;
     if (thread === null || pending === undefined || isRunning(thread)) return { kind: "none" };
