@@ -131,7 +131,7 @@ describe("delegation MCP responses", () => {
     );
     const { delegated, running, issue } = result;
     const brief = prompts.find((p) => p.includes("You are a delegated")) ?? "";
-    expect(brief).toContain("You are a delegated worker for Agent");
+    expect(brief).toContain("You are a delegated worker for Scuttlehead");
     expect(brief).toContain("Scuttle moves this issue's state as your task runs");
     expect(delegated.modelSource).toBe("agent-default");
     expect(delegated.warnings?.[0]?.code).toBe("model_fallthrough");

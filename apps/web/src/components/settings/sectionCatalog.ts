@@ -304,7 +304,7 @@ export const SETTINGS_CATALOG: ReadonlyArray<SectionGroup> = [
         id: "stack",
         label: "Model stack",
         description:
-          "Choose models by task role or review group globally, per project, or per bot.",
+          "Choose models by task role or review group globally, per project, or per Scuttlehead.",
         icon: MicrochipIcon,
         keywords: [
           "tier",

@@ -271,7 +271,7 @@ function SearchDialogContent({
           ref={inputRef}
           type="text"
           role="combobox"
-          aria-label="Search bots, threads, messages, and projects"
+          aria-label="Search Scuttleheads, threads, messages, and projects"
           aria-expanded
           aria-controls={`${baseId}-list`}
           aria-activedescendant={results.length > 0 ? rowId(active) : undefined}
@@ -283,7 +283,7 @@ function SearchDialogContent({
             setActiveIndex(0);
           }}
           onKeyDown={onKeyDown}
-          placeholder="Search threads, messages, bots, and projects…"
+          placeholder="Search threads, messages, Scuttleheads, and projects…"
           className="min-w-0 flex-1 bg-transparent text-body text-fg outline-none placeholder:text-fg-muted"
         />
         {searching && <DotSpinner variant="loading" label="Searching messages" />}
@@ -321,7 +321,7 @@ function SearchDialogContent({
             )}
 
             {matchedAgents.length > 0 && (
-              <ResultGroup label="Bots" spaced={agentOffset > 0}>
+              <ResultGroup label="Scuttleheads" spaced={agentOffset > 0}>
                 {matchedAgents.map((agent, index) => (
                   <ResultRow
                     key={agent.id}
@@ -418,7 +418,7 @@ function SearchDialogContent({
               <p className="px-6 py-8 text-center text-label text-fg-muted">
                 {q.length > 0
                   ? `Nothing matches “${trimmed}”.`
-                  : "No bots, threads, or projects yet."}
+                  : "No Scuttleheads, threads, or projects yet."}
               </p>
             )}
           </>

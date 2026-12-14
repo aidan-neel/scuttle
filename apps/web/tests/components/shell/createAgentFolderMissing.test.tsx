@@ -107,7 +107,7 @@ const openWith = async (current: Project) => {
   return document.body.textContent ?? "";
 };
 
-describe("Create a bot for a project whose folder is missing", () => {
+describe("Create a Scuttlehead for a project whose folder is missing", () => {
   test("warns with the path and machine label when the project is on the local machine", async () => {
     const text = await openWith(project({ folderMissing: true }));
 

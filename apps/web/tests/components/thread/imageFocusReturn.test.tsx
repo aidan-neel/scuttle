@@ -74,11 +74,11 @@ const mount = async (node: ReactNode) => {
 
 const renderWithStaleFocus = async (node: ReactNode) => {
   await mount(
-    <button type="button" aria-label="New bot">
+    <button type="button" aria-label="New Scuttlehead">
       +
     </button>,
   );
-  const decoy = document.querySelector<HTMLElement>('[aria-label="New bot"]');
+  const decoy = document.querySelector<HTMLElement>('[aria-label="New Scuttlehead"]');
   if (decoy === null) throw new Error("Expected the decoy button");
   await mount(node);
   const seeder = await mount(null);

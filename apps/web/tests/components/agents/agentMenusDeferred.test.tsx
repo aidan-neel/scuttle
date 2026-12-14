@@ -175,7 +175,7 @@ describe("bot page options menu", () => {
     );
     await settle();
 
-    const popup = document.querySelector('[aria-label="Bot cost breakdown"]');
+    const popup = document.querySelector('[aria-label="Scuttlehead cost breakdown"]');
     expect(popup?.textContent).toContain("$1.25");
     expect(popup?.textContent).toContain("1 thread");
   });

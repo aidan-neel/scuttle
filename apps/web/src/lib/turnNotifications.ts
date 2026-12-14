@@ -59,7 +59,7 @@ export const showBackgroundNotice = (platform: DesktopPlatform | undefined): voi
   const place = platform === "darwin" ? "the menu bar" : "the tray";
   try {
     const notice = new Notification("Scuttle is still running", {
-      body: `Bots keep working in the background. Open Scuttle from ${place} to come back.`,
+      body: `Scuttleheads keep working in the background. Open Scuttle from ${place} to come back.`,
       tag: "scuttle-background",
       silent: true,
     });

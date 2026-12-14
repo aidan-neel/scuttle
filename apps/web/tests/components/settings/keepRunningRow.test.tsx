@@ -78,7 +78,9 @@ describe("KeepRunningRow", () => {
     const writes: boolean[] = [];
     const view = await renderRow(keepRunningBridge(true, writes));
     try {
-      expect(view.container.textContent).toContain("Keep Bots running when the window closes");
+      expect(view.container.textContent).toContain(
+        "Keep Scuttleheads running when the window closes",
+      );
       expect(view.container.textContent).toContain("press Alt+F4");
       expect(view.toggle()?.getAttribute("aria-checked")).toBe("true");
 

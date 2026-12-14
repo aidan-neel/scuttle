@@ -1,8 +1,8 @@
-# Message Scuttle Bots from other apps
+# Message Scuttleheads from other apps
 
-Scuttle runs an MCP server for your Bots. Other MCP clients on the same machine, such as T3 Code,
-Claude Code, Codex, and Cursor, can use it to list your Bots, see what a Bot is doing, and send a
-Bot a message. A client can also wait for the Bot's reply.
+Scuttle runs an MCP server for your Scuttleheads. Other MCP clients on the same machine, such as T3 Code,
+Claude Code, Codex, and Cursor, can use it to list your Scuttleheads, see what a Scuttlehead is doing, and send a
+Scuttlehead a message. A client can also wait for the Scuttlehead's reply.
 
 Scuttle must be running: open the desktop app, or run `scuttle serve`.
 
@@ -14,12 +14,12 @@ after Scuttle restarts on a new port.
 
 ### T3 Code, Cursor, and other JSON configs
 
-Add a stdio server named `scuttle-bots`:
+Add a stdio server named `scuttleheads`:
 
 ```json
 {
   "mcpServers": {
-    "scuttle-bots": { "command": "scuttle", "args": ["mcp"] }
+    "scuttleheads": { "command": "scuttle", "args": ["mcp"] }
   }
 }
 ```
@@ -27,7 +27,7 @@ Add a stdio server named `scuttle-bots`:
 ### Claude Code
 
 ```bash
-claude mcp add scuttle-bots -- scuttle mcp
+claude mcp add scuttleheads -- scuttle mcp
 ```
 
 ### Codex
@@ -35,7 +35,7 @@ claude mcp add scuttle-bots -- scuttle mcp
 Add this to `~/.codex/config.toml`:
 
 ```toml
-[mcp_servers.scuttle-bots]
+[mcp_servers.scuttleheads]
 command = "scuttle"
 args = ["mcp"]
 ```
@@ -64,26 +64,26 @@ that runs its server inside WSL; run `scuttle mcp` inside WSL for that setup.
 
 ## Tools
 
-| Tool                  | What it does                                                                                                                                                                                                                                                            |
-| --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `scuttle_bots_list`   | Lists each Bot's id, name, project, description, status (`idle`, `running`, `waiting`, `failed`), primary thread id, last activity time, and queued messages.                                                                                                           |
-| `scuttle_bot_read`    | Shows one Bot's status, last summary, and latest messages (default 6, at most 20). Long text ends with a truncation marker.                                                                                                                                             |
-| `scuttle_bot_message` | Sends a Bot a message of up to 16,000 characters. An idle Bot starts a turn. A busy Bot gets the message queued and is never interrupted. With `wait: true` it returns the reply, or `{ "status": "still_running" }` after `timeoutSeconds` (default 120, at most 600). |
+| Tool                   | What it does                                                                                                                                                                                                                                                                                    |
+| ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `scuttle_heads_list`   | Lists each Scuttlehead's id, name, project, description, status (`idle`, `running`, `waiting`, `failed`), primary thread id, last activity time, and queued messages.                                                                                                                           |
+| `scuttle_head_read`    | Shows one Scuttlehead's status, last summary, and latest messages (default 6, at most 20). Long text ends with a truncation marker.                                                                                                                                                             |
+| `scuttle_head_message` | Sends a Scuttlehead a message of up to 16,000 characters. An idle Scuttlehead starts a turn. A busy Scuttlehead gets the message queued and is never interrupted. With `wait: true` it returns the reply, or `{ "status": "still_running" }` after `timeoutSeconds` (default 120, at most 600). |
 
-Name a Bot by its id or by its name in any case. If two Bots share a name, the tool asks for the id.
-If no Bot matches, the error lists the Bot names.
+Pass the Scuttlehead’s id or name in the `bot` field. Names are case-insensitive. If two Scuttleheads share a name, the tool asks for the id.
+If no Scuttlehead matches, the error lists the Scuttlehead names.
 
-Each message reaches the Bot as `[Message from <from> via the Scuttle MCP server]:` followed by the
-text, so the Bot and its thread show that it came from another app. Pass `from`, such as
+Each message reaches the Scuttlehead as `[Message from <from> via the Scuttle MCP server]:` followed by the
+text, so the Scuttlehead and its thread show that it came from another app. Pass `from`, such as
 `"T3 Code"`, to name the sender.
 
 ## Security
 
-- The server accepts only requests with the Bots token. Scuttle creates the token on first start
+- The server accepts only requests with the Scuttleheads token. Scuttle creates the token on first start
   in `<data dir>/mcp/bots-token`, readable only by your user (mode 0600), and never logs it.
 - Requests that a web page sends from another origin are refused, so a website cannot message your
-  Bots.
-- Anyone with the token can make your Bots run turns, and Bots can run commands in your projects.
+  Scuttleheads.
+- Anyone with the token can make your Scuttleheads run turns, and Scuttleheads can run commands in your projects.
   Treat the token like a password. Run `scuttle mcp rotate-token` to replace it. A running Scuttle
   picks up the new token at once. `scuttle mcp` reads it on its next request; HTTP clients need the
   new value from `scuttle mcp config`.

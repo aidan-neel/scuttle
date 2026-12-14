@@ -56,7 +56,7 @@ export const formatSkillPreamble = (input: {
         ]
       : []),
     "",
-    "Effective Scuttle model stack (Agent -> Project -> Global; nothing is set by default):",
+    "Effective Scuttle model stack (Head -> Project -> Global; nothing is set by default):",
     formatResolvedModelTiers(input.resolvedTiers),
     "</scuttle_skill>",
   ].join("\n");

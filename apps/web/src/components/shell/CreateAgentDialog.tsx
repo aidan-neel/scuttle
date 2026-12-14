@@ -110,7 +110,7 @@ export function CreateAgentDialog({
   const runtime = environment === null && !scratch ? runtimeChoice : "local";
   const modelSelection = modelChoice ?? defaultModelSelection;
   const fallbackName =
-    target.kind === "project" ? formatAgentName(target.project.name, "Bot") : "Bot";
+    target.kind === "project" ? formatAgentName(target.project.name, "Scuttlehead") : "Scuttlehead";
   const finalName = name.trim().length > 0 ? name.trim() : fallbackName;
   const avatar = avatarChoice ?? deriveBotAvatar(avatarSeed);
 
@@ -154,7 +154,7 @@ export function CreateAgentDialog({
       });
       setPhase({ kind: "created", agentId: agent.id });
     } catch (cause) {
-      setError(describeApiError(cause, "Could not create the bot."));
+      setError(describeApiError(cause, "Could not create the Scuttlehead."));
       setPhase({ kind: "idle" });
     }
   };
@@ -176,7 +176,7 @@ export function CreateAgentDialog({
           void create();
         }}
       >
-        <Dialog.Title className="sr-only">New bot</Dialog.Title>
+        <Dialog.Title className="sr-only">Create a Scuttlehead</Dialog.Title>
         <DialogBody>
           <div className="relative">
             <DialogCloseButton />
@@ -188,7 +188,7 @@ export function CreateAgentDialog({
                 value={name}
                 onChange={(event) => setName(event.target.value)}
                 placeholder={fallbackName}
-                aria-label="Bot name"
+                aria-label="Scuttlehead name"
                 spellCheck={false}
                 className="mt-3 w-full rounded-control bg-transparent px-2 py-0.5 text-center text-[1.375rem] leading-7 font-semibold tracking-[-0.02em] text-fg caret-fg outline-none transition-colors duration-(--dur-hover) placeholder:text-fg-faint hover:bg-fg/3 focus-visible:bg-fg/4"
               />
@@ -280,7 +280,7 @@ export function CreateAgentDialog({
             ) : (
               <>
                 {phase.kind === "creating" && <DotSpinner variant="working" label="Creating" />}
-                Create Bot
+                Create a Scuttlehead
               </>
             )}
           </Button>

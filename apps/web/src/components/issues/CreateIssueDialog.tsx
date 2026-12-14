@@ -143,7 +143,7 @@ export function CreateIssueDialog({
     if (submitting || uploading) return;
     const trimmed = title.trim();
     if (!effectiveAgent) {
-      setError("Create a bot first so issues belong to a project.");
+      setError("Create a Scuttlehead first so issues belong to a project.");
       return;
     }
     if (trimmed.length === 0) {
@@ -250,7 +250,7 @@ export function CreateIssueDialog({
                     <span className="max-w-44 truncate">{effectiveAgent.name}</span>
                     <Icon icon={ChevronDownIcon} className="size-[0.8125rem] text-fg-faint" />
                   </Menu.Trigger>
-                  <MenuPopup label="Bot workspace" align="start" className="min-w-56">
+                  <MenuPopup label="Scuttlehead workspace" align="start" className="min-w-56">
                     <MenuGroup label="Workspace">
                       {agents.map((agent) => {
                         const active = agent.id === effectiveAgent.id;
@@ -283,7 +283,7 @@ export function CreateIssueDialog({
                   </MenuPopup>
                 </Menu.Root>
               ) : (
-                <span className="text-label text-fg-muted">No bot</span>
+                <span className="text-label text-fg-muted">No Scuttlehead</span>
               )}
               <Icon icon={ChevronRightIcon} className="size-[0.9375rem] shrink-0 text-fg-faint" />
               <Dialog.Title className="font-display text-label font-medium text-fg">
