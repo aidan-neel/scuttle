@@ -112,11 +112,13 @@ function ComposerActionGlyphs({ state }: { readonly state: keyof typeof TONE }) 
  */
 export function ComposerPrimaryAction({
   label,
+  stopLabel,
   ready,
   disabled,
   onStop,
 }: {
   readonly label: string;
+  readonly stopLabel: string;
   readonly ready: boolean;
   readonly disabled: boolean;
   readonly onStop: (() => void) | undefined;
@@ -129,7 +131,7 @@ export function ComposerPrimaryAction({
       type={stop !== undefined ? "button" : "submit"}
       variant={ready ? "primary" : "quiet"}
       size="icon"
-      aria-label={stop !== undefined ? "Stop running turn" : label}
+      aria-label={stop !== undefined ? stopLabel : label}
       disabled={stop === undefined && disabled}
       focusableWhenDisabled
       onClick={stop}

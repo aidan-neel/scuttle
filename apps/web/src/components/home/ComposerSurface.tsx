@@ -458,7 +458,8 @@ export function ComposerSurface({
             uploadingCount={uploadingCount}
             uploadError={uploadError}
             onDismissUploadError={clearUploadError}
-            running={running || stoppable}
+            running={running}
+            stoppable={stoppable}
             canSend={canSend}
             hasDraft={view.hasDraft || voice.dictating}
             onStop={onStop}

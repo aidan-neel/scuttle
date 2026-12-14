@@ -87,7 +87,7 @@ const crewApprovals: Scenario = {
     await ctx.shot("crew-approval-answered");
 
     const slow = await delegateFromCaptain(ctx, seed, "Slow worker", "Grind [slow:30]");
-    const stop = 'form button[aria-label="Stop running turn"]';
+    const stop = 'form button[aria-label="Stop all workers"]';
     await page.waitForSelector(LIVE_CREW_ROW, 20_000);
     check(
       "The crew row has no Stop all button",
@@ -97,7 +97,7 @@ const crewApprovals: Scenario = {
       .waitForSelector(stop, 20_000)
       .then(() => true)
       .catch(() => false);
-    check("The composer's Stop stands in while a worker runs", offered);
+    check("The composer names all workers as the target when the lead is idle", offered);
     if (!offered) return;
     await page.click(COMPOSER);
     await page.press("Escape");

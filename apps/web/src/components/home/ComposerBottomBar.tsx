@@ -99,6 +99,7 @@ interface ComposerActionRowProps {
   readonly uploadError: string | null;
   readonly onDismissUploadError: () => void;
   readonly running: boolean;
+  readonly stoppable?: boolean;
   readonly canSend: boolean;
   readonly hasDraft: boolean;
   readonly onStop: (() => void) | undefined;
@@ -115,6 +116,7 @@ export function ComposerActionRow({
   uploadError,
   onDismissUploadError,
   running,
+  stoppable = false,
   canSend,
   hasDraft,
   onStop,
@@ -149,7 +151,8 @@ export function ComposerActionRow({
             label={sendLabel}
             ready={hasDraft}
             disabled={!canSend}
-            onStop={running ? onStop : undefined}
+            onStop={running || stoppable ? onStop : undefined}
+            stopLabel={running ? "Stop running turn" : "Stop all workers"}
           />
         </div>
       </div>
