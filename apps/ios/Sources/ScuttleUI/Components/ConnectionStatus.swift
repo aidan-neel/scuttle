@@ -15,7 +15,6 @@ struct OnlineDot: View {
 }
 
 extension TransportTelemetry {
-    /// "Direct · 4ms", "Relay · 11ms", or the route state when there is no measurement yet.
     var chipText: String {
         let latency = rttMs.map { " · \(Formatting.latencyMs($0).replacingOccurrences(of: "ms", with: " ms"))" } ?? ""
         switch route {

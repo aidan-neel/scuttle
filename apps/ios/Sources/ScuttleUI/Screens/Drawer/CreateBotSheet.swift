@@ -134,7 +134,7 @@ struct CreateBotSheet: View {
                         .scuttlePrimaryButton(in: Capsule())
                 }
                 .buttonStyle(PressableStyle(pressedScale: 0.97))
-                .disabled(busy || targetEnv?.isOnline != true || name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                .disabled(busy || targetEnv?.isOnline != true || trimmedName.isEmpty)
             }
             .foregroundStyle(palette.fg)
         }
@@ -271,8 +271,11 @@ struct CreateBotSheet: View {
         .contentShape(Rectangle())
     }
 
+    private var trimmedName: String {
+        name.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
     private func create() async {
-        let trimmedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !busy, !trimmedName.isEmpty, let envId = targetEnv?.id else { return }
         busy = true
         error = nil
