@@ -129,6 +129,7 @@ export type TurnUsage = typeof TurnUsage.Type;
 
 export const Thread = Schema.Struct({
   id: ThreadId,
+  parentThreadId: Schema.optionalKey(ThreadId),
   projectId: ProjectId,
   projectName: Schema.String,
   title: Schema.String,
