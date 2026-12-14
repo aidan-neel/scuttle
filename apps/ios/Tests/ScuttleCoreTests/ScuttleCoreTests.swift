@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import ScuttleCore
 
-private struct MockTransport: HTTPTransport {
+struct MockTransport: HTTPTransport {
     let handler: @Sendable (URLRequest) async throws -> HTTPResponseData
     func send(_ request: URLRequest) async throws -> HTTPResponseData {
         try await handler(request)
