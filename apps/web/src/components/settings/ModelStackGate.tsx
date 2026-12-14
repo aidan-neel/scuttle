@@ -19,8 +19,8 @@ export function ModelStackGate({
         title="Model stack"
         description={
           enabled
-            ? "Workflows use these roles when delegating. Unassigned roles use the bot's model."
-            : "When off, bots use their selected model for all workers. Your saved settings stay here."
+            ? "Workflows use these roles when delegating. Unassigned roles use the Scuttlehead's model."
+            : "When off, Scuttleheads use their selected model for all workers. Your saved settings stay here."
         }
         action={
           <div className="flex items-center gap-2.5 text-label text-fg-muted">

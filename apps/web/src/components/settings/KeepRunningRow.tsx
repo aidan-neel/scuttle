@@ -3,12 +3,12 @@ import { useEffect, useState } from "react";
 import { getDesktopBridge } from "@/lib/desktopBridge.ts";
 import { SwitchRow } from "./primitives.tsx";
 
-const TITLE = "Keep Bots running when the window closes";
+const TITLE = "Keep Scuttleheads running when the window closes";
 
 export const keepRunningDescription = (platform: DesktopPlatform | undefined): string =>
   platform === "darwin"
-    ? "Closing the window leaves Scuttle in the menu bar so Bots keep working. Quit from the menu bar or press Cmd+Q to stop everything."
-    : "Closing the window leaves Scuttle in the tray so Bots keep working. Quit from the tray or press Alt+F4 to stop everything.";
+    ? "Closing the window leaves Scuttle in the menu bar so Scuttleheads keep working. Quit from the menu bar or press Cmd+Q to stop everything."
+    : "Closing the window leaves Scuttle in the tray so Scuttleheads keep working. Quit from the tray or press Alt+F4 to stop everything.";
 
 export function KeepRunningRow({ platform }: { readonly platform: DesktopPlatform | undefined }) {
   const bridge = getDesktopBridge();

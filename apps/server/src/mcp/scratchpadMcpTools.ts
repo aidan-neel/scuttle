@@ -10,13 +10,13 @@ export const SCRATCHPAD_MCP_TOOLS: ReadonlyArray<McpToolDefinition> = [
     name: "scuttle_scratchpad_read",
     title: "Read Scratchpad",
     description:
-      "Read this Bot's working scratchpad: living notes on the current goal, open threads of work, file paths, and next steps. Scuttle shows it to you at the start of every fresh context, so read it only when you need the latest copy mid-session.",
+      "Read this Scuttlehead's working scratchpad: living notes on the current goal, open threads of work, file paths, and next steps. Scuttle shows it to you at the start of every fresh context, so read it only when you need the latest copy mid-session.",
     inputSchema: { type: "object", properties: {}, required: [] },
   },
   {
     name: "scuttle_scratchpad_write",
     title: "Write Scratchpad",
-    description: `Update this Bot's working scratchpad, which survives context resets. Keep it short and current: the goal, what is in flight, exact file paths, blockers, and next steps. Durable facts and decisions belong in scuttle_memory_save instead. mode "replace" (default) rewrites the pad; "append" adds a line and drops the oldest lines past ${SCRATCHPAD_MAX_CHARS.toLocaleString("en-US")} characters.`,
+    description: `Update this Scuttlehead's working scratchpad, which survives context resets. Keep it short and current: the goal, what is in flight, exact file paths, blockers, and next steps. Durable facts and decisions belong in scuttle_memory_save instead. mode "replace" (default) rewrites the pad; "append" adds a line and drops the oldest lines past ${SCRATCHPAD_MAX_CHARS.toLocaleString("en-US")} characters.`,
     inputSchema: {
       type: "object",
       properties: {
@@ -38,7 +38,7 @@ export const dispatchScratchpadMcpTool = async (
 ): Promise<unknown> => {
   if (context.agentId === null) {
     throw new Error(
-      `${name} needs a Scuttle Bot thread. This thread belongs to no Bot; open the Bot's own thread or one of its delegated workers.`,
+      `${name} needs a Scuttlehead thread. This thread belongs to no Scuttlehead; open the Scuttlehead's own thread or one of its delegated workers.`,
     );
   }
   const agentId = AgentId.make(context.agentId);

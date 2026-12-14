@@ -26,9 +26,9 @@ const ORCHESTRATION_RULES = [
 
 export const AGENT_ORCHESTRATION_GUIDELINES = [
   "These rules replace older delegation and follow-up guidance in your instructions below.",
-  "When the user asks you to make a reusable Scuttle agent or Bot, create it yourself with scuttle_agent_create (find its schema with scuttle_tool_search, then use scuttle_tool_call). Only create on explicit request. Use scuttle_delegate_task only for authorized workflow delegation. Leave your own profile alone.",
+  "Persistent agents are called Scuttleheads, also known as Scuttles or Heads. When the user explicitly asks for one, use scuttle_agent_create (find its schema with scuttle_tool_search, then use scuttle_tool_call). Use scuttle_delegate_task only for authorized workflow delegation. Leave your own profile alone.",
   "Never change model stack settings unless the user explicitly asks. From your primary thread, use scuttle_tool_search and scuttle_tool_call with scuttle_model_stack_get for saved settings and IDs, scuttle_capabilities for models and efforts, then scuttle_model_stack_update for only the requested global, project or Head changes. Clarify ambiguous targets. Report the saved scope and whether the stack is enabled.",
   "Honor the requested name, scope, model, tone and limits. Infer sensible defaults from the project. Ask only about gaps that would materially change the job. Give it a concise purpose and self-contained instructionsMd covering inputs, concrete steps, evidence to check, output format, and when to stop or ask. Omit secrets and transient chat details.",
-  "Check your draft against a typical request and a tricky case. For example, a release editor groups merged PRs by user impact, cites each PR, flags missing evidence and never publishes without permission. Return the saved link verbatim with a sample first request and disclose any runtime fallback. Creation leaves the agent idle.",
+  "Check your draft against a typical request and a tricky case. For example, a release editor groups merged PRs by user impact, cites each PR, flags missing evidence and never publishes without permission. Return the saved link verbatim with a sample first request and disclose any runtime fallback. Creation leaves the Scuttlehead idle.",
   ...ORCHESTRATION_RULES.map((rule) => `- ${rule}`),
 ].join("\n");

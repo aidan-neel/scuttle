@@ -81,7 +81,7 @@ describe("ModelStackGate", () => {
   test("starts off and hides the size pickers", async () => {
     const { container } = await render();
     expect(toggle(container)?.getAttribute("aria-checked")).toBe("false");
-    expect(container.textContent).toContain("When off, bots use their selected model");
+    expect(container.textContent).toContain("When off, Scuttleheads use their selected model");
     expect(container.textContent).not.toContain("Investigation");
   });
 

@@ -32,7 +32,7 @@ interface ModelStackSectionProps {
 const SCOPE_OPTIONS: ReadonlyArray<SegmentOption<StackScopeKind>> = [
   { value: "global", label: "Global" },
   { value: "project", label: "Project" },
-  { value: "agent", label: "Bot" },
+  { value: "agent", label: "Head" },
 ];
 
 const REVIEW_GROUPS = [
@@ -158,7 +158,7 @@ export function ModelStackSection({
 
           {scopeKind === "agent" && activeAgent && (
             <Picker
-              label="Bot scope"
+              label="Head scope"
               value={activeAgent.id}
               options={agents.map((a) => ({
                 value: a.id,
@@ -185,10 +185,10 @@ export function ModelStackSection({
         {activeScope && (
           <p className="px-0.5 text-label text-fg-muted">
             {scopeKind === "global"
-              ? "Defaults for every project and bot."
+              ? "Defaults for every project and Scuttlehead."
               : scopeKind === "project"
                 ? `Overrides for ${activeProject?.name ?? "this project"}. Anything unset inherits from Global.`
-                : `Overrides for ${activeAgent?.name ?? "this bot"}. Anything unset inherits from its project, then Global.`}
+                : `Overrides for ${activeAgent?.name ?? "this Scuttlehead"}. Anything unset inherits from its project, then Global.`}
           </p>
         )}
       </div>
@@ -202,7 +202,7 @@ export function ModelStackSection({
           title={scopeKind === "global" ? "Clear global model stack?" : "Reset overrides?"}
           description={
             scopeKind === "global"
-              ? "This clears global model choices, custom roles and review seats. Project and bot overrides stay in place."
+              ? "This clears global model choices, custom roles and review seats. Project and Scuttlehead overrides stay in place."
               : "This removes local model choices, custom roles and review seats. Inherited settings will apply again."
           }
           confirmLabel={scopeKind === "global" ? "Clear all" : "Reset overrides"}
@@ -213,7 +213,7 @@ export function ModelStackSection({
         <div className="rounded-card bg-panel px-4 py-6 text-center text-label text-fg-muted shadow-raised">
           {scopeKind === "project"
             ? "Add a project first to set per-project models."
-            : "Create a bot first to set per-bot models."}
+            : "Create a Scuttlehead first to customize its models."}
         </div>
       ) : (
         <>
