@@ -213,6 +213,7 @@ public enum ThreadStatus: Codable, Sendable, Equatable {
 
 public struct ThreadItem: Codable, Sendable, Equatable, Identifiable {
     public let id: String
+    public let parentThreadId: String?
     public let projectId: String
     public let projectName: String
     public let title: String
@@ -233,8 +234,13 @@ public struct ThreadItem: Codable, Sendable, Equatable, Identifiable {
     public let createdAt: String
     public let updatedAt: String
 
+    public var isIdleWorker: Bool {
+        parentThreadId != nil && status == .idle && unreadAt == nil
+    }
+
     public init(
         id: String,
+        parentThreadId: String? = nil,
         projectId: String,
         projectName: String,
         title: String,
@@ -256,6 +262,7 @@ public struct ThreadItem: Codable, Sendable, Equatable, Identifiable {
         updatedAt: String
     ) {
         self.id = id
+        self.parentThreadId = parentThreadId
         self.projectId = projectId
         self.projectName = projectName
         self.title = title
