@@ -25,6 +25,11 @@ class LocalAutoPairError extends Schema.TaggedError<LocalAutoPairError>()("Local
 
 type Session = NonNullable<CloudState["session"]>;
 
+interface RegistrationRun {
+  readonly fresh: boolean;
+  observedCredsId: string | null;
+}
+
 export interface LocalEnvironmentOptions {
   readonly startupRetryMs?: readonly number[];
   readonly credsPath?: string | null;
@@ -94,7 +99,7 @@ export const makeLocalEnvironment = (
     }));
 
   const register = Effect.fn("LocalEnvironment.register")(
-    function* (session: Session, fresh: boolean) {
+    function* (session: Session, run: RegistrationRun, initialAttempt: boolean) {
       if (!path || !server || store.get().session?.token !== session.token) return;
       const read = readMachineCredsState(path);
       if (read.kind === "unreadable") {
@@ -110,6 +115,13 @@ export const makeLocalEnvironment = (
         );
       }
 
+      const { fresh } = run;
+      if (!initialAttempt && run.observedCredsId !== null && read.kind === "missing") {
+        yield* optOut(session, server);
+        return;
+      }
+
+      run.observedCredsId = creds?.environmentId ?? null;
       const prior = store.get().autoPair;
       const pair = recorded(session);
       if (
@@ -121,13 +133,14 @@ export const makeLocalEnvironment = (
         yield* revoke({ issuer: server, token: creds.machineToken }, creds.environmentId);
         if (local()?.machineToken !== creds.machineToken) return;
         yield* deleteCredentials(path);
+        run.observedCredsId = null;
         if (readMachineCredsState(path).kind !== "missing") return;
         yield* store.update(withoutPair);
         creds = null;
       }
 
       if (pair?.environmentId === null) {
-        if (!fresh) return;
+        if (!initialAttempt || !fresh) return;
         yield* store.update(withoutPair);
       }
 
@@ -162,6 +175,7 @@ export const makeLocalEnvironment = (
         if (local()?.machineToken !== creds.machineToken) return;
         if (!fresh) return yield* remove(session, { kind: "removed", id });
         yield* deleteCredentials(path);
+        run.observedCredsId = null;
         if (readMachineCredsState(path).kind !== "missing") return;
         if (owned) yield* store.update(withoutPair);
       }
@@ -282,14 +296,17 @@ export const makeLocalEnvironment = (
     const pair = recorded(session);
     const id = reason.kind === "removed" ? reason.id : pair?.environmentId;
     const creds = local();
-    if (!id || creds?.environmentId !== id) return;
+    if (!id || (creds ? creds.environmentId : pair?.environmentId) !== id) return;
 
-    if (reason.kind === "signOut") yield* revoke(session, id, creds.machineToken);
+    if (reason.kind === "signOut") yield* revoke(session, id, creds?.machineToken);
     if (reason.kind === "removed") yield* optOut(session, server);
 
-    const current = local();
-    if (current?.environmentId !== id || current.machineToken !== creds.machineToken) return;
-    yield* deleteCredentials(path);
+    if (creds) {
+      const current = local();
+      if (current?.environmentId !== id || current.machineToken !== creds.machineToken) return;
+      yield* deleteCredentials(path);
+    }
+
     if (reason.kind !== "removed") yield* store.update(withoutPair);
 
     return true;

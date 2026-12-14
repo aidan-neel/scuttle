@@ -58,11 +58,12 @@ export const makeSessionLifecycle = (
     fresh: boolean,
     stop: Latch.Latch,
   ) => {
+    const run = { fresh, observedCredsId: null };
     const attempt = (initialAttempt: boolean) =>
       Effect.gen(function* () {
         if (stop.isOpen() || activeSession()?.token !== session.token) return false;
 
-        return yield* local.register(session, initialAttempt && fresh);
+        return yield* local.register(session, run, initialAttempt);
       }).pipe(lock.withPermit);
 
     return Effect.gen(function* () {
