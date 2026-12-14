@@ -89,7 +89,9 @@ export const insertNewIssue = (
     createdAt: now,
   };
 
-  insertIssue(db, issue);
-  insertIssueActivity(db, activity);
+  db.transaction(() => {
+    insertIssue(db, issue);
+    insertIssueActivity(db, activity);
+  })();
   return { kind: "inserted", agent, issue, actor, activity };
 };

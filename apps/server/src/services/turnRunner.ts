@@ -27,7 +27,7 @@ import type * as EventBus from "./EventBus.ts";
 import { readActiveDelegationByChildThread } from "./agent/agentWorkStore.ts";
 import {
   commitAcceptedPromptEffects,
-  commitTurnContextEffects,
+  persistTurnContextEffects,
   type PendingContextEffects,
 } from "./agent/turnContextEffects.ts";
 import type { LiveTracker } from "./live/liveTracker.ts";
@@ -47,8 +47,8 @@ import { buildHarnessTurnInput } from "./turnRunInput.ts";
 import { makeTurnRecorder } from "./turnRecorder.ts";
 import {
   ingestReplyImages,
+  persistFirstUserTurnTitle,
   persistSettledTurn,
-  titleThreadFromFirstUserTurn,
 } from "./turnRunnerHelpers.ts";
 import { runWithTurnTimeout, type TurnTimeoutError } from "./turnTimeout.ts";
 
@@ -251,62 +251,98 @@ export const launchTurnExecution = (
       completedAt,
       outcome.status === "failed" ? "failed" : "completed",
     );
-    const { settledTurn, performance, events } = await retryWhileBusy(
-      db.transaction(() => {
-        const events = recorder.applySettlement(batch);
-        const reportedCost = recordHarnessResult(
-          db,
-          thread.id,
-          turn.id,
-          {
-            ...result,
-            ...omitUndefined({
-              finalText: report,
-              turnTotals: interrupted ? billedUsage : result?.turnTotals,
-            }),
-          },
-          // The outcome row writes the final report in its single UPDATE.
-          { writeFinalReport: false },
-        );
-        const costUsd =
-          reportedCost ??
-          (outcome.status === "completed" ? undefined : estimateTurnCost(model, billedUsage));
-        const settledTurn = persistSettledTurn(db, turnEpoch, turn, {
-          ...outcome,
-          usage: budgetedUsage,
-          finalizedUsage: interrupted ? billedUsage : budgetedUsage,
-          costUsd,
-          finalMessage,
-          thinkingText,
-          finalReport,
-          completedAt,
-          durationMs,
-        });
+    // Queued before the thread reads idle, so whatever starts next waits for it.
+    const checkpoint = outcome.commitEffects ? queuePostTurnCheckpoint() : undefined;
+    const ownsThread = !activeRun.superseded && activeRuns.get(thread.id)?.turnId === turn.id;
+    const nextStatus: ThreadStatus | undefined = ownsThread
+      ? outcome.status === "failed"
+        ? { kind: "error", message: outcome.errorMessage ?? "Turn failed" }
+        : { kind: "idle" }
+      : undefined;
 
-        const performance = recordTurnPerformance(
-          db,
-          {
-            providerId,
-            model,
-            threadId: thread.id,
-            turnId: turn.id,
+    const { settledTurn, performance, events, notifiedDelegations, updatedThread } =
+      await retryWhileBusy(
+        db.transaction(() => {
+          const events = recorder.applySettlement(batch);
+          const reportedCost = recordHarnessResult(
+            db,
+            thread.id,
+            turn.id,
+            {
+              ...result,
+              ...omitUndefined({
+                finalText: report,
+                turnTotals: interrupted ? billedUsage : result?.turnTotals,
+              }),
+            },
+            // The outcome row writes the final report in its single UPDATE.
+            { writeFinalReport: false },
+          );
+          const costUsd =
+            reportedCost ??
+            (outcome.status === "completed" ? undefined : estimateTurnCost(model, billedUsage));
+          const settledTurn = persistSettledTurn(db, turnEpoch, turn, {
+            ...outcome,
+            usage: budgetedUsage,
+            finalizedUsage: interrupted ? billedUsage : budgetedUsage,
+            costUsd,
+            finalMessage,
+            thinkingText,
+            finalReport,
+            completedAt,
             durationMs,
-            ...omitUndefined({
-              effort,
-              firstTokenMs: result?.firstTokenMs ?? firstTokenMs,
-              costUsd: outcome.status === "completed" ? costUsd : (settledTurn.costUsd ?? 0),
-            }),
-          },
-          billedUsage,
-          completedAt,
-        );
+            nextStatus,
+          });
 
-        return { settledTurn, performance, events };
-      }),
-      SETTLE_RETRY,
-    );
+          const performance = recordTurnPerformance(
+            db,
+            {
+              providerId,
+              model,
+              threadId: thread.id,
+              turnId: turn.id,
+              durationMs,
+              ...omitUndefined({
+                effort,
+                firstTokenMs: result?.firstTokenMs ?? firstTokenMs,
+                costUsd: outcome.status === "completed" ? costUsd : (settledTurn.costUsd ?? 0),
+              }),
+            },
+            billedUsage,
+            completedAt,
+          );
+
+          let notifiedDelegations: ReturnType<typeof persistTurnContextEffects> = [];
+          let retitled: Thread | null = null;
+          if (outcome.commitEffects) {
+            if (!promptAccepted && launchOptions?.pendingEffects) {
+              commitAcceptedPromptEffects(db, launchOptions.pendingEffects);
+            }
+            if (launchOptions?.pendingEffects) {
+              notifiedDelegations = persistTurnContextEffects({
+                db,
+                threadId: thread.id,
+                sessionEpoch: turnEpoch,
+                completedAt,
+                effects: launchOptions.pendingEffects,
+              });
+            }
+            if (activeRun.origin === "user") {
+              retitled = persistFirstUserTurnTitle(db, thread.id, thread.title);
+            }
+          }
+
+          const updatedThread = retitled ?? (ownsThread ? readThreadById(db, thread.id) : null);
+          return { settledTurn, performance, events, notifiedDelegations, updatedThread };
+        }),
+        SETTLE_RETRY,
+      );
+    if (outcome.commitEffects && launchOptions?.pendingEffects) promptAccepted = true;
     recorder.commitSettlement(batch);
     for (const event of [...events, ...batch.events]) eventBus.publishSync(event);
+    for (const delegation of notifiedDelegations) {
+      eventBus.publishSync({ kind: "agent.delegation.upserted", delegation });
+    }
     liveTurnBuffer.delete(turn.id);
     logRuntimeEvent({
       event: "turn.finished",
@@ -317,37 +353,12 @@ export const launchTurnExecution = (
       durationMs,
     });
 
-    if (outcome.commitEffects) {
-      acceptPrompt();
-      if (launchOptions?.pendingEffects) {
-        commitTurnContextEffects({
-          db,
-          eventBus,
-          threadId: thread.id,
-          sessionEpoch: turnEpoch,
-          completedAt,
-          effects: launchOptions.pendingEffects,
-        });
-      }
-      if (activeRun.origin === "user")
-        titleThreadFromFirstUserTurn(db, eventBus, thread.id, thread.title);
-    }
-
-    // Queued before the thread reads idle, so whatever starts next waits for it.
-    const checkpoint = outcome.commitEffects ? queuePostTurnCheckpoint() : undefined;
-
     if (performance && !isClosed())
       eventBus.publishSync({ kind: "perf.recorded", run: performance });
 
-    const ownsThread = !activeRun.superseded && activeRuns.get(thread.id)?.turnId === turn.id;
     releaseRun();
-    if (ownsThread) {
-      updateThreadStatus(
-        thread.id,
-        outcome.status === "failed"
-          ? { kind: "error", message: outcome.errorMessage ?? "Turn failed" }
-          : { kind: "idle" },
-      );
+    if (updatedThread && !isClosed()) {
+      eventBus.publishSync({ kind: "thread.upserted", thread: updatedThread });
     }
     eventBus.publishSync({ kind: "turn.upserted", turn: settledTurn });
     if (ownsThread && outcome.status !== "failed") {

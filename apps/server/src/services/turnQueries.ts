@@ -8,6 +8,7 @@ import {
   type ModelSelection,
   type PendingApproval,
   type Thread,
+  type ThreadStatus,
   type ThreadTurn,
   type TurnOrigin,
   type TurnStatus,
@@ -243,6 +244,33 @@ const toolActivityCountsFor = (
   return new Map(rows.map((row) => [row.turn_id, row.n]));
 };
 
+const decodeTurnRows = (
+  turnRows: ReadonlyArray<TurnRow>,
+  fallbackModelSelection: ModelSelection,
+  activitiesByTurn: ReadonlyMap<string, ActivityItem[]>,
+  approvalsByTurn: ReadonlyMap<string, PendingApproval[]>,
+): ThreadTurn[] => {
+  let lastJson: string | null = null;
+  let lastSelection = fallbackModelSelection;
+  return turnRows.map((row) => {
+    let modelSelection: ModelSelection;
+    if (row.model_selection_json === lastJson) {
+      modelSelection = lastSelection;
+    } else {
+      modelSelection = parseModelSelection(row.model_selection_json, fallbackModelSelection);
+      lastJson = row.model_selection_json;
+      lastSelection = modelSelection;
+    }
+    return rowToTurn(
+      row,
+      fallbackModelSelection,
+      activitiesByTurn.get(row.id) ?? [],
+      approvalsByTurn.get(row.id) ?? [],
+      modelSelection,
+    );
+  });
+};
+
 /** Reads only the newest turns of a thread, so a long thread never loads whole. */
 export const readRecentTurnsForThread = (
   db: Database,
@@ -280,28 +308,8 @@ export const readRecentTurnsForThread = (
     rowToApproval,
   );
 
-  let lastModelSelectionJson: string | null = null;
-  let lastModelSelection = thread.modelSelection;
-  const turns = turnRows.map((row) => {
-    let modelSelection: ModelSelection;
-    if (row.model_selection_json === lastModelSelectionJson) {
-      modelSelection = lastModelSelection;
-    } else {
-      modelSelection = parseModelSelection(row.model_selection_json, thread.modelSelection);
-      lastModelSelectionJson = row.model_selection_json;
-      lastModelSelection = modelSelection;
-    }
-    return rowToTurn(
-      row,
-      thread.modelSelection,
-      activitiesByTurn.get(row.id) ?? [],
-      approvalsByTurn.get(row.id) ?? [],
-      modelSelection,
-    );
-  });
-
   return {
-    turns,
+    turns: decodeTurnRows(turnRows, thread.modelSelection, activitiesByTurn, approvalsByTurn),
     toolActivityCounts: includeActivities ? new Map() : toolActivityCountsFor(db, turnIds),
   };
 };
@@ -319,28 +327,12 @@ export const readTurnsForThread = (db: Database, thread: Thread): ReadonlyArray<
     )
     .all(thread.id);
 
-  const activitiesByTurn = groupByTurn(activityRows, rowToActivity);
-  const approvalsByTurn = groupByTurn(approvalRows, rowToApproval);
-
-  let lastModelSelectionJson: string | null = null;
-  let lastModelSelection = thread.modelSelection;
-  return turnRows.map((row) => {
-    let modelSelection: ModelSelection;
-    if (row.model_selection_json === lastModelSelectionJson) {
-      modelSelection = lastModelSelection;
-    } else {
-      modelSelection = parseModelSelection(row.model_selection_json, thread.modelSelection);
-      lastModelSelectionJson = row.model_selection_json;
-      lastModelSelection = modelSelection;
-    }
-    return rowToTurn(
-      row,
-      thread.modelSelection,
-      activitiesByTurn.get(row.id) ?? [],
-      approvalsByTurn.get(row.id) ?? [],
-      modelSelection,
-    );
-  });
+  return decodeTurnRows(
+    turnRows,
+    thread.modelSelection,
+    groupByTurn(activityRows, rowToActivity),
+    groupByTurn(approvalRows, rowToApproval),
+  );
 };
 
 export const readTurnChildren = (
@@ -465,9 +457,11 @@ export const updateTurnOutcomeRow = (
   {
     lastUsage,
     finalReport,
+    nextStatus,
   }: {
     readonly lastUsage: ThreadTurn["usage"];
     readonly finalReport?: string | undefined;
+    readonly nextStatus?: ThreadStatus | undefined;
   } = { lastUsage: next.usage },
 ): void => {
   db.query(
@@ -487,14 +481,16 @@ export const updateTurnOutcomeRow = (
     finalReport ?? null,
     next.id,
   );
-  if (lastUsage) {
+  const updatedAt = next.completedAt ?? new Date().toISOString();
+  const statusJson = nextStatus ? JSON.stringify(nextStatus) : null;
+  const usageJson = lastUsage ? JSON.stringify(lastUsage) : null;
+  if (statusJson !== null || usageJson !== null) {
     db.query(
-      "UPDATE threads SET last_usage_json = ?, updated_at = ? WHERE id = ? AND session_epoch = ?",
-    ).run(
-      JSON.stringify(lastUsage),
-      next.completedAt ?? new Date().toISOString(),
-      threadId,
-      turnEpoch,
-    );
+      `UPDATE threads
+       SET status_json = COALESCE(?, status_json),
+           last_usage_json = CASE WHEN ? IS NOT NULL AND session_epoch = ? THEN ? ELSE last_usage_json END,
+           updated_at = ?
+       WHERE id = ? AND (? IS NOT NULL OR session_epoch = ?)`,
+    ).run(statusJson, usageJson, turnEpoch, usageJson, updatedAt, threadId, statusJson, turnEpoch);
   }
 };

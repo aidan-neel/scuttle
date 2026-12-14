@@ -1,4 +1,5 @@
 import type { Database } from "bun:sqlite";
+import type { AgentDelegation } from "@scuttle/contracts";
 import type * as EventBus from "../EventBus.ts";
 import { markModelStackSeen } from "../modelStackChanges.ts";
 import { updateThreadContextHash } from "../threadStore.ts";
@@ -28,6 +29,27 @@ export const commitAcceptedPromptEffects = (db: Database, effects: PendingContex
     markModelStackSeen(db, effects.modelStackSeen.agentId, effects.modelStackSeen.throughSeq);
 };
 
+export const persistTurnContextEffects = (input: {
+  readonly db: Database;
+  readonly threadId: string;
+  readonly sessionEpoch: number;
+  readonly completedAt: string;
+  readonly effects: PendingContextEffects;
+}): ReadonlyArray<AgentDelegation> => {
+  const { db, threadId, sessionEpoch, completedAt, effects } = input;
+  if (effects.contextHash !== undefined)
+    updateThreadContextHash(db, threadId, effects.contextHash, sessionEpoch);
+  recordMemoryAccess(db, effects.memoryIds, completedAt);
+  saveShownItems(db, threadId, sessionEpoch, effects.shownItems);
+  markDelegationsParentNotified(db, effects.results, completedAt);
+  const updated: AgentDelegation[] = [];
+  for (const { delegationId } of effects.results) {
+    const delegation = readDelegationByDelegationId(db, delegationId);
+    if (delegation) updated.push(delegation);
+  }
+  return updated;
+};
+
 export const commitTurnContextEffects = (input: {
   readonly db: Database;
   readonly eventBus: EventBus.EventBus["Service"];
@@ -36,14 +58,8 @@ export const commitTurnContextEffects = (input: {
   readonly completedAt: string;
   readonly effects: PendingContextEffects;
 }): void => {
-  const { db, eventBus, threadId, sessionEpoch, completedAt, effects } = input;
-  if (effects.contextHash !== undefined)
-    updateThreadContextHash(db, threadId, effects.contextHash, sessionEpoch);
-  recordMemoryAccess(db, effects.memoryIds, completedAt);
-  saveShownItems(db, threadId, sessionEpoch, effects.shownItems);
-  markDelegationsParentNotified(db, effects.results, completedAt);
-  for (const { delegationId } of effects.results) {
-    const delegation = readDelegationByDelegationId(db, delegationId);
-    if (delegation) eventBus.publishSync({ kind: "agent.delegation.upserted", delegation });
+  const updated = input.db.transaction(() => persistTurnContextEffects(input))();
+  for (const delegation of updated) {
+    input.eventBus.publishSync({ kind: "agent.delegation.upserted", delegation });
   }
 };

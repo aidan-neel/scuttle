@@ -6,6 +6,7 @@ import type {
   AssistantAttachment,
   PendingApproval,
   Thread,
+  ThreadStatus,
   ThreadTurn,
   TurnStatus,
   TurnUsage,
@@ -112,31 +113,39 @@ export const insertApprovalRow = (db: Database, approval: PendingApproval): void
   );
 };
 
+export const persistFirstUserTurnTitle = (
+  db: Database,
+  threadId: ThreadId,
+  titleAtLaunch: string,
+): Thread | null => {
+  try {
+    if (readAgentByPrimaryThreadId(db, threadId) !== null) return null;
+    if (readDelegationByChildThreadId(db, threadId)?.key !== undefined) return null;
+    const userTurns = readCompletedUserTitleTurns(db, threadId, 2);
+    if (userTurns.length !== 1) return null;
+    const current = readThreadById(db, threadId);
+    if (current?.title !== titleAtLaunch) return null;
+    const nextTitle = deriveThreadTitle(userTurns);
+    if (nextTitle.length === 0 || nextTitle === current.title) return null;
+    db.query("UPDATE threads SET title = ?, updated_at = ? WHERE id = ?").run(
+      nextTitle,
+      new Date().toISOString(),
+      threadId,
+    );
+    return readThreadById(db, threadId);
+  } catch {
+    return null;
+  }
+};
+
 export const titleThreadFromFirstUserTurn = (
   db: Database,
   eventBus: EventBus.EventBus["Service"],
   threadId: ThreadId,
   titleAtLaunch: string,
 ): void => {
-  try {
-    if (readAgentByPrimaryThreadId(db, threadId) !== null) return;
-    if (readDelegationByChildThreadId(db, threadId)?.key !== undefined) return;
-    const userTurns = readCompletedUserTitleTurns(db, threadId, 2);
-    if (userTurns.length !== 1) return;
-    const current = readThreadById(db, threadId);
-    if (current?.title !== titleAtLaunch) return;
-    const nextTitle = deriveThreadTitle(userTurns);
-    if (nextTitle.length === 0 || nextTitle === current.title) return;
-    db.query("UPDATE threads SET title = ?, updated_at = ? WHERE id = ?").run(
-      nextTitle,
-      new Date().toISOString(),
-      threadId,
-    );
-    const refreshed = readThreadById(db, threadId);
-    if (refreshed) eventBus.publishSync({ kind: "thread.upserted", thread: refreshed });
-  } catch {
-    return;
-  }
+  const refreshed = persistFirstUserTurnTitle(db, threadId, titleAtLaunch);
+  if (refreshed) eventBus.publishSync({ kind: "thread.upserted", thread: refreshed });
 };
 
 const findStoredCopy = (
@@ -206,6 +215,7 @@ export const persistSettledTurn = (
     readonly finalizedUsage: TurnUsage | undefined;
     readonly errorMessage?: string | undefined;
     readonly finalReport?: string | undefined;
+    readonly nextStatus?: ThreadStatus | undefined;
   },
 ): ThreadTurn => {
   const assistantAttachments = readAssistantAttachments(db, turn.id);
@@ -224,6 +234,7 @@ export const persistSettledTurn = (
   updateTurnOutcomeRow(db, turn.threadId, turnEpoch, settled, {
     lastUsage: outcome.usage,
     finalReport: outcome.finalReport,
+    nextStatus: outcome.nextStatus,
   });
   return settled;
 };

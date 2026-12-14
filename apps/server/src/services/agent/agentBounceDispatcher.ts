@@ -40,7 +40,7 @@ import {
   updateDelegationRow,
   updateThreadQuestionRow,
 } from "./agentWorkStore.ts";
-import { advanceLinkedIssue } from "./agentIssueTransitions.ts";
+import { persistLinkedIssueAdvance } from "./agentIssueTransitions.ts";
 import {
   ASK_PARENT_TOOL_HINT,
   finishBeforeReplySection,
@@ -124,25 +124,28 @@ export const settleChildDelegationOutcome = (
     completedAt,
     ...(pr.url ? { prUrl: pr.url } : latest.prUrl ? { prUrl: latest.prUrl } : {}),
   };
-  db.transaction(() => {
+  const { issueEvents, nextAgent } = db.transaction(() => {
     updateDelegationRow(db, nextDelegation);
     leftActive(nextDelegation.parentThreadId);
+    const issueEvents = persistLinkedIssueAdvance(db, nextDelegation, pr);
+    let nextAgent: Agent | null = null;
+    if (delegation.agentId) {
+      const parent = readAgentById(db, delegation.agentId);
+      if (parent && parent.primaryThreadId === delegation.parentThreadId) {
+        nextAgent = {
+          ...parent,
+          lastSummary: `[${delegation.title}]\n\n${(finalReport?.trim() || resultSummary).slice(0, AGENT_SUMMARY_LIMIT)}`,
+          needsAttention: true,
+          updatedAt: completedAt,
+        };
+        updateAgentRow(db, nextAgent);
+      }
+    }
+    return { issueEvents, nextAgent };
   })();
   eventBus.publishSync({ kind: "agent.delegation.upserted", delegation: nextDelegation });
-  advanceLinkedIssue(db, eventBus, nextDelegation, pr);
-  if (delegation.agentId) {
-    const parent = readAgentById(db, delegation.agentId);
-    if (parent && parent.primaryThreadId === delegation.parentThreadId) {
-      const nextAgent: Agent = {
-        ...parent,
-        lastSummary: `[${delegation.title}]\n\n${(finalReport?.trim() || resultSummary).slice(0, AGENT_SUMMARY_LIMIT)}`,
-        needsAttention: true,
-        updatedAt: completedAt,
-      };
-      updateAgentRow(db, nextAgent);
-      eventBus.publishSync({ kind: "agent.upserted", agent: nextAgent });
-    }
-  }
+  for (const event of issueEvents) eventBus.publishSync(event);
+  if (nextAgent) eventBus.publishSync({ kind: "agent.upserted", agent: nextAgent });
 };
 
 export const buildThreadDelegationBrief = (input: {

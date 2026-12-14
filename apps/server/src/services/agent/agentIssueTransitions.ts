@@ -5,6 +5,7 @@ import {
   type AgentIssue,
   type AgentIssueActivity,
   type AgentIssueState,
+  type ServerPushEvent,
   isActiveDelegationStatus,
 } from "@scuttle/contracts";
 import { AgentIssueActivityId } from "@scuttle/shared/ids";
@@ -34,6 +35,36 @@ export const describeStateMove = (
 ): string =>
   `Moved from ${ISSUE_STATE_LABELS[from]} to ${ISSUE_STATE_LABELS[to]}${cause ? ` ${cause}` : ""}.`;
 
+export const persistAutomaticIssueUpdate = (
+  db: Database,
+  before: AgentIssue,
+  after: AgentIssue,
+  cause: string,
+  activityIfUnchanged?: string,
+): ReadonlyArray<ServerPushEvent> => {
+  const events: ServerPushEvent[] = [{ kind: "agent.issue.upserted", issue: after }];
+  const changed = before.state !== after.state;
+  const body = changed ? describeStateMove(before.state, after.state, cause) : activityIfUnchanged;
+  const activity: AgentIssueActivity | null = body
+    ? {
+        id: AgentIssueActivityId.make(crypto.randomUUID()),
+        issueId: after.id,
+        agentId: after.agentId,
+        actorKind: "agent",
+        actorAgentId: after.agentId,
+        kind: changed ? "state_changed" : "updated",
+        body,
+        createdAt: after.updatedAt,
+      }
+    : null;
+  db.transaction(() => {
+    updateIssueRow(db, after);
+    if (activity) insertIssueActivity(db, activity);
+  })();
+  if (activity) events.push({ kind: "agent.issue.activity.created", activity });
+  return events;
+};
+
 export const saveAutomaticIssueUpdate = (
   db: Database,
   eventBus: EventBus.EventBus["Service"],
@@ -42,23 +73,9 @@ export const saveAutomaticIssueUpdate = (
   cause: string,
   activityIfUnchanged?: string,
 ): void => {
-  updateIssueRow(db, after);
-  eventBus.publishSync({ kind: "agent.issue.upserted", issue: after });
-  const changed = before.state !== after.state;
-  const body = changed ? describeStateMove(before.state, after.state, cause) : activityIfUnchanged;
-  if (!body) return;
-  const activity: AgentIssueActivity = {
-    id: AgentIssueActivityId.make(crypto.randomUUID()),
-    issueId: after.id,
-    agentId: after.agentId,
-    actorKind: "agent",
-    actorAgentId: after.agentId,
-    kind: changed ? "state_changed" : "updated",
-    body,
-    createdAt: after.updatedAt,
-  };
-  insertIssueActivity(db, activity);
-  eventBus.publishSync({ kind: "agent.issue.activity.created", activity });
+  for (const event of persistAutomaticIssueUpdate(db, before, after, cause, activityIfUnchanged)) {
+    eventBus.publishSync(event);
+  }
 };
 
 export const isStartable = (state: AgentIssueState): boolean =>
@@ -74,15 +91,14 @@ interface SettledPr {
   readonly number?: number | undefined;
 }
 
-export const advanceLinkedIssue = (
+export const persistLinkedIssueAdvance = (
   db: Database,
-  eventBus: EventBus.EventBus["Service"],
   settled: AgentDelegation,
   pr: SettledPr = {},
-): void => {
+): ReadonlyArray<ServerPushEvent> => {
   const issue =
     settled.issueId && settled.agentId ? readIssueById(db, settled.agentId, settled.issueId) : null;
-  if (!issue) return;
+  if (!issue) return [];
   const others = listOtherIssueWorkers(db, issue.id, settled.id);
   const round = [
     settled.status,
@@ -99,12 +115,22 @@ export const advanceLinkedIssue = (
   };
   const worker = settled.key ?? settled.title;
   const failed = settled.status === "failed";
-  saveAutomaticIssueUpdate(
+  return persistAutomaticIssueUpdate(
     db,
-    eventBus,
     issue,
     next,
     `when ${worker} ${failed ? "failed" : "finished"}`,
     failed ? `${worker} failed.` : undefined,
   );
+};
+
+export const advanceLinkedIssue = (
+  db: Database,
+  eventBus: EventBus.EventBus["Service"],
+  settled: AgentDelegation,
+  pr: SettledPr = {},
+): void => {
+  for (const event of persistLinkedIssueAdvance(db, settled, pr)) {
+    eventBus.publishSync(event);
+  }
 };
