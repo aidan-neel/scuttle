@@ -1,7 +1,7 @@
 import type { ThreadTurn } from "@scuttle/contracts";
 import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { prefersSmooth } from "@/lib/motion.ts";
-import { createBlockResizeFilter } from "@/lib/resizeFilter.ts";
+import { createBlockResizeFilter, observedBlockSize } from "@/lib/resizeFilter.ts";
 import {
   AT_BOTTOM_PX,
   CLAMP_BAND_PX,
@@ -24,7 +24,14 @@ import {
 } from "./pinRules.ts";
 import { SETTLE_END } from "./crew/readerHold.ts";
 import { bottomPaddingOf, makeEndRoom, markAnchorReserve } from "./endRoom.ts";
-import { makeScrollHold, type ReserveRef, type ScrollHold } from "./scrollHold.ts";
+import {
+  contentOf,
+  keepNothing,
+  landAtBottom,
+  makeScrollHold,
+  type ReserveRef,
+  type ScrollHold,
+} from "./scrollHold.ts";
 
 export type { ScrollHold } from "./scrollHold.ts";
 
@@ -32,7 +39,6 @@ export const OPEN_SETTLE_MS = 600;
 const READER_INPUT_MS = 300;
 const SETTLE_WATCH = { subtree: true, childList: true, attributeFilter: ["style", "class"] };
 const ROUNDING_PX = 0.5;
-const keepNothing = () => {};
 
 interface StickToBottom {
   readonly isAtBottom: boolean;
@@ -46,14 +52,6 @@ interface StickToBottom {
    */
   readonly layoutStepped: () => void;
 }
-
-const contentOf = (
-  scrollRef: RefObject<HTMLDivElement | null>,
-  contentRef: RefObject<HTMLDivElement | null> | undefined,
-) => {
-  const content = contentRef?.current ?? scrollRef.current?.firstElementChild;
-  return content instanceof HTMLElement ? content : null;
-};
 
 export function useStickToBottom(
   scrollRef: RefObject<HTMLDivElement | null>,
@@ -84,6 +82,7 @@ export function useStickToBottom(
   const suppressPinUntilRef = useRef(0);
   const easeFromMsRef = useRef(0);
   const viewportPxRef = useRef<number | null>(null);
+  const initialContentPxRef = useRef<number | null>(null);
   const prevTrackRef = useRef<TurnTrack>({ key: resetKey, lastTurnId, count: turns.length });
   const settleRef = useRef<((paced: boolean, reaching?: boolean) => void) | null>(null);
   const [room] = useState(makeEndRoom);
@@ -202,8 +201,9 @@ export function useStickToBottom(
     scroller.cancel();
     suppressPinUntilRef.current = 0;
     room.clear(contentOf(scrollRef, contentRef));
-    el.scrollTop = el.scrollHeight;
-    mark.set(el.scrollTop, 0);
+    const landed = landAtBottom(el, mark);
+    viewportPxRef.current = landed.clientHeight;
+    initialContentPxRef.current = landed.scrollHeight;
     setIsAtBottom((prev) => (prev ? prev : true));
     return scroller.cancel;
   }, [contentRef, hasTurns, mark, resetKey, room, scroller, scrollRef]);
@@ -213,12 +213,18 @@ export function useStickToBottom(
     const content = contentOf(scrollRef, contentRef);
     if (!el || !content) return;
 
-    const startPx = el.clientHeight;
+    const startPx = viewportPxRef.current ?? el.clientHeight;
     viewportPxRef.current = startPx;
-    resizeReserves(startPx);
-    let contentPx = el.scrollHeight;
+    if (reserves.size > 0) resizeReserves(startPx);
+    let contentPx = initialContentPxRef.current ?? el.scrollHeight;
+    initialContentPxRef.current = null;
     let resizedAtMs = Number.NEGATIVE_INFINITY;
-    const settle = (paced: boolean, reaching = false) => {
+    let settleFrame: number | null = null;
+    const settle = (paced: boolean, reaching = false, observedContentPx?: number) => {
+      if (settleFrame !== null) {
+        cancelAnimationFrame(settleFrame);
+        settleFrame = null;
+      }
       const nowMs = performance.now();
       const sinceResizeMs = nowMs - resizedAtMs;
       resizedAtMs = nowMs;
@@ -231,11 +237,11 @@ export function useStickToBottom(
       if (resizedPx !== 0 || room.heldPx() !== 0) {
         roomGrowthPx = room.resize(content, resizedPx, reaching);
         // The anchored turn's reserve has to shrink in this frame, or the end it pins moves twice.
-        if (resizedPx !== 0) resizeReserves(viewportPx);
+        if (resizedPx !== 0 && reserves.size > 0) resizeReserves(viewportPx);
       }
       // Fill tracks the followed row and the content's flow even with no room, which a later
       // resize spends.
-      room.fill(content);
+      room.fill(content, observedContentPx);
       const viewportShrinkPx = resizedPx + roomGrowthPx;
       // One read of the box serves the growth, the clamp and the distance.
       const scrollHeight = el.scrollHeight;
@@ -320,7 +326,7 @@ export function useStickToBottom(
     };
     const hasBlockResize = createBlockResizeFilter();
     const onResize = (entries: ReadonlyArray<ResizeObserverEntry>) => {
-      if (hasBlockResize(entries)) settle(false);
+      if (hasBlockResize(entries)) settle(false, false, observedBlockSize(entries, content));
     };
     const settleNow = () => settle(false);
     el.addEventListener(SETTLE_END, settleNow);
@@ -332,7 +338,6 @@ export function useStickToBottom(
     // Reduced motion lands every height in the commit that changes it, so transcript mutations
     // settle in the next frame's callbacks, before that commit paints: once per frame, since each
     // settle reads layout. The resize observer already reports every composer dock resize.
-    let settleFrame: number | null = null;
     const settleNextFrame = () => {
       if (settleFrame !== null) return;
       settleFrame = requestAnimationFrame(() => {
@@ -485,12 +490,5 @@ export function useStickToBottom(
     scroller.toBottom(el, prefersSmooth(), "reach");
   };
 
-  return {
-    isAtBottom,
-    scrollToBottom,
-    unpin,
-    anchoredTurnId,
-    scrollHold,
-    layoutStepped,
-  };
+  return { isAtBottom, scrollToBottom, unpin, anchoredTurnId, scrollHold, layoutStepped };
 }

@@ -16,6 +16,8 @@ export interface ResourceCache<V> {
   readonly subscribe: (listener: () => void) => () => void;
   /** Starts a fetch unless one is already in flight; the cached value stays on show meanwhile. */
   readonly refresh: (key: string) => void;
+  /** Starts a fetch only when no fresh value was loaded within `maxAgeMs`. */
+  readonly refreshIfStale: (key: string, maxAgeMs: number) => void;
   /** Refreshes, then resolves with the value. Rejects only when there is no value at all. */
   readonly ensure: (key: string) => Promise<V>;
   /** Applies a push delta to a loaded value. */
@@ -43,6 +45,7 @@ export function createResourceCache<V>(options: {
 }): ResourceCache<V> {
   const maxEntries = options.maxEntries ?? 64;
   const entries = new Map<string, Resource<V>>();
+  const loadedAt = new Map<string, number>();
   const waiters = new Map<string, Waiter<V>[]>();
   const listeners = new Set<() => void>();
   let snapshot: ReadonlyMap<string, Resource<V>> | null = null;
@@ -52,7 +55,10 @@ export function createResourceCache<V>(options: {
   const trim = () => {
     for (const [key, entry] of entries) {
       if (entries.size <= maxEntries) return;
-      if (!isResourceInFlight(entry) && !waiters.has(key)) entries.delete(key);
+      if (!isResourceInFlight(entry) && !waiters.has(key)) {
+        entries.delete(key);
+        loadedAt.delete(key);
+      }
     }
   };
 
@@ -73,6 +79,12 @@ export function createResourceCache<V>(options: {
     if (next === previous) return;
     entries.delete(key);
     entries.set(key, next);
+    if (event.kind === "resolved" || event.kind === "set") {
+      if (next.kind === "ready" && !next.stale) loadedAt.set(key, Date.now());
+      else loadedAt.delete(key);
+    } else if (event.kind === "invalidate" || event.kind === "evict") {
+      loadedAt.delete(key);
+    }
     if (resourceRequestStarted(previous, next)) run(key, next.seq);
     trim();
     settleWaiters(key, next);
@@ -90,6 +102,21 @@ export function createResourceCache<V>(options: {
 
   const refresh = (key: string) => dispatch(key, { kind: "request" });
 
+  const refreshIfStale = (key: string, maxAgeMs: number) => {
+    const entry = get(key);
+    if (isResourceInFlight(entry)) return;
+    const timestamp = loadedAt.get(key);
+    if (
+      entry.kind === "ready" &&
+      !entry.stale &&
+      timestamp !== undefined &&
+      Date.now() - timestamp < maxAgeMs
+    ) {
+      return;
+    }
+    refresh(key);
+  };
+
   return {
     get,
     entries: () => {
@@ -101,6 +128,7 @@ export function createResourceCache<V>(options: {
       return () => listeners.delete(listener);
     },
     refresh,
+    refreshIfStale,
     ensure: (key) => {
       refresh(key);
       return new Promise<V>((resolve, reject) => {
@@ -124,9 +152,13 @@ export function createResourceCache<V>(options: {
 export function useResource<V>(
   cache: ResourceCache<V>,
   key: string | null,
-  policy: { readonly enabled?: boolean; readonly refreshMs?: number } = {},
+  policy: {
+    readonly enabled?: boolean;
+    readonly refreshMs?: number;
+    readonly staleMs?: number;
+  } = {},
 ): Resource<V> {
-  const { enabled = true, refreshMs } = policy;
+  const { enabled = true, refreshMs, staleMs } = policy;
   const read = () => (key === null ? idleResource : cache.get(key));
   const state = useSyncExternalStore(cache.subscribe, read, read);
 
@@ -137,11 +169,12 @@ export function useResource<V>(
 
   useEffect(() => {
     if (key === null || !enabled) return;
-    cache.refresh(key);
+    if (staleMs !== undefined) cache.refreshIfStale(key, staleMs);
+    else cache.refresh(key);
     if (refreshMs === undefined) return;
     const timer = setInterval(() => cache.refresh(key), refreshMs);
     return () => clearInterval(timer);
-  }, [cache, key, enabled, refreshMs]);
+  }, [cache, key, enabled, refreshMs, staleMs]);
 
   return state;
 }

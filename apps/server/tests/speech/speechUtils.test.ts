@@ -9,8 +9,8 @@ import { removeSpeechFillerWords } from "../../src/speech/fillerWords.ts";
 import { DEFAULT_SPEECH_MODEL_ID } from "@scuttle/contracts";
 import {
   getSpeechModel,
+  getSpeechModels,
   isSpeechPlatformSupported,
-  SPEECH_MODELS,
 } from "../../src/speech/model.ts";
 import { SILERO_VAD } from "../../src/speech/silero.ts";
 
@@ -127,7 +127,7 @@ describe("speech audio", () => {
 
 describe("speech catalog and platform", () => {
   test("loads catalog models and pinned silero definition", () => {
-    expect(SPEECH_MODELS.length).toBeGreaterThan(5);
+    expect(getSpeechModels().length).toBeGreaterThan(5);
     expect(getSpeechModel(DEFAULT_SPEECH_MODEL_ID)?.name).toBe("Parakeet Unified English 0.6B");
     expect(SILERO_VAD.size).toBe(1_241_056);
     expect(SILERO_VAD.sha256).toBe(

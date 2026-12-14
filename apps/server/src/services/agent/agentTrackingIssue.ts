@@ -38,20 +38,23 @@ export const makeTrackingIssue = (
   let created: AgentIssue | null = null;
   const issue = () => {
     if (created !== null) return created;
-    const saved = insertNewIssue(
-      db,
-      agent.id,
-      {
-        title: request.title.trim() || "Delegated task",
-        description: trackingDescription(request.brief),
-        state: "todo",
-        assignee: { kind: "agent", agentId: agent.id },
-        actor: "agent",
-      },
-      new Set(),
-    );
+    const saved = db.transaction(() => {
+      const inserted = insertNewIssue(
+        db,
+        agent.id,
+        {
+          title: request.title.trim() || "Delegated task",
+          description: trackingDescription(request.brief),
+          state: "todo",
+          assignee: { kind: "agent", agentId: agent.id },
+          actor: "agent",
+        },
+        new Set(),
+      );
+      if (inserted.kind === "inserted") markTrackingIssue(db, inserted.issue.id);
+      return inserted;
+    })();
     if (saved.kind === "rejected") return saved.error;
-    markTrackingIssue(db, saved.issue.id);
     eventBus.publishSync({ kind: "agent.issue.activity.created", activity: saved.activity });
     eventBus.publishSync({ kind: "agent.issue.upserted", issue: saved.issue });
     created = saved.issue;

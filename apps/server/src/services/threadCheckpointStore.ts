@@ -5,7 +5,7 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import type * as CheckpointService from "./CheckpointService.ts";
 import type * as EventBus from "./EventBus.ts";
-import { readThreadById } from "./threadStore.ts";
+import { threadExists } from "./threadStore.ts";
 
 const decodeFiles = Schema.decodeUnknownSync(Schema.fromJsonString(CheckpointFiles));
 const MAX_CHECKPOINT_FILES = 100;
@@ -97,7 +97,7 @@ const ensureBaselineCheckpoint = async (input: PreTurnInput): Promise<ThreadChec
     const captured = await Effect.runPromise(
       checkpointService.captureCheckpoint({ cwd: thread.cwd, threadId: thread.id, ordinal: 0 }),
     );
-    if (!captured || !readThreadById(db, thread.id) || readCheckpointByOrdinal(db, thread.id, 0)) {
+    if (!captured || !threadExists(db, thread.id) || readCheckpointByOrdinal(db, thread.id, 0)) {
       return null;
     }
     const stored = insertCheckpointRow(db, {
@@ -155,7 +155,7 @@ export const capturePostTurnCheckpoint = async (input: {
     const captured = await Effect.runPromise(
       checkpointService.captureCheckpoint({ cwd: thread.cwd, threadId: thread.id, ordinal }),
     );
-    if (!captured || !readThreadById(db, thread.id)) return null;
+    if (!captured || !threadExists(db, thread.id)) return null;
     const fromRef = input.preTurnCommitOid ?? prev?.ref;
     const emptyDiff = { filesChanged: 0, insertions: 0, deletions: 0, files: [] };
     const diff = fromRef

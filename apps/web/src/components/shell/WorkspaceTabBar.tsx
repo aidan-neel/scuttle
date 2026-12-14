@@ -115,7 +115,7 @@ export function WorkspaceTabBar({
 
   const activeTab = tabFromPathname(pathname);
   const activeKey = activeTab ? tabKey(activeTab) : null;
-  useTabListScroll(tabList, activeKey);
+  const tabListOverflowing = useTabListScroll(tabList, activeKey);
 
   const [launch] = useState(() => createWorkspaceTabRestore(router.history));
   const [stored, setStored] = useState(() =>
@@ -288,6 +288,7 @@ export function WorkspaceTabBar({
             list={tabList}
             items={buildOverflowItems}
             onSelect={(tab) => void navigate({ to: tabPath(tab) })}
+            overflowing={tabListOverflowing}
           />
         }
       >

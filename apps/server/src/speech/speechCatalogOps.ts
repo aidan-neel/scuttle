@@ -7,7 +7,7 @@ import type {
   SpeechStatus,
 } from "@scuttle/contracts";
 import * as Effect from "effect/Effect";
-import { getSpeechModel, SPEECH_MODELS, type SpeechModel } from "./model.ts";
+import { getSpeechModel, getSpeechModels, type SpeechModel } from "./model.ts";
 import {
   type SpeechError,
   SpeechModelNotFoundError,
@@ -77,7 +77,7 @@ export const buildSpeechModelsList = Effect.fn("SpeechService.buildSpeechModelsL
     readonly includeBenchmarks: boolean;
   }): Effect.fn.Return<SpeechModelsResponse> {
     const models = yield* Effect.forEach(
-      SPEECH_MODELS,
+      getSpeechModels(),
       (definition) =>
         Effect.all([input.store.isReady(definition), input.store.linkedFrom(definition)]).pipe(
           Effect.map(([ready, linkedFrom]): SpeechModelInfo => {
@@ -152,7 +152,7 @@ export const removeInstalledSpeechModel = (input: {
       .pipe(Effect.mapError((cause) => toSpeechError("model removal", cause)));
     if (input.selectedId !== input.modelId) return;
     const candidates = yield* Effect.forEach(
-      SPEECH_MODELS.filter((candidate) => candidate.id !== input.modelId),
+      getSpeechModels().filter((candidate) => candidate.id !== input.modelId),
       (candidate) =>
         input.store.isReady(candidate).pipe(Effect.map((ready) => ({ candidate, ready }))),
       { concurrency: "unbounded" },

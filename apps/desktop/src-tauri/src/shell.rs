@@ -11,6 +11,7 @@ use crate::bridge::{
     self, BEFORE_QUIT_EVENT, BuildFlavor, DesktopInfo, Platform, RUNTIME_STATE_EVENT,
 };
 use crate::frame_tracker::FrameTracker;
+use crate::graphics;
 use crate::ipc_scope::{IpcGrants, origin_of};
 use crate::launcher::ShellLauncher;
 use crate::log::{DesktopLog, RotatingLog, SERVER_LOG_MAX_BYTES};
@@ -212,6 +213,22 @@ fn wsl_data_folder(identifier: &str) -> &'static str {
     }
 }
 
+fn initial_update_state(
+    flavor: BuildFlavor,
+    package_version: &str,
+    track: crate::update_track::Track,
+) -> UpdateState {
+    if flavor == BuildFlavor::Stable {
+        UpdateState::idle(package_version, track)
+    } else {
+        UpdateState::unsupported(
+            package_version,
+            track,
+            "Local dev builds are updated with bun run desktop:install.",
+        )
+    }
+}
+
 pub fn setup(app: &mut App) -> Result<(), Box<dyn std::error::Error>> {
     let handle = app.handle().clone();
     let data_dir = app.path().app_local_data_dir()?;
@@ -224,9 +241,10 @@ pub fn setup(app: &mut App) -> Result<(), Box<dyn std::error::Error>> {
         package_version.clone()
     };
     let platform = Platform::current();
+    let graphics_policy = graphics::detect_policy(platform, &env.graphics);
     log.info(
         "app-start",
-        &json!({ "version": app_version, "platform": platform, "pid": std::process::id() }),
+        &json!({ "version": app_version, "platform": platform, "pid": std::process::id(), "graphics": graphics_policy }),
     );
 
     let http = reqwest::Client::builder().build()?;
@@ -252,17 +270,8 @@ pub fn setup(app: &mut App) -> Result<(), Box<dyn std::error::Error>> {
         .and_then(|url| origin_of(url.as_str()));
 
     let flavor = build_flavor(tauri::is_dev(), &app.config().identifier);
-    let is_dev_build = flavor != BuildFlavor::Stable;
     let track = read_track(&data_dir, &package_version);
-    let initial_update = if is_dev_build {
-        UpdateState::unsupported(
-            &package_version,
-            track,
-            "Local dev builds are updated with bun run desktop:install.",
-        )
-    } else {
-        UpdateState::idle(&package_version, track)
-    };
+    let initial_update = initial_update_state(flavor, &package_version, track);
     let updater = UpdateController::new(
         handle.clone(),
         sanitize_repo(env.update_repo.as_deref()),
@@ -305,6 +314,7 @@ pub fn setup(app: &mut App) -> Result<(), Box<dyn std::error::Error>> {
             init_script,
             placement,
             flavor,
+            graphics: graphics_policy,
         },
     )?;
     if let Err(error) = crate::tray::install(&handle) {
@@ -313,7 +323,7 @@ pub fn setup(app: &mut App) -> Result<(), Box<dyn std::error::Error>> {
             .log
             .error("tray-failed", &json!({ "error": error.to_string() }));
     }
-    if !is_dev_build {
+    if flavor == BuildFlavor::Stable {
         updater.spawn_background_checks();
     }
 

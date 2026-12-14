@@ -5,6 +5,7 @@ import type {
   HighlightResultMessage,
   HighlightTransport,
 } from "./codeHighlightProtocol.ts";
+import { codeHighlightWorkerUrl } from "./codeHighlightWorkerUrl.ts";
 
 export interface HighlightWorker {
   onmessage: ((event: MessageEvent<HighlightResultMessage>) => void) | null;
@@ -120,7 +121,7 @@ export const createDefaultTransport = (): HighlightTransport => {
   if (typeof Worker !== "function") return inline;
 
   const spawn = () =>
-    new Worker(new URL("./codeHighlight.worker.ts", import.meta.url), {
+    new Worker(codeHighlightWorkerUrl(), {
       type: "module",
       name: "code-highlight",
     });

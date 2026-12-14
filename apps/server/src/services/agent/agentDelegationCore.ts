@@ -270,10 +270,12 @@ export const makeAgentDelegationCore = (deps: {
       ...(linkedIssue ? { issueId: linkedIssue.id } : {}),
       createdAt: new Date().toISOString(),
     };
-    insertDelegation(db, delegation, input.batchId);
+    const retitled = db.transaction(() => {
+      insertDelegation(db, delegation, input.batchId);
+      return renameThreadRow(db, childThread.id, key);
+    })();
     slot.release();
     eventBus.publishSync({ kind: "agent.delegation.upserted", delegation });
-    const retitled = renameThreadRow(db, childThread.id, key);
     if (retitled) eventBus.publishSync({ kind: "thread.upserted", thread: retitled });
     return { input, delegation, turn: { prompt, ...issueTurnAttachments(linkedIssue) } };
   });

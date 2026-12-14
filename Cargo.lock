@@ -3141,6 +3141,7 @@ dependencies = [
  "time",
  "tokio",
  "unicode-normalization",
+ "webkit2gtk",
 ]
 
 [[package]]

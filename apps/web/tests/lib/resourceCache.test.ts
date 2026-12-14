@@ -85,4 +85,30 @@ describe("resource cache", () => {
     expect(cache.entries()).not.toBe(before);
     expect(cache.entries().get("k")?.kind).toBe("ready");
   });
+
+  test("refreshIfStale skips fresh entries and refetches after expiry or invalidation", async () => {
+    const { cache, calls } = scripted([
+      () => Promise.resolve("v1"),
+      () => Promise.resolve("v2"),
+      () => Promise.resolve("v3"),
+    ]);
+    cache.refreshIfStale("k", 5_000);
+    await flush();
+    expect(calls).toEqual(["k"]);
+
+    cache.refreshIfStale("k", 5_000);
+    await flush();
+    expect(calls).toEqual(["k"]);
+
+    cache.invalidate("k");
+    cache.refreshIfStale("k", 5_000);
+    await flush();
+    expect(calls).toEqual(["k", "k"]);
+    expect(resourceValue(cache.get("k"))).toBe("v2");
+
+    cache.refreshIfStale("k", 0);
+    await flush();
+    expect(calls).toEqual(["k", "k", "k"]);
+    expect(resourceValue(cache.get("k"))).toBe("v3");
+  });
 });

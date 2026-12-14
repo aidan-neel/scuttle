@@ -3,6 +3,7 @@ mod bridge;
 mod commands;
 mod file_save;
 mod frame_tracker;
+mod graphics;
 mod ipc_scope;
 mod launcher;
 mod log;

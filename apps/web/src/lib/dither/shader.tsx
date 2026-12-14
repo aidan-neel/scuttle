@@ -318,6 +318,7 @@ export const DitherShader = ({
       alpha: true,
       antialias: false,
       depth: false,
+      failIfMajorPerformanceCaveat: true,
       powerPreference: "low-power",
       premultipliedAlpha: true,
       preserveDrawingBuffer: true,

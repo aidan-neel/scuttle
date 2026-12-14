@@ -88,7 +88,7 @@ const decodeThreadAttachments = Schema.decodeUnknownOption(Schema.Array(ThreadAt
 export const parseThreadAttachments = (
   raw: string | null | undefined,
 ): ReadonlyArray<ThreadAttachment> => {
-  if (!raw) return [];
+  if (!raw || raw === "[]") return [];
   const decoded = decodeThreadAttachments(safeJsonParse(raw));
   return decoded._tag === "Some" ? decoded.value : [];
 };
@@ -96,7 +96,7 @@ export const parseThreadAttachments = (
 const decodePromptChips = Schema.decodeUnknownOption(PromptChips);
 
 export const parsePromptChips = (raw: string | null | undefined): PromptChips => {
-  if (!raw) return [];
+  if (!raw || raw === "[]") return [];
   const decoded = decodePromptChips(safeJsonParse(raw));
   return decoded._tag === "Some" ? decoded.value : [];
 };
@@ -205,7 +205,12 @@ export const parseTurnUsage = (raw: string | null | undefined): TurnUsage | unde
   };
 };
 
+const MAX_MODEL_SELECTION_CACHE = 64;
+const modelSelectionCache = new Map<string, ModelSelection>();
+
 export const parseModelSelection = (raw: string, fallback: ModelSelection): ModelSelection => {
+  const cached = modelSelectionCache.get(raw);
+  if (cached !== undefined) return cached;
   const parsed = safeJsonParse(raw);
   if (!isRecord(parsed)) return fallback;
   const { providerId, providerKind, model, effort, helperModels } = parsed;
@@ -215,15 +220,26 @@ export const parseModelSelection = (raw: string, fallback: ModelSelection): Mode
   const kind =
     typeof providerKind === "string" ? lookupEnum(PROVIDER_KINDS, providerKind) : undefined;
   if (kind === undefined) return fallback;
-  const base = {
+  const base: ModelSelection = {
     providerId: ProviderId.make(providerId),
     providerKind: kind,
     model,
     ...(helperModels === "off" ? ({ helperModels: "off" } as const) : {}),
   };
-  if (effort === undefined) return base;
-  const parsedEffort = typeof effort === "string" ? lookupEnum(EFFORT_LEVELS, effort) : undefined;
-  return parsedEffort === undefined ? fallback : { ...base, effort: parsedEffort };
+  let result: ModelSelection;
+  if (effort === undefined) {
+    result = base;
+  } else {
+    const parsedEffort = typeof effort === "string" ? lookupEnum(EFFORT_LEVELS, effort) : undefined;
+    if (parsedEffort === undefined) return fallback;
+    result = { ...base, effort: parsedEffort };
+  }
+  if (modelSelectionCache.size >= MAX_MODEL_SELECTION_CACHE) {
+    const oldest = modelSelectionCache.keys().next().value;
+    if (oldest !== undefined) modelSelectionCache.delete(oldest);
+  }
+  modelSelectionCache.set(raw, result);
+  return result;
 };
 
 export const parseStringArray = (raw: string): string[] => {

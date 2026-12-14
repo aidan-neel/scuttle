@@ -7,6 +7,7 @@ import {
   prefetchWorktreeData,
   projectWorktreesCache,
   SETTINGS_KEY,
+  syncThreadWorktreeStatus,
   threadStatusCache,
   toLoadable,
   warmWorktreeData,
@@ -58,8 +59,10 @@ export function WorktreeLocationPopover({ control }: { readonly control: ThreadL
   const threadId = thread.id;
   const turnState = thread.status.kind;
   const status = toLoadable(useResource(threadStatusCache, threadId, { enabled: false }));
-  const worktrees = toLoadable(useResource(projectWorktreesCache, thread.projectId));
-  const settingsState = useResource(worktreeSettingsCache, SETTINGS_KEY);
+  const worktrees = toLoadable(
+    useResource(projectWorktreesCache, thread.projectId, { enabled: false }),
+  );
+  const settingsState = useResource(worktreeSettingsCache, SETTINGS_KEY, { enabled: false });
   const settings = resourceValue(settingsState) ?? null;
 
   const loadStatus = () => {
@@ -67,8 +70,11 @@ export function WorktreeLocationPopover({ control }: { readonly control: ThreadL
     threadStatusCache.refresh(threadId);
   };
 
-  // The status changes with the checkout and after each turn, so those refetch it as well as mounting.
-  useEffect(loadStatus, [threadId, thread.runtime, thread.worktreePath, thread.branch, turnState]);
+  // The status changes with the checkout and after each turn; remounting an unchanged thread reuses fresh cache.
+  const checkoutSignature = `${thread.runtime}:${thread.worktreePath ?? ""}:${thread.branch}:${turnState}`;
+  useEffect(() => {
+    syncThreadWorktreeStatus(threadId, checkoutSignature);
+  }, [threadId, checkoutSignature]);
 
   const loadWorktrees = () => projectWorktreesCache.refresh(thread.projectId);
 

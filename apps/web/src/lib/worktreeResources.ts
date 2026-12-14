@@ -2,6 +2,7 @@ import { describeApiError, type Resource } from "@scuttle/client-runtime";
 import type { ThreadWorktreeStatus, WorktreeInfo, WorktreeSettings } from "@scuttle/contracts";
 import type { Loadable } from "@/components/home/locationSwitcherModel.ts";
 import { getPlatformApi } from "./platformEvents.ts";
+import { createLruCache } from "./lruCache.ts";
 import { createResourceCache } from "./resourceCache.ts";
 
 export const SETTINGS_KEY = "settings";
@@ -22,6 +23,21 @@ export const worktreeSettingsCache = createResourceCache<WorktreeSettings>({
   fetch: async () => (await getPlatformApi()).getWorktreeSettings(),
   describeError: (error) => describeApiError(error, "Could not load worktree settings."),
 });
+
+const STATUS_STALE_MS = 10_000;
+const threadStatusSignatures = createLruCache<string, string>(64);
+
+/** Refreshes thread checkout status when its checkout or turn state changed, or when cached data aged out. */
+export const syncThreadWorktreeStatus = (threadId: string, signature: string): void => {
+  const previous = threadStatusSignatures.get(threadId);
+  threadStatusSignatures.set(threadId, signature);
+  if (previous !== undefined && previous !== signature) {
+    threadStatusCache.invalidate(threadId);
+    threadStatusCache.refresh(threadId);
+    return;
+  }
+  threadStatusCache.refreshIfStale(threadId, STATUS_STALE_MS);
+};
 
 /** Warms everything a location or checkout picker shows, so it opens with data. */
 export const prefetchWorktreeData = (projectId: string | null, threadId: string | null) => {

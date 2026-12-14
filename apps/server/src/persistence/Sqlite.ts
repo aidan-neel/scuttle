@@ -33,9 +33,16 @@ const configurePragmas = (db: Database, isMemory: boolean) => {
     db.run("PRAGMA journal_mode = WAL;");
     db.run("PRAGMA synchronous = NORMAL;");
     db.run("PRAGMA mmap_size = 33554432;");
+    db.run("PRAGMA wal_autocheckpoint = 256;");
+    db.run("PRAGMA journal_size_limit = 2097152;");
   }
   db.run("PRAGMA temp_store = MEMORY;");
-  applyScuttleMigrations(db);
+  const migrated = applyScuttleMigrations(db);
+  if (!isMemory && migrated) {
+    try {
+      db.run("PRAGMA wal_checkpoint(TRUNCATE);");
+    } catch {}
+  }
 };
 
 // Any statement left unfinalized turns close() into a deferred close that skips the

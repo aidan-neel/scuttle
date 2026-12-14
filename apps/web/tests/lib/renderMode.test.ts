@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import {
+  detectRenderMode,
   detectSoftwareRenderer,
   initRenderMode,
   isSoftwareRenderer,
@@ -84,10 +85,13 @@ describe("renderMode", () => {
   test.each([
     ["Google SwiftShader", "Google Inc. (Google)"],
     ["llvmpipe (LLVM 15.0.7, 256 bits)", "Mesa"],
+    ["Mesa lavapipe (LLVM 18.1.3)", "Mesa"],
     ["softpipe", "Mesa/X.org"],
+    ["swrast", "Mesa"],
     ["Software Adapter", "Unknown"],
     ["Mesa Offscreen", "Mesa"],
     ["Microsoft Basic Render Driver", "Microsoft"],
+    ["ANGLE (Microsoft, Direct3D11 WARP, D3D11)", "Google Inc."],
     ["SVGA3D; build: RELEASE; LLVM;", "VMware, Inc."],
     ["VirtualBox Graphics Adapter", "Oracle"],
   ])("detects software renderer string %s (%s) and releases context", (renderer, vendor) => {
@@ -169,7 +173,39 @@ describe("renderMode", () => {
     expect(createCanvasCount).toBe(1);
   });
 
-  test("initRenderMode sets data-render=software only for software renderers", () => {
+  test("prefers webgl2 probe and falls back to webgl for capable GPUs", () => {
+    const contextIds: string[] = [];
+    const mockGl: MockGl = {
+      getExtension: (name) =>
+        name === "WEBGL_debug_renderer_info"
+          ? {
+              UNMASKED_RENDERER_WEBGL: RENDERER_PARAM,
+              UNMASKED_VENDOR_WEBGL: VENDOR_PARAM,
+            }
+          : null,
+      getParameter: (param) =>
+        param === RENDERER_PARAM
+          ? "ANGLE (Apple, ANGLE Metal Renderer: Apple M2, Unspecified Version)"
+          : param === VENDOR_PARAM
+            ? "Google Inc. (Apple)"
+            : null,
+    };
+    const dataset: Record<string, string | undefined> = {};
+    Reflect.set(globalThis, "document", {
+      documentElement: { dataset },
+      createElement: () => ({
+        getContext: (contextId: string) => {
+          contextIds.push(contextId);
+          return contextId === "webgl" ? mockGl : null;
+        },
+      }),
+    });
+
+    expect(detectRenderMode()).toBe("hardware");
+    expect(contextIds).toEqual(["webgl2", "webgl"]);
+  });
+
+  test("initRenderMode marks data-render as software or hardware explicitly", () => {
     const { dataset: swDataset } = installMockDocument({ gl: null });
     initRenderMode();
     expect(swDataset.render).toBe("software");
@@ -182,6 +218,6 @@ describe("renderMode", () => {
       },
     });
     initRenderMode();
-    expect(hwDataset.render).toBeUndefined();
+    expect(hwDataset.render).toBe("hardware");
   });
 });

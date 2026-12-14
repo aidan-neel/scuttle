@@ -42,23 +42,26 @@ export const saveAutomaticIssueUpdate = (
   cause: string,
   activityIfUnchanged?: string,
 ): void => {
-  updateIssueRow(db, after);
-  eventBus.publishSync({ kind: "agent.issue.upserted", issue: after });
   const changed = before.state !== after.state;
   const body = changed ? describeStateMove(before.state, after.state, cause) : activityIfUnchanged;
-  if (!body) return;
-  const activity: AgentIssueActivity = {
-    id: AgentIssueActivityId.make(crypto.randomUUID()),
-    issueId: after.id,
-    agentId: after.agentId,
-    actorKind: "agent",
-    actorAgentId: after.agentId,
-    kind: changed ? "state_changed" : "updated",
-    body,
-    createdAt: after.updatedAt,
-  };
-  insertIssueActivity(db, activity);
-  eventBus.publishSync({ kind: "agent.issue.activity.created", activity });
+  const activity: AgentIssueActivity | null = body
+    ? {
+        id: AgentIssueActivityId.make(crypto.randomUUID()),
+        issueId: after.id,
+        agentId: after.agentId,
+        actorKind: "agent",
+        actorAgentId: after.agentId,
+        kind: changed ? "state_changed" : "updated",
+        body,
+        createdAt: after.updatedAt,
+      }
+    : null;
+  db.transaction(() => {
+    updateIssueRow(db, after);
+    if (activity) insertIssueActivity(db, activity);
+  })();
+  eventBus.publishSync({ kind: "agent.issue.upserted", issue: after });
+  if (activity) eventBus.publishSync({ kind: "agent.issue.activity.created", activity });
 };
 
 export const isStartable = (state: AgentIssueState): boolean =>

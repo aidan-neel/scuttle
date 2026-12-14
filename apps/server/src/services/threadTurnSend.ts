@@ -19,7 +19,7 @@ import {
   stopRunForPendingLocation,
 } from "./threadQueueDispatch.ts";
 import { ThreadServiceError } from "./threadServiceTypes.ts";
-import { readThreadById } from "./threadStore.ts";
+import { hasPendingEnvironmentMove, readThreadById } from "./threadStore.ts";
 import type { ThreadTurnBoundary } from "./threadTurnBoundary.ts";
 import { startPreparedTurn } from "./threadTurnDispatch.ts";
 import { isAutomatedOrigin } from "./turnQueries.ts";
@@ -64,7 +64,7 @@ export const makeThreadTurnSend = (deps: {
   const isHeld = (threadId: ThreadId) =>
     activeRuns.has(threadId) ||
     deps.boundary.isHeld(threadId) ||
-    readThreadById(db, threadId)?.pendingEnvironmentMove !== undefined;
+    hasPendingEnvironmentMove(db, threadId);
 
   const startOrHold = (
     prepared: Thread,
@@ -73,14 +73,15 @@ export const makeThreadTurnSend = (deps: {
     providerConfig: ProviderConfig,
   ): Effect.Effect<SendTurnResult, ThreadServiceError> => {
     const threadId = prepared.id;
-    if (isHeld(threadId) && isAutomatedOrigin(origin)) {
+    const held = isHeld(threadId);
+    if (held && isAutomatedOrigin(origin)) {
       return Effect.fail(
         new ThreadServiceError({
           detail: "This thread already has a turn running: a queued message or move is starting.",
         }),
       );
     }
-    if (isHeld(threadId)) {
+    if (held) {
       const queued = queueTurn({ db, eventBus, threadId, turnInput: input, origin });
       deps.boundary.requestDrain(threadId);
       return Effect.succeed(queued);

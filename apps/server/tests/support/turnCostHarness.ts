@@ -13,8 +13,8 @@ export const MODEL = "claude-opus-5-5";
 export const threadId = ThreadId.make("thread-1");
 export const turnId = TurnId.make("turn-1");
 
-export const makeDb = (providerSessionId: string | null = "s1", cwd = "/p") => {
-  const db = new Database(":memory:");
+export const makeDb = (providerSessionId: string | null = "s1", cwd = "/p", path = ":memory:") => {
+  const db = new Database(path, { create: true });
   applyScuttleMigrations(db);
   const at = new Date().toISOString();
   db.query(
@@ -80,6 +80,7 @@ export const runFakeClaudeTurn = async (options: {
   readonly dir: string;
   readonly turnId: TurnId;
   readonly lines: ReadonlyArray<unknown>;
+  readonly onRun?: (run: ActiveRun) => void;
   readonly onEvent?: (event: ServerPushEvent, abort: () => void) => void;
 }) => {
   const { db, dir, lines, onEvent } = options;
@@ -122,5 +123,6 @@ export const runFakeClaudeTurn = async (options: {
   const run = activeRuns.get(threadId);
   if (!run) throw new Error("Expected an active run");
 
+  options.onRun?.(run);
   await run.donePromise;
 };

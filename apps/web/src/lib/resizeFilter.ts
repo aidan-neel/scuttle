@@ -16,6 +16,14 @@ const readBoxSize = (entry: ResizeObserverEntry): BoxSize | null => {
   return null;
 };
 
+export const observedBlockSize = (
+  entries: ReadonlyArray<ResizeObserverEntry>,
+  target: Element,
+): number | undefined => {
+  const entry = entries.find((item) => item.target === target);
+  return entry === undefined ? undefined : readBoxSize(entry)?.blockSize;
+};
+
 /**
  * Tracks each observed element's size and returns false when a callback only reflects horizontal
  * resizing (such as the sidebar gliding open or closed) with every target's block size unchanged.

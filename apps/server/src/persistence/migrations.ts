@@ -385,7 +385,7 @@ const ensureV3Columns = (db: Database): void => {
   ensureDelegationColumns(db);
 };
 
-export const applyScuttleMigrations = (db: Database): void => {
+export const applyScuttleMigrations = (db: Database): boolean => {
   const version =
     db.query<{ readonly user_version: number }, []>("PRAGMA user_version").get()?.user_version ?? 0;
   if (version >= CURRENT_SCHEMA_VERSION) {
@@ -396,7 +396,7 @@ export const applyScuttleMigrations = (db: Database): void => {
     ensureTurnCostIndex(db, indexNames);
     ensureDelegationCorrelationIndexes(db, indexNames);
     scopeProjectPathsByEnvironment(db);
-    return;
+    return false;
   }
 
   if (version >= 1) {
@@ -419,7 +419,7 @@ export const applyScuttleMigrations = (db: Database): void => {
       db.run(`PRAGMA user_version = ${CURRENT_SCHEMA_VERSION};`);
     })();
     scopeProjectPathsByEnvironment(db);
-    return;
+    return true;
   }
 
   // Check any non-sqlite user table so partial legacy test schemas also run v0 column backfills.
@@ -460,4 +460,5 @@ export const applyScuttleMigrations = (db: Database): void => {
     if (fkEnabled) db.run("PRAGMA foreign_keys = ON;");
   }
   scopeProjectPathsByEnvironment(db);
+  return true;
 };

@@ -1,6 +1,6 @@
 /// <reference types="bun" />
 import { describe, expect, test } from "bun:test";
-import { createBlockResizeFilter } from "../../src/lib/resizeFilter.ts";
+import { createBlockResizeFilter, observedBlockSize } from "../../src/lib/resizeFilter.ts";
 
 const makeEntry = (target: Element, inlineSize: number, blockSize: number): ResizeObserverEntry =>
   ({
@@ -30,5 +30,16 @@ describe("createBlockResizeFilter", () => {
     expect(filter([])).toBe(true);
     expect(filter([makeEntry(target, 800, 600)])).toBe(true);
     expect(filter([makeEntry(target, 800, 600)])).toBe(true);
+  });
+
+  test("extracts the matching target block size without forcing DOM reads", () => {
+    const first = {} as Element;
+    const second = {} as Element;
+    const missing = {} as Element;
+    const entries = [makeEntry(first, 800, 420), makeEntry(second, 800, 128)];
+
+    expect(observedBlockSize(entries, first)).toBe(420);
+    expect(observedBlockSize(entries, second)).toBe(128);
+    expect(observedBlockSize(entries, missing)).toBeUndefined();
   });
 });

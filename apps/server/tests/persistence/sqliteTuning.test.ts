@@ -68,10 +68,11 @@ describe("SQLite tuning", () => {
   it("caps the page cache at 4 MB and maps 32 MB of the database file", async () => {
     const dir = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "scuttle-sqlite-tuning-"));
     tempDirs.push(dir);
+    const dbPath = NodePath.join(dir, "state.sqlite");
     const layer = Sqlite.layer.pipe(
       Layer.provide(
         ServerConfig.layer({
-          dbPath: NodePath.join(dir, "state.sqlite"),
+          dbPath,
           port: 0,
           version: "test",
         }),
@@ -81,6 +82,7 @@ describe("SQLite tuning", () => {
     const values = await Effect.runPromise(
       Effect.gen(function* () {
         const { db } = yield* Sqlite.SqliteDatabase;
+        const walPath = `${dbPath}-wal`;
         return {
           cacheSize: db.query<{ readonly cache_size: number }, []>("PRAGMA cache_size").get()
             ?.cache_size,
@@ -88,6 +90,13 @@ describe("SQLite tuning", () => {
             ?.mmap_size,
           journalMode: db.query<{ readonly journal_mode: string }, []>("PRAGMA journal_mode").get()
             ?.journal_mode,
+          walAutocheckpoint: db
+            .query<{ readonly wal_autocheckpoint: number }, []>("PRAGMA wal_autocheckpoint")
+            .get()?.wal_autocheckpoint,
+          journalSizeLimit: db
+            .query<{ readonly journal_size_limit: number }, []>("PRAGMA journal_size_limit")
+            .get()?.journal_size_limit,
+          walBytesAfterMigration: NodeFS.existsSync(walPath) ? NodeFS.statSync(walPath).size : 0,
         };
       }).pipe(Effect.provide(layer)),
     );
@@ -95,5 +104,8 @@ describe("SQLite tuning", () => {
     expect(values.cacheSize).toBe(-4000);
     expect(values.mmapSize).toBe(33_554_432);
     expect(values.journalMode).toBe("wal");
+    expect(values.walAutocheckpoint).toBe(256);
+    expect(values.journalSizeLimit).toBe(2_097_152);
+    expect(values.walBytesAfterMigration).toBe(0);
   });
 });

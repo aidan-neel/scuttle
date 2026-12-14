@@ -3,7 +3,7 @@ import { type AutoScroller, distanceFromBottom } from "./autoScroller.ts";
 import type { EndRoom } from "./endRoom.ts";
 import type { ScrollMark } from "./pinRules.ts";
 
-const keepNothing = () => {};
+export const keepNothing = () => {};
 
 export type ReserveRef = (el: HTMLElement | null) => (() => void) | undefined;
 
@@ -62,6 +62,30 @@ const holdPlaceAt = (el: HTMLDivElement, mark: ScrollMark, before: PlaceInView) 
   if (delta > 0) el.scrollTop = top;
   // Without this the correction reads as the reader scrolling down, which pins them again.
   mark.set(top, Math.max(0, height - top - viewportPx));
+};
+
+export const contentOf = (
+  scrollRef: RefObject<HTMLDivElement | null>,
+  contentRef: RefObject<HTMLDivElement | null> | undefined,
+): HTMLElement | null => {
+  const content = contentRef?.current ?? scrollRef.current?.firstElementChild;
+  return content instanceof HTMLElement ? content : null;
+};
+
+export const landAtBottom = (
+  el: HTMLDivElement,
+  mark: ScrollMark,
+): { readonly clientHeight: number; readonly scrollHeight: number } => {
+  const scrollHeight = el.scrollHeight;
+  const clientHeight = el.clientHeight;
+  if (scrollHeight > clientHeight) {
+    el.scrollTop = scrollHeight;
+    mark.set(el.scrollTop, 0);
+  } else {
+    if (el.scrollTop !== 0) el.scrollTop = 0;
+    mark.set(0, 0);
+  }
+  return { clientHeight, scrollHeight };
 };
 
 export const makeScrollHold = (source: ScrollHoldSource): ScrollHold => ({

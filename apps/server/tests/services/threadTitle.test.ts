@@ -281,17 +281,19 @@ const makeRunnerHarness = () => {
     while (activeRuns.size > 0) await Bun.sleep(1);
   };
 
-  const titleEvents = () =>
-    events.flatMap((event) => (event.kind === "thread.upserted" ? [event.thread.title] : []));
+  const threadUpdates = () =>
+    events.flatMap((event) =>
+      event.kind === "thread.upserted" ? [[event.thread.status.kind, event.thread.title]] : [],
+    );
 
-  return { db, runTurn, titleEvents, projectId: ProjectId.make("project-1") };
+  return { db, runTurn, threadUpdates, projectId: ProjectId.make("project-1") };
 };
 
 describe("turn runner title refresh", () => {
   test("titles the thread from its first user turn and keeps that title afterwards", async () => {
     const spy = spyOn(claudeAdapter, "runTurn").mockResolvedValue({ finalText: "Done." });
     try {
-      const { db, runTurn, titleEvents } = makeRunnerHarness();
+      const { db, runTurn, threadUpdates } = makeRunnerHarness();
 
       await runTurn(1, "please set up sqlite for the server");
       expect(readThreadById(db, "thread-1")?.title).toBe("Set up sqlite for the server");
@@ -299,7 +301,11 @@ describe("turn runner title refresh", () => {
       await runTurn(2, "fix the reasoning slider alignment");
       await runTurn(3, "polish the sidebar animation");
       expect(readThreadById(db, "thread-1")?.title).toBe("Set up sqlite for the server");
-      expect(titleEvents()).toEqual(["Set up sqlite for the server"]);
+      expect(threadUpdates()).toEqual([
+        ["idle", "Set up sqlite for the server"],
+        ["idle", "Set up sqlite for the server"],
+        ["idle", "Set up sqlite for the server"],
+      ]);
     } finally {
       spy.mockRestore();
     }
@@ -308,7 +314,7 @@ describe("turn runner title refresh", () => {
   test("never titles a thread from a system wakeup or an agent message", async () => {
     const spy = spyOn(claudeAdapter, "runTurn").mockResolvedValue({ finalText: "Done." });
     try {
-      const { db, runTurn, titleEvents } = makeRunnerHarness();
+      const { db, runTurn, threadUpdates } = makeRunnerHarness();
 
       await runTurn(1, "Scuttle woke you: every worker you delegated has settled.", "system");
       await runTurn(2, "Steer from the parent: rename the sync worker", "agent");
@@ -318,7 +324,13 @@ describe("turn runner title refresh", () => {
       await runTurn(4, "Scuttle woke you: every worker you delegated has settled.", "system");
       await runTurn(5, "ok continue");
       expect(readThreadById(db, "thread-1")?.title).toBe("Add retry logic to the sync worker");
-      expect(titleEvents()).toEqual(["Add retry logic to the sync worker"]);
+      expect(threadUpdates()).toEqual([
+        ["idle", "Original title"],
+        ["idle", "Original title"],
+        ["idle", "Add retry logic to the sync worker"],
+        ["idle", "Add retry logic to the sync worker"],
+        ["idle", "Add retry logic to the sync worker"],
+      ]);
     } finally {
       spy.mockRestore();
     }

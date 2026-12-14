@@ -1,7 +1,16 @@
 const SOFTWARE_RENDERER_RE =
-  /swiftshader|llvmpipe|softpipe|software|mesa offscreen|basic render driver|vmware|virtualbox/i;
+  /swiftshader|llvmpipe|lavapipe|softpipe|swrast|kms_swrast|software|mesa offscreen|basic render driver|warp|vmware|virtualbox/i;
+
+export type RenderMode = "hardware" | "software";
 
 let cachedSoftwareRenderer: boolean | null = null;
+
+function openHardwareProbeContext(
+  canvas: HTMLCanvasElement,
+): WebGL2RenderingContext | WebGLRenderingContext | null {
+  const attrs: WebGLContextAttributes = { failIfMajorPerformanceCaveat: true };
+  return canvas.getContext("webgl2", attrs) ?? canvas.getContext("webgl", attrs);
+}
 
 export function detectSoftwareRenderer(): boolean {
   if (cachedSoftwareRenderer !== null) {
@@ -12,7 +21,7 @@ export function detectSoftwareRenderer(): boolean {
   }
 
   const canvas = document.createElement("canvas");
-  const gl = canvas.getContext("webgl", { failIfMajorPerformanceCaveat: true });
+  const gl = openHardwareProbeContext(canvas);
   if (!gl) {
     cachedSoftwareRenderer = true;
     return true;
@@ -32,14 +41,19 @@ export function detectSoftwareRenderer(): boolean {
   return software;
 }
 
+export function detectRenderMode(): RenderMode {
+  return detectSoftwareRenderer() ? "software" : "hardware";
+}
+
 export function isSoftwareRenderer(): boolean {
   return detectSoftwareRenderer();
 }
 
 export function initRenderMode(): void {
-  if (isSoftwareRenderer()) {
-    document.documentElement.dataset.render = "software";
+  if (typeof document === "undefined") {
+    return;
   }
+  document.documentElement.dataset.render = detectRenderMode();
 }
 
 export function resetRenderModeCache(): void {

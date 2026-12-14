@@ -136,6 +136,18 @@ export const readThreadById = (db: Database, threadId: string): Thread | null =>
   return row ? rowToThread(row) : null;
 };
 
+export const threadExists = (db: Database, threadId: string): boolean =>
+  db
+    .query<{ readonly present: number }, [string]>("SELECT 1 AS present FROM threads WHERE id = ?")
+    .get(threadId) !== null;
+
+export const hasPendingEnvironmentMove = (db: Database, threadId: string): boolean =>
+  db
+    .query<{ readonly present: number }, [string]>(
+      "SELECT 1 AS present FROM threads WHERE id = ? AND pending_environment_at IS NOT NULL AND pending_environment_at != ''",
+    )
+    .get(threadId) !== null;
+
 export const listAllThreads = (db: Database): ReadonlyArray<Thread> => {
   const rows = db.query<ThreadRow, []>(`${THREAD_LIST_SELECT} ${THREAD_LIST_ORDER}`).all();
   return rows.map(rowToThread);

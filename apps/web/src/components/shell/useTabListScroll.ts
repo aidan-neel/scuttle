@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ACTIVE_TAB_SELECTOR, TAB_SELECTION_ATTRIBUTES } from "./WorkspaceTabParts.tsx";
 
 const WHEEL_LINE_PX = 16;
@@ -115,43 +115,92 @@ export const isLiveElapsedMutation = (record: MutationRecord): boolean => {
 };
 
 // Reads every tab before writing any attribute, so a write never forces layout for the next read.
-const markEdges = (list: HTMLElement) => {
-  const view = {
+const markEdges = (
+  list: HTMLElement,
+  knownView?: TabListViewport,
+  hadFadeCuts?: { current: boolean },
+) => {
+  const view = knownView ?? {
     scrollLeft: list.scrollLeft,
     clientWidth: list.clientWidth,
     scrollWidth: list.scrollWidth,
   };
-  const tabs = [...list.querySelectorAll<HTMLElement>('[role="tab"]')];
-  const cuts = tabs.map((tab) => tabFadeCut(view, { ...spanOf(tab), lead: leadOf(tab) }));
   const edges = tabListEdges(view);
 
-  list.toggleAttribute("data-overflow-start", edges.start);
-  list.toggleAttribute("data-overflow-end", edges.end);
+  if (list.hasAttribute("data-overflow-start") !== edges.start) {
+    list.toggleAttribute("data-overflow-start", edges.start);
+  }
+  if (list.hasAttribute("data-overflow-end") !== edges.end) {
+    list.toggleAttribute("data-overflow-end", edges.end);
+  }
+
+  if (!edges.start && !edges.end) {
+    if (hadFadeCuts === undefined || hadFadeCuts.current) {
+      for (const tab of list.querySelectorAll<HTMLElement>("[data-fade-cut]")) {
+        tab.removeAttribute("data-fade-cut");
+      }
+      if (hadFadeCuts !== undefined) hadFadeCuts.current = false;
+    }
+    return;
+  }
+
+  const tabs = [...list.querySelectorAll<HTMLElement>('[role="tab"]')];
+  const cuts = tabs.map((tab) => tabFadeCut(view, { ...spanOf(tab), lead: leadOf(tab) }));
+  let anyCut = false;
+
   for (const [index, tab] of tabs.entries()) {
     const cut = cuts[index] ?? null;
-    if (cut === null) tab.removeAttribute("data-fade-cut");
-    else tab.setAttribute("data-fade-cut", cut);
+    if (cut === null) {
+      if (tab.hasAttribute("data-fade-cut")) tab.removeAttribute("data-fade-cut");
+    } else {
+      anyCut = true;
+      if (tab.getAttribute("data-fade-cut") !== cut) {
+        tab.setAttribute("data-fade-cut", cut);
+      }
+    }
   }
+  if (hadFadeCuts !== undefined) hadFadeCuts.current = anyCut;
 };
 
 const snapWidened = (list: HTMLElement) => {
+  if (!tabListEdges(list).start) return;
   const tabs = [...list.querySelectorAll<HTMLElement>('[role="tab"]')].map(spanOf);
   const active = list.querySelector<HTMLElement>(ACTIVE_TAB_SELECTOR);
   const next = widenedScrollLeft(list, tabs, active === null ? null : spanOf(active));
   if (Math.abs(next - list.scrollLeft) >= 1) list.scrollLeft = next;
 };
 
-export function useTabListScroll(list: HTMLDivElement | null, activeKey: string | null) {
+export function useTabListScroll(list: HTMLDivElement | null, activeKey: string | null): boolean {
+  const [overflowing, setOverflowing] = useState(false);
   const revealedRef = useRef<Element | null>(null);
   const revealedWidthRef = useRef(0);
   const shownRef = useRef(false);
+  const measuredRef = useRef(false);
+  const overflowingRef = useRef(false);
+  const hadFadeCutsRef = useRef(false);
+  const scheduleFollowRef = useRef<(() => void) | null>(null);
+
+  const syncOverflow = (next: boolean) => {
+    overflowingRef.current = next;
+    setOverflowing((prev) => (prev === next ? prev : next));
+  };
 
   // Reads the active tab and its span once; a reveal already has both.
-  const settleWith = (active: HTMLElement | null, span: TabSpan | null) => {
+  const settleWith = (
+    active: HTMLElement | null,
+    span: TabSpan | null,
+    knownView?: TabListViewport,
+  ) => {
     if (list === null) return;
-    const target = span === null ? null : revealScrollLeft(list, span);
-    shownRef.current = target !== null && Math.abs(target - list.scrollLeft) < 1;
-    markEdges(list);
+    const view = knownView ?? {
+      scrollLeft: list.scrollLeft,
+      clientWidth: list.clientWidth,
+      scrollWidth: list.scrollWidth,
+    };
+    const target = span === null ? null : revealScrollLeft(view, span);
+    shownRef.current = target !== null && Math.abs(target - view.scrollLeft) < 1;
+    syncOverflow(view.clientWidth > 0 && view.scrollWidth > view.clientWidth + 1);
+    markEdges(list, view, hadFadeCutsRef);
   };
   const settle = () => {
     if (list === null) return;
@@ -164,26 +213,50 @@ export function useTabListScroll(list: HTMLDivElement | null, activeKey: string 
   const reveal = () => {
     if (list === null) return;
     // A hidden strip has no geometry to scroll; the resize observer reveals it when it returns.
-    if (list.clientWidth === 0) return;
+    const clientWidth = list.clientWidth;
+    if (clientWidth === 0) return;
+    measuredRef.current = true;
+    const scrollWidth = list.scrollWidth;
+    const scrollLeft = list.scrollLeft;
     const active = list.querySelector<HTMLElement>(ACTIVE_TAB_SELECTOR);
+    if (scrollWidth <= clientWidth + 1 && scrollLeft === 0) {
+      revealedRef.current = active;
+      revealedWidthRef.current = 0;
+      shownRef.current = active !== null;
+      syncOverflow(false);
+      markEdges(list, { scrollLeft: 0, clientWidth, scrollWidth }, hadFadeCutsRef);
+      return;
+    }
     const span = active === null ? null : spanOf(active);
     const width = span?.width ?? 0;
     const resized = shownRef.current && width !== revealedWidthRef.current;
+    let nextScrollLeft = scrollLeft;
     if (span !== null && (active !== revealedRef.current || resized)) {
-      list.scrollLeft = revealScrollLeft(list, span);
+      const target = revealScrollLeft({ scrollLeft, clientWidth, scrollWidth }, span);
+      if (Math.abs(target - scrollLeft) >= 1) {
+        list.scrollLeft = target;
+        nextScrollLeft = list.scrollLeft;
+      }
     }
     revealedRef.current = active;
     revealedWidthRef.current = width;
-    settleWith(active, span);
+    settleWith(active, span, { scrollLeft: nextScrollLeft, clientWidth, scrollWidth });
   };
 
   useLayoutEffect(() => {
-    reveal();
+    if (!measuredRef.current || overflowingRef.current || scheduleFollowRef.current === null) {
+      reveal();
+    } else {
+      scheduleFollowRef.current();
+    }
   }, [activeKey]);
 
   useEffect(() => {
     if (list === null) {
       revealedRef.current = null;
+      measuredRef.current = false;
+      syncOverflow(false);
+      scheduleFollowRef.current = null;
       return;
     }
     // React registers onWheel as passive, so preventDefault only works on a direct listener.
@@ -196,17 +269,39 @@ export function useTabListScroll(list: HTMLDivElement | null, activeKey: string 
     let tracked: Element | null = null;
     const follow = () => {
       reveal();
-      if (revealedRef.current === tracked) return;
+      const nextTracked = overflowingRef.current ? revealedRef.current : null;
+      if (nextTracked === tracked) return;
       if (tracked !== null) resize.unobserve(tracked);
-      tracked = revealedRef.current;
+      tracked = nextTracked;
       if (tracked !== null) resize.observe(tracked);
     };
+    let width = list.clientWidth;
+    let frame = 0;
+    let followFrame = 0;
+    const scheduleFollow = () => {
+      if (followFrame !== 0 || frame !== 0) return;
+      followFrame = requestAnimationFrame(() => {
+        followFrame = 0;
+        follow();
+      });
+    };
+    scheduleFollowRef.current = scheduleFollow;
     // Header actions that remount within one frame widen the bar long enough for the browser to
     // clamp scrollLeft, but ResizeObserver never reports the round trip, so mutations restore it.
     const mutation = new MutationObserver((records) => {
       if (records.every(isLiveElapsedMutation)) return;
+      if (!overflowingRef.current) {
+        if (records.some((record) => list.contains(record.target))) scheduleFollow();
+        return;
+      }
       const headerChanged = records.some((record) => !list.contains(record.target));
-      if (headerChanged && shownRef.current) revealedRef.current = null;
+      if (
+        headerChanged &&
+        shownRef.current &&
+        (list.scrollWidth > list.clientWidth + 1 || list.scrollLeft > 0)
+      ) {
+        revealedRef.current = null;
+      }
       follow();
     });
     mutation.observe(list.parentElement ?? list, {
@@ -216,13 +311,16 @@ export function useTabListScroll(list: HTMLDivElement | null, activeKey: string 
       attributes: true,
       attributeFilter: TAB_SELECTION_ATTRIBUTES,
     });
-    let width = list.clientWidth;
-    let frame = 0;
     const adjust = () => {
       frame = 0;
-      const widened = list.clientWidth > width;
-      if (tabListNarrowed(width, list.clientWidth, list.scrollWidth)) revealedRef.current = null;
-      width = list.clientWidth;
+      if (followFrame !== 0) {
+        cancelAnimationFrame(followFrame);
+        followFrame = 0;
+      }
+      const nextWidth = list.clientWidth;
+      const widened = nextWidth > width;
+      if (tabListNarrowed(width, nextWidth, list.scrollWidth)) revealedRef.current = null;
+      width = nextWidth;
       follow();
       if (widened) snapWidened(list);
     };
@@ -234,11 +332,15 @@ export function useTabListScroll(list: HTMLDivElement | null, activeKey: string 
     list.addEventListener("scroll", settle, { passive: true });
     follow();
     return () => {
+      scheduleFollowRef.current = null;
       cancelAnimationFrame(frame);
+      cancelAnimationFrame(followFrame);
       mutation.disconnect();
       resize.disconnect();
       list.removeEventListener("wheel", onWheel);
       list.removeEventListener("scroll", settle);
     };
   }, [list]);
+
+  return overflowing;
 }

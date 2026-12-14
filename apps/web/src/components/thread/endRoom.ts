@@ -89,7 +89,7 @@ export interface EndRoom {
    */
   readonly resize: (content: HTMLElement, viewportShrinkPx: number, keepView: boolean) => number;
   /** Layout changed: content or a reserve that reaches the view's end spends the room. */
-  readonly fill: (content: HTMLElement) => void;
+  readonly fill: (content: HTMLElement, observedHeightPx?: number) => void;
   readonly clear: (content: HTMLElement | null) => void;
   /** The blank room under the content now, which the view can reach without moving the content. */
   readonly heldPx: () => number;
@@ -310,23 +310,44 @@ export const makeEndRoom = (
       if (covers) covering = true;
       return roomPx - beforePx;
     },
-    fill: (content) => {
+    fill: (content, observedHeightPx) => {
       if (held !== null) return;
+      if (roomPx === 0 && !covering && followedRoomPx === 0 && marked.followed.size === 0) {
+        if (observedHeightPx !== undefined) flowPx = observedHeightPx;
+        followedPx = 0;
+        if (isQuiet(content)) quietSinceMs ??= performance.now();
+        else stopWatchingQuiet();
+        return;
+      }
       followedRoomPx = Math.min(followedRoomPx, roomPx);
-      const nextFollowedPx = followedHeightPx(content);
+      const nextFollowedPx = marked.followed.size === 0 ? 0 : followedHeightPx(content);
       const followedGrowthPx = Math.max(0, nextFollowedPx - (followedPx ?? nextFollowedPx));
       followedPx = nextFollowedPx;
       const spendingPx = Math.min(followedRoomPx, followedGrowthPx);
       followedRoomPx -= spendingPx;
-      if (flowPx !== null && flowOf(content) > flowPx + ROUNDING_PX) covering = false;
+      const beforeFlowPx =
+        observedHeightPx !== undefined ? observedHeightPx - roomPx : flowOf(content);
+      if (flowPx !== null && beforeFlowPx > flowPx + ROUNDING_PX) covering = false;
+      let nextFlowPx = beforeFlowPx;
       if (roomPx > 0 && flowPx !== null) {
-        writeRoom(
-          content,
-          Math.min(roomPx, roomTo(content, flowPx + followedGrowthPx + roomPx - spendingPx)),
-        );
+        const targetEndPx = flowPx + followedGrowthPx + roomPx - spendingPx;
+        const flowRoomPx = targetEndPx - beforeFlowPx;
+        const nextRoomPx =
+          flowRoomPx <= ROUNDING_PX || reserveReachPx(content) >= targetEndPx - ROUNDING_PX
+            ? 0
+            : flowRoomPx;
+        if (writeRoom(content, Math.min(roomPx, nextRoomPx))) {
+          nextFlowPx = flowOf(content);
+        }
       }
-      flowPx = flowOf(content);
-      if (settledQuiet(content)) drain(content);
+      flowPx = nextFlowPx;
+      if (roomPx > 0) {
+        if (settledQuiet(content)) drain(content);
+      } else if (isQuiet(content)) {
+        quietSinceMs ??= performance.now();
+      } else {
+        stopWatchingQuiet();
+      }
     },
     clear: (content) => {
       stopDrain();
