@@ -163,10 +163,24 @@ public final class BackgroundCacheWriter: Sendable {
         var order: [String] = []
         var draining = false
         var drainTask: Task<Void, Never>?
+
+        mutating func next() -> (String, PendingWrite, UInt64)? {
+            while !order.isEmpty {
+                let key = order.removeFirst()
+                if let item = pending.removeValue(forKey: key) {
+                    return (key, item, generations[key, default: 0])
+                }
+            }
+
+            draining = false
+            drainTask = nil
+            return nil
+        }
     }
 
     private let cache: any KeyValueCache
     private let state = OSAllocatedUnfairLock(initialState: QueueState())
+    private let cacheAccess = OSAllocatedUnfairLock()
 
     public init(cache: any KeyValueCache) {
         self.cache = cache
@@ -181,9 +195,11 @@ public final class BackgroundCacheWriter: Sendable {
     }
 
     public func remove(forKey key: String) {
-        state.withLock { s in
-            s.generations[key, default: 0] += 1
-            s.pending.removeValue(forKey: key)
+        cacheAccess.withLock {
+            state.withLock { s in
+                s.generations[key, default: 0] += 1
+                s.pending.removeValue(forKey: key)
+            }
             cache.remove(forKey: key)
         }
     }
@@ -237,19 +253,7 @@ public final class BackgroundCacheWriter: Sendable {
         let task = Task.detached(priority: .utility) { [weak self] in
             guard let self else { return }
             let encoder = JSONEncoder()
-            while true {
-                let next: (String, PendingWrite, UInt64)? = self.state.withLock { s in
-                    while !s.order.isEmpty {
-                        let key = s.order.removeFirst()
-                        if let item = s.pending.removeValue(forKey: key) {
-                            return (key, item, s.generations[key, default: 0])
-                        }
-                    }
-                    s.draining = false
-                    s.drainTask = nil
-                    return nil
-                }
-                guard let (key, item, generation) = next else { break }
+            while let (key, item, generation) = self.state.withLock({ $0.next() }) {
                 let data: Data?
                 switch item {
                 case .encode(let build):
@@ -257,11 +261,11 @@ public final class BackgroundCacheWriter: Sendable {
                 case .raw(let raw):
                     data = raw
                 }
-                if let data {
-                    self.state.withLock { s in
-                        guard s.generations[key, default: 0] == generation else { return }
-                        self.cache.writeData(data, forKey: key)
-                    }
+                guard let data else { continue }
+                self.cacheAccess.withLock {
+                    let current = self.state.withLock { $0.generations[key, default: 0] }
+                    guard current == generation else { return }
+                    self.cache.writeData(data, forKey: key)
                 }
             }
         }

@@ -358,12 +358,34 @@ struct ScuttleCoreTests {
             store.envClients["env-mini"] = EnvironmentClient(
                 baseURL: "https://example.invalid", authToken: nil, transport: transport)
             do {
-                try await store.sendTurn(threadId: id, prompt: "Continue")
+                let outcome = try await store.sendTurn(threadId: id, prompt: "Continue")
+                guard case .queued = outcome else {
+                    Issue.record("Expected a server queue acknowledgement")
+                    return
+                }
                 #expect(status == 200)
             } catch {
                 #expect(status == 503)
             }
             #expect(store.threadDetails[id]?.detail?.turns == before)
+        }
+    }
+
+    @Test @MainActor func workspaceRefreshPreservesCachedThreadsAndClearsErrorOnRecovery() async throws {
+        let store = PreviewFixtures.makePopulatedStore()
+        let workspace = store.activeWorkspace
+        let valid = try JSONEncoder().encode(workspace)
+        for response in [
+            HTTPResponseData(statusCode: 503, data: Data()),
+            HTTPResponseData(statusCode: 200, data: Data("{}".utf8)),
+            HTTPResponseData(statusCode: 200, data: valid),
+        ] {
+            store.envClients["env-mini"] = EnvironmentClient(
+                baseURL: "https://example.invalid", authToken: nil, transport: MockTransport { _ in response })
+            await store.refreshActiveWorkspace()
+            #expect(store.activeConnection?.refreshing == false)
+            #expect((store.activeConnection?.lastError == nil) == (response.data == valid))
+            #expect(store.activeWorkspace == workspace)
         }
     }
 }
