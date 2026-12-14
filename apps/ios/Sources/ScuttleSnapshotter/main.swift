@@ -39,11 +39,17 @@ enum SnapshotRenderer {
             ("07-login.png", signedOut, .login),
         ]
 
+        var timings: [String] = []
+        var total = 0.0
         for shot in shots {
             let url = directory.appendingPathComponent(shot.name)
-            try render(ScuttleSnapshotView(store: shot.store, scene: shot.scene), named: shot.name, to: url)
+            let elapsed = try render(ScuttleSnapshotView(store: shot.store, scene: shot.scene), named: shot.name, to: url)
+            let key = shot.name.dropFirst(3).dropLast(4)
+            timings.append("\(key)=\(String(format: "%.2f", elapsed))ms")
+            total += elapsed
             print("wrote \(url.path)")
         }
+        print("UI_RENDER_BENCH \(timings.joined(separator: " ")) total=\(String(format: "%.2f", total))ms")
     }
 
     private static func codingStore() -> ScuttleStore {
@@ -125,16 +131,19 @@ enum SnapshotRenderer {
         print("wrote \(url.path)")
     }
 
-    private static func render(_ view: ScuttleSnapshotView, named name: String, to url: URL) throws {
+    private static func render(_ view: ScuttleSnapshotView, named name: String, to url: URL) throws -> Double {
+        let start = ContinuousClock.now
         let renderer = ImageRenderer(content: view)
         renderer.scale = scale
         renderer.proposedSize = ProposedViewSize(ScuttleSnapshotView.canvasSize)
 
         guard let image = renderer.cgImage else { throw SnapshotError.renderFailed(name) }
+        let elapsed = start.duration(to: .now).components
         guard let png = NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:]) else {
             throw SnapshotError.encodeFailed(name)
         }
         try png.write(to: url, options: .atomic)
+        return Double(elapsed.seconds) * 1_000 + Double(elapsed.attoseconds) / 1e15
     }
 }
 
