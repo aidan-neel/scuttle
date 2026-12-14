@@ -261,7 +261,7 @@ enum InlineMarkdown {
     private static func buildAttributed(_ source: String, palette: ScuttlePalette, size: CGFloat) -> AttributedString {
         var hasMarkup = false
         for byte in source.utf8 {
-            if byte == 0x60 || byte == 0x2A {
+            if byte == 0x60 || byte == 0x2A || byte == 0x5B {
                 hasMarkup = true
                 break
             }
@@ -290,6 +290,17 @@ enum InlineMarkdown {
                     plainStart = cursor
                     continue
                 }
+            } else if ch == "[",
+                      let match = source[cursor...].prefixMatch(of: #/\[([^\]\n]{1,128})\]\((scuttle-thread://[A-Za-z0-9_-]{1,128})\)/#),
+                      let url = URL(string: String(match.2)) {
+                flushPlain(upTo: cursor)
+                var link = AttributedString(String(match.1))
+                link.link = url
+                link.foregroundColor = palette.accentText
+                result.append(link)
+                cursor = match.range.upperBound
+                plainStart = cursor
+                continue
             } else if ch == "*" {
                 let second = source.index(after: cursor)
                 if second < source.endIndex && source[second] == "*" {

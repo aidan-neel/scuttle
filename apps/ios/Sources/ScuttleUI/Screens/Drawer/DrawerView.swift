@@ -13,6 +13,7 @@ struct DrawerView: View {
     @Environment(\.isSnapshotRendering) private var snapshot
     @State private var query = ""
     @State private var scope: SearchScope = .all
+    @State private var showWorkerHistory = false
     @FocusState private var searchFocused: Bool
 
     var body: some View {
@@ -182,7 +183,17 @@ struct DrawerView: View {
     }
 
     private var threadsSection: some View {
-        let items = flatThreads
+        var items: [UnifiedThread] = []
+        var workers: [UnifiedThread] = []
+        let groupWorkers = !isFiltering
+        for entry in flatThreads {
+            if groupWorkers && entry.thread.isIdleWorker && !prefs.pinned(entry.thread) {
+                workers.append(entry)
+            } else {
+                items.append(entry)
+            }
+        }
+
         return VStack(alignment: .leading, spacing: 0) {
             if isFiltering && items.isEmpty && matchingBots.isEmpty {
                 VStack(spacing: 8) {
@@ -224,21 +235,49 @@ struct DrawerView: View {
                     .padding(.horizontal, 8)
                 }
 
-                ForEach(items) { entry in
-                    DrawerRow(
-                        store: store,
-                        thread: entry.thread,
-                        selected: entry.thread.id == selected,
-                        machineName: entry.machineName,
-                        machineOnline: entry.machineOnline,
-                        present: present,
-                        onArchiveActive: onArchiveActive
-                    ) {
-                        navigate(entry.envId, .thread(entry.thread.id))
+                threadRows(items)
+
+                if !workers.isEmpty {
+                    Button {
+                        showWorkerHistory.toggle()
+                    } label: {
+                        HStack(spacing: 8) {
+                            Text("Worker history")
+                                .font(.headline)
+                            Spacer()
+                            Text("\(workers.count)")
+                                .font(.subheadline.monospacedDigit())
+                            Image(systemName: showWorkerHistory ? "chevron.down" : "chevron.right")
+                                .font(.footnote.weight(.semibold))
+                        }
+                        .foregroundStyle(palette.fgMuted)
+                        .frame(minHeight: 46)
+                        .padding(.horizontal, 8)
                     }
+                    .buttonStyle(RowButtonStyle())
                     .padding(.horizontal, 8)
+                    .accessibilityValue(showWorkerHistory ? "Expanded" : "Collapsed")
+
+                    if showWorkerHistory { threadRows(workers) }
                 }
             }
+        }
+    }
+
+    private func threadRows(_ items: [UnifiedThread]) -> some View {
+        ForEach(items) { entry in
+            DrawerRow(
+                store: store,
+                thread: entry.thread,
+                selected: entry.thread.id == selected,
+                machineName: entry.machineName,
+                machineOnline: entry.machineOnline,
+                present: present,
+                onArchiveActive: onArchiveActive
+            ) {
+                navigate(entry.envId, .thread(entry.thread.id))
+            }
+            .padding(.horizontal, 8)
         }
     }
 
@@ -339,6 +378,7 @@ struct DrawerView: View {
                 if !trimmed.isEmpty {
                     let title = prefs.title(thread)
                     let hit = title.localizedCaseInsensitiveContains(trimmed)
+                        || thread.worker?.title.localizedCaseInsensitiveContains(trimmed) == true
                         || thread.projectName.localizedCaseInsensitiveContains(trimmed)
                         || (source.name?.localizedCaseInsensitiveContains(trimmed) ?? false)
                     if !hit { continue }

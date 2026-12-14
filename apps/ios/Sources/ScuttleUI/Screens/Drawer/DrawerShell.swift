@@ -272,6 +272,15 @@ struct DrawerShell: View {
                 moveEnvironment: { sheet = .move($0) },
                 menu: { sheet = .threadMenu($0) }
             )
+            .environment(\.openURL, OpenURLAction { url in
+                guard url.scheme == "scuttle-thread" else { return .systemAction }
+                guard let childId = url.host, childId != id,
+                      store.activeWorkspace.threads.contains(where: { $0.id == childId }) else {
+                    return .discarded
+                }
+                openRoute(store.activeEnvironmentId, .thread(childId))
+                return .handled
+            })
             .background(palette.canvas.ignoresSafeArea())
         case .draft(let draftId):
             DraftThreadCanvas(

@@ -1,8 +1,20 @@
 import Foundation
 import Testing
 @testable import ScuttleCore
+@testable import ScuttleUI
 
 struct MarkdownParserTests {
+    @MainActor @Test func workerLinksKeepTheirLabelAndDestinationOutsideCode() {
+        let reference = "[PARC-2](scuttle-thread://worker-2)"
+        let link = InlineMarkdown.attributed(reference, palette: .obsidian, size: 15)
+        #expect(String(link.characters) == "PARC-2")
+        #expect(link.link?.absoluteString == "scuttle-thread://worker-2")
+
+        let literal = InlineMarkdown.attributed("`\(reference)`", palette: .obsidian, size: 15)
+        #expect(String(literal.characters).contains(reference))
+        #expect(literal.link == nil)
+    }
+
     @Test("Incremental streaming MarkdownParser matches cold parse across all edge cases")
     func incrementalMarkdownEquivalence() {
         let chunks: [String] = [

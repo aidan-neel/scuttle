@@ -3,12 +3,13 @@ import SwiftUI
 
 struct TurnView: View, Equatable {
     nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
-        lhs.turn == rhs.turn && lhs.bot == rhs.bot
+        lhs.turn == rhs.turn && lhs.bot == rhs.bot && lhs.workerTitle == rhs.workerTitle
             && lhs.streaming == rhs.streaming
     }
 
     let turn: ThreadTurn
     let bot: AgentItem?
+    let workerTitle: String?
     let streaming: StreamingState?
     let onRespond: (PendingApproval, String) -> Void
     let retry: () -> Void
@@ -17,7 +18,21 @@ struct TurnView: View, Equatable {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            if !turn.userMessage.isEmpty { UserBubble(text: turn.userMessage, primary: isBotThread) }
+            if let workerTitle, turn.userMessage.hasPrefix("You are a delegated worker ") {
+                DisclosureGroup {
+                    Text(turn.userMessage)
+                        .font(.subheadline)
+                        .foregroundStyle(palette.fgMuted)
+                        .textSelection(.enabled)
+                } label: {
+                    Text(workerTitle)
+                        .font(.headline)
+                        .frame(minHeight: 44)
+                }
+                .accessibilityHint("Shows the full worker instructions")
+            } else if !isInternal && !turn.userMessage.isEmpty {
+                UserBubble(text: turn.userMessage, primary: isBotThread)
+            }
 
             let thinking = (streaming?.thinkingText.isEmpty == false ? streaming?.thinkingText : nil) ?? turn.thinkingText
             let showWork = isRunning || !turn.activities.isEmpty || !thinking.isEmpty
@@ -29,7 +44,7 @@ struct TurnView: View, Equatable {
                 )
             }
 
-            if !assistantText.isEmpty {
+            if turn.origin != "bounce" && !assistantText.isEmpty {
                 MarkdownView(text: assistantText, bubbles: isBotThread)
             }
 
@@ -42,7 +57,9 @@ struct TurnView: View, Equatable {
                 HStack {
                     Label("Turn failed", systemImage: "xmark.circle").foregroundStyle(palette.danger)
                     Spacer()
-                    Button("Retry", action: retry).foregroundStyle(palette.accentText).buttonStyle(PressableStyle())
+                    if !isInternal {
+                        Button("Retry", action: retry).foregroundStyle(palette.accentText).buttonStyle(PressableStyle())
+                    }
                 }
                 .font(.subheadline).frame(minHeight: 30).accessibilityHint(turn.error ?? "")
             }
@@ -51,6 +68,8 @@ struct TurnView: View, Equatable {
     }
 
     private var isBotThread: Bool { bot != nil }
+
+    private var isInternal: Bool { turn.origin == "system" || turn.origin == "bounce" }
 
     private var isRunning: Bool {
         turn.status == "running" || streaming != nil

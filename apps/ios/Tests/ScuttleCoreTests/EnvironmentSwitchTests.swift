@@ -4,6 +4,38 @@ import Testing
 
 @MainActor
 struct EnvironmentSwitchTests {
+    @Test func workerHistoryOnlyGroupsIdleWorkersWithoutUnreadUpdates() throws {
+        func decode(_ fields: String) throws -> ThreadItem {
+            let json = """
+            {
+              \(fields)
+              "id":"child", "projectId":"p", "projectName":"Tools",
+              "title":"PARC-2", "runtime":"local", "branch":"main", "cwd":"/tmp",
+              "modelSelection":{"providerId":"claude","providerKind":"claude","model":"test"},
+              "runtimeMode":"auto", "interactionMode":"default", "status":{"kind":"idle"},
+              "createdAt":"2026-12-14", "updatedAt":"2026-12-14"
+            }
+            """
+            return try JSONDecoder().decode(ThreadItem.self, from: Data(json.utf8))
+        }
+
+        let legacy = try decode("")
+        let task = #""worker":{"parentThreadId":"lead","title":"Check ratios"},"#
+        let unread = try decode(task + #""unreadAt":"2026-12-14","#)
+        var worker = try decode(task)
+        #expect(worker.worker?.title == "Check ratios")
+        #expect(!legacy.isIdleWorker)
+        #expect(!unread.isIdleWorker)
+        #expect(worker.isIdleWorker)
+
+        worker.status = .needsInput(approvalId: "request")
+        #expect(!worker.isIdleWorker)
+        worker.status = .running(startedAt: "2026-12-14", phase: "working")
+        #expect(!worker.isIdleWorker)
+        worker.status = .error(message: "Stopped")
+        #expect(!worker.isIdleWorker)
+    }
+
     @Test func creatingBotOnUncachedMachineDoesNotBorrowActiveProject() async throws {
         let store = PreviewFixtures.makePopulatedStore()
         store.connections["env-pc"]?.workspace = nil

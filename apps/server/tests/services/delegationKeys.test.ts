@@ -116,6 +116,15 @@ describe("delegation keys", () => {
           ]),
         );
         expect(readThreadById(db, first.childThreadId)?.title).toBe("SCUT-2");
+        expect(readThreadById(db, first.childThreadId)?.worker).toEqual({
+          parentThreadId: agent.primaryThreadId,
+          title: first.title,
+        });
+
+        const workspace = yield* threads.list();
+        const child = workspace.find((thread) => thread.id === fromThread.childThreadId);
+        expect(child?.worker).toEqual({ parentThreadId: standalone.id, title: "Thread worker" });
+        expect(standalone.worker).toBeUndefined();
       }),
     );
   });
