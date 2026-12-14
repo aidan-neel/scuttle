@@ -68,7 +68,13 @@ struct ThreadScreen: View {
                 }
             }
         }
-        .task(id: threadId) { if !snapshot { await store.openThread(threadId) } }
+        .task(id: "\(store.activeEnvironmentId ?? ""):\(threadId)") {
+            guard !snapshot else { return }
+            #if DEBUG
+            if ProcessInfo.processInfo.arguments.contains("--preview-fixtures"), state?.detail != nil { return }
+            #endif
+            await store.openThread(threadId)
+        }
     }
 
     private var state: ThreadDetailState? { store.threadDetails[threadId] }

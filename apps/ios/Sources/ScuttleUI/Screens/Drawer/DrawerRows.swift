@@ -67,38 +67,47 @@ struct DrawerRow: View {
 
     private var row: some View {
         let signal = status
+        let isPinned = prefs.pinned(thread)
+        let project = thread.projectName.trimmingCharacters(in: .whitespacesAndNewlines)
         return HStack(alignment: .top, spacing: 6) {
             Group {
                 if signal.word == "Working" {
                     WorkingDot()
                 } else if signal.word.isEmpty {
-                    Circle().strokeBorder(palette.fgFaint, lineWidth: 1).frame(width: 7, height: 7)
+                    Circle().strokeBorder(palette.fgFaint, lineWidth: 1).frame(width: 6.5, height: 6.5)
                 } else {
-                    Circle().fill(signal.color).frame(width: 7, height: 7)
+                    Circle().fill(signal.color).frame(width: 6.5, height: 6.5)
                 }
             }
-            .frame(width: 18, height: 20)
-            VStack(alignment: .leading, spacing: 3) {
-                Text(prefs.title(thread)).font(.subheadline.weight(selected ? .semibold : .medium))
-                if prefs.archived(thread) || !signal.word.isEmpty || machineName != nil {
-                    HStack(spacing: 6) {
-                        if prefs.archived(thread) { Image(systemName: "archivebox").accessibilityLabel("Archived") }
-                        if !signal.word.isEmpty {
-                            Text(signal.word).foregroundStyle(signal.color).fixedSize()
-                        }
-                        if let machineName, !machineName.isEmpty {
-                            MachineBadge(name: machineName, online: machineOnline)
-                        }
+            .frame(width: 16, height: 19)
+            VStack(alignment: .leading, spacing: 2.5) {
+                Text(prefs.title(thread)).font(.system(size: 14.5, weight: selected ? .semibold : .medium))
+                HStack(spacing: 5) {
+                    if isPinned {
+                        Image(systemName: "pin.fill")
+                            .font(.system(size: 9))
+                            .foregroundStyle(palette.fgFaint)
                     }
-                    .font(.caption).foregroundStyle(palette.fgSubtle)
+                    if prefs.archived(thread) { Image(systemName: "archivebox").accessibilityLabel("Archived") }
+                    if !signal.word.isEmpty {
+                        Text(signal.word).foregroundStyle(signal.color).fixedSize()
+                    }
+                    if !project.isEmpty {
+                        if !signal.word.isEmpty { Text("·").foregroundStyle(palette.fgFaint) }
+                        Text(project).foregroundStyle(palette.fgSubtle).lineLimit(1)
+                    }
+                    if let machineName, !machineName.isEmpty {
+                        MachineBadge(name: machineName, online: machineOnline)
+                    }
                 }
+                .font(.system(size: 12)).foregroundStyle(palette.fgSubtle)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             Text(Formatting.relativeTime(thread.updatedAt)).font(.caption.monospacedDigit()).foregroundStyle(palette.fgSubtle)
-                .frame(width: 44, alignment: .trailing)
+                .frame(width: 42, alignment: .trailing)
         }
         .lineLimit(1)
-        .padding(.horizontal, 10).padding(.vertical, 8)
+        .padding(.horizontal, 10).padding(.vertical, 7)
         .background(
             selected ? palette.raised : .clear,
             in: RoundedRectangle(cornerRadius: 8, style: .continuous)
@@ -189,7 +198,7 @@ struct ThreadActionsSheet: View {
 
 struct SheetActionStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label.frame(maxWidth: .infinity, minHeight: 46, alignment: .leading)
+        configuration.label.frame(maxWidth: .infinity, minHeight: 42, alignment: .leading)
             .padding(.horizontal, 14).contentShape(Rectangle()).opacity(configuration.isPressed ? 0.6 : 1)
     }
 }
@@ -213,19 +222,19 @@ struct BotListRow: View {
 
     var body: some View {
         Button(action: open) {
-            HStack(spacing: 13) {
-                BotIdenticonView(avatar: entry.bot.avatar ?? BotAvatar(), size: 42, mood: isWorking ? .working : .idle)
-                VStack(alignment: .leading, spacing: 3) {
+            HStack(spacing: 10) {
+                BotIdenticonView(avatar: entry.bot.avatar ?? BotAvatar(), size: 28, mood: isWorking ? .working : .idle)
+                VStack(alignment: .leading, spacing: 2) {
                     HStack(alignment: .center, spacing: 6) {
                         Text(entry.bot.name)
-                            .font(.system(size: 16, weight: .semibold))
+                            .font(.system(size: 14.5, weight: .semibold))
                             .foregroundStyle(palette.fg)
                             .lineLimit(1)
                         if let machine = entry.machineName, !machine.isEmpty {
                             MachineBadge(name: machine, online: entry.machineOnline)
                         }
                         Spacer(minLength: 4)
-                        if let updated = entry.thread?.updatedAt {
+                        if let updated = entry.thread?.updatedAt ?? entry.bot.updatedAt {
                             Text(Formatting.relativeTime(updated))
                                 .font(.caption.monospacedDigit())
                                 .foregroundStyle(palette.fgSubtle)
@@ -233,19 +242,19 @@ struct BotListRow: View {
                     }
                     HStack(spacing: 6) {
                         subtitle
-                            .font(.system(size: 13.5))
+                            .font(.system(size: 12.5))
                             .lineLimit(1)
                         Spacer(minLength: 4)
-                        if entry.thread?.status.isNeedsInput == true {
-                            Circle().fill(palette.warning).frame(width: 8, height: 8)
+                        if entry.thread?.status.isNeedsInput == true || entry.bot.needsAttention == true {
+                            Circle().fill(palette.warning).frame(width: 7, height: 7)
                         } else if entry.thread?.unreadAt != nil {
-                            Circle().fill(palette.accent).frame(width: 8, height: 8)
+                            Circle().fill(palette.accent).frame(width: 7, height: 7)
                         }
                     }
                 }
             }
-            .padding(.horizontal, 18)
-            .padding(.vertical, 10)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 7)
             .contentShape(Rectangle())
         }
         .buttonStyle(RowButtonStyle())
@@ -254,11 +263,11 @@ struct BotListRow: View {
 
     private var isWorking: Bool {
         entry.bot.status == "working" || (entry.bot.activeDelegationCount ?? 0) > 0 || entry.thread?.status.isRunning == true
-            || (entry.bot.threadId.flatMap { store.liveActivity(for: $0)?.isActive } ?? false)
+            || (entry.bot.threadId.flatMap { store.liveActivity(for: $0, in: entry.envId)?.isActive } ?? false)
     }
 
     @ViewBuilder private var subtitle: some View {
-        if entry.thread?.status.isNeedsInput == true {
+        if entry.thread?.status.isNeedsInput == true || entry.bot.needsAttention == true {
             HStack(spacing: 4) {
                 Image(systemName: "questionmark.circle").font(.caption)
                 Text("Needs you")
@@ -271,10 +280,16 @@ struct BotListRow: View {
                 Text(workers > 0 ? "Working · \(workers) \(workers == 1 ? "worker" : "workers")" : "Working")
             }
             .foregroundStyle(palette.accentText)
-        } else if let phrase = entry.bot.threadId.flatMap({ store.liveActivity(for: $0)?.activity.phrase }), !phrase.isEmpty {
+        } else if let phrase = entry.bot.threadId.flatMap({ store.liveActivity(for: $0, in: entry.envId)?.activity.phrase }), !phrase.isEmpty {
             Text(phrase).foregroundStyle(palette.fgSubtle)
+        } else if let summary = entry.bot.lastSummary, !summary.isEmpty {
+            Text(summary).foregroundStyle(palette.fgSubtle)
+        } else if let purpose = entry.bot.purpose, !purpose.isEmpty {
+            Text(purpose).foregroundStyle(palette.fgSubtle)
         } else if let role = entry.bot.role, !role.isEmpty {
             Text(role).foregroundStyle(palette.fgSubtle)
+        } else if let project = entry.bot.projectName, !project.isEmpty {
+            Text(project).foregroundStyle(palette.fgSubtle)
         } else {
             Text(entry.thread?.title ?? "Ready").foregroundStyle(palette.fgSubtle)
         }

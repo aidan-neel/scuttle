@@ -140,7 +140,7 @@ struct CreateBotSheet: View {
 
     private var avatarPicker: some View {
         VStack(spacing: 14) {
-            BotIdenticonView(avatar: BotAvatar(shape: shape.rawValue, color: color), size: 72, mood: .idle)
+            BotIdenticonView(avatar: BotAvatar(shape: shape.rawValue, color: color), size: 52, mood: .idle)
                 .frame(maxWidth: .infinity)
 
             ScrollView(.horizontal, showsIndicators: false) {

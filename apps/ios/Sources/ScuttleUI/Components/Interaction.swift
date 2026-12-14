@@ -78,12 +78,12 @@ struct WorkingDot: View {
     @State private var visible = false
 
     var body: some View {
-        Circle().fill(palette.accent).frame(width: 7, height: 7)
+        Circle().fill(palette.accent).frame(width: 6, height: 6)
             .background {
                 if visible && !reduce && !snapshot {
                     PhaseAnimator([false, true]) { phase in
-                        Circle().fill(palette.accent.opacity(phase ? 0.5 : 0.25))
-                            .frame(width: 15, height: 15)
+                        Circle().fill(palette.accent.opacity(phase ? 0.24 : 0.08))
+                            .frame(width: 10, height: 10)
                     } animation: { _ in
                         .easeInOut(duration: 1.6)
                     }

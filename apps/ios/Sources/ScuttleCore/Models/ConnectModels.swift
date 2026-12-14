@@ -195,20 +195,38 @@ public struct WsTicketResponse: Codable, Sendable, Equatable {
 
 public struct SyncedSettings: Codable, Sendable, Equatable {
     public var theme: String?
+    public var sansFont: String?
+    public var displayFont: String?
+    public var monoFont: String?
+    public var ditherBackground: Bool?
     public var enterBehavior: String?
     public var activeTurnDispatch: String?
     public var notifyOnTurnComplete: Bool?
+    public var notifyOnlyWhenUnfocused: Bool?
+    public var favoriteModels: [String]?
 
     public init(
         theme: String? = nil,
+        sansFont: String? = nil,
+        displayFont: String? = nil,
+        monoFont: String? = nil,
+        ditherBackground: Bool? = nil,
         enterBehavior: String? = nil,
         activeTurnDispatch: String? = nil,
-        notifyOnTurnComplete: Bool? = nil
+        notifyOnTurnComplete: Bool? = nil,
+        notifyOnlyWhenUnfocused: Bool? = nil,
+        favoriteModels: [String]? = nil
     ) {
         self.theme = theme
+        self.sansFont = sansFont
+        self.displayFont = displayFont
+        self.monoFont = monoFont
+        self.ditherBackground = ditherBackground
         self.enterBehavior = enterBehavior
         self.activeTurnDispatch = activeTurnDispatch
         self.notifyOnTurnComplete = notifyOnTurnComplete
+        self.notifyOnlyWhenUnfocused = notifyOnlyWhenUnfocused
+        self.favoriteModels = favoriteModels
     }
 }
 
@@ -216,4 +234,45 @@ public struct SettingsSnapshot: Codable, Sendable, Equatable {
     public let version: Int
     public let settings: SyncedSettings
     public let updatedAt: String?
+}
+
+public struct UserPreferences: Codable, Sendable, Equatable {
+    public var theme: ScuttleThemeID
+    public var hapticsEnabled: Bool
+    public var connectURL: String
+    public var showPerfHud: Bool
+    public var activeTurnDispatch: String
+    public var notifyOnTurnComplete: Bool
+    public var favoriteModels: [String]
+
+    public init(
+        theme: ScuttleThemeID = .obsidian,
+        hapticsEnabled: Bool = true,
+        connectURL: String = ConnectClient.defaultBaseURL,
+        showPerfHud: Bool = false,
+        activeTurnDispatch: String = "queue",
+        notifyOnTurnComplete: Bool = true,
+        favoriteModels: [String] = []
+    ) {
+        self.theme = theme
+        self.hapticsEnabled = hapticsEnabled
+        self.connectURL = connectURL
+        self.showPerfHud = showPerfHud
+        self.activeTurnDispatch = activeTurnDispatch
+        self.notifyOnTurnComplete = notifyOnTurnComplete
+        self.favoriteModels = favoriteModels
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        theme = try c.decodeIfPresent(ScuttleThemeID.self, forKey: .theme) ?? .obsidian
+        hapticsEnabled = try c.decodeIfPresent(Bool.self, forKey: .hapticsEnabled) ?? true
+        connectURL = try c.decodeIfPresent(String.self, forKey: .connectURL) ?? ConnectClient.defaultBaseURL
+        showPerfHud = try c.decodeIfPresent(Bool.self, forKey: .showPerfHud) ?? false
+        activeTurnDispatch = try c.decodeIfPresent(String.self, forKey: .activeTurnDispatch) ?? "queue"
+        notifyOnTurnComplete = try c.decodeIfPresent(Bool.self, forKey: .notifyOnTurnComplete) ?? true
+        favoriteModels = try c.decodeIfPresent([String].self, forKey: .favoriteModels) ?? []
+    }
+
+    public static let `default` = UserPreferences()
 }

@@ -9,126 +9,73 @@ struct ProviderBrandMark: View {
     var body: some View {
         switch kind.lowercased() {
         case "claude":
-            claudeMark
-        case "antigravity":
-            antigravityMark
+            SVGPathShape(data: Self.claudePath)
+                .fill(Color(hex: 0xD97757))
+                .frame(width: size, height: size)
         case "codex":
-            codexMark
-        case "opencode":
-            opencodeMark
+            SVGPathShape(data: Self.codexPath)
+                .fill(palette.fg)
+                .frame(width: size, height: size)
+        case "copilot":
+            SVGPathShape(data: Self.copilotPath)
+                .fill(palette.fgMuted)
+                .frame(width: size, height: size)
         case "muse":
-            museMark
+            SVGPathShape(data: Self.musePath)
+                .fill(Color(hex: 0x9844FF))
+                .frame(width: size, height: size)
+        case "opencode":
+            ZStack {
+                SVGPathShape(data: "M24 32H8V16H24V32Z", viewBox: CGRect(x: -4, y: 0, width: 40, height: 40))
+                    .fill(palette.fgFaint)
+                SVGPathShape(data: "M24 8H8V32H24V8ZM32 40H0V0H32V40Z", viewBox: CGRect(x: -4, y: 0, width: 40, height: 40))
+                    .fill(palette.fg, style: FillStyle(eoFill: true))
+            }
+            .frame(width: size, height: size)
+        case "antigravity":
+            ZStack {
+                Color(hex: 0x3186FF)
+                RadialGradient(
+                    colors: [Color(hex: 0x00B95C), Color(hex: 0x00B95C).opacity(0)],
+                    center: UnitPoint(x: 0.14, y: 0.36),
+                    startRadius: 0,
+                    endRadius: size * 0.62
+                )
+                RadialGradient(
+                    colors: [Color(hex: 0xFBBC04), Color(hex: 0xFBBC04).opacity(0)],
+                    center: UnitPoint(x: 0.44, y: 0.08),
+                    startRadius: 0,
+                    endRadius: size * 0.55
+                )
+                RadialGradient(
+                    colors: [Color(hex: 0xFC413D), Color(hex: 0xFC413D).opacity(0)],
+                    center: UnitPoint(x: 0.78, y: 0.16),
+                    startRadius: 0,
+                    endRadius: size * 0.58
+                )
+            }
+            .mask(SVGPathShape(data: Self.antigravityPath))
+            .frame(width: size, height: size)
         default:
-            Image(systemName: "cpu")
+            Image(systemName: "bolt.fill")
                 .font(.system(size: size * 0.78, weight: .medium))
                 .foregroundStyle(palette.fgMuted)
                 .frame(width: size, height: size)
         }
     }
 
-    private var claudeMark: some View {
-        Canvas { ctx, sz in
-            let c = CGPoint(x: sz.width / 2, y: sz.height / 2)
-            let outer = min(sz.width, sz.height) * 0.48
-            let inner = outer * 0.22
-            let rays = 12
-            var path = Path()
-            for i in 0..<rays {
-                let angle = (Double(i) / Double(rays)) * .pi * 2
-                let p0 = CGPoint(x: c.x + cos(angle) * inner, y: c.y + sin(angle) * inner)
-                let p1 = CGPoint(x: c.x + cos(angle) * outer, y: c.y + sin(angle) * outer)
-                path.move(to: p0)
-                path.addLine(to: p1)
-            }
-            ctx.stroke(
-                path,
-                with: .color(palette.usageProviderColor("claude")),
-                style: StrokeStyle(lineWidth: max(1.4, size * 0.11), lineCap: .round)
-            )
-        }
-        .frame(width: size, height: size)
-    }
+    private static let claudePath =
+        "m4.7144 15.9555 4.7174-2.6471.079-.2307-.079-.1275h-.2307l-.7893-.0486-2.6956-.0729-2.3375-.0971-2.2646-.1214-.5707-.1215-.5343-.7042.0546-.3522.4797-.3218.686.0608 1.5179.1032 2.2767.1578 1.6514.0972 2.4468.255h.3886l.0546-.1579-.1336-.0971-.1032-.0972L6.973 9.8356l-2.55-1.6879-1.3356-.9714-.7225-.4918-.3643-.4614-.1578-1.0078.6557-.7225.8803.0607.2246.0607.8925.686 1.9064 1.4754 2.4893 1.8336.3643.3035.1457-.1032.0182-.0728-.164-.2733-1.3539-2.4467-1.445-2.4893-.6435-1.032-.17-.6194c-.0607-.255-.1032-.4674-.1032-.7285L6.287.1335 6.6997 0l.9957.1336.419.3642.6192 1.4147 1.0018 2.2282 1.5543 3.0296.4553.8985.2429.8318.091.255h.1579v-.1457l.1275-1.706.2368-2.0947.2307-2.6957.0789-.7589.3764-.9107.7468-.4918.5828.2793.4797.686-.0668.4433-.2853 1.8517-.5586 2.9021-.3643 1.9429h.2125l.2429-.2429.9835-1.3053 1.6514-2.0643.7286-.8196.85-.9046.5464-.4311h1.0321l.759 1.1293-.34 1.1657-1.0625 1.3478-.8804 1.1414-1.2628 1.7-.7893 1.36.0729.1093.1882-.0183 2.8535-.607 1.5421-.2794 1.8396-.3157.8318.3886.091.3946-.3278.8075-1.967.4857-2.3072.4614-3.4364.8136-.0425.0304.0486.0607 1.5482.1457.6618.0364h1.621l3.0175.2247.7892.522.4736.6376-.079.4857-1.2142.6193-1.6393-.3886-3.825-.9107-1.3113-.3279h-.1822v.1093l1.0929 1.0686 2.0035 1.8092 2.5075 2.3314.1275.5768-.3218.4554-.34-.0486-2.2039-1.6575-.85-.7468-1.9246-1.621h-.1275v.17l.4432.6496 2.3436 3.5214.1214 1.0807-.17.3521-.6071.2125-.6679-.1214-1.3721-1.9246L14.38 17.959l-1.1414-1.9428-.1397.079-.674 7.2552-.3156.3703-.7286.2793-.6071-.4614-.3218-.7468.3218-1.4753.3886-1.9246.3157-1.53.2853-1.9004.17-.6314-.0121-.0425-.1397.0182-1.4328 1.9672-2.1796 2.9446-1.7243 1.8456-.4128.164-.7164-.3704.0667-.6618.4008-.5889 2.386-3.0357 1.4389-1.882.929-1.0868-.0062-.1579h-.0546l-6.3385 4.1164-1.1293.1457-.4857-.4554.0608-.7467.2307-.2429 1.9064-1.3114Z"
 
-    private var antigravityMark: some View {
-        AntigravityArchShape()
-            .fill(
-                LinearGradient(
-                    colors: [
-                        Color(hex: 0x3186FF),
-                        Color(hex: 0x00B95C),
-                        Color(hex: 0xFBBC04),
-                        Color(hex: 0xFC413D),
-                        Color(hex: 0x3186FF),
-                    ],
-                    startPoint: .bottomLeading,
-                    endPoint: .topTrailing
-                )
-            )
-            .frame(width: size, height: size)
-    }
+    private static let codexPath =
+        "M22.282 9.821a5.985 5.985 0 0 0-.516-4.91 6.046 6.046 0 0 0-6.51-2.9A6.065 6.065 0 0 0 4.981 4.18a5.985 5.985 0 0 0-3.998 2.9 6.046 6.046 0 0 0 .743 7.097 5.98 5.98 0 0 0 .51 4.911 6.051 6.051 0 0 0 6.515 2.9A5.985 5.985 0 0 0 13.26 24a6.056 6.056 0 0 0 5.772-4.206 5.99 5.99 0 0 0 3.997-2.9 6.056 6.056 0 0 0-.747-7.073zM13.26 22.43a4.476 4.476 0 0 1-2.876-1.04l.141-.081 4.779-2.758a.795.795 0 0 0 .392-.681v-6.737l2.02 1.168a.071.071 0 0 1 .038.052v5.583a4.504 4.504 0 0 1-4.494 4.494zM3.6 18.304a4.47 4.47 0 0 1-.535-3.014l.142.085 4.783 2.759a.771.771 0 0 0 .78 0l5.843-3.369v2.332a.08.08 0 0 1-.033.062L9.74 19.95a4.5 4.5 0 0 1-6.14-1.646zM2.34 7.896a4.485 4.485 0 0 1 2.366-1.973V11.6a.766.766 0 0 0 .388.676l5.815 3.355-2.02 1.168a.076.076 0 0 1-.071 0l-4.83-2.786A4.504 4.504 0 0 1 2.34 7.872zm16.597 3.855l-5.833-3.387L15.119 7.2a.076.076 0 0 1 .071 0l4.83 2.791a4.494 4.494 0 0 1-.676 8.105v-5.678a.79.79 0 0 0-.407-.667zm2.01-3.023l-.141-.085-4.774-2.782a.776.776 0 0 0-.785 0L9.409 9.23V6.897a.066.066 0 0 1 .028-.061l4.83-2.787a4.5 4.5 0 0 1 6.68 4.66zm-12.64 4.135l-2.02-1.164a.08.08 0 0 1-.038-.057V6.075a4.5 4.5 0 0 1 7.375-3.453l-.142.08L8.704 5.46a.795.795 0 0 0-.393.681zm1.097-2.365l2.602-1.5 2.607 1.5v2.999l-2.597 1.5-2.607-1.5Z"
 
-    private var codexMark: some View {
-        Canvas { ctx, sz in
-            let c = CGPoint(x: sz.width / 2, y: sz.height / 2)
-            let r = min(sz.width, sz.height) * 0.28
-            let offset = min(sz.width, sz.height) * 0.19
-            for i in 0..<6 {
-                let a = (Double(i) / 6.0) * .pi * 2
-                let pc = CGPoint(x: c.x + cos(a) * offset, y: c.y + sin(a) * offset)
-                let circle = Path(ellipseIn: CGRect(x: pc.x - r, y: pc.y - r, width: r * 2, height: r * 2))
-                ctx.stroke(circle, with: .color(palette.fg), lineWidth: max(1.2, size * 0.085))
-            }
-        }
-        .frame(width: size, height: size)
-    }
+    private static let copilotPath =
+        "M23.922 16.997C23.061 18.492 18.063 22.02 12 22.02 5.937 22.02.939 18.492.078 16.997A.641.641 0 0 1 0 16.741v-2.869a.883.883 0 0 1 .053-.22c.372-.935 1.347-2.292 2.605-2.656.167-.429.414-1.055.644-1.517a10.098 10.098 0 0 1-.052-1.086c0-1.331.282-2.499 1.132-3.368.397-.406.89-.717 1.474-.952C7.255 2.937 9.248 1.98 11.978 1.98c2.731 0 4.767.957 6.166 2.093.584.235 1.077.546 1.474.952.85.869 1.132 2.037 1.132 3.368 0 .368-.014.733-.052 1.086.23.462.477 1.088.644 1.517 1.258.364 2.233 1.721 2.605 2.656a.841.841 0 0 1 .053.22v2.869a.641.641 0 0 1-.078.256Zm-11.75-5.992h-.344a4.359 4.359 0 0 1-.355.508c-.77.947-1.918 1.492-3.508 1.492-1.725 0-2.989-.359-3.782-1.259a2.137 2.137 0 0 1-.085-.104L4 11.746v6.585c1.435.779 4.514 2.179 8 2.179 3.486 0 6.565-1.4 8-2.179v-6.585l-.098-.104s-.033.045-.085.104c-.793.9-2.057 1.259-3.782 1.259-1.59 0-2.738-.545-3.508-1.492a4.359 4.359 0 0 1-.355-.508Zm2.328 3.25c.549 0 1 .451 1 1v2c0 .549-.451 1-1 1-.549 0-1-.451-1-1v-2c0-.549.451-1 1-1Zm-5 0c.549 0 1 .451 1 1v2c0 .549-.451 1-1 1-.549 0-1-.451-1-1v-2c0-.549.451-1 1-1Zm3.313-6.185c.136 1.057.403 1.913.878 2.497.442.544 1.134.938 2.344.938 1.573 0 2.292-.337 2.657-.751.384-.435.558-1.15.558-2.361 0-1.14-.243-1.847-.705-2.319-.477-.488-1.319-.862-2.824-1.025-1.487-.161-2.192.138-2.533.529-.269.307-.437.808-.438 1.578v.021c0 .265.021.562.063.893Zm-1.626 0c.042-.331.063-.628.063-.894v-.02c-.001-.77-.169-1.271-.438-1.578-.341-.391-1.046-.69-2.533-.529-1.505.163-2.347.537-2.824 1.025-.462.472-.705 1.179-.705 2.319 0 1.211.175 1.926.558 2.361.365.414 1.084.751 2.657.751 1.21 0 1.902-.394 2.344-.938.475-.584.742-1.44.878-2.497Z"
 
-    private var opencodeMark: some View {
-        Canvas { ctx, sz in
-            let pad = sz.width * 0.12
-            let w = sz.width - pad * 2
-            let h = sz.height - pad * 2
-            let outer = CGRect(x: pad, y: pad, width: w, height: h)
-            let inner = CGRect(x: pad + w * 0.25, y: pad + h * 0.4, width: w * 0.5, height: h * 0.4)
-            ctx.fill(Path(inner), with: .color(palette.fgFaint))
-            ctx.stroke(Path(outer), with: .color(palette.fg), lineWidth: max(2.2, size * 0.18))
-        }
-        .frame(width: size, height: size)
-    }
+    private static let musePath =
+        "M10.73.032c-1.333 0-2.032 1.016-2.032 2.285 0 2.223 2.127 4.953 4.318 4.953 1.301 0 2-.953 2-2.254 0-2.254-2.095-4.984-4.286-4.984m8.413 2.984c-1.968 0-3.397 2.73-3.397 4.825 0 1.556.794 3.016 2.254 3.016 2 0 3.365-2.762 3.365-4.794 0-1.523-.762-3.047-2.222-3.047M4.857 4.159c-1.968 0-3.778 1.016-3.778 2.54 0 1.65 2.16 2.793 4.254 2.793 1.873 0 3.778-.92 3.778-2.508 0-1.682-2.159-2.825-4.254-2.825m-.222 6.476C2.413 10.635 0 13.175 0 15.397c0 1.301.825 2.159 2.095 2.159 2.19 0 4.603-2.508 4.603-4.794 0-1.27-.761-2.127-2.063-2.127m16.667.698c-2.223 0-5.016 1.62-5.016 3.651 0 1.238 1.047 2.19 2.698 2.19 2.159 0 5.016-1.587 5.016-3.682 0-1.302-1.08-2.159-2.698-2.159M7.619 16c-1.524 0-2.38 1.746-2.38 3.429 0 2.063 1.269 4.54 3.047 4.54 1.524 0 2.38-1.81 2.38-3.461C10.667 18.57 9.46 16 7.62 16m6.571 1.016c-1.333 0-2.476.667-2.476 2.032 0 2.095 2.667 4.063 4.92 4.063 1.366 0 2.54-.73 2.54-2.063 0-2.032-2.698-4.032-4.984-4.032"
 
-    private var museMark: some View {
-        Canvas { ctx, sz in
-            let c = CGPoint(x: sz.width / 2, y: sz.height / 2)
-            let orbit = min(sz.width, sz.height) * 0.34
-            let dotR = max(1.3, size * 0.105)
-            for i in 0..<8 {
-                let a = (Double(i) / 8.0) * .pi * 2
-                let pt = CGPoint(x: c.x + cos(a) * orbit, y: c.y + sin(a) * orbit)
-                ctx.fill(
-                    Path(ellipseIn: CGRect(x: pt.x - dotR, y: pt.y - dotR, width: dotR * 2, height: dotR * 2)),
-                    with: .color(Color(hex: 0x3F82F6))
-                )
-            }
-        }
-        .frame(width: size, height: size)
-    }
-}
-
-private struct AntigravityArchShape: Shape {
-    func path(in rect: CGRect) -> Path {
-        let sx = rect.width / 24.0
-        let sy = rect.height / 24.0
-        func pt(_ x: CGFloat, _ y: CGFloat) -> CGPoint {
-            CGPoint(x: rect.minX + x * sx, y: rect.minY + y * sy)
-        }
-        var p = Path()
-        p.move(to: pt(21.751, 22.607))
-        p.addCurve(to: pt(23.259, 21.099), control1: pt(23.091, 23.612), control2: pt(25.101, 22.942))
-        p.addCurve(to: pt(12.037, 1.0), control1: pt(17.73, 15.74), control2: pt(18.904, 1.0))
-        p.addCurve(to: pt(0.815, 21.1), control1: pt(5.17, 1.0), control2: pt(6.342, 15.74))
-        p.addCurve(to: pt(2.322, 22.606), control1: pt(-1.195, 23.109), control2: pt(0.982, 23.611))
-        p.addCurve(to: pt(12.037, 12.892), control1: pt(7.514, 19.089), control2: pt(7.179, 12.892))
-        p.addCurve(to: pt(21.751, 22.607), control1: pt(16.894, 12.892), control2: pt(16.559, 19.089))
-        p.closeSubpath()
-        return p
-    }
+    private static let antigravityPath =
+        "M21.751 22.607c1.34 1.005 3.35.335 1.508-1.508C17.73 15.74 18.904 1 12.037 1 5.17 1 6.342 15.74.815 21.1c-2.01 2.009.167 2.511 1.507 1.506 5.192-3.517 4.857-9.714 9.715-9.714 4.857 0 4.522 6.197 9.714 9.715z"
 }

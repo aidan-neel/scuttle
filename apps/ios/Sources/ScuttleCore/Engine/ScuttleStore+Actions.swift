@@ -20,10 +20,10 @@ extension ScuttleStore {
             }
             persistEnvironments()
 
-            if let active = activeEnvironment {
-                await refreshWorkspace(for: active)
-                for extra in merged where extra.id != active.id && extra.isOnline {
-                    Task { await self.refreshWorkspace(for: extra) }
+            let targets = merged.filter { $0.isOnline || $0.id == activeEnvironmentId || $0.reachability != nil }
+            await withTaskGroup(of: Void.self) { group in
+                for env in targets {
+                    group.addTask { await self.refreshWorkspace(for: env) }
                 }
             }
         } catch {
@@ -32,7 +32,7 @@ extension ScuttleStore {
         }
     }
 
-    public func selectEnvironment(_ environmentId: String) async {
+    public func switchActiveEnvironment(_ environmentId: String) {
         let clock = ContinuousClock()
         let started = clock.now
         guard let env = environments.first(where: { $0.id == environmentId }) else { return }
@@ -55,6 +55,10 @@ extension ScuttleStore {
         recordPerf("env.switch", since: started, clock: clock)
 
         Task { await self.refreshWorkspace(for: env) }
+    }
+
+    public func selectEnvironment(_ environmentId: String) async {
+        switchActiveEnvironment(environmentId)
     }
 
     public func approvePairing(code: String, name: String? = nil) async throws -> LinkedEnvironment {
@@ -95,6 +99,17 @@ extension ScuttleStore {
     public func refreshActiveWorkspace() async {
         guard let active = activeEnvironment else { return }
         await refreshWorkspace(for: active)
+    }
+
+    public func refreshAccountAndWorkspaces() async {
+        if case .signedIn = auth {
+            await withTaskGroup(of: Void.self) { group in
+                group.addTask { await self.refreshEnvironments() }
+                group.addTask { await self.pullSyncedSettings() }
+            }
+            return
+        }
+        await refreshActiveWorkspace()
     }
 
     public func openThread(_ threadId: String) async {

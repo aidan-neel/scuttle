@@ -106,20 +106,6 @@ public struct EnvironmentConnectionState: Sendable, Equatable {
     public var lastError: String?
 }
 
-public struct UserPreferences: Codable, Sendable, Equatable {
-    public var theme: ScuttleThemeID
-    public var hapticsEnabled: Bool
-    public var connectURL: String
-    public var showPerfHud: Bool
-
-    public static let `default` = UserPreferences(
-        theme: .obsidian,
-        hapticsEnabled: true,
-        connectURL: ConnectClient.defaultBaseURL,
-        showPerfHud: false
-    )
-}
-
 struct PersistedSession: Codable, Sendable {
     let kind: String
     let user: CloudUser?
@@ -136,6 +122,9 @@ public final class ScuttleStore {
     public var environments: [LinkedEnvironment] = []
     public var environmentsLoading = false
     public var environmentsError: String?
+    public var settingsSyncing = false
+    public var lastSettingsSyncAt: String?
+    public var settingsSyncError: String?
     public var activeEnvironmentId: String? {
         didSet {
             if oldValue != activeEnvironmentId { resetThreadRevisions() }
@@ -177,6 +166,7 @@ public final class ScuttleStore {
     @ObservationIgnored var pendingThreadEvents: [String: [(rev: Int, event: ServerPushEvent)]] = [:]
     @ObservationIgnored var environmentEpoch: UInt64 = 0
     @ObservationIgnored var settingsVersion = 0
+    @ObservationIgnored var remoteSyncedSettings = SyncedSettings()
     @ObservationIgnored var workspaceGeneration: UInt64 = 0
     @ObservationIgnored var isInternalConnectionUpdate = false
     @ObservationIgnored var cachedThreadIndex: ThreadIndex?
@@ -232,13 +222,16 @@ public final class ScuttleStore {
         return count
     }
 
-    public func liveActivity(for threadId: String) -> ThreadLive? {
+    public func liveActivity(for threadId: String, in environmentId: String? = nil) -> ThreadLive? {
         _ = liveVersion
-        guard let envId = activeEnvironmentId else { return nil }
+        guard let envId = environmentId ?? activeEnvironmentId else { return nil }
         if let override = liveOverrides[envId]?[threadId] {
             return override
         }
-        return ensureThreadIndex(for: envId).liveById[threadId]
+        if envId == activeEnvironmentId {
+            return ensureThreadIndex(for: envId).liveById[threadId]
+        }
+        return connections[envId]?.workspace?.live?.first { $0.threadId == threadId }
     }
 
     public func filterCount(for filter: ThreadFilterMode) -> Int {

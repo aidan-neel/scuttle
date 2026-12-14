@@ -88,10 +88,10 @@ struct AttachmentMenu: View {
             #endif
         } label: {
             Image(systemName: "plus")
-                .font(.system(size: 19, weight: .regular))
+                .font(.system(size: 15.5, weight: .medium))
                 .foregroundStyle(palette.fg)
-                .frame(width: 34, height: 34)
-                .contentShape(Rectangle().inset(by: -4))
+                .frame(width: 28, height: 28)
+                .contentShape(Rectangle().inset(by: -6))
         }
         .accessibilityLabel("Add context")
         #if os(iOS)

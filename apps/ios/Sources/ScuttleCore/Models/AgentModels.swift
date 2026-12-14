@@ -15,13 +15,17 @@ public struct AgentItem: Codable, Sendable, Equatable, Identifiable {
     public let name: String
     public let role: String?
     public let purpose: String?
+    public let lastSummary: String?
     public let threadId: String?
     public let projectId: String?
+    public let projectName: String?
     public let status: String?
     public let avatar: BotAvatar?
+    public let pinned: Bool?
     public let activeDelegationCount: Int?
     public let needsAttention: Bool?
     public let activeWorkers: Int?
+    public let environment: EnvironmentBinding?
     public let updatedAt: String?
 
     private enum ServerKeys: CodingKey { case primaryThreadId }
@@ -33,14 +37,18 @@ public struct AgentItem: Codable, Sendable, Equatable, Identifiable {
         name = try values.decode(String.self, forKey: .name)
         role = try values.decodeIfPresent(String.self, forKey: .role)
         purpose = try values.decodeIfPresent(String.self, forKey: .purpose)
+        lastSummary = try values.decodeIfPresent(String.self, forKey: .lastSummary)
         threadId = try values.decodeIfPresent(String.self, forKey: .threadId)
             ?? server.decodeIfPresent(String.self, forKey: .primaryThreadId)
         projectId = try values.decodeIfPresent(String.self, forKey: .projectId)
+        projectName = try values.decodeIfPresent(String.self, forKey: .projectName)
         status = try values.decodeIfPresent(String.self, forKey: .status)
         avatar = try values.decodeIfPresent(BotAvatar.self, forKey: .avatar)
+        pinned = try values.decodeIfPresent(Bool.self, forKey: .pinned)
         activeDelegationCount = try values.decodeIfPresent(Int.self, forKey: .activeDelegationCount)
         needsAttention = try values.decodeIfPresent(Bool.self, forKey: .needsAttention)
         activeWorkers = try values.decodeIfPresent(Int.self, forKey: .activeWorkers)
+        environment = try values.decodeIfPresent(EnvironmentBinding.self, forKey: .environment)
         updatedAt = try values.decodeIfPresent(String.self, forKey: .updatedAt)
     }
 
@@ -49,26 +57,34 @@ public struct AgentItem: Codable, Sendable, Equatable, Identifiable {
         name: String,
         role: String? = nil,
         purpose: String? = nil,
+        lastSummary: String? = nil,
         threadId: String? = nil,
         projectId: String? = nil,
+        projectName: String? = nil,
         status: String? = nil,
         avatar: BotAvatar? = nil,
+        pinned: Bool? = nil,
         activeDelegationCount: Int? = nil,
         needsAttention: Bool? = nil,
         activeWorkers: Int? = nil,
+        environment: EnvironmentBinding? = nil,
         updatedAt: String? = nil
     ) {
         self.id = id
         self.name = name
         self.role = role
         self.purpose = purpose
+        self.lastSummary = lastSummary
         self.threadId = threadId
         self.projectId = projectId
+        self.projectName = projectName
         self.status = status
         self.avatar = avatar
+        self.pinned = pinned
         self.activeDelegationCount = activeDelegationCount
         self.needsAttention = needsAttention
         self.activeWorkers = activeWorkers
+        self.environment = environment
         self.updatedAt = updatedAt
     }
 }

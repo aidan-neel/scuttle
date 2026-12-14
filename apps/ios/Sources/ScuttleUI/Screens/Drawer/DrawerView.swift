@@ -46,7 +46,7 @@ struct DrawerView: View {
         #if os(iOS)
         .scrollDismissesKeyboard(.interactively)
         #endif
-        .refreshable { await store.refreshActiveWorkspace() }
+        .refreshable { await store.refreshAccountAndWorkspaces() }
         .safeAreaInset(edge: .top, spacing: 0) { topBar }
         .safeAreaInset(edge: .bottom, spacing: 0) { bottomSearchDock }
         .background(palette.sidebar.ignoresSafeArea())
@@ -76,14 +76,14 @@ struct DrawerView: View {
             Button { present(.settings) } label: {
                 ZStack {
                     Circle().fill(palette.usageProviderColor("claude"))
-                        .frame(width: 28, height: 28)
+                        .frame(width: 22, height: 22)
                     Text(String(account.name.prefix(1)).lowercased())
-                        .font(.system(size: 14, weight: .semibold))
+                        .font(.system(size: 12, weight: .semibold))
                         .foregroundStyle(.white)
                 }
-                .frame(width: 40, height: 40)
+                .frame(width: 34, height: 34)
                 .liquidGlass(in: Circle())
-                .frame(width: 44, height: 44)
+                .contentShape(Rectangle().inset(by: -5))
             }
             .buttonStyle(LiquidGlassPressStyle())
             .accessibilityLabel("Settings")
@@ -101,10 +101,10 @@ struct DrawerView: View {
                 }
             } label: {
                 Image(systemName: "plus")
-                    .font(.system(size: 18, weight: .medium))
-                    .frame(width: 40, height: 40)
+                    .font(.system(size: 15, weight: .medium))
+                    .frame(width: 34, height: 34)
                     .liquidGlass(in: Circle())
-                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle().inset(by: -5))
             } primaryAction: {
                 Haptics.selection(enabled: store.preferences.hapticsEnabled)
                 navigate(store.activeEnvironmentId, .draft(UUID()))
@@ -112,8 +112,8 @@ struct DrawerView: View {
             .buttonStyle(LiquidGlassPressStyle())
             .accessibilityLabel("New thread or bot")
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 6)
+        .padding(.horizontal, 14)
+        .padding(.vertical, 5)
         .background(palette.sidebar.opacity(0.92))
     }
 
@@ -152,9 +152,9 @@ struct DrawerView: View {
     }
 
     private var threadsSection: some View {
-        let groups = threadGroups
+        let items = flatThreads
         return VStack(alignment: .leading, spacing: 0) {
-            if groups.isEmpty && matchingBots.isEmpty {
+            if items.isEmpty && matchingBots.isEmpty {
                 VStack(spacing: 8) {
                     Text(isFiltering ? "No matches for “\(query)”" : "No threads yet")
                         .font(.subheadline.weight(.medium))
@@ -170,38 +170,33 @@ struct DrawerView: View {
                 }
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 40)
-            } else {
-                ForEach(groups) { group in
-                    HStack(spacing: 6) {
-                        Image(systemName: group.id == "pinned" ? "pin" : "folder")
-                            .font(.caption)
-                            .foregroundStyle(palette.fgFaint)
-                        Text(group.name)
-                            .font(.system(size: 13, weight: .medium))
-                            .foregroundStyle(palette.fgMuted)
-                        Spacer()
-                        Text("\(group.items.count)")
-                            .font(.caption.monospacedDigit())
-                            .foregroundStyle(palette.fgFaint)
-                    }
-                    .padding(.horizontal, 18)
-                    .padding(.top, 16)
-                    .padding(.bottom, 6)
+            } else if !items.isEmpty {
+                HStack(spacing: 6) {
+                    Text("Threads")
+                        .font(.system(size: 12.5, weight: .medium))
+                        .foregroundStyle(palette.fgMuted)
+                    Spacer()
+                    Text("\(items.count)")
+                        .font(.caption.monospacedDigit())
+                        .foregroundStyle(palette.fgFaint)
+                }
+                .padding(.horizontal, 16)
+                .padding(.top, 14)
+                .padding(.bottom, 4)
 
-                    ForEach(group.items) { entry in
-                        DrawerRow(
-                            store: store,
-                            thread: entry.thread,
-                            selected: entry.thread.id == selected,
-                            machineName: entry.machineName,
-                            machineOnline: entry.machineOnline,
-                            present: present,
-                            onArchiveActive: onArchiveActive
-                        ) {
-                            navigate(entry.envId, .thread(entry.thread.id))
-                        }
-                        .padding(.horizontal, 10)
+                ForEach(items) { entry in
+                    DrawerRow(
+                        store: store,
+                        thread: entry.thread,
+                        selected: entry.thread.id == selected,
+                        machineName: entry.machineName,
+                        machineOnline: entry.machineOnline,
+                        present: present,
+                        onArchiveActive: onArchiveActive
+                    ) {
+                        navigate(entry.envId, .thread(entry.thread.id))
                     }
+                    .padding(.horizontal, 8)
                 }
             }
         }
@@ -218,10 +213,10 @@ struct DrawerView: View {
                                 scope = item
                             } label: {
                                 Text(item.rawValue)
-                                    .font(.system(size: 12.5, weight: active ? .semibold : .medium))
+                                    .font(.system(size: 12, weight: active ? .semibold : .medium))
                                     .foregroundStyle(active ? palette.onPrimary : palette.fgMuted)
-                                    .padding(.horizontal, 11)
-                                    .frame(height: 28)
+                                    .padding(.horizontal, 10)
+                                    .frame(height: 26)
                                     .background(
                                         active ? palette.primaryFill : palette.panel,
                                         in: Capsule()
@@ -238,8 +233,8 @@ struct DrawerView: View {
                 }
             }
 
-            ScuttleGlassGroup(spacing: 10) {
-                HStack(spacing: 10) {
+            ScuttleGlassGroup(spacing: 8) {
+                HStack(spacing: 8) {
                     Menu {
                         Button("New bot", systemImage: "sparkles") { present(.createBot) }
                         Divider()
@@ -250,21 +245,22 @@ struct DrawerView: View {
                         Button("Settings", systemImage: "gearshape") { present(.settings) }
                     } label: {
                         Image(systemName: "square.grid.2x2")
-                            .font(.system(size: 16, weight: .medium))
+                            .font(.system(size: 14.5, weight: .medium))
                             .foregroundStyle(palette.fg)
-                            .frame(width: 44, height: 44)
+                            .frame(width: 38, height: 38)
                             .liquidGlass(in: Circle())
+                            .contentShape(Rectangle().inset(by: -3))
                     }
                     .buttonStyle(LiquidGlassPressStyle())
                     .accessibilityLabel("Workspace menu")
 
-                    HStack(spacing: 8) {
+                    HStack(spacing: 7) {
                         Image(systemName: "magnifyingglass")
-                            .font(.system(size: 15, weight: .medium))
+                            .font(.system(size: 13.5, weight: .medium))
                             .foregroundStyle(palette.fgSubtle)
                         if snapshot {
                             Text("Search")
-                                .font(.system(size: 15))
+                                .font(.system(size: 14.5))
                                 .foregroundStyle(palette.fgSubtle)
                                 .frame(maxWidth: .infinity, alignment: .leading)
                         } else {
@@ -273,7 +269,7 @@ struct DrawerView: View {
                                 text: $query,
                                 prompt: Text("Search").foregroundStyle(palette.fgSubtle)
                             )
-                            .font(.system(size: 15))
+                            .font(.system(size: 14.5))
                             .textFieldStyle(.plain)
                             .autocorrectionDisabled()
                             .focused($searchFocused)
@@ -283,14 +279,14 @@ struct DrawerView: View {
                                 query = ""
                             } label: {
                                 Image(systemName: "xmark.circle.fill")
-                                    .font(.system(size: 15))
+                                    .font(.system(size: 14))
                                     .foregroundStyle(palette.fgSubtle)
                             }
                             .accessibilityLabel("Clear search")
                         }
                     }
-                    .padding(.horizontal, 14)
-                    .frame(height: 44)
+                    .padding(.horizontal, 12)
+                    .frame(height: 38)
                     .liquidGlass(in: Capsule())
                 }
             }
@@ -323,7 +319,7 @@ struct DrawerView: View {
 
     private var matchingBots: [UnifiedBot] {
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        var results: [UnifiedBot] = []
+        var byBotId: [String: UnifiedBot] = [:]
         for source in connectedWorkspaces {
             let threadsById = Dictionary(uniqueKeysWithValues: source.workspace.threads.map { ($0.id, $0) })
             for bot in source.workspace.agents {
@@ -334,7 +330,7 @@ struct DrawerView: View {
                 } else if archived {
                     continue
                 }
-                if scope == .needsYou && thread?.status.isNeedsInput != true { continue }
+                if scope == .needsYou && thread?.status.isNeedsInput != true && bot.needsAttention != true { continue }
                 if scope == .working {
                     let busy = bot.status == "working" || (bot.activeDelegationCount ?? 0) > 0 || thread?.status.isRunning == true
                     if !busy { continue }
@@ -342,37 +338,44 @@ struct DrawerView: View {
                 if !trimmed.isEmpty {
                     let hit = bot.name.localizedCaseInsensitiveContains(trimmed)
                         || (bot.role?.localizedCaseInsensitiveContains(trimmed) ?? false)
+                        || (bot.purpose?.localizedCaseInsensitiveContains(trimmed) ?? false)
+                        || (bot.projectName?.localizedCaseInsensitiveContains(trimmed) ?? false)
                         || (source.name?.localizedCaseInsensitiveContains(trimmed) ?? false)
                         || (thread.map { prefs.title($0).localizedCaseInsensitiveContains(trimmed) } ?? false)
                     if !hit { continue }
                 }
-                results.append(UnifiedBot(
+                let entry = UnifiedBot(
                     envId: source.envId,
-                    machineName: source.name,
+                    machineName: bot.environment?.name ?? source.name,
                     machineOnline: source.online,
                     bot: bot,
                     thread: thread
-                ))
+                )
+                if let existing = byBotId[bot.id] {
+                    let entryStamp = entry.thread?.updatedAt ?? entry.bot.updatedAt ?? ""
+                    let existingStamp = existing.thread?.updatedAt ?? existing.bot.updatedAt ?? ""
+                    if (entry.machineOnline && !existing.machineOnline) || entryStamp > existingStamp {
+                        byBotId[bot.id] = entry
+                    }
+                } else {
+                    byBotId[bot.id] = entry
+                }
             }
         }
-        return results.sorted { ($0.thread?.updatedAt ?? $0.bot.updatedAt ?? "") > ($1.thread?.updatedAt ?? $1.bot.updatedAt ?? "") }
+        return byBotId.values.sorted { lhs, rhs in
+            if (lhs.bot.pinned == true) != (rhs.bot.pinned == true) { return lhs.bot.pinned == true }
+            return (lhs.thread?.updatedAt ?? lhs.bot.updatedAt ?? "") > (rhs.thread?.updatedAt ?? rhs.bot.updatedAt ?? "")
+        }
     }
 
-    private struct ThreadGroup: Identifiable {
-        let id: String
-        let name: String
-        let items: [UnifiedThread]
-    }
-
-    private var threadGroups: [ThreadGroup] {
+    private var flatThreads: [UnifiedThread] {
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        var pinned: [UnifiedThread] = []
-        var others: [UnifiedThread] = []
+        let allBotThreadIds = Set(connectedWorkspaces.flatMap { $0.workspace.agents.compactMap(\.threadId) })
+        var byThreadId: [String: UnifiedThread] = [:]
 
         for source in connectedWorkspaces {
-            let botThreadIds = Set(source.workspace.agents.compactMap(\.threadId))
             for thread in source.workspace.threads {
-                if botThreadIds.contains(thread.id) { continue }
+                if allBotThreadIds.contains(thread.id) { continue }
                 let archived = prefs.archived(thread)
                 if scope == .archived {
                     guard archived else { continue }
@@ -394,24 +397,20 @@ struct DrawerView: View {
                     machineOnline: source.online,
                     thread: thread
                 )
-                if !archived && prefs.pinned(thread) {
-                    pinned.append(entry)
+                if let existing = byThreadId[thread.id] {
+                    if (entry.machineOnline && !existing.machineOnline) || entry.thread.updatedAt > existing.thread.updatedAt {
+                        byThreadId[thread.id] = entry
+                    }
                 } else {
-                    others.append(entry)
+                    byThreadId[thread.id] = entry
                 }
             }
         }
 
-        let sortedPinned = pinned.sorted { $0.thread.updatedAt > $1.thread.updatedAt }
-        var result = Dictionary(grouping: others, by: { $0.thread.projectName }).compactMap { name, items -> ThreadGroup? in
-            let ordered = items.sorted { $0.thread.updatedAt > $1.thread.updatedAt }
-            guard !ordered.isEmpty else { return nil }
-            return ThreadGroup(id: "project-\(name)", name: name, items: ordered)
-        }.sorted { ($0.items.first?.thread.updatedAt ?? "") > ($1.items.first?.thread.updatedAt ?? "") }
-
-        if !sortedPinned.isEmpty {
-            result.insert(ThreadGroup(id: "pinned", name: "Pinned", items: sortedPinned), at: 0)
-        }
-        return result
+        let pinned = byThreadId.values.filter { !prefs.archived($0.thread) && prefs.pinned($0.thread) }
+            .sorted { $0.thread.updatedAt > $1.thread.updatedAt }
+        let others = byThreadId.values.filter { prefs.archived($0.thread) || !prefs.pinned($0.thread) }
+            .sorted { $0.thread.updatedAt > $1.thread.updatedAt }
+        return pinned + others
     }
 }

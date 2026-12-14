@@ -146,6 +146,7 @@ struct ModelsSettingsView: View {
         let fav = prefs.isFavoriteModel(choice.id)
         let hidden = prefs.isHiddenModel(choice.id)
         return HStack(spacing: 10) {
+            ProviderBrandMark(kind: provider.kind, size: 16)
             VStack(alignment: .leading, spacing: 2) {
                 Text(choice.label).font(.subheadline).opacity(hidden ? 0.45 : 1).lineLimit(1)
                 Text("\(provider.displayName) · \(choice.selection.model)")

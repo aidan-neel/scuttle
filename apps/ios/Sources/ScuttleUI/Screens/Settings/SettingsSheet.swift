@@ -46,8 +46,31 @@ struct SettingsSheet: View {
             VStack(alignment: .leading, spacing: 20) {
                 account
                 workspaceSection
-                GroupedSection(title: "Appearance") {
+                GroupedSection(title: "Appearance & Sync") {
                     ThemeSwatchPicker(selection: store.preferences.theme, onSelect: selectTheme)
+                    Hairline(leadingInset: 14)
+                    row("Active turn send") {
+                        ActionMenu {
+                            Button("Queue follow-up") {
+                                store.updatePreferences { $0.activeTurnDispatch = "queue" }
+                            }
+                            Button("Steer active turn") {
+                                store.updatePreferences { $0.activeTurnDispatch = "steer" }
+                            }
+                        } label: {
+                            HStack(spacing: 4) {
+                                Text(store.preferences.activeTurnDispatch == "steer" ? "Steer" : "Queue")
+                                    .foregroundStyle(palette.fgSubtle)
+                                Image(systemName: "chevron.down").font(.caption2).foregroundStyle(palette.fgFaint)
+                            }
+                        }
+                    }
+                    Hairline(leadingInset: 14)
+                    row("Turn notifications") {
+                        ScuttleSwitch(isOn: store.preferences.notifyOnTurnComplete) {
+                            store.updatePreferences { $0.notifyOnTurnComplete.toggle() }
+                        }.accessibilityLabel("Turn notifications")
+                    }
                     Hairline(leadingInset: 14)
                     row("Haptics") {
                         ScuttleSwitch(isOn: store.preferences.hapticsEnabled) {
@@ -82,6 +105,7 @@ struct SettingsSheet: View {
             }
             .foregroundStyle(palette.fg)
         }
+        .task { if !snapshot { await store.syncSettingsNow() } }
     }
 
     private var workspaceSection: some View {
@@ -144,6 +168,25 @@ struct SettingsSheet: View {
                 }
                 Spacer()
             }.padding(14)
+            if case .signedIn = store.auth {
+                Hairline(leadingInset: 14)
+                Button {
+                    Task { await store.syncSettingsNow() }
+                } label: {
+                    row("Cloud settings sync") {
+                        if store.settingsSyncing {
+                            ActivitySpinner(size: 11)
+                        } else if let err = store.settingsSyncError {
+                            Text(err).font(.caption).foregroundStyle(palette.danger).lineLimit(1)
+                        } else if let syncedAt = store.lastSettingsSyncAt {
+                            Text("Synced \(Formatting.relativeTime(syncedAt))").foregroundStyle(palette.fgSubtle)
+                        } else {
+                            Text("Sync now").foregroundStyle(palette.accentText)
+                        }
+                    }
+                }
+                .buttonStyle(RowButtonStyle())
+            }
             Hairline(leadingInset: 14)
             Button("Sign out") { Task { await store.signOut() } }
                 .buttonStyle(SheetActionStyle()).foregroundStyle(palette.danger)

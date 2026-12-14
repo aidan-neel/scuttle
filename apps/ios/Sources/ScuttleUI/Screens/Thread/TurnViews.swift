@@ -17,24 +17,23 @@ struct TurnView: View, Equatable {
     @Environment(\.palette) private var palette
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
+        VStack(alignment: .leading, spacing: 14) {
             if !turn.userMessage.isEmpty { UserBubble(text: turn.userMessage) }
+
             let thinking = (streaming?.thinkingText.isEmpty == false ? streaming?.thinkingText : nil) ?? turn.thinkingText
-            if !thinking.isEmpty { WorkedLine(turn: turn, thinkingText: thinking) }
+            let showWork = isRunning || !turn.activities.isEmpty || !thinking.isEmpty
+            if showWork {
+                WorkProgressView(
+                    turn: turn,
+                    thinkingText: thinking,
+                    livePhrase: livePhrase,
+                    running: isRunning
+                )
+            }
 
             if !assistantText.isEmpty || (isBotThread && isRunning) {
                 AssistantMessage(text: assistantText, bot: bot, running: isRunning)
             }
-
-            if let livePhrase {
-                LivePhraseLine(phrase: livePhrase)
-                    .padding(.top, 2)
-            } else if !isBotThread && isRunning && assistantText.isEmpty && turn.activities.isEmpty {
-                LivePhraseLine(phrase: "Thinking")
-                    .padding(.top, 2)
-            }
-
-            if !turn.activities.isEmpty { ToolRows(activities: turn.activities) }
 
             ForEach(turn.approvals.filter(\.isPending)) { approval in
                 ApprovalBanner(approval: approval) { onRespond(approval, $0) }
@@ -71,91 +70,16 @@ struct UserBubble: View {
     let text: String
 
     @Environment(\.palette) private var palette
-    @ScaledMetric(relativeTo: .body) private var size = 16.0
+    @ScaledMetric(relativeTo: .body) private var size = 15.5
 
     var body: some View {
         Text(text)
             .font(.system(size: size)).foregroundStyle(palette.fg).lineSpacing(3)
-            .padding(.horizontal, 14).padding(.vertical, 10)
-            .background(palette.bubble, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+            .padding(.horizontal, 14).padding(.vertical, 9)
+            .background(palette.bubble, in: RoundedRectangle(cornerRadius: 19, style: .continuous))
             .fixedSize(horizontal: false, vertical: true)
             .textSelection(.enabled)
             .frame(maxWidth: .infinity, alignment: .trailing).padding(.leading, 48)
-    }
-}
-
-private struct WorkedLine: View {
-    let turn: ThreadTurn
-    let thinkingText: String
-
-    @Environment(\.palette) private var palette
-    @State private var isExpanded = false
-
-    var body: some View {
-        VStack(spacing: 10) {
-            Button {
-                withAnimation(Motion.gentle) { isExpanded.toggle() }
-            } label: {
-                HStack(spacing: 4) {
-                    Text(title)
-                    Image(systemName: "chevron.right")
-                        .font(.system(size: 9, weight: .semibold))
-                        .rotationEffect(.degrees(isExpanded ? 90 : 0))
-                }
-                .font(.system(size: 12.5, weight: .medium))
-                .foregroundStyle(palette.fgSubtle)
-                .padding(.vertical, 4)
-                .frame(maxWidth: .infinity)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(PressableStyle(pressedScale: 0.98))
-            .disabled(thinkingText.isEmpty)
-
-            if isExpanded {
-                Text(thinkingText)
-                    .font(.system(size: 13))
-                    .italic()
-                    .foregroundStyle(palette.fgMuted)
-                    .lineSpacing(2.5)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.leading, 12)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .overlay(alignment: .leading) {
-                        Rectangle().fill(palette.edgeStrong).frame(width: 2)
-                    }
-                    .transition(.opacity)
-            }
-        }
-    }
-
-    private var title: String {
-        guard let durationMs = turn.durationMs else {
-            return turn.status == "running" ? "Working" : "Thought"
-        }
-        return "Worked for \(Self.durationText(durationMs))"
-    }
-
-    private static func durationText(_ ms: Double) -> String {
-        let seconds = Int((ms / 1000).rounded())
-        guard seconds >= 60 else { return "\(max(seconds, 1))s" }
-        return "\(seconds / 60)m \(seconds % 60)s"
-    }
-}
-
-struct LivePhraseLine: View {
-    let phrase: String
-
-    @Environment(\.palette) private var palette
-
-    var body: some View {
-        HStack(spacing: 7) {
-            WorkingDot()
-            Text(phrase)
-                .font(.system(size: 13, weight: .medium).monospacedDigit())
-                .foregroundStyle(palette.fgMuted)
-        }
-        .frame(minHeight: 30)
-        .accessibilityElement(children: .combine)
     }
 }
 
@@ -165,9 +89,9 @@ struct BotTypingBubble: View {
     @Environment(\.palette) private var palette
     var body: some View {
         HStack(spacing: 5) {
-            ForEach(0..<3, id: \.self) { _ in Circle().fill(palette.fgMuted).frame(width: 6, height: 6) }
+            ForEach(0..<3, id: \.self) { _ in Circle().fill(palette.fgMuted).frame(width: 5.5, height: 5.5) }
         }
-        .padding(.horizontal, 14).frame(height: 36)
+        .padding(.horizontal, 12).frame(height: 32)
         .background(
             palette.bubble,
             in: UnevenRoundedRectangle(
@@ -184,7 +108,7 @@ struct StreamingTurnView: View {
 
     var body: some View {
         if bot == nil && streaming.assistantText.isEmpty {
-            LivePhraseLine(phrase: "Thinking")
+            StartingWorkLine()
         } else {
             AssistantMessage(text: streaming.assistantText, bot: bot, running: true)
         }

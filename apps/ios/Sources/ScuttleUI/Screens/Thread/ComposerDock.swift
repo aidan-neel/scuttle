@@ -8,6 +8,7 @@ struct ModelChoice: Identifiable, Equatable {
     let defaultEffort: String?
 
     var id: String { "\(selection.providerId)/\(selection.model)" }
+    var favoriteKey: String { "\(selection.providerId)::\(selection.model)" }
 }
 
 extension WorkspaceSnapshot {
@@ -147,17 +148,17 @@ private struct ComposerEditor: View {
                 DraftContextStrip(store: store, context: $context, project: project, branches: branches, manage: manage)
                     .disabled(busy || pendingId != nil)
             }
-            HStack(alignment: .bottom, spacing: 10) {
+            HStack(alignment: .bottom, spacing: 8) {
                 AttachmentMenu(text: $draft).disabled(busy)
                 input
-                    .padding(.vertical, 6)
+                    .padding(.vertical, 4)
                 modelTrigger.disabled(busy)
                 sendOrStopButton
             }
-            .padding(.leading, 10)
-            .padding(.trailing, 8)
-            .padding(.vertical, 7)
-            .liquidGlass(in: RoundedRectangle(cornerRadius: 26, style: .continuous))
+            .padding(.leading, 8)
+            .padding(.trailing, 6)
+            .padding(.vertical, 5)
+            .liquidGlass(in: RoundedRectangle(cornerRadius: 22, style: .continuous))
         }
         .foregroundStyle(palette.fg).buttonStyle(.plain)
         .padding(.horizontal, 12)
@@ -209,14 +210,14 @@ private struct ComposerEditor: View {
         let placeholder = botName.map { "Message \($0)" } ?? "Ask anything"
         if snapshot {
             Text(placeholder)
-                .font(.system(size: 16))
+                .font(.system(size: 15.5))
                 .foregroundStyle(palette.fgSubtle)
                 .frame(maxWidth: .infinity, alignment: .leading)
         } else {
             let prompt = Text(placeholder).foregroundStyle(palette.fgSubtle)
             TextField(placeholder, text: $draft, prompt: prompt, axis: .vertical)
                 .textFieldStyle(.plain)
-                .font(.system(size: 16))
+                .font(.system(size: 15.5))
                 .lineLimit(1...6)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .focused($focused)
@@ -230,21 +231,21 @@ private struct ComposerEditor: View {
             Button {
                 Task { await store.interruptTurn(threadId: thread.id) }
             } label: {
-                RoundedRectangle(cornerRadius: 3, style: .continuous)
+                RoundedRectangle(cornerRadius: 2.5, style: .continuous)
                     .fill(palette.danger)
-                    .frame(width: 12, height: 12)
-                    .frame(width: 34, height: 34)
+                    .frame(width: 10, height: 10)
+                    .frame(width: 28, height: 28)
                     .background(palette.edgeInk.opacity(0.09), in: Circle())
-                    .contentShape(Rectangle().inset(by: -4))
+                    .contentShape(Rectangle().inset(by: -6))
             }
             .buttonStyle(LiquidGlassPressStyle())
             .accessibilityLabel("Stop")
         } else {
             Button(action: send) {
                 Image(systemName: "arrow.up")
-                    .font(.system(size: 15, weight: .bold))
+                    .font(.system(size: 13, weight: .bold))
                     .foregroundStyle(empty ? palette.fgSubtle : palette.onPrimary)
-                    .frame(width: 34, height: 34)
+                    .frame(width: 28, height: 28)
                     .background {
                         if empty {
                             Circle().fill(palette.edgeInk.opacity(0.11))
@@ -257,7 +258,7 @@ private struct ComposerEditor: View {
                             )
                         }
                     }
-                    .contentShape(Rectangle().inset(by: -4))
+                    .contentShape(Rectangle().inset(by: -6))
             }
             .buttonStyle(LiquidGlassPressStyle())
             .disabled(busy || empty)
@@ -270,14 +271,14 @@ private struct ComposerEditor: View {
             pickingModel = true
         } label: {
             HStack(spacing: 3) {
-                ProviderBrandMark(kind: choice?.selection.providerKind ?? "claude", size: 18)
+                ProviderBrandMark(kind: choice?.selection.providerKind ?? "claude", size: 16)
                 Image(systemName: "chevron.down")
-                    .font(.system(size: 9.5, weight: .semibold))
+                    .font(.system(size: 8.5, weight: .semibold))
                     .foregroundStyle(palette.fgSubtle)
             }
-            .frame(height: 34)
+            .frame(height: 28)
             .padding(.horizontal, 4)
-            .contentShape(Rectangle().inset(by: -4))
+            .contentShape(Rectangle().inset(by: -6))
         }
         .buttonStyle(LiquidGlassPressStyle())
         .accessibilityLabel(choice.map { "Model: \($0.label)" } ?? "Choose model")
@@ -321,8 +322,9 @@ private struct ComposerEditor: View {
                 let id: String
                 if let existing = targetThread {
                     id = existing
+                    let dispatchMode = queueOnServer ? store.preferences.activeTurnDispatch : "auto"
                     let outcome = try await store.sendTurn(
-                        threadId: id, prompt: text, mode: queueOnServer ? "queue" : "auto",
+                        threadId: id, prompt: text, mode: dispatchMode,
                         modelSelection: selection,
                         runtimeMode: runtimeMode, interactionMode: interactionMode)
                     guard mounted, env == store.activeEnvironmentId, sendToken == token else { return }

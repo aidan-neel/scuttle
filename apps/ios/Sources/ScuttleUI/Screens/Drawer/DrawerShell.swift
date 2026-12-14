@@ -30,6 +30,7 @@ enum ShellSheet: Identifiable {
 @MainActor @Observable
 final class WorkspacePreferences {
     var renameError: String?
+    private weak var store: ScuttleStore?
     private let defaults: UserDefaults?
     private let key: String
     private let namesKey: String
@@ -39,6 +40,7 @@ final class WorkspacePreferences {
     }
 
     init(_ store: ScuttleStore, snapshot: Bool = false) {
+        self.store = store
         let account: String
         if case .signedIn(let user, _, _) = store.auth { account = user.id } else { account = "direct" }
         key = "workspace.\(account).\(store.activeEnvironmentId ?? "")"
@@ -86,9 +88,28 @@ final class WorkspacePreferences {
         return projects.first { $0.id == id } ?? projects.first
     }
 
-    func isFavoriteModel(_ id: String) -> Bool { values["favModel.\(id)"] == "true" }
+    func isFavoriteModel(_ id: String) -> Bool {
+        let canonical = Self.canonicalFavoriteKey(id)
+        if let synced = store?.preferences.favoriteModels,
+           synced.contains(canonical) || synced.contains(id) {
+            return true
+        }
+        return values["favModel.\(id)"] == "true" || values["favModel.\(canonical)"] == "true"
+    }
+
     func toggleFavoriteModel(_ id: String) {
-        values["favModel.\(id)"] = isFavoriteModel(id) ? nil : "true"
+        let canonical = Self.canonicalFavoriteKey(id)
+        values["favModel.\(id)"] = nil
+        values["favModel.\(canonical)"] = nil
+        store?.toggleFavoriteModel(canonical)
+    }
+
+    private static func canonicalFavoriteKey(_ raw: String) -> String {
+        if raw.contains("::") { return raw }
+        if let slash = raw.firstIndex(of: "/") {
+            return "\(raw[..<slash])::\(raw[raw.index(after: slash)...])"
+        }
+        return raw
     }
 
     func isHiddenModel(_ id: String) -> Bool { values["hideModel.\(id)"] == "true" }
@@ -160,6 +181,17 @@ struct DrawerShell: View {
                             destinationView(target)
                                 #if os(iOS)
                                 .toolbar(.hidden, for: .navigationBar)
+                                .background(InteractivePopEnabler())
+                                .simultaneousGesture(
+                                    DragGesture(minimumDistance: 24)
+                                        .onEnded { value in
+                                            let dx = value.translation.width
+                                            let dy = abs(value.translation.height)
+                                            let isHorizontalBack = (dx > 64 && dy < dx * 0.55)
+                                                || (dx > 36 && value.predictedEndTranslation.width > 120 && dy < dx * 0.6)
+                                            if isHorizontalBack { pop() }
+                                        }
+                                )
                                 #endif
                         }
                 }
@@ -313,7 +345,7 @@ struct DrawerShell: View {
         if let id = target.threadId { preferences["last"] = id }
         if let envId, envId != store.activeEnvironmentId {
             navigatingEnvId = envId
-            Task { await store.selectEnvironment(envId) }
+            store.switchActiveEnvironment(envId)
         }
         path.append(target)
     }
@@ -334,3 +366,51 @@ struct DrawerShell: View {
         if !path.isEmpty { path.removeLast() }
     }
 }
+
+#if os(iOS)
+private struct InteractivePopEnabler: UIViewControllerRepresentable {
+    func makeUIViewController(context: Context) -> PopEnablerViewController {
+        PopEnablerViewController()
+    }
+
+    func updateUIViewController(_ uiViewController: PopEnablerViewController, context: Context) {
+        uiViewController.enableInteractivePop()
+    }
+}
+
+private final class PopEnablerViewController: UIViewController, UIGestureRecognizerDelegate {
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        view.backgroundColor = .clear
+        view.isUserInteractionEnabled = false
+    }
+
+    override func viewWillAppear(_ animated: Bool) {
+        super.viewWillAppear(animated)
+        enableInteractivePop()
+    }
+
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        enableInteractivePop()
+    }
+
+    func enableInteractivePop() {
+        guard let nav = navigationController ?? parent?.navigationController else { return }
+        nav.interactivePopGestureRecognizer?.isEnabled = true
+        nav.interactivePopGestureRecognizer?.delegate = self
+    }
+
+    func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+        let nav = navigationController ?? parent?.navigationController
+        return (nav?.viewControllers.count ?? 0) > 1
+    }
+
+    func gestureRecognizer(
+        _ gestureRecognizer: UIGestureRecognizer,
+        shouldBeRequiredToFailBy otherGestureRecognizer: UIGestureRecognizer
+    ) -> Bool {
+        true
+    }
+}
+#endif
