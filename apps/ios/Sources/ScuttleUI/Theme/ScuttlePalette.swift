@@ -65,7 +65,7 @@ struct ScuttlePalette: Sendable, Equatable {
     }
 
     static let obsidian = ScuttlePalette(
-        dark: Surfaces(chrome: 0x080809, sidebar: 0x0B0B0C, canvas: 0x0F0F11, panel: 0x151518, grouped: 0x161619, raised: 0x1E1E22, bubble: 0x1C1C20),
+        dark: Surfaces(chrome: 0x080809, sidebar: 0x0B0B0C, canvas: 0x0F0F11, panel: 0x151518, grouped: 0x161619, raised: 0x1E1E22, bubble: 0x222226),
         ink: Ink(fg: 0xF0F0F2, muted: 0xA8A8AE, subtle: 0x8A8A91, faint: 0x6E6E75),
         accent: 0x3F6EF0, primaryTop: 0x5280FA, accentText: 0x7D9BFF,
         signals: .carbon, edgeInk: .white, veil: 0x131316

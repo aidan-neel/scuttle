@@ -38,26 +38,10 @@ struct CreateBotSheet: View {
 
                 avatarPicker
 
-                GroupedSection(title: "Identity") {
-                    VStack(alignment: .leading, spacing: 10) {
-                        TextField("Name (e.g. Scuttle Engineer)", text: $name)
-                            .textFieldStyle(.plain)
-                            .font(.subheadline)
-                            .padding(10)
-                            .background(palette.recessed, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-                        TextField("Purpose (optional)", text: $purpose)
-                            .textFieldStyle(.plain)
-                            .font(.subheadline)
-                            .padding(10)
-                            .background(palette.recessed, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-                        TextField("Instructions (optional)", text: $instructions, axis: .vertical)
-                            .textFieldStyle(.plain)
-                            .font(.subheadline)
-                            .lineLimit(2...5)
-                            .padding(10)
-                            .background(palette.recessed, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-                    }
-                    .padding(12)
+                VStack(alignment: .leading, spacing: 10) {
+                    botInput("Name (e.g. Scuttle Engineer)", text: $name)
+                    botInput("Purpose (optional)", text: $purpose)
+                    botInput("Instructions (optional)", text: $instructions, multiline: true)
                 }
 
                 GroupedSection(title: "Setup") {
@@ -188,6 +172,24 @@ struct CreateBotSheet: View {
                 .padding(.horizontal, 2)
             }
         }
+    }
+
+    private func botInput(_ placeholder: String, text: Binding<String>, multiline: Bool = false) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
+        return TextField(
+            placeholder,
+            text: text,
+            prompt: Text(placeholder).foregroundStyle(palette.fgSubtle),
+            axis: multiline ? .vertical : .horizontal
+        )
+        .textFieldStyle(.plain)
+        .font(.system(size: 15.5))
+        .foregroundStyle(palette.fg)
+        .lineLimit(multiline ? 3...6 : 1...1)
+        .padding(.horizontal, 14)
+        .padding(.vertical, 12)
+        .background(palette.panel, in: shape)
+        .overlay { shape.strokeBorder(palette.edge, lineWidth: 0.75) }
     }
 
     private func setupRow(_ title: String, value: String) -> some View {

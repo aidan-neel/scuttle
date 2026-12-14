@@ -86,9 +86,8 @@ private struct MarkdownBubbleView: View, Equatable {
                 }
             }
             .padding(.horizontal, 13)
-            .padding(.vertical, 8.5)
+            .padding(.vertical, 9)
             .background(palette.bubble, in: shape)
-            .overlay { shape.strokeBorder(palette.hairline, lineWidth: 0.5) }
 
             Spacer(minLength: 24)
         }
@@ -314,9 +313,10 @@ enum InlineMarkdown {
     }
 
     private static func codeRun(_ code: String, palette: ScuttlePalette, size: CGFloat) -> AttributedString {
-        var run = AttributedString(code)
-        run.font = .system(size: size * 0.9, weight: .medium, design: .monospaced)
+        var run = AttributedString("\u{2009}\u{2060}\(code)\u{2060}\u{2009}")
+        run.font = .system(size: size * 0.88, weight: .medium, design: .monospaced)
         run.foregroundColor = palette.fg
+        run.backgroundColor = palette.codePill
         return run
     }
 

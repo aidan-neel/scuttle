@@ -18,7 +18,7 @@ struct TurnView: View, Equatable {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            if !turn.userMessage.isEmpty { UserBubble(text: turn.userMessage) }
+            if !turn.userMessage.isEmpty { UserBubble(text: turn.userMessage, primary: isBotThread) }
 
             let thinking = (streaming?.thinkingText.isEmpty == false ? streaming?.thinkingText : nil) ?? turn.thinkingText
             let showWork = isRunning || !turn.activities.isEmpty || !thinking.isEmpty
@@ -68,18 +68,26 @@ struct TurnView: View, Equatable {
 
 struct UserBubble: View {
     let text: String
+    var primary: Bool = false
 
     @Environment(\.palette) private var palette
     @ScaledMetric(relativeTo: .body) private var size = 16.0
 
     var body: some View {
         Text(text)
-            .font(.system(size: size)).foregroundStyle(palette.fg).lineSpacing(3)
-            .padding(.horizontal, 14).padding(.vertical, 10)
-            .background(palette.bubble, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+            .font(.system(size: size))
+            .foregroundStyle(primary ? palette.onPrimary : palette.fg)
+            .lineSpacing(3)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 9)
+            .background(
+                primary ? palette.primaryFill : palette.bubble,
+                in: RoundedRectangle(cornerRadius: 16, style: .continuous)
+            )
             .fixedSize(horizontal: false, vertical: true)
             .textSelection(.enabled)
-            .frame(maxWidth: .infinity, alignment: .trailing).padding(.leading, 48)
+            .frame(maxWidth: .infinity, alignment: .trailing)
+            .padding(.leading, 48)
     }
 }
 
