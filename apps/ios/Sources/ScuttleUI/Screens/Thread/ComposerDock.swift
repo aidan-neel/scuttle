@@ -4,6 +4,8 @@ import SwiftUI
 struct ModelChoice: Identifiable, Equatable {
     let selection: ModelSelection
     let label: String
+    let efforts: [String]?
+    let defaultEffort: String?
 
     var id: String { "\(selection.providerId)/\(selection.model)" }
 }
@@ -17,7 +19,7 @@ extension WorkspaceSnapshot {
                     ModelChoice(
                         selection: ModelSelection(
                             providerId: provider.id, providerKind: provider.kind, model: model.id),
-                        label: model.displayName
+                        label: model.displayName, efforts: model.efforts, defaultEffort: model.defaultEffort
                     )
                 }
             }
@@ -48,9 +50,10 @@ struct ComposerDock: View {
     var project: Project?
     var manage: (() -> Void)?
     var startedEditing: (() -> Void)?
-    var created: ((String) -> Void)?
+    var created: ((String, String) -> Void)?
     var thread: ThreadItem?
     var isRunning = false
+    var initialDraft = ""
     @Environment(WorkspacePreferences.self) private var prefs
 
     var body: some View {
@@ -61,7 +64,7 @@ struct ComposerDock: View {
             startedEditing: startedEditing, created: created, thread: thread, isRunning: isRunning,
             defaultChoice: defaultChoice(from: choices),
             choicesByProvider: Dictionary(grouping: choices, by: \.selection.providerId),
-            branches: branches(in: workspace))
+            branches: branches(in: workspace), draft: initialDraft)
     }
 
     private func defaultChoice(from choices: [ModelChoice]) -> ModelChoice? {
@@ -69,7 +72,9 @@ struct ComposerDock: View {
             let match = choices.first {
                 $0.selection.providerId == current.providerId && $0.selection.model == current.model
             }
-            return ModelChoice(selection: current, label: match?.label ?? current.displayName)
+            return ModelChoice(
+                selection: current, label: match?.label ?? current.displayName,
+                efforts: match?.efforts, defaultEffort: match?.defaultEffort)
         }
         let preferred = prefs.preferred("model")
         return choices.first { $0.id == preferred } ?? choices.first
@@ -88,7 +93,7 @@ private struct ComposerEditor: View {
     let project: Project?
     let manage: (() -> Void)?
     let startedEditing: (() -> Void)?
-    let created: ((String) -> Void)?
+    let created: ((String, String) -> Void)?
     let thread: ThreadItem?
     let isRunning: Bool
     let defaultChoice: ModelChoice?
@@ -99,7 +104,7 @@ private struct ComposerEditor: View {
     @Environment(WorkspacePreferences.self) private var prefs
     @Environment(\.palette) private var palette
     @Environment(\.isSnapshotRendering) private var snapshot
-    @State private var draft = ""
+    @State var draft: String
     @State private var override: ModelChoice?
     @State private var effort: String?
     @State private var pendingId: String?
@@ -154,6 +159,9 @@ private struct ComposerEditor: View {
         .foregroundStyle(palette.fg).buttonStyle(.plain)
         .padding(.horizontal, 12)
         .onAppear { focused = manage != nil && !snapshot }
+        .onChange(of: thread?.id) { context.mode = nil }
+        .onChange(of: thread?.runtimeMode) { context.mode = nil }
+        .onChange(of: thread?.interactionMode) { context.mode = nil }
         .onChange(of: draft.isEmpty) {
             if !draft.isEmpty { startedEditing?() }
         }
@@ -172,14 +180,13 @@ private struct ComposerEditor: View {
     }
 
     private var mode: Binding<ComposerMode> {
-        Binding(
-            get: {
-                if let selected = context.mode { return selected }
-                guard let thread else { return ComposerMode(rawValue: prefs["mode"]) ?? .auto }
-                if let saved = ComposerMode(rawValue: prefs["mode.\(thread.id)"]) { return saved }
-                if thread.interactionMode == "plan" { return .plan }
-                return thread.runtimeMode == "approval-required" ? .ask : .auto
-            }, set: { context.mode = $0 })
+        Binding(get: { context.mode ?? serverMode(for: thread) }, set: { context.mode = $0 })
+    }
+
+    private func serverMode(for thread: ThreadItem?) -> ComposerMode {
+        guard let thread else { return ComposerMode(rawValue: prefs["mode"]) ?? .auto }
+        if thread.interactionMode == "plan" { return .plan }
+        return thread.runtimeMode == "approval-required" ? .ask : .auto
     }
 
     private var choice: ModelChoice? { override ?? defaultChoice }
@@ -235,21 +242,26 @@ private struct ComposerEditor: View {
                 if let options = choicesByProvider[provider.id] {
                     Section(provider.displayName) {
                         ForEach(options) { option in
-                            Button(option.label) { override = option }
+                            Button(option.label) {
+                                override = option
+                                effort = nil
+                            }
                         }
                     }
                 }
             }
-            Picker(
-                "Effort", selection: Binding(get: { effort ?? choice?.selection.effort ?? "" }, set: { effort = $0 })
-            ) {
-                Text("Default").tag("")
-                ForEach(["low", "medium", "high"], id: \.self) { Text($0.capitalized).tag($0) }
-            }.pickerStyle(.inline)
+            if let levels = choice?.efforts, !levels.isEmpty {
+                Picker("Effort", selection: Binding(
+                    get: { effort ?? choice?.selection.effort ?? "" }, set: { effort = $0 }
+                )) {
+                    Text("Default").tag("")
+                    ForEach(levels, id: \.self) { Text($0.capitalized).tag($0) }
+                }.pickerStyle(.inline)
+            }
         } label: {
             HStack(spacing: 4) {
                 Text(choice?.label ?? "Model").fontWeight(.medium)
-                if let level = effort ?? choice?.selection.effort, !level.isEmpty {
+                if let level = displayedEffort, !level.isEmpty {
                     Text(level.capitalized).foregroundStyle(palette.fgSubtle)
                 }
                 Image(systemName: "chevron.down").font(.caption2).foregroundStyle(palette.fgSubtle)
@@ -257,6 +269,11 @@ private struct ComposerEditor: View {
             .font(.subheadline).lineLimit(1).minimumScaleFactor(0.8)
             .frame(minHeight: 36).contentShape(Rectangle().inset(by: -4))
         }
+    }
+
+    private var displayedEffort: String? {
+        let selected = effort ?? choice?.selection.effort
+        return selected?.isEmpty == false ? selected : choice?.defaultEffort
     }
 
     private func send() {
@@ -274,14 +291,14 @@ private struct ComposerEditor: View {
             model: base.model, effort: level == "" ? nil : level)
         let env = store.activeEnvironmentId
         let selectedMode = mode.wrappedValue
-        let savedMode = thread.flatMap { ComposerMode(rawValue: prefs["mode.\($0.id)"]) }
-        let inheritsRuntime = selectedMode == .plan || (context.mode == nil && savedMode == nil)
+        let inheritsRuntime = selectedMode == .plan || context.mode == nil
         let runtimeMode = inheritsRuntime ? thread?.runtimeMode ?? selectedMode.runtimeMode : selectedMode.runtimeMode
         let interactionMode = selectedMode.interactionMode
         let branch = context.branch ?? project?.defaultBranch ?? "main"
         error = nil
         Haptics.selection(enabled: store.preferences.hapticsEnabled)
         let submitted = draft
+        draft = ""
         let queueOnServer = isRunning && thread != nil
         confirmation = nil
         busy = true
@@ -316,17 +333,16 @@ private struct ComposerEditor: View {
                 guard env == store.activeEnvironmentId else { return }
                 if let project { prefs["recentProject"] = project.id }
                 if thread == nil || override != nil { prefs["recentModel"] = choice.id }
-                if context.mode != nil || thread == nil { prefs["mode.\(id)"] = selectedMode.rawValue }
-                if draft == submitted { draft = "" }
-                withTransaction(Transaction(animation: nil)) { created?(id) }
+                withTransaction(Transaction(animation: nil)) { created?(id, draft) }
             } catch {
-                if queueOnServer, let thread, let env {
+                let rejected = (error as? APIError).map { (400..<500).contains($0.statusCode) } ?? false
+                if queueOnServer, !rejected, let thread, let env {
                     queue.messages.append(.init(
                         environment: env, thread: thread.id, text: text, prompt: text,
                         selection: selection, runtimeMode: runtimeMode, interactionMode: interactionMode))
-                    if draft == submitted { draft = "" }
                     return
                 }
+                draft = draft.isEmpty ? submitted : submitted + "\n" + draft
                 self.error = thread == nil ? "Couldn’t start the thread." : error.localizedDescription
                 Haptics.warning(enabled: store.preferences.hapticsEnabled)
                 if let id = thread?.id ?? pendingId, env == store.activeEnvironmentId {

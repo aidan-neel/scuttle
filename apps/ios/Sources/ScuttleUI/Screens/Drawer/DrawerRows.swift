@@ -32,6 +32,7 @@ struct DrawerRow: View {
         .alert("Rename thread", isPresented: $renaming) {
             TextField("Title", text: $name)
             Button("Save") { prefs.rename(thread, to: name, store: store) }
+            .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             Button("Cancel", role: .cancel) {}
         }
     }
@@ -107,6 +108,11 @@ private extension WorkspacePreferences {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
         let key = "title.\(thread.id)"
+        guard trimmed.utf16.count <= 72 else {
+            renameError = "Use a title of 72 characters or fewer."
+            return
+        }
+        let previous = self[key]
         self[key] = trimmed
 
         Task {
@@ -114,6 +120,9 @@ private extension WorkspacePreferences {
                 _ = try await store.renameThread(threadId: thread.id, title: trimmed)
                 if self[key] == trimmed { self[key] = "" }
             } catch {
+                guard self[key] == trimmed else { return }
+                self[key] = previous
+                renameError = error.localizedDescription
                 Haptics.warning(enabled: store.preferences.hapticsEnabled)
             }
         }
@@ -161,6 +170,7 @@ struct ThreadActionsSheet: View {
                 prefs.rename(thread, to: name, store: store)
                 close()
             }
+            .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             Button("Cancel", role: .cancel) {}
         }
         .sheet(isPresented: $moving) {

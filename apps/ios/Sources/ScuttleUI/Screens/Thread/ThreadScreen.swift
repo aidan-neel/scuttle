@@ -4,6 +4,7 @@ import SwiftUI
 struct ThreadScreen: View {
     let store: ScuttleStore
     let threadId: String
+    let initialDraft: String
     let openDrawer: () -> Void
     let menu: (ThreadItem) -> Void
 
@@ -40,7 +41,8 @@ struct ThreadScreen: View {
                         Text("Moving to \(pending.to?.name ?? "this machine") after this turn")
                             .font(.caption).foregroundStyle(palette.fgSubtle)
                     }
-                    ComposerDock(store: store, context: $context, thread: thread, isRunning: running)
+                    ComposerDock(store: store, context: $context, thread: thread,
+                        isRunning: running, initialDraft: initialDraft)
                 }
             }
         }
@@ -54,10 +56,11 @@ struct ThreadScreen: View {
     private var bot: AgentItem? { store.activeWorkspace.agents.first { $0.threadId == threadId } }
     private var live: ThreadLive? { store.liveActivity(for: threadId) }
     private var running: Bool {
-        if thread?.status.isNeedsInput == true { return false }
+        if thread?.status.isNeedsInput == true { return true }
         return thread?.status.isRunning == true || state?.streaming != nil
             || live?.isActive == true
             || state?.detail?.turns.last?.status == "running"
+            || state?.detail?.turns.contains { $0.approvals.contains(where: \.isPending) } == true
     }
 
     @ViewBuilder private var transcript: some View {
@@ -72,11 +75,13 @@ struct ThreadScreen: View {
                         ? live?.activity.phrase : nil,
                     streaming: state?.streaming?.turnId == turn.id ? state?.streaming : nil,
                     onRespond: respond, retry: { retry(turn) })
+                    .equatable()
                 ForEach(handoffs[turn.id] ?? []) { EnvironmentHandoffCard(handoff: $0, hostName: host) }
             }
             if let streaming = state?.streaming, !detail.turns.contains(where: { $0.id == streaming.turnId }) {
                 StreamingTurnView(streaming: streaming, bot: bot)
             }
+            if let error = state?.error { Text(error).font(.caption).foregroundStyle(palette.danger) }
             if let retryError { Text(retryError).font(.caption).foregroundStyle(palette.danger) }
         } else if let error = state?.error {
             Text(error).foregroundStyle(palette.danger)

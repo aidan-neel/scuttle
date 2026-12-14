@@ -24,7 +24,7 @@ struct DrawerView: View {
 
             ScuttleScroll {
                 if !searching {
-                    BotsStrip(agents: visibleBots, navigate: navigate)
+                    BotsStrip(store: store, agents: visibleBots, navigate: navigate)
                         .padding(.top, 18)
                 }
                 if snapshot {
@@ -100,11 +100,12 @@ struct DrawerView: View {
 
     private var sections: [Group] {
         let bots = Set(store.activeWorkspace.agents.compactMap(\.threadId))
-        let matches = store.filteredThreads(query: query, filter: .all)
+        let includeArchived = searching && !query.isEmpty
+        let matches = store.filteredThreads(query: query, filter: .all, includeArchived: includeArchived)
         let threads: [ThreadItem]
         if !query.isEmpty && prefs.hasLocalTitles {
             let ids = Set(matches.map(\.id))
-            threads = store.filteredThreads(query: "", filter: .all).filter { item in
+            threads = store.filteredThreads(query: "", filter: .all, includeArchived: includeArchived).filter { item in
                 let title = prefs.title(item)
                 if title == item.title { return ids.contains(item.id) }
                 return [title, item.branch, item.projectName].contains { $0.localizedCaseInsensitiveContains(query) }
@@ -161,6 +162,7 @@ struct DrawerView: View {
 }
 
 private struct BotsStrip: View {
+    let store: ScuttleStore
     let agents: [AgentItem]
     let navigate: (ShellRoute) -> Void
     @Environment(\.palette) private var palette
@@ -189,8 +191,14 @@ private struct BotsStrip: View {
         }
     }
 
+    private func isBotThreadActive(_ bot: AgentItem) -> Bool {
+        guard let id = bot.threadId else { return false }
+        return store.liveActivity(for: id)?.isActive == true
+            || store.activeWorkspace.threads.contains { $0.id == id && $0.status.isRunning }
+    }
+
     private func botButton(_ bot: AgentItem) -> some View {
-        let working = bot.status == "working"
+        let working = bot.status == "working" || (bot.activeDelegationCount ?? 0) > 0 || isBotThreadActive(bot)
         return Button {
             if let id = bot.threadId { navigate(.thread(id)) }
         } label: {

@@ -2,26 +2,33 @@ import ScuttleCore
 import SwiftUI
 
 private enum ToolKind {
-    case read, edit, command, workers, other
+    case read, search, edit, command, workers, other
 
     init(_ activity: ActivityItem) {
         let label = activity.label.lowercased()
+        if activity.kind == "search" || label.hasPrefix("searched ") || label.hasPrefix("fetched ") {
+            self = .search
+            return
+        }
         switch activity.kind {
         case "worker", "workers": self = .workers
         case "tool" where label.hasPrefix("worker "): self = .workers
         case "tool" where label.hasPrefix("read "): self = .read
-        case "tool" where label.hasPrefix("edited "): self = .edit
+        case "tool" where Self.editPrefixes.contains(where: label.hasPrefix): self = .edit
         case "command": self = .command
-        case "read", "search": self = .read
+        case "read": self = .read
         case "file" where label.hasPrefix("read "): self = .read
         case "edit", "file": self = .edit
         default: self = .other
         }
     }
 
+    static let editPrefixes = ["edited ", "wrote ", "created ", "deleted "]
+
     var glyph: String {
         switch self {
         case .read: "doc"
+        case .search: "magnifyingglass"
         case .edit: "pencil"
         case .command: "terminal"
         case .workers: "square.grid.2x2"
@@ -39,6 +46,7 @@ private struct ToolGroup: Identifiable {
     var verb: String {
         switch kind {
         case .read: items.count > 1 ? "Read \(items.count) files" : "Read"
+        case .search: items.count > 1 ? "Searched \(items.count) queries" : "Searched"
         case .edit: "Edited"
         case .command: "Ran"
         case .workers: items.count == 1 ? "1 worker" : "\(items.count) workers"
@@ -49,7 +57,13 @@ private struct ToolGroup: Identifiable {
     var object: String {
         guard items.count == 1, kind != .workers, kind != .other else { return "" }
         let label = first.label
-        return label.lowercased().hasPrefix(verb.lowercased() + " ") ? String(label.dropFirst(verb.count + 1)) : label
+        let prefixes = switch kind {
+        case .edit: ToolKind.editPrefixes
+        case .search: ["searched ", "fetched "]
+        default: [verb.lowercased() + " "]
+        }
+        guard let prefix = prefixes.first(where: label.lowercased().hasPrefix) else { return label }
+        return String(label.dropFirst(prefix.count))
     }
 }
 
@@ -66,7 +80,7 @@ struct ToolRows: View {
         var result: [ToolGroup] = []
         for item in activities {
             let kind = ToolKind(item)
-            if (kind == .read || kind == .workers), result.last?.kind == kind {
+            if [.read, .search, .workers].contains(kind), result.last?.kind == kind {
                 result[result.count - 1].items.append(item)
             } else {
                 result.append(ToolGroup(first: item, kind: kind, items: [item]))

@@ -68,7 +68,7 @@ struct SettingsSheet: View {
                 }
                 Spacer()
             }.padding(14)
-            Hairline(leadingInset: 58)
+            Hairline(leadingInset: 14)
             Button("Sign out") { Task { await store.signOut() } }
                 .buttonStyle(SheetActionStyle()).foregroundStyle(palette.danger)
         }

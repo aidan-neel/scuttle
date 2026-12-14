@@ -162,7 +162,9 @@ public enum PreviewFixtures {
                 kind: "claude",
                 name: "Claude",
                 models: [
-                    ProviderModelInfo(id: "claude-opus-5-5", label: "Claude Opus 5.5"),
+                    ProviderModelInfo(
+                        id: "claude-opus-5-5", label: "Claude Opus 5.5",
+                        efforts: ["low", "medium", "high", "xhigh", "max"], defaultEffort: "high"),
                     ProviderModelInfo(id: "claude-fable-5-2", label: "Claude Fable 5.2"),
                 ]
             ),

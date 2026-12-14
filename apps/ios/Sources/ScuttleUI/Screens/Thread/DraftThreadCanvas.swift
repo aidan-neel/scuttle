@@ -27,7 +27,7 @@ struct DraftThreadCanvas: View {
     let openDrawer: () -> Void
     let manage: () -> Void
     let startedEditing: () -> Void
-    let created: (String) -> Void
+    let created: (String, String) -> Void
 
     @Environment(WorkspacePreferences.self) private var prefs
     @Environment(\.palette) private var palette

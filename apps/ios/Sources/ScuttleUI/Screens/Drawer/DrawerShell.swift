@@ -26,6 +26,7 @@ enum ShellSheet: Identifiable {
 
 @MainActor @Observable
 final class WorkspacePreferences {
+    var renameError: String?
     private let defaults: UserDefaults?
     private let key: String
     private let namesKey: String
@@ -81,9 +82,11 @@ final class WorkspacePreferences {
 struct DrawerShell: View {
     let store: ScuttleStore
     @Environment(\.palette) private var palette
+    @Environment(\.isSnapshotRendering) private var snapshot
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var preferences: WorkspacePreferences
     @State private var route: ShellRoute
+    @State private var carryOverDraft = ""
     @State private var open: Bool
     @State private var sheet: ShellSheet?
     @State private var crossed = false
@@ -123,6 +126,7 @@ struct DrawerShell: View {
 
                 canvas
                     .id(route)
+                    .padding(snapshot ? ScuttleSnapshotView.insets : EdgeInsets())
                     .transition(.identity)
                     .frame(width: proxy.size.width, height: proxy.size.height)
                     .background(palette.canvas.ignoresSafeArea())
@@ -166,9 +170,18 @@ struct DrawerShell: View {
                 .environment(preferences)
                 .scuttleSheet(palette: palette, detents: item.id == "settings" ? [.large] : [.medium, .large])
         }
+        .alert("Couldn’t rename thread", isPresented: Binding(
+            get: { preferences.renameError != nil },
+            set: { if !$0 { preferences.renameError = nil } }
+        )) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(preferences.renameError ?? "")
+        }
         .background { QueueDelivery(store: store) }
         .environment(queue)
         .onChange(of: store.activeEnvironmentId) {
+            carryOverDraft = ""
             preferences = WorkspacePreferences(store)
             if route.threadId != nil || restoring {
                 restoring = store.activeConnection?.workspace == nil
@@ -186,6 +199,7 @@ struct DrawerShell: View {
     private func drawer(_ width: CGFloat) -> some View {
         DrawerView(store: store, selected: route.threadId, navigate: navigate, present: { sheet = $0 })
             .id(store.activeEnvironmentId)
+            .padding(snapshot ? ScuttleSnapshotView.insets : EdgeInsets())
             .frame(width: width)
             .background(palette.sidebar.ignoresSafeArea())
             .accessibilityElement(children: .contain)
@@ -196,13 +210,16 @@ struct DrawerShell: View {
     @ViewBuilder private var canvas: some View {
         switch route {
         case .thread(let id):
-            ThreadScreen(store: store, threadId: id, openDrawer: { toggle(true) }, menu: { sheet = .threadMenu($0) })
+            ThreadScreen(store: store, threadId: id, initialDraft: carryOverDraft,
+                openDrawer: { toggle(true) }, menu: { sheet = .threadMenu($0) })
         case .draft(let draftId):
             DraftThreadCanvas(
                 store: store, openDrawer: { toggle(true) }, manage: { sheet = .environments },
                 startedEditing: { restoring = false }
-            ) {
-                if route == .draft(draftId) { navigate(.thread($0)) }
+            ) { id, edits in
+                guard route == .draft(draftId) else { return }
+                navigate(.thread(id))
+                carryOverDraft = edits
             }
         }
     }
@@ -227,6 +244,7 @@ struct DrawerShell: View {
 
     private func navigate(_ target: ShellRoute) {
         restoring = false
+        carryOverDraft = ""
         preferences["last"] = target.threadId ?? ""
         route = target
         if open { toggle(false) }
@@ -242,7 +260,7 @@ struct DrawerShell: View {
     private func pan(_ width: CGFloat) -> some Gesture {
         func horizontal(_ value: DragGesture.Value) -> Bool {
             let start = value.startLocation.x
-            return (open || start <= 20)
+            return (open ? start >= width : start <= 20)
                 && abs(value.translation.width) > abs(value.translation.height) * 1.5
         }
 
