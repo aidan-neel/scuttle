@@ -193,6 +193,7 @@ export function WorkProgress({
   const [toggled, setToggled] = useState<boolean | null>(null);
   const panelId = useId();
   const working = turn.status === "running";
+  const [mountedRunning] = useState(working);
   const allSteps = turn.activities.filter((activity) => activity.kind !== "thinking");
   const open = toggled ?? false;
   const live = working && allSteps.length > 0;
@@ -205,7 +206,11 @@ export function WorkProgress({
   const reveal = useWorkReveal(turn);
   const error = failureError(turn);
   const failure = error.length > 0;
-  if (receipt && !hasTrace && !failure) return null;
+
+  if (receipt && !hasTrace && !failure) {
+    // Keep the live row's space so the reply and closing approval stay anchored.
+    return mountedRunning ? <div aria-hidden="true" className="h-6" /> : null;
+  }
 
   return (
     <div

@@ -173,7 +173,20 @@ describe("WorkProgress row", () => {
       "Pip",
     );
 
-    expect(document.querySelector("[data-work-row]")).toBeNull();
+    expect(document.body.firstElementChild?.childElementCount).toBe(0);
+  });
+
+  test("preserves the live bot row height without a label when it finishes without a trace", async () => {
+    const turn = makeTurn({ assistantMessage: "Hi" });
+    const button = await render(turn, "Pip");
+    expect(button?.closest(".h-6")).not.toBeNull();
+
+    await render({ ...turn, status: "completed" }, "Pip");
+
+    const slot = document.body.firstElementChild?.firstElementChild;
+    expect(slot?.classList.contains("h-6")).toBe(true);
+    expect(slot?.getAttribute("aria-hidden")).toBe("true");
+    expect(slot?.textContent).toBe("");
   });
 
   test("a running bot turn still reads Working for with its clock", async () => {
