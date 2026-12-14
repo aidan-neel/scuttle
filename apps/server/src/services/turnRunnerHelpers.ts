@@ -16,7 +16,6 @@ import { readAssistantAttachments } from "./assistantAttachments.ts";
 import { rewriteImageTargets } from "./assistantImageIngest.ts";
 import { localImageRoots } from "./localImagePaths.ts";
 import { type SaveUploadInput, tryReadStoredAttachment } from "./AttachmentService.ts";
-import type * as EventBus from "./EventBus.ts";
 import { readAgentByPrimaryThreadId } from "./agent/agentStore.ts";
 import { readDelegationByChildThreadId } from "./agent/agentWorkStore.ts";
 import { readThreadById } from "./threadStore.ts";
@@ -136,16 +135,6 @@ export const persistFirstUserTurnTitle = (
   } catch {
     return null;
   }
-};
-
-export const titleThreadFromFirstUserTurn = (
-  db: Database,
-  eventBus: EventBus.EventBus["Service"],
-  threadId: ThreadId,
-  titleAtLaunch: string,
-): void => {
-  const refreshed = persistFirstUserTurnTitle(db, threadId, titleAtLaunch);
-  if (refreshed) eventBus.publishSync({ kind: "thread.upserted", thread: refreshed });
 };
 
 const findStoredCopy = (
