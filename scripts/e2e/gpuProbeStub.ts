@@ -1,13 +1,13 @@
 /**
  * Headless Chromium rasterizes in software, so the app turns its transitions off. This stub
- * answers the app's renderer probe (the only `failIfMajorPerformanceCaveat` context) the way a GPU
- * machine does, so benches and scenarios run the code path desktop users get. Every other WebGL
- * context stays real, and rasterization itself stays in software.
+ * answers only the renderer probe. Shader canvases also request failIfMajorPerformanceCaveat
+ * alongside their drawing options and need a real WebGL context.
  */
 export const GPU_PROBE_STUB = `(() => {
   const real = HTMLCanvasElement.prototype.getContext;
   HTMLCanvasElement.prototype.getContext = function (type, options, ...rest) {
-    if (type !== "webgl" || options?.failIfMajorPerformanceCaveat !== true) {
+    if ((type !== "webgl2" && type !== "webgl") ||
+        options?.failIfMajorPerformanceCaveat !== true || Object.keys(options).length !== 1) {
       return real.call(this, type, options, ...rest);
     }
     return {
