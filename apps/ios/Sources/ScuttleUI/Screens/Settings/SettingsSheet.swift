@@ -195,8 +195,8 @@ struct SettingsSheet: View {
                     row("Cloud settings sync") {
                         if store.settingsSyncing {
                             ActivitySpinner(size: 11)
-                        } else if let err = store.settingsSyncError {
-                            Text(err).font(.caption).foregroundStyle(palette.danger).lineLimit(1)
+                        } else if store.settingsSyncError != nil {
+                            Text("Retry").foregroundStyle(palette.accentText)
                         } else if let syncedAt = store.lastSettingsSyncAt {
                             Text("Synced \(Formatting.relativeTime(syncedAt))").foregroundStyle(palette.fgSubtle)
                         } else {
@@ -205,6 +205,17 @@ struct SettingsSheet: View {
                     }
                 }
                 .buttonStyle(RowButtonStyle())
+                .disabled(store.settingsSyncing)
+
+                if let error = store.settingsSyncError {
+                    Text(error)
+                        .font(.footnote)
+                        .foregroundStyle(palette.danger)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, 14)
+                        .padding(.bottom, 12)
+                }
             }
             Hairline(leadingInset: 14)
             Button("Sign out") { Task { await store.signOut() } }

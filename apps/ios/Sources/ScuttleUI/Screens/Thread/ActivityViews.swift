@@ -30,13 +30,18 @@ struct ApprovalBanner: View {
                 Button {
                     withAnimation(Motion.gentle) { expanded.toggle() }
                 } label: {
-                    Text(command).font(.footnote.monospaced()).lineLimit(expanded ? nil : 1)
+                    Text(command)
+                        .font(.footnote.monospaced())
+                        .lineLimit(expanded ? nil : 3)
+                        .multilineTextAlignment(.leading)
+                        .fixedSize(horizontal: false, vertical: true)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(.horizontal, 10).padding(.vertical, 8)
                         .background(
                             palette.isDark ? Color.black.opacity(0.28) : palette.edgeInk.opacity(0.05),
                             in: RoundedRectangle(cornerRadius: 8, style: .continuous))
                 }
+                .buttonStyle(PressableStyle(pressedScale: 0.98))
                 .simultaneousGesture(LongPressGesture().onEnded { _ in Clipboard.copy(command) })
                 .accessibilityAction(named: "Copy command") { Clipboard.copy(command) }
             }
@@ -83,9 +88,9 @@ struct ApprovalBanner: View {
         }
         .font(.system(size: 14.5, weight: primary ? .semibold : .medium))
         .foregroundStyle(primary ? palette.onPrimary : palette.fg)
-        .frame(maxWidth: .infinity, minHeight: 38)
+        .frame(maxWidth: .infinity, minHeight: 44)
         .modifier(ApprovalButtonSurface(primary: primary, shape: shape))
-        .contentShape(Rectangle().inset(by: -3))
+        .contentShape(Rectangle())
     }
 }
 
