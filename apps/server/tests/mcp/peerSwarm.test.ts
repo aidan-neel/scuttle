@@ -123,6 +123,9 @@ describe("a crew of workers on one issue", () => {
 
     it("rejects a worktree that no longer exists on disk", async () => {
       const first = await start("gone");
+      crew.finish("gone");
+      await until(() => crew.active() === 0);
+
       crew.db
         .query("UPDATE threads SET worktree_path = ? WHERE id = ?")
         .run(NodePath.join(first.worktreePath!, "missing"), first.childThreadId);
