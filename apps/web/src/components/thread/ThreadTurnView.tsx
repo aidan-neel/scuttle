@@ -342,21 +342,22 @@ export const ThreadTurnView = memo(function ThreadTurnView({
               className="max-w-[78%] justify-end"
             />
           )}
-          <div className="group/prompt relative flex max-w-[78%] items-start justify-end">
+          <div className="group/prompt relative flex max-w-[78%] items-start justify-end pl-1">
             {onRewind && (
-              <div className={showBubble ? "absolute top-0 right-full pr-1" : undefined}>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon-sm"
-                  aria-label="Rewind to before this message"
-                  title="Rewind to before this message"
-                  onClick={() => onRewind(turn.id)}
-                  className="mt-1 opacity-0 transition-opacity duration-(--dur-hover) group-hover/prompt:opacity-100 focus-visible:opacity-100 active:scale-[0.94] [@media(hover:none)]:opacity-100"
-                >
-                  <Icon icon={RewindIcon} />
-                </Button>
-              </div>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-sm"
+                aria-label="Rewind to before this message"
+                title="Rewind to before this message"
+                onClick={() => onRewind(turn.id)}
+                className={cn(
+                  "mt-1 opacity-0 transition-opacity duration-(--dur-hover) group-hover/prompt:opacity-100 focus-visible:opacity-100 active:scale-[0.94] [@media(hover:none)]:opacity-100",
+                  showBubble && "absolute top-0 right-full",
+                )}
+              >
+                <Icon icon={RewindIcon} />
+              </Button>
             )}
             {showBubble && (
               <div
