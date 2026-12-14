@@ -83,7 +83,7 @@ struct ModelPickerSheet: View {
             if !query.isEmpty {
                 Button { query = "" } label: {
                     Image(systemName: "xmark.circle.fill").foregroundStyle(palette.fgSubtle)
-                }.buttonStyle(.plain)
+                }.buttonStyle(PressableStyle())
             }
         }
         .font(.subheadline)
@@ -119,7 +119,7 @@ struct ModelPickerSheet: View {
                 .background(active ? palette.primaryFill : palette.chipFill, in: Capsule())
                 .foregroundStyle(active ? palette.onPrimary : palette.fg)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressableStyle())
     }
 
     private func providerSection(_ title: String, items: [ModelChoice]) -> some View {
@@ -161,7 +161,7 @@ struct ModelPickerSheet: View {
                 }
                 .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(RowButtonStyle())
 
             Button {
                 prefs.toggleFavoriteModel(choice.id)
@@ -171,7 +171,7 @@ struct ModelPickerSheet: View {
                     .foregroundStyle(fav ? palette.warning : palette.fgFaint)
                     .frame(width: 32, height: 32)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(PressableStyle())
             .accessibilityLabel(fav ? "Remove favorite" : "Favorite model")
         }
         .padding(.horizontal, 14).padding(.vertical, 8)

@@ -117,7 +117,7 @@ struct ModelsSettingsView: View {
                 if !query.isEmpty {
                     Button { query = "" } label: {
                         Image(systemName: "xmark.circle.fill").foregroundStyle(palette.fgSubtle)
-                    }.buttonStyle(.plain)
+                    }.buttonStyle(PressableStyle())
                 }
             }
             .font(.subheadline).padding(.horizontal, 12).frame(minHeight: 40)
@@ -159,14 +159,14 @@ struct ModelsSettingsView: View {
                 Image(systemName: fav ? "star.fill" : "star")
                     .foregroundStyle(fav ? palette.warning : palette.fgFaint).frame(width: 32, height: 32)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(PressableStyle())
             Button {
                 prefs.toggleHiddenModel(choice.id)
             } label: {
                 Image(systemName: hidden ? "eye.slash" : "eye")
                     .foregroundStyle(hidden ? palette.fgFaint : palette.fgSubtle).frame(width: 32, height: 32)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(PressableStyle())
         }
         .padding(.horizontal, 14).padding(.vertical, 8)
     }

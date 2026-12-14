@@ -131,7 +131,6 @@ struct DrawerView: View {
                     navigate(store.activeEnvironmentId, .draft(UUID()))
                 }
                 Button("New bot", systemImage: "sparkles") {
-                    Haptics.selection(enabled: store.preferences.hapticsEnabled)
                     present(.createBot)
                 }
             } label: {
@@ -160,7 +159,6 @@ struct DrawerView: View {
                     .foregroundStyle(palette.fgMuted)
                 Spacer()
                 Button {
-                    Haptics.selection(enabled: store.preferences.hapticsEnabled)
                     present(.createBot)
                 } label: {
                     HStack(spacing: 4) {
@@ -195,7 +193,6 @@ struct DrawerView: View {
                         }
                     }
                     Button {
-                        Haptics.selection(enabled: store.preferences.hapticsEnabled)
                         present(.createBot)
                     } label: {
                         HStack(spacing: 5) {
@@ -301,6 +298,7 @@ struct DrawerView: View {
                                     }
                             }
                         }
+                        .buttonStyle(PressableStyle())
                     }
                     .padding(.horizontal, 14)
                 }
@@ -353,6 +351,7 @@ struct DrawerView: View {
                                     .font(.system(size: 15.5))
                                     .foregroundStyle(palette.fgSubtle)
                             }
+                            .buttonStyle(PressableStyle())
                             .accessibilityLabel("Clear search")
                         }
                     }

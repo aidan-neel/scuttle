@@ -92,7 +92,6 @@ struct EnvironmentsSheet: View {
     private func machine(_ env: LinkedEnvironment) -> some View {
         SwipeRow {
             Button {
-                Haptics.selection(enabled: store.preferences.hapticsEnabled)
                 Task {
                     await store.selectEnvironment(env.id)
                     dismiss()

@@ -171,7 +171,6 @@ struct CreateBotSheet: View {
                         let selected = kind == shape
                         Button {
                             shape = kind
-                            Haptics.selection(enabled: store.preferences.hapticsEnabled)
                         } label: {
                             BotIdenticonView(avatar: BotAvatar(shape: kind.rawValue, color: color), size: 30, mood: .idle)
                                 .frame(width: 40, height: 40)
@@ -198,7 +197,6 @@ struct CreateBotSheet: View {
                         let selected = swatch == color
                         Button {
                             color = swatch
-                            Haptics.selection(enabled: store.preferences.hapticsEnabled)
                         } label: {
                             Circle()
                                 .fill(BotSwatch(named: swatch).body)

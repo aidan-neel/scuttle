@@ -196,10 +196,14 @@ struct ThreadActionsSheet: View {
     }
 }
 
-struct SheetActionStyle: ButtonStyle {
+struct SheetActionStyle: PrimitiveButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label.frame(maxWidth: .infinity, minHeight: 42, alignment: .leading)
-            .padding(.horizontal, 14).contentShape(Rectangle()).opacity(configuration.isPressed ? 0.6 : 1)
+        FeedbackButton(configuration: configuration, scale: 0.98, row: true) {
+            configuration.label
+                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                .padding(.horizontal, 14)
+                .contentShape(Rectangle())
+        }
     }
 }
 

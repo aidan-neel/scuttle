@@ -65,7 +65,7 @@ struct WorkProgressView: View {
                 .padding(.vertical, 3)
                 .contentShape(Rectangle().inset(by: -6))
             }
-            .buttonStyle(.plain)
+            .buttonStyle(PressableStyle(pressedScale: 0.96))
             .disabled(!hasTrace)
             .accessibilityValue(isExpanded ? "Expanded" : "Collapsed")
 
@@ -331,7 +331,7 @@ private struct TraceStepRow: View {
                 .frame(minHeight: 22)
                 .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(RowButtonStyle())
             .disabled(detail.isEmpty)
 
             if open && !detail.isEmpty {

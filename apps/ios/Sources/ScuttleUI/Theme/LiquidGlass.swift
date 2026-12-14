@@ -97,6 +97,8 @@ private struct CarbonGlass<S: InsettableShape>: View {
 private struct ScuttlePrimaryButtonModifier<S: InsettableShape>: ViewModifier {
     let shape: S
     @Environment(\.palette) private var palette
+    @Environment(\.isEnabled) private var enabled
+    @Environment(\.scuttlePressed) private var pressed
 
     func body(content: Content) -> some View {
         content
@@ -104,7 +106,7 @@ private struct ScuttlePrimaryButtonModifier<S: InsettableShape>: ViewModifier {
                 ZStack {
                     shape.fill(
                         LinearGradient(
-                            colors: [palette.primaryTop, palette.primaryFill],
+                            colors: pressed ? [palette.primaryFill, palette.primaryFill] : [palette.primaryTop, palette.primaryFill],
                             startPoint: .top,
                             endPoint: .bottom
                         )
@@ -119,14 +121,16 @@ private struct ScuttlePrimaryButtonModifier<S: InsettableShape>: ViewModifier {
                     )
                 }
             }
-            .shadow(color: Color.black.opacity(palette.isDark ? 0.42 : 0.16), radius: 3, x: 0, y: 1.5)
-            .shadow(color: palette.primaryFill.opacity(palette.isDark ? 0.28 : 0.18), radius: 7, x: 0, y: 2)
+            .shadow(color: Color.black.opacity(palette.isDark ? 0.42 : 0.16), radius: pressed ? 1 : 3, x: 0, y: pressed ? 0.5 : 1.5)
+            .shadow(color: palette.primaryFill.opacity(palette.isDark ? 0.28 : 0.18), radius: pressed ? 2 : 7, x: 0, y: 2)
+            .opacity(enabled ? 1 : 0.38)
     }
 }
 
 private struct ScuttleRaisedButtonModifier<S: InsettableShape>: ViewModifier {
     let shape: S
     @Environment(\.palette) private var palette
+    @Environment(\.scuttlePressed) private var pressed
 
     func body(content: Content) -> some View {
         content
@@ -134,7 +138,7 @@ private struct ScuttleRaisedButtonModifier<S: InsettableShape>: ViewModifier {
                 ZStack {
                     shape.fill(
                         LinearGradient(
-                            colors: [palette.raised, palette.panel],
+                            colors: pressed ? [palette.panel, palette.recessed] : [palette.raised, palette.panel],
                             startPoint: .top,
                             endPoint: .bottom
                         )
@@ -149,35 +153,16 @@ private struct ScuttleRaisedButtonModifier<S: InsettableShape>: ViewModifier {
                     )
                 }
             }
-            .shadow(color: Color.black.opacity(palette.isDark ? 0.42 : 0.08), radius: 3, x: 0, y: 1.5)
+            .shadow(color: Color.black.opacity(palette.isDark ? 0.42 : 0.08), radius: pressed ? 1 : 3, x: 0, y: pressed ? 0.5 : 1.5)
             .shadow(color: Color.black.opacity(palette.isDark ? 0.25 : 0.04), radius: 1, x: 0, y: 0.5)
     }
 }
 
-struct LiquidGlassPressStyle: ButtonStyle {
-    var scale: CGFloat = 0.94
+struct LiquidGlassPressStyle: PrimitiveButtonStyle {
+    var scale: CGFloat = 0.92
 
     func makeBody(configuration: Configuration) -> some View {
-        LiquidGlassPressBody(configuration: configuration, scale: scale)
-    }
-
-    private struct LiquidGlassPressBody: View {
-        let configuration: ButtonStyleConfiguration
-        let scale: CGFloat
-
-        @Environment(\.palette) private var palette
-        @Environment(\.hapticsEnabled) private var hapticsEnabled
-
-        var body: some View {
-            configuration.label
-                .scaleEffect(configuration.isPressed ? scale : 1)
-                .brightness(configuration.isPressed ? (palette.isDark ? 0.12 : -0.06) : 0)
-                .saturation(configuration.isPressed ? 1.12 : 1)
-                .animation(.spring(response: 0.16, dampingFraction: 0.68), value: configuration.isPressed)
-                .onChange(of: configuration.isPressed) { _, pressed in
-                    if pressed { Haptics.tap(enabled: hapticsEnabled) }
-                }
-        }
+        FeedbackButton(configuration: configuration, scale: scale) { configuration.label }
     }
 }
 

@@ -19,6 +19,8 @@ private struct HapticsEnabledKey: EnvironmentKey {
 }
 
 extension EnvironmentValues {
+    @Entry var scuttlePressed = false
+
     var palette: ScuttlePalette {
         get { self[PaletteKey.self] }
         set { self[PaletteKey.self] = newValue }

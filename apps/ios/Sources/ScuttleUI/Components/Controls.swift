@@ -1,71 +1,95 @@
 import SwiftUI
 
-struct PressableStyle: ButtonStyle {
-    var pressedScale: CGFloat = 0.95
+struct PressableStyle: PrimitiveButtonStyle {
+    var pressedScale: CGFloat = 0.93
 
     func makeBody(configuration: Configuration) -> some View {
-        PressableBody(configuration: configuration, pressedScale: pressedScale)
-    }
-
-    private struct PressableBody: View {
-        let configuration: ButtonStyleConfiguration
-        let pressedScale: CGFloat
-
-        @Environment(\.palette) private var palette
-        @Environment(\.hapticsEnabled) private var hapticsEnabled
-
-        var body: some View {
-            configuration.label
-                .contentShape(Rectangle())
-                .scaleEffect(configuration.isPressed ? pressedScale : 1)
-                .brightness(configuration.isPressed ? (palette.isDark ? 0.1 : -0.05) : 0)
-                .opacity(configuration.isPressed ? 0.88 : 1)
-                .animation(.spring(response: 0.16, dampingFraction: 0.7), value: configuration.isPressed)
-                .onChange(of: configuration.isPressed) { _, pressed in
-                    if pressed { Haptics.tap(enabled: hapticsEnabled) }
-                }
+        FeedbackButton(configuration: configuration, scale: pressedScale) {
+            configuration.label.contentShape(Rectangle())
         }
     }
 }
 
-struct RowButtonStyle: ButtonStyle {
+struct RowButtonStyle: PrimitiveButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
-        RowBody(configuration: configuration)
-    }
-
-    private struct RowBody: View {
-        let configuration: ButtonStyleConfiguration
-
-        @Environment(\.palette) private var palette
-        @Environment(\.hapticsEnabled) private var hapticsEnabled
-
-        var body: some View {
-            configuration.label
-                .contentShape(Rectangle())
-                .scaleEffect(configuration.isPressed ? 0.985 : 1)
-                .background(palette.fg.opacity(configuration.isPressed ? 0.09 : 0))
-                .animation(.spring(response: 0.16, dampingFraction: 0.74), value: configuration.isPressed)
-                .onChange(of: configuration.isPressed) { _, pressed in
-                    if pressed { Haptics.selection(enabled: hapticsEnabled) }
-                }
+        FeedbackButton(configuration: configuration, scale: 0.98, row: true) {
+            configuration.label.contentShape(Rectangle())
         }
     }
 }
 
-struct PrimaryButtonStyle: ButtonStyle {
+struct FeedbackButton<Label: View>: View {
+    let configuration: PrimitiveButtonStyleConfiguration
+    let scale: CGFloat
+    var row = false
+    @ViewBuilder let label: () -> Label
+
+    @Environment(\.hapticsEnabled) private var hapticsEnabled
+    @Environment(\.palette) private var palette
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var held = false
+    @State private var highlightUntil: ContinuousClock.Instant?
+
+    var body: some View {
+        let active = held || highlightUntil != nil
+        let release = Animation.spring(response: 0.24, dampingFraction: 0.78)
+
+        Button(role: configuration.role) {
+            highlightUntil = .now + .milliseconds(110)
+
+            if row {
+                Haptics.selection(enabled: hapticsEnabled)
+            } else {
+                Haptics.tap(enabled: hapticsEnabled)
+            }
+
+            configuration.trigger()
+        } label: {
+            label()
+        }
+        .buttonStyle(PressTrackingStyle(held: $held))
+        .environment(\.scuttlePressed, active)
+        .background {
+            if row {
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .fill(palette.fg.opacity(active ? 0.12 : 0))
+            }
+        }
+        .opacity(active && !row ? 0.76 : 1)
+        .scaleEffect(active && !reduceMotion ? scale : 1)
+        .animation(active ? nil : release, value: active)
+        .task(id: highlightUntil) {
+            guard let deadline = highlightUntil else { return }
+            try? await Task.sleep(until: deadline, clock: .continuous)
+            guard !Task.isCancelled else { return }
+            highlightUntil = nil
+        }
+    }
+}
+
+private struct PressTrackingStyle: ButtonStyle {
+    @Binding var held: Bool
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .onChange(of: configuration.isPressed) { _, down in held = down }
+    }
+}
+
+struct PrimaryButtonStyle: PrimitiveButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         FilledBody(configuration: configuration, isPrimary: true)
     }
 }
 
-struct SecondaryButtonStyle: ButtonStyle {
+struct SecondaryButtonStyle: PrimitiveButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         FilledBody(configuration: configuration, isPrimary: false)
     }
 }
 
 private struct FilledBody: View {
-    let configuration: ButtonStyleConfiguration
+    let configuration: PrimitiveButtonStyleConfiguration
     let isPrimary: Bool
 
     @Environment(\.palette) private var palette
@@ -73,25 +97,18 @@ private struct FilledBody: View {
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
-
-        let emphasized = isPrimary && isEnabled
-        let fill = emphasized ? palette.primaryFill : palette.raised
-        let enabledLabel = isPrimary ? palette.onPrimary : palette.fg
-        let labelColor = isEnabled ? enabledLabel : palette.fgMuted
-        let border = emphasized ? Color.clear : palette.edge
-
-        configuration.label
+        let label = configuration.label
             .font(.system(size: 15, weight: .semibold))
-            .foregroundStyle(labelColor)
             .frame(maxWidth: .infinity, minHeight: 46)
-            .background(fill, in: shape)
-            .overlay {
-                shape.strokeBorder(border, lineWidth: 0.5)
-            }
             .contentShape(shape)
-            .scaleEffect(configuration.isPressed ? 0.985 : 1)
-            .opacity(configuration.isPressed ? 0.86 : 1)
-            .animation(Motion.snappy, value: configuration.isPressed)
+
+        FeedbackButton(configuration: configuration, scale: 0.97) {
+            if isPrimary {
+                label.foregroundStyle(palette.onPrimary).scuttlePrimaryButton(in: shape)
+            } else {
+                label.foregroundStyle(isEnabled ? palette.fg : palette.fgMuted).scuttleRaisedButton(in: shape)
+            }
+        }
     }
 }
 
@@ -237,7 +254,7 @@ struct ScuttleSwitch: View {
                 .contentShape(Rectangle())
                 .animation(Motion.snappy, value: isOn)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressableStyle())
         .accessibilityAddTraits(.isToggle)
         .accessibilityValue(isOn ? "On" : "Off")
     }

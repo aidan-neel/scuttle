@@ -44,7 +44,7 @@ struct TurnView: View, Equatable {
                 HStack {
                     Label("Turn failed", systemImage: "xmark.circle").foregroundStyle(palette.danger)
                     Spacer()
-                    Button("Retry", action: retry).foregroundStyle(palette.accentText).buttonStyle(.plain)
+                    Button("Retry", action: retry).foregroundStyle(palette.accentText).buttonStyle(PressableStyle())
                 }
                 .font(.subheadline).frame(minHeight: 30).accessibilityHint(turn.error ?? "")
             }

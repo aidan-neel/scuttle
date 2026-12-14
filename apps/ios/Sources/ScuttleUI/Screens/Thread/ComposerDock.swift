@@ -137,7 +137,7 @@ private struct ComposerEditor: View {
                     .disabled(message.sending || (message.error != nil && !draft.isEmpty))
                     .foregroundStyle(palette.accentText)
                 }
-                .font(.footnote).padding(.horizontal, 8)
+                .font(.footnote).padding(.horizontal, 8).buttonStyle(PressableStyle())
             }
             if let error {
                 HStack {
@@ -145,7 +145,7 @@ private struct ComposerEditor: View {
                     Spacer()
                     Button("Retry", action: send).disabled(busy).foregroundStyle(palette.accentText)
                 }
-                .font(.footnote).padding(.horizontal, 8)
+                .font(.footnote).padding(.horizontal, 8).buttonStyle(PressableStyle())
             }
             if thread == nil, let manage {
                 DraftContextStrip(store: store, context: $context, project: project, branches: branches, manage: manage)
@@ -183,7 +183,7 @@ private struct ComposerEditor: View {
             .padding(.leading, 10)
             .padding(.trailing, 8)
             .padding(.vertical, 7)
-            .liquidGlass(in: RoundedRectangle(cornerRadius: 25, style: .continuous))
+            .liquidGlass(in: RoundedRectangle(cornerRadius: 25, style: .continuous), interactive: false)
         }
         .foregroundStyle(palette.fg).buttonStyle(.plain)
         .padding(.horizontal, 12)
@@ -315,7 +315,6 @@ private struct ComposerEditor: View {
         let runtimeMode = thread?.runtimeMode ?? "auto"
         let interactionMode = "default"
         error = nil
-        Haptics.selection(enabled: store.preferences.hapticsEnabled)
         let submitted = draft
         draft = ""
         onOptimisticSend?(text)
