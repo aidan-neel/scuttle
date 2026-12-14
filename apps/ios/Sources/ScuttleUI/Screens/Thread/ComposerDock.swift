@@ -112,6 +112,8 @@ private struct ComposerEditor: View {
     @State private var effort: String?
     @State private var pendingId: String?
     @State private var busy = false
+    @State private var mounted = false
+    @State private var sendToken: UUID?
     @State private var error: String?
     @State private var confirmation: UUID?
     @FocusState private var focused: Bool
@@ -185,11 +187,15 @@ private struct ComposerEditor: View {
             else { return }
             draft = draft.isEmpty ? restored : restored + "\n" + draft
         }
+        .onAppear { mounted = true }
+        .onDisappear { mounted = false }
         .onChange(of: store.activeEnvironmentId) {
             override = nil
             effort = nil
             pendingId = nil
             error = nil
+            sendToken = nil
+            busy = false
         }
     }
 
@@ -324,19 +330,27 @@ private struct ComposerEditor: View {
         let submitted = draft
         draft = ""
         let queueOnServer = isRunning && thread != nil
+        let targetThread = thread?.id ?? pendingId
+        let token = UUID()
         confirmation = nil
+        sendToken = token
         busy = true
         Task {
-            defer { busy = false }
+            defer {
+                if sendToken == token {
+                    busy = false
+                    sendToken = nil
+                }
+            }
             do {
                 let id: String
-                if let existing = thread?.id ?? pendingId {
+                if let existing = targetThread {
                     id = existing
                     let outcome = try await store.sendTurn(
                         threadId: id, prompt: text, mode: queueOnServer ? "queue" : "auto",
                         modelSelection: selection,
                         runtimeMode: runtimeMode, interactionMode: interactionMode)
-                    guard env == store.activeEnvironmentId else { return }
+                    guard mounted, env == store.activeEnvironmentId, sendToken == token else { return }
                     if case .queued = outcome { confirmation = UUID() }
                 } else if let project {
                     let detail = try await store.createThread(
@@ -349,13 +363,13 @@ private struct ComposerEditor: View {
                         runtimeMode: runtimeMode,
                         interactionMode: interactionMode
                     )
-                    guard env == store.activeEnvironmentId else { return }
+                    guard mounted, env == store.activeEnvironmentId, sendToken == token else { return }
                     id = detail.thread.id
                     pendingId = id
                 } else {
                     return
                 }
-                guard env == store.activeEnvironmentId else { return }
+                guard mounted, env == store.activeEnvironmentId, sendToken == token else { return }
                 if let project { prefs["recentProject"] = project.id }
                 if thread == nil || override != nil { prefs["recentModel"] = choice.id }
                 withTransaction(Transaction(animation: nil)) { created?(id, draft) }
@@ -368,8 +382,8 @@ private struct ComposerEditor: View {
                         error: FollowUpQueue.uncertainDelivery))
                     return
                 }
-                guard env == store.activeEnvironmentId else {
-                    if let env { failedDrafts.save(submitted, environment: env, thread: thread?.id) }
+                guard mounted, env == store.activeEnvironmentId, sendToken == token else {
+                    if let env { failedDrafts.save(submitted, environment: env, thread: targetThread) }
                     return
                 }
                 draft = draft.isEmpty ? submitted : submitted + "\n" + draft

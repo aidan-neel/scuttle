@@ -49,10 +49,14 @@ public struct ScuttleSnapshotView: View {
             DrawerShell(store: store, preview: .thread(id))
         case .drawer, .environments, .settings:
             let route = store.activeWorkspace.threads.first.map { ShellRoute.thread($0.id) } ?? .draft(UUID())
+            let isSheet = scene != .drawer
             ZStack(alignment: .bottom) {
+                if isSheet { Color.black }
                 DrawerShell(store: store, preview: route, open: scene == .drawer)
-                if scene != .drawer {
-                    Color.black.opacity(0.42)
+                    .clipShape(RoundedRectangle(cornerRadius: isSheet ? 16 : 0, style: .continuous))
+                    .scaleEffect(isSheet ? 0.94 : 1, anchor: .bottom)
+                if isSheet {
+                    Color.black.opacity(0.54)
                     Group {
                         if scene == .settings {
                             SettingsSheet(store: store)

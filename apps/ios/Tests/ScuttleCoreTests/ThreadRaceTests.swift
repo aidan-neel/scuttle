@@ -130,4 +130,69 @@ struct ThreadRaceTests {
         #expect(!missing.canCreateLocalThread)
         #expect(local.canCreateLocalThread)
     }
+
+    @Test(arguments: [false, true])
+    func coldLoadRefetchesWhenLiveEventArrivesInFlight(completed: Bool) async throws {
+        let store = PreviewFixtures.makePopulatedStore()
+        let id = "thread-ada"
+        var stale = try #require(store.threadDetails[id]?.detail)
+        let original = try #require(stale.turns.first)
+        let pending = try #require(original.approvals.first)
+        let running = ThreadTurn(
+            id: original.id, threadId: id, userMessage: original.userMessage, status: "running",
+            startedAt: original.startedAt, modelSelection: original.modelSelection, approvals: [pending])
+        stale.thread.status = .needsInput(approvalId: pending.id)
+        stale.turns = [running]
+
+        let resolved = PendingApproval(
+            id: pending.id, threadId: id, turnId: original.id, title: pending.title,
+            options: pending.options, status: "resolved", createdAt: pending.createdAt)
+        var latest = stale
+        var settledTurn = completed ? original : running
+        settledTurn.approvals = [resolved]
+        latest.turns = [settledTurn]
+        latest.thread.status = completed ? .idle : .running(startedAt: running.startedAt, phase: "working")
+
+        let staleData = try JSONEncoder().encode(stale)
+        let latestData = try JSONEncoder().encode(latest)
+        let event: ServerPushEvent = completed ? .turnUpserted(settledTurn) : .approvalUpdated(resolved)
+
+        actor FetchCounter {
+            var count = 0
+            func next() -> Int { count += 1; return count }
+        }
+        let counter = FetchCounter()
+        store.threadDetails.removeValue(forKey: id)
+        store.envClients["env-mini"] = EnvironmentClient(
+            baseURL: "https://example.invalid", authToken: nil,
+            transport: MockTransport { _ in
+                if await counter.next() == 1 {
+                    await store.handleServerEvent(environmentId: "env-mini", event: event)
+                    return HTTPResponseData(statusCode: 200, data: staleData)
+                }
+                return HTTPResponseData(statusCode: 200, data: latestData)
+            })
+
+        await store.openThread(id)
+
+        #expect(await counter.count == 2)
+        let detail = try #require(store.threadDetails[id]?.detail)
+        #expect(detail.turns.last?.approvals == [resolved])
+        #expect(detail.turns.last?.status == (completed ? "completed" : "running"))
+        #expect(!detail.thread.status.isNeedsInput)
+        #expect(detail.thread.status.isRunning == !completed)
+    }
+
+    @Test func mergerClearsStaleRunningStatusWhenFetchedThreadIsIdle() throws {
+        let store = PreviewFixtures.makePopulatedStore()
+        let id = "thread-ada"
+        var fetched = try #require(store.threadDetails[id]?.detail)
+        fetched.turns[0].approvals = []
+        fetched.thread.status = .idle
+        var current = fetched
+        current.thread.status = .running(startedAt: fetched.thread.updatedAt, phase: "working")
+
+        let merged = ThreadDetailMerger.merge(fetched: fetched, current: current)
+        #expect(merged.thread.status == .idle)
+    }
 }

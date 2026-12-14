@@ -50,7 +50,7 @@ private struct CarbonGlass<S: InsettableShape>: View {
             shape.strokeBorder(rim, lineWidth: 0.5)
         }
         .compositingGroup()
-        .shadow(color: palette.glass.shadow, radius: 30, x: 0, y: 10)
+        .shadow(color: palette.glass.shadow, radius: 14, x: 0, y: 5)
         .shadow(color: palette.glass.shadow.opacity(0.5), radius: 2, x: 0, y: 1)
     }
 

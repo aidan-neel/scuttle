@@ -77,6 +77,10 @@ public actor DeltaCoalescer {
 
     public func clearTurn(_ turnId: String) {
         buckets = buckets.filter { $0.key.turnId != turnId }
+        if buckets.isEmpty {
+            scheduledTask?.cancel()
+            scheduledTask = nil
+        }
     }
 
     public func clearThread(_ threadId: String) {

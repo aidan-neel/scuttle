@@ -121,9 +121,17 @@ extension ScuttleStore {
 
         do {
             let client = try await activeEnvironmentClient()
-            let startRevision = threadDetailRevisions[threadId] ?? 0
+            var startRevision = threadDetailRevisions[threadId] ?? 0
             var fresh = try await client.getThreadDetail(threadId: threadId)
             guard activeEnvironmentId == envId else { return }
+
+            for _ in 0..<2 where (threadDetailRevisions[threadId] ?? 0) != startRevision
+                && threadDetails[threadId]?.detail == nil
+            {
+                startRevision = threadDetailRevisions[threadId] ?? 0
+                fresh = try await client.getThreadDetail(threadId: threadId)
+                guard activeEnvironmentId == envId else { return }
+            }
 
             if (threadDetailRevisions[threadId] ?? 0) != startRevision, let current = threadDetails[threadId]?.detail {
                 fresh = ThreadDetailMerger.merge(fetched: fresh, current: current)

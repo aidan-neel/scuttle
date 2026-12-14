@@ -16,7 +16,7 @@ enum ThreadDetailMerger {
             if !result.thread.status.isRunning {
                 result.thread.status = .running(startedAt: running.startedAt, phase: "working")
             }
-        } else if fetched.thread.status.isRunning || fetched.thread.status.isNeedsInput {
+        } else if result.thread.status.isRunning || result.thread.status.isNeedsInput {
             if case .error = current.thread.status {
                 result.thread.status = current.thread.status
             } else if let error = result.turns.last?.error {
