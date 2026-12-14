@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import type { UpdateIssueInput } from "@scuttle/contracts";
 import { AgentDelegationId, AgentIssueId, ProviderId } from "@scuttle/shared/ids";
-import { listIssues } from "../../src/services/agent/agentIssueStore.ts";
+import { listIssueActivities, listIssues } from "../../src/services/agent/agentIssueStore.ts";
 import {
   TRACKING_DESCRIPTION_LIMIT,
   trackingDescription,
@@ -95,12 +95,32 @@ describe("the tracking issue of a captain's worker", () => {
     expect(issues()[0]).toMatchObject({ state: "in_review", prUrl: PR_URL, prNumber: 42 });
   });
 
-  it("needs you when its worker fails", async () => {
-    await delegate("Crash");
+  it("records the failure and returns to todo when its worker fails", async () => {
+    const worker = await delegate("Crash");
     crew.fail("Crash");
     await until(() => crew.active() === 0);
 
-    expect(issues()[0]?.state).toBe("needs_you");
+    const [issue] = issues();
+    expect(issue?.state).toBe("todo");
+    expect(listIssueActivities(crew.db, issue!.id).map((a) => a.body)).toContain(
+      `Moved from In progress to Todo when ${worker.key} failed.`,
+    );
+  });
+
+  it("keeps an explicit escalation through failure and retry", async () => {
+    const worker = await delegate("Blocked");
+    const [issue] = issues();
+    await crew.run(
+      crew.agents.updateIssue(crew.agent.id, issue!.id, { actor: "agent", state: "needs_you" }),
+    );
+    crew.fail("Blocked");
+    await until(() => crew.active() === 0);
+    expect(crew.issueState(issue!.id)).toBe("needs_you");
+    expect(listIssueActivities(crew.db, issue!.id).map((a) => a.body)).toContain(
+      `${worker.key} failed.`,
+    );
+    await delegate("Retry", { issueId: issue!.key });
+    expect(crew.issueState(issue!.id)).toBe("needs_you");
   });
 
   it("returns to todo when its worker is canceled", async () => {
@@ -115,7 +135,7 @@ describe("the tracking issue of a captain's worker", () => {
     crew.fail("Flaky");
     await until(() => crew.active() === 0);
     const [issue] = issues();
-    expect(issue?.state).toBe("needs_you");
+    expect(issue?.state).toBe("todo");
 
     await delegate("Retry", { issueId: issue!.key });
     expect(crew.issueState(issue!.id)).toBe("in_progress");

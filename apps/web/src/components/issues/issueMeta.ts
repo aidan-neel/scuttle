@@ -177,7 +177,7 @@ export const filterIssues = (
       case "for_you":
         if (
           issue.state !== "needs_you" &&
-          issue.assignee.kind === "unassigned" &&
+          issue.assignee.kind !== "user" &&
           issue.createdBy !== "user"
         ) {
           return false;
