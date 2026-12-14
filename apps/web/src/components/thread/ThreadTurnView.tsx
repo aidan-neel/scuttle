@@ -100,7 +100,7 @@ function FadingWorkRow({ children }: { readonly children: ReactNode }) {
   useRevealFade(row, opacity);
 
   return (
-    <motion.div ref={row} style={{ opacity }}>
+    <motion.div ref={row} style={{ opacity }} className="empty:hidden">
       {children}
     </motion.div>
   );
@@ -114,7 +114,12 @@ function LandingWorkRow({
   readonly children: ReactNode;
 }) {
   const [fades] = useState(entering);
-  if (!fades) return <div style={{ opacity: 1 }}>{children}</div>;
+  if (!fades)
+    return (
+      <div style={{ opacity: 1 }} className="empty:hidden">
+        {children}
+      </div>
+    );
 
   return <FadingWorkRow>{children}</FadingWorkRow>;
 }

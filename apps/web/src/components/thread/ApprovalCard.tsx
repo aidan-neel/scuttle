@@ -212,7 +212,7 @@ export function ApprovalCard({
     return (
       <AnimatePresence initial={false}>
         {approval.status === "resolved" && (
-          <CardReveal key="receipt" outer="mb-0" inner="pb-3">
+          <CardReveal key="receipt" outer={lead === null ? "" : "ml-8"} inner="pb-3">
             <ResolvedQuestionCard approval={approval} />
           </CardReveal>
         )}

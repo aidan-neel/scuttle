@@ -173,8 +173,20 @@ describe("WorkProgress row", () => {
       "Pip",
     );
 
-    expect(document.querySelector("[data-work-row]")?.textContent).toBe("");
-    expect(document.querySelector("[data-work-row] button")).toBeNull();
+    expect(document.body.firstElementChild?.childElementCount).toBe(0);
+  });
+
+  test("preserves the live bot row height without a label when it finishes without a trace", async () => {
+    const turn = makeTurn({ assistantMessage: "Hi" });
+    const button = await render(turn, "Pip");
+    expect(button?.closest(".h-6")).not.toBeNull();
+
+    await render({ ...turn, status: "completed" }, "Pip");
+
+    const slot = document.body.firstElementChild?.firstElementChild;
+    expect(slot?.classList.contains("h-6")).toBe(true);
+    expect(slot?.getAttribute("aria-hidden")).toBe("true");
+    expect(slot?.textContent).toBe("");
   });
 
   test("a running bot turn still reads Working for with its clock", async () => {
@@ -223,10 +235,22 @@ describe("WorkProgress row", () => {
     expect(button?.textContent).toBe("Stopped after 1s");
   });
 
-  test("centres the row's one line on the reading column", async () => {
+  test("starts the row at the reading column's edge, where the reply begins", async () => {
     const button = await render(makeTurn());
+    const row = document.querySelector("[data-work-row]");
 
-    expect(button?.parentElement?.parentElement?.className).toContain("justify-center");
+    expect(button?.parentElement?.parentElement?.className).not.toContain("justify-center");
+    expect(row?.className).not.toContain("ml-");
+  });
+
+  test("insets a bot's whole row, steps included, to the reply bubble's text", async () => {
+    const button = await render(makeTurn({ activities: [step("running")] }), "Pip");
+    await act(async () => (button as HTMLButtonElement).click());
+    const row = document.querySelector("[data-work-row]");
+
+    expect(row?.className).toContain("ml-11");
+    expect(row?.querySelector("[data-work-steps='live']")).not.toBeNull();
+    expect(button?.parentElement?.parentElement?.className).not.toContain("ml-11");
   });
 
   test("starts collapsed while a running turn has steps", async () => {

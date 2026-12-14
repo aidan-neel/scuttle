@@ -156,24 +156,12 @@ describe("WorkProgress reveal delay", () => {
     expect(reveal()).toBe("instant");
   });
 
-  test("shows the current step as the live activity line once revealed", async () => {
+  test("shows only the clock while collapsed, with no status line under it", async () => {
     await render(makeTurn({ activities: [runningStep] }));
     await advance(WORK_REVEAL_DELAY_MS);
 
-    const line = document.querySelector("[data-work-activity]");
-    expect(line?.textContent).toBe("Checking disk, main CI and open PRs");
-  });
-
-  test("drops the activity line once the turn ends", async () => {
-    const turn = makeTurn({ startedAt: ago(5_000), activities: [runningStep] });
-    await render(turn);
-    expect(document.querySelector("[data-work-activity]")).not.toBeNull();
-
-    await render({
-      ...turn,
-      status: "completed",
-      activities: [{ ...runningStep, status: "completed" }],
-    });
-    expect(document.querySelector("[data-work-activity]")).toBeNull();
+    const row = document.querySelector("[data-work-row]");
+    expect(row?.textContent).toMatch(/^Working for/);
+    expect(row?.textContent).not.toContain("Checking disk, main CI and open PRs");
   });
 });
