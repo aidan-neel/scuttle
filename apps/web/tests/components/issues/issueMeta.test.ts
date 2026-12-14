@@ -57,6 +57,23 @@ describe("issueMeta", () => {
     }),
   ];
 
+  it("only shows bot-created, bot-assigned work in For you after escalation", () => {
+    const task = makeIssue({
+      id: AgentIssueId.make("bot-task"),
+      createdBy: "agent",
+      assignee: { kind: "agent", agentId: AGENT_A },
+    });
+    const escalated = makeIssue({ ...task, id: AgentIssueId.make("blocked"), state: "needs_you" });
+    expect(
+      filterIssues([task, escalated], {
+        preset: "for_you",
+        query: "",
+        agentId: null,
+        priority: null,
+      }),
+    ).toEqual([escalated]);
+  });
+
   it("filters by preset, agent, priority, and search query", () => {
     expect(
       filterIssues(sample, {
