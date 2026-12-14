@@ -12,6 +12,8 @@ const SAMPLE_TAIL = `(() => {
   const scroller = document.querySelector("[data-transcript-scroller]");
   const state = { frames: 0, doubled: 0, moves: 0, landed: [], blinks: [], overlaps: [], steps: [], gaps: [], running: true };
   let count = document.querySelectorAll("article[data-turn-id]").length;
+  const prompt = [...document.querySelectorAll("[data-user-bubble]")].at(-1);
+  state.idleWidth = prompt?.offsetWidth;
   let lastY = null;
   const seen = new Map();
   let ys = [];
@@ -82,7 +84,10 @@ const SAMPLE_TAIL = `(() => {
         state.gaps.push(Math.round(gap));
         if (gap < -0.5) state.overlaps.push(Math.round(gap));
         const y = contentY(tail.getBoundingClientRect());
-        if (articles.length > count && lastY !== null) state.landed.push(Math.round(y - lastY));
+        if (articles.length > count && lastY !== null) {
+          state.landed.push(Math.round(y - lastY));
+          state.runningWidth = prompt?.offsetWidth;
+        }
         ys.push(y);
         const d = ys.slice(-4).map((v, i, a) => (i === 0 ? 0 : v - a[i - 1])).slice(1);
         if (d.length === 3 && Math.abs(d[1]) > 8 && Math.abs(d[0]) < 1 && Math.abs(d[2]) < 1) state.steps.push(Math.round(d[1]));
@@ -133,6 +138,11 @@ const streamUnderTail = async (ctx: ScenarioContext, threadId: string, label: st
   );
   const landed = list(result.landed);
   check(
+    "The previous prompt keeps its width when Rewind disappears",
+    Number(result.idleWidth) > 0 && result.idleWidth === result.runningWidth,
+    { idle: result.idleWidth, running: result.runningWidth },
+  );
+  check(
     `${label}: one live crew row stays put as the new turn lands above it`,
     result.doubled === 0 &&
       result.moves === 0 &&
@@ -165,7 +175,7 @@ const tailFollowsStream: Scenario = {
     const replyPath = NodePath.join(h.tempRoot, "tail-stream-plain.md");
     NodeFS.writeFileSync(replyPath, SENTENCE.repeat(5));
     await h.apiOk("POST", `/api/threads/${lead.primaryThreadId}/turns`, {
-      prompt: `Write it up [stream:${replyPath}]`,
+      prompt: `${SENTENCE.repeat(2)}[stream:${replyPath}]`,
     });
     await waitForRunning(h, lead.primaryThreadId);
     await waitForIdle(h, lead.primaryThreadId, 60_000);
