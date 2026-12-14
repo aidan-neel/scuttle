@@ -2,15 +2,32 @@ import Foundation
 
 public struct CreateThreadPayload: Encodable, Sendable {
     public let projectId: String
-    public let title: String
+    public let prompt: String
+    public let title: String?
     public let runtime: String
+    public let branch: String
     public let modelSelection: ModelSelection
+    public let runtimeMode: String?
+    public let interactionMode: String?
 
-    public init(projectId: String, title: String, runtime: String = "local", modelSelection: ModelSelection) {
+    public init(
+        projectId: String,
+        prompt: String,
+        title: String? = nil,
+        runtime: String = "local",
+        branch: String = "main",
+        modelSelection: ModelSelection,
+        runtimeMode: String? = nil,
+        interactionMode: String? = nil
+    ) {
         self.projectId = projectId
+        self.prompt = prompt
         self.title = title
         self.runtime = runtime
+        self.branch = branch
         self.modelSelection = modelSelection
+        self.runtimeMode = runtimeMode
+        self.interactionMode = interactionMode
     }
 }
 
@@ -18,11 +35,21 @@ public struct SendTurnPayload: Encodable, Sendable {
     public let prompt: String
     public let mode: String?
     public let modelSelection: ModelSelection?
+    public let runtimeMode: String?
+    public let interactionMode: String?
 
-    public init(prompt: String, mode: String? = "auto", modelSelection: ModelSelection? = nil) {
+    public init(
+        prompt: String,
+        mode: String? = "auto",
+        modelSelection: ModelSelection? = nil,
+        runtimeMode: String? = nil,
+        interactionMode: String? = nil
+    ) {
         self.prompt = prompt
         self.mode = mode
         self.modelSelection = modelSelection
+        self.runtimeMode = runtimeMode
+        self.interactionMode = interactionMode
     }
 }
 

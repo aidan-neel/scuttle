@@ -109,10 +109,10 @@ private struct MarkdownBlockView: View, Equatable {
     var body: some View {
         switch block {
         case .paragraph(_, let text):
-            prose(text, size: inBubble ? 14.5 : 15, expandWidth: !inBubble)
+            prose(text, size: inBubble ? 15 : 16, expandWidth: !inBubble)
         case .heading(_, let level, let text):
-            Text(InlineMarkdown.attributed(text, palette: palette, size: level <= 1 ? 17 : 15.5))
-                .font(.system(size: level <= 1 ? 17 : 15.5, weight: .semibold))
+            Text(InlineMarkdown.attributed(text, palette: palette, size: level <= 1 ? 18 : 16.5))
+                .font(.system(size: level <= 1 ? 18 : 16.5, weight: .semibold))
                 .foregroundStyle(palette.fg)
                 .padding(.top, inBubble ? 0 : 4)
                 .fixedSize(horizontal: false, vertical: true)
@@ -123,9 +123,9 @@ private struct MarkdownBlockView: View, Equatable {
                 ForEach(Array(items.enumerated()), id: \.offset) { _, item in
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
                         Text("•")
-                            .font(.system(size: 14.5, weight: .bold))
-                            .foregroundStyle(palette.fgFaint)
-                        prose(item, size: inBubble ? 14.5 : 15, expandWidth: !inBubble)
+                            .font(.system(size: 15, weight: .bold))
+                            .foregroundStyle(palette.fgSubtle)
+                        prose(item, size: inBubble ? 15 : 16, expandWidth: !inBubble)
                     }
                 }
             }
@@ -134,7 +134,7 @@ private struct MarkdownBlockView: View, Equatable {
                 RoundedRectangle(cornerRadius: 1)
                     .fill(palette.edgeStrong)
                     .frame(width: 2)
-                prose(text, size: 14, expandWidth: !inBubble)
+                prose(text, size: 15, expandWidth: !inBubble)
                     .foregroundStyle(palette.fgMuted)
             }
             .fixedSize(horizontal: false, vertical: true)
@@ -145,7 +145,7 @@ private struct MarkdownBlockView: View, Equatable {
         Text(InlineMarkdown.attributed(text, palette: palette, size: size))
             .font(.system(size: size))
             .foregroundStyle(palette.fg)
-            .lineSpacing(3)
+            .lineSpacing(size >= 16 ? 4 : 3)
             .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: expandWidth ? .infinity : nil, alignment: .leading)
     }
@@ -217,7 +217,6 @@ private enum MessageBlockGrouper {
 /// the way the desktop transcript shows them.
 @MainActor
 enum InlineMarkdown {
-    private static let codePad = "\u{202F}"
     private static let maxCacheEntries = 512
 
     private struct CacheKey: Hashable {
@@ -225,8 +224,7 @@ enum InlineMarkdown {
         let sizeBits: UInt64
         let isDark: Bool
         let fg: Color
-        let codePill: Color
-        let accent: Color
+        let accentText: Color
     }
 
     private static var cache: [CacheKey: AttributedString] = [:]
@@ -245,8 +243,7 @@ enum InlineMarkdown {
             sizeBits: Double(size).bitPattern,
             isDark: palette.isDark,
             fg: palette.fg,
-            codePill: palette.codePill,
-            accent: palette.accent
+            accentText: palette.accentText
         )
         if let hit = cache[key] {
             return hit
@@ -317,10 +314,9 @@ enum InlineMarkdown {
     }
 
     private static func codeRun(_ code: String, palette: ScuttlePalette, size: CGFloat) -> AttributedString {
-        var run = AttributedString(codePad + code + codePad)
-        run.font = .system(size: size * 0.86, weight: .medium, design: .monospaced)
+        var run = AttributedString(code)
+        run.font = .system(size: size * 0.9, weight: .medium, design: .monospaced)
         run.foregroundColor = palette.fg
-        run.backgroundColor = palette.codePill
         return run
     }
 
@@ -328,7 +324,7 @@ enum InlineMarkdown {
         var run = AttributedString(text)
         run.font = .system(size: size, weight: .semibold)
         if isWorkerTag(text) {
-            run.foregroundColor = palette.accent
+            run.foregroundColor = palette.accentText
         }
         return run
     }
@@ -375,7 +371,7 @@ struct CodeBlockView: View {
             HStack {
                 Text(language.isEmpty ? "code" : language)
                     .font(.system(size: 11, weight: .medium, design: .monospaced))
-                    .foregroundStyle(palette.fgFaint)
+                    .foregroundStyle(palette.fgSubtle)
                 Spacer()
                 copyButton
             }

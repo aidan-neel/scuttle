@@ -27,11 +27,17 @@ extension WorkspaceSnapshot {
 enum ComposerMode: String, CaseIterable {
     case auto = "Auto", plan = "Plan", ask = "Ask"
 
-    func prompt(_ text: String) -> String {
+    var runtimeMode: String {
         switch self {
-        case .auto: text
-        case .plan: "Plan only. Do not make changes.\n\n\(text)"
-        case .ask: "Answer the question without editing files.\n\n\(text)"
+        case .auto, .plan: "auto"
+        case .ask: "approval-required"
+        }
+    }
+
+    var interactionMode: String {
+        switch self {
+        case .plan: "plan"
+        case .auto, .ask: "default"
         }
     }
 }
@@ -225,15 +231,17 @@ struct ComposerDock: View {
             providerId: base.providerId, providerKind: base.providerKind,
             model: base.model, effort: level == "" ? nil : level)
         let env = store.activeEnvironmentId
-        var prompt = mode.wrappedValue.prompt(text)
-        if let branch = context.branch, branch != project?.defaultBranch {
-            prompt = "Use \(branch) as the base branch.\n\n" + prompt
-        }
+        let selectedMode = mode.wrappedValue
+        let runtimeMode = selectedMode.runtimeMode
+        let interactionMode = selectedMode.interactionMode
+        let branch = context.branch ?? project?.defaultBranch ?? "main"
         error = nil
         Haptics.selection(enabled: store.preferences.hapticsEnabled)
         if isRunning, let thread, let env {
             queue.messages.append(
-                .init(environment: env, thread: thread.id, text: text, prompt: prompt, selection: selection))
+                .init(
+                    environment: env, thread: thread.id, text: text, prompt: text,
+                    selection: selection, runtimeMode: runtimeMode, interactionMode: interactionMode))
             draft = ""
             return
         }
@@ -245,20 +253,29 @@ struct ComposerDock: View {
                 let id: String
                 if let existing = thread?.id ?? pendingId {
                     id = existing
+                    try await store.sendTurn(
+                        threadId: id, prompt: text, modelSelection: selection,
+                        runtimeMode: runtimeMode, interactionMode: interactionMode)
                 } else if let project {
                     let detail = try await store.createThread(
-                        projectId: project.id, title: ThreadDraft.title(text), model: selection)
+                        projectId: project.id,
+                        prompt: text,
+                        title: ThreadDraft.title(text),
+                        branch: branch,
+                        model: selection,
+                        runtimeMode: runtimeMode,
+                        interactionMode: interactionMode
+                    )
                     guard env == store.activeEnvironmentId else { return }
                     id = detail.thread.id
                     pendingId = id
                 } else {
                     return
                 }
-                try await store.sendTurn(threadId: id, prompt: prompt, modelSelection: selection)
                 guard env == store.activeEnvironmentId else { return }
                 if let project { prefs["recentProject"] = project.id }
                 if thread == nil || override != nil { prefs["recentModel"] = choice.id }
-                prefs["mode.\(id)"] = mode.wrappedValue.rawValue
+                prefs["mode.\(id)"] = selectedMode.rawValue
                 draft = ""
                 withTransaction(Transaction(animation: nil)) { created?(id) }
             } catch {

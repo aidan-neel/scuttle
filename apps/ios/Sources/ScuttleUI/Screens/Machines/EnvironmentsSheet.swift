@@ -108,8 +108,8 @@ struct EnvironmentsSheet: View {
     }
 
     private func autoPaired(_ env: LinkedEnvironment) -> Bool {
-        if case .signedIn = store.auth { return env.isCustomDirect != true }
-        return false
+        guard case .signedIn = store.auth, env.isCustomDirect != true else { return false }
+        return env.os == "darwin" || env.os == "win32"
     }
 
     @ViewBuilder private func actions(_ env: LinkedEnvironment) -> some View {

@@ -130,10 +130,27 @@ extension ScuttleStore {
         }
     }
 
-    public func createThread(projectId: String, title: String, model: ModelSelection) async throws -> ThreadDetail {
+    public func createThread(
+        projectId: String,
+        prompt: String,
+        title: String? = nil,
+        branch: String = "main",
+        model: ModelSelection,
+        runtimeMode: String? = nil,
+        interactionMode: String? = nil
+    ) async throws -> ThreadDetail {
         let client = try await activeEnvironmentClient()
+        let resolvedBranch = branch.trimmingCharacters(in: .whitespacesAndNewlines)
         let detail = try await client.createThread(
-            CreateThreadPayload(projectId: projectId, title: title, modelSelection: model)
+            CreateThreadPayload(
+                projectId: projectId,
+                prompt: prompt,
+                title: title,
+                branch: resolvedBranch.isEmpty ? "main" : resolvedBranch,
+                modelSelection: model,
+                runtimeMode: runtimeMode,
+                interactionMode: interactionMode
+            )
         )
         if let envId = activeEnvironmentId {
             applyEventToWorkspace(envId: envId, event: .threadUpserted(detail.thread))
@@ -142,7 +159,24 @@ extension ScuttleStore {
         return detail
     }
 
-    public func sendTurn(threadId: String, prompt: String, modelSelection: ModelSelection? = nil) async throws {
+    public func renameThread(threadId: String, title: String) async throws -> ThreadItem {
+        let client = try await activeEnvironmentClient()
+        let updated = try await client.renameThread(threadId: threadId, title: title)
+        if let envId = activeEnvironmentId {
+            applyEventToWorkspace(envId: envId, event: .threadUpserted(updated))
+        }
+        applyEventToThreadDetail(event: .threadUpserted(updated))
+        return updated
+    }
+
+    public func sendTurn(
+        threadId: String,
+        prompt: String,
+        mode: String? = "auto",
+        modelSelection: ModelSelection? = nil,
+        runtimeMode: String? = nil,
+        interactionMode: String? = nil
+    ) async throws {
         let clock = ContinuousClock()
         let started = clock.now
 
@@ -168,7 +202,13 @@ extension ScuttleStore {
         let client = try await activeEnvironmentClient()
         let returned = try await client.sendTurn(
             threadId: threadId,
-            payload: SendTurnPayload(prompt: prompt, modelSelection: modelSelection)
+            payload: SendTurnPayload(
+                prompt: prompt,
+                mode: mode,
+                modelSelection: modelSelection,
+                runtimeMode: runtimeMode,
+                interactionMode: interactionMode
+            )
         )
         if let returned, var current = threadDetails[threadId], let detail = current.detail {
             let cleaned = detail.turns.filter { !$0.id.hasPrefix("optimistic-") && $0.id != returned.id }

@@ -10,6 +10,8 @@ final class FollowUpQueue {
         let text: String
         let prompt: String
         let selection: ModelSelection
+        var runtimeMode: String?
+        var interactionMode: String?
         var error: String?
         var sending = false
     }
@@ -59,7 +61,8 @@ struct QueueDelivery: View {
         queue.messages[index].sending = true
         do {
             try await store.sendTurn(
-                threadId: message.thread, prompt: message.prompt, modelSelection: message.selection)
+                threadId: message.thread, prompt: message.prompt, modelSelection: message.selection,
+                runtimeMode: message.runtimeMode, interactionMode: message.interactionMode)
             queue.remove(message)
         } catch {
             guard let index = queue.messages.firstIndex(where: { $0.id == message.id }) else { return }

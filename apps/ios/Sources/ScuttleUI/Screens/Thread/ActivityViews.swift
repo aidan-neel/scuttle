@@ -142,6 +142,8 @@ private struct ToolRow: View {
             HStack(spacing: -5) {
                 ForEach(0..<min(4, group.items.count), id: \.self) { index in
                     BotIdenticonView(avatar: .worker(at: index), size: 18)
+                        .background(palette.panel, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                        .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
                         .overlay {
                             RoundedRectangle(cornerRadius: 6, style: .continuous).stroke(palette.canvas, lineWidth: 2)
                         }
