@@ -315,8 +315,6 @@ public enum MarkdownParser {
                 }
             } else if hasThreeBackticks(in: buf, at: trimmedStart, limit: lineEnd) {
                 flushAll()
-                checkpointOffset = pos
-                stableBlockCount = blocks.count
                 inFence = true
                 fenceHasLines = false
                 fenceHasCR = false
@@ -331,40 +329,21 @@ public enum MarkdownParser {
                 flushAll()
                 blocks.append(.heading(id: nextId, level: heading.level, text: heading.text))
                 nextId += 1
-                if hasNewline {
-                    checkpointOffset = rawEnd + 1
-                    stableBlockCount = blocks.count
-                }
             } else if buf[trimmedStart] == 0x3E {
-                let hadOther = paraActive || !listItems.isEmpty
                 flushParagraph()
                 flushList()
-                if hadOther {
-                    checkpointOffset = pos
-                    stableBlockCount = blocks.count
-                }
                 var bodyStart = trimmedStart + 1
                 if bodyStart < lineEnd && buf[bodyStart] == 0x20 {
                     bodyStart += 1
                 }
                 quoteLines.append(String(decoding: buf[bodyStart..<lineEnd], as: UTF8.self))
             } else if let item = parseListItem(buf, from: trimmedStart, to: lineEnd) {
-                let hadOther = paraActive || !quoteLines.isEmpty
                 flushParagraph()
                 flushQuote()
-                if hadOther {
-                    checkpointOffset = pos
-                    stableBlockCount = blocks.count
-                }
                 listItems.append(item)
             } else {
-                let hadOther = !quoteLines.isEmpty || !listItems.isEmpty
                 flushQuote()
                 flushList()
-                if hadOther && hasNewline {
-                    checkpointOffset = pos
-                    stableBlockCount = blocks.count
-                }
                 appendParagraphLine(start: pos, end: lineEnd)
             }
 

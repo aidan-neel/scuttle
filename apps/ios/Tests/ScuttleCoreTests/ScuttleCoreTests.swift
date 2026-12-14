@@ -326,10 +326,17 @@ struct ScuttleCoreTests {
         let prior = store.threadDetails[id]?.detail
         store.envClients["env-mini"] = EnvironmentClient(
             baseURL: "https://example.invalid", authToken: nil,
-            transport: MockTransport { _ in HTTPResponseData(statusCode: 409, data: Data()) })
+            transport: MockTransport { _ in
+                await MainActor.run {
+                    store.threadDetails[id]?.streaming = StreamingState(
+                        turnId: pending.turnId, assistantText: "New text", thinkingText: "", updatedAt: Date())
+                }
+                return HTTPResponseData(statusCode: 409, data: Data())
+            })
 
         await store.respondApproval(threadId: id, approvalId: pending.id, optionId: "allow")
 
+        #expect(store.threadDetails[id]?.streaming?.assistantText == "New text")
         #expect(store.threadDetails[id]?.detail == prior)
         #expect(store.threadDetails[id]?.error != nil)
         #expect(store.filteredThreads(query: "", filter: .needsInput).contains { $0.id == id })
@@ -422,6 +429,65 @@ struct ScuttleCoreTests {
             #expect(store.activeConnection?.refreshing == false)
             #expect((store.activeConnection?.lastError == nil) == (response.data == valid))
             #expect(store.activeWorkspace == workspace)
+        }
+    }
+
+    @Test func replacingListWithParagraphContinuationReparsesBothLines() {
+        MarkdownParser.clearCache()
+        _ = MarkdownParser.parse("Hello\n- item")
+        let incremental = MarkdownParser.parse("Hello\nworld")
+        MarkdownParser.clearCache()
+        #expect(incremental == MarkdownParser.parse("Hello\nworld"))
+    }
+
+    @Test @MainActor func reloadClearsFinishedAndMissingStreams() async throws {
+        let store = PreviewFixtures.makePopulatedStore()
+        let id = "thread-ada"
+        var detail = try #require(store.threadDetails[id]?.detail)
+        detail.thread.status = .idle
+        let data = try JSONEncoder().encode(detail)
+        store.envClients["env-mini"] = EnvironmentClient(
+            baseURL: "https://example.invalid", authToken: nil,
+            transport: MockTransport { _ in HTTPResponseData(statusCode: 200, data: data) })
+
+        for turnId in ["turn-1", "missing"] {
+            store.threadDetails[id]?.streaming = StreamingState(
+                turnId: turnId, assistantText: "Partial", thinkingText: "", updatedAt: Date())
+            await store.openThread(id)
+            #expect(store.threadDetails[id]?.streaming == nil)
+        }
+    }
+
+    @Test @MainActor func threadResponsesStayWithOriginalEnvironment() async throws {
+        for operation in ["create", "rename", "open"] {
+            let store = PreviewFixtures.makePopulatedStore()
+            let id = "thread-ada"
+            let before = try #require(store.threadDetails[id]?.detail)
+            var response = before
+            response.thread.status = .error(message: "Original environment")
+            let data = try operation == "rename" ? JSONEncoder().encode(response.thread) : JSONEncoder().encode(response)
+            store.envClients["env-mini"] = EnvironmentClient(
+                baseURL: "https://example.invalid", authToken: nil,
+                transport: MockTransport { _ in
+                    await MainActor.run { store.activeEnvironmentId = "env-pc" }
+                    return HTTPResponseData(statusCode: 200, data: data)
+                })
+
+            switch operation {
+            case "create":
+                _ = try await store.createThread(projectId: "p", prompt: "Hello", model: before.thread.modelSelection)
+            case "rename":
+                _ = try await store.renameThread(threadId: id, title: "New title")
+            default:
+                await store.openThread(id)
+            }
+
+            #expect(store.threadDetails[id]?.detail == before)
+            #expect(store.activeWorkspace.threads.first { $0.id == id } == before.thread)
+            if operation != "open" {
+                let original = store.connections["env-mini"]?.workspace
+                #expect(original?.threads.first { $0.id == id } == response.thread)
+            }
         }
     }
 }

@@ -117,12 +117,24 @@ extension ScuttleStore {
         do {
             let client = try await activeEnvironmentClient()
             let fresh = try await client.getThreadDetail(threadId: threadId)
-            let streaming = threadDetails[threadId]?.streaming
+            guard activeEnvironmentId == envId else { return }
+
+            var streaming = threadDetails[threadId]?.streaming
+            if let current = streaming {
+                let matching = fresh.turns.first { $0.id == current.turnId }
+                let finished = matching.map { $0.status != "running" } ?? false
+                let inactive = !fresh.thread.status.isRunning && !fresh.thread.status.isNeedsInput
+                if finished || (inactive && !fresh.turns.contains { $0.status == "running" }) {
+                    streaming = nil
+                }
+            }
+
             threadDetails[threadId] = ThreadDetailState(detail: fresh, loading: false, error: nil, streaming: streaming)
             if let envId {
                 persistEncoded(fresh, forKey: "thread_\(envId)_\(threadId)")
             }
         } catch {
+            guard activeEnvironmentId == envId else { return }
             var existing = threadDetails[threadId] ?? ThreadDetailState(detail: nil, loading: false, error: nil, streaming: nil)
             existing.loading = false
             existing.error = error.localizedDescription
@@ -140,6 +152,7 @@ extension ScuttleStore {
         runtimeMode: String? = nil,
         interactionMode: String? = nil
     ) async throws -> ThreadDetail {
+        let envId = activeEnvironmentId
         let client = try await activeEnvironmentClient()
         let resolvedBranch = branch.trimmingCharacters(in: .whitespacesAndNewlines)
         let detail = try await client.createThread(
@@ -154,20 +167,25 @@ extension ScuttleStore {
                 interactionMode: interactionMode
             )
         )
-        if let envId = activeEnvironmentId {
+        if let envId {
             applyEventToWorkspace(envId: envId, event: .threadUpserted(detail.thread))
+        }
+        if activeEnvironmentId == envId {
             threadDetails[detail.thread.id] = ThreadDetailState(detail: detail, loading: false, error: nil, streaming: nil)
         }
         return detail
     }
 
     public func renameThread(threadId: String, title: String) async throws -> ThreadItem {
+        let envId = activeEnvironmentId
         let client = try await activeEnvironmentClient()
         let updated = try await client.renameThread(threadId: threadId, title: title)
-        if let envId = activeEnvironmentId {
+        if let envId {
             applyEventToWorkspace(envId: envId, event: .threadUpserted(updated))
         }
-        applyEventToThreadDetail(event: .threadUpserted(updated))
+        if activeEnvironmentId == envId {
+            applyEventToThreadDetail(event: .threadUpserted(updated))
+        }
         return updated
     }
 
@@ -255,14 +273,16 @@ extension ScuttleStore {
         let clock = ContinuousClock()
         let started = clock.now
         let env = activeEnvironmentId
-        let prior = threadDetails[threadId]
-        let workspaceThread = activeWorkspace.threads.first { $0.id == threadId }
-        if let request = prior?.detail?.turns.lazy.flatMap(\.approvals).first(where: { $0.id == approvalId }) {
+        let request = threadDetails[threadId]?.detail?.turns.lazy.flatMap(\.approvals)
+            .first { $0.id == approvalId && $0.isPending }
+        var optimistic: PendingApproval?
+        if let request {
             let resolved = PendingApproval(
                 id: request.id, threadId: threadId, turnId: request.turnId,
                 kind: request.kind, title: request.title, description: request.description,
                 command: request.command, options: request.options, status: "resolved",
                 selectedOptionId: optionId, createdAt: request.createdAt)
+            optimistic = resolved
             applyApproval(resolved, environmentId: env, optimistic: true)
             threadDetails[threadId]?.error = nil
         }
@@ -273,10 +293,11 @@ extension ScuttleStore {
             try await client.respondApproval(threadId: threadId, approvalId: approvalId, optionId: optionId)
         } catch {
             guard activeEnvironmentId == env else { return }
-            threadDetails[threadId] = prior
             threadDetails[threadId]?.error = error.localizedDescription
-            if let env, let workspaceThread {
-                applyEventToWorkspace(envId: env, event: .threadUpserted(workspaceThread))
+            if let request, let optimistic,
+                let turn = threadDetails[threadId]?.detail?.turns.last(where: { $0.id == request.turnId }),
+                turn.approvals.contains(optimistic) {
+                applyApproval(request, environmentId: env)
             }
         }
     }
