@@ -10,6 +10,7 @@ use tauri::{
 use tauri_plugin_opener::OpenerExt;
 
 use crate::bridge::{BuildFlavor, NAVIGATE_EVENT};
+use crate::graphics::{self, GraphicsPolicy};
 use crate::shell::Shell;
 use crate::window_frame::{Display, Frame, Insets, MIN_SIZE, Placement, maximized_insets};
 
@@ -237,6 +238,7 @@ pub struct MainWindow {
     pub init_script: String,
     pub placement: Placement,
     pub flavor: BuildFlavor,
+    pub graphics: GraphicsPolicy,
 }
 
 fn background_color(flavor: BuildFlavor) -> Color {
@@ -304,6 +306,7 @@ pub fn create_main(app: &AppHandle, spec: MainWindow) -> tauri::Result<WebviewWi
     let builder = builder.decorations(false);
 
     let window = builder.build()?;
+    graphics::apply_to_webview(&window, spec.graphics);
     let _ = window.set_zoom(DEFAULT_ZOOM);
     let frame = spec.placement.frame;
     window.set_size(PhysicalSize::new(frame.width, frame.height))?;

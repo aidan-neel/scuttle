@@ -16,6 +16,7 @@ pub struct Env {
     pub port: Option<String>,
     pub update_repo: Option<String>,
     pub auto_update: Option<String>,
+    pub graphics: crate::graphics::GraphicsEnv,
     pub forwarded: Vec<(String, String)>,
 }
 
@@ -36,6 +37,7 @@ impl Env {
             port: get("SCUTTLE_PORT").or_else(|| get("SCUTTLE_DESKTOP_PORT")),
             update_repo: get("SCUTTLE_UPDATE_REPO"),
             auto_update: get("SCUTTLE_AUTO_UPDATE"),
+            graphics: crate::graphics::GraphicsEnv::read(&read),
             forwarded: crate::wsl::forwarded_env(&read),
         }
     }

@@ -383,6 +383,25 @@ html[data-resizing] * {
   }
 }
 
+[data-workspace-canvas] {
+  contain: layout paint;
+}
+
+[data-transcript-scroller] {
+  contain: layout style paint;
+}
+
+html[data-render="hardware"] [data-transcript-scroller] {
+  will-change: scroll-position;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  html[data-render="hardware"] [data-sidebar-rail],
+  html[data-render="hardware"] [data-crew-rail-slot] {
+    will-change: transform;
+  }
+}
+
 html[data-render="software"] .scrim-backdrop,
 html[data-render="software"] [class*="backdrop-blur"] {
   backdrop-filter: none !important;
@@ -391,6 +410,19 @@ html[data-render="software"] [class*="backdrop-blur"] {
 
 html[data-render="software"] .scrim-backdrop {
   background-color: rgb(0 0 0 / 72%);
+}
+
+html[data-render="software"] .scroll-fade-y {
+  mask-image: none !important;
+  -webkit-mask-image: none !important;
+}
+
+html[data-render="software"] [data-shimmer] {
+  color: inherit;
+}
+
+html[data-render="software"] [data-shimmer]::after {
+  display: none;
 }
 
 .desktop-drag {

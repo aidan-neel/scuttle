@@ -81,6 +81,11 @@
   }
 }
 
+html[data-render="software"] [data-typing-bubble],
+html[data-render="software"] [data-typing-bubble] > span {
+  animation: none !important;
+}
+
 @keyframes typing-in {
   from {
     opacity: 0;
