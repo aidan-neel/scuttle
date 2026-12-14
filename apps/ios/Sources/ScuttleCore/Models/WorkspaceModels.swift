@@ -54,6 +54,17 @@ public struct ProviderSnapshot: Codable, Sendable, Equatable, Identifiable {
     public let kind: String
     public let name: String?
     public let enabled: Bool?
+    public let status: String?
+    public let version: String?
+    public let binaryPath: String?
+    public let resolvedPath: String?
+    public let launchArgs: String?
+    public let defaultModel: String?
+    public let defaultEffort: String?
+    public let authMethod: String?
+    public let isBuiltIn: Bool?
+    public let message: String?
+    public let setupHint: String?
     public let models: [ProviderModelInfo]?
 
     public init(
@@ -61,16 +72,43 @@ public struct ProviderSnapshot: Codable, Sendable, Equatable, Identifiable {
         kind: String,
         name: String? = nil,
         enabled: Bool? = true,
+        status: String? = "ready",
+        version: String? = nil,
+        binaryPath: String? = nil,
+        resolvedPath: String? = nil,
+        launchArgs: String? = nil,
+        defaultModel: String? = nil,
+        defaultEffort: String? = nil,
+        authMethod: String? = nil,
+        isBuiltIn: Bool? = nil,
+        message: String? = nil,
+        setupHint: String? = nil,
         models: [ProviderModelInfo]? = nil
     ) {
         self.id = id
         self.kind = kind
         self.name = name
         self.enabled = enabled
+        self.status = status
+        self.version = version
+        self.binaryPath = binaryPath
+        self.resolvedPath = resolvedPath
+        self.launchArgs = launchArgs
+        self.defaultModel = defaultModel
+        self.defaultEffort = defaultEffort
+        self.authMethod = authMethod
+        self.isBuiltIn = isBuiltIn
+        self.message = message
+        self.setupHint = setupHint
         self.models = models
     }
 
     public var displayName: String { name ?? kind.capitalized }
+    public var isReady: Bool {
+        guard enabled != false else { return false }
+        guard let status else { return true }
+        return status == "ready"
+    }
 }
 
 public struct Project: Codable, Sendable, Equatable, Identifiable {

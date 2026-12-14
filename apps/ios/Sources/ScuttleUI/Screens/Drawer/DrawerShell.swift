@@ -82,6 +82,16 @@ final class WorkspacePreferences {
         let projects = workspace.localThreadProjects
         return projects.first { $0.id == id } ?? projects.first
     }
+
+    func isFavoriteModel(_ id: String) -> Bool { values["favModel.\(id)"] == "true" }
+    func toggleFavoriteModel(_ id: String) {
+        values["favModel.\(id)"] = isFavoriteModel(id) ? nil : "true"
+    }
+
+    func isHiddenModel(_ id: String) -> Bool { values["hideModel.\(id)"] == "true" }
+    func toggleHiddenModel(_ id: String) {
+        values["hideModel.\(id)"] = isHiddenModel(id) ? nil : "true"
+    }
 }
 
 @MainActor @Observable
@@ -238,10 +248,17 @@ struct DrawerShell: View {
         switch route {
         case .thread(let id):
             ThreadScreen(store: store, threadId: id, initialDraft: carryOverDraft,
-                openDrawer: { toggle(true) }, menu: { sheet = .threadMenu($0) })
+                openDrawer: { toggle(true) },
+                newThread: {
+                    Haptics.selection(enabled: store.preferences.hapticsEnabled)
+                    navigate(.draft(UUID()))
+                },
+                openSettings: { sheet = .settings },
+                menu: { sheet = .threadMenu($0) })
         case .draft(let draftId):
             DraftThreadCanvas(
                 store: store, openDrawer: { toggle(true) }, manage: { sheet = .environments },
+                openSettings: { sheet = .settings },
                 startedEditing: { restoring = false }
             ) { id, edits in
                 guard route == .draft(draftId) else { return }

@@ -6,6 +6,8 @@ struct ThreadScreen: View {
     let threadId: String
     let initialDraft: String
     let openDrawer: () -> Void
+    let newThread: () -> Void
+    let openSettings: () -> Void
     let menu: (ThreadItem) -> Void
 
     @Environment(WorkspacePreferences.self) private var prefs
@@ -30,7 +32,8 @@ struct ThreadScreen: View {
             CanvasBar(
                 openDrawer: openDrawer, title: bot?.name ?? thread.map(prefs.title) ?? "Thread",
                 subtitle: Text("\(host) · \(Text(thread?.branch ?? "—").monospaced())"),
-                online: store.activeEnvironment?.isOnline == true
+                online: store.activeEnvironment?.isOnline == true,
+                newThread: newThread
             ) {
                 if let thread { menu(thread) }
             }
@@ -43,7 +46,7 @@ struct ThreadScreen: View {
                             .font(.caption).foregroundStyle(palette.fgSubtle)
                     }
                     ComposerDock(store: store, context: $context, thread: thread,
-                        isRunning: running, initialDraft: initialDraft)
+                        isRunning: running, initialDraft: initialDraft, openSettings: openSettings)
                 }
             }
         }

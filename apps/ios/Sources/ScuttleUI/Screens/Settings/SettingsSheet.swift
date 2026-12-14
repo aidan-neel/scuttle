@@ -6,12 +6,46 @@ struct SettingsSheet: View {
 
     @Environment(WorkspacePreferences.self) private var prefs
     @Environment(\.palette) private var palette
+    @Environment(\.isSnapshotRendering) private var snapshot
     @State private var notices = false
+    @State private var pickingModel = false
 
     var body: some View {
+        Group {
+            if snapshot {
+                rootContent
+            } else {
+                NavigationStack {
+                    rootContent
+                        #if os(iOS)
+                        .toolbar(.hidden, for: .navigationBar)
+                        #endif
+                }
+            }
+        }
+        .sheet(isPresented: $notices) {
+            SheetScaffold(title: "Open-source notices") {
+                Text("The native app uses ScuttleCore and ScuttleUI. No third-party Swift packages are bundled.")
+                    .foregroundStyle(palette.fg)
+            }.scuttleSheet(palette: palette)
+        }
+        .sheet(isPresented: $pickingModel) {
+            let choices = store.activeWorkspace.modelChoices
+            let preferred = prefs.preferred("model")
+            let selected = choices.first { $0.id == preferred } ?? choices.first
+            ModelPickerSheet(store: store, selected: selected, effort: nil) { picked, _ in
+                prefs["model"] = picked.id
+            }
+            .environment(prefs)
+            .scuttleSheet(palette: palette, detents: [.medium, .large])
+        }
+    }
+
+    private var rootContent: some View {
         SheetScaffold(title: "Settings") {
             VStack(alignment: .leading, spacing: 20) {
                 account
+                workspaceSection
                 GroupedSection(title: "Appearance") {
                     ThemeSwatchPicker(selection: store.preferences.theme, onSelect: selectTheme)
                     Hairline(leadingInset: 14)
@@ -48,12 +82,54 @@ struct SettingsSheet: View {
             }
             .foregroundStyle(palette.fg)
         }
-        .sheet(isPresented: $notices) {
-            SheetScaffold(title: "Open-source notices") {
-                Text("The native app uses ScuttleCore and ScuttleUI. No third-party Swift packages are bundled.")
-                    .foregroundStyle(palette.fg)
-            }.scuttleSheet(palette: palette)
+    }
+
+    private var workspaceSection: some View {
+        let ws = store.activeWorkspace
+        let readyCount = ws.providers.filter(\.isReady).count
+        let modelCount = ws.modelChoices.count
+        let skillCount = ws.skills?.count ?? 0
+        return GroupedSection(title: "Workspace & AI") {
+            navLink("Providers & Auth", detail: "\(readyCount)/\(ws.providers.count) ready") {
+                ProvidersSettingsView(store: store)
+            }
+            Hairline(leadingInset: 14)
+            navLink("Models & Stack", detail: "\(modelCount) available") {
+                ModelsSettingsView(store: store)
+            }
+            Hairline(leadingInset: 14)
+            navLink("Projects", detail: "\(ws.projects.count)") {
+                ProjectsSettingsView(store: store)
+            }
+            Hairline(leadingInset: 14)
+            navLink("Skills", detail: skillCount > 0 ? "\(skillCount)" : "Manage") {
+                SkillsSettingsView(store: store)
+            }
+            Hairline(leadingInset: 14)
+            navLink("MCP Servers", detail: "Manage") {
+                McpSettingsView(store: store)
+            }
+            Hairline(leadingInset: 14)
+            navLink("Schedules", detail: "Manage") {
+                SchedulesSettingsView(store: store)
+            }
+            Hairline(leadingInset: 14)
+            navLink("Usage & Limits", detail: "View") {
+                UsageSettingsView(store: store)
+            }
         }
+    }
+
+    private func navLink<Dest: View>(_ title: String, detail: String, @ViewBuilder destination: () -> Dest) -> some View {
+        NavigationLink {
+            destination().environment(prefs)
+        } label: {
+            row(title) {
+                Text(detail).foregroundStyle(palette.fgSubtle).lineLimit(1)
+                Image(systemName: "chevron.right").font(.caption2).foregroundStyle(palette.fgFaint)
+            }
+        }
+        .buttonStyle(RowButtonStyle())
     }
 
     private var account: some View {
@@ -77,8 +153,18 @@ struct SettingsSheet: View {
     private var defaults: some View {
         let workspace = store.activeWorkspace
         let choices = workspace.modelChoices
+        let preferredModel = prefs.preferred("model")
+        let chosenModel = choices.first { $0.id == preferredModel } ?? choices.first
         return GroupedSection(title: "Defaults") {
-            selection("Model", key: "model", choices: choices.map { ($0.id, $0.label) })
+            Button {
+                pickingModel = true
+            } label: {
+                row("Model") {
+                    Text(chosenModel?.label ?? "Unavailable").foregroundStyle(palette.fgSubtle).lineLimit(1)
+                    Image(systemName: "chevron.right").font(.caption2).foregroundStyle(palette.fgFaint)
+                }
+            }
+            .buttonStyle(RowButtonStyle())
             Hairline(leadingInset: 14)
             selection("Mode", key: "mode", choices: ComposerMode.allCases.map { ($0.rawValue, $0.rawValue) })
             Hairline(leadingInset: 14)

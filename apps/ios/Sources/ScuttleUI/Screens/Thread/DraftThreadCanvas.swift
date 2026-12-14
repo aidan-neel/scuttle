@@ -26,6 +26,7 @@ struct DraftThreadCanvas: View {
     let store: ScuttleStore
     let openDrawer: () -> Void
     let manage: () -> Void
+    let openSettings: () -> Void
     let startedEditing: () -> Void
     let created: (String, String) -> Void
 
@@ -67,7 +68,7 @@ struct DraftThreadCanvas: View {
         .safeAreaInset(edge: .bottom, spacing: 0) {
             ComposerDock(
                 store: store, context: $context, project: project, manage: manage, startedEditing: startedEditing,
-                created: created)
+                created: created, openSettings: openSettings)
         }
         .onChange(of: store.activeEnvironmentId) { context = ThreadDraft() }
     }
@@ -117,6 +118,7 @@ struct CanvasBar: View {
     var title = "New thread"
     var subtitle: Text?
     var online = false
+    var newThread: (() -> Void)?
     var menu: (() -> Void)?
 
     @Environment(\.palette) private var palette
@@ -134,7 +136,12 @@ struct CanvasBar: View {
             if let menu {
                 Button(action: menu) {
                     VStack(spacing: 2) {
-                        Text(title).font(.system(size: size, weight: .semibold))
+                        HStack(spacing: 4) {
+                            Text(title).font(.system(size: size, weight: .semibold))
+                            Image(systemName: "chevron.down")
+                                .font(.system(size: 10, weight: .semibold))
+                                .foregroundStyle(palette.fgSubtle)
+                        }
                         if let subtitle {
                             HStack(spacing: 5) {
                                 OnlineDot(online: online)
@@ -144,7 +151,12 @@ struct CanvasBar: View {
                     }
                     .frame(maxWidth: .infinity, minHeight: 44)
                 }
-                GlassIconButton(systemImage: "ellipsis", accessibilityLabel: "Thread actions", action: menu)
+                .accessibilityHint("Shows thread actions")
+                if let newThread {
+                    GlassIconButton(systemImage: "square.and.pencil", accessibilityLabel: "New thread", action: newThread)
+                } else {
+                    GlassIconButton(systemImage: "ellipsis", accessibilityLabel: "Thread actions", action: menu)
+                }
             } else {
                 Text(title).font(.system(size: size, weight: .semibold)).frame(maxWidth: .infinity)
                 Color.clear.frame(width: 44, height: 44)

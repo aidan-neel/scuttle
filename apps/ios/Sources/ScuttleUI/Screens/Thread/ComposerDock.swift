@@ -14,17 +14,19 @@ extension WorkspaceSnapshot {
     var localThreadProjects: [Project] { projects.filter(\.canCreateLocalThread) }
 
     var modelChoices: [ModelChoice] {
-        providers
-            .filter { $0.enabled != false }
-            .flatMap { provider in
-                (provider.models ?? []).map { model in
-                    ModelChoice(
-                        selection: ModelSelection(
-                            providerId: provider.id, providerKind: provider.kind, model: model.id),
-                        label: model.displayName, efforts: model.efforts, defaultEffort: model.defaultEffort
-                    )
-                }
+        let ready = providers.filter(\.isReady)
+        let source = ready.isEmpty ? providers.filter { $0.enabled != false } : ready
+        return source.flatMap { provider in
+            (provider.models ?? []).map { model in
+                ModelChoice(
+                    selection: ModelSelection(
+                        providerId: provider.id, providerKind: provider.kind, model: model.id,
+                        effort: model.defaultEffort ?? provider.defaultEffort),
+                    label: model.displayName, efforts: model.efforts,
+                    defaultEffort: model.defaultEffort ?? provider.defaultEffort
+                )
             }
+        }
     }
 }
 
@@ -56,17 +58,17 @@ struct ComposerDock: View {
     var thread: ThreadItem?
     var isRunning = false
     var initialDraft = ""
+    var openSettings: (() -> Void)?
     @Environment(WorkspacePreferences.self) private var prefs
 
     var body: some View {
         let workspace = store.activeWorkspace
-        let choices = workspace.modelChoices
+        let choices = workspace.modelChoices.filter { !prefs.isHiddenModel($0.id) }
         ComposerEditor(
             store: store, context: $context, project: project, manage: manage,
             startedEditing: startedEditing, created: created, thread: thread, isRunning: isRunning,
             defaultChoice: defaultChoice(from: choices),
-            choicesByProvider: Dictionary(grouping: choices, by: \.selection.providerId),
-            branches: branches(in: workspace), draft: initialDraft)
+            branches: branches(in: workspace), openSettings: openSettings, draft: initialDraft)
     }
 
     private func defaultChoice(from choices: [ModelChoice]) -> ModelChoice? {
@@ -99,8 +101,8 @@ private struct ComposerEditor: View {
     let thread: ThreadItem?
     let isRunning: Bool
     let defaultChoice: ModelChoice?
-    let choicesByProvider: [String: [ModelChoice]]
     let branches: [String]
+    let openSettings: (() -> Void)?
 
     @Environment(FollowUpQueue.self) private var queue
     @Environment(FailedDrafts.self) private var failedDrafts
@@ -116,6 +118,7 @@ private struct ComposerEditor: View {
     @State private var sendToken: UUID?
     @State private var error: String?
     @State private var confirmation: UUID?
+    @State private var pickingModel = false
     @FocusState private var focused: Bool
 
     var body: some View {
@@ -192,6 +195,18 @@ private struct ComposerEditor: View {
             error = nil
             sendToken = nil
             busy = false
+        }
+        .sheet(isPresented: $pickingModel) {
+            ModelPickerSheet(
+                store: store, selected: choice, effort: effort,
+                onSelect: { picked, level in
+                    override = picked
+                    effort = level
+                },
+                onOpenProviders: openSettings
+            )
+            .environment(prefs)
+            .scuttleSheet(palette: palette, detents: [.medium, .large])
         }
     }
 
@@ -270,30 +285,11 @@ private struct ComposerEditor: View {
     }
 
     private var modelMenu: some View {
-        return ActionMenu {
-            ForEach(store.activeWorkspace.providers) { provider in
-                if let options = choicesByProvider[provider.id] {
-                    Section(provider.displayName) {
-                        ForEach(options) { option in
-                            Button(option.label) {
-                                override = option
-                                effort = nil
-                            }
-                        }
-                    }
-                }
-            }
-            if let levels = choice?.efforts, !levels.isEmpty {
-                Picker("Effort", selection: Binding(
-                    get: { effort ?? choice?.selection.effort ?? "" }, set: { effort = $0 }
-                )) {
-                    Text("Default").tag("")
-                    ForEach(levels, id: \.self) { Text($0.capitalized).tag($0) }
-                }.pickerStyle(.inline)
-            }
+        Button {
+            pickingModel = true
         } label: {
             HStack(spacing: 4) {
-                Text(choice?.label ?? "Model").fontWeight(.medium)
+                Text(choice?.label ?? "No models").fontWeight(.medium)
                 if let level = displayedEffort, !level.isEmpty {
                     Text(level.capitalized).foregroundStyle(palette.fgSubtle)
                 }
@@ -302,6 +298,7 @@ private struct ComposerEditor: View {
             .font(.subheadline).lineLimit(1).minimumScaleFactor(0.8)
             .frame(minHeight: 36).contentShape(Rectangle().inset(by: -4))
         }
+        .accessibilityLabel("Choose model")
     }
 
     private var displayedEffort: String? {
@@ -312,8 +309,8 @@ private struct ComposerEditor: View {
     private func send() {
         let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !busy, !text.isEmpty else { return }
-        guard let choice, thread != nil || project?.canCreateLocalThread == true else {
-            error = "Choose an environment with a project and model."
+        guard let choice else {
+            error = "No models available — enable or sign in to a provider in Settings."
             Haptics.warning(enabled: store.preferences.hapticsEnabled)
             return
         }
@@ -327,7 +324,6 @@ private struct ComposerEditor: View {
         let inheritsRuntime = selectedMode == .plan || context.mode == nil
         let runtimeMode = inheritsRuntime ? thread?.runtimeMode ?? selectedMode.runtimeMode : selectedMode.runtimeMode
         let interactionMode = selectedMode.interactionMode
-        let branch = context.branch ?? project?.defaultBranch ?? "main"
         error = nil
         Haptics.selection(enabled: store.preferences.hapticsEnabled)
         let submitted = draft
@@ -355,13 +351,21 @@ private struct ComposerEditor: View {
                         runtimeMode: runtimeMode, interactionMode: interactionMode)
                     guard mounted, env == store.activeEnvironmentId, sendToken == token else { return }
                     if case .queued = outcome { confirmation = UUID() }
-                } else if let project {
+                } else {
+                    let resolvedProject: Project
+                    if let project, project.canCreateLocalThread {
+                        resolvedProject = project
+                    } else {
+                        resolvedProject = try await store.ensureScratchProject()
+                        guard mounted, env == store.activeEnvironmentId, sendToken == token else { return }
+                    }
+                    let targetBranch = context.branch ?? resolvedProject.defaultBranch
                     let detail = try await store.createThread(
-                        projectId: project.id,
+                        projectId: resolvedProject.id,
                         prompt: text,
                         title: ThreadDraft.title(text),
-                        runtime: branch == project.defaultBranch ? "local" : "worktree",
-                        branch: branch,
+                        runtime: targetBranch == resolvedProject.defaultBranch ? "local" : "worktree",
+                        branch: targetBranch,
                         model: selection,
                         runtimeMode: runtimeMode,
                         interactionMode: interactionMode
@@ -369,8 +373,6 @@ private struct ComposerEditor: View {
                     guard mounted, env == store.activeEnvironmentId, sendToken == token else { return }
                     id = detail.thread.id
                     pendingId = id
-                } else {
-                    return
                 }
                 guard mounted, env == store.activeEnvironmentId, sendToken == token else { return }
                 if let project { prefs["recentProject"] = project.id }

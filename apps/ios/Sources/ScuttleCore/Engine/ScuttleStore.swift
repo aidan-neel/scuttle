@@ -452,6 +452,9 @@ public final class ScuttleStore {
             providers: providers,
             agents: agents,
             issues: issues,
+            skills: ws.skills,
+            skillSettings: ws.skillSettings,
+            modelTiers: ws.modelTiers,
             live: ws.live
         )
         if threadsChanged {

@@ -166,6 +166,9 @@ public struct WorkspaceSnapshot: Codable, Sendable, Equatable {
     public let providers: [ProviderSnapshot]
     public let agents: [AgentItem]
     public let issues: [AgentIssue]?
+    public let skills: [ScuttleSkill]?
+    public let skillSettings: SkillSettings?
+    public let modelTiers: ScopedModelTierConfigs?
     public let live: [ThreadLive]?
 
     public init(
@@ -174,6 +177,9 @@ public struct WorkspaceSnapshot: Codable, Sendable, Equatable {
         providers: [ProviderSnapshot] = [],
         agents: [AgentItem] = [],
         issues: [AgentIssue]? = [],
+        skills: [ScuttleSkill]? = nil,
+        skillSettings: SkillSettings? = nil,
+        modelTiers: ScopedModelTierConfigs? = nil,
         live: [ThreadLive]? = []
     ) {
         self.projects = projects
@@ -181,6 +187,9 @@ public struct WorkspaceSnapshot: Codable, Sendable, Equatable {
         self.providers = providers
         self.agents = agents
         self.issues = issues
+        self.skills = skills
+        self.skillSettings = skillSettings
+        self.modelTiers = modelTiers
         self.live = live
     }
 }

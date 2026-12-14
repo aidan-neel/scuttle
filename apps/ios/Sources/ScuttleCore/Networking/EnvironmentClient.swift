@@ -179,11 +179,11 @@ public final class EnvironmentClient: Sendable {
         )
     }
 
-    private func encodePath(_ segment: String) -> String {
+    func encodePath(_ segment: String) -> String {
         segment.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? segment
     }
 
-    private func makeRequest(_ path: String, method: String, bodyData: Data? = nil) throws -> URLRequest {
+    func makeRequest(_ path: String, method: String, bodyData: Data? = nil) throws -> URLRequest {
         guard let url = URL(string: "\(baseURL)\(path)") else {
             throw APIError(statusCode: 0, message: "Invalid environment URL.")
         }
@@ -200,19 +200,19 @@ public final class EnvironmentClient: Sendable {
         return req
     }
 
-    private func request<T: Decodable>(_ path: String, method: String) async throws -> T {
+    func request<T: Decodable>(_ path: String, method: String) async throws -> T {
         let req = try makeRequest(path, method: method)
         let res = try await transport.send(req)
         try validate(res)
         return try decoder.decode(T.self, from: res.data)
     }
 
-    private func request<T: Decodable, B: Encodable>(_ path: String, method: String, body: B) async throws -> T {
+    func request<T: Decodable, B: Encodable>(_ path: String, method: String, body: B) async throws -> T {
         let data = try await sendRaw(path, method: method, body: body)
         return try decoder.decode(T.self, from: data)
     }
 
-    private func sendRaw<B: Encodable>(_ path: String, method: String, body: B) async throws -> Data {
+    func sendRaw<B: Encodable>(_ path: String, method: String, body: B) async throws -> Data {
         let bodyData = try encoder.encode(body)
         let req = try makeRequest(path, method: method, bodyData: bodyData)
         let res = try await transport.send(req)
@@ -220,7 +220,7 @@ public final class EnvironmentClient: Sendable {
         return res.data
     }
 
-    private func requestVoid(_ path: String, method: String) async throws {
+    func requestVoid(_ path: String, method: String) async throws {
         let req = try makeRequest(path, method: method)
         let res = try await transport.send(req)
         try validate(res)
