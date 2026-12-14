@@ -118,6 +118,7 @@ export const makeLocalEnvironment = (
       const { fresh } = run;
       if (!initialAttempt && run.observedCredsId !== null && read.kind === "missing") {
         yield* optOut(session, server);
+        yield* revoke(session, run.observedCredsId);
         return;
       }
 
@@ -303,8 +304,9 @@ export const makeLocalEnvironment = (
 
     if (creds) {
       const current = local();
-      if (current?.environmentId !== id || current.machineToken !== creds.machineToken) return;
-      yield* deleteCredentials(path);
+      if (current?.environmentId === id && current.machineToken === creds.machineToken) {
+        yield* deleteCredentials(path);
+      }
     }
 
     if (reason.kind !== "removed") yield* store.update(withoutPair);

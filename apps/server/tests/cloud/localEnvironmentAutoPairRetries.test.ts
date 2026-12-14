@@ -184,4 +184,18 @@ describe("local environment retries", () => {
       });
     }
   }
+
+  it("clears autoPair on signOut even when cloud.json changes during revocation", async () => {
+    const { run, login, remote, path, state } = setup();
+    await run((service) =>
+      Effect.gen(function* () {
+        yield* login(service);
+        remote.replaceOnDelete = true;
+        yield* service.signOut();
+      }),
+    );
+    expect(remote.linked).toBe(false);
+    expect(state().autoPair).toBeUndefined();
+    expect(existsSync(path)).toBe(true);
+  });
 });

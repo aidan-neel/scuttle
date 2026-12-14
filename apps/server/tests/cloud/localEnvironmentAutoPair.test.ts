@@ -136,6 +136,7 @@ describe("local environment registration", () => {
         }),
       );
       expect(state().autoPair?.environmentId).toBeNull();
+      expect(remote.linked).toBe(false);
       expect(existsSync(path)).toBe(false);
       expect(calls("/pair/start")).toHaveLength(1);
     });
