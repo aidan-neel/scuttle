@@ -29,12 +29,16 @@ enum ThreadDetailMerger {
     }
 
     private static func mergeTurn(fetched: ThreadTurn, current: ThreadTurn) -> ThreadTurn {
-        var result = fetched.status == "running" ? current : fetched
+        let pickCurrent =
+            (fetched.status == "running" && current.status != "running")
+            || (fetched.status == "running" && current.status == "running"
+                && current.assistantMessage.count > fetched.assistantMessage.count)
+        var result = pickCurrent ? current : fetched
         result.activities = combine(fetched.activities, current.activities) { prior, latest in
             latest.status == "running" && prior.status != "running" ? prior : latest
         }
 
-        let other = fetched.status == "running" ? fetched : current
+        let other = pickCurrent ? fetched : current
         for approval in other.approvals {
             if let index = result.approvals.firstIndex(where: { $0.id == approval.id }) {
                 if result.approvals[index].isPending && !approval.isPending {

@@ -154,6 +154,8 @@ public final class ScuttleStore {
     @ObservationIgnored var devicePollTask: Task<Void, Never>?
     @ObservationIgnored var threadDetailRevisions: [String: Int] = [:]
     @ObservationIgnored var approvalRevisions: [String: Int] = [:]
+    @ObservationIgnored var inFlightThreadFetches: [String: Int] = [:]
+    @ObservationIgnored var pendingThreadEvents: [String: [(rev: Int, event: ServerPushEvent)]] = [:]
     @ObservationIgnored var settingsVersion = 0
     @ObservationIgnored var workspaceGeneration: UInt64 = 0
     @ObservationIgnored var isInternalConnectionUpdate = false
@@ -356,10 +358,12 @@ public final class ScuttleStore {
 
     func handleServerEvent(environmentId: String, event: ServerPushEvent) async {
         if case .turnDelta(let delta) = event {
+            guard environmentId == activeEnvironmentId else { return }
             await coalescer?.push(delta)
             return
         }
         applyEventToWorkspace(envId: environmentId, event: event)
+        guard environmentId == activeEnvironmentId else { return }
         applyEventToThreadDetail(event: event, environmentId: environmentId)
     }
 
@@ -436,48 +440,6 @@ public final class ScuttleStore {
             updateWorkspaceCounts(&conn)
         }
         setConnection(conn, for: envId, invalidatesThreads: threadsChanged)
-    }
-
-    func applyEventToThreadDetail(event: ServerPushEvent, environmentId: String? = nil) {
-        switch event {
-        case .turnUpserted(let turn):
-            for approval in turn.approvals where !approval.isPending {
-                approvalRevisions[approval.id, default: 0] += 1
-            }
-            if turn.status != "running", let coalescer {
-                Task { await coalescer.clearTurn(turn.id) }
-            }
-            threadDetailRevisions[turn.threadId, default: 0] += 1
-            guard var state = threadDetails[turn.threadId], var detail = state.detail else { return }
-            upsert(&detail.turns, turn)
-            if state.streaming?.turnId == turn.id && turn.status != "running" { state.streaming = nil }
-            state.detail = detail
-            threadDetails[turn.threadId] = state
-        case .threadUpserted(let thread):
-            threadDetailRevisions[thread.id, default: 0] += 1
-            guard threadDetails[thread.id]?.detail != nil else { return }
-            threadDetails[thread.id]?.detail?.thread = thread
-        case .turnActivity(let activity):
-            threadDetailRevisions[activity.threadId, default: 0] += 1
-            guard var detail = threadDetails[activity.threadId]?.detail,
-                let index = detail.turns.lastIndex(where: { $0.id == activity.turnId })
-            else { return }
-            upsert(&detail.turns[index].activities, activity)
-            threadDetails[activity.threadId]?.detail = detail
-        case .approvalUpdated(let approval):
-            threadDetailRevisions[approval.threadId, default: 0] += 1
-            if !approval.isPending { approvalRevisions[approval.id, default: 0] += 1 }
-            applyApproval(approval, environmentId: environmentId ?? activeEnvironmentId)
-        case .environmentHandoff(let handoff):
-            threadDetailRevisions[handoff.threadId, default: 0] += 1
-            guard let detail = threadDetails[handoff.threadId]?.detail else { return }
-            var handoffs = detail.environmentHandoffs ?? []
-            upsert(&handoffs, handoff)
-            threadDetails[handoff.threadId]?.detail = ThreadDetail(
-                thread: detail.thread, turns: detail.turns, environmentHandoffs: handoffs)
-        default:
-            break
-        }
     }
 
     private func ensureThreadIndex(for envId: String) -> ThreadIndex {

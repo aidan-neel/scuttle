@@ -181,12 +181,8 @@ private struct ComposerEditor: View {
                 focused = true
             }
         }
-        .onChange(of: store.activeEnvironmentId, initial: true) {
-            guard let env = store.activeEnvironmentId,
-                let restored = failedDrafts.take(environment: env, thread: thread?.id)
-            else { return }
-            draft = draft.isEmpty ? restored : restored + "\n" + draft
-        }
+        .onChange(of: store.activeEnvironmentId, initial: true) { restoreFailedDraft() }
+        .onChange(of: failedDrafts.version) { restoreFailedDraft() }
         .onAppear { mounted = true }
         .onDisappear { mounted = false }
         .onChange(of: store.activeEnvironmentId) {
@@ -197,6 +193,13 @@ private struct ComposerEditor: View {
             sendToken = nil
             busy = false
         }
+    }
+
+    private func restoreFailedDraft() {
+        guard let env = store.activeEnvironmentId,
+            let restored = failedDrafts.take(environment: env, thread: thread?.id)
+        else { return }
+        draft = draft.isEmpty ? restored : restored + "\n" + draft
     }
 
     private func needsRetry(_ message: FollowUpQueue.Message, thread: ThreadItem) -> Bool {

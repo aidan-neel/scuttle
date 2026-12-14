@@ -92,10 +92,12 @@ final class FailedDrafts {
     }
 
     private var drafts: [Key: String] = [:]
+    private(set) var version = 0
 
     func save(_ text: String, environment: String, thread: String?) {
         let key = Key(environment: environment, thread: thread)
         drafts[key] = drafts[key].map { $0 + "\n" + text } ?? text
+        version &+= 1
     }
 
     func take(environment: String, thread: String?) -> String? {

@@ -1,11 +1,6 @@
 import Foundation
 
 extension ScuttleStore {
-    func resetThreadRevisions() {
-        threadDetailRevisions.removeAll()
-        approvalRevisions.removeAll()
-    }
-
     public func refreshEnvironments() async {
         guard case .signedIn(_, let token, _) = auth else { return }
         environmentsLoading = true
@@ -121,36 +116,9 @@ extension ScuttleStore {
 
         do {
             let client = try await activeEnvironmentClient()
-            var startRevision = threadDetailRevisions[threadId] ?? 0
-            var fresh = try await client.getThreadDetail(threadId: threadId)
-            guard activeEnvironmentId == envId else { return }
-
-            for _ in 0..<2 where (threadDetailRevisions[threadId] ?? 0) != startRevision
-                && threadDetails[threadId]?.detail == nil
-            {
-                startRevision = threadDetailRevisions[threadId] ?? 0
-                fresh = try await client.getThreadDetail(threadId: threadId)
-                guard activeEnvironmentId == envId else { return }
-            }
-
-            if (threadDetailRevisions[threadId] ?? 0) != startRevision, let current = threadDetails[threadId]?.detail {
-                fresh = ThreadDetailMerger.merge(fetched: fresh, current: current)
-            }
-
-            var streaming = threadDetails[threadId]?.streaming
-            if let current = streaming {
-                let matching = fresh.turns.first { $0.id == current.turnId }
-                let finished = matching.map { $0.status != "running" } ?? false
-                let inactive = !fresh.thread.status.isRunning && !fresh.thread.status.isNeedsInput
-                if finished || (inactive && !fresh.turns.contains { $0.status == "running" }) {
-                    streaming = nil
-                }
-            }
-
-            threadDetails[threadId] = ThreadDetailState(detail: fresh, loading: false, error: nil, streaming: streaming)
-            if let envId, !fresh.turns.contains(where: { $0.id.hasPrefix("optimistic-") }) {
-                persistEncoded(fresh, forKey: "thread_\(envId)_\(threadId)")
-            }
+            try await fetchAndApplyThreadDetail(
+                threadId: threadId, envId: envId, client: client, isPrefetch: false
+            )
         } catch {
             guard activeEnvironmentId == envId else { return }
             var existing = threadDetails[threadId] ?? ThreadDetailState(detail: nil, loading: false, error: nil, streaming: nil)
@@ -412,13 +380,9 @@ extension ScuttleStore {
             if env.id == activeEnvironmentId {
                 for thread in workspace.threads.prefix(3) where threadDetails[thread.id]?.detail == nil {
                     Task {
-                        if let detail = try? await client.getThreadDetail(threadId: thread.id),
-                           self.threadDetails[thread.id]?.detail == nil {
-                            self.threadDetails[thread.id] = ThreadDetailState(
-                                detail: detail, loading: false, error: nil, streaming: nil
-                            )
-                            self.persistEncoded(detail, forKey: "thread_\(env.id)_\(thread.id)")
-                        }
+                        try? await self.fetchAndApplyThreadDetail(
+                            threadId: thread.id, envId: env.id, client: client, isPrefetch: true
+                        )
                     }
                 }
             }
