@@ -6,14 +6,12 @@ import SwiftUI
 struct MarkdownView: View, Equatable {
     let text: String
     var bubbles: Bool = false
-    var followedByTyping: Bool = false
 
     @Environment(\.palette) private var palette
 
     nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
         lhs.text == rhs.text
             && lhs.bubbles == rhs.bubbles
-            && lhs.followedByTyping == rhs.followedByTyping
     }
 
     var body: some View {
@@ -23,8 +21,7 @@ struct MarkdownView: View, Equatable {
             VStack(alignment: .leading, spacing: 0) {
                 ForEach(Array(groups.enumerated()), id: \.element.id) { index, group in
                     let prevIsBubble = index > 0 && groups[index - 1].isBubble
-                    let nextIsBubble = (index + 1 < groups.count && groups[index + 1].isBubble)
-                        || (index == groups.count - 1 && followedByTyping)
+                    let nextIsBubble = index + 1 < groups.count && groups[index + 1].isBubble
 
                     switch group {
                     case .bubble(_, let blocks):

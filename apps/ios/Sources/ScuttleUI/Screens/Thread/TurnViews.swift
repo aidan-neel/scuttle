@@ -31,8 +31,8 @@ struct TurnView: View, Equatable {
                 )
             }
 
-            if !assistantText.isEmpty || (isBotThread && isRunning) {
-                AssistantMessage(text: assistantText, bot: bot, running: isRunning)
+            if !assistantText.isEmpty {
+                MarkdownView(text: assistantText, bubbles: isBotThread)
             }
 
             ForEach(turn.approvals.filter(\.isPending)) { approval in
@@ -91,49 +91,15 @@ struct UserBubble: View {
     }
 }
 
-struct BotTypingBubble: View {
-    var following: Bool = false
-
-    @Environment(\.palette) private var palette
-    var body: some View {
-        HStack(spacing: 5) {
-            ForEach(0..<3, id: \.self) { _ in Circle().fill(palette.fgMuted).frame(width: 5.5, height: 5.5) }
-        }
-        .padding(.horizontal, 12).frame(height: 32)
-        .background(
-            palette.bubble,
-            in: UnevenRoundedRectangle(
-                topLeadingRadius: following ? 5 : 14,
-                bottomLeadingRadius: 14, bottomTrailingRadius: 14, topTrailingRadius: 14, style: .continuous)
-        )
-        .accessibilityLabel("Typing")
-    }
-}
-
 struct StreamingTurnView: View {
     let streaming: StreamingState
     let bot: AgentItem?
 
     var body: some View {
-        if bot == nil && streaming.assistantText.isEmpty {
+        if streaming.assistantText.isEmpty {
             StartingWorkLine()
         } else {
-            AssistantMessage(text: streaming.assistantText, bot: bot, running: true)
-        }
-    }
-}
-
-private struct AssistantMessage: View {
-    let text: String
-    let bot: AgentItem?
-    let running: Bool
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            if !text.isEmpty {
-                MarkdownView(text: text, bubbles: bot != nil, followedByTyping: bot != nil && running)
-            }
-            if bot != nil && running { BotTypingBubble(following: !text.isEmpty) }
+            MarkdownView(text: streaming.assistantText, bubbles: bot != nil)
         }
     }
 }
