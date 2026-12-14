@@ -91,3 +91,14 @@ test("uses the clipboard item's image MIME when the file has none", async () => 
   await paste(data);
   expect(uploads.map((file) => file.mimeType)).toEqual(["image/png"]);
 });
+
+test("a typeless file in both collections uses the image item's MIME once", async () => {
+  const data = new DataTransfer();
+  data.setData("text/plain", "caption");
+  const file = new File(["pixels"], "image");
+  data.items.add(file);
+  Object.defineProperty(data.items[1], "type", { value: "image/png" });
+  Object.defineProperty(data, "files", { value: [file] });
+  await paste(data);
+  expect(uploads.map((upload) => upload.mimeType)).toEqual(["image/png"]);
+});

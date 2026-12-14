@@ -358,19 +358,15 @@ type ComposerPaste =
 export function classifyComposerPaste(event: ClipboardEvent | InputEvent): ComposerPaste | null {
   const data = "clipboardData" in event ? event.clipboardData : event.dataTransfer;
   if (!data) return null;
-  const files = Array.from(data.files);
-  if (files.length === 0) {
-    for (const item of Array.from(data.items)) {
-      if (item.kind !== "file") continue;
-      const file = item.getAsFile();
-      if (!file) continue;
-      files.push(
-        !file.type && item.type.startsWith("image/")
-          ? new File([file], file.name || "image", { type: item.type })
-          : file,
-      );
-    }
-  }
+  const items = Array.from(data.items).filter((item) => item.kind === "file");
+  const source = data.files.length ? Array.from(data.files) : items.map((item) => item.getAsFile());
+  const files = source.flatMap((file, index) => {
+    if (!file) return [];
+    const type = items[index]?.type;
+    return !file.type && type?.startsWith("image/")
+      ? new File([file], file.name || "image", { type })
+      : file;
+  });
   if (files.length > 0) return { kind: "files", files };
   const text = data.getData("text/plain");
   if (data.types.includes("application/x-lexical-editor") || !shouldEmbedPastedText(text)) {
