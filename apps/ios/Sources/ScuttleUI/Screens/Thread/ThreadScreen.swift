@@ -54,7 +54,8 @@ struct ThreadScreen: View {
     private var bot: AgentItem? { store.activeWorkspace.agents.first { $0.threadId == threadId } }
     private var live: ThreadLive? { store.liveActivity(for: threadId) }
     private var running: Bool {
-        thread?.status.isRunning == true || thread?.status.isNeedsInput == true || state?.streaming != nil
+        if thread?.status.isNeedsInput == true { return false }
+        return thread?.status.isRunning == true || state?.streaming != nil
             || live?.isActive == true
             || state?.detail?.turns.last?.status == "running"
     }

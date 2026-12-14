@@ -51,6 +51,49 @@ struct ComposerDock: View {
     var created: ((String) -> Void)?
     var thread: ThreadItem?
     var isRunning = false
+    @Environment(WorkspacePreferences.self) private var prefs
+
+    var body: some View {
+        let workspace = store.activeWorkspace
+        let choices = workspace.modelChoices
+        ComposerEditor(
+            store: store, context: $context, project: project, manage: manage,
+            startedEditing: startedEditing, created: created, thread: thread, isRunning: isRunning,
+            defaultChoice: defaultChoice(from: choices),
+            choicesByProvider: Dictionary(grouping: choices, by: \.selection.providerId),
+            branches: branches(in: workspace))
+    }
+
+    private func defaultChoice(from choices: [ModelChoice]) -> ModelChoice? {
+        if let current = thread?.modelSelection {
+            let match = choices.first {
+                $0.selection.providerId == current.providerId && $0.selection.model == current.model
+            }
+            return ModelChoice(selection: current, label: match?.label ?? current.displayName)
+        }
+        let preferred = prefs.preferred("model")
+        return choices.first { $0.id == preferred } ?? choices.first
+    }
+
+    private func branches(in workspace: WorkspaceSnapshot) -> [String] {
+        guard let project else { return [] }
+        let names = workspace.threads.lazy.filter { $0.projectId == project.id }.map(\.branch)
+        return Set(names).union([project.defaultBranch]).sorted()
+    }
+}
+
+private struct ComposerEditor: View {
+    let store: ScuttleStore
+    @Binding var context: ThreadDraft
+    let project: Project?
+    let manage: (() -> Void)?
+    let startedEditing: (() -> Void)?
+    let created: ((String) -> Void)?
+    let thread: ThreadItem?
+    let isRunning: Bool
+    let defaultChoice: ModelChoice?
+    let choicesByProvider: [String: [ModelChoice]]
+    let branches: [String]
 
     @Environment(FollowUpQueue.self) private var queue
     @Environment(WorkspacePreferences.self) private var prefs
@@ -62,10 +105,18 @@ struct ComposerDock: View {
     @State private var pendingId: String?
     @State private var busy = false
     @State private var error: String?
+    @State private var confirmation: UUID?
     @FocusState private var focused: Bool
 
     var body: some View {
         VStack(spacing: 6) {
+            if let confirmation {
+                Text("Queued on server").font(.footnote).foregroundStyle(palette.fgSubtle)
+                    .task(id: confirmation) {
+                        try? await Task.sleep(for: .seconds(2))
+                        if !Task.isCancelled { self.confirmation = nil }
+                    }
+            }
             if let thread, let message = queue.first(in: store.activeEnvironmentId, thread: thread.id) {
                 HStack {
                     Text(message.error ?? "Queued on this device · \(message.prompt)")
@@ -84,14 +135,15 @@ struct ComposerDock: View {
                 HStack {
                     Text(error).foregroundStyle(palette.danger)
                     Spacer()
-                    Button("Retry", action: send).foregroundStyle(palette.accentText)
+                    Button("Retry", action: send).disabled(busy).foregroundStyle(palette.accentText)
                 }
                 .font(.footnote).padding(.horizontal, 8)
             }
             VStack(alignment: .leading, spacing: 0) {
                 if let manage {
-                    ContextChipRow(store: store, context: $context, project: project, mode: mode, manage: manage)
-                        .disabled(pendingId != nil)
+                    ContextChipRow(store: store, context: $context, project: project,
+                        branches: branches, mode: mode, manage: manage)
+                        .disabled(busy || pendingId != nil)
                 }
                 input.padding(.horizontal, 14).padding(.vertical, 6)
                 actions
@@ -101,7 +153,6 @@ struct ComposerDock: View {
         }
         .foregroundStyle(palette.fg).buttonStyle(.plain)
         .padding(.horizontal, 12)
-        .disabled(busy)
         .onAppear { focused = manage != nil && !snapshot }
         .onChange(of: draft.isEmpty) {
             if !draft.isEmpty { startedEditing?() }
@@ -125,23 +176,13 @@ struct ComposerDock: View {
             get: {
                 if let selected = context.mode { return selected }
                 guard let thread else { return ComposerMode(rawValue: prefs["mode"]) ?? .auto }
-                return ComposerMode(rawValue: prefs["mode.\(thread.id)"])
-                    ?? ComposerMode(rawValue: thread.interactionMode.capitalized) ?? .auto
+                if let saved = ComposerMode(rawValue: prefs["mode.\(thread.id)"]) { return saved }
+                if thread.interactionMode == "plan" { return .plan }
+                return thread.runtimeMode == "approval-required" ? .ask : .auto
             }, set: { context.mode = $0 })
     }
 
-    private var choice: ModelChoice? {
-        if let override { return override }
-        let choices = store.activeWorkspace.modelChoices
-        if let current = thread?.modelSelection {
-            let match = choices.first {
-                $0.selection.providerId == current.providerId && $0.selection.model == current.model
-            }
-            return ModelChoice(selection: current, label: match?.label ?? current.displayName)
-        }
-        let preferred = prefs.preferred("model")
-        return choices.first { $0.id == preferred } ?? choices.first
-    }
+    private var choice: ModelChoice? { override ?? defaultChoice }
 
     @ViewBuilder private var input: some View {
         let placeholder = manage == nil ? "Reply or queue a follow-up" : "Message Scuttle"
@@ -162,10 +203,10 @@ struct ComposerDock: View {
     private var actions: some View {
         let empty = draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         return HStack(spacing: 8) {
-            AttachmentMenu(text: $draft)
-            if manage == nil { ModeChip(mode: mode, height: 36) }
+            AttachmentMenu(text: $draft).disabled(busy)
+            if manage == nil { ModeChip(mode: mode, height: 36).disabled(busy) }
             Spacer(minLength: 0)
-            modelMenu
+            modelMenu.disabled(busy)
             if !isRunning || !empty {
                 Button(action: send) {
                     Image(systemName: "arrow.up").font(.body.bold())
@@ -174,7 +215,7 @@ struct ComposerDock: View {
                         .background(empty ? palette.edgeInk.opacity(0.12) : palette.primaryFill, in: Circle())
                         .contentShape(Rectangle().inset(by: -4))
                 }
-                .disabled(empty).accessibilityLabel(isRunning ? "Queue" : "Send")
+                .disabled(busy || empty).accessibilityLabel(isRunning ? "Queue" : "Send")
             }
             if isRunning, let thread {
                 Button {
@@ -189,12 +230,13 @@ struct ComposerDock: View {
     }
 
     private var modelMenu: some View {
-        let choices = store.activeWorkspace.modelChoices
         return ActionMenu {
-            ForEach(store.activeWorkspace.providers.filter { $0.enabled != false }) { provider in
-                Section(provider.displayName) {
-                    ForEach(choices.filter { $0.selection.providerId == provider.id }) { option in
-                        Button(option.label) { override = option }
+            ForEach(store.activeWorkspace.providers) { provider in
+                if let options = choicesByProvider[provider.id] {
+                    Section(provider.displayName) {
+                        ForEach(options) { option in
+                            Button(option.label) { override = option }
+                        }
                     }
                 }
             }
@@ -232,20 +274,16 @@ struct ComposerDock: View {
             model: base.model, effort: level == "" ? nil : level)
         let env = store.activeEnvironmentId
         let selectedMode = mode.wrappedValue
-        let runtimeMode = selectedMode.runtimeMode
+        let savedMode = thread.flatMap { ComposerMode(rawValue: prefs["mode.\($0.id)"]) }
+        let inheritsRuntime = selectedMode == .plan || (context.mode == nil && savedMode == nil)
+        let runtimeMode = inheritsRuntime ? thread?.runtimeMode ?? selectedMode.runtimeMode : selectedMode.runtimeMode
         let interactionMode = selectedMode.interactionMode
         let branch = context.branch ?? project?.defaultBranch ?? "main"
         error = nil
         Haptics.selection(enabled: store.preferences.hapticsEnabled)
-        if isRunning, let thread, let env {
-            queue.messages.append(
-                .init(
-                    environment: env, thread: thread.id, text: text, prompt: text,
-                    selection: selection, runtimeMode: runtimeMode, interactionMode: interactionMode))
-            draft = ""
-            return
-        }
-
+        let submitted = draft
+        let queueOnServer = isRunning && thread != nil
+        confirmation = nil
         busy = true
         Task {
             defer { busy = false }
@@ -253,14 +291,17 @@ struct ComposerDock: View {
                 let id: String
                 if let existing = thread?.id ?? pendingId {
                     id = existing
-                    try await store.sendTurn(
-                        threadId: id, prompt: text, modelSelection: selection,
+                    let outcome = try await store.sendTurn(
+                        threadId: id, prompt: text, mode: queueOnServer ? "queue" : "auto",
+                        modelSelection: selection,
                         runtimeMode: runtimeMode, interactionMode: interactionMode)
+                    if case .queued = outcome { confirmation = UUID() }
                 } else if let project {
                     let detail = try await store.createThread(
                         projectId: project.id,
                         prompt: text,
                         title: ThreadDraft.title(text),
+                        runtime: branch == project.defaultBranch ? "local" : "worktree",
                         branch: branch,
                         model: selection,
                         runtimeMode: runtimeMode,
@@ -275,10 +316,17 @@ struct ComposerDock: View {
                 guard env == store.activeEnvironmentId else { return }
                 if let project { prefs["recentProject"] = project.id }
                 if thread == nil || override != nil { prefs["recentModel"] = choice.id }
-                prefs["mode.\(id)"] = selectedMode.rawValue
-                draft = ""
+                if context.mode != nil || thread == nil { prefs["mode.\(id)"] = selectedMode.rawValue }
+                if draft == submitted { draft = "" }
                 withTransaction(Transaction(animation: nil)) { created?(id) }
             } catch {
+                if queueOnServer, let thread, let env {
+                    queue.messages.append(.init(
+                        environment: env, thread: thread.id, text: text, prompt: text,
+                        selection: selection, runtimeMode: runtimeMode, interactionMode: interactionMode))
+                    if draft == submitted { draft = "" }
+                    return
+                }
                 self.error = thread == nil ? "Couldn’t start the thread." : error.localizedDescription
                 Haptics.warning(enabled: store.preferences.hapticsEnabled)
                 if let id = thread?.id ?? pendingId, env == store.activeEnvironmentId {

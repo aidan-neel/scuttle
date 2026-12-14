@@ -9,6 +9,7 @@ struct ContextChipRow: View {
     let store: ScuttleStore
     @Binding var context: ThreadDraft
     let project: Project?
+    let branches: [String]
     @Binding var mode: ComposerMode
     let manage: () -> Void
 
@@ -47,10 +48,9 @@ struct ContextChipRow: View {
                         context.branch = nil
                     }
                 }
-                if let project {
+                if !branches.isEmpty {
                     Menu("Branch from…") {
-                        let branches = store.activeWorkspace.threads.filter { $0.projectId == project.id }.map(\.branch)
-                        ForEach(Set(branches + [project.defaultBranch]).sorted(), id: \.self) { branch in
+                        ForEach(branches, id: \.self) { branch in
                             Button(branch) { context.branch = branch }
                         }
                     }

@@ -61,7 +61,8 @@ struct QueueDelivery: View {
         queue.messages[index].sending = true
         do {
             try await store.sendTurn(
-                threadId: message.thread, prompt: message.prompt, modelSelection: message.selection,
+                threadId: message.thread, prompt: message.prompt, mode: "queue",
+                modelSelection: message.selection,
                 runtimeMode: message.runtimeMode, interactionMode: message.interactionMode)
             queue.remove(message)
         } catch {
