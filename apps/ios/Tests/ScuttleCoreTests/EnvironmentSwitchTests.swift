@@ -4,6 +4,22 @@ import Testing
 
 @MainActor
 struct EnvironmentSwitchTests {
+    @Test func creatingBotOnUncachedMachineDoesNotBorrowActiveProject() async throws {
+        let store = PreviewFixtures.makePopulatedStore()
+        store.connections["env-pc"]?.workspace = nil
+        let failure = APIError(statusCode: 503, message: "Unavailable")
+        store.envClients["env-pc"] = EnvironmentClient(
+            baseURL: "https://example.invalid", authToken: nil,
+            transport: MockTransport { request in
+                #expect(request.url?.path == "/api/projects/scratch")
+                throw failure
+            })
+
+        await #expect(throws: APIError.self) {
+            _ = try await store.createAgent(name: "Build", environmentId: "env-pc")
+        }
+    }
+
     private struct MoveResponse: Encodable {
         let kind = "moved"
         let thread: ThreadItem

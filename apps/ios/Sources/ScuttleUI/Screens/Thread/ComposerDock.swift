@@ -205,7 +205,7 @@ private struct ComposerEditor: View {
         }
         .sheet(isPresented: $pickingModel) {
             ModelPickerSheet(
-                store: store, selected: choice, effort: effort,
+                workspace: store.activeWorkspace, selected: choice, effort: effort,
                 onSelect: { picked, level in
                     override = picked
                     effort = level

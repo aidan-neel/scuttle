@@ -35,11 +35,11 @@ extension ScuttleStore {
         environmentId: String? = nil
     ) async throws -> AgentItem {
         let targetEnvId = environmentId ?? activeEnvironmentId
-        let targetWorkspace = targetEnvId.flatMap { connections[$0]?.workspace } ?? activeWorkspace
+        let targetWorkspace = targetEnvId.flatMap { connections[$0]?.workspace }
         let resolvedProjectId: String
         if let projectId {
             resolvedProjectId = projectId
-        } else if let existing = targetWorkspace.projects.first(where: \.canCreateLocalThread) {
+        } else if let existing = targetWorkspace?.projects.first(where: \.canCreateLocalThread) {
             resolvedProjectId = existing.id
         } else {
             resolvedProjectId = try await ensureScratchProject(in: targetEnvId).id
@@ -63,8 +63,10 @@ extension ScuttleStore {
     }
 
     private func clientForEnvironment(_ envId: String?) async throws -> EnvironmentClient {
-        guard let envId, let env = environments.first(where: { $0.id == envId }) else {
-            return try await activeEnvironmentClient()
+        guard let envId else { return try await activeEnvironmentClient() }
+
+        guard let env = environments.first(where: { $0.id == envId }) else {
+            throw APIError(statusCode: 404, message: "This environment is no longer linked. Select another environment.")
         }
         guard let client = await resolveClient(for: env) else {
             throw APIError(statusCode: 503, message: "Could not reach \(env.name).")

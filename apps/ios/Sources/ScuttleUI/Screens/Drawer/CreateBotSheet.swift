@@ -34,12 +34,12 @@ struct CreateBotSheet: View {
     }
 
     private var targetWorkspace: WorkspaceSnapshot {
-        targetEnvId.flatMap { store.connections[$0]?.workspace } ?? store.activeWorkspace
+        targetEnvId.flatMap { store.connections[$0]?.workspace } ?? WorkspaceSnapshot()
     }
 
     private var activeModel: ModelChoice? {
         if let chosenModel { return chosenModel }
-        let choices = targetWorkspace.modelChoices
+        let choices = targetWorkspace.modelChoices.filter { !prefs.isHiddenModel($0.id) }
         let pref = prefs.preferred("model")
         return choices.first { $0.id == pref } ?? choices.first
     }
@@ -47,10 +47,6 @@ struct CreateBotSheet: View {
     var body: some View {
         SheetScaffold(title: "New bot") {
             VStack(alignment: .leading, spacing: 18) {
-                if let error {
-                    Text(error).font(.footnote).foregroundStyle(palette.danger)
-                }
-
                 avatarPicker
 
                 VStack(alignment: .leading, spacing: 10) {
@@ -64,9 +60,12 @@ struct CreateBotSheet: View {
                         ForEach(store.environments) { env in
                             let state = env.isOnline ? "Online" : "Offline"
                             Button("\(prefs.name(env)) · \(state)") {
+                                guard env.id != targetEnvId else { return }
                                 selectedEnvId = env.id
                                 projectId = nil
                                 chosenModel = nil
+                                chosenEffort = nil
+                                error = nil
                             }
                         }
                         if !store.environments.isEmpty { Divider() }
@@ -128,6 +127,10 @@ struct CreateBotSheet: View {
                     .buttonStyle(RowButtonStyle())
                 }
 
+                if let error {
+                    Text(error).font(.footnote).foregroundStyle(palette.danger)
+                }
+
                 Button {
                     Task { await create() }
                 } label: {
@@ -138,12 +141,12 @@ struct CreateBotSheet: View {
                         .scuttlePrimaryButton(in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                 }
                 .buttonStyle(LiquidGlassPressStyle(scale: 0.97))
-                .disabled(busy || name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                .disabled(busy || targetEnv == nil || name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }
             .foregroundStyle(palette.fg)
         }
         .sheet(isPresented: $pickingModel) {
-            ModelPickerSheet(store: store, selected: activeModel, effort: chosenEffort) { picked, effort in
+            ModelPickerSheet(workspace: targetWorkspace, selected: activeModel, effort: chosenEffort) { picked, effort in
                 chosenModel = picked
                 chosenEffort = effort
             }
@@ -248,7 +251,7 @@ struct CreateBotSheet: View {
 
     private func create() async {
         let trimmedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmedName.isEmpty else { return }
+        guard !busy, !trimmedName.isEmpty, let envId = targetEnv?.id else { return }
         busy = true
         error = nil
         defer { busy = false }
@@ -264,7 +267,6 @@ struct CreateBotSheet: View {
             }
             let trimmedPurpose = purpose.trimmingCharacters(in: .whitespacesAndNewlines)
             let trimmedInstructions = instructions.trimmingCharacters(in: .whitespacesAndNewlines)
-            let envId = targetEnvId
             let created = try await store.createAgent(
                 name: trimmedName,
                 purpose: trimmedPurpose.isEmpty ? nil : trimmedPurpose,

@@ -2,7 +2,7 @@ import ScuttleCore
 import SwiftUI
 
 struct ModelPickerSheet: View {
-    let store: ScuttleStore
+    let workspace: WorkspaceSnapshot
     let selected: ModelChoice?
     let effort: String?
     let onSelect: (ModelChoice, String?) -> Void
@@ -15,13 +15,13 @@ struct ModelPickerSheet: View {
     @State private var chosenEffort: String
 
     init(
-        store: ScuttleStore,
+        workspace: WorkspaceSnapshot,
         selected: ModelChoice?,
         effort: String?,
         onSelect: @escaping (ModelChoice, String?) -> Void,
         onOpenProviders: (() -> Void)? = nil
     ) {
-        self.store = store
+        self.workspace = workspace
         self.selected = selected
         self.effort = effort
         self.onSelect = onSelect
@@ -53,7 +53,7 @@ struct ModelPickerSheet: View {
 
     private var visibleChoices: [ModelChoice] {
         let q = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        return store.activeWorkspace.modelChoices.filter { choice in
+        return workspace.modelChoices.filter { choice in
             guard !prefs.isHiddenModel(choice.id) else { return false }
             if q.isEmpty { return true }
             return choice.label.lowercased().contains(q)
@@ -68,7 +68,7 @@ struct ModelPickerSheet: View {
 
     private var grouped: [(provider: ProviderSnapshot, items: [ModelChoice])] {
         let byProvider = Dictionary(grouping: visibleChoices, by: \.selection.providerId)
-        return store.activeWorkspace.providers.compactMap { provider in
+        return workspace.providers.compactMap { provider in
             guard let items = byProvider[provider.id], !items.isEmpty else { return nil }
             return (provider, items)
         }
@@ -165,7 +165,6 @@ struct ModelPickerSheet: View {
 
             Button {
                 prefs.toggleFavoriteModel(choice.id)
-                Haptics.selection(enabled: store.preferences.hapticsEnabled)
             } label: {
                 Image(systemName: fav ? "star.fill" : "star")
                     .font(.footnote)

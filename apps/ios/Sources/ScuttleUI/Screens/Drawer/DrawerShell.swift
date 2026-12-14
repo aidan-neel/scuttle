@@ -223,11 +223,11 @@ struct DrawerShell: View {
         .onChange(of: store.activeEnvironmentId) {
             carryOverDraft = ""
             preferences = WorkspacePreferences(store)
-            if navigatingEnvId == store.activeEnvironmentId {
-                navigatingEnvId = nil
-            } else {
-                path.removeAll()
-            }
+            defer { navigatingEnvId = nil }
+            guard navigatingEnvId != store.activeEnvironmentId else { return }
+            if case .draft = path.last, store.activeEnvironment != nil { return }
+
+            path.removeAll()
         }
     }
 
