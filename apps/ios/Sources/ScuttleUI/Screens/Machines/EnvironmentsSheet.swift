@@ -97,7 +97,7 @@ struct EnvironmentsSheet: View {
             } label: {
                 MachineRow(
                     environment: env, transport: store.connections[env.id]?.transport,
-                    isActive: env.id == store.activeEnvironmentId, autoPaired: autoPaired(env))
+                    isActive: env.id == store.activeEnvironmentId)
             }
             .buttonStyle(RowButtonStyle())
             .contextMenu { actions(env) }
@@ -105,11 +105,6 @@ struct EnvironmentsSheet: View {
             actions(env)
         }
         .buttonStyle(.plain)
-    }
-
-    private func autoPaired(_ env: LinkedEnvironment) -> Bool {
-        guard case .signedIn = store.auth, env.isCustomDirect != true else { return false }
-        return env.os == "darwin" || env.os == "win32"
     }
 
     @ViewBuilder private func actions(_ env: LinkedEnvironment) -> some View {

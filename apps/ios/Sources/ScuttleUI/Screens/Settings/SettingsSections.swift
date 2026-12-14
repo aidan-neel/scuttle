@@ -63,10 +63,10 @@ private struct ThemeSwatch: View {
                 Text(theme.displayName)
                     .font(.system(.caption, weight: isSelected ? .semibold : .medium))
                     .foregroundStyle(isSelected ? palette.fg : palette.fgMuted)
-                    .lineLimit(2)
+                    .lineLimit(1)
                     .minimumScaleFactor(0.8)
             }
-            .frame(width: 62)
+            .frame(width: 86)
         }
         .buttonStyle(PressableStyle())
         .accessibilityLabel("\(theme.displayName) theme")

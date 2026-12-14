@@ -31,7 +31,7 @@ struct DrawerRow: View {
         }
         .alert("Rename thread", isPresented: $renaming) {
             TextField("Title", text: $name)
-            Button("Save") { prefs["title.\(thread.id)"] = name.trimmingCharacters(in: .whitespacesAndNewlines) }
+            Button("Save") { prefs.rename(thread, to: name, store: store) }
             Button("Cancel", role: .cancel) {}
         }
     }
@@ -88,7 +88,7 @@ struct DrawerRow: View {
                 .font(.caption).foregroundStyle(palette.fgSubtle)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            Text(relativeTime).font(.caption.monospacedDigit()).foregroundStyle(palette.fgSubtle)
+            Text(Formatting.relativeTime(thread.updatedAt)).font(.caption.monospacedDigit()).foregroundStyle(palette.fgSubtle)
                 .frame(width: 44, alignment: .trailing)
         }
         .lineLimit(1)
@@ -100,14 +100,23 @@ struct DrawerRow: View {
         .background(palette.sidebar)
         .accessibilityElement(children: .combine)
     }
+}
 
-    private var relativeTime: String {
-        let date =
-            (try? Date(thread.updatedAt, strategy: .iso8601))
-            ?? (try? Date(thread.updatedAt, strategy: .iso8601.time(includingFractionalSeconds: true)))
-        guard let date, date.timeIntervalSinceNow < -86400 else { return Formatting.relativeTime(thread.updatedAt) }
-        if date.timeIntervalSinceNow > -604800 { return date.formatted(.dateTime.weekday()) }
-        return date.formatted(.dateTime.month().day())
+private extension WorkspacePreferences {
+    func rename(_ thread: ThreadItem, to name: String, store: ScuttleStore) {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        let key = "title.\(thread.id)"
+        self[key] = trimmed
+
+        Task {
+            do {
+                _ = try await store.renameThread(threadId: thread.id, title: trimmed)
+                if self[key] == trimmed { self[key] = "" }
+            } catch {
+                Haptics.warning(enabled: store.preferences.hapticsEnabled)
+            }
+        }
     }
 }
 
@@ -149,7 +158,7 @@ struct ThreadActionsSheet: View {
         .alert("Rename thread", isPresented: $renaming) {
             TextField("Title", text: $name)
             Button("Save") {
-                prefs["title.\(thread.id)"] = name.trimmingCharacters(in: .whitespacesAndNewlines)
+                prefs.rename(thread, to: name, store: store)
                 close()
             }
             Button("Cancel", role: .cancel) {}

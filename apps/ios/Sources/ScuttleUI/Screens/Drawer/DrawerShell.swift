@@ -49,6 +49,8 @@ final class WorkspacePreferences {
         set { values[name] = newValue.isEmpty ? nil : newValue }
     }
 
+    var hasLocalTitles: Bool { values.keys.contains { $0.hasPrefix("title.") } }
+
     func title(_ item: ThreadItem) -> String { values["title.\(item.id)"] ?? item.title }
     func name(_ env: LinkedEnvironment) -> String { names[env.id] ?? env.name }
 
@@ -112,12 +114,12 @@ struct DrawerShell: View {
             let x = min(width, max(0, (open ? width : 0) + drag))
             let progress = x / width
             ZStack(alignment: .leading) {
-                if !reduceMotion && x > 0 {
-                    drawer(width)
-                        .offset(x: -24 * (1 - progress))
-                        .opacity(0.6 + 0.4 * progress)
-                        .transition(.offset(x: -24).combined(with: .opacity))
-                }
+                drawer(width)
+                    .offset(x: reduceMotion ? 0 : -24 * (1 - progress))
+                    .opacity(reduceMotion ? progress : 0.6 + 0.4 * progress)
+                    .zIndex(reduceMotion && open ? 1 : 0)
+                    .allowsHitTesting(open)
+                    .accessibilityHidden(!open)
 
                 canvas
                     .id(route)
@@ -141,7 +143,6 @@ struct DrawerShell: View {
                     )
                     .offset(x: reduceMotion ? 0 : x)
 
-                if reduceMotion && open { drawer(width).transition(.opacity) }
                 if open {
                     Button {
                         toggle(false)
@@ -184,6 +185,7 @@ struct DrawerShell: View {
 
     private func drawer(_ width: CGFloat) -> some View {
         DrawerView(store: store, selected: route.threadId, navigate: navigate, present: { sheet = $0 })
+            .id(store.activeEnvironmentId)
             .frame(width: width)
             .background(palette.sidebar.ignoresSafeArea())
             .accessibilityElement(children: .contain)
@@ -232,9 +234,7 @@ struct DrawerShell: View {
 
     private func toggle(_ value: Bool) {
         #if os(iOS)
-        if value {
-            UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
-        }
+        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
         #endif
         withAnimation(reduceMotion ? .easeInOut(duration: 0.2) : Motion.snappy) { open = value }
     }
@@ -242,7 +242,7 @@ struct DrawerShell: View {
     private func pan(_ width: CGFloat) -> some Gesture {
         func horizontal(_ value: DragGesture.Value) -> Bool {
             let start = value.startLocation.x
-            return (open ? start >= width : start <= 20)
+            return (open || start <= 20)
                 && abs(value.translation.width) > abs(value.translation.height) * 1.5
         }
 

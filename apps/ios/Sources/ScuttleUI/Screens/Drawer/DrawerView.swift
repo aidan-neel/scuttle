@@ -18,6 +18,9 @@ struct DrawerView: View {
         VStack(spacing: 0) {
             header
             newThread
+            if let error = store.activeConnection?.lastError {
+                Text(error).font(.footnote).foregroundStyle(palette.danger).padding(.horizontal, 16)
+            }
 
             ScuttleScroll {
                 if !searching {
@@ -97,16 +100,31 @@ struct DrawerView: View {
 
     private var sections: [Group] {
         let bots = Set(store.activeWorkspace.agents.compactMap(\.threadId))
-        let threads = store.activeWorkspace.threads.filter { item in
-            if !searching { return !bots.contains(item.id) && !prefs.archived(item) }
-            return query.isEmpty
-                || [prefs.title(item), item.branch, item.projectName].contains {
-                    $0.localizedCaseInsensitiveContains(query)
-                }
-        }.sorted { $0.updatedAt > $1.updatedAt }
+        let matches = store.filteredThreads(query: query, filter: .all)
+        let threads: [ThreadItem]
+        if !query.isEmpty && prefs.hasLocalTitles {
+            let ids = Set(matches.map(\.id))
+            threads = store.filteredThreads(query: "", filter: .all).filter { item in
+                let title = prefs.title(item)
+                if title == item.title { return ids.contains(item.id) }
+                return [title, item.branch, item.projectName].contains { $0.localizedCaseInsensitiveContains(query) }
+            }
+        } else {
+            threads = matches
+        }
 
-        let pinned = threads.filter { prefs.pinned($0) && !prefs.archived($0) }
-        let others = threads.filter { !prefs.pinned($0) || prefs.archived($0) }
+        var pinned: [ThreadItem] = []
+        var others: [ThreadItem] = []
+        for thread in threads {
+            let archived = prefs.archived(thread)
+            if !searching && (archived || bots.contains(thread.id)) { continue }
+            if !archived && prefs.pinned(thread) {
+                pinned.append(thread)
+            } else {
+                others.append(thread)
+            }
+        }
+
         var result = Dictionary(grouping: others, by: \.projectId).compactMap { id, items -> Group? in
             guard let first = items.first else { return nil }
             return Group(id: "project-\(id)", name: first.projectName, threads: items)

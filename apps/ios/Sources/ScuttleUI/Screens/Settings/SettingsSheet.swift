@@ -14,7 +14,7 @@ struct SettingsSheet: View {
                 account
                 GroupedSection(title: "Appearance") {
                     ThemeSwatchPicker(selection: store.preferences.theme, onSelect: selectTheme)
-                    Hairline(leadingInset: 58)
+                    Hairline(leadingInset: 14)
                     row("Haptics") {
                         ScuttleSwitch(isOn: store.preferences.hapticsEnabled) {
                             store.updatePreferences { $0.hapticsEnabled.toggle() }
@@ -27,7 +27,7 @@ struct SettingsSheet: View {
                     row(store.activeEnvironment.map(prefs.name) ?? "Route") {
                         Text(store.activeConnection?.transport.chipText ?? "Offline").foregroundStyle(palette.fgSubtle)
                     }
-                    Hairline(leadingInset: 58)
+                    Hairline(leadingInset: 14)
                     row("Show performance HUD") {
                         ScuttleSwitch(isOn: store.preferences.showPerfHud) {
                             store.updatePreferences { $0.showPerfHud.toggle() }
@@ -36,7 +36,7 @@ struct SettingsSheet: View {
                 }
                 GroupedSection(title: "About") {
                     row("Scuttle for iOS") { Text(version).foregroundStyle(palette.fgSubtle) }
-                    Hairline(leadingInset: 58)
+                    Hairline(leadingInset: 14)
                     Button {
                         notices = true
                     } label: {
@@ -79,9 +79,9 @@ struct SettingsSheet: View {
         let choices = workspace.modelChoices
         return GroupedSection(title: "Defaults") {
             selection("Model", key: "model", choices: choices.map { ($0.id, $0.label) })
-            Hairline(leadingInset: 58)
+            Hairline(leadingInset: 14)
             selection("Mode", key: "mode", choices: ComposerMode.allCases.map { ($0.rawValue, $0.rawValue) })
-            Hairline(leadingInset: 58)
+            Hairline(leadingInset: 14)
             selection("Project", key: "project", choices: workspace.projects.map { ($0.id, $0.name) })
         }
     }

@@ -5,7 +5,6 @@ struct MachineRow: View {
     let environment: LinkedEnvironment
     let transport: TransportTelemetry?
     let isActive: Bool
-    let autoPaired: Bool
 
     @Environment(WorkspacePreferences.self) private var prefs
     @Environment(\.palette) private var palette
@@ -28,12 +27,7 @@ struct MachineRow: View {
                     }
                 }
                 HStack(spacing: 3) {
-                    if autoPaired {
-                        Image(systemName: "link").font(.system(size: 10)).foregroundStyle(palette.accentText)
-                        Text("Auto-paired").font(.caption).foregroundStyle(palette.accentText)
-                    } else {
-                        Text(environment.hostname)
-                    }
+                    Text(environment.hostname)
                     Text("· \(environment.osDisplayName)").fixedSize()
                 }
                 .font(.caption.monospaced()).foregroundStyle(palette.fgSubtle).minimumScaleFactor(0.85)

@@ -88,7 +88,7 @@ private struct ToolRow: View {
             Button {
                 withAnimation(Motion.gentle) { expanded.toggle() }
             } label: {
-                HStack(spacing: 10) {
+                HStack(alignment: .firstTextBaseline, spacing: 10) {
                     Image(systemName: group.kind.glyph).font(.footnote).frame(width: 18)
                     Text(group.verb).foregroundStyle(palette.fgMuted)
                     if !group.object.isEmpty {
@@ -123,7 +123,7 @@ private struct ToolRow: View {
 
     @ViewBuilder private var stats: some View {
         if group.kind == .workers {
-            Text("· \(group.items.filter { $0.status == "completed" }.count) done").font(.caption)
+            Text("· \(group.items.filter { $0.status == "completed" }.count) done").font(.caption.monospaced())
         } else if group.kind == .edit, let detail = group.first.detail {
             let lines = detail.split(separator: "\n")
             let added = lines.count { $0.hasPrefix("+") && !$0.hasPrefix("+++") }
@@ -138,6 +138,7 @@ private struct ToolRow: View {
     }
 
     @ViewBuilder private var result: some View {
+        let baselineOffset = bodySize * 0.35
         if group.kind == .workers {
             HStack(spacing: -5) {
                 ForEach(0..<min(4, group.items.count), id: \.self) { index in
@@ -149,6 +150,7 @@ private struct ToolRow: View {
                         }
                 }
             }
+            .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + baselineOffset }
         } else {
             let duration = group.items.compactMap(\.durationMs).reduce(0, +)
             if duration > 0 {
@@ -157,6 +159,7 @@ private struct ToolRow: View {
             }
             if group.items.contains(where: { $0.status == "running" }) {
                 ActivitySpinner(size: 10)
+                    .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + baselineOffset }
             } else {
                 let failed = group.items.contains { $0.status == "failed" || $0.status == "error" }
                 Image(systemName: failed ? "xmark" : "checkmark").font(.caption.bold())
