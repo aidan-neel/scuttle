@@ -22,12 +22,15 @@ const isOpen = () => {
 export const setCrewRailOpen = (next: boolean) => {
   if (isOpen() === next) return;
   open = next;
+  for (const listener of listeners) listener();
+};
+
+export const rememberCrewRailOpen = (next: boolean) => {
   try {
     window.localStorage.setItem(CREW_RAIL_KEY, next ? "1" : "0");
   } catch {
     // Storage can be unavailable; the choice still holds for this session.
   }
-  for (const listener of listeners) listener();
 };
 
 const subscribe = (listener: () => void) => {

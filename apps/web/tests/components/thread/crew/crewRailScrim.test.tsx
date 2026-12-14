@@ -1,5 +1,6 @@
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
 import { afterAll, afterEach, beforeAll, describe, expect, mock, test } from "bun:test";
+import { ThreadId } from "@scuttle/shared/ids";
 import type { Thread } from "@scuttle/contracts";
 import * as motion from "motion/react";
 import { act, type ReactNode, useLayoutEffect } from "react";
@@ -106,6 +107,16 @@ const mount = async (panels: number, floats: boolean) => {
   });
 };
 
+const switchThread = async () => {
+  await act(async () => {
+    root?.render(
+      <layout.CrewRailLayout thread={{ ...thread, id: ThreadId.make("second") }} headerMenu={null}>
+        <p>Second transcript</p>
+      </layout.CrewRailLayout>,
+    );
+  });
+};
+
 const railOpen = () => document.querySelector("[data-crew-rail]") !== null;
 
 describe("crew rail scrim", () => {
@@ -125,6 +136,24 @@ describe("crew rail scrim", () => {
     await mount(NARROW_PANELS, false);
 
     expect(document.querySelector(SCRIM)).toBeNull();
+  });
+
+  test("a rail over the conversation stays behind when switching threads", async () => {
+    await mount(NARROW_PANELS, true);
+    expect(localStorage.getItem("scuttle.crewRail.open")).not.toBe("1");
+
+    await switchThread();
+
+    expect(railOpen()).toBe(false);
+  });
+
+  test("a rail beside the conversation survives a change of thread", async () => {
+    await mount(WIDE_PANELS, true);
+    expect(localStorage.getItem("scuttle.crewRail.open")).toBe("1");
+
+    await switchThread();
+
+    expect(railOpen()).toBe(true);
   });
 
   test("a click on the scrim closes the rail and hands focus to its toggle", async () => {
