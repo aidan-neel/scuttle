@@ -11,8 +11,8 @@
 - Idle workers are grouped under **Worker history** in the inbox. Search still finds their transcripts. Pinned workers and workers with unread updates, errors or requests stay visible.
 - Worker rows show the task title and key. Tap the task title in the transcript to see the full instructions.
 - Tap a worker link in a bot reply to open its transcript. Internal wake-up prompts no longer appear as messages from you.
-- Search bots and threads at the top of the inbox. Flat headers and controls keep conversation content separate from navigation in every theme.
-- Start a new thread from Home or an open conversation. Switching machines keeps the draft open. Swiping back from an existing chat saves an unfinished reply for that chat while the app is running.
+- Swipe right from the left edge to search bots and threads in the drawer. Start a new thread from the drawer or the conversation header.
+- The composer expands when you start typing. Floating controls use Liquid Glass on iOS 26. Switching machines keeps the draft open, and returning to a chat restores an unfinished reply while the app is running.
 - The composer shows the selected model and effort. Filter models by provider or star favorites. New bots use the projects and models of the machine you choose.
 - Buttons show a visible press even on a quick tap. Bot conversations show a single progress line while work is in flight.
 
