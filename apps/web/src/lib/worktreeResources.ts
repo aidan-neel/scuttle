@@ -23,6 +23,26 @@ export const worktreeSettingsCache = createResourceCache<WorktreeSettings>({
   describeError: (error) => describeApiError(error, "Could not load worktree settings."),
 });
 
+const STATUS_STALE_MS = 10_000;
+const threadStatusSignatures = new Map<string, string>();
+
+/** Refreshes thread checkout status when its checkout or turn state changed, or when cached data aged out. */
+export const syncThreadWorktreeStatus = (threadId: string, signature: string): void => {
+  const previous = threadStatusSignatures.get(threadId);
+  threadStatusSignatures.set(threadId, signature);
+  if (previous !== undefined && previous !== signature) {
+    threadStatusCache.invalidate(threadId);
+    threadStatusCache.refresh(threadId);
+    return;
+  }
+  threadStatusCache.refreshIfStale(threadId, STATUS_STALE_MS);
+};
+
+export const evictThreadWorktreeStatus = (threadId: string): void => {
+  threadStatusSignatures.delete(threadId);
+  threadStatusCache.evict(threadId);
+};
+
 /** Warms everything a location or checkout picker shows, so it opens with data. */
 export const prefetchWorktreeData = (projectId: string | null, threadId: string | null) => {
   if (projectId !== null) projectWorktreesCache.refresh(projectId);

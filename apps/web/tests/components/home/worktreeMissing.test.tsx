@@ -4,6 +4,7 @@ import type { ThreadWorktreeStatus, WorktreeInfo } from "@scuttle/contracts";
 import { act, useLayoutEffect } from "react";
 import type { Root } from "react-dom/client";
 import type { ThreadLocationControl } from "../../../src/components/home/useThreadLocationControls.ts";
+import { evictThreadWorktreeStatus } from "../../../src/lib/worktreeResources.ts";
 import {
   LOCAL_THREAD,
   makeControl,
@@ -60,6 +61,8 @@ beforeAll(async () => {
 afterEach(async () => {
   await act(async () => root?.unmount());
   root = null;
+  evictThreadWorktreeStatus(THREAD.id);
+  evictThreadWorktreeStatus(LOCAL_THREAD.id);
   served = statusFor();
   listed = WORKTREES;
   document.body.innerHTML = "";

@@ -26,6 +26,7 @@ const registry = createResourceCache<DevServerRegistry>({
 let stopEvents: (() => void) | null = null;
 let subscribers = 0;
 let refreshedAt = 0;
+let teardownScheduled = false;
 
 /** Applies a push event, or the snapshot an action returned before its push arrives. */
 export const dispatchDevServerEvent = (event: DevServerPushEvent) =>
@@ -47,6 +48,7 @@ export const refreshDevServersIfStale = () => {
 const subscribe = (listener: () => void) => {
   const unsubscribe = registry.subscribe(listener);
   subscribers += 1;
+  teardownScheduled = false;
   if (stopEvents === null) {
     stopEvents = subscribePlatformEvents((event) => {
       if (isDevServerEvent(event)) dispatchDevServerEvent(event);
@@ -57,11 +59,16 @@ const subscribe = (listener: () => void) => {
   return () => {
     unsubscribe();
     subscribers -= 1;
-    if (subscribers > 0 || stopEvents === null) return;
-    stopEvents();
-    stopEvents = null;
-    refreshedAt = 0;
-    registry.invalidate(KEY);
+    if (subscribers > 0 || stopEvents === null || teardownScheduled) return;
+    teardownScheduled = true;
+    queueMicrotask(() => {
+      if (!teardownScheduled || subscribers > 0 || stopEvents === null) return;
+      teardownScheduled = false;
+      stopEvents();
+      stopEvents = null;
+      refreshedAt = 0;
+      registry.invalidate(KEY);
+    });
   };
 };
 

@@ -1,10 +1,11 @@
 import { ExternalLink as ExternalLinkIcon, Lock as LockIcon } from "@mynaui/icons-react";
-import { describeApiError } from "@scuttle/client-runtime";
+import { describeApiError, resourceValue } from "@scuttle/client-runtime";
 import type { AnswerSecretRequestInput, SecretRequest } from "@scuttle/contracts";
 import { type KeyboardEvent, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/Button.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
-import { getPlatformApi, usePlatformEvents } from "@/lib/platformEvents.ts";
+import { getPlatformApi, subscribePlatformEvents } from "@/lib/platformEvents.ts";
+import { createResourceCache, useResource } from "@/lib/resourceCache.ts";
 import { ASK_CARD } from "./ApprovalCard.tsx";
 
 type AnswerSecret = (request: SecretRequest, input: AnswerSecretRequestInput) => Promise<void>;
@@ -135,35 +136,62 @@ const withRequest = (requests: ReadonlyArray<SecretRequest>, next: SecretRequest
   return next.status === "pending" ? [...rest, next] : rest;
 };
 
+const SECRET_REQUEST_STALE_MS = 30_000;
+const EMPTY_SECRET_REQUESTS: ReadonlyArray<SecretRequest> = [];
+
+const secretRequestsCache = createResourceCache<ReadonlyArray<SecretRequest>>({
+  fetch: async (threadId) => (await getPlatformApi()).listSecretRequests(threadId),
+  describeError: (error) => describeApiError(error, "Could not load secret requests."),
+});
+
+let secretEventSubscribers = 0;
+let stopSecretEvents: (() => void) | null = null;
+let secretTeardownScheduled = false;
+
+const acquireSecretEventStream = () => {
+  secretEventSubscribers += 1;
+  secretTeardownScheduled = false;
+  if (stopSecretEvents === null) {
+    stopSecretEvents = subscribePlatformEvents((event) => {
+      if (event.kind !== "secret.request.updated") return;
+      const targetId = event.request.threadId;
+      if (resourceValue(secretRequestsCache.get(targetId)) !== undefined) {
+        secretRequestsCache.patch(targetId, (current) => withRequest(current, event.request));
+      } else {
+        secretRequestsCache.refresh(targetId);
+      }
+    });
+  }
+
+  return () => {
+    secretEventSubscribers -= 1;
+    if (secretEventSubscribers > 0 || stopSecretEvents === null || secretTeardownScheduled) return;
+    secretTeardownScheduled = true;
+    queueMicrotask(() => {
+      if (!secretTeardownScheduled || secretEventSubscribers > 0 || stopSecretEvents === null) {
+        return;
+      }
+      secretTeardownScheduled = false;
+      stopSecretEvents();
+      stopSecretEvents = null;
+    });
+  };
+};
+
 /** Pending secret requests for one thread, kept live from the platform event stream. */
 export function useSecretRequests(threadId: string) {
-  const [requests, setRequests] = useState<ReadonlyArray<SecretRequest>>([]);
+  const state = useResource(secretRequestsCache, threadId, { staleMs: SECRET_REQUEST_STALE_MS });
+  const requests = resourceValue(state) ?? EMPTY_SECRET_REQUESTS;
 
-  useEffect(() => {
-    let active = true;
-    void getPlatformApi()
-      .then((api) => api.listSecretRequests(threadId))
-      .then((pending) => {
-        if (active) setRequests(pending);
-      })
-      .catch(() => {});
-    return () => {
-      active = false;
-    };
-  }, [threadId]);
-
-  usePlatformEvents((event) => {
-    if (event.kind !== "secret.request.updated" || event.request.threadId !== threadId) return;
-    setRequests((current) => withRequest(current, event.request));
-  });
+  useEffect(() => acquireSecretEventStream(), []);
 
   const answer: AnswerSecret = async (request, input) => {
     const api = await getPlatformApi();
     const updated = await api.answerSecretRequest(threadId, request.id, input);
-    setRequests((current) => withRequest(current, updated));
+    secretRequestsCache.patch(threadId, (current) => withRequest(current, updated));
   };
 
-  return { requests: requests.filter((request) => request.threadId === threadId), answer };
+  return { requests, answer };
 }
 
 export function SecretRequestCards({

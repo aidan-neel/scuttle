@@ -61,7 +61,7 @@ export const warmLinkedEnvironments = () => linkedCache.refresh(KEY);
 export function useLinkedEnvironments(
   active: boolean,
 ): readonly [LinkedEnvironments, retry: () => void] {
-  const state = useResource(linkedCache, KEY, { enabled: active });
+  const state = useResource(linkedCache, KEY, { enabled: active, staleMs: REFRESH_MS });
 
   useEffect(() => (active ? acquireTicker() : undefined), [active]);
 
