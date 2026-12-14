@@ -36,7 +36,15 @@ extension ScuttleStore {
                 detail.turns[idx] = ThreadDetailMerger.mergeTurn(fetched: detail.turns[idx], current: turn)
                 ThreadDetailMerger.reconcileStatus(&detail)
             } else {
-                upsert(&detail.turns, turn)
+                if !detail.turns.contains(where: { $0.id == turn.id }),
+                    let optIdx = detail.turns.firstIndex(where: {
+                        $0.id.hasPrefix("optimistic-") && $0.userMessage == turn.userMessage
+                    })
+                {
+                    detail.turns[optIdx] = turn
+                } else {
+                    upsert(&detail.turns, turn)
+                }
                 if turn.status == "running", !detail.thread.status.isRunning, !detail.thread.status.isNeedsInput {
                     detail.thread.status = .running(startedAt: turn.startedAt, phase: "working")
                 } else if turn.status != "running",

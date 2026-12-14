@@ -166,7 +166,7 @@ struct UsageSettingsView: View {
                     let color = palette.usageProviderColor(item.providerKind)
                     let pct = max(0.02, min(1, item.processedTokens / maxTokens))
                     HStack(spacing: 10) {
-                        Circle().fill(color).frame(width: 8, height: 8)
+                        ProviderBrandMark(kind: item.providerKind, size: 17)
                         VStack(alignment: .leading, spacing: 4) {
                             HStack {
                                 Text(item.providerKind.capitalized).font(.subheadline.weight(.medium))

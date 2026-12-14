@@ -146,7 +146,8 @@ struct ModelPickerSheet: View {
                 onSelect(choice, nextEffort)
                 dismiss()
             } label: {
-                HStack(spacing: 8) {
+                HStack(spacing: 10) {
+                    ProviderBrandMark(kind: choice.selection.providerKind, size: 16)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(choice.label).font(.subheadline.weight(active ? .semibold : .regular)).lineLimit(1)
                         Text(choice.selection.model).font(.caption2.monospaced())

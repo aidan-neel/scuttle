@@ -24,6 +24,37 @@ extension ScuttleStore {
         return project
     }
 
+    public func createAgent(
+        name: String,
+        purpose: String? = nil,
+        instructionsMd: String? = nil,
+        avatar: BotAvatar? = nil,
+        projectId: String? = nil,
+        modelSelection: ModelSelection? = nil,
+        startOnboarding: Bool = false
+    ) async throws -> AgentItem {
+        let resolvedProjectId: String
+        if let projectId {
+            resolvedProjectId = projectId
+        } else if let existing = activeWorkspace.projects.first(where: \.canCreateLocalThread) {
+            resolvedProjectId = existing.id
+        } else {
+            resolvedProjectId = try await ensureScratchProject().id
+        }
+        let client = try await activeEnvironmentClient()
+        let created = try await client.createAgent(CreateAgentPayload(
+            projectId: resolvedProjectId,
+            name: name,
+            avatar: avatar,
+            purpose: purpose,
+            modelSelection: modelSelection,
+            instructionsMd: instructionsMd,
+            startOnboarding: startOnboarding
+        ))
+        await refreshActiveWorkspace()
+        return created
+    }
+
     public func createProject(name: String, path: String) async throws -> Project {
         let envId = activeEnvironmentId
         let client = try await activeEnvironmentClient()

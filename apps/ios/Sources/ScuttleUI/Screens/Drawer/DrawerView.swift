@@ -10,10 +10,19 @@ private enum SearchScope: String, CaseIterable, Identifiable {
     var id: String { rawValue }
 }
 
+private struct UnifiedThread: Identifiable {
+    let envId: String?
+    let machineName: String?
+    let machineOnline: Bool
+    let thread: ThreadItem
+
+    var id: String { "\(envId ?? "local"):\(thread.id)" }
+}
+
 struct DrawerView: View {
     let store: ScuttleStore
     let selected: String?
-    let navigate: (ShellRoute) -> Void
+    let navigate: (String?, ShellRoute) -> Void
     let present: (ShellSheet) -> Void
     let onArchiveActive: (() -> Void)?
 
@@ -46,18 +55,11 @@ struct DrawerView: View {
     }
 
     @ViewBuilder private var homeContent: some View {
-        if store.environments.count > 1 {
-            envSegmentBar
-                .padding(.horizontal, 16)
-                .padding(.top, 8)
-                .padding(.bottom, 10)
-        }
-
         if let error = store.activeConnection?.lastError {
             Text(error)
                 .font(.footnote)
                 .foregroundStyle(palette.danger)
-                .padding(.horizontal, 16)
+                .padding(.horizontal, 18)
                 .padding(.bottom, 8)
         }
 
@@ -83,89 +85,70 @@ struct DrawerView: View {
                 .liquidGlass(in: Circle())
                 .frame(width: 44, height: 44)
             }
+            .buttonStyle(LiquidGlassPressStyle())
             .accessibilityLabel("Settings")
 
             Spacer(minLength: 0)
 
-            Button { present(.environments) } label: {
-                HStack(spacing: 7) {
-                    OnlineDot(online: store.activeEnvironment?.isOnline == true)
-                    Text(store.activeEnvironment.map(prefs.name) ?? "Scuttle")
-                        .font(.system(size: 14, weight: .medium))
-                        .lineLimit(1)
-                    Image(systemName: "chevron.down")
-                        .font(.system(size: 10, weight: .semibold))
-                        .foregroundStyle(palette.fgSubtle)
+            Menu {
+                Button("New thread", systemImage: "square.and.pencil") {
+                    Haptics.selection(enabled: store.preferences.hapticsEnabled)
+                    navigate(store.activeEnvironmentId, .draft(UUID()))
                 }
-                .padding(.horizontal, 12)
-                .frame(height: 36)
-                .liquidGlass(in: Capsule())
-            }
-            .accessibilityLabel("Switch environment")
-
-            Spacer(minLength: 0)
-
-            Button {
-                Haptics.selection(enabled: store.preferences.hapticsEnabled)
-                navigate(.draft(UUID()))
+                Button("New bot", systemImage: "sparkles") {
+                    Haptics.selection(enabled: store.preferences.hapticsEnabled)
+                    present(.createBot)
+                }
             } label: {
                 Image(systemName: "plus")
-                    .font(.system(size: 17, weight: .medium))
+                    .font(.system(size: 18, weight: .medium))
                     .frame(width: 40, height: 40)
                     .liquidGlass(in: Circle())
                     .frame(width: 44, height: 44)
+            } primaryAction: {
+                Haptics.selection(enabled: store.preferences.hapticsEnabled)
+                navigate(store.activeEnvironmentId, .draft(UUID()))
             }
-            .accessibilityLabel("New thread")
+            .buttonStyle(LiquidGlassPressStyle())
+            .accessibilityLabel("New thread or bot")
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 6)
         .background(palette.sidebar.opacity(0.92))
     }
 
-    private var envSegmentBar: some View {
-        let shape = RoundedRectangle(cornerRadius: 8, style: .continuous)
-        return HStack(spacing: 2) {
-            ForEach(store.environments.prefix(3)) { env in
-                let active = env.id == store.activeEnvironmentId
-                Button {
-                    Task { await store.selectEnvironment(env.id) }
-                } label: {
-                    HStack(spacing: 5) {
-                        OnlineDot(online: env.isOnline)
-                        Text(prefs.name(env))
-                            .font(.system(size: 12.5, weight: active ? .medium : .regular))
-                            .lineLimit(1)
-                    }
-                    .foregroundStyle(active ? palette.fg : palette.fgMuted)
-                    .frame(maxWidth: .infinity, minHeight: 30)
-                    .background(
-                        active ? palette.raised : .clear,
-                        in: RoundedRectangle(cornerRadius: 6, style: .continuous)
-                    )
-                }
-            }
-        }
-        .padding(3)
-        .background(palette.panel, in: shape)
-        .overlay { shape.strokeBorder(palette.edge, lineWidth: 0.75) }
-    }
-
     private var botsSection: some View {
         VStack(alignment: .leading, spacing: 0) {
-            sectionHeader("Bots", count: matchingBots.count)
-            ForEach(matchingBots) { bot in
-                BotListRow(
-                    store: store,
-                    bot: bot,
-                    thread: bot.threadId.flatMap { id in
-                        store.activeWorkspace.threads.first { $0.id == id }
+            HStack {
+                Text("Bots")
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundStyle(palette.fgMuted)
+                Spacer()
+                Button {
+                    Haptics.selection(enabled: store.preferences.hapticsEnabled)
+                    present(.createBot)
+                } label: {
+                    HStack(spacing: 3) {
+                        Image(systemName: "plus").font(.system(size: 11, weight: .semibold))
+                        Text("New bot").font(.caption.weight(.medium))
                     }
-                ) {
-                    if let id = bot.threadId { navigate(.thread(id)) }
+                    .foregroundStyle(palette.accentText)
+                    .padding(.vertical, 4)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(LiquidGlassPressStyle())
+            }
+            .padding(.horizontal, 18)
+            .padding(.top, 10)
+            .padding(.bottom, 4)
+
+            ForEach(matchingBots) { entry in
+                BotListRow(store: store, entry: entry) {
+                    if let id = entry.bot.threadId { navigate(entry.envId, .thread(id)) }
                 }
             }
         }
-        .padding(.top, 4)
+        .padding(.top, 2)
     }
 
     private var threadsSection: some View {
@@ -197,7 +180,7 @@ struct DrawerView: View {
                             .font(.system(size: 13, weight: .medium))
                             .foregroundStyle(palette.fgMuted)
                         Spacer()
-                        Text("\(group.threads.count)")
+                        Text("\(group.items.count)")
                             .font(.caption.monospacedDigit())
                             .foregroundStyle(palette.fgFaint)
                     }
@@ -205,15 +188,17 @@ struct DrawerView: View {
                     .padding(.top, 16)
                     .padding(.bottom, 6)
 
-                    ForEach(group.threads) { thread in
+                    ForEach(group.items) { entry in
                         DrawerRow(
                             store: store,
-                            thread: thread,
-                            selected: thread.id == selected,
+                            thread: entry.thread,
+                            selected: entry.thread.id == selected,
+                            machineName: entry.machineName,
+                            machineOnline: entry.machineOnline,
                             present: present,
                             onArchiveActive: onArchiveActive
                         ) {
-                            navigate(.thread(thread.id))
+                            navigate(entry.envId, .thread(entry.thread.id))
                         }
                         .padding(.horizontal, 10)
                     }
@@ -253,56 +238,61 @@ struct DrawerView: View {
                 }
             }
 
-            HStack(spacing: 10) {
-                Menu {
-                    Button("Usage & Limits", systemImage: "chart.xyaxis.line") { present(.usage) }
-                    Button("Providers", systemImage: "cpu") { present(.providers) }
-                    Button("Environments", systemImage: "desktopcomputer") { present(.environments) }
-                    Divider()
-                    Button("Settings", systemImage: "gearshape") { present(.settings) }
-                } label: {
-                    Image(systemName: "square.grid.2x2")
-                        .font(.system(size: 16, weight: .medium))
-                        .foregroundStyle(palette.fg)
-                        .frame(width: 44, height: 44)
-                        .liquidGlass(in: Circle())
-                }
-                .accessibilityLabel("Workspace menu")
-
-                HStack(spacing: 8) {
-                    Image(systemName: "magnifyingglass")
-                        .font(.system(size: 15, weight: .medium))
-                        .foregroundStyle(palette.fgSubtle)
-                    if snapshot {
-                        Text("Search")
-                            .font(.system(size: 15))
-                            .foregroundStyle(palette.fgSubtle)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                    } else {
-                        TextField(
-                            "Search",
-                            text: $query,
-                            prompt: Text("Search").foregroundStyle(palette.fgSubtle)
-                        )
-                        .font(.system(size: 15))
-                        .textFieldStyle(.plain)
-                        .autocorrectionDisabled()
-                        .focused($searchFocused)
+            ScuttleGlassGroup(spacing: 10) {
+                HStack(spacing: 10) {
+                    Menu {
+                        Button("New bot", systemImage: "sparkles") { present(.createBot) }
+                        Divider()
+                        Button("Usage & Limits", systemImage: "chart.xyaxis.line") { present(.usage) }
+                        Button("Providers", systemImage: "cpu") { present(.providers) }
+                        Button("Environments", systemImage: "desktopcomputer") { present(.environments) }
+                        Divider()
+                        Button("Settings", systemImage: "gearshape") { present(.settings) }
+                    } label: {
+                        Image(systemName: "square.grid.2x2")
+                            .font(.system(size: 16, weight: .medium))
+                            .foregroundStyle(palette.fg)
+                            .frame(width: 44, height: 44)
+                            .liquidGlass(in: Circle())
                     }
-                    if !query.isEmpty {
-                        Button {
-                            query = ""
-                        } label: {
-                            Image(systemName: "xmark.circle.fill")
+                    .buttonStyle(LiquidGlassPressStyle())
+                    .accessibilityLabel("Workspace menu")
+
+                    HStack(spacing: 8) {
+                        Image(systemName: "magnifyingglass")
+                            .font(.system(size: 15, weight: .medium))
+                            .foregroundStyle(palette.fgSubtle)
+                        if snapshot {
+                            Text("Search")
                                 .font(.system(size: 15))
                                 .foregroundStyle(palette.fgSubtle)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        } else {
+                            TextField(
+                                "Search",
+                                text: $query,
+                                prompt: Text("Search").foregroundStyle(palette.fgSubtle)
+                            )
+                            .font(.system(size: 15))
+                            .textFieldStyle(.plain)
+                            .autocorrectionDisabled()
+                            .focused($searchFocused)
                         }
-                        .accessibilityLabel("Clear search")
+                        if !query.isEmpty {
+                            Button {
+                                query = ""
+                            } label: {
+                                Image(systemName: "xmark.circle.fill")
+                                    .font(.system(size: 15))
+                                    .foregroundStyle(palette.fgSubtle)
+                            }
+                            .accessibilityLabel("Clear search")
+                        }
                     }
+                    .padding(.horizontal, 14)
+                    .frame(height: 44)
+                    .liquidGlass(in: Capsule())
                 }
-                .padding(.horizontal, 14)
-                .frame(height: 44)
-                .liquidGlass(in: Capsule())
             }
             .padding(.horizontal, 14)
         }
@@ -310,174 +300,118 @@ struct DrawerView: View {
         .padding(.bottom, snapshot ? 10 : 12)
     }
 
-    private func sectionHeader(_ title: String, count: Int) -> some View {
-        HStack {
-            Text(title)
-                .font(.system(size: 13, weight: .medium))
-                .foregroundStyle(palette.fgMuted)
-            Spacer()
-            Text("\(count)")
-                .font(.caption.monospacedDigit())
-                .foregroundStyle(palette.fgFaint)
-        }
-        .padding(.horizontal, 18)
-        .padding(.top, 10)
-        .padding(.bottom, 4)
-    }
-
     private var isFiltering: Bool {
         !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || scope != .all
     }
 
-    private var matchingBots: [AgentItem] {
-        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        let threadsById = Dictionary(uniqueKeysWithValues: store.activeWorkspace.threads.map { ($0.id, $0) })
-        return store.activeWorkspace.agents.filter { bot in
-            let thread = bot.threadId.flatMap { threadsById[$0] }
-            let archived = thread.map { prefs.archived($0) } ?? false
-            if scope == .archived {
-                guard archived else { return false }
-            } else if archived {
-                return false
-            }
-            if scope == .needsYou && thread?.status.isNeedsInput != true { return false }
-            if scope == .working {
-                let busy = bot.status == "working" || (bot.activeDelegationCount ?? 0) > 0 || thread?.status.isRunning == true
-                if !busy { return false }
-            }
-            guard !trimmed.isEmpty else { return true }
-            return bot.name.localizedCaseInsensitiveContains(trimmed)
-                || (bot.role?.localizedCaseInsensitiveContains(trimmed) ?? false)
-                || (thread.map { prefs.title($0).localizedCaseInsensitiveContains(trimmed) } ?? false)
+    private var connectedWorkspaces: [(envId: String?, name: String?, online: Bool, workspace: WorkspaceSnapshot)] {
+        if store.environments.isEmpty {
+            return [(store.activeEnvironmentId, nil, true, store.activeWorkspace)]
         }
+        var items: [(String?, String?, Bool, WorkspaceSnapshot)] = []
+        for env in store.environments {
+            if let ws = store.connections[env.id]?.workspace {
+                items.append((env.id, prefs.name(env), env.isOnline, ws))
+            }
+        }
+        if items.isEmpty {
+            let activeName = store.activeEnvironment.map(prefs.name)
+            return [(store.activeEnvironmentId, activeName, store.activeEnvironment?.isOnline == true, store.activeWorkspace)]
+        }
+        return items
     }
 
-    private struct Group: Identifiable {
+    private var matchingBots: [UnifiedBot] {
+        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        var results: [UnifiedBot] = []
+        for source in connectedWorkspaces {
+            let threadsById = Dictionary(uniqueKeysWithValues: source.workspace.threads.map { ($0.id, $0) })
+            for bot in source.workspace.agents {
+                let thread = bot.threadId.flatMap { threadsById[$0] }
+                let archived = thread.map { prefs.archived($0) } ?? false
+                if scope == .archived {
+                    guard archived else { continue }
+                } else if archived {
+                    continue
+                }
+                if scope == .needsYou && thread?.status.isNeedsInput != true { continue }
+                if scope == .working {
+                    let busy = bot.status == "working" || (bot.activeDelegationCount ?? 0) > 0 || thread?.status.isRunning == true
+                    if !busy { continue }
+                }
+                if !trimmed.isEmpty {
+                    let hit = bot.name.localizedCaseInsensitiveContains(trimmed)
+                        || (bot.role?.localizedCaseInsensitiveContains(trimmed) ?? false)
+                        || (source.name?.localizedCaseInsensitiveContains(trimmed) ?? false)
+                        || (thread.map { prefs.title($0).localizedCaseInsensitiveContains(trimmed) } ?? false)
+                    if !hit { continue }
+                }
+                results.append(UnifiedBot(
+                    envId: source.envId,
+                    machineName: source.name,
+                    machineOnline: source.online,
+                    bot: bot,
+                    thread: thread
+                ))
+            }
+        }
+        return results.sorted { ($0.thread?.updatedAt ?? $0.bot.updatedAt ?? "") > ($1.thread?.updatedAt ?? $1.bot.updatedAt ?? "") }
+    }
+
+    private struct ThreadGroup: Identifiable {
         let id: String
         let name: String
-        let threads: [ThreadItem]
+        let items: [UnifiedThread]
     }
 
-    private var threadGroups: [Group] {
-        let bots = Set(store.activeWorkspace.agents.compactMap(\.threadId))
+    private var threadGroups: [ThreadGroup] {
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        let includeArchived = scope == .archived || !trimmed.isEmpty || prefs.hasLocalUnarchivedOverrides
-        let filter: ThreadFilterMode = switch scope {
-        case .needsYou: .needsInput
-        case .working: .active
-        case .all, .archived: .all
-        }
-        let matches = store.filteredThreads(query: trimmed, filter: filter, includeArchived: includeArchived)
-        let threads: [ThreadItem]
-        if !trimmed.isEmpty && prefs.hasLocalTitles {
-            let ids = Set(matches.map(\.id))
-            threads = store.filteredThreads(query: "", filter: filter, includeArchived: includeArchived).filter { item in
-                let title = prefs.title(item)
-                if title == item.title { return ids.contains(item.id) }
-                return [title, item.branch, item.projectName].contains { $0.localizedCaseInsensitiveContains(trimmed) }
-            }
-        } else {
-            threads = matches
-        }
+        var pinned: [UnifiedThread] = []
+        var others: [UnifiedThread] = []
 
-        var pinned: [ThreadItem] = []
-        var others: [ThreadItem] = []
-        for thread in threads {
-            if bots.contains(thread.id) { continue }
-            let archived = prefs.archived(thread)
-            if scope == .archived {
-                guard archived else { continue }
-            } else if trimmed.isEmpty && archived {
-                continue
-            }
-            if !archived && prefs.pinned(thread) {
-                pinned.append(thread)
-            } else {
-                others.append(thread)
-            }
-        }
-
-        var result = Dictionary(grouping: others, by: \.projectId).compactMap { id, items -> Group? in
-            guard let first = items.first else { return nil }
-            return Group(id: "project-\(id)", name: first.projectName, threads: items)
-        }.sorted { ($0.threads.first?.updatedAt ?? "") > ($1.threads.first?.updatedAt ?? "") }
-
-        if !pinned.isEmpty { result.insert(Group(id: "pinned", name: "Pinned", threads: pinned), at: 0) }
-        return result
-    }
-}
-
-private struct BotListRow: View {
-    let store: ScuttleStore
-    let bot: AgentItem
-    let thread: ThreadItem?
-    let open: () -> Void
-
-    @Environment(\.palette) private var palette
-
-    var body: some View {
-        Button(action: open) {
-            HStack(spacing: 13) {
-                BotIdenticonView(avatar: bot.avatar ?? BotAvatar(), size: 42, mood: isWorking ? .working : .idle)
-                VStack(alignment: .leading, spacing: 3) {
-                    HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        Text(bot.name)
-                            .font(.system(size: 16, weight: .semibold))
-                            .foregroundStyle(palette.fg)
-                            .lineLimit(1)
-                        Spacer(minLength: 4)
-                        if let updated = thread?.updatedAt {
-                            Text(Formatting.relativeTime(updated))
-                                .font(.caption.monospacedDigit())
-                                .foregroundStyle(palette.fgSubtle)
-                        }
-                    }
-                    HStack(spacing: 6) {
-                        subtitle
-                            .font(.system(size: 13.5))
-                            .lineLimit(1)
-                        Spacer(minLength: 4)
-                        if thread?.status.isNeedsInput == true {
-                            Circle().fill(palette.warning).frame(width: 8, height: 8)
-                        } else if thread?.unreadAt != nil {
-                            Circle().fill(palette.accent).frame(width: 8, height: 8)
-                        }
-                    }
+        for source in connectedWorkspaces {
+            let botThreadIds = Set(source.workspace.agents.compactMap(\.threadId))
+            for thread in source.workspace.threads {
+                if botThreadIds.contains(thread.id) { continue }
+                let archived = prefs.archived(thread)
+                if scope == .archived {
+                    guard archived else { continue }
+                } else if trimmed.isEmpty && archived {
+                    continue
+                }
+                if scope == .needsYou && !thread.status.isNeedsInput { continue }
+                if scope == .working && !thread.status.isRunning { continue }
+                if !trimmed.isEmpty {
+                    let title = prefs.title(thread)
+                    let hit = title.localizedCaseInsensitiveContains(trimmed)
+                        || thread.projectName.localizedCaseInsensitiveContains(trimmed)
+                        || (source.name?.localizedCaseInsensitiveContains(trimmed) ?? false)
+                    if !hit { continue }
+                }
+                let entry = UnifiedThread(
+                    envId: source.envId,
+                    machineName: thread.environment?.name ?? source.name,
+                    machineOnline: source.online,
+                    thread: thread
+                )
+                if !archived && prefs.pinned(thread) {
+                    pinned.append(entry)
+                } else {
+                    others.append(entry)
                 }
             }
-            .padding(.horizontal, 18)
-            .padding(.vertical, 10)
-            .contentShape(Rectangle())
         }
-        .buttonStyle(RowButtonStyle())
-        .disabled(bot.threadId == nil)
-    }
 
-    private var isWorking: Bool {
-        bot.status == "working" || (bot.activeDelegationCount ?? 0) > 0 || thread?.status.isRunning == true
-            || (bot.threadId.flatMap { store.liveActivity(for: $0)?.isActive } ?? false)
-    }
+        let sortedPinned = pinned.sorted { $0.thread.updatedAt > $1.thread.updatedAt }
+        var result = Dictionary(grouping: others, by: { $0.thread.projectName }).compactMap { name, items -> ThreadGroup? in
+            let ordered = items.sorted { $0.thread.updatedAt > $1.thread.updatedAt }
+            guard !ordered.isEmpty else { return nil }
+            return ThreadGroup(id: "project-\(name)", name: name, items: ordered)
+        }.sorted { ($0.items.first?.thread.updatedAt ?? "") > ($1.items.first?.thread.updatedAt ?? "") }
 
-    @ViewBuilder private var subtitle: some View {
-        if thread?.status.isNeedsInput == true {
-            HStack(spacing: 4) {
-                Image(systemName: "questionmark.circle").font(.caption)
-                Text("Needs you")
-            }
-            .foregroundStyle(palette.warning)
-        } else if isWorking {
-            let workers = bot.activeDelegationCount ?? 0
-            HStack(spacing: 5) {
-                WorkingDot()
-                Text(workers > 0 ? "Working · \(workers) \(workers == 1 ? "worker" : "workers")" : "Working")
-            }
-            .foregroundStyle(palette.accentText)
-        } else if let phrase = bot.threadId.flatMap({ store.liveActivity(for: $0)?.activity.phrase }), !phrase.isEmpty {
-            Text(phrase).foregroundStyle(palette.fgSubtle)
-        } else if let role = bot.role, !role.isEmpty {
-            Text(role).foregroundStyle(palette.fgSubtle)
-        } else {
-            Text(thread?.title ?? "Ready").foregroundStyle(palette.fgSubtle)
+        if !sortedPinned.isEmpty {
+            result.insert(ThreadGroup(id: "pinned", name: "Pinned", items: sortedPinned), at: 0)
         }
+        return result
     }
 }

@@ -42,6 +42,7 @@ struct ComposerDock: View {
     var isRunning = false
     var initialDraft = ""
     var openSettings: (() -> Void)?
+    var onOptimisticSend: ((String?) -> Void)?
     @Environment(WorkspacePreferences.self) private var prefs
 
     var body: some View {
@@ -51,7 +52,8 @@ struct ComposerDock: View {
             store: store, context: $context, project: project, manage: manage,
             startedEditing: startedEditing, created: created, thread: thread, botName: botName,
             isRunning: isRunning, defaultChoice: defaultChoice(from: choices),
-            branches: branches(in: workspace), openSettings: openSettings, draft: initialDraft)
+            branches: branches(in: workspace), openSettings: openSettings,
+            onOptimisticSend: onOptimisticSend, draft: initialDraft)
     }
 
     private func defaultChoice(from choices: [ModelChoice]) -> ModelChoice? {
@@ -87,6 +89,7 @@ private struct ComposerEditor: View {
     let defaultChoice: ModelChoice?
     let branches: [String]
     let openSettings: (() -> Void)?
+    let onOptimisticSend: ((String?) -> Void)?
 
     @Environment(FollowUpQueue.self) private var queue
     @Environment(FailedDrafts.self) private var failedDrafts
@@ -144,15 +147,17 @@ private struct ComposerEditor: View {
                 DraftContextStrip(store: store, context: $context, project: project, branches: branches, manage: manage)
                     .disabled(busy || pendingId != nil)
             }
-            VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .bottom, spacing: 10) {
+                AttachmentMenu(text: $draft).disabled(busy)
                 input
-                    .padding(.horizontal, 6)
-                    .padding(.top, 4)
-                actions
+                    .padding(.vertical, 6)
+                modelTrigger.disabled(busy)
+                sendOrStopButton
             }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 11)
-            .liquidGlass(in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+            .padding(.leading, 10)
+            .padding(.trailing, 8)
+            .padding(.vertical, 7)
+            .liquidGlass(in: RoundedRectangle(cornerRadius: 26, style: .continuous))
         }
         .foregroundStyle(palette.fg).buttonStyle(.plain)
         .padding(.horizontal, 12)
@@ -201,67 +206,62 @@ private struct ComposerEditor: View {
     private var choice: ModelChoice? { override ?? defaultChoice }
 
     @ViewBuilder private var input: some View {
-        let placeholder = botName.map { "Message \($0)" } ?? (manage == nil ? "Reply…" : "Message Scuttle")
+        let placeholder = botName.map { "Message \($0)" } ?? "Ask anything"
         if snapshot {
             Text(placeholder)
                 .font(.system(size: 16))
                 .foregroundStyle(palette.fgSubtle)
-                .frame(maxWidth: .infinity, minHeight: 28, alignment: .leading)
+                .frame(maxWidth: .infinity, alignment: .leading)
         } else {
             let prompt = Text(placeholder).foregroundStyle(palette.fgSubtle)
             TextField(placeholder, text: $draft, prompt: prompt, axis: .vertical)
                 .textFieldStyle(.plain)
                 .font(.system(size: 16))
-                .lineLimit(1...7)
-                .frame(minHeight: 28, alignment: .topLeading)
+                .lineLimit(1...6)
+                .frame(maxWidth: .infinity, alignment: .leading)
                 .focused($focused)
                 .tint(palette.accent)
         }
     }
 
-    private var actions: some View {
+    @ViewBuilder private var sendOrStopButton: some View {
         let empty = draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        return HStack(spacing: 10) {
-            AttachmentMenu(text: $draft).disabled(busy)
-            modelTrigger.disabled(busy)
-            Spacer(minLength: 0)
-            if !isRunning || !empty {
-                Button(action: send) {
-                    Image(systemName: "arrow.up")
-                        .font(.system(size: 15, weight: .bold))
-                        .foregroundStyle(empty ? palette.fgSubtle : palette.onPrimary)
-                        .frame(width: 34, height: 34)
-                        .background {
-                            if empty {
-                                Circle().fill(palette.edgeInk.opacity(0.11))
-                            } else {
-                                Circle().fill(
-                                    LinearGradient(
-                                        colors: [palette.primaryTop, palette.primaryFill],
-                                        startPoint: .top, endPoint: .bottom
-                                    )
+        if isRunning && empty, let thread {
+            Button {
+                Task { await store.interruptTurn(threadId: thread.id) }
+            } label: {
+                RoundedRectangle(cornerRadius: 3, style: .continuous)
+                    .fill(palette.danger)
+                    .frame(width: 12, height: 12)
+                    .frame(width: 34, height: 34)
+                    .background(palette.edgeInk.opacity(0.09), in: Circle())
+                    .contentShape(Rectangle().inset(by: -4))
+            }
+            .buttonStyle(LiquidGlassPressStyle())
+            .accessibilityLabel("Stop")
+        } else {
+            Button(action: send) {
+                Image(systemName: "arrow.up")
+                    .font(.system(size: 15, weight: .bold))
+                    .foregroundStyle(empty ? palette.fgSubtle : palette.onPrimary)
+                    .frame(width: 34, height: 34)
+                    .background {
+                        if empty {
+                            Circle().fill(palette.edgeInk.opacity(0.11))
+                        } else {
+                            Circle().fill(
+                                LinearGradient(
+                                    colors: [palette.primaryTop, palette.primaryFill],
+                                    startPoint: .top, endPoint: .bottom
                                 )
-                            }
+                            )
                         }
-                        .contentShape(Rectangle().inset(by: -4))
-                }
-                .disabled(busy || empty)
-                .accessibilityLabel(isRunning ? "Queue" : "Send")
+                    }
+                    .contentShape(Rectangle().inset(by: -4))
             }
-            if isRunning, let thread {
-                Button {
-                    Task { await store.interruptTurn(threadId: thread.id) }
-                } label: {
-                    RoundedRectangle(cornerRadius: 3, style: .continuous)
-                        .fill(palette.danger)
-                        .frame(width: 11, height: 11)
-                        .frame(width: 34, height: 34)
-                        .background(palette.danger.opacity(0.16), in: Circle())
-                        .overlay { Circle().strokeBorder(palette.danger.opacity(0.32), lineWidth: 0.75) }
-                        .contentShape(Rectangle().inset(by: -4))
-                }
-                .accessibilityLabel("Stop")
-            }
+            .buttonStyle(LiquidGlassPressStyle())
+            .disabled(busy || empty)
+            .accessibilityLabel(isRunning ? "Queue" : "Send")
         }
     }
 
@@ -269,40 +269,18 @@ private struct ComposerEditor: View {
         Button {
             pickingModel = true
         } label: {
-            HStack(spacing: 5) {
-                if let kind = choice?.selection.providerKind {
-                    Circle()
-                        .fill(palette.usageProviderColor(kind))
-                        .frame(width: 6, height: 6)
-                }
-                Text(shortModelLabel)
-                    .font(.system(size: 12.5, weight: .medium))
-                    .foregroundStyle(palette.fgMuted)
-                if let level = displayedEffort, !level.isEmpty {
-                    Text(level.capitalized)
-                        .font(.system(size: 12))
-                        .foregroundStyle(palette.fgSubtle)
-                }
+            HStack(spacing: 3) {
+                ProviderBrandMark(kind: choice?.selection.providerKind ?? "claude", size: 18)
                 Image(systemName: "chevron.down")
-                    .font(.system(size: 9, weight: .semibold))
-                    .foregroundStyle(palette.fgFaint)
+                    .font(.system(size: 9.5, weight: .semibold))
+                    .foregroundStyle(palette.fgSubtle)
             }
-            .lineLimit(1)
-            .minimumScaleFactor(0.85)
-            .frame(minHeight: 34)
+            .frame(height: 34)
+            .padding(.horizontal, 4)
             .contentShape(Rectangle().inset(by: -4))
         }
-        .accessibilityLabel("Choose model")
-    }
-
-    private var shortModelLabel: String {
-        guard let label = choice?.label else { return "No models" }
-        return label.hasPrefix("Claude ") ? String(label.dropFirst(7)) : label
-    }
-
-    private var displayedEffort: String? {
-        let selected = effort ?? choice?.selection.effort
-        return selected?.isEmpty == false ? selected : choice?.defaultEffort
+        .buttonStyle(LiquidGlassPressStyle())
+        .accessibilityLabel(choice.map { "Model: \($0.label)" } ?? "Choose model")
     }
 
     private func send() {
@@ -325,6 +303,7 @@ private struct ComposerEditor: View {
         Haptics.selection(enabled: store.preferences.hapticsEnabled)
         let submitted = draft
         draft = ""
+        onOptimisticSend?(text)
         let queueOnServer = isRunning && thread != nil
         let targetThread = thread?.id ?? pendingId
         let token = UUID()
@@ -389,6 +368,7 @@ private struct ComposerEditor: View {
                     return
                 }
                 draft = draft.isEmpty ? submitted : submitted + "\n" + draft
+                onOptimisticSend?(nil)
                 let message = error.localizedDescription
                 self.error = thread == nil && message.isEmpty ? "Couldn’t start the thread." : message
                 Haptics.warning(enabled: store.preferences.hapticsEnabled)

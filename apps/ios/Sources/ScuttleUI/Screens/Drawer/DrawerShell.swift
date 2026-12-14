@@ -12,7 +12,7 @@ enum ShellRoute: Hashable {
 }
 
 enum ShellSheet: Identifiable {
-    case environments, settings, usage, providers, threadMenu(ThreadItem), move(ThreadItem)
+    case environments, settings, usage, providers, createBot, threadMenu(ThreadItem), move(ThreadItem)
 
     var id: String {
         switch self {
@@ -20,6 +20,7 @@ enum ShellSheet: Identifiable {
         case .settings: "settings"
         case .usage: "usage"
         case .providers: "providers"
+        case .createBot: "createBot"
         case .threadMenu(let item): "menu-\(item.id)"
         case .move(let item): "move-\(item.id)"
         }
@@ -130,6 +131,7 @@ struct DrawerShell: View {
     @State private var sheet: ShellSheet?
     @State private var queue = FollowUpQueue()
     @State private var failedDrafts = FailedDrafts()
+    @State private var navigatingEnvId: String?
 
     init(store: ScuttleStore, preview: ShellRoute? = nil, open: Bool = false) {
         self.store = store
@@ -189,7 +191,11 @@ struct DrawerShell: View {
         .onChange(of: store.activeEnvironmentId) {
             carryOverDraft = ""
             preferences = WorkspacePreferences(store)
-            path.removeAll()
+            if navigatingEnvId == store.activeEnvironmentId {
+                navigatingEnvId = nil
+            } else {
+                path.removeAll()
+            }
         }
     }
 
@@ -209,7 +215,7 @@ struct DrawerShell: View {
         DrawerView(
             store: store,
             selected: path.last?.threadId,
-            navigate: navigate,
+            navigate: openRoute,
             present: { sheet = $0 },
             onArchiveActive: {
                 if !path.isEmpty { path.removeLast() }
@@ -276,6 +282,11 @@ struct DrawerShell: View {
                         }
                     }
             }
+        case .createBot:
+            CreateBotSheet(store: store) { envId, threadId in
+                sheet = nil
+                openRoute(envId, .thread(threadId))
+            }
         case .threadMenu(let thread):
             ThreadActionsSheet(store: store, thread: thread) {
                 sheet = nil
@@ -292,14 +303,18 @@ struct DrawerShell: View {
 
     private func sheetDetents(_ item: ShellSheet) -> Set<PresentationDetent> {
         switch item {
-        case .settings, .usage, .providers: [.large]
+        case .settings, .usage, .providers, .createBot: [.large]
         default: [.medium, .large]
         }
     }
 
-    private func navigate(_ target: ShellRoute) {
+    private func openRoute(_ envId: String?, _ target: ShellRoute) {
         carryOverDraft = ""
         if let id = target.threadId { preferences["last"] = id }
+        if let envId, envId != store.activeEnvironmentId {
+            navigatingEnvId = envId
+            Task { await store.selectEnvironment(envId) }
+        }
         path.append(target)
     }
 

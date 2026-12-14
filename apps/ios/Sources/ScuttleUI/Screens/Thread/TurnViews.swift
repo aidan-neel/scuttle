@@ -29,6 +29,9 @@ struct TurnView: View, Equatable {
             if let livePhrase {
                 LivePhraseLine(phrase: livePhrase)
                     .padding(.top, 2)
+            } else if !isBotThread && isRunning && assistantText.isEmpty && turn.activities.isEmpty {
+                LivePhraseLine(phrase: "Thinking")
+                    .padding(.top, 2)
             }
 
             if !turn.activities.isEmpty { ToolRows(activities: turn.activities) }

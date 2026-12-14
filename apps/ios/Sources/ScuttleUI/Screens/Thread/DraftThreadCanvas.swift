@@ -27,26 +27,46 @@ struct DraftThreadCanvas: View {
     @Environment(WorkspacePreferences.self) private var prefs
     @Environment(\.palette) private var palette
     @State private var context = ThreadDraft()
+    @State private var sendingPrompt: String?
 
     var body: some View {
-        Color.clear
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .contentShape(Rectangle())
-            .onTapGesture {
-                #if os(iOS)
-                UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
-                #endif
+        ScuttleScroll(anchorsToBottom: true) {
+            if let sendingPrompt {
+                VStack(alignment: .leading, spacing: 14) {
+                    UserBubble(text: sendingPrompt)
+                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                    LivePhraseLine(phrase: "Starting…")
+                        .transition(.opacity)
+                }
+                .padding(.horizontal, 16)
+                .padding(.top, 12)
+                .padding(.bottom, 16)
+            } else {
+                Color.clear
+                    .frame(maxWidth: .infinity, minHeight: 360)
+                    .contentShape(Rectangle())
+                    .onTapGesture {
+                        #if os(iOS)
+                        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+                        #endif
+                    }
             }
-            .foregroundStyle(palette.fg)
-            .safeAreaInset(edge: .top, spacing: 0) {
-                CanvasBar(goBack: goBack, badgeCount: badgeCount, title: "New thread")
-            }
-            .safeAreaInset(edge: .bottom, spacing: 0) {
-                ComposerDock(
-                    store: store, context: $context, project: project, manage: manage,
-                    startedEditing: startedEditing, created: created, openSettings: openSettings)
-            }
-            .onChange(of: store.activeEnvironmentId) { context = ThreadDraft() }
+        }
+        .animation(.spring(response: 0.28, dampingFraction: 0.86), value: sendingPrompt)
+        .foregroundStyle(palette.fg)
+        .safeAreaInset(edge: .top, spacing: 0) {
+            CanvasBar(goBack: goBack, badgeCount: badgeCount, title: "New thread")
+        }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            ComposerDock(
+                store: store, context: $context, project: project, manage: manage,
+                startedEditing: startedEditing, created: created, openSettings: openSettings,
+                onOptimisticSend: { prompt in sendingPrompt = prompt })
+        }
+        .onChange(of: store.activeEnvironmentId) {
+            context = ThreadDraft()
+            sendingPrompt = nil
+        }
     }
 
     private var workspace: WorkspaceSnapshot { store.activeWorkspace }
@@ -59,53 +79,55 @@ struct CanvasBar: View {
     let goBack: () -> Void
     var badgeCount: Int = 0
     var title = "New thread"
-    var subtitle: Text?
     var bot: AgentItem?
-    var online = false
     var newThread: (() -> Void)?
     var menu: (() -> Void)?
 
     @Environment(\.palette) private var palette
 
     var body: some View {
-        HStack(spacing: 10) {
-            Button(action: goBack) {
-                HStack(spacing: 5) {
-                    Image(systemName: "chevron.left")
-                        .font(.system(size: 16, weight: .semibold))
-                    if badgeCount > 0 {
-                        Text("\(badgeCount)")
-                            .font(.system(size: 12, weight: .bold).monospacedDigit())
-                            .foregroundStyle(palette.canvas)
-                            .padding(.horizontal, 6)
-                            .frame(minWidth: 20, minHeight: 20)
-                            .background(palette.fg, in: Capsule())
+        ScuttleGlassGroup(spacing: 10) {
+            HStack(spacing: 10) {
+                Button(action: goBack) {
+                    HStack(spacing: 5) {
+                        Image(systemName: "chevron.left")
+                            .font(.system(size: 16, weight: .semibold))
+                        if badgeCount > 0 {
+                            Text("\(badgeCount)")
+                                .font(.system(size: 12, weight: .bold).monospacedDigit())
+                                .foregroundStyle(palette.canvas)
+                                .padding(.horizontal, 6)
+                                .frame(minWidth: 20, minHeight: 20)
+                                .background(palette.fg, in: Capsule())
+                        }
                     }
+                    .padding(.horizontal, badgeCount > 0 ? 11 : 0)
+                    .frame(minWidth: 40, minHeight: 40)
+                    .liquidGlass(in: Capsule())
+                    .frame(minWidth: 44, minHeight: 44)
                 }
-                .padding(.horizontal, badgeCount > 0 ? 11 : 0)
-                .frame(minWidth: 40, minHeight: 40)
-                .liquidGlass(in: Capsule())
-                .frame(minWidth: 44, minHeight: 44)
-            }
-            .accessibilityLabel("Back")
+                .buttonStyle(LiquidGlassPressStyle())
+                .accessibilityLabel("Back")
 
-            Spacer(minLength: 0)
+                Spacer(minLength: 0)
 
-            centerPill
+                centerPill
 
-            Spacer(minLength: 0)
+                Spacer(minLength: 0)
 
-            if let menu {
-                Button(action: menu) {
-                    Image(systemName: "ellipsis")
-                        .font(.system(size: 16, weight: .semibold))
-                        .frame(width: 40, height: 40)
-                        .liquidGlass(in: Circle())
-                        .frame(width: 44, height: 44)
+                if let menu {
+                    Button(action: menu) {
+                        Image(systemName: "ellipsis")
+                            .font(.system(size: 16, weight: .semibold))
+                            .frame(width: 40, height: 40)
+                            .liquidGlass(in: Circle())
+                            .frame(width: 44, height: 44)
+                    }
+                    .buttonStyle(LiquidGlassPressStyle())
+                    .accessibilityLabel("Thread actions")
+                } else {
+                    Color.clear.frame(width: 44, height: 44)
                 }
-                .accessibilityLabel("Thread actions")
-            } else {
-                Color.clear.frame(width: 44, height: 44)
             }
         }
         .lineLimit(1)
@@ -130,16 +152,8 @@ struct CanvasBar: View {
                 Text(bot.name)
                     .font(.system(size: 15, weight: .semibold))
             } else {
-                VStack(spacing: 1) {
-                    Text(title)
-                        .font(.system(size: 14.5, weight: .semibold))
-                    if let subtitle {
-                        HStack(spacing: 4) {
-                            OnlineDot(online: online)
-                            subtitle.font(.system(size: 11)).foregroundStyle(palette.fgSubtle)
-                        }
-                    }
-                }
+                Text(title)
+                    .font(.system(size: 15, weight: .semibold))
             }
         }
         .padding(.horizontal, 14)
@@ -148,6 +162,7 @@ struct CanvasBar: View {
 
         if let menu {
             Button(action: menu) { content }
+                .buttonStyle(LiquidGlassPressStyle(scale: 0.96))
                 .accessibilityHint("Shows thread actions")
         } else {
             content

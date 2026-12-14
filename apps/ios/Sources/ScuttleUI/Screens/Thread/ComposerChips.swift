@@ -52,9 +52,6 @@ struct DraftContextStrip: View {
                 } label: {
                     HStack(spacing: 4) {
                         Text(project?.name ?? "No project")
-                        if let branch = context.branch ?? project?.defaultBranch {
-                            Text("· \(branch)").monospaced().foregroundStyle(palette.fgSubtle)
-                        }
                         Image(systemName: "chevron.down")
                             .font(.system(size: 9, weight: .semibold))
                             .foregroundStyle(palette.fgFaint)
@@ -91,10 +88,9 @@ struct AttachmentMenu: View {
             #endif
         } label: {
             Image(systemName: "plus")
-                .font(.system(size: 16, weight: .medium))
-                .foregroundStyle(palette.fgMuted)
+                .font(.system(size: 19, weight: .regular))
+                .foregroundStyle(palette.fg)
                 .frame(width: 34, height: 34)
-                .background(palette.chipFill, in: Circle())
                 .contentShape(Rectangle().inset(by: -4))
         }
         .accessibilityLabel("Add context")

@@ -407,3 +407,31 @@ public struct UsageLimitsReport: Codable, Sendable, Equatable {
     public let providers: [ProviderUsageLimitSnapshot]
     public let generatedAt: String
 }
+
+public struct CreateAgentPayload: Encodable, Sendable {
+    public let projectId: String?
+    public let name: String
+    public let avatar: BotAvatar?
+    public let purpose: String?
+    public let modelSelection: ModelSelection?
+    public let instructionsMd: String?
+    public let startOnboarding: Bool?
+
+    public init(
+        projectId: String? = nil,
+        name: String,
+        avatar: BotAvatar? = nil,
+        purpose: String? = nil,
+        modelSelection: ModelSelection? = nil,
+        instructionsMd: String? = nil,
+        startOnboarding: Bool? = nil
+    ) {
+        self.projectId = projectId
+        self.name = name
+        self.avatar = avatar
+        self.purpose = purpose
+        self.modelSelection = modelSelection
+        self.instructionsMd = instructionsMd
+        self.startOnboarding = startOnboarding
+    }
+}

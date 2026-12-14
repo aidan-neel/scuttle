@@ -179,4 +179,8 @@ extension EnvironmentClient {
     public func getUsageLimits(refresh: Bool = false) async throws -> UsageLimitsReport {
         try await request(refresh ? "/api/usage/limits?refresh=1" : "/api/usage/limits", method: "GET")
     }
+
+    public func createAgent(_ payload: CreateAgentPayload) async throws -> AgentItem {
+        try await request("/api/agents", method: "POST", body: payload)
+    }
 }

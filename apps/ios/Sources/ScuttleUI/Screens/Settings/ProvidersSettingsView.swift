@@ -122,12 +122,17 @@ struct ProvidersSettingsView: View {
             NavigationLink {
                 ProviderDetailView(store: store, providerId: provider.id, initialAuth: authById[provider.id])
             } label: {
-                HStack(spacing: 10) {
-                    Circle().fill(statusColor(provider)).frame(width: 8, height: 8)
+                HStack(spacing: 11) {
+                    ProviderBrandMark(kind: provider.kind, size: 20)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(provider.displayName).font(.subheadline.weight(.medium)).lineLimit(1)
+                        HStack(spacing: 6) {
+                            Text(provider.displayName).font(.subheadline.weight(.medium)).lineLimit(1)
+                            if let version = provider.version, !version.isEmpty {
+                                Text("v\(version)").font(.caption2.monospaced()).foregroundStyle(palette.fgSubtle)
+                            }
+                        }
                         Text("\(statusLabel(provider)) · \(count) \(count == 1 ? "model" : "models")")
-                            .font(.caption).foregroundStyle(palette.fgSubtle).lineLimit(1)
+                            .font(.caption).foregroundStyle(statusColor(provider)).lineLimit(1)
                     }
                     Spacer(minLength: 0)
                     Image(systemName: "chevron.right").font(.caption2).foregroundStyle(palette.fgFaint)

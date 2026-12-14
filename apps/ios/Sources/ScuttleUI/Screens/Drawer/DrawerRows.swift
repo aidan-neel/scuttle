@@ -5,6 +5,8 @@ struct DrawerRow: View {
     let store: ScuttleStore
     let thread: ThreadItem
     let selected: Bool
+    var machineName: String? = nil
+    var machineOnline: Bool = true
     let present: (ShellSheet) -> Void
     let onArchiveActive: (() -> Void)?
     let open: () -> Void
@@ -76,17 +78,20 @@ struct DrawerRow: View {
                 }
             }
             .frame(width: 18, height: 20)
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: 3) {
                 Text(prefs.title(thread)).font(.subheadline.weight(selected ? .semibold : .medium))
-                HStack(spacing: 4) {
-                    if prefs.archived(thread) { Image(systemName: "archivebox").accessibilityLabel("Archived") }
-                    if !signal.word.isEmpty {
-                        Text(signal.word).foregroundStyle(signal.color).fixedSize()
-                        Text("·")
+                if prefs.archived(thread) || !signal.word.isEmpty || machineName != nil {
+                    HStack(spacing: 6) {
+                        if prefs.archived(thread) { Image(systemName: "archivebox").accessibilityLabel("Archived") }
+                        if !signal.word.isEmpty {
+                            Text(signal.word).foregroundStyle(signal.color).fixedSize()
+                        }
+                        if let machineName, !machineName.isEmpty {
+                            MachineBadge(name: machineName, online: machineOnline)
+                        }
                     }
-                    Text(thread.branch).monospaced().truncationMode(.middle)
+                    .font(.caption).foregroundStyle(palette.fgSubtle)
                 }
-                .font(.caption).foregroundStyle(palette.fgSubtle)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             Text(Formatting.relativeTime(thread.updatedAt)).font(.caption.monospacedDigit()).foregroundStyle(palette.fgSubtle)
@@ -186,5 +191,114 @@ struct SheetActionStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label.frame(maxWidth: .infinity, minHeight: 46, alignment: .leading)
             .padding(.horizontal, 14).contentShape(Rectangle()).opacity(configuration.isPressed ? 0.6 : 1)
+    }
+}
+
+struct UnifiedBot: Identifiable {
+    let envId: String?
+    let machineName: String?
+    let machineOnline: Bool
+    let bot: AgentItem
+    let thread: ThreadItem?
+
+    var id: String { "\(envId ?? "local"):\(bot.id)" }
+}
+
+struct BotListRow: View {
+    let store: ScuttleStore
+    let entry: UnifiedBot
+    let open: () -> Void
+
+    @Environment(\.palette) private var palette
+
+    var body: some View {
+        Button(action: open) {
+            HStack(spacing: 13) {
+                BotIdenticonView(avatar: entry.bot.avatar ?? BotAvatar(), size: 42, mood: isWorking ? .working : .idle)
+                VStack(alignment: .leading, spacing: 3) {
+                    HStack(alignment: .center, spacing: 6) {
+                        Text(entry.bot.name)
+                            .font(.system(size: 16, weight: .semibold))
+                            .foregroundStyle(palette.fg)
+                            .lineLimit(1)
+                        if let machine = entry.machineName, !machine.isEmpty {
+                            MachineBadge(name: machine, online: entry.machineOnline)
+                        }
+                        Spacer(minLength: 4)
+                        if let updated = entry.thread?.updatedAt {
+                            Text(Formatting.relativeTime(updated))
+                                .font(.caption.monospacedDigit())
+                                .foregroundStyle(palette.fgSubtle)
+                        }
+                    }
+                    HStack(spacing: 6) {
+                        subtitle
+                            .font(.system(size: 13.5))
+                            .lineLimit(1)
+                        Spacer(minLength: 4)
+                        if entry.thread?.status.isNeedsInput == true {
+                            Circle().fill(palette.warning).frame(width: 8, height: 8)
+                        } else if entry.thread?.unreadAt != nil {
+                            Circle().fill(palette.accent).frame(width: 8, height: 8)
+                        }
+                    }
+                }
+            }
+            .padding(.horizontal, 18)
+            .padding(.vertical, 10)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(RowButtonStyle())
+        .disabled(entry.bot.threadId == nil)
+    }
+
+    private var isWorking: Bool {
+        entry.bot.status == "working" || (entry.bot.activeDelegationCount ?? 0) > 0 || entry.thread?.status.isRunning == true
+            || (entry.bot.threadId.flatMap { store.liveActivity(for: $0)?.isActive } ?? false)
+    }
+
+    @ViewBuilder private var subtitle: some View {
+        if entry.thread?.status.isNeedsInput == true {
+            HStack(spacing: 4) {
+                Image(systemName: "questionmark.circle").font(.caption)
+                Text("Needs you")
+            }
+            .foregroundStyle(palette.warning)
+        } else if isWorking {
+            let workers = entry.bot.activeDelegationCount ?? 0
+            HStack(spacing: 5) {
+                WorkingDot()
+                Text(workers > 0 ? "Working · \(workers) \(workers == 1 ? "worker" : "workers")" : "Working")
+            }
+            .foregroundStyle(palette.accentText)
+        } else if let phrase = entry.bot.threadId.flatMap({ store.liveActivity(for: $0)?.activity.phrase }), !phrase.isEmpty {
+            Text(phrase).foregroundStyle(palette.fgSubtle)
+        } else if let role = entry.bot.role, !role.isEmpty {
+            Text(role).foregroundStyle(palette.fgSubtle)
+        } else {
+            Text(entry.thread?.title ?? "Ready").foregroundStyle(palette.fgSubtle)
+        }
+    }
+}
+
+struct MachineBadge: View {
+    let name: String
+    let online: Bool
+
+    @Environment(\.palette) private var palette
+
+    var body: some View {
+        HStack(spacing: 4) {
+            Circle()
+                .fill(online ? palette.success : palette.fgFaint)
+                .frame(width: 5, height: 5)
+            Text(name)
+                .font(.system(size: 10.5, weight: .medium))
+                .foregroundStyle(palette.fgSubtle)
+                .lineLimit(1)
+        }
+        .padding(.horizontal, 6)
+        .padding(.vertical, 2)
+        .background(palette.chipFill, in: Capsule())
     }
 }

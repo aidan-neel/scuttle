@@ -18,30 +18,38 @@ struct ThreadScreen: View {
     @State private var retryError: String?
 
     var body: some View {
-        ScuttleScroll(anchorsToBottom: true) {
-            Group {
-                if snapshot {
-                    VStack(alignment: .leading, spacing: 16) { transcript }
-                } else {
-                    LazyVStack(alignment: .leading, spacing: 16) { transcript }
+        ScrollViewReader { proxy in
+            ScuttleScroll(anchorsToBottom: true) {
+                Group {
+                    if snapshot {
+                        VStack(alignment: .leading, spacing: 16) { transcript }
+                    } else {
+                        LazyVStack(alignment: .leading, spacing: 16) {
+                            transcript
+                            Color.clear.frame(height: 1).id("transcript-bottom")
+                        }
+                    }
+                }
+                .padding(.horizontal, 16)
+                .padding(.top, 10)
+                .padding(.bottom, 16)
+            }
+            .onChange(of: state?.detail?.turns.count ?? 0) {
+                guard !snapshot else { return }
+                withAnimation(.spring(response: 0.28, dampingFraction: 0.88)) {
+                    proxy.scrollTo("transcript-bottom", anchor: .bottom)
                 }
             }
-            .padding(.horizontal, 16)
-            .padding(.top, 10)
-            .padding(.bottom, 16)
         }
         #if os(iOS)
         .scrollDismissesKeyboard(.interactively)
         #endif
         .safeAreaInset(edge: .top, spacing: 0) {
-            let host = thread?.environment?.name ?? store.activeEnvironment.map(prefs.name) ?? "Offline"
             CanvasBar(
                 goBack: goBack,
                 badgeCount: badgeCount,
                 title: bot?.name ?? thread.map(prefs.title) ?? "Thread",
-                subtitle: bot == nil ? Text("\(host) · \(Text(thread?.branch ?? "—").monospaced())") : nil,
                 bot: bot,
-                online: store.activeEnvironment?.isOnline == true,
                 newThread: newThread
             ) {
                 if let thread { menu(thread) }
