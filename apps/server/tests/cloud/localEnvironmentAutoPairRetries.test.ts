@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import * as Effect from "effect/Effect";
-import { CLOUD_URL, SESSION_TOKEN } from "./cloudHarness.ts";
+import { CLOUD_URL, SESSION_TOKEN, USER } from "./cloudHarness.ts";
 import {
   approved,
   environment,
@@ -241,5 +241,63 @@ describe("local environment retries", () => {
     expect(remote.linked).toBe(false);
     expect(state().autoPair).toBeUndefined();
     expect(JSON.parse(readFileSync(path, "utf8")).environmentId).toBe("env_2");
+  });
+
+  it("retains and revokes a failed rollback environment after 503 before retrying registration", async () => {
+    const { run, login, remote, state, calls, untilPaired } = setup([30, 30]);
+    remote.fail = "/pair/poll,/env_1";
+    await run((service) =>
+      Effect.gen(function* () {
+        yield* login(service);
+        yield* waitFor(() => state().autoPair?.environmentId === environment.id);
+        expect(calls("/env_1")).toHaveLength(1);
+        expect(remote.linked).toBe(true);
+        remote.fail = "";
+        yield* untilPaired;
+      }),
+    );
+    expect(calls("/env_1")).toHaveLength(2);
+    expect(calls("/pair/start")).toHaveLength(2);
+    expect(state().autoPair?.environmentId).toBe(environment.id);
+  });
+
+  it("retries offline unpair revocation on 429 before opting out", async () => {
+    const { run, login, remote, path, state, calls } = setup([30, 30]);
+    await run((service) =>
+      Effect.gen(function* () {
+        yield* login(service);
+        remote.fail = "/environments";
+        yield* login(service);
+        rmSync(path);
+        remote.status = 429;
+        remote.fail = "/env_1";
+        yield* waitFor(() => calls("/env_1").length === 1);
+        expect(state().autoPair?.environmentId).toBe(environment.id);
+        remote.fail = "";
+        yield* waitFor(() => state().autoPair?.environmentId === null);
+      }),
+    );
+    expect(remote.linked).toBe(false);
+    expect(state().autoPair?.environmentId).toBeNull();
+  });
+
+  it("retries expired-account revocation on 503 before replacing credentials", async () => {
+    const { run, expire, remote, path, state, calls } = setup([30, 30]);
+    await expire();
+    remote.fail = "/env_1";
+    await run((service) =>
+      Effect.gen(function* () {
+        yield* service.startSignIn();
+        yield* service.pollSignIn();
+        yield* waitFor(() => calls("/env_1").length === 1);
+        expect(existsSync(path)).toBe(true);
+        expect(remote.linked).toBe(true);
+        remote.fail = "";
+        yield* waitFor(() => state().autoPair?.accountId === USER.id);
+      }),
+    );
+    expect(calls("/env_1").length).toBeGreaterThanOrEqual(2);
+    expect(String(state().autoPair?.accountId)).toBe(USER.id);
+    expect(state().autoPair?.environmentId).toBe(environment.id);
   });
 });

@@ -58,7 +58,7 @@ export const makeSessionLifecycle = (
     fresh: boolean,
     stop: Latch.Latch,
   ) => {
-    const run = { fresh, observedCredsId: null };
+    const run = { fresh, observedCredsId: null, pendingRollbackId: null };
     const attempt = (initialAttempt: boolean) =>
       Effect.gen(function* () {
         if (stop.isOpen() || activeSession()?.token !== session.token) return false;

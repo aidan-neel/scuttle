@@ -82,7 +82,8 @@ export const setup = (startupRetryMs = [10, 20]) => {
     if (route.endsWith("/password/login"))
       return json({ sessionToken: nextToken(), user: PASSWORD_USER });
     if (remote.holdStart && route.endsWith("/pair/start")) return new Promise<Response>(() => {});
-    if (remote.fail && route.endsWith(remote.fail)) return json({}, remote.status);
+    if (remote.fail && remote.fail.split(",").some((suffix) => route.endsWith(suffix)))
+      return json({}, remote.status);
     if (route.endsWith("/pair/start"))
       return json({
         code,

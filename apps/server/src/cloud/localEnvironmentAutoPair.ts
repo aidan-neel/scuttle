@@ -29,6 +29,7 @@ type Session = NonNullable<CloudState["session"]>;
 interface RegistrationRun {
   readonly fresh: boolean;
   observedCredsId: EnvironmentId | null;
+  pendingRollbackId: EnvironmentId | null;
 }
 
 export interface LocalEnvironmentOptions {
@@ -67,7 +68,8 @@ export const makeLocalEnvironment = (
 
   const isTransient = (error: unknown) =>
     error instanceof CloudUnavailableError ||
-    (error instanceof CloudRequestError && error.status >= 500 && error.status < 600);
+    (error instanceof CloudRequestError &&
+      (error.status === 429 || (error.status >= 500 && error.status < 600)));
 
   const revoke = (auth: Pick<Session, "issuer" | "token">, id: string, fallbackToken?: string) => {
     const send = (token: string) =>
@@ -153,7 +155,13 @@ export const makeLocalEnvironment = (
         prior?.server === server &&
         prior.environmentId === creds.environmentId
       ) {
-        yield* revoke({ issuer: server, token: creds.machineToken }, creds.environmentId);
+        const outcome = yield* revoke(
+          { issuer: server, token: creds.machineToken },
+          creds.environmentId,
+        );
+        if (outcome === "retry") {
+          return yield* Effect.fail(new CloudUnavailableError({ cloudUrl: server }));
+        }
         if (local()?.machineToken !== creds.machineToken) return;
         yield* deleteCredentials(path);
         run.observedCredsId = null;
@@ -172,7 +180,9 @@ export const makeLocalEnvironment = (
         if (outcome === "retry") {
           return yield* Effect.fail(new CloudUnavailableError({ cloudUrl: server }));
         }
-        if (!fresh) {
+        const fromRollback = run.pendingRollbackId === pair.environmentId;
+        if (fromRollback) run.pendingRollbackId = null;
+        if (!fresh && !fromRollback) {
           yield* optOut(session, server);
           return;
         }
@@ -231,13 +241,20 @@ export const makeLocalEnvironment = (
       if (store.get().session?.token !== session.token) return;
 
       let writtenToken: string | undefined;
-      const rollback = Effect.fn("LocalEnvironment.rollback")(function* (id: string) {
+      const rollback = Effect.fn("LocalEnvironment.rollback")(function* (id: EnvironmentId) {
         const current = local();
         if (current?.environmentId === id && current.machineToken === writtenToken) {
           yield* deleteCredentials(path);
         }
 
-        yield* revoke(session, id);
+        const outcome = yield* revoke(session, id);
+        if (outcome === "retry") {
+          run.pendingRollbackId = id;
+          yield* store.update((state) => ({
+            ...state,
+            autoPair: { server, accountId: session.user.id, environmentId: id },
+          }));
+        }
       });
 
       yield* Effect.acquireUseRelease(
