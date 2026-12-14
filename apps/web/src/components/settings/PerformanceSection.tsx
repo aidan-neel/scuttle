@@ -21,7 +21,7 @@ import { formatElapsedSeconds } from "@/lib/format.ts";
 import { cn } from "@/lib/utils";
 import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
 import { OUTCOME_TONE, PerformanceRunRow } from "./PerformanceRunRow.tsx";
-import { SettingsGroup, SwitchRow } from "./primitives.tsx";
+import { SETTINGS_STACK, SettingsGroup, SwitchRow } from "./primitives.tsx";
 import { SAMPLE_PERFORMANCE_SUMMARY } from "./SettingsSkeletons.tsx";
 import { formatUsd } from "./usage/usageFormat.ts";
 
@@ -132,7 +132,7 @@ function TrackedDetails({
     <AnimatePresence initial={false}>
       {visible && (
         <HeightReveal key="details">
-          <div className="space-y-6 pt-6 pb-1">{children}</div>
+          <div className="space-y-8 pt-8 pb-1">{children}</div>
         </HeightReveal>
       )}
     </AnimatePresence>
@@ -363,7 +363,7 @@ export function PerformanceSection() {
           label="Loading model performance"
           error={error !== null && summary === null ? <div /> : undefined}
         >
-          <div className="space-y-6">
+          <div className={SETTINGS_STACK}>
             <SettingsGroup className="grid grid-cols-2 divide-y-0 sm:grid-cols-4">
               <Kpi label="Measured runs" value={String(kpis.measuredRuns)} />
               <Kpi label="Rated runs" value={String(kpis.ratedRuns)} />

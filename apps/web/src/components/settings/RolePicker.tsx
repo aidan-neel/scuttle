@@ -25,8 +25,8 @@ export function RolePicker({
   }
 
   return (
-    <div className="flex min-w-0 items-center gap-2">
-      <div className="flex w-44 min-w-0 rounded-control border border-edge bg-fg/[0.025] [&>button]:w-full [&>button]:justify-between">
+    <div className="flex h-8 w-64 max-w-full min-w-0 items-center gap-0.5 rounded-control bg-fg/[0.03] p-0.5 shadow-[inset_0_0_0_1px_var(--color-edge)]">
+      <div className="flex min-w-0 flex-1 [&>button]:w-full [&>button>:last-child]:ml-auto">
         <ModelPicker
           label={label + " model"}
           showEffort={false}
@@ -37,8 +37,9 @@ export function RolePicker({
           onChange={onChange}
         />
       </div>
-      <div className="flex w-21 shrink-0 items-center justify-start">
-        {selection && efforts.length > 0 ? (
+      {selection && efforts.length > 0 ? (
+        <>
+          <span aria-hidden className="h-4 w-px shrink-0 bg-line" />
           <Picker<EffortLevel | "default">
             label={label + " effort"}
             value={selection.effort ?? "default"}
@@ -48,13 +49,16 @@ export function RolePicker({
             ]}
             onValueChange={changeEffort}
             variant="ghost"
+            className="h-7"
           />
-        ) : (
-          <span className="pl-2 text-label text-fg-muted">
-            {selection?.effort ? EFFORT_LABELS[selection.effort] : null}
+        </>
+      ) : (
+        selection?.effort && (
+          <span className="shrink-0 px-2 text-label text-fg-muted">
+            {EFFORT_LABELS[selection.effort]}
           </span>
-        )}
-      </div>
+        )
+      )}
     </div>
   );
 }

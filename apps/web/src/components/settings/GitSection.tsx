@@ -84,7 +84,7 @@ export function GitSection() {
 
   return (
     <>
-      <section className="space-y-2">
+      <section className="flex flex-col gap-2.5">
         <SettingsGroupHeading
           title="Accounts"
           action={

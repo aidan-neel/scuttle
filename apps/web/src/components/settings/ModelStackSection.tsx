@@ -12,15 +12,16 @@ import { Button } from "@/components/ui/Button.tsx";
 import { BotIdenticon } from "@/components/ui/BotIdenticon.tsx";
 import { Identicon } from "@/components/ui/Identicon.tsx";
 import { Picker } from "@/components/ui/Picker.tsx";
-import { cn } from "@/lib/utils";
+import { type SegmentOption, SegmentedControl } from "@/components/ui/SegmentedControl.tsx";
 import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
 import { CustomRolesGroup } from "./CustomRolesGroup.tsx";
 import { ModelStackGate } from "./ModelStackGate.tsx";
 import { TaskRoles } from "./TaskRoles.tsx";
 import { SettingsGroup } from "./primitives.tsx";
 import { SeatGroupRow } from "./SeatGroupRow.tsx";
+import type { StackScopeKind } from "./stackInheritance.tsx";
 
-export type StackScopeKind = "global" | "project" | "agent";
+export type { StackScopeKind };
 
 interface ModelStackSectionProps {
   readonly initialScope?: StackScopeKind | undefined;
@@ -28,15 +29,19 @@ interface ModelStackSectionProps {
   readonly initialAgentId?: string | undefined;
 }
 
-const SCOPE_OPTIONS: ReadonlyArray<{ readonly kind: StackScopeKind; readonly label: string }> = [
-  { kind: "global", label: "Global" },
-  { kind: "project", label: "Project" },
-  { kind: "agent", label: "Bot" },
+const SCOPE_OPTIONS: ReadonlyArray<SegmentOption<StackScopeKind>> = [
+  { value: "global", label: "Global" },
+  { value: "project", label: "Project" },
+  { value: "agent", label: "Bot" },
 ];
 
 const REVIEW_GROUPS = [
-  { key: "panel", title: "Review", description: "2 to 6 distinct models" },
-  { key: "council", title: "Council", description: "3 or 4 vendors at high effort or above" },
+  { key: "panel", title: "Review", description: "2 to 6 distinct models review in parallel" },
+  {
+    key: "council",
+    title: "Council",
+    description: "3 or 4 vendors deliberate at high effort or above",
+  },
 ] as const;
 
 export function ModelStackSection({
@@ -128,71 +133,63 @@ export function ModelStackSection({
       onEnabledChange={(enabled) => save(setModelStackEnabled(enabled))}
       error={saveError}
     >
-      <div className="flex flex-wrap items-center gap-2">
-        <div
-          role="group"
-          aria-label="Configuration scope"
-          className="relative flex items-center rounded-control bg-fg/5 p-0.5"
-        >
-          {SCOPE_OPTIONS.map(({ kind, label }) => {
-            const active = scopeKind === kind;
-            return (
-              <button
-                key={kind}
-                type="button"
-                tabIndex={0}
-                aria-pressed={active}
-                onClick={() => setScopeKind(kind)}
-                className={cn(
-                  "relative inline-flex h-7 cursor-pointer items-center rounded-control px-3 text-label outline-none transition-colors duration-(--dur-hover) ease-hover active:scale-[0.98] focus-visible:shadow-focus",
-                  active
-                    ? "bg-primary text-on-primary shadow-raised"
-                    : "text-fg-muted hover:bg-(--wash) hover:text-fg-secondary",
-                )}
-              >
-                <span className="relative z-10">{label}</span>
-              </button>
-            );
-          })}
+      <div className="flex flex-col gap-2.5">
+        <div className="flex flex-wrap items-center gap-2">
+          <SegmentedControl
+            label="Configuration scope"
+            value={scopeKind}
+            options={SCOPE_OPTIONS}
+            onValueChange={setScopeKind}
+            className="w-60"
+          />
+
+          {scopeKind === "project" && activeProject && (
+            <Picker
+              label="Project scope"
+              value={activeProject.id}
+              options={projects.map((p) => ({
+                value: p.id,
+                label: p.name,
+                icon: <Identicon name={p.name} size="sm" className="size-3" />,
+              }))}
+              onValueChange={setSelectedProjectId}
+            />
+          )}
+
+          {scopeKind === "agent" && activeAgent && (
+            <Picker
+              label="Bot scope"
+              value={activeAgent.id}
+              options={agents.map((a) => ({
+                value: a.id,
+                label: `${a.name} (${a.projectName})`,
+                icon: <BotIdenticon avatar={botAvatarFor(a)} size="sm" className="size-3" />,
+              }))}
+              onValueChange={setSelectedAgentId}
+            />
+          )}
+
+          <span className="flex-1" />
+
+          {hasAnyOverrides && activeScope && (
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => setResetScope(modelTierScopeKey(activeScope))}
+              className="text-fg-muted"
+            >
+              {scopeKind === "global" ? "Clear all" : "Reset overrides"}
+            </Button>
+          )}
         </div>
-
-        {scopeKind === "project" && activeProject && (
-          <Picker
-            label="Project scope"
-            value={activeProject.id}
-            options={projects.map((p) => ({
-              value: p.id,
-              label: p.name,
-              icon: <Identicon name={p.name} size="sm" className="size-3" />,
-            }))}
-            onValueChange={setSelectedProjectId}
-          />
-        )}
-
-        {scopeKind === "agent" && activeAgent && (
-          <Picker
-            label="Bot scope"
-            value={activeAgent.id}
-            options={agents.map((a) => ({
-              value: a.id,
-              label: `${a.name} (${a.projectName})`,
-              icon: <BotIdenticon avatar={botAvatarFor(a)} size="sm" className="size-3" />,
-            }))}
-            onValueChange={setSelectedAgentId}
-          />
-        )}
-
-        <span className="flex-1" />
-
-        {hasAnyOverrides && activeScope && (
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => setResetScope(modelTierScopeKey(activeScope))}
-            className="text-meta text-fg-muted"
-          >
-            {scopeKind === "global" ? "Clear all" : "Reset overrides"}
-          </Button>
+        {activeScope && (
+          <p className="px-0.5 text-label text-fg-muted">
+            {scopeKind === "global"
+              ? "Defaults for every project and bot."
+              : scopeKind === "project"
+                ? `Overrides for ${activeProject?.name ?? "this project"}. Anything unset inherits from Global.`
+                : `Overrides for ${activeAgent?.name ?? "this bot"}. Anything unset inherits from its project, then Global.`}
+          </p>
         )}
       </div>
 
@@ -213,13 +210,22 @@ export function ModelStackSection({
         />
       )}
       {activeScope === null ? (
-        <div className="rounded-card bg-panel px-4 py-5 text-label text-fg-muted shadow-raised">
+        <div className="rounded-card bg-panel px-4 py-6 text-center text-label text-fg-muted shadow-raised">
           {scopeKind === "project"
             ? "Add a project first to set per-project models."
             : "Create a bot first to set per-bot models."}
         </div>
       ) : (
         <>
+          <TaskRoles
+            providers={providers}
+            layer={currentLayer}
+            resolved={resolved}
+            scopeKind={scopeKind}
+            projectName={effectiveProjectName}
+            onChange={patchLayer}
+          />
+
           <CustomRolesGroup
             key={modelTierScopeKey(activeScope)}
             roles={resolved.customRoles}
@@ -227,20 +233,12 @@ export function ModelStackSection({
             scope={scopeKind}
             providers={providers}
             onChange={(roles) => patchLayer("customRoles", roles.length ? roles : undefined)}
-          >
-            <TaskRoles
-              providers={providers}
-              layer={currentLayer}
-              resolved={resolved}
-              scopeKind={scopeKind}
-              projectName={effectiveProjectName}
-              onChange={patchLayer}
-            />
-          </CustomRolesGroup>
+          />
 
           <SettingsGroup
             key={`${scopeKind}-${activeProject?.id ?? ""}-${activeAgent?.id ?? ""}`}
             title="Review groups"
+            description="Multi-model reviews that workflows can call on."
           >
             {REVIEW_GROUPS.map((group) => {
               const slot = resolved[group.key];

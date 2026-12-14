@@ -139,7 +139,7 @@ export function AcpRegistryBrowser({ onInstalled }: AcpRegistryBrowserProps) {
   const showSkeleton = loading && agents.length === 0;
 
   return (
-    <section className="space-y-2">
+    <section className="flex flex-col gap-2.5">
       <SettingsGroupHeading
         title="ACP Registry"
         action={
