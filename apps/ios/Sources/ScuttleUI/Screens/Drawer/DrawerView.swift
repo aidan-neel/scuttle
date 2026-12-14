@@ -5,6 +5,7 @@ struct DrawerView: View {
     let store: ScuttleStore
     let selected: String?
     let navigate: (String?, ShellRoute) -> Void
+    let compose: () -> Void
     let present: (ShellSheet) -> Void
     let onArchiveActive: (() -> Void)?
 
@@ -13,253 +14,244 @@ struct DrawerView: View {
     @Environment(\.isSnapshotRendering) private var snapshot
     @State private var query = ""
     @State private var scope: SearchScope = .all
+    @State private var showPinned = true
     @State private var showWorkerHistory = false
     @FocusState private var searchFocused: Bool
 
     var body: some View {
+        let index = DrawerIndex(store: store, prefs: prefs, query: query, scope: scope)
+        let isFiltering = index.isFiltering
+
         ScuttleScroll {
             if snapshot {
-                VStack(alignment: .leading, spacing: 0) { homeContent }
-                    .padding(.bottom, 20)
+                VStack(alignment: .leading, spacing: 0) { listing(index) }
+                    .padding(.bottom, 16)
             } else {
-                LazyVStack(alignment: .leading, spacing: 0) { homeContent }
-                    .padding(.bottom, 20)
+                LazyVStack(alignment: .leading, spacing: 0) { listing(index) }
+                    .padding(.bottom, 16)
             }
         }
-        #if os(iOS)
-        .scrollDismissesKeyboard(.interactively)
-        #endif
         .refreshable { await store.refreshAccountAndWorkspaces() }
-        .safeAreaInset(edge: .top, spacing: 0) {
-            VStack(spacing: 0) {
-                topBar
-                InboxSearchBar(
-                    query: $query, scope: $scope, searchFocused: $searchFocused,
-                    searching: searchFocused || isFiltering, endSearch: endSearch, present: present
-                )
-            }
-            .background(palette.sidebar.ignoresSafeArea(edges: .top))
+        .safeAreaInset(edge: .top, spacing: 0) { header }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            DrawerDock(
+                query: $query, scope: $scope, searchFocused: $searchFocused,
+                isSearching: searchFocused || isFiltering, endSearch: endSearch,
+                openSettings: { present(.settings) }, compose: compose
+            )
         }
-        .background(palette.sidebar.ignoresSafeArea())
         .foregroundStyle(palette.fg)
         .buttonStyle(.plain)
     }
 
-    @ViewBuilder private var homeContent: some View {
-        if store.environments.isEmpty {
+    @ViewBuilder private func listing(_ index: DrawerIndex) -> some View {
+        let bots = index.bots
+        let threads = index.threads
+
+        connectionNotice
+
+        if index.isFiltering {
+            searchResults(bots: bots, threads: threads)
+        } else {
+            botRows(bots)
+            library(threads)
+        }
+    }
+
+    private var header: some View {
+        VStack(alignment: .leading, spacing: 2) {
             HStack(spacing: 10) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("No environment connected")
-                        .font(.system(size: 14, weight: .semibold))
-                        .foregroundStyle(palette.fg)
-                    Text("Pair a machine or add a server URL to sync bots, projects, and providers.")
-                        .font(.system(size: 12.5))
-                        .foregroundStyle(palette.fgSubtle)
-                }
-                Spacer(minLength: 6)
-                Button("Set up") { present(.environments) }
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(palette.onPrimary)
-                    .padding(.horizontal, 12)
-                    .frame(height: 32)
-                    .scuttlePrimaryButton(in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-                    .buttonStyle(PressableStyle())
+                ScuttleMarkView(size: 26).accessibilityHidden(true)
+                ScuttleWordmark(size: 28).accessibilityAddTraits(.isHeader)
+                Spacer(minLength: 8)
+                workspaceMenu
             }
-            .padding(12)
-            .scuttleRaisedCard(cornerRadius: 12)
-            .padding(.horizontal, 16)
-            .padding(.top, 8)
+            machineLine
+        }
+        .padding(.leading, 24)
+        .padding(.trailing, 16)
+        .padding(.top, 4)
+        .padding(.bottom, 6)
+        .background {
+            LinearGradient(
+                stops: [
+                    .init(color: palette.sidebar, location: 0),
+                    .init(color: palette.sidebar.opacity(0.9), location: 0.65),
+                    .init(color: palette.sidebar.opacity(0), location: 1),
+                ],
+                startPoint: .top, endPoint: .bottom
+            )
+            .padding(.bottom, -18)
+            .ignoresSafeArea(edges: .top)
+            .allowsHitTesting(false)
+        }
+    }
+
+    private var workspaceMenu: some View {
+        ActionMenu {
+            Button("Usage & Limits", systemImage: "chart.xyaxis.line") { present(.usage) }
+            Button("Providers", systemImage: "cpu") { present(.providers) }
+            Button("Environments", systemImage: "desktopcomputer") { present(.environments) }
+        } label: {
+            Image(systemName: "ellipsis")
+                .font(.system(size: 18, weight: .semibold))
+                .foregroundStyle(palette.fg)
+                .frame(width: 48, height: 48)
+                .scuttleGlassControl(in: Circle())
+                .contentShape(Circle())
+        }
+        .accessibilityLabel("Workspace menu")
+    }
+
+    @ViewBuilder private var machineLine: some View {
+        if !store.environments.isEmpty {
+            Button { present(.environments) } label: {
+                HStack(spacing: 7) {
+                    OnlineDot(online: store.activeEnvironment?.isOnline == true)
+                    Text(store.activeEnvironment.map(prefs.name) ?? "Choose a machine")
+                        .lineLimit(1)
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 11, weight: .semibold))
+                }
+                .font(.system(size: 15))
+                .foregroundStyle(palette.fgSubtle)
+                .frame(minHeight: 36)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(PressableStyle(pressedScale: 0.97))
+            .accessibilityHint("Shows environments")
+        }
+    }
+
+    @ViewBuilder private var connectionNotice: some View {
+        if store.environments.isEmpty {
+            VStack(alignment: .leading, spacing: 6) {
+                Text("No environment connected")
+                    .font(.system(size: 17, weight: .semibold))
+                Text("Pair a machine or add a server URL to sync bots, projects, and providers.")
+                    .font(.system(size: 15))
+                    .foregroundStyle(palette.fgSubtle)
+                    .fixedSize(horizontal: false, vertical: true)
+                Button("Set up a machine") { present(.environments) }
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(palette.canvas)
+                    .padding(.horizontal, 16)
+                    .frame(height: 40)
+                    .background(palette.fg, in: Capsule())
+                    .buttonStyle(PressableStyle())
+                    .padding(.top, 6)
+            }
+            .padding(16)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(palette.raised, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
         } else if let error = store.activeConnection?.lastError {
             HStack(spacing: 10) {
                 Text(error)
-                    .font(.footnote)
+                    .font(.system(size: 15))
                     .foregroundStyle(palette.danger)
                     .lineLimit(2)
                 Spacer(minLength: 6)
                 Button("Environments") { present(.environments) }
-                    .font(.system(size: 12.5, weight: .medium))
+                    .font(.system(size: 14, weight: .medium))
                     .foregroundStyle(palette.fg)
-                    .padding(.horizontal, 10)
-                    .frame(height: 28)
-                    .scuttleRaisedButton(in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+                    .padding(.horizontal, 14)
+                    .frame(height: 36)
+                    .scuttleGlassControl(in: Capsule())
                     .buttonStyle(PressableStyle())
             }
-            .padding(.horizontal, 16)
-            .padding(.top, 6)
-            .padding(.bottom, 6)
+            .padding(.leading, 24)
+            .padding(.trailing, 16)
+            .padding(.vertical, 8)
         }
-
-        if !isFiltering || !matchingBots.isEmpty {
-            botsSection
-        }
-
-        threadsSection
     }
 
-    private var topBar: some View {
-        let account = AccountSummary(auth: store.auth)
-        return HStack(spacing: 10) {
-            Button { present(.settings) } label: {
-                ZStack {
-                    if case .directOnly = store.auth {
-                        Image(systemName: "gearshape")
-                            .font(.system(size: 21, weight: .medium))
-                    } else {
-                        Circle().fill(palette.accent)
-                            .frame(width: 32, height: 32)
-                        Text(String(account.name.prefix(1)).uppercased())
-                            .font(.system(size: 15, weight: .semibold))
-                            .foregroundStyle(palette.onPrimary)
-                    }
-                }
-                .frame(width: 44, height: 44)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(PressableStyle())
-            .accessibilityLabel("Settings")
-
-            Spacer(minLength: 0)
-
-            Button(action: newThread) {
-                Image(systemName: "square.and.pencil")
-                    .font(.system(size: 21, weight: .medium))
-                    .foregroundStyle(palette.accentText)
-                    .frame(width: 44, height: 44)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(PressableStyle())
-            .accessibilityLabel("New thread")
-            .contextMenu {
-                Button("New thread", systemImage: "square.and.pencil", action: newThread)
-                Button("New bot", systemImage: "sparkles") { present(.createBot) }
-            }
-        }
-        .overlay { Text("Scuttle").font(.title3.bold()).accessibilityAddTraits(.isHeader) }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 3)
-    }
-
-    private func newThread() {
-        navigate(store.activeEnvironmentId, .draft(UUID()))
-    }
-
-    private var botsSection: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HStack {
-                Text("Bots")
-                    .font(.title3.bold())
-                    .accessibilityAddTraits(.isHeader)
-                Spacer()
-                Button {
-                    present(.createBot)
-                } label: {
-                    HStack(spacing: 4) {
-                        Image(systemName: "plus").font(.system(size: 11.5, weight: .semibold))
-                        Text("New bot").font(.subheadline.weight(.semibold))
-                    }
-                    .foregroundStyle(palette.accentText)
+    @ViewBuilder private func botRows(_ bots: [UnifiedBot]) -> some View {
+        HStack {
+            Text("Bots")
+                .foregroundStyle(palette.fgSubtle)
+                .accessibilityAddTraits(.isHeader)
+            Spacer()
+            Button { present(.createBot) } label: {
+                Label("New bot", systemImage: "plus")
                     .frame(minHeight: 44)
                     .contentShape(Rectangle())
-                }
-                .buttonStyle(PressableStyle())
             }
-            .padding(.horizontal, 16)
-
-            if matchingBots.isEmpty {
-                Text("You have no bots")
-                    .font(.subheadline)
-                    .foregroundStyle(palette.fgSubtle)
-                    .padding(.horizontal, 16)
-                    .padding(.bottom, 12)
-            } else {
-                ForEach(matchingBots) { entry in
-                    BotListRow(store: store, entry: entry) {
-                        if let id = entry.bot.threadId { navigate(entry.envId, .thread(id)) }
-                    }
-                }
-            }
+            .buttonStyle(PressableStyle())
         }
-        .padding(.top, 2)
+        .font(.system(size: 15, weight: .semibold))
+        .padding(.horizontal, 24)
+
+        if bots.isEmpty {
+            Text("You have no bots")
+                .font(.system(size: 15))
+                .foregroundStyle(palette.fgSubtle)
+                .padding(.horizontal, 24)
+                .padding(.vertical, 8)
+        } else {
+            ForEach(bots, content: botRow)
+        }
     }
 
-    private var threadsSection: some View {
-        var items: [UnifiedThread] = []
-        var workers: [UnifiedThread] = []
-        let groupWorkers = !isFiltering
-        for entry in flatThreads {
-            if groupWorkers && entry.thread.isIdleWorker && !prefs.pinned(entry.thread) {
-                workers.append(entry)
-            } else {
-                items.append(entry)
-            }
+    private func botRow(_ entry: UnifiedBot) -> some View {
+        BotListRow(store: store, entry: entry, showsMachine: showsMachine) {
+            if let id = entry.bot.threadId { navigate(entry.envId, .thread(id)) }
+        }
+    }
+
+    @ViewBuilder private func library(_ threads: [UnifiedThread]) -> some View {
+        let pinned = threads.filter { prefs.pinned($0.thread) }
+        let unpinned = threads.filter { !prefs.pinned($0.thread) }
+        let recents = unpinned.filter { !$0.thread.isIdleWorker }
+        let workers = unpinned.filter(\.thread.isIdleWorker)
+
+        if !pinned.isEmpty {
+            collapsibleHeader("Pinned", count: nil, isExpanded: $showPinned)
+            if showPinned { threadRows(pinned) }
         }
 
-        return VStack(alignment: .leading, spacing: 0) {
-            if isFiltering && items.isEmpty && matchingBots.isEmpty {
-                VStack(spacing: 8) {
-                    Text(query.isEmpty ? "No matching conversations" : "No matches for “\(query)”")
-                        .font(.subheadline.weight(.medium))
-                        .foregroundStyle(palette.fgMuted)
+        sectionHeader("Recents")
+        if recents.isEmpty {
+            Text("Threads you start show up here.")
+                .font(.system(size: 15))
+                .foregroundStyle(palette.fgSubtle)
+                .padding(.horizontal, 24)
+                .padding(.vertical, 8)
+        } else {
+            threadRows(recents)
+        }
 
-                    Button("Clear search", action: endSearch)
-                    .font(.footnote.weight(.medium))
+        if !workers.isEmpty {
+            collapsibleHeader("Worker history", count: workers.count, isExpanded: $showWorkerHistory)
+            if showWorkerHistory { threadRows(workers) }
+        }
+    }
+
+    @ViewBuilder private func searchResults(bots: [UnifiedBot], threads: [UnifiedThread]) -> some View {
+        if bots.isEmpty && threads.isEmpty {
+            VStack(spacing: 10) {
+                Text(query.isEmpty ? "No matching conversations" : "No matches for “\(query)”")
+                    .font(.system(size: 17, weight: .medium))
+                    .foregroundStyle(palette.fgMuted)
+                    .multilineTextAlignment(.center)
+                Button("Clear search", action: endSearch)
+                    .font(.system(size: 15, weight: .medium))
                     .foregroundStyle(palette.accentText)
+                    .frame(minHeight: 44)
                     .buttonStyle(PressableStyle())
-                }
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 40)
-            } else if !isFiltering || !items.isEmpty {
-                HStack(spacing: 6) {
-                    Text("Threads")
-                        .font(.title3.bold())
-                        .accessibilityAddTraits(.isHeader)
-                    Spacer()
-                    if !items.isEmpty {
-                        Text("\(items.count)")
-                            .font(.system(size: 13).monospacedDigit())
-                            .foregroundStyle(palette.fgSubtle)
-                    }
-                }
-                .padding(.horizontal, 16)
-                .padding(.top, 16)
-                .padding(.bottom, 6)
-
-                if items.isEmpty {
-                    Button(action: newThread) {
-                        Label("New thread", systemImage: "square.and.pencil")
-                            .font(.system(size: 15.5, weight: .medium))
-                            .frame(maxWidth: .infinity, minHeight: 46, alignment: .leading)
-                            .padding(.horizontal, 10)
-                    }
-                    .buttonStyle(RowButtonStyle())
-                    .padding(.horizontal, 8)
-                }
-
-                threadRows(items)
-
-                if !workers.isEmpty {
-                    Button {
-                        showWorkerHistory.toggle()
-                    } label: {
-                        HStack(spacing: 8) {
-                            Text("Worker history")
-                                .font(.headline)
-                            Spacer()
-                            Text("\(workers.count)")
-                                .font(.subheadline.monospacedDigit())
-                            Image(systemName: showWorkerHistory ? "chevron.down" : "chevron.right")
-                                .font(.footnote.weight(.semibold))
-                        }
-                        .foregroundStyle(palette.fgMuted)
-                        .frame(minHeight: 46)
-                        .padding(.horizontal, 8)
-                    }
-                    .buttonStyle(RowButtonStyle())
-                    .padding(.horizontal, 8)
-                    .accessibilityValue(showWorkerHistory ? "Expanded" : "Collapsed")
-
-                    if showWorkerHistory { threadRows(workers) }
-                }
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.horizontal, 24)
+            .padding(.vertical, 48)
+        } else {
+            if !bots.isEmpty {
+                sectionHeader("Bots")
+                ForEach(bots, content: botRow)
+            }
+            if !threads.isEmpty {
+                sectionHeader("Threads")
+                threadRows(threads)
             }
         }
     }
@@ -270,139 +262,60 @@ struct DrawerView: View {
                 store: store,
                 thread: entry.thread,
                 selected: entry.thread.id == selected,
-                machineName: entry.machineName,
+                machineName: showsMachine ? entry.machineName : nil,
                 machineOnline: entry.machineOnline,
                 present: present,
                 onArchiveActive: onArchiveActive
             ) {
                 navigate(entry.envId, .thread(entry.thread.id))
             }
-            .padding(.horizontal, 8)
         }
+    }
+
+    private func sectionHeader(_ title: String) -> some View {
+        Text(title)
+            .font(.system(size: 15, weight: .semibold))
+            .foregroundStyle(palette.fgSubtle)
+            .frame(maxWidth: .infinity, minHeight: 40, alignment: .leading)
+            .padding(.horizontal, 24)
+            .padding(.top, 18)
+            .accessibilityAddTraits(.isHeader)
+    }
+
+    private func collapsibleHeader(_ title: String, count: Int?, isExpanded: Binding<Bool>) -> some View {
+        Button {
+            withAnimation(Motion.snappy) { isExpanded.wrappedValue.toggle() }
+        } label: {
+            HStack(spacing: 8) {
+                Text(title)
+                    .font(.system(size: 15, weight: .semibold))
+                Spacer(minLength: 8)
+                if let count {
+                    Text("\(count)")
+                        .font(.system(size: 15).monospacedDigit())
+                }
+                Image(systemName: "chevron.down")
+                    .font(.system(size: 13, weight: .semibold))
+                    .rotationEffect(.degrees(isExpanded.wrappedValue ? 0 : -90))
+            }
+            .foregroundStyle(palette.fgSubtle)
+            .padding(.horizontal, 12)
+            .frame(minHeight: 40)
+        }
+        .buttonStyle(RowButtonStyle())
+        .padding(.horizontal, 12)
+        .padding(.top, 18)
+        .accessibilityAddTraits(.isHeader)
+        .accessibilityValue(isExpanded.wrappedValue ? "Expanded" : "Collapsed")
+    }
+
+    private var showsMachine: Bool {
+        store.environments.count > 1
     }
 
     private func endSearch() {
         query = ""
         scope = .all
         searchFocused = false
-    }
-
-    private var isFiltering: Bool {
-        !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || scope != .all
-    }
-
-    private var connectedWorkspaces: [(envId: String?, name: String?, online: Bool, workspace: WorkspaceSnapshot)] {
-        if store.environments.isEmpty {
-            return [(store.activeEnvironmentId, nil, true, store.activeWorkspace)]
-        }
-        var items: [(String?, String?, Bool, WorkspaceSnapshot)] = []
-        for env in store.environments {
-            if let ws = store.connections[env.id]?.workspace {
-                items.append((env.id, prefs.name(env), env.isOnline, ws))
-            }
-        }
-        if items.isEmpty {
-            let activeName = store.activeEnvironment.map(prefs.name)
-            return [(store.activeEnvironmentId, activeName, store.activeEnvironment?.isOnline == true, store.activeWorkspace)]
-        }
-        return items
-    }
-
-    private var matchingBots: [UnifiedBot] {
-        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        var byBotId: [String: UnifiedBot] = [:]
-        for source in connectedWorkspaces {
-            let threadsById = Dictionary(uniqueKeysWithValues: source.workspace.threads.map { ($0.id, $0) })
-            for bot in source.workspace.agents {
-                let thread = bot.threadId.flatMap { threadsById[$0] }
-                let archived = thread.map { prefs.archived($0) } ?? false
-                if scope == .archived {
-                    guard archived else { continue }
-                } else if archived {
-                    continue
-                }
-                if scope == .needsYou && thread?.status.isNeedsInput != true && bot.needsAttention != true { continue }
-                if scope == .working {
-                    let busy = bot.status == "working" || (bot.activeDelegationCount ?? 0) > 0 || thread?.status.isRunning == true
-                    if !busy { continue }
-                }
-                if !trimmed.isEmpty {
-                    let hit = bot.name.localizedCaseInsensitiveContains(trimmed)
-                        || (bot.role?.localizedCaseInsensitiveContains(trimmed) ?? false)
-                        || (bot.purpose?.localizedCaseInsensitiveContains(trimmed) ?? false)
-                        || (bot.projectName?.localizedCaseInsensitiveContains(trimmed) ?? false)
-                        || (source.name?.localizedCaseInsensitiveContains(trimmed) ?? false)
-                        || (thread.map { prefs.title($0).localizedCaseInsensitiveContains(trimmed) } ?? false)
-                    if !hit { continue }
-                }
-                let entry = UnifiedBot(
-                    envId: source.envId,
-                    machineName: bot.environment?.name ?? source.name,
-                    machineOnline: source.online,
-                    bot: bot,
-                    thread: thread
-                )
-                if let existing = byBotId[bot.id] {
-                    let entryStamp = entry.thread?.updatedAt ?? entry.bot.updatedAt ?? ""
-                    let existingStamp = existing.thread?.updatedAt ?? existing.bot.updatedAt ?? ""
-                    if (entry.machineOnline && !existing.machineOnline) || entryStamp > existingStamp {
-                        byBotId[bot.id] = entry
-                    }
-                } else {
-                    byBotId[bot.id] = entry
-                }
-            }
-        }
-        return byBotId.values.sorted { lhs, rhs in
-            if (lhs.bot.pinned == true) != (rhs.bot.pinned == true) { return lhs.bot.pinned == true }
-            return (lhs.thread?.updatedAt ?? lhs.bot.updatedAt ?? "") > (rhs.thread?.updatedAt ?? rhs.bot.updatedAt ?? "")
-        }
-    }
-
-    private var flatThreads: [UnifiedThread] {
-        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        let allBotThreadIds = Set(connectedWorkspaces.flatMap { $0.workspace.agents.compactMap(\.threadId) })
-        var byThreadId: [String: UnifiedThread] = [:]
-
-        for source in connectedWorkspaces {
-            for thread in source.workspace.threads {
-                if allBotThreadIds.contains(thread.id) { continue }
-                let archived = prefs.archived(thread)
-                if scope == .archived {
-                    guard archived else { continue }
-                } else if trimmed.isEmpty && archived {
-                    continue
-                }
-                if scope == .needsYou && !thread.status.isNeedsInput { continue }
-                if scope == .working && !thread.status.isRunning { continue }
-                if !trimmed.isEmpty {
-                    let title = prefs.title(thread)
-                    let hit = title.localizedCaseInsensitiveContains(trimmed)
-                        || thread.worker?.title.localizedCaseInsensitiveContains(trimmed) == true
-                        || thread.projectName.localizedCaseInsensitiveContains(trimmed)
-                        || (source.name?.localizedCaseInsensitiveContains(trimmed) ?? false)
-                    if !hit { continue }
-                }
-                let entry = UnifiedThread(
-                    envId: source.envId,
-                    machineName: thread.environment?.name ?? source.name,
-                    machineOnline: source.online,
-                    thread: thread
-                )
-                if let existing = byThreadId[thread.id] {
-                    if (entry.machineOnline && !existing.machineOnline) || entry.thread.updatedAt > existing.thread.updatedAt {
-                        byThreadId[thread.id] = entry
-                    }
-                } else {
-                    byThreadId[thread.id] = entry
-                }
-            }
-        }
-
-        let pinned = byThreadId.values.filter { !prefs.archived($0.thread) && prefs.pinned($0.thread) }
-            .sorted { $0.thread.updatedAt > $1.thread.updatedAt }
-        let others = byThreadId.values.filter { prefs.archived($0.thread) || !prefs.pinned($0.thread) }
-            .sorted { $0.thread.updatedAt > $1.thread.updatedAt }
-        return pinned + others
     }
 }

@@ -1,10 +1,7 @@
 import ScuttleCore
 import SwiftUI
 
-struct ThreadDraft: Equatable {
-    var projectId: String?
-    var branch: String?
-
+enum ThreadDraft {
     static func title(_ prompt: String) -> String {
         let first = prompt.trimmingCharacters(in: .whitespacesAndNewlines).prefix { !$0.isNewline }
         let line = String(first).trimmingCharacters(in: .whitespaces)
@@ -18,133 +15,129 @@ struct ThreadDraft: Equatable {
 struct DraftThreadCanvas: View {
     let store: ScuttleStore
     var badgeCount: Int = 0
-    let goBack: () -> Void
+    var focusOnOpen = false
+    let openDrawer: () -> Void
     let manage: () -> Void
     let openSettings: () -> Void
-    let startedEditing: () -> Void
     let created: (String, String) -> Void
 
     @Environment(WorkspacePreferences.self) private var prefs
     @Environment(\.palette) private var palette
-    @State private var context = ThreadDraft()
+    @State private var projectId: String?
     @State private var sendingPrompt: String?
 
     var body: some View {
         ScuttleScroll(anchorsToBottom: true) {
             if let sendingPrompt {
-                VStack(alignment: .leading, spacing: 14) {
+                VStack(alignment: .leading, spacing: 16) {
                     UserBubble(text: sendingPrompt)
                         .transition(.move(edge: .bottom).combined(with: .opacity))
                     StartingWorkLine()
                         .transition(.opacity)
                 }
-                .padding(.horizontal, 16)
+                .padding(.horizontal, 20)
                 .padding(.top, 12)
                 .padding(.bottom, 16)
-            } else {
-                Color.clear
-                    .frame(maxWidth: .infinity, minHeight: 360)
-                    .contentShape(Rectangle())
-                    .onTapGesture {
-                        #if os(iOS)
-                        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
-                        #endif
-                    }
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .overlay {
+            if sendingPrompt == nil {
+                DraftWelcome(store: store, manage: manage)
+                    .transition(.opacity)
             }
         }
         .animation(.spring(response: 0.28, dampingFraction: 0.86), value: sendingPrompt)
         .foregroundStyle(palette.fg)
         .safeAreaInset(edge: .top, spacing: 0) {
-            CanvasBar(goBack: goBack, badgeCount: badgeCount, title: "New thread")
+            CanvasHeader(leading: .drawer, badgeCount: badgeCount, onLeading: openDrawer) {
+                Spacer(minLength: 0)
+                DraftContextMenu(store: store, projectId: $projectId, project: project, manage: manage)
+                    .disabled(sendingPrompt != nil)
+                Spacer(minLength: 0)
+                Color.clear.frame(width: 44, height: 44)
+            }
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             ComposerDock(
-                store: store, context: $context, project: project, manage: manage,
-                startedEditing: startedEditing, created: created, openSettings: openSettings,
+                store: store, project: project, focusOnOpen: focusOnOpen, created: created, openSettings: openSettings,
                 onOptimisticSend: { prompt in sendingPrompt = prompt })
         }
         .onChange(of: store.activeEnvironmentId) {
-            context = ThreadDraft()
+            projectId = nil
             sendingPrompt = nil
         }
     }
 
     private var workspace: WorkspaceSnapshot { store.activeWorkspace }
     private var project: Project? {
-        workspace.localThreadProjects.first { $0.id == context.projectId } ?? prefs.project(in: workspace)
+        workspace.localThreadProjects.first { $0.id == projectId } ?? prefs.project(in: workspace)
     }
 }
 
-struct CanvasBar: View {
-    let goBack: () -> Void
-    var badgeCount: Int = 0
-    var title = "New thread"
-    var bot: AgentItem?
-    var newThread: (() -> Void)?
-    var menu: (() -> Void)?
+private struct DraftWelcome: View {
+    let store: ScuttleStore
+    let manage: () -> Void
 
+    @Environment(WorkspacePreferences.self) private var prefs
     @Environment(\.palette) private var palette
 
     var body: some View {
-        HStack(spacing: 6) {
-            Button(action: goBack) {
-                HStack(spacing: 3) {
-                    Image(systemName: "arrow.left")
-                        .font(.system(size: 20, weight: .medium))
-                    if badgeCount > 0 {
-                        Text("\(badgeCount)")
-                            .font(.caption2.bold().monospacedDigit())
-                            .foregroundStyle(palette.onPrimary)
-                            .padding(.horizontal, 5)
-                            .frame(minWidth: 18, minHeight: 18)
-                            .background(palette.primaryFill, in: Capsule())
+        VStack(spacing: 14) {
+            ScuttleMarkView(size: 40, color: palette.fgMuted)
+            Text(greeting)
+                .font(.system(size: 26, weight: .medium))
+                .tracking(-0.5)
+                .foregroundStyle(palette.fg)
+                .multilineTextAlignment(.center)
+                .lineLimit(2)
+
+            if let blocker {
+                VStack(spacing: 12) {
+                    Text(blocker)
+                        .font(.system(size: 15))
+                        .foregroundStyle(palette.fgSubtle)
+                        .multilineTextAlignment(.center)
+                    Button(action: manage) {
+                        Text(store.environments.isEmpty ? "Set up a machine" : "Environments")
+                            .font(.system(size: 15, weight: .semibold))
+                            .foregroundStyle(palette.fg)
+                            .padding(.horizontal, 18)
+                            .frame(height: 40)
+                            .scuttleGlassControl(in: Capsule())
+                            .contentShape(Capsule())
                     }
+                    .buttonStyle(PressableStyle(pressedScale: 0.96))
                 }
-                .frame(minWidth: 44, minHeight: 44)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(PressableStyle())
-            .accessibilityLabel("Back")
-
-            if let menu {
-                Button(action: menu) {
-                    HStack(spacing: 8) {
-                        if let bot {
-                            BotIdenticonView(avatar: bot.avatar ?? BotAvatar(), size: 28, mood: .idle)
-                        }
-                        Text(title)
-                        Image(systemName: "chevron.down")
-                            .font(.caption2.weight(.semibold))
-                            .foregroundStyle(palette.fgSubtle)
-                    }
-                    .frame(minHeight: 44)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(PressableStyle(pressedScale: 0.97))
-                .accessibilityHint("Shows thread actions")
-            } else {
-                Text(title)
-            }
-
-            Spacer(minLength: 0)
-
-            if let newThread {
-                Button(action: newThread) {
-                    Image(systemName: "square.and.pencil")
-                        .font(.system(size: 20, weight: .medium))
-                        .foregroundStyle(palette.accentText)
-                        .frame(width: 44, height: 44)
-                }
-                .buttonStyle(PressableStyle())
-                .accessibilityLabel("New thread")
+                .padding(.top, 4)
             }
         }
-        .font(.headline)
-        .lineLimit(1)
-        .foregroundStyle(palette.fg)
-        .padding(.horizontal, 6)
-        .padding(.vertical, 3)
-        .background(palette.canvas.ignoresSafeArea(edges: .top))
-        .overlay(alignment: .bottom) { Hairline() }
+        .padding(.horizontal, 32)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .contentShape(Rectangle())
+        .onTapGesture { Keyboard.dismiss() }
+    }
+
+    private var greeting: String {
+        let hour = Calendar.current.component(.hour, from: .now)
+        let part = switch hour {
+        case 5..<12: "Good morning"
+        case 12..<18: "Good afternoon"
+        default: "Good evening"
+        }
+        guard case .signedIn(let user, _, _) = store.auth,
+              let first = user.displayName.split(separator: " ").first
+        else { return part }
+        return "\(part), \(first)"
+    }
+
+    private var blocker: String? {
+        guard let env = store.activeEnvironment else {
+            return store.environments.isEmpty
+                ? "Pair a machine or add a server URL to start a thread."
+                : "Choose a machine to start a thread."
+        }
+        guard env.isOnline else { return "\(prefs.name(env)) is offline." }
+        return nil
     }
 }

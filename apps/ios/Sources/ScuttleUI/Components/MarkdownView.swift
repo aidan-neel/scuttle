@@ -42,7 +42,7 @@ struct MarkdownView: View, Equatable {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         } else {
-            VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: 14) {
                 ForEach(parsed) { block in
                     MarkdownBlockView(block: block, inBubble: false, palette: palette)
                         .equatable()
@@ -68,10 +68,10 @@ private struct MarkdownBubbleView: View, Equatable {
 
     var body: some View {
         let shape = UnevenRoundedRectangle(
-            topLeadingRadius: mergesTop ? 5 : 14,
-            bottomLeadingRadius: mergesBottom ? 5 : 14,
-            bottomTrailingRadius: 14,
-            topTrailingRadius: 14,
+            topLeadingRadius: mergesTop ? 6 : 20,
+            bottomLeadingRadius: mergesBottom ? 6 : 20,
+            bottomTrailingRadius: 20,
+            topTrailingRadius: 20,
             style: .continuous
         )
 
@@ -82,8 +82,8 @@ private struct MarkdownBubbleView: View, Equatable {
                         .equatable()
                 }
             }
-            .padding(.horizontal, 13)
-            .padding(.vertical, 9)
+            .padding(.horizontal, 15)
+            .padding(.vertical, 10)
             .background(palette.bubble, in: shape)
 
             Spacer(minLength: 24)
@@ -105,23 +105,23 @@ private struct MarkdownBlockView: View, Equatable {
     var body: some View {
         switch block {
         case .paragraph(_, let text):
-            prose(text, size: inBubble ? 15 : 16, expandWidth: !inBubble)
+            prose(text, size: inBubble ? 16 : 17, expandWidth: !inBubble)
         case .heading(_, let level, let text):
-            Text(InlineMarkdown.attributed(text, palette: palette, size: level <= 1 ? 18 : 16.5))
-                .font(.system(size: level <= 1 ? 18 : 16.5, weight: .semibold))
+            Text(InlineMarkdown.attributed(text, palette: palette, size: level <= 1 ? 20 : 18))
+                .font(.system(size: level <= 1 ? 20 : 18, weight: .semibold))
                 .foregroundStyle(palette.fg)
                 .padding(.top, inBubble ? 0 : 4)
                 .fixedSize(horizontal: false, vertical: true)
         case .code(_, let language, let code):
             CodeBlockView(language: language, code: code)
         case .list(_, let items):
-            VStack(alignment: .leading, spacing: inBubble ? 5 : 7) {
+            VStack(alignment: .leading, spacing: inBubble ? 5 : 8) {
                 ForEach(Array(items.enumerated()), id: \.offset) { _, item in
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
                         Text("•")
-                            .font(.system(size: 15, weight: .bold))
+                            .font(.system(size: 17, weight: .bold))
                             .foregroundStyle(palette.fgSubtle)
-                        prose(item, size: inBubble ? 15 : 16, expandWidth: !inBubble)
+                        prose(item, size: inBubble ? 16 : 17, expandWidth: !inBubble)
                     }
                 }
             }
@@ -130,7 +130,7 @@ private struct MarkdownBlockView: View, Equatable {
                 RoundedRectangle(cornerRadius: 1)
                     .fill(palette.edgeStrong)
                     .frame(width: 2)
-                prose(text, size: 15, expandWidth: !inBubble)
+                prose(text, size: 16, expandWidth: !inBubble)
                     .foregroundStyle(palette.fgMuted)
             }
             .fixedSize(horizontal: false, vertical: true)
@@ -141,7 +141,7 @@ private struct MarkdownBlockView: View, Equatable {
         Text(InlineMarkdown.attributed(text, palette: palette, size: size))
             .font(.system(size: size))
             .foregroundStyle(palette.fg)
-            .lineSpacing(size >= 16 ? 4 : 3)
+            .lineSpacing(size >= 17 ? 5 : 4)
             .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: expandWidth ? .infinity : nil, alignment: .leading)
     }
@@ -373,7 +373,7 @@ struct CodeBlockView: View {
     @State private var didCopy = false
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
 
         VStack(alignment: .leading, spacing: 0) {
             HStack {
@@ -383,9 +383,9 @@ struct CodeBlockView: View {
                 Spacer()
                 copyButton
             }
-            .padding(.leading, 12)
+            .padding(.leading, 14)
             .padding(.trailing, 6)
-            .frame(height: 30)
+            .frame(height: 34)
 
             Hairline()
 
@@ -398,10 +398,10 @@ struct CodeBlockView: View {
     @ViewBuilder
     private var codeText: some View {
         let text = Text(code)
-            .font(.system(size: 12.5, design: .monospaced))
+            .font(.system(size: 13, design: .monospaced))
             .foregroundStyle(palette.fg)
             .lineSpacing(3)
-            .padding(12)
+            .padding(14)
             .textSelection(.enabled)
 
         if isSnapshotRendering {

@@ -6,17 +6,15 @@ struct ThreadScreen: View {
     let threadId: String
     let initialDraft: String
     var badgeCount: Int = 0
-    let goBack: () -> Void
+    let leading: HeaderLeading
+    let onLeading: () -> Void
     let newThread: () -> Void
     let openSettings: () -> Void
-    let manageEnvironments: () -> Void
-    let moveEnvironment: (ThreadItem) -> Void
     let menu: (ThreadItem) -> Void
 
     @Environment(WorkspacePreferences.self) private var prefs
     @Environment(\.palette) private var palette
     @Environment(\.isSnapshotRendering) private var snapshot
-    @State private var context = ThreadDraft()
     @State private var retryError: String?
 
     var body: some View {
@@ -24,17 +22,17 @@ struct ThreadScreen: View {
             ScuttleScroll(anchorsToBottom: true) {
                 Group {
                     if snapshot {
-                        VStack(alignment: .leading, spacing: 16) { transcript }
+                        VStack(alignment: .leading, spacing: 24) { transcript }
                     } else {
-                        LazyVStack(alignment: .leading, spacing: 16) {
+                        LazyVStack(alignment: .leading, spacing: 24) {
                             transcript
                             Color.clear.frame(height: 1).id("transcript-bottom")
                         }
                     }
                 }
-                .padding(.horizontal, 16)
-                .padding(.top, 10)
-                .padding(.bottom, 16)
+                .padding(.horizontal, 20)
+                .padding(.top, 12)
+                .padding(.bottom, 20)
             }
             .onChange(of: state?.detail?.turns.count ?? 0) {
                 guard !snapshot else { return }
@@ -47,27 +45,27 @@ struct ThreadScreen: View {
         .scrollDismissesKeyboard(.interactively)
         #endif
         .safeAreaInset(edge: .top, spacing: 0) {
-            CanvasBar(
-                goBack: goBack,
-                badgeCount: badgeCount,
-                title: bot?.name ?? thread.map(prefs.title) ?? "Thread",
-                bot: bot,
-                newThread: newThread
-            ) {
-                if let thread { menu(thread) }
+            CanvasHeader(leading: leading, badgeCount: badgeCount, onLeading: onLeading) {
+                HeaderTitle(title: bot?.name ?? thread.map(prefs.title) ?? "Thread", bot: bot) {
+                    if let thread { menu(thread) }
+                }
+                HeaderActions {
+                    HeaderIconButton(systemImage: "square.and.pencil", label: "New thread", action: newThread)
+                    HeaderIconButton(systemImage: "ellipsis", label: "Thread actions") {
+                        if let thread { menu(thread) }
+                    }
+                }
             }
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if let thread {
-                VStack(spacing: 6) {
+                VStack(spacing: 0) {
                     if let pending = thread.pendingEnvironmentMove {
                         Text("Moving to \(pending.to?.name ?? "this machine") after this turn")
-                            .font(.caption).foregroundStyle(palette.fgSubtle)
+                            .font(.footnote).foregroundStyle(palette.fgSubtle)
                     }
                     ComposerDock(
-                        store: store, context: $context, manage: manageEnvironments,
-                        moveEnvironment: { moveEnvironment(thread) },
-                        thread: thread, botName: bot?.name,
+                        store: store, thread: thread, botName: bot?.name,
                         isRunning: running, initialDraft: initialDraft, openSettings: openSettings)
                 }
             }
@@ -112,16 +110,34 @@ struct ThreadScreen: View {
             if let streaming = state?.streaming, !detail.turns.contains(where: { $0.id == streaming.turnId }) {
                 StreamingTurnView(streaming: streaming, bot: bot)
             }
-            if let error = state?.error { Text(error).font(.caption).foregroundStyle(palette.danger) }
-            if let retryError { Text(retryError).font(.caption).foregroundStyle(palette.danger) }
+            if let error = state?.error { Text(error).font(.footnote).foregroundStyle(palette.danger) }
+            if let retryError { Text(retryError).font(.footnote).foregroundStyle(palette.danger) }
         } else if let error = state?.error {
-            Text(error).foregroundStyle(palette.danger)
-            Button("Try again") { Task { await store.openThread(threadId) } }.foregroundStyle(palette.accentText)
+            VStack(spacing: 12) {
+                Text(error)
+                    .font(.system(size: 15))
+                    .foregroundStyle(palette.danger)
+                    .multilineTextAlignment(.center)
+                Button { Task { await store.openThread(threadId) } } label: {
+                    Text("Try again")
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(palette.fg)
+                        .padding(.horizontal, 18)
+                        .frame(height: 40)
+                        .scuttleGlassControl(in: Capsule())
+                        .contentShape(Capsule())
+                }
+                .buttonStyle(PressableStyle(pressedScale: 0.96))
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.top, 40)
         } else {
-            HStack {
-                ActivitySpinner(size: 13)
-                Text("Loading thread").font(.footnote).foregroundStyle(palette.fgSubtle)
-            }.frame(maxWidth: .infinity)
+            HStack(spacing: 8) {
+                ActivitySpinner(size: 13, color: palette.fgSubtle)
+                Text("Loading thread").font(.system(size: 15)).foregroundStyle(palette.fgSubtle)
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.top, 40)
         }
     }
 

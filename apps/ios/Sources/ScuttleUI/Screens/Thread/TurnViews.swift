@@ -17,18 +17,21 @@ struct TurnView: View, Equatable {
     @Environment(\.palette) private var palette
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: 16) {
             if let workerTitle, turn.userMessage.hasPrefix("You are a delegated worker ") {
                 DisclosureGroup {
                     Text(turn.userMessage)
-                        .font(.subheadline)
+                        .font(.system(size: 15))
                         .foregroundStyle(palette.fgMuted)
+                        .lineSpacing(3)
                         .textSelection(.enabled)
                 } label: {
                     Text(workerTitle)
-                        .font(.headline)
+                        .font(.system(size: 17, weight: .semibold))
+                        .foregroundStyle(palette.fg)
                         .frame(minHeight: 44)
                 }
+                .tint(palette.fgSubtle)
                 .accessibilityHint("Shows the full worker instructions")
             } else if !isInternal && !turn.userMessage.isEmpty {
                 UserBubble(text: turn.userMessage, primary: isBotThread)
@@ -45,7 +48,12 @@ struct TurnView: View, Equatable {
             }
 
             if turn.origin != "bounce" && !assistantText.isEmpty {
-                MarkdownView(text: assistantText, bubbles: isBotThread)
+                VStack(alignment: .leading, spacing: 6) {
+                    MarkdownView(text: assistantText, bubbles: isBotThread)
+                    if !isRunning {
+                        CopyMessageButton(text: assistantText)
+                    }
+                }
             }
 
             ForEach(turn.approvals.filter(\.isPending)) { approval in
@@ -54,14 +62,23 @@ struct TurnView: View, Equatable {
             }
 
             if turn.error != nil || turn.status == "failed" {
-                HStack {
-                    Label("Turn failed", systemImage: "xmark.circle").foregroundStyle(palette.danger)
+                HStack(spacing: 10) {
+                    Label("Turn failed", systemImage: "exclamationmark.circle").foregroundStyle(palette.danger)
                     Spacer()
                     if !isInternal {
-                        Button("Retry", action: retry).foregroundStyle(palette.accentText).buttonStyle(PressableStyle())
+                        Button(action: retry) {
+                            Text("Retry")
+                                .font(.system(size: 14, weight: .semibold))
+                                .foregroundStyle(palette.fg)
+                                .padding(.horizontal, 14)
+                                .frame(height: 32)
+                                .background(palette.chipFill, in: Capsule())
+                                .contentShape(Capsule())
+                        }
+                        .buttonStyle(PressableStyle(pressedScale: 0.95))
                     }
                 }
-                .font(.subheadline).frame(minHeight: 30).accessibilityHint(turn.error ?? "")
+                .font(.system(size: 15)).frame(minHeight: 36).accessibilityHint(turn.error ?? "")
             }
         }
         .animation(Motion.gentle, value: turn.approvals)
@@ -88,23 +105,23 @@ struct UserBubble: View {
     var primary: Bool = false
 
     @Environment(\.palette) private var palette
-    @ScaledMetric(relativeTo: .body) private var size = 16.0
+    @ScaledMetric(relativeTo: .body) private var size = 17.0
 
     var body: some View {
         Text(text)
             .font(.system(size: size))
             .foregroundStyle(primary ? palette.onPrimary : palette.fg)
-            .lineSpacing(3)
-            .padding(.horizontal, 14)
-            .padding(.vertical, 9)
+            .lineSpacing(4)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 10)
             .background(
                 primary ? palette.primaryFill : palette.bubble,
-                in: RoundedRectangle(cornerRadius: 16, style: .continuous)
+                in: RoundedRectangle(cornerRadius: 20, style: .continuous)
             )
             .fixedSize(horizontal: false, vertical: true)
             .textSelection(.enabled)
             .frame(maxWidth: .infinity, alignment: .trailing)
-            .padding(.leading, 48)
+            .padding(.leading, 56)
     }
 }
 
@@ -117,6 +134,35 @@ struct StreamingTurnView: View {
             StartingWorkLine()
         } else {
             MarkdownView(text: streaming.assistantText, bubbles: bot != nil)
+        }
+    }
+}
+
+private struct CopyMessageButton: View {
+    let text: String
+
+    @Environment(\.palette) private var palette
+    @State private var didCopy = false
+
+    var body: some View {
+        Button {
+            Clipboard.copy(text)
+            didCopy = true
+        } label: {
+            Image(systemName: didCopy ? "checkmark" : "doc.on.doc")
+                .font(.system(size: 14, weight: .medium))
+                .foregroundStyle(didCopy ? palette.success : palette.fgFaint)
+                .contentTransition(.symbolEffect(.replace))
+                .frame(width: 34, height: 34)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(PressableStyle(pressedScale: 0.9))
+        .padding(.leading, -9)
+        .accessibilityLabel(didCopy ? "Copied" : "Copy message")
+        .task(id: didCopy) {
+            guard didCopy else { return }
+            try? await Task.sleep(for: .seconds(1.6))
+            if !Task.isCancelled { didCopy = false }
         }
     }
 }
