@@ -1,255 +1,296 @@
 import ScuttleCore
 import SwiftUI
 
-/// The crew a lead bot dispatched: one row per worker, each expanding to its terminal output.
-struct WorkerList: View {
-    let activities: [ActivityItem]
+private enum ToolKind {
+    case read, edit, command, workers, other
 
-    @Environment(\.palette) private var palette
-    @State private var expansion: [String: Bool] = [:]
-
-    var body: some View {
-        let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
-
-        VStack(spacing: 0) {
-            ForEach(Array(activities.enumerated()), id: \.element.id) { index, activity in
-                if index > 0 {
-                    Hairline()
-                }
-                WorkerRow(
-                    activity: activity,
-                    avatar: .worker(at: index),
-                    isExpanded: isExpanded(activity, index: index)
-                ) {
-                    withAnimation(Motion.gentle) {
-                        expansion[activity.id] = !isExpanded(activity, index: index)
-                    }
-                }
-            }
+    init(_ activity: ActivityItem) {
+        let label = activity.label.lowercased()
+        switch activity.kind {
+        case "worker", "workers": self = .workers
+        case "tool" where label.hasPrefix("worker "): self = .workers
+        case "tool" where label.hasPrefix("read "): self = .read
+        case "tool" where label.hasPrefix("edited "): self = .edit
+        case "command": self = .command
+        case "read", "search": self = .read
+        case "file" where label.hasPrefix("read "): self = .read
+        case "edit", "file": self = .edit
+        default: self = .other
         }
-        .overlay { shape.strokeBorder(palette.edge, lineWidth: 0.5) }
-        .clipShape(shape)
     }
 
-    /// The first worker with output starts open so its result is visible without a tap.
-    private func isExpanded(_ activity: ActivityItem, index: Int) -> Bool {
-        expansion[activity.id] ?? (index == 0 && activity.detail != nil)
+    var glyph: String {
+        switch self {
+        case .read: "doc"
+        case .edit: "pencil"
+        case .command: "terminal"
+        case .workers: "square.grid.2x2"
+        case .other: "wrench.and.screwdriver"
+        }
+    }
+}
+
+private struct ToolGroup: Identifiable {
+    let first: ActivityItem
+    let kind: ToolKind
+    var items: [ActivityItem]
+    var id: String { first.id }
+
+    var verb: String {
+        switch kind {
+        case .read: items.count > 1 ? "Read \(items.count) files" : "Read"
+        case .edit: "Edited"
+        case .command: "Ran"
+        case .workers: items.count == 1 ? "1 worker" : "\(items.count) workers"
+        case .other: first.label
+        }
+    }
+
+    var object: String {
+        guard items.count == 1, kind != .workers, kind != .other else { return "" }
+        let label = first.label
+        return label.lowercased().hasPrefix(verb.lowercased() + " ") ? String(label.dropFirst(verb.count + 1)) : label
+    }
+}
+
+struct ToolRows: View {
+    let activities: [ActivityItem]
+
+    var body: some View {
+        VStack(spacing: 2) {
+            ForEach(groups) { ToolRow(group: $0) }
+        }
+    }
+
+    private var groups: [ToolGroup] {
+        var result: [ToolGroup] = []
+        for item in activities {
+            let kind = ToolKind(item)
+            if (kind == .read || kind == .workers), result.last?.kind == kind {
+                result[result.count - 1].items.append(item)
+            } else {
+                result.append(ToolGroup(first: item, kind: kind, items: [item]))
+            }
+        }
+        return result
+    }
+}
+
+private struct ToolRow: View {
+    let group: ToolGroup
+
+    @Environment(\.palette) private var palette
+    @ScaledMetric(relativeTo: .callout) private var bodySize = 14.0
+    @State private var expanded = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Button {
+                withAnimation(Motion.gentle) { expanded.toggle() }
+            } label: {
+                HStack(spacing: 10) {
+                    Image(systemName: group.kind.glyph).font(.footnote).frame(width: 18)
+                    Text(group.verb).foregroundStyle(palette.fgMuted)
+                    if !group.object.isEmpty {
+                        Text(group.object).font(.footnote.monospaced()).foregroundStyle(palette.fg)
+                            .truncationMode(group.kind == .command ? .tail : .middle).layoutPriority(-1)
+                    }
+                    stats
+                    Spacer(minLength: 0)
+                    result
+                    Image(systemName: "chevron.right").font(.system(size: 10)).foregroundStyle(palette.fgFaint)
+                        .rotationEffect(.degrees(expanded ? 90 : 0))
+                }
+                .font(.system(size: bodySize)).lineLimit(1).foregroundStyle(palette.fgSubtle)
+                .frame(minHeight: 30).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityValue(expanded ? "Expanded" : "Collapsed")
+            if expanded {
+                VStack(alignment: .leading, spacing: 6) {
+                    ForEach(Array(group.items.enumerated()), id: \.element.id) { index, item in
+                        if group.kind == .workers {
+                            WorkerRow(item: item, index: index)
+                        } else {
+                            ToolDetail(text: item.detail ?? item.label, kind: group.kind)
+                        }
+                    }
+                }
+                .padding(.leading, 28)
+            }
+        }
+    }
+
+    @ViewBuilder private var stats: some View {
+        if group.kind == .workers {
+            Text("· \(group.items.filter { $0.status == "completed" }.count) done").font(.caption)
+        } else if group.kind == .edit, let detail = group.first.detail {
+            let lines = detail.split(separator: "\n")
+            let added = lines.count { $0.hasPrefix("+") && !$0.hasPrefix("+++") }
+            let removed = lines.count { $0.hasPrefix("-") && !$0.hasPrefix("---") }
+            if added + removed > 0 {
+                HStack(spacing: 4) {
+                    Text("+\(added)").foregroundStyle(palette.success)
+                    Text("−\(removed)").foregroundStyle(palette.danger)
+                }.font(.caption.monospaced())
+            }
+        }
+    }
+
+    @ViewBuilder private var result: some View {
+        if group.kind == .workers {
+            HStack(spacing: -5) {
+                ForEach(0..<min(4, group.items.count), id: \.self) { index in
+                    BotIdenticonView(avatar: .worker(at: index), size: 18)
+                        .overlay {
+                            RoundedRectangle(cornerRadius: 6, style: .continuous).stroke(palette.canvas, lineWidth: 2)
+                        }
+                }
+            }
+        } else {
+            let duration = group.items.compactMap(\.durationMs).reduce(0, +)
+            if duration > 0 {
+                Text(duration < 1000 ? String(format: "%.0fms", duration) : String(format: "%.1fs", duration / 1000))
+                    .font(.caption.monospaced())
+            }
+            if group.items.contains(where: { $0.status == "running" }) {
+                ActivitySpinner(size: 10)
+            } else {
+                let failed = group.items.contains { $0.status == "failed" || $0.status == "error" }
+                Image(systemName: failed ? "xmark" : "checkmark").font(.caption.bold())
+                    .foregroundStyle(failed ? palette.danger : palette.success)
+            }
+        }
     }
 }
 
 private struct WorkerRow: View {
-    let activity: ActivityItem
-    let avatar: BotAvatar
-    let isExpanded: Bool
-    let onToggle: () -> Void
-
-    @Environment(\.palette) private var palette
+    let item: ActivityItem
+    let index: Int
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Button(action: onToggle) {
-                HStack(spacing: 9) {
-                    BotIdenticonView(avatar: avatar, size: 16, mood: isRunning ? .working : .idle)
-                    if let tag = parsed.tag {
-                        Text(tag)
-                            .font(.system(size: 12.5, weight: .semibold, design: .monospaced))
-                            .foregroundStyle(palette.accent)
-                    }
-                    Text(parsed.title)
-                        .font(.system(size: 13.5))
-                        .foregroundStyle(palette.fg)
-                        .lineLimit(1)
-                    Spacer(minLength: 6)
-                    status
-                }
-                .padding(.horizontal, 12)
-                .frame(minHeight: 42)
-            }
-            .buttonStyle(RowButtonStyle())
-            .disabled(activity.detail == nil)
-            .accessibilityValue(isExpanded ? "Expanded" : "Collapsed")
-
-            if isExpanded, let detail = activity.detail {
-                TerminalBlock(text: detail)
-                    .padding(.horizontal, 10)
-                    .padding(.bottom, 10)
-                    .transition(.opacity)
-            }
+        HStack {
+            BotIdenticonView(avatar: .worker(at: index), size: 18)
+            Text(item.label).font(.footnote)
+            Spacer()
+            Text(item.status.capitalized).font(.caption)
         }
-    }
-
-    private var isRunning: Bool {
-        activity.status == "running"
-    }
-
-    private var parsed: (tag: String?, title: String) {
-        let parts = activity.label.components(separatedBy: " · ")
-        guard parts.count > 1, let first = parts.first, first.contains("-"), first == first.uppercased() else {
-            return (nil, activity.label)
-        }
-        return (first, parts.dropFirst().joined(separator: " · "))
-    }
-
-    @ViewBuilder
-    private var status: some View {
-        switch activity.status {
-        case "running":
-            HStack(spacing: 5) {
-                Text(activity.activeLabel)
-                    .font(.system(size: 12))
-                    .foregroundStyle(palette.fgFaint)
-                    .lineLimit(1)
-                ActivitySpinner(size: 10, lineWidth: 1.4)
-            }
-            .frame(maxWidth: 110, alignment: .trailing)
-        case "failed", "error":
-            Text("Failed")
-                .font(.system(size: 12, weight: .medium))
-                .foregroundStyle(palette.warning)
-        default:
-            HStack(spacing: 5) {
-                if let duration = activity.durationMs {
-                    Text(Self.durationText(duration))
-                        .font(.system(size: 12).monospacedDigit())
-                        .foregroundStyle(palette.fgFaint)
-                }
-                Image(systemName: "checkmark")
-                    .font(.system(size: 10, weight: .bold))
-                    .foregroundStyle(palette.success)
-            }
-        }
-    }
-
-    static func durationText(_ ms: Double) -> String {
-        ms < 1000 ? "\(Int(ms))ms" : String(format: "%.1fs", ms / 1000)
+        if let output = item.detail { ToolDetail(text: output, kind: .command) }
     }
 }
 
-struct TerminalBlock: View {
+private struct ToolDetail: View {
     let text: String
-
+    let kind: ToolKind
+    @State private var all = false
     @Environment(\.palette) private var palette
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            ForEach(Array(text.split(separator: "\n", omittingEmptySubsequences: false).enumerated()), id: \.offset) { _, line in
-                terminalLine(String(line))
+        let lines = text.components(separatedBy: "\n")
+        let limit = kind == .command && !all ? 12 : lines.count
+        VStack(alignment: .leading, spacing: 2) {
+            ForEach(Array(lines.suffix(limit).enumerated()), id: \.offset) { _, line in
+                Text(line).frame(maxWidth: .infinity, alignment: .leading).background(tint(line))
+            }
+            if lines.count > limit {
+                Button("Show all") { all = true }.foregroundStyle(palette.accentText).buttonStyle(.plain)
             }
         }
-        .font(.system(size: 11.5, design: .monospaced))
-        .padding(10)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(palette.recessed, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .strokeBorder(palette.hairline, lineWidth: 0.5)
-        }
+        .font(.footnote.monospaced()).foregroundStyle(palette.fg)
+        .padding(10).background(palette.panel, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .textSelection(.enabled)
     }
 
-    private func terminalLine(_ line: String) -> some View {
-        let isPass = line.hasPrefix("✓")
-        let output = isPass ? String(line.dropFirst()).trimmingCharacters(in: .whitespaces) : line
-
-        return HStack(alignment: .firstTextBaseline, spacing: 6) {
-            if isPass {
-                Text("✓").foregroundStyle(palette.success)
-            }
-            Text(output)
-                .foregroundStyle(palette.fgMuted)
-                .fixedSize(horizontal: false, vertical: true)
-        }
+    private func tint(_ line: String) -> Color {
+        guard kind == .edit else { return .clear }
+        if line.hasPrefix("+") { return palette.success.opacity(0.10) }
+        if line.hasPrefix("-") { return palette.danger.opacity(0.10) }
+        return .clear
     }
 }
 
-/// A permission request from the agent: amber rule, the exact command, and the choices.
-struct ApprovalCard: View {
+extension ApprovalOption {
+    var isDecline: Bool {
+        ["deny", "decline", "reject", "cancel"].contains { id.lowercased().contains($0) }
+    }
+}
+
+struct ApprovalBanner: View {
     let approval: PendingApproval
     let onRespond: (String) -> Void
 
     @Environment(\.palette) private var palette
+    @State private var expanded = false
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
-
-        VStack(alignment: .leading, spacing: 12) {
+        let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
+        VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
-                Image(systemName: "hand.raised.fill")
-                    .font(.system(size: 12))
-                    .foregroundStyle(palette.warning)
-                Text(approval.title)
-                    .font(.system(size: 14.5, weight: .semibold))
-                    .foregroundStyle(palette.fg)
+                Circle().fill(palette.warning).frame(width: 7, height: 7)
+                Text(approval.title).font(.subheadline.weight(.semibold))
                 Spacer(minLength: 0)
-                Text("Needs input")
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(palette.warning)
+                Text("Needs approval").font(.caption).foregroundStyle(palette.fgSubtle)
             }
-
             if let description = approval.description {
-                Text(description)
-                    .font(.system(size: 13))
-                    .foregroundStyle(palette.fgMuted)
-                    .fixedSize(horizontal: false, vertical: true)
+                Text(description).font(.footnote).foregroundStyle(palette.fgMuted)
             }
-
             if let command = approval.command {
-                HStack(alignment: .firstTextBaseline, spacing: 7) {
-                    Text("$").foregroundStyle(palette.fgFaint)
-                    Text(command)
-                        .foregroundStyle(palette.fg)
-                        .fixedSize(horizontal: false, vertical: true)
+                Button {
+                    withAnimation(Motion.gentle) { expanded.toggle() }
+                } label: {
+                    Text(command).font(.footnote.monospaced()).lineLimit(expanded ? nil : 1)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, 10).padding(.vertical, 9)
+                        .background(
+                            palette.isDark ? Color.black.opacity(0.28) : palette.edgeInk.opacity(0.05),
+                            in: RoundedRectangle(cornerRadius: 8, style: .continuous))
                 }
-                .font(.system(size: 12, design: .monospaced))
-                .padding(10)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(palette.recessed, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                .simultaneousGesture(LongPressGesture().onEnded { _ in Clipboard.copy(command) })
+                .accessibilityAction(named: "Copy command") { Clipboard.copy(command) }
             }
-
-            if approval.isPending {
-                HStack(spacing: 10) {
-                    ForEach(orderedOptions) { option in
-                        optionButton(option)
+            HStack(spacing: 8) {
+                let approvals = approval.options.filter { !$0.isDecline }
+                ForEach(approval.options.filter(\.isDecline)) { option in
+                    Button {
+                        onRespond(option.id)
+                    } label: {
+                        label(option.label, primary: false)
                     }
                 }
-            } else {
-                Label(resolvedText, systemImage: "checkmark")
-                    .font(.system(size: 12.5, weight: .medium))
-                    .foregroundStyle(palette.fgMuted)
+                if approvals.count > 1 {
+                    ActionMenu {
+                        ForEach(approvals) { option in
+                            Button(option.label) { onRespond(option.id) }
+                        }
+                    } label: {
+                        label(approval.kind == "question" ? "Choose" : "Approve", primary: true, menu: true)
+                    }
+                } else if let option = approvals.first {
+                    Button {
+                        onRespond(option.id)
+                    } label: {
+                        label(option.label, primary: true)
+                    }
+                }
             }
         }
+        .buttonStyle(.plain).foregroundStyle(palette.fg)
         .padding(14)
-        .background(palette.panel, in: shape)
-        .overlay(alignment: .top) {
-            Rectangle()
-                .fill(palette.warning)
-                .frame(height: 2)
-        }
-        .clipShape(shape)
+        .background { shape.fill(palette.panel).shadow(color: .black.opacity(0.25), radius: 2, y: 1) }
         .overlay { shape.strokeBorder(palette.edge, lineWidth: 0.5) }
     }
 
-    private var orderedOptions: [ApprovalOption] {
-        approval.options.filter(Self.isDecline) + approval.options.filter { !Self.isDecline($0) }
-    }
-
-    @ViewBuilder
-    private func optionButton(_ option: ApprovalOption) -> some View {
-        if Self.isDecline(option) {
-            Button(option.label) { onRespond(option.id) }
-                .buttonStyle(SecondaryButtonStyle())
-        } else {
-            Button(option.label) { onRespond(option.id) }
-                .buttonStyle(PrimaryButtonStyle())
+    private func label(_ title: String, primary: Bool, menu: Bool = false) -> some View {
+        HStack {
+            Text(title)
+            if menu { Image(systemName: "chevron.down").font(.caption2) }
         }
-    }
-
-    private var resolvedText: String {
-        let chosen = approval.options.first { $0.id == approval.selectedOptionId }
-        return chosen.map { "\($0.label) · resolved" } ?? "Resolved"
-    }
-
-    private static func isDecline(_ option: ApprovalOption) -> Bool {
-        let id = option.id.lowercased()
-        return id.contains("deny") || id.contains("reject") || id.contains("decline")
+        .font(.subheadline.weight(primary ? .semibold : .medium))
+        .foregroundStyle(primary ? palette.onPrimary : palette.fg)
+        .frame(maxWidth: .infinity, minHeight: 38)
+        .background(
+            primary ? palette.primaryFill : palette.chipFill, in: RoundedRectangle(cornerRadius: 10, style: .continuous)
+        )
+        .contentShape(Rectangle().inset(by: -3))
     }
 }

@@ -1,36 +1,24 @@
 import ScuttleCore
 import SwiftUI
 
-/// One exchange in the transcript: full-width layout without a left avatar gutter, using
-/// Scuttle's primary user bubble + stacked bot message bubbles for bot conversations and
-/// borderless prose for regular threads.
 struct TurnView: View {
     let turn: ThreadTurn
-    let isBotThread: Bool
+    let bot: AgentItem?
     let livePhrase: String?
     let streaming: StreamingState?
     let onRespond: (PendingApproval, String) -> Void
+    let retry: () -> Void
 
     @Environment(\.palette) private var palette
 
     var body: some View {
-        VStack(alignment: .leading, spacing: isBotThread ? 10 : 14) {
-            UserBubble(text: turn.userMessage, isBotThread: isBotThread)
-            WorkedLine(turn: turn, thinkingText: streaming?.thinkingText ?? turn.thinkingText)
+        VStack(alignment: .leading, spacing: 16) {
+            if !turn.userMessage.isEmpty { UserBubble(text: turn.userMessage) }
+            let thinking = streaming?.thinkingText ?? turn.thinkingText
+            if !thinking.isEmpty { WorkedLine(turn: turn, thinkingText: thinking) }
 
             if !assistantText.isEmpty || (isBotThread && isRunning) {
-                VStack(alignment: .leading, spacing: 4) {
-                    if !assistantText.isEmpty {
-                        MarkdownView(
-                            text: assistantText,
-                            bubbles: isBotThread,
-                            followedByTyping: isBotThread && isRunning
-                        )
-                    }
-                    if isBotThread && isRunning {
-                        BotTypingBubble(following: !assistantText.isEmpty)
-                    }
-                }
+                AssistantMessage(text: assistantText, bot: bot, running: isRunning)
             }
 
             if let livePhrase {
@@ -38,26 +26,26 @@ struct TurnView: View {
                     .padding(.top, 2)
             }
 
-            if !turn.activities.isEmpty {
-                WorkerList(activities: turn.activities)
-                    .padding(.top, 2)
+            if !turn.activities.isEmpty { ToolRows(activities: turn.activities) }
+
+            ForEach(turn.approvals.filter(\.isPending)) { approval in
+                ApprovalBanner(approval: approval) { onRespond(approval, $0) }
+                    .transition(.opacity.combined(with: .move(edge: .bottom)))
             }
 
-            ForEach(turn.approvals) { approval in
-                ApprovalCard(approval: approval) { optionId in
-                    onRespond(approval, optionId)
+            if turn.error != nil || turn.status == "failed" {
+                HStack {
+                    Label("Turn failed", systemImage: "xmark.circle").foregroundStyle(palette.danger)
+                    Spacer()
+                    Button("Retry", action: retry).foregroundStyle(palette.accentText).buttonStyle(.plain)
                 }
-                .padding(.top, 2)
-            }
-
-            if let error = turn.error {
-                Label(error, systemImage: "exclamationmark.triangle")
-                    .font(.system(size: 13))
-                    .foregroundStyle(palette.warning)
-                    .fixedSize(horizontal: false, vertical: true)
+                .font(.subheadline).frame(minHeight: 30).accessibilityHint(turn.error ?? "")
             }
         }
+        .animation(Motion.gentle, value: turn.approvals)
     }
+
+    private var isBotThread: Bool { bot != nil }
 
     private var isRunning: Bool {
         turn.status == "running" || streaming != nil
@@ -73,31 +61,18 @@ struct TurnView: View {
 
 struct UserBubble: View {
     let text: String
-    var isBotThread: Bool = false
 
     @Environment(\.palette) private var palette
+    @ScaledMetric(relativeTo: .body) private var size = 16.0
 
     var body: some View {
-        let cornerRadius: CGFloat = isBotThread ? 12 : 14
-        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-
-        HStack {
-            Spacer(minLength: 48)
-            Text(text)
-                .font(.system(size: isBotThread ? 14.5 : 15))
-                .foregroundStyle(isBotThread ? Color.white : palette.fg)
-                .lineSpacing(2.5)
-                .padding(.horizontal, isBotThread ? 12 : 14)
-                .padding(.vertical, isBotThread ? 8 : 10)
-                .background(isBotThread ? palette.accent : palette.bubble, in: shape)
-                .overlay {
-                    if !isBotThread {
-                        shape.strokeBorder(palette.edge, lineWidth: 0.5)
-                    }
-                }
-                .fixedSize(horizontal: false, vertical: true)
-                .textSelection(.enabled)
-        }
+        Text(text)
+            .font(.system(size: size)).foregroundStyle(palette.fg).lineSpacing(3)
+            .padding(.horizontal, 14).padding(.vertical, 10)
+            .background(palette.bubble, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+            .fixedSize(horizontal: false, vertical: true)
+            .textSelection(.enabled)
+            .frame(maxWidth: .infinity, alignment: .trailing).padding(.leading, 48)
     }
 }
 
@@ -120,7 +95,7 @@ private struct WorkedLine: View {
                         .rotationEffect(.degrees(isExpanded ? 90 : 0))
                 }
                 .font(.system(size: 12.5, weight: .medium))
-                .foregroundStyle(palette.fgFaint)
+                .foregroundStyle(palette.fgSubtle)
                 .padding(.vertical, 4)
                 .frame(maxWidth: .infinity)
                 .contentShape(Rectangle())
@@ -166,11 +141,12 @@ struct LivePhraseLine: View {
 
     var body: some View {
         HStack(spacing: 7) {
-            ActivitySpinner(size: 11, lineWidth: 1.5)
+            WorkingDot()
             Text(phrase)
                 .font(.system(size: 13, weight: .medium).monospacedDigit())
                 .foregroundStyle(palette.fgMuted)
         }
+        .frame(minHeight: 30)
         .accessibilityElement(children: .combine)
     }
 }
@@ -179,72 +155,49 @@ struct BotTypingBubble: View {
     var following: Bool = false
 
     @Environment(\.palette) private var palette
-    @Environment(\.isSnapshotRendering) private var isSnapshotRendering
-    @State private var pulse = false
-
     var body: some View {
-        let shape = UnevenRoundedRectangle(
-            topLeadingRadius: following ? 5 : 14,
-            bottomLeadingRadius: 14,
-            bottomTrailingRadius: 14,
-            topTrailingRadius: 14,
-            style: .continuous
-        )
-
         HStack(spacing: 5) {
-            ForEach(0..<3, id: \.self) { index in
-                RoundedRectangle(cornerRadius: 2.2, style: .continuous)
-                    .fill(palette.accent.opacity(0.62))
-                    .overlay {
-                        RoundedRectangle(cornerRadius: 2.2, style: .continuous)
-                            .fill(palette.fg.opacity(0.35))
-                    }
-                    .frame(width: 7, height: 7)
-                    .rotationEffect(.degrees(pulse && !isSnapshotRendering ? -10 : 14))
-                    .offset(y: pulse && !isSnapshotRendering ? -2.5 : 0.5)
-                    .opacity(pulse && !isSnapshotRendering ? 1 : 0.55)
-                    .animation(
-                        isSnapshotRendering
-                            ? nil
-                            : .easeInOut(duration: 0.55)
-                                .repeatForever(autoreverses: true)
-                                .delay(Double(index) * 0.14),
-                        value: pulse
-                    )
-            }
+            ForEach(0..<3, id: \.self) { _ in Circle().fill(palette.fgMuted).frame(width: 6, height: 6) }
         }
-        .padding(.horizontal, 14)
-        .frame(height: 36)
-        .background(palette.bubble, in: shape)
-        .overlay { shape.strokeBorder(palette.hairline, lineWidth: 0.5) }
-        .onAppear {
-            if !isSnapshotRendering { pulse = true }
-        }
+        .padding(.horizontal, 14).frame(height: 36)
+        .background(
+            palette.bubble,
+            in: UnevenRoundedRectangle(
+                topLeadingRadius: following ? 5 : 14,
+                bottomLeadingRadius: 14, bottomTrailingRadius: 14, topTrailingRadius: 14, style: .continuous)
+        )
         .accessibilityLabel("Typing")
     }
 }
 
 struct StreamingTurnView: View {
     let streaming: StreamingState
-    let isBotThread: Bool
+    let bot: AgentItem?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            if streaming.assistantText.isEmpty {
-                if isBotThread {
-                    BotTypingBubble(following: false)
-                } else {
-                    LivePhraseLine(phrase: "Thinking")
+        if bot == nil && streaming.assistantText.isEmpty {
+            LivePhraseLine(phrase: "Thinking")
+        } else {
+            AssistantMessage(text: streaming.assistantText, bot: bot, running: true)
+        }
+    }
+}
+
+private struct AssistantMessage: View {
+    let text: String
+    let bot: AgentItem?
+    let running: Bool
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 8) {
+            if let bot {
+                BotIdenticonView(avatar: bot.avatar ?? BotAvatar(), size: 24, mood: running ? .working : .idle)
+            }
+            VStack(alignment: .leading, spacing: 4) {
+                if !text.isEmpty {
+                    MarkdownView(text: text, bubbles: bot != nil, followedByTyping: bot != nil && running)
                 }
-            } else {
-                MarkdownView(
-                    text: streaming.assistantText,
-                    bubbles: isBotThread,
-                    followedByTyping: isBotThread
-                )
-                if isBotThread {
-                    BotTypingBubble(following: true)
-                }
+                if bot != nil && running { BotTypingBubble(following: !text.isEmpty) }
             }
         }
     }

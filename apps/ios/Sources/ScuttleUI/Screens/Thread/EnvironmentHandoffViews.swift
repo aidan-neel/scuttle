@@ -92,7 +92,11 @@ struct MoveEnvironmentSheet: View {
     let store: ScuttleStore
     let thread: ThreadItem
     let agent: AgentItem?
-    let initialTargetId: String?
+    @Environment(WorkspacePreferences.self) private var prefs
+
+    private var queued: Bool {
+        thread.status.isRunning || thread.status.isNeedsInput || thread.pendingEnvironmentMove != nil
+    }
 
     @Environment(\.palette) private var palette
     @Environment(\.dismiss) private var dismiss
@@ -139,12 +143,14 @@ struct MoveEnvironmentSheet: View {
                     }
                 }
 
-                ScuttleField(
-                    placeholder: "Workspace folder (optional, e.g. ~/repo)",
-                    text: $targetCwd,
-                    kind: .url,
-                    systemImage: "folder"
-                )
+                if !queued {
+                    ScuttleField(
+                        placeholder: "Workspace folder (optional, e.g. ~/repo)",
+                        text: $targetCwd,
+                        kind: .url,
+                        systemImage: "folder"
+                    )
+                }
 
                 if let errorMessage {
                     Label(errorMessage, systemImage: "exclamationmark.circle")
@@ -155,7 +161,7 @@ struct MoveEnvironmentSheet: View {
                 Button {
                     Task { await move() }
                 } label: {
-                    Text(isBusy ? "Moving…" : "Move & Continue Here")
+                    Text(isBusy ? "Moving…" : moveTitle)
                 }
                 .buttonStyle(PrimaryButtonStyle())
                 .disabled(isBusy || resolvedTargetId == nil)
@@ -163,7 +169,7 @@ struct MoveEnvironmentSheet: View {
         }
         .onAppear {
             if selectedTargetId == nil {
-                selectedTargetId = initialTargetId ?? destinations.first?.id
+                selectedTargetId = destinations.first?.id
             }
             if targetCwd.isEmpty, !thread.cwd.isEmpty {
                 targetCwd = thread.cwd
@@ -190,7 +196,7 @@ struct MoveEnvironmentSheet: View {
     private var destinations: [Destination] {
         var list: [Destination] = []
         let activeHostId = store.activeEnvironmentId
-        let activeHostName = store.activeEnvironment?.name ?? "This machine"
+        let activeHostName = store.activeEnvironment.map(prefs.name) ?? "This machine"
 
         if currentBindingId != nil {
             list.append(
@@ -209,7 +215,7 @@ struct MoveEnvironmentSheet: View {
                 Destination(
                     id: env.id,
                     targetId: env.id,
-                    name: env.name,
+                    name: prefs.name(env),
                     detail: "\(env.hostname) · \(env.osDisplayName)",
                     isOnline: env.isOnline
                 )
@@ -222,6 +228,8 @@ struct MoveEnvironmentSheet: View {
         selectedTargetId ?? destinations.first?.id
     }
 
+    private var moveTitle: String { queued ? "Move after this turn" : "Move & Continue Here" }
+
     private func move() async {
         guard !isBusy, let chosen = destinations.first(where: { $0.id == resolvedTargetId }) else { return }
         isBusy = true
@@ -230,12 +238,16 @@ struct MoveEnvironmentSheet: View {
 
         let trimmed = targetCwd.trimmingCharacters(in: .whitespacesAndNewlines)
         do {
-            _ = try await store.moveConversation(
-                threadId: thread.id,
-                agentId: agent?.id,
-                targetEnvironmentId: chosen.targetId,
-                targetCwd: chosen.targetId == nil || trimmed.isEmpty ? nil : trimmed
-            )
+            if queued {
+                _ = try await store.queueConversationMove(threadId: thread.id, targetEnvironmentId: chosen.targetId)
+            } else {
+                _ = try await store.moveConversation(
+                    threadId: thread.id,
+                    agentId: agent?.id,
+                    targetEnvironmentId: chosen.targetId,
+                    targetCwd: chosen.targetId == nil || trimmed.isEmpty ? nil : trimmed
+                )
+            }
             Haptics.success(enabled: store.preferences.hapticsEnabled)
             dismiss()
         } catch {

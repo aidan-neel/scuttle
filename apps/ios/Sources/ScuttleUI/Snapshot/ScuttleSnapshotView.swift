@@ -3,9 +3,10 @@ import SwiftUI
 
 public enum ScuttleSnapshotScene: Sendable, Equatable {
     case login
-    case inbox
+    case drawer
+    case draft
     case thread(threadId: String)
-    case machines
+    case environments
     case settings
 }
 
@@ -39,19 +40,31 @@ public struct ScuttleSnapshotView: View {
         switch scene {
         case .login:
             LoginScreen(store: store)
-        case .inbox:
-            ShellFrame(store: store, selection: .constant(.inbox), showsTabBar: true) {
-                InboxScreen(store: store) { _ in }
-            }
-        case .thread(let threadId):
-            ThreadScreen(store: store, threadId: threadId)
-        case .machines:
-            ShellFrame(store: store, selection: .constant(.machines), showsTabBar: true) {
-                MachinesScreen(store: store)
-            }
-        case .settings:
-            ShellFrame(store: store, selection: .constant(.settings), showsTabBar: true) {
-                SettingsScreen(store: store)
+        case .draft:
+            DrawerShell(store: store, preview: .draft(UUID()))
+        case .thread(let id):
+            DrawerShell(store: store, preview: .thread(id))
+        case .drawer, .environments, .settings:
+            let route = store.activeWorkspace.threads.first.map { ShellRoute.thread($0.id) } ?? .draft(UUID())
+            ZStack(alignment: .bottom) {
+                DrawerShell(store: store, preview: route, open: scene == .drawer)
+                if scene != .drawer {
+                    Color.black.opacity(0.42)
+                    Group {
+                        if scene == .settings {
+                            SettingsSheet(store: store)
+                        } else {
+                            EnvironmentsSheet(store: store)
+                        }
+                    }
+                    .environment(WorkspacePreferences(store, snapshot: true))
+                    .frame(height: scene == .settings ? 744 : 400)
+                    .overlay(alignment: .top) {
+                        Capsule().fill(.secondary).frame(width: 36, height: 5).padding(.top, 8)
+                    }
+                    .clipShape(RoundedRectangle(cornerRadius: 32, style: .continuous))
+                    .padding(.horizontal, 8)
+                }
             }
         }
     }

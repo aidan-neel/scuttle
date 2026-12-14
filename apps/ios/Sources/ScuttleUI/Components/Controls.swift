@@ -54,9 +54,11 @@ private struct FilledBody: View {
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
 
-        let fill = isPrimary ? (isEnabled ? palette.primaryFill : palette.raised) : palette.raised
-        let labelColor = isPrimary ? (isEnabled ? palette.onPrimary : palette.fgSubtle) : (isEnabled ? palette.fg : palette.fgSubtle)
-        let border = (isPrimary && isEnabled) ? Color.clear : palette.edge
+        let emphasized = isPrimary && isEnabled
+        let fill = emphasized ? palette.primaryFill : palette.raised
+        let enabledLabel = isPrimary ? palette.onPrimary : palette.fg
+        let labelColor = isEnabled ? enabledLabel : palette.fgMuted
+        let border = emphasized ? Color.clear : palette.edge
 
         configuration.label
             .font(.system(size: 15, weight: .semibold))
@@ -211,41 +213,12 @@ struct ScuttleSwitch: View {
                         .shadow(color: .black.opacity(0.25), radius: 2, y: 1)
                         .padding(2.5)
                 }
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
                 .animation(Motion.snappy, value: isOn)
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(.isToggle)
         .accessibilityValue(isOn ? "On" : "Off")
-    }
-}
-
-struct FilterPill: View {
-    let title: String
-    let isSelected: Bool
-    var count: Int?
-    let action: () -> Void
-
-    @Environment(\.palette) private var palette
-
-    var body: some View {
-        Button(action: action) {
-            HStack(spacing: 5) {
-                Text(title)
-                if let count, count > 0 {
-                    Text("\(count)")
-                        .foregroundStyle(isSelected ? palette.fgMuted : palette.fgSubtle)
-                }
-            }
-            .font(.system(size: 13, weight: isSelected ? .semibold : .medium).monospacedDigit())
-            .foregroundStyle(isSelected ? palette.fg : palette.fgMuted)
-            .padding(.horizontal, 12)
-            .frame(height: 30)
-            .background(palette.fg.opacity(isSelected ? 0.09 : 0), in: Capsule())
-            .overlay {
-                Capsule().strokeBorder(isSelected ? palette.edgeStrong : palette.hairline, lineWidth: 0.5)
-            }
-        }
-        .buttonStyle(PressableStyle())
-        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 }

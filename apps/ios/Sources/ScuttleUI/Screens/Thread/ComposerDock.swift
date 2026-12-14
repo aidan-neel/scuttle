@@ -1,15 +1,6 @@
 import ScuttleCore
 import SwiftUI
 
-/// What the composer's metadata strip shows under the input.
-struct ComposerMeta: Equatable {
-    let environmentName: String
-    let isOnline: Bool
-    let branch: String
-    let mode: String
-    let modelLabel: String
-}
-
 struct ModelChoice: Identifiable, Equatable {
     let selection: ModelSelection
     let label: String
@@ -24,7 +15,8 @@ extension WorkspaceSnapshot {
             .flatMap { provider in
                 (provider.models ?? []).map { model in
                     ModelChoice(
-                        selection: ModelSelection(providerId: provider.id, providerKind: provider.kind, model: model.id),
+                        selection: ModelSelection(
+                            providerId: provider.id, providerKind: provider.kind, model: model.id),
                         label: model.displayName
                     )
                 }
@@ -32,210 +24,250 @@ extension WorkspaceSnapshot {
     }
 }
 
-struct ComposerDock: View {
-    @Binding var text: String
-    let placeholder: String
-    let isRunning: Bool
-    let meta: ComposerMeta
-    let environments: [LinkedEnvironment]
-    let activeEnvironmentId: String?
-    let modelChoices: [ModelChoice]
-    let onSelectEnvironment: (String) -> Void
-    let onManageEnvironments: () -> Void
-    let onSelectModel: (ModelChoice) -> Void
-    let onSend: () -> Void
-    let onStop: () -> Void
+enum ComposerMode: String, CaseIterable {
+    case auto = "Auto", plan = "Plan", ask = "Ask"
 
+    func prompt(_ text: String) -> String {
+        switch self {
+        case .auto: text
+        case .plan: "Plan only. Do not make changes.\n\n\(text)"
+        case .ask: "Answer the question without editing files.\n\n\(text)"
+        }
+    }
+}
+
+struct ComposerDock: View {
+    let store: ScuttleStore
+    @Binding var context: ThreadDraft
+    var project: Project?
+    var manage: (() -> Void)?
+    var startedEditing: (() -> Void)?
+    var created: ((String) -> Void)?
+    var thread: ThreadItem?
+    var isRunning = false
+
+    @Environment(FollowUpQueue.self) private var queue
+    @Environment(WorkspacePreferences.self) private var prefs
     @Environment(\.palette) private var palette
-    @Environment(\.isSnapshotRendering) private var isSnapshotRendering
+    @Environment(\.isSnapshotRendering) private var snapshot
+    @State private var draft = ""
+    @State private var override: ModelChoice?
+    @State private var effort: String?
+    @State private var pendingId: String?
+    @State private var busy = false
+    @State private var error: String?
+    @FocusState private var focused: Bool
 
     var body: some View {
-        VStack(spacing: 8) {
-            VStack(alignment: .leading, spacing: 10) {
-                input
-                HStack(spacing: 10) {
-                    attachButton
+        VStack(spacing: 6) {
+            if let thread, let message = queue.first(in: store.activeEnvironmentId, thread: thread.id) {
+                HStack {
+                    Text(message.error ?? "Queued on this device · \(message.prompt)")
+                        .lineLimit(1).foregroundStyle(message.error == nil ? palette.fgSubtle : palette.danger)
                     Spacer()
-                    if isRunning {
-                        stopButton
-                    } else {
-                        sendButton
+                    Button(message.error == nil ? "Cancel" : "Restore") {
+                        if message.error != nil { draft = message.text }
+                        queue.remove(message)
                     }
+                    .disabled(message.sending || (message.error != nil && !draft.isEmpty))
+                    .foregroundStyle(palette.accentText)
                 }
+                .font(.footnote).padding(.horizontal, 8)
             }
-            .padding(.horizontal, 14)
-            .padding(.top, 13)
-            .padding(.bottom, 10)
-            .liquidGlass(in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-
-            metaStrip
+            if let error {
+                HStack {
+                    Text(error).foregroundStyle(palette.danger)
+                    Spacer()
+                    Button("Retry", action: send).foregroundStyle(palette.accentText)
+                }
+                .font(.footnote).padding(.horizontal, 8)
+            }
+            VStack(alignment: .leading, spacing: 0) {
+                if let manage {
+                    ContextChipRow(store: store, context: $context, project: project, mode: mode, manage: manage)
+                        .disabled(pendingId != nil)
+                }
+                input.padding(.horizontal, 14).padding(.vertical, 6)
+                actions
+            }
+            .padding(10)
+            .liquidGlass(in: RoundedRectangle(cornerRadius: 26, style: .continuous))
         }
+        .foregroundStyle(palette.fg).buttonStyle(.plain)
         .padding(.horizontal, 12)
-        .padding(.top, 6)
-        .padding(.bottom, 4)
+        .disabled(busy)
+        .onAppear { focused = manage != nil && !snapshot }
+        .onChange(of: draft.isEmpty) {
+            if !draft.isEmpty { startedEditing?() }
+        }
+        .onChange(of: context.starter) {
+            if let starter = context.starter {
+                draft = starter.text
+                focused = true
+            }
+        }
+        .onChange(of: store.activeEnvironmentId) {
+            override = nil
+            effort = nil
+            pendingId = nil
+            error = nil
+        }
     }
 
-    @ViewBuilder
-    private var input: some View {
-        if isSnapshotRendering {
-            Text(text.isEmpty ? placeholder : text)
-                .font(.system(size: 15))
-                .foregroundStyle(text.isEmpty ? palette.fgFaint : palette.fg)
-                .lineLimit(1)
+    private var mode: Binding<ComposerMode> {
+        Binding(
+            get: {
+                if let selected = context.mode { return selected }
+                guard let thread else { return ComposerMode(rawValue: prefs["mode"]) ?? .auto }
+                return ComposerMode(rawValue: prefs["mode.\(thread.id)"])
+                    ?? ComposerMode(rawValue: thread.interactionMode.capitalized) ?? .auto
+            }, set: { context.mode = $0 })
+    }
+
+    private var choice: ModelChoice? {
+        if let override { return override }
+        let choices = store.activeWorkspace.modelChoices
+        if let current = thread?.modelSelection {
+            let match = choices.first {
+                $0.selection.providerId == current.providerId && $0.selection.model == current.model
+            }
+            return ModelChoice(selection: current, label: match?.label ?? current.displayName)
+        }
+        let preferred = prefs.preferred("model")
+        return choices.first { $0.id == preferred } ?? choices.first
+    }
+
+    @ViewBuilder private var input: some View {
+        let placeholder = manage == nil ? "Reply or queue a follow-up" : "Message Scuttle"
+        if snapshot {
+            Text(placeholder).font(.body).foregroundStyle(palette.fgSubtle)
                 .frame(maxWidth: .infinity, alignment: .leading)
         } else {
-            TextField(text: $text, prompt: Text(placeholder).foregroundStyle(palette.fgFaint), axis: .vertical) {
-                Text(placeholder)
-            }
-            .font(.system(size: 15))
-            .foregroundStyle(palette.fg)
-            .lineLimit(1...6)
-            .submitLabel(.send)
+            let prompt = Text(placeholder).foregroundStyle(palette.fgSubtle)
+            TextField(placeholder, text: $draft, prompt: prompt, axis: .vertical)
+                .textFieldStyle(.plain)
+                .font(.body)
+                .lineLimit(1...6)
+                .focused($focused)
+                .tint(palette.accent)
         }
     }
 
-    private var attachButton: some View {
-        Button(action: insertContextMarker) {
-            Image(systemName: "plus")
-                .font(.system(size: 14, weight: .semibold))
-                .foregroundStyle(palette.fgMuted)
-                .frame(width: 30, height: 30)
-                .background(palette.fg.opacity(0.07), in: Circle())
-                .overlay { Circle().strokeBorder(palette.hairline, lineWidth: 0.5) }
-        }
-        .buttonStyle(PressableStyle(pressedScale: 0.9))
-        .accessibilityLabel("Add context")
-    }
-
-    private func insertContextMarker() {
-        guard !text.hasSuffix("@") else { return }
-        text += text.isEmpty || text.hasSuffix(" ") ? "@" : " @"
-    }
-
-    private var sendButton: some View {
-        let isEmpty = text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-
-        return Button(action: onSend) {
-            Image(systemName: "arrow.up")
-                .font(.system(size: 14, weight: .bold))
-                .foregroundStyle(palette.onPrimary)
-                .frame(width: 32, height: 32)
-                .background(palette.primaryFill, in: Circle())
-                .opacity(isEmpty ? 0.35 : 1)
-        }
-        .buttonStyle(PressableStyle(pressedScale: 0.9))
-        .disabled(isEmpty)
-        .accessibilityLabel("Send")
-    }
-
-    private var stopButton: some View {
-        Button(action: onStop) {
-            RoundedRectangle(cornerRadius: 9, style: .continuous)
-                .fill(palette.raised)
-                .overlay {
-                    RoundedRectangle(cornerRadius: 9, style: .continuous)
-                        .strokeBorder(palette.edgeStrong, lineWidth: 0.5)
-                }
-                .overlay {
-                    RoundedRectangle(cornerRadius: 2.5, style: .continuous)
-                        .fill(palette.danger)
-                        .frame(width: 11, height: 11)
-                }
-                .frame(width: 32, height: 32)
-        }
-        .buttonStyle(PressableStyle(pressedScale: 0.9))
-        .accessibilityLabel("Stop")
-    }
-
-    private var metaStrip: some View {
-        HStack(spacing: 12) {
-            environmentMenu
-            HStack(spacing: 4) {
-                Image(systemName: "arrow.triangle.branch").font(.system(size: 9.5, weight: .semibold))
-                Text(meta.branch)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-            }
-            HStack(spacing: 4) {
-                Image(systemName: "bolt.fill").font(.system(size: 9))
-                Text(meta.mode)
-            }
-            Spacer(minLength: 6)
+    private var actions: some View {
+        let empty = draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        return HStack(spacing: 8) {
+            AttachmentMenu(text: $draft)
+            if manage == nil { ModeChip(mode: mode, height: 36) }
+            Spacer(minLength: 0)
             modelMenu
+            if !isRunning || !empty {
+                Button(action: send) {
+                    Image(systemName: "arrow.up").font(.body.bold())
+                        .foregroundStyle(empty ? palette.fgSubtle : palette.onPrimary)
+                        .frame(width: 36, height: 36)
+                        .background(empty ? palette.edgeInk.opacity(0.12) : palette.primaryFill, in: Circle())
+                        .contentShape(Rectangle().inset(by: -4))
+                }
+                .disabled(empty).accessibilityLabel(isRunning ? "Queue" : "Send")
+            }
+            if isRunning, let thread {
+                Button {
+                    Task { await store.interruptTurn(threadId: thread.id) }
+                } label: {
+                    RoundedRectangle(cornerRadius: 3, style: .continuous).fill(palette.onPrimary)
+                        .frame(width: 11, height: 11).frame(width: 36, height: 36)
+                        .background(palette.primaryFill, in: Circle()).contentShape(Rectangle().inset(by: -4))
+                }.accessibilityLabel("Stop")
+            }
         }
-        .font(.system(size: 12, weight: .medium))
-        .foregroundStyle(palette.fgFaint)
-        .padding(.horizontal, 10)
     }
 
-    @ViewBuilder
-    private var environmentMenu: some View {
-        let label = HStack(spacing: 5) {
-            Circle()
-                .fill(meta.isOnline ? palette.success : palette.fgFaint)
-                .frame(width: 5.5, height: 5.5)
-            Text(meta.environmentName)
-                .foregroundStyle(palette.fgMuted)
-                .lineLimit(1)
-            Image(systemName: "chevron.down")
-                .font(.system(size: 8, weight: .bold))
-        }
-
-        if isSnapshotRendering {
-            label
-        } else {
-            Menu {
-                ForEach(environments) { env in
-                    Button {
-                        onSelectEnvironment(env.id)
-                    } label: {
-                        if env.id == activeEnvironmentId {
-                            Label(env.name, systemImage: "checkmark")
-                        } else {
-                            Text(env.name)
-                        }
+    private var modelMenu: some View {
+        let choices = store.activeWorkspace.modelChoices
+        return ActionMenu {
+            ForEach(store.activeWorkspace.providers.filter { $0.enabled != false }) { provider in
+                Section(provider.displayName) {
+                    ForEach(choices.filter { $0.selection.providerId == provider.id }) { option in
+                        Button(option.label) { override = option }
                     }
                 }
-                if !environments.isEmpty {
-                    Divider()
-                }
-                Button {
-                    onManageEnvironments()
-                } label: {
-                    Label("Manage environments…", systemImage: "server.rack")
-                }
-            } label: {
-                label
             }
-            .menuStyle(.button)
-            .menuIndicator(.hidden)
-            .buttonStyle(.plain)
-            .tint(palette.fgFaint)
-            .accessibilityLabel("Switch environment, current \(meta.environmentName)")
+            Picker(
+                "Effort", selection: Binding(get: { effort ?? choice?.selection.effort ?? "" }, set: { effort = $0 })
+            ) {
+                Text("Default").tag("")
+                ForEach(["low", "medium", "high"], id: \.self) { Text($0.capitalized).tag($0) }
+            }.pickerStyle(.inline)
+        } label: {
+            HStack(spacing: 4) {
+                Text(choice?.label ?? "Model").fontWeight(.medium)
+                if let level = effort ?? choice?.selection.effort, !level.isEmpty {
+                    Text(level.capitalized).foregroundStyle(palette.fgSubtle)
+                }
+                Image(systemName: "chevron.down").font(.caption2).foregroundStyle(palette.fgSubtle)
+            }
+            .font(.subheadline).lineLimit(1).minimumScaleFactor(0.8)
+            .frame(minHeight: 36).contentShape(Rectangle().inset(by: -4))
         }
     }
 
-    @ViewBuilder
-    private var modelMenu: some View {
-        let label = HStack(spacing: 4) {
-            Text(meta.modelLabel).lineLimit(1)
-            Image(systemName: "chevron.down").font(.system(size: 8, weight: .bold))
+    private func send() {
+        let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !busy, !text.isEmpty else { return }
+        guard let choice, thread != nil || project != nil else {
+            error = "Choose an environment with a project and model."
+            Haptics.warning(enabled: store.preferences.hapticsEnabled)
+            return
+        }
+        let base = choice.selection
+        let level = effort ?? base.effort
+        let selection = ModelSelection(
+            providerId: base.providerId, providerKind: base.providerKind,
+            model: base.model, effort: level == "" ? nil : level)
+        let env = store.activeEnvironmentId
+        var prompt = mode.wrappedValue.prompt(text)
+        if let branch = context.branch, branch != project?.defaultBranch {
+            prompt = "Use \(branch) as the base branch.\n\n" + prompt
+        }
+        error = nil
+        Haptics.selection(enabled: store.preferences.hapticsEnabled)
+        if isRunning, let thread, let env {
+            queue.messages.append(
+                .init(environment: env, thread: thread.id, text: text, prompt: prompt, selection: selection))
+            draft = ""
+            return
         }
 
-        if isSnapshotRendering || modelChoices.isEmpty {
-            label
-        } else {
-            Menu {
-                ForEach(modelChoices) { choice in
-                    Button(choice.label) { onSelectModel(choice) }
+        busy = true
+        Task {
+            defer { busy = false }
+            do {
+                let id: String
+                if let existing = thread?.id ?? pendingId {
+                    id = existing
+                } else if let project {
+                    let detail = try await store.createThread(
+                        projectId: project.id, title: ThreadDraft.title(text), model: selection)
+                    guard env == store.activeEnvironmentId else { return }
+                    id = detail.thread.id
+                    pendingId = id
+                } else {
+                    return
                 }
-            } label: {
-                label
+                try await store.sendTurn(threadId: id, prompt: prompt, modelSelection: selection)
+                guard env == store.activeEnvironmentId else { return }
+                if let project { prefs["recentProject"] = project.id }
+                if thread == nil || override != nil { prefs["recentModel"] = choice.id }
+                prefs["mode.\(id)"] = mode.wrappedValue.rawValue
+                draft = ""
+                withTransaction(Transaction(animation: nil)) { created?(id) }
+            } catch {
+                self.error = thread == nil ? "Couldn’t start the thread." : error.localizedDescription
+                Haptics.warning(enabled: store.preferences.hapticsEnabled)
+                if let id = thread?.id ?? pendingId, env == store.activeEnvironmentId {
+                    await store.openThread(id)
+                }
             }
-            .menuStyle(.button)
-            .menuIndicator(.hidden)
-            .buttonStyle(.plain)
-            .tint(palette.fgFaint)
         }
     }
 }
