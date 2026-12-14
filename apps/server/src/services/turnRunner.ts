@@ -251,18 +251,17 @@ export const launchTurnExecution = (
       completedAt,
       outcome.status === "failed" ? "failed" : "completed",
     );
-    // Queued before the thread reads idle, so whatever starts next waits for it.
-    const checkpoint = outcome.commitEffects ? queuePostTurnCheckpoint() : undefined;
-    const ownsThread = !activeRun.superseded && activeRuns.get(thread.id)?.turnId === turn.id;
-    const nextStatus: ThreadStatus | undefined = ownsThread
-      ? outcome.status === "failed"
+    const stillOwnsThread = () =>
+      !activeRun.superseded && activeRuns.get(thread.id)?.turnId === turn.id;
+    const settledStatus: ThreadStatus =
+      outcome.status === "failed"
         ? { kind: "error", message: outcome.errorMessage ?? "Turn failed" }
-        : { kind: "idle" }
-      : undefined;
+        : { kind: "idle" };
 
     const { settledTurn, performance, events, notifiedDelegations, updatedThread } =
       await retryWhileBusy(
         db.transaction(() => {
+          const ownsThread = stillOwnsThread();
           const events = recorder.applySettlement(batch);
           const reportedCost = recordHarnessResult(
             db,
@@ -291,7 +290,7 @@ export const launchTurnExecution = (
             finalReport,
             completedAt,
             durationMs,
-            nextStatus,
+            nextStatus: ownsThread ? settledStatus : undefined,
           });
 
           const performance = recordTurnPerformance(
@@ -337,6 +336,7 @@ export const launchTurnExecution = (
         }),
         SETTLE_RETRY,
       );
+    const checkpoint = outcome.commitEffects ? queuePostTurnCheckpoint() : undefined;
     if (outcome.commitEffects && launchOptions?.pendingEffects) promptAccepted = true;
     recorder.commitSettlement(batch);
     for (const event of [...events, ...batch.events]) eventBus.publishSync(event);
@@ -356,8 +356,9 @@ export const launchTurnExecution = (
     if (performance && !isClosed())
       eventBus.publishSync({ kind: "perf.recorded", run: performance });
 
+    const ownsThread = stillOwnsThread();
     releaseRun();
-    if (updatedThread && !isClosed()) {
+    if (ownsThread && updatedThread && !isClosed()) {
       eventBus.publishSync({ kind: "thread.upserted", thread: updatedThread });
     }
     eventBus.publishSync({ kind: "turn.upserted", turn: settledTurn });
