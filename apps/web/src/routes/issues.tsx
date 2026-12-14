@@ -58,7 +58,7 @@ const PRESET_TABS: ReadonlyArray<{ readonly id: IssuePresetFilter; readonly labe
   { id: "for_you", label: "For you" },
   { id: "assigned_to_me", label: "Assigned to me" },
   { id: "created_by_me", label: "Created by me" },
-  { id: "agents", label: "Assigned to bots" },
+  { id: "agents", label: "Assigned to Heads" },
   { id: "all", label: "All" },
 ];
 
@@ -256,12 +256,12 @@ function IssuesPage() {
                 <span>Filter</span>
               </Menu.Trigger>
               <MenuPopup label="Filter issues" align="end" className="min-w-52">
-                <MenuGroup label="Bot">
+                <MenuGroup label="Head">
                   <FilterMenuItem
                     selected={filterAgentId === null}
                     onClick={() => setFilterAgentId(null)}
                   >
-                    All bots
+                    All Heads
                   </FilterMenuItem>
                   {agents.map((agent) => (
                     <FilterMenuItem
@@ -317,7 +317,7 @@ function IssuesPage() {
           {hasActiveFilters && (
             <div className="flex flex-wrap items-center gap-1.5 text-meta">
               {filterAgent && (
-                <FilterChip label="Bot" onClear={() => setFilterAgentId(null)}>
+                <FilterChip label="Head" onClear={() => setFilterAgentId(null)}>
                   <BotIdenticon avatar={botAvatarFor(filterAgent)} size="sm" />
                   <span className="text-fg">{filterAgent.name}</span>
                 </FilterChip>

@@ -193,7 +193,7 @@ describe("top-level @ search ranks sections by their best match", () => {
     await type("@readme");
     await settle();
 
-    expect(sectionLabels()).toEqual(["Bots", "Threads", "Files"]);
+    expect(sectionLabels()).toEqual(["Scuttleheads", "Threads", "Files"]);
   });
 
   test("a thread keeps the lead over a file on a tie", async () => {
@@ -204,7 +204,7 @@ describe("top-level @ search ranks sections by their best match", () => {
     expect(sectionLabels()).toEqual(["Threads", "Files"]);
   });
 
-  test("@siv keeps Bots first when the bot matches better than a thread", async () => {
+  test("@siv keeps Scuttleheads first when the bot matches better than a thread", async () => {
     useWorkspace({
       agents: [makeAgent("sivir", "t-sivir", { name: "Sivir Builder" })],
       threads: [makeThread("t-other", { title: "Passive checks" })],
@@ -212,7 +212,7 @@ describe("top-level @ search ranks sections by their best match", () => {
     await type("@siv");
     await settle();
 
-    expect(sectionLabels()).toEqual(["Bots", "Threads"]);
+    expect(sectionLabels()).toEqual(["Scuttleheads", "Threads"]);
   });
 
   test("a path query with no leaf name lists the folder under Files", async () => {
@@ -243,7 +243,7 @@ describe("each @ section ranks exact, prefix, word, then substring matches", () 
     useWorkspace({ agents: AGENTS });
     await type("@siv");
 
-    expect(section("Bots")).toEqual(["Siv", "Sivir Builder", "Team Sivir", "Lasivo"]);
+    expect(section("Scuttleheads")).toEqual(["Siv", "Sivir Builder", "Team Sivir", "Lasivo"]);
   });
 
   test("threads rank in the root search and keep their order within a tier", async () => {
@@ -282,7 +282,7 @@ describe("each @ section ranks exact, prefix, word, then substring matches", () 
     ]);
   });
 
-  test("the Bots submenu ranks its matches", async () => {
+  test("the Scuttleheads submenu ranks its matches", async () => {
     useWorkspace({ agents: AGENTS });
     await openCategory("agents", "siv");
 
@@ -326,7 +326,7 @@ describe("@ ranking leaves the existing behavior alone", () => {
       shownPalette()
         ?.content?.sections.at(-1)
         ?.items.map((item) => item.label),
-    ).toEqual(["Bots", "Threads", "Files"]);
+    ).toEqual(["Scuttleheads", "Threads", "Files"]);
   });
 
   test("the current thread stays out of ranked root and submenu results", async () => {

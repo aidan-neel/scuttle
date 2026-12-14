@@ -46,7 +46,7 @@ const crewIdentity: Scenario = {
     await ctx.shot("captain-cost-pending");
     await page.click(`${menu} [role="menuitem"]`);
     const breakdown = await succeeds(
-      page.waitForSelector('[aria-label="Bot cost breakdown"]', 5_000),
+      page.waitForSelector('[aria-label="Scuttlehead cost breakdown"]', 5_000),
     );
     check("Choosing Cost opens the cost breakdown", breakdown);
     await Bun.sleep(400);

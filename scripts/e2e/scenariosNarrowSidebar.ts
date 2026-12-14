@@ -9,7 +9,7 @@ const OPEN_TOGGLE = 'button[aria-label="Open sidebar"]';
 
 const TITLE_INPUT = 'input[aria-label="Thread title"]';
 
-const BOT_NAME = 'input[aria-label="Bot name"]';
+const BOT_NAME = 'input[aria-label="Scuttlehead name"]';
 
 const SEARCH = 'input[placeholder^="Search threads"]';
 
@@ -217,7 +217,7 @@ const narrowSidebarDrawer: Scenario = {
 
     await openDrawer(page);
     await page.resize(640, 480);
-    await page.click(inDrawer('button[aria-label="New bot"]'));
+    await page.click(inDrawer('button[aria-label="New Scuttlehead"]'));
     await page.waitForSelector(BOT_NAME, 3_000);
     await page.focus(BOT_NAME);
     await page.type("Half-typed bot");
@@ -228,14 +228,14 @@ const narrowSidebarDrawer: Scenario = {
     const keptForm = await page.eval(`document.querySelector(${js(BOT_NAME)})?.value ?? null`);
     const footer = await page.rect('[role="dialog"] form footer');
     check(
-      "Create Bot and Cancel are visible at the desktop minimum height",
+      "Create a Scuttlehead and Cancel are visible at the desktop minimum height",
       footer !== null && footer.y >= 0 && footer.y + footer.height <= 480,
       footer,
     );
     await page.resize(640, 800);
 
     check(
-      "Sidebar and search shortcuts leave the drawer and Create Bot form open",
+      "Sidebar and search shortcuts leave the drawer and Scuttlehead form open",
       (await drawerState(page)).open && keptForm === "Half-typed bot",
       keptForm,
     );
@@ -245,16 +245,22 @@ const narrowSidebarDrawer: Scenario = {
     await Bun.sleep(300);
     const restored = await drawerState(page);
     check(
-      "Escape in Create Bot closes only the dialog and returns focus to New bot",
-      restored.open && restored.focus === "New bot",
+      "Escape in Create a Scuttlehead closes only the dialog and returns focus to New Scuttlehead",
+      restored.open && restored.focus === "New Scuttlehead",
       restored,
     );
-    check("Focus returning from Create Bot opens no tooltip", !(await page.exists(TOOLTIP)));
+    check(
+      "Focus returning from Create a Scuttlehead opens no tooltip",
+      !(await page.exists(TOOLTIP)),
+    );
     await page.press("Tab");
     await page.press("Tab", ["Shift"]);
     check(
-      "Tabbing back to New bot shows its tooltip",
-      await waitFor(page, `document.querySelector(${js(TOOLTIP)})?.textContent === "New bot"`),
+      "Tabbing back to New Scuttlehead shows its tooltip",
+      await waitFor(
+        page,
+        `document.querySelector(${js(TOOLTIP)})?.textContent === "New Scuttlehead"`,
+      ),
       await drawerState(page),
     );
     await page.press("Escape");

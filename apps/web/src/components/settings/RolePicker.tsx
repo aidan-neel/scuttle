@@ -33,7 +33,7 @@ export function RolePicker({
           variant="field"
           providers={providers}
           selection={selection}
-          placeholder="Bot default"
+          placeholder="Head default"
           onChange={onChange}
         />
       </div>

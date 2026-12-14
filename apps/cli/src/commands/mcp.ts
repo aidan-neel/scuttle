@@ -5,10 +5,10 @@ import { runStdioBridge } from "@scuttle/server/stdioBridge";
 import { type CliDeps, say, warn } from "../deps.ts";
 import { connectToBots, NOT_RUNNING, resolveMcpDataDir } from "../mcpDiscovery.ts";
 
-const SERVER_NAME = "scuttle-bots";
+const SERVER_NAME = "scuttleheads";
 
 const UNAUTHORIZED =
-  "Scuttle refused the Bots token. Restart Scuttle, or run `scuttle mcp rotate-token` with the same --data-dir.";
+  "Scuttle refused the Scuttleheads token. Restart Scuttle, or run `scuttle mcp rotate-token` with the same --data-dir.";
 
 export async function mcpCommand(
   deps: CliDeps,
@@ -72,7 +72,7 @@ function config(deps: CliDeps, dataDirFlag: string | undefined): number {
   const resolved = resolveMcpDataDir(deps, dataDirFlag);
 
   if (resolved === null) {
-    warn(deps, `${NOT_RUNNING} Scuttle writes its Bots MCP settings on start.`);
+    warn(deps, `${NOT_RUNNING} Scuttle writes its Scuttleheads MCP settings on start.`);
 
     return 1;
   }
@@ -83,7 +83,7 @@ function config(deps: CliDeps, dataDirFlag: string | undefined): number {
   const args = dataDirFlag ? ["mcp", "--data-dir", dataDirFlag] : ["mcp"];
   const stdio = { mcpServers: { [SERVER_NAME]: { command: "scuttle", args } } };
 
-  say(deps, "Scuttle Bots MCP server");
+  say(deps, "Scuttleheads MCP server");
   say(deps, `  Data dir:   ${dataDir}`);
   say(
     deps,
@@ -118,7 +118,7 @@ function config(deps: CliDeps, dataDirFlag: string | undefined): number {
 
   say(deps);
   say(deps, "HTTP, for clients without stdio. The port can change when Scuttle restarts.");
-  say(deps, "Keep this token secret; it lets any local app message your Bots:");
+  say(deps, "Keep this token secret; it lets any local app message your Scuttleheads:");
   say(deps, JSON.stringify(http, null, 2));
 
   return 0;
@@ -137,7 +137,7 @@ function rotate(deps: CliDeps, dataDirFlag: string | undefined): number {
   }
 
   rotateBotsMcpToken(resolved.dataDir);
-  say(deps, `✓ Rotated the Scuttle Bots token in ${botsMcpPaths(resolved.dataDir).tokenPath}.`);
+  say(deps, `✓ Rotated the Scuttleheads token in ${botsMcpPaths(resolved.dataDir).tokenPath}.`);
   say(deps, "  `scuttle mcp` picks it up on its next request. Update any HTTP client config;");
   say(deps, "  `scuttle mcp config` prints the new one.");
 

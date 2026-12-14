@@ -206,7 +206,7 @@ export function AgentList({ filterProjectId, onFilterChange, onCreateAgent }: Ag
       onValueChange: (value) => setSort(value === "name" ? "name" : "recent"),
     },
     { kind: "separator" },
-    { kind: "action", label: "New bot", onSelect: onCreateAgent },
+    { kind: "action", label: "New Scuttlehead", onSelect: onCreateAgent },
     ...(filterProjectId === null ? [] : [clearFilter]),
   ];
 
@@ -250,22 +250,22 @@ export function AgentList({ filterProjectId, onFilterChange, onCreateAgent }: Ag
     <section aria-labelledby="agents-heading">
       <SectionHeader
         id="agents-heading"
-        title="Bots"
-        addLabel="New bot"
+        title="Scuttleheads"
+        addLabel="New Scuttlehead"
         onAdd={onCreateAgent}
         addRef={newBotRef}
         menu={menu}
       />
 
       {showSkeleton ? (
-        <Skeleton loading label="Loading bots">
+        <Skeleton loading label="Loading Scuttleheads">
           <SidebarAgentListSkeleton count={skeletonCount} />
         </Skeleton>
       ) : agents.length === 0 && !loading ? (
         <SidebarEmptyState
           mark={<BotIdenticon avatar={EMPTY_BOT_AVATAR} size="md" mood="sleeping" />}
-          title="No bots yet"
-          action="Create a bot"
+          title="No Scuttleheads yet"
+          action="Create a Scuttlehead"
           onAction={onCreateAgent}
         />
       ) : (
@@ -308,9 +308,9 @@ export function AgentList({ filterProjectId, onFilterChange, onCreateAgent }: Ag
         <LazyConfirmDialog
           open={removing !== null}
           onOpenChange={(next) => !next && setRemoving(null)}
-          title={`Remove ${removing?.name ?? "bot"}?`}
+          title={`Remove ${removing?.name ?? "Scuttlehead"}?`}
           description={REMOVE_AGENT_DESCRIPTION}
-          confirmLabel="Remove bot"
+          confirmLabel="Remove Scuttlehead"
           returnFocus={removalFocus.returnFocus}
           onConfirm={async () => {
             if (removing === null) return;

@@ -141,8 +141,8 @@ describe("scuttle mcp config and rotate-token", () => {
 
     expect(await runCli(["mcp", "config"], h.deps)).toBe(0);
     expect(h.out()).toContain('"command": "scuttle"');
-    expect(h.out()).toContain("claude mcp add scuttle-bots -- scuttle mcp");
-    expect(h.out()).toContain("[mcp_servers.scuttle-bots]");
+    expect(h.out()).toContain("claude mcp add scuttleheads -- scuttle mcp");
+    expect(h.out()).toContain("[mcp_servers.scuttleheads]");
     expect(h.out()).toContain('"url": "http://127.0.0.1:4310/mcp/bots"');
     expect(h.out()).toContain(`"Authorization": "Bearer ${token}"`);
   });
@@ -170,7 +170,7 @@ describe("scuttle mcp config and rotate-token", () => {
 
     expect(after).not.toBeNull();
     expect(after).not.toBe(before);
-    expect(h.out()).toContain("Rotated the Scuttle Bots token");
+    expect(h.out()).toContain("Rotated the Scuttleheads token");
     expect(h.out()).not.toContain(after ?? "unreachable");
     expect(readFileSync(botsMcpPaths(dataDir).tokenPath, "utf8").trim()).toBe(after ?? "");
   });
@@ -240,7 +240,7 @@ describe("scuttle mcp stdio bridge", () => {
       {
         jsonrpc: "2.0",
         id: 1,
-        error: { code: -32603, message: expect.stringContaining("refused the Bots token") },
+        error: { code: -32603, message: expect.stringContaining("refused the Scuttleheads token") },
       },
     ]);
   });

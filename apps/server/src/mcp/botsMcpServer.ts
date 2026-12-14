@@ -40,21 +40,21 @@ const MessageArgs = Schema.Struct({
 const botProp = {
   type: "string",
   minLength: 1,
-  description: "The Bot's id, or its name (any case) from scuttle_bots_list.",
+  description: "The Scuttlehead's id, or its name (any case) from scuttle_heads_list.",
 };
 
 export const BOTS_MCP_TOOLS: ReadonlyArray<McpToolDefinition> = [
   {
-    name: "scuttle_bots_list",
-    title: "List Scuttle Bots",
+    name: "scuttle_heads_list",
+    title: "List Scuttleheads",
     description:
-      "List the Bots in Scuttle: id, name, project, description, status (idle, running, waiting for input, or failed), primary thread id, last activity time, and how many messages wait in its queue.",
+      "List the Scuttleheads in Scuttle: id, name, project, description, status (idle, running, waiting for input, or failed), primary thread id, last activity time, and how many messages wait in its queue.",
     inputSchema: { type: "object", properties: {}, required: [] },
   },
   {
-    name: "scuttle_bot_read",
-    title: "Read a Scuttle Bot",
-    description: `Show how a Bot is doing: its status, last summary, and its latest messages (default ${DEFAULT_READ_COUNT}, at most ${MAX_READ_COUNT}), each with who sent it, the Bot's reply, and the turn status. Long text is cut with a truncation marker.`,
+    name: "scuttle_head_read",
+    title: "Read a Scuttlehead",
+    description: `Show how a Scuttlehead is doing: its status, last summary, and its latest messages (default ${DEFAULT_READ_COUNT}, at most ${MAX_READ_COUNT}), each with who sent it, the Scuttlehead's reply, and the turn status. Long text is cut with a truncation marker.`,
     inputSchema: {
       type: "object",
       properties: {
@@ -65,9 +65,9 @@ export const BOTS_MCP_TOOLS: ReadonlyArray<McpToolDefinition> = [
     },
   },
   {
-    name: "scuttle_bot_message",
-    title: "Message a Scuttle Bot",
-    description: `Send a message to a Bot. A running Bot gets it as its next turn and is never interrupted (\`delivery: queued\`); an idle Bot starts working on it (\`delivery: started\`). The message shows in the Bot's thread as coming from an outside app. Pass \`wait: true\` to get the Bot's reply when its turn ends, waiting at most \`timeoutSeconds\` (default ${DEFAULT_WAIT_SECONDS}, at most ${MAX_WAIT_SECONDS}); on timeout it returns \`status: still_running\`, and you can check back with scuttle_bot_read.`,
+    name: "scuttle_head_message",
+    title: "Message a Scuttlehead",
+    description: `Send a message to a Scuttlehead. A running Scuttlehead gets it as its next turn and is never interrupted (\`delivery: queued\`); an idle Scuttlehead starts working on it (\`delivery: started\`). The message shows in the Scuttlehead's thread as coming from an outside app. Pass \`wait: true\` to get the Scuttlehead's reply when its turn ends, waiting at most \`timeoutSeconds\` (default ${DEFAULT_WAIT_SECONDS}, at most ${MAX_WAIT_SECONDS}); on timeout it returns \`status: still_running\`, and you can check back with scuttle_head_read.`,
     inputSchema: {
       type: "object",
       properties: {
@@ -76,9 +76,9 @@ export const BOTS_MCP_TOOLS: ReadonlyArray<McpToolDefinition> = [
         from: {
           type: "string",
           maxLength: FROM_LIMIT,
-          description: "Who is sending it, such as your app's name. Shown to the Bot.",
+          description: "Who is sending it, such as your app's name. Shown to the Scuttlehead.",
         },
-        wait: { type: "boolean", description: "Wait for the Bot's reply. Default false." },
+        wait: { type: "boolean", description: "Wait for the Scuttlehead's reply. Default false." },
         timeoutSeconds: { type: "integer", minimum: 1, maximum: MAX_WAIT_SECONDS },
       },
       required: ["bot", "message"],
@@ -87,7 +87,7 @@ export const BOTS_MCP_TOOLS: ReadonlyArray<McpToolDefinition> = [
 ];
 
 const INSTRUCTIONS =
-  "Scuttle Bots are long-running coding agents, one per project. Call scuttle_bots_list to find a Bot, scuttle_bot_read to see what it is doing, and scuttle_bot_message to send it work or a question.";
+  "Scuttleheads are persistent coding agents, also called Scuttles or Heads. Call scuttle_heads_list to find a Scuttlehead, scuttle_head_read to see what it is doing, and scuttle_head_message to send it work or a question.";
 
 const withToolName =
   <A>(tool: string, decodeArgs: (args: unknown) => A) =>
@@ -100,9 +100,9 @@ const withToolName =
     }
   };
 
-const decodeReadArgs = withToolName("scuttle_bot_read", Schema.decodeUnknownSync(ReadArgs));
+const decodeReadArgs = withToolName("scuttle_head_read", Schema.decodeUnknownSync(ReadArgs));
 const decodeMessageArgs = withToolName(
-  "scuttle_bot_message",
+  "scuttle_head_message",
   Schema.decodeUnknownSync(MessageArgs),
 );
 
@@ -112,13 +112,13 @@ const dispatchBotsTool = (
   args: Record<string, unknown>,
 ): Promise<unknown> => {
   switch (name) {
-    case "scuttle_bots_list":
+    case "scuttle_heads_list":
       return Effect.runPromise(bots.listBots());
-    case "scuttle_bot_read": {
+    case "scuttle_head_read": {
       const input = decodeReadArgs(args);
       return Effect.runPromise(bots.readBot(input.bot, input.messages ?? DEFAULT_READ_COUNT));
     }
-    case "scuttle_bot_message": {
+    case "scuttle_head_message": {
       const input = decodeMessageArgs(args);
       const waitSeconds =
         input.wait === true ? (input.timeoutSeconds ?? DEFAULT_WAIT_SECONDS) : undefined;
@@ -140,14 +140,14 @@ const dispatchBotsTool = (
 };
 
 const UNAUTHORIZED =
-  "Unauthorized: send the Scuttle Bots token as `Authorization: Bearer <token>`. Run `scuttle mcp config` to print it, or connect with `scuttle mcp`.";
+  "Unauthorized: send the Scuttleheads token as `Authorization: Bearer <token>`. Run `scuttle mcp config` to print it, or connect with `scuttle mcp`.";
 
 export const createBotsMcpHandler = (options: {
   readonly verifyAuthorization: (header: string | null) => boolean;
   readonly bots: BotMessaging;
 }): ((req: Request) => Promise<Response>) =>
   createMcpHttpHandler<null>({
-    serverName: "scuttle-bots",
+    serverName: "scuttleheads",
     instructions: INSTRUCTIONS,
     authorize: (req) => {
       const origin = req.headers.get("origin");

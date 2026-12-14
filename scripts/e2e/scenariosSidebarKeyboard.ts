@@ -5,7 +5,7 @@ import { js, type Scenario, type ScenarioContext, waitForStill } from "./scenari
 import { STUB_PR_LIST } from "./scenariosPrWatch.ts";
 
 const ACTIVE = "document.activeElement?.outerHTML.slice(0, 160)";
-const SEARCH_INPUT = 'input[aria-label="Search bots, threads, messages, and projects"]';
+const SEARCH_INPUT = 'input[aria-label="Search Scuttleheads, threads, messages, and projects"]';
 const FOOTER_LINKS =
   'a[aria-label="Issues"], a[aria-label="Pull requests"], a[aria-label="Settings"]';
 const LOGO_LINK = "aside .desktop-drag a";

@@ -136,8 +136,8 @@ const checkHeaderMood = async (ctx: ScenarioContext, agentId: string, mood: stri
 };
 
 const openCreateBot = async (ctx: ScenarioContext) => {
-  await ctx.page.click('[aria-label="New bot"]');
-  await ctx.page.waitForSelector('[aria-label="Bot shape"]', 5_000);
+  await ctx.page.click('[aria-label="New Scuttlehead"]');
+  await ctx.page.waitForSelector('[aria-label="Scuttlehead shape"]', 5_000);
   await Bun.sleep(700);
 };
 
@@ -150,29 +150,29 @@ const createBotWithPicker = async (ctx: ScenarioContext) => {
   const { page, check, h } = ctx;
   await openCreateBot(ctx);
   check(
-    "Create Bot offers 13 shapes and 12 colors",
+    "Create a Scuttlehead offers 13 shapes and 12 colors",
     (await page.count(`${DIALOG} [role="radio"]`)) === 25,
   );
   await ctx.shot("create-bot-obsidian");
 
-  await pickRadio(ctx, "Bot shape", "Clover");
-  await pickRadio(ctx, "Bot color", "Green");
+  await pickRadio(ctx, "Scuttlehead shape", "Clover");
+  await pickRadio(ctx, "Scuttlehead color", "Green");
   const preview = `document.querySelector('${DIALOG} .bot-identicon[role="img"]')`;
   check(
     "The preview follows the picked shape and color",
     (await page.eval(`${preview}?.dataset.shape + ":" + ${preview}?.dataset.color`)) ===
       "clover:green",
   );
-  const heart = `${DIALOG} [aria-label="Bot shape"] [aria-label="Heart"]`;
+  const heart = `${DIALOG} [aria-label="Scuttlehead shape"] [aria-label="Heart"]`;
   await page.hover(heart);
   await Bun.sleep(180);
-  await checkStillBots(ctx, "under the pointer in Create Bot");
+  await checkStillBots(ctx, "under the pointer in Create a Scuttlehead");
   await ctx.shot("create-bot-hover");
 
-  await page.focus('[aria-label="Bot name"]');
+  await page.focus('[aria-label="Scuttlehead name"]');
   await page.type("Clover Crafter");
-  const create = await page.pick(`${DIALOG} button`, { text: "Create Bot" });
-  if (create === null) throw new Error("Create Bot button not found");
+  const create = await page.pick(`${DIALOG} button`, { text: "Create a Scuttlehead" });
+  if (create === null) throw new Error("Create a Scuttlehead button not found");
   await page.click(create);
   await page.waitForGone(DIALOG, 10_000);
   const created = records(await h.apiOk("GET", "/api/agents"), "agents").find(
@@ -201,8 +201,8 @@ const editBotWithPicker = async (ctx: ScenarioContext, agentId: string) => {
   const { page, check, h } = ctx;
   await page.goto(ctx.url(`/bots/${agentId}`));
   await openProfileDialog(page, "Ivy Idle");
-  await pickRadio(ctx, "Bot shape", "Puff");
-  await pickRadio(ctx, "Bot color", "Yellow");
+  await pickRadio(ctx, "Scuttlehead shape", "Puff");
+  await pickRadio(ctx, "Scuttlehead color", "Yellow");
   await ctx.shot("edit-bot-obsidian");
   const save = await page.pick(`${DIALOG} button`, { text: "Save" });
   if (save === null) throw new Error("The bot profile has no Save button");
@@ -259,7 +259,7 @@ const captureLiveStates = async (ctx: ScenarioContext) => {
 
 const botIdenticons: Scenario = {
   id: 58,
-  name: "Bot identicons follow live bot state and the Create Bot picker saves a shape and color",
+  name: "Bot identicons follow live bot state and the Create a Scuttlehead picker saves a shape and color",
   run: async (ctx) => {
     const { h, page, check } = ctx;
     await page.resize(1440, 900);
@@ -335,7 +335,7 @@ const botIdenticons: Scenario = {
     await page.waitForSelector(SIDEBAR_IDENTICON, 20_000);
     await ctx.shot("sidebar-states-daylight");
     await openCreateBot(ctx);
-    await pickRadio(ctx, "Bot color", "White");
+    await pickRadio(ctx, "Scuttlehead color", "White");
     await ctx.shot("create-bot-daylight");
     await page.press("Escape");
   },

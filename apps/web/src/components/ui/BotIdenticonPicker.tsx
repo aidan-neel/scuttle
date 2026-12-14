@@ -25,7 +25,7 @@ export function BotIdenticonPreview({ avatar }: { readonly avatar: BotAvatar }) 
     <BotIdenticon
       avatar={avatar}
       size="hero"
-      label={`${BOT_COLOR_SWATCHES[avatar.color].label} ${BOT_SHAPE_GEOMETRY[avatar.shape].label} bot`}
+      label={`${BOT_COLOR_SWATCHES[avatar.color].label} ${BOT_SHAPE_GEOMETRY[avatar.shape].label} Scuttlehead`}
     />
   );
 }
@@ -40,7 +40,7 @@ export function BotIdenticonPicker({ value, onChange, className }: BotIdenticonP
   return (
     <div className={cn("@container w-full flex flex-col items-center gap-4", className)}>
       <RadioGroup
-        aria-label="Bot shape"
+        aria-label="Scuttlehead shape"
         value={value.shape}
         onValueChange={(shape) => onChange(withShape(value, shape))}
         className="grid grid-cols-4 gap-1.5 @min-[16.5rem]:grid-cols-5 @min-[23.25rem]:grid-cols-7"
@@ -62,7 +62,7 @@ export function BotIdenticonPicker({ value, onChange, className }: BotIdenticonP
       </RadioGroup>
 
       <RadioGroup
-        aria-label="Bot color"
+        aria-label="Scuttlehead color"
         value={value.color}
         onValueChange={(color) => onChange(withColor(value, color))}
         className="grid grid-cols-6 gap-2 @min-[23.75rem]:grid-cols-12 @min-[23.75rem]:gap-1"

@@ -10,7 +10,7 @@ export const inheritedSourceLabel = (
   if (source === scopeKind) return null;
   if (source === "global") return "Global";
   if (source === "project") return projectName ?? "Project";
-  return "Bot";
+  return "Head";
 };
 
 export function InheritedChip({ source }: { readonly source: string }) {

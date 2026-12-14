@@ -153,13 +153,13 @@ export const makeBotMessaging = Effect.gen(function* () {
         return {
           status: "waiting_for_input" as const,
           turnId: outcome.turnId,
-          hint: "The Bot is waiting for an approval or an answer in Scuttle. Check back with scuttle_bot_read.",
+          hint: "The Scuttlehead is waiting for an approval or an answer in Scuttle. Check back with scuttle_head_read.",
         };
       case "timeout":
         return {
           status: "still_running" as const,
           ...(outcome.turnId === null ? {} : { turnId: outcome.turnId }),
-          hint: "The Bot has not replied yet. Check back with scuttle_bot_read.",
+          hint: "The Scuttlehead has not replied yet. Check back with scuttle_head_read.",
         };
     }
   };
