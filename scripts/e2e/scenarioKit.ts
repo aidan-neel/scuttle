@@ -232,6 +232,12 @@ export const clickSidebarThread = async (page: Page, threadId: string) => {
   await Bun.sleep(300);
 };
 
+export const replaceDraft = async (page: Page, text: string) => {
+  await page.click(COMPOSER);
+  if ((await composerText(page)) !== "") await page.selectAll();
+  await page.type(text);
+};
+
 export const typeInComposer = async (page: Page, text: string) => {
   await page.click(COMPOSER);
   await page.type(text);
@@ -407,7 +413,7 @@ export const chooseLocationTab = async (page: Page, popup: string, tab: Location
 
 export const filterRows = async (page: Page, popup: string, query: string) => {
   await page.focus(locationFilter(popup));
-  await page.press("a", ["Control"]);
+  await page.selectAll();
   await page.type(query);
   await waitForStill(page, popup);
 };
@@ -427,7 +433,7 @@ export const moveToNewWorktree = async (page: Page, branch: string) => {
   await openWorktreeForm(page, LOCATION_POPUP);
   const form = worktreeForm(LOCATION_POPUP);
   await page.focus(`${form} input`);
-  await page.press("a", ["Control"]);
+  await page.selectAll();
   await page.type(branch);
 
   const origin = `${form} [role="switch"][aria-label^="Start from origin/"]`;

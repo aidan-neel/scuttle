@@ -114,7 +114,7 @@ const typeTallDraft = async (ctx: ScenarioContext) => {
 
 const clearDraft = async (ctx: ScenarioContext) => {
   await ctx.page.click(COMPOSER);
-  await ctx.page.press("a", ["Control"]);
+  await ctx.page.selectAll();
   await ctx.page.press("Backspace");
 };
 

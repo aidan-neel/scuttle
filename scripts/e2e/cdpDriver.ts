@@ -284,6 +284,15 @@ export class Page {
     await this.handle.cdp.send("Input.insertText", { text });
   }
 
+  async selectAll() {
+    if (process.platform !== "darwin") return this.press("a", ["Control"]);
+
+    await this.handle.cdp.send("Input.dispatchKeyEvent", {
+      type: "rawKeyDown",
+      commands: ["selectAll"],
+    });
+  }
+
   async press(key: string, modifiers: ReadonlyArray<Modifier> = []) {
     const def = KEYS[key];
     const bits = modifiers.reduce((sum, mod) => sum + MODIFIER_BITS[mod], 0);
