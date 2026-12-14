@@ -32,7 +32,7 @@ const worktreeAndProjectSettings: Scenario = {
         await page.exists('[aria-label="Worktree folder"]'),
       );
       await page.focus(PREFIX_INPUT);
-      await page.press("a", ["Control"]);
+      await page.selectAll();
       await page.type("e2e-pre/");
       const save = await page.pick("button", { text: "Save", exact: true });
       check("Editing the prefix reveals a Save button", save !== null);
@@ -67,7 +67,7 @@ const worktreeAndProjectSettings: Scenario = {
     try {
       await openProjectSetup(ctx);
       await page.focus(PROJECT_CODE_INPUT);
-      await page.press("a", ["Control"]);
+      await page.selectAll();
       await page.type("qae");
       const codeValue = await page.eval(`document.querySelector(${js(PROJECT_CODE_INPUT)})?.value`);
       check("Thread code input normalizes to uppercase", codeValue === "QAE", codeValue);

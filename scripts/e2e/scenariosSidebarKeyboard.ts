@@ -152,7 +152,7 @@ const unsettleLastFromKeyboard = async (ctx: ScenarioContext) => {
 const searchPage = async ({ page, check }: ScenarioContext, query: string, path: string) => {
   await page.press("k", ["Control"]);
   await page.waitFor(`document.activeElement?.matches(${js(SEARCH_INPUT)}) === true`, 5_000);
-  await page.press("a", ["Control"]);
+  await page.selectAll();
   await page.type(query);
   const first = `document.querySelector('[role="option"]')`;
   await page.waitFor(`${first}?.getAttribute("aria-selected") === "true"`, 5_000);

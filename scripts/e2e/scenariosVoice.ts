@@ -17,6 +17,7 @@ import {
   hitBox,
   js,
   openThread,
+  replaceDraft,
   type Scenario,
   type ScenarioContext,
   typeInComposer,
@@ -254,10 +255,7 @@ const voiceStates: Scenario = {
     for (const width of [390, 320]) {
       await page.resize(width, 700);
       await openThread(ctx, threadId);
-      await page.click(COMPOSER);
-      await page.press("a", ["Control"]);
-      await page.press("Backspace");
-      await page.type(DRAFT);
+      await replaceDraft(page, DRAFT);
       await Bun.sleep(600);
       await problemsAt(ctx, threadId, String(width));
       await openThread(ctx, threadId);

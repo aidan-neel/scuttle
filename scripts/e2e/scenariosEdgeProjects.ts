@@ -132,7 +132,7 @@ const INVALID_CODES = ["ab", "A", "ABCDEFGHI", "AB-1"] as const;
 
 const typeCode = async (page: Parameters<Scenario["run"]>[0]["page"], text: string) => {
   await page.focus(PROJECT_CODE_INPUT);
-  await page.press("a", ["Control"]);
+  await page.selectAll();
   await page.press("Backspace");
   await page.type(text);
   await Bun.sleep(150);
