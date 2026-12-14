@@ -14,7 +14,13 @@ private struct SnapshotRenderingKey: EnvironmentKey {
     static let defaultValue = false
 }
 
+private struct HapticsEnabledKey: EnvironmentKey {
+    static let defaultValue = true
+}
+
 extension EnvironmentValues {
+    @Entry var scuttlePressed = false
+
     var palette: ScuttlePalette {
         get { self[PaletteKey.self] }
         set { self[PaletteKey.self] = newValue }
@@ -25,6 +31,11 @@ extension EnvironmentValues {
     var isSnapshotRendering: Bool {
         get { self[SnapshotRenderingKey.self] }
         set { self[SnapshotRenderingKey.self] = newValue }
+    }
+
+    var hapticsEnabled: Bool {
+        get { self[HapticsEnabledKey.self] }
+        set { self[HapticsEnabledKey.self] = newValue }
     }
 }
 
@@ -41,31 +52,37 @@ enum Motion {
 
 @MainActor
 enum Haptics {
+    #if os(iOS)
+    private static let selectionGenerator = UISelectionFeedbackGenerator()
+    private static let lightImpactGenerator = UIImpactFeedbackGenerator(style: .light)
+    private static let notificationGenerator = UINotificationFeedbackGenerator()
+    #endif
+
     static func selection(enabled: Bool) {
         #if os(iOS)
         guard enabled else { return }
-        UISelectionFeedbackGenerator().selectionChanged()
+        selectionGenerator.selectionChanged()
         #endif
     }
 
     static func tap(enabled: Bool) {
         #if os(iOS)
         guard enabled else { return }
-        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        lightImpactGenerator.impactOccurred()
         #endif
     }
 
     static func success(enabled: Bool) {
         #if os(iOS)
         guard enabled else { return }
-        UINotificationFeedbackGenerator().notificationOccurred(.success)
+        notificationGenerator.notificationOccurred(.success)
         #endif
     }
 
     static func warning(enabled: Bool) {
         #if os(iOS)
         guard enabled else { return }
-        UINotificationFeedbackGenerator().notificationOccurred(.warning)
+        notificationGenerator.notificationOccurred(.warning)
         #endif
     }
 }

@@ -4,7 +4,7 @@ public struct BotAvatar: Codable, Sendable, Equatable {
     public let shape: String
     public let color: String
 
-    public init(shape: String = "blob", color: String = "mint") {
+    public init(shape: String = "orb", color: String = "teal") {
         self.shape = shape
         self.color = color
     }
@@ -15,34 +15,76 @@ public struct AgentItem: Codable, Sendable, Equatable, Identifiable {
     public let name: String
     public let role: String?
     public let purpose: String?
+    public let lastSummary: String?
     public let threadId: String?
     public let projectId: String?
+    public let projectName: String?
     public let status: String?
     public let avatar: BotAvatar?
+    public let pinned: Bool?
+    public let activeDelegationCount: Int?
+    public let needsAttention: Bool?
     public let activeWorkers: Int?
+    public let environment: EnvironmentBinding?
     public let updatedAt: String?
+
+    private enum ServerKeys: CodingKey { case primaryThreadId }
+
+    public init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        let server = try decoder.container(keyedBy: ServerKeys.self)
+        id = try values.decode(String.self, forKey: .id)
+        name = try values.decode(String.self, forKey: .name)
+        role = try values.decodeIfPresent(String.self, forKey: .role)
+        purpose = try values.decodeIfPresent(String.self, forKey: .purpose)
+        lastSummary = try values.decodeIfPresent(String.self, forKey: .lastSummary)
+        threadId = try values.decodeIfPresent(String.self, forKey: .threadId)
+            ?? server.decodeIfPresent(String.self, forKey: .primaryThreadId)
+        projectId = try values.decodeIfPresent(String.self, forKey: .projectId)
+        projectName = try values.decodeIfPresent(String.self, forKey: .projectName)
+        status = try values.decodeIfPresent(String.self, forKey: .status)
+        avatar = try values.decodeIfPresent(BotAvatar.self, forKey: .avatar)
+        pinned = try values.decodeIfPresent(Bool.self, forKey: .pinned)
+        activeDelegationCount = try values.decodeIfPresent(Int.self, forKey: .activeDelegationCount)
+        needsAttention = try values.decodeIfPresent(Bool.self, forKey: .needsAttention)
+        activeWorkers = try values.decodeIfPresent(Int.self, forKey: .activeWorkers)
+        environment = try values.decodeIfPresent(EnvironmentBinding.self, forKey: .environment)
+        updatedAt = try values.decodeIfPresent(String.self, forKey: .updatedAt)
+    }
 
     public init(
         id: String,
         name: String,
         role: String? = nil,
         purpose: String? = nil,
+        lastSummary: String? = nil,
         threadId: String? = nil,
         projectId: String? = nil,
+        projectName: String? = nil,
         status: String? = nil,
         avatar: BotAvatar? = nil,
+        pinned: Bool? = nil,
+        activeDelegationCount: Int? = nil,
+        needsAttention: Bool? = nil,
         activeWorkers: Int? = nil,
+        environment: EnvironmentBinding? = nil,
         updatedAt: String? = nil
     ) {
         self.id = id
         self.name = name
         self.role = role
         self.purpose = purpose
+        self.lastSummary = lastSummary
         self.threadId = threadId
         self.projectId = projectId
+        self.projectName = projectName
         self.status = status
         self.avatar = avatar
+        self.pinned = pinned
+        self.activeDelegationCount = activeDelegationCount
+        self.needsAttention = needsAttention
         self.activeWorkers = activeWorkers
+        self.environment = environment
         self.updatedAt = updatedAt
     }
 }
@@ -54,6 +96,19 @@ public struct AgentIssue: Codable, Sendable, Equatable, Identifiable {
     public let status: String
     public let priority: String?
     public let updatedAt: String?
+
+    private enum ServerKeys: CodingKey { case state }
+
+    public init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        id = try values.decode(String.self, forKey: .id)
+        agentId = try values.decodeIfPresent(String.self, forKey: .agentId)
+        title = try values.decode(String.self, forKey: .title)
+        status = try values.decodeIfPresent(String.self, forKey: .status)
+            ?? decoder.container(keyedBy: ServerKeys.self).decode(String.self, forKey: .state)
+        priority = try values.decodeIfPresent(String.self, forKey: .priority)
+        updatedAt = try values.decodeIfPresent(String.self, forKey: .updatedAt)
+    }
 
     public init(
         id: String,
@@ -127,7 +182,23 @@ public struct WorkspaceSnapshot: Codable, Sendable, Equatable {
     public let providers: [ProviderSnapshot]
     public let agents: [AgentItem]
     public let issues: [AgentIssue]?
+    public let skills: [ScuttleSkill]?
+    public let skillSettings: SkillSettings?
+    public let modelTiers: ScopedModelTierConfigs?
     public let live: [ThreadLive]?
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        projects = try c.decode(LossyArray<Project>.self, forKey: .projects).elements
+        threads = try c.decode(LossyArray<ThreadItem>.self, forKey: .threads).elements
+        providers = try c.decode(LossyArray<ProviderSnapshot>.self, forKey: .providers).elements
+        agents = try c.decode(LossyArray<AgentItem>.self, forKey: .agents).elements
+        issues = try? c.decodeIfPresent(LossyArray<AgentIssue>.self, forKey: .issues)?.elements
+        skills = try? c.decodeIfPresent(LossyArray<ScuttleSkill>.self, forKey: .skills)?.elements
+        skillSettings = try? c.decodeIfPresent(SkillSettings.self, forKey: .skillSettings)
+        modelTiers = try? c.decodeIfPresent(ScopedModelTierConfigs.self, forKey: .modelTiers)
+        live = try? c.decodeIfPresent(LossyArray<ThreadLive>.self, forKey: .live)?.elements
+    }
 
     public init(
         projects: [Project] = [],
@@ -135,6 +206,9 @@ public struct WorkspaceSnapshot: Codable, Sendable, Equatable {
         providers: [ProviderSnapshot] = [],
         agents: [AgentItem] = [],
         issues: [AgentIssue]? = [],
+        skills: [ScuttleSkill]? = nil,
+        skillSettings: SkillSettings? = nil,
+        modelTiers: ScopedModelTierConfigs? = nil,
         live: [ThreadLive]? = []
     ) {
         self.projects = projects
@@ -142,6 +216,28 @@ public struct WorkspaceSnapshot: Codable, Sendable, Equatable {
         self.providers = providers
         self.agents = agents
         self.issues = issues
+        self.skills = skills
+        self.skillSettings = skillSettings
+        self.modelTiers = modelTiers
         self.live = live
+    }
+}
+
+private struct LossyArray<Element: Decodable>: Decodable {
+    let elements: [Element]
+
+    private struct AnyDecodable: Decodable {}
+
+    init(from decoder: Decoder) throws {
+        var container = try decoder.unkeyedContainer()
+        var result: [Element] = []
+        while !container.isAtEnd {
+            if let value = try? container.decode(Element.self) {
+                result.append(value)
+            } else {
+                _ = try? container.decode(AnyDecodable.self)
+            }
+        }
+        elements = result
     }
 }

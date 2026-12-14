@@ -2,15 +2,32 @@ import Foundation
 
 public struct CreateThreadPayload: Encodable, Sendable {
     public let projectId: String
-    public let title: String
+    public let prompt: String
+    public let title: String?
     public let runtime: String
+    public let branch: String
     public let modelSelection: ModelSelection
+    public let runtimeMode: String?
+    public let interactionMode: String?
 
-    public init(projectId: String, title: String, runtime: String = "local", modelSelection: ModelSelection) {
+    public init(
+        projectId: String,
+        prompt: String,
+        title: String? = nil,
+        runtime: String = "local",
+        branch: String = "main",
+        modelSelection: ModelSelection,
+        runtimeMode: String? = nil,
+        interactionMode: String? = nil
+    ) {
         self.projectId = projectId
+        self.prompt = prompt
         self.title = title
         self.runtime = runtime
+        self.branch = branch
         self.modelSelection = modelSelection
+        self.runtimeMode = runtimeMode
+        self.interactionMode = interactionMode
     }
 }
 
@@ -18,12 +35,28 @@ public struct SendTurnPayload: Encodable, Sendable {
     public let prompt: String
     public let mode: String?
     public let modelSelection: ModelSelection?
+    public let runtimeMode: String?
+    public let interactionMode: String?
 
-    public init(prompt: String, mode: String? = "auto", modelSelection: ModelSelection? = nil) {
+    public init(
+        prompt: String,
+        mode: String? = "auto",
+        modelSelection: ModelSelection? = nil,
+        runtimeMode: String? = nil,
+        interactionMode: String? = nil
+    ) {
         self.prompt = prompt
         self.mode = mode
         self.modelSelection = modelSelection
+        self.runtimeMode = runtimeMode
+        self.interactionMode = interactionMode
     }
+}
+
+public enum SendTurnOutcome: Sendable {
+    case started(ThreadTurn)
+    case queued
+    case unknown
 }
 
 public struct SendTurnResponse: Decodable, Sendable {
@@ -69,13 +102,15 @@ public final class EnvironmentClient: Sendable {
         try await request("/api/threads", method: "POST", body: payload)
     }
 
-    public func sendTurn(threadId: String, payload: SendTurnPayload) async throws -> ThreadTurn? {
+    public func sendTurn(threadId: String, payload: SendTurnPayload) async throws -> SendTurnOutcome {
         let encoded = encodePath(threadId)
         let data = try await sendRaw("/api/threads/\(encoded)/turns", method: "POST", body: payload)
-        if let wrapped = try? decoder.decode(SendTurnResponse.self, from: data), let turn = wrapped.turn {
-            return turn
+        if let wrapped = try? decoder.decode(SendTurnResponse.self, from: data) {
+            if wrapped.kind == "queued" { return .queued }
+            if let turn = wrapped.turn { return .started(turn) }
         }
-        return try? decoder.decode(ThreadTurn.self, from: data)
+        if let turn = try? decoder.decode(ThreadTurn.self, from: data) { return .started(turn) }
+        return .unknown
     }
 
     public func interruptTurn(threadId: String) async throws {
@@ -144,11 +179,11 @@ public final class EnvironmentClient: Sendable {
         )
     }
 
-    private func encodePath(_ segment: String) -> String {
+    func encodePath(_ segment: String) -> String {
         segment.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? segment
     }
 
-    private func makeRequest(_ path: String, method: String, bodyData: Data? = nil) throws -> URLRequest {
+    func makeRequest(_ path: String, method: String, bodyData: Data? = nil) throws -> URLRequest {
         guard let url = URL(string: "\(baseURL)\(path)") else {
             throw APIError(statusCode: 0, message: "Invalid environment URL.")
         }
@@ -165,19 +200,19 @@ public final class EnvironmentClient: Sendable {
         return req
     }
 
-    private func request<T: Decodable>(_ path: String, method: String) async throws -> T {
+    func request<T: Decodable>(_ path: String, method: String) async throws -> T {
         let req = try makeRequest(path, method: method)
         let res = try await transport.send(req)
         try validate(res)
         return try decoder.decode(T.self, from: res.data)
     }
 
-    private func request<T: Decodable, B: Encodable>(_ path: String, method: String, body: B) async throws -> T {
+    func request<T: Decodable, B: Encodable>(_ path: String, method: String, body: B) async throws -> T {
         let data = try await sendRaw(path, method: method, body: body)
         return try decoder.decode(T.self, from: data)
     }
 
-    private func sendRaw<B: Encodable>(_ path: String, method: String, body: B) async throws -> Data {
+    func sendRaw<B: Encodable>(_ path: String, method: String, body: B) async throws -> Data {
         let bodyData = try encoder.encode(body)
         let req = try makeRequest(path, method: method, bodyData: bodyData)
         let res = try await transport.send(req)
@@ -185,7 +220,7 @@ public final class EnvironmentClient: Sendable {
         return res.data
     }
 
-    private func requestVoid(_ path: String, method: String) async throws {
+    func requestVoid(_ path: String, method: String) async throws {
         let req = try makeRequest(path, method: method)
         let res = try await transport.send(req)
         try validate(res)

@@ -29,7 +29,7 @@ let package = Package(
         ),
         .testTarget(
             name: "ScuttleCoreTests",
-            dependencies: ["ScuttleCore"],
+            dependencies: ["ScuttleCore", "ScuttleUI"],
             path: "Tests/ScuttleCoreTests"
         ),
     ]

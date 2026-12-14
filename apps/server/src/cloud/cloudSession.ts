@@ -21,8 +21,14 @@ export const makeCloudSession = (store: CloudStateStore["Service"], cloudUrl: ()
     return session !== undefined && session.issuer === cloudUrl() ? session : null;
   };
 
-  const clearSession = (token: string) =>
-    store.update((state) => (state.session?.token === token ? withoutSession(state) : state));
+  const clearSession = Effect.fn("CloudSession.clearSession")(function* (token: string) {
+    const session = activeSession();
+    if (session?.token !== token) return store.get();
+
+    return yield* store.update((state) =>
+      state.session?.token === token ? withoutSession(state) : state,
+    );
+  });
 
   /** Runs `run` with the signed-in bearer and forgets the session when Scuttle Connect rejects it. */
   const authed = <A>(run: (auth: CloudAuth) => Effect.Effect<A, CloudError>) =>

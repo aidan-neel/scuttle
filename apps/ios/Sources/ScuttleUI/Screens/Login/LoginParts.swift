@@ -5,15 +5,15 @@ enum LoginMode: CaseIterable, Sendable {
 
     var title: String {
         switch self {
-        case .signIn: "Sign In"
-        case .createAccount: "Create Account"
+        case .signIn: "Sign in"
+        case .createAccount: "Create account"
         }
     }
 
     var actionTitle: String {
         switch self {
-        case .signIn: "Sign In"
-        case .createAccount: "Create Account"
+        case .signIn: "Sign in"
+        case .createAccount: "Create account"
         }
     }
 }
@@ -23,7 +23,7 @@ enum LoginDisclosure: Sendable {
 
     var title: String {
         switch self {
-        case .direct: "Connect directly (LAN / Tailscale)"
+        case .direct: "Direct URL"
         case .customServer: "Custom Connect server"
         }
     }
@@ -64,7 +64,7 @@ struct LoginModeSwitch: View {
         } label: {
             Text(option.title)
                 .font(.system(size: 13, weight: isSelected ? .semibold : .medium))
-                .foregroundStyle(isSelected ? palette.fg : palette.fgFaint)
+                .foregroundStyle(isSelected ? palette.fg : palette.fgSubtle)
                 .frame(maxWidth: .infinity, minHeight: 32)
                 .background {
                     if isSelected {
@@ -74,13 +74,12 @@ struct LoginModeSwitch: View {
                                 RoundedRectangle(cornerRadius: 8, style: .continuous)
                                     .strokeBorder(palette.edge, lineWidth: 0.5)
                             }
-                            .shadow(color: .black.opacity(0.18), radius: 2, y: 1)
                             .matchedGeometryEffect(id: "login.segment", in: segmentSpace)
                     }
                 }
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressableStyle())
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 }
@@ -94,7 +93,7 @@ struct OrRule: View {
             Text("OR")
                 .font(.system(size: 10.5, weight: .semibold))
                 .tracking(1.2)
-                .foregroundStyle(palette.fgFaint)
+                .foregroundStyle(palette.fgSubtle)
             Hairline()
         }
         .padding(.vertical, 2)
@@ -126,7 +125,7 @@ struct LoginDisclosureRow<Content: View>: View {
                     Spacer()
                     Image(systemName: "chevron.right")
                         .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(palette.fgFaint)
+                        .foregroundStyle(palette.fgSubtle)
                         .rotationEffect(.degrees(isOpen ? 90 : 0))
                 }
                 .padding(.horizontal, 16)
@@ -176,7 +175,7 @@ struct DeviceCodeCard: View {
                 .accessibilityLabel("Copy code \(userCode)")
                 Text("Tap the code to copy it")
                     .font(.system(size: 11))
-                    .foregroundStyle(palette.fgFaint)
+                    .foregroundStyle(palette.fgSubtle)
             }
 
             HStack(spacing: 10) {
@@ -196,7 +195,7 @@ struct DeviceCodeCard: View {
                 ActivitySpinner(size: 11, lineWidth: 1.5)
                 Text("Waiting for approval…")
                     .font(.system(size: 12))
-                    .foregroundStyle(palette.fgFaint)
+                    .foregroundStyle(palette.fgSubtle)
             }
         }
         .padding(16)

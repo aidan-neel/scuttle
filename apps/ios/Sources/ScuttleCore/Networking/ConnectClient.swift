@@ -177,6 +177,11 @@ public final class ConnectClient: Sendable {
         return try await request("/v1/environments/\(encoded)/ws-ticket", method: "POST", token: token)
     }
 
+    public func listCloudProjects(token: String) async throws -> [CloudProject] {
+        let res: CloudProjectsSnapshot = try await request("/v1/projects", method: "GET", token: token)
+        return res.projects.filter { $0.deletedAt == nil }
+    }
+
     private func buildRequest(path: String, method: String, token: String?, bodyData: Data?) throws -> URLRequest {
         guard let url = URL(string: "\(baseURL)\(path)") else {
             throw APIError(statusCode: 0, message: "Invalid Connect URL: \(baseURL)\(path)")

@@ -23,7 +23,7 @@ struct LoginScreen: View {
                 panel
                 Text("Sessions stay on this device. Machines connect directly or through the Scuttle relay.")
                     .font(.system(size: 12))
-                    .foregroundStyle(palette.fgFaint)
+                    .foregroundStyle(palette.fgSubtle)
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.horizontal, 24)
@@ -108,7 +108,7 @@ struct LoginScreen: View {
             } label: {
                 HStack(spacing: 8) {
                     GitHubMarkView(size: 16)
-                    Text("Continue with GitHub")
+                    Text("Sign in with GitHub")
                 }
             }
             .buttonStyle(SecondaryButtonStyle())

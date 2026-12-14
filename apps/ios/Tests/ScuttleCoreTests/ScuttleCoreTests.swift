@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import ScuttleCore
 
-private struct MockTransport: HTTPTransport {
+struct MockTransport: HTTPTransport {
     let handler: @Sendable (URLRequest) async throws -> HTTPResponseData
     func send(_ request: URLRequest) async throws -> HTTPResponseData {
         try await handler(request)
@@ -180,6 +180,309 @@ struct ScuttleCoreTests {
             #expect(handoff.summary == "Continue fixing tests.")
         } else {
             Issue.record("Expected environmentHandoff push event")
+        }
+    }
+
+    @Test("Store pre-indexed buckets, live overrides, filterCount, and in-place streaming stay consistent")
+    @MainActor
+    func storeIndexAndLiveConsistency() async {
+        let store = PreviewFixtures.makePopulatedStore()
+        #expect(store.filterCount(for: .all) == 4)
+        #expect(store.filterCount(for: .active) == 1)
+        #expect(store.filterCount(for: .needsInput) == 1)
+        #expect(store.filterCount(for: .pinned) == 1)
+        #expect(store.liveActivity(for: "thread-ada")?.isActive == true)
+
+        store.applyEventToWorkspace(
+            envId: "env-mini",
+            event: .threadLive(
+                ThreadLive(
+                    threadId: "thread-release",
+                    activity: LiveActivity(kind: "working", phrase: "Drafting changelog")
+                )
+            )
+        )
+        #expect(store.liveActivity(for: "thread-release")?.activity.phrase == "Drafting changelog")
+        #expect(store.filterCount(for: .active) == 2)
+
+        store.applyEventToWorkspace(
+            envId: "env-mini",
+            event: .threadLive(
+                ThreadLive(
+                    threadId: "thread-release",
+                    activity: LiveActivity(kind: "settled")
+                )
+            )
+        )
+        #expect(store.filterCount(for: .active) == 1)
+
+        store.applyDeltaBatch(
+            [CoalescedTurnDelta(threadId: "thread-ada", turnId: "turn-stream", assistantDelta: "Hello ", thinkingDelta: "plan ")],
+            durationMs: 0.1
+        )
+        store.applyDeltaBatch(
+            [CoalescedTurnDelta(threadId: "thread-ada", turnId: "turn-stream", assistantDelta: "world", thinkingDelta: "done")],
+            durationMs: 0.1
+        )
+        #expect(store.threadDetails["thread-ada"]?.streaming?.assistantText == "Hello world")
+        #expect(store.threadDetails["thread-ada"]?.streaming?.thinkingText == "plan done")
+
+        store.updatePreferences { $0.theme = .nord }
+        await store.flushCacheWrites()
+        #expect(store.cache.readData(forKey: "preferences") != nil)
+    }
+
+    @Test("Formatting ISO-8601 fast parser and formatter match standard dates")
+    func formattingFastISO8601() {
+        let base = Date(timeIntervalSince1970: 1_797_156_000)
+        let iso = Formatting.iso8601String(from: base)
+        let parsed = Formatting.parseISO8601(iso)
+        #expect(parsed == base)
+        #expect(Formatting.relativeTime(iso, now: base.addingTimeInterval(5)) == "now")
+        #expect(Formatting.relativeTime(iso, now: base.addingTimeInterval(120)) == "2m")
+        #expect(Formatting.parseISO8601("2026-12-13T10:00:00.250Z") != nil)
+        #expect(Formatting.parseISO8601("2026-12-13T12:00:00+02:00") == Formatting.parseISO8601("2026-12-13T10:00:00Z"))
+        #expect(Formatting.parseISO8601("not-a-date") == nil)
+    }
+
+    @Test func serverWorkspaceDecodesAndRoundTrips() throws {
+        let json = """
+        {"projects":[],"threads":[],"agents":[{"id":"a","name":"Ada","primaryThreadId":"thread-ada",
+         "activeDelegationCount":2,"needsAttention":true}],
+         "issues":[{"id":"issue","agentId":"a","title":"Review","state":"open"}],
+         "providers":[{"id":"p","kind":"codex","models":[{"slug":"gpt","name":"GPT",
+         "efforts":["low","high"],"defaultEffort":"high"}]}]}
+        """
+        let workspace = try JSONDecoder().decode(WorkspaceSnapshot.self, from: Data(json.utf8))
+        let model = try #require(workspace.providers.first?.models?.first)
+        #expect(model.id == "gpt")
+        #expect(model.label == "GPT")
+        #expect(model.efforts == ["low", "high"])
+        #expect(model.defaultEffort == "high")
+        #expect(workspace.agents.first?.threadId == "thread-ada")
+        #expect(workspace.agents.first?.activeDelegationCount == 2)
+        #expect(workspace.agents.first?.needsAttention == true)
+        #expect(workspace.issues?.first?.status == "open")
+        let cached = try JSONEncoder().encode(workspace)
+        #expect(try JSONDecoder().decode(WorkspaceSnapshot.self, from: cached) == workspace)
+    }
+
+    @Test func archivedSearchKeepsDefaultResultsSeparate() {
+        let item = ThreadItem(
+            id: "old", projectId: "p", projectName: "Project", title: "Old task", branch: "main",
+            modelSelection: ModelSelection(providerId: "p", providerKind: "test", model: "m"),
+            archivedAt: "2026-12-13", createdAt: "2026-12-12", updatedAt: "2026-12-13")
+        let index = ThreadIndex(
+            envId: "env", generation: 0, workspace: WorkspaceSnapshot(threads: [item]), liveOverrides: nil)
+
+        #expect(index.filtered(query: "old", filter: .all, projectId: nil).isEmpty)
+        #expect(index.filtered(query: "old", filter: .all, projectId: nil, includeArchived: true) == [item])
+        #expect(index.filtered(query: "", filter: .all, projectId: nil).isEmpty)
+        #expect(index.filtered(query: "", filter: .all, projectId: "p", includeArchived: true) == [item])
+    }
+
+    @Test @MainActor func lateDeltaCannotReopenCompletedTurn() async throws {
+        let store = PreviewFixtures.makePopulatedStore()
+        let id = "thread-ada"
+        let turn = try #require(store.threadDetails[id]?.detail?.turns.first)
+        store.threadDetails[id]?.streaming = StreamingState(
+            turnId: turn.id, assistantText: "Partial", thinkingText: "", updatedAt: Date())
+
+        await store.handleServerEvent(environmentId: "env-mini", event: .turnUpserted(turn))
+        let late = CoalescedTurnDelta(
+            threadId: id, turnId: turn.id, assistantDelta: "tail", thinkingDelta: "thought")
+        store.applyDeltaBatch([late], durationMs: 0)
+
+        #expect(store.threadDetails[id]?.streaming == nil)
+        #expect(store.threadDetails[id]?.detail?.turns.first == turn)
+    }
+
+    @Test(arguments: [false, true])
+    @MainActor func confirmedApprovalSurvivesLostResponse(viaTurn: Bool) async throws {
+        let store = PreviewFixtures.makePopulatedStore()
+        let id = "thread-ada"
+        let pending = try #require(store.threadDetails[id]?.detail?.turns.first?.approvals.first)
+        await store.handleServerEvent(environmentId: "env-mini", event: .approvalUpdated(pending))
+        store.envClients["env-mini"] = EnvironmentClient(
+            baseURL: "https://example.invalid", authToken: nil,
+            transport: MockTransport { _ in
+                let current = await store.threadDetails[id]?.detail?.turns.first
+                let turn = try #require(current)
+                let approval = try #require(turn.approvals.first)
+                let event: ServerPushEvent = viaTurn ? .turnUpserted(turn) : .approvalUpdated(approval)
+                await store.handleServerEvent(environmentId: "env-mini", event: event)
+                throw URLError(.networkConnectionLost)
+            })
+
+        await store.respondApproval(threadId: id, approvalId: pending.id, optionId: "allow")
+
+        #expect(store.threadDetails[id]?.error == nil)
+        #expect(store.threadDetails[id]?.detail?.turns.first?.approvals.first?.status == "resolved")
+        #expect(store.threadDetails[id]?.detail?.thread.status.isNeedsInput == false)
+    }
+
+    @Test @MainActor func rejectedApprovalRestoresPendingRequestAndReportsError() async throws {
+        let store = PreviewFixtures.makePopulatedStore()
+        let id = "thread-ada"
+        let pending = try #require(store.threadDetails[id]?.detail?.turns.first?.approvals.first)
+        await store.handleServerEvent(environmentId: "env-mini", event: .approvalUpdated(pending))
+        let prior = store.threadDetails[id]?.detail
+        store.envClients["env-mini"] = EnvironmentClient(
+            baseURL: "https://example.invalid", authToken: nil,
+            transport: MockTransport { _ in
+                await MainActor.run {
+                    store.threadDetails[id]?.streaming = StreamingState(
+                        turnId: pending.turnId, assistantText: "New text", thinkingText: "", updatedAt: Date())
+                }
+                return HTTPResponseData(statusCode: 409, data: Data())
+            })
+
+        await store.respondApproval(threadId: id, approvalId: pending.id, optionId: "allow")
+
+        #expect(store.threadDetails[id]?.streaming?.assistantText == "New text")
+        #expect(store.threadDetails[id]?.detail == prior)
+        #expect(store.threadDetails[id]?.error != nil)
+        #expect(store.filteredThreads(query: "", filter: .needsInput).contains { $0.id == id })
+    }
+
+    @Test @MainActor func pushesUpdateLoadedTurnAndApprovalCounts() async throws {
+        let store = PreviewFixtures.makePopulatedStore()
+        let id = "thread-ada"
+        let turn = try #require(store.threadDetails[id]?.detail?.turns.first)
+        let activity = ActivityItem(
+            id: "new", turnId: turn.id, threadId: id, kind: "read", label: "Read",
+            activeLabel: "Reading", status: "running", startedAt: turn.startedAt)
+        for _ in 0..<2 {
+            await store.handleServerEvent(environmentId: "env-mini", event: .turnActivity(activity))
+        }
+        let activities = store.threadDetails[id]?.detail?.turns.first?.activities
+        #expect(activities == turn.activities + [activity])
+
+        let pending = try #require(turn.approvals.first)
+        await store.handleServerEvent(environmentId: "env-mini", event: .approvalUpdated(pending))
+        #expect(store.threadDetails[id]?.detail?.thread.status.isNeedsInput == true)
+        #expect(store.filteredThreads(query: "", filter: .needsInput).contains { $0.id == id })
+
+        let resolved = PendingApproval(
+            id: pending.id, threadId: id, turnId: turn.id, title: pending.title,
+            options: pending.options, status: "resolved", createdAt: pending.createdAt)
+        await store.handleServerEvent(environmentId: "env-mini", event: .approvalUpdated(resolved))
+        #expect(store.threadDetails[id]?.detail?.turns.first?.approvals == [resolved])
+        #expect(store.threadDetails[id]?.detail?.thread.status.isNeedsInput == false)
+        #expect(!store.filteredThreads(query: "", filter: .needsInput).contains { $0.id == id })
+    }
+
+    @Test func removingKeyDuringEncodingInvalidatesWrite() async {
+        struct RemovingValue: Encodable, Sendable {
+            let writer: BackgroundCacheWriter
+
+            func encode(to encoder: Encoder) throws {
+                writer.remove(forKey: "key")
+                var container = encoder.singleValueContainer()
+                try container.encode("stale")
+            }
+        }
+
+        let cache = MemoryCache()
+        let writer = BackgroundCacheWriter(cache: cache)
+        writer.write(RemovingValue(writer: writer), forKey: "key")
+        await writer.flush()
+        #expect(cache.readData(forKey: "key") == nil)
+        writer.writeData(Data([1]), forKey: "key")
+        await writer.flush()
+        #expect(cache.readData(forKey: "key") == Data([1]))
+    }
+
+    @Test @MainActor func queuedAndFailedSendsLeaveNoOptimisticTurns() async {
+        let store = PreviewFixtures.makePopulatedStore()
+        let id = "thread-ada"
+        let before = store.threadDetails[id]?.detail?.turns
+        for status in [503, 200] {
+            let transport = MockTransport { _ in
+                HTTPResponseData(statusCode: status, data: Data(#"{"kind":"queued"}"#.utf8))
+            }
+            store.envClients["env-mini"] = EnvironmentClient(
+                baseURL: "https://example.invalid", authToken: nil, transport: transport)
+            do {
+                let outcome = try await store.sendTurn(threadId: id, prompt: "Continue")
+                guard case .queued = outcome else {
+                    Issue.record("Expected a server queue acknowledgement")
+                    return
+                }
+                #expect(status == 200)
+            } catch {
+                #expect(status == 503)
+            }
+            #expect(store.threadDetails[id]?.detail?.turns == before)
+        }
+    }
+
+    @Test @MainActor func workspaceRefreshPreservesCachedThreadsAndClearsErrorOnRecovery() async throws {
+        let store = PreviewFixtures.makePopulatedStore()
+        let workspace = store.activeWorkspace
+        let valid = try JSONEncoder().encode(workspace)
+        for response in [
+            HTTPResponseData(statusCode: 503, data: Data()),
+            HTTPResponseData(statusCode: 200, data: Data("{}".utf8)),
+            HTTPResponseData(statusCode: 200, data: valid),
+        ] {
+            store.envClients["env-mini"] = EnvironmentClient(
+                baseURL: "https://example.invalid", authToken: nil, transport: MockTransport { _ in response })
+            await store.refreshActiveWorkspace()
+            #expect(store.activeConnection?.refreshing == false)
+            #expect((store.activeConnection?.lastError == nil) == (response.data == valid))
+            #expect(store.activeWorkspace == workspace)
+        }
+    }
+
+    @Test @MainActor func reloadClearsFinishedAndMissingStreams() async throws {
+        let store = PreviewFixtures.makePopulatedStore()
+        let id = "thread-ada"
+        var detail = try #require(store.threadDetails[id]?.detail)
+        detail.thread.status = .idle
+        let data = try JSONEncoder().encode(detail)
+        store.envClients["env-mini"] = EnvironmentClient(
+            baseURL: "https://example.invalid", authToken: nil,
+            transport: MockTransport { _ in HTTPResponseData(statusCode: 200, data: data) })
+
+        for turnId in ["turn-1", "missing"] {
+            store.threadDetails[id]?.streaming = StreamingState(
+                turnId: turnId, assistantText: "Partial", thinkingText: "", updatedAt: Date())
+            await store.openThread(id)
+            #expect(store.threadDetails[id]?.streaming == nil)
+        }
+    }
+
+    @Test @MainActor func threadResponsesStayWithOriginalEnvironment() async throws {
+        for operation in ["create", "rename", "open"] {
+            let store = PreviewFixtures.makePopulatedStore()
+            let id = "thread-ada"
+            let before = try #require(store.threadDetails[id]?.detail)
+            var response = before
+            response.thread.status = .error(message: "Original environment")
+            let data = try operation == "rename" ? JSONEncoder().encode(response.thread) : JSONEncoder().encode(response)
+            store.envClients["env-mini"] = EnvironmentClient(
+                baseURL: "https://example.invalid", authToken: nil,
+                transport: MockTransport { _ in
+                    await MainActor.run { store.activeEnvironmentId = "env-pc" }
+                    return HTTPResponseData(statusCode: 200, data: data)
+                })
+
+            switch operation {
+            case "create":
+                _ = try await store.createThread(projectId: "p", prompt: "Hello", model: before.thread.modelSelection)
+            case "rename":
+                _ = try await store.renameThread(threadId: id, title: "New title")
+            default:
+                await store.openThread(id)
+            }
+
+            #expect(store.threadDetails[id]?.detail == before)
+            #expect(store.activeWorkspace.threads.first { $0.id == id } == before.thread)
+            if operation != "open" {
+                let original = store.connections["env-mini"]?.workspace
+                #expect(original?.threads.first { $0.id == id } == response.thread)
+            }
         }
     }
 }
