@@ -132,12 +132,13 @@ describe("sidebar empty states", () => {
     }
   });
 
-  test("offers to start a thread when no open threads remain", async () => {
+  test("keeps only the Threads header when the last thread settles", async () => {
     const host = await render({ threads: [settled(makeThread("done"))] });
-    const empty = emptyState(section(host, "threads-heading"));
-    expect(empty?.textContent).toContain("No open threads");
-    expect(empty?.textContent).toContain("Start a thread");
-    await act(async () => empty?.click());
+    const threads = section(host, "threads-heading");
+    expect(threads.textContent).toBe("Threads");
+
+    const add = threads.querySelector<HTMLButtonElement>('button[aria-label="New thread"]');
+    await act(async () => add?.click());
     expect(onNewThread).toHaveBeenCalledTimes(1);
   });
 
