@@ -93,12 +93,11 @@ struct DrawerRow: View {
                 .frame(width: 44, alignment: .trailing)
         }
         .lineLimit(1)
-        .padding(.horizontal, 12).padding(.vertical, 8)
+        .padding(.horizontal, 10).padding(.vertical, 8)
         .background(
-            selected ? palette.edgeInk.opacity(0.07) : .clear,
-            in: RoundedRectangle(cornerRadius: 12, style: .continuous)
+            selected ? palette.raised : .clear,
+            in: RoundedRectangle(cornerRadius: 8, style: .continuous)
         )
-        .background(palette.sidebar)
         .accessibilityElement(children: .combine)
     }
 }

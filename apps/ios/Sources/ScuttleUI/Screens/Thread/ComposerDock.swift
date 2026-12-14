@@ -30,24 +30,6 @@ extension WorkspaceSnapshot {
     }
 }
 
-enum ComposerMode: String, CaseIterable {
-    case auto = "Auto", plan = "Plan", ask = "Ask"
-
-    var runtimeMode: String {
-        switch self {
-        case .auto, .plan: "auto"
-        case .ask: "approval-required"
-        }
-    }
-
-    var interactionMode: String {
-        switch self {
-        case .plan: "plan"
-        case .auto, .ask: "default"
-        }
-    }
-}
-
 struct ComposerDock: View {
     let store: ScuttleStore
     @Binding var context: ThreadDraft
@@ -56,6 +38,7 @@ struct ComposerDock: View {
     var startedEditing: (() -> Void)?
     var created: ((String, String) -> Void)?
     var thread: ThreadItem?
+    var botName: String?
     var isRunning = false
     var initialDraft = ""
     var openSettings: (() -> Void)?
@@ -66,8 +49,8 @@ struct ComposerDock: View {
         let choices = workspace.modelChoices.filter { !prefs.isHiddenModel($0.id) }
         ComposerEditor(
             store: store, context: $context, project: project, manage: manage,
-            startedEditing: startedEditing, created: created, thread: thread, isRunning: isRunning,
-            defaultChoice: defaultChoice(from: choices),
+            startedEditing: startedEditing, created: created, thread: thread, botName: botName,
+            isRunning: isRunning, defaultChoice: defaultChoice(from: choices),
             branches: branches(in: workspace), openSettings: openSettings, draft: initialDraft)
     }
 
@@ -99,6 +82,7 @@ private struct ComposerEditor: View {
     let startedEditing: (() -> Void)?
     let created: ((String, String) -> Void)?
     let thread: ThreadItem?
+    let botName: String?
     let isRunning: Bool
     let defaultChoice: ModelChoice?
     let branches: [String]
@@ -122,7 +106,7 @@ private struct ComposerEditor: View {
     @FocusState private var focused: Bool
 
     var body: some View {
-        VStack(spacing: 6) {
+        VStack(spacing: 8) {
             if let confirmation {
                 Text("Queued on server").font(.footnote).foregroundStyle(palette.fgSubtle)
                     .task(id: confirmation) {
@@ -137,8 +121,7 @@ private struct ComposerEditor: View {
                         .foregroundStyle(message.error == nil ? palette.fgSubtle : palette.danger)
                     Spacer()
                     if message.error != nil || needsRetry(message, thread: thread) {
-                        Button("Retry") { queue.retry(message) }
-                            .foregroundStyle(palette.accentText)
+                        Button("Retry") { queue.retry(message) }.foregroundStyle(palette.accentText)
                     }
                     Button(message.error == nil ? "Cancel" : "Restore") {
                         if message.error != nil { draft = message.text }
@@ -157,32 +140,25 @@ private struct ComposerEditor: View {
                 }
                 .font(.footnote).padding(.horizontal, 8)
             }
-            VStack(alignment: .leading, spacing: 0) {
-                if let manage {
-                    ContextChipRow(store: store, context: $context, project: project,
-                        branches: branches, mode: mode, manage: manage)
-                        .disabled(busy || pendingId != nil)
-                }
-                input.padding(.horizontal, 6).padding(.vertical, 6)
+            if let manage {
+                DraftContextStrip(store: store, context: $context, project: project, branches: branches, manage: manage)
+                    .disabled(busy || pendingId != nil)
+            }
+            VStack(alignment: .leading, spacing: 10) {
+                input
+                    .padding(.horizontal, 6)
+                    .padding(.top, 4)
                 actions
             }
-            .padding(10)
-            .liquidGlass(in: RoundedRectangle(cornerRadius: 26, style: .continuous))
+            .padding(.horizontal, 12)
+            .padding(.vertical, 11)
+            .liquidGlass(in: RoundedRectangle(cornerRadius: 24, style: .continuous))
         }
         .foregroundStyle(palette.fg).buttonStyle(.plain)
         .padding(.horizontal, 12)
-        .onAppear { focused = manage != nil && !snapshot }
-        .onChange(of: thread?.id) { context.mode = nil }
-        .onChange(of: thread?.runtimeMode) { context.mode = nil }
-        .onChange(of: thread?.interactionMode) { context.mode = nil }
+        .padding(.bottom, 12)
         .onChange(of: draft.isEmpty) {
             if !draft.isEmpty { startedEditing?() }
-        }
-        .onChange(of: context.starter) {
-            if let starter = context.starter {
-                draft = starter.text
-                focused = true
-            }
         }
         .onChange(of: store.activeEnvironmentId, initial: true) { restoreFailedDraft() }
         .onChange(of: failedDrafts.version) { restoreFailedDraft() }
@@ -222,29 +198,22 @@ private struct ComposerEditor: View {
         return !message.allowAfterError && !message.sending
     }
 
-    private var mode: Binding<ComposerMode> {
-        Binding(get: { context.mode ?? serverMode(for: thread) }, set: { context.mode = $0 })
-    }
-
-    private func serverMode(for thread: ThreadItem?) -> ComposerMode {
-        guard let thread else { return ComposerMode(rawValue: prefs["mode"]) ?? .auto }
-        if thread.interactionMode == "plan" { return .plan }
-        return thread.runtimeMode == "approval-required" ? .ask : .auto
-    }
-
     private var choice: ModelChoice? { override ?? defaultChoice }
 
     @ViewBuilder private var input: some View {
-        let placeholder = manage == nil ? "Reply or queue a follow-up" : "Message Scuttle"
+        let placeholder = botName.map { "Message \($0)" } ?? (manage == nil ? "Reply…" : "Message Scuttle")
         if snapshot {
-            Text(placeholder).font(.body).foregroundStyle(palette.fgSubtle)
-                .frame(maxWidth: .infinity, alignment: .leading)
+            Text(placeholder)
+                .font(.system(size: 16))
+                .foregroundStyle(palette.fgSubtle)
+                .frame(maxWidth: .infinity, minHeight: 28, alignment: .leading)
         } else {
             let prompt = Text(placeholder).foregroundStyle(palette.fgSubtle)
             TextField(placeholder, text: $draft, prompt: prompt, axis: .vertical)
                 .textFieldStyle(.plain)
-                .font(.body)
-                .lineLimit(1...6)
+                .font(.system(size: 16))
+                .lineLimit(1...7)
+                .frame(minHeight: 28, alignment: .topLeading)
                 .focused($focused)
                 .tint(palette.accent)
         }
@@ -252,53 +221,83 @@ private struct ComposerEditor: View {
 
     private var actions: some View {
         let empty = draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        return HStack(spacing: 8) {
+        return HStack(spacing: 10) {
             AttachmentMenu(text: $draft).disabled(busy)
-            if manage == nil {
-                ModeChip(
-                    mode: mode, height: 36, inheritedRuntime: thread?.runtimeMode,
-                    isUsingInherited: context.mode == nil, onSelectInherited: { context.mode = nil })
-                    .disabled(busy)
-            }
+            modelTrigger.disabled(busy)
             Spacer(minLength: 0)
-            modelMenu.disabled(busy)
             if !isRunning || !empty {
                 Button(action: send) {
-                    Image(systemName: "arrow.up").font(.body.bold())
+                    Image(systemName: "arrow.up")
+                        .font(.system(size: 15, weight: .bold))
                         .foregroundStyle(empty ? palette.fgSubtle : palette.onPrimary)
-                        .frame(width: 36, height: 36)
-                        .background(empty ? palette.edgeInk.opacity(0.12) : palette.primaryFill, in: Circle())
+                        .frame(width: 34, height: 34)
+                        .background {
+                            if empty {
+                                Circle().fill(palette.edgeInk.opacity(0.11))
+                            } else {
+                                Circle().fill(
+                                    LinearGradient(
+                                        colors: [palette.primaryTop, palette.primaryFill],
+                                        startPoint: .top, endPoint: .bottom
+                                    )
+                                )
+                            }
+                        }
                         .contentShape(Rectangle().inset(by: -4))
                 }
-                .disabled(busy || empty).accessibilityLabel(isRunning ? "Queue" : "Send")
+                .disabled(busy || empty)
+                .accessibilityLabel(isRunning ? "Queue" : "Send")
             }
             if isRunning, let thread {
                 Button {
                     Task { await store.interruptTurn(threadId: thread.id) }
                 } label: {
-                    RoundedRectangle(cornerRadius: 3, style: .continuous).fill(palette.onPrimary)
-                        .frame(width: 11, height: 11).frame(width: 36, height: 36)
-                        .background(palette.primaryFill, in: Circle()).contentShape(Rectangle().inset(by: -4))
-                }.accessibilityLabel("Stop")
+                    RoundedRectangle(cornerRadius: 3, style: .continuous)
+                        .fill(palette.danger)
+                        .frame(width: 11, height: 11)
+                        .frame(width: 34, height: 34)
+                        .background(palette.danger.opacity(0.16), in: Circle())
+                        .overlay { Circle().strokeBorder(palette.danger.opacity(0.32), lineWidth: 0.75) }
+                        .contentShape(Rectangle().inset(by: -4))
+                }
+                .accessibilityLabel("Stop")
             }
         }
     }
 
-    private var modelMenu: some View {
+    private var modelTrigger: some View {
         Button {
             pickingModel = true
         } label: {
-            HStack(spacing: 4) {
-                Text(choice?.label ?? "No models").fontWeight(.medium)
-                if let level = displayedEffort, !level.isEmpty {
-                    Text(level.capitalized).foregroundStyle(palette.fgSubtle)
+            HStack(spacing: 5) {
+                if let kind = choice?.selection.providerKind {
+                    Circle()
+                        .fill(palette.usageProviderColor(kind))
+                        .frame(width: 6, height: 6)
                 }
-                Image(systemName: "chevron.down").font(.caption2).foregroundStyle(palette.fgSubtle)
+                Text(shortModelLabel)
+                    .font(.system(size: 12.5, weight: .medium))
+                    .foregroundStyle(palette.fgMuted)
+                if let level = displayedEffort, !level.isEmpty {
+                    Text(level.capitalized)
+                        .font(.system(size: 12))
+                        .foregroundStyle(palette.fgSubtle)
+                }
+                Image(systemName: "chevron.down")
+                    .font(.system(size: 9, weight: .semibold))
+                    .foregroundStyle(palette.fgFaint)
             }
-            .font(.subheadline).lineLimit(1).minimumScaleFactor(0.8)
-            .frame(minHeight: 36).contentShape(Rectangle().inset(by: -4))
+            .lineLimit(1)
+            .minimumScaleFactor(0.85)
+            .frame(minHeight: 34)
+            .contentShape(Rectangle().inset(by: -4))
         }
         .accessibilityLabel("Choose model")
+    }
+
+    private var shortModelLabel: String {
+        guard let label = choice?.label else { return "No models" }
+        return label.hasPrefix("Claude ") ? String(label.dropFirst(7)) : label
     }
 
     private var displayedEffort: String? {
@@ -320,10 +319,8 @@ private struct ComposerEditor: View {
             providerId: base.providerId, providerKind: base.providerKind,
             model: base.model, effort: level == "" ? nil : level)
         let env = store.activeEnvironmentId
-        let selectedMode = mode.wrappedValue
-        let inheritsRuntime = selectedMode == .plan || context.mode == nil
-        let runtimeMode = inheritsRuntime ? thread?.runtimeMode ?? selectedMode.runtimeMode : selectedMode.runtimeMode
-        let interactionMode = selectedMode.interactionMode
+        let runtimeMode = thread?.runtimeMode ?? "auto"
+        let interactionMode = "default"
         error = nil
         Haptics.selection(enabled: store.preferences.hapticsEnabled)
         let submitted = draft

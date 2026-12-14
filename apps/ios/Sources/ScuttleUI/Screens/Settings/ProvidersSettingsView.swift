@@ -4,6 +4,7 @@ import SwiftUI
 struct ProvidersSettingsView: View {
     let store: ScuttleStore
 
+    @Environment(WorkspacePreferences.self) private var prefs
     @Environment(\.palette) private var palette
     @State private var authById: [String: ProviderAuthInfo] = [:]
     @State private var busy = false
@@ -11,19 +12,29 @@ struct ProvidersSettingsView: View {
     @State private var showingAdd = false
     @State private var showingRegistry = false
 
+    private var envName: String {
+        store.activeEnvironment.map(prefs.name) ?? "This machine"
+    }
+
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
+                if store.environments.count > 1 {
+                    envSwitcher
+                }
+
                 if let error {
                     Text(error).font(.footnote).foregroundStyle(palette.danger).padding(.horizontal, 4)
                 }
 
-                GroupedSection(title: "Configured providers") {
-                    if store.activeWorkspace.providers.isEmpty {
-                        Text("No providers reported by this machine.")
+                let providers = store.activeWorkspace.providers
+                let ready = providers.count(where: \.isReady)
+                GroupedSection(title: "On \(envName) · \(ready) of \(providers.count) ready") {
+                    if providers.isEmpty {
+                        Text("No providers reported by \(envName).")
                             .font(.subheadline).foregroundStyle(palette.fgSubtle).padding(14)
                     } else {
-                        ForEach(Array(store.activeWorkspace.providers.enumerated()), id: \.element.id) { index, provider in
+                        ForEach(Array(providers.enumerated()), id: \.element.id) { index, provider in
                             if index > 0 { Hairline(leadingInset: 14) }
                             providerRow(provider)
                         }
@@ -69,13 +80,40 @@ struct ProvidersSettingsView: View {
         }
         .background(palette.panel.ignoresSafeArea())
         .navigationTitle("Providers")
-        .task { await loadAuth() }
+        .task(id: store.activeEnvironmentId) { await loadAuth() }
         .sheet(isPresented: $showingAdd) {
             AddProviderSheet(store: store).scuttleSheet(palette: palette, detents: [.medium, .large])
         }
         .sheet(isPresented: $showingRegistry) {
             AcpRegistrySheet(store: store).scuttleSheet(palette: palette, detents: [.medium, .large])
         }
+    }
+
+    private var envSwitcher: some View {
+        HStack(spacing: 2) {
+            ForEach(store.environments.prefix(3)) { env in
+                let active = env.id == store.activeEnvironmentId
+                Button {
+                    Task { await store.selectEnvironment(env.id) }
+                } label: {
+                    HStack(spacing: 5) {
+                        OnlineDot(online: env.isOnline)
+                        Text(prefs.name(env))
+                            .font(.system(size: 12.5, weight: active ? .semibold : .medium))
+                            .lineLimit(1)
+                    }
+                    .foregroundStyle(active ? palette.fg : palette.fgMuted)
+                    .frame(maxWidth: .infinity, minHeight: 30)
+                    .background(
+                        active ? palette.raised : .clear,
+                        in: RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    )
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(3)
+        .scuttleRaisedCard(cornerRadius: 8)
     }
 
     private func providerRow(_ provider: ProviderSnapshot) -> some View {

@@ -194,16 +194,11 @@ private struct AssistantMessage: View {
     let running: Bool
 
     var body: some View {
-        HStack(alignment: .top, spacing: 8) {
-            if let bot {
-                BotIdenticonView(avatar: bot.avatar ?? BotAvatar(), size: 24, mood: running ? .working : .idle)
+        VStack(alignment: .leading, spacing: 4) {
+            if !text.isEmpty {
+                MarkdownView(text: text, bubbles: bot != nil, followedByTyping: bot != nil && running)
             }
-            VStack(alignment: .leading, spacing: 4) {
-                if !text.isEmpty {
-                    MarkdownView(text: text, bubbles: bot != nil, followedByTyping: bot != nil && running)
-                }
-                if bot != nil && running { BotTypingBubble(following: !text.isEmpty) }
-            }
+            if bot != nil && running { BotTypingBubble(following: !text.isEmpty) }
         }
     }
 }

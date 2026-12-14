@@ -12,12 +12,14 @@ enum ShellRoute: Hashable {
 }
 
 enum ShellSheet: Identifiable {
-    case environments, settings, threadMenu(ThreadItem), move(ThreadItem)
+    case environments, settings, usage, providers, threadMenu(ThreadItem), move(ThreadItem)
 
     var id: String {
         switch self {
         case .environments: "environments"
         case .settings: "settings"
+        case .usage: "usage"
+        case .providers: "providers"
         case .threadMenu(let item): "menu-\(item.id)"
         case .move(let item): "move-\(item.id)"
         }
@@ -117,92 +119,61 @@ final class FailedDrafts {
 
 struct DrawerShell: View {
     let store: ScuttleStore
+    private let previewRoute: ShellRoute?
+    private let previewHome: Bool
+
     @Environment(\.palette) private var palette
     @Environment(\.isSnapshotRendering) private var snapshot
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var preferences: WorkspacePreferences
-    @State private var route: ShellRoute
+    @State private var path: [ShellRoute] = []
     @State private var carryOverDraft = ""
-    @State private var open: Bool
     @State private var sheet: ShellSheet?
-    @State private var crossed = false
-    @GestureState(resetTransaction: Transaction(animation: Motion.snappy)) private var drag: CGFloat = 0
-    @State private var restoring: Bool
     @State private var queue = FollowUpQueue()
     @State private var failedDrafts = FailedDrafts()
 
     init(store: ScuttleStore, preview: ShellRoute? = nil, open: Bool = false) {
         self.store = store
-        let prefs = WorkspacePreferences(store, snapshot: preview != nil)
-        _preferences = State(initialValue: prefs)
-        _open = State(initialValue: open)
-        _restoring = State(initialValue: preview == nil && store.activeConnection?.workspace == nil)
-        _route = State(initialValue: preview ?? Self.initialRoute(store, prefs))
+        self.previewRoute = open ? nil : preview
+        self.previewHome = open
+        _preferences = State(initialValue: WorkspacePreferences(store, snapshot: preview != nil || open))
     }
 
-    private static func initialRoute(_ store: ScuttleStore, _ prefs: WorkspacePreferences) -> ShellRoute {
-        let last = store.activeWorkspace.threads.first { $0.id == prefs["last"] && !prefs.archived($0) }
-        return last.map { .thread($0.id) } ?? .draft(UUID())
+    private var attentionCount: Int {
+        store.activeWorkspace.threads.count { thread in
+            !preferences.archived(thread) && (thread.status.isNeedsInput || thread.unreadAt != nil)
+        }
     }
 
     var body: some View {
-        GeometryReader { proxy in
-            let width = max(1, min(324, proxy.size.width - 69))
-            let x = min(width, max(0, (open ? width : 0) + drag))
-            let progress = x / width
-            ZStack(alignment: .leading) {
-                drawer(width)
-                    .offset(x: reduceMotion ? 0 : -24 * (1 - progress))
-                    .opacity(reduceMotion ? progress : 0.6 + 0.4 * progress)
-                    .zIndex(reduceMotion && open ? 1 : 0)
-                    .allowsHitTesting(open)
-                    .accessibilityHidden(!open)
-
-                canvas
-                    .id(route)
-                    .padding(snapshot ? ScuttleSnapshotView.insets : EdgeInsets())
-                    .transition(.identity)
-                    .frame(width: proxy.size.width, height: proxy.size.height)
-                    .background(palette.canvas.ignoresSafeArea())
-                    .overlay(alignment: .topTrailing) {
-                        if store.preferences.showPerfHud {
-                            PerfHudPill(perf: store.perf).padding(.top, 56).padding(.trailing, 12)
+        Group {
+            if snapshot {
+                snapshotBody
+            } else {
+                NavigationStack(path: $path) {
+                    homeView
+                        #if os(iOS)
+                        .toolbar(.hidden, for: .navigationBar)
+                        #endif
+                        .navigationDestination(for: ShellRoute.self) { target in
+                            destinationView(target)
+                                #if os(iOS)
+                                .toolbar(.hidden, for: .navigationBar)
+                                #endif
                         }
-                    }
-                    .accessibilityHidden(open)
-                    .allowsHitTesting(!open)
-                    .overlay {
-                        Color.black.opacity((palette.isDark ? 0.42 : 0.18) * progress).allowsHitTesting(false)
-                    }
-                    .clipShape(
-                        UnevenRoundedRectangle(
-                            topLeadingRadius: 44 * progress, bottomLeadingRadius: 44 * progress, style: .continuous
-                        )
-                    )
-                    .offset(x: reduceMotion ? 0 : x)
-
-                if open {
-                    Button {
-                        toggle(false)
-                    } label: {
-                        Color.clear.contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .frame(width: proxy.size.width - width)
-                    .offset(x: width)
-                    .accessibilityLabel("Close threads")
                 }
             }
-            .simultaneousGesture(pan(width))
-            .clipped()
         }
-        .background((open ? palette.chrome : palette.canvas).ignoresSafeArea())
-        .accessibilityHidden(sheet != nil)
+        .overlay(alignment: .topTrailing) {
+            if store.preferences.showPerfHud {
+                PerfHudPill(perf: store.perf).padding(.top, 56).padding(.trailing, 12)
+            }
+        }
+        .background(palette.chrome.ignoresSafeArea())
         .environment(preferences)
         .sheet(item: $sheet) { item in
             sheetContent(item)
                 .environment(preferences)
-                .scuttleSheet(palette: palette, detents: item.id == "settings" ? [.large] : [.medium, .large])
+                .scuttleSheet(palette: palette, detents: sheetDetents(item))
         }
         .alert("Couldn’t rename thread", isPresented: Binding(
             get: { preferences.renameError != nil },
@@ -218,65 +189,98 @@ struct DrawerShell: View {
         .onChange(of: store.activeEnvironmentId) {
             carryOverDraft = ""
             preferences = WorkspacePreferences(store)
-            if route.threadId != nil || restoring {
-                restoring = store.activeConnection?.workspace == nil
-                route = Self.initialRoute(store, preferences)
-            }
-        }
-        .onChange(of: store.activeConnection?.workspace != nil) {
-            if restoring, store.activeConnection?.workspace != nil {
-                restoring = false
-                route = Self.initialRoute(store, preferences)
-            }
+            path.removeAll()
         }
     }
 
-    private func drawer(_ width: CGFloat) -> some View {
+    @ViewBuilder private var snapshotBody: some View {
+        if previewHome || previewRoute == nil {
+            homeView
+                .padding(ScuttleSnapshotView.insets)
+                .background(palette.sidebar)
+        } else if let previewRoute {
+            destinationView(previewRoute)
+                .padding(ScuttleSnapshotView.insets)
+                .background(palette.canvas)
+        }
+    }
+
+    private var homeView: some View {
         DrawerView(
-            store: store, selected: route.threadId, navigate: navigate, present: { sheet = $0 },
-            onArchiveActive: { navigate(Self.initialRoute(store, preferences)) })
-            .id(store.activeEnvironmentId)
-            .padding(snapshot ? ScuttleSnapshotView.insets : EdgeInsets())
-            .frame(width: width)
-            .background(palette.sidebar.ignoresSafeArea())
-            .accessibilityElement(children: .contain)
-            .accessibilityAddTraits(open ? .isModal : [])
-            .accessibilityAction(.escape) { toggle(false) }
+            store: store,
+            selected: path.last?.threadId,
+            navigate: navigate,
+            present: { sheet = $0 },
+            onArchiveActive: {
+                if !path.isEmpty { path.removeLast() }
+            }
+        )
     }
 
-    @ViewBuilder private var canvas: some View {
-        switch route {
+    @ViewBuilder private func destinationView(_ target: ShellRoute) -> some View {
+        switch target {
         case .thread(let id):
-            ThreadScreen(store: store, threadId: id, initialDraft: carryOverDraft,
-                openDrawer: { toggle(true) },
+            ThreadScreen(
+                store: store,
+                threadId: id,
+                initialDraft: carryOverDraft,
+                badgeCount: attentionCount,
+                goBack: pop,
                 newThread: {
                     Haptics.selection(enabled: store.preferences.hapticsEnabled)
-                    navigate(.draft(UUID()))
+                    replaceTop(.draft(UUID()))
                 },
                 openSettings: { sheet = .settings },
-                menu: { sheet = .threadMenu($0) })
+                menu: { sheet = .threadMenu($0) }
+            )
+            .background(palette.canvas.ignoresSafeArea())
         case .draft(let draftId):
             DraftThreadCanvas(
-                store: store, openDrawer: { toggle(true) }, manage: { sheet = .environments },
+                store: store,
+                badgeCount: attentionCount,
+                goBack: pop,
+                manage: { sheet = .environments },
                 openSettings: { sheet = .settings },
-                startedEditing: { restoring = false }
+                startedEditing: {}
             ) { id, edits in
-                guard route == .draft(draftId) else { return }
-                navigate(.thread(id))
+                guard path.last == .draft(draftId) else { return }
                 carryOverDraft = edits
+                preferences["last"] = id
+                path[path.count - 1] = .thread(id)
             }
+            .background(palette.canvas.ignoresSafeArea())
         }
     }
 
     @ViewBuilder private func sheetContent(_ item: ShellSheet) -> some View {
         switch item {
-        case .environments: EnvironmentsSheet(store: store)
-        case .settings: SettingsSheet(store: store)
+        case .environments:
+            EnvironmentsSheet(store: store)
+        case .settings:
+            SettingsSheet(store: store)
+        case .usage:
+            NavigationStack {
+                UsageSettingsView(store: store)
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) {
+                            Button("Done") { sheet = nil }
+                        }
+                    }
+            }
+        case .providers:
+            NavigationStack {
+                ProvidersSettingsView(store: store)
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) {
+                            Button("Done") { sheet = nil }
+                        }
+                    }
+            }
         case .threadMenu(let thread):
             ThreadActionsSheet(store: store, thread: thread) {
                 sheet = nil
-                if preferences.archived(thread), route.threadId == thread.id {
-                    navigate(Self.initialRoute(store, preferences))
+                if preferences.archived(thread), path.last?.threadId == thread.id {
+                    pop()
                 }
             }
         case .move(let thread):
@@ -286,45 +290,32 @@ struct DrawerShell: View {
         }
     }
 
-    private func navigate(_ target: ShellRoute) {
-        restoring = false
-        carryOverDraft = ""
-        preferences["last"] = target.threadId ?? ""
-        route = target
-        if open { toggle(false) }
+    private func sheetDetents(_ item: ShellSheet) -> Set<PresentationDetent> {
+        switch item {
+        case .settings, .usage, .providers: [.large]
+        default: [.medium, .large]
+        }
     }
 
-    private func toggle(_ value: Bool) {
+    private func navigate(_ target: ShellRoute) {
+        carryOverDraft = ""
+        if let id = target.threadId { preferences["last"] = id }
+        path.append(target)
+    }
+
+    private func replaceTop(_ target: ShellRoute) {
+        carryOverDraft = ""
+        if path.isEmpty {
+            path.append(target)
+        } else {
+            path[path.count - 1] = target
+        }
+    }
+
+    private func pop() {
         #if os(iOS)
         UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
         #endif
-        withAnimation(reduceMotion ? .easeInOut(duration: 0.2) : Motion.snappy) { open = value }
-    }
-
-    private func pan(_ width: CGFloat) -> some Gesture {
-        func horizontal(_ value: DragGesture.Value) -> Bool {
-            let start = value.startLocation.x
-            return (open ? start >= width : start <= 20)
-                && abs(value.translation.width) > abs(value.translation.height) * 1.5
-        }
-
-        return DragGesture(minimumDistance: 8)
-            .updating($drag) { value, offset, _ in
-                if horizontal(value), !reduceMotion { offset = value.translation.width }
-            }
-            .onChanged { value in
-                guard horizontal(value), !open, !crossed, value.translation.width >= width * 0.35 else { return }
-                crossed = true
-                Haptics.selection(enabled: store.preferences.hapticsEnabled)
-            }
-            .onEnded { value in
-                defer { crossed = false }
-                guard horizontal(value) else { return }
-                let direction: CGFloat = open ? -1 : 1
-                if direction * value.translation.width > width * 0.35 || direction * value.velocity.width > 600 {
-                    if !open && !crossed { Haptics.selection(enabled: store.preferences.hapticsEnabled) }
-                    toggle(!open)
-                }
-            }
+        if !path.isEmpty { path.removeLast() }
     }
 }

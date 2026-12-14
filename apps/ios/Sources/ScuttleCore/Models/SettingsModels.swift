@@ -351,6 +351,24 @@ public struct UsageModelSummary: Codable, Sendable, Equatable, Identifiable {
     public var id: String { "\(providerKind)/\(model)" }
 }
 
+public struct UsageTimePointProvider: Codable, Sendable, Equatable, Identifiable {
+    public let providerKind: String
+    public let processedTokens: Double
+    public let costUsd: Double?
+
+    public var id: String { providerKind }
+}
+
+public struct UsageTimePoint: Codable, Sendable, Equatable, Identifiable {
+    public let timestamp: String?
+    public let label: String
+    public let processedTokens: Double
+    public let costUsd: Double?
+    public let byProvider: [UsageTimePointProvider]?
+
+    public var id: String { timestamp ?? label }
+}
+
 public struct UsageReport: Codable, Sendable, Equatable {
     public let range: String
     public let provider: String
@@ -358,6 +376,7 @@ public struct UsageReport: Codable, Sendable, Equatable {
     public let totals: UsageTotals
     public let providers: [UsageProviderSummary]
     public let models: [UsageModelSummary]
+    public let series: [UsageTimePoint]?
     public let generatedAt: String
 }
 

@@ -7,6 +7,9 @@ public enum ScuttleThemeID: String, Codable, Sendable, CaseIterable, Identifiabl
     case midnight
     case nord
     case espresso
+    case charcoal
+    case githubDark = "github-dark"
+    case oneDark = "one-dark"
     case daylight
     case paper
 

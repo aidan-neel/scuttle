@@ -5,7 +5,8 @@ struct ThreadScreen: View {
     let store: ScuttleStore
     let threadId: String
     let initialDraft: String
-    let openDrawer: () -> Void
+    var badgeCount: Int = 0
+    let goBack: () -> Void
     let newThread: () -> Void
     let openSettings: () -> Void
     let menu: (ThreadItem) -> Void
@@ -25,13 +26,21 @@ struct ThreadScreen: View {
                     LazyVStack(alignment: .leading, spacing: 16) { transcript }
                 }
             }
-            .padding(.horizontal, 20).padding(.top, 10).padding(.bottom, 14)
+            .padding(.horizontal, 16)
+            .padding(.top, 10)
+            .padding(.bottom, 16)
         }
+        #if os(iOS)
+        .scrollDismissesKeyboard(.interactively)
+        #endif
         .safeAreaInset(edge: .top, spacing: 0) {
             let host = thread?.environment?.name ?? store.activeEnvironment.map(prefs.name) ?? "Offline"
             CanvasBar(
-                openDrawer: openDrawer, title: bot?.name ?? thread.map(prefs.title) ?? "Thread",
-                subtitle: Text("\(host) · \(Text(thread?.branch ?? "—").monospaced())"),
+                goBack: goBack,
+                badgeCount: badgeCount,
+                title: bot?.name ?? thread.map(prefs.title) ?? "Thread",
+                subtitle: bot == nil ? Text("\(host) · \(Text(thread?.branch ?? "—").monospaced())") : nil,
+                bot: bot,
                 online: store.activeEnvironment?.isOnline == true,
                 newThread: newThread
             ) {
@@ -45,7 +54,8 @@ struct ThreadScreen: View {
                         Text("Moving to \(pending.to?.name ?? "this machine") after this turn")
                             .font(.caption).foregroundStyle(palette.fgSubtle)
                     }
-                    ComposerDock(store: store, context: $context, thread: thread,
+                    ComposerDock(
+                        store: store, context: $context, thread: thread, botName: bot?.name,
                         isRunning: running, initialDraft: initialDraft, openSettings: openSettings)
                 }
             }

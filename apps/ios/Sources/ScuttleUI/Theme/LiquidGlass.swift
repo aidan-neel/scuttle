@@ -1,9 +1,12 @@
 import SwiftUI
 
 extension View {
-    /// Liquid Glass for floating chrome only: bars, capsules, the composer dock, and sheets.
     func liquidGlass<S: InsettableShape>(in shape: S) -> some View {
         modifier(LiquidGlassModifier(shape: shape))
+    }
+
+    func scuttleRaisedCard(cornerRadius: CGFloat = 8) -> some View {
+        modifier(ScuttleRaisedCardModifier(cornerRadius: cornerRadius))
     }
 }
 
@@ -30,8 +33,6 @@ private struct LiquidGlassModifier<S: InsettableShape>: ViewModifier {
     }
 }
 
-/// The pre-iOS 26 stand-in: system material under a calibrated carbon veil, a 0.5pt
-/// specular rim that fades from the top edge, and a soft lift shadow.
 private struct CarbonGlass<S: InsettableShape>: View {
     let shape: S
 
@@ -47,18 +48,36 @@ private struct CarbonGlass<S: InsettableShape>: View {
                 shape.fill(palette.glass.veil)
             }
 
-            shape.strokeBorder(rim, lineWidth: 0.5)
+            shape.strokeBorder(
+                LinearGradient(
+                    colors: [palette.glass.rimTop, palette.glass.rimBottom],
+                    startPoint: .top,
+                    endPoint: .bottom
+                ),
+                lineWidth: 0.5
+            )
         }
-        .compositingGroup()
-        .shadow(color: palette.glass.shadow, radius: 14, x: 0, y: 5)
-        .shadow(color: palette.glass.shadow.opacity(0.5), radius: 2, x: 0, y: 1)
+        .shadow(color: palette.glass.shadow, radius: 8, x: 0, y: 3)
     }
+}
 
-    private var rim: LinearGradient {
-        LinearGradient(
-            colors: [palette.glass.rimTop, palette.glass.rimBottom],
-            startPoint: .top,
-            endPoint: .bottom
-        )
+private struct ScuttleRaisedCardModifier: ViewModifier {
+    let cornerRadius: CGFloat
+    @Environment(\.palette) private var palette
+
+    func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+        content
+            .background(palette.panel, in: shape)
+            .overlay {
+                shape.strokeBorder(
+                    LinearGradient(
+                        colors: [palette.edgeStrong, palette.edge],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    ),
+                    lineWidth: 0.75
+                )
+            }
     }
 }

@@ -314,10 +314,21 @@ struct ApprovalBanner: View {
         }
         .font(.subheadline.weight(primary ? .semibold : .medium))
         .foregroundStyle(primary ? palette.onPrimary : palette.fg)
-        .frame(maxWidth: .infinity, minHeight: 38)
-        .background(
-            primary ? palette.primaryFill : palette.chipFill, in: RoundedRectangle(cornerRadius: 10, style: .continuous)
-        )
+        .frame(maxWidth: .infinity, minHeight: 36)
+        .background {
+            let shape = RoundedRectangle(cornerRadius: 8, style: .continuous)
+            if primary {
+                shape.fill(
+                    LinearGradient(
+                        colors: [palette.primaryTop, palette.primaryFill],
+                        startPoint: .top, endPoint: .bottom
+                    )
+                )
+            } else {
+                shape.fill(palette.chipFill)
+                    .overlay { shape.strokeBorder(palette.edge, lineWidth: 0.75) }
+            }
+        }
         .contentShape(Rectangle().inset(by: -3))
     }
 }
