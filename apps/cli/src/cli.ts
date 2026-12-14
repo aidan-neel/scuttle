@@ -8,6 +8,7 @@ import { serveCommand } from "./commands/serve.ts";
 import { serviceCommand } from "./commands/service.ts";
 import { statusCommand } from "./commands/status.ts";
 import { unpairCommand } from "./commands/unpair.ts";
+import { updateCommand } from "./commands/update.ts";
 import { type CliDeps, say, warn } from "./deps.ts";
 import { helpFor, isCommand } from "./help.ts";
 
@@ -22,6 +23,7 @@ const OPTIONS = {
   "state-dir": { type: "string" },
   "data-dir": { type: "string" },
   open: { type: "boolean" },
+  check: { type: "boolean" },
   help: { type: "boolean", short: "h" },
   version: { type: "boolean", short: "v" },
 } as const;
@@ -89,6 +91,8 @@ export async function runCli(argv: readonly string[], deps: CliDeps): Promise<nu
       return serviceCommand(deps, rest[0]);
     case "mcp":
       return mcpCommand(deps, rest[0], { dataDir: values["data-dir"] });
+    case "update":
+      return updateCommand(deps, { check: values.check ?? false });
     default:
       return agentCommand(deps, rest[0], { server, localUrl: values["local-url"] });
   }

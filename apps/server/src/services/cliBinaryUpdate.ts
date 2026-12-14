@@ -22,7 +22,7 @@ export interface InstallCliBinaryOptions {
   readonly sha256SumsUrl: string;
   readonly version: string;
   readonly fetchFn?: typeof fetch;
-  readonly platform?: NodeJS.Platform;
+  readonly platform?: string;
 }
 
 export interface InstallCliBinaryResult {
@@ -117,7 +117,7 @@ const fetchBoundedBytes = async (
   return bytes;
 };
 
-const replaceBinary = (stagedPath: string, targetPath: string, platform: NodeJS.Platform) => {
+const replaceBinary = (stagedPath: string, targetPath: string, platform: string) => {
   if (platform !== "win32") {
     NodeFS.renameSync(stagedPath, targetPath);
 

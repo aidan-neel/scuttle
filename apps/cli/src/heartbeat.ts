@@ -23,6 +23,7 @@ export async function runHeartbeats(
   const override = deps.env.SCUTTLE_REACHABILITY_URL;
   let failures = 0;
   let lastLocal: LocalServerState | null = null;
+  let lastUpdateRequestId: string | null = null;
 
   while (!deps.signal.aborted) {
     if (!isCurrent()) return { kind: "changed" };
@@ -50,6 +51,16 @@ export async function runHeartbeats(
 
       failures = 0;
       lastLocal = localServer;
+      const updateRequest = beat.value.updateRequest;
+      if (
+        localServer === "up" &&
+        updateRequest !== undefined &&
+        updateRequest.id !== lastUpdateRequestId
+      ) {
+        if (await forwardUpdateRequest(deps, localUrl, updateRequest.id)) {
+          lastUpdateRequestId = updateRequest.id;
+        }
+      }
       waitMs = Math.min(300, Math.max(5, beat.value.nextHeartbeatSeconds)) * 1000;
     } else {
       failures += 1;
@@ -111,5 +122,24 @@ async function probeLocal(
   } catch {
     onProbe?.("");
     return "down";
+  }
+}
+
+async function forwardUpdateRequest(
+  deps: CliDeps,
+  localUrl: string,
+  requestId: string,
+): Promise<boolean> {
+  try {
+    const response = await deps.fetch(`${localUrl.replace(/\/+$/, "")}/api/updates/local-apply`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ requestId }),
+      signal: AbortSignal.any([deps.signal, AbortSignal.timeout(5000)]),
+    });
+
+    return response.ok;
+  } catch {
+    return false;
   }
 }

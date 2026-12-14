@@ -12,6 +12,7 @@ Commands:
   connect    Stay online in the foreground: heartbeat to Scuttle Connect
   agent      Run connect in the background until logout (start, stop, status)
   mcp        Let other apps, such as T3 Code or Claude Code, message your Bots over MCP
+  update     Update the scuttle binary to the latest release and restart the service
 
 Options:
   -h, --help     Show help (also: scuttle <command> --help)
@@ -115,6 +116,14 @@ stops, starts at boot or login, and checks in right away after sleep.
 
 Linux uses a systemd user service, ~/.config/systemd/user/scuttle-connect.service.
 macOS uses a launchd agent, ~/Library/LaunchAgents/com.usescuttle.connect.plist.
+`,
+  update: `Usage: scuttle update [--check]
+
+Downloads the latest standalone scuttle release from GitHub, verifies its SHA-256
+checksum, replaces this binary atomically, and restarts the background service if
+it is running.
+
+  --check    Check whether a newer release is available without installing it
 `,
 };
 

@@ -29,12 +29,18 @@ export async function serveCommand(
   let server: RunningServer;
 
   try {
-    server = await deps.startServer({
-      host,
-      port,
-      stateDir,
-      seedCwdProject: shouldSeedProject(deps.cwd, deps.homeDir),
-    });
+    server = await deps.startServer(
+      {
+        host,
+        port,
+        stateDir,
+        seedCwdProject: shouldSeedProject(deps.cwd, deps.homeDir),
+      },
+      {
+        onBinaryUpdated: (version) =>
+          say(deps, `Updated Scuttle to v${version}. Restart \`scuttle serve\` to use it.`),
+      },
+    );
   } catch (error) {
     warn(deps, describeStartFailure(error, host, port));
 
