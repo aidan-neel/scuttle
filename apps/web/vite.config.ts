@@ -5,6 +5,7 @@ import react from "@vitejs/plugin-react";
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "vite";
 import { devIconsPlugin } from "./vite/devIconsPlugin.ts";
+import { sharedWorkerPlugin } from "./vite/sharedWorkerPlugin.ts";
 import { stripLegacyWoffPlugin } from "./vite/stripLegacyWoffPlugin.ts";
 import { webBuildIdPlugin } from "./vite/webBuildIdPlugin.ts";
 
@@ -29,6 +30,7 @@ export default defineConfig({
     }),
     react({ compiler: true }),
     tailwindcss(),
+    sharedWorkerPlugin(),
     webBuildIdPlugin(),
     stripLegacyWoffPlugin(),
     devIconsPlugin(),
@@ -102,10 +104,29 @@ export default defineConfig({
   },
   build: {
     chunkSizeWarningLimit: 1000,
+    modulePreload: {
+      resolveDependencies: (_filename, deps, { hostId }) =>
+        hostId.includes("codeHighlight") || hostId.includes("code-highlight") ? [] : deps,
+    },
     rolldownOptions: {
       output: {
         codeSplitting: {
           groups: [
+            {
+              name: "vite-preload",
+              test: /preload-helper/,
+              priority: 50,
+            },
+            {
+              name: "code-highlight-worker",
+              test: /codeHighlight\.worker\.ts$/,
+              priority: 40,
+            },
+            {
+              name: "code-highlight-engine",
+              test: /(?:codeHighlightEngine\.ts|node_modules[\\/](?:@shikijs[\\/](?:core|engine-javascript|types|vscode-textmate)|shiki[\\/](?:core|engine)|oniguruma-to-es))/,
+              priority: 35,
+            },
             {
               name: "vendor-react",
               test: /node_modules[\\/](react|react-dom|scheduler|@tanstack)[\\/]/,

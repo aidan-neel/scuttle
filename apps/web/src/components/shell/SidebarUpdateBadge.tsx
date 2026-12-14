@@ -1,6 +1,6 @@
 import { Popover } from "@base-ui/react/popover";
 import { Download as DownloadIcon, Refresh as RefreshIcon } from "@mynaui/icons-react";
-import { useState } from "react";
+import { Suspense, useState } from "react";
 import { Button, buttonClass } from "@/components/ui/Button.tsx";
 import { DotSpinner } from "@/components/ui/DotSpinner.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
@@ -9,8 +9,14 @@ import { installDesktopUpdate, useUpdateSnapshot } from "@/lib/appUpdate.ts";
 import { getDesktopBridge } from "@/lib/desktopBridge.ts";
 import { useDesktopAppInstall, useFleetUpdates } from "@/lib/fleetUpdateStore.ts";
 import { type FleetBadge, summarizeFleet } from "@/lib/fleetUpdates.ts";
+import { retryableLazy } from "@/lib/retryableLazy.ts";
 import { cn } from "@/lib/utils";
-import { FleetUpdatePanel, UPDATE_TINT } from "./FleetUpdatePanel.tsx";
+
+const UPDATE_TINT = "text-[color-mix(in_oklab,var(--color-primary)_45%,var(--color-fg))]";
+
+const LazyFleetUpdatePanel = retryableLazy(() =>
+  import("./FleetUpdatePanel.tsx").then((module) => module.FleetUpdatePanel),
+);
 
 const POPUP_CLASS =
   "flex max-h-[min(32rem,var(--available-height))] w-[min(21rem,calc(100vw-1.5rem))] origin-(--transform-origin) flex-col rounded-canvas bg-menu p-1.5 shadow-menu outline-none transition-[opacity,scale,translate] duration-130 ease-out-quint data-ending-style:scale-98 data-ending-style:opacity-0 data-ending-style:duration-75 data-starting-style:translate-y-1 data-starting-style:scale-97 data-starting-style:opacity-0";
@@ -140,12 +146,16 @@ export function SidebarUpdateBadge() {
           className="z-50 outline-none"
         >
           <Popover.Popup aria-label="Updates" className={POPUP_CLASS}>
-            <FleetUpdatePanel
-              load={load}
-              summary={summary}
-              waitingOnTurns={waitingOnTurns}
-              onNavigate={() => setOpen(false)}
-            />
+            {open && (
+              <Suspense fallback={null}>
+                <LazyFleetUpdatePanel
+                  load={load}
+                  summary={summary}
+                  waitingOnTurns={waitingOnTurns}
+                  onNavigate={() => setOpen(false)}
+                />
+              </Suspense>
+            )}
           </Popover.Popup>
         </Popover.Positioner>
       </Popover.Portal>
