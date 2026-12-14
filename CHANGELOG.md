@@ -4,10 +4,10 @@
 
 ### Performance and hardware acceleration
 
-- **Faster bot and worker navigation:** eliminated redundant route-mount fetches and cache revalidation thrash, stopped hidden/closed crew rails from forcing style recalculation, cached each thread's measured viewport-covering turn count so revisited conversations mount in a single render pass without a pre-paint `flushSync`, shared tab-strip overflow observation, and reused mount layout measurements in `useStickToBottom` (cutting 12-cycle renderer task time by ~30%, layout time by ~19%, script time by ~20%, and server CPU ticks during navigation by ~82%).
-- **Lower disk and server overhead:** batched turn and delegation SQLite writes into single transactions with bounded WAL checkpoint tuning (cutting WAL size by ~62% and total SQLite footprint by ~34%), lazily decoded the speech catalog on demand, and cut redundant turn-path database and JSON churn.
-- **Smaller web bundle:** deduplicated Shiki highlight worker chunks from the main bundle and lazy-loaded `FleetUpdatePanel` (cutting the built web bundle by ~1.16 MB / ~9.7%).
-- **Capability-gated hardware acceleration with safe fallbacks:** added Linux `/dev/dri/renderD*` probing for WebKitGTK in Scuttle Desktop (enabling GPU compositing only when a usable render node is accessible, preserving native Metal/WebView2 acceleration on macOS and Windows, and respecting explicit software overrides) alongside WebGL capability probing (`data-render="hardware"|"software"`) that disables heavy backdrop blurs on software renderers while preserving reduced-motion behavior.
+- Switching between a Scuttlehead and its workers reuses recent checkout data and transcript measurements.
+- Scuttle groups related writes and checkpoints SQLite more often to keep its temporary journal smaller.
+- The editor and syntax highlighting worker now share one copy of the highlighting engine.
+- Linux desktop builds use GPU compositing when a render device is accessible. Software rendering skips expensive visual effects.
 
 ### Sidebar
 

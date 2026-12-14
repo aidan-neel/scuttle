@@ -11,6 +11,7 @@ const DRI_DIR: &str = "/dev/dri";
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum GraphicsMode {
+    Native,
     Hardware,
     Software,
 }
@@ -100,21 +101,15 @@ pub fn resolve_policy(
     env: &GraphicsEnv,
     render_node_available: bool,
 ) -> GraphicsPolicy {
-    if is_disabled_override(env.hardware_acceleration.as_deref()) {
-        return GraphicsPolicy {
-            mode: GraphicsMode::Software,
-            reason: GraphicsReason::EnvOverride,
-        };
-    }
-
     if platform != Platform::Linux {
         return GraphicsPolicy {
-            mode: GraphicsMode::Hardware,
+            mode: GraphicsMode::Native,
             reason: GraphicsReason::PlatformNative,
         };
     }
 
-    if is_truthy_flag(env.webkit_disable_compositing_mode.as_deref())
+    if is_disabled_override(env.hardware_acceleration.as_deref())
+        || is_truthy_flag(env.webkit_disable_compositing_mode.as_deref())
         || is_truthy_flag(env.webkit_disable_dmabuf_renderer.as_deref())
         || is_truthy_flag(env.libgl_always_software.as_deref())
     {
@@ -149,6 +144,7 @@ pub fn apply_to_webview(window: &WebviewWindow, policy: GraphicsPolicy) {
     let _ = window.with_webview(move |webview| {
         if let Some(settings) = webview.inner().settings() {
             let webkit_policy = match policy.mode {
+                GraphicsMode::Native => return,
                 GraphicsMode::Hardware => HardwareAccelerationPolicy::Always,
                 GraphicsMode::Software => HardwareAccelerationPolicy::Never,
             };
@@ -217,8 +213,8 @@ mod tests {
             assert_eq!(
                 resolve_policy(Platform::Darwin, &env, false),
                 GraphicsPolicy {
-                    mode: GraphicsMode::Software,
-                    reason: GraphicsReason::EnvOverride,
+                    mode: GraphicsMode::Native,
+                    reason: GraphicsReason::PlatformNative,
                 }
             );
         }
@@ -267,14 +263,14 @@ mod tests {
         assert_eq!(
             resolve_policy(Platform::Darwin, &env, false),
             GraphicsPolicy {
-                mode: GraphicsMode::Hardware,
+                mode: GraphicsMode::Native,
                 reason: GraphicsReason::PlatformNative,
             }
         );
         assert_eq!(
             resolve_policy(Platform::Win32, &env, false),
             GraphicsPolicy {
-                mode: GraphicsMode::Hardware,
+                mode: GraphicsMode::Native,
                 reason: GraphicsReason::PlatformNative,
             }
         );
