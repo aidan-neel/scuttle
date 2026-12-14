@@ -15,6 +15,7 @@
 
 ### iOS
 
+- The drawer hides empty Recents and shows a short bot preview with worker names instead of internal links.
 - Idle workers are grouped under **Worker history** in the inbox. Search still finds their transcripts. Pinned workers and workers with unread updates, errors or requests stay visible.
 - Worker rows show the task title and key. Tap the task title in the transcript to see the full instructions.
 - Tap a worker link in a bot reply to open its transcript. Internal wake-up prompts no longer appear as messages from you.

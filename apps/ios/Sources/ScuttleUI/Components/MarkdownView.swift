@@ -231,6 +231,15 @@ enum InlineMarkdown {
         order.removeAll(keepingCapacity: true)
     }
 
+    static func botPreview(_ summary: String, palette: ScuttlePalette) -> String {
+        let line = summary.drop(while: \.isWhitespace).prefix { !$0.isNewline }
+        let text = attributed(String(line), palette: palette, size: 14).characters
+        let limit = 96
+
+        guard text.count > limit else { return String(text) }
+        return String(text.prefix(limit)) + "…"
+    }
+
     static func attributed(_ source: String, palette: ScuttlePalette, size: CGFloat) -> AttributedString {
         guard !source.isEmpty else { return AttributedString() }
 
