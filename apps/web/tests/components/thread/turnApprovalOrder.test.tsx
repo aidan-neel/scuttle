@@ -1,6 +1,8 @@
+import { GlobalRegistrator } from "@happy-dom/global-registrator";
 import { describe, expect, it } from "bun:test";
 import type { PendingApproval, ThreadTurn } from "@scuttle/contracts";
 import { ApprovalId, ProviderId, ThreadId, TurnId } from "@scuttle/shared/ids";
+import { act } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import {
   type LeadIdentity,
@@ -127,4 +129,39 @@ describe("turn approval order", () => {
     expect(html).toContain(REPLY);
     expect(html).not.toContain("data-approval-id");
   });
+});
+
+it("opens only a permission that arrives after the turn mounts", async () => {
+  GlobalRegistrator.register();
+  const { createRoot } = await import("react-dom/client");
+  Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
+  const host = document.createElement("div");
+  const root = createRoot(host);
+  const show = (key: string, approvals: ReadonlyArray<PendingApproval>) =>
+    act(async () =>
+      root.render(
+        <ThreadTurnView
+          key={key}
+          turn={turn(approvals)}
+          returnFocusId="composer"
+          onRespondApproval={async () => undefined}
+        />,
+      ),
+    );
+  const surface = () => host.querySelector<HTMLElement>("[data-card-surface]");
+  try {
+    await show("loaded", [permission()]);
+    expect(surface()?.style.opacity).toBe("");
+    expect(surface()?.parentElement?.style.height).toBe("");
+
+    await show("live", []);
+    expect(surface()).toBeNull();
+    await show("live", [permission()]);
+    expect(surface()?.style.opacity).toBe("0");
+    expect(surface()?.parentElement?.style.height).toBe("0px");
+  } finally {
+    await act(async () => root.unmount());
+    Reflect.deleteProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT");
+    await GlobalRegistrator.unregister();
+  }
 });
