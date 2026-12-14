@@ -64,7 +64,7 @@ const openDrawer = async (page: Page) => {
 
 const narrowSidebarDrawer: Scenario = {
   id: 64,
-  name: "Below md the sidebar opens as a drawer from the header, Ctrl+B and closes on Escape, scrim and navigation",
+  name: "The narrow sidebar opens from the header or keyboard and closes on Escape, scrim and navigation",
   run: async (ctx) => {
     const { h, fx, page, check } = ctx;
     const first = await createThread(h, fx, "Narrow drawer first thread");
@@ -74,14 +74,14 @@ const narrowSidebarDrawer: Scenario = {
     await page.resize(1280, 800);
     await openThread(ctx, first);
     const wide = await drawerState(page);
-    await page.press("b", ["Control"]);
+    await page.shortcut("b");
     await Bun.sleep(500);
     const collapsed = await drawerState(page);
-    await page.press("b", ["Control"]);
+    await page.shortcut("b");
     await Bun.sleep(500);
     const expanded = await drawerState(page);
     check(
-      "At desktop width Ctrl+B still collapses and expands the rail and never opens a drawer",
+      "The sidebar shortcut toggles the rail at desktop width without opening a drawer",
       wide.railWidth > 200 &&
         collapsed.railWidth < 16 &&
         expanded.railWidth === wide.railWidth &&
@@ -128,11 +128,14 @@ const narrowSidebarDrawer: Scenario = {
     const afterEscape = await drawerState(page);
     check("Focus returns to the header toggle", afterEscape.focus === "Open sidebar", afterEscape);
 
-    await page.press("b", ["Control"]);
-    const ctrlOpened = await waitFor(page, `!!document.querySelector(${js(DRAWER)})`);
+    await page.shortcut("b");
+    const shortcutOpened = await waitFor(page, `!!document.querySelector(${js(DRAWER)})`);
     await Bun.sleep(300);
-    await page.press("b", ["Control"]);
-    check("Ctrl+B opens and closes the drawer", ctrlOpened && (await drawerClosed(page)));
+    await page.shortcut("b");
+    check(
+      "The sidebar shortcut opens and closes the drawer",
+      shortcutOpened && (await drawerClosed(page)),
+    );
 
     await openDrawer(page);
     await page.mouse(600, 400);
@@ -218,9 +221,9 @@ const narrowSidebarDrawer: Scenario = {
     await page.waitForSelector(BOT_NAME, 3_000);
     await page.focus(BOT_NAME);
     await page.type("Half-typed bot");
-    await page.press("b", ["Control"]);
-    await page.press("k", ["Control"]);
-    await page.press("k", ["Control"]);
+    await page.shortcut("b");
+    await page.shortcut("k");
+    await page.shortcut("k");
     await Bun.sleep(400);
     const keptForm = await page.eval(`document.querySelector(${js(BOT_NAME)})?.value ?? null`);
     const footer = await page.rect('[role="dialog"] form footer');
@@ -232,7 +235,7 @@ const narrowSidebarDrawer: Scenario = {
     await page.resize(640, 800);
 
     check(
-      "Ctrl+B and Ctrl+K over a Create Bot dialog opened from the drawer keep the drawer and the form",
+      "Sidebar and search shortcuts leave the drawer and Create Bot form open",
       (await drawerState(page)).open && keptForm === "Half-typed bot",
       keptForm,
     );
