@@ -165,38 +165,11 @@ struct DrawerView: View {
             .padding(.horizontal, 16)
 
             if matchingBots.isEmpty {
-                VStack(alignment: .leading, spacing: 10) {
-                    HStack(spacing: 10) {
-                        BotIdenticonView(avatar: BotAvatar(shape: "cloud", color: "teal"), size: 32, mood: .idle)
-                            .opacity(0.85)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("You have no bots")
-                                .font(.system(size: 15, weight: .semibold))
-                                .foregroundStyle(palette.fg)
-                            Text("Create a bot to work on a project and keep its own memory.")
-                                .font(.system(size: 13))
-                                .foregroundStyle(palette.fgSubtle)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
-                    }
-                    Button {
-                        present(.createBot)
-                    } label: {
-                        HStack(spacing: 5) {
-                            Image(systemName: "plus").font(.system(size: 12, weight: .bold))
-                            Text("New bot").font(.system(size: 14, weight: .semibold))
-                        }
-                        .foregroundStyle(palette.onPrimary)
-                        .frame(maxWidth: .infinity, minHeight: 36)
-                        .scuttlePrimaryButton(in: RoundedRectangle(cornerRadius: 9, style: .continuous))
-                    }
-                    .buttonStyle(PressableStyle(pressedScale: 0.97))
-                }
-                .padding(14)
-                .scuttleRaisedCard(cornerRadius: 12)
-                .padding(.horizontal, 16)
-                .padding(.top, 4)
-                .padding(.bottom, 8)
+                Text("You have no bots")
+                    .font(.subheadline)
+                    .foregroundStyle(palette.fgSubtle)
+                    .padding(.horizontal, 16)
+                    .padding(.bottom, 12)
             } else {
                 ForEach(matchingBots) { entry in
                     BotListRow(store: store, entry: entry) {

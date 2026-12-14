@@ -108,7 +108,19 @@ struct CreateBotSheet: View {
                     modelRow
                 }
 
-                if let error {
+                if let env = targetEnv, !env.isOnline {
+                    HStack {
+                        Text("\(prefs.name(env)) is offline. Choose another environment or refresh.")
+                            .foregroundStyle(palette.fgMuted)
+                        Spacer()
+                        Button("Refresh") {
+                            Task { await store.refreshAccountAndWorkspaces() }
+                        }
+                        .foregroundStyle(palette.accentText)
+                        .buttonStyle(PressableStyle())
+                    }
+                    .font(.subheadline)
+                } else if let error {
                     Text(error).font(.footnote).foregroundStyle(palette.danger)
                 }
 
@@ -122,7 +134,7 @@ struct CreateBotSheet: View {
                         .scuttlePrimaryButton(in: Capsule())
                 }
                 .buttonStyle(PressableStyle(pressedScale: 0.97))
-                .disabled(busy || targetEnv == nil || name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                .disabled(busy || targetEnv?.isOnline != true || name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }
             .foregroundStyle(palette.fg)
         }
