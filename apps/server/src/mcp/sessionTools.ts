@@ -13,7 +13,7 @@ const DISCOVERY_TOOLS: ReadonlyArray<McpToolDefinition> = [
     name: TOOL_SEARCH_NAME,
     title: "Find Scuttle tools",
     description:
-      'Find unlisted Scuttle tools and their input schemas: design canvas (scuttle_design_*), browser preview (scuttle_preview_*), pull request watching (scuttle_pr_*), schedules, worktrees, issues, memories, scratchpad, threads, delegation follow-ups, visualizations, model performance, secret requests, MCP server setup, HTML preview, and iOS/Android device control (scuttle_device_*). Query by keywords or "select:<name>,<name>", then run one with scuttle_tool_call.',
+      'Find unlisted Scuttle tools and their input schemas: design canvas (scuttle_design_*), browser preview (scuttle_preview_*), pull request watching (scuttle_pr_*), schedules, worktrees, issues, memories, scratchpad, threads, delegation follow-ups, visualizations, model stack settings, model performance, secret requests, MCP server setup, HTML preview, and iOS/Android device control (scuttle_device_*). Query by keywords or "select:<name>,<name>", then run one with scuttle_tool_call.',
     inputSchema: {
       type: "object",
       properties: {
