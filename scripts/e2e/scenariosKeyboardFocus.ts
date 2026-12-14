@@ -6,9 +6,9 @@ import { bodyIncludes, js, type Scenario, type ScenarioContext } from "./scenari
 const ACTIVE = "document.activeElement?.outerHTML.slice(0, 160)";
 const COLLAPSE = 'aside [data-sidebar-toggle="collapse"]';
 const EXPAND = '[data-sidebar-toggle="expand"]';
-const NEW_BOT = 'button[aria-label="New bot"]';
+const NEW_BOT = 'button[aria-label="New Scuttlehead"]';
 const SIDEBAR_NEW_THREAD = 'aside .desktop-drag button[aria-label="New thread"]';
-const BOT_NAME = 'input[aria-label="Bot name"]';
+const BOT_NAME = 'input[aria-label="Scuttlehead name"]';
 const SETTINGS_LINKS = 'nav[aria-label="Settings"] a';
 const PROVIDER_ROWS = "button[aria-pressed]:has(> .sr-only)";
 const SKILL_ROWS = '[role="group"][aria-label="Skills"] button[data-roving-item]';
@@ -146,7 +146,7 @@ const createBot = async ({ page, check }: ScenarioContext) => {
   await page.waitForSelector(BOT_NAME, 5_000);
   await page.press("Escape");
   check(
-    "Escape on New bot returns focus to New bot",
+    "Escape on New Scuttlehead returns focus to New Scuttlehead",
     await focusSettlesOn(page, activeMatches(NEW_BOT)),
     await page.eval(ACTIVE),
   );
@@ -157,7 +157,7 @@ const createBot = async ({ page, check }: ScenarioContext) => {
   await page.type("Focus Bot");
   await page.press("Enter");
   check(
-    "Create bot moves focus to the new bot's composer",
+    "Create a Scuttlehead moves focus to the new bot's composer",
     await focusSettlesOn(
       page,
       `location.pathname.startsWith("/bots/") && document.activeElement?.closest('[id^="composer-agent-"]') != null`,
@@ -202,7 +202,7 @@ const settingsControls = async ({ page, check, url }: ScenarioContext) => {
 
 const keyboardFocus: Scenario = {
   id: 70,
-  name: "Keyboard focus: sidebar rows, Settings links and Settings controls tabbable, focus kept after toggles, settle and Create bot",
+  name: "Keyboard focus: sidebar rows, Settings links and Settings controls tabbable, focus kept after toggles, settle and Create a Scuttlehead",
   run: async (ctx) => {
     await settleThreads(ctx);
     await toggleSidebar(ctx);

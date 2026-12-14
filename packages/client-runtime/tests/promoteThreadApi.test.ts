@@ -77,7 +77,7 @@ describe("promoteThreadToAgent", () => {
   it("rejects with the server's reason when the thread cannot be promoted", async () => {
     globalThis.fetch = (async () =>
       Response.json(
-        { error: "Stop the running turn before promoting this thread to a Bot." },
+        { error: "Stop the running turn before promoting this thread to a Scuttlehead." },
         { status: 409 },
       )) as unknown as typeof fetch;
 

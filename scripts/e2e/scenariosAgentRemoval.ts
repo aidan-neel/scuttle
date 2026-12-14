@@ -22,7 +22,7 @@ import {
 
 const NAME = "Purge Captain";
 const HOME_COMPOSER = "#composer-prompt";
-const SIDEBAR_FOCUS = '[data-agent-row], button[aria-label="New bot"]';
+const SIDEBAR_FOCUS = '[data-agent-row], button[aria-label="New Scuttlehead"]';
 
 const focusSettlesOn = (page: ScenarioContext["page"], selector: string) =>
   page.waitFor(`document.activeElement?.matches(${js(selector)}) === true`, 3_000).then(
@@ -78,17 +78,17 @@ const removeFromSidebar = async ({ h, fx, page, check, url }: ScenarioContext) =
   await removeAgentFromProfile(page, name);
   const { status } = await h.api("GET", `/api/agents/${agentId}`);
   const body = String(await page.eval("document.body.innerText"));
-  check("Remove bot works from the sidebar's profile dialog", status === 404, status);
+  check("Remove Scuttlehead works from the sidebar's profile dialog", status === 404, status);
   check("The sidebar drops the removed agent", !body.includes(name));
   check(
-    "Focus moves to a surviving sidebar control after Remove bot",
+    "Focus moves to a surviving sidebar control after Remove Scuttlehead",
     await focusSettlesOn(page, SIDEBAR_FOCUS),
     await page.eval("document.activeElement?.outerHTML.slice(0, 120)"),
   );
 };
 
 // Base UI returns a dialog's focus to the last control any dialog returned to when the opener is
-// gone, so New bot closing a dialog first is what made this path land on New bot.
+// gone, so New Scuttlehead closing a dialog first is what made this path land on New Scuttlehead.
 const removeFromTabMenu = async ({ h, fx, page, check, url }: ScenarioContext) => {
   const name = "Tab Captain";
   const { agentId } = await createAgent(h, fx, name, { runtime: "local" });
@@ -100,9 +100,9 @@ const removeFromTabMenu = async ({ h, fx, page, check, url }: ScenarioContext) =
   await openAndCloseNewBot(page);
   await removeAgentFromTabMenu(page, name);
   const { status } = await h.api("GET", `/api/agents/${agentId}`);
-  check("Remove bot works from the bot's own tab menu", status === 404, status);
+  check("Remove Scuttlehead works from the bot's own tab menu", status === 404, status);
   check(
-    "Focus lands on the Home composer after Remove bot from the bot's tab menu",
+    "Focus lands on the Home composer after Remove Scuttlehead from the bot's tab menu",
     await focusSettlesOn(page, HOME_COMPOSER),
     await page.eval("document.activeElement?.outerHTML.slice(0, 120)"),
   );
@@ -110,7 +110,7 @@ const removeFromTabMenu = async ({ h, fx, page, check, url }: ScenarioContext) =
 
 const purge: Scenario = {
   id: 25,
-  name: "Profile dialog crew count + Remove bot purges everything quietly",
+  name: "Profile dialog crew count + Remove Scuttlehead purges everything quietly",
   run: async (ctx) => {
     const { h, fx, page, check, shot, url } = ctx;
     const worktreesBefore = gitWorktrees(fx.repoDir);
@@ -142,22 +142,26 @@ const purge: Scenario = {
       await openSidebarProfileDialog(page, NAME);
       const fromSidebar = await readProfileDialog(page);
       check(
-        "The sidebar's profile dialog matches: crew count and Remove bot",
-        fromSidebar.crew === "1 thread" && fromSidebar.buttons.includes("Remove bot"),
+        "The sidebar's profile dialog matches: crew count and Remove Scuttlehead",
+        fromSidebar.crew === "1 thread" && fromSidebar.buttons.includes("Remove Scuttlehead"),
         fromSidebar,
       );
       await closeDialog(page);
       await openProfileDialog(page, NAME);
       const profile = await readProfileDialog(page);
       check("Crew row counts the one worker thread", profile.crew === "1 thread", profile);
-      check("Profile footer offers Remove bot", profile.buttons.includes("Remove bot"), profile);
+      check(
+        "Profile footer offers Remove Scuttlehead",
+        profile.buttons.includes("Remove Scuttlehead"),
+        profile,
+      );
       await shot("profile");
       const tabsBefore = await openTabLabels(page);
       check("The agent and its worker are open as tabs", tabsBefore.length >= 2, tabsBefore);
 
       await removeAgentFromProfile(page, NAME);
       check(
-        "Focus lands on the Home composer after Remove bot on the bot's page",
+        "Focus lands on the Home composer after Remove Scuttlehead on the bot's page",
         await focusSettlesOn(page, HOME_COMPOSER),
         await page.eval("document.activeElement?.outerHTML.slice(0, 120)"),
       );

@@ -182,7 +182,7 @@ export function IssueDetailsPanel({
             {owner.name}
           </Link>
         ) : (
-          <span className="text-fg-muted">Unknown bot</span>
+          <span className="text-fg-muted">Unknown Scuttlehead</span>
         )}
       </Row>
       <Row label="Labels">

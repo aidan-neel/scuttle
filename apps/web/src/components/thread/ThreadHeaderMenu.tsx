@@ -74,7 +74,7 @@ export function ThreadHeaderMenu({ thread }: { readonly thread: Thread }) {
               className={MENU_ITEM_CLASS}
             >
               <Icon icon={RocketIcon} className="text-fg-muted" />
-              <span className="flex-1">Promote to Bot…</span>
+              <span className="flex-1">Promote to Scuttlehead…</span>
               {busy && <span className="pl-4 text-fg-muted">Running</span>}
             </Menu.Item>
           )}

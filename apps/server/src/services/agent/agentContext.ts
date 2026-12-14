@@ -81,7 +81,7 @@ const formatModelStack = (agent: Agent, resolvedTiers: ResolvedModelTiers): stri
   }).filter((line): line is string => line !== null);
   return legacyLines.length === 0
     ? tierBlock
-    : `${tierBlock}\nAgent role overrides:\n${legacyLines.join("\n")}`;
+    : `${tierBlock}\nHead role overrides:\n${legacyLines.join("\n")}`;
 };
 
 const selectPinnedMemories = (db: Database, agentId: string): ReadonlyArray<AgentMemory> =>
@@ -113,7 +113,7 @@ const buildStableContext = (input: {
   const keyPrefix = workKeyPrefix(db, agent.projectId, agent.projectName);
   return [
     "<scuttle_agent_context>",
-    `Agent: ${agent.name} (${agent.id})`,
+    `Scuttlehead: ${agent.name} (${agent.id})`,
     `Project: ${agent.projectName} (${agent.projectPath})`,
     ...(agent.purpose.trim().length > 0 ? [`Purpose: ${truncate(agent.purpose, 400)}`] : []),
     "",
@@ -126,7 +126,7 @@ const buildStableContext = (input: {
     "Instructions (instructionsMd):",
     agentInstructions(agent),
     "",
-    "Model Stack (Agent -> Project -> Global; nothing is set by default):",
+    "Model Stack (Head -> Project -> Global; nothing is set by default):",
     formatModelStack(agent, resolvedTiers),
     ...(pinned === null ? [] : ["", "Pinned Invariants:", formatPinnedInvariants(pinned)]),
     ...(includeRestBridge

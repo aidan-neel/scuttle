@@ -18,7 +18,7 @@ import { useWorkspaceActions } from "@/lib/workspace.tsx";
 export const PROMOTE_NAME_MAX = 120;
 export const PROMOTE_PURPOSE_MAX = 400;
 export const PROMOTE_COPY =
-  "This thread keeps its history, checkout, and workers, and becomes the Bot’s home.";
+  "This thread keeps its history, checkout, and workers, and becomes the Scuttlehead’s home.";
 export const SEED_LABEL = "Seed persona, memories & scratchpad from thread history";
 
 const FIELD_CLASS =
@@ -88,21 +88,21 @@ export function PromoteThreadDialog({
       <form onSubmit={(event) => void promote(event)}>
         <DialogCloseButton />
         <div className="flex flex-col gap-3 px-5 pt-5 pb-4">
-          <DialogTitle className="pr-8">Promote to Bot</DialogTitle>
+          <DialogTitle className="pr-8">Promote to Scuttlehead</DialogTitle>
           <Dialog.Description className="text-label leading-5 text-pretty text-fg-muted">
             {PROMOTE_COPY}
           </Dialog.Description>
           <input
             ref={nameRef}
             type="text"
-            aria-label="Bot name"
+            aria-label="Scuttlehead name"
             maxLength={PROMOTE_NAME_MAX}
             value={nameDraft ?? thread.title}
             disabled={promoting}
             spellCheck={false}
             onChange={(event) => setName(event.target.value)}
             onFocus={(event) => event.currentTarget.select()}
-            placeholder="Bot name"
+            placeholder="Scuttlehead name"
             className={FIELD_CLASS}
           />
           <input

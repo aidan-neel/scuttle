@@ -102,7 +102,7 @@ function Harness() {
 
   return (
     <>
-      <button type="button" aria-label="New bot" onClick={() => setOpen(true)} />
+      <button type="button" aria-label="New Scuttlehead" onClick={() => setOpen(true)} />
       <dialog.CreateAgentDialog
         open={open}
         onOpenChange={setOpen}
@@ -119,8 +119,8 @@ const openFromNewBot = async () => {
   document.body.append(host);
   root = client.createRoot(host);
   await act(async () => root?.render(<Harness />));
-  const opener = document.querySelector<HTMLButtonElement>('button[aria-label="New bot"]');
-  if (opener === null) throw new Error("New bot is not on screen.");
+  const opener = document.querySelector<HTMLButtonElement>('button[aria-label="New Scuttlehead"]');
+  if (opener === null) throw new Error("New Scuttlehead is not on screen.");
   opener.focus();
   await act(async () => opener.click());
   await wait(50);
@@ -128,12 +128,12 @@ const openFromNewBot = async () => {
 
 const submit = async () => {
   const form = document.querySelector<HTMLFormElement>('[role="dialog"] form');
-  if (form === null) throw new Error("The New bot dialog is not open.");
+  if (form === null) throw new Error("The New Scuttlehead dialog is not open.");
   await act(async () => form.requestSubmit());
   await wait(CREATED_HOLD_MS + 300);
 };
 
-describe("Create a bot from the sidebar", () => {
+describe("Create a Scuttlehead from the sidebar", () => {
   test("focuses the new bot's composer when it mounts after the dialog has gone", async () => {
     mountOnNavigate = false;
     await openFromNewBot();
@@ -156,7 +156,7 @@ describe("Create a bot from the sidebar", () => {
     expect(document.activeElement?.id).toBe(COMPOSER_ID);
   });
 
-  test("returns focus to New bot when the dialog closes with Escape", async () => {
+  test("returns focus to New Scuttlehead when the dialog closes with Escape", async () => {
     await openFromNewBot();
     const popup = document.querySelector<HTMLElement>('[role="dialog"]');
     await act(async () => {
@@ -164,6 +164,6 @@ describe("Create a bot from the sidebar", () => {
     });
     await wait(100);
 
-    expect(document.activeElement?.getAttribute("aria-label")).toBe("New bot");
+    expect(document.activeElement?.getAttribute("aria-label")).toBe("New Scuttlehead");
   });
 });

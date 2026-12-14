@@ -94,7 +94,7 @@ afterAll(async () => {
   await GlobalRegistrator.unregister();
 });
 
-// The sidebar's New bot survives the removal, and an earlier dialog it opened puts it in Base UI's
+// The sidebar's New Scuttlehead survives the removal, and an earlier dialog it opened puts it in Base UI's
 // return-focus history. The bot page, its tab menu and its confirm dialog all unmount.
 function App() {
   const { AgentPageRemoveConfirm } = confirmModule;
@@ -105,12 +105,12 @@ function App() {
 
   return (
     <>
-      <button type="button" aria-label="New bot" onClick={() => setCreating(true)} />
+      <button type="button" aria-label="New Scuttlehead" onClick={() => setCreating(true)} />
       <ConfirmDialog
         open={creating}
         onOpenChange={setCreating}
-        title="Create a bot?"
-        description="Stands in for the New bot dialog."
+        title="Create a Scuttlehead?"
+        description="Stands in for the New Scuttlehead dialog."
         confirmLabel="Create"
         tone="primary"
         onConfirm={() => undefined}
@@ -159,16 +159,16 @@ const renderBotPage = async () => {
   document.body.append(container);
   root = client.createRoot(container);
   await act(async () => root?.render(<App />));
-  await press(byLabel("New bot"));
+  await press(byLabel("New Scuttlehead"));
   await press(dialogButton("Cancel"));
-  expect(document.activeElement).toBe(byLabel("New bot"));
+  expect(document.activeElement).toBe(byLabel("New Scuttlehead"));
   await press(byLabel("Ada options"));
 };
 
-describe("Remove bot from the bot's own page", () => {
+describe("Remove Scuttlehead from the bot's own page", () => {
   test("focus lands on the Home composer, not a control an earlier dialog returned to", async () => {
     await renderBotPage();
-    await press(dialogButton("Remove bot"));
+    await press(dialogButton("Remove Scuttlehead"));
 
     expect(page.at).toBe("home");
     expect(document.activeElement?.id || document.activeElement?.getAttribute("aria-label")).toBe(
@@ -186,8 +186,8 @@ describe("Remove bot from the bot's own page", () => {
   test("Cancel after a failed removal still returns focus to the opener", async () => {
     failDelete = true;
     await renderBotPage();
-    await press(dialogButton("Remove bot"));
-    expect(document.body.textContent).toContain("Remove bot");
+    await press(dialogButton("Remove Scuttlehead"));
+    expect(document.body.textContent).toContain("Remove Scuttlehead");
     await press(dialogButton("Cancel"));
 
     expect(page.agent).toBe(ADA);

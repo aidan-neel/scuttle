@@ -230,7 +230,7 @@ describe("threadMenuEntries", () => {
   });
 });
 
-describe("Promote to Bot menu entry", () => {
+describe("Promote to Scuttlehead menu entry", () => {
   const promote = (thread: Thread, promotable: boolean, actions = makeActions()) =>
     threadMenuEntries(thread, actions, 0, promotable).find(
       (entry) => entry.id === "promote-to-bot",
@@ -239,8 +239,8 @@ describe("Promote to Bot menu entry", () => {
   test("sits after Move to environment for a plain thread", () => {
     const entries = threadMenuEntries(makeThread("a"), makeActions(), 0, true);
 
-    expect(labels(entries)).toContain("Promote to Bot…");
-    expect(labels(entries).indexOf("Promote to Bot…")).toBe(
+    expect(labels(entries)).toContain("Promote to Scuttlehead…");
+    expect(labels(entries).indexOf("Promote to Scuttlehead…")).toBe(
       labels(entries).indexOf("Move to environment…") + 1,
     );
   });

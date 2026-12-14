@@ -118,7 +118,7 @@ const commitInTransaction = (db: Database, input: CommitInput): CommitOutcome =>
     return rejected(
       new AgentServiceError({
         reason: "conflict",
-        detail: "Thread changed while preparing Bot promotion. Please try again.",
+        detail: "Thread changed while preparing Scuttlehead promotion. Please try again.",
       }),
     );
   }
@@ -151,8 +151,8 @@ export const commitPromotion = (db: Database, input: CommitInput): CommitOutcome
       new AgentServiceError({
         reason: "conflict",
         detail: existing
-          ? `This thread is already the home of Bot "${existing.name}".`
-          : "This thread was promoted to a Bot at the same time. Please try again.",
+          ? `This thread is already the home of Scuttlehead "${existing.name}".`
+          : "This thread was promoted to a Scuttlehead at the same time. Please try again.",
       }),
     );
   }

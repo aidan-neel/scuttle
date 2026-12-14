@@ -142,7 +142,8 @@ export function IssueActivityFeed({
                   : item.actorKind === "agent"
                     ? issueAgent
                     : undefined;
-                const actorName = item.actorKind === "agent" ? (actorAgent?.name ?? "Bot") : "You";
+                const actorName =
+                  item.actorKind === "agent" ? (actorAgent?.name ?? "Scuttlehead") : "You";
                 const time = formatRelativeIssueTime(item.createdAt);
                 if (item.kind === "comment") {
                   return (
