@@ -158,6 +158,7 @@ public final class BackgroundCacheWriter: Sendable {
     }
 
     private struct QueueState {
+        var generations: [String: UInt64] = [:]
         var pending: [String: PendingWrite] = [:]
         var order: [String] = []
         var draining = false
@@ -180,10 +181,11 @@ public final class BackgroundCacheWriter: Sendable {
     }
 
     public func remove(forKey key: String) {
-        _ = state.withLock { s in
+        state.withLock { s in
+            s.generations[key, default: 0] += 1
             s.pending.removeValue(forKey: key)
+            cache.remove(forKey: key)
         }
-        cache.remove(forKey: key)
     }
 
     public func flush() async {
@@ -236,18 +238,18 @@ public final class BackgroundCacheWriter: Sendable {
             guard let self else { return }
             let encoder = JSONEncoder()
             while true {
-                let next: (String, PendingWrite)? = self.state.withLock { s in
+                let next: (String, PendingWrite, UInt64)? = self.state.withLock { s in
                     while !s.order.isEmpty {
                         let key = s.order.removeFirst()
                         if let item = s.pending.removeValue(forKey: key) {
-                            return (key, item)
+                            return (key, item, s.generations[key, default: 0])
                         }
                     }
                     s.draining = false
                     s.drainTask = nil
                     return nil
                 }
-                guard let (key, item) = next else { break }
+                guard let (key, item, generation) = next else { break }
                 let data: Data?
                 switch item {
                 case .encode(let build):
@@ -256,7 +258,10 @@ public final class BackgroundCacheWriter: Sendable {
                     data = raw
                 }
                 if let data {
-                    self.cache.writeData(data, forKey: key)
+                    self.state.withLock { s in
+                        guard s.generations[key, default: 0] == generation else { return }
+                        self.cache.writeData(data, forKey: key)
+                    }
                 }
             }
         }

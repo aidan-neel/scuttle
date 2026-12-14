@@ -134,6 +134,7 @@ extension ScuttleStore {
         projectId: String,
         prompt: String,
         title: String? = nil,
+        runtime: String = "local",
         branch: String = "main",
         model: ModelSelection,
         runtimeMode: String? = nil,
@@ -146,6 +147,7 @@ extension ScuttleStore {
                 projectId: projectId,
                 prompt: prompt,
                 title: title,
+                runtime: runtime,
                 branch: resolvedBranch.isEmpty ? "main" : resolvedBranch,
                 modelSelection: model,
                 runtimeMode: runtimeMode,
@@ -169,6 +171,7 @@ extension ScuttleStore {
         return updated
     }
 
+    @discardableResult
     public func sendTurn(
         threadId: String,
         prompt: String,
@@ -176,31 +179,26 @@ extension ScuttleStore {
         modelSelection: ModelSelection? = nil,
         runtimeMode: String? = nil,
         interactionMode: String? = nil
-    ) async throws {
+    ) async throws -> SendTurnOutcome {
         let clock = ContinuousClock()
         let started = clock.now
-
-        if var current = threadDetails[threadId], let detail = current.detail {
-            let now = Date()
+        let optimisticId = "optimistic-\(UUID())"
+        if mode != "queue", let thread = threadDetails[threadId]?.detail?.thread {
             let optimistic = ThreadTurn(
-                id: "optimistic-\(Int(now.timeIntervalSince1970 * 1000))",
-                threadId: detail.thread.id,
-                userMessage: prompt,
-                status: "running",
-                startedAt: Formatting.iso8601String(from: now),
-                modelSelection: modelSelection ?? detail.thread.modelSelection
-            )
-            current.detail = ThreadDetail(
-                thread: detail.thread,
-                turns: detail.turns + [optimistic],
-                environmentHandoffs: detail.environmentHandoffs
-            )
-            threadDetails[threadId] = current
+                id: optimisticId, threadId: threadId, userMessage: prompt, status: "running",
+                startedAt: Formatting.iso8601String(from: Date()),
+                modelSelection: modelSelection ?? thread.modelSelection)
+            threadDetails[threadId]?.detail?.turns.append(optimistic)
+        }
+        defer {
+            if let index = threadDetails[threadId]?.detail?.turns.firstIndex(where: { $0.id == optimisticId }) {
+                threadDetails[threadId]?.detail?.turns.remove(at: index)
+            }
         }
         recordPerf("turn.sendOptimistic", since: started, clock: clock)
 
         let client = try await activeEnvironmentClient()
-        let returned = try await client.sendTurn(
+        let outcome = try await client.sendTurn(
             threadId: threadId,
             payload: SendTurnPayload(
                 prompt: prompt,
@@ -210,20 +208,47 @@ extension ScuttleStore {
                 interactionMode: interactionMode
             )
         )
-        if let returned, var current = threadDetails[threadId], let detail = current.detail {
-            let cleaned = detail.turns.filter { !$0.id.hasPrefix("optimistic-") && $0.id != returned.id }
-            current.detail = ThreadDetail(
-                thread: detail.thread,
-                turns: cleaned + [returned],
-                environmentHandoffs: detail.environmentHandoffs
-            )
-            threadDetails[threadId] = current
+        if case .started(let turn) = outcome,
+            threadDetails[threadId]?.detail?.turns.contains(where: { $0.id == turn.id }) == false {
+            applyEventToThreadDetail(event: .turnUpserted(turn))
         }
+
+        return outcome
     }
 
     public func interruptTurn(threadId: String) async {
         guard let client = try? await activeEnvironmentClient() else { return }
         try? await client.interruptTurn(threadId: threadId)
+    }
+
+    func applyApproval(_ approval: PendingApproval, environmentId env: String?) {
+        let id = approval.threadId
+        var detail = threadDetails[id]?.detail
+        let index = detail?.turns.lastIndex { $0.id == approval.turnId }
+        if let index, var loaded = detail {
+            upsert(&loaded.turns[index].approvals, approval)
+            detail = loaded
+        }
+        let workspaceThread = env.flatMap { connections[$0]?.workspace?.threads.first { $0.id == id } }
+        guard var thread = workspaceThread ?? detail?.thread else { return }
+
+        if approval.isPending {
+            thread.status = .needsInput(approvalId: approval.id)
+        } else if case .needsInput(let current) = thread.status, current == approval.id {
+            if let pending = detail?.turns.lazy.flatMap(\.approvals).first(where: \.isPending) {
+                thread.status = .needsInput(approvalId: pending.id)
+            } else if let last = detail?.turns.last, last.status == "running" {
+                thread.status = .running(startedAt: last.startedAt, phase: "working")
+            } else {
+                thread.status = .idle
+            }
+        }
+
+        detail?.thread.status = thread.status
+        threadDetails[id]?.detail = detail
+        if let env, workspaceThread != nil {
+            applyEventToWorkspace(envId: env, event: .threadUpserted(thread))
+        }
     }
 
     public func respondApproval(threadId: String, approvalId: String, optionId: String) async {
@@ -326,6 +351,7 @@ extension ScuttleStore {
         let client = await resolveClient(for: env)
         guard let client else {
             if var existing = connections[env.id] {
+                existing.lastError = "Could not reach \(env.name)."
                 existing.refreshing = false
                 setConnection(existing, for: env.id, invalidatesThreads: false)
             }
@@ -336,6 +362,7 @@ extension ScuttleStore {
             let workspace = try await client.getWorkspace()
             var state = connections[env.id] ?? makeConnectionState(for: env, workspace: workspace)
             state.workspace = workspace
+            state.lastError = nil
             state.refreshing = false
             updateWorkspaceCounts(&state)
             setConnection(state, for: env.id, invalidatesThreads: true, clearsLiveOverrides: true)
@@ -356,6 +383,7 @@ extension ScuttleStore {
             }
         } catch {
             if var existing = connections[env.id] {
+                existing.lastError = error.localizedDescription
                 existing.refreshing = false
                 setConnection(existing, for: env.id, invalidatesThreads: false)
             }

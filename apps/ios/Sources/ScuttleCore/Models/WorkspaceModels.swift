@@ -24,10 +24,26 @@ public struct ModelSelection: Codable, Sendable, Equatable {
 public struct ProviderModelInfo: Codable, Sendable, Equatable, Identifiable {
     public let id: String
     public let label: String?
+    public let efforts: [String]?
+    public let defaultEffort: String?
 
-    public init(id: String, label: String? = nil) {
+    public init(id: String, label: String? = nil, efforts: [String]? = nil, defaultEffort: String? = nil) {
         self.id = id
         self.label = label
+        self.efforts = efforts
+        self.defaultEffort = defaultEffort
+    }
+
+    private enum ServerKeys: CodingKey { case slug, name }
+
+    public init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        let server = try decoder.container(keyedBy: ServerKeys.self)
+        id = try values.decodeIfPresent(String.self, forKey: .id) ?? server.decode(String.self, forKey: .slug)
+        label = try values.decodeIfPresent(String.self, forKey: .label)
+            ?? server.decodeIfPresent(String.self, forKey: .name)
+        efforts = try values.decodeIfPresent([String].self, forKey: .efforts)
+        defaultEffort = try values.decodeIfPresent(String.self, forKey: .defaultEffort)
     }
 
     public var displayName: String { label ?? id }
@@ -160,7 +176,7 @@ public struct ThreadItem: Codable, Sendable, Equatable, Identifiable {
     public let modelSelection: ModelSelection
     public let runtimeMode: String
     public let interactionMode: String
-    public let status: ThreadStatus
+    public internal(set) var status: ThreadStatus
     public let costUsd: Double?
     public let pinnedAt: String?
     public let archivedAt: String?
@@ -324,8 +340,8 @@ public struct ThreadTurn: Codable, Sendable, Equatable, Identifiable {
     public let costUsd: Double?
     public let error: String?
     public let modelSelection: ModelSelection
-    public let activities: [ActivityItem]
-    public let approvals: [PendingApproval]
+    public internal(set) var activities: [ActivityItem]
+    public internal(set) var approvals: [PendingApproval]
 
     public init(
         id: String,
@@ -363,8 +379,8 @@ public struct ThreadTurn: Codable, Sendable, Equatable, Identifiable {
 }
 
 public struct ThreadDetail: Codable, Sendable, Equatable {
-    public let thread: ThreadItem
-    public let turns: [ThreadTurn]
+    public internal(set) var thread: ThreadItem
+    public internal(set) var turns: [ThreadTurn]
     public let environmentHandoffs: [EnvironmentHandoff]?
 
     public init(thread: ThreadItem, turns: [ThreadTurn], environmentHandoffs: [EnvironmentHandoff]? = nil) {

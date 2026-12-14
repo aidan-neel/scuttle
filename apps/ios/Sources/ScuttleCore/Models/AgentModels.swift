@@ -22,6 +22,24 @@ public struct AgentItem: Codable, Sendable, Equatable, Identifiable {
     public let activeWorkers: Int?
     public let updatedAt: String?
 
+    private enum ServerKeys: CodingKey { case primaryThreadId }
+
+    public init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        let server = try decoder.container(keyedBy: ServerKeys.self)
+        id = try values.decode(String.self, forKey: .id)
+        name = try values.decode(String.self, forKey: .name)
+        role = try values.decodeIfPresent(String.self, forKey: .role)
+        purpose = try values.decodeIfPresent(String.self, forKey: .purpose)
+        threadId = try values.decodeIfPresent(String.self, forKey: .threadId)
+            ?? server.decodeIfPresent(String.self, forKey: .primaryThreadId)
+        projectId = try values.decodeIfPresent(String.self, forKey: .projectId)
+        status = try values.decodeIfPresent(String.self, forKey: .status)
+        avatar = try values.decodeIfPresent(BotAvatar.self, forKey: .avatar)
+        activeWorkers = try values.decodeIfPresent(Int.self, forKey: .activeWorkers)
+        updatedAt = try values.decodeIfPresent(String.self, forKey: .updatedAt)
+    }
+
     public init(
         id: String,
         name: String,

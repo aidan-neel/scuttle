@@ -281,4 +281,89 @@ struct ScuttleCoreTests {
         #expect(Formatting.parseISO8601("2026-12-13T12:00:00+02:00") == Formatting.parseISO8601("2026-12-13T10:00:00Z"))
         #expect(Formatting.parseISO8601("not-a-date") == nil)
     }
+
+    @Test func serverWorkspaceDecodesAndRoundTrips() throws {
+        let json = """
+        {"projects":[],"threads":[],"agents":[{"id":"a","name":"Ada","primaryThreadId":"thread-ada"}],
+         "providers":[{"id":"p","kind":"codex","models":[{"slug":"gpt","name":"GPT",
+         "efforts":["low","high"],"defaultEffort":"high"}]}]}
+        """
+        let workspace = try JSONDecoder().decode(WorkspaceSnapshot.self, from: Data(json.utf8))
+        let model = try #require(workspace.providers.first?.models?.first)
+        #expect(model.id == "gpt")
+        #expect(model.label == "GPT")
+        #expect(model.efforts == ["low", "high"])
+        #expect(model.defaultEffort == "high")
+        #expect(workspace.agents.first?.threadId == "thread-ada")
+        let cached = try JSONEncoder().encode(workspace)
+        #expect(try JSONDecoder().decode(WorkspaceSnapshot.self, from: cached) == workspace)
+    }
+
+    @Test @MainActor func pushesUpdateLoadedTurnAndApprovalCounts() async throws {
+        let store = PreviewFixtures.makePopulatedStore()
+        let id = "thread-ada"
+        let turn = try #require(store.threadDetails[id]?.detail?.turns.first)
+        let activity = ActivityItem(
+            id: "new", turnId: turn.id, threadId: id, kind: "read", label: "Read",
+            activeLabel: "Reading", status: "running", startedAt: turn.startedAt)
+        for _ in 0..<2 {
+            await store.handleServerEvent(environmentId: "env-mini", event: .turnActivity(activity))
+        }
+        let activities = store.threadDetails[id]?.detail?.turns.first?.activities
+        #expect(activities == turn.activities + [activity])
+
+        let pending = try #require(turn.approvals.first)
+        await store.handleServerEvent(environmentId: "env-mini", event: .approvalUpdated(pending))
+        #expect(store.threadDetails[id]?.detail?.thread.status.isNeedsInput == true)
+        #expect(store.filteredThreads(query: "", filter: .needsInput).contains { $0.id == id })
+
+        let resolved = PendingApproval(
+            id: pending.id, threadId: id, turnId: turn.id, title: pending.title,
+            options: pending.options, status: "resolved", createdAt: pending.createdAt)
+        await store.handleServerEvent(environmentId: "env-mini", event: .approvalUpdated(resolved))
+        #expect(store.threadDetails[id]?.detail?.turns.first?.approvals == [resolved])
+        #expect(store.threadDetails[id]?.detail?.thread.status.isNeedsInput == false)
+        #expect(!store.filteredThreads(query: "", filter: .needsInput).contains { $0.id == id })
+    }
+
+    @Test func removingKeyDuringEncodingInvalidatesWrite() async {
+        struct RemovingValue: Encodable, Sendable {
+            let writer: BackgroundCacheWriter
+
+            func encode(to encoder: Encoder) throws {
+                writer.remove(forKey: "key")
+                var container = encoder.singleValueContainer()
+                try container.encode("stale")
+            }
+        }
+
+        let cache = MemoryCache()
+        let writer = BackgroundCacheWriter(cache: cache)
+        writer.write(RemovingValue(writer: writer), forKey: "key")
+        await writer.flush()
+        #expect(cache.readData(forKey: "key") == nil)
+        writer.writeData(Data([1]), forKey: "key")
+        await writer.flush()
+        #expect(cache.readData(forKey: "key") == Data([1]))
+    }
+
+    @Test @MainActor func queuedAndFailedSendsLeaveNoOptimisticTurns() async {
+        let store = PreviewFixtures.makePopulatedStore()
+        let id = "thread-ada"
+        let before = store.threadDetails[id]?.detail?.turns
+        for status in [503, 200] {
+            let transport = MockTransport { _ in
+                HTTPResponseData(statusCode: status, data: Data(#"{"kind":"queued"}"#.utf8))
+            }
+            store.envClients["env-mini"] = EnvironmentClient(
+                baseURL: "https://example.invalid", authToken: nil, transport: transport)
+            do {
+                try await store.sendTurn(threadId: id, prompt: "Continue")
+                #expect(status == 200)
+            } catch {
+                #expect(status == 503)
+            }
+            #expect(store.threadDetails[id]?.detail?.turns == before)
+        }
+    }
 }

@@ -82,6 +82,7 @@ public struct EnvironmentConnectionState: Sendable, Equatable {
     public var refreshing: Bool
     public var activeThreads: Int
     public var unreadApprovals: Int
+    public var lastError: String?
 }
 
 public struct UserPreferences: Codable, Sendable, Equatable {
@@ -349,7 +350,7 @@ public final class ScuttleStore {
             return
         }
         applyEventToWorkspace(envId: environmentId, event: event)
-        applyEventToThreadDetail(event: event)
+        applyEventToThreadDetail(event: event, environmentId: environmentId)
     }
 
     func applyDeltaBatch(_ batch: [CoalescedTurnDelta], durationMs: Double) {
@@ -427,37 +428,30 @@ public final class ScuttleStore {
         setConnection(conn, for: envId, invalidatesThreads: threadsChanged)
     }
 
-    func applyEventToThreadDetail(event: ServerPushEvent) {
+    func applyEventToThreadDetail(event: ServerPushEvent, environmentId: String? = nil) {
         switch event {
         case .turnUpserted(let turn):
-            guard var state = threadDetails[turn.threadId], let detail = state.detail else { return }
-            var turns = detail.turns
-            upsert(&turns, turn)
+            guard var state = threadDetails[turn.threadId], var detail = state.detail else { return }
+            upsert(&detail.turns, turn)
             if state.streaming?.turnId == turn.id && turn.status != "running" { state.streaming = nil }
-            state.detail = ThreadDetail(
-                thread: detail.thread,
-                turns: turns,
-                environmentHandoffs: detail.environmentHandoffs
-            )
+            state.detail = detail
             threadDetails[turn.threadId] = state
         case .threadUpserted(let thread):
-            guard var state = threadDetails[thread.id], let detail = state.detail else { return }
-            state.detail = ThreadDetail(
-                thread: thread,
-                turns: detail.turns,
-                environmentHandoffs: detail.environmentHandoffs
-            )
-            threadDetails[thread.id] = state
+            threadDetails[thread.id]?.detail?.thread = thread
+        case .turnActivity(let activity):
+            guard var detail = threadDetails[activity.threadId]?.detail,
+                let index = detail.turns.lastIndex(where: { $0.id == activity.turnId })
+            else { return }
+            upsert(&detail.turns[index].activities, activity)
+            threadDetails[activity.threadId]?.detail = detail
+        case .approvalUpdated(let approval):
+            applyApproval(approval, environmentId: environmentId ?? activeEnvironmentId)
         case .environmentHandoff(let handoff):
-            guard var state = threadDetails[handoff.threadId], let detail = state.detail else { return }
+            guard let detail = threadDetails[handoff.threadId]?.detail else { return }
             var handoffs = detail.environmentHandoffs ?? []
             upsert(&handoffs, handoff)
-            state.detail = ThreadDetail(
-                thread: detail.thread,
-                turns: detail.turns,
-                environmentHandoffs: handoffs
-            )
-            threadDetails[handoff.threadId] = state
+            threadDetails[handoff.threadId]?.detail = ThreadDetail(
+                thread: detail.thread, turns: detail.turns, environmentHandoffs: handoffs)
         default:
             break
         }

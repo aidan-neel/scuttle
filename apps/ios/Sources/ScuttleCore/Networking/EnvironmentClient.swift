@@ -53,6 +53,12 @@ public struct SendTurnPayload: Encodable, Sendable {
     }
 }
 
+public enum SendTurnOutcome: Sendable {
+    case started(ThreadTurn)
+    case queued
+    case unknown
+}
+
 public struct SendTurnResponse: Decodable, Sendable {
     public let kind: String?
     public let turn: ThreadTurn?
@@ -96,13 +102,15 @@ public final class EnvironmentClient: Sendable {
         try await request("/api/threads", method: "POST", body: payload)
     }
 
-    public func sendTurn(threadId: String, payload: SendTurnPayload) async throws -> ThreadTurn? {
+    public func sendTurn(threadId: String, payload: SendTurnPayload) async throws -> SendTurnOutcome {
         let encoded = encodePath(threadId)
         let data = try await sendRaw("/api/threads/\(encoded)/turns", method: "POST", body: payload)
-        if let wrapped = try? decoder.decode(SendTurnResponse.self, from: data), let turn = wrapped.turn {
-            return turn
+        if let wrapped = try? decoder.decode(SendTurnResponse.self, from: data) {
+            if wrapped.kind == "queued" { return .queued }
+            if let turn = wrapped.turn { return .started(turn) }
         }
-        return try? decoder.decode(ThreadTurn.self, from: data)
+        if let turn = try? decoder.decode(ThreadTurn.self, from: data) { return .started(turn) }
+        return .unknown
     }
 
     public func interruptTurn(threadId: String) async throws {

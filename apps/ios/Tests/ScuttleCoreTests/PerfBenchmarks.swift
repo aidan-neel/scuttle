@@ -79,22 +79,29 @@ struct PerfBenchmarks {
             let tInbox = clock.now
             var totalFound = 0
             for i in 0..<100 {
-                let q = i % 4 == 0 ? "checkout" : ""
+                if i == 50 {
+                    store.applyEventToWorkspace(envId: "env-mini", event: .threadUpserted(manyThreads[i]))
+                }
+                let q = switch i {
+                case 0..<20: "feat/mobile-\(i)"
+                case 20..<60: "checkout race condition #\((i - 20) * 17)"
+                default: "worker pipeline step \(i)"
+                }
                 totalFound += store.filteredThreads(query: q, filter: .all).count
-                totalFound += store.filteredThreads(query: "", filter: .active).count
-                totalFound += store.filteredThreads(query: "", filter: .needsInput).count
-                totalFound += store.filteredThreads(query: "", filter: .pinned).count
+                _ = store.filteredThreads(query: "", filter: .active).count
+                _ = store.filteredThreads(query: "", filter: .needsInput).count
+                _ = store.filteredThreads(query: "", filter: .pinned).count
             }
             inboxSamples.append(Self.ms(clock.now - tInbox))
-            #expect(totalFound > 0)
+            #expect(totalFound > 300)
 
-            // 2. Streaming deltas into store (2000 deltas in 200 batches)
+            let initial = store.threadDetails["thread-ada"]?.detail?.turns.first?.assistantMessage ?? ""
             let tDelta = clock.now
             for b in 0..<200 {
                 let batch = [
                     CoalescedTurnDelta(
-                        threadId: "th-ada",
-                        turnId: "turn-ada-1",
+                        threadId: "thread-ada",
+                        turnId: "turn-1",
                         assistantDelta: "token-\(b) with `code` ",
                         thinkingDelta: b % 4 == 0 ? "plan \(b) " : ""
                     ),
@@ -102,6 +109,11 @@ struct PerfBenchmarks {
                 store.applyDeltaBatch(batch, durationMs: 0.2)
             }
             deltaSamples.append(Self.ms(clock.now - tDelta))
+
+            let stream = store.threadDetails["thread-ada"]?.streaming
+            let appended = (0..<200).map { "token-\($0) with `code` " }.joined()
+            #expect(stream?.assistantText == initial + appended)
+            #expect(stream?.turnId == "turn-1")
 
             // 3. Streaming markdown re-parse across 120 growing ticks
             MarkdownParser.clearCache()
@@ -145,6 +157,12 @@ struct PerfBenchmarks {
         let coldMdMed = Self.median(coldMdSamples)
         let wsPushMed = Self.median(wsPushSamples)
         let totalScoreMs = inboxMed + deltaMed + streamMdMed + coldMdMed + wsPushMed
+
+        #expect(inboxMed < 100)
+        #expect(deltaMed < 30)
+        #expect(streamMdMed < 30)
+        #expect(coldMdMed < 5)
+        #expect(wsPushMed < 30)
 
         print(
             String(
