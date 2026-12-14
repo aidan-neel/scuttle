@@ -149,7 +149,7 @@ const locationKeyboard: Scenario = {
     await page.waitForGone(LOCATION_POPUP, 10_000);
 
     const filter = locationFilter(LOCATION_POPUP);
-    const row = `${LOCATION_POPUP} button[data-row-main]`;
+    const row = `${LOCATION_POPUP} button[data-row-main]:not(:disabled)`;
     await page.focus(LOCATION);
     await page.press("Enter");
     await page.waitForSelector(row, 5_000);

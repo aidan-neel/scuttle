@@ -264,6 +264,7 @@ export const ThreadTurnView = memo(function ThreadTurnView({
   const isAgent = turn.origin === "agent";
   const steer = isAgent ? parseParentSteer(turn.userMessage) : undefined;
   const prompt = steer ?? turn.userMessage;
+  const showBubble = prompt.length > 0 || (!isAgent && (turn.promptChips?.length ?? 0) > 0);
   const clockTime = isSystem && timestamp === undefined ? formatClockTime(turn.startedAt) : "";
   const questions = turn.approvals.filter(isQuestionApproval);
   const permissions = turn.approvals.filter(
@@ -341,7 +342,7 @@ export const ThreadTurnView = memo(function ThreadTurnView({
               className="max-w-[78%] justify-end"
             />
           )}
-          <div className="group/prompt flex max-w-[78%] items-start justify-end gap-1">
+          <div className="group/prompt relative flex max-w-[78%] items-start justify-end pl-1">
             {onRewind && (
               <Button
                 type="button"
@@ -350,12 +351,15 @@ export const ThreadTurnView = memo(function ThreadTurnView({
                 aria-label="Rewind to before this message"
                 title="Rewind to before this message"
                 onClick={() => onRewind(turn.id)}
-                className="mt-1 opacity-0 transition-opacity duration-(--dur-hover) group-hover/prompt:opacity-100 focus-visible:opacity-100 active:scale-[0.94] [@media(hover:none)]:opacity-100"
+                className={cn(
+                  "mt-1 opacity-0 transition-opacity duration-(--dur-hover) group-hover/prompt:opacity-100 focus-visible:opacity-100 active:scale-[0.94] [@media(hover:none)]:opacity-100",
+                  showBubble && "absolute top-0 right-full",
+                )}
               >
                 <Icon icon={RewindIcon} />
               </Button>
             )}
-            {(prompt.length > 0 || (!isAgent && (turn.promptChips?.length ?? 0) > 0)) && (
+            {showBubble && (
               <div
                 data-user-bubble=""
                 className={cn(
