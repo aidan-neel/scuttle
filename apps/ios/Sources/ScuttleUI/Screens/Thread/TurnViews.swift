@@ -30,7 +30,7 @@ struct TurnView: View, Equatable {
                         .frame(minHeight: 44)
                 }
                 .accessibilityHint("Shows the full worker instructions")
-            } else if !turn.userMessage.isEmpty {
+            } else if !isInternal && !turn.userMessage.isEmpty {
                 UserBubble(text: turn.userMessage, primary: isBotThread)
             }
 
@@ -44,7 +44,7 @@ struct TurnView: View, Equatable {
                 )
             }
 
-            if !assistantText.isEmpty {
+            if turn.origin != "bounce" && !assistantText.isEmpty {
                 MarkdownView(text: assistantText, bubbles: isBotThread)
             }
 
@@ -57,7 +57,9 @@ struct TurnView: View, Equatable {
                 HStack {
                     Label("Turn failed", systemImage: "xmark.circle").foregroundStyle(palette.danger)
                     Spacer()
-                    Button("Retry", action: retry).foregroundStyle(palette.accentText).buttonStyle(PressableStyle())
+                    if !isInternal {
+                        Button("Retry", action: retry).foregroundStyle(palette.accentText).buttonStyle(PressableStyle())
+                    }
                 }
                 .font(.subheadline).frame(minHeight: 30).accessibilityHint(turn.error ?? "")
             }
@@ -66,6 +68,8 @@ struct TurnView: View, Equatable {
     }
 
     private var isBotThread: Bool { bot != nil }
+
+    private var isInternal: Bool { turn.origin == "system" || turn.origin == "bounce" }
 
     private var isRunning: Bool {
         turn.status == "running" || streaming != nil
