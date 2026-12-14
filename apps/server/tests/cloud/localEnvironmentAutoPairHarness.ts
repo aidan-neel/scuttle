@@ -53,6 +53,8 @@ export const waitFor = (ready: () => boolean) =>
     while (!ready()) yield* Effect.yieldNow;
   }).pipe(Effect.timeout("2 seconds"));
 
+export const settled = Effect.promise(() => new Promise<void>((resolve) => setImmediate(resolve)));
+
 export const setup = (startupRetryMs = [10, 20]) => {
   const dataDir = dirs.make("scuttle-auto-pair-");
   const path = join(dataDir, "cloud.json");
@@ -62,14 +64,20 @@ export const setup = (startupRetryMs = [10, 20]) => {
     fail: "",
     status: 503,
     replaceOnPoll: false,
+    corruptOnPoll: false,
     blockState: false,
-    deviceToken: SESSION_TOKEN,
+    holdStart: false,
     url: CLOUD_URL,
   };
+  let sequence = 0;
+  const nextToken = () => SESSION_TOKEN + "-" + ++sequence;
   const fake = makeFakeCloud((call) => {
     const route = new URL(call.url).pathname;
     if (route.endsWith("/device/poll"))
-      return json({ status: "approved", sessionToken: remote.deviceToken, user: USER });
+      return json({ status: "approved", sessionToken: nextToken(), user: USER });
+    if (route.endsWith("/password/login"))
+      return json({ sessionToken: nextToken(), user: PASSWORD_USER });
+    if (remote.holdStart && route.endsWith("/pair/start")) return new Promise<Response>(() => {});
     if (remote.fail && route.endsWith(remote.fail)) return json({}, remote.status);
     if (route.endsWith("/pair/start"))
       return json({
@@ -88,6 +96,7 @@ export const setup = (startupRetryMs = [10, 20]) => {
         rmSync(State.cloudStatePath(dataDir));
         mkdirSync(State.cloudStatePath(dataDir));
       }
+      if (remote.corruptOnPoll) writeFileSync(path, "{broken");
       if (remote.replaceOnPoll)
         writeFileSync(path, JSON.stringify({ ...approved, server: "https://second.test" }));
       return json({ status: "approved", ...approved });
@@ -133,8 +142,21 @@ export const setup = (startupRetryMs = [10, 20]) => {
   };
 
   const login = (service: Cloud.CloudSyncService["Service"]) =>
-    service.signInWithPassword(password).pipe(Effect.asVoid);
+    service.signInWithPassword(password).pipe(Effect.andThen(settled));
   const untilPaired = waitFor(() => existsSync(path));
 
-  return { history: fake.calls, remote, path, calls, state, run, login, untilPaired };
+  const forgetSession = () =>
+    State.makeStateStore(State.cloudStatePath(dataDir)).update(({ session: _, ...rest }) => rest);
+
+  return {
+    forgetSession,
+    history: fake.calls,
+    remote,
+    path,
+    calls,
+    state,
+    run,
+    login,
+    untilPaired,
+  };
 };

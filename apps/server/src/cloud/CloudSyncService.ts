@@ -117,6 +117,13 @@ export const layer = (options: CloudSyncServiceOptions = {}) =>
         forgetEnvironments,
         sessionApi.clearSession,
       );
+      store.setSessionCleanup((session) =>
+        local.remove(session, { kind: "expired" }).pipe(Effect.asVoid),
+      );
+      yield* Effect.addFinalizer(() =>
+        Effect.sync(() => store.setSessionCleanup(() => Effect.void)),
+      );
+
       const { startup, storeSession, signOut, deleteAccount, removeEnvironment } =
         makeSessionLifecycle(
           store,

@@ -4,7 +4,6 @@ import * as NodePath from "node:path";
 import { EnvironmentId } from "@scuttle/contracts";
 import * as Effect from "effect/Effect";
 import * as Latch from "effect/Latch";
-import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
 const MachineCreds = Schema.Struct({
@@ -28,15 +27,27 @@ export const machineCredsPath = (env: NodeJS.ProcessEnv): string | null => {
   return NodePath.join(dir, "cloud.json");
 };
 
-/** The pairing the Scuttle CLI saved, or null when there is none or it cannot be read. */
-export const readMachineCreds = (path: string): MachineCreds | null => {
+type MachineCredsRead =
+  | { readonly kind: "missing" }
+  | { readonly kind: "unreadable" }
+  | { readonly kind: "ok"; readonly creds: MachineCreds };
+
+export const readMachineCredsState = (path: string): MachineCredsRead => {
   try {
     const decoded = decodeCreds(JSON.parse(NodeFS.readFileSync(path, "utf8")));
 
-    return Option.getOrNull(decoded);
-  } catch {
-    return null;
+    return decoded._tag === "Some" ? { kind: "ok", creds: decoded.value } : { kind: "unreadable" };
+  } catch (error) {
+    const missing = error instanceof Error && "code" in error && error.code === "ENOENT";
+
+    return missing ? { kind: "missing" } : { kind: "unreadable" };
   }
+};
+
+export const readMachineCreds = (path: string): MachineCreds | null => {
+  const result = readMachineCredsState(path);
+
+  return result.kind === "ok" ? result.creds : null;
 };
 
 export const makeCredsSignal = () => {

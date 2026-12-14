@@ -15,7 +15,7 @@ import type { CloudClient } from "./cloudClient.ts";
 import { CloudRequestError, CloudSignedOutError, CloudUnavailableError } from "./cloudErrors.ts";
 import type { CloudState, CloudStateStore } from "./cloudStateStore.ts";
 import { normalizeCloudUrl } from "./cloudUrl.ts";
-import { type CredsSignal, readMachineCreds } from "./machineCreds.ts";
+import { type CredsSignal, readMachineCreds, readMachineCredsState } from "./machineCreds.ts";
 import { reachability } from "./reachability.ts";
 import { writePrivateJson } from "./writePrivateJson.ts";
 
@@ -91,49 +91,70 @@ export const makeLocalEnvironment = (
     }));
 
   const register = Effect.fn("LocalEnvironment.register")(
-    function* (session: Session, fresh: boolean, previous: CloudState["autoPair"]) {
+    function* (session: Session, fresh: boolean) {
       if (!path || !server || store.get().session?.token !== session.token) return;
-      const pair = recorded(session);
-      if (pair?.environmentId === null) {
-        if (!fresh) return;
-        yield* store.update(withoutPair);
+      const read = readMachineCredsState(path);
+      if (read.kind === "unreadable") {
+        return yield* Effect.logWarning(
+          "Preserved unreadable cloud.json. Check its JSON and permissions before pairing.",
+        );
       }
 
-      const creds = readMachineCreds(path);
+      let creds = read.kind === "ok" ? read.creds : null;
       if (creds && normalizeCloudUrl(creds.server) !== server) {
         return yield* Effect.logWarning(
           "Preserved an existing machine pairing for another Connect server.",
         );
       }
 
-      const owned = creds !== null && pair?.environmentId === creds.environmentId;
-      if (owned && pair !== previous) return;
-
-      const login = creds?.accountLogin?.trim().toLowerCase();
-      if (creds && !owned && login && login !== session.user.login.toLowerCase()) {
-        return yield* Effect.logWarning("Preserved a manual pairing for another Connect account.");
+      const prior = store.get().autoPair;
+      const pair = recorded(session);
+      if (
+        creds &&
+        !pair &&
+        prior?.server === server &&
+        prior.environmentId === creds.environmentId
+      ) {
+        yield* deleteCredentials(path);
+        if (readMachineCredsState(path).kind !== "missing") return;
+        yield* store.update(withoutPair);
+        creds = null;
       }
 
-      const id = creds?.environmentId ?? pair?.environmentId;
-      if (id && (creds || !fresh)) {
+      if (pair?.environmentId === null) {
+        if (!fresh) return;
+        yield* store.update(withoutPair);
+      }
+
+      if (!creds && pair?.environmentId && !fresh) {
+        yield* optOut(session, server);
+        return yield* revoke(session, pair.environmentId);
+      }
+
+      if (creds) {
+        const owned = pair?.environmentId === creds.environmentId;
+        const login = creds.accountLogin?.trim().toLowerCase();
+        if (!owned && login && login !== session.user.login.toLowerCase()) {
+          return yield* Effect.logWarning(
+            "Preserved a manual pairing for another Connect account.",
+          );
+        }
+
         const list = yield* client.request(
           { baseUrl: server, token: session.token, method: "GET", path: "/v1/environments" },
           EnvironmentList,
         );
-        const linked = list.environments.some((environment) => environment.id === id);
-        if (linked && creds) return;
-        if (!linked && !creds) return yield* optOut(session, server);
-        if (creds && !owned && !login) {
+        const id = creds.environmentId;
+        if (list.environments.some((environment) => environment.id === id)) return;
+        if (!owned && !login) {
           return yield* Effect.logWarning(
             "Preserved a manual pairing with an unknown Connect account.",
           );
         }
 
-        if (owned) {
-          if (!fresh) return yield* remove(session, { kind: "removed", id });
-          if (local()?.machineToken !== creds.machineToken) return;
-          yield* deleteCredentials(path);
-        }
+        if (local()?.machineToken !== creds.machineToken) return;
+        if (!fresh) return yield* remove(session, { kind: "removed", id });
+        yield* deleteCredentials(path);
       }
 
       const localUrl = config.apiBaseUrlRef.url;
@@ -188,13 +209,7 @@ export const makeLocalEnvironment = (
 
             if (store.get().session?.token !== session.token)
               return yield* Effect.fail(new CloudSignedOutError());
-            const current = readMachineCreds(path);
-            if (
-              current &&
-              (current.server !== creds?.server ||
-                current.environmentId !== creds.environmentId ||
-                current.machineToken !== creds.machineToken)
-            ) {
+            if (readMachineCredsState(path).kind !== "missing") {
               return yield* Effect.fail(
                 new LocalAutoPairError({
                   message: "Preserved a pairing changed during Connect registration.",
@@ -252,7 +267,7 @@ export const makeLocalEnvironment = (
 
   const remove = Effect.fn("LocalEnvironment.remove")(function* (
     session: Session,
-    reason: { kind: "removed"; id: string } | { kind: "signOut" | "deleteAccount" },
+    reason: { kind: "removed"; id: string } | { kind: "signOut" | "deleteAccount" | "expired" },
   ) {
     if (!path || !server) return;
     const pair = recorded(session);

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { existsSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { hostname } from "node:os";
 import { join } from "node:path";
 import { CloudUserId } from "@scuttle/contracts";
@@ -14,6 +14,7 @@ import {
   code,
   waitFor,
   setup,
+  settled,
 } from "./localEnvironmentAutoPairHarness.ts";
 
 describe("local environment registration", () => {
@@ -33,10 +34,10 @@ describe("local environment registration", () => {
     await run((service) =>
       Effect.gen(function* () {
         yield* login(service);
-        remote.deviceToken = "another-" + SESSION_TOKEN;
         remote.fail = "/pair/start";
         yield* service.startSignIn();
         yield* service.pollSignIn();
+        yield* settled;
       }),
     );
 
@@ -47,10 +48,116 @@ describe("local environment registration", () => {
       "/v1/auth/me",
       "/v1/environments/pair/start",
     ]);
-    expect(history.at(-4)?.authorization).toBe("Bearer " + SESSION_TOKEN);
+    expect(history.at(-4)?.authorization).toBe("Bearer " + SESSION_TOKEN + "-1");
     expect(state().session?.user.id).toBe(CloudUserId.make(USER.id));
     expect(remote.linked).toBe(false);
     expect(existsSync(path)).toBe(false);
+  });
+
+  it("clears expired credentials before a different account signs in", async () => {
+    const { run, login, path, remote, state, calls } = setup();
+    await run(login);
+    remote.fail = "/auth/me";
+    remote.status = 401;
+    await run(() => waitFor(() => !state().session));
+    expect(existsSync(path)).toBe(false);
+    expect(state().autoPair).toBeUndefined();
+
+    remote.fail = "";
+    await run((service) =>
+      Effect.gen(function* () {
+        yield* service.startSignIn();
+        yield* service.pollSignIn();
+        yield* settled;
+        yield* waitFor(() => state().autoPair?.accountId === USER.id);
+      }),
+    );
+    expect(calls("/pair/start")).toHaveLength(2);
+    expect(existsSync(path)).toBe(true);
+  });
+
+  it("replaces another account's recorded pairing after its session disappeared", async () => {
+    const { run, login, forgetSession, state, calls } = setup();
+    await run(login);
+    await Effect.runPromise(forgetSession());
+    await run((service) =>
+      Effect.gen(function* () {
+        yield* service.startSignIn();
+        yield* service.pollSignIn();
+        yield* waitFor(() => state().autoPair?.accountId === USER.id);
+      }),
+    );
+    expect(calls("/pair/start")).toHaveLength(2);
+  });
+
+  it("revokes a still-linked environment after offline CLI unpair", async () => {
+    const { run, login, path, remote, state, calls } = setup();
+    await run(login);
+    rmSync(path);
+    await run(() => waitFor(() => state().autoPair?.environmentId === null || existsSync(path)));
+    expect(calls("/env_1")[0]?.method).toBe("DELETE");
+    expect(remote.linked).toBe(false);
+    expect(state().autoPair?.environmentId).toBeNull();
+    expect(calls("/pair/start")).toHaveLength(1);
+    expect(existsSync(path)).toBe(false);
+  });
+
+  it("opts out when a same-account CLI pairing was removed remotely", async () => {
+    const { run, login, path, state, calls } = setup();
+    await run(login, null);
+    writeFileSync(path, JSON.stringify({ ...approved, server: CLOUD_URL }));
+    await run(() => waitFor(() => state().autoPair !== undefined));
+    expect(state().autoPair?.environmentId).toBeNull();
+    expect(existsSync(path)).toBe(false);
+    expect(calls("/pair/start")).toHaveLength(0);
+  });
+
+  it("keeps the live pairing when the same account gets a new token", async () => {
+    const { run, login, calls, state } = setup();
+    await run((service) =>
+      Effect.gen(function* () {
+        yield* login(service);
+        const token = state().session?.token;
+        yield* login(service);
+        expect(state().session?.token).not.toBe(token);
+        expect(calls("/auth/logout")[0]?.authorization).toBe("Bearer " + token);
+      }),
+    );
+    expect(calls("/env_1")).toHaveLength(0);
+    expect(calls("/pair/start")).toHaveLength(1);
+    expect(calls("/environments")).toHaveLength(1);
+    expect(state().autoPair?.environmentId).toBe(environment.id);
+  });
+
+  it("preserves corrupt credentials without attempting registration", async () => {
+    const { run, login, path, calls } = setup();
+    writeFileSync(path, "{broken");
+    await run(login);
+    expect(readFileSync(path, "utf8")).toBe("{broken");
+    expect(calls("/pair/start")).toHaveLength(0);
+  });
+
+  it("rolls back approval if cloud.json becomes unreadable during pairing", async () => {
+    const { run, login, remote, path } = setup();
+    remote.corruptOnPoll = true;
+    await run(login);
+    expect(readFileSync(path, "utf8")).toBe("{broken");
+    expect(remote.linked).toBe(false);
+  });
+
+  it("returns from sign-in and cancels stalled registration on sign-out", async () => {
+    const { run, remote, calls, state } = setup();
+    remote.holdStart = true;
+    await run((service) =>
+      Effect.gen(function* () {
+        yield* service.startSignIn();
+        yield* service.pollSignIn();
+        yield* settled;
+        yield* waitFor(() => calls("/pair/start").length === 1);
+        yield* service.signOut();
+      }).pipe(Effect.timeout("1 second")),
+    );
+    expect(state().session).toBeUndefined();
   });
 
   it("persists CLI unpair across restarts until fresh login", async () => {
@@ -78,6 +185,7 @@ describe("local environment registration", () => {
           else {
             yield* service.startSignIn();
             yield* service.pollSignIn();
+            yield* settled;
           }
           remote.fail = "";
           yield* untilPaired;
@@ -151,6 +259,7 @@ describe("local environment registration", () => {
         yield* service.startSignIn();
         expect(calls("/pair/start")).toHaveLength(0);
         yield* service.pollSignIn();
+        yield* settled;
         expect(state().autoPair?.accountId).toBe(CloudUserId.make(USER.id));
       }),
     );
@@ -165,7 +274,7 @@ describe("local environment registration", () => {
     });
     expect(calls("/pair/start")[0]?.authorization).toBeNull();
     expect(calls("/pair/approve")[0]).toMatchObject({
-      authorization: "Bearer " + SESSION_TOKEN,
+      authorization: "Bearer " + SESSION_TOKEN + "-1",
       body: JSON.stringify({ code }),
     });
     expect(calls("/pair/poll")[0]).toMatchObject({
@@ -198,7 +307,7 @@ describe("local environment registration", () => {
     remote.linked = true;
     writeFileSync(path, JSON.stringify({ ...approved, server: CLOUD_URL + "/" }));
     await run((service) => login(service).pipe(Effect.andThen(service.signOut())));
-    expect(calls("/environments")[0]?.authorization).toBe("Bearer " + SESSION_TOKEN);
+    expect(calls("/environments")[0]?.authorization).toBe("Bearer " + SESSION_TOKEN + "-1");
     expect(calls("/pair/start")).toHaveLength(0);
     expect(existsSync(path)).toBe(true);
     expect(calls("/env_1")).toHaveLength(0);
@@ -260,7 +369,7 @@ describe("local environment registration", () => {
       {
         method: "DELETE",
         url: CLOUD_URL + "/v1/environments/env_1",
-        authorization: "Bearer " + SESSION_TOKEN,
+        authorization: "Bearer " + SESSION_TOKEN + "-1",
       },
       { method: "POST", url: CLOUD_URL + "/v1/auth/logout" },
     ]);
@@ -269,8 +378,7 @@ describe("local environment registration", () => {
 
   it("revokes approval when the credentials cannot be written", async () => {
     const { run, login, path, remote, calls } = setup();
-    writeFileSync(path, "blocked");
-    await run(login, join(path, "cloud.json"));
+    await run(login, join(path, "a".repeat(230)));
     expect(calls("/env_1")).toHaveLength(1);
     expect(remote.linked).toBe(false);
   });
