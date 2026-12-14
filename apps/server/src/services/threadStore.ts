@@ -34,6 +34,8 @@ export {
 
 export interface ThreadRow extends EnvironmentColumns, PendingEnvironmentColumns {
   readonly id: string;
+  readonly parent_thread_id: string | null;
+  readonly worker_title: string | null;
   readonly project_id: string;
   readonly project_name: string;
   readonly title: string;
@@ -77,6 +79,9 @@ const rowToThread = (row: ThreadRow): Thread => {
 
   return {
     id: ThreadId.make(row.id),
+    ...(row.parent_thread_id && row.worker_title !== null
+      ? { worker: { parentThreadId: ThreadId.make(row.parent_thread_id), title: row.worker_title } }
+      : {}),
     projectId: ProjectId.make(row.project_id),
     projectName: row.project_name,
     title: row.title,
@@ -114,17 +119,16 @@ const rowToThread = (row: ThreadRow): Thread => {
   };
 };
 
-const THREAD_BY_ID_SELECT = `
-  SELECT t.*, COALESCE((SELECT SUM(cost_usd) FROM turns WHERE thread_id = t.id), 0) AS cost_usd
-  FROM threads t
-  WHERE t.id = ?
-`;
-
 const THREAD_LIST_SELECT = `
-  SELECT t.*, COALESCE((SELECT SUM(cost_usd) FROM turns WHERE thread_id = t.id), 0) AS cost_usd
+  SELECT t.*, d.parent_thread_id, d.title AS worker_title,
+    COALESCE((SELECT SUM(cost_usd) FROM turns WHERE thread_id = t.id), 0) AS cost_usd
   FROM threads t
+  LEFT JOIN agent_delegations d ON d.id = (
+    SELECT id FROM agent_delegations WHERE child_thread_id = t.id ORDER BY created_at DESC LIMIT 1
+  )
 `;
 
+const THREAD_BY_ID_SELECT = `${THREAD_LIST_SELECT} WHERE t.id = ?`;
 const THREAD_LIST_ORDER = "ORDER BY t.updated_at DESC";
 
 export const readThreadById = (db: Database, threadId: string): Thread | null => {

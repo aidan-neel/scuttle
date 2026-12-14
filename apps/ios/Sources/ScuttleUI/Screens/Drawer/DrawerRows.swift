@@ -90,7 +90,8 @@ struct DrawerRow: View {
             }
             .frame(width: 18, height: 22)
             VStack(alignment: .leading, spacing: 3.5) {
-                Text(prefs.title(thread)).font(.system(size: 16, weight: selected ? .bold : .semibold))
+                Text(thread.worker?.title ?? prefs.title(thread))
+                    .font(.system(size: 16, weight: selected ? .bold : .semibold))
                 HStack(spacing: 6) {
                     if isPinned {
                         Image(systemName: "pin.fill")
@@ -101,7 +102,9 @@ struct DrawerRow: View {
                     if !signal.word.isEmpty {
                         Text(signal.word).foregroundStyle(signal.color).fixedSize()
                     }
-                    if !project.isEmpty {
+                    if thread.worker != nil {
+                        Text(prefs.title(thread)).foregroundStyle(palette.fgSubtle)
+                    } else if !project.isEmpty {
                         if !signal.word.isEmpty { Text("·").foregroundStyle(palette.fgFaint) }
                         Text(project).foregroundStyle(palette.fgSubtle).lineLimit(1)
                     }
