@@ -19,7 +19,7 @@ struct TurnView: View, Equatable {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             if !turn.userMessage.isEmpty { UserBubble(text: turn.userMessage) }
-            let thinking = streaming?.thinkingText ?? turn.thinkingText
+            let thinking = (streaming?.thinkingText.isEmpty == false ? streaming?.thinkingText : nil) ?? turn.thinkingText
             if !thinking.isEmpty { WorkedLine(turn: turn, thinkingText: thinking) }
 
             if !assistantText.isEmpty || (isBotThread && isRunning) {

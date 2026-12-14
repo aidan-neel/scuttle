@@ -55,8 +55,6 @@ struct DrawerRow: View {
     }
 
     private var status: (word: String, color: Color) {
-        let approvals = store.threadDetails[thread.id]?.detail?.turns.last?.approvals ?? []
-        if approvals.contains(where: \.isPending) { return ("Needs input", palette.warning) }
         switch thread.status {
         case .needsInput: return ("Needs input", palette.warning)
         case .running: return ("Working", palette.accentText)

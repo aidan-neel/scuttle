@@ -10,6 +10,11 @@ enum ThreadDetailMerger {
         if current.thread.updatedAt >= fetched.thread.updatedAt {
             result.thread = current.thread
         }
+        reconcileStatus(&result, fallbackError: current.thread.status)
+        return result
+    }
+
+    static func reconcileStatus(_ result: inout ThreadDetail, fallbackError: ThreadStatus? = nil) {
         if let pending = result.turns.lazy.flatMap(\.approvals).first(where: \.isPending) {
             result.thread.status = .needsInput(approvalId: pending.id)
         } else if let running = result.turns.last(where: { $0.status == "running" }) {
@@ -17,18 +22,17 @@ enum ThreadDetailMerger {
                 result.thread.status = .running(startedAt: running.startedAt, phase: "working")
             }
         } else if result.thread.status.isRunning || result.thread.status.isNeedsInput {
-            if case .error = current.thread.status {
-                result.thread.status = current.thread.status
+            if case .error = fallbackError {
+                result.thread.status = fallbackError!
             } else if let error = result.turns.last?.error {
                 result.thread.status = .error(message: error)
             } else {
                 result.thread.status = .idle
             }
         }
-        return result
     }
 
-    private static func mergeTurn(fetched: ThreadTurn, current: ThreadTurn) -> ThreadTurn {
+    static func mergeTurn(fetched: ThreadTurn, current: ThreadTurn) -> ThreadTurn {
         let pickCurrent =
             (fetched.status == "running" && current.status != "running")
             || (fetched.status == "running" && current.status == "running"

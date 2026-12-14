@@ -310,4 +310,146 @@ struct ThreadRaceTests {
         let merged = ThreadDetailMerger.merge(fetched: fetched, current: current)
         #expect(merged.thread.status == .idle)
     }
+
+    @Test func coldLoadReplayNeverRegressesNewerFetchedTurnOrApproval() async throws {
+        let store = PreviewFixtures.makePopulatedStore()
+        let id = "thread-ada"
+        var newer = try #require(store.threadDetails[id]?.detail)
+        let base = try #require(newer.turns.first)
+        let pending = try #require(base.approvals.first)
+        let resolved = PendingApproval(
+            id: pending.id, threadId: id, turnId: base.id, title: pending.title,
+            options: pending.options, status: "resolved", createdAt: pending.createdAt)
+        let doneActivity = ActivityItem(
+            id: "act-1", turnId: base.id, threadId: id, kind: "command", label: "test", activeLabel: "test",
+            status: "completed", startedAt: base.startedAt, durationMs: 50)
+        var completedTurn = base
+        completedTurn.approvals = [resolved]
+        completedTurn.activities = [doneActivity]
+        newer.turns = [completedTurn]
+        newer.thread.status = .idle
+
+        let staleActivity = ActivityItem(
+            id: "act-1", turnId: base.id, threadId: id, kind: "command", label: "test", activeLabel: "test",
+            status: "running", startedAt: base.startedAt)
+        let staleTurn = ThreadTurn(
+            id: base.id, threadId: id, userMessage: base.userMessage, assistantMessage: "Partial",
+            status: "running", startedAt: base.startedAt, modelSelection: base.modelSelection,
+            activities: [staleActivity], approvals: [pending])
+
+        let newerData = try JSONEncoder().encode(newer)
+        store.threadDetails.removeValue(forKey: id)
+        store.envClients["env-mini"] = EnvironmentClient(
+            baseURL: "https://example.invalid", authToken: nil,
+            transport: MockTransport { _ in
+                await store.handleServerEvent(environmentId: "env-mini", event: .turnUpserted(staleTurn))
+                await store.handleServerEvent(environmentId: "env-mini", event: .approvalUpdated(pending))
+                await store.handleServerEvent(environmentId: "env-mini", event: .turnActivity(staleActivity))
+                return HTTPResponseData(statusCode: 200, data: newerData)
+            })
+
+        await store.openThread(id)
+
+        let detail = try #require(store.threadDetails[id]?.detail)
+        #expect(detail.turns.first?.status == "completed")
+        #expect(detail.turns.first?.approvals == [resolved])
+        #expect(detail.turns.first?.activities == [doneActivity])
+        #expect(detail.thread.status == .idle)
+    }
+
+    @Test func coldLoadReconcilesStreamingPrefixAndThinking() async throws {
+        let store = PreviewFixtures.makePopulatedStore()
+        let id = "thread-ada"
+        var fetched = try #require(store.threadDetails[id]?.detail)
+        let base = try #require(fetched.turns.first)
+        let running = ThreadTurn(
+            id: base.id, threadId: id, userMessage: base.userMessage,
+            assistantMessage: "Hello", thinkingText: "Analyzing", status: "running",
+            startedAt: base.startedAt, modelSelection: base.modelSelection)
+        fetched.turns = [running]
+        fetched.thread.status = .running(startedAt: base.startedAt, phase: "working")
+        let data = try JSONEncoder().encode(fetched)
+
+        store.threadDetails.removeValue(forKey: id)
+        store.envClients["env-mini"] = EnvironmentClient(
+            baseURL: "https://example.invalid", authToken: nil,
+            transport: MockTransport { _ in
+                await MainActor.run {
+                    store.applyDeltaBatch(
+                        [CoalescedTurnDelta(
+                            environmentId: "env-mini", threadId: id, turnId: base.id,
+                            assistantDelta: " world", thinkingDelta: "")],
+                        durationMs: 0.1)
+                }
+                return HTTPResponseData(statusCode: 200, data: data)
+            })
+
+        await store.openThread(id)
+
+        let streaming = try #require(store.threadDetails[id]?.streaming)
+        #expect(streaming.assistantText == "Hello world")
+        #expect(streaming.thinkingText == "Analyzing")
+        #expect(streaming.seededFromDetail)
+    }
+
+    @Test func inactiveEnvironmentDeltaIsIgnoredByApplyDeltaBatch() async throws {
+        let store = PreviewFixtures.makePopulatedStore()
+        let id = "thread-ada"
+        var detail = try #require(store.threadDetails[id]?.detail)
+        let base = try #require(detail.turns.first)
+        detail.turns = [
+            ThreadTurn(
+                id: base.id, threadId: id, userMessage: base.userMessage,
+                assistantMessage: "Active", status: "running",
+                startedAt: base.startedAt, modelSelection: base.modelSelection)
+        ]
+        store.threadDetails[id]?.detail = detail
+        store.threadDetails[id]?.streaming = nil
+
+        store.applyDeltaBatch(
+            [CoalescedTurnDelta(
+                environmentId: "env-pc", threadId: id, turnId: base.id,
+                assistantDelta: " leaked", thinkingDelta: "")],
+            durationMs: 0.1)
+
+        #expect(store.threadDetails[id]?.streaming == nil)
+    }
+
+    @Test func environmentEpochPreventsStaleFetchDeferFromClearingNewFetch() async throws {
+        let store = PreviewFixtures.makePopulatedStore()
+        let id = "thread-ada"
+        let detail = try #require(store.threadDetails[id]?.detail)
+        let data = try JSONEncoder().encode(detail)
+
+        actor Gate {
+            var released = false
+            var waiter: CheckedContinuation<Void, Never>?
+            func wait() async {
+                if released { return }
+                await withCheckedContinuation { waiter = $0 }
+            }
+            func release() { released = true; waiter?.resume(); waiter = nil }
+        }
+        let gate = Gate()
+        let staleClient = EnvironmentClient(
+            baseURL: "https://example.invalid", authToken: nil,
+            transport: MockTransport { _ in
+                await gate.wait()
+                return HTTPResponseData(statusCode: 200, data: data)
+            })
+        store.threadDetails.removeValue(forKey: id)
+        let staleTask = Task {
+            try? await store.fetchAndApplyThreadDetail(
+                threadId: id, envId: "env-mini", client: staleClient, isPrefetch: false)
+        }
+        await Task.yield()
+
+        store.activeEnvironmentId = "env-pc"
+        store.activeEnvironmentId = "env-mini"
+        store.inFlightThreadFetches[id] = 1
+        await gate.release()
+        await staleTask.value
+
+        #expect(store.inFlightThreadFetches[id] == 1)
+    }
 }

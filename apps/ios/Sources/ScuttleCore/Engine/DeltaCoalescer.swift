@@ -1,16 +1,32 @@
 import Foundation
 
 public struct CoalescedTurnDelta: Sendable, Equatable {
+    public let environmentId: String?
     public let threadId: String
     public let turnId: String
     public let assistantDelta: String
     public let thinkingDelta: String
+
+    public init(
+        environmentId: String? = nil,
+        threadId: String,
+        turnId: String,
+        assistantDelta: String,
+        thinkingDelta: String
+    ) {
+        self.environmentId = environmentId
+        self.threadId = threadId
+        self.turnId = turnId
+        self.assistantDelta = assistantDelta
+        self.thinkingDelta = thinkingDelta
+    }
 }
 
 public actor DeltaCoalescer {
     public typealias FlushHandler = @Sendable ([CoalescedTurnDelta], Double) async -> Void
 
     private struct BucketKey: Hashable {
+        let environmentId: String?
         let threadId: String
         let turnId: String
     }
@@ -30,9 +46,9 @@ public actor DeltaCoalescer {
         self.onFlush = onFlush
     }
 
-    public func push(_ event: TurnDeltaEvent) {
+    public func push(_ event: TurnDeltaEvent, environmentId: String? = nil) {
         guard !event.delta.isEmpty else { return }
-        let key = BucketKey(threadId: event.threadId, turnId: event.turnId)
+        let key = BucketKey(environmentId: environmentId, threadId: event.threadId, turnId: event.turnId)
         if event.channel == "assistant" {
             buckets[key, default: Bucket()].assistant.append(event.delta)
         } else {
@@ -61,6 +77,7 @@ public actor DeltaCoalescer {
         for (key, bucket) in buckets {
             merged.append(
                 CoalescedTurnDelta(
+                    environmentId: key.environmentId,
                     threadId: key.threadId,
                     turnId: key.turnId,
                     assistantDelta: bucket.assistant,
@@ -89,6 +106,12 @@ public actor DeltaCoalescer {
             scheduledTask?.cancel()
             scheduledTask = nil
         }
+    }
+
+    public func clearAll() {
+        scheduledTask?.cancel()
+        scheduledTask = nil
+        buckets.removeAll(keepingCapacity: true)
     }
 
     public func dispose() {

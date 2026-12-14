@@ -42,6 +42,21 @@ public struct StreamingState: Sendable, Equatable {
     public var assistantText: String
     public var thinkingText: String
     public var updatedAt: Date
+    public var seededFromDetail: Bool
+
+    public init(
+        turnId: String,
+        assistantText: String,
+        thinkingText: String,
+        updatedAt: Date,
+        seededFromDetail: Bool = true
+    ) {
+        self.turnId = turnId
+        self.assistantText = assistantText
+        self.thinkingText = thinkingText
+        self.updatedAt = updatedAt
+        self.seededFromDetail = seededFromDetail
+    }
 }
 
 public struct ThreadDetailState: Sendable, Equatable {
@@ -71,7 +86,8 @@ public struct ThreadDetailState: Sendable, Equatable {
                 turnId: delta.turnId,
                 assistantText: assistant,
                 thinkingText: thinking,
-                updatedAt: now
+                updatedAt: now,
+                seededFromDetail: existingTurn != nil
             )
         }
     }
@@ -156,6 +172,7 @@ public final class ScuttleStore {
     @ObservationIgnored var approvalRevisions: [String: Int] = [:]
     @ObservationIgnored var inFlightThreadFetches: [String: Int] = [:]
     @ObservationIgnored var pendingThreadEvents: [String: [(rev: Int, event: ServerPushEvent)]] = [:]
+    @ObservationIgnored var environmentEpoch: UInt64 = 0
     @ObservationIgnored var settingsVersion = 0
     @ObservationIgnored var workspaceGeneration: UInt64 = 0
     @ObservationIgnored var isInternalConnectionUpdate = false
@@ -180,7 +197,7 @@ public final class ScuttleStore {
             self.wsManager = WebSocketManager(
                 onEvent: { [weak self] envId, event in
                     if case .turnDelta(let delta) = event {
-                        await coalescer.push(delta)
+                        await coalescer.push(delta, environmentId: envId)
                         return
                     }
                     await self?.handleServerEvent(environmentId: envId, event: event)
@@ -359,7 +376,7 @@ public final class ScuttleStore {
     func handleServerEvent(environmentId: String, event: ServerPushEvent) async {
         if case .turnDelta(let delta) = event {
             guard environmentId == activeEnvironmentId else { return }
-            await coalescer?.push(delta)
+            await coalescer?.push(delta, environmentId: environmentId)
             return
         }
         applyEventToWorkspace(envId: environmentId, event: event)
@@ -372,6 +389,7 @@ public final class ScuttleStore {
         if !batch.isEmpty && !threadDetails.isEmpty {
             let now = Date()
             for delta in batch {
+                if let deltaEnv = delta.environmentId, deltaEnv != activeEnvironmentId { continue }
                 if threadDetails[delta.threadId] != nil {
                     threadDetails[delta.threadId]?.applyStreamingDelta(delta, at: now)
                 }
