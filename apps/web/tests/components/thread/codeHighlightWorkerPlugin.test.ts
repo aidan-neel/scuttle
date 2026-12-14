@@ -7,15 +7,7 @@ describe("sharedWorkerPlugin", () => {
   test("emits the highlight worker chunk only for codeHighlightWorkerUrl.ts", () => {
     const plugin = sharedWorkerPlugin();
     const emitFile = mock(() => "ref123");
-    const load =
-      typeof plugin.load === "function"
-        ? plugin.load
-        : plugin.load !== undefined
-          ? plugin.load.handler
-          : null;
-    expect(load).not.toBeNull();
-
-    const other = load?.call({ emitFile } as never, "/tmp/unrelated.ts");
+    const other = plugin.load.call({ emitFile }, "/tmp/unrelated.ts");
     expect(other).toBeNull();
     expect(emitFile).not.toHaveBeenCalled();
 
@@ -25,7 +17,7 @@ describe("sharedWorkerPlugin", () => {
     const workerEntry = fileURLToPath(
       new URL("../../../src/components/thread/codeHighlight.worker.ts", import.meta.url),
     );
-    const generated = load?.call({ emitFile } as never, urlModule);
+    const generated = plugin.load.call({ emitFile }, urlModule.replaceAll("\\", "/"));
     expect(emitFile).toHaveBeenCalledWith({
       type: "chunk",
       id: workerEntry,
