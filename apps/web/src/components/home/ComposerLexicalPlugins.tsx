@@ -355,10 +355,18 @@ type ComposerPaste =
   | { readonly kind: "files"; readonly files: ReadonlyArray<File> }
   | { readonly kind: "snippet"; readonly text: string };
 
-export function classifyComposerPaste(event: ClipboardEvent): ComposerPaste | null {
-  const data = event.clipboardData;
+export function classifyComposerPaste(event: ClipboardEvent | InputEvent): ComposerPaste | null {
+  const data = "clipboardData" in event ? event.clipboardData : event.dataTransfer;
   if (!data) return null;
-  const files = Array.from(data.files);
+  const items = Array.from(data.items).filter((item) => item.kind === "file");
+  const source = data.files.length ? Array.from(data.files) : items.map((item) => item.getAsFile());
+  const files = source.flatMap((file, index) => {
+    if (!file) return [];
+    const type = items[index]?.type;
+    return !file.type && type?.startsWith("image/")
+      ? new File([file], file.name || "image", { type })
+      : file;
+  });
   if (files.length > 0) return { kind: "files", files };
   const text = data.getData("text/plain");
   if (data.types.includes("application/x-lexical-editor") || !shouldEmbedPastedText(text)) {
@@ -369,7 +377,7 @@ export function classifyComposerPaste(event: ClipboardEvent): ComposerPaste | nu
 
 interface ComposerEditorPluginProps {
   readonly onKeyDown?: (event: KeyboardEvent) => boolean;
-  readonly onPaste: (event: ClipboardEvent) => boolean;
+  readonly onPaste: (event: ClipboardEvent | InputEvent) => boolean;
   /** `contentChanged` is false when only the selection moved, so the segments are unchanged. */
   readonly onUpdate: (
     snapshot: EditorSnapshot,
@@ -410,7 +418,7 @@ export function ComposerEditorPlugin({ onKeyDown, onPaste, onUpdate }: ComposerE
       ),
       editor.registerCommand(
         PASTE_COMMAND,
-        (event) => event instanceof ClipboardEvent && paste(event),
+        (event) => ("clipboardData" in event || "dataTransfer" in event) && paste(event),
         COMMAND_PRIORITY_HIGH,
       ),
       editor.registerCommand(

@@ -363,7 +363,7 @@ export function ComposerSurface({
     return true;
   };
 
-  const onEditorPaste = (event: ClipboardEvent): boolean => {
+  const onEditorPaste = (event: ClipboardEvent | InputEvent): boolean => {
     const paste = classifyComposerPaste(event);
     if (paste === null) return false;
     event.preventDefault();
