@@ -15,6 +15,7 @@ pub struct Env {
     pub db_path: Option<PathBuf>,
     pub port: Option<String>,
     pub update_repo: Option<String>,
+    pub auto_update: Option<String>,
     pub forwarded: Vec<(String, String)>,
 }
 
@@ -34,6 +35,7 @@ impl Env {
             db_path: get("SCUTTLE_DB_PATH").map(PathBuf::from),
             port: get("SCUTTLE_PORT").or_else(|| get("SCUTTLE_DESKTOP_PORT")),
             update_repo: get("SCUTTLE_UPDATE_REPO"),
+            auto_update: get("SCUTTLE_AUTO_UPDATE"),
             forwarded: crate::wsl::forwarded_env(&read),
         }
     }

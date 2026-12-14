@@ -5,8 +5,14 @@ export interface ServeRequest {
   seedCwdProject: boolean;
 }
 
+export interface ServeCallbacks {
+  readonly onBinaryUpdated?: (version: string) => void;
+}
+
 export interface RunningServer {
   port: number;
+  handlesHeartbeats?: boolean;
+  isBusy?: () => Promise<boolean>;
   stop: () => Promise<void>;
 }
 
@@ -39,7 +45,7 @@ export interface CliDeps {
   exec: (command: readonly string[]) => Promise<ExecResult>;
   cwd: string;
   webUiEmbedded: boolean;
-  startServer: (request: ServeRequest) => Promise<RunningServer>;
+  startServer: (request: ServeRequest, callbacks?: ServeCallbacks) => Promise<RunningServer>;
   openUrl: (url: string) => Promise<boolean>;
 }
 

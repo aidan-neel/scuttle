@@ -118,6 +118,28 @@ describe("heartbeat loop", () => {
 
     expect(steps).toEqual([5000, 5000, 5000, 5000, 5000, 5000]);
   });
+
+  test("forwards remote updateRequest to the local server once per request id", async () => {
+    const withUpdate = {
+      ...ONLINE,
+      updateRequest: { id: "req-42", requestedAt: "2026-12-06T12:00:00.000Z" },
+    };
+    const h = makeHarness((call) => {
+      if (call.url.endsWith("/api/health")) return json(200);
+      if (call.url.endsWith("/api/updates/local-apply")) return json(200, { ok: true });
+
+      return json(200, withUpdate);
+    });
+
+    saveCreds(h);
+    recordWaits(h, 2);
+
+    expect(await runCli(["connect"], h.deps)).toBe(0);
+
+    const forwards = h.calls.filter((call) => call.url.endsWith("/api/updates/local-apply"));
+    expect(forwards).toHaveLength(1);
+    expect(forwards[0]?.body).toEqual({ requestId: "req-42" });
+  });
 });
 
 describe("isClockJump", () => {

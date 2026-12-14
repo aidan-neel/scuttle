@@ -463,6 +463,7 @@ const make = Effect.gen(function* () {
     list: pageOps.list,
     listPage: pageOps.listPage,
     listLive: () => Effect.sync(liveTracker.snapshot),
+    hasActiveRuns: () => Effect.sync(() => activeRuns.size > 0 || pendingApprovals.size > 0),
     get: requireThread,
     getDetail,
     readTurnWindow: pageOps.readTurnWindow,

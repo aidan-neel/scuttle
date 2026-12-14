@@ -1,3 +1,4 @@
+import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import type { CloudFetch } from "./cloud/cloudClient.ts";
 import * as CloudProjectsService from "./cloud/CloudProjectsService.ts";
@@ -256,7 +257,15 @@ export const makeAppLayer = (
     Layer.provide(configLayer),
     Layer.provide(eventBusLayer),
   );
-  const updateLayer = UpdateService.makeLayer(platformOptions?.updateOptions).pipe(
+  const updateLayer = Layer.unwrap(
+    Effect.map(ThreadService.ThreadService, (threads) =>
+      UpdateService.makeLayer({
+        isBusy: threads.hasActiveRuns,
+        ...platformOptions?.updateOptions,
+      }),
+    ),
+  ).pipe(
+    Layer.provide(threadLayer),
     Layer.provide(configLayer),
     Layer.provide(providerLayer),
     Layer.provide(eventBusLayer),

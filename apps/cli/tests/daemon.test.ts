@@ -171,4 +171,48 @@ describe("scuttle service run", () => {
     expect(await runCli(["service", "run"], h.deps)).toBe(0);
     expect(heartbeatTokens(h)).toEqual([`Bearer ${TOKEN}`, `Bearer ${FRESH}`]);
   });
+
+  test("skips duplicate CLI heartbeats when the embedded server handles heartbeats", async () => {
+    const h = makeHarness(() => json(200, ONLINE), {
+      startServer: async () => {
+        setTimeout(() => h.controller.abort(), 10);
+
+        return { port: 4310, handlesHeartbeats: true, stop: async () => {} };
+      },
+    });
+
+    saveCreds(h);
+
+    expect(await runCli(["service", "run"], h.deps)).toBe(0);
+    expect(heartbeatTokens(h)).toEqual([]);
+  });
+
+  test("waits until idle and exits cleanly after a binary update so the supervisor restarts", async () => {
+    let busyChecks = 0;
+    let stopped = 0;
+    const h = makeHarness(() => json(200, ONLINE), {
+      startServer: async (_request, callbacks) => {
+        setTimeout(() => callbacks?.onBinaryUpdated?.("0.9.0"), 5);
+
+        return {
+          port: 4310,
+          handlesHeartbeats: true,
+          isBusy: async () => {
+            busyChecks += 1;
+
+            return busyChecks < 3;
+          },
+          stop: async () => {
+            stopped += 1;
+          },
+        };
+      },
+    });
+
+    expect(await runCli(["service", "run"], h.deps)).toBe(0);
+    expect(busyChecks).toBe(3);
+    expect(stopped).toBe(1);
+    expect(h.out()).toContain("Waiting for active turns to finish before restarting");
+    expect(h.out()).toContain("Updated Scuttle to v0.9.0. Restarting service...");
+  });
 });

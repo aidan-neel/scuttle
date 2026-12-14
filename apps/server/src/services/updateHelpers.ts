@@ -65,6 +65,11 @@ export const computeWebBuildId = (webDistDir: string | undefined): string => {
   }
 };
 
+export interface GithubReleaseAsset {
+  readonly name: string;
+  readonly url: string;
+}
+
 export interface GithubReleaseInfo {
   readonly version: string;
   readonly tagName: string;
@@ -72,6 +77,7 @@ export interface GithubReleaseInfo {
   readonly releaseNotes?: string;
   readonly publishedAt?: string;
   readonly webAssetUrl?: string;
+  readonly assets?: ReadonlyArray<GithubReleaseAsset>;
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -102,19 +108,22 @@ export const fetchLatestGithubRelease = async (
     const rawBody = typeof json["body"] === "string" ? json["body"].trim() : "";
     const publishedAt = typeof json["published_at"] === "string" ? json["published_at"] : undefined;
     let webAssetUrl: string | undefined;
+    const assets: Array<GithubReleaseAsset> = [];
     if (Array.isArray(json["assets"])) {
       for (const item of json["assets"]) {
         if (!isRecord(item)) continue;
-        const name = typeof item["name"] === "string" ? item["name"].toLowerCase() : "";
+        const rawName = typeof item["name"] === "string" ? item["name"].trim() : "";
+        const name = rawName.toLowerCase();
         const dl =
           typeof item["browser_download_url"] === "string" ? item["browser_download_url"] : "";
+        if (!rawName || !dl.startsWith("https://")) continue;
+        assets.push({ name: rawName, url: dl });
         if (
-          dl.startsWith("https://") &&
+          webAssetUrl === undefined &&
           name.includes("web") &&
           (name.endsWith(".tar.gz") || name.endsWith(".tgz") || name.endsWith(".zip"))
         ) {
           webAssetUrl = dl;
-          break;
         }
       }
     }
@@ -123,6 +132,7 @@ export const fetchLatestGithubRelease = async (
       tagName,
       releaseUrl: htmlUrl,
       ...(rawBody.length > 0 ? { releaseNotes: rawBody.slice(0, 1200) } : {}),
+      ...(assets.length > 0 ? { assets } : {}),
       ...omitUndefined({
         publishedAt: publishedAt || undefined,
         webAssetUrl: webAssetUrl || undefined,

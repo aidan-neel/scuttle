@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, PoisonError};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use semver::Version;
 use serde_json::json;
@@ -11,7 +11,8 @@ use time::format_description::well_known::Rfc3339;
 
 use crate::log::DesktopLog;
 use crate::runtime::RuntimeController;
-use crate::update_state::{Release, UpdateState};
+use crate::update_auto::{AutoAction, AutoInstallStatus, decide_auto_action};
+use crate::update_state::{Release, Status, UpdateState};
 use crate::update_track::{
     GithubRelease, Manifest, Track, pick_beta_manifest, release_page_url, releases_api_url,
     should_install, stable_manifest_url, write_track,
@@ -20,7 +21,11 @@ use crate::window::MAIN_LABEL;
 
 pub const EVENT: &str = "scuttle://update-state";
 const FIRST_CHECK_DELAY: Duration = Duration::from_secs(4);
-const CHECK_INTERVAL: Duration = Duration::from_secs(6 * 60 * 60);
+const CHECK_INTERVAL: Duration = Duration::from_secs(30 * 60);
+const AUTO_POLL_INTERVAL: Duration = Duration::from_secs(30);
+const AUTO_STATUS_TIMEOUT: Duration = Duration::from_secs(3);
+const FORCED_CHECK_COOLDOWN: Duration = Duration::from_secs(3 * 60);
+const APPLY_RETRY_COOLDOWN: Duration = Duration::from_secs(5 * 60);
 const RELEASES_TIMEOUT: Duration = Duration::from_secs(15);
 const CHECK_TIMEOUT: Duration = Duration::from_secs(30);
 
@@ -32,8 +37,10 @@ struct Pending {
 pub struct UpdateController {
     app: AppHandle,
     repo: String,
+    auto_update: bool,
     data_dir: PathBuf,
     http: reqwest::Client,
+    loopback_http: reqwest::Client,
     log: DesktopLog,
     runtime: Option<Arc<RuntimeController>>,
     state: Mutex<UpdateState>,
@@ -48,11 +55,14 @@ fn now() -> String {
 }
 
 impl UpdateController {
+    #[allow(clippy::too_many_arguments)]
     pub fn new(
         app: AppHandle,
         repo: String,
+        auto_update: bool,
         data_dir: PathBuf,
         http: reqwest::Client,
+        loopback_http: reqwest::Client,
         log: DesktopLog,
         runtime: Option<Arc<RuntimeController>>,
         initial: UpdateState,
@@ -60,8 +70,10 @@ impl UpdateController {
         Arc::new(Self {
             app,
             repo,
+            auto_update,
             data_dir,
             http,
+            loopback_http,
             log,
             runtime,
             state: Mutex::new(initial),
@@ -88,14 +100,111 @@ impl UpdateController {
     }
 
     pub fn spawn_background_checks(self: &Arc<Self>) {
-        let this = Arc::clone(self);
+        let checker = Arc::clone(self);
         tauri::async_runtime::spawn(async move {
             tokio::time::sleep(FIRST_CHECK_DELAY).await;
             loop {
-                this.check(true).await;
+                let state = checker.check(true).await;
+                if state.status == Status::Available && checker.auto_update {
+                    let _ = checker.download().await;
+                }
                 tokio::time::sleep(CHECK_INTERVAL).await;
             }
         });
+
+        let poller = Arc::clone(self);
+        tauri::async_runtime::spawn(async move {
+            tokio::time::sleep(AUTO_POLL_INTERVAL).await;
+            let mut last_forced_check: Option<Instant> = None;
+            let mut last_failed_apply: Option<Instant> = None;
+            loop {
+                poller
+                    .poll_auto_install(&mut last_forced_check, &mut last_failed_apply)
+                    .await;
+                tokio::time::sleep(AUTO_POLL_INTERVAL).await;
+            }
+        });
+    }
+
+    async fn fetch_auto_install_status(&self) -> Option<AutoInstallStatus> {
+        let runtime = self.runtime.as_ref()?;
+        let base = runtime.server_url();
+        if base.is_empty() {
+            return None;
+        }
+        let url = format!("{}/api/updates/auto-install", base.trim_end_matches('/'));
+        let response = self
+            .loopback_http
+            .get(url)
+            .timeout(AUTO_STATUS_TIMEOUT)
+            .send()
+            .await
+            .ok()?;
+        if !response.status().is_success() {
+            return None;
+        }
+
+        response.json::<AutoInstallStatus>().await.ok()
+    }
+
+    fn is_main_window_active(&self) -> bool {
+        let Some(window) = self.app.get_webview_window(MAIN_LABEL) else {
+            return false;
+        };
+        let visible = window.is_visible().unwrap_or(false);
+        let focused = window.is_focused().unwrap_or(false);
+
+        visible && focused
+    }
+
+    async fn poll_auto_install(
+        &self,
+        last_forced_check: &mut Option<Instant>,
+        last_failed_apply: &mut Option<Instant>,
+    ) {
+        let current = self.state();
+        if current.is_unsupported() || current.is_transferring() {
+            return;
+        }
+        let Some(mut status) = self.fetch_auto_install_status().await else {
+            return;
+        };
+        status.auto_update = status.auto_update && self.auto_update;
+
+        let action = decide_auto_action(current.status, status, self.is_main_window_active());
+        match action {
+            AutoAction::None => {}
+            AutoAction::Check => {
+                if last_forced_check.is_some_and(|at| at.elapsed() < FORCED_CHECK_COOLDOWN) {
+                    return;
+                }
+                *last_forced_check = Some(Instant::now());
+                let checked = self.check(true).await;
+                if checked.status == Status::Available {
+                    let _ = self.download().await;
+                }
+            }
+            AutoAction::Download => {
+                let _ = self.download().await;
+            }
+            AutoAction::Apply => {
+                if last_failed_apply.is_some_and(|at| at.elapsed() < APPLY_RETRY_COOLDOWN) {
+                    return;
+                }
+                let Some(mut fresh) = self.fetch_auto_install_status().await else {
+                    return;
+                };
+                fresh.auto_update = fresh.auto_update && self.auto_update;
+                if decide_auto_action(self.state().status, fresh, self.is_main_window_active())
+                    != AutoAction::Apply
+                {
+                    return;
+                }
+                if self.apply().await.is_err() {
+                    *last_failed_apply = Some(Instant::now());
+                }
+            }
+        }
     }
 
     /// A background check yields to any running operation and keeps quiet on failure; a check

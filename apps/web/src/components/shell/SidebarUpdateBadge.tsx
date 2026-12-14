@@ -88,7 +88,10 @@ const tooltipFor = (badge: FleetBadge) => {
 export function SidebarUpdateBadge() {
   const load = useFleetUpdates();
   const summary = load.kind === "ready" ? summarizeFleet(load.overview) : undefined;
-  const waitingOnTurns = useDesktopAppInstall(load.kind === "ready" && load.overview.installApp);
+  const waitingOnTurns = useDesktopAppInstall(
+    load.kind === "ready" && load.overview.installApp,
+    load.kind === "ready" ? load.overview.local.checkedAt : undefined,
+  );
   const [open, setOpen] = useState(false);
   const badge: FleetBadge = summary?.badge ?? { kind: "idle" };
   const lit = badge.kind === "attention" || badge.kind === "running";
