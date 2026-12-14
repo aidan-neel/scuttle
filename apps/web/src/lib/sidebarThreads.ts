@@ -15,17 +15,12 @@ export const selectSidebarThreads = (
   threads: ReadonlyArray<Thread>,
   spawned: SpawnedThreadIds,
   filterProjectId: ProjectId | null,
-) => {
-  const open = threads.filter((thread) => isOpenUserThread(thread, spawned));
-
-  return {
-    hasOpenThreads: open.length > 0,
-    visible:
-      filterProjectId === null
-        ? open
-        : open.filter((thread) => thread.projectId === filterProjectId),
-  };
-};
+) =>
+  threads.filter(
+    (thread) =>
+      isOpenUserThread(thread, spawned) &&
+      (filterProjectId === null || thread.projectId === filterProjectId),
+  );
 
 interface DelegatedChild {
   readonly childThreadId: string;

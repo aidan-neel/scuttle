@@ -55,24 +55,17 @@ describe("isOpenUserThread", () => {
 });
 
 describe("selectSidebarThreads", () => {
-  test("hides the section when there are no threads", () => {
-    expect(selectSidebarThreads([], noneSpawned, null)).toEqual({
-      hasOpenThreads: false,
-      visible: [],
-    });
+  test("lists nothing when there are no threads", () => {
+    expect(selectSidebarThreads([], noneSpawned, null)).toEqual([]);
   });
 
-  test("hides the section when every thread is settled", () => {
-    const result = selectSidebarThreads(
-      [settled(makeThread("a")), settled(makeThread("b"))],
-      noneSpawned,
-      null,
-    );
-
-    expect(result.hasOpenThreads).toBe(false);
+  test("lists nothing when every thread is settled", () => {
+    expect(
+      selectSidebarThreads([settled(makeThread("a")), settled(makeThread("b"))], noneSpawned, null),
+    ).toEqual([]);
   });
 
-  test("hides the section when only bot and delegated threads are unsettled", () => {
+  test("lists nothing when only bot and delegated threads are unsettled", () => {
     const spawned = {
       agentThreadIds: new Set(["bot"]),
       delegatedThreadIds: new Set(["child"]),
@@ -83,10 +76,10 @@ describe("selectSidebarThreads", () => {
       null,
     );
 
-    expect(result).toEqual({ hasOpenThreads: false, visible: [] });
+    expect(result).toEqual([]);
   });
 
-  test("shows the section and lists only open user threads once one exists", () => {
+  test("lists only open user threads", () => {
     const spawned = { ...noneSpawned, delegatedThreadIds: new Set(["child"]) };
     const result = selectSidebarThreads(
       [makeThread("mine"), makeThread("child"), settled(makeThread("done"))],
@@ -94,18 +87,17 @@ describe("selectSidebarThreads", () => {
       null,
     );
 
-    expect(result.hasOpenThreads).toBe(true);
-    expect(ids(result.visible)).toEqual([ThreadId.make("mine")]);
+    expect(ids(result)).toEqual([ThreadId.make("mine")]);
   });
 
-  test("keeps the section when the project filter matches no open thread", () => {
+  test("lists nothing when the project filter matches no open thread", () => {
     const result = selectSidebarThreads(
       [makeThread("a", "proj-1")],
       noneSpawned,
       ProjectId.make("proj-2"),
     );
 
-    expect(result).toEqual({ hasOpenThreads: true, visible: [] });
+    expect(result).toEqual([]);
   });
 
   test("lists only the filtered project's open threads", () => {
@@ -115,6 +107,6 @@ describe("selectSidebarThreads", () => {
       ProjectId.make("proj-2"),
     );
 
-    expect(ids(result.visible)).toEqual([ThreadId.make("b")]);
+    expect(ids(result)).toEqual([ThreadId.make("b")]);
   });
 });

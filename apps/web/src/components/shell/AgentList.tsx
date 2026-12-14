@@ -1,5 +1,6 @@
 import { ContextMenu } from "@base-ui/react/context-menu";
 import type { Agent, AgentDelegation, DelegationLink, Thread } from "@scuttle/contracts";
+import type { BotAvatar } from "@scuttle/shared/botAvatar";
 import type { ProjectId } from "@scuttle/shared/ids";
 import { useNavigate, useRouterState } from "@tanstack/react-router";
 import { memo, useEffect, useRef, useState } from "react";
@@ -7,6 +8,7 @@ import { Skeleton } from "skullet/react";
 import { AgentContextMenuContent } from "@/components/agents/AgentActionsMenu.tsx";
 import { crewKeyLabel } from "@/components/agents/crewModel.ts";
 import { REMOVE_AGENT_DESCRIPTION } from "@/components/agents/removeAgentCopy.ts";
+import { BotIdenticon } from "@/components/ui/BotIdenticon.tsx";
 import { LazyMount } from "@/components/ui/LazyMount.tsx";
 import { preloadWhenIdle } from "@/components/ui/preloadableLazy.ts";
 import { SidebarAgentListSkeleton } from "@/components/ui/SkeletonSamples.tsx";
@@ -25,6 +27,7 @@ import {
 import { AgentRowContent } from "./AgentRowContent.tsx";
 import { LazyAgentProfileDialog, LazyAgentWorkersModal, LazyConfirmDialog } from "./lazyDialogs.ts";
 import { SectionHeader, type SectionMenuEntry } from "./SectionHeader.tsx";
+import { SidebarEmptyState } from "./SidebarEmptyState.tsx";
 import { sidebarRowSurface } from "./sidebarRow.ts";
 
 export type AgentSort = "recent" | "name";
@@ -53,6 +56,8 @@ const agentsByPrimaryThread = memoByRefs(
 );
 
 const WORKER_SEPARATOR = "\n";
+
+const EMPTY_BOT_AVATAR: BotAvatar = { shape: "orb", color: "gray" };
 
 type AgentWorkEntry = { readonly delegations: ReadonlyArray<AgentDelegation> };
 
@@ -256,6 +261,13 @@ export function AgentList({ filterProjectId, onFilterChange, onCreateAgent }: Ag
         <Skeleton loading label="Loading bots">
           <SidebarAgentListSkeleton count={skeletonCount} />
         </Skeleton>
+      ) : agents.length === 0 && !loading ? (
+        <SidebarEmptyState
+          mark={<BotIdenticon avatar={EMPTY_BOT_AVATAR} size="md" mood="sleeping" />}
+          title="No bots yet"
+          action="Create a bot"
+          onAction={onCreateAgent}
+        />
       ) : (
         <ul ref={listRef} className="mt-0.5 flex flex-col gap-px">
           {orderedAgents.map((agent) => (
@@ -267,11 +279,6 @@ export function AgentList({ filterProjectId, onFilterChange, onCreateAgent }: Ag
               actions={rowActions}
             />
           ))}
-          {agents.length === 0 && !loading && (
-            <li className="px-2 py-2 text-label text-fg-muted">
-              No bots yet. Press + to create one.
-            </li>
-          )}
         </ul>
       )}
 

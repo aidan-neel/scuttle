@@ -1,4 +1,5 @@
 import { ContextMenu } from "@base-ui/react/context-menu";
+import { ChatPlus as ChatPlusIcon } from "@mynaui/icons-react";
 import type { OrganizeThreadInput, Thread } from "@scuttle/contracts";
 import type { ProjectId } from "@scuttle/shared/ids";
 import { useNavigate, useRouterState } from "@tanstack/react-router";
@@ -6,11 +7,13 @@ import { type RefObject, useEffect, useRef, useState } from "react";
 import { Skeleton } from "skullet/react";
 import { countWorkersByParent } from "@/components/agents/agentWorkers.ts";
 import { COMPOSER_ID } from "@/components/shell/composerIds.ts";
+import { Icon } from "@/components/ui/Icon.tsx";
 import { LazyMount } from "@/components/ui/LazyMount.tsx";
 import { preloadWhenIdle } from "@/components/ui/preloadableLazy.ts";
 import { SidebarThreadListSkeleton } from "@/components/ui/SkeletonSamples.tsx";
 import { compareIsoAsc, compareIsoDesc } from "@/lib/collections.ts";
 import { focusEditorElement, focusIsLost } from "@/lib/editorReturnFocus.ts";
+import { formatShortcut } from "@/lib/shortcutLabels.ts";
 import { leavingReturnFocus, useOpenerReturnFocus } from "@/lib/openerReturnFocus.ts";
 import { focusFirstAvailable, removalNeighbors } from "@/lib/removalFocus.ts";
 import { patchSidebarSkeletonHints, readSidebarSkeletonHints } from "@/lib/skeletonLayout.ts";
@@ -19,9 +22,11 @@ import { collectDelegatedThreadIds, selectSidebarThreads } from "@/lib/sidebarTh
 import { isThreadUnread, observeThreads, useSeenMarks } from "@/lib/threadSeen.ts";
 import { remToPx } from "@/lib/uiScale.ts";
 import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
+import { IS_MAC } from "@/speech/VoiceContext.tsx";
 import type { DeleteThreadOptions } from "./DeleteThreadDialog.tsx";
 import type { RenameThreadTarget } from "./RenameThreadDialog.tsx";
 import { SectionHeader, type SectionMenuEntry } from "./SectionHeader.tsx";
+import { SidebarEmptyState } from "./SidebarEmptyState.tsx";
 import type { SettledNotice } from "./SettleToast.tsx";
 import type { SnoozeTarget } from "./SnoozeDialog.tsx";
 import { ThreadRow } from "./ThreadRow.tsx";
@@ -143,7 +148,7 @@ export function ThreadList({
   }, [activeThreadId, threads, organizeThread]);
 
   const delegatedThreadIds = collectDelegatedThreadIds(links, agentWork, threadDelegations);
-  const { hasOpenThreads, visible } = selectSidebarThreads(
+  const visible = selectSidebarThreads(
     threads,
     { agentThreadIds, delegatedThreadIds },
     filterProjectId,
@@ -159,6 +164,8 @@ export function ThreadList({
     !isScratchProjectId(projects, thread.projectId);
 
   const showSkeleton = loading && open.length === 0 && skeletonHints.openThreads > 0;
+  const isEmpty = open.length === 0 && !loading;
+  const showEmptyState = isEmpty && filterProjectId === null && view === "active";
 
   useEffect(() => {
     if (loading || filterProjectId !== null || view !== "active") return;
@@ -298,7 +305,7 @@ export function ThreadList({
   };
 
   return (
-    <section aria-labelledby="threads-heading" hidden={!hasOpenThreads && !showSkeleton}>
+    <section aria-labelledby="threads-heading">
       <SectionHeader
         id="threads-heading"
         title="Threads"
@@ -311,6 +318,14 @@ export function ThreadList({
         <Skeleton loading label="Loading threads">
           <SidebarThreadListSkeleton count={skeletonHints.openThreads} />
         </Skeleton>
+      ) : showEmptyState ? (
+        <SidebarEmptyState
+          mark={<Icon icon={ChatPlusIcon} className="size-[1.0625rem]" />}
+          title="No open threads"
+          action="Start a thread"
+          shortcut={formatShortcut(IS_MAC, ["shift", "mod"], "N")}
+          onAction={onNewThread}
+        />
       ) : (
         <ContextMenu.Root onOpenChange={rowMenu.onOpenChange}>
           <ContextMenu.Trigger className="block" {...rowMenu.triggerProps}>
@@ -340,7 +355,7 @@ export function ThreadList({
                   </li>
                 );
               })}
-              {open.length === 0 && !loading && (filterProjectId !== null || view !== "active") && (
+              {isEmpty && (
                 <li className="px-2 py-2 text-label text-fg-muted">{EMPTY_VIEW_COPY[view]}</li>
               )}
             </ul>
