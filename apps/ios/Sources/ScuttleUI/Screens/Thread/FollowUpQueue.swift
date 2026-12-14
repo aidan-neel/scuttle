@@ -24,6 +24,22 @@ final class FollowUpQueue {
         messages.first { $0.environment == environment && $0.thread == thread }
     }
 
+    func ready(in store: ScuttleStore) -> Message? {
+        var visited = Set<String>()
+        for message in messages where message.environment == store.activeEnvironmentId {
+            guard visited.insert(message.thread).inserted, !message.sending, message.error == nil,
+                let item = store.activeWorkspace.threads.first(where: { $0.id == message.thread }),
+                !item.status.isRunning, !item.status.isNeedsInput,
+                store.liveActivity(for: item.id)?.isActive != true,
+                let state = store.threadDetails[item.id], state.streaming == nil,
+                let turn = state.detail?.turns.last, turn.status != "running",
+                !turn.approvals.contains(where: \.isPending)
+            else { continue }
+            return message
+        }
+        return nil
+    }
+
     func retry(_ message: Message) {
         guard let index = messages.firstIndex(where: { $0.id == message.id }) else { return }
         messages[index].error = nil
@@ -46,20 +62,7 @@ struct QueueDelivery: View {
             }
     }
 
-    private var ready: FollowUpQueue.Message? {
-        var visited = Set<String>()
-        for message in queue.messages where message.environment == store.activeEnvironmentId {
-            guard visited.insert(message.thread).inserted, !message.sending, message.error == nil,
-                let item = store.activeWorkspace.threads.first(where: { $0.id == message.thread }),
-                case .idle = item.status, store.liveActivity(for: item.id)?.isActive != true,
-                let state = store.threadDetails[item.id], state.streaming == nil,
-                let turn = state.detail?.turns.last, turn.status != "running",
-                !turn.approvals.contains(where: \.isPending)
-            else { continue }
-            return message
-        }
-        return nil
-    }
+    private var ready: FollowUpQueue.Message? { queue.ready(in: store) }
 
     private func deliver(_ message: FollowUpQueue.Message) async {
         guard ready?.id == message.id,
