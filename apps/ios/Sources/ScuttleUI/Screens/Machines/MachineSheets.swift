@@ -28,7 +28,7 @@ struct PairMachineSheet: View {
                 Button {
                     Task { await pair() }
                 } label: {
-                    Text(isBusy ? "Pairing…" : "Pair Machine")
+                    Text(isBusy ? "Pairing…" : "Pair machine")
                 }
                 .buttonStyle(PrimaryButtonStyle())
                 .disabled(!isComplete || isBusy)

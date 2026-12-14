@@ -300,7 +300,10 @@ struct ApprovalBanner: View {
         }
         .buttonStyle(.plain).foregroundStyle(palette.fg)
         .padding(14)
-        .background { shape.fill(palette.panel).shadow(color: .black.opacity(0.25), radius: 2, y: 1) }
+        .background {
+            shape.fill(palette.panel)
+                .shadow(color: .black.opacity(palette.isDark ? 0.22 : 0.06), radius: 2, y: 1)
+        }
         .overlay { shape.strokeBorder(palette.edge, lineWidth: 0.5) }
     }
 

@@ -75,7 +75,17 @@ struct ContextChipRow: View {
 struct ModeChip: View {
     @Binding var mode: ComposerMode
     let height: CGFloat
+    var inheritedRuntime: String?
     @Environment(\.palette) private var palette
+
+    private var label: String {
+        guard mode == .auto else { return mode.rawValue }
+        switch inheritedRuntime {
+        case "full-access": return "Full"
+        case "auto-accept-edits": return "Edits"
+        default: return mode.rawValue
+        }
+    }
 
     var body: some View {
         ActionMenu {
@@ -85,7 +95,7 @@ struct ModeChip: View {
         } label: {
             HStack(spacing: 4) {
                 Image(systemName: "bolt.fill").font(.caption2)
-                Text(mode.rawValue)
+                Text(label)
             }.chip(palette, height: height)
         }
     }

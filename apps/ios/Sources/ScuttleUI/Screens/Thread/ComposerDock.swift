@@ -155,7 +155,7 @@ private struct ComposerEditor: View {
                         branches: branches, mode: mode, manage: manage)
                         .disabled(busy || pendingId != nil)
                 }
-                input.padding(.horizontal, 14).padding(.vertical, 6)
+                input.padding(.horizontal, 6).padding(.vertical, 6)
                 actions
             }
             .padding(10)
@@ -216,7 +216,10 @@ private struct ComposerEditor: View {
         let empty = draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         return HStack(spacing: 8) {
             AttachmentMenu(text: $draft).disabled(busy)
-            if manage == nil { ModeChip(mode: mode, height: 36).disabled(busy) }
+            if manage == nil {
+                ModeChip(mode: mode, height: 36, inheritedRuntime: context.mode == nil ? thread?.runtimeMode : nil)
+                    .disabled(busy)
+            }
             Spacer(minLength: 0)
             modelMenu.disabled(busy)
             if !isRunning || !empty {
@@ -317,6 +320,7 @@ private struct ComposerEditor: View {
                         threadId: id, prompt: text, mode: queueOnServer ? "queue" : "auto",
                         modelSelection: selection,
                         runtimeMode: runtimeMode, interactionMode: interactionMode)
+                    guard env == store.activeEnvironmentId else { return }
                     if case .queued = outcome { confirmation = UUID() }
                 } else if let project {
                     let detail = try await store.createThread(
@@ -348,10 +352,11 @@ private struct ComposerEditor: View {
                         error: FollowUpQueue.uncertainDelivery))
                     return
                 }
+                guard env == store.activeEnvironmentId else { return }
                 draft = draft.isEmpty ? submitted : submitted + "\n" + draft
                 self.error = thread == nil ? "Couldn’t start the thread." : error.localizedDescription
                 Haptics.warning(enabled: store.preferences.hapticsEnabled)
-                if let id = thread?.id ?? pendingId, env == store.activeEnvironmentId {
+                if let id = thread?.id ?? pendingId {
                     await store.openThread(id)
                 }
             }

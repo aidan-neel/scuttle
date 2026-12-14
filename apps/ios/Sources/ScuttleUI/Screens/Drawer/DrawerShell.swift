@@ -108,10 +108,7 @@ struct DrawerShell: View {
     }
 
     private static func initialRoute(_ store: ScuttleStore, _ prefs: WorkspacePreferences) -> ShellRoute {
-        let threads = store.activeWorkspace.threads
-        let last =
-            threads.first { $0.id == prefs["last"] && !prefs.archived($0) }
-            ?? threads.first { !prefs.archived($0) }
+        let last = store.activeWorkspace.threads.first { $0.id == prefs["last"] && !prefs.archived($0) }
         return last.map { .thread($0.id) } ?? .draft(UUID())
     }
 

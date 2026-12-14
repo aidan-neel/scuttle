@@ -228,7 +228,7 @@ struct MoveEnvironmentSheet: View {
         selectedTargetId ?? destinations.first?.id
     }
 
-    private var moveTitle: String { queued ? "Move after this turn" : "Move & Continue Here" }
+    private var moveTitle: String { queued ? "Move after this turn" : "Move and continue here" }
 
     private func move() async {
         guard !isBusy, let chosen = destinations.first(where: { $0.id == resolvedTargetId }) else { return }

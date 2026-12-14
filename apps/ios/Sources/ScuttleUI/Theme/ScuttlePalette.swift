@@ -217,7 +217,7 @@ private extension ScuttlePalette {
                 solidVeil: Color.white.opacity(0.96),
                 rimTop: Color.white.opacity(0.9),
                 rimBottom: edgeInk.opacity(0.08),
-                shadow: edgeInk.opacity(0.10)
+                shadow: edgeInk.opacity(0.08)
             )
         )
     }

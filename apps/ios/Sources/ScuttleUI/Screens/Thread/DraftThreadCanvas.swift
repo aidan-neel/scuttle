@@ -53,7 +53,7 @@ struct DraftThreadCanvas: View {
                         "Investigate the failing checks in \(failed?.title ?? project?.name ?? "this project").",
                         tint: palette.danger)
                     starter(
-                        "arrow.triangle.branch", "Review the current diff", diffLabel,
+                        "arrow.triangle.branch", "Review the current diff", diffLabel.prefix(1).uppercased() + diffLabel.dropFirst(),
                         "Review the changes on \(branch) \(diffLabel).")
                     starter(
                         "list.bullet", "Plan a change before writing code", "Outline the steps and trade-offs",
@@ -154,8 +154,12 @@ struct CanvasBar: View {
         .padding(.horizontal, 14).frame(minHeight: 52)
         .background(palette.canvas)
         .overlay(alignment: .bottom) {
-            LinearGradient(colors: [palette.canvas, .clear], startPoint: .top, endPoint: .bottom)
-                .frame(height: 24).offset(y: 24).allowsHitTesting(false)
+            let height: CGFloat = palette.isDark ? 24 : 14
+            let canvas = palette.canvas
+            LinearGradient(
+                colors: palette.isDark ? [canvas, .clear] : [.clear, canvas.opacity(0.7), .clear],
+                startPoint: .top, endPoint: .bottom)
+                .frame(height: height).offset(y: height).allowsHitTesting(false)
         }
     }
 }
