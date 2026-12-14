@@ -43,111 +43,82 @@ public enum ServerPushEvent: Sendable, Equatable {
     case ignored
 }
 
-private struct EventEnvelope: Decodable {
-    let kind: String
-}
+private struct DecodedPushEvent: Decodable {
+    let event: ServerPushEvent
 
-private struct ThreadUpsertedPayload: Decodable { let thread: ThreadItem }
-private struct ThreadDeletedPayload: Decodable { let threadId: String }
-private struct TurnUpsertedPayload: Decodable { let turn: ThreadTurn }
-private struct TurnActivityPayload: Decodable { let activity: ActivityItem }
-private struct ThreadLivePayload: Decodable { let live: ThreadLive }
-private struct ApprovalUpdatedPayload: Decodable { let approval: PendingApproval }
-private struct ProjectUpsertedPayload: Decodable { let project: Project }
-private struct ProjectDeletedPayload: Decodable { let projectId: String }
-private struct AgentUpsertedPayload: Decodable { let agent: AgentItem }
-private struct AgentDeletedPayload: Decodable { let agentId: String }
-private struct IssueUpsertedPayload: Decodable { let issue: AgentIssue }
-private struct IssueDeletedPayload: Decodable { let issueId: String }
-private struct ProviderUpdatedPayload: Decodable { let provider: ProviderSnapshot }
-private struct EnvironmentHandoffPayload: Decodable { let handoff: EnvironmentHandoff }
+    private enum CodingKeys: String, CodingKey {
+        case kind
+        case thread
+        case threadId
+        case turnId
+        case channel
+        case delta
+        case offset
+        case turn
+        case activity
+        case live
+        case approval
+        case project
+        case projectId
+        case agent
+        case agentId
+        case issue
+        case issueId
+        case provider
+        case handoff
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        let kind = try c.decode(String.self, forKey: .kind)
+        switch kind {
+        case "turn.delta":
+            let delta = TurnDeltaEvent(
+                threadId: try c.decode(String.self, forKey: .threadId),
+                turnId: try c.decode(String.self, forKey: .turnId),
+                channel: try c.decode(String.self, forKey: .channel),
+                delta: try c.decode(String.self, forKey: .delta),
+                offset: try c.decodeIfPresent(Int.self, forKey: .offset)
+            )
+            event = .turnDelta(delta)
+        case "thread.upserted":
+            event = .threadUpserted(try c.decode(ThreadItem.self, forKey: .thread))
+        case "thread.deleted":
+            event = .threadDeleted(try c.decode(String.self, forKey: .threadId))
+        case "turn.upserted":
+            event = .turnUpserted(try c.decode(ThreadTurn.self, forKey: .turn))
+        case "turn.activity":
+            event = .turnActivity(try c.decode(ActivityItem.self, forKey: .activity))
+        case "thread.live":
+            event = .threadLive(try c.decode(ThreadLive.self, forKey: .live))
+        case "approval.updated":
+            event = .approvalUpdated(try c.decode(PendingApproval.self, forKey: .approval))
+        case "project.upserted":
+            event = .projectUpserted(try c.decode(Project.self, forKey: .project))
+        case "project.deleted":
+            event = .projectDeleted(try c.decode(String.self, forKey: .projectId))
+        case "agent.upserted":
+            event = .agentUpserted(try c.decode(AgentItem.self, forKey: .agent))
+        case "agent.deleted":
+            event = .agentDeleted(try c.decode(String.self, forKey: .agentId))
+        case "agent.issue.upserted":
+            event = .issueUpserted(try c.decode(AgentIssue.self, forKey: .issue))
+        case "agent.issue.deleted":
+            event = .issueDeleted(try c.decode(String.self, forKey: .issueId))
+        case "provider.updated":
+            event = .providerUpdated(try c.decode(ProviderSnapshot.self, forKey: .provider))
+        case "thread.environmentHandoff":
+            event = .environmentHandoff(try c.decode(EnvironmentHandoff.self, forKey: .handoff))
+        default:
+            event = .ignored
+        }
+    }
+}
 
 public enum PushEventDecoder {
     private static let decoder = JSONDecoder()
 
     public static func decode(_ data: Data) -> ServerPushEvent {
-        guard let envelope = try? decoder.decode(EventEnvelope.self, from: data) else {
-            return .ignored
-        }
-
-        switch envelope.kind {
-        case "turn.delta":
-            guard let delta = try? decoder.decode(TurnDeltaEvent.self, from: data) else {
-                return .ignored
-            }
-            return .turnDelta(delta)
-        case "thread.upserted":
-            guard let payload = try? decoder.decode(ThreadUpsertedPayload.self, from: data) else {
-                return .ignored
-            }
-            return .threadUpserted(payload.thread)
-        case "thread.deleted":
-            guard let payload = try? decoder.decode(ThreadDeletedPayload.self, from: data) else {
-                return .ignored
-            }
-            return .threadDeleted(payload.threadId)
-        case "turn.upserted":
-            guard let payload = try? decoder.decode(TurnUpsertedPayload.self, from: data) else {
-                return .ignored
-            }
-            return .turnUpserted(payload.turn)
-        case "turn.activity":
-            guard let payload = try? decoder.decode(TurnActivityPayload.self, from: data) else {
-                return .ignored
-            }
-            return .turnActivity(payload.activity)
-        case "thread.live":
-            guard let payload = try? decoder.decode(ThreadLivePayload.self, from: data) else {
-                return .ignored
-            }
-            return .threadLive(payload.live)
-        case "approval.updated":
-            guard let payload = try? decoder.decode(ApprovalUpdatedPayload.self, from: data) else {
-                return .ignored
-            }
-            return .approvalUpdated(payload.approval)
-        case "project.upserted":
-            guard let payload = try? decoder.decode(ProjectUpsertedPayload.self, from: data) else {
-                return .ignored
-            }
-            return .projectUpserted(payload.project)
-        case "project.deleted":
-            guard let payload = try? decoder.decode(ProjectDeletedPayload.self, from: data) else {
-                return .ignored
-            }
-            return .projectDeleted(payload.projectId)
-        case "agent.upserted":
-            guard let payload = try? decoder.decode(AgentUpsertedPayload.self, from: data) else {
-                return .ignored
-            }
-            return .agentUpserted(payload.agent)
-        case "agent.deleted":
-            guard let payload = try? decoder.decode(AgentDeletedPayload.self, from: data) else {
-                return .ignored
-            }
-            return .agentDeleted(payload.agentId)
-        case "agent.issue.upserted":
-            guard let payload = try? decoder.decode(IssueUpsertedPayload.self, from: data) else {
-                return .ignored
-            }
-            return .issueUpserted(payload.issue)
-        case "agent.issue.deleted":
-            guard let payload = try? decoder.decode(IssueDeletedPayload.self, from: data) else {
-                return .ignored
-            }
-            return .issueDeleted(payload.issueId)
-        case "provider.updated":
-            guard let payload = try? decoder.decode(ProviderUpdatedPayload.self, from: data) else {
-                return .ignored
-            }
-            return .providerUpdated(payload.provider)
-        case "thread.environmentHandoff":
-            guard let payload = try? decoder.decode(EnvironmentHandoffPayload.self, from: data) else {
-                return .ignored
-            }
-            return .environmentHandoff(payload.handoff)
-        default:
-            return .ignored
-        }
+        (try? decoder.decode(DecodedPushEvent.self, from: data))?.event ?? .ignored
     }
 }

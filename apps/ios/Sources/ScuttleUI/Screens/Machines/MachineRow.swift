@@ -6,92 +6,71 @@ struct MachineRow: View {
     let transport: TransportTelemetry?
     let isActive: Bool
 
+    @Environment(WorkspacePreferences.self) private var prefs
     @Environment(\.palette) private var palette
 
     var body: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: 10) {
             Image(systemName: glyph)
-                .font(.system(size: 16, weight: .regular))
-                .foregroundStyle(environment.isOnline ? palette.fg : palette.fgFaint)
-                .frame(width: 36, height: 36)
-                .background(palette.fg.opacity(0.06), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
-                .overlay {
-                    RoundedRectangle(cornerRadius: 9, style: .continuous)
-                        .strokeBorder(palette.hairline, lineWidth: 0.5)
-                }
+                .font(.system(size: 18))
+                .foregroundStyle(offline ? palette.fgSubtle : palette.fg)
+                .frame(width: 34, height: 34)
+                .background(palette.edgeInk.opacity(0.06), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
 
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 6) {
-                    Text(environment.name)
-                        .font(.system(size: 15, weight: .semibold))
-                        .foregroundStyle(environment.isOnline ? palette.fg : palette.fgMuted)
-                        .lineLimit(1)
-                    if environment.isOnline {
-                        StatusDot(color: palette.success)
+                    Text(prefs.name(environment))
+                        .font(.subheadline.weight(isActive ? .semibold : .medium))
+                        .foregroundStyle(offline ? palette.fgMuted : palette.fg)
+                    if isActive {
+                        Image(systemName: "checkmark").font(.caption.bold()).foregroundStyle(palette.accentText)
                     }
                 }
-                HStack(spacing: 4) {
+                HStack(spacing: 3) {
                     Text(environment.hostname)
-                        .lineLimit(1)
-                        .truncationMode(.tail)
-                    Text("· \(environment.osDisplayName)")
-                        .fixedSize()
+                    Text("· \(environment.osDisplayName)").fixedSize()
                 }
-                .font(.system(size: 11.5, design: .monospaced))
-                .foregroundStyle(palette.fgFaint)
+                .font(.caption.monospaced()).foregroundStyle(palette.fgSubtle).minimumScaleFactor(0.85)
             }
-
-            Spacer(minLength: 8)
-
-            ChipLabel(text: chipText)
-            Image(systemName: "checkmark")
-                .font(.system(size: 13, weight: .bold))
-                .foregroundStyle(palette.accent)
-                .opacity(isActive ? 1 : 0)
-                .accessibilityHidden(!isActive)
+            Spacer(minLength: 0)
+            pill
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 12)
+        .lineLimit(1)
+        .padding(.leading, 12).padding(.trailing, 14).padding(.vertical, 10)
+        .background(palette.canvas)
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(isActive ? .isSelected : [])
+    }
+
+    private var offline: Bool { !environment.isOnline || transport?.route == .offline }
+
+    private var pill: some View {
+        let direct = transport?.route == .direct && !offline
+        let fill = direct ? palette.success.opacity(0.12) : palette.chipFill
+        return HStack(spacing: 5) {
+            if offline {
+                OnlineDot(online: false)
+                let seen = Formatting.relativeTime(environment.lastSeenAt)
+                Text(seen == "—" || seen == "now" ? "Offline" : "Seen \(seen) ago")
+            } else if transport?.route == .connecting || transport == nil {
+                ActivitySpinner(size: 10)
+                Text("Connecting")
+            } else {
+                OnlineDot(online: true)
+                Text(transport?.chipText ?? "").foregroundStyle(direct ? palette.success : palette.fgMuted)
+            }
+        }
+        .font(.caption.weight(.medium)).foregroundStyle(palette.fgSubtle)
+        .padding(.horizontal, 9).frame(minHeight: 24).fixedSize()
+        .background(offline ? .clear : fill, in: Capsule())
+        .overlay { Capsule().strokeBorder(offline ? palette.edgeInk.opacity(0.10) : .clear, lineWidth: 1) }
     }
 
     private var glyph: String {
         switch environment.os {
         case "darwin": "macmini"
-        case "win32": "desktopcomputer"
-        case "linux": "server.rack"
-        default: "network"
+        case "win32": "pc"
+        default: "server.rack"
         }
-    }
-
-    private var chipText: String {
-        guard environment.isOnline else {
-            let seen = Formatting.relativeTime(environment.lastSeenAt)
-            return seen == "—" ? "Offline" : "Seen \(seen)"
-        }
-        return transport?.chipText ?? "Online"
-    }
-}
-
-/// A short capsule action under a screen title, such as "Pair Machine".
-struct ActionPill: View {
-    let title: String
-    let systemImage: String
-    let action: () -> Void
-
-    @Environment(\.palette) private var palette
-
-    var body: some View {
-        Button(action: action) {
-            Label(title, systemImage: systemImage)
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(palette.fg)
-                .padding(.horizontal, 13)
-                .frame(height: 32)
-                .background(palette.raised, in: Capsule())
-                .overlay { Capsule().strokeBorder(palette.edge, lineWidth: 0.5) }
-        }
-        .buttonStyle(PressableStyle())
     }
 }

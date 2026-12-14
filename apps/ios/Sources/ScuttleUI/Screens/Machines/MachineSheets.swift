@@ -1,70 +1,6 @@
 import ScuttleCore
 import SwiftUI
 
-struct EnvironmentSwitcherSheet: View {
-    let store: ScuttleStore
-
-    @Environment(\.palette) private var palette
-    @Environment(\.dismiss) private var dismiss
-    @State private var nestedSheet: NestedAction?
-
-    private enum NestedAction: String, Identifiable {
-        case pair, directURL
-        var id: String { rawValue }
-    }
-
-    var body: some View {
-        SheetScaffold(title: "Switch environment", subtitle: "Threads and bots follow the machine you pick.") {
-            VStack(alignment: .leading, spacing: 14) {
-                GroupedSection {
-                    ForEach(Array(store.environments.enumerated()), id: \.element.id) { index, environment in
-                        if index > 0 {
-                            Hairline(leadingInset: 62)
-                        }
-                        Button {
-                            select(environment)
-                        } label: {
-                            MachineRow(
-                                environment: environment,
-                                transport: store.connections[environment.id]?.transport,
-                                isActive: environment.id == store.activeEnvironmentId
-                            )
-                        }
-                        .buttonStyle(RowButtonStyle())
-                    }
-                }
-
-                HStack(spacing: 8) {
-                    ActionPill(title: "Pair Machine", systemImage: "link") { nestedSheet = .pair }
-                    ActionPill(title: "Direct URL", systemImage: "network") { nestedSheet = .directURL }
-                    Spacer(minLength: 0)
-                }
-            }
-        }
-        .sheet(item: $nestedSheet) { action in
-            Group {
-                switch action {
-                case .pair: PairMachineSheet(store: store)
-                case .directURL: AddDirectURLSheet(store: store)
-                }
-            }
-            .scuttleSheet(palette: palette, detents: [.large])
-        }
-    }
-
-    private func select(_ environment: LinkedEnvironment) {
-        Haptics.selection(enabled: store.preferences.hapticsEnabled)
-        dismiss()
-        guard environment.id != store.activeEnvironmentId else { return }
-
-        let started = ContinuousClock.now
-        Task {
-            await store.selectEnvironment(environment.id)
-            store.recordUIInteraction("env.switch.tap", durationMs: (ContinuousClock.now - started).milliseconds)
-        }
-    }
-}
-
 struct PairMachineSheet: View {
     let store: ScuttleStore
 
@@ -92,7 +28,7 @@ struct PairMachineSheet: View {
                 Button {
                     Task { await pair() }
                 } label: {
-                    Text(isBusy ? "Pairing…" : "Pair Machine")
+                    Text(isBusy ? "Pairing…" : "Pair machine")
                 }
                 .buttonStyle(PrimaryButtonStyle())
                 .disabled(!isComplete || isBusy)
@@ -112,9 +48,9 @@ struct PairMachineSheet: View {
         Group {
             if isSnapshotRendering {
                 Text(code.isEmpty ? "XXXX-XXXX" : code)
-                    .foregroundStyle(code.isEmpty ? palette.fgFaint.opacity(0.6) : palette.fg)
+                    .foregroundStyle(code.isEmpty ? palette.fgSubtle : palette.fg)
             } else {
-                TextField(text: $code, prompt: Text("XXXX-XXXX").foregroundStyle(palette.fgFaint.opacity(0.6))) {
+                TextField(text: $code, prompt: Text("XXXX-XXXX").foregroundStyle(palette.fgSubtle)) {
                     Text("Pairing code")
                 }
                 .foregroundStyle(palette.fg)
@@ -189,7 +125,7 @@ struct AddDirectURLSheet: View {
 
                 Text("Tailscale names such as mini.tailnet.ts.net work too.")
                     .font(.system(size: 12))
-                    .foregroundStyle(palette.fgFaint)
+                    .foregroundStyle(palette.fgSubtle)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
         }

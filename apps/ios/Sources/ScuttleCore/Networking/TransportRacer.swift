@@ -64,13 +64,14 @@ public actor TransportRacer {
     private let directTimeoutSeconds: TimeInterval
     private let relayTimeoutSeconds: TimeInterval
     private let directPreferenceMs: Double
-    private let negativeCacheTTLSeconds: TimeInterval
-    private var directFailedAt: [String: Date] = [:]
+    private let negativeCacheTTL: Duration
+    private let clock = ContinuousClock()
+    private var directFailedAt: [String: ContinuousClock.Instant] = [:]
 
     public init(
         transport: any HTTPTransport = URLSessionHTTPTransport(),
-        directTimeoutSeconds: TimeInterval = 0.45,
-        relayTimeoutSeconds: TimeInterval = 2.5,
+        directTimeoutSeconds: TimeInterval = 0.8,
+        relayTimeoutSeconds: TimeInterval = 8.0,
         directPreferenceMs: Double = 25,
         negativeCacheTTLSeconds: TimeInterval = 30
     ) {
@@ -78,7 +79,7 @@ public actor TransportRacer {
         self.directTimeoutSeconds = directTimeoutSeconds
         self.relayTimeoutSeconds = relayTimeoutSeconds
         self.directPreferenceMs = directPreferenceMs
-        self.negativeCacheTTLSeconds = negativeCacheTTLSeconds
+        self.negativeCacheTTL = .seconds(negativeCacheTTLSeconds)
     }
 
     public func clearNegativeCache() {
@@ -128,7 +129,7 @@ public actor TransportRacer {
         let cacheKey = directURL.map { "\(environment.id):\($0)" }
         let skipDirect: Bool = {
             guard let cacheKey, let failed = directFailedAt[cacheKey] else { return false }
-            return Date().timeIntervalSince(failed) < negativeCacheTTLSeconds
+            return (clock.now - failed) < negativeCacheTTL
         }()
 
         if (directURL == nil || skipDirect), let relayBaseURL {
@@ -157,7 +158,7 @@ public actor TransportRacer {
             if winner.route == .direct && winner.ok {
                 directFailedAt.removeValue(forKey: cacheKey)
             } else if directFailed {
-                directFailedAt[cacheKey] = Date()
+                directFailedAt[cacheKey] = clock.now
             }
         }
 

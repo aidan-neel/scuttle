@@ -36,6 +36,7 @@ const START = `(() => {
     const shown = wrapper ?? last;
     const reply = last?.querySelector(".response-prose")?.closest("[data-assistant-messages] > div");
     const card = last?.querySelector("[data-permission-card]");
+    const cardFrame = card?.closest("[data-card-surface]")?.parentElement;
     frames.push({
       t: performance.now(),
       id: last?.dataset.turnId ?? "",
@@ -43,7 +44,7 @@ const START = `(() => {
       turnClip: wrapper ? wrapper.style.overflowY === "clip" : false,
       replyClip: reply ? reply.style.overflowY === "clip" : false,
       live: last ? last.hasAttribute("data-turn-live") : false,
-      card: card ? card.getBoundingClientRect().height : -1,
+      card: cardFrame ? cardFrame.getBoundingClientRect().height : -1,
       leaving: card ? card.closest("[data-leaving]") !== null : false,
       inert: card ? card.closest("[inert]") !== null : false,
     });
@@ -197,12 +198,15 @@ export const checkLeadPermission = async (ctx: ScenarioContext) => {
   const shown = arrival.findIndex((frame) => frame.card >= 0);
   const from = arrival[shown - 1]?.turn ?? 0;
   const to = arrival.at(-1)?.turn ?? 0;
+  const cardHeight = arrival.at(-1)?.card ?? 0;
+  const revealing = arrival.filter((frame) => frame.card > 0.5 && frame.card < cardHeight - 0.5);
   const opening = arrival.filter(
     (frame) => frame.turn > Math.min(from, to) + 0.5 && frame.turn < Math.max(from, to) - 0.5,
   );
   const leaving = exit.filter((frame) => frame.leaving);
   const motion = {
     openMs: Math.round(spanMs(opening)),
+    revealMs: Math.round(spanMs(revealing)),
     arrivalStep: maxStep(arrival, (frame) => frame.turn),
     leavingMs: Math.round(spanMs(leaving)),
     leavingLive: leaving.filter((frame) => !frame.inert).length,
@@ -211,7 +215,9 @@ export const checkLeadPermission = async (ctx: ScenarioContext) => {
   ctx.note(`PERMISSION ${JSON.stringify(motion)}`);
   check(
     `The Lead's permission card opens over at least ${MIN_TRAVEL_MS}ms, at most ${STEP_LIMIT_PX}px per frame`,
-    motion.openMs >= MIN_TRAVEL_MS && motion.arrivalStep <= STEP_LIMIT_PX,
+    motion.openMs >= MIN_TRAVEL_MS &&
+      motion.revealMs >= MIN_TRAVEL_MS &&
+      motion.arrivalStep <= STEP_LIMIT_PX,
     motion,
   );
   check(

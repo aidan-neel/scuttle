@@ -23,8 +23,8 @@ import {
   LazyUsageSection,
   LazyVoiceSection,
 } from "@/components/settings/lazySections.ts";
-import type { StackScopeKind } from "@/components/settings/ModelStackSection.tsx";
-import { SettingsHeader } from "@/components/settings/primitives.tsx";
+import type { StackScopeKind } from "@/components/settings/stackInheritance.tsx";
+import { SETTINGS_STACK, SettingsHeader } from "@/components/settings/primitives.tsx";
 import {
   DEFAULT_SECTION,
   parseSectionId,
@@ -118,9 +118,9 @@ function SectionBody({
 
 function SectionSkeleton() {
   return (
-    <div aria-hidden className="space-y-6">
+    <div aria-hidden className={SETTINGS_STACK}>
       {["first", "second"].map((group) => (
-        <div key={group} className="space-y-2">
+        <div key={group} className="flex flex-col gap-2.5">
           <div skullet-block="" className="h-3.5 w-28 rounded-full" />
           <div skullet-block="" className="h-24 rounded-card" />
         </div>
@@ -152,7 +152,7 @@ function SettingsPage() {
       <div className="flex min-h-0 flex-1 overflow-hidden">
         <div key={section} className="scrollbar-none min-h-0 flex-1 overflow-y-auto">
           <div
-            className={`mx-auto w-full space-y-6 px-4 pt-8 pb-16 md:pt-10 ${section === "stack" ? "max-w-[48rem]" : "max-w-[40rem]"}`}
+            className={`mx-auto flex w-full flex-col gap-7 px-4 pt-8 pb-16 md:pt-10 ${section === "stack" ? "max-w-[46rem]" : "max-w-[40rem]"}`}
           >
             {section !== "stack" && <SettingsHeader title={entry.label} />}
             <SkeletonSuspense
@@ -160,14 +160,16 @@ function SettingsPage() {
               label={`Loading ${entry.label.toLowerCase()} settings`}
               skeleton={<SectionSkeleton />}
             >
-              <SectionBody
-                id={section}
-                scope={scope}
-                projectId={projectId}
-                agentId={agentId}
-                selectedSkillId={openSkill?.id ?? null}
-                onSelectSkill={handleSelectSkill}
-              />
+              <div className={SETTINGS_STACK}>
+                <SectionBody
+                  id={section}
+                  scope={scope}
+                  projectId={projectId}
+                  agentId={agentId}
+                  selectedSkillId={openSkill?.id ?? null}
+                  onSelectSkill={handleSelectSkill}
+                />
+              </div>
             </SkeletonSuspense>
           </div>
         </div>

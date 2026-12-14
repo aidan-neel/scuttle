@@ -4,9 +4,10 @@ public enum PreviewFixtures {
     @MainActor
     public static func makePopulatedStore() -> ScuttleStore {
         let store = ScuttleStore(cache: MemoryCache(), enableSockets: false)
-        let now = ISO8601DateFormatter().string(from: Date())
-        let fiveMinAgo = ISO8601DateFormatter().string(from: Date().addingTimeInterval(-300))
-        let hourAgo = ISO8601DateFormatter().string(from: Date().addingTimeInterval(-3600))
+        let baseNow = Date()
+        let now = Formatting.iso8601String(from: baseNow)
+        let fiveMinAgo = Formatting.iso8601String(from: baseNow.addingTimeInterval(-300))
+        let hourAgo = Formatting.iso8601String(from: baseNow.addingTimeInterval(-3600))
 
         let user = CloudUser(
             id: "usr-aidan",
@@ -161,7 +162,9 @@ public enum PreviewFixtures {
                 kind: "claude",
                 name: "Claude",
                 models: [
-                    ProviderModelInfo(id: "claude-opus-5-5", label: "Claude Opus 5.5"),
+                    ProviderModelInfo(
+                        id: "claude-opus-5-5", label: "Claude Opus 5.5",
+                        efforts: ["low", "medium", "high", "xhigh", "max"], defaultEffort: "high"),
                     ProviderModelInfo(id: "claude-fable-5-2", label: "Claude Fable 5.2"),
                 ]
             ),
@@ -170,6 +173,30 @@ public enum PreviewFixtures {
                 kind: "codex",
                 name: "Codex",
                 models: [ProviderModelInfo(id: "gpt-6.3-astra", label: "GPT-6.3 Astra")]
+            ),
+            ProviderSnapshot(
+                id: "antigravity",
+                kind: "antigravity",
+                name: "Antigravity",
+                models: [ProviderModelInfo(id: "gemini-4-neon", label: "Gemini 4 Neon")]
+            ),
+            ProviderSnapshot(
+                id: "opencode",
+                kind: "opencode",
+                name: "OpenCode",
+                models: [ProviderModelInfo(id: "deepseek-v4.1-flash", label: "DeepSeek V4.1 Flash")]
+            ),
+            ProviderSnapshot(
+                id: "muse",
+                kind: "muse",
+                name: "Muse Code",
+                models: [ProviderModelInfo(id: "muse-ember-1.1", label: "Muse Ember 1.1")]
+            ),
+            ProviderSnapshot(
+                id: "copilot",
+                kind: "copilot",
+                name: "GitHub Copilot",
+                models: [ProviderModelInfo(id: "copilot-gpt", label: "Copilot GPT")]
             ),
         ]
 
@@ -253,6 +280,71 @@ public enum PreviewFixtures {
             ]
         )
 
+        let checkoutDetail = ThreadDetail(
+            thread: checkoutThread,
+            turns: [
+                ThreadTurn(
+                    id: "turn-checkout-1",
+                    threadId: checkoutThread.id,
+                    userMessage: "Fix the flaky checkout test in apps/server and verify it passes 20 times in a row.",
+                    assistantMessage: "Found a race between the SQLite WAL checkpoint and the ephemeral temp dir cleanup. Patching `checkout.test.ts` now.",
+                    thinkingText: "Inspecting SQLite WAL lock teardown ordering in checkout.test.ts.",
+                    status: "running",
+                    startedAt: Formatting.iso8601String(from: baseNow.addingTimeInterval(-14)),
+                    modelSelection: codexModel,
+                    activities: [
+                        ActivityItem(
+                            id: "act-c1", turnId: "turn-checkout-1", threadId: checkoutThread.id,
+                            kind: "read", label: "Read checkout.test.ts",
+                            activeLabel: "Reading checkout.test.ts",
+                            status: "completed", startedAt: fiveMinAgo, durationMs: 320
+                        ),
+                        ActivityItem(
+                            id: "act-c2", turnId: "turn-checkout-1", threadId: checkoutThread.id,
+                            kind: "command", label: "bun test checkout.test.ts",
+                            activeLabel: "Running bun test checkout.test.ts",
+                            detail: "18/20 iterations passed...",
+                            status: "running", startedAt: now
+                        ),
+                    ],
+                    approvals: []
+                ),
+            ]
+        )
+
+        let workstationThread = ThreadItem(
+            id: "thread-gpu-train",
+            projectId: "proj-forge",
+            projectName: "patch-forge",
+            title: "Train v5 garment classifier on RTX 3060",
+            branch: "main",
+            modelSelection: ModelSelection(providerId: "antigravity", providerKind: "antigravity", model: "gemini-4-neon", effort: "high"),
+            status: .running(startedAt: now, phase: "working"),
+            createdAt: fiveMinAgo,
+            updatedAt: now
+        )
+        let workstationBot = AgentItem(
+            id: "bot-forge",
+            name: "Forge Engineer",
+            purpose: "Training fni_40in_95_pro12 on RTX 3060",
+            lastSummary: "Full check suite passed (659 passed). Waiting on GPU.",
+            threadId: workstationThread.id,
+            projectId: "proj-forge",
+            projectName: "patch-forge",
+            status: "working",
+            avatar: BotAvatar(shape: "hexagon", color: "violet"),
+            updatedAt: now
+        )
+        let workstationWorkspace = WorkspaceSnapshot(
+            projects: [
+                Project(id: "proj-forge", name: "patch-forge", path: "C:\\Users\\aidan\\patch-forge", isGitRepo: true, defaultBranch: "main", createdAt: hourAgo, updatedAt: now)
+            ],
+            threads: [workstationThread, adaThread],
+            providers: providers,
+            agents: [workstationBot],
+            live: []
+        )
+
         store.auth = .signedIn(user: user, sessionToken: "preview-token", connectURL: ConnectClient.defaultBaseURL)
         store.environments = [macMini, workstation, vps]
         store.activeEnvironmentId = macMini.id
@@ -268,9 +360,9 @@ public enum PreviewFixtures {
             workstation.id: EnvironmentConnectionState(
                 environmentId: workstation.id,
                 transport: TransportTelemetry(route: .relay, baseURL: "https://api.usescuttle.com/v1/environments/env-pc/proxy", relayAvailable: true, rttMs: 11.4, wsConnected: true),
-                workspace: workspace,
+                workspace: workstationWorkspace,
                 refreshing: false,
-                activeThreads: 0,
+                activeThreads: 1,
                 unreadApprovals: 0
             ),
             vps.id: EnvironmentConnectionState(
@@ -284,6 +376,7 @@ public enum PreviewFixtures {
         ]
         store.threadDetails = [
             adaThread.id: ThreadDetailState(detail: adaDetail, loading: false, error: nil, streaming: nil),
+            checkoutThread.id: ThreadDetailState(detail: checkoutDetail, loading: false, error: nil, streaming: nil),
         ]
         store.recordUIInteraction("env.switch", durationMs: 2.1)
         store.recordUIInteraction("thread.switch", durationMs: 3.4)

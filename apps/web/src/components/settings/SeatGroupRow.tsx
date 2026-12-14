@@ -1,52 +1,35 @@
-import { useState } from "react";
-import { REVIEW_LIMITS, reviewGroupError, reviewVendor } from "@scuttle/contracts";
 import type { ModelSelection, ModelTierSource, ProviderSnapshot } from "@scuttle/contracts";
-import { RolePicker } from "./RolePicker.tsx";
+import { useState } from "react";
 import { Button } from "@/components/ui/Button.tsx";
-import type { StackScopeKind } from "./ModelStackSection.tsx";
+import { ProviderMarkLogo } from "@/components/ui/AcpAgentLogo.tsx";
+import { EFFORT_LABELS } from "@/lib/format.ts";
+import { SettingsRow } from "./primitives.tsx";
+import { SeatGroupDialog } from "./SeatGroupDialog.tsx";
+import type { SeatGroup } from "./seatGroups.ts";
+import { InheritedChip, inheritedSourceLabel, type StackScopeKind } from "./stackInheritance.tsx";
 
-const pickNextSeat = (
-  providers: ReadonlyArray<ProviderSnapshot>,
-  existing: ReadonlyArray<ModelSelection>,
-  fallback: ModelSelection,
-): ModelSelection => {
-  const usedKinds = new Set(existing.map(reviewVendor));
-  const ready = providers.filter((p) => p.enabled && p.status === "ready" && p.models.length > 0);
-  const candidate =
-    ready.find(
-      (p) =>
-        !usedKinds.has(
-          reviewVendor({
-            providerId: p.id,
-            providerKind: p.kind,
-            model: p.defaultModel ?? p.models[0]?.slug ?? "",
-          }),
-        ),
-    ) ?? ready[0];
-  const model =
-    candidate?.models.find((m) => m.slug === candidate.defaultModel) ??
-    candidate?.models.find((m) => m.isDefault) ??
-    candidate?.models[0];
-  if (!candidate || !model) return fallback;
-  const effort = model.defaultEffort ?? model.efforts[0];
-  return {
-    providerId: candidate.id,
-    providerKind: candidate.kind,
-    model: model.slug,
-    ...(effort ? { effort } : {}),
-  };
-};
-
-export const inheritedSourceLabel = (
-  source: ModelTierSource,
-  scopeKind: StackScopeKind,
-  projectName?: string,
-): string | null => {
-  if (source === scopeKind) return null;
-  if (source === "global") return "Global";
-  if (source === "project") return projectName ?? "Project";
-  return "Bot";
-};
+function SeatChip({
+  seat,
+  providers,
+}: {
+  readonly seat: ModelSelection;
+  readonly providers: ReadonlyArray<ProviderSnapshot>;
+}) {
+  const provider = providers.find((p) => p.id === seat.providerId);
+  const name = provider?.models.find((m) => m.slug === seat.model)?.name ?? seat.model;
+  return (
+    <li className="inline-flex h-6 max-w-full min-w-0 items-center gap-1.5 rounded-chip bg-fg/[0.04] px-2 text-label text-fg-secondary shadow-[inset_0_0_0_1px_var(--color-edge)]">
+      <ProviderMarkLogo
+        kind={seat.providerKind}
+        acpAgentId={provider?.acpAgentId}
+        {...(provider?.name ? { name: provider.name } : {})}
+        className="size-3"
+      />
+      <span className="truncate">{name}</span>
+      {seat.effort && <span className="shrink-0 text-fg-faint">{EFFORT_LABELS[seat.effort]}</span>}
+    </li>
+  );
+}
 
 export function SeatGroupRow({
   group,
@@ -62,7 +45,7 @@ export function SeatGroupRow({
   onChange,
   onReset,
 }: {
-  readonly group: keyof typeof REVIEW_LIMITS;
+  readonly group: SeatGroup;
   readonly title: string;
   readonly description: string;
   readonly seats: ReadonlyArray<ModelSelection>;
@@ -75,134 +58,63 @@ export function SeatGroupRow({
   readonly onChange: (next: ReadonlyArray<ModelSelection>) => void;
   readonly onReset: () => void;
 }) {
-  const badge = source === null ? null : inheritedSourceLabel(source, scopeKind, projectName);
+  const inheritedFrom =
+    source === null ? null : inheritedSourceLabel(source, scopeKind, projectName);
   const [draft, setDraft] = useState<ReadonlyArray<ModelSelection> | null>(null);
-  const { max } = REVIEW_LIMITS[group];
-  const error = draft && reviewGroupError(group, draft);
-
-  function move(index: number, offset: number) {
-    if (!draft) return;
-    const next = [...draft];
-    const [item] = next.splice(index, 1);
-    if (!item) return;
-    next.splice(index + offset, 0, item);
-    setDraft(next);
-  }
 
   return (
-    <div className="space-y-2 px-4 py-2.5">
-      <div className="flex items-center gap-3">
-        <span className="w-20 shrink-0 text-body font-medium text-fg">{title}</span>
-        <span
-          className="min-w-0 flex-1 truncate text-label text-fg-muted"
-          title={seats.map((s) => s.model).join(", ")}
-        >
-          {seats.length
-            ? seats
-                .map(
-                  (s) =>
-                    providers
-                      .find((p) => p.id === s.providerId)
-                      ?.models.find((m) => m.slug === s.model)?.name ?? s.model,
-                )
-                .join("  /  ")
-            : description}
-        </span>
-        {badge && <span className="text-meta text-fg-muted">{badge}</span>}
-        {!draft && (
+    <>
+      <SettingsRow
+        title={
+          <span className="flex min-w-0 items-center gap-2">
+            {title}
+            {inheritedFrom && <InheritedChip source={inheritedFrom} />}
+          </span>
+        }
+        description={
+          <>
+            {description}
+            {seats.length > 0 && (
+              <ol aria-label={title + " seats"} className="mt-2.5 flex flex-wrap gap-1.5">
+                {seats.map((seat, index) => (
+                  <SeatChip key={index} seat={seat} providers={providers} />
+                ))}
+              </ol>
+            )}
+          </>
+        }
+        control={
           <Button
-            variant="ghost"
+            variant="secondary"
             size="sm"
-            aria-label={"Edit " + title}
+            aria-label={(seats.length ? "Edit " : "Set up ") + title}
             onClick={() => setDraft(seats)}
           >
             {seats.length ? "Edit" : "Set up"}
           </Button>
-        )}
-      </div>
-      {draft && (
-        <>
-          <div className="text-label text-fg-muted">
-            {description}. Put your preferred reviewer first.
-            {badge ? " Saving creates an override here." : ""}
-          </div>
-          {draft.map((seat, index) => (
-            <div key={index} className="flex flex-wrap items-center gap-2">
-              <span className="text-meta text-fg-muted">{index + 1}</span>
-              <RolePicker
-                label={title + " seat " + (index + 1)}
-                selection={seat}
-                providers={providers}
-                onChange={(next) => setDraft(draft.with(index, next))}
-              />
-              <div className="ml-auto flex items-center">
-                <Button variant="ghost" size="sm" disabled={!index} onClick={() => move(index, -1)}>
-                  Up
-                </Button>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  disabled={index === draft.length - 1}
-                  onClick={() => move(index, 1)}
-                >
-                  Down
-                </Button>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => setDraft(draft.filter((_, i) => i !== index))}
-                >
-                  Remove
-                </Button>
-              </div>
-            </div>
-          ))}
-          {error && (
-            <p role="status" className="text-label text-fg-muted">
-              {error}
-            </p>
-          )}
-          <div className="flex flex-wrap items-center gap-2">
-            <Button
-              variant="secondary"
-              size="sm"
-              disabled={draft.length >= max}
-              onClick={() =>
-                setDraft([...draft, pickNextSeat(providers, draft, fallbackSelection)])
-              }
-            >
-              Add seat
-            </Button>
-            {overridden && (
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => {
-                  onReset();
-                  setDraft(null);
-                }}
-              >
-                {scopeKind === "global" ? "Clear group" : "Reset override"}
-              </Button>
-            )}
-            <span className="flex-1" />
-            <Button variant="ghost" size="sm" onClick={() => setDraft(null)}>
-              Cancel
-            </Button>
-            <Button
-              variant="primary"
-              size="sm"
-              disabled={!!error}
-              onClick={() => {
-                onChange(draft);
-                setDraft(null);
-              }}
-            >
-              Save
-            </Button>
-          </div>
-        </>
-      )}
-    </div>
+        }
+      />
+      <SeatGroupDialog
+        group={group}
+        title={title}
+        description={description}
+        draft={draft}
+        inheritedFrom={inheritedFrom}
+        overridden={overridden}
+        resetLabel={scopeKind === "global" ? "Clear group" : "Reset override"}
+        providers={providers}
+        fallbackSelection={fallbackSelection}
+        onDraftChange={setDraft}
+        onSave={(next) => {
+          onChange(next);
+          setDraft(null);
+        }}
+        onReset={() => {
+          onReset();
+          setDraft(null);
+        }}
+        onClose={() => setDraft(null)}
+      />
+    </>
   );
 }

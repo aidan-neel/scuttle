@@ -7,7 +7,7 @@ import { useLiveNow } from "@/lib/liveClock.ts";
 import { loadUsageLimits, type UsageLimitsState, useUsageLimits } from "@/lib/usageLimits.ts";
 import { ProviderLimitsList } from "./limits/ProviderLimits.tsx";
 import { SAMPLE_LIMITS_NOW_MS, SAMPLE_PROVIDER_LIMITS } from "./limits/sampleLimits.ts";
-import { SettingsGroup } from "./primitives.tsx";
+import { SETTINGS_STACK, SettingsGroup } from "./primitives.tsx";
 
 export function LimitsSection() {
   const limits = useUsageLimits();
@@ -29,7 +29,7 @@ export function LimitsView({
     state.kind === "loading" || (state.kind === "ready" && state.refresh.kind === "refreshing");
 
   return (
-    <div className="space-y-6">
+    <div className={SETTINGS_STACK}>
       <div className="flex min-h-7 items-center justify-between gap-3">
         <p aria-live="polite" className="min-w-0 truncate text-label text-fg-muted">
           {checking ? "Checking providers…" : ""}
@@ -63,7 +63,7 @@ function LimitsBody({
     case "loading":
       return (
         <Skeleton loading id="settings-limits" label="Loading plan limits">
-          <div className="space-y-6">
+          <div className={SETTINGS_STACK}>
             <ProviderLimitsList providers={SAMPLE_PROVIDER_LIMITS} nowMs={SAMPLE_LIMITS_NOW_MS} />
           </div>
         </Skeleton>

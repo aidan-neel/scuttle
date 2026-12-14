@@ -1,5 +1,6 @@
 import Foundation
 import Security
+import os
 
 public protocol KeyValueCache: Sendable {
     func readData(forKey key: String) -> Data?
@@ -10,50 +11,51 @@ public protocol KeyValueCache: Sendable {
     func removeSecret(forKey key: String)
 }
 
-public final class MemoryCache: KeyValueCache, @unchecked Sendable {
-    private let lock = NSLock()
-    private var values: [String: Data] = [:]
-    private var secrets: [String: String] = [:]
+public final class MemoryCache: KeyValueCache, Sendable {
+    private struct State {
+        var values: [String: Data] = [:]
+        var secrets: [String: String] = [:]
+    }
+
+    private let state = OSAllocatedUnfairLock(initialState: State())
 
     public init() {}
 
     public func readData(forKey key: String) -> Data? {
-        lock.lock(); defer { lock.unlock() }
-        return values[key]
+        state.withLock { $0.values[key] }
     }
 
     public func writeData(_ data: Data, forKey key: String) {
-        lock.lock(); defer { lock.unlock() }
-        values[key] = data
+        state.withLock { $0.values[key] = data }
     }
 
     public func remove(forKey key: String) {
-        lock.lock(); defer { lock.unlock() }
-        values.removeValue(forKey: key)
+        _ = state.withLock { $0.values.removeValue(forKey: key) }
     }
 
     public func readSecret(forKey key: String) -> String? {
-        lock.lock(); defer { lock.unlock() }
-        return secrets[key]
+        state.withLock { $0.secrets[key] }
     }
 
     public func writeSecret(_ value: String, forKey key: String) {
-        lock.lock(); defer { lock.unlock() }
-        secrets[key] = value
+        state.withLock { $0.secrets[key] = value }
     }
 
     public func removeSecret(forKey key: String) {
-        lock.lock(); defer { lock.unlock() }
-        secrets.removeValue(forKey: key)
+        _ = state.withLock { $0.secrets.removeValue(forKey: key) }
     }
 }
 
-public final class DiskKeychainCache: KeyValueCache, @unchecked Sendable {
-    private let lock = NSLock()
+public final class DiskKeychainCache: KeyValueCache, Sendable {
+    private struct State {
+        var l1: [String: Data] = [:]
+        var l1Secrets: [String: String] = [:]
+        var urls: [String: URL] = [:]
+    }
+
+    private let state = OSAllocatedUnfairLock(initialState: State())
     private let directory: URL
     private let service: String
-    private var l1: [String: Data] = [:]
-    private var l1Secrets: [String: String] = [:]
 
     public init(service: String = "dev.scuttle.ios") {
         self.service = service
@@ -64,43 +66,31 @@ public final class DiskKeychainCache: KeyValueCache, @unchecked Sendable {
     }
 
     public func readData(forKey key: String) -> Data? {
-        lock.lock()
-        if let hit = l1[key] {
-            lock.unlock()
+        if let hit = state.withLock({ $0.l1[key] }) {
             return hit
         }
-        lock.unlock()
 
         let url = fileURL(for: key)
         guard let data = try? Data(contentsOf: url) else { return nil }
-        lock.lock()
-        l1[key] = data
-        lock.unlock()
+        state.withLock { $0.l1[key] = data }
         return data
     }
 
     public func writeData(_ data: Data, forKey key: String) {
-        lock.lock()
-        l1[key] = data
-        lock.unlock()
+        state.withLock { $0.l1[key] = data }
         let url = fileURL(for: key)
         try? data.write(to: url, options: .atomic)
     }
 
     public func remove(forKey key: String) {
-        lock.lock()
-        l1.removeValue(forKey: key)
-        lock.unlock()
+        _ = state.withLock { $0.l1.removeValue(forKey: key) }
         try? FileManager.default.removeItem(at: fileURL(for: key))
     }
 
     public func readSecret(forKey key: String) -> String? {
-        lock.lock()
-        if let hit = l1Secrets[key] {
-            lock.unlock()
+        if let hit = state.withLock({ $0.l1Secrets[key] }) {
             return hit
         }
-        lock.unlock()
 
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
@@ -114,16 +104,12 @@ public final class DiskKeychainCache: KeyValueCache, @unchecked Sendable {
         guard status == errSecSuccess, let data = result as? Data, let value = String(data: data, encoding: .utf8) else {
             return nil
         }
-        lock.lock()
-        l1Secrets[key] = value
-        lock.unlock()
+        state.withLock { $0.l1Secrets[key] = value }
         return value
     }
 
     public func writeSecret(_ value: String, forKey key: String) {
-        lock.lock()
-        l1Secrets[key] = value
-        lock.unlock()
+        state.withLock { $0.l1Secrets[key] = value }
 
         let data = Data(value.utf8)
         let query: [String: Any] = [
@@ -139,9 +125,7 @@ public final class DiskKeychainCache: KeyValueCache, @unchecked Sendable {
     }
 
     public func removeSecret(forKey key: String) {
-        lock.lock()
-        l1Secrets.removeValue(forKey: key)
-        lock.unlock()
+        _ = state.withLock { $0.l1Secrets.removeValue(forKey: key) }
 
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
@@ -152,7 +136,113 @@ public final class DiskKeychainCache: KeyValueCache, @unchecked Sendable {
     }
 
     private func fileURL(for key: String) -> URL {
-        let safe = key.map { ($0.isASCII && ($0.isLetter || $0.isNumber || $0 == "_" || $0 == "-")) ? $0 : "_" }
-        return directory.appendingPathComponent("\(String(safe)).json")
+        state.withLock { s in
+            if let cached = s.urls[key] { return cached }
+            var safeBytes: [UInt8] = []
+            safeBytes.reserveCapacity(key.utf8.count)
+            for b in key.utf8 {
+                let isSafe = (b >= 48 && b <= 57) || (b >= 65 && b <= 90) || (b >= 97 && b <= 122) || b == 95 || b == 45
+                safeBytes.append(isSafe ? b : 95)
+            }
+            let url = directory.appendingPathComponent("\(String(decoding: safeBytes, as: UTF8.self)).json")
+            s.urls[key] = url
+            return url
+        }
+    }
+}
+
+public final class BackgroundCacheWriter: Sendable {
+    private enum PendingWrite: Sendable {
+        case encode(@Sendable (JSONEncoder) -> Data?)
+        case raw(Data)
+    }
+
+    private struct QueueState {
+        var generations: [String: UInt64] = [:]
+        var pending: [String: PendingWrite] = [:]
+        var order: [String] = []
+        var drainID: UUID?
+        var drainTask: Task<Void, Never>?
+
+        mutating func next(for id: UUID) -> (String, PendingWrite, UInt64)? {
+            guard drainID == id else { return nil }
+            while !order.isEmpty {
+                let key = order.removeFirst()
+                if let item = pending.removeValue(forKey: key) {
+                    return (key, item, generations[key, default: 0])
+                }
+            }
+
+            drainID = nil
+            drainTask = nil
+            return nil
+        }
+    }
+
+    private let cache: any KeyValueCache
+    private let state = OSAllocatedUnfairLock(initialState: QueueState())
+    private let cacheAccess = OSAllocatedUnfairLock()
+
+    public init(cache: any KeyValueCache) {
+        self.cache = cache
+    }
+
+    public func write<T: Encodable & Sendable>(_ value: T, forKey key: String) {
+        enqueue(.encode { encoder in try? encoder.encode(value) }, forKey: key)
+    }
+
+    public func writeData(_ data: Data, forKey key: String) {
+        enqueue(.raw(data), forKey: key)
+    }
+
+    public func remove(forKey key: String) {
+        cacheAccess.withLock {
+            state.withLock { s in
+                s.generations[key, default: 0] += 1
+                s.pending.removeValue(forKey: key)
+            }
+            cache.remove(forKey: key)
+        }
+    }
+
+    public func flush() async {
+        while let task = state.withLock({ $0.drainTask }) {
+            await task.value
+        }
+    }
+
+    private func enqueue(_ item: PendingWrite, forKey key: String) {
+        state.withLock { queue in
+            if queue.pending[key] == nil {
+                queue.order.append(key)
+            }
+            queue.pending[key] = item
+            guard queue.drainTask == nil else { return }
+
+            let id = UUID()
+            queue.drainID = id
+            queue.drainTask = Task.detached(priority: .utility) { [self] in
+                drain(id)
+            }
+        }
+    }
+
+    private func drain(_ id: UUID) {
+        let encoder = JSONEncoder()
+        while let (key, item, generation) = state.withLock({ $0.next(for: id) }) {
+            let data: Data?
+            switch item {
+            case .encode(let build):
+                data = build(encoder)
+            case .raw(let raw):
+                data = raw
+            }
+            guard let data else { continue }
+            self.cacheAccess.withLock {
+                let current = self.state.withLock { $0.generations[key, default: 0] }
+                guard current == generation else { return }
+                self.cache.writeData(data, forKey: key)
+            }
+        }
     }
 }

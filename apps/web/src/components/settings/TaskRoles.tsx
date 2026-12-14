@@ -12,8 +12,9 @@ import {
 } from "@scuttle/contracts";
 import { Button } from "@/components/ui/Button.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
+import { SettingsGroup, SettingsRow } from "./primitives.tsx";
 import { RolePicker } from "./RolePicker.tsx";
-import { inheritedSourceLabel } from "./SeatGroupRow.tsx";
+import { InheritedChip, inheritedSourceLabel } from "./stackInheritance.tsx";
 
 const groups = [
   ["General", ["coding", "worker"]],
@@ -63,54 +64,49 @@ export function TaskRoles({
       slot.kind === "set" ? inheritedSourceLabel(slot.source, scopeKind, projectName) : null;
 
     return (
-      <div
+      <SettingsRow
         key={role}
-        className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-t border-line px-4 py-2"
-      >
-        <div className="flex min-w-0 flex-1 basis-60 flex-wrap items-center gap-x-2">
-          <span className="w-25 text-body font-medium text-fg">{label}</span>
-          <span className="flex-1 basis-36 text-label text-fg-muted">{descriptions[role]}</span>
-          {source && (
-            <span
-              className="max-w-24 truncate text-meta text-fg-muted"
-              title={"Inherited from " + source}
-            >
-              {source}
-            </span>
-          )}
-        </div>
-        <div className="flex max-w-full items-center gap-1">
-          <RolePicker
-            label={label}
-            providers={providers}
-            selection={slotValue(slot) ?? null}
-            onChange={(next) => onChange(key, next)}
-          />
-          <div className="w-6 shrink-0">
-            {layer[key] && (
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                aria-label={"Reset " + label}
-                onClick={() => onChange(key, undefined)}
-              >
-                <Icon icon={X} className="size-3.5" />
-              </Button>
-            )}
+        title={
+          <span className="flex min-w-0 items-center gap-2">
+            {label}
+            {source && <InheritedChip source={source} />}
+          </span>
+        }
+        description={descriptions[role]}
+        control={
+          <div className="flex items-center gap-0.5">
+            <RolePicker
+              label={label}
+              providers={providers}
+              selection={slotValue(slot) ?? null}
+              onChange={(next) => onChange(key, next)}
+            />
+            <div className="flex w-6 shrink-0 justify-end">
+              {layer[key] && (
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label={"Reset " + label}
+                  title="Reset to inherited"
+                  onClick={() => onChange(key, undefined)}
+                >
+                  <Icon icon={X} className="size-3.5" />
+                </Button>
+              )}
+            </div>
           </div>
-        </div>
-      </div>
+        }
+      />
     );
   }
 
   return (
     <>
       {groups.map(([name, roles]) => (
-        <section key={name}>
-          <h3 className="bg-fg/[0.035] px-4 py-1.5 text-meta font-medium text-fg-muted">{name}</h3>
+        <SettingsGroup key={name} title={name}>
           {roles.map(row)}
           {name === "Advanced" && resolved.sizes.xlarge.kind === "set" && row("xlarge")}
-        </section>
+        </SettingsGroup>
       ))}
     </>
   );

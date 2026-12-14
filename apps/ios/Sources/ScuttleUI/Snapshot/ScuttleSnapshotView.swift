@@ -3,15 +3,17 @@ import SwiftUI
 
 public enum ScuttleSnapshotScene: Sendable, Equatable {
     case login
-    case inbox
+    case drawer
+    case draft
     case thread(threadId: String)
-    case machines
+    case environments
     case settings
 }
 
 /// A full-device render of one screen for `ImageRenderer`: an iPhone-sized frame with a
 /// status bar, Dynamic Island, and home indicator, drawn without platform-backed views.
 public struct ScuttleSnapshotView: View {
+    static let insets = EdgeInsets(top: 54, leading: 0, bottom: 34, trailing: 0)
     public static let canvasSize = CGSize(width: 393, height: 852)
 
     let store: ScuttleStore
@@ -25,7 +27,7 @@ public struct ScuttleSnapshotView: View {
     public var body: some View {
         let palette = ScuttlePalette.forTheme(store.preferences.theme)
 
-        SnapshotDevice(background: scene == .login ? palette.chrome : palette.canvas) {
+        SnapshotDevice() {
             screen
         }
         .frame(width: Self.canvasSize.width, height: Self.canvasSize.height)
@@ -39,55 +41,59 @@ public struct ScuttleSnapshotView: View {
         switch scene {
         case .login:
             LoginScreen(store: store)
-        case .inbox:
-            ShellFrame(store: store, selection: .constant(.inbox), showsTabBar: true) {
-                InboxScreen(store: store) { _ in }
-            }
-        case .thread(let threadId):
-            ThreadScreen(store: store, threadId: threadId)
-        case .machines:
-            ShellFrame(store: store, selection: .constant(.machines), showsTabBar: true) {
-                MachinesScreen(store: store)
-            }
-        case .settings:
-            ShellFrame(store: store, selection: .constant(.settings), showsTabBar: true) {
-                SettingsScreen(store: store)
+                .padding(Self.insets)
+                .background(ScuttlePalette.forTheme(store.preferences.theme).chrome)
+        case .draft:
+            DrawerShell(store: store, preview: .draft(UUID()))
+        case .thread(let id):
+            DrawerShell(store: store, preview: .thread(id))
+        case .drawer, .environments, .settings:
+            let route = store.activeWorkspace.threads.first.map { ShellRoute.thread($0.id) } ?? .draft(UUID())
+            let isSheet = scene != .drawer
+            ZStack(alignment: .bottom) {
+                if isSheet { Color.black }
+                DrawerShell(store: store, preview: route, open: scene == .drawer)
+                    .clipShape(RoundedRectangle(cornerRadius: isSheet ? 16 : 0, style: .continuous))
+                    .scaleEffect(isSheet ? 0.94 : 1, anchor: .bottom)
+                if isSheet {
+                    Color.black.opacity(0.54)
+                    Group {
+                        if scene == .settings {
+                            SettingsSheet(store: store)
+                        } else {
+                            EnvironmentsSheet(store: store)
+                        }
+                    }
+                    .environment(WorkspacePreferences(store, snapshot: true))
+                    .frame(height: scene == .settings ? 744 : 400)
+                    .padding(.bottom, Self.insets.bottom)
+                    .background(ScuttlePalette.forTheme(store.preferences.theme).panel)
+                    .overlay(alignment: .top) {
+                        Capsule().fill(.secondary).frame(width: 36, height: 5).padding(.top, 8)
+                    }
+                    .clipShape(RoundedRectangle(cornerRadius: 32, style: .continuous))
+                    .padding(.horizontal, 8)
+                }
             }
         }
     }
 }
 
 private struct SnapshotDevice<Content: View>: View {
-    let background: Color
     @ViewBuilder var content: () -> Content
 
     @Environment(\.palette) private var palette
 
-    private let statusBarHeight: CGFloat = 54
-    private let homeIndicatorHeight: CGFloat = 34
-
     var body: some View {
-        ZStack(alignment: .top) {
-            background
-
-            VStack(spacing: 0) {
-                Color.clear.frame(height: statusBarHeight)
-                content()
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                Color.clear.frame(height: homeIndicatorHeight)
-            }
-
-            statusBar
-
-            VStack {
-                Spacer()
-                Capsule()
-                    .fill(palette.fg)
+        content()
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .overlay(alignment: .top) { statusBar }
+            .overlay(alignment: .bottom) {
+                Capsule().fill(palette.fg)
                     .frame(width: 134, height: 5)
                     .padding(.bottom, 8)
             }
-        }
-        .clipped()
+            .clipped()
     }
 
     private var statusBar: some View {
@@ -108,7 +114,7 @@ private struct SnapshotDevice<Content: View>: View {
             }
             .foregroundStyle(palette.fg)
             .padding(.horizontal, 16)
-            .frame(height: statusBarHeight)
+            .frame(height: ScuttleSnapshotView.insets.top)
 
             Capsule()
                 .fill(Color.black)

@@ -1,3 +1,4 @@
+import { hostname } from "node:os";
 import type { Page } from "./cdpDriver.ts";
 import { asRecord, getString } from "./json.ts";
 import { js, type Scenario, type ScenarioContext } from "./scenarioKit.ts";
@@ -301,11 +302,17 @@ export const CONNECT_ACCOUNT_SCENARIOS: ReadonlyArray<Scenario> = [
       await checkConnectPage(ctx);
       await checkAccountDialogs(ctx);
       await openSettings(ctx, "environments", "Linked environments");
+      const localRow = `Remove ${hostname().slice(0, 100)}`;
       await ctx.page.waitFor(
-        `document.body.textContent.includes("No linked environments yet")`,
+        `Array.from(document.querySelectorAll("button")).some(button => button.getAttribute("aria-label") === ${js(localRow)})`,
         10_000,
       );
-      await ctx.shot("obsidian-environments-empty");
+      ctx.check(
+        "Signing up links the local machine once",
+        (await ctx.page.eval(`document.body.textContent.includes("Linked environments · 1")`)) ===
+          true,
+      );
+      await ctx.shot("obsidian-environments-auto-linked");
       await linkMachine(ctx);
       for (const theme of THEMES) await shootTheme(ctx, theme);
       await setTheme(ctx, "obsidian");

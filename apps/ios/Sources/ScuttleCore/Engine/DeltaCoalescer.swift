@@ -1,25 +1,44 @@
 import Foundation
 
 public struct CoalescedTurnDelta: Sendable, Equatable {
+    public let environmentId: String?
     public let threadId: String
     public let turnId: String
     public let assistantDelta: String
     public let thinkingDelta: String
+
+    public init(
+        environmentId: String? = nil,
+        threadId: String,
+        turnId: String,
+        assistantDelta: String,
+        thinkingDelta: String
+    ) {
+        self.environmentId = environmentId
+        self.threadId = threadId
+        self.turnId = turnId
+        self.assistantDelta = assistantDelta
+        self.thinkingDelta = thinkingDelta
+    }
 }
 
 public actor DeltaCoalescer {
     public typealias FlushHandler = @Sendable ([CoalescedTurnDelta], Double) async -> Void
 
-    private struct Bucket {
+    private struct BucketKey: Hashable {
+        let environmentId: String?
         let threadId: String
         let turnId: String
-        var assistant: [String] = []
-        var thinking: [String] = []
+    }
+
+    private struct Bucket {
+        var assistant: String = ""
+        var thinking: String = ""
     }
 
     private let frameBudgetMs: Int
     private let onFlush: FlushHandler
-    private var buckets: [String: Bucket] = [:]
+    private var buckets: [BucketKey: Bucket] = [:]
     private var scheduledTask: Task<Void, Never>?
 
     public init(frameBudgetMs: Int = 16, onFlush: @escaping FlushHandler) {
@@ -27,16 +46,14 @@ public actor DeltaCoalescer {
         self.onFlush = onFlush
     }
 
-    public func push(_ event: TurnDeltaEvent) {
+    public func push(_ event: TurnDeltaEvent, environmentId: String? = nil) {
         guard !event.delta.isEmpty else { return }
-        let key = "\(event.threadId):\(event.turnId)"
-        var bucket = buckets[key] ?? Bucket(threadId: event.threadId, turnId: event.turnId)
+        let key = BucketKey(environmentId: environmentId, threadId: event.threadId, turnId: event.turnId)
         if event.channel == "assistant" {
-            bucket.assistant.append(event.delta)
+            buckets[key, default: Bucket()].assistant.append(event.delta)
         } else {
-            bucket.thinking.append(event.delta)
+            buckets[key, default: Bucket()].thinking.append(event.delta)
         }
-        buckets[key] = bucket
 
         if scheduledTask == nil {
             let budget = frameBudgetMs
@@ -57,13 +74,14 @@ public actor DeltaCoalescer {
         var merged: [CoalescedTurnDelta] = []
         merged.reserveCapacity(buckets.count)
 
-        for bucket in buckets.values {
+        for (key, bucket) in buckets {
             merged.append(
                 CoalescedTurnDelta(
-                    threadId: bucket.threadId,
-                    turnId: bucket.turnId,
-                    assistantDelta: bucket.assistant.isEmpty ? "" : bucket.assistant.joined(),
-                    thinkingDelta: bucket.thinking.isEmpty ? "" : bucket.thinking.joined()
+                    environmentId: key.environmentId,
+                    threadId: key.threadId,
+                    turnId: key.turnId,
+                    assistantDelta: bucket.assistant,
+                    thinkingDelta: bucket.thinking
                 )
             )
         }
@@ -74,13 +92,26 @@ public actor DeltaCoalescer {
         await onFlush(merged, ms)
     }
 
-    public func clearThread(_ threadId: String) {
-        let prefix = "\(threadId):"
-        buckets = buckets.filter { !$0.key.hasPrefix(prefix) }
+    public func clearTurn(_ turnId: String) {
+        buckets = buckets.filter { $0.key.turnId != turnId }
         if buckets.isEmpty {
             scheduledTask?.cancel()
             scheduledTask = nil
         }
+    }
+
+    public func clearThread(_ threadId: String) {
+        buckets = buckets.filter { $0.key.threadId != threadId }
+        if buckets.isEmpty {
+            scheduledTask?.cancel()
+            scheduledTask = nil
+        }
+    }
+
+    public func clearAll() {
+        scheduledTask?.cancel()
+        scheduledTask = nil
+        buckets.removeAll(keepingCapacity: true)
     }
 
     public func dispose() {

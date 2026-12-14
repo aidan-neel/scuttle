@@ -24,10 +24,26 @@ public struct ModelSelection: Codable, Sendable, Equatable {
 public struct ProviderModelInfo: Codable, Sendable, Equatable, Identifiable {
     public let id: String
     public let label: String?
+    public let efforts: [String]?
+    public let defaultEffort: String?
 
-    public init(id: String, label: String? = nil) {
+    public init(id: String, label: String? = nil, efforts: [String]? = nil, defaultEffort: String? = nil) {
         self.id = id
         self.label = label
+        self.efforts = efforts
+        self.defaultEffort = defaultEffort
+    }
+
+    private enum ServerKeys: CodingKey { case slug, name }
+
+    public init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        let server = try decoder.container(keyedBy: ServerKeys.self)
+        id = try values.decodeIfPresent(String.self, forKey: .id) ?? server.decode(String.self, forKey: .slug)
+        label = try values.decodeIfPresent(String.self, forKey: .label)
+            ?? server.decodeIfPresent(String.self, forKey: .name)
+        efforts = try values.decodeIfPresent([String].self, forKey: .efforts)
+        defaultEffort = try values.decodeIfPresent(String.self, forKey: .defaultEffort)
     }
 
     public var displayName: String { label ?? id }
@@ -38,6 +54,17 @@ public struct ProviderSnapshot: Codable, Sendable, Equatable, Identifiable {
     public let kind: String
     public let name: String?
     public let enabled: Bool?
+    public let status: String?
+    public let version: String?
+    public let binaryPath: String?
+    public let resolvedPath: String?
+    public let launchArgs: String?
+    public let defaultModel: String?
+    public let defaultEffort: String?
+    public let authMethod: String?
+    public let isBuiltIn: Bool?
+    public let message: String?
+    public let setupHint: String?
     public let models: [ProviderModelInfo]?
 
     public init(
@@ -45,16 +72,43 @@ public struct ProviderSnapshot: Codable, Sendable, Equatable, Identifiable {
         kind: String,
         name: String? = nil,
         enabled: Bool? = true,
+        status: String? = "ready",
+        version: String? = nil,
+        binaryPath: String? = nil,
+        resolvedPath: String? = nil,
+        launchArgs: String? = nil,
+        defaultModel: String? = nil,
+        defaultEffort: String? = nil,
+        authMethod: String? = nil,
+        isBuiltIn: Bool? = nil,
+        message: String? = nil,
+        setupHint: String? = nil,
         models: [ProviderModelInfo]? = nil
     ) {
         self.id = id
         self.kind = kind
         self.name = name
         self.enabled = enabled
+        self.status = status
+        self.version = version
+        self.binaryPath = binaryPath
+        self.resolvedPath = resolvedPath
+        self.launchArgs = launchArgs
+        self.defaultModel = defaultModel
+        self.defaultEffort = defaultEffort
+        self.authMethod = authMethod
+        self.isBuiltIn = isBuiltIn
+        self.message = message
+        self.setupHint = setupHint
         self.models = models
     }
 
     public var displayName: String { name ?? kind.capitalized }
+    public var isReady: Bool {
+        guard enabled != false else { return false }
+        guard let status else { return true }
+        return status == "ready"
+    }
 }
 
 public struct Project: Codable, Sendable, Equatable, Identifiable {
@@ -66,6 +120,10 @@ public struct Project: Codable, Sendable, Equatable, Identifiable {
     public let defaultBranch: String
     public let createdAt: String
     public let updatedAt: String
+    public let environment: EnvironmentBinding?
+    public let folderMissing: Bool?
+
+    public var canCreateLocalThread: Bool { environment == nil && folderMissing != true }
 
     public init(
         id: String,
@@ -75,8 +133,12 @@ public struct Project: Codable, Sendable, Equatable, Identifiable {
         isScratch: Bool? = false,
         defaultBranch: String,
         createdAt: String,
-        updatedAt: String
+        updatedAt: String,
+        environment: EnvironmentBinding? = nil,
+        folderMissing: Bool? = nil
     ) {
+        self.environment = environment
+        self.folderMissing = folderMissing
         self.id = id
         self.name = name
         self.path = path
@@ -160,7 +222,7 @@ public struct ThreadItem: Codable, Sendable, Equatable, Identifiable {
     public let modelSelection: ModelSelection
     public let runtimeMode: String
     public let interactionMode: String
-    public let status: ThreadStatus
+    public internal(set) var status: ThreadStatus
     public let costUsd: Double?
     public let pinnedAt: String?
     public let archivedAt: String?
@@ -324,8 +386,8 @@ public struct ThreadTurn: Codable, Sendable, Equatable, Identifiable {
     public let costUsd: Double?
     public let error: String?
     public let modelSelection: ModelSelection
-    public let activities: [ActivityItem]
-    public let approvals: [PendingApproval]
+    public internal(set) var activities: [ActivityItem]
+    public internal(set) var approvals: [PendingApproval]
 
     public init(
         id: String,
@@ -363,8 +425,8 @@ public struct ThreadTurn: Codable, Sendable, Equatable, Identifiable {
 }
 
 public struct ThreadDetail: Codable, Sendable, Equatable {
-    public let thread: ThreadItem
-    public let turns: [ThreadTurn]
+    public internal(set) var thread: ThreadItem
+    public internal(set) var turns: [ThreadTurn]
     public let environmentHandoffs: [EnvironmentHandoff]?
 
     public init(thread: ThreadItem, turns: [ThreadTurn], environmentHandoffs: [EnvironmentHandoff]? = nil) {
