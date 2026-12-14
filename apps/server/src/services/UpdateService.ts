@@ -1,13 +1,8 @@
-import { omitUndefined } from "@scuttle/shared/object";
-import * as NodeFS from "node:fs";
-import * as NodePath from "node:path";
 import type {
-  AcpRegistryAgentSummary,
   ApplyUpdateResult,
   EnvironmentUpdateReport,
   EnvironmentUpdateRequestId,
   EnvironmentUpdateRun,
-  ProviderSnapshot,
   ProviderUpdateStatus,
   UpdateOverview,
 } from "@scuttle/contracts";
@@ -17,21 +12,21 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as ServerConfig from "../config.ts";
+import { startCliAutoUpdateLoop } from "./autoUpdateLoop.ts";
+import {
+  type CliReleaseAssets,
+  findCliReleaseAssets,
+  installCliBinary,
+  isAutoUpdateEnabled,
+  isDevVersion,
+} from "./cliBinaryUpdate.ts";
 import * as EventBus from "./EventBus.ts";
 import * as ProviderService from "./ProviderService.ts";
+import { makeProviderUpdater } from "./providerUpdater.ts";
 import {
-  acpProviderStatus,
-  staticBuiltInProviderStatus,
-  updatingProviderStatus,
-  versionedBuiltInProviderStatus,
-} from "./providerUpdateStatus.ts";
-import {
-  type BuiltInProviderUpdatePlan,
   type CommandRunner,
   compareSemver,
-  detectBuiltInUpdatePlan,
   fetchLatestGithubRelease,
-  fetchNpmLatestVersion,
   type GithubReleaseInfo,
   inspectLocalGitCheckout,
   runCommandWithOutput,
@@ -41,6 +36,7 @@ import {
   buildDesktopReleaseStatus,
   buildWebUpdateStatus,
   installWebBundleArchive,
+  pullAndRebuildGitWeb,
 } from "./webUpdateHelpers.ts";
 
 const DEFAULT_UPDATE_REPO = "aidan-neel/scuttle";
@@ -54,30 +50,11 @@ class UpdateServiceError extends Schema.TaggedError<UpdateServiceError>()("Updat
   }
 }
 
-const toUpdateServiceError = (error: { readonly message: string }) =>
-  new UpdateServiceError({ detail: error.message });
-
-const providerUpdateResult = (input: {
-  readonly provider: ProviderSnapshot;
-  readonly providerStatus: ProviderUpdateStatus;
-  readonly previousVersion: string | undefined;
-  readonly newVersion: string | undefined;
-  readonly unchangedMessage: string;
-}): ApplyUpdateResult => ({
-  ok: true,
-  target: "provider",
-  ...omitUndefined({
-    previousVersion: input.previousVersion || undefined,
-    newVersion: input.newVersion || undefined,
-  }),
-  reloadRequired: false,
-  message:
-    input.newVersion && input.newVersion !== input.previousVersion
-      ? `Updated ${input.provider.name} to v${input.newVersion}.`
-      : input.unchangedMessage,
-  provider: input.provider,
-  providerStatus: input.providerStatus,
-});
+export interface AutoInstallStatus {
+  readonly installRequested: boolean;
+  readonly busy: boolean;
+  readonly autoUpdate: boolean;
+}
 
 export interface UpdateServiceOptions {
   readonly repo?: string;
@@ -85,6 +62,14 @@ export interface UpdateServiceOptions {
   readonly fetchFn?: typeof fetch;
   readonly runner?: CommandRunner;
   readonly onWebDistUpdated?: (webDistDir: string) => void;
+  readonly cliBinaryPath?: string;
+  readonly platform?: NodeJS.Platform;
+  readonly arch?: string;
+  readonly onBinaryUpdated?: (version: string) => void;
+  readonly isBusy?: () => Effect.Effect<boolean>;
+  readonly autoUpdate?: boolean;
+  readonly autoUpdateInitialDelayMs?: number;
+  readonly autoUpdateIntervalMs?: number;
 }
 
 export class UpdateService extends Context.Service<
@@ -107,6 +92,7 @@ export class UpdateService extends Context.Service<
     }) => Effect.Effect<EnvironmentUpdateRun>;
     readonly report: () => Effect.Effect<EnvironmentUpdateReport>;
     readonly installAppPending: () => Effect.Effect<boolean>;
+    readonly autoInstallStatus: () => Effect.Effect<AutoInstallStatus>;
   }
 >()("scuttle/server/UpdateService") {}
 
@@ -120,18 +106,27 @@ const make = (options: UpdateServiceOptions = {}) =>
     const repoRoot = options.repoRoot ?? process.cwd();
     const fetchFn = options.fetchFn ?? fetch;
     const runner = options.runner ?? runCommandWithOutput;
+    const cliBinaryPath = options.cliBinaryPath;
+    const platform = options.platform ?? process.platform;
+    const arch = options.arch ?? process.arch;
+    const isBusy = options.isBusy ?? (() => Effect.succeed(false));
+    const autoUpdate = options.autoUpdate ?? false;
 
     let activeWebDistDir = config.webDistDir;
+    let installedBinaryVersion: string | undefined;
     let cachedRelease: {
       readonly info: GithubReleaseInfo | null;
       readonly fetchedAt: number;
     } | null = null;
-    const npmVersionCache = new Map<
-      string,
-      { readonly version: string | undefined; readonly fetchedAt: number }
-    >();
-    const inFlightProviders = new Set<string>();
     let webUpdateInFlight = false;
+
+    const providerUpdater = makeProviderUpdater({
+      providers,
+      fetchFn,
+      runner,
+      cacheTtlMs: CACHE_TTL_MS,
+      makeError: (detail) => new UpdateServiceError({ detail }),
+    });
 
     const getRelease = async (refresh: boolean): Promise<GithubReleaseInfo | null> => {
       if (ServerConfig.desktopBuild?.env === "dev") return null;
@@ -144,61 +139,12 @@ const make = (options: UpdateServiceOptions = {}) =>
       return info;
     };
 
-    const getNpmLatest = async (pkg: string, refresh: boolean): Promise<string | undefined> => {
-      const now = Date.now();
-      const cached = npmVersionCache.get(pkg);
-      if (!refresh && cached !== undefined && now - cached.fetchedAt < CACHE_TTL_MS) {
-        return cached.version;
-      }
-      const version = await fetchNpmLatestVersion(pkg, fetchFn);
-      npmVersionCache.set(pkg, { version, fetchedAt: now });
-      return version;
-    };
-
-    const resolveProviderStatus = async (
-      snap: ProviderSnapshot,
-      acpIndex: ReadonlyMap<string, AcpRegistryAgentSummary> | null,
-      refresh: boolean,
-      checkedAt: string,
-    ): Promise<ProviderUpdateStatus> => {
-      if (snap.kind === "acp-registry") {
-        const entry = snap.acpAgentId ? acpIndex?.get(snap.acpAgentId) : undefined;
-        return acpProviderStatus(snap, entry, checkedAt);
-      }
-      const plan = detectBuiltInUpdatePlan(snap.kind, snap.resolvedPath);
-      const fixed = staticBuiltInProviderStatus(snap, plan, checkedAt);
-      if (fixed !== null) return fixed;
-      const latestVersion = plan.npmPackage
-        ? await getNpmLatest(plan.npmPackage, refresh)
-        : undefined;
-      return versionedBuiltInProviderStatus(snap, plan, latestVersion, checkedAt);
-    };
-
-    const checkSingleProvider: typeof resolveProviderStatus = async (
-      snap,
-      acpIndex,
-      refresh,
-      checkedAt,
-    ) =>
-      inFlightProviders.has(snap.id)
-        ? updatingProviderStatus(snap, checkedAt)
-        : resolveProviderStatus(snap, acpIndex, refresh, checkedAt);
-
-    const loadAcpIndex = (refresh: boolean) =>
-      providers.listAcpRegistry(refresh ? { refresh: true } : undefined).pipe(
-        Effect.map((list) => new Map(list.map((entry) => [entry.id, entry] as const))),
-        Effect.catch(() => Effect.succeed(null)),
-      );
-
     const getOverview = Effect.fn("UpdateService.getOverview")(function* (opts?: {
       readonly refresh?: boolean;
       readonly clientBuildId?: string;
     }) {
       const refresh = opts?.refresh === true;
       const checkedAt = new Date().toISOString();
-      const snapshots = yield* providers.listSnapshots();
-      const hasAcp = snapshots.some((s) => s.kind === "acp-registry");
-      const acpIndex = hasAcp ? yield* loadAcpIndex(refresh) : null;
       const release = yield* Effect.promise(() => getRelease(refresh));
       const web = yield* Effect.promise(() =>
         buildWebUpdateStatus({
@@ -210,113 +156,19 @@ const make = (options: UpdateServiceOptions = {}) =>
           refresh,
           checkedAt,
           runner,
+          ...(cliBinaryPath !== undefined ? { cliBinaryPath } : {}),
+          platform,
+          arch,
+          ...(installedBinaryVersion !== undefined ? { installedBinaryVersion } : {}),
         }),
       );
       const desktop = buildDesktopReleaseStatus(config.version, release, checkedAt);
-      const providerStatuses = yield* Effect.promise(() =>
-        Promise.all(snapshots.map((s) => checkSingleProvider(s, acpIndex, refresh, checkedAt))),
-      );
+      const providerStatuses = yield* providerUpdater.checkAll(refresh, checkedAt);
+
       return { web, desktop, providers: providerStatuses, checkedAt };
     });
 
-    const checkProvider = Effect.fn("UpdateService.checkProvider")(function* (
-      id: ProviderId,
-      opts?: { readonly refresh?: boolean },
-    ) {
-      const refresh = opts?.refresh === true;
-      const checkedAt = new Date().toISOString();
-      const snapshots = yield* providers.listSnapshots();
-      const snap = snapshots.find((s) => s.id === id);
-      if (!snap) {
-        return yield* new UpdateServiceError({ detail: `Provider "${id}" was not found.` });
-      }
-      const acpIndex = snap.kind === "acp-registry" ? yield* loadAcpIndex(refresh) : null;
-      return yield* Effect.promise(() => checkSingleProvider(snap, acpIndex, refresh, checkedAt));
-    });
-
-    const upgradeAcpProvider = Effect.fn("UpdateService.upgradeAcpProvider")(function* (
-      current: ProviderSnapshot,
-    ) {
-      const upgraded = yield* providers
-        .upgradeAcpInstance(current.id)
-        .pipe(Effect.mapError(toUpdateServiceError));
-      const acpIndex = yield* loadAcpIndex(false);
-      const providerStatus = yield* Effect.promise(() =>
-        resolveProviderStatus(upgraded, acpIndex, false, new Date().toISOString()),
-      );
-
-      return providerUpdateResult({
-        provider: upgraded,
-        providerStatus,
-        previousVersion: current.acpVersion ?? current.version,
-        newVersion: upgraded.acpVersion ?? upgraded.version,
-        unchangedMessage: `${upgraded.name} is up to date.`,
-      });
-    });
-
-    const selfUpdateBuiltInProvider = Effect.fn("UpdateService.selfUpdateBuiltInProvider")(
-      function* (
-        current: ProviderSnapshot,
-        plan: BuiltInProviderUpdatePlan,
-        snapshots: ReadonlyArray<ProviderSnapshot>,
-      ) {
-        const { command } = plan;
-        if (!plan.canSelfUpdate || !command) {
-          return yield* new UpdateServiceError({
-            detail: `${current.name} cannot self-update automatically (${plan.displayCommand}).`,
-          });
-        }
-
-        const result = yield* Effect.promise(() => runner(command, { timeoutMs: 180_000 }));
-        if (!result.ok) {
-          const output = result.stderr || result.stdout || `exit code ${result.exitCode}`;
-          return yield* new UpdateServiceError({
-            detail: `Failed to update ${current.name}: ${output.slice(-400)}`,
-          });
-        }
-
-        const refreshed = yield* providers
-          .refreshOne(current.id)
-          .pipe(Effect.mapError(toUpdateServiceError));
-        for (const sibling of snapshots) {
-          if (sibling.kind !== current.kind || sibling.id === current.id) continue;
-          yield* providers.refreshOne(sibling.id).pipe(Effect.catch(() => Effect.void));
-        }
-        const providerStatus = yield* Effect.promise(() =>
-          resolveProviderStatus(refreshed, null, true, new Date().toISOString()),
-        );
-
-        return providerUpdateResult({
-          provider: refreshed,
-          providerStatus,
-          previousVersion: current.acpVersion ?? current.version,
-          newVersion: refreshed.version,
-          unchangedMessage: `${refreshed.name} update completed.`,
-        });
-      },
-    );
-
-    const updateProvider = Effect.fn("UpdateService.updateProvider")(function* (id: ProviderId) {
-      if (inFlightProviders.has(id)) {
-        return yield* new UpdateServiceError({ detail: `Provider "${id}" is already updating.` });
-      }
-      const snapshots = yield* providers.listSnapshots();
-      const current = snapshots.find((s) => s.id === id);
-      if (!current) {
-        return yield* new UpdateServiceError({ detail: `Provider "${id}" was not found.` });
-      }
-
-      inFlightProviders.add(id);
-      const update =
-        current.kind === "acp-registry"
-          ? upgradeAcpProvider(current)
-          : selfUpdateBuiltInProvider(
-              current,
-              detectBuiltInUpdatePlan(current.kind, current.resolvedPath),
-              snapshots,
-            );
-      return yield* update.pipe(Effect.ensuring(Effect.sync(() => inFlightProviders.delete(id))));
-    });
+    const { checkProvider, updateProvider } = providerUpdater;
 
     const publishWebStatus = Effect.fn("UpdateService.publishWebStatus")(function* () {
       const overview = yield* getOverview({ refresh: false });
@@ -355,27 +207,48 @@ const make = (options: UpdateServiceOptions = {}) =>
       };
     });
 
+    const installCliRelease = Effect.fn("UpdateService.installCliRelease")(function* (
+      release: GithubReleaseInfo,
+      binaryPath: string,
+      assets: CliReleaseAssets,
+    ) {
+      yield* Effect.tryPromise({
+        try: () =>
+          installCliBinary({
+            binaryPath,
+            assetName: assets.assetName,
+            assetUrl: assets.assetUrl,
+            sha256SumsUrl: assets.sha256SumsUrl,
+            version: release.version,
+            fetchFn,
+            platform,
+          }),
+        catch: (err) =>
+          new UpdateServiceError({ detail: err instanceof Error ? err.message : String(err) }),
+      });
+      installedBinaryVersion = release.version;
+
+      const status = yield* publishWebStatus();
+      options.onBinaryUpdated?.(release.version);
+
+      return {
+        ok: true,
+        target: "web" as const,
+        previousVersion: config.version,
+        newVersion: release.version,
+        reloadRequired: true,
+        message: `Updated Scuttle to v${release.version}. Restarting to finish.`,
+        status,
+      };
+    });
+
     const pullAndRebuildWeb = Effect.fn("UpdateService.pullAndRebuildWeb")(function* () {
-      const pull = yield* Effect.promise(() =>
-        runner(["git", "pull", "--ff-only"], { cwd: repoRoot, timeoutMs: 60_000 }),
-      );
-      if (!pull.ok) {
-        return yield* new UpdateServiceError({
-          detail: `git pull failed: ${pull.stderr || pull.stdout}`,
-        });
-      }
-
-      const build = yield* Effect.promise(() =>
-        runner(["bun", "--filter", "@scuttle/web", "build"], { cwd: repoRoot, timeoutMs: 180_000 }),
-      );
-      if (!build.ok) {
-        return yield* new UpdateServiceError({
-          detail: `Web rebuild failed: ${build.stderr || build.stdout}`,
-        });
-      }
-
-      const builtDir = NodePath.join(repoRoot, "apps/web/dist");
-      if (NodeFS.existsSync(NodePath.join(builtDir, "index.html"))) {
+      const builtDir = yield* Effect.tryPromise({
+        try: () => pullAndRebuildGitWeb(repoRoot, runner),
+        catch: (err) =>
+          new UpdateServiceError({ detail: err instanceof Error ? err.message : String(err) }),
+      });
+      if (builtDir !== undefined) {
         activeWebDistDir = builtDir;
         options.onWebDistUpdated?.(builtDir);
       }
@@ -395,13 +268,16 @@ const make = (options: UpdateServiceOptions = {}) =>
     const runWebUpdate = Effect.fn("UpdateService.runWebUpdate")(function* () {
       const checkedAt = new Date().toISOString();
       const release = yield* Effect.promise(() => getRelease(true));
-      const assetUrl = release?.webAssetUrl;
-      if (
-        release !== null &&
-        assetUrl !== undefined &&
-        (compareSemver(config.version, release.version) ?? 0) < 0
-      ) {
-        return yield* installReleaseBundle(release, assetUrl);
+      if (release !== null && (compareSemver(config.version, release.version) ?? 0) < 0) {
+        if (cliBinaryPath !== undefined) {
+          const cliAssets = findCliReleaseAssets(release, platform, arch);
+          if (cliAssets !== null) {
+            return yield* installCliRelease(release, cliBinaryPath, cliAssets);
+          }
+        }
+        if (release.webAssetUrl !== undefined) {
+          return yield* installReleaseBundle(release, release.webAssetUrl);
+        }
       }
 
       const git = yield* Effect.promise(() => inspectLocalGitCheckout(repoRoot, runner, true));
@@ -425,6 +301,10 @@ const make = (options: UpdateServiceOptions = {}) =>
           refresh: false,
           checkedAt,
           runner,
+          ...(cliBinaryPath !== undefined ? { cliBinaryPath } : {}),
+          platform,
+          arch,
+          ...(installedBinaryVersion !== undefined ? { installedBinaryVersion } : {}),
         }),
       );
       return {
@@ -454,12 +334,45 @@ const make = (options: UpdateServiceOptions = {}) =>
       );
     });
 
+    const scope = yield* Effect.scope;
     const updateRun = makeUpdateRunner({
       isDesktop: config.cloud.isDesktop,
-      scope: yield* Effect.scope,
+      scope,
       getOverview,
       updateProvider,
       applyWebUpdate,
+    });
+
+    const autoUpdateAllowed =
+      autoUpdate &&
+      isAutoUpdateEnabled() &&
+      ServerConfig.desktopBuild?.env !== "dev" &&
+      !isDevVersion(config.version);
+
+    if (autoUpdateAllowed && !config.cloud.isDesktop && cliBinaryPath !== undefined) {
+      yield* startCliAutoUpdateLoop({
+        scope,
+        currentVersion: config.version,
+        platform,
+        arch,
+        ...(options.autoUpdateInitialDelayMs !== undefined
+          ? { initialDelayMs: options.autoUpdateInitialDelayMs }
+          : {}),
+        ...(options.autoUpdateIntervalMs !== undefined
+          ? { intervalMs: options.autoUpdateIntervalMs }
+          : {}),
+        isBusy,
+        isInstalled: () => installedBinaryVersion !== undefined,
+        getLatestRelease: () => getRelease(true),
+        applyBinaryUpdate: applyWebUpdate,
+      });
+    }
+
+    const autoInstallStatus = Effect.fn("UpdateService.autoInstallStatus")(function* () {
+      const installRequested = yield* updateRun.installAppPending();
+      const busy = yield* isBusy();
+
+      return { installRequested, busy, autoUpdate: autoUpdateAllowed };
     });
 
     return UpdateService.of({
@@ -470,6 +383,7 @@ const make = (options: UpdateServiceOptions = {}) =>
       applyAll: updateRun.applyAll,
       report: updateRun.report,
       installAppPending: updateRun.installAppPending,
+      autoInstallStatus,
     });
   });
 

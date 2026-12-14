@@ -71,6 +71,7 @@ export interface ThreadServiceShape {
     readonly limit: number;
   }) => Effect.Effect<ReadonlyArray<Thread>>;
   readonly listLive: () => Effect.Effect<ReadonlyArray<ThreadLive>>;
+  readonly hasActiveRuns: () => Effect.Effect<boolean>;
   /** The thread row alone, for callers that need its cwd or project but not its turns. */
   readonly get: (threadId: ThreadId) => Effect.Effect<Thread, ThreadServiceError>;
   readonly getDetail: (threadId: ThreadId) => Effect.Effect<ThreadDetail, ThreadServiceError>;

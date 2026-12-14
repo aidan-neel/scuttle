@@ -4,6 +4,7 @@ import { isWebReloadNeeded } from "@scuttle/shared/webBuildId";
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 import type { AppUpdateComponentStatus } from "@scuttle/contracts";
+import { findCliReleaseAssets } from "./cliBinaryUpdate.ts";
 import {
   type CommandRunner,
   compareSemver,
@@ -60,6 +61,10 @@ export const buildWebUpdateStatus = async (opts: {
   readonly refresh: boolean;
   readonly checkedAt: string;
   readonly runner: CommandRunner;
+  readonly cliBinaryPath?: string;
+  readonly platform?: NodeJS.Platform;
+  readonly arch?: string;
+  readonly installedBinaryVersion?: string;
 }): Promise<AppUpdateComponentStatus> => {
   const {
     currentVersion,
@@ -70,8 +75,31 @@ export const buildWebUpdateStatus = async (opts: {
     refresh,
     checkedAt,
     runner,
+    cliBinaryPath,
+    platform = process.platform,
+    arch = process.arch,
+    installedBinaryVersion,
   } = opts;
   const serverBuildId = computeWebBuildId(activeWebDistDir);
+
+  if (
+    installedBinaryVersion !== undefined &&
+    (compareSemver(currentVersion, installedBinaryVersion) ?? 0) < 0 &&
+    (release === null || (compareSemver(installedBinaryVersion, release.version) ?? 0) >= 0)
+  ) {
+    return {
+      component: "web",
+      currentVersion,
+      latestVersion: installedBinaryVersion,
+      status: "reload-required",
+      canSelfUpdate: false,
+      source: "github-release",
+      currentBuildId: clientBuildId ?? serverBuildId,
+      latestBuildId: serverBuildId,
+      message: `Scuttle v${installedBinaryVersion} is installed. Restart to use it.`,
+      checkedAt,
+    };
+  }
 
   if (isWebReloadNeeded(clientBuildId, serverBuildId)) {
     return {
@@ -91,12 +119,16 @@ export const buildWebUpdateStatus = async (opts: {
   if (release !== null) {
     const cmp = compareSemver(currentVersion, release.version);
     if (cmp !== null && cmp < 0) {
+      const cliAssets =
+        cliBinaryPath !== undefined ? findCliReleaseAssets(release, platform, arch) : null;
+      const canSelfUpdate = cliAssets !== null || release.webAssetUrl !== undefined;
+
       return {
         component: "web",
         currentVersion,
         latestVersion: release.version,
         status: "available",
-        canSelfUpdate: release.webAssetUrl !== undefined,
+        canSelfUpdate,
         source: "github-release",
         currentBuildId: clientBuildId ?? serverBuildId,
         latestBuildId: serverBuildId,
@@ -105,9 +137,12 @@ export const buildWebUpdateStatus = async (opts: {
           releaseNotes: release.releaseNotes || undefined,
           publishedAt: release.publishedAt || undefined,
         }),
-        message: release.webAssetUrl
-          ? `Scuttle ${release.tagName} can be installed directly.`
-          : `Release ${release.tagName} is available on GitHub.`,
+        message:
+          cliAssets !== null
+            ? `Scuttle ${release.tagName} can be installed automatically.`
+            : release.webAssetUrl
+              ? `Scuttle ${release.tagName} can be installed directly.`
+              : `Release ${release.tagName} is available on GitHub.`,
         checkedAt,
       };
     }
@@ -195,4 +230,22 @@ export const installWebBundleArchive = async (opts: {
   } finally {
     NodeFS.rmSync(stagingDir, { recursive: true, force: true });
   }
+};
+
+export const pullAndRebuildGitWeb = async (
+  repoRoot: string,
+  runner: CommandRunner,
+): Promise<string | undefined> => {
+  const pull = await runner(["git", "pull", "--ff-only"], { cwd: repoRoot, timeoutMs: 60_000 });
+  if (!pull.ok) throw new Error(`git pull failed: ${pull.stderr || pull.stdout}`);
+
+  const build = await runner(["bun", "--filter", "@scuttle/web", "build"], {
+    cwd: repoRoot,
+    timeoutMs: 180_000,
+  });
+  if (!build.ok) throw new Error(`Web rebuild failed: ${build.stderr || build.stdout}`);
+
+  const builtDir = NodePath.join(repoRoot, "apps/web/dist");
+
+  return NodeFS.existsSync(NodePath.join(builtDir, "index.html")) ? builtDir : undefined;
 };

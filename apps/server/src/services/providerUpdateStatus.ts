@@ -1,6 +1,7 @@
 import { omitUndefined } from "@scuttle/shared/object";
 import type {
   AcpRegistryAgentSummary,
+  ApplyUpdateResult,
   ProviderSnapshot,
   ProviderUpdateStatus,
 } from "@scuttle/contracts";
@@ -130,3 +131,25 @@ export const versionedBuiltInProviderStatus = (
     checkedAt,
   };
 };
+
+export const providerUpdateResult = (input: {
+  readonly provider: ProviderSnapshot;
+  readonly providerStatus: ProviderUpdateStatus;
+  readonly previousVersion: string | undefined;
+  readonly newVersion: string | undefined;
+  readonly unchangedMessage: string;
+}): ApplyUpdateResult => ({
+  ok: true,
+  target: "provider",
+  ...omitUndefined({
+    previousVersion: input.previousVersion || undefined,
+    newVersion: input.newVersion || undefined,
+  }),
+  reloadRequired: false,
+  message:
+    input.newVersion && input.newVersion !== input.previousVersion
+      ? `Updated ${input.provider.name} to v${input.newVersion}.`
+      : input.unchangedMessage,
+  provider: input.provider,
+  providerStatus: input.providerStatus,
+});
