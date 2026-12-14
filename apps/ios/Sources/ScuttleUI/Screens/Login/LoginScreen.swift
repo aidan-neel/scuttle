@@ -108,7 +108,7 @@ struct LoginScreen: View {
             } label: {
                 HStack(spacing: 8) {
                     GitHubMarkView(size: 16)
-                    Text("Continue with GitHub")
+                    Text("Sign in with GitHub")
                 }
             }
             .buttonStyle(SecondaryButtonStyle())

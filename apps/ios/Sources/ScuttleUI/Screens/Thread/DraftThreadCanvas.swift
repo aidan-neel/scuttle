@@ -115,7 +115,7 @@ struct DraftThreadCanvas: View {
 struct CanvasBar: View {
     let openDrawer: () -> Void
     var title = "New thread"
-    var subtitle: String?
+    var subtitle: Text?
     var online = false
     var menu: (() -> Void)?
 
@@ -138,7 +138,7 @@ struct CanvasBar: View {
                         if let subtitle {
                             HStack(spacing: 5) {
                                 OnlineDot(online: online)
-                                Text(subtitle).font(.caption.monospaced()).foregroundStyle(palette.fgSubtle)
+                                subtitle.font(.caption).foregroundStyle(palette.fgSubtle)
                             }
                         }
                     }

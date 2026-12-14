@@ -29,7 +29,8 @@ struct ThreadScreen: View {
             let host = thread?.environment?.name ?? store.activeEnvironment.map(prefs.name) ?? "Offline"
             CanvasBar(
                 openDrawer: openDrawer, title: bot?.name ?? thread.map(prefs.title) ?? "Thread",
-                subtitle: "\(host) · \(thread?.branch ?? "—")", online: store.activeEnvironment?.isOnline == true
+                subtitle: Text("\(host) · \(Text(thread?.branch ?? "—").monospaced())"),
+                online: store.activeEnvironment?.isOnline == true
             ) {
                 if let thread { menu(thread) }
             }

@@ -5,15 +5,15 @@ enum LoginMode: CaseIterable, Sendable {
 
     var title: String {
         switch self {
-        case .signIn: "Sign In"
-        case .createAccount: "Create Account"
+        case .signIn: "Sign in"
+        case .createAccount: "Create account"
         }
     }
 
     var actionTitle: String {
         switch self {
-        case .signIn: "Sign In"
-        case .createAccount: "Create Account"
+        case .signIn: "Sign in"
+        case .createAccount: "Create account"
         }
     }
 }
@@ -23,7 +23,7 @@ enum LoginDisclosure: Sendable {
 
     var title: String {
         switch self {
-        case .direct: "Connect directly (LAN / Tailscale)"
+        case .direct: "Direct URL"
         case .customServer: "Custom Connect server"
         }
     }

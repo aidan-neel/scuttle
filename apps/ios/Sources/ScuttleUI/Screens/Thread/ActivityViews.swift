@@ -2,11 +2,15 @@ import ScuttleCore
 import SwiftUI
 
 private enum ToolKind {
-    case read, search, edit, command, workers, other
+    case read, search, fetch, edit, command, workers, other
 
     init(_ activity: ActivityItem) {
         let label = activity.label.lowercased()
-        if activity.kind == "search" || label.hasPrefix("searched ") || label.hasPrefix("fetched ") {
+        if label.hasPrefix("fetched ") {
+            self = .fetch
+            return
+        }
+        if activity.kind == "search" || label.hasPrefix("searched ") {
             self = .search
             return
         }
@@ -28,7 +32,7 @@ private enum ToolKind {
     var glyph: String {
         switch self {
         case .read: "doc"
-        case .search: "magnifyingglass"
+        case .search, .fetch: "magnifyingglass"
         case .edit: "pencil"
         case .command: "terminal"
         case .workers: "square.grid.2x2"
@@ -48,7 +52,9 @@ private struct ToolGroup: Identifiable {
         case .read: items.count > 1 ? "Read \(items.count) files" : "Read"
         case .search: items.count > 1 ? "Searched \(items.count) queries" : "Searched"
         case .edit: "Edited"
-        case .command: "Ran"
+        case .fetch: "Fetched"
+        case .command:
+            ["Checked", "Tested", "Built", "Linted", "Formatted"].first { first.label.hasPrefix($0 + " ") } ?? "Ran"
         case .workers: items.count == 1 ? "1 worker" : "\(items.count) workers"
         case .other: first.label
         }
@@ -59,7 +65,6 @@ private struct ToolGroup: Identifiable {
         let label = first.label
         let prefixes = switch kind {
         case .edit: ToolKind.editPrefixes
-        case .search: ["searched ", "fetched "]
         default: [verb.lowercased() + " "]
         }
         guard let prefix = prefixes.first(where: label.lowercased().hasPrefix) else { return label }
@@ -78,7 +83,7 @@ struct ToolRows: View {
 
     private var groups: [ToolGroup] {
         var result: [ToolGroup] = []
-        for item in activities {
+        for item in activities where item.kind != "thinking" {
             let kind = ToolKind(item)
             if [.read, .search, .workers].contains(kind), result.last?.kind == kind {
                 result[result.count - 1].items.append(item)

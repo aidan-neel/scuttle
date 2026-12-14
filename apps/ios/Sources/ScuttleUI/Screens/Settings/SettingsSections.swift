@@ -15,6 +15,13 @@ struct ThemeSwatchPicker: View {
             }
             .padding(12)
         }
+        .mask {
+            HStack(spacing: 0) {
+                Color.black
+                LinearGradient(colors: [.black, .clear], startPoint: .leading, endPoint: .trailing)
+                    .frame(width: 18)
+            }
+        }
     }
 }
 
