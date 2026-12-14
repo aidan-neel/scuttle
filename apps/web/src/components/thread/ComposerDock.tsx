@@ -1,4 +1,5 @@
 import { type ReactNode, useLayoutEffect, useRef } from "react";
+import { useCrewRailOpen } from "@/lib/crewRail.ts";
 import { createBlockResizeFilter } from "@/lib/resizeFilter.ts";
 
 export const COMPOSER_DOCK_CLEARANCE = "--composer-dock-clearance";
@@ -8,8 +9,10 @@ export const canvasFloor = (canvas: HTMLElement): number =>
 
 export function ComposerDock({ children }: { readonly children: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
+  const railOpen = useCrewRailOpen();
 
   useLayoutEffect(() => {
+    if (!railOpen) return;
     const dock = ref.current;
     const canvas = dock?.closest<HTMLElement>("[data-workspace-canvas]");
     if (dock == null || canvas == null) return;
@@ -33,7 +36,7 @@ export function ComposerDock({ children }: { readonly children: ReactNode }) {
       observer.disconnect();
       host.style.removeProperty(COMPOSER_DOCK_CLEARANCE);
     };
-  }, []);
+  }, [railOpen]);
 
   return (
     <div ref={ref} className="composer-dock shrink-0 px-4 pt-0 pb-2">

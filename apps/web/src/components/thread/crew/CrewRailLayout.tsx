@@ -54,8 +54,9 @@ const RAIL_CARD =
   "max-w-none rounded-composer border border-edge bg-panel @max-[80rem]/panels:w-[var(--rail-fit,22rem)] @max-[80rem]/panels:shadow-(--shadow-menu)";
 
 /** Publishes how far the panels sit above the canvas floor, where the dock clearance is measured. */
-function useRailFloor(area: RefObject<HTMLElement | null>) {
+function useRailFloor(area: RefObject<HTMLElement | null>, open: boolean) {
   useLayoutEffect(() => {
+    if (!open) return;
     const box = area.current;
     const canvas = box?.closest<HTMLElement>("[data-workspace-canvas]");
     if (box == null || canvas == null) return;
@@ -74,7 +75,7 @@ function useRailFloor(area: RefObject<HTMLElement | null>) {
     observer.observe(canvas);
 
     return () => observer.disconnect();
-  }, [area]);
+  }, [area, open]);
 }
 
 interface Placement {
@@ -179,6 +180,10 @@ function useReadingColumn(
     const content = column.current;
     if (box === null || content === null) return;
     const before = last.current;
+    if (!open && before === null) {
+      last.current = { open: false, width: still ? 0 : content.offsetWidth, rest: 0 };
+      return;
+    }
     const width = content.offsetWidth;
     const placed = placeColumn(box, content, open);
     setOver(placed.over);
@@ -275,7 +280,7 @@ export function CrewRailLayout({
   const opener = useRef<HTMLElement | null>(null);
   const home = useRef<HTMLButtonElement | null>(null);
   const { x, fade, over } = useReadingColumn(area, conversation, open);
-  useRailFloor(area);
+  useRailFloor(area, open);
 
   useLayoutEffect(() => {
     rememberCrewRailOpen(open && !over);

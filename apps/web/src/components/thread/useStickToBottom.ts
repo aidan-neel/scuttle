@@ -1,7 +1,7 @@
 import type { ThreadTurn } from "@scuttle/contracts";
 import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { prefersSmooth } from "@/lib/motion.ts";
-import { createBlockResizeFilter } from "@/lib/resizeFilter.ts";
+import { createBlockResizeFilter, observedBlockSize } from "@/lib/resizeFilter.ts";
 import {
   AT_BOTTOM_PX,
   CLAMP_BAND_PX,
@@ -215,10 +215,15 @@ export function useStickToBottom(
 
     const startPx = el.clientHeight;
     viewportPxRef.current = startPx;
-    resizeReserves(startPx);
+    if (reserves.size > 0) resizeReserves(startPx);
     let contentPx = el.scrollHeight;
     let resizedAtMs = Number.NEGATIVE_INFINITY;
-    const settle = (paced: boolean, reaching = false) => {
+    let settleFrame: number | null = null;
+    const settle = (paced: boolean, reaching = false, observedContentPx?: number) => {
+      if (settleFrame !== null) {
+        cancelAnimationFrame(settleFrame);
+        settleFrame = null;
+      }
       const nowMs = performance.now();
       const sinceResizeMs = nowMs - resizedAtMs;
       resizedAtMs = nowMs;
@@ -231,11 +236,11 @@ export function useStickToBottom(
       if (resizedPx !== 0 || room.heldPx() !== 0) {
         roomGrowthPx = room.resize(content, resizedPx, reaching);
         // The anchored turn's reserve has to shrink in this frame, or the end it pins moves twice.
-        if (resizedPx !== 0) resizeReserves(viewportPx);
+        if (resizedPx !== 0 && reserves.size > 0) resizeReserves(viewportPx);
       }
       // Fill tracks the followed row and the content's flow even with no room, which a later
       // resize spends.
-      room.fill(content);
+      room.fill(content, observedContentPx);
       const viewportShrinkPx = resizedPx + roomGrowthPx;
       // One read of the box serves the growth, the clamp and the distance.
       const scrollHeight = el.scrollHeight;
@@ -320,7 +325,7 @@ export function useStickToBottom(
     };
     const hasBlockResize = createBlockResizeFilter();
     const onResize = (entries: ReadonlyArray<ResizeObserverEntry>) => {
-      if (hasBlockResize(entries)) settle(false);
+      if (hasBlockResize(entries)) settle(false, false, observedBlockSize(entries, content));
     };
     const settleNow = () => settle(false);
     el.addEventListener(SETTLE_END, settleNow);
@@ -332,7 +337,6 @@ export function useStickToBottom(
     // Reduced motion lands every height in the commit that changes it, so transcript mutations
     // settle in the next frame's callbacks, before that commit paints: once per frame, since each
     // settle reads layout. The resize observer already reports every composer dock resize.
-    let settleFrame: number | null = null;
     const settleNextFrame = () => {
       if (settleFrame !== null) return;
       settleFrame = requestAnimationFrame(() => {

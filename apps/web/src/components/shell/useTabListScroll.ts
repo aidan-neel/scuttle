@@ -121,20 +121,37 @@ const markEdges = (list: HTMLElement) => {
     clientWidth: list.clientWidth,
     scrollWidth: list.scrollWidth,
   };
-  const tabs = [...list.querySelectorAll<HTMLElement>('[role="tab"]')];
-  const cuts = tabs.map((tab) => tabFadeCut(view, { ...spanOf(tab), lead: leadOf(tab) }));
   const edges = tabListEdges(view);
 
-  list.toggleAttribute("data-overflow-start", edges.start);
-  list.toggleAttribute("data-overflow-end", edges.end);
+  if (list.hasAttribute("data-overflow-start") !== edges.start) {
+    list.toggleAttribute("data-overflow-start", edges.start);
+  }
+  if (list.hasAttribute("data-overflow-end") !== edges.end) {
+    list.toggleAttribute("data-overflow-end", edges.end);
+  }
+
+  if (!edges.start && !edges.end) {
+    for (const tab of list.querySelectorAll<HTMLElement>("[data-fade-cut]")) {
+      tab.removeAttribute("data-fade-cut");
+    }
+    return;
+  }
+
+  const tabs = [...list.querySelectorAll<HTMLElement>('[role="tab"]')];
+  const cuts = tabs.map((tab) => tabFadeCut(view, { ...spanOf(tab), lead: leadOf(tab) }));
+
   for (const [index, tab] of tabs.entries()) {
     const cut = cuts[index] ?? null;
-    if (cut === null) tab.removeAttribute("data-fade-cut");
-    else tab.setAttribute("data-fade-cut", cut);
+    if (cut === null) {
+      if (tab.hasAttribute("data-fade-cut")) tab.removeAttribute("data-fade-cut");
+    } else if (tab.getAttribute("data-fade-cut") !== cut) {
+      tab.setAttribute("data-fade-cut", cut);
+    }
   }
 };
 
 const snapWidened = (list: HTMLElement) => {
+  if (!tabListEdges(list).start) return;
   const tabs = [...list.querySelectorAll<HTMLElement>('[role="tab"]')].map(spanOf);
   const active = list.querySelector<HTMLElement>(ACTIVE_TAB_SELECTOR);
   const next = widenedScrollLeft(list, tabs, active === null ? null : spanOf(active));
@@ -164,13 +181,22 @@ export function useTabListScroll(list: HTMLDivElement | null, activeKey: string 
   const reveal = () => {
     if (list === null) return;
     // A hidden strip has no geometry to scroll; the resize observer reveals it when it returns.
-    if (list.clientWidth === 0) return;
+    const clientWidth = list.clientWidth;
+    if (clientWidth === 0) return;
     const active = list.querySelector<HTMLElement>(ACTIVE_TAB_SELECTOR);
+    if (list.scrollWidth <= clientWidth + 1 && list.scrollLeft === 0) {
+      revealedRef.current = active;
+      revealedWidthRef.current = 0;
+      shownRef.current = active !== null;
+      markEdges(list);
+      return;
+    }
     const span = active === null ? null : spanOf(active);
     const width = span?.width ?? 0;
     const resized = shownRef.current && width !== revealedWidthRef.current;
     if (span !== null && (active !== revealedRef.current || resized)) {
-      list.scrollLeft = revealScrollLeft(list, span);
+      const target = revealScrollLeft(list, span);
+      if (Math.abs(target - list.scrollLeft) >= 1) list.scrollLeft = target;
     }
     revealedRef.current = active;
     revealedWidthRef.current = width;
@@ -196,9 +222,11 @@ export function useTabListScroll(list: HTMLDivElement | null, activeKey: string 
     let tracked: Element | null = null;
     const follow = () => {
       reveal();
-      if (revealedRef.current === tracked) return;
+      const overflowing = list.scrollWidth > list.clientWidth + 1;
+      const nextTracked = overflowing ? revealedRef.current : null;
+      if (nextTracked === tracked) return;
       if (tracked !== null) resize.unobserve(tracked);
-      tracked = revealedRef.current;
+      tracked = nextTracked;
       if (tracked !== null) resize.observe(tracked);
     };
     // Header actions that remount within one frame widen the bar long enough for the browser to
@@ -206,7 +234,13 @@ export function useTabListScroll(list: HTMLDivElement | null, activeKey: string 
     const mutation = new MutationObserver((records) => {
       if (records.every(isLiveElapsedMutation)) return;
       const headerChanged = records.some((record) => !list.contains(record.target));
-      if (headerChanged && shownRef.current) revealedRef.current = null;
+      if (
+        headerChanged &&
+        shownRef.current &&
+        (list.scrollWidth > list.clientWidth + 1 || list.scrollLeft > 0)
+      ) {
+        revealedRef.current = null;
+      }
       follow();
     });
     mutation.observe(list.parentElement ?? list, {
