@@ -15,6 +15,7 @@ mod runtime_watch;
 mod server;
 mod shell;
 mod tray;
+mod update_auto;
 mod update_state;
 mod update_track;
 mod updater;

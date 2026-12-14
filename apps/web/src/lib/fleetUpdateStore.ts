@@ -1,7 +1,7 @@
 import { createScuttleUpdateApi, describeApiError, resourceValue } from "@scuttle/client-runtime";
 import type { FleetUpdateOverview } from "@scuttle/contracts";
-import { useEffect } from "react";
-import { installDesktopUpdate, useUpdateSnapshot } from "./appUpdate.ts";
+import { useEffect, useRef } from "react";
+import { checkDesktopUpdate, installDesktopUpdate, useUpdateSnapshot } from "./appUpdate.ts";
 import { getDesktopBridge } from "./desktopBridge.ts";
 import { isFleetRunning, reconcileDesktopUpdates } from "./fleetUpdates.ts";
 import { createResourceCache, useResource } from "./resourceCache.ts";
@@ -48,11 +48,13 @@ export const updateEverywhere = async (): Promise<void> => {
   fleetCache.patch(KEY, () => overview);
 };
 
+const NEEDS_FRESH_DESKTOP_CHECK: ReadonlySet<string> = new Set(["idle", "up-to-date", "error"]);
+
 /**
  * Installs this machine's desktop app update once a run asks for it, but never while an agent turn
  * is running, since the install restarts the app. Returns true while it waits on those turns.
  */
-export function useDesktopAppInstall(installApp: boolean): boolean {
+export function useDesktopAppInstall(installApp: boolean, checkedAt?: string): boolean {
   const turnRunning = useWorkspaceSelector((s) =>
     s.threads.some(
       (thread) => thread.status.kind === "running" || thread.status.kind === "needs-input",
@@ -60,8 +62,21 @@ export function useDesktopAppInstall(installApp: boolean): boolean {
   );
   const status = useUpdateSnapshot().desktopState?.status;
   const wanted = installApp && getDesktopBridge() !== null;
+  const needsCheck = wanted && (status === undefined || NEEDS_FRESH_DESKTOP_CHECK.has(status));
   const installable = status === "available" || status === "ready";
   const install = wanted && installable && !turnRunning;
+  const checkedForRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (!wanted) {
+      checkedForRef.current = null;
+      return;
+    }
+    const key = checkedAt ?? "requested";
+    if (!needsCheck || checkedForRef.current === key) return;
+    checkedForRef.current = key;
+    void checkDesktopUpdate().catch(() => undefined);
+  }, [wanted, needsCheck, checkedAt]);
 
   useEffect(() => {
     if (install) void installDesktopUpdate().catch(() => undefined);

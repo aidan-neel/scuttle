@@ -8,11 +8,31 @@ import type {
 
 export const THIS_MACHINE = "This machine";
 
+const isDesktopUpToDateAuthoritative = (
+  overview: FleetUpdateOverview,
+  desktop: DesktopUpdateState,
+): boolean => {
+  const localScuttle = overview.local.items.find((item) => item.kind === "scuttle");
+  if (localScuttle === undefined) return true;
+  if (
+    localScuttle.latestVersion !== undefined &&
+    desktop.currentVersion === localScuttle.latestVersion
+  ) {
+    return true;
+  }
+  if (desktop.checkedAt === undefined) return false;
+
+  return desktop.checkedAt >= overview.local.checkedAt;
+};
+
 export const reconcileDesktopUpdates = (
   overview: FleetUpdateOverview,
   desktop: DesktopUpdateState | null,
 ): FleetUpdateOverview => {
-  if (desktop?.status !== "unsupported" && desktop?.status !== "up-to-date") return overview;
+  const suppress =
+    desktop?.status === "unsupported" ||
+    (desktop?.status === "up-to-date" && isDesktopUpToDateAuthoritative(overview, desktop));
+  if (!suppress) return overview;
   return {
     ...overview,
     installApp: false,

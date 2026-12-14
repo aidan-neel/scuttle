@@ -267,6 +267,7 @@ pub fn setup(app: &mut App) -> Result<(), Box<dyn std::error::Error>> {
         sanitize_repo(env.update_repo.as_deref()),
         data_dir.clone(),
         http,
+        loopback_http,
         log.clone(),
         match &backend {
             Backend::Managed(runtime) => Some(Arc::clone(runtime)),
