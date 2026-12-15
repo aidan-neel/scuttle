@@ -65,6 +65,7 @@ struct AttachmentMenu: View {
             ScuttleIcon(.plus, size: 23)
                 .foregroundStyle(palette.fg)
                 .frame(width: 36, height: 36)
+                .background(palette.chipFill, in: Circle())
                 .contentShape(Circle().inset(by: -4))
         }
         .accessibilityLabel("Add context")
