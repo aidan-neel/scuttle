@@ -55,7 +55,7 @@ export const makeAgentMemoryOps = (deps: {
       if (!memory) {
         return yield* new AgentServiceError({
           reason: "invalid",
-          detail: `Cannot supersede memory "${memoryId}": this Scuttlehead has no memory with that id. Nothing was saved. Find valid ids with scuttle_memory_list and save again.`,
+          detail: `Cannot supersede memory "${memoryId}": this agent has no memory with that id. Nothing was saved. Find valid ids with scuttle_memory_list and save again.`,
         });
       }
       if (!memory.supersededAt) active.push(memory);

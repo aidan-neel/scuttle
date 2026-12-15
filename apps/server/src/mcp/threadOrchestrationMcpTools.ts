@@ -147,9 +147,9 @@ export const THREAD_ORCHESTRATION_MCP_TOOLS: ReadonlyArray<McpToolDefinition> = 
   },
   {
     name: "scuttle_thread_promote_to_agent",
-    title: "Promote Thread to Scuttlehead",
+    title: "Promote Thread to Agent",
     description:
-      "Turn another idle thread into a persistent Scuttlehead. The thread keeps its history, checkout, checkpoints, PRs, environment, and workers, and becomes the Scuttlehead's home thread. Scuttle seeds the Scuttlehead's purpose, instructions, memories, and scratchpad from the thread (`seedFromHistory: false` skips that). `name` and `purpose` override the seed. Fails when the thread is running, already a Scuttlehead's home, or a delegated worker. Returns the Scuttlehead's `agentId`, `link`, and `seedSource` (model, fallback, or none).",
+      "Turn another idle thread into a persistent agent. The thread keeps its history, checkout, checkpoints, PRs, environment, and workers, and becomes the agent's home thread. Scuttle seeds the agent's purpose, instructions, memories, and scratchpad from the thread (`seedFromHistory: false` skips that). `name` and `purpose` override the seed. Fails when the thread is running, already an agent's home, or a delegated worker. Returns the agent's `agentId`, `link`, and `seedSource` (model, fallback, or none).",
     inputSchema: {
       type: "object",
       properties: {

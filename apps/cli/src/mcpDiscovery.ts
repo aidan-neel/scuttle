@@ -89,7 +89,7 @@ export function connectToBots(deps: CliDeps, flag: string | undefined): McpConne
 
   if (token === null) {
     throw new Error(
-      `No Scuttleheads token at ${discovery.tokenPath}. Restart Scuttle to create one.`,
+      `No Scuttle MCP token at ${discovery.tokenPath}. Restart Scuttle to create one.`,
     );
   }
 

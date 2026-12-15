@@ -34,7 +34,7 @@ export const startBotsMcp = (options: {
   try {
     ensureBotsMcpToken(dataDir);
   } catch (error) {
-    warn(`Scuttleheads MCP is off: could not create ${paths.tokenPath} (${describe(error)}).`);
+    warn(`Scuttle MCP is off: could not create ${paths.tokenPath} (${describe(error)}).`);
   }
 
   const handler = createBotsMcpHandler({

@@ -95,12 +95,12 @@ export const buildPromotionPrompt = (input: {
 }): string => {
   const prior = input.thread.activeSummary?.trim() ?? "";
   return [
-    "A user is promoting a coding thread into a persistent Scuttlehead: a lead that keeps this thread as its home and remembers what the thread learned. Read the thread and write the Scuttlehead's starting profile.",
+    "A user is promoting a coding thread into a persistent agent: a lead that keeps this thread as its home and remembers what the thread learned. Read the thread and write the agent's starting profile.",
     "Do not use any tools. Reply with one JSON object and nothing else, with exactly these keys:",
-    '- "name": a short Scuttlehead name for the thread\'s ongoing job (at most 6 words).',
-    `- "purpose": one sentence, at most ${PURPOSE_CHARS} characters, on what this Scuttlehead is for.`,
+    '- "name": a short agent name for the thread\'s ongoing job (at most 6 words).',
+    `- "purpose": one sentence, at most ${PURPOSE_CHARS} characters, on what this agent is for.`,
     `- "conventions": Markdown, at most ${CONVENTIONS_CHARS} characters, of working rules and conventions this thread established. Empty string when none.`,
-    `- "memories": at most ${MAX_SEED_MEMORIES} durable items, each {"category": one of ${AgentMemoryCategory.literals.join(", ")}, "title", "content", "pinned"}. Pin at most ${MAX_PINNED_SEEDS}, only invariants the Scuttlehead must always see.`,
+    `- "memories": at most ${MAX_SEED_MEMORIES} durable items, each {"category": one of ${AgentMemoryCategory.literals.join(", ")}, "title", "content", "pinned"}. Pin at most ${MAX_PINNED_SEEDS}, only invariants the agent must always see.`,
     `- "scratchpad": Markdown of the thread's open work, current state, and next steps, at most ${SCRATCHPAD_MAX_CHARS} characters.`,
     "Rules: keep exact file paths, commands, branch names, ids, and links. Record decisions with their reasons. Never include secrets. Describe only what the thread shows.",
     `<thread title="${attributeValue(input.thread.title, 120)}" branch="${attributeValue(input.thread.branch, 80)}" project="${attributeValue(input.thread.projectName, 60)}" />`,
@@ -183,7 +183,7 @@ export const fallbackPromotionSeed = (
       category: "context",
       title: "Origin thread goal",
       content: truncateClean(
-        `This Scuttlehead was promoted from the thread "${singleLine(thread.title, 120)}". Goal: ${goal}`,
+        `This agent was promoted from the thread "${singleLine(thread.title, 120)}". Goal: ${goal}`,
         MEMORY_CONTENT_CHARS,
       ),
       pinned: true,
@@ -239,19 +239,19 @@ export const promotionBlock = (db: Database, thread: Thread): AgentServiceError 
   if (existing !== null) {
     return new AgentServiceError({
       reason: "conflict",
-      detail: `This thread is already the home of Scuttlehead "${existing.name}".`,
+      detail: `This thread is already the home of agent "${existing.name}".`,
     });
   }
   if (thread.status.kind === "running" || hasRunningTurn(db, thread.id)) {
     return new AgentServiceError({
       reason: "conflict",
-      detail: "Stop the running turn before promoting this thread to a Scuttlehead.",
+      detail: "Stop the running turn before promoting this thread to an agent.",
     });
   }
   if (thread.status.kind === "needs-input") {
     return new AgentServiceError({
       reason: "conflict",
-      detail: "Answer the pending approval before promoting this thread to a Scuttlehead.",
+      detail: "Answer the pending approval before promoting this thread to an agent.",
     });
   }
   const worker = readDelegationByChildThreadId(db, thread.id);

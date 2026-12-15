@@ -86,7 +86,7 @@ describe("scuttle_agent_create", () => {
     });
     expect(prompt).toContain(profile.instructionsMd);
     expect(prompt).toContain("scuttle_agent_create");
-    expect(prompt).toContain("Scuttleheads, also known as Scuttles or Heads");
+    expect(prompt).toContain("explicitly asks for a persistent agent");
   });
 
   it("rejects invalid profiles, out-of-scope sessions and duplicate names without adding agents", async () => {
