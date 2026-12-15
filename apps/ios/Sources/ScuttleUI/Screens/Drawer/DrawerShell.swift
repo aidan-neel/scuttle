@@ -64,7 +64,7 @@ struct DrawerShell: View {
     var body: some View {
         let landing = WorkspaceLanding(store)
 
-        Group {
+        ZStack {
             if landing == .workspace {
                 workspace
             } else {

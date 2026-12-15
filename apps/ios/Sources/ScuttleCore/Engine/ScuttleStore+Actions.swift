@@ -97,8 +97,9 @@ extension ScuttleStore {
         environments.removeAll { $0.id == paired.id }
         environments.append(paired)
         setConnection(makeConnectionState(for: paired, workspace: nil), for: paired.id, invalidatesThreads: false)
+        switchActiveEnvironment(paired.id)
         persistEnvironments()
-        Task { await self.refreshWorkspace(for: paired) }
+
         return paired
     }
 
