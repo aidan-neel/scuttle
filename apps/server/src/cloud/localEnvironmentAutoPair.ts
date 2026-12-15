@@ -11,7 +11,7 @@ import {
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Schema from "effect/Schema";
-import type { ServerConfigValues } from "../config.ts";
+import { desktopBuild, type ServerConfigValues } from "../config.ts";
 import type { CloudClient } from "./cloudClient.ts";
 import { CloudRequestError, CloudSignedOutError, CloudUnavailableError } from "./cloudErrors.ts";
 import type { CloudState, CloudStateStore } from "./cloudStateStore.ts";
@@ -223,9 +223,10 @@ export const makeLocalEnvironment = (
       const bound = config.port === 0 && localUrl === initialUrl ? "" : localUrl;
       const direct = reachability(bound, options.reachabilityUrl);
       const name = hostname();
+      const suffix = desktopBuild?.env === "dev" ? " (Dev)" : "";
       const platform = process.platform;
       const body = yield* Schema.decodeUnknownEffect(MachineInfo)({
-        name: name.slice(0, 100),
+        name: name.slice(0, 100 - suffix.length) + suffix,
         hostname: name,
         os: ["darwin", "linux", "win32"].includes(platform) ? platform : "other",
         arch: process.arch,

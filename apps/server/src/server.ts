@@ -129,7 +129,10 @@ export const startScuttleServer = async (
       enableTaskScheduler: true,
       enableTelemetry: true,
       cloudProjectsOptions: { autoSync: true },
-      machineHeartbeatCredsPath: machineCredsPath(process.env),
+      machineHeartbeatCredsPath: machineCredsPath(
+        process.env,
+        config.cloud.isDesktop ? config.dataDir : undefined,
+      ),
       updateOptions: {
         ...(startOptions.cliBinaryPath !== undefined
           ? { cliBinaryPath: startOptions.cliBinaryPath }

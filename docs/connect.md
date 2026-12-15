@@ -4,6 +4,12 @@ Scuttle Connect is the optional hosted service behind `https://api.usescuttle.co
 in with an email and password or with GitHub, syncs non-secret settings across devices, links
 remote machines through `scuttle pair`, and collects usage metrics.
 
+Signed-in desktop profiles automatically pair with Connect. Stable and Dev have separate workspaces
+and store their machine tokens in `cloud.json` beside their respective databases. A profile that
+already owns an automatic pairing in `~/.scuttle/cloud.json` keeps it. Setting `SCUTTLE_HOME`
+explicitly selects that folder for the pairing. Keep each profile running to reach its bots and
+threads from another device.
+
 The Scuttle Connect server implementation lives in the private `aidan-neel/scuttle-connect`
 repository rather than this repository. The desktop app, web app, local server, and CLI here talk
 to `https://api.usescuttle.com` using the wire contracts in `packages/contracts/src/cloud.ts` and
@@ -15,11 +21,11 @@ Every error body is `{ "error": "<message>" }`.
 
 ## Authentication
 
-| Credential      | Who holds it                                             | How it is sent                                                                                                       | Stored as    |
-| --------------- | -------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- | ------------ |
-| Session token   | Scuttle desktop or web server after sign-in              | `Authorization: Bearer <token>`                                                                                      | SHA-256 hash |
-| Browser session | The `/pair` and `/device` pages after GitHub sign-in     | `scuttle_session` cookie (HttpOnly, SameSite=Lax, Secure on https), accepted only with a same-origin `Origin` header | SHA-256 hash |
-| Machine token   | A paired machine, in `~/.scuttle/cloud.json` (mode 0600) | `Authorization: Bearer <token>`                                                                                      | SHA-256 hash |
+| Credential      | Who holds it                                         | How it is sent                                                                                                       | Stored as    |
+| --------------- | ---------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- | ------------ |
+| Session token   | Scuttle desktop or web server after sign-in          | `Authorization: Bearer <token>`                                                                                      | SHA-256 hash |
+| Browser session | The `/pair` and `/device` pages after GitHub sign-in | `scuttle_session` cookie (HttpOnly, SameSite=Lax, Secure on https), accepted only with a same-origin `Origin` header | SHA-256 hash |
+| Machine token   | A paired machine, in its `cloud.json` (mode 0600)    | `Authorization: Bearer <token>`                                                                                      | SHA-256 hash |
 
 A machine token can only heartbeat and revoke its own environment. Session tokens and browser
 sessions expire after 90 days without use; each use renews them.
