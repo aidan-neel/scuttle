@@ -4,20 +4,21 @@ import SwiftUI
 struct TurnView: View, Equatable {
     nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
         lhs.turn == rhs.turn && lhs.bot == rhs.bot && lhs.workerTitle == rhs.workerTitle
-            && lhs.streaming == rhs.streaming
+            && lhs.streaming == rhs.streaming && lhs.latestReply == rhs.latestReply
     }
 
     let turn: ThreadTurn
     let bot: AgentItem?
     let workerTitle: String?
     let streaming: StreamingState?
+    let latestReply: Bool
     let onRespond: (PendingApproval, String) -> Void
     let retry: () -> Void
 
     @Environment(\.palette) private var palette
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
+        VStack(alignment: .leading, spacing: isBotThread ? 6 : 16) {
             if let workerTitle, turn.userMessage.hasPrefix("You are a delegated worker ") {
                 DisclosureGroup {
                     Text(turn.userMessage)
@@ -38,22 +39,13 @@ struct TurnView: View, Equatable {
             }
 
             let thinking = (streaming?.thinkingText.isEmpty == false ? streaming?.thinkingText : nil) ?? turn.thinkingText
-            let showWork = isRunning || !turn.activities.isEmpty || !thinking.isEmpty
-            if showWork {
-                WorkProgressView(
-                    turn: turn,
-                    thinkingText: thinking,
-                    running: isRunning
-                )
-            }
+            WorkProgressView(
+                turn: turn, thinkingText: thinking, running: isRunning,
+                bot: isBotThread, replied: !assistantText.isEmpty)
+                .padding(.leading, isBotThread ? 44 : 0)
 
-            if turn.origin != "bounce" && !assistantText.isEmpty {
-                VStack(alignment: .leading, spacing: 6) {
-                    MarkdownView(text: assistantText, bubbles: isBotThread)
-                    if !isRunning {
-                        CopyMessageButton(text: assistantText)
-                    }
-                }
+            if turn.origin != "bounce" {
+                DeliveredReply(input: replyInput, bot: bot, latest: latestReply)
             }
 
             ForEach(turn.approvals.filter(\.isPending)) { approval in
@@ -63,7 +55,7 @@ struct TurnView: View, Equatable {
 
             if turn.error != nil || turn.status == "failed" {
                 HStack(spacing: 10) {
-                    Label("Turn failed", icon: .dangerCircle).foregroundStyle(palette.danger)
+                    Label(turn.error ?? "Turn failed", icon: .dangerCircle).foregroundStyle(palette.danger)
                     Spacer()
                     if !isInternal {
                         Button(action: retry) {
@@ -82,6 +74,17 @@ struct TurnView: View, Equatable {
             }
         }
         .animation(Motion.gentle, value: turn.approvals)
+    }
+
+    private var replyInput: ReplyInput {
+        let activity = turn.activities.last { $0.kind != "thinking" }
+        let approval = turn.approvals.first(where: \.isPending)
+        let pause = approval?.id ?? (activity?.status == "running" ? activity?.id : nil)
+        let duplicateError = turn.status == "failed" && assistantText == turn.error
+        return ReplyInput(
+            text: duplicateError ? "" : assistantText,
+            status: isRunning ? "running" : turn.status,
+            pause: isRunning ? pause : nil)
     }
 
     private var isBotThread: Bool { bot != nil }
@@ -108,18 +111,18 @@ struct UserBubble: View {
     @ScaledMetric(relativeTo: .body) private var size = 17.0
 
     var body: some View {
-        Text(text)
+        Text(verbatim: text)
             .font(.geist(size: size))
             .foregroundStyle(primary ? palette.onPrimary : palette.fg)
             .lineSpacing(4)
-            .padding(.horizontal, 16)
-            .padding(.vertical, 10)
+            .padding(.horizontal, primary ? 12 : 14)
+            .padding(.vertical, primary ? 6 : 8)
             .background(
                 primary ? palette.primaryFill : palette.bubble,
-                in: RoundedRectangle(cornerRadius: 20, style: .continuous)
+                in: RoundedRectangle(cornerRadius: primary ? 9 : 14, style: .continuous)
             )
             .fixedSize(horizontal: false, vertical: true)
-            .textSelection(.enabled)
+            .messageMenu(text)
             .frame(maxWidth: .infinity, alignment: .trailing)
             .padding(.leading, 56)
     }
@@ -130,38 +133,7 @@ struct StreamingTurnView: View {
     let bot: AgentItem?
 
     var body: some View {
-        if streaming.assistantText.isEmpty {
-            StartingWorkLine()
-        } else {
-            MarkdownView(text: streaming.assistantText, bubbles: bot != nil)
-        }
-    }
-}
-
-private struct CopyMessageButton: View {
-    let text: String
-
-    @Environment(\.palette) private var palette
-    @State private var didCopy = false
-
-    var body: some View {
-        Button {
-            Clipboard.copy(text)
-            didCopy = true
-        } label: {
-            ScuttleIcon(didCopy ? .check : .copy, size: 18)
-                .foregroundStyle(didCopy ? palette.success : palette.fgFaint)
-                .contentTransition(.symbolEffect(.replace))
-                .frame(width: 34, height: 34)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(PressableStyle(pressedScale: 0.9))
-        .padding(.leading, -9)
-        .accessibilityLabel(didCopy ? "Copied" : "Copy message")
-        .task(id: didCopy) {
-            guard didCopy else { return }
-            try? await Task.sleep(for: .seconds(1.6))
-            if !Task.isCancelled { didCopy = false }
-        }
+        StartingWorkLine()
+        DeliveredReply(input: ReplyInput(text: streaming.assistantText, status: "running"), bot: bot, latest: true)
     }
 }

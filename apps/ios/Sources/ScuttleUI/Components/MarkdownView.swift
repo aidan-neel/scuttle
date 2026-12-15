@@ -1,66 +1,42 @@
 import ScuttleCore
 import SwiftUI
 
-/// Assistant markdown rendered either as borderless thread prose or stacked Scuttle bot bubbles
-/// matching `apps/web/src/components/thread/messages.css` and `markdownMessages.ts`.
-struct MarkdownView: View, Equatable {
+struct MarkdownView: View {
     let text: String
-    var bubbles: Bool = false
-
     @Environment(\.palette) private var palette
 
-    nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
-        lhs.text == rhs.text
-            && lhs.bubbles == rhs.bubbles
-    }
-
     var body: some View {
-        let parsed = MarkdownParser.parse(text)
-        if bubbles {
-            let groups = MessageBlockGrouper.group(parsed)
-            VStack(alignment: .leading, spacing: 0) {
-                ForEach(Array(groups.enumerated()), id: \.element.id) { index, group in
-                    let prevIsBubble = index > 0 && groups[index - 1].isBubble
-                    let nextIsBubble = index + 1 < groups.count && groups[index + 1].isBubble
-
-                    switch group {
-                    case .bubble(_, let blocks):
-                        MarkdownBubbleView(
-                            blocks: blocks,
-                            mergesTop: prevIsBubble,
-                            mergesBottom: nextIsBubble,
-                            palette: palette
-                        )
-                        .equatable()
-                        .padding(.top, index == 0 ? 0 : (prevIsBubble ? 4 : 10))
-                    case .block(_, let block):
-                        MarkdownBlockView(block: block, inBubble: false, palette: palette)
-                            .equatable()
-                            .padding(.top, index == 0 ? 0 : 10)
-                    }
-                }
+        VStack(alignment: .leading, spacing: 14) {
+            ForEach(MarkdownParser.parse(text)) { block in
+                MarkdownBlockView(block: block, inBubble: false, palette: palette)
+                    .equatable()
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-        } else {
-            VStack(alignment: .leading, spacing: 14) {
-                ForEach(parsed) { block in
-                    MarkdownBlockView(block: block, inBubble: false, palette: palette)
-                        .equatable()
-                }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
-private struct MarkdownBubbleView: View, Equatable {
+extension View {
+    func messageMenu(_ text: String, label: String = "Copy") -> some View {
+        self.contextMenu {
+            Button { Clipboard.copy(text) } label: {
+                Label(label, systemImage: "doc.on.doc")
+            }
+        }
+        .accessibilityAction(named: Text(label)) { Clipboard.copy(text) }
+    }
+}
+
+struct MarkdownBubbleView: View, Equatable {
     let blocks: [MarkdownBlock]
+    let source: String
     let mergesTop: Bool
     let mergesBottom: Bool
     let palette: ScuttlePalette
 
     nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
         lhs.blocks == rhs.blocks
+            && lhs.source == rhs.source
             && lhs.mergesTop == rhs.mergesTop
             && lhs.mergesBottom == rhs.mergesBottom
             && lhs.palette == rhs.palette
@@ -68,10 +44,10 @@ private struct MarkdownBubbleView: View, Equatable {
 
     var body: some View {
         let shape = UnevenRoundedRectangle(
-            topLeadingRadius: mergesTop ? 6 : 20,
-            bottomLeadingRadius: mergesBottom ? 6 : 20,
-            bottomTrailingRadius: 20,
-            topTrailingRadius: 20,
+            topLeadingRadius: mergesTop ? 5 : 14,
+            bottomLeadingRadius: mergesBottom ? 5 : 14,
+            bottomTrailingRadius: 14,
+            topTrailingRadius: 14,
             style: .continuous
         )
 
@@ -82,16 +58,20 @@ private struct MarkdownBubbleView: View, Equatable {
                         .equatable()
                 }
             }
-            .padding(.horizontal, 15)
-            .padding(.vertical, 10)
+            .padding(.horizontal, 13)
+            .padding(.vertical, 8)
             .background(palette.bubble, in: shape)
+            #if os(iOS)
+            .contentShape(.contextMenuPreview, shape)
+            #endif
+            .messageMenu(source)
 
-            Spacer(minLength: 24)
+            Spacer(minLength: 0)
         }
     }
 }
 
-private struct MarkdownBlockView: View, Equatable {
+struct MarkdownBlockView: View, Equatable {
     let block: MarkdownBlock
     let inBubble: Bool
     let palette: ScuttlePalette
@@ -144,68 +124,6 @@ private struct MarkdownBlockView: View, Equatable {
             .lineSpacing(size >= 17 ? 5 : 4)
             .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: expandWidth ? .infinity : nil, alignment: .leading)
-    }
-}
-
-private enum MessageBlockGroup: Identifiable {
-    case bubble(id: Int, blocks: [MarkdownBlock])
-    case block(id: Int, block: MarkdownBlock)
-
-    var id: Int {
-        switch self {
-        case .bubble(let id, _): id
-        case .block(let id, _): id
-        }
-    }
-
-    var isBubble: Bool {
-        if case .bubble = self { return true }
-        return false
-    }
-}
-
-private enum MessageBlockGrouper {
-    static func group(_ blocks: [MarkdownBlock]) -> [MessageBlockGroup] {
-        var groups: [MessageBlockGroup] = []
-        groups.reserveCapacity(blocks.count)
-        var prevWasHeading = false
-
-        for block in blocks {
-            let isCode: Bool
-            let isListOrQuote: Bool
-            let isHeading: Bool
-            switch block {
-            case .code:
-                isCode = true
-                isListOrQuote = false
-                isHeading = false
-            case .list, .quote:
-                isCode = false
-                isListOrQuote = true
-                isHeading = false
-            case .heading:
-                isCode = false
-                isListOrQuote = false
-                isHeading = true
-            case .paragraph:
-                isCode = false
-                isListOrQuote = false
-                isHeading = false
-            }
-
-            let continues = isListOrQuote || prevWasHeading
-            prevWasHeading = isHeading
-
-            if isCode {
-                groups.append(.block(id: block.id, block: block))
-            } else if continues, case .bubble(let id, var existing) = groups.last {
-                existing.append(block)
-                groups[groups.count - 1] = .bubble(id: id, blocks: existing)
-            } else {
-                groups.append(.bubble(id: block.id, blocks: [block]))
-            }
-        }
-        return groups
     }
 }
 
@@ -379,7 +297,6 @@ struct CodeBlockView: View {
 
     @Environment(\.palette) private var palette
     @Environment(\.isSnapshotRendering) private var isSnapshotRendering
-    @State private var didCopy = false
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
@@ -390,7 +307,6 @@ struct CodeBlockView: View {
                     .font(.geist(size: 11, weight: .medium, mono: true))
                     .foregroundStyle(palette.fgSubtle)
                 Spacer()
-                copyButton
             }
             .padding(.leading, 14)
             .padding(.trailing, 6)
@@ -411,7 +327,7 @@ struct CodeBlockView: View {
             .foregroundStyle(palette.fg)
             .lineSpacing(3)
             .padding(14)
-            .textSelection(.enabled)
+            .messageMenu(code, label: "Copy code")
 
         if isSnapshotRendering {
             text
@@ -425,28 +341,4 @@ struct CodeBlockView: View {
         }
     }
 
-    private var copyButton: some View {
-        Button {
-            Clipboard.copy(code)
-            didCopy = true
-            Task { await resetCopied() }
-        } label: {
-            Label(didCopy ? "Copied" : "Copy", icon: didCopy ? .check : .copy)
-                .font(.geist(size: 11, weight: .medium))
-                .foregroundStyle(didCopy ? palette.success : palette.fgMuted)
-                .padding(.horizontal, 8)
-                .frame(height: 24)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(PressableStyle())
-    }
-
-    private func resetCopied() async {
-        do {
-            try await Task.sleep(for: .seconds(1.6))
-        } catch {
-            return
-        }
-        withAnimation(.easeOut(duration: 0.2)) { didCopy = false }
-    }
 }

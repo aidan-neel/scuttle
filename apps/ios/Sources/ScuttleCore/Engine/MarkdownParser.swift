@@ -140,7 +140,22 @@ public enum MarkdownParser {
         return parsed.blocks
     }
 
+    public static func messageBlocks(_ text: String, complete: Bool) -> [(block: MarkdownBlock, source: String)] {
+        let parsed = parseDocument(text, startOffset: 0, initialBlocks: [])
+        let count = complete ? parsed.blocks.count : parsed.stableBlockCount
+        let bytes = text.utf8
+        var start = bytes.startIndex
+
+        return parsed.blocks.prefix(count).map { block in
+            let end = bytes.index(bytes.startIndex, offsetBy: parsed.ends[block.id])
+            let source = String(decoding: bytes[start..<end], as: UTF8.self)
+            start = end
+            return (block, source.trimmingCharacters(in: .newlines))
+        }
+    }
+
     private struct ParseResult {
+        let ends: [Int]
         let blocks: [MarkdownBlock]
         let checkpointOffset: Int
         let stableBlockCount: Int
@@ -191,6 +206,8 @@ public enum MarkdownParser {
     ) -> ParseResult {
         let count = buf.count
         var blocks = initialBlocks
+        var pos = startOffset
+        var ends: [Int] = []
         var nextId = blocks.count
         var checkpointOffset = startOffset
         var stableBlockCount = blocks.count
@@ -255,6 +272,7 @@ public enum MarkdownParser {
             let content = paraHasCR
                 ? String(decoding: paraScratch, as: UTF8.self)
                 : String(decoding: buf[paraStart..<paraEnd], as: UTF8.self)
+            ends.append(pos)
             blocks.append(.paragraph(id: nextId, text: content))
             nextId += 1
             paraActive = false
@@ -263,6 +281,7 @@ public enum MarkdownParser {
 
         func flushQuote() {
             guard !quoteLines.isEmpty else { return }
+            ends.append(pos)
             blocks.append(.quote(id: nextId, text: quoteLines.joined(separator: "\n")))
             nextId += 1
             quoteLines.removeAll(keepingCapacity: true)
@@ -270,6 +289,7 @@ public enum MarkdownParser {
 
         func flushList() {
             guard !listItems.isEmpty else { return }
+            ends.append(pos)
             blocks.append(.list(id: nextId, items: listItems))
             nextId += 1
             listItems.removeAll(keepingCapacity: true)
@@ -281,7 +301,6 @@ public enum MarkdownParser {
             flushList()
         }
 
-        var pos = startOffset
         while true {
             let nlIdx = findNewline(in: buf, from: pos, count: count)
             let hasNewline = nlIdx != nil
@@ -300,6 +319,7 @@ public enum MarkdownParser {
                     } else {
                         code = String(decoding: buf[fenceStart..<fenceEnd], as: UTF8.self)
                     }
+                    ends.append(rawEnd)
                     blocks.append(.code(id: nextId, language: fenceLang, code: code))
                     nextId += 1
                     fenceHasLines = false
@@ -327,6 +347,7 @@ public enum MarkdownParser {
                 }
             } else if let heading = parseHeading(buf, from: pos, to: lineEnd) {
                 flushAll()
+                ends.append(rawEnd)
                 blocks.append(.heading(id: nextId, level: heading.level, text: heading.text))
                 nextId += 1
             } else if buf[trimmedStart] == 0x3E {
@@ -350,6 +371,7 @@ public enum MarkdownParser {
             if let nlIdx {
                 pos = nlIdx + 1
             } else {
+                pos = count
                 break
             }
         }
@@ -363,12 +385,14 @@ public enum MarkdownParser {
             } else {
                 code = String(decoding: buf[fenceStart..<fenceEnd], as: UTF8.self)
             }
+            ends.append(count)
             blocks.append(.code(id: nextId, language: fenceLang, code: code))
         } else {
             flushAll()
         }
 
         return ParseResult(
+            ends: ends,
             blocks: blocks,
             checkpointOffset: checkpointOffset,
             stableBlockCount: stableBlockCount
