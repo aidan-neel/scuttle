@@ -2,11 +2,7 @@ import SwiftUI
 
 extension View {
     func scuttleGlass<S: Shape>(in shape: S) -> some View {
-        modifier(GlassSurface(shape: shape, isInteractive: false))
-    }
-
-    func scuttleGlassControl<S: Shape>(in shape: S) -> some View {
-        modifier(GlassSurface(shape: shape, isInteractive: true))
+        modifier(GlassSurface(shape: shape))
     }
 }
 
@@ -29,7 +25,6 @@ struct GlassGroup<Content: View>: View {
 
 private struct GlassSurface<S: Shape>: ViewModifier {
     let shape: S
-    let isInteractive: Bool
 
     @Environment(\.palette) private var palette
     @Environment(\.isSnapshotRendering) private var isSnapshotRendering
@@ -41,7 +36,7 @@ private struct GlassSurface<S: Shape>: ViewModifier {
         } else {
             #if compiler(>=6.2)
             if #available(iOS 26.0, macOS 26.0, *) {
-                content.glassEffect(isInteractive ? Glass.regular.interactive() : Glass.regular, in: shape)
+                content.glassEffect(Glass.regular, in: shape)
             } else {
                 legacy(content)
             }

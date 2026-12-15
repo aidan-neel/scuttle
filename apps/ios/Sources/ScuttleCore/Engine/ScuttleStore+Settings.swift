@@ -45,6 +45,7 @@ extension ScuttleStore {
             resolvedProjectId = try await ensureScratchProject(in: targetEnvId).id
         }
         let client = try await clientForEnvironment(targetEnvId)
+        let session = auth
         let created = try await client.createAgent(CreateAgentPayload(
             projectId: resolvedProjectId,
             name: name,
@@ -54,7 +55,9 @@ extension ScuttleStore {
             instructionsMd: instructionsMd,
             startOnboarding: startOnboarding
         ))
+        guard session == auth else { return created }
         if let env = environments.first(where: { $0.id == targetEnvId }) {
+            applyEventToWorkspace(envId: env.id, event: .agentUpserted(created))
             await refreshWorkspace(for: env)
         } else {
             await refreshActiveWorkspace()

@@ -104,7 +104,7 @@ private struct DraftWelcome: View {
                                 .foregroundStyle(palette.fg)
                                 .padding(.horizontal, 18)
                                 .frame(height: 40)
-                                .scuttleGlassControl(in: Capsule())
+                                .scuttleGlass(in: Capsule())
                                 .contentShape(Capsule())
                         }
                         .buttonStyle(PressableStyle(pressedScale: 0.96))

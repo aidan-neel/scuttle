@@ -58,7 +58,9 @@ struct DrawerIndex {
         }
         return byBotId.values.filter { scope != .needsYou || $0.needsInput }.sorted { lhs, rhs in
             if (lhs.bot.pinned == true) != (rhs.bot.pinned == true) { return lhs.bot.pinned == true }
-            return (lhs.thread?.updatedAt ?? lhs.bot.updatedAt ?? "") > (rhs.thread?.updatedAt ?? rhs.bot.updatedAt ?? "")
+            let left = lhs.thread?.updatedAt ?? lhs.bot.updatedAt ?? ""
+            let right = rhs.thread?.updatedAt ?? rhs.bot.updatedAt ?? ""
+            return left == right ? lhs.bot.id < rhs.bot.id : left > right
         }
     }
 

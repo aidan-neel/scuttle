@@ -41,10 +41,9 @@ private struct ButtonSurface<S: InsettableShape>: ViewModifier {
                 if !primary {
                     shape.strokeBorder(palette.edgeStrong, lineWidth: 1)
                 }
-                if pressed {
-                    shape.fill(primary ? .black.opacity(0.15) : palette.chipFill)
-                        .allowsHitTesting(false)
-                }
+                shape.fill(primary ? .black.opacity(0.15) : palette.chipFill)
+                    .opacity(pressed ? 1 : 0)
+                    .allowsHitTesting(false)
             }
             .opacity(enabled ? 1 : 0.42)
     }

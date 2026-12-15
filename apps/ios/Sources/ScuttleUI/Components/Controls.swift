@@ -2,17 +2,20 @@ import SwiftUI
 
 struct PressableStyle: PrimitiveButtonStyle {
     var pressedScale: CGFloat = 0.93
+    var navigates = false
 
     func makeBody(configuration: Configuration) -> some View {
-        FeedbackButton(configuration: configuration, scale: pressedScale) {
+        FeedbackButton(configuration: configuration, scale: pressedScale, navigates: navigates) {
             configuration.label.contentShape(Rectangle())
         }
     }
 }
 
 struct RowButtonStyle: PrimitiveButtonStyle {
+    var navigates = false
+
     func makeBody(configuration: Configuration) -> some View {
-        FeedbackButton(configuration: configuration, scale: 0.98, row: true) {
+        FeedbackButton(configuration: configuration, scale: 0.98, row: true, navigates: navigates) {
             configuration.label.contentShape(Rectangle())
         }
     }
@@ -22,58 +25,101 @@ struct FeedbackButton<Label: View>: View {
     let configuration: PrimitiveButtonStyleConfiguration
     let scale: CGFloat
     var row = false
+    var navigates = false
     @ViewBuilder let label: () -> Label
 
     @Environment(\.hapticsEnabled) private var hapticsEnabled
-    @Environment(\.palette) private var palette
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var held = false
-    @State private var highlightUntil: ContinuousClock.Instant?
+    @Environment(\.isEnabled) private var enabled
+    @State private var down: ContinuousClock.Instant?
+    @State private var feedback: PressTiming?
+    @State private var pendingNavigation = false
 
     var body: some View {
-        let active = held || highlightUntil != nil
-        let press = Animation.timingCurve(0.25, 0.1, 0.25, 1, duration: 0.17)
-        let release = Animation.spring(duration: 0.39, bounce: 0.12)
+        let active = down != nil || feedback != nil
 
-        Button(role: configuration.role) {
-            highlightUntil = .now + .milliseconds(155)
+        Button(role: configuration.role, action: activate, label: label)
+            .buttonStyle(PressTrackingStyle(down: $down))
+            .modifier(PressEffect(active: active, scale: scale, row: row))
+            .task(id: feedback) {
+                guard let feedback else { return }
 
-            if row {
-                Haptics.selection(enabled: hapticsEnabled)
-            } else {
-                Haptics.tap(enabled: hapticsEnabled)
+                if pendingNavigation {
+                    try? await Task.sleep(until: feedback.navigate, clock: .continuous)
+                    guard !Task.isCancelled else { return }
+                    pendingNavigation = false
+                    if enabled { configuration.trigger() }
+                }
+
+                try? await Task.sleep(until: feedback.release, clock: .continuous)
+                guard !Task.isCancelled else { return }
+                self.feedback = nil
             }
-
-            configuration.trigger()
-        } label: {
-            label()
-        }
-        .buttonStyle(PressTrackingStyle(held: $held))
-        .environment(\.scuttlePressed, active)
-        .background {
-            if row {
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .fill(palette.fg.opacity(active ? 0.12 : 0))
+            .onDisappear {
+                down = nil
+                pendingNavigation = false
+                feedback = nil
             }
+    }
+
+    private func activate() {
+        guard !pendingNavigation else { return }
+        if row {
+            Haptics.selection(enabled: hapticsEnabled)
+        } else {
+            Haptics.tap(enabled: hapticsEnabled)
         }
-        .opacity(active && !row ? 0.76 : 1)
-        .scaleEffect(active && !reduceMotion ? scale : 1)
-        .animation(active || reduceMotion ? press : release, value: active)
-        .task(id: highlightUntil) {
-            guard let deadline = highlightUntil else { return }
-            try? await Task.sleep(until: deadline, clock: .continuous)
-            guard !Task.isCancelled else { return }
-            highlightUntil = nil
-        }
+
+        let now = ContinuousClock.now
+        let timing = PressTiming(down: down, lift: now)
+        feedback = timing.release > now ? timing : nil
+        pendingNavigation = navigates && !reduceMotion && timing.navigate > now
+        if !pendingNavigation { configuration.trigger() }
+    }
+}
+
+struct PressTiming: Equatable {
+    let navigate: ContinuousClock.Instant
+    let release: ContinuousClock.Instant
+
+    init(down: ContinuousClock.Instant?, lift: ContinuousClock.Instant) {
+        let start = down ?? lift
+        navigate = start + .milliseconds(100)
+        release = start + .milliseconds(165)
     }
 }
 
 private struct PressTrackingStyle: ButtonStyle {
-    @Binding var held: Bool
+    @Binding var down: ContinuousClock.Instant?
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .onChange(of: configuration.isPressed) { _, down in held = down }
+            .onChange(of: configuration.isPressed) { _, pressed in
+                down = pressed ? .now : nil
+            }
+    }
+}
+
+struct PressEffect: ViewModifier {
+    let active: Bool
+    let scale: CGFloat
+    var row = false
+
+    @Environment(\.palette) private var palette
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func body(content: Content) -> some View {
+        content
+            .environment(\.scuttlePressed, active)
+            .background {
+                if row {
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .fill(palette.fg.opacity(active ? 0.12 : 0))
+                }
+            }
+            .opacity(active && !row ? 0.82 : 1)
+            .scaleEffect(active && !reduceMotion ? scale : 1)
+            .animation(active ? Motion.press : Motion.release, value: active)
     }
 }
 

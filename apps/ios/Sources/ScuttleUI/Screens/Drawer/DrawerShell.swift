@@ -123,6 +123,7 @@ struct DrawerShell: View {
         DrawerView(
             store: store,
             selected: currentThreadId,
+            isOpen: isDrawerOpen,
             navigate: openRoute,
             compose: startDraft,
             present: { sheet = $0 },
@@ -242,7 +243,7 @@ struct DrawerShell: View {
             navigatingEnvId = envId
             store.switchActiveEnvironment(envId)
         }
-        children = []
+        if !children.isEmpty { children = [] }
         route = target
         setDrawerOpen(false)
     }

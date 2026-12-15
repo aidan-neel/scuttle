@@ -75,7 +75,7 @@ struct PhotoPickerSheet: View {
         .overlay(alignment: .bottom) {
             HStack {
                 Button { dismiss() } label: {
-                    ScuttleIcon(.chevronLeft).frame(width: 46, height: 46).scuttleGlassControl(in: Circle())
+                    ScuttleIcon(.chevronLeft).frame(width: 46, height: 46).scuttleGlass(in: Circle())
                 }
                 .accessibilityLabel("Cancel")
                 Spacer()

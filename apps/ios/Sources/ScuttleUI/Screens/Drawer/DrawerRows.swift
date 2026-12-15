@@ -28,7 +28,7 @@ struct DrawerRow: View {
 
     var body: some View {
         Button(action: open) { row }
-            .buttonStyle(RowButtonStyle())
+            .buttonStyle(RowButtonStyle(navigates: true))
             .padding(.horizontal, 12)
             .accessibilityAddTraits(selected ? .isSelected : [])
             .contextMenu {
@@ -265,6 +265,7 @@ struct BotListRow: View {
     let store: ScuttleStore
     let entry: UnifiedBot
     let showsMachine: Bool
+    let selected: Bool
     let open: () -> Void
 
     @Environment(\.palette) private var palette
@@ -296,8 +297,10 @@ struct BotListRow: View {
             .padding(.horizontal, 12)
             .padding(.vertical, 8)
             .frame(minHeight: 54)
+            .background(selected ? palette.raised : .clear, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
         }
-        .buttonStyle(RowButtonStyle())
+        .buttonStyle(RowButtonStyle(navigates: true))
+        .accessibilityAddTraits(selected ? .isSelected : [])
         .padding(.horizontal, 12)
         .disabled(entry.bot.threadId == nil)
     }

@@ -18,11 +18,11 @@ struct CanvasHeader<Content: View>: View {
             Button(action: onLeading) {
                 leadingGlyph
                     .frame(width: 44, height: 44)
-                    .scuttleGlassControl(in: Circle())
+                    .scuttleGlass(in: Circle())
                     .contentShape(Circle())
                     .overlay(alignment: .topTrailing) { badge }
             }
-            .buttonStyle(PressableStyle(pressedScale: 0.92))
+            .buttonStyle(PressableStyle(pressedScale: 0.92, navigates: true))
             .accessibilityLabel(leading == .back ? "Back" : "Open threads")
             .accessibilityValue(badgeCount > 0 ? "\(badgeCount) need attention" : "")
 
@@ -92,7 +92,7 @@ struct HeaderTitle: View {
             .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
             .contentShape(Rectangle())
         }
-        .buttonStyle(PressableStyle(pressedScale: 0.98))
+        .buttonStyle(PressableStyle(pressedScale: 0.98, navigates: true))
         .accessibilityHint("Shows thread actions")
     }
 }
@@ -122,7 +122,7 @@ struct HeaderIconButton: View {
                 .frame(width: 42, height: 44)
                 .contentShape(Rectangle())
         }
-        .buttonStyle(PressableStyle(pressedScale: 0.9))
+        .buttonStyle(PressableStyle(pressedScale: 0.9, navigates: true))
         .accessibilityLabel(label)
     }
 }

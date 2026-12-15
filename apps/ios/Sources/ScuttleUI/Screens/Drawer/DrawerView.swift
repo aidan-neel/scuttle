@@ -4,6 +4,7 @@ import SwiftUI
 struct DrawerView: View {
     let store: ScuttleStore
     let selected: String?
+    let isOpen: Bool
     let navigate: (String?, ShellRoute) -> Void
     let compose: () -> Void
     let present: (ShellSheet) -> Void
@@ -14,16 +15,41 @@ struct DrawerView: View {
     @State private var query = ""
     @State private var scope: SearchScope = .all
     @State private var showPinned = true
+    @State private var pendingBot: PendingBot?
     @State private var deleting: UnifiedThread?
     @State private var deleteError: String?
     @FocusState private var searchFocused: Bool
+
+    private struct PendingBot: Equatable {
+        let env: String?
+        let id: String
+    }
 
     var body: some View {
         let index = DrawerIndex(store: store, prefs: prefs, query: query, scope: scope)
         let isFiltering = index.isFiltering
 
-        ScuttleActionList {
-            listing(index)
+        ScrollViewReader { scroll in
+            ScuttleActionList {
+                listing(index)
+            }
+            .onChange(of: isOpen) {
+                pendingBot = nil
+                guard isOpen, !isFiltering, let selected,
+                      let bot = index.bots.first(where: { $0.bot.threadId == selected }) else { return }
+
+                var transaction = Transaction()
+                transaction.disablesAnimations = true
+                withTransaction(transaction) { scroll.scrollTo(bot.id) }
+            }
+        }
+        .task(id: pendingBot) {
+            guard let pendingBot else { return }
+            try? await Task.sleep(for: .milliseconds(110))
+            guard !Task.isCancelled, isOpen else { return }
+
+            self.pendingBot = nil
+            openBot(pendingBot.env, threadId: pendingBot.id)
         }
         .refreshable { await store.refreshAccountAndWorkspaces() }
         .safeAreaInset(edge: .top, spacing: 0) { header }
@@ -113,7 +139,7 @@ struct DrawerView: View {
             ScuttleIcon(.dots, size: 22)
                 .foregroundStyle(palette.fg)
                 .frame(width: 48, height: 48)
-                .scuttleGlassControl(in: Circle())
+                .scuttleGlass(in: Circle())
                 .contentShape(Circle())
         }
         .accessibilityLabel("Workspace menu")
@@ -156,14 +182,13 @@ struct DrawerView: View {
                 .accessibilityAddTraits(.isHeader)
             Spacer()
             Button { present(.createBot) } label: {
-                Label("New bot", icon: .plus)
-                    .frame(minHeight: 44)
-                    .contentShape(Rectangle())
+                NewBotLabel()
             }
-            .buttonStyle(PressableStyle())
+            .buttonStyle(PressableStyle(pressedScale: 0.92, navigates: true))
         }
         .font(.geist(size: 15, weight: .medium))
-        .padding(.horizontal, 24)
+        .padding(.leading, 24)
+        .padding(.trailing, 14)
 
         if bots.isEmpty {
             Text(botEmptyState)
@@ -190,9 +215,24 @@ struct DrawerView: View {
     }
 
     private func botRow(_ entry: UnifiedBot) -> some View {
-        BotListRow(store: store, entry: entry, showsMachine: showsMachine) {
-            if let id = entry.bot.threadId { navigate(entry.envId, .thread(id)) }
+        let active = selected != nil && entry.bot.threadId == selected
+        return BotListRow(store: store, entry: entry, showsMachine: showsMachine, selected: active) {
+            guard let id = entry.bot.threadId else { return }
+            if searchFocused {
+                searchFocused = false
+                pendingBot = PendingBot(env: entry.envId, id: id)
+            } else {
+                openBot(entry.envId, threadId: id)
+            }
         }
+    }
+
+    private func openBot(_ env: String?, threadId: String) {
+        var transition = Transaction()
+        if scope != .archived && (scope != .all || !query.isEmpty) {
+            transition.addAnimationCompletion(criteria: .removed) { endSearch() }
+        }
+        withTransaction(transition) { navigate(env, .thread(threadId)) }
     }
 
     @ViewBuilder private func library(_ threads: [UnifiedThread]) -> some View {
@@ -295,5 +335,22 @@ struct DrawerView: View {
         query = ""
         scope = .all
         searchFocused = false
+    }
+}
+
+private struct NewBotLabel: View {
+    @Environment(\.scuttlePressed) private var pressed
+    @Environment(\.palette) private var palette
+
+    var body: some View {
+        HStack(spacing: 4) {
+            ScuttleIcon(.plus, size: 17)
+            Text("New bot")
+        }
+        .padding(.horizontal, 10)
+        .frame(minHeight: 34)
+        .background(palette.fg.opacity(pressed ? 0.18 : 0), in: Capsule())
+        .frame(minHeight: 44)
+        .contentShape(Rectangle())
     }
 }
