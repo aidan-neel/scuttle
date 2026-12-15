@@ -204,6 +204,7 @@ struct ThreadScreen: View {
 
                 ForEach(handoffs[turn.id] ?? []) { EnvironmentHandoffCard(handoff: $0, hostName: host) }
             }
+            .modifier(SendEntrance(sent: justSent && !snapshot && !reduced ? outgoing?.sent : nil))
         }
     }
 

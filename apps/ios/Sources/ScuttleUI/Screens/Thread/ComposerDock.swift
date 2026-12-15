@@ -142,7 +142,7 @@ private struct ComposerEditor: View {
         .padding(.bottom, 6)
         .task(id: submittedAt) {
             guard submittedAt != nil, focused else { return }
-            try? await Task.sleep(for: .milliseconds(200))
+            try? await Task.sleep(for: .milliseconds(245))
             guard !Task.isCancelled, draft.isEmpty, photos.isEmpty else { return }
             focused = false
         }
