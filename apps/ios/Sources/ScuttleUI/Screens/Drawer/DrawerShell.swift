@@ -162,8 +162,12 @@ struct DrawerShell: View {
                 openDrawer: { setDrawerOpen(true) },
                 manage: { sheet = .environments },
                 openSettings: { sheet = .settings }
-            ) { id, edits in
+            ) { envId, id, edits in
                 guard route == target else { return }
+                if envId != store.activeEnvironmentId {
+                    navigatingEnvId = envId
+                    store.switchActiveEnvironment(envId)
+                }
                 carryOverDraft = edits
                 route = .thread(id)
             }

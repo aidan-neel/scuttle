@@ -1,3 +1,4 @@
+import ScuttleCore
 import SwiftUI
 
 enum SendState: Equatable {
@@ -6,6 +7,8 @@ enum SendState: Equatable {
 
 struct ComposerCard<Attach: View, Model: View>: View {
     @Binding var draft: String
+    @Binding var photos: [PhotoUpload]
+    let loadingPhotos: Bool
     var focused: FocusState<Bool>.Binding
     let placeholder: String
     let send: SendState
@@ -19,22 +22,30 @@ struct ComposerCard<Attach: View, Model: View>: View {
     @Environment(\.accessibilityReduceMotion) private var reduced
 
     var body: some View {
-        let isExpanded = focused.wrappedValue || !draft.isEmpty
+        let isExpanded = focused.wrappedValue || !draft.isEmpty || !photos.isEmpty || loadingPhotos
         let shape = RoundedRectangle(cornerRadius: 26, style: .continuous)
 
-        ComposerLayout(isExpanded: isExpanded) {
-            attach()
-            field(isExpanded: isExpanded)
-            ZStack {
-                if isExpanded {
-                    model().transition(.identity)
-                }
+        VStack(spacing: 0) {
+            if !photos.isEmpty || loadingPhotos {
+                PhotoStrip(photos: $photos, loading: loadingPhotos)
+                    .transition(.identity)
             }
-            .opacity(isExpanded ? 1 : 0)
-            .animation(reduced ? nil : .easeOut(duration: 0.12).delay(0.13), value: isExpanded)
-            SendButton(state: send, onSend: onSend, onStop: onStop)
+            ComposerLayout(isExpanded: isExpanded) {
+                attach()
+                field(isExpanded: isExpanded)
+                ZStack {
+                    if isExpanded {
+                        model().transition(.identity)
+                    }
+                }
+                .opacity(isExpanded ? 1 : 0)
+                .animation(reduced ? nil : .easeOut(duration: 0.12).delay(0.13), value: isExpanded)
+                SendButton(state: send, onSend: onSend, onStop: onStop)
+            }
         }
+        .animation(reduced ? nil : .smooth(duration: 0.22), value: photos.count)
         .padding(6)
+        .clipShape(shape)
         .scuttleGlass(in: shape)
         .animation(reduced ? nil : .smooth(duration: 0.28), value: isExpanded)
     }

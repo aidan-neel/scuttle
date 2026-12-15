@@ -6,7 +6,6 @@ struct EnvironmentsSheet: View {
 
     @Environment(WorkspacePreferences.self) private var prefs
     @Environment(\.palette) private var palette
-    @Environment(\.dismiss) private var dismiss
     @State private var pairing = false
     @State private var direct = false
     @State private var removing: LinkedEnvironment?
@@ -89,18 +88,8 @@ struct EnvironmentsSheet: View {
 
     private func machine(_ env: LinkedEnvironment) -> some View {
         SwipeRow {
-            Button {
-                Task {
-                    await store.selectEnvironment(env.id)
-                    dismiss()
-                }
-            } label: {
-                MachineRow(
-                    environment: env, transport: store.connections[env.id]?.transport,
-                    isActive: env.id == store.activeEnvironmentId)
-            }
-            .buttonStyle(RowButtonStyle())
-            .contextMenu { actions(env) }
+            MachineRow(environment: env, transport: store.connections[env.id]?.transport)
+                .contextMenu { actions(env) }
         } actions: {
             actions(env)
         }

@@ -41,21 +41,23 @@ extension WorkspaceSnapshot {
 
 struct ComposerDock: View {
     let store: ScuttleStore
-    var project: Project?
+    var pool: WorkspacePool?
+    var projectId: WorkspacePool.Entry.ID?
     var thread: ThreadItem?
     var botName: String?
     var isRunning = false
     var initialDraft = ""
     var focusOnOpen = false
-    var created: ((String, String) -> Void)?
+    var created: ((String, String, String) -> Void)?
     var openSettings: (() -> Void)?
-    var onOptimisticSend: ((String?) -> Void)?
+    var onOptimisticSend: ((String?, [PhotoUpload]) -> Void)?
     @Environment(WorkspacePreferences.self) private var prefs
 
     var body: some View {
-        let choices = store.activeWorkspace.modelChoices.filter { !prefs.isHiddenModel($0.id) }
+        let catalog = pool?.catalog(for: projectId) ?? store.activeWorkspace
+        let choices = catalog.modelChoices.filter { !prefs.isHiddenModel($0.id) }
         ComposerEditor(
-            store: store, project: project, created: created, thread: thread, botName: botName,
+            store: store, pool: pool, projectId: projectId, catalog: catalog, created: created, thread: thread, botName: botName,
             isRunning: isRunning, focusOnOpen: focusOnOpen, defaultChoice: defaultChoice(from: choices),
             openSettings: openSettings, onOptimisticSend: onOptimisticSend, draft: initialDraft)
     }
@@ -76,21 +78,25 @@ struct ComposerDock: View {
 
 private struct ComposerEditor: View {
     let store: ScuttleStore
-    let project: Project?
-    let created: ((String, String) -> Void)?
+    let pool: WorkspacePool?
+    let projectId: WorkspacePool.Entry.ID?
+    let catalog: WorkspaceSnapshot
+    let created: ((String, String, String) -> Void)?
     let thread: ThreadItem?
     let botName: String?
     let isRunning: Bool
     let focusOnOpen: Bool
     let defaultChoice: ModelChoice?
     let openSettings: (() -> Void)?
-    let onOptimisticSend: ((String?) -> Void)?
+    let onOptimisticSend: ((String?, [PhotoUpload]) -> Void)?
 
     @Environment(FailedDrafts.self) private var failedDrafts
     @Environment(WorkspacePreferences.self) private var prefs
     @Environment(\.palette) private var palette
     @Environment(\.isSnapshotRendering) private var snapshot
     @State var draft: String
+    @State private var photos: [PhotoUpload] = []
+    @State private var loadingPhotos = false
     @State private var override: ModelChoice?
     @State private var effort: String?
     @State private var pendingId: String?
@@ -116,14 +122,15 @@ private struct ComposerEditor: View {
             }
 
             ComposerCard(
-                draft: $draft,
+                draft: $draft, photos: $photos, loadingPhotos: loadingPhotos,
                 focused: $focused,
                 placeholder: botName.map { "Message \($0)" } ?? "Ask anything",
                 send: sendState,
                 onSend: send,
                 onStop: stop
             ) {
-                AttachmentMenu(text: $draft).disabled(busy)
+                AttachmentMenu(text: $draft, photos: $photos, loadingPhotos: $loadingPhotos)
+                    .disabled(busy || loadingPhotos)
             } model: {
                 ModelCapsule(choice: choice, effort: effort) { pickingModel = true }
                     .disabled(busy)
@@ -144,8 +151,9 @@ private struct ComposerEditor: View {
         }
         .onDisappear {
             mounted = false
-            guard let thread, let draftEnvironment, !draft.isEmpty else { return }
-            failedDrafts.save(draft, environment: draftEnvironment, thread: thread.id)
+            guard let thread, let draftEnvironment, !draft.isEmpty || !photos.isEmpty else { return }
+            failedDrafts.save(draft, environment: draftEnvironment, thread: thread.id, photos: photos)
+            photos = []
             draft = ""
         }
         .onChange(of: store.activeEnvironmentId) {
@@ -157,9 +165,14 @@ private struct ComposerEditor: View {
             sendToken = nil
             busy = false
         }
+        .onChange(of: projectId) {
+            override = nil
+            effort = nil
+            error = nil
+        }
         .sheet(isPresented: $pickingModel) {
             ModelPickerSheet(
-                workspace: store.activeWorkspace, selected: choice, effort: effort,
+                workspace: catalog, selected: choice, effort: effort,
                 onSelect: { picked, level in
                     override = picked
                     effort = level
@@ -172,8 +185,8 @@ private struct ComposerEditor: View {
     }
 
     private var sendState: SendState {
-        let empty = draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        if busy { return .busy }
+        let empty = photos.isEmpty && draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        if busy || loadingPhotos { return .busy }
         if isRunning && empty && thread != nil { return .stop }
         if empty { return .idle }
         guard isRunning else { return .send }
@@ -189,14 +202,15 @@ private struct ComposerEditor: View {
         guard let env = store.activeEnvironmentId,
             let restored = failedDrafts.take(environment: env, thread: thread?.id)
         else { return }
-        draft = draft.isEmpty ? restored : restored + "\n" + draft
+        draft = [restored.text, draft].filter { !$0.isEmpty }.joined(separator: "\n")
+        photos.insert(contentsOf: restored.photos, at: 0)
     }
 
     private var choice: ModelChoice? { override ?? defaultChoice }
 
     private func send() {
         let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !busy, !text.isEmpty else { return }
+        guard !busy, !loadingPhotos, !text.isEmpty || !photos.isEmpty else { return }
         guard let choice else {
             error = "No models available — enable or sign in to a provider in Settings."
             Haptics.warning(enabled: store.preferences.hapticsEnabled)
@@ -208,12 +222,20 @@ private struct ComposerEditor: View {
             providerId: base.providerId, providerKind: base.providerKind,
             model: base.model, effort: level == "" ? nil : level)
         let env = store.activeEnvironmentId
+        let destination = pool?.target(for: projectId, model: choice)
+        guard thread != nil || destination != nil else {
+            error = "This project or model is unavailable. Choose another."
+            return
+        }
+
         error = nil
         let submitted = draft
+        let submittedPhotos = photos
+        photos = []
         focused = false
         draft = ""
-        onOptimisticSend?(text)
         let queueOnServer = isRunning && thread != nil
+        if !queueOnServer { onOptimisticSend?(text, submittedPhotos) }
         let targetThread = thread?.id ?? pendingId
         let token = UUID()
         sendToken = token
@@ -227,7 +249,7 @@ private struct ComposerEditor: View {
             }
             do {
                 guard env == store.activeEnvironmentId else {
-                    if let env { failedDrafts.save(submitted, environment: env, thread: targetThread) }
+                    if let env { failedDrafts.save(submitted, environment: env, thread: targetThread, photos: submittedPhotos) }
                     return
                 }
                 let id: String
@@ -236,40 +258,48 @@ private struct ComposerEditor: View {
                     let dispatchMode = queueOnServer ? store.preferences.activeTurnDispatch : "auto"
                     try await store.sendTurn(
                         threadId: id, prompt: text, mode: dispatchMode,
-                        modelSelection: override == nil && effort == nil ? nil : selection)
-                } else {
+                        modelSelection: override == nil && effort == nil ? nil : selection,
+                        photos: submittedPhotos)
+                } else if let destination {
                     let resolvedProject: Project
-                    if let project, project.canCreateLocalThread {
+                    if let projectId {
+                        guard let project = destination.workspace.localThreadProjects.first(where: { $0.id == projectId.project }) else {
+                            throw APIError(statusCode: 404, message: "Project unavailable.")
+                        }
                         resolvedProject = project
                     } else {
-                        resolvedProject = try await store.ensureScratchProject()
+                        resolvedProject = try await store.ensureScratchProject(in: destination.id)
                         guard mounted, env == store.activeEnvironmentId, sendToken == token else { return }
                     }
                     let detail = try await store.createThread(
                         projectId: resolvedProject.id,
                         prompt: text,
-                        title: ThreadDraft.title(text),
+                        title: text.isEmpty ? "Photo" : ThreadDraft.title(text),
                         runtime: "local",
                         branch: resolvedProject.defaultBranch,
                         model: selection,
                         runtimeMode: "auto",
-                        interactionMode: "default"
+                        interactionMode: "default", environmentId: destination.id, photos: submittedPhotos
                     )
                     guard mounted, env == store.activeEnvironmentId, sendToken == token else { return }
                     id = detail.thread.id
                     pendingId = id
-                }
-                guard mounted, env == store.activeEnvironmentId, sendToken == token else { return }
-                if let project { prefs["recentProject"] = project.id }
-                if thread == nil || override != nil { prefs["recentModel"] = choice.id }
-                withTransaction(Transaction(animation: nil)) { created?(id, draft) }
-            } catch {
-                guard mounted, env == store.activeEnvironmentId, sendToken == token else {
-                    if let env { failedDrafts.save(submitted, environment: env, thread: targetThread) }
+                } else {
                     return
                 }
-                draft = draft.isEmpty ? submitted : submitted + "\n" + draft
-                onOptimisticSend?(nil)
+                guard mounted, env == store.activeEnvironmentId, sendToken == token else { return }
+                if thread == nil || override != nil { prefs["recentModel"] = choice.id }
+                if let destination {
+                    withTransaction(Transaction(animation: nil)) { created?(destination.id, id, draft) }
+                }
+            } catch {
+                guard mounted, env == store.activeEnvironmentId, sendToken == token else {
+                    if let env { failedDrafts.save(submitted, environment: env, thread: targetThread, photos: submittedPhotos) }
+                    return
+                }
+                draft = [submitted, draft].filter { !$0.isEmpty }.joined(separator: "\n")
+                photos.insert(contentsOf: submittedPhotos, at: 0)
+                onOptimisticSend?(nil, [])
                 let message = error.localizedDescription
                 if queueOnServer && ((error as? APIError)?.statusCode ?? 0) < 400 {
                     self.error = "Couldn’t confirm delivery. Check the conversation before retrying."

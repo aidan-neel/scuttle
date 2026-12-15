@@ -62,7 +62,7 @@ extension ScuttleStore {
         return created
     }
 
-    private func clientForEnvironment(_ envId: String?) async throws -> EnvironmentClient {
+    func clientForEnvironment(_ envId: String?) async throws -> EnvironmentClient {
         guard let envId else { return try await activeEnvironmentClient() }
 
         guard let env = environments.first(where: { $0.id == envId }) else {

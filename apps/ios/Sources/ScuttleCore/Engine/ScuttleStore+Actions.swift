@@ -179,10 +179,12 @@ extension ScuttleStore {
         branch: String = "main",
         model: ModelSelection,
         runtimeMode: String? = nil,
-        interactionMode: String? = nil
+        interactionMode: String? = nil,
+        environmentId: String? = nil,
+        photos: [PhotoUpload] = []
     ) async throws -> ThreadDetail {
-        let envId = activeEnvironmentId
-        let client = try await activeEnvironmentClient()
+        let envId = environmentId ?? activeEnvironmentId
+        let client = try await clientForEnvironment(envId)
         let resolvedBranch = branch.trimmingCharacters(in: .whitespacesAndNewlines)
         let detail = try await client.createThread(
             CreateThreadPayload(
@@ -193,7 +195,8 @@ extension ScuttleStore {
                 branch: resolvedBranch.isEmpty ? "main" : resolvedBranch,
                 modelSelection: model,
                 runtimeMode: runtimeMode,
-                interactionMode: interactionMode
+                interactionMode: interactionMode,
+                attachments: try await client.uploadPhotos(photos)
             )
         )
         if let envId {
@@ -225,7 +228,9 @@ extension ScuttleStore {
         mode: String? = "auto",
         modelSelection: ModelSelection? = nil,
         runtimeMode: String? = nil,
-        interactionMode: String? = nil
+        interactionMode: String? = nil,
+        photos: [PhotoUpload] = [],
+        existingAttachments: [ThreadAttachment]? = nil
     ) async throws -> SendTurnOutcome {
         let clock = ContinuousClock()
         let started = clock.now
@@ -233,7 +238,7 @@ extension ScuttleStore {
         let optimisticId = "optimistic-\(UUID())"
         if mode == "auto", let thread = threadDetails[threadId]?.detail?.thread {
             let optimistic = ThreadTurn(
-                id: optimisticId, threadId: threadId, userMessage: prompt, status: "running",
+                id: optimisticId, threadId: threadId, userMessage: prompt, attachments: existingAttachments, status: "running",
                 startedAt: Formatting.iso8601String(from: Date()),
                 modelSelection: modelSelection ?? thread.modelSelection)
             threadDetailRevisions[threadId, default: 0] += 1
@@ -256,7 +261,8 @@ extension ScuttleStore {
                 mode: mode,
                 modelSelection: modelSelection,
                 runtimeMode: runtimeMode,
-                interactionMode: interactionMode
+                interactionMode: interactionMode,
+                attachments: photos.isEmpty ? existingAttachments : try await client.uploadPhotos(photos)
             )
         )
         if envId == activeEnvironmentId, case .started(let turn) = outcome,
@@ -316,6 +322,10 @@ extension ScuttleStore {
     }
 
     public func respondApproval(threadId: String, approvalId: String, optionId: String) async {
+        await respondApproval(threadId: threadId, approvalId: approvalId, response: RespondApprovalPayload(optionId: optionId))
+    }
+
+    public func respondApproval(threadId: String, approvalId: String, response: RespondApprovalPayload) async {
         let clock = ContinuousClock()
         let started = clock.now
         let env = activeEnvironmentId
@@ -327,8 +337,8 @@ extension ScuttleStore {
             let resolved = PendingApproval(
                 id: request.id, threadId: threadId, turnId: request.turnId,
                 kind: request.kind, title: request.title, description: request.description,
-                command: request.command, options: request.options, status: "resolved",
-                selectedOptionId: optionId, createdAt: request.createdAt)
+                command: request.command, options: request.options, questions: request.questions, status: "resolved",
+                selectedOptionId: response.optionId, createdAt: request.createdAt)
             optimistic = resolved
             applyApproval(resolved, environmentId: env, optimistic: true)
             threadDetails[threadId]?.error = nil
@@ -337,7 +347,7 @@ extension ScuttleStore {
 
         do {
             let client = try await activeEnvironmentClient()
-            try await client.respondApproval(threadId: threadId, approvalId: approvalId, optionId: optionId)
+            try await client.respondApproval(threadId: threadId, approvalId: approvalId, response: response)
         } catch {
             guard activeEnvironmentId == env, (approvalRevisions[approvalId] ?? 0) == expectedRevision else { return }
             threadDetails[threadId]?.error = error.localizedDescription

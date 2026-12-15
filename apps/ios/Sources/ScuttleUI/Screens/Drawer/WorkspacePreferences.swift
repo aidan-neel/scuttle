@@ -56,12 +56,6 @@ final class WorkspacePreferences {
         self[key].isEmpty ? self["recent" + key.capitalized] : self[key]
     }
 
-    func project(in workspace: WorkspaceSnapshot) -> Project? {
-        let id = preferred("project")
-        let projects = workspace.localThreadProjects
-        return projects.first { $0.id == id } ?? projects.first
-    }
-
     func isFavoriteModel(_ id: String) -> Bool {
         let canonical = Self.canonicalFavoriteKey(id)
         if let synced = store?.preferences.favoriteModels,
@@ -99,16 +93,23 @@ final class FailedDrafts {
         let thread: String?
     }
 
-    private var drafts: [Key: String] = [:]
+    struct Draft {
+        let text: String
+        let photos: [PhotoUpload]
+    }
+
+    private var drafts: [Key: Draft] = [:]
     private(set) var version = 0
 
-    func save(_ text: String, environment: String, thread: String?) {
+    func save(_ text: String, environment: String, thread: String?, photos: [PhotoUpload] = []) {
         let key = Key(environment: environment, thread: thread)
-        drafts[key] = drafts[key].map { $0 + "\n" + text } ?? text
+        let previous = drafts[key]
+        let combined = [previous?.text, text].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: "\n")
+        drafts[key] = Draft(text: combined, photos: (previous?.photos ?? []) + photos)
         version &+= 1
     }
 
-    func take(environment: String, thread: String?) -> String? {
+    func take(environment: String, thread: String?) -> Draft? {
         drafts.removeValue(forKey: Key(environment: environment, thread: thread))
     }
 }

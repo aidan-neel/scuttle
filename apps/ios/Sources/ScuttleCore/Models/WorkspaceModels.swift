@@ -351,6 +351,7 @@ public struct PendingApproval: Codable, Sendable, Equatable, Identifiable {
     public let description: String?
     public let command: String?
     public let options: [ApprovalOption]
+    public let questions: [InputQuestion]?
     public let status: String
     public let selectedOptionId: String?
     public let createdAt: String
@@ -364,6 +365,7 @@ public struct PendingApproval: Codable, Sendable, Equatable, Identifiable {
         description: String? = nil,
         command: String? = nil,
         options: [ApprovalOption],
+        questions: [InputQuestion]? = nil,
         status: String = "pending",
         selectedOptionId: String? = nil,
         createdAt: String
@@ -376,6 +378,7 @@ public struct PendingApproval: Codable, Sendable, Equatable, Identifiable {
         self.description = description
         self.command = command
         self.options = options
+        self.questions = questions
         self.status = status
         self.selectedOptionId = selectedOptionId
         self.createdAt = createdAt
@@ -389,6 +392,7 @@ public struct ThreadTurn: Codable, Sendable, Equatable, Identifiable {
     public let threadId: String
     public let origin: String?
     public let userMessage: String
+    public let attachments: [ThreadAttachment]?
     public let assistantMessage: String
     public let thinkingText: String
     public let status: String
@@ -406,6 +410,7 @@ public struct ThreadTurn: Codable, Sendable, Equatable, Identifiable {
         threadId: String,
         origin: String? = "user",
         userMessage: String,
+        attachments: [ThreadAttachment]? = nil,
         assistantMessage: String = "",
         thinkingText: String = "",
         status: String = "completed",
@@ -422,6 +427,7 @@ public struct ThreadTurn: Codable, Sendable, Equatable, Identifiable {
         self.threadId = threadId
         self.origin = origin
         self.userMessage = userMessage
+        self.attachments = attachments
         self.assistantMessage = assistantMessage
         self.thinkingText = thinkingText
         self.status = status
@@ -437,6 +443,7 @@ public struct ThreadTurn: Codable, Sendable, Equatable, Identifiable {
 }
 
 public struct QueuedTurn: Codable, Sendable, Equatable, Identifiable {
+    public internal(set) var attachments: [ThreadAttachment]?
     public let id: String
     public let threadId: String
     public let prompt: String

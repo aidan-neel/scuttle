@@ -49,7 +49,7 @@ struct DrawerIndex {
                 if let existing = byBotId[bot.id] {
                     let entryStamp = entry.thread?.updatedAt ?? entry.bot.updatedAt ?? ""
                     let existingStamp = existing.thread?.updatedAt ?? existing.bot.updatedAt ?? ""
-                    if (entry.machineOnline && !existing.machineOnline) || entryStamp > existingStamp {
+                    if entry.machineOnline != existing.machineOnline ? entry.machineOnline : entryStamp > existingStamp {
                         byBotId[bot.id] = entry
                     }
                 } else {
@@ -94,7 +94,7 @@ struct DrawerIndex {
                     thread: thread
                 )
                 if let existing = byThreadId[thread.id] {
-                    if (entry.machineOnline && !existing.machineOnline) || entry.thread.updatedAt > existing.thread.updatedAt {
+                    if entry.machineOnline != existing.machineOnline ? entry.machineOnline : entry.thread.updatedAt > existing.thread.updatedAt {
                         byThreadId[thread.id] = entry
                     }
                 } else {

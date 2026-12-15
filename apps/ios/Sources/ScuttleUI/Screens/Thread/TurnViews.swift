@@ -4,20 +4,23 @@ import SwiftUI
 struct TurnView: View, Equatable {
     nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
         lhs.turn == rhs.turn && lhs.isBotThread == rhs.isBotThread && lhs.workerTitle == rhs.workerTitle
-            && lhs.streaming == rhs.streaming
+            && lhs.streaming == rhs.streaming && lhs.sent == rhs.sent
     }
 
+    let store: ScuttleStore
     let turn: ThreadTurn
+    let photos: [PhotoUpload]
     let isBotThread: Bool
+    let sent: Date?
     let workerTitle: String?
     let streaming: StreamingState?
-    let onRespond: (PendingApproval, String) -> Void
+    let onRespond: (PendingApproval, RespondApprovalPayload) -> Void
     let retry: () -> Void
 
     @Environment(\.palette) private var palette
 
     var body: some View {
-        VStack(alignment: .leading, spacing: isBotThread ? 12 : 16) {
+        VStack(alignment: .leading, spacing: 12) {
             if let workerTitle, turn.userMessage.hasPrefix("You are a delegated worker ") {
                 DisclosureGroup {
                     Text(turn.userMessage)
@@ -33,23 +36,30 @@ struct TurnView: View, Equatable {
                 }
                 .tint(palette.fgSubtle)
                 .accessibilityHint("Shows the full worker instructions")
-            } else if !isInternal && !turn.userMessage.isEmpty {
-                UserBubble(text: turn.userMessage, primary: isBotThread)
+            } else if !isInternal && hasMessage {
+                UserBubble(
+                    store: store, text: turn.userMessage, photos: photos,
+                    imageIDs: turn.attachments?.compactMap(\.imageID) ?? [], primary: isBotThread, sent: sent)
             }
 
-            VStack(alignment: .leading, spacing: isBotThread ? 0 : 16) {
-                WorkProgressView(
-                    turn: turn, thinkingText: thinkingText, running: isRunning,
-                    bot: isBotThread, replied: !assistantText.isEmpty)
+            if !assistantText.isEmpty || !turn.approvals.contains(where: \.isPending) {
+                VStack(alignment: .leading, spacing: 0) {
+                    WorkProgressView(
+                        turn: turn, thinkingText: thinkingText, running: isRunning,
+                        bot: isBotThread, replied: !assistantText.isEmpty)
 
-                if turn.origin != "bounce" {
-                    DeliveredReply(input: replyInput, bubbles: isBotThread)
+                    if turn.origin != "bounce" {
+                        DeliveredReply(input: replyInput, bubbles: isBotThread)
+                    }
                 }
             }
 
             ForEach(turn.approvals.filter(\.isPending)) { approval in
-                ApprovalBanner(approval: approval) { onRespond(approval, $0) }
-                    .transition(.opacity.combined(with: .move(edge: .bottom)))
+                if approval.prompts.isEmpty {
+                    ApprovalBanner(approval: approval) { onRespond(approval, RespondApprovalPayload(optionId: $0)) }
+                } else {
+                    QuestionCard(approval: approval) { onRespond(approval, $0) }
+                }
             }
 
             if turn.error != nil || turn.status == "failed" {
@@ -97,6 +107,10 @@ struct TurnView: View, Equatable {
         return streaming.thinkingText
     }
 
+    private var hasMessage: Bool {
+        !turn.userMessage.isEmpty || !photos.isEmpty || turn.attachments?.contains { $0.imageID != nil } == true
+    }
+
     private var isInternal: Bool { turn.origin == "system" || turn.origin == "bounce" }
 
     private var isRunning: Bool {
@@ -112,27 +126,59 @@ struct TurnView: View, Equatable {
 }
 
 struct UserBubble: View {
+    let store: ScuttleStore
     let text: String
+    let photos: [PhotoUpload]
+    var imageIDs: [String] = []
     var primary: Bool = false
+    var sent: Date?
 
     @Environment(\.palette) private var palette
     @ScaledMetric(relativeTo: .body) private var size = 17.0
 
     var body: some View {
-        Text(verbatim: text)
-            .font(.geist(size: size))
-            .foregroundStyle(primary ? palette.onPrimary : palette.fg)
-            .lineSpacing(4)
-            .padding(.horizontal, primary ? 12 : 14)
-            .padding(.vertical, primary ? 6 : 8)
-            .background(
-                primary ? palette.primaryFill : palette.bubble,
-                in: RoundedRectangle(cornerRadius: primary ? 16 : 14, style: .continuous)
-            )
-            .fixedSize(horizontal: false, vertical: true)
-            .messageMenu(text)
-            .frame(maxWidth: .infinity, alignment: .trailing)
-            .padding(.leading, 56)
+        VStack(alignment: .trailing, spacing: 6) {
+            if !photos.isEmpty || !imageIDs.isEmpty {
+                ViewThatFits(in: .horizontal) {
+                    attachments
+                    ScrollView(.horizontal) { attachments }.defaultScrollAnchor(.trailing)
+                }
+            }
+
+            if !text.isEmpty {
+                Text(verbatim: text)
+                    .font(.geist(size: size))
+                    .foregroundStyle(primary ? palette.onPrimary : palette.fg)
+                    .lineSpacing(4)
+                    .padding(.horizontal, primary ? 12 : 14)
+                    .padding(.vertical, primary ? 6 : 8)
+                    .background(
+                        primary ? palette.primaryFill : palette.bubble,
+                        in: RoundedRectangle(cornerRadius: primary ? 16 : 14, style: .continuous)
+                    )
+                    .fixedSize(horizontal: false, vertical: true)
+                    .messageMenu(text)
+            }
+        }
+        .modifier(SendMotion(sent: sent))
+        .frame(maxWidth: .infinity, alignment: .trailing)
+        .padding(.leading, 56)
+    }
+
+    private var attachments: some View {
+        HStack(spacing: 6) {
+            if !photos.isEmpty {
+                ForEach(photos) { photo in
+                    PhotoTile(id: photo.id.uuidString, size: 148) { photo.data }
+                }
+            } else if let environment = store.activeEnvironmentId {
+                ForEach(imageIDs, id: \.self) { id in
+                    PhotoTile(id: id, size: 148) {
+                        try await store.photoData(id, environmentId: environment)
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -141,7 +187,7 @@ struct StreamingTurnView: View {
     let isBotThread: Bool
 
     var body: some View {
-        VStack(alignment: .leading, spacing: isBotThread ? 0 : 16) {
+        VStack(alignment: .leading, spacing: 0) {
             StartingWorkLine(bot: isBotThread)
             DeliveredReply(input: ReplyInput(text: streaming.assistantText, status: "running"), bubbles: isBotThread)
         }
