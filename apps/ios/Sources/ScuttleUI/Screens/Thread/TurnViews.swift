@@ -46,7 +46,7 @@ struct TurnView: View, Equatable {
                 VStack(alignment: .leading, spacing: 0) {
                     WorkProgressView(
                         turn: turn, thinkingText: thinkingText, running: isRunning,
-                        bot: isBotThread, replied: !assistantText.isEmpty)
+                        bot: isBotThread, replied: !assistantText.isEmpty, localSend: sent != nil)
 
                     if turn.origin != "bounce" {
                         DeliveredReply(input: replyInput, bubbles: isBotThread)

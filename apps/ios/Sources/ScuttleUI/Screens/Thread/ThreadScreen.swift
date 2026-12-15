@@ -185,17 +185,26 @@ struct ThreadScreen: View {
         let spacing = turnSpacing
         let streaming = state?.streaming
 
-        return ForEach(Array(zip(turns.indices, turns)), id: \.1.id) { index, turn in
+        let entries = turns.indices.map { index in
+            let turn = turns[index]
+            let message = outgoing?.index == index && outgoing?.prompt == turn.userMessage ? outgoing : nil
+
+            return (id: message?.id ?? turn.id, index: index, message: message)
+        }
+
+        return ForEach(entries, id: \.id) { entry in
+            let index = entry.index
+            let turn = turns[index]
             let previous = index > 0 ? detail.turns[index - 1].startedAt : nil
-            let justSent = outgoing?.index == index && outgoing?.prompt == turn.userMessage
+
             VStack(alignment: .leading, spacing: spacing) {
                 if let time = ChatTime.separator(previous: previous, current: turn.startedAt) {
                     TurnTime(date: time)
                 }
 
                 TurnView(
-                    store: store, turn: turn, photos: justSent ? outgoing?.photos ?? [] : [],
-                    isBotThread: isBot, sent: justSent ? outgoing?.sent : nil,
+                    store: store, turn: turn, photos: entry.message?.photos ?? [],
+                    isBotThread: isBot, sent: entry.message?.sent,
                     workerTitle: turn.id == detail.turns.first?.id ? detail.thread.worker?.title : nil,
                     streaming: streaming?.turnId == turn.id ? streaming : nil,
                     onRespond: respond, retry: { retry(turn) })
@@ -204,7 +213,7 @@ struct ThreadScreen: View {
 
                 ForEach(handoffs[turn.id] ?? []) { EnvironmentHandoffCard(handoff: $0, hostName: host) }
             }
-            .modifier(SendEntrance(sent: justSent && !snapshot && !reduced ? outgoing?.sent : nil))
+            .modifier(SendEntrance(sent: snapshot || reduced ? nil : entry.message?.sent))
         }
     }
 
