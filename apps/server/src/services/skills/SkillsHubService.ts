@@ -1,3 +1,4 @@
+import { ProviderId } from "@scuttle/shared/ids";
 import * as NodeOS from "node:os";
 import {
   type FleetEnvironmentSkillState,
@@ -19,6 +20,7 @@ import { CloudSyncService } from "../../cloud/CloudSyncService.ts";
 import * as ServerConfig from "../../config.ts";
 import * as Sqlite from "../../persistence/Sqlite.ts";
 import * as ProjectService from "../ProjectService.ts";
+import * as ProviderService from "../ProviderService.ts";
 import * as SkillService from "../SkillService.ts";
 import * as ThreadService from "../ThreadService.ts";
 import { inspectLocalHarnesses, syncLocalHarnesses } from "./harnessSync.ts";
@@ -121,6 +123,7 @@ export const layer = (options: SkillsHubServiceOptions = {}) =>
       const { db } = yield* Sqlite.SqliteDatabase;
       const skillService = yield* SkillService.SkillService;
       const projectService = yield* ProjectService.ProjectService;
+      const providerService = yield* ProviderService.ProviderService;
       const threadService = yield* ThreadService.ThreadService;
       const cloudServiceOption = yield* Effect.serviceOption(CloudSyncService);
 
@@ -159,13 +162,14 @@ export const layer = (options: SkillsHubServiceOptions = {}) =>
             .pipe(Effect.catch(() => Effect.succeed({ environments: [] })));
           for (const env of listResult.environments) {
             if (env.name === localEnv.name) continue;
+            const online = env.status === "online";
             remoteEnvs.push({
               id: env.id,
               name: env.name,
-              os: env.platform ?? "Remote",
-              online: env.online,
+              os: env.os,
+              online,
               isLocal: false,
-              status: env.online ? "unconfigured" : "offline",
+              status: online ? "unconfigured" : "offline",
               revision: null,
               harnesses: [],
             });
@@ -336,10 +340,23 @@ export const layer = (options: SkillsHubServiceOptions = {}) =>
             );
         }
 
-        const thread = yield* threadService
+        const snapshots = yield* providerService.listSnapshots();
+        const readyProvider =
+          snapshots.find((p) => p.enabled && p.models.length > 0) ?? snapshots[0];
+        const modelSelection = {
+          providerId: readyProvider?.id ?? ProviderId.make("claude"),
+          providerKind: readyProvider?.kind ?? ("claude" as const),
+          model: readyProvider?.defaultModel ?? readyProvider?.models[0]?.slug ?? "claude-opus-5-5",
+        };
+
+        const created = yield* threadService
           .create({
             projectId: project.id,
             title: "Skill Editor",
+            prompt: "",
+            runtime: "local",
+            branch: project.defaultBranch,
+            modelSelection,
           })
           .pipe(
             Effect.mapError(
@@ -349,7 +366,7 @@ export const layer = (options: SkillsHubServiceOptions = {}) =>
 
         const session: SkillEditorSession = {
           projectId: project.id,
-          threadId: thread.id,
+          threadId: created.thread.id,
         };
         writeEditorSession(db, session);
         return session;

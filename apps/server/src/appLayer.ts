@@ -331,6 +331,7 @@ export const makeAppLayer = (
     Layer.provide(sqliteLayer),
     Layer.provide(skillLayer),
     Layer.provide(projectLayer),
+    Layer.provide(providerLayer),
     Layer.provide(threadLayer),
     Layer.provide(cloudSyncLayer),
   );
