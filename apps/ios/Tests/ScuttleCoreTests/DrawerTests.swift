@@ -41,6 +41,19 @@ struct DrawerTests {
         #expect(DrawerIndex(store: store, prefs: prefs, query: "Review", scope: .all).threads.first?.thread.id == worker.id)
     }
 
+    @Test func botsWithEqualTimestampsKeepTheirOrderWhenOpeningAChat() throws {
+        let store = PreviewFixtures.makePopulatedStore()
+        let env = try #require(store.activeEnvironmentId)
+        store.environments = store.environments.filter { $0.id == env }
+        let bots = (0..<8).map { AgentItem(id: "bot-\($0)", name: "Bot", threadId: "chat-\($0)") }
+        store.connections[env]?.workspace = WorkspaceSnapshot(agents: bots)
+        let index = DrawerIndex(store: store, prefs: WorkspacePreferences(store, snapshot: true), query: "", scope: .all)
+
+        #expect(index.bots.map(\.bot.id) == bots.map(\.id))
+        store.applyEventToWorkspace(envId: env, event: .agentUpserted(bots[3]))
+        #expect(index.bots.map(\.bot.id) == bots.map(\.id))
+    }
+
     @Test func createdBotStaysInDrawerWhenWorkspaceRefreshFails() async throws {
         let store = PreviewFixtures.makePopulatedStore()
         let env = try #require(store.activeEnvironmentId)
