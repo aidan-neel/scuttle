@@ -183,4 +183,17 @@ extension EnvironmentClient {
     public func createAgent(_ payload: CreateAgentPayload) async throws -> AgentItem {
         try await request("/api/agents", method: "POST", body: payload)
     }
+
+    func updateAgent(id: String, name: String?, avatar: BotAvatar?) async throws -> AgentItem {
+        struct Body: Encodable {
+            let name: String?
+            let avatar: BotAvatar?
+        }
+
+        return try await request("/api/agents/\(encodePath(id))", method: "PATCH", body: Body(name: name, avatar: avatar))
+    }
+
+    func deleteAgent(id: String) async throws {
+        try await requestVoid("/api/agents/\(encodePath(id))", method: "DELETE")
+    }
 }

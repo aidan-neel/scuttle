@@ -123,4 +123,55 @@ struct DrawerTests {
         #expect(store.connections["env-pc"]?.workspace?.threads.isEmpty == true)
         #expect(store.activeWorkspace.threads.contains(thread))
     }
+
+    @Test func renameAndDeleteBotOnlyMutateItsOwnerAndRemoveThePrimaryChat() async throws {
+        let store = PreviewFixtures.makePopulatedStore()
+        let active = store.activeEnvironmentId
+        let thread = try #require(store.activeWorkspace.threads.first)
+        let bot = AgentItem(id: "helper", name: "Helper", threadId: thread.id)
+        let avatar = BotAvatar(shape: "cloud", color: "blue")
+        let edited = AgentItem(id: bot.id, name: "Scout", threadId: thread.id, avatar: avatar)
+        let data = try JSONEncoder().encode(edited)
+        store.connections["env-pc"]?.workspace = WorkspaceSnapshot(threads: [thread], agents: [bot])
+        store.envClients["env-pc"] = EnvironmentClient(
+            baseURL: "https://pc.invalid", authToken: nil,
+            transport: MockTransport { request in
+                #expect(request.url?.path == "/api/agents/helper")
+                if request.httpMethod == "DELETE" {
+                    return HTTPResponseData(statusCode: 204, data: Data())
+                }
+                #expect(request.httpMethod == "PATCH")
+                let body = try #require(request.httpBody)
+                let payload = try JSONSerialization.jsonObject(with: body) as? [String: Any]
+                #expect(payload?["name"] as? String == "Scout")
+                #expect((payload?["avatar"] as? [String: String])?["color"] == "blue")
+                #expect(payload?.count == 2)
+                return HTTPResponseData(statusCode: 200, data: data)
+            })
+
+        try await store.updateAgent(id: bot.id, name: "Scout", avatar: avatar, environmentId: "env-pc")
+        #expect(store.connections["env-pc"]?.workspace?.agents == [edited])
+        try await store.deleteAgent(bot, environmentId: "env-pc")
+        #expect(store.connections["env-pc"]?.workspace?.agents.isEmpty == true)
+        #expect(store.connections["env-pc"]?.workspace?.threads.isEmpty == true)
+        #expect(store.activeEnvironmentId == active)
+        #expect(store.activeWorkspace.threads.contains(thread))
+    }
+
+    @Test func renamingAPooledThreadSendsToItsOwner() async throws {
+        let store = PreviewFixtures.makePopulatedStore()
+        let thread = try #require(store.activeWorkspace.threads.first)
+        let response = try JSONEncoder().encode(thread)
+        store.connections["env-pc"]?.workspace = WorkspaceSnapshot()
+        store.envClients["env-pc"] = EnvironmentClient(
+            baseURL: "https://pc.invalid", authToken: nil,
+            transport: MockTransport { request in
+                #expect(request.url?.path == "/api/threads/\(thread.id)/rename")
+                return HTTPResponseData(statusCode: 200, data: response)
+            })
+
+        _ = try await store.renameThread(threadId: thread.id, title: thread.title, environmentId: "env-pc")
+        #expect(store.connections["env-pc"]?.workspace?.threads.first?.id == thread.id)
+        #expect(store.activeEnvironmentId != "env-pc")
+    }
 }
