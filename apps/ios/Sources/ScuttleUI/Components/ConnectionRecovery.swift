@@ -6,6 +6,7 @@ struct ConnectionRecovery: View {
     var threadID: String?
     var retryChat: String?
     var manage: (() -> Void)?
+    var compact = false
 
     @Environment(WorkspacePreferences.self) private var prefs
     @Environment(\.palette) private var palette
@@ -74,6 +75,40 @@ struct ConnectionRecovery: View {
         let current = Notice(title: title, hint: hint, detail: detail)
         let notice = lastNotice ?? current
 
+        Group {
+            if compact, let manage {
+                banner(notice.title, manage: manage)
+            } else {
+                card(notice)
+            }
+        }
+        .buttonStyle(PressableStyle(pressedScale: 0.96))
+        .font(.geist(size: 15, weight: .medium)).foregroundStyle(palette.fg)
+        .onChange(of: updating ? nil : current, initial: true) { _, settled in
+            if let settled { lastNotice = settled }
+        }
+    }
+
+    private func banner(_ title: String, manage: @escaping () -> Void) -> some View {
+        HStack(spacing: 8) {
+            Button(action: manage) {
+                HStack(spacing: 9) {
+                    ScuttleIcon(.servers, size: 18).foregroundStyle(palette.warning)
+                    Text(title).lineLimit(2)
+                }
+                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                .contentShape(Rectangle())
+            }
+            .accessibilityHint("Opens Environments")
+            retryButton
+        }
+        .padding(.leading, 14)
+        .padding(.trailing, 8)
+        .padding(.vertical, 4)
+        .background(palette.raised, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+    }
+
+    private func card(_ notice: Notice) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 11) {
                 ScuttleIcon(.servers, size: 19)
@@ -93,29 +128,30 @@ struct ConnectionRecovery: View {
                 .font(.geist(.footnote)).foregroundStyle(palette.fgSubtle).tint(palette.fgSubtle)
             }
             HStack(spacing: 18) {
-                Button(action: retry) {
-                    HStack(spacing: 7) {
-                        ZStack {
-                            if retrying { ActivitySpinner(size: 14) } else { ScuttleIcon(.refresh, size: 15) }
-                        }
-                        .frame(width: 16, height: 16)
-                        Text("Retry")
-                    }
-                    .padding(.horizontal, 14).frame(height: 38)
-                    .background(palette.chipFill, in: Capsule())
-                }
-                .disabled(retrying)
-                .accessibilityLabel(retrying ? "Retrying" : "Retry")
+                retryButton
                 if let manage { Button("Environments", action: manage) }
             }
-            .buttonStyle(PressableStyle(pressedScale: 0.96))
-            .font(.geist(size: 15, weight: .medium)).foregroundStyle(palette.fg)
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(palette.raised, in: RoundedRectangle(cornerRadius: 19, style: .continuous))
-        .onChange(of: updating ? nil : current, initial: true) { _, settled in
-            if let settled { lastNotice = settled }
+    }
+
+    private var retryButton: some View {
+        Button(action: retry) {
+            HStack(spacing: 7) {
+                ZStack {
+                    if retrying { ActivitySpinner(size: 14) } else { ScuttleIcon(.refresh, size: 15) }
+                }
+                .frame(width: 16, height: 16)
+                Text("Retry")
+            }
+            .padding(.horizontal, 14).frame(height: 38)
+            .background(palette.chipFill, in: Capsule())
         }
+        .frame(minHeight: 44)
+        .contentShape(Rectangle())
+        .disabled(retrying)
+        .accessibilityLabel(retrying ? "Retrying" : "Retry")
     }
 }

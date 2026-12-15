@@ -12,6 +12,7 @@ struct DrawerView: View {
 
     @Environment(WorkspacePreferences.self) private var prefs
     @Environment(\.palette) private var palette
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var query = ""
     @State private var scope: SearchScope = .all
     @State private var showPinned = true
@@ -29,6 +30,7 @@ struct DrawerView: View {
         let index = DrawerIndex(store: store, prefs: prefs, query: query, scope: scope, selected: selected)
         let isFiltering = index.isFiltering
         let bots = index.bots
+        let needsRecovery = store.environmentsError != nil || WorkspaceAvailability(store) == .unavailable
         let focus = isOpen && !isFiltering ? bots.first(where: { index.isCurrent($0) })?.id : nil
 
         ScrollViewReader { scroll in
@@ -57,11 +59,24 @@ struct DrawerView: View {
         .refreshable { await store.refreshAccountAndWorkspaces() }
         .safeAreaInset(edge: .top, spacing: 0) { header }
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            DrawerDock(
-                query: $query, scope: $scope, searchFocused: $searchFocused,
-                isSearching: searchFocused || isFiltering, endSearch: endSearch,
-                openSettings: { present(.settings) }, compose: compose
-            )
+            VStack(spacing: 0) {
+                if needsRecovery && !searchFocused && !isFiltering {
+                    ConnectionRecovery(
+                        store: store, retryChat: selected, manage: { present(.environments) }, compact: true
+                    )
+                    .padding(.horizontal, 16)
+                    .padding(.bottom, 4)
+                    .zIndex(1)
+                    .transition(.opacity)
+                }
+
+                DrawerDock(
+                    query: $query, scope: $scope, searchFocused: $searchFocused,
+                    isSearching: searchFocused || isFiltering, endSearch: endSearch,
+                    openSettings: { present(.settings) }, compose: compose
+                )
+            }
+            .animation(reduceMotion ? nil : .smooth(duration: 0.22), value: needsRecovery)
         }
         .foregroundStyle(palette.fg)
         .confirmationDialog(
@@ -96,8 +111,6 @@ struct DrawerView: View {
 
     @ViewBuilder private func listing(_ index: DrawerIndex, bots: [UnifiedBot]) -> some View {
         let threads = index.threads
-
-        connectionNotice
 
         if index.isFiltering {
             searchResults(bots: bots, threads: threads)
@@ -147,13 +160,6 @@ struct DrawerView: View {
         .accessibilityLabel("Workspace menu")
     }
 
-    @ViewBuilder private var connectionNotice: some View {
-        if store.environmentsError != nil || WorkspaceAvailability(store) == .unavailable {
-            ConnectionRecovery(store: store, retryChat: selected, manage: { present(.environments) })
-                .padding(.horizontal, 14).padding(.vertical, 8)
-        }
-    }
-
     @ViewBuilder private func botRows(_ bots: [UnifiedBot]) -> some View {
         HStack {
             Text("Bots")
@@ -182,8 +188,10 @@ struct DrawerView: View {
     }
 
     private var botEmptyState: String {
-        if WorkspaceAvailability(store) == .checking {
-            return "Loading bots…"
+        switch WorkspaceAvailability(store) {
+        case .checking: return "Loading bots…"
+        case .unavailable: return "Bots will appear when connected"
+        case .available: break
         }
         if store.environmentsError != nil || store.connections.values.contains(where: { $0.lastError != nil }) {
             return "Couldn’t load all bots. Pull to retry."
