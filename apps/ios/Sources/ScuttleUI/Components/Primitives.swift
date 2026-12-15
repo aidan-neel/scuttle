@@ -75,7 +75,7 @@ struct GroupedSection<Content: View>: View {
         VStack(alignment: .leading, spacing: 0) {
             if let title {
                 Text(title)
-                    .font(.footnote.weight(.medium))
+                    .font(.geist(.footnote, weight: .medium))
                     .foregroundStyle(palette.fgSubtle)
                     .padding(.horizontal, 6)
                     .padding(.bottom, 8)
@@ -87,7 +87,7 @@ struct GroupedSection<Content: View>: View {
 
             if let footer {
                 Text(footer)
-                    .font(.system(size: 12))
+                    .font(.geist(size: 12))
                     .foregroundStyle(palette.fgSubtle)
                     .padding(.horizontal, 6)
                     .padding(.top, 8)

@@ -1,37 +1,60 @@
 import Foundation
 
 extension ScuttleStore {
-    public func refreshEnvironments() async {
+    public func refreshEnvironments(background: Bool = false) async {
         guard case .signedIn(_, let token, _) = auth else { return }
-        environmentsLoading = true
+        if background && environmentsLoading { return }
+        refreshGeneration &+= 1
+        let generation = refreshGeneration
+        if !background { environmentsLoading = true }
         environmentsError = nil
         do {
             let fetched = try await makeConnectClient().listEnvironments(token: token)
+            guard generation == refreshGeneration else { return }
             let custom = environments.filter { $0.isCustomDirect == true }
             let merged = fetched + custom
+            let previous = environments
             environments = merged
-            environmentsLoading = false
+            for old in previous {
+                let current = merged.first { $0.id == old.id }
+                if current == nil || current?.reachability != old.reachability || current?.isOnline != old.isOnline {
+                    envClients.removeValue(forKey: old.id)
+                    await wsManager?.disconnect(environmentId: old.id)
+                    guard generation == refreshGeneration else { return }
+                    if current == nil { connections.removeValue(forKey: old.id) }
+                }
+            }
 
             if activeEnvironmentId == nil || !merged.contains(where: { $0.id == activeEnvironmentId }) {
-                activeEnvironmentId = merged.first(where: \.isOnline)?.id ?? merged.first?.id
+                activeEnvironmentId = merged.first { $0.relayConnected == true || $0.reachability != nil }?.id
+                    ?? merged.first(where: \.isOnline)?.id ?? merged.first?.id
             }
             for env in merged where connections[env.id] == nil {
                 setConnection(makeConnectionState(for: env, workspace: nil), for: env.id, invalidatesThreads: false)
             }
             persistEnvironments()
 
-            let targets = merged.filter { $0.isOnline || $0.id == activeEnvironmentId || $0.reachability != nil }
+            let targets = merged.filter { env in
+                let state = connections[env.id]
+                if background, state?.transport.wsConnected == true, state?.lastError == nil,
+                   state?.workspace != nil, envClients[env.id] != nil { return false }
+                return env.isOnline || env.id == activeEnvironmentId || env.reachability != nil
+            }
             await withTaskGroup(of: Void.self) { group in
                 for env in targets {
                     group.addTask { await self.refreshWorkspace(for: env) }
                 }
                 group.addTask {
                     if let synced = try? await self.makeConnectClient().listCloudProjects(token: token) {
-                        await MainActor.run { self.cloudProjects = synced }
+                        await MainActor.run {
+                            if generation == self.refreshGeneration { self.cloudProjects = synced }
+                        }
                     }
                 }
             }
+            if generation == refreshGeneration { environmentsLoading = false }
         } catch {
+            guard generation == refreshGeneration else { return }
             environmentsLoading = false
             environmentsError = error.localizedDescription
         }
@@ -369,93 +392,5 @@ extension ScuttleStore {
         if let handoff {
             applyEventToThreadDetail(event: .environmentHandoff(handoff))
         }
-    }
-
-    func refreshWorkspace(for env: LinkedEnvironment) async {
-        if var existing = connections[env.id] {
-            existing.refreshing = true
-            setConnection(existing, for: env.id, invalidatesThreads: false)
-        }
-
-        let client = await resolveClient(for: env)
-        guard let client else {
-            if var existing = connections[env.id] {
-                existing.lastError = "Could not reach \(env.name)."
-                existing.refreshing = false
-                setConnection(existing, for: env.id, invalidatesThreads: false)
-            }
-            return
-        }
-
-        do {
-            let workspace = try await client.getWorkspace()
-            var state = connections[env.id] ?? makeConnectionState(for: env, workspace: workspace)
-            state.workspace = workspace
-            state.lastError = nil
-            state.refreshing = false
-            updateWorkspaceCounts(&state)
-            setConnection(state, for: env.id, invalidatesThreads: true, clearsLiveOverrides: true)
-
-            persistEncoded(workspace, forKey: "workspace_\(env.id)")
-            if env.id == activeEnvironmentId {
-                for thread in workspace.threads.prefix(3) where threadDetails[thread.id]?.detail == nil {
-                    Task {
-                        try? await self.fetchAndApplyThreadDetail(
-                            threadId: thread.id, envId: env.id, client: client, isPrefetch: true
-                        )
-                    }
-                }
-            }
-        } catch {
-            if var existing = connections[env.id] {
-                existing.lastError = error.localizedDescription
-                existing.refreshing = false
-                setConnection(existing, for: env.id, invalidatesThreads: false)
-            }
-        }
-    }
-
-    func resolveClient(for env: LinkedEnvironment) async -> EnvironmentClient? {
-        if let cached = envClients[env.id] { return cached }
-        let token: String? = if case .signedIn(_, let t, _) = auth { t } else { nil }
-        let connectClient = token != nil ? makeConnectClient() : nil
-        let telemetry = await racer.race(environment: env, connectClient: connectClient, sessionToken: token)
-        var state = connections[env.id] ?? makeConnectionState(for: env, workspace: nil)
-        state.transport = telemetry
-        setConnection(state, for: env.id, invalidatesThreads: false)
-
-        guard let baseURL = telemetry.baseURL else { return nil }
-        let envClient = EnvironmentClient(
-            baseURL: baseURL,
-            authToken: telemetry.route == .relay ? token : nil,
-            transport: httpTransport
-        )
-        envClients[env.id] = envClient
-
-        if let wsManager {
-            await wsManager.ensureConnected(environmentId: env.id) {
-                if telemetry.route == .direct {
-                    return URL(string: "\(URLNormalization.webSocketOrigin(baseURL))/ws")
-                }
-                if telemetry.route == .relay, let connectClient, let token {
-                    guard let ticket = try? await connectClient.createWsTicket(token: token, environmentId: env.id) else {
-                        return nil
-                    }
-                    return URL(string: connectClient.relayWebSocketURL(environmentId: env.id, ticket: ticket.ticket))
-                }
-                return nil
-            }
-        }
-        return envClient
-    }
-
-    func activeEnvironmentClient() async throws -> EnvironmentClient {
-        guard let env = activeEnvironment else {
-            throw APIError(statusCode: 0, message: "No active machine selected.")
-        }
-        guard let client = await resolveClient(for: env) else {
-            throw APIError(statusCode: 503, message: "Could not reach \(env.name).")
-        }
-        return client
     }
 }

@@ -102,12 +102,12 @@ struct ModelPickerSheet: View {
                     ProviderBrandMark(kind: provider.kind, size: 16)
                 }
                 Text(provider?.displayName ?? "All")
-                    .font(.system(size: 15, weight: active ? .semibold : .regular))
+                    .font(.geist(size: 15, weight: active ? .semibold : .regular))
             }
             .padding(.horizontal, 14)
             .frame(minHeight: 36)
-            .foregroundStyle(active ? palette.canvas : palette.fg)
-            .background(active ? palette.fg : palette.chipFill, in: Capsule())
+            .foregroundStyle(active ? palette.onPrimary : palette.fg)
+            .background(active ? palette.primaryFill : palette.chipFill, in: Capsule())
             .frame(minHeight: 44)
         }
         .buttonStyle(PressableStyle())
@@ -116,17 +116,17 @@ struct ModelPickerSheet: View {
 
     private var searchField: some View {
         HStack(spacing: 8) {
-            Image(systemName: "magnifyingglass").foregroundStyle(palette.fgSubtle)
+            ScuttleIcon(.search).foregroundStyle(palette.fgSubtle)
             TextField("Search models", text: $query, prompt: Text("Search models").foregroundStyle(palette.fgSubtle))
                 .textFieldStyle(.plain)
                 .autocorrectionDisabled()
             if !query.isEmpty {
                 Button { query = "" } label: {
-                    Image(systemName: "xmark.circle.fill").foregroundStyle(palette.fgSubtle)
+                    ScuttleIcon(.xCircleSolid).foregroundStyle(palette.fgSubtle)
                 }.buttonStyle(PressableStyle())
             }
         }
-        .font(.system(size: 17))
+        .font(.geist(size: 17))
         .padding(.horizontal, 16).frame(minHeight: 44)
         .background(palette.chipFill, in: Capsule())
     }
@@ -139,7 +139,7 @@ struct ModelPickerSheet: View {
                     onSelect(choice, level)
                 } label: {
                     if chosenEffort == level {
-                        Label(ModelChoice.effortLabel(level), systemImage: "checkmark")
+                        Label(ModelChoice.effortLabel(level), icon: .check)
                     } else {
                         Text(ModelChoice.effortLabel(level))
                     }
@@ -148,9 +148,9 @@ struct ModelPickerSheet: View {
         } label: {
             HStack(spacing: 5) {
                 Text(chosenEffort.isEmpty ? "Effort" : ModelChoice.effortLabel(chosenEffort))
-                Image(systemName: "chevron.up.chevron.down").font(.system(size: 10, weight: .semibold))
+                ScuttleIcon(.chevronsUpDown, size: 14)
             }
-            .font(.system(size: 14, weight: .medium))
+            .font(.geist(size: 14, weight: .medium))
             .foregroundStyle(palette.fg)
             .padding(.horizontal, 12)
             .frame(minHeight: 32)
@@ -171,7 +171,7 @@ struct ModelPickerSheet: View {
             if items.count > 80 {
                 Hairline(leadingInset: 14)
                 Text("Showing 80 of \(items.count) — type to filter")
-                    .font(.caption).foregroundStyle(palette.fgSubtle)
+                    .font(.geist(.caption)).foregroundStyle(palette.fgSubtle)
                     .padding(.horizontal, 14).padding(.vertical, 10)
             }
         }
@@ -190,12 +190,12 @@ struct ModelPickerSheet: View {
                 HStack(spacing: 12) {
                     ProviderBrandMark(kind: choice.selection.providerKind, size: 18)
                     Text(choice.label)
-                        .font(.system(size: 17, weight: active ? .semibold : .regular))
+                        .font(.geist(size: 17, weight: active ? .semibold : .regular))
                         .lineLimit(2)
                         .multilineTextAlignment(.leading)
                     Spacer(minLength: 0)
                     if active {
-                        Image(systemName: "checkmark").font(.system(size: 15, weight: .semibold))
+                        ScuttleIcon(.check, size: 19)
                             .foregroundStyle(palette.fg)
                     }
                 }
@@ -214,8 +214,7 @@ struct ModelPickerSheet: View {
             Button {
                 prefs.toggleFavoriteModel(choice.id)
             } label: {
-                Image(systemName: fav ? "star.fill" : "star")
-                    .font(.footnote)
+                ScuttleIcon(fav ? .starSolid : .star, size: 17)
                     .foregroundStyle(fav ? palette.warning : palette.fgFaint)
                     .frame(width: 44, height: 44)
             }
@@ -233,13 +232,13 @@ struct ModelPickerSheet: View {
                         ? "No ready providers have models on this machine yet. Enable or sign in to a provider in Settings."
                         : "No models match “\(query)”."
                 )
-                .font(.footnote).foregroundStyle(palette.fgMuted)
+                .font(.geist(.footnote)).foregroundStyle(palette.fgMuted)
                 if let onOpenProviders, query.isEmpty {
                     Button("Open provider settings") {
                         dismiss()
                         onOpenProviders()
                     }
-                    .font(.subheadline.weight(.medium)).foregroundStyle(palette.accentText)
+                    .font(.geist(.subheadline, weight: .medium)).foregroundStyle(palette.accentText)
                 }
             }
             .padding(14)

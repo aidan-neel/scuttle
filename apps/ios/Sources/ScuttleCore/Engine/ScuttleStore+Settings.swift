@@ -69,7 +69,7 @@ extension ScuttleStore {
             throw APIError(statusCode: 404, message: "This environment is no longer linked. Select another environment.")
         }
         guard let client = await resolveClient(for: env) else {
-            throw APIError(statusCode: 503, message: "Could not reach \(env.name).")
+            throw connectionError(for: env)
         }
         return client
     }

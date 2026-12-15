@@ -18,11 +18,11 @@ struct TokenTypeBarView: View {
 
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Text("Tokens by type").font(.caption).foregroundStyle(palette.fgMuted)
+                Text("Tokens by type").font(.geist(.caption)).foregroundStyle(palette.fgMuted)
                 Spacer()
                 if cacheDenom > 0 {
                     Text(String(format: "%.1f%% cache hit", hitPct))
-                        .font(.caption.monospacedDigit())
+                        .font(.geist(.caption).monospacedDigit())
                         .foregroundStyle(palette.fgSubtle)
                 }
             }
@@ -44,7 +44,7 @@ struct TokenTypeBarView: View {
                     HStack(spacing: 4) {
                         RoundedRectangle(cornerRadius: 1.5).fill(seg.2).frame(width: 6, height: 6)
                         Text("\(seg.0) \(formatCompactTokens(seg.1))")
-                            .font(.caption2.monospacedDigit())
+                            .font(.geist(.caption2).monospacedDigit())
                             .foregroundStyle(palette.fgSubtle)
                             .lineLimit(1)
                     }
@@ -82,7 +82,7 @@ struct UsageAreaChartView: View {
                     ctx.stroke(grid, with: .color(palette.edge.opacity(step == 0 ? 1.2 : 0.6)), lineWidth: 0.75)
 
                     let val = peak * Double(frac)
-                    let label = Text(formatCompactTokens(val)).font(.system(size: 9.5).monospacedDigit()).foregroundStyle(palette.fgFaint)
+                    let label = Text(formatCompactTokens(val)).font(.geist(size: 9.5).monospacedDigit()).foregroundStyle(palette.fgFaint)
                     ctx.draw(label, at: CGPoint(x: padL - 6, y: y), anchor: .trailing)
                 }
 
@@ -121,7 +121,7 @@ struct UsageAreaChartView: View {
                 Spacer()
                 if let last = series.last, series.count > 1 { Text(last.label) }
             }
-            .font(.system(size: 10).monospacedDigit())
+            .font(.geist(size: 10).monospacedDigit())
             .foregroundStyle(palette.fgFaint)
             .padding(.leading, 34)
         }

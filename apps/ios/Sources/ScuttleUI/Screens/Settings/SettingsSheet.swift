@@ -69,7 +69,7 @@ struct SettingsSheet: View {
                             HStack(spacing: 4) {
                                 Text(store.preferences.activeTurnDispatch == "steer" ? "Steer" : "Queue")
                                     .foregroundStyle(palette.fgSubtle)
-                                Image(systemName: "chevron.down").font(.caption2).foregroundStyle(palette.fgFaint)
+                                ScuttleIcon(.chevronDown, size: 14).foregroundStyle(palette.fgFaint)
                             }
                         }
                     }
@@ -90,7 +90,7 @@ struct SettingsSheet: View {
                 defaults
                 GroupedSection(title: "Connection") {
                     row(store.activeEnvironment.map(prefs.name) ?? "Route") {
-                        Text(store.activeConnection?.transport.chipText ?? "Offline").foregroundStyle(palette.fgSubtle)
+                        Text(store.activeEnvironment.map { store.routeLabel(for: $0) } ?? "Offline").foregroundStyle(palette.fgSubtle)
                     }
                     Hairline(leadingInset: 14)
                     row("Show performance HUD") {
@@ -106,7 +106,7 @@ struct SettingsSheet: View {
                         notices = true
                     } label: {
                         row("Open-source notices") {
-                            Image(systemName: "chevron.right").foregroundStyle(palette.fgFaint)
+                            ScuttleIcon(.chevronRight).foregroundStyle(palette.fgFaint)
                         }
                     }.buttonStyle(RowButtonStyle())
                 }
@@ -128,7 +128,7 @@ struct SettingsSheet: View {
                 row("Environments") {
                     Text("\(store.onlineEnvironmentCount)/\(store.environments.count) online")
                         .foregroundStyle(palette.fgSubtle).lineLimit(1)
-                    Image(systemName: "chevron.right").font(.caption2).foregroundStyle(palette.fgFaint)
+                    ScuttleIcon(.chevronRight, size: 14).foregroundStyle(palette.fgFaint)
                 }
             }
             .buttonStyle(RowButtonStyle())
@@ -169,7 +169,7 @@ struct SettingsSheet: View {
         } label: {
             row(title) {
                 Text(detail).foregroundStyle(palette.fgSubtle).lineLimit(1)
-                Image(systemName: "chevron.right").font(.caption2).foregroundStyle(palette.fgFaint)
+                ScuttleIcon(.chevronRight, size: 14).foregroundStyle(palette.fgFaint)
             }
         }
         .buttonStyle(RowButtonStyle())
@@ -182,8 +182,8 @@ struct SettingsSheet: View {
                 Text(String(info.name.prefix(1)).uppercased()).frame(width: 32, height: 32)
                     .background(palette.chipFill, in: Circle())
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(info.name).font(.subheadline.weight(.semibold))
-                    Text(info.detail).font(.caption).foregroundStyle(palette.fgSubtle).lineLimit(1)
+                    Text(info.name).font(.geist(.subheadline, weight: .semibold))
+                    Text(info.detail).font(.geist(.caption)).foregroundStyle(palette.fgSubtle).lineLimit(1)
                 }
                 Spacer()
             }.padding(14)
@@ -209,7 +209,7 @@ struct SettingsSheet: View {
 
                 if let error = store.settingsSyncError {
                     Text(error)
-                        .font(.footnote)
+                        .font(.geist(.footnote))
                         .foregroundStyle(palette.danger)
                         .fixedSize(horizontal: false, vertical: true)
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -234,7 +234,7 @@ struct SettingsSheet: View {
             } label: {
                 row("Model") {
                     Text(chosenModel?.label ?? "Unavailable").foregroundStyle(palette.fgSubtle).lineLimit(1)
-                    Image(systemName: "chevron.right").font(.caption2).foregroundStyle(palette.fgFaint)
+                    ScuttleIcon(.chevronRight, size: 14).foregroundStyle(palette.fgFaint)
                 }
             }
             .buttonStyle(RowButtonStyle())
@@ -253,7 +253,7 @@ struct SettingsSheet: View {
         } label: {
             row(title) {
                 Text(chosen?.label ?? "Unavailable").foregroundStyle(palette.fgSubtle).lineLimit(1)
-                Image(systemName: "chevron.down").font(.caption2).foregroundStyle(palette.fgFaint)
+                ScuttleIcon(.chevronDown, size: 14).foregroundStyle(palette.fgFaint)
             }
         }
         .disabled(choices.isEmpty)
@@ -265,7 +265,7 @@ struct SettingsSheet: View {
             Spacer()
             value()
         }
-        .font(.subheadline).padding(.horizontal, 14).frame(minHeight: 46).contentShape(Rectangle())
+        .font(.geist(.subheadline)).padding(.horizontal, 14).frame(minHeight: 46).contentShape(Rectangle())
     }
 
     private var version: String {

@@ -32,7 +32,8 @@ struct FeedbackButton<Label: View>: View {
 
     var body: some View {
         let active = held || highlightUntil != nil
-        let release = Animation.spring(response: 0.24, dampingFraction: 0.78)
+        let press = Animation.easeInOut(duration: 0.115)
+        let release = Animation.spring(response: 0.32, dampingFraction: 0.84)
 
         Button(role: configuration.role) {
             highlightUntil = .now + .milliseconds(110)
@@ -55,9 +56,9 @@ struct FeedbackButton<Label: View>: View {
                     .fill(palette.fg.opacity(active ? 0.12 : 0))
             }
         }
-        .opacity(active && !row ? 0.76 : 1)
+        .opacity(active && !row ? 0.84 : 1)
         .scaleEffect(active && !reduceMotion ? scale : 1)
-        .animation(active ? nil : release, value: active)
+        .animation(active || reduceMotion ? press : release, value: active)
         .task(id: highlightUntil) {
             guard let deadline = highlightUntil else { return }
             try? await Task.sleep(until: deadline, clock: .continuous)
@@ -98,7 +99,7 @@ private struct FilledBody: View {
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
         let label = configuration.label
-            .font(.system(size: 15, weight: .semibold))
+            .font(.geist(size: 15, weight: .semibold))
             .frame(maxWidth: .infinity, minHeight: 46)
             .contentShape(shape)
 
@@ -145,7 +146,7 @@ struct ScuttleField: View {
     let placeholder: String
     @Binding var text: String
     var kind: FieldKind = .plain
-    var systemImage: String?
+    var icon: MynaIcon?
 
     @Environment(\.palette) private var palette
     @Environment(\.isSnapshotRendering) private var isSnapshotRendering
@@ -155,9 +156,8 @@ struct ScuttleField: View {
         let shape = RoundedRectangle(cornerRadius: 11, style: .continuous)
 
         HStack(spacing: 10) {
-            if let systemImage {
-                Image(systemName: systemImage)
-                    .font(.system(size: 13, weight: .medium))
+            if let icon {
+                ScuttleIcon(icon, size: 17)
                     .foregroundStyle(palette.fgSubtle)
                     .frame(width: 16)
             }
@@ -173,7 +173,7 @@ struct ScuttleField: View {
     }
 
     private var font: Font {
-        kind == .code ? .system(size: 15, design: .monospaced) : .system(size: 15)
+        kind == .code ? .geist(size: 15, mono: true) : .geist(size: 15)
     }
 
     @ViewBuilder

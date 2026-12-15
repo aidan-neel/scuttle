@@ -57,8 +57,7 @@ struct ProviderBrandMark: View {
             .mask(SVGPathShape(data: Self.antigravityPath))
             .frame(width: size, height: size)
         default:
-            Image(systemName: "bolt.fill")
-                .font(.system(size: size * 0.78, weight: .medium))
+            ScuttleIcon(.lightningSolid, size: size * 0.78)
                 .foregroundStyle(palette.fgMuted)
                 .frame(width: size, height: size)
         }

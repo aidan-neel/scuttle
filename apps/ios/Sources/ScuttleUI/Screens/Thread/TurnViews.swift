@@ -21,13 +21,13 @@ struct TurnView: View, Equatable {
             if let workerTitle, turn.userMessage.hasPrefix("You are a delegated worker ") {
                 DisclosureGroup {
                     Text(turn.userMessage)
-                        .font(.system(size: 15))
+                        .font(.geist(size: 15))
                         .foregroundStyle(palette.fgMuted)
                         .lineSpacing(3)
                         .textSelection(.enabled)
                 } label: {
                     Text(workerTitle)
-                        .font(.system(size: 17, weight: .semibold))
+                        .font(.geist(size: 17, weight: .semibold))
                         .foregroundStyle(palette.fg)
                         .frame(minHeight: 44)
                 }
@@ -63,12 +63,12 @@ struct TurnView: View, Equatable {
 
             if turn.error != nil || turn.status == "failed" {
                 HStack(spacing: 10) {
-                    Label("Turn failed", systemImage: "exclamationmark.circle").foregroundStyle(palette.danger)
+                    Label("Turn failed", icon: .dangerCircle).foregroundStyle(palette.danger)
                     Spacer()
                     if !isInternal {
                         Button(action: retry) {
                             Text("Retry")
-                                .font(.system(size: 14, weight: .semibold))
+                                .font(.geist(size: 14, weight: .semibold))
                                 .foregroundStyle(palette.fg)
                                 .padding(.horizontal, 14)
                                 .frame(height: 32)
@@ -78,7 +78,7 @@ struct TurnView: View, Equatable {
                         .buttonStyle(PressableStyle(pressedScale: 0.95))
                     }
                 }
-                .font(.system(size: 15)).frame(minHeight: 36).accessibilityHint(turn.error ?? "")
+                .font(.geist(size: 15)).frame(minHeight: 36).accessibilityHint(turn.error ?? "")
             }
         }
         .animation(Motion.gentle, value: turn.approvals)
@@ -109,7 +109,7 @@ struct UserBubble: View {
 
     var body: some View {
         Text(text)
-            .font(.system(size: size))
+            .font(.geist(size: size))
             .foregroundStyle(primary ? palette.onPrimary : palette.fg)
             .lineSpacing(4)
             .padding(.horizontal, 16)
@@ -149,8 +149,7 @@ private struct CopyMessageButton: View {
             Clipboard.copy(text)
             didCopy = true
         } label: {
-            Image(systemName: didCopy ? "checkmark" : "doc.on.doc")
-                .font(.system(size: 14, weight: .medium))
+            ScuttleIcon(didCopy ? .check : .copy, size: 18)
                 .foregroundStyle(didCopy ? palette.success : palette.fgFaint)
                 .contentTransition(.symbolEffect(.replace))
                 .frame(width: 34, height: 34)

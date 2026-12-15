@@ -22,13 +22,13 @@ struct UsageSettingsView: View {
                 controlsBar
 
                 if let error {
-                    Text(error).font(.footnote).foregroundStyle(palette.danger)
+                    Text(error).font(.geist(.footnote)).foregroundStyle(palette.danger)
                 }
 
                 if loading && usage == nil {
                     HStack(spacing: 8) {
                         ActivitySpinner(size: 13)
-                        Text("Loading usage…").font(.footnote).foregroundStyle(palette.fgSubtle)
+                        Text("Loading usage…").font(.geist(.footnote)).foregroundStyle(palette.fgSubtle)
                     }
                     .padding(.vertical, 12)
                 } else {
@@ -57,7 +57,7 @@ struct UsageSettingsView: View {
                         range = option
                     } label: {
                         Text(option)
-                            .font(.system(size: 12.5, weight: active ? .semibold : .medium))
+                            .font(.geist(size: 12.5, weight: active ? .semibold : .medium))
                             .foregroundStyle(active ? palette.fg : palette.fgMuted)
                             .frame(maxWidth: .infinity, minHeight: 28)
                             .background(
@@ -79,8 +79,8 @@ struct UsageSettingsView: View {
             } label: {
                 HStack(spacing: 5) {
                     Text(providerFilter == "all" ? "All" : providerFilter.capitalized)
-                        .font(.system(size: 12.5, weight: .medium))
-                    Image(systemName: "chevron.down").font(.system(size: 9, weight: .semibold)).foregroundStyle(palette.fgFaint)
+                        .font(.geist(size: 12.5, weight: .medium))
+                    ScuttleIcon(.chevronDown, size: 13).foregroundStyle(palette.fgFaint)
                 }
                 .padding(.horizontal, 10)
                 .frame(height: 32)
@@ -91,8 +91,7 @@ struct UsageSettingsView: View {
             Button {
                 Task { await load() }
             } label: {
-                Image(systemName: "arrow.clockwise")
-                    .font(.system(size: 13, weight: .medium))
+                ScuttleIcon(.refresh, size: 17)
                     .frame(width: 32, height: 32)
                     .scuttleRaisedCard(cornerRadius: 6)
             }
@@ -106,19 +105,19 @@ struct UsageSettingsView: View {
             VStack(alignment: .leading, spacing: 10) {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
                     Text(compactTokens(report.totals.processedTokens))
-                        .font(.system(size: 26, weight: .semibold).monospacedDigit())
+                        .font(.geist(size: 26, weight: .semibold).monospacedDigit())
                     Text("tokens")
-                        .font(.footnote)
+                        .font(.geist(.footnote))
                         .foregroundStyle(palette.fgSubtle)
                     Spacer()
                     Text(String(format: "est. $%.2f", report.totals.costUsd))
-                        .font(.footnote.monospacedDigit())
+                        .font(.geist(.footnote).monospacedDigit())
                         .foregroundStyle(palette.fgMuted)
                 }
 
                 HStack(spacing: 12) {
                     Text("\(report.sessions) sessions")
-                        .font(.caption.monospacedDigit())
+                        .font(.geist(.caption).monospacedDigit())
                         .foregroundStyle(palette.fgSubtle)
                     ForEach(report.providers.prefix(4)) { entry in
                         HStack(spacing: 4) {
@@ -126,7 +125,7 @@ struct UsageSettingsView: View {
                                 .fill(palette.usageProviderColor(entry.providerKind))
                                 .frame(width: 6, height: 6)
                             Text(entry.providerKind.capitalized)
-                                .font(.caption)
+                                .font(.geist(.caption))
                                 .foregroundStyle(palette.fgMuted)
                         }
                     }
@@ -156,9 +155,9 @@ struct UsageSettingsView: View {
         let maxTokens = max(1, items.first?.processedTokens ?? 1)
         return VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Text("Providers").font(.system(size: 13, weight: .medium)).foregroundStyle(palette.fgMuted)
+                Text("Providers").font(.geist(size: 13, weight: .medium)).foregroundStyle(palette.fgMuted)
                 Spacer()
-                Text("Last \(range)").font(.caption).foregroundStyle(palette.fgSubtle)
+                Text("Last \(range)").font(.geist(.caption)).foregroundStyle(palette.fgSubtle)
             }
             VStack(spacing: 0) {
                 ForEach(Array(items.enumerated()), id: \.element.id) { idx, item in
@@ -169,15 +168,15 @@ struct UsageSettingsView: View {
                         ProviderBrandMark(kind: item.providerKind, size: 17)
                         VStack(alignment: .leading, spacing: 4) {
                             HStack {
-                                Text(item.providerKind.capitalized).font(.subheadline.weight(.medium))
-                                Text("\(item.sessions) sessions").font(.caption.monospacedDigit()).foregroundStyle(palette.fgSubtle)
+                                Text(item.providerKind.capitalized).font(.geist(.subheadline, weight: .medium))
+                                Text("\(item.sessions) sessions").font(.geist(.caption).monospacedDigit()).foregroundStyle(palette.fgSubtle)
                                 Spacer()
                                 Text(compactTokens(item.processedTokens))
                                     .font(.subheadline.weight(.semibold).monospacedDigit())
                             }
                             HStack {
                                 Text("\(Int((item.share * 100).rounded()))% · \(String(format: "$%.2f", item.costUsd))")
-                                    .font(.caption.monospacedDigit()).foregroundStyle(palette.fgSubtle)
+                                    .font(.geist(.caption).monospacedDigit()).foregroundStyle(palette.fgSubtle)
                                 Spacer()
                             }
                             GeometryReader { geo in
@@ -200,31 +199,31 @@ struct UsageSettingsView: View {
         let envName = store.activeEnvironment.map(prefs.name) ?? "This machine"
         return VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Text("Rate limits").font(.system(size: 13, weight: .medium)).foregroundStyle(palette.fgMuted)
+                Text("Rate limits").font(.geist(size: 13, weight: .medium)).foregroundStyle(palette.fgMuted)
                 Spacer()
                 HStack(spacing: 5) {
                     OnlineDot(online: store.activeEnvironment?.isOnline == true)
-                    Text(envName).font(.caption).foregroundStyle(palette.fgSubtle)
+                    Text(envName).font(.geist(.caption)).foregroundStyle(palette.fgSubtle)
                 }
             }
             VStack(spacing: 0) {
                 if report.providers.isEmpty {
                     Text("No active rate limits reported on \(envName).")
-                        .font(.footnote).foregroundStyle(palette.fgSubtle).padding(14)
+                        .font(.geist(.footnote)).foregroundStyle(palette.fgSubtle).padding(14)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 } else {
                     ForEach(Array(report.providers.enumerated()), id: \.element.id) { idx, snap in
                         if idx > 0 { Hairline(leadingInset: 14) }
                         VStack(alignment: .leading, spacing: 8) {
                             HStack {
-                                Text(snap.providerName).font(.subheadline.weight(.medium))
+                                Text(snap.providerName).font(.geist(.subheadline, weight: .medium))
                                 Spacer()
-                                Text(snap.status.capitalized).font(.caption).foregroundStyle(limitColor(snap.status))
+                                Text(snap.status.capitalized).font(.geist(.caption)).foregroundStyle(limitColor(snap.status))
                             }
                             ForEach(snap.windows) { window in
                                 VStack(alignment: .leading, spacing: 4) {
                                     HStack {
-                                        Text(window.label).font(.caption).foregroundStyle(palette.fgSubtle)
+                                        Text(window.label).font(.geist(.caption)).foregroundStyle(palette.fgSubtle)
                                         Spacer()
                                         Text("\(Int(window.usedPercent.rounded()))%")
                                             .font(.caption.weight(.medium).monospacedDigit())
@@ -252,7 +251,7 @@ struct UsageSettingsView: View {
         let maxModel = max(1, report.models.first?.processedTokens ?? 1)
         return VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Text("Top models").font(.system(size: 13, weight: .medium)).foregroundStyle(palette.fgMuted)
+                Text("Top models").font(.geist(size: 13, weight: .medium)).foregroundStyle(palette.fgMuted)
                 Spacer()
                 HStack(spacing: 2) {
                     tabPill("Model", selected: breakdownTab == 0) { breakdownTab = 0 }
@@ -287,7 +286,7 @@ struct UsageSettingsView: View {
     private func tabPill(_ title: String, selected: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Text(title)
-                .font(.caption.weight(selected ? .semibold : .medium))
+                .font(.geist(.caption, weight: selected ? .semibold : .medium))
                 .foregroundStyle(selected ? palette.fg : palette.fgMuted)
                 .padding(.horizontal, 9)
                 .frame(height: 24)
@@ -299,12 +298,12 @@ struct UsageSettingsView: View {
     private func breakdownRow(rank: Int, label: String, tokens: Double, pct: Double, color: Color) -> some View {
         HStack(spacing: 10) {
             Text("\(rank)")
-                .font(.caption.monospacedDigit())
+                .font(.geist(.caption).monospacedDigit())
                 .foregroundStyle(palette.fgFaint)
                 .frame(width: 18, alignment: .leading)
             VStack(alignment: .leading, spacing: 5) {
                 HStack {
-                    Text(label).font(.subheadline).lineLimit(1)
+                    Text(label).font(.geist(.subheadline)).lineLimit(1)
                     Spacer()
                     Text(compactTokens(tokens)).font(.subheadline.weight(.medium).monospacedDigit())
                 }

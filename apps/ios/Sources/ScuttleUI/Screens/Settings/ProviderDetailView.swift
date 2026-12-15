@@ -26,8 +26,8 @@ struct ProviderDetailView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
-                if let error { Text(error).font(.footnote).foregroundStyle(palette.danger) }
-                if let notice { Text(notice).font(.footnote).foregroundStyle(palette.success) }
+                if let error { Text(error).font(.geist(.footnote)).foregroundStyle(palette.danger) }
+                if let notice { Text(notice).font(.geist(.footnote)).foregroundStyle(palette.success) }
                 if let provider {
                     statusSection(provider)
                     authSection(provider)
@@ -64,17 +64,17 @@ struct ProviderDetailView: View {
                     HStack {
                         Text("Version").foregroundStyle(palette.fgSubtle)
                         Spacer()
-                        Text(version).font(.footnote.monospaced())
+                        Text(version).font(.geist(.footnote, mono: true))
                     }
                 }
                 if let message = provider.message, !message.isEmpty {
-                    Text(message).font(.footnote).foregroundStyle(palette.warning)
+                    Text(message).font(.geist(.footnote)).foregroundStyle(palette.warning)
                 }
                 if let hint = provider.setupHint, !hint.isEmpty {
-                    Text(hint).font(.caption).foregroundStyle(palette.fgSubtle)
+                    Text(hint).font(.geist(.caption)).foregroundStyle(palette.fgSubtle)
                 }
             }
-            .font(.subheadline).padding(14)
+            .font(.geist(.subheadline)).padding(14)
         }
     }
 
@@ -88,7 +88,7 @@ struct ProviderDetailView: View {
                         Spacer()
                         Text(authSummary(auth)).fontWeight(.medium)
                     }
-                    .font(.subheadline)
+                    .font(.geist(.subheadline))
 
                     if let session = auth.login {
                         loginSessionView(session)
@@ -96,7 +96,7 @@ struct ProviderDetailView: View {
                         Button(busy ? "Starting sign-in…" : "Sign in to \(provider.displayName)") {
                             Task { await startLogin() }
                         }
-                        .font(.subheadline.weight(.medium)).foregroundStyle(palette.accentText)
+                        .font(.geist(.subheadline, weight: .medium)).foregroundStyle(palette.accentText)
                         .disabled(busy)
                     }
 
@@ -105,30 +105,30 @@ struct ProviderDetailView: View {
                         if let existing = auth.apiKey {
                             HStack {
                                 Text("\(spec.label): \(existing.masked)")
-                                    .font(.caption.monospaced()).foregroundStyle(palette.fgSubtle)
+                                    .font(.geist(.caption, mono: true)).foregroundStyle(palette.fgSubtle)
                                 Spacer()
                                 Button("Remove") { Task { await removeKey() } }
-                                    .font(.caption.weight(.medium)).foregroundStyle(palette.danger)
+                                    .font(.geist(.caption, weight: .medium)).foregroundStyle(palette.danger)
                             }
                         }
                         SecureField(spec.placeholder, text: $apiKey)
-                            .textFieldStyle(.plain).font(.subheadline.monospaced())
+                            .textFieldStyle(.plain).font(.geist(.subheadline, mono: true))
                             .padding(10)
                             .background(palette.recessed, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                         Button("Save API key") { Task { await saveKey() } }
-                            .font(.subheadline.weight(.medium)).foregroundStyle(palette.accentText)
+                            .font(.geist(.subheadline, weight: .medium)).foregroundStyle(palette.accentText)
                             .disabled(busy || apiKey.trimmingCharacters(in: .whitespacesAndNewlines).count < 8)
                     }
 
                     if auth.capabilities.signOut, auth.status.kind == "connected" {
                         Divider().overlay(palette.hairline)
                         Button("Sign out provider") { Task { await signOutProvider() } }
-                            .font(.subheadline).foregroundStyle(palette.danger)
+                            .font(.geist(.subheadline)).foregroundStyle(palette.danger)
                     }
                 } else {
                     HStack(spacing: 8) {
                         ActivitySpinner(size: 13)
-                        Text("Loading auth status…").font(.footnote).foregroundStyle(palette.fgSubtle)
+                        Text("Loading auth status…").font(.geist(.footnote)).foregroundStyle(palette.fgSubtle)
                     }
                 }
             }
@@ -140,33 +140,33 @@ struct ProviderDetailView: View {
     private func loginSessionView(_ session: ProviderLoginSession) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             if let message = session.state.message, !message.isEmpty {
-                Text(message).font(.footnote).foregroundStyle(palette.fgMuted)
+                Text(message).font(.geist(.footnote)).foregroundStyle(palette.fgMuted)
             }
             if let code = session.state.code, !code.isEmpty {
                 HStack {
-                    Text(code).font(.headline.monospaced())
+                    Text(code).font(.geist(.headline, weight: .semibold, mono: true))
                     Spacer()
-                    Button("Copy") { copyText(code) }.font(.caption.weight(.medium)).foregroundStyle(palette.accentText)
+                    Button("Copy") { copyText(code) }.font(.geist(.caption, weight: .medium)).foregroundStyle(palette.accentText)
                 }
                 .padding(10).background(palette.recessed, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
             }
             if let urlString = session.state.url, let url = URL(string: urlString) {
                 Link("Open sign-in page", destination: url)
-                    .font(.subheadline.weight(.medium)).foregroundStyle(palette.accentText)
+                    .font(.geist(.subheadline, weight: .medium)).foregroundStyle(palette.accentText)
             }
             if session.state.acceptsCode == true {
                 TextField("Paste verification code", text: $loginCode)
-                    .textFieldStyle(.plain).font(.subheadline.monospaced())
+                    .textFieldStyle(.plain).font(.geist(.subheadline, mono: true))
                     .padding(10).background(palette.recessed, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                 Button("Submit code") { Task { await submitCode(session.id) } }
-                    .font(.subheadline.weight(.medium)).foregroundStyle(palette.accentText)
+                    .font(.geist(.subheadline, weight: .medium)).foregroundStyle(palette.accentText)
                     .disabled(busy || loginCode.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }
             HStack(spacing: 14) {
                 Button("Check status") { Task { await pollLogin(session.id) } }
-                    .font(.footnote.weight(.medium)).foregroundStyle(palette.accentText)
+                    .font(.geist(.footnote, weight: .medium)).foregroundStyle(palette.accentText)
                 Button("Cancel") { Task { await cancelLogin(session.id) } }
-                    .font(.footnote).foregroundStyle(palette.danger)
+                    .font(.geist(.footnote)).foregroundStyle(palette.danger)
             }
         }
     }
@@ -186,9 +186,9 @@ struct ProviderDetailView: View {
                             Spacer()
                             Text(models.first { $0.id == defaultModel }?.displayName ?? (defaultModel.isEmpty ? "Auto" : defaultModel))
                                 .foregroundStyle(palette.fgSubtle).lineLimit(1)
-                            Image(systemName: "chevron.down").font(.caption2).foregroundStyle(palette.fgFaint)
+                            ScuttleIcon(.chevronDown, size: 14).foregroundStyle(palette.fgFaint)
                         }
-                        .font(.subheadline)
+                        .font(.geist(.subheadline))
                     }
                     .buttonStyle(.plain)
                 }
@@ -204,9 +204,9 @@ struct ProviderDetailView: View {
                         Spacer()
                         Text(defaultEffort.isEmpty ? "Default" : defaultEffort.capitalized)
                             .foregroundStyle(palette.fgSubtle)
-                        Image(systemName: "chevron.down").font(.caption2).foregroundStyle(palette.fgFaint)
+                        ScuttleIcon(.chevronDown, size: 14).foregroundStyle(palette.fgFaint)
                     }
-                    .font(.subheadline)
+                    .font(.geist(.subheadline))
                 }
                 .buttonStyle(.plain)
 
@@ -214,7 +214,7 @@ struct ProviderDetailView: View {
                 field("Binary path", text: $binaryPath, placeholder: "Auto-detected on PATH")
                 field("Launch args", text: $launchArgs, placeholder: "Optional flags")
                 Button(busy ? "Saving…" : "Save configuration") { Task { await saveConfig() } }
-                    .font(.subheadline.weight(.medium)).foregroundStyle(palette.accentText)
+                    .font(.geist(.subheadline, weight: .medium)).foregroundStyle(palette.accentText)
                     .disabled(busy)
             }
             .padding(14)
@@ -223,9 +223,9 @@ struct ProviderDetailView: View {
 
     private func field(_ label: String, text: Binding<String>, placeholder: String) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(label).font(.caption).foregroundStyle(palette.fgSubtle)
+            Text(label).font(.geist(.caption)).foregroundStyle(palette.fgSubtle)
             TextField(placeholder, text: text)
-                .textFieldStyle(.plain).font(.subheadline.monospaced())
+                .textFieldStyle(.plain).font(.geist(.subheadline, mono: true))
                 .autocorrectionDisabled()
                 .padding(10)
                 .background(palette.recessed, in: RoundedRectangle(cornerRadius: 10, style: .continuous))

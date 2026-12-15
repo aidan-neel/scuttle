@@ -19,19 +19,19 @@ struct ApprovalBanner: View {
         VStack(alignment: .leading, spacing: 9) {
             HStack(spacing: 7) {
                 Circle().fill(palette.warning).frame(width: 7, height: 7)
-                Text(approval.title).font(.system(size: 15, weight: .semibold))
+                Text(approval.title).font(.geist(size: 15, weight: .semibold))
                 Spacer(minLength: 0)
-                Text("Needs approval").font(.footnote).foregroundStyle(palette.fgSubtle)
+                Text("Needs approval").font(.geist(.footnote)).foregroundStyle(palette.fgSubtle)
             }
             if let description = approval.description {
-                Text(description).font(.footnote).foregroundStyle(palette.fgMuted)
+                Text(description).font(.geist(.footnote)).foregroundStyle(palette.fgMuted)
             }
             if let command = approval.command {
                 Button {
                     withAnimation(Motion.gentle) { expanded.toggle() }
                 } label: {
                     Text(command)
-                        .font(.footnote.monospaced())
+                        .font(.geist(.footnote, mono: true))
                         .lineLimit(expanded ? nil : 3)
                         .multilineTextAlignment(.leading)
                         .fixedSize(horizontal: false, vertical: true)
@@ -84,9 +84,9 @@ struct ApprovalBanner: View {
         let shape = RoundedRectangle(cornerRadius: 9, style: .continuous)
         return HStack(spacing: 4) {
             Text(title)
-            if menu { Image(systemName: "chevron.down").font(.caption2) }
+            if menu { ScuttleIcon(.chevronDown, size: 14) }
         }
-        .font(.system(size: 14.5, weight: primary ? .semibold : .medium))
+        .font(.geist(size: 14.5, weight: primary ? .semibold : .medium))
         .foregroundStyle(primary ? palette.onPrimary : palette.fg)
         .frame(maxWidth: .infinity, minHeight: 44)
         .modifier(ApprovalButtonSurface(primary: primary, shape: shape))

@@ -86,7 +86,7 @@ private struct DraftWelcome: View {
         VStack(spacing: 14) {
             ScuttleMarkView(size: 40, color: palette.fgMuted)
             Text(greeting)
-                .font(.system(size: 26, weight: .medium))
+                .font(.geist(size: 26, weight: .medium))
                 .tracking(-0.5)
                 .foregroundStyle(palette.fg)
                 .multilineTextAlignment(.center)
@@ -95,12 +95,12 @@ private struct DraftWelcome: View {
             if let blocker {
                 VStack(spacing: 12) {
                     Text(blocker)
-                        .font(.system(size: 15))
+                        .font(.geist(size: 15))
                         .foregroundStyle(palette.fgSubtle)
                         .multilineTextAlignment(.center)
                     Button(action: manage) {
                         Text(store.environments.isEmpty ? "Set up a machine" : "Environments")
-                            .font(.system(size: 15, weight: .semibold))
+                            .font(.geist(size: 15, weight: .semibold))
                             .foregroundStyle(palette.fg)
                             .padding(.horizontal, 18)
                             .frame(height: 40)
@@ -133,11 +133,13 @@ private struct DraftWelcome: View {
 
     private var blocker: String? {
         guard let env = store.activeEnvironment else {
+            if store.environmentsLoading { return nil }
+            if let error = store.environmentsError { return error }
             return store.environments.isEmpty
                 ? "Pair a machine or add a server URL to start a thread."
                 : "Choose a machine to start a thread."
         }
         guard env.isOnline else { return "\(prefs.name(env)) is offline." }
-        return nil
+        return store.activeConnection?.lastError
     }
 }

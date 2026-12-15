@@ -108,7 +108,7 @@ private struct MarkdownBlockView: View, Equatable {
             prose(text, size: inBubble ? 16 : 17, expandWidth: !inBubble)
         case .heading(_, let level, let text):
             Text(InlineMarkdown.attributed(text, palette: palette, size: level <= 1 ? 20 : 18))
-                .font(.system(size: level <= 1 ? 20 : 18, weight: .semibold))
+                .font(.geist(size: level <= 1 ? 20 : 18, weight: .semibold))
                 .foregroundStyle(palette.fg)
                 .padding(.top, inBubble ? 0 : 4)
                 .fixedSize(horizontal: false, vertical: true)
@@ -119,7 +119,7 @@ private struct MarkdownBlockView: View, Equatable {
                 ForEach(Array(items.enumerated()), id: \.offset) { _, item in
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
                         Text("•")
-                            .font(.system(size: 17, weight: .bold))
+                            .font(.geist(size: 17, weight: .bold))
                             .foregroundStyle(palette.fgSubtle)
                         prose(item, size: inBubble ? 16 : 17, expandWidth: !inBubble)
                     }
@@ -139,7 +139,7 @@ private struct MarkdownBlockView: View, Equatable {
 
     private func prose(_ text: String, size: CGFloat, expandWidth: Bool) -> some View {
         Text(InlineMarkdown.attributed(text, palette: palette, size: size))
-            .font(.system(size: size))
+            .font(.geist(size: size))
             .foregroundStyle(palette.fg)
             .lineSpacing(size >= 17 ? 5 : 4)
             .fixedSize(horizontal: false, vertical: true)
@@ -331,7 +331,7 @@ enum InlineMarkdown {
 
     private static func codeRun(_ code: String, palette: ScuttlePalette, size: CGFloat) -> AttributedString {
         var run = AttributedString("\u{2009}\u{2060}\(code)\u{2060}\u{2009}")
-        run.font = .system(size: size * 0.88, weight: .medium, design: .monospaced)
+        run.font = .geist(size: size * 0.88, weight: .medium, mono: true)
         run.foregroundColor = palette.fg
         run.backgroundColor = palette.codePill
         return run
@@ -339,7 +339,7 @@ enum InlineMarkdown {
 
     private static func boldRun(_ text: String, palette: ScuttlePalette, size: CGFloat) -> AttributedString {
         var run = AttributedString(text)
-        run.font = .system(size: size, weight: .semibold)
+        run.font = .geist(size: size, weight: .semibold)
         if isWorkerTag(text) {
             run.foregroundColor = palette.accentText
         }
@@ -387,7 +387,7 @@ struct CodeBlockView: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
                 Text(language.isEmpty ? "code" : language)
-                    .font(.system(size: 11, weight: .medium, design: .monospaced))
+                    .font(.geist(size: 11, weight: .medium, mono: true))
                     .foregroundStyle(palette.fgSubtle)
                 Spacer()
                 copyButton
@@ -407,7 +407,7 @@ struct CodeBlockView: View {
     @ViewBuilder
     private var codeText: some View {
         let text = Text(code)
-            .font(.system(size: 13, design: .monospaced))
+            .font(.geist(size: 13, mono: true))
             .foregroundStyle(palette.fg)
             .lineSpacing(3)
             .padding(14)
@@ -431,8 +431,8 @@ struct CodeBlockView: View {
             didCopy = true
             Task { await resetCopied() }
         } label: {
-            Label(didCopy ? "Copied" : "Copy", systemImage: didCopy ? "checkmark" : "doc.on.doc")
-                .font(.system(size: 11, weight: .medium))
+            Label(didCopy ? "Copied" : "Copy", icon: didCopy ? .check : .copy)
+                .font(.geist(size: 11, weight: .medium))
                 .foregroundStyle(didCopy ? palette.success : palette.fgMuted)
                 .padding(.horizontal, 8)
                 .frame(height: 24)

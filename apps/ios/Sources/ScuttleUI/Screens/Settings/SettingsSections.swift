@@ -62,15 +62,14 @@ private struct ThemeSwatch: View {
                 }
                 .overlay(alignment: .bottomTrailing) {
                     if isSelected {
-                        Image(systemName: "checkmark.circle.fill")
-                            .font(.system(size: 13))
+                        ScuttleIcon(.checkCircleSolid, size: 17)
                             .foregroundStyle(Color.white, palette.accent)
                             .padding(4)
                     }
                 }
 
                 Text(theme.displayName)
-                    .font(.system(.caption, weight: isSelected ? .semibold : .medium))
+                    .font(.geist(.caption, weight: isSelected ? .semibold : .medium))
                     .foregroundStyle(isSelected ? palette.fg : palette.fgMuted)
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)

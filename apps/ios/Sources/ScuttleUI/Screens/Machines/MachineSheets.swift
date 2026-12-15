@@ -16,11 +16,11 @@ struct PairMachineSheet: View {
         SheetScaffold(title: "Pair a machine", subtitle: "Run scuttle pair on the computer, then enter the 8-character code it prints.") {
             VStack(spacing: 14) {
                 codeInput
-                ScuttleField(placeholder: "Name (optional)", text: $name, kind: .name, systemImage: "tag")
+                ScuttleField(placeholder: "Name (optional)", text: $name, kind: .name, icon: .tag)
 
                 if let errorMessage {
-                    Label(errorMessage, systemImage: "exclamationmark.circle")
-                        .font(.system(size: 13))
+                    Label(errorMessage, icon: .dangerCircle)
+                        .font(.geist(size: 13))
                         .foregroundStyle(palette.warning)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
@@ -43,7 +43,7 @@ struct PairMachineSheet: View {
     @ViewBuilder
     private var codeInput: some View {
         let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
-        let font = Font.system(size: 30, weight: .semibold, design: .monospaced)
+        let font = Font.geist(size: 30, weight: .semibold, mono: true)
 
         Group {
             if isSnapshotRendering {
@@ -105,12 +105,12 @@ struct AddDirectURLSheet: View {
     var body: some View {
         SheetScaffold(title: "Direct URL", subtitle: "Reach a Scuttle server on your LAN or tailnet without the relay.") {
             VStack(spacing: 12) {
-                ScuttleField(placeholder: "http://mini.local:4310", text: $url, kind: .url, systemImage: "network")
-                ScuttleField(placeholder: "Label (optional)", text: $label, kind: .name, systemImage: "tag")
+                ScuttleField(placeholder: "http://mini.local:4310", text: $url, kind: .url, icon: .globe)
+                ScuttleField(placeholder: "Label (optional)", text: $label, kind: .name, icon: .tag)
 
                 if let errorMessage {
-                    Label(errorMessage, systemImage: "exclamationmark.circle")
-                        .font(.system(size: 13))
+                    Label(errorMessage, icon: .dangerCircle)
+                        .font(.geist(size: 13))
                         .foregroundStyle(palette.warning)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
@@ -124,7 +124,7 @@ struct AddDirectURLSheet: View {
                 .disabled(url.trimmingCharacters(in: .whitespaces).isEmpty || isBusy)
 
                 Text("Tailscale names such as mini.tailnet.ts.net work too.")
-                    .font(.system(size: 12))
+                    .font(.geist(size: 12))
                     .foregroundStyle(palette.fgSubtle)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }

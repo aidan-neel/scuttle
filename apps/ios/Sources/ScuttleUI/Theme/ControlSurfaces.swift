@@ -26,7 +26,17 @@ private struct ButtonSurface<S: InsettableShape>: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .background(primary ? palette.primaryFill : palette.panel, in: shape)
+            .background {
+                if primary {
+                    shape.fill(LinearGradient(
+                        colors: [palette.primaryTop, palette.primaryFill],
+                        startPoint: .top, endPoint: .bottom))
+                        .overlay { shape.strokeBorder(.white.opacity(0.12), lineWidth: 0.75) }
+                        .shadow(color: .black.opacity(palette.isDark ? 0.28 : 0.14), radius: 1.5, y: 1)
+                } else {
+                    shape.fill(palette.panel)
+                }
+            }
             .overlay {
                 if !primary {
                     shape.strokeBorder(palette.edgeStrong, lineWidth: 1)

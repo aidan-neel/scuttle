@@ -50,18 +50,17 @@ struct CanvasHeader<Content: View>: View {
     @ViewBuilder private var leadingGlyph: some View {
         switch leading {
         case .back:
-            Image(systemName: "chevron.left")
-                .font(.system(size: 18, weight: .semibold))
+            ScuttleIcon(.chevronLeft, size: 22)
                 .foregroundStyle(palette.fg)
         case .drawer:
-            DrawerGlyph()
+            ScuttleIcon(.panelLeftSolid, size: 21)
         }
     }
 
     @ViewBuilder private var badge: some View {
         if badgeCount > 0 {
             Text(badgeCount > 99 ? "99+" : "\(badgeCount)")
-                .font(.system(size: 11, weight: .bold).monospacedDigit())
+                .font(.geist(size: 11, weight: .bold).monospacedDigit())
                 .foregroundStyle(palette.onPrimary)
                 .padding(.horizontal, 5)
                 .frame(minWidth: 18, minHeight: 18)
@@ -69,19 +68,6 @@ struct CanvasHeader<Content: View>: View {
                 .offset(x: 5, y: -3)
                 .accessibilityHidden(true)
         }
-    }
-}
-
-private struct DrawerGlyph: View {
-    @Environment(\.palette) private var palette
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 5) {
-            Capsule().frame(width: 18, height: 2)
-            Capsule().frame(width: 11, height: 2)
-        }
-        .foregroundStyle(palette.fg)
-        .frame(width: 18, alignment: .leading)
     }
 }
 
@@ -99,7 +85,7 @@ struct HeaderTitle: View {
                     BotIdenticonView(avatar: bot.avatar ?? BotAvatar(), size: 24, mood: .idle)
                 }
                 Text(title)
-                    .font(.system(size: 17, weight: .semibold))
+                    .font(.geist(size: 17, weight: .semibold))
                     .foregroundStyle(palette.fg)
                     .lineLimit(1)
             }
@@ -123,7 +109,7 @@ struct HeaderActions<Content: View>: View {
 }
 
 struct HeaderIconButton: View {
-    let systemImage: String
+    let icon: MynaIcon
     let label: String
     let action: () -> Void
 
@@ -131,8 +117,7 @@ struct HeaderIconButton: View {
 
     var body: some View {
         Button(action: action) {
-            Image(systemName: systemImage)
-                .font(.system(size: 17, weight: .medium))
+            ScuttleIcon(icon, size: 21)
                 .foregroundStyle(palette.fg)
                 .frame(width: 42, height: 44)
                 .contentShape(Rectangle())

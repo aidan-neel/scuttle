@@ -8,6 +8,16 @@ Native Swift 6 and SwiftUI client for Scuttle. Build with Xcode 26 or later to u
 2. Select the `Scuttle` scheme, pick your development team under **Signing & Capabilities**, and press **Cmd+R** to run on your iPhone or Simulator.
    - If Xcode prompts that the iOS Simulator platform is not installed, run `xcodebuild -downloadPlatform iOS` once.
 
+## Connect
+
+Sign in to the same Connect account on each machine. Pull down in the drawer to refresh bots, threads, machines and settings. The active app also checks for changes every 45 seconds. A machine can report its heartbeat while its relay is down. If you see **No relay**, update or restart Scuttle on that machine.
+
+Each machine serves its own workspace. Previously loaded conversations can appear from cache while it reconnects. Connect stores shared preferences separately. The mobile app edits theme, active-turn behavior, turn notifications and model favorites. It preserves desktop-only preferences and keeps haptics and the performance HUD local.
+
+## UI resources
+
+The Swift package includes Geist and Geist Mono from `geist` 1.10.0 and vector assets from the web app’s `@mynaui/icons-react` package. Licenses are in `Sources/ScuttleUI/Resources`. Keep the app and Swift package resource bundle identifiers distinct when installing a test build.
+
 ## CLI Tests & Snapshots (macOS)
 
 ```bash

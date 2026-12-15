@@ -15,26 +15,26 @@ struct ProjectsSettingsView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
-                if let error { Text(error).font(.footnote).foregroundStyle(palette.danger) }
+                if let error { Text(error).font(.geist(.footnote)).foregroundStyle(palette.danger) }
 
                 GroupedSection(title: "Projects (\(store.activeWorkspace.projects.count))") {
                     if store.activeWorkspace.projects.isEmpty {
                         Text("No projects added on this machine yet. Add a folder below or start a thread using the scratch workspace.")
-                            .font(.footnote).foregroundStyle(palette.fgSubtle).padding(14)
+                            .font(.geist(.footnote)).foregroundStyle(palette.fgSubtle).padding(14)
                     } else {
                         ForEach(Array(store.activeWorkspace.projects.enumerated()), id: \.element.id) { idx, project in
                             if idx > 0 { Hairline(leadingInset: 14) }
                             HStack(spacing: 10) {
                                 VStack(alignment: .leading, spacing: 2) {
-                                    Text(project.name).font(.subheadline.weight(.medium))
-                                    Text(project.path).font(.caption2.monospaced()).foregroundStyle(palette.fgSubtle).lineLimit(1)
+                                    Text(project.name).font(.geist(.subheadline, weight: .medium))
+                                    Text(project.path).font(.geist(.caption2, mono: true)).foregroundStyle(palette.fgSubtle).lineLimit(1)
                                 }
                                 Spacer(minLength: 8)
                                 if project.isScratch != true {
                                     Button {
                                         Task { await remove(project.id) }
                                     } label: {
-                                        Image(systemName: "trash").font(.footnote).foregroundStyle(palette.danger)
+                                        ScuttleIcon(.trash, size: 17).foregroundStyle(palette.danger)
                                     }
                                     .buttonStyle(.plain)
                                 }
@@ -50,19 +50,19 @@ struct ProjectsSettingsView: View {
                             .textFieldStyle(.plain).padding(10)
                             .background(palette.recessed, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                         TextField("Absolute path on machine", text: $path)
-                            .textFieldStyle(.plain).font(.subheadline.monospaced()).autocorrectionDisabled()
+                            .textFieldStyle(.plain).font(.geist(.subheadline, mono: true)).autocorrectionDisabled()
                             .padding(10)
                             .background(palette.recessed, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                         HStack(spacing: 12) {
                             Button(busy ? "Adding…" : "Add project") { Task { await addProject() } }
-                                .font(.subheadline.weight(.medium)).foregroundStyle(palette.accentText)
+                                .font(.geist(.subheadline, weight: .medium)).foregroundStyle(palette.accentText)
                                 .disabled(busy || path.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                             Spacer()
                             Button("Browse folders") {
                                 browsing = true
                                 Task { await loadDir(path.isEmpty ? nil : path) }
                             }
-                            .font(.footnote).foregroundStyle(palette.fgMuted)
+                            .font(.geist(.footnote)).foregroundStyle(palette.fgMuted)
                         }
                     }
                     .padding(14)
@@ -72,8 +72,8 @@ struct ProjectsSettingsView: View {
                     GroupedSection(title: listing.path) {
                         if let parent = listing.parentPath {
                             Button { Task { await loadDir(parent) } } label: {
-                                Label("Up to parent", systemImage: "arrow.up.left")
-                                    .font(.subheadline).padding(14).frame(maxWidth: .infinity, alignment: .leading)
+                                Label("Up to parent", icon: .arrowUpLeft)
+                                    .font(.geist(.subheadline)).padding(14).frame(maxWidth: .infinity, alignment: .leading)
                             }
                             .buttonStyle(RowButtonStyle())
                             Hairline(leadingInset: 14)
@@ -83,9 +83,9 @@ struct ProjectsSettingsView: View {
                             HStack {
                                 Button { Task { await loadDir(entry.path) } } label: {
                                     HStack(spacing: 8) {
-                                        Image(systemName: entry.isGitRepo ? "folder.badge.gearshape" : "folder")
+                                        ScuttleIcon(entry.isGitRepo ? .folderKanban : .folder)
                                             .foregroundStyle(entry.isGitRepo ? palette.accentText : palette.fgSubtle)
-                                        Text(entry.name).font(.subheadline).lineLimit(1)
+                                        Text(entry.name).font(.geist(.subheadline)).lineLimit(1)
                                         Spacer()
                                     }
                                     .contentShape(Rectangle())
@@ -96,7 +96,7 @@ struct ProjectsSettingsView: View {
                                     if name.isEmpty { name = entry.name }
                                     browsing = false
                                 }
-                                .font(.caption.weight(.semibold)).foregroundStyle(palette.accentText)
+                                .font(.geist(.caption, weight: .semibold)).foregroundStyle(palette.accentText)
                             }
                             .padding(.horizontal, 14).padding(.vertical, 10)
                         }
@@ -157,10 +157,10 @@ struct SkillsSettingsView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
-                if let error { Text(error).font(.footnote).foregroundStyle(palette.danger) }
+                if let error { Text(error).font(.geist(.footnote)).foregroundStyle(palette.danger) }
                 GroupedSection(title: "Skills") {
                     HStack {
-                        Text("Enable skills").font(.subheadline)
+                        Text("Enable skills").font(.geist(.subheadline))
                         Spacer()
                         ScuttleSwitch(isOn: store.activeWorkspace.skillSettings?.enabled ?? true) {
                             Task { await toggle(!(store.activeWorkspace.skillSettings?.enabled ?? true)) }
@@ -170,32 +170,32 @@ struct SkillsSettingsView: View {
                     Hairline(leadingInset: 14)
                     Button { Task { await rescan() } } label: {
                         HStack {
-                            Label(busy ? "Rescanning…" : "Rescan skill folders", systemImage: "arrow.clockwise")
+                            Label(busy ? "Rescanning…" : "Rescan skill folders", icon: .refresh)
                             Spacer()
                             if busy { ActivitySpinner(size: 13) }
                         }
-                        .font(.subheadline).padding(.horizontal, 14).frame(minHeight: 46)
+                        .font(.geist(.subheadline)).padding(.horizontal, 14).frame(minHeight: 46)
                     }
                     .buttonStyle(RowButtonStyle()).disabled(busy)
                 }
 
                 TextField("Filter skills", text: $query)
-                    .textFieldStyle(.plain).font(.subheadline).padding(10)
+                    .textFieldStyle(.plain).font(.geist(.subheadline)).padding(10)
                     .background(palette.recessed, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
 
                 GroupedSection(title: "Installed (\(skills.count))") {
                     if skills.isEmpty {
-                        Text("No skills found.").font(.footnote).foregroundStyle(palette.fgSubtle).padding(14)
+                        Text("No skills found.").font(.geist(.footnote)).foregroundStyle(palette.fgSubtle).padding(14)
                     } else {
                         ForEach(Array(skills.prefix(100).enumerated()), id: \.element.id) { idx, skill in
                             if idx > 0 { Hairline(leadingInset: 14) }
                             VStack(alignment: .leading, spacing: 3) {
                                 HStack {
-                                    Text(skill.name).font(.subheadline.weight(.medium))
+                                    Text(skill.name).font(.geist(.subheadline, weight: .medium))
                                     Spacer()
-                                    Text(skill.source).font(.caption2).foregroundStyle(palette.fgSubtle)
+                                    Text(skill.source).font(.geist(.caption2)).foregroundStyle(palette.fgSubtle)
                                 }
-                                Text(skill.description).font(.caption).foregroundStyle(palette.fgMuted).lineLimit(2)
+                                Text(skill.description).font(.geist(.caption)).foregroundStyle(palette.fgMuted).lineLimit(2)
                             }
                             .padding(.horizontal, 14).padding(.vertical, 10)
                         }
@@ -237,7 +237,7 @@ struct McpSettingsView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
-                if let error { Text(error).font(.footnote).foregroundStyle(palette.danger) }
+                if let error { Text(error).font(.geist(.footnote)).foregroundStyle(palette.danger) }
                 serversSection
                 addServerSection
             }
@@ -254,10 +254,10 @@ struct McpSettingsView: View {
             if loading {
                 HStack(spacing: 8) {
                     ActivitySpinner(size: 13)
-                    Text("Loading…").font(.footnote).foregroundStyle(palette.fgSubtle)
+                    Text("Loading…").font(.geist(.footnote)).foregroundStyle(palette.fgSubtle)
                 }.padding(14)
             } else if servers.isEmpty {
-                Text("No external MCP servers configured.").font(.footnote).foregroundStyle(palette.fgSubtle).padding(14)
+                Text("No external MCP servers configured.").font(.geist(.footnote)).foregroundStyle(palette.fgSubtle).padding(14)
             } else {
                 ForEach(Array(servers.enumerated()), id: \.element.id) { idx, server in
                     if idx > 0 { Hairline(leadingInset: 14) }
@@ -274,19 +274,19 @@ struct McpSettingsView: View {
         return VStack(alignment: .leading, spacing: 6) {
             HStack {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(server.name).font(.subheadline.weight(.medium))
-                    Text(subtitle).font(.caption2.monospaced()).foregroundStyle(palette.fgSubtle).lineLimit(1)
+                    Text(server.name).font(.geist(.subheadline, weight: .medium))
+                    Text(subtitle).font(.geist(.caption2, mono: true)).foregroundStyle(palette.fgSubtle).lineLimit(1)
                 }
                 Spacer()
                 ScuttleSwitch(isOn: server.enabled) { Task { await toggle(server) } }
             }
             HStack(spacing: 14) {
                 Button("Test") { Task { await test(server) } }
-                    .font(.caption.weight(.medium)).foregroundStyle(palette.accentText)
+                    .font(.geist(.caption, weight: .medium)).foregroundStyle(palette.accentText)
                 Button("Delete") { Task { await remove(server.id) } }
-                    .font(.caption).foregroundStyle(palette.danger)
+                    .font(.geist(.caption)).foregroundStyle(palette.danger)
                 if let msg = testResult[server.id] {
-                    Text(msg).font(.caption2).foregroundStyle(palette.fgSubtle).lineLimit(1)
+                    Text(msg).font(.geist(.caption2)).foregroundStyle(palette.fgSubtle).lineLimit(1)
                 }
             }
         }
@@ -303,19 +303,19 @@ struct McpSettingsView: View {
                     Text("http").tag("http")
                 }.pickerStyle(.segmented)
                 if transport == "stdio" {
-                    TextField("Command (e.g. npx)", text: $command).textFieldStyle(.plain).font(.subheadline.monospaced())
+                    TextField("Command (e.g. npx)", text: $command).textFieldStyle(.plain).font(.geist(.subheadline, mono: true))
                         .autocorrectionDisabled().padding(10)
                         .background(palette.recessed, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                    TextField("Args (space-separated)", text: $argsText).textFieldStyle(.plain).font(.subheadline.monospaced())
+                    TextField("Args (space-separated)", text: $argsText).textFieldStyle(.plain).font(.geist(.subheadline, mono: true))
                         .autocorrectionDisabled().padding(10)
                         .background(palette.recessed, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                 } else {
-                    TextField("https://…", text: $url).textFieldStyle(.plain).font(.subheadline.monospaced())
+                    TextField("https://…", text: $url).textFieldStyle(.plain).font(.geist(.subheadline, mono: true))
                         .autocorrectionDisabled().padding(10)
                         .background(palette.recessed, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                 }
                 Button("Add server") { Task { await create() } }
-                    .font(.subheadline.weight(.medium)).foregroundStyle(palette.accentText)
+                    .font(.geist(.subheadline, weight: .medium)).foregroundStyle(palette.accentText)
                     .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }
             .padding(14)

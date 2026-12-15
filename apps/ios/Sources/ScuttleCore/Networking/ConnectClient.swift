@@ -22,6 +22,8 @@ public struct URLSessionHTTPTransport: HTTPTransport {
     }
 
     public func send(_ request: URLRequest) async throws -> HTTPResponseData {
+        var request = request
+        request.cachePolicy = .reloadIgnoringLocalCacheData
         let (data, response) = try await session.data(for: request)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         return HTTPResponseData(statusCode: status, data: data)

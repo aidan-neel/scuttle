@@ -9,8 +9,6 @@ struct CreateBotSheet: View {
     @Environment(\.palette) private var palette
     @Environment(\.dismiss) private var dismiss
     @State private var name = ""
-    @State private var purpose = ""
-    @State private var instructions = ""
     @State private var shape: BotShapeKind = .cloud
     @State private var color = "teal"
     @State private var selectedEnvId: String?
@@ -49,17 +47,12 @@ struct CreateBotSheet: View {
             VStack(alignment: .leading, spacing: 18) {
                 avatarPicker
 
-                VStack(alignment: .leading, spacing: 10) {
-                    botInput("Name (e.g. Scuttle Engineer)", text: $name)
-                        .autocorrectionDisabled()
-                    botInput("Purpose (optional)", text: $purpose)
-                    botInput("Instructions (optional)", text: $instructions, multiline: true)
-                }
+                nameField
 
                 GroupedSection(title: "Setup") {
                     ActionMenu {
                         ForEach(store.environments) { env in
-                            let state = env.isOnline ? "Online" : "Offline"
+                            let state = store.routeLabel(for: env)
                             Button("\(prefs.name(env)) · \(state)") {
                                 guard env.id != targetEnvId else { return }
                                 selectedEnvId = env.id
@@ -70,7 +63,7 @@ struct CreateBotSheet: View {
                             }
                         }
                         if !store.environments.isEmpty { Divider() }
-                        Button("Manage environments…", systemImage: "desktopcomputer") {
+                        Button("Manage environments…", icon: .monitor) {
                             managingEnvironments = true
                         }
                     } label: {
@@ -83,9 +76,9 @@ struct CreateBotSheet: View {
                             } else {
                                 Text("Select environment").foregroundStyle(palette.warning).lineLimit(1)
                             }
-                            Image(systemName: "chevron.down").font(.caption2).foregroundStyle(palette.fgFaint)
+                            ScuttleIcon(.chevronDown, size: 14).foregroundStyle(palette.fgFaint)
                         }
-                        .font(.system(size: 17))
+                        .font(.geist(size: 17))
                         .padding(.horizontal, 16)
                         .frame(minHeight: 50)
                         .contentShape(Rectangle())
@@ -109,9 +102,9 @@ struct CreateBotSheet: View {
                     modelRow
                 }
 
-                if let env = targetEnv, !env.isOnline {
+                if let env = targetEnv, !env.isOnline || store.connections[env.id]?.transport.route == .offline {
                     HStack {
-                        Text("\(prefs.name(env)) is offline. Choose another environment or refresh.")
+                        Text(store.connections[env.id]?.lastError ?? "\(prefs.name(env)) is offline.")
                             .foregroundStyle(palette.fgMuted)
                         Spacer()
                         Button("Refresh") {
@@ -120,20 +113,19 @@ struct CreateBotSheet: View {
                         .foregroundStyle(palette.accentText)
                         .buttonStyle(PressableStyle())
                     }
-                    .font(.subheadline)
+                    .font(.geist(.subheadline))
                 } else if let error {
-                    Text(error).font(.footnote).foregroundStyle(palette.danger)
+                    Text(error).font(.geist(.footnote)).foregroundStyle(palette.danger)
                 }
 
                 Button {
                     Task { await create() }
                 } label: {
                     Text(busy ? "Creating bot…" : "Create bot")
-                        .font(.system(size: 17, weight: .semibold))
-                        .foregroundStyle(palette.canvas)
+                        .font(.geist(size: 17, weight: .semibold))
+                        .foregroundStyle(palette.onPrimary)
                         .frame(maxWidth: .infinity, minHeight: 50)
-                        .background(palette.fg, in: Capsule())
-                        .opacity(canCreate ? 1 : 0.4)
+                        .scuttlePrimaryButton(in: Capsule())
                 }
                 .buttonStyle(PressableStyle(pressedScale: 0.97))
                 .disabled(!canCreate)
@@ -217,22 +209,17 @@ struct CreateBotSheet: View {
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
-    private func botInput(_ placeholder: String, text: Binding<String>, multiline: Bool = false) -> some View {
+    private var nameField: some View {
         let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
-        return TextField(
-            placeholder,
-            text: text,
-            prompt: Text(placeholder).foregroundStyle(palette.fgSubtle),
-            axis: multiline ? .vertical : .horizontal
-        )
-        .textFieldStyle(.plain)
-        .font(.system(size: 17))
-        .foregroundStyle(palette.fg)
-        .lineLimit(multiline ? 3...6 : 1...1)
-        .padding(.horizontal, 16)
-        .padding(.vertical, 13)
-        .background(palette.panel, in: shape)
-        .overlay { shape.strokeBorder(palette.edge, lineWidth: 0.75) }
+        return TextField("Name", text: $name, prompt: Text("Name").foregroundStyle(palette.fgSubtle))
+            .autocorrectionDisabled()
+            .textFieldStyle(.plain)
+            .font(.geist(size: 17))
+            .foregroundStyle(palette.fg)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 13)
+            .background(palette.panel, in: shape)
+            .overlay { shape.strokeBorder(palette.edge, lineWidth: 0.75) }
     }
 
     private var modelRow: some View {
@@ -250,9 +237,9 @@ struct CreateBotSheet: View {
                 } else {
                     Text("Default").foregroundStyle(palette.fgSubtle)
                 }
-                Image(systemName: "chevron.right").font(.caption2).foregroundStyle(palette.fgFaint)
+                ScuttleIcon(.chevronRight, size: 14).foregroundStyle(palette.fgFaint)
             }
-            .font(.system(size: 17))
+            .font(.geist(size: 17))
             .padding(.horizontal, 16)
             .frame(minHeight: 50)
             .contentShape(Rectangle())
@@ -265,16 +252,17 @@ struct CreateBotSheet: View {
             Text(title)
             Spacer()
             Text(value).foregroundStyle(palette.fgSubtle).lineLimit(1)
-            Image(systemName: "chevron.down").font(.caption2).foregroundStyle(palette.fgFaint)
+            ScuttleIcon(.chevronDown, size: 14).foregroundStyle(palette.fgFaint)
         }
-        .font(.system(size: 17))
+        .font(.geist(size: 17))
         .padding(.horizontal, 16)
         .frame(minHeight: 50)
         .contentShape(Rectangle())
     }
 
     private var canCreate: Bool {
-        !busy && targetEnv?.isOnline == true && !trimmedName.isEmpty
+        guard let targetEnv, targetEnv.isOnline, !busy, !trimmedName.isEmpty else { return false }
+        return store.connections[targetEnv.id]?.transport.route != .offline
     }
 
     private var trimmedName: String {
@@ -296,12 +284,8 @@ struct CreateBotSheet: View {
                     effort: chosenEffort.isEmpty ? nil : chosenEffort
                 )
             }
-            let trimmedPurpose = purpose.trimmingCharacters(in: .whitespacesAndNewlines)
-            let trimmedInstructions = instructions.trimmingCharacters(in: .whitespacesAndNewlines)
             let created = try await store.createAgent(
                 name: trimmedName,
-                purpose: trimmedPurpose.isEmpty ? nil : trimmedPurpose,
-                instructionsMd: trimmedInstructions.isEmpty ? nil : trimmedInstructions,
                 avatar: BotAvatar(shape: shape.rawValue, color: color),
                 projectId: projectId,
                 modelSelection: selection,
