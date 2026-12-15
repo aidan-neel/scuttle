@@ -23,8 +23,19 @@ struct ActionMenu<Content: View, Label: View>: View {
             label()
         } else {
             Menu(content: content, label: label)
-                .menuStyle(.button).menuIndicator(.hidden).buttonStyle(.plain)
+                .menuStyle(.button).menuIndicator(.hidden).buttonStyle(MenuPressStyle())
         }
+    }
+}
+
+struct MenuPressStyle: ButtonStyle {
+    @Environment(\.accessibilityReduceMotion) private var reduced
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .opacity(configuration.isPressed ? 0.72 : 1)
+            .scaleEffect(configuration.isPressed && !reduced ? 0.96 : 1)
+            .animation(.smooth(duration: configuration.isPressed ? 0.16 : 0.32), value: configuration.isPressed)
     }
 }
 

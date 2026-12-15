@@ -187,7 +187,7 @@ private struct AddProviderSheet: View {
                             }
                             .font(.geist(.subheadline))
                         }
-                        .buttonStyle(PressableStyle(pressedScale: 0.97))
+                        .buttonStyle(MenuPressStyle())
                         TextField("Name (e.g. Claude Work)", text: $name)
                             .textFieldStyle(.plain).padding(10)
                             .background(palette.recessed, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
