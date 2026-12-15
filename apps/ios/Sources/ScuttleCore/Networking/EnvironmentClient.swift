@@ -56,7 +56,6 @@ public struct SendTurnPayload: Encodable, Sendable {
 public enum SendTurnOutcome: Sendable {
     case started(ThreadTurn)
     case queued
-    case unknown
 }
 
 public struct SendTurnResponse: Decodable, Sendable {
@@ -110,7 +109,11 @@ public final class EnvironmentClient: Sendable {
             if let turn = wrapped.turn { return .started(turn) }
         }
         if let turn = try? decoder.decode(ThreadTurn.self, from: data) { return .started(turn) }
-        return .unknown
+        throw APIError(statusCode: 0, message: "Couldn’t confirm delivery. Check the conversation before retrying.")
+    }
+
+    func cancelQueuedTurn(threadId: String, id: String) async throws {
+        try await requestVoid("/api/threads/\(encodePath(threadId))/queue/\(encodePath(id))", method: "DELETE")
     }
 
     public func interruptTurn(threadId: String) async throws {

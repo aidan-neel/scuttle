@@ -1,7 +1,7 @@
 import SwiftUI
 
 enum SendState: Equatable {
-    case idle, send, queue, stop, busy
+    case idle, send, queue, steer, stop, busy
 }
 
 struct ComposerCard<Attach: View, Model: View>: View {
@@ -24,10 +24,11 @@ struct ComposerCard<Attach: View, Model: View>: View {
         ComposerLayout(isExpanded: isExpanded) {
             attach()
             field(isExpanded: isExpanded)
-            model()
-                .opacity(isExpanded ? 1 : 0)
-                .allowsHitTesting(isExpanded)
-                .accessibilityHidden(!isExpanded)
+            if isExpanded {
+                model().transition(.opacity)
+            } else {
+                Color.clear.allowsHitTesting(false).accessibilityHidden(true)
+            }
             SendButton(state: send, onSend: onSend, onStop: onStop)
         }
         .padding(6)
@@ -138,7 +139,7 @@ private struct SendButton: View {
         .animation(Motion.snappy, value: state)
     }
 
-    private var isFilled: Bool { state == .send || state == .queue || state == .stop }
+    private var isFilled: Bool { state == .send || state == .queue || state == .steer || state == .stop }
 
     @ViewBuilder private var glyph: some View {
         switch state {
@@ -148,7 +149,7 @@ private struct SendButton: View {
             RoundedRectangle(cornerRadius: 3, style: .continuous)
                 .fill(palette.onPrimary)
                 .frame(width: 12, height: 12)
-        case .idle, .send, .queue:
+        case .idle, .send, .queue, .steer:
             ScuttleIcon(.arrowUp)
                 .foregroundStyle(isFilled ? palette.onPrimary : palette.fgFaint)
         }
@@ -158,6 +159,7 @@ private struct SendButton: View {
         switch state {
         case .stop: "Stop"
         case .queue: "Queue"
+        case .steer: "Steer"
         case .busy: "Sending"
         case .idle, .send: "Send"
         }

@@ -24,8 +24,8 @@ struct ThreadScreen: View {
                     if snapshot {
                         VStack(alignment: .leading, spacing: 24) { transcript }
                     } else {
-                        LazyVStack(alignment: .leading, spacing: 24) {
-                            transcript
+                        VStack(spacing: 0) {
+                            LazyVStack(alignment: .leading, spacing: 24) { transcript }
                             Color.clear.frame(height: 1).id("transcript-bottom")
                         }
                     }
@@ -98,12 +98,13 @@ struct ThreadScreen: View {
         if let detail = state?.detail {
             let handoffs = Dictionary(grouping: detail.environmentHandoffs ?? [], by: \.afterTurnId)
             ForEach(handoffs[nil] ?? []) { EnvironmentHandoffCard(handoff: $0, hostName: host) }
+            let latest = detail.turns.last { $0.origin != "bounce" && ($0.status == "running" || !$0.assistantMessage.isEmpty) }?.id
             ForEach(detail.turns) { turn in
                 TurnView(
                     turn: turn, bot: bot,
                     workerTitle: turn.id == detail.turns.first?.id ? detail.thread.worker?.title : nil,
                     streaming: state?.streaming?.turnId == turn.id ? state?.streaming : nil,
-                    onRespond: respond, retry: { retry(turn) })
+                    latestReply: turn.id == latest, onRespond: respond, retry: { retry(turn) })
                     .equatable()
                 ForEach(handoffs[turn.id] ?? []) { EnvironmentHandoffCard(handoff: $0, hostName: host) }
             }

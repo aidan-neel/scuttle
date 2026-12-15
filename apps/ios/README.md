@@ -14,6 +14,12 @@ Sign in to the same Connect account on each machine. Pull down in the drawer to 
 
 Each machine serves its own workspace. Previously loaded conversations can appear from cache while it reconnects. Connect stores shared preferences separately. The mobile app edits theme, active-turn behavior, turn notifications and model favorites. It preserves desktop-only preferences and keeps haptics and the performance HUD local.
 
+## Messaging
+
+The connected machine runs each conversation and manages queued turns. You can leave the app after a send is confirmed. If delivery is uncertain, check the thread before retrying. The phone keeps unsent drafts and never resubmits them automatically.
+
+Hold a message to copy that bubble, or hold a code block to copy its contents. Paste in the composer using the iOS editing menu. Tap **Activity** to inspect a bot’s completed steps. Reduce Motion disables the shimmer, typing wave and staggered delivery.
+
 ## UI resources
 
 The Swift package includes Geist and Geist Mono from `geist` 1.10.0 and vector assets from the web app’s `@mynaui/icons-react` package. Licenses are in `Sources/ScuttleUI/Resources`. Keep the app and Swift package resource bundle identifiers distinct when installing a test build.

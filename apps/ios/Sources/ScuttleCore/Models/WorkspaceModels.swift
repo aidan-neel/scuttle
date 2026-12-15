@@ -436,10 +436,19 @@ public struct ThreadTurn: Codable, Sendable, Equatable, Identifiable {
     }
 }
 
+public struct QueuedTurn: Codable, Sendable, Equatable, Identifiable {
+    public let id: String
+    public let threadId: String
+    public let prompt: String
+    public let status: String
+    public let position: Int
+}
+
 public struct ThreadDetail: Codable, Sendable, Equatable {
     public internal(set) var thread: ThreadItem
     public internal(set) var turns: [ThreadTurn]
-    public let environmentHandoffs: [EnvironmentHandoff]?
+    public internal(set) var environmentHandoffs: [EnvironmentHandoff]?
+    public internal(set) var queuedTurns: [QueuedTurn]?
 
     public init(thread: ThreadItem, turns: [ThreadTurn], environmentHandoffs: [EnvironmentHandoff]? = nil) {
         self.thread = thread

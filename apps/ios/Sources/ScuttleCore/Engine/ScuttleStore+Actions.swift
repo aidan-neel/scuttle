@@ -231,7 +231,7 @@ extension ScuttleStore {
         let started = clock.now
         let envId = activeEnvironmentId
         let optimisticId = "optimistic-\(UUID())"
-        if mode != "queue", let thread = threadDetails[threadId]?.detail?.thread {
+        if mode == "auto", let thread = threadDetails[threadId]?.detail?.thread {
             let optimistic = ThreadTurn(
                 id: optimisticId, threadId: threadId, userMessage: prompt, status: "running",
                 startedAt: Formatting.iso8601String(from: Date()),
@@ -264,7 +264,19 @@ extension ScuttleStore {
             applyEventToThreadDetail(event: .turnUpserted(turn))
         }
 
+        if envId == activeEnvironmentId, case .queued = outcome {
+            await openThread(threadId)
+        }
         return outcome
+    }
+
+    public func cancelQueuedTurn(_ item: QueuedTurn) async throws {
+        let env = activeEnvironmentId
+        let client = try await activeEnvironmentClient()
+        try await client.cancelQueuedTurn(threadId: item.threadId, id: item.id)
+
+        guard env == activeEnvironmentId, let queue = threadDetails[item.threadId]?.detail?.queuedTurns else { return }
+        applyEventToThreadDetail(event: .queueUpdated(threadId: item.threadId, turns: queue.filter { $0.id != item.id }))
     }
 
     public func interruptTurn(threadId: String) async {

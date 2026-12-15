@@ -5,7 +5,9 @@ enum ThreadDetailMerger {
         if let live = current.environmentHandoffs {
             handoffs = combine(handoffs ?? [], live) { _, latest in latest }
         }
-        var result = ThreadDetail(thread: fetched.thread, turns: turns, environmentHandoffs: handoffs)
+        var result = fetched
+        result.turns = turns
+        result.environmentHandoffs = handoffs
 
         if current.thread.updatedAt >= fetched.thread.updatedAt {
             result.thread = current.thread

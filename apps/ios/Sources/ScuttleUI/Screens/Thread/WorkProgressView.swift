@@ -5,10 +5,16 @@ struct WorkProgressView: View {
     let turn: ThreadTurn
     let thinkingText: String
     let running: Bool
+    let bot: Bool
+    let replied: Bool
 
     @Environment(\.palette) private var palette
     @Environment(\.isSnapshotRendering) private var snapshot
+    @Environment(\.accessibilityReduceMotion) private var reduced
     @State private var isExpanded = false
+    @State private var due = false
+    @State private var revealed = false
+    @State private var mountedRunning = false
 
     private var steps: [ActivityItem] {
         turn.activities.filter { $0.kind != "thinking" }
@@ -22,16 +28,45 @@ struct WorkProgressView: View {
         !steps.isEmpty || !thinkingText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
-    private var activeSubtitle: String? {
-        guard running, !isExpanded else { return nil }
-        if let pending = turn.approvals.first(where: \.isPending) {
-            let title = pending.title.trimmingCharacters(in: .whitespacesAndNewlines)
-            return title.isEmpty ? "Waiting on your input" : "Waiting on you · \(title)"
-        }
-        return nil
+    private var receipt: Bool { bot && !running && turn.status == "completed" }
+
+    private var age: TimeInterval {
+        guard let start = Formatting.parseISO8601(turn.startedAt) else { return 1 }
+        return max(0, Date().timeIntervalSince(start))
+    }
+
+    private var canReveal: Bool {
+        !running || snapshot || (due && (!replied || steps.contains { $0.status == "running" }))
     }
 
     var body: some View {
+        if receipt && !hasTrace {
+            if mountedRunning { Color.clear.frame(height: 24) }
+        } else {
+            content
+                .opacity(revealed || snapshot || !running ? 1 : 0)
+                .accessibilityHidden(!revealed && running && !snapshot)
+                .allowsHitTesting(revealed || !running)
+                .task {
+                    guard running, !snapshot, !revealed else { return }
+                    mountedRunning = true
+                    let delay = 0.5 - age
+                    guard delay > 0 else {
+                        revealed = true
+                        return
+                    }
+                    try? await Task.sleep(for: .seconds(delay))
+                    if !Task.isCancelled { due = true }
+                }
+                .onChange(of: canReveal) {
+                    if canReveal {
+                        withAnimation(reduced ? nil : .easeOut(duration: 0.2)) { revealed = true }
+                    }
+                }
+        }
+    }
+
+    private var content: some View {
         VStack(alignment: .leading, spacing: 6) {
             Button {
                 guard hasTrace else { return }
@@ -42,31 +77,18 @@ struct WorkProgressView: View {
                 HStack(spacing: 4) {
                     statusClock
                     if hasTrace {
-                        ScuttleIcon(.chevronRight, size: 13)
+                        ScuttleIcon(.chevronRight, size: 12)
                             .foregroundStyle(toneColor)
                             .rotationEffect(.degrees(isExpanded ? 90 : 0))
                             .animation(.easeOut(duration: 0.16), value: isExpanded)
                     }
                 }
-                .padding(.vertical, 3)
+                .frame(minHeight: 24)
                 .contentShape(Rectangle().inset(by: -6))
             }
             .buttonStyle(PressableStyle(pressedScale: 0.96))
             .disabled(!hasTrace)
             .accessibilityValue(isExpanded ? "Expanded" : "Collapsed")
-
-            if let activeSubtitle {
-                ShimmerText(
-                    text: activeSubtitle,
-                    active: !snapshot,
-                    baseColor: palette.fgSubtle,
-                    highlightColor: palette.fg
-                )
-                .font(.geist(size: 13))
-                .lineLimit(1)
-                .truncationMode(.tail)
-                .transition(.opacity)
-            }
 
             if isExpanded && hasTrace {
                 traceContent
@@ -77,11 +99,10 @@ struct WorkProgressView: View {
 
     private var toneColor: Color {
         if turn.status == "failed" { return palette.danger.opacity(0.85) }
-        return running ? palette.fgMuted : palette.fgSubtle
+        return running ? palette.fgMuted : palette.fgFaint
     }
 
     private var leadWord: String {
-        if running { return "Working for" }
         switch turn.status {
         case "interrupted": return "Stopped after"
         case "failed": return "Failed after"
@@ -95,22 +116,14 @@ struct WorkProgressView: View {
     }
 
     @ViewBuilder private var statusClock: some View {
-        if running && !snapshot {
-            TimelineView(.periodic(from: .now, by: 1)) { context in
-                let ms = elapsedMs(at: context.date)
-                ShimmerText(
-                    text: "\(leadWord) \(Self.formatElapsed(ms))",
-                    active: true,
-                    baseColor: palette.fgMuted,
-                    highlightColor: palette.fg
-                )
-                .font(.geist(size: 13.5, weight: .regular).monospacedDigit())
-                .contentTransition(.numericText())
-            }
+        if receipt {
+            Text("Activity").font(.geist(size: 13)).foregroundStyle(toneColor)
+        } else if running {
+            WorkingClock(start: Formatting.parseISO8601(turn.startedAt) ?? .now)
         } else {
             let ms = settledMs
             Text("\(leadWord) \(Self.formatElapsed(ms))\(failedSuffix)")
-                .font(.geist(size: 13.5, weight: .regular).monospacedDigit())
+                .font(.geist(size: 13, weight: .regular).monospacedDigit())
                 .foregroundStyle(toneColor)
         }
     }
@@ -124,11 +137,6 @@ struct WorkProgressView: View {
         }
         let summed = steps.compactMap(\.durationMs).reduce(0, +)
         return max(1000, summed)
-    }
-
-    private func elapsedMs(at now: Date) -> Double {
-        guard let start = Formatting.parseISO8601(turn.startedAt) else { return 1000 }
-        return max(1000, now.timeIntervalSince(start) * 1000)
     }
 
     @ViewBuilder private var traceContent: some View {
@@ -166,94 +174,89 @@ struct WorkProgressView: View {
     }
 
     static func formatElapsed(_ ms: Double) -> String {
-        let total = max(1, Int((ms / 1000).rounded(.down)))
+        let total = max(0, Int((ms / 1000).rounded(.down)))
         if total < 60 { return "\(total)s" }
         let mins = total / 60
-        let secs = total % 60
-        if mins < 60 {
-            return secs == 0 ? "\(mins)m" : "\(mins)m \(secs)s"
-        }
-        let hours = mins / 60
-        let remMins = mins % 60
-        return remMins == 0 ? "\(hours)h" : "\(hours)h \(remMins)m"
+        if mins < 60 { return String(format: "%dm %02ds", mins, total % 60) }
+        return String(format: "%dh %02dm", mins / 60, mins % 60)
     }
 }
 
 struct StartingWorkLine: View {
+    @State private var start = Date()
+    @Environment(\.isSnapshotRendering) private var snapshot
+    @Environment(\.accessibilityReduceMotion) private var reduced
+    @State private var shown = false
+
+    var body: some View {
+        WorkingClock(start: start)
+            .padding(.vertical, 3)
+            .opacity(shown || snapshot ? 1 : 0)
+            .task {
+                guard !shown, !snapshot else { return }
+                try? await Task.sleep(for: .milliseconds(500))
+                guard !Task.isCancelled else { return }
+                withAnimation(reduced ? nil : .easeOut(duration: 0.2)) { shown = true }
+            }
+    }
+}
+
+private struct WorkingClock: View {
+    let start: Date
+
     @Environment(\.palette) private var palette
     @Environment(\.isSnapshotRendering) private var snapshot
-    @State private var startedAt = Date()
 
     var body: some View {
         Group {
             if snapshot {
-                Text("Working for 1s")
-                    .font(.geist(size: 13).monospacedDigit())
-                    .foregroundStyle(palette.fgMuted)
+                Text("Working for 1s").foregroundStyle(palette.fgMuted)
             } else {
-                TimelineView(.periodic(from: .now, by: 1)) { context in
-                    let ms = max(1000, context.date.timeIntervalSince(startedAt) * 1000)
-                    ShimmerText(
-                        text: "Working for \(WorkProgressView.formatElapsed(ms))",
-                        active: true,
-                        baseColor: palette.fgMuted,
-                        highlightColor: palette.fg
-                    )
-                    .font(.geist(size: 13).monospacedDigit())
-                    .contentTransition(.numericText())
+                TimelineView(.periodic(from: start, by: 1)) { context in
+                    let ms = max(0, context.date.timeIntervalSince(start) * 1000)
+                    ShimmerText(text: "Working for \(WorkProgressView.formatElapsed(ms))")
                 }
             }
         }
-        .padding(.vertical, 3)
+        .font(.geist(size: 13).monospacedDigit())
     }
 }
 
-struct ShimmerText: View {
+private struct ShimmerText: View {
     let text: String
-    let active: Bool
-    let baseColor: Color
-    let highlightColor: Color
 
+    @Environment(\.palette) private var palette
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var phase: CGFloat = -0.6
 
     var body: some View {
-        let animate = active && !reduceMotion
-        Text(text)
-            .foregroundStyle(baseColor)
-            .overlay {
-                if animate {
-                    GeometryReader { geo in
-                        let width = max(geo.size.width, 40)
+        if !reduceMotion {
+            Text(text)
+                .foregroundStyle(palette.fg)
+                .contentTransition(.numericText())
+                .animation(.timingCurve(0.23, 1, 0.32, 1, duration: 0.22), value: text)
+                .mask {
+                    GeometryReader { geometry in
+                        let width = geometry.size.width
                         LinearGradient(
-                            colors: [.clear, highlightColor.opacity(0.9), .clear],
-                            startPoint: .leading,
-                            endPoint: .trailing
-                        )
-                        .frame(width: width * 0.55)
-                        .offset(x: phase * width)
+                            stops: [
+                                .init(color: .black.opacity(0.69), location: 0.4),
+                                .init(color: .black, location: 0.5),
+                                .init(color: .black.opacity(0.69), location: 0.6),
+                            ],
+                            startPoint: .leading, endPoint: .trailing)
+                            .frame(width: width * 3)
+                            .keyframeAnimator(initialValue: -2.0, repeating: true) { view, x in
+                                view.offset(x: width * x)
+                            } keyframes: { _ in
+                                LinearKeyframe(0, duration: 1.56, timingCurve: .bezier(
+                                    startControlPoint: .init(x: 0.4, y: 0), endControlPoint: .init(x: 0.2, y: 1)))
+                                LinearKeyframe(0, duration: 0.84)
+                            }
                     }
-                    .mask(Text(text))
-                    .allowsHitTesting(false)
                 }
-            }
-            .onAppear {
-                guard animate else { return }
-                phase = -0.6
-                withAnimation(.linear(duration: 1.5).repeatForever(autoreverses: false)) {
-                    phase = 1.25
-                }
-            }
-            .onChange(of: animate) { _, isOn in
-                if isOn {
-                    phase = -0.6
-                    withAnimation(.linear(duration: 1.5).repeatForever(autoreverses: false)) {
-                        phase = 1.25
-                    }
-                } else {
-                    phase = -0.6
-                }
-            }
+        } else {
+            Text(text).foregroundStyle(palette.fgMuted)
+        }
     }
 }
 
