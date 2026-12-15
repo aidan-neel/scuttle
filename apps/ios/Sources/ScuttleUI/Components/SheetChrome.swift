@@ -10,13 +10,15 @@ struct SheetScaffold<Content: View>: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            Color.clear.frame(height: 18)
             header
+                .padding(.top, 18)
+                .background(SheetMeasurement())
 
             ScuttleScroll {
                 content()
                     .padding(.horizontal, 16)
-                    .padding(.bottom, 24)
+                    .padding(.bottom, 12)
+                    .background(SheetMeasurement())
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
@@ -27,7 +29,7 @@ struct SheetScaffold<Content: View>: View {
         HStack(alignment: .center, spacing: 12) {
             VStack(alignment: .leading, spacing: 3) {
                 Text(title)
-                    .font(.geist(size: 20, weight: .semibold))
+                    .font(.geist(size: 20, weight: .medium))
                     .foregroundStyle(palette.fg)
                     .accessibilityAddTraits(.isHeader)
                 if let subtitle {
@@ -56,14 +58,40 @@ struct SheetScaffold<Content: View>: View {
     }
 }
 
+private struct SheetHeight: PreferenceKey {
+    static let defaultValue: CGFloat = 0
+
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
+        value += nextValue()
+    }
+}
+
+private struct SheetMeasurement: View {
+    var body: some View {
+        GeometryReader { proxy in
+            Color.clear.preference(key: SheetHeight.self, value: proxy.size.height)
+        }
+    }
+}
+
+private struct SheetSizing: ViewModifier {
+    let fullHeight: Bool
+    @State private var height: CGFloat = 0
+
+    func body(content: Content) -> some View {
+        content
+            .onPreferenceChange(SheetHeight.self) { height = ceil($0) }
+            .presentationDetents(fullHeight || height == 0 ? [.large] : [.height(height), .large])
+    }
+}
+
 extension View {
-    /// Sheets start a fresh environment on some platforms, so re-apply the palette and the
-    /// matching colour scheme, and drop the system background for our own surface.
-    func scuttleSheet(palette: ScuttlePalette, detents: Set<PresentationDetent> = [.medium, .large]) -> some View {
+    func scuttleSheet(palette: ScuttlePalette, fullHeight: Bool = false) -> some View {
         environment(\.palette, palette)
             .font(.geist(.body))
+            .tint(palette.fg)
             .preferredColorScheme(palette.isDark ? .dark : .light)
-            .presentationDetents(detents)
+            .modifier(SheetSizing(fullHeight: fullHeight))
             .presentationDragIndicator(.visible)
             .presentationCornerRadius(20)
             .presentationBackground(palette.sidebar)

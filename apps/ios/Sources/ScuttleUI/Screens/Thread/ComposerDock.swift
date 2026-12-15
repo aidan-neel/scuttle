@@ -167,7 +167,7 @@ private struct ComposerEditor: View {
                 onOpenProviders: openSettings
             )
             .environment(prefs)
-            .scuttleSheet(palette: palette, detents: [.medium, .large])
+            .scuttleSheet(palette: palette)
         }
     }
 
