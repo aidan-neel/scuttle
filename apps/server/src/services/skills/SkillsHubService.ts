@@ -350,10 +350,9 @@ export const layer = (options: SkillsHubServiceOptions = {}) =>
         };
 
         const created = yield* threadService
-          .create({
+          .createIdle({
             projectId: project.id,
             title: "Skill Editor",
-            prompt: "",
             runtime: "local",
             branch: project.defaultBranch,
             modelSelection,
@@ -366,7 +365,7 @@ export const layer = (options: SkillsHubServiceOptions = {}) =>
 
         const session: SkillEditorSession = {
           projectId: project.id,
-          threadId: created.thread.id,
+          threadId: created.id,
         };
         writeEditorSession(db, session);
         return session;
