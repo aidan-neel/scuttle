@@ -53,6 +53,7 @@ extension ScuttleStore {
 
         switch auth {
         case .signedIn:
+            restorePendingSettings()
             Task { await self.refreshEnvironments() }
             Task { await self.pullSyncedSettings() }
         case .directOnly:
@@ -177,6 +178,15 @@ extension ScuttleStore {
         cacheWriter.remove(forKey: "environments")
         cacheWriter.remove(forKey: "active_env_id")
         auth = .signedOut
+        syncGeneration &+= 1
+        refreshGeneration &+= 1
+        settingsSyncing = false
+        settingsSyncError = nil
+        lastSettingsSyncAt = nil
+        pendingSettings = SyncedSettings()
+        cloudProjects = []
+        environmentsLoading = false
+        environmentsError = nil
         environments = []
         activeEnvironmentId = nil
         connections = [:]
@@ -195,13 +205,7 @@ extension ScuttleStore {
             bumpPerfVersion()
         }
         persistEncoded(preferences, forKey: "preferences")
-        let syncedChanged = preferences.theme != previous.theme
-            || preferences.activeTurnDispatch != previous.activeTurnDispatch
-            || preferences.notifyOnTurnComplete != previous.notifyOnTurnComplete
-            || preferences.favoriteModels != previous.favoriteModels
-        if syncedChanged {
-            Task { await self.pushSyncedSettings() }
-        }
+        queueSettingsChanges(since: previous)
     }
 
     public func toggleFavoriteModel(_ key: String) {
@@ -223,71 +227,10 @@ extension ScuttleStore {
         let session = PersistedSession(kind: "signed-in", user: user, connectURL: preferences.connectURL, directURL: nil, label: nil)
         persistEncoded(session, forKey: "auth_session")
         auth = .signedIn(user: user, sessionToken: token, connectURL: preferences.connectURL)
+        restorePendingSettings()
         await withTaskGroup(of: Void.self) { group in
             group.addTask { await self.refreshEnvironments() }
             group.addTask { await self.pullSyncedSettings() }
-        }
-    }
-
-    func pullSyncedSettings() async {
-        guard case .signedIn(_, let token, _) = auth else { return }
-        settingsSyncing = true
-        settingsSyncError = nil
-        defer { settingsSyncing = false }
-        do {
-            let snap = try await makeConnectClient().getSettings(token: token)
-            applyRemoteSettings(snap)
-        } catch {
-            settingsSyncError = error.localizedDescription
-        }
-    }
-
-    func pushSyncedSettings() async {
-        guard case .signedIn(_, let token, _) = auth else { return }
-        settingsSyncing = true
-        settingsSyncError = nil
-        defer { settingsSyncing = false }
-        let client = makeConnectClient()
-        do {
-            let current = try await client.getSettings(token: token)
-            settingsVersion = current.version
-            var merged = current.settings
-            merged.theme = preferences.theme.rawValue
-            merged.activeTurnDispatch = preferences.activeTurnDispatch
-            merged.notifyOnTurnComplete = preferences.notifyOnTurnComplete
-            merged.favoriteModels = Array(preferences.favoriteModels.prefix(200))
-            let saved = try await client.putSettings(token: token, baseVersion: settingsVersion, settings: merged)
-            settingsVersion = saved.version
-            remoteSyncedSettings = saved.settings
-            lastSettingsSyncAt = saved.updatedAt ?? Formatting.iso8601String()
-        } catch {
-            settingsSyncError = error.localizedDescription
-        }
-    }
-
-    private func applyRemoteSettings(_ snap: SettingsSnapshot) {
-        settingsVersion = snap.version
-        remoteSyncedSettings = snap.settings
-        lastSettingsSyncAt = snap.updatedAt ?? Formatting.iso8601String()
-        var changed = false
-        if let raw = snap.settings.theme, let theme = ScuttleThemeID(rawValue: raw), preferences.theme != theme {
-            preferences.theme = theme
-            changed = true
-        }
-        if let dispatch = snap.settings.activeTurnDispatch, preferences.activeTurnDispatch != dispatch {
-            preferences.activeTurnDispatch = dispatch
-            changed = true
-        }
-        if let notify = snap.settings.notifyOnTurnComplete, preferences.notifyOnTurnComplete != notify {
-            preferences.notifyOnTurnComplete = notify
-            changed = true
-        }
-        if let favorites = snap.settings.favoriteModels, preferences.favoriteModels != favorites {
-            preferences.favoriteModels = favorites
-            changed = true
-        }
-        if changed {
-            persistEncoded(preferences, forKey: "preferences")
         }
     }
 }

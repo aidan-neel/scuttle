@@ -253,6 +253,12 @@ public struct CloudProjectsSnapshot: Codable, Sendable, Equatable {
 
 public struct UserPreferences: Codable, Sendable, Equatable {
     public var theme: ScuttleThemeID
+    public var sansFont: String?
+    public var displayFont: String?
+    public var monoFont: String?
+    public var ditherBackground: Bool?
+    public var enterBehavior: String?
+    public var notifyOnlyWhenUnfocused: Bool?
     public var hapticsEnabled: Bool
     public var connectURL: String
     public var showPerfHud: Bool
@@ -281,6 +287,12 @@ public struct UserPreferences: Codable, Sendable, Equatable {
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         theme = try c.decodeIfPresent(ScuttleThemeID.self, forKey: .theme) ?? .obsidian
+        sansFont = try c.decodeIfPresent(String.self, forKey: .sansFont)
+        displayFont = try c.decodeIfPresent(String.self, forKey: .displayFont)
+        monoFont = try c.decodeIfPresent(String.self, forKey: .monoFont)
+        ditherBackground = try c.decodeIfPresent(Bool.self, forKey: .ditherBackground)
+        enterBehavior = try c.decodeIfPresent(String.self, forKey: .enterBehavior)
+        notifyOnlyWhenUnfocused = try c.decodeIfPresent(Bool.self, forKey: .notifyOnlyWhenUnfocused)
         hapticsEnabled = try c.decodeIfPresent(Bool.self, forKey: .hapticsEnabled) ?? true
         connectURL = try c.decodeIfPresent(String.self, forKey: .connectURL) ?? ConnectClient.defaultBaseURL
         showPerfHud = try c.decodeIfPresent(Bool.self, forKey: .showPerfHud) ?? false

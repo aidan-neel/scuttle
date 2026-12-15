@@ -42,6 +42,15 @@ struct ScuttleApp: App {
                     guard !isPreviewLaunch else { return }
                     await store.hydrate()
                 }
+                .task(id: scenePhase) {
+                    guard !isPreviewLaunch, scenePhase == .active else { return }
+                    while !Task.isCancelled {
+                        do { try await Task.sleep(for: .seconds(45)) } catch { return }
+                        guard case .signedIn = store.auth else { continue }
+                        await store.syncSettingsNow()
+                        await store.refreshEnvironments(background: true)
+                    }
+                }
                 .onChange(of: scenePhase) { _, phase in
                     guard !isPreviewLaunch, phase == .active, store.auth.hasAccess else { return }
                     Task { await store.refreshAccountAndWorkspaces() }

@@ -166,8 +166,9 @@ public final class ScuttleStore {
     @ObservationIgnored var inFlightThreadFetches: [String: Int] = [:]
     @ObservationIgnored var pendingThreadEvents: [String: [(rev: Int, event: ServerPushEvent)]] = [:]
     @ObservationIgnored var environmentEpoch: UInt64 = 0
-    @ObservationIgnored var settingsVersion = 0
-    @ObservationIgnored var remoteSyncedSettings = SyncedSettings()
+    @ObservationIgnored var pendingSettings = SyncedSettings()
+    @ObservationIgnored var syncGeneration = 0
+    @ObservationIgnored var refreshGeneration = 0
     @ObservationIgnored var workspaceGeneration: UInt64 = 0
     @ObservationIgnored var isInternalConnectionUpdate = false
     @ObservationIgnored var cachedThreadIndex: ThreadIndex?
@@ -280,7 +281,10 @@ public final class ScuttleStore {
     }
 
     func makeConnectClient() -> ConnectClient {
-        ConnectClient(baseURL: preferences.connectURL, transport: httpTransport)
+        if case .signedIn(_, _, let url) = auth {
+            return ConnectClient(baseURL: url, transport: httpTransport)
+        }
+        return ConnectClient(baseURL: preferences.connectURL, transport: httpTransport)
     }
 
     func makeConnectionState(for env: LinkedEnvironment, workspace: WorkspaceSnapshot?) -> EnvironmentConnectionState {
