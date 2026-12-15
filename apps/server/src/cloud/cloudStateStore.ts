@@ -128,6 +128,11 @@ export class CloudStateStore extends Context.Service<
 /** Not `cloud.json`: the data dir can be `~/.scuttle`, where the CLI keeps its own `cloud.json`. */
 export const cloudStatePath = (dataDir: string) => NodePath.join(dataDir, "cloud-account.json");
 
+export const recordedPairing = (dataDir: string) => {
+  const loaded = readStateFile(cloudStatePath(dataDir));
+  return loaded.kind === "ok" ? loaded.state.autoPair : undefined;
+};
+
 export const makeStateStore = (path: string) => {
   const loaded = readStateFile(path);
   let current = initialState(loaded);

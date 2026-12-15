@@ -5,6 +5,8 @@ import { EnvironmentId } from "@scuttle/contracts";
 import * as Effect from "effect/Effect";
 import * as Latch from "effect/Latch";
 import * as Schema from "effect/Schema";
+import { recordedPairing } from "./cloudStateStore.ts";
+import { normalizeCloudUrl } from "./cloudUrl.ts";
 
 const MachineCreds = Schema.Struct({
   server: Schema.String,
@@ -19,12 +21,33 @@ export type MachineCreds = typeof MachineCreds.Type;
 const decodeCreds = Schema.decodeUnknownOption(MachineCreds);
 
 /** Null under `bun test`, so a test that starts a full server never heartbeats a real pairing. */
-export const machineCredsPath = (env: NodeJS.ProcessEnv): string | null => {
+export const machineCredsPath = (
+  env: NodeJS.ProcessEnv,
+  desktopDataDir?: string,
+  homeDir = NodeOS.homedir(),
+): string | null => {
   if (env.NODE_ENV === "test") return null;
   const home = env.SCUTTLE_HOME?.trim();
-  const dir = home ? NodePath.resolve(home) : NodePath.join(NodeOS.homedir(), ".scuttle");
+  if (home) return NodePath.resolve(home, "cloud.json");
 
-  return NodePath.join(dir, "cloud.json");
+  const shared = NodePath.join(homeDir, ".scuttle", "cloud.json");
+  if (!desktopDataDir) return shared;
+
+  const scoped = NodePath.join(desktopDataDir, "cloud.json");
+  if (NodeFS.existsSync(scoped)) return scoped;
+
+  const pair = recordedPairing(desktopDataDir);
+  if (!pair?.environmentId) return scoped;
+
+  const legacy = readMachineCreds(shared);
+  if (
+    legacy?.environmentId === pair.environmentId &&
+    normalizeCloudUrl(legacy.server) === pair.server
+  ) {
+    return shared;
+  }
+
+  return scoped;
 };
 
 type MachineCredsRead =

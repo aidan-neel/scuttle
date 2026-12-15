@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Connect
+
+- Stable and Dev keep separate machine pairings so the phone can reach both workspaces. Existing automatic pairings stay connected.
+
 ### Performance and hardware acceleration
 
 - Switching between an agent and its workers reuses recent checkout data and transcript measurements.
