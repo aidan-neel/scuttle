@@ -92,25 +92,6 @@ private struct DraftWelcome: View {
                     .foregroundStyle(palette.fg)
                     .multilineTextAlignment(.center)
                     .lineLimit(2)
-                if let blocker {
-                    VStack(spacing: 12) {
-                        Text(blocker)
-                            .font(.geist(size: 15))
-                            .foregroundStyle(palette.fgSubtle)
-                            .multilineTextAlignment(.center)
-                        Button(action: manage) {
-                            Text(store.environments.isEmpty ? "Set up a machine" : "Environments")
-                                .font(.geist(size: 15, weight: .semibold))
-                                .foregroundStyle(palette.fg)
-                                .padding(.horizontal, 18)
-                                .frame(height: 40)
-                                .scuttleGlass(in: Capsule())
-                                .contentShape(Capsule())
-                        }
-                        .buttonStyle(PressableStyle(pressedScale: 0.96))
-                    }
-                    .padding(.top, 4)
-                }
             }
         }
         .padding(.horizontal, 32)
@@ -135,10 +116,5 @@ private struct DraftWelcome: View {
     private var unavailable: Bool {
         !available && (store.environmentsError != nil || !store.environments.isEmpty)
             && !store.environmentsLoading && !store.connections.values.contains { $0.refreshing }
-    }
-
-    private var blocker: String? {
-        if available || store.environmentsLoading { return nil }
-        return store.environments.isEmpty ? "Pair a machine or add a server URL to start a thread." : nil
     }
 }

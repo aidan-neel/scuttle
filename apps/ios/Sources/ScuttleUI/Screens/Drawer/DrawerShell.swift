@@ -12,11 +12,13 @@ enum ShellRoute: Hashable {
 }
 
 enum ShellSheet: Identifiable {
-    case environments, settings, usage, providers, createBot, threadMenu(ThreadItem), move(ThreadItem)
+    case environments, pair, direct, settings, usage, providers, createBot, threadMenu(ThreadItem), move(ThreadItem)
 
     var id: String {
         switch self {
         case .environments: "environments"
+        case .pair: "pair"
+        case .direct: "direct"
         case .settings: "settings"
         case .usage: "usage"
         case .providers: "providers"
@@ -60,25 +62,18 @@ struct DrawerShell: View {
     private var currentThreadId: String? { children.last ?? route.threadId }
 
     var body: some View {
-        RevealDrawer(
-            isOpen: isPreviewOpen ? .constant(true) : $isDrawerOpen,
-            canOpen: children.isEmpty,
-            onBack: back
-        ) {
-            drawerPanel
-                .modifier(SnapshotSafeArea())
-        } canvas: {
-            if snapshot {
-                destinationView(route)
+        let landing = WorkspaceLanding(store)
+
+        ZStack {
+            if landing == .workspace {
+                workspace
             } else {
-                NavigationStack(path: $children) {
-                    canvas(route)
-                        .id(route)
-                        .navigationDestination(for: String.self) { id in
-                            canvas(.thread(id))
-                        }
-                }
+                ComputerSetup(store: store, landing: landing) { sheet = $0 }
             }
+        }
+        .animation(reduced ? nil : .easeInOut(duration: 0.23), value: landing == .workspace)
+        .onChange(of: store.environments.isEmpty) {
+            if store.environments.isEmpty { isDrawerOpen = false }
         }
         .overlay(alignment: .topTrailing) {
             if store.preferences.showPerfHud {
@@ -109,6 +104,29 @@ struct DrawerShell: View {
 
             children = []
             route = .draft(UUID())
+        }
+    }
+
+    private var workspace: some View {
+        RevealDrawer(
+            isOpen: isPreviewOpen ? .constant(true) : $isDrawerOpen,
+            canOpen: children.isEmpty,
+            onBack: back
+        ) {
+            drawerPanel
+                .modifier(SnapshotSafeArea())
+        } canvas: {
+            if snapshot {
+                destinationView(route)
+            } else {
+                NavigationStack(path: $children) {
+                    canvas(route)
+                        .id(route)
+                        .navigationDestination(for: String.self) { id in
+                            canvas(.thread(id))
+                        }
+                }
+            }
         }
     }
 
@@ -185,6 +203,10 @@ struct DrawerShell: View {
         switch item {
         case .environments:
             EnvironmentsSheet(store: store)
+        case .pair:
+            PairMachineSheet(store: store)
+        case .direct:
+            AddDirectURLSheet(store: store)
         case .settings:
             SettingsSheet(store: store)
         case .usage:

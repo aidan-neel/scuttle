@@ -81,10 +81,9 @@ struct PairMachineSheet: View {
 
         do {
             let trimmedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
-            let environment = try await store.approvePairing(code: code, name: trimmedName.isEmpty ? nil : trimmedName)
+            _ = try await store.approvePairing(code: code, name: trimmedName.isEmpty ? nil : trimmedName)
             Haptics.success(enabled: store.preferences.hapticsEnabled)
             dismiss()
-            await store.selectEnvironment(environment.id)
         } catch {
             errorMessage = error.localizedDescription
             Haptics.warning(enabled: store.preferences.hapticsEnabled)
