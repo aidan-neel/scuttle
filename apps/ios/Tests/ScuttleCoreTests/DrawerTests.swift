@@ -41,6 +41,32 @@ struct DrawerTests {
         #expect(DrawerIndex(store: store, prefs: prefs, query: "Review", scope: .all).threads.first?.thread.id == worker.id)
     }
 
+    @Test func createdBotStaysInDrawerWhenWorkspaceRefreshFails() async throws {
+        let store = PreviewFixtures.makePopulatedStore()
+        let env = try #require(store.activeEnvironmentId)
+        let bot = AgentItem(id: "bot-new", name: "Build", threadId: "thread-new")
+        let data = try JSONEncoder().encode(bot)
+        store.envClients[env] = EnvironmentClient(
+            baseURL: "https://example.invalid", authToken: nil,
+            transport: MockTransport { request in
+                if request.url?.path == "/api/agents", request.httpMethod == "POST" {
+                    return HTTPResponseData(statusCode: 201, data: data)
+                }
+                throw APIError(statusCode: 503, message: "Unavailable")
+            })
+        let index = DrawerIndex(store: store, prefs: WorkspacePreferences(store, snapshot: true), query: "", scope: .all)
+        let previous = Set(index.bots.map(\.bot.id))
+
+        let created = try await store.createAgent(name: bot.name, projectId: "project", environmentId: env)
+        #expect(created.threadId == bot.threadId)
+        #expect(Set(index.bots.map(\.bot.id)) == previous.union([bot.id]))
+
+        store.applyEventToWorkspace(envId: env, event: .agentUpserted(bot))
+        #expect(index.bots.filter { $0.bot.id == bot.id }.count == 1)
+        store.applyEventToWorkspace(envId: env, event: .agentDeleted(bot.id))
+        #expect(Set(index.bots.map(\.bot.id)) == previous)
+    }
+
     @Test func deleteUpdatesOnlyTheOwningMachine() async throws {
         let store = PreviewFixtures.makePopulatedStore()
         let current = store.activeEnvironmentId
