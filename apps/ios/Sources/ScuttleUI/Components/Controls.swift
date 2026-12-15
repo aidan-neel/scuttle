@@ -32,7 +32,8 @@ struct FeedbackButton<Label: View>: View {
 
     var body: some View {
         let active = held || highlightUntil != nil
-        let release = Animation.spring(response: 0.24, dampingFraction: 0.78)
+        let press = Animation.easeInOut(duration: 0.115)
+        let release = Animation.spring(response: 0.32, dampingFraction: 0.84)
 
         Button(role: configuration.role) {
             highlightUntil = .now + .milliseconds(110)
@@ -55,9 +56,9 @@ struct FeedbackButton<Label: View>: View {
                     .fill(palette.fg.opacity(active ? 0.12 : 0))
             }
         }
-        .opacity(active && !row ? 0.76 : 1)
+        .opacity(active && !row ? 0.84 : 1)
         .scaleEffect(active && !reduceMotion ? scale : 1)
-        .animation(active ? nil : release, value: active)
+        .animation(active || reduceMotion ? press : release, value: active)
         .task(id: highlightUntil) {
             guard let deadline = highlightUntil else { return }
             try? await Task.sleep(until: deadline, clock: .continuous)
