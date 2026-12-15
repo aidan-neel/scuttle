@@ -303,7 +303,7 @@ export function WorkspaceTabBar({
                 <TabSkeleton
                   key={key}
                   active={isActive}
-                  label={tab.label ?? "Workspace Scuttlehead"}
+                  label={tab.label ?? "Workspace agent"}
                   labelClassName="max-w-[10.5rem]"
                 />
               );

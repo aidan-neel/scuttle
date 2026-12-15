@@ -16,7 +16,7 @@ export const openProfileDialog = async (page: Page, agentName: string) => {
   const item = await page.pick('[role="menuitem"]', { text: "Profile", exact: true });
   if (item === null) throw new Error("The agent menu has no Profile item");
   await page.click(item);
-  await page.waitFor(`${dialogWith("Scuttlehead profile")} !== undefined`, 5_000);
+  await page.waitFor(`${dialogWith("Agent profile")} !== undefined`, 5_000);
   await Bun.sleep(500);
 };
 
@@ -30,7 +30,7 @@ export const openSidebarProfileDialog = async (page: Page, agentName: string) =>
   const item = await page.pick('[role="menuitem"]', { text: "Profile", exact: true });
   if (item === null) throw new Error("The sidebar menu has no Profile item");
   await page.click(item);
-  await page.waitFor(`${dialogWith("Scuttlehead profile")} !== undefined`, 5_000);
+  await page.waitFor(`${dialogWith("Agent profile")} !== undefined`, 5_000);
   await Bun.sleep(500);
 };
 
@@ -42,7 +42,7 @@ export const closeDialog = async (page: Page) => {
 export const readProfileDialog = async (page: Page) => {
   const value = asRecord(
     await page.eval(`(() => {
-      const dialog = ${dialogWith("Scuttlehead profile")};
+      const dialog = ${dialogWith("Agent profile")};
       const buttons = [...dialog.querySelectorAll("button")].map((b) => (b.textContent ?? "").trim());
       const label = [...dialog.querySelectorAll("*")].find(
         (el) => el.children.length === 0 && (el.textContent ?? "").trim() === "Crew",
@@ -74,43 +74,40 @@ const clickInDialog = async (page: Page, dialogText: string, button: string) => 
   await page.click('[data-e2e-dialog-button="1"]');
 };
 
-/** Clicks the profile footer's Remove Scuttlehead, then confirms it, and waits for the home route. */
+/** Clicks the profile footer's Remove agent, then confirms it, and waits for the home route. */
 export const removeAgentFromProfile = async (page: Page, agentName: string) => {
   const title = `Remove ${agentName}?`;
-  await clickInDialog(page, "Scuttlehead profile", "Remove Scuttlehead");
+  await clickInDialog(page, "Agent profile", "Remove agent");
   await page.waitFor(`${dialogWith(title)} !== undefined`, 5_000);
-  await page.waitFor(`${dialogWith("Scuttlehead profile")} === undefined`, 5_000);
+  await page.waitFor(`${dialogWith("Agent profile")} === undefined`, 5_000);
   await Bun.sleep(300);
-  await clickInDialog(page, title, "Remove Scuttlehead");
+  await clickInDialog(page, title, "Remove agent");
   await page.waitFor(`location.pathname === "/"`, 60_000);
   await page.waitFor(`document.querySelector(${js(DIALOG)}) === null`, 10_000);
 };
 
-/** Opens a dialog from the sidebar's New Scuttlehead and closes it, so focus returns to New Scuttlehead. */
+/** Opens a dialog from the sidebar's New agent and closes it, so focus returns to New agent. */
 export const openAndCloseNewBot = async (page: Page) => {
-  await page.click('button[aria-label="New Scuttlehead"]');
+  await page.click('button[aria-label="New agent"]');
   await page.waitFor(`document.querySelector(${js(DIALOG)}) !== null`, 5_000);
   await Bun.sleep(300);
   await closeDialog(page);
-  await page.waitFor(
-    `document.activeElement?.getAttribute("aria-label") === "New Scuttlehead"`,
-    3_000,
-  );
+  await page.waitFor(`document.activeElement?.getAttribute("aria-label") === "New agent"`, 3_000);
 };
 
-/** Picks Remove Scuttlehead from the bot's own tab menu, confirms it, and waits for the home route. */
+/** Picks Remove agent from the bot's own tab menu, confirms it, and waits for the home route. */
 export const removeAgentFromTabMenu = async (page: Page, agentName: string) => {
   const title = `Remove ${agentName}?`;
   const trigger = `button[aria-label=${js(`${agentName} options`)}]`;
   await page.waitForSelector(trigger, 20_000);
   await page.click(trigger);
   await page.waitFor(`document.querySelector('[role="menuitem"]') !== null`, 5_000);
-  const item = await page.pick('[role="menuitem"]', { text: "Remove Scuttlehead", exact: true });
-  if (item === null) throw new Error("The agent menu has no Remove Scuttlehead item");
+  const item = await page.pick('[role="menuitem"]', { text: "Remove agent", exact: true });
+  if (item === null) throw new Error("The agent menu has no Remove agent item");
   await page.click(item);
   await page.waitFor(`${dialogWith(title)} !== undefined`, 5_000);
   await Bun.sleep(300);
-  await clickInDialog(page, title, "Remove Scuttlehead");
+  await clickInDialog(page, title, "Remove agent");
   await page.waitFor(`location.pathname === "/"`, 60_000);
   await page.waitFor(`document.querySelector(${js(DIALOG)}) === null`, 10_000);
 };

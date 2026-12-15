@@ -25,7 +25,7 @@ const listRequest = (headers: Record<string, string>) => rpcRequest("tools/list"
 
 const mode = (path: string) => NodeFS.statSync(path).mode & 0o777;
 
-describe("Scuttleheads MCP token and discovery files", () => {
+describe("Scuttle MCP token and discovery files", () => {
   let dataDir = "";
   beforeEach(() => {
     dataDir = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "scuttle-bots-auth-"));
@@ -98,7 +98,7 @@ describe("Scuttleheads MCP token and discovery files", () => {
   });
 });
 
-describe("Scuttleheads MCP endpoint auth", () => {
+describe("Scuttle MCP endpoint auth", () => {
   let dataDir = "";
   let handler: (req: Request) => Promise<Response>;
   let token = "";
@@ -127,7 +127,7 @@ describe("Scuttleheads MCP endpoint auth", () => {
     expect(res.status).toBe(403);
   });
 
-  it("lists the Scuttlehead tools for the right token", async () => {
+  it("lists the agent tools for the right token", async () => {
     const res = await handler(listRequest({ authorization: `Bearer ${token}` }));
     expect(res.status).toBe(200);
     const { tools } = decodeToolList(decodeRpcBody(await res.json()).result);

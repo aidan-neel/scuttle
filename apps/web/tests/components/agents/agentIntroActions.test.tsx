@@ -48,13 +48,13 @@ function buttonNamed(name: string): HTMLButtonElement {
 const noop = () => undefined;
 
 describe("AgentIntroActions keyboard reach", () => {
-  test("View Scuttlehead and Introduce stay in the Tab order with a rounded focus ring", async () => {
+  test("View agent and Introduce stay in the Tab order with a rounded focus ring", async () => {
     await render({
       onViewAgent: noop,
       introduce: { kind: "ready", busy: false, onIntroduce: noop },
     });
 
-    for (const name of ["View Scuttlehead", "Introduce"]) {
+    for (const name of ["View agent", "Introduce"]) {
       const button = buttonNamed(name);
       expect(button.getAttribute("tabindex")).toBe("0");
       expect(button.className).toContain("rounded-sm");
@@ -62,11 +62,11 @@ describe("AgentIntroActions keyboard reach", () => {
     }
   });
 
-  test("View Scuttlehead hands its own element to onViewAgent so focus can return to it", async () => {
+  test("View agent hands its own element to onViewAgent so focus can return to it", async () => {
     const openers: Array<HTMLElement> = [];
     await render({ onViewAgent: (opener) => openers.push(opener), introduce: { kind: "hidden" } });
 
-    const viewBot = buttonNamed("View Scuttlehead");
+    const viewBot = buttonNamed("View agent");
     await act(async () => viewBot.click());
 
     expect(openers).toEqual([viewBot]);

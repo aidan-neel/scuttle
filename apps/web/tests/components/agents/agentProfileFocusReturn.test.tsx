@@ -108,11 +108,11 @@ const mount = async (node: ReactNode) => {
 const renderWithStaleFocus = async (node: ReactNode) => {
   state = { ...createInitialWorkspaceState(), loading: false, agents: [SIVI] };
   await mount(
-    <button type="button" aria-label="New Scuttlehead">
+    <button type="button" aria-label="New agent">
       +
     </button>,
   );
-  const decoy = document.querySelector<HTMLElement>('[aria-label="New Scuttlehead"]');
+  const decoy = document.querySelector<HTMLElement>('[aria-label="New agent"]');
   if (decoy === null) throw new Error("Expected the decoy button");
   await mount(node);
   const seeder = await mount(null);

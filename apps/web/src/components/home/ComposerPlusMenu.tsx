@@ -36,7 +36,7 @@ const CATEGORIES: ReadonlyArray<{
   readonly label: string;
   readonly icon: UiIcon;
 }> = [
-  { category: "agents", label: "Scuttleheads", icon: UsersIcon },
+  { category: "agents", label: "Agents", icon: UsersIcon },
   { category: "threads", label: "Threads", icon: ChatIcon },
   { category: "files", label: "Files", icon: FolderIcon },
 ];

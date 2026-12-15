@@ -163,7 +163,7 @@ export const makeAgentPromoteOps = (deps: {
       return yield* new AgentServiceError({
         reason: "invalid",
         detail:
-          "A scratch thread has no project, so it cannot become a Scuttlehead. Move it into a project first.",
+          "A scratch thread has no project, so it cannot become an agent. Move it into a project first.",
       });
     }
 

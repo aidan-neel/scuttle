@@ -1,2 +1,2 @@
 export const REMOVE_AGENT_DESCRIPTION =
-  "This removes the Scuttlehead, its conversation, and its memory from Scuttle.";
+  "This removes the agent, its conversation, and its memory from Scuttle.";

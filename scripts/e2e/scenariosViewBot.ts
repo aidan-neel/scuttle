@@ -42,7 +42,7 @@ const clickViewBotInPlace = (ctx: ScenarioContext) =>
 
 const viewBot: Scenario = {
   id: 56,
-  name: "View Scuttlehead fits the window, refreshes memory hits, and keeps the transcript at the bottom",
+  name: "View agent fits the window, refreshes memory hits, and keeps the transcript at the bottom",
   run: async (ctx) => {
     const { h, fx, page, check } = ctx;
     await page.resize(1440, 940);
@@ -79,7 +79,7 @@ const viewBot: Scenario = {
           viewport: innerHeight,
           dialogBottom: dialog.getBoundingClientRect().bottom,
           saveBottom: bottomOf("Save"),
-          removeBottom: bottomOf("Remove Scuttlehead"),
+          removeBottom: bottomOf("Remove agent"),
           bodyOverflow: body ? body.scrollHeight - body.clientHeight : 0,
         };
       })()`),
@@ -92,7 +92,7 @@ const viewBot: Scenario = {
       layout,
     );
     check(
-      "Save and Remove Scuttlehead stay on screen",
+      "Save and Remove agent stay on screen",
       Number(layout.saveBottom) <= viewport && Number(layout.removeBottom) <= viewport,
       layout,
     );
@@ -106,7 +106,7 @@ const viewBot: Scenario = {
     await clickViewBotInPlace(ctx);
     await page.waitFor(`${DIALOG} !== null`, 5_000);
     await Bun.sleep(400);
-    await atBottom(ctx, "Opening View Scuttlehead from the transcript keeps it at the bottom");
+    await atBottom(ctx, "Opening View agent from the transcript keeps it at the bottom");
     await clickDialogButton(ctx, `${MEMORY_COUNT} memories`);
     const recalled = await page
       .waitFor(
@@ -119,7 +119,7 @@ const viewBot: Scenario = {
       row: await recalledRowText(ctx),
     });
     await closeProfile(ctx);
-    await atBottom(ctx, "Closing View Scuttlehead keeps the transcript at the bottom");
+    await atBottom(ctx, "Closing View agent keeps the transcript at the bottom");
   },
 };
 

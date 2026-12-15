@@ -71,7 +71,7 @@ export const buildSummarizerPrompt = (input: {
 }): string => {
   const prior = input.thread.activeSummary?.trim() ?? "";
   return [
-    "You write the handoff note a coding Scuttlehead reads after its context window resets. The Scuttlehead will see only this note, its pinned memories, and its scratchpad, so anything you leave out is lost.",
+    "You write the handoff note a coding agent reads after its context window resets. The agent will see only this note, its pinned memories, and its scratchpad, so anything you leave out is lost.",
     "Do not use any tools. Reply with the note only, in Markdown, using exactly these five sections in this order:",
     ...Object.values(HANDOFF_SECTIONS).map((heading) => `## ${heading}`),
     "Rules:",
@@ -79,7 +79,7 @@ export const buildSummarizerPrompt = (input: {
     "- Give the reason for every decision, and keep decisions from the prior handoff that still hold.",
     "- List only work that is still open, with what blocks it.",
     "- Recent Tail: 3 to 6 bullets on the latest exchanges, newest last.",
-    "- Describe only the Scuttlehead's session as the transcript and draft show it. Your own instructions, permission mode, plan files, and tools belong to you, not the Scuttlehead, so leave them out.",
+    "- Describe only the agent's session as the transcript and draft show it. Your own instructions, permission mode, plan files, and tools belong to you, not the agent, so leave them out.",
     "- Stay under 800 words. No preamble.",
     ...(input.focus && input.focus.trim().length > 0
       ? [`<focus>\n${singleLine(input.focus, 400)}\n</focus>`]

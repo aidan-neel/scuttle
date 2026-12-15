@@ -30,12 +30,12 @@ const claudeTurn = async (input: HarnessTurnInput) => {
     await new Promise<void>((resolve) => held.resolve(resolve));
   }
   return {
-    finalText: `Scuttlehead reply to ${message}`,
+    finalText: `Agent reply to ${message}`,
     usage: { inputTokens: 1, outputTokens: 1 },
   };
 };
 
-describe("Scuttleheads MCP tools", () => {
+describe("Scuttle MCP tools", () => {
   const { run, root, newProjectAgent } = useSharedApp("scuttle-bots-mcp-", { claudeTurn });
   let call: (name: string, args?: Record<string, unknown>) => ReturnType<typeof callBotsTool>;
   let harbor: Agent;
@@ -60,7 +60,7 @@ describe("Scuttleheads MCP tools", () => {
     );
   });
 
-  it("lists every Scuttlehead with its status and primary thread", async () => {
+  it("lists every agent with its status and primary thread", async () => {
     const { isError, data } = await call("scuttle_heads_list");
     expect(isError).toBe(false);
     expect(data.bots).toContainEqual(
@@ -75,7 +75,7 @@ describe("Scuttleheads MCP tools", () => {
     );
   });
 
-  it("sends a message by name in any case, waits, and returns the Scuttlehead's reply", async () => {
+  it("sends a message by name in any case, waits, and returns the agent's reply", async () => {
     const { isError, data } = await call("scuttle_head_message", {
       bot: "hArBoR",
       message: "what changed?",
@@ -88,13 +88,13 @@ describe("Scuttleheads MCP tools", () => {
       delivered: true,
       delivery: "started",
       status: "completed",
-      reply: "Scuttlehead reply to what changed?",
+      reply: "Agent reply to what changed?",
       bot: { id: harbor.id, name: "Harbor" },
     });
     expect(prompts.at(-1)).toContain("[Message from T3 Code via the Scuttle MCP server]:");
   });
 
-  it("reads a Scuttlehead's latest messages, tagged as coming from an outside app", async () => {
+  it("reads an agent's latest messages, tagged as coming from an outside app", async () => {
     const { isError, data } = await call("scuttle_head_read", { bot: harbor.id, messages: 1 });
     expect(isError).toBe(false);
     expect(data.bot).toMatchObject({ id: harbor.id, status: "idle" });
@@ -103,12 +103,12 @@ describe("Scuttleheads MCP tools", () => {
         from: "agent",
         status: "completed",
         message: "[Message from T3 Code via the Scuttle MCP server]:\nwhat changed?",
-        reply: "Scuttlehead reply to what changed?",
+        reply: "Agent reply to what changed?",
       }),
     ]);
   });
 
-  it("queues a message for a running Scuttlehead without interrupting it, then waits for its reply", async () => {
+  it("queues a message for a running agent without interrupting it, then waits for its reply", async () => {
     const first = await call("scuttle_head_message", { bot: quill.id, message: "HOLD please" });
     expect(first.data).toMatchObject({ delivered: true, delivery: "started" });
     const release = await nextHeldTurn();
@@ -126,17 +126,17 @@ describe("Scuttleheads MCP tools", () => {
     expect(data).toMatchObject({
       delivery: "queued",
       status: "completed",
-      reply: "Scuttlehead reply to next one",
+      reply: "Agent reply to next one",
     });
 
     const read = await call("scuttle_head_read", { bot: quill.id, messages: 2 });
     expect(read.data.messages).toEqual([
-      expect.objectContaining({ status: "completed", reply: "Scuttlehead reply to HOLD please" }),
-      expect.objectContaining({ status: "completed", reply: "Scuttlehead reply to next one" }),
+      expect.objectContaining({ status: "completed", reply: "Agent reply to HOLD please" }),
+      expect.objectContaining({ status: "completed", reply: "Agent reply to next one" }),
     ]);
   });
 
-  it("returns still_running when the Scuttlehead does not reply in time", async () => {
+  it("returns still_running when the agent does not reply in time", async () => {
     const { data } = await call("scuttle_head_message", {
       bot: quill.id,
       message: "HOLD again",
@@ -148,17 +148,17 @@ describe("Scuttleheads MCP tools", () => {
     (await nextHeldTurn())();
   });
 
-  it("names the valid Scuttleheads when the target matches none", async () => {
+  it("names the valid agents when the target matches none", async () => {
     for (const tool of ["scuttle_head_read", "scuttle_head_message"]) {
       const { isError, data } = await call(tool, { bot: "Nobody", message: "hi" });
       expect(isError).toBe(true);
-      expect(String(data.error)).toContain('No Scuttlehead matches "Nobody"');
+      expect(String(data.error)).toContain('No agent matches "Nobody"');
       expect(String(data.error)).toContain("Harbor");
       expect(String(data.error)).toContain("Quill");
     }
   });
 
-  it("asks for the id when several Scuttleheads share a name", async () => {
+  it("asks for the id when several agents share a name", async () => {
     const twin = await run(
       Effect.flatMap(AgentService.AgentService, (agents) =>
         agents.create({ projectId: harbor.projectId, name: "HARBOR" }),

@@ -20,8 +20,8 @@ describe("BotIdenticonPicker", () => {
   test("offers every shape and every color as labelled radios", () => {
     const html = renderToStaticMarkup(<BotIdenticonPicker value={VALUE} onChange={() => {}} />);
 
-    expect(html).toContain('aria-label="Scuttlehead shape"');
-    expect(html).toContain('aria-label="Scuttlehead color"');
+    expect(html).toContain('aria-label="Agent shape"');
+    expect(html).toContain('aria-label="Agent color"');
     expect(html.match(/role="radio"/g)).toHaveLength(BOT_SHAPES.length + BOT_COLORS.length);
     for (const shape of BOT_SHAPES) radioFor(html, "data-bot-shape", shape);
     for (const color of BOT_COLORS) radioFor(html, "data-bot-color", color);
@@ -63,7 +63,7 @@ describe("BotIdenticonPreview", () => {
       <BotIdenticonPreview avatar={{ shape: "drop", color: "teal" }} />,
     );
 
-    expect(html).toContain('aria-label="Teal Drop Scuttlehead"');
+    expect(html).toContain('aria-label="Teal Drop agent"');
     expect(html).toContain("size-24");
     expect(html).toContain('data-mood="idle"');
   });

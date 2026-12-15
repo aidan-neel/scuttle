@@ -119,7 +119,7 @@ const agentDeletion: Scenario = {
       db.close();
     }
     await page.goto(ctx.url("/"));
-    await page.waitForSelector('[aria-label="New Scuttlehead"]', 20_000);
+    await page.waitForSelector('[aria-label="New agent"]', 20_000);
     await Bun.sleep(500);
     const visible = await page.eval(`document.body.innerText.includes("Doomed Agent")`);
     check("Deleted agent gone from UI", visible === false);

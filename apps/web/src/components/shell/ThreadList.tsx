@@ -305,7 +305,6 @@ export function ThreadList({
         id="threads-heading"
         title="Threads"
         addLabel="New thread"
-        tone="calm"
         onAdd={onNewThread}
         menu={menu}
       />

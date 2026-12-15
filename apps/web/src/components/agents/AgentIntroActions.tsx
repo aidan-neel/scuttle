@@ -19,7 +19,7 @@ export function AgentIntroActions({ onViewAgent, introduce }: AgentIntroActionsP
         onClick={(event) => onViewAgent(event.currentTarget)}
         className="cursor-pointer rounded-sm font-medium text-input outline-none transition-colors hover:underline focus-visible:shadow-focus"
       >
-        View Scuttlehead
+        View agent
       </button>
       <InlineShow when={introduce.kind === "ready"}>
         {introduce.kind === "ready" && (

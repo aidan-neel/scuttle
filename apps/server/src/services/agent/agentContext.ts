@@ -113,7 +113,7 @@ const buildStableContext = (input: {
   const keyPrefix = workKeyPrefix(db, agent.projectId, agent.projectName);
   return [
     "<scuttle_agent_context>",
-    `Scuttlehead: ${agent.name} (${agent.id})`,
+    `Agent: ${agent.name} (${agent.id})`,
     `Project: ${agent.projectName} (${agent.projectPath})`,
     ...(agent.purpose.trim().length > 0 ? [`Purpose: ${truncate(agent.purpose, 400)}`] : []),
     "",

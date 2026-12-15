@@ -137,7 +137,7 @@ function ProfileForm({
       });
       setPhase("saved");
     } catch (cause) {
-      setError(describeApiError(cause, "Could not update the Scuttlehead."));
+      setError(describeApiError(cause, "Could not update the agent."));
       setPhase("idle");
     }
   };
@@ -152,7 +152,7 @@ function ProfileForm({
         void save();
       }}
     >
-      <Dialog.Title className="sr-only">Scuttlehead profile</Dialog.Title>
+      <Dialog.Title className="sr-only">Agent profile</Dialog.Title>
       <DialogCloseButton />
 
       <div className="flex shrink-0 flex-col items-center px-8 pt-11 pb-7">
@@ -161,7 +161,7 @@ function ProfileForm({
           value={name}
           onChange={(event) => setName(event.target.value)}
           placeholder={agent.name}
-          aria-label="Scuttlehead name"
+          aria-label="Agent name"
           spellCheck={false}
           className="mt-3 w-full rounded-control bg-transparent px-2 py-0.5 text-center text-[1.375rem] leading-7 font-semibold tracking-[-0.02em] text-fg caret-fg outline-none transition-colors duration-(--dur-hover) placeholder:text-fg-faint hover:bg-fg/3 focus-visible:bg-fg/4"
         />
@@ -265,7 +265,7 @@ function ProfileForm({
                     onRequestRemove();
                   }}
                 >
-                  Remove Scuttlehead
+                  Remove agent
                 </Button>
               )}
               <div className="min-w-0 flex-1">

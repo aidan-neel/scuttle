@@ -21,7 +21,7 @@ export function RemoteThreadNotice({ subject }: { readonly subject: MoveSubject 
       >
         <Icon icon={GlobeIcon} className="size-[0.9375rem] shrink-0 text-fg-muted" />
         <p className="min-w-0 flex-1 text-pretty">
-          This {subject.kind === "bot" ? "Scuttlehead" : "thread"} runs on{" "}
+          This {subject.kind === "bot" ? "agent" : "thread"} runs on{" "}
           <span className="font-medium text-fg">{environment.name}</span>. Scuttle can’t start turns
           there from here yet, so move it back to keep working.
         </p>

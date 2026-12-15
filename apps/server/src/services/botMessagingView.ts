@@ -70,22 +70,21 @@ export const matchBot = (agents: ReadonlyArray<Agent>, target: string): BotMatch
     const choices = byName.map((agent) => `${agent.id} (${agent.projectName})`).join(", ");
     return {
       kind: "missing",
-      detail: `${byName.length} Scuttleheads are named "${target}": ${choices}. Pass the id instead.`,
+      detail: `${byName.length} agents are named "${target}": ${choices}. Pass the id instead.`,
     };
   }
 
   if (agents.length === 0) {
     return {
       kind: "missing",
-      detail:
-        "Scuttle has no Scuttleheads yet. Add a project in Scuttle to create its Scuttlehead.",
+      detail: "Scuttle has no agents yet. Add a project in Scuttle to create its agent.",
     };
   }
 
   const names = agents.map((agent) => agent.name).join(", ");
   return {
     kind: "missing",
-    detail: `No Scuttlehead matches "${target}". Scuttleheads: ${names}. Call scuttle_heads_list for their ids.`,
+    detail: `No agent matches "${target}". agents: ${names}. Call scuttle_heads_list for their ids.`,
   };
 };
 

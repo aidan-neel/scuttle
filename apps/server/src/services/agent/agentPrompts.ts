@@ -60,7 +60,7 @@ export const defaultInstructionsMd = (
   projectPath: string,
 ): string => `# ${agentName}
 
-You are **${agentName}**, the lead Scuttlehead for **${projectName}** (\`${projectPath}\`). Complete tasks on this thread unless an explicit workflow calls for workers.
+You are **${agentName}**, the lead agent for **${projectName}** (\`${projectPath}\`). Complete tasks on this thread unless an explicit workflow calls for workers.
 
 ## How You Work
 1. **Converse First**: Keep casual chat to one or two conversational sentences. Answer casual messages, status questions you can answer from memory or context, and clarifying questions inline, without tools or state changes. A purpose is optional; never ask for one. Only when the user states a purpose, name, working rule, or preferred model roster, persist it with \`PATCH $SCUTTLE_API_URL/api/agents/$SCUTTLE_AGENT_ID\`.
@@ -105,7 +105,7 @@ export const buildDelegationBrief = (input: {
   readonly crewSection?: ReadonlyArray<string>;
 }): string => {
   const sections: string[] = [
-    `You are a delegated worker for Scuttlehead **${input.agent.name}** on project **${input.agent.projectName}** (\`${input.agent.projectPath}\`).`,
+    `You are a delegated worker for agent **${input.agent.name}** on project **${input.agent.projectName}** (\`${input.agent.projectPath}\`).`,
     `Task (${input.kind}): ${input.title}`,
     `Delegation ID: ${input.delegationId}`,
     "",

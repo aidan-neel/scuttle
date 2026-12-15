@@ -261,7 +261,7 @@ describe("@ mention queries let prose through once nothing matches", () => {
     await type("");
     await act(async () => latest?.openMentionCategory("agents"));
     await type("@zed");
-    expect(shownPalette()?.content?.emptyText).toBe("No matching Scuttleheads");
+    expect(shownPalette()?.content?.emptyText).toBe("No matching agents");
 
     await typeMore(" please");
     expect(shownPalette()).toBeNull();

@@ -42,10 +42,10 @@ export function ConversationPageSkeleton({
             <header className="flex flex-col items-center pt-2 pb-7 text-center">
               <span skullet-block="" className="size-16 rounded-dialog" />
               <h2 className="mt-3 font-display text-[1.375rem] leading-tight font-medium tracking-tight text-fg">
-                Workspace Scuttlehead
+                Workspace agent
               </h2>
               <div className="mt-2 flex items-center justify-center gap-4 text-label">
-                <span className="font-medium text-input">View Scuttlehead</span>
+                <span className="font-medium text-input">View agent</span>
               </div>
             </header>
           ) : (
@@ -56,7 +56,7 @@ export function ConversationPageSkeleton({
                   {header.name}
                 </h2>
                 <div className="mt-2 flex items-center justify-center gap-4 text-label">
-                  <span className="font-medium text-input">View Scuttlehead</span>
+                  <span className="font-medium text-input">View agent</span>
                 </div>
               </header>
             )
