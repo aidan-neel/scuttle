@@ -1,32 +1,32 @@
 import { Refresh as RefreshIcon } from "@mynaui/icons-react";
 import type { ScuttleSkill } from "@scuttle/contracts";
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { ExpandSidebarButton } from "@/components/shell/SidebarContext.tsx";
 import { handleDesktopDragDoubleClick } from "@/components/shell/WindowControls.tsx";
 import { FleetSyncPane } from "@/components/skills/FleetSyncPane.tsx";
-import { SkillEditorPane } from "@/components/skills/SkillEditorPane.tsx";
 import { SkillInvocationsPane } from "@/components/skills/SkillInvocationsPane.tsx";
 import { SkillsCatalogPane } from "@/components/skills/SkillsCatalogPane.tsx";
 import { Button } from "@/components/ui/Button.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { useSkillsHub } from "@/lib/skillsHub.ts";
 import { cn } from "@/lib/utils.ts";
-import { useWorkspaceSelector } from "@/lib/workspace.tsx";
+import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
 
-type RightPaneTab = "skills" | "invocations" | "fleet";
+type SkillsTab = "skills" | "invocations" | "fleet";
 
 export const Route = createFileRoute("/skills")({
   component: SkillsWorkspacePage,
 });
 
 function SkillsWorkspacePage() {
+  const navigate = useNavigate();
   const skills = useWorkspaceSelector((s) => s.skills);
+  const { loadThreadDetail, sendTurn } = useWorkspaceActions();
   const hub = useSkillsHub();
-  const [rightTab, setRightTab] = useState<RightPaneTab>("skills");
+  const [activeTab, setActiveTab] = useState<SkillsTab>("skills");
   const [selectedSkillId, setSelectedSkillId] = useState<string | null>(null);
   const [refreshToken, setRefreshToken] = useState(0);
-  const [pendingPrompt, setPendingPrompt] = useState<string | null>(null);
 
   const status = hub.view.kind === "ready" ? hub.view.status : null;
   const attentionCount =
@@ -35,12 +35,24 @@ function SkillsWorkspacePage() {
         status.localEdits.length
       : 0;
 
-  const handleSkillsChanged = () => {
+  const handleRescan = () => {
     void hub.rescan().then(() => setRefreshToken((n) => n + 1));
   };
 
+  const openSkillThread = async (prompt: string) => {
+    const session = await hub.ensureEditorSession();
+    const detail = await loadThreadDetail(session.threadId);
+    await navigate({ to: "/threads/$threadId", params: { threadId: session.threadId } });
+    if (detail !== undefined) {
+      await sendTurn(detail.thread.id, {
+        prompt,
+        modelSelection: detail.thread.modelSelection,
+      });
+    }
+  };
+
   const handleAskAgentToEdit = (skill: ScuttleSkill) => {
-    setPendingPrompt(
+    void openSkillThread(
       `Read ${skill.path} (${skill.command}) and tell me what it currently does so we can edit it together.`,
     );
   };
@@ -68,18 +80,18 @@ function SkillsWorkspacePage() {
         <div className="desktop-no-drag flex items-center gap-1.5">
           <div
             role="tablist"
-            aria-label="Skills panels"
+            aria-label="Skills views"
             className="flex items-center gap-0.5 rounded-control bg-panel p-0.5"
           >
             <button
               type="button"
               tabIndex={0}
               role="tab"
-              aria-selected={rightTab === "skills"}
-              onClick={() => setRightTab("skills")}
+              aria-selected={activeTab === "skills"}
+              onClick={() => setActiveTab("skills")}
               className={cn(
                 "cursor-pointer rounded-chip px-2.5 py-1 text-meta transition-colors",
-                rightTab === "skills"
+                activeTab === "skills"
                   ? "bg-selected font-medium text-fg"
                   : "text-fg-muted hover:text-fg-secondary",
               )}
@@ -90,11 +102,11 @@ function SkillsWorkspacePage() {
               type="button"
               tabIndex={0}
               role="tab"
-              aria-selected={rightTab === "invocations"}
-              onClick={() => setRightTab("invocations")}
+              aria-selected={activeTab === "invocations"}
+              onClick={() => setActiveTab("invocations")}
               className={cn(
                 "cursor-pointer rounded-chip px-2.5 py-1 text-meta transition-colors",
-                rightTab === "invocations"
+                activeTab === "invocations"
                   ? "bg-selected font-medium text-fg"
                   : "text-fg-muted hover:text-fg-secondary",
               )}
@@ -105,11 +117,11 @@ function SkillsWorkspacePage() {
               type="button"
               tabIndex={0}
               role="tab"
-              aria-selected={rightTab === "fleet"}
-              onClick={() => setRightTab("fleet")}
+              aria-selected={activeTab === "fleet"}
+              onClick={() => setActiveTab("fleet")}
               className={cn(
                 "flex cursor-pointer items-center gap-1.5 rounded-chip px-2.5 py-1 text-meta transition-colors",
-                rightTab === "fleet"
+                activeTab === "fleet"
                   ? "bg-selected font-medium text-fg"
                   : "text-fg-muted hover:text-fg-secondary",
               )}
@@ -122,63 +134,51 @@ function SkillsWorkspacePage() {
               )}
             </button>
           </div>
-          <Button variant="ghost" size="sm" disabled={hub.busy} onClick={handleSkillsChanged}>
+          <Button variant="ghost" size="sm" disabled={hub.busy} onClick={handleRescan}>
             <Icon icon={RefreshIcon} />
             Rescan
           </Button>
         </div>
       </header>
 
-      <div className="flex min-h-0 flex-1 overflow-hidden">
-        <div className="flex min-h-0 min-w-0 basis-[46%] flex-col">
-          <SkillEditorPane
-            personalDir={status?.personalDir ?? null}
-            ensureEditorSession={hub.ensureEditorSession}
-            onSkillsChanged={handleSkillsChanged}
-            pendingPrompt={pendingPrompt}
-            onPendingPromptConsumed={() => setPendingPrompt(null)}
+      <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+        {activeTab === "skills" ? (
+          <SkillsCatalogPane
+            skills={skills}
+            localEdits={status?.localEdits ?? []}
+            refreshToken={refreshToken}
+            selectedSkillId={selectedSkillId}
+            onSelectSkillId={setSelectedSkillId}
+            onAskAgentToEdit={handleAskAgentToEdit}
           />
-        </div>
-
-        <div className="flex min-h-0 min-w-0 basis-[54%] flex-col">
-          {rightTab === "skills" ? (
-            <SkillsCatalogPane
-              skills={skills}
-              localEdits={status?.localEdits ?? []}
-              refreshToken={refreshToken}
-              selectedSkillId={selectedSkillId}
-              onSelectSkillId={setSelectedSkillId}
-              onAskAgentToEdit={handleAskAgentToEdit}
+        ) : activeTab === "invocations" ? (
+          hub.invocations !== null ? (
+            <SkillInvocationsPane
+              report={hub.invocations}
+              onSelectSkill={(skillId) => {
+                setSelectedSkillId(skillId);
+                setActiveTab("skills");
+              }}
             />
-          ) : rightTab === "invocations" ? (
-            hub.invocations !== null ? (
-              <SkillInvocationsPane
-                report={hub.invocations}
-                onSelectSkill={(skillId) => {
-                  setSelectedSkillId(skillId);
-                  setRightTab("skills");
-                }}
-              />
-            ) : (
-              <div className="p-5 text-label text-fg-muted">Loading invocation graph…</div>
-            )
-          ) : status !== null ? (
-            <FleetSyncPane
-              status={status}
-              busy={hub.busy}
-              actionError={hub.actionError}
-              lastSyncSummary={hub.lastSyncSummary}
-              onUpdateConfig={hub.updateConfig}
-              onSync={hub.sync}
-              onSyncHarnesses={hub.syncHarnesses}
-              onAskAgentToResolve={(detail) => setPendingPrompt(detail)}
-            />
-          ) : hub.view.kind === "error" ? (
-            <div className="p-5 text-label text-danger">{hub.view.message}</div>
           ) : (
-            <div className="p-5 text-label text-fg-muted">Loading fleet sync status…</div>
-          )}
-        </div>
+            <div className="p-5 text-label text-fg-muted">Loading invocation graph…</div>
+          )
+        ) : status !== null ? (
+          <FleetSyncPane
+            status={status}
+            busy={hub.busy}
+            actionError={hub.actionError}
+            lastSyncSummary={hub.lastSyncSummary}
+            onUpdateConfig={hub.updateConfig}
+            onSync={hub.sync}
+            onSyncHarnesses={hub.syncHarnesses}
+            onAskAgentToResolve={(detail) => void openSkillThread(detail)}
+          />
+        ) : hub.view.kind === "error" ? (
+          <div className="p-5 text-label text-danger">{hub.view.message}</div>
+        ) : (
+          <div className="p-5 text-label text-fg-muted">Loading fleet sync status…</div>
+        )}
       </div>
     </section>
   );
