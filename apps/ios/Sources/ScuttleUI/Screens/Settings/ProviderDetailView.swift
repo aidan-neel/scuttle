@@ -244,7 +244,7 @@ private struct ProviderConfiguration: View {
                         }
                         .font(.geist(.subheadline))
                     }
-                    .buttonStyle(PressableStyle(pressedScale: 0.97))
+                    .buttonStyle(MenuPressStyle())
                 }
 
                 Menu {
@@ -262,7 +262,7 @@ private struct ProviderConfiguration: View {
                     }
                     .font(.geist(.subheadline))
                 }
-                .buttonStyle(PressableStyle(pressedScale: 0.97))
+                .buttonStyle(MenuPressStyle())
 
                 Divider().overlay(palette.hairline)
                 field("Binary path", text: $binaryPath, placeholder: "Auto-detected on PATH")

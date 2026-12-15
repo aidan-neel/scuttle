@@ -77,7 +77,7 @@ struct ModelsSettingsView: View {
                 }
                 .font(.geist(.subheadline)).padding(.horizontal, 14).frame(minHeight: 46)
             }
-            .buttonStyle(PressableStyle(pressedScale: 0.97))
+            .buttonStyle(MenuPressStyle())
 
             ForEach(TierSlot.allCases) { slot in
                 Hairline(leadingInset: 14)
@@ -105,7 +105,7 @@ struct ModelsSettingsView: View {
             }
             .font(.geist(.subheadline)).padding(.horizontal, 14).frame(minHeight: 44)
         }
-        .buttonStyle(PressableStyle(pressedScale: 0.97))
+        .buttonStyle(MenuPressStyle())
         .disabled(busy)
     }
 
