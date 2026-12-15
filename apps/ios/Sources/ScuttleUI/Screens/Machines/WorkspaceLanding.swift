@@ -7,10 +7,10 @@ enum WorkspaceLanding {
     @MainActor init(_ store: ScuttleStore) {
         if !store.environments.isEmpty {
             self = .workspace
-        } else if store.environmentsLoading {
-            self = .checking
+        } else if store.environmentsError != nil {
+            self = .failed
         } else {
-            self = store.environmentsError == nil ? .setup : .failed
+            self = store.discoveringEnvironments ? .checking : .setup
         }
     }
 }

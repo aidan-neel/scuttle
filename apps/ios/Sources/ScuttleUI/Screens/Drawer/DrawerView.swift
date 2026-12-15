@@ -148,8 +148,7 @@ struct DrawerView: View {
     }
 
     @ViewBuilder private var connectionNotice: some View {
-        if store.environmentsError != nil || (!store.environments.isEmpty && WorkspacePool(store).targets.isEmpty
-            && !store.environmentsLoading && !store.connections.values.contains(where: { $0.refreshing })) {
+        if store.environmentsError != nil || WorkspaceAvailability(store) == .unavailable {
             ConnectionRecovery(store: store, retryChat: selected, manage: { present(.environments) })
                 .padding(.horizontal, 14).padding(.vertical, 8)
         }
@@ -183,7 +182,7 @@ struct DrawerView: View {
     }
 
     private var botEmptyState: String {
-        if store.environmentsLoading || store.connections.values.contains(where: { $0.refreshing }) {
+        if WorkspaceAvailability(store) == .checking {
             return "Loading bots…"
         }
         if store.environmentsError != nil || store.connections.values.contains(where: { $0.lastError != nil }) {

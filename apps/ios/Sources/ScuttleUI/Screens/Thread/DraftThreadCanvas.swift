@@ -44,7 +44,7 @@ struct DraftThreadCanvas: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .overlay {
             if sendingPrompt == nil {
-                DraftWelcome(store: store, available: !pool.targets.isEmpty, manage: manage)
+                DraftWelcome(store: store, manage: manage)
                     .transition(.opacity)
             }
         }
@@ -75,12 +75,14 @@ struct DraftThreadCanvas: View {
 
 private struct DraftWelcome: View {
     let store: ScuttleStore
-    let available: Bool
     let manage: () -> Void
 
     @Environment(\.palette) private var palette
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
+        let unavailable = WorkspaceAvailability(store) == .unavailable
+
         VStack(spacing: 14) {
             if unavailable {
                 ConnectionRecovery(store: store, manage: manage)
@@ -94,6 +96,7 @@ private struct DraftWelcome: View {
                     .lineLimit(2)
             }
         }
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: unavailable)
         .padding(.horizontal, 32)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .contentShape(Rectangle())
@@ -111,10 +114,5 @@ private struct DraftWelcome: View {
               let first = user.displayName.split(separator: " ").first
         else { return part }
         return "\(part), \(first)"
-    }
-
-    private var unavailable: Bool {
-        !available && (store.environmentsError != nil || !store.environments.isEmpty)
-            && !store.environmentsLoading && !store.connections.values.contains { $0.refreshing }
     }
 }
