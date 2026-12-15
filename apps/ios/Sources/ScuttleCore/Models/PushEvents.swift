@@ -29,6 +29,7 @@ public enum ServerPushEvent: Sendable, Equatable {
     case threadUpserted(ThreadItem)
     case threadDeleted(String)
     case turnUpserted(ThreadTurn)
+    case queueUpdated(threadId: String, turns: [QueuedTurn])
     case turnActivity(ActivityItem)
     case threadLive(ThreadLive)
     case approvalUpdated(PendingApproval)
@@ -51,6 +52,7 @@ private struct DecodedPushEvent: Decodable {
         case thread
         case threadId
         case turnId
+        case queuedTurns
         case channel
         case delta
         case offset
@@ -85,6 +87,10 @@ private struct DecodedPushEvent: Decodable {
             event = .threadUpserted(try c.decode(ThreadItem.self, forKey: .thread))
         case "thread.deleted":
             event = .threadDeleted(try c.decode(String.self, forKey: .threadId))
+        case "queue.updated":
+            event = .queueUpdated(
+                threadId: try c.decode(String.self, forKey: .threadId),
+                turns: try c.decode([QueuedTurn].self, forKey: .queuedTurns))
         case "turn.upserted":
             event = .turnUpserted(try c.decode(ThreadTurn.self, forKey: .turn))
         case "turn.activity":

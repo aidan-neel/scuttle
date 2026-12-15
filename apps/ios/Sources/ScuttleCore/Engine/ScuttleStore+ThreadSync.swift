@@ -98,13 +98,15 @@ extension ScuttleStore {
                 return
             }
             applyApproval(approval, environmentId: environmentId ?? activeEnvironmentId)
+        case .queueUpdated(let id, let turns):
+            if !replaying { recordDetailEvent(id, event: event) }
+            threadDetails[id]?.detail?.queuedTurns = turns
         case .environmentHandoff(let handoff):
             if !replaying { recordDetailEvent(handoff.threadId, event: event) }
             guard let detail = threadDetails[handoff.threadId]?.detail else { return }
             var handoffs = detail.environmentHandoffs ?? []
             upsert(&handoffs, handoff)
-            threadDetails[handoff.threadId]?.detail = ThreadDetail(
-                thread: detail.thread, turns: detail.turns, environmentHandoffs: handoffs)
+            threadDetails[handoff.threadId]?.detail?.environmentHandoffs = handoffs
         default:
             break
         }
@@ -113,7 +115,10 @@ extension ScuttleStore {
     private func recordDetailEvent(_ threadId: String, event: ServerPushEvent) {
         let rev = (threadDetailRevisions[threadId] ?? 0) + 1
         threadDetailRevisions[threadId] = rev
-        guard threadDetails[threadId]?.detail == nil, (inFlightThreadFetches[threadId] ?? 0) > 0 else { return }
+        guard (inFlightThreadFetches[threadId] ?? 0) > 0 else { return }
+        if threadDetails[threadId]?.detail != nil {
+            guard case .queueUpdated = event else { return }
+        }
         var queue = pendingThreadEvents[threadId] ?? []
         if queue.count >= 64 { queue.removeFirst() }
         queue.append((rev, event))
@@ -155,8 +160,11 @@ extension ScuttleStore {
             detail: fresh, loading: false, error: nil, streaming: existingStreaming
         )
 
-        if !hadDetail, let queued = pendingThreadEvents[threadId], !queued.isEmpty {
+        if let queued = pendingThreadEvents[threadId] {
             for entry in queued where entry.rev > startRevision {
+                if hadDetail {
+                    guard case .queueUpdated = entry.event else { continue }
+                }
                 applyEventToThreadDetail(event: entry.event, environmentId: envId, replaying: true)
             }
         }

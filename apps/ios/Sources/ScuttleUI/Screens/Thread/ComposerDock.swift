@@ -86,7 +86,6 @@ private struct ComposerEditor: View {
     let openSettings: (() -> Void)?
     let onOptimisticSend: ((String?) -> Void)?
 
-    @Environment(FollowUpQueue.self) private var queue
     @Environment(FailedDrafts.self) private var failedDrafts
     @Environment(WorkspacePreferences.self) private var prefs
     @Environment(\.palette) private var palette
@@ -100,23 +99,13 @@ private struct ComposerEditor: View {
     @State private var draftEnvironment: String?
     @State private var sendToken: UUID?
     @State private var error: String?
-    @State private var confirmation: UUID?
     @State private var pickingModel = false
     @FocusState private var focused: Bool
 
     var body: some View {
         VStack(spacing: 8) {
-            if let confirmation {
-                ComposerNotice {
-                    Text("Queued on server").foregroundStyle(palette.fgSubtle)
-                }
-                .task(id: confirmation) {
-                    try? await Task.sleep(for: .seconds(2))
-                    if !Task.isCancelled { self.confirmation = nil }
-                }
-            }
-            if let thread, let message = queue.first(in: store.activeEnvironmentId, thread: thread.id) {
-                queuedNotice(message, thread: thread)
+            if let thread, let items = store.threadDetails[thread.id]?.detail?.queuedTurns {
+                EnvironmentQueue(store: store, threadId: thread.id, items: items)
             }
             if let error {
                 ComposerNotice {
@@ -182,30 +171,13 @@ private struct ComposerEditor: View {
         }
     }
 
-    private func queuedNotice(_ message: FollowUpQueue.Message, thread: ThreadItem) -> some View {
-        ComposerNotice {
-            Text(message.error ?? "Queued on this device · \(message.prompt)")
-                .lineLimit(message.error == nil ? 1 : nil)
-                .foregroundStyle(message.error == nil ? palette.fgSubtle : palette.danger)
-            Spacer(minLength: 8)
-            if message.error != nil || needsRetry(message, thread: thread) {
-                Button("Retry") { queue.retry(message) }.foregroundStyle(palette.accentText)
-            }
-            Button(message.error == nil ? "Cancel" : "Restore") {
-                if message.error != nil { draft = message.text }
-                queue.remove(message)
-            }
-            .disabled(message.sending || (message.error != nil && !draft.isEmpty))
-            .foregroundStyle(palette.accentText)
-        }
-    }
-
     private var sendState: SendState {
         let empty = draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         if busy { return .busy }
         if isRunning && empty && thread != nil { return .stop }
         if empty { return .idle }
-        return isRunning ? .queue : .send
+        guard isRunning else { return .send }
+        return store.preferences.activeTurnDispatch == "steer" ? .steer : .queue
     }
 
     private func stop() {
@@ -218,11 +190,6 @@ private struct ComposerEditor: View {
             let restored = failedDrafts.take(environment: env, thread: thread?.id)
         else { return }
         draft = draft.isEmpty ? restored : restored + "\n" + draft
-    }
-
-    private func needsRetry(_ message: FollowUpQueue.Message, thread: ThreadItem) -> Bool {
-        guard case .error = thread.status else { return false }
-        return !message.allowAfterError && !message.sending
     }
 
     private var choice: ModelChoice? { override ?? defaultChoice }
@@ -241,8 +208,6 @@ private struct ComposerEditor: View {
             providerId: base.providerId, providerKind: base.providerKind,
             model: base.model, effort: level == "" ? nil : level)
         let env = store.activeEnvironmentId
-        let runtimeMode = thread?.runtimeMode ?? "auto"
-        let interactionMode = "default"
         error = nil
         let submitted = draft
         draft = ""
@@ -250,7 +215,6 @@ private struct ComposerEditor: View {
         let queueOnServer = isRunning && thread != nil
         let targetThread = thread?.id ?? pendingId
         let token = UUID()
-        confirmation = nil
         sendToken = token
         busy = true
         Task {
@@ -261,16 +225,17 @@ private struct ComposerEditor: View {
                 }
             }
             do {
+                guard env == store.activeEnvironmentId else {
+                    if let env { failedDrafts.save(submitted, environment: env, thread: targetThread) }
+                    return
+                }
                 let id: String
                 if let existing = targetThread {
                     id = existing
                     let dispatchMode = queueOnServer ? store.preferences.activeTurnDispatch : "auto"
-                    let outcome = try await store.sendTurn(
+                    try await store.sendTurn(
                         threadId: id, prompt: text, mode: dispatchMode,
-                        modelSelection: selection,
-                        runtimeMode: runtimeMode, interactionMode: interactionMode)
-                    guard mounted, env == store.activeEnvironmentId, sendToken == token else { return }
-                    if case .queued = outcome { confirmation = UUID() }
+                        modelSelection: override == nil && effort == nil ? nil : selection)
                 } else {
                     let resolvedProject: Project
                     if let project, project.canCreateLocalThread {
@@ -286,8 +251,8 @@ private struct ComposerEditor: View {
                         runtime: "local",
                         branch: resolvedProject.defaultBranch,
                         model: selection,
-                        runtimeMode: runtimeMode,
-                        interactionMode: interactionMode
+                        runtimeMode: "auto",
+                        interactionMode: "default"
                     )
                     guard mounted, env == store.activeEnvironmentId, sendToken == token else { return }
                     id = detail.thread.id
@@ -298,14 +263,6 @@ private struct ComposerEditor: View {
                 if thread == nil || override != nil { prefs["recentModel"] = choice.id }
                 withTransaction(Transaction(animation: nil)) { created?(id, draft) }
             } catch {
-                let rejected = (error as? APIError).map { (400..<500).contains($0.statusCode) } ?? false
-                if queueOnServer, !rejected, let thread, let env {
-                    queue.messages.append(.init(
-                        environment: env, thread: thread.id, text: text, prompt: text,
-                        selection: selection, runtimeMode: runtimeMode, interactionMode: interactionMode,
-                        error: FollowUpQueue.uncertainDelivery))
-                    return
-                }
                 guard mounted, env == store.activeEnvironmentId, sendToken == token else {
                     if let env { failedDrafts.save(submitted, environment: env, thread: targetThread) }
                     return
@@ -313,7 +270,11 @@ private struct ComposerEditor: View {
                 draft = draft.isEmpty ? submitted : submitted + "\n" + draft
                 onOptimisticSend?(nil)
                 let message = error.localizedDescription
-                self.error = thread == nil && message.isEmpty ? "Couldn’t start the thread." : message
+                if queueOnServer && ((error as? APIError)?.statusCode ?? 0) < 400 {
+                    self.error = "Couldn’t confirm delivery. Check the conversation before retrying."
+                } else {
+                    self.error = thread == nil && message.isEmpty ? "Couldn’t start the thread." : message
+                }
                 Haptics.warning(enabled: store.preferences.hapticsEnabled)
                 if let id = thread?.id ?? pendingId {
                     await store.openThread(id)

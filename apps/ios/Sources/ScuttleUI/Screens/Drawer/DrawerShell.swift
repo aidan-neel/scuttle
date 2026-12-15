@@ -38,7 +38,6 @@ struct DrawerShell: View {
     @State private var isDrawerOpen: Bool
     @State private var carryOverDraft = ""
     @State private var sheet: ShellSheet?
-    @State private var queue = FollowUpQueue()
     @State private var failedDrafts = FailedDrafts()
     @State private var navigatingEnvId: String?
 
@@ -83,8 +82,6 @@ struct DrawerShell: View {
         } message: {
             Text(preferences.renameError ?? "")
         }
-        .background { QueueDelivery(store: store) }
-        .environment(queue)
         .environment(failedDrafts)
         .onChange(of: store.activeEnvironmentId) {
             carryOverDraft = ""
