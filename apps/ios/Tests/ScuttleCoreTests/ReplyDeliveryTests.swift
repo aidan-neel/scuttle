@@ -33,7 +33,7 @@ struct ReplyDeliveryTests {
     @Test func flushesAtApprovalsAndDoesNotAnimateHistoryOrReducedMotion() {
         let text = "First\n\nSecond"
         var delivery = ReplyDelivery(ReplyInput(text: text, status: "running"))
-        delivery.update(ReplyInput(text: text, status: "running", pause: "approval"))
+        delivery.update(ReplyInput(text: text, status: "running", boundary: .approval("approval")))
         #expect(delivery.visible.count == 2 && !delivery.typing)
         delivery.update(ReplyInput(text: text, status: "running"))
         #expect(delivery.visible.count == 2)
@@ -62,12 +62,29 @@ struct ReplyDeliveryTests {
 
     @Test func toolBoundaryFlushesOnceAndRetainsTheBubbleWhenStreamingResumes() {
         var delivery = ReplyDelivery(ReplyInput(text: "Before", status: "running"))
-        delivery.update(ReplyInput(text: "Before", status: "running", pause: "step"))
-        #expect(delivery.visible.first?.source == "Before" && !delivery.typing)
-        delivery.update(ReplyInput(text: "Before more", status: "running", pause: "step"))
+        delivery.update(ReplyInput(text: "Before", status: "running", boundary: .tool("step")))
+        #expect(delivery.visible.first?.source == "Before" && delivery.typing)
+        delivery.update(ReplyInput(text: "Before more", status: "running", boundary: .tool("step")))
         #expect(delivery.visible.first?.source == "Before")
         delivery.update(ReplyInput(text: "Before more", status: "running"))
         #expect(delivery.visible.first?.source == "Before" && delivery.typing)
+    }
+
+    @Test func consecutiveToolsKeepTypingUntilApprovalOrCompletion() {
+        var delivery = ReplyDelivery(ReplyInput(text: "", status: "running"))
+        for tool in ["run", "check"] {
+            delivery.update(ReplyInput(text: "", status: "running", boundary: .tool(tool)))
+            #expect(delivery.typing)
+            delivery.update(ReplyInput(text: "", status: "running"))
+            #expect(delivery.typing)
+        }
+
+        delivery.update(ReplyInput(text: "", status: "running", boundary: .approval("approval")))
+        #expect(!delivery.typing)
+        delivery.update(ReplyInput(text: "", status: "running"))
+        #expect(delivery.typing)
+        delivery.update(ReplyInput(text: "Done", status: "completed"))
+        #expect(!delivery.typing && delivery.visible.last?.source == "Done")
     }
 
     @Test func copyIncludesFinalLineAndMultibyteTextWithoutATrailingNewline() {

@@ -76,14 +76,20 @@ struct TurnView: View, Equatable {
     }
 
     private var replyInput: ReplyInput {
-        let activity = turn.activities.last { $0.kind != "thinking" }
-        let approval = turn.approvals.first(where: \.isPending)
-        let pause = approval?.id ?? (activity?.status == "running" ? activity?.id : nil)
+        let boundary: ReplyBoundary?
+        if let approval = turn.approvals.first(where: \.isPending) {
+            boundary = .approval(approval.id)
+        } else if let activity = turn.activities.last(where: { $0.kind != "thinking" }), activity.status == "running" {
+            boundary = .tool(activity.id)
+        } else {
+            boundary = nil
+        }
+
         let duplicateError = turn.status == "failed" && assistantText == turn.error
         return ReplyInput(
             text: duplicateError ? "" : assistantText,
             status: isRunning ? "running" : turn.status,
-            pause: isRunning ? pause : nil)
+            boundary: isRunning ? boundary : nil)
     }
 
     private var thinkingText: String {
