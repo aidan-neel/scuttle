@@ -42,10 +42,14 @@ struct ModelPickerSheet: View {
         let groups = Dictionary(grouping: remaining, by: \.selection.providerId)
 
         SheetScaffold(title: "Model") {
-            VStack(alignment: .leading, spacing: 16) {
-                searchField
-                if providers.count > 1 {
-                    providerFilters(providers)
+            VStack(alignment: .leading, spacing: 10) {
+                VStack(spacing: 4) {
+                    searchField
+                    Hairline()
+                    if providers.count > 1 {
+                        providerFilters(providers)
+                        Hairline()
+                    }
                 }
 
                 if matches.isEmpty {
@@ -84,7 +88,7 @@ struct ModelPickerSheet: View {
 
     private func providerFilters(_ providers: [ProviderSnapshot]) -> some View {
         HorizontalStrip {
-            HStack(spacing: 6) {
+            HStack(spacing: 2) {
                 providerFilter(nil)
                 ForEach(providers) { provider in providerFilter(provider) }
             }
@@ -94,20 +98,23 @@ struct ModelPickerSheet: View {
     private func providerFilter(_ provider: ProviderSnapshot?) -> some View {
         let active = providerID == provider?.id
 
+        let shape = RoundedRectangle(cornerRadius: 8, style: .continuous)
+
         return Button {
             providerID = provider?.id
         } label: {
-            HStack(spacing: 7) {
+            HStack(spacing: 6) {
                 if let provider {
                     ProviderBrandMark(kind: provider.kind, size: 16)
                 }
                 Text(provider?.displayName ?? "All")
-                    .font(.geist(size: 15, weight: active ? .semibold : .regular))
+                    .font(.geist(size: 14, weight: active ? .medium : .regular))
             }
-            .padding(.horizontal, 14)
-            .frame(minHeight: 36)
-            .foregroundStyle(active ? palette.onPrimary : palette.fg)
-            .background(active ? palette.primaryFill : palette.chipFill, in: Capsule())
+            .padding(.horizontal, 10)
+            .frame(minWidth: 44, minHeight: 32)
+            .foregroundStyle(active ? palette.fg : palette.fgMuted)
+            .background(active ? palette.chipFill : .clear, in: shape)
+            .overlay { shape.strokeBorder(active ? palette.edge : .clear, lineWidth: 0.5) }
             .frame(minHeight: 44)
         }
         .buttonStyle(PressableStyle())
@@ -116,19 +123,22 @@ struct ModelPickerSheet: View {
 
     private var searchField: some View {
         HStack(spacing: 8) {
-            ScuttleIcon(.search).foregroundStyle(palette.fgSubtle)
+            ScuttleIcon(.search, size: 18).foregroundStyle(palette.fgSubtle)
             TextField("Search models", text: $query, prompt: Text("Search models").foregroundStyle(palette.fgSubtle))
                 .textFieldStyle(.plain)
                 .autocorrectionDisabled()
+                #if os(iOS)
+                .textInputAutocapitalization(.never)
+                #endif
             if !query.isEmpty {
                 Button { query = "" } label: {
-                    ScuttleIcon(.xCircleSolid).foregroundStyle(palette.fgSubtle)
+                    ScuttleIcon(.x, size: 17).foregroundStyle(palette.fgMuted).frame(width: 44, height: 44)
                 }.buttonStyle(PressableStyle())
             }
         }
-        .font(.geist(size: 17))
-        .padding(.horizontal, 16).frame(minHeight: 44)
-        .background(palette.chipFill, in: Capsule())
+        .font(.geist(size: 16))
+        .padding(.leading, 10)
+        .frame(minHeight: 44)
     }
 
     private func effortMenu(_ choice: ModelChoice, levels: [String]) -> some View {
@@ -148,13 +158,14 @@ struct ModelPickerSheet: View {
         } label: {
             HStack(spacing: 5) {
                 Text(chosenEffort.isEmpty ? "Effort" : ModelChoice.effortLabel(chosenEffort))
-                ScuttleIcon(.chevronsUpDown, size: 14)
+                ScuttleIcon(.chevronDown, size: 13)
             }
-            .font(.geist(size: 14, weight: .medium))
-            .foregroundStyle(palette.fg)
-            .padding(.horizontal, 12)
-            .frame(minHeight: 32)
-            .background(palette.chipFill, in: Capsule())
+            .font(.geist(size: 13, weight: .medium))
+            .foregroundStyle(palette.fgMuted)
+            .fixedSize()
+            .padding(.horizontal, 8)
+            .frame(minHeight: 28)
+            .scuttleRaisedButton(in: RoundedRectangle(cornerRadius: 7, style: .continuous))
             .frame(minHeight: 44)
             .contentShape(Rectangle())
         }
@@ -163,11 +174,15 @@ struct ModelPickerSheet: View {
     }
 
     private func providerSection(_ title: String, items: [ModelChoice]) -> some View {
-        GroupedSection(title: title) {
-            ForEach(Array(items.prefix(80).enumerated()), id: \.element.id) { index, choice in
-                if index > 0 { Hairline(leadingInset: 14) }
-                modelRow(choice)
-            }
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title)
+                .font(.geist(size: 13, weight: .medium))
+                .foregroundStyle(palette.fgMuted)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 4)
+                .accessibilityAddTraits(.isHeader)
+
+            ForEach(items.prefix(80), id: \.id, content: modelRow)
             if items.count > 80 {
                 Hairline(leadingInset: 14)
                 Text("Showing 80 of \(items.count) — type to filter")
@@ -187,21 +202,21 @@ struct ModelPickerSheet: View {
                 onSelect(choice, nextEffort)
                 dismiss()
             } label: {
-                HStack(spacing: 12) {
+                HStack(spacing: 10) {
                     ProviderBrandMark(kind: choice.selection.providerKind, size: 18)
                     Text(choice.label)
-                        .font(.geist(size: 17, weight: active ? .semibold : .regular))
+                        .font(.geist(size: 16, weight: active ? .medium : .regular))
                         .lineLimit(2)
                         .multilineTextAlignment(.leading)
                     Spacer(minLength: 0)
                     if active {
-                        ScuttleIcon(.check, size: 19)
+                        ScuttleIcon(.check, size: 16)
                             .foregroundStyle(palette.fg)
                     }
                 }
-                .padding(.leading, 14)
+                .padding(.leading, 10)
                 .padding(.trailing, 4)
-                .frame(minHeight: 52)
+                .frame(minHeight: 46)
                 .contentShape(Rectangle())
             }
             .buttonStyle(RowButtonStyle())
@@ -221,27 +236,25 @@ struct ModelPickerSheet: View {
             .buttonStyle(PressableStyle())
             .accessibilityLabel(fav ? "Remove \(choice.label) from favorites" : "Favorite \(choice.label)")
         }
-        .background(active ? palette.chipFill : Color.clear)
+        .background(active ? palette.chipFill : .clear, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
     }
 
     private var emptyState: some View {
-        GroupedSection(title: "No models found") {
-            VStack(alignment: .leading, spacing: 10) {
-                Text(
-                    query.isEmpty
-                        ? "No ready providers have models on this machine yet. Enable or sign in to a provider in Settings."
-                        : "No models match “\(query)”."
-                )
-                .font(.geist(.footnote)).foregroundStyle(palette.fgMuted)
-                if let onOpenProviders, query.isEmpty {
-                    Button("Open provider settings") {
-                        dismiss()
-                        onOpenProviders()
-                    }
-                    .font(.geist(.subheadline, weight: .medium)).foregroundStyle(palette.accentText)
+        VStack(alignment: .leading, spacing: 10) {
+            Text(
+                query.isEmpty
+                    ? "No ready providers have models on this machine yet. Enable or sign in to a provider in Settings."
+                    : "No models match “\(query)”."
+            )
+            .font(.geist(.footnote)).foregroundStyle(palette.fgMuted)
+            if let onOpenProviders, query.isEmpty {
+                Button("Open provider settings") {
+                    dismiss()
+                    onOpenProviders()
                 }
+                .font(.geist(.subheadline, weight: .medium)).foregroundStyle(palette.accentText)
             }
-            .padding(14)
         }
+        .padding(10)
     }
 }
