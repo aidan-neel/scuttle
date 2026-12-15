@@ -15,6 +15,10 @@
 
 ### iOS
 
+- Scuttle uses Geist and Geist Mono, the desktop colors and Myna icons. Buttons ease into a press and spring back on release.
+- New bot asks for a name, with optional avatar, machine, project and model choices.
+- Connect retries a failed local workspace over the relay and keeps bots and threads from other machines visible. Environments distinguishes an offline machine from a missing relay.
+- The app checks for account changes while open and retries unsent settings edits without overwriting unrelated desktop changes.
 - The drawer hides empty Recents and shows a short bot preview with worker names instead of internal links.
 - Idle workers are grouped under **Worker history** in the inbox. Search still finds their transcripts. Pinned workers and workers with unread updates, errors or requests stay visible.
 - Worker rows show the task title and key. Tap the task title in the transcript to see the full instructions.
