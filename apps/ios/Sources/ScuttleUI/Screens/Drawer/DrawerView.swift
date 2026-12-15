@@ -26,21 +26,23 @@ struct DrawerView: View {
     }
 
     var body: some View {
-        let index = DrawerIndex(store: store, prefs: prefs, query: query, scope: scope)
+        let index = DrawerIndex(store: store, prefs: prefs, query: query, scope: scope, selected: selected)
         let isFiltering = index.isFiltering
+        let bots = index.bots
+        let focus = isOpen && !isFiltering ? bots.first(where: { index.isCurrent($0) })?.id : nil
 
         ScrollViewReader { scroll in
             ScuttleActionList {
-                listing(index)
+                listing(index, bots: bots)
             }
             .onChange(of: isOpen) {
                 pendingBot = nil
-                guard isOpen, !isFiltering, let selected,
-                      let bot = index.bots.first(where: { $0.bot.threadId == selected }) else { return }
-
+            }
+            .onChange(of: focus) {
+                guard focus != nil else { return }
                 var transaction = Transaction()
                 transaction.disablesAnimations = true
-                withTransaction(transaction) { scroll.scrollTo(bot.id) }
+                withTransaction(transaction) { scroll.scrollTo("bots-header", anchor: .top) }
             }
         }
         .task(id: pendingBot) {
@@ -91,8 +93,7 @@ struct DrawerView: View {
         }
     }
 
-    @ViewBuilder private func listing(_ index: DrawerIndex) -> some View {
-        let bots = index.bots
+    @ViewBuilder private func listing(_ index: DrawerIndex, bots: [UnifiedBot]) -> some View {
         let threads = index.threads
 
         connectionNotice
@@ -189,6 +190,7 @@ struct DrawerView: View {
         .font(.geist(size: 15, weight: .medium))
         .padding(.leading, 24)
         .padding(.trailing, 14)
+        .id("bots-header")
 
         if bots.isEmpty {
             Text(botEmptyState)
@@ -215,7 +217,7 @@ struct DrawerView: View {
     }
 
     private func botRow(_ entry: UnifiedBot) -> some View {
-        let active = selected != nil && entry.bot.threadId == selected
+        let active = selected != nil && entry.envId == store.activeEnvironmentId && entry.bot.threadId == selected
         return BotListRow(store: store, entry: entry, showsMachine: showsMachine, selected: active) {
             guard let id = entry.bot.threadId else { return }
             if searchFocused {
@@ -229,7 +231,7 @@ struct DrawerView: View {
 
     private func openBot(_ env: String?, threadId: String) {
         var transition = Transaction()
-        if scope != .archived && (scope != .all || !query.isEmpty) {
+        if scope != .all || !query.isEmpty {
             transition.addAnimationCompletion(criteria: .removed) { endSearch() }
         }
         withTransaction(transition) { navigate(env, .thread(threadId)) }
@@ -283,7 +285,7 @@ struct DrawerView: View {
             DrawerRow(
                 store: store,
                 thread: entry.thread,
-                selected: entry.thread.id == selected,
+                selected: entry.envId == store.activeEnvironmentId && entry.thread.id == selected,
                 machineName: showsMachine ? entry.machineName : nil,
                 machineOnline: entry.machineOnline,
                 present: present,

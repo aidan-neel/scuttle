@@ -54,6 +54,30 @@ struct DrawerTests {
         #expect(index.bots.map(\.bot.id) == bots.map(\.id))
     }
 
+    @Test func openBotWinsOverAnotherMachinesCopyAndRemainsVisibleAfterArchiving() throws {
+        let store = PreviewFixtures.makePopulatedStore()
+        let owner = try #require(store.activeEnvironmentId)
+        let thread = try #require(store.activeWorkspace.threads.first)
+        let current = AgentItem(id: "shared", name: "Current", threadId: thread.id)
+        let copy = AgentItem(id: "shared", name: "Other", threadId: "other", updatedAt: "9999")
+        let pinned = AgentItem(id: "pinned", name: "Pinned", threadId: "chat", pinned: true)
+        store.connections[owner]?.workspace = WorkspaceSnapshot(threads: [thread], agents: [current, pinned])
+        store.connections["env-pc"]?.workspace = WorkspaceSnapshot(agents: [copy])
+        let prefs = WorkspacePreferences(store, snapshot: true)
+        let index = DrawerIndex(store: store, prefs: prefs, query: "", scope: .all, selected: thread.id)
+
+        #expect(index.bots.map(\.bot.name) == ["Current", "Pinned"])
+        prefs["archive.\(thread.id)"] = "true"
+        #expect(index.bots.first?.envId == owner)
+        #expect(index.bots.map(\.bot.name) == ["Current", "Pinned"])
+        #expect(index.threads.isEmpty)
+
+        let search = DrawerIndex(store: store, prefs: prefs, query: "Pinned", scope: .all, selected: thread.id)
+        #expect(search.bots.map(\.bot.name) == ["Pinned"])
+        let archived = DrawerIndex(store: store, prefs: prefs, query: "", scope: .archived, selected: thread.id)
+        #expect(archived.bots.map(\.bot.name) == ["Current"])
+    }
+
     @Test func createdBotStaysInDrawerWhenWorkspaceRefreshFails() async throws {
         let store = PreviewFixtures.makePopulatedStore()
         let env = try #require(store.activeEnvironmentId)
