@@ -93,16 +93,23 @@ final class FailedDrafts {
         let thread: String?
     }
 
-    private var drafts: [Key: String] = [:]
+    struct Draft {
+        let text: String
+        let photos: [PhotoUpload]
+    }
+
+    private var drafts: [Key: Draft] = [:]
     private(set) var version = 0
 
-    func save(_ text: String, environment: String, thread: String?) {
+    func save(_ text: String, environment: String, thread: String?, photos: [PhotoUpload] = []) {
         let key = Key(environment: environment, thread: thread)
-        drafts[key] = drafts[key].map { $0 + "\n" + text } ?? text
+        let previous = drafts[key]
+        let combined = [previous?.text, text].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: "\n")
+        drafts[key] = Draft(text: combined, photos: (previous?.photos ?? []) + photos)
         version &+= 1
     }
 
-    func take(environment: String, thread: String?) -> String? {
+    func take(environment: String, thread: String?) -> Draft? {
         drafts.removeValue(forKey: Key(environment: environment, thread: thread))
     }
 }

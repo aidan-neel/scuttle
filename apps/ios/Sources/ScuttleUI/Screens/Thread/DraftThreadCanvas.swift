@@ -32,7 +32,7 @@ struct DraftThreadCanvas: View {
             if let sendingPrompt {
                 VStack(alignment: .leading, spacing: 16) {
                     TurnTime(date: sendingPrompt.sent)
-                    UserBubble(text: sendingPrompt.prompt, sent: sendingPrompt.sent)
+                    UserBubble(store: store, text: sendingPrompt.prompt, photos: sendingPrompt.photos, sent: sendingPrompt.sent)
                     StartingWorkLine()
                         .transition(.opacity)
                 }
@@ -62,7 +62,9 @@ struct DraftThreadCanvas: View {
         .safeAreaInset(edge: .bottom, spacing: 0) {
             ComposerDock(
                 store: store, pool: pool, projectId: projectId, focusOnOpen: focusOnOpen, created: created, openSettings: openSettings,
-                onOptimisticSend: { prompt in sendingPrompt = prompt.map { OutgoingMessage(prompt: $0, index: 0) } })
+                onOptimisticSend: { prompt, photos in
+                    sendingPrompt = prompt.map { OutgoingMessage(prompt: $0, index: 0, photos: photos) }
+                })
         }
         .onChange(of: store.activeEnvironmentId) {
             projectId = nil

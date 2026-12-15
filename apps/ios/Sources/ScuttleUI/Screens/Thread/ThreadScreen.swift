@@ -73,8 +73,10 @@ struct ThreadScreen: View {
                     ComposerDock(
                         store: store, thread: thread, botName: bot?.name,
                         isRunning: running, initialDraft: initialDraft, openSettings: openSettings,
-                        onOptimisticSend: { prompt in
-                            outgoing = prompt.map { OutgoingMessage(prompt: $0, index: state?.detail?.turns.count ?? 0) }
+                        onOptimisticSend: { prompt, photos in
+                            outgoing = prompt.map {
+                                OutgoingMessage(prompt: $0, index: state?.detail?.turns.count ?? 0, photos: photos)
+                            }
                             if prompt != nil { following = true }
                         })
                 }
@@ -195,7 +197,8 @@ struct ThreadScreen: View {
                 }
 
                 TurnView(
-                    turn: turn, isBotThread: isBot, sent: justSent ? outgoing?.sent : nil,
+                    store: store, turn: turn, photos: justSent ? outgoing?.photos ?? [] : [],
+                    isBotThread: isBot, sent: justSent ? outgoing?.sent : nil,
                     workerTitle: turn.id == detail.turns.first?.id ? detail.thread.worker?.title : nil,
                     streaming: streaming?.turnId == turn.id ? streaming : nil,
                     onRespond: respond, retry: { retry(turn) })
@@ -214,7 +217,8 @@ struct ThreadScreen: View {
             guard env == store.activeEnvironmentId else { return }
             do {
                 try await store.sendTurn(
-                    threadId: threadId, prompt: turn.userMessage, modelSelection: turn.modelSelection)
+                    threadId: threadId, prompt: turn.userMessage, modelSelection: turn.modelSelection,
+                    existingAttachments: turn.attachments)
             } catch {
                 guard env == store.activeEnvironmentId else { return }
                 retryError = error.localizedDescription
