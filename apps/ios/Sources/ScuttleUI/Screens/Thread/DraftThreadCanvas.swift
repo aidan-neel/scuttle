@@ -83,17 +83,21 @@ private struct DraftWelcome: View {
     var body: some View {
         let unavailable = WorkspaceAvailability(store) == .unavailable
 
-        VStack(spacing: 14) {
+        ZStack {
             if unavailable {
                 ConnectionRecovery(store: store, manage: manage)
+                    .transition(swap)
             } else {
-                ScuttleMarkView(size: 40, color: palette.fgMuted)
-                Text(greeting)
-                    .font(.geist(size: 26, weight: .medium))
-                    .tracking(-0.5)
-                    .foregroundStyle(palette.fg)
-                    .multilineTextAlignment(.center)
-                    .lineLimit(2)
+                VStack(spacing: 14) {
+                    ScuttleMarkView(size: 40, color: palette.fgMuted)
+                    Text(greeting)
+                        .font(.geist(size: 26, weight: .medium))
+                        .tracking(-0.5)
+                        .foregroundStyle(palette.fg)
+                        .multilineTextAlignment(.center)
+                        .lineLimit(2)
+                }
+                .transition(swap)
             }
         }
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: unavailable)
@@ -101,6 +105,14 @@ private struct DraftWelcome: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .contentShape(Rectangle())
         .onTapGesture { Keyboard.dismiss() }
+    }
+
+    private var swap: AnyTransition {
+        guard !reduceMotion else { return .identity }
+        return .asymmetric(
+            insertion: .opacity.animation(.easeIn(duration: 0.16).delay(0.10)),
+            removal: .opacity.animation(.easeOut(duration: 0.12))
+        )
     }
 
     private var greeting: String {
