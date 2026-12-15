@@ -7,6 +7,7 @@ struct WorkProgressView: View {
     let running: Bool
     let bot: Bool
     let replied: Bool
+    var now: () -> Date = { .now }
 
     @Environment(\.palette) private var palette
     @Environment(\.isSnapshotRendering) private var snapshot
@@ -29,7 +30,7 @@ struct WorkProgressView: View {
 
     private var age: TimeInterval {
         guard let start = Formatting.parseISO8601(turn.startedAt) else { return 1 }
-        return max(0, Date().timeIntervalSince(start))
+        return max(0, now().timeIntervalSince(start))
     }
 
     private var canReveal: Bool {
