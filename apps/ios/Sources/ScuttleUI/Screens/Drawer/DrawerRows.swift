@@ -150,12 +150,22 @@ struct ThreadActionsSheet: View {
     @Environment(WorkspacePreferences.self) private var prefs
     @Environment(\.palette) private var palette
     @State private var moving = false
+    @State private var showingActivity = false
     @State private var name = ""
     @State private var renaming = false
+
+    private var activity: [ThreadTurn] {
+        (store.threadDetails[thread.id]?.detail?.turns ?? []).filter {
+            !$0.activities.isEmpty || !$0.thinkingText.isEmpty || $0.durationMs != nil
+        }
+    }
 
     var body: some View {
         SheetScaffold(title: prefs.title(thread)) {
             GroupedSection {
+                if !activity.isEmpty {
+                    Button("Activity", icon: .chartLine) { showingActivity = true }
+                }
                 Button("Rename", icon: .pencil) {
                     name = prefs.title(thread)
                     renaming = true
@@ -181,6 +191,23 @@ struct ThreadActionsSheet: View {
             }
             .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             Button("Cancel", role: .cancel) {}
+        }
+        .sheet(isPresented: $showingActivity) {
+            SheetScaffold(title: "Activity") {
+                VStack(alignment: .leading, spacing: 14) {
+                    ForEach(activity.reversed()) { turn in
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(turn.userMessage).font(.geist(.subheadline)).lineLimit(2)
+                            WorkProgressView(
+                                turn: turn, thinkingText: turn.thinkingText, running: turn.status == "running",
+                                bot: false, replied: true, history: true)
+                        }
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .foregroundStyle(palette.fg)
+            }
+            .scuttleSheet(palette: palette)
         }
         .sheet(isPresented: $moving) {
             MoveEnvironmentSheet(

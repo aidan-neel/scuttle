@@ -7,6 +7,7 @@ struct WorkProgressView: View {
     let running: Bool
     let bot: Bool
     let replied: Bool
+    var history = false
     var now: () -> Date = { .now }
 
     @Environment(\.palette) private var palette
@@ -38,8 +39,9 @@ struct WorkProgressView: View {
     }
 
     private var visible: Bool {
-        if bot && !running && turn.status == "completed" { return hasTrace }
-        return !running || snapshot || revealed
+        if history { return true }
+        guard running, !turn.approvals.contains(where: \.isPending) else { return false }
+        return snapshot || revealed
     }
 
     var body: some View {
@@ -47,10 +49,10 @@ struct WorkProgressView: View {
             if visible {
                 content
                     .workRowSpacing(bot: bot)
-                    .transition(.opacity)
+                    .transition(.opacity.combined(with: .offset(y: -3)))
             }
         }
-        .animation(reduced ? nil : .easeOut(duration: 0.2), value: visible)
+        .animation(reduced ? nil : .smooth(duration: 0.27), value: visible)
         .task(id: running) {
             guard running, !snapshot, !revealed else { return }
             let delay = 0.5 - age
@@ -188,7 +190,7 @@ struct WorkProgressView: View {
 private extension View {
     func workRowSpacing(bot: Bool) -> some View {
         padding(.leading, bot ? MarkdownBubbleView.textInset : 0)
-            .padding(.bottom, bot ? 4 : 0)
+            .padding(.bottom, 4)
     }
 }
 

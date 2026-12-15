@@ -317,6 +317,10 @@ extension ScuttleStore {
     }
 
     public func respondApproval(threadId: String, approvalId: String, optionId: String) async {
+        await respondApproval(threadId: threadId, approvalId: approvalId, response: RespondApprovalPayload(optionId: optionId))
+    }
+
+    public func respondApproval(threadId: String, approvalId: String, response: RespondApprovalPayload) async {
         let clock = ContinuousClock()
         let started = clock.now
         let env = activeEnvironmentId
@@ -328,8 +332,8 @@ extension ScuttleStore {
             let resolved = PendingApproval(
                 id: request.id, threadId: threadId, turnId: request.turnId,
                 kind: request.kind, title: request.title, description: request.description,
-                command: request.command, options: request.options, status: "resolved",
-                selectedOptionId: optionId, createdAt: request.createdAt)
+                command: request.command, options: request.options, questions: request.questions, status: "resolved",
+                selectedOptionId: response.optionId, createdAt: request.createdAt)
             optimistic = resolved
             applyApproval(resolved, environmentId: env, optimistic: true)
             threadDetails[threadId]?.error = nil
@@ -338,7 +342,7 @@ extension ScuttleStore {
 
         do {
             let client = try await activeEnvironmentClient()
-            try await client.respondApproval(threadId: threadId, approvalId: approvalId, optionId: optionId)
+            try await client.respondApproval(threadId: threadId, approvalId: approvalId, response: response)
         } catch {
             guard activeEnvironmentId == env, (approvalRevisions[approvalId] ?? 0) == expectedRevision else { return }
             threadDetails[threadId]?.error = error.localizedDescription

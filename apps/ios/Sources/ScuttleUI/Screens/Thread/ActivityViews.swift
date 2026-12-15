@@ -61,7 +61,7 @@ struct ApprovalBanner: View {
                             Button(option.label) { onRespond(option.id) }
                         }
                     } label: {
-                        label(approval.kind == "question" ? "Choose" : "Approve", primary: true, menu: true)
+                        label("Approve", primary: true, menu: true)
                     }
                     .buttonStyle(PressableStyle(pressedScale: 0.96))
                 } else if let option = approvals.first {

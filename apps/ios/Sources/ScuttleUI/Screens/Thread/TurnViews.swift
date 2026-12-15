@@ -4,20 +4,21 @@ import SwiftUI
 struct TurnView: View, Equatable {
     nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
         lhs.turn == rhs.turn && lhs.isBotThread == rhs.isBotThread && lhs.workerTitle == rhs.workerTitle
-            && lhs.streaming == rhs.streaming
+            && lhs.streaming == rhs.streaming && lhs.sent == rhs.sent
     }
 
     let turn: ThreadTurn
     let isBotThread: Bool
+    let sent: Date?
     let workerTitle: String?
     let streaming: StreamingState?
-    let onRespond: (PendingApproval, String) -> Void
+    let onRespond: (PendingApproval, RespondApprovalPayload) -> Void
     let retry: () -> Void
 
     @Environment(\.palette) private var palette
 
     var body: some View {
-        VStack(alignment: .leading, spacing: isBotThread ? 12 : 16) {
+        VStack(alignment: .leading, spacing: 12) {
             if let workerTitle, turn.userMessage.hasPrefix("You are a delegated worker ") {
                 DisclosureGroup {
                     Text(turn.userMessage)
@@ -34,10 +35,10 @@ struct TurnView: View, Equatable {
                 .tint(palette.fgSubtle)
                 .accessibilityHint("Shows the full worker instructions")
             } else if !isInternal && !turn.userMessage.isEmpty {
-                UserBubble(text: turn.userMessage, primary: isBotThread)
+                UserBubble(text: turn.userMessage, primary: isBotThread, sent: sent)
             }
 
-            VStack(alignment: .leading, spacing: isBotThread ? 0 : 16) {
+            VStack(alignment: .leading, spacing: 0) {
                 WorkProgressView(
                     turn: turn, thinkingText: thinkingText, running: isRunning,
                     bot: isBotThread, replied: !assistantText.isEmpty)
@@ -48,8 +49,11 @@ struct TurnView: View, Equatable {
             }
 
             ForEach(turn.approvals.filter(\.isPending)) { approval in
-                ApprovalBanner(approval: approval) { onRespond(approval, $0) }
-                    .transition(.opacity.combined(with: .move(edge: .bottom)))
+                if approval.prompts.isEmpty {
+                    ApprovalBanner(approval: approval) { onRespond(approval, RespondApprovalPayload(optionId: $0)) }
+                } else {
+                    QuestionCard(approval: approval) { onRespond(approval, $0) }
+                }
             }
 
             if turn.error != nil || turn.status == "failed" {
@@ -114,6 +118,7 @@ struct TurnView: View, Equatable {
 struct UserBubble: View {
     let text: String
     var primary: Bool = false
+    var sent: Date?
 
     @Environment(\.palette) private var palette
     @ScaledMetric(relativeTo: .body) private var size = 17.0
@@ -130,6 +135,7 @@ struct UserBubble: View {
                 in: RoundedRectangle(cornerRadius: primary ? 16 : 14, style: .continuous)
             )
             .fixedSize(horizontal: false, vertical: true)
+            .modifier(SendMotion(sent: sent))
             .messageMenu(text)
             .frame(maxWidth: .infinity, alignment: .trailing)
             .padding(.leading, 56)
@@ -141,7 +147,7 @@ struct StreamingTurnView: View {
     let isBotThread: Bool
 
     var body: some View {
-        VStack(alignment: .leading, spacing: isBotThread ? 0 : 16) {
+        VStack(alignment: .leading, spacing: 0) {
             StartingWorkLine(bot: isBotThread)
             DeliveredReply(input: ReplyInput(text: streaming.assistantText, status: "running"), bubbles: isBotThread)
         }

@@ -351,6 +351,7 @@ public struct PendingApproval: Codable, Sendable, Equatable, Identifiable {
     public let description: String?
     public let command: String?
     public let options: [ApprovalOption]
+    public let questions: [InputQuestion]?
     public let status: String
     public let selectedOptionId: String?
     public let createdAt: String
@@ -364,6 +365,7 @@ public struct PendingApproval: Codable, Sendable, Equatable, Identifiable {
         description: String? = nil,
         command: String? = nil,
         options: [ApprovalOption],
+        questions: [InputQuestion]? = nil,
         status: String = "pending",
         selectedOptionId: String? = nil,
         createdAt: String
@@ -376,6 +378,7 @@ public struct PendingApproval: Codable, Sendable, Equatable, Identifiable {
         self.description = description
         self.command = command
         self.options = options
+        self.questions = questions
         self.status = status
         self.selectedOptionId = selectedOptionId
         self.createdAt = createdAt

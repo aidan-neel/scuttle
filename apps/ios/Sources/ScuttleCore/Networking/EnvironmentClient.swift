@@ -63,14 +63,6 @@ public struct SendTurnResponse: Decodable, Sendable {
     public let turn: ThreadTurn?
 }
 
-public struct RespondApprovalPayload: Encodable, Sendable {
-    public let optionId: String?
-
-    public init(optionId: String?) {
-        self.optionId = optionId
-    }
-}
-
 public final class EnvironmentClient: Sendable {
     public let baseURL: String
     public let authToken: String?
@@ -121,10 +113,10 @@ public final class EnvironmentClient: Sendable {
         try await requestVoid("/api/threads/\(encoded)/interrupt", method: "POST")
     }
 
-    public func respondApproval(threadId: String, approvalId: String, optionId: String) async throws {
+    public func respondApproval(threadId: String, approvalId: String, response: RespondApprovalPayload) async throws {
         let t = encodePath(threadId)
         let a = encodePath(approvalId)
-        _ = try await sendRaw("/api/threads/\(t)/approvals/\(a)", method: "POST", body: RespondApprovalPayload(optionId: optionId))
+        _ = try await sendRaw("/api/threads/\(t)/approvals/\(a)", method: "POST", body: response)
     }
 
     public func deleteThread(threadId: String) async throws {

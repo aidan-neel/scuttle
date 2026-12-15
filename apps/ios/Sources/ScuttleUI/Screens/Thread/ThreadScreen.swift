@@ -19,6 +19,7 @@ struct ThreadScreen: View {
     @State private var position = ScrollPosition(idType: String.self)
     @State private var following = true
     @State private var firstTurnId: String?
+    @State private var outgoing: OutgoingMessage?
     @State private var retryError: String?
 
     private let pageSize = 16
@@ -72,7 +73,10 @@ struct ThreadScreen: View {
                     ComposerDock(
                         store: store, thread: thread, botName: bot?.name,
                         isRunning: running, initialDraft: initialDraft, openSettings: openSettings,
-                        onOptimisticSend: { if $0 != nil { following = true } })
+                        onOptimisticSend: { prompt in
+                            outgoing = prompt.map { OutgoingMessage(prompt: $0, index: state?.detail?.turns.count ?? 0) }
+                            if prompt != nil { following = true }
+                        })
                 }
             }
         }
@@ -182,10 +186,16 @@ struct ThreadScreen: View {
         let spacing = turnSpacing
         let streaming = state?.streaming
 
-        return ForEach(turns) { turn in
+        return ForEach(Array(zip(turns.indices, turns)), id: \.1.id) { index, turn in
+            let previous = index > 0 ? detail.turns[index - 1].startedAt : nil
+            let justSent = outgoing?.index == index && outgoing?.prompt == turn.userMessage
             VStack(alignment: .leading, spacing: spacing) {
+                if let time = ChatTime.separator(previous: previous, current: turn.startedAt) {
+                    TurnTime(date: time)
+                }
+
                 TurnView(
-                    turn: turn, isBotThread: isBot,
+                    turn: turn, isBotThread: isBot, sent: justSent ? outgoing?.sent : nil,
                     workerTitle: turn.id == detail.turns.first?.id ? detail.thread.worker?.title : nil,
                     streaming: streaming?.turnId == turn.id ? streaming : nil,
                     onRespond: respond, retry: { retry(turn) })
@@ -215,13 +225,13 @@ struct ThreadScreen: View {
         }
     }
 
-    private func respond(_ approval: PendingApproval, optionId: String) {
-        if approval.options.first(where: { $0.id == optionId })?.isDecline == true {
+    private func respond(_ approval: PendingApproval, response: RespondApprovalPayload) {
+        if response.dismissed == true || approval.options.first(where: { $0.id == response.optionId })?.isDecline == true {
             Haptics.selection(enabled: store.preferences.hapticsEnabled)
         } else {
             Haptics.success(enabled: store.preferences.hapticsEnabled)
         }
-        Task { await store.respondApproval(threadId: threadId, approvalId: approval.id, optionId: optionId) }
+        Task { await store.respondApproval(threadId: threadId, approvalId: approval.id, response: response) }
     }
 }
 
