@@ -16,6 +16,7 @@ struct ComposerCard<Attach: View, Model: View>: View {
 
     @Environment(\.palette) private var palette
     @Environment(\.isSnapshotRendering) private var snapshot
+    @Environment(\.accessibilityReduceMotion) private var reduced
 
     var body: some View {
         let isExpanded = focused.wrappedValue || !draft.isEmpty
@@ -24,16 +25,18 @@ struct ComposerCard<Attach: View, Model: View>: View {
         ComposerLayout(isExpanded: isExpanded) {
             attach()
             field(isExpanded: isExpanded)
-            if isExpanded {
-                model().transition(.opacity)
-            } else {
-                Color.clear.allowsHitTesting(false).accessibilityHidden(true)
+            ZStack {
+                if isExpanded {
+                    model().transition(.identity)
+                }
             }
+            .opacity(isExpanded ? 1 : 0)
+            .animation(reduced ? nil : .easeOut(duration: 0.12).delay(0.13), value: isExpanded)
             SendButton(state: send, onSend: onSend, onStop: onStop)
         }
         .padding(6)
         .scuttleGlass(in: shape)
-        .animation(Motion.snappy, value: isExpanded)
+        .animation(reduced ? nil : .smooth(duration: 0.28), value: isExpanded)
     }
 
     private func field(isExpanded: Bool) -> some View {

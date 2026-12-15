@@ -210,6 +210,7 @@ private struct ComposerEditor: View {
         let env = store.activeEnvironmentId
         error = nil
         let submitted = draft
+        focused = false
         draft = ""
         onOptimisticSend?(text)
         let queueOnServer = isRunning && thread != nil
