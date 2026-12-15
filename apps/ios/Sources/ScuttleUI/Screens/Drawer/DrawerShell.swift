@@ -32,9 +32,10 @@ struct DrawerShell: View {
     private let isPreviewOpen: Bool
 
     @Environment(\.palette) private var palette
+    @Environment(\.isSnapshotRendering) private var snapshot
     @State private var preferences: WorkspacePreferences
     @State private var route: ShellRoute
-    @State private var history: [ShellRoute] = []
+    @State private var children: [String] = []
     @State private var isDrawerOpen: Bool
     @State private var carryOverDraft = ""
     @State private var sheet: ShellSheet?
@@ -55,13 +56,28 @@ struct DrawerShell: View {
         }
     }
 
+    private var currentThreadId: String? { children.last ?? route.threadId }
+
     var body: some View {
-        RevealDrawer(isOpen: isPreviewOpen ? .constant(true) : $isDrawerOpen) {
+        RevealDrawer(
+            isOpen: isPreviewOpen ? .constant(true) : $isDrawerOpen,
+            canOpen: children.isEmpty,
+            onBack: back
+        ) {
             drawerPanel
                 .modifier(SnapshotSafeArea())
         } canvas: {
-            destinationView(route)
-                .id(route)
+            if snapshot {
+                destinationView(route)
+            } else {
+                NavigationStack(path: $children) {
+                    canvas(route)
+                        .id(route)
+                        .navigationDestination(for: String.self) { id in
+                            canvas(.thread(id))
+                        }
+                }
+            }
         }
         .overlay(alignment: .topTrailing) {
             if store.preferences.showPerfHud {
@@ -90,15 +106,22 @@ struct DrawerShell: View {
             guard navigatingEnvId != store.activeEnvironmentId else { return }
             if case .draft = route, store.activeEnvironment != nil { return }
 
-            history = []
+            children = []
             route = .draft(UUID())
         }
+    }
+
+    private func canvas(_ target: ShellRoute) -> some View {
+        destinationView(target)
+            #if os(iOS)
+            .toolbar(.hidden, for: .navigationBar)
+            #endif
     }
 
     private var drawerPanel: some View {
         DrawerView(
             store: store,
-            selected: route.threadId,
+            selected: currentThreadId,
             navigate: openRoute,
             compose: startDraft,
             present: { sheet = $0 },
@@ -112,8 +135,8 @@ struct DrawerShell: View {
             ThreadScreen(
                 store: store,
                 threadId: id,
-                initialDraft: carryOverDraft,
-                badgeCount: attentionCount,
+                initialDraft: target == route ? carryOverDraft : "",
+                badgeCount: target == route ? attentionCount : 0,
                 leading: .back,
                 onLeading: back,
                 newThread: startDraft,
@@ -181,7 +204,7 @@ struct DrawerShell: View {
         case .threadMenu(let thread):
             ThreadActionsSheet(store: store, thread: thread) {
                 sheet = nil
-                if preferences.archived(thread), route.threadId == thread.id {
+                if preferences.archived(thread), currentThreadId == thread.id {
                     leaveCurrentThread()
                 }
             }
@@ -205,39 +228,37 @@ struct DrawerShell: View {
             navigatingEnvId = envId
             store.switchActiveEnvironment(envId)
         }
-        history = []
+        children = []
         route = target
         setDrawerOpen(false)
     }
 
     private func openChild(_ threadId: String) {
-        carryOverDraft = ""
-        history.append(route)
-        route = .thread(threadId)
+        Keyboard.dismiss()
+        children.append(threadId)
     }
 
     private func startDraft() {
         carryOverDraft = ""
-        history = []
+        children = []
         route = .draft(UUID(), focusOnOpen: true)
         setDrawerOpen(false)
     }
 
     private func back() {
-        guard let previous = history.popLast() else {
+        guard !children.isEmpty else {
             setDrawerOpen(true)
             return
         }
         Keyboard.dismiss()
-        carryOverDraft = ""
-        route = previous
+        children.removeLast()
     }
 
     private func leaveCurrentThread() {
-        if let previous = history.popLast() {
-            route = previous
-        } else {
+        if children.isEmpty {
             startDraft()
+        } else {
+            back()
         }
     }
 
