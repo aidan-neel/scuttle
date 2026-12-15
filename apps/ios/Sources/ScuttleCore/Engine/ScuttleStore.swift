@@ -122,6 +122,8 @@ public final class ScuttleStore {
     public var environments: [LinkedEnvironment] = []
     public var cloudProjects: [CloudProject] = []
     public var environmentsLoading = false
+    public internal(set) var hasCheckedEnvironments = false
+    public var discoveringEnvironments: Bool { environmentsLoading && !hasCheckedEnvironments }
     public var environmentsError: String?
     public var settingsSyncing = false
     public var lastSettingsSyncAt: String?

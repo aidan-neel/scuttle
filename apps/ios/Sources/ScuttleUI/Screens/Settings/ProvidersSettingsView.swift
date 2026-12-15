@@ -30,7 +30,11 @@ struct ProvidersSettingsView: View {
                 if let error {
                     Text(error).font(.geist(.footnote)).foregroundStyle(palette.danger)
                 }
-                if targets.isEmpty {
+                if targets.isEmpty && WorkspaceAvailability(store) == .checking {
+                    ActivitySpinner(size: 18, color: palette.fgMuted)
+                        .frame(maxWidth: .infinity)
+                        .accessibilityLabel("Loading providers")
+                } else if targets.isEmpty {
                     ConnectionRecovery(store: store)
                 } else if catalog.rows.isEmpty {
                     Text("No providers found")

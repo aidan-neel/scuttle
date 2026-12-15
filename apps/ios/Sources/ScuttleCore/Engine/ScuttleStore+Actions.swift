@@ -7,9 +7,16 @@ extension ScuttleStore {
         refreshGeneration &+= 1
         let generation = refreshGeneration
         if !background { environmentsLoading = true }
+        defer {
+            if generation == refreshGeneration {
+                if !Task.isCancelled { hasCheckedEnvironments = true }
+                environmentsLoading = false
+            }
+        }
+
         do {
             let fetched = try await makeConnectClient().listEnvironments(token: token)
-            guard generation == refreshGeneration else { return }
+            guard generation == refreshGeneration, !Task.isCancelled else { return }
             environmentsError = nil
             let custom = environments.filter { $0.isCustomDirect == true }
             let merged = fetched + custom
@@ -52,10 +59,8 @@ extension ScuttleStore {
                     }
                 }
             }
-            if generation == refreshGeneration { environmentsLoading = false }
         } catch {
-            guard generation == refreshGeneration else { return }
-            environmentsLoading = false
+            guard generation == refreshGeneration, !Task.isCancelled else { return }
             environmentsError = error.localizedDescription
         }
     }

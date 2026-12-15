@@ -44,7 +44,7 @@ struct DraftThreadCanvas: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .overlay {
             if sendingPrompt == nil {
-                DraftWelcome(store: store, available: !pool.targets.isEmpty, manage: manage)
+                DraftWelcome(store: store, manage: manage)
                     .transition(.opacity)
             }
         }
@@ -75,29 +75,44 @@ struct DraftThreadCanvas: View {
 
 private struct DraftWelcome: View {
     let store: ScuttleStore
-    let available: Bool
     let manage: () -> Void
 
     @Environment(\.palette) private var palette
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        VStack(spacing: 14) {
+        let unavailable = WorkspaceAvailability(store) == .unavailable
+
+        ZStack {
             if unavailable {
                 ConnectionRecovery(store: store, manage: manage)
+                    .transition(swap)
             } else {
-                ScuttleMarkView(size: 40, color: palette.fgMuted)
-                Text(greeting)
-                    .font(.geist(size: 26, weight: .medium))
-                    .tracking(-0.5)
-                    .foregroundStyle(palette.fg)
-                    .multilineTextAlignment(.center)
-                    .lineLimit(2)
+                VStack(spacing: 14) {
+                    ScuttleMarkView(size: 40, color: palette.fgMuted)
+                    Text(greeting)
+                        .font(.geist(size: 26, weight: .medium))
+                        .tracking(-0.5)
+                        .foregroundStyle(palette.fg)
+                        .multilineTextAlignment(.center)
+                        .lineLimit(2)
+                }
+                .transition(swap)
             }
         }
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: unavailable)
         .padding(.horizontal, 32)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .contentShape(Rectangle())
         .onTapGesture { Keyboard.dismiss() }
+    }
+
+    private var swap: AnyTransition {
+        guard !reduceMotion else { return .identity }
+        return .asymmetric(
+            insertion: .opacity.animation(.easeIn(duration: 0.16).delay(0.10)),
+            removal: .opacity.animation(.easeOut(duration: 0.12))
+        )
     }
 
     private var greeting: String {
@@ -111,10 +126,5 @@ private struct DraftWelcome: View {
               let first = user.displayName.split(separator: " ").first
         else { return part }
         return "\(part), \(first)"
-    }
-
-    private var unavailable: Bool {
-        !available && (store.environmentsError != nil || !store.environments.isEmpty)
-            && !store.environmentsLoading && !store.connections.values.contains { $0.refreshing }
     }
 }
