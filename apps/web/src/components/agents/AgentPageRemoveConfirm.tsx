@@ -46,7 +46,7 @@ export function AgentPageRemoveConfirm({ agent, open, onOpenChange }: AgentPageR
       onOpenChange={onOpenChange}
       title={`Remove ${agent.name}?`}
       description={REMOVE_AGENT_DESCRIPTION}
-      confirmLabel="Remove Scuttlehead"
+      confirmLabel="Remove agent"
       returnFocus={returnFocus}
       onConfirm={remove}
     />

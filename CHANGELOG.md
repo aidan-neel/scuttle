@@ -4,12 +4,14 @@
 
 ### Performance and hardware acceleration
 
-- Switching between a Scuttlehead and its workers reuses recent checkout data and transcript measurements.
+- Switching between an agent and its workers reuses recent checkout data and transcript measurements.
 - Scuttle groups related writes and checkpoints SQLite more often to keep its temporary journal smaller.
 - The editor and syntax highlighting worker now share one copy of the highlighting engine.
 - Linux desktop builds use GPU compositing when a render device is accessible. Software rendering skips expensive visual effects.
 
 ### Sidebar
+
+- Renamed Scuttleheads to Agents and matched the Threads heading color to Agents.
 
 - When there are no open threads, the sidebar keeps just the Threads heading and its controls.
 

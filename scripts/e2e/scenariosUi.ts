@@ -308,7 +308,7 @@ const tabStability: Scenario = {
 
 const checkmarkConfirmations: Scenario = {
   id: 6,
-  name: "Compact-At save and Create a Scuttlehead checkmark confirmations",
+  name: "Compact-At save and Create an agent checkmark confirmations",
   run: async (ctx) => {
     const { h, fx, page, check } = ctx;
     const id = await createThread(h, fx, "Context budget check");
@@ -358,12 +358,12 @@ const checkmarkConfirmations: Scenario = {
     check("A 1M window compacts at the 400K default", label === "Compact at 400K of 1M", label);
     await page.moveAway();
     await page.waitForGone(compactAt, 5_000);
-    await page.click('[aria-label="New Scuttlehead"]');
-    await page.waitForSelector('[aria-label="Scuttlehead name"]', 5_000);
-    await page.focus('[aria-label="Scuttlehead name"]');
+    await page.click('[aria-label="New agent"]');
+    await page.waitForSelector('[aria-label="Agent name"]', 5_000);
+    await page.focus('[aria-label="Agent name"]');
     await page.type("Checkmark Agent");
-    const create = await page.pick('[role="dialog"] button', { text: "Create a Scuttlehead" });
-    if (create === null) throw new Error("Create a Scuttlehead button not found");
+    const create = await page.pick('[role="dialog"] button', { text: "Create an agent" });
+    if (create === null) throw new Error("Create an agent button not found");
     await page.click(create);
     const created = await succeeds(
       page.waitFor(
@@ -372,7 +372,7 @@ const checkmarkConfirmations: Scenario = {
         20,
       ),
     );
-    check("Create a Scuttlehead button flips to checkmark + Created", created);
+    check("Create an agent button flips to checkmark + Created", created);
     await ctx.shot("agent-created");
     const agents = records(await h.apiOk("GET", "/api/agents"), "agents");
     check(

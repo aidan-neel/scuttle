@@ -83,7 +83,7 @@ export function AgentMemoryPanel({ memories, onSetPinned, onDelete }: AgentMemor
   if (visible.length === 0) {
     return (
       <p className="px-1 py-3 text-label text-fg-muted">
-        No memories yet. This Scuttlehead saves what it learns as it works.
+        No memories yet. This agent saves what it learns as it works.
       </p>
     );
   }

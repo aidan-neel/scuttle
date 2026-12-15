@@ -131,21 +131,21 @@ const removeFromMenu = async (row: HTMLButtonElement) => {
     );
   });
   const item = [...document.body.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(
-    (element) => element.textContent === "Remove Scuttlehead",
+    (element) => element.textContent === "Remove agent",
   );
-  if (item === undefined) throw new Error("The bot menu has no Remove Scuttlehead item");
+  if (item === undefined) throw new Error("The bot menu has no Remove agent item");
   await act(async () => item.click());
   await settle();
 
   const confirm = [
     ...document.body.querySelectorAll<HTMLButtonElement>('[role="dialog"] button'),
-  ].find((button) => button.textContent === "Remove Scuttlehead");
-  if (confirm === undefined) throw new Error("The Remove Scuttlehead confirm did not open");
+  ].find((button) => button.textContent === "Remove agent");
+  if (confirm === undefined) throw new Error("The Remove agent confirm did not open");
   await act(async () => confirm.click());
   await settle();
 };
 
-describe("Remove Scuttlehead from the sidebar", () => {
+describe("Remove agent from the sidebar", () => {
   test("moves focus to the next bot row once the removed row is gone", async () => {
     const container = await renderList([ADA, BEA, CY]);
     await removeFromMenu(botRow(container, "Bea"));
@@ -161,11 +161,11 @@ describe("Remove Scuttlehead from the sidebar", () => {
     expect(document.activeElement?.textContent).toBe(botRow(container, "Bea").textContent);
   });
 
-  test("moves focus to New Scuttlehead when the only bot is removed", async () => {
+  test("moves focus to New agent when the only bot is removed", async () => {
     const container = await renderList([ADA]);
     await removeFromMenu(botRow(container, "Ada"));
 
-    expect(document.activeElement?.getAttribute("aria-label")).toBe("New Scuttlehead");
+    expect(document.activeElement?.getAttribute("aria-label")).toBe("New agent");
   });
 });
 

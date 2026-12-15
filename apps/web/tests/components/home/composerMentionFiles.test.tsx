@@ -248,7 +248,7 @@ describe("top-level @ search over project files", () => {
     await type("@siv");
 
     expect(shownPalette()?.content?.loading).toBe(false);
-    expect(section("Scuttleheads")).toEqual(["Sivi"]);
+    expect(section("Agents")).toEqual(["Sivi"]);
   });
 
   test("an empty @ query keeps Recent and categories and lists no files", async () => {
@@ -260,7 +260,7 @@ describe("top-level @ search over project files", () => {
       shownPalette()
         ?.content?.sections.at(-1)
         ?.items.map((item) => item.label),
-    ).toEqual(["Scuttleheads", "Threads", "Files"]);
+    ).toEqual(["Agents", "Threads", "Files"]);
   });
 
   test("without a files root, a file-only query requests nothing and closes", async () => {

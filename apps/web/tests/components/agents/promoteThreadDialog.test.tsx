@@ -122,8 +122,8 @@ describe("PromoteThreadDialog", () => {
   test("prefills the name from the thread title and turns history seeding on", async () => {
     await render();
 
-    expect(document.body.textContent).toContain("Promote to Scuttlehead");
-    expect(field("Scuttlehead name").value).toBe("Fix the parser");
+    expect(document.body.textContent).toContain("Promote to agent");
+    expect(field("Agent name").value).toBe("Fix the parser");
     expect(field("Purpose (optional)").value).toBe("");
     expect(seedSwitch()?.getAttribute("aria-checked")).toBe("true");
     expect(submitButton()?.disabled).toBe(false);
@@ -146,7 +146,7 @@ describe("PromoteThreadDialog", () => {
 
   test("sends the edited name and purpose and skips seeding when the switch is off", async () => {
     await render();
-    await type(field("Scuttlehead name"), "  Parser Lead ");
+    await type(field("Agent name"), "  Parser Lead ");
     await type(field("Purpose (optional)"), " Owns the parser ");
     await act(async () => seedSwitch()?.click());
     expect(seedSwitch()?.getAttribute("aria-checked")).toBe("false");
@@ -161,7 +161,7 @@ describe("PromoteThreadDialog", () => {
 
   test("blocks an empty name", async () => {
     await render();
-    await type(field("Scuttlehead name"), "   ");
+    await type(field("Agent name"), "   ");
 
     expect(submitButton()?.disabled).toBe(true);
   });
@@ -193,7 +193,7 @@ describe("PromoteThreadDialog", () => {
 
     expect(promote).toHaveBeenCalledTimes(1);
     expect(submitButton()?.disabled).toBe(true);
-    expect(field("Scuttlehead name").disabled).toBe(true);
+    expect(field("Agent name").disabled).toBe(true);
     expect(document.body.textContent).toContain("Promoting…");
 
     pending.resolve({ agent: PROMOTED, seededMemories: [], seedSource: "none" });

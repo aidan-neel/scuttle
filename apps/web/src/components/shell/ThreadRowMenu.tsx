@@ -88,7 +88,7 @@ export const threadMenuEntries = (
         {
           kind: "item",
           id: "promote-to-bot",
-          label: "Promote to Scuttlehead…",
+          label: "Promote to agent…",
           icon: RocketIcon,
           disabled: busy,
           ...(busy ? { detail: "Running" } : {}),

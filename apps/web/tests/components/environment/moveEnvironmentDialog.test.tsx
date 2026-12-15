@@ -51,7 +51,7 @@ const signedIn = (environments: ReadonlyArray<unknown>) =>
 const renderDialog = async (environment?: EnvironmentBinding) => {
   setLocalHealth(HEALTH);
   const thread = makeThread("t1", {
-    title: "Scuttlehead",
+    title: "Agent",
     cwd: "/repo/app",
     ...(environment === undefined ? {} : { environment }),
   });
@@ -68,7 +68,7 @@ const renderDialog = async (environment?: EnvironmentBinding) => {
     ),
     "ready",
   );
-  await waitForText(document.body, "Move Scuttlehead");
+  await waitForText(document.body, "Move Agent");
 };
 
 const route = () => document.querySelector('[aria-live="polite"]')?.textContent ?? "";

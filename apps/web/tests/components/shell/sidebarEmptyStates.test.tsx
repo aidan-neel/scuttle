@@ -118,14 +118,15 @@ const emptyState = (scope: HTMLElement) =>
 const settled = (thread: Thread): Thread => ({ ...thread, settledAt: thread.updatedAt });
 
 describe("sidebar empty states", () => {
-  test("keeps the Threads header and its controls with no threads, like Scuttleheads", async () => {
+  test("keeps the Threads header and its controls with no threads, like Agents", async () => {
     const host = await render({});
     for (const [id, title, add] of [
       ["threads-heading", "Threads", "New thread"],
-      ["agents-heading", "Scuttleheads", "New Scuttlehead"],
+      ["agents-heading", "Agents", "New agent"],
     ] as const) {
       const scope = section(host, id);
       expect(scope.hidden).toBe(false);
+      expect(scope.querySelector("h2")?.classList.contains("text-fg")).toBe(true);
       expect(scope.querySelector("h2")?.textContent).toBe(title);
       expect(scope.querySelector(`button[aria-label="${add}"]`)).not.toBeNull();
       expect(scope.querySelector(`button[aria-label="${title} options"]`)).not.toBeNull();
@@ -145,8 +146,8 @@ describe("sidebar empty states", () => {
   test("offers to create a bot when there are no bots", async () => {
     const host = await render({});
     const empty = emptyState(section(host, "agents-heading"));
-    expect(empty?.textContent).toContain("No Scuttleheads yet");
-    expect(empty?.textContent).toContain("Create a Scuttlehead");
+    expect(empty?.textContent).toContain("No agents yet");
+    expect(empty?.textContent).toContain("Create an agent");
     await act(async () => empty?.click());
     expect(onCreateAgent).toHaveBeenCalledTimes(1);
   });

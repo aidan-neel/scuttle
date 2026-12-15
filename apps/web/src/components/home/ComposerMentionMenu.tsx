@@ -90,8 +90,8 @@ export function useMentionContent({
   const categories: ReadonlyArray<PaletteItem> = [
     {
       id: "category:agents",
-      label: "Scuttleheads",
-      description: "Hand work to a Scuttlehead",
+      label: "Agents",
+      description: "Hand work to an agent",
       icon: UsersIcon,
       drill: true,
       onSelect: () => drill({ kind: "agents" }),
@@ -189,7 +189,7 @@ export function useMentionContent({
       const nothingElse =
         botMatches.length === 0 && threadMatches.length === 0 && categoryMatches.length === 0;
       const matchSections = [
-        { label: "Scuttleheads", items: botMatches, tier: rankedBots.bestTier },
+        { label: "Agents", items: botMatches, tier: rankedBots.bestTier },
         { label: "Threads", items: threadMatches, tier: rankedThreads.bestTier },
         { label: "Files", items: fileMatches, tier: rankedFiles.bestTier },
       ]
@@ -205,11 +205,11 @@ export function useMentionContent({
     }
     case "agents":
       return {
-        label: "Scuttleheads",
-        title: "Scuttleheads",
+        label: "Agents",
+        title: "Agents",
         onBack: back,
         sections: [{ items: rankAgents(agents, query).items.map(agentItem) }],
-        emptyText: agents.length === 0 ? "No Scuttleheads yet" : "No matching Scuttleheads",
+        emptyText: agents.length === 0 ? "No agents yet" : "No matching agents",
       };
     case "threads":
       return {

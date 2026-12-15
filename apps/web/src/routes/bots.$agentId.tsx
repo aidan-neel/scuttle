@@ -74,7 +74,7 @@ function AgentView({ agentId }: { readonly agentId: string }) {
 
   useEffect(() => {
     if (!isAgentId(agentId)) {
-      setLoad({ kind: "error", message: "This Scuttlehead link is not valid." });
+      setLoad({ kind: "error", message: "This agent link is not valid." });
       return;
     }
     let active = true;
@@ -89,7 +89,7 @@ function AgentView({ agentId }: { readonly agentId: string }) {
         if (active) {
           setLoad({
             kind: "error",
-            message: describeApiError(error, "Failed to load Scuttlehead."),
+            message: describeApiError(error, "Failed to load agent."),
           });
         }
       },
@@ -116,9 +116,7 @@ function AgentView({ agentId }: { readonly agentId: string }) {
 
   if (load.kind === "error" || (load.kind === "loaded" && agent === undefined)) {
     return (
-      <UnavailablePage
-        message={load.kind === "error" ? load.message : "This Scuttlehead was removed."}
-      />
+      <UnavailablePage message={load.kind === "error" ? load.message : "This agent was removed."} />
     );
   }
 
@@ -137,7 +135,7 @@ function AgentView({ agentId }: { readonly agentId: string }) {
         }}
       />
     ) : (
-      <Skeleton loading label="Loading Scuttlehead" className="skullet-fill">
+      <Skeleton loading label="Loading agent" className="skullet-fill">
         <ConversationPageSkeleton
           showBreadcrumb={false}
           header={

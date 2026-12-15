@@ -105,7 +105,7 @@ function useAgentMenuEntries(
     {
       kind: "item",
       id: "remove",
-      label: "Remove Scuttlehead",
+      label: "Remove agent",
       icon: TrashTwoIcon,
       danger: true,
       onSelect: handlers.onRequestRemove,
