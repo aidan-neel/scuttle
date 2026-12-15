@@ -180,7 +180,8 @@ extension ScuttleStore {
         model: ModelSelection,
         runtimeMode: String? = nil,
         interactionMode: String? = nil,
-        environmentId: String? = nil
+        environmentId: String? = nil,
+        photos: [PhotoUpload] = []
     ) async throws -> ThreadDetail {
         let envId = environmentId ?? activeEnvironmentId
         let client = try await clientForEnvironment(envId)
@@ -194,7 +195,8 @@ extension ScuttleStore {
                 branch: resolvedBranch.isEmpty ? "main" : resolvedBranch,
                 modelSelection: model,
                 runtimeMode: runtimeMode,
-                interactionMode: interactionMode
+                interactionMode: interactionMode,
+                attachments: try await client.uploadPhotos(photos)
             )
         )
         if let envId {
@@ -226,7 +228,9 @@ extension ScuttleStore {
         mode: String? = "auto",
         modelSelection: ModelSelection? = nil,
         runtimeMode: String? = nil,
-        interactionMode: String? = nil
+        interactionMode: String? = nil,
+        photos: [PhotoUpload] = [],
+        existingAttachments: [ThreadAttachment]? = nil
     ) async throws -> SendTurnOutcome {
         let clock = ContinuousClock()
         let started = clock.now
@@ -234,7 +238,7 @@ extension ScuttleStore {
         let optimisticId = "optimistic-\(UUID())"
         if mode == "auto", let thread = threadDetails[threadId]?.detail?.thread {
             let optimistic = ThreadTurn(
-                id: optimisticId, threadId: threadId, userMessage: prompt, status: "running",
+                id: optimisticId, threadId: threadId, userMessage: prompt, attachments: existingAttachments, status: "running",
                 startedAt: Formatting.iso8601String(from: Date()),
                 modelSelection: modelSelection ?? thread.modelSelection)
             threadDetailRevisions[threadId, default: 0] += 1
@@ -257,7 +261,8 @@ extension ScuttleStore {
                 mode: mode,
                 modelSelection: modelSelection,
                 runtimeMode: runtimeMode,
-                interactionMode: interactionMode
+                interactionMode: interactionMode,
+                attachments: photos.isEmpty ? existingAttachments : try await client.uploadPhotos(photos)
             )
         )
         if envId == activeEnvironmentId, case .started(let turn) = outcome,

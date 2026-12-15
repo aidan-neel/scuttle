@@ -9,6 +9,7 @@ public struct CreateThreadPayload: Encodable, Sendable {
     public let modelSelection: ModelSelection
     public let runtimeMode: String?
     public let interactionMode: String?
+    public let attachments: [ThreadAttachment]?
 
     public init(
         projectId: String,
@@ -18,7 +19,8 @@ public struct CreateThreadPayload: Encodable, Sendable {
         branch: String = "main",
         modelSelection: ModelSelection,
         runtimeMode: String? = nil,
-        interactionMode: String? = nil
+        interactionMode: String? = nil,
+        attachments: [ThreadAttachment]? = nil
     ) {
         self.projectId = projectId
         self.prompt = prompt
@@ -28,6 +30,7 @@ public struct CreateThreadPayload: Encodable, Sendable {
         self.modelSelection = modelSelection
         self.runtimeMode = runtimeMode
         self.interactionMode = interactionMode
+        self.attachments = attachments
     }
 }
 
@@ -37,19 +40,22 @@ public struct SendTurnPayload: Encodable, Sendable {
     public let modelSelection: ModelSelection?
     public let runtimeMode: String?
     public let interactionMode: String?
+    public let attachments: [ThreadAttachment]?
 
     public init(
         prompt: String,
         mode: String? = "auto",
         modelSelection: ModelSelection? = nil,
         runtimeMode: String? = nil,
-        interactionMode: String? = nil
+        interactionMode: String? = nil,
+        attachments: [ThreadAttachment]? = nil
     ) {
         self.prompt = prompt
         self.mode = mode
         self.modelSelection = modelSelection
         self.runtimeMode = runtimeMode
         self.interactionMode = interactionMode
+        self.attachments = attachments
     }
 }
 
@@ -66,7 +72,7 @@ public struct SendTurnResponse: Decodable, Sendable {
 public final class EnvironmentClient: Sendable {
     public let baseURL: String
     public let authToken: String?
-    private let transport: any HTTPTransport
+    let transport: any HTTPTransport
     private let decoder = JSONDecoder()
     private let encoder = JSONEncoder()
 
@@ -221,7 +227,7 @@ public final class EnvironmentClient: Sendable {
         try validate(res)
     }
 
-    private func validate(_ res: HTTPResponseData) throws {
+    func validate(_ res: HTTPResponseData) throws {
         guard (200..<300).contains(res.statusCode) else {
             struct Err: Decodable { let error: String? }
             let msg = (try? decoder.decode(Err.self, from: res.data))?.error ?? "HTTP \(res.statusCode)"

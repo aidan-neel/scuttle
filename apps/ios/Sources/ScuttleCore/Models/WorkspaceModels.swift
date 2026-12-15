@@ -392,6 +392,7 @@ public struct ThreadTurn: Codable, Sendable, Equatable, Identifiable {
     public let threadId: String
     public let origin: String?
     public let userMessage: String
+    public let attachments: [ThreadAttachment]?
     public let assistantMessage: String
     public let thinkingText: String
     public let status: String
@@ -409,6 +410,7 @@ public struct ThreadTurn: Codable, Sendable, Equatable, Identifiable {
         threadId: String,
         origin: String? = "user",
         userMessage: String,
+        attachments: [ThreadAttachment]? = nil,
         assistantMessage: String = "",
         thinkingText: String = "",
         status: String = "completed",
@@ -425,6 +427,7 @@ public struct ThreadTurn: Codable, Sendable, Equatable, Identifiable {
         self.threadId = threadId
         self.origin = origin
         self.userMessage = userMessage
+        self.attachments = attachments
         self.assistantMessage = assistantMessage
         self.thinkingText = thinkingText
         self.status = status
@@ -440,6 +443,7 @@ public struct ThreadTurn: Codable, Sendable, Equatable, Identifiable {
 }
 
 public struct QueuedTurn: Codable, Sendable, Equatable, Identifiable {
+    public internal(set) var attachments: [ThreadAttachment]?
     public let id: String
     public let threadId: String
     public let prompt: String
