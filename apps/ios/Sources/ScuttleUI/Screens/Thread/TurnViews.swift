@@ -127,7 +127,7 @@ struct UserBubble: View {
             .padding(.vertical, primary ? 6 : 8)
             .background(
                 primary ? palette.primaryFill : palette.bubble,
-                in: RoundedRectangle(cornerRadius: primary ? 9 : 14, style: .continuous)
+                in: RoundedRectangle(cornerRadius: primary ? 16 : 14, style: .continuous)
             )
             .fixedSize(horizontal: false, vertical: true)
             .messageMenu(text)

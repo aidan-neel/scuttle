@@ -74,14 +74,12 @@ struct ReplyDelivery {
     private var nextAllowed = Date.distantPast
     private(set) var typing = false
     private(set) var deadline: Date?
-    private(set) var firstNew: Int?
 
     var visible: ArraySlice<ReplyMessage> { messages.prefix(count) }
 
     init(_ input: ReplyInput, now: Date = .now) {
         live = input.running
         update(input, now: now)
-        firstNew = nil
     }
 
     mutating func update(_ input: ReplyInput, now: Date = .now) {
@@ -111,8 +109,6 @@ struct ReplyDelivery {
     }
 
     private mutating func advance(now: Date, pace: Bool, running: Bool) {
-        let previous = count
-
         if !pace {
             count = messages.count
             nextAllowed = .distantPast
@@ -122,7 +118,6 @@ struct ReplyDelivery {
             count += 1
         }
 
-        if count > previous { firstNew = previous }
         deadline = count < messages.count ? nextAllowed : nil
         typing = running || deadline != nil
         if !running && !typing { live = false }
