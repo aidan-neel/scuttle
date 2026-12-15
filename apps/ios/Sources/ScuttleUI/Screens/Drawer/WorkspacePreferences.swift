@@ -56,12 +56,6 @@ final class WorkspacePreferences {
         self[key].isEmpty ? self["recent" + key.capitalized] : self[key]
     }
 
-    func project(in workspace: WorkspaceSnapshot) -> Project? {
-        let id = preferred("project")
-        let projects = workspace.localThreadProjects
-        return projects.first { $0.id == id } ?? projects.first
-    }
-
     func isFavoriteModel(_ id: String) -> Bool {
         let canonical = Self.canonicalFavoriteKey(id)
         if let synced = store?.preferences.favoriteModels,

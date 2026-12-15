@@ -1,0 +1,70 @@
+import ScuttleCore
+import SwiftUI
+
+enum ChatTime {
+    static func separator(previous: String?, current: String) -> Date? {
+        guard let date = Formatting.parseISO8601(current) else { return nil }
+        guard let previous, let prior = Formatting.parseISO8601(previous) else { return date }
+
+        return date.timeIntervalSince(prior) >= 30 * 60 ? date : nil
+    }
+
+    static func label(_ date: Date, now: Date, calendar: Calendar = .current) -> String {
+        let day: String
+        if calendar.isDate(date, inSameDayAs: now) {
+            day = "Today"
+        } else if let yesterday = calendar.date(byAdding: .day, value: -1, to: now),
+                  calendar.isDate(date, inSameDayAs: yesterday) {
+            day = "Yesterday"
+        } else {
+            day = date.formatted(Date.FormatStyle(timeZone: calendar.timeZone).weekday(.abbreviated))
+        }
+
+        let hour = calendar.component(.hour, from: date)
+        let minute = calendar.component(.minute, from: date)
+        let time = String(format: "%d:%02d", (hour + 11) % 12 + 1, minute)
+        return "\(day) \(time) \(hour < 12 ? "AM" : "PM")"
+    }
+}
+
+struct TurnTime: View {
+    let date: Date
+    @Environment(\.palette) private var palette
+
+    var body: some View {
+        TimelineView(.everyMinute) { context in
+            Text(ChatTime.label(date, now: context.date))
+                .font(.geist(.footnote))
+                .foregroundStyle(palette.fgSubtle)
+                .frame(maxWidth: .infinity)
+                .padding(.top, 8)
+        }
+    }
+}
+
+struct OutgoingMessage {
+    let prompt: String
+    let index: Int
+    let sent = Date()
+}
+
+struct SendMotion: ViewModifier {
+    let sent: Date?
+    @Environment(\.accessibilityReduceMotion) private var reduced
+    @Environment(\.isSnapshotRendering) private var snapshot
+
+    func body(content: Content) -> some View {
+        if let sent, !snapshot, !reduced {
+            TimelineView(.explicit((0...22).map { sent.addingTimeInterval(Double($0) / 60) })) { context in
+                let t = min(1, max(0, context.date.timeIntervalSince(sent) / 0.36))
+                let remaining = pow(1 - t, 3)
+                content
+                    .opacity(min(1, t * 4))
+                    .scaleEffect(1 - 0.14 * remaining, anchor: .bottomTrailing)
+                    .offset(y: 32 * remaining)
+            }
+        } else {
+            content
+        }
+    }
+}

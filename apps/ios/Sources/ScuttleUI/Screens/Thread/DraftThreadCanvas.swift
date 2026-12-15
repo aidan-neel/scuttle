@@ -19,19 +19,20 @@ struct DraftThreadCanvas: View {
     let openDrawer: () -> Void
     let manage: () -> Void
     let openSettings: () -> Void
-    let created: (String, String) -> Void
+    let created: (String, String, String) -> Void
 
-    @Environment(WorkspacePreferences.self) private var prefs
     @Environment(\.palette) private var palette
-    @State private var projectId: String?
-    @State private var sendingPrompt: String?
+    @State private var projectId: WorkspacePool.Entry.ID?
+    @State private var sendingPrompt: OutgoingMessage?
 
     var body: some View {
+        let pool = WorkspacePool(store)
+
         ScuttleScroll(anchorsToBottom: true) {
             if let sendingPrompt {
                 VStack(alignment: .leading, spacing: 16) {
-                    UserBubble(text: sendingPrompt)
-                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                    TurnTime(date: sendingPrompt.sent)
+                    UserBubble(text: sendingPrompt.prompt, sent: sendingPrompt.sent)
                     StartingWorkLine()
                         .transition(.opacity)
                 }
@@ -43,16 +44,16 @@ struct DraftThreadCanvas: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .overlay {
             if sendingPrompt == nil {
-                DraftWelcome(store: store, manage: manage)
+                DraftWelcome(store: store, available: !pool.targets.isEmpty, manage: manage)
                     .transition(.opacity)
             }
         }
-        .animation(.spring(response: 0.28, dampingFraction: 0.86), value: sendingPrompt)
+        .animation(.spring(response: 0.28, dampingFraction: 0.86), value: sendingPrompt?.sent)
         .foregroundStyle(palette.fg)
         .safeAreaInset(edge: .top, spacing: 0) {
             CanvasHeader(leading: .drawer, badgeCount: badgeCount, onLeading: openDrawer) {
                 Spacer(minLength: 0)
-                DraftContextMenu(store: store, projectId: $projectId, project: project, manage: manage)
+                DraftContextMenu(pool: pool, selection: $projectId)
                     .disabled(sendingPrompt != nil)
                 Spacer(minLength: 0)
                 Color.clear.frame(width: 44, height: 44)
@@ -60,26 +61,21 @@ struct DraftThreadCanvas: View {
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             ComposerDock(
-                store: store, project: project, focusOnOpen: focusOnOpen, created: created, openSettings: openSettings,
-                onOptimisticSend: { prompt in sendingPrompt = prompt })
+                store: store, pool: pool, projectId: projectId, focusOnOpen: focusOnOpen, created: created, openSettings: openSettings,
+                onOptimisticSend: { prompt in sendingPrompt = prompt.map { OutgoingMessage(prompt: $0, index: 0) } })
         }
         .onChange(of: store.activeEnvironmentId) {
             projectId = nil
             sendingPrompt = nil
         }
     }
-
-    private var workspace: WorkspaceSnapshot { store.activeWorkspace }
-    private var project: Project? {
-        workspace.localThreadProjects.first { $0.id == projectId } ?? prefs.project(in: workspace)
-    }
 }
 
 private struct DraftWelcome: View {
     let store: ScuttleStore
+    let available: Bool
     let manage: () -> Void
 
-    @Environment(WorkspacePreferences.self) private var prefs
     @Environment(\.palette) private var palette
 
     var body: some View {
@@ -132,14 +128,11 @@ private struct DraftWelcome: View {
     }
 
     private var blocker: String? {
-        guard let env = store.activeEnvironment else {
-            if store.environmentsLoading { return nil }
-            if let error = store.environmentsError { return error }
-            return store.environments.isEmpty
-                ? "Pair a machine or add a server URL to start a thread."
-                : "Choose a machine to start a thread."
-        }
-        guard env.isOnline else { return "\(prefs.name(env)) is offline." }
-        return store.activeConnection?.lastError
+        if available || store.environmentsLoading { return nil }
+        if let error = store.environmentsError { return error }
+        if store.environments.isEmpty { return "Pair a machine or add a server URL to start a thread." }
+        if store.connections.values.contains(where: { $0.refreshing }) { return nil }
+
+        return "No machines are reachable."
     }
 }

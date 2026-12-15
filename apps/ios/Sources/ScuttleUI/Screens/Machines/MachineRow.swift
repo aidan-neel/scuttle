@@ -4,7 +4,6 @@ import SwiftUI
 struct MachineRow: View {
     let environment: LinkedEnvironment
     let transport: TransportTelemetry?
-    let isActive: Bool
 
     @Environment(WorkspacePreferences.self) private var prefs
     @Environment(\.palette) private var palette
@@ -12,18 +11,15 @@ struct MachineRow: View {
     var body: some View {
         HStack(spacing: 10) {
             ScuttleIcon(glyph, size: 22)
-                .foregroundStyle(isActive ? palette.fg : palette.fgMuted)
+                .foregroundStyle(palette.fgMuted)
                 .frame(width: 34, height: 34)
                 .background(palette.chipFill, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
 
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 6) {
                     Text(prefs.name(environment))
-                        .font(.geist(.subheadline, weight: isActive ? .medium : .regular))
+                        .font(.geist(.subheadline, weight: .medium))
                         .foregroundStyle(offline ? palette.fgMuted : palette.fg)
-                    if isActive {
-                        ScuttleIcon(.check, size: 16).foregroundStyle(palette.accentText)
-                    }
                 }
                 HStack(spacing: 3) {
                     if environment.hostname.caseInsensitiveCompare(prefs.name(environment)) != .orderedSame {
@@ -39,10 +35,8 @@ struct MachineRow: View {
         }
         .lineLimit(1)
         .padding(.leading, 12).padding(.trailing, 14).padding(.vertical, 13)
-        .background(isActive ? palette.raised : .clear)
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(isActive ? .isSelected : [])
     }
 
     private var offline: Bool { !environment.isOnline }

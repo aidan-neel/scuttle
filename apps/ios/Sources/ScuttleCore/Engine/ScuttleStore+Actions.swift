@@ -179,10 +179,11 @@ extension ScuttleStore {
         branch: String = "main",
         model: ModelSelection,
         runtimeMode: String? = nil,
-        interactionMode: String? = nil
+        interactionMode: String? = nil,
+        environmentId: String? = nil
     ) async throws -> ThreadDetail {
-        let envId = activeEnvironmentId
-        let client = try await activeEnvironmentClient()
+        let envId = environmentId ?? activeEnvironmentId
+        let client = try await clientForEnvironment(envId)
         let resolvedBranch = branch.trimmingCharacters(in: .whitespacesAndNewlines)
         let detail = try await client.createThread(
             CreateThreadPayload(

@@ -31,6 +31,7 @@ struct DrawerView: View {
                     .padding(.bottom, 16)
             }
         }
+        .scrollBounceBehavior(.always, axes: .vertical)
         .refreshable { await store.refreshAccountAndWorkspaces() }
         .safeAreaInset(edge: .top, spacing: 0) { header }
         .safeAreaInset(edge: .bottom, spacing: 0) {
@@ -59,14 +60,11 @@ struct DrawerView: View {
     }
 
     private var header: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            HStack(spacing: 10) {
-                ScuttleMarkView(size: 26).accessibilityHidden(true)
-                ScuttleWordmark(size: 28).accessibilityAddTraits(.isHeader)
-                Spacer(minLength: 8)
-                workspaceMenu
-            }
-            machineLine
+        HStack(spacing: 10) {
+            ScuttleMarkView(size: 26).accessibilityHidden(true)
+            ScuttleWordmark(size: 28).accessibilityAddTraits(.isHeader)
+            Spacer(minLength: 8)
+            workspaceMenu
         }
         .padding(.leading, 24)
         .padding(.trailing, 16)
@@ -91,7 +89,6 @@ struct DrawerView: View {
         ActionMenu {
             Button("Usage & Limits", icon: .chartLine) { present(.usage) }
             Button("Providers", icon: .codeSquare) { present(.providers) }
-            Button("Environments", icon: .monitor) { present(.environments) }
         } label: {
             ScuttleIcon(.dots, size: 22)
                 .foregroundStyle(palette.fg)
@@ -100,25 +97,6 @@ struct DrawerView: View {
                 .contentShape(Circle())
         }
         .accessibilityLabel("Workspace menu")
-    }
-
-    @ViewBuilder private var machineLine: some View {
-        if !store.environments.isEmpty {
-            Button { present(.environments) } label: {
-                HStack(spacing: 7) {
-                    OnlineDot(online: store.activeEnvironment?.isOnline == true)
-                    Text(store.activeEnvironment.map(prefs.name) ?? "Choose a machine")
-                        .lineLimit(1)
-                    ScuttleIcon(.chevronRight, size: 15)
-                }
-                .font(.geist(size: 15))
-                .foregroundStyle(palette.fgSubtle)
-                .frame(minHeight: 36)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(PressableStyle(pressedScale: 0.97))
-            .accessibilityHint("Shows environments")
-        }
     }
 
     @ViewBuilder private var connectionNotice: some View {

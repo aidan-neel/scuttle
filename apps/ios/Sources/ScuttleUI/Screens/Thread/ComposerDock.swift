@@ -41,21 +41,23 @@ extension WorkspaceSnapshot {
 
 struct ComposerDock: View {
     let store: ScuttleStore
-    var project: Project?
+    var pool: WorkspacePool?
+    var projectId: WorkspacePool.Entry.ID?
     var thread: ThreadItem?
     var botName: String?
     var isRunning = false
     var initialDraft = ""
     var focusOnOpen = false
-    var created: ((String, String) -> Void)?
+    var created: ((String, String, String) -> Void)?
     var openSettings: (() -> Void)?
     var onOptimisticSend: ((String?) -> Void)?
     @Environment(WorkspacePreferences.self) private var prefs
 
     var body: some View {
-        let choices = store.activeWorkspace.modelChoices.filter { !prefs.isHiddenModel($0.id) }
+        let catalog = pool?.catalog(for: projectId) ?? store.activeWorkspace
+        let choices = catalog.modelChoices.filter { !prefs.isHiddenModel($0.id) }
         ComposerEditor(
-            store: store, project: project, created: created, thread: thread, botName: botName,
+            store: store, pool: pool, projectId: projectId, catalog: catalog, created: created, thread: thread, botName: botName,
             isRunning: isRunning, focusOnOpen: focusOnOpen, defaultChoice: defaultChoice(from: choices),
             openSettings: openSettings, onOptimisticSend: onOptimisticSend, draft: initialDraft)
     }
@@ -76,8 +78,10 @@ struct ComposerDock: View {
 
 private struct ComposerEditor: View {
     let store: ScuttleStore
-    let project: Project?
-    let created: ((String, String) -> Void)?
+    let pool: WorkspacePool?
+    let projectId: WorkspacePool.Entry.ID?
+    let catalog: WorkspaceSnapshot
+    let created: ((String, String, String) -> Void)?
     let thread: ThreadItem?
     let botName: String?
     let isRunning: Bool
@@ -157,9 +161,14 @@ private struct ComposerEditor: View {
             sendToken = nil
             busy = false
         }
+        .onChange(of: projectId) {
+            override = nil
+            effort = nil
+            error = nil
+        }
         .sheet(isPresented: $pickingModel) {
             ModelPickerSheet(
-                workspace: store.activeWorkspace, selected: choice, effort: effort,
+                workspace: catalog, selected: choice, effort: effort,
                 onSelect: { picked, level in
                     override = picked
                     effort = level
@@ -208,6 +217,12 @@ private struct ComposerEditor: View {
             providerId: base.providerId, providerKind: base.providerKind,
             model: base.model, effort: level == "" ? nil : level)
         let env = store.activeEnvironmentId
+        let destination = pool?.target(for: projectId, model: choice)
+        guard thread != nil || destination != nil else {
+            error = "This project or model is unavailable. Choose another."
+            return
+        }
+
         error = nil
         let submitted = draft
         focused = false
@@ -237,12 +252,15 @@ private struct ComposerEditor: View {
                     try await store.sendTurn(
                         threadId: id, prompt: text, mode: dispatchMode,
                         modelSelection: override == nil && effort == nil ? nil : selection)
-                } else {
+                } else if let destination {
                     let resolvedProject: Project
-                    if let project, project.canCreateLocalThread {
+                    if let projectId {
+                        guard let project = destination.workspace.localThreadProjects.first(where: { $0.id == projectId.project }) else {
+                            throw APIError(statusCode: 404, message: "Project unavailable.")
+                        }
                         resolvedProject = project
                     } else {
-                        resolvedProject = try await store.ensureScratchProject()
+                        resolvedProject = try await store.ensureScratchProject(in: destination.id)
                         guard mounted, env == store.activeEnvironmentId, sendToken == token else { return }
                     }
                     let detail = try await store.createThread(
@@ -253,16 +271,19 @@ private struct ComposerEditor: View {
                         branch: resolvedProject.defaultBranch,
                         model: selection,
                         runtimeMode: "auto",
-                        interactionMode: "default"
+                        interactionMode: "default", environmentId: destination.id
                     )
                     guard mounted, env == store.activeEnvironmentId, sendToken == token else { return }
                     id = detail.thread.id
                     pendingId = id
+                } else {
+                    return
                 }
                 guard mounted, env == store.activeEnvironmentId, sendToken == token else { return }
-                if let project { prefs["recentProject"] = project.id }
                 if thread == nil || override != nil { prefs["recentModel"] = choice.id }
-                withTransaction(Transaction(animation: nil)) { created?(id, draft) }
+                if let destination {
+                    withTransaction(Transaction(animation: nil)) { created?(destination.id, id, draft) }
+                }
             } catch {
                 guard mounted, env == store.activeEnvironmentId, sendToken == token else {
                     if let env { failedDrafts.save(submitted, environment: env, thread: targetThread) }

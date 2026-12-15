@@ -11,29 +11,18 @@ struct CreateBotSheet: View {
     @State private var name = ""
     @State private var shape: BotShapeKind = .cloud
     @State private var color = "teal"
-    @State private var selectedEnvId: String?
-    @State private var projectId: String?
+    @State private var projectId: WorkspacePool.Entry.ID?
     @State private var chosenModel: ModelChoice?
     @State private var chosenEffort: String?
     @State private var pickingModel = false
-    @State private var managingEnvironments = false
     @State private var busy = false
     @State private var error: String?
 
     private let colors = ["teal", "blue", "amber", "red", "violet", "pink", "green", "orange", "yellow", "brown", "white", "gray"]
 
-    private var targetEnvId: String? {
-        selectedEnvId ?? store.activeEnvironmentId ?? store.environments.first?.id
-    }
-
-    private var targetEnv: LinkedEnvironment? {
-        guard let id = targetEnvId else { return store.activeEnvironment }
-        return store.environments.first { $0.id == id }
-    }
-
-    private var targetWorkspace: WorkspaceSnapshot {
-        targetEnvId.flatMap { store.connections[$0]?.workspace } ?? WorkspaceSnapshot()
-    }
+    private var pool: WorkspacePool { WorkspacePool(store) }
+    private var targetWorkspace: WorkspaceSnapshot { pool.catalog(for: projectId) }
+    private var target: WorkspacePool.Target? { pool.target(for: projectId, model: activeModel) }
 
     private var activeModel: ModelChoice? {
         if let chosenModel { return chosenModel }
@@ -51,69 +40,17 @@ struct CreateBotSheet: View {
 
                 GroupedSection(title: "Setup") {
                     ActionMenu {
-                        ForEach(store.environments) { env in
-                            let state = store.routeLabel(for: env)
-                            Button("\(prefs.name(env)) · \(state)") {
-                                guard env.id != targetEnvId else { return }
-                                selectedEnvId = env.id
-                                projectId = nil
-                                chosenModel = nil
-                                chosenEffort = nil
-                                error = nil
-                            }
-                        }
-                        if !store.environments.isEmpty { Divider() }
-                        Button("Manage environments…", icon: .monitor) {
-                            managingEnvironments = true
-                        }
+                        ProjectOptions(pool: pool, selection: $projectId)
                     } label: {
-                        HStack(spacing: 8) {
-                            Text("Environment")
-                            Spacer()
-                            if let env = targetEnv {
-                                OnlineDot(online: env.isOnline)
-                                Text(prefs.name(env)).foregroundStyle(palette.fgSubtle).lineLimit(1)
-                            } else {
-                                Text("Select environment").foregroundStyle(palette.warning).lineLimit(1)
-                            }
-                            ScuttleIcon(.chevronDown, size: 14).foregroundStyle(palette.fgFaint)
-                        }
-                        .font(.geist(size: 17))
-                        .padding(.horizontal, 16)
-                        .frame(minHeight: 50)
-                        .contentShape(Rectangle())
+                        setupRow("Project", value: pool.title(projectId))
                     }
                     Hairline(leadingInset: 16)
-
-                    let projects = targetWorkspace.localThreadProjects
-                    if !projects.isEmpty {
-                        ActionMenu {
-                            Button("Auto") { projectId = nil }
-                            ForEach(projects) { item in
-                                Button(item.name) { projectId = item.id }
-                            }
-                        } label: {
-                            let label = projects.first { $0.id == projectId }?.name ?? projects.first?.name ?? "Auto"
-                            setupRow("Project", value: label)
-                        }
-                        Hairline(leadingInset: 16)
-                    }
-
                     modelRow
                 }
 
-                if let env = targetEnv, !env.isOnline || store.connections[env.id]?.transport.route == .offline {
-                    HStack {
-                        Text(store.connections[env.id]?.lastError ?? "\(prefs.name(env)) is offline.")
-                            .foregroundStyle(palette.fgMuted)
-                        Spacer()
-                        Button("Refresh") {
-                            Task { await store.refreshAccountAndWorkspaces() }
-                        }
-                        .foregroundStyle(palette.accentText)
-                        .buttonStyle(PressableStyle())
-                    }
-                    .font(.geist(.subheadline))
+                if target == nil {
+                    Text("No available machine for this project and model.")
+                        .font(.geist(.footnote)).foregroundStyle(palette.fgMuted)
                 } else if let error {
                     Text(error).font(.geist(.footnote)).foregroundStyle(palette.danger)
                 }
@@ -140,10 +77,10 @@ struct CreateBotSheet: View {
             .environment(prefs)
             .scuttleSheet(palette: palette)
         }
-        .sheet(isPresented: $managingEnvironments) {
-            EnvironmentsSheet(store: store)
-                .environment(prefs)
-                .scuttleSheet(palette: palette)
+        .onChange(of: projectId) {
+            chosenModel = nil
+            chosenEffort = nil
+            error = nil
         }
     }
 
@@ -261,8 +198,7 @@ struct CreateBotSheet: View {
     }
 
     private var canCreate: Bool {
-        guard let targetEnv, targetEnv.isOnline, !busy, !trimmedName.isEmpty else { return false }
-        return store.connections[targetEnv.id]?.transport.route != .offline
+        !busy && !trimmedName.isEmpty && target != nil
     }
 
     private var trimmedName: String {
@@ -270,7 +206,7 @@ struct CreateBotSheet: View {
     }
 
     private func create() async {
-        guard !busy, !trimmedName.isEmpty, let envId = targetEnv?.id else { return }
+        guard !busy, !trimmedName.isEmpty, let envId = target?.id else { return }
         busy = true
         error = nil
         defer { busy = false }
@@ -287,7 +223,7 @@ struct CreateBotSheet: View {
             let created = try await store.createAgent(
                 name: trimmedName,
                 avatar: BotAvatar(shape: shape.rawValue, color: color),
-                projectId: projectId,
+                projectId: projectId?.project,
                 modelSelection: selection,
                 environmentId: envId
             )

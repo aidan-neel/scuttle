@@ -6,52 +6,17 @@ import Vision
 #endif
 
 struct DraftContextMenu: View {
-    let store: ScuttleStore
-    @Binding var projectId: String?
-    let project: Project?
-    let manage: () -> Void
+    let pool: WorkspacePool
+    @Binding var selection: WorkspacePool.Entry.ID?
 
-    @Environment(WorkspacePreferences.self) private var prefs
     @Environment(\.palette) private var palette
 
     var body: some View {
-        let projects = store.activeWorkspace.localThreadProjects
-
         ActionMenu {
-            Section("Machine") {
-                ForEach(store.environments) { env in
-                    let route = store.routeLabel(for: env)
-                    Button {
-                        Task { await store.selectEnvironment(env.id) }
-                    } label: {
-                        if env.id == store.activeEnvironmentId {
-                            Label("\(prefs.name(env)) · \(route)", icon: .check)
-                        } else {
-                            Text("\(prefs.name(env)) · \(route)")
-                        }
-                    }
-                }
-                Button("Manage environments…", icon: .monitor, action: manage)
-            }
-            if !projects.isEmpty {
-                Section("Project") {
-                    ForEach(projects) { item in
-                        Button {
-                            projectId = item.id
-                        } label: {
-                            if item.id == project?.id {
-                                Label(item.name, icon: .check)
-                            } else {
-                                Text(item.name)
-                            }
-                        }
-                    }
-                }
-            }
+            ProjectOptions(pool: pool, selection: $selection)
         } label: {
             HStack(spacing: 7) {
-                OnlineDot(online: store.activeEnvironment?.isOnline == true)
-                Text(label)
+                Text(selection == nil ? "Project" : pool.title(selection))
                     .font(.geist(size: 15, weight: .medium))
                     .foregroundStyle(palette.fg)
                 ScuttleIcon(.chevronDown, size: 14)
@@ -63,14 +28,8 @@ struct DraftContextMenu: View {
             .scuttleGlassControl(in: Capsule())
             .contentShape(Capsule())
         }
-        .accessibilityLabel("Machine and project")
-        .accessibilityValue(label)
-    }
-
-    private var label: String {
-        let machine = store.activeEnvironment.map(prefs.name) ?? "No machine"
-        guard let project else { return machine }
-        return store.environments.count > 1 ? "\(project.name) · \(machine)" : project.name
+        .accessibilityLabel("Project")
+        .accessibilityValue(pool.title(selection))
     }
 }
 
