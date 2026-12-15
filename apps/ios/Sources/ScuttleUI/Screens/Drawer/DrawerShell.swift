@@ -14,8 +14,12 @@ enum ShellRoute: Hashable {
 enum ShellSheet: Identifiable {
     case environments, pair, direct, settings, usage, providers, createBot, threadMenu(ThreadItem), move(ThreadItem)
 
+    case botProfile(UnifiedBot), threadProfile(UnifiedThread)
+
     var id: String {
         switch self {
+        case .botProfile(let entry): "bot-\(entry.id)"
+        case .threadProfile(let entry): "thread-\(entry.id)"
         case .environments: "environments"
         case .pair: "pair"
         case .direct: "direct"
@@ -145,8 +149,8 @@ struct DrawerShell: View {
             navigate: openRoute,
             compose: startDraft,
             present: { sheet = $0 },
-            onThreadRemoved: { entry in
-                guard currentThreadId == entry.thread.id, store.activeEnvironmentId == entry.envId else { return }
+            onThreadRemoved: { env, threadId in
+                guard currentThreadId == threadId, store.activeEnvironmentId == env else { return }
                 leaveCurrentThread()
             }
         )
@@ -232,6 +236,12 @@ struct DrawerShell: View {
                             .accessibilityLabel("Close")
                         }
                     }
+            }
+        case .botProfile(let entry):
+            BotProfileSheet(store: store, entry: entry)
+        case .threadProfile(let entry):
+            SheetScaffold(title: preferences.title(entry.thread)) {
+                ConversationDetails(store: store, thread: entry.thread, machine: entry.machineName, envId: entry.envId)
             }
         case .createBot:
             CreateBotSheet(store: store) { envId, threadId in

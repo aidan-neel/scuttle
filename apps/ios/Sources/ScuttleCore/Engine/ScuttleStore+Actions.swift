@@ -209,9 +209,9 @@ extension ScuttleStore {
         return detail
     }
 
-    public func renameThread(threadId: String, title: String) async throws -> ThreadItem {
-        let envId = activeEnvironmentId
-        let client = try await activeEnvironmentClient()
+    public func renameThread(threadId: String, title: String, environmentId: String? = nil) async throws -> ThreadItem {
+        let envId = environmentId ?? activeEnvironmentId
+        let client = try await clientForEnvironment(envId)
         let updated = try await client.renameThread(threadId: threadId, title: title)
         if let envId {
             applyEventToWorkspace(envId: envId, event: .threadUpserted(updated))

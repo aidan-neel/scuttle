@@ -18,8 +18,6 @@ struct CreateBotSheet: View {
     @State private var busy = false
     @State private var error: String?
 
-    private let colors = ["teal", "blue", "amber", "red", "violet", "pink", "green", "orange", "yellow", "brown", "white", "gray"]
-
     private var pool: WorkspacePool { WorkspacePool(store) }
     private var targetWorkspace: WorkspaceSnapshot { pool.catalog(for: projectId) }
     private var target: WorkspacePool.Target? { pool.target(for: projectId, model: activeModel) }
@@ -34,9 +32,7 @@ struct CreateBotSheet: View {
     var body: some View {
         SheetScaffold(title: "New bot") {
             VStack(alignment: .leading, spacing: 18) {
-                avatarPicker
-
-                nameField
+                BotIdentityFields(name: $name, shape: $shape, color: $color)
 
                 GroupedSection(title: "Setup") {
                     ActionMenu {
@@ -55,16 +51,9 @@ struct CreateBotSheet: View {
                     Text(error).font(.geist(.footnote)).foregroundStyle(palette.danger)
                 }
 
-                Button {
-                    Task { await create() }
-                } label: {
-                    Text(busy ? "Creating bot…" : "Create bot")
-                        .font(.geist(size: 17, weight: .semibold))
-                        .foregroundStyle(palette.onPrimary)
-                        .frame(maxWidth: .infinity, minHeight: 50)
-                        .scuttlePrimaryButton(in: Capsule())
+                BotSubmitButton(title: busy ? "Creating bot…" : "Create bot") {
+                    await create()
                 }
-                .buttonStyle(PressableStyle(pressedScale: 0.97))
                 .disabled(!canCreate)
             }
             .foregroundStyle(palette.fg)
@@ -82,81 +71,6 @@ struct CreateBotSheet: View {
             chosenEffort = nil
             error = nil
         }
-    }
-
-    private var avatarPicker: some View {
-        VStack(spacing: 18) {
-            BotIdenticonView(avatar: BotAvatar(shape: shape.rawValue, color: color), size: 72, mood: .idle)
-                .frame(maxWidth: .infinity)
-                .padding(.top, 4)
-                .accessibilityHidden(true)
-
-            LazyVGrid(columns: gridColumns(7), spacing: 6) {
-                ForEach(BotShapeKind.allCases, id: \.self, content: shapeButton)
-            }
-
-            LazyVGrid(columns: gridColumns(6), spacing: 2) {
-                ForEach(colors, id: \.self, content: swatchButton)
-            }
-        }
-        .padding(16)
-        .background(palette.panel, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
-    }
-
-    private func gridColumns(_ count: Int) -> [GridItem] {
-        Array(repeating: GridItem(.flexible(), spacing: 6), count: count)
-    }
-
-    private func shapeButton(_ kind: BotShapeKind) -> some View {
-        let selected = kind == shape
-        let cell = RoundedRectangle(cornerRadius: 12, style: .continuous)
-        return Button {
-            shape = kind
-        } label: {
-            BotIdenticonView(avatar: BotAvatar(shape: kind.rawValue, color: color), size: 26, mood: .idle)
-                .frame(maxWidth: .infinity, minHeight: 42)
-                .background(selected ? palette.raised : .clear, in: cell)
-                .overlay {
-                    if selected { cell.strokeBorder(palette.fg, lineWidth: 1.5) }
-                }
-                .contentShape(cell)
-        }
-        .buttonStyle(PressableStyle())
-        .accessibilityLabel(kind.rawValue.capitalized)
-        .accessibilityAddTraits(selected ? .isSelected : [])
-    }
-
-    private func swatchButton(_ swatch: String) -> some View {
-        let selected = swatch == color
-        return Button {
-            color = swatch
-        } label: {
-            Circle()
-                .fill(BotSwatch(named: swatch).body)
-                .frame(width: 28, height: 28)
-                .padding(4)
-                .overlay {
-                    if selected { Circle().strokeBorder(palette.fg, lineWidth: 2) }
-                }
-                .frame(maxWidth: .infinity, minHeight: 44)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(PressableStyle())
-        .accessibilityLabel(swatch.capitalized)
-        .accessibilityAddTraits(selected ? .isSelected : [])
-    }
-
-    private var nameField: some View {
-        let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
-        return TextField("Name", text: $name, prompt: Text("Name").foregroundStyle(palette.fgSubtle))
-            .autocorrectionDisabled()
-            .textFieldStyle(.plain)
-            .font(.geist(size: 17))
-            .foregroundStyle(palette.fg)
-            .padding(.horizontal, 16)
-            .padding(.vertical, 13)
-            .background(palette.panel, in: shape)
-            .overlay { shape.strokeBorder(palette.edge, lineWidth: 0.75) }
     }
 
     private var modelRow: some View {
@@ -236,5 +150,114 @@ struct CreateBotSheet: View {
             self.error = error.localizedDescription
             Haptics.warning(enabled: store.preferences.hapticsEnabled)
         }
+    }
+}
+
+struct BotIdentityFields: View {
+    @Binding var name: String
+    @Binding var shape: BotShapeKind
+    @Binding var color: String
+    @Environment(\.palette) private var palette
+
+    private let colors = ["teal", "blue", "amber", "red", "violet", "pink", "green", "orange", "yellow", "brown", "white", "gray"]
+
+    var body: some View {
+        avatarPicker
+        nameField
+    }
+
+    private var avatarPicker: some View {
+        VStack(spacing: 18) {
+            BotIdenticonView(avatar: BotAvatar(shape: shape.rawValue, color: color), size: 72, mood: .idle)
+                .frame(maxWidth: .infinity)
+                .padding(.top, 4)
+                .accessibilityHidden(true)
+
+            LazyVGrid(columns: gridColumns(7), spacing: 6) {
+                ForEach(BotShapeKind.allCases, id: \.self, content: shapeButton)
+            }
+
+            LazyVGrid(columns: gridColumns(6), spacing: 2) {
+                ForEach(colors, id: \.self, content: swatchButton)
+            }
+        }
+        .padding(16)
+        .background(palette.panel, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+    }
+
+    private func gridColumns(_ count: Int) -> [GridItem] {
+        Array(repeating: GridItem(.flexible(), spacing: 6), count: count)
+    }
+
+    private func shapeButton(_ kind: BotShapeKind) -> some View {
+        let selected = kind == shape
+        let cell = RoundedRectangle(cornerRadius: 12, style: .continuous)
+        return Button {
+            shape = kind
+        } label: {
+            BotIdenticonView(avatar: BotAvatar(shape: kind.rawValue, color: color), size: 26, mood: .idle)
+                .frame(maxWidth: .infinity, minHeight: 42)
+                .background(selected ? palette.raised : .clear, in: cell)
+                .overlay {
+                    if selected { cell.strokeBorder(palette.fg, lineWidth: 1.5) }
+                }
+                .contentShape(cell)
+        }
+        .buttonStyle(PressableStyle())
+        .accessibilityLabel(kind.rawValue.capitalized)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
+    private func swatchButton(_ swatch: String) -> some View {
+        let selected = swatch == color
+        return Button {
+            color = swatch
+        } label: {
+            Circle()
+                .fill(BotSwatch(named: swatch).body)
+                .frame(width: 28, height: 28)
+                .padding(4)
+                .overlay {
+                    if selected { Circle().strokeBorder(palette.fg, lineWidth: 2) }
+                }
+                .frame(maxWidth: .infinity, minHeight: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(PressableStyle())
+        .accessibilityLabel(swatch.capitalized)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
+    private var nameField: some View {
+        let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
+        return TextField("Name", text: $name, prompt: Text("Name").foregroundStyle(palette.fgSubtle))
+            .autocorrectionDisabled()
+            .textFieldStyle(.plain)
+            .font(.geist(size: 17))
+            .foregroundStyle(palette.fg)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 13)
+            .background(palette.panel, in: shape)
+            .overlay { shape.strokeBorder(palette.edge, lineWidth: 0.75) }
+    }
+}
+
+struct BotSubmitButton: View {
+    let title: String
+    let action: @MainActor () async -> Void
+
+    @Environment(\.palette) private var palette
+
+    var body: some View {
+        Button {
+            Task { await action() }
+        } label: {
+            Text(title)
+                .font(.geist(size: 17, weight: .medium))
+                .foregroundStyle(palette.onPrimary)
+                .frame(maxWidth: .infinity, minHeight: 50)
+                .scuttlePrimaryButton(in: Capsule())
+        }
+        .buttonStyle(PressableStyle(pressedScale: 0.97))
     }
 }

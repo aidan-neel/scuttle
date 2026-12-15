@@ -7,9 +7,14 @@ struct DrawerIndex {
     let prefs: WorkspacePreferences
     let query: String
     let scope: SearchScope
+    var selected: String? = nil
 
     var isFiltering: Bool {
         !trimmedQuery.isEmpty || scope != .all
+    }
+
+    func isCurrent(_ entry: UnifiedBot) -> Bool {
+        selected != nil && entry.envId == store.activeEnvironmentId && entry.bot.threadId == selected
     }
 
     var bots: [UnifiedBot] {
@@ -19,10 +24,17 @@ struct DrawerIndex {
             let threadsById = Dictionary(uniqueKeysWithValues: source.workspace.threads.map { ($0.id, $0) })
             for bot in source.workspace.agents {
                 let thread = bot.threadId.flatMap { threadsById[$0] }
+                let entry = UnifiedBot(
+                    envId: source.envId,
+                    machineName: bot.environment?.name ?? source.name,
+                    machineOnline: source.online,
+                    bot: bot,
+                    thread: thread
+                )
                 let archived = thread.map { prefs.archived($0) } ?? false
                 if scope == .archived {
                     guard archived else { continue }
-                } else if archived {
+                } else if archived && (isFiltering || !isCurrent(entry)) {
                     continue
                 }
                 if scope == .working {
@@ -38,30 +50,26 @@ struct DrawerIndex {
                         || (thread.map { prefs.title($0).localizedCaseInsensitiveContains(trimmed) } ?? false)
                     if !hit { continue }
                 }
-                let entry = UnifiedBot(
-                    envId: source.envId,
-                    machineName: bot.environment?.name ?? source.name,
-                    machineOnline: source.online,
-                    bot: bot,
-                    thread: thread
-                )
-                if let existing = byBotId[bot.id] {
-                    let entryStamp = entry.thread?.updatedAt ?? entry.bot.updatedAt ?? ""
-                    let existingStamp = existing.thread?.updatedAt ?? existing.bot.updatedAt ?? ""
-                    if entry.machineOnline != existing.machineOnline ? entry.machineOnline : entryStamp > existingStamp {
-                        byBotId[bot.id] = entry
-                    }
-                } else {
-                    byBotId[bot.id] = entry
-                }
+                if let existing = byBotId[bot.id], !prefer(entry, over: existing) { continue }
+                byBotId[bot.id] = entry
             }
         }
         return byBotId.values.filter { scope != .needsYou || $0.needsInput }.sorted { lhs, rhs in
+            if !isFiltering, isCurrent(lhs) != isCurrent(rhs) { return isCurrent(lhs) }
             if (lhs.bot.pinned == true) != (rhs.bot.pinned == true) { return lhs.bot.pinned == true }
             let left = lhs.thread?.updatedAt ?? lhs.bot.updatedAt ?? ""
             let right = rhs.thread?.updatedAt ?? rhs.bot.updatedAt ?? ""
             return left == right ? lhs.bot.id < rhs.bot.id : left > right
         }
+    }
+
+    private func prefer(_ entry: UnifiedBot, over existing: UnifiedBot) -> Bool {
+        if isCurrent(entry) != isCurrent(existing) { return isCurrent(entry) }
+        if entry.machineOnline != existing.machineOnline { return entry.machineOnline }
+
+        let entryStamp = entry.thread?.updatedAt ?? entry.bot.updatedAt ?? ""
+        let existingStamp = existing.thread?.updatedAt ?? existing.bot.updatedAt ?? ""
+        return entryStamp > existingStamp
     }
 
     var threads: [UnifiedThread] {

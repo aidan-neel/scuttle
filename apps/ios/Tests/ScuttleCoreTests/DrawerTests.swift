@@ -54,6 +54,30 @@ struct DrawerTests {
         #expect(index.bots.map(\.bot.id) == bots.map(\.id))
     }
 
+    @Test func openBotWinsOverAnotherMachinesCopyAndRemainsVisibleAfterArchiving() throws {
+        let store = PreviewFixtures.makePopulatedStore()
+        let owner = try #require(store.activeEnvironmentId)
+        let thread = try #require(store.activeWorkspace.threads.first)
+        let current = AgentItem(id: "shared", name: "Current", threadId: thread.id)
+        let copy = AgentItem(id: "shared", name: "Other", threadId: "other", updatedAt: "9999")
+        let pinned = AgentItem(id: "pinned", name: "Pinned", threadId: "chat", pinned: true)
+        store.connections[owner]?.workspace = WorkspaceSnapshot(threads: [thread], agents: [current, pinned])
+        store.connections["env-pc"]?.workspace = WorkspaceSnapshot(agents: [copy])
+        let prefs = WorkspacePreferences(store, snapshot: true)
+        let index = DrawerIndex(store: store, prefs: prefs, query: "", scope: .all, selected: thread.id)
+
+        #expect(index.bots.map(\.bot.name) == ["Current", "Pinned"])
+        prefs["archive.\(thread.id)"] = "true"
+        #expect(index.bots.first?.envId == owner)
+        #expect(index.bots.map(\.bot.name) == ["Current", "Pinned"])
+        #expect(index.threads.isEmpty)
+
+        let search = DrawerIndex(store: store, prefs: prefs, query: "Pinned", scope: .all, selected: thread.id)
+        #expect(search.bots.map(\.bot.name) == ["Pinned"])
+        let archived = DrawerIndex(store: store, prefs: prefs, query: "", scope: .archived, selected: thread.id)
+        #expect(archived.bots.map(\.bot.name) == ["Current"])
+    }
+
     @Test func createdBotStaysInDrawerWhenWorkspaceRefreshFails() async throws {
         let store = PreviewFixtures.makePopulatedStore()
         let env = try #require(store.activeEnvironmentId)
@@ -98,5 +122,56 @@ struct DrawerTests {
         #expect(store.activeEnvironmentId == current)
         #expect(store.connections["env-pc"]?.workspace?.threads.isEmpty == true)
         #expect(store.activeWorkspace.threads.contains(thread))
+    }
+
+    @Test func renameAndDeleteBotOnlyMutateItsOwnerAndRemoveThePrimaryChat() async throws {
+        let store = PreviewFixtures.makePopulatedStore()
+        let active = store.activeEnvironmentId
+        let thread = try #require(store.activeWorkspace.threads.first)
+        let bot = AgentItem(id: "helper", name: "Helper", threadId: thread.id)
+        let avatar = BotAvatar(shape: "cloud", color: "blue")
+        let edited = AgentItem(id: bot.id, name: "Scout", threadId: thread.id, avatar: avatar)
+        let data = try JSONEncoder().encode(edited)
+        store.connections["env-pc"]?.workspace = WorkspaceSnapshot(threads: [thread], agents: [bot])
+        store.envClients["env-pc"] = EnvironmentClient(
+            baseURL: "https://pc.invalid", authToken: nil,
+            transport: MockTransport { request in
+                #expect(request.url?.path == "/api/agents/helper")
+                if request.httpMethod == "DELETE" {
+                    return HTTPResponseData(statusCode: 204, data: Data())
+                }
+                #expect(request.httpMethod == "PATCH")
+                let body = try #require(request.httpBody)
+                let payload = try JSONSerialization.jsonObject(with: body) as? [String: Any]
+                #expect(payload?["name"] as? String == "Scout")
+                #expect((payload?["avatar"] as? [String: String])?["color"] == "blue")
+                #expect(payload?.count == 2)
+                return HTTPResponseData(statusCode: 200, data: data)
+            })
+
+        try await store.updateAgent(id: bot.id, name: "Scout", avatar: avatar, environmentId: "env-pc")
+        #expect(store.connections["env-pc"]?.workspace?.agents == [edited])
+        try await store.deleteAgent(bot, environmentId: "env-pc")
+        #expect(store.connections["env-pc"]?.workspace?.agents.isEmpty == true)
+        #expect(store.connections["env-pc"]?.workspace?.threads.isEmpty == true)
+        #expect(store.activeEnvironmentId == active)
+        #expect(store.activeWorkspace.threads.contains(thread))
+    }
+
+    @Test func renamingAPooledThreadSendsToItsOwner() async throws {
+        let store = PreviewFixtures.makePopulatedStore()
+        let thread = try #require(store.activeWorkspace.threads.first)
+        let response = try JSONEncoder().encode(thread)
+        store.connections["env-pc"]?.workspace = WorkspaceSnapshot()
+        store.envClients["env-pc"] = EnvironmentClient(
+            baseURL: "https://pc.invalid", authToken: nil,
+            transport: MockTransport { request in
+                #expect(request.url?.path == "/api/threads/\(thread.id)/rename")
+                return HTTPResponseData(statusCode: 200, data: response)
+            })
+
+        _ = try await store.renameThread(threadId: thread.id, title: thread.title, environmentId: "env-pc")
+        #expect(store.connections["env-pc"]?.workspace?.threads.first?.id == thread.id)
+        #expect(store.activeEnvironmentId != "env-pc")
     }
 }
