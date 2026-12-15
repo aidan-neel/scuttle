@@ -13,9 +13,11 @@ struct WorkRowLayoutTests {
         #expect(height(status: "completed") == 0)
     }
 
-    @Test func completedReceiptsLeaveNoGapInConversation() {
-        #expect(height(status: "completed", thinking: "Checked the build") == 0)
-        #expect(height(status: "completed", bot: false) == 0)
+    @Test func completedWorkKeepsOneCollapsedLineInConversation() {
+        let receipt = height(status: "completed", history: true)
+        #expect(height(status: "completed", thinking: "Checked the build") == receipt)
+        #expect(height(status: "completed", duration: 2100) == receipt)
+        #expect(height(status: "completed", bot: false, duration: 2100) == receipt)
     }
 
     @Test func completedToolCallsStartCollapsedToOneReceipt() {
@@ -32,12 +34,13 @@ struct WorkRowLayoutTests {
     }
 
     private func height(
-        status: String, thinking: String = "", bot: Bool = true, activities: [ActivityItem] = [], history: Bool = false
+        status: String, thinking: String = "", bot: Bool = true, duration: Double? = nil,
+        activities: [ActivityItem] = [], history: Bool = false
     ) -> CGFloat {
         let turn = ThreadTurn(
             id: "turn", threadId: "thread", userMessage: "Check", status: status,
             startedAt: Formatting.iso8601String(from: start),
-            modelSelection: ModelSelection(providerId: "test", providerKind: "test", model: "test"),
+            durationMs: duration, modelSelection: ModelSelection(providerId: "test", providerKind: "test", model: "test"),
             activities: activities)
 
         let row = VStack(spacing: 0) {

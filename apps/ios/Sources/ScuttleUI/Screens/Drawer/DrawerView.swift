@@ -120,8 +120,10 @@ struct DrawerView: View {
     }
 
     @ViewBuilder private var connectionNotice: some View {
-        if let error = store.environmentsError {
-            Text(error).font(.geist(.footnote)).foregroundStyle(palette.warning).padding(.horizontal, 24)
+        if store.environmentsError != nil || (!store.environments.isEmpty && WorkspacePool(store).targets.isEmpty
+            && !store.environmentsLoading && !store.connections.values.contains(where: { $0.refreshing })) {
+            ConnectionRecovery(store: store, manage: { present(.environments) })
+                .padding(.horizontal, 14).padding(.vertical, 8)
         } else if store.environments.isEmpty && !store.environmentsLoading {
             VStack(alignment: .leading, spacing: 6) {
                 Text("No environment connected")
@@ -143,24 +145,6 @@ struct DrawerView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(palette.raised, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
             .padding(.horizontal, 12)
-            .padding(.vertical, 8)
-        } else if let error = store.activeConnection?.lastError {
-            HStack(spacing: 10) {
-                Text(error)
-                    .font(.geist(size: 15))
-                    .foregroundStyle(palette.danger)
-                    .lineLimit(2)
-                Spacer(minLength: 6)
-                Button("Environments") { present(.environments) }
-                    .font(.geist(size: 14, weight: .medium))
-                    .foregroundStyle(palette.fg)
-                    .padding(.horizontal, 14)
-                    .frame(height: 36)
-                    .scuttleGlassControl(in: Capsule())
-                    .buttonStyle(PressableStyle())
-            }
-            .padding(.leading, 24)
-            .padding(.trailing, 16)
             .padding(.vertical, 8)
         }
     }

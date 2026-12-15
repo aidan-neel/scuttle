@@ -35,13 +35,13 @@ struct WorkProgressView: View {
     }
 
     private var canReveal: Bool {
-        !running || snapshot || (due && (!replied || steps.contains { $0.status == "running" }))
+        running && due && (!replied || steps.contains { $0.status == "running" })
     }
 
     private var visible: Bool {
         if history { return true }
-        guard running, !turn.approvals.contains(where: \.isPending) else { return false }
-        return snapshot || revealed
+        if running { return (snapshot || revealed) && !turn.approvals.contains(where: \.isPending) }
+        return revealed || hasTrace || (turn.durationMs ?? 0) > 0 || turn.completedAt != nil
     }
 
     var body: some View {
@@ -80,7 +80,7 @@ struct WorkProgressView: View {
             } label: {
                 HStack(spacing: 4) {
                     statusClock
-                        .animation(reduced ? nil : .smooth(duration: 0.28), value: running)
+                        .animation(reduced ? nil : .easeInOut(duration: 0.24), value: running)
                     if hasTrace {
                         ScuttleIcon(.chevronRight, size: 12)
                             .foregroundStyle(toneColor)
@@ -232,7 +232,7 @@ private struct WorkingClock: View {
                 Text("Working for 1s").foregroundStyle(palette.fgMuted)
             } else {
                 TimelineView(.periodic(from: start, by: 1)) { context in
-                    let ms = max(0, context.date.timeIntervalSince(start) * 1000)
+                    let ms = max(1000, context.date.timeIntervalSince(start) * 1000)
                     ShimmerText(text: "Working for \(WorkProgressView.formatElapsed(ms))")
                 }
             }

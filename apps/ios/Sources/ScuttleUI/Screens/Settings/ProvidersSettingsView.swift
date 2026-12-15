@@ -30,8 +30,10 @@ struct ProvidersSettingsView: View {
                 if let error {
                     Text(error).font(.geist(.footnote)).foregroundStyle(palette.danger)
                 }
-                if catalog.rows.isEmpty {
-                    Text(targets.isEmpty ? "No machines online" : "No providers found")
+                if targets.isEmpty {
+                    ConnectionRecovery(store: store)
+                } else if catalog.rows.isEmpty {
+                    Text("No providers found")
                         .font(.geist(.body)).foregroundStyle(palette.fgSubtle)
                         .frame(maxWidth: .infinity).padding(.top, 36)
                 } else {
@@ -185,7 +187,7 @@ private struct AddProviderSheet: View {
                             }
                             .font(.geist(.subheadline))
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(PressableStyle(pressedScale: 0.97))
                         TextField("Name (e.g. Claude Work)", text: $name)
                             .textFieldStyle(.plain).padding(10)
                             .background(palette.recessed, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
@@ -206,7 +208,7 @@ private struct AddProviderSheet: View {
                         .background(palette.primaryFill, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                         .foregroundStyle(palette.onPrimary)
                 }
-                .buttonStyle(.plain).disabled(busy || name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                .buttonStyle(PressableStyle(pressedScale: 0.97)).disabled(busy || name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }
             .foregroundStyle(palette.fg)
         }
