@@ -11,27 +11,20 @@ struct DrawerView: View {
 
     @Environment(WorkspacePreferences.self) private var prefs
     @Environment(\.palette) private var palette
-    @Environment(\.isSnapshotRendering) private var snapshot
     @State private var query = ""
     @State private var scope: SearchScope = .all
     @State private var showPinned = true
-    @State private var showWorkerHistory = false
+    @State private var deleting: UnifiedThread?
+    @State private var deleteError: String?
     @FocusState private var searchFocused: Bool
 
     var body: some View {
         let index = DrawerIndex(store: store, prefs: prefs, query: query, scope: scope)
         let isFiltering = index.isFiltering
 
-        ScuttleScroll {
-            if snapshot {
-                VStack(alignment: .leading, spacing: 0) { listing(index) }
-                    .padding(.bottom, 16)
-            } else {
-                LazyVStack(alignment: .leading, spacing: 0) { listing(index) }
-                    .padding(.bottom, 16)
-            }
+        ScuttleActionList {
+            listing(index)
         }
-        .scrollBounceBehavior(.always, axes: .vertical)
         .refreshable { await store.refreshAccountAndWorkspaces() }
         .safeAreaInset(edge: .top, spacing: 0) { header }
         .safeAreaInset(edge: .bottom, spacing: 0) {
@@ -42,7 +35,36 @@ struct DrawerView: View {
             )
         }
         .foregroundStyle(palette.fg)
-        .buttonStyle(.plain)
+        .confirmationDialog(
+            "Delete thread?", isPresented: Binding(
+                get: { deleting != nil }, set: { if !$0 { deleting = nil } }
+            ), titleVisibility: .visible, presenting: deleting
+        ) { entry in
+            Button("Delete thread", role: .destructive) { delete(entry) }
+            Button("Cancel", role: .cancel) {}
+        } message: { entry in
+            Text(prefs.title(entry.thread))
+        }
+        .alert("Couldn’t delete thread", isPresented: Binding(
+            get: { deleteError != nil }, set: { if !$0 { deleteError = nil } }
+        )) {
+            Button("OK") {}
+        } message: {
+            Text(deleteError ?? "")
+        }
+    }
+
+    private func delete(_ entry: UnifiedThread) {
+        Task {
+            do {
+                try await store.deleteThread(id: entry.thread.id, environmentId: entry.envId)
+                if selected == entry.thread.id && store.activeEnvironmentId == entry.envId {
+                    onArchiveActive?()
+                }
+            } catch {
+                deleteError = error.localizedDescription
+            }
+        }
     }
 
     @ViewBuilder private func listing(_ index: DrawerIndex) -> some View {
@@ -193,23 +215,16 @@ struct DrawerView: View {
 
     @ViewBuilder private func library(_ threads: [UnifiedThread]) -> some View {
         let pinned = threads.filter { prefs.pinned($0.thread) }
-        let unpinned = threads.filter { !prefs.pinned($0.thread) }
-        let recents = unpinned.filter { !$0.thread.isWorker }
-        let workers = unpinned.filter(\.thread.isWorker)
+        let recents = threads.filter { !prefs.pinned($0.thread) }
 
         if !pinned.isEmpty {
-            collapsibleHeader("Pinned", count: nil, isExpanded: $showPinned)
+            pinnedHeader
             if showPinned { threadRows(pinned) }
         }
 
         if !recents.isEmpty {
             sectionHeader("Recents")
             threadRows(recents)
-        }
-
-        if !workers.isEmpty {
-            collapsibleHeader("Worker history", count: workers.count, isExpanded: $showWorkerHistory)
-            if showWorkerHistory { threadRows(workers) }
         }
     }
 
@@ -250,7 +265,8 @@ struct DrawerView: View {
                 machineName: showsMachine ? entry.machineName : nil,
                 machineOnline: entry.machineOnline,
                 present: present,
-                onArchiveActive: onArchiveActive
+                onArchiveActive: onArchiveActive,
+                requestDelete: { deleting = entry }
             ) {
                 navigate(entry.envId, .thread(entry.thread.id))
             }
@@ -267,20 +283,16 @@ struct DrawerView: View {
             .accessibilityAddTraits(.isHeader)
     }
 
-    private func collapsibleHeader(_ title: String, count: Int?, isExpanded: Binding<Bool>) -> some View {
+    private var pinnedHeader: some View {
         Button {
-            withAnimation(Motion.snappy) { isExpanded.wrappedValue.toggle() }
+            withAnimation(Motion.snappy) { showPinned.toggle() }
         } label: {
             HStack(spacing: 8) {
-                Text(title)
+                Text("Pinned")
                     .font(.geist(size: 15, weight: .medium))
                 Spacer(minLength: 8)
-                if let count {
-                    Text("\(count)")
-                        .font(.geist(size: 15).monospacedDigit())
-                }
                 ScuttleIcon(.chevronDown, size: 17)
-                    .rotationEffect(.degrees(isExpanded.wrappedValue ? 0 : -90))
+                    .rotationEffect(.degrees(showPinned ? 0 : -90))
             }
             .foregroundStyle(palette.fgSubtle)
             .padding(.horizontal, 12)
@@ -290,7 +302,7 @@ struct DrawerView: View {
         .padding(.horizontal, 12)
         .padding(.top, 18)
         .accessibilityAddTraits(.isHeader)
-        .accessibilityValue(isExpanded.wrappedValue ? "Expanded" : "Collapsed")
+        .accessibilityValue(showPinned ? "Expanded" : "Collapsed")
     }
 
     private var showsMachine: Bool {

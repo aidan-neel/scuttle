@@ -28,46 +28,27 @@ struct ActionMenu<Content: View, Label: View>: View {
     }
 }
 
-struct SwipeRow<Content: View, Actions: View>: View {
+struct ScuttleActionList<Content: View>: View {
     @ViewBuilder var content: () -> Content
-    @ViewBuilder var actions: () -> Actions
-    @State private var revealed = false
-    private let actionWidth: CGFloat = 132
-    @GestureState(resetTransaction: Transaction(animation: Motion.snappy)) private var drag: CGFloat = 0
+    @Environment(\.isSnapshotRendering) private var snapshot
 
     var body: some View {
-        let base: CGFloat = revealed ? -actionWidth : 0
-        let offset = max(-actionWidth, min(0, base + drag))
-        ZStack(alignment: .trailing) {
-            if offset < 0 {
-                HStack(spacing: 0, content: actions)
-                    .labelStyle(.iconOnly).frame(width: actionWidth)
-                    .background(.primary.opacity(0.06))
-                    .simultaneousGesture(TapGesture().onEnded { revealed = false })
+        if snapshot {
+            ScuttleScroll { VStack(alignment: .leading, spacing: 0, content: content) }
+        } else {
+            List {
+                content()
+                    .listRowInsets(EdgeInsets())
+                    .listRowSeparator(.hidden)
+                    .listRowBackground(Color.clear)
             }
-            content()
-                .allowsHitTesting(!revealed && drag == 0)
-                .overlay {
-                    if revealed || drag != 0 {
-                        Color.clear.contentShape(Rectangle())
-                            .onTapGesture { withAnimation(Motion.snappy) { revealed = false } }
-                    }
-                }
-                .offset(x: offset)
+            .listStyle(.plain)
+            .environment(\.defaultMinListRowHeight, 0)
+            .scrollContentBackground(.hidden)
+            .scrollDismissesKeyboard(.interactively)
+            .scrollBounceBehavior(.always, axes: .vertical)
+            .contentMargins(.vertical, 0, for: .scrollContent)
         }
-        .clipped()
-        .simultaneousGesture(
-            DragGesture(minimumDistance: 14)
-                .updating($drag) { value, state, _ in
-                    if abs(value.translation.width) > abs(value.translation.height) * 1.5 {
-                        state = value.translation.width
-                    }
-                }
-                .onEnded { value in
-                    guard abs(value.translation.width) > abs(value.translation.height) * 1.5 else { return }
-                    let predicted = base + value.predictedEndTranslation.width
-                    withAnimation(Motion.snappy) { revealed = predicted < -48 }
-                })
     }
 }
 

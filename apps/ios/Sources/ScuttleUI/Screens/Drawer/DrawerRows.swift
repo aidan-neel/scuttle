@@ -18,6 +18,7 @@ struct DrawerRow: View {
     var machineOnline: Bool = true
     let present: (ShellSheet) -> Void
     let onArchiveActive: (() -> Void)?
+    let requestDelete: () -> Void
     let open: () -> Void
 
     @Environment(WorkspacePreferences.self) private var prefs
@@ -26,44 +27,49 @@ struct DrawerRow: View {
     @State private var name = ""
 
     var body: some View {
-        SwipeRow {
-            Button(action: open) { row }
-                .buttonStyle(RowButtonStyle())
-                .accessibilityAddTraits(selected ? .isSelected : [])
-                .contextMenu {
-                    Button("Rename", icon: .pencil) {
-                        name = prefs.title(thread)
-                        renaming = true
-                    }
-                    Button("Move to environment", icon: .arrowLeftRight) { present(.move(thread)) }
-                    actions
+        Button(action: open) { row }
+            .buttonStyle(.plain)
+            .padding(.horizontal, 12)
+            .accessibilityAddTraits(selected ? .isSelected : [])
+            .contextMenu {
+                Button("Rename", icon: .pencil) {
+                    name = prefs.title(thread)
+                    renaming = true
                 }
-        } actions: {
-            actions
-        }
-        .padding(.horizontal, 12)
-        .alert("Rename thread", isPresented: $renaming) {
-            TextField("Title", text: $name)
-            Button("Save") { prefs.rename(thread, to: name, store: store) }
-            .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-            Button("Cancel", role: .cancel) {}
-        }
+                Button("Move to environment", icon: .arrowLeftRight) { present(.move(thread)) }
+                Button(pinned ? "Unpin" : "Pin", icon: pinned ? .pinSolid : .pin, action: togglePin)
+                Button(archived ? "Unarchive" : "Archive", icon: .archive, action: toggleArchive)
+                Button(role: .destructive, action: requestDelete) { Label("Delete", icon: .trash) }
+            }
+            .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                Button("Delete", systemImage: "trash", action: requestDelete)
+                    .tint(.red)
+                Button(archived ? "Unarchive" : "Archive", systemImage: "archivebox", action: toggleArchive)
+                    .tint(.gray)
+            }
+            .swipeActions(edge: .leading) {
+                Button(pinned ? "Unpin" : "Pin", systemImage: pinned ? "pin.slash" : "pin", action: togglePin)
+                    .tint(palette.accent)
+            }
+            .alert("Rename thread", isPresented: $renaming) {
+                TextField("Title", text: $name)
+                Button("Save") { prefs.rename(thread, to: name, store: store) }
+                .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                Button("Cancel", role: .cancel) {}
+            }
     }
 
-    @ViewBuilder private var actions: some View {
-        let pinned = prefs.pinned(thread)
-        let archived = prefs.archived(thread)
-        Button {
-            prefs["pin.\(thread.id)"] = String(!pinned)
-        } label: {
-            Label(pinned ? "Unpin" : "Pin", icon: pinned ? .pinSolid : .pin).frame(width: 66, height: 44)
-        }
-        Button {
-            prefs["archive.\(thread.id)"] = String(!archived)
-            if selected && !archived { onArchiveActive?() }
-        } label: {
-            Label(archived ? "Unarchive" : "Archive", icon: .archive).frame(width: 66, height: 44)
-        }
+    private var pinned: Bool { prefs.pinned(thread) }
+    private var archived: Bool { prefs.archived(thread) }
+
+    private func togglePin() {
+        prefs["pin.\(thread.id)"] = String(!pinned)
+    }
+
+    private func toggleArchive() {
+        let archiving = !archived
+        prefs["archive.\(thread.id)"] = String(archiving)
+        if selected && archiving { onArchiveActive?() }
     }
 
     private var status: (word: String, color: Color) {
@@ -238,6 +244,8 @@ struct UnifiedBot: Identifiable {
     let bot: AgentItem
     let thread: ThreadItem?
 
+    var needsInput: Bool { thread?.status.isNeedsInput == true }
+
     var id: String { "\(envId ?? "local"):\(bot.id)" }
 }
 
@@ -267,7 +275,7 @@ struct BotListRow: View {
                 }
                 .lineLimit(1)
                 Spacer(minLength: 6)
-                if entry.thread?.status.isNeedsInput == true || entry.bot.needsAttention == true {
+                if entry.needsInput {
                     Circle().fill(palette.warning).frame(width: 7, height: 7)
                 } else if entry.thread?.unreadAt != nil {
                     Circle().fill(palette.accent).frame(width: 7, height: 7)
@@ -288,7 +296,7 @@ struct BotListRow: View {
     }
 
     @ViewBuilder private var subtitle: some View {
-        if entry.thread?.status.isNeedsInput == true || entry.bot.needsAttention == true {
+        if entry.needsInput {
             HStack(spacing: 4) {
                 ScuttleIcon(.questionCircle, size: 16)
                 Text("Needs you")

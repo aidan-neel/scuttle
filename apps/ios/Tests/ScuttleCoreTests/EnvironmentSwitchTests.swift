@@ -4,7 +4,7 @@ import Testing
 
 @MainActor
 struct EnvironmentSwitchTests {
-    @Test func workersStayInWorkerHistoryRegardlessOfStatusOrUnreadUpdates() throws {
+    @Test func workerIdentitySurvivesStatusAndUnreadUpdates() throws {
         func decode(_ fields: String) throws -> ThreadItem {
             let json = """
             {

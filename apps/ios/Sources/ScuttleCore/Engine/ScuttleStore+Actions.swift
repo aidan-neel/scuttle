@@ -276,6 +276,16 @@ extension ScuttleStore {
         return outcome
     }
 
+    public func deleteThread(id: String, environmentId: String?) async throws {
+        let owner = environmentId ?? activeEnvironmentId
+        let client = try await clientForEnvironment(owner)
+        try await client.deleteThread(threadId: id)
+
+        guard let owner else { return }
+        applyEventToWorkspace(envId: owner, event: .threadDeleted(id))
+        if activeEnvironmentId == owner { threadDetails[id] = nil }
+    }
+
     public func cancelQueuedTurn(_ item: QueuedTurn) async throws {
         let env = activeEnvironmentId
         let client = try await activeEnvironmentClient()
