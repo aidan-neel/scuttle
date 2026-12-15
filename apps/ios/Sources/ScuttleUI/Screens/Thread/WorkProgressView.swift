@@ -178,7 +178,7 @@ struct WorkProgressView: View {
         .padding(.top, 2)
     }
 
-    static func formatElapsed(_ ms: Double) -> String {
+    nonisolated static func formatElapsed(_ ms: Double) -> String {
         let total = max(0, Int((ms / 1000).rounded(.down)))
         if total < 60 { return "\(total)s" }
         let mins = total / 60

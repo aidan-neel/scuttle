@@ -361,12 +361,14 @@ public struct UsageTimePointProvider: Codable, Sendable, Equatable, Identifiable
 
 public struct UsageTimePoint: Codable, Sendable, Equatable, Identifiable {
     public let timestamp: String?
+    public let bucket: String?
+    public let sessions: Int?
     public let label: String
     public let processedTokens: Double
     public let costUsd: Double?
     public let byProvider: [UsageTimePointProvider]?
 
-    public var id: String { timestamp ?? label }
+    public var id: String { bucket ?? timestamp ?? label }
 }
 
 public struct UsageReport: Codable, Sendable, Equatable {

@@ -387,6 +387,13 @@ public struct PendingApproval: Codable, Sendable, Equatable, Identifiable {
     public var isPending: Bool { status == "pending" }
 }
 
+public struct TurnUsage: Codable, Sendable, Equatable {
+    public let inputTokens: Double
+    public let outputTokens: Double
+    public let cacheReadTokens: Double?
+    public let cacheCreationTokens: Double?
+}
+
 public struct ThreadTurn: Codable, Sendable, Equatable, Identifiable {
     public let id: String
     public let threadId: String
@@ -400,6 +407,7 @@ public struct ThreadTurn: Codable, Sendable, Equatable, Identifiable {
     public let completedAt: String?
     public let durationMs: Double?
     public let costUsd: Double?
+    public let usage: TurnUsage?
     public let error: String?
     public let modelSelection: ModelSelection
     public internal(set) var activities: [ActivityItem]
@@ -418,6 +426,7 @@ public struct ThreadTurn: Codable, Sendable, Equatable, Identifiable {
         completedAt: String? = nil,
         durationMs: Double? = nil,
         costUsd: Double? = nil,
+        usage: TurnUsage? = nil,
         error: String? = nil,
         modelSelection: ModelSelection,
         activities: [ActivityItem] = [],
@@ -435,6 +444,7 @@ public struct ThreadTurn: Codable, Sendable, Equatable, Identifiable {
         self.completedAt = completedAt
         self.durationMs = durationMs
         self.costUsd = costUsd
+        self.usage = usage
         self.error = error
         self.modelSelection = modelSelection
         self.activities = activities
