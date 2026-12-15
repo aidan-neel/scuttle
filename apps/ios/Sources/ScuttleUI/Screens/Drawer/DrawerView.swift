@@ -122,7 +122,7 @@ struct DrawerView: View {
     @ViewBuilder private var connectionNotice: some View {
         if store.environmentsError != nil || (!store.environments.isEmpty && WorkspacePool(store).targets.isEmpty
             && !store.environmentsLoading && !store.connections.values.contains(where: { $0.refreshing })) {
-            ConnectionRecovery(store: store, manage: { present(.environments) })
+            ConnectionRecovery(store: store, retryChat: selected, manage: { present(.environments) })
                 .padding(.horizontal, 14).padding(.vertical, 8)
         } else if store.environments.isEmpty && !store.environmentsLoading {
             VStack(alignment: .leading, spacing: 6) {
