@@ -9,8 +9,6 @@ struct CreateBotSheet: View {
     @Environment(\.palette) private var palette
     @Environment(\.dismiss) private var dismiss
     @State private var name = ""
-    @State private var purpose = ""
-    @State private var instructions = ""
     @State private var shape: BotShapeKind = .cloud
     @State private var color = "teal"
     @State private var selectedEnvId: String?
@@ -49,12 +47,7 @@ struct CreateBotSheet: View {
             VStack(alignment: .leading, spacing: 18) {
                 avatarPicker
 
-                VStack(alignment: .leading, spacing: 10) {
-                    botInput("Name (e.g. Scuttle Engineer)", text: $name)
-                        .autocorrectionDisabled()
-                    botInput("Purpose (optional)", text: $purpose)
-                    botInput("Instructions (optional)", text: $instructions, multiline: true)
-                }
+                nameField
 
                 GroupedSection(title: "Setup") {
                     ActionMenu {
@@ -217,22 +210,17 @@ struct CreateBotSheet: View {
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
-    private func botInput(_ placeholder: String, text: Binding<String>, multiline: Bool = false) -> some View {
+    private var nameField: some View {
         let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
-        return TextField(
-            placeholder,
-            text: text,
-            prompt: Text(placeholder).foregroundStyle(palette.fgSubtle),
-            axis: multiline ? .vertical : .horizontal
-        )
-        .textFieldStyle(.plain)
-        .font(.system(size: 17))
-        .foregroundStyle(palette.fg)
-        .lineLimit(multiline ? 3...6 : 1...1)
-        .padding(.horizontal, 16)
-        .padding(.vertical, 13)
-        .background(palette.panel, in: shape)
-        .overlay { shape.strokeBorder(palette.edge, lineWidth: 0.75) }
+        return TextField("Name", text: $name, prompt: Text("Name").foregroundStyle(palette.fgSubtle))
+            .autocorrectionDisabled()
+            .textFieldStyle(.plain)
+            .font(.system(size: 17))
+            .foregroundStyle(palette.fg)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 13)
+            .background(palette.panel, in: shape)
+            .overlay { shape.strokeBorder(palette.edge, lineWidth: 0.75) }
     }
 
     private var modelRow: some View {
@@ -296,12 +284,8 @@ struct CreateBotSheet: View {
                     effort: chosenEffort.isEmpty ? nil : chosenEffort
                 )
             }
-            let trimmedPurpose = purpose.trimmingCharacters(in: .whitespacesAndNewlines)
-            let trimmedInstructions = instructions.trimmingCharacters(in: .whitespacesAndNewlines)
             let created = try await store.createAgent(
                 name: trimmedName,
-                purpose: trimmedPurpose.isEmpty ? nil : trimmedPurpose,
-                instructionsMd: trimmedInstructions.isEmpty ? nil : trimmedInstructions,
                 avatar: BotAvatar(shape: shape.rawValue, color: color),
                 projectId: projectId,
                 modelSelection: selection,
