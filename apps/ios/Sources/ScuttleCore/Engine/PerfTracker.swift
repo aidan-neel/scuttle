@@ -181,7 +181,7 @@ public enum Formatting {
     }
 
     private static let fallbackLock = OSAllocatedUnfairLock(initialState: FallbackFormatters())
-    private static let isoStyle = Date.ISO8601FormatStyle()
+    private static let isoStyle = Date.ISO8601FormatStyle(includingFractionalSeconds: true)
 
     public static func iso8601String(from date: Date = Date()) -> String {
         isoStyle.format(date)

@@ -12,14 +12,14 @@ struct MachineRow: View {
     var body: some View {
         HStack(spacing: 10) {
             ScuttleIcon(glyph, size: 22)
-                .foregroundStyle(isActive ? palette.accentText : palette.fgMuted)
+                .foregroundStyle(isActive ? palette.fg : palette.fgMuted)
                 .frame(width: 34, height: 34)
-                .background(isActive ? palette.accent.opacity(0.14) : palette.chipFill, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                .background(palette.chipFill, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
 
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 6) {
                     Text(prefs.name(environment))
-                        .font(.geist(.subheadline, weight: isActive ? .semibold : .medium))
+                        .font(.geist(.subheadline, weight: isActive ? .medium : .regular))
                         .foregroundStyle(offline ? palette.fgMuted : palette.fg)
                     if isActive {
                         ScuttleIcon(.check, size: 16).foregroundStyle(palette.accentText)
@@ -39,7 +39,7 @@ struct MachineRow: View {
         }
         .lineLimit(1)
         .padding(.leading, 12).padding(.trailing, 14).padding(.vertical, 13)
-        .background(isActive ? palette.accent.opacity(0.055) : .clear)
+        .background(isActive ? palette.raised : .clear)
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(isActive ? .isSelected : [])

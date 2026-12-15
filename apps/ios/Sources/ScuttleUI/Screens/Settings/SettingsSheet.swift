@@ -40,12 +40,12 @@ struct SettingsSheet: View {
                 prefs["model"] = picked.id
             }
             .environment(prefs)
-            .scuttleSheet(palette: palette, detents: [.medium, .large])
+            .scuttleSheet(palette: palette)
         }
         .sheet(isPresented: $managingEnvironments) {
             EnvironmentsSheet(store: store)
                 .environment(prefs)
-                .scuttleSheet(palette: palette, detents: [.medium, .large])
+                .scuttleSheet(palette: palette)
         }
     }
 

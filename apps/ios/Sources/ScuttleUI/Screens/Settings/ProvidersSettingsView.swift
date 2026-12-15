@@ -82,10 +82,10 @@ struct ProvidersSettingsView: View {
         .navigationTitle("Providers")
         .task(id: store.activeEnvironmentId) { await loadAuth() }
         .sheet(isPresented: $showingAdd) {
-            AddProviderSheet(store: store).scuttleSheet(palette: palette, detents: [.medium, .large])
+            AddProviderSheet(store: store).scuttleSheet(palette: palette)
         }
         .sheet(isPresented: $showingRegistry) {
-            AcpRegistrySheet(store: store).scuttleSheet(palette: palette, detents: [.medium, .large])
+            AcpRegistrySheet(store: store).scuttleSheet(palette: palette)
         }
     }
 

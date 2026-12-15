@@ -238,6 +238,8 @@ struct ScuttleCoreTests {
         let iso = Formatting.iso8601String(from: base)
         let parsed = Formatting.parseISO8601(iso)
         #expect(parsed == base)
+        let subsecond = base.addingTimeInterval(0.875)
+        #expect(Formatting.parseISO8601(Formatting.iso8601String(from: subsecond)) == subsecond)
         #expect(Formatting.relativeTime(iso, now: base.addingTimeInterval(5)) == "now")
         #expect(Formatting.relativeTime(iso, now: base.addingTimeInterval(120)) == "2m")
         #expect(Formatting.parseISO8601("2026-12-13T10:00:00.250Z") != nil)

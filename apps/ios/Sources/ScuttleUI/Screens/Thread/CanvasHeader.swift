@@ -85,7 +85,7 @@ struct HeaderTitle: View {
                     BotIdenticonView(avatar: bot.avatar ?? BotAvatar(), size: 24, mood: .idle)
                 }
                 Text(title)
-                    .font(.geist(size: 17, weight: .semibold))
+                    .font(.geist(size: 17, weight: .medium))
                     .foregroundStyle(palette.fg)
                     .lineLimit(1)
             }

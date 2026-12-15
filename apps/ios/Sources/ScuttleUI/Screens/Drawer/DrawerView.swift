@@ -180,7 +180,7 @@ struct DrawerView: View {
             }
             .buttonStyle(PressableStyle())
         }
-        .font(.geist(size: 15, weight: .semibold))
+        .font(.geist(size: 15, weight: .medium))
         .padding(.horizontal, 24)
 
         if bots.isEmpty {
@@ -216,8 +216,8 @@ struct DrawerView: View {
     @ViewBuilder private func library(_ threads: [UnifiedThread]) -> some View {
         let pinned = threads.filter { prefs.pinned($0.thread) }
         let unpinned = threads.filter { !prefs.pinned($0.thread) }
-        let recents = unpinned.filter { !$0.thread.isIdleWorker }
-        let workers = unpinned.filter(\.thread.isIdleWorker)
+        let recents = unpinned.filter { !$0.thread.isWorker }
+        let workers = unpinned.filter(\.thread.isWorker)
 
         if !pinned.isEmpty {
             collapsibleHeader("Pinned", count: nil, isExpanded: $showPinned)
@@ -281,7 +281,7 @@ struct DrawerView: View {
 
     private func sectionHeader(_ title: String) -> some View {
         Text(title)
-            .font(.geist(size: 15, weight: .semibold))
+            .font(.geist(size: 15, weight: .medium))
             .foregroundStyle(palette.fgSubtle)
             .frame(maxWidth: .infinity, minHeight: 40, alignment: .leading)
             .padding(.horizontal, 24)
@@ -295,7 +295,7 @@ struct DrawerView: View {
         } label: {
             HStack(spacing: 8) {
                 Text(title)
-                    .font(.geist(size: 15, weight: .semibold))
+                    .font(.geist(size: 15, weight: .medium))
                 Spacer(minLength: 8)
                 if let count {
                     Text("\(count)")

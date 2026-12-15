@@ -6,6 +6,8 @@ import Testing
 
 @MainActor
 struct WorkRowLayoutTests {
+    private let start = Date(timeIntervalSince1970: 1_797_156_000.875)
+
     @Test func unrevealedWorkAndEmptyBotReceiptsTakeNoSpace() {
         #expect(height(status: "running") == 0)
         #expect(height(status: "completed") == 0)
@@ -21,7 +23,7 @@ struct WorkRowLayoutTests {
             ActivityItem(
                 id: "tool-\(index)", turnId: "turn", threadId: "thread", kind: "tool",
                 label: "Ran scuttle delegate task", activeLabel: "Delegating",
-                status: "completed", startedAt: Formatting.iso8601String(from: Date()))
+                status: "completed", startedAt: Formatting.iso8601String(from: start))
         }
 
         let receipt = height(status: "completed", thinking: "Checked the build")
@@ -33,14 +35,14 @@ struct WorkRowLayoutTests {
     ) -> CGFloat {
         let turn = ThreadTurn(
             id: "turn", threadId: "thread", userMessage: "Check", status: status,
-            startedAt: Formatting.iso8601String(from: Date()),
+            startedAt: Formatting.iso8601String(from: start),
             modelSelection: ModelSelection(providerId: "test", providerKind: "test", model: "test"),
             activities: activities)
 
         let row = VStack(spacing: 0) {
             WorkProgressView(
                 turn: turn, thinkingText: thinking, running: status == "running",
-                bot: bot, replied: false)
+                bot: bot, replied: false, now: { start })
             Color.clear.frame(width: 320, height: 1)
         }
 

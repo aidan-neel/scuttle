@@ -2,6 +2,8 @@ import SwiftUI
 
 struct RevealDrawer<Drawer: View, Canvas: View>: View {
     @Binding var isOpen: Bool
+    let canOpen: Bool
+    let onBack: () -> Void
     @ViewBuilder var drawer: () -> Drawer
     @ViewBuilder var canvas: () -> Canvas
 
@@ -68,11 +70,18 @@ struct RevealDrawer<Drawer: View, Canvas: View>: View {
     private func dragGesture(width: CGFloat) -> some Gesture {
         DragGesture(minimumDistance: 12)
             .updating($drag) { value, state, _ in
-                guard isTracking(value) else { return }
+                guard canOpen, isTracking(value) else { return }
                 state = value.translation.width
             }
             .onEnded { value in
                 guard isTracking(value) else { return }
+                if !canOpen {
+                    if value.translation.width > 36 && value.predictedEndTranslation.width > width / 3 {
+                        onBack()
+                    }
+                    return
+                }
+
                 let landing = (isOpen ? width : 0) + value.predictedEndTranslation.width
                 setOpen(landing > width / 2)
             }
