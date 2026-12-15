@@ -125,7 +125,10 @@ struct DrawerShell: View {
             navigate: openRoute,
             compose: startDraft,
             present: { sheet = $0 },
-            onArchiveActive: leaveCurrentThread
+            onThreadRemoved: { entry in
+                guard currentThreadId == entry.thread.id, store.activeEnvironmentId == entry.envId else { return }
+                leaveCurrentThread()
+            }
         )
     }
 

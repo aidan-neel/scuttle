@@ -7,7 +7,7 @@ struct DrawerView: View {
     let navigate: (String?, ShellRoute) -> Void
     let compose: () -> Void
     let present: (ShellSheet) -> Void
-    let onArchiveActive: (() -> Void)?
+    let onThreadRemoved: (UnifiedThread) -> Void
 
     @Environment(WorkspacePreferences.self) private var prefs
     @Environment(\.palette) private var palette
@@ -58,9 +58,7 @@ struct DrawerView: View {
         Task {
             do {
                 try await store.deleteThread(id: entry.thread.id, environmentId: entry.envId)
-                if selected == entry.thread.id && store.activeEnvironmentId == entry.envId {
-                    onArchiveActive?()
-                }
+                onThreadRemoved(entry)
             } catch {
                 deleteError = error.localizedDescription
             }
@@ -265,7 +263,7 @@ struct DrawerView: View {
                 machineName: showsMachine ? entry.machineName : nil,
                 machineOnline: entry.machineOnline,
                 present: present,
-                onArchiveActive: onArchiveActive,
+                onArchiveActive: { onThreadRemoved(entry) },
                 requestDelete: { deleting = entry }
             ) {
                 navigate(entry.envId, .thread(entry.thread.id))
