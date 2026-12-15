@@ -150,28 +150,6 @@ struct DrawerView: View {
             && !store.environmentsLoading && !store.connections.values.contains(where: { $0.refreshing })) {
             ConnectionRecovery(store: store, retryChat: selected, manage: { present(.environments) })
                 .padding(.horizontal, 14).padding(.vertical, 8)
-        } else if store.environments.isEmpty && !store.environmentsLoading {
-            VStack(alignment: .leading, spacing: 6) {
-                Text("No environment connected")
-                    .font(.geist(size: 17, weight: .semibold))
-                Text("Pair a machine or add a server URL to sync bots, projects, and providers.")
-                    .font(.geist(size: 15))
-                    .foregroundStyle(palette.fgSubtle)
-                    .fixedSize(horizontal: false, vertical: true)
-                Button("Set up a machine") { present(.environments) }
-                    .font(.geist(size: 15, weight: .semibold))
-                    .foregroundStyle(palette.onPrimary)
-                    .padding(.horizontal, 16)
-                    .frame(height: 40)
-                    .scuttlePrimaryButton(in: Capsule())
-                    .buttonStyle(PressableStyle())
-                    .padding(.top, 6)
-            }
-            .padding(16)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(palette.raised, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-            .padding(.horizontal, 12)
-            .padding(.vertical, 8)
         }
     }
 

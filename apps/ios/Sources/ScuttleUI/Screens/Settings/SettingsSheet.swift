@@ -53,7 +53,7 @@ struct SettingsSheet: View {
         SheetScaffold(title: "Settings") {
             VStack(alignment: .leading, spacing: 20) {
                 account
-                workspaceSection
+                if !store.environments.isEmpty { workspaceSection }
                 GroupedSection(title: "Appearance & Sync") {
                     ThemeSwatchPicker(selection: store.preferences.theme, onSelect: selectTheme)
                     Hairline(leadingInset: 14)
@@ -87,16 +87,18 @@ struct SettingsSheet: View {
                         }.accessibilityLabel("Haptics")
                     }
                 }
-                defaults
-                GroupedSection(title: "Connection") {
-                    row(store.activeEnvironment.map(prefs.name) ?? "Route") {
-                        Text(store.activeEnvironment.map { store.routeLabel(for: $0) } ?? "Offline").foregroundStyle(palette.fgSubtle)
-                    }
-                    Hairline(leadingInset: 14)
-                    row("Show performance HUD") {
-                        ScuttleSwitch(isOn: store.preferences.showPerfHud) {
-                            store.updatePreferences { $0.showPerfHud.toggle() }
-                        }.accessibilityLabel("Show performance HUD")
+                if !store.environments.isEmpty {
+                    defaults
+                    GroupedSection(title: "Connection") {
+                        row(store.activeEnvironment.map(prefs.name) ?? "Route") {
+                            Text(store.activeEnvironment.map { store.routeLabel(for: $0) } ?? "Offline").foregroundStyle(palette.fgSubtle)
+                        }
+                        Hairline(leadingInset: 14)
+                        row("Show performance HUD") {
+                            ScuttleSwitch(isOn: store.preferences.showPerfHud) {
+                                store.updatePreferences { $0.showPerfHud.toggle() }
+                            }.accessibilityLabel("Show performance HUD")
+                        }
                     }
                 }
                 GroupedSection(title: "About") {

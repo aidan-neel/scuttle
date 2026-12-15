@@ -7,10 +7,10 @@ extension ScuttleStore {
         refreshGeneration &+= 1
         let generation = refreshGeneration
         if !background { environmentsLoading = true }
-        environmentsError = nil
         do {
             let fetched = try await makeConnectClient().listEnvironments(token: token)
             guard generation == refreshGeneration else { return }
+            environmentsError = nil
             let custom = environments.filter { $0.isCustomDirect == true }
             let merged = fetched + custom
             let previous = environments

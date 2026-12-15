@@ -53,6 +53,7 @@ extension ScuttleStore {
 
         switch auth {
         case .signedIn:
+            environmentsLoading = true
             restorePendingSettings()
             Task { await self.refreshEnvironments() }
             Task { await self.pullSyncedSettings() }
@@ -226,6 +227,7 @@ extension ScuttleStore {
         cache.writeSecret(token, forKey: "session_token")
         let session = PersistedSession(kind: "signed-in", user: user, connectURL: preferences.connectURL, directURL: nil, label: nil)
         persistEncoded(session, forKey: "auth_session")
+        environmentsLoading = true
         auth = .signedIn(user: user, sessionToken: token, connectURL: preferences.connectURL)
         restorePendingSettings()
         await withTaskGroup(of: Void.self) { group in
