@@ -3,6 +3,7 @@ import SwiftUI
 struct SheetScaffold<Content: View>: View {
     let title: String
     var subtitle: String?
+    var usesActionList = false
     @ViewBuilder var content: () -> Content
 
     @Environment(\.palette) private var palette
@@ -14,15 +15,20 @@ struct SheetScaffold<Content: View>: View {
                 .padding(.top, 18)
                 .background(SheetMeasurement())
 
-            ScuttleScroll {
-                content()
-                    .padding(.horizontal, 16)
-                    .padding(.bottom, 12)
-                    .background(SheetMeasurement())
+            if usesActionList {
+                ScuttleActionList { measuredContent }
+            } else {
+                ScuttleScroll { measuredContent.padding(.bottom, 12) }
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .background(palette.sidebar.ignoresSafeArea())
+    }
+
+    private var measuredContent: some View {
+        content()
+            .padding(.horizontal, 16)
+            .background(SheetMeasurement())
     }
 
     private var header: some View {

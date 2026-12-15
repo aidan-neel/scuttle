@@ -52,7 +52,7 @@ struct DrawerShell: View {
 
     private var attentionCount: Int {
         store.activeWorkspace.threads.count { thread in
-            !preferences.archived(thread) && (thread.status.isNeedsInput || thread.unreadAt != nil)
+            !thread.isWorker && !preferences.archived(thread) && (thread.status.isNeedsInput || thread.unreadAt != nil)
         }
     }
 

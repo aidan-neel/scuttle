@@ -14,24 +14,16 @@ struct EnvironmentsSheet: View {
 
     var body: some View {
         SheetScaffold(
-            title: "Environments", subtitle: "\(store.onlineEnvironmentCount) of \(store.environments.count) online"
+            title: "Environments", subtitle: "\(store.onlineEnvironmentCount) of \(store.environments.count) online",
+            usesActionList: true
         ) {
-            VStack(spacing: 16) {
-                if !store.environments.isEmpty {
-                    VStack(spacing: 0) {
-                        ForEach(store.environments) { env in
-                            if env.id != store.environments.first?.id { Hairline(leadingInset: 58) }
-                            machine(env)
-                        }
-                    }
-                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                    .scuttleRaisedCard(cornerRadius: 14)
-                }
-                if let error = store.environmentsError {
-                    Text(error).foregroundStyle(palette.warning).font(.geist(.caption))
-                }
-                pairingActions
+            ForEach(store.environments) { env in
+                machine(env)
             }
+            if let error = store.environmentsError {
+                Text(error).foregroundStyle(palette.warning).font(.geist(.caption))
+            }
+            pairingActions.padding(.vertical, 16)
         }
         .refreshable { await store.refreshAccountAndWorkspaces() }
         .sheet(isPresented: $pairing) {
@@ -87,19 +79,30 @@ struct EnvironmentsSheet: View {
     }
 
     private func machine(_ env: LinkedEnvironment) -> some View {
-        SwipeRow {
-            MachineRow(environment: env, transport: store.connections[env.id]?.transport)
-                .contextMenu { actions(env) }
-        } actions: {
-            actions(env)
-        }
-        .buttonStyle(.plain)
+        MachineRow(environment: env, transport: store.connections[env.id]?.transport)
+            .contextMenu { actions(env) }
+            .swipeActions(allowsFullSwipe: false) {
+                Button("Remove", systemImage: "trash") { removing = env }
+                    .tint(.red)
+                Button("Rename", systemImage: "pencil") { rename(env) }
+                    .tint(.gray)
+                if env.isCustomDirect != true {
+                    Button("Update", systemImage: "arrow.down.circle") {
+                        Task { await store.requestEnvironmentUpdate(env.id) }
+                    }
+                    .tint(palette.accent)
+                }
+            }
+    }
+
+    private func rename(_ env: LinkedEnvironment) {
+        name = prefs.name(env)
+        renaming = env
     }
 
     @ViewBuilder private func actions(_ env: LinkedEnvironment) -> some View {
         Button {
-            name = prefs.name(env)
-            renaming = env
+            rename(env)
         } label: {
             Label("Rename", icon: .pencil).frame(width: 44, height: 44)
         }

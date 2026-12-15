@@ -25,7 +25,6 @@ struct DrawerIndex {
                 } else if archived {
                     continue
                 }
-                if scope == .needsYou && thread?.status.isNeedsInput != true && bot.needsAttention != true { continue }
                 if scope == .working {
                     let busy = bot.status == "working" || (bot.activeDelegationCount ?? 0) > 0 || thread?.status.isRunning == true
                     if !busy { continue }
@@ -57,7 +56,7 @@ struct DrawerIndex {
                 }
             }
         }
-        return byBotId.values.sorted { lhs, rhs in
+        return byBotId.values.filter { scope != .needsYou || $0.needsInput }.sorted { lhs, rhs in
             if (lhs.bot.pinned == true) != (rhs.bot.pinned == true) { return lhs.bot.pinned == true }
             return (lhs.thread?.updatedAt ?? lhs.bot.updatedAt ?? "") > (rhs.thread?.updatedAt ?? rhs.bot.updatedAt ?? "")
         }
@@ -70,7 +69,7 @@ struct DrawerIndex {
 
         for source in connectedWorkspaces {
             for thread in source.workspace.threads {
-                if allBotThreadIds.contains(thread.id) { continue }
+                if allBotThreadIds.contains(thread.id) || (thread.isWorker && !isFiltering) { continue }
                 let archived = prefs.archived(thread)
                 if scope == .archived {
                     guard archived else { continue }
