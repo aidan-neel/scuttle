@@ -14,6 +14,7 @@ struct UsageSettingsView: View {
     @State private var limits: UsageLimitsReport?
     @State private var error: String?
     @State private var limitsError: String?
+    @State private var reportOwner: String?
     @State private var request: UUID?
     @State private var refresh = 0
 
@@ -26,6 +27,9 @@ struct UsageSettingsView: View {
                 if let error {
                     if store.activeConnection?.transport.route == .offline {
                         ConnectionRecovery(store: store)
+                            .onChange(of: store.activeConnection?.transport.route) {
+                                if store.activeConnection?.transport.route != .offline { refresh += 1 }
+                            }
                     } else {
                         VStack(alignment: .leading, spacing: 10) {
                             Text("Couldn’t load usage").font(.geist(.body, weight: .medium))
@@ -33,8 +37,11 @@ struct UsageSettingsView: View {
                             Button("Retry") { refresh += 1 }.buttonStyle(SecondaryButtonStyle())
                         }
                     }
-                } else if let report {
+                } else if let report, reportOwner == store.activeEnvironmentId {
+                    let stale = report.range != range || report.provider != filter
                     reportView(report)
+                        .opacity(stale ? 0.48 : 1)
+                        .disabled(stale)
                 } else {
                     ActivitySpinner(size: 18).frame(maxWidth: .infinity, minHeight: 270)
                 }
@@ -64,37 +71,34 @@ struct UsageSettingsView: View {
     }
 
     private var controls: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 8) {
-                if let env = store.activeEnvironment {
-                    OnlineDot(online: env.isOnline && store.activeConnection?.transport.route != .offline)
-                    Text(prefs.name(env)).font(.geist(.footnote)).foregroundStyle(palette.fgSubtle).lineLimit(1)
-                }
-                Spacer(minLength: 2)
-                ForEach(["24h", "7d", "30d", "90d"], id: \.self) { option in
-                    Button { range = option } label: {
-                        Text(option).font(.geist(size: 14, weight: .medium))
-                            .foregroundStyle(option == range ? palette.fg : palette.fgSubtle)
-                            .frame(width: 42, height: 33)
-                            .background(option == range ? palette.chipFill : .clear, in: Capsule())
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(PressableStyle())
-                    .accessibilityAddTraits(option == range ? .isSelected : [])
-                }
-            }
+        HStack(spacing: 6) {
             if filter != "all" {
                 Button { filter = "all" } label: {
-                    HStack(spacing: 8) {
+                    HStack(spacing: 6) {
                         ProviderBrandMark(kind: filter, size: 15)
-                        Text(name(filter)).font(.geist(.footnote, weight: .medium))
+                        Text(name(filter)).font(.geist(.footnote, weight: .medium)).lineLimit(1)
                         ScuttleIcon(.x, size: 13)
                     }
-                    .padding(.horizontal, 13).frame(height: 34)
+                    .padding(.horizontal, 10).frame(height: 34)
                     .background(palette.chipFill, in: Capsule())
                 }
                 .buttonStyle(PressableStyle())
                 .accessibilityLabel("Clear \(name(filter)) filter")
+            } else if let env = store.activeEnvironment {
+                OnlineDot(online: env.isOnline && store.activeConnection?.transport.route != .offline)
+                Text(prefs.name(env)).font(.geist(.footnote)).foregroundStyle(palette.fgSubtle).lineLimit(1)
+            }
+            Spacer(minLength: 0)
+            ForEach(["24h", "7d", "30d", "90d"], id: \.self) { option in
+                Button { range = option } label: {
+                    Text(option).font(.geist(size: 14, weight: .medium))
+                        .foregroundStyle(option == range ? palette.fg : palette.fgSubtle)
+                        .frame(width: 42, height: 34)
+                        .background(option == range ? palette.chipFill : .clear, in: Capsule())
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(PressableStyle())
+                .accessibilityAddTraits(option == range ? .isSelected : [])
             }
         }
     }
@@ -115,14 +119,17 @@ struct UsageSettingsView: View {
                 metric: $metric, selected: $selected)
 
             if let point {
-                HStack {
-                    Text(point.sessions.map { "\($0) sessions" } ?? point.label)
-                    Spacer()
-                    Text(secondary(tokens: point.processedTokens, cost: point.costUsd))
-                }
-                .font(.geist(.subheadline)).foregroundStyle(palette.fgMuted)
-                ForEach(point.byProvider ?? []) { provider in
-                    providerRow(provider.providerKind, tokens: provider.processedTokens, cost: nil)
+                VStack(spacing: 0) {
+                    HStack {
+                        Text(point.sessions.map { "\($0) sessions" } ?? point.label)
+                        Spacer()
+                        Text(secondary(tokens: point.processedTokens, cost: point.costUsd))
+                    }
+                    .font(.geist(.subheadline)).foregroundStyle(palette.fgMuted)
+                    .padding(.bottom, 8)
+                    ForEach(point.byProvider ?? []) { provider in
+                        providerRow(provider.providerKind, tokens: provider.processedTokens, cost: nil)
+                    }
                 }
             } else {
                 if !report.providers.isEmpty {
@@ -215,13 +222,13 @@ struct UsageSettingsView: View {
         let id = store.activeEnvironmentId
         error = nil
         selected = nil
-        if report?.range != range || report?.provider != filter { report = nil }
 
         do {
             let client = try await store.environmentClient(environmentId: id)
             let result = try await client.getUsageReport(range: range, provider: filter)
             guard !Task.isCancelled, request == token, current == query else { return }
             if result.series?.contains(where: { $0.costUsd != nil }) != true { metric = .tokens }
+            reportOwner = id
             report = result
         } catch {
             guard !Task.isCancelled, request == token, current == query else { return }

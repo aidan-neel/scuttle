@@ -18,7 +18,13 @@ Each machine serves its own workspace. Previously loaded conversations can appea
 
 The connected machine runs each conversation and manages queued turns. You can leave the app after a send is confirmed. If delivery is uncertain, check the thread before retrying. The phone keeps unsent drafts and never resubmits them automatically.
 
-Hold a message to copy that bubble, or hold a code block to copy its contents. Paste in the composer using the iOS editing menu. Tap **Activity** to inspect a bot’s completed steps. Reduce Motion disables the shimmer, typing wave and staggered delivery.
+Hold a message to copy that bubble, or hold a code block to copy its contents. Paste in the composer using the iOS editing menu. Tap **Worked for** to inspect completed steps. Reduce Motion disables the shimmer, typing wave and staggered delivery.
+
+## Usage
+
+In **Usage & Limits**, tap a bar or drag across the chart to inspect a period on the current machine. Tap the same bar again to clear the selection. Choose a provider to filter, then tap its name above the chart to clear the filter.
+
+In a bot or worker conversation, open **Usage** from the conversation menu. Each bar represents a loaded turn. Select one to see its model, token split and reported cost or duration. The phone only totals measurements the server returns.
 
 ## UI resources
 
