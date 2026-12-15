@@ -1,0 +1,125 @@
+import ScuttleCore
+import SwiftUI
+
+struct ConversationUsageView: View {
+    let name: String
+    let report: ConversationUsage
+
+    @Environment(\.palette) private var palette
+    @State private var choice: UsageMetric?
+    @State private var selected: Int?
+    @State private var page = 0
+
+    private let pageSize = 30
+    private var metric: UsageMetric { choice ?? report.metrics.first ?? .tokens }
+
+    var body: some View {
+        SheetScaffold(title: "Usage", subtitle: name) {
+            VStack(alignment: .leading, spacing: 18) {
+                if report.metrics.isEmpty {
+                    Text("No usage reported for this conversation yet.")
+                        .font(.geist(.subheadline)).foregroundStyle(palette.fgMuted)
+                } else {
+                    graph
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .foregroundStyle(palette.fg)
+        }
+    }
+
+    @ViewBuilder private var graph: some View {
+        let all = report.turns
+        let end = max(0, all.count - page * pageSize)
+        let start = max(0, end - pageSize)
+        let columns = (start..<end).map { index in
+            let turn = all[index]
+            return UsageColumn(id: turn.id, label: "Turn \(index + 1)", value: metric.value(turn),
+                               slices: metric == .tokens ? parts(turn) : [])
+        }
+        let measured = report.measured(metric)
+
+        UsageGraph(columns: columns, metrics: report.metrics, total: report.total(metric),
+                   caption: "\(measured) of \(all.count) loaded turns reported \(metric.rawValue.lowercased())",
+                   metric: Binding(get: { metric }, set: { choice = $0 }), selected: $selected)
+
+        if all.count > pageSize {
+            HStack {
+                Button("Earlier") { page += 1; selected = nil }.disabled(start == 0)
+                Spacer()
+                Text("\(start + 1)–\(end) of \(all.count)").foregroundStyle(palette.fgSubtle)
+                Spacer()
+                Button("Later") { page -= 1; selected = nil }.disabled(page == 0)
+            }
+            .buttonStyle(PressableStyle()).font(.geist(.subheadline))
+        }
+
+        if let selected, columns.indices.contains(selected) {
+            turnDetail(all[start + selected])
+        } else {
+            ForEach(report.metrics.filter { $0 != metric }, id: \.self) { other in
+                HStack {
+                    Text(other.rawValue).foregroundStyle(palette.fgMuted)
+                    Spacer()
+                    Text(other.formatted(report.total(other))).monospacedDigit()
+                }
+                .font(.geist(.subheadline))
+            }
+            if metric == .tokens {
+                TokenSplit(parts: totals)
+            }
+            let models = Dictionary(grouping: all, by: \.modelSelection.model)
+            if models.count > 1 {
+                Text("By model").font(.geist(.body, weight: .medium))
+                ForEach(models.keys.sorted(), id: \.self) { name in
+                    let usage = ConversationUsage(turns: models[name] ?? [])
+                    HStack {
+                        Text(name).lineLimit(2)
+                        Spacer()
+                        Text(metric.formatted(usage.total(metric), compact: true)).monospacedDigit()
+                    }
+                    .font(.geist(.subheadline))
+                }
+            }
+        }
+    }
+
+    private func turnDetail(_ turn: ThreadTurn) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(turn.userMessage).font(.geist(.body)).lineLimit(2)
+            HStack {
+                ProviderBrandMark(kind: turn.modelSelection.providerKind, size: 17)
+                Text(turn.modelSelection.displayName).lineLimit(1)
+                Spacer()
+                if let duration = turn.durationMs { Text(UsageMetric.time.formatted(duration)) }
+                if let cost = turn.costUsd { Text(UsageMetric.cost.formatted(cost)) }
+            }
+            .font(.geist(.footnote)).foregroundStyle(palette.fgMuted)
+            if metric.value(turn) == nil {
+                Text("This turn didn’t report \(metric.rawValue.lowercased()).")
+                    .font(.geist(.footnote)).foregroundStyle(palette.fgSubtle)
+            }
+            if turn.usage != nil { TokenSplit(parts: parts(turn)) }
+            if !turn.activities.isEmpty || !turn.thinkingText.isEmpty {
+                WorkProgressView(turn: turn, thinkingText: turn.thinkingText, running: turn.status == "running",
+                                 bot: false, replied: true, history: true)
+                    .id(turn.id)
+            }
+        }
+    }
+
+    private func parts(_ turn: ThreadTurn) -> [UsageSlice] {
+        guard let usage = turn.usage else { return [] }
+        return palette.tokenSlices(input: usage.inputTokens, output: usage.outputTokens,
+                                   read: usage.cacheReadTokens ?? 0, write: usage.cacheCreationTokens ?? 0)
+    }
+
+    private var totals: [UsageSlice] {
+        let values = report.turns.compactMap(\.usage)
+        return palette.tokenSlices(
+            input: values.reduce(0) { $0 + $1.inputTokens },
+            output: values.reduce(0) { $0 + $1.outputTokens },
+            read: values.reduce(0) { $0 + ($1.cacheReadTokens ?? 0) },
+            write: values.reduce(0) { $0 + ($1.cacheCreationTokens ?? 0) })
+    }
+}

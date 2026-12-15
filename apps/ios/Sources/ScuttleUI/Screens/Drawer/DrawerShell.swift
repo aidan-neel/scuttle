@@ -191,7 +191,10 @@ struct DrawerShell: View {
                 UsageSettingsView(store: store)
                     .toolbar {
                         ToolbarItem(placement: .cancellationAction) {
-                            Button("Done") { sheet = nil }
+                            Button { sheet = nil } label: {
+                                ScuttleIcon(.x, size: 19)
+                            }
+                            .accessibilityLabel("Close")
                         }
                     }
             }

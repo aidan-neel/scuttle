@@ -160,6 +160,10 @@ struct ThreadActionsSheet: View {
     @State private var name = ""
     @State private var renaming = false
 
+    private var agentName: String? {
+        store.activeWorkspace.agents.first { $0.threadId == thread.id }?.name ?? thread.worker?.title
+    }
+
     private var activity: [ThreadTurn] {
         (store.threadDetails[thread.id]?.detail?.turns ?? []).filter {
             !$0.activities.isEmpty || !$0.thinkingText.isEmpty || $0.durationMs != nil
@@ -169,7 +173,9 @@ struct ThreadActionsSheet: View {
     var body: some View {
         SheetScaffold(title: prefs.title(thread)) {
             GroupedSection {
-                if !activity.isEmpty {
+                if agentName != nil {
+                    Button("Usage", icon: .chartLine) { showingActivity = true }
+                } else if !activity.isEmpty {
                     Button("Activity", icon: .chartLine) { showingActivity = true }
                 }
                 Button("Rename", icon: .pencil) {
@@ -199,21 +205,27 @@ struct ThreadActionsSheet: View {
             Button("Cancel", role: .cancel) {}
         }
         .sheet(isPresented: $showingActivity) {
-            SheetScaffold(title: "Activity") {
-                VStack(alignment: .leading, spacing: 14) {
-                    ForEach(activity.reversed()) { turn in
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(turn.userMessage).font(.geist(.subheadline)).lineLimit(2)
-                            WorkProgressView(
-                                turn: turn, thinkingText: turn.thinkingText, running: turn.status == "running",
-                                bot: false, replied: true, history: true)
+            if let agentName {
+                let turns = store.threadDetails[thread.id]?.detail?.turns ?? []
+                ConversationUsageView(name: agentName, report: ConversationUsage(turns: turns))
+                    .scuttleSheet(palette: palette, fullHeight: true)
+            } else {
+                SheetScaffold(title: "Activity") {
+                    VStack(alignment: .leading, spacing: 14) {
+                        ForEach(activity.reversed()) { turn in
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(turn.userMessage).font(.geist(.subheadline)).lineLimit(2)
+                                WorkProgressView(
+                                    turn: turn, thinkingText: turn.thinkingText, running: turn.status == "running",
+                                    bot: false, replied: true, history: true)
+                            }
                         }
                     }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .foregroundStyle(palette.fg)
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .foregroundStyle(palette.fg)
+                .scuttleSheet(palette: palette)
             }
-            .scuttleSheet(palette: palette)
         }
         .sheet(isPresented: $moving) {
             MoveEnvironmentSheet(

@@ -7,340 +7,277 @@ struct UsageSettingsView: View {
     @Environment(WorkspacePreferences.self) private var prefs
     @Environment(\.palette) private var palette
     @State private var range = "7d"
-    @State private var providerFilter = "all"
-    @State private var breakdownTab = 0
-    @State private var usage: UsageReport?
+    @State private var filter = "all"
+    @State private var metric = UsageMetric.tokens
+    @State private var selected: Int?
+    @State private var report: UsageReport?
     @State private var limits: UsageLimitsReport?
-    @State private var loading = true
     @State private var error: String?
+    @State private var limitsError: String?
+    @State private var request: UUID?
+    @State private var refresh = 0
 
-    private let ranges = ["24h", "7d", "30d", "90d"]
+    private var query: String { "\(store.activeEnvironmentId ?? ""):\(range):\(filter)" }
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
-                controlsBar
-
+            VStack(alignment: .leading, spacing: 20) {
+                controls
                 if let error {
-                    Text(error).font(.geist(.footnote)).foregroundStyle(palette.danger)
-                }
-
-                if loading && usage == nil {
-                    HStack(spacing: 8) {
-                        ActivitySpinner(size: 13)
-                        Text("Loading usage…").font(.geist(.footnote)).foregroundStyle(palette.fgSubtle)
+                    if store.activeConnection?.transport.route == .offline {
+                        ConnectionRecovery(store: store)
+                    } else {
+                        VStack(alignment: .leading, spacing: 10) {
+                            Text("Couldn’t load usage").font(.geist(.body, weight: .medium))
+                            Text(error).font(.geist(.footnote)).foregroundStyle(palette.fgSubtle)
+                            Button("Retry") { refresh += 1 }.buttonStyle(SecondaryButtonStyle())
+                        }
                     }
-                    .padding(.vertical, 12)
+                } else if let report {
+                    reportView(report)
                 } else {
-                    if let usage {
-                        chartAndTokensCard(usage)
-                        if !usage.providers.isEmpty { providersCard(usage.providers) }
-                    }
-                    if let limits { limitsCard(limits) }
-                    if let usage, !usage.models.isEmpty { breakdownCard(usage) }
+                    ActivitySpinner(size: 18).frame(maxWidth: .infinity, minHeight: 270)
+                }
+                if let limits, !limits.providers.isEmpty {
+                    LimitRows(report: limits)
+                } else if let limitsError {
+                    Text(limitsError).font(.geist(.footnote)).foregroundStyle(palette.fgSubtle)
                 }
             }
-            .padding(16)
             .foregroundStyle(palette.fg)
+            .padding(.horizontal, 18).padding(.vertical, 14)
         }
-        .background(palette.chrome.ignoresSafeArea())
+        .background(palette.sidebar.ignoresSafeArea())
         .navigationTitle("Usage")
-        .task(id: "\(range):\(providerFilter):\(store.activeEnvironmentId ?? "")") { await load() }
-    }
-
-    private var controlsBar: some View {
-        HStack(spacing: 8) {
-            HStack(spacing: 2) {
-                ForEach(ranges, id: \.self) { option in
-                    let active = range == option
-                    Button {
-                        range = option
-                    } label: {
-                        Text(option)
-                            .font(.geist(size: 12.5, weight: active ? .semibold : .medium))
-                            .foregroundStyle(active ? palette.fg : palette.fgMuted)
-                            .frame(maxWidth: .infinity, minHeight: 28)
-                            .background(
-                                active ? palette.raised : .clear,
-                                in: RoundedRectangle(cornerRadius: 5, style: .continuous)
-                            )
-                    }
-                    .buttonStyle(.plain)
-                }
-            }
-            .padding(2)
-            .scuttleRaisedCard(cornerRadius: 6)
-
-            Menu {
-                Button("All providers") { providerFilter = "all" }
-                ForEach(["claude", "codex", "antigravity", "opencode", "copilot", "muse"], id: \.self) { kind in
-                    Button(kind.capitalized) { providerFilter = kind }
-                }
-            } label: {
-                HStack(spacing: 5) {
-                    Text(providerFilter == "all" ? "All" : providerFilter.capitalized)
-                        .font(.geist(size: 12.5, weight: .medium))
-                    ScuttleIcon(.chevronDown, size: 13).foregroundStyle(palette.fgFaint)
-                }
-                .padding(.horizontal, 10)
-                .frame(height: 32)
-                .scuttleRaisedCard(cornerRadius: 6)
-            }
-            .buttonStyle(.plain)
-
-            Button {
-                Task { await load() }
-            } label: {
-                ScuttleIcon(.refresh, size: 17)
-                    .frame(width: 32, height: 32)
-                    .scuttleRaisedCard(cornerRadius: 6)
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Refresh usage")
+        #if os(iOS)
+        .navigationBarTitleDisplayMode(.inline)
+        #endif
+        .task(id: "\(query):\(refresh)") { await load() }
+        .task(id: store.activeEnvironmentId) {
+            limits = nil
+            await loadLimits(force: false)
+        }
+        .refreshable {
+            await load()
+            await loadLimits(force: true)
         }
     }
 
-    private func chartAndTokensCard(_ report: UsageReport) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            VStack(alignment: .leading, spacing: 10) {
-                HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    Text(compactTokens(report.totals.processedTokens))
-                        .font(.geist(size: 26, weight: .semibold).monospacedDigit())
-                    Text("tokens")
-                        .font(.geist(.footnote))
-                        .foregroundStyle(palette.fgSubtle)
-                    Spacer()
-                    Text(String(format: "est. $%.2f", report.totals.costUsd))
-                        .font(.geist(.footnote).monospacedDigit())
-                        .foregroundStyle(palette.fgMuted)
+    private var controls: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 8) {
+                if let env = store.activeEnvironment {
+                    OnlineDot(online: env.isOnline && store.activeConnection?.transport.route != .offline)
+                    Text(prefs.name(env)).font(.geist(.footnote)).foregroundStyle(palette.fgSubtle).lineLimit(1)
                 }
-
-                HStack(spacing: 12) {
-                    Text("\(report.sessions) sessions")
-                        .font(.geist(.caption).monospacedDigit())
-                        .foregroundStyle(palette.fgSubtle)
-                    ForEach(report.providers.prefix(4)) { entry in
-                        HStack(spacing: 4) {
-                            Circle()
-                                .fill(palette.usageProviderColor(entry.providerKind))
-                                .frame(width: 6, height: 6)
-                            Text(entry.providerKind.capitalized)
-                                .font(.geist(.caption))
-                                .foregroundStyle(palette.fgMuted)
-                        }
+                Spacer(minLength: 2)
+                ForEach(["24h", "7d", "30d", "90d"], id: \.self) { option in
+                    Button { range = option } label: {
+                        Text(option).font(.geist(size: 14, weight: .medium))
+                            .foregroundStyle(option == range ? palette.fg : palette.fgSubtle)
+                            .frame(width: 42, height: 33)
+                            .background(option == range ? palette.chipFill : .clear, in: Capsule())
+                            .contentShape(Rectangle())
                     }
-                }
-
-                if let series = report.series, !series.isEmpty {
-                    UsageAreaChartView(
-                        series: series,
-                        providers: report.providers.map(\.providerKind),
-                        palette: palette
-                    )
-                    .frame(height: 150)
-                    .padding(.top, 4)
+                    .buttonStyle(PressableStyle())
+                    .accessibilityAddTraits(option == range ? .isSelected : [])
                 }
             }
-            .padding(14)
-
-            Hairline()
-
-            TokenTypeBarView(totals: report.totals, palette: palette)
-                .padding(14)
-        }
-        .scuttleRaisedCard(cornerRadius: 8)
-    }
-
-    private func providersCard(_ items: [UsageProviderSummary]) -> some View {
-        let maxTokens = max(1, items.first?.processedTokens ?? 1)
-        return VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                Text("Providers").font(.geist(size: 13, weight: .medium)).foregroundStyle(palette.fgMuted)
-                Spacer()
-                Text("Last \(range)").font(.geist(.caption)).foregroundStyle(palette.fgSubtle)
-            }
-            VStack(spacing: 0) {
-                ForEach(Array(items.enumerated()), id: \.element.id) { idx, item in
-                    if idx > 0 { Hairline(leadingInset: 14) }
-                    let color = palette.usageProviderColor(item.providerKind)
-                    let pct = max(0.02, min(1, item.processedTokens / maxTokens))
-                    HStack(spacing: 10) {
-                        ProviderBrandMark(kind: item.providerKind, size: 17)
-                        VStack(alignment: .leading, spacing: 4) {
-                            HStack {
-                                Text(item.providerKind.capitalized).font(.geist(.subheadline, weight: .medium))
-                                Text("\(item.sessions) sessions").font(.geist(.caption).monospacedDigit()).foregroundStyle(palette.fgSubtle)
-                                Spacer()
-                                Text(compactTokens(item.processedTokens))
-                                    .font(.subheadline.weight(.semibold).monospacedDigit())
-                            }
-                            HStack {
-                                Text("\(Int((item.share * 100).rounded()))% · \(String(format: "$%.2f", item.costUsd))")
-                                    .font(.geist(.caption).monospacedDigit()).foregroundStyle(palette.fgSubtle)
-                                Spacer()
-                            }
-                            GeometryReader { geo in
-                                ZStack(alignment: .leading) {
-                                    Capsule().fill(palette.edge)
-                                    Capsule().fill(color.opacity(0.85))
-                                        .frame(width: geo.size.width * pct)
-                                }
-                            }.frame(height: 2.5)
-                        }
+            if filter != "all" {
+                Button { filter = "all" } label: {
+                    HStack(spacing: 8) {
+                        ProviderBrandMark(kind: filter, size: 15)
+                        Text(name(filter)).font(.geist(.footnote, weight: .medium))
+                        ScuttleIcon(.x, size: 13)
                     }
-                    .padding(14)
+                    .padding(.horizontal, 13).frame(height: 34)
+                    .background(palette.chipFill, in: Capsule())
                 }
+                .buttonStyle(PressableStyle())
+                .accessibilityLabel("Clear \(name(filter)) filter")
             }
-            .scuttleRaisedCard(cornerRadius: 8)
         }
     }
 
-    private func limitsCard(_ report: UsageLimitsReport) -> some View {
-        let envName = store.activeEnvironment.map(prefs.name) ?? "This machine"
-        return VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                Text("Rate limits").font(.geist(size: 13, weight: .medium)).foregroundStyle(palette.fgMuted)
-                Spacer()
-                HStack(spacing: 5) {
-                    OnlineDot(online: store.activeEnvironment?.isOnline == true)
-                    Text(envName).font(.geist(.caption)).foregroundStyle(palette.fgSubtle)
-                }
-            }
-            VStack(spacing: 0) {
-                if report.providers.isEmpty {
-                    Text("No active rate limits reported on \(envName).")
-                        .font(.geist(.footnote)).foregroundStyle(palette.fgSubtle).padding(14)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                } else {
-                    ForEach(Array(report.providers.enumerated()), id: \.element.id) { idx, snap in
-                        if idx > 0 { Hairline(leadingInset: 14) }
-                        VStack(alignment: .leading, spacing: 8) {
-                            HStack {
-                                Text(snap.providerName).font(.geist(.subheadline, weight: .medium))
-                                Spacer()
-                                Text(snap.status.capitalized).font(.geist(.caption)).foregroundStyle(limitColor(snap.status))
-                            }
-                            ForEach(snap.windows) { window in
-                                VStack(alignment: .leading, spacing: 4) {
-                                    HStack {
-                                        Text(window.label).font(.geist(.caption)).foregroundStyle(palette.fgSubtle)
-                                        Spacer()
-                                        Text("\(Int(window.usedPercent.rounded()))%")
-                                            .font(.caption.weight(.medium).monospacedDigit())
-                                            .foregroundStyle(limitColor(window.status))
-                                    }
-                                    GeometryReader { geo in
-                                        ZStack(alignment: .leading) {
-                                            Capsule().fill(palette.edge)
-                                            Capsule().fill(limitColor(window.status))
-                                                .frame(width: geo.size.width * min(1, max(0, window.usedPercent / 100)))
-                                        }
-                                    }.frame(height: 3)
-                                }
-                            }
-                        }
-                        .padding(14)
-                    }
-                }
-            }
-            .scuttleRaisedCard(cornerRadius: 8)
-        }
-    }
+    @ViewBuilder private func reportView(_ report: UsageReport) -> some View {
+        let points = report.series ?? []
+        let totals = report.totals
+        let point = selected.flatMap { points.indices.contains($0) ? points[$0] : nil }
+        if totals.processedTokens == 0 && report.sessions == 0 && totals.costUsd == 0 {
+            Text("No usage in the last \(range)").font(.geist(.body)).foregroundStyle(palette.fgMuted)
+                .frame(maxWidth: .infinity, minHeight: 150)
+        } else {
+            UsageGraph(
+                columns: points.map(column),
+                metrics: points.contains { $0.costUsd != nil } ? [.tokens, .cost] : [.tokens],
+                total: metric == .tokens ? totals.processedTokens : totals.costUsd,
+                caption: "\(report.sessions) sessions · \(secondary(tokens: totals.processedTokens, cost: totals.costUsd))",
+                metric: $metric, selected: $selected)
 
-    private func breakdownCard(_ report: UsageReport) -> some View {
-        let maxModel = max(1, report.models.first?.processedTokens ?? 1)
-        return VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                Text("Top models").font(.geist(size: 13, weight: .medium)).foregroundStyle(palette.fgMuted)
-                Spacer()
-                HStack(spacing: 2) {
-                    tabPill("Model", selected: breakdownTab == 0) { breakdownTab = 0 }
-                    tabPill("Day", selected: breakdownTab == 1) { breakdownTab = 1 }
-                }
-                .padding(2)
-                .scuttleRaisedCard(cornerRadius: 6)
-            }
-
-            VStack(spacing: 0) {
-                if breakdownTab == 0 {
-                    ForEach(Array(report.models.prefix(10).enumerated()), id: \.element.id) { idx, item in
-                        if idx > 0 { Hairline(leadingInset: 14) }
-                        let color = palette.usageProviderColor(item.providerKind)
-                        let pct = max(0.02, min(1, item.processedTokens / maxModel))
-                        breakdownRow(rank: idx + 1, label: item.model, tokens: item.processedTokens, pct: pct, color: color)
-                    }
-                } else {
-                    let points = (report.series ?? []).reversed()
-                    let maxDay = max(1, points.map(\.processedTokens).max() ?? 1)
-                    ForEach(Array(points.prefix(14).enumerated()), id: \.element.id) { idx, point in
-                        if idx > 0 { Hairline(leadingInset: 14) }
-                        let pct = max(0.02, min(1, point.processedTokens / maxDay))
-                        breakdownRow(rank: idx + 1, label: point.label, tokens: point.processedTokens, pct: pct, color: palette.accent)
-                    }
-                }
-            }
-            .scuttleRaisedCard(cornerRadius: 8)
-        }
-    }
-
-    private func tabPill(_ title: String, selected: Bool, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Text(title)
-                .font(.geist(.caption, weight: selected ? .semibold : .medium))
-                .foregroundStyle(selected ? palette.fg : palette.fgMuted)
-                .padding(.horizontal, 9)
-                .frame(height: 24)
-                .background(selected ? palette.raised : .clear, in: RoundedRectangle(cornerRadius: 4, style: .continuous))
-        }
-        .buttonStyle(.plain)
-    }
-
-    private func breakdownRow(rank: Int, label: String, tokens: Double, pct: Double, color: Color) -> some View {
-        HStack(spacing: 10) {
-            Text("\(rank)")
-                .font(.geist(.caption).monospacedDigit())
-                .foregroundStyle(palette.fgFaint)
-                .frame(width: 18, alignment: .leading)
-            VStack(alignment: .leading, spacing: 5) {
+            if let point {
                 HStack {
-                    Text(label).font(.geist(.subheadline)).lineLimit(1)
+                    Text(point.sessions.map { "\($0) sessions" } ?? point.label)
                     Spacer()
-                    Text(compactTokens(tokens)).font(.subheadline.weight(.medium).monospacedDigit())
+                    Text(secondary(tokens: point.processedTokens, cost: point.costUsd))
                 }
-                GeometryReader { geo in
-                    ZStack(alignment: .leading) {
-                        Capsule().fill(palette.edge)
-                        Capsule().fill(color.opacity(0.85)).frame(width: geo.size.width * pct)
+                .font(.geist(.subheadline)).foregroundStyle(palette.fgMuted)
+                ForEach(point.byProvider ?? []) { provider in
+                    providerRow(provider.providerKind, tokens: provider.processedTokens, cost: nil)
+                }
+            } else {
+                if !report.providers.isEmpty {
+                    VStack(alignment: .leading, spacing: 0) {
+                        heading("Providers")
+                        ForEach(report.providers) { item in
+                            providerRow(item.providerKind, tokens: item.processedTokens, cost: item.costUsd)
+                        }
                     }
-                }.frame(height: 2)
+                }
+                if totals.processedTokens > 0 {
+                    VStack(alignment: .leading, spacing: 2) {
+                        HStack {
+                            heading("Tokens by type")
+                            Spacer()
+                            let inputs = totals.inputTokens + totals.cacheReadTokens + totals.cacheWriteTokens
+                            if inputs > 0 {
+                                Text("\((totals.cacheReadTokens / inputs).formatted(.percent.precision(.fractionLength(0)))) cache hit")
+                                    .font(.geist(.footnote)).foregroundStyle(palette.fgSubtle)
+                            }
+                        }
+                        TokenSplit(parts: palette.tokenSlices(input: totals.inputTokens, output: totals.outputTokens,
+                                                             read: totals.cacheReadTokens, write: totals.cacheWriteTokens))
+                    }
+                }
+                if !report.models.isEmpty {
+                    VStack(alignment: .leading, spacing: 13) {
+                        heading("Top models")
+                        ForEach(report.models.prefix(10)) { model in
+                            HStack(spacing: 12) {
+                                ProviderBrandMark(kind: model.providerKind, size: 18)
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text(model.model).font(.geist(.subheadline)).lineLimit(2)
+                                    Text("\(model.sessions) sessions · \(secondary(tokens: model.processedTokens, cost: model.costUsd))")
+                                        .font(.geist(.footnote)).foregroundStyle(palette.fgSubtle)
+                                }
+                                Spacer()
+                                Text(metric.formatted(metric == .cost ? model.costUsd : model.processedTokens, compact: true))
+                                    .font(.geist(.subheadline).monospacedDigit())
+                            }
+                        }
+                    }
+                }
             }
         }
-        .padding(.horizontal, 14).padding(.vertical, 10)
     }
 
-    private func limitColor(_ status: String) -> Color {
-        switch status {
-        case "exhausted": palette.danger
-        case "warning": palette.warning
-        case "ok": palette.success
-        default: palette.fgSubtle
+    private func secondary(tokens: Double, cost: Double?) -> String {
+        metric == .cost ? "\(formatCompactTokens(tokens)) tokens" : UsageMetric.cost.formatted(cost)
+    }
+
+    private func heading(_ title: String) -> some View {
+        Text(title).font(.geist(size: 17, weight: .medium)).accessibilityAddTraits(.isHeader)
+    }
+
+    private func name(_ kind: String) -> String {
+        store.activeWorkspace.providers.first { $0.kind == kind }?.displayName ?? kind.capitalized
+    }
+
+    private func column(_ point: UsageTimePoint) -> UsageColumn {
+        let parts = (point.byProvider ?? []).sorted { $0.providerKind < $1.providerKind }
+        let slices = parts.map {
+            UsageSlice(id: $0.providerKind, value: $0.processedTokens, color: palette.usageProviderColor($0.providerKind))
         }
+        return UsageColumn(id: point.id, label: point.label, value: metric == .cost ? point.costUsd : point.processedTokens,
+                           slices: metric == .tokens ? slices : [])
+    }
+
+    private func providerRow(_ kind: String, tokens: Double, cost: Double?) -> some View {
+        Button { filter = filter == kind ? "all" : kind } label: {
+            HStack(spacing: 11) {
+                ProviderBrandMark(kind: kind, size: 23)
+                Text(name(kind)).font(.geist(size: 16, weight: .medium)).lineLimit(1)
+                Spacer()
+                Circle().fill(palette.usageProviderColor(kind)).frame(width: 7, height: 7)
+                Text(metric == .cost && cost != nil ? metric.formatted(cost) : "\(formatCompactTokens(tokens)) tokens")
+                    .font(.geist(.footnote).monospacedDigit()).foregroundStyle(palette.fgMuted)
+                ScuttleIcon(filter == kind ? .x : .chevronRight, size: 14).foregroundStyle(palette.fgSubtle)
+            }
+            .frame(minHeight: 49).contentShape(Rectangle())
+        }
+        .buttonStyle(RowButtonStyle())
+        .accessibilityHint(filter == kind ? "Clear filter" : "Filter by provider")
     }
 
     private func load() async {
-        loading = true; error = nil; defer { loading = false }
+        let token = UUID()
+        request = token
+        let current = query
+        let id = store.activeEnvironmentId
+        error = nil
+        selected = nil
+        if report?.range != range || report?.provider != filter { report = nil }
+
         do {
-            let client = try await store.environmentClient()
-            async let usageReq = client.getUsageReport(range: range, provider: providerFilter)
-            async let limitsReq = client.getUsageLimits()
-            usage = try await usageReq
-            limits = try? await limitsReq
+            let client = try await store.environmentClient(environmentId: id)
+            let result = try await client.getUsageReport(range: range, provider: filter)
+            guard !Task.isCancelled, request == token, current == query else { return }
+            if result.series?.contains(where: { $0.costUsd != nil }) != true { metric = .tokens }
+            report = result
         } catch {
+            guard !Task.isCancelled, request == token, current == query else { return }
             self.error = error.localizedDescription
         }
     }
 
-    private func compactTokens(_ count: Double) -> String {
-        formatCompactTokens(count)
+    private func loadLimits(force: Bool) async {
+        let id = store.activeEnvironmentId
+        limitsError = nil
+        do {
+            let client = try await store.environmentClient(environmentId: id)
+            let result = try await client.getUsageLimits(refresh: force)
+            guard !Task.isCancelled, id == store.activeEnvironmentId else { return }
+            limits = result
+        } catch {
+            guard !Task.isCancelled, id == store.activeEnvironmentId else { return }
+            limitsError = "Couldn’t refresh rate limits. Pull to retry."
+        }
+    }
+}
+
+private struct LimitRows: View {
+    let report: UsageLimitsReport
+    @Environment(\.palette) private var palette
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            Text("Rate limits").font(.geist(size: 17, weight: .medium))
+            ForEach(report.providers) { provider in
+                VStack(alignment: .leading, spacing: 9) {
+                    HStack(spacing: 8) {
+                        ProviderBrandMark(kind: provider.providerKind, size: 20)
+                        Text(provider.providerName).font(.geist(.subheadline, weight: .medium))
+                    }
+                    if provider.windows.isEmpty {
+                        Text(provider.message ?? provider.status.capitalized)
+                            .font(.geist(.footnote)).foregroundStyle(palette.fgSubtle)
+                    }
+                    ForEach(provider.windows) { window in
+                        let tint = window.status == "exhausted" ? palette.danger :
+                            (window.status == "warning" ? palette.warning : palette.success)
+                        HStack {
+                            Text(window.label)
+                            if let ends = window.resetsAt.flatMap(Formatting.parseISO8601), ends > .now {
+                                Text("·").foregroundStyle(palette.fgFaint)
+                                Text("Resets in \(ends, style: .relative)")
+                            }
+                            Spacer()
+                            Text("\(Int(window.remainingPercent.rounded()))% left").foregroundStyle(tint)
+                        }
+                        .font(.geist(.footnote)).foregroundStyle(palette.fgMuted)
+                        ProgressView(value: min(1, max(0, window.remainingPercent / 100))).tint(tint)
+                    }
+                }
+            }
+        }
     }
 }
