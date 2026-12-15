@@ -24,7 +24,8 @@ struct RevealDrawer<Drawer: View, Canvas: View>: View {
                 drawer()
                     .frame(width: width)
                     .frame(maxHeight: .infinity)
-                    .offset(x: (offset - width) * 0.18)
+                    .scaleEffect(reduceMotion ? 1 : 0.96 + 0.04 * progress)
+                    .opacity(0.55 + 0.45 * progress)
                     .allowsHitTesting(isOpen)
                     .accessibilityHidden(!isOpen)
 

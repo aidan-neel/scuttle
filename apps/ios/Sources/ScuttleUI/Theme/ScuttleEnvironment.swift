@@ -46,7 +46,7 @@ extension Duration {
 }
 
 enum Motion {
-    static var drawer: Animation { .spring(duration: 0.46, bounce: 0.015) }
+    static var drawer: Animation { .smooth(duration: 0.36) }
     static var composer: Animation { .smooth(duration: 0.4) }
     static var snappy: Animation { .spring(response: 0.32, dampingFraction: 0.82) }
     static var gentle: Animation { .spring(response: 0.42, dampingFraction: 0.88) }
