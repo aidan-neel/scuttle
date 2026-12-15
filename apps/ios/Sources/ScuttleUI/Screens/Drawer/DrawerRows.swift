@@ -10,12 +10,20 @@ struct UnifiedThread: Identifiable {
     var id: String { "\(envId ?? "local"):\(thread.id)" }
 }
 
+private extension View {
+    func drawerMenuShape() -> some View {
+        contentShape(Rectangle())
+            #if os(iOS)
+            .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: 14, style: .continuous))
+            #endif
+    }
+}
+
 struct DrawerRow: View {
     let store: ScuttleStore
-    let thread: ThreadItem
+    let entry: UnifiedThread
     let selected: Bool
-    var machineName: String? = nil
-    var machineOnline: Bool = true
+    let showsMachine: Bool
     let present: (ShellSheet) -> Void
     let onArchiveActive: (() -> Void)?
     let requestDelete: () -> Void
@@ -29,9 +37,10 @@ struct DrawerRow: View {
     var body: some View {
         Button(action: open) { row }
             .buttonStyle(RowButtonStyle(navigates: true))
-            .padding(.horizontal, 12)
             .accessibilityAddTraits(selected ? .isSelected : [])
+            .drawerMenuShape()
             .contextMenu {
+                Button("Profile", icon: .user) { present(.threadProfile(entry)) }
                 Button("Rename", icon: .pencil) {
                     name = prefs.title(thread)
                     renaming = true
@@ -41,6 +50,7 @@ struct DrawerRow: View {
                 Button(archived ? "Unarchive" : "Archive", icon: .archive, action: toggleArchive)
                 Button(role: .destructive, action: requestDelete) { Label("Delete", icon: .trash) }
             }
+            .padding(.horizontal, 12)
             .swipeActions(edge: .trailing, allowsFullSwipe: false) {
                 Button("Delete", systemImage: "trash", action: requestDelete)
                     .tint(.red)
@@ -52,13 +62,14 @@ struct DrawerRow: View {
                     .tint(palette.accent)
             }
             .alert("Rename thread", isPresented: $renaming) {
-                TextField("Title", text: $name)
-                Button("Save") { prefs.rename(thread, to: name, store: store) }
+                TextField("Title", text: $name).autocorrectionDisabled()
+                Button("Save") { prefs.rename(thread, to: name, store: store, environmentId: entry.envId) }
                 .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 Button("Cancel", role: .cancel) {}
             }
     }
 
+    private var thread: ThreadItem { entry.thread }
     private var pinned: Bool { prefs.pinned(thread) }
     private var archived: Bool { prefs.archived(thread) }
 
@@ -91,14 +102,14 @@ struct DrawerRow: View {
             }
             VStack(alignment: .leading, spacing: 3) {
                 Text(thread.worker?.title ?? prefs.title(thread))
-                    .font(.geist(size: 17, weight: selected ? .semibold : .regular))
+                    .font(.geist(size: 17, weight: selected ? .medium : .regular))
                     .foregroundStyle(palette.fg)
                 HStack(spacing: 8) {
-                    if !thread.projectName.isEmpty {
+                    if !thread.projectName.isEmpty, thread.projectName != "No project" {
                         Text(thread.projectName).font(.geist(size: 13)).foregroundStyle(palette.fgSubtle)
                     }
-                    if let machineName, !machineName.isEmpty {
-                        MachineBadge(name: machineName, online: machineOnline)
+                    if showsMachine, let machineName = entry.machineName, !machineName.isEmpty {
+                        MachineBadge(name: machineName, online: entry.machineOnline)
                     }
                 }
             }
@@ -123,7 +134,7 @@ struct DrawerRow: View {
 }
 
 private extension WorkspacePreferences {
-    func rename(_ thread: ThreadItem, to name: String, store: ScuttleStore) {
+    func rename(_ thread: ThreadItem, to name: String, store: ScuttleStore, environmentId: String? = nil) {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
         let key = "title.\(thread.id)"
@@ -131,16 +142,19 @@ private extension WorkspacePreferences {
             renameError = "Use a title of 72 characters or fewer."
             return
         }
+        let optimistic = environmentId == nil || environmentId == store.activeEnvironmentId
         let previous = self[key]
-        self[key] = trimmed
+        if optimistic { self[key] = trimmed }
 
         Task {
             do {
-                _ = try await store.renameThread(threadId: thread.id, title: trimmed)
-                if self[key] == trimmed { self[key] = "" }
+                _ = try await store.renameThread(threadId: thread.id, title: trimmed, environmentId: environmentId)
+                if optimistic && self[key] == trimmed { self[key] = "" }
             } catch {
-                guard self[key] == trimmed else { return }
-                self[key] = previous
+                if optimistic {
+                    guard self[key] == trimmed else { return }
+                    self[key] = previous
+                }
                 renameError = error.localizedDescription
                 Haptics.warning(enabled: store.preferences.hapticsEnabled)
             }
@@ -159,10 +173,13 @@ struct ThreadActionsSheet: View {
     @State private var showingActivity = false
     @State private var name = ""
     @State private var renaming = false
+    @State private var profile: UnifiedBot?
 
-    private var agentName: String? {
-        store.activeWorkspace.agents.first { $0.threadId == thread.id }?.name ?? thread.worker?.title
+    private var bot: AgentItem? {
+        store.activeWorkspace.agents.first { $0.threadId == thread.id }
     }
+
+    private var agentName: String? { bot?.name ?? thread.worker?.title }
 
     private var activity: [ThreadTurn] {
         (store.threadDetails[thread.id]?.detail?.turns ?? []).filter {
@@ -171,16 +188,25 @@ struct ThreadActionsSheet: View {
     }
 
     var body: some View {
-        SheetScaffold(title: prefs.title(thread)) {
+        SheetScaffold(title: agentName ?? prefs.title(thread)) {
             GroupedSection {
                 if agentName != nil {
                     Button("Usage", icon: .chartLine) { showingActivity = true }
                 } else if !activity.isEmpty {
                     Button("Activity", icon: .chartLine) { showingActivity = true }
                 }
-                Button("Rename", icon: .pencil) {
-                    name = prefs.title(thread)
-                    renaming = true
+                if let bot {
+                    Button("Profile", icon: .user) {
+                        profile = UnifiedBot(
+                            envId: store.activeEnvironmentId, machineName: store.activeEnvironment.map(prefs.name),
+                            machineOnline: store.activeEnvironment?.isOnline == true, bot: bot, thread: thread
+                        )
+                    }
+                } else {
+                    Button("Rename", icon: .pencil) {
+                        name = prefs.title(thread)
+                        renaming = true
+                    }
                 }
                 Button("Move to environment", icon: .arrowLeftRight) { moving = true }
                 Button("Reload thread", icon: .refresh) {
@@ -196,13 +222,17 @@ struct ThreadActionsSheet: View {
             .foregroundStyle(palette.fg)
         }
         .alert("Rename thread", isPresented: $renaming) {
-            TextField("Title", text: $name)
+            TextField("Title", text: $name).autocorrectionDisabled()
             Button("Save") {
                 prefs.rename(thread, to: name, store: store)
                 close()
             }
             .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             Button("Cancel", role: .cancel) {}
+        }
+        .sheet(item: $profile) { entry in
+            BotProfileSheet(store: store, entry: entry)
+                .scuttleSheet(palette: palette)
         }
         .sheet(isPresented: $showingActivity) {
             if let agentName {
@@ -266,18 +296,20 @@ struct BotListRow: View {
     let entry: UnifiedBot
     let showsMachine: Bool
     let selected: Bool
+    let profile: () -> Void
+    let onDelete: () -> Void
     let open: () -> Void
 
     @Environment(\.palette) private var palette
 
     var body: some View {
-        Button(action: open) {
+        Button(action: entry.bot.threadId == nil ? profile : open) {
             HStack(spacing: 12) {
                 BotIdenticonView(avatar: entry.bot.avatar ?? BotAvatar(), size: 30, mood: isWorking ? .working : .idle)
                 VStack(alignment: .leading, spacing: 1) {
                     HStack(spacing: 6) {
                         Text(entry.bot.name)
-                            .font(.geist(size: 17))
+                            .font(.geist(size: 17, weight: selected ? .medium : .regular))
                             .foregroundStyle(palette.fg)
                         if showsMachine, let machine = entry.machineName, !machine.isEmpty {
                             MachineBadge(name: machine, online: entry.machineOnline)
@@ -296,13 +328,14 @@ struct BotListRow: View {
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 8)
-            .frame(minHeight: 54)
+            .frame(maxWidth: .infinity, minHeight: 54, alignment: .leading)
             .background(selected ? palette.raised : .clear, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
         }
         .buttonStyle(RowButtonStyle(navigates: true))
         .accessibilityAddTraits(selected ? .isSelected : [])
+        .drawerMenuShape()
+        .modifier(BotActions(store: store, entry: entry, profile: profile, onDelete: onDelete))
         .padding(.horizontal, 12)
-        .disabled(entry.bot.threadId == nil)
     }
 
     private var isWorking: Bool {

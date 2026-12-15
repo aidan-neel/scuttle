@@ -8,7 +8,7 @@ struct DrawerView: View {
     let navigate: (String?, ShellRoute) -> Void
     let compose: () -> Void
     let present: (ShellSheet) -> Void
-    let onThreadRemoved: (UnifiedThread) -> Void
+    let onThreadRemoved: (String?, String) -> Void
 
     @Environment(WorkspacePreferences.self) private var prefs
     @Environment(\.palette) private var palette
@@ -37,6 +37,7 @@ struct DrawerView: View {
             }
             .onChange(of: isOpen) {
                 pendingBot = nil
+                if isOpen && isFiltering { endSearch() }
             }
             .onChange(of: focus) {
                 guard focus != nil else { return }
@@ -51,7 +52,7 @@ struct DrawerView: View {
             guard !Task.isCancelled, isOpen else { return }
 
             self.pendingBot = nil
-            openBot(pendingBot.env, threadId: pendingBot.id)
+            navigate(pendingBot.env, .thread(pendingBot.id))
         }
         .refreshable { await store.refreshAccountAndWorkspaces() }
         .safeAreaInset(edge: .top, spacing: 0) { header }
@@ -86,7 +87,7 @@ struct DrawerView: View {
         Task {
             do {
                 try await store.deleteThread(id: entry.thread.id, environmentId: entry.envId)
-                onThreadRemoved(entry)
+                onThreadRemoved(entry.envId, entry.thread.id)
             } catch {
                 deleteError = error.localizedDescription
             }
@@ -218,23 +219,21 @@ struct DrawerView: View {
 
     private func botRow(_ entry: UnifiedBot) -> some View {
         let active = selected != nil && entry.envId == store.activeEnvironmentId && entry.bot.threadId == selected
-        return BotListRow(store: store, entry: entry, showsMachine: showsMachine, selected: active) {
+        return BotListRow(
+            store: store, entry: entry, showsMachine: showsMachine, selected: active,
+            profile: { present(.botProfile(entry)) },
+            onDelete: {
+                if let id = entry.bot.threadId { onThreadRemoved(entry.envId, id) }
+            }
+        ) {
             guard let id = entry.bot.threadId else { return }
             if searchFocused {
                 searchFocused = false
                 pendingBot = PendingBot(env: entry.envId, id: id)
             } else {
-                openBot(entry.envId, threadId: id)
+                navigate(entry.envId, .thread(id))
             }
         }
-    }
-
-    private func openBot(_ env: String?, threadId: String) {
-        var transition = Transaction()
-        if scope != .all || !query.isEmpty {
-            transition.addAnimationCompletion(criteria: .removed) { endSearch() }
-        }
-        withTransaction(transition) { navigate(env, .thread(threadId)) }
     }
 
     @ViewBuilder private func library(_ threads: [UnifiedThread]) -> some View {
@@ -284,12 +283,11 @@ struct DrawerView: View {
         ForEach(items) { entry in
             DrawerRow(
                 store: store,
-                thread: entry.thread,
+                entry: entry,
                 selected: entry.envId == store.activeEnvironmentId && entry.thread.id == selected,
-                machineName: showsMachine ? entry.machineName : nil,
-                machineOnline: entry.machineOnline,
+                showsMachine: showsMachine,
                 present: present,
-                onArchiveActive: { onThreadRemoved(entry) },
+                onArchiveActive: { onThreadRemoved(entry.envId, entry.thread.id) },
                 requestDelete: { deleting = entry }
             ) {
                 navigate(entry.envId, .thread(entry.thread.id))
