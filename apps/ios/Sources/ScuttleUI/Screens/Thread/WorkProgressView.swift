@@ -14,7 +14,6 @@ struct WorkProgressView: View {
     @State private var isExpanded = false
     @State private var due = false
     @State private var revealed = false
-    @State private var mountedRunning = false
 
     private var steps: [ActivityItem] {
         turn.activities.filter { $0.kind != "thinking" }
@@ -39,30 +38,32 @@ struct WorkProgressView: View {
         !running || snapshot || (due && (!replied || steps.contains { $0.status == "running" }))
     }
 
+    private var visible: Bool {
+        if receipt { return hasTrace }
+        return !running || snapshot || revealed
+    }
+
     var body: some View {
-        if receipt && !hasTrace {
-            if mountedRunning { Color.clear.frame(height: 24) }
-        } else {
-            content
-                .opacity(revealed || snapshot || !running ? 1 : 0)
-                .accessibilityHidden(!revealed && running && !snapshot)
-                .allowsHitTesting(revealed || !running)
-                .task {
-                    guard running, !snapshot, !revealed else { return }
-                    mountedRunning = true
-                    let delay = 0.5 - age
-                    guard delay > 0 else {
-                        revealed = true
-                        return
-                    }
-                    try? await Task.sleep(for: .seconds(delay))
-                    if !Task.isCancelled { due = true }
-                }
-                .onChange(of: canReveal) {
-                    if canReveal {
-                        withAnimation(reduced ? nil : .easeOut(duration: 0.2)) { revealed = true }
-                    }
-                }
+        VStack(alignment: .leading, spacing: 0) {
+            if visible {
+                content
+                    .workRowSpacing(bot: bot)
+                    .transition(.opacity)
+            }
+        }
+        .animation(reduced ? nil : .easeOut(duration: 0.2), value: visible)
+        .task(id: running) {
+            guard running, !snapshot, !revealed else { return }
+            let delay = 0.5 - age
+            guard delay > 0 else {
+                revealed = true
+                return
+            }
+            try? await Task.sleep(for: .seconds(delay))
+            if !Task.isCancelled { due = true }
+        }
+        .onChange(of: canReveal) {
+            if canReveal { revealed = true }
         }
     }
 
@@ -182,22 +183,36 @@ struct WorkProgressView: View {
     }
 }
 
+private extension View {
+    func workRowSpacing(bot: Bool) -> some View {
+        padding(.leading, bot ? MarkdownBubbleView.textInset : 0)
+            .padding(.bottom, bot ? 4 : 0)
+    }
+}
+
 struct StartingWorkLine: View {
+    var bot = false
+
     @State private var start = Date()
     @Environment(\.isSnapshotRendering) private var snapshot
     @Environment(\.accessibilityReduceMotion) private var reduced
     @State private var shown = false
 
     var body: some View {
-        WorkingClock(start: start)
-            .padding(.vertical, 3)
-            .opacity(shown || snapshot ? 1 : 0)
-            .task {
-                guard !shown, !snapshot else { return }
-                try? await Task.sleep(for: .milliseconds(500))
-                guard !Task.isCancelled else { return }
-                withAnimation(reduced ? nil : .easeOut(duration: 0.2)) { shown = true }
+        VStack(alignment: .leading, spacing: 0) {
+            if shown || snapshot {
+                WorkingClock(start: start)
+                    .frame(minHeight: 24)
+                    .workRowSpacing(bot: bot)
+                    .transition(.opacity)
             }
+        }
+        .task {
+            guard !shown, !snapshot else { return }
+            try? await Task.sleep(for: .milliseconds(500))
+            guard !Task.isCancelled else { return }
+            withAnimation(reduced ? nil : .easeOut(duration: 0.2)) { shown = true }
+        }
     }
 }
 

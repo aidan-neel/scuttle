@@ -3,22 +3,21 @@ import SwiftUI
 
 struct TurnView: View, Equatable {
     nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
-        lhs.turn == rhs.turn && lhs.bot == rhs.bot && lhs.workerTitle == rhs.workerTitle
-            && lhs.streaming == rhs.streaming && lhs.latestReply == rhs.latestReply
+        lhs.turn == rhs.turn && lhs.isBotThread == rhs.isBotThread && lhs.workerTitle == rhs.workerTitle
+            && lhs.streaming == rhs.streaming
     }
 
     let turn: ThreadTurn
-    let bot: AgentItem?
+    let isBotThread: Bool
     let workerTitle: String?
     let streaming: StreamingState?
-    let latestReply: Bool
     let onRespond: (PendingApproval, String) -> Void
     let retry: () -> Void
 
     @Environment(\.palette) private var palette
 
     var body: some View {
-        VStack(alignment: .leading, spacing: isBotThread ? 6 : 16) {
+        VStack(alignment: .leading, spacing: isBotThread ? 12 : 16) {
             if let workerTitle, turn.userMessage.hasPrefix("You are a delegated worker ") {
                 DisclosureGroup {
                     Text(turn.userMessage)
@@ -38,14 +37,14 @@ struct TurnView: View, Equatable {
                 UserBubble(text: turn.userMessage, primary: isBotThread)
             }
 
-            let thinking = (streaming?.thinkingText.isEmpty == false ? streaming?.thinkingText : nil) ?? turn.thinkingText
-            WorkProgressView(
-                turn: turn, thinkingText: thinking, running: isRunning,
-                bot: isBotThread, replied: !assistantText.isEmpty)
-                .padding(.leading, isBotThread ? 44 : 0)
+            VStack(alignment: .leading, spacing: isBotThread ? 0 : 16) {
+                WorkProgressView(
+                    turn: turn, thinkingText: thinkingText, running: isRunning,
+                    bot: isBotThread, replied: !assistantText.isEmpty)
 
-            if turn.origin != "bounce" {
-                DeliveredReply(input: replyInput, bot: bot, latest: latestReply)
+                if turn.origin != "bounce" {
+                    DeliveredReply(input: replyInput, bubbles: isBotThread)
+                }
             }
 
             ForEach(turn.approvals.filter(\.isPending)) { approval in
@@ -87,7 +86,10 @@ struct TurnView: View, Equatable {
             pause: isRunning ? pause : nil)
     }
 
-    private var isBotThread: Bool { bot != nil }
+    private var thinkingText: String {
+        guard let streaming, !streaming.thinkingText.isEmpty else { return turn.thinkingText }
+        return streaming.thinkingText
+    }
 
     private var isInternal: Bool { turn.origin == "system" || turn.origin == "bounce" }
 
@@ -130,10 +132,12 @@ struct UserBubble: View {
 
 struct StreamingTurnView: View {
     let streaming: StreamingState
-    let bot: AgentItem?
+    let isBotThread: Bool
 
     var body: some View {
-        StartingWorkLine()
-        DeliveredReply(input: ReplyInput(text: streaming.assistantText, status: "running"), bot: bot, latest: true)
+        VStack(alignment: .leading, spacing: isBotThread ? 0 : 16) {
+            StartingWorkLine(bot: isBotThread)
+            DeliveredReply(input: ReplyInput(text: streaming.assistantText, status: "running"), bubbles: isBotThread)
+        }
     }
 }
