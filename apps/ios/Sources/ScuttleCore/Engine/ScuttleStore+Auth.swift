@@ -186,6 +186,7 @@ extension ScuttleStore {
         lastSettingsSyncAt = nil
         pendingSettings = SyncedSettings()
         cloudProjects = []
+        hasCheckedEnvironments = false
         environmentsLoading = false
         environmentsError = nil
         environments = []
@@ -227,6 +228,7 @@ extension ScuttleStore {
         cache.writeSecret(token, forKey: "session_token")
         let session = PersistedSession(kind: "signed-in", user: user, connectURL: preferences.connectURL, directURL: nil, label: nil)
         persistEncoded(session, forKey: "auth_session")
+        hasCheckedEnvironments = false
         environmentsLoading = true
         auth = .signedIn(user: user, sessionToken: token, connectURL: preferences.connectURL)
         restorePendingSettings()

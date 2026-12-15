@@ -32,7 +32,7 @@ extension ScuttleStore {
         } catch {
             guard session == auth else { return }
             if var existing = connections[env.id] {
-                existing.lastError = error.localizedDescription
+                if !Task.isCancelled { existing.lastError = error.localizedDescription }
                 existing.refreshing = false
                 setConnection(existing, for: env.id, invalidatesThreads: false)
             }
@@ -45,7 +45,7 @@ extension ScuttleStore {
         do {
             return (client, try await client.getWorkspace())
         } catch {
-            guard session == auth, envClients[env.id] === client else { throw error }
+            guard !Task.isCancelled, session == auth, envClients[env.id] === client else { throw error }
             let direct = connections[env.id]?.transport.route == .direct
             envClients.removeValue(forKey: env.id)
             await wsManager?.disconnect(environmentId: env.id)
@@ -74,7 +74,7 @@ extension ScuttleStore {
         let connectClient = token != nil ? makeConnectClient() : nil
         let telemetry = await racer.race(
             environment: env, connectClient: connectClient, sessionToken: token, preferRelayFallback: relayOnly)
-        guard auth == session, environments.contains(where: { $0.id == env.id }) else { return nil }
+        guard !Task.isCancelled, auth == session, environments.contains(where: { $0.id == env.id }) else { return nil }
         if let cached = envClients[env.id] { return cached }
         var state = connections[env.id] ?? makeConnectionState(for: env, workspace: nil)
         state.transport = telemetry
