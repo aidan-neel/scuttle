@@ -95,7 +95,7 @@ struct PhotoPickerSheet: View {
             }
             .buttonStyle(PressableStyle())
             .padding(.horizontal, 16)
-            .padding(.bottom, 8)
+            .padding(.bottom, 28)
         }
     }
 }
