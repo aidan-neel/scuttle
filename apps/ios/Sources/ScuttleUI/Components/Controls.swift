@@ -32,11 +32,11 @@ struct FeedbackButton<Label: View>: View {
 
     var body: some View {
         let active = held || highlightUntil != nil
-        let press = Animation.easeInOut(duration: 0.115)
-        let release = Animation.spring(response: 0.32, dampingFraction: 0.84)
+        let press = Animation.timingCurve(0.25, 0.1, 0.25, 1, duration: 0.17)
+        let release = Animation.spring(duration: 0.39, bounce: 0.12)
 
         Button(role: configuration.role) {
-            highlightUntil = .now + .milliseconds(110)
+            highlightUntil = .now + .milliseconds(155)
 
             if row {
                 Haptics.selection(enabled: hapticsEnabled)
@@ -56,7 +56,7 @@ struct FeedbackButton<Label: View>: View {
                     .fill(palette.fg.opacity(active ? 0.12 : 0))
             }
         }
-        .opacity(active && !row ? 0.84 : 1)
+        .opacity(active && !row ? 0.76 : 1)
         .scaleEffect(active && !reduceMotion ? scale : 1)
         .animation(active || reduceMotion ? press : release, value: active)
         .task(id: highlightUntil) {

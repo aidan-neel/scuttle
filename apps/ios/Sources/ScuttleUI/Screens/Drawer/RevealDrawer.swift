@@ -9,7 +9,7 @@ struct RevealDrawer<Drawer: View, Canvas: View>: View {
 
     @Environment(\.palette) private var palette
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @GestureState(resetTransaction: Transaction(animation: Motion.snappy)) private var drag: CGFloat = 0
+    @GestureState(resetTransaction: Transaction(animation: Motion.drawer)) private var drag: CGFloat = 0
 
     private let edgeWidth: CGFloat = 28
     private let cornerRadius: CGFloat = 38
@@ -68,7 +68,7 @@ struct RevealDrawer<Drawer: View, Canvas: View>: View {
     }
 
     private func dragGesture(width: CGFloat) -> some Gesture {
-        DragGesture(minimumDistance: 12)
+        DragGesture(minimumDistance: 8, coordinateSpace: .global)
             .updating($drag) { value, state, _ in
                 guard canOpen, isTracking(value) else { return }
                 state = value.translation.width
@@ -93,6 +93,6 @@ struct RevealDrawer<Drawer: View, Canvas: View>: View {
     }
 
     private func setOpen(_ open: Bool) {
-        withAnimation(reduceMotion ? .easeOut(duration: 0.2) : Motion.snappy) { isOpen = open }
+        withAnimation(reduceMotion ? nil : Motion.drawer) { isOpen = open }
     }
 }

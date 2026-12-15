@@ -74,7 +74,7 @@ struct ApprovalBanner: View {
                 }
             }
         }
-        .buttonStyle(.plain).foregroundStyle(palette.fg)
+        .buttonStyle(PressableStyle()).foregroundStyle(palette.fg)
         .padding(12)
         .background(palette.panel, in: shape)
         .overlay { shape.strokeBorder(palette.edge, lineWidth: 0.5) }
