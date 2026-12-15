@@ -119,6 +119,9 @@ struct DrawerShell: View {
         RevealDrawer(
             isOpen: drawerPhase == .open,
             setOpen: { setDrawerOpen($0, interactive: true) },
+            didClose: {
+                if drawerPhase == .closing { drawerPhase = .closed }
+            },
             canOpen: children.isEmpty,
             onBack: back
         ) {
@@ -320,8 +323,6 @@ struct DrawerShell: View {
         let animation = open && !interactive ? Motion.openDrawer : Motion.settleDrawer
         withAnimation(reduced ? nil : animation) {
             drawerPhase = open ? .open : .closing
-        } completion: {
-            if !open, drawerPhase == .closing { drawerPhase = .closed }
         }
     }
 }

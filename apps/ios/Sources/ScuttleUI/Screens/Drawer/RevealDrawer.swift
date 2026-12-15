@@ -3,6 +3,7 @@ import SwiftUI
 struct RevealDrawer<Drawer: View, Canvas: View>: View {
     let isOpen: Bool
     let setOpen: (Bool) -> Void
+    let didClose: () -> Void
     let canOpen: Bool
     let onBack: () -> Void
     @ViewBuilder var drawer: () -> Drawer
@@ -27,7 +28,7 @@ struct RevealDrawer<Drawer: View, Canvas: View>: View {
                     .frame(width: width)
                     .frame(maxHeight: .infinity)
                     .scaleEffect(reduceMotion ? 1 : 0.95 + 0.05 * progress)
-                    .modifier(DrawerFade(progress: progress))
+                    .modifier(DrawerFade(progress: progress, isOpen: isOpen, didClose: didClose))
                     .allowsHitTesting(isOpen)
                     .accessibilityHidden(!isOpen)
 
@@ -104,6 +105,8 @@ struct RevealDrawer<Drawer: View, Canvas: View>: View {
 
 private struct DrawerFade: ViewModifier, Animatable {
     var progress: CGFloat
+    let isOpen: Bool
+    let didClose: () -> Void
 
     nonisolated var animatableData: CGFloat {
         get { progress }
@@ -111,6 +114,10 @@ private struct DrawerFade: ViewModifier, Animatable {
     }
 
     func body(content: Content) -> some View {
-        content.opacity(sin(Double(progress) * .pi / 2))
+        content
+            .opacity(sin(Double(progress) * .pi / 2))
+            .onChange(of: !isOpen && progress <= 0.001) { _, hidden in
+                if hidden { didClose() }
+            }
     }
 }
