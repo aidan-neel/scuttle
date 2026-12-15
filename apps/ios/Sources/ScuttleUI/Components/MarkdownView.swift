@@ -94,7 +94,7 @@ struct MarkdownBlockView: View, Equatable {
             prose(text, size: inBubble ? 16 : 17, expandWidth: !inBubble)
         case .heading(_, let level, let text):
             Text(InlineMarkdown.attributed(text, palette: palette, size: level <= 1 ? 20 : 18))
-                .font(.geist(size: level <= 1 ? 20 : 18, weight: .semibold))
+                .font(.geist(size: level <= 1 ? 20 : 18, weight: .medium))
                 .foregroundStyle(palette.fg)
                 .padding(.top, inBubble ? 0 : 4)
                 .fixedSize(horizontal: false, vertical: true)

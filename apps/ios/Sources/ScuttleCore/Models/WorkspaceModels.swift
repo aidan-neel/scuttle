@@ -239,8 +239,8 @@ public struct ThreadItem: Codable, Sendable, Equatable, Identifiable {
     public let createdAt: String
     public let updatedAt: String
 
-    public var isIdleWorker: Bool {
-        worker != nil && status == .idle && unreadAt == nil
+    public var isWorker: Bool {
+        worker != nil
     }
 
     public init(

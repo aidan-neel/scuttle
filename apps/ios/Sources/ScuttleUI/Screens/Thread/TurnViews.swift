@@ -27,7 +27,7 @@ struct TurnView: View, Equatable {
                         .textSelection(.enabled)
                 } label: {
                     Text(workerTitle)
-                        .font(.geist(size: 17, weight: .semibold))
+                        .font(.geist(size: 17, weight: .medium))
                         .foregroundStyle(palette.fg)
                         .frame(minHeight: 44)
                 }

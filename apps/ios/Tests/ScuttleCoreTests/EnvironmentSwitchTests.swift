@@ -4,7 +4,7 @@ import Testing
 
 @MainActor
 struct EnvironmentSwitchTests {
-    @Test func workerHistoryOnlyGroupsIdleWorkersWithoutUnreadUpdates() throws {
+    @Test func workersStayInWorkerHistoryRegardlessOfStatusOrUnreadUpdates() throws {
         func decode(_ fields: String) throws -> ThreadItem {
             let json = """
             {
@@ -24,16 +24,16 @@ struct EnvironmentSwitchTests {
         let unread = try decode(task + #""unreadAt":"2026-12-14","#)
         var worker = try decode(task)
         #expect(worker.worker?.title == "Check ratios")
-        #expect(!legacy.isIdleWorker)
-        #expect(!unread.isIdleWorker)
-        #expect(worker.isIdleWorker)
+        #expect(!legacy.isWorker)
+        #expect(unread.isWorker)
+        #expect(worker.isWorker)
 
         worker.status = .needsInput(approvalId: "request")
-        #expect(!worker.isIdleWorker)
+        #expect(worker.isWorker)
         worker.status = .running(startedAt: "2026-12-14", phase: "working")
-        #expect(!worker.isIdleWorker)
+        #expect(worker.isWorker)
         worker.status = .error(message: "Stopped")
-        #expect(!worker.isIdleWorker)
+        #expect(worker.isWorker)
     }
 
     @Test func creatingBotOnUncachedMachineDoesNotBorrowActiveProject() async throws {
