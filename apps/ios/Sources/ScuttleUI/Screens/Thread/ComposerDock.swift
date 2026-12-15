@@ -106,6 +106,7 @@ private struct ComposerEditor: View {
     @State private var sendToken: UUID?
     @State private var error: String?
     @State private var pickingModel = false
+    @State private var submittedAt: Date?
     @FocusState private var focused: Bool
 
     var body: some View {
@@ -138,7 +139,13 @@ private struct ComposerEditor: View {
         }
         .padding(.horizontal, 12)
         .padding(.top, 6)
-        .padding(.bottom, focused ? 8 : 4)
+        .padding(.bottom, 6)
+        .task(id: submittedAt) {
+            guard submittedAt != nil, focused else { return }
+            try? await Task.sleep(for: .milliseconds(200))
+            guard !Task.isCancelled, draft.isEmpty, photos.isEmpty else { return }
+            focused = false
+        }
         .animation(Motion.snappy, value: error)
         .onChange(of: failedDrafts.version) {
             if mounted { restoreFailedDraft() }
@@ -232,7 +239,7 @@ private struct ComposerEditor: View {
         let submitted = draft
         let submittedPhotos = photos
         photos = []
-        focused = false
+        submittedAt = .now
         draft = ""
         let queueOnServer = isRunning && thread != nil
         if !queueOnServer { onOptimisticSend?(text, submittedPhotos) }

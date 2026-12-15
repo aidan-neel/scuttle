@@ -33,7 +33,7 @@ struct DeliveredReply: View {
             if typing {
                 TypingBubble(following: !visible.isEmpty)
                     .padding(.top, visible.isEmpty ? 0 : 4)
-                    .transition(.opacity.animation(current.reduced ? nil : .easeOut(duration: 0.1)))
+                    .transition(.opacity.animation(current.reduced ? nil : .easeInOut(duration: 0.22)))
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)

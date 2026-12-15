@@ -33,13 +33,11 @@ struct ComposerCard<Attach: View, Model: View>: View {
             ComposerLayout(isExpanded: isExpanded) {
                 attach()
                 field(isExpanded: isExpanded)
-                ZStack {
-                    if isExpanded {
-                        model().transition(.identity)
-                    }
-                }
-                .opacity(isExpanded ? 1 : 0)
-                .animation(reduced ? nil : .easeOut(duration: 0.12).delay(0.13), value: isExpanded)
+                model()
+                    .opacity(isExpanded ? 1 : 0)
+                    .allowsHitTesting(isExpanded)
+                    .accessibilityHidden(!isExpanded)
+                    .animation(reduced ? nil : .easeInOut(duration: 0.16).delay(isExpanded ? 0.15 : 0), value: isExpanded)
                 SendButton(state: send, onSend: onSend, onStop: onStop)
             }
         }
@@ -47,7 +45,7 @@ struct ComposerCard<Attach: View, Model: View>: View {
         .padding(6)
         .clipShape(shape)
         .scuttleGlass(in: shape)
-        .animation(reduced ? nil : .smooth(duration: 0.28), value: isExpanded)
+        .animation(reduced ? nil : Motion.composer, value: isExpanded)
     }
 
     private func field(isExpanded: Bool) -> some View {

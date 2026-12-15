@@ -82,32 +82,35 @@ private struct DraftWelcome: View {
 
     var body: some View {
         VStack(spacing: 14) {
-            ScuttleMarkView(size: 40, color: palette.fgMuted)
-            Text(greeting)
-                .font(.geist(size: 26, weight: .medium))
-                .tracking(-0.5)
-                .foregroundStyle(palette.fg)
-                .multilineTextAlignment(.center)
-                .lineLimit(2)
-
-            if let blocker {
-                VStack(spacing: 12) {
-                    Text(blocker)
-                        .font(.geist(size: 15))
-                        .foregroundStyle(palette.fgSubtle)
-                        .multilineTextAlignment(.center)
-                    Button(action: manage) {
-                        Text(store.environments.isEmpty ? "Set up a machine" : "Environments")
-                            .font(.geist(size: 15, weight: .semibold))
-                            .foregroundStyle(palette.fg)
-                            .padding(.horizontal, 18)
-                            .frame(height: 40)
-                            .scuttleGlassControl(in: Capsule())
-                            .contentShape(Capsule())
+            if unavailable {
+                ConnectionRecovery(store: store, manage: manage)
+            } else {
+                ScuttleMarkView(size: 40, color: palette.fgMuted)
+                Text(greeting)
+                    .font(.geist(size: 26, weight: .medium))
+                    .tracking(-0.5)
+                    .foregroundStyle(palette.fg)
+                    .multilineTextAlignment(.center)
+                    .lineLimit(2)
+                if let blocker {
+                    VStack(spacing: 12) {
+                        Text(blocker)
+                            .font(.geist(size: 15))
+                            .foregroundStyle(palette.fgSubtle)
+                            .multilineTextAlignment(.center)
+                        Button(action: manage) {
+                            Text(store.environments.isEmpty ? "Set up a machine" : "Environments")
+                                .font(.geist(size: 15, weight: .semibold))
+                                .foregroundStyle(palette.fg)
+                                .padding(.horizontal, 18)
+                                .frame(height: 40)
+                                .scuttleGlassControl(in: Capsule())
+                                .contentShape(Capsule())
+                        }
+                        .buttonStyle(PressableStyle(pressedScale: 0.96))
                     }
-                    .buttonStyle(PressableStyle(pressedScale: 0.96))
+                    .padding(.top, 4)
                 }
-                .padding(.top, 4)
             }
         }
         .padding(.horizontal, 32)
@@ -129,12 +132,13 @@ private struct DraftWelcome: View {
         return "\(part), \(first)"
     }
 
+    private var unavailable: Bool {
+        !available && (store.environmentsError != nil || !store.environments.isEmpty)
+            && !store.environmentsLoading && !store.connections.values.contains { $0.refreshing }
+    }
+
     private var blocker: String? {
         if available || store.environmentsLoading { return nil }
-        if let error = store.environmentsError { return error }
-        if store.environments.isEmpty { return "Pair a machine or add a server URL to start a thread." }
-        if store.connections.values.contains(where: { $0.refreshing }) { return nil }
-
-        return "No machines are reachable."
+        return store.environments.isEmpty ? "Pair a machine or add a server URL to start a thread." : nil
     }
 }

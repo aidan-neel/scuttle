@@ -26,6 +26,23 @@ struct ThreadScreen: View {
     private var turnSpacing: CGFloat { bot == nil ? 24 : 16 }
 
     var body: some View {
+        VStack(spacing: 0) {
+            GeometryReader { proxy in
+                conversation
+                    .modifier(TranscriptHeight(height: proxy.size.height))
+            }
+            dock
+        }
+        .task(id: "\(store.activeEnvironmentId ?? ""):\(threadId)") {
+            guard !snapshot else { return }
+            #if DEBUG
+            if ProcessInfo.processInfo.arguments.contains("--preview-fixtures"), state?.detail != nil { return }
+            #endif
+            await store.openThread(threadId)
+        }
+    }
+
+    private var conversation: some View {
         ScuttleScroll(anchorsToBottom: true) {
             VStack(alignment: .leading, spacing: turnSpacing) { transcript }
                 .scrollTargetLayout()
@@ -39,7 +56,10 @@ struct ThreadScreen: View {
             if atTop && !following { showOlderTurns() }
         }
         .onChange(of: state?.detail?.turns.last?.id, initial: true) {
-            if following { position.scrollTo(edge: .bottom) }
+            guard following else { return }
+            withAnimation(reduced || outgoing == nil ? nil : Motion.composer) {
+                position.scrollTo(edge: .bottom)
+            }
         }
         .onChange(of: following) {
             guard following else { return }
@@ -63,31 +83,25 @@ struct ThreadScreen: View {
                 }
             }
         }
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            if let thread {
-                VStack(spacing: 0) {
-                    if let pending = thread.pendingEnvironmentMove {
-                        Text("Moving to \(pending.to?.name ?? "this machine") after this turn")
-                            .font(.geist(.footnote)).foregroundStyle(palette.fgSubtle)
-                    }
-                    ComposerDock(
-                        store: store, thread: thread, botName: bot?.name,
-                        isRunning: running, initialDraft: initialDraft, openSettings: openSettings,
-                        onOptimisticSend: { prompt, photos in
-                            outgoing = prompt.map {
-                                OutgoingMessage(prompt: $0, index: state?.detail?.turns.count ?? 0, photos: photos)
-                            }
-                            if prompt != nil { following = true }
-                        })
+    }
+
+    @ViewBuilder private var dock: some View {
+        if let thread {
+            VStack(spacing: 0) {
+                if let pending = thread.pendingEnvironmentMove {
+                    Text("Moving to \(pending.to?.name ?? "this machine") after this turn")
+                        .font(.geist(.footnote)).foregroundStyle(palette.fgSubtle)
                 }
+                ComposerDock(
+                    store: store, thread: thread, botName: bot?.name,
+                    isRunning: running, initialDraft: initialDraft, openSettings: openSettings,
+                    onOptimisticSend: { prompt, photos in
+                        outgoing = prompt.map {
+                            OutgoingMessage(prompt: $0, index: state?.detail?.turns.count ?? 0, photos: photos)
+                        }
+                        if prompt != nil { following = true }
+                    })
             }
-        }
-        .task(id: "\(store.activeEnvironmentId ?? ""):\(threadId)") {
-            guard !snapshot else { return }
-            #if DEBUG
-            if ProcessInfo.processInfo.arguments.contains("--preview-fixtures"), state?.detail != nil { return }
-            #endif
-            await store.openThread(threadId)
         }
     }
 
@@ -117,27 +131,10 @@ struct ThreadScreen: View {
             if let streaming = state?.streaming, !detail.turns.contains(where: { $0.id == streaming.turnId }) {
                 StreamingTurnView(streaming: streaming, isBotThread: bot != nil)
             }
-            if let error = state?.error { Text(error).font(.geist(.footnote)).foregroundStyle(palette.danger) }
+            if state?.error != nil { ConnectionRecovery(store: store, threadID: threadId) }
             if let retryError { Text(retryError).font(.geist(.footnote)).foregroundStyle(palette.danger) }
-        } else if let error = state?.error {
-            VStack(spacing: 12) {
-                Text(error)
-                    .font(.geist(size: 15))
-                    .foregroundStyle(palette.danger)
-                    .multilineTextAlignment(.center)
-                Button { Task { await store.openThread(threadId) } } label: {
-                    Text("Try again")
-                        .font(.geist(size: 15, weight: .semibold))
-                        .foregroundStyle(palette.fg)
-                        .padding(.horizontal, 18)
-                        .frame(height: 40)
-                        .scuttleGlassControl(in: Capsule())
-                        .contentShape(Capsule())
-                }
-                .buttonStyle(PressableStyle(pressedScale: 0.96))
-            }
-            .frame(maxWidth: .infinity)
-            .padding(.top, 40)
+        } else if state?.error != nil {
+            ConnectionRecovery(store: store, threadID: threadId)
         } else {
             HStack(spacing: 8) {
                 ActivitySpinner(size: 13, color: palette.fgSubtle)

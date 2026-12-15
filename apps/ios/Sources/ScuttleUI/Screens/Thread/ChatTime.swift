@@ -56,13 +56,13 @@ struct SendMotion: ViewModifier {
 
     func body(content: Content) -> some View {
         if let sent, !snapshot, !reduced {
-            TimelineView(.explicit((0...22).map { sent.addingTimeInterval(Double($0) / 60) })) { context in
-                let t = min(1, max(0, context.date.timeIntervalSince(sent) / 0.36))
+            TimelineView(.explicit((0...28).map { sent.addingTimeInterval(Double($0) / 60) })) { context in
+                let t = min(1, max(0, context.date.timeIntervalSince(sent) / 0.46))
                 let remaining = pow(1 - t, 3)
                 content
-                    .opacity(min(1, t * 4))
-                    .scaleEffect(1 - 0.14 * remaining, anchor: .bottomTrailing)
-                    .offset(y: 32 * remaining)
+                    .opacity(min(1, t * 3))
+                    .scaleEffect(1 - 0.1 * remaining, anchor: .bottomTrailing)
+                    .offset(y: 24 * remaining)
             }
         } else {
             content
