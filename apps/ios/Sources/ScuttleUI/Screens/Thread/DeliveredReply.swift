@@ -26,31 +26,34 @@ struct DeliveredReply: View {
                 let previous = index > 0 && visible[index - 1].bubble
                 let next = index + 1 < visible.count ? visible[index + 1].bubble : typing
                 messageView(message, previous: previous, next: next)
-                    .modifier(MessageEntrance(index: index, first: state.firstNew, reduced: current.reduced))
+                    .transition(.opacity.animation(current.reduced ? nil : .easeOut(duration: 0.21).delay(0.12)))
                     .padding(.top, spacing(index: index, joined: previous && message.bubble))
             }
 
             if typing {
                 TypingBubble(following: !visible.isEmpty)
-                    .id(visible.last?.id)
                     .padding(.top, visible.isEmpty ? 0 : 4)
+                    .transition(.opacity.animation(current.reduced ? nil : .easeOut(duration: 0.1)))
             }
         }
-        .animation(current.reduced ? nil : .spring(duration: 0.24, bounce: 0.08), value: visible.count)
         .frame(maxWidth: .infinity, alignment: .leading)
         .onChange(of: current, initial: true) {
             if delivery == nil {
                 delivery = ReplyDelivery(current)
             } else {
-                delivery?.update(current)
+                withAnimation(motion) { delivery?.update(current) }
             }
         }
         .task(id: state.deadline) {
             guard let deadline = state.deadline else { return }
             try? await Task.sleep(for: .seconds(max(0, deadline.timeIntervalSinceNow)))
             guard !Task.isCancelled else { return }
-            delivery?.tick(at: max(deadline, .now))
+            withAnimation(motion) { delivery?.tick(at: max(deadline, .now)) }
         }
+    }
+
+    private var motion: Animation? {
+        current.reduced ? nil : .smooth(duration: 0.32)
     }
 
     private func spacing(index: Int, joined: Bool) -> CGFloat {
@@ -79,76 +82,32 @@ struct DeliveredReply: View {
     }
 }
 
-private struct MessageEntrance: ViewModifier {
-    let index: Int
-    let first: Int?
-    let reduced: Bool
-    @State private var arrived = false
-
-    func body(content: Content) -> some View {
-        if let first, index >= first, !reduced {
-            let delay = min(0.255, 0.085 * Double(index - first))
-            content
-                .keyframeAnimator(initialValue: 0.0, trigger: arrived) { view, phase in
-                    view
-                        .opacity(min(1, phase / 1.1))
-                        .scaleEffect(0.964 + 0.036 * phase, anchor: .leading)
-                        .offset(y: 9 * (1 - phase))
-                } keyframes: { _ in
-                    LinearKeyframe(0, duration: delay)
-                    LinearKeyframe(1.1, duration: 0.238, timingCurve: .bezier(
-                        startControlPoint: .init(x: 0.22, y: 0.65), endControlPoint: .init(x: 0.25, y: 1)))
-                    LinearKeyframe(1, duration: 0.102, timingCurve: .easeOut)
-                }
-                .onAppear { arrived = true }
-        } else {
-            content
-        }
-    }
-}
-
 private struct TypingBubble: View {
     let following: Bool
     @Environment(\.palette) private var palette
     @Environment(\.accessibilityReduceMotion) private var reduced
-    @State private var shown = false
 
     var body: some View {
-        HStack(spacing: 5) {
-            ForEach(0..<3, id: \.self) { index in
-                let dot = RoundedRectangle(cornerRadius: 2.24)
-                    .fill(palette.fg.mix(with: palette.primaryFill, by: 0.46))
-                    .frame(width: 7, height: 7)
-                if reduced {
-                    dot
-                } else {
-                    dot.keyframeAnimator(initialValue: 0.0, repeating: true) { view, phase in
-                        view.opacity(0.48 + 0.52 * phase)
-                            .rotationEffect(.degrees(14 - 26 * phase))
-                            .scaleEffect(0.86 + 0.24 * phase)
-                            .offset(y: 1 - 4.5 * phase)
-                    } keyframes: { _ in
-                        LinearKeyframe(0, duration: 0.14 * Double(index))
-                        LinearKeyframe(1, duration: 0.24, timingCurve: .easeInOut)
-                        LinearKeyframe(0, duration: 0.28, timingCurve: .easeInOut)
-                        LinearKeyframe(0, duration: 0.48 - 0.14 * Double(index))
-                    }
+        TimelineView(.animation(paused: reduced)) { context in
+            let time = context.date.timeIntervalSinceReferenceDate
+
+            HStack(spacing: 5) {
+                ForEach(0..<3, id: \.self) { index in
+                    let angle = (time - Double(index) * 0.14) * 2 * .pi / 1.06
+                    let lift = reduced ? 0.5 : (1 - cos(angle)) / 2
+
+                    RoundedRectangle(cornerRadius: 2.5, style: .continuous)
+                        .fill(palette.fg.mix(with: palette.primaryFill, by: 0.46))
+                        .frame(width: 7, height: 7)
+                        .opacity(0.55 + 0.45 * lift)
+                        .scaleEffect(0.88 + 0.16 * lift)
+                        .offset(y: 1.5 - 3.5 * lift)
                 }
             }
         }
         .padding(.horizontal, 15)
         .frame(height: 37)
-        .background(palette.bubble, in: UnevenRoundedRectangle(
-            topLeadingRadius: following ? 5 : 14, bottomLeadingRadius: 14,
-            bottomTrailingRadius: 14, topTrailingRadius: 14))
-        .opacity(shown || reduced ? 1 : 0)
-        .scaleEffect(shown || reduced ? 1 : 0.8, anchor: .leading)
-        .offset(y: shown || reduced ? 0 : 4)
-        .onAppear {
-            withAnimation(.timingCurve(0.23, 1, 0.32, 1, duration: 0.26).delay(following ? 0.15 : 0)) {
-                shown = true
-            }
-        }
+        .background(palette.bubble, in: MarkdownBubbleView.shape(top: following, bottom: false))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Typing")
     }

@@ -44,14 +44,18 @@ struct MarkdownBubbleView: View, Equatable {
             && lhs.palette == rhs.palette
     }
 
-    var body: some View {
-        let shape = UnevenRoundedRectangle(
-            topLeadingRadius: mergesTop ? 5 : 14,
-            bottomLeadingRadius: mergesBottom ? 5 : 14,
-            bottomTrailingRadius: 14,
-            topTrailingRadius: 14,
+    static func shape(top: Bool, bottom: Bool) -> UnevenRoundedRectangle {
+        UnevenRoundedRectangle(
+            topLeadingRadius: top ? 8 : 18,
+            bottomLeadingRadius: bottom ? 8 : 18,
+            bottomTrailingRadius: 18,
+            topTrailingRadius: 18,
             style: .continuous
         )
+    }
+
+    var body: some View {
+        let shape = Self.shape(top: mergesTop, bottom: mergesBottom)
 
         HStack(spacing: 0) {
             VStack(alignment: .leading, spacing: 6) {

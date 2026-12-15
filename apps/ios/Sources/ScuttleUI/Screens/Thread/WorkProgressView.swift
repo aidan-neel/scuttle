@@ -27,8 +27,6 @@ struct WorkProgressView: View {
         !steps.isEmpty || !thinkingText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
-    private var receipt: Bool { bot && !running && turn.status == "completed" }
-
     private var age: TimeInterval {
         guard let start = Formatting.parseISO8601(turn.startedAt) else { return 1 }
         return max(0, Date().timeIntervalSince(start))
@@ -39,7 +37,7 @@ struct WorkProgressView: View {
     }
 
     private var visible: Bool {
-        if receipt { return hasTrace }
+        if bot && !running && turn.status == "completed" { return hasTrace }
         return !running || snapshot || revealed
     }
 
@@ -62,6 +60,8 @@ struct WorkProgressView: View {
             try? await Task.sleep(for: .seconds(delay))
             if !Task.isCancelled { due = true }
         }
+        .onChange(of: running) { isExpanded = false }
+        .onDisappear { isExpanded = false }
         .onChange(of: canReveal) {
             if canReveal { revealed = true }
         }
@@ -71,12 +71,13 @@ struct WorkProgressView: View {
         VStack(alignment: .leading, spacing: 6) {
             Button {
                 guard hasTrace else { return }
-                withAnimation(.spring(response: 0.26, dampingFraction: 0.88)) {
+                withAnimation(reduced ? nil : .smooth(duration: 0.32)) {
                     isExpanded.toggle()
                 }
             } label: {
                 HStack(spacing: 4) {
                     statusClock
+                        .animation(reduced ? nil : .smooth(duration: 0.28), value: running)
                     if hasTrace {
                         ScuttleIcon(.chevronRight, size: 12)
                             .foregroundStyle(toneColor)
@@ -93,7 +94,7 @@ struct WorkProgressView: View {
 
             if isExpanded && hasTrace {
                 traceContent
-                    .transition(.opacity.combined(with: .move(edge: .top)))
+                    .transition(.opacity)
             }
         }
     }
@@ -117,15 +118,15 @@ struct WorkProgressView: View {
     }
 
     @ViewBuilder private var statusClock: some View {
-        if receipt {
-            Text("Activity").font(.geist(size: 13)).foregroundStyle(toneColor)
-        } else if running {
+        if running {
             WorkingClock(start: Formatting.parseISO8601(turn.startedAt) ?? .now)
+                .transition(.opacity)
         } else {
             let ms = settledMs
             Text("\(leadWord) \(Self.formatElapsed(ms))\(failedSuffix)")
                 .font(.geist(size: 13, weight: .regular).monospacedDigit())
                 .foregroundStyle(toneColor)
+                .transition(.opacity)
         }
     }
 
