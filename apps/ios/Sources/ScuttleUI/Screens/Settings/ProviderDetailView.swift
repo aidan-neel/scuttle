@@ -4,7 +4,59 @@ import SwiftUI
 struct ProviderDetailView: View {
     let store: ScuttleStore
     let providerId: String
-    let initialAuth: ProviderAuthInfo?
+    let environmentId: String
+    let hosts: [ProviderCatalog.Host]
+
+    @Environment(WorkspacePreferences.self) private var prefs
+    @State private var selectedHost: String?
+
+    var body: some View {
+        let id = selectedHost ?? environmentId
+        let provider = hosts.first { $0.environmentId == id }?.provider
+
+        Group {
+            if let provider {
+                ProviderConfiguration(store: store, provider: provider, environmentId: id, machine: name(id))
+                    .id(id)
+            } else {
+                Text("Provider unavailable on \(name(id))").font(.geist(.body))
+            }
+        }
+        .navigationTitle(provider?.displayName ?? providerId)
+        #if os(iOS)
+        .navigationBarTitleDisplayMode(.inline)
+        #endif
+        .toolbar {
+            if hosts.count > 1 || provider == nil && !hosts.isEmpty {
+                ToolbarItem(placement: .primaryAction) {
+                    Menu {
+                        ForEach(hosts) { host in
+                            Button { selectedHost = host.environmentId } label: {
+                                let title = "\(name(host.environmentId)) · \(host.provider.availabilityLabel)"
+                                if id == host.environmentId { Label(title, icon: .check) } else { Text(title) }
+                            }
+                        }
+                    } label: {
+                        ScuttleIcon(.chevronDown, size: 18)
+                    }
+                    .accessibilityLabel("Manage on another machine")
+                }
+            }
+        }
+    }
+
+    private func name(_ id: String) -> String {
+        store.environments.first { $0.id == id }.map(prefs.name) ?? "Disconnected machine"
+    }
+}
+
+private struct ProviderConfiguration: View {
+    let store: ScuttleStore
+    let provider: ProviderSnapshot
+    let environmentId: String
+    let machine: String
+
+    private var providerId: String { provider.id }
 
     @Environment(\.palette) private var palette
     @Environment(\.dismiss) private var dismiss
@@ -19,62 +71,64 @@ struct ProviderDetailView: View {
     @State private var notice: String?
     @State private var error: String?
 
-    private var provider: ProviderSnapshot? {
-        store.activeWorkspace.providers.first { $0.id == providerId }
-    }
-
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
+                statusSection
                 if let error { Text(error).font(.geist(.footnote)).foregroundStyle(palette.danger) }
                 if let notice { Text(notice).font(.geist(.footnote)).foregroundStyle(palette.success) }
-                if let provider {
-                    statusSection(provider)
-                    authSection(provider)
-                    configSection(provider)
-                    if provider.isBuiltIn != true {
-                        GroupedSection(title: "Danger zone") {
-                            Button("Delete provider") { Task { await removeProvider() } }
-                                .buttonStyle(SheetActionStyle()).foregroundStyle(palette.danger)
-                        }
-                    }
+                authSection(provider)
+                configSection(provider)
+                if provider.isBuiltIn != true {
+                    Button("Delete provider") { Task { await removeProvider() } }
+                        .buttonStyle(SheetActionStyle()).foregroundStyle(palette.danger)
                 }
             }
             .padding(16)
             .foregroundStyle(palette.fg)
         }
-        .background(palette.panel.ignoresSafeArea())
-        .navigationTitle(provider?.displayName ?? providerId)
-        .onAppear {
-            auth = initialAuth
-            syncFields()
-        }
+        .background(palette.sidebar.ignoresSafeArea())
+        .onAppear { syncFields() }
         .task { await refreshAuth() }
     }
 
-    private func statusSection(_ provider: ProviderSnapshot) -> some View {
-        GroupedSection(title: "Status") {
-            VStack(alignment: .leading, spacing: 6) {
-                HStack {
-                    Text("State").foregroundStyle(palette.fgSubtle)
-                    Spacer()
-                    Text((provider.status ?? "ready").capitalized).fontWeight(.medium)
+    private var statusSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 14) {
+                ProviderBrandMark(kind: provider.kind, size: 32)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(machine).font(.geist(size: 17, weight: .medium))
+                    let version = provider.version.flatMap { $0.isEmpty ? nil : " · v\($0)" } ?? ""
+                    Text(provider.availabilityLabel + version).font(.geist(.footnote)).foregroundStyle(palette.fgSubtle)
                 }
-                if let version = provider.version, !version.isEmpty {
-                    HStack {
-                        Text("Version").foregroundStyle(palette.fgSubtle)
-                        Spacer()
-                        Text(version).font(.geist(.footnote, mono: true))
-                    }
+                Spacer()
+                ScuttleSwitch(isOn: provider.enabled != false) {
+                    Task { await toggleProvider() }
                 }
-                if let message = provider.message, !message.isEmpty {
-                    Text(message).font(.geist(.footnote)).foregroundStyle(palette.warning)
-                }
-                if let hint = provider.setupHint, !hint.isEmpty {
-                    Text(hint).font(.geist(.caption)).foregroundStyle(palette.fgSubtle)
-                }
+                .disabled(busy)
+                .accessibilityLabel("Enable \(provider.displayName)")
             }
-            .font(.geist(.subheadline)).padding(14)
+            if let message = provider.message, !message.isEmpty {
+                Text(message).font(.geist(.footnote)).foregroundStyle(palette.warning)
+            }
+            if let hint = provider.setupHint, !hint.isEmpty {
+                Text(hint).font(.geist(.caption)).foregroundStyle(palette.fgSubtle)
+            }
+        }
+        .padding(.horizontal, 4)
+    }
+
+    private func toggleProvider() async {
+        busy = true
+        error = nil
+        defer { busy = false }
+
+        do {
+            _ = try await store.updateProvider(
+                id: providerId, patch: ProviderConfigPatch(enabled: provider.enabled == false),
+                environmentId: environmentId)
+        } catch {
+            self.error = error.localizedDescription
         }
     }
 
@@ -233,7 +287,6 @@ struct ProviderDetailView: View {
     }
 
     private func syncFields() {
-        guard let provider else { return }
         binaryPath = provider.binaryPath ?? ""
         launchArgs = provider.launchArgs ?? ""
         defaultModel = provider.defaultModel ?? ""
@@ -255,7 +308,7 @@ struct ProviderDetailView: View {
 
     private func refreshAuth() async {
         do {
-            let client = try await store.environmentClient()
+            let client = try await store.environmentClient(environmentId: environmentId)
             auth = try await client.getProviderAuth(id: providerId)
         } catch {
             self.error = error.localizedDescription
@@ -265,11 +318,11 @@ struct ProviderDetailView: View {
     private func startLogin() async {
         busy = true; error = nil; notice = nil; defer { busy = false }
         do {
-            let client = try await store.environmentClient()
+            let client = try await store.environmentClient(environmentId: environmentId)
             let session = try await client.startProviderLogin(id: providerId)
             await refreshAuth()
             if session.state.kind == "connected" {
-                _ = try? await store.refreshProviders()
+                _ = try? await store.refreshProviders(environmentId: environmentId)
                 notice = "Signed in."
             }
         } catch {
@@ -280,11 +333,11 @@ struct ProviderDetailView: View {
     private func pollLogin(_ sessionId: String) async {
         busy = true; error = nil; defer { busy = false }
         do {
-            let client = try await store.environmentClient()
+            let client = try await store.environmentClient(environmentId: environmentId)
             let session = try await client.getProviderLogin(id: providerId, sessionId: sessionId)
             await refreshAuth()
             if session.state.kind == "connected" {
-                _ = try? await store.refreshProviders()
+                _ = try? await store.refreshProviders(environmentId: environmentId)
                 notice = "Connected."
             }
         } catch {
@@ -295,12 +348,12 @@ struct ProviderDetailView: View {
     private func submitCode(_ sessionId: String) async {
         busy = true; error = nil; defer { busy = false }
         do {
-            let client = try await store.environmentClient()
+            let client = try await store.environmentClient(environmentId: environmentId)
             _ = try await client.submitProviderLoginCode(
                 id: providerId, sessionId: sessionId, code: loginCode.trimmingCharacters(in: .whitespacesAndNewlines))
             loginCode = ""
             await refreshAuth()
-            _ = try? await store.refreshProviders()
+            _ = try? await store.refreshProviders(environmentId: environmentId)
         } catch {
             self.error = error.localizedDescription
         }
@@ -309,7 +362,7 @@ struct ProviderDetailView: View {
     private func cancelLogin(_ sessionId: String) async {
         busy = true; error = nil; defer { busy = false }
         do {
-            let client = try await store.environmentClient()
+            let client = try await store.environmentClient(environmentId: environmentId)
             _ = try await client.cancelProviderLogin(id: providerId, sessionId: sessionId)
             await refreshAuth()
         } catch {
@@ -320,13 +373,13 @@ struct ProviderDetailView: View {
     private func saveKey() async {
         busy = true; error = nil; notice = nil; defer { busy = false }
         do {
-            let client = try await store.environmentClient()
+            let client = try await store.environmentClient(environmentId: environmentId)
             let res = try await client.saveProviderApiKey(
                 id: providerId, apiKey: apiKey.trimmingCharacters(in: .whitespacesAndNewlines))
             if res.kind == "saved" {
                 apiKey = ""
                 auth = res.info
-                _ = try? await store.refreshProviders()
+                _ = try? await store.refreshProviders(environmentId: environmentId)
                 notice = "API key saved."
             } else {
                 error = res.message ?? "API key was rejected."
@@ -339,9 +392,9 @@ struct ProviderDetailView: View {
     private func removeKey() async {
         busy = true; error = nil; defer { busy = false }
         do {
-            let client = try await store.environmentClient()
+            let client = try await store.environmentClient(environmentId: environmentId)
             auth = try await client.removeProviderApiKey(id: providerId)
-            _ = try? await store.refreshProviders()
+            _ = try? await store.refreshProviders(environmentId: environmentId)
         } catch {
             self.error = error.localizedDescription
         }
@@ -350,9 +403,9 @@ struct ProviderDetailView: View {
     private func signOutProvider() async {
         busy = true; error = nil; defer { busy = false }
         do {
-            let client = try await store.environmentClient()
+            let client = try await store.environmentClient(environmentId: environmentId)
             auth = try await client.signOutProvider(id: providerId)
-            _ = try? await store.refreshProviders()
+            _ = try? await store.refreshProviders(environmentId: environmentId)
         } catch {
             self.error = error.localizedDescription
         }
@@ -368,7 +421,7 @@ struct ProviderDetailView: View {
                     launchArgs: launchArgs,
                     defaultModel: defaultModel.isEmpty ? nil : defaultModel,
                     defaultEffort: defaultEffort.isEmpty ? nil : defaultEffort
-                ))
+                ), environmentId: environmentId)
             notice = "Configuration saved."
         } catch {
             self.error = error.localizedDescription
@@ -378,7 +431,7 @@ struct ProviderDetailView: View {
     private func removeProvider() async {
         busy = true; error = nil; defer { busy = false }
         do {
-            try await store.deleteProvider(id: providerId)
+            try await store.deleteProvider(id: providerId, environmentId: environmentId)
             dismiss()
         } catch {
             self.error = error.localizedDescription

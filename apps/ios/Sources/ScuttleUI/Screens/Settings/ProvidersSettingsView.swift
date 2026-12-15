@@ -4,207 +4,157 @@ import SwiftUI
 struct ProvidersSettingsView: View {
     let store: ScuttleStore
 
+    private struct Selection: Hashable {
+        let key: ProviderCatalog.Key
+        let environmentId: String
+    }
+
+    private struct Setup: Identifiable {
+        let id: String
+        let registry: Bool
+    }
+
     @Environment(WorkspacePreferences.self) private var prefs
     @Environment(\.palette) private var palette
-    @State private var authById: [String: ProviderAuthInfo] = [:]
+    @State private var selection: Selection?
+    @State private var setup: Setup?
     @State private var busy = false
     @State private var error: String?
-    @State private var showingAdd = false
-    @State private var showingRegistry = false
-
-    private var envName: String {
-        store.activeEnvironment.map(prefs.name) ?? "This machine"
-    }
 
     var body: some View {
+        let targets = WorkspacePool(store).targets
+        let catalog = ProviderCatalog(targets)
+
         ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
-                if store.environments.count > 1 {
-                    envSwitcher
-                }
-
+            VStack(alignment: .leading, spacing: 24) {
                 if let error {
-                    Text(error).font(.geist(.footnote)).foregroundStyle(palette.danger).padding(.horizontal, 4)
+                    Text(error).font(.geist(.footnote)).foregroundStyle(palette.danger)
                 }
-
-                let providers = store.activeWorkspace.providers
-                let ready = providers.count(where: \.isReady)
-                GroupedSection(title: "On \(envName) · \(ready) of \(providers.count) ready") {
-                    if providers.isEmpty {
-                        Text("No providers reported by \(envName).")
-                            .font(.geist(.subheadline)).foregroundStyle(palette.fgSubtle).padding(14)
-                    } else {
-                        ForEach(Array(providers.enumerated()), id: \.element.id) { index, provider in
-                            if index > 0 { Hairline(leadingInset: 14) }
-                            providerRow(provider)
-                        }
-                    }
-                }
-
-                GroupedSection(title: "Actions") {
-                    Button {
-                        Task { await refreshAll() }
-                    } label: {
-                        HStack {
-                            Label(busy ? "Refreshing providers…" : "Refresh all providers", icon: .refresh)
-                            Spacer()
-                            if busy { ActivitySpinner(size: 13) }
-                        }
-                        .font(.geist(.subheadline)).padding(.horizontal, 14).frame(minHeight: 46)
-                    }
-                    .buttonStyle(RowButtonStyle()).disabled(busy)
-                    Hairline(leadingInset: 14)
-                    Button { showingAdd = true } label: {
-                        HStack {
-                            Label("Add custom provider", icon: .plusCircle)
-                            Spacer()
-                            ScuttleIcon(.chevronRight).foregroundStyle(palette.fgFaint)
-                        }
-                        .font(.geist(.subheadline)).padding(.horizontal, 14).frame(minHeight: 46)
-                    }
-                    .buttonStyle(RowButtonStyle())
-                    Hairline(leadingInset: 14)
-                    Button { showingRegistry = true } label: {
-                        HStack {
-                            Label("Browse ACP registry", icon: .box)
-                            Spacer()
-                            ScuttleIcon(.chevronRight).foregroundStyle(palette.fgFaint)
-                        }
-                        .font(.geist(.subheadline)).padding(.horizontal, 14).frame(minHeight: 46)
-                    }
-                    .buttonStyle(RowButtonStyle())
+                if catalog.rows.isEmpty {
+                    Text(targets.isEmpty ? "No machines online" : "No providers found")
+                        .font(.geist(.body)).foregroundStyle(palette.fgSubtle)
+                        .frame(maxWidth: .infinity).padding(.top, 36)
+                } else {
+                    section("Available", rows: catalog.rows.filter { $0.primary.provider.isReady })
+                    section("Set up", rows: catalog.rows.filter { !$0.primary.provider.isReady })
                 }
             }
-            .padding(16)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 20)
             .foregroundStyle(palette.fg)
         }
-        .background(palette.panel.ignoresSafeArea())
+        .background(palette.sidebar.ignoresSafeArea())
         .navigationTitle("Providers")
-        .task(id: store.activeEnvironmentId) { await loadAuth() }
-        .sheet(isPresented: $showingAdd) {
-            AddProviderSheet(store: store).scuttleSheet(palette: palette)
-        }
-        .sheet(isPresented: $showingRegistry) {
-            AcpRegistrySheet(store: store).scuttleSheet(palette: palette)
-        }
-    }
+        #if os(iOS)
+        .navigationBarTitleDisplayMode(.inline)
+        #endif
+        .toolbar {
+            ToolbarItemGroup(placement: .primaryAction) {
+                Button { Task { await refreshAll() } } label: {
+                    if busy {
+                        ActivitySpinner(size: 16)
+                    } else {
+                        ScuttleIcon(.refresh, size: 18)
+                    }
+                }
+                .disabled(busy)
+                .accessibilityLabel("Refresh providers")
 
-    private var envSwitcher: some View {
-        HStack(spacing: 2) {
-            ForEach(store.environments.prefix(3)) { env in
-                let active = env.id == store.activeEnvironmentId
-                Button {
-                    Task { await store.selectEnvironment(env.id) }
+                Menu {
+                    setupAction("Add custom provider", registry: false, targets: targets)
+                    setupAction("Browse ACP registry", registry: true, targets: targets)
                 } label: {
-                    HStack(spacing: 5) {
-                        OnlineDot(online: env.isOnline)
-                        Text(prefs.name(env))
-                            .font(.geist(size: 12.5, weight: active ? .semibold : .medium))
-                            .lineLimit(1)
-                    }
-                    .foregroundStyle(active ? palette.fg : palette.fgMuted)
-                    .frame(maxWidth: .infinity, minHeight: 30)
-                    .background(
-                        active ? palette.raised : .clear,
-                        in: RoundedRectangle(cornerRadius: 6, style: .continuous)
-                    )
+                    ScuttleIcon(.plus, size: 20)
                 }
-                .buttonStyle(.plain)
+                .disabled(targets.isEmpty)
+                .accessibilityLabel("Add provider")
             }
         }
-        .padding(3)
-        .scuttleRaisedCard(cornerRadius: 8)
+        .refreshable { await refreshAll() }
+        .navigationDestination(item: $selection) { item in
+            let hosts = catalog.rows.first { $0.id == item.key }?.hosts ?? []
+            ProviderDetailView(store: store, providerId: item.key.provider,
+                               environmentId: item.environmentId, hosts: hosts)
+                .id(item)
+        }
+        .sheet(item: $setup) { item in
+            if item.registry {
+                AcpRegistrySheet(store: store, environmentId: item.id).scuttleSheet(palette: palette)
+            } else {
+                AddProviderSheet(store: store, environmentId: item.id).scuttleSheet(palette: palette)
+            }
+        }
     }
 
-    private func providerRow(_ provider: ProviderSnapshot) -> some View {
-        let count = provider.models?.count ?? 0
-        return HStack(spacing: 10) {
-            NavigationLink {
-                ProviderDetailView(store: store, providerId: provider.id, initialAuth: authById[provider.id])
-            } label: {
-                HStack(spacing: 11) {
-                    ProviderBrandMark(kind: provider.kind, size: 20)
-                    VStack(alignment: .leading, spacing: 2) {
-                        HStack(spacing: 6) {
-                            Text(provider.displayName).font(.geist(.subheadline, weight: .medium)).lineLimit(1)
-                            if let version = provider.version, !version.isEmpty {
-                                Text("v\(version)").font(.geist(.caption2, mono: true)).foregroundStyle(palette.fgSubtle)
-                            }
+    @ViewBuilder
+    private func section(_ title: String, rows: [ProviderCatalog.Row]) -> some View {
+        if !rows.isEmpty {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(.geist(size: 15, weight: .medium)).foregroundStyle(palette.fgSubtle)
+                    .padding(.horizontal, 8).padding(.bottom, 5)
+                ForEach(rows) { row in
+                    let provider = row.primary.provider
+                    Button {
+                        selection = Selection(key: row.id, environmentId: row.primary.environmentId)
+                    } label: {
+                        HStack(spacing: 14) {
+                            ProviderBrandMark(kind: provider.kind, size: 26)
+                            Text(provider.displayName).font(.geist(size: 17, weight: .medium))
+                                .lineLimit(2).layoutPriority(1)
+                            Spacer(minLength: 0)
+                            Text(provider.isReady ? "\(row.modelCount) \(row.modelCount == 1 ? "model" : "models")"
+                                 : provider.availabilityLabel)
+                                .font(.geist(size: 14)).foregroundStyle(palette.fgSubtle)
+                                .multilineTextAlignment(.trailing)
+                            ScuttleIcon(.chevronRight, size: 15).foregroundStyle(palette.fgFaint)
                         }
-                        Text("\(statusLabel(provider)) · \(count) \(count == 1 ? "model" : "models")")
-                            .font(.geist(.caption)).foregroundStyle(statusColor(provider)).lineLimit(1)
+                        .padding(.horizontal, 8).frame(minHeight: 58)
+                        .contentShape(Rectangle())
                     }
-                    Spacer(minLength: 0)
-                    ScuttleIcon(.chevronRight, size: 14).foregroundStyle(palette.fgFaint)
+                    .buttonStyle(RowButtonStyle())
                 }
-                .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+        }
+    }
 
-            ScuttleSwitch(isOn: provider.enabled != false) {
-                Task { await toggleProvider(provider) }
+    @ViewBuilder
+    private func setupAction(_ title: String, registry: Bool, targets: [WorkspacePool.Target]) -> some View {
+        if targets.count == 1, let target = targets.first {
+            Button(title) { setup = Setup(id: target.id, registry: registry) }
+        } else {
+            Menu(title) {
+                ForEach(targets, id: \.id) { target in
+                    Button(machineName(target)) { setup = Setup(id: target.id, registry: registry) }
+                }
             }
-            .accessibilityLabel("Enable \(provider.displayName)")
-        }
-        .padding(.horizontal, 14).padding(.vertical, 10)
-    }
-
-    private func statusColor(_ provider: ProviderSnapshot) -> Color {
-        if provider.enabled == false { return palette.fgFaint }
-        switch provider.status {
-        case "ready": return palette.success
-        case "unauthenticated": return palette.warning
-        case "unavailable": return palette.danger
-        default: return palette.fgSubtle
         }
     }
 
-    private func statusLabel(_ provider: ProviderSnapshot) -> String {
-        if provider.enabled == false { return "Disabled" }
-        switch provider.status {
-        case "ready": return provider.version.map { "Ready (\($0))" } ?? "Ready"
-        case "unauthenticated": return "Sign in required"
-        case "unavailable": return "Not installed"
-        case "probing": return "Checking"
-        default: return provider.status?.capitalized ?? "Ready"
-        }
-    }
-
-    private func loadAuth() async {
-        do {
-            let client = try await store.environmentClient()
-            let list = try await client.listProviderAuth()
-            authById = Dictionary(uniqueKeysWithValues: list.map { ($0.providerId, $0) })
-        } catch {
-            self.error = error.localizedDescription
-        }
+    private func machineName(_ target: WorkspacePool.Target) -> String {
+        store.environments.first { $0.id == target.id }.map(prefs.name) ?? target.name
     }
 
     private func refreshAll() async {
+        guard !busy else { return }
+
         busy = true
         error = nil
         defer { busy = false }
-        do {
-            _ = try await store.refreshProviders()
-            await loadAuth()
-        } catch {
-            self.error = error.localizedDescription
-        }
-    }
 
-    private func toggleProvider(_ provider: ProviderSnapshot) async {
-        error = nil
-        do {
-            _ = try await store.updateProvider(
-                id: provider.id, patch: ProviderConfigPatch(enabled: provider.enabled == false))
-        } catch {
-            self.error = error.localizedDescription
+        await store.refreshAccountAndWorkspaces()
+        for target in WorkspacePool(store).targets {
+            do {
+                _ = try await store.refreshProviders(environmentId: target.id)
+            } catch {
+                self.error = "\(machineName(target)) · \(error.localizedDescription)"
+            }
         }
     }
 }
 
 private struct AddProviderSheet: View {
     let store: ScuttleStore
+    let environmentId: String
     @Environment(\.palette) private var palette
     @Environment(\.dismiss) private var dismiss
     @State private var kind = "claude"
@@ -268,7 +218,7 @@ private struct AddProviderSheet: View {
             _ = try await store.createProvider(CreateProviderInstancePayload(
                 kind: kind, name: name.trimmingCharacters(in: .whitespacesAndNewlines),
                 binaryPath: binaryPath.isEmpty ? nil : binaryPath,
-                launchArgs: launchArgs.isEmpty ? nil : launchArgs))
+                launchArgs: launchArgs.isEmpty ? nil : launchArgs), environmentId: environmentId)
             dismiss()
         } catch {
             self.error = error.localizedDescription
@@ -278,6 +228,7 @@ private struct AddProviderSheet: View {
 
 private struct AcpRegistrySheet: View {
     let store: ScuttleStore
+    let environmentId: String
     @Environment(\.palette) private var palette
     @State private var agents: [AcpRegistryAgentSummary] = []
     @State private var loading = true
@@ -326,7 +277,7 @@ private struct AcpRegistrySheet: View {
     private func load() async {
         loading = true; defer { loading = false }
         do {
-            let client = try await store.environmentClient()
+            let client = try await store.environmentClient(environmentId: environmentId)
             agents = try await client.listAcpRegistry()
         } catch {
             self.error = error.localizedDescription
@@ -336,7 +287,7 @@ private struct AcpRegistrySheet: View {
     private func install(_ agent: AcpRegistryAgentSummary) async {
         installingId = agent.id; error = nil; defer { installingId = nil }
         do {
-            _ = try await store.installAcpAgent(agentId: agent.id, name: agent.name)
+            _ = try await store.installAcpAgent(agentId: agent.id, name: agent.name, environmentId: environmentId)
             await load()
         } catch {
             self.error = error.localizedDescription

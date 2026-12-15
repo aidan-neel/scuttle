@@ -118,7 +118,7 @@ struct SettingsSheet: View {
 
     private var workspaceSection: some View {
         let ws = store.activeWorkspace
-        let readyCount = ws.providers.filter(\.isReady).count
+        let catalog = ProviderCatalog(WorkspacePool(store).targets)
         let modelCount = ws.modelChoices.count
         let skillCount = ws.skills?.count ?? 0
         return GroupedSection(title: "Workspace & AI") {
@@ -133,7 +133,7 @@ struct SettingsSheet: View {
             }
             .buttonStyle(RowButtonStyle())
             Hairline(leadingInset: 14)
-            navLink("Providers & Auth", detail: "\(readyCount)/\(ws.providers.count) ready") {
+            navLink("Providers & Auth", detail: "\(catalog.readyCount)/\(catalog.rows.count) ready") {
                 ProvidersSettingsView(store: store)
             }
             Hairline(leadingInset: 14)
