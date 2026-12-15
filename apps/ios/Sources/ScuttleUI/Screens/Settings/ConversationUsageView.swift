@@ -38,18 +38,20 @@ struct ConversationUsageView: View {
                                slices: metric == .tokens ? parts(turn) : [])
         }
         let measured = report.measured(metric)
+        let count = all.count == 1 ? "1 turn" : "\(all.count) turns"
+        let caption = measured == all.count ? count : "\(count) · \(all.count - measured) missing \(metric.rawValue.lowercased())"
 
         UsageGraph(columns: columns, metrics: report.metrics, total: report.total(metric),
-                   caption: "\(measured) of \(all.count) loaded turns reported \(metric.rawValue.lowercased())",
+                   caption: caption,
                    metric: Binding(get: { metric }, set: { choice = $0 }), selected: $selected)
 
         if all.count > pageSize {
             HStack {
-                Button("Earlier") { page += 1; selected = nil }.disabled(start == 0)
+                Button("Earlier") { changePage(by: 1) }.disabled(start == 0)
                 Spacer()
                 Text("\(start + 1)–\(end) of \(all.count)").foregroundStyle(palette.fgSubtle)
                 Spacer()
-                Button("Later") { page -= 1; selected = nil }.disabled(page == 0)
+                Button("Later") { changePage(by: -1) }.disabled(page == 0)
             }
             .buttonStyle(PressableStyle()).font(.geist(.subheadline))
         }
@@ -82,6 +84,11 @@ struct ConversationUsageView: View {
                 }
             }
         }
+    }
+
+    private func changePage(by offset: Int) {
+        page += offset
+        selected = nil
     }
 
     private func turnDetail(_ turn: ThreadTurn) -> some View {
