@@ -44,6 +44,7 @@ import * as ResourceWatcher from "./services/ResourceWatcherService.ts";
 import * as ScheduledTaskService from "./services/ScheduledTaskService.ts";
 import * as RepoContextScanService from "./services/contextScan/RepoContextScanService.ts";
 import * as SkillService from "./services/SkillService.ts";
+import * as SkillsHubService from "./services/skills/SkillsHubService.ts";
 import * as ThreadService from "./services/ThreadService.ts";
 import * as ThreadTriage from "./services/threadTriage.ts";
 import * as ThreadWorktreeService from "./services/ThreadWorktreeService.ts";
@@ -325,6 +326,14 @@ export const makeAppLayer = (
     Layer.provide(sqliteLayer),
     Layer.provide(speechModelStoreLayer),
   );
+  const skillsHubLayer = SkillsHubService.layer().pipe(
+    Layer.provide(configLayer),
+    Layer.provide(sqliteLayer),
+    Layer.provide(skillLayer),
+    Layer.provide(projectLayer),
+    Layer.provide(threadLayer),
+    Layer.provide(cloudSyncLayer),
+  );
 
   return Layer.mergeAll(
     configLayer,
@@ -343,6 +352,7 @@ export const makeAppLayer = (
     localImageLayer,
     attachmentSweepLayer,
     skillLayer,
+    skillsHubLayer,
     RepoContextScanService.layer,
     usageLayer,
     usageLimitLayer,

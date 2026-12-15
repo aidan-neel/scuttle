@@ -24,6 +24,7 @@ export * from "./rpc.ts";
 export * from "./schedule.ts";
 export * from "./secrets.ts";
 export * from "./skillSources.ts";
+export * from "./skillsHub.ts";
 export * from "./speech.ts";
 export * from "./update.ts";
 export * from "./fleetUpdate.ts";

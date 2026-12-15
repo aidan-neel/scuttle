@@ -29,6 +29,7 @@ import type * as PrWatchService from "./services/PrWatchService.ts";
 import type * as ScheduledTaskService from "./services/ScheduledTaskService.ts";
 import type * as SecretRequestService from "./services/secrets/SecretRequestService.ts";
 import type * as SkillService from "./services/SkillService.ts";
+import type * as SkillsHubService from "./services/skills/SkillsHubService.ts";
 import type * as ThreadService from "./services/ThreadService.ts";
 import type * as ThreadTriage from "./services/threadTriage.ts";
 import type * as ThreadWorktreeService from "./services/ThreadWorktreeService.ts";
@@ -73,6 +74,7 @@ type ApiServices =
   | ScheduledTaskService.ScheduledTaskService
   | SecretRequestService.SecretRequestService
   | SkillService.SkillService
+  | SkillsHubService.SkillsHubService
   | SpeechService.SpeechService
   | Sqlite.SqliteDatabase
   | ThreadService.ThreadService
@@ -173,6 +175,10 @@ const handleSpeechApiRequest = lazyRoute(
   () => import("./speech/speechRoutes.ts"),
   "handleSpeechApiRequest",
 );
+const handleSkillsHubApiRequest = lazyRoute(
+  () => import("./skillsHubRoutes.ts"),
+  "handleSkillsHubApiRequest",
+);
 
 // Every module that owns a path under a first segment, in the original registry order. Extending
 // this map needs the same care as adding a route: overlap inside a segment keeps its order.
@@ -224,6 +230,8 @@ const API_ROUTES_BY_SEGMENT: ReadonlyMap<string, ReadonlyArray<ApiRouteHandler>>
   ["updates", [handleUpdateApiRequest, handleFleetUpdateApiRequest]],
   ["usage", [handleUsageLimitApiRequest]],
   ["cloud", [handleCloudApiRequest]],
+  ["skills-hub", [handleSkillsHubApiRequest]],
+  ["skills", [handleSkillsHubApiRequest]],
   ["speech", [handleSpeechApiRequest]],
   ["devices", [handleDeviceApiRequest]],
   ["dev-servers", [handleDevServerApiRequest]],
