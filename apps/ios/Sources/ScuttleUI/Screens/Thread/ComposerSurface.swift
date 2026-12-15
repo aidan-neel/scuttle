@@ -24,10 +24,11 @@ struct ComposerCard<Attach: View, Model: View>: View {
         ComposerLayout(isExpanded: isExpanded) {
             attach()
             field(isExpanded: isExpanded)
-            model()
-                .opacity(isExpanded ? 1 : 0)
-                .allowsHitTesting(isExpanded)
-                .accessibilityHidden(!isExpanded)
+            if isExpanded {
+                model().transition(.opacity)
+            } else {
+                Color.clear.allowsHitTesting(false).accessibilityHidden(true)
+            }
             SendButton(state: send, onSend: onSend, onStop: onStop)
         }
         .padding(6)
