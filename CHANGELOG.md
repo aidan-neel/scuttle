@@ -4,6 +4,7 @@
 
 ### Connect
 
+- Desktop and web refresh shared preferences when you return to the app or reconnect.
 - Stable and Dev keep separate machine pairings so the phone can reach both workspaces. Existing automatic pairings stay connected.
 
 ### Performance and hardware acceleration

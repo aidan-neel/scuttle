@@ -5,6 +5,7 @@ import {
   activeSyncScope,
   createSyncQueue,
   syncBadge,
+  watchCloudRefresh,
 } from "../../../src/components/settings/cloudAutoSync.ts";
 
 const decodeStatus = Schema.decodeUnknownSync(CloudStatus);
@@ -47,6 +48,23 @@ const deferred = () => {
 };
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+test("refreshes remote preferences at startup, on focus and on reconnect until sign-out", () => {
+  const events = new EventTarget();
+  let refreshes = 0;
+  const stop = watchCloudRefresh(events, () => {
+    refreshes += 1;
+  });
+  expect(refreshes).toBe(1);
+  events.dispatchEvent(new Event("focus"));
+  events.dispatchEvent(new Event("online"));
+  expect(refreshes).toBe(3);
+
+  stop();
+  events.dispatchEvent(new Event("focus"));
+  events.dispatchEvent(new Event("online"));
+  expect(refreshes).toBe(3);
+});
 
 describe("createSyncQueue", () => {
   test("never runs two jobs at once and runs only the newest job requested mid-run", async () => {

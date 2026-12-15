@@ -1,7 +1,12 @@
 import { describeApiError } from "@scuttle/client-runtime";
 import { useEffect, useSyncExternalStore } from "react";
 import { readCloudAccount, refreshCloudAccount, useCloudAccount } from "@/lib/cloudAccount.ts";
-import { activeSyncScope, type AutoSyncRun, createSyncQueue } from "./cloudAutoSync.ts";
+import {
+  activeSyncScope,
+  type AutoSyncRun,
+  createSyncQueue,
+  watchCloudRefresh,
+} from "./cloudAutoSync.ts";
 import { getCloudApi } from "./cloudClient.ts";
 import { hasUnsyncedSettings, type SyncScope, syncSettingsNow } from "./cloudSync.ts";
 
@@ -64,10 +69,11 @@ export function useCloudAutoSync() {
       timer = setTimeout(() => syncIfChanged(active), DEBOUNCE_MS);
     };
 
-    queue.request(() => runSync(active));
+    const stop = watchCloudRefresh(window, () => queue.request(() => runSync(active)));
     for (const event of CHANGE_EVENTS) window.addEventListener(event, onChange);
 
     return () => {
+      stop();
       clearTimeout(timer);
       queue.clearPending();
       for (const event of CHANGE_EVENTS) window.removeEventListener(event, onChange);

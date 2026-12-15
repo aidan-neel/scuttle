@@ -6,6 +6,17 @@ import type { SyncScope } from "./cloudSync.ts";
 
 export type SyncJob = () => Promise<void>;
 
+export const watchCloudRefresh = (events: EventTarget, refresh: () => void) => {
+  events.addEventListener("focus", refresh);
+  events.addEventListener("online", refresh);
+  refresh();
+
+  return () => {
+    events.removeEventListener("focus", refresh);
+    events.removeEventListener("online", refresh);
+  };
+};
+
 export interface SyncQueue {
   readonly request: (job: SyncJob) => void;
   readonly clearPending: () => void;
