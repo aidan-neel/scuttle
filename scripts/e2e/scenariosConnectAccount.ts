@@ -1,6 +1,6 @@
 import { hostname } from "node:os";
 import type { Page } from "./cdpDriver.ts";
-import { asRecord, getString } from "./json.ts";
+import { asRecord, getString, records } from "./json.ts";
 import { js, type Scenario, type ScenarioContext } from "./scenarioKit.ts";
 
 const DIALOG = '[role="dialog"]';
@@ -302,7 +302,12 @@ export const CONNECT_ACCOUNT_SCENARIOS: ReadonlyArray<Scenario> = [
       await checkConnectPage(ctx);
       await checkAccountDialogs(ctx);
       await openSettings(ctx, "environments", "Linked environments");
-      const localRow = `Remove ${hostname().slice(0, 100)}`;
+      const linked = asRecord(await ctx.h.apiOk("GET", "/api/cloud/environments"), "environments");
+      const local = records(linked.environments, "linked machines").find(
+        (machine) => machine.hostname === hostname(),
+      );
+      if (!local) throw new Error("Connect did not register the local hostname.");
+      const localRow = `Remove ${getString(local, "name", "local machine")}`;
       await ctx.page.waitFor(
         `Array.from(document.querySelectorAll("button")).some(button => button.getAttribute("aria-label") === ${js(localRow)})`,
         10_000,
