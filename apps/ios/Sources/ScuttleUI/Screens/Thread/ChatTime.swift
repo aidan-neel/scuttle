@@ -69,3 +69,35 @@ struct SendMotion: ViewModifier {
         }
     }
 }
+
+struct SendEntrance: ViewModifier {
+    let sent: Date?
+
+    func body(content: Content) -> some View {
+        if let sent {
+            TimelineView(.explicit((0...16).map { sent.addingTimeInterval(Double($0) / 60) })) { context in
+                let t = max(0, min(1, context.date.timeIntervalSince(sent) / 0.26))
+                SendLayout(progress: t * t * (3 - 2 * t)) {
+                    content
+                }
+                .clipped()
+            }
+        } else {
+            content
+        }
+    }
+}
+
+private struct SendLayout: Layout {
+    let progress: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard let row = subviews.first else { return .zero }
+        let size = row.sizeThatFits(ProposedViewSize(width: proposal.width, height: nil))
+        return CGSize(width: size.width, height: size.height * progress)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        subviews.first?.place(at: bounds.origin, proposal: ProposedViewSize(width: bounds.width, height: nil))
+    }
+}
