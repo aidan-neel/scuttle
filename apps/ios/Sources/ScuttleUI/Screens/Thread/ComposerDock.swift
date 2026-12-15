@@ -132,9 +132,6 @@ private struct ComposerEditor: View {
 
     var body: some View {
         VStack(spacing: 8) {
-            if let thread, let items = store.threadDetails[thread.id]?.detail?.queuedTurns {
-                EnvironmentQueue(store: store, threadId: thread.id, items: items)
-            }
             if let error {
                 ComposerNotice {
                     Text(error).foregroundStyle(palette.danger)
@@ -256,10 +253,16 @@ private struct ComposerEditor: View {
         let submitted = draft
         let submittedPhotos = photos
         photos = []
-        submittedAt = .now
         draft = ""
         let queueOnServer = isRunning && thread != nil
-        if !queueOnServer { onOptimisticSend?(text, submittedPhotos) }
+
+        if queueOnServer {
+            focused = false
+        } else {
+            submittedAt = .now
+            onOptimisticSend?(text, submittedPhotos)
+        }
+
         let targetThread = thread?.id ?? pendingId
         let token = UUID()
         sendToken = token

@@ -56,6 +56,7 @@ struct ComposerCard<Attach: View, Model: View>: View {
         .animation(resize, value: isExpanded)
         .animation(resize, value: photos.count)
         .frame(height: measuredHeight, alignment: .bottom)
+        .geometryGroup()
         .clipShape(shape)
         .scuttleGlass(in: shape)
     }

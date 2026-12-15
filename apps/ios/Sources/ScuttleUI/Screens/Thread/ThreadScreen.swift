@@ -29,7 +29,7 @@ struct ThreadScreen: View {
         VStack(spacing: 0) {
             GeometryReader { proxy in
                 conversation
-                    .modifier(TranscriptHeight(height: proxy.size.height))
+                    .modifier(TranscriptHeight(height: proxy.size.height, limit: proxy.size.height))
             }
             dock
         }
@@ -92,15 +92,17 @@ struct ThreadScreen: View {
                     Text("Moving to \(pending.to?.name ?? "this machine") after this turn")
                         .font(.geist(.footnote)).foregroundStyle(palette.fgSubtle)
                 }
+                VStack(spacing: 8) {
+                    EnvironmentQueue(store: store, threadId: threadId, items: state?.detail?.queuedTurns ?? [])
+                }
+                .padding(.horizontal, 12)
+                .modifier(TranscriptResize(enabled: !snapshot && !reduced))
+                .clipped()
+
                 ComposerDock(
                     store: store, thread: thread, botName: bot?.name,
                     isRunning: running, initialDraft: initialDraft, openSettings: openSettings,
-                    onOptimisticSend: { prompt, photos in
-                        outgoing = prompt.map {
-                            OutgoingMessage(prompt: $0, index: state?.detail?.turns.count ?? 0, photos: photos)
-                        }
-                        if prompt != nil { following = true }
-                    })
+                    onOptimisticSend: beginSend)
             }
         }
     }
@@ -217,17 +219,29 @@ struct ThreadScreen: View {
         }
     }
 
+    private func beginSend(_ prompt: String?, photos: [PhotoUpload]) {
+        outgoing = prompt.map {
+            OutgoingMessage(prompt: $0, index: state?.detail?.turns.count ?? 0, photos: photos)
+        }
+
+        if prompt != nil { following = true }
+    }
+
     private func retry(_ turn: ThreadTurn) {
         let env = store.activeEnvironmentId
         retryError = nil
         Task {
             guard env == store.activeEnvironmentId else { return }
+            beginSend(turn.userMessage, photos: [])
+            let retryID = outgoing?.id
+
             do {
                 try await store.sendTurn(
                     threadId: threadId, prompt: turn.userMessage, modelSelection: turn.modelSelection,
                     existingAttachments: turn.attachments)
             } catch {
                 guard env == store.activeEnvironmentId else { return }
+                if outgoing?.id == retryID { outgoing = nil }
                 retryError = error.localizedDescription
                 await store.openThread(threadId)
                 guard env == store.activeEnvironmentId else { return }
@@ -266,6 +280,7 @@ private struct TranscriptResize: ViewModifier {
 
 private struct TranscriptHeight: ViewModifier, Animatable {
     var height: CGFloat?
+    var limit: CGFloat = .infinity
 
     nonisolated var animatableData: CGFloat {
         get { height ?? 0 }
@@ -273,12 +288,12 @@ private struct TranscriptHeight: ViewModifier, Animatable {
     }
 
     func body(content: Content) -> some View {
-        content.frame(height: height, alignment: .top)
+        content.frame(height: height.map { min($0, limit) }, alignment: .top)
     }
 }
 
-private extension ScrollGeometry {
+extension ScrollGeometry {
     var distanceToBottom: CGFloat {
-        contentSize.height + contentInsets.bottom - contentOffset.y - containerSize.height
+        contentSize.height - visibleRect.maxY
     }
 }
