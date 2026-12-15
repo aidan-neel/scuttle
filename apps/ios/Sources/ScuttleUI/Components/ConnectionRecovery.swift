@@ -4,6 +4,7 @@ import SwiftUI
 struct ConnectionRecovery: View {
     let store: ScuttleStore
     var threadID: String?
+    var retryChat: String?
     var manage: (() -> Void)?
 
     @Environment(WorkspacePreferences.self) private var prefs
@@ -65,7 +66,10 @@ struct ConnectionRecovery: View {
                         defer { retrying = false }
                         let id = store.activeEnvironmentId
                         await store.refreshAccountAndWorkspaces()
-                        if let threadID, id == store.activeEnvironmentId { await store.openThread(threadID) }
+                        guard id == store.activeEnvironmentId else { return }
+                        if let chat = threadID ?? retryChat, store.threadDetails[chat]?.error != nil {
+                            await store.openThread(chat)
+                        }
                     }
                 } label: {
                     HStack(spacing: 7) {
