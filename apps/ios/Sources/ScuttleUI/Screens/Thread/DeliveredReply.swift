@@ -3,8 +3,7 @@ import SwiftUI
 
 struct DeliveredReply: View {
     let input: ReplyInput
-    let bot: AgentItem?
-    let latest: Bool
+    let bubbles: Bool
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.isSnapshotRendering) private var snapshot
@@ -21,7 +20,6 @@ struct DeliveredReply: View {
         let state = delivery ?? ReplyDelivery(current)
         let visible = state.visible
         let typing = state.typing && !snapshot
-        let hasReply = typing || !visible.isEmpty
 
         VStack(alignment: .leading, spacing: 0) {
             ForEach(Array(visible.enumerated()), id: \.element.id) { index, message in
@@ -40,14 +38,6 @@ struct DeliveredReply: View {
         }
         .animation(current.reduced ? nil : .spring(duration: 0.24, bounce: 0.08), value: visible.count)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .overlay(alignment: .bottomLeading) {
-            if latest, let bot, hasReply {
-                BotIdenticonView(avatar: bot.avatar ?? BotAvatar(), size: 24)
-                    .offset(x: -32, y: -4)
-                    .accessibilityHidden(true)
-            }
-        }
-        .padding(.leading, bot != nil ? 32 : 0)
         .onChange(of: current, initial: true) {
             if delivery == nil {
                 delivery = ReplyDelivery(current)
@@ -65,11 +55,11 @@ struct DeliveredReply: View {
 
     private func spacing(index: Int, joined: Bool) -> CGFloat {
         if index == 0 { return 0 }
-        return bot != nil && joined ? 4 : 10
+        return bubbles && joined ? 4 : 10
     }
 
     @ViewBuilder private func messageView(_ message: ReplyMessage, previous: Bool, next: Bool) -> some View {
-        if bot != nil && message.bubble {
+        if bubbles && message.bubble {
             MarkdownBubbleView(
                 blocks: message.blocks, source: message.source,
                 mergesTop: previous, mergesBottom: next, palette: palette)

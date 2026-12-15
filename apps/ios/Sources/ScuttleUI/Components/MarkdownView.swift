@@ -28,6 +28,8 @@ extension View {
 }
 
 struct MarkdownBubbleView: View, Equatable {
+    static let textInset: CGFloat = 13
+
     let blocks: [MarkdownBlock]
     let source: String
     let mergesTop: Bool
@@ -58,7 +60,7 @@ struct MarkdownBubbleView: View, Equatable {
                         .equatable()
                 }
             }
-            .padding(.horizontal, 13)
+            .padding(.horizontal, Self.textInset)
             .padding(.vertical, 8)
             .background(palette.bubble, in: shape)
             #if os(iOS)
