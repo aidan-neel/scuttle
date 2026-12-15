@@ -8,11 +8,12 @@ struct RevealDrawer<Drawer: View, Canvas: View>: View {
     @ViewBuilder var canvas: () -> Canvas
 
     @Environment(\.palette) private var palette
+    @Environment(\.hapticsEnabled) private var hapticsEnabled
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @GestureState(resetTransaction: Transaction(animation: Motion.drawer)) private var drag: CGFloat = 0
 
     private let edgeWidth: CGFloat = 28
-    private let cornerRadius: CGFloat = 38
+    private let cornerRadius: CGFloat = 58
 
     var body: some View {
         GeometryReader { geometry in
@@ -24,8 +25,8 @@ struct RevealDrawer<Drawer: View, Canvas: View>: View {
                 drawer()
                     .frame(width: width)
                     .frame(maxHeight: .infinity)
-                    .scaleEffect(reduceMotion ? 1 : 0.96 + 0.04 * progress)
-                    .opacity(0.55 + 0.45 * progress)
+                    .scaleEffect(reduceMotion ? 1 : 0.95 + 0.05 * progress)
+                    .modifier(DrawerFade(progress: progress))
                     .allowsHitTesting(isOpen)
                     .accessibilityHidden(!isOpen)
 
@@ -56,7 +57,7 @@ struct RevealDrawer<Drawer: View, Canvas: View>: View {
 
     private func closeCatcher(progress: CGFloat) -> some View {
         Rectangle()
-            .fill(Color.black.opacity(0.22 * progress))
+            .fill(palette.canvas.opacity(0.64 * progress))
             .ignoresSafeArea()
             .contentShape(Rectangle())
             .onTapGesture { setOpen(false) }
@@ -94,6 +95,21 @@ struct RevealDrawer<Drawer: View, Canvas: View>: View {
     }
 
     private func setOpen(_ open: Bool) {
+        guard isOpen != open else { return }
+        Haptics.selection(enabled: hapticsEnabled)
         withAnimation(reduceMotion ? nil : Motion.drawer) { isOpen = open }
+    }
+}
+
+private struct DrawerFade: ViewModifier, Animatable {
+    var progress: CGFloat
+
+    nonisolated var animatableData: CGFloat {
+        get { progress }
+        set { progress = newValue }
+    }
+
+    func body(content: Content) -> some View {
+        content.opacity(sin(Double(progress) * .pi / 2))
     }
 }

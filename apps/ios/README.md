@@ -52,4 +52,6 @@ xcrun simctl launch --terminate-running-process booted dev.scuttle.ios --preview
 - Tap the visible edge of the conversation to close the drawer. **New thread** in the drawer or conversation header should open a fresh draft with the keyboard up.
 - Test live sends in a normal launch against a test server. The fixture launch skips live socket updates. Send a message, wait for the reply, then type another message and swipe back. Reopen the same thread and check that the unsent text returns.
 
-Use a physical phone to check haptic feedback. On pull requests that change the iOS app, the iOS 26 simulator job uploads a launch screenshot as `ios-26-preview`.
+On a physical phone, swipe the drawer open and closed, then open it and tap the exposed chat edge. Each completed action should give one light tick. Cancel a short swipe and check that it stays silent. Turn haptics off and repeat to verify silence.
+
+On pull requests that change the iOS app, the iOS 26 simulator job uploads a launch screenshot as `ios-26-preview`.
