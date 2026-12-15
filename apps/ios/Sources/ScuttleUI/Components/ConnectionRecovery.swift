@@ -11,9 +11,13 @@ struct ConnectionRecovery: View {
     @Environment(\.palette) private var palette
     @State private var retrying = false
 
+    private var poolUnavailable: Bool {
+        manage != nil && store.environments.count > 1 && WorkspacePool(store).targets.isEmpty
+    }
+
     private var title: String {
         if store.environmentsError != nil && threadID == nil { return "Can’t refresh machines" }
-        if store.environments.count > 1 && threadID == nil { return "No machines reachable" }
+        if poolUnavailable { return "No machines reachable" }
         guard let machine = store.activeEnvironment else { return "Connection lost" }
         if !machine.isOnline { return "\(prefs.name(machine)) is offline" }
         if store.activeConnection?.transport.route == .offline { return "Can’t reach \(prefs.name(machine))" }
@@ -26,7 +30,7 @@ struct ConnectionRecovery: View {
         }
         if store.environmentsError != nil && threadID == nil { return "Check your internet connection and try again." }
         guard let machine = store.activeEnvironment else { return "Check your internet connection and try again." }
-        if store.environments.count > 1 && threadID == nil { return "Open Scuttle on a linked machine to reconnect." }
+        if poolUnavailable { return "Open Scuttle on a linked machine to reconnect." }
         if machine.isCustomDirect == true { return "Check the server address and make sure it’s reachable from this network." }
         if !machine.isOnline { return "Wake the machine and open Scuttle to reconnect." }
         if machine.relayConnected == false && machine.reachability == nil {
@@ -38,6 +42,20 @@ struct ConnectionRecovery: View {
     private var detail: String? {
         if let threadID { return store.threadDetails[threadID]?.error }
         return store.environmentsError ?? store.activeConnection?.lastError
+    }
+
+    private func retry() {
+        retrying = true
+        let id = store.activeEnvironmentId
+        let chat = threadID ?? retryChat
+
+        Task {
+            defer { retrying = false }
+            await store.refreshAccountAndWorkspaces()
+
+            guard id == store.activeEnvironmentId, let chat, store.threadDetails[chat]?.error != nil else { return }
+            await store.openThread(chat)
+        }
     }
 
     var body: some View {
@@ -60,18 +78,7 @@ struct ConnectionRecovery: View {
                 .font(.geist(.footnote)).foregroundStyle(palette.fgSubtle).tint(palette.fgSubtle)
             }
             HStack(spacing: 18) {
-                Button {
-                    retrying = true
-                    Task {
-                        defer { retrying = false }
-                        let id = store.activeEnvironmentId
-                        await store.refreshAccountAndWorkspaces()
-                        guard id == store.activeEnvironmentId else { return }
-                        if let chat = threadID ?? retryChat, store.threadDetails[chat]?.error != nil {
-                            await store.openThread(chat)
-                        }
-                    }
-                } label: {
+                Button(action: retry) {
                     HStack(spacing: 7) {
                         if retrying { ActivitySpinner(size: 14) } else { ScuttleIcon(.refresh, size: 15) }
                         Text(retrying ? "Retrying…" : "Retry")

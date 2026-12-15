@@ -132,48 +132,56 @@ struct UsageSettingsView: View {
                     }
                 }
             } else {
-                if !report.providers.isEmpty {
-                    VStack(alignment: .leading, spacing: 0) {
-                        heading("Providers")
-                        ForEach(report.providers) { item in
-                            providerRow(item.providerKind, tokens: item.processedTokens, cost: item.costUsd)
-                        }
-                    }
+                breakdown(report)
+            }
+        }
+    }
+
+    @ViewBuilder private func breakdown(_ report: UsageReport) -> some View {
+        if !report.providers.isEmpty {
+            VStack(alignment: .leading, spacing: 0) {
+                heading("Providers")
+                ForEach(report.providers) { item in
+                    providerRow(item.providerKind, tokens: item.processedTokens, cost: item.costUsd)
                 }
-                if totals.processedTokens > 0 {
-                    VStack(alignment: .leading, spacing: 2) {
-                        HStack {
-                            heading("Tokens by type")
-                            Spacer()
-                            let inputs = totals.inputTokens + totals.cacheReadTokens + totals.cacheWriteTokens
-                            if inputs > 0 {
-                                Text("\((totals.cacheReadTokens / inputs).formatted(.percent.precision(.fractionLength(0)))) cache hit")
-                                    .font(.geist(.footnote)).foregroundStyle(palette.fgSubtle)
-                            }
+            }
+        }
+
+        if report.totals.processedTokens > 0 { tokenTypes(report.totals) }
+
+        if !report.models.isEmpty {
+            VStack(alignment: .leading, spacing: 13) {
+                heading("Top models")
+                ForEach(report.models.prefix(10)) { model in
+                    HStack(spacing: 12) {
+                        ProviderBrandMark(kind: model.providerKind, size: 18)
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(model.model).font(.geist(.subheadline)).lineLimit(2)
+                            Text("\(model.sessions) sessions · \(secondary(tokens: model.processedTokens, cost: model.costUsd))")
+                                .font(.geist(.footnote)).foregroundStyle(palette.fgSubtle)
                         }
-                        TokenSplit(parts: palette.tokenSlices(input: totals.inputTokens, output: totals.outputTokens,
-                                                             read: totals.cacheReadTokens, write: totals.cacheWriteTokens))
-                    }
-                }
-                if !report.models.isEmpty {
-                    VStack(alignment: .leading, spacing: 13) {
-                        heading("Top models")
-                        ForEach(report.models.prefix(10)) { model in
-                            HStack(spacing: 12) {
-                                ProviderBrandMark(kind: model.providerKind, size: 18)
-                                VStack(alignment: .leading, spacing: 3) {
-                                    Text(model.model).font(.geist(.subheadline)).lineLimit(2)
-                                    Text("\(model.sessions) sessions · \(secondary(tokens: model.processedTokens, cost: model.costUsd))")
-                                        .font(.geist(.footnote)).foregroundStyle(palette.fgSubtle)
-                                }
-                                Spacer()
-                                Text(metric.formatted(metric == .cost ? model.costUsd : model.processedTokens, compact: true))
-                                    .font(.geist(.subheadline).monospacedDigit())
-                            }
-                        }
+                        Spacer()
+                        Text(metric.formatted(metric == .cost ? model.costUsd : model.processedTokens, compact: true))
+                            .font(.geist(.subheadline).monospacedDigit())
                     }
                 }
             }
+        }
+    }
+
+    private func tokenTypes(_ totals: UsageTotals) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            HStack {
+                heading("Tokens by type")
+                Spacer()
+                let inputs = totals.inputTokens + totals.cacheReadTokens + totals.cacheWriteTokens
+                if inputs > 0 {
+                    Text("\((totals.cacheReadTokens / inputs).formatted(.percent.precision(.fractionLength(0)))) cache hit")
+                        .font(.geist(.footnote)).foregroundStyle(palette.fgSubtle)
+                }
+            }
+            TokenSplit(parts: palette.tokenSlices(input: totals.inputTokens, output: totals.outputTokens,
+                                                 read: totals.cacheReadTokens, write: totals.cacheWriteTokens))
         }
     }
 
