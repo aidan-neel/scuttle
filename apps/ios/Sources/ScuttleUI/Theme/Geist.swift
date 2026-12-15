@@ -9,7 +9,7 @@ extension Font {
     }()
 
     static func geist(size: CGFloat, weight: Weight = .regular, mono: Bool = false) -> Font {
-        custom(geistName(weight, mono: mono), fixedSize: size)
+        custom(geistName(weight, mono: mono), fixedSize: adjusted(size))
     }
 
     static func geist(_ style: TextStyle, weight: Weight = .regular, mono: Bool = false) -> Font {
@@ -20,7 +20,11 @@ extension Font {
         case .subheadline: 15
         default: 17
         }
-        return custom(geistName(weight, mono: mono), size: size, relativeTo: style)
+        return custom(geistName(weight, mono: mono), size: adjusted(size), relativeTo: style)
+    }
+
+    private static func adjusted(_ size: CGFloat) -> CGFloat {
+        size - min(1, max(0, (size - 12) / 5))
     }
 
     private static func geistName(_ weight: Weight, mono: Bool) -> String {

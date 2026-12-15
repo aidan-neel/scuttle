@@ -36,7 +36,7 @@ struct ProjectsSettingsView: View {
                                     } label: {
                                         ScuttleIcon(.trash, size: 17).foregroundStyle(palette.danger)
                                     }
-                                    .buttonStyle(.plain)
+                                    .buttonStyle(PressableStyle(pressedScale: 0.97))
                                 }
                             }
                             .padding(.horizontal, 14).padding(.vertical, 10)
@@ -90,7 +90,7 @@ struct ProjectsSettingsView: View {
                                     }
                                     .contentShape(Rectangle())
                                 }
-                                .buttonStyle(.plain)
+                                .buttonStyle(PressableStyle(pressedScale: 0.97))
                                 Button("Use") {
                                     path = entry.path
                                     if name.isEmpty { name = entry.name }

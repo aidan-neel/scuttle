@@ -33,6 +33,7 @@ struct DrawerShell: View {
 
     @Environment(\.palette) private var palette
     @Environment(\.isSnapshotRendering) private var snapshot
+    @Environment(\.accessibilityReduceMotion) private var reduced
     @State private var preferences: WorkspacePreferences
     @State private var route: ShellRoute
     @State private var children: [String] = []
@@ -273,7 +274,7 @@ struct DrawerShell: View {
     }
 
     private func setDrawerOpen(_ open: Bool) {
-        withAnimation(Motion.snappy) { isDrawerOpen = open }
+        withAnimation(reduced ? nil : Motion.drawer) { isDrawerOpen = open }
     }
 }
 

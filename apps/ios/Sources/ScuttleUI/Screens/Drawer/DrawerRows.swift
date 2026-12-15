@@ -28,7 +28,7 @@ struct DrawerRow: View {
 
     var body: some View {
         Button(action: open) { row }
-            .buttonStyle(.plain)
+            .buttonStyle(RowButtonStyle())
             .padding(.horizontal, 12)
             .accessibilityAddTraits(selected ? .isSelected : [])
             .contextMenu {
