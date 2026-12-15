@@ -54,7 +54,7 @@ struct ComposerCard<Attach: View, Model: View>: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
-        .font(.system(size: 17))
+        .font(.geist(size: 17))
         .foregroundStyle(palette.fg)
         .padding(.horizontal, isExpanded ? 10 : 2)
         .padding(.top, isExpanded ? 9 : 7)
@@ -85,7 +85,7 @@ struct ModelCapsule: View {
                         .foregroundStyle(palette.fgMuted)
                 }
             }
-            .font(.system(size: 14, weight: .medium))
+            .font(.geist(size: 14, weight: .medium))
             .lineLimit(1)
             .padding(.horizontal, 12)
             .frame(height: 32)
@@ -102,7 +102,7 @@ struct ComposerNotice<Content: View>: View {
 
     var body: some View {
         HStack(spacing: 10, content: content)
-            .font(.footnote)
+            .font(.geist(.footnote))
             .buttonStyle(PressableStyle())
             .padding(.horizontal, 16)
             .padding(.vertical, 9)
@@ -123,7 +123,13 @@ private struct SendButton: View {
         Button(action: state == .stop ? onStop : onSend) {
             glyph
                 .frame(width: 36, height: 36)
-                .background(isFilled ? palette.fg : palette.chipFill, in: Circle())
+                .background {
+                    if isFilled {
+                        Circle().fill(.clear).scuttlePrimaryButton(in: Circle())
+                    } else {
+                        Circle().fill(palette.chipFill)
+                    }
+                }
                 .contentShape(Circle().inset(by: -4))
         }
         .buttonStyle(PressableStyle())
@@ -140,12 +146,11 @@ private struct SendButton: View {
             ActivitySpinner(size: 16, lineWidth: 2, color: palette.fgSubtle)
         case .stop:
             RoundedRectangle(cornerRadius: 3, style: .continuous)
-                .fill(palette.canvas)
+                .fill(palette.onPrimary)
                 .frame(width: 12, height: 12)
         case .idle, .send, .queue:
-            Image(systemName: "arrow.up")
-                .font(.system(size: 16, weight: .semibold))
-                .foregroundStyle(isFilled ? palette.canvas : palette.fgFaint)
+            ScuttleIcon(.arrowUp)
+                .foregroundStyle(isFilled ? palette.onPrimary : palette.fgFaint)
         }
     }
 

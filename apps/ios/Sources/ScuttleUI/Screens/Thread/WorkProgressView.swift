@@ -42,8 +42,7 @@ struct WorkProgressView: View {
                 HStack(spacing: 4) {
                     statusClock
                     if hasTrace {
-                        Image(systemName: "chevron.right")
-                            .font(.system(size: 9, weight: .semibold))
+                        ScuttleIcon(.chevronRight, size: 13)
                             .foregroundStyle(toneColor)
                             .rotationEffect(.degrees(isExpanded ? 90 : 0))
                             .animation(.easeOut(duration: 0.16), value: isExpanded)
@@ -63,7 +62,7 @@ struct WorkProgressView: View {
                     baseColor: palette.fgSubtle,
                     highlightColor: palette.fg
                 )
-                .font(.system(size: 13))
+                .font(.geist(size: 13))
                 .lineLimit(1)
                 .truncationMode(.tail)
                 .transition(.opacity)
@@ -105,13 +104,13 @@ struct WorkProgressView: View {
                     baseColor: palette.fgMuted,
                     highlightColor: palette.fg
                 )
-                .font(.system(size: 13.5, weight: .regular).monospacedDigit())
+                .font(.geist(size: 13.5, weight: .regular).monospacedDigit())
                 .contentTransition(.numericText())
             }
         } else {
             let ms = settledMs
             Text("\(leadWord) \(Self.formatElapsed(ms))\(failedSuffix)")
-                .font(.system(size: 13.5, weight: .regular).monospacedDigit())
+                .font(.geist(size: 13.5, weight: .regular).monospacedDigit())
                 .foregroundStyle(toneColor)
         }
     }
@@ -140,7 +139,7 @@ struct WorkProgressView: View {
         VStack(alignment: .leading, spacing: 6) {
             if !trimmedThinking.isEmpty && !running {
                 Text(trimmedThinking)
-                    .font(.system(size: 12.5))
+                    .font(.geist(size: 12.5))
                     .foregroundStyle(palette.fgMuted)
                     .lineSpacing(2.5)
                     .fixedSize(horizontal: false, vertical: true)
@@ -151,7 +150,7 @@ struct WorkProgressView: View {
             }
             if earlier > 0 {
                 Text(earlier == 1 ? "1 earlier step" : "\(earlier) earlier steps")
-                    .font(.system(size: 11.5).monospacedDigit())
+                    .font(.geist(size: 11.5).monospacedDigit())
                     .foregroundStyle(palette.fgFaint)
                     .padding(.leading, 20)
             }
@@ -189,7 +188,7 @@ struct StartingWorkLine: View {
         Group {
             if snapshot {
                 Text("Working for 1s")
-                    .font(.system(size: 13).monospacedDigit())
+                    .font(.geist(size: 13).monospacedDigit())
                     .foregroundStyle(palette.fgMuted)
             } else {
                 TimelineView(.periodic(from: .now, by: 1)) { context in
@@ -200,7 +199,7 @@ struct StartingWorkLine: View {
                         baseColor: palette.fgMuted,
                         highlightColor: palette.fg
                     )
-                    .font(.system(size: 13).monospacedDigit())
+                    .font(.geist(size: 13).monospacedDigit())
                     .contentTransition(.numericText())
                 }
             }
@@ -273,14 +272,14 @@ private struct TraceStepRow: View {
         step.status == "failed" || step.kind == "error"
     }
 
-    private var iconName: String {
+    private var iconName: MynaIcon {
         switch step.kind {
-        case "command": return "terminal"
-        case "file", "read", "edit": return "doc"
-        case "search": return "magnifyingglass"
-        case "error": return "exclamationmark.circle"
-        case "compaction", "thinking": return "sparkles"
-        default: return "gearshape"
+        case "command": return .terminal
+        case "file", "read", "edit": return .file
+        case "search": return .search
+        case "error": return .dangerCircle
+        case "compaction", "thinking": return .sparkles
+        default: return .cog
         }
     }
 
@@ -295,22 +294,21 @@ private struct TraceStepRow: View {
                         if live {
                             ActivitySpinner(size: 10)
                         } else {
-                            Image(systemName: iconName)
-                                .font(.system(size: 11))
+                            ScuttleIcon(iconName, size: 15)
                                 .foregroundStyle(failed ? palette.danger.opacity(0.85) : palette.fgFaint)
                         }
                     }
                     .frame(width: 14, height: 14)
 
                     Text(live && !step.activeLabel.isEmpty ? step.activeLabel : step.label)
-                        .font(.system(size: 13))
+                        .font(.geist(size: 13))
                         .foregroundStyle(live ? palette.fgMuted : (failed ? palette.danger.opacity(0.9) : palette.fgSubtle))
                         .lineLimit(1)
                         .truncationMode(.middle)
 
                     if let ms = step.durationMs, !live, ms >= 1000 {
                         Text(WorkProgressView.formatElapsed(ms))
-                            .font(.system(size: 11.5).monospacedDigit())
+                            .font(.geist(size: 11.5).monospacedDigit())
                             .foregroundStyle(palette.fgFaint)
                     }
                     Spacer(minLength: 0)
@@ -323,7 +321,7 @@ private struct TraceStepRow: View {
 
             if open && !detail.isEmpty {
                 Text(detail)
-                    .font(.system(size: 11.5, design: .monospaced))
+                    .font(.geist(size: 11.5, mono: true))
                     .foregroundStyle(palette.fgMuted)
                     .lineLimit(18)
                     .frame(maxWidth: .infinity, alignment: .leading)

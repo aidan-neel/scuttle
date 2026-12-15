@@ -32,12 +32,12 @@ struct DrawerDock: View {
             GlassGroup(spacing: 10) {
                 HStack(spacing: 10) {
                     if !isSearching {
-                        circleButton("gearshape", label: "Settings", action: openSettings)
+                        circleButton(.cog, label: "Settings", action: openSettings)
                             .transition(.scale(scale: 0.6).combined(with: .opacity))
                     }
                     field
                     if isSearching {
-                        circleButton("xmark", label: "Cancel search", action: endSearch)
+                        circleButton(.x, label: "Cancel search", action: endSearch)
                             .transition(.scale(scale: 0.6).combined(with: .opacity))
                     } else {
                         composeButton.transition(.scale(scale: 0.6).combined(with: .opacity))
@@ -69,8 +69,7 @@ struct DrawerDock: View {
                 Button {
                     query = ""
                 } label: {
-                    Image(systemName: "xmark.circle.fill")
-                        .font(.system(size: 17))
+                    ScuttleIcon(.xCircleSolid, size: 21)
                         .foregroundStyle(palette.fgSubtle)
                         .frame(width: 32, height: controlHeight)
                         .contentShape(Rectangle())
@@ -79,17 +78,16 @@ struct DrawerDock: View {
                 .accessibilityLabel("Clear search")
             }
         }
-        .font(.system(size: 17))
+        .font(.geist(size: 17))
         .padding(.leading, 18)
         .padding(.trailing, query.isEmpty ? 18 : 8)
         .frame(height: controlHeight)
         .scuttleGlass(in: Capsule())
     }
 
-    private func circleButton(_ systemImage: String, label: String, action: @escaping () -> Void) -> some View {
+    private func circleButton(_ icon: MynaIcon, label: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Image(systemName: systemImage)
-                .font(.system(size: 19, weight: .medium))
+            ScuttleIcon(icon, size: 23)
                 .foregroundStyle(palette.fg)
                 .frame(width: controlHeight, height: controlHeight)
                 .scuttleGlassControl(in: Circle())
@@ -101,11 +99,10 @@ struct DrawerDock: View {
 
     private var composeButton: some View {
         Button(action: compose) {
-            Image(systemName: "square.and.pencil")
-                .font(.system(size: 19, weight: .medium))
-                .foregroundStyle(palette.canvas)
+            ScuttleIcon(.editOne, size: 23)
+                .foregroundStyle(palette.onPrimary)
                 .frame(width: controlHeight, height: controlHeight)
-                .background(palette.fg, in: Circle())
+                .scuttlePrimaryButton(in: Circle())
                 .shadow(color: .black.opacity(palette.isDark ? 0.3 : 0.12), radius: 12, y: 5)
                 .contentShape(Circle())
         }
@@ -130,12 +127,12 @@ struct DrawerDock: View {
             scope = item
         } label: {
             Text(item.rawValue)
-                .font(.system(size: 15, weight: isActive ? .semibold : .regular))
-                .foregroundStyle(isActive ? palette.canvas : palette.fg)
+                .font(.geist(size: 15, weight: isActive ? .semibold : .regular))
+                .foregroundStyle(isActive ? palette.onPrimary : palette.fg)
                 .padding(.horizontal, 14)
                 .frame(height: 36)
                 .background {
-                    if isActive { Capsule().fill(palette.fg) }
+                    if isActive { Capsule().fill(palette.primaryFill) }
                 }
                 .scuttleGlassControl(in: Capsule())
                 .contentShape(Capsule())

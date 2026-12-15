@@ -25,3 +25,12 @@ extension TransportTelemetry {
         }
     }
 }
+
+extension ScuttleStore {
+    func routeLabel(for env: LinkedEnvironment) -> String {
+        guard env.isOnline else { return "Offline" }
+        guard let transport = connections[env.id]?.transport else { return "Connecting" }
+        guard transport.route == .offline else { return transport.chipText }
+        return env.relayConnected == false ? "No relay" : "Unreachable"
+    }
+}

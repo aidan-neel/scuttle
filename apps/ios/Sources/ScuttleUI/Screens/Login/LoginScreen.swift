@@ -22,7 +22,7 @@ struct LoginScreen: View {
                 header
                 panel
                 Text("Sessions stay on this device. Machines connect directly or through the Scuttle relay.")
-                    .font(.system(size: 12))
+                    .font(.geist(size: 12))
                     .foregroundStyle(palette.fgSubtle)
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
@@ -42,7 +42,7 @@ struct LoginScreen: View {
             VStack(spacing: 6) {
                 ScuttleWordmark(size: 22)
                 Text("Your machines, in your pocket.")
-                    .font(.system(size: 15))
+                    .font(.geist(size: 15))
                     .foregroundStyle(palette.fgMuted)
             }
         }
@@ -56,8 +56,8 @@ struct LoginScreen: View {
                 LoginModeSwitch(mode: $mode)
                 credentialFields
                 if let errorMessage {
-                    Label(errorMessage, systemImage: "exclamationmark.circle")
-                        .font(.system(size: 13))
+                    Label(errorMessage, icon: .dangerCircle)
+                        .font(.geist(size: 13))
                         .foregroundStyle(palette.warning)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .fixedSize(horizontal: false, vertical: true)
@@ -88,10 +88,10 @@ struct LoginScreen: View {
     @ViewBuilder
     private var credentialFields: some View {
         if mode == .createAccount {
-            ScuttleField(placeholder: "Name", text: $name, kind: .name, systemImage: "person")
+            ScuttleField(placeholder: "Name", text: $name, kind: .name, icon: .user)
         }
-        ScuttleField(placeholder: "Email", text: $email, kind: .email, systemImage: "envelope")
-        ScuttleField(placeholder: "Password", text: $password, kind: .password, systemImage: "lock")
+        ScuttleField(placeholder: "Email", text: $email, kind: .email, icon: .mail)
+        ScuttleField(placeholder: "Password", text: $password, kind: .password, icon: .lock)
     }
 
     @ViewBuilder
@@ -118,8 +118,8 @@ struct LoginScreen: View {
 
     private var directForm: some View {
         VStack(spacing: 10) {
-            ScuttleField(placeholder: "http://mini.local:4310", text: $directURL, kind: .url, systemImage: "network")
-            ScuttleField(placeholder: "Label (optional)", text: $directLabel, kind: .name, systemImage: "tag")
+            ScuttleField(placeholder: "http://mini.local:4310", text: $directURL, kind: .url, icon: .globe)
+            ScuttleField(placeholder: "Label (optional)", text: $directLabel, kind: .name, icon: .tag)
             Button {
                 Task { await connectDirect() }
             } label: {
@@ -132,7 +132,7 @@ struct LoginScreen: View {
 
     private var customServerForm: some View {
         VStack(alignment: .leading, spacing: 10) {
-            ScuttleField(placeholder: ConnectClient.defaultBaseURL, text: $connectURL, kind: .url, systemImage: "server.rack")
+            ScuttleField(placeholder: ConnectClient.defaultBaseURL, text: $connectURL, kind: .url, icon: .servers)
             HStack(spacing: 10) {
                 Button("Use default") {
                     connectURL = ConnectClient.defaultBaseURL

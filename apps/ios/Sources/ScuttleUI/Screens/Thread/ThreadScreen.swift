@@ -50,8 +50,8 @@ struct ThreadScreen: View {
                     if let thread { menu(thread) }
                 }
                 HeaderActions {
-                    HeaderIconButton(systemImage: "square.and.pencil", label: "New thread", action: newThread)
-                    HeaderIconButton(systemImage: "ellipsis", label: "Thread actions") {
+                    HeaderIconButton(icon: .editOne, label: "New thread", action: newThread)
+                    HeaderIconButton(icon: .dots, label: "Thread actions") {
                         if let thread { menu(thread) }
                     }
                 }
@@ -62,7 +62,7 @@ struct ThreadScreen: View {
                 VStack(spacing: 0) {
                     if let pending = thread.pendingEnvironmentMove {
                         Text("Moving to \(pending.to?.name ?? "this machine") after this turn")
-                            .font(.footnote).foregroundStyle(palette.fgSubtle)
+                            .font(.geist(.footnote)).foregroundStyle(palette.fgSubtle)
                     }
                     ComposerDock(
                         store: store, thread: thread, botName: bot?.name,
@@ -110,17 +110,17 @@ struct ThreadScreen: View {
             if let streaming = state?.streaming, !detail.turns.contains(where: { $0.id == streaming.turnId }) {
                 StreamingTurnView(streaming: streaming, bot: bot)
             }
-            if let error = state?.error { Text(error).font(.footnote).foregroundStyle(palette.danger) }
-            if let retryError { Text(retryError).font(.footnote).foregroundStyle(palette.danger) }
+            if let error = state?.error { Text(error).font(.geist(.footnote)).foregroundStyle(palette.danger) }
+            if let retryError { Text(retryError).font(.geist(.footnote)).foregroundStyle(palette.danger) }
         } else if let error = state?.error {
             VStack(spacing: 12) {
                 Text(error)
-                    .font(.system(size: 15))
+                    .font(.geist(size: 15))
                     .foregroundStyle(palette.danger)
                     .multilineTextAlignment(.center)
                 Button { Task { await store.openThread(threadId) } } label: {
                     Text("Try again")
-                        .font(.system(size: 15, weight: .semibold))
+                        .font(.geist(size: 15, weight: .semibold))
                         .foregroundStyle(palette.fg)
                         .padding(.horizontal, 18)
                         .frame(height: 40)
@@ -134,7 +134,7 @@ struct ThreadScreen: View {
         } else {
             HStack(spacing: 8) {
                 ActivitySpinner(size: 13, color: palette.fgSubtle)
-                Text("Loading thread").font(.system(size: 15)).foregroundStyle(palette.fgSubtle)
+                Text("Loading thread").font(.geist(size: 15)).foregroundStyle(palette.fgSubtle)
             }
             .frame(maxWidth: .infinity)
             .padding(.top, 40)

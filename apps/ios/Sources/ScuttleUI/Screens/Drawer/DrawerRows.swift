@@ -31,11 +31,11 @@ struct DrawerRow: View {
                 .buttonStyle(RowButtonStyle())
                 .accessibilityAddTraits(selected ? .isSelected : [])
                 .contextMenu {
-                    Button("Rename", systemImage: "pencil") {
+                    Button("Rename", icon: .pencil) {
                         name = prefs.title(thread)
                         renaming = true
                     }
-                    Button("Move to environment", systemImage: "arrow.left.arrow.right") { present(.move(thread)) }
+                    Button("Move to environment", icon: .arrowLeftRight) { present(.move(thread)) }
                     actions
                 }
         } actions: {
@@ -56,13 +56,13 @@ struct DrawerRow: View {
         Button {
             prefs["pin.\(thread.id)"] = String(!pinned)
         } label: {
-            Label(pinned ? "Unpin" : "Pin", systemImage: pinned ? "pin.slash" : "pin").frame(width: 66, height: 44)
+            Label(pinned ? "Unpin" : "Pin", icon: pinned ? .pinSolid : .pin).frame(width: 66, height: 44)
         }
         Button {
             prefs["archive.\(thread.id)"] = String(!archived)
             if selected && !archived { onArchiveActive?() }
         } label: {
-            Label(archived ? "Unarchive" : "Archive", systemImage: "archivebox").frame(width: 66, height: 44)
+            Label(archived ? "Unarchive" : "Archive", icon: .archive).frame(width: 66, height: 44)
         }
     }
 
@@ -79,18 +79,17 @@ struct DrawerRow: View {
         let signal = status
         return HStack(spacing: 10) {
             if prefs.archived(thread) {
-                Image(systemName: "archivebox")
-                    .font(.system(size: 13))
+                ScuttleIcon(.archive, size: 17)
                     .foregroundStyle(palette.fgSubtle)
                     .accessibilityLabel("Archived")
             }
             VStack(alignment: .leading, spacing: 3) {
                 Text(thread.worker?.title ?? prefs.title(thread))
-                    .font(.system(size: 17, weight: selected ? .semibold : .regular))
+                    .font(.geist(size: 17, weight: selected ? .semibold : .regular))
                     .foregroundStyle(palette.fg)
                 HStack(spacing: 8) {
                     if !thread.projectName.isEmpty {
-                        Text(thread.projectName).font(.system(size: 13)).foregroundStyle(palette.fgSubtle)
+                        Text(thread.projectName).font(.geist(size: 13)).foregroundStyle(palette.fgSubtle)
                     }
                     if let machineName, !machineName.isEmpty {
                         MachineBadge(name: machineName, online: machineOnline)
@@ -157,16 +156,16 @@ struct ThreadActionsSheet: View {
     var body: some View {
         SheetScaffold(title: prefs.title(thread)) {
             GroupedSection {
-                Button("Rename", systemImage: "pencil") {
+                Button("Rename", icon: .pencil) {
                     name = prefs.title(thread)
                     renaming = true
                 }
-                Button("Move to environment", systemImage: "arrow.left.arrow.right") { moving = true }
-                Button("Reload thread", systemImage: "arrow.clockwise") {
+                Button("Move to environment", icon: .arrowLeftRight) { moving = true }
+                Button("Reload thread", icon: .refresh) {
                     Task { await store.openThread(thread.id) }
                     close()
                 }
-                Button(prefs.archived(thread) ? "Unarchive" : "Archive", systemImage: "archivebox") {
+                Button(prefs.archived(thread) ? "Unarchive" : "Archive", icon: .archive) {
                     prefs["archive.\(thread.id)"] = String(!prefs.archived(thread))
                     close()
                 }
@@ -197,7 +196,7 @@ struct SheetActionStyle: PrimitiveButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         FeedbackButton(configuration: configuration, scale: 0.98, row: true) {
             configuration.label
-                .font(.system(size: 17))
+                .font(.geist(size: 17))
                 .frame(maxWidth: .infinity, minHeight: 50, alignment: .leading)
                 .padding(.horizontal, 16)
                 .contentShape(Rectangle())
@@ -230,14 +229,14 @@ struct BotListRow: View {
                 VStack(alignment: .leading, spacing: 1) {
                     HStack(spacing: 6) {
                         Text(entry.bot.name)
-                            .font(.system(size: 17))
+                            .font(.geist(size: 17))
                             .foregroundStyle(palette.fg)
                         if showsMachine, let machine = entry.machineName, !machine.isEmpty {
                             MachineBadge(name: machine, online: entry.machineOnline)
                         }
                     }
                     subtitle
-                        .font(.system(size: 14))
+                        .font(.geist(size: 14))
                 }
                 .lineLimit(1)
                 Spacer(minLength: 6)
@@ -264,7 +263,7 @@ struct BotListRow: View {
     @ViewBuilder private var subtitle: some View {
         if entry.thread?.status.isNeedsInput == true || entry.bot.needsAttention == true {
             HStack(spacing: 4) {
-                Image(systemName: "questionmark.circle").font(.caption)
+                ScuttleIcon(.questionCircle, size: 16)
                 Text("Needs you")
             }
             .foregroundStyle(palette.warning)
@@ -303,7 +302,7 @@ struct MachineBadge: View {
                 .fill(online ? palette.success : palette.fgFaint)
                 .frame(width: 5.5, height: 5.5)
             Text(name)
-                .font(.system(size: 12.5))
+                .font(.geist(size: 12.5))
                 .foregroundStyle(palette.fgSubtle)
                 .lineLimit(1)
         }

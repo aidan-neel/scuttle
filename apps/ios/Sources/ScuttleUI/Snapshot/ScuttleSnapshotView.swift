@@ -32,6 +32,7 @@ public struct ScuttleSnapshotView: View {
         }
         .frame(width: Self.canvasSize.width, height: Self.canvasSize.height)
         .environment(\.palette, palette)
+        .font(.geist(.body))
         .environment(\.isSnapshotRendering, true)
         .environment(\.colorScheme, palette.isDark ? .dark : .light)
     }

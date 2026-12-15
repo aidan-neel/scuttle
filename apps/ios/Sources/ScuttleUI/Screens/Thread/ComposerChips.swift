@@ -20,18 +20,18 @@ struct DraftContextMenu: View {
         ActionMenu {
             Section("Machine") {
                 ForEach(store.environments) { env in
-                    let route = store.connections[env.id]?.transport.chipText ?? "Offline"
+                    let route = store.routeLabel(for: env)
                     Button {
                         Task { await store.selectEnvironment(env.id) }
                     } label: {
                         if env.id == store.activeEnvironmentId {
-                            Label("\(prefs.name(env)) · \(route)", systemImage: "checkmark")
+                            Label("\(prefs.name(env)) · \(route)", icon: .check)
                         } else {
                             Text("\(prefs.name(env)) · \(route)")
                         }
                     }
                 }
-                Button("Manage environments…", systemImage: "desktopcomputer", action: manage)
+                Button("Manage environments…", icon: .monitor, action: manage)
             }
             if !projects.isEmpty {
                 Section("Project") {
@@ -40,7 +40,7 @@ struct DraftContextMenu: View {
                             projectId = item.id
                         } label: {
                             if item.id == project?.id {
-                                Label(item.name, systemImage: "checkmark")
+                                Label(item.name, icon: .check)
                             } else {
                                 Text(item.name)
                             }
@@ -52,10 +52,9 @@ struct DraftContextMenu: View {
             HStack(spacing: 7) {
                 OnlineDot(online: store.activeEnvironment?.isOnline == true)
                 Text(label)
-                    .font(.system(size: 15, weight: .medium))
+                    .font(.geist(size: 15, weight: .medium))
                     .foregroundStyle(palette.fg)
-                Image(systemName: "chevron.down")
-                    .font(.system(size: 10, weight: .semibold))
+                ScuttleIcon(.chevronDown, size: 14)
                     .foregroundStyle(palette.fgSubtle)
             }
             .lineLimit(1)
@@ -88,15 +87,14 @@ struct AttachmentMenu: View {
     var body: some View {
         ActionMenu {
             #if os(iOS)
-            Button("Photo", systemImage: "photo") { pickingPhoto = true }
-            Button("File", systemImage: "doc") { file = true }
-            Button("Paste", systemImage: "doc.on.clipboard") {
+            Button("Photo", icon: .image) { pickingPhoto = true }
+            Button("File", icon: .file) { file = true }
+            Button("Paste", icon: .clipboard) {
                 if let value = UIPasteboard.general.string { append(value) }
             }
             #endif
         } label: {
-            Image(systemName: "plus")
-                .font(.system(size: 19, weight: .regular))
+            ScuttleIcon(.plus, size: 23)
                 .foregroundStyle(palette.fg)
                 .frame(width: 36, height: 36)
                 .contentShape(Circle().inset(by: -4))

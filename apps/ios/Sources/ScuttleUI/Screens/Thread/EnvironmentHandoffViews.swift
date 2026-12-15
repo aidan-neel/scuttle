@@ -13,19 +13,18 @@ struct EnvironmentHandoffCard: View {
 
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 10) {
-                Image(systemName: "arrow.left.arrow.right")
-                    .font(.system(size: 12, weight: .medium))
+                ScuttleIcon(.arrowLeftRight, size: 16)
                     .foregroundStyle(palette.fgMuted)
                     .frame(width: 28, height: 28)
                     .background(palette.fg.opacity(0.06), in: Circle())
 
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Moved to \(targetLabel)")
-                        .font(.system(size: 13.5, weight: .medium))
+                        .font(.geist(size: 13.5, weight: .medium))
                         .foregroundStyle(palette.fg)
                         .lineLimit(1)
                     Text(metaText)
-                        .font(.system(size: 12))
+                        .font(.geist(size: 12))
                         .foregroundStyle(palette.fgMuted)
                         .lineLimit(1)
                 }
@@ -37,11 +36,10 @@ struct EnvironmentHandoffCard: View {
                 } label: {
                     HStack(spacing: 4) {
                         Text(isExpanded ? "Hide" : "Handoff")
-                        Image(systemName: "chevron.down")
-                            .font(.system(size: 9, weight: .semibold))
+                        ScuttleIcon(.chevronDown, size: 13)
                             .rotationEffect(.degrees(isExpanded ? 180 : 0))
                     }
-                    .font(.system(size: 12, weight: .medium))
+                    .font(.geist(size: 12, weight: .medium))
                     .foregroundStyle(palette.fgMuted)
                     .padding(.horizontal, 8)
                     .frame(height: 28)
@@ -56,7 +54,7 @@ struct EnvironmentHandoffCard: View {
                 Hairline()
                 VStack(alignment: .leading, spacing: 8) {
                     Text(cwdLine)
-                        .font(.system(size: 11.5, design: .monospaced))
+                        .font(.geist(size: 11.5, mono: true))
                         .foregroundStyle(palette.fgSubtle)
                         .lineLimit(1)
                         .truncationMode(.middle)
@@ -124,15 +122,14 @@ struct MoveEnvironmentSheet: View {
                                 StatusDot(color: destination.isOnline ? palette.success : palette.fgSubtle)
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(destination.name)
-                                        .font(.system(size: 14.5, weight: .medium))
+                                        .font(.geist(size: 14.5, weight: .medium))
                                         .foregroundStyle(palette.fg)
                                     Text(destination.detail)
-                                        .font(.system(size: 11.5, design: .monospaced))
+                                        .font(.geist(size: 11.5, mono: true))
                                         .foregroundStyle(palette.fgSubtle)
                                 }
                                 Spacer()
-                                Image(systemName: "checkmark")
-                                    .font(.system(size: 13, weight: .bold))
+                                ScuttleIcon(.check, size: 17)
                                     .foregroundStyle(palette.accentText)
                                     .opacity(resolvedTargetId == destination.id ? 1 : 0)
                             }
@@ -148,13 +145,13 @@ struct MoveEnvironmentSheet: View {
                         placeholder: "Workspace folder (optional, e.g. ~/repo)",
                         text: $targetCwd,
                         kind: .url,
-                        systemImage: "folder"
+                        icon: .folder
                     )
                 }
 
                 if let errorMessage {
-                    Label(errorMessage, systemImage: "exclamationmark.circle")
-                        .font(.system(size: 13))
+                    Label(errorMessage, icon: .dangerCircle)
+                        .font(.geist(size: 13))
                         .foregroundStyle(palette.warning)
                 }
 

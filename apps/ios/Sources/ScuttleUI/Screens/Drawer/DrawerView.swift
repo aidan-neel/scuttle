@@ -89,12 +89,11 @@ struct DrawerView: View {
 
     private var workspaceMenu: some View {
         ActionMenu {
-            Button("Usage & Limits", systemImage: "chart.xyaxis.line") { present(.usage) }
-            Button("Providers", systemImage: "cpu") { present(.providers) }
-            Button("Environments", systemImage: "desktopcomputer") { present(.environments) }
+            Button("Usage & Limits", icon: .chartLine) { present(.usage) }
+            Button("Providers", icon: .codeSquare) { present(.providers) }
+            Button("Environments", icon: .monitor) { present(.environments) }
         } label: {
-            Image(systemName: "ellipsis")
-                .font(.system(size: 18, weight: .semibold))
+            ScuttleIcon(.dots, size: 22)
                 .foregroundStyle(palette.fg)
                 .frame(width: 48, height: 48)
                 .scuttleGlassControl(in: Circle())
@@ -110,10 +109,9 @@ struct DrawerView: View {
                     OnlineDot(online: store.activeEnvironment?.isOnline == true)
                     Text(store.activeEnvironment.map(prefs.name) ?? "Choose a machine")
                         .lineLimit(1)
-                    Image(systemName: "chevron.right")
-                        .font(.system(size: 11, weight: .semibold))
+                    ScuttleIcon(.chevronRight, size: 15)
                 }
-                .font(.system(size: 15))
+                .font(.geist(size: 15))
                 .foregroundStyle(palette.fgSubtle)
                 .frame(minHeight: 36)
                 .contentShape(Rectangle())
@@ -124,20 +122,22 @@ struct DrawerView: View {
     }
 
     @ViewBuilder private var connectionNotice: some View {
-        if store.environments.isEmpty {
+        if let error = store.environmentsError {
+            Text(error).font(.geist(.footnote)).foregroundStyle(palette.warning).padding(.horizontal, 24)
+        } else if store.environments.isEmpty && !store.environmentsLoading {
             VStack(alignment: .leading, spacing: 6) {
                 Text("No environment connected")
-                    .font(.system(size: 17, weight: .semibold))
+                    .font(.geist(size: 17, weight: .semibold))
                 Text("Pair a machine or add a server URL to sync bots, projects, and providers.")
-                    .font(.system(size: 15))
+                    .font(.geist(size: 15))
                     .foregroundStyle(palette.fgSubtle)
                     .fixedSize(horizontal: false, vertical: true)
                 Button("Set up a machine") { present(.environments) }
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(palette.canvas)
+                    .font(.geist(size: 15, weight: .semibold))
+                    .foregroundStyle(palette.onPrimary)
                     .padding(.horizontal, 16)
                     .frame(height: 40)
-                    .background(palette.fg, in: Capsule())
+                    .scuttlePrimaryButton(in: Capsule())
                     .buttonStyle(PressableStyle())
                     .padding(.top, 6)
             }
@@ -149,12 +149,12 @@ struct DrawerView: View {
         } else if let error = store.activeConnection?.lastError {
             HStack(spacing: 10) {
                 Text(error)
-                    .font(.system(size: 15))
+                    .font(.geist(size: 15))
                     .foregroundStyle(palette.danger)
                     .lineLimit(2)
                 Spacer(minLength: 6)
                 Button("Environments") { present(.environments) }
-                    .font(.system(size: 14, weight: .medium))
+                    .font(.geist(size: 14, weight: .medium))
                     .foregroundStyle(palette.fg)
                     .padding(.horizontal, 14)
                     .frame(height: 36)
@@ -174,24 +174,37 @@ struct DrawerView: View {
                 .accessibilityAddTraits(.isHeader)
             Spacer()
             Button { present(.createBot) } label: {
-                Label("New bot", systemImage: "plus")
+                Label("New bot", icon: .plus)
                     .frame(minHeight: 44)
                     .contentShape(Rectangle())
             }
             .buttonStyle(PressableStyle())
         }
-        .font(.system(size: 15, weight: .semibold))
+        .font(.geist(size: 15, weight: .semibold))
         .padding(.horizontal, 24)
 
         if bots.isEmpty {
-            Text("You have no bots")
-                .font(.system(size: 15))
+            Text(botEmptyState)
+                .font(.geist(size: 15))
                 .foregroundStyle(palette.fgSubtle)
                 .padding(.horizontal, 24)
                 .padding(.vertical, 8)
         } else {
             ForEach(bots, content: botRow)
         }
+    }
+
+    private var botEmptyState: String {
+        if store.environmentsLoading || store.connections.values.contains(where: { $0.refreshing }) {
+            return "Loading bots…"
+        }
+        if store.environmentsError != nil || store.connections.values.contains(where: { $0.lastError != nil }) {
+            return "Couldn’t load all bots. Pull to retry."
+        }
+        if store.environments.contains(where: { !$0.isOnline }) {
+            return "No bots on connected machines"
+        }
+        return "You have no bots"
     }
 
     private func botRow(_ entry: UnifiedBot) -> some View {
@@ -226,11 +239,11 @@ struct DrawerView: View {
         if bots.isEmpty && threads.isEmpty {
             VStack(spacing: 10) {
                 Text(query.isEmpty ? "No matching conversations" : "No matches for “\(query)”")
-                    .font(.system(size: 17, weight: .medium))
+                    .font(.geist(size: 17, weight: .medium))
                     .foregroundStyle(palette.fgMuted)
                     .multilineTextAlignment(.center)
                 Button("Clear search", action: endSearch)
-                    .font(.system(size: 15, weight: .medium))
+                    .font(.geist(size: 15, weight: .medium))
                     .foregroundStyle(palette.accentText)
                     .frame(minHeight: 44)
                     .buttonStyle(PressableStyle())
@@ -268,7 +281,7 @@ struct DrawerView: View {
 
     private func sectionHeader(_ title: String) -> some View {
         Text(title)
-            .font(.system(size: 15, weight: .semibold))
+            .font(.geist(size: 15, weight: .semibold))
             .foregroundStyle(palette.fgSubtle)
             .frame(maxWidth: .infinity, minHeight: 40, alignment: .leading)
             .padding(.horizontal, 24)
@@ -282,14 +295,13 @@ struct DrawerView: View {
         } label: {
             HStack(spacing: 8) {
                 Text(title)
-                    .font(.system(size: 15, weight: .semibold))
+                    .font(.geist(size: 15, weight: .semibold))
                 Spacer(minLength: 8)
                 if let count {
                     Text("\(count)")
-                        .font(.system(size: 15).monospacedDigit())
+                        .font(.geist(size: 15).monospacedDigit())
                 }
-                Image(systemName: "chevron.down")
-                    .font(.system(size: 13, weight: .semibold))
+                ScuttleIcon(.chevronDown, size: 17)
                     .rotationEffect(.degrees(isExpanded.wrappedValue ? 0 : -90))
             }
             .foregroundStyle(palette.fgSubtle)

@@ -25,18 +25,16 @@ struct EnvironmentsSheet: View {
                             machine(env)
                         }
                     }
-                    .padding(.vertical, 4)
+                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
                     .scuttleRaisedCard(cornerRadius: 14)
                 }
                 if let error = store.environmentsError {
-                    Text(error).foregroundStyle(palette.warning).font(.caption)
+                    Text(error).foregroundStyle(palette.warning).font(.geist(.caption))
                 }
                 pairingActions
-                Text("Signed-in machines pair automatically. Direct stays on your network. Relay works anywhere.")
-                    .multilineTextAlignment(.center).font(.caption).foregroundStyle(palette.fgSubtle)
             }
         }
-        .refreshable { await store.refreshEnvironments() }
+        .refreshable { await store.refreshAccountAndWorkspaces() }
         .sheet(isPresented: $pairing) {
             PairMachineSheet(store: store).scuttleSheet(palette: palette, detents: [.large])
         }
@@ -68,8 +66,8 @@ struct EnvironmentsSheet: View {
             Button {
                 pairing = true
             } label: {
-                Label("Pair a machine", systemImage: "qrcode")
-                    .font(.system(size: 14.5, weight: .semibold))
+                Label("Pair a machine", icon: .scan)
+                    .font(.geist(size: 14.5, weight: .semibold))
                     .frame(maxWidth: .infinity, minHeight: 44)
                     .foregroundStyle(palette.onPrimary)
                     .scuttlePrimaryButton(in: RoundedRectangle(cornerRadius: 11, style: .continuous))
@@ -79,7 +77,7 @@ struct EnvironmentsSheet: View {
                 direct = true
             } label: {
                 Text("Add by URL")
-                    .font(.system(size: 14.5, weight: .medium))
+                    .font(.geist(size: 14.5, weight: .medium))
                     .padding(.horizontal, 16)
                     .frame(minHeight: 44)
                     .foregroundStyle(palette.fg)
@@ -114,18 +112,18 @@ struct EnvironmentsSheet: View {
             name = prefs.name(env)
             renaming = env
         } label: {
-            Label("Rename", systemImage: "pencil").frame(width: 44, height: 44)
+            Label("Rename", icon: .pencil).frame(width: 44, height: 44)
         }
         Button {
             Task { await store.requestEnvironmentUpdate(env.id) }
         } label: {
-            Label("Request update", systemImage: "arrow.down.circle").frame(width: 44, height: 44)
+            Label("Request update", icon: .arrowDownCircle).frame(width: 44, height: 44)
         }
         .disabled(env.isCustomDirect == true)
         Button(role: .destructive) {
             removing = env
         } label: {
-            Label("Remove", systemImage: "trash").frame(width: 44, height: 44)
+            Label("Remove", icon: .trash).frame(width: 44, height: 44)
         }
     }
 }

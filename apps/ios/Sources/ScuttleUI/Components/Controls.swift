@@ -99,7 +99,7 @@ private struct FilledBody: View {
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
         let label = configuration.label
-            .font(.system(size: 15, weight: .semibold))
+            .font(.geist(size: 15, weight: .semibold))
             .frame(maxWidth: .infinity, minHeight: 46)
             .contentShape(shape)
 
@@ -146,7 +146,7 @@ struct ScuttleField: View {
     let placeholder: String
     @Binding var text: String
     var kind: FieldKind = .plain
-    var systemImage: String?
+    var icon: MynaIcon?
 
     @Environment(\.palette) private var palette
     @Environment(\.isSnapshotRendering) private var isSnapshotRendering
@@ -156,9 +156,8 @@ struct ScuttleField: View {
         let shape = RoundedRectangle(cornerRadius: 11, style: .continuous)
 
         HStack(spacing: 10) {
-            if let systemImage {
-                Image(systemName: systemImage)
-                    .font(.system(size: 13, weight: .medium))
+            if let icon {
+                ScuttleIcon(icon, size: 17)
                     .foregroundStyle(palette.fgSubtle)
                     .frame(width: 16)
             }
@@ -174,7 +173,7 @@ struct ScuttleField: View {
     }
 
     private var font: Font {
-        kind == .code ? .system(size: 15, design: .monospaced) : .system(size: 15)
+        kind == .code ? .geist(size: 15, mono: true) : .geist(size: 15)
     }
 
     @ViewBuilder

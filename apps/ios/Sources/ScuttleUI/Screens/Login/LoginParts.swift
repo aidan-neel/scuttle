@@ -28,10 +28,10 @@ enum LoginDisclosure: Sendable {
         }
     }
 
-    var systemImage: String {
+    var icon: MynaIcon {
         switch self {
-        case .direct: "point.3.connected.trianglepath.dotted"
-        case .customServer: "server.rack"
+        case .direct: .link
+        case .customServer: .servers
         }
     }
 }
@@ -63,7 +63,7 @@ struct LoginModeSwitch: View {
             withAnimation(Motion.snappy) { mode = option }
         } label: {
             Text(option.title)
-                .font(.system(size: 13, weight: isSelected ? .semibold : .medium))
+                .font(.geist(size: 13, weight: isSelected ? .semibold : .medium))
                 .foregroundStyle(isSelected ? palette.fg : palette.fgSubtle)
                 .frame(maxWidth: .infinity, minHeight: 32)
                 .background {
@@ -91,7 +91,7 @@ struct OrRule: View {
         HStack(spacing: 12) {
             Hairline()
             Text("OR")
-                .font(.system(size: 10.5, weight: .semibold))
+                .font(.geist(size: 10.5, weight: .semibold))
                 .tracking(1.2)
                 .foregroundStyle(palette.fgSubtle)
             Hairline()
@@ -115,16 +115,14 @@ struct LoginDisclosureRow<Content: View>: View {
                 withAnimation(Motion.gentle) { expanded = isOpen ? nil : disclosure }
             } label: {
                 HStack(spacing: 12) {
-                    Image(systemName: disclosure.systemImage)
-                        .font(.system(size: 13, weight: .medium))
+                    ScuttleIcon(disclosure.icon, size: 17)
                         .foregroundStyle(palette.fgMuted)
                         .frame(width: 20)
                     Text(disclosure.title)
-                        .font(.system(size: 14, weight: .medium))
+                        .font(.geist(size: 14, weight: .medium))
                         .foregroundStyle(palette.fg)
                     Spacer()
-                    Image(systemName: "chevron.right")
-                        .font(.system(size: 11, weight: .semibold))
+                    ScuttleIcon(.chevronRight, size: 15)
                         .foregroundStyle(palette.fgSubtle)
                         .rotationEffect(.degrees(isOpen ? 90 : 0))
                 }
@@ -161,20 +159,20 @@ struct DeviceCodeCard: View {
         VStack(spacing: 14) {
             VStack(spacing: 6) {
                 Text("Enter this code on GitHub")
-                    .font(.system(size: 13, weight: .medium))
+                    .font(.geist(size: 13, weight: .medium))
                     .foregroundStyle(palette.fgMuted)
                 Button {
                     Clipboard.copy(userCode)
                 } label: {
                     Text(userCode)
-                        .font(.system(size: 28, weight: .semibold, design: .monospaced))
+                        .font(.geist(size: 28, weight: .semibold, mono: true))
                         .tracking(3)
                         .foregroundStyle(palette.fg)
                 }
                 .buttonStyle(PressableStyle())
                 .accessibilityLabel("Copy code \(userCode)")
                 Text("Tap the code to copy it")
-                    .font(.system(size: 11))
+                    .font(.geist(size: 11))
                     .foregroundStyle(palette.fgSubtle)
             }
 
@@ -185,7 +183,7 @@ struct DeviceCodeCard: View {
                     Button {
                         openURL(verificationURL)
                     } label: {
-                        Label("Open GitHub", systemImage: "arrow.up.right")
+                        Label("Open GitHub", icon: .arrowUpRight)
                     }
                     .buttonStyle(PrimaryButtonStyle())
                 }
@@ -194,7 +192,7 @@ struct DeviceCodeCard: View {
             HStack(spacing: 8) {
                 ActivitySpinner(size: 11, lineWidth: 1.5)
                 Text("Waiting for approval…")
-                    .font(.system(size: 12))
+                    .font(.geist(size: 12))
                     .foregroundStyle(palette.fgSubtle)
             }
         }

@@ -99,7 +99,7 @@ struct ScuttleWordmark: View {
 
     var body: some View {
         Text("scuttle")
-            .font(.system(size: size, weight: .semibold))
+            .font(.geist(size: size, weight: .semibold))
             .tracking(-0.02 * size)
             .foregroundStyle(palette.fg)
     }

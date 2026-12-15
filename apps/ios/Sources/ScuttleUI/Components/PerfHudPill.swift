@@ -16,7 +16,7 @@ struct PerfHudPill: View {
             metric("p95", perf.p95InteractionMs)
             Text("ws \(perf.activeWsConnections)")
         }
-        .font(.system(size: 10.5, weight: .medium, design: .monospaced))
+        .font(.geist(size: 10.5, weight: .medium, mono: true))
         .foregroundStyle(palette.fgMuted)
         .padding(.horizontal, 10)
         .frame(height: 24)

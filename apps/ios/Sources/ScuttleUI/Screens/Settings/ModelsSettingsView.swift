@@ -35,7 +35,7 @@ struct ModelsSettingsView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
-                if let error { Text(error).font(.footnote).foregroundStyle(palette.danger) }
+                if let error { Text(error).font(.geist(.footnote)).foregroundStyle(palette.danger) }
                 stackSection
                 catalogSection
             }
@@ -52,8 +52,8 @@ struct ModelsSettingsView: View {
         return GroupedSection(title: "Model stack") {
             HStack {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Enable model stack").font(.subheadline)
-                    Text("Route delegated sizes and roles automatically").font(.caption).foregroundStyle(palette.fgSubtle)
+                    Text("Enable model stack").font(.geist(.subheadline))
+                    Text("Route delegated sizes and roles automatically").font(.geist(.caption)).foregroundStyle(palette.fgSubtle)
                 }
                 Spacer()
                 ScuttleSwitch(isOn: current.enabled) {
@@ -73,9 +73,9 @@ struct ModelsSettingsView: View {
                     Text("Reasoning budget")
                     Spacer()
                     Text((current.global.budget ?? "default").capitalized).foregroundStyle(palette.fgSubtle)
-                    Image(systemName: "chevron.down").font(.caption2).foregroundStyle(palette.fgFaint)
+                    ScuttleIcon(.chevronDown, size: 14).foregroundStyle(palette.fgFaint)
                 }
-                .font(.subheadline).padding(.horizontal, 14).frame(minHeight: 46)
+                .font(.geist(.subheadline)).padding(.horizontal, 14).frame(minHeight: 46)
             }
             .buttonStyle(.plain)
 
@@ -101,9 +101,9 @@ struct ModelsSettingsView: View {
                 Spacer()
                 Text(selection.map { "\($0.displayName)" } ?? "Unset")
                     .foregroundStyle(palette.fgSubtle).lineLimit(1)
-                Image(systemName: "chevron.down").font(.caption2).foregroundStyle(palette.fgFaint)
+                ScuttleIcon(.chevronDown, size: 14).foregroundStyle(palette.fgFaint)
             }
-            .font(.subheadline).padding(.horizontal, 14).frame(minHeight: 44)
+            .font(.geist(.subheadline)).padding(.horizontal, 14).frame(minHeight: 44)
         }
         .buttonStyle(.plain)
         .disabled(busy)
@@ -112,21 +112,21 @@ struct ModelsSettingsView: View {
     private var catalogSection: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
-                Image(systemName: "magnifyingglass").foregroundStyle(palette.fgSubtle)
+                ScuttleIcon(.search).foregroundStyle(palette.fgSubtle)
                 TextField("Search catalog", text: $query).textFieldStyle(.plain).autocorrectionDisabled()
                 if !query.isEmpty {
                     Button { query = "" } label: {
-                        Image(systemName: "xmark.circle.fill").foregroundStyle(palette.fgSubtle)
+                        ScuttleIcon(.xCircleSolid).foregroundStyle(palette.fgSubtle)
                     }.buttonStyle(PressableStyle())
                 }
             }
-            .font(.subheadline).padding(.horizontal, 12).frame(minHeight: 40)
+            .font(.geist(.subheadline)).padding(.horizontal, 12).frame(minHeight: 40)
             .background(palette.recessed, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
 
             GroupedSection(title: "Model catalog (\(allModels.count))") {
                 if allModels.isEmpty {
                     Text("No models found. Check provider status in Settings → Providers.")
-                        .font(.subheadline).foregroundStyle(palette.fgSubtle).padding(14)
+                        .font(.geist(.subheadline)).foregroundStyle(palette.fgSubtle).padding(14)
                 } else {
                     ForEach(Array(allModels.prefix(80).enumerated()), id: \.element.choice.id) { idx, entry in
                         if idx > 0 { Hairline(leadingInset: 14) }
@@ -135,7 +135,7 @@ struct ModelsSettingsView: View {
                     if allModels.count > 80 {
                         Hairline(leadingInset: 14)
                         Text("Showing 80 of \(allModels.count) — type to filter")
-                            .font(.caption).foregroundStyle(palette.fgSubtle).padding(14)
+                            .font(.geist(.caption)).foregroundStyle(palette.fgSubtle).padding(14)
                     }
                 }
             }
@@ -148,22 +148,22 @@ struct ModelsSettingsView: View {
         return HStack(spacing: 10) {
             ProviderBrandMark(kind: provider.kind, size: 16)
             VStack(alignment: .leading, spacing: 2) {
-                Text(choice.label).font(.subheadline).opacity(hidden ? 0.45 : 1).lineLimit(1)
+                Text(choice.label).font(.geist(.subheadline)).opacity(hidden ? 0.45 : 1).lineLimit(1)
                 Text("\(provider.displayName) · \(choice.selection.model)")
-                    .font(.caption2.monospaced()).foregroundStyle(palette.fgSubtle).lineLimit(1)
+                    .font(.geist(.caption2, mono: true)).foregroundStyle(palette.fgSubtle).lineLimit(1)
             }
             Spacer(minLength: 0)
             Button {
                 prefs.toggleFavoriteModel(choice.id)
             } label: {
-                Image(systemName: fav ? "star.fill" : "star")
+                ScuttleIcon(fav ? .starSolid : .star)
                     .foregroundStyle(fav ? palette.warning : palette.fgFaint).frame(width: 32, height: 32)
             }
             .buttonStyle(PressableStyle())
             Button {
                 prefs.toggleHiddenModel(choice.id)
             } label: {
-                Image(systemName: hidden ? "eye.slash" : "eye")
+                ScuttleIcon(hidden ? .eyeOff : .eye)
                     .foregroundStyle(hidden ? palette.fgFaint : palette.fgSubtle).frame(width: 32, height: 32)
             }
             .buttonStyle(PressableStyle())

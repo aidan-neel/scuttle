@@ -20,7 +20,8 @@ let package = Package(
         .target(
             name: "ScuttleUI",
             dependencies: ["ScuttleCore"],
-            path: "Sources/ScuttleUI"
+            path: "Sources/ScuttleUI",
+            resources: [.process("Resources")]
         ),
         .executableTarget(
             name: "ScuttleSnapshotter",

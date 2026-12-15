@@ -27,12 +27,12 @@ struct SheetScaffold<Content: View>: View {
         HStack(alignment: .center, spacing: 12) {
             VStack(alignment: .leading, spacing: 3) {
                 Text(title)
-                    .font(.system(size: 20, weight: .semibold))
+                    .font(.geist(size: 20, weight: .semibold))
                     .foregroundStyle(palette.fg)
                     .accessibilityAddTraits(.isHeader)
                 if let subtitle {
                     Text(subtitle)
-                        .font(.system(size: 14))
+                        .font(.geist(size: 14))
                         .foregroundStyle(palette.fgSubtle)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -41,8 +41,7 @@ struct SheetScaffold<Content: View>: View {
             Button {
                 dismiss()
             } label: {
-                Image(systemName: "xmark")
-                    .font(.system(size: 15, weight: .semibold))
+                ScuttleIcon(.x, size: 19)
                     .foregroundStyle(palette.fg)
                     .frame(width: 44, height: 44)
                     .scuttleGlassControl(in: Circle())
@@ -62,6 +61,7 @@ extension View {
     /// matching colour scheme, and drop the system background for our own surface.
     func scuttleSheet(palette: ScuttlePalette, detents: Set<PresentationDetent> = [.medium, .large]) -> some View {
         environment(\.palette, palette)
+            .font(.geist(.body))
             .preferredColorScheme(palette.isDark ? .dark : .light)
             .presentationDetents(detents)
             .presentationDragIndicator(.visible)

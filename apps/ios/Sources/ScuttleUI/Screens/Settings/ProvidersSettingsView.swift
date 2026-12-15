@@ -24,7 +24,7 @@ struct ProvidersSettingsView: View {
                 }
 
                 if let error {
-                    Text(error).font(.footnote).foregroundStyle(palette.danger).padding(.horizontal, 4)
+                    Text(error).font(.geist(.footnote)).foregroundStyle(palette.danger).padding(.horizontal, 4)
                 }
 
                 let providers = store.activeWorkspace.providers
@@ -32,7 +32,7 @@ struct ProvidersSettingsView: View {
                 GroupedSection(title: "On \(envName) · \(ready) of \(providers.count) ready") {
                     if providers.isEmpty {
                         Text("No providers reported by \(envName).")
-                            .font(.subheadline).foregroundStyle(palette.fgSubtle).padding(14)
+                            .font(.geist(.subheadline)).foregroundStyle(palette.fgSubtle).padding(14)
                     } else {
                         ForEach(Array(providers.enumerated()), id: \.element.id) { index, provider in
                             if index > 0 { Hairline(leadingInset: 14) }
@@ -46,31 +46,31 @@ struct ProvidersSettingsView: View {
                         Task { await refreshAll() }
                     } label: {
                         HStack {
-                            Label(busy ? "Refreshing providers…" : "Refresh all providers", systemImage: "arrow.clockwise")
+                            Label(busy ? "Refreshing providers…" : "Refresh all providers", icon: .refresh)
                             Spacer()
                             if busy { ActivitySpinner(size: 13) }
                         }
-                        .font(.subheadline).padding(.horizontal, 14).frame(minHeight: 46)
+                        .font(.geist(.subheadline)).padding(.horizontal, 14).frame(minHeight: 46)
                     }
                     .buttonStyle(RowButtonStyle()).disabled(busy)
                     Hairline(leadingInset: 14)
                     Button { showingAdd = true } label: {
                         HStack {
-                            Label("Add custom provider", systemImage: "plus.circle")
+                            Label("Add custom provider", icon: .plusCircle)
                             Spacer()
-                            Image(systemName: "chevron.right").foregroundStyle(palette.fgFaint)
+                            ScuttleIcon(.chevronRight).foregroundStyle(palette.fgFaint)
                         }
-                        .font(.subheadline).padding(.horizontal, 14).frame(minHeight: 46)
+                        .font(.geist(.subheadline)).padding(.horizontal, 14).frame(minHeight: 46)
                     }
                     .buttonStyle(RowButtonStyle())
                     Hairline(leadingInset: 14)
                     Button { showingRegistry = true } label: {
                         HStack {
-                            Label("Browse ACP registry", systemImage: "shippingbox")
+                            Label("Browse ACP registry", icon: .box)
                             Spacer()
-                            Image(systemName: "chevron.right").foregroundStyle(palette.fgFaint)
+                            ScuttleIcon(.chevronRight).foregroundStyle(palette.fgFaint)
                         }
-                        .font(.subheadline).padding(.horizontal, 14).frame(minHeight: 46)
+                        .font(.geist(.subheadline)).padding(.horizontal, 14).frame(minHeight: 46)
                     }
                     .buttonStyle(RowButtonStyle())
                 }
@@ -99,7 +99,7 @@ struct ProvidersSettingsView: View {
                     HStack(spacing: 5) {
                         OnlineDot(online: env.isOnline)
                         Text(prefs.name(env))
-                            .font(.system(size: 12.5, weight: active ? .semibold : .medium))
+                            .font(.geist(size: 12.5, weight: active ? .semibold : .medium))
                             .lineLimit(1)
                     }
                     .foregroundStyle(active ? palette.fg : palette.fgMuted)
@@ -126,16 +126,16 @@ struct ProvidersSettingsView: View {
                     ProviderBrandMark(kind: provider.kind, size: 20)
                     VStack(alignment: .leading, spacing: 2) {
                         HStack(spacing: 6) {
-                            Text(provider.displayName).font(.subheadline.weight(.medium)).lineLimit(1)
+                            Text(provider.displayName).font(.geist(.subheadline, weight: .medium)).lineLimit(1)
                             if let version = provider.version, !version.isEmpty {
-                                Text("v\(version)").font(.caption2.monospaced()).foregroundStyle(palette.fgSubtle)
+                                Text("v\(version)").font(.geist(.caption2, mono: true)).foregroundStyle(palette.fgSubtle)
                             }
                         }
                         Text("\(statusLabel(provider)) · \(count) \(count == 1 ? "model" : "models")")
-                            .font(.caption).foregroundStyle(statusColor(provider)).lineLimit(1)
+                            .font(.geist(.caption)).foregroundStyle(statusColor(provider)).lineLimit(1)
                     }
                     Spacer(minLength: 0)
-                    Image(systemName: "chevron.right").font(.caption2).foregroundStyle(palette.fgFaint)
+                    ScuttleIcon(.chevronRight, size: 14).foregroundStyle(palette.fgFaint)
                 }
                 .contentShape(Rectangle())
             }
@@ -219,7 +219,7 @@ private struct AddProviderSheet: View {
     var body: some View {
         SheetScaffold(title: "Add provider") {
             VStack(alignment: .leading, spacing: 14) {
-                if let error { Text(error).font(.footnote).foregroundStyle(palette.danger) }
+                if let error { Text(error).font(.geist(.footnote)).foregroundStyle(palette.danger) }
                 GroupedSection(title: "Instance") {
                     VStack(alignment: .leading, spacing: 12) {
                         Menu {
@@ -231,19 +231,19 @@ private struct AddProviderSheet: View {
                                 Text("Kind")
                                 Spacer()
                                 Text(kind.capitalized).foregroundStyle(palette.fgSubtle)
-                                Image(systemName: "chevron.down").font(.caption2).foregroundStyle(palette.fgFaint)
+                                ScuttleIcon(.chevronDown, size: 14).foregroundStyle(palette.fgFaint)
                             }
-                            .font(.subheadline)
+                            .font(.geist(.subheadline))
                         }
                         .buttonStyle(.plain)
                         TextField("Name (e.g. Claude Work)", text: $name)
                             .textFieldStyle(.plain).padding(10)
                             .background(palette.recessed, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                         TextField("Binary path (optional)", text: $binaryPath)
-                            .textFieldStyle(.plain).font(.subheadline.monospaced()).padding(10)
+                            .textFieldStyle(.plain).font(.geist(.subheadline, mono: true)).padding(10)
                             .background(palette.recessed, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                         TextField("Launch args (optional)", text: $launchArgs)
-                            .textFieldStyle(.plain).font(.subheadline.monospaced()).padding(10)
+                            .textFieldStyle(.plain).font(.geist(.subheadline, mono: true)).padding(10)
                             .background(palette.recessed, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                     }
                     .padding(14)
@@ -251,7 +251,7 @@ private struct AddProviderSheet: View {
                 Button {
                     Task { await add() }
                 } label: {
-                    Text(busy ? "Adding…" : "Add provider").font(.subheadline.weight(.semibold))
+                    Text(busy ? "Adding…" : "Add provider").font(.geist(.subheadline, weight: .semibold))
                         .frame(maxWidth: .infinity, minHeight: 44)
                         .background(palette.primaryFill, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                         .foregroundStyle(palette.onPrimary)
@@ -287,11 +287,11 @@ private struct AcpRegistrySheet: View {
     var body: some View {
         SheetScaffold(title: "ACP registry") {
             VStack(alignment: .leading, spacing: 14) {
-                if let error { Text(error).font(.footnote).foregroundStyle(palette.danger) }
+                if let error { Text(error).font(.geist(.footnote)).foregroundStyle(palette.danger) }
                 if loading {
                     HStack(spacing: 8) {
                         ActivitySpinner(size: 13)
-                        Text("Loading registry…").font(.footnote).foregroundStyle(palette.fgSubtle)
+                        Text("Loading registry…").font(.geist(.footnote)).foregroundStyle(palette.fgSubtle)
                     }
                 } else {
                     GroupedSection(title: "Available agents") {
@@ -299,17 +299,17 @@ private struct AcpRegistrySheet: View {
                             if idx > 0 { Hairline(leadingInset: 14) }
                             HStack(spacing: 10) {
                                 VStack(alignment: .leading, spacing: 2) {
-                                    Text(agent.name).font(.subheadline.weight(.medium))
-                                    Text(agent.description).font(.caption).foregroundStyle(palette.fgSubtle).lineLimit(2)
+                                    Text(agent.name).font(.geist(.subheadline, weight: .medium))
+                                    Text(agent.description).font(.geist(.caption)).foregroundStyle(palette.fgSubtle).lineLimit(2)
                                 }
                                 Spacer(minLength: 8)
                                 if agent.installed {
-                                    Text("Installed").font(.caption).foregroundStyle(palette.success)
+                                    Text("Installed").font(.geist(.caption)).foregroundStyle(palette.success)
                                 } else {
                                     Button(installingId == agent.id ? "Installing…" : "Install") {
                                         Task { await install(agent) }
                                     }
-                                    .font(.caption.weight(.semibold)).foregroundStyle(palette.accentText)
+                                    .font(.geist(.caption, weight: .semibold)).foregroundStyle(palette.accentText)
                                     .disabled(installingId != nil)
                                 }
                             }
