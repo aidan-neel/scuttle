@@ -5,6 +5,7 @@ import {
   SkillsHubBundle,
   SkillsHubStatus,
   SkillsHubSyncResult,
+  SkillsInvocationReport,
   type SyncSkillsHubInput,
   type UpdateSkillsHubConfigInput,
 } from "@scuttle/contracts";
@@ -16,6 +17,7 @@ const decodeBundle = lazyDecode(SkillsHubBundle);
 const decodeSyncResult = lazyDecode(SkillsHubSyncResult);
 const decodeSkillDetail = lazyDecode(ScuttleSkillDetail);
 const decodeEditorSession = lazyDecode(SkillEditorSession);
+const decodeInvocations = lazyDecode(SkillsInvocationReport);
 
 export interface ScuttleSkillsHubApi {
   readonly getStatus: () => Promise<SkillsHubStatus>;
@@ -25,6 +27,7 @@ export interface ScuttleSkillsHubApi {
   readonly syncHarnesses: () => Promise<SkillsHubStatus>;
   readonly saveSkillFile: (id: string, input: SaveSkillFileInput) => Promise<ScuttleSkillDetail>;
   readonly ensureEditorSession: () => Promise<SkillEditorSession>;
+  readonly getInvocations: () => Promise<SkillsInvocationReport>;
 }
 
 export const createScuttleSkillsHubApi = (baseUrl?: string): ScuttleSkillsHubApi => ({
@@ -56,5 +59,9 @@ export const createScuttleSkillsHubApi = (baseUrl?: string): ScuttleSkillsHubApi
   ensureEditorSession: () =>
     Effect.runPromise(
       requestJsonSync(baseUrl, "/api/skills-hub/editor-thread", postJson(), decodeEditorSession),
+    ),
+  getInvocations: () =>
+    Effect.runPromise(
+      requestJsonSync(baseUrl, "/api/skills-hub/invocations", undefined, decodeInvocations),
     ),
 });

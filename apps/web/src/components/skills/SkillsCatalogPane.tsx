@@ -77,6 +77,8 @@ interface SkillsCatalogPaneProps {
   readonly skills: ReadonlyArray<ScuttleSkill>;
   readonly localEdits: ReadonlyArray<string>;
   readonly refreshToken: number;
+  readonly selectedSkillId: string | null;
+  readonly onSelectSkillId: (id: string) => void;
   readonly onAskAgentToEdit: (skill: ScuttleSkill) => void;
 }
 
@@ -84,12 +86,13 @@ export function SkillsCatalogPane({
   skills,
   localEdits,
   refreshToken,
+  selectedSkillId,
+  onSelectSkillId,
   onAskAgentToEdit,
 }: SkillsCatalogPaneProps) {
   const { getSkillDetail } = useWorkspaceActions();
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState<SkillCategory>("all");
-  const [selectedId, setSelectedId] = useState<string | null>(null);
   const [activeFile, setActiveFile] = useState("SKILL.md");
   const [detailState, setDetailState] = useState<DetailState>({ kind: "idle" });
   const [copied, setCopied] = useState(false);
@@ -109,7 +112,7 @@ export function SkillsCatalogPane({
     );
   });
 
-  const activeSkill = visible.find((s) => s.id === selectedId) ?? visible[0] ?? null;
+  const activeSkill = visible.find((s) => s.id === selectedSkillId) ?? visible[0] ?? null;
 
   useEffect(() => {
     if (activeSkill === null) {
@@ -137,7 +140,7 @@ export function SkillsCatalogPane({
   }, [activeSkill, activeFile, getSkillDetail, refreshToken]);
 
   const selectSkill = (skill: ScuttleSkill) => {
-    setSelectedId(skill.id);
+    onSelectSkillId(skill.id);
     setActiveFile("SKILL.md");
   };
 

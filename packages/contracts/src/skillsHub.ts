@@ -116,3 +116,33 @@ export const SkillEditorSession = Schema.Struct({
   threadId: ThreadId,
 });
 export type SkillEditorSession = typeof SkillEditorSession.Type;
+
+export const SkillInvocationEdge = Schema.Struct({
+  from: Schema.String,
+  to: Schema.String,
+});
+export type SkillInvocationEdge = typeof SkillInvocationEdge.Type;
+
+export const SkillInvocationStat = Schema.Struct({
+  skillId: Schema.String,
+  command: Schema.String,
+  count: Schema.Number,
+  lastInvokedAt: Schema.NullOr(Schema.String),
+  avgDurationMs: Schema.NullOr(Schema.Number),
+  dailyCounts: Schema.Array(Schema.Number),
+  invokes: Schema.Array(Schema.String),
+  invokedBy: Schema.Array(Schema.String),
+});
+export type SkillInvocationStat = typeof SkillInvocationStat.Type;
+
+export const SkillsInvocationReport = Schema.Struct({
+  windowDays: Schema.Number,
+  totalInvocations: Schema.Number,
+  activeSkillsCount: Schema.Number,
+  topSkillId: Schema.NullOr(Schema.String),
+  totalEdges: Schema.Number,
+  dailyTotals: Schema.Array(Schema.Number),
+  skills: Schema.Array(SkillInvocationStat),
+  edges: Schema.Array(SkillInvocationEdge),
+});
+export type SkillsInvocationReport = typeof SkillsInvocationReport.Type;

@@ -38,6 +38,11 @@ export const handleSkillsHubApiRequest = (
       return Response.json(yield* hub.getBundle());
     }
 
+    if (pathname === "/api/skills-hub/invocations" && method === "GET") {
+      const hub = yield* SkillsHubService.SkillsHubService;
+      return Response.json(yield* hub.getInvocations());
+    }
+
     if (pathname === "/api/skills-hub/config" && method === "PUT") {
       const hub = yield* SkillsHubService.SkillsHubService;
       return yield* respond(

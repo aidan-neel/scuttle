@@ -9,6 +9,7 @@ import {
   type SkillsHubConfig,
   type SkillsHubStatus,
   type SkillsHubSyncResult,
+  type SkillsInvocationReport,
   type SyncSkillsHubInput,
   type UpdateSkillsHubConfigInput,
 } from "@scuttle/contracts";
@@ -24,6 +25,7 @@ import * as ProviderService from "../ProviderService.ts";
 import * as SkillService from "../SkillService.ts";
 import * as ThreadService from "../ThreadService.ts";
 import { inspectLocalHarnesses, syncLocalHarnesses } from "./harnessSync.ts";
+import { buildSkillsInvocationReport } from "./skillInvocations.ts";
 import {
   applySkillsBundle,
   buildSkillsBundle,
@@ -112,6 +114,7 @@ export class SkillsHubService extends Context.Service<
       input: SaveSkillFileInput,
     ) => Effect.Effect<ScuttleSkillDetail, SkillsHubError>;
     readonly ensureEditorSession: () => Effect.Effect<SkillEditorSession, SkillsHubError>;
+    readonly getInvocations: () => Effect.Effect<SkillsInvocationReport>;
   }
 >()("scuttle/server/SkillsHubService") {}
 
@@ -371,6 +374,11 @@ export const layer = (options: SkillsHubServiceOptions = {}) =>
         return session;
       });
 
+      const getInvocations = Effect.fn("SkillsHubService.getInvocations")(function* () {
+        const allSkills = yield* skillService.list();
+        return buildSkillsInvocationReport(db, allSkills, now());
+      });
+
       return SkillsHubService.of({
         getStatus: buildStatus,
         getBundle,
@@ -379,6 +387,7 @@ export const layer = (options: SkillsHubServiceOptions = {}) =>
         syncHarnesses,
         saveSkillFile,
         ensureEditorSession,
+        getInvocations,
       });
     }),
   );

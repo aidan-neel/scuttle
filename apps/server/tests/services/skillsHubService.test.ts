@@ -1,3 +1,4 @@
+import { Database } from "bun:sqlite";
 import { afterEach, describe, expect, test } from "bun:test";
 import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
@@ -6,6 +7,10 @@ import {
   inspectLocalHarnesses,
   syncLocalHarnesses,
 } from "../../src/services/skills/harnessSync.ts";
+import {
+  buildSkillsInvocationReport,
+  extractSkillInvocationEdges,
+} from "../../src/services/skills/skillInvocations.ts";
 import {
   applySkillsBundle,
   buildSkillsBundle,
@@ -116,5 +121,82 @@ describe("Central Skills Hub bundle & sync", () => {
     expect(synced.harnesses.find((h) => h.id === "claude")?.status).toBe("synced");
     expect(synced.harnesses.find((h) => h.id === "codex")?.status).toBe("synced");
     expect(synced.harnesses.find((h) => h.id === "claude")?.linkedCount).toBe(1);
+  });
+
+  test("extracts skill invocation graph edges and computes 14-day stats from turns", () => {
+    const dir = makeTempDir();
+    writePersonalSkillFile(
+      dir,
+      "full-send",
+      "SKILL.md",
+      "---\nname: full-send\ndescription: Ship end to end.\n---\nRun **tdd**, then `deslop`, then `/council`.\n",
+    );
+    writePersonalSkillFile(
+      dir,
+      "tdd",
+      "SKILL.md",
+      "---\nname: tdd\ndescription: Test first.\n---\nWrite a failing test.\n",
+    );
+    writePersonalSkillFile(
+      dir,
+      "deslop",
+      "SKILL.md",
+      "---\nname: deslop\ndescription: Clean diff.\n---\nStrip slop.\n",
+    );
+    writePersonalSkillFile(
+      dir,
+      "council",
+      "SKILL.md",
+      "---\nname: council\ndescription: Multi-vendor review.\n---\nScore the diff.\n",
+    );
+
+    const skills = ["full-send", "tdd", "deslop", "council"].map((id) => ({
+      id,
+      command: `/scuttle:${id}`,
+      name: id,
+      description: id,
+      path: NodePath.join(dir, id, "SKILL.md"),
+      source: "personal" as const,
+      hidden: false,
+    }));
+
+    const edges = extractSkillInvocationEdges(skills);
+    expect(edges).toEqual([
+      { from: "full-send", to: "council" },
+      { from: "full-send", to: "deslop" },
+      { from: "full-send", to: "tdd" },
+    ]);
+
+    const db = new Database(":memory:");
+    db.exec(`
+      CREATE TABLE turns (
+        user_message TEXT NOT NULL,
+        started_at TEXT NOT NULL,
+        duration_ms INTEGER
+      );
+    `);
+    const now = new Date("2026-12-15T12:00:00.000Z");
+    db.prepare("INSERT INTO turns (user_message, started_at, duration_ms) VALUES (?, ?, ?)").run(
+      "/full-send ship the rate limiter",
+      "2026-12-15T10:00:00.000Z",
+      12000,
+    );
+    db.prepare("INSERT INTO turns (user_message, started_at, duration_ms) VALUES (?, ?, ?)").run(
+      "Run /scuttle:council on this PR",
+      "2026-12-14T15:00:00.000Z",
+      8000,
+    );
+
+    const report = buildSkillsInvocationReport(db, skills, now);
+    expect(report.totalInvocations).toBe(2);
+    expect(report.activeSkillsCount).toBe(2);
+    expect(report.totalEdges).toBe(3);
+    expect(report.dailyTotals.at(-1)).toBe(1);
+    expect(report.dailyTotals.at(-2)).toBe(1);
+    const fullSend = report.skills.find((s) => s.skillId === "full-send");
+    expect(fullSend?.count).toBe(1);
+    expect(fullSend?.avgDurationMs).toBe(12000);
+    expect(fullSend?.invokes).toEqual(["council", "deslop", "tdd"]);
+    db.close();
   });
 });

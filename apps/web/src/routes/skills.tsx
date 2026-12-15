@@ -6,6 +6,7 @@ import { ExpandSidebarButton } from "@/components/shell/SidebarContext.tsx";
 import { handleDesktopDragDoubleClick } from "@/components/shell/WindowControls.tsx";
 import { FleetSyncPane } from "@/components/skills/FleetSyncPane.tsx";
 import { SkillEditorPane } from "@/components/skills/SkillEditorPane.tsx";
+import { SkillInvocationsPane } from "@/components/skills/SkillInvocationsPane.tsx";
 import { SkillsCatalogPane } from "@/components/skills/SkillsCatalogPane.tsx";
 import { Button } from "@/components/ui/Button.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
@@ -13,7 +14,7 @@ import { useSkillsHub } from "@/lib/skillsHub.ts";
 import { cn } from "@/lib/utils.ts";
 import { useWorkspaceSelector } from "@/lib/workspace.tsx";
 
-type RightPaneTab = "skills" | "fleet";
+type RightPaneTab = "skills" | "invocations" | "fleet";
 
 export const Route = createFileRoute("/skills")({
   component: SkillsWorkspacePage,
@@ -23,6 +24,7 @@ function SkillsWorkspacePage() {
   const skills = useWorkspaceSelector((s) => s.skills);
   const hub = useSkillsHub();
   const [rightTab, setRightTab] = useState<RightPaneTab>("skills");
+  const [selectedSkillId, setSelectedSkillId] = useState<string | null>(null);
   const [refreshToken, setRefreshToken] = useState(0);
   const [pendingPrompt, setPendingPrompt] = useState<string | null>(null);
 
@@ -88,6 +90,21 @@ function SkillsWorkspacePage() {
               type="button"
               tabIndex={0}
               role="tab"
+              aria-selected={rightTab === "invocations"}
+              onClick={() => setRightTab("invocations")}
+              className={cn(
+                "cursor-pointer rounded-chip px-2.5 py-1 text-meta transition-colors",
+                rightTab === "invocations"
+                  ? "bg-selected font-medium text-fg"
+                  : "text-fg-muted hover:text-fg-secondary",
+              )}
+            >
+              Invocations
+            </button>
+            <button
+              type="button"
+              tabIndex={0}
+              role="tab"
               aria-selected={rightTab === "fleet"}
               onClick={() => setRightTab("fleet")}
               className={cn(
@@ -129,8 +146,22 @@ function SkillsWorkspacePage() {
               skills={skills}
               localEdits={status?.localEdits ?? []}
               refreshToken={refreshToken}
+              selectedSkillId={selectedSkillId}
+              onSelectSkillId={setSelectedSkillId}
               onAskAgentToEdit={handleAskAgentToEdit}
             />
+          ) : rightTab === "invocations" ? (
+            hub.invocations !== null ? (
+              <SkillInvocationsPane
+                report={hub.invocations}
+                onSelectSkill={(skillId) => {
+                  setSelectedSkillId(skillId);
+                  setRightTab("skills");
+                }}
+              />
+            ) : (
+              <div className="p-5 text-label text-fg-muted">Loading invocation graph…</div>
+            )
           ) : status !== null ? (
             <FleetSyncPane
               status={status}

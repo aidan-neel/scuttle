@@ -7,6 +7,7 @@ import type {
   SkillEditorSession,
   SkillsHubStatus,
   SkillsHubSyncResult,
+  SkillsInvocationReport,
   UpdateSkillsHubConfigInput,
 } from "@scuttle/contracts";
 import { useEffect, useState } from "react";
@@ -21,14 +22,19 @@ const sourcesApi = createScuttleSkillSourcesApi();
 
 export function useSkillsHub() {
   const [view, setView] = useState<SkillsHubView>({ kind: "loading" });
+  const [invocations, setInvocations] = useState<SkillsInvocationReport | null>(null);
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const [lastSyncSummary, setLastSyncSummary] = useState<string | null>(null);
 
   const refresh = async () => {
     try {
-      const status = await hubApi.getStatus();
+      const [status, report] = await Promise.all([
+        hubApi.getStatus(),
+        hubApi.getInvocations().catch(() => null),
+      ]);
       setView({ kind: "ready", status });
+      if (report !== null) setInvocations(report);
       return status;
     } catch (cause: unknown) {
       const message = describeApiError(cause, "Could not load the Central Skills Hub.");
@@ -51,6 +57,12 @@ export function useSkillsHub() {
           });
         }
       },
+    );
+    hubApi.getInvocations().then(
+      (report) => {
+        if (live) setInvocations(report);
+      },
+      () => {},
     );
     return () => {
       live = false;
@@ -132,6 +144,7 @@ export function useSkillsHub() {
 
   return {
     view,
+    invocations,
     busy,
     actionError,
     lastSyncSummary,
