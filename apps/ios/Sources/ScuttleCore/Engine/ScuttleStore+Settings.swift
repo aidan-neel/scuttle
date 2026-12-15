@@ -1,8 +1,8 @@
 import Foundation
 
 extension ScuttleStore {
-    public func environmentClient() async throws -> EnvironmentClient {
-        try await activeEnvironmentClient()
+    public func environmentClient(environmentId: String? = nil) async throws -> EnvironmentClient {
+        try await clientForEnvironment(environmentId)
     }
 
     public func ensureScratchProject(in environmentId: String? = nil) async throws -> Project {
@@ -107,33 +107,37 @@ extension ScuttleStore {
         }
     }
 
-    public func refreshProviders() async throws -> [ProviderSnapshot] {
-        let envId = activeEnvironmentId
-        let client = try await activeEnvironmentClient()
+    public func refreshProviders(environmentId: String? = nil) async throws -> [ProviderSnapshot] {
+        let envId = environmentId ?? activeEnvironmentId
+        let client = try await clientForEnvironment(envId)
         let list = try await client.refreshProviders()
         if let envId { replaceProviders(list, envId: envId) }
         return list
     }
 
-    public func updateProvider(id: String, patch: ProviderConfigPatch) async throws -> ProviderSnapshot {
-        let envId = activeEnvironmentId
-        let client = try await activeEnvironmentClient()
+    public func updateProvider(
+        id: String, patch: ProviderConfigPatch, environmentId: String? = nil
+    ) async throws -> ProviderSnapshot {
+        let envId = environmentId ?? activeEnvironmentId
+        let client = try await clientForEnvironment(envId)
         let updated = try await client.updateProvider(id: id, patch: patch)
         if let envId { upsertProvider(updated, envId: envId) }
         return updated
     }
 
-    public func createProvider(_ payload: CreateProviderInstancePayload) async throws -> ProviderSnapshot {
-        let envId = activeEnvironmentId
-        let client = try await activeEnvironmentClient()
+    public func createProvider(
+        _ payload: CreateProviderInstancePayload, environmentId: String? = nil
+    ) async throws -> ProviderSnapshot {
+        let envId = environmentId ?? activeEnvironmentId
+        let client = try await clientForEnvironment(envId)
         let created = try await client.createProvider(payload)
         if let envId { upsertProvider(created, envId: envId) }
         return created
     }
 
-    public func deleteProvider(id: String) async throws {
-        let envId = activeEnvironmentId
-        let client = try await activeEnvironmentClient()
+    public func deleteProvider(id: String, environmentId: String? = nil) async throws {
+        let envId = environmentId ?? activeEnvironmentId
+        let client = try await clientForEnvironment(envId)
         try await client.deleteProvider(id: id)
         if let envId {
             applyWorkspaceMutation(envId: envId) { ws in
@@ -146,9 +150,11 @@ extension ScuttleStore {
         }
     }
 
-    public func installAcpAgent(agentId: String, name: String? = nil) async throws -> ProviderSnapshot {
-        let envId = activeEnvironmentId
-        let client = try await activeEnvironmentClient()
+    public func installAcpAgent(
+        agentId: String, name: String? = nil, environmentId: String? = nil
+    ) async throws -> ProviderSnapshot {
+        let envId = environmentId ?? activeEnvironmentId
+        let client = try await clientForEnvironment(envId)
         let created = try await client.installAcpAgent(agentId: agentId, name: name)
         if let envId { upsertProvider(created, envId: envId) }
         return created
