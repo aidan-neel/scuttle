@@ -15,31 +15,35 @@ struct ThreadScreen: View {
     @Environment(WorkspacePreferences.self) private var prefs
     @Environment(\.palette) private var palette
     @Environment(\.isSnapshotRendering) private var snapshot
+    @Environment(\.accessibilityReduceMotion) private var reduced
+    @State private var position = ScrollPosition(idType: String.self)
+    @State private var following = true
+    @State private var firstTurnId: String?
     @State private var retryError: String?
 
+    private let pageSize = 16
+    private var turnSpacing: CGFloat { bot == nil ? 24 : 16 }
+
     var body: some View {
-        let turnSpacing: CGFloat = bot == nil ? 24 : 16
-        ScrollViewReader { proxy in
-            ScuttleScroll(anchorsToBottom: true) {
-                Group {
-                    if snapshot {
-                        VStack(alignment: .leading, spacing: turnSpacing) { transcript }
-                    } else {
-                        VStack(spacing: 0) {
-                            LazyVStack(alignment: .leading, spacing: turnSpacing) { transcript }
-                            Color.clear.frame(height: 1).id("transcript-bottom")
-                        }
-                    }
-                }
+        ScuttleScroll(anchorsToBottom: true) {
+            VStack(alignment: .leading, spacing: turnSpacing) { transcript }
+                .scrollTargetLayout()
                 .padding(.horizontal, 20)
                 .padding(.top, 12)
                 .padding(.bottom, 20)
-            }
-            .onChange(of: state?.detail?.turns.count ?? 0) {
-                guard !snapshot else { return }
-                withAnimation(.spring(response: 0.28, dampingFraction: 0.88)) {
-                    proxy.scrollTo("transcript-bottom", anchor: .bottom)
-                }
+        }
+        .scrollPosition($position, anchor: .bottom)
+        .onScrollPhaseChange { _, phase, context in scrollChanged(phase, geometry: context.geometry) }
+        .onScrollGeometryChange(for: Bool.self, of: { $0.contentOffset.y + $0.contentInsets.top <= 1 }) { _, atTop in
+            if atTop && !following { showOlderTurns() }
+        }
+        .onChange(of: state?.detail?.turns.last?.id, initial: true) {
+            if following { position.scrollTo(edge: .bottom) }
+        }
+        .onChange(of: following) {
+            guard following else { return }
+            withAnimation(reduced ? nil : .smooth(duration: 0.32)) {
+                position.scrollTo(edge: .bottom)
             }
         }
         #if os(iOS)
@@ -67,7 +71,8 @@ struct ThreadScreen: View {
                     }
                     ComposerDock(
                         store: store, thread: thread, botName: bot?.name,
-                        isRunning: running, initialDraft: initialDraft, openSettings: openSettings)
+                        isRunning: running, initialDraft: initialDraft, openSettings: openSettings,
+                        onOptimisticSend: { if $0 != nil { following = true } })
                 }
             }
         }
@@ -98,16 +103,11 @@ struct ThreadScreen: View {
         let host = store.activeEnvironment.map(prefs.name) ?? "This machine"
         if let detail = state?.detail {
             let handoffs = Dictionary(grouping: detail.environmentHandoffs ?? [], by: \.afterTurnId)
-            ForEach(handoffs[nil] ?? []) { EnvironmentHandoffCard(handoff: $0, hostName: host) }
-            ForEach(detail.turns) { turn in
-                TurnView(
-                    turn: turn, isBotThread: bot != nil,
-                    workerTitle: turn.id == detail.turns.first?.id ? detail.thread.worker?.title : nil,
-                    streaming: state?.streaming?.turnId == turn.id ? state?.streaming : nil,
-                    onRespond: respond, retry: { retry(turn) })
-                    .equatable()
-                ForEach(handoffs[turn.id] ?? []) { EnvironmentHandoffCard(handoff: $0, hostName: host) }
+            let recent = visibleTurns(detail.turns)
+            if recent.startIndex == 0 {
+                ForEach(handoffs[nil] ?? []) { EnvironmentHandoffCard(handoff: $0, hostName: host) }
             }
+            rows(recent, in: detail, handoffs: handoffs, host: host)
             if let streaming = state?.streaming, !detail.turns.contains(where: { $0.id == streaming.turnId }) {
                 StreamingTurnView(streaming: streaming, isBotThread: bot != nil)
             }
@@ -142,6 +142,61 @@ struct ThreadScreen: View {
         }
     }
 
+    private func scrollChanged(_ phase: ScrollPhase, geometry: ScrollGeometry) {
+        switch phase {
+        case .interacting, .decelerating:
+            following = false
+            if firstTurnId == nil {
+                firstTurnId = state?.detail?.turns.suffix(pageSize).first?.id
+            }
+        case .idle:
+            following = geometry.distanceToBottom < 32
+            if following { firstTurnId = nil }
+        default:
+            break
+        }
+    }
+
+    private func visibleTurns(_ turns: [ThreadTurn]) -> ArraySlice<ThreadTurn> {
+        if snapshot { return turns[...] }
+        if let firstTurnId, let index = turns.firstIndex(where: { $0.id == firstTurnId }) {
+            return turns[index...]
+        }
+        return turns.suffix(pageSize)
+    }
+
+    private func showOlderTurns() {
+        guard let turns = state?.detail?.turns else { return }
+        let current = visibleTurns(turns)
+        guard current.startIndex > 0, let first = current.first else { return }
+
+        firstTurnId = turns[max(0, current.startIndex - pageSize)].id
+        position.scrollTo(id: first.id, anchor: .top)
+    }
+
+    private func rows(
+        _ turns: ArraySlice<ThreadTurn>, in detail: ThreadDetail,
+        handoffs: [String?: [EnvironmentHandoff]], host: String
+    ) -> some View {
+        let isBot = bot != nil
+        let spacing = turnSpacing
+        let streaming = state?.streaming
+
+        return ForEach(turns) { turn in
+            VStack(alignment: .leading, spacing: spacing) {
+                TurnView(
+                    turn: turn, isBotThread: isBot,
+                    workerTitle: turn.id == detail.turns.first?.id ? detail.thread.worker?.title : nil,
+                    streaming: streaming?.turnId == turn.id ? streaming : nil,
+                    onRespond: respond, retry: { retry(turn) })
+                    .equatable()
+                    .modifier(TranscriptResize(enabled: !snapshot && !reduced && turn.id == detail.turns.last?.id))
+
+                ForEach(handoffs[turn.id] ?? []) { EnvironmentHandoffCard(handoff: $0, hostName: host) }
+            }
+        }
+    }
+
     private func retry(_ turn: ThreadTurn) {
         let env = store.activeEnvironmentId
         retryError = nil
@@ -167,5 +222,42 @@ struct ThreadScreen: View {
             Haptics.success(enabled: store.preferences.hapticsEnabled)
         }
         Task { await store.respondApproval(threadId: threadId, approvalId: approval.id, optionId: optionId) }
+    }
+}
+
+private struct TranscriptResize: ViewModifier {
+    let enabled: Bool
+    @State private var height: CGFloat?
+
+    func body(content: Content) -> some View {
+        if enabled {
+            content
+                .fixedSize(horizontal: false, vertical: true)
+                .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { next in
+                    withAnimation(height == nil ? nil : .smooth(duration: 0.32)) { height = next }
+                }
+                .modifier(TranscriptHeight(height: height))
+        } else {
+            content
+        }
+    }
+}
+
+private struct TranscriptHeight: ViewModifier, Animatable {
+    var height: CGFloat?
+
+    nonisolated var animatableData: CGFloat {
+        get { height ?? 0 }
+        set { height = newValue }
+    }
+
+    func body(content: Content) -> some View {
+        content.frame(height: height, alignment: .top)
+    }
+}
+
+private extension ScrollGeometry {
+    var distanceToBottom: CGFloat {
+        contentSize.height + contentInsets.bottom - contentOffset.y - containerSize.height
     }
 }
