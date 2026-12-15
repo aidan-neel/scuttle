@@ -18,6 +18,8 @@ struct TurnView: View, Equatable {
     let retry: () -> Void
 
     @Environment(\.palette) private var palette
+    @Environment(\.accessibilityReduceMotion) private var reduced
+    @Environment(\.isSnapshotRendering) private var snapshot
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -52,6 +54,7 @@ struct TurnView: View, Equatable {
                         DeliveredReply(input: replyInput, bubbles: isBotThread)
                     }
                 }
+                .transition(responseTransition)
             }
 
             ForEach(turn.approvals.filter(\.isPending)) { approval in
@@ -59,6 +62,7 @@ struct TurnView: View, Equatable {
                     ApprovalBanner(approval: approval) { onRespond(approval, RespondApprovalPayload(optionId: $0)) }
                 } else {
                     QuestionCard(approval: approval) { onRespond(approval, $0) }
+                        .transition(responseTransition)
                 }
             }
 
@@ -82,7 +86,15 @@ struct TurnView: View, Equatable {
                 .font(.geist(size: 15)).frame(minHeight: 36).accessibilityHint(turn.error ?? "")
             }
         }
-        .animation(Motion.gentle, value: turn.approvals)
+        .animation(reduced || snapshot ? nil : Motion.gentle, value: turn.approvals)
+    }
+
+    private var responseTransition: AnyTransition {
+        guard !reduced, !snapshot else { return .identity }
+
+        return .asymmetric(
+            insertion: .opacity.animation(.easeOut(duration: 0.17).delay(0.10)),
+            removal: .opacity.animation(.easeOut(duration: 0.10)))
     }
 
     private var replyInput: ReplyInput {
