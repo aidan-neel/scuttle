@@ -5,6 +5,24 @@ import Testing
 
 @MainActor
 struct ProviderCatalogTests {
+    @Test func changingProjectKeepsTheModelAndEffortOnlyWhenSupported() throws {
+        let model = ProviderModelInfo(id: "shared", efforts: ["high", "xhigh"], defaultEffort: "high")
+        let source = WorkspaceSnapshot(providers: [ProviderSnapshot(id: "one", kind: "codex", models: [model])])
+        let choice = try #require(source.modelChoices.first)
+        let compatible = try #require(choice.inProject(source, effort: "xhigh"))
+        #expect(compatible.selection.effort == "xhigh")
+
+        let limited = ProviderModelInfo(id: "shared", label: "Local", efforts: ["low"], defaultEffort: "low")
+        let destination = WorkspaceSnapshot(providers: [ProviderSnapshot(id: "one", kind: "codex", models: [limited])])
+        let fallback = try #require(choice.inProject(destination, effort: "xhigh"))
+        #expect(fallback.label == "Local")
+        #expect(fallback.selection.effort == "low")
+
+        let different = WorkspaceSnapshot(providers: [ProviderSnapshot(id: "one", kind: "other", models: [model])])
+        #expect(choice.inProject(different, effort: "high") == nil)
+        #expect(choice.inProject(WorkspaceSnapshot(), effort: "high") == nil)
+    }
+
     @Test func pooledRowsCountOnlyDistinctReadyModelsAndKeepAllSetupTargets() throws {
         let targets = ["one", "two", "three"].map { id in
             WorkspacePool.Target(id: id, name: id, workspace: WorkspaceSnapshot(providers: [

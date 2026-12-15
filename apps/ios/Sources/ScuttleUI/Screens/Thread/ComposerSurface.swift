@@ -21,14 +21,19 @@ struct ComposerCard<Attach: View, Model: View>: View {
     @Environment(\.isSnapshotRendering) private var snapshot
     @Environment(\.accessibilityReduceMotion) private var reduced
 
+    @State private var measuredHeight: CGFloat?
+
     var body: some View {
         let isExpanded = focused.wrappedValue || !draft.isEmpty || !photos.isEmpty || loadingPhotos
-        let shape = RoundedRectangle(cornerRadius: 26, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: 28, style: .continuous)
+        let resize: Animation? = reduced ? nil : .smooth(duration: 0.26)
+        let reveal = Animation.easeOut(duration: 0.16).delay(0.12)
+        let hide = Animation.easeOut(duration: 0.10)
 
         VStack(spacing: 0) {
             if !photos.isEmpty || loadingPhotos {
                 PhotoStrip(photos: $photos, loading: loadingPhotos)
-                    .transition(.identity)
+                    .transition(reduced ? .identity : .opacity.combined(with: .scale(scale: 0.94, anchor: .bottomLeading)))
             }
             ComposerLayout(isExpanded: isExpanded) {
                 attach()
@@ -37,15 +42,22 @@ struct ComposerCard<Attach: View, Model: View>: View {
                     .opacity(isExpanded ? 1 : 0)
                     .allowsHitTesting(isExpanded)
                     .accessibilityHidden(!isExpanded)
-                    .animation(reduced ? nil : .easeInOut(duration: 0.16).delay(isExpanded ? 0.15 : 0), value: isExpanded)
+                    .animation(reduced ? nil : (isExpanded ? reveal : hide), value: isExpanded)
                 SendButton(state: send, onSend: onSend, onStop: onStop)
             }
         }
-        .animation(reduced ? nil : .smooth(duration: 0.22), value: photos.count)
-        .padding(6)
+        .padding(10)
+        .fixedSize(horizontal: false, vertical: true)
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { value in
+            withAnimation(measuredHeight == nil ? nil : resize) {
+                measuredHeight = value
+            }
+        }
+        .animation(resize, value: isExpanded)
+        .animation(resize, value: photos.count)
+        .frame(height: measuredHeight, alignment: .bottom)
         .clipShape(shape)
         .scuttleGlass(in: shape)
-        .animation(reduced ? nil : Motion.composer, value: isExpanded)
     }
 
     private func field(isExpanded: Bool) -> some View {
@@ -69,7 +81,7 @@ struct ComposerCard<Attach: View, Model: View>: View {
         }
         .font(.geist(size: 17))
         .foregroundStyle(palette.fg)
-        .padding(.horizontal, isExpanded ? 10 : 2)
+        .padding(.horizontal, isExpanded ? 4 : 6)
         .padding(.top, isExpanded ? 9 : 7)
         .padding(.bottom, isExpanded ? 6 : 7)
     }
@@ -101,7 +113,7 @@ struct ModelCapsule: View {
             .font(.geist(size: 14, weight: .medium))
             .lineLimit(1)
             .padding(.horizontal, 12)
-            .frame(height: 32)
+            .frame(height: 36)
             .background(palette.chipFill, in: Capsule())
             .contentShape(Capsule())
         }
@@ -180,7 +192,7 @@ private struct SendButton: View {
 
 private struct ComposerLayout: Layout {
     let isExpanded: Bool
-    private let gap: CGFloat = 6
+    private let gap: CGFloat = 8
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         let width = proposal.width ?? 360
@@ -208,7 +220,7 @@ private struct ComposerLayout: Layout {
 
         if isExpanded {
             let field = subviews[1].sizeThatFits(ProposedViewSize(width: width, height: nil))
-            let rowY = field.height + 2
+            let rowY = field.height + gap
             let modelY = rowY + (controlHeight - model.height) / 2
             return ([
                 CGRect(x: 0, y: rowY, width: attach.width, height: controlHeight),
