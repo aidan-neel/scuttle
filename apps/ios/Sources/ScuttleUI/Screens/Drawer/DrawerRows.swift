@@ -274,8 +274,6 @@ struct BotListRow: View {
                 Text(workers > 0 ? "Working · \(workers) \(workers == 1 ? "worker" : "workers")" : "Working")
             }
             .foregroundStyle(palette.accentText)
-        } else if let phrase = entry.bot.threadId.flatMap({ store.liveActivity(for: $0, in: entry.envId)?.activity.phrase }), !phrase.isEmpty {
-            Text(phrase).foregroundStyle(palette.fgSubtle)
         } else if let summary = entry.bot.lastSummary, !summary.isEmpty {
             Text(InlineMarkdown.botPreview(summary, palette: palette)).foregroundStyle(palette.fgSubtle)
         } else if let purpose = entry.bot.purpose, !purpose.isEmpty {
