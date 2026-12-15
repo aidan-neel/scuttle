@@ -4,7 +4,7 @@ import SwiftUI
 struct DrawerView: View {
     let store: ScuttleStore
     let selected: String?
-    let isOpen: Bool
+    let phase: DrawerPhase
     let navigate: (String?, ShellRoute) -> Void
     let compose: () -> Void
     let present: (ShellSheet) -> Void
@@ -29,15 +29,16 @@ struct DrawerView: View {
         let index = DrawerIndex(store: store, prefs: prefs, query: query, scope: scope, selected: selected)
         let isFiltering = index.isFiltering
         let bots = index.bots
-        let focus = isOpen && !isFiltering ? bots.first(where: { index.isCurrent($0) })?.id : nil
+        let focus = phase == .closed && !isFiltering ? bots.first(where: { index.isCurrent($0) })?.id : nil
 
         ScrollViewReader { scroll in
             ScuttleActionList {
                 listing(index, bots: bots)
             }
-            .onChange(of: isOpen) {
+            .onChange(of: phase) {
                 pendingBot = nil
-                if isOpen && isFiltering { endSearch() }
+                if phase == .closing { searchFocused = false }
+                if phase == .closed { endSearch() }
             }
             .onChange(of: focus) {
                 guard focus != nil else { return }
@@ -49,7 +50,7 @@ struct DrawerView: View {
         .task(id: pendingBot) {
             guard let pendingBot else { return }
             try? await Task.sleep(for: .milliseconds(110))
-            guard !Task.isCancelled, isOpen else { return }
+            guard !Task.isCancelled, phase == .open else { return }
 
             self.pendingBot = nil
             navigate(pendingBot.env, .thread(pendingBot.id))
