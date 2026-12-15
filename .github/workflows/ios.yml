@@ -26,8 +26,8 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Test Swift packages
-        run: swift test -c release
+      - name: Run Swift tests serially to isolate latency measurements
+        run: swift test -c release --no-parallel
 
       - name: Build and launch the sample workspace
         run: |
