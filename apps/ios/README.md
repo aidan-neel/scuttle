@@ -47,7 +47,8 @@ xcrun simctl launch --terminate-running-process booted dev.scuttle.ios --preview
 ```
 
 - Launch into a blank draft with a compact composer. Tap the field to expand it. Type a draft and switch machines from the project menu. The draft should stay visible. Open the model picker, star a model, filter by provider, and check the selected model and effort below the input.
-- Swipe right from the left edge to reveal the drawer. Search for a thread, cancel, then tap **New bot**. Hold and release a color swatch. Look for a visible press and release. Drag off a control before releasing to check cancellation.
+- Swipe right from the left edge to reveal the drawer. Search for a thread, cancel, then tap **New bot**. The plus and label should press together before the sheet opens. Hold and release a color swatch. Look for a visible press and release. Drag off a control before releasing to check cancellation.
+- Search for a bot near the end of a long list. Open its chat, then reopen the drawer. The search keyboard should stay closed and the selected bot should be visible in the full list.
 - Tap the visible edge of the conversation to close the drawer. **New thread** in the drawer or conversation header should open a fresh draft with the keyboard up.
 - Test live sends in a normal launch against a test server. The fixture launch skips live socket updates. Send a message, wait for the reply, then type another message and swipe back. Reopen the same thread and check that the unsent text returns.
 
