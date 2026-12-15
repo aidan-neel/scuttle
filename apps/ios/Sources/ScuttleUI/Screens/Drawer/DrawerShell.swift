@@ -33,6 +33,10 @@ enum ShellSheet: Identifiable {
     }
 }
 
+enum DrawerPhase {
+    case closed, open, closing
+}
+
 struct DrawerShell: View {
     let store: ScuttleStore
     private let isPreviewOpen: Bool
@@ -43,7 +47,7 @@ struct DrawerShell: View {
     @State private var preferences: WorkspacePreferences
     @State private var route: ShellRoute
     @State private var children: [String] = []
-    @State private var isDrawerOpen: Bool
+    @State private var drawerPhase: DrawerPhase
     @State private var carryOverDraft = ""
     @State private var sheet: ShellSheet?
     @State private var failedDrafts = FailedDrafts()
@@ -54,7 +58,7 @@ struct DrawerShell: View {
         self.isPreviewOpen = open
         _preferences = State(initialValue: WorkspacePreferences(store, snapshot: preview != nil || open))
         _route = State(initialValue: preview ?? .draft(UUID()))
-        _isDrawerOpen = State(initialValue: open)
+        _drawerPhase = State(initialValue: open ? .open : .closed)
     }
 
     private var attentionCount: Int {
@@ -77,7 +81,7 @@ struct DrawerShell: View {
         }
         .animation(reduced ? nil : .easeInOut(duration: 0.23), value: landing == .workspace)
         .onChange(of: store.environments.isEmpty) {
-            if store.environments.isEmpty { isDrawerOpen = false }
+            if store.environments.isEmpty { drawerPhase = .closed }
         }
         .overlay(alignment: .topTrailing) {
             if store.preferences.showPerfHud {
@@ -113,7 +117,11 @@ struct DrawerShell: View {
 
     private var workspace: some View {
         RevealDrawer(
-            isOpen: isPreviewOpen ? .constant(true) : $isDrawerOpen,
+            isOpen: drawerPhase == .open,
+            setOpen: { setDrawerOpen($0, interactive: true) },
+            didClose: {
+                if drawerPhase == .closing { drawerPhase = .closed }
+            },
             canOpen: children.isEmpty,
             onBack: back
         ) {
@@ -145,7 +153,7 @@ struct DrawerShell: View {
         DrawerView(
             store: store,
             selected: currentThreadId,
-            isOpen: isDrawerOpen,
+            phase: drawerPhase,
             navigate: openRoute,
             compose: startDraft,
             present: { sheet = $0 },
@@ -309,8 +317,13 @@ struct DrawerShell: View {
         }
     }
 
-    private func setDrawerOpen(_ open: Bool) {
-        withAnimation(reduced ? nil : Motion.drawer) { isDrawerOpen = open }
+    private func setDrawerOpen(_ open: Bool, interactive: Bool = false) {
+        guard !isPreviewOpen, open != (drawerPhase == .open) else { return }
+
+        let animation = open && !interactive ? Motion.openDrawer : Motion.settleDrawer
+        withAnimation(reduced ? nil : animation) {
+            drawerPhase = open ? .open : .closing
+        }
     }
 }
 
