@@ -25,7 +25,7 @@ struct DraftContextMenu: View {
             .lineLimit(1)
             .padding(.horizontal, 14)
             .frame(height: 44)
-            .scuttleGlassControl(in: Capsule())
+            .scuttleGlass(in: Capsule())
             .contentShape(Capsule())
         }
         .accessibilityLabel("Project")

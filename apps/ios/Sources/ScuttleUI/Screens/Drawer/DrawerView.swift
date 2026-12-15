@@ -15,14 +15,14 @@ struct DrawerView: View {
     @State private var query = ""
     @State private var scope: SearchScope = .all
     @State private var showPinned = true
-    @State private var pendingAction: BotAction?
+    @State private var pendingBot: PendingBot?
     @State private var deleting: UnifiedThread?
     @State private var deleteError: String?
     @FocusState private var searchFocused: Bool
 
-    private enum BotAction: Equatable {
-        case create
-        case open(String?, String)
+    private struct PendingBot: Equatable {
+        let env: String?
+        let id: String
     }
 
     var body: some View {
@@ -34,7 +34,7 @@ struct DrawerView: View {
                 listing(index)
             }
             .onChange(of: isOpen) {
-                pendingAction = nil
+                pendingBot = nil
                 guard isOpen, !isFiltering, let selected,
                       let bot = index.bots.first(where: { $0.bot.threadId == selected }) else { return }
 
@@ -43,16 +43,13 @@ struct DrawerView: View {
                 withTransaction(transaction) { scroll.scrollTo(bot.id) }
             }
         }
-        .task(id: pendingAction) {
-            guard let pendingAction else { return }
+        .task(id: pendingBot) {
+            guard let pendingBot else { return }
             try? await Task.sleep(for: .milliseconds(110))
             guard !Task.isCancelled, isOpen else { return }
 
-            self.pendingAction = nil
-            switch pendingAction {
-            case .create: present(.createBot)
-            case .open(let env, let id): openBot(env, threadId: id)
-            }
+            self.pendingBot = nil
+            openBot(pendingBot.env, threadId: pendingBot.id)
         }
         .refreshable { await store.refreshAccountAndWorkspaces() }
         .safeAreaInset(edge: .top, spacing: 0) { header }
@@ -142,7 +139,7 @@ struct DrawerView: View {
             ScuttleIcon(.dots, size: 22)
                 .foregroundStyle(palette.fg)
                 .frame(width: 48, height: 48)
-                .scuttleGlassControl(in: Circle())
+                .scuttleGlass(in: Circle())
                 .contentShape(Circle())
         }
         .accessibilityLabel("Workspace menu")
@@ -184,10 +181,10 @@ struct DrawerView: View {
                 .foregroundStyle(palette.fgSubtle)
                 .accessibilityAddTraits(.isHeader)
             Spacer()
-            Button { pendingAction = .create } label: {
+            Button { present(.createBot) } label: {
                 NewBotLabel()
             }
-            .buttonStyle(PressableStyle(pressedScale: 0.9))
+            .buttonStyle(PressableStyle(pressedScale: 0.92, navigates: true))
         }
         .font(.geist(size: 15, weight: .medium))
         .padding(.leading, 24)
@@ -223,7 +220,7 @@ struct DrawerView: View {
             guard let id = entry.bot.threadId else { return }
             if searchFocused {
                 searchFocused = false
-                pendingAction = .open(entry.envId, id)
+                pendingBot = PendingBot(env: entry.envId, id: id)
             } else {
                 openBot(entry.envId, threadId: id)
             }

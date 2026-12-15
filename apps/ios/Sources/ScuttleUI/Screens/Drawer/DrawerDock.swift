@@ -90,10 +90,10 @@ struct DrawerDock: View {
             ScuttleIcon(icon, size: 23)
                 .foregroundStyle(palette.fg)
                 .frame(width: controlHeight, height: controlHeight)
-                .scuttleGlassControl(in: Circle())
+                .scuttleGlass(in: Circle())
                 .contentShape(Circle())
         }
-        .buttonStyle(PressableStyle(pressedScale: 0.92))
+        .buttonStyle(PressableStyle(pressedScale: 0.92, navigates: true))
         .accessibilityLabel(label)
     }
 
@@ -106,7 +106,7 @@ struct DrawerDock: View {
                 .shadow(color: .black.opacity(palette.isDark ? 0.3 : 0.12), radius: 12, y: 5)
                 .contentShape(Circle())
         }
-        .buttonStyle(PressableStyle(pressedScale: 0.92))
+        .buttonStyle(PressableStyle(pressedScale: 0.92, navigates: true))
         .accessibilityLabel("New thread")
     }
 
@@ -134,7 +134,7 @@ struct DrawerDock: View {
                 .background {
                     if isActive { Capsule().fill(palette.primaryFill) }
                 }
-                .scuttleGlassControl(in: Capsule())
+                .scuttleGlass(in: Capsule())
                 .contentShape(Capsule())
         }
         .buttonStyle(PressableStyle())

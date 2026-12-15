@@ -28,7 +28,7 @@ struct DrawerRow: View {
 
     var body: some View {
         Button(action: open) { row }
-            .buttonStyle(RowButtonStyle())
+            .buttonStyle(RowButtonStyle(navigates: true))
             .padding(.horizontal, 12)
             .accessibilityAddTraits(selected ? .isSelected : [])
             .contextMenu {
@@ -299,7 +299,7 @@ struct BotListRow: View {
             .frame(minHeight: 54)
             .background(selected ? palette.raised : .clear, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
         }
-        .buttonStyle(RowButtonStyle())
+        .buttonStyle(RowButtonStyle(navigates: true))
         .accessibilityAddTraits(selected ? .isSelected : [])
         .padding(.horizontal, 12)
         .disabled(entry.bot.threadId == nil)

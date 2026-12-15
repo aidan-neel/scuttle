@@ -52,10 +52,10 @@ struct SheetScaffold<Content: View>: View {
                 ScuttleIcon(.x, size: 19)
                     .foregroundStyle(palette.fg)
                     .frame(width: 44, height: 44)
-                    .scuttleGlassControl(in: Circle())
+                    .scuttleGlass(in: Circle())
                     .contentShape(Circle())
             }
-            .buttonStyle(PressableStyle(pressedScale: 0.9))
+            .buttonStyle(PressableStyle(pressedScale: 0.9, navigates: true))
             .accessibilityLabel("Close")
         }
         .padding(.leading, 20)
