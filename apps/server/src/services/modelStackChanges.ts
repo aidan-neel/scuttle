@@ -64,3 +64,41 @@ export const markModelStackSeen = (db: Database, agentId: string, throughSeq: nu
      ON CONFLICT(agent_id) DO UPDATE SET seen_seq = MAX(seen_seq, excluded.seen_seq)`,
   ).run(agentId, throughSeq);
 };
+
+/**
+ * The net global and project model stack change since this thread last saw the stack, or `null`
+ * when there is none. Used by threads that have no agent of their own.
+ */
+export const readPendingThreadModelStackNotice = (
+  db: Database,
+  thread: { readonly id: string; readonly projectId: string; readonly createdAt: string },
+): ModelStackNotice | null => {
+  const rows = db
+    .query<EditRow, [string, string, string]>(
+      `SELECT seq, edit_json FROM model_stack_edits
+       WHERE seq > COALESCE((SELECT seen_seq FROM thread_model_stack_cursors WHERE thread_id = ?), 0)
+         AND created_at >= ?
+         AND (scope_kind = 'global'
+           OR (scope_kind = 'project' AND target_id = ?))
+       ORDER BY seq`,
+    )
+    .all(thread.id, thread.createdAt, thread.projectId);
+  const last = rows.at(-1);
+  if (!last) return null;
+
+  const sections = collapseModelStackEdits(rows.map((row) => decodeEdit(row.edit_json)));
+  if (sections.length === 0) return null;
+
+  return { text: formatModelStackNotice(sections), throughSeq: last.seq };
+};
+
+export const markThreadModelStackSeen = (
+  db: Database,
+  threadId: string,
+  throughSeq: number,
+): void => {
+  db.prepare(
+    `INSERT INTO thread_model_stack_cursors (thread_id, seen_seq) VALUES (?, ?)
+     ON CONFLICT(thread_id) DO UPDATE SET seen_seq = MAX(seen_seq, excluded.seen_seq)`,
+  ).run(threadId, throughSeq);
+};

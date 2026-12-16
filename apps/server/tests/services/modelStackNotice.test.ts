@@ -10,6 +10,7 @@ import {
   writeModelStackEnabled,
   writeModelTierScope,
 } from "../../src/services/ModelTierService.ts";
+import * as ThreadService from "../../src/services/ThreadService.ts";
 import { readThreadById } from "../../src/services/threadStore.ts";
 import { createProjectAgent, runApp } from "../support/appRun.ts";
 import { useTempDirs } from "../support/tempDirs.ts";
@@ -166,6 +167,66 @@ describe("the model stack change notice", () => {
       );
       expect(wrap().prompt).not.toContain(NOTICE_OPEN);
     });
+  });
+
+  it("announces turning the stack off to agents and plain threads, then marks each cursor seen", async () => {
+    await runApp((_events) =>
+      Effect.gen(function* () {
+        const config = yield* ServerConfig.ServerConfig;
+        const { db } = yield* Sqlite.SqliteDatabase;
+        const { project, agent } = yield* createProjectAgent(
+          temp.gitRepo("scuttle-notice-off-").repo,
+          "off",
+        );
+        const threads = yield* ThreadService.ThreadService;
+        const plain = yield* threads.createIdle({
+          projectId: project.id,
+          title: "Plain",
+          runtime: "local",
+          branch: "main",
+          modelSelection: NANO,
+        });
+        const wrapAgent = () =>
+          wrapPromptForThread({
+            db,
+            thread: readThreadById(db, agent.primaryThreadId)!,
+            userPrompt: "Go",
+            apiBaseUrl: config.apiBaseUrlRef.url,
+          });
+        const wrapPlain = () =>
+          wrapPromptForThread({
+            db,
+            thread: readThreadById(db, plain.id)!,
+            userPrompt: "Go",
+            apiBaseUrl: config.apiBaseUrlRef.url,
+          });
+        writeModelStackEnabled(db, true);
+        writeModelTierScope(db, { kind: "global" }, { nano: NANO });
+        commitAcceptedPromptEffects(db, wrapAgent().pendingEffects);
+        commitAcceptedPromptEffects(db, wrapPlain().pendingEffects);
+
+        writeModelStackEnabled(db, false);
+        writeModelTierScope(db, { kind: "project", projectId: project.id }, { small: NANO });
+        const agentNext = wrapAgent();
+        const plainNext = wrapPlain();
+        for (const prompt of [agentNext.prompt, plainNext.prompt]) {
+          expect(prompt).toContain("The user turned the model stack OFF, so");
+          expect(prompt).toContain("role-tier model mappings no longer apply");
+          expect(prompt).toContain(
+            "every delegated worker now runs on the agent's own model unless explicitly overridden",
+          );
+          expect(prompt).toContain("must ignore earlier role-tier mappings from previous turns");
+          expect(noticeOf(prompt)?.slice(0, 2)).toEqual(["Model stack:", "- turned off"]);
+        }
+        expect(agentNext.pendingEffects.modelStackSeen).toBeDefined();
+        expect(plainNext.pendingEffects.modelStackSeen).toBeDefined();
+        commitAcceptedPromptEffects(db, agentNext.pendingEffects);
+        commitAcceptedPromptEffects(db, plainNext.pendingEffects);
+        expect(wrapAgent().prompt).not.toContain(NOTICE_OPEN);
+        expect(wrapPlain().prompt).not.toContain(NOTICE_OPEN);
+        expect(wrapPlain().pendingEffects.modelStackSeen).toBeUndefined();
+      }),
+    );
   });
 });
 

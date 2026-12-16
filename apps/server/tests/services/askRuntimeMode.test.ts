@@ -49,10 +49,10 @@ const bashRequest = (input: HarnessTurnInput, command: string) => {
 };
 
 describe("delegated worker approvals", () => {
-  it("inherits Ask from an Ask bot, takes an explicit Ask, and stays Auto otherwise", async () => {
+  it("inherits the Full default from a plain bot, takes an explicit Ask, and stays Auto otherwise", async () => {
     crew = await makeCrewHarness();
     const plain = await delegateOverMcp(crew, "Plain");
-    expect(plain).toMatchObject({ threadMode: "auto", turnMode: "auto" });
+    expect(plain).toMatchObject({ threadMode: "full-access", turnMode: "full-access" });
     const explicit = await delegateOverMcp(crew, "Explicit", "approval-required");
     expect(explicit).toMatchObject({
       threadMode: "approval-required",

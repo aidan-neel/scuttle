@@ -8,7 +8,6 @@ import { RuntimeMode } from "@scuttle/contracts";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { type SegmentOption, SegmentedControl } from "@/components/ui/SegmentedControl.tsx";
 import { RUNTIME_MODE_LABELS } from "@/lib/format.ts";
-import { cn } from "@/lib/utils.ts";
 
 export const RUNTIME_MODE_HINTS: Record<RuntimeMode, string> = {
   "approval-required": "Asks before commands and edits.",
@@ -38,19 +37,11 @@ export function ApprovalModeControl({
   readonly mode: RuntimeMode;
   readonly onChange: (mode: RuntimeMode) => void;
 }) {
-  const full = mode === "full-access";
-
   return (
     <div className="space-y-1.5 border-t border-edge px-1.5 pt-2 pb-1.5">
       <div className="flex min-w-0 items-baseline gap-2 px-1">
         <span className="shrink-0 text-meta font-medium text-fg-muted">Approvals</span>
-        <span
-          data-approvals-hint=""
-          className={cn(
-            "ml-auto min-w-0 truncate text-meta",
-            full ? "text-warning" : "text-fg-faint",
-          )}
-        >
+        <span data-approvals-hint="" className="ml-auto min-w-0 truncate text-meta text-fg-faint">
           {RUNTIME_MODE_HINTS[mode]}
         </span>
       </div>

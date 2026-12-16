@@ -105,7 +105,9 @@ const workerRuntimeMode = (
   requested: WorkerRuntimeMode | undefined,
   parent: RuntimeMode | undefined,
 ): RuntimeMode =>
-  parent === undefined ? (requested ?? "auto") : stricterRuntimeMode(requested ?? parent, parent);
+  parent === undefined
+    ? (requested ?? "full-access")
+    : stricterRuntimeMode(requested ?? parent, parent);
 
 const rejected = (error: { readonly message: string }) =>
   new AgentServiceError({ reason: "rejected", detail: error.message });

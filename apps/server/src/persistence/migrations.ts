@@ -67,7 +67,7 @@ const SCHEMA_TABLES_SQL = `
     provider_kind TEXT NOT NULL,
     model TEXT NOT NULL,
     effort TEXT,
-    runtime_mode TEXT NOT NULL DEFAULT 'auto',
+    runtime_mode TEXT NOT NULL DEFAULT 'full-access',
     interaction_mode TEXT NOT NULL DEFAULT 'default',
     status_json TEXT NOT NULL,
     settled_at TEXT,

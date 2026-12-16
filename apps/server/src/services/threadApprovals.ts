@@ -7,7 +7,7 @@ import type {
   ThreadStatus,
   UserInputQuestion,
 } from "@scuttle/contracts";
-import { ApprovalId, type ThreadId, TurnId } from "@scuttle/shared/ids";
+import { ApprovalId, ThreadId, TurnId } from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
 import type { ApprovalDecision } from "../providers/types.ts";
 import type * as EventBus from "./EventBus.ts";
@@ -27,6 +27,87 @@ const approvalOutcome = (kind: PendingApproval["kind"], response: RespondApprova
   if (response.optionId === "deny" || response.optionId === "decline") return "denied";
   return "selected";
 };
+
+const DISMISSED_OPTION_ID = "__dismissed__";
+
+interface PendingApprovalKeyRow {
+  readonly id: string;
+  readonly thread_id: string;
+  readonly kind: string;
+}
+
+const dismissPendingApprovals = (input: {
+  readonly db: Database;
+  readonly eventBus: EventBus.EventBus["Service"];
+  readonly pendingApprovals: Map<string, PendingApprovalResolver>;
+  readonly where: string;
+  readonly params: string[];
+  readonly matches: (entry: PendingApprovalResolver) => boolean;
+}): number => {
+  const { db, eventBus, pendingApprovals, where, params, matches } = input;
+  const rows = db
+    .query<PendingApprovalKeyRow, string[]>(
+      `SELECT id, thread_id, kind FROM approvals WHERE ${where} AND status = 'pending'`,
+    )
+    .all(...params);
+  if (rows.length > 0) {
+    const now = new Date().toISOString();
+    db.query(
+      `UPDATE approvals SET status = 'resolved', selected_option_id = ?, dismissed = 1, resolved_at = ? WHERE ${where} AND status = 'pending'`,
+    ).run(DISMISSED_OPTION_ID, now, ...params);
+    for (const row of rows) {
+      logRuntimeEvent({
+        event: "approval.resolved",
+        threadId: ThreadId.make(row.thread_id),
+        approvalId: ApprovalId.make(row.id),
+        kind: row.kind === "question" ? "question" : "permission",
+        outcome: "dismissed",
+      });
+    }
+  }
+  for (const [approvalId, entry] of [...pendingApprovals.entries()]) {
+    if (!matches(entry)) continue;
+    pendingApprovals.delete(approvalId);
+    entry.resolve({ optionId: "", dismissed: true });
+  }
+  for (const row of rows) {
+    const approval = readApprovalById(db, ApprovalId.make(row.id));
+    if (approval) eventBus.publishSync({ kind: "approval.updated", approval });
+  }
+  return rows.length;
+};
+
+export const dismissPendingApprovalsForTurn = (
+  db: Database,
+  eventBus: EventBus.EventBus["Service"],
+  pendingApprovals: Map<string, PendingApprovalResolver>,
+  turnId: TurnId,
+): number =>
+  dismissPendingApprovals({
+    db,
+    eventBus,
+    pendingApprovals,
+    where: "turn_id = ?",
+    params: [turnId],
+    matches: (entry) => entry.turnId === turnId,
+  });
+
+export const dismissPendingApprovalsForThread = (
+  db: Database,
+  eventBus: EventBus.EventBus["Service"],
+  pendingApprovals: Map<string, PendingApprovalResolver>,
+  threadId: ThreadId,
+  exceptTurnId?: TurnId,
+): number =>
+  dismissPendingApprovals({
+    db,
+    eventBus,
+    pendingApprovals,
+    where: exceptTurnId === undefined ? "thread_id = ?" : "thread_id = ? AND turn_id != ?",
+    params: exceptTurnId === undefined ? [threadId] : [threadId, exceptTurnId],
+    matches: (entry) =>
+      entry.threadId === threadId && (exceptTurnId === undefined || entry.turnId !== exceptTurnId),
+  });
 
 export const resolvePendingApproval = (input: {
   readonly db: Database;

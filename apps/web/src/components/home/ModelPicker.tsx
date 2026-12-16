@@ -3,7 +3,6 @@ import { closedMenu, reduceMenu } from "@scuttle/client-runtime";
 import type { ModelSelection, ProviderSnapshot, RuntimeMode } from "@scuttle/contracts";
 import { useEffect, useReducer, useState } from "react";
 import { ProviderMarkLogo } from "@/components/ui/AcpAgentLogo.tsx";
-import { Icon } from "@/components/ui/Icon.tsx";
 import { LazyBoundary } from "@/components/ui/LazyMount.tsx";
 import { PillChevron, pillTriggerClass } from "@/components/ui/Picker.tsx";
 import { preloadableLazy } from "@/components/ui/preloadableLazy.ts";
@@ -12,7 +11,6 @@ import { EFFORT_LABELS, RUNTIME_MODE_LABELS } from "@/lib/format.ts";
 import { modelFavoriteKey } from "@/lib/modelFavorites.ts";
 import { ALL_FILTER as ALL, displayModelName, upstreamOf } from "@/lib/modelGrouping.ts";
 import { cn } from "@/lib/utils";
-import { RUNTIME_MODE_ICONS } from "./ApprovalModeControl.tsx";
 import { providerTitle, resolveEffort } from "./modelEntrySelection.ts";
 
 const LazyModelPickerPopup = preloadableLazy(() =>
@@ -124,19 +122,8 @@ export function ModelPicker({
             {placeholder}
           </span>
         )}
-        {runtimeMode === "full-access" ? (
-          <span
-            data-full-access=""
-            className="flex shrink-0 items-center gap-0.5 whitespace-nowrap text-warning"
-          >
-            <Icon icon={RUNTIME_MODE_ICONS[runtimeMode]} className="size-[0.8125rem]" />
-            <span className="sr-only">, approvals</span>
-            {RUNTIME_MODE_LABELS[runtimeMode]}
-          </span>
-        ) : (
-          runtimeMode !== undefined && (
-            <span className="sr-only">, approvals {RUNTIME_MODE_LABELS[runtimeMode]}</span>
-          )
+        {runtimeMode !== undefined && (
+          <span className="sr-only">, approvals {RUNTIME_MODE_LABELS[runtimeMode]}</span>
         )}
         <PillChevron />
       </Popover.Trigger>

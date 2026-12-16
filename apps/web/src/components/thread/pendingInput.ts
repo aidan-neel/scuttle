@@ -8,14 +8,12 @@ interface PendingInput {
 }
 
 export const findPendingPermissionId = (turns: ReadonlyArray<ThreadTurn>): ApprovalId | null => {
-  for (const turn of turns) {
-    if (turn.status !== "running") continue;
-    const match = turn.approvals.find(
-      (approval) => approval.status === "pending" && !isQuestionApproval(approval),
-    );
-    if (match !== undefined) return match.id;
-  }
-  return null;
+  const latest = turns.at(-1);
+  if (latest?.status !== "running") return null;
+  const match = latest.approvals.find(
+    (approval) => approval.status === "pending" && !isQuestionApproval(approval),
+  );
+  return match?.id ?? null;
 };
 
 export const findPendingInput = (turns: ReadonlyArray<ThreadTurn>): PendingInput => ({

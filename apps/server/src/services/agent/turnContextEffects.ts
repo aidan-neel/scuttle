@@ -1,7 +1,7 @@
 import type { Database } from "bun:sqlite";
 import type { AgentDelegation } from "@scuttle/contracts";
 import type * as EventBus from "../EventBus.ts";
-import { markModelStackSeen } from "../modelStackChanges.ts";
+import { markModelStackSeen, markThreadModelStackSeen } from "../modelStackChanges.ts";
 import { updateThreadContextHash } from "../threadStore.ts";
 import { recordMemoryAccess } from "./agentMemoryStore.ts";
 import {
@@ -16,17 +16,23 @@ import { saveShownItems, type ShownItem } from "./turnContextItems.ts";
  * completes. `modelStackSeen` counts once the provider accepts the prompt, so the notice goes out
  * exactly once per change even when the turn is then stopped.
  */
+export type ModelStackSeenEffect =
+  | { readonly kind: "agent"; readonly agentId: string; readonly throughSeq: number }
+  | { readonly kind: "thread"; readonly threadId: string; readonly throughSeq: number };
+
 export interface PendingContextEffects {
   readonly contextHash?: string;
   readonly results: ReadonlyArray<SeenResult>;
   readonly memoryIds: ReadonlyArray<string>;
   readonly shownItems: ReadonlyArray<ShownItem>;
-  readonly modelStackSeen?: { readonly agentId: string; readonly throughSeq: number };
+  readonly modelStackSeen?: ModelStackSeenEffect;
 }
 
 export const commitAcceptedPromptEffects = (db: Database, effects: PendingContextEffects): void => {
-  if (effects.modelStackSeen)
-    markModelStackSeen(db, effects.modelStackSeen.agentId, effects.modelStackSeen.throughSeq);
+  const seen = effects.modelStackSeen;
+  if (!seen) return;
+  if (seen.kind === "agent") markModelStackSeen(db, seen.agentId, seen.throughSeq);
+  else markThreadModelStackSeen(db, seen.threadId, seen.throughSeq);
 };
 
 export const persistTurnContextEffects = (input: {

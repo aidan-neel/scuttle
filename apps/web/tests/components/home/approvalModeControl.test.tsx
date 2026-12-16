@@ -79,9 +79,9 @@ describe("approvals control in the model picker", () => {
     await act(async () => radio("Full").click());
     expect(changes).toEqual(["full-access"]);
     expect(radio("Full").getAttribute("aria-checked")).toBe("true");
-    expect(document.querySelector("[data-approvals-hint]")?.textContent).toBe(
-      "Runs everything without asking.",
-    );
+    const hint = document.querySelector("[data-approvals-hint]");
+    expect(hint?.textContent).toBe("Runs everything without asking.");
+    expect(hint?.className).not.toContain("text-warning");
   });
 
   test("steps a full-access thread down to Ask or Edits", async () => {
@@ -115,7 +115,7 @@ describe("approvals control in the model picker", () => {
 });
 
 describe("the model pill under full access", () => {
-  test("shows a visible Full label only while the thread runs with full access", async () => {
+  test("names Full to screen readers without a visible warning badge", async () => {
     const bar = (runtimeMode: RuntimeMode) => (
       <ComposerBottomBar
         project={undefined}
@@ -129,11 +129,11 @@ describe("the model pill under full access", () => {
       />
     );
     const container = await mount(bar("full-access"));
-    const badge = container.querySelector("[data-full-access]");
-    expect(badge?.textContent).toBe(", approvalsFull");
-    expect(badge?.querySelector(".sr-only")?.textContent).toBe(", approvals");
+    expect(container.querySelector("[data-full-access]")).toBeNull();
+    expect(container.querySelector("button")?.textContent).toContain(", approvals Full");
 
     await act(async () => root?.render(bar("auto")));
     expect(container.querySelector("[data-full-access]")).toBeNull();
+    expect(container.querySelector("button")?.textContent).toContain(", approvals Auto");
   });
 });
