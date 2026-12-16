@@ -31,12 +31,7 @@ struct DrawerIndex {
                     bot: bot,
                     thread: thread
                 )
-                let archived = thread.map { prefs.archived($0) } ?? false
-                if scope == .archived {
-                    guard archived else { continue }
-                } else if archived && (isFiltering || !isCurrent(entry)) {
-                    continue
-                }
+                if scope == .archived && thread.map(prefs.archived) != true { continue }
                 if scope == .working {
                     let busy = bot.status == "working" || (bot.activeDelegationCount ?? 0) > 0 || thread?.status.isRunning == true
                     if !busy { continue }

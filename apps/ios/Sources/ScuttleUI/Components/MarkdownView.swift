@@ -28,7 +28,7 @@ extension View {
 }
 
 struct MarkdownBubbleView: View, Equatable {
-    static let textInset: CGFloat = 13
+    static let textInset: CGFloat = 11
 
     let blocks: [MarkdownBlock]
     let source: String
