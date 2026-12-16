@@ -14,7 +14,7 @@ pub struct Env {
     pub wsl_distro: Option<String>,
     pub db_path: Option<PathBuf>,
     pub port: Option<String>,
-    pub path: String,
+    pub service_vars: Vec<(String, String)>,
     pub update_repo: Option<String>,
     pub auto_update: Option<String>,
     pub graphics: crate::graphics::GraphicsEnv,
@@ -40,13 +40,22 @@ impl Env {
             _ => path,
         };
 
+        let mut service_vars = vec![("PATH".to_owned(), path)];
+        for key in ["SCUTTLE_HOME", "SCUTTLE_DATA_DIR"] {
+            if let Some(value) = get(key) {
+                let resolved =
+                    std::path::absolute(&value).map_or(value, |v| v.display().to_string());
+                service_vars.push((key.to_owned(), resolved));
+            }
+        }
+
         Self {
             server_url: get("SCUTTLE_SERVER_URL"),
             web_dev_url: get("SCUTTLE_WEB_DEV_URL"),
             runtime_mode: get("SCUTTLE_RUNTIME_MODE"),
             wsl_distro: get("SCUTTLE_WSL_DISTRO"),
             db_path: get("SCUTTLE_DB_PATH").map(PathBuf::from),
-            path,
+            service_vars,
             port: get("SCUTTLE_PORT").or_else(|| get("SCUTTLE_DESKTOP_PORT")),
             update_repo: get("SCUTTLE_UPDATE_REPO"),
             auto_update: get("SCUTTLE_AUTO_UPDATE"),
@@ -152,7 +161,26 @@ mod tests {
             "PATH" => Some("/tmp/.mount_example/bin/:/home/user/.local/bin:/usr/bin".into()),
             _ => None,
         });
-        assert_eq!(env.path, "/home/user/.local/bin:/usr/bin");
+        assert_eq!(
+            env.service_vars,
+            [("PATH".into(), "/home/user/.local/bin:/usr/bin".into())]
+        );
+    }
+
+    #[test]
+    fn service_preserves_the_desktop_account_and_pairing_directories() -> std::io::Result<()> {
+        let env = Env::read(|key| match key {
+            "SCUTTLE_HOME" | "SCUTTLE_DATA_DIR" => Some("profile".into()),
+            _ => None,
+        });
+        let profile = std::path::absolute("profile")?;
+        for key in ["SCUTTLE_HOME", "SCUTTLE_DATA_DIR"] {
+            assert!(
+                env.service_vars
+                    .contains(&(key.to_owned(), profile.display().to_string()))
+            );
+        }
+        Ok(())
     }
 
     #[test]

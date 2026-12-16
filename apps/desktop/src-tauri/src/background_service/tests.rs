@@ -123,7 +123,7 @@ fn persists_the_choice_and_reuses_desktop_resources_without_stdin_ownership() ->
             dir.clone(),
             &dir,
             &dir,
-            "/tools".into(),
+            vec![("PATH".into(), "/tools".into())],
             None,
         )
     };

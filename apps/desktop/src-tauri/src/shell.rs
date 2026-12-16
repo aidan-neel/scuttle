@@ -188,7 +188,7 @@ fn managed_runtime(
             home,
             &config,
             data_dir,
-            env.path.clone(),
+            env.service_vars.clone(),
             image,
         )
     })();

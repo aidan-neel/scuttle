@@ -72,7 +72,7 @@ impl Service {
         home: PathBuf,
         config: &Path,
         data: &Path,
-        path: String,
+        service_vars: Vec<(String, String)>,
         image: Option<PathBuf>,
     ) -> Result<Self, String> {
         if flavor == BuildFlavor::DevServer {
@@ -99,7 +99,7 @@ impl Service {
             .env
             .retain(|(k, _)| k != "SCUTTLE_EXIT_ON_STDIN_EOF");
         command.env.extend(launcher.forwarded_env.clone());
-        command.env.push(("PATH".into(), path));
+        command.env.extend(service_vars);
         let mut files = vec![command.program.clone(), command.script.clone()];
         if let Some(image) = image {
             files = vec![image.clone()];

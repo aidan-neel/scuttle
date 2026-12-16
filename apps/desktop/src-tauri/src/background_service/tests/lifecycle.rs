@@ -111,7 +111,7 @@ echo eof >> calls"#
         dir.clone(),
         &dir,
         &dir,
-        "/tools".into(),
+        vec![("PATH".into(), "/tools".into())],
         None,
     )?;
     let unit = service.definition.path.clone();
