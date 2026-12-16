@@ -2,6 +2,8 @@ import * as Effect from "effect/Effect";
 import { handleAgentApiRequest } from "./agentRoutes.ts";
 import type { CloudProjectsService } from "./cloud/CloudProjectsService.ts";
 import type { CloudSyncService } from "./cloud/CloudSyncService.ts";
+import type { MachineHeartbeat } from "./cloud/MachineHeartbeat.ts";
+import type * as ServerConfig from "./config.ts";
 import { type CoreApiServices, handleCoreApiRequest } from "./coreApiRoutes.ts";
 import { handleExternalMcpAndSearchRequest } from "./externalMcpRoutes.ts";
 import { jsonError } from "./httpHelpers.ts";
@@ -62,6 +64,7 @@ type ApiServices =
   | GithubIssueSyncService.GithubIssueSyncService
   | HealthService.HealthService
   | LocalImageService.LocalImageService
+  | MachineHeartbeat
   | ModelPerformanceService.ModelPerformanceService
   | ModelTierService.ModelTierService
   | PreviewService.PreviewService
@@ -73,6 +76,7 @@ type ApiServices =
   | RepoContextScanService.RepoContextScanService
   | ScheduledTaskService.ScheduledTaskService
   | SecretRequestService.SecretRequestService
+  | ServerConfig.ServerConfig
   | SkillService.SkillService
   | SkillsHubService.SkillsHubService
   | SpeechService.SpeechService
@@ -114,6 +118,10 @@ const lazyRoute = <K extends string, M extends Record<K, ApiRouteHandler>>(
   };
 };
 
+const handleCapabilityApiRequest = lazyRoute(
+  () => import("./capabilityRoutes.ts"),
+  "handleCapabilityApiRequest",
+);
 const handleCheckoutFileApiRequest = lazyRoute(
   () => import("./checkoutFileRoutes.ts"),
   "handleCheckoutFileApiRequest",
@@ -154,6 +162,10 @@ const handleLocalImageApiRequest = lazyRoute(
 const handlePreviewApiRequest = lazyRoute(
   () => import("./previewRoutes.ts"),
   "handlePreviewApiRequest",
+);
+const handleProjectResolveApiRequest = lazyRoute(
+  () => import("./projectResolveRoutes.ts"),
+  "handleProjectResolveApiRequest",
 );
 const handleProviderAuthApiRequest = lazyRoute(
   () => import("./providerAuthRoutes.ts"),
@@ -206,12 +218,14 @@ const API_ROUTES_BY_SEGMENT: ReadonlyMap<string, ReadonlyArray<ApiRouteHandler>>
   [
     "projects",
     [
+      handleProjectResolveApiRequest,
       handleGithubIssueApiRequest,
       handleGitApiRequest,
       handleWorktreeApiRequest,
       handleContextScanApiRequest,
     ],
   ],
+  ["capabilities", [handleCapabilityApiRequest]],
   ["github-issues", [handleGithubIssueApiRequest]],
   ["git", [handleGitApiRequest]],
   ["worktree-settings", [handleWorktreeApiRequest]],

@@ -1,3 +1,5 @@
+import { parseThreadLinkTarget } from "@scuttle/shared/threadLink";
+
 type PrForge = "github" | "gitlab";
 
 export interface PrRef {
@@ -12,6 +14,7 @@ export interface PrRef {
 interface ThreadRef {
   readonly kind: "thread";
   readonly threadId: string;
+  readonly environmentId?: string;
 }
 
 interface IssueRef {
@@ -38,8 +41,9 @@ const GITLAB_MR =
 const JOINS_KEY_BEFORE = String.raw`[\p{L}\p{N}_\-/\\.@#=&?%~$]`;
 const JOINS_KEY_AFTER = String.raw`[\p{L}\p{N}_/\\]|[\-.@:=]+[\p{L}\p{N}_]`;
 const BARE_KEY = String.raw`(?<!${JOINS_KEY_BEFORE})[A-Z]{2,10}-\d+(?!${JOINS_KEY_AFTER})`;
+const THREAD_SEGMENT = String.raw`(?:[A-Za-z0-9_-]|%[0-9A-Fa-f]{2})+`;
 const TOKEN = new RegExp(
-  String.raw`scuttle-(?:thread|issue):\/\/[A-Za-z0-9_-]+|https?:\/\/[^\s<>]+|${BARE_KEY}`,
+  String.raw`scuttle-thread:\/\/${THREAD_SEGMENT}(?:\/${THREAD_SEGMENT})?|scuttle-issue:\/\/[A-Za-z0-9_-]+|https?:\/\/[^\s<>]+|${BARE_KEY}`,
   "gu",
 );
 const TRAILING_PUNCTUATION = /[.,;:!?'")\]]+$/;
@@ -69,12 +73,13 @@ export const parsePrUrl = (url: string): PrRef | null => {
 };
 
 export const parseThreadTarget = (href: string): ThreadRef | null => {
-  let id: string | null = null;
-  if (href.startsWith(THREAD_SCHEME)) id = href.slice(THREAD_SCHEME.length);
-  else if (href.startsWith("/threads/")) id = href.slice("/threads/".length);
-  if (id === null) return null;
-  const clean = id.replace(/[/?#].*$/, "");
-  return THREAD_ID.test(clean) ? { kind: "thread", threadId: clean } : null;
+  const target = parseThreadLinkTarget(href);
+  if (target === null) return null;
+  return {
+    kind: "thread",
+    threadId: target.threadId,
+    ...(target.environmentId === undefined ? {} : { environmentId: target.environmentId }),
+  };
 };
 
 const parseIssueTarget = (href: string, label: string): IssueRef | null => {
@@ -125,7 +130,10 @@ export const hasCustomLabel = (entity: EntityRef, label: string, href: string): 
   const text = label.trim();
   if (text.length === 0 || text === href.trim()) return false;
   if (entity.kind === "pr") return !isGenericPrLabel(entity, text);
-  if (entity.kind === "thread") return parseThreadTarget(text)?.threadId !== entity.threadId;
+  if (entity.kind === "thread") {
+    const parsed = parseThreadTarget(text);
+    return parsed?.threadId !== entity.threadId || parsed.environmentId !== entity.environmentId;
+  }
   return text !== entity.key;
 };
 

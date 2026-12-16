@@ -56,6 +56,7 @@ export interface ThreadRow extends EnvironmentColumns, PendingEnvironmentColumns
   readonly snoozed_until?: string | null;
   readonly archived_at?: string | null;
   readonly unread_at?: string | null;
+  readonly remote_thread_id?: string | null;
   readonly provider_session_id: string | null;
   readonly session_epoch?: number | null;
   readonly active_summary?: string | null;
@@ -114,6 +115,7 @@ export const rowToThread = (row: ThreadRow): Thread => {
       : {}),
     ...(environment === null ? {} : { environment }),
     ...(pendingEnvironmentMove === null ? {} : { pendingEnvironmentMove }),
+    ...(row.remote_thread_id ? { remoteThreadId: ThreadId.make(row.remote_thread_id) } : {}),
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };

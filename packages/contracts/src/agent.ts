@@ -16,6 +16,7 @@ import { CustomRoleKey, TASK_ROLES } from "./astack.ts";
 import { AgentIssue } from "./agentIssue.ts";
 import { EnvironmentBinding, EnvironmentChoice, EnvironmentHandoff } from "./environment.ts";
 import { EffortLevel, ModelSelection, WorkerRuntimeMode } from "./provider.ts";
+import { RemoteWorkerRef } from "./remoteWorker.ts";
 import { PendingApproval, Thread, ThreadDetail, ThreadRuntime, ThreadTurn } from "./thread.ts";
 
 export const BotAvatar = Schema.Struct({
@@ -165,6 +166,7 @@ export const AgentDelegation = Schema.Struct({
   parentNotifiedAt: Schema.optionalKey(Schema.String),
   createdAt: Schema.String,
   completedAt: Schema.optionalKey(Schema.String),
+  remote: Schema.optionalKey(RemoteWorkerRef),
 });
 export type AgentDelegation = typeof AgentDelegation.Type;
 
@@ -348,6 +350,7 @@ export const DelegationLink = Schema.Struct({
   role: AgentModelRole,
   providerId: ProviderId,
   model: Schema.String,
+  remote: Schema.optionalKey(RemoteWorkerRef),
 });
 export type DelegationLink = typeof DelegationLink.Type;
 

@@ -26,8 +26,7 @@ const resolveContext = (db: Database, session: McpSessionContext) => {
 const STACK_OFF_NOTE =
   "The model stack is off in Settings, so every single-model role runs on your own model and effort, and panel and council cannot start. Pass providerId and model to pick a different worker model.";
 
-export const describeRoleModels = (db: Database, session: McpSessionContext) => {
-  const { agent, tiers } = resolveContext(db, session);
+const describeRoleModelsContext = (tiers: C.ResolvedModelTiers, agent: C.Agent | null) => {
   if (!tiers.enabled) return { configured: {}, note: STACK_OFF_NOTE };
   const single = ([...C.MODEL_TIER_SIZES, "agent"] as const).flatMap((role) => {
     const found = resolveRoleModel(tiers, agent, role);
@@ -52,6 +51,35 @@ export const describeRoleModels = (db: Database, session: McpSessionContext) => 
     },
     note: "`configured` is what each tier runs here (`medium` for everyday workers, `high` for complex coding/design/debugging, `ultra` for max-intelligence escalation — use rarely, only when truly required). `source` is the model-tier scope (agent, project, or global) or agent-profile. `panel` and `council` start one worker per entry in `seats`. Any unset tier runs on your own model and effort.",
   };
+};
+
+interface RoleModelScope {
+  readonly projectId?: string | undefined;
+  readonly agentId?: string | undefined;
+  readonly agent?: C.Agent | null | undefined;
+}
+
+/** Resolves roles against the scopes a caller names, without needing a thread session. */
+export const describeRoleModelsFor = (
+  configs: C.ScopedModelTierConfigs,
+  scope: RoleModelScope = {},
+) =>
+  describeRoleModelsContext(
+    C.resolveEffectiveModelTiers(configs, {
+      ...(scope.projectId === undefined ? {} : { projectId: scope.projectId }),
+      ...(scope.agentId === undefined ? {} : { agentId: scope.agentId }),
+    }),
+    scope.agent ?? null,
+  );
+
+export const describeRoleModels = (db: Database, session: McpSessionContext) => {
+  const agentId = session.agentId ?? readAgentIdForThread(db, session.threadId) ?? undefined;
+  const agent = agentId ? readAgentById(db, agentId) : null;
+  return describeRoleModelsFor(readScopedModelTierConfigs(db), {
+    projectId: session.projectId,
+    ...(agentId === undefined ? {} : { agentId }),
+    agent,
+  });
 };
 
 const snapSel = (

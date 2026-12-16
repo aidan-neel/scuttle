@@ -60,6 +60,13 @@ export const handleRpcMessage = Effect.fn("Rpc.handleMessage")(function* (
         ),
       );
     }
+    case "subscribe":
+      return {
+        kind: "error",
+        id: request.id,
+        code: "UNSUPPORTED",
+        message: "Subscriptions are not supported by this RPC handler.",
+      };
     default: {
       const _exhaustive: never = request;
       return _exhaustive;

@@ -21,6 +21,7 @@ import * as Schedule from "effect/Schedule";
 import * as ServerConfig from "../config.ts";
 import * as EventBus from "../services/EventBus.ts";
 import { ProjectService } from "../services/ProjectService.ts";
+import { type LocalGitProject, scanLocalGitProjects } from "../services/localGitProjects.ts";
 import { type CloudFetch, makeCloudClient } from "./cloudClient.ts";
 import { type CloudError, CloudRequestError } from "./cloudErrors.ts";
 import {
@@ -74,11 +75,6 @@ export class CloudProjectsService extends Context.Service<
   }
 >()("scuttle/server/CloudProjectsService") {}
 
-interface LocalRepo {
-  readonly project: Project;
-  readonly remote: SanitizedGitRemote;
-}
-
 const isUnsupported = (error: CloudError) =>
   error._tag === "CloudRequestError" && error.status === 404;
 
@@ -122,25 +118,7 @@ export const layer = (options: CloudProjectsServiceOptions = {}) =>
 
       const localRepos = Effect.gen(function* () {
         const all = yield* projects.list();
-        const candidates = all.filter(
-          (project) =>
-            project.isGitRepo &&
-            !project.isScratch &&
-            project.environment === undefined &&
-            project.folderMissing === undefined,
-        );
-        const remotes = yield* Effect.forEach(
-          candidates,
-          (project) => readOriginRemote(project.path),
-          {
-            concurrency: 4,
-          },
-        );
-
-        return candidates.flatMap((project, index): ReadonlyArray<LocalRepo> => {
-          const remote = remotes[index];
-          return remote == null ? [] : [{ project, remote }];
-        });
+        return yield* scanLocalGitProjects(all);
       });
 
       const localPaths = () =>
@@ -156,7 +134,7 @@ export const layer = (options: CloudProjectsServiceOptions = {}) =>
 
       const viewOf = (
         state: ProjectSyncState,
-        locals: ReadonlyArray<LocalRepo>,
+        locals: ReadonlyArray<LocalGitProject>,
         paths: ReadonlyArray<string>,
       ) => {
         const byId = new Map(locals.map((local) => [local.remote.projectId, local]));

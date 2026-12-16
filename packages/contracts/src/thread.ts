@@ -155,6 +155,7 @@ export const Thread = Schema.Struct({
   environment: Schema.optionalKey(EnvironmentBinding),
   /** Absent when no move waits for the running turn to end. */
   pendingEnvironmentMove: Schema.optionalKey(PendingEnvironmentMove),
+  remoteThreadId: Schema.optionalKey(ThreadId),
   createdAt: Schema.String,
   updatedAt: Schema.String,
 });

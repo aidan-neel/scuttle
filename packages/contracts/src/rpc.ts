@@ -75,7 +75,22 @@ const HealthRequest = Schema.Struct({
   id: Schema.String,
 });
 
-export const RpcRequest = Schema.Union([PingRequest, HealthRequest]);
+export const SubscribeFilter = Schema.Union([
+  Schema.Struct({ kind: Schema.Literal("all") }),
+  Schema.Struct({
+    kind: Schema.Literal("workers"),
+    threadIds: Schema.Array(ThreadId),
+  }),
+]);
+export type SubscribeFilter = typeof SubscribeFilter.Type;
+
+const SubscribeRequest = Schema.Struct({
+  kind: Schema.Literal("subscribe"),
+  id: Schema.String,
+  filter: SubscribeFilter,
+});
+
+export const RpcRequest = Schema.Union([PingRequest, HealthRequest, SubscribeRequest]);
 export type RpcRequest = typeof RpcRequest.Type;
 
 const PongResponse = Schema.Struct({
