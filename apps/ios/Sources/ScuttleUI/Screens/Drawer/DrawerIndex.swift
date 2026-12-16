@@ -107,10 +107,14 @@ struct DrawerIndex {
             }
         }
 
-        let pinned = byThreadId.values.filter { !prefs.archived($0.thread) && prefs.pinned($0.thread) }
-            .sorted { $0.thread.updatedAt > $1.thread.updatedAt }
-        let others = byThreadId.values.filter { prefs.archived($0.thread) || !prefs.pinned($0.thread) }
-            .sorted { $0.thread.updatedAt > $1.thread.updatedAt }
+        let ordered = byThreadId.values.sorted { lhs, rhs in
+            let left = lhs.thread.updatedAt
+            let right = rhs.thread.updatedAt
+            return left == right ? lhs.thread.id < rhs.thread.id : left > right
+        }
+        let pinned = ordered.filter { !prefs.archived($0.thread) && prefs.pinned($0.thread) }
+        let others = ordered.filter { prefs.archived($0.thread) || !prefs.pinned($0.thread) }
+
         return pinned + others
     }
 
