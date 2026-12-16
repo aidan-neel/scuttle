@@ -58,6 +58,8 @@ struct CreateBotSheet: View {
             }
             .foregroundStyle(palette.fg)
         }
+        .disabled(busy)
+        .interactiveDismissDisabled(busy)
         .sheet(isPresented: $pickingModel) {
             ModelPickerSheet(workspace: targetWorkspace, selected: activeModel, effort: chosenEffort) { picked, effort in
                 chosenModel = picked
@@ -123,7 +125,7 @@ struct CreateBotSheet: View {
         guard !busy, !trimmedName.isEmpty, let envId = target?.id else { return }
         busy = true
         error = nil
-        defer { busy = false }
+
         do {
             var selection = activeModel?.selection
             if let base = selection, let chosenEffort {
@@ -142,11 +144,14 @@ struct CreateBotSheet: View {
                 environmentId: envId
             )
             Haptics.success(enabled: store.preferences.hapticsEnabled)
-            dismiss()
+
             if let threadId = created.threadId {
                 onCreated(envId, threadId)
+            } else {
+                dismiss()
             }
         } catch {
+            busy = false
             self.error = error.localizedDescription
             Haptics.warning(enabled: store.preferences.hapticsEnabled)
         }
@@ -232,6 +237,7 @@ struct BotIdentityFields: View {
         let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
         return TextField("Name", text: $name, prompt: Text("Name").foregroundStyle(palette.fgSubtle))
             .autocorrectionDisabled()
+            .submitLabel(.done)
             .textFieldStyle(.plain)
             .font(.geist(size: 17))
             .foregroundStyle(palette.fg)
