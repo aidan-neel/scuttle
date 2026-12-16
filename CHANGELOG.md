@@ -55,6 +55,7 @@
 
 ### Bot turns
 
+- Ask a bot or thread to add a project from an existing folder, a local Git checkout, or a Git remote. Adding one needs approval when your mode requires it, creates a new folder only when asked, clones locally without syncing, and returns the project id for `scuttle_thread_launch`.
 - Ask a bot to create a reusable agent in the same project. Describe its job, constraints and preferred model. The bot saves its instructions and links to its new thread.
 - During a turn, hover over Send to see whether it steers or queues your message. By default, Send steers the current turn and Alt+Enter (Option+Enter on Mac) queues a message. Choose **Queue** in Settings to reverse those actions.
 - **No half-written links:** a streaming reply holds back a trailing link or image until its closing paren arrives, and a stopped reply drops it instead of showing `[SCUT`.
