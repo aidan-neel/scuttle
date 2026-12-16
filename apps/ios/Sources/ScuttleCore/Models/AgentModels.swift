@@ -25,7 +25,7 @@ public struct AgentItem: Codable, Sendable, Equatable, Identifiable {
     public let activeDelegationCount: Int?
     public let needsAttention: Bool?
     public let activeWorkers: Int?
-    public let environment: EnvironmentBinding?
+    public internal(set) var environment: EnvironmentBinding?
     public let updatedAt: String?
 
     private enum ServerKeys: CodingKey { case primaryThreadId }

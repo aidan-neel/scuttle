@@ -35,12 +35,9 @@ extension ScuttleStore {
         environmentId: String? = nil
     ) async throws -> AgentItem {
         let targetEnvId = environmentId ?? activeEnvironmentId
-        let targetWorkspace = targetEnvId.flatMap { connections[$0]?.workspace }
         let resolvedProjectId: String
         if let projectId {
             resolvedProjectId = projectId
-        } else if let existing = targetWorkspace?.projects.first(where: \.canCreateLocalThread) {
-            resolvedProjectId = existing.id
         } else {
             resolvedProjectId = try await ensureScratchProject(in: targetEnvId).id
         }
