@@ -119,8 +119,14 @@ struct SettingsModelsTests {
         #expect(tiers.global.high == astra)
         #expect(tiers.global.ultra == fable)
 
+        actor BodyRecorder {
+            var bodies: [Data] = []
+            func append(_ body: Data) { bodies.append(body) }
+            func snapshot() -> [Data] { bodies }
+        }
+
         let store = PreviewFixtures.makePopulatedStore()
-        var pushedBodies: [Data] = []
+        let recorder = BodyRecorder()
         store.envClients["env-mini"] = EnvironmentClient(
             baseURL: "https://mini.invalid", authToken: nil,
             transport: MockTransport { req in
@@ -133,17 +139,19 @@ struct SettingsModelsTests {
             transport: MockTransport { req in
                 #expect(req.httpMethod == "PUT")
                 #expect(req.url?.path == "/api/model-tiers/sync")
-                if let body = req.httpBody { pushedBodies.append(body) }
+                if let body = req.httpBody { await recorder.append(body) }
                 return HTTPResponseData(statusCode: 200, data: Data("{}".utf8))
             })
 
         await store.relayModelStackSync(from: "env-mini")
-        #expect(pushedBodies.count == 1)
-        let relayed = try JSONDecoder().decode(GlobalModelStackSyncSnapshot.self, from: try #require(pushedBodies.first))
+        let firstBatch = await recorder.snapshot()
+        #expect(firstBatch.count == 1)
+        let relayed = try JSONDecoder().decode(GlobalModelStackSyncSnapshot.self, from: try #require(firstBatch.first))
         #expect(relayed == snapshot)
 
         // Repeating with the same timestamp does not re-relay.
         await store.relayModelStackSync(from: "env-mini")
-        #expect(pushedBodies.count == 1)
+        let secondBatch = await recorder.snapshot()
+        #expect(secondBatch.count == 1)
     }
 }

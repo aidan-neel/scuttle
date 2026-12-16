@@ -119,7 +119,7 @@ extension EnvironmentClient {
     }
 
     public func putModelStackSync(_ snapshot: GlobalModelStackSyncSnapshot) async throws {
-        try await requestVoid("/api/model-tiers/sync", method: "PUT", body: snapshot)
+        _ = try await sendRaw("/api/model-tiers/sync", method: "PUT", body: snapshot)
     }
 
     public func listSkills() async throws -> [ScuttleSkill] {
