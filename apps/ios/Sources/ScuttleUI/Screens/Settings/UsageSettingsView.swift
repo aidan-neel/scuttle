@@ -6,6 +6,8 @@ struct UsageSettingsView: View {
 
     @Environment(WorkspacePreferences.self) private var prefs
     @Environment(\.palette) private var palette
+    @Environment(\.accessibilityReduceMotion) private var reduced
+    @State private var position = ScrollPosition(edge: .top)
     @State private var range = "7d"
     @State private var filter = "all"
     @State private var metric = UsageMetric.tokens
@@ -19,6 +21,15 @@ struct UsageSettingsView: View {
     @State private var refresh = 0
 
     private var query: String { "\(store.activeEnvironmentId ?? ""):\(range):\(filter)" }
+
+    private var displayedReport: UsageReport? {
+        reportOwner == store.activeEnvironmentId ? report : nil
+    }
+
+    private var switching: Bool {
+        guard let displayedReport, error == nil else { return false }
+        return displayedReport.range != range || displayedReport.provider != filter
+    }
 
     var body: some View {
         ScrollView {
@@ -37,22 +48,31 @@ struct UsageSettingsView: View {
                             Button("Retry") { refresh += 1 }.buttonStyle(SecondaryButtonStyle())
                         }
                     }
-                } else if let report, reportOwner == store.activeEnvironmentId {
-                    let stale = report.range != range || report.provider != filter
-                    reportView(report)
-                        .opacity(stale ? 0.48 : 1)
-                        .disabled(stale)
+                } else if let displayedReport {
+                    reportView(displayedReport)
+                        .opacity(switching ? 0.76 : 1)
+                        .animation(reduced ? nil : .easeOut(duration: 0.16), value: switching)
+                        .allowsHitTesting(!switching)
+                        .accessibilityHidden(switching)
                 } else {
                     ActivitySpinner(size: 18).frame(maxWidth: .infinity, minHeight: 270)
                 }
-                if let limits, !limits.providers.isEmpty {
-                    LimitRows(report: limits)
-                } else if let limitsError {
-                    Text(limitsError).font(.geist(.footnote)).foregroundStyle(palette.fgSubtle)
+                if displayedReport != nil || error != nil {
+                    if let limits, !limits.providers.isEmpty {
+                        LimitRows(report: limits)
+                    } else if let limitsError {
+                        Text(limitsError).font(.geist(.footnote)).foregroundStyle(palette.fgSubtle)
+                    }
                 }
             }
             .foregroundStyle(palette.fg)
             .padding(.horizontal, 18).padding(.vertical, 14)
+        }
+        .scrollPosition($position)
+        .onChange(of: filter) {
+            withAnimation(reduced ? nil : .smooth(duration: 0.28)) {
+                position.scrollTo(edge: .top)
+            }
         }
         .background(palette.sidebar.ignoresSafeArea())
         .navigationTitle("Usage")
@@ -89,6 +109,10 @@ struct UsageSettingsView: View {
                 Text(prefs.name(env)).font(.geist(.footnote)).foregroundStyle(palette.fgSubtle).lineLimit(1)
             }
             Spacer(minLength: 0)
+            if switching {
+                ActivitySpinner(size: 13, color: palette.fgMuted)
+                    .accessibilityLabel("Updating usage")
+            }
             ForEach(["24h", "7d", "30d", "90d"], id: \.self) { option in
                 Button { range = option } label: {
                     Text(option).font(.geist(size: 14, weight: .medium))
@@ -101,6 +125,7 @@ struct UsageSettingsView: View {
                 .accessibilityAddTraits(option == range ? .isSelected : [])
             }
         }
+        .animation(reduced ? nil : .smooth(duration: 0.2), value: range)
     }
 
     @ViewBuilder private func reportView(_ report: UsageReport) -> some View {
@@ -108,7 +133,7 @@ struct UsageSettingsView: View {
         let totals = report.totals
         let point = selected.flatMap { points.indices.contains($0) ? points[$0] : nil }
         if totals.processedTokens == 0 && report.sessions == 0 && totals.costUsd == 0 {
-            Text("No usage in the last \(range)").font(.geist(.body)).foregroundStyle(palette.fgMuted)
+            Text("No usage in the last \(report.range)").font(.geist(.body)).foregroundStyle(palette.fgMuted)
                 .frame(maxWidth: .infinity, minHeight: 150)
         } else {
             UsageGraph(
@@ -117,6 +142,7 @@ struct UsageSettingsView: View {
                 total: metric == .tokens ? totals.processedTokens : totals.costUsd,
                 caption: "\(report.sessions) sessions · \(secondary(tokens: totals.processedTokens, cost: totals.costUsd))",
                 metric: $metric, selected: $selected)
+                .id("\(report.range):\(report.provider)")
 
             if let point {
                 VStack(spacing: 0) {
@@ -126,32 +152,30 @@ struct UsageSettingsView: View {
                         Text(secondary(tokens: point.processedTokens, cost: point.costUsd))
                     }
                     .font(.geist(.subheadline)).foregroundStyle(palette.fgMuted)
-                    .padding(.bottom, 8)
+                    .frame(minHeight: 22)
                     ForEach(point.byProvider ?? []) { provider in
                         providerRow(provider.providerKind, tokens: provider.processedTokens, cost: nil)
                     }
                 }
-            } else {
-                breakdown(report)
+            } else if !report.providers.isEmpty {
+                VStack(alignment: .leading, spacing: 0) {
+                    heading("Providers").frame(minHeight: 22)
+                    ForEach(report.providers) { item in
+                        providerRow(item.providerKind, tokens: item.processedTokens, cost: item.costUsd)
+                    }
+                }
             }
+
+            breakdown(report)
         }
     }
 
     @ViewBuilder private func breakdown(_ report: UsageReport) -> some View {
-        if !report.providers.isEmpty {
-            VStack(alignment: .leading, spacing: 0) {
-                heading("Providers")
-                ForEach(report.providers) { item in
-                    providerRow(item.providerKind, tokens: item.processedTokens, cost: item.costUsd)
-                }
-            }
-        }
-
-        if report.totals.processedTokens > 0 { tokenTypes(report.totals) }
+        if report.totals.processedTokens > 0 { tokenTypes(report.totals, range: report.range) }
 
         if !report.models.isEmpty {
             VStack(alignment: .leading, spacing: 13) {
-                heading("Top models")
+                heading("Top models · \(report.range)")
                 ForEach(report.models.prefix(10)) { model in
                     HStack(spacing: 12) {
                         ProviderBrandMark(kind: model.providerKind, size: 18)
@@ -169,10 +193,10 @@ struct UsageSettingsView: View {
         }
     }
 
-    private func tokenTypes(_ totals: UsageTotals) -> some View {
+    private func tokenTypes(_ totals: UsageTotals, range: String) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             HStack {
-                heading("Tokens by type")
+                heading("Tokens by type · \(range)")
                 Spacer()
                 let inputs = totals.inputTokens + totals.cacheReadTokens + totals.cacheWriteTokens
                 if inputs > 0 {
@@ -229,15 +253,18 @@ struct UsageSettingsView: View {
         let current = query
         let id = store.activeEnvironmentId
         error = nil
-        selected = nil
 
         do {
             let client = try await store.environmentClient(environmentId: id)
             let result = try await client.getUsageReport(range: range, provider: filter)
             guard !Task.isCancelled, request == token, current == query else { return }
-            if result.series?.contains(where: { $0.costUsd != nil }) != true { metric = .tokens }
-            reportOwner = id
-            report = result
+            let changed = displayedReport?.range != result.range || displayedReport?.provider != result.provider
+            withAnimation(reduced || !changed ? nil : .easeInOut(duration: 0.2)) {
+                selected = nil
+                if result.series?.contains(where: { $0.costUsd != nil }) != true { metric = .tokens }
+                reportOwner = id
+                report = result
+            }
         } catch {
             guard !Task.isCancelled, request == token, current == query else { return }
             self.error = error.localizedDescription
