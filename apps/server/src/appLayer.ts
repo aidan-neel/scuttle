@@ -1,6 +1,8 @@
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import type { CloudFetch } from "./cloud/cloudClient.ts";
+import * as CloudFleetStateService from "./cloud/CloudFleetStateService.ts";
+import * as PushNotifierService from "./cloud/PushNotifierService.ts";
 import * as CloudProjectsService from "./cloud/CloudProjectsService.ts";
 import * as CloudStateStore from "./cloud/cloudStateStore.ts";
 import * as CloudSyncService from "./cloud/CloudSyncService.ts";
@@ -88,6 +90,8 @@ export const makeAppLayer = (
     readonly remoteSocketFactory?: EnvironmentTransport.EnvironmentTransportOptions["remoteSocketFactory"];
     readonly resolveAddresses?: EnvironmentTransport.EnvironmentTransportOptions["resolveAddresses"];
     readonly cloudNow?: () => Date;
+    readonly cloudFleetOptions?: CloudFleetStateService.CloudFleetStateOptions;
+    readonly pushNotifierOptions?: PushNotifierService.PushNotifierOptions;
     readonly cloudProjectsOptions?: CloudProjectsService.CloudProjectsServiceOptions;
     readonly modelStackSyncOptions?: ModelStackSyncService.ModelStackSyncServiceOptions;
     readonly machineHeartbeatCredsPath?: string | null;
@@ -185,6 +189,29 @@ export const makeAppLayer = (
     Layer.provide(configLayer),
     Layer.provide(sqliteLayer),
     Layer.provide(gitLayer),
+    Layer.provide(eventBusLayer),
+  );
+  const cloudFleetLayer = CloudFleetStateService.layer({
+    fetch: platformOptions?.cloudFetch,
+    now: platformOptions?.cloudNow,
+    ...platformOptions?.cloudFleetOptions,
+  }).pipe(
+    Layer.provide(configLayer),
+    Layer.provide(cloudStateLayer),
+    Layer.provide(sqliteLayer),
+    Layer.provide(eventBusLayer),
+    Layer.provide(projectLayer),
+    Layer.provide(transportLayer),
+  );
+  const pushNotifierLayer = PushNotifierService.layer({
+    credsPath,
+    fetch: platformOptions?.cloudFetch,
+    now: platformOptions?.cloudNow,
+    ...platformOptions?.pushNotifierOptions,
+  }).pipe(
+    Layer.provide(configLayer),
+    Layer.provide(cloudStateLayer),
+    Layer.provide(sqliteLayer),
     Layer.provide(eventBusLayer),
   );
   const cloudProjectsLayer = CloudProjectsService.layer({
@@ -423,6 +450,8 @@ export const makeAppLayer = (
     remoteClientLayer,
     supervisorLayer,
     environmentDirectoryLayer,
+    cloudFleetLayer,
+    pushNotifierLayer,
     cloudProjectsLayer,
     modelStackSyncLayer,
     telemetryLayer,

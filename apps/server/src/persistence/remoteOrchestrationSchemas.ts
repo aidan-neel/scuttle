@@ -3,11 +3,19 @@ import { ensureColumn } from "./legacyDelegationMigration.ts";
 
 export const ensureRemoteOrchestrationSchemas = (db: Database): void => {
   ensureColumn(db, "threads", "remote_thread_id", "TEXT");
+  ensureColumn(db, "agents", "binding_version", "INTEGER NOT NULL DEFAULT 1");
+  ensureColumn(db, "threads", "binding_version", "INTEGER NOT NULL DEFAULT 1");
   ensureColumn(db, "agent_delegations", "environment_id", "TEXT");
   ensureColumn(db, "agent_delegations", "environment_name", "TEXT");
   ensureColumn(db, "agent_delegations", "remote_delegation_id", "TEXT");
   ensureColumn(db, "agent_delegations", "remote_thread_id", "TEXT");
   db.run(`
+    CREATE TABLE IF NOT EXISTS cloud_agents_cache (
+      agent_id TEXT PRIMARY KEY, payload_json TEXT NOT NULL, updated_at TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS cloud_threads_cache (
+      thread_id TEXT PRIMARY KEY, payload_json TEXT NOT NULL, updated_at TEXT NOT NULL
+    );
     CREATE INDEX IF NOT EXISTS idx_threads_remote
     ON threads(environment_id, remote_thread_id) WHERE remote_thread_id IS NOT NULL;
     CREATE UNIQUE INDEX IF NOT EXISTS idx_delegations_remote

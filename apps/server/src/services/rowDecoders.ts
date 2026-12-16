@@ -81,6 +81,7 @@ export const TURN_ORIGINS = {
   system: "system",
   agent: "agent",
   bounce: "bounce",
+  checkin: "checkin",
 } as const satisfies Record<TurnOrigin, TurnOrigin>;
 
 const decodeThreadAttachments = Schema.decodeUnknownOption(Schema.Array(ThreadAttachment));

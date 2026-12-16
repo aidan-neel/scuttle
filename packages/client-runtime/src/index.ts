@@ -11,6 +11,7 @@ export * from "./wsClient.ts";
 export * from "./speechApi.ts";
 export * from "./speechStream.ts";
 export * from "./cloudApi.ts";
+export * from "./cloudFleetApi.ts";
 export * from "./providerAuthApi.ts";
 export * from "./skillSourcesApi.ts";
 export * from "./skillsHubApi.ts";

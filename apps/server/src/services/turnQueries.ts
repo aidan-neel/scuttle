@@ -87,7 +87,7 @@ export interface ApprovalRow {
 
 /** Scuttle started the turn itself, so it must not interrupt a run or bypass automation policy. */
 export const isAutomatedOrigin = (origin: TurnOrigin | undefined): boolean =>
-  origin === "system" || origin === "bounce";
+  origin === "system" || origin === "bounce" || origin === "checkin";
 
 // Bounce turns stored before the "bounce" origin existed are "system" rows linked to a question.
 export const SELECT_TURN = `SELECT t.*, t.origin = 'system' AND EXISTS (

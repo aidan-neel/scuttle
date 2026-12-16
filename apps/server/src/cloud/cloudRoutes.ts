@@ -4,54 +4,19 @@ import {
   InstallCloudProjectRequest,
   PairApproveRequest,
   PasswordSignInInput,
-  strictParseOptions,
   SyncSettingsInput,
   UpdateProfileInput,
   UpdateSettingsSyncInput,
   UpdateTelemetryInput,
 } from "@scuttle/contracts";
 import * as Effect from "effect/Effect";
-import * as Schema from "effect/Schema";
-import { describeSchemaError, jsonError, makeResponders, matchRoute } from "../httpHelpers.ts";
+import { jsonError, matchRoute } from "../httpHelpers.ts";
 import { isTrustedOrigin } from "../trustedOrigin.ts";
-import { CloudRequestError, CloudSignedOutError, CloudUnavailableError } from "./cloudErrors.ts";
+import { cloudResponders, readStrict } from "./cloudRouteHelpers.ts";
+import { handleCloudFleetRequest } from "./cloudFleetRoutes.ts";
+import type { CloudFleetStateService } from "./CloudFleetStateService.ts";
 import { CloudProjectsService } from "./CloudProjectsService.ts";
 import { CloudSyncService } from "./CloudSyncService.ts";
-
-const cloudResponders = makeResponders((error) => {
-  if (error instanceof CloudSignedOutError) return jsonError(error.message, 401);
-  if (error instanceof CloudUnavailableError) return jsonError(error.message, 503);
-  if (error instanceof CloudRequestError) {
-    return jsonError(error.message, error.status >= 400 && error.status < 600 ? error.status : 502);
-  }
-
-  return jsonError(error.message, 400);
-});
-
-const isJsonContentType = (header: string | null) =>
-  header?.split(";")[0]?.trim().toLowerCase() === "application/json";
-
-/** Unlike `readAndDecode`, an unknown key fails the request instead of being stripped. */
-const readStrict = <A>(request: Request, schema: Schema.Decoder<A>) =>
-  Effect.gen(function* () {
-    if (!isJsonContentType(request.headers.get("content-type"))) {
-      return yield* Effect.fail(
-        new CloudRequestError({
-          status: 415,
-          detail: "Send the request body as JSON with Content-Type: application/json.",
-        }),
-      );
-    }
-
-    const raw: unknown = yield* Effect.tryPromise({
-      try: () => request.json(),
-      catch: () => new Error("Request body must be valid JSON."),
-    });
-
-    return yield* Schema.decodeUnknownEffect(schema)(raw, strictParseOptions).pipe(
-      Effect.mapError(describeSchemaError),
-    );
-  });
 
 const handleCloudProjectsRequest = (request: Request, method: string, pathname: string) =>
   Effect.gen(function* () {
@@ -89,7 +54,11 @@ const handleCloudProjectsRequest = (request: Request, method: string, pathname: 
 export const handleCloudApiRequest = (
   request: Request,
   url: URL,
-): Effect.Effect<Response | null, never, CloudSyncService | CloudProjectsService> =>
+): Effect.Effect<
+  Response | null,
+  never,
+  CloudSyncService | CloudProjectsService | CloudFleetStateService
+> =>
   Effect.gen(function* () {
     const { pathname } = url;
     if (!pathname.startsWith("/api/cloud/")) return null;
@@ -157,6 +126,9 @@ export const handleCloudApiRequest = (
         readStrict(request, PairApproveRequest).pipe(Effect.flatMap(cloud.approvePairing)),
       );
     }
+
+    const fleetResponse = yield* handleCloudFleetRequest(request, url);
+    if (fleetResponse !== null) return fleetResponse;
 
     const projectResponse = yield* handleCloudProjectsRequest(request, method, pathname);
     if (projectResponse !== null) return projectResponse;

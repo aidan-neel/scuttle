@@ -45,6 +45,7 @@ export * from "./contextBudget.ts";
 export * from "./contextEstimate.ts";
 export * from "./agentScratchpad.ts";
 export * from "./cloud.ts";
+export * from "./cloudFleetState.ts";
 export * from "./cloudLocal.ts";
 export * from "./cloudTelemetry.ts";
 export * from "./gitRemoteUrl.ts";

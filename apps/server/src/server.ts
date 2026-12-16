@@ -139,6 +139,8 @@ export const startScuttleServer = async (
       enableGithubIssueSync: process.env.SCUTTLE_GITHUB_ISSUE_SYNC !== "off",
       enableTaskScheduler: true,
       enableTelemetry: true,
+      cloudFleetOptions: { autoSync: process.env.NODE_ENV !== "test" },
+      pushNotifierOptions: { enabled: process.env.NODE_ENV !== "test" },
       cloudProjectsOptions: { autoSync: true },
       machineHeartbeatCredsPath: machineCredsPath(
         process.env,

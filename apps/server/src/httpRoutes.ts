@@ -1,6 +1,7 @@
 import * as Effect from "effect/Effect";
 import type { EnvironmentTransport } from "./services/environment/remote/EnvironmentTransport.ts";
 import { handleAgentApiRequest } from "./agentRoutes.ts";
+import type { CloudFleetStateService } from "./cloud/CloudFleetStateService.ts";
 import type { CloudProjectsService } from "./cloud/CloudProjectsService.ts";
 import type { CloudSyncService } from "./cloud/CloudSyncService.ts";
 import type { MachineHeartbeat } from "./cloud/MachineHeartbeat.ts";
@@ -55,6 +56,7 @@ type ApiServices =
   | Effect.Services<typeof buildScuttleMcpDeps>
   | AgentService.AgentService
   | AttachmentService.AttachmentService
+  | CloudFleetStateService
   | CloudProjectsService
   | CloudSyncService
   | CheckoutFileService.CheckoutFileService
