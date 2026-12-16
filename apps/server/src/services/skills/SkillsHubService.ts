@@ -1,5 +1,7 @@
 import { ProviderId } from "@scuttle/shared/ids";
+import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
+import * as NodePath from "node:path";
 import {
   type FleetEnvironmentSkillState,
   type SaveSkillFileInput,
@@ -29,7 +31,9 @@ import { buildSkillsInvocationReport } from "./skillInvocations.ts";
 import {
   applySkillsBundle,
   buildSkillsBundle,
+  deletePersonalSkill,
   listLocalSkillEdits,
+  validateRelativeSkillFile,
   writePersonalSkillFile,
 } from "./skillsHubBundle.ts";
 import {
@@ -113,6 +117,11 @@ export class SkillsHubService extends Context.Service<
       id: string,
       input: SaveSkillFileInput,
     ) => Effect.Effect<ScuttleSkillDetail, SkillsHubError>;
+    readonly deleteSkill: (id: string) => Effect.Effect<SkillsHubStatus, SkillsHubError>;
+    readonly getRawSkillFile: (
+      id: string,
+      file?: string,
+    ) => Effect.Effect<{ readonly content: string; readonly file: string }, SkillsHubError>;
     readonly ensureEditorSession: () => Effect.Effect<SkillEditorSession, SkillsHubError>;
     readonly getInvocations: () => Effect.Effect<SkillsInvocationReport>;
   }
@@ -321,6 +330,41 @@ export const layer = (options: SkillsHubServiceOptions = {}) =>
         return detail;
       });
 
+      const deleteSkill = Effect.fn("SkillsHubService.deleteSkill")(function* (id: string) {
+        const result = deletePersonalSkill(personalDir, id);
+        if (!result.ok) {
+          return yield* new SkillsHubError({ reason: "not-found", detail: result.reason });
+        }
+        yield* skillService.rescan();
+        return yield* buildStatus();
+      });
+
+      const getRawSkillFile = Effect.fn("SkillsHubService.getRawSkillFile")(function* (
+        id: string,
+        file?: string,
+      ) {
+        const relFile =
+          file && file.trim().length > 0 ? validateRelativeSkillFile(file) : "SKILL.md";
+        if (relFile === null) {
+          return yield* new SkillsHubError({ reason: "invalid", detail: "Invalid file path." });
+        }
+        const skills = yield* skillService.list();
+        const skill = skills.find((s) => s.id.toLowerCase() === id.trim().toLowerCase());
+        if (skill === undefined) {
+          return yield* new SkillsHubError({ reason: "not-found", detail: "Skill not found." });
+        }
+        const targetPath =
+          relFile === "SKILL.md"
+            ? skill.path
+            : NodePath.join(NodePath.dirname(skill.path), relFile);
+        const content = yield* Effect.try({
+          try: () => NodeFS.readFileSync(targetPath, "utf8"),
+          catch: () =>
+            new SkillsHubError({ reason: "not-found", detail: `Could not read ${relFile}.` }),
+        });
+        return { content, file: relFile };
+      });
+
       const ensureEditorSession = Effect.fn("SkillsHubService.ensureEditorSession")(function* () {
         const existing = readEditorSession(db);
         if (existing !== null) {
@@ -386,6 +430,8 @@ export const layer = (options: SkillsHubServiceOptions = {}) =>
         sync,
         syncHarnesses,
         saveSkillFile,
+        deleteSkill,
+        getRawSkillFile,
         ensureEditorSession,
         getInvocations,
       });

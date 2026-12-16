@@ -1,9 +1,10 @@
-import { Refresh as RefreshIcon } from "@mynaui/icons-react";
+import { Plus as PlusIcon, Refresh as RefreshIcon } from "@mynaui/icons-react";
 import type { ScuttleSkill } from "@scuttle/contracts";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { ExpandSidebarButton } from "@/components/shell/SidebarContext.tsx";
 import { handleDesktopDragDoubleClick } from "@/components/shell/WindowControls.tsx";
+import { CreateSkillDialog } from "@/components/skills/CreateSkillDialog.tsx";
 import { FleetSyncPane } from "@/components/skills/FleetSyncPane.tsx";
 import { SkillInvocationsPane } from "@/components/skills/SkillInvocationsPane.tsx";
 import { SkillsCatalogPane } from "@/components/skills/SkillsCatalogPane.tsx";
@@ -26,6 +27,7 @@ function SkillsWorkspacePage() {
   const hub = useSkillsHub();
   const [activeTab, setActiveTab] = useState<SkillsTab>("skills");
   const [selectedSkillId, setSelectedSkillId] = useState<string | null>(null);
+  const [createOpen, setCreateOpen] = useState(false);
   const [refreshToken, setRefreshToken] = useState(0);
 
   const status = hub.view.kind === "ready" ? hub.view.status : null;
@@ -134,6 +136,10 @@ function SkillsWorkspacePage() {
               )}
             </button>
           </div>
+          <Button variant="primary" size="sm" onClick={() => setCreateOpen(true)}>
+            <Icon icon={PlusIcon} />
+            New skill
+          </Button>
           <Button variant="ghost" size="sm" disabled={hub.busy} onClick={handleRescan}>
             <Icon icon={RefreshIcon} />
             Rescan
@@ -150,6 +156,16 @@ function SkillsWorkspacePage() {
             selectedSkillId={selectedSkillId}
             onSelectSkillId={setSelectedSkillId}
             onAskAgentToEdit={handleAskAgentToEdit}
+            onLoadRawFile={hub.getRawSkillFile}
+            onSaveSkillFile={async (id, content, file) => {
+              await hub.saveSkillFile(id, content, file);
+              setRefreshToken((n) => n + 1);
+            }}
+            onDeleteSkill={async (id) => {
+              const ok = await hub.deleteSkill(id);
+              if (ok) setRefreshToken((n) => n + 1);
+              return ok;
+            }}
           />
         ) : activeTab === "invocations" ? (
           hub.invocations !== null ? (
@@ -180,6 +196,21 @@ function SkillsWorkspacePage() {
           <div className="p-5 text-label text-fg-muted">Loading fleet sync status…</div>
         )}
       </div>
+      <CreateSkillDialog
+        open={createOpen}
+        onOpenChange={setCreateOpen}
+        onCreate={async ({ id, content, openWithAgent }) => {
+          const detail = await hub.saveSkillFile(id, content);
+          setSelectedSkillId(detail.skill.id);
+          setActiveTab("skills");
+          setRefreshToken((n) => n + 1);
+          if (openWithAgent) {
+            await openSkillThread(
+              `I just created a new skill at ${detail.skill.path} (${detail.skill.command}). Help me refine its instructions and examples.`,
+            );
+          }
+        }}
+      />
     </section>
   );
 }

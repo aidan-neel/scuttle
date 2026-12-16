@@ -3,7 +3,9 @@ import {
   Copy as CopyIcon,
   EditOne as EditOneIcon,
   Folder as FolderIcon,
+  Trash as TrashIcon,
 } from "@mynaui/icons-react";
+import { describeApiError } from "@scuttle/client-runtime";
 import type { ScuttleSkill, ScuttleSkillDetail } from "@scuttle/contracts";
 import { useEffect, useState } from "react";
 import { SearchField } from "@/components/settings/primitives.tsx";
@@ -80,6 +82,12 @@ interface SkillsCatalogPaneProps {
   readonly selectedSkillId: string | null;
   readonly onSelectSkillId: (id: string) => void;
   readonly onAskAgentToEdit: (skill: ScuttleSkill) => void;
+  readonly onLoadRawFile: (
+    id: string,
+    file?: string,
+  ) => Promise<{ readonly content: string; readonly file: string }>;
+  readonly onSaveSkillFile: (id: string, content: string, file?: string) => Promise<unknown>;
+  readonly onDeleteSkill: (id: string) => Promise<boolean>;
 }
 
 export function SkillsCatalogPane({
@@ -89,6 +97,9 @@ export function SkillsCatalogPane({
   selectedSkillId,
   onSelectSkillId,
   onAskAgentToEdit,
+  onLoadRawFile,
+  onSaveSkillFile,
+  onDeleteSkill,
 }: SkillsCatalogPaneProps) {
   const { getSkillDetail } = useWorkspaceActions();
   const [query, setQuery] = useState("");
@@ -96,6 +107,10 @@ export function SkillsCatalogPane({
   const [activeFile, setActiveFile] = useState("SKILL.md");
   const [detailState, setDetailState] = useState<DetailState>({ kind: "idle" });
   const [copied, setCopied] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [editError, setEditError] = useState<string | null>(null);
   const openFolder = getDesktopBridge()?.openFolder;
 
   const normalized = query
@@ -142,6 +157,46 @@ export function SkillsCatalogPane({
   const selectSkill = (skill: ScuttleSkill) => {
     onSelectSkillId(skill.id);
     setActiveFile("SKILL.md");
+    setEditing(false);
+    setEditError(null);
+  };
+
+  const startEditing = async (skill: ScuttleSkill) => {
+    setEditError(null);
+    setSaving(true);
+    try {
+      const raw = await onLoadRawFile(skill.id, activeFile);
+      setDraft(raw.content);
+      setEditing(true);
+    } catch (cause: unknown) {
+      setEditError(describeApiError(cause, "Could not load skill for editing."));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const saveEdit = async (skill: ScuttleSkill) => {
+    setEditError(null);
+    setSaving(true);
+    try {
+      await onSaveSkillFile(skill.id, draft, activeFile);
+      setEditing(false);
+    } catch (cause: unknown) {
+      setEditError(describeApiError(cause, "Could not save skill."));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const removePersonalSkill = async (skill: ScuttleSkill) => {
+    setEditError(null);
+    setSaving(true);
+    try {
+      const ok = await onDeleteSkill(skill.id);
+      if (ok) setEditing(false);
+    } finally {
+      setSaving(false);
+    }
   };
 
   const copyCommand = (command: string) => {
@@ -249,34 +304,79 @@ export function SkillsCatalogPane({
                   </code>
                 </div>
                 <div className="flex shrink-0 items-center gap-1.5">
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    onClick={() => onAskAgentToEdit(activeSkill)}
-                  >
-                    <Icon icon={EditOneIcon} />
-                    Edit with agent
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => copyCommand(activeSkill.command)}
-                  >
-                    <Icon icon={copied ? CheckIcon : CopyIcon} />
-                    {copied ? "Copied" : "Copy"}
-                  </Button>
-                  {openFolder !== undefined && (
-                    <Button
-                      variant="ghost"
-                      size="icon-sm"
-                      aria-label="Open skill folder"
-                      onClick={() => {
-                        const dir = activeSkill.path.replace(/\/[^/]+$/, "");
-                        void openFolder(dir);
-                      }}
-                    >
-                      <Icon icon={FolderIcon} />
-                    </Button>
+                  {editing ? (
+                    <>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        disabled={saving}
+                        onClick={() => {
+                          setEditing(false);
+                          setEditError(null);
+                        }}
+                      >
+                        Cancel
+                      </Button>
+                      <Button
+                        variant="primary"
+                        size="sm"
+                        disabled={saving}
+                        onClick={() => void saveEdit(activeSkill)}
+                      >
+                        {saving ? "Saving…" : "Save"}
+                      </Button>
+                    </>
+                  ) : (
+                    <>
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        disabled={saving}
+                        onClick={() => void startEditing(activeSkill)}
+                      >
+                        <Icon icon={EditOneIcon} />
+                        Edit
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => onAskAgentToEdit(activeSkill)}
+                      >
+                        Edit with agent
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => copyCommand(activeSkill.command)}
+                      >
+                        <Icon icon={copied ? CheckIcon : CopyIcon} />
+                        {copied ? "Copied" : "Copy"}
+                      </Button>
+                      {activeSkill.source === "personal" && (
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          disabled={saving}
+                          onClick={() => void removePersonalSkill(activeSkill)}
+                        >
+                          <Icon icon={TrashIcon} />
+                          {activeSkill.overridesBuiltIn ? "Revert" : "Delete"}
+                        </Button>
+                      )}
+                      {openFolder !== undefined && (
+                        <Button
+                          variant="ghost"
+                          size="icon-sm"
+                          aria-label="Open skill folder"
+                          onClick={() => {
+                            const dir = activeSkill.path.replace(/\/[^/]+$/, "");
+                            void openFolder(dir);
+                          }}
+                        >
+                          <Icon icon={FolderIcon} />
+                        </Button>
+                      )}
+                    </>
                   )}
                 </div>
               </div>
@@ -302,16 +402,38 @@ export function SkillsCatalogPane({
                 </div>
               )}
 
-              {detailState.kind === "loading" && (
-                <p className="text-label text-fg-muted">Loading skill…</p>
-              )}
-              {detailState.kind === "error" && (
-                <p className="text-label text-danger">{detailState.message}</p>
-              )}
-              {detailState.kind === "ready" && (
-                <div className="response-prose text-body text-fg-secondary">
-                  <MarkdownView content={detailState.detail.content} />
+              {editError !== null && <p className="mb-3 text-label text-danger">{editError}</p>}
+
+              {editing ? (
+                <div className="flex min-h-0 flex-1 flex-col gap-2">
+                  {activeSkill.source !== "personal" && (
+                    <p className="text-meta text-fg-muted">
+                      Saving creates a personal override in your Skills Hub that syncs across your
+                      fleet.
+                    </p>
+                  )}
+                  <textarea
+                    value={draft}
+                    disabled={saving}
+                    onChange={(event) => setDraft(event.target.value)}
+                    aria-label={`Edit ${activeSkill.id}`}
+                    className="min-h-[24rem] w-full flex-1 resize-none rounded-card border border-line bg-panel p-4 font-mono text-label leading-relaxed text-fg outline-none focus:border-edge-strong"
+                  />
                 </div>
+              ) : (
+                <>
+                  {detailState.kind === "loading" && (
+                    <p className="text-label text-fg-muted">Loading skill…</p>
+                  )}
+                  {detailState.kind === "error" && (
+                    <p className="text-label text-danger">{detailState.message}</p>
+                  )}
+                  {detailState.kind === "ready" && (
+                    <div className="response-prose text-body text-fg-secondary">
+                      <MarkdownView content={detailState.detail.content} />
+                    </div>
+                  )}
+                </>
               )}
             </>
           )}

@@ -255,3 +255,28 @@ export const writePersonalSkillFile = (
   NodeFS.writeFileSync(targetPath, content, "utf8");
   return { ok: true, path: targetPath };
 };
+
+export const deletePersonalSkill = (
+  personalDir: string,
+  id: string,
+): { readonly ok: true } | { readonly ok: false; readonly reason: string } => {
+  const validId = validateSkillId(id);
+  if (validId === null) {
+    return { ok: false, reason: "Invalid skill ID." };
+  }
+  if (!NodeFS.existsSync(personalDir)) {
+    return { ok: false, reason: "Personal skill not found." };
+  }
+
+  const realRoot = NodeFS.realpathSync(personalDir);
+  const targetDir = NodePath.resolve(realRoot, validId);
+  if (!isInsideDir(realRoot, targetDir)) {
+    return { ok: false, reason: "Target path escapes the personal skills directory." };
+  }
+  if (!NodeFS.existsSync(targetDir)) {
+    return { ok: false, reason: `No personal skill named "${validId}" exists.` };
+  }
+
+  NodeFS.rmSync(targetDir, { recursive: true, force: true });
+  return { ok: true };
+};

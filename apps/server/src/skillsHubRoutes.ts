@@ -72,6 +72,14 @@ export const handleSkillsHubApiRequest = (
       return yield* respond(hub.ensureEditorSession());
     }
 
+    const skillRaw = matchRoute(pathname, /^\/api\/skills\/([^/]+)\/raw$/);
+    if (skillRaw !== null && method === "GET") {
+      const hub = yield* SkillsHubService.SkillsHubService;
+      const skillId = skillRaw[0]!;
+      const fileParam = url.searchParams.get("file") ?? undefined;
+      return yield* respond(hub.getRawSkillFile(skillId, fileParam));
+    }
+
     const skillWrite = matchRoute(pathname, /^\/api\/skills\/([^/]+)$/);
     if (skillWrite !== null && method === "PUT") {
       const hub = yield* SkillsHubService.SkillsHubService;
@@ -81,6 +89,12 @@ export const handleSkillsHubApiRequest = (
           Effect.flatMap((input) => hub.saveSkillFile(skillId, input)),
         ),
       );
+    }
+
+    if (skillWrite !== null && method === "DELETE") {
+      const hub = yield* SkillsHubService.SkillsHubService;
+      const skillId = skillWrite[0]!;
+      return yield* respond(hub.deleteSkill(skillId));
     }
 
     return null;

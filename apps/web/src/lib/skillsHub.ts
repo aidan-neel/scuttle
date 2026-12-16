@@ -140,6 +140,32 @@ export function useSkillsHub() {
     }
   };
 
+  const saveSkillFile = async (id: string, content: string, file?: string) => {
+    const detail = await hubApi.saveSkillFile(id, {
+      content,
+      ...(file !== undefined ? { file } : {}),
+    });
+    await refresh();
+    return detail;
+  };
+
+  const deleteSkill = async (id: string) => {
+    setBusy(true);
+    setActionError(null);
+    try {
+      const status = await hubApi.deleteSkill(id);
+      setView({ kind: "ready", status });
+      return true;
+    } catch (cause: unknown) {
+      setActionError(describeApiError(cause, "Could not remove the skill."));
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const getRawSkillFile = (id: string, file?: string) => hubApi.getRawSkillFile(id, file);
+
   const ensureEditorSession = (): Promise<SkillEditorSession> => hubApi.ensureEditorSession();
 
   return {
@@ -153,6 +179,9 @@ export function useSkillsHub() {
     sync,
     syncHarnesses,
     rescan,
+    saveSkillFile,
+    deleteSkill,
+    getRawSkillFile,
     ensureEditorSession,
   };
 }

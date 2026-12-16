@@ -14,6 +14,7 @@ import {
 import {
   applySkillsBundle,
   buildSkillsBundle,
+  deletePersonalSkill,
   listLocalSkillEdits,
   writePersonalSkillFile,
 } from "../../src/services/skills/skillsHubBundle.ts";
@@ -92,11 +93,16 @@ describe("Central Skills Hub bundle & sync", () => {
     expect(listLocalSkillEdits(clientDir, forceApply.nextSyncedHashes)).toEqual([]);
   });
 
-  test("rejects invalid skill IDs and path traversal writes", () => {
+  test("rejects invalid skill IDs and path traversal writes and deletes personal skills safely", () => {
     const dir = makeTempDir();
     expect(writePersonalSkillFile(dir, "../escape", "SKILL.md", SAMPLE_SKILL).ok).toBe(false);
     expect(writePersonalSkillFile(dir, "valid-skill", "../evil.md", SAMPLE_SKILL).ok).toBe(false);
     expect(writePersonalSkillFile(dir, "valid-skill", "/abs.md", SAMPLE_SKILL).ok).toBe(false);
+    expect(deletePersonalSkill(dir, "../escape").ok).toBe(false);
+
+    expect(writePersonalSkillFile(dir, "temp-skill", "SKILL.md", SAMPLE_SKILL).ok).toBe(true);
+    expect(deletePersonalSkill(dir, "temp-skill").ok).toBe(true);
+    expect(deletePersonalSkill(dir, "temp-skill").ok).toBe(false);
   });
 
   test("detects installed local harnesses and symlinks canonical skills into them", () => {
