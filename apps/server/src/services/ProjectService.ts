@@ -246,7 +246,10 @@ const make = Effect.gen(function* () {
     if (!NodeFS.existsSync(resolved) && input.createIfMissing === true) {
       yield* Effect.try({
         try: () => NodeFS.mkdirSync(resolved, { recursive: true }),
-        catch: () => new ProjectServiceError({ detail: `Could not create folder: ${resolved}` }),
+        catch: () =>
+          new ProjectServiceError({
+            detail: `Could not create folder ${resolved}. Check that its parent folder is writable.`,
+          }),
       });
     }
     if (!NodeFS.existsSync(resolved)) {
