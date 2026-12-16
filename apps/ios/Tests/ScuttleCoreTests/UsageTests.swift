@@ -24,6 +24,14 @@ struct UsageTests {
         #expect(ConversationUsage(turns: []).metrics.isEmpty)
     }
 
+    @Test func scrubbingPastEitherEndSelectsTheEdgeBarButTappingOutsideClearsSelection() {
+        #expect(UsagePlot.index(x: -19, width: 300, count: 30, scrubbing: true) == 0)
+        #expect(UsagePlot.index(x: 339, width: 300, count: 30, scrubbing: true) == 29)
+        #expect(UsagePlot.index(x: 339, width: 300, count: 30) == nil)
+        #expect(UsagePlot.index(x: 10, width: 0, count: 30, scrubbing: true) == nil)
+        #expect(UsagePlot.index(x: 10, width: 300, count: 0, scrubbing: true) == nil)
+    }
+
     @Test func chartSelectionMapsTheFullPlotIncludingItsEdges() {
         #expect(UsagePlot.index(x: -1, width: 90, count: 3) == nil)
         #expect(UsagePlot.index(x: 0, width: 90, count: 3) == 0)

@@ -27,6 +27,8 @@ struct UsageGraph: View {
     @Environment(\.hapticsEnabled) private var haptics
     @Environment(\.accessibilityReduceMotion) private var reduced
 
+    @GestureState private var scrubbing = false
+
     private var point: UsageColumn? {
         guard let selected, columns.indices.contains(selected) else { return nil }
         return columns[selected]
@@ -73,7 +75,7 @@ struct UsageGraph: View {
                 Text(point?.label ?? caption)
                     .font(.geist(.footnote)).foregroundStyle(palette.fgSubtle).lineLimit(1)
             }
-            .animation(reduced ? nil : .easeOut(duration: 0.16), value: selected)
+            .animation(reduced || scrubbing ? nil : .easeOut(duration: 0.16), value: selected)
 
             if !columns.isEmpty {
                 chart
@@ -148,16 +150,25 @@ struct UsageGraph: View {
                     .onTapGesture { location in
                         select(location.x - plot.minX, width: plot.width, tap: true)
                     }
-                    .simultaneousGesture(DragGesture(minimumDistance: 6).onChanged { drag in
-                        guard abs(drag.translation.width) > abs(drag.translation.height) else { return }
-                        select(drag.location.x - plot.minX, width: plot.width, tap: false)
-                    })
+                    .simultaneousGesture(
+                        DragGesture(minimumDistance: 6)
+                            .updating($scrubbing) { drag, active, _ in
+                                active = abs(drag.translation.width) > abs(drag.translation.height)
+                            }
+                            .onChanged { scrub($0, in: plot) }
+                            .onEnded { scrub($0, in: plot) }
+                    )
             }
         }
     }
 
+    private func scrub(_ drag: DragGesture.Value, in plot: CGRect) {
+        guard abs(drag.translation.width) > abs(drag.translation.height) else { return }
+        select(drag.location.x - plot.minX, width: plot.width, tap: false)
+    }
+
     private func select(_ x: CGFloat, width: CGFloat, tap: Bool) {
-        let index = UsagePlot.index(x: x, width: width, count: columns.count)
+        let index = UsagePlot.index(x: x, width: width, count: columns.count, scrubbing: !tap)
         if !tap && index == nil { return }
         let next = tap && selected == index ? nil : index
         guard selected != next else { return }
