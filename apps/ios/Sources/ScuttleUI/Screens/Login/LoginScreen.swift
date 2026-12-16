@@ -32,6 +32,8 @@ struct LoginScreen: View {
             .padding(.top, 36)
             .padding(.bottom, 32)
         }
+        .defaultScrollAnchor(expanded == nil ? .top : .bottom, for: .sizeChanges)
+        .clipped()
         .background(palette.chrome.ignoresSafeArea())
         .onAppear { connectURL = store.preferences.connectURL }
     }
