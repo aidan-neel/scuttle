@@ -170,8 +170,8 @@ struct BotIdentityFields: View {
     private let colors = ["teal", "blue", "amber", "red", "violet", "pink", "green", "orange", "yellow", "brown", "white", "gray"]
 
     var body: some View {
-        avatarPicker
         nameField
+        avatarPicker
     }
 
     private var avatarPicker: some View {
