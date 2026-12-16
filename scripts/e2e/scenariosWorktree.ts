@@ -13,10 +13,9 @@ import {
 import { GPU_PROBE_STUB } from "./gpuProbeStub.ts";
 import type { Harness } from "./harness.ts";
 import { type JsonRecord, optString } from "./json.ts";
-import { checkPopoverMorph, checkTabsOnTop } from "./popoverMorph.ts";
+import { checkPopoverMorph } from "./popoverMorph.ts";
 import {
   CHECKOUT,
-  CHECKOUT_POPUP,
   chooseLocationTab,
   clickRow,
   clickRowAction,
@@ -27,10 +26,7 @@ import {
   LOCAL_LOCATION,
   LOCATION,
   LOCATION_POPUP,
-  locationFilter,
-  locationTabs,
   moveToNewWorktree,
-  openCheckout,
   openLocation,
   openThread,
   openWorktreeForm,
@@ -53,16 +49,9 @@ const ariaLabel = async (page: Page, selector: string): Promise<string> => {
   return typeof value === "string" ? value : "";
 };
 
-const segmentTexts = async (page: Page): Promise<ReadonlyArray<string>> => {
-  const value = await page.eval(
-    `[...document.querySelectorAll(${js(`${locationTabs(CHECKOUT_POPUP)} [role="radio"]`)})].map((el) => el.textContent.trim().replace(/\\d+$/, ""))`,
-  );
-  return Array.isArray(value) ? value.map(String) : [];
-};
-
 const newThreadCheckout: Scenario = {
   id: 16,
-  name: "New-thread checkout and branch picker, and creating a thread in a new worktree",
+  name: "New thread automatically starts in a new worktree without a manual checkout picker",
   run: async (ctx) => {
     const { h, fx, page, check } = ctx;
     await page.addInitScript(GPU_PROBE_STUB);
@@ -75,66 +64,9 @@ const newThreadCheckout: Scenario = {
     await page.goto(ctx.url("/"));
     await page.waitForSelector(COMPOSER, 20_000);
     await page.click('button[aria-label="New thread"]');
-    await page.waitForSelector(CHECKOUT, 20_000);
-    check(
-      "Git project defaults to New worktree on its base branch",
-      (await ariaLabel(page, CHECKOUT)) === "Checkout: New worktree from main",
-      await ariaLabel(page, CHECKOUT),
-    );
+    await page.waitForSelector('[aria-label^="Project:"]', 20_000);
+    check("Manual checkout picker is omitted on the home composer", !(await page.exists(CHECKOUT)));
     check("There is no separate branch chip", !(await page.exists('[aria-label^="Branch:"]')));
-    await openCheckout(page);
-    const tabs = await segmentTexts(page);
-    check("One popover offers Local and Worktree", tabs.join("|") === "Local|Worktree", tabs);
-    check(
-      "The same popover filters worktrees and base branches",
-      await page.exists(
-        `${locationFilter(CHECKOUT_POPUP)}[aria-label="Filter worktrees and branches"]`,
-      ),
-    );
-    await checkTabsOnTop(ctx);
-    await ctx.shot("checkout-popover");
-
-    const listed = await succeeds(findRow(page, CHECKOUT_POPUP, "e2e-existing-16", "Worktrees"));
-    check("The Worktree tab lists the linked worktree", listed);
-    check(
-      "The main checkout is not listed as a worktree",
-      (await rowText(page, CHECKOUT_POPUP, "main", "Worktrees")) === "",
-    );
-    await filterRows(page, CHECKOUT_POPUP, "e2e-existing-16");
-    await checkPopoverMorph(ctx, "Local tab", CHECKOUT_POPUP, () =>
-      chooseLocationTab(page, CHECKOUT_POPUP, "Local"),
-    );
-    await checkPopoverMorph(ctx, "Worktree tab", CHECKOUT_POPUP, () =>
-      chooseLocationTab(page, CHECKOUT_POPUP, "Worktree"),
-    );
-    await clickRow(page, CHECKOUT_POPUP, "e2e-existing-16", "Worktrees");
-    await page.waitForGone(CHECKOUT_POPUP, 5_000);
-    check(
-      "Picking a worktree names it on the chip",
-      (await ariaLabel(page, CHECKOUT)) === "Checkout: Existing worktree e2e-existing-16",
-      await ariaLabel(page, CHECKOUT),
-    );
-
-    await openCheckout(page);
-    await chooseLocationTab(page, CHECKOUT_POPUP, "Local");
-    await clickRow(page, CHECKOUT_POPUP, "main", "Branches");
-    await page.waitForGone(CHECKOUT_POPUP, 5_000);
-    check(
-      "Local checkout can be selected",
-      (await ariaLabel(page, CHECKOUT)) === "Checkout: Local checkout main",
-      await ariaLabel(page, CHECKOUT),
-    );
-
-    await openCheckout(page);
-    await chooseLocationTab(page, CHECKOUT_POPUP, "Worktree");
-    await filterRows(page, CHECKOUT_POPUP, "e2e/named-16");
-    await clickRow(page, CHECKOUT_POPUP, "Create worktree “e2e/named-16”");
-    await page.waitForGone(CHECKOUT_POPUP, 5_000);
-    check(
-      "A typed name sets the new worktree's branch",
-      (await ariaLabel(page, CHECKOUT)) === "Checkout: New worktree e2e/named-16 from main",
-      await ariaLabel(page, CHECKOUT),
-    );
 
     await typeInComposer(page, "Home new worktree thread");
     await page.press("Enter");
@@ -144,7 +76,6 @@ const newThreadCheckout: Scenario = {
     const thread = threadOf(await waitForIdle(h, id));
     const worktreePath = optString(thread, "worktreePath");
     check("Thread created with worktree runtime", thread.runtime === "worktree", thread.runtime);
-    check("Thread runs on the typed branch", thread.branch === "e2e/named-16", thread.branch);
     check(
       "New worktree exists, is registered with git, and is the thread cwd",
       worktreePath !== undefined &&

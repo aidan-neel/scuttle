@@ -1,24 +1,12 @@
 import type { Page } from "./cdpDriver.ts";
-import { checkBarFill, checkCheckoutFilter, checkLocalBranchFilter } from "./composerPickerLook.ts";
-import { addWorktree, getThreadDetail, threadOf } from "./fixtures.ts";
+import { checkBarFill, checkLocalBranchFilter } from "./composerPickerLook.ts";
+import { getThreadDetail, threadOf } from "./fixtures.ts";
 import { GPU_PROBE_STUB } from "./gpuProbeStub.ts";
 import {
-  checkCheckoutKeyboard,
-  checkPopoverMorph,
-  checkReducedMotionTabSwitch,
-  checkTabsOnTop,
-} from "./popoverMorph.ts";
-import {
   CHECKOUT,
-  CHECKOUT_POPUP,
-  chooseLocationTab,
   COMPOSER,
-  closeCheckout,
-  filterRows,
   js,
   LOCATION,
-  openCheckout,
-  pickBaseBranch,
   type Scenario,
   type ScenarioContext,
   typeInComposer,
@@ -30,7 +18,6 @@ const PROJECT = `${BAR} [aria-label^="Project:"]`;
 const MODEL = `${BAR} button:not([aria-label])`;
 const APPROVALS = '[role="radiogroup"][aria-label="Approvals"]';
 const CONTEXT = `${BAR} [aria-label^="Context window:"]`;
-const LONG_BRANCH = "feat/unify-checkout-and-branch-into-one-picker-with-a-very-long-name";
 
 const homeIn = async (ctx: ScenarioContext, theme: string) => {
   const { page } = ctx;
@@ -41,13 +28,8 @@ const homeIn = async (ctx: ScenarioContext, theme: string) => {
   await page.waitForSelector(COMPOSER, 20_000);
   await page.click('button[aria-label="New thread"]');
   await page.waitFor(`location.pathname === "/"`, 10_000);
-  await page.waitForSelector(CHECKOUT, 20_000);
+  await page.waitForSelector(PROJECT, 20_000);
   await Bun.sleep(600);
-};
-
-const createBranch = (dir: string, name: string) => {
-  const result = Bun.spawnSync(["git", "branch", name], { cwd: dir, stderr: "pipe" });
-  if (result.exitCode !== 0) throw new Error(`git branch failed: ${result.stderr.toString()}`);
 };
 
 const barButtons = async (page: Page): Promise<ReadonlyArray<string>> => {
@@ -111,12 +93,10 @@ const checkNarrow = async (ctx: ScenarioContext) => {
 
 const composerPickers: Scenario = {
   id: 80,
-  name: "Composer bar: project, checkout with branch, and model with approvals",
+  name: "Composer bar: project and model with approvals, automatic worktree on submit",
   run: async (ctx) => {
     const { h, fx, page, check } = ctx;
     await page.addInitScript(GPU_PROBE_STUB);
-    createBranch(fx.repoDir, LONG_BRANCH);
-    addWorktree(fx, h, "e2e-existing-80");
     await page.goto(ctx.url("/"));
     await page.waitForSelector(COMPOSER, 20_000);
     await page.eval(
@@ -124,25 +104,17 @@ const composerPickers: Scenario = {
     );
     await homeIn(ctx, "obsidian");
 
-    await openCheckout(page);
-    await pickBaseBranch(page, LONG_BRANCH);
-    check(
-      "The checkout chip announces the mode and the long branch",
-      (await page.eval(`document.querySelector(${js(CHECKOUT)}).getAttribute("aria-label")`)) ===
-        `Checkout: New worktree from ${LONG_BRANCH}`,
-    );
     const buttons = await barButtons(page);
     check(
-      "Home bar has three controls: project, checkout, model",
-      buttons.length === 3 &&
+      "Home bar has project and model controls without a manual checkout picker",
+      buttons.length === 2 &&
         buttons[0]?.startsWith("Project:") === true &&
-        buttons[1]?.startsWith("Checkout:") === true &&
-        buttons[2] === "model",
+        buttons[1] === "model" &&
+        !(await page.exists(CHECKOUT)),
       buttons,
     );
 
     await checkBarFill(ctx, "Project", PROJECT);
-    await checkBarFill(ctx, "Checkout", CHECKOUT, "dark");
     await checkBarFill(ctx, "Model", MODEL);
     await ctx.shot("home-dark-after-click");
     await page.moveAway();
@@ -153,19 +125,6 @@ const composerPickers: Scenario = {
       )) === true,
     );
 
-    await openCheckout(page);
-    await checkTabsOnTop(ctx);
-    await ctx.shot("checkout-popover");
-    await filterRows(page, CHECKOUT_POPUP, "e2e-existing-80");
-    await checkPopoverMorph(ctx, "Local tab", CHECKOUT_POPUP, () =>
-      chooseLocationTab(page, CHECKOUT_POPUP, "Local"),
-    );
-    await ctx.shot("checkout-popover-local");
-    await checkReducedMotionTabSwitch(ctx, "Worktree");
-    await closeCheckout(page);
-    await checkCheckoutFilter(ctx, "dark");
-    await openCheckout(page);
-    await checkCheckoutKeyboard(ctx, LONG_BRANCH);
     await checkApprovals(ctx);
     await checkNarrow(ctx);
 
@@ -197,12 +156,6 @@ const composerPickers: Scenario = {
 
     await homeIn(ctx, "daylight");
     await ctx.shot("home-light");
-    await checkBarFill(ctx, "Checkout (Daylight)", CHECKOUT, "light");
-    await checkCheckoutFilter(ctx, "light");
-    await openCheckout(page);
-    await checkTabsOnTop(ctx);
-    await ctx.shot("checkout-popover-light");
-    await closeCheckout(page);
     await checkLocalBranchFilter(ctx, "light");
     await page.goto(ctx.url(`/threads/${id}`));
     await page.waitForSelector(CONTEXT, 20_000);
