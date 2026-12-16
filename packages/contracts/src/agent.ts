@@ -36,17 +36,9 @@ export type MultiSeatRole = typeof MultiSeatRole.Type;
 export const isMultiSeatRole = Schema.is(MultiSeatRole);
 
 export const BuiltInAgentModelRole = Schema.Literals([
-  "nano",
-  "small",
-  "medium",
-  "large",
-  "xlarge",
-  "max",
   ...TASK_ROLES,
   "agent",
-  "workhorse",
   "review",
-  "fast",
   ...MultiSeatRole.literals,
 ]);
 export const AgentModelRole = Schema.Union([BuiltInAgentModelRole, CustomRoleKey]);
@@ -54,13 +46,15 @@ export const isBuiltInAgentModelRole = Schema.is(BuiltInAgentModelRole);
 export type AgentModelRole = typeof AgentModelRole.Type;
 
 export const AgentModelStack = Schema.Struct({
+  medium: Schema.optionalKey(ModelSelection),
+  high: Schema.optionalKey(ModelSelection),
+  ultra: Schema.optionalKey(ModelSelection),
   coding: Schema.optionalKey(ModelSelection),
   debugging: Schema.optionalKey(ModelSelection),
   kernel: Schema.optionalKey(ModelSelection),
   ml: Schema.optionalKey(ModelSelection),
   nano: Schema.optionalKey(ModelSelection),
   small: Schema.optionalKey(ModelSelection),
-  medium: Schema.optionalKey(ModelSelection),
   large: Schema.optionalKey(ModelSelection),
   xlarge: Schema.optionalKey(ModelSelection),
   max: Schema.optionalKey(ModelSelection),
