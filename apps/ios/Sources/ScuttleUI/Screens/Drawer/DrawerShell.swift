@@ -313,8 +313,13 @@ struct DrawerShell: View {
 
     private func startDraft() {
         carryOverDraft = ""
-        children = []
-        route = .draft(UUID(), focusOnOpen: true)
+        let fade: Animation? = drawerPhase == .closed && !reduced ? .easeOut(duration: 0.2) : nil
+
+        withAnimation(fade) {
+            children = []
+            route = .draft(UUID(), focusOnOpen: true)
+        }
+
         setDrawerOpen(false)
     }
 
