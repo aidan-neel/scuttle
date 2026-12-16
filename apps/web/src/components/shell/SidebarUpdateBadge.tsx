@@ -1,14 +1,20 @@
 import { Popover } from "@base-ui/react/popover";
 import { Download as DownloadIcon, Refresh as RefreshIcon } from "@mynaui/icons-react";
-import { Suspense, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { Button, buttonClass } from "@/components/ui/Button.tsx";
 import { DotSpinner } from "@/components/ui/DotSpinner.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { Tooltip } from "@/components/ui/Tooltip.tsx";
 import { installDesktopUpdate, useUpdateSnapshot } from "@/lib/appUpdate.ts";
 import { getDesktopBridge } from "@/lib/desktopBridge.ts";
-import { useDesktopAppInstall, useFleetUpdates } from "@/lib/fleetUpdateStore.ts";
+import {
+  setUpdatePanelOpen,
+  useDesktopAppInstall,
+  useFleetUpdateActions,
+  useFleetUpdates,
+} from "@/lib/fleetUpdateStore.ts";
 import { type FleetBadge, summarizeFleet } from "@/lib/fleetUpdates.ts";
+import { isSoftwareRenderer } from "@/lib/renderMode.ts";
 import { retryableLazy } from "@/lib/retryableLazy.ts";
 import { cn } from "@/lib/utils";
 
@@ -26,6 +32,8 @@ const RING_LENGTH = 2 * Math.PI * RING_RADIUS;
 
 function ProgressRing({ progress }: { readonly progress: number }) {
   const fill = Math.max(0, Math.min(1, progress));
+  const software = isSoftwareRenderer();
+  const spinnerLength = RING_LENGTH * 0.3;
 
   return (
     <svg aria-hidden viewBox="0 0 22 22" className="size-[1.375rem] -rotate-90">
@@ -48,6 +56,20 @@ function ProgressRing({ progress }: { readonly progress: number }) {
         strokeDashoffset={RING_LENGTH * (1 - fill)}
         className="stroke-primary transition-[stroke-dashoffset] duration-500 ease-out motion-reduce:transition-none"
       />
+      <circle
+        cx="11"
+        cy="11"
+        r={RING_RADIUS}
+        fill="none"
+        strokeWidth="2.5"
+        strokeLinecap="round"
+        strokeDasharray={`${spinnerLength} ${RING_LENGTH - spinnerLength}`}
+        className={cn(
+          "origin-center stroke-primary/70",
+          !software && "animate-spinner motion-reduce:animate-none",
+        )}
+        style={{ transformBox: "view-box" }}
+      />
     </svg>
   );
 }
@@ -63,9 +85,17 @@ function RestartButton() {
   };
 
   return (
-    <Button variant="primary" size="icon" aria-label="Restart to finish updating" onClick={restart}>
-      <Icon icon={RefreshIcon} className="size-4" />
-    </Button>
+    <Tooltip content="Restart to finish updating">
+      <Button
+        variant="primary"
+        size="icon"
+        aria-label="Restart to finish updating"
+        tooltip={false}
+        onClick={restart}
+      >
+        <Icon icon={RefreshIcon} className="size-4" />
+      </Button>
+    </Tooltip>
   );
 }
 
@@ -98,17 +128,29 @@ export function SidebarUpdateBadge() {
     load.kind === "ready" && load.overview.installApp,
     load.kind === "ready" ? load.overview.local.checkedAt : undefined,
   );
+  const { starting } = useFleetUpdateActions();
   const [open, setOpen] = useState(false);
   const badge: FleetBadge = summary?.badge ?? { kind: "idle" };
-  const lit = badge.kind === "attention" || badge.kind === "running";
+  const effectiveBadge: FleetBadge =
+    starting && badge.kind !== "running"
+      ? { kind: "running", progress: 0, activity: "Starting updates" }
+      : badge;
+  const lit = effectiveBadge.kind === "attention" || effectiveBadge.kind === "running";
 
-  if (badge.kind === "restart") return <RestartButton />;
+  useEffect(() => () => setUpdatePanelOpen(false), []);
+
+  if (effectiveBadge.kind === "restart") return <RestartButton />;
+
+  const handleOpenChange = (nextOpen: boolean) => {
+    setOpen(nextOpen);
+    setUpdatePanelOpen(nextOpen);
+  };
 
   return (
-    <Popover.Root open={open} onOpenChange={setOpen}>
-      <Tooltip content={tooltipFor(badge)}>
+    <Popover.Root open={open} onOpenChange={handleOpenChange}>
+      <Tooltip content={tooltipFor(effectiveBadge)}>
         <Popover.Trigger
-          aria-label={triggerLabel(badge)}
+          aria-label={triggerLabel(effectiveBadge)}
           className={buttonClass(
             "ghost",
             "icon",
@@ -118,21 +160,21 @@ export function SidebarUpdateBadge() {
             ),
           )}
         >
-          {badge.kind === "running" ? (
-            badge.progress === 0 ? (
-              <DotSpinner variant="working" label={badge.activity} className="size-5" />
+          {effectiveBadge.kind === "running" ? (
+            effectiveBadge.progress === 0 ? (
+              <DotSpinner variant="working" label={effectiveBadge.activity} className="size-4" />
             ) : (
-              <ProgressRing progress={badge.progress} />
+              <ProgressRing progress={effectiveBadge.progress} />
             )
           ) : (
             <Icon icon={DownloadIcon} className="size-4" />
           )}
-          {badge.kind === "attention" && (
+          {effectiveBadge.kind === "attention" && (
             <span
               aria-hidden
               className="absolute top-px right-px grid h-3.5 min-w-3.5 place-items-center rounded-full bg-primary px-0.5 font-mono text-[0.5625rem] leading-none font-semibold text-on-primary tabular-nums"
             >
-              {badge.count > 9 ? "9+" : badge.count}
+              {effectiveBadge.count > 9 ? "9+" : effectiveBadge.count}
             </span>
           )}
         </Popover.Trigger>
@@ -152,7 +194,6 @@ export function SidebarUpdateBadge() {
                   load={load}
                   summary={summary}
                   waitingOnTurns={waitingOnTurns}
-                  onNavigate={() => setOpen(false)}
                 />
               </Suspense>
             )}

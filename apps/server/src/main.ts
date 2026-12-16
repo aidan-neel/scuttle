@@ -1,29 +1,45 @@
 import * as Effect from "effect/Effect";
 import { defaultServerConfig } from "./config.ts";
+import { lockDesktopDatabase, publishDesktopEndpoint } from "./desktopEndpoint.ts";
 import { installProcessGuard } from "./processGuard.ts";
 import { hydrateShellPath } from "./providers/shellPath.ts";
 import { startScuttleServer } from "./server.ts";
 
 const isAddrInUseError = (err: unknown): boolean =>
-  typeof err === "object" &&
-  err !== null &&
-  "code" in err &&
-  (err as { readonly code?: unknown }).code === "EADDRINUSE";
+  typeof err === "object" && err !== null && "code" in err && err.code === "EADDRINUSE";
+
+const config = defaultServerConfig();
+const endpoint = process.env.SCUTTLE_ENDPOINT_FILE;
+const owned = process.env.SCUTTLE_EXIT_ON_STDIN_EOF === "1";
+const instance = endpoint ? crypto.randomUUID() : undefined;
+const options = instance ? { desktopInstance: instance } : {};
 
 const startWithFallback = async () => {
-  const config = defaultServerConfig();
   try {
-    return await startScuttleServer();
+    return await startScuttleServer(config, options);
   } catch (err) {
     if (process.env.SCUTTLE_PORT_FALLBACK === "1" && config.port !== 0 && isAddrInUseError(err)) {
-      return await startScuttleServer({ port: 0 });
+      return await startScuttleServer({ ...config, port: 0 }, options);
     }
     throw err;
   }
 };
 
+const release =
+  (endpoint || owned) && config.dbPath !== ":memory:"
+    ? lockDesktopDatabase(config.dbPath)
+    : undefined;
 void hydrateShellPath();
 const handle = await startWithFallback();
+const withdraw =
+  endpoint && instance
+    ? publishDesktopEndpoint(endpoint, {
+        url: handle.url,
+        dbPath: config.dbPath,
+        version: config.version,
+        instance,
+      })
+    : undefined;
 installProcessGuard();
 process.stdout.write(
   `SCUTTLE_SERVER_READY ${JSON.stringify({ host: handle.host, port: handle.port, url: handle.url })}\n`,
@@ -43,6 +59,8 @@ const shutdown = async () => {
   }, SHUTDOWN_DEADLINE_MS);
   try {
     await handle.stop();
+    withdraw?.();
+    release?.();
   } catch (error) {
     process.stderr.write(`Scuttle server shutdown failed: ${String(error)}\n`);
     process.exit(1);
@@ -50,7 +68,13 @@ const shutdown = async () => {
   process.exit(0);
 };
 
-if (process.env.SCUTTLE_EXIT_ON_STDIN_EOF === "1") {
+if (endpoint && process.platform === "win32") {
+  process.stdin.once("data", (data: Buffer) => {
+    if (data.toString().trim() === "stop") void shutdown();
+  });
+}
+
+if (owned) {
   process.stdin.resume();
   process.stdin.once("end", () => {
     void shutdown();

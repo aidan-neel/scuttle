@@ -7,8 +7,7 @@ remote machines through `scuttle pair`, and collects usage metrics.
 Signed-in desktop profiles automatically pair with Connect. Stable and Dev have separate workspaces
 and store their machine tokens in `cloud.json` beside their respective databases. A profile that
 already owns an automatic pairing in `~/.scuttle/cloud.json` keeps it. Setting `SCUTTLE_HOME`
-explicitly selects that folder for the pairing. Keep each profile running to reach its bots and
-threads from another device.
+explicitly selects that folder for the pairing.
 
 The Scuttle Connect server implementation lives in the private `aidan-neel/scuttle-connect`
 repository rather than this repository. The desktop app, web app, local server, and CLI here talk
@@ -18,6 +17,26 @@ development, E2E runs, and tests, the local server and CLI read `SCUTTLE_CONNECT
 to `SCUTTLE_CLOUD_URL` if set).
 
 Every error body is `{ "error": "<message>" }`.
+
+## Keep Desktop online after quitting
+
+On the machine you want to reach, turn on **Keep this machine online** in **Settings → Backend**
+or **Settings → Environments**. The switch starts a per-user service for the installed profile.
+Scuttle reconnects to it when you open the app. Turning it off returns the server to the app.
+Switching restarts the server, so finish active work first. The separate window setting only
+controls whether closing the window leaves the app in the tray or menu bar.
+
+- macOS starts the LaunchAgent at sign-in. Logs are in `~/Library/Logs/Scuttle/`.
+- Linux uses a systemd user service. Scuttle tries to enable lingering so the service can run
+  before sign-in and after logout. If the user bus is unavailable, the unit stays on disk.
+  Open Scuttle in a systemd login session to retry. Check logs with
+  `journalctl --user -u scuttle-desktop.service` (Dev uses `scuttle-desktop-dev.service`).
+- Windows starts a hidden launcher at sign-in using the current user's Run key. Select the
+  Windows backend to enable it. Turn the service off before switching to WSL.
+
+The service is off by default. It needs an awake machine with a network connection. **Running**
+describes the local service. Remote access also requires a signed-in, linked profile.
+Fixed development servers do not offer this service.
 
 ## Authentication
 

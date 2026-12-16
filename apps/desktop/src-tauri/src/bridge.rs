@@ -4,6 +4,7 @@ const BRIDGE_JS: &str = include_str!("bridge.js");
 const BOOT_PLACEHOLDER: &str = "__SCUTTLE_BOOT__";
 
 pub const WINDOW_STATE_EVENT: &str = "scuttle://window-state";
+pub const SERVICE_STATE_EVENT: &str = "scuttle://background-service-state";
 pub const RUNTIME_STATE_EVENT: &str = "scuttle://runtime-state";
 pub const NAVIGATE_EVENT: &str = "scuttle://navigate";
 pub const BEFORE_QUIT_EVENT: &str = "scuttle://before-quit";
@@ -77,7 +78,7 @@ mod tests {
     const BOOT_HTML: &str = include_str!("../../boot/index.html");
     const BUILD_RS: &str = include_str!("../build.rs");
     const LIB_RS: &str = include_str!("lib.rs");
-    const CONTRACT_METHODS: [&str; 33] = [
+    const CONTRACT_METHODS: [&str; 36] = [
         "info",
         "getDesktopInfo",
         "openExternal",
@@ -108,6 +109,9 @@ mod tests {
         "getRuntimeState",
         "setRuntimePreference",
         "onRuntimeStateChange",
+        "getBackgroundServiceState",
+        "setBackgroundServiceEnabled",
+        "onBackgroundServiceStateChange",
         "getKeepRunningInBackground",
         "setKeepRunningInBackground",
         "onMovedToBackground",
@@ -158,6 +162,7 @@ mod tests {
         for event in [
             WINDOW_STATE_EVENT,
             RUNTIME_STATE_EVENT,
+            SERVICE_STATE_EVENT,
             NAVIGATE_EVENT,
             BEFORE_QUIT_EVENT,
             MOVED_TO_BACKGROUND_EVENT,

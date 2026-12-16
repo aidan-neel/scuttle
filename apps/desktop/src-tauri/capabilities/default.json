@@ -32,6 +32,8 @@
     "allow-set-runtime-preference",
     "allow-retry-backend",
     "allow-report-renderer-error",
+    "allow-get-background-service-state",
+    "allow-set-background-service-enabled",
     "allow-get-keep-running-in-background",
     "allow-set-keep-running-in-background"
   ]

@@ -48,7 +48,7 @@ pub struct ShellLauncher {
 }
 
 impl ShellLauncher {
-    fn local_spec(&self) -> Result<ServerSpec, String> {
+    pub(crate) fn local_spec(&self) -> Result<ServerSpec, String> {
         let script = self.resources.server_script.clone().ok_or(MISSING_SERVER)?;
         let env = local_env(&LocalEnv {
             db_path: self.db_path.clone(),

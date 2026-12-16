@@ -5,6 +5,7 @@ struct ThreadScreen: View {
     let store: ScuttleStore
     let threadId: String
     let initialDraft: String
+    let showingMenu: Bool
     var badgeCount: Int = 0
     let leading: HeaderLeading
     let onLeading: () -> Void
@@ -22,15 +23,14 @@ struct ThreadScreen: View {
     @State private var outgoing: OutgoingMessage?
     @State private var retryError: String?
 
+    private enum TranscriptAnchor { case bottom }
+
     private let pageSize = 16
     private var turnSpacing: CGFloat { bot == nil ? 24 : 16 }
 
     var body: some View {
         VStack(spacing: 0) {
-            GeometryReader { proxy in
-                conversation
-                    .modifier(TranscriptHeight(height: proxy.size.height, limit: proxy.size.height))
-            }
+            viewport
             dock
         }
         .task(id: "\(store.activeEnvironmentId ?? ""):\(threadId)") {
@@ -42,13 +42,26 @@ struct ThreadScreen: View {
         }
     }
 
+    private var viewport: some View {
+        ScrollViewReader { scroll in
+            GeometryReader { proxy in
+                conversation
+                    .modifier(TranscriptHeight(height: proxy.size.height, limit: proxy.size.height))
+            }
+            .onChange(of: showingMenu) {
+                guard !showingMenu, following else { return }
+                scroll.scrollTo(TranscriptAnchor.bottom, anchor: .bottom)
+            }
+        }
+    }
+
     private var conversation: some View {
         ScuttleScroll(anchorsToBottom: true) {
             VStack(alignment: .leading, spacing: turnSpacing) { transcript }
                 .scrollTargetLayout()
-                .padding(.horizontal, 20)
+                .padding(.horizontal, 16)
                 .padding(.top, 12)
-                .padding(.bottom, 20)
+            Color.clear.frame(height: 20).id(TranscriptAnchor.bottom)
         }
         .scrollPosition($position, anchor: .bottom)
         .onScrollPhaseChange { _, phase, context in scrollChanged(phase, geometry: context.geometry) }
@@ -122,14 +135,13 @@ struct ThreadScreen: View {
     }
 
     @ViewBuilder private var transcript: some View {
-        let host = store.activeEnvironment.map(prefs.name) ?? "This machine"
         if let detail = state?.detail {
             let handoffs = Dictionary(grouping: detail.environmentHandoffs ?? [], by: \.afterTurnId)
             let recent = visibleTurns(detail.turns)
             if recent.startIndex == 0 {
-                ForEach(handoffs[nil] ?? []) { EnvironmentHandoffCard(handoff: $0, hostName: host) }
+                ForEach(handoffs[nil] ?? []) { EnvironmentHandoffCard(handoff: $0, store: store) }
             }
-            rows(recent, in: detail, handoffs: handoffs, host: host)
+            rows(recent, in: detail, handoffs: handoffs)
             if let streaming = state?.streaming, !detail.turns.contains(where: { $0.id == streaming.turnId }) {
                 StreamingTurnView(streaming: streaming, isBotThread: bot != nil)
             }
@@ -181,7 +193,7 @@ struct ThreadScreen: View {
 
     private func rows(
         _ turns: ArraySlice<ThreadTurn>, in detail: ThreadDetail,
-        handoffs: [String?: [EnvironmentHandoff]], host: String
+        handoffs: [String?: [EnvironmentHandoff]]
     ) -> some View {
         let isBot = bot != nil
         let spacing = turnSpacing
@@ -213,7 +225,7 @@ struct ThreadScreen: View {
                     .equatable()
                     .modifier(TranscriptResize(enabled: !snapshot && !reduced && turn.id == detail.turns.last?.id))
 
-                ForEach(handoffs[turn.id] ?? []) { EnvironmentHandoffCard(handoff: $0, hostName: host) }
+                ForEach(handoffs[turn.id] ?? []) { EnvironmentHandoffCard(handoff: $0, store: store) }
             }
             .modifier(SendEntrance(sent: snapshot || reduced ? nil : entry.message?.sent))
         }

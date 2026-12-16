@@ -9,6 +9,7 @@ use serde_json::{Value, json};
 use tauri::{AppHandle, Manager, State, Url, WebviewWindow, Window};
 
 use crate::background::{self, CloseSource};
+use crate::background_service::{FIXED, ServiceState};
 use crate::bridge::DesktopInfo;
 use crate::file_save::{self, SaveFileInput, SavedFile};
 use crate::lens::{LensCaptureSession, LensSubmitPayload, LensTargetInput};
@@ -267,4 +268,23 @@ pub fn set_keep_running_in_background(shell: State<'_, Shell>, enabled: bool) ->
     shell.background.set_keep_running(enabled).map_err(|error| {
         format!("Could not save the background setting, so it is unchanged: {error}")
     })
+}
+
+#[tauri::command]
+pub async fn get_background_service_state(shell: State<'_, Shell>) -> Reply<ServiceState> {
+    Ok(shell.runtime().map_or_else(
+        || ServiceState::unsupported(FIXED),
+        |runtime| runtime.service_state(),
+    ))
+}
+
+#[tauri::command]
+pub async fn set_background_service_enabled(
+    shell: State<'_, Shell>,
+    enabled: bool,
+) -> Reply<ServiceState> {
+    match shell.runtime() {
+        Some(runtime) => runtime.set_service(enabled).await,
+        None => Ok(ServiceState::unsupported(FIXED)),
+    }
 }

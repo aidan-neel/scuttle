@@ -389,10 +389,12 @@ impl UpdateController {
         self.set(self.state().applying());
         self.log
             .info("update-apply", &json!({ "version": update.version }));
-        if let Some(runtime) = &self.runtime {
-            runtime.stop().await;
-        }
-        if let Err(error) = update.install(&bytes) {
+        let stopped = match &self.runtime {
+            Some(runtime) => runtime.stop_for_update().await,
+            None => Ok(()),
+        };
+        let install = stopped.and_then(|()| update.install(&bytes).map_err(|e| e.to_string()));
+        if let Err(error) = install {
             let message = format!("The update could not be installed: {error}");
             self.log
                 .error("update-install-failed", &json!({ "error": message }));
@@ -404,7 +406,9 @@ impl UpdateController {
                 update,
                 bytes: Some(bytes),
             });
-            if let Some(runtime) = &self.runtime {
+            if let Some(runtime) = &self.runtime
+                && runtime.server_url().is_empty()
+            {
                 runtime.start(true).await;
             }
             self.set(self.state().failed(message.clone()));

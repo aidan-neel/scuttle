@@ -43,8 +43,9 @@ struct WorkspacePool {
     let targets: [Target]
     let projects: [Entry]
 
-    @MainActor init(_ store: ScuttleStore) {
+    @MainActor init(_ store: ScuttleStore, environmentId: String? = nil) {
         let machines = store.environments.compactMap { env -> Target? in
+            if let environmentId, environmentId != env.id { return nil }
             guard env.isOnline, let connection = store.connections[env.id],
                   connection.transport.route != .offline, let workspace = connection.workspace else { return nil }
 

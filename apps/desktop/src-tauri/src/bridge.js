@@ -9,6 +9,7 @@
   const EVENTS = {
     windowState: "scuttle://window-state",
     updateState: "scuttle://update-state",
+    serviceState: "scuttle://background-service-state",
     runtimeState: "scuttle://runtime-state",
     voiceHotkey: "scuttle://voice-hotkey",
     navigate: "scuttle://navigate",
@@ -97,6 +98,7 @@
   const windowState = createState(EVENTS.windowState, "get_window_state");
   const updateState = createState(EVENTS.updateState, "get_update_state");
   const runtimeState = createState(EVENTS.runtimeState, "get_runtime_state");
+  const onServiceState = createSignal(EVENTS.serviceState);
   const onVoiceHotkey = createSignal(EVENTS.voiceHotkey);
   const onBeforeQuit = createSignal(EVENTS.beforeQuit);
   const onMovedToBackground = createSignal(EVENTS.movedToBackground);
@@ -235,6 +237,10 @@
           },
         }),
       onRuntimeStateChange: runtimeState.subscribe,
+      getBackgroundServiceState: () => invoke("get_background_service_state"),
+      setBackgroundServiceEnabled: (enabled) =>
+        invoke("set_background_service_enabled", { enabled: enabled === true }),
+      onBackgroundServiceStateChange: onServiceState,
       getKeepRunningInBackground: () => invoke("get_keep_running_in_background"),
       setKeepRunningInBackground: (enabled) =>
         invoke("set_keep_running_in_background", { enabled: enabled === true }),

@@ -36,7 +36,7 @@ struct DraftThreadCanvas: View {
                     StartingWorkLine()
                         .transition(.opacity)
                 }
-                .padding(.horizontal, 20)
+                .padding(.horizontal, 16)
                 .padding(.top, 12)
                 .padding(.bottom, 16)
             }

@@ -1,4 +1,5 @@
 mod background;
+mod background_service;
 mod bridge;
 mod commands;
 mod file_save;
@@ -29,6 +30,16 @@ mod window_frame;
 mod wsl;
 
 pub fn run() {
+    let context = tauri::generate_context!();
+    if std::env::args_os().nth(1).as_deref()
+        == Some(background_service::headless::HEADLESS.as_ref())
+    {
+        if let Err(error) = background_service::headless::run(&context) {
+            eprintln!("Could not start Scuttle in the background: {error}");
+            std::process::exit(1);
+        }
+        return;
+    }
     install_crypto_provider();
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
@@ -69,12 +80,14 @@ pub fn run() {
             commands::set_runtime_preference,
             commands::retry_backend,
             commands::report_renderer_error,
+            commands::get_background_service_state,
+            commands::set_background_service_enabled,
             commands::get_keep_running_in_background,
             commands::set_keep_running_in_background,
         ])
         .on_window_event(shell::on_window_event)
         .setup(shell::setup)
-        .build(tauri::generate_context!());
+        .build(context);
 
     match app {
         Ok(app) => app.run(shell::on_run_event),

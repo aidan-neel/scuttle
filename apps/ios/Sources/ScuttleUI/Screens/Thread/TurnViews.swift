@@ -26,13 +26,13 @@ struct TurnView: View, Equatable {
             if let workerTitle, turn.userMessage.hasPrefix("You are a delegated worker ") {
                 DisclosureGroup {
                     Text(turn.userMessage)
-                        .font(.geist(size: 15))
+                        .font(.geist(size: 16))
                         .foregroundStyle(palette.fgMuted)
                         .lineSpacing(3)
                         .textSelection(.enabled)
                 } label: {
                     Text(workerTitle)
-                        .font(.geist(size: 17, weight: .medium))
+                        .font(.geist(size: 18, weight: .medium))
                         .foregroundStyle(palette.fg)
                         .frame(minHeight: 44)
                 }
@@ -73,17 +73,17 @@ struct TurnView: View, Equatable {
                     if !isInternal {
                         Button(action: retry) {
                             Text("Retry")
-                                .font(.geist(size: 14, weight: .semibold))
+                                .font(.geist(size: 15, weight: .semibold))
                                 .foregroundStyle(palette.fg)
                                 .padding(.horizontal, 14)
-                                .frame(height: 32)
+                                .frame(minHeight: 32)
                                 .background(palette.chipFill, in: Capsule())
                                 .contentShape(Capsule())
                         }
                         .buttonStyle(PressableStyle(pressedScale: 0.95))
                     }
                 }
-                .font(.geist(size: 15)).frame(minHeight: 36).accessibilityHint(turn.error ?? "")
+                .font(.geist(size: 16)).frame(minHeight: 36).accessibilityHint(turn.error ?? "")
             }
         }
         .animation(reduced || snapshot ? nil : Motion.gentle, value: turn.approvals)
@@ -146,7 +146,6 @@ struct UserBubble: View {
     var sent: Date?
 
     @Environment(\.palette) private var palette
-    @ScaledMetric(relativeTo: .body) private var size = 17.0
 
     var body: some View {
         VStack(alignment: .trailing, spacing: 6) {
@@ -159,10 +158,10 @@ struct UserBubble: View {
 
             if !text.isEmpty {
                 Text(verbatim: text)
-                    .font(.geist(size: size))
+                    .font(.geist(size: 17.5))
                     .foregroundStyle(primary ? palette.onPrimary : palette.fg)
                     .lineSpacing(4)
-                    .padding(.horizontal, primary ? 12 : 14)
+                    .padding(.horizontal, primary ? 10 : 12)
                     .padding(.vertical, primary ? 6 : 8)
                     .background(
                         primary ? palette.primaryFill : palette.bubble,

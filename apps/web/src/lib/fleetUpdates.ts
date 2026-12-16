@@ -5,6 +5,7 @@ import type {
   FleetUpdateOverview,
   LinkedEnvironment,
 } from "@scuttle/contracts";
+import { omitUndefined } from "@scuttle/shared/object";
 
 export const THIS_MACHINE = "This machine";
 
@@ -29,18 +30,66 @@ export const reconcileDesktopUpdates = (
   overview: FleetUpdateOverview,
   desktop: DesktopUpdateState | null,
 ): FleetUpdateOverview => {
-  const suppress =
-    desktop?.status === "unsupported" ||
-    (desktop?.status === "up-to-date" && isDesktopUpToDateAuthoritative(overview, desktop));
-  if (!suppress) return overview;
-  return {
-    ...overview,
-    installApp: false,
-    local: {
-      ...overview.local,
-      items: overview.local.items.filter((item) => item.kind !== "scuttle"),
-    },
+  if (desktop === null) return overview;
+
+  const { local } = overview;
+  const existing = local.items.find((item) => item.kind === "scuttle");
+  const upsert = (
+    state: EnvironmentUpdateItemState,
+    installApp: boolean,
+    message?: string,
+  ): FleetUpdateOverview => {
+    const item: EnvironmentUpdateItem = {
+      id: "scuttle",
+      kind: "scuttle",
+      name: existing?.name ?? "Scuttle desktop app",
+      currentVersion: desktop.currentVersion,
+      ...omitUndefined({
+        latestVersion: desktop.latestVersion ?? existing?.latestVersion,
+        message,
+      }),
+      state,
+    };
+    const items =
+      existing === undefined
+        ? [item, ...local.items]
+        : local.items.map((entry) => (entry === existing ? item : entry));
+
+    return { ...overview, installApp, local: { ...local, items } };
   };
+
+  switch (desktop.status) {
+    case "unsupported":
+    case "up-to-date":
+      if (desktop.status === "up-to-date" && !isDesktopUpToDateAuthoritative(overview, desktop))
+        return overview;
+
+      return {
+        ...overview,
+        installApp: false,
+        local: { ...local, items: local.items.filter((item) => item.kind !== "scuttle") },
+      };
+    case "available":
+      return existing === undefined ? upsert("available", overview.installApp) : overview;
+    case "downloading": {
+      const message =
+        typeof desktop.progress === "number"
+          ? `Downloading… ${Math.round(desktop.progress)}%`
+          : "Downloading update…";
+
+      return upsert("updating", overview.installApp, message);
+    }
+    case "applying":
+      return upsert("updating", false, "Restarting…");
+    case "ready":
+      return upsert("restart-required", false, desktop.message ?? "Restart to finish updating.");
+    case "error":
+      if (existing === undefined && !overview.installApp) return overview;
+
+      return upsert("failed", false, desktop.message ?? "Update failed.");
+    default:
+      return overview;
+  }
 };
 
 export interface FleetFailure {
@@ -163,12 +212,18 @@ export const fleetNotes = (overview: FleetUpdateOverview): ReadonlyArray<FleetNo
     return env.status === "offline" && waiting ? [{ kind: "offline", machine: env.name }] : [];
   });
 
+const isUpdating = (item: EnvironmentUpdateItem) => item.state === "updating";
+
 const remoteRunning = (env: LinkedEnvironment) =>
   env.status === "online" &&
-  (env.updates?.run?.phase === "running" || env.pendingUpdate !== undefined);
+  (env.updates?.run?.phase === "running" ||
+    env.pendingUpdate !== undefined ||
+    env.updates?.items.some(isUpdating));
 
 export const isFleetRunning = (overview: FleetUpdateOverview): boolean =>
-  overview.local.run?.phase === "running" || remoteEnvironments(overview).some(remoteRunning);
+  overview.local.run?.phase === "running" ||
+  overview.local.items.some(isUpdating) ||
+  remoteEnvironments(overview).some(remoteRunning);
 
 const activityLabel = (rows: ReadonlyArray<FleetUpdateRow>) => {
   const names = rows.filter((row) => row.state === "updating").map((row) => row.item.name);
@@ -234,4 +289,65 @@ export const checkedLabel = (age: string): string => {
   if (age === "") return "";
 
   return age === "now" ? "Checked just now" : `Checked ${age} ago`;
+};
+
+export interface FleetUpdateToast {
+  readonly id: string;
+  readonly tone: "success" | "restart" | "error";
+  readonly title: string;
+  readonly detail?: string;
+}
+
+const completionToast = (
+  tone: FleetUpdateToast["tone"],
+  title: string,
+  detail?: string,
+): FleetUpdateToast => ({
+  id: JSON.stringify([tone, title, detail]),
+  tone,
+  title,
+  ...omitUndefined({ detail }),
+});
+
+export const summarizeUpdateCompletion = (
+  prev: FleetSummary,
+  next: FleetSummary,
+): FleetUpdateToast | null => {
+  if (!prev.running || next.running) return null;
+
+  const failed = next.rows.filter((row) => row.state === "failed");
+  const updated = next.rows.filter((row) => row.state === "updated");
+  const updatedCount = updated.length > 0 ? `${updated.length} updated` : undefined;
+
+  if (next.badge.kind === "restart") {
+    const detail = failed.length > 0 ? `${failed.length} failed` : updatedCount;
+
+    return completionToast("restart", "Restart to finish updating", detail);
+  }
+
+  const [failure] = failed;
+  if (failure !== undefined) {
+    if (failed.length > 1)
+      return completionToast("error", `${failed.length} updates failed`, updatedCount);
+
+    const detail = failure.failure ? failureLabel(failure.failure) : updatedCount;
+
+    return completionToast("error", `${failure.item.name} failed to update`, detail);
+  }
+
+  const [success] = updated;
+  if (success !== undefined) {
+    const title =
+      updated.length === 1 ? `${success.item.name} updated` : `${updated.length} updates installed`;
+    if (updated.length === 1 && success.latestVersion)
+      return completionToast("success", title, `v${success.latestVersion}`);
+
+    const detail = updated.length <= 3 ? updated.map((row) => row.item.name).join(", ") : undefined;
+
+    return completionToast("success", title, detail);
+  }
+
+  return next.count === 0
+    ? completionToast("success", "Updates installed", "Everything is up to date.")
+    : null;
 };

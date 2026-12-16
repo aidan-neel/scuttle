@@ -7,6 +7,7 @@ use serde_json::json;
 use tokio::sync::Notify;
 use tokio::time::Instant;
 
+use crate::background_service::{Service, ServiceState};
 use crate::log::Level;
 use crate::runtime_pref::{
     BackendMode, ModeInputs, Preference, RuntimeState, pick_default_distro, write_preference,
@@ -16,6 +17,9 @@ use crate::wsl::WslDistro;
 
 #[path = "runtime_request.rs"]
 mod request;
+
+#[path = "runtime_service.rs"]
+mod service;
 
 use request::Requested;
 
@@ -53,6 +57,7 @@ pub trait Launcher: Send + Sync {
 
 pub enum RuntimeEvent {
     State(RuntimeState),
+    Service(ServiceState),
     Serving(String),
     Navigate(String),
     Log(Level, &'static str, serde_json::Value),
@@ -67,6 +72,8 @@ struct Inner {
     generation: u64,
     restart_attempt: u32,
     halted: bool,
+    service_error: Option<String>,
+    service_reason: Option<String>,
 }
 
 /// Owns the backend server: launch, local fallback, health watchdog, restarts, and switching.
@@ -78,7 +85,8 @@ pub struct RuntimeController {
     inputs: ModeInputs,
     pub(crate) http: reqwest::Client,
     inner: Mutex<Inner>,
-    switching: tokio::sync::Mutex<()>,
+    service: Result<Service, String>,
+    pub(crate) switching: tokio::sync::Mutex<()>,
     pub(crate) wake: Notify,
     epoch: Instant,
 }
@@ -90,6 +98,7 @@ impl RuntimeController {
         data_dir: PathBuf,
         inputs: ModeInputs,
         http: reqwest::Client,
+        service: Result<Service, String>,
     ) -> Arc<Self> {
         Arc::new(Self {
             launcher,
@@ -101,6 +110,7 @@ impl RuntimeController {
             }),
             inputs,
             http,
+            service,
             switching: tokio::sync::Mutex::new(()),
             wake: Notify::new(),
             epoch: Instant::now(),
@@ -208,6 +218,7 @@ impl RuntimeController {
     /// Starts the preferred backend. When the preference cannot pick WSL, the local server
     /// starts and settles without waiting for `wsl.exe -l -v`.
     pub async fn start(self: &Arc<Self>, navigate: bool) {
+        let _switch = self.switching.lock().await;
         self.lock().halted = false;
         let (requested, started) = if self.inputs.starts_local_without_distros() {
             self.refresh_distros();
@@ -217,7 +228,7 @@ impl RuntimeController {
                 distro: desired.wsl_distro,
                 distros: None,
             };
-            (requested, Some(self.launcher.start(Target::Local).await))
+            (requested, Some(self.start_target(Target::Local).await))
         } else if let Some(requested) = Requested::configured(&self.inputs) {
             self.refresh_distros();
             (requested, None)
@@ -265,7 +276,7 @@ impl RuntimeController {
                     unused.stop(false).await;
                 }
                 match target {
-                    Some(target) => self.launcher.start(target).await,
+                    Some(target) => self.start_target(target).await,
                     None => Err(NO_DISTRO.to_owned()),
                 }
             }
@@ -284,7 +295,7 @@ impl RuntimeController {
             (Err(failure), _) => failure,
         };
         if requested.mode == BackendMode::Wsl
-            && let Ok(server) = self.launcher.start(Target::Local).await
+            && let Ok(server) = self.start_target(Target::Local).await
         {
             let error = Some(failure);
             let state = self.settle(
@@ -334,6 +345,7 @@ impl RuntimeController {
             state.active_wsl_distro = target.distro();
             state.error = error;
         });
+        self.emit_service();
         if navigate {
             (self.sink)(RuntimeEvent::Navigate(url));
         }
@@ -360,6 +372,9 @@ impl RuntimeController {
         let Ok(_switch) = self.switching.try_lock() else {
             return Err("A backend runtime switch is already in progress.".into());
         };
+        if mode == BackendMode::Wsl && self.service.as_ref().is_ok_and(Service::enabled) {
+            return Err("Turn off the background service before switching to WSL.".into());
+        }
         let requested_distro = wsl_distro
             .map(|name| name.trim().to_owned())
             .filter(|name| !name.is_empty());
@@ -423,16 +438,7 @@ impl RuntimeController {
             state.switching = true;
             state.error = None;
         });
-        let previous = {
-            let mut inner = self.lock();
-            inner.generation += 1;
-            inner.restart_attempt = 0;
-            inner.active.take()
-        };
-        self.wake.notify_waiters();
-        if let Some(previous) = previous {
-            previous.stop(false).await;
-        }
+        self.detach().await;
         let result = self.launch(requested, true, None).await;
         if matches!(&result, Ok(s) if s.active_mode == mode && s.error.is_none()) {
             self.persist_choice(&preference);
@@ -457,16 +463,8 @@ impl RuntimeController {
 
     /// Stops the backend and any pending restart. [`Self::start`] brings it back.
     pub async fn stop(&self) {
-        let previous = {
-            let mut inner = self.lock();
-            inner.halted = true;
-            inner.generation += 1;
-            inner.active.take()
-        };
-        self.wake.notify_waiters();
-        if let Some(previous) = previous {
-            previous.stop(false).await;
-        }
+        self.lock().halted = true;
+        self.detach().await;
     }
 }
 

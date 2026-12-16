@@ -80,7 +80,7 @@ struct ComposerCard<Attach: View, Model: View>: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
-        .font(.geist(size: 17))
+        .font(.geist(size: 17.5))
         .foregroundStyle(palette.fg)
         .padding(.horizontal, isExpanded ? 4 : 6)
         .padding(.top, isExpanded ? 9 : 7)
@@ -111,10 +111,10 @@ struct ModelCapsule: View {
                         .foregroundStyle(palette.fgMuted)
                 }
             }
-            .font(.geist(size: 14, weight: .medium))
+            .font(.geist(size: 14.5, weight: .medium))
             .lineLimit(1)
             .padding(.horizontal, 12)
-            .frame(height: 36)
+            .frame(minHeight: 36)
             .background(palette.chipFill, in: Capsule())
             .contentShape(Capsule())
         }
