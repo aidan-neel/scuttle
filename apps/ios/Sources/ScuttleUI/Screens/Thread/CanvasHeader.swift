@@ -82,10 +82,10 @@ struct HeaderTitle: View {
         Button(action: action) {
             HStack(spacing: 8) {
                 if let bot {
-                    BotIdenticonView(avatar: bot.avatar ?? BotAvatar(), size: 24, mood: .idle)
+                    BotIdenticonView(avatar: bot.avatar ?? BotAvatar(), size: 26, mood: .idle)
                 }
                 Text(title)
-                    .font(.geist(size: 17, weight: .medium))
+                    .font(.geist(size: 18, weight: .medium))
                     .foregroundStyle(palette.fg)
                     .lineLimit(1)
             }

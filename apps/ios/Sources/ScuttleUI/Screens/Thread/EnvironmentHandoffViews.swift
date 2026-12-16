@@ -20,11 +20,11 @@ struct EnvironmentHandoffCard: View {
 
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Moved to \(targetLabel)")
-                        .font(.geist(size: 13.5, weight: .medium))
+                        .font(.geist(size: 15, weight: .medium))
                         .foregroundStyle(palette.fg)
                         .lineLimit(1)
                     Text(metaText)
-                        .font(.geist(size: 12))
+                        .font(.geist(size: 13.5))
                         .foregroundStyle(palette.fgMuted)
                         .lineLimit(1)
                 }
@@ -39,10 +39,10 @@ struct EnvironmentHandoffCard: View {
                         ScuttleIcon(.chevronDown, size: 13)
                             .rotationEffect(.degrees(isExpanded ? 180 : 0))
                     }
-                    .font(.geist(size: 12, weight: .medium))
+                    .font(.geist(size: 13.5, weight: .medium))
                     .foregroundStyle(palette.fgMuted)
                     .padding(.horizontal, 8)
-                    .frame(height: 28)
+                    .frame(minHeight: 28)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(PressableStyle(pressedScale: 0.96))
@@ -54,7 +54,7 @@ struct EnvironmentHandoffCard: View {
                 Hairline()
                 VStack(alignment: .leading, spacing: 8) {
                     Text(cwdLine)
-                        .font(.geist(size: 11.5, mono: true))
+                        .font(.geist(size: 13, mono: true))
                         .foregroundStyle(palette.fgSubtle)
                         .lineLimit(1)
                         .truncationMode(.middle)
@@ -127,10 +127,10 @@ struct MoveEnvironmentSheet: View {
                                 StatusDot(color: destination.isOnline ? palette.success : palette.fgSubtle)
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(destination.name)
-                                        .font(.geist(size: 14.5, weight: .medium))
+                                        .font(.geist(size: 16, weight: .medium))
                                         .foregroundStyle(palette.fg)
                                     Text(destination.detail)
-                                        .font(.geist(size: 11.5, mono: true))
+                                        .font(.geist(size: 13, mono: true))
                                         .foregroundStyle(palette.fgSubtle)
                                 }
                                 Spacer()
@@ -156,7 +156,7 @@ struct MoveEnvironmentSheet: View {
 
                 if let errorMessage {
                     Label(errorMessage, icon: .dangerCircle)
-                        .font(.geist(size: 13))
+                        .font(.geist(size: 14.5))
                         .foregroundStyle(palette.warning)
                 }
 

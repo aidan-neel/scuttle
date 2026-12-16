@@ -82,7 +82,7 @@ struct DrawerDock: View {
                 .accessibilityLabel("Clear search")
             }
         }
-        .font(.geist(size: 17))
+        .font(.geist(size: 17.5))
         .padding(.leading, 18)
         .padding(.trailing, query.isEmpty ? 18 : 8)
         .frame(height: controlHeight)
@@ -136,7 +136,7 @@ struct DrawerDock: View {
             scope = item
         } label: {
             Text(item.rawValue)
-                .font(.geist(size: 15, weight: .medium))
+                .font(.geist(size: 15.5, weight: .medium))
                 .foregroundStyle(isActive ? palette.onPrimary : palette.fg)
                 .padding(.horizontal, compact ? 8 : 14)
                 .frame(minWidth: 44, minHeight: 36)
