@@ -1,6 +1,8 @@
+import { Menu } from "@base-ui/react/menu";
 import {
   Check as CheckIcon,
   Copy as CopyIcon,
+  Dots as DotsIcon,
   EditOne as EditOneIcon,
   Folder as FolderIcon,
   Trash as TrashIcon,
@@ -12,6 +14,12 @@ import { SearchField } from "@/components/settings/primitives.tsx";
 import { MarkdownView } from "@/components/thread/MarkdownView.tsx";
 import { Button } from "@/components/ui/Button.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
+import {
+  MENU_ITEM_CLASS,
+  MENU_ITEM_DANGER_CLASS,
+  MenuPopup,
+  MenuSeparator,
+} from "@/components/ui/Menu.tsx";
 import { getDesktopBridge } from "@/lib/desktopBridge.ts";
 import { cn } from "@/lib/utils.ts";
 import { useWorkspaceActions } from "@/lib/workspace.tsx";
@@ -284,31 +292,26 @@ export function SkillsCatalogPane({
             <p className="text-label text-fg-muted">Select a skill to inspect its instructions.</p>
           ) : (
             <>
-              <div className="mb-4 flex flex-wrap items-start justify-between gap-3 border-b border-line pb-3.5">
-                <div className="min-w-0 space-y-1">
-                  <div className="flex items-center gap-2">
-                    <h2 className="truncate text-title font-semibold text-fg">{activeSkill.id}</h2>
-                    {activeSkill.source === "personal" && (
-                      <span className="rounded-chip bg-fg/6 px-1.5 py-0.5 text-meta text-fg-muted">
-                        {activeSkill.overridesBuiltIn ? "Override" : "Personal"}
-                      </span>
-                    )}
-                    {editedSet.has(activeSkill.id) && (
-                      <span className="rounded-chip bg-primary/15 px-1.5 py-0.5 text-meta text-input">
-                        Local edit
-                      </span>
-                    )}
-                  </div>
-                  <code className="block truncate font-mono text-meta text-fg-faint">
-                    {activeSkill.path}
-                  </code>
+              <div className="mb-4 flex items-center justify-between gap-3 border-b border-line pb-3">
+                <div className="flex min-w-0 items-center gap-2">
+                  <h2 className="truncate text-title font-semibold text-fg">{activeSkill.id}</h2>
+                  {activeSkill.source === "personal" && (
+                    <span className="rounded-chip bg-fg/6 px-1.5 py-0.5 text-meta text-fg-muted">
+                      {activeSkill.overridesBuiltIn ? "Override" : "Personal"}
+                    </span>
+                  )}
+                  {editedSet.has(activeSkill.id) && (
+                    <span className="rounded-chip bg-primary/15 px-1.5 py-0.5 text-meta text-input">
+                      Local edit
+                    </span>
+                  )}
                 </div>
                 <div className="flex shrink-0 items-center gap-1.5">
                   {editing ? (
                     <>
                       <Button
                         variant="ghost"
-                        size="sm"
+                        size="md"
                         disabled={saving}
                         onClick={() => {
                           setEditing(false);
@@ -319,7 +322,7 @@ export function SkillsCatalogPane({
                       </Button>
                       <Button
                         variant="primary"
-                        size="sm"
+                        size="md"
                         disabled={saving}
                         onClick={() => void saveEdit(activeSkill)}
                       >
@@ -330,7 +333,7 @@ export function SkillsCatalogPane({
                     <>
                       <Button
                         variant="secondary"
-                        size="sm"
+                        size="md"
                         disabled={saving}
                         onClick={() => void startEditing(activeSkill)}
                       >
@@ -339,43 +342,58 @@ export function SkillsCatalogPane({
                       </Button>
                       <Button
                         variant="ghost"
-                        size="sm"
+                        size="md"
                         onClick={() => onAskAgentToEdit(activeSkill)}
                       >
                         Edit with agent
                       </Button>
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => copyCommand(activeSkill.command)}
-                      >
-                        <Icon icon={copied ? CheckIcon : CopyIcon} />
-                        {copied ? "Copied" : "Copy"}
-                      </Button>
-                      {activeSkill.source === "personal" && (
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          disabled={saving}
-                          onClick={() => void removePersonalSkill(activeSkill)}
+                      <Menu.Root>
+                        <Menu.Trigger
+                          render={
+                            <Button variant="ghost" size="icon" aria-label="More skill actions" />
+                          }
                         >
-                          <Icon icon={TrashIcon} />
-                          {activeSkill.overridesBuiltIn ? "Revert" : "Delete"}
-                        </Button>
-                      )}
-                      {openFolder !== undefined && (
-                        <Button
-                          variant="ghost"
-                          size="icon-sm"
-                          aria-label="Open skill folder"
-                          onClick={() => {
-                            const dir = activeSkill.path.replace(/\/[^/]+$/, "");
-                            void openFolder(dir);
-                          }}
-                        >
-                          <Icon icon={FolderIcon} />
-                        </Button>
-                      )}
+                          <Icon icon={DotsIcon} />
+                        </Menu.Trigger>
+                        <MenuPopup align="end" label="Skill actions">
+                          <Menu.Item
+                            className={MENU_ITEM_CLASS}
+                            onClick={() => copyCommand(activeSkill.command)}
+                          >
+                            <Icon icon={copied ? CheckIcon : CopyIcon} />
+                            <span>{copied ? "Copied command" : "Copy command"}</span>
+                          </Menu.Item>
+                          {openFolder !== undefined && (
+                            <Menu.Item
+                              className={MENU_ITEM_CLASS}
+                              onClick={() => {
+                                const dir = activeSkill.path.replace(/\/[^/]+$/, "");
+                                void openFolder(dir);
+                              }}
+                            >
+                              <Icon icon={FolderIcon} />
+                              <span>Open folder</span>
+                            </Menu.Item>
+                          )}
+                          {activeSkill.source === "personal" && (
+                            <>
+                              <MenuSeparator />
+                              <Menu.Item
+                                className={MENU_ITEM_DANGER_CLASS}
+                                disabled={saving}
+                                onClick={() => void removePersonalSkill(activeSkill)}
+                              >
+                                <Icon icon={TrashIcon} />
+                                <span>
+                                  {activeSkill.overridesBuiltIn
+                                    ? "Revert override"
+                                    : "Delete skill"}
+                                </span>
+                              </Menu.Item>
+                            </>
+                          )}
+                        </MenuPopup>
+                      </Menu.Root>
                     </>
                   )}
                 </div>
