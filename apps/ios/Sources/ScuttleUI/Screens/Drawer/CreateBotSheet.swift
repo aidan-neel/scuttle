@@ -225,6 +225,10 @@ struct BotIdentityFields: View {
         }
         .padding(16)
         .background(palette.panel, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: 24, style: .continuous)
+                .strokeBorder(palette.edge, lineWidth: 1)
+        }
     }
 
     private func gridColumns(_ count: Int) -> [GridItem] {

@@ -16,6 +16,7 @@ struct DrawerView: View {
     @State private var query = ""
     @State private var scope: SearchScope = .all
     @State private var showPinned = true
+    @State private var lockedBotOrder: [String] = []
     @State private var pendingBot: PendingBot?
     @State private var deleting: UnifiedThread?
     @State private var deleteError: String?
@@ -29,24 +30,25 @@ struct DrawerView: View {
     var body: some View {
         let index = DrawerIndex(store: store, prefs: prefs, query: query, scope: scope, selected: selected)
         let isFiltering = index.isFiltering
-        let bots = index.bots
+        let freshBots = index.bots
+        let bots = isFiltering ? freshBots : DrawerIndex.stabilized(freshBots, preserving: lockedBotOrder)
         let needsRecovery = store.environmentsError != nil || WorkspaceAvailability(store) == .unavailable
-        let focus = phase == .closed && !isFiltering ? bots.first(where: { index.isCurrent($0) })?.id : nil
 
-        ScrollViewReader { scroll in
-            ScuttleActionList {
-                listing(index, bots: bots)
-            }
-            .onChange(of: phase) {
-                pendingBot = nil
-                if phase == .closing { searchFocused = false }
-                if phase == .closed { endSearch() }
-            }
-            .onChange(of: focus) {
-                guard focus != nil else { return }
-                var transaction = Transaction()
-                transaction.disablesAnimations = true
-                withTransaction(transaction) { scroll.scrollTo("bots-header", anchor: .top) }
+        ScuttleActionList {
+            listing(index, bots: bots)
+        }
+        .onAppear {
+            if phase == .open { lockedBotOrder = freshBots.map(\.id) }
+        }
+        .onChange(of: phase) {
+            pendingBot = nil
+            if phase == .open { lockedBotOrder = freshBots.map(\.id) }
+            if phase == .closing { searchFocused = false }
+            if phase == .closed { endSearch() }
+        }
+        .onChange(of: freshBots.isEmpty) {
+            if phase == .open && lockedBotOrder.isEmpty && !freshBots.isEmpty {
+                lockedBotOrder = freshBots.map(\.id)
             }
         }
         .task(id: pendingBot) {
@@ -117,6 +119,11 @@ struct DrawerView: View {
             searchResults(bots: bots, threads: threads)
         } else {
             botRows(bots)
+            if !threads.isEmpty {
+                Hairline()
+                    .padding(.horizontal, 20)
+                    .padding(.top, 14)
+            }
             library(threads)
         }
     }

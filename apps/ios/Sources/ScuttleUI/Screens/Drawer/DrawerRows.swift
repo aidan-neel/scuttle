@@ -119,9 +119,15 @@ struct DrawerRow: View {
         .padding(.horizontal, 12)
         .frame(minHeight: 52)
         .background(
-            selected ? palette.raised : .clear,
+            selected ? palette.panel : .clear,
             in: RoundedRectangle(cornerRadius: 12, style: .continuous)
         )
+        .overlay {
+            if selected {
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .strokeBorder(palette.edge, lineWidth: 1)
+            }
+        }
         .accessibilityElement(children: .combine)
         .accessibilityValue(signal.word)
     }
@@ -181,16 +187,21 @@ struct ThreadActionsSheet: View {
         Button { moving = true } label: {
             HStack(spacing: 10) {
                 Label("Environment", icon: .monitor)
-                Spacer(minLength: 0)
+                    .lineLimit(1)
+                    .fixedSize(horizontal: true, vertical: false)
+                Spacer(minLength: 12)
                 StatusDot(color: machine.online ? palette.success : palette.fgSubtle)
                     .accessibilityLabel(machine.online ? "Online" : "Offline")
                 VStack(alignment: .trailing, spacing: 2) {
                     Text(machine.name ?? "This machine")
+                        .lineLimit(1)
+                        .truncationMode(.tail)
                     if thread.pendingEnvironmentMove != nil {
-                        Text("Move pending").font(.geist(.footnote))
+                        Text("Move pending")
+                            .font(.geist(.footnote))
+                            .lineLimit(1)
                     }
                 }
-                .multilineTextAlignment(.trailing)
                 .foregroundStyle(palette.fgSubtle)
                 ScuttleIcon(.chevronRight, size: 14).foregroundStyle(palette.fgFaint)
             }
@@ -211,8 +222,10 @@ struct ThreadActionsSheet: View {
             GroupedSection {
                 if agentName != nil {
                     Button("Usage", icon: .chartLine) { showingActivity = true }
+                    Hairline(leadingInset: 16)
                 } else if !activity.isEmpty {
                     Button("Activity", icon: .chartLine) { showingActivity = true }
+                    Hairline(leadingInset: 16)
                 }
                 if let bot {
                     Button("Profile", icon: .user) {
@@ -221,17 +234,30 @@ struct ThreadActionsSheet: View {
                             machineOnline: machine.online, bot: bot, thread: thread
                         )
                     }
+                    Hairline(leadingInset: 16)
+                    let isPinned = bot.pinned == true
+                    Button(isPinned ? "Unpin" : "Pin", icon: isPinned ? .pinSolid : .pin) {
+                        Task {
+                            try? await store.updateAgent(
+                                id: bot.id, pinned: !isPinned, environmentId: store.activeEnvironmentId
+                            )
+                        }
+                        close()
+                    }
                 } else {
                     Button("Rename", icon: .pencil) {
                         name = prefs.title(thread)
                         renaming = true
                     }
                 }
+                Hairline(leadingInset: 16)
                 environmentRow
+                Hairline(leadingInset: 16)
                 Button("Reload thread", icon: .refresh) {
                     Task { await store.openThread(thread.id) }
                     close()
                 }
+                Hairline(leadingInset: 16)
                 Button(prefs.archived(thread) ? "Unarchive" : "Archive", icon: .archive) {
                     prefs["archive.\(thread.id)"] = String(!prefs.archived(thread))
                     close()
@@ -332,6 +358,11 @@ struct BotListRow: View {
                 }
                 .lineLimit(1)
                 Spacer(minLength: 6)
+                if entry.bot.pinned == true {
+                    ScuttleIcon(.pinSolid, size: 13)
+                        .foregroundStyle(palette.fgSubtle)
+                        .accessibilityLabel("Pinned")
+                }
                 if entry.needsInput {
                     Circle().fill(palette.warning).frame(width: 7, height: 7)
                 } else if entry.thread?.unreadAt != nil {
@@ -341,13 +372,28 @@ struct BotListRow: View {
             .padding(.horizontal, 12)
             .padding(.vertical, 10)
             .frame(maxWidth: .infinity, minHeight: 62, alignment: .leading)
-            .background(selected ? palette.raised : .clear, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .background(selected ? palette.panel : .clear, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .overlay {
+                if selected {
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .strokeBorder(palette.edge, lineWidth: 1)
+                }
+            }
         }
         .buttonStyle(RowButtonStyle(navigates: true))
         .accessibilityAddTraits(selected ? .isSelected : [])
         .drawerMenuShape()
         .modifier(BotActions(store: store, entry: entry, profile: profile, onDelete: onDelete))
         .padding(.horizontal, 12)
+        .swipeActions(edge: .leading) {
+            let pinned = entry.bot.pinned == true
+            Button(pinned ? "Unpin" : "Pin", systemImage: pinned ? "pin.slash" : "pin") {
+                Task {
+                    try? await store.updateAgent(id: entry.bot.id, pinned: !pinned, environmentId: entry.envId)
+                }
+            }
+            .tint(palette.accent)
+        }
     }
 
     private var isWorking: Bool {

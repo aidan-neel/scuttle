@@ -54,7 +54,12 @@ private struct PanelSurface: View {
     @Environment(\.palette) private var palette
 
     var body: some View {
-        RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-            .fill(palette.panel)
+        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+        shape
+            .fill(palette.isDark ? palette.panel : palette.raised)
+            .overlay {
+                shape.strokeBorder(palette.edge, lineWidth: 1)
+            }
+            .shadow(color: .black.opacity(palette.isDark ? 0.22 : 0.05), radius: 4, y: 1.5)
     }
 }

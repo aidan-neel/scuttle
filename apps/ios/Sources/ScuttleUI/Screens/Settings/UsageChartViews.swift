@@ -38,20 +38,31 @@ struct UsageGraph: View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
                 if metrics.count > 1 {
-                    HStack(spacing: 4) {
+                    HStack(spacing: 2) {
                         ForEach(metrics, id: \.self) { item in
+                            let active = metric == item
                             Button {
                                 withAnimation(reduced ? nil : .smooth(duration: 0.24)) { metric = item }
                             } label: {
-                                Text(item.rawValue).font(.geist(size: 14, weight: .medium))
-                                    .foregroundStyle(metric == item ? palette.fg : palette.fgSubtle)
-                                    .padding(.horizontal, 11).frame(height: 32)
-                                    .background(metric == item ? palette.chipFill : .clear, in: Capsule())
+                                Text(item.rawValue).font(.geist(size: 13.5, weight: .medium))
+                                    .foregroundStyle(active ? palette.fg : palette.fgSubtle)
+                                    .padding(.horizontal, 11).frame(height: 28)
+                                    .background(active ? palette.raised : .clear, in: Capsule())
+                                    .overlay {
+                                        if active {
+                                            Capsule().strokeBorder(palette.edgeStrong, lineWidth: 1)
+                                        }
+                                    }
                                     .contentShape(Rectangle())
                             }
                             .buttonStyle(PressableStyle())
-                            .accessibilityAddTraits(metric == item ? .isSelected : [])
+                            .accessibilityAddTraits(active ? .isSelected : [])
                         }
+                    }
+                    .padding(3)
+                    .background(palette.recessed, in: Capsule())
+                    .overlay {
+                        Capsule().strokeBorder(palette.edge, lineWidth: 1)
                     }
                 } else {
                     Text(metric.rawValue).font(.geist(.subheadline, weight: .medium))
@@ -88,7 +99,12 @@ struct UsageGraph: View {
             }
         }
         .padding(16)
-        .background(palette.raised, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .background(palette.isDark ? palette.panel : palette.raised, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: 20, style: .continuous)
+                .strokeBorder(palette.edge, lineWidth: 1)
+        }
+        .shadow(color: .black.opacity(palette.isDark ? 0.24 : 0.05), radius: 6, y: 2)
     }
 
     private var chart: some View {

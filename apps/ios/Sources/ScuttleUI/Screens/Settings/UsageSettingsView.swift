@@ -106,23 +106,40 @@ struct UsageSettingsView: View {
                 .accessibilityLabel("Clear \(name(filter)) filter")
             } else if let env = store.activeEnvironment {
                 OnlineDot(online: env.isOnline && store.activeConnection?.transport.route != .offline)
-                Text(prefs.name(env)).font(.geist(.footnote)).foregroundStyle(palette.fgSubtle).lineLimit(1)
+                Text(prefs.name(env))
+                    .font(.geist(.footnote))
+                    .foregroundStyle(palette.fgSubtle)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
             }
-            Spacer(minLength: 0)
+            Spacer(minLength: 8)
             if switching {
                 ActivitySpinner(size: 13, color: palette.fgMuted)
                     .accessibilityLabel("Updating usage")
             }
-            ForEach(["24h", "7d", "30d", "90d"], id: \.self) { option in
-                Button { range = option } label: {
-                    Text(option).font(.geist(size: 14, weight: .medium))
-                        .foregroundStyle(option == range ? palette.fg : palette.fgSubtle)
-                        .frame(width: 42, height: 34)
-                        .background(option == range ? palette.chipFill : .clear, in: Capsule())
-                        .contentShape(Rectangle())
+            HStack(spacing: 2) {
+                ForEach(["24h", "7d", "30d", "90d"], id: \.self) { option in
+                    let active = option == range
+                    Button { range = option } label: {
+                        Text(option).font(.geist(size: 13.5, weight: .medium))
+                            .foregroundStyle(active ? palette.fg : palette.fgSubtle)
+                            .frame(width: 40, height: 28)
+                            .background(active ? palette.raised : .clear, in: Capsule())
+                            .overlay {
+                                if active {
+                                    Capsule().strokeBorder(palette.edgeStrong, lineWidth: 1)
+                                }
+                            }
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(PressableStyle())
+                    .accessibilityAddTraits(active ? .isSelected : [])
                 }
-                .buttonStyle(PressableStyle())
-                .accessibilityAddTraits(option == range ? .isSelected : [])
+            }
+            .padding(3)
+            .background(palette.panel, in: Capsule())
+            .overlay {
+                Capsule().strokeBorder(palette.edge, lineWidth: 1)
             }
         }
         .animation(reduced ? nil : .smooth(duration: 0.2), value: range)
@@ -145,22 +162,23 @@ struct UsageSettingsView: View {
                 .id("\(report.range):\(report.provider)")
 
             if let point {
-                VStack(spacing: 0) {
+                GroupedSection(title: point.label) {
                     HStack {
-                        Text(point.sessions.map { "\($0) sessions" } ?? point.label)
+                        Text(point.sessions.map { "\($0) sessions" } ?? "Selected period")
                         Spacer()
                         Text(secondary(tokens: point.processedTokens, cost: point.costUsd))
                     }
                     .font(.geist(.subheadline)).foregroundStyle(palette.fgMuted)
-                    .frame(minHeight: 22)
-                    ForEach(point.byProvider ?? []) { provider in
+                    .padding(.horizontal, 14).padding(.vertical, 12)
+                    ForEach(Array((point.byProvider ?? []).enumerated()), id: \.element.id) { _, provider in
+                        Hairline(leadingInset: 14)
                         providerRow(provider.providerKind, tokens: provider.processedTokens, cost: nil)
                     }
                 }
             } else if !report.providers.isEmpty {
-                VStack(alignment: .leading, spacing: 0) {
-                    heading("Providers").frame(minHeight: 22)
-                    ForEach(report.providers) { item in
+                GroupedSection(title: "Providers") {
+                    ForEach(Array(report.providers.enumerated()), id: \.element.id) { idx, item in
+                        if idx > 0 { Hairline(leadingInset: 14) }
                         providerRow(item.providerKind, tokens: item.processedTokens, cost: item.costUsd)
                     }
                 }
@@ -174,9 +192,9 @@ struct UsageSettingsView: View {
         if report.totals.processedTokens > 0 { tokenTypes(report.totals, range: report.range) }
 
         if !report.models.isEmpty {
-            VStack(alignment: .leading, spacing: 13) {
-                heading("Top models · \(report.range)")
-                ForEach(report.models.prefix(10)) { model in
+            GroupedSection(title: "Top models · \(report.range)") {
+                ForEach(Array(report.models.prefix(10).enumerated()), id: \.element.id) { idx, model in
+                    if idx > 0 { Hairline(leadingInset: 14) }
                     HStack(spacing: 12) {
                         ProviderBrandMark(kind: model.providerKind, size: 18)
                         VStack(alignment: .leading, spacing: 3) {
@@ -188,33 +206,26 @@ struct UsageSettingsView: View {
                         Text(metric.formatted(metric == .cost ? model.costUsd : model.processedTokens, compact: true))
                             .font(.geist(.subheadline).monospacedDigit())
                     }
+                    .padding(.horizontal, 14).padding(.vertical, 11)
                 }
             }
         }
     }
 
     private func tokenTypes(_ totals: UsageTotals, range: String) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            HStack {
-                heading("Tokens by type · \(range)")
-                Spacer()
-                let inputs = totals.inputTokens + totals.cacheReadTokens + totals.cacheWriteTokens
-                if inputs > 0 {
-                    Text("\((totals.cacheReadTokens / inputs).formatted(.percent.precision(.fractionLength(0)))) cache hit")
-                        .font(.geist(.footnote)).foregroundStyle(palette.fgSubtle)
-                }
-            }
+        let inputs = totals.inputTokens + totals.cacheReadTokens + totals.cacheWriteTokens
+        let cacheFooter = inputs > 0
+            ? "\((totals.cacheReadTokens / inputs).formatted(.percent.precision(.fractionLength(0)))) cache hit"
+            : nil
+        return GroupedSection(title: "Tokens by type · \(range)", footer: cacheFooter) {
             TokenSplit(parts: palette.tokenSlices(input: totals.inputTokens, output: totals.outputTokens,
                                                  read: totals.cacheReadTokens, write: totals.cacheWriteTokens))
+                .padding(.horizontal, 14).padding(.vertical, 12)
         }
     }
 
     private func secondary(tokens: Double, cost: Double?) -> String {
         metric == .cost ? "\(formatCompactTokens(tokens)) tokens" : UsageMetric.cost.formatted(cost)
-    }
-
-    private func heading(_ title: String) -> some View {
-        Text(title).font(.geist(size: 17, weight: .medium)).accessibilityAddTraits(.isHeader)
     }
 
     private func name(_ kind: String) -> String {
@@ -241,7 +252,8 @@ struct UsageSettingsView: View {
                     .font(.geist(.footnote).monospacedDigit()).foregroundStyle(palette.fgMuted)
                 ScuttleIcon(filter == kind ? .x : .chevronRight, size: 14).foregroundStyle(palette.fgSubtle)
             }
-            .frame(minHeight: 49).contentShape(Rectangle())
+            .padding(.horizontal, 14)
+            .frame(minHeight: 50).contentShape(Rectangle())
         }
         .buttonStyle(RowButtonStyle())
         .accessibilityHint(filter == kind ? "Clear filter" : "Filter by provider")
@@ -291,9 +303,9 @@ private struct LimitRows: View {
     @Environment(\.palette) private var palette
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            Text("Rate limits").font(.geist(size: 17, weight: .medium))
-            ForEach(report.providers) { provider in
+        GroupedSection(title: "Rate limits") {
+            ForEach(Array(report.providers.enumerated()), id: \.element.id) { idx, provider in
+                if idx > 0 { Hairline(leadingInset: 14) }
                 VStack(alignment: .leading, spacing: 9) {
                     HStack(spacing: 8) {
                         ProviderBrandMark(kind: provider.providerKind, size: 20)
@@ -319,6 +331,7 @@ private struct LimitRows: View {
                         ProgressView(value: min(1, max(0, window.remainingPercent / 100))).tint(tint)
                     }
                 }
+                .padding(.horizontal, 14).padding(.vertical, 12)
             }
         }
     }
