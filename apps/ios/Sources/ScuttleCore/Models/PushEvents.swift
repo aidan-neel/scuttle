@@ -40,6 +40,7 @@ public enum ServerPushEvent: Sendable, Equatable {
     case issueUpserted(AgentIssue)
     case issueDeleted(String)
     case providerUpdated(ProviderSnapshot)
+    case modelTiersUpdated(ScopedModelTierConfigs)
     case environmentHandoff(EnvironmentHandoff)
     case ignored
 }
@@ -67,6 +68,7 @@ private struct DecodedPushEvent: Decodable {
         case issue
         case issueId
         case provider
+        case modelTiers
         case handoff
     }
 
@@ -113,6 +115,8 @@ private struct DecodedPushEvent: Decodable {
             event = .issueDeleted(try c.decode(String.self, forKey: .issueId))
         case "provider.updated":
             event = .providerUpdated(try c.decode(ProviderSnapshot.self, forKey: .provider))
+        case "modelTiers.updated":
+            event = .modelTiersUpdated(try c.decode(ScopedModelTierConfigs.self, forKey: .modelTiers))
         case "thread.environmentHandoff":
             event = .environmentHandoff(try c.decode(EnvironmentHandoff.self, forKey: .handoff))
         default:

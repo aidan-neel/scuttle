@@ -128,6 +128,7 @@ public final class ScuttleStore {
     public var settingsSyncing = false
     public var lastSettingsSyncAt: String?
     public var settingsSyncError: String?
+    var lastRelayedModelStackUpdatedAt: String?
     public var activeEnvironmentId: String? {
         didSet {
             if oldValue != activeEnvironmentId { resetThreadRevisions() }
@@ -383,6 +384,9 @@ public final class ScuttleStore {
             return
         }
         applyEventToWorkspace(envId: environmentId, event: event)
+        if case .modelTiersUpdated = event {
+            Task { await self.relayModelStackSync(from: environmentId) }
+        }
         guard environmentId == activeEnvironmentId else { return }
         applyEventToThreadDetail(event: event, environmentId: environmentId)
     }
@@ -429,6 +433,7 @@ public final class ScuttleStore {
         var providers = ws.providers
         var agents = ws.agents
         var issues = ws.issues ?? []
+        var modelTiers = ws.modelTiers
         var threadsChanged = false
 
         switch event {
@@ -446,6 +451,7 @@ public final class ScuttleStore {
             threads.removeAll { $0.id == id }
             threadsChanged = true
         case .providerUpdated(let p): upsert(&providers, p)
+        case .modelTiersUpdated(let tiers): modelTiers = tiers
         case .agentUpserted(let a): upsert(&agents, a)
         case .agentDeleted(let id): agents.removeAll { $0.id == id }
         case .issueUpserted(let i): upsert(&issues, i)
@@ -462,7 +468,7 @@ public final class ScuttleStore {
             issues: issues,
             skills: ws.skills,
             skillSettings: ws.skillSettings,
-            modelTiers: ws.modelTiers,
+            modelTiers: modelTiers,
             live: ws.live
         )
         if threadsChanged {

@@ -84,4 +84,66 @@ struct SettingsModelsTests {
         #expect(created.id == "proj-scratch")
         #expect(store.activeWorkspace.projects.contains { $0.id == "proj-scratch" })
     }
+
+    @Test func modelStackTiersDecodeAndRelaySyncToOnlinePeers() async throws {
+        let deepseek = ModelSelection(providerId: "opencode", providerKind: "opencode", model: "deepseek-v4.1-flash")
+        let astra = ModelSelection(providerId: "codex", providerKind: "codex", model: "gpt-6.3-astra")
+        let fable = ModelSelection(providerId: "opencode", providerKind: "opencode", model: "fable-5.2")
+        let snapshot = GlobalModelStackSyncSnapshot(
+            enabled: true,
+            global: ModelTierConfig(medium: deepseek, high: astra, ultra: fable),
+            updatedAt: "2026-12-16T09:00:00Z"
+        )
+        let snapshotData = try JSONEncoder().encode(snapshot)
+        let eventJSON = """
+        {
+          "kind": "modelTiers.updated",
+          "modelTiers": {
+            "enabled": true,
+            "global": {
+              "medium": {"providerId": "opencode", "providerKind": "opencode", "model": "deepseek-v4.1-flash"},
+              "high": {"providerId": "codex", "providerKind": "codex", "model": "gpt-6.3-astra"},
+              "ultra": {"providerId": "opencode", "providerKind": "opencode", "model": "fable-5.2"}
+            },
+            "projects": {},
+            "agents": {}
+          }
+        }
+        """
+        let decoded = PushEventDecoder.decode(Data(eventJSON.utf8))
+        guard case .modelTiersUpdated(let tiers) = decoded else {
+            Issue.record("Expected modelTiersUpdated push event")
+            return
+        }
+        #expect(tiers.global.medium == deepseek)
+        #expect(tiers.global.high == astra)
+        #expect(tiers.global.ultra == fable)
+
+        let store = PreviewFixtures.makePopulatedStore()
+        var pushedBodies: [Data] = []
+        store.envClients["env-mini"] = EnvironmentClient(
+            baseURL: "https://mini.invalid", authToken: nil,
+            transport: MockTransport { req in
+                #expect(req.httpMethod == "GET")
+                #expect(req.url?.path == "/api/model-tiers/sync")
+                return HTTPResponseData(statusCode: 200, data: snapshotData)
+            })
+        store.envClients["env-pc"] = EnvironmentClient(
+            baseURL: "https://pc.invalid", authToken: nil,
+            transport: MockTransport { req in
+                #expect(req.httpMethod == "PUT")
+                #expect(req.url?.path == "/api/model-tiers/sync")
+                if let body = req.httpBody { pushedBodies.append(body) }
+                return HTTPResponseData(statusCode: 200, data: Data("{}".utf8))
+            })
+
+        await store.relayModelStackSync(from: "env-mini")
+        #expect(pushedBodies.count == 1)
+        let relayed = try JSONDecoder().decode(GlobalModelStackSyncSnapshot.self, from: try #require(pushedBodies.first))
+        #expect(relayed == snapshot)
+
+        // Repeating with the same timestamp does not re-relay.
+        await store.relayModelStackSync(from: "env-mini")
+        #expect(pushedBodies.count == 1)
+    }
 }
