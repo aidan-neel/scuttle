@@ -44,6 +44,25 @@ export const DesktopRuntimeState = Schema.Struct({
 });
 export type DesktopRuntimeState = typeof DesktopRuntimeState.Type;
 
+export const DesktopBackgroundServiceStatus = Schema.Literals([
+  "running",
+  "stopped",
+  "not-installed",
+  "unsupported",
+]);
+export type DesktopBackgroundServiceStatus = typeof DesktopBackgroundServiceStatus.Type;
+
+export const DesktopBackgroundServiceState = Schema.Struct({
+  supported: Schema.Boolean,
+  enabled: Schema.Boolean,
+  status: DesktopBackgroundServiceStatus,
+  attached: Schema.Boolean,
+  definitionPath: Schema.NullOr(Schema.String),
+  error: Schema.NullOr(Schema.String),
+  reason: Schema.NullOr(Schema.String),
+});
+export type DesktopBackgroundServiceState = typeof DesktopBackgroundServiceState.Type;
+
 export const DESKTOP_SAVE_FILE_MAX_BYTES = 32 * 1024 * 1024;
 
 export const DesktopSaveFileInput = Schema.Struct({
@@ -109,6 +128,13 @@ export interface DesktopBridge {
     readonly wslDistro?: string | null;
   }) => Promise<DesktopRuntimeState>;
   readonly onRuntimeStateChange?: (listener: (state: DesktopRuntimeState) => void) => () => void;
+  readonly getBackgroundServiceState?: () => Promise<DesktopBackgroundServiceState>;
+  readonly setBackgroundServiceEnabled?: (
+    enabled: boolean,
+  ) => Promise<DesktopBackgroundServiceState>;
+  readonly onBackgroundServiceStateChange?: (
+    listener: (state: DesktopBackgroundServiceState) => void,
+  ) => () => void;
   readonly getKeepRunningInBackground?: () => Promise<boolean>;
   readonly setKeepRunningInBackground?: (enabled: boolean) => Promise<boolean>;
   readonly onMovedToBackground?: (listener: () => void) => () => void;
