@@ -68,6 +68,7 @@ struct DrawerShell: View {
     }
 
     private var currentThreadId: String? { children.last ?? route.threadId }
+    private var workerMotion: Animation { reduced ? .easeOut(duration: 0.16) : Motion.settleDrawer }
 
     var body: some View {
         let landing = WorkspaceLanding(store)
@@ -127,26 +128,34 @@ struct DrawerShell: View {
         ) {
             drawerPanel
                 .modifier(SnapshotSafeArea())
-        } canvas: {
-            if snapshot {
-                destinationView(route)
-            } else {
-                NavigationStack(path: $children) {
-                    canvas(route)
-                        .id(route)
-                        .navigationDestination(for: String.self) { id in
-                            canvas(.thread(id))
-                        }
+        } canvas: { width, backOffset in
+            ZStack {
+                page(route, level: 0, width: width, backOffset: backOffset)
+                    .id(route)
+
+                ForEach(Array(children.enumerated()), id: \.element) { index, id in
+                    page(.thread(id), level: index + 1, width: width, backOffset: backOffset)
+                        .transition(reduced ? .opacity : .offset(x: width))
+                        .accessibilityAction(.escape, back)
                 }
             }
         }
     }
 
-    private func canvas(_ target: ShellRoute) -> some View {
-        destinationView(target)
-            #if os(iOS)
-            .toolbar(.hidden, for: .navigationBar)
-            #endif
+    private func page(_ target: ShellRoute, level: Int, width: CGFloat, backOffset: CGFloat) -> some View {
+        let depth = children.count - level
+        let offset = depth == 0 ? backOffset : (backOffset - width) * 0.25
+
+        return destinationView(target)
+            .overlay {
+                if depth > 0 {
+                    Color.black.opacity(0.16 * (1 - Double(backOffset / max(1, width)))).ignoresSafeArea()
+                }
+            }
+            .offset(x: reduced ? 0 : offset)
+            .zIndex(Double(level))
+            .allowsHitTesting(depth == 0)
+            .accessibilityHidden(depth > 0)
     }
 
     private var drawerPanel: some View {
@@ -290,13 +299,27 @@ struct DrawerShell: View {
 
     private func openChild(_ threadId: String) {
         Keyboard.dismiss()
-        children.append(threadId)
+
+        withAnimation(workerMotion) {
+            if route.threadId == threadId {
+                children = []
+            } else if let index = children.firstIndex(of: threadId) {
+                children.removeSubrange((index + 1)...)
+            } else {
+                children.append(threadId)
+            }
+        }
     }
 
     private func startDraft() {
         carryOverDraft = ""
-        children = []
-        route = .draft(UUID(), focusOnOpen: true)
+        let fade: Animation? = drawerPhase == .closed && !reduced ? .easeOut(duration: 0.2) : nil
+
+        withAnimation(fade) {
+            children = []
+            route = .draft(UUID(), focusOnOpen: true)
+        }
+
         setDrawerOpen(false)
     }
 
@@ -306,7 +329,10 @@ struct DrawerShell: View {
             return
         }
         Keyboard.dismiss()
-        children.removeLast()
+
+        withAnimation(workerMotion) {
+            children.removeLast()
+        }
     }
 
     private func leaveCurrentThread() {

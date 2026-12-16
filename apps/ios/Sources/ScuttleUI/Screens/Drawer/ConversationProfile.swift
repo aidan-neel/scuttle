@@ -115,15 +115,14 @@ struct BotProfileSheet: View {
                 }
                 .disabled(trimmed.isEmpty || (trimmed == entry.bot.name && editedAvatar == nil))
             }
-            .disabled(saving)
         }
+        .disabled(saving)
         .interactiveDismissDisabled(saving)
     }
 
     private func save() async {
         guard !saving else { return }
         saving = true
-        defer { saving = false }
 
         do {
             try await store.updateAgent(
@@ -132,6 +131,7 @@ struct BotProfileSheet: View {
             )
             dismiss()
         } catch {
+            saving = false
             self.error = error.localizedDescription
         }
     }

@@ -5,6 +5,14 @@ import Testing
 
 @MainActor
 struct DrawerTests {
+    @Test func workerBackSwipeRequiresCommitmentAcrossTheWholeScreen() {
+        #expect(!WorkerSwipe.shouldPop(distance: 99, projected: 142, width: 402))
+        #expect(!WorkerSwipe.shouldPop(distance: 30, projected: 350, width: 402))
+        #expect(!WorkerSwipe.shouldPop(distance: 238, projected: 105, width: 402))
+        #expect(WorkerSwipe.shouldPop(distance: 96, projected: 290, width: 402))
+        #expect(WorkerSwipe.shouldPop(distance: 230, projected: 238, width: 402))
+    }
+
     @Test func needsYouTracksPendingInputAndIgnoresAgentNotifications() throws {
         let store = PreviewFixtures.makePopulatedStore()
         let env = try #require(store.activeEnvironmentId)

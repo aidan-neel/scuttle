@@ -1,5 +1,11 @@
 import SwiftUI
 
+enum WorkerSwipe {
+    static func shouldPop(distance: CGFloat, projected: CGFloat, width: CGFloat) -> Bool {
+        distance > 36 && projected > width / 2
+    }
+}
+
 struct RevealDrawer<Drawer: View, Canvas: View>: View {
     let isOpen: Bool
     let setOpen: (Bool) -> Void
@@ -7,12 +13,13 @@ struct RevealDrawer<Drawer: View, Canvas: View>: View {
     let canOpen: Bool
     let onBack: () -> Void
     @ViewBuilder var drawer: () -> Drawer
-    @ViewBuilder var canvas: () -> Canvas
+    @ViewBuilder var canvas: (_ width: CGFloat, _ backOffset: CGFloat) -> Canvas
 
     @Environment(\.palette) private var palette
     @Environment(\.hapticsEnabled) private var hapticsEnabled
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @GestureState(resetTransaction: Transaction(animation: Motion.settleDrawer)) private var drag: CGFloat = 0
+    @GestureState(resetTransaction: Transaction(animation: Motion.settleDrawer)) private var backOffset: CGFloat = 0
 
     private let edgeWidth: CGFloat = 28
     private let cornerRadius: CGFloat = 58
@@ -32,7 +39,7 @@ struct RevealDrawer<Drawer: View, Canvas: View>: View {
                     .allowsHitTesting(isOpen)
                     .accessibilityHidden(!isOpen)
 
-                canvas()
+                canvas(geometry.size.width, reduceMotion ? 0 : backOffset)
                     .frame(width: geometry.size.width, height: geometry.size.height)
                     .allowsHitTesting(!isOpen)
                     .accessibilityHidden(isOpen)
@@ -48,7 +55,7 @@ struct RevealDrawer<Drawer: View, Canvas: View>: View {
                             .allowsHitTesting(false)
                     }
                     .offset(x: offset)
-                    .simultaneousGesture(dragGesture(width: width))
+                    .simultaneousGesture(dragGesture(width: width, screenWidth: geometry.size.width))
             }
         }
         .background(palette.sidebar.ignoresSafeArea())
@@ -71,16 +78,22 @@ struct RevealDrawer<Drawer: View, Canvas: View>: View {
             .accessibilityAction { commit(false) }
     }
 
-    private func dragGesture(width: CGFloat) -> some Gesture {
+    private func dragGesture(width: CGFloat, screenWidth: CGFloat) -> some Gesture {
         DragGesture(minimumDistance: 8, coordinateSpace: .global)
             .updating($drag) { value, state, _ in
                 guard canOpen, isTracking(value) else { return }
                 state = value.translation.width
             }
+            .updating($backOffset) { value, state, _ in
+                guard !canOpen, isTracking(value) else { return }
+                state = min(screenWidth, max(0, value.translation.width))
+            }
             .onEnded { value in
                 guard isTracking(value) else { return }
                 if !canOpen {
-                    if value.translation.width > 36 && value.predictedEndTranslation.width > width / 3 {
+                    if WorkerSwipe.shouldPop(
+                        distance: value.translation.width, projected: value.predictedEndTranslation.width, width: screenWidth
+                    ) {
                         onBack()
                     }
                     return
