@@ -19,7 +19,7 @@ export function ModelStackGate({
         title="Model stack"
         description={
           enabled
-            ? "Workflows use these roles when delegating. Unassigned roles use the agent's model."
+            ? "Medium, High, and Ultra tiers for delegated workers. Global changes sync across linked environments."
             : "When off, agents use their selected model for all workers. Your saved settings stay here."
         }
         action={

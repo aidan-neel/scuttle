@@ -1,12 +1,12 @@
 import { X } from "@mynaui/icons-react";
 import {
+  MODEL_TIER_SIZES,
   type ModelSelection,
   type ModelTierConfig,
+  type ModelTierSize,
   type ModelTierSource,
   type ProviderSnapshot,
   type ResolvedModelTiers,
-  type TaskRole,
-  TASK_ROLE_KEYS,
   resolveSlotForRole,
   slotValue,
 } from "@scuttle/contracts";
@@ -16,26 +16,27 @@ import { SettingsGroup, SettingsRow } from "./primitives.tsx";
 import { RolePicker } from "./RolePicker.tsx";
 import { InheritedChip, inheritedSourceLabel } from "./stackInheritance.tsx";
 
-const groups = [
-  ["General", ["coding", "worker"]],
-  ["Investigation", ["exploration", "verification", "debugging"]],
-  ["Specialists", ["design", "kernel", "ml"]],
-  ["Advanced", ["hard", "escalation"]],
-] as const;
-
-const descriptions: Record<TaskRole | "xlarge", string> = {
-  coding: "Everyday changes",
-  worker: "A bounded implementation task",
-  exploration: "Lookups and code search",
-  verification: "Tests and checks",
-  debugging: "Diagnose failures",
-  design: "Interface and interaction design",
-  kernel: "Low-level systems",
-  ml: "Training and inference",
-  hard: "Cross-system problems",
-  escalation: "After a hard attempt fails",
-  xlarge: "Legacy extra-large assignments",
-};
+const TIERS: ReadonlyArray<{
+  readonly key: ModelTierSize;
+  readonly label: string;
+  readonly description: string;
+}> = [
+  {
+    key: "medium",
+    label: "Medium",
+    description: "Everyday workers, lookups, tests, and bounded changes",
+  },
+  {
+    key: "high",
+    label: "High",
+    description: "Complex coding, debugging, design, and architecture",
+  },
+  {
+    key: "ultra",
+    label: "Ultra",
+    description: "Maximum intelligence for the hardest problems; rarely used unless required",
+  },
+];
 
 export function TaskRoles({
   providers,
@@ -50,64 +51,55 @@ export function TaskRoles({
   readonly resolved: ResolvedModelTiers;
   readonly scopeKind: ModelTierSource;
   readonly projectName: string | undefined;
-  readonly onChange: (
-    key: (typeof TASK_ROLE_KEYS)[TaskRole] | "xlarge",
-    selection: ModelSelection | undefined,
-  ) => void;
+  readonly onChange: (key: ModelTierSize, selection: ModelSelection | undefined) => void;
 }) {
-  function row(role: TaskRole | "xlarge") {
-    const key = role === "xlarge" ? role : TASK_ROLE_KEYS[role];
-    const label =
-      role === "ml" ? "ML" : role === "xlarge" ? "XLarge" : role[0]?.toUpperCase() + role.slice(1);
-    const slot = resolveSlotForRole(resolved, role);
-    const source =
-      slot.kind === "set" ? inheritedSourceLabel(slot.source, scopeKind, projectName) : null;
-
-    return (
-      <SettingsRow
-        key={role}
-        title={
-          <span className="flex min-w-0 items-center gap-2">
-            {label}
-            {source && <InheritedChip source={source} />}
-          </span>
-        }
-        description={descriptions[role]}
-        control={
-          <div className="flex items-center gap-0.5">
-            <RolePicker
-              label={label}
-              providers={providers}
-              selection={slotValue(slot) ?? null}
-              onChange={(next) => onChange(key, next)}
-            />
-            <div className="flex w-6 shrink-0 justify-end">
-              {layer[key] && (
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  aria-label={"Reset " + label}
-                  title="Reset to inherited"
-                  onClick={() => onChange(key, undefined)}
-                >
-                  <Icon icon={X} className="size-3.5" />
-                </Button>
-              )}
-            </div>
-          </div>
-        }
-      />
-    );
-  }
-
   return (
-    <>
-      {groups.map(([name, roles]) => (
-        <SettingsGroup key={name} title={name}>
-          {roles.map(row)}
-          {name === "Advanced" && resolved.sizes.xlarge.kind === "set" && row("xlarge")}
-        </SettingsGroup>
-      ))}
-    </>
+    <SettingsGroup
+      title="Tiers"
+      description="Agents pick a tier based on task difficulty. Reserve Ultra for max-intelligence problems."
+    >
+      {TIERS.map(({ key, label, description }) => {
+        const slot = resolveSlotForRole(resolved, key);
+        const source =
+          slot.kind === "set" ? inheritedSourceLabel(slot.source, scopeKind, projectName) : null;
+        const hasLocalOverride = MODEL_TIER_SIZES.includes(key) && layer[key] !== undefined;
+
+        return (
+          <SettingsRow
+            key={key}
+            title={
+              <span className="flex min-w-0 items-center gap-2">
+                {label}
+                {source && <InheritedChip source={source} />}
+              </span>
+            }
+            description={description}
+            control={
+              <div className="flex items-center gap-0.5">
+                <RolePicker
+                  label={label}
+                  providers={providers}
+                  selection={slotValue(slot) ?? null}
+                  onChange={(next) => onChange(key, next)}
+                />
+                <div className="flex w-6 shrink-0 justify-end">
+                  {hasLocalOverride && (
+                    <Button
+                      variant="ghost"
+                      size="icon-sm"
+                      aria-label={"Reset " + label}
+                      title="Reset to inherited"
+                      onClick={() => onChange(key, undefined)}
+                    >
+                      <Icon icon={X} className="size-3.5" />
+                    </Button>
+                  )}
+                </div>
+              </div>
+            }
+          />
+        );
+      })}
+    </SettingsGroup>
   );
 }

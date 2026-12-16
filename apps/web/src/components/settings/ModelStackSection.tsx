@@ -185,7 +185,7 @@ export function ModelStackSection({
         {activeScope && (
           <p className="px-0.5 text-label text-fg-muted">
             {scopeKind === "global"
-              ? "Defaults for every project and agent."
+              ? "Defaults for every project and agent. Global changes sync across your linked environments."
               : scopeKind === "project"
                 ? `Overrides for ${activeProject?.name ?? "this project"}. Anything unset inherits from Global.`
                 : `Overrides for ${activeAgent?.name ?? "this agent"}. Anything unset inherits from its project, then Global.`}

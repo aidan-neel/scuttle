@@ -82,7 +82,7 @@ describe("ModelStackGate", () => {
     const { container } = await render();
     expect(toggle(container)?.getAttribute("aria-checked")).toBe("false");
     expect(container.textContent).toContain("When off, agents use their selected model");
-    expect(container.textContent).not.toContain("Investigation");
+    expect(container.textContent).not.toContain("Medium");
   });
 
   test("shows the size pickers once the user opts in", async () => {
@@ -90,6 +90,8 @@ describe("ModelStackGate", () => {
     await act(async () => toggle(container)?.click());
     expect(toggles).toEqual([true]);
     expect(toggle(container)?.getAttribute("aria-checked")).toBe("true");
-    expect(container.textContent).toContain("Investigation");
+    expect(container.textContent).toContain("Medium");
+    expect(container.textContent).toContain("High");
+    expect(container.textContent).toContain("Ultra");
   });
 });
