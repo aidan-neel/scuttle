@@ -16,6 +16,7 @@ struct BotActions: ViewModifier {
         content
             .contextMenu {
                 Button("Profile", icon: .user, action: profile)
+                Button(pinned ? "Unpin" : "Pin", icon: pinned ? .pinSolid : .pin, action: togglePin)
                 Button("Rename", icon: .pencil) {
                     name = entry.bot.name
                     renaming = true
@@ -44,6 +45,18 @@ struct BotActions: ViewModifier {
     }
 
     private var trimmed: String { name.trimmingCharacters(in: .whitespacesAndNewlines) }
+    private var pinned: Bool { entry.bot.pinned == true }
+
+    private func togglePin() {
+        let next = !pinned
+        Task {
+            do {
+                try await store.updateAgent(id: entry.bot.id, pinned: next, environmentId: entry.envId)
+            } catch {
+                self.error = error.localizedDescription
+            }
+        }
+    }
 
     private func rename() {
         let newName = trimmed
@@ -158,13 +171,19 @@ struct ConversationDetails: View {
         VStack(alignment: .leading, spacing: 14) {
             if let machine, !machine.isEmpty {
                 Label(machine, icon: .monitor)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
             }
             if !thread.projectName.isEmpty, thread.projectName != "No project" {
                 Label(thread.projectName, icon: .folder)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
             }
             HStack(spacing: 10) {
                 ProviderBrandMark(kind: thread.modelSelection.providerKind, size: 18)
                 Text(modelName)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
             }
         }
         .font(.geist(size: 16))
@@ -172,5 +191,9 @@ struct ConversationDetails: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(16)
         .background(palette.panel, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: 20, style: .continuous)
+                .strokeBorder(palette.edge, lineWidth: 1)
+        }
     }
 }

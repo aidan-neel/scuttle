@@ -62,11 +62,13 @@ extension ScuttleStore {
         return created
     }
 
-    public func updateAgent(id: String, name: String?, avatar: BotAvatar?, environmentId: String?) async throws {
+    public func updateAgent(
+        id: String, name: String? = nil, avatar: BotAvatar? = nil, pinned: Bool? = nil, environmentId: String?
+    ) async throws {
         let owner = environmentId ?? activeEnvironmentId
         let session = auth
         let client = try await clientForEnvironment(owner)
-        let updated = try await client.updateAgent(id: id, name: name, avatar: avatar)
+        let updated = try await client.updateAgent(id: id, name: name, avatar: avatar, pinned: pinned)
 
         guard session == auth, let owner else { return }
         applyEventToWorkspace(envId: owner, event: .agentUpserted(updated))

@@ -73,11 +73,34 @@ struct DrawerIndex {
             }
         }
         return byBotId.values.filter { scope != .needsYou || $0.needsInput }.sorted { lhs, rhs in
-            if !isFiltering, isCurrent(lhs) != isCurrent(rhs) { return isCurrent(lhs) }
             if (lhs.bot.pinned == true) != (rhs.bot.pinned == true) { return lhs.bot.pinned == true }
             let left = lhs.thread?.updatedAt ?? lhs.bot.updatedAt ?? ""
             let right = rhs.thread?.updatedAt ?? rhs.bot.updatedAt ?? ""
             return left == right ? lhs.bot.id < rhs.bot.id : left > right
+        }
+    }
+
+    static func stabilized(_ fresh: [UnifiedBot], preserving order: [String]) -> [UnifiedBot] {
+        guard !order.isEmpty else { return fresh }
+
+        let rank = Dictionary(uniqueKeysWithValues: order.enumerated().map { ($0.element, $0.offset) })
+        let freshRank = Dictionary(uniqueKeysWithValues: fresh.enumerated().map { ($0.element.id, $0.offset) })
+
+        return fresh.sorted { lhs, rhs in
+            let lhsPinned = lhs.bot.pinned == true
+            let rhsPinned = rhs.bot.pinned == true
+            if lhsPinned != rhsPinned { return lhsPinned }
+
+            switch (rank[lhs.id], rank[rhs.id]) {
+            case let (left?, right?):
+                return left < right
+            case (.some, .none):
+                return false
+            case (.none, .some):
+                return true
+            case (.none, .none):
+                return (freshRank[lhs.id] ?? 0) < (freshRank[rhs.id] ?? 0)
+            }
         }
     }
 

@@ -153,10 +153,10 @@ struct DrawerTests {
         let prefs = WorkspacePreferences(store, snapshot: true)
         let index = DrawerIndex(store: store, prefs: prefs, query: "", scope: .all, selected: thread.id)
 
-        #expect(index.bots.map(\.bot.name) == ["Current", "Pinned"])
+        #expect(index.bots.map(\.bot.name) == ["Pinned", "Current"])
         prefs["archive.\(thread.id)"] = "true"
-        #expect(index.bots.first?.envId == owner)
-        #expect(index.bots.map(\.bot.name) == ["Current", "Pinned"])
+        #expect(index.bots.first { $0.bot.id == "shared" }?.envId == owner)
+        #expect(index.bots.map(\.bot.name) == ["Pinned", "Current"])
         #expect(index.threads.isEmpty)
 
         let search = DrawerIndex(store: store, prefs: prefs, query: "Pinned", scope: .all, selected: thread.id)
@@ -260,5 +260,88 @@ struct DrawerTests {
         _ = try await store.renameThread(threadId: thread.id, title: thread.title, environmentId: "env-pc")
         #expect(store.connections["env-pc"]?.workspace?.threads.first?.id == thread.id)
         #expect(store.activeEnvironmentId != "env-pc")
+    }
+
+    @Test func clickingABotDoesNotReorderTheListAndSortingUsesLastMessaged() throws {
+        let store = PreviewFixtures.makePopulatedStore()
+        let env = try #require(store.activeEnvironmentId)
+        store.environments = store.environments.filter { $0.id == env }
+        let model = try #require(store.activeWorkspace.threads.first?.modelSelection)
+        let olderThread = ThreadItem(
+            id: "t-old", projectId: "p", projectName: "App", title: "Old",
+            modelSelection: model, createdAt: "2026-12-10T00:00:00Z", updatedAt: "2026-12-10T00:00:00Z")
+        let newerThread = ThreadItem(
+            id: "t-new", projectId: "p", projectName: "App", title: "New",
+            modelSelection: model, createdAt: "2026-12-12T00:00:00Z", updatedAt: "2026-12-12T00:00:00Z")
+        let olderBot = AgentItem(id: "b-old", name: "Older", threadId: olderThread.id)
+        let newerBot = AgentItem(id: "b-new", name: "Newer", threadId: newerThread.id)
+        store.connections[env]?.workspace = WorkspaceSnapshot(
+            threads: [olderThread, newerThread], agents: [olderBot, newerBot])
+        let prefs = WorkspacePreferences(store, snapshot: true)
+
+        let beforeClick = DrawerIndex(store: store, prefs: prefs, query: "", scope: .all, selected: nil)
+        let afterClick = DrawerIndex(store: store, prefs: prefs, query: "", scope: .all, selected: olderThread.id)
+        #expect(beforeClick.bots.map(\.bot.id) == ["b-new", "b-old"])
+        #expect(afterClick.bots.map(\.bot.id) == ["b-new", "b-old"])
+    }
+
+    @Test func stabilizedBotOrderHoldsUntilNextOpenWhileRespectingPinsAndNewBots() throws {
+        let store = PreviewFixtures.makePopulatedStore()
+        let env = try #require(store.activeEnvironmentId)
+        store.environments = store.environments.filter { $0.id == env }
+        let model = try #require(store.activeWorkspace.threads.first?.modelSelection)
+        let t1 = ThreadItem(
+            id: "t-1", projectId: "p", projectName: "App", title: "One",
+            modelSelection: model, createdAt: "2026-12-10T00:00:00Z", updatedAt: "2026-12-10T00:00:00Z")
+        let t2 = ThreadItem(
+            id: "t-2", projectId: "p", projectName: "App", title: "Two",
+            modelSelection: model, createdAt: "2026-12-12T00:00:00Z", updatedAt: "2026-12-12T00:00:00Z")
+        let b1 = AgentItem(id: "b-1", name: "One", threadId: t1.id)
+        let b2 = AgentItem(id: "b-2", name: "Two", threadId: t2.id)
+        store.connections[env]?.workspace = WorkspaceSnapshot(threads: [t1, t2], agents: [b1, b2])
+        let prefs = WorkspacePreferences(store, snapshot: true)
+        let index = DrawerIndex(store: store, prefs: prefs, query: "", scope: .all)
+
+        let snapshotOrder = index.bots.map(\.id)
+        #expect(index.bots.map(\.bot.id) == ["b-2", "b-1"])
+
+        let updatedT1 = ThreadItem(
+            id: "t-1", projectId: "p", projectName: "App", title: "One",
+            modelSelection: model, createdAt: "2026-12-10T00:00:00Z", updatedAt: "2026-12-15T00:00:00Z")
+        store.applyEventToWorkspace(envId: env, event: .threadUpserted(updatedT1))
+        #expect(index.bots.map(\.bot.id) == ["b-1", "b-2"])
+        #expect(DrawerIndex.stabilized(index.bots, preserving: snapshotOrder).map(\.bot.id) == ["b-2", "b-1"])
+
+        let pinnedB1 = AgentItem(id: "b-1", name: "One", threadId: t1.id, pinned: true)
+        store.applyEventToWorkspace(envId: env, event: .agentUpserted(pinnedB1))
+        #expect(DrawerIndex.stabilized(index.bots, preserving: snapshotOrder).map(\.bot.id) == ["b-1", "b-2"])
+
+        let created = AgentItem(id: "b-3", name: "Three", threadId: nil, updatedAt: "2026-12-16T00:00:00Z")
+        store.applyEventToWorkspace(envId: env, event: .agentUpserted(created))
+        #expect(DrawerIndex.stabilized(index.bots, preserving: snapshotOrder).map(\.bot.id) == ["b-1", "b-3", "b-2"])
+    }
+
+    @Test func pinningABotSendsPatchAndUpdatesOnlyItsOwningMachine() async throws {
+        let store = PreviewFixtures.makePopulatedStore()
+        let active = store.activeEnvironmentId
+        let bot = AgentItem(id: "helper", name: "Helper", threadId: "chat-1", pinned: false)
+        let pinnedBot = AgentItem(id: bot.id, name: bot.name, threadId: bot.threadId, pinned: true)
+        let data = try JSONEncoder().encode(pinnedBot)
+        store.connections["env-pc"]?.workspace = WorkspaceSnapshot(agents: [bot])
+        store.envClients["env-pc"] = EnvironmentClient(
+            baseURL: "https://pc.invalid", authToken: nil,
+            transport: MockTransport { request in
+                #expect(request.httpMethod == "PATCH")
+                #expect(request.url?.path == "/api/agents/helper")
+                let body = try #require(request.httpBody)
+                let payload = try JSONSerialization.jsonObject(with: body) as? [String: Any]
+                #expect(payload?["pinned"] as? Bool == true)
+                #expect(payload?.count == 1)
+                return HTTPResponseData(statusCode: 200, data: data)
+            })
+
+        try await store.updateAgent(id: bot.id, pinned: true, environmentId: "env-pc")
+        #expect(store.connections["env-pc"]?.workspace?.agents.first?.pinned == true)
+        #expect(store.activeEnvironmentId == active)
     }
 }
