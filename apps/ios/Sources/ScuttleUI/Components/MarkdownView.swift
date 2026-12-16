@@ -28,7 +28,7 @@ extension View {
 }
 
 struct MarkdownBubbleView: View, Equatable {
-    static let textInset: CGFloat = 11
+    static let textInset: CGFloat = 14
 
     let blocks: [MarkdownBlock]
     let source: String
@@ -65,7 +65,7 @@ struct MarkdownBubbleView: View, Equatable {
                 }
             }
             .padding(.horizontal, Self.textInset)
-            .padding(.vertical, 8)
+            .padding(.vertical, 10)
             .background(palette.bubble, in: shape)
             #if os(iOS)
             .contentShape(.contextMenuPreview, shape)
@@ -91,10 +91,10 @@ struct MarkdownBlockView: View, Equatable {
     var body: some View {
         switch block {
         case .paragraph(_, let text):
-            prose(text, size: inBubble ? 16 : 17, expandWidth: !inBubble)
+            prose(text, size: inBubble ? 17.5 : 18, expandWidth: !inBubble)
         case .heading(_, let level, let text):
-            Text(InlineMarkdown.attributed(text, palette: palette, size: level <= 1 ? 20 : 18))
-                .font(.geist(size: level <= 1 ? 20 : 18, weight: .medium))
+            Text(InlineMarkdown.attributed(text, palette: palette, size: level <= 1 ? 22 : 19.5))
+                .font(.geist(size: level <= 1 ? 22 : 19.5, weight: .medium))
                 .foregroundStyle(palette.fg)
                 .padding(.top, inBubble ? 0 : 4)
                 .fixedSize(horizontal: false, vertical: true)
@@ -105,9 +105,9 @@ struct MarkdownBlockView: View, Equatable {
                 ForEach(Array(items.enumerated()), id: \.offset) { _, item in
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
                         Text("•")
-                            .font(.geist(size: 17, weight: .bold))
+                            .font(.geist(size: 18, weight: .bold))
                             .foregroundStyle(palette.fgSubtle)
-                        prose(item, size: inBubble ? 16 : 17, expandWidth: !inBubble)
+                        prose(item, size: inBubble ? 17.5 : 18, expandWidth: !inBubble)
                     }
                 }
             }
@@ -116,7 +116,7 @@ struct MarkdownBlockView: View, Equatable {
                 RoundedRectangle(cornerRadius: 1)
                     .fill(palette.edgeStrong)
                     .frame(width: 2)
-                prose(text, size: 16, expandWidth: !inBubble)
+                prose(text, size: 17, expandWidth: !inBubble)
                     .foregroundStyle(palette.fgMuted)
             }
             .fixedSize(horizontal: false, vertical: true)
@@ -127,7 +127,7 @@ struct MarkdownBlockView: View, Equatable {
         Text(InlineMarkdown.attributed(text, palette: palette, size: size))
             .font(.geist(size: size))
             .foregroundStyle(palette.fg)
-            .lineSpacing(size >= 17 ? 5 : 4)
+            .lineSpacing(5)
             .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: expandWidth ? .infinity : nil, alignment: .leading)
     }
@@ -310,13 +310,13 @@ struct CodeBlockView: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
                 Text(language.isEmpty ? "code" : language)
-                    .font(.geist(size: 11, weight: .medium, mono: true))
+                    .font(.geist(size: 12.5, weight: .medium, mono: true))
                     .foregroundStyle(palette.fgSubtle)
                 Spacer()
             }
             .padding(.leading, 14)
             .padding(.trailing, 6)
-            .frame(height: 34)
+            .frame(minHeight: 34)
 
             Hairline()
 
@@ -329,7 +329,7 @@ struct CodeBlockView: View {
     @ViewBuilder
     private var codeText: some View {
         let text = Text(code)
-            .font(.geist(size: 13, mono: true))
+            .font(.geist(size: 14.5, mono: true))
             .foregroundStyle(palette.fg)
             .lineSpacing(3)
             .padding(14)

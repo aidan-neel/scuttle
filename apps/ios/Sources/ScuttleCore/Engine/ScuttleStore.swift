@@ -435,6 +435,11 @@ public final class ScuttleStore {
         case .projectUpserted(let p): upsert(&projects, p)
         case .projectDeleted(let id): projects.removeAll { $0.id == id }
         case .threadUpserted(let t):
+            if threads.first(where: { $0.id == t.id })?.environment != t.environment,
+               let index = agents.firstIndex(where: { $0.threadId == t.id }) {
+                agents[index].environment = t.environment
+            }
+
             upsert(&threads, t, prepend: true)
             threadsChanged = true
         case .threadDeleted(let id):

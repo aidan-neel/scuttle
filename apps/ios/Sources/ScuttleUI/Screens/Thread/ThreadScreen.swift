@@ -135,14 +135,13 @@ struct ThreadScreen: View {
     }
 
     @ViewBuilder private var transcript: some View {
-        let host = store.activeEnvironment.map(prefs.name) ?? "This machine"
         if let detail = state?.detail {
             let handoffs = Dictionary(grouping: detail.environmentHandoffs ?? [], by: \.afterTurnId)
             let recent = visibleTurns(detail.turns)
             if recent.startIndex == 0 {
-                ForEach(handoffs[nil] ?? []) { EnvironmentHandoffCard(handoff: $0, hostName: host) }
+                ForEach(handoffs[nil] ?? []) { EnvironmentHandoffCard(handoff: $0, store: store) }
             }
-            rows(recent, in: detail, handoffs: handoffs, host: host)
+            rows(recent, in: detail, handoffs: handoffs)
             if let streaming = state?.streaming, !detail.turns.contains(where: { $0.id == streaming.turnId }) {
                 StreamingTurnView(streaming: streaming, isBotThread: bot != nil)
             }
@@ -194,7 +193,7 @@ struct ThreadScreen: View {
 
     private func rows(
         _ turns: ArraySlice<ThreadTurn>, in detail: ThreadDetail,
-        handoffs: [String?: [EnvironmentHandoff]], host: String
+        handoffs: [String?: [EnvironmentHandoff]]
     ) -> some View {
         let isBot = bot != nil
         let spacing = turnSpacing
@@ -226,7 +225,7 @@ struct ThreadScreen: View {
                     .equatable()
                     .modifier(TranscriptResize(enabled: !snapshot && !reduced && turn.id == detail.turns.last?.id))
 
-                ForEach(handoffs[turn.id] ?? []) { EnvironmentHandoffCard(handoff: $0, hostName: host) }
+                ForEach(handoffs[turn.id] ?? []) { EnvironmentHandoffCard(handoff: $0, store: store) }
             }
             .modifier(SendEntrance(sent: snapshot || reduced ? nil : entry.message?.sent))
         }

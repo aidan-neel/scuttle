@@ -60,7 +60,7 @@ struct QuestionCard: View {
             HStack(alignment: .top, spacing: 0) {
                 Text(prompt.question)
                     .foregroundStyle(palette.fg)
-                    .font(.geist(size: size, weight: .semibold))
+                    .font(.geist(size: 17, weight: .semibold))
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                     .accessibilityAddTraits(.isHeader)
@@ -104,7 +104,7 @@ struct QuestionCard: View {
                         set: { drafts[prompt.id, default: AnswerDraft()].custom = $0 }
                     ), axis: .vertical)
                         .focused($editing, equals: prompt.id)
-                        .font(.geist(size: size))
+                        .font(.geist(size: 17))
                         .lineLimit(1...6)
                         .textFieldStyle(.plain)
                         .onChange(of: draft.custom) {
@@ -139,7 +139,7 @@ struct QuestionCard: View {
                     if selected {
                         ScuttleIcon(.check, size: 16)
                     } else {
-                        Text(key).font(.geist(size: size * 0.73, weight: .medium))
+                        Text(key).font(.geist(size: 12.5, weight: .medium))
                     }
                 }
                 .frame(width: max(24, size * 1.4), height: max(24, size * 1.4))
@@ -149,7 +149,7 @@ struct QuestionCard: View {
                 .accessibilityHidden(true)
 
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(option.label).font(.geist(size: size))
+                    Text(option.label).font(.geist(size: 17))
                     if let detail = option.description, !detail.isEmpty {
                         Text(detail).font(.geist(.footnote)).foregroundStyle(palette.fgMuted)
                     }

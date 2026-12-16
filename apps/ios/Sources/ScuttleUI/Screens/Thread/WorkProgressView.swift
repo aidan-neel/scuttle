@@ -131,7 +131,7 @@ struct WorkProgressView: View {
         } else {
             let ms = settledMs
             Text("\(leadWord) \(Self.formatElapsed(ms))\(failedSuffix)")
-                .font(.geist(size: 13, weight: .regular).monospacedDigit())
+                .font(.geist(size: 14, weight: .regular).monospacedDigit())
                 .foregroundStyle(toneColor)
                 .transition(.opacity)
         }
@@ -156,7 +156,7 @@ struct WorkProgressView: View {
         VStack(alignment: .leading, spacing: 6) {
             if !trimmedThinking.isEmpty && !running {
                 Text(trimmedThinking)
-                    .font(.geist(size: 12.5))
+                    .font(.geist(size: 14))
                     .foregroundStyle(palette.fgMuted)
                     .lineSpacing(2.5)
                     .fixedSize(horizontal: false, vertical: true)
@@ -167,7 +167,7 @@ struct WorkProgressView: View {
             }
             if earlier > 0 {
                 Text(earlier == 1 ? "1 earlier step" : "\(earlier) earlier steps")
-                    .font(.geist(size: 11.5).monospacedDigit())
+                    .font(.geist(size: 13).monospacedDigit())
                     .foregroundStyle(palette.fgFaint)
                     .padding(.leading, 20)
             }
@@ -241,7 +241,7 @@ private struct WorkingClock: View {
                 }
             }
         }
-        .font(.geist(size: 13).monospacedDigit())
+        .font(.geist(size: 14).monospacedDigit())
     }
 }
 
@@ -327,14 +327,14 @@ private struct TraceStepRow: View {
                     .frame(width: 14, height: 14)
 
                     Text(live && !step.activeLabel.isEmpty ? step.activeLabel : step.label)
-                        .font(.geist(size: 13))
+                        .font(.geist(size: 14))
                         .foregroundStyle(live ? palette.fgMuted : (failed ? palette.danger.opacity(0.9) : palette.fgSubtle))
                         .lineLimit(1)
                         .truncationMode(.middle)
 
                     if let ms = step.durationMs, !live, ms >= 1000 {
                         Text(WorkProgressView.formatElapsed(ms))
-                            .font(.geist(size: 11.5).monospacedDigit())
+                            .font(.geist(size: 13).monospacedDigit())
                             .foregroundStyle(palette.fgFaint)
                     }
                     Spacer(minLength: 0)
@@ -347,7 +347,7 @@ private struct TraceStepRow: View {
 
             if open && !detail.isEmpty {
                 Text(detail)
-                    .font(.geist(size: 11.5, mono: true))
+                    .font(.geist(size: 13, mono: true))
                     .foregroundStyle(palette.fgMuted)
                     .lineLimit(18)
                     .frame(maxWidth: .infinity, alignment: .leading)

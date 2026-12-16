@@ -12,7 +12,7 @@ enum ShellRoute: Hashable {
 }
 
 enum ShellSheet: Identifiable {
-    case environments, pair, direct, settings, usage, providers, createBot, threadMenu(ThreadItem), move(ThreadItem)
+    case environments, pair, direct, settings, usage, providers, createBot, threadMenu(ThreadItem), move(UnifiedThread)
 
     case botProfile(UnifiedBot), threadProfile(UnifiedThread)
 
@@ -274,16 +274,15 @@ struct DrawerShell: View {
                 openRoute(envId, .thread(threadId))
             }
         case .threadMenu(let thread):
-            ThreadActionsSheet(store: store, thread: thread) {
+            let current = store.activeWorkspace.threads.first { $0.id == thread.id } ?? thread
+            ThreadActionsSheet(store: store, thread: current) {
                 sheet = nil
                 if preferences.archived(thread), currentThreadId == thread.id {
                     leaveCurrentThread()
                 }
             }
-        case .move(let thread):
-            MoveEnvironmentSheet(
-                store: store, thread: thread,
-                agent: store.activeWorkspace.agents.first { $0.threadId == thread.id })
+        case .move(let entry):
+            MoveEnvironmentSheet(store: store, thread: entry.thread, hostEnvironmentId: entry.envId)
         }
     }
 

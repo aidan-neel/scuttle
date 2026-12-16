@@ -11,6 +11,7 @@ struct CreateBotSheet: View {
     @State private var name = ""
     @State private var shape: BotShapeKind = .cloud
     @State private var color = "teal"
+    @State private var environmentId: String?
     @State private var projectId: WorkspacePool.Entry.ID?
     @State private var chosenModel: ModelChoice?
     @State private var chosenEffort: String?
@@ -18,7 +19,9 @@ struct CreateBotSheet: View {
     @State private var busy = false
     @State private var error: String?
 
-    private var pool: WorkspacePool { WorkspacePool(store) }
+    private var machines: [WorkspacePool.Target] { WorkspacePool(store).targets }
+    private var machineId: String? { projectId?.environment ?? environmentId ?? machines.first?.id }
+    private var pool: WorkspacePool { WorkspacePool(store, environmentId: machineId) }
     private var targetWorkspace: WorkspaceSnapshot { pool.catalog(for: projectId) }
     private var target: WorkspacePool.Target? { pool.target(for: projectId, model: activeModel) }
 
@@ -35,6 +38,10 @@ struct CreateBotSheet: View {
                 BotIdentityFields(name: $name, shape: $shape, color: $color)
 
                 GroupedSection(title: "Setup") {
+                    if machines.count > 1 || (machineId != nil && pool.targets.isEmpty) {
+                        environmentRow
+                        Hairline(leadingInset: 16)
+                    }
                     ActionMenu {
                         ProjectOptions(pool: pool, selection: $projectId)
                     } label: {
@@ -72,10 +79,37 @@ struct CreateBotSheet: View {
             .environment(prefs)
             .scuttleSheet(palette: palette, size: .full)
         }
-        .onChange(of: projectId) {
-            chosenModel = nil
-            chosenEffort = nil
-            error = nil
+        .onChange(of: machineId) { resetModel() }
+        .onChange(of: projectId) { resetModel() }
+    }
+
+    private func resetModel() {
+        chosenModel = nil
+        chosenEffort = nil
+        error = nil
+    }
+
+    private func machineName(_ machine: WorkspacePool.Target) -> String {
+        store.environments.first { $0.id == machine.id }.map(prefs.name) ?? machine.name
+    }
+
+    private var environmentRow: some View {
+        ActionMenu {
+            ForEach(machines, id: \.id) { machine in
+                Button {
+                    guard machine.id != machineId else { return }
+                    projectId = nil
+                    environmentId = machine.id
+                } label: {
+                    if machine.id == machineId {
+                        Label(machineName(machine), icon: .check)
+                    } else {
+                        Text(machineName(machine))
+                    }
+                }
+            }
+        } label: {
+            setupRow("Environment", value: pool.targets.first.map(machineName) ?? "Unavailable")
         }
     }
 

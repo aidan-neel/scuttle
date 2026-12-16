@@ -81,6 +81,7 @@ public struct MoveEnvironmentPayload: Encodable, Sendable {
 }
 
 public struct MoveThreadEnvironmentResponse: Decodable, Sendable {
+    public let agent: AgentItem?
     public let thread: ThreadItem
     public let handoff: EnvironmentHandoff
 }

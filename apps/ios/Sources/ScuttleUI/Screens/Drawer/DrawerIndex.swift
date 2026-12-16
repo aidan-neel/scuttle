@@ -1,6 +1,26 @@
 import ScuttleCore
 import SwiftUI
 
+struct ResolvedEnvironment {
+    let name: String?
+    let online: Bool
+
+    @MainActor
+    init(store: ScuttleStore, prefs: WorkspacePreferences, hostId: String?, bot: AgentItem? = nil, thread: ThreadItem?) {
+        self.init(store: store, prefs: prefs, hostId: hostId, binding: bot?.environment ?? thread?.environment)
+    }
+
+    @MainActor
+    init(store: ScuttleStore, prefs: WorkspacePreferences, hostId: String?, binding: EnvironmentBinding?) {
+        let effectiveId = binding?.id ?? hostId
+        let linked = store.environments.first { $0.id == effectiveId }
+        let host = store.environments.first { $0.id == hostId }
+
+        name = linked.map(prefs.name) ?? binding?.name ?? host.map(prefs.name)
+        online = linked?.isOnline ?? (binding == nil && store.environments.isEmpty)
+    }
+}
+
 @MainActor
 struct DrawerIndex {
     let store: ScuttleStore
@@ -24,10 +44,12 @@ struct DrawerIndex {
             let threadsById = Dictionary(uniqueKeysWithValues: source.workspace.threads.map { ($0.id, $0) })
             for bot in source.workspace.agents {
                 let thread = bot.threadId.flatMap { threadsById[$0] }
+                let machine = ResolvedEnvironment(
+                    store: store, prefs: prefs, hostId: source.envId, bot: bot, thread: thread)
                 let entry = UnifiedBot(
                     envId: source.envId,
-                    machineName: bot.environment?.name ?? source.name,
-                    machineOnline: source.online,
+                    machineName: machine.name,
+                    machineOnline: machine.online,
                     bot: bot,
                     thread: thread
                 )
@@ -41,6 +63,7 @@ struct DrawerIndex {
                         || (bot.role?.localizedCaseInsensitiveContains(trimmed) ?? false)
                         || (bot.purpose?.localizedCaseInsensitiveContains(trimmed) ?? false)
                         || (bot.projectName?.localizedCaseInsensitiveContains(trimmed) ?? false)
+                        || (machine.name?.localizedCaseInsensitiveContains(trimmed) ?? false)
                         || (source.name?.localizedCaseInsensitiveContains(trimmed) ?? false)
                         || (thread.map { prefs.title($0).localizedCaseInsensitiveContains(trimmed) } ?? false)
                     if !hit { continue }
@@ -60,11 +83,17 @@ struct DrawerIndex {
 
     private func prefer(_ entry: UnifiedBot, over existing: UnifiedBot) -> Bool {
         if isCurrent(entry) != isCurrent(existing) { return isCurrent(entry) }
+        let ownerOnline = store.environments.first { $0.id == entry.envId }?.isOnline == true
+        let otherOnline = store.environments.first { $0.id == existing.envId }?.isOnline == true
+        if ownerOnline != otherOnline { return ownerOnline }
+        if (entry.thread != nil) != (existing.thread != nil) { return entry.thread != nil }
         if entry.machineOnline != existing.machineOnline { return entry.machineOnline }
 
         let entryStamp = entry.thread?.updatedAt ?? entry.bot.updatedAt ?? ""
         let existingStamp = existing.thread?.updatedAt ?? existing.bot.updatedAt ?? ""
-        return entryStamp > existingStamp
+        if entryStamp != existingStamp { return entryStamp > existingStamp }
+
+        return entry.envId == store.activeEnvironmentId
     }
 
     var threads: [UnifiedThread] {
@@ -75,6 +104,7 @@ struct DrawerIndex {
         for source in connectedWorkspaces {
             for thread in source.workspace.threads {
                 if allBotThreadIds.contains(thread.id) || (thread.isWorker && !isFiltering) { continue }
+                let machine = ResolvedEnvironment(store: store, prefs: prefs, hostId: source.envId, thread: thread)
                 let archived = prefs.archived(thread)
                 if scope == .archived {
                     guard archived else { continue }
@@ -88,13 +118,14 @@ struct DrawerIndex {
                     let hit = title.localizedCaseInsensitiveContains(trimmed)
                         || thread.worker?.title.localizedCaseInsensitiveContains(trimmed) == true
                         || thread.projectName.localizedCaseInsensitiveContains(trimmed)
+                        || (machine.name?.localizedCaseInsensitiveContains(trimmed) ?? false)
                         || (source.name?.localizedCaseInsensitiveContains(trimmed) ?? false)
                     if !hit { continue }
                 }
                 let entry = UnifiedThread(
                     envId: source.envId,
-                    machineName: thread.environment?.name ?? source.name,
-                    machineOnline: source.online,
+                    machineName: machine.name,
+                    machineOnline: machine.online,
                     thread: thread
                 )
                 if let existing = byThreadId[thread.id] {
@@ -122,19 +153,19 @@ struct DrawerIndex {
         query.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
-    private var connectedWorkspaces: [(envId: String?, name: String?, online: Bool, workspace: WorkspaceSnapshot)] {
+    private var connectedWorkspaces: [(envId: String?, name: String?, workspace: WorkspaceSnapshot)] {
         if store.environments.isEmpty {
-            return [(store.activeEnvironmentId, nil, true, store.activeWorkspace)]
+            return [(store.activeEnvironmentId, nil, store.activeWorkspace)]
         }
-        var items: [(String?, String?, Bool, WorkspaceSnapshot)] = []
+        var items: [(String?, String?, WorkspaceSnapshot)] = []
         for env in store.environments {
             if let ws = store.connections[env.id]?.workspace {
-                items.append((env.id, prefs.name(env), env.isOnline, ws))
+                items.append((env.id, prefs.name(env), ws))
             }
         }
         if items.isEmpty {
             let activeName = store.activeEnvironment.map(prefs.name)
-            return [(store.activeEnvironmentId, activeName, store.activeEnvironment?.isOnline == true, store.activeWorkspace)]
+            return [(store.activeEnvironmentId, activeName, store.activeWorkspace)]
         }
         return items
     }

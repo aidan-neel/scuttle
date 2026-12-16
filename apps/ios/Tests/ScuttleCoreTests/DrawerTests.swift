@@ -5,6 +5,39 @@ import Testing
 
 @MainActor
 struct DrawerTests {
+    @Test func drawerResolvesBotThenThreadThenHostAndSearchesNicknames() throws {
+        let store = PreviewFixtures.makePopulatedStore()
+        let prefs = WorkspacePreferences(store, snapshot: true)
+        let remote = try #require(store.environments.first { $0.id == "env-vps" })
+        prefs.rename(remote, to: "Build server")
+        let binding = EnvironmentBinding(id: remote.id, name: "Old server")
+        let model = try #require(store.activeWorkspace.threads.first?.modelSelection)
+        let thread = ThreadItem(
+            id: "chat", projectId: "p", projectName: "Tools", title: "Chat",
+            modelSelection: model, environment: binding, createdAt: "", updatedAt: "")
+        let host = "env-mini"
+        store.connections["env-pc"]?.workspace = nil
+        store.connections[host]?.workspace = WorkspaceSnapshot(threads: [thread])
+        let search = DrawerIndex(store: store, prefs: prefs, query: "Build server", scope: .all)
+        #expect(search.threads.first?.machineOnline == false)
+        #expect(search.threads.first?.machineName == "Build server")
+
+        let bot = AgentItem(id: "bot", name: "Helper", threadId: thread.id)
+        store.applyEventToWorkspace(envId: host, event: .agentUpserted(bot))
+        #expect(search.bots.first?.envId == host)
+        #expect(search.bots.first?.machineOnline == false)
+
+        let boundBot = AgentItem(
+            id: bot.id, name: bot.name, threadId: thread.id, environment: .init(id: "env-pc", name: "Old PC"))
+        store.applyEventToWorkspace(envId: host, event: .agentUpserted(boundBot))
+        let index = DrawerIndex(store: store, prefs: prefs, query: "", scope: .all)
+        #expect(index.bots.first?.machineName == "Workstation")
+        #expect(index.bots.first?.machineOnline == true)
+
+        store.connections[host]?.workspace = WorkspaceSnapshot(agents: [bot])
+        #expect(index.bots.first?.machineName == "Mac mini")
+    }
+
     @Test func workerBackSwipeRequiresCommitmentAcrossTheWholeScreen() {
         #expect(!WorkerSwipe.shouldPop(distance: 99, projected: 142, width: 402))
         #expect(!WorkerSwipe.shouldPop(distance: 30, projected: 350, width: 402))
