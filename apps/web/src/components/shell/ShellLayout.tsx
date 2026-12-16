@@ -68,7 +68,8 @@ export function ShellLayout({
     location.pathname.startsWith("/threads/") ||
     location.pathname.startsWith("/bots/") ||
     location.pathname === "/issues" ||
-    location.pathname === "/pulls";
+    location.pathname === "/pulls" ||
+    location.pathname === "/skills";
   const settingsPathSegment = location.pathname.startsWith("/settings/")
     ? location.pathname.slice("/settings/".length).split("/")[0]
     : undefined;
