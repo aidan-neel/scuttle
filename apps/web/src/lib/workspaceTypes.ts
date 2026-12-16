@@ -5,11 +5,13 @@ import type {
   AgentDetail,
   DelegationLink,
   GitBranchInfo,
+  GlobalAgentContext,
   ModelSelection,
   OrganizeThreadInput,
   Project,
   Thread,
   ThreadDetail,
+  UpdateGlobalAgentContextInput,
 } from "@scuttle/contracts";
 import type { AgentId, ProjectId } from "@scuttle/shared/ids";
 import type { AgentActions } from "./agentActions.ts";
@@ -70,6 +72,9 @@ export interface WorkspaceActions extends AgentActions, Pick<ScuttleApiClient, A
   readonly settleThread: (threadId: string, settled: boolean) => Promise<Thread>;
   readonly organizeThread: (threadId: string, input: OrganizeThreadInput) => Promise<Thread>;
   readonly renameThread: (threadId: string, title: string) => Promise<Thread>;
+  readonly updateGlobalAgentContext: (
+    input: UpdateGlobalAgentContextInput,
+  ) => Promise<GlobalAgentContext>;
 }
 
 export interface Workspace extends WorkspaceState, WorkspaceActions {}

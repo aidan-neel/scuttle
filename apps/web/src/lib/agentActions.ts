@@ -95,6 +95,7 @@ const agentPatch = (input: UpdateAgentInput): Patch<Agent> => ({
     modelSelection: input.modelSelection,
     modelStack: input.modelStack,
     instructionsMd: input.instructionsMd,
+    useGlobalContext: input.useGlobalContext,
     pinned: input.pinned,
     needsAttention: input.needsAttention,
   }),

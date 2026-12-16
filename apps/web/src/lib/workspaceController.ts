@@ -1,5 +1,6 @@
 import {
   createScuttleApiClient,
+  createScuttleGlobalContextApi,
   resolveTargetApiBaseUrl,
   resolveTargetWsUrl,
   type WorkspaceTarget,
@@ -85,6 +86,9 @@ export const createWorkspaceController = (target: WorkspaceTarget): WorkspaceCon
   let api: ScuttleApiClient = createScuttleApiClient(
     resolveTargetApiBaseUrl(resolvedBaseUrl ?? "", target),
   );
+  let globalContextApi = createScuttleGlobalContextApi(
+    resolveTargetApiBaseUrl(resolvedBaseUrl ?? "", target),
+  );
   let wsSupervisor: WsSupervisorHandle | null = null;
   let syncController: WorkspaceSyncController | null = null;
   let activeGeneration = 0;
@@ -133,6 +137,7 @@ export const createWorkspaceController = (target: WorkspaceTarget): WorkspaceCon
         skills: snapshot.skills,
         skillSettings: snapshot.skillSettings,
         modelTiers: snapshot.modelTiers,
+        globalAgentContext: snapshot.globalAgentContext,
       });
       liveStore.seed(snapshot.live ?? []);
       if (local) drainImageDiscards(api.deleteAttachment);
@@ -359,6 +364,11 @@ export const createWorkspaceController = (target: WorkspaceTarget): WorkspaceCon
       dispatchPush({ kind: "modelTiers.updated", modelTiers });
       return modelTiers;
     },
+    updateGlobalAgentContext: async (input) => {
+      const context = await globalContextApi.updateGlobalAgentContext(input);
+      dispatchPush({ kind: "globalAgentContext.updated", context });
+      return context;
+    },
   };
 
   const start = (): (() => void) => {
@@ -387,7 +397,9 @@ export const createWorkspaceController = (target: WorkspaceTarget): WorkspaceCon
     const startSync = (baseUrl: string | undefined) => {
       if (!active) return;
       resolvedBaseUrl = baseUrl;
-      api = createScuttleApiClient(resolveTargetApiBaseUrl(baseUrl ?? "", target));
+      const apiBaseUrl = resolveTargetApiBaseUrl(baseUrl ?? "", target);
+      api = createScuttleApiClient(apiBaseUrl);
+      globalContextApi = createScuttleGlobalContextApi(apiBaseUrl);
       sync = createWorkspaceSync({
         fetchWorkspace,
         onDispatchBatch: dispatchEvents,

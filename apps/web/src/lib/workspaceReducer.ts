@@ -7,6 +7,7 @@ import {
   type AgentIssueActivity,
   type DelegationLink,
   type GitBranchInfo,
+  type GlobalAgentContext,
   type ModelSelection,
   type Project,
   type ProviderSnapshot,
@@ -58,6 +59,7 @@ export interface WorkspaceState extends AgentSlice {
   readonly skills: ReadonlyArray<ScuttleSkill>;
   readonly skillSettings: SkillSettings | null;
   readonly modelTiers: ScopedModelTierConfigs;
+  readonly globalAgentContext: GlobalAgentContext;
   readonly threadDetails: Readonly<Record<string, ThreadDetail>>;
   readonly threadDetailEpochs: Readonly<Record<string, number>>;
   readonly branchesByProject: Readonly<Record<string, ReadonlyArray<GitBranchInfo>>>;
@@ -80,6 +82,7 @@ export type Action =
       readonly skills?: ReadonlyArray<ScuttleSkill> | undefined;
       readonly skillSettings?: SkillSettings | undefined;
       readonly modelTiers?: ScopedModelTierConfigs | undefined;
+      readonly globalAgentContext?: GlobalAgentContext | undefined;
     }
   | { readonly kind: "error"; readonly message: string | null }
   | { readonly kind: "wsReconnected" }
@@ -134,6 +137,7 @@ export const createInitialWorkspaceState = (
   skills: [],
   skillSettings: null,
   modelTiers: EMPTY_SCOPED_MODEL_TIERS,
+  globalAgentContext: { content: "", updatedAt: null },
   threadDetails: {},
   threadDetailEpochs: {},
   agents: [],
@@ -288,6 +292,8 @@ const applyCoreEvent = (state: WorkspaceState, event: ServerPushEvent): Workspac
       return { ...state, skillSettings: event.settings };
     case "skills.catalog.updated":
       return { ...state, skills: event.skills };
+    case "globalAgentContext.updated":
+      return { ...state, globalAgentContext: event.context };
     case "perf.recorded":
     case "perf.settings.updated":
       return { ...state, perfRevision: state.perfRevision + 1 };
@@ -398,6 +404,7 @@ export const reduceWorkspaceState = (state: WorkspaceState, action: Action): Wor
         skills: action.skills ?? state.skills,
         skillSettings: action.skillSettings ?? state.skillSettings,
         modelTiers: action.modelTiers ?? state.modelTiers,
+        globalAgentContext: action.globalAgentContext ?? { content: "", updatedAt: null },
         agentThreadIds: computeAgentThreadIds(action.agents),
         selectedProjectId,
         defaultModelSelection,
