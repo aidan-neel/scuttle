@@ -45,6 +45,82 @@ const INSTALL_DISPLAY_CAPTURE_MOCK = () => {
   }
 };
 
+test("Ctrl+Z removes an empty box immediately and only undoes note text while editing", async ({
+  page,
+}) => {
+  await page.addInitScript(INSTALL_DISPLAY_CAPTURE_MOCK);
+  await page.goto("/");
+  await expect(page.locator("[data-composer-input]")).toBeVisible({ timeout: 20_000 });
+
+  await page.keyboard.press("Control+Space");
+  const overlay = page.locator('[data-testid="lens-overlay"]');
+  await expect(overlay).toBeVisible();
+
+  const stage = page.locator('[data-testid="lens-stage"]');
+  const box = (await stage.boundingBox())!;
+  const drawBox = async (x: number, y: number, toX: number, toY: number) => {
+    await page.mouse.move(box.x + x, box.y + y);
+    await page.mouse.down();
+    await page.mouse.move(box.x + toX, box.y + toY, { steps: 5 });
+    await page.mouse.up();
+  };
+
+  await drawBox(40, 60, 180, 150);
+  const input = page.locator('[data-testid="lens-box-input"]');
+  await expect(input).toBeFocused();
+  await page.keyboard.press("Control+z");
+  await expect(input).toHaveCount(0);
+  await expect(stage.locator("[data-lens-box-id]")).toHaveCount(0);
+
+  await drawBox(60, 80, 220, 190);
+  await expect(input).toBeFocused();
+  await page.keyboard.type("A");
+  await expect(input).toHaveValue("A");
+  await page.keyboard.press("Control+z");
+  await expect(input).toHaveValue("");
+  await expect(input).toBeVisible();
+  await expect(stage.locator("[data-lens-box-id]")).toHaveCount(1);
+});
+
+test("Lens with no open thread adds the annotated PNG and notes to the Home composer draft", async ({
+  page,
+}) => {
+  await page.addInitScript(INSTALL_DISPLAY_CAPTURE_MOCK);
+  await page.goto("/");
+  const composer = page.locator("[data-composer-input]");
+  await expect(composer).toBeVisible({ timeout: 20_000 });
+  await composer.click();
+  await page.keyboard.type("Existing home draft");
+  await expect(composer).toContainText("Existing home draft");
+
+  await page.keyboard.press("Control+Space");
+  const overlay = page.locator('[data-testid="lens-overlay"]');
+  await expect(overlay).toBeVisible();
+
+  const hud = page.locator('[data-testid="lens-hud"]');
+  await expect(hud).toContainText("New thread");
+  await expect(hud).not.toContainText("No open thread");
+  await expect(hud.getByRole("button", { name: /Add to composer/ })).toBeVisible();
+  await expect(page.locator('[data-testid="lens-no-thread"]')).toHaveCount(0);
+
+  const stage = page.locator('[data-testid="lens-stage"]');
+  const box = (await stage.boundingBox())!;
+  await page.mouse.move(box.x + 50, box.y + 80);
+  await page.mouse.down();
+  await page.mouse.move(box.x + 210, box.y + 185, { steps: 6 });
+  await page.mouse.up();
+
+  await expect(page.locator('[data-testid="lens-box-input"]')).toBeFocused();
+  await page.keyboard.type("Home lens note");
+  await page.keyboard.press("Enter");
+
+  await expect(overlay).toBeHidden({ timeout: 10_000 });
+  await expect(composer).toContainText("Existing home draft");
+  await expect(composer).toContainText("[Lens: Browser");
+  await expect(composer).toContainText("1. Home lens note");
+  await expect(composer.locator('[data-embed-kind="image"]')).toHaveCount(1);
+});
+
 test("Settings -> Shortcuts exposes and persists an editable Lens keybind", async ({ page }) => {
   await page.goto("/settings/shortcuts");
 

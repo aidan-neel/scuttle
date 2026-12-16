@@ -28,6 +28,14 @@ export const LensMonitorBounds = Schema.Struct({
 });
 export type LensMonitorBounds = typeof LensMonitorBounds.Type;
 
+export const LensCrop = Schema.Struct({
+  x: Schema.Finite,
+  y: Schema.Finite,
+  width: Schema.Finite,
+  height: Schema.Finite,
+});
+export type LensCrop = typeof LensCrop.Type;
+
 export const LensCaptureSession = Schema.Struct({
   sessionId: Schema.String,
   capturedAt: Schema.String,
@@ -39,6 +47,10 @@ export const LensCaptureSession = Schema.Struct({
   imageHeight: Schema.Finite,
   windowBounds: Schema.NullOr(LensWindowBounds),
   monitorBounds: Schema.NullOr(LensMonitorBounds),
+  imageUrl: Schema.optionalKey(Schema.NullOr(Schema.String)),
+  crop: Schema.optionalKey(Schema.NullOr(LensCrop)),
+  cropWidth: Schema.optionalKey(Schema.NullOr(Schema.Finite)),
+  cropHeight: Schema.optionalKey(Schema.NullOr(Schema.Finite)),
   targetThreadId: Schema.NullOr(Schema.String),
   targetThreadTitle: Schema.NullOr(Schema.String),
 });

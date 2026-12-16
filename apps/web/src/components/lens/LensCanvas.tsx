@@ -108,10 +108,6 @@ export function LensCanvas({ session, onCancel, onSubmit }: LensCanvasProps) {
 
   const submit = async () => {
     if (submitting) return;
-    if (session.targetThreadId === null) {
-      setSubmitError(null);
-      return;
-    }
     setSubmitting(true);
     setSubmitError(null);
     try {
@@ -235,24 +231,28 @@ export function LensCanvas({ session, onCancel, onSubmit }: LensCanvasProps) {
       void submit();
       return;
     }
-    const inTextArea =
-      target instanceof HTMLTextAreaElement ||
-      document.activeElement instanceof HTMLTextAreaElement ||
-      (target instanceof HTMLElement && target.isContentEditable);
-    if (
-      (event.metaKey || event.ctrlKey) &&
-      !event.altKey &&
-      !event.shiftKey &&
-      event.key.toLowerCase() === "z" &&
-      !inTextArea &&
-      boxes.length > 0
-    ) {
-      event.preventDefault();
-      const last = boxes[boxes.length - 1];
-      setBoxes((current) => renumberLensBoxes(current.slice(0, -1)));
-      if (last !== undefined) {
-        setActiveBoxId((current) => (current === last.id ? null : current));
+    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "z") {
+      if (event.shiftKey || event.altKey || submitting) return;
+      if (drag !== null) {
+        event.preventDefault();
+        event.stopPropagation();
+        setDrag(null);
+        return;
       }
+      if (activeBox !== undefined && document.activeElement === inputRef.current) {
+        if (activeBox.note.length > 0) return;
+        event.preventDefault();
+        event.stopPropagation();
+        removeBox(activeBox.id);
+        return;
+      }
+      if (boxes.length > 0) {
+        event.preventDefault();
+        event.stopPropagation();
+        removeBox(boxes[boxes.length - 1]!.id);
+        return;
+      }
+      event.preventDefault();
     }
   });
 
@@ -456,7 +456,7 @@ export function LensCanvas({ session, onCancel, onSubmit }: LensCanvasProps) {
             type="button"
             tabIndex={0}
             aria-label="Send capture"
-            disabled={session.targetThreadId === null || submitting}
+            disabled={submitting}
             className="grid size-[22px] place-items-center rounded-[5px] text-white/45 enabled:hover:bg-white/10 enabled:hover:text-white disabled:opacity-35"
             onClick={() => void submit()}
           >

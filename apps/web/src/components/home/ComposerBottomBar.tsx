@@ -27,10 +27,15 @@ import { ComposerQuotaChip } from "./ComposerQuotaChip.tsx";
 import { ComposerPrimaryAction } from "./ComposerSendControls.tsx";
 import { ComposerTrayLocation } from "./ComposerTrayLocation.tsx";
 import type { ComposerContextUsage } from "./contextUsage.ts";
+import type { ComposerDraft } from "./composerSerialize.ts";
 import { ModelPicker } from "./ModelPicker.tsx";
 import type { ThreadLocationControl } from "./useThreadLocationControls.ts";
 
 export type ActiveDispatchMode = ActiveTurnDispatch;
+
+export interface ComposerDraftPayload extends ComposerDraft {
+  readonly mode?: ActiveDispatchMode | undefined;
+}
 
 export type ComposerSubmitOutcome =
   | { readonly kind: "started" | "steered" | "edited" }

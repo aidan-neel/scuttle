@@ -22,6 +22,15 @@ export function LensHud({
 }) {
   const thread = targetThreadTitle ?? "Open thread";
   const count = boxCount === 1 ? "1 box" : `${boxCount} boxes`;
+  const targetLabel = targetThreadId === null ? "New thread" : thread;
+  const sendLabel =
+    targetThreadId === null
+      ? submitting
+        ? "Adding…"
+        : "Add to composer"
+      : submitting
+        ? "Sending…"
+        : "Send";
 
   return (
     <>
@@ -44,19 +53,12 @@ export function LensHud({
         <span className="max-w-[240px] truncate text-white/88" title={label}>
           {label}
         </span>
-        {targetThreadId === null ? (
-          <span data-testid="lens-no-thread" className="shrink-0 text-amber-300/90">
-            No open thread
-            <span className="hidden sm:inline"> — open a thread in Scuttle first</span>
+        <span className="flex max-w-[240px] min-w-0 items-center gap-2 text-white/55">
+          <span aria-hidden="true">→</span>
+          <span className="truncate" title={targetLabel}>
+            {targetLabel}
           </span>
-        ) : (
-          <span className="flex max-w-[240px] min-w-0 items-center gap-2 text-white/55">
-            <span aria-hidden="true">→</span>
-            <span className="truncate" title={thread}>
-              {thread}
-            </span>
-          </span>
-        )}
+        </span>
         <span aria-hidden="true" className="h-4 w-px shrink-0 bg-white/12" />
         <span className="hidden shrink-0 text-[11.5px] text-white/48 tabular-nums sm:inline">
           {boxCount === 0 ? "Drag to box" : count}
@@ -64,11 +66,11 @@ export function LensHud({
         <button
           type="button"
           tabIndex={0}
-          disabled={targetThreadId === null || submitting}
+          disabled={submitting}
           className="flex h-7 shrink-0 items-center gap-1.5 rounded-[7px] bg-white/15 px-2.5 text-[12px] font-medium text-white transition-colors enabled:hover:bg-white/24 disabled:opacity-35"
           onClick={onSubmit}
         >
-          {submitting ? "Sending…" : "Send"}
+          {sendLabel}
           {!submitting && (
             <span aria-hidden="true" className="text-white/55">
               ↵

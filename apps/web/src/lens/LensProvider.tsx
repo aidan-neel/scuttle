@@ -1,6 +1,7 @@
 import { X as XIcon } from "@mynaui/icons-react";
 import type { LensCaptureSession, LensSubmitPayload, LensTargetThread } from "@scuttle/contracts";
 import { matchesKeyChord, toDesktopAccelerator } from "@scuttle/shared/speech";
+import { useNavigate } from "@tanstack/react-router";
 import {
   createContext,
   type ReactNode,
@@ -11,12 +12,15 @@ import {
   useState,
 } from "react";
 import { createPortal } from "react-dom";
+import type { SavedDraft } from "@/components/home/composerDrafts.ts";
 import { LensCanvas } from "@/components/lens/LensCanvas.tsx";
 import { usePreferences } from "@/components/settings/preferences.ts";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { getDesktopBridge } from "@/lib/desktopBridge.ts";
 import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
+import { NEW_THREAD_LOCATION } from "@/lib/workspaceTabRestore.ts";
 import { IS_MAC } from "@/speech/VoiceContext.tsx";
+import { deliverHomeComposerDraft } from "./homeDraftBridge.ts";
 import { lensErrorText, submitLensPayload, uploadLensAttachment } from "./lensSubmission.ts";
 
 export type LensShortcutState =
@@ -103,12 +107,24 @@ export function LensProvider({ children }: { readonly children: ReactNode }) {
     );
   });
   const { sendTurn } = useWorkspaceActions();
+  const navigate = useNavigate();
   const [shortcutState, setShortcutState] = useState<LensShortcutState>({
     kind: "unsupported",
   });
   const [webSession, setWebSession] = useState<LensCaptureSession | null>(null);
   const [lensError, setLensError] = useState<string | null>(null);
   const capturingRef = useRef(false);
+  const addToComposer = (draft: SavedDraft) =>
+    deliverHomeComposerDraft(draft, () => void navigate(NEW_THREAD_LOCATION));
+  const onDesktopLensSubmit = useEffectEvent((payload: LensSubmitPayload) => {
+    void submitLensPayload(payload, {
+      uploadAttachment: uploadLensAttachment,
+      sendTurn,
+      addToComposer,
+    }).catch((error) => {
+      setLensError(lensErrorText(error, "Could not send Lens capture."));
+    });
+  });
 
   useEffect(() => {
     const bridge = getDesktopBridge();
@@ -158,14 +174,7 @@ export function LensProvider({ children }: { readonly children: ReactNode }) {
   useEffect(() => {
     const bridge = getDesktopBridge();
     if (bridge === null) return;
-    const offSubmit = bridge.onLensSubmit?.((payload) => {
-      void submitLensPayload(payload, {
-        uploadAttachment: uploadLensAttachment,
-        sendTurn,
-      }).catch((error) => {
-        setLensError(lensErrorText(error, "Could not send Lens capture."));
-      });
-    });
+    const offSubmit = bridge.onLensSubmit?.((payload) => onDesktopLensSubmit(payload));
     const offError = bridge.onLensError?.((event) => {
       setLensError(event.message.trim().length > 0 ? event.message : "Lens capture failed.");
     });
@@ -173,7 +182,7 @@ export function LensProvider({ children }: { readonly children: ReactNode }) {
       offSubmit?.();
       offError?.();
     };
-  }, [sendTurn]);
+  }, []);
 
   useEffect(() => {
     if (lensError === null) return;
@@ -227,6 +236,7 @@ export function LensProvider({ children }: { readonly children: ReactNode }) {
     await submitLensPayload(payload, {
       uploadAttachment: uploadLensAttachment,
       sendTurn,
+      addToComposer,
       capturedAt: webSession?.capturedAt,
     });
     setWebSession(null);
