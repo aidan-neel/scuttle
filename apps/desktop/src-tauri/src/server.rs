@@ -11,6 +11,7 @@ use tokio::sync::{oneshot, watch};
 use tokio::task::JoinHandle;
 use tokio::time::{Instant, sleep, sleep_until, timeout};
 
+use crate::background_service::endpoint::{self, Endpoint};
 use crate::log::{RotatingLog, redact_secrets};
 use crate::wsl::{self, SIGNAL_TIMEOUT, StopSignal};
 
@@ -91,17 +92,43 @@ impl Process {
     }
 }
 
-/// A running server child. The stdin pipe stays open until [`ServerHandle::stop`].
+#[derive(Clone)]
+enum Ownership {
+    Child(Arc<Process>),
+    Service(String),
+}
+
 #[derive(Clone)]
 pub struct ServerHandle {
     pub url: String,
-    process: Arc<Process>,
+    owner: Ownership,
 }
 
 impl ServerHandle {
-    /// Closes stdin so the server exits on its own, then escalates to signals and a kill.
+    pub fn attached(endpoint: Endpoint) -> Self {
+        Self {
+            url: endpoint.url,
+            owner: Ownership::Service(endpoint.instance),
+        }
+    }
+
+    pub fn is_attached(&self) -> bool {
+        matches!(self.owner, Ownership::Service(_))
+    }
+
+    pub async fn healthy(&self, client: &reqwest::Client, limit: Duration) -> bool {
+        match &self.owner {
+            Ownership::Child(_) => is_healthy(client, &self.url, limit).await,
+            Ownership::Service(instance) => {
+                endpoint::healthy(client, &self.url, instance, limit).await
+            }
+        }
+    }
+
     pub async fn stop(&self, hung: bool) {
-        let process = &self.process;
+        let Ownership::Child(process) = &self.owner else {
+            return;
+        };
         process.stopping.store(true, Ordering::SeqCst);
         drop(process.stdin.lock().ok().and_then(|mut stdin| stdin.take()));
         let graceful = if hung { Duration::ZERO } else { GRACEFUL_STOP };
@@ -123,14 +150,17 @@ impl ServerHandle {
 
     /// Resolves with a description once the server dies without [`Self::stop`] being called.
     pub async fn unexpected_exit(&self) -> String {
-        let mut exit = self.process.exit.clone();
+        let Ownership::Child(process) = &self.owner else {
+            return std::future::pending().await;
+        };
+        let mut exit = process.exit.clone();
         let detail = exit
             .wait_for(Option::is_some)
             .await
             .ok()
             .and_then(|value| value.clone());
         match detail {
-            Some(detail) if !self.process.stopping.load(Ordering::SeqCst) => detail,
+            Some(detail) if !process.stopping.load(Ordering::SeqCst) => detail,
             _ => std::future::pending().await,
         }
     }
@@ -138,6 +168,7 @@ impl ServerHandle {
 
 pub async fn spawn(spec: ServerSpec, client: &reqwest::Client) -> Result<ServerHandle, String> {
     let mut command = Command::new(&spec.program);
+    command.env_remove("SCUTTLE_ENDPOINT_FILE");
     command
         .args(&spec.args)
         .envs(spec.env.iter().map(|(k, v)| (k.as_str(), v.as_str())))
@@ -193,11 +224,14 @@ pub async fn spawn(spec: ServerSpec, client: &reqwest::Client) -> Result<ServerH
     });
     let deadline = Instant::now() + spec.start_timeout;
     match await_ready(&process, ready_rx, deadline, client).await {
-        Ok(url) => Ok(ServerHandle { url, process }),
+        Ok(url) => Ok(ServerHandle {
+            url,
+            owner: Ownership::Child(process),
+        }),
         Err(message) => {
             let handle = ServerHandle {
                 url: String::new(),
-                process,
+                owner: Ownership::Child(process),
             };
             handle.stop(true).await;
             Err(message)
@@ -330,149 +364,5 @@ async fn wait_child(
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    #[cfg(unix)]
-    use crate::test_support::scratch_dir;
-
-    #[test]
-    fn parses_the_ready_line() {
-        let line = r#"SCUTTLE_SERVER_READY {"host":"127.0.0.1","port":4312,"url":"http://127.0.0.1:4312"}"#;
-
-        assert_eq!(
-            parse_ready_line(line),
-            Some(Ready {
-                host: "127.0.0.1".into(),
-                port: 4312,
-                url: "http://127.0.0.1:4312".into()
-            })
-        );
-    }
-
-    #[test]
-    fn rejects_malformed_ready_lines() {
-        for line in [
-            "SCUTTLE_SERVER_READY {}",
-            r#"SCUTTLE_SERVER_READY {"host":"h","port":0,"url":"u"}"#,
-            r#"SCUTTLE_SERVER_READY {"host":"h","port":1,"url":""}"#,
-            r#"READY {"host":"h","port":1,"url":"u"}"#,
-            "SCUTTLE_SERVER_READY not json",
-        ] {
-            assert_eq!(parse_ready_line(line), None, "{line}");
-        }
-    }
-
-    #[test]
-    fn parses_the_wsl_server_pid_line() {
-        assert_eq!(parse_pid_line("SCUTTLE_SERVER_PID 812"), Some(812));
-        assert_eq!(parse_pid_line("SCUTTLE_SERVER_PID x"), None);
-    }
-
-    #[cfg(unix)]
-    #[tokio::test]
-    async fn starts_on_the_ready_line_and_exits_when_stdin_closes() -> Result<(), String> {
-        use tokio::io::{AsyncReadExt, AsyncWriteExt};
-
-        let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
-            .await
-            .map_err(|e| e.to_string())?;
-        let url = format!(
-            "http://{}",
-            listener.local_addr().map_err(|e| e.to_string())?
-        );
-        tokio::spawn(async move {
-            while let Ok((mut socket, _)) = listener.accept().await {
-                let mut buffer = [0_u8; 1024];
-                let _ = socket.read(&mut buffer).await;
-                let _ = socket
-                    .write_all(
-                        b"HTTP/1.1 200 OK\r\ncontent-length: 2\r\nconnection: close\r\n\r\nok",
-                    )
-                    .await;
-            }
-        });
-        let ready = format!(r#"{READY_PREFIX}{{"host":"127.0.0.1","port":1,"url":"{url}"}}"#);
-        let dir = scratch_dir("server");
-        let log = RotatingLog::new(&dir, "server.log", 1024);
-        let spec = ServerSpec {
-            label: "test server".into(),
-            program: PathBuf::from("sh"),
-            args: vec!["-c".into(), format!("echo '{ready}'; cat >/dev/null")],
-            env: Vec::new(),
-            log: log.clone(),
-            wsl_distro: None,
-            start_timeout: Duration::from_secs(5),
-        };
-
-        let handle = spawn(spec, &crate::test_support::http_client()).await?;
-        let started = std::time::Instant::now();
-        handle.stop(false).await;
-
-        assert_eq!(handle.url, url);
-        assert!(
-            started.elapsed() < GRACEFUL_STOP,
-            "stdin EOF should end the server"
-        );
-        log.flush();
-        let log = std::fs::read_to_string(dir.join("server.log")).unwrap_or_default();
-        assert!(log.contains(READY_PREFIX));
-        let _ = std::fs::remove_dir_all(dir);
-        Ok(())
-    }
-
-    #[cfg(unix)]
-    #[tokio::test]
-    async fn reports_stderr_when_the_server_dies_before_ready() {
-        let spec = ServerSpec {
-            label: "test server".into(),
-            program: PathBuf::from("sh"),
-            args: vec!["-c".into(), "echo boom >&2; exit 3".into()],
-            env: Vec::new(),
-            log: RotatingLog::new(&scratch_dir("server-fail"), "server.log", 1024),
-            wsl_distro: None,
-            start_timeout: Duration::from_secs(5),
-        };
-
-        let error = spawn(spec, &crate::test_support::http_client())
-            .await
-            .err()
-            .unwrap_or_default();
-
-        assert!(error.contains("boom"), "{error}");
-        assert!(error.contains("(3)"), "{error}");
-    }
-
-    #[cfg(unix)]
-    #[tokio::test]
-    async fn redacts_secrets_from_the_server_log_and_the_startup_error() {
-        let dir = scratch_dir("server-redact");
-        let log = RotatingLog::new(&dir, "server.log", 4096);
-        let spec = ServerSpec {
-            label: "test server".into(),
-            program: PathBuf::from("sh"),
-            args: vec![
-                "-c".into(),
-                "echo 'api_key=sk-live-abcdef123456 Authorization: Bearer abc.def' >&2; exit 1"
-                    .into(),
-            ],
-            env: Vec::new(),
-            log: log.clone(),
-            wsl_distro: None,
-            start_timeout: Duration::from_secs(5),
-        };
-
-        let error = spawn(spec, &crate::test_support::http_client())
-            .await
-            .err()
-            .unwrap_or_default();
-        log.flush();
-        let log = std::fs::read_to_string(dir.join("server.log")).unwrap_or_default();
-
-        for text in [&error, &log] {
-            assert!(text.contains("api_key=[redacted]"), "{text}");
-            assert!(!text.contains("abcdef123456"), "{text}");
-            assert!(!text.contains("abc.def"), "{text}");
-        }
-        let _ = std::fs::remove_dir_all(dir);
-    }
-}
+#[path = "server_tests.rs"]
+mod tests;

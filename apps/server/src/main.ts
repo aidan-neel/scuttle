@@ -68,6 +68,12 @@ const shutdown = async () => {
   process.exit(0);
 };
 
+if (endpoint && process.platform === "win32") {
+  process.stdin.once("data", (data: Buffer) => {
+    if (data.toString().trim() === "stop") void shutdown();
+  });
+}
+
 if (owned) {
   process.stdin.resume();
   process.stdin.once("end", () => {

@@ -7,6 +7,7 @@ use serde_json::json;
 use tauri::{App, AppHandle, Emitter, Manager, RunEvent, WebviewUrl, Window, WindowEvent};
 
 use crate::background::{self, Background, CloseSource};
+use crate::background_service::Service;
 use crate::bridge::{
     self, BEFORE_QUIT_EVENT, BuildFlavor, DesktopInfo, Platform, RUNTIME_STATE_EVENT,
 };
@@ -124,6 +125,9 @@ fn runtime_sink(app: &AppHandle, log: &DesktopLog, grants: Arc<IpcGrants>) -> Si
     let (app, log) = (app.clone(), log.clone());
 
     Arc::new(move |event| match event {
+        RuntimeEvent::Service(state) => {
+            let _ = app.emit(bridge::SERVICE_STATE_EVENT, state);
+        }
         RuntimeEvent::State(state) => {
             let _ = app.emit(RUNTIME_STATE_EVENT, state);
         }
@@ -171,12 +175,31 @@ fn managed_runtime(
         build_distro: option_env!("SCUTTLE_DEFAULT_WSL_DISTRO").map(str::to_owned),
     };
 
+    let service = (|| {
+        let home = app.path().home_dir().map_err(|e| e.to_string())?;
+        let config = app.path().config_dir().map_err(|e| e.to_string())?;
+        #[cfg(target_os = "linux")]
+        let image = app.env().appimage.map(PathBuf::from);
+        #[cfg(not(target_os = "linux"))]
+        let image = None;
+        Service::new(
+            &launcher,
+            build_flavor(tauri::is_dev(), &app.config().identifier),
+            home,
+            &config,
+            data_dir,
+            env.path.clone(),
+            image,
+        )
+    })();
+
     RuntimeController::new(
         Box::new(launcher),
         runtime_sink(app, log, grants),
         data_dir.to_path_buf(),
         inputs,
         http.clone(),
+        service,
     )
 }
 
@@ -249,7 +272,10 @@ pub fn setup(app: &mut App) -> Result<(), Box<dyn std::error::Error>> {
 
     let http = reqwest::Client::builder().build()?;
     // The sidecar is always probed on loopback, so its client never consults an OS proxy or PAC.
-    let loopback_http = reqwest::Client::builder().no_proxy().build()?;
+    let loopback_http = reqwest::Client::builder()
+        .no_proxy()
+        .redirect(reqwest::redirect::Policy::none())
+        .build()?;
     let grants = Arc::new(IpcGrants::default());
     let backend = if let Some(url) = fixed_url(&handle, &env) {
         grants.allow(&handle, &url)?;

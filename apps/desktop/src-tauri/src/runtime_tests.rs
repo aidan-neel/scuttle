@@ -30,6 +30,7 @@ fn controller(inputs: ModeInputs, events: Arc<Mutex<Vec<RuntimeState>>>) -> Arc<
         std::env::temp_dir(),
         inputs,
         crate::test_support::http_client(),
+        Err("No bundled server".into()),
     )
 }
 
@@ -100,6 +101,7 @@ async fn settles_the_local_backend_before_wsl_lists_its_distros() {
         std::env::temp_dir(),
         inputs,
         crate::test_support::http_client(),
+        Err("No bundled server".into()),
     );
 
     let started = tokio::time::timeout(Duration::from_secs(1), runtime.start(false)).await;
@@ -162,6 +164,7 @@ fn recording_runtime(
         std::env::temp_dir(),
         inputs,
         crate::test_support::http_client(),
+        Err("No bundled server".into()),
     );
 
     (runtime, targets, answer)
@@ -317,6 +320,7 @@ async fn restarts_a_server_that_exits_on_its_own_but_not_one_it_stopped() -> Res
         std::env::temp_dir(),
         ModeInputs::default(),
         crate::test_support::http_client(),
+        Err("No bundled server".into()),
     );
     let count = || *starts.lock().unwrap_or_else(PoisonError::into_inner);
 
