@@ -224,7 +224,7 @@ enum InlineMarkdown {
                     continue
                 }
             } else if ch == "[",
-                      let match = source[cursor...].prefixMatch(of: #/\[([^\]\n]{1,128})\]\((scuttle-thread://[A-Za-z0-9_-]{1,128})\)/#),
+                      let match = source[cursor...].prefixMatch(of: #/\[([^\]\n]{1,128})\]\((scuttle-thread://[A-Za-z0-9_%.~-]{1,128}(?:/[A-Za-z0-9_%.~-]{1,128})?)\)/#),
                       let url = URL(string: String(match.2)) {
                 flushPlain(upTo: cursor)
                 var link = AttributedString(String(match.1))

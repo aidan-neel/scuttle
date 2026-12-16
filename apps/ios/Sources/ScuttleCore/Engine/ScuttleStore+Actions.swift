@@ -58,6 +58,9 @@ extension ScuttleStore {
                         }
                     }
                 }
+                group.addTask {
+                    await self.refreshCloudFleetState()
+                }
             }
         } catch {
             guard generation == refreshGeneration, !Task.isCancelled else { return }
@@ -414,6 +417,9 @@ extension ScuttleStore {
         agentId: String?,
         targetEnvironmentId: String?,
         targetCwd: String? = nil,
+        targetProjectId: String? = nil,
+        discardRemoteWork: Bool? = nil,
+        finishMove: Bool? = nil,
         hostEnvironmentId: String? = nil
     ) async throws -> EnvironmentHandoff {
         let envId = hostEnvironmentId ?? activeEnvironmentId
@@ -423,48 +429,29 @@ extension ScuttleStore {
             result = try await client.moveAgent(
                 agentId: agentId,
                 targetEnvironmentId: targetEnvironmentId,
-                targetCwd: targetCwd
+                targetCwd: targetCwd,
+                targetProjectId: targetProjectId,
+                discardRemoteWork: discardRemoteWork,
+                finishMove: finishMove
             )
         } else {
             result = try await client.moveThread(
                 threadId: threadId,
                 targetEnvironmentId: targetEnvironmentId,
-                targetCwd: targetCwd
+                targetCwd: targetCwd,
+                targetProjectId: targetProjectId,
+                discardRemoteWork: discardRemoteWork,
+                finishMove: finishMove
             )
         }
-        applyMoveResult(envId: envId, thread: result.thread, handoff: result.handoff, agent: result.agent)
+        applyMoveResult(
+            envId: envId,
+            thread: result.thread,
+            handoff: result.handoff,
+            agent: result.agent,
+            destinationEnvironmentId: targetEnvironmentId ?? envId
+        )
         return result.handoff
     }
 
-    public func queueConversationMove(
-        threadId: String,
-        targetEnvironmentId: String?,
-        hostEnvironmentId: String? = nil
-    ) async throws -> QueueEnvironmentMoveResponse {
-        let envId = hostEnvironmentId ?? activeEnvironmentId
-        let client = try await clientForEnvironment(envId)
-        let result = try await client.queueThreadMove(
-            threadId: threadId,
-            targetEnvironmentId: targetEnvironmentId
-        )
-        applyMoveResult(envId: envId, thread: result.thread, handoff: result.handoff)
-        return result
-    }
-
-    private func applyMoveResult(
-        envId: String?, thread: ThreadItem, handoff: EnvironmentHandoff?, agent: AgentItem? = nil
-    ) {
-        if let envId {
-            applyEventToWorkspace(envId: envId, event: .threadUpserted(thread))
-            if let agent {
-                applyEventToWorkspace(envId: envId, event: .agentUpserted(agent))
-            }
-        }
-
-        guard activeEnvironmentId == envId else { return }
-        applyEventToThreadDetail(event: .threadUpserted(thread))
-        if let handoff {
-            applyEventToThreadDetail(event: .environmentHandoff(handoff))
-        }
-    }
 }

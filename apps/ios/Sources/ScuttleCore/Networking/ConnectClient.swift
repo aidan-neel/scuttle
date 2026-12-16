@@ -184,7 +184,7 @@ public final class ConnectClient: Sendable {
         return res.projects.filter { $0.deletedAt == nil }
     }
 
-    private func buildRequest(path: String, method: String, token: String?, bodyData: Data?) throws -> URLRequest {
+    func buildRequest(path: String, method: String, token: String?, bodyData: Data?) throws -> URLRequest {
         guard let url = URL(string: "\(baseURL)\(path)") else {
             throw APIError(statusCode: 0, message: "Invalid Connect URL: \(baseURL)\(path)")
         }
@@ -201,7 +201,7 @@ public final class ConnectClient: Sendable {
         return req
     }
 
-    private func request<T: Decodable>(
+    func request<T: Decodable>(
         _ path: String,
         method: String,
         token: String? = nil
@@ -212,7 +212,7 @@ public final class ConnectClient: Sendable {
         return try decoder.decode(T.self, from: res.data)
     }
 
-    private func request<T: Decodable, B: Encodable>(
+    func request<T: Decodable, B: Encodable>(
         _ path: String,
         method: String,
         token: String? = nil,
@@ -225,13 +225,25 @@ public final class ConnectClient: Sendable {
         return try decoder.decode(T.self, from: res.data)
     }
 
-    private func requestVoid(_ path: String, method: String, token: String? = nil) async throws {
+    func requestVoid(_ path: String, method: String, token: String? = nil) async throws {
         let req = try buildRequest(path: path, method: method, token: token, bodyData: nil)
         let res = try await transport.send(req)
         try validate(res)
     }
 
-    private func validate(_ res: HTTPResponseData) throws {
+    func requestVoid<B: Encodable>(
+        _ path: String,
+        method: String,
+        token: String? = nil,
+        body: B
+    ) async throws {
+        let bodyData = try encoder.encode(body)
+        let req = try buildRequest(path: path, method: method, token: token, bodyData: bodyData)
+        let res = try await transport.send(req)
+        try validate(res)
+    }
+
+    func validate(_ res: HTTPResponseData) throws {
         guard (200..<300).contains(res.statusCode) else {
             let parsed = try? decoder.decode(ErrorBody.self, from: res.data)
             let message = parsed?.error ?? "Request failed (HTTP \(res.statusCode))"

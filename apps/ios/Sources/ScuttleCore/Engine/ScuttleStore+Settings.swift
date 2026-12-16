@@ -31,6 +31,7 @@ extension ScuttleStore {
         avatar: BotAvatar? = nil,
         projectId: String? = nil,
         modelSelection: ModelSelection? = nil,
+        useGlobalContext: Bool? = nil,
         startOnboarding: Bool = false,
         environmentId: String? = nil
     ) async throws -> AgentItem {
@@ -50,6 +51,7 @@ extension ScuttleStore {
             purpose: purpose,
             modelSelection: modelSelection,
             instructionsMd: instructionsMd,
+            useGlobalContext: useGlobalContext,
             startOnboarding: startOnboarding
         ))
         guard session == auth else { return created }
@@ -63,12 +65,18 @@ extension ScuttleStore {
     }
 
     public func updateAgent(
-        id: String, name: String? = nil, avatar: BotAvatar? = nil, pinned: Bool? = nil, environmentId: String?
+        id: String,
+        name: String? = nil,
+        avatar: BotAvatar? = nil,
+        pinned: Bool? = nil,
+        useGlobalContext: Bool? = nil,
+        environmentId: String?
     ) async throws {
         let owner = environmentId ?? activeEnvironmentId
         let session = auth
         let client = try await clientForEnvironment(owner)
-        let updated = try await client.updateAgent(id: id, name: name, avatar: avatar, pinned: pinned)
+        let updated = try await client.updateAgent(
+            id: id, name: name, avatar: avatar, pinned: pinned, useGlobalContext: useGlobalContext)
 
         guard session == auth, let owner else { return }
         applyEventToWorkspace(envId: owner, event: .agentUpserted(updated))

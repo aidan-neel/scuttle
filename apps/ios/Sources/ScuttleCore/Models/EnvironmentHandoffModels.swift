@@ -57,14 +57,26 @@ public struct EnvironmentHandoff: Codable, Sendable, Equatable, Identifiable {
 public struct MoveEnvironmentPayload: Encodable, Sendable {
     public let targetEnvironmentId: String?
     public let targetCwd: String?
+    public let targetProjectId: String?
+    public let discardRemoteWork: Bool?
+    public let finishMove: Bool?
 
-    public init(targetEnvironmentId: String?, targetCwd: String? = nil) {
+    public init(
+        targetEnvironmentId: String?,
+        targetCwd: String? = nil,
+        targetProjectId: String? = nil,
+        discardRemoteWork: Bool? = nil,
+        finishMove: Bool? = nil
+    ) {
         self.targetEnvironmentId = targetEnvironmentId
         self.targetCwd = targetCwd
+        self.targetProjectId = targetProjectId
+        self.discardRemoteWork = discardRemoteWork
+        self.finishMove = finishMove
     }
 
     private enum CodingKeys: String, CodingKey {
-        case targetEnvironmentId, targetCwd
+        case targetEnvironmentId, targetCwd, targetProjectId, discardRemoteWork, finishMove
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -77,6 +89,9 @@ public struct MoveEnvironmentPayload: Encodable, Sendable {
         if let targetCwd, !targetCwd.isEmpty {
             try container.encode(targetCwd, forKey: .targetCwd)
         }
+        try container.encodeIfPresent(targetProjectId, forKey: .targetProjectId)
+        try container.encodeIfPresent(discardRemoteWork, forKey: .discardRemoteWork)
+        try container.encodeIfPresent(finishMove, forKey: .finishMove)
     }
 }
 

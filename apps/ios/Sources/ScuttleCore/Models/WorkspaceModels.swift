@@ -236,6 +236,7 @@ public struct ThreadItem: Codable, Sendable, Equatable, Identifiable {
     public let activeSummary: String?
     public let environment: EnvironmentBinding?
     public let pendingEnvironmentMove: PendingEnvironmentMove?
+    public let remoteThreadId: String?
     public let createdAt: String
     public let updatedAt: String
 
@@ -263,6 +264,7 @@ public struct ThreadItem: Codable, Sendable, Equatable, Identifiable {
         activeSummary: String? = nil,
         environment: EnvironmentBinding? = nil,
         pendingEnvironmentMove: PendingEnvironmentMove? = nil,
+        remoteThreadId: String? = nil,
         createdAt: String,
         updatedAt: String
     ) {
@@ -285,6 +287,7 @@ public struct ThreadItem: Codable, Sendable, Equatable, Identifiable {
         self.activeSummary = activeSummary
         self.environment = environment
         self.pendingEnvironmentMove = pendingEnvironmentMove
+        self.remoteThreadId = remoteThreadId
         self.createdAt = createdAt
         self.updatedAt = updatedAt
     }

@@ -145,26 +145,44 @@ public final class EnvironmentClient: Sendable {
     public func moveThread(
         threadId: String,
         targetEnvironmentId: String?,
-        targetCwd: String? = nil
+        targetCwd: String? = nil,
+        targetProjectId: String? = nil,
+        discardRemoteWork: Bool? = nil,
+        finishMove: Bool? = nil
     ) async throws -> MoveThreadEnvironmentResponse {
         let encoded = encodePath(threadId)
         return try await request(
             "/api/threads/\(encoded)/handoff-environment",
             method: "POST",
-            body: MoveEnvironmentPayload(targetEnvironmentId: targetEnvironmentId, targetCwd: targetCwd)
+            body: MoveEnvironmentPayload(
+                targetEnvironmentId: targetEnvironmentId,
+                targetCwd: targetCwd,
+                targetProjectId: targetProjectId,
+                discardRemoteWork: discardRemoteWork,
+                finishMove: finishMove
+            )
         )
     }
 
     public func moveAgent(
         agentId: String,
         targetEnvironmentId: String?,
-        targetCwd: String? = nil
+        targetCwd: String? = nil,
+        targetProjectId: String? = nil,
+        discardRemoteWork: Bool? = nil,
+        finishMove: Bool? = nil
     ) async throws -> MoveThreadEnvironmentResponse {
         let encoded = encodePath(agentId)
         return try await request(
             "/api/agents/\(encoded)/handoff-environment",
             method: "POST",
-            body: MoveEnvironmentPayload(targetEnvironmentId: targetEnvironmentId, targetCwd: targetCwd)
+            body: MoveEnvironmentPayload(
+                targetEnvironmentId: targetEnvironmentId,
+                targetCwd: targetCwd,
+                targetProjectId: targetProjectId,
+                discardRemoteWork: discardRemoteWork,
+                finishMove: finishMove
+            )
         )
     }
 

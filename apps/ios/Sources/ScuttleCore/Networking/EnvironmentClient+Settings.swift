@@ -192,16 +192,23 @@ extension EnvironmentClient {
         try await request("/api/agents", method: "POST", body: payload)
     }
 
-    func updateAgent(id: String, name: String?, avatar: BotAvatar?, pinned: Bool? = nil) async throws -> AgentItem {
+    func updateAgent(
+        id: String,
+        name: String?,
+        avatar: BotAvatar?,
+        pinned: Bool? = nil,
+        useGlobalContext: Bool? = nil
+    ) async throws -> AgentItem {
         struct Body: Encodable {
             let name: String?
             let avatar: BotAvatar?
             let pinned: Bool?
+            let useGlobalContext: Bool?
         }
 
         return try await request(
             "/api/agents/\(encodePath(id))", method: "PATCH",
-            body: Body(name: name, avatar: avatar, pinned: pinned))
+            body: Body(name: name, avatar: avatar, pinned: pinned, useGlobalContext: useGlobalContext))
     }
 
     func deleteAgent(id: String) async throws {

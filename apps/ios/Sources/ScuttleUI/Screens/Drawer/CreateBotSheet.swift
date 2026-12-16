@@ -15,6 +15,7 @@ struct CreateBotSheet: View {
     @State private var projectId: WorkspacePool.Entry.ID?
     @State private var chosenModel: ModelChoice?
     @State private var chosenEffort: String?
+    @State private var useGlobalContext = false
     @State private var pickingModel = false
     @State private var busy = false
     @State private var error: String?
@@ -49,6 +50,18 @@ struct CreateBotSheet: View {
                     }
                     Hairline(leadingInset: 16)
                     modelRow
+                    Hairline(leadingInset: 16)
+                    HStack(spacing: 10) {
+                        Text("Global Scuttle context")
+                        Spacer(minLength: 8)
+                        ScuttleSwitch(isOn: useGlobalContext) {
+                            useGlobalContext.toggle()
+                        }
+                        .accessibilityLabel("Global Scuttle context")
+                    }
+                    .font(.geist(size: 17))
+                    .padding(.horizontal, 16)
+                    .frame(minHeight: 50)
                 }
 
                 if target == nil {
@@ -178,6 +191,7 @@ struct CreateBotSheet: View {
                 avatar: BotAvatar(shape: shape.rawValue, color: color),
                 projectId: projectId?.project,
                 modelSelection: selection,
+                useGlobalContext: useGlobalContext,
                 environmentId: envId
             )
             Haptics.success(enabled: store.preferences.hapticsEnabled)
