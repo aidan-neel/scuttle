@@ -70,7 +70,7 @@ struct CreateBotSheet: View {
                 chosenEffort = effort
             }
             .environment(prefs)
-            .scuttleSheet(palette: palette)
+            .scuttleSheet(palette: palette, size: .full)
         }
         .onChange(of: projectId) {
             chosenModel = nil
