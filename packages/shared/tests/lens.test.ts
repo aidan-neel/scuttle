@@ -11,8 +11,8 @@ import {
 } from "../src/lens.ts";
 
 describe("Lens constants", () => {
-  it("uses ctrl+space and a 10px minimum box", () => {
-    expect(DEFAULT_LENS_SHORTCUT).toBe("ctrl+space");
+  it("uses mod+space and a 10px minimum box", () => {
+    expect(DEFAULT_LENS_SHORTCUT).toBe("mod+space");
     expect(MIN_LENS_BOX_PX).toBe(10);
   });
 });

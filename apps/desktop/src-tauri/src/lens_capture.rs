@@ -103,10 +103,14 @@ impl Scratch {
             time::OffsetDateTime::now_utc().unix_timestamp_nanos()
         );
         let path = std::env::temp_dir().join(name);
-        let mut builder = fs::DirBuilder::new();
         #[cfg(unix)]
-        std::os::unix::fs::DirBuilderExt::mode(&mut builder, 0o700);
-        builder.create(&path)?;
+        {
+            let mut builder = fs::DirBuilder::new();
+            std::os::unix::fs::DirBuilderExt::mode(&mut builder, 0o700);
+            builder.create(&path)?;
+        }
+        #[cfg(not(unix))]
+        fs::DirBuilder::new().create(&path)?;
 
         Ok(Self(path))
     }

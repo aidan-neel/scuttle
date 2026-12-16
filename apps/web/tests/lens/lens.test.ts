@@ -63,10 +63,10 @@ const payloadFor = (targetThreadId: string | null): LensSubmitPayload => ({
 describe("Lens preferences", () => {
   beforeEach(installStorage);
 
-  test("a fresh install enables Lens with the ctrl+space default shortcut", () => {
+  test("a fresh install enables Lens with the mod+space default shortcut", () => {
     expect(readPreferences().lensEnabled).toBe(true);
     expect(readPreferences().lensShortcutChord).toBe(DEFAULT_LENS_SHORTCUT);
-    expect(DEFAULT_LENS_SHORTCUT).toBe("ctrl+space");
+    expect(DEFAULT_LENS_SHORTCUT).toBe("mod+space");
   });
 
   test("changing Lens preferences persists them without pinning unrelated defaults", () => {
