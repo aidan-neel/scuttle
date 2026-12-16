@@ -71,7 +71,13 @@ struct ChatInteractionTests {
         #expect(pool.projects.count >= 2)
         #expect(pool.target(for: selected.id, model: nil)?.id == "env-pc")
         #expect(store.activeEnvironmentId == "env-mini")
+        let scoped = WorkspacePool(store, environmentId: selected.id.environment)
+        #expect(scoped.target(for: nil, model: nil)?.id == "env-pc")
+        #expect(scoped.projects.map(\.id).contains(selected.id))
+        #expect(scoped.projects.allSatisfy { $0.id.environment == "env-pc" })
+
         store.connections["env-pc"]?.workspace = nil
+        #expect(WorkspacePool(store, environmentId: "env-pc").targets.isEmpty)
         #expect(WorkspacePool(store).target(for: selected.id, model: nil) == nil)
     }
 }
