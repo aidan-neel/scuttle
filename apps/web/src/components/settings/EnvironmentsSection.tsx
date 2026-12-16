@@ -6,6 +6,7 @@ import { SignInDialog } from "@/components/account/SignInDialog.tsx";
 import { Button } from "@/components/ui/Button.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { refreshCloudAccount, useCloudAccount } from "@/lib/cloudAccount.ts";
+import { BackgroundServiceRow } from "./BackgroundServiceRow.tsx";
 import { CloudUnavailableRow } from "./CloudFeedback.tsx";
 import { LinkEnvironmentDialog } from "./LinkEnvironmentDialog.tsx";
 import { EnvironmentsEmptyState, LinkedEnvironmentList } from "./LinkedEnvironmentList.tsx";
@@ -72,7 +73,7 @@ function SignedIn({ status }: { readonly status: CloudStatus }) {
   );
 }
 
-export function EnvironmentsSection() {
+function LinkedEnvironments() {
   const load = useCloudAccount();
 
   if (load.kind === "failed") {
@@ -100,4 +101,13 @@ export function EnvironmentsSection() {
   if (status.account.kind !== "signed-in") return <SignedOut />;
 
   return <SignedIn key={`${status.cloudUrl}:${status.account.user.id}`} status={status} />;
+}
+
+export function EnvironmentsSection() {
+  return (
+    <>
+      <LinkedEnvironments />
+      <BackgroundServiceRow compact />
+    </>
+  );
 }

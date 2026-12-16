@@ -4,6 +4,8 @@
 
 ### Connect
 
+- Turn on **Keep this machine online** in Backend or Environments to keep bots and remote access available after quitting Desktop. The service starts again at sign-in.
+
 - Desktop and web refresh shared preferences when you return to the app or reconnect.
 - Stable and Dev keep separate machine pairings so the phone can reach both workspaces. Existing automatic pairings stay connected.
 

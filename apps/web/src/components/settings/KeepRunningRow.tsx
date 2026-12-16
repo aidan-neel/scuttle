@@ -7,8 +7,8 @@ const TITLE = "Keep agents running when the window closes";
 
 export const keepRunningDescription = (platform: DesktopPlatform | undefined): string =>
   platform === "darwin"
-    ? "Closing the window leaves Scuttle in the menu bar so agents keep working. Quit from the menu bar or press Cmd+Q to stop everything."
-    : "Closing the window leaves Scuttle in the tray so agents keep working. Quit from the tray or press Alt+F4 to stop everything.";
+    ? "Closing the window leaves Scuttle in the menu bar so agents keep working. Quit from the menu bar or press Cmd+Q to quit the app."
+    : "Closing the window leaves Scuttle in the tray so agents keep working. Quit from the tray or press Alt+F4 to quit the app.";
 
 export function KeepRunningRow({ platform }: { readonly platform: DesktopPlatform | undefined }) {
   const bridge = getDesktopBridge();

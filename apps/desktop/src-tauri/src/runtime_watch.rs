@@ -5,7 +5,7 @@ use tokio::time::sleep;
 
 use crate::log::Level;
 use crate::runtime::{BoxFuture, RuntimeController, RuntimeEvent, Target};
-use crate::server::{ServerHandle, is_healthy};
+use crate::server::ServerHandle;
 use crate::watchdog::{self, Verdict, Watchdog, restart_delay};
 
 impl RuntimeController {
@@ -32,7 +32,7 @@ impl RuntimeController {
                 }
 
                 let started = self.now_ms();
-                let healthy = is_healthy(&self.http, &server.url, watchdog::HEALTH_TIMEOUT).await;
+                let healthy = server.healthy(&self.http, watchdog::HEALTH_TIMEOUT).await;
                 if !self.is_current(generation) {
                     return;
                 }
@@ -64,6 +64,7 @@ impl RuntimeController {
         detail: String,
         hung: bool,
     ) {
+        let switch = self.switching.lock().await;
         let Some(next) = self.begin_recovery(generation) else {
             return;
         };
@@ -73,7 +74,9 @@ impl RuntimeController {
             json!({ "detail": detail }),
         );
         self.update(|state| state.error = Some(format!("{detail} Restarting the backend…")));
+        self.emit_service();
         failed.stop(hung).await;
+        drop(switch);
 
         Arc::clone(self)
             .relaunch(target, Some(failed.url.clone()), next)
@@ -96,7 +99,11 @@ impl RuntimeController {
                 return;
             }
 
-            match self.launcher.start(target.clone()).await {
+            let _switch = self.switching.lock().await;
+            if !self.is_current(generation) {
+                return;
+            }
+            match self.start_target(target.clone()).await {
                 Ok(server) if !self.is_current(generation) => {
                     server.stop(false).await;
                     return;
@@ -109,6 +116,7 @@ impl RuntimeController {
                         state.active_wsl_distro = target.distro();
                         state.error = None;
                     });
+                    self.emit_service();
                     self.log(
                         Level::Info,
                         "backend-restarted",
