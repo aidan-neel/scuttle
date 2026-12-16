@@ -84,6 +84,7 @@ export const makeAppLayer = (
     readonly enableTelemetry?: boolean;
     readonly cloudFetch?: CloudFetch;
     readonly remoteFetch?: CloudFetch;
+    readonly enableRemoteHandoffs?: boolean;
     readonly remoteSocketFactory?: EnvironmentTransport.EnvironmentTransportOptions["remoteSocketFactory"];
     readonly resolveAddresses?: EnvironmentTransport.EnvironmentTransportOptions["resolveAddresses"];
     readonly cloudNow?: () => Date;
@@ -201,6 +202,9 @@ export const makeAppLayer = (
     Layer.provide(projectLayer),
   );
   const threadLayer = ThreadService.layer.pipe(
+    Layer.provide(
+      platformOptions?.enableRemoteHandoffs === false ? Layer.empty : remoteClientLayer,
+    ),
     Layer.provide(environmentDirectoryLayer),
     Layer.provide(worktreeLayer),
     Layer.provide(configLayer),

@@ -1,5 +1,5 @@
 import type { Database } from "bun:sqlite";
-import { EnvironmentId } from "@scuttle/contracts";
+import { EnvironmentId, HandoffQueuedMessage } from "@scuttle/contracts";
 import { AgentDelegationId, ThreadId } from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -11,6 +11,9 @@ const OutboxEntry = Schema.Struct({
   kind: Schema.Literals(["cancel", "handoff-complete", "handoff-abort"]),
   remote_id: Schema.String,
   attempts: Schema.Number,
+  payload_json: Schema.NullOr(
+    Schema.fromJsonString(Schema.Struct({ queued: Schema.Array(HandoffQueuedMessage) })),
+  ),
 });
 
 type Entry = typeof OutboxEntry.Type;
@@ -27,13 +30,36 @@ export const enqueueRemoteCancel = (
     VALUES (?, ?, 'cancel', ?, ?, ?)`).run(crypto.randomUUID(), environmentId, remoteId, now, now);
 };
 
+export const enqueueHandoff = (
+  db: Database,
+  environmentId: EnvironmentId,
+  remoteId: ThreadId,
+  queued: ReadonlyArray<HandoffQueuedMessage> | null,
+) => {
+  const now = new Date().toISOString();
+  const kind = queued === null ? "handoff-abort" : "handoff-complete";
+  const payload = queued === null ? null : JSON.stringify({ queued });
+  db.query(`INSERT INTO remote_outbox
+    (id, environment_id, kind, remote_id, payload_json, next_attempt_at, created_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT(environment_id, kind, remote_id) DO UPDATE SET payload_json = excluded.payload_json`).run(
+    crypto.randomUUID(),
+    environmentId,
+    kind,
+    remoteId,
+    payload,
+    now,
+    now,
+  );
+};
+
 const deliver = (client: Client, row: Entry) => {
   const { environment_id: env, remote_id: id } = row;
   switch (row.kind) {
     case "cancel":
       return client.cancelInboundDelegation(env, AgentDelegationId.make(id)).pipe(Effect.asVoid);
     case "handoff-complete":
-      return client.completeHandoff(env, ThreadId.make(id), []);
+      return client.completeHandoff(env, ThreadId.make(id), row.payload_json?.queued ?? []);
     case "handoff-abort":
       return client.abortHandoff(env, ThreadId.make(id));
   }

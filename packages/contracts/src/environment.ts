@@ -1,4 +1,4 @@
-import { ThreadId, TurnId } from "@scuttle/shared/ids";
+import { ProjectId, ThreadId, TurnId } from "@scuttle/shared/ids";
 import * as Schema from "effect/Schema";
 import { EnvironmentId } from "./cloud.ts";
 
@@ -34,6 +34,9 @@ export const isWorkspacePath = Schema.is(WorkspacePath);
 export const MoveEnvironmentInput = Schema.Struct({
   targetEnvironmentId: EnvironmentChoice,
   targetCwd: Schema.optionalKey(WorkspacePath),
+  targetProjectId: Schema.optionalKey(ProjectId),
+  discardRemoteWork: Schema.optionalKey(Schema.Boolean),
+  finishMove: Schema.optionalKey(Schema.Boolean),
 });
 export type MoveEnvironmentInput = typeof MoveEnvironmentInput.Type;
 

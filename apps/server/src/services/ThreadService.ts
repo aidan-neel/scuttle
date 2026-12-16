@@ -22,6 +22,8 @@ import { listEnvironmentHandoffs } from "./environment/environmentHandoffStore.t
 import { localPlacementProblem } from "./environment/localPlacement.ts";
 import { remoteStartBlockReason } from "./environment/remoteTurnGuard.ts";
 import { makePendingEnvironmentMoves } from "./environment/pendingEnvironmentMoves.ts";
+import { makeLocalThreadHost } from "./environment/remote/localThreadHost.ts";
+import { RemoteEnvironmentClient } from "./environment/remote/RemoteEnvironmentClient.ts";
 import { makeEnvironmentMover } from "./environment/threadEnvironmentMove.ts";
 import * as EventBus from "./EventBus.ts";
 import * as GitService from "./GitService.ts";
@@ -305,11 +307,10 @@ const make = Effect.gen(function* () {
     drainQueue,
   });
 
+  const hostDeps = { db, eventBus, activeRuns, compact: rollovers.compact };
   const moveThreadEnvironment = makeEnvironmentMover({
-    db,
-    eventBus,
-    activeRuns,
-    compact: rollovers.compact,
+    ...hostDeps,
+    client: Option.getOrUndefined(yield* Effect.serviceOption(RemoteEnvironmentClient)),
     getProject: projects.get,
     resolveEnvironment,
   });
@@ -320,11 +321,10 @@ const make = Effect.gen(function* () {
     pendingRequestId?: string | null,
   ) =>
     moveThreadEnvironment(threadId, input, pendingRequestId).pipe(
-      Effect.tap(({ thread }) =>
-        Effect.sync(() => {
-          if (thread.environment === undefined) void drainQueue(threadId).catch(() => undefined);
-        }),
-      ),
+      Effect.map((result) => {
+        if (!result.thread.environment) boundary.requestDrain(threadId);
+        return result;
+      }),
     );
 
   const pendingMoves = makePendingEnvironmentMoves({
@@ -460,6 +460,7 @@ const make = Effect.gen(function* () {
   });
 
   return ThreadService.of({
+    localThreadHost: makeLocalThreadHost({ ...hostDeps, projects, providers, boundary }),
     list: pageOps.list,
     listPage: pageOps.listPage,
     listHistoryPage: pageOps.listHistoryPage,

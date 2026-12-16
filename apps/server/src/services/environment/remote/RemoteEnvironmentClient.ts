@@ -40,6 +40,7 @@ const withQuery = (path: string, query: Query) => {
 };
 
 const inbound = "/api/threads/inbound-delegations";
+const HANDOFF_TIMEOUT_MS = 120_000;
 const handoff = (threadId: ThreadId, action: "export" | "complete" | "abort") =>
   `/api/threads/${encodeURIComponent(threadId)}/handoff-${action}`;
 
@@ -136,6 +137,7 @@ const make = Effect.gen(function* () {
         body: input,
         idempotent: true,
         requestId: input.handoffId,
+        timeoutMs: HANDOFF_TIMEOUT_MS,
       },
       HandoffImportedResult,
     );
@@ -147,7 +149,7 @@ const make = Effect.gen(function* () {
   ) {
     return yield* call(
       id,
-      { method: "POST", path: handoff(threadId, "export") },
+      { method: "POST", timeoutMs: HANDOFF_TIMEOUT_MS, path: handoff(threadId, "export") },
       HandoffExportResult,
     );
   });
@@ -157,14 +159,23 @@ const make = Effect.gen(function* () {
     threadId: ThreadId,
     queued: ReadonlyArray<HandoffQueuedMessage>,
   ) {
-    yield* request(id, { method: "POST", path: handoff(threadId, "complete"), body: { queued } });
+    yield* request(id, {
+      method: "POST",
+      timeoutMs: HANDOFF_TIMEOUT_MS,
+      path: handoff(threadId, "complete"),
+      body: { queued },
+    });
   });
 
   const abortHandoff = Effect.fn("RemoteEnvironmentClient.abortHandoff")(function* (
     id: EnvironmentId,
     threadId: ThreadId,
   ) {
-    yield* request(id, { method: "POST", path: handoff(threadId, "abort") });
+    yield* request(id, {
+      method: "POST",
+      timeoutMs: HANDOFF_TIMEOUT_MS,
+      path: handoff(threadId, "abort"),
+    });
   });
 
   return {

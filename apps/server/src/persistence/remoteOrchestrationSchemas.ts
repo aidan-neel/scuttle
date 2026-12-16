@@ -75,4 +75,5 @@ export const ensureRemoteOrchestrationSchemas = (db: Database): void => {
               strftime('%Y-%m-%dT%H:%M:%fZ','now'), strftime('%Y-%m-%dT%H:%M:%fZ','now'));
     END;
   `);
+  ensureColumn(db, "remote_outbox", "payload_json", "TEXT");
 };

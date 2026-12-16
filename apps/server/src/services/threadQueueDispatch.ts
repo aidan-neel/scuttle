@@ -104,7 +104,11 @@ export const stopRunForPendingLocation = (
     ? supersedeActiveRun(run.activeRuns, run.pendingApprovals, threadId)
     : Promise.resolve();
 
-const publishQueue = (db: Database, eventBus: EventBus.EventBus["Service"], threadId: ThreadId) =>
+export const publishQueue = (
+  db: Database,
+  eventBus: EventBus.EventBus["Service"],
+  threadId: ThreadId,
+) =>
   eventBus.publishSync({
     kind: "queue.updated",
     threadId,

@@ -240,28 +240,36 @@ creates it the first time. Its folder is `~/.scuttle/scratch`, or `scratch` insi
 `SCUTTLE_DATA_DIR` on this machine when that is set. Scratch threads always run locally in that
 folder and never need Git.
 
-Move a conversation to another machine with:
+To move an idle conversation, send `POST /api/threads/:id/handoff-environment` or
+`POST /api/agents/:id/handoff-environment`. Both routes accept the same JSON fields.
 
-| Route                                       | Body                                  |
-| ------------------------------------------- | ------------------------------------- |
-| `POST /api/threads/:id/handoff-environment` | `{ targetEnvironmentId, targetCwd? }` |
-| `POST /api/agents/:id/handoff-environment`  | `{ targetEnvironmentId, targetCwd? }` |
+| Field                 | Meaning                                                                                              |
+| --------------------- | ---------------------------------------------------------------------------------------------------- |
+| `targetEnvironmentId` | Required. Use a linked environment ID or `null` for **This machine**.                                |
+| `targetProjectId`     | Choose a project on the linked machine. Takes precedence over `targetCwd`.                           |
+| `targetCwd`           | Choose an existing folder on the destination machine.                                                |
+| `discardRemoteWork`   | Set to `true` to use the last saved summary and leave the remote copy independent.                   |
+| `finishMove`          | Set to `true` to finish an older move to the same environment if the thread has no `remoteThreadId`. |
 
-`targetEnvironmentId` is a linked environment id, or `null` for This machine. The move writes a
-handoff summary of the conversation through the same session rollover that compaction uses,
-resets the provider session so the next turn opens with that handoff, binds the thread to the
-target and its folder, and records an **Environment handoff** event in the transcript. It
-returns the updated thread (and bot) plus the handoff. A move back to This machine needs a folder
-that exists here; without `targetCwd` it uses the thread's folder or the project folder.
+Scuttle matches projects by Git origin when you omit the destination project and folder.
+A scratch thread uses the destination's **No project** folder. The destination creates a
+thread with the conversation summary and starts the queued messages. Files and uncommitted
+changes stay on the source machine.
 
-| Status | When                                                              |
-| ------ | ----------------------------------------------------------------- |
-| 400    | Unknown or unlinked environment, bad path, or no such folder here |
-| 404    | No such thread or bot                                             |
-| 409    | Same environment, or a turn is running                            |
+The response includes the updated thread and an **Environment handoff** record. Use the
+thread's `environment.id` and `remoteThreadId` to open the conversation on the linked machine.
+The `scuttle_thread_handoff` MCP tool returns a link to that thread.
 
-Scuttle can't run turns on a linked machine yet. Threads and bots bound to one refuse new turns
-with a message that asks you to move them back to This machine.
+Moving back restores the original thread ID with the latest remote summary and queued messages.
+If the source is offline, retry when it reconnects. Use `discardRemoteWork` only if you want to
+continue without the latest remote work.
+
+| Status | When                                                             |
+| ------ | ---------------------------------------------------------------- |
+| 400    | Unknown environment, invalid folder, or no matching project      |
+| 404    | No such thread or bot                                            |
+| 409    | Same environment, active turn or workers, or a concurrent change |
+| 503    | A required machine is unavailable                                |
 
 In the app, the composer tray shows an environment pill beside the project once you sign in to
 Scuttle Connect, or whenever the thread or bot already runs on a linked machine. On Home, the pill

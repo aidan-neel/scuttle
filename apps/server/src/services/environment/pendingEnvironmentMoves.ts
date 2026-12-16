@@ -21,6 +21,7 @@ import type { ThreadTurnBoundary } from "../threadTurnBoundary.ts";
 import { hasPendingEnvironmentMove, readThreadById } from "../threadStore.ts";
 import type { EnvironmentResolver } from "./EnvironmentDirectory.ts";
 import { planEnvironmentMove } from "./environmentMovePlan.ts";
+import { checkWorkers } from "./remote/threadHost.ts";
 import { isLocalDirectory } from "./localFolder.ts";
 import {
   type AfterPendingMove,
@@ -185,6 +186,7 @@ export const makePendingEnvironmentMoves = (deps: PendingEnvironmentMoveDeps) =>
         return { kind: "cancelled", thread: cancelled } satisfies QueueEnvironmentMoveResult;
       }
       case "queue":
+        yield* checkWorkers(db, threadId);
         yield* checkTarget(thread, target);
         return {
           kind: "queued",

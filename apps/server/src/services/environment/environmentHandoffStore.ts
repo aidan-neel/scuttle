@@ -63,6 +63,7 @@ export const readLastTurnId = (db: Database, threadId: string): TurnId | null =>
 export const insertEnvironmentHandoff = (
   db: Database,
   input: {
+    readonly id?: EnvironmentHandoffId;
     readonly threadId: ThreadId;
     readonly afterTurnId: TurnId | null;
     readonly from: EnvironmentBinding | null;
@@ -74,8 +75,8 @@ export const insertEnvironmentHandoff = (
   },
 ): EnvironmentHandoff => {
   const handoff: EnvironmentHandoff = {
-    id: EnvironmentHandoffId.make(crypto.randomUUID()),
     ...input,
+    id: input.id ?? EnvironmentHandoffId.make(crypto.randomUUID()),
   };
   db.prepare(
     `INSERT INTO thread_environment_handoffs

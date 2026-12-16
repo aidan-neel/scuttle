@@ -1,10 +1,8 @@
 import {
-  EnvironmentChoice,
+  MoveEnvironmentInput,
   type EnvironmentList,
   environmentLabel,
-  type MoveEnvironmentInput,
   type MoveThreadEnvironmentResult,
-  WorkspacePath,
 } from "@scuttle/contracts";
 import { ThreadId } from "@scuttle/shared/ids";
 import * as Schema from "effect/Schema";
@@ -14,8 +12,7 @@ import type { McpToolDefinition } from "./mcpToolDefs.ts";
 
 const HandoffArgs = Schema.Struct({
   threadId: Schema.String.check(Schema.isPattern(/\S/)),
-  targetEnvironmentId: EnvironmentChoice,
-  targetCwd: Schema.optionalKey(WorkspacePath),
+  ...MoveEnvironmentInput.fields,
 });
 
 export interface EnvironmentMcpDeps {
@@ -46,6 +43,20 @@ export const ENVIRONMENT_MCP_TOOLS: ReadonlyArray<McpToolDefinition> = [
         targetEnvironmentId: {
           type: ["string", "null"],
           description: "An environmentId from scuttle_environment_links, or null for this machine.",
+        },
+        targetProjectId: {
+          type: "string",
+          minLength: 1,
+          description: "Project on the target machine. Takes precedence over targetCwd.",
+        },
+        discardRemoteWork: {
+          type: "boolean",
+          description:
+            "Use the saved summary without contacting the source machine. Only when the user explicitly chooses to leave its latest work behind.",
+        },
+        finishMove: {
+          type: "boolean",
+          description: "Finish a previous move that has no remote thread yet.",
         },
         targetCwd: { type: "string", minLength: 1, maxLength: 1024 },
       },
@@ -85,13 +96,18 @@ const handoff = async (
     );
   }
 
-  const { thread, handoff: record } = await deps.moveThread(ThreadId.make(input.threadId), {
-    targetEnvironmentId: input.targetEnvironmentId,
-    ...(input.targetCwd === undefined ? {} : { targetCwd: input.targetCwd }),
-  });
+  const { threadId, ...move } = input;
+  const { thread, handoff: record } = await deps.moveThread(ThreadId.make(threadId), move);
+  const remoteId = thread.remoteThreadId;
+
   return {
     threadId: thread.id,
-    link: formatThreadLink(thread.title, thread.id),
+    ...(remoteId ? { remoteThreadId: remoteId } : {}),
+    link: formatThreadLink(
+      thread.title,
+      remoteId ?? thread.id,
+      remoteId ? thread.environment?.id : null,
+    ),
     from: environmentLabel(record.from),
     to: environmentLabel(record.to),
     fromCwd: record.fromCwd,

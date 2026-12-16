@@ -183,6 +183,10 @@ const handlePrWatchApiRequest = lazyRoute(
   () => import("./prWatchRoutes.ts"),
   "handlePrWatchApiRequest",
 );
+const handleHandoffApiRequest = lazyRoute(
+  () => import("./handoffRoutes.ts"),
+  "handleHandoffApiRequest",
+);
 const handleRemoteInboundApiRequest = lazyRoute(
   () => import("./remoteInboundRoutes.ts"),
   "handleRemoteInboundApiRequest",
@@ -223,6 +227,7 @@ const API_ROUTES_BY_SEGMENT: ReadonlyMap<string, ReadonlyArray<ApiRouteHandler>>
       handleContextScanApiRequest,
       handleExternalMcpAndSearchRequest,
       handleRemoteInboundApiRequest,
+      handleHandoffApiRequest,
       handleThreadApiRequest,
     ],
   ],

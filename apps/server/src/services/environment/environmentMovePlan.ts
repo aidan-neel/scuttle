@@ -29,7 +29,13 @@ const localCwdCandidate = (
   project: Project,
   isLocalDirectory: (path: string) => boolean,
 ): string | null => {
-  if (isLocalDirectory(thread.cwd)) return thread.cwd;
+  if (
+    thread.remoteThreadId !== undefined &&
+    thread.worktreePath &&
+    isLocalDirectory(thread.worktreePath)
+  )
+    return thread.worktreePath;
+  if (thread.remoteThreadId === undefined && isLocalDirectory(thread.cwd)) return thread.cwd;
   if (project.environment === undefined && isLocalDirectory(project.path)) return project.path;
 
   return null;
@@ -42,6 +48,7 @@ export const planEnvironmentMove = (input: {
   readonly target: EnvironmentBinding | null;
   readonly requestedCwd: string | undefined;
   readonly isRunning: boolean;
+  readonly finishMove?: boolean | undefined;
   readonly isLocalDirectory: (path: string) => boolean;
   readonly expandLocalPath: (path: string) => string;
 }): EnvironmentMovePlan => {
@@ -54,7 +61,8 @@ export const planEnvironmentMove = (input: {
       detail: "Stop the running turn before moving this thread to another machine.",
     };
   }
-  if (sameEnvironment(from, target)) {
+  const finishing = input.finishMove && target !== null && thread.remoteThreadId === undefined;
+  if (sameEnvironment(from, target) && !finishing) {
     return {
       kind: "rejected",
       reason: "conflict",

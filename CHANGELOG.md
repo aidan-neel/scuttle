@@ -4,6 +4,8 @@
 
 ### Connect
 
+- Move an idle thread to a linked machine with its summary and queued messages. Moving back brings the latest work into the original thread.
+
 - Turn on **Keep this machine online** in Backend or Environments to keep bots and remote access available after quitting Desktop. The service starts again at sign-in.
 
 - Desktop and web refresh shared preferences when you return to the app or reconnect.

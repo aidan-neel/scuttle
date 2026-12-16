@@ -99,6 +99,7 @@ export const readQueuedTurnById = (
 export const enqueueTurn = (
   db: Database,
   input: {
+    readonly id?: string;
     readonly threadId: ThreadId;
     readonly prompt: string;
     readonly attachments?: ReadonlyArray<ThreadAttachment>;
@@ -110,7 +111,7 @@ export const enqueueTurn = (
   },
 ): QueuedTurn => {
   const now = new Date().toISOString();
-  const id = crypto.randomUUID();
+  const id = input.id ?? crypto.randomUUID();
   const attachmentsJson =
     input.attachments && input.attachments.length > 0 ? JSON.stringify(input.attachments) : null;
   const modelSelectionJson = input.modelSelection ? JSON.stringify(input.modelSelection) : null;

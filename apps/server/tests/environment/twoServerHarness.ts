@@ -21,6 +21,7 @@ import {
 import { handleApiRequest } from "../../src/httpRoutes.ts";
 import { handleRpcMessage } from "../../src/rpc.ts";
 import { makeAppLayer, startScuttleServer } from "../../src/server.ts";
+import { recoverHandoffs } from "../../src/services/environment/remote/handoffRecovery.ts";
 import { RemoteDelegationSupervisor } from "../../src/services/environment/remote/RemoteDelegationSupervisor.ts";
 import { AgentService } from "../../src/services/AgentService.ts";
 import { EventBus } from "../../src/services/EventBus.ts";
@@ -64,10 +65,10 @@ export const setSession = (issuer: string, dataDir: string) =>
     }));
   });
 
-type SocketData = { kind: "tunnel" } | { kind: "client"; sid: string };
+type SocketData = { kind: "tunnel"; id: EnvironmentId } | { kind: "client"; sid: string };
 
 const fakeRelay = () => {
-  let tunnel: ServerWebSocket<SocketData> | undefined;
+  const tunnels = new Map<EnvironmentId, ServerWebSocket<SocketData>>();
   const clients = new Map<string, ServerWebSocket<SocketData>>();
   const tickets = new Set<string>();
   const pending = new Map<string, (response: Response) => void>();
@@ -78,10 +79,10 @@ const fakeRelay = () => {
   let ready = 0;
   const base = `/v1/environments/${bId}`;
 
-  const send = (frame: RelayFrame) => tunnel?.send(JSON.stringify(frame));
+  const send = (frame: RelayFrame, id = bId) => tunnels.get(id)?.send(JSON.stringify(frame));
 
-  const proxy = async (request: Request, path: string) => {
-    if (offline || !tunnel) return new Response(null, { status: 503 });
+  const proxy = async (request: Request, path: string, peer: EnvironmentId) => {
+    if (offline || !tunnels.has(peer)) return new Response(null, { status: 503 });
     const id = crypto.randomUUID();
     const body = Buffer.from(await request.arrayBuffer());
     const result = Promise.withResolvers<Response>();
@@ -96,6 +97,7 @@ const fakeRelay = () => {
         headers: Object.fromEntries(request.headers),
         ...(body.length ? { bodyBase64: body.toString("base64") } : {}),
       }),
+      peer,
     );
     const timer = setTimeout(() => result.resolve(new Response(null, { status: 504 })), 5000);
 
@@ -134,9 +136,13 @@ const fakeRelay = () => {
       const auth = request.headers.get("authorization");
       const unauthorized = () => new Response(null, { status: 401 });
 
-      if (path === `${base}/tunnel`) {
+      const tunnel = /^\/v1\/environments\/([^/]+)\/tunnel$/.exec(path);
+      if (tunnel) {
         if (auth !== `Bearer ${machineToken}`) return unauthorized();
-        if (server.upgrade(request, { data: { kind: "tunnel" } })) return;
+        if (
+          server.upgrade(request, { data: { kind: "tunnel", id: EnvironmentId.make(tunnel[1]!) } })
+        )
+          return;
 
         return new Response(null, { status: 400 });
       }
@@ -152,9 +158,12 @@ const fakeRelay = () => {
       if (auth !== `Bearer ${SESSION_TOKEN}`) return unauthorized();
       if (path === "/v1/auth/me") return Response.json({ user: USER, accountHash: ACCOUNT_HASH });
       if (path === "/v1/environments")
-        return Response.json({ environments: [aId, bId].map(linkedEnvironment) });
-      if (path.startsWith(`${base}/proxy/`))
-        return proxy(request, path.slice(`${base}/proxy`.length) + url.search);
+        return Response.json({ environments: [aId, ...tunnels.keys()].map(linkedEnvironment) });
+      for (const peer of tunnels.keys()) {
+        const prefix = `/v1/environments/${peer}/proxy`;
+        if (path.startsWith(`${prefix}/`))
+          return proxy(request, path.slice(prefix.length) + url.search, peer);
+      }
       if (path === `${base}/ws-ticket` && request.method === "POST") {
         const ticket = crypto.randomUUID();
         minted++;
@@ -168,7 +177,7 @@ const fakeRelay = () => {
     websocket: {
       open(ws) {
         if (ws.data.kind === "tunnel") {
-          tunnel = ws;
+          tunnels.set(ws.data.id, ws);
           return;
         }
 
@@ -183,7 +192,7 @@ const fakeRelay = () => {
       },
       close(ws) {
         if (ws.data.kind === "tunnel") {
-          tunnel = undefined;
+          tunnels.delete(ws.data.id);
           return;
         }
         clients.delete(ws.data.sid);
@@ -195,7 +204,7 @@ const fakeRelay = () => {
   return {
     url: relay.url.origin,
     calls,
-    connected: () => tunnel !== undefined,
+    connected: (id = bId) => tunnels.has(id),
     sockets: () => clients.size,
     ready: () => ready,
     ticketCount: () => minted,
@@ -303,6 +312,7 @@ const startA = async (dataDir: string, url: string) => {
   });
   apiBaseUrlRef.url = server.url.origin;
   await runtime.runPromise(Effect.flatMap(AgentService, (agents) => agents.resumeAfterRestart()));
+  await runtime.runPromise(recoverHandoffs());
   await runtime.runPromise(
     Effect.flatMap(RemoteDelegationSupervisor, (supervisor) => supervisor.start()),
   );
@@ -341,20 +351,26 @@ export const twoServerHarness = async () => {
   };
 
   try {
-    const creds = { server: relay.url, environmentId: bId, environmentName: "B", machineToken };
-    const b = await startScuttleServer({
-      ...config(join(root, "b"), relay.url),
-      version: "0.7.2-test-b",
-    });
-    cleanup.push(b.stop);
-    const closeTunnel = startTunnel(creds, b.url);
-    if (!closeTunnel) throw new Error("Could not start the test tunnel.");
-    cleanup.push(closeTunnel);
-    await waitUntil(relay.connected);
+    const addPeer = async (id: EnvironmentId, name: string) => {
+      const dataDir = mkdtempSync(join(root, "peer-"));
+      const peer = await startScuttleServer({
+        ...config(dataDir, relay.url),
+        version: `0.7.2-test-${name.toLowerCase()}`,
+      });
+      cleanup.push(peer.stop);
+      const creds = { server: relay.url, environmentId: id, environmentName: name, machineToken };
+      const closeTunnel = startTunnel(creds, peer.url);
+      if (!closeTunnel) throw new Error("Could not start the test tunnel.");
+      cleanup.push(closeTunnel);
+      await waitUntil(() => relay.connected(id));
+
+      return { peer, path: join(dataDir, "test.sqlite") };
+    };
+    const { peer: b, path: bPath } = await addPeer(bId, "B");
 
     writeFileSync(
       join(root, "cloud.json"),
-      JSON.stringify({ ...creds, environmentId: aId, environmentName: "A" }),
+      JSON.stringify({ server: relay.url, machineToken, environmentId: aId, environmentName: "A" }),
     );
     let a = await startA(root, relay.url);
     cleanup.push(() => a.stop());
@@ -369,7 +385,8 @@ export const twoServerHarness = async () => {
         return a;
       },
       b,
-      bPath: join(root, "b", "test.sqlite"),
+      bPath,
+      addPeer,
       restartA,
       relay,
       stop,
