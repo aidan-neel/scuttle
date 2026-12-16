@@ -355,18 +355,21 @@ pub fn setup(app: &mut App) -> Result<(), Box<dyn std::error::Error>> {
     )?;
 
     prewarm_lens(handle.clone());
-
-    if let Err(error) = crate::tray::install(&handle) {
-        let shell = handle.state::<Shell>();
-        shell
-            .log
-            .error("tray-failed", &json!({ "error": error.to_string() }));
-    }
+    install_tray(&handle);
     if flavor == BuildFlavor::Stable {
         updater.spawn_background_checks();
     }
 
     Ok(())
+}
+
+fn install_tray(handle: &AppHandle) {
+    if let Err(error) = crate::tray::install(handle) {
+        let shell = handle.state::<Shell>();
+        shell
+            .log
+            .error("tray-failed", &json!({ "error": error.to_string() }));
+    }
 }
 
 fn prewarm_lens(app: AppHandle) {
