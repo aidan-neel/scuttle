@@ -62,6 +62,30 @@ struct DrawerTests {
         #expect(index.bots.map(\.bot.id) == bots.map(\.id))
     }
 
+    @Test func switchingMachinesKeepsBotsListedEvenWhenTheirChatIsArchived() throws {
+        let store = PreviewFixtures.makePopulatedStore()
+        let home = try #require(store.activeEnvironmentId)
+        let chat = try #require(store.activeWorkspace.threads.first)
+        let bot = AgentItem(id: "home", name: "Maple", threadId: chat.id)
+        let desktop = AgentItem(id: "desktop", name: "Maple", threadId: "other")
+        store.connections[home]?.workspace = WorkspaceSnapshot(threads: [chat], agents: [bot])
+        store.connections["env-pc"]?.workspace = WorkspaceSnapshot(agents: [desktop])
+
+        store.activeEnvironmentId = "env-pc"
+        let before = DrawerIndex(
+            store: store, prefs: WorkspacePreferences(store, snapshot: true),
+            query: "", scope: .all, selected: desktop.threadId
+        )
+        #expect(Set(before.bots.map(\.bot.id)) == ["home", "desktop"])
+
+        store.activeEnvironmentId = home
+        let prefs = WorkspacePreferences(store, snapshot: true)
+        prefs["archive.\(chat.id)"] = "true"
+        let after = DrawerIndex(store: store, prefs: prefs, query: "", scope: .all, selected: "regular")
+        #expect(Set(after.bots.map(\.bot.id)) == ["home", "desktop"])
+        #expect(after.threads.isEmpty)
+    }
+
     @Test func openBotWinsOverAnotherMachinesCopyAndRemainsVisibleAfterArchiving() throws {
         let store = PreviewFixtures.makePopulatedStore()
         let owner = try #require(store.activeEnvironmentId)
