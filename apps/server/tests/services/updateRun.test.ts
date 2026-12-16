@@ -244,6 +244,29 @@ describe("applyAll", () => {
     );
   });
 
+  it("reports a restart when the web update requires a reload", async () => {
+    const overview = overviewOf({
+      web: component("web", { status: "available", canSelfUpdate: true, latestVersion: "0.2.0" }),
+    });
+
+    await withRunner(
+      {
+        getOverview: () => Effect.succeed(overview),
+        updateProvider: () => Effect.die("unused"),
+        applyWebUpdate: () =>
+          Effect.succeed({ ...ok("Reload Scuttle.", "web"), reloadRequired: true }),
+      },
+      (runner) =>
+        Effect.gen(function* () {
+          yield* runner.applyAll();
+          yield* settle();
+
+          const [item] = (yield* runner.report()).items;
+          expect(item).toMatchObject({ id: "scuttle", state: "restart-required" });
+        }),
+    );
+  });
+
   it("asks the desktop app to install its own update instead of installing it", async () => {
     const overview = overviewOf({
       desktop: component("desktop", { status: "available", latestVersion: "0.2.0" }),
