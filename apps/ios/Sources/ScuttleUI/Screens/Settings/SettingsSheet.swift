@@ -135,11 +135,11 @@ struct SettingsSheet: View {
             }
             .buttonStyle(RowButtonStyle())
             Hairline(leadingInset: 14)
-            navLink("Providers & Auth", detail: "\(catalog.readyCount)/\(catalog.rows.count) ready") {
+            navLink("Providers", detail: "\(catalog.readyCount)/\(catalog.rows.count) ready") {
                 ProvidersSettingsView(store: store)
             }
             Hairline(leadingInset: 14)
-            navLink("Models & Stack", detail: "\(modelCount) available") {
+            navLink("Models", detail: "\(modelCount) available") {
                 ModelsSettingsView(store: store)
             }
             Hairline(leadingInset: 14)
@@ -147,15 +147,15 @@ struct SettingsSheet: View {
                 ProjectsSettingsView(store: store)
             }
             Hairline(leadingInset: 14)
-            navLink("Skills", detail: skillCount > 0 ? "\(skillCount)" : "Manage") {
+            navLink("Skills", detail: skillCount > 0 ? "\(skillCount)" : "View") {
                 SkillsSettingsView(store: store)
             }
             Hairline(leadingInset: 14)
-            navLink("MCP Servers", detail: "Manage") {
+            navLink("MCP Servers", detail: "View") {
                 McpSettingsView(store: store)
             }
             Hairline(leadingInset: 14)
-            navLink("Schedules", detail: "Manage") {
+            navLink("Schedules", detail: "View") {
                 SchedulesSettingsView(store: store)
             }
             Hairline(leadingInset: 14)
@@ -262,9 +262,11 @@ struct SettingsSheet: View {
     }
 
     private func row<Content: View>(_ title: String, @ViewBuilder value: () -> Content) -> some View {
-        HStack(spacing: 6) {
+        HStack(spacing: 8) {
             Text(title)
-            Spacer()
+                .lineLimit(1)
+                .truncationMode(.tail)
+            Spacer(minLength: 8)
             value()
         }
         .font(.geist(.subheadline)).padding(.horizontal, 14).frame(minHeight: 46).contentShape(Rectangle())
