@@ -5,9 +5,11 @@ import {
   failureLabel,
   fleetNotes,
   groupFleetRows,
+  isFleetRunning,
   noteLabel,
   reconcileDesktopUpdates,
   summarizeFleet,
+  summarizeUpdateCompletion,
   THIS_MACHINE,
   updatesTitle,
 } from "../../src/lib/fleetUpdates.ts";
@@ -246,5 +248,189 @@ describe("summarizeFleet", () => {
     );
 
     expect(summary.badge).toEqual({ kind: "attention", count: 1 });
+  });
+});
+
+describe("reconcileDesktopUpdates", () => {
+  const native = { currentVersion: "0.18.0", channel: "stable", canAutoUpdate: true };
+  const requested = fleet([scuttle("updating"), claude("manual")], [], { installApp: true });
+
+  test("replaces the server message with rounded download progress and keeps the target", () => {
+    const result = reconcileDesktopUpdates(requested, {
+      ...native,
+      status: "downloading",
+      progress: 47.8,
+    });
+
+    expect(result.installApp).toBe(true);
+    expect(result.local.items).toEqual(
+      fleet([
+        {
+          ...scuttle("updating"),
+          currentVersion: native.currentVersion,
+          message: "Downloading… 48%",
+        },
+        claude("manual"),
+      ]).local.items,
+    );
+    expect(
+      reconcileDesktopUpdates(fleet([]), { ...native, status: "downloading" }).local.items[0],
+    ).toMatchObject({ state: "updating", message: "Downloading update…" });
+  });
+
+  test("uses the native target while applying and stops requesting an install", () => {
+    const result = reconcileDesktopUpdates(requested, {
+      ...native,
+      status: "applying",
+      latestVersion: "0.20.0",
+    });
+
+    expect(result.installApp).toBe(false);
+    expect(result.local.items[0]).toMatchObject({
+      state: "updating",
+      latestVersion: "0.20.0",
+      message: "Restarting…",
+    });
+  });
+
+  test("reports ready as restart-required with a native or default message", () => {
+    const result = reconcileDesktopUpdates(requested, { ...native, status: "ready" });
+
+    expect(result.installApp).toBe(false);
+    expect(result.local.items[0]).toMatchObject({
+      state: "restart-required",
+      latestVersion: "0.19.0",
+      message: "Restart to finish updating.",
+    });
+    expect(
+      reconcileDesktopUpdates(fleet([]), { ...native, status: "ready", message: "Restart now" })
+        .local.items[0]?.message,
+    ).toBe("Restart now");
+  });
+
+  test("reports errors only for an existing app item or requested install", () => {
+    const empty = fleet([]);
+    const error = { ...native, status: "error" } as const;
+    expect(reconcileDesktopUpdates(empty, error)).toBe(empty);
+
+    const result = reconcileDesktopUpdates({ ...empty, installApp: true }, error);
+    expect(result.installApp).toBe(false);
+    expect(result.local.items[0]).toMatchObject({ state: "failed", message: "Update failed." });
+
+    const existing = reconcileDesktopUpdates(fleet([scuttle("available")]), {
+      ...error,
+      message: "No space",
+    });
+    expect(existing.local.items[0]).toMatchObject({ state: "failed", message: "No space" });
+  });
+
+  test("adds an available native update only when missing", () => {
+    const available = { ...native, status: "available", latestVersion: "0.20.0" } as const;
+    expect(reconcileDesktopUpdates(requested, available)).toBe(requested);
+    expect(reconcileDesktopUpdates(fleet([]), available).local.items).toEqual(
+      fleet([
+        scuttle("available", {
+          name: "Scuttle desktop app",
+          currentVersion: native.currentVersion,
+          latestVersion: "0.20.0",
+        }),
+      ]).local.items,
+    );
+  });
+});
+
+test("updating items keep local and online remote runs active without a running phase", () => {
+  const updates = report([claude("updating")]);
+  expect(isFleetRunning(fleet([scuttle("updating")]))).toBe(true);
+  expect(isFleetRunning(fleet([], [machine("studio", { updates })]))).toBe(true);
+  expect(isFleetRunning(fleet([], [machine("studio", { updates, status: "offline" })]))).toBe(
+    false,
+  );
+});
+
+describe("summarizeUpdateCompletion", () => {
+  const running = summarizeFleet(fleet([scuttle("updating")]));
+  const completion = (...items: RawItem[]) =>
+    summarizeUpdateCompletion(running, summarizeFleet(fleet(items)));
+  const extra = claude("updated", { id: "other", name: "Other" });
+
+  test("only announces a running to stopped transition with a result", () => {
+    const idle = summarizeFleet(fleet([]));
+    expect(summarizeUpdateCompletion(idle, idle)).toBeNull();
+    expect(summarizeUpdateCompletion(idle, running)).toBeNull();
+    expect(summarizeUpdateCompletion(running, running)).toBeNull();
+    expect(completion(claude("available"))).toBeNull();
+  });
+
+  test("prioritizes restart, then failures over successful details", () => {
+    const restart = scuttle("restart-required");
+    const result = completion(restart);
+    expect(result).toMatchObject({ tone: "restart", title: "Restart to finish updating" });
+    expect(result?.detail).toBeUndefined();
+    expect(completion(restart, claude("failed"), extra)?.detail).toBe("1 failed");
+    expect(completion(restart, claude("updated"))?.detail).toBe("1 updated");
+  });
+
+  test("names a single failure and its machine", () => {
+    const updates = report([claude("failed", { message: "Permission denied" })]);
+    const next = summarizeFleet(fleet([scuttle("updated")], [machine("studio", { updates })]));
+    expect(summarizeUpdateCompletion(running, next)).toMatchObject({
+      tone: "error",
+      title: "Claude Code failed to update",
+      detail: "studio: Permission denied",
+    });
+  });
+
+  test("falls back to the successful count when a failed row has no reason", () => {
+    const next = summarizeFleet(fleet([scuttle("failed"), claude("updated")]));
+    const rows = next.rows.map((row) => ({ ...row, failure: undefined }));
+
+    expect(summarizeUpdateCompletion(running, { ...next, rows })?.detail).toBe("1 updated");
+  });
+
+  test("counts multiple failures and mentions successful updates when present", () => {
+    const failed = [scuttle("failed"), claude("failed")];
+    expect(completion(...failed, extra)).toMatchObject({
+      tone: "error",
+      title: "2 updates failed",
+      detail: "1 updated",
+    });
+    expect(completion(...failed)?.detail).toBeUndefined();
+  });
+
+  test("shows a single version or falls back to the name", () => {
+    const result = completion(claude("updated"));
+    expect(result).toMatchObject({
+      tone: "success",
+      title: "Claude Code updated",
+      detail: "v2.2.0",
+    });
+    expect(result?.id).toBeString();
+    expect(completion(claude("updated"))?.id).toBe(result?.id);
+    const unversioned = completion({
+      id: "provider",
+      name: "Provider",
+      kind: "provider",
+      state: "updated",
+    });
+    expect(unversioned?.detail).toBe("Provider");
+  });
+
+  test("lists up to three successful names and counts larger runs", () => {
+    const three = [scuttle("updated"), claude("updated"), extra];
+    expect(completion(...three)).toMatchObject({
+      tone: "success",
+      title: "3 updates installed",
+      detail: "Scuttle, Claude Code, Other",
+    });
+    expect(completion(...three, claude("updated", { id: "four" }))?.detail).toBeUndefined();
+  });
+
+  test("announces convergence when the final report is empty", () => {
+    expect(completion()).toMatchObject({
+      tone: "success",
+      title: "Updates installed",
+      detail: "Everything is up to date.",
+    });
   });
 });

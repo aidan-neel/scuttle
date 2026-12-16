@@ -2,19 +2,24 @@ import {
   Check as CheckIcon,
   CloudOff as CloudOffIcon,
   Download as DownloadIcon,
+  Refresh as RefreshIcon,
   Servers as ServersIcon,
 } from "@mynaui/icons-react";
-import { describeApiError } from "@scuttle/client-runtime";
 import { type EnvironmentUpdateItem, ProviderKind } from "@scuttle/contracts";
-import { Link } from "@tanstack/react-router";
 import * as Schema from "effect/Schema";
-import { useState } from "react";
 import { ProviderMarkLogo } from "@/components/ui/AcpAgentLogo.tsx";
-import { Button, buttonClass } from "@/components/ui/Button.tsx";
+import { Button } from "@/components/ui/Button.tsx";
 import { DotSpinner } from "@/components/ui/DotSpinner.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { ScuttleMark } from "@/components/ui/ScuttleLogo.tsx";
-import { type FleetLoad, updateEverywhere } from "@/lib/fleetUpdateStore.ts";
+import { installDesktopUpdate, useUpdateSnapshot } from "@/lib/appUpdate.ts";
+import { getDesktopBridge } from "@/lib/desktopBridge.ts";
+import {
+  checkFleetUpdates,
+  type FleetLoad,
+  updateEverywhere,
+  useFleetUpdateActions,
+} from "@/lib/fleetUpdateStore.ts";
 import {
   checkedLabel,
   failureLabel,
@@ -26,17 +31,13 @@ import {
   updatesTitle,
 } from "@/lib/fleetUpdates.ts";
 import { formatRelativeAge } from "@/lib/format.ts";
+import { cn } from "@/lib/utils";
 
 export const UPDATE_TINT = "text-[color-mix(in_oklab,var(--color-primary)_45%,var(--color-fg))]";
 
 const SUBTITLE = "text-[0.6875rem] leading-[0.875rem]";
 
 const isProviderKind = Schema.is(ProviderKind);
-
-type UpdateRequest =
-  | { readonly kind: "idle" }
-  | { readonly kind: "pending" }
-  | { readonly kind: "failed"; readonly message: string };
 
 function ItemLogo({ item }: { readonly item: EnvironmentUpdateItem }) {
   if (item.kind === "scuttle") return <ScuttleMark className="size-5" />;
@@ -58,8 +59,13 @@ function RowEnd({ row, queued }: { readonly row: FleetUpdateRow; readonly queued
   switch (row.state) {
     case "updating":
       return (
-        <span className={UPDATE_TINT}>
+        <span className={cn("inline-flex min-w-0 items-center gap-1.5", UPDATE_TINT)}>
           <DotSpinner variant="working" label={`Updating ${row.item.name}`} />
+          {row.item.message !== undefined && (
+            <span title={row.item.message} className="max-w-28 truncate">
+              {row.item.message}
+            </span>
+          )}
         </span>
       );
     case "restart-required":
@@ -142,40 +148,65 @@ function NoteRow({ note }: { readonly note: FleetNote }) {
   );
 }
 
-function Body({ summary, waitingOnTurns }: { summary: FleetSummary; waitingOnTurns: boolean }) {
+function ProgressHeader({ summary }: { readonly summary: FleetSummary | undefined }) {
+  const badge = summary?.badge;
+  const progress = badge?.kind === "running" ? badge.progress : 0;
+  const activity = badge?.kind === "running" ? badge.activity : "Starting updates…";
+  const total = summary?.rows.length ?? 0;
+
+  return (
+    <div className="mx-2.5 mb-2">
+      <div role="status" className="mb-1.5 flex justify-between gap-2 text-meta text-fg-muted">
+        <span className="truncate">{activity}</span>
+        {summary !== undefined && total > 0 && (
+          <span className="shrink-0 tabular-nums">
+            {summary.settled} of {total}
+          </span>
+        )}
+      </div>
+      <div className="h-1 overflow-hidden rounded-full bg-fg/10" aria-hidden>
+        {progress > 0 ? (
+          <div
+            className="h-full origin-left rounded-full bg-primary motion-safe:transition-transform motion-safe:duration-300"
+            style={{ transform: `scaleX(${progress})` }}
+          />
+        ) : (
+          <div className="h-full w-1/3 rounded-full bg-primary/60 motion-safe:animate-pulse motion-reduce:animate-none" />
+        )}
+      </div>
+    </div>
+  );
+}
+
+function Body({
+  summary,
+  waitingOnTurns,
+  busy,
+}: {
+  readonly summary: FleetSummary;
+  readonly waitingOnTurns: boolean;
+  readonly busy: boolean;
+}) {
   const empty = summary.rows.length === 0 && summary.notes.length === 0;
-  const badge = summary.badge;
+
   return (
     <>
-      {badge.kind === "running" && summary.rows.length > 0 && (
-        <div className="mx-2.5 mb-2">
-          <div role="status" className="mb-1.5 flex justify-between gap-2 text-meta text-fg-muted">
-            <span className="truncate">{badge.activity}</span>
-            <span className="shrink-0 tabular-nums">
-              {summary.settled} of {summary.rows.length}
-            </span>
-          </div>
-          <div className="h-1 overflow-hidden rounded-full bg-fg/10" aria-hidden>
-            <div
-              className="h-full origin-left rounded-full bg-primary motion-safe:transition-transform motion-safe:duration-300"
-              style={{ transform: `scaleX(${badge.progress})` }}
-            />
-          </div>
-        </div>
-      )}
       {waitingOnTurns && (
         <p role="status" className="px-2.5 pb-1.5 text-meta text-fg-muted">
           Scuttle installs when running turns finish.
         </p>
       )}
       {empty ? (
-        <p className="px-2.5 pt-0.5 pb-2 text-meta text-fg-muted">
-          Scuttle and every provider are up to date.
-        </p>
+        <div className="flex items-center gap-2.5 px-2.5 pt-0.5 pb-2 text-meta text-fg-muted">
+          <span className="grid size-5 shrink-0 place-items-center">
+            <Icon icon={CheckIcon} className="size-4 text-success" />
+          </span>
+          <span>Everything is up to date.</span>
+        </div>
       ) : (
         <ul className="-mx-1.5 min-h-0 flex-1 overflow-y-auto overscroll-contain px-1.5">
           {summary.rows.map((row) => (
-            <UpdateRow key={row.item.id} row={row} queued={summary.running} />
+            <UpdateRow key={row.item.id} row={row} queued={busy} />
           ))}
           {summary.notes.map((note) => (
             <NoteRow key={`${note.kind}:${note.machine}`} note={note} />
@@ -190,40 +221,46 @@ interface FleetUpdatePanelProps {
   readonly load: FleetLoad;
   readonly summary: FleetSummary | undefined;
   readonly waitingOnTurns: boolean;
-  readonly onNavigate: () => void;
 }
 
-export function FleetUpdatePanel({
-  load,
-  summary,
-  waitingOnTurns,
-  onNavigate,
-}: FleetUpdatePanelProps) {
-  const [request, setRequest] = useState<UpdateRequest>({ kind: "idle" });
+export function FleetUpdatePanel({ load, summary, waitingOnTurns }: FleetUpdatePanelProps) {
+  const { starting, checking, startError } = useFleetUpdateActions();
+  const desktopReady = useUpdateSnapshot().desktopState?.status === "ready";
   const checked =
     load.kind === "ready" ? checkedLabel(formatRelativeAge(load.overview.local.checkedAt)) : "";
-  const title = summary === undefined ? "Updates" : updatesTitle(summary);
-  const busy = request.kind === "pending" || summary?.running === true;
-  const retry = request.kind === "failed" || summary?.rows.some((row) => row.state === "failed");
+  const busy = starting || summary?.running === true;
+  const title = busy ? "Updating" : summary === undefined ? "Updates" : updatesTitle(summary);
+  const retry = startError !== null || summary?.rows.some((row) => row.state === "failed");
   const showUpdate = busy || summary?.canUpdate === true;
+  const restartRequired = summary?.badge.kind === "restart";
 
-  const updateAll = async () => {
-    setRequest({ kind: "pending" });
-    try {
-      await updateEverywhere();
-      setRequest({ kind: "idle" });
-    } catch (error) {
-      setRequest({ kind: "failed", message: describeApiError(error, "Couldn’t start updates.") });
+  const restart = () => {
+    if (getDesktopBridge() !== null && desktopReady) {
+      void installDesktopUpdate().catch(() => undefined);
+      return;
     }
+    window.location.reload();
   };
 
   return (
     <>
-      <div className="flex items-baseline gap-2 pt-2 pr-2 pb-1.5 pl-2.5">
+      <div className="flex items-center gap-2 pt-2 pr-1.5 pb-1.5 pl-2.5">
         <h2 aria-live="polite" className="min-w-0 flex-1 truncate text-label font-semibold text-fg">
           {title}
         </h2>
         {checked !== "" && <span className="shrink-0 text-meta text-fg-muted">{checked}</span>}
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          aria-label="Check for updates"
+          disabled={busy || checking}
+          onClick={() => void checkFleetUpdates().catch(() => undefined)}
+        >
+          <Icon
+            icon={RefreshIcon}
+            className={cn("size-3.5", checking && "motion-safe:animate-spin")}
+          />
+        </Button>
       </div>
       {load.kind === "loading" && (
         <p className="px-2.5 pt-0.5 pb-2 text-meta text-fg-muted">Checking every machine…</p>
@@ -233,40 +270,46 @@ export function FleetUpdatePanel({
           {load.message}
         </p>
       )}
-      {summary !== undefined && <Body summary={summary} waitingOnTurns={waitingOnTurns} />}
-      {request.kind === "failed" && (
+      {busy && <ProgressHeader summary={summary} />}
+      {summary !== undefined && (
+        <Body summary={summary} waitingOnTurns={waitingOnTurns} busy={busy} />
+      )}
+      {startError !== null && (
         <p role="alert" className="px-2.5 pt-1 text-meta text-danger">
-          {request.message}
+          {startError}
         </p>
       )}
-      <div className="mx-1 my-1.5 h-px shrink-0 bg-line" />
-      <div className="flex shrink-0 gap-1.5 p-1">
-        {showUpdate && (
-          <Button
-            variant="primary"
-            size="dialog"
-            className="flex-1 disabled:opacity-80 data-disabled:opacity-80"
-            disabled={busy}
-            onClick={() => void updateAll()}
-          >
-            {busy ? (
-              <DotSpinner variant="working" label="Updating" />
-            ) : (
-              <Icon icon={DownloadIcon} className="size-3.5" />
-            )}
-            {busy ? "Updating…" : retry ? "Retry updates" : "Update all"}
-          </Button>
-        )}
-        <Link
-          to="/settings/$section"
-          params={{ section: "updates" }}
-          tabIndex={0}
-          onClick={onNavigate}
-          className={buttonClass("ghost", "dialog", showUpdate ? undefined : "flex-1")}
-        >
-          Details
-        </Link>
-      </div>
+      {restartRequired ? (
+        <>
+          <div className="mx-1 my-1.5 h-px shrink-0 bg-line" />
+          <div className="flex shrink-0 p-1">
+            <Button variant="primary" size="dialog" className="flex-1" onClick={restart}>
+              <Icon icon={RefreshIcon} className="size-3.5" />
+              Restart to finish updating
+            </Button>
+          </div>
+        </>
+      ) : showUpdate ? (
+        <>
+          <div className="mx-1 my-1.5 h-px shrink-0 bg-line" />
+          <div className="flex shrink-0 p-1">
+            <Button
+              variant="primary"
+              size="dialog"
+              className="flex-1 disabled:opacity-80 data-disabled:opacity-80"
+              disabled={busy}
+              onClick={() => void updateEverywhere().catch(() => undefined)}
+            >
+              {busy ? (
+                <DotSpinner variant="working" label="Updating" />
+              ) : (
+                <Icon icon={DownloadIcon} className="size-3.5" />
+              )}
+              {busy ? "Updating…" : retry ? "Retry updates" : "Update all"}
+            </Button>
+          </div>
+        </>
+      ) : null}
     </>
   );
 }

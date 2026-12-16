@@ -85,12 +85,14 @@ export const downloadingLabel = (view: Extract<ScuttleUpdateView, { kind: "downl
 export function ScuttleUpdateControl({
   view,
   busy,
+  updating,
   onCheck,
   onInstall,
   onSelfUpdate,
 }: {
   readonly view: ScuttleUpdateView;
   readonly busy: boolean;
+  readonly updating: boolean;
   readonly onCheck: () => void;
   readonly onInstall: () => void;
   readonly onSelfUpdate: () => void;
@@ -124,10 +126,10 @@ export function ScuttleUpdateControl({
         </Button>
       );
     case "self-update":
-      return busy ? (
+      return updating ? (
         <Working label="Updating Scuttle" text="Updating…" />
       ) : (
-        <Button variant="primary" size="sm" onClick={onSelfUpdate}>
+        <Button variant="primary" size="sm" disabled={busy} onClick={onSelfUpdate}>
           <Icon icon={DownloadIcon} />
           Update Scuttle
         </Button>

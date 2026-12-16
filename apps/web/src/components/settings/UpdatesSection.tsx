@@ -286,6 +286,7 @@ export function UpdatesSection() {
                 <ScuttleUpdateControl
                   view={view}
                   busy={busy}
+                  updating={scuttleBusy}
                   onCheck={() => void checkScuttle()}
                   onInstall={() =>
                     void runScuttleAction(installDesktopUpdate, "Failed to update Scuttle.")
