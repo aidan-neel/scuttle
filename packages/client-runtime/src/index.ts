@@ -2,6 +2,7 @@ export * from "./api.ts";
 export * from "./connection.ts";
 export * from "./crewApi.ts";
 export * from "./devServerApi.ts";
+export * from "./globalContextApi.ts";
 export * from "./environmentApi.ts";
 export * from "./workspaceTarget.ts";
 export * from "./platformApi.ts";

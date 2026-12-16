@@ -2,14 +2,13 @@ import { omitUndefined } from "@scuttle/shared/object";
 import type { Database } from "bun:sqlite";
 import type {
   ActivityItem,
-  PendingApproval,
   ServerPushEvent,
   Thread,
   ThreadStatus,
   ThreadTurn,
   TurnUsage,
 } from "@scuttle/contracts";
-import { ActivityId, ApprovalId, type ThreadId } from "@scuttle/shared/ids";
+import { ActivityId, type ThreadId } from "@scuttle/shared/ids";
 import { paragraphSeparator } from "../providers/assistantTextJoin.ts";
 import type { HarnessEvent } from "../providers/types.ts";
 import type * as EventBus from "./EventBus.ts";
@@ -20,7 +19,8 @@ import type { LiveTurnBuffer } from "./liveTurnBuffer.ts";
 import { readThreadById, readTurnById } from "./threadStore.ts";
 import { carryContextWindow, recordTurnTotals } from "./turnCost.ts";
 import type { ActiveRun, PendingApprovalResolver } from "./turnRunner.ts";
-import { insertApprovalRow, upsertActivityRow, updateActivityRow } from "./turnRunnerHelpers.ts";
+import { recordTurnApprovalRequest } from "./turnApprovalRequests.ts";
+import { upsertActivityRow, updateActivityRow } from "./turnRunnerHelpers.ts";
 
 type HarnessEventOf<K extends HarnessEvent["kind"]> = Extract<HarnessEvent, { readonly kind: K }>;
 
@@ -313,32 +313,16 @@ export const makeTurnRecorder = (input: {
   };
 
   const requestApproval = (event: HarnessEventOf<"approval.requested">) => {
-    const approvalId = ApprovalId.make(crypto.randomUUID());
-    const approval: PendingApproval = {
-      id: approvalId,
-      threadId: thread.id,
-      turnId: turn.id,
-      kind: event.approvalKind,
-      title: event.title,
-      ...omitUndefined({
-        description: event.description || undefined,
-        command: event.command || undefined,
-      }),
-      options: [...event.options],
-      ...(event.questions ? { questions: [...event.questions] } : {}),
-      status: "pending",
-      createdAt: new Date().toISOString(),
-    };
     liveActivityBuffer.flushTurn(turn.id);
-    insertApprovalRow(db, approval);
-    pendingApprovals.set(approvalId, {
-      threadId: thread.id,
+    recordTurnApprovalRequest({
+      db,
+      eventBus,
+      pendingApprovals,
+      updateThreadStatus,
+      thread,
       turnId: turn.id,
-      resolve: event.resolve,
+      event,
     });
-
-    eventBus.publishSync({ kind: "approval.updated", approval });
-    updateThreadStatus(thread.id, { kind: "needs-input", approvalId });
   };
 
   const recordUsage = (event: HarnessEventOf<"usage">) => {

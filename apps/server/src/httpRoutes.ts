@@ -207,6 +207,10 @@ const handleSkillsHubApiRequest = lazyRoute(
   () => import("./skillsHubRoutes.ts"),
   "handleSkillsHubApiRequest",
 );
+const handleGlobalContextApiRequest = lazyRoute(
+  () => import("./globalContextRoutes.ts"),
+  "handleGlobalContextApiRequest",
+);
 
 // Every module that owns a path under a first segment, in the original registry order. Extending
 // this map needs the same care as adding a route: overlap inside a segment keeps its order.
@@ -269,6 +273,7 @@ const API_ROUTES_BY_SEGMENT: ReadonlyMap<string, ReadonlyArray<ApiRouteHandler>>
   ["devices", [handleDeviceApiRequest]],
   ["dev-servers", [handleDevServerApiRequest]],
   ["tunnels", [handleDevServerApiRequest]],
+  ["global-agent-context", [handleGlobalContextApiRequest]],
 ]);
 
 const apiSegment = (pathname: string): string => {

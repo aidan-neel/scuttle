@@ -23,7 +23,7 @@ import {
   readAndDecode,
 } from "./httpHelpers.ts";
 import { wantsGzipJsonResponse } from "./httpResponse.ts";
-import type * as Sqlite from "./persistence/Sqlite.ts";
+import * as Sqlite from "./persistence/Sqlite.ts";
 import { cachedJsonResponse, ResponseCache } from "./responseCache.ts";
 import * as AgentService from "./services/AgentService.ts";
 import * as AttachmentService from "./services/AttachmentService.ts";
@@ -37,6 +37,7 @@ import { ResourceWatcherService } from "./services/ResourceWatcherService.ts";
 import * as SkillService from "./services/SkillService.ts";
 import * as ThreadService from "./services/ThreadService.ts";
 import * as UsageService from "./services/UsageService.ts";
+import { readGlobalAgentContext } from "./services/agent/globalAgentContextStore.ts";
 
 export type CoreApiServices =
   | AgentService.AgentService
@@ -136,6 +137,7 @@ const handleWorkspace = (request: Request, url: URL) =>
     const agentService = yield* AgentService.AgentService;
     const skillService = yield* SkillService.SkillService;
     const modelTierService = yield* ModelTierService.ModelTierService;
+    const { db } = yield* Sqlite.SqliteDatabase;
     return yield* cachedJsonResponse(
       cache,
       url.pathname,
@@ -171,6 +173,7 @@ const handleWorkspace = (request: Request, url: URL) =>
           skillSettings,
           modelTiers,
           live,
+          globalAgentContext: readGlobalAgentContext(db),
         });
       }),
       wantsGzipJsonResponse(request, url),

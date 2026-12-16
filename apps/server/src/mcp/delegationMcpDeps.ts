@@ -5,9 +5,13 @@ import * as Ids from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
 import type * as AgentService from "../services/AgentService.ts";
 import { listResolvedPermissionApprovals } from "../services/approvalOutcomes.ts";
+import { findPermissionOption } from "../services/autoApprovalJudge.ts";
 import { finalReportTail } from "../services/agent/agentBounceDispatcher.ts";
 import { formatThreadLink } from "../services/agent/agentLinks.ts";
-import { listQuestionsByDelegationId } from "../services/agent/agentWorkStore.ts";
+import {
+  listQuestionsByDelegationId,
+  readDelegationByDelegationId,
+} from "../services/agent/agentWorkStore.ts";
 import type * as ModelPerformanceService from "../services/ModelPerformanceService.ts";
 import type * as ModelTierService from "../services/ModelTierService.ts";
 import type * as ProviderService from "../services/ProviderService.ts";
@@ -20,7 +24,7 @@ import {
   readTurnCostDetail,
   roundUsd,
 } from "../services/turnCost.ts";
-import { readTurnFinalReport } from "../services/turnQueries.ts";
+import { readApprovalById, readTurnFinalReport } from "../services/turnQueries.ts";
 import type * as WorktreeService from "../services/WorktreeService.ts";
 import { makeDelegateTaskHandlers } from "./delegateTaskHandlers.ts";
 import { findDel, linkedIssueRef, threadLocation } from "./delegationRows.ts";
@@ -29,7 +33,7 @@ import { listTaskApprovals } from "./taskApprovalsView.ts";
 import { blockedOnParentMs, describeRunningRun, describeWorkerActivity } from "./taskProgress.ts";
 
 const APPROVALS_NOTE =
-  "The worker is paused on these permission prompts. Only the user can answer them; Scuttle shows them in your thread. Tell the user, or cancel the worker.";
+  "The worker is paused on these permission prompts. Resolve one with scuttle_task_approve (decision allow or deny) when you are its parent orchestrator; the user can also answer it in Scuttle. Questions use scuttle_task_answer.";
 
 const run = Effect.runPromise;
 const FULL_REPORT_LIMIT = 6_000;
@@ -240,5 +244,50 @@ export const makeDelegationMcpHandlers = (deps: {
     };
   };
 
-  return { ...makeDelegateTaskHandlers(deps), getTaskStatus };
+  const approveTask = async (
+    callerThreadId: string,
+    input: {
+      readonly delegationId: string;
+      readonly approvalId: string;
+      readonly decision: "allow" | "deny";
+      readonly reason?: string | undefined;
+    },
+  ): Promise<void> => {
+    const delegation = readDelegationByDelegationId(db, input.delegationId);
+    if (!delegation) throw new Error(`Delegation "${input.delegationId}" was not found.`);
+    if (delegation.parentThreadId !== callerThreadId) {
+      const label = delegation.key ?? delegation.id;
+      throw new Error(
+        `Only the thread that delegated ${label} can approve its permission prompts.`,
+      );
+    }
+    const approval = readApprovalById(db, input.approvalId);
+    if (!approval || approval.threadId !== delegation.childThreadId) {
+      throw new Error(`Pending approval "${input.approvalId}" was not found on this worker.`);
+    }
+    if (approval.kind === "question") {
+      throw new Error("That approval is a question. Answer questions with scuttle_task_answer.");
+    }
+    if (approval.status !== "pending") {
+      throw new Error("Approval request is no longer active.");
+    }
+    const option = findPermissionOption(approval.options, input.decision);
+    if (!option) throw new Error(`This permission prompt has no ${input.decision} option.`);
+
+    const reason = input.reason?.trim();
+    await run(
+      threadSvc
+        .respondApproval(
+          Ids.ThreadId.make(delegation.childThreadId),
+          Ids.ApprovalId.make(approval.id),
+          {
+            optionId: option.id,
+            ...(reason ? { customText: reason } : {}),
+          },
+        )
+        .pipe(Effect.mapError((error) => new Error(error.message))),
+    );
+  };
+
+  return { ...makeDelegateTaskHandlers(deps), getTaskStatus, approveTask };
 };

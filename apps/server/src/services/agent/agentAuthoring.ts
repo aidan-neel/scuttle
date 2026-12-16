@@ -19,6 +19,7 @@ export const AgentProfile = Schema.Struct({
   name: NonBlank.check(Schema.isMaxLength(100), Schema.isPattern(/^[^\r\n]+$/)),
   purpose: NonBlank.check(Schema.isMaxLength(400)),
   instructionsMd: NonBlank.check(Schema.isMaxLength(MAX_INSTRUCTIONS_CHARS)),
+  useGlobalContext: Schema.optionalKey(Schema.Boolean),
   runtime: Schema.optionalKey(ThreadRuntime),
   modelSelection: Schema.optionalKey(ModelSelection),
   projectId: Schema.optionalKey(ProjectId),
@@ -140,6 +141,9 @@ export const authorAgent = Effect.fn("AgentService.authorAgent")(function* (
     name,
     purpose: profile.purpose,
     instructionsMd: profile.instructionsMd,
+    ...(profile.useGlobalContext === undefined
+      ? {}
+      : { useGlobalContext: profile.useGlobalContext }),
     ...(profile.runtime === undefined ? {} : { runtime: profile.runtime }),
     modelSelection,
     projectId: targetProject.id,
@@ -152,6 +156,7 @@ export const authorAgent = Effect.fn("AgentService.authorAgent")(function* (
     purpose: agent.purpose,
     runtime: agent.runtime,
     modelSelection: agent.modelSelection,
+    ...(agent.useGlobalContext === true ? { useGlobalContext: true } : {}),
     primaryThreadId: agent.primaryThreadId,
     projectId: agent.projectId,
     projectName: agent.projectName,

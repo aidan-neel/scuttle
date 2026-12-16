@@ -231,6 +231,8 @@ export const makeAgentService = (options: AgentServiceOptions = DEFAULT_OPTIONS)
         eventBus.subscribe((event) => {
           if (event.kind === "turn.upserted") delegationOps.handleTurnSettled(event.turn);
           if (event.kind === "thread.upserted") delegationOps.handleThreadUpserted(event.thread);
+          if (event.kind === "approval.updated")
+            delegationOps.handleApprovalUpdated(event.approval);
           if (event.kind === "queue.updated")
             delegationOps.handleQueueUpdated(event.threadId, event.queuedTurns);
           if (event.kind === "thread.deleted") delegationOps.handleThreadDeleted();
@@ -303,6 +305,7 @@ export const makeAgentService = (options: AgentServiceOptions = DEFAULT_OPTIONS)
           modelSelection: input.modelSelection,
           modelStack: input.modelStack,
           instructionsMd: input.instructionsMd,
+          useGlobalContext: input.useGlobalContext,
           checkInIntervalMinutes: input.checkInIntervalMinutes,
           environment,
         }),

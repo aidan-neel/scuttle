@@ -1,4 +1,5 @@
 import { promptIssueTitle } from "./agentIssuePromptText.ts";
+import { formatGlobalAgentContext } from "./agentGlobalContext.ts";
 import type { Database } from "bun:sqlite";
 import {
   type Agent,
@@ -414,9 +415,10 @@ export const wrapPromptForThread = (input: {
   const instructionsChars = agentInstructions(agent).length;
   const pinnedChars = formatPinnedInvariants(pinned).length;
   const stablePinnedChars = useSystemAppend ? 0 : pinnedChars;
+  const globalContext = formatGlobalAgentContext(db, agent);
   const baseSections = useSystemAppend
-    ? [checkout, formatPinnedContext(pinned)]
-    : [checkout, stable];
+    ? [checkout, formatPinnedContext(pinned), ...ifPresent(globalContext)]
+    : [checkout, stable, ...ifPresent(globalContext)];
   const profileSections = [...baseSections, ...repo.sections];
   const profileHash = composeContextHash(hashContext(baseSections.join("\n")), repo.hash);
   const needsFullContext = isFreshProviderSession || storedHash !== profileHash;

@@ -256,9 +256,11 @@ export const makeOutboundDelegations = Effect.gen(function* () {
         worktreePath: mirror?.remoteThread?.worktreePath,
       }),
       ...(question ? { question: { ...question, askedAt: question.createdAt } } : {}),
-      pendingApprovals: mirror?.approvals.map(({ title, command, createdAt }) => ({
+      pendingApprovals: mirror?.approvals.map(({ id, title, command, createdAt }) => ({
+        approvalId: id,
+        kind: "permission" as const,
         title,
-        command,
+        ...(command === undefined ? {} : { command }),
         requestedAt: createdAt,
       })),
     } satisfies TaskStatusMcpResult;

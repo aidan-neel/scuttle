@@ -36,6 +36,7 @@ import {
   DesignSelection,
 } from "./design.ts";
 import { GithubSyncUpdatedEvent } from "./githubIssues.ts";
+import { GlobalAgentContext } from "./globalAgentContext.ts";
 import { ThreadLive } from "./live.ts";
 import { ExternalMcpServer } from "./mcpServer.ts";
 import { ModelPerfRun } from "./performance.ts";
@@ -409,6 +410,11 @@ const TunnelClosedEvent = Schema.Struct({
   tunnelId: TunnelId,
 });
 
+const GlobalAgentContextUpdatedEvent = Schema.Struct({
+  kind: Schema.Literals(["globalAgentContext.updated"]),
+  context: GlobalAgentContext,
+});
+
 export const ServerPushEvent = Schema.Union([
   ProjectUpsertedEvent,
   ProjectDeletedEvent,
@@ -467,6 +473,7 @@ export const ServerPushEvent = Schema.Union([
   DevServerRemovedEvent,
   TunnelUpdatedEvent,
   TunnelClosedEvent,
+  GlobalAgentContextUpdatedEvent,
 ]);
 export type ServerPushEvent = typeof ServerPushEvent.Type;
 

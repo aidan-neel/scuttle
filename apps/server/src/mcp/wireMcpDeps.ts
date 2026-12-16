@@ -60,6 +60,10 @@ import { buildAutomationMcpExtensions } from "./automationMcpWiring.ts";
 import { buildThreadMcpWiring } from "./threadMcpWiring.ts";
 import { dispatchMediaMcpTool, MEDIA_MCP_TOOL_NAMES } from "./mediaMcpTools.ts";
 import { dispatchPeerMcpTool, PEER_MCP_TOOL_NAMES } from "./peerMcpTools.ts";
+import {
+  dispatchGlobalContextMcpTool,
+  GLOBAL_CONTEXT_MCP_TOOL_NAMES,
+} from "./globalContextMcpTools.ts";
 import { dispatchPreviewMcpTool, PREVIEW_MCP_TOOL_NAMES } from "./previewMcpTools.ts";
 import { dispatchProjectMcpTool, PROJECT_MCP_TOOL_NAMES } from "./projectMcpTools.ts";
 import { dispatchScratchpadMcpTool, SCRATCHPAD_MCP_TOOL_NAMES } from "./scratchpadMcpTools.ts";
@@ -173,7 +177,7 @@ export const buildScuttleMcpDeps = Effect.gen(function* () {
       )
       .all(projectId);
 
-  const { delegateTask, delegateSeats, getTaskStatus } = makeDelegationMcpHandlers({
+  const { delegateTask, delegateSeats, getTaskStatus, approveTask } = makeDelegationMcpHandlers({
     db,
     perfSvc,
     provSvc,
@@ -268,6 +272,13 @@ export const buildScuttleMcpDeps = Effect.gen(function* () {
                 answer,
               ),
             ),
+          approve: (delegationId, approvalId, decision, reason) =>
+            approveTask(session.threadId, {
+              delegationId,
+              approvalId,
+              decision,
+              ...(reason === undefined ? {} : { reason }),
+            }),
         }),
     ],
     [
@@ -310,6 +321,15 @@ export const buildScuttleMcpDeps = Effect.gen(function* () {
           },
           agentSvc,
         ),
+    ],
+    [
+      GLOBAL_CONTEXT_MCP_TOOL_NAMES,
+      (name, args, session) =>
+        dispatchGlobalContextMcpTool(name, args, {
+          db,
+          eventBus,
+          agentId: session.agentId ?? readAgentIdForThread(db, session.threadId),
+        }),
     ],
     [DEVICE_MCP_TOOL_NAMES, (name, args) => dispatchDeviceMcpTool(name, args, devices)],
     [
