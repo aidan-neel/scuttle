@@ -4,7 +4,7 @@ import {
   type FleetEnvironment,
   type EnvironmentId,
 } from "@scuttle/contracts";
-import { useParams } from "@tanstack/react-router";
+import { useParams, useRouterState } from "@tanstack/react-router";
 import * as Schema from "effect/Schema";
 import {
   createContext,
@@ -14,9 +14,9 @@ import {
   useSyncExternalStore,
   type ReactNode,
 } from "react";
-import { signedInUser, useCloudAccount } from "./cloudAccount.ts";
 import { resolveDesktopServerUrl } from "./desktopBridge.ts";
 import { createResourceCache, useResource } from "./resourceCache.ts";
+import { useCloudFleetState } from "./useCloudFleetState.ts";
 import { createWorkspaceController, type WorkspaceController } from "./workspaceController.ts";
 
 const decodeFleet = Schema.decodeUnknownSync(FleetEnvironmentList);
@@ -32,6 +32,8 @@ const fleetCache = createResourceCache<FleetEnvironmentList>({
 
 type Controllers = ReadonlyMap<string, WorkspaceController>;
 interface Fleet {
+  readonly cloud: ReturnType<typeof useCloudFleetState> | null;
+  readonly canFilter: boolean;
   readonly machines: readonly FleetEnvironment[];
   readonly selfId: EnvironmentId | null;
   readonly local: WorkspaceController | null;
@@ -44,6 +46,8 @@ interface Fleet {
 }
 
 const FleetContext = createContext<Fleet>({
+  cloud: null,
+  canFilter: false,
   machines: [],
   selfId: null,
   local: null,
@@ -75,18 +79,31 @@ export function FleetProvider({
   children: ReactNode;
   local: WorkspaceController;
 }) {
-  const account = useCloudAccount();
-  const user = signedInUser(account);
-  const list = useResource(fleetCache, user?.id ?? null, { refreshMs: 30000 });
+  const cloud = useCloudFleetState();
+  const list = useResource(fleetCache, cloud.userId, { refreshMs: 30000 });
   const fleet = resourceValue(list);
   const machines =
     fleet?.environments.filter(
       (entry) => !entry.isSelf && entry.environment.id !== fleet.selfEnvironmentId,
     ) ?? [];
-  const { environmentId } = useParams({ strict: false });
-  const current = machines.find((entry) => entry.environment.id === environmentId);
+  const { environmentId, agentId, threadId } = useParams({ strict: false });
+  const cloudRoute = useRouterState({ select: (s) => s.location.pathname.startsWith("/cloud/") });
+  const record =
+    cloudRoute &&
+    (agentId
+      ? cloud.cloudAgents.find((a) => a.id === agentId)
+      : cloud.cloudThreads.find((t) => t.id === threadId));
+  const selected = record ? record.environmentId : environmentId;
+  const current = machines.find((entry) => entry.environment.id === selected);
+  const selfId = fleet?.selfEnvironmentId ?? null;
+  const remoteBinding = (item: { environmentId: string | null }) =>
+    item.environmentId !== null && item.environmentId !== selfId;
+  const canFilter =
+    machines.length > 0 ||
+    cloud.cloudAgents.some(remoteBinding) ||
+    cloud.cloudThreads.some(remoteBinding);
   const [showAll, setAll] = useState(false);
-  const all = showAll && machines.length > 0;
+  const all = canFilter && (showAll || (!!record && remoteBinding(record) && !current));
   const [remotes, setRemotes] = useState<Controllers>(() => new Map());
   const wanted = machines.filter(
     (machine) =>
@@ -113,13 +130,15 @@ export function FleetProvider({
   }
 
   const loading =
-    account.kind === "loading" ||
-    (user !== null && (list.kind === "loading" || list.kind === "idle"));
+    cloud.accountLoading ||
+    (cloud.userId !== null && (list.kind === "loading" || list.kind === "idle"));
   const error = list.kind === "failed" ? list.error : null;
 
   return (
     <FleetContext
       value={{
+        cloud,
+        canFilter,
         machines,
         local,
         remotes,
@@ -128,7 +147,7 @@ export function FleetProvider({
         setAll,
         loading,
         error,
-        selfId: fleet?.selfEnvironmentId ?? null,
+        selfId,
       }}
     >
       {[...remotes].map(([id, controller]) => (

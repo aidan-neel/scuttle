@@ -9,11 +9,12 @@ import { connectionLabel, isReachable, useFleet } from "@/lib/fleet.tsx";
 import { useFleetThreads } from "@/lib/useFleetThreads.ts";
 import { homeLocation, threadLocation } from "@/lib/workspaceScope.ts";
 import { EnvironmentStatusDot } from "./EnvironmentStatusDot.tsx";
+import { CloudThreadRow } from "./FleetRows.tsx";
 
 export function EnvironmentSwitcher() {
-  const { machines, all, setAll, current } = useFleet();
+  const { machines, all, setAll, current, canFilter } = useFleet();
   const navigate = useNavigate();
-  if (machines.length === 0) return null;
+  if (!canFilter) return null;
   const selected = all ? "all" : current ? `env:${current.environment.id}` : "local";
   const label = all ? "All" : (current?.environment.name ?? "This machine");
 
@@ -62,7 +63,9 @@ export function EnvironmentSwitcher() {
 
 export function FleetThreadList({ onNewThread }: { onNewThread: () => void }) {
   const { rows, loading, failed } = useFleetThreads();
-  const active = rows.filter(({ thread }) => triageViewOf(thread) === "active");
+  const active = rows.filter(
+    (row) => row.kind === "cloud" || triageViewOf(row.thread) === "active",
+  );
 
   return (
     <section aria-labelledby="threads-heading">
@@ -73,20 +76,24 @@ export function FleetThreadList({ onNewThread }: { onNewThread: () => void }) {
         onAdd={onNewThread}
       />
       <ul className="mt-0.5 flex flex-col gap-px">
-        {active.map(({ key, thread, threadId, environment }) => (
-          <li key={key}>
-            <Link
-              tabIndex={0}
-              {...threadLocation(threadId, environment?.id)}
-              className="flex h-9 items-center gap-2 rounded-row px-2 text-label text-fg-secondary outline-none hover:bg-(--wash) focus-visible:shadow-focus aria-[current=page]:bg-fg/7"
-            >
-              <span className="min-w-0 flex-1 truncate">{thread.title}</span>
-              <span className="max-w-24 truncate text-meta text-fg-muted">
-                {environment?.name ?? "This machine"}
-              </span>
-            </Link>
-          </li>
-        ))}
+        {active.map(({ kind, key, thread, threadId, environment }) =>
+          kind === "cloud" ? (
+            <CloudThreadRow key={key} thread={thread} />
+          ) : (
+            <li key={key}>
+              <Link
+                tabIndex={0}
+                {...threadLocation(threadId, environment?.id)}
+                className="flex h-9 items-center gap-2 rounded-row px-2 text-label text-fg-secondary outline-none hover:bg-(--wash) focus-visible:shadow-focus aria-[current=page]:bg-fg/7"
+              >
+                <span className="min-w-0 flex-1 truncate">{thread.title}</span>
+                <span className="max-w-24 truncate text-meta text-fg-muted">
+                  {environment?.name ?? "This machine"}
+                </span>
+              </Link>
+            </li>
+          ),
+        )}
       </ul>
       {failed && (
         <p role="status" className="p-2 text-label text-fg-muted">

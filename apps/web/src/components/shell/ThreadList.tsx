@@ -1,15 +1,18 @@
 import { ContextMenu } from "@base-ui/react/context-menu";
-import type { OrganizeThreadInput, Thread } from "@scuttle/contracts";
+import type { CloudThread, OrganizeThreadInput, Thread } from "@scuttle/contracts";
 import type { ProjectId } from "@scuttle/shared/ids";
 import { useNavigate, useRouterState } from "@tanstack/react-router";
 import { type RefObject, useEffect, useRef, useState } from "react";
 import { Skeleton } from "skullet/react";
 import { countWorkersByParent } from "@/components/agents/agentWorkers.ts";
+import { CloudThreadRow } from "@/components/environment/FleetRows.tsx";
 import { COMPOSER_ID } from "@/components/shell/composerIds.ts";
 import { LazyMount } from "@/components/ui/LazyMount.tsx";
 import { preloadWhenIdle } from "@/components/ui/preloadableLazy.ts";
 import { SidebarThreadListSkeleton } from "@/components/ui/SkeletonSamples.tsx";
 import { compareIsoAsc, compareIsoDesc } from "@/lib/collections.ts";
+import { useFleet } from "@/lib/fleet.tsx";
+import { useSidebarCloudThreads } from "@/lib/useFleetThreads.ts";
 import { focusEditorElement, focusIsLost } from "@/lib/editorReturnFocus.ts";
 import { leavingReturnFocus, useOpenerReturnFocus } from "@/lib/openerReturnFocus.ts";
 import { focusFirstAvailable, removalNeighbors } from "@/lib/removalFocus.ts";
@@ -28,8 +31,8 @@ import type { SnoozeTarget } from "./SnoozeDialog.tsx";
 import { ThreadRow } from "./ThreadRow.tsx";
 import { type ThreadRowActions, ThreadContextMenuContent } from "./ThreadRowMenu.tsx";
 import {
-  arrangeTriageView,
   EMPTY_VIEW_COPY,
+  arrangeTriageView,
   TRIAGE_VIEW_OPTIONS,
   type TriageView,
   toTriageView,
@@ -55,7 +58,7 @@ const SORT_OPTIONS = [
   { value: "oldest", label: "Oldest" },
 ] as const satisfies ReadonlyArray<{ value: ThreadSort; label: string }>;
 
-const sortThreads = (threads: ReadonlyArray<Thread>, sort: ThreadSort) =>
+const sortThreads = (threads: readonly (Thread | CloudThread)[], sort: ThreadSort) =>
   threads.toSorted((a, b) =>
     sort === "oldest"
       ? compareIsoAsc(a.updatedAt, b.updatedAt)
@@ -144,12 +147,18 @@ export function ThreadList({
   }, [activeThreadId, threads, organizeThread]);
 
   const delegatedThreadIds = collectDelegatedThreadIds(links, agentWork, threadDelegations);
+  const { canFilter } = useFleet();
+  const synced = useSidebarCloudThreads();
+  const local = canFilter ? threads.filter((thread) => !thread.remoteThreadId) : threads;
+  const liveIds = new Set<string>(local.map((thread) => thread.id));
+  const extra = filterProjectId === null ? synced.filter((thread) => !liveIds.has(thread.id)) : [];
   const visible = selectSidebarThreads(
-    threads,
+    local,
     { agentThreadIds, delegatedThreadIds },
     filterProjectId,
   );
-  const open = arrangeTriageView(sortThreads(visible, sort), view);
+  const rows = arrangeTriageView(sortThreads([...visible, ...extra], sort), view);
+  const open = rows.filter((thread): thread is Thread => "projectId" in thread);
   const workerCounts = countWorkersByParent(links, threadDelegations);
   const workersThread = threads.find((thread) => thread.id === workersThreadId);
   const movingThread = threads.find((thread) => thread.id === movingThreadId);
@@ -159,8 +168,8 @@ export function ThreadList({
     !delegatedThreadIds.has(thread.id) &&
     !isScratchProjectId(projects, thread.projectId);
 
-  const showSkeleton = loading && open.length === 0 && skeletonHints.openThreads > 0;
-  const isEmpty = open.length === 0 && !loading;
+  const showSkeleton = loading && rows.length === 0 && skeletonHints.openThreads > 0;
+  const isEmpty = rows.length === 0 && !loading;
   const headerOnly = isEmpty && filterProjectId === null && view === "active";
 
   useEffect(() => {
@@ -171,14 +180,14 @@ export function ThreadList({
   const rowStride = remToPx(ROW_HEIGHT_REM) + 1;
   const idle = open.filter((thread) => thread.status.kind === "idle");
   const { startIndex, endIndex, paddingTop, paddingBottom } = useListWindow({
-    count: open.length,
+    count: rows.length,
     rowStride,
     scrollRef,
     listRef,
     overscan: 8,
     enabled: true,
   });
-  const visibleThreads = open.slice(startIndex, endIndex);
+  const visibleThreads = rows.slice(startIndex, endIndex);
   const menuThread = open.find((t) => t.id === rowMenu.menuThreadId) ?? null;
 
   const prefetchThreadById = (threadId: Thread["id"]) => {
@@ -323,6 +332,8 @@ export function ThreadList({
               className="mt-0.5 flex flex-col gap-px"
             >
               {visibleThreads.map((thread) => {
+                if ("bindingVersion" in thread)
+                  return <CloudThreadRow key={thread.id} thread={thread} />;
                 const selected = pathname === `/threads/${thread.id}`;
 
                 return (

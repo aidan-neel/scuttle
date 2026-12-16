@@ -117,13 +117,11 @@ const SidebarBody = memo(function SidebarBody({
             className="scrollbar-none scroll-fade-y -mx-2 flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto px-2 pt-0.5 pb-6"
           >
             <EnvironmentSwitcher />
-            {(!current || all) && (
-              <AgentList
-                filterProjectId={filterProjectId}
-                onFilterChange={setProjectFilter}
-                onCreateAgent={() => setCreateAgentOpen(true)}
-              />
-            )}
+            <AgentList
+              filterProjectId={filterProjectId}
+              onFilterChange={setProjectFilter}
+              onCreateAgent={!current || all ? () => setCreateAgentOpen(true) : undefined}
+            />
             {all || current ? (
               <FleetThreadList onNewThread={onNewThread} />
             ) : (

@@ -68,6 +68,7 @@ export function ShellLayout({
     tabBarVisible ||
     location.pathname.includes("/threads/") ||
     location.pathname.startsWith("/bots/") ||
+    location.pathname.startsWith("/cloud/agents/") ||
     location.pathname === "/issues" ||
     location.pathname === "/pulls" ||
     location.pathname === "/skills";

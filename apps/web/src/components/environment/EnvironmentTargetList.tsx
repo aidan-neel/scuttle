@@ -25,7 +25,7 @@ export type MoveDestination =
 export const moveDestinations = (
   machine: LocalMachine,
   environments: ReadonlyArray<LinkedEnvironment>,
-  currentId: EnvironmentId | null,
+  currentId?: EnvironmentId | null,
 ): ReadonlyArray<MoveDestination> => {
   const remote = remoteEnvironments(machine, environments)
     .filter((environment) => environment.id !== currentId)
@@ -106,7 +106,7 @@ export function EnvironmentTargetList({
 }: {
   readonly value: TargetKey | null;
   readonly onValueChange: (value: TargetKey) => void;
-  readonly currentId: EnvironmentId | null;
+  readonly currentId?: EnvironmentId | null;
   readonly environments: ReadonlyArray<LinkedEnvironment>;
   readonly disabled?: boolean;
 }) {

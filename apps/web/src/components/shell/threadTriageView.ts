@@ -1,4 +1,4 @@
-import type { OrganizeThreadInput, Thread } from "@scuttle/contracts";
+import type { CloudThread, OrganizeThreadInput, Thread } from "@scuttle/contracts";
 
 export type TriageView = "active" | "snoozed" | "archived";
 
@@ -9,20 +9,20 @@ export const TRIAGE_VIEW_OPTIONS = [
 ] as const satisfies ReadonlyArray<{ value: TriageView; label: string }>;
 
 // The server clears `snoozedUntil` when the snooze ends, so a set value always means snoozed now.
-export const triageViewOf = (thread: Thread): TriageView => {
-  if (thread.archivedAt !== undefined) return "archived";
-  return thread.snoozedUntil === undefined ? "active" : "snoozed";
+export const triageViewOf = (thread: Thread | CloudThread): TriageView => {
+  if (thread.archivedAt != null) return "archived";
+  return "snoozedUntil" in thread && thread.snoozedUntil !== undefined ? "snoozed" : "active";
 };
 
 /** The threads in one triage view, keeping the caller's order but floating pinned threads to the top. */
-export const arrangeTriageView = (
-  sorted: ReadonlyArray<Thread>,
+export const arrangeTriageView = <T extends Thread | CloudThread>(
+  sorted: ReadonlyArray<T>,
   view: TriageView,
-): ReadonlyArray<Thread> => {
+): ReadonlyArray<T> => {
   const inView = sorted.filter((thread) => triageViewOf(thread) === view);
   return [
-    ...inView.filter((thread) => thread.pinnedAt !== undefined),
-    ...inView.filter((thread) => thread.pinnedAt === undefined),
+    ...inView.filter((thread) => thread.pinnedAt != null),
+    ...inView.filter((thread) => thread.pinnedAt == null),
   ];
 };
 
