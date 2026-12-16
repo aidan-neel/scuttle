@@ -282,7 +282,7 @@ struct DrawerShell: View {
     private func sheetSize(_ item: ShellSheet) -> SheetSize {
         switch item {
         case .settings, .usage, .providers: .full
-        case .pair, .direct: .fitted
+        case .pair, .direct, .move: .fitted
         default: .expandable
         }
     }

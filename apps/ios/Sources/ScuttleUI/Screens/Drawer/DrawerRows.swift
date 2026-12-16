@@ -262,7 +262,7 @@ struct ThreadActionsSheet: View {
                 store: store, thread: thread,
                 agent: store.activeWorkspace.agents.first { $0.threadId == thread.id }
             )
-            .scuttleSheet(palette: palette)
+            .scuttleSheet(palette: palette, size: .fitted)
         }
     }
 }
