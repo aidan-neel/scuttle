@@ -29,13 +29,24 @@ impl Env {
                 .filter(|v| !v.is_empty())
         };
 
+        let path = read("PATH").unwrap_or_default();
+        #[cfg(target_os = "linux")]
+        let path = match (get("APPIMAGE"), get("APPDIR")) {
+            (Some(_), Some(mount)) => path
+                .split(':')
+                .filter(|entry| !Path::new(entry).starts_with(&mount))
+                .collect::<Vec<_>>()
+                .join(":"),
+            _ => path,
+        };
+
         Self {
             server_url: get("SCUTTLE_SERVER_URL"),
             web_dev_url: get("SCUTTLE_WEB_DEV_URL"),
             runtime_mode: get("SCUTTLE_RUNTIME_MODE"),
             wsl_distro: get("SCUTTLE_WSL_DISTRO"),
             db_path: get("SCUTTLE_DB_PATH").map(PathBuf::from),
-            path: read("PATH").unwrap_or_default(),
+            path,
             port: get("SCUTTLE_PORT").or_else(|| get("SCUTTLE_DESKTOP_PORT")),
             update_repo: get("SCUTTLE_UPDATE_REPO"),
             auto_update: get("SCUTTLE_AUTO_UPDATE"),
@@ -131,6 +142,18 @@ mod tests {
     use super::*;
     use crate::test_support::scratch_dir;
     use std::fs;
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn keeps_the_service_path_stable_across_appimage_mounts() {
+        let env = Env::read(|key| match key {
+            "APPIMAGE" => Some("/opt/Scuttle.AppImage".into()),
+            "APPDIR" => Some("/tmp/.mount_example".into()),
+            "PATH" => Some("/tmp/.mount_example/bin/:/home/user/.local/bin:/usr/bin".into()),
+            _ => None,
+        });
+        assert_eq!(env.path, "/home/user/.local/bin:/usr/bin");
+    }
 
     #[test]
     fn reads_trimmed_env_overrides_once() {
