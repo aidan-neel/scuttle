@@ -165,7 +165,7 @@ export const THREAD_ORCHESTRATION_MCP_TOOLS: ReadonlyArray<McpToolDefinition> = 
     name: "scuttle_thread_search",
     title: "Search Threads",
     description:
-      "Search threads by message text, then title, branch, and project name. Searches your project unless you pass `projectId` or `allProjects: true`. Each match has its `source` (user, assistant, or title), a snippet, and a `link` to use verbatim.",
+      "Search thread messages (then titles, branches, and project names) across your project or with `allProjects: true` to analyze patterns in past conversations. Filter with `since`/`until` (ISO 8601), `source` (user for only the user's own messages, assistant, or title), `threadRole` (agent-primary, worker, or thread), and `agentId`. `maxMatchesPerThread` (1-5, default 1) pulls several matching turns from one long chat. Each match has its `source`, snippet, matchedAt, and a `link` to use verbatim.",
     inputSchema: {
       type: "object",
       properties: {
@@ -173,6 +173,16 @@ export const THREAD_ORCHESTRATION_MCP_TOOLS: ReadonlyArray<McpToolDefinition> = 
         projectId: str,
         allProjects: { type: "boolean", default: false },
         limit: { type: "integer", minimum: 1, maximum: 50, default: 20 },
+        since: { type: "string", description: "ISO 8601 lower bound on matched turn/thread time." },
+        until: { type: "string", description: "ISO 8601 upper bound on matched turn/thread time." },
+        source: {
+          type: "string",
+          enum: ["user", "assistant", "title"],
+          description: "Only matches from this text source (user = the user's own messages).",
+        },
+        threadRole: { type: "string", enum: ["agent-primary", "worker", "thread"] },
+        agentId: { type: "string", minLength: 1, description: "Only threads owned by this agent." },
+        maxMatchesPerThread: { type: "integer", minimum: 1, maximum: 5, default: 1 },
       },
       required: ["query"],
     },

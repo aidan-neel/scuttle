@@ -27,6 +27,10 @@ The agent stays in the same project on the same machine. It starts idle and uses
 
 Ask a bot or ordinary thread to add a project from an existing folder, a local Git checkout, or a Git remote. Try “Add a project from ~/code/app” or “Clone owner/repo into ~/code/repo.” For a new empty folder, say so explicitly. Git clones stay local: Scuttle never syncs them or overwrites a non-empty folder. The reply includes the `projectId` for `scuttle_thread_launch`.
 
+## Analyze past conversations
+
+Ask a bot or thread to study patterns, habits, recurring issues, or earlier chats. Bots can page through all thread history across projects, read messages or full activity, and search user or assistant text with date, agent, and role filters using the `scuttle_thread_list`, `scuttle_thread_read`, and `scuttle_thread_search` MCP tools.
+
 ## Install
 
 Run Scuttle on macOS or Linux with one binary. It needs no Bun, Node, or repository checkout:

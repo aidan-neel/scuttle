@@ -18,6 +18,7 @@ const ASK_MODE_ALLOWED_TOOLS: ReadonlySet<string> = new Set([
   "scuttle_team_list",
   "scuttle_thread_list",
   "scuttle_thread_read",
+  "scuttle_thread_search",
   "scuttle_memory_list",
   "scuttle_memory_save",
   "scuttle_memory_delete",
