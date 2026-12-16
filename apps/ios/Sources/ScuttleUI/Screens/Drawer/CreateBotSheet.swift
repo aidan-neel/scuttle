@@ -48,7 +48,11 @@ struct CreateBotSheet: View {
                     Text("No available machine for this project and model.")
                         .font(.geist(.footnote)).foregroundStyle(palette.fgMuted)
                 } else if let error {
-                    Text(error).font(.geist(.footnote)).foregroundStyle(palette.danger)
+                    Text(error)
+                        .font(.geist(.footnote))
+                        .foregroundStyle(palette.danger)
+                        .opacity(busy ? 0 : 1)
+                        .accessibilityHidden(busy)
                 }
 
                 BotSubmitButton(title: busy ? "Creating bot…" : "Create bot") {
@@ -124,7 +128,6 @@ struct CreateBotSheet: View {
     private func create() async {
         guard !busy, !trimmedName.isEmpty, let envId = target?.id else { return }
         busy = true
-        error = nil
 
         do {
             var selection = activeModel?.selection
