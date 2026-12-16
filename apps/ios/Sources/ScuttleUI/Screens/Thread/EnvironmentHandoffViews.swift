@@ -89,8 +89,13 @@ struct EnvironmentHandoffCard: View {
 struct MoveEnvironmentSheet: View {
     let store: ScuttleStore
     let thread: ThreadItem
-    let agent: AgentItem?
+    let hostEnvironmentId: String?
     @Environment(WorkspacePreferences.self) private var prefs
+
+    private var agent: AgentItem? {
+        guard let hostEnvironmentId else { return nil }
+        return store.connections[hostEnvironmentId]?.workspace?.agents.first { $0.threadId == thread.id }
+    }
 
     private var queued: Bool {
         thread.status.isRunning || thread.status.isNeedsInput || thread.pendingEnvironmentMove != nil
@@ -187,27 +192,26 @@ struct MoveEnvironmentSheet: View {
     }
 
     private var currentBindingId: String? {
-        thread.environment?.id
+        agent?.environment?.id ?? thread.environment?.id
     }
 
     private var destinations: [Destination] {
         var list: [Destination] = []
-        let activeHostId = store.activeEnvironmentId
-        let activeHostName = store.activeEnvironment.map(prefs.name) ?? "This machine"
+        let host = store.environments.first { $0.id == hostEnvironmentId }
 
-        if currentBindingId != nil {
+        if currentBindingId != nil && currentBindingId != hostEnvironmentId {
             list.append(
                 Destination(
                     id: "__host__",
                     targetId: nil,
-                    name: activeHostName,
+                    name: host.map(prefs.name) ?? "This machine",
                     detail: "Host machine",
-                    isOnline: store.activeEnvironment?.isOnline ?? true
+                    isOnline: host?.isOnline ?? true
                 )
             )
         }
 
-        for env in store.environments where env.id != currentBindingId && env.id != activeHostId {
+        for env in store.environments where env.id != currentBindingId && env.id != hostEnvironmentId {
             list.append(
                 Destination(
                     id: env.id,
@@ -236,13 +240,15 @@ struct MoveEnvironmentSheet: View {
         let trimmed = targetCwd.trimmingCharacters(in: .whitespacesAndNewlines)
         do {
             if queued {
-                _ = try await store.queueConversationMove(threadId: thread.id, targetEnvironmentId: chosen.targetId)
+                _ = try await store.queueConversationMove(
+                    threadId: thread.id, targetEnvironmentId: chosen.targetId, hostEnvironmentId: hostEnvironmentId)
             } else {
                 _ = try await store.moveConversation(
                     threadId: thread.id,
                     agentId: agent?.id,
                     targetEnvironmentId: chosen.targetId,
-                    targetCwd: chosen.targetId == nil || trimmed.isEmpty ? nil : trimmed
+                    targetCwd: chosen.targetId == nil || trimmed.isEmpty ? nil : trimmed,
+                    hostEnvironmentId: hostEnvironmentId
                 )
             }
             Haptics.success(enabled: store.preferences.hapticsEnabled)

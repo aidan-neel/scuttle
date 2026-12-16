@@ -172,14 +172,14 @@ struct DrawerView: View {
             }
             .buttonStyle(PressableStyle(pressedScale: 0.92, navigates: true))
         }
-        .font(.geist(size: 15, weight: .medium))
+        .font(.geist(size: 15.5, weight: .medium))
         .padding(.leading, 24)
         .padding(.trailing, 14)
         .id("bots-header")
 
         if bots.isEmpty {
             Text(botEmptyState)
-                .font(.geist(size: 15))
+                .font(.geist(size: 16))
                 .foregroundStyle(palette.fgSubtle)
                 .padding(.horizontal, 24)
                 .padding(.vertical, 8)
@@ -206,7 +206,7 @@ struct DrawerView: View {
     private func botRow(_ entry: UnifiedBot) -> some View {
         let active = selected != nil && entry.envId == store.activeEnvironmentId && entry.bot.threadId == selected
         return BotListRow(
-            store: store, entry: entry, showsMachine: showsMachine, selected: active,
+            store: store, entry: entry, selected: active,
             profile: { present(.botProfile(entry)) },
             onDelete: {
                 if let id = entry.bot.threadId { onThreadRemoved(entry.envId, id) }
@@ -245,7 +245,7 @@ struct DrawerView: View {
                     .foregroundStyle(palette.fgMuted)
                     .multilineTextAlignment(.center)
                 Button("Clear search", action: endSearch)
-                    .font(.geist(size: 15, weight: .medium))
+                    .font(.geist(size: 15.5, weight: .medium))
                     .foregroundStyle(palette.accentText)
                     .frame(minHeight: 44)
                     .buttonStyle(PressableStyle())
@@ -271,7 +271,6 @@ struct DrawerView: View {
                 store: store,
                 entry: entry,
                 selected: entry.envId == store.activeEnvironmentId && entry.thread.id == selected,
-                showsMachine: showsMachine,
                 present: present,
                 onArchiveActive: { onThreadRemoved(entry.envId, entry.thread.id) },
                 requestDelete: { deleting = entry }
@@ -283,7 +282,7 @@ struct DrawerView: View {
 
     private func sectionHeader(_ title: String) -> some View {
         Text(title)
-            .font(.geist(size: 15, weight: .medium))
+            .font(.geist(size: 15.5, weight: .medium))
             .foregroundStyle(palette.fgSubtle)
             .frame(maxWidth: .infinity, minHeight: 40, alignment: .leading)
             .padding(.horizontal, 24)
@@ -297,7 +296,7 @@ struct DrawerView: View {
         } label: {
             HStack(spacing: 8) {
                 Text("Pinned")
-                    .font(.geist(size: 15, weight: .medium))
+                    .font(.geist(size: 15.5, weight: .medium))
                 Spacer(minLength: 8)
                 ScuttleIcon(.chevronDown, size: 17)
                     .rotationEffect(.degrees(showPinned ? 0 : -90))
@@ -313,9 +312,6 @@ struct DrawerView: View {
         .accessibilityValue(showPinned ? "Expanded" : "Collapsed")
     }
 
-    private var showsMachine: Bool {
-        store.environments.count > 1
-    }
 
     private func endSearch() {
         query = ""
