@@ -210,6 +210,12 @@ const make = Effect.gen(function* () {
     input: CreateProjectInput,
     environment: EnvironmentBinding,
   ) {
+    if (input.createIfMissing === true) {
+      return yield* new ProjectServiceError({
+        detail: `Creating a new folder works only on this machine. Pick an existing folder on ${environment.name}.`,
+      });
+    }
+
     const path = yield* decodeWorkspacePath(input.path).pipe(
       Effect.mapError(
         () =>
@@ -237,6 +243,12 @@ const make = Effect.gen(function* () {
 
     const expanded = expandHome(input.path);
     const resolved = NodePath.resolve(expanded);
+    if (!NodeFS.existsSync(resolved) && input.createIfMissing === true) {
+      yield* Effect.try({
+        try: () => NodeFS.mkdirSync(resolved, { recursive: true }),
+        catch: () => new ProjectServiceError({ detail: `Could not create folder: ${resolved}` }),
+      });
+    }
     if (!NodeFS.existsSync(resolved)) {
       return yield* new ProjectServiceError({ detail: `Directory does not exist: ${resolved}` });
     }

@@ -317,6 +317,7 @@ export const CreateProjectInput = Schema.Struct({
   path: Schema.String.check(Schema.isMinLength(1)),
   name: Schema.optionalKey(Schema.String),
   environmentId: Schema.optionalKey(EnvironmentChoice),
+  createIfMissing: Schema.optionalKey(Schema.Boolean),
 });
 export type CreateProjectInput = typeof CreateProjectInput.Type;
 
