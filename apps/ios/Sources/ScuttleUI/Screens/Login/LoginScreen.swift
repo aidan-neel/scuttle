@@ -32,10 +32,18 @@ struct LoginScreen: View {
             .padding(.top, 36)
             .padding(.bottom, 32)
         }
-        .defaultScrollAnchor(expanded == nil ? .top : .bottom, for: .sizeChanges)
+        .defaultScrollAnchor(formAnchor, for: .sizeChanges)
         .clipped()
         .background(palette.chrome.ignoresSafeArea())
         .onAppear { connectURL = store.preferences.connectURL }
+    }
+
+    private var formAnchor: UnitPoint {
+        switch expanded {
+        case .none: .top
+        case .direct: UnitPoint(x: 0.5, y: 0.6)
+        case .customServer: UnitPoint(x: 0.5, y: 2 / 3)
+        }
     }
 
     private var header: some View {
