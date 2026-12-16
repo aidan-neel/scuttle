@@ -20,6 +20,7 @@ struct DrawerDock: View {
 
     @Environment(\.palette) private var palette
     @Environment(\.isSnapshotRendering) private var snapshot
+    @Environment(\.accessibilityReduceMotion) private var reduced
 
     private let controlHeight: CGFloat = 48
 
@@ -48,8 +49,11 @@ struct DrawerDock: View {
         }
         .padding(.top, 10)
         .padding(.bottom, 6)
-        .background { fade }
-        .animation(Motion.snappy, value: isSearching)
+        .background {
+            fade
+            if isSearching { palette.sidebar }
+        }
+        .animation(reduced ? nil : Motion.snappy, value: isSearching)
     }
 
     private var field: some View {
@@ -111,26 +115,31 @@ struct DrawerDock: View {
     }
 
     private var filters: some View {
-        HorizontalStrip {
-            HStack(spacing: 8) {
-                ForEach(SearchScope.allCases) { item in
-                    scopeChip(item)
-                }
-            }
-            .padding(.horizontal, 16)
+        ViewThatFits(in: .horizontal) {
+            scopeRow(compact: false)
+            HorizontalStrip { scopeRow(compact: true) }
         }
     }
 
-    private func scopeChip(_ item: SearchScope) -> some View {
+    private func scopeRow(compact: Bool) -> some View {
+        HStack(spacing: compact ? 6 : 8) {
+            ForEach(SearchScope.allCases) { item in
+                scopeChip(item, compact: compact)
+            }
+        }
+        .padding(.horizontal, 16)
+    }
+
+    private func scopeChip(_ item: SearchScope, compact: Bool) -> some View {
         let isActive = scope == item
         return Button {
             scope = item
         } label: {
             Text(item.rawValue)
-                .font(.geist(size: 15, weight: isActive ? .semibold : .regular))
+                .font(.geist(size: 15, weight: .medium))
                 .foregroundStyle(isActive ? palette.onPrimary : palette.fg)
-                .padding(.horizontal, 14)
-                .frame(height: 36)
+                .padding(.horizontal, compact ? 8 : 14)
+                .frame(minWidth: 44, minHeight: 36)
                 .background {
                     if isActive { Capsule().fill(palette.primaryFill) }
                 }
