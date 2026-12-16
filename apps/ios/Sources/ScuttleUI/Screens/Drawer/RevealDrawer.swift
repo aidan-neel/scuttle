@@ -57,6 +57,9 @@ struct RevealDrawer<Drawer: View, Canvas: View>: View {
                     .offset(x: offset)
                     .simultaneousGesture(dragGesture(width: width, screenWidth: geometry.size.width))
             }
+            .transaction(value: drag) { transaction in
+                if reduceMotion { transaction.animation = nil }
+            }
         }
         .background(palette.sidebar.ignoresSafeArea())
         .onChange(of: isOpen) {
