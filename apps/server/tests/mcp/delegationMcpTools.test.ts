@@ -18,6 +18,9 @@ const allowAll = { assertDelegation: () => undefined };
 const unexpectedSteer = async (): Promise<never> => {
   throw new Error("steer was not expected");
 };
+const unexpectedApprove = async (): Promise<never> => {
+  throw new Error("approve was not expected");
+};
 
 describe("delegation MCP tools", () => {
   it("registers every delegation tool and offers no blocking wait", () => {
@@ -25,6 +28,7 @@ describe("delegation MCP tools", () => {
       "scuttle_task_status",
       "scuttle_task_cancel",
       "scuttle_task_answer",
+      "scuttle_task_approve",
       "scuttle_task_message",
       "scuttle_task_steer",
     ]);
@@ -42,6 +46,7 @@ describe("delegation MCP tools", () => {
         message: async (id, message) => void sent.push([id, message]),
         steer: unexpectedSteer,
         answer: async () => null,
+        approve: unexpectedApprove,
         ask: async () => null,
       },
     );
@@ -60,6 +65,7 @@ describe("delegation MCP tools", () => {
         message: async () => null,
         steer: unexpectedSteer,
         answer: async (id, answer) => void answers.push([id, answer]),
+        approve: unexpectedApprove,
         ask: async () => null,
       },
     );
@@ -78,6 +84,7 @@ describe("delegation MCP tools", () => {
         message: async () => null,
         steer: async (id, message) => void steered.push([id, message]),
         answer: async () => null,
+        approve: unexpectedApprove,
         ask: async () => null,
       },
     );
@@ -97,6 +104,7 @@ describe("delegation MCP tools", () => {
       message: async (id: string) => void sent.push(id),
       steer: async (id: string) => void sent.push(id),
       answer: async (id: string) => void sent.push(id),
+      approve: async (id: string) => void sent.push(id),
       ask: async () => null,
     };
     await expect(
@@ -104,6 +112,13 @@ describe("delegation MCP tools", () => {
     ).rejects.toThrow("blocked by policy");
     await expect(
       dispatchDelegationMcpTool("scuttle_task_answer", { delegationId: "a", answer: "x" }, deps),
+    ).rejects.toThrow("blocked by policy");
+    await expect(
+      dispatchDelegationMcpTool(
+        "scuttle_task_approve",
+        { delegationId: "a", approvalId: "p1", decision: "allow" },
+        deps,
+      ),
     ).rejects.toThrow("blocked by policy");
     await expect(
       dispatchDelegationMcpTool("scuttle_task_steer", { delegationId: "a", message: "x" }, deps),

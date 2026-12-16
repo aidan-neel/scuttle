@@ -234,9 +234,10 @@ describe("turnRecorder activity writes", () => {
       const flushed = readTurnChildren(db, turn.id);
       expect(flushed.activities.map((item) => item.status)).toEqual(["completed"]);
       expect(flushed.activities[0]?.durationMs).toBe(250);
-      expect(readTurnChildren(db, turn.id).approvals.map((item) => item.status)).toEqual([
-        "pending",
+      expect(flushed.approvals).toMatchObject([
+        { status: "resolved", selectedOptionId: "allow", command: "bun test" },
       ]);
+      expect(statuses).toEqual([{ kind: "running", startedAt: NOW, phase: "working" }]);
       expect(activityEvents(bus.published)).toHaveLength(2);
 
       recorder.handleEvent({

@@ -198,7 +198,7 @@ export const createThreadWithLocation = (input: {
       ...(location.worktreePath ? { worktreePath: location.worktreePath } : {}),
       cwd: location.cwd,
       modelSelection: input.modelSelection,
-      runtimeMode: input.runtimeMode ?? "auto",
+      runtimeMode: input.runtimeMode ?? "full-access",
       interactionMode: input.interactionMode ?? "default",
       status: input.initialStatus,
       environment: input.environment ?? undefined,

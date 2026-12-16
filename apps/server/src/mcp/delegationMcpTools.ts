@@ -1,3 +1,4 @@
+import { environmentId } from "./toolSchema.ts";
 import { AskDelegationParentInput } from "@scuttle/contracts";
 import * as Schema from "effect/Schema";
 import type { AntigravityGuard } from "./antigravityGuard.ts";
@@ -8,9 +9,16 @@ const NonEmpty = Schema.String.check(Schema.isMinLength(1));
 
 const MessageArgs = Schema.Struct({ delegationId: NonEmpty, message: NonEmpty });
 const AnswerArgs = Schema.Struct({ delegationId: NonEmpty, answer: NonEmpty });
+const ApproveArgs = Schema.Struct({
+  delegationId: NonEmpty,
+  approvalId: NonEmpty,
+  decision: Schema.Literals(["allow", "deny"]),
+  reason: Schema.optionalKey(Schema.String),
+});
 
 const decodeMessageArgs = Schema.decodeUnknownSync(MessageArgs);
 const decodeAnswerArgs = Schema.decodeUnknownSync(AnswerArgs);
+const decodeApproveArgs = Schema.decodeUnknownSync(ApproveArgs);
 const decodeAskParentArgs = Schema.decodeUnknownSync(AskDelegationParentInput);
 
 export const DELEGATION_MCP_TOOLS: ReadonlyArray<McpToolDefinition> = [
@@ -22,6 +30,7 @@ export const DELEGATION_MCP_TOOLS: ReadonlyArray<McpToolDefinition> = [
     inputSchema: {
       type: "object",
       properties: {
+        environmentId,
         delegationId: { type: "string", minLength: 1 },
         answer: {
           type: "string",
@@ -30,6 +39,23 @@ export const DELEGATION_MCP_TOOLS: ReadonlyArray<McpToolDefinition> = [
         },
       },
       required: ["delegationId", "answer"],
+    },
+  },
+  {
+    name: "scuttle_task_approve",
+    title: "Approve or Deny a Worker's Permission Prompt",
+    description:
+      'Resolve a pending permission prompt on a worker you delegated (listed in scuttle_task_status `pendingApprovals` with its `approvalId`). decision "allow" or "deny"; deny reason is shown to the worker. Questions to the user are not permissions: answer those with scuttle_task_answer. Returns the task status snapshot; the worker resumes as soon as the prompt resolves.',
+    inputSchema: {
+      type: "object",
+      properties: {
+        environmentId,
+        delegationId: { type: "string", minLength: 1 },
+        approvalId: { type: "string", minLength: 1 },
+        decision: { type: "string", enum: ["allow", "deny"] },
+        reason: { type: "string", description: "Why you denied it, passed to the worker." },
+      },
+      required: ["delegationId", "approvalId", "decision"],
     },
   },
   {
@@ -59,6 +85,7 @@ export const DELEGATION_MCP_TOOLS: ReadonlyArray<McpToolDefinition> = [
     inputSchema: {
       type: "object",
       properties: {
+        environmentId,
         delegationId: { type: "string", minLength: 1 },
         message: {
           type: "string",
@@ -77,6 +104,7 @@ export const DELEGATION_MCP_TOOLS: ReadonlyArray<McpToolDefinition> = [
     inputSchema: {
       type: "object",
       properties: {
+        environmentId,
         delegationId: { type: "string", minLength: 1 },
         message: {
           type: "string",
@@ -97,6 +125,12 @@ interface DelegationToolDeps {
   readonly message: (delegationId: string, message: string) => Promise<unknown>;
   readonly steer: (delegationId: string, message: string) => Promise<unknown>;
   readonly answer: (delegationId: string, answer: string) => Promise<unknown>;
+  readonly approve: (
+    delegationId: string,
+    approvalId: string,
+    decision: "allow" | "deny",
+    reason?: string,
+  ) => Promise<unknown>;
   readonly ask: (input: AskDelegationParentInput) => Promise<unknown>;
 }
 
@@ -110,6 +144,12 @@ export const dispatchDelegationMcpTool = async (
       const input = decodeAnswerArgs(args);
       deps.guard.assertDelegation(input.delegationId, "answering a worker's question");
       await deps.answer(input.delegationId, input.answer);
+      return await deps.status(input.delegationId);
+    }
+    case "scuttle_task_approve": {
+      const input = decodeApproveArgs(args);
+      deps.guard.assertDelegation(input.delegationId, "approving a worker's permission");
+      await deps.approve(input.delegationId, input.approvalId, input.decision, input.reason);
       return await deps.status(input.delegationId);
     }
     case "scuttle_ask_parent":

@@ -192,7 +192,9 @@ export const searchThreadsInDb = (
     seenTurns.add(row.turn_id);
     seenThreads.add(row.thread_id);
     matchesByThread.set(row.thread_id, (matchesByThread.get(row.thread_id) ?? 0) + 1);
-    const origin = row.delegation_brief === 1 ? "agent" : lookupEnum(TURN_ORIGINS, row.origin);
+    const sourceOrigin =
+      row.delegation_brief === 1 ? "agent" : lookupEnum(TURN_ORIGINS, row.origin);
+    const origin = sourceOrigin === "checkin" ? "system" : sourceOrigin;
     const authorName =
       role === "user" && origin === "agent" ? (row.delegator_name ?? undefined) : undefined;
 

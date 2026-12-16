@@ -204,7 +204,7 @@ const editBotWithPicker = async (ctx: ScenarioContext, agentId: string) => {
   await pickRadio(ctx, "Agent shape", "Puff");
   await pickRadio(ctx, "Agent color", "Yellow");
   await ctx.shot("edit-bot-obsidian");
-  const save = await page.pick(`${DIALOG} button`, { text: "Save" });
+  const save = await page.pick(`${DIALOG} button`, { text: "Save", exact: true });
   if (save === null) throw new Error("The bot profile has no Save button");
   await page.click(save);
   await page.waitForGone(DIALOG, 10_000);

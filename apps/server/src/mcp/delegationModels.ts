@@ -5,6 +5,8 @@ import * as Effect from "effect/Effect";
 import { type ModelTierService, readScopedModelTierConfigs } from "../services/ModelTierService.ts";
 import type { UsageLimitService } from "../services/UsageLimitService.ts";
 import { antigravityLast, makeDelegationPolicy } from "../services/agent/agentDelegationPolicy.ts";
+import { isInboundParentThread } from "../services/environment/remote/inboundParents.ts";
+import { localizeSelection } from "../services/environment/remote/localizeSelection.ts";
 import { readAgentById } from "../services/agent/agentStore.ts";
 import { resolveRoleModel } from "../services/agent/roleModels.ts";
 import { readAgentIdForThread } from "../services/agent/agentWorkStore.ts";
@@ -26,8 +28,7 @@ const resolveContext = (db: Database, session: McpSessionContext) => {
 const STACK_OFF_NOTE =
   "The model stack is off in Settings, so every single-model role runs on your own model and effort, and panel and council cannot start. Pass providerId and model to pick a different worker model.";
 
-export const describeRoleModels = (db: Database, session: McpSessionContext) => {
-  const { agent, tiers } = resolveContext(db, session);
+const describeRoleModelsContext = (tiers: C.ResolvedModelTiers, agent: C.Agent | null) => {
   if (!tiers.enabled) return { configured: {}, note: STACK_OFF_NOTE };
   const single = ([...C.MODEL_TIER_SIZES, "agent"] as const).flatMap((role) => {
     const found = resolveRoleModel(tiers, agent, role);
@@ -52,6 +53,35 @@ export const describeRoleModels = (db: Database, session: McpSessionContext) => 
     },
     note: "`configured` is what each tier runs here (`medium` for everyday workers, `high` for complex coding/design/debugging, `ultra` for max-intelligence escalation — use rarely, only when truly required). `source` is the model-tier scope (agent, project, or global) or agent-profile. `panel` and `council` start one worker per entry in `seats`. Any unset tier runs on your own model and effort.",
   };
+};
+
+interface RoleModelScope {
+  readonly projectId?: string | undefined;
+  readonly agentId?: string | undefined;
+  readonly agent?: C.Agent | null | undefined;
+}
+
+/** Resolves roles against the scopes a caller names, without needing a thread session. */
+export const describeRoleModelsFor = (
+  configs: C.ScopedModelTierConfigs,
+  scope: RoleModelScope = {},
+) =>
+  describeRoleModelsContext(
+    C.resolveEffectiveModelTiers(configs, {
+      ...(scope.projectId === undefined ? {} : { projectId: scope.projectId }),
+      ...(scope.agentId === undefined ? {} : { agentId: scope.agentId }),
+    }),
+    scope.agent ?? null,
+  );
+
+export const describeRoleModels = (db: Database, session: McpSessionContext) => {
+  const agentId = session.agentId ?? readAgentIdForThread(db, session.threadId) ?? undefined;
+  const agent = agentId ? readAgentById(db, agentId) : null;
+  return describeRoleModelsFor(readScopedModelTierConfigs(db), {
+    projectId: session.projectId,
+    ...(agentId === undefined ? {} : { agentId }),
+    agent,
+  });
 };
 
 const snapSel = (
@@ -101,6 +131,19 @@ const canStartSeat = (
   return (selection) => usable.has(selection.providerId) && policy.check(selection) === null;
 };
 
+const localizeSlot = (
+  selection: C.ModelSelection,
+  snapshots: ReadonlyArray<C.ProviderSnapshot>,
+  inbound: boolean,
+  global: boolean,
+) => {
+  if (inbound) return localizeSelection(selection, snapshots);
+  if (!global || snapshots.some((provider) => provider.id === selection.providerId)) return;
+
+  const local = localizeSelection(selection, snapshots);
+  return local.kind === "localized" ? local : undefined;
+};
+
 export const pickModel = (
   db: Database,
   session: McpSessionContext,
@@ -131,15 +174,30 @@ export const pickModel = (
   if (!found && input.role?.startsWith("custom:"))
     throw new Error("Unknown custom role: " + input.role);
   if (!found) return { selection: undefined, source: "agent-default" };
-  const selection = input.effort ? { ...found.model, effort: input.effort } : found.model;
-  if (found.source === "agent-profile") return { selection, source: "agent-profile" };
+  const configured = input.effort ? { ...found.model, effort: input.effort } : found.model;
+  if (found.source === "agent-profile") return { selection: configured, source: "agent-profile" };
+
+  const local = localizeSlot(
+    configured,
+    snapshots,
+    isInboundParentThread(db, session.threadId),
+    found.source === "global",
+  );
+  if (local?.kind === "unavailable") throw new Error(local.message);
+
+  const selection = local?.selection ?? configured;
+  const warning =
+    local?.kind === "localized"
+      ? { warning: { code: "provider_localized" as const, message: local.warning } }
+      : {};
   const size = C.MODEL_TIER_SIZES.find(
     (candidate) => C.slotValue(tiers.sizes[candidate]) === found.model,
   );
-  if (!size) return { selection, source: "role-tier" };
+  if (!size) return { selection, source: "role-tier", ...warning };
   return {
     selection,
     source: "role-tier",
+    ...warning,
     tierSeat: {
       size,
       target: { projectId: session.projectId, ...(agent ? { agentId: agent.id } : {}) },
@@ -176,6 +234,8 @@ export const fallBackOnQuota = Effect.fn("delegationModels.fallBackOnQuota")(fun
 });
 
 interface SeatChoice {
+  readonly warnings: ReadonlyArray<DelegationWarning>;
+  readonly failures: ReadonlyArray<C.InboundDelegationFailure>;
   readonly seats: ReadonlyArray<C.ModelSelection>;
   readonly source: ModelSource;
 }
@@ -189,13 +249,39 @@ export const pickSeats = (
   db: Database,
   session: McpSessionContext,
   input: Pick<DelegateSeatsMcpInput, "role" | "effort">,
+  snapshots: ReadonlyArray<C.ProviderSnapshot>,
+  inbound: boolean,
 ): SeatChoice => {
   const { tiers } = resolveContext(db, session);
-  const configured = C.slotValue(tiers[input.role]) ?? [];
+  const slot = tiers[input.role];
+  const configured = C.slotValue(slot) ?? [];
   if (configured.length === 0) throw new Error(emptySeatsMessage(input.role, tiers.enabled));
   const withEffort = (seat: C.ModelSelection): C.ModelSelection =>
     input.effort ? { ...seat, effort: input.effort } : seat;
-  return { seats: configured.map(withEffort), source: "role-tier" };
+  const failures: C.InboundDelegationFailure[] = [];
+  const warnings: DelegationWarning[] = [];
+  const seats = configured.map(withEffort).flatMap((selection, index) => {
+    const local = localizeSlot(
+      selection,
+      snapshots,
+      inbound,
+      slot.kind === "set" && slot.source === "global",
+    );
+    if (!local) return [selection];
+
+    if (local.kind === "unavailable") {
+      const seat = `${input.role} ${index + 1}/${configured.length}: ${selection.model}`;
+      failures.push({ seat, message: local.message });
+      return [];
+    }
+    if (local.kind === "localized")
+      warnings.push({ code: "provider_localized", message: local.warning });
+
+    return [local.selection];
+  });
+  if (!seats.length) throw new Error(failures.map((failure) => failure.message).join(" "));
+
+  return { seats, source: "role-tier", warnings, failures };
 };
 
 export const singleSeatWarning = (role: C.MultiSeatRole, model: string | undefined): string =>

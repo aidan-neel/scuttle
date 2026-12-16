@@ -12,6 +12,7 @@ import { formatUsd, modelLabel } from "./agentCost.ts";
 
 export interface AgentWorker {
   readonly threadId: string;
+  readonly remote?: AgentDelegation["remote"];
   readonly key: string | null;
   readonly title: string;
   readonly status: AgentDelegationStatus;
@@ -52,12 +53,13 @@ const collectWorkers = (
   const costByThread = new Map(threads.map((thread) => [thread.id, thread.costUsd ?? 0]));
   const byThread = new Map<string, AgentWorker>();
   const add = (
-    source: Pick<DelegationLink, "childThreadId" | "key" | "title" | "status">,
+    source: Pick<DelegationLink, "childThreadId" | "key" | "title" | "status" | "remote">,
     model: string,
   ) => {
     if (byThread.has(source.childThreadId)) return;
     byThread.set(source.childThreadId, {
       threadId: source.childThreadId,
+      ...(source.remote ? { remote: source.remote } : {}),
       key: source.key?.trim() || null,
       title: source.title.trim() || "Worker",
       status: source.status,

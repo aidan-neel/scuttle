@@ -28,7 +28,7 @@ import type {
 import type { ApprovalId, ThreadId, TurnId } from "@scuttle/shared/ids";
 import type * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
-import type { EnvironmentMoveError } from "./environment/threadEnvironmentMove.ts";
+import type { EnvironmentMoveError, ThreadHost } from "./environment/remote/threadHost.ts";
 import type { ThreadArchivedFilter, ThreadHistoryRole } from "./threadHistoryFilters.ts";
 
 export class ThreadServiceError extends Schema.TaggedError<ThreadServiceError>()(
@@ -95,6 +95,7 @@ export interface ThreadTurnWindowResult {
 }
 
 export interface ThreadServiceShape {
+  readonly localThreadHost?: ThreadHost;
   readonly list: () => Effect.Effect<ReadonlyArray<Thread>>;
   readonly listPage: (options: {
     readonly projectId?: string | undefined;

@@ -80,6 +80,10 @@ struct SettingsSheet: View {
                         }.accessibilityLabel("Turn notifications")
                     }
                     Hairline(leadingInset: 14)
+                    navLink("Notifications", detail: store.pushNotificationsEnabled ? "On" : "Off") {
+                        NotificationsSettingsView(store: store)
+                    }
+                    Hairline(leadingInset: 14)
                     row("Haptics") {
                         ScuttleSwitch(isOn: store.preferences.hapticsEnabled) {
                             store.updatePreferences { $0.hapticsEnabled.toggle() }
@@ -208,6 +212,10 @@ struct SettingsSheet: View {
                 }
                 .buttonStyle(RowButtonStyle())
                 .disabled(store.settingsSyncing)
+                Hairline(leadingInset: 14)
+                navLink("Global context", detail: "View") {
+                    GlobalAgentContextView(store: store)
+                }
 
                 if let error = store.settingsSyncError {
                     Text(error)

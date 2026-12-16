@@ -29,16 +29,30 @@ struct ThreadScreen: View {
     private var turnSpacing: CGFloat { bot == nil ? 24 : 16 }
 
     var body: some View {
-        VStack(spacing: 0) {
-            viewport
-            dock
-        }
-        .task(id: "\(store.activeEnvironmentId ?? ""):\(threadId)") {
-            guard !snapshot else { return }
-            #if DEBUG
-            if ProcessInfo.processInfo.arguments.contains("--preview-fixtures"), state?.detail != nil { return }
-            #endif
-            await store.openThread(threadId)
+        Group {
+            if activeThread == nil, let cloudThread {
+                CloudOfflineThreadView(
+                    store: store,
+                    threadId: threadId,
+                    cloudThread: cloudThread,
+                    cloudAgent: cloudAgent,
+                    leading: leading,
+                    badgeCount: badgeCount,
+                    onLeading: onLeading
+                )
+            } else {
+                VStack(spacing: 0) {
+                    viewport
+                    dock
+                }
+                .task(id: "\(store.activeEnvironmentId ?? ""):\(threadId)") {
+                    guard !snapshot else { return }
+                    #if DEBUG
+                    if ProcessInfo.processInfo.arguments.contains("--preview-fixtures"), state?.detail != nil { return }
+                    #endif
+                    await store.openThread(threadId)
+                }
+            }
         }
     }
 
@@ -121,17 +135,27 @@ struct ThreadScreen: View {
     }
 
     private var state: ThreadDetailState? { store.threadDetails[threadId] }
+    private var activeThread: ThreadItem? { store.activeWorkspace.threads.first { $0.id == threadId } }
+    private var cloudThread: CloudThread? { store.cloudThreads.first { $0.id == threadId } }
+    private var cloudAgent: CloudAgent? {
+        if let agentId = cloudThread?.agentId,
+           let match = store.cloudAgents.first(where: { $0.id == agentId }) {
+            return match
+        }
+        return store.cloudAgents.first { $0.primaryThreadId == threadId }
+    }
     private var thread: ThreadItem? {
-        store.activeWorkspace.threads.first { $0.id == threadId } ?? state?.detail?.thread
+        activeThread ?? state?.detail?.thread
     }
     private var bot: AgentItem? { store.activeWorkspace.agents.first { $0.threadId == threadId } }
     private var live: ThreadLive? { store.liveActivity(for: threadId) }
     private var running: Bool {
+        if let detail = state?.detail, let last = detail.turns.last {
+            if last.status == "running" || !detail.pendingApprovals.isEmpty { return true }
+            return state?.streaming != nil
+        }
         if thread?.status.isNeedsInput == true { return true }
-        return thread?.status.isRunning == true || state?.streaming != nil
-            || live?.isActive == true
-            || state?.detail?.turns.last?.status == "running"
-            || state?.detail?.turns.contains { $0.approvals.contains(where: \.isPending) } == true
+        return thread?.status.isRunning == true || state?.streaming != nil || live?.isActive == true
     }
 
     @ViewBuilder private var transcript: some View {
@@ -221,6 +245,7 @@ struct ThreadScreen: View {
                     isBotThread: isBot, sent: entry.message?.sent,
                     workerTitle: turn.id == detail.turns.first?.id ? detail.thread.worker?.title : nil,
                     streaming: streaming?.turnId == turn.id ? streaming : nil,
+                    isLatestTurn: detail.turns.last?.id == turn.id,
                     onRespond: respond, retry: { retry(turn) })
                     .equatable()
                     .modifier(TranscriptResize(enabled: !snapshot && !reduced && turn.id == detail.turns.last?.id))

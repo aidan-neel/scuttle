@@ -90,6 +90,8 @@ struct BotProfileSheet: View {
     @State private var name: String
     @State private var shape: BotShapeKind
     @State private var color: String
+    @State private var useGlobalContext: Bool
+    @State private var editingGlobalContext = false
     @State private var saving = false
     @State private var error: String?
 
@@ -100,6 +102,7 @@ struct BotProfileSheet: View {
         _name = State(initialValue: entry.bot.name)
         _shape = State(initialValue: BotShapeKind(avatarShape: avatar.shape))
         _color = State(initialValue: avatar.color)
+        _useGlobalContext = State(initialValue: entry.bot.useGlobalContext ?? false)
     }
 
     private var trimmed: String { name.trimmingCharacters(in: .whitespacesAndNewlines) }
@@ -110,10 +113,58 @@ struct BotProfileSheet: View {
         return BotAvatar(shape: shape.rawValue, color: color)
     }
 
+    private var useGlobalContextChanged: Bool {
+        useGlobalContext != (entry.bot.useGlobalContext ?? false)
+    }
+
+    private var hasChanges: Bool {
+        trimmed != entry.bot.name || editedAvatar != nil || useGlobalContextChanged
+    }
+
     var body: some View {
         SheetScaffold(title: "Bot profile") {
             VStack(spacing: 16) {
                 BotIdentityFields(name: $name, shape: $shape, color: $color)
+
+                GroupedSection(title: "Agent settings") {
+                    HStack(spacing: 10) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Global Scuttle context")
+                                .font(.geist(.subheadline))
+                                .foregroundStyle(palette.fg)
+                            Text("Include the shared context in every turn")
+                                .font(.geist(.caption))
+                                .foregroundStyle(palette.fgSubtle)
+                        }
+                        Spacer(minLength: 8)
+                        ScuttleSwitch(isOn: useGlobalContext) {
+                            useGlobalContext.toggle()
+                        }
+                        .accessibilityLabel("Global Scuttle context")
+                    }
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 8)
+                    Hairline(leadingInset: 14)
+                    Button {
+                        editingGlobalContext = true
+                    } label: {
+                        HStack {
+                            Text("Shared global context")
+                                .font(.geist(.subheadline))
+                                .foregroundStyle(palette.fg)
+                            Spacer()
+                            Text("Edit")
+                                .font(.geist(.subheadline))
+                                .foregroundStyle(palette.accentText)
+                            ScuttleIcon(.chevronRight, size: 14)
+                                .foregroundStyle(palette.fgFaint)
+                        }
+                        .padding(.horizontal, 14)
+                        .frame(minHeight: 46)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(RowButtonStyle())
+                }
 
                 if let thread = entry.thread {
                     ConversationDetails(store: store, thread: thread, machine: entry.machineName, envId: entry.envId)
@@ -126,11 +177,27 @@ struct BotProfileSheet: View {
                 BotSubmitButton(title: saving ? "Saving…" : "Save") {
                     await save()
                 }
-                .disabled(trimmed.isEmpty || (trimmed == entry.bot.name && editedAvatar == nil))
+                .disabled(trimmed.isEmpty || !hasChanges)
             }
         }
         .disabled(saving)
         .interactiveDismissDisabled(saving)
+        .sheet(isPresented: $editingGlobalContext) {
+            NavigationStack {
+                GlobalAgentContextView(store: store)
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) {
+                            Button {
+                                editingGlobalContext = false
+                            } label: {
+                                ScuttleIcon(.x, size: 19)
+                            }
+                            .accessibilityLabel("Close")
+                        }
+                    }
+            }
+            .scuttleSheet(palette: palette, size: .full)
+        }
     }
 
     private func save() async {
@@ -139,8 +206,11 @@ struct BotProfileSheet: View {
 
         do {
             try await store.updateAgent(
-                id: entry.bot.id, name: trimmed == entry.bot.name ? nil : trimmed,
-                avatar: editedAvatar, environmentId: entry.envId
+                id: entry.bot.id,
+                name: trimmed == entry.bot.name ? nil : trimmed,
+                avatar: editedAvatar,
+                useGlobalContext: useGlobalContextChanged ? useGlobalContext : nil,
+                environmentId: entry.envId
             )
             dismiss()
         } catch {

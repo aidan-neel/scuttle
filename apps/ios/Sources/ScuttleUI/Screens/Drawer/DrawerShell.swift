@@ -111,11 +111,22 @@ struct DrawerShell: View {
             Text(preferences.renameError ?? "")
         }
         .environment(failedDrafts)
+        .onAppear {
+            handlePendingThreadRoute(store.pendingThreadRoute)
+        }
+        .onChange(of: store.pendingThreadRoute) { _, route in
+            handlePendingThreadRoute(route)
+        }
         .onChange(of: store.activeEnvironmentId) {
             carryOverDraft = ""
             preferences = WorkspacePreferences(store)
-            defer { navigatingEnvId = nil }
-            guard navigatingEnvId != store.activeEnvironmentId else { return }
+            let navigated = navigatingEnvId
+            navigatingEnvId = nil
+            guard navigated != store.activeEnvironmentId else { return }
+            if let pending = store.pendingThreadRoute,
+               pending.environmentId == store.activeEnvironmentId {
+                return
+            }
             if case .draft = route, store.activeEnvironment != nil { return }
 
             children = []
@@ -197,11 +208,21 @@ struct DrawerShell: View {
             )
             .environment(\.openURL, OpenURLAction { url in
                 guard url.scheme == "scuttle-thread" else { return .systemAction }
-                guard let childId = url.host, childId != id,
-                      store.activeWorkspace.threads.contains(where: { $0.id == childId }) else {
+                guard let target = ThreadLinkTarget.parse(url.absoluteString) else {
                     return .discarded
                 }
-                openChild(childId)
+                if let envId = target.environmentId, envId != store.activeEnvironmentId {
+                    openRoute(envId, .thread(target.threadId))
+                    return .handled
+                }
+                if target.threadId == id { return .handled }
+                if store.activeWorkspace.threads.contains(where: { $0.id == target.threadId })
+                    || store.cloudThreads.contains(where: { $0.id == target.threadId }) {
+                    openChild(target.threadId)
+                    return .handled
+                }
+                Task { await store.openThreadLink(target) }
+                openChild(target.threadId)
                 return .handled
             })
             .modifier(SnapshotSafeArea())
@@ -294,9 +315,20 @@ struct DrawerShell: View {
         }
     }
 
+    private func handlePendingThreadRoute(_ route: PendingThreadRoute?) {
+        guard let route else { return }
+        store.consumePendingThreadRoute(route)
+        sheet = nil
+        if let envId = route.environmentId, envId == store.activeEnvironmentId {
+            navigatingEnvId = envId
+        }
+        openRoute(route.environmentId, .thread(route.threadId))
+    }
+
     private func openRoute(_ envId: String?, _ target: ShellRoute) {
         carryOverDraft = ""
-        if let envId, envId != store.activeEnvironmentId {
+        if let envId, envId != store.activeEnvironmentId,
+           store.environments.contains(where: { $0.id == envId }) {
             navigatingEnvId = envId
             store.switchActiveEnvironment(envId)
         }
@@ -339,7 +371,7 @@ struct DrawerShell: View {
         Keyboard.dismiss()
 
         withAnimation(workerMotion) {
-            children.removeLast()
+            _ = children.removeLast()
         }
     }
 

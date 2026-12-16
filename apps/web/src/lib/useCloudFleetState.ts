@@ -1,0 +1,87 @@
+import { createScuttleCloudFleetApi, resourceValue } from "@scuttle/client-runtime";
+import type { SwapCloudEnvironmentRequest } from "@scuttle/contracts";
+import { useEffect, useState } from "react";
+import { signedInUser, useCloudAccount } from "./cloudAccount.ts";
+import { resolveDesktopServerUrl } from "./desktopBridge.ts";
+import { createResourceCache, useResource } from "./resourceCache.ts";
+
+const api = async () => createScuttleCloudFleetApi(await resolveDesktopServerUrl());
+
+const createFleetCache = () =>
+  createResourceCache({
+    fetch: async () => {
+      const client = await api();
+      const [agents, threads] = await Promise.allSettled([
+        client.listCloudAgents(),
+        client.listCloudThreads(),
+      ]);
+
+      return {
+        cloudAgents:
+          agents.status === "fulfilled" ? agents.value.agents.filter((a) => !a.deletedAt) : [],
+        cloudThreads:
+          threads.status === "fulfilled" ? threads.value.threads.filter((t) => !t.deletedAt) : [],
+      };
+    },
+    describeError: () => "Couldn’t load the synced workspace.",
+  });
+
+export function useCloudFleetState() {
+  const account = useCloudAccount();
+  const userId = signedInUser(account)?.id ?? null;
+  const [cache] = useState(createFleetCache);
+  const state = useResource(cache, userId, { refreshMs: 30_000 });
+  const snapshot = resourceValue(state);
+
+  useEffect(() => {
+    if (!userId) return;
+    const refresh = () => cache.refresh(userId);
+    window.addEventListener("focus", refresh);
+
+    return () => {
+      window.removeEventListener("focus", refresh);
+      cache.evict(userId);
+    };
+  }, [cache, userId]);
+
+  const refreshCloudFleet = () => {
+    if (!userId) return;
+    cache.invalidate(userId);
+    cache.refresh(userId);
+  };
+
+  const signedInClient = () => {
+    if (!userId) throw new Error("Sign in to Scuttle Connect to access this workspace.");
+
+    return api();
+  };
+
+  return {
+    userId,
+    accountLoading: account.kind === "loading",
+    loading:
+      account.kind === "loading" ||
+      (userId !== null && (state.kind === "idle" || state.kind === "loading")),
+    cloudAgents: snapshot?.cloudAgents ?? [],
+    cloudThreads: snapshot?.cloudThreads ?? [],
+    refreshCloudFleet,
+    async swapCloudAgentEnvironment(id: string, input: SwapCloudEnvironmentRequest) {
+      const client = await signedInClient();
+      const saved = await client.swapAgentEnvironment(id, input);
+      refreshCloudFleet();
+
+      return saved;
+    },
+    async swapCloudThreadEnvironment(id: string, input: SwapCloudEnvironmentRequest) {
+      const client = await signedInClient();
+      const saved = await client.swapThreadEnvironment(id, input);
+      refreshCloudFleet();
+
+      return saved;
+    },
+    async getCloudThreadDetail(id: string) {
+      const client = await signedInClient();
+      return client.getCloudThreadDetail(id);
+    },
+  };
+}

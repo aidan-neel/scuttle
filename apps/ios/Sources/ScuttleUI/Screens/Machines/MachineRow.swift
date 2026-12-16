@@ -4,6 +4,7 @@ import SwiftUI
 struct MachineRow: View {
     let environment: LinkedEnvironment
     let transport: TransportTelemetry?
+    var onReconnect: (() -> Void)? = nil
 
     @Environment(WorkspacePreferences.self) private var prefs
     @Environment(\.palette) private var palette
@@ -31,12 +32,26 @@ struct MachineRow: View {
                 .font(.geist(.footnote)).foregroundStyle(palette.fgSubtle).minimumScaleFactor(0.85)
             }
             Spacer(minLength: 0)
-            pill
+            HStack(spacing: 8) {
+                pill
+                if let onReconnect, offline || transport?.route == .offline {
+                    Button(action: onReconnect) {
+                        Text("Reconnect")
+                            .font(.geist(.caption, weight: .semibold))
+                            .padding(.horizontal, 10)
+                            .frame(minHeight: 32)
+                            .foregroundStyle(palette.accentText)
+                            .background(palette.chipFill, in: Capsule())
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(PressableStyle(pressedScale: 0.95))
+                }
+            }
         }
         .lineLimit(1)
         .padding(.leading, 12).padding(.trailing, 14).padding(.vertical, 13)
         .contentShape(Rectangle())
-        .accessibilityElement(children: .combine)
+        .accessibilityElement(children: .contain)
     }
 
     private var offline: Bool { !environment.isOnline }

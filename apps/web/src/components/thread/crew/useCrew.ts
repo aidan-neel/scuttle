@@ -16,6 +16,7 @@ const EMPTY: ReadonlyArray<AgentDelegation> = [];
 
 export interface CrewMember extends CrewMemberStatus {
   readonly delegationId: string;
+  readonly remote?: AgentDelegation["remote"];
   readonly childThreadId: string;
   readonly avatar: BotAvatar;
   readonly isBot: boolean;
@@ -107,6 +108,7 @@ export const toCrewMember = (
   const { avatar } = delegationFace(delegation, bot);
   return {
     delegationId: delegation.id,
+    remote: delegation.remote,
     childThreadId: delegation.childThreadId,
     name: workerName(delegation, bot),
     status: delegation.status,

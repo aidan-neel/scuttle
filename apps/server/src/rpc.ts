@@ -1,12 +1,17 @@
-import { RpcRequest, type RpcResponse } from "@scuttle/contracts";
+import { RpcRequest, type RpcResponse, type SubscribeFilter } from "@scuttle/contracts";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as HealthService from "./services/HealthService.ts";
 
 const decodeRpcRequest = Schema.decodeUnknownEffect(RpcRequest);
 
+export interface RpcMessageContext {
+  readonly onSubscribe?: (filter: SubscribeFilter) => void;
+}
+
 export const handleRpcMessage = Effect.fn("Rpc.handleMessage")(function* (
   raw: string,
+  context: RpcMessageContext = {},
 ): Effect.fn.Return<RpcResponse, never, HealthService.HealthService> {
   const parsed = yield* Effect.try({
     try: () => JSON.parse(raw) as unknown,
@@ -60,6 +65,14 @@ export const handleRpcMessage = Effect.fn("Rpc.handleMessage")(function* (
         ),
       );
     }
+    case "subscribe":
+      context.onSubscribe?.(request.filter);
+      return {
+        kind: "response",
+        id: request.id,
+        ok: true,
+        result: { filter: request.filter },
+      };
     default: {
       const _exhaustive: never = request;
       return _exhaustive;

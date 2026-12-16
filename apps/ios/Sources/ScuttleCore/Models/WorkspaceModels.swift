@@ -236,6 +236,7 @@ public struct ThreadItem: Codable, Sendable, Equatable, Identifiable {
     public let activeSummary: String?
     public let environment: EnvironmentBinding?
     public let pendingEnvironmentMove: PendingEnvironmentMove?
+    public let remoteThreadId: String?
     public let createdAt: String
     public let updatedAt: String
 
@@ -253,7 +254,7 @@ public struct ThreadItem: Codable, Sendable, Equatable, Identifiable {
         branch: String = "main",
         cwd: String = "",
         modelSelection: ModelSelection,
-        runtimeMode: String = "auto",
+        runtimeMode: String = "full-access",
         interactionMode: String = "default",
         status: ThreadStatus = .idle,
         costUsd: Double? = nil,
@@ -263,6 +264,7 @@ public struct ThreadItem: Codable, Sendable, Equatable, Identifiable {
         activeSummary: String? = nil,
         environment: EnvironmentBinding? = nil,
         pendingEnvironmentMove: PendingEnvironmentMove? = nil,
+        remoteThreadId: String? = nil,
         createdAt: String,
         updatedAt: String
     ) {
@@ -285,6 +287,7 @@ public struct ThreadItem: Codable, Sendable, Equatable, Identifiable {
         self.activeSummary = activeSummary
         self.environment = environment
         self.pendingEnvironmentMove = pendingEnvironmentMove
+        self.remoteThreadId = remoteThreadId
         self.createdAt = createdAt
         self.updatedAt = updatedAt
     }
@@ -385,6 +388,13 @@ public struct PendingApproval: Codable, Sendable, Equatable, Identifiable {
     }
 
     public var isPending: Bool { status == "pending" }
+
+    public func withStatus(_ status: String) -> PendingApproval {
+        PendingApproval(
+            id: id, threadId: threadId, turnId: turnId, kind: kind, title: title,
+            description: description, command: command, options: options, questions: questions,
+            status: status, selectedOptionId: selectedOptionId, createdAt: createdAt)
+    }
 }
 
 public struct TurnUsage: Codable, Sendable, Equatable {
@@ -471,5 +481,15 @@ public struct ThreadDetail: Codable, Sendable, Equatable {
         self.thread = thread
         self.turns = turns
         self.environmentHandoffs = environmentHandoffs
+    }
+
+    public var pendingApprovals: [PendingApproval] {
+        guard let latest = turns.last, latest.status == "running" else { return [] }
+        return latest.approvals.filter(\.isPending)
+    }
+
+    public func pendingApprovals(for turn: ThreadTurn) -> [PendingApproval] {
+        guard let latest = turns.last, latest.id == turn.id, latest.status == "running" else { return [] }
+        return latest.approvals.filter(\.isPending)
     }
 }

@@ -256,7 +256,71 @@ struct LiveLoopbackTests {
         print(String(format: "LIVE_BENCH direct_race=%.2fms workspace_http_p50=%.2fms workspace_http_p95=%.2fms ws_first_delta=%.2fms", raceMs, workspaceP50, workspaceP95, wsMs))
     }
 
+    @Test("WebSocketManager reconnect replaces a stuck task without stale disconnects")
+    func webSocketReconnectReplacesStuckTask() async throws {
+        let server = try LoopbackHTTPWSServer(delayMs: 0)
+        let port = try await server.start()
+        defer { server.stop() }
+
+        let session = URLSession(configuration: .ephemeral)
+        actor StatusLog {
+            var values: [(connected: Bool, attempt: Int)] = []
+            func add(_ connected: Bool, _ attempt: Int) { values.append((connected, attempt)) }
+            func snapshot() -> [(connected: Bool, attempt: Int)] { values }
+        }
+        actor EventLog {
+            var count = 0
+            func increment() { count += 1 }
+            func value() -> Int { count }
+        }
+        let statuses = StatusLog()
+        let events = EventLog()
+        let ws = WebSocketManager(
+            session: session,
+            onEvent: { _, _ in await events.increment() },
+            onStatus: { _, connected, attempt in await statuses.add(connected, attempt) }
+        )
+        let healthyURL = URL(string: "ws://127.0.0.1:\(port)/ws")
+        let stuckResolver: WebSocketManager.URLResolver = {
+            try? await Task.sleep(for: .seconds(30))
+            return nil
+        }
+        await ws.ensureConnected(environmentId: "env", resolveURL: stuckResolver)
+        let firstGenerationValue = await ws.connectionGeneration(for: "env")
+        let firstGeneration = try #require(firstGenerationValue)
+
+        await ws.reconnect(environmentId: "env") { healthyURL }
+        let secondGenerationValue = await ws.connectionGeneration(for: "env")
+        let secondGeneration = try #require(secondGenerationValue)
+        #expect(secondGeneration > firstGeneration)
+
+        let received = await eventually {
+            await events.value() >= 1
+        }
+        #expect(received)
+        let connectedAfterReceive = await ws.isSocketConnected(for: "env")
+        #expect(connectedAfterReceive)
+        try await Task.sleep(for: .milliseconds(80))
+        let generationAfterWait = await ws.connectionGeneration(for: "env")
+        let connectedAfterWait = await ws.isSocketConnected(for: "env")
+        #expect(generationAfterWait == secondGeneration)
+        #expect(connectedAfterWait)
+        let log = await statuses.snapshot()
+        #expect(log.last?.connected == true)
+        await ws.disconnectAll()
+    }
+
     private static func ms(_ duration: Duration) -> Double {
         Double(duration.components.seconds) * 1000.0 + Double(duration.components.attoseconds) / 1e15
     }
+}
+
+private func eventually(timeout: Duration = .seconds(3), _ condition: @escaping () async -> Bool) async -> Bool {
+    let clock = ContinuousClock()
+    let deadline = clock.now + timeout
+    while clock.now < deadline {
+        if await condition() { return true }
+        try? await Task.sleep(for: .milliseconds(10))
+    }
+    return await condition()
 }

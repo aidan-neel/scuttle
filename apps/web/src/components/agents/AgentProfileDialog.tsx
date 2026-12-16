@@ -28,6 +28,7 @@ import { heightReveal, spring } from "@/lib/motion.ts";
 import type { OpenerReturnFocus } from "@/lib/openerReturnFocus.ts";
 import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
 import { AgentMemoriesSection } from "./AgentMemoriesSection.tsx";
+import { GlobalAgentContextCard } from "./GlobalAgentContextCard.tsx";
 
 interface AgentProfileDialogProps {
   readonly agent: Agent | null;
@@ -241,6 +242,7 @@ function ProfileForm({
               {crewThreadLabel(crewCount)}
             </span>
           </DialogSettingRow>
+          <GlobalAgentContextCard agent={agent} />
           <AgentMemoriesSection agentId={agent.id} />
         </DialogSettings>
       </DialogBody>

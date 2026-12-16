@@ -146,18 +146,30 @@ describe("normalizeApprovalQuestions", () => {
 });
 
 describe("findPendingQuestion", () => {
-  test("returns the newest pending question and ignores permissions and resolved ones", () => {
+  test("returns the newest pending question on the latest running turn", () => {
     const old = approval({ id: ApprovalId.make("old") });
+    const latest = approval({ id: ApprovalId.make("latest") });
     const permission = approval({ id: ApprovalId.make("perm"), kind: "permission" });
     const resolved = approval({ id: ApprovalId.make("done"), status: "resolved" });
-    const found = findPendingQuestion([turn([old]), turn([permission, resolved], "turn-2")]);
-    expect(found?.id).toBe(ApprovalId.make("old"));
+    const found = findPendingQuestion([
+      turn([old]),
+      turn([permission, resolved, latest], "turn-2"),
+    ]);
+    expect(found?.id).toBe(ApprovalId.make("latest"));
     expect(findPendingQuestion([turn([permission, resolved])])).toBeNull();
   });
 
   test("ignores a pending question left on a turn that is no longer running", () => {
-    const stale: ThreadTurn = { ...turn([approval()]), status: "interrupted" };
-    expect(findPendingQuestion([stale])).toBeNull();
+    for (const status of ["completed", "failed", "interrupted"] as const) {
+      const stale: ThreadTurn = { ...turn([approval()]), status };
+      expect(findPendingQuestion([stale])).toBeNull();
+    }
+  });
+
+  test("hides a pending question from an earlier turn once a newer turn exists", () => {
+    const old = approval();
+    const newer: ThreadTurn = { ...turn([]), id: TurnId.make("turn-2") };
+    expect(findPendingQuestion([turn([old]), newer])).toBeNull();
   });
 });
 

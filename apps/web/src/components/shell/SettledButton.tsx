@@ -1,3 +1,4 @@
+import { threadDestination } from "@/lib/workspaceScope.ts";
 import { ContextMenu } from "@base-ui/react/context-menu";
 import {
   ChevronRight as ChevronRightIcon,
@@ -81,7 +82,8 @@ export function SettledSection({ projectId, newThreadRef }: SettledSectionProps)
   const menuThread = done.find((t) => t.id === rowMenu.menuThreadId) ?? null;
 
   const openThreadById = (threadId: Thread["id"]) => {
-    void navigate({ to: "/threads/$threadId", params: { threadId } });
+    const thread = done.find((item) => item.id === threadId);
+    if (thread) void navigate(threadDestination(thread));
   };
 
   // Unsettling unmounts the row, so focus inside it moves on: next settled row, previous one, then

@@ -190,6 +190,7 @@ export interface ScuttleMcpDeps {
     session: McpSessionContext,
     input: AskUserMcpInput,
   ) => MaybePromise<AskUserMcpResult>;
+  readonly routeRemote?: ScuttleMcpDeps["dispatchExtension"];
   readonly dispatchExtension?: (
     name: string,
     args: Record<string, unknown>,
@@ -242,12 +243,19 @@ const assertPerfTrackingEnabled = (deps: ScuttleMcpDeps): void => {
   }
 };
 
-const dispatchToolCall = async (
+export const executeMcpTool = async (
   name: string,
   args: Record<string, unknown>,
   session: McpSessionContext,
   deps: ScuttleMcpDeps,
 ): Promise<unknown> => {
+  if (deps.routeRemote && (args.environmentId != null || name.startsWith("scuttle_task_"))) {
+    const routed = await deps.routeRemote(name, args, session);
+    if (routed.handled) return routed.result;
+    if (name === "scuttle_project_list" && args.environmentId != null)
+      args = { ...args, environmentId: null };
+  }
+
   switch (name) {
     case "scuttle_viz_render": {
       const rawSpec = "spec" in args && args.spec !== undefined ? args.spec : args;
@@ -332,7 +340,7 @@ const dispatchToolCall = async (
           `Unknown Scuttle tool "${call.name}". Find the exact name with scuttle_tool_search.`,
         );
       }
-      return await dispatchToolCall(call.name, call.arguments ?? {}, session, deps);
+      return await executeMcpTool(call.name, call.arguments ?? {}, session, deps);
     }
     default: {
       if (deps.dispatchExtension) {
@@ -352,6 +360,7 @@ export const createScuttleMcpHandler = (
   const cacheKey = (name: string, args: Record<string, unknown>, session: McpSessionContext) =>
     mcpReadToolCacheKey({
       tool: name,
+      cache: deps.routeRemote ? readCache : undefined,
       args,
       session,
       perfTrackingEnabled: deps.isPerfTrackingEnabled?.() !== false,
@@ -377,7 +386,7 @@ export const createScuttleMcpHandler = (
       jsonRpcError(null, -32001, "Unauthorized: missing or invalid Bearer token.", 401),
     listTools: (session) => listSessionTools(listedTools(deps), session),
     listToolsJson,
-    callTool: (name, args, session) => dispatchToolCall(name, args, session, deps),
+    callTool: (name, args, session) => executeMcpTool(name, args, session, deps),
     ...(readCache === undefined
       ? {}
       : {

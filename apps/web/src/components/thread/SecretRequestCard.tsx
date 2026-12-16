@@ -1,3 +1,5 @@
+import { perWorkspace, useWorkspaceTarget } from "@/lib/workspaceScope.ts";
+import type { WorkspaceTarget } from "@scuttle/client-runtime";
 import { ExternalLink as ExternalLinkIcon, Lock as LockIcon } from "@mynaui/icons-react";
 import { describeApiError, resourceValue } from "@scuttle/client-runtime";
 import type { AnswerSecretRequestInput, SecretRequest } from "@scuttle/contracts";
@@ -139,51 +141,58 @@ const withRequest = (requests: ReadonlyArray<SecretRequest>, next: SecretRequest
 const SECRET_REQUEST_STALE_MS = 30_000;
 const EMPTY_SECRET_REQUESTS: ReadonlyArray<SecretRequest> = [];
 
-const secretRequestsCache = createResourceCache<ReadonlyArray<SecretRequest>>({
-  fetch: async (threadId) => (await getPlatformApi()).listSecretRequests(threadId),
-  describeError: (error) => describeApiError(error, "Could not load secret requests."),
-});
+function createSecretStore(target: WorkspaceTarget) {
+  const secretRequestsCache = createResourceCache<ReadonlyArray<SecretRequest>>({
+    fetch: async (threadId) => (await getPlatformApi(target)).listSecretRequests(threadId),
+    describeError: (error) => describeApiError(error, "Could not load secret requests."),
+  });
 
-let secretEventSubscribers = 0;
-let stopSecretEvents: (() => void) | null = null;
+  let secretEventSubscribers = 0;
+  let stopSecretEvents: (() => void) | null = null;
 
-const acquireSecretEventStream = () => {
-  secretEventSubscribers += 1;
-  if (stopSecretEvents === null) {
-    stopSecretEvents = subscribePlatformEvents((event) => {
-      if (event.kind !== "secret.request.updated") return;
-      const targetId = event.request.threadId;
-      if (resourceValue(secretRequestsCache.get(targetId)) !== undefined) {
-        secretRequestsCache.patch(targetId, (current) => withRequest(current, event.request));
-      } else {
-        secretRequestsCache.invalidate(targetId);
-      }
-    });
-  }
+  const acquireSecretEventStream = () => {
+    secretEventSubscribers += 1;
+    if (stopSecretEvents === null) {
+      stopSecretEvents = subscribePlatformEvents((event) => {
+        if (event.kind !== "secret.request.updated") return;
+        const targetId = event.request.threadId;
+        if (resourceValue(secretRequestsCache.get(targetId)) !== undefined) {
+          secretRequestsCache.patch(targetId, (current) => withRequest(current, event.request));
+        } else {
+          secretRequestsCache.invalidate(targetId);
+        }
+      }, target);
+    }
 
-  return () => {
-    secretEventSubscribers -= 1;
-    if (secretEventSubscribers > 0) return;
+    return () => {
+      secretEventSubscribers -= 1;
+      if (secretEventSubscribers > 0) return;
 
-    // A direct tab switch mounts its replacement before this microtask runs.
-    queueMicrotask(() => {
-      if (secretEventSubscribers > 0 || stopSecretEvents === null) return;
-      stopSecretEvents();
-      stopSecretEvents = null;
-      for (const key of secretRequestsCache.entries().keys()) secretRequestsCache.evict(key);
-    });
+      // A direct tab switch mounts its replacement before this microtask runs.
+      queueMicrotask(() => {
+        if (secretEventSubscribers > 0 || stopSecretEvents === null) return;
+        stopSecretEvents();
+        stopSecretEvents = null;
+        for (const key of secretRequestsCache.entries().keys()) secretRequestsCache.evict(key);
+      });
+    };
   };
-};
+
+  return { secretRequestsCache, acquireSecretEventStream };
+}
+const secretStore = perWorkspace(createSecretStore);
 
 /** Pending secret requests for one thread, kept live from the platform event stream. */
 export function useSecretRequests(threadId: string) {
+  const target = useWorkspaceTarget();
+  const { secretRequestsCache, acquireSecretEventStream } = secretStore(target);
   const state = useResource(secretRequestsCache, threadId, { staleMs: SECRET_REQUEST_STALE_MS });
   const requests = resourceValue(state) ?? EMPTY_SECRET_REQUESTS;
 
-  useEffect(() => acquireSecretEventStream(), []);
+  useEffect(() => acquireSecretEventStream(), [acquireSecretEventStream]);
 
   const answer: AnswerSecret = async (request, input) => {
-    const api = await getPlatformApi();
+    const api = await getPlatformApi(target);
     const updated = await api.answerSecretRequest(threadId, request.id, input);
     secretRequestsCache.patch(threadId, (current) => withRequest(current, updated));
   };

@@ -144,6 +144,15 @@ public final class ScuttleStore {
         }
     }
     public var threadDetails: [String: ThreadDetailState] = [:]
+    public var cloudAgents: [CloudAgent] = []
+    public var cloudThreads: [CloudThread] = []
+    public var cloudGlobalContext: CloudGlobalAgentContext?
+    public var cloudThreadDetails: [String: CloudThreadDetailResponse] = [:]
+    public var cloudThreadErrors: [String: String] = [:]
+    public var pendingThreadRoute: PendingThreadRoute?
+    public var pushNotificationsEnabled = false
+    public var pushPreferences: PushPreferences = .default
+    public var pushRegistrationError: String?
 
     private var perfVersion: UInt64 = 0
     private var liveVersion: UInt64 = 0
@@ -176,11 +185,14 @@ public final class ScuttleStore {
     @ObservationIgnored var isInternalConnectionUpdate = false
     @ObservationIgnored var cachedThreadIndex: ThreadIndex?
     @ObservationIgnored var liveOverrides: [String: [String: ThreadLive]] = [:]
+    @ObservationIgnored var reconnectState = ReconnectState()
+    @ObservationIgnored public var pushNotificationService: PushNotificationService?
 
     public init(
         cache: any KeyValueCache = DiskKeychainCache(),
         httpTransport: any HTTPTransport = URLSessionHTTPTransport(),
-        enableSockets: Bool = true
+        enableSockets: Bool = true,
+        pathMonitor: (any NetworkPathMonitoring)? = nil
     ) {
         self.cache = cache
         self.cacheWriter = BackgroundCacheWriter(cache: cache)
@@ -205,6 +217,7 @@ public final class ScuttleStore {
                 }
             )
         }
+        configurePathMonitor(explicit: pathMonitor)
     }
 
     public var activeEnvironment: LinkedEnvironment? {
@@ -290,24 +303,6 @@ public final class ScuttleStore {
         return ConnectClient(baseURL: preferences.connectURL, transport: httpTransport)
     }
 
-    func makeConnectionState(for env: LinkedEnvironment, workspace: WorkspaceSnapshot?) -> EnvironmentConnectionState {
-        let transport = TransportTelemetry(
-            route: env.isOnline ? .connecting : .offline,
-            directURL: env.reachability,
-            relayAvailable: env.relayConnected == true
-        )
-        var state = EnvironmentConnectionState(
-            environmentId: env.id,
-            transport: transport,
-            workspace: workspace,
-            refreshing: false,
-            activeThreads: 0,
-            unreadApprovals: 0
-        )
-        updateWorkspaceCounts(&state)
-        return state
-    }
-
     func setConnection(
         _ state: EnvironmentConnectionState,
         for envId: String,
@@ -329,51 +324,10 @@ public final class ScuttleStore {
         }
     }
 
-    func updateWorkspaceCounts(_ state: inout EnvironmentConnectionState) {
-        guard let ws = state.workspace else {
-            state.activeThreads = 0
-            state.unreadApprovals = 0
-            return
-        }
-        var active = 0
-        var approvals = 0
-        for thread in ws.threads where thread.archivedAt == nil {
-            if thread.status.isRunning {
-                active += 1
-            } else if thread.status.isNeedsInput {
-                approvals += 1
-            }
-        }
-        state.activeThreads = active
-        state.unreadApprovals = approvals
-    }
-
-    func persistEncoded<T: Encodable & Sendable>(_ value: T, forKey key: String) {
-        cacheWriter.write(value, forKey: key)
-    }
-
-    func persistRawData(_ data: Data, forKey key: String) {
-        cacheWriter.writeData(data, forKey: key)
-    }
-
-    func flushCacheWrites() async {
-        await cacheWriter.flush()
-    }
-
     func persistEnvironments() {
         persistEncoded(environments, forKey: "environments")
         if let activeEnvironmentId {
             persistRawData(Data(activeEnvironmentId.utf8), forKey: "active_env_id")
-        }
-    }
-
-    func upsert<T: Identifiable>(_ array: inout [T], _ item: T, prepend: Bool = false) {
-        if let idx = array.firstIndex(where: { $0.id == item.id }) {
-            array[idx] = item
-        } else if prepend {
-            array.insert(item, at: 0)
-        } else {
-            array.append(item)
         }
     }
 
@@ -387,6 +341,11 @@ public final class ScuttleStore {
         if case .modelTiersUpdated = event {
             Task { await self.relayModelStackSync(from: environmentId) }
         }
+        if case .globalAgentContextUpdated(let context) = event {
+            applyGlobalAgentContext(context)
+        }
+        pushNotificationService?.handleLiveEvent(
+            event, environmentId: environmentId, activeEnvironmentId: activeEnvironmentId, activeThreadId: openThreadId)
         guard environmentId == activeEnvironmentId else { return }
         applyEventToThreadDetail(event: event, environmentId: environmentId)
     }
@@ -469,7 +428,8 @@ public final class ScuttleStore {
             skills: ws.skills,
             skillSettings: ws.skillSettings,
             modelTiers: modelTiers,
-            live: ws.live
+            live: ws.live,
+            globalAgentContext: ws.globalAgentContext
         )
         if threadsChanged {
             updateWorkspaceCounts(&conn)

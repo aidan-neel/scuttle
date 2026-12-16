@@ -435,6 +435,7 @@ public struct CreateAgentPayload: Encodable, Sendable {
     public let purpose: String?
     public let modelSelection: ModelSelection?
     public let instructionsMd: String?
+    public let useGlobalContext: Bool?
     public let startOnboarding: Bool?
 
     public init(
@@ -444,6 +445,7 @@ public struct CreateAgentPayload: Encodable, Sendable {
         purpose: String? = nil,
         modelSelection: ModelSelection? = nil,
         instructionsMd: String? = nil,
+        useGlobalContext: Bool? = nil,
         startOnboarding: Bool? = nil
     ) {
         self.projectId = projectId
@@ -452,6 +454,7 @@ public struct CreateAgentPayload: Encodable, Sendable {
         self.purpose = purpose
         self.modelSelection = modelSelection
         self.instructionsMd = instructionsMd
+        self.useGlobalContext = useGlobalContext
         self.startOnboarding = startOnboarding
     }
 }

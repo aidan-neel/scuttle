@@ -59,15 +59,12 @@ export const normalizeApprovalQuestions = (
 };
 
 export const findPendingQuestion = (turns: ReadonlyArray<ThreadTurn>): PendingApproval | null => {
-  for (let index = turns.length - 1; index >= 0; index -= 1) {
-    const turn = turns[index];
-    if (turn?.status !== "running") continue;
-    const match = turn.approvals.find(
-      (approval) => approval.status === "pending" && isQuestionApproval(approval),
-    );
-    if (match !== undefined) return match;
-  }
-  return null;
+  const latest = turns.at(-1);
+  if (latest?.status !== "running") return null;
+  const match = latest.approvals.find(
+    (approval) => approval.status === "pending" && isQuestionApproval(approval),
+  );
+  return match ?? null;
 };
 
 export const createFlow = (questions: ReadonlyArray<UserInputQuestion>): QuestionFlow => ({

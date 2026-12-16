@@ -42,6 +42,9 @@ public enum ServerPushEvent: Sendable, Equatable {
     case providerUpdated(ProviderSnapshot)
     case modelTiersUpdated(ScopedModelTierConfigs)
     case environmentHandoff(EnvironmentHandoff)
+    case delegationUpserted(AgentDelegationItem)
+    case delegationQuestionUpserted(AgentDelegationQuestionItem)
+    case globalAgentContextUpdated(CloudGlobalAgentContext)
     case ignored
 }
 
@@ -70,6 +73,9 @@ private struct DecodedPushEvent: Decodable {
         case provider
         case modelTiers
         case handoff
+        case delegation
+        case question
+        case context
     }
 
     init(from decoder: Decoder) throws {
@@ -119,6 +125,13 @@ private struct DecodedPushEvent: Decodable {
             event = .modelTiersUpdated(try c.decode(ScopedModelTierConfigs.self, forKey: .modelTiers))
         case "thread.environmentHandoff":
             event = .environmentHandoff(try c.decode(EnvironmentHandoff.self, forKey: .handoff))
+        case "agent.delegation.upserted":
+            event = .delegationUpserted(try c.decode(AgentDelegationItem.self, forKey: .delegation))
+        case "agent.delegation.question.upserted":
+            event = .delegationQuestionUpserted(
+                try c.decode(AgentDelegationQuestionItem.self, forKey: .question))
+        case "globalAgentContext.updated":
+            event = .globalAgentContextUpdated(try c.decode(CloudGlobalAgentContext.self, forKey: .context))
         default:
             event = .ignored
         }

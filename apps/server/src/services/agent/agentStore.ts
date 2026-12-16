@@ -44,6 +44,7 @@ interface AgentJoinRow extends EnvironmentColumns {
   readonly model_selection_json: string;
   readonly model_stack_json: string;
   readonly instructions_md: string;
+  readonly use_global_context?: number | null;
   readonly check_in_interval_minutes: number | null;
   readonly last_check_in_at: string | null;
   readonly last_summary: string | null;
@@ -102,6 +103,7 @@ const rowToAgent = (row: AgentJoinRow): Agent => {
     modelSelection: parseModelSelection(row.model_selection_json, FALLBACK_MODEL),
     modelStack: parseModelStack(row.model_stack_json),
     instructionsMd: row.instructions_md,
+    useGlobalContext: row.use_global_context === 1,
     ...omitUndefined({
       checkInIntervalMinutes: row.check_in_interval_minutes ?? undefined,
       lastCheckInAt: row.last_check_in_at ?? undefined,
@@ -205,8 +207,8 @@ export const insertAgent = (db: Database, agent: Agent): void => {
   db.prepare(
     `INSERT INTO agents
        (id, project_id, name, identicon_style, purpose, primary_thread_id, runtime, model_selection_json, model_stack_json,
-        instructions_md, check_in_interval_minutes, last_check_in_at, last_summary, pinned, needs_attention, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        instructions_md, use_global_context, check_in_interval_minutes, last_check_in_at, last_summary, pinned, needs_attention, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   ).run(
     agent.id,
     agent.projectId,
@@ -218,6 +220,7 @@ export const insertAgent = (db: Database, agent: Agent): void => {
     JSON.stringify(agent.modelSelection),
     JSON.stringify(agent.modelStack),
     agent.instructionsMd,
+    agent.useGlobalContext ? 1 : 0,
     agent.checkInIntervalMinutes ?? null,
     agent.lastCheckInAt ?? null,
     agent.lastSummary ?? null,
@@ -233,7 +236,7 @@ export const updateAgentRow = (db: Database, agent: Agent): void => {
   db.prepare(
     `UPDATE agents
      SET name = ?, identicon_style = ?, purpose = ?, runtime = ?, model_selection_json = ?, model_stack_json = ?,
-         instructions_md = ?, check_in_interval_minutes = ?, last_check_in_at = ?, last_summary = ?,
+         instructions_md = ?, use_global_context = ?, check_in_interval_minutes = ?, last_check_in_at = ?, last_summary = ?,
          pinned = ?, needs_attention = ?, updated_at = ?
      WHERE id = ?`,
   ).run(
@@ -244,6 +247,7 @@ export const updateAgentRow = (db: Database, agent: Agent): void => {
     JSON.stringify(agent.modelSelection),
     JSON.stringify(agent.modelStack),
     agent.instructionsMd,
+    agent.useGlobalContext ? 1 : 0,
     agent.checkInIntervalMinutes ?? null,
     agent.lastCheckInAt ?? null,
     agent.lastSummary ?? null,
@@ -321,6 +325,7 @@ export const buildUpdatedAgent = (existing: Agent, input: UpdateAgentInput): Age
     modelStack: input.modelStack ?? existing.modelStack,
     instructionsMd:
       input.instructionsMd !== undefined ? input.instructionsMd : existing.instructionsMd,
+    useGlobalContext: input.useGlobalContext ?? existing.useGlobalContext ?? false,
     ...omitUndefined({
       checkInIntervalMinutes: nextInterval,
       lastCheckInAt: existing.lastCheckInAt,

@@ -1,3 +1,4 @@
+import { useWorkspaceTarget } from "@/lib/workspaceScope.ts";
 import { Refresh as RefreshIcon, Trash as TrashIcon } from "@mynaui/icons-react";
 import { describeApiError } from "@scuttle/client-runtime";
 import type { WorktreeInfo } from "@scuttle/contracts";
@@ -51,6 +52,7 @@ export function RemoveWorktreeAction({
   readonly onRemoved: () => void;
   readonly onError: (message: string | null) => void;
 }) {
+  const workspace = useWorkspaceTarget();
   const [confirming, setConfirming] = useState(false);
   const [removing, setRemoving] = useState(false);
   const [discardOpen, setDiscardOpen] = useState(false);
@@ -63,7 +65,7 @@ export function RemoveWorktreeAction({
     onError(null);
     setRemoving(true);
     try {
-      const api = await getPlatformApi();
+      const api = await getPlatformApi(workspace);
       await api.removeProjectWorktree(
         projectId,
         force ? { path: entry.path, force } : { path: entry.path },

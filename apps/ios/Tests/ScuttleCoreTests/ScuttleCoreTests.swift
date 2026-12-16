@@ -412,10 +412,14 @@ struct ScuttleCoreTests {
                     return
                 }
                 #expect(status == 200)
+                let current = store.threadDetails[id]?.detail?.turns
+                #expect(current?.map(\.id) == before?.map(\.id))
+                #expect(current?.contains { $0.id.hasPrefix("optimistic-") } == false)
+                #expect(current?.contains { $0.approvals.contains(where: \.isPending) } == false)
             } catch {
                 #expect(status == 503)
+                #expect(store.threadDetails[id]?.detail?.turns == before)
             }
-            #expect(store.threadDetails[id]?.detail?.turns == before)
         }
     }
 

@@ -1,3 +1,5 @@
+import { createWorkspaceController } from "../../src/lib/workspaceController.ts";
+import { EnvironmentId } from "@scuttle/contracts";
 import { describe, expect, test } from "bun:test";
 import type { LiveActivity, ServerPushEvent, ThreadLive } from "@scuttle/contracts";
 import { ThreadId, TurnId } from "@scuttle/shared/ids";
@@ -88,4 +90,26 @@ describe("createLiveStore", () => {
     expect(store.getState().tape).toHaveLength(LIVE_TAPE_LIMIT);
     expect(store.getState().tape.at(-1)?.threadId).toBe(ThreadId.make(`t${LIVE_TAPE_LIMIT + 4}`));
   });
+});
+
+test("local and env:studio keep independent snapshots, event clocks and live tapes", () => {
+  const local = createWorkspaceController({ kind: "local" }).liveStore;
+  const studio = createWorkspaceController({
+    kind: "remote",
+    environmentId: EnvironmentId.make("studio"),
+  }).liveStore;
+  local.seed([thinking]);
+  studio.seed([writing]);
+  expect(local.getState().byThread.get(LEAD)).toBe(thinking);
+  expect(studio.getState().byThread.get(LEAD)).toBe(writing);
+
+  studio.applyEvents([{ kind: "thread.deleted", threadId: LEAD }]);
+  expect(studio.lastEventAt(LEAD)).toBeUndefined();
+  expect(local.lastEventAt(LEAD)).toBeDefined();
+  local.applyEvents([push(writing)]);
+  expect(studio.getState().byThread.size).toBe(0);
+  expect(studio.getState().tape.map((entry) => entry.kind)).toEqual(["writing"]);
+  studio.seed([]);
+  expect(local.getState().byThread.get(LEAD)).toBe(writing);
+  local.seed([]);
 });

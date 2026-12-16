@@ -1,15 +1,12 @@
 import { promptIssueTitle } from "./agentIssuePromptText.ts";
+import { formatGlobalAgentContext } from "./agentGlobalContext.ts";
 import type { Database } from "bun:sqlite";
 import {
   type Agent,
   type AgentDelegation,
   type AgentMemory,
-  type AgentModelStack,
-  MODEL_TIER_SIZES,
-  formatResolvedModelTiers,
   isActiveDelegationStatus,
   type ProviderKind,
-  type ResolvedModelTiers,
   resolveEffectiveModelTiers,
   type Thread,
 } from "@scuttle/contracts";
@@ -21,10 +18,14 @@ import {
 } from "../contextBudgetTelemetry.ts";
 import { readPerformanceTrackingEnabled } from "../ModelPerformanceService.ts";
 import { readScopedModelTierConfigs } from "../ModelTierService.ts";
-import { readPendingModelStackNotice } from "../modelStackChanges.ts";
+import {
+  readPendingModelStackNotice,
+  readPendingThreadModelStackNotice,
+} from "../modelStackChanges.ts";
 import type { RepoContextSnapshot } from "../contextScan/snapshot.ts";
 import { readSkillSettings } from "../skillSettings.ts";
 import { hasCompletedTurnInEpoch, readThreadContextHash } from "../threadStore.ts";
+import { formatModelStack } from "./agentModelStackText.ts";
 import { workKeyPrefix } from "./agentIssueStore.ts";
 import { formatPrLink } from "./agentLinks.ts";
 import { readScratchpad } from "./agentScratchpadStore.ts";
@@ -57,30 +58,8 @@ import { formatSkillPreamble } from "./skillPreamble.ts";
 import { assembleTurnNotes } from "./turnNotes.ts";
 import { SEND_IMAGE_HINT } from "./workerBrief.ts";
 
-const ROLES: ReadonlyArray<keyof AgentModelStack> = [
-  ...MODEL_TIER_SIZES,
-  "agent",
-  "workhorse",
-  "review",
-  "fast",
-];
-
 const agentInstructions = (agent: Agent): string =>
   truncate(omitRetiredVoiceSection(agent.instructionsMd), MAX_INSTRUCTIONS_CHARS);
-
-const formatModelStack = (agent: Agent, resolvedTiers: ResolvedModelTiers): string => {
-  const tierBlock = formatResolvedModelTiers(resolvedTiers);
-  if (!resolvedTiers.enabled) return tierBlock;
-  const legacyLines = ROLES.map((role) => {
-    const sel = agent.modelStack[role];
-    return sel
-      ? `- ${role}: ${sel.providerKind}/${sel.model}${sel.effort ? ` (${sel.effort})` : ""}`
-      : null;
-  }).filter((line): line is string => line !== null);
-  return legacyLines.length === 0
-    ? tierBlock
-    : `${tierBlock}\nHead role overrides:\n${legacyLines.join("\n")}`;
-};
 
 const selectPinnedMemories = (db: Database, agentId: string): ReadonlyArray<AgentMemory> =>
   listMemories(db, agentId, 50)
@@ -356,6 +335,7 @@ export const wrapPromptForThread = (input: {
       ? formatChildDelegationContext(activeDelegation, readPerformanceTrackingEnabled(db))
       : "";
     const turnChildContext = useSystemAppend ? "" : childContext;
+    const stackNotice = readPendingThreadModelStackNotice(db, thread);
     const repoThreadHash = repo.hash === null ? null : composeContextHash("", repo.hash);
     const repoNeedsDelivery =
       repoThreadHash !== null && (isFreshProviderSession || storedHash !== repoThreadHash);
@@ -366,6 +346,7 @@ export const wrapPromptForThread = (input: {
       ...(repoNeedsDelivery ? [...repo.sections, ...repo.withdrawal] : []),
       ...(isFreshProviderSession ? notes.fresh : notes.resumed),
       ...ifPresent(threadDelta.header),
+      ...ifPresent(stackNotice?.text ?? ""),
       ...ifPresent(interruption),
     ];
     const freshCtxSections = [
@@ -375,6 +356,7 @@ export const wrapPromptForThread = (input: {
       ...repo.sections,
       ...notes.fresh,
       ...ifPresent(threadDelta.header),
+      ...ifPresent(stackNotice?.text ?? ""),
     ];
 
     return {
@@ -392,7 +374,13 @@ export const wrapPromptForThread = (input: {
           system: THREAD_VOICE_CONTEXT.length + childContext.length,
           rules: 0,
           skills: skillPreambleChars,
-          environment: joinedChars([handoff, ...notes.fresh, threadDelta.header, interruption]),
+          environment: joinedChars([
+            handoff,
+            stackNotice?.text ?? "",
+            ...notes.fresh,
+            threadDelta.header,
+            interruption,
+          ]),
         }),
         repo,
       ),
@@ -401,6 +389,15 @@ export const wrapPromptForThread = (input: {
         results: seenResults(threadDelta.surfacedDelegations),
         memoryIds: [],
         shownItems: notes.shown,
+        ...(stackNotice
+          ? {
+              modelStackSeen: {
+                kind: "thread" as const,
+                threadId: thread.id,
+                throughSeq: stackNotice.throughSeq,
+              },
+            }
+          : {}),
       },
     };
   }
@@ -418,9 +415,10 @@ export const wrapPromptForThread = (input: {
   const instructionsChars = agentInstructions(agent).length;
   const pinnedChars = formatPinnedInvariants(pinned).length;
   const stablePinnedChars = useSystemAppend ? 0 : pinnedChars;
+  const globalContext = formatGlobalAgentContext(db, agent);
   const baseSections = useSystemAppend
-    ? [checkout, formatPinnedContext(pinned)]
-    : [checkout, stable];
+    ? [checkout, formatPinnedContext(pinned), ...ifPresent(globalContext)]
+    : [checkout, stable, ...ifPresent(globalContext)];
   const profileSections = [...baseSections, ...repo.sections];
   const profileHash = composeContextHash(hashContext(baseSections.join("\n")), repo.hash);
   const needsFullContext = isFreshProviderSession || storedHash !== profileHash;
@@ -486,7 +484,13 @@ export const wrapPromptForThread = (input: {
       memoryIds: [...(needsFullContext ? pinnedIds : []), ...notes.newMemoryIds],
       shownItems: notes.shown,
       ...(stackNotice
-        ? { modelStackSeen: { agentId: agent.id, throughSeq: stackNotice.throughSeq } }
+        ? {
+            modelStackSeen: {
+              kind: "agent" as const,
+              agentId: agent.id,
+              throughSeq: stackNotice.throughSeq,
+            },
+          }
         : {}),
     },
   };

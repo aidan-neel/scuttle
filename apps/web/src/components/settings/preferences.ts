@@ -70,7 +70,7 @@ const DEFAULTS: Preferences = {
   compactAtByWindow: {},
   notifyOnTurnComplete: true,
   notifyOnlyWhenUnfocused: true,
-  newThreadRuntimeMode: "auto",
+  newThreadRuntimeMode: "full-access",
   lensEnabled: true,
   lensShortcutChord: DEFAULT_LENS_SHORTCUT,
 };

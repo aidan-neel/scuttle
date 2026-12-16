@@ -90,7 +90,7 @@ export const makeAgentCheckInOp = (deps: {
       yield* sendAgentTurn(
         agent.id,
         { prompt: buildCheckInPrompt(checkIn, input?.focus) },
-        { origin: "system" },
+        { origin: "checkin" },
       );
     }
     return checkIn;

@@ -155,6 +155,7 @@ export const Thread = Schema.Struct({
   environment: Schema.optionalKey(EnvironmentBinding),
   /** Absent when no move waits for the running turn to end. */
   pendingEnvironmentMove: Schema.optionalKey(PendingEnvironmentMove),
+  remoteThreadId: Schema.optionalKey(ThreadId),
   createdAt: Schema.String,
   updatedAt: Schema.String,
 });
@@ -233,7 +234,7 @@ export type PendingApproval = typeof PendingApproval.Type;
 export const TurnStatus = Schema.Literals(["running", "completed", "failed", "interrupted"]);
 export type TurnStatus = typeof TurnStatus.Type;
 
-export const TurnOrigin = Schema.Literals(["user", "system", "agent", "bounce"]);
+export const TurnOrigin = Schema.Literals(["user", "system", "agent", "bounce", "checkin"]);
 export type TurnOrigin = typeof TurnOrigin.Type;
 
 export const ThreadTurn = Schema.Struct({

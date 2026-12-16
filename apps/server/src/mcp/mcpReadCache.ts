@@ -27,6 +27,7 @@ export interface McpReadCacheLimits {
 
 /** Stores serialized MCP tool results until any database or live-state change invalidates them. */
 export interface McpReadCache {
+  readonly referencesRemote?: (args: Record<string, unknown>) => boolean;
   readonly lookup: (key: string) => string | null;
   readonly store: (key: string, json: string) => void;
 }
@@ -57,8 +58,11 @@ export const mcpReadToolCacheKey = (input: {
   readonly args: Record<string, unknown>;
   readonly session: McpSessionContext;
   readonly perfTrackingEnabled: boolean;
+  readonly cache?: McpReadCache | undefined;
 }): string | null => {
   if (!isMcpReadCacheableTool(input.tool)) return null;
+  if (input.args.environmentId !== undefined || input.cache?.referencesRemote?.(input.args))
+    return null;
   const { session } = input;
   const sessionKey = JSON.stringify([
     session.projectId,
@@ -110,5 +114,21 @@ export const makeMcpReadCache = (db: Database, limits: McpReadCacheLimits = {}):
     }
   };
 
-  return { lookup, store };
+  const referencesRemote = (args: Record<string, unknown>) => {
+    const thread = args.threadId ?? args.childThreadId;
+    if (
+      typeof thread === "string" &&
+      db.query("SELECT 1 FROM threads WHERE id = ? AND environment_id IS NOT NULL").get(thread)
+    )
+      return true;
+
+    return (
+      typeof args.delegationId === "string" &&
+      db
+        .query("SELECT 1 FROM agent_delegations WHERE id = ? AND environment_id IS NOT NULL")
+        .get(args.delegationId) !== null
+    );
+  };
+
+  return { lookup, store, referencesRemote };
 };

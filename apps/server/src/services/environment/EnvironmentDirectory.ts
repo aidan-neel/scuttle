@@ -4,6 +4,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import { CloudSyncService } from "../../cloud/CloudSyncService.ts";
+import { EnvironmentTransport } from "./remote/EnvironmentTransport.ts";
 
 export class EnvironmentDirectoryError extends Schema.TaggedError<EnvironmentDirectoryError>()(
   "EnvironmentDirectoryError",
@@ -28,11 +29,13 @@ export const layer = Layer.effect(
   EnvironmentDirectory,
   Effect.gen(function* () {
     const cloud = yield* CloudSyncService;
+    const transport = yield* Effect.serviceOption(EnvironmentTransport);
 
     const resolve = Effect.fn("EnvironmentDirectory.resolve")(function* (
       choice: EnvironmentChoice,
     ) {
       if (choice === null) return null;
+      if (transport._tag === "Some" && choice === (yield* transport.value.selfId())) return null;
 
       const { environments } = yield* cloud.listEnvironments().pipe(
         Effect.mapError(

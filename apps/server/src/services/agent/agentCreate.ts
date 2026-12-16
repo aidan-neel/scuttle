@@ -22,6 +22,7 @@ export interface CreateAgentForProjectInput {
   readonly modelSelection?: ModelSelection;
   readonly modelStack?: Agent["modelStack"];
   readonly instructionsMd?: string;
+  readonly useGlobalContext?: boolean;
   readonly checkInIntervalMinutes?: number;
   readonly environment?: EnvironmentBinding | null;
 }
@@ -79,6 +80,7 @@ export const makeAgentCreator = (deps: {
         input.instructionsMd !== undefined
           ? input.instructionsMd
           : defaultInstructionsMd(input.name, input.project.name, input.project.path),
+      useGlobalContext: input.useGlobalContext ?? false,
       ...omitUndefined({
         checkInIntervalMinutes: input.checkInIntervalMinutes,
         environment: environment ?? undefined,

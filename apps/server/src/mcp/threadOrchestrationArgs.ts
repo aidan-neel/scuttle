@@ -1,5 +1,6 @@
 import {
   InteractionMode,
+  EnvironmentChoice,
   IsoTimestamp,
   ModelSelection,
   RuntimeMode,
@@ -24,6 +25,7 @@ export const WorkspaceStrategy = Schema.Union([
 export type WorkspaceStrategy = typeof WorkspaceStrategy.Type;
 
 export const LaunchArgs = Schema.Struct({
+  environmentId: Schema.optionalKey(EnvironmentChoice),
   projectId: Schema.optionalKey(NonBlank),
   scratch: Schema.optionalKey(Schema.Boolean),
   title: Schema.optionalKey(NonBlank.check(Schema.isMaxLength(THREAD_TITLE_MAX_LENGTH))),
@@ -38,6 +40,7 @@ export const LaunchArgs = Schema.Struct({
 export type LaunchArgs = typeof LaunchArgs.Type;
 
 export const SendArgs = Schema.Struct({
+  environmentId: Schema.optionalKey(EnvironmentChoice),
   threadId: NonBlank,
   message: Message,
   mode: Schema.optionalKey(Schema.Literals(["auto", "queue", "steer", "restart"])),
@@ -48,6 +51,7 @@ export const SendArgs = Schema.Struct({
 export type SendArgs = typeof SendArgs.Type;
 
 export const WaitArgs = Schema.Struct({
+  environmentId: Schema.optionalKey(EnvironmentChoice),
   threadId: NonBlank,
   turnId: Schema.optionalKey(NonBlank),
   timeoutMs: Schema.optionalKey(
@@ -57,6 +61,7 @@ export const WaitArgs = Schema.Struct({
 export type WaitArgs = typeof WaitArgs.Type;
 
 export const InterruptArgs = Schema.Struct({
+  environmentId: Schema.optionalKey(EnvironmentChoice),
   threadId: NonBlank,
   turnId: Schema.optionalKey(NonBlank),
 });
@@ -67,6 +72,7 @@ export const SubmitOutputArgs = Schema.Struct({
 });
 
 export const SearchArgs = Schema.Struct({
+  environmentId: Schema.optionalKey(EnvironmentChoice),
   query: NonBlank.check(Schema.isMaxLength(500)),
   projectId: Schema.optionalKey(NonBlank),
   allProjects: Schema.optionalKey(Schema.Boolean),

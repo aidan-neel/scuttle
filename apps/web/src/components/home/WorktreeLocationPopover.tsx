@@ -3,16 +3,7 @@ import { resourceValue } from "@scuttle/client-runtime";
 import type { ThreadWorktreeStatus } from "@scuttle/contracts";
 import { useEffect } from "react";
 import { useResource } from "@/lib/resourceCache.ts";
-import {
-  prefetchWorktreeData,
-  projectWorktreesCache,
-  SETTINGS_KEY,
-  syncThreadWorktreeStatus,
-  threadStatusCache,
-  toLoadable,
-  warmWorktreeData,
-  worktreeSettingsCache,
-} from "@/lib/worktreeResources.ts";
+import { useWorktreeResources, SETTINGS_KEY, toLoadable } from "@/lib/worktreeResources.ts";
 import { LocationPill, type PillState } from "./LocationPill.tsx";
 import { LocationSwitcher } from "./LocationSwitcher.tsx";
 import {
@@ -54,6 +45,14 @@ const createBlocked = (control: ThreadLocationControl): string | null => {
 };
 
 export function WorktreeLocationPopover({ control }: { readonly control: ThreadLocationControl }) {
+  const {
+    threadStatusCache,
+    projectWorktreesCache,
+    worktreeSettingsCache,
+    syncThreadWorktreeStatus,
+    prefetchWorktreeData,
+    warmWorktreeData,
+  } = useWorktreeResources();
   const { thread } = control;
   const local = thread.runtime === "local";
   const threadId = thread.id;

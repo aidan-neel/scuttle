@@ -3,6 +3,8 @@ import {
   AgentModelRole,
   BuiltInAgentModelRole,
   EffortLevel,
+  EnvironmentChoice,
+  WorkspacePath,
   isMultiSeatRole,
   type MultiSeatRole,
   ThreadRuntime,
@@ -13,6 +15,10 @@ import * as Schema from "effect/Schema";
 const NonEmpty = Schema.String.check(Schema.isMinLength(1));
 
 const DelegateTaskArgsSchema = Schema.Struct({
+  environmentId: Schema.optionalKey(EnvironmentChoice),
+  projectId: Schema.optionalKey(NonEmpty),
+  cwd: Schema.optionalKey(WorkspacePath),
+  scratch: Schema.optionalKey(Schema.Boolean),
   title: NonEmpty,
   brief: NonEmpty,
   runtime: Schema.optionalKey(ThreadRuntime),

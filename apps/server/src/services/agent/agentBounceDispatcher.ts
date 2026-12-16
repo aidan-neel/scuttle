@@ -22,6 +22,7 @@ import type {
   TurnId,
 } from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
+import { isInboundParentThread } from "../environment/remote/inboundParents.ts";
 import type * as EventBus from "../EventBus.ts";
 import { readScopedModelTierConfigs } from "../ModelTierService.ts";
 import { readThreadById } from "../threadStore.ts";
@@ -235,7 +236,9 @@ const formatParentQuestionPrompt = (
   }
   lines.push(
     "",
-    "Reply directly in this message with the concrete answer, decision, or fix guidance, or tell the worker to stop cleanly. Do not call `POST .../cancel` from inside this reply turn; your response goes straight back to the waiting worker so it can resume.",
+    delegation?.remote
+      ? `Send your decision to the waiting remote worker with scuttle_task_answer using delegationId "${delegation.id}".`
+      : "Reply directly in this message with the concrete answer, decision, or fix guidance, or tell the worker to stop cleanly. Do not call `POST .../cancel` from inside this reply turn; your response goes straight back to the waiting worker so it can resume.",
   );
   return lines.join("\n");
 };
@@ -357,6 +360,7 @@ export const makeAgentBounceDispatcher = (deps: {
   const pumpThreadQueue = async (parentThreadId: ThreadId): Promise<void> => {
     if (
       isDisposed() ||
+      isInboundParentThread(db, parentThreadId) ||
       pumpingThreads.has(parentThreadId) ||
       hasActiveParentTurnForThread(parentThreadId)
     ) {

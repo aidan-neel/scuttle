@@ -16,6 +16,7 @@ import { CustomRoleKey, TASK_ROLES } from "./astack.ts";
 import { AgentIssue } from "./agentIssue.ts";
 import { EnvironmentBinding, EnvironmentChoice, EnvironmentHandoff } from "./environment.ts";
 import { EffortLevel, ModelSelection, WorkerRuntimeMode } from "./provider.ts";
+import { RemoteWorkerRef } from "./remoteWorker.ts";
 import { PendingApproval, Thread, ThreadDetail, ThreadRuntime, ThreadTurn } from "./thread.ts";
 
 export const BotAvatar = Schema.Struct({
@@ -79,6 +80,7 @@ export const Agent = Schema.Struct({
   modelSelection: ModelSelection,
   modelStack: AgentModelStack,
   instructionsMd: Schema.String,
+  useGlobalContext: Schema.optionalKey(Schema.Boolean),
   checkInIntervalMinutes: Schema.optionalKey(Schema.Number),
   lastCheckInAt: Schema.optionalKey(Schema.String),
   lastSummary: Schema.optionalKey(Schema.String),
@@ -165,6 +167,7 @@ export const AgentDelegation = Schema.Struct({
   parentNotifiedAt: Schema.optionalKey(Schema.String),
   createdAt: Schema.String,
   completedAt: Schema.optionalKey(Schema.String),
+  remote: Schema.optionalKey(RemoteWorkerRef),
 });
 export type AgentDelegation = typeof AgentDelegation.Type;
 
@@ -249,6 +252,7 @@ export const CreateAgentInput = Schema.Struct({
   modelSelection: Schema.optionalKey(ModelSelection),
   modelStack: Schema.optionalKey(AgentModelStack),
   instructionsMd: Schema.optionalKey(Schema.String),
+  useGlobalContext: Schema.optionalKey(Schema.Boolean),
   checkInIntervalMinutes: Schema.optionalKey(Schema.Number),
   startOnboarding: Schema.optionalKey(Schema.Boolean),
   environmentId: Schema.optionalKey(EnvironmentChoice),
@@ -263,6 +267,7 @@ export const UpdateAgentInput = Schema.Struct({
   modelSelection: Schema.optionalKey(ModelSelection),
   modelStack: Schema.optionalKey(AgentModelStack),
   instructionsMd: Schema.optionalKey(Schema.String),
+  useGlobalContext: Schema.optionalKey(Schema.Boolean),
   checkInIntervalMinutes: Schema.optionalKey(Schema.NullOr(Schema.Number)),
   pinned: Schema.optionalKey(Schema.Boolean),
   needsAttention: Schema.optionalKey(Schema.Boolean),
@@ -348,6 +353,7 @@ export const DelegationLink = Schema.Struct({
   role: AgentModelRole,
   providerId: ProviderId,
   model: Schema.String,
+  remote: Schema.optionalKey(RemoteWorkerRef),
 });
 export type DelegationLink = typeof DelegationLink.Type;
 

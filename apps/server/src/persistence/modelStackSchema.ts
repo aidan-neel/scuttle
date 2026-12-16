@@ -15,5 +15,9 @@ export const ensureModelStackSchema = (db: Database): void => {
       agent_id TEXT PRIMARY KEY NOT NULL REFERENCES agents(id) ON DELETE CASCADE,
       seen_seq INTEGER NOT NULL
     );
+    CREATE TABLE IF NOT EXISTS thread_model_stack_cursors (
+      thread_id TEXT PRIMARY KEY NOT NULL REFERENCES threads(id) ON DELETE CASCADE,
+      seen_seq INTEGER NOT NULL
+    );
   `);
 };

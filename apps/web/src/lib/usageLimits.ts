@@ -1,6 +1,7 @@
 import { createScuttleUsageLimitsApi, describeApiError } from "@scuttle/client-runtime";
 import type { ProviderUsageLimitSnapshot, UsageLimitsReport } from "@scuttle/contracts";
 import { useEffect, useSyncExternalStore } from "react";
+import { perWorkspace, LOCAL, targetBaseUrl, useWorkspaceTarget } from "./workspaceScope.ts";
 import { usePlatformEvents } from "./platformEvents.ts";
 
 export type UsageLimitsRefresh =
@@ -92,16 +93,22 @@ export const createUsageLimitsStore = (
   return { read: () => state, subscribe, load, applySnapshot };
 };
 
-const usageLimits = createUsageLimitsStore(createScuttleUsageLimitsApi());
+const usageFor = perWorkspace((target) =>
+  createUsageLimitsStore({
+    getLimits: async (options) =>
+      createScuttleUsageLimitsApi(await targetBaseUrl(target)).getLimits(options),
+  }),
+);
 
-export const loadUsageLimits = usageLimits.load;
+export const loadUsageLimits = usageFor(LOCAL).load;
 
 export function useUsageLimits(): UsageLimitsState {
+  const usageLimits = usageFor(useWorkspaceTarget());
   const current = useSyncExternalStore(usageLimits.subscribe, usageLimits.read, usageLimits.read);
 
   useEffect(() => {
     void usageLimits.load();
-  }, []);
+  }, [usageLimits]);
 
   usePlatformEvents((event) => {
     if (event.kind === "usageLimits.updated") usageLimits.applySnapshot(event.snapshot);

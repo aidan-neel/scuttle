@@ -1,7 +1,11 @@
 import { describe, expect, it } from "bun:test";
 import type { ModelSelection, ModelTierConfig } from "@scuttle/contracts";
 import { ProviderId } from "@scuttle/shared/ids";
-import { collapseModelStackEdits, type ModelStackEdit } from "../../src/services/modelStackDiff.ts";
+import {
+  collapseModelStackEdits,
+  formatModelStackNotice,
+  type ModelStackEdit,
+} from "../../src/services/modelStackDiff.ts";
 
 const model = (slug: string): ModelSelection => ({
   providerId: ProviderId.make("claude"),
@@ -70,5 +74,24 @@ describe("collapseModelStackEdits", () => {
       { label: "This project", lines: ["medium: claude/b -> claude/c"] },
       { label: "This agent", lines: ["medium: not set -> claude/a"] },
     ]);
+  });
+
+  it("makes turning the model stack off explicit and keeps it first when tiers also change", () => {
+    const sections = collapseModelStackEdits([
+      tiers({ medium: A }, { medium: B }),
+      { kind: "enabled", before: true, after: false },
+    ]);
+    expect(sections).toEqual([
+      { label: "Model stack", lines: ["turned off"] },
+      { label: "Global", lines: ["medium: claude/a -> claude/b"] },
+    ]);
+    const notice = formatModelStackNotice(sections);
+    expect(notice).toContain("The user turned the model stack OFF, so");
+    expect(notice).toContain("role-tier model mappings no longer apply");
+    expect(notice).toContain(
+      "every delegated worker now runs on the agent's own model unless explicitly overridden",
+    );
+    expect(notice).toContain("must ignore earlier role-tier mappings from previous turns");
+    expect(notice.indexOf("Model stack:\n- turned off")).toBeLessThan(notice.indexOf("Global:"));
   });
 });

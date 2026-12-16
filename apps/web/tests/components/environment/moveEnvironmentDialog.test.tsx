@@ -48,7 +48,10 @@ const signedIn = (environments: ReadonlyArray<unknown>) =>
     "/api/cloud/environments": { status: 200, body: { environments } },
   });
 
-const renderDialog = async (environment?: EnvironmentBinding) => {
+const renderDialog = async (
+  environment?: EnvironmentBinding,
+  mode: "move" | "finish" | "discard" = "move",
+) => {
   setLocalHealth(HEALTH);
   const thread = makeThread("t1", {
     title: "Agent",
@@ -61,6 +64,7 @@ const renderDialog = async (environment?: EnvironmentBinding) => {
         <p>ready</p>
         <MoveEnvironmentDialog
           subject={{ kind: "thread", thread }}
+          mode={mode}
           open
           onOpenChange={() => undefined}
         />
@@ -113,7 +117,7 @@ describe("MoveEnvironmentDialog", () => {
     await pickRadio("macbook-pro");
     expect(route()).toContain("macbook-pro");
     expect(route()).not.toContain("build-box");
-    expect(document.body.textContent).toContain("It waits there until you move it back");
+    expect(document.body.textContent).not.toContain("It waits there until you move it back");
   });
 
   test("keeps the folder collapsed, then validates and sends a custom folder", async () => {
@@ -154,6 +158,63 @@ describe("MoveEnvironmentDialog", () => {
     });
     expect(document.querySelector('footer [role="alert"]')).not.toBeNull();
   });
+
+  test("a project mismatch retries with the chosen project from the destination proxy", async () => {
+    signedIn([BUILD_BOX]);
+    await renderDialog();
+    await waitForText(document.body, "build-box");
+    await pickRadio("build-box");
+
+    const project = {
+      id: "p1",
+      name: "App",
+      path: "/srv/app",
+      isGitRepo: true,
+      defaultBranch: "main",
+      createdAt: HEALTH.timestamp,
+      updatedAt: HEALTH.timestamp,
+    };
+    setRoutes({
+      [HANDOFF_URL]: { status: 400, body: { error: "No match. Local projects: App (/srv/app)" } },
+      "/api/environments/env_1/proxy/api/workspace": {
+        status: 200,
+        body: { projects: [project], threads: [], providers: [], agents: [] },
+      },
+    });
+
+    await act(async () => moveButton()?.click());
+    await waitForText(document.body, "Destination project");
+    const select = document.querySelector("select");
+    if (!select) throw new Error("Missing project picker.");
+    await act(async () => {
+      select.value = project.id;
+      select.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    await act(async () => moveButton()?.click());
+
+    expect(requests.filter((request) => request.url === HANDOFF_URL).at(-1)?.body).toEqual({
+      targetEnvironmentId: BUILD_BOX.id,
+      targetProjectId: project.id,
+    });
+  });
+
+  for (const mode of ["finish", "discard"] as const) {
+    test(`the ${mode} confirmation sends only its recovery flag`, async () => {
+      signedIn([BUILD_BOX]);
+      await renderDialog(
+        Schema.decodeUnknownSync(EnvironmentBinding)({ id: BUILD_BOX.id, name: BUILD_BOX.name }),
+        mode,
+      );
+      setRoutes({ [HANDOFF_URL]: { status: 400, body: { error: "Unavailable" } } });
+      await act(async () => moveButton()?.click());
+
+      expect(requests.find((request) => request.url === HANDOFF_URL)?.body).toEqual(
+        mode === "finish"
+          ? { targetEnvironmentId: BUILD_BOX.id, finishMove: true }
+          : { targetEnvironmentId: null, discardRemoteWork: true },
+      );
+    });
+  }
 
   test("shows Moving and locks the buttons while the handoff runs", async () => {
     signedIn([BUILD_BOX]);

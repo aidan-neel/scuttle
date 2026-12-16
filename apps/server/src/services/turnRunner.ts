@@ -34,6 +34,7 @@ import type { LiveTracker } from "./live/liveTracker.ts";
 import { LiveActivityBuffer } from "./liveActivityBuffer.ts";
 import { LiveTurnBuffer } from "./liveTurnBuffer.ts";
 import { logRuntimeEvent } from "./runtimeLog.ts";
+import { dismissPendingApprovalsForTurn } from "./threadApprovals.ts";
 import { capturePostTurnCheckpoint, capturePreTurnSnapshot } from "./threadCheckpointStore.ts";
 import { type PreTurnBudget, withContextBreakdown } from "./contextBudgetTelemetry.ts";
 import { readThreadById } from "./threadStore.ts";
@@ -180,10 +181,23 @@ export const launchTurnExecution = (
     commitAcceptedPromptEffects(db, launchOptions.pendingEffects);
   };
 
-  const releaseRun = () => {
-    if (activeRuns.get(thread.id)?.turnId === turn.id) activeRuns.delete(thread.id);
+  const forgetTurnApprovals = () => {
     for (const [approvalId, entry] of pendingApprovals.entries()) {
       if (entry.turnId === turn.id) pendingApprovals.delete(approvalId);
+    }
+  };
+
+  const releaseRun = () => {
+    if (activeRuns.get(thread.id)?.turnId === turn.id) activeRuns.delete(thread.id);
+    if (isClosed()) {
+      forgetTurnApprovals();
+      return;
+    }
+    try {
+      dismissPendingApprovalsForTurn(db, eventBus, pendingApprovals, turn.id);
+    } catch {
+      // Shutdown may close SQLite before the run's finalizer; drop the in-memory resolvers only.
+      forgetTurnApprovals();
     }
   };
 
@@ -231,6 +245,7 @@ export const launchTurnExecution = (
       result?.finalText,
     );
     if (isClosed()) return;
+    dismissPendingApprovalsForTurn(db, eventBus, pendingApprovals, turn.id);
 
     const trimmedReport = (report ?? result?.finalText)?.trim();
     const finalReport =

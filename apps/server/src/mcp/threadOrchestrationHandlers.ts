@@ -204,7 +204,7 @@ export const launchThread = (
       if (modelSelection === undefined) {
         throw new Error("Pass `modelSelection`; there is no calling thread to inherit one from.");
       }
-      const requestedMode = input.runtimeMode ?? caller?.runtimeMode ?? "auto";
+      const requestedMode = input.runtimeMode ?? caller?.runtimeMode ?? "full-access";
       const runtimeMode = caller
         ? stricterRuntimeMode(requestedMode, caller.runtimeMode)
         : requestedMode;

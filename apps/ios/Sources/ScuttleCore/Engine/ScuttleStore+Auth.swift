@@ -9,6 +9,8 @@ extension ScuttleStore {
            let saved = try? decoder.decode(UserPreferences.self, from: data) {
             preferences = saved
         }
+        restoreCloudState()
+        restorePushState()
         if let data = cache.readData(forKey: "environments"),
            let saved = try? decoder.decode([LinkedEnvironment].self, from: data) {
             environments = saved
@@ -169,6 +171,7 @@ extension ScuttleStore {
 
     public func signOut() async {
         cancelDeviceSignIn()
+        await pushNotificationService?.unregisterCurrentDevice()
         if case .signedIn(_, let token, _) = auth {
             try? await makeConnectClient().logout(token: token)
         }
@@ -195,6 +198,7 @@ extension ScuttleStore {
         threadDetails = [:]
         cachedThreadIndex = nil
         liveOverrides.removeAll()
+        clearCloudState()
     }
 
     public func updatePreferences(_ mutate: (inout UserPreferences) -> Void) {
@@ -236,5 +240,6 @@ extension ScuttleStore {
             group.addTask { await self.refreshEnvironments() }
             group.addTask { await self.pullSyncedSettings() }
         }
+        Task { await self.pushNotificationService?.handleSignIn() }
     }
 }

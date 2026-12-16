@@ -122,13 +122,24 @@ export const collapseModelStackEdits = (
   return sections;
 };
 
-export const formatModelStackNotice = (sections: ReadonlyArray<ModelStackSection>): string =>
-  [
+export const formatModelStackNotice = (sections: ReadonlyArray<ModelStackSection>): string => {
+  const turnedOff = sections.some(
+    (section) => section.label === "Model stack" && section.lines.includes("turned off"),
+  );
+  const isToggledOff = (section: ModelStackSection) =>
+    section.label === "Model stack" && section.lines.includes("turned off");
+  const ordered = turnedOff
+    ? [...sections.filter(isToggledOff), ...sections.filter((section) => !isToggledOff(section))]
+    : sections;
+  return [
     "<scuttle_model_stack_changes>",
-    "The user changed the model stack since your last turn. Net change (old -> new); it applies to your next delegation, and running workers keep their model:",
-    ...sections.flatMap((section) => [
+    turnedOff
+      ? "The user turned the model stack OFF, so role-tier model mappings no longer apply; every delegated worker now runs on the agent's own model unless explicitly overridden, and the agent must ignore earlier role-tier mappings from previous turns."
+      : "The user changed the model stack since your last turn. Net change (old -> new); it applies to your next delegation, and running workers keep their model:",
+    ...ordered.flatMap((section) => [
       `${section.label}:`,
       ...section.lines.map((line) => `- ${line}`),
     ]),
     "</scuttle_model_stack_changes>",
   ].join("\n");
+};

@@ -319,7 +319,8 @@ const formatSeats = (name: string, slot: ResolvedSlot<ReadonlyArray<ModelSelecti
     : `${name}: not set (0 seats)`;
 
 export const formatResolvedModelTiers = (resolved: ResolvedModelTiers): string => {
-  if (!resolved.enabled) return "Model stack is off, so every worker runs on your own model.";
+  if (!resolved.enabled)
+    return "The user turned the model stack OFF: role-tier model mappings no longer apply, and every delegated worker runs on your own model unless explicitly overridden.";
   const lines: string[] = [];
   if (resolved.budget.kind === "set") {
     lines.push(`budget: ${resolved.budget.value} (${resolved.budget.source})`);

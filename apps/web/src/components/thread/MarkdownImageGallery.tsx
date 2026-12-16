@@ -19,6 +19,7 @@ import {
   imageGridColumns,
   imageKey,
 } from "./markdownImages.ts";
+import { useWorkspaceTarget } from "@/lib/workspaceScope.ts";
 import { mayShowLocalImage, useImageSrc } from "./useImageSrc.ts";
 
 interface Gallery {
@@ -42,6 +43,7 @@ export function ImageGalleryProvider({
   readonly threadId?: string | null;
   readonly children: ReactNode;
 }) {
+  const target = useWorkspaceTarget();
   const [gallery, setGallery] = useState<ReadonlyArray<GalleryImage>>([]);
   const [index, setIndex] = useState<number | null>(null);
   const { rememberOpener, returnFocus } = useOpenerReturnFocus();
@@ -49,7 +51,7 @@ export function ImageGalleryProvider({
   const openImage: Gallery["openImage"] = (image, opener) => {
     rememberOpener(opener);
     const images = collectGalleryImages(markdown, attachments).filter(
-      ({ source }) => source.kind !== "local" || mayShowLocalImage(threadId, source.path),
+      ({ source }) => source.kind !== "local" || mayShowLocalImage(threadId, source.path, target),
     );
     const position = images.findIndex((candidate) => imageKey(candidate) === imageKey(image));
     setGallery(position === -1 ? [image] : images);

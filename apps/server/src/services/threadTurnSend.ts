@@ -10,6 +10,7 @@ import type { ThreadId } from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
 import type * as EventBus from "./EventBus.ts";
 import { prepareThreadForTurn } from "./threadLocationUpdate.ts";
+import { dismissPendingApprovalsForThread } from "./threadApprovals.ts";
 import {
   dispatchMidRunTurn,
   deferDuringRollover as deferQueued,
@@ -112,6 +113,9 @@ export const makeThreadTurnSend = (deps: {
       (input.modelSelection ?? existing.modelSelection).providerId,
     );
     const origin = options?.origin ?? "user";
+    if (origin === "user") {
+      dismissPendingApprovalsForThread(db, eventBus, pendingApprovals, threadId);
+    }
     const early = yield* deferDuringRollover(threadId, input, origin);
     if (early) return early;
     yield* Effect.promise(() => stopRunForPendingLocation(runState, threadId, input, origin));

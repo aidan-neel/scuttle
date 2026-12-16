@@ -2,7 +2,12 @@ import * as Schema from "effect/Schema";
 
 const Id = Schema.String.check(Schema.isUUID());
 const Count = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0));
-const WakeupReason = Schema.Literals(["stop_all", "worker_settled", "all_workers_settled"]);
+const WakeupReason = Schema.Literals([
+  "stop_all",
+  "worker_settled",
+  "all_workers_settled",
+  "approval_pending",
+]);
 const RuntimeEvent = Schema.Union([
   Schema.Struct({ event: Schema.Literal("turn.started"), threadId: Id, turnId: Id }),
   Schema.Struct({
@@ -28,6 +33,12 @@ const RuntimeEvent = Schema.Union([
     delegationIds: Schema.Array(Id),
   }),
   Schema.Struct({ event: Schema.Literal("worker.resumed"), threadId: Id, delegationId: Id }),
+  Schema.Struct({
+    event: Schema.Literal("approval.auto_resolved"),
+    threadId: Id,
+    approvalId: Id,
+    reason: Schema.String,
+  }),
   Schema.Struct({
     event: Schema.Literal("approval.resolved"),
     threadId: Id,

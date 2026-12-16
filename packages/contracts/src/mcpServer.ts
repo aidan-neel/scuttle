@@ -75,7 +75,7 @@ export const ThreadSearchMatch = Schema.Struct({
   providerKind: ProviderKind,
   turnId: Schema.optionalKey(TurnId),
   role: ThreadSearchRole,
-  origin: Schema.optionalKey(TurnOrigin),
+  origin: Schema.optionalKey(TurnOrigin.pick(["user", "system", "agent", "bounce"])),
   authorName: Schema.optionalKey(Schema.String),
   snippet: Schema.String,
   matchedAt: Schema.String,

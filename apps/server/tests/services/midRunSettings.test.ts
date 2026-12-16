@@ -90,7 +90,7 @@ describe("changing thread settings while a turn runs", () => {
         expect(NodeFS.existsSync(after.worktreePath!)).toBe(true);
         expect(after.sessionEpoch).toBe(1);
         expect(runs.map((r) => [r.cwd, r.model, r.runtimeMode, r.interactionMode])).toEqual([
-          [repo, "claude-sonnet-4-5", "auto", "default"],
+          [repo, "claude-sonnet-4-5", "full-access", "default"],
           [after.worktreePath!, "claude-opus-5-5", "full-access", "plan"],
         ]);
         expect(runs[1]!.providerSessionId).toBeUndefined();

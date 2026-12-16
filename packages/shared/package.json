@@ -60,6 +60,10 @@
       "types": "./src/speech.ts",
       "default": "./src/speech.ts"
     },
+    "./threadLink": {
+      "types": "./src/threadLink.ts",
+      "default": "./src/threadLink.ts"
+    },
     "./webBuildId": {
       "types": "./src/webBuildId.ts",
       "default": "./src/webBuildId.ts"

@@ -1,9 +1,14 @@
 import * as Effect from "effect/Effect";
+import type { EnvironmentTransport } from "./services/environment/remote/EnvironmentTransport.ts";
 import { handleAgentApiRequest } from "./agentRoutes.ts";
+import type { CloudFleetStateService } from "./cloud/CloudFleetStateService.ts";
 import type { CloudProjectsService } from "./cloud/CloudProjectsService.ts";
 import type { CloudSyncService } from "./cloud/CloudSyncService.ts";
+import type { MachineHeartbeat } from "./cloud/MachineHeartbeat.ts";
+import type * as ServerConfig from "./config.ts";
 import { type CoreApiServices, handleCoreApiRequest } from "./coreApiRoutes.ts";
 import { handleExternalMcpAndSearchRequest } from "./externalMcpRoutes.ts";
+import type { buildScuttleMcpDeps } from "./mcp/wireMcpDeps.ts";
 import { jsonError } from "./httpHelpers.ts";
 import { handleProviderApiRequest } from "./providerRoutes.ts";
 import type * as AgentService from "./services/AgentService.ts";
@@ -48,20 +53,24 @@ import { handleUsageLimitApiRequest } from "./usageLimitRoutes.ts";
 import { handleWorktreeApiRequest } from "./worktreeRoutes.ts";
 
 type ApiServices =
+  | Effect.Services<typeof buildScuttleMcpDeps>
   | AgentService.AgentService
   | AttachmentService.AttachmentService
+  | CloudFleetStateService
   | CloudProjectsService
   | CloudSyncService
   | CheckoutFileService.CheckoutFileService
   | CoreApiServices
   | DesignCanvasService.DesignCanvasService
   | DeviceService
+  | EnvironmentTransport
   | DevServerService
   | ExternalMcpService.ExternalMcpService
   | GitForgeService.GitForgeService
   | GithubIssueSyncService.GithubIssueSyncService
   | HealthService.HealthService
   | LocalImageService.LocalImageService
+  | MachineHeartbeat
   | ModelPerformanceService.ModelPerformanceService
   | ModelTierService.ModelTierService
   | PreviewService.PreviewService
@@ -73,6 +82,7 @@ type ApiServices =
   | RepoContextScanService.RepoContextScanService
   | ScheduledTaskService.ScheduledTaskService
   | SecretRequestService.SecretRequestService
+  | ServerConfig.ServerConfig
   | SkillService.SkillService
   | SkillsHubService.SkillsHubService
   | SpeechService.SpeechService
@@ -114,6 +124,10 @@ const lazyRoute = <K extends string, M extends Record<K, ApiRouteHandler>>(
   };
 };
 
+const handleCapabilityApiRequest = lazyRoute(
+  () => import("./capabilityRoutes.ts"),
+  "handleCapabilityApiRequest",
+);
 const handleCheckoutFileApiRequest = lazyRoute(
   () => import("./checkoutFileRoutes.ts"),
   "handleCheckoutFileApiRequest",
@@ -138,6 +152,10 @@ const handleDevServerApiRequest = lazyRoute(
   () => import("./devServerRoutes.ts"),
   "handleDevServerApiRequest",
 );
+const handleFleetApiRequest = lazyRoute(
+  () => import("./environmentApiRoutes.ts"),
+  "handleFleetApiRequest",
+);
 const handleEnvironmentApiRequest = lazyRoute(
   () => import("./environmentRoutes.ts"),
   "handleEnvironmentApiRequest",
@@ -155,6 +173,10 @@ const handlePreviewApiRequest = lazyRoute(
   () => import("./previewRoutes.ts"),
   "handlePreviewApiRequest",
 );
+const handleProjectResolveApiRequest = lazyRoute(
+  () => import("./projectResolveRoutes.ts"),
+  "handleProjectResolveApiRequest",
+);
 const handleProviderAuthApiRequest = lazyRoute(
   () => import("./providerAuthRoutes.ts"),
   "handleProviderAuthApiRequest",
@@ -162,6 +184,14 @@ const handleProviderAuthApiRequest = lazyRoute(
 const handlePrWatchApiRequest = lazyRoute(
   () => import("./prWatchRoutes.ts"),
   "handlePrWatchApiRequest",
+);
+const handleHandoffApiRequest = lazyRoute(
+  () => import("./handoffRoutes.ts"),
+  "handleHandoffApiRequest",
+);
+const handleRemoteInboundApiRequest = lazyRoute(
+  () => import("./remoteInboundRoutes.ts"),
+  "handleRemoteInboundApiRequest",
 );
 const handleScheduleApiRequest = lazyRoute(
   () => import("./scheduleRoutes.ts"),
@@ -178,6 +208,10 @@ const handleSpeechApiRequest = lazyRoute(
 const handleSkillsHubApiRequest = lazyRoute(
   () => import("./skillsHubRoutes.ts"),
   "handleSkillsHubApiRequest",
+);
+const handleGlobalContextApiRequest = lazyRoute(
+  () => import("./globalContextRoutes.ts"),
+  "handleGlobalContextApiRequest",
 );
 
 // Every module that owns a path under a first segment, in the original registry order. Extending
@@ -198,6 +232,8 @@ const API_ROUTES_BY_SEGMENT: ReadonlyMap<string, ReadonlyArray<ApiRouteHandler>>
       handleCheckoutFileApiRequest,
       handleContextScanApiRequest,
       handleExternalMcpAndSearchRequest,
+      handleRemoteInboundApiRequest,
+      handleHandoffApiRequest,
       handleThreadApiRequest,
     ],
   ],
@@ -206,12 +242,15 @@ const API_ROUTES_BY_SEGMENT: ReadonlyMap<string, ReadonlyArray<ApiRouteHandler>>
   [
     "projects",
     [
+      handleProjectResolveApiRequest,
       handleGithubIssueApiRequest,
       handleGitApiRequest,
       handleWorktreeApiRequest,
       handleContextScanApiRequest,
     ],
   ],
+  ["environments", [handleFleetApiRequest]],
+  ["capabilities", [handleCapabilityApiRequest]],
   ["github-issues", [handleGithubIssueApiRequest]],
   ["git", [handleGitApiRequest]],
   ["worktree-settings", [handleWorktreeApiRequest]],
@@ -236,6 +275,7 @@ const API_ROUTES_BY_SEGMENT: ReadonlyMap<string, ReadonlyArray<ApiRouteHandler>>
   ["devices", [handleDeviceApiRequest]],
   ["dev-servers", [handleDevServerApiRequest]],
   ["tunnels", [handleDevServerApiRequest]],
+  ["global-agent-context", [handleGlobalContextApiRequest]],
 ]);
 
 const apiSegment = (pathname: string): string => {

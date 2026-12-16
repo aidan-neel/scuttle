@@ -75,13 +75,15 @@ export const cancelImageDiscards = (
 export const deleteUnsavedImages = (
   ids: Iterable<string>,
   remove: RemoveAttachment,
-  storage: DraftStorage | null = browserStorage(),
+  drafts: DraftStorage | null = browserStorage(),
+  retry = true,
 ): void => {
   const all = [...ids];
   if (all.length === 0) return;
-  const saved = listDraftImageIds(storage);
+  const saved = listDraftImageIds(drafts);
+  const storage = retry ? drafts : null;
   const doomed = all.filter((id) => !saved.has(id));
-  for (const id of all) undoable.delete(id);
+  if (retry) for (const id of all) undoable.delete(id);
   dequeue(
     all.filter((id) => saved.has(id)),
     storage,
@@ -110,6 +112,7 @@ export const discardComposerDrafts = (
   keys: ReadonlyArray<string>,
   remove: RemoveAttachment,
   storage: DraftStorage | null = browserStorage(),
+  retry = true,
 ): void => {
   const images = keys.flatMap((key) => readComposerDraft(key, storage)?.images ?? []);
   for (const key of keys) deleteComposerDraft(key, storage);
@@ -117,5 +120,6 @@ export const discardComposerDrafts = (
     images.map((image) => image.id),
     remove,
     storage,
+    retry,
   );
 };

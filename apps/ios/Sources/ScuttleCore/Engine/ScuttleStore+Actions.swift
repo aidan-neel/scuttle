@@ -58,6 +58,9 @@ extension ScuttleStore {
                         }
                     }
                 }
+                group.addTask {
+                    await self.refreshCloudFleetState()
+                }
             }
         } catch {
             guard generation == refreshGeneration, !Task.isCancelled else { return }
@@ -150,6 +153,7 @@ extension ScuttleStore {
         let clock = ContinuousClock()
         let started = clock.now
         let envId = activeEnvironmentId
+        openThreadId = threadId
         let hadMemory = threadDetails[threadId]?.detail != nil
         perfTracker.recordCacheAccess(hit: hadMemory)
 
@@ -184,7 +188,7 @@ extension ScuttleStore {
         runtime: String = "local",
         branch: String = "main",
         model: ModelSelection,
-        runtimeMode: String? = nil,
+        runtimeMode: String? = "full-access",
         interactionMode: String? = nil,
         environmentId: String? = nil,
         photos: [PhotoUpload] = []
@@ -271,6 +275,10 @@ extension ScuttleStore {
                 attachments: photos.isEmpty ? existingAttachments : try await client.uploadPhotos(photos)
             )
         )
+        let startedTurnId: String? = if case .started(let turn) = outcome { turn.id } else { nil }
+        if envId == activeEnvironmentId {
+            clearPendingApprovals(threadId: threadId, environmentId: envId, keepingTurnId: startedTurnId)
+        }
         if envId == activeEnvironmentId, case .started(let turn) = outcome,
             threadDetails[threadId]?.detail?.turns.contains(where: { $0.id == turn.id }) == false {
             applyEventToThreadDetail(event: .turnUpserted(turn))
@@ -280,6 +288,29 @@ extension ScuttleStore {
             await openThread(threadId)
         }
         return outcome
+    }
+
+    private func clearPendingApprovals(threadId: String, environmentId: String?, keepingTurnId: String? = nil) {
+        guard var state = threadDetails[threadId], var detail = state.detail else { return }
+        var changed = false
+        for index in detail.turns.indices {
+            var turn = detail.turns[index]
+            guard turn.id != keepingTurnId, turn.approvals.contains(where: \.isPending) else { continue }
+            for approval in turn.approvals where approval.isPending {
+                approvalRevisions[approval.id, default: 0] += 1
+            }
+            turn.approvals = turn.approvals.map { $0.isPending ? $0.withStatus("resolved") : $0 }
+            detail.turns[index] = turn
+            changed = true
+        }
+        guard changed else { return }
+        ThreadDetailMerger.reconcileStatus(&detail)
+        threadDetailRevisions[threadId, default: 0] += 1
+        state.detail = detail
+        threadDetails[threadId] = state
+        if let environmentId {
+            applyEventToWorkspace(envId: environmentId, event: .threadUpserted(detail.thread))
+        }
     }
 
     public func deleteThread(id: String, environmentId: String?) async throws {
@@ -386,6 +417,9 @@ extension ScuttleStore {
         agentId: String?,
         targetEnvironmentId: String?,
         targetCwd: String? = nil,
+        targetProjectId: String? = nil,
+        discardRemoteWork: Bool? = nil,
+        finishMove: Bool? = nil,
         hostEnvironmentId: String? = nil
     ) async throws -> EnvironmentHandoff {
         let envId = hostEnvironmentId ?? activeEnvironmentId
@@ -395,48 +429,29 @@ extension ScuttleStore {
             result = try await client.moveAgent(
                 agentId: agentId,
                 targetEnvironmentId: targetEnvironmentId,
-                targetCwd: targetCwd
+                targetCwd: targetCwd,
+                targetProjectId: targetProjectId,
+                discardRemoteWork: discardRemoteWork,
+                finishMove: finishMove
             )
         } else {
             result = try await client.moveThread(
                 threadId: threadId,
                 targetEnvironmentId: targetEnvironmentId,
-                targetCwd: targetCwd
+                targetCwd: targetCwd,
+                targetProjectId: targetProjectId,
+                discardRemoteWork: discardRemoteWork,
+                finishMove: finishMove
             )
         }
-        applyMoveResult(envId: envId, thread: result.thread, handoff: result.handoff, agent: result.agent)
+        applyMoveResult(
+            envId: envId,
+            thread: result.thread,
+            handoff: result.handoff,
+            agent: result.agent,
+            destinationEnvironmentId: targetEnvironmentId ?? envId
+        )
         return result.handoff
     }
 
-    public func queueConversationMove(
-        threadId: String,
-        targetEnvironmentId: String?,
-        hostEnvironmentId: String? = nil
-    ) async throws -> QueueEnvironmentMoveResponse {
-        let envId = hostEnvironmentId ?? activeEnvironmentId
-        let client = try await clientForEnvironment(envId)
-        let result = try await client.queueThreadMove(
-            threadId: threadId,
-            targetEnvironmentId: targetEnvironmentId
-        )
-        applyMoveResult(envId: envId, thread: result.thread, handoff: result.handoff)
-        return result
-    }
-
-    private func applyMoveResult(
-        envId: String?, thread: ThreadItem, handoff: EnvironmentHandoff?, agent: AgentItem? = nil
-    ) {
-        if let envId {
-            applyEventToWorkspace(envId: envId, event: .threadUpserted(thread))
-            if let agent {
-                applyEventToWorkspace(envId: envId, event: .agentUpserted(agent))
-            }
-        }
-
-        guard activeEnvironmentId == envId else { return }
-        applyEventToThreadDetail(event: .threadUpserted(thread))
-        if let handoff {
-            applyEventToThreadDetail(event: .environmentHandoff(handoff))
-        }
-    }
 }

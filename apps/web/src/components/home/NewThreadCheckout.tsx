@@ -2,7 +2,7 @@ import { resourceValue } from "@scuttle/client-runtime";
 import type { CreateThreadInput, Project, WorktreeInfo } from "@scuttle/contracts";
 import { useState } from "react";
 import { useResource } from "@/lib/resourceCache.ts";
-import { projectWorktreesCache } from "@/lib/worktreeResources.ts";
+import { useWorktreeResources } from "@/lib/worktreeResources.ts";
 import { linkedWorktrees } from "./locationSwitcherModel.ts";
 
 export type CheckoutChoice =
@@ -44,6 +44,7 @@ export const checkoutCreateFields = (
 };
 
 export function useNewThreadCheckout(project: Project | null) {
+  const { projectWorktreesCache } = useWorktreeResources();
   const projectId = project?.id ?? null;
   const gitRepo = project?.isGitRepo === true;
   const [chosen, setChosen] = useState<{

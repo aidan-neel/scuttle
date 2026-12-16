@@ -1,4 +1,4 @@
-import type { ServerPushEvent } from "@scuttle/contracts";
+import type { ServerPushEvent, SubscribeFilter } from "@scuttle/contracts";
 
 type TurnDelta = Extract<ServerPushEvent, { readonly kind: "turn.delta" }>;
 type TurnActivity = Extract<ServerPushEvent, { readonly kind: "turn.activity" }>;
@@ -49,6 +49,50 @@ export interface WsEventBatcher {
   readonly flush: () => void;
   readonly dispose: () => void;
 }
+
+export const matchesSubscribeFilter = (
+  filter: SubscribeFilter,
+  event: ServerPushEvent,
+): boolean => {
+  if (filter.kind === "all") return true;
+  const threadIds = new Set(filter.threadIds);
+
+  switch (event.kind) {
+    case "thread.upserted":
+      return threadIds.has(event.thread.id);
+    case "thread.deleted":
+      return threadIds.has(event.threadId);
+    case "thread.rewound":
+      return threadIds.has(event.threadId);
+    case "thread.live":
+      return threadIds.has(event.live.threadId);
+    case "turn.upserted":
+      return threadIds.has(event.turn.threadId);
+    case "turn.delta":
+      return threadIds.has(event.threadId);
+    case "turn.activity":
+      return threadIds.has(event.activity.threadId);
+    case "approval.updated":
+      return threadIds.has(event.approval.threadId);
+    case "agent.delegation.upserted":
+      return (
+        threadIds.has(event.delegation.childThreadId) ||
+        threadIds.has(event.delegation.parentThreadId)
+      );
+    case "agent.delegation.question.upserted":
+      return (
+        threadIds.has(event.question.childThreadId) || threadIds.has(event.question.parentThreadId)
+      );
+    case "queue.updated":
+      return threadIds.has(event.threadId);
+    case "thread.environmentHandoff":
+      return threadIds.has(event.handoff.threadId);
+    case "checkpoint.created":
+      return threadIds.has(event.checkpoint.threadId);
+    default:
+      return false;
+  }
+};
 
 /**
  * Holds coalescable events in arrival order for one flush window. A later activity update for the

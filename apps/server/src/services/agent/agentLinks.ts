@@ -1,7 +1,12 @@
+import { formatThreadMarkdownLink } from "@scuttle/shared/threadLink";
+
 const escapeLinkText = (text: string): string => text.replace(/[[\]]/g, "\\$&");
 
-export const formatThreadLink = (title: string, threadId: string): string =>
-  `[${escapeLinkText(title.trim() || "Thread")}](scuttle-thread://${threadId})`;
+export const formatThreadLink = (
+  title: string,
+  threadId: string,
+  environmentId?: string | null,
+): string => formatThreadMarkdownLink(title, threadId, environmentId);
 
 export const formatIssueLink = (key: string, issueId: string): string =>
   `[${escapeLinkText(key)}](scuttle-issue://${issueId})`;

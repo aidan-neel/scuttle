@@ -9,7 +9,7 @@ import {
   type PresenceTone,
   quietForMs,
 } from "@/lib/livePresence.ts";
-import { liveStore } from "@/lib/liveStore.ts";
+import { useLiveStore } from "@/lib/liveStore.ts";
 import { cn } from "@/lib/utils.ts";
 
 const TONE: Record<PresenceTone, string> = {
@@ -17,9 +17,6 @@ const TONE: Record<PresenceTone, string> = {
   input: "text-attention",
   danger: "text-danger",
 };
-
-const readQuiet = (presence: Presence, threadId: string, nowMs: number) =>
-  quietForMs(presence, liveStore.lastEventAt(threadId), nowMs);
 
 function Part({
   className,
@@ -64,7 +61,8 @@ export function PresenceLine({
 }: PresenceLineProps) {
   const ticking = presence.since !== null;
   const now = useLiveNow(ticking);
-  const quiet = ticking ? readQuiet(presence, threadId, now) : null;
+  const store = useLiveStore();
+  const quiet = ticking ? quietForMs(presence, store.lastEventAt(threadId), now) : null;
 
   return (
     <div data-presence={presence.kind} className={cn("flex min-w-0 items-center gap-2", className)}>

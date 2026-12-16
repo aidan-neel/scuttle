@@ -59,7 +59,11 @@ struct ConnectionRecovery: View {
 
         Task {
             defer { retrying = false }
-            await store.refreshAccountAndWorkspaces()
+            if let id {
+                await store.reconnectEnvironment(id)
+            } else {
+                await store.reconnectAll()
+            }
 
             guard id == store.activeEnvironmentId, let chat, store.threadDetails[chat]?.error != nil else { return }
             await store.openThread(chat)
@@ -144,7 +148,7 @@ struct ConnectionRecovery: View {
                     if retrying { ActivitySpinner(size: 14) } else { ScuttleIcon(.refresh, size: 15) }
                 }
                 .frame(width: 16, height: 16)
-                Text("Retry")
+                Text("Reconnect")
             }
             .padding(.horizontal, 14).frame(height: 38)
             .background(palette.chipFill, in: Capsule())
@@ -152,6 +156,6 @@ struct ConnectionRecovery: View {
         .frame(minHeight: 44)
         .contentShape(Rectangle())
         .disabled(retrying)
-        .accessibilityLabel(retrying ? "Retrying" : "Retry")
+        .accessibilityLabel(retrying ? "Reconnecting" : "Reconnect")
     }
 }

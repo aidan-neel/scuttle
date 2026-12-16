@@ -24,7 +24,8 @@ import {
 } from "@/lib/sidebarDrawer.ts";
 import { SIDEBAR } from "@/lib/sidebarWidth.ts";
 import { cn } from "@/lib/utils.ts";
-import { NEW_THREAD_LOCATION } from "@/lib/workspaceTabRestore.ts";
+import { homeLocation } from "@/lib/workspaceScope.ts";
+import { useFleet } from "@/lib/fleet.tsx";
 import { COMPOSER_ID } from "./composerIds.ts";
 import { desktopChromeStyle } from "./desktopChromeVars.ts";
 import { LazySearchDialog } from "./lazyDialogs.ts";
@@ -65,8 +66,9 @@ export function ShellLayout({
   const [tabBarVisible, setTabBarVisible] = useState(false);
   const hasRouteHeader =
     tabBarVisible ||
-    location.pathname.startsWith("/threads/") ||
+    location.pathname.includes("/threads/") ||
     location.pathname.startsWith("/bots/") ||
+    location.pathname.startsWith("/cloud/agents/") ||
     location.pathname === "/issues" ||
     location.pathname === "/pulls" ||
     location.pathname === "/skills";
@@ -104,11 +106,12 @@ export function ShellLayout({
 
   const tabActionsRef = useRef<WorkspaceTabActions | null>(null);
 
-  const newThread = useCallback(() => {
-    void navigate({ ...NEW_THREAD_LOCATION, replace: location.pathname === "/" }).then(() =>
+  const environmentId = useFleet().current?.environment.id;
+  const newThread = () => {
+    void navigate({ ...homeLocation(environmentId), replace: location.pathname === "/" }).then(() =>
       document.getElementById(COMPOSER_ID)?.focus(),
     );
-  }, [navigate, location.pathname]);
+  };
 
   const sidebarProps = useMemo(
     () => ({
@@ -236,7 +239,7 @@ export function ShellLayout({
               {desktopChrome.showLogo && (
                 <Link
                   tabIndex={0}
-                  {...NEW_THREAD_LOCATION}
+                  {...homeLocation(environmentId)}
                   className="flex h-9 items-center rounded-control px-2 outline-none focus-visible:shadow-focus"
                 >
                   <ScuttleLogo className="text-fg" wordmark={false} />

@@ -158,6 +158,8 @@ export interface CloudAppOptions {
   readonly cloudUrlRejectedBy?: "SCUTTLE_CONNECT_URL" | "SCUTTLE_CLOUD_URL" | null;
   readonly telemetryBlockedBy?: "DO_NOT_TRACK" | "SCUTTLE_TELEMETRY" | null;
   readonly enableTelemetry?: boolean;
+  readonly enablePush?: boolean;
+  readonly autoSyncFleet?: boolean;
   readonly cloudProjects?: CloudProjectsServiceOptions;
   readonly cloudNow?: () => Date;
   readonly updateOptions?: UpdateServiceOptions;
@@ -189,8 +191,11 @@ export const runCloudApp = (
       undefined,
       {
         cloudFetch: options.fake.fetch,
+        enableRemoteHandoffs: false,
         ...(options.cloudNow === undefined ? {} : { cloudNow: options.cloudNow }),
         enableTelemetry: options.enableTelemetry ?? false,
+        pushNotifierOptions: { enabled: options.enablePush ?? false },
+        cloudFleetOptions: { autoSync: options.autoSyncFleet ?? false },
         ...(options.updateOptions === undefined ? {} : { updateOptions: options.updateOptions }),
         ...(options.cloudProjects === undefined
           ? {}

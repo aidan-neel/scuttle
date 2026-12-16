@@ -9,6 +9,7 @@ import {
   mayContainEntity,
   parsePrUrl,
   parseThreadTarget,
+  threadHref,
   prNumberLabel,
 } from "../../../src/components/thread/entityLinks.ts";
 
@@ -225,4 +226,13 @@ describe("linkifyText", () => {
       { kind: "text", text: typed },
     ]);
   });
+});
+
+test("explicit thread environments override the current machine and single segments inherit it", () => {
+  const explicit = parseThreadTarget("scuttle-thread://env_b/t1");
+  const relative = parseThreadTarget("scuttle-thread://t1");
+  if (!explicit || !relative) throw new Error("Expected valid thread targets.");
+  expect(threadHref(explicit, "env_a")).toBe("/e/env_b/threads/t1");
+  expect(threadHref(relative, "env_b")).toBe("/e/env_b/threads/t1");
+  expect(threadHref(relative)).toBe("/threads/t1");
 });

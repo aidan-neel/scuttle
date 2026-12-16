@@ -220,4 +220,21 @@ describe("response cache", () => {
       db.close();
     }
   });
+
+  it("never caches environment proxy paths", async () => {
+    const db = memoryDb();
+    try {
+      const cache = makeResponseCache(db);
+      const { counter, produce } = countingProducer();
+      const key = "/api/environments/env_b/proxy/api/workspace";
+
+      await Effect.runPromise(cachedJsonResponse(cache, key, produce()));
+      await Effect.runPromise(cachedJsonResponse(cache, key, produce()));
+
+      expect(counter.calls).toBe(2);
+      expect(cache.lookup(key)).toBeNull();
+    } finally {
+      db.close();
+    }
+  });
 });

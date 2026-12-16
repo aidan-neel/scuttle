@@ -13,12 +13,14 @@ const STATUS_BY_REASON = {
   unavailable: 503,
 } as const;
 
-const { respond } = makeResponders((error) =>
+export const environmentResponses = makeResponders((error) =>
   jsonError(
     error.message,
     error instanceof EnvironmentMoveError ? STATUS_BY_REASON[error.reason] : 400,
   ),
 );
+
+const { respond } = environmentResponses;
 
 export const handleEnvironmentApiRequest = (
   request: Request,

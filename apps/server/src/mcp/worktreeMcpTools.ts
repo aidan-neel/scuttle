@@ -1,3 +1,4 @@
+import { environmentId } from "./toolSchema.ts";
 import { WorktreeHandoffInput } from "@scuttle/contracts";
 import { ProjectId, ThreadId } from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
@@ -46,7 +47,11 @@ export const WORKTREE_MCP_TOOLS: ReadonlyArray<McpToolDefinition> = [
     title: "Worktree Status",
     description:
       "Report whether a thread (echoed as threadId, with its agentId and threadRole: agent-primary, worker, or thread) runs in a Git worktree: attached path, whether that checkout still `exists` on disk, branch, project root, dirty plus changedFileCount and up to 20 changedFiles, startFromOriginDefault, and `restorable` (a missing Scuttle-managed worktree whose branch is free, so scuttle_worktree_handoff with restore: true can recreate it), plus `delegatedWorktrees` (the worktrees of the 10 latest workers that thread delegated). changedFileCount counts each untracked file on its own (`git status --porcelain --untracked-files=all`), so it can exceed the line count of `git status --short`, which folds untracked directories. That default applies to new threads and delegated workers; scuttle_worktree_handoff carries HEAD and uncommitted changes unless you pass startFromOrigin or baseRef.",
-    inputSchema: { type: "object", properties: { threadId: threadIdProp }, required: [] },
+    inputSchema: {
+      type: "object",
+      properties: { environmentId, threadId: threadIdProp },
+      required: [],
+    },
   },
   {
     name: "scuttle_worktree_list",
@@ -56,6 +61,7 @@ export const WORKTREE_MCP_TOOLS: ReadonlyArray<McpToolDefinition> = [
     inputSchema: {
       type: "object",
       properties: {
+        environmentId,
         projectId: { type: "string", description: "Optional project ID." },
         scope: { type: "string", enum: ["scuttle", "all"], default: "scuttle" },
       },
@@ -70,6 +76,7 @@ export const WORKTREE_MCP_TOOLS: ReadonlyArray<McpToolDefinition> = [
     inputSchema: {
       type: "object",
       properties: {
+        environmentId,
         threadId: threadIdProp,
         branch: { type: "string", description: "Branch name (defaults to <prefix><slug>-<id>)." },
         baseRef: { type: "string", description: "Start the worktree cleanly from this ref." },

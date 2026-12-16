@@ -86,6 +86,11 @@ const gzipJsonResponse = (bytes: Uint8Array): Response => {
   return new Response(bytes, { status: 200, headers });
 };
 
+const isUncacheablePath = (key: string): boolean =>
+  key === "/api/environments" ||
+  key.startsWith("/api/environments/") ||
+  key.startsWith("/api/environments?");
+
 export const makeResponseCache = (
   db: Database,
   limits: ResponseCacheLimits = {},
@@ -136,6 +141,7 @@ export const makeResponseCache = (
   };
 
   const lookup = (key: string, options: ResponseCacheLookupOptions = {}): Response | null => {
+    if (isUncacheablePath(key)) return null;
     const entry = entries.get(key);
     if (entry === undefined) return null;
     const version = readVersion();
@@ -153,6 +159,7 @@ export const makeResponseCache = (
 
   const store = (key: string, response: Response): Effect.Effect<Response> =>
     Effect.promise(async () => {
+      if (isUncacheablePath(key)) return response;
       if (response.status !== 200) return response;
       const contentType = response.headers.get("content-type") ?? "";
       if (!contentType.toLowerCase().includes("application/json")) return response;

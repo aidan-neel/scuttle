@@ -1,7 +1,16 @@
 import type { Database } from "bun:sqlite";
-import type { QueuedTurn, SendTurnInput, Thread, ThreadTurn, TurnOrigin } from "@scuttle/contracts";
+import type {
+  AgentDelegation,
+  PendingApproval,
+  QueuedTurn,
+  SendTurnInput,
+  Thread,
+  ThreadTurn,
+  TurnOrigin,
+} from "@scuttle/contracts";
 import type { AgentId, ThreadId } from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
+import { isInboundParentThread } from "../environment/remote/inboundParents.ts";
 import { logRuntimeEvent } from "../runtimeLog.ts";
 import { listQueuedTurnsByThread } from "../threadQueueStore.ts";
 import { readThreadById } from "../threadStore.ts";
@@ -61,7 +70,7 @@ export type SendTurn<Id> = (
   options?: { readonly origin?: TurnOrigin },
 ) => Effect.Effect<ThreadTurn, AgentServiceError>;
 
-type WakeupReason = "stop_all" | "worker_settled" | "all_workers_settled";
+type WakeupReason = "stop_all" | "worker_settled" | "all_workers_settled" | "approval_pending";
 
 interface PendingWakeup {
   readonly timer: ReturnType<typeof setTimeout>;
@@ -87,11 +96,12 @@ export const makeDelegationWakeup = (deps: {
   const deferred = new Set<ThreadId>();
   const sending = new Set<ThreadId>();
   const stopNotes = new Map<ThreadId, string>();
+  const approvalNotes = new Map<ThreadId, string>();
   const queuedReasons = new Map<ThreadId, WakeupReason>();
   let disposed = false;
 
   const hasNews = (parentThreadId: ThreadId): boolean => {
-    if (stopNotes.has(parentThreadId)) return true;
+    if (stopNotes.has(parentThreadId) || approvalNotes.has(parentThreadId)) return true;
     const agent = readAgentByPrimaryThreadId(db, parentThreadId);
     const owner = agent ? { agentId: agent.id } : { parentThreadId };
     if (hasUnnotifiedResults(db, owner)) return true;
@@ -106,6 +116,7 @@ export const makeDelegationWakeup = (deps: {
 
   const forget = (parentThreadId: ThreadId) => {
     stopNotes.delete(parentThreadId);
+    approvalNotes.delete(parentThreadId);
     queuedReasons.delete(parentThreadId);
     forgetOwedWakeup(db, parentThreadId);
     if (!hasActiveDelegations(db, parentThreadId)) forgetFinalWakeup(db, parentThreadId);
@@ -117,6 +128,7 @@ export const makeDelegationWakeup = (deps: {
 
   const wakeupReason = (threadId: ThreadId, hasActiveWorkers: boolean): WakeupReason => {
     if (stopNotes.has(threadId)) return "stop_all";
+    if (approvalNotes.has(threadId)) return "approval_pending";
     return hasActiveWorkers ? "worker_settled" : "all_workers_settled";
   };
 
@@ -158,7 +170,7 @@ export const makeDelegationWakeup = (deps: {
   };
 
   const schedule = (parentThreadId: ThreadId) => {
-    if (disposed) return;
+    if (disposed || isInboundParentThread(db, parentThreadId)) return;
     startTimer(parentThreadId);
     try {
       oweWakeup(db, parentThreadId);
@@ -185,7 +197,8 @@ export const makeDelegationWakeup = (deps: {
       deferred.add(parentThreadId);
       return;
     }
-    if (isCanceledWorker(parentThreadId)) return forget(parentThreadId);
+    if (isInboundParentThread(db, parentThreadId) || isCanceledWorker(parentThreadId))
+      return forget(parentThreadId);
     if (!hasNews(parentThreadId)) {
       forget(parentThreadId);
       return settledWithoutWakeup(parentThreadId);
@@ -198,10 +211,12 @@ export const makeDelegationWakeup = (deps: {
     queuedReasons.delete(parentThreadId);
     sending.add(parentThreadId);
     const stopNote = stopNotes.get(parentThreadId);
+    const approvalNote = approvalNotes.get(parentThreadId);
     const reason = wakeupReason(parentThreadId, hasActiveDelegations(db, parentThreadId));
     const isPartial = reason === "worker_settled";
     const input: SendTurnInput = {
-      prompt: stopNote ?? (isPartial ? PARTIAL_WAKEUP_PROMPT : DELEGATION_WAKEUP_PROMPT),
+      prompt:
+        stopNote ?? approvalNote ?? (isPartial ? PARTIAL_WAKEUP_PROMPT : DELEGATION_WAKEUP_PROMPT),
     };
     const agent = readAgentByPrimaryThreadId(db, parentThreadId);
     const send = agent
@@ -213,6 +228,7 @@ export const makeDelegationWakeup = (deps: {
           Effect.sync(() => {
             logRuntimeEvent({ event: "wakeup.sent", threadId: parentThreadId, reason });
             if (stopNote !== undefined) stopNotes.delete(parentThreadId);
+            if (approvalNote !== undefined) approvalNotes.delete(parentThreadId);
             if (isPartial) awaitFinalWakeup(db, parentThreadId);
           }),
         ),
@@ -227,6 +243,7 @@ export const makeDelegationWakeup = (deps: {
             Effect.andThen(
               Effect.sync(() => {
                 stopNotes.delete(parentThreadId);
+                approvalNotes.delete(parentThreadId);
                 settledWithoutWakeup(parentThreadId);
               }),
             ),
@@ -243,11 +260,37 @@ export const makeDelegationWakeup = (deps: {
     isWakeup(turn) &&
     readThreadById(db, turn.threadId)?.status.kind === "idle";
 
+  const approvalPrompt = (delegation: AgentDelegation, approval: PendingApproval): string => {
+    const label =
+      delegation.key === undefined
+        ? `"${delegation.title}"`
+        : `${delegation.key} ("${delegation.title}")`;
+    const command = approval.command ? ` Command: \`${approval.command}\`.` : "";
+    return [
+      `Scuttle woke you: worker ${label} (delegation ${delegation.id}) is waiting on a permission prompt: ${approval.title}.${command}`,
+      `Review it with scuttle_task_status, then call scuttle_task_approve with {"delegationId":"${delegation.id}","approvalId":"${approval.id}","decision":"allow"|"deny"} (add "reason" when denying), or tell the user to answer it. Only the user can answer questions; use scuttle_task_answer for those.`,
+      "If you approve or deny, end your turn after the call; Scuttle wakes you again when the worker settles.",
+    ].join("\n");
+  };
+
   return {
     /** True while a thread's own workers will start its next turn. */
     awaitsWorkers: (threadId: ThreadId): boolean =>
       hasActiveDelegations(db, threadId) || hasNews(threadId),
     delegationLeftActive: schedule,
+    notifyApproval: (delegation: AgentDelegation, approval: PendingApproval) => {
+      if (disposed) return;
+      const parentThreadId = delegation.parentThreadId;
+      if (approvalNotes.has(parentThreadId)) return;
+      approvalNotes.set(parentThreadId, approvalPrompt(delegation, approval));
+      schedule(parentThreadId);
+    },
+    clearApproval: (parentThreadId: ThreadId) => {
+      if (!approvalNotes.delete(parentThreadId)) return;
+      if (hasNews(parentThreadId)) return;
+      cancelTimer(parentThreadId);
+      deferred.delete(parentThreadId);
+    },
     /** The user stopped this thread, so the workers it stopped with it must not wake it. */
     silence: (threadId: ThreadId) => {
       cancelTimer(threadId);
@@ -292,6 +335,7 @@ export const makeDelegationWakeup = (deps: {
       timers.clear();
       deferred.clear();
       stopNotes.clear();
+      approvalNotes.clear();
       queuedReasons.clear();
     },
   };

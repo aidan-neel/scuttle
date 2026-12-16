@@ -18,6 +18,7 @@ import * as Sqlite from "../persistence/Sqlite.ts";
 import { pruneAttachments } from "./AttachmentService.ts";
 import { makeAgentEnvironmentMove } from "./environment/agentEnvironmentMove.ts";
 import { localPlacementProblem } from "./environment/localPlacement.ts";
+import { RemoteDelegationSupervisor } from "./environment/remote/RemoteDelegationSupervisor.ts";
 import { environmentResolver } from "./environment/EnvironmentDirectory.ts";
 import * as EventBus from "./EventBus.ts";
 import * as GitForgeService from "./GitForgeService.ts";
@@ -200,7 +201,9 @@ export const makeAgentService = (options: AgentServiceOptions = DEFAULT_OPTIONS)
       promotionModel:
         options.promotionModel ?? makePromotionModel({ db, providers, dataDir: config.dataDir }),
     });
+    const supervisor = yield* RemoteDelegationSupervisor;
     const delegationOps = makeAgentDelegationOps({
+      cancelRemoteTask: supervisor.cancelRemoteTask,
       db,
       eventBus,
       projects,
@@ -218,11 +221,18 @@ export const makeAgentService = (options: AgentServiceOptions = DEFAULT_OPTIONS)
       ...omitUndefined({ wakeupDebounceMs: options.wakeupDebounceMs }),
     });
 
+    supervisor.bind({
+      delegationLeftActive: delegationOps.delegationLeftActive,
+      enqueueQuestion: bounceOps.enqueueQuestion,
+    });
+
     yield* Effect.acquireRelease(
       Effect.sync(() =>
         eventBus.subscribe((event) => {
           if (event.kind === "turn.upserted") delegationOps.handleTurnSettled(event.turn);
           if (event.kind === "thread.upserted") delegationOps.handleThreadUpserted(event.thread);
+          if (event.kind === "approval.updated")
+            delegationOps.handleApprovalUpdated(event.approval);
           if (event.kind === "queue.updated")
             delegationOps.handleQueueUpdated(event.threadId, event.queuedTurns);
           if (event.kind === "thread.deleted") delegationOps.handleThreadDeleted();
@@ -295,6 +305,7 @@ export const makeAgentService = (options: AgentServiceOptions = DEFAULT_OPTIONS)
           modelSelection: input.modelSelection,
           modelStack: input.modelStack,
           instructionsMd: input.instructionsMd,
+          useGlobalContext: input.useGlobalContext,
           checkInIntervalMinutes: input.checkInIntervalMinutes,
           environment,
         }),

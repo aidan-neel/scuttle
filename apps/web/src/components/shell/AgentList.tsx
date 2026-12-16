@@ -8,6 +8,7 @@ import { Skeleton } from "skullet/react";
 import { AgentContextMenuContent } from "@/components/agents/AgentActionsMenu.tsx";
 import { crewKeyLabel } from "@/components/agents/crewModel.ts";
 import { REMOVE_AGENT_DESCRIPTION } from "@/components/agents/removeAgentCopy.ts";
+import { FleetAgentRow } from "@/components/environment/FleetRows.tsx";
 import { BotIdenticon } from "@/components/ui/BotIdenticon.tsx";
 import { LazyMount } from "@/components/ui/LazyMount.tsx";
 import { preloadWhenIdle } from "@/components/ui/preloadableLazy.ts";
@@ -18,6 +19,7 @@ import { useOpenerReturnFocus } from "@/lib/openerReturnFocus.ts";
 import { removalNeighbors, useRemovalFocus } from "@/lib/removalFocus.ts";
 import { memoByRefs } from "@/lib/refMemo.ts";
 import { patchSidebarSkeletonHints, readSidebarSkeletonHints } from "@/lib/skeletonLayout.ts";
+import { useFleetAgents } from "@/lib/useFleetThreads.ts";
 import { cn } from "@/lib/utils";
 import {
   useWorkspaceActions,
@@ -37,9 +39,19 @@ const SORT_OPTIONS = [
   { value: "name", label: "Name" },
 ] as const satisfies ReadonlyArray<{ value: AgentSort; label: string }>;
 
-export const orderAgents = (agents: ReadonlyArray<Agent>, sort: AgentSort): ReadonlyArray<Agent> =>
-  agents.toSorted((a, b) => {
+type AgentOrder = Pick<Agent, "pinned" | "name" | "updatedAt">;
+
+const agentOf = (item: AgentOrder | { agent: AgentOrder }) => ("agent" in item ? item.agent : item);
+
+export const orderAgents = <T extends AgentOrder | { agent: AgentOrder }>(
+  agents: readonly T[],
+  sort: AgentSort,
+) =>
+  agents.toSorted((left, right) => {
+    const a = agentOf(left);
+    const b = agentOf(right);
     if (a.pinned !== b.pinned) return a.pinned ? -1 : 1;
+
     return sort === "name"
       ? a.name.localeCompare(b.name)
       : compareIsoDesc(a.updatedAt, b.updatedAt);
@@ -159,7 +171,7 @@ const AgentRow = memo(function AgentRow({ agent, isCurrent, isFiltered, actions 
 interface AgentListProps {
   readonly filterProjectId: ProjectId | null;
   readonly onFilterChange: (projectId: ProjectId | null) => void;
-  readonly onCreateAgent: () => void;
+  readonly onCreateAgent: (() => void) | undefined;
 }
 
 export function AgentList({ filterProjectId, onFilterChange, onCreateAgent }: AgentListProps) {
@@ -205,8 +217,12 @@ export function AgentList({ filterProjectId, onFilterChange, onCreateAgent }: Ag
       options: SORT_OPTIONS,
       onValueChange: (value) => setSort(value === "name" ? "name" : "recent"),
     },
-    { kind: "separator" },
-    { kind: "action", label: "New agent", onSelect: onCreateAgent },
+    ...(onCreateAgent
+      ? ([
+          { kind: "separator" },
+          { kind: "action", label: "New agent", onSelect: onCreateAgent },
+        ] as const)
+      : []),
     ...(filterProjectId === null ? [] : [clearFilter]),
   ];
 
@@ -225,8 +241,9 @@ export function AgentList({ filterProjectId, onFilterChange, onCreateAgent }: Ag
     },
   };
 
-  const orderedAgents = orderAgents(agents, sort);
-  const pinnedCount = orderedAgents.reduce((count, agent) => count + (agent.pinned ? 1 : 0), 0);
+  const rows = useFleetAgents(agents);
+  const orderedAgents = orderAgents(rows, sort);
+  const pinnedCount = orderedAgents.reduce((count, row) => count + (row.agent.pinned ? 1 : 0), 0);
   const unpinnedCount = orderedAgents.length - pinnedCount;
   const [skeletonHints] = useState(readSidebarSkeletonHints);
 
@@ -239,7 +256,7 @@ export function AgentList({ filterProjectId, onFilterChange, onCreateAgent }: Ag
   }, [loading, pinnedCount, unpinnedCount]);
 
   const skeletonCount = skeletonHints.pinnedAgents + skeletonHints.unpinnedAgents;
-  const showSkeleton = loading && agents.length === 0 && skeletonCount > 0;
+  const showSkeleton = loading && rows.length === 0 && skeletonCount > 0;
 
   const liveProfileAgent =
     profileAgent === null
@@ -248,20 +265,29 @@ export function AgentList({ filterProjectId, onFilterChange, onCreateAgent }: Ag
 
   return (
     <section aria-labelledby="agents-heading">
-      <SectionHeader
-        id="agents-heading"
-        title="Agents"
-        addLabel="New agent"
-        onAdd={onCreateAgent}
-        addRef={newBotRef}
-        menu={menu}
-      />
+      {onCreateAgent ? (
+        <SectionHeader
+          id="agents-heading"
+          title="Agents"
+          addLabel="New agent"
+          onAdd={onCreateAgent}
+          addRef={newBotRef}
+          menu={menu}
+        />
+      ) : (
+        <h2
+          id="agents-heading"
+          className="flex h-8 items-center pl-2 text-button font-medium text-fg"
+        >
+          Agents
+        </h2>
+      )}
 
       {showSkeleton ? (
         <Skeleton loading label="Loading agents">
           <SidebarAgentListSkeleton count={skeletonCount} />
         </Skeleton>
-      ) : agents.length === 0 && !loading ? (
+      ) : rows.length === 0 && !loading && onCreateAgent ? (
         <SidebarEmptyState
           mark={<BotIdenticon avatar={EMPTY_BOT_AVATAR} size="md" mood="sleeping" />}
           title="No agents yet"
@@ -270,15 +296,19 @@ export function AgentList({ filterProjectId, onFilterChange, onCreateAgent }: Ag
         />
       ) : (
         <ul ref={listRef} className="mt-0.5 flex flex-col gap-px">
-          {orderedAgents.map((agent) => (
-            <AgentRow
-              key={agent.id}
-              agent={agent}
-              isCurrent={pathname === `/bots/${agent.id}`}
-              isFiltered={filterProjectId === agent.projectId}
-              actions={rowActions}
-            />
-          ))}
+          {orderedAgents.map((row) =>
+            row.kind !== "local" ? (
+              <FleetAgentRow key={row.agent.id} row={row} />
+            ) : (
+              <AgentRow
+                key={row.agent.id}
+                agent={row.agent}
+                isCurrent={pathname === `/bots/${row.agent.id}`}
+                isFiltered={filterProjectId === row.agent.projectId}
+                actions={rowActions}
+              />
+            ),
+          )}
         </ul>
       )}
 

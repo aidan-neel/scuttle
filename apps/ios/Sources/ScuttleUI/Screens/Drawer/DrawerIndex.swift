@@ -40,7 +40,16 @@ struct DrawerIndex {
     var bots: [UnifiedBot] {
         let trimmed = trimmedQuery
         var byBotId: [String: UnifiedBot] = [:]
-        for source in connectedWorkspaces {
+        let workspaces = connectedWorkspaces
+        let connectedThreadsById = Dictionary(
+            workspaces.flatMap { $0.workspace.threads }.map { ($0.id, $0) },
+            uniquingKeysWith: { _, new in new }
+        )
+        let cloudThreadsById = Dictionary(
+            store.cloudThreads.filter { $0.deletedAt == nil }.map { ($0.id, $0.asThreadItem) },
+            uniquingKeysWith: { _, new in new }
+        )
+        for source in workspaces {
             let threadsById = Dictionary(uniqueKeysWithValues: source.workspace.threads.map { ($0.id, $0) })
             for bot in source.workspace.agents {
                 let thread = bot.threadId.flatMap { threadsById[$0] }
@@ -53,24 +62,27 @@ struct DrawerIndex {
                     bot: bot,
                     thread: thread
                 )
-                if scope == .archived && thread.map(prefs.archived) != true { continue }
-                if scope == .working {
-                    let busy = bot.status == "working" || (bot.activeDelegationCount ?? 0) > 0 || thread?.status.isRunning == true
-                    if !busy { continue }
-                }
-                if !trimmed.isEmpty {
-                    let hit = bot.name.localizedCaseInsensitiveContains(trimmed)
-                        || (bot.role?.localizedCaseInsensitiveContains(trimmed) ?? false)
-                        || (bot.purpose?.localizedCaseInsensitiveContains(trimmed) ?? false)
-                        || (bot.projectName?.localizedCaseInsensitiveContains(trimmed) ?? false)
-                        || (machine.name?.localizedCaseInsensitiveContains(trimmed) ?? false)
-                        || (source.name?.localizedCaseInsensitiveContains(trimmed) ?? false)
-                        || (thread.map { prefs.title($0).localizedCaseInsensitiveContains(trimmed) } ?? false)
-                    if !hit { continue }
-                }
+                if !matches(entry, search: trimmed, sourceName: source.name) { continue }
                 if let existing = byBotId[bot.id], !prefer(entry, over: existing) { continue }
                 byBotId[bot.id] = entry
             }
+        }
+        for cloudAgent in store.cloudAgents where cloudAgent.deletedAt == nil {
+            let bot = cloudAgent.asAgentItem
+            let thread = connectedThreadsById[cloudAgent.primaryThreadId]
+                ?? cloudThreadsById[cloudAgent.primaryThreadId]
+            let machine = ResolvedEnvironment(
+                store: store, prefs: prefs, hostId: cloudAgent.environmentId, bot: bot, thread: thread)
+            let entry = UnifiedBot(
+                envId: cloudAgent.environmentId,
+                machineName: machine.name,
+                machineOnline: machine.online,
+                bot: bot,
+                thread: thread
+            )
+            if !matches(entry, search: trimmed, sourceName: machine.name) { continue }
+            if let existing = byBotId[bot.id], !prefer(entry, over: existing) { continue }
+            byBotId[bot.id] = entry
         }
         return byBotId.values.filter { scope != .needsYou || $0.needsInput }.sorted { lhs, rhs in
             if (lhs.bot.pinned == true) != (rhs.bot.pinned == true) { return lhs.bot.pinned == true }
@@ -104,6 +116,24 @@ struct DrawerIndex {
         }
     }
 
+    private func matches(_ entry: UnifiedBot, search trimmed: String, sourceName: String?) -> Bool {
+        let thread = entry.thread
+        let bot = entry.bot
+        if scope == .archived && thread.map(prefs.archived) != true { return false }
+        if scope == .working {
+            let busy = bot.status == "working" || (bot.activeDelegationCount ?? 0) > 0 || thread?.status.isRunning == true
+            if !busy { return false }
+        }
+        guard !trimmed.isEmpty else { return true }
+        return bot.name.localizedCaseInsensitiveContains(trimmed)
+            || (bot.role?.localizedCaseInsensitiveContains(trimmed) ?? false)
+            || (bot.purpose?.localizedCaseInsensitiveContains(trimmed) ?? false)
+            || (bot.projectName?.localizedCaseInsensitiveContains(trimmed) ?? false)
+            || (entry.machineName?.localizedCaseInsensitiveContains(trimmed) ?? false)
+            || (sourceName?.localizedCaseInsensitiveContains(trimmed) ?? false)
+            || (thread.map { prefs.title($0).localizedCaseInsensitiveContains(trimmed) } ?? false)
+    }
+
     private func prefer(_ entry: UnifiedBot, over existing: UnifiedBot) -> Bool {
         if isCurrent(entry) != isCurrent(existing) { return isCurrent(entry) }
         let ownerOnline = store.environments.first { $0.id == entry.envId }?.isOnline == true
@@ -121,44 +151,43 @@ struct DrawerIndex {
 
     var threads: [UnifiedThread] {
         let trimmed = trimmedQuery
-        let allBotThreadIds = Set(connectedWorkspaces.flatMap { $0.workspace.agents.compactMap(\.threadId) })
+        let workspaces = connectedWorkspaces
+        let allBotThreadIds = Set(
+            workspaces.flatMap { $0.workspace.agents.compactMap(\.threadId) }
+                + store.cloudAgents.filter { $0.deletedAt == nil }.map(\.primaryThreadId)
+        )
         var byThreadId: [String: UnifiedThread] = [:]
 
-        for source in connectedWorkspaces {
+        for source in workspaces {
             for thread in source.workspace.threads {
                 if allBotThreadIds.contains(thread.id) || (thread.isWorker && !isFiltering) { continue }
                 let machine = ResolvedEnvironment(store: store, prefs: prefs, hostId: source.envId, thread: thread)
-                let archived = prefs.archived(thread)
-                if scope == .archived {
-                    guard archived else { continue }
-                } else if trimmed.isEmpty && archived {
-                    continue
-                }
-                if scope == .needsYou && !thread.status.isNeedsInput { continue }
-                if scope == .working && !thread.status.isRunning { continue }
-                if !trimmed.isEmpty {
-                    let title = prefs.title(thread)
-                    let hit = title.localizedCaseInsensitiveContains(trimmed)
-                        || thread.worker?.title.localizedCaseInsensitiveContains(trimmed) == true
-                        || thread.projectName.localizedCaseInsensitiveContains(trimmed)
-                        || (machine.name?.localizedCaseInsensitiveContains(trimmed) ?? false)
-                        || (source.name?.localizedCaseInsensitiveContains(trimmed) ?? false)
-                    if !hit { continue }
-                }
+                guard matches(thread, machine: machine, sourceName: source.name, search: trimmed) else { continue }
                 let entry = UnifiedThread(
                     envId: source.envId,
                     machineName: machine.name,
                     machineOnline: machine.online,
                     thread: thread
                 )
-                if let existing = byThreadId[thread.id] {
-                    if entry.machineOnline != existing.machineOnline ? entry.machineOnline : entry.thread.updatedAt > existing.thread.updatedAt {
-                        byThreadId[thread.id] = entry
-                    }
-                } else {
-                    byThreadId[thread.id] = entry
-                }
+                insert(entry, into: &byThreadId)
             }
+        }
+
+        for cloudThread in store.cloudThreads where cloudThread.deletedAt == nil {
+            let thread = cloudThread.asThreadItem
+            if allBotThreadIds.contains(thread.id) || (thread.isWorker && !isFiltering) { continue }
+            let machine = ResolvedEnvironment(
+                store: store, prefs: prefs, hostId: cloudThread.environmentId,
+                binding: cloudThread.environmentBinding
+            )
+            guard matches(thread, machine: machine, sourceName: machine.name, search: trimmed) else { continue }
+            let entry = UnifiedThread(
+                envId: cloudThread.environmentId,
+                machineName: machine.name,
+                machineOnline: machine.online,
+                thread: thread
+            )
+            insert(entry, into: &byThreadId)
         }
 
         let ordered = byThreadId.values.sorted { lhs, rhs in
@@ -170,6 +199,41 @@ struct DrawerIndex {
         let others = ordered.filter { prefs.archived($0.thread) || !prefs.pinned($0.thread) }
 
         return pinned + others
+    }
+
+    private func matches(
+        _ thread: ThreadItem,
+        machine: ResolvedEnvironment,
+        sourceName: String?,
+        search trimmed: String
+    ) -> Bool {
+        let archived = prefs.archived(thread)
+        if scope == .archived {
+            guard archived else { return false }
+        } else if trimmed.isEmpty && archived {
+            return false
+        }
+        if scope == .needsYou && !thread.status.isNeedsInput { return false }
+        if scope == .working && !thread.status.isRunning { return false }
+        guard !trimmed.isEmpty else { return true }
+        let title = prefs.title(thread)
+        return title.localizedCaseInsensitiveContains(trimmed)
+            || thread.worker?.title.localizedCaseInsensitiveContains(trimmed) == true
+            || thread.projectName.localizedCaseInsensitiveContains(trimmed)
+            || (machine.name?.localizedCaseInsensitiveContains(trimmed) ?? false)
+            || (sourceName?.localizedCaseInsensitiveContains(trimmed) ?? false)
+    }
+
+    private func insert(_ entry: UnifiedThread, into byThreadId: inout [String: UnifiedThread]) {
+        if let existing = byThreadId[entry.thread.id] {
+            if entry.machineOnline != existing.machineOnline {
+                if entry.machineOnline { byThreadId[entry.thread.id] = entry }
+            } else if entry.thread.updatedAt > existing.thread.updatedAt {
+                byThreadId[entry.thread.id] = entry
+            }
+        } else {
+            byThreadId[entry.thread.id] = entry
+        }
     }
 
     private var trimmedQuery: String {

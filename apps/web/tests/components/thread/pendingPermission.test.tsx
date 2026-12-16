@@ -63,6 +63,15 @@ describe("findPendingPermissionId", () => {
       findPendingPermissionId([turn([approval("stale")], { status: "interrupted" })]),
     ).toBeNull();
   });
+
+  it("ignores a permission left on an older turn once a newer turn exists", () => {
+    expect(
+      findPendingPermissionId([
+        turn([approval("stale")]),
+        turn([], { id: TurnId.make("turn-2"), status: "completed" }),
+      ]),
+    ).toBeNull();
+  });
 });
 
 describe("findPendingInput", () => {

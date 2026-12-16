@@ -11,6 +11,7 @@ import { isMemberActive, resolveLeadPresence, resolveWorkerPresence } from "@/li
 import { useLiveState, useThreadLive } from "@/lib/liveStore.ts";
 import { cn } from "@/lib/utils.ts";
 import { useWorkspaceSelector } from "@/lib/workspace.tsx";
+import { threadLocation, useWorkspaceTarget } from "@/lib/workspaceScope.ts";
 import { RailRow } from "./CrewRailRow.tsx";
 import { CrewRailSummary } from "./CrewRailSummary.tsx";
 import { liveOutputOf, OutputPeek } from "./CrewWorkerRow.tsx";
@@ -30,6 +31,8 @@ function WorkerNode({
   readonly onSelect: () => void;
 }) {
   const navigate = useNavigate();
+  const target = useWorkspaceTarget();
+  const environmentId = target.kind === "remote" ? target.environmentId : undefined;
   const live = useThreadLive(member.childThreadId);
   const presence = resolveWorkerPresence(live, member);
   const output = liveOutputOf(live);
@@ -46,6 +49,7 @@ function WorkerNode({
     >
       <RailRow
         name={member.name}
+        remote={member.remote}
         avatar={member.avatar}
         presence={presence}
         branch={member.branch}
@@ -54,7 +58,12 @@ function WorkerNode({
         done={member.status === "completed"}
         onSelect={onSelect}
         onOpen={() =>
-          void navigate({ to: "/threads/$threadId", params: { threadId: member.childThreadId } })
+          void navigate(
+            threadLocation(
+              member.remote?.threadId ?? member.childThreadId,
+              member.remote?.environment.id ?? environmentId,
+            ),
+          )
         }
       />
       <AnimatePresence initial={false}>
@@ -82,6 +91,8 @@ export function CrewRail({
   readonly className?: string;
 }) {
   const navigate = useNavigate();
+  const target = useWorkspaceTarget();
+  const environmentId = target.kind === "remote" ? target.environmentId : undefined;
   const close = useCloseCrewRail();
   const lead = useWorkspaceSelector((s) =>
     s.agents.find((agent) => agent.primaryThreadId === thread.id),
@@ -139,8 +150,8 @@ export function CrewRail({
           selected={false}
           done={false}
           onOpen={() =>
-            void (lead === undefined
-              ? navigate({ to: "/threads/$threadId", params: { threadId: thread.id } })
+            void (lead === undefined || environmentId !== undefined
+              ? navigate(threadLocation(thread.id, environmentId))
               : navigate({ to: "/bots/$agentId", params: { agentId: lead.id } }))
           }
         />

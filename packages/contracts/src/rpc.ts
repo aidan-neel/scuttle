@@ -36,6 +36,7 @@ import {
   DesignSelection,
 } from "./design.ts";
 import { GithubSyncUpdatedEvent } from "./githubIssues.ts";
+import { GlobalAgentContext } from "./globalAgentContext.ts";
 import { ThreadLive } from "./live.ts";
 import { ExternalMcpServer } from "./mcpServer.ts";
 import { ModelPerfRun } from "./performance.ts";
@@ -75,7 +76,22 @@ const HealthRequest = Schema.Struct({
   id: Schema.String,
 });
 
-export const RpcRequest = Schema.Union([PingRequest, HealthRequest]);
+export const SubscribeFilter = Schema.Union([
+  Schema.Struct({ kind: Schema.Literal("all") }),
+  Schema.Struct({
+    kind: Schema.Literal("workers"),
+    threadIds: Schema.Array(ThreadId),
+  }),
+]);
+export type SubscribeFilter = typeof SubscribeFilter.Type;
+
+const SubscribeRequest = Schema.Struct({
+  kind: Schema.Literal("subscribe"),
+  id: Schema.String,
+  filter: SubscribeFilter,
+});
+
+export const RpcRequest = Schema.Union([PingRequest, HealthRequest, SubscribeRequest]);
 export type RpcRequest = typeof RpcRequest.Type;
 
 const PongResponse = Schema.Struct({
@@ -97,7 +113,19 @@ const RpcErrorResponse = Schema.Struct({
   message: Schema.String,
 });
 
-export const RpcResponse = Schema.Union([PongResponse, HealthResponse, RpcErrorResponse]);
+const SubscribeResponse = Schema.Struct({
+  kind: Schema.Literal("response"),
+  id: Schema.String,
+  ok: Schema.Literal(true),
+  result: Schema.Struct({ filter: SubscribeFilter }),
+});
+
+export const RpcResponse = Schema.Union([
+  PongResponse,
+  HealthResponse,
+  RpcErrorResponse,
+  SubscribeResponse,
+]);
 export type RpcResponse = typeof RpcResponse.Type;
 
 const ProjectUpsertedEvent = Schema.Struct({
@@ -382,6 +410,11 @@ const TunnelClosedEvent = Schema.Struct({
   tunnelId: TunnelId,
 });
 
+const GlobalAgentContextUpdatedEvent = Schema.Struct({
+  kind: Schema.Literals(["globalAgentContext.updated"]),
+  context: GlobalAgentContext,
+});
+
 export const ServerPushEvent = Schema.Union([
   ProjectUpsertedEvent,
   ProjectDeletedEvent,
@@ -440,6 +473,7 @@ export const ServerPushEvent = Schema.Union([
   DevServerRemovedEvent,
   TunnelUpdatedEvent,
   TunnelClosedEvent,
+  GlobalAgentContextUpdatedEvent,
 ]);
 export type ServerPushEvent = typeof ServerPushEvent.Type;
 

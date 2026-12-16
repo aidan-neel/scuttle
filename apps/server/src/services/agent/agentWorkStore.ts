@@ -1,5 +1,5 @@
 import { omitUndefined } from "@scuttle/shared/object";
-import { AgentModelRole } from "@scuttle/contracts";
+import { AgentModelRole, RemoteWorkerRef, RemoteSyncState } from "@scuttle/contracts";
 import * as Schema from "effect/Schema";
 import type { Database } from "bun:sqlite";
 import type {
@@ -45,6 +45,10 @@ export {
 export { ACTIVE_STATUS_SQL, ensureDelegationSchema } from "./delegationSchema.ts";
 
 interface DelegationRow {
+  readonly environment_id: string | null;
+  readonly environment_name: string | null;
+  readonly remote_thread_id: string | null;
+  readonly remote_delegation_id: string | null;
   readonly id: string;
   readonly agent_id: string | null;
   readonly parent_thread_id: string;
@@ -95,7 +99,34 @@ export const formatDelegationMention = (
   d: Pick<AgentDelegation, "key" | "title" | "childThreadId">,
 ): string => (d.key ? `${formatDelegationLink(d)} ${d.title}` : formatDelegationLink(d));
 
-const rowToDelegation = (row: DelegationRow): AgentDelegation => ({
+const decodeRemote = Schema.decodeUnknownSync(RemoteWorkerRef);
+const decodeSync = Schema.decodeUnknownSync(Schema.fromJsonString(RemoteSyncState));
+
+const remoteRef = (db: Database, row: DelegationRow) => {
+  if (!row.environment_id) return undefined;
+  const mirror = db
+    .query<{ sync_json: string }, [string]>(
+      "SELECT sync_json FROM remote_delegation_mirror WHERE delegation_id = ?",
+    )
+    .get(row.id);
+
+  return decodeRemote({
+    environment: { id: row.environment_id, name: row.environment_name ?? row.environment_id },
+    threadId: row.remote_thread_id,
+    delegationId: row.remote_delegation_id,
+    sync: mirror
+      ? decodeSync(mirror.sync_json)
+      : {
+          kind: "stale",
+          at: null,
+          reason: "offline",
+          message: "Waiting for the first remote snapshot.",
+        },
+  });
+};
+
+const rowToDelegation = (db: Database, row: DelegationRow): AgentDelegation => ({
+  ...omitUndefined({ remote: remoteRef(db, row) }),
   id: AgentDelegationId.make(row.id),
   ...(row.agent_id !== null ? { agentId: AgentId.make(row.agent_id) } : {}),
   parentThreadId: ThreadId.make(row.parent_thread_id),
@@ -124,11 +155,11 @@ const queryDelegations = (db: Database, sql: string, ...params: (string | number
   db
     .query<DelegationRow, (string | number)[]>(sql)
     .all(...params)
-    .map(rowToDelegation);
+    .map((row) => rowToDelegation(db, row));
 
 const queryOneDelegation = (db: Database, sql: string, ...params: string[]) => {
   const row = db.query<DelegationRow, string[]>(sql).get(...params);
-  return row ? rowToDelegation(row) : null;
+  return row ? rowToDelegation(db, row) : null;
 };
 
 export const listDelegations = (
@@ -201,13 +232,13 @@ export const listActiveDelegations = (db: Database): ReadonlyArray<AgentDelegati
 export const listQueuedDelegations = (db: Database): ReadonlyArray<AgentDelegation> =>
   queryDelegations(
     db,
-    "SELECT * FROM agent_delegations WHERE status = 'queued' ORDER BY created_at ASC",
+    "SELECT * FROM agent_delegations WHERE environment_id IS NULL AND status = 'queued' ORDER BY created_at ASC",
   );
 
 export const countActiveDelegations = (db: Database): number =>
   db
     .query<{ readonly total: number }, []>(
-      `SELECT COUNT(*) AS total FROM agent_delegations WHERE status IN ${SLOT_STATUS_SQL}`,
+      `SELECT COUNT(*) AS total FROM agent_delegations WHERE environment_id IS NULL AND status IN ${SLOT_STATUS_SQL}`,
     )
     .get()?.total ?? 0;
 
@@ -238,7 +269,7 @@ export const listActiveDelegationLinks = (db: Database): ReadonlyArray<Delegatio
     parentThreadId: del.parentThreadId,
     childThreadId: del.childThreadId,
     status: del.status,
-    ...omitUndefined({ key: del.key }),
+    ...omitUndefined({ key: del.key, remote: del.remote }),
     title: del.title,
     role: del.role,
     providerId: del.modelSelection.providerId,

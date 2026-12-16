@@ -106,6 +106,11 @@ struct DrawerRow: View {
                 if !thread.projectName.isEmpty, thread.projectName != "No project" {
                     Text(thread.projectName).font(.geist(size: 14.5)).foregroundStyle(palette.fgSubtle)
                 }
+                if let machine = entry.machineName, !entry.machineOnline {
+                    Text("\(machine) · Offline")
+                        .font(.geist(size: 12.5))
+                        .foregroundStyle(palette.fgFaint)
+                }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.vertical, 7)
@@ -355,6 +360,11 @@ struct BotListRow: View {
                         .foregroundStyle(palette.fg)
                     subtitle
                         .font(.geist(size: 15.5))
+                    if let machine = entry.machineName, !entry.machineOnline {
+                        Text("\(machine) · Offline")
+                            .font(.geist(size: 12.5))
+                            .foregroundStyle(palette.fgFaint)
+                    }
                 }
                 .lineLimit(1)
                 Spacer(minLength: 6)

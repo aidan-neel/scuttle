@@ -49,6 +49,7 @@ import { ThreadTurnList } from "@/components/thread/ThreadTurnList.tsx";
 import { useTranscriptSelection } from "@/components/thread/useTranscriptSelection.ts";
 import { EnvironmentHandoffList } from "@/components/environment/EnvironmentHandoffCard.tsx";
 import { placeHandoffs } from "@/components/environment/handoffPlacement.ts";
+import { scopedKey, useWorkspaceTarget } from "@/lib/workspaceScope.ts";
 import { RemoteThreadNotice } from "@/components/environment/RemoteThreadNotice.tsx";
 import { visibleConversationTurns } from "@/components/thread/conversationTurns.ts";
 import { findPendingQuestion } from "@/components/thread/questionModel.ts";
@@ -87,6 +88,7 @@ export function ThreadView({
   const providers = useWorkspaceSelector((s) => s.providers);
   const { sendTurn, interruptTurn, stopWorkers, updateThread, compactThread, respondApproval } =
     useWorkspaceActions();
+  const target = useWorkspaceTarget();
   const scopedThreadId = detail.thread.id;
   const [notice, setNotice] = useState<{
     readonly threadId: string;
@@ -322,42 +324,48 @@ export function ThreadView({
             turns: detail.turns,
           })}
         />
-        <VoiceNoticeStack>
-          <QueuedTurnsTray {...queue.tray} />
-          <Composer
-            ref={composerRef}
-            id={threadComposerId(thread.id)}
-            draftKey={threadDraftKey(thread.id)}
-            compact
-            question={
-              pendingQuestion && {
-                approval: pendingQuestion,
-                onRespond: (approvalId, input) => respondApproval(thread.id, approvalId, input),
+        {!thread.environment && (
+          <VoiceNoticeStack>
+            <QueuedTurnsTray {...queue.tray} />
+            <Composer
+              ref={composerRef}
+              id={threadComposerId(thread.id)}
+              draftKey={scopedKey(target, threadDraftKey(thread.id))}
+              compact
+              question={
+                pendingQuestion && {
+                  approval: pendingQuestion,
+                  onRespond: (approvalId, input) => respondApproval(thread.id, approvalId, input),
+                }
               }
-            }
-            providers={providers}
-            modelSelection={thread.modelSelection}
-            onModelSelectionChange={handleModelSelectionChange}
-            running={isRunning}
-            stoppable={waiting !== null}
-            onSubmit={handleSubmit}
-            onStop={isRunning ? handleStop : handleStopWorkers}
-            interactionMode={thread.interactionMode}
-            onInteractionModeChange={handleInteractionModeChange}
-            runtimeMode={thread.runtimeMode}
-            onRuntimeModeChange={handleRuntimeModeChange}
-            onCompact={compacting ? undefined : handleCompact}
-            onClear={clear.onClear}
-            filesRoot={thread.cwd}
-            environment={<ThreadEnvironmentPill subject={{ kind: "thread", thread }} />}
-            status={status}
-            contextUsage={contextUsage}
-            threadCompactAtTokens={thread.compactAtTokens}
-            onCompactAtChange={(tokens) =>
-              updateThread(thread.id, { compactAtTokens: tokens }).then(() => undefined)
-            }
-          />
-        </VoiceNoticeStack>
+              providers={providers}
+              modelSelection={thread.modelSelection}
+              onModelSelectionChange={handleModelSelectionChange}
+              running={isRunning}
+              stoppable={waiting !== null}
+              onSubmit={handleSubmit}
+              onStop={isRunning ? handleStop : handleStopWorkers}
+              interactionMode={thread.interactionMode}
+              onInteractionModeChange={handleInteractionModeChange}
+              runtimeMode={thread.runtimeMode}
+              onRuntimeModeChange={handleRuntimeModeChange}
+              onCompact={compacting ? undefined : handleCompact}
+              onClear={clear.onClear}
+              filesRoot={thread.cwd}
+              environment={
+                target.kind === "local" && (
+                  <ThreadEnvironmentPill subject={{ kind: "thread", thread }} />
+                )
+              }
+              status={status}
+              contextUsage={contextUsage}
+              threadCompactAtTokens={thread.compactAtTokens}
+              onCompactAtChange={(tokens) =>
+                updateThread(thread.id, { compactAtTokens: tokens }).then(() => undefined)
+              }
+            />
+          </VoiceNoticeStack>
+        )}
       </ComposerDock>
       <RewindDialog {...rewind.dialog} />
     </HeightStepContext>

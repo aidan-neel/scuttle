@@ -20,6 +20,8 @@ import { useLiveNow } from "@/lib/liveClock.ts";
 import { formatLiveElapsed } from "@/lib/livePresence.ts";
 import { cn } from "@/lib/utils";
 import { useWorkspaceSelector } from "@/lib/workspace.tsx";
+import { threadLocation, useWorkspaceTarget } from "@/lib/workspaceScope.ts";
+import { threadHref } from "./entityLinks.ts";
 import { HoverCard, LINK_CLASS } from "./HoverCard.tsx";
 
 type SubagentStatus = AgentDelegation["status"] | "thread-running" | "thread-error" | "idle";
@@ -78,12 +80,16 @@ function WorkerElapsed({
 
 export function SubagentInlineLink({
   threadId,
+  environmentId,
   label,
 }: {
   readonly threadId: string;
+  readonly environmentId?: string | undefined;
   readonly label?: ReactNode;
 }) {
   const navigate = useNavigate();
+  const target = useWorkspaceTarget();
+  const current = target.kind === "remote" ? target.environmentId : undefined;
   // Each selector returns a stored object, so an event about another thread leaves this link alone.
   const thread = useWorkspaceSelector((s) => s.threads.find((t) => t.id === threadId));
   const delegation = useWorkspaceSelector((s) =>
@@ -125,20 +131,28 @@ export function SubagentInlineLink({
       ? nestedOwn.map((d) => ({ id: d.id, title: d.title, model: d.modelSelection.model }))
       : nestedFallback.map((l) => ({ id: l.delegationId, title: l.title, model: l.model }));
 
+  const remote = environmentId === undefined ? source?.remote : undefined;
+  const destination = {
+    threadId: remote?.threadId ?? threadId,
+    environmentId: environmentId ?? remote?.environment.id ?? current,
+  };
+  const foreign = environmentId !== undefined && environmentId !== current;
   const go = (event: MouseEvent) => {
     event.preventDefault();
-    void navigate({ to: "/threads/$threadId", params: { threadId } });
+    void navigate(threadLocation(destination.threadId, destination.environmentId));
   };
   const trigger = (
     <a
-      href={`/threads/${threadId}`}
+      href={threadHref(destination)}
       tabIndex={0}
       onClick={go}
       className={cn(LINK_CLASS, "font-medium whitespace-nowrap")}
     >
-      {label ?? key}
+      {label ?? (foreign ? threadId : key)}
     </a>
   );
+
+  if (foreign) return trigger;
 
   if (source === undefined && thread === undefined) {
     return (

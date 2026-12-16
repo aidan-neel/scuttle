@@ -93,10 +93,14 @@ export const updateActivityRow = (db: Database, item: ActivityItem): void => {
   );
 };
 
-export const insertApprovalRow = (db: Database, approval: PendingApproval): void => {
+export const insertApprovalRow = (
+  db: Database,
+  approval: PendingApproval,
+  resolution?: { readonly selectedOptionId: string; readonly resolvedAt: string },
+): void => {
   db.query(
-    `INSERT INTO approvals (id, thread_id, turn_id, kind, title, description, command, options_json, questions_json, status, selected_option_id, answers_json, dismissed, created_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, 0, ?)`,
+    `INSERT INTO approvals (id, thread_id, turn_id, kind, title, description, command, options_json, questions_json, status, selected_option_id, answers_json, dismissed, created_at, resolved_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, 0, ?, ?)`,
   ).run(
     approval.id,
     approval.threadId,
@@ -107,8 +111,10 @@ export const insertApprovalRow = (db: Database, approval: PendingApproval): void
     approval.command ?? null,
     JSON.stringify(approval.options),
     approval.questions ? JSON.stringify(approval.questions) : null,
-    approval.status,
+    resolution ? "resolved" : approval.status,
+    resolution?.selectedOptionId ?? null,
     approval.createdAt,
+    resolution?.resolvedAt ?? null,
   );
 };
 

@@ -12,6 +12,7 @@ import {
   ensurePlatformSchemas,
   repairCostSessionBaselines,
 } from "./platformSchemas.ts";
+import { ensureRemoteOrchestrationSchemas } from "./remoteOrchestrationSchemas.ts";
 import { ensureThreadFeatureSchemas, ensureThreadTriageSchemas } from "./threadSchemas.ts";
 
 // Bump CURRENT_SCHEMA_VERSION and add a versioned migration step for future schema changes.
@@ -66,7 +67,7 @@ const SCHEMA_TABLES_SQL = `
     provider_kind TEXT NOT NULL,
     model TEXT NOT NULL,
     effort TEXT,
-    runtime_mode TEXT NOT NULL DEFAULT 'auto',
+    runtime_mode TEXT NOT NULL DEFAULT 'full-access',
     interaction_mode TEXT NOT NULL DEFAULT 'default',
     status_json TEXT NOT NULL,
     settled_at TEXT,
@@ -392,6 +393,7 @@ export const applyScuttleMigrations = (db: Database): boolean => {
     const indexNames = readIndexNames(db);
     ensurePlatformSchemas(db);
     ensureDelegationColumns(db, indexNames);
+    ensureRemoteOrchestrationSchemas(db);
     ensureThreadTriageSchemas(db);
     ensureTurnCostIndex(db, indexNames);
     ensureDelegationCorrelationIndexes(db, indexNames);
@@ -410,6 +412,7 @@ export const applyScuttleMigrations = (db: Database): boolean => {
       ensurePerformanceSchema(db);
       ensurePlatformSchemas(db);
       ensureDelegationColumns(db);
+      ensureRemoteOrchestrationSchemas(db);
       ensureThreadTriageSchemas(db);
       if (version < 5) repairCostSessionBaselines(db);
       if (version < 6) ensureAgentPrimaryThreadUnique(db);
@@ -449,6 +452,7 @@ export const applyScuttleMigrations = (db: Database): boolean => {
         migrateV0ColumnsAndBackfill(db, migrateDelegations, migrateQuestions);
       }
       ensureV3Columns(db);
+      ensureRemoteOrchestrationSchemas(db);
       ensureThreadTriageSchemas(db);
       db.run(SCHEMA_INDEXES_SQL);
       ensureAgentPrimaryThreadUnique(db);

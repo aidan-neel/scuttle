@@ -1,4 +1,6 @@
 import type { Agent, AgentDelegationStatus, Thread } from "@scuttle/contracts";
+import { threadLocation } from "@/lib/workspaceScope.ts";
+import { WorkerMachine } from "@/components/thread/crew/WorkerMachine.tsx";
 import { useNavigate } from "@tanstack/react-router";
 import {
   DialogBody,
@@ -80,8 +82,8 @@ export function AgentWorkersDialog({
                   tabIndex={0}
                   data-worker-thread-id={worker.threadId}
                   onClick={() => openWorker(worker.threadId)}
-                  onMouseEnter={() => onPrefetchWorker?.(worker.threadId)}
-                  onFocus={() => onPrefetchWorker?.(worker.threadId)}
+                  onMouseEnter={() => !worker.remote && onPrefetchWorker?.(worker.threadId)}
+                  onFocus={() => !worker.remote && onPrefetchWorker?.(worker.threadId)}
                   className="grid w-full grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-x-3 gap-y-1 rounded-row px-3 py-2 text-left outline-none transition-colors duration-(--dur-hover) hover:bg-fg/5 focus-visible:shadow-(--shadow-focus)"
                 >
                   <span className="flex min-w-0 flex-col gap-0.5 max-sm:contents">
@@ -102,6 +104,7 @@ export function AgentWorkersDialog({
                     </span>
                     <span className="truncate text-meta text-fg-muted" title={worker.model}>
                       {worker.modelLabel}
+                      <WorkerMachine remote={worker.remote} />
                     </span>
                   </span>
                   <span className="text-right text-label text-fg-muted tabular-nums sm:min-w-14">
@@ -139,7 +142,10 @@ function WorkersModal(props: WorkersModalProps) {
   return (
     <AgentWorkersDialog
       {...props}
-      onOpenWorker={(threadId) => void navigate({ to: "/threads/$threadId", params: { threadId } })}
+      onOpenWorker={(threadId) => {
+        const remote = props.workers.find((worker) => worker.threadId === threadId)?.remote;
+        void navigate(threadLocation(remote?.threadId ?? threadId, remote?.environment.id));
+      }}
       onPrefetchWorker={(threadId) => void loadThreadDetail(threadId).catch(() => undefined)}
     />
   );

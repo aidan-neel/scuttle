@@ -7,7 +7,7 @@ import { resourceValue } from "@scuttle/client-runtime";
 import type { GitBranchInfo, WorktreeInfo } from "@scuttle/contracts";
 import { useState } from "react";
 import { useResource } from "@/lib/resourceCache.ts";
-import { SETTINGS_KEY, warmWorktreeData, worktreeSettingsCache } from "@/lib/worktreeResources.ts";
+import { useWorktreeResources, SETTINGS_KEY } from "@/lib/worktreeResources.ts";
 import { worktreeLabel } from "@/lib/worktreeLabel.ts";
 import { LocationPill } from "./LocationPill.tsx";
 import { LocationSwitcher, type SwitcherView } from "./LocationSwitcher.tsx";
@@ -220,6 +220,7 @@ export function NewThreadCheckoutPicker({
   readonly projectPath?: string | null;
   readonly onWarmBranches?: () => void;
 }) {
+  const { warmWorktreeData, worktreeSettingsCache } = useWorktreeResources();
   const settingsState = useResource(worktreeSettingsCache, SETTINGS_KEY);
   const settings = resourceValue(settingsState) ?? null;
   const summary = checkoutSummary(checkout, branch);

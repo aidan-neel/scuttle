@@ -50,8 +50,17 @@ export const resolveWebSocketUrl = (explicitBaseUrl?: string): string => {
     parsed.hash = "";
     return parsed.toString();
   }
-  const protocol = globalThis.location.protocol === "https:" ? "wss:" : "ws:";
-  return `${protocol}//${globalThis.location.host}/ws`;
+  const current =
+    typeof globalThis.location !== "undefined"
+      ? globalThis.location
+      : typeof window !== "undefined"
+        ? window.location
+        : null;
+  if (current === null) {
+    throw new Error("No browser location is available to resolve the WebSocket URL.");
+  }
+  const protocol = current.protocol === "https:" ? "wss:" : "ws:";
+  return `${protocol}//${current.host}/ws`;
 };
 
 export const fetchServerHealth = Effect.fn("ClientRuntime.fetchServerHealth")(function* (

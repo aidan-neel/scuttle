@@ -26,7 +26,7 @@ export const runDueCheckIns = (deps: {
     const agents = deps.listAgents();
     let ran = 0;
     for (const agent of agents) {
-      if (!isCheckInDue(agent, nowMs)) continue;
+      if (agent.environment || !isCheckInDue(agent, nowMs)) continue;
       const succeeded = yield* deps.runCheckIn(agent.id).pipe(
         Effect.as(true),
         Effect.catchCause(() => Effect.succeed(false)),

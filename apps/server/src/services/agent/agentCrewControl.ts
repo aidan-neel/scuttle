@@ -7,6 +7,7 @@ import {
 import { formatParentSteer } from "@scuttle/shared/crewSteer";
 import type { AgentDelegationId, ThreadId } from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
+import { readRemoteMirror } from "../environment/remote/remoteDelegationStore.ts";
 import type * as EventBus from "../EventBus.ts";
 import type * as ThreadService from "../ThreadService.ts";
 import { checkParentControl } from "../antigravityOrchestration.ts";
@@ -42,6 +43,10 @@ const notFound = (delegationId: string) =>
 
 export const makeCrewControl = (deps: {
   readonly db: Database;
+  readonly cancelRemoteTask: (
+    existing: AgentDelegation,
+    reason?: string,
+  ) => Effect.Effect<AgentDelegation>;
   readonly eventBus: EventBus.EventBus["Service"];
   readonly threads: ThreadService.ThreadService["Service"];
   readonly bounceOps: Pick<ReturnType<typeof makeAgentBounceOps>, "cancelForDelegation">;
@@ -55,6 +60,8 @@ export const makeCrewControl = (deps: {
     existing: AgentDelegation,
     reason?: string,
   ) {
+    if (existing.remote) return yield* deps.cancelRemoteTask(existing, reason);
+
     bounceOps.cancelForDelegation(existing.id, "Delegation canceled.", {
       restoreDelegation: false,
       ...(reason ? { answer: reason } : {}),
@@ -175,19 +182,30 @@ export const makeCrewControl = (deps: {
         `SELECT * FROM approvals WHERE status = 'pending' AND thread_id IN (${ids.map(() => "?").join(", ")}) ORDER BY created_at ASC`,
       )
       .all(...ids);
-    return rows.flatMap((row) => {
-      const worker = workers.get(row.thread_id);
-      if (!worker) return [];
-      return [
-        {
-          approval: rowToApproval(row),
-          delegationId: worker.id,
-          childThreadId: worker.childThreadId,
-          ...(worker.key !== undefined ? { key: worker.key } : {}),
-          title: worker.title,
-        },
-      ];
-    });
+    const remote = [...workers.values()].flatMap((worker) =>
+      worker.remote
+        ? (readRemoteMirror(db, worker.id)?.approvals ?? []).map((approval) => ({
+            ...approval,
+            threadId: worker.childThreadId,
+          }))
+        : [],
+    );
+
+    return [...rows.map(rowToApproval), ...remote]
+      .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
+      .flatMap((approval) => {
+        const worker = workers.get(approval.threadId);
+        if (!worker) return [];
+        return [
+          {
+            approval,
+            delegationId: worker.id,
+            childThreadId: worker.childThreadId,
+            ...(worker.key !== undefined ? { key: worker.key } : {}),
+            title: worker.title,
+          },
+        ];
+      });
   };
 
   return {

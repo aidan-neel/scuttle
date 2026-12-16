@@ -1,4 +1,9 @@
-import { BOTS_MCP_PATH, DEVICE_HUB_ROUTE_PREFIX, SPEECH_STREAM_PATH } from "@scuttle/contracts";
+import {
+  BOTS_MCP_PATH,
+  DEVICE_HUB_ROUTE_PREFIX,
+  SPEECH_STREAM_PATH,
+  type SubscribeFilter,
+} from "@scuttle/contracts";
 import type { ServerWebSocket } from "bun";
 import * as Effect from "effect/Effect";
 import * as ManagedRuntime from "effect/ManagedRuntime";
@@ -14,8 +19,12 @@ import { makeMcpSessionRegistry } from "./mcp/McpSessionRegistry.ts";
 import { createScuttleMcpHandler } from "./mcp/ScuttleMcpServer.ts";
 import { buildScuttleMcpDeps } from "./mcp/wireMcpDeps.ts";
 import { handleRpcMessage } from "./rpc.ts";
+import { createEnvironmentSocketRelay, routeEnvironmentSocket } from "./environmentSocketProxy.ts";
 import * as AgentService from "./services/AgentService.ts";
 import { makeBotMessaging } from "./services/botMessaging.ts";
+import { recoverHandoffs } from "./services/environment/remote/handoffRecovery.ts";
+import { RemoteDelegationSupervisor } from "./services/environment/remote/RemoteDelegationSupervisor.ts";
+import { EnvironmentTransport } from "./services/environment/remote/EnvironmentTransport.ts";
 import { CdpBrowserEngine } from "./services/browser/CdpBrowserEngine.ts";
 import { reapOrphanedChromium } from "./services/browser/chromiumProcess.ts";
 import type { HubSocketRelay } from "./services/device/DeviceHubProxy.ts";
@@ -30,7 +39,7 @@ import {
   serveStaticFile,
   type StaticAssetCache,
 } from "./staticAssets.ts";
-import { createWsEventBatcher } from "./wsEventBatcher.ts";
+import { createWsEventBatcher, matchesSubscribeFilter } from "./wsEventBatcher.ts";
 
 export { makeAppLayer };
 
@@ -47,6 +56,7 @@ const ORPHAN_REAP_DELAY_MS = 3_000;
 // Git, worktree, and usage work on slow Windows and WSL disks can outlast Bun's idle timeout.
 const LONG_RUNNING_API_PREFIXES = [
   `${DEVICE_HUB_ROUTE_PREFIX}/`,
+  "/api/environments/",
   "/api/threads",
   "/api/projects/",
   "/api/git/",
@@ -129,6 +139,8 @@ export const startScuttleServer = async (
       enableGithubIssueSync: process.env.SCUTTLE_GITHUB_ISSUE_SYNC !== "off",
       enableTaskScheduler: true,
       enableTelemetry: true,
+      cloudFleetOptions: { autoSync: process.env.NODE_ENV !== "test" },
+      pushNotifierOptions: { enabled: process.env.NODE_ENV !== "test" },
       cloudProjectsOptions: { autoSync: true },
       machineHeartbeatCredsPath: machineCredsPath(
         process.env,
@@ -170,13 +182,18 @@ export const startScuttleServer = async (
   type WsClientData =
     | { readonly kind: "rpc" }
     | { readonly kind: "voice"; readonly session: VoiceSocketSession }
-    | { readonly kind: "deviceHub"; readonly relay: HubSocketRelay };
+    | { readonly kind: "deviceHub"; readonly relay: HubSocketRelay }
+    | {
+        readonly kind: "environment";
+        readonly relay: ReturnType<typeof createEnvironmentSocketRelay>;
+      };
 
-  const clients = new Set<ServerWebSocket<WsClientData>>();
+  const clients = new Map<ServerWebSocket<WsClientData>, SubscribeFilter>();
   const wsEvents = createWsEventBatcher((event) => {
     if (clients.size === 0) return;
     const encoded = JSON.stringify(event);
-    for (const client of clients) {
+    for (const [client, filter] of clients) {
+      if (!matchesSubscribeFilter(filter, event)) continue;
       try {
         client.send(encoded);
       } catch {
@@ -213,6 +230,27 @@ export const startScuttleServer = async (
 
           if (request.method === "OPTIONS" && isAllowedLocalOrigin(origin)) {
             return apiPreflightResponse(origin);
+          }
+
+          if (
+            request.headers.get("upgrade")?.toLowerCase() === "websocket" &&
+            url.pathname.startsWith("/api/environments/")
+          ) {
+            const route = routeEnvironmentSocket(request, url);
+            if (route.kind === "reject") return route.response;
+            if (route.kind === "upgrade") {
+              const relay = createEnvironmentSocketRelay((handlers) =>
+                runtime.runPromise(
+                  Effect.flatMap(EnvironmentTransport, (transport) =>
+                    transport.subscribe(route.environmentId, handlers),
+                  ),
+                ),
+              );
+              const upgraded = bunServer.upgrade(request, { data: { kind: "environment", relay } });
+              return upgraded
+                ? undefined
+                : new Response("WebSocket upgrade failed", { status: 400 });
+            }
           }
 
           if (url.pathname === "/ws") {
@@ -286,7 +324,11 @@ export const startScuttleServer = async (
               ws.data.session.open(ws);
               return;
             }
-            clients.add(ws);
+            if (ws.data.kind === "environment") {
+              ws.data.relay.open(ws);
+              return;
+            }
+            clients.set(ws, { kind: "all" });
           },
           close(ws) {
             if (ws.data.kind === "deviceHub") {
@@ -295,6 +337,10 @@ export const startScuttleServer = async (
             }
             if (ws.data.kind === "voice") {
               ws.data.session.close();
+              return;
+            }
+            if (ws.data.kind === "environment") {
+              ws.data.relay.close();
               return;
             }
             clients.delete(ws);
@@ -308,8 +354,18 @@ export const startScuttleServer = async (
               ws.data.session.message(raw);
               return;
             }
+            if (ws.data.kind === "environment") {
+              ws.data.relay.message(raw);
+              return;
+            }
             const text = typeof raw === "string" ? raw : new TextDecoder().decode(raw);
-            const reply = await runtime.runPromise(handleRpcMessage(text));
+            const reply = await runtime.runPromise(
+              handleRpcMessage(text, {
+                onSubscribe: (filter) => {
+                  if (clients.has(ws)) clients.set(ws, filter);
+                },
+              }),
+            );
             ws.send(JSON.stringify(reply));
           },
         },
@@ -329,6 +385,11 @@ export const startScuttleServer = async (
   // The woken turns call this server back, so it has to be listening first.
   await runtime.runPromise(
     Effect.flatMap(AgentService.AgentService, (agents) => agents.resumeAfterRestart()),
+  );
+
+  await runtime.runPromise(recoverHandoffs());
+  await runtime.runPromise(
+    Effect.flatMap(RemoteDelegationSupervisor, (service) => service.start()),
   );
 
   const reapTimer = setTimeout(() => {

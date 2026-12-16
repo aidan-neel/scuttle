@@ -1,0 +1,391 @@
+import {
+  CloudAgent,
+  CloudAgentsSnapshot,
+  CloudGlobalAgentContext,
+  CloudThread,
+  CloudThreadDetailResponse,
+  CloudThreadsSnapshot,
+  type CloudThreadsQuery,
+  cloudThreadsSearch,
+  type ServerPushEvent,
+  type SwapCloudEnvironmentRequest,
+} from "@scuttle/contracts";
+import * as Context from "effect/Context";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Queue from "effect/Queue";
+import * as Schedule from "effect/Schedule";
+import * as Schema from "effect/Schema";
+import * as Semaphore from "effect/Semaphore";
+import * as Stream from "effect/Stream";
+import { ServerConfig } from "../config.ts";
+import { SqliteDatabase } from "../persistence/Sqlite.ts";
+import {
+  readGlobalAgentContext,
+  writeGlobalAgentContext,
+} from "../services/agent/globalAgentContextStore.ts";
+import { EnvironmentTransport } from "../services/environment/remote/EnvironmentTransport.ts";
+import { EventBus } from "../services/EventBus.ts";
+import { scanLocalGitProjects } from "../services/localGitProjects.ts";
+import { ProjectService } from "../services/ProjectService.ts";
+import { type CloudCall, type CloudFetch, makeCloudClient } from "./cloudClient.ts";
+import { type CloudError, CloudRequestError, CloudSignedOutError } from "./cloudErrors.ts";
+import { makeFleetCache } from "./cloudFleetCache.ts";
+import { localFleet } from "./cloudFleetExport.ts";
+import { makeReconciler, unsupported } from "./cloudFleetReconcile.ts";
+import { type CloudAuth, makeCloudSession } from "./cloudSession.ts";
+import { CloudStateStore } from "./cloudStateStore.ts";
+
+export interface CloudFleetStateOptions {
+  readonly autoSync?: boolean;
+  readonly fetch?: CloudFetch | undefined;
+  readonly now?: (() => Date) | undefined;
+}
+
+type Result<A> = Effect.Effect<A, CloudError>;
+
+export class CloudFleetStateService extends Context.Service<
+  CloudFleetStateService,
+  {
+    readonly listCloudAgents: () => Result<CloudAgentsSnapshot>;
+    readonly listCloudThreads: (query?: CloudThreadsQuery) => Result<CloudThreadsSnapshot>;
+    readonly getCloudThreadDetail: (id: string) => Result<CloudThreadDetailResponse>;
+    readonly syncCloudAgents: () => Result<CloudAgentsSnapshot>;
+    readonly syncCloudThreads: () => Result<CloudThreadsSnapshot>;
+    readonly sync: () => Result<void>;
+    readonly swapAgentEnvironment: (
+      id: string,
+      input: SwapCloudEnvironmentRequest,
+    ) => Result<CloudAgent>;
+    readonly swapThreadEnvironment: (
+      id: string,
+      input: SwapCloudEnvironmentRequest,
+    ) => Result<CloudThread>;
+  }
+>()("scuttle/server/CloudFleetStateService") {}
+
+const transient = (error: CloudError) =>
+  unsupported(error) ||
+  error._tag === "CloudUnavailableError" ||
+  (error._tag === "CloudRequestError" && (error.status >= 500 || error.status === 408));
+
+const changesFleet = (event: ServerPushEvent) => {
+  switch (event.kind) {
+    case "turn.upserted":
+      return event.turn.status !== "running";
+    case "agent.upserted":
+    case "agent.deleted":
+    case "agent.memory.upserted":
+    case "agent.memory.deleted":
+    case "agent.issue.upserted":
+    case "agent.issue.deleted":
+    case "thread.upserted":
+    case "thread.deleted":
+    case "thread.environmentHandoff":
+    case "globalAgentContext.updated":
+      return true;
+    default:
+      return false;
+  }
+};
+
+const time = (value: string | null) => (value ? Date.parse(value) : -Infinity);
+const recordPath = (kind: "agents" | "threads", id: string) =>
+  `/v1/${kind}/${encodeURIComponent(id)}`;
+
+export const layer = (options: CloudFleetStateOptions = {}) =>
+  Layer.effect(
+    CloudFleetStateService,
+    Effect.gen(function* () {
+      const config = yield* ServerConfig;
+      const { db } = yield* SqliteDatabase;
+      const bus = yield* EventBus;
+      const projects = yield* ProjectService;
+      const transport = yield* EnvironmentTransport;
+      const store = yield* CloudStateStore;
+      const session = makeCloudSession(store, () => config.cloud.url);
+      const client = makeCloudClient(options.fetch ?? fetch);
+      const cache = makeFleetCache(db);
+      const lock = yield* Semaphore.make(1);
+      const now = options.now ?? (() => new Date());
+
+      const useAccount = () => {
+        const active = session.activeSession();
+        if (active) cache.useAccount(active.issuer, active.user.id);
+
+        return active;
+      };
+
+      const request = <A>(
+        auth: CloudAuth,
+        method: CloudCall["method"],
+        path: string,
+        schema: Schema.Decoder<A>,
+        body?: unknown,
+      ) =>
+        Effect.gen(function* () {
+          if (session.activeSession()?.token !== auth.token)
+            return yield* new CloudSignedOutError();
+          const result = yield* client.request({ ...auth, method, path, body }, schema);
+          if (session.activeSession()?.token !== auth.token)
+            return yield* new CloudSignedOutError();
+
+          return result;
+        });
+
+      const detail = (auth: CloudAuth, id: string) =>
+        Effect.gen(function* () {
+          const value = yield* request(
+            auth,
+            "GET",
+            recordPath("threads", id),
+            CloudThreadDetailResponse,
+          );
+          if (value.thread.id !== id || value.turns.some((t) => t.threadId !== id)) {
+            return yield* new CloudRequestError({
+              status: 502,
+              detail: "Connect returned a different thread. Refresh the fleet.",
+            });
+          }
+          cache.threads.save([value.thread]);
+
+          return value;
+        });
+
+      const listCloudAgents = Effect.fn("CloudFleetStateService.listCloudAgents")(function* () {
+        useAccount();
+
+        return yield* session.authed((auth) =>
+          request(auth, "GET", "/v1/agents", CloudAgentsSnapshot).pipe(
+            Effect.tap((snapshot) =>
+              Effect.sync(() => cache.agents.save(snapshot.agents, snapshot.syncedAt, true)),
+            ),
+            Effect.catchIf(transient, () => Effect.sync(cache.listAgents)),
+          ),
+        );
+      });
+
+      const listCloudThreads = Effect.fn("CloudFleetStateService.listCloudThreads")(function* (
+        query: CloudThreadsQuery = {},
+      ) {
+        useAccount();
+        const search = cloudThreadsSearch(query);
+
+        return yield* session.authed((auth) =>
+          request(auth, "GET", "/v1/threads" + search, CloudThreadsSnapshot).pipe(
+            Effect.tap((snapshot) =>
+              Effect.sync(() => cache.threads.save(snapshot.threads, snapshot.syncedAt, !search)),
+            ),
+            Effect.catchIf(transient, () => Effect.sync(() => cache.listThreads(query))),
+          ),
+        );
+      });
+
+      const getCloudThreadDetail = Effect.fn("CloudFleetStateService.getCloudThreadDetail")(
+        function* (id: string) {
+          useAccount();
+
+          return yield* session.authed((auth) => detail(auth, id));
+        },
+      );
+
+      const syncContext = (auth: CloudAuth) =>
+        Effect.gen(function* () {
+          const path = "/v1/global-agent-context";
+          let remote = yield* request(auth, "GET", path, CloudGlobalAgentContext);
+          const local = readGlobalAgentContext(db);
+          if (time(local.updatedAt) > time(remote.updatedAt)) {
+            remote = yield* request(auth, "PUT", path, CloudGlobalAgentContext, local);
+          }
+          if (
+            remote.updatedAt &&
+            time(remote.updatedAt) > time(readGlobalAgentContext(db).updatedAt)
+          ) {
+            const context = writeGlobalAgentContext(
+              db,
+              { content: remote.content },
+              remote.updatedAt,
+            );
+            bus.publishSync({ kind: "globalAgentContext.updated", context });
+          }
+        }).pipe(Effect.catchIf(unsupported, () => Effect.void));
+
+      const prepare = (auth: CloudAuth) =>
+        Effect.gen(function* () {
+          const self = yield* transport.selfId();
+          const all = yield* projects.list();
+          const repos = yield* scanLocalGitProjects(all);
+          const local = localFleet(db, cache, self, repos);
+          const apply = makeReconciler(db, bus, projects, self, all, repos, (id) =>
+            detail(auth, id),
+          );
+
+          const agents = Effect.gen(function* () {
+            let snapshot: CloudAgentsSnapshot | undefined;
+            for (const batch of local.exportAgents()) {
+              snapshot = yield* request(
+                auth,
+                "POST",
+                "/v1/agents/sync",
+                CloudAgentsSnapshot,
+                batch,
+              );
+            }
+            if (!snapshot) return cache.listAgents();
+            cache.agents.save(snapshot.agents, snapshot.syncedAt, true);
+            for (const agent of snapshot.agents) yield* apply.applyAgent(agent);
+
+            return snapshot;
+          }).pipe(Effect.catchIf(unsupported, () => Effect.sync(cache.listAgents)));
+
+          const threads = Effect.gen(function* () {
+            let snapshot: CloudThreadsSnapshot | undefined;
+            for (const batch of local.exportThreads()) {
+              snapshot = yield* request(
+                auth,
+                "POST",
+                "/v1/threads/sync",
+                CloudThreadsSnapshot,
+                batch,
+              );
+            }
+            if (!snapshot) return cache.listThreads();
+            cache.threads.save(snapshot.threads, snapshot.syncedAt, true);
+            for (const thread of snapshot.threads) yield* apply.applyThread(thread);
+
+            return snapshot;
+          }).pipe(Effect.catchIf(unsupported, () => Effect.sync(cache.listThreads)));
+
+          return { self, agents, threads, ...apply };
+        });
+
+      const run = <A>(work: (auth: CloudAuth) => Result<A>) =>
+        lock.withPermit(
+          Effect.gen(function* () {
+            if (!store.get().sync.enabled)
+              return yield* new CloudRequestError({
+                status: 409,
+                detail: "Enable settings sync before syncing the fleet.",
+              });
+            useAccount();
+
+            return yield* session.authed(work);
+          }),
+        );
+
+      const syncCloudAgents = Effect.fn("CloudFleetStateService.syncCloudAgents")(() =>
+        run((auth) => prepare(auth).pipe(Effect.flatMap((f) => f.agents))),
+      );
+      const syncCloudThreads = Effect.fn("CloudFleetStateService.syncCloudThreads")(() =>
+        run((auth) => prepare(auth).pipe(Effect.flatMap((f) => f.threads))),
+      );
+      const sync = Effect.fn("CloudFleetStateService.sync")(() =>
+        run((auth) =>
+          Effect.gen(function* () {
+            const fleet = yield* prepare(auth);
+            yield* fleet.agents;
+            yield* fleet.threads;
+            yield* syncContext(auth);
+          }),
+        ),
+      );
+
+      const notifyPeer = (id: string | null, self: string | null) =>
+        Effect.gen(function* () {
+          if (!id || id === self) return;
+          const { environments } = yield* transport.listFleet();
+          const peer = environments.find((entry) => entry.environment.id === id)?.environment;
+          if (!peer || (peer.status !== "online" && !peer.relayConnected)) return;
+
+          yield* transport.request(peer.id, {
+            method: "POST",
+            path: "/api/cloud/fleet/sync",
+            allowLegacyRelay: true,
+          });
+        }).pipe(Effect.timeoutOption("5 seconds"), Effect.ignore);
+
+      const swap = <A extends CloudAgent | CloudThread>(
+        kind: "agents" | "threads",
+        id: string,
+        input: SwapCloudEnvironmentRequest,
+        schema: Schema.Decoder<A>,
+      ) =>
+        run((auth) =>
+          Effect.gen(function* () {
+            const fleet = yield* prepare(auth);
+            if (kind === "agents") yield* fleet.agents.pipe(Effect.ignore);
+            yield* fleet.threads.pipe(Effect.ignore);
+
+            const previous = kind === "agents" ? cache.agents.get(id) : cache.threads.get(id);
+            yield* notifyPeer(previous?.environmentId ?? null, fleet.self);
+
+            const body = { ...input, targetEnvironmentId: input.targetEnvironmentId ?? fleet.self };
+            const saved = yield* request(
+              auth,
+              "POST",
+              recordPath(kind, id) + "/environment",
+              schema,
+              body,
+            );
+            if (saved.id !== id || saved.environmentId !== body.targetEnvironmentId) {
+              return yield* new CloudRequestError({
+                status: 502,
+                detail: "Connect returned a different binding. Refresh the fleet.",
+              });
+            }
+            if ("primaryThreadId" in saved) {
+              cache.agents.save([saved]);
+              yield* fleet.applyAgent(saved, true);
+            } else {
+              cache.threads.save([saved]);
+              yield* fleet.applyThread(saved, true);
+            }
+            yield* notifyPeer(saved.environmentId, fleet.self);
+
+            return saved;
+          }),
+        );
+
+      const swapAgentEnvironment = Effect.fn("CloudFleetStateService.swapAgentEnvironment")(
+        (id: string, input: SwapCloudEnvironmentRequest) => swap("agents", id, input, CloudAgent),
+      );
+      const swapThreadEnvironment = Effect.fn("CloudFleetStateService.swapThreadEnvironment")(
+        (id: string, input: SwapCloudEnvironmentRequest) => swap("threads", id, input, CloudThread),
+      );
+
+      const changes = yield* Queue.sliding<void>(1);
+      const subscribe = () =>
+        bus.subscribe((event) => {
+          if (!changesFleet(event) || !store.get().sync.enabled || !session.activeSession()) return;
+          if (event.kind.endsWith(".deleted")) {
+            useAccount();
+            cache.recordDeletion(event, now().toISOString());
+          }
+          if (options.autoSync) Queue.offerUnsafe(changes, undefined);
+        });
+      yield* Effect.acquireRelease(Effect.sync(subscribe), (unsubscribe) =>
+        Effect.sync(unsubscribe),
+      );
+
+      if (options.autoSync) {
+        const tick = sync().pipe(Effect.ignore);
+        yield* Stream.fromQueue(changes).pipe(
+          Stream.debounce("1500 millis"),
+          Stream.runForEach(() => tick),
+          Effect.forkScoped,
+        );
+        yield* tick.pipe(Effect.repeat(Schedule.spaced("60 seconds")), Effect.forkScoped);
+      }
+
+      return CloudFleetStateService.of({
+        listCloudAgents,
+        listCloudThreads,
+        getCloudThreadDetail,
+        syncCloudAgents,
+        syncCloudThreads,
+        sync,
+        swapAgentEnvironment,
+        swapThreadEnvironment,
+      });
+    }),
+  );

@@ -16,6 +16,7 @@ public struct AgentItem: Codable, Sendable, Equatable, Identifiable {
     public let role: String?
     public let purpose: String?
     public let lastSummary: String?
+    public let useGlobalContext: Bool?
     public let threadId: String?
     public let projectId: String?
     public let projectName: String?
@@ -38,6 +39,7 @@ public struct AgentItem: Codable, Sendable, Equatable, Identifiable {
         role = try values.decodeIfPresent(String.self, forKey: .role)
         purpose = try values.decodeIfPresent(String.self, forKey: .purpose)
         lastSummary = try values.decodeIfPresent(String.self, forKey: .lastSummary)
+        useGlobalContext = try values.decodeIfPresent(Bool.self, forKey: .useGlobalContext)
         threadId = try values.decodeIfPresent(String.self, forKey: .threadId)
             ?? server.decodeIfPresent(String.self, forKey: .primaryThreadId)
         projectId = try values.decodeIfPresent(String.self, forKey: .projectId)
@@ -58,6 +60,7 @@ public struct AgentItem: Codable, Sendable, Equatable, Identifiable {
         role: String? = nil,
         purpose: String? = nil,
         lastSummary: String? = nil,
+        useGlobalContext: Bool? = nil,
         threadId: String? = nil,
         projectId: String? = nil,
         projectName: String? = nil,
@@ -75,6 +78,7 @@ public struct AgentItem: Codable, Sendable, Equatable, Identifiable {
         self.role = role
         self.purpose = purpose
         self.lastSummary = lastSummary
+        self.useGlobalContext = useGlobalContext
         self.threadId = threadId
         self.projectId = projectId
         self.projectName = projectName
@@ -186,6 +190,7 @@ public struct WorkspaceSnapshot: Codable, Sendable, Equatable {
     public let skillSettings: SkillSettings?
     public let modelTiers: ScopedModelTierConfigs?
     public let live: [ThreadLive]?
+    public let globalAgentContext: CloudGlobalAgentContext?
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -198,6 +203,7 @@ public struct WorkspaceSnapshot: Codable, Sendable, Equatable {
         skillSettings = try? c.decodeIfPresent(SkillSettings.self, forKey: .skillSettings)
         modelTiers = try? c.decodeIfPresent(ScopedModelTierConfigs.self, forKey: .modelTiers)
         live = try? c.decodeIfPresent(LossyArray<ThreadLive>.self, forKey: .live)?.elements
+        globalAgentContext = try? c.decodeIfPresent(CloudGlobalAgentContext.self, forKey: .globalAgentContext)
     }
 
     public init(
@@ -209,7 +215,8 @@ public struct WorkspaceSnapshot: Codable, Sendable, Equatable {
         skills: [ScuttleSkill]? = nil,
         skillSettings: SkillSettings? = nil,
         modelTiers: ScopedModelTierConfigs? = nil,
-        live: [ThreadLive]? = []
+        live: [ThreadLive]? = [],
+        globalAgentContext: CloudGlobalAgentContext? = nil
     ) {
         self.projects = projects
         self.threads = threads
@@ -220,6 +227,7 @@ public struct WorkspaceSnapshot: Codable, Sendable, Equatable {
         self.skillSettings = skillSettings
         self.modelTiers = modelTiers
         self.live = live
+        self.globalAgentContext = globalAgentContext
     }
 }
 

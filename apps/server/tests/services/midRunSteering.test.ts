@@ -140,7 +140,7 @@ describe("mid-run steering and assistant paragraph spacing", () => {
           mode: "steer",
         });
         expect(steered.kind).toBe("steered");
-        expect(decisions).toEqual([{ optionId: "decline", dismissed: true }]);
+        expect(decisions).toEqual([{ optionId: "", dismissed: true }]);
         expect((yield* threads.getDetail(created.thread.id)).thread.status.kind).toBe("running");
 
         yield* Effect.promise(() => steerStarted.promise);

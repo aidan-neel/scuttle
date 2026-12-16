@@ -1,6 +1,6 @@
 import type { LiveActivity, ServerPushEvent, ThreadLive } from "@scuttle/contracts";
 import type { ApprovalId } from "@scuttle/shared/ids";
-import { useSyncExternalStore } from "react";
+import { createContext, use, useSyncExternalStore } from "react";
 import { activityPresence } from "./livePresence.ts";
 
 export const LIVE_TAPE_LIMIT = 80;
@@ -148,12 +148,16 @@ export const createLiveStore = (now: () => number = Date.now): LiveStore => {
 
 export const liveStore = createLiveStore();
 
+export const LiveStoreContext = createContext(liveStore);
+export const useLiveStore = () => use(LiveStoreContext);
+
 export function useThreadLive(threadId: string | undefined): ThreadLive | undefined {
-  const read = () =>
-    threadId === undefined ? undefined : liveStore.getState().byThread.get(threadId);
-  return useSyncExternalStore(liveStore.subscribe, read, read);
+  const store = useLiveStore();
+  const read = () => (threadId === undefined ? undefined : store.getState().byThread.get(threadId));
+  return useSyncExternalStore(store.subscribe, read, read);
 }
 
 export function useLiveState(): LiveState {
-  return useSyncExternalStore(liveStore.subscribe, liveStore.getState);
+  const store = useLiveStore();
+  return useSyncExternalStore(store.subscribe, store.getState);
 }
