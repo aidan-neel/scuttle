@@ -13,6 +13,7 @@ import { WorkspaceProvider } from "@/lib/workspace.tsx";
 import { VoiceProvider } from "@/speech/VoiceContext.tsx";
 import { SettingsReturnBinding } from "./settingsNavigation.ts";
 import { ShellLayout } from "./ShellLayout.tsx";
+import { UpdateToast } from "./UpdateToast.tsx";
 import { WindowsEnvironmentPrompt } from "./WindowsEnvironmentPrompt.tsx";
 import { WorkspaceHeaderProvider } from "./WorkspaceHeaderContext.tsx";
 
@@ -51,6 +52,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               </WorkspaceHeaderProvider>
               <VoiceQuickSetup />
               <WindowsEnvironmentPrompt />
+              <UpdateToast />
             </VoiceProvider>
           </WorkspaceProvider>
         </SkulletProvider>
