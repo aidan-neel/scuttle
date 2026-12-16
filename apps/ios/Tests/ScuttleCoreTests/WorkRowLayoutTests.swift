@@ -13,6 +13,13 @@ struct WorkRowLayoutTests {
         #expect(height(status: "completed") == 0)
     }
 
+    @Test func localSendKeepsTheSameHeightWhileTheWorkLabelFadesIn() {
+        let receipt = height(status: "completed", duration: 2100)
+        #expect(receipt > 0)
+        #expect(height(status: "running", localSend: true) == receipt)
+        #expect(height(status: "completed", localSend: true) == 0)
+    }
+
     @Test func completedWorkKeepsOneCollapsedLineInConversation() {
         let receipt = height(status: "completed", history: true)
         #expect(height(status: "completed", thinking: "Checked the build") == receipt)
@@ -35,7 +42,7 @@ struct WorkRowLayoutTests {
 
     private func height(
         status: String, thinking: String = "", bot: Bool = true, duration: Double? = nil,
-        activities: [ActivityItem] = [], history: Bool = false
+        activities: [ActivityItem] = [], localSend: Bool = false, history: Bool = false
     ) -> CGFloat {
         let turn = ThreadTurn(
             id: "turn", threadId: "thread", userMessage: "Check", status: status,
@@ -46,7 +53,7 @@ struct WorkRowLayoutTests {
         let row = VStack(spacing: 0) {
             WorkProgressView(
                 turn: turn, thinkingText: thinking, running: status == "running",
-                bot: bot, replied: false, history: history, now: { start })
+                bot: bot, replied: false, localSend: localSend, history: history, now: { start })
             Color.clear.frame(width: 320, height: 1)
         }
 

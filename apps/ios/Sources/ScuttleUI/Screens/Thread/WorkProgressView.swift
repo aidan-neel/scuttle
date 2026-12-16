@@ -7,6 +7,7 @@ struct WorkProgressView: View {
     let running: Bool
     let bot: Bool
     let replied: Bool
+    var localSend = false
     var history = false
     var now: () -> Date = { .now }
 
@@ -46,9 +47,12 @@ struct WorkProgressView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            if visible {
+            if visible || (localSend && running) {
                 content
                     .workRowSpacing(bot: bot)
+                    .opacity(visible ? 1 : 0)
+                    .accessibilityHidden(!visible)
+                    .allowsHitTesting(visible)
                     .transition(.opacity.combined(with: .offset(y: -3)))
             }
         }

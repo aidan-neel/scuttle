@@ -47,6 +47,7 @@ struct OutgoingMessage {
     let index: Int
     let photos: [PhotoUpload]
     let sent = Date()
+    let id = UUID().uuidString
 }
 
 struct SendMotion: ViewModifier {
