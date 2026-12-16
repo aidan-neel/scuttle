@@ -68,6 +68,27 @@ export function BackgroundServiceRow({ compact = false }: { readonly compact?: b
 
   const issue = error ?? state?.error;
   const status = state ? labels[state.status] : error ? "Unavailable" : "Checking…";
+  const control = (
+    <div className="flex items-center gap-3">
+      <span role="status" className="inline-flex items-center gap-2 text-label text-fg-secondary">
+        <span
+          className={
+            state?.status === "running"
+              ? "size-2 rounded-full bg-success"
+              : "size-2 rounded-full bg-fg-faint"
+          }
+        />
+        {busy ? "Switching…" : status}
+      </span>
+      <Switch
+        aria-label={title}
+        disabled={busy || !state?.supported}
+        checked={state?.enabled ?? false}
+        onCheckedChange={(enabled) => void change(enabled)}
+      />
+    </div>
+  );
+
   const row = (
     <SettingsRow
       title={title}
@@ -88,29 +109,7 @@ export function BackgroundServiceRow({ compact = false }: { readonly compact?: b
           )}
         </>
       }
-      control={
-        <div className="flex items-center gap-3">
-          <span
-            role="status"
-            className="inline-flex items-center gap-2 text-label text-fg-secondary"
-          >
-            <span
-              className={
-                state?.status === "running"
-                  ? "size-2 rounded-full bg-success"
-                  : "size-2 rounded-full bg-fg-faint"
-              }
-            />
-            {busy ? "Switching…" : status}
-          </span>
-          <Switch
-            aria-label={title}
-            disabled={busy || !state?.supported}
-            checked={state?.enabled ?? false}
-            onCheckedChange={(enabled) => void change(enabled)}
-          />
-        </div>
-      }
+      control={control}
     />
   );
 
