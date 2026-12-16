@@ -1,64 +1,34 @@
 "use strict";
 
 const lens = window.scuttleLens;
+const { clamp, context, annotatedPng, promptText } = window.scuttleLensExport;
 const find = (selector) => document.querySelector(selector);
 const main = find("main");
 const stage = find("#stage");
-const image = find("img");
+const image = find("#backdrop");
+const cutouts = find("#cutouts");
 const editor = find("#editor");
 const note = find("textarea");
 const dimensions = find("#dimensions");
 const alertBox = find('[role="alert"]');
-const clamp = (value, min, max) => Math.max(min, Math.min(value, max));
 let session = null;
 let boxes = [];
 let active = null;
 let drag = null;
 let revision = 0;
+let submitting = false;
 
-function context(separator) {
-  const app = session.appName.trim();
-  const title = session.windowTitle.trim();
-
-  if (!app) return title;
-  if (!title || app.toLowerCase() === title.toLowerCase()) return app;
-
-  return app + separator + title;
-}
-
-function position(node, left, top, width, height) {
+function position(node, left, top) {
   node.style.left = left + "px";
   node.style.top = top + "px";
-  if (width !== undefined) node.style.width = width + "px";
-  if (height !== undefined) node.style.height = height + "px";
 }
 
-function layout() {
-  if (!session) return;
-
-  const { monitorBounds: screen, windowBounds: win, imageWidth, imageHeight } = session;
-  const scale = screen?.scaleFactor;
-  if (
-    win &&
-    scale > 0 &&
-    Math.abs(innerWidth - screen.width / scale) <= 2 &&
-    Math.abs(innerHeight - screen.height / scale) <= 2
-  ) {
-    position(
-      stage,
-      (win.x - screen.x) / scale,
-      (win.y - screen.y) / scale,
-      win.width / scale,
-      win.height / scale,
-    );
-  } else {
-    const available = Math.max(120, innerHeight - 116);
-    const fit = Math.min(1, Math.max(120, innerWidth - 56) / imageWidth, available / imageHeight);
-    const width = imageWidth * fit;
-    const height = imageHeight * fit;
-    position(stage, (innerWidth - width) / 2, 28 + (available - height) / 2, width, height);
-  }
-
+function layout({ x, y, width, height }) {
+  stage.style.left = x * 100 + "%";
+  stage.style.top = y * 100 + "%";
+  stage.style.width = width * 100 + "%";
+  stage.style.height = height * 100 + "%";
+  cutouts.setAttribute("transform", `translate(${x} ${y}) scale(${width} ${height})`);
   placeNotes();
 }
 
@@ -118,11 +88,17 @@ function remove(box) {
   render(active === box ? null : active);
 }
 
+function cutout() {
+  const hole = document.createElementNS("http://www.w3.org/2000/svg", "rect");
+  cutouts.append(hole);
+  return hole;
+}
+
 function createSelection(box) {
   const frame = find("#selection").content.firstElementChild.cloneNode(true);
-  const hole = document.createElementNS("http://www.w3.org/2000/svg", "rect");
   find("#boxes").append(frame);
-  find("#cutouts").append(hole);
+  if (!box && !boxes.length) cutouts.replaceChildren();
+  const hole = cutout();
 
   if (!box) frame.classList.add("drag");
   else {
@@ -150,7 +126,12 @@ function createSelection(box) {
 function render(selected) {
   active = selected;
   find("#boxes").replaceChildren();
-  find("#cutouts").replaceChildren();
+  cutouts.replaceChildren();
+  if (!boxes.length) {
+    const hole = cutout();
+    hole.setAttribute("width", 1);
+    hole.setAttribute("height", 1);
+  }
   find("#tags").replaceChildren();
 
   const count = boxes.length;
@@ -192,7 +173,7 @@ note.oninput = () => {
 };
 
 stage.onpointerdown = (event) => {
-  if (drag || event.button !== 0 || event.target.closest("button")) return;
+  if (submitting || drag || event.button !== 0 || event.target.closest("button")) return;
   event.preventDefault();
   stage.setPointerCapture(event.pointerId);
   const hit = boxes[event.target.closest(".box")?.dataset.position];
@@ -225,8 +206,8 @@ stage.onpointermove = (event) => {
 
   const rect = selectionRect(event);
   drag.draw(rect);
-  const width = Math.round(rect.width * session.imageWidth);
-  const height = Math.round(rect.height * session.imageHeight);
+  const width = Math.round(rect.width * session.cropWidth);
+  const height = Math.round(rect.height * session.cropHeight);
   dimensions.textContent = width + " × " + height;
   dimensions.hidden = false;
   position(
@@ -261,89 +242,15 @@ stage.onlostpointercapture = stage.onpointercancel = (event) => {
   if (drag?.id === event.pointerId) endDrag();
 };
 
-function annotatedPng() {
-  const HALO = "rgba(0, 0, 0, 0.72)";
-  const width = session.imageWidth;
-  const height = session.imageHeight;
-  const canvas = document.createElement("canvas");
-  canvas.width = width;
-  canvas.height = height;
-  const ctx = canvas.getContext("2d");
-  if (ctx === null) throw new Error("Canvas rendering is unavailable.");
-  ctx.drawImage(image, 0, 0, width, height);
-
-  const unit = Math.max(1, Math.min(width, height) / 1080);
-  const hairline = Math.round(unit);
-  const handle = 6 * hairline;
-  const fontSize = Math.round(12 * unit);
-  const badgeHeight = Math.round(20 * unit);
-  const inset = Math.round(7 * unit);
-  ctx.font = `700 ${fontSize}px Inter, system-ui, sans-serif`;
-  ctx.textAlign = "center";
-  ctx.textBaseline = "middle";
-
-  for (const box of boxes) {
-    const left = clamp(Math.round(box.x * width), 0, width);
-    const top = clamp(Math.round(box.y * height), 0, height);
-    const right = clamp(Math.round((box.x + box.width) * width), left, width);
-    const bottom = clamp(Math.round((box.y + box.height) * height), top, height);
-
-    ctx.beginPath();
-    ctx.rect(left, top, right - left, bottom - top);
-    ctx.strokeStyle = HALO;
-    ctx.lineWidth = 4 * hairline;
-    ctx.stroke();
-    ctx.strokeStyle = "rgba(255, 255, 255, 0.96)";
-    ctx.lineWidth = 2 * hairline;
-    ctx.stroke();
-
-    ctx.beginPath();
-    for (const x of [left, right]) {
-      for (const y of [top, bottom]) {
-        ctx.rect(x - handle / 2, y - handle / 2, handle, handle);
-      }
-    }
-
-    ctx.strokeStyle = HALO;
-    ctx.stroke();
-    ctx.fillStyle = "white";
-    ctx.fill();
-
-    const label = String(box.index);
-    const badgeWidth = Math.max(badgeHeight, Math.ceil(ctx.measureText(label).width + 10 * unit));
-    const badgeLeft = clamp(left + inset, hairline, width - badgeWidth - hairline);
-    const badgeTop = clamp(top + inset, hairline, height - badgeHeight - hairline);
-
-    ctx.beginPath();
-    ctx.roundRect(badgeLeft, badgeTop, badgeWidth, badgeHeight, 5 * unit);
-    ctx.fillStyle = "rgba(24, 24, 27, 0.92)";
-    ctx.fill();
-    ctx.strokeStyle = "rgba(255, 255, 255, 0.9)";
-    ctx.lineWidth = hairline;
-    ctx.stroke();
-
-    ctx.fillStyle = "white";
-    ctx.fillText(label, badgeLeft + badgeWidth / 2, badgeTop + badgeHeight / 2 + fontSize * 0.04);
-  }
-
-  return canvas.toDataURL("image/png").split(",")[1];
-}
-
-function promptText() {
-  const label = context(" — ");
-  const header = label ? "[Lens: " + label + "]" : "";
-  const notes = boxes.map((box) => box.index + ". " + (box.note.trim() || "(highlighted region)"));
-
-  return [header, notes.join("\n")].filter(Boolean).join("\n\n") || "Captured screenshot.";
-}
-
 function clear() {
   revision++;
   session = null;
+  submitting = false;
   boxes = [];
   main.hidden = true;
   if (drag) endDrag();
   else render(null);
+  image.onload = null;
   image.removeAttribute("src");
   alertBox.hidden = true;
   alertBox.textContent = "";
@@ -357,40 +264,26 @@ function showError(error) {
 }
 
 async function submit() {
-  if (!session || session.targetThreadId === null || drag || !image.naturalWidth) return;
+  if (submitting || !session || drag || main.hidden) return;
 
-  const { sessionId, appName, windowTitle, targetThreadId } = session;
-  const capture = session;
-  let imageBase64;
+  const current = session;
+  const { sessionId, appName, windowTitle, targetThreadId } = current;
+  submitting = true;
   try {
-    imageBase64 = annotatedPng();
+    await lens.submit({
+      sessionId,
+      appName,
+      windowTitle,
+      targetThreadId,
+      boxes,
+      imageBase64: annotatedPng(image, current, boxes),
+      mimeType: "image/png",
+      prompt: promptText(current, boxes),
+    });
+    if (session === current) clear();
   } catch (error) {
-    showError(error);
-    return;
-  }
-
-  const payload = {
-    sessionId,
-    appName,
-    windowTitle,
-    targetThreadId,
-    boxes,
-    imageBase64,
-    mimeType: "image/png",
-    prompt: promptText(),
-  };
-
-  clear();
-  const sent = revision;
-  try {
-    await lens.submit(payload);
-  } catch (error) {
-    if (sent !== revision) return;
-    await openSession(capture);
-    if (session !== capture) return;
-
-    boxes = payload.boxes;
-    render(null);
+    if (session !== current) return;
+    submitting = false;
     showError(error);
   }
 }
@@ -403,9 +296,9 @@ function cancel() {
 find("#send").onclick = find("#enter").onclick = submit;
 find("#close").onclick = cancel;
 find("#remove").onclick = () => remove(active);
-window.addEventListener("resize", layout);
+window.addEventListener("resize", placeNotes);
 window.addEventListener("keydown", (event) => {
-  if (event.isComposing || event.defaultPrevented || !session) return;
+  if (event.isComposing || event.defaultPrevented || submitting || !session) return;
 
   if (event.key === "Escape") {
     event.preventDefault();
@@ -421,45 +314,52 @@ window.addEventListener("keydown", (event) => {
   }
 
   if (
-    (event.ctrlKey || event.metaKey) &&
-    !event.shiftKey &&
-    !event.altKey &&
-    event.key.toLowerCase() === "z" &&
-    document.activeElement !== note &&
-    !drag &&
-    boxes.length
-  ) {
-    event.preventDefault();
-    remove(boxes.at(-1));
-  }
+    event.shiftKey ||
+    event.altKey ||
+    !(event.ctrlKey || event.metaKey) ||
+    event.key.toLowerCase() !== "z"
+  )
+    return;
+
+  const editing = document.activeElement === note;
+  if (!drag && editing && note.value.length) return;
+
+  event.preventDefault();
+  if (!drag && !boxes.length) return;
+
+  event.stopPropagation();
+  if (drag) endDrag();
+  else remove(editing && active ? active : boxes.at(-1));
 });
 
-async function openSession(next) {
+function openSession(next) {
   if (next && session?.sessionId === next.sessionId) return;
   clear();
   if (!next) return;
 
   session = next;
-  const disabled = next.targetThreadId === null;
-  find("#send").disabled = find("#enter").disabled = disabled;
-  find("#warning").hidden = !disabled;
-  find("#thread").hidden = disabled;
-  find("#title").textContent = find("#title").title = next.targetThreadTitle ?? "Open thread";
-  find("#context").textContent = find("#context").title = context(" · ") || "Screen capture";
-  image.src = "data:image/png;base64," + next.imageBase64;
+  const composer = next.targetThreadId === null;
+  const action = composer ? "Add to composer" : "Send";
+  find("#action").textContent = action;
+  find("#enter").setAttribute("aria-label", composer ? action : "Send capture");
+  find("#title").textContent = find("#title").title = composer
+    ? "New thread"
+    : (next.targetThreadTitle ?? "Open thread");
+  find("#context").textContent = find("#context").title = context(next, " · ") || "Screen capture";
 
-  try {
-    await image.decode();
-  } catch {
+  image.onload = async () => {
+    try {
+      await image.decode();
+    } catch {
+      return;
+    }
+
     if (session !== next) return;
-    showError("Could not load the screenshot. Press Esc and capture the window again.");
-    find("#send").disabled = find("#enter").disabled = true;
-  }
-
-  if (session !== next) return;
-  main.hidden = false;
-  layout();
-  lens.ready(next.sessionId);
+    main.hidden = false;
+    layout(next.crop);
+    lens.ready(next.sessionId);
+  };
+  image.src = next.imageUrl;
 }
 
 lens.onSession(openSession);

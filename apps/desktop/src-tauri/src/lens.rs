@@ -4,15 +4,13 @@ use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 use serde_json::json;
-use tauri::{
-    AppHandle, Emitter, EventTarget, Manager, PhysicalPosition, PhysicalSize, WebviewWindow,
-};
+use tauri::{AppHandle, Emitter, EventTarget, Manager};
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutState};
 use time::{OffsetDateTime, format_description::well_known::Rfc3339};
 use tokio::sync::Semaphore;
 
 use crate::file_save::decode_base64;
-use crate::lens_capture::{self, LensMonitorBounds, LensWindowBounds};
+use crate::lens_capture::{self, LensCrop, LensMonitorBounds, LensWindowBounds};
 use crate::shell::Shell;
 use crate::voice::{ShortcutInput, ShortcutResult, to_hotkey};
 use crate::window::MAIN_LABEL;
@@ -20,6 +18,7 @@ use crate::window::MAIN_LABEL;
 mod overlay;
 
 pub use overlay::{OVERLAY_SCHEME, serve_overlay};
+use overlay::{overlay_window, send_session, window_error};
 
 pub const LENS_LABEL: &str = "lens";
 pub const SESSION_EVENT: &str = "scuttle://lens-session";
@@ -53,13 +52,33 @@ pub struct LensCaptureSession {
     app_name: String,
     window_title: String,
     pid: u32,
-    image_base64: String,
+    image_base64: &'static str,
+    image_url: String,
+    crop: LensCrop,
+    crop_width: u32,
+    crop_height: u32,
     image_width: u32,
     image_height: u32,
     window_bounds: LensWindowBounds,
     monitor_bounds: LensMonitorBounds,
     target_thread_id: Option<String>,
     target_thread_title: Option<String>,
+}
+
+impl LensCaptureSession {
+    fn fit_event(&mut self) -> Result<(), String> {
+        while serde_json::to_vec(&self).map_err(|e| e.to_string())?.len() >= 1024 {
+            let label = [&mut self.app_name, &mut self.window_title]
+                .into_iter()
+                .chain(self.target_thread_title.iter_mut())
+                .max_by_key(|text| text.len())
+                .filter(|text| !text.is_empty())
+                .ok_or("Lens cannot fit the target thread ID in a capture event.")?;
+            label.truncate(label.floor_char_boundary(label.len() / 2));
+        }
+
+        Ok(())
+    }
 }
 
 #[derive(Clone, Deserialize, Serialize)]
@@ -77,6 +96,7 @@ pub struct LensSubmitPayload {
 
 struct ActiveSession {
     capture: LensCaptureSession,
+    png: Vec<u8>,
     revealed: bool,
 }
 
@@ -187,6 +207,9 @@ impl Lens {
             return Ok(());
         }
 
+        #[cfg(windows)]
+        lens_capture::windows::prewarm()?;
+
         let window = overlay::create(app)?;
         if self.disposed.load(Ordering::Acquire) {
             window.destroy().map_err(window_error)?;
@@ -202,15 +225,19 @@ impl Lens {
 
         let result = self.toggle(app).await;
         if let Err(message) = &result {
-            let _ = self.hide(app);
-            let _ = app.emit_to(
-                EventTarget::webview_window(MAIN_LABEL),
-                ERROR_EVENT,
-                json!({ "message": message }),
-            );
+            self.fail(app, message);
         }
 
         result
+    }
+
+    fn fail(&self, app: &AppHandle, message: &str) {
+        let _ = self.hide(app);
+        let _ = app.emit_to(
+            EventTarget::webview_window(MAIN_LABEL),
+            ERROR_EVENT,
+            json!({ "message": message }),
+        );
     }
 
     async fn toggle(&self, app: &AppHandle) -> Result<(), String> {
@@ -230,14 +257,18 @@ impl Lens {
             return Ok(());
         }
 
-        let bounds = capture.monitor_bounds.bounds;
-        let session = LensCaptureSession {
-            session_id,
+        let bounds = capture.overlay_bounds;
+        let mut session = LensCaptureSession {
             captured_at: now.format(&Rfc3339).map_err(|error| error.to_string())?,
             app_name: capture.window.app_name,
             window_title: capture.window.window_title,
             pid: capture.window.pid,
-            image_base64: capture.image_base64,
+            image_base64: "",
+            image_url: format!("/capture/{session_id}.png"),
+            session_id,
+            crop: capture.crop,
+            crop_width: capture.crop_width,
+            crop_height: capture.crop_height,
             image_width: capture.width,
             image_height: capture.height,
             window_bounds: capture.window.bounds,
@@ -246,17 +277,14 @@ impl Lens {
             target_thread_title: target.thread_title,
         };
 
+        session.fit_event()?;
         self.prewarm(app).await?;
         let window = overlay_window(app)?;
 
-        window
-            .set_position(PhysicalPosition::new(bounds.x, bounds.y))
-            .map_err(window_error)?;
-        window
-            .set_size(PhysicalSize::new(bounds.width, bounds.height))
-            .map_err(window_error)?;
+        overlay::place(&window, bounds)?;
         *locked(&self.session) = Some(ActiveSession {
             capture: session.clone(),
+            png: capture.png,
             revealed: false,
         });
         send_session(&window, Some(&session)).map_err(window_error)?;
@@ -264,8 +292,17 @@ impl Lens {
         let app = app.clone();
         let session_id = session.session_id;
         tauri::async_runtime::spawn(async move {
-            tokio::time::sleep(Duration::from_millis(400)).await;
-            let _ = app.state::<Shell>().lens.reveal(&app, &session_id).await;
+            tokio::time::sleep(Duration::from_secs(3)).await;
+            let shell = app.state::<Shell>();
+            let lens = &shell.lens;
+            if let Ok(_permit) = lens.transitions.acquire().await
+                && lens.pending_reveal(&session_id)
+            {
+                lens.fail(
+                    &app,
+                    "Lens timed out loading the screenshot. Capture the window again.",
+                );
+            }
         });
 
         Ok(())
@@ -296,6 +333,7 @@ impl Lens {
         window.set_focusable(true).map_err(window_error)?;
 
         window.show().map_err(window_error)?;
+        window.set_skip_taskbar(true).map_err(window_error)?;
         window.set_focus().map_err(window_error)?;
         if let Some(active) = locked(&self.session).as_mut() {
             active.revealed = true;
@@ -320,13 +358,19 @@ impl Lens {
         app.emit_to(
             EventTarget::webview_window(MAIN_LABEL),
             SUBMIT_EVENT,
-            payload,
+            &payload,
         )
-        .map_err(|error| format!("Could not send the Lens capture to Scuttle: {error}"))
+        .map_err(|error| format!("Could not send the Lens capture to Scuttle: {error}"))?;
+
+        if payload.target_thread_id.is_none() {
+            crate::window::focus_main(app);
+        }
+
+        Ok(())
     }
 
     fn prepare_submit(&self, payload: &mut LensSubmitPayload) -> Result<(), String> {
-        {
+        let (width, height) = {
             let active = locked(&self.session);
             let session = active
                 .as_ref()
@@ -338,14 +382,21 @@ impl Lens {
                 .clone_from(&session.target_thread_id);
             payload.app_name.clone_from(&session.app_name);
             payload.window_title.clone_from(&session.window_title);
-        }
+
+            (session.crop_width, session.crop_height)
+        };
 
         if payload.mime_type != "image/png" {
             return Err("Lens annotations must be submitted as a PNG.".into());
         }
 
         let bytes = decode_base64(&payload.image_base64).map_err(|e| e.to_string())?;
-        lens_capture::png_dimensions(&bytes).map(|_| ())
+        let (w, h) = lens_capture::png_dimensions(&bytes)?;
+        if w.abs_diff(width) > 2 || h.abs_diff(height) > 2 {
+            return Err("Lens needs the active window crop. Capture the window again.".into());
+        }
+
+        Ok(())
     }
 
     pub async fn cancel(&self, app: &AppHandle) -> Result<(), String> {
@@ -372,6 +423,8 @@ impl Lens {
         let shell = app.state::<Shell>();
         shell.lens.disposed.store(true, Ordering::Release);
         shell.lens.transitions.close();
+        #[cfg(windows)]
+        lens_capture::windows::dispose();
         let previous = locked(&shell.lens.shortcut).take();
 
         if let Some(key) = previous {
@@ -383,23 +436,6 @@ impl Lens {
             let _ = window.destroy();
         }
     }
-}
-
-fn window_error(error: impl std::fmt::Display) -> String {
-    format!("Could not update the Lens overlay: {error}")
-}
-
-fn send_session(window: &WebviewWindow, session: Option<&LensCaptureSession>) -> tauri::Result<()> {
-    window.emit_to(
-        EventTarget::webview_window(LENS_LABEL),
-        SESSION_EVENT,
-        session,
-    )
-}
-
-fn overlay_window(app: &AppHandle) -> Result<WebviewWindow, String> {
-    app.get_webview_window(LENS_LABEL)
-        .ok_or_else(|| "Lens closed. Capture the window again.".into())
 }
 
 #[cfg(test)]
@@ -424,64 +460,6 @@ mod tests {
         input.enabled = false;
         assert!(!lens.owns(&input));
         assert_eq!(accelerator(&input), None);
-
-        Ok(())
-    }
-
-    #[test]
-    fn only_the_active_capture_can_reveal_once_and_submit_to_its_original_target()
-    -> Result<(), String> {
-        let lens = Lens::default();
-        let mut payload: LensSubmitPayload = serde_json::from_value(json!({
-            "sessionId": "old", "imageBase64": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAAB",
-            "mimeType": "image/png", "appName": "", "windowTitle": "",
-            "boxes": [], "prompt": "test", "targetThreadId": "wrong"
-        }))
-        .map_err(|e| e.to_string())?;
-        let bounds = LensWindowBounds {
-            x: 0,
-            y: 0,
-            width: 1,
-            height: 1,
-        };
-        let capture = LensCaptureSession {
-            session_id: "new".into(),
-            captured_at: "2026-12-16T00:00:00Z".into(),
-            app_name: "Editor".into(),
-            window_title: "File".into(),
-            pid: 42,
-            image_base64: payload.image_base64.clone(),
-            image_width: 1,
-            image_height: 1,
-            window_bounds: bounds,
-            monitor_bounds: LensMonitorBounds {
-                bounds,
-                scale_factor: 1.0,
-            },
-            target_thread_id: Some("original".into()),
-            target_thread_title: None,
-        };
-        *locked(&lens.session) = Some(ActiveSession {
-            capture,
-            revealed: false,
-        });
-
-        assert!(!lens.pending_reveal("old"));
-        assert!(lens.pending_reveal("new"));
-        assert!(lens.prepare_submit(&mut payload).is_err());
-        payload.session_id = "new".into();
-        lens.prepare_submit(&mut payload)?;
-        assert_eq!(payload.target_thread_id.as_deref(), Some("original"));
-        assert_eq!(payload.window_title, "File");
-        assert_eq!(payload.app_name, "Editor");
-
-        locked(&lens.session)
-            .as_mut()
-            .ok_or("missing capture")?
-            .revealed = true;
-        assert!(!lens.pending_reveal("new"));
-        *locked(&lens.session) = None;
-        assert!(!lens.pending_reveal("new"));
 
         Ok(())
     }

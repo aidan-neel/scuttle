@@ -1,23 +1,24 @@
 <!doctype html>
-<html lang="en" style="background: transparent">
+<html lang="en">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Scuttle Lens</title>
     <link rel="stylesheet" href="/overlay.css" />
+    <script defer src="/export.js"></script>
     <script defer src="/overlay.js"></script>
   </head>
-  <body style="background: transparent">
+  <body>
     <main hidden>
-      <div id="stage" role="application" aria-label="Lens annotation canvas">
-        <img alt="" draggable="false" />
-        <svg id="shade" aria-hidden="true" viewBox="0 0 1 1" preserveAspectRatio="none">
-          <mask id="spotlight">
-            <rect width="1" height="1" fill="white" />
-            <g id="cutouts" fill="black"></g>
-          </mask>
-          <rect width="1" height="1" fill="rgba(0,0,0,0.36)" mask="url(#spotlight)" />
-        </svg>
+      <img id="backdrop" alt="" draggable="false" />
+      <svg id="shade" aria-hidden="true" viewBox="0 0 1 1" preserveAspectRatio="none">
+        <mask id="spotlight">
+          <rect width="1" height="1" fill="white" />
+          <g id="cutouts" fill="black"></g>
+        </mask>
+        <rect width="1" height="1" fill="rgba(0,0,0,0.36)" mask="url(#spotlight)" />
+      </svg>
+      <div id="stage" role="application" tabindex="-1" aria-label="Lens annotation canvas">
         <div id="boxes"></div>
         <span id="dimensions" hidden></span>
       </div>
@@ -46,12 +47,9 @@
         </svg>
         <span id="context"></span>
         <span id="thread"><span aria-hidden="true">→</span><span id="title"></span></span>
-        <span id="warning" hidden
-          >No open thread<span> — open a thread in Scuttle first</span></span
-        >
         <span class="divider"></span>
         <span id="count"></span>
-        <button id="send">Send <span aria-hidden="true">↵</span></button>
+        <button id="send"><span id="action">Send</span> <span aria-hidden="true">↵</span></button>
       </div>
       <div role="alert" hidden></div>
     </main>

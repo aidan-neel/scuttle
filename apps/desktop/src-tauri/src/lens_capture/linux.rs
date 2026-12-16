@@ -2,7 +2,7 @@ use std::process::Command;
 
 use serde_json::Value;
 
-use super::{Display, Foreground, Frame, Scratch, monitor};
+use super::{Display, Foreground, Frame, Scratch, Shot, logical_bounds, monitor, physical_bounds};
 
 fn focused(node: &Value) -> Option<&Value> {
     if node["focused"] == true {
@@ -137,7 +137,7 @@ pub(super) fn platform_capture(
     scratch: &Scratch,
     screens: &[Display],
     wayland: bool,
-) -> Result<(Foreground, bool), String> {
+) -> Result<Shot, String> {
     let shoot = |tool: &str, args: &[&str]| {
         let path = scratch.png();
         let _ = std::fs::remove_file(&path);
@@ -147,54 +147,55 @@ pub(super) fn platform_capture(
             && path.metadata().is_ok_and(|meta| meta.len() >= 24)
     };
 
-    let mut window = Foreground::default();
-    if wayland {
-        if let Some(active) = wayland_window(scratch) {
-            window = active;
-            if shoot("grim", &["-g", &region(window.bounds)]) {
-                return Ok((window, true));
-            }
-        }
-    } else if let Some(id) = x11_id(scratch) {
-        window = x11_window(scratch, &id);
-        if shoot("maim", &["-i", &id]) || shoot("import", &["-window", &id]) {
-            return Ok((window, false));
-        }
+    let id = if wayland { None } else { x11_id(scratch) };
+    let mut window = if wayland {
+        wayland_window(scratch)
+    } else {
+        id.as_deref().map(|id| x11_window(scratch, id))
     }
-
-    if shoot("gnome-screenshot", &["-w", "-f"])
-        || (wayland && shoot("spectacle", &["-a", "-b", "-n", "-o"]))
-        || (!wayland && shoot("scrot", &["-u"]))
-    {
-        return Ok((window, wayland));
-    }
+    .unwrap_or_default();
 
     let display = monitor(screens, window.bounds, wayland)?;
     let area = display.bounds;
     let geometry = format!("{}x{}{:+}{:+}", area.width, area.height, area.x, area.y);
-    let captured = if wayland {
-        let pos = tauri::PhysicalPosition::new(area.x, area.y).to_logical(display.scale);
-        let size = tauri::PhysicalSize::new(area.width, area.height).to_logical(display.scale);
-        let logical = Frame {
-            x: pos.x,
-            y: pos.y,
-            width: size.width,
-            height: size.height,
-        };
+    let known = window.bounds.width > 0 && window.bounds.height > 0;
+    let shoot_monitor = || {
+        if wayland {
+            let logical = logical_bounds(display);
 
-        shoot("grim", &["-g", &region(logical)]) || (screens.len() == 1 && shoot("grim", &[]))
-    } else {
-        shoot("maim", &["-g", &geometry])
-            || shoot("import", &["-window", "root", "-crop", &geometry])
+            shoot("grim", &["-g", &region(logical)]) || (screens.len() == 1 && shoot("grim", &[]))
+        } else {
+            shoot("maim", &["-g", &geometry])
+                || shoot("import", &["-window", "root", "-crop", &geometry])
+        }
     };
 
-    if !captured {
+    let shoot_window = || {
+        id.is_some_and(|id| shoot("maim", &["-i", &id]) || shoot("import", &["-window", &id]))
+            || shoot("gnome-screenshot", &["-w", "-f"])
+            || (wayland && shoot("spectacle", &["-a", "-b", "-n", "-o"]))
+            || (!wayland && shoot("scrot", &["-u"]))
+    };
+
+    let window_only = if known && shoot_monitor() {
+        false
+    } else if shoot_window() {
+        true
+    } else if !known && shoot_monitor() {
+        false
+    } else {
         return Err("Lens could not capture the screen. Install grim, gnome-screenshot or Spectacle on Wayland, or xdotool, xprop, xwininfo and maim, ImageMagick or scrot on X11.".into());
+    };
+
+    if wayland {
+        window.bounds = physical_bounds(window.bounds, display.scale);
     }
 
-    window.bounds = area;
-
-    Ok((window, false))
+    Ok(Shot {
+        window,
+        display,
+        window_only,
+    })
 }
 
 #[cfg(test)]

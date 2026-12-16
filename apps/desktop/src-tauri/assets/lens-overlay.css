@@ -8,7 +8,7 @@ html,
 body {
   margin: 0;
   overflow: hidden;
-  background: transparent;
+  background: rgb(12, 12, 14);
   color: white;
   font:
     12px -apple-system,
@@ -23,7 +23,6 @@ body {
 main {
   position: fixed;
   inset: 0;
-  background: rgba(0, 0, 0, 0.36);
 }
 button {
   display: grid;
@@ -52,23 +51,21 @@ button:focus-visible {
   touch-action: none;
   cursor: crosshair;
 }
-img,
+#backdrop,
 #shade {
   display: block;
-  position: absolute;
+  position: fixed;
   inset: 0;
   width: 100%;
   height: 100%;
-  border-radius: 6px;
   pointer-events: none;
 }
-img {
-  box-shadow:
-    0 0 0 1px #fff3,
-    0 28px 80px -12px #000a;
+#backdrop {
+  object-fit: fill;
 }
-#stage:not(:has(.box)) #shade {
-  display: none;
+#stage:not(:has(.box)) {
+  outline: 1px solid rgba(255, 255, 255, 0.22);
+  outline-offset: -1px;
 }
 .box {
   position: absolute;
@@ -287,20 +284,16 @@ textarea::placeholder {
 }
 #hud svg,
 #thread,
-#send span {
+#send [aria-hidden] {
   color: #ffffff8c;
 }
 #hud svg,
-#warning,
 #count {
   flex: none;
 }
 #count {
   font-size: 11.5px;
   color: #ffffff80;
-}
-#warning {
-  color: #fcd34d;
 }
 #send {
   display: flex;
@@ -319,8 +312,13 @@ textarea::placeholder {
   overflow-wrap: anywhere;
 }
 @media (max-width: 639px) {
-  #count,
-  #warning span {
+  #count {
+    display: none;
+  }
+}
+@media (max-width: 440px) {
+  #context,
+  #hud svg {
     display: none;
   }
 }
