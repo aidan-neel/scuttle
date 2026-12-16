@@ -83,7 +83,7 @@ function SkillsWorkspacePage() {
           <div
             role="tablist"
             aria-label="Skills views"
-            className="flex items-center gap-0.5 rounded-control bg-panel p-0.5"
+            className="flex h-7 items-center gap-0.5 rounded-control bg-panel p-0.5"
           >
             <button
               type="button"
@@ -92,7 +92,7 @@ function SkillsWorkspacePage() {
               aria-selected={activeTab === "skills"}
               onClick={() => setActiveTab("skills")}
               className={cn(
-                "cursor-pointer rounded-chip px-2.5 py-1 text-meta transition-colors",
+                "inline-flex h-full cursor-pointer items-center rounded-chip px-2.5 text-meta transition-colors",
                 activeTab === "skills"
                   ? "bg-selected font-medium text-fg"
                   : "text-fg-muted hover:text-fg-secondary",
@@ -107,7 +107,7 @@ function SkillsWorkspacePage() {
               aria-selected={activeTab === "invocations"}
               onClick={() => setActiveTab("invocations")}
               className={cn(
-                "cursor-pointer rounded-chip px-2.5 py-1 text-meta transition-colors",
+                "inline-flex h-full cursor-pointer items-center rounded-chip px-2.5 text-meta transition-colors",
                 activeTab === "invocations"
                   ? "bg-selected font-medium text-fg"
                   : "text-fg-muted hover:text-fg-secondary",
@@ -122,7 +122,7 @@ function SkillsWorkspacePage() {
               aria-selected={activeTab === "fleet"}
               onClick={() => setActiveTab("fleet")}
               className={cn(
-                "flex cursor-pointer items-center gap-1.5 rounded-chip px-2.5 py-1 text-meta transition-colors",
+                "inline-flex h-full cursor-pointer items-center gap-1.5 rounded-chip px-2.5 text-meta transition-colors",
                 activeTab === "fleet"
                   ? "bg-selected font-medium text-fg"
                   : "text-fg-muted hover:text-fg-secondary",
@@ -136,11 +136,11 @@ function SkillsWorkspacePage() {
               )}
             </button>
           </div>
-          <Button variant="primary" size="sm" onClick={() => setCreateOpen(true)}>
+          <Button variant="primary" size="md" onClick={() => setCreateOpen(true)}>
             <Icon icon={PlusIcon} />
             New skill
           </Button>
-          <Button variant="ghost" size="sm" disabled={hub.busy} onClick={handleRescan}>
+          <Button variant="ghost" size="md" disabled={hub.busy} onClick={handleRescan}>
             <Icon icon={RefreshIcon} />
             Rescan
           </Button>
