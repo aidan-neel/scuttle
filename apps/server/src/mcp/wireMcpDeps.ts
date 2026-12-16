@@ -190,7 +190,7 @@ export const buildScuttleMcpDeps = Effect.gen(function* () {
       (_name, args, session) =>
         run(
           authoring.withPermit(
-            authorAgent(db, agentSvc, provSvc, session, decodeAgentProfile(args)),
+            authorAgent(db, agentSvc, provSvc, projects, session, decodeAgentProfile(args)),
           ),
         ),
     ],
@@ -217,6 +217,7 @@ export const buildScuttleMcpDeps = Effect.gen(function* () {
         dispatchProjectMcpTool(name, args, session, {
           createProject: (input) => run(projects.create(input)),
           addGitProject: (input) => run(cloudProjects.add(input)),
+          listProjects: () => run(projects.list()),
         }),
     ],
     [

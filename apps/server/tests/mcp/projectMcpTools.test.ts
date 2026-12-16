@@ -64,6 +64,7 @@ const fakeProject = (overrides: Partial<Project> = {}) =>
 const recordingDeps = () => {
   const calls: Array<{ readonly kind: "folder" | "git"; readonly input: unknown }> = [];
   const deps: ProjectMcpDeps = {
+    listProjects: async () => [],
     createProject: async (input) => {
       calls.push({ kind: "folder", input });
       return fakeProject({
@@ -98,7 +99,7 @@ const recordingDeps = () => {
 describe("scuttle_project_create discovery and permissions", () => {
   it("is registered in the catalog, discoverable, and not preloaded for any session kind", () => {
     expect(SCUTTLE_MCP_TOOL_NAMES).toContain("scuttle_project_create");
-    expect(PROJECT_MCP_TOOL_NAMES).toEqual(["scuttle_project_create"]);
+    expect(PROJECT_MCP_TOOL_NAMES).toContain("scuttle_project_create");
 
     const found = searchTools(SCUTTLE_MCP_TOOLS, {
       query: "create project folder git remote",

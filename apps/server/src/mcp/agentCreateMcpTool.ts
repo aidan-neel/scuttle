@@ -6,7 +6,7 @@ export const AGENT_CREATE_TOOL = {
   name: "scuttle_agent_create",
   title: "Create an agent",
   description:
-    "Only on the user's request, create an idle agent in your project on your machine. Use your primary thread. Write durable instructionsMd specific to its job, checks, limits and deliverable. Defaults to local runtime and your model. For another model use scuttle_capabilities. Return the link and report the actual runtime.",
+    "Only on the user's request, create an idle agent. Defaults to your current project; call scuttle_project_list to pick another `projectId`, or pass `scratch: true` for No project. Pass optional `environmentId` for a linked machine from scuttle_environment_links (`null` for this machine); omitted, it follows the target project. Use your primary thread. Write durable instructionsMd specific to its job, checks, limits and deliverable. Defaults to local runtime and your model. For another model use scuttle_capabilities. Return the link and report the actual runtime.",
   inputSchema: { ...Schema.toJsonSchemaDocument(AgentProfile).schema, additionalProperties: false },
 } satisfies McpToolDefinition;
 

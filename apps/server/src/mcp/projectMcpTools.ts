@@ -107,6 +107,31 @@ export const PROJECT_MCP_TOOLS: ReadonlyArray<McpToolDefinition> = [
       additionalProperties: false,
     },
   },
+  {
+    name: "scuttle_project_list",
+    title: "List Projects",
+    description:
+      'List all registered projects with projectId, name, path, isGitRepo, defaultBranch, isScratch, folderMissing, and environment binding when on a linked machine. Use it to inspect existing projects before calling scuttle_agent_create or scuttle_thread_launch. Scratch "No project" projects are hidden unless includeScratch: true. Omit environmentId for projects on every machine, pass null for this machine only, or pass an environmentId from scuttle_environment_links for that linked machine.',
+    inputSchema: {
+      type: "object",
+      properties: {
+        includeScratch: {
+          type: "boolean",
+          default: false,
+          description: 'Include the scratch "No project" project.',
+        },
+        environmentId: {
+          type: ["string", "null"],
+          minLength: 1,
+          maxLength: 64,
+          description:
+            "Omit for projects on every machine, null for this machine only, or an environmentId from scuttle_environment_links for that linked machine.",
+        },
+      },
+      required: [],
+      additionalProperties: false,
+    },
+  },
 ];
 
 export const PROJECT_MCP_TOOL_NAMES = PROJECT_MCP_TOOLS.map((tool) => tool.name);
@@ -114,6 +139,7 @@ export const PROJECT_MCP_TOOL_NAMES = PROJECT_MCP_TOOLS.map((tool) => tool.name)
 export interface ProjectMcpDeps {
   readonly createProject: (input: CreateProjectInput) => Promise<Project>;
   readonly addGitProject: (input: AddCloudProjectRequest) => Promise<AddCloudProjectResult>;
+  readonly listProjects: () => Promise<ReadonlyArray<Project>>;
 }
 
 const projectFields = (project: Project) => ({
@@ -125,12 +151,40 @@ const projectFields = (project: Project) => ({
   ...(project.environment === undefined ? {} : { environment: project.environment }),
 });
 
+const projectListFields = (project: Project) => ({
+  ...projectFields(project),
+  isScratch: project.isScratch,
+  folderMissing: project.folderMissing === true,
+});
+
+const ProjectListArgs = Schema.Struct({
+  includeScratch: Schema.optionalKey(Schema.Boolean),
+  environmentId: Schema.optionalKey(EnvironmentChoice),
+});
+
+const decodeListArgs = Schema.decodeUnknownSync(ProjectListArgs, {
+  onExcessProperty: "error",
+});
+
+const listProjects = async (args: Record<string, unknown>, deps: ProjectMcpDeps) => {
+  const parsed = decodeListArgs(args);
+  const all = await deps.listProjects();
+  const projects = all.filter((project) => {
+    if (parsed.includeScratch !== true && project.isScratch) return false;
+    if (parsed.environmentId === undefined) return true;
+    if (parsed.environmentId === null) return project.environment === undefined;
+    return project.environment?.id === parsed.environmentId;
+  });
+  return { projects: projects.map(projectListFields) };
+};
+
 export const dispatchProjectMcpTool = async (
   name: string,
   args: Record<string, unknown>,
   session: McpSessionContext,
   deps: ProjectMcpDeps,
 ): Promise<unknown> => {
+  if (name === "scuttle_project_list") return listProjects(args, deps);
   if (name !== "scuttle_project_create") {
     throw new Error(`Unknown project MCP tool "${name}".`);
   }
