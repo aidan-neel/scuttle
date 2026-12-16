@@ -139,6 +139,8 @@ StartLimitIntervalSec=0
 
 [Service]
 Type=exec
+KillMode=mixed
+TimeoutStopSec=10
 ExecStart={} {}
 WorkingDirectory=~
 {env}UnsetEnvironment=SCUTTLE_EXIT_ON_STDIN_EOF

@@ -34,6 +34,7 @@ fn linux_quotes_arguments_and_env_and_keeps_builds_separate() -> Result<(), Stri
     let unit = stable.render()?;
     for expected in [
         "Type=exec",
+        "KillMode=mixed",
         r#"ExecStart="/App $$name/100%%/bun" "/one & two/<>/server.mjs""#,
         r#"Environment="PATH=/foo & bar/50%%""#,
         r#"Environment="VALUE=a\"b\nc""#,
@@ -56,7 +57,7 @@ fn launch_agents_escape_xml_and_use_scoped_labels_and_logs() -> Result<(), Strin
         Path::new("/home/user/Library/LaunchAgents/dev.scuttle.app.dev.relay.plist")
     );
 
-    let plist = dev.render()?;
+    let plist = dev.render()?.replace('\\', "/");
     for expected in [
         "/one &amp; two/&lt;&gt;/server.mjs",
         "/foo &amp; bar/50%",

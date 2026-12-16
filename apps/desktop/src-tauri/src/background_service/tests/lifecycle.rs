@@ -59,7 +59,10 @@ async fn switches_ownership_and_recovers_when_systemd_is_unavailable()
     script(
         &dir.join("systemctl"),
         r#"
-if [ -f offline ]; then echo 'No user bus' >&2; exit 1; fi
+if [ -f offline ]; then
+  echo 'No user bus' >&2
+  exit 1
+fi
 case "$2" in
   restart) /bin/cp ready relay-endpoint.json; echo start >> calls ;;
   disable) /bin/rm -f relay-endpoint.json; echo stop >> calls ;;
@@ -162,6 +165,8 @@ echo eof >> calls"#
             .is_some_and(|e| e.contains("systemctl --user enable"))
     );
     assert_eq!(runtime.server_url(), child);
+    let cleared = runtime.set_service(false).await?;
+    assert!(!cleared.enabled && !unit.exists());
     runtime.stop().await;
     Ok(())
 }

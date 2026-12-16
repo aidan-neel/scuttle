@@ -137,6 +137,26 @@ impl Definition {
         Ok(None)
     }
 
+    async fn stop_windows(&self) -> Result<(), String> {
+        let name = self.name.as_str();
+        if let Err(error) = registry(name, None).await
+            && execute("reg.exe", &["query", super::headless::RUN, "/v", name])
+                .await
+                .is_ok()
+        {
+            return Err(error);
+        }
+        fs::remove_file(&self.path).map_err(|e| e.to_string())?;
+        timeout(Duration::from_secs(10), async {
+            while self.active().await {
+                sleep(Duration::from_millis(100)).await;
+            }
+        })
+        .await
+        .map_err(|_| "Scuttle did not stop. Restart Windows and try again.")?;
+        Ok(())
+    }
+
     pub async fn stop(&self, remove: bool) -> Result<(), String> {
         let name = self.name.as_str();
         match self.platform {
@@ -149,24 +169,7 @@ impl Definition {
                     execute("launchctl", &["bootout", &job]).await?;
                 }
             }
-            Platform::Win32 => {
-                if let Err(error) = registry(name, None).await
-                    && execute("reg.exe", &["query", super::headless::RUN, "/v", name])
-                        .await
-                        .is_ok()
-                {
-                    return Err(error);
-                }
-                fs::remove_file(&self.path).map_err(|e| e.to_string())?;
-                timeout(Duration::from_secs(10), async {
-                    while self.active().await {
-                        sleep(Duration::from_millis(100)).await;
-                    }
-                })
-                .await
-                .map_err(|_| "Scuttle did not stop. Restart Windows and try again.")?;
-                return Ok(());
-            }
+            Platform::Win32 => return self.stop_windows().await,
         }
         if remove {
             fs::remove_file(&self.path).map_err(|e| e.to_string())?;

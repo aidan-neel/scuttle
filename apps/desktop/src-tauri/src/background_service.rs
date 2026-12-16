@@ -201,6 +201,24 @@ impl Service {
         Ok((ServerHandle::attached(endpoint), reason))
     }
 
+    pub async fn uninstall(&self, attached: bool) -> Result<(), String> {
+        let def = &self.definition;
+        let result = self.stop(true).await;
+        if result.is_ok() || attached || def.platform != Platform::Linux || !def.path.is_file() {
+            return result;
+        }
+
+        let wants = def
+            .path
+            .with_file_name("default.target.wants")
+            .join(&def.name);
+        if wants.is_symlink() || def.active().await || self.probe().await.is_some() {
+            return result;
+        }
+
+        fs::remove_file(&def.path).map_err(|error| error.to_string())
+    }
+
     pub async fn stop(&self, remove: bool) -> Result<(), String> {
         if self.definition.path.is_file() {
             self.definition.stop(remove).await?;

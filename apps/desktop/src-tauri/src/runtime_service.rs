@@ -102,7 +102,7 @@ impl RuntimeController {
         }
 
         let service = self.service.as_ref().map_err(Clone::clone)?;
-        if !enabled && let Err(error) = service.stop(true).await {
+        if !enabled && let Err(error) = service.uninstall(state.attached).await {
             self.lock().service_error = Some(error);
             return Ok(self.emit_service());
         }
