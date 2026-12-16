@@ -93,7 +93,7 @@ struct DrawerShell: View {
         .sheet(item: $sheet) { item in
             sheetContent(item)
                 .environment(preferences)
-                .scuttleSheet(palette: palette, fullHeight: usesFullHeight(item))
+                .scuttleSheet(palette: palette, size: sheetSize(item))
         }
         .alert("Couldn’t rename thread", isPresented: Binding(
             get: { preferences.renameError != nil },
@@ -279,10 +279,11 @@ struct DrawerShell: View {
         }
     }
 
-    private func usesFullHeight(_ item: ShellSheet) -> Bool {
+    private func sheetSize(_ item: ShellSheet) -> SheetSize {
         switch item {
-        case .settings, .usage, .providers: true
-        default: false
+        case .settings, .usage, .providers: .full
+        case .pair, .direct: .fitted
+        default: .expandable
         }
     }
 
