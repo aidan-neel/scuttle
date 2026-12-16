@@ -44,8 +44,10 @@ export const makeWorkerSlots = (
   const limitReached = (wanted: number): AgentServiceError | null => {
     const pressure = workerBlock();
     if (pressure) return new AgentServiceError({ reason: "rejected", detail: pressure });
+    if (limit === null) return null;
+
     const active = countActiveDelegations(db) + reserved;
-    return limit === null || active + wanted <= limit
+    return active + wanted <= limit
       ? null
       : new AgentServiceError({ reason: "rejected", detail: limitMessage(active, limit, wanted) });
   };

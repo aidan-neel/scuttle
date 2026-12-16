@@ -5,6 +5,7 @@ import * as CloudProjectsService from "./cloud/CloudProjectsService.ts";
 import * as CloudStateStore from "./cloud/cloudStateStore.ts";
 import * as CloudSyncService from "./cloud/CloudSyncService.ts";
 import * as EnvironmentTransport from "./services/environment/remote/EnvironmentTransport.ts";
+import * as RemoteDelegationSupervisor from "./services/environment/remote/RemoteDelegationSupervisor.ts";
 import * as RemoteEnvironmentClient from "./services/environment/remote/RemoteEnvironmentClient.ts";
 import * as EnvironmentDirectory from "./services/environment/EnvironmentDirectory.ts";
 import * as ConnectTunnel from "./cloud/ConnectTunnel.ts";
@@ -238,12 +239,19 @@ export const makeAppLayer = (
     sharedBrowser,
     platformOptions?.enableResourceWatcher ?? false,
   ).pipe(Layer.provide(previewLayer), Layer.provide(sqliteLayer));
+  const supervisorLayer = RemoteDelegationSupervisor.layer.pipe(
+    Layer.provide(transportLayer),
+    Layer.provide(remoteClientLayer),
+    Layer.provide(sqliteLayer),
+    Layer.provide(eventBusLayer),
+  );
   const agentLayer = AgentService.layer({
     runner: forgeOptions.runner,
     fetch: forgeOptions.fetch,
     ...agentOptions,
   }).pipe(
     Layer.provide(resourceLayer),
+    Layer.provide(supervisorLayer),
     Layer.provide(environmentDirectoryLayer),
     Layer.provide(configLayer),
     Layer.provide(sqliteLayer),
@@ -409,6 +417,7 @@ export const makeAppLayer = (
     cloudSyncLayer,
     transportLayer,
     remoteClientLayer,
+    supervisorLayer,
     environmentDirectoryLayer,
     cloudProjectsLayer,
     modelStackSyncLayer,

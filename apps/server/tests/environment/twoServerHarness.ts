@@ -21,6 +21,8 @@ import {
 import { handleApiRequest } from "../../src/httpRoutes.ts";
 import { handleRpcMessage } from "../../src/rpc.ts";
 import { makeAppLayer, startScuttleServer } from "../../src/server.ts";
+import { RemoteDelegationSupervisor } from "../../src/services/environment/remote/RemoteDelegationSupervisor.ts";
+import { AgentService } from "../../src/services/AgentService.ts";
 import { EventBus } from "../../src/services/EventBus.ts";
 import { EnvironmentTransport } from "../../src/services/environment/remote/EnvironmentTransport.ts";
 import { matchesSubscribeFilter } from "../../src/wsEventBatcher.ts";
@@ -70,6 +72,8 @@ const fakeRelay = () => {
   const tickets = new Set<string>();
   const pending = new Map<string, (response: Response) => void>();
   const calls: string[] = [];
+  let offline = false;
+  let lostLaunch: "once" | "offline" | null = null;
   let minted = 0;
   let ready = 0;
   const base = `/v1/environments/${bId}`;
@@ -77,7 +81,7 @@ const fakeRelay = () => {
   const send = (frame: RelayFrame) => tunnel?.send(JSON.stringify(frame));
 
   const proxy = async (request: Request, path: string) => {
-    if (!tunnel) return new Response(null, { status: 503 });
+    if (offline || !tunnel) return new Response(null, { status: 503 });
     const id = crypto.randomUUID();
     const body = Buffer.from(await request.arrayBuffer());
     const result = Promise.withResolvers<Response>();
@@ -96,7 +100,13 @@ const fakeRelay = () => {
     const timer = setTimeout(() => result.resolve(new Response(null, { status: 504 })), 5000);
 
     try {
-      return await result.promise;
+      const response = await result.promise;
+      if (lostLaunch && request.method === "POST" && path === "/api/threads/inbound-delegations") {
+        offline = lostLaunch === "offline";
+        lostLaunch = null;
+        return new Response(null, { status: 504 });
+      }
+      return response;
     } finally {
       clearTimeout(timer);
       pending.delete(id);
@@ -132,6 +142,7 @@ const fakeRelay = () => {
       }
 
       if (path === `${base}/ws`) {
+        if (offline) return new Response(null, { status: 503 });
         if (!tickets.delete(url.searchParams.get("ticket") ?? "")) return unauthorized();
         if (server.upgrade(request, { data: { kind: "client", sid: crypto.randomUUID() } })) return;
 
@@ -188,6 +199,13 @@ const fakeRelay = () => {
     sockets: () => clients.size,
     ready: () => ready,
     ticketCount: () => minted,
+    dropLaunchReply: (mode: "once" | "offline") => {
+      lostLaunch = mode;
+    },
+    setOffline: (value: boolean) => {
+      offline = value;
+      if (offline) for (const ws of clients.values()) ws.close(1012);
+    },
     disconnect: () => {
       for (const ws of clients.values()) ws.close(1012);
     },
@@ -198,7 +216,7 @@ const fakeRelay = () => {
 const config = (dataDir: string, url: string) => ({
   host: "127.0.0.1",
   port: 0,
-  dbPath: ":memory:",
+  dbPath: join(dataDir, "test.sqlite"),
   dataDir,
   seedCwdProject: false,
   cloud: { url },
@@ -284,6 +302,10 @@ const startA = async (dataDir: string, url: string) => {
     },
   });
   apiBaseUrlRef.url = server.url.origin;
+  await runtime.runPromise(Effect.flatMap(AgentService, (agents) => agents.resumeAfterRestart()));
+  await runtime.runPromise(
+    Effect.flatMap(RemoteDelegationSupervisor, (supervisor) => supervisor.start()),
+  );
   const unsubscribe = bus.subscribe((event) => {
     const encoded = JSON.stringify(event);
     for (const [client, filter] of clients) {
@@ -334,10 +356,25 @@ export const twoServerHarness = async () => {
       join(root, "cloud.json"),
       JSON.stringify({ ...creds, environmentId: aId, environmentName: "A" }),
     );
-    const a = await startA(root, relay.url);
-    cleanup.push(a.stop);
+    let a = await startA(root, relay.url);
+    cleanup.push(() => a.stop());
+    const restartA = async () => {
+      await a.stop();
+      a = await startA(root, relay.url);
+      return a;
+    };
 
-    return { a, b, relay, stop, [Symbol.asyncDispose]: stop };
+    return {
+      get a() {
+        return a;
+      },
+      b,
+      bPath: join(root, "b", "test.sqlite"),
+      restartA,
+      relay,
+      stop,
+      [Symbol.asyncDispose]: stop,
+    };
   } catch (error) {
     await stop();
     throw error;

@@ -190,6 +190,7 @@ export interface ScuttleMcpDeps {
     session: McpSessionContext,
     input: AskUserMcpInput,
   ) => MaybePromise<AskUserMcpResult>;
+  readonly routeRemote?: ScuttleMcpDeps["dispatchExtension"];
   readonly dispatchExtension?: (
     name: string,
     args: Record<string, unknown>,
@@ -248,6 +249,13 @@ export const executeMcpTool = async (
   session: McpSessionContext,
   deps: ScuttleMcpDeps,
 ): Promise<unknown> => {
+  if (deps.routeRemote && (args.environmentId != null || name.startsWith("scuttle_task_"))) {
+    const routed = await deps.routeRemote(name, args, session);
+    if (routed.handled) return routed.result;
+    if (name === "scuttle_project_list" && args.environmentId != null)
+      args = { ...args, environmentId: null };
+  }
+
   switch (name) {
     case "scuttle_viz_render": {
       const rawSpec = "spec" in args && args.spec !== undefined ? args.spec : args;
@@ -352,6 +360,7 @@ export const createScuttleMcpHandler = (
   const cacheKey = (name: string, args: Record<string, unknown>, session: McpSessionContext) =>
     mcpReadToolCacheKey({
       tool: name,
+      cache: deps.routeRemote ? readCache : undefined,
       args,
       session,
       perfTrackingEnabled: deps.isPerfTrackingEnabled?.() !== false,

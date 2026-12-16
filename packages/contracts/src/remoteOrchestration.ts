@@ -31,6 +31,7 @@ export const RemoteToolName = Schema.Literals([
   "scuttle_worktree_status",
   "scuttle_worktree_handoff",
   "scuttle_project_create",
+  "scuttle_project_list",
   "scuttle_task_status",
   "scuttle_task_cancel",
   "scuttle_task_message",

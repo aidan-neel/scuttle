@@ -1,3 +1,4 @@
+import { environmentId } from "./toolSchema.ts";
 import {
   type AddCloudProjectRequest,
   type AddCloudProjectResult,
@@ -31,6 +32,7 @@ const GitSource = Schema.Struct({
 });
 
 export const ProjectCreateArgs = Schema.Struct({
+  environmentId: Schema.optionalKey(EnvironmentChoice),
   source: Schema.Union([FolderSource, GitSource]),
 });
 
@@ -49,6 +51,7 @@ export const PROJECT_MCP_TOOLS: ReadonlyArray<McpToolDefinition> = [
     inputSchema: {
       type: "object",
       properties: {
+        environmentId,
         source: {
           description: "Where the project comes from.",
           oneOf: [

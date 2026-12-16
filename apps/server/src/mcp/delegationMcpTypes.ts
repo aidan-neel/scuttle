@@ -1,6 +1,9 @@
 import type {
   ContextBreakdown,
   InboundDelegationFailure,
+  InboundDelegationWarning,
+  RemoteSyncState,
+  RemoteWorkerRef,
   MultiSeatRole,
   TurnUsage,
 } from "@scuttle/contracts";
@@ -9,6 +12,7 @@ import type { ResolvedApprovalView } from "../services/approvalOutcomes.ts";
 import type { TaskApprovalView } from "./taskApprovalsView.ts";
 
 export type ModelSource =
+  | "remote"
   | "arguments"
   | "role-tier"
   | "agent-profile"
@@ -16,6 +20,8 @@ export type ModelSource =
   | "model-stack-off";
 
 export interface DelegateTaskMcpResult {
+  readonly remote?: RemoteWorkerRef;
+  readonly sync?: RemoteSyncState;
   readonly delegationId: string;
   readonly childThreadId: string;
   readonly key?: string | undefined;
@@ -29,7 +35,7 @@ export interface DelegateTaskMcpResult {
   readonly helperModels?: "off" | undefined;
   readonly worktreePath?: string | undefined;
   readonly branch?: string | undefined;
-  readonly warnings?: ReadonlyArray<DelegationWarning> | undefined;
+  readonly warnings?: ReadonlyArray<InboundDelegationWarning> | undefined;
   readonly issue?: LinkedIssueRef | undefined;
 }
 export interface DelegateSeatsMcpResult {
@@ -38,7 +44,7 @@ export interface DelegateSeatsMcpResult {
   readonly role: MultiSeatRole;
   readonly delegations: ReadonlyArray<DelegateTaskMcpResult>;
   readonly links: ReadonlyArray<string>;
-  readonly warnings?: ReadonlyArray<DelegationWarning> | undefined;
+  readonly warnings?: ReadonlyArray<InboundDelegationWarning> | undefined;
 }
 interface LinkedIssueRef {
   readonly key: string;
@@ -87,6 +93,8 @@ export interface RunningTelemetry extends CompactionTelemetry {
   readonly tokensUnavailableReason?: string | undefined;
 }
 export interface TaskStatusMcpResult {
+  readonly remote?: RemoteWorkerRef;
+  readonly sync?: RemoteSyncState;
   readonly delegationId: string;
   readonly childThreadId: string;
   readonly key?: string | undefined;

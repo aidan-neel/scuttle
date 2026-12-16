@@ -59,6 +59,7 @@ const defaultIssueBrief = (issue: AgentIssue): string =>
 
 export const makeAgentDelegationOps = (deps: {
   readonly db: Database;
+  readonly cancelRemoteTask: Parameters<typeof makeCrewControl>[0]["cancelRemoteTask"];
   readonly eventBus: EventBus.EventBus["Service"];
   readonly projects: ProjectService.ProjectService["Service"];
   readonly providers: ProviderService.ProviderService["Service"];
@@ -122,6 +123,7 @@ export const makeAgentDelegationOps = (deps: {
     resume.drain();
   };
   const crew = makeCrewControl({
+    cancelRemoteTask: deps.cancelRemoteTask,
     db,
     eventBus,
     threads,
@@ -404,6 +406,7 @@ export const makeAgentDelegationOps = (deps: {
   });
 
   return {
+    delegationLeftActive: leftActive,
     handleTurnSettled,
     handleThreadDeleted,
     handleThreadUpserted: wakeup.threadStatusChanged,

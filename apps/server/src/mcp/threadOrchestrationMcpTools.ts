@@ -1,3 +1,4 @@
+import { environmentId } from "./toolSchema.ts";
 import { EffortLevel, InteractionMode, ProviderKind, RuntimeMode } from "@scuttle/contracts";
 import * as Schema from "effect/Schema";
 import type { McpSessionContext } from "./McpSessionRegistry.ts";
@@ -55,6 +56,7 @@ export const THREAD_ORCHESTRATION_MCP_TOOLS: ReadonlyArray<McpToolDefinition> = 
     inputSchema: {
       type: "object",
       properties: {
+        environmentId,
         projectId: str,
         scratch: { type: "boolean" },
         title: { type: "string", minLength: 1, maxLength: 72 },
@@ -98,6 +100,7 @@ export const THREAD_ORCHESTRATION_MCP_TOOLS: ReadonlyArray<McpToolDefinition> = 
     inputSchema: {
       type: "object",
       properties: {
+        environmentId,
         threadId: str,
         message: { type: "string", minLength: 1, maxLength: 120_000 },
         mode: { type: "string", enum: ["auto", "queue", "steer", "restart"], default: "auto" },
@@ -116,6 +119,7 @@ export const THREAD_ORCHESTRATION_MCP_TOOLS: ReadonlyArray<McpToolDefinition> = 
     inputSchema: {
       type: "object",
       properties: {
+        environmentId,
         threadId: str,
         turnId: str,
         timeoutMs: { type: "integer", minimum: 0, maximum: 300_000, default: 30_000 },
@@ -130,7 +134,7 @@ export const THREAD_ORCHESTRATION_MCP_TOOLS: ReadonlyArray<McpToolDefinition> = 
       "Interrupt another thread's running turn. No `turnId`: the newest running turn. Returns `no_active_run` when the thread is idle. For a delegated worker, prefer scuttle_task_cancel.",
     inputSchema: {
       type: "object",
-      properties: { threadId: str, turnId: str },
+      properties: { environmentId, threadId: str, turnId: str },
       required: ["threadId"],
     },
   },
@@ -169,6 +173,7 @@ export const THREAD_ORCHESTRATION_MCP_TOOLS: ReadonlyArray<McpToolDefinition> = 
     inputSchema: {
       type: "object",
       properties: {
+        environmentId,
         query: { type: "string", minLength: 1, maxLength: 500 },
         projectId: str,
         allProjects: { type: "boolean", default: false },

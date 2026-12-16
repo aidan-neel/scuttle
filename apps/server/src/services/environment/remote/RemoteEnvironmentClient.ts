@@ -74,7 +74,12 @@ const make = Effect.gen(function* () {
   ) {
     return yield* call(
       id,
-      { method: "POST", path: "/api/threads/orchestrate", body: input },
+      {
+        method: "POST",
+        path: "/api/threads/orchestrate",
+        body: input,
+        ...(input.tool === "scuttle_thread_wait" ? { timeoutMs: 100_000 } : {}),
+      },
       OrchestrateResult,
     );
   });

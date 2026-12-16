@@ -22,3 +22,11 @@ export const obj = (
   properties,
   required,
 });
+
+export const environmentId = {
+  type: ["string", "null"],
+  minLength: 1,
+  maxLength: 64,
+  description:
+    "Run on a linked machine from scuttle_environment_links. Omit or pass null to run here. Remote tasks automatically use the machine recorded by their local delegationId.",
+};

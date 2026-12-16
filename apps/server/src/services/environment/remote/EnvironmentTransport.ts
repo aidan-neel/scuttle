@@ -45,6 +45,7 @@ export interface RemoteRequestInit {
   readonly idempotent?: boolean;
   readonly requestId?: string;
   readonly allowLegacyRelay?: boolean;
+  readonly timeoutMs?: number;
 }
 
 export interface RemoteHttpResponse {
@@ -227,7 +228,10 @@ export const layer = (options: EnvironmentTransportOptions = {}) =>
                 ? { headers: access.signRelayHeaders(url, headers) }
                 : directOptions(route, headers)),
               ...(body === undefined ? {} : { body }),
-              signal: AbortSignal.any([signal, AbortSignal.timeout(RELAY_TIMEOUT_MS)]),
+              signal: AbortSignal.any([
+                signal,
+                AbortSignal.timeout(init.timeoutMs ?? RELAY_TIMEOUT_MS),
+              ]),
             });
             if (!result.ok) {
               void result.body?.cancel();

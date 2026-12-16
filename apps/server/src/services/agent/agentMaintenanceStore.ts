@@ -17,20 +17,20 @@ export const recoverStaleDelegations = (db: Database): RecoveredDelegations => {
   const hasActiveDelegations =
     db
       .query<{ readonly present: number }, []>(
-        "SELECT 1 AS present FROM agent_delegations WHERE status IN ('running', 'waiting_parent') LIMIT 1",
+        "SELECT 1 AS present FROM agent_delegations WHERE environment_id IS NULL AND status IN ('running', 'waiting_parent') LIMIT 1",
       )
       .get() !== null;
   const hasPendingQuestions =
     db
       .query<{ readonly present: number }, []>(
-        "SELECT 1 AS present FROM agent_delegation_questions WHERE status = 'pending' LIMIT 1",
+        "SELECT 1 AS present FROM agent_delegation_questions WHERE status = 'pending' AND delegation_id IN (SELECT id FROM agent_delegations WHERE environment_id IS NULL) LIMIT 1",
       )
       .get() !== null;
   if (!hasActiveDelegations && !hasPendingQuestions) return { queued: [], canceled: [] };
   const now = new Date().toISOString();
   const queued: AgentDelegationId[] = [];
   const canceled: AgentDelegationId[] = [];
-  const stopped = `status IN ('running', 'waiting_parent') AND NOT EXISTS (SELECT 1 FROM turns t WHERE t.thread_id = agent_delegations.child_thread_id AND t.status = 'running')`;
+  const stopped = `environment_id IS NULL AND status IN ('running', 'waiting_parent') AND NOT EXISTS (SELECT 1 FROM turns t WHERE t.thread_id = agent_delegations.child_thread_id AND t.status = 'running')`;
   const restarts = `(SELECT COUNT(*) FROM turns t WHERE t.thread_id = agent_delegations.child_thread_id AND t.error = '${RESTART_ERROR}')`;
   db.transaction(() => {
     if (hasActiveDelegations) {
@@ -52,7 +52,7 @@ export const recoverStaleDelegations = (db: Database): RecoveredDelegations => {
     if (hasPendingQuestions) {
       db.prepare(
         `UPDATE agent_delegation_questions SET status = 'canceled', error = COALESCE(error, 'Interrupted before parent answered'), answered_at = COALESCE(answered_at, ?)
-         WHERE status = 'pending' AND (NOT EXISTS (SELECT 1 FROM agent_delegations d WHERE d.id = agent_delegation_questions.delegation_id AND d.status = 'waiting_parent') OR NOT EXISTS (SELECT 1 FROM turns t WHERE t.thread_id = agent_delegation_questions.child_thread_id AND t.status = 'running'))`,
+         WHERE status = 'pending' AND delegation_id IN (SELECT id FROM agent_delegations WHERE environment_id IS NULL) AND (NOT EXISTS (SELECT 1 FROM agent_delegations d WHERE d.id = agent_delegation_questions.delegation_id AND d.status = 'waiting_parent') OR NOT EXISTS (SELECT 1 FROM turns t WHERE t.thread_id = agent_delegation_questions.child_thread_id AND t.status = 'running'))`,
       ).run(now);
     }
   })();

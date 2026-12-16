@@ -127,15 +127,14 @@ export const makeAgentBounceOps = (deps: {
     const current = readThreadQuestionById(db, questionId);
     if (!current) return null;
     if (current.status !== "pending") return current;
+    const delegation = readDelegationByDelegationId(db, current.delegationId);
+    if (delegation?.remote) return current;
     const updated = applyQuestionPatch(current, patch);
     updateThreadQuestionRow(db, updated);
-    if (restoreDelegation) {
-      const delegation = readDelegationByDelegationId(db, current.delegationId);
-      if (delegation && delegation.status === "waiting_parent") {
-        const restored: AgentDelegation = { ...delegation, status: "running" };
-        updateDelegationRow(db, restored);
-        eventBus.publishSync({ kind: "agent.delegation.upserted", delegation: restored });
-      }
+    if (restoreDelegation && delegation?.status === "waiting_parent") {
+      const restored: AgentDelegation = { ...delegation, status: "running" };
+      updateDelegationRow(db, restored);
+      eventBus.publishSync({ kind: "agent.delegation.upserted", delegation: restored });
     }
     eventBus.publishSync({ kind: "agent.delegation.question.upserted", question: updated });
     return updated;
@@ -250,6 +249,13 @@ export const makeAgentBounceOps = (deps: {
     return delegation;
   });
 
+  const enqueueQuestion = ({ parentThreadId, id }: AgentDelegationQuestion) => {
+    const queue = queues.get(parentThreadId) ?? [];
+    queue.push(id);
+    queues.set(parentThreadId, queue);
+    triggerPump(parentThreadId);
+  };
+
   const askWithDelegation = Effect.fn("AgentService.askWithDelegation")(function* (
     delegation: AgentDelegation,
     input: AskDelegationParentInput,
@@ -332,12 +338,7 @@ export const makeAgentBounceOps = (deps: {
       waiters.set(question.id, { question, resolve: finish });
       startQuestionTimer(delegation.parentThreadId, question.id);
 
-      if (!isInboundParentThread(db, delegation.parentThreadId)) {
-        const queue = queues.get(delegation.parentThreadId) ?? [];
-        queue.push(question.id);
-        queues.set(delegation.parentThreadId, queue);
-        triggerPump(delegation.parentThreadId);
-      }
+      if (!isInboundParentThread(db, delegation.parentThreadId)) enqueueQuestion(question);
 
       if (options?.signal) {
         if (options.signal.aborted) {
@@ -480,6 +481,7 @@ export const makeAgentBounceOps = (deps: {
   };
 
   return {
+    enqueueQuestion,
     askParent,
     askParentByDelegation,
     answerQuestion,

@@ -236,7 +236,9 @@ const formatParentQuestionPrompt = (
   }
   lines.push(
     "",
-    "Reply directly in this message with the concrete answer, decision, or fix guidance, or tell the worker to stop cleanly. Do not call `POST .../cancel` from inside this reply turn; your response goes straight back to the waiting worker so it can resume.",
+    delegation?.remote
+      ? `Send your decision to the waiting remote worker with scuttle_task_answer using delegationId "${delegation.id}".`
+      : "Reply directly in this message with the concrete answer, decision, or fix guidance, or tell the worker to stop cleanly. Do not call `POST .../cancel` from inside this reply turn; your response goes straight back to the waiting worker so it can resume.",
   );
   return lines.join("\n");
 };

@@ -1,3 +1,4 @@
+import { environmentId } from "./toolSchema.ts";
 import { AskDelegationParentInput } from "@scuttle/contracts";
 import * as Schema from "effect/Schema";
 import type { AntigravityGuard } from "./antigravityGuard.ts";
@@ -22,6 +23,7 @@ export const DELEGATION_MCP_TOOLS: ReadonlyArray<McpToolDefinition> = [
     inputSchema: {
       type: "object",
       properties: {
+        environmentId,
         delegationId: { type: "string", minLength: 1 },
         answer: {
           type: "string",
@@ -59,6 +61,7 @@ export const DELEGATION_MCP_TOOLS: ReadonlyArray<McpToolDefinition> = [
     inputSchema: {
       type: "object",
       properties: {
+        environmentId,
         delegationId: { type: "string", minLength: 1 },
         message: {
           type: "string",
@@ -77,6 +80,7 @@ export const DELEGATION_MCP_TOOLS: ReadonlyArray<McpToolDefinition> = [
     inputSchema: {
       type: "object",
       properties: {
+        environmentId,
         delegationId: { type: "string", minLength: 1 },
         message: {
           type: "string",

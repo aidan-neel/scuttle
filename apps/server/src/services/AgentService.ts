@@ -18,6 +18,7 @@ import * as Sqlite from "../persistence/Sqlite.ts";
 import { pruneAttachments } from "./AttachmentService.ts";
 import { makeAgentEnvironmentMove } from "./environment/agentEnvironmentMove.ts";
 import { localPlacementProblem } from "./environment/localPlacement.ts";
+import { RemoteDelegationSupervisor } from "./environment/remote/RemoteDelegationSupervisor.ts";
 import { environmentResolver } from "./environment/EnvironmentDirectory.ts";
 import * as EventBus from "./EventBus.ts";
 import * as GitForgeService from "./GitForgeService.ts";
@@ -200,7 +201,9 @@ export const makeAgentService = (options: AgentServiceOptions = DEFAULT_OPTIONS)
       promotionModel:
         options.promotionModel ?? makePromotionModel({ db, providers, dataDir: config.dataDir }),
     });
+    const supervisor = yield* RemoteDelegationSupervisor;
     const delegationOps = makeAgentDelegationOps({
+      cancelRemoteTask: supervisor.cancelRemoteTask,
       db,
       eventBus,
       projects,
@@ -216,6 +219,11 @@ export const makeAgentService = (options: AgentServiceOptions = DEFAULT_OPTIONS)
       maxActiveWorkers: config.limits.maxActiveWorkers,
       completionProbe: options.completionProbe ?? makeCompletionProbe(options.runner),
       ...omitUndefined({ wakeupDebounceMs: options.wakeupDebounceMs }),
+    });
+
+    supervisor.bind({
+      delegationLeftActive: delegationOps.delegationLeftActive,
+      enqueueQuestion: bounceOps.enqueueQuestion,
     });
 
     yield* Effect.acquireRelease(

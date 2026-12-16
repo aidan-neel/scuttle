@@ -1,0 +1,370 @@
+import type {
+  AgentDelegation,
+  AgentDelegationQuestion,
+  EnvironmentId,
+  RemoteWorkerSnapshot,
+} from "@scuttle/contracts";
+import { isActiveDelegationStatus } from "@scuttle/contracts";
+import type { ThreadId } from "@scuttle/shared/ids";
+import * as Context from "effect/Context";
+import * as Deferred from "effect/Deferred";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Semaphore from "effect/Semaphore";
+import * as Queue from "effect/Queue";
+import { SqliteDatabase } from "../../../persistence/Sqlite.ts";
+import {
+  advanceLinkedIssue,
+  isStartable,
+  saveAutomaticIssueUpdate,
+} from "../../agent/agentIssueTransitions.ts";
+import {
+  readIssueById,
+  readPendingThreadQuestionForDelegation,
+} from "../../agent/agentWorkStore.ts";
+import { EventBus } from "../../EventBus.ts";
+import { readThreadById } from "../../threadStore.ts";
+import { applySnapshot, markRemoteStale, type SnapshotChange } from "./applySnapshot.ts";
+import { EnvironmentTransport } from "./EnvironmentTransport.ts";
+import { RemoteEnvironmentClient } from "./RemoteEnvironmentClient.ts";
+import {
+  deleteRemoteRequest,
+  insertRemoteDelegationBatch,
+  listAllLiveRemoteDelegations,
+  listLiveRemoteDelegationsByEnv,
+  listPendingRemoteRequests,
+  type PendingRequest,
+  readRemoteDelegationById,
+  saveRemoteRequest,
+} from "./remoteDelegationStore.ts";
+import { drainRemoteOutbox, enqueueRemoteCancel } from "./remoteOutbox.ts";
+
+interface ParentHooks {
+  readonly delegationLeftActive: (id: ThreadId) => void;
+  readonly enqueueQuestion: (question: AgentDelegationQuestion) => void;
+}
+
+const make = Effect.gen(function* () {
+  const { db } = yield* SqliteDatabase;
+  const transport = yield* EnvironmentTransport;
+  const client = yield* RemoteEnvironmentClient;
+  const bus = yield* EventBus;
+  const scope = yield* Effect.scope;
+  const queue = yield* Queue.unbounded<EnvironmentId>();
+  const generations = new Map<string, number>();
+  const generation = (id: string) => generations.get(id) ?? 0;
+  const bump = (id: string) => {
+    const next = generation(id) + 1;
+    generations.set(id, next);
+    return next;
+  };
+
+  const watchers = new Map<EnvironmentId, { stop: () => void; threadIds: Set<ThreadId> }>();
+  const fetches = new Map<EnvironmentId, Semaphore.Semaphore>();
+  const fetchWorkers = (env: EnvironmentId, query: { origin: string; requestId?: string }) => {
+    const semaphore = fetches.get(env) ?? Semaphore.makeUnsafe(1);
+    fetches.set(env, semaphore);
+
+    return semaphore.withPermit(client.listInboundDelegations(env, query)).pipe(Effect.result);
+  };
+  const timers = new Map<EnvironmentId, ReturnType<typeof setTimeout>>();
+  const pending = new Map<EnvironmentId, Deferred.Deferred<void>>();
+  const requested = new Map<EnvironmentId, Set<string>>();
+  const running = new Set<EnvironmentId>();
+  const sending = new Set<string>();
+  let hooks: ParentHooks;
+  let started = false;
+
+  const publish = (change: SnapshotChange) => {
+    const { updatedDelegation: delegation, updatedThread: thread } = change;
+    bus.publishSync({ kind: "thread.upserted", thread });
+    bus.publishSync({ kind: "agent.delegation.upserted", delegation });
+    for (const question of change.changedQuestions)
+      bus.publishSync({ kind: "agent.delegation.question.upserted", question });
+    for (const question of change.newPendingQuestions) hooks.enqueueQuestion(question);
+
+    if (change.becameTerminal) {
+      hooks.delegationLeftActive(delegation.parentThreadId);
+      advanceLinkedIssue(db, bus, delegation, { url: delegation.prUrl });
+    }
+  };
+
+  const trigger = (env: EnvironmentId) => {
+    const existing = pending.get(env);
+    if (existing) return existing;
+    const done = Deferred.makeUnsafe<void>();
+    pending.set(env, done);
+    if (!running.has(env)) Queue.offerUnsafe(queue, env);
+
+    return done;
+  };
+
+  const unwatch = (env: EnvironmentId) => {
+    clearTimeout(timers.get(env));
+    timers.delete(env);
+    watchers.get(env)?.stop();
+    watchers.delete(env);
+  };
+
+  const watch = Effect.fn("RemoteDelegationSupervisor.watch")(function* (
+    env: EnvironmentId,
+    threadIds: ThreadId[],
+  ) {
+    const current = watchers.get(env);
+    if (
+      current &&
+      current.threadIds.size === threadIds.length &&
+      threadIds.every((id) => current.threadIds.has(id))
+    )
+      return;
+
+    const subscribed = yield* transport
+      .subscribe(env, {
+        filter: { kind: "workers", threadIds },
+        onOpen: () => trigger(env),
+        onEvent: (event) => {
+          if (
+            !event.kind.startsWith("agent.delegation.") &&
+            !["thread.upserted", "thread.deleted", "approval.updated", "turn.upserted"].includes(
+              event.kind,
+            )
+          )
+            return;
+          clearTimeout(timers.get(env));
+          timers.set(
+            env,
+            setTimeout(() => trigger(env), 150),
+          );
+        },
+      })
+      .pipe(Effect.result);
+
+    if (subscribed._tag === "Failure") return;
+    current?.stop();
+    watchers.set(env, { stop: subscribed.success, threadIds: new Set(threadIds) });
+  });
+
+  const adopt = (request: PendingRequest, workers: readonly RemoteWorkerSnapshot[]) => {
+    const env = request.environment.id;
+    if (!readThreadById(db, request.parentThreadId)) {
+      db.transaction(() => {
+        for (const worker of workers) enqueueRemoteCancel(db, env, worker.delegation.id);
+        deleteRemoteRequest(db, request.requestId);
+      })();
+      return [];
+    }
+
+    const { issueId, ...metadata } = request;
+    const issue = issueId && request.agentId ? readIssueById(db, request.agentId, issueId) : null;
+    const changes = insertRemoteDelegationBatch(db, {
+      ...metadata,
+      workers,
+      ...(issue ? { issueId: issue.id } : {}),
+    });
+    const first = changes[0]?.updatedDelegation;
+    if (first && issue) {
+      saveAutomaticIssueUpdate(
+        db,
+        bus,
+        issue,
+        {
+          ...issue,
+          assignedThreadId: first.childThreadId,
+          assignee:
+            issue.assignee.kind === "unassigned"
+              ? { kind: "agent", agentId: issue.agentId }
+              : issue.assignee,
+          state: isStartable(issue.state) ? "in_progress" : issue.state,
+          updatedAt: first.createdAt,
+        },
+        `when ${first.key ?? first.title} started`,
+      );
+    }
+
+    for (const change of changes) publish(change);
+    if (changes.some((change) => !change.becameTerminal)) trigger(env);
+
+    return changes;
+  };
+
+  const recover = Effect.fn("RemoteDelegationSupervisor.recover")(function* () {
+    for (const request of listPendingRemoteRequests(db)) {
+      if (sending.has(request.requestId)) continue;
+      const { origin, requestId } = request;
+      const result = yield* fetchWorkers(request.environment.id, { origin, requestId });
+      if (result._tag === "Success") adopt(request, result.success);
+    }
+  });
+
+  const reconcile = Effect.fn("RemoteDelegationSupervisor.reconcile")(function* (
+    env: EnvironmentId,
+  ) {
+    const live = listLiveRemoteDelegationsByEnv(db, env);
+    const targets = new Map(live.map((worker) => [worker.id, worker]));
+    for (const id of requested.get(env) ?? []) {
+      const worker = readRemoteDelegationById(db, id);
+      if (worker) targets.set(worker.id, worker);
+    }
+    requested.delete(env);
+    if (!targets.size) return unwatch(env);
+
+    const revisions = Array.from(targets.values(), (worker) => ({
+      worker,
+      version: generation(worker.id),
+    }));
+    if (live.length)
+      yield* watch(
+        env,
+        live.map((worker) => worker.remote.threadId),
+      );
+    const origin = (yield* transport.selfId()) ?? "remote";
+    const result = yield* fetchWorkers(env, { origin });
+    const snapshots = new Map(
+      result._tag === "Success"
+        ? result.success.map((worker) => [worker.delegation.id, worker])
+        : [],
+    );
+
+    for (const { worker: local, version } of revisions) {
+      if (version !== generation(local.id)) continue;
+      if (result._tag === "Failure" && result.failure.status !== 404) {
+        const delegation = markRemoteStale(db, local.id, result.failure);
+        if (delegation) bus.publishSync({ kind: "agent.delegation.upserted", delegation });
+        continue;
+      }
+
+      const snapshot = snapshots.get(local.remote.delegationId) ?? null;
+      const change = applySnapshot(db, local.id, snapshot, version, generation(local.id));
+      if (change) publish(change);
+    }
+
+    if (!listLiveRemoteDelegationsByEnv(db, env).length) unwatch(env);
+  });
+
+  const processNext = Effect.gen(function* () {
+    const env = yield* Queue.take(queue);
+    const done = pending.get(env)!;
+    pending.delete(env);
+    running.add(env);
+    yield* reconcile(env).pipe(
+      Effect.catchCause((cause) =>
+        Effect.logWarning("Remote worker synchronization failed", cause),
+      ),
+      Effect.ensuring(
+        Effect.gen(function* () {
+          running.delete(env);
+          if (pending.has(env)) Queue.offerUnsafe(queue, env);
+          yield* Deferred.succeed(done, undefined);
+        }),
+      ),
+      Effect.forkIn(scope),
+    );
+  });
+
+  const cancelRemoteTask = Effect.fn("RemoteDelegationSupervisor.cancelRemoteTask")(function* (
+    existing: AgentDelegation,
+    reason?: string,
+  ) {
+    const local = readRemoteDelegationById(db, existing.id);
+    if (!local || !isActiveDelegationStatus(local.status)) return local ?? existing;
+    const { id, remote } = local;
+    const env = remote.environment.id;
+    const version = bump(id);
+    const result = yield* client
+      .cancelInboundDelegation(env, remote.delegationId, reason)
+      .pipe(Effect.result);
+    if (generation(id) !== version) return readRemoteDelegationById(db, id) ?? local;
+    const change = db.transaction(() => {
+      if (result._tag === "Success")
+        return applySnapshot(db, id, result.success, version, generation(id));
+      if (result.failure.status === 404)
+        return applySnapshot(db, id, null, version, generation(id));
+
+      enqueueRemoteCancel(db, env, remote.delegationId);
+      const canceled = applySnapshot(
+        db,
+        id,
+        null,
+        version,
+        generation(id),
+        reason ?? "Canceled locally. Remote cancellation is queued.",
+      );
+      const delegation = markRemoteStale(db, id, result.failure);
+
+      return canceled && delegation ? { ...canceled, updatedDelegation: delegation } : null;
+    })();
+    bump(id);
+    if (change) publish(change);
+    if (!listLiveRemoteDelegationsByEnv(db, env).length) unwatch(env);
+
+    return change?.updatedDelegation ?? readRemoteDelegationById(db, id) ?? local;
+  });
+
+  const poll = Effect.sync(() => {
+    const live = listAllLiveRemoteDelegations(db);
+    for (const d of live) trigger(d.remote.environment.id);
+    for (const env of watchers.keys()) {
+      if (!live.some((d) => d.remote.environment.id === env)) unwatch(env);
+    }
+  });
+
+  const start = Effect.fn("RemoteDelegationSupervisor.start")(function* () {
+    if (started) return;
+    started = true;
+    for (const d of listAllLiveRemoteDelegations(db)) {
+      const question = readPendingThreadQuestionForDelegation(db, d.id);
+      if (question && !question.parentTurnId) hooks.enqueueQuestion(question);
+    }
+    yield* Effect.forkIn(Effect.forever(processNext), scope);
+    yield* Effect.forkIn(Effect.forever(poll.pipe(Effect.andThen(Effect.sleep(60_000)))), scope);
+    yield* Effect.forkIn(Effect.forever(recover().pipe(Effect.andThen(Effect.sleep(5000)))), scope);
+    yield* Effect.forkIn(
+      Effect.forever(drainRemoteOutbox(db, client).pipe(Effect.andThen(Effect.sleep(1000)))),
+      scope,
+    );
+  });
+
+  const unsubscribe = bus.subscribe((event) => {
+    if (event.kind !== "thread.deleted") return;
+    for (const env of watchers.keys()) {
+      if (!listLiveRemoteDelegationsByEnv(db, env).length) unwatch(env);
+    }
+  });
+  yield* Effect.addFinalizer(() =>
+    Effect.sync(() => {
+      unsubscribe();
+      for (const env of watchers.keys()) unwatch(env);
+    }),
+  );
+
+  return {
+    start,
+    adopt,
+    bump,
+    generation,
+    cancelRemoteTask,
+    bind: (parent: ParentHooks) => {
+      hooks = parent;
+    },
+    begin: (request: PendingRequest) => {
+      saveRemoteRequest(db, request);
+      sending.add(request.requestId);
+    },
+    finish: (id: string) => sending.delete(id),
+    refresh: (env: EnvironmentId, id: string) =>
+      Effect.suspend(() => {
+        const ids = requested.get(env) ?? new Set<string>();
+        ids.add(id);
+        requested.set(env, ids);
+
+        return Deferred.await(trigger(env));
+      }),
+  };
+});
+
+export class RemoteDelegationSupervisor extends Context.Service<
+  RemoteDelegationSupervisor,
+  Effect.Success<typeof make>
+>()("scuttle/server/RemoteDelegationSupervisor") {}
+
+export const layer = Layer.effect(RemoteDelegationSupervisor, make);

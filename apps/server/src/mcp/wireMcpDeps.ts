@@ -54,6 +54,7 @@ import { MODEL_STACK_TOOLS, decodeStackRequest } from "./modelStackMcpTools.ts";
 import { describeRoleModels } from "./delegationModels.ts";
 import type { McpSessionContext } from "./McpSessionRegistry.ts";
 import { type McpExtension, readRunningTurn } from "./mcpExtensions.ts";
+import { makeRemoteToolRouter } from "./remoteToolRouter.ts";
 import { makeMcpReadCache } from "./mcpReadCache.ts";
 import { buildAutomationMcpExtensions } from "./automationMcpWiring.ts";
 import { buildThreadMcpWiring } from "./threadMcpWiring.ts";
@@ -129,6 +130,7 @@ export const buildScuttleMcpDeps = Effect.gen(function* () {
     ProjectService.ProjectService,
     CloudProjectsService,
   ]);
+  const routeRemote = yield* makeRemoteToolRouter;
   const threadWiring = yield* buildThreadMcpWiring;
   const automationExtensions = yield* buildAutomationMcpExtensions;
   const devServerExtension = yield* buildDevServerMcpExtension(db);
@@ -324,6 +326,7 @@ export const buildScuttleMcpDeps = Effect.gen(function* () {
 
   return {
     readCache: makeMcpReadCache(db),
+    routeRemote: (name, args, session) => run(routeRemote(name, args, session)),
     renderViz: (session, spec) => {
       const saved = saveVisualization(session.threadId, spec);
       return {

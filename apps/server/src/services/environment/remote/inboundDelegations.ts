@@ -169,6 +169,18 @@ export const listInboundDelegations = Effect.fn("InboundDelegations.list")(funct
   query: { readonly origin?: string; readonly requestId?: string } = {},
 ) {
   const { db } = yield* SqliteDatabase;
+  if (
+    query.origin &&
+    query.requestId &&
+    db
+      .query(
+        "SELECT 1 FROM inbound_requests WHERE origin_environment_id = ? AND request_id = ? AND state = 'running'",
+      )
+      .get(query.origin, query.requestId)
+  ) {
+    return yield* new InboundError({ status: 409, message: "Request is still starting." });
+  }
+
   const rows = db
     .query<{ delegation_id: string }, [string | null, string | null]>(
       `SELECT delegation_id FROM inbound_delegations
@@ -254,6 +266,8 @@ const executeRemoteTool = (
   session: McpSessionContext,
 ) => {
   const { tool, args } = input;
+  if (args.environmentId != null)
+    throw new Error("A remote tool cannot forward to another environment.");
   const guard = makeAntigravityGuard(db, session);
   if (tool === "scuttle_thread_launch") {
     const selection =
