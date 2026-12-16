@@ -3,6 +3,7 @@ import Foundation
 extension ScuttleStore {
     func resetThreadRevisions() {
         environmentEpoch &+= 1
+        openThreadId = nil
         threadDetailRevisions.removeAll()
         approvalRevisions.removeAll()
         inFlightThreadFetches.removeAll()

@@ -176,11 +176,13 @@ public final class ScuttleStore {
     @ObservationIgnored var isInternalConnectionUpdate = false
     @ObservationIgnored var cachedThreadIndex: ThreadIndex?
     @ObservationIgnored var liveOverrides: [String: [String: ThreadLive]] = [:]
+    @ObservationIgnored var reconnectState = ReconnectState()
 
     public init(
         cache: any KeyValueCache = DiskKeychainCache(),
         httpTransport: any HTTPTransport = URLSessionHTTPTransport(),
-        enableSockets: Bool = true
+        enableSockets: Bool = true,
+        pathMonitor: (any NetworkPathMonitoring)? = nil
     ) {
         self.cache = cache
         self.cacheWriter = BackgroundCacheWriter(cache: cache)
@@ -205,6 +207,7 @@ public final class ScuttleStore {
                 }
             )
         }
+        configurePathMonitor(explicit: pathMonitor)
     }
 
     public var activeEnvironment: LinkedEnvironment? {

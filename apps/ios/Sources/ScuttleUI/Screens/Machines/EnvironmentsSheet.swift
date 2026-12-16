@@ -25,7 +25,7 @@ struct EnvironmentsSheet: View {
             }
             pairingActions.padding(.vertical, 16)
         }
-        .refreshable { await store.refreshAccountAndWorkspaces() }
+        .refreshable { await store.reconnectAll() }
         .sheet(isPresented: $pairing) {
             PairMachineSheet(store: store).scuttleSheet(palette: palette, size: .fitted)
         }
@@ -79,9 +79,17 @@ struct EnvironmentsSheet: View {
     }
 
     private func machine(_ env: LinkedEnvironment) -> some View {
-        MachineRow(environment: env, transport: store.connections[env.id]?.transport)
+        MachineRow(
+            environment: env,
+            transport: store.connections[env.id]?.transport,
+            onReconnect: { Task { await store.reconnectEnvironment(env.id) } }
+        )
             .contextMenu { actions(env) }
             .swipeActions(allowsFullSwipe: false) {
+                Button("Reconnect", systemImage: "arrow.clockwise") {
+                    Task { await store.reconnectEnvironment(env.id) }
+                }
+                .tint(palette.accent)
                 Button("Remove", systemImage: "trash") { removing = env }
                     .tint(.red)
                 Button("Rename", systemImage: "pencil") { rename(env) }
@@ -101,6 +109,11 @@ struct EnvironmentsSheet: View {
     }
 
     @ViewBuilder private func actions(_ env: LinkedEnvironment) -> some View {
+        Button {
+            Task { await store.reconnectEnvironment(env.id) }
+        } label: {
+            Label("Reconnect", icon: .refresh).frame(width: 44, height: 44)
+        }
         Button {
             rename(env)
         } label: {

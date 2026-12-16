@@ -253,7 +253,7 @@ public struct ThreadItem: Codable, Sendable, Equatable, Identifiable {
         branch: String = "main",
         cwd: String = "",
         modelSelection: ModelSelection,
-        runtimeMode: String = "auto",
+        runtimeMode: String = "full-access",
         interactionMode: String = "default",
         status: ThreadStatus = .idle,
         costUsd: Double? = nil,
@@ -385,6 +385,13 @@ public struct PendingApproval: Codable, Sendable, Equatable, Identifiable {
     }
 
     public var isPending: Bool { status == "pending" }
+
+    public func withStatus(_ status: String) -> PendingApproval {
+        PendingApproval(
+            id: id, threadId: threadId, turnId: turnId, kind: kind, title: title,
+            description: description, command: command, options: options, questions: questions,
+            status: status, selectedOptionId: selectedOptionId, createdAt: createdAt)
+    }
 }
 
 public struct TurnUsage: Codable, Sendable, Equatable {
@@ -471,5 +478,15 @@ public struct ThreadDetail: Codable, Sendable, Equatable {
         self.thread = thread
         self.turns = turns
         self.environmentHandoffs = environmentHandoffs
+    }
+
+    public var pendingApprovals: [PendingApproval] {
+        guard let latest = turns.last, latest.status == "running" else { return [] }
+        return latest.approvals.filter(\.isPending)
+    }
+
+    public func pendingApprovals(for turn: ThreadTurn) -> [PendingApproval] {
+        guard let latest = turns.last, latest.id == turn.id, latest.status == "running" else { return [] }
+        return latest.approvals.filter(\.isPending)
     }
 }

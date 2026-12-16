@@ -59,7 +59,7 @@ struct DrawerView: View {
             self.pendingBot = nil
             navigate(pendingBot.env, .thread(pendingBot.id))
         }
-        .refreshable { await store.refreshAccountAndWorkspaces() }
+        .refreshable { await store.reconnectAll() }
         .safeAreaInset(edge: .top, spacing: 0) { header }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             VStack(spacing: 0) {

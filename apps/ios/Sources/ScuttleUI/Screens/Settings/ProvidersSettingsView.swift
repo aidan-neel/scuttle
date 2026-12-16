@@ -116,7 +116,7 @@ struct ProvidersSettingsView: View {
         error = nil
         defer { busy = false }
 
-        await store.refreshAccountAndWorkspaces()
+        await store.reconnectAll()
         for target in WorkspacePool(store).targets {
             do {
                 _ = try await store.refreshProviders(environmentId: target.id)

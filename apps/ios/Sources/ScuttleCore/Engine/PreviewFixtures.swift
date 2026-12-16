@@ -86,7 +86,7 @@ public enum PreviewFixtures {
             branch: "main",
             cwd: "/Users/aidan/scuttle",
             modelSelection: claudeModel,
-            runtimeMode: "auto",
+            runtimeMode: "full-access",
             status: .running(startedAt: now, phase: "working"),
             pinnedAt: now,
             activeSummary: "I read syncRoutes.ts and the reconnect path in SyncSupervisor...",

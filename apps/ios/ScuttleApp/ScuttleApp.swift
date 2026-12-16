@@ -6,6 +6,7 @@ import SwiftUI
 struct ScuttleApp: App {
     @Environment(\.scenePhase) private var scenePhase
     @State private var store: ScuttleStore
+    @State private var previousScenePhase: ScenePhase = .inactive
     private let isPreviewLaunch: Bool
 
     init() {
@@ -52,8 +53,16 @@ struct ScuttleApp: App {
                     }
                 }
                 .onChange(of: scenePhase) { _, phase in
+                    let previous = previousScenePhase
+                    previousScenePhase = phase
                     guard !isPreviewLaunch, phase == .active, store.auth.hasAccess else { return }
-                    Task { await store.refreshAccountAndWorkspaces() }
+                    Task {
+                        if previous == .background || previous == .inactive {
+                            await store.handleBecameActive()
+                        } else {
+                            await store.refreshAccountAndWorkspaces()
+                        }
+                    }
                 }
         }
     }

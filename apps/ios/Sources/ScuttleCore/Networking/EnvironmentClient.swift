@@ -18,7 +18,7 @@ public struct CreateThreadPayload: Encodable, Sendable {
         runtime: String = "local",
         branch: String = "main",
         modelSelection: ModelSelection,
-        runtimeMode: String? = nil,
+        runtimeMode: String? = "full-access",
         interactionMode: String? = nil,
         attachments: [ThreadAttachment]? = nil
     ) {
@@ -46,7 +46,7 @@ public struct SendTurnPayload: Encodable, Sendable {
         prompt: String,
         mode: String? = "auto",
         modelSelection: ModelSelection? = nil,
-        runtimeMode: String? = nil,
+        runtimeMode: String? = "full-access",
         interactionMode: String? = nil,
         attachments: [ThreadAttachment]? = nil
     ) {

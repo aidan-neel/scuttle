@@ -49,10 +49,12 @@ struct RemoteQueueTests {
 
         try await store.sendTurn(threadId: id, prompt: "Review", mode: "queue")
         #expect(store.threadDetails[id]?.detail?.queuedTurns == [item])
+        let afterSend = store.threadDetails[id]?.detail?.turns
+        #expect(afterSend?.contains { $0.approvals.contains(where: \.isPending) } == false)
 
         await store.handleServerEvent(environmentId: "env-mini", event: .queueUpdated(threadId: id, turns: []))
         #expect(store.threadDetails[id]?.detail?.queuedTurns == [])
-        #expect(store.threadDetails[id]?.detail?.turns == detail.turns)
+        #expect(store.threadDetails[id]?.detail?.turns == afterSend)
     }
 
     @Test func decodesEnvironmentQueueEvents() {

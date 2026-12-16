@@ -10,7 +10,7 @@ Native Swift 6 and SwiftUI client for Scuttle. Build with Xcode 26 or later to u
 
 ## Connect
 
-Sign in to the same Connect account on each machine. Pull down in the drawer to refresh bots, threads, machines and settings. The active app also checks for changes every 45 seconds. A machine can report its heartbeat while its relay is down. If you see **No relay**, update or restart Scuttle on that machine.
+Sign in to the same Connect account on each machine. Pull down in the drawer or Environments to refresh bots, threads, machines and settings; it resets stale connections and picks the best route again. The app also reconnects when it becomes active or the network path changes. A machine can report its heartbeat while its relay is down. If you see **No relay**, update or restart Scuttle on that machine.
 
 Each machine serves its own workspace. Previously loaded conversations can appear from cache while it reconnects. Connect stores shared preferences separately. The mobile app edits theme, active-turn behavior, turn notifications and model favorites. It preserves desktop-only preferences and keeps haptics and the performance HUD local.
 
@@ -52,7 +52,7 @@ xcrun simctl launch --terminate-running-process booted dev.scuttle.ios --preview
 - Scroll to a bot near the end of a long list. Open its chat, then slowly drag the drawer open. Repeat after finding the bot with Search. The search keyboard should stay closed and the selected bot should be highlighted at the top of Bots. Repeat with a bot that appears on two machines.
 - Hold the blank side of a bot or thread row. Open **Profile**, then check **Rename** and **Delete** using a disposable conversation. Cancel deletion first and confirm the row stays in place. Editing a bot’s name or avatar should update the open chat on the same machine.
 - Tap the visible edge of the conversation to close the drawer. **New thread** in the drawer or conversation header should open a fresh draft with the keyboard up.
-- With a linked computer offline, tap **Retry** twice. The card and its buttons should stay in place throughout each check. Reconnect, retry, and watch for one fade into the greeting without another error in between. In the drawer, losing the connection should show a notice above Search without moving the conversation rows.
+- With a linked computer offline, tap **Reconnect** twice. The card and its buttons should stay in place throughout each check. Reconnect, retry, and watch for one fade into the greeting without another error in between. In the drawer, losing the connection should show a notice above Search without moving the conversation rows. Pull down in the drawer or tap Reconnect on an environment row to force a fresh transport check.
 - Sign in with an account that has no linked computers. Check that setup replaces the project picker and composer. Open pairing, server URL, and Settings. Tap **Check again** before and after signing in to Scuttle on a computer. A failed request should offer a retry. A linked computer should open the workspace.
 - Test live sends in a normal launch against a test server. The fixture launch skips live socket updates. Send a message, wait for the reply, then type another message and swipe back. Reopen the same thread and check that the unsent text returns.
 

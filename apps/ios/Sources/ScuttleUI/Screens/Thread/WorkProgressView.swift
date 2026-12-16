@@ -9,6 +9,7 @@ struct WorkProgressView: View {
     let replied: Bool
     var localSend = false
     var history = false
+    var hasPendingApproval: Bool? = nil
     var now: () -> Date = { .now }
 
     @Environment(\.palette) private var palette
@@ -41,7 +42,10 @@ struct WorkProgressView: View {
 
     private var visible: Bool {
         if history { return true }
-        if running { return (snapshot || revealed) && !turn.approvals.contains(where: \.isPending) }
+        if running {
+            let pending = hasPendingApproval ?? turn.approvals.contains(where: \.isPending)
+            return (snapshot || revealed) && !pending
+        }
         return revealed || hasTrace || (turn.durationMs ?? 0) > 0 || turn.completedAt != nil
     }
 

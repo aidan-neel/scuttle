@@ -305,7 +305,7 @@ private struct ComposerEditor: View {
                         runtime: "local",
                         branch: resolvedProject.defaultBranch,
                         model: selection,
-                        runtimeMode: "auto",
+                        runtimeMode: "full-access",
                         interactionMode: "default", environmentId: destination.id, photos: submittedPhotos
                     )
                     guard mounted, env == store.activeEnvironmentId, sendToken == token else { return }

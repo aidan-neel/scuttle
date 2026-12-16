@@ -4,7 +4,7 @@ import SwiftUI
 struct TurnView: View, Equatable {
     nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
         lhs.turn == rhs.turn && lhs.isBotThread == rhs.isBotThread && lhs.workerTitle == rhs.workerTitle
-            && lhs.streaming == rhs.streaming && lhs.sent == rhs.sent
+            && lhs.streaming == rhs.streaming && lhs.sent == rhs.sent && lhs.isLatestTurn == rhs.isLatestTurn
     }
 
     let store: ScuttleStore
@@ -14,6 +14,7 @@ struct TurnView: View, Equatable {
     let sent: Date?
     let workerTitle: String?
     let streaming: StreamingState?
+    let isLatestTurn: Bool
     let onRespond: (PendingApproval, RespondApprovalPayload) -> Void
     let retry: () -> Void
 
@@ -44,11 +45,12 @@ struct TurnView: View, Equatable {
                     imageIDs: turn.attachments?.compactMap(\.imageID) ?? [], primary: isBotThread, sent: sent)
             }
 
-            if !assistantText.isEmpty || !turn.approvals.contains(where: \.isPending) {
+            if !assistantText.isEmpty || pendingApprovals.isEmpty {
                 VStack(alignment: .leading, spacing: 0) {
                     WorkProgressView(
                         turn: turn, thinkingText: thinkingText, running: isRunning,
-                        bot: isBotThread, replied: !assistantText.isEmpty, localSend: sent != nil)
+                        bot: isBotThread, replied: !assistantText.isEmpty, localSend: sent != nil,
+                        hasPendingApproval: !pendingApprovals.isEmpty)
 
                     if turn.origin != "bounce" {
                         DeliveredReply(input: replyInput, bubbles: isBotThread)
@@ -57,7 +59,7 @@ struct TurnView: View, Equatable {
                 .transition(responseTransition)
             }
 
-            ForEach(turn.approvals.filter(\.isPending)) { approval in
+            ForEach(pendingApprovals) { approval in
                 if approval.prompts.isEmpty {
                     ApprovalBanner(approval: approval) { onRespond(approval, RespondApprovalPayload(optionId: $0)) }
                 } else {
@@ -86,7 +88,12 @@ struct TurnView: View, Equatable {
                 .font(.geist(size: 16)).frame(minHeight: 36).accessibilityHint(turn.error ?? "")
             }
         }
-        .animation(reduced || snapshot ? nil : Motion.gentle, value: turn.approvals)
+        .animation(reduced || snapshot ? nil : Motion.gentle, value: pendingApprovals)
+    }
+
+    private var pendingApprovals: [PendingApproval] {
+        guard isLatestTurn, turn.status == "running" else { return [] }
+        return turn.approvals.filter(\.isPending)
     }
 
     private var responseTransition: AnyTransition {
@@ -99,7 +106,7 @@ struct TurnView: View, Equatable {
 
     private var replyInput: ReplyInput {
         let boundary: ReplyBoundary?
-        if let approval = turn.approvals.first(where: \.isPending) {
+        if let approval = pendingApprovals.first {
             boundary = .approval(approval.id)
         } else if let activity = turn.activities.last(where: { $0.kind != "thinking" }), activity.status == "running" {
             boundary = .tool(activity.id)
