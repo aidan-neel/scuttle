@@ -157,4 +157,68 @@ describe("client-runtime connection helpers", () => {
       await server.stop(true);
     }
   });
+
+  test("wsSupervisor sends an initial subscribe filter to an environment socket URL", async () => {
+    const messages: string[] = [];
+    const subscribed = Promise.withResolvers<void>();
+    const eventReceived = Promise.withResolvers<ServerPushEvent>();
+    const server = Bun.serve({
+      hostname: "127.0.0.1",
+      port: 0,
+      fetch(request, bunServer) {
+        if (bunServer.upgrade(request)) return undefined;
+        return new Response("upgrade failed", { status: 400 });
+      },
+      websocket: {
+        message(ws, raw) {
+          const text = raw.toString();
+          messages.push(text);
+          const parsed = JSON.parse(text) as { kind?: string; id?: string };
+          if (parsed.kind !== "subscribe") return;
+          ws.send(
+            JSON.stringify({
+              kind: "response",
+              id: parsed.id,
+              ok: true,
+              result: { filter: { kind: "workers", threadIds: ["thread-1"] } },
+            }),
+          );
+          ws.send(
+            JSON.stringify({
+              kind: "turn.delta",
+              threadId: "thread-1",
+              turnId: "turn-1",
+              channel: "assistant",
+              delta: "done",
+              offset: 0,
+            }),
+          );
+          subscribed.resolve();
+        },
+      },
+    });
+    const supervisor = createWsSupervisor({
+      wsUrl: `ws://127.0.0.1:${server.port}/api/environments/env_b/ws`,
+      subscribeFilter: { kind: "workers", threadIds: [ThreadId.make("thread-1")] },
+      onEvent: (event) => eventReceived.resolve(event),
+    });
+
+    try {
+      await subscribed.promise;
+      expect(messages).toHaveLength(1);
+      expect(JSON.parse(messages[0] ?? "")).toEqual({
+        kind: "subscribe",
+        id: expect.any(String),
+        filter: { kind: "workers", threadIds: ["thread-1"] },
+      });
+      expect(await eventReceived.promise).toMatchObject({
+        kind: "turn.delta",
+        threadId: "thread-1",
+        delta: "done",
+      });
+    } finally {
+      supervisor.close();
+      await server.stop(true);
+    }
+  });
 });

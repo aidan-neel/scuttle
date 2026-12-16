@@ -1,17 +1,29 @@
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { CloudUser, EnvironmentId, type LinkedEnvironment, RelayFrame } from "@scuttle/contracts";
+import {
+  CloudUser,
+  EnvironmentId,
+  type LinkedEnvironment,
+  RelayFrame,
+  type SubscribeFilter,
+} from "@scuttle/contracts";
 import type { ServerWebSocket } from "bun";
 import * as Effect from "effect/Effect";
 import * as ManagedRuntime from "effect/ManagedRuntime";
 import * as Schema from "effect/Schema";
 import { cloudStatePath, makeStateStore } from "../../src/cloud/cloudStateStore.ts";
 import { startTunnel } from "../../src/cloud/ConnectTunnel.ts";
+import {
+  createEnvironmentSocketRelay,
+  routeEnvironmentSocket,
+} from "../../src/environmentSocketProxy.ts";
 import { handleApiRequest } from "../../src/httpRoutes.ts";
 import { handleRpcMessage } from "../../src/rpc.ts";
 import { makeAppLayer, startScuttleServer } from "../../src/server.ts";
 import { EventBus } from "../../src/services/EventBus.ts";
+import { EnvironmentTransport } from "../../src/services/environment/remote/EnvironmentTransport.ts";
+import { matchesSubscribeFilter } from "../../src/wsEventBatcher.ts";
 import { ACCOUNT_HASH, SESSION_TOKEN, USER } from "../cloud/cloudHarness.ts";
 import { waitUntil } from "../support/wait.ts";
 
@@ -197,12 +209,42 @@ const startA = async (dataDir: string, url: string) => {
   const apiBaseUrlRef = { url: "http://127.0.0.1:0" };
   const runtime = ManagedRuntime.make(makeAppLayer({ ...config(dataDir, url), apiBaseUrlRef }));
   const bus = await runtime.runPromise(EventBus);
-  const server = Bun.serve({
+  type LocalSocketData =
+    | { readonly kind: "rpc" }
+    | {
+        readonly kind: "environment";
+        readonly relay: ReturnType<typeof createEnvironmentSocketRelay>;
+      };
+  const clients = new Map<ServerWebSocket<LocalSocketData>, SubscribeFilter>();
+  const server = Bun.serve<LocalSocketData>({
     hostname: "127.0.0.1",
     port: 0,
     async fetch(request, bunServer) {
       const url = new URL(request.url);
-      if (url.pathname === "/ws" && bunServer.upgrade(request)) return;
+      if (url.pathname === "/ws") {
+        const upgraded = bunServer.upgrade(request, { data: { kind: "rpc" } });
+        return upgraded ? undefined : new Response("WebSocket upgrade failed", { status: 400 });
+      }
+      if (
+        request.headers.get("upgrade")?.toLowerCase() === "websocket" &&
+        url.pathname.startsWith("/api/environments/")
+      ) {
+        const route = routeEnvironmentSocket(request, url);
+        if (route.kind === "reject") return route.response;
+        if (route.kind === "upgrade") {
+          const relay = createEnvironmentSocketRelay((handlers) =>
+            runtime.runPromise(
+              Effect.flatMap(EnvironmentTransport, (transport) =>
+                transport.subscribe(route.environmentId, handlers),
+              ),
+            ),
+          );
+          const upgraded = bunServer.upgrade(request, {
+            data: { kind: "environment", relay },
+          });
+          return upgraded ? undefined : new Response("WebSocket upgrade failed", { status: 400 });
+        }
+      }
 
       return (
         (await runtime.runPromise(handleApiRequest(request, url))) ??
@@ -211,15 +253,48 @@ const startA = async (dataDir: string, url: string) => {
     },
     websocket: {
       open(ws) {
-        ws.subscribe("events");
+        if (ws.data.kind === "environment") {
+          ws.data.relay.open(ws);
+          return;
+        }
+        clients.set(ws, { kind: "all" });
       },
       async message(ws, raw) {
-        ws.send(JSON.stringify(await runtime.runPromise(handleRpcMessage(raw.toString()))));
+        if (ws.data.kind === "environment") {
+          ws.data.relay.message(raw);
+          return;
+        }
+        const text = typeof raw === "string" ? raw : new TextDecoder().decode(raw);
+        const reply = await runtime.runPromise(
+          handleRpcMessage(text, {
+            onSubscribe: (filter) => {
+              if (clients.has(ws)) clients.set(ws, filter);
+            },
+          }),
+        );
+        ws.send(JSON.stringify(reply));
+      },
+      close(ws) {
+        if (ws.data.kind === "environment") {
+          ws.data.relay.close();
+          return;
+        }
+        clients.delete(ws);
       },
     },
   });
   apiBaseUrlRef.url = server.url.origin;
-  const unsubscribe = bus.subscribe((event) => server.publish("events", JSON.stringify(event)));
+  const unsubscribe = bus.subscribe((event) => {
+    const encoded = JSON.stringify(event);
+    for (const [client, filter] of clients) {
+      if (!matchesSubscribeFilter(filter, event)) continue;
+      try {
+        client.send(encoded);
+      } catch {
+        clients.delete(client);
+      }
+    }
+  });
 
   return {
     runtime,

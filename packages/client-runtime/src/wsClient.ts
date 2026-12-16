@@ -2,6 +2,7 @@ import {
   ApprovalUpdatedEvent,
   type ServerPushEvent,
   ServerWsMessage,
+  type SubscribeFilter,
   ThreadDeletedEvent,
   ThreadLiveEvent,
   ThreadUpsertedEvent,
@@ -59,6 +60,7 @@ export interface WsSupervisorOptions {
   readonly wsUrl?: string;
   readonly resolveWsUrl?: () => string | Promise<string>;
   readonly baseUrl?: string | undefined;
+  readonly subscribeFilter?: SubscribeFilter | undefined;
   readonly onEvent?: (event: ServerPushEvent) => void;
   readonly onEvents?: (events: ReadonlyArray<ServerPushEvent>) => void;
   readonly onOpen?: (info: WsOpenInfo) => void;
@@ -182,6 +184,15 @@ export const createWsSupervisor = (options: WsSupervisorOptions): WsSupervisorHa
       attempt = 0;
       const isReconnect = hasOpenedBefore;
       hasOpenedBefore = true;
+      if (options.subscribeFilter !== undefined) {
+        ws.send(
+          JSON.stringify({
+            kind: "subscribe",
+            id: crypto.randomUUID(),
+            filter: options.subscribeFilter,
+          }),
+        );
+      }
       options.onOpen?.({ isReconnect });
       pingTimer = setInterval(() => {
         if (ws.readyState === WebSocket.OPEN) {

@@ -112,7 +112,19 @@ const RpcErrorResponse = Schema.Struct({
   message: Schema.String,
 });
 
-export const RpcResponse = Schema.Union([PongResponse, HealthResponse, RpcErrorResponse]);
+const SubscribeResponse = Schema.Struct({
+  kind: Schema.Literal("response"),
+  id: Schema.String,
+  ok: Schema.Literal(true),
+  result: Schema.Struct({ filter: SubscribeFilter }),
+});
+
+export const RpcResponse = Schema.Union([
+  PongResponse,
+  HealthResponse,
+  RpcErrorResponse,
+  SubscribeResponse,
+]);
 export type RpcResponse = typeof RpcResponse.Type;
 
 const ProjectUpsertedEvent = Schema.Struct({
