@@ -70,14 +70,19 @@ struct DrawerShell: View {
     private var currentThreadId: String? { children.last ?? route.threadId }
     private var workerMotion: Animation { reduced ? .easeOut(duration: 0.16) : Motion.settleDrawer }
 
+    private var menuThreadID: String? {
+        guard case .threadMenu(let thread) = sheet else { return nil }
+        return thread.id
+    }
+
     var body: some View {
         let landing = WorkspaceLanding(store)
 
         ZStack {
             if landing == .workspace {
                 workspace
-                    .ignoresSafeArea(.keyboard, edges: sheet == nil ? [] : .bottom)
-                    .animation(reduced ? nil : Motion.composer, value: sheet != nil)
+                    .ignoresSafeArea(.keyboard, edges: menuThreadID == nil ? [] : .bottom)
+                    .animation(reduced ? nil : Motion.composer, value: menuThreadID)
             } else {
                 ComputerSetup(store: store, landing: landing) { sheet = $0 }
             }
@@ -182,6 +187,7 @@ struct DrawerShell: View {
                 store: store,
                 threadId: id,
                 initialDraft: target == route ? carryOverDraft : "",
+                showingMenu: menuThreadID == id,
                 badgeCount: target == route ? attentionCount : 0,
                 leading: .back,
                 onLeading: back,

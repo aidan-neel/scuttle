@@ -5,6 +5,7 @@ struct ThreadScreen: View {
     let store: ScuttleStore
     let threadId: String
     let initialDraft: String
+    let showingMenu: Bool
     var badgeCount: Int = 0
     let leading: HeaderLeading
     let onLeading: () -> Void
@@ -22,15 +23,14 @@ struct ThreadScreen: View {
     @State private var outgoing: OutgoingMessage?
     @State private var retryError: String?
 
+    private enum TranscriptAnchor { case bottom }
+
     private let pageSize = 16
     private var turnSpacing: CGFloat { bot == nil ? 24 : 16 }
 
     var body: some View {
         VStack(spacing: 0) {
-            GeometryReader { proxy in
-                conversation
-                    .modifier(TranscriptHeight(height: proxy.size.height, limit: proxy.size.height))
-            }
+            viewport
             dock
         }
         .task(id: "\(store.activeEnvironmentId ?? ""):\(threadId)") {
@@ -42,13 +42,26 @@ struct ThreadScreen: View {
         }
     }
 
+    private var viewport: some View {
+        ScrollViewReader { scroll in
+            GeometryReader { proxy in
+                conversation
+                    .modifier(TranscriptHeight(height: proxy.size.height, limit: proxy.size.height))
+            }
+            .onChange(of: showingMenu) {
+                guard !showingMenu, following else { return }
+                scroll.scrollTo(TranscriptAnchor.bottom, anchor: .bottom)
+            }
+        }
+    }
+
     private var conversation: some View {
         ScuttleScroll(anchorsToBottom: true) {
             VStack(alignment: .leading, spacing: turnSpacing) { transcript }
                 .scrollTargetLayout()
                 .padding(.horizontal, 16)
                 .padding(.top, 12)
-                .padding(.bottom, 20)
+            Color.clear.frame(height: 20).id(TranscriptAnchor.bottom)
         }
         .scrollPosition($position, anchor: .bottom)
         .onScrollPhaseChange { _, phase, context in scrollChanged(phase, geometry: context.geometry) }
