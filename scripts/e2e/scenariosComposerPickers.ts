@@ -48,8 +48,8 @@ const checkApprovals = async (ctx: ScenarioContext) => {
     `[...document.querySelectorAll(${js(radios)})].map((el) => el.textContent.trim() + (el.getAttribute("aria-checked") === "true" ? "*" : ""))`,
   );
   check(
-    "The model picker holds Approvals with Ask, Edits, Auto and Full, Auto on",
-    Array.isArray(labels) && labels.join("|") === "Ask|Edits|Auto*|Full",
+    "The model picker holds Approvals with Ask, Edits, Auto and Full, Full on",
+    Array.isArray(labels) && labels.join("|") === "Ask|Edits|Auto|Full*",
     labels,
   );
   const ask = await page.pick(radios, { text: "Ask", exact: true });

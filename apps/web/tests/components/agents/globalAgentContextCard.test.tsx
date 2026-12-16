@@ -121,9 +121,9 @@ const typeInto = async (textarea: HTMLTextAreaElement, value: string) => {
 
 const saveButton = (container: HTMLElement): HTMLButtonElement => {
   const match = [...container.querySelectorAll<HTMLButtonElement>("button")].find(
-    (button) => button.textContent === "Save",
+    (button) => button.textContent === "Save context",
   );
-  if (match === undefined) throw new Error("No Save button was rendered");
+  if (match === undefined) throw new Error("No Save context button was rendered");
   return match;
 };
 

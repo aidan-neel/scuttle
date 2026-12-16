@@ -116,7 +116,7 @@ export function GlobalAgentContextCard({ agent }: { readonly agent: Agent }) {
             disabled={saving || !dirty || overLimit}
             onClick={() => void save()}
           >
-            {saving ? "Saving…" : "Save"}
+            {saving ? "Saving…" : "Save context"}
           </Button>
         </div>
       </div>

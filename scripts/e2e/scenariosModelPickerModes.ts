@@ -71,7 +71,10 @@ const checkFullAndEffort = async (ctx: ScenarioContext, theme: string, width: nu
   await openPicker(ctx);
   const full = await page.pick(`${APPROVALS} [role="radio"]`, { text: "Full", exact: true });
   if (full !== null) await page.click(full);
-  await page.waitFor(`document.querySelector(${js(`${BAR} [data-full-access]`)}) !== null`, 5_000);
+  await page.waitFor(
+    `[...document.querySelectorAll(${js(`${APPROVALS} [role="radio"]`)})].some((el) => el.textContent?.trim() === "Full" && el.getAttribute("aria-checked") === "true")`,
+    5_000,
+  );
   const hint = await page.text("[data-approvals-hint]");
   check(
     `${where}: Full is selectable and the picker says it runs everything without asking`,
@@ -106,11 +109,12 @@ const checkFullAndEffort = async (ctx: ScenarioContext, theme: string, width: nu
     await page.waitForGone(APPROVALS, 5_000);
   }
 
-  const pill = await page.text(`${BAR} [data-full-access]`);
+  const triggerText = await page.text(MODEL);
   check(
-    `${where}: the model pill names Full while it is on`,
-    pill?.includes("Full") === true,
-    pill,
+    `${where}: Full is active without a warning badge on the model pill`,
+    triggerText?.includes("approvals Full") === true &&
+      (await page.count(`${BAR} [data-full-access]`)) === 0,
+    triggerText,
   );
   await ctx.shot(`pill-full-${theme}-${width}`);
   await page.goto(ctx.url("/"));
@@ -118,7 +122,7 @@ const checkFullAndEffort = async (ctx: ScenarioContext, theme: string, width: nu
   await Bun.sleep(400);
   check(
     `${where}: Full is remembered for the next new thread after a reload`,
-    (await page.count(`${BAR} [data-full-access]`)) === 1,
+    (await page.text(MODEL))?.includes("approvals Full") === true,
   );
 };
 

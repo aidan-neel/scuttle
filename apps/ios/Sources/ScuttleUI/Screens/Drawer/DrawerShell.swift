@@ -371,7 +371,7 @@ struct DrawerShell: View {
         Keyboard.dismiss()
 
         withAnimation(workerMotion) {
-            children.removeLast()
+            _ = children.removeLast()
         }
     }
 

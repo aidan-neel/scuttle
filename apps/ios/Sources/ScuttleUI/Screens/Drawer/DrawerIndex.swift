@@ -46,7 +46,7 @@ struct DrawerIndex {
             uniquingKeysWith: { _, new in new }
         )
         let cloudThreadsById = Dictionary(
-            store.cloudThreads.filter { $0.deletedAt == nil }.map { ($0.id, $0.asThreadItem()) },
+            store.cloudThreads.filter { $0.deletedAt == nil }.map { ($0.id, $0.asThreadItem) },
             uniquingKeysWith: { _, new in new }
         )
         for source in workspaces {

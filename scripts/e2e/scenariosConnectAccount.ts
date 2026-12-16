@@ -209,7 +209,11 @@ const startPairing = async ({ h }: ScenarioContext) => {
       scuttleVersion: "0.4.2",
     }),
   });
-  return getString(asRecord(await response.json(), "pair start"), "code");
+  const record = asRecord(await response.json(), "pair start");
+  return {
+    code: getString(record, "code"),
+    pollSecret: getString(record, "pollSecret"),
+  };
 };
 
 const checkEnvironments = async (ctx: ScenarioContext, theme: string) => {
@@ -251,7 +255,7 @@ const checkEnvironments = async (ctx: ScenarioContext, theme: string) => {
 
 export const linkMachine = async (ctx: ScenarioContext) => {
   const { page, check } = ctx;
-  const code = await startPairing(ctx);
+  const { code, pollSecret } = await startPairing(ctx);
   await clickText(page, "button", "Link environment");
   await dialogOpen(page, "Link an environment");
   await page.type(code.toLowerCase().replace("-", ""));
@@ -267,6 +271,30 @@ export const linkMachine = async (ctx: ScenarioContext) => {
     "A linked machine shows as a row with platform, version, and status",
     (await page.eval(`document.body.textContent.includes("Offline")`)) === true,
   );
+  return { pollSecret };
+};
+
+export const bringMachineOnline = async ({ h }: ScenarioContext, pollSecret: string) => {
+  const pollResponse = await fetch(`${h.connectUrl}/v1/environments/pair/poll`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ pollSecret }),
+  });
+  const poll = asRecord(await pollResponse.json(), "pair poll");
+  const environmentId = getString(poll, "environmentId");
+  const machineToken = getString(poll, "machineToken");
+  const heartbeat = await fetch(
+    `${h.connectUrl}/v1/environments/${encodeURIComponent(environmentId)}/heartbeat`,
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${machineToken}`,
+      },
+      body: JSON.stringify({ scuttleVersion: "0.4.2", localServer: "up" }),
+    },
+  );
+  if (!heartbeat.ok) throw new Error(`Heartbeat failed: ${heartbeat.status}`);
 };
 
 const shootTheme = async (ctx: ScenarioContext, theme: string) => {

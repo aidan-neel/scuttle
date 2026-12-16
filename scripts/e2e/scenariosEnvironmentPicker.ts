@@ -9,7 +9,13 @@ import {
   type Scenario,
   type ScenarioContext,
 } from "./scenarioKit.ts";
-import { linkMachine, openSettings, setTheme, signUp } from "./scenariosConnectAccount.ts";
+import {
+  bringMachineOnline,
+  linkMachine,
+  openSettings,
+  setTheme,
+  signUp,
+} from "./scenariosConnectAccount.ts";
 
 const PILL = 'button[aria-label^="Environment: "]';
 const MENU = '[role="menu"][aria-label="Environment"]';
@@ -177,10 +183,16 @@ const queueDuringTurn = async (ctx: ScenarioContext) => {
   await pickInPill(page, "build-box");
   await pillLabelIs(page, "Environment: build-box, after this turn");
   await waitForIdle(h, threadId, 40_000);
-  check(
-    "The queued move applies once the turn ends",
-    await pillLabelIs(page, "Environment: build-box"),
-  );
+  const movedInUi = await page
+    .waitFor(
+      `document.querySelector("[data-remote-thread-notice]")?.textContent?.includes("build-box") === true && document.body.textContent.includes("Moved to build-box")`,
+      20_000,
+    )
+    .then(
+      () => true,
+      () => false,
+    );
+  check("The queued move applies once the turn ends", movedInUi);
   await Bun.sleep(300);
   await ctx.shot("obsidian-thread-environment-switched");
 };
@@ -196,7 +208,8 @@ const environmentPicker: Scenario = {
     await h.apiOk("POST", "/api/cloud/signout", {});
     await signUp(ctx, "environment-picker@example.com");
     await openSettings(ctx, "environments", "Linked environments");
-    await linkMachine(ctx);
+    const { pollSecret } = await linkMachine(ctx);
+    await bringMachineOnline(ctx, pollSecret);
 
     for (const theme of THEMES) {
       await setTheme(ctx, theme);

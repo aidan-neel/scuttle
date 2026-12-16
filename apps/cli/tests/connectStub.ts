@@ -20,6 +20,7 @@ import * as Schema from "effect/Schema";
 import { makeStubAccounts } from "./connectStubAccounts.ts";
 import { bearerToken, decodeBody, jsonError, randomHex } from "./connectStubHttp.ts";
 import { makeStubProjects } from "./connectStubProjects.ts";
+import { makeStubProxy } from "./connectStubProxy.ts";
 
 interface StoredEnvironment {
   readonly ownerId: string;
@@ -81,6 +82,7 @@ const makePairingCode = (): PairingCode => {
 export const startConnectStub = (): ConnectStub => {
   const accounts = makeStubAccounts();
   const projectRoute = makeStubProjects();
+  const proxyRoute = makeStubProxy();
   const pairingsByCode = new Map<string, PairingRecord>();
   const pairingsBySecret = new Map<string, PairingRecord>();
   const environments = new Map<string, StoredEnvironment>();
@@ -254,6 +256,20 @@ export const startConnectStub = (): ConnectStub => {
       const heartbeatMatch = /^\/v1\/environments\/([^/]+)\/heartbeat$/.exec(pathname);
       if (method === "POST" && heartbeatMatch?.[1] !== undefined) {
         return handleHeartbeat(request, decodeURIComponent(heartbeatMatch[1]));
+      }
+
+      const proxyMatch = /^\/v1\/environments\/([^/]+)\/proxy(\/.*)$/.exec(pathname);
+      if (proxyMatch?.[1] !== undefined && proxyMatch[2] !== undefined) {
+        const user = sessionUser(request);
+        const stored = environments.get(decodeURIComponent(proxyMatch[1]));
+        if (user === null || stored === undefined || stored.ownerId !== user.id) {
+          return jsonError("Unauthorized.", 401);
+        }
+        if (stored.environment.status !== "online") {
+          return jsonError("Environment is offline.", 503);
+        }
+
+        return proxyRoute(request, method, proxyMatch[2], stored.environment);
       }
 
       const envMatch = /^\/v1\/environments\/([^/]+)$/.exec(pathname);
