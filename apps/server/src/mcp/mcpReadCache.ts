@@ -14,6 +14,7 @@ const DEFAULT_MAX_TOTAL_BYTES = 2 * 1024 * 1024;
 const READ_ONLY_CACHE_TOOLS: ReadonlySet<string> = new Set([
   "scuttle_thread_list",
   "scuttle_thread_read",
+  "scuttle_thread_search",
   "scuttle_capabilities",
   "scuttle_perf_query",
   TOOL_SEARCH_NAME,

@@ -9,6 +9,11 @@ import { ProjectId, ThreadId, TurnId } from "@scuttle/shared/ids";
 import { markdownToPlainText } from "@scuttle/shared/markdownPlainText";
 import { searchTerms, wholeSearchTermPattern } from "@scuttle/shared/searchText";
 import { lookupEnum, PROVIDER_KINDS, TURN_ORIGINS } from "./rowDecoders.ts";
+import {
+  buildThreadHistorySqlFilter,
+  type ThreadHistoryRole,
+  whereSql,
+} from "./threadHistoryFilters.ts";
 
 const toProviderKind = (raw: string): ProviderKind => lookupEnum(PROVIDER_KINDS, raw) ?? "claude";
 
@@ -102,33 +107,91 @@ const matchScore = (text: string, matchers: ReadonlyArray<TermMatcher>): number 
   return score;
 };
 
+const fieldMatches = (
+  text: string,
+  query: string,
+  matchers: ReadonlyArray<TermMatcher>,
+): boolean => {
+  if (text.length === 0) return false;
+  if (matchers.length === 0) return text.toLowerCase().includes(query.toLowerCase());
+  const lower = text.toLowerCase();
+  return matchers.every(
+    (matcher) => matcher.pattern?.test(text) === true || lower.includes(matcher.lower),
+  );
+};
+
+export type ThreadSearchSource = "user" | "assistant" | "title";
+
+export interface ThreadSearchOptions {
+  readonly projectId?: string | undefined;
+  readonly limit?: number | undefined;
+  readonly since?: string | undefined;
+  readonly until?: string | undefined;
+  readonly source?: ThreadSearchSource | undefined;
+  readonly threadRole?: ThreadHistoryRole | undefined;
+  readonly agentId?: string | undefined;
+  readonly maxMatchesPerThread?: number | undefined;
+}
+
 export const searchThreadsInDb = (
   db: Database,
   rawQuery: string,
-  options?: { readonly projectId?: string; readonly limit?: number },
+  options?: ThreadSearchOptions,
 ): ThreadSearchResponse => {
   const query = rawQuery.trim();
   const limit = Math.max(1, Math.min(50, options?.limit ?? 20));
   if (query.length === 0) return { query: "", matches: [] };
 
   const projectId = options?.projectId?.trim() || null;
+  const source = options?.source;
+  const maxMatchesPerThread = Math.max(
+    1,
+    Math.min(5, Math.trunc(options?.maxMatchesPerThread ?? 1)),
+  );
   const ftsQuery = buildFtsQuery(query);
   const terms = searchTerms(query);
   const matchers = compileTermMatchers(terms);
   const likePattern = `%${query.replace(/[%_\\]/g, (c) => `\\${c}`)}%`;
+  const baseThreadFilter = {
+    ...(projectId === null ? {} : { projectId }),
+    ...(options?.since === undefined ? {} : { since: options.since }),
+    ...(options?.until === undefined ? {} : { until: options.until }),
+    ...(options?.threadRole === undefined ? {} : { threadRole: options.threadRole }),
+    ...(options?.agentId === undefined ? {} : { agentId: options.agentId }),
+  };
+  const turnFilter = buildThreadHistorySqlFilter(
+    "th",
+    baseThreadFilter,
+    "COALESCE(t.completed_at, t.started_at)",
+  );
 
   const matches: ThreadSearchMatch[] = [];
   const seenThreads = new Set<string>();
+  const seenTurns = new Set<string>();
+  const matchesByThread = new Map<string, number>();
 
   const pushTurnRow = (row: FtsTurnRow): void => {
-    if (seenThreads.has(row.thread_id) || matches.length >= limit) return;
-    seenThreads.add(row.thread_id);
+    if (matches.length >= limit || seenTurns.has(row.turn_id)) return;
+    if ((matchesByThread.get(row.thread_id) ?? 0) >= maxMatchesPerThread) return;
+    if (source === "title") return;
     const user = plainSearchText(row.user_message);
     const assistant = plainSearchText(row.assistant_message);
-    const role: ThreadSearchRole =
-      assistant && matchScore(assistant, matchers) >= matchScore(user, matchers)
-        ? "assistant"
-        : "user";
+    let role: ThreadSearchRole;
+    if (source === "user") {
+      if (!fieldMatches(user, query, matchers)) return;
+      role = "user";
+    } else if (source === "assistant") {
+      if (!fieldMatches(assistant, query, matchers)) return;
+      role = "assistant";
+    } else {
+      role =
+        assistant && matchScore(assistant, matchers) >= matchScore(user, matchers)
+          ? "assistant"
+          : "user";
+    }
+    seenTurns.add(row.turn_id);
+    seenThreads.add(row.thread_id);
+    matchesByThread.set(row.thread_id, (matchesByThread.get(row.thread_id) ?? 0) + 1);
     const origin = row.delegation_brief === 1 ? "agent" : lookupEnum(TURN_ORIGINS, row.origin);
     const authorName =
       role === "user" && origin === "agent" ? (row.delegator_name ?? undefined) : undefined;
@@ -149,79 +212,67 @@ export const searchThreadsInDb = (
     });
   };
 
-  if (ftsQuery !== null) {
+  const candidateLimit = Math.min(2_000, limit * Math.max(3, maxMatchesPerThread * 3));
+
+  if (source !== "title" && ftsQuery !== null) {
     try {
-      const sql = projectId
-        ? `SELECT ${TURN_SEARCH_COLUMNS}
-           FROM turns_fts f
-           JOIN turns t ON t.rowid = f.rowid
-           JOIN threads th ON th.id = t.thread_id
-           WHERE turns_fts MATCH ? AND th.project_id = ?
-           ORDER BY bm25(turns_fts) ASC, matched_at DESC
-           LIMIT ?`
-        : `SELECT ${TURN_SEARCH_COLUMNS}
-           FROM turns_fts f
-           JOIN turns t ON t.rowid = f.rowid
-           JOIN threads th ON th.id = t.thread_id
-           WHERE turns_fts MATCH ?
-           ORDER BY bm25(turns_fts) ASC, matched_at DESC
-           LIMIT ?`;
-      const rows = projectId
-        ? db.query<FtsTurnRow, [string, string, number]>(sql).all(ftsQuery, projectId, limit * 3)
-        : db.query<FtsTurnRow, [string, number]>(sql).all(ftsQuery, limit * 3);
+      const sql = `SELECT ${TURN_SEARCH_COLUMNS}
+        FROM turns_fts f
+        JOIN turns t ON t.rowid = f.rowid
+        JOIN threads th ON th.id = t.thread_id
+        WHERE turns_fts MATCH ?${whereSql(turnFilter.clauses)}
+        ORDER BY bm25(turns_fts) ASC, matched_at DESC
+        LIMIT ?`;
+      const rows = db
+        .query<FtsTurnRow, Array<string | number>>(sql)
+        .all(ftsQuery, ...turnFilter.params, candidateLimit);
       for (const row of rows) pushTurnRow(row);
     } catch {
       // Fall back to LIKE below if FTS syntax cannot parse unusual input.
     }
   }
 
-  if (matches.length < limit) {
-    const recentTurns = projectId
-      ? `SELECT t.rowid AS rid, t.user_message, t.assistant_message
-         FROM turns t JOIN threads th ON th.id = t.thread_id
-         WHERE th.project_id = ?
-         ORDER BY t.rowid DESC LIMIT ${LIKE_FALLBACK_WINDOW}`
-      : `SELECT rowid AS rid, user_message, assistant_message
-         FROM turns ORDER BY rowid DESC LIMIT ${LIKE_FALLBACK_WINDOW}`;
+  if (source !== "title" && matches.length < limit) {
+    const recentTurns = `SELECT t.rowid AS rid, t.user_message, t.assistant_message
+       FROM turns t JOIN threads th ON th.id = t.thread_id
+       WHERE 1 = 1${whereSql(turnFilter.clauses)}
+       ORDER BY t.rowid DESC LIMIT ${LIKE_FALLBACK_WINDOW}`;
+    const likeClause =
+      source === "user"
+        ? "user_message LIKE ? ESCAPE '\\'"
+        : source === "assistant"
+          ? "assistant_message LIKE ? ESCAPE '\\'"
+          : "(user_message LIKE ? ESCAPE '\\' OR assistant_message LIKE ? ESCAPE '\\')";
+    const likeParams =
+      source === "user" || source === "assistant" ? [likePattern] : [likePattern, likePattern];
+    const fetchLimit = limit * Math.max(2, maxMatchesPerThread + 1);
     const likeSql = `SELECT ${TURN_SEARCH_COLUMNS}
       FROM turns t
       JOIN threads th ON th.id = t.thread_id
       WHERE t.rowid IN (
         SELECT rid FROM (${recentTurns})
-        WHERE user_message LIKE ? ESCAPE '\\' OR assistant_message LIKE ? ESCAPE '\\'
+        WHERE ${likeClause}
         ORDER BY rid DESC LIMIT ?
       )
       ORDER BY matched_at DESC`;
-    const rows = projectId
-      ? db
-          .query<FtsTurnRow, [string, string, string, number]>(likeSql)
-          .all(projectId, likePattern, likePattern, limit * 2)
-      : db
-          .query<FtsTurnRow, [string, string, number]>(likeSql)
-          .all(likePattern, likePattern, limit * 2);
+    const rows = db
+      .query<FtsTurnRow, Array<string | number>>(likeSql)
+      .all(...turnFilter.params, ...likeParams, fetchLimit);
     for (const row of rows) pushTurnRow(row);
   }
 
-  if (matches.length < limit) {
-    const titleSql = projectId
-      ? `SELECT id, title, project_id, project_name, branch, provider_kind, updated_at
-         FROM threads
-         WHERE project_id = ?
-           AND (title LIKE ? ESCAPE '\\' OR branch LIKE ? ESCAPE '\\' OR project_name LIKE ? ESCAPE '\\')
-         ORDER BY updated_at DESC
-         LIMIT ?`
-      : `SELECT id, title, project_id, project_name, branch, provider_kind, updated_at
-         FROM threads
-         WHERE title LIKE ? ESCAPE '\\' OR branch LIKE ? ESCAPE '\\' OR project_name LIKE ? ESCAPE '\\'
-         ORDER BY updated_at DESC
-         LIMIT ?`;
-    const rows = projectId
-      ? db
-          .query<TitleRow, [string, string, string, string, number]>(titleSql)
-          .all(projectId, likePattern, likePattern, likePattern, limit)
-      : db
-          .query<TitleRow, [string, string, string, number]>(titleSql)
-          .all(likePattern, likePattern, likePattern, limit);
+  if (source !== "user" && source !== "assistant" && matches.length < limit) {
+    const titleFilter = buildThreadHistorySqlFilter("th", baseThreadFilter, "th.updated_at");
+    const titleSql = `SELECT th.id, th.title, th.project_id, th.project_name, th.branch,
+         th.provider_kind, th.updated_at
+       FROM threads th
+       WHERE (th.title LIKE ? ESCAPE '\\' OR th.branch LIKE ? ESCAPE '\\' OR th.project_name LIKE ? ESCAPE '\\')
+         ${whereSql(titleFilter.clauses)}
+       ORDER BY th.updated_at DESC
+       LIMIT ?`;
+    const rows = db
+      .query<TitleRow, Array<string | number>>(titleSql)
+      .all(likePattern, likePattern, likePattern, ...titleFilter.params, limit * 2);
     for (const row of rows) {
       if (seenThreads.has(row.id) || matches.length >= limit) continue;
       seenThreads.add(row.id);

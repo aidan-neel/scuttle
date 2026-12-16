@@ -41,24 +41,83 @@ const summarizeActivities = (activities: ThreadTurn["activities"]) => {
   };
 };
 
+interface TextWindowFlags {
+  readonly userTruncated?: boolean;
+  readonly assistantTruncated?: boolean;
+  readonly textTruncated?: boolean;
+  readonly nextTextOffset?: number;
+}
+
+const applyTextWindow = <
+  T extends { readonly userMessage: string; readonly assistantMessage: string },
+>(
+  turn: T,
+  maxChars: number | undefined,
+  textOffset: number,
+): T & TextWindowFlags => {
+  if (maxChars === undefined) return turn;
+  const offset = Math.max(0, textOffset);
+  const userStart = Math.min(offset, turn.userMessage.length);
+  const assistantStart = Math.min(offset, turn.assistantMessage.length);
+  const userMessage = turn.userMessage.slice(userStart, userStart + maxChars);
+  const assistantMessage = turn.assistantMessage.slice(assistantStart, assistantStart + maxChars);
+  const userTruncated = userStart + maxChars < turn.userMessage.length;
+  const assistantTruncated = assistantStart + maxChars < turn.assistantMessage.length;
+  const truncated = userTruncated || assistantTruncated;
+  return {
+    ...turn,
+    userMessage,
+    assistantMessage,
+    ...(userTruncated ? { userTruncated: true } : {}),
+    ...(assistantTruncated ? { assistantTruncated: true } : {}),
+    ...(truncated ? { textTruncated: true, nextTextOffset: offset + maxChars } : {}),
+  };
+};
+
 export const buildThreadReadTurns = (input: {
-  readonly turns: ReadonlyArray<ThreadTurn>;
+  readonly turns: ReadonlyArray<ThreadTurn & { readonly position?: number }>;
   readonly questions: ReadonlyArray<AgentDelegationQuestion>;
   readonly compact: boolean;
   readonly includeActivities: "none" | "summary";
+  readonly view?: "messages" | "activity" | undefined;
+  readonly maxCharsPerTurn?: number | undefined;
+  readonly textOffset?: number | undefined;
+  readonly positions?: ReadonlyMap<string, number> | undefined;
   readonly finalReport: (turnId: ThreadTurn["id"]) => string | undefined;
   readonly toolActivityCounts?: ReadonlyMap<string, number> | undefined;
 }) =>
   input.turns.map((turn) => {
     const { usage, ...rest } = turn;
     const asked = questionsDuring(turn, input.questions);
+    const position = input.positions?.get(turn.id) ?? turn.position;
     const shared = {
+      ...(position === undefined ? {} : { position }),
       ...(usage ? { lastCallUsage: usage } : {}),
       ...(asked.length > 0 ? { parentQuestions: asked } : {}),
     };
-    if (!input.compact) return { ...rest, ...shared };
+    const textOffset = input.textOffset ?? 0;
+
+    if (input.view === "activity") {
+      return applyTextWindow({ ...rest, ...shared }, input.maxCharsPerTurn, textOffset);
+    }
+
+    if (input.view === "messages") {
+      const { activities, approvals: _a, thinkingText: _t, ...conversation } = rest;
+      const clean = {
+        ...conversation,
+        ...shared,
+        activityCount: input.toolActivityCounts?.get(turn.id) ?? toolActivities(activities).length,
+        ...(input.includeActivities === "summary" ? summarizeActivities(activities) : {}),
+      };
+      return applyTextWindow(clean, input.maxCharsPerTurn, textOffset);
+    }
+
+    if (!input.compact) {
+      return applyTextWindow({ ...rest, ...shared }, input.maxCharsPerTurn, textOffset);
+    }
+
     const { activities, approvals: _a, thinkingText: _t, userMessage, ...brief } = rest;
-    return {
+    const compactTurn = {
       ...brief,
       ...shared,
       userMessage: clip(userMessage, PROMPT_LIMIT),
@@ -66,4 +125,5 @@ export const buildThreadReadTurns = (input: {
       activityCount: input.toolActivityCounts?.get(turn.id) ?? toolActivities(activities).length,
       ...(input.includeActivities === "summary" ? summarizeActivities(activities) : {}),
     };
+    return applyTextWindow(compactTurn, input.maxCharsPerTurn, textOffset);
   });

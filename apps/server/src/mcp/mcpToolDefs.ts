@@ -170,12 +170,25 @@ export const SCUTTLE_MCP_TOOLS: ReadonlyArray<McpToolDefinition> = [
     name: "scuttle_thread_list",
     title: "List Recent Threads",
     description:
-      "List recent threads in the current project or across all projects, including every agent's primary thread and workers. Each thread has `threadRole` (agent-primary, worker, or thread), the owning `agentId` (null for none), a worker's `delegationId` and `delegationStatus`, and a `link` to use verbatim when mentioning it. Removing an agent deletes its threads, so a listed `agentId` always belongs to an existing agent.",
+      "List threads (recent first) in the current project or across all projects, including every agent's primary thread and workers. Walk all history with `cursor` (pass the returned `nextCursor`), filter with `since`/`until` (ISO 8601 on updatedAt), `threadRole` (agent-primary, worker, or thread), `agentId`, `archived` (all default, active, or only), and `query` (title, project, or branch substring). Each thread has `turnCount` to spot substantive chats, `threadRole`, the owning `agentId` (null for none), a worker's `delegationId` and `delegationStatus`, and a `link` to use verbatim. Returns `totalCount`, `hasMore`, and `nextCursor`.",
     inputSchema: obj(
       {
         projectId: s,
         allProjects: { type: "boolean", default: false },
         limit: { type: "integer", minimum: 1, maximum: 100, default: 20 },
+        cursor: {
+          ...str(undefined, 1),
+          description: "Opaque nextCursor from an earlier scuttle_thread_list call.",
+        },
+        since: { ...s, description: "ISO 8601 lower bound on thread updatedAt." },
+        until: { ...s, description: "ISO 8601 upper bound on thread updatedAt." },
+        threadRole: { type: "string", enum: ["agent-primary", "worker", "thread"] },
+        agentId: { ...str(undefined, 1), description: "Only threads owned by this agent." },
+        archived: { type: "string", enum: ["all", "active", "only"], default: "all" },
+        query: {
+          ...s,
+          description: "Case-insensitive substring match on title, project name, or branch.",
+        },
       },
       [],
     ),
@@ -184,13 +197,44 @@ export const SCUTTLE_MCP_TOOLS: ReadonlyArray<McpToolDefinition> = [
     name: "scuttle_thread_read",
     title: "Read Thread Turns",
     description:
-      "Read recent turns of a thread by threadId. For a delegated worker, `title` is the task title and `delegation` carries its key and status. Pass `compact: true` to drop activities, thinking, and mid-turn progress lines (assistantMessage is the final message) and truncate the echoed prompt (defaults to the last 3 turns); add `includeActivities: 'summary'` for each turn's tool calls. A worker's questions to its parent and the answers appear as `parentQuestions` on the turn that asked. Each turn's `lastCallUsage` covers only its final API call (what fills the context window); for a whole run's tokens and cost use scuttle_task_status telemetry. `costUsd` is per turn.",
+      "Read turns of a thread by threadId, with `position`, `totalTurns`, `hasMore`, `earlierPosition`, and `nextPosition` pagination metadata. Default returns the newest `turnLimit` turns; paginate forward from the first turn with `afterPosition: -1` then `afterPosition: nextPosition`, or backward with `beforePosition: earlierPosition`. `view: 'messages'` returns clean conversation turns without raw activities/thinking (add `includeActivities: 'summary'` for tool call summaries); `view: 'activity'` includes full activities, approvals, and thinkingText. `compact: true` drops activities, thinking, and progress lines and truncates the prompt. Cap long messages with `maxCharsPerTurn`; when `textTruncated`/`nextTextOffset` appear, fetch the rest with `turnId` and `textOffset` (default cap 8000). For a delegated worker, `title` and `delegation` identify the task; `parentQuestions` holds its questions to the parent. Each turn's `lastCallUsage` covers only its final API call; `costUsd` is per turn.",
     inputSchema: obj(
       {
         threadId: str(undefined, 1),
         turnLimit: { type: "integer", minimum: 1, maximum: 50, default: 10 },
         compact: { type: "boolean", default: false },
         includeActivities: { type: "string", enum: ["none", "summary"], default: "none" },
+        view: {
+          type: "string",
+          enum: ["messages", "activity"],
+          description: "messages omits raw tool activities/thinking; activity includes them fully.",
+        },
+        beforePosition: {
+          type: "integer",
+          minimum: 0,
+          description: "Return turns with position < beforePosition (newest window).",
+        },
+        afterPosition: {
+          type: "integer",
+          minimum: -1,
+          description:
+            "Return turns with position > afterPosition (ascending); -1 starts at first.",
+        },
+        maxCharsPerTurn: {
+          type: "integer",
+          minimum: 200,
+          maximum: 40000,
+          description: "Cap userMessage and assistantMessage characters per turn.",
+        },
+        turnId: {
+          ...str(undefined, 1),
+          description: "Read one turn, for textOffset continuation.",
+        },
+        textOffset: {
+          type: "integer",
+          minimum: 0,
+          description: "Character offset into turnId text (use nextTextOffset).",
+        },
       },
       ["threadId"],
     ),

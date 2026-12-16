@@ -421,7 +421,16 @@ export const submitOutput = (db: Database, session: McpSessionContext, json: str
 export const searchThreads = (db: Database, session: McpSessionContext, input: SearchArgs) => {
   const projectId = input.allProjects === true ? undefined : (input.projectId ?? session.projectId);
   const { matches } = searchThreadsInDb(db, input.query, {
-    ...omitUndefined({ projectId, limit: input.limit }),
+    ...omitUndefined({
+      projectId,
+      limit: input.limit,
+      since: input.since,
+      until: input.until,
+      source: input.source,
+      threadRole: input.threadRole,
+      agentId: input.agentId,
+      maxMatchesPerThread: input.maxMatchesPerThread,
+    }),
   });
   return {
     query: input.query,
@@ -433,6 +442,7 @@ export const searchThreads = (db: Database, session: McpSessionContext, input: S
       projectName: match.projectName,
       branch: match.branch,
       source: match.role,
+      ...(match.turnId !== undefined ? { turnId: match.turnId } : {}),
       snippet: match.snippet,
       matchedAt: match.matchedAt,
       link: formatThreadLink(match.threadTitle, match.threadId),

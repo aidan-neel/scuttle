@@ -1,5 +1,6 @@
 import { omitUndefined } from "@scuttle/shared/object";
 import {
+  IsoTimestamp,
   ModelPerfQueryInput,
   type ModelPerfRun,
   type ModelPerformanceSummary,
@@ -37,6 +38,7 @@ type MaybePromise<T> = Promise<T> | T;
 
 const NonEmpty = Schema.String.check(Schema.isMinLength(1));
 const PosInt = Schema.Number.check(Schema.isInt(), Schema.isGreaterThanOrEqualTo(1));
+const NonNegInt = Schema.Number.check(Schema.isInt(), Schema.isGreaterThanOrEqualTo(0));
 
 const CapabilitiesArgsSchema = Schema.Struct({
   category: Schema.optionalKey(Schema.String),
@@ -56,12 +58,33 @@ const ThreadListArgsSchema = Schema.Struct({
   projectId: Schema.optionalKey(NonEmpty),
   allProjects: Schema.optionalKey(Schema.Boolean),
   limit: Schema.optionalKey(PosInt),
+  cursor: Schema.optionalKey(NonEmpty),
+  since: Schema.optionalKey(IsoTimestamp),
+  until: Schema.optionalKey(IsoTimestamp),
+  threadRole: Schema.optionalKey(Schema.Literals(["agent-primary", "worker", "thread"])),
+  agentId: Schema.optionalKey(NonEmpty),
+  archived: Schema.optionalKey(Schema.Literals(["all", "active", "only"])),
+  query: Schema.optionalKey(Schema.String),
 });
 const ThreadReadArgsSchema = Schema.Struct({
   threadId: NonEmpty,
   turnLimit: Schema.optionalKey(PosInt),
   compact: Schema.optionalKey(Schema.Boolean),
   includeActivities: Schema.optionalKey(Schema.Literals(["none", "summary"])),
+  view: Schema.optionalKey(Schema.Literals(["messages", "activity"])),
+  beforePosition: Schema.optionalKey(NonNegInt),
+  afterPosition: Schema.optionalKey(
+    Schema.Number.check(Schema.isInt(), Schema.isGreaterThanOrEqualTo(-1)),
+  ),
+  maxCharsPerTurn: Schema.optionalKey(
+    Schema.Number.check(
+      Schema.isInt(),
+      Schema.isGreaterThanOrEqualTo(200),
+      Schema.isLessThanOrEqualTo(40_000),
+    ),
+  ),
+  turnId: Schema.optionalKey(NonEmpty),
+  textOffset: Schema.optionalKey(NonNegInt),
 });
 const AskUserQuestionArgsSchema = Schema.Struct({
   id: Schema.optionalKey(Schema.String),
@@ -282,8 +305,22 @@ const dispatchToolCall = async (
       return await deps.cancelTask(session, decodeTaskCancelArgs(args));
     case "scuttle_thread_list":
       return await deps.listThreads(session, decodeThreadListArgs(args));
-    case "scuttle_thread_read":
-      return await deps.readThread(session, decodeThreadReadArgs(args));
+    case "scuttle_thread_read": {
+      const input = decodeThreadReadArgs(args);
+      if (input.beforePosition !== undefined && input.afterPosition !== undefined) {
+        throw new Error("Pass either `beforePosition` or `afterPosition`, not both.");
+      }
+      if (
+        input.turnId !== undefined &&
+        (input.beforePosition !== undefined || input.afterPosition !== undefined)
+      ) {
+        throw new Error("`turnId` cannot be combined with `beforePosition` or `afterPosition`.");
+      }
+      if (input.textOffset !== undefined && input.turnId === undefined) {
+        throw new Error("`textOffset` requires `turnId`.");
+      }
+      return await deps.readThread(session, input);
+    }
     case "scuttle_ask_user":
       return await deps.askUser(session, decodeAskUserArgs(args));
     case TOOL_SEARCH_NAME:
