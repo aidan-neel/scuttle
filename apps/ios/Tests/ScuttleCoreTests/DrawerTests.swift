@@ -49,6 +49,28 @@ struct DrawerTests {
         #expect(DrawerIndex(store: store, prefs: prefs, query: "Review", scope: .all).threads.first?.thread.id == worker.id)
     }
 
+    @Test func pinnedAndRecentThreadsKeepTheirOrderWhenTimestampsMatch() throws {
+        let store = PreviewFixtures.makePopulatedStore()
+        let env = try #require(store.activeEnvironmentId)
+        store.environments = store.environments.filter { $0.id == env }
+        let model = try #require(store.activeWorkspace.threads.first?.modelSelection)
+        let stamp = "2026-12-15T12:00:00Z"
+        let threads = (0..<8).map { number in
+            ThreadItem(
+                id: "thread-\(number)", projectId: "p", projectName: "Project", title: "Chat",
+                modelSelection: model, pinnedAt: number.isMultiple(of: 2) ? stamp : nil,
+                createdAt: stamp, updatedAt: stamp)
+        }
+        let prefs = WorkspacePreferences(store, snapshot: true)
+        let index = DrawerIndex(store: store, prefs: prefs, query: "", scope: .all)
+        let expected = [0, 2, 4, 6, 1, 3, 5, 7].map { "thread-\($0)" }
+
+        for order in [threads, Array(threads.reversed())] {
+            store.connections[env]?.workspace = WorkspaceSnapshot(threads: order)
+            #expect(index.threads.map(\.thread.id) == expected)
+        }
+    }
+
     @Test func botsWithEqualTimestampsKeepTheirOrderWhenOpeningAChat() throws {
         let store = PreviewFixtures.makePopulatedStore()
         let env = try #require(store.activeEnvironmentId)
