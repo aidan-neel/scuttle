@@ -1,14 +1,11 @@
-import { Send as SendIcon, X as XIcon } from "@mynaui/icons-react";
-import { Button } from "@/components/ui/Button.tsx";
+import { Focus as FocusIcon, X as XIcon } from "@mynaui/icons-react";
 import { Icon } from "@/components/ui/Icon.tsx";
-
-const ORANGE = "#f97316";
-const ORANGE_INK = "#09090b";
 
 export function LensHud({
   label,
   targetThreadId,
   targetThreadTitle,
+  boxCount,
   submitting,
   submitError,
   onSubmit,
@@ -17,71 +14,73 @@ export function LensHud({
   readonly label: string;
   readonly targetThreadId: string | null;
   readonly targetThreadTitle: string | null;
+  readonly boxCount: number;
   readonly submitting: boolean;
   readonly submitError: string | null;
   readonly onSubmit: () => void;
   readonly onCancel: () => void;
 }) {
-  const canSend = targetThreadId !== null && !submitting;
+  const thread = targetThreadTitle ?? "Open thread";
+  const count = boxCount === 1 ? "1 box" : `${boxCount} boxes`;
 
   return (
     <>
       <div
         data-testid="lens-hud"
-        className="fixed top-4 left-1/2 z-30 flex max-w-[calc(100vw-2rem)] -translate-x-1/2 items-center gap-2.5 rounded-full border border-white/10 bg-[#111113]/94 px-3 py-1.5 text-label text-white shadow-[0_16px_50px_-10px_rgba(0,0,0,0.8)] backdrop-blur"
+        className="fixed bottom-5 left-1/2 z-30 flex h-[40px] w-max max-w-[calc(100vw-2rem)] -translate-x-1/2 items-center gap-2 rounded-[12px] border border-white/16 bg-[#1c1c1e]/84 px-2 text-[12px] whitespace-nowrap text-white shadow-[0_18px_48px_rgba(0,0,0,0.54),inset_0_0.5px_0_rgba(255,255,255,0.18)] backdrop-blur-2xl"
       >
-        <span className="flex min-w-0 items-center gap-2">
-          <span
-            className="inline-flex h-5 shrink-0 items-center rounded-full px-2 text-[11px] font-semibold leading-none"
-            style={{ backgroundColor: ORANGE, color: ORANGE_INK }}
-          >
-            Lens
-          </span>
-          <span className="max-w-[240px] truncate text-white/80">{label}</span>
-        </span>
-        <span aria-hidden="true" className="h-4 w-px shrink-0 bg-white/12" />
-        {targetThreadId === null ? (
-          <span
-            data-testid="lens-no-thread"
-            className="shrink-0 rounded-full bg-amber-400/15 px-2 py-0.5 text-meta font-medium text-amber-300"
-          >
-            No open thread — open a thread in Scuttle first
-          </span>
-        ) : (
-          <span className="flex max-w-[240px] min-w-0 items-center gap-1 truncate text-white/65">
-            <span aria-hidden="true">→</span>
-            <span className="truncate">{targetThreadTitle ?? "Open thread"}</span>
-          </span>
-        )}
-        <span className="hidden shrink-0 items-center text-meta text-white/40 lg:inline-flex">
-          Drag to box · Enter to send · Esc to cancel
-        </span>
-        <Button
-          type="button"
-          variant="primary"
-          size="sm"
-          className="shrink-0"
-          disabled={!canSend}
-          onClick={onSubmit}
-        >
-          <Icon icon={SendIcon} className="size-3.5" />
-          {submitting ? "Sending…" : "Send"}
-        </Button>
         <button
           type="button"
           tabIndex={0}
           aria-label="Close Lens"
-          className="grid size-6 shrink-0 cursor-pointer place-items-center rounded-full text-white/55 outline-none transition-colors hover:bg-white/10 hover:text-white focus-visible:shadow-focus"
+          className="grid size-7 shrink-0 place-items-center rounded-[7px] text-white/60 transition-colors hover:bg-white/10 hover:text-white"
           onClick={onCancel}
         >
           <Icon icon={XIcon} className="size-3.5" />
+        </button>
+        <span aria-hidden="true" className="h-4 w-px shrink-0 bg-white/12" />
+        <Icon icon={FocusIcon} className="size-3.5 shrink-0 text-white/55" />
+        <span className="sr-only">Lens</span>
+        <span className="max-w-[240px] truncate text-white/88" title={label}>
+          {label}
+        </span>
+        {targetThreadId === null ? (
+          <span data-testid="lens-no-thread" className="shrink-0 text-amber-300/90">
+            No open thread
+            <span className="hidden sm:inline"> — open a thread in Scuttle first</span>
+          </span>
+        ) : (
+          <span className="flex max-w-[240px] min-w-0 items-center gap-2 text-white/55">
+            <span aria-hidden="true">→</span>
+            <span className="truncate" title={thread}>
+              {thread}
+            </span>
+          </span>
+        )}
+        <span aria-hidden="true" className="h-4 w-px shrink-0 bg-white/12" />
+        <span className="hidden shrink-0 text-[11.5px] text-white/48 tabular-nums sm:inline">
+          {boxCount === 0 ? "Drag to box" : count}
+        </span>
+        <button
+          type="button"
+          tabIndex={0}
+          disabled={targetThreadId === null || submitting}
+          className="flex h-7 shrink-0 items-center gap-1.5 rounded-[7px] bg-white/15 px-2.5 text-[12px] font-medium text-white transition-colors enabled:hover:bg-white/24 disabled:opacity-35"
+          onClick={onSubmit}
+        >
+          {submitting ? "Sending…" : "Send"}
+          {!submitting && (
+            <span aria-hidden="true" className="text-white/55">
+              ↵
+            </span>
+          )}
         </button>
       </div>
 
       {submitError !== null && (
         <div
           role="alert"
-          className="fixed top-16 left-1/2 z-30 max-w-[min(28rem,calc(100vw-2rem))] -translate-x-1/2 rounded-card border border-danger/35 bg-[#1b1113]/95 px-3 py-2 text-label text-red-200 shadow-xl"
+          className="fixed bottom-16 left-1/2 z-30 w-max max-w-[min(28rem,calc(100vw-2rem))] -translate-x-1/2 rounded-[10px] border border-red-300/30 bg-[#1c1c1e]/84 px-3 py-2 text-label wrap-anywhere text-red-200 shadow-xl backdrop-blur-2xl"
         >
           {submitError}
         </div>

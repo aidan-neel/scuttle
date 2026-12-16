@@ -1,4 +1,5 @@
 import type { LensBox, LensCaptureSession } from "@scuttle/contracts";
+import { type LensRect, placeLensTextbox } from "@scuttle/shared/lens";
 
 export interface LensViewport {
   readonly width: number;
@@ -12,9 +13,9 @@ export interface LensImageRect {
   readonly height: number;
 }
 
-export const LENS_TEXTBOX_CARD = { width: 288, height: 142 } as const;
+export const LENS_TEXTBOX_CARD = { width: 296, height: 48 } as const;
 
-export const LENS_TAG_SIZE = { width: 190, height: 30 } as const;
+export const LENS_TAG_SIZE = { width: 210, height: 26 } as const;
 
 export const clampLensNumber = (value: number, min: number, max: number): number =>
   Math.min(Math.max(value, min), Math.max(min, max));
@@ -48,9 +49,9 @@ export const computeLensImageRect = (
 
   const imageWidth = Math.max(1, session.imageWidth);
   const imageHeight = Math.max(1, session.imageHeight);
-  const padX = 32;
-  const padTop = 84;
-  const padBottom = 32;
+  const padX = 28;
+  const padTop = 28;
+  const padBottom = 88;
   const availableWidth = Math.max(120, viewport.width - padX * 2);
   const availableHeight = Math.max(120, viewport.height - padTop - padBottom);
   const fit = Math.min(1, availableWidth / imageWidth, availableHeight / imageHeight);
@@ -70,6 +71,28 @@ export const lensBoxToViewportRect = (box: LensBox, imageRect: LensImageRect) =>
   width: box.width * imageRect.width,
   height: box.height * imageRect.height,
 });
+
+export const placeLensTag = (
+  box: LensRect,
+  viewport: LensViewport,
+  editor: LensImageRect | undefined,
+) => {
+  const tag = placeLensTextbox(box, viewport, LENS_TAG_SIZE);
+  if (
+    !editor ||
+    tag.left + LENS_TAG_SIZE.width <= editor.left ||
+    tag.left >= editor.left + editor.width ||
+    tag.top + LENS_TAG_SIZE.height <= editor.top ||
+    tag.top >= editor.top + editor.height
+  ) {
+    return tag;
+  }
+
+  const above = placeLensTextbox(box, { ...viewport, height: editor.top }, LENS_TAG_SIZE);
+  if (above.top + LENS_TAG_SIZE.height <= editor.top) return above;
+
+  return { left: tag.left, top: editor.top + editor.height + 8 };
+};
 
 export const lensContextLabel = (session: LensCaptureSession): string => {
   const appName = session.appName.trim();

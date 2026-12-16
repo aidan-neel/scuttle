@@ -368,6 +368,12 @@
   }
 }
 
+html[data-lens-overlay],
+html[data-lens-overlay] body,
+html[data-lens-overlay] #root {
+  background: transparent;
+}
+
 html[data-resizing],
 html[data-resizing] * {
   cursor: col-resize !important;

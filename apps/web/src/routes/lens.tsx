@@ -1,6 +1,6 @@
 import type { LensCaptureSession, LensSubmitPayload } from "@scuttle/contracts";
 import { createFileRoute } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useState } from "react";
 import { LensCanvas } from "@/components/lens/LensCanvas.tsx";
 import { getLensOverlayBridge } from "@/lib/desktopBridge.ts";
 
@@ -10,6 +10,14 @@ export const Route = createFileRoute("/lens")({
 
 function LensOverlayPage() {
   const [session, setSession] = useState<LensCaptureSession | null>(null);
+
+  useLayoutEffect(() => {
+    document.documentElement.dataset.lensOverlay = "true";
+
+    return () => {
+      delete document.documentElement.dataset.lensOverlay;
+    };
+  }, []);
 
   useEffect(() => {
     const bridge = getLensOverlayBridge();
