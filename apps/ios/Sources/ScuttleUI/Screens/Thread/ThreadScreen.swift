@@ -46,7 +46,7 @@ struct ThreadScreen: View {
         ScuttleScroll(anchorsToBottom: true) {
             VStack(alignment: .leading, spacing: turnSpacing) { transcript }
                 .scrollTargetLayout()
-                .padding(.horizontal, 20)
+                .padding(.horizontal, 16)
                 .padding(.top, 12)
                 .padding(.bottom, 20)
         }

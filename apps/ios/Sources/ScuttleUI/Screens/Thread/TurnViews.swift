@@ -162,7 +162,7 @@ struct UserBubble: View {
                     .font(.geist(size: size))
                     .foregroundStyle(primary ? palette.onPrimary : palette.fg)
                     .lineSpacing(4)
-                    .padding(.horizontal, primary ? 12 : 14)
+                    .padding(.horizontal, primary ? 10 : 12)
                     .padding(.vertical, primary ? 6 : 8)
                     .background(
                         primary ? palette.primaryFill : palette.bubble,
