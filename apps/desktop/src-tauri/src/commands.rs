@@ -11,6 +11,7 @@ use tauri::{AppHandle, Manager, State, Url, WebviewWindow, Window};
 use crate::background::{self, CloseSource};
 use crate::bridge::DesktopInfo;
 use crate::file_save::{self, SaveFileInput, SavedFile};
+use crate::lens::{LensCaptureSession, LensSubmitPayload, LensTargetInput};
 use crate::runtime_pref::{BackendMode, RuntimeState};
 use crate::shell::Shell;
 use crate::update_state::UpdateState;
@@ -145,6 +146,14 @@ pub async fn set_voice_global_shortcut(
     shell: State<'_, Shell>,
     input: ShortcutInput,
 ) -> Reply<ShortcutResult> {
+    let _permit = shell.shortcut_changes.acquire().await.map_err(failed)?;
+    if shell.lens.owns(&input) {
+        return Ok(ShortcutResult {
+            registered: false,
+            accelerator: input.accelerator,
+        });
+    }
+
     Ok(shell.voice.set_shortcut(&app, &input))
 }
 
@@ -157,6 +166,48 @@ pub async fn set_voice_hud_state(
     shell.voice.set_hud(&app, state);
 
     Ok(())
+}
+
+#[tauri::command]
+pub async fn set_lens_global_shortcut(
+    app: AppHandle,
+    shell: State<'_, Shell>,
+    input: ShortcutInput,
+) -> Reply<ShortcutResult> {
+    let _permit = shell.shortcut_changes.acquire().await.map_err(failed)?;
+
+    Ok(shell.lens.set_shortcut(&app, &input))
+}
+
+#[tauri::command]
+pub async fn set_lens_target(shell: State<'_, Shell>, target: LensTargetInput) -> Reply<()> {
+    shell.lens.set_target(target);
+
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn trigger_lens_capture(app: AppHandle, shell: State<'_, Shell>) -> Reply<()> {
+    shell.lens.trigger(&app).await
+}
+
+#[tauri::command]
+pub async fn get_lens_session(shell: State<'_, Shell>) -> Reply<Option<LensCaptureSession>> {
+    Ok(shell.lens.session())
+}
+
+#[tauri::command]
+pub async fn submit_lens_capture(
+    app: AppHandle,
+    shell: State<'_, Shell>,
+    payload: LensSubmitPayload,
+) -> Reply<()> {
+    shell.lens.submit(&app, payload).await
+}
+
+#[tauri::command]
+pub async fn cancel_lens_capture(app: AppHandle, shell: State<'_, Shell>) -> Reply<()> {
+    shell.lens.cancel(&app).await
 }
 
 #[tauri::command]

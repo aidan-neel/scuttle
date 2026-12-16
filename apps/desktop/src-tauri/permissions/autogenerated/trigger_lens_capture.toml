@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-trigger-lens-capture"
+description = "Enables the trigger_lens_capture command without any pre-configured scope."
+commands.allow = ["trigger_lens_capture"]
+
+[[permission]]
+identifier = "deny-trigger-lens-capture"
+description = "Denies the trigger_lens_capture command without any pre-configured scope."
+commands.deny = ["trigger_lens_capture"]

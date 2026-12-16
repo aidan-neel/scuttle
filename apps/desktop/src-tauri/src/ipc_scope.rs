@@ -5,18 +5,18 @@ use serde::Deserialize;
 use tauri::ipc::CapabilityBuilder;
 use tauri::{AppHandle, Manager, Url};
 
+use crate::lens::LENS_LABEL;
 use crate::window::MAIN_LABEL;
 
 const MAIN_CAPABILITY: &str = include_str!("../capabilities/default.json");
+const LENS_CAPABILITY: &str = include_str!("../capabilities/lens.json");
 
 #[derive(Deserialize)]
-struct MainPermissions {
+struct WindowPermissions {
     permissions: Vec<String>,
 }
 
-/// Grants the main window's commands to each exact server origin the shell serves the UI from,
-/// never to a loopback port range. Tauri 2.13 cannot revoke a grant, so `window::classify` keeps
-/// the main window on the live origin and sends every other loopback page to the browser.
+/// Tauri cannot revoke a grant, so each window also checks the live origin on navigation.
 #[derive(Default)]
 pub struct IpcGrants {
     granted: Mutex<BTreeSet<String>>,
@@ -25,14 +25,17 @@ pub struct IpcGrants {
 impl IpcGrants {
     pub fn allow(&self, app: &AppHandle, url: &str) -> Result<(), String> {
         let origin = origin_of(url).ok_or_else(|| format!("{url} has no web origin to trust."))?;
-        let mut granted = self.granted.lock().unwrap_or_else(PoisonError::into_inner);
-        if granted.contains(&origin) {
+        let granted = || self.granted.lock().unwrap_or_else(PoisonError::into_inner);
+        if granted().contains(&origin) {
             return Ok(());
         }
 
-        app.add_capability(server_capability(&origin)?)
-            .map_err(|error| format!("Could not let {origin} use the desktop bridge: {error}"))?;
-        granted.insert(origin);
+        for (label, source) in [(MAIN_LABEL, MAIN_CAPABILITY), (LENS_LABEL, LENS_CAPABILITY)] {
+            app.add_capability(server_capability(&origin, label, source)?)
+                .map_err(|error| format!("Could not grant {label} access on {origin}: {error}"))?;
+        }
+
+        granted().insert(origin);
 
         Ok(())
     }
@@ -45,19 +48,19 @@ pub fn origin_of(url: &str) -> Option<String> {
     origin.is_tuple().then(|| origin.ascii_serialization())
 }
 
-fn server_capability(origin: &str) -> Result<CapabilityBuilder, String> {
-    let main: MainPermissions = serde_json::from_str(MAIN_CAPABILITY)
-        .map_err(|error| format!("capabilities/default.json is invalid: {error}"))?;
+fn server_capability(origin: &str, label: &str, source: &str) -> Result<CapabilityBuilder, String> {
+    let grant: WindowPermissions = serde_json::from_str(source)
+        .map_err(|error| format!("Invalid {label} capability: {error}"))?;
     let slug: String = origin
         .chars()
         .map(|c| if c.is_ascii_alphanumeric() { c } else { '-' })
         .collect();
-    let base = CapabilityBuilder::new(format!("main-window-server-{slug}"))
+    let base = CapabilityBuilder::new(format!("{label}-window-server-{slug}"))
         .remote(format!("{origin}/*"))
         .local(false)
-        .window(MAIN_LABEL);
+        .window(label);
 
-    Ok(main
+    Ok(grant
         .permissions
         .into_iter()
         .fold(base, CapabilityBuilder::permission))
@@ -84,9 +87,39 @@ mod tests {
     }
 
     #[test]
+    fn grants_only_lens_permissions_on_the_same_exact_origin() -> Result<(), String> {
+        let origin = "http://127.0.0.1:4312";
+        let CapabilityFile::Capability(grant) =
+            server_capability(origin, LENS_LABEL, LENS_CAPABILITY)?.build()
+        else {
+            return Err("expected one Lens capability".into());
+        };
+
+        assert_eq!(grant.identifier, "lens-window-server-http---127-0-0-1-4312");
+        assert_eq!(grant.windows, ["lens"]);
+        assert!(!grant.local);
+        assert_eq!(
+            grant.remote.map(|remote| remote.urls),
+            Some(vec![format!("{origin}/*")])
+        );
+        assert_eq!(
+            serde_json::to_value(grant.permissions).map_err(|e| e.to_string())?,
+            serde_json::json!([
+                "core:event:allow-listen",
+                "core:event:allow-unlisten",
+                "allow-get-lens-session",
+                "allow-submit-lens-capture",
+                "allow-cancel-lens-capture"
+            ])
+        );
+
+        Ok(())
+    }
+
+    #[test]
     fn grants_the_main_window_commands_to_one_exact_origin() -> Result<(), String> {
         let CapabilityFile::Capability(capability) =
-            server_capability("http://127.0.0.1:4312")?.build()
+            server_capability("http://127.0.0.1:4312", MAIN_LABEL, MAIN_CAPABILITY)?.build()
         else {
             return Err("expected a single capability".into());
         };

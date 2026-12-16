@@ -6,6 +6,8 @@ mod frame_tracker;
 mod graphics;
 mod ipc_scope;
 mod launcher;
+mod lens;
+mod lens_capture;
 mod log;
 #[cfg(target_os = "macos")]
 mod menu;
@@ -55,6 +57,12 @@ pub fn run() {
             commands::set_update_track,
             commands::set_voice_global_shortcut,
             commands::set_voice_hud_state,
+            commands::set_lens_global_shortcut,
+            commands::set_lens_target,
+            commands::trigger_lens_capture,
+            commands::get_lens_session,
+            commands::submit_lens_capture,
+            commands::cancel_lens_capture,
             commands::get_runtime_state,
             commands::set_runtime_preference,
             commands::retry_backend,

@@ -77,7 +77,7 @@ mod tests {
     const BOOT_HTML: &str = include_str!("../../boot/index.html");
     const BUILD_RS: &str = include_str!("../build.rs");
     const LIB_RS: &str = include_str!("lib.rs");
-    const CONTRACT_METHODS: [&str; 28] = [
+    const CONTRACT_METHODS: [&str; 33] = [
         "info",
         "getDesktopInfo",
         "openExternal",
@@ -100,6 +100,11 @@ mod tests {
         "setVoiceGlobalShortcut",
         "onVoiceHotkey",
         "setVoiceHudState",
+        "setLensGlobalShortcut",
+        "setLensTarget",
+        "triggerLensCapture",
+        "onLensSubmit",
+        "onLensError",
         "getRuntimeState",
         "setRuntimePreference",
         "onRuntimeStateChange",
@@ -158,6 +163,8 @@ mod tests {
             MOVED_TO_BACKGROUND_EVENT,
             crate::updater::EVENT,
             crate::voice::HOTKEY_EVENT,
+            crate::lens::SUBMIT_EVENT,
+            crate::lens::ERROR_EVENT,
         ] {
             assert!(BRIDGE_JS.contains(&format!("\"{event}\"")), "{event}");
         }
@@ -169,10 +176,36 @@ mod tests {
         commands.extend(invoked_commands(BOOT_HTML));
         assert!(commands.len() > 15, "{commands:?}");
 
+        check_commands(&commands, CAPABILITY);
+    }
+
+    #[test]
+    fn lens_commands_are_registered_and_isolated_from_main() {
+        let script = include_str!("lens_bridge.js");
+        let capability = include_str!("../capabilities/lens.json");
+        let commands = invoked_commands(script);
+
+        assert!(script.contains(crate::lens::SESSION_EVENT));
+        assert_eq!(
+            commands,
+            [
+                "cancel_lens_capture",
+                "get_lens_session",
+                "submit_lens_capture"
+            ]
+        );
+        check_commands(&commands, capability);
+
+        for command in commands {
+            assert!(!CAPABILITY.contains(&format!("allow-{}", command.replace('_', "-"))));
+        }
+    }
+
+    fn check_commands(commands: &[&str], capability: &str) {
         for command in commands {
             let permission = format!("\"allow-{}\"", command.replace('_', "-"));
             assert!(
-                CAPABILITY.contains(&permission),
+                capability.contains(&permission),
                 "{permission} is not granted"
             );
             let handler = format!("commands::{command},");

@@ -14,6 +14,7 @@ use crate::frame_tracker::FrameTracker;
 use crate::graphics;
 use crate::ipc_scope::{IpcGrants, origin_of};
 use crate::launcher::ShellLauncher;
+use crate::lens::Lens;
 use crate::log::{DesktopLog, RotatingLog, SERVER_LOG_MAX_BYTES};
 use crate::paths::{self, Env};
 use crate::runtime::{RuntimeController, RuntimeEvent, Sink};
@@ -47,6 +48,10 @@ pub struct Shell {
     pub backend: Backend,
     pub updater: Arc<UpdateController>,
     pub voice: Arc<Voice>,
+    pub lens: Lens,
+    #[cfg(target_os = "linux")]
+    pub wayland: bool,
+    pub shortcut_changes: tokio::sync::Semaphore,
     pub frames: Arc<FrameTracker>,
     pub zoom: Zoom,
     pub background: Background,
@@ -105,6 +110,7 @@ impl Shell {
             let _ = window.hide();
         }
         let _ = app.emit(BEFORE_QUIT_EVENT, ());
+        Lens::dispose(app);
         Voice::dispose(app);
         let runtime = self.runtime().cloned();
         let app = app.clone();
@@ -128,6 +134,7 @@ fn runtime_sink(app: &AppHandle, log: &DesktopLog, grants: Arc<IpcGrants>) -> Si
             let _ = app.emit(RUNTIME_STATE_EVENT, state);
         }
         RuntimeEvent::Serving(url) => {
+            Lens::reset_overlay(&app);
             if let Err(error) = grants.allow(&app, &url) {
                 log.error("ipc-grant-failed", &json!({ "error": error }));
             }
@@ -295,6 +302,10 @@ pub fn setup(app: &mut App) -> Result<(), Box<dyn std::error::Error>> {
         backend,
         updater: Arc::clone(&updater),
         voice: Arc::new(Voice::default()),
+        lens: Lens::default(),
+        #[cfg(target_os = "linux")]
+        wayland: std::env::var_os("WAYLAND_DISPLAY").is_some(),
+        shortcut_changes: tokio::sync::Semaphore::new(1),
         background: Background::load(data_dir.clone()),
         frames: FrameTracker::new(data_dir, placement),
         zoom: Zoom::default(),
