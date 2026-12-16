@@ -138,28 +138,30 @@ const modelRow = (name: string) =>
   );
 
 describe("TaskRoles", () => {
-  test("closes a size picker as soon as a model is picked", async () => {
+  test("closes a tier picker as soon as a model is picked", async () => {
     const { container, sizeChanges } = await render();
-    const [, , nanoPicker] = pickers(container);
-    await openPicker(nanoPicker);
-    expect(nanoPicker?.getAttribute("aria-expanded")).toBe("true");
+    const [mediumPicker] = pickers(container);
+    await openPicker(mediumPicker);
+    expect(mediumPicker?.getAttribute("aria-expanded")).toBe("true");
 
     await click(modelRow("Haiku 5.5"));
 
-    expect(sizeChanges).toEqual([["nano", { ...OPUS, model: "claude-haiku-5-5", effort: "low" }]]);
-    expect(nanoPicker?.getAttribute("aria-expanded")).toBe("false");
+    expect(sizeChanges).toEqual([
+      ["medium", { ...OPUS, model: "claude-haiku-5-5", effort: "low" }],
+    ]);
+    expect(mediumPicker?.getAttribute("aria-expanded")).toBe("false");
   });
 
-  test("shows grouped roles and changes Coding independently of Worker", async () => {
+  test("shows Medium, High, and Ultra tiers and changes High independently", async () => {
     const { container, sizeChanges } = await render();
-    expect(container.textContent).toContain("Investigation");
-    expect(container.textContent).toContain("Escalation");
-    expect(pickers(container)).toHaveLength(10);
-    await openPicker(pickers(container)[0]);
-    await click(modelRow("Opus 5.5"));
-    expect(sizeChanges).toEqual([["coding", OPUS]]);
-    expect(container.textContent?.match(/Opus 5\.5/g)).toHaveLength(1);
+    expect(container.textContent).toContain("Medium");
     expect(container.textContent).toContain("High");
+    expect(container.textContent).toContain("Ultra");
+    expect(pickers(container)).toHaveLength(3);
+    await openPicker(pickers(container)[1]);
+    await click(modelRow("Opus 5.5"));
+    expect(sizeChanges).toEqual([["high", OPUS]]);
+    expect(container.textContent?.match(/Opus 5\.5/g)).toHaveLength(1);
   });
 });
 

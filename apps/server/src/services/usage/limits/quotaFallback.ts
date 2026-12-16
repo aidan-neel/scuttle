@@ -10,7 +10,7 @@ import {
 
 export const DEFAULT_MIN_REMAINING_PERCENT = 5;
 
-const LADDER = ["nano", "small", "medium", "large", "xlarge", "max"] as const;
+const LADDER = ["medium", "high", "ultra"] as const;
 
 export interface QuotaPressure {
   readonly reason: "exhausted" | "low";
@@ -37,9 +37,8 @@ export type SeatQuotaDecision =
       readonly pressure: QuotaPressure;
     };
 
-/** Larger seats first, since a smaller model is the worse substitute; design falls back down the ladder. */
+/** Higher tiers first, since stepping down is the worse substitute. */
 export const fallbackSizes = (size: ModelTierSize): ReadonlyArray<ModelTierSize> => {
-  if (size === "design") return LADDER.toReversed();
   const index = LADDER.indexOf(size);
 
   return [...LADDER.slice(index + 1), ...LADDER.slice(0, index).toReversed()];

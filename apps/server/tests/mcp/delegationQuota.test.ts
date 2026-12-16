@@ -20,7 +20,7 @@ describe("delegating to a tier seat whose plan quota is used up", () => {
   let crew: CrewHarness;
   beforeEach(async () => {
     crew = await makeCrewHarness();
-    crew.useStack({ large: OPUS, xlarge: SOL });
+    crew.useStack({ high: OPUS, ultra: SOL });
   });
   afterEach(() => crew.dispose());
 
@@ -50,7 +50,7 @@ describe("delegating to a tier seat whose plan quota is used up", () => {
     crew.mcp.delegateTask(crew.captain, {
       title: "Build",
       brief: "Build it",
-      role: "large",
+      role: "high",
       ...input,
     });
 
@@ -65,7 +65,7 @@ describe("delegating to a tier seat whose plan quota is used up", () => {
       modelSource: "role-tier",
     });
     expect(result.warnings?.find((w) => w.code === "quota_fallback")?.message).toContain(
-      "The large seat (claude-opus-5-5) has used up its 5-hour limit",
+      "The high seat (claude-opus-5-5) has used up its 5-hour limit",
     );
   });
 
@@ -98,7 +98,7 @@ describe("delegating to a tier seat whose plan quota is used up", () => {
   });
 
   it("skips a substitute the caller may not delegate to", async () => {
-    crew.useStack({ large: OPUS, xlarge: GEMINI, max: SOL });
+    crew.useStack({ medium: SOL, high: OPUS, ultra: GEMINI });
     report("claude", 100);
 
     expect(await delegate()).toMatchObject({ model: SOL.model });

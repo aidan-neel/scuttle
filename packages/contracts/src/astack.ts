@@ -2,32 +2,33 @@ import { AgentId, ProjectId } from "@scuttle/shared/ids";
 import * as Schema from "effect/Schema";
 import { ModelSelection } from "./provider.ts";
 
-export const MODEL_TIER_SIZES = [
-  "nano",
-  "small",
-  "medium",
-  "large",
-  "xlarge",
-  "max",
-  "design",
-] as const;
+export const MODEL_TIER_SIZES = ["medium", "high", "ultra"] as const;
 
 export const ModelTierSize = Schema.Literals([...MODEL_TIER_SIZES]);
 export type ModelTierSize = typeof ModelTierSize.Type;
 
-export const SPECIALIST_ROLES = ["coding", "debugging", "kernel", "ml"] as const;
 export const TASK_ROLE_KEYS = {
-  coding: "coding",
+  medium: "medium",
+  high: "high",
+  ultra: "ultra",
+  nano: "medium",
+  small: "medium",
   worker: "medium",
-  exploration: "nano",
-  verification: "small",
-  debugging: "debugging",
-  design: "design",
-  kernel: "kernel",
-  ml: "ml",
-  hard: "large",
-  escalation: "max",
-} as const;
+  exploration: "medium",
+  verification: "medium",
+  fast: "medium",
+  workhorse: "medium",
+  coding: "high",
+  debugging: "high",
+  design: "high",
+  kernel: "high",
+  ml: "high",
+  large: "high",
+  xlarge: "high",
+  hard: "high",
+  max: "ultra",
+  escalation: "ultra",
+} as const satisfies Record<string, ModelTierSize>;
 export type TaskRole = keyof typeof TASK_ROLE_KEYS;
 export const isTaskRole = (role: string): role is TaskRole => Object.hasOwn(TASK_ROLE_KEYS, role);
 export const TASK_ROLES = Object.keys(TASK_ROLE_KEYS).filter(isTaskRole);
@@ -66,13 +67,15 @@ const CustomRoles = Schema.Array(CustomModelRole).check(
 export const ModelTierConfig = Schema.Struct({
   customRoles: Schema.optionalKey(CustomRoles),
   budget: Schema.optionalKey(ReasoningBudget),
+  medium: Schema.optionalKey(ModelSelection),
+  high: Schema.optionalKey(ModelSelection),
+  ultra: Schema.optionalKey(ModelSelection),
   coding: Schema.optionalKey(ModelSelection),
   debugging: Schema.optionalKey(ModelSelection),
   kernel: Schema.optionalKey(ModelSelection),
   ml: Schema.optionalKey(ModelSelection),
   nano: Schema.optionalKey(ModelSelection),
   small: Schema.optionalKey(ModelSelection),
-  medium: Schema.optionalKey(ModelSelection),
   large: Schema.optionalKey(ModelSelection),
   xlarge: Schema.optionalKey(ModelSelection),
   max: Schema.optionalKey(ModelSelection),
@@ -82,6 +85,32 @@ export const ModelTierConfig = Schema.Struct({
 });
 export type ModelTierConfig = typeof ModelTierConfig.Type;
 
+export const normalizeModelTierConfig = (config: ModelTierConfig): ModelTierConfig => {
+  const medium = config.medium ?? config.small ?? config.nano;
+  const high =
+    config.high ??
+    config.large ??
+    config.coding ??
+    config.debugging ??
+    config.design ??
+    config.kernel ??
+    config.ml ??
+    config.xlarge;
+  const ultra = config.ultra ?? config.max;
+
+  return {
+    ...(config.budget !== undefined ? { budget: config.budget } : {}),
+    ...(medium !== undefined ? { medium } : {}),
+    ...(high !== undefined ? { high } : {}),
+    ...(ultra !== undefined ? { ultra } : {}),
+    ...(config.customRoles?.length ? { customRoles: config.customRoles } : {}),
+    ...(config.panel !== undefined && config.panel.length > 0 ? { panel: [...config.panel] } : {}),
+    ...(config.council !== undefined && config.council.length > 0
+      ? { council: [...config.council] }
+      : {}),
+  };
+};
+
 export const ScopedModelTierConfigs = Schema.Struct({
   global: ModelTierConfig,
   projects: Schema.Record(Schema.String, ModelTierConfig),
@@ -89,6 +118,20 @@ export const ScopedModelTierConfigs = Schema.Struct({
   enabled: Schema.Boolean,
 });
 export type ScopedModelTierConfigs = typeof ScopedModelTierConfigs.Type;
+
+export const GlobalModelStackSyncSnapshot = Schema.Struct({
+  enabled: Schema.Boolean,
+  global: ModelTierConfig,
+  updatedAt: Schema.NullOr(Schema.String),
+});
+export type GlobalModelStackSyncSnapshot = typeof GlobalModelStackSyncSnapshot.Type;
+
+export const ApplyModelStackSyncResult = Schema.Struct({
+  applied: Schema.Boolean,
+  snapshot: GlobalModelStackSyncSnapshot,
+  modelTiers: ScopedModelTierConfigs,
+});
+export type ApplyModelStackSyncResult = typeof ApplyModelStackSyncResult.Type;
 
 export const EMPTY_SCOPED_MODEL_TIERS: ScopedModelTierConfigs = {
   enabled: false,
@@ -148,9 +191,6 @@ export interface ResolvedModelTiers {
   readonly enabled: boolean;
   readonly customRoles: ReadonlyArray<CustomModelRole & { readonly source: ModelTierSource }>;
   readonly budget: ResolvedSlot<ReasoningBudget>;
-  readonly specialists: Readonly<
-    Record<(typeof SPECIALIST_ROLES)[number], ResolvedSlot<ModelSelection>>
-  >;
   readonly sizes: Readonly<Record<ModelTierSize, ResolvedSlot<ModelSelection>>>;
   readonly panel: ResolvedSlot<ReadonlyArray<ModelSelection>>;
   readonly council: ResolvedSlot<ReadonlyArray<ModelSelection>>;
@@ -184,16 +224,11 @@ const pickLayer = <T>(
 const STACK_OFF: ResolvedModelTiers = {
   enabled: false,
   customRoles: [],
-  specialists: { coding: UNSET, debugging: UNSET, kernel: UNSET, ml: UNSET },
   budget: UNSET,
   sizes: {
-    nano: UNSET,
-    small: UNSET,
     medium: UNSET,
-    large: UNSET,
-    xlarge: UNSET,
-    max: UNSET,
-    design: UNSET,
+    high: UNSET,
+    ultra: UNSET,
   },
   panel: UNSET,
   council: UNSET,
@@ -204,9 +239,15 @@ export const resolveEffectiveModelTiers = (
   target?: { readonly projectId?: string | undefined; readonly agentId?: string | undefined },
 ): ResolvedModelTiers => {
   if (!configs.enabled) return STACK_OFF;
-  const agentCfg = target?.agentId ? configs.agents[target.agentId] : undefined;
-  const projectCfg = target?.projectId ? configs.projects[target.projectId] : undefined;
-  const globalCfg = configs.global;
+  const agentCfg =
+    target?.agentId && configs.agents[target.agentId]
+      ? normalizeModelTierConfig(configs.agents[target.agentId]!)
+      : undefined;
+  const projectCfg =
+    target?.projectId && configs.projects[target.projectId]
+      ? normalizeModelTierConfig(configs.projects[target.projectId]!)
+      : undefined;
+  const globalCfg = normalizeModelTierConfig(configs.global);
 
   const layers = <K extends keyof ModelTierConfig>(key: K) => [
     { source: "agent" as const, value: agentCfg?.[key] },
@@ -222,21 +263,11 @@ export const resolveEffectiveModelTiers = (
   return {
     enabled: true,
     customRoles: [...custom.values()],
-    specialists: {
-      coding: pickLayer(layers("coding")),
-      debugging: pickLayer(layers("debugging")),
-      kernel: pickLayer(layers("kernel")),
-      ml: pickLayer(layers("ml")),
-    },
     budget: pickLayer(layers("budget")),
     sizes: {
-      nano: pickLayer(layers("nano")),
-      small: pickLayer(layers("small")),
       medium: pickLayer(layers("medium")),
-      large: pickLayer(layers("large")),
-      xlarge: pickLayer(layers("xlarge")),
-      max: pickLayer(layers("max")),
-      design: pickLayer(layers("design")),
+      high: pickLayer(layers("high")),
+      ultra: pickLayer(layers("ultra")),
     },
     panel: pickLayer(layers("panel")),
     council: pickLayer(layers("council")),
@@ -255,37 +286,17 @@ export const resolveSlotForRole = (
   role: string,
 ): ResolvedSlot<ModelSelection> => {
   const { sizes, panel } = resolved;
-  const key = isTaskRole(role) ? TASK_ROLE_KEYS[role] : role;
-  switch (key) {
-    case "coding":
-    case "debugging":
-    case "kernel":
-    case "ml":
-      return resolved.specialists[key];
-    case "nano":
-    case "small":
-    case "medium":
-    case "large":
-    case "xlarge":
-    case "max":
-    case "design":
-      return sizes[key];
-    case "fast":
-      return firstSet(sizes.nano, sizes.small);
-    case "workhorse":
-      return firstSet(sizes.medium, sizes.small);
-    case "review":
-      return firstSet(
-        panel.kind === "set" && panel.value[0]
-          ? { kind: "set", value: panel.value[0], source: panel.source }
-          : UNSET,
-        sizes.large,
-      );
-    default: {
-      const custom = resolved.customRoles.find((item) => item.key === role);
-      return custom ? { kind: "set", value: custom.selection, source: custom.source } : UNSET;
-    }
+  if (isTaskRole(role)) return sizes[TASK_ROLE_KEYS[role]];
+  if (role === "review") {
+    return firstSet(
+      panel.kind === "set" && panel.value[0]
+        ? { kind: "set", value: panel.value[0], source: panel.source }
+        : UNSET,
+      sizes.high,
+    );
   }
+  const custom = resolved.customRoles.find((item) => item.key === role);
+  return custom ? { kind: "set", value: custom.selection, source: custom.source } : UNSET;
 };
 
 export const resolveModelForRole = (
@@ -294,6 +305,12 @@ export const resolveModelForRole = (
 ): ModelSelection | undefined => {
   const slot = resolveSlotForRole(resolved, role);
   return slot.kind === "set" ? slot.value : undefined;
+};
+
+const TIER_GUIDANCE: Readonly<Record<ModelTierSize, string>> = {
+  medium: "everyday workers, lookups, tests, bounded edits",
+  high: "complex coding, debugging, design, architecture",
+  ultra: "maximum intelligence, rarely used unless strictly required",
 };
 
 const formatSeats = (name: string, slot: ResolvedSlot<ReadonlyArray<ModelSelection>>): string =>
@@ -311,37 +328,25 @@ export const formatResolvedModelTiers = (resolved: ResolvedModelTiers): string =
     const slot = resolved.sizes[size];
     lines.push(
       slot.kind === "set"
-        ? `${size}: ${formatModelSelection(slot.value)} (${slot.source})`
-        : `${size}: not set (runs on your own model)`,
+        ? `${size}: ${formatModelSelection(slot.value)} (${slot.source}) - ${TIER_GUIDANCE[size]}`
+        : `${size}: not set (runs on your own model) - ${TIER_GUIDANCE[size]}`,
     );
   }
-  for (const name of TASK_ROLES) {
-    const key = TASK_ROLE_KEYS[name];
-    if (name !== key) lines.push(name + " uses " + key);
-    else if (name !== "design") {
-      const slot = resolveSlotForRole(resolved, name);
-      lines.push(
-        name +
-          ": " +
-          (slot.kind === "set"
-            ? formatModelSelection(slot.value) + " (" + slot.source + ")"
-            : "not set (runs on your own model)"),
-      );
-    }
-  }
-  for (const role of resolved.customRoles)
+  for (const role of resolved.customRoles) {
     lines.push(
       `${role.key}: ${formatModelSelection(role.selection)} (${role.source}) - ${role.description}`,
     );
+  }
   lines.push(formatSeats("panel", resolved.panel), formatSeats("council", resolved.council));
   const unsetSizes = MODEL_TIER_SIZES.filter((size) => resolved.sizes[size].kind === "unset");
   const emptySeats = (["panel", "council"] as const).filter(
     (role) => (slotValue(resolved[role])?.length ?? 0) === 0,
   );
   const unset = [...unsetSizes, ...emptySeats];
-  if (unset.length > 0)
+  if (unset.length > 0) {
     lines.push(
-      `Unset: ${unset.join(", ")}. A single-model role that is unset runs on your own model. panel and council with 0 seats cannot start until the user adds seats in Settings > Model stack.`,
+      `Unset: ${unset.join(", ")}. A single-model tier that is unset runs on your own model. panel and council with 0 seats cannot start until the user adds seats in Settings > Model stack.`,
     );
+  }
   return lines.join("\n");
 };

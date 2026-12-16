@@ -8,6 +8,7 @@ import * as EnvironmentDirectory from "./services/environment/EnvironmentDirecto
 import * as ConnectTunnel from "./cloud/ConnectTunnel.ts";
 import { makeCredsSignal } from "./cloud/machineCreds.ts";
 import * as MachineHeartbeat from "./cloud/MachineHeartbeat.ts";
+import * as ModelStackSyncService from "./cloud/ModelStackSyncService.ts";
 import * as TelemetryService from "./cloud/TelemetryService.ts";
 import * as ServerConfig from "./config.ts";
 import type { McpSessionRegistry } from "./mcp/McpSessionRegistry.ts";
@@ -81,6 +82,7 @@ export const makeAppLayer = (
     readonly cloudFetch?: CloudFetch;
     readonly cloudNow?: () => Date;
     readonly cloudProjectsOptions?: CloudProjectsService.CloudProjectsServiceOptions;
+    readonly modelStackSyncOptions?: ModelStackSyncService.ModelStackSyncServiceOptions;
     readonly machineHeartbeatCredsPath?: string | null;
     readonly deviceOptions?: DeviceService.DeviceServiceOptions;
   },
@@ -150,6 +152,17 @@ export const makeAppLayer = (
     now: platformOptions?.cloudNow,
   }).pipe(Layer.provide(configLayer), Layer.provide(cloudStateLayer));
   const environmentDirectoryLayer = EnvironmentDirectory.layer.pipe(Layer.provide(cloudSyncLayer));
+  const modelStackSyncLayer = ModelStackSyncService.layer({
+    credsPath,
+    fetch: platformOptions?.cloudFetch,
+    autoSync: platformOptions?.enableTaskScheduler ?? false,
+    ...platformOptions?.modelStackSyncOptions,
+  }).pipe(
+    Layer.provide(configLayer),
+    Layer.provide(cloudStateLayer),
+    Layer.provide(cloudSyncLayer),
+    Layer.provide(modelTierLayer),
+  );
   const projectLayer = ProjectService.layer.pipe(
     Layer.provide(environmentDirectoryLayer),
     Layer.provide(configLayer),
@@ -380,6 +393,7 @@ export const makeAppLayer = (
     fleetUpdateLayer,
     cloudSyncLayer,
     cloudProjectsLayer,
+    modelStackSyncLayer,
     telemetryLayer,
     speechModelStoreLayer,
     speechLayer,

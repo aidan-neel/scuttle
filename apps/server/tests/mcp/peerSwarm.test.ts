@@ -406,8 +406,8 @@ describe("a crew of workers on one issue", () => {
   it("briefs each worker with the model stack and the crew tools", async () => {
     const prompt = await firstPrompt(await start("api"));
     expect(prompt).toContain("## Model Stack & Peer Collaboration");
-    expect(prompt).toContain(`nano ${SONNET.model}`);
-    expect(prompt).toContain(`design ${OPUS.model}`);
+    expect(prompt).toContain(`medium ${SONNET.model}`);
+    expect(prompt).toContain(`high ${OPUS.model}`);
     expect(prompt).not.toContain("workhorse");
     expect(prompt).toContain('shareWorktreeWith: "self"');
     expect(prompt).toContain("scuttle_team_list");

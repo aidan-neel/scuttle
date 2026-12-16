@@ -140,13 +140,15 @@ public struct SkillSettings: Codable, Sendable, Equatable {
 
 public struct ModelTierConfig: Codable, Sendable, Equatable {
     public var budget: String?
+    public var medium: ModelSelection?
+    public var high: ModelSelection?
+    public var ultra: ModelSelection?
     public var coding: ModelSelection?
     public var debugging: ModelSelection?
     public var kernel: ModelSelection?
     public var ml: ModelSelection?
     public var nano: ModelSelection?
     public var small: ModelSelection?
-    public var medium: ModelSelection?
     public var large: ModelSelection?
     public var xlarge: ModelSelection?
     public var max: ModelSelection?
@@ -156,13 +158,15 @@ public struct ModelTierConfig: Codable, Sendable, Equatable {
 
     public init(
         budget: String? = nil,
+        medium: ModelSelection? = nil,
+        high: ModelSelection? = nil,
+        ultra: ModelSelection? = nil,
         coding: ModelSelection? = nil,
         debugging: ModelSelection? = nil,
         kernel: ModelSelection? = nil,
         ml: ModelSelection? = nil,
         nano: ModelSelection? = nil,
         small: ModelSelection? = nil,
-        medium: ModelSelection? = nil,
         large: ModelSelection? = nil,
         xlarge: ModelSelection? = nil,
         max: ModelSelection? = nil,
@@ -171,19 +175,33 @@ public struct ModelTierConfig: Codable, Sendable, Equatable {
         council: [ModelSelection]? = nil
     ) {
         self.budget = budget
+        self.medium = medium
+        self.high = high
+        self.ultra = ultra
         self.coding = coding
         self.debugging = debugging
         self.kernel = kernel
         self.ml = ml
         self.nano = nano
         self.small = small
-        self.medium = medium
         self.large = large
         self.xlarge = xlarge
         self.max = max
         self.design = design
         self.panel = panel
         self.council = council
+    }
+}
+
+public struct GlobalModelStackSyncSnapshot: Codable, Sendable, Equatable {
+    public let enabled: Bool
+    public let global: ModelTierConfig
+    public let updatedAt: String?
+
+    public init(enabled: Bool, global: ModelTierConfig, updatedAt: String?) {
+        self.enabled = enabled
+        self.global = global
+        self.updatedAt = updatedAt
     }
 }
 

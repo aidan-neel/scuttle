@@ -181,7 +181,7 @@ describe("ScuttleMcpServer", () => {
         role: "huge",
       });
       expect(badRole.isError).toBe(true);
-      expect(JSON.stringify(badRole)).toContain("Allowed values: nano, small");
+      expect(JSON.stringify(badRole)).toContain("Allowed values: medium, high, ultra");
 
       const status = await callTool(22, "scuttle_task_status", { delegationId });
       expect(status.isError).toBe(false);

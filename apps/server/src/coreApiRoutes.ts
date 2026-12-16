@@ -1,6 +1,7 @@
 import {
   CreateProjectInput,
   EnsureScratchProjectInput,
+  GlobalModelStackSyncSnapshot,
   UpdateModelStackEnabledInput,
   UpdateModelTierConfigInput,
   UpdateProjectInput,
@@ -28,6 +29,7 @@ import * as AgentService from "./services/AgentService.ts";
 import * as AttachmentService from "./services/AttachmentService.ts";
 import * as HealthService from "./services/HealthService.ts";
 import * as ModelTierService from "./services/ModelTierService.ts";
+import { ModelStackSyncService } from "./cloud/ModelStackSyncService.ts";
 import * as ProjectService from "./services/ProjectService.ts";
 import { removeProjectCascade } from "./services/projectRemoval.ts";
 import * as ProviderService from "./services/ProviderService.ts";
@@ -236,22 +238,53 @@ const handleModelTiers = (request: Request, url: URL) =>
   Effect.gen(function* () {
     const method = request.method.toUpperCase();
     const pathname = url.pathname;
-    if (pathname !== "/api/model-tiers" && pathname !== "/api/model-tiers/enabled") return null;
+    if (
+      pathname !== "/api/model-tiers" &&
+      pathname !== "/api/model-tiers/enabled" &&
+      pathname !== "/api/model-tiers/sync"
+    ) {
+      return null;
+    }
     if (method !== "GET" && method !== "PUT") return null;
 
     const modelTierService = yield* ModelTierService.ModelTierService;
+    const modelStackSync = yield* Effect.serviceOption(ModelStackSyncService);
+    const triggerGlobalSync = () =>
+      modelStackSync._tag === "Some"
+        ? modelStackSync.value.pushGlobal().pipe(Effect.ignore, Effect.forkDetach)
+        : Effect.void;
+
+    if (pathname === "/api/model-tiers/sync") {
+      if (method === "GET") return Response.json(yield* modelTierService.getGlobalSyncSnapshot());
+      return yield* badRequest.respond(
+        readAndDecode(request, GlobalModelStackSyncSnapshot).pipe(
+          Effect.flatMap((incoming) => modelTierService.applySyncedGlobal(incoming)),
+        ),
+      );
+    }
+
     if (pathname === "/api/model-tiers") {
       if (method === "GET") return Response.json(yield* modelTierService.getAll());
       return yield* badRequest.respond(
         readAndDecode(request, UpdateModelTierConfigInput).pipe(
-          Effect.flatMap((input) => modelTierService.setScope(input.scope, input.config)),
+          Effect.flatMap((input) =>
+            modelTierService
+              .setScope(input.scope, input.config)
+              .pipe(
+                Effect.tap(() =>
+                  input.scope.kind === "global" ? triggerGlobalSync() : Effect.void,
+                ),
+              ),
+          ),
         ),
       );
     }
     if (method !== "PUT") return null;
     return yield* badRequest.respond(
       readAndDecode(request, UpdateModelStackEnabledInput).pipe(
-        Effect.flatMap((input) => modelTierService.setEnabled(input.enabled)),
+        Effect.flatMap((input) =>
+          modelTierService.setEnabled(input.enabled).pipe(Effect.tap(triggerGlobalSync)),
+        ),
       ),
     );
   });

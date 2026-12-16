@@ -201,6 +201,23 @@ extension ScuttleStore {
         return tiers
     }
 
+    func relayModelStackSync(from sourceEnvId: String) async {
+        let peers = environments.filter { $0.id != sourceEnvId && $0.isOnline }
+        guard !peers.isEmpty else { return }
+        guard let sourceClient = try? await environmentClient(environmentId: sourceEnvId),
+              let snapshot = try? await sourceClient.getModelStackSync(),
+              let updatedAt = snapshot.updatedAt
+        else { return }
+        if let last = lastRelayedModelStackUpdatedAt, updatedAt <= last { return }
+        lastRelayedModelStackUpdatedAt = updatedAt
+
+        for peer in peers {
+            if let peerClient = try? await environmentClient(environmentId: peer.id) {
+                try? await peerClient.putModelStackSync(snapshot)
+            }
+        }
+    }
+
     public func updateSkillSettings(enabled: Bool) async throws -> SkillSettings {
         let envId = activeEnvironmentId
         let client = try await activeEnvironmentClient()
