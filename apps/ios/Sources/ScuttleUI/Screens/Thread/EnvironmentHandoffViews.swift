@@ -3,8 +3,9 @@ import SwiftUI
 
 struct EnvironmentHandoffCard: View {
     let handoff: EnvironmentHandoff
-    let hostName: String
+    let store: ScuttleStore
 
+    @Environment(WorkspacePreferences.self) private var prefs
     @Environment(\.palette) private var palette
     @State private var isExpanded = false
 
@@ -19,7 +20,7 @@ struct EnvironmentHandoffCard: View {
                     .background(palette.fg.opacity(0.06), in: Circle())
 
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Moved to \(targetLabel)")
+                    Text("Moved to \(machineName(handoff.to))")
                         .font(.geist(size: 15, weight: .medium))
                         .foregroundStyle(palette.fg)
                         .lineLimit(1)
@@ -68,15 +69,13 @@ struct EnvironmentHandoffCard: View {
         .overlay { shape.strokeBorder(palette.edge, lineWidth: 0.5) }
     }
 
-    private var targetLabel: String {
-        handoff.to?.name ?? hostName
-    }
-
-    private var sourceLabel: String {
-        handoff.from?.name ?? hostName
+    private func machineName(_ binding: EnvironmentBinding?) -> String {
+        ResolvedEnvironment(store: store, prefs: prefs, hostId: store.activeEnvironmentId, binding: binding)
+            .name ?? "This machine"
     }
 
     private var metaText: String {
+        let sourceLabel = machineName(handoff.from)
         let ago = Formatting.relativeTime(handoff.createdAt)
         return ago == "—" ? "From \(sourceLabel) · Handoff" : "From \(sourceLabel) · \(ago)"
     }
@@ -91,7 +90,6 @@ struct MoveEnvironmentSheet: View {
     let thread: ThreadItem
     let hostEnvironmentId: String?
     @Environment(WorkspacePreferences.self) private var prefs
-
     private var agent: AgentItem? {
         guard let hostEnvironmentId else { return nil }
         return store.connections[hostEnvironmentId]?.workspace?.agents.first { $0.threadId == thread.id }

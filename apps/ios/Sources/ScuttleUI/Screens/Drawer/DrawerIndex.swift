@@ -7,7 +7,11 @@ struct ResolvedEnvironment {
 
     @MainActor
     init(store: ScuttleStore, prefs: WorkspacePreferences, hostId: String?, bot: AgentItem? = nil, thread: ThreadItem?) {
-        let binding = bot?.environment ?? thread?.environment
+        self.init(store: store, prefs: prefs, hostId: hostId, binding: bot?.environment ?? thread?.environment)
+    }
+
+    @MainActor
+    init(store: ScuttleStore, prefs: WorkspacePreferences, hostId: String?, binding: EnvironmentBinding?) {
         let effectiveId = binding?.id ?? hostId
         let linked = store.environments.first { $0.id == effectiveId }
         let host = store.environments.first { $0.id == hostId }
