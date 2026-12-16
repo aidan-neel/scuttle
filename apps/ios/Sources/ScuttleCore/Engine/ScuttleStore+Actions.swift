@@ -7,9 +7,16 @@ extension ScuttleStore {
         refreshGeneration &+= 1
         let generation = refreshGeneration
         if !background { environmentsLoading = true }
+        defer {
+            if generation == refreshGeneration {
+                if !Task.isCancelled { hasCheckedEnvironments = true }
+                environmentsLoading = false
+            }
+        }
+
         do {
             let fetched = try await makeConnectClient().listEnvironments(token: token)
-            guard generation == refreshGeneration else { return }
+            guard generation == refreshGeneration, !Task.isCancelled else { return }
             environmentsError = nil
             let custom = environments.filter { $0.isCustomDirect == true }
             let merged = fetched + custom
@@ -52,10 +59,8 @@ extension ScuttleStore {
                     }
                 }
             }
-            if generation == refreshGeneration { environmentsLoading = false }
         } catch {
-            guard generation == refreshGeneration else { return }
-            environmentsLoading = false
+            guard generation == refreshGeneration, !Task.isCancelled else { return }
             environmentsError = error.localizedDescription
         }
     }
@@ -380,10 +385,11 @@ extension ScuttleStore {
         threadId: String,
         agentId: String?,
         targetEnvironmentId: String?,
-        targetCwd: String? = nil
+        targetCwd: String? = nil,
+        hostEnvironmentId: String? = nil
     ) async throws -> EnvironmentHandoff {
-        let envId = activeEnvironmentId
-        let client = try await activeEnvironmentClient()
+        let envId = hostEnvironmentId ?? activeEnvironmentId
+        let client = try await clientForEnvironment(envId)
         let result: MoveThreadEnvironmentResponse
         if let agentId {
             result = try await client.moveAgent(
@@ -398,16 +404,17 @@ extension ScuttleStore {
                 targetCwd: targetCwd
             )
         }
-        applyMoveResult(envId: envId, thread: result.thread, handoff: result.handoff)
+        applyMoveResult(envId: envId, thread: result.thread, handoff: result.handoff, agent: result.agent)
         return result.handoff
     }
 
     public func queueConversationMove(
         threadId: String,
-        targetEnvironmentId: String?
+        targetEnvironmentId: String?,
+        hostEnvironmentId: String? = nil
     ) async throws -> QueueEnvironmentMoveResponse {
-        let envId = activeEnvironmentId
-        let client = try await activeEnvironmentClient()
+        let envId = hostEnvironmentId ?? activeEnvironmentId
+        let client = try await clientForEnvironment(envId)
         let result = try await client.queueThreadMove(
             threadId: threadId,
             targetEnvironmentId: targetEnvironmentId
@@ -416,10 +423,16 @@ extension ScuttleStore {
         return result
     }
 
-    private func applyMoveResult(envId: String?, thread: ThreadItem, handoff: EnvironmentHandoff?) {
+    private func applyMoveResult(
+        envId: String?, thread: ThreadItem, handoff: EnvironmentHandoff?, agent: AgentItem? = nil
+    ) {
         if let envId {
             applyEventToWorkspace(envId: envId, event: .threadUpserted(thread))
+            if let agent {
+                applyEventToWorkspace(envId: envId, event: .agentUpserted(agent))
+            }
         }
+
         guard activeEnvironmentId == envId else { return }
         applyEventToThreadDetail(event: .threadUpserted(thread))
         if let handoff {

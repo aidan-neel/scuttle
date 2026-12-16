@@ -12,6 +12,35 @@ struct AccountRefreshTests {
         return store
     }
 
+    @Test func cancellingABackgroundRefreshDoesNotReportAConnectionFailure() async {
+        let store = signedIn(MockTransport { _ in throw URLError(.cancelled) })
+        let refresh = Task { await store.refreshEnvironments(background: true) }
+        refresh.cancel()
+        await refresh.value
+
+        #expect(store.environmentsError == nil)
+        #expect(!store.environmentsLoading)
+    }
+
+    @Test func cancellingAWorkspaceRefreshKeepsTheCachedRouteAndWorkspace() async throws {
+        let transport = MockTransport { _ in throw URLError(.cancelled) }
+        let store = signedIn(transport)
+        let sample = PreviewFixtures.makePopulatedStore()
+        let env = try #require(sample.activeEnvironment)
+        let state = try #require(sample.activeConnection)
+        store.environments = [env]
+        store.connections[env.id] = state
+        let client = EnvironmentClient(baseURL: "https://pc.invalid", authToken: nil, transport: transport)
+        store.envClients[env.id] = client
+
+        let refresh = Task { await store.refreshWorkspace(for: env) }
+        refresh.cancel()
+        await refresh.value
+
+        #expect(store.connections[env.id] == state)
+        #expect(store.envClients[env.id] === client)
+    }
+
     @Test func refreshShowsBotsAndThreadsFromAnotherMachineWhenHomeHasNoTunnel() async throws {
         let home = LinkedEnvironment(
             id: "home", name: "Home", hostname: "linux", os: "linux", arch: "x64",

@@ -4,7 +4,7 @@ import SwiftUI
 struct DrawerView: View {
     let store: ScuttleStore
     let selected: String?
-    let isOpen: Bool
+    let phase: DrawerPhase
     let navigate: (String?, ShellRoute) -> Void
     let compose: () -> Void
     let present: (ShellSheet) -> Void
@@ -12,6 +12,7 @@ struct DrawerView: View {
 
     @Environment(WorkspacePreferences.self) private var prefs
     @Environment(\.palette) private var palette
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var query = ""
     @State private var scope: SearchScope = .all
     @State private var showPinned = true
@@ -29,15 +30,17 @@ struct DrawerView: View {
         let index = DrawerIndex(store: store, prefs: prefs, query: query, scope: scope, selected: selected)
         let isFiltering = index.isFiltering
         let bots = index.bots
-        let focus = isOpen && !isFiltering ? bots.first(where: { index.isCurrent($0) })?.id : nil
+        let needsRecovery = store.environmentsError != nil || WorkspaceAvailability(store) == .unavailable
+        let focus = phase == .closed && !isFiltering ? bots.first(where: { index.isCurrent($0) })?.id : nil
 
         ScrollViewReader { scroll in
             ScuttleActionList {
                 listing(index, bots: bots)
             }
-            .onChange(of: isOpen) {
+            .onChange(of: phase) {
                 pendingBot = nil
-                if isOpen && isFiltering { endSearch() }
+                if phase == .closing { searchFocused = false }
+                if phase == .closed { endSearch() }
             }
             .onChange(of: focus) {
                 guard focus != nil else { return }
@@ -49,7 +52,7 @@ struct DrawerView: View {
         .task(id: pendingBot) {
             guard let pendingBot else { return }
             try? await Task.sleep(for: .milliseconds(110))
-            guard !Task.isCancelled, isOpen else { return }
+            guard !Task.isCancelled, phase == .open else { return }
 
             self.pendingBot = nil
             navigate(pendingBot.env, .thread(pendingBot.id))
@@ -57,11 +60,24 @@ struct DrawerView: View {
         .refreshable { await store.refreshAccountAndWorkspaces() }
         .safeAreaInset(edge: .top, spacing: 0) { header }
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            DrawerDock(
-                query: $query, scope: $scope, searchFocused: $searchFocused,
-                isSearching: searchFocused || isFiltering, endSearch: endSearch,
-                openSettings: { present(.settings) }, compose: compose
-            )
+            VStack(spacing: 0) {
+                if needsRecovery && !searchFocused && !isFiltering {
+                    ConnectionRecovery(
+                        store: store, retryChat: selected, manage: { present(.environments) }, compact: true
+                    )
+                    .padding(.horizontal, 16)
+                    .padding(.bottom, 4)
+                    .zIndex(1)
+                    .transition(.opacity)
+                }
+
+                DrawerDock(
+                    query: $query, scope: $scope, searchFocused: $searchFocused,
+                    isSearching: searchFocused || isFiltering, endSearch: endSearch,
+                    openSettings: { present(.settings) }, compose: compose
+                )
+            }
+            .animation(reduceMotion ? nil : .smooth(duration: 0.22), value: needsRecovery)
         }
         .foregroundStyle(palette.fg)
         .confirmationDialog(
@@ -96,8 +112,6 @@ struct DrawerView: View {
 
     @ViewBuilder private func listing(_ index: DrawerIndex, bots: [UnifiedBot]) -> some View {
         let threads = index.threads
-
-        connectionNotice
 
         if index.isFiltering {
             searchResults(bots: bots, threads: threads)
@@ -147,14 +161,6 @@ struct DrawerView: View {
         .accessibilityLabel("Workspace menu")
     }
 
-    @ViewBuilder private var connectionNotice: some View {
-        if store.environmentsError != nil || (!store.environments.isEmpty && WorkspacePool(store).targets.isEmpty
-            && !store.environmentsLoading && !store.connections.values.contains(where: { $0.refreshing })) {
-            ConnectionRecovery(store: store, retryChat: selected, manage: { present(.environments) })
-                .padding(.horizontal, 14).padding(.vertical, 8)
-        }
-    }
-
     @ViewBuilder private func botRows(_ bots: [UnifiedBot]) -> some View {
         HStack {
             Text("Bots")
@@ -166,14 +172,14 @@ struct DrawerView: View {
             }
             .buttonStyle(PressableStyle(pressedScale: 0.92, navigates: true))
         }
-        .font(.geist(size: 15, weight: .medium))
+        .font(.geist(size: 15.5, weight: .medium))
         .padding(.leading, 24)
         .padding(.trailing, 14)
         .id("bots-header")
 
         if bots.isEmpty {
             Text(botEmptyState)
-                .font(.geist(size: 15))
+                .font(.geist(size: 16))
                 .foregroundStyle(palette.fgSubtle)
                 .padding(.horizontal, 24)
                 .padding(.vertical, 8)
@@ -183,8 +189,10 @@ struct DrawerView: View {
     }
 
     private var botEmptyState: String {
-        if store.environmentsLoading || store.connections.values.contains(where: { $0.refreshing }) {
-            return "Loading bots…"
+        switch WorkspaceAvailability(store) {
+        case .checking: return "Loading bots…"
+        case .unavailable: return "Bots will appear when connected"
+        case .available: break
         }
         if store.environmentsError != nil || store.connections.values.contains(where: { $0.lastError != nil }) {
             return "Couldn’t load all bots. Pull to retry."
@@ -198,7 +206,7 @@ struct DrawerView: View {
     private func botRow(_ entry: UnifiedBot) -> some View {
         let active = selected != nil && entry.envId == store.activeEnvironmentId && entry.bot.threadId == selected
         return BotListRow(
-            store: store, entry: entry, showsMachine: showsMachine, selected: active,
+            store: store, entry: entry, selected: active,
             profile: { present(.botProfile(entry)) },
             onDelete: {
                 if let id = entry.bot.threadId { onThreadRemoved(entry.envId, id) }
@@ -237,7 +245,7 @@ struct DrawerView: View {
                     .foregroundStyle(palette.fgMuted)
                     .multilineTextAlignment(.center)
                 Button("Clear search", action: endSearch)
-                    .font(.geist(size: 15, weight: .medium))
+                    .font(.geist(size: 15.5, weight: .medium))
                     .foregroundStyle(palette.accentText)
                     .frame(minHeight: 44)
                     .buttonStyle(PressableStyle())
@@ -263,7 +271,6 @@ struct DrawerView: View {
                 store: store,
                 entry: entry,
                 selected: entry.envId == store.activeEnvironmentId && entry.thread.id == selected,
-                showsMachine: showsMachine,
                 present: present,
                 onArchiveActive: { onThreadRemoved(entry.envId, entry.thread.id) },
                 requestDelete: { deleting = entry }
@@ -275,7 +282,7 @@ struct DrawerView: View {
 
     private func sectionHeader(_ title: String) -> some View {
         Text(title)
-            .font(.geist(size: 15, weight: .medium))
+            .font(.geist(size: 15.5, weight: .medium))
             .foregroundStyle(palette.fgSubtle)
             .frame(maxWidth: .infinity, minHeight: 40, alignment: .leading)
             .padding(.horizontal, 24)
@@ -289,7 +296,7 @@ struct DrawerView: View {
         } label: {
             HStack(spacing: 8) {
                 Text("Pinned")
-                    .font(.geist(size: 15, weight: .medium))
+                    .font(.geist(size: 15.5, weight: .medium))
                 Spacer(minLength: 8)
                 ScuttleIcon(.chevronDown, size: 17)
                     .rotationEffect(.degrees(showPinned ? 0 : -90))
@@ -305,9 +312,6 @@ struct DrawerView: View {
         .accessibilityValue(showPinned ? "Expanded" : "Collapsed")
     }
 
-    private var showsMachine: Bool {
-        store.environments.count > 1
-    }
 
     private func endSearch() {
         query = ""

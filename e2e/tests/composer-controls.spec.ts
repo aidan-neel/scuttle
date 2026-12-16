@@ -11,7 +11,6 @@ import {
 
 const MODEL_TRIGGER = `${COMPOSER_TRAY} button:not([aria-label])`;
 const CHECKOUT_TRIGGER = '[aria-label^="Checkout:"]';
-const CHECKOUT_POPUP = '[aria-label="Checkout and branch"]';
 
 test("the model picker opens with approvals and closes on Escape", async ({ page }) => {
   await openHome(page);
@@ -31,14 +30,17 @@ test("the model picker opens with approvals and closes on Escape", async ({ page
   await expect(page.locator(MODEL_TRIGGER)).toContainText("approvals Ask");
 });
 
-test("the checkout picker opens and closes without losing the draft", async ({ page }) => {
+test("the home composer hides the manual checkout picker and keeps the draft across the model picker", async ({
+  page,
+}) => {
   await openHome(page);
   await typeInComposer(page, "draft kept across the picker");
 
-  await page.locator(CHECKOUT_TRIGGER).click();
-  await expect(page.locator(CHECKOUT_POPUP)).toBeVisible();
+  await expect(page.locator(CHECKOUT_TRIGGER)).toHaveCount(0);
+  await page.locator(MODEL_TRIGGER).click();
+  await expect(page.getByRole("radiogroup", { name: "Approvals" })).toBeVisible();
   await page.keyboard.press("Escape");
-  await expect(page.locator(CHECKOUT_POPUP)).toBeHidden();
+  await expect(page.getByRole("radiogroup", { name: "Approvals" })).toBeHidden();
 
   await expect(page.locator(COMPOSER)).toContainText("draft kept across the picker");
 });

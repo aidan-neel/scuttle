@@ -1,10 +1,24 @@
 import Foundation
+import SwiftUI
 import Testing
 @testable import ScuttleCore
 @testable import ScuttleUI
 
 @MainActor
 struct ChatInteractionTests {
+    @Test func distanceToBottomCountsOnlyContentBelowTheVisibleRectangle() {
+        var geometry = ScrollGeometry(
+            contentOffset: CGPoint(x: 0, y: 1968),
+            contentSize: CGSize(width: 402, height: 2394),
+            contentInsets: EdgeInsets(top: 118, leading: 0, bottom: 34, trailing: 0),
+            containerSize: CGSize(width: 402, height: 426))
+        geometry.contentSize.height = geometry.visibleRect.maxY
+
+        #expect(geometry.distanceToBottom == 0)
+        geometry.contentOffset.y -= 80
+        #expect(geometry.distanceToBottom == 80)
+    }
+
     @Test func timestampStartsTheConversationAndReturnsAfterThirtyMinutes() throws {
         let start = "2026-12-15T00:15:00Z"
         let now = try #require(Formatting.parseISO8601(start))
@@ -57,7 +71,13 @@ struct ChatInteractionTests {
         #expect(pool.projects.count >= 2)
         #expect(pool.target(for: selected.id, model: nil)?.id == "env-pc")
         #expect(store.activeEnvironmentId == "env-mini")
+        let scoped = WorkspacePool(store, environmentId: selected.id.environment)
+        #expect(scoped.target(for: nil, model: nil)?.id == "env-pc")
+        #expect(scoped.projects.map(\.id).contains(selected.id))
+        #expect(scoped.projects.allSatisfy { $0.id.environment == "env-pc" })
+
         store.connections["env-pc"]?.workspace = nil
+        #expect(WorkspacePool(store, environmentId: "env-pc").targets.isEmpty)
         #expect(WorkspacePool(store).target(for: selected.id, model: nil) == nil)
     }
 }

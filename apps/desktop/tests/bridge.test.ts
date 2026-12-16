@@ -13,6 +13,9 @@ interface BridgeUnderTest {
   };
   readonly getDesktopInfo: () => Promise<{ readonly serverUrl: string }>;
   readonly onWindowStateChange: (listener: (state: unknown) => void) => () => void;
+  readonly getBackgroundServiceState: () => Promise<unknown>;
+  readonly setBackgroundServiceEnabled: (enabled: boolean) => Promise<unknown>;
+  readonly onBackgroundServiceStateChange: (listener: (state: unknown) => void) => () => void;
   readonly onNavigate: (listener: (href: unknown) => void) => () => void;
   readonly setUpdateTrack: (track: string) => Promise<unknown>;
   readonly endWindowMove: () => Promise<void>;
@@ -43,6 +46,9 @@ const BRIDGE_METHODS = [
   "getRuntimeState",
   "setRuntimePreference",
   "onRuntimeStateChange",
+  "getBackgroundServiceState",
+  "setBackgroundServiceEnabled",
+  "onBackgroundServiceStateChange",
 ] as const;
 
 const isBridge = (value: unknown): value is BridgeUnderTest =>
@@ -117,6 +123,24 @@ describe("bridge.js", () => {
 
     expect(Object.isFrozen(bridge)).toBe(true);
     expect(bridge.info.platform).toBe("linux");
+  });
+
+  it("forwards service settings and unsubscribes from live state", async () => {
+    const running = { enabled: true, status: "running" };
+    const { bridge, events, invoked } = install({
+      replies: { get_background_service_state: running },
+    });
+    expect(await bridge.getBackgroundServiceState()).toEqual(running);
+    await bridge.setBackgroundServiceEnabled(false);
+    expect(invoked).toContainEqual(["set_background_service_enabled", { enabled: false }]);
+
+    const seen: unknown[] = [];
+    const unsubscribe = bridge.onBackgroundServiceStateChange((state) => seen.push(state));
+    const emit = events.get("scuttle://background-service-state");
+    emit?.({ payload: running });
+    unsubscribe();
+    emit?.({ payload: null });
+    expect(seen).toEqual([running]);
   });
 
   it("passes the build flavor through the boot info", () => {

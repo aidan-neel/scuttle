@@ -5,6 +5,7 @@ struct ThreadScreen: View {
     let store: ScuttleStore
     let threadId: String
     let initialDraft: String
+    let showingMenu: Bool
     var badgeCount: Int = 0
     let leading: HeaderLeading
     let onLeading: () -> Void
@@ -22,15 +23,14 @@ struct ThreadScreen: View {
     @State private var outgoing: OutgoingMessage?
     @State private var retryError: String?
 
+    private enum TranscriptAnchor { case bottom }
+
     private let pageSize = 16
     private var turnSpacing: CGFloat { bot == nil ? 24 : 16 }
 
     var body: some View {
         VStack(spacing: 0) {
-            GeometryReader { proxy in
-                conversation
-                    .modifier(TranscriptHeight(height: proxy.size.height))
-            }
+            viewport
             dock
         }
         .task(id: "\(store.activeEnvironmentId ?? ""):\(threadId)") {
@@ -42,13 +42,26 @@ struct ThreadScreen: View {
         }
     }
 
+    private var viewport: some View {
+        ScrollViewReader { scroll in
+            GeometryReader { proxy in
+                conversation
+                    .modifier(TranscriptHeight(height: proxy.size.height, limit: proxy.size.height))
+            }
+            .onChange(of: showingMenu) {
+                guard !showingMenu, following else { return }
+                scroll.scrollTo(TranscriptAnchor.bottom, anchor: .bottom)
+            }
+        }
+    }
+
     private var conversation: some View {
         ScuttleScroll(anchorsToBottom: true) {
             VStack(alignment: .leading, spacing: turnSpacing) { transcript }
                 .scrollTargetLayout()
-                .padding(.horizontal, 20)
+                .padding(.horizontal, 16)
                 .padding(.top, 12)
-                .padding(.bottom, 20)
+            Color.clear.frame(height: 20).id(TranscriptAnchor.bottom)
         }
         .scrollPosition($position, anchor: .bottom)
         .onScrollPhaseChange { _, phase, context in scrollChanged(phase, geometry: context.geometry) }
@@ -92,15 +105,17 @@ struct ThreadScreen: View {
                     Text("Moving to \(pending.to?.name ?? "this machine") after this turn")
                         .font(.geist(.footnote)).foregroundStyle(palette.fgSubtle)
                 }
+                VStack(spacing: 8) {
+                    EnvironmentQueue(store: store, threadId: threadId, items: state?.detail?.queuedTurns ?? [])
+                }
+                .padding(.horizontal, 12)
+                .modifier(TranscriptResize(enabled: !snapshot && !reduced))
+                .clipped()
+
                 ComposerDock(
                     store: store, thread: thread, botName: bot?.name,
                     isRunning: running, initialDraft: initialDraft, openSettings: openSettings,
-                    onOptimisticSend: { prompt, photos in
-                        outgoing = prompt.map {
-                            OutgoingMessage(prompt: $0, index: state?.detail?.turns.count ?? 0, photos: photos)
-                        }
-                        if prompt != nil { following = true }
-                    })
+                    onOptimisticSend: beginSend)
             }
         }
     }
@@ -120,14 +135,13 @@ struct ThreadScreen: View {
     }
 
     @ViewBuilder private var transcript: some View {
-        let host = store.activeEnvironment.map(prefs.name) ?? "This machine"
         if let detail = state?.detail {
             let handoffs = Dictionary(grouping: detail.environmentHandoffs ?? [], by: \.afterTurnId)
             let recent = visibleTurns(detail.turns)
             if recent.startIndex == 0 {
-                ForEach(handoffs[nil] ?? []) { EnvironmentHandoffCard(handoff: $0, hostName: host) }
+                ForEach(handoffs[nil] ?? []) { EnvironmentHandoffCard(handoff: $0, store: store) }
             }
-            rows(recent, in: detail, handoffs: handoffs, host: host)
+            rows(recent, in: detail, handoffs: handoffs)
             if let streaming = state?.streaming, !detail.turns.contains(where: { $0.id == streaming.turnId }) {
                 StreamingTurnView(streaming: streaming, isBotThread: bot != nil)
             }
@@ -179,33 +193,50 @@ struct ThreadScreen: View {
 
     private func rows(
         _ turns: ArraySlice<ThreadTurn>, in detail: ThreadDetail,
-        handoffs: [String?: [EnvironmentHandoff]], host: String
+        handoffs: [String?: [EnvironmentHandoff]]
     ) -> some View {
         let isBot = bot != nil
         let spacing = turnSpacing
         let streaming = state?.streaming
 
-        return ForEach(Array(zip(turns.indices, turns)), id: \.1.id) { index, turn in
+        let entries = turns.indices.map { index in
+            let turn = turns[index]
+            let message = outgoing?.index == index && outgoing?.prompt == turn.userMessage ? outgoing : nil
+
+            return (id: message?.id ?? turn.id, index: index, message: message)
+        }
+
+        return ForEach(entries, id: \.id) { entry in
+            let index = entry.index
+            let turn = turns[index]
             let previous = index > 0 ? detail.turns[index - 1].startedAt : nil
-            let justSent = outgoing?.index == index && outgoing?.prompt == turn.userMessage
+
             VStack(alignment: .leading, spacing: spacing) {
                 if let time = ChatTime.separator(previous: previous, current: turn.startedAt) {
                     TurnTime(date: time)
                 }
 
                 TurnView(
-                    store: store, turn: turn, photos: justSent ? outgoing?.photos ?? [] : [],
-                    isBotThread: isBot, sent: justSent ? outgoing?.sent : nil,
+                    store: store, turn: turn, photos: entry.message?.photos ?? [],
+                    isBotThread: isBot, sent: entry.message?.sent,
                     workerTitle: turn.id == detail.turns.first?.id ? detail.thread.worker?.title : nil,
                     streaming: streaming?.turnId == turn.id ? streaming : nil,
                     onRespond: respond, retry: { retry(turn) })
                     .equatable()
                     .modifier(TranscriptResize(enabled: !snapshot && !reduced && turn.id == detail.turns.last?.id))
 
-                ForEach(handoffs[turn.id] ?? []) { EnvironmentHandoffCard(handoff: $0, hostName: host) }
+                ForEach(handoffs[turn.id] ?? []) { EnvironmentHandoffCard(handoff: $0, store: store) }
             }
-            .modifier(SendEntrance(sent: justSent && !snapshot && !reduced ? outgoing?.sent : nil))
+            .modifier(SendEntrance(sent: snapshot || reduced ? nil : entry.message?.sent))
         }
+    }
+
+    private func beginSend(_ prompt: String?, photos: [PhotoUpload]) {
+        outgoing = prompt.map {
+            OutgoingMessage(prompt: $0, index: state?.detail?.turns.count ?? 0, photos: photos)
+        }
+
+        if prompt != nil { following = true }
     }
 
     private func retry(_ turn: ThreadTurn) {
@@ -213,12 +244,16 @@ struct ThreadScreen: View {
         retryError = nil
         Task {
             guard env == store.activeEnvironmentId else { return }
+            beginSend(turn.userMessage, photos: [])
+            let retryID = outgoing?.id
+
             do {
                 try await store.sendTurn(
                     threadId: threadId, prompt: turn.userMessage, modelSelection: turn.modelSelection,
                     existingAttachments: turn.attachments)
             } catch {
                 guard env == store.activeEnvironmentId else { return }
+                if outgoing?.id == retryID { outgoing = nil }
                 retryError = error.localizedDescription
                 await store.openThread(threadId)
                 guard env == store.activeEnvironmentId else { return }
@@ -257,6 +292,7 @@ private struct TranscriptResize: ViewModifier {
 
 private struct TranscriptHeight: ViewModifier, Animatable {
     var height: CGFloat?
+    var limit: CGFloat = .infinity
 
     nonisolated var animatableData: CGFloat {
         get { height ?? 0 }
@@ -264,12 +300,12 @@ private struct TranscriptHeight: ViewModifier, Animatable {
     }
 
     func body(content: Content) -> some View {
-        content.frame(height: height, alignment: .top)
+        content.frame(height: height.map { min($0, limit) }, alignment: .top)
     }
 }
 
-private extension ScrollGeometry {
+extension ScrollGeometry {
     var distanceToBottom: CGFloat {
-        contentSize.height + contentInsets.bottom - contentOffset.y - containerSize.height
+        contentSize.height - visibleRect.maxY
     }
 }

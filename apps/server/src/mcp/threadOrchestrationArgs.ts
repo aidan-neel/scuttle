@@ -1,5 +1,6 @@
 import {
   InteractionMode,
+  IsoTimestamp,
   ModelSelection,
   RuntimeMode,
   THREAD_TITLE_MAX_LENGTH,
@@ -71,6 +72,14 @@ export const SearchArgs = Schema.Struct({
   allProjects: Schema.optionalKey(Schema.Boolean),
   limit: Schema.optionalKey(
     Schema.Finite.check(Schema.isInt(), Schema.isBetween({ minimum: 1, maximum: 50 })),
+  ),
+  since: Schema.optionalKey(IsoTimestamp),
+  until: Schema.optionalKey(IsoTimestamp),
+  source: Schema.optionalKey(Schema.Literals(["user", "assistant", "title"])),
+  threadRole: Schema.optionalKey(Schema.Literals(["agent-primary", "worker", "thread"])),
+  agentId: Schema.optionalKey(NonBlank),
+  maxMatchesPerThread: Schema.optionalKey(
+    Schema.Finite.check(Schema.isInt(), Schema.isBetween({ minimum: 1, maximum: 5 })),
   ),
 });
 export type SearchArgs = typeof SearchArgs.Type;

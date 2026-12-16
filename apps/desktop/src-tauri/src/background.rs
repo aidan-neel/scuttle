@@ -27,8 +27,6 @@ pub enum CloseAction {
     Quit,
 }
 
-/// Our X button hides. A native close quits on Windows and Linux, so Alt+F4 always stops
-/// everything, and hides on macOS, where Cmd+Q is the quit and closing a window never is.
 pub const fn close_action(
     source: CloseSource,
     platform: Platform,

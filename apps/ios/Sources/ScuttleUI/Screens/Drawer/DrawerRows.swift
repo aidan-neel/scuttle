@@ -23,7 +23,6 @@ struct DrawerRow: View {
     let store: ScuttleStore
     let entry: UnifiedThread
     let selected: Bool
-    let showsMachine: Bool
     let present: (ShellSheet) -> Void
     let onArchiveActive: (() -> Void)?
     let requestDelete: () -> Void
@@ -45,7 +44,7 @@ struct DrawerRow: View {
                     name = prefs.title(thread)
                     renaming = true
                 }
-                Button("Move to environment", icon: .arrowLeftRight) { present(.move(thread)) }
+                Button("Move to environment", icon: .arrowLeftRight) { present(.move(entry)) }
                 Button(pinned ? "Unpin" : "Pin", icon: pinned ? .pinSolid : .pin, action: togglePin)
                 Button(archived ? "Unarchive" : "Archive", icon: .archive, action: toggleArchive)
                 Button(role: .destructive, action: requestDelete) { Label("Delete", icon: .trash) }
@@ -102,15 +101,10 @@ struct DrawerRow: View {
             }
             VStack(alignment: .leading, spacing: 3) {
                 Text(thread.worker?.title ?? prefs.title(thread))
-                    .font(.geist(size: 17, weight: selected ? .medium : .regular))
+                    .font(.geist(size: 17.5, weight: selected ? .medium : .regular))
                     .foregroundStyle(palette.fg)
-                HStack(spacing: 8) {
-                    if !thread.projectName.isEmpty, thread.projectName != "No project" {
-                        Text(thread.projectName).font(.geist(size: 13)).foregroundStyle(palette.fgSubtle)
-                    }
-                    if showsMachine, let machineName = entry.machineName, !machineName.isEmpty {
-                        MachineBadge(name: machineName, online: entry.machineOnline)
-                    }
+                if !thread.projectName.isEmpty, thread.projectName != "No project" {
+                    Text(thread.projectName).font(.geist(size: 14.5)).foregroundStyle(palette.fgSubtle)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -123,7 +117,7 @@ struct DrawerRow: View {
         }
         .lineLimit(1)
         .padding(.horizontal, 12)
-        .frame(minHeight: 48)
+        .frame(minHeight: 52)
         .background(
             selected ? palette.raised : .clear,
             in: RoundedRectangle(cornerRadius: 12, style: .continuous)
@@ -179,6 +173,31 @@ struct ThreadActionsSheet: View {
         store.activeWorkspace.agents.first { $0.threadId == thread.id }
     }
 
+    private var machine: ResolvedEnvironment {
+        ResolvedEnvironment(store: store, prefs: prefs, hostId: store.activeEnvironmentId, bot: bot, thread: thread)
+    }
+
+    private var environmentRow: some View {
+        Button { moving = true } label: {
+            HStack(spacing: 10) {
+                Label("Environment", icon: .monitor)
+                Spacer(minLength: 0)
+                StatusDot(color: machine.online ? palette.success : palette.fgSubtle)
+                    .accessibilityLabel(machine.online ? "Online" : "Offline")
+                VStack(alignment: .trailing, spacing: 2) {
+                    Text(machine.name ?? "This machine")
+                    if thread.pendingEnvironmentMove != nil {
+                        Text("Move pending").font(.geist(.footnote))
+                    }
+                }
+                .multilineTextAlignment(.trailing)
+                .foregroundStyle(palette.fgSubtle)
+                ScuttleIcon(.chevronRight, size: 14).foregroundStyle(palette.fgFaint)
+            }
+            .padding(.vertical, 8)
+        }
+    }
+
     private var agentName: String? { bot?.name ?? thread.worker?.title }
 
     private var activity: [ThreadTurn] {
@@ -198,8 +217,8 @@ struct ThreadActionsSheet: View {
                 if let bot {
                     Button("Profile", icon: .user) {
                         profile = UnifiedBot(
-                            envId: store.activeEnvironmentId, machineName: store.activeEnvironment.map(prefs.name),
-                            machineOnline: store.activeEnvironment?.isOnline == true, bot: bot, thread: thread
+                            envId: store.activeEnvironmentId, machineName: machine.name,
+                            machineOnline: machine.online, bot: bot, thread: thread
                         )
                     }
                 } else {
@@ -208,7 +227,7 @@ struct ThreadActionsSheet: View {
                         renaming = true
                     }
                 }
-                Button("Move to environment", icon: .arrowLeftRight) { moving = true }
+                environmentRow
                 Button("Reload thread", icon: .refresh) {
                     Task { await store.openThread(thread.id) }
                     close()
@@ -238,7 +257,7 @@ struct ThreadActionsSheet: View {
             if let agentName {
                 let turns = store.threadDetails[thread.id]?.detail?.turns ?? []
                 ConversationUsageView(name: agentName, report: ConversationUsage(turns: turns))
-                    .scuttleSheet(palette: palette, fullHeight: true)
+                    .scuttleSheet(palette: palette, size: .full)
             } else {
                 SheetScaffold(title: "Activity") {
                     VStack(alignment: .leading, spacing: 14) {
@@ -259,10 +278,9 @@ struct ThreadActionsSheet: View {
         }
         .sheet(isPresented: $moving) {
             MoveEnvironmentSheet(
-                store: store, thread: thread,
-                agent: store.activeWorkspace.agents.first { $0.threadId == thread.id }
+                store: store, thread: thread, hostEnvironmentId: store.activeEnvironmentId
             )
-            .scuttleSheet(palette: palette)
+            .scuttleSheet(palette: palette, size: .fitted)
         }
     }
 }
@@ -271,7 +289,7 @@ struct SheetActionStyle: PrimitiveButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         FeedbackButton(configuration: configuration, scale: 0.98, row: true) {
             configuration.label
-                .font(.geist(size: 17))
+                .font(.geist(size: 17.5))
                 .frame(maxWidth: .infinity, minHeight: 50, alignment: .leading)
                 .padding(.horizontal, 16)
                 .contentShape(Rectangle())
@@ -294,7 +312,6 @@ struct UnifiedBot: Identifiable {
 struct BotListRow: View {
     let store: ScuttleStore
     let entry: UnifiedBot
-    let showsMachine: Bool
     let selected: Bool
     let profile: () -> Void
     let onDelete: () -> Void
@@ -305,18 +322,13 @@ struct BotListRow: View {
     var body: some View {
         Button(action: entry.bot.threadId == nil ? profile : open) {
             HStack(spacing: 12) {
-                BotIdenticonView(avatar: entry.bot.avatar ?? BotAvatar(), size: 30, mood: isWorking ? .working : .idle)
+                BotIdenticonView(avatar: entry.bot.avatar ?? BotAvatar(), size: 40, mood: isWorking ? .working : .idle)
                 VStack(alignment: .leading, spacing: 1) {
-                    HStack(spacing: 6) {
-                        Text(entry.bot.name)
-                            .font(.geist(size: 17, weight: selected ? .medium : .regular))
-                            .foregroundStyle(palette.fg)
-                        if showsMachine, let machine = entry.machineName, !machine.isEmpty {
-                            MachineBadge(name: machine, online: entry.machineOnline)
-                        }
-                    }
+                    Text(entry.bot.name)
+                        .font(.geist(size: 18, weight: .medium))
+                        .foregroundStyle(palette.fg)
                     subtitle
-                        .font(.geist(size: 14))
+                        .font(.geist(size: 15.5))
                 }
                 .lineLimit(1)
                 Spacer(minLength: 6)
@@ -327,8 +339,8 @@ struct BotListRow: View {
                 }
             }
             .padding(.horizontal, 12)
-            .padding(.vertical, 8)
-            .frame(maxWidth: .infinity, minHeight: 54, alignment: .leading)
+            .padding(.vertical, 10)
+            .frame(maxWidth: .infinity, minHeight: 62, alignment: .leading)
             .background(selected ? palette.raised : .clear, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
         }
         .buttonStyle(RowButtonStyle(navigates: true))
@@ -368,25 +380,5 @@ struct BotListRow: View {
         } else {
             Text(entry.thread?.title ?? "Ready").foregroundStyle(palette.fgSubtle)
         }
-    }
-}
-
-struct MachineBadge: View {
-    let name: String
-    let online: Bool
-
-    @Environment(\.palette) private var palette
-
-    var body: some View {
-        HStack(spacing: 4.5) {
-            Circle()
-                .fill(online ? palette.success : palette.fgFaint)
-                .frame(width: 5.5, height: 5.5)
-            Text(name)
-                .font(.geist(size: 12.5))
-                .foregroundStyle(palette.fgSubtle)
-                .lineLimit(1)
-        }
-        .accessibilityElement(children: .combine)
     }
 }

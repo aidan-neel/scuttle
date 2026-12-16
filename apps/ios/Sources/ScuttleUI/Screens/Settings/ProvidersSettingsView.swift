@@ -30,7 +30,11 @@ struct ProvidersSettingsView: View {
                 if let error {
                     Text(error).font(.geist(.footnote)).foregroundStyle(palette.danger)
                 }
-                if targets.isEmpty {
+                if targets.isEmpty && WorkspaceAvailability(store) == .checking {
+                    ActivitySpinner(size: 18, color: palette.fgMuted)
+                        .frame(maxWidth: .infinity)
+                        .accessibilityLabel("Loading providers")
+                } else if targets.isEmpty {
                     ConnectionRecovery(store: store)
                 } else if catalog.rows.isEmpty {
                     Text("No providers found")
@@ -81,9 +85,9 @@ struct ProvidersSettingsView: View {
         }
         .sheet(item: $setup) { item in
             if item.registry {
-                AcpRegistrySheet(store: store, environmentId: item.id).scuttleSheet(palette: palette)
+                AcpRegistrySheet(store: store, environmentId: item.id).scuttleSheet(palette: palette, size: .full)
             } else {
-                AddProviderSheet(store: store, environmentId: item.id).scuttleSheet(palette: palette)
+                AddProviderSheet(store: store, environmentId: item.id).scuttleSheet(palette: palette, size: .fitted)
             }
         }
     }
@@ -240,13 +244,16 @@ private struct AcpRegistrySheet: View {
     var body: some View {
         SheetScaffold(title: "ACP registry") {
             VStack(alignment: .leading, spacing: 14) {
-                if let error { Text(error).font(.geist(.footnote)).foregroundStyle(palette.danger) }
-                if loading {
-                    HStack(spacing: 8) {
-                        ActivitySpinner(size: 13)
-                        Text("Loading registry…").font(.geist(.footnote)).foregroundStyle(palette.fgSubtle)
-                    }
-                } else {
+                if let error {
+                    Text(error).font(.geist(.footnote)).foregroundStyle(palette.danger)
+                }
+                if loading && agents.isEmpty {
+                    ActivitySpinner(size: 18, color: palette.fgMuted)
+                        .frame(maxWidth: .infinity, minHeight: 100)
+                        .accessibilityLabel("Loading registry")
+                } else if agents.isEmpty && error == nil {
+                    Text("No agents available").font(.geist(.subheadline)).foregroundStyle(palette.fgSubtle)
+                } else if !agents.isEmpty {
                     GroupedSection(title: "Available agents") {
                         ForEach(Array(agents.enumerated()), id: \.element.id) { idx, agent in
                             if idx > 0 { Hairline(leadingInset: 14) }
@@ -271,6 +278,7 @@ private struct AcpRegistrySheet: View {
                     }
                 }
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
             .foregroundStyle(palette.fg)
         }
         .task { await load() }

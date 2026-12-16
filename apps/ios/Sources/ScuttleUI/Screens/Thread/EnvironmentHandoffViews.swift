@@ -3,8 +3,9 @@ import SwiftUI
 
 struct EnvironmentHandoffCard: View {
     let handoff: EnvironmentHandoff
-    let hostName: String
+    let store: ScuttleStore
 
+    @Environment(WorkspacePreferences.self) private var prefs
     @Environment(\.palette) private var palette
     @State private var isExpanded = false
 
@@ -19,12 +20,12 @@ struct EnvironmentHandoffCard: View {
                     .background(palette.fg.opacity(0.06), in: Circle())
 
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Moved to \(targetLabel)")
-                        .font(.geist(size: 13.5, weight: .medium))
+                    Text("Moved to \(machineName(handoff.to))")
+                        .font(.geist(size: 15, weight: .medium))
                         .foregroundStyle(palette.fg)
                         .lineLimit(1)
                     Text(metaText)
-                        .font(.geist(size: 12))
+                        .font(.geist(size: 13.5))
                         .foregroundStyle(palette.fgMuted)
                         .lineLimit(1)
                 }
@@ -39,10 +40,10 @@ struct EnvironmentHandoffCard: View {
                         ScuttleIcon(.chevronDown, size: 13)
                             .rotationEffect(.degrees(isExpanded ? 180 : 0))
                     }
-                    .font(.geist(size: 12, weight: .medium))
+                    .font(.geist(size: 13.5, weight: .medium))
                     .foregroundStyle(palette.fgMuted)
                     .padding(.horizontal, 8)
-                    .frame(height: 28)
+                    .frame(minHeight: 28)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(PressableStyle(pressedScale: 0.96))
@@ -54,7 +55,7 @@ struct EnvironmentHandoffCard: View {
                 Hairline()
                 VStack(alignment: .leading, spacing: 8) {
                     Text(cwdLine)
-                        .font(.geist(size: 11.5, mono: true))
+                        .font(.geist(size: 13, mono: true))
                         .foregroundStyle(palette.fgSubtle)
                         .lineLimit(1)
                         .truncationMode(.middle)
@@ -68,15 +69,13 @@ struct EnvironmentHandoffCard: View {
         .overlay { shape.strokeBorder(palette.edge, lineWidth: 0.5) }
     }
 
-    private var targetLabel: String {
-        handoff.to?.name ?? hostName
-    }
-
-    private var sourceLabel: String {
-        handoff.from?.name ?? hostName
+    private func machineName(_ binding: EnvironmentBinding?) -> String {
+        ResolvedEnvironment(store: store, prefs: prefs, hostId: store.activeEnvironmentId, binding: binding)
+            .name ?? "This machine"
     }
 
     private var metaText: String {
+        let sourceLabel = machineName(handoff.from)
         let ago = Formatting.relativeTime(handoff.createdAt)
         return ago == "—" ? "From \(sourceLabel) · Handoff" : "From \(sourceLabel) · \(ago)"
     }
@@ -89,8 +88,12 @@ struct EnvironmentHandoffCard: View {
 struct MoveEnvironmentSheet: View {
     let store: ScuttleStore
     let thread: ThreadItem
-    let agent: AgentItem?
+    let hostEnvironmentId: String?
     @Environment(WorkspacePreferences.self) private var prefs
+    private var agent: AgentItem? {
+        guard let hostEnvironmentId else { return nil }
+        return store.connections[hostEnvironmentId]?.workspace?.agents.first { $0.threadId == thread.id }
+    }
 
     private var queued: Bool {
         thread.status.isRunning || thread.status.isNeedsInput || thread.pendingEnvironmentMove != nil
@@ -122,10 +125,10 @@ struct MoveEnvironmentSheet: View {
                                 StatusDot(color: destination.isOnline ? palette.success : palette.fgSubtle)
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(destination.name)
-                                        .font(.geist(size: 14.5, weight: .medium))
+                                        .font(.geist(size: 16, weight: .medium))
                                         .foregroundStyle(palette.fg)
                                     Text(destination.detail)
-                                        .font(.geist(size: 11.5, mono: true))
+                                        .font(.geist(size: 13, mono: true))
                                         .foregroundStyle(palette.fgSubtle)
                                 }
                                 Spacer()
@@ -151,7 +154,7 @@ struct MoveEnvironmentSheet: View {
 
                 if let errorMessage {
                     Label(errorMessage, icon: .dangerCircle)
-                        .font(.geist(size: 13))
+                        .font(.geist(size: 14.5))
                         .foregroundStyle(palette.warning)
                 }
 
@@ -187,27 +190,26 @@ struct MoveEnvironmentSheet: View {
     }
 
     private var currentBindingId: String? {
-        thread.environment?.id
+        agent?.environment?.id ?? thread.environment?.id
     }
 
     private var destinations: [Destination] {
         var list: [Destination] = []
-        let activeHostId = store.activeEnvironmentId
-        let activeHostName = store.activeEnvironment.map(prefs.name) ?? "This machine"
+        let host = store.environments.first { $0.id == hostEnvironmentId }
 
-        if currentBindingId != nil {
+        if currentBindingId != nil && currentBindingId != hostEnvironmentId {
             list.append(
                 Destination(
                     id: "__host__",
                     targetId: nil,
-                    name: activeHostName,
+                    name: host.map(prefs.name) ?? "This machine",
                     detail: "Host machine",
-                    isOnline: store.activeEnvironment?.isOnline ?? true
+                    isOnline: host?.isOnline ?? true
                 )
             )
         }
 
-        for env in store.environments where env.id != currentBindingId && env.id != activeHostId {
+        for env in store.environments where env.id != currentBindingId && env.id != hostEnvironmentId {
             list.append(
                 Destination(
                     id: env.id,
@@ -236,13 +238,15 @@ struct MoveEnvironmentSheet: View {
         let trimmed = targetCwd.trimmingCharacters(in: .whitespacesAndNewlines)
         do {
             if queued {
-                _ = try await store.queueConversationMove(threadId: thread.id, targetEnvironmentId: chosen.targetId)
+                _ = try await store.queueConversationMove(
+                    threadId: thread.id, targetEnvironmentId: chosen.targetId, hostEnvironmentId: hostEnvironmentId)
             } else {
                 _ = try await store.moveConversation(
                     threadId: thread.id,
                     agentId: agent?.id,
                     targetEnvironmentId: chosen.targetId,
-                    targetCwd: chosen.targetId == nil || trimmed.isEmpty ? nil : trimmed
+                    targetCwd: chosen.targetId == nil || trimmed.isEmpty ? nil : trimmed,
+                    hostEnvironmentId: hostEnvironmentId
                 )
             }
             Haptics.success(enabled: store.preferences.hapticsEnabled)

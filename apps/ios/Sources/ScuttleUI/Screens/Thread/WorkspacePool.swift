@@ -1,6 +1,27 @@
 import ScuttleCore
 import SwiftUI
 
+enum WorkspaceAvailability {
+    case checking, available, unavailable
+
+    @MainActor init(_ store: ScuttleStore) {
+        var checking = store.discoveringEnvironments
+        for machine in store.environments where machine.isOnline {
+            guard let state = store.connections[machine.id] else {
+                checking = true
+                continue
+            }
+            if state.transport.route == .offline { continue }
+            if state.workspace != nil {
+                self = .available
+                return
+            }
+            if state.lastError == nil { checking = true }
+        }
+        self = checking ? .checking : .unavailable
+    }
+}
+
 struct WorkspacePool {
     struct Target {
         let id: String
@@ -22,8 +43,9 @@ struct WorkspacePool {
     let targets: [Target]
     let projects: [Entry]
 
-    @MainActor init(_ store: ScuttleStore) {
+    @MainActor init(_ store: ScuttleStore, environmentId: String? = nil) {
         let machines = store.environments.compactMap { env -> Target? in
+            if let environmentId, environmentId != env.id { return nil }
             guard env.isOnline, let connection = store.connections[env.id],
                   connection.transport.route != .offline, let workspace = connection.workspace else { return nil }
 

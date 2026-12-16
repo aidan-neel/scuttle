@@ -5,6 +5,47 @@ import Testing
 
 @MainActor
 struct DrawerTests {
+    @Test func drawerResolvesBotThenThreadThenHostAndSearchesNicknames() throws {
+        let store = PreviewFixtures.makePopulatedStore()
+        let prefs = WorkspacePreferences(store, snapshot: true)
+        let remote = try #require(store.environments.first { $0.id == "env-vps" })
+        prefs.rename(remote, to: "Build server")
+        let binding = EnvironmentBinding(id: remote.id, name: "Old server")
+        let model = try #require(store.activeWorkspace.threads.first?.modelSelection)
+        let thread = ThreadItem(
+            id: "chat", projectId: "p", projectName: "Tools", title: "Chat",
+            modelSelection: model, environment: binding, createdAt: "", updatedAt: "")
+        let host = "env-mini"
+        store.connections["env-pc"]?.workspace = nil
+        store.connections[host]?.workspace = WorkspaceSnapshot(threads: [thread])
+        let search = DrawerIndex(store: store, prefs: prefs, query: "Build server", scope: .all)
+        #expect(search.threads.first?.machineOnline == false)
+        #expect(search.threads.first?.machineName == "Build server")
+
+        let bot = AgentItem(id: "bot", name: "Helper", threadId: thread.id)
+        store.applyEventToWorkspace(envId: host, event: .agentUpserted(bot))
+        #expect(search.bots.first?.envId == host)
+        #expect(search.bots.first?.machineOnline == false)
+
+        let boundBot = AgentItem(
+            id: bot.id, name: bot.name, threadId: thread.id, environment: .init(id: "env-pc", name: "Old PC"))
+        store.applyEventToWorkspace(envId: host, event: .agentUpserted(boundBot))
+        let index = DrawerIndex(store: store, prefs: prefs, query: "", scope: .all)
+        #expect(index.bots.first?.machineName == "Workstation")
+        #expect(index.bots.first?.machineOnline == true)
+
+        store.connections[host]?.workspace = WorkspaceSnapshot(agents: [bot])
+        #expect(index.bots.first?.machineName == "Mac mini")
+    }
+
+    @Test func workerBackSwipeRequiresCommitmentAcrossTheWholeScreen() {
+        #expect(!WorkerSwipe.shouldPop(distance: 99, projected: 142, width: 402))
+        #expect(!WorkerSwipe.shouldPop(distance: 30, projected: 350, width: 402))
+        #expect(!WorkerSwipe.shouldPop(distance: 238, projected: 105, width: 402))
+        #expect(WorkerSwipe.shouldPop(distance: 96, projected: 290, width: 402))
+        #expect(WorkerSwipe.shouldPop(distance: 230, projected: 238, width: 402))
+    }
+
     @Test func needsYouTracksPendingInputAndIgnoresAgentNotifications() throws {
         let store = PreviewFixtures.makePopulatedStore()
         let env = try #require(store.activeEnvironmentId)
@@ -41,6 +82,28 @@ struct DrawerTests {
         #expect(DrawerIndex(store: store, prefs: prefs, query: "Review", scope: .all).threads.first?.thread.id == worker.id)
     }
 
+    @Test func pinnedAndRecentThreadsKeepTheirOrderWhenTimestampsMatch() throws {
+        let store = PreviewFixtures.makePopulatedStore()
+        let env = try #require(store.activeEnvironmentId)
+        store.environments = store.environments.filter { $0.id == env }
+        let model = try #require(store.activeWorkspace.threads.first?.modelSelection)
+        let stamp = "2026-12-15T12:00:00Z"
+        let threads = (0..<8).map { number in
+            ThreadItem(
+                id: "thread-\(number)", projectId: "p", projectName: "Project", title: "Chat",
+                modelSelection: model, pinnedAt: number.isMultiple(of: 2) ? stamp : nil,
+                createdAt: stamp, updatedAt: stamp)
+        }
+        let prefs = WorkspacePreferences(store, snapshot: true)
+        let index = DrawerIndex(store: store, prefs: prefs, query: "", scope: .all)
+        let expected = [0, 2, 4, 6, 1, 3, 5, 7].map { "thread-\($0)" }
+
+        for order in [threads, Array(threads.reversed())] {
+            store.connections[env]?.workspace = WorkspaceSnapshot(threads: order)
+            #expect(index.threads.map(\.thread.id) == expected)
+        }
+    }
+
     @Test func botsWithEqualTimestampsKeepTheirOrderWhenOpeningAChat() throws {
         let store = PreviewFixtures.makePopulatedStore()
         let env = try #require(store.activeEnvironmentId)
@@ -52,6 +115,30 @@ struct DrawerTests {
         #expect(index.bots.map(\.bot.id) == bots.map(\.id))
         store.applyEventToWorkspace(envId: env, event: .agentUpserted(bots[3]))
         #expect(index.bots.map(\.bot.id) == bots.map(\.id))
+    }
+
+    @Test func switchingMachinesKeepsBotsListedEvenWhenTheirChatIsArchived() throws {
+        let store = PreviewFixtures.makePopulatedStore()
+        let home = try #require(store.activeEnvironmentId)
+        let chat = try #require(store.activeWorkspace.threads.first)
+        let bot = AgentItem(id: "home", name: "Maple", threadId: chat.id)
+        let desktop = AgentItem(id: "desktop", name: "Maple", threadId: "other")
+        store.connections[home]?.workspace = WorkspaceSnapshot(threads: [chat], agents: [bot])
+        store.connections["env-pc"]?.workspace = WorkspaceSnapshot(agents: [desktop])
+
+        store.activeEnvironmentId = "env-pc"
+        let before = DrawerIndex(
+            store: store, prefs: WorkspacePreferences(store, snapshot: true),
+            query: "", scope: .all, selected: desktop.threadId
+        )
+        #expect(Set(before.bots.map(\.bot.id)) == ["home", "desktop"])
+
+        store.activeEnvironmentId = home
+        let prefs = WorkspacePreferences(store, snapshot: true)
+        prefs["archive.\(chat.id)"] = "true"
+        let after = DrawerIndex(store: store, prefs: prefs, query: "", scope: .all, selected: "regular")
+        #expect(Set(after.bots.map(\.bot.id)) == ["home", "desktop"])
+        #expect(after.threads.isEmpty)
     }
 
     @Test func openBotWinsOverAnotherMachinesCopyAndRemainsVisibleAfterArchiving() throws {

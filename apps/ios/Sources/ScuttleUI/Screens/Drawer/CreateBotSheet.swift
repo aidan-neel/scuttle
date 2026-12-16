@@ -11,6 +11,7 @@ struct CreateBotSheet: View {
     @State private var name = ""
     @State private var shape: BotShapeKind = .cloud
     @State private var color = "teal"
+    @State private var environmentId: String?
     @State private var projectId: WorkspacePool.Entry.ID?
     @State private var chosenModel: ModelChoice?
     @State private var chosenEffort: String?
@@ -18,7 +19,9 @@ struct CreateBotSheet: View {
     @State private var busy = false
     @State private var error: String?
 
-    private var pool: WorkspacePool { WorkspacePool(store) }
+    private var machines: [WorkspacePool.Target] { WorkspacePool(store).targets }
+    private var machineId: String? { projectId?.environment ?? environmentId ?? machines.first?.id }
+    private var pool: WorkspacePool { WorkspacePool(store, environmentId: machineId) }
     private var targetWorkspace: WorkspaceSnapshot { pool.catalog(for: projectId) }
     private var target: WorkspacePool.Target? { pool.target(for: projectId, model: activeModel) }
 
@@ -35,6 +38,10 @@ struct CreateBotSheet: View {
                 BotIdentityFields(name: $name, shape: $shape, color: $color)
 
                 GroupedSection(title: "Setup") {
+                    if machines.count > 1 || (machineId != nil && pool.targets.isEmpty) {
+                        environmentRow
+                        Hairline(leadingInset: 16)
+                    }
                     ActionMenu {
                         ProjectOptions(pool: pool, selection: $projectId)
                     } label: {
@@ -48,7 +55,11 @@ struct CreateBotSheet: View {
                     Text("No available machine for this project and model.")
                         .font(.geist(.footnote)).foregroundStyle(palette.fgMuted)
                 } else if let error {
-                    Text(error).font(.geist(.footnote)).foregroundStyle(palette.danger)
+                    Text(error)
+                        .font(.geist(.footnote))
+                        .foregroundStyle(palette.danger)
+                        .opacity(busy ? 0 : 1)
+                        .accessibilityHidden(busy)
                 }
 
                 BotSubmitButton(title: busy ? "Creating bot…" : "Create bot") {
@@ -58,18 +69,47 @@ struct CreateBotSheet: View {
             }
             .foregroundStyle(palette.fg)
         }
+        .disabled(busy)
+        .interactiveDismissDisabled(busy)
         .sheet(isPresented: $pickingModel) {
             ModelPickerSheet(workspace: targetWorkspace, selected: activeModel, effort: chosenEffort) { picked, effort in
                 chosenModel = picked
                 chosenEffort = effort
             }
             .environment(prefs)
-            .scuttleSheet(palette: palette)
+            .scuttleSheet(palette: palette, size: .full)
         }
-        .onChange(of: projectId) {
-            chosenModel = nil
-            chosenEffort = nil
-            error = nil
+        .onChange(of: machineId) { resetModel() }
+        .onChange(of: projectId) { resetModel() }
+    }
+
+    private func resetModel() {
+        chosenModel = nil
+        chosenEffort = nil
+        error = nil
+    }
+
+    private func machineName(_ machine: WorkspacePool.Target) -> String {
+        store.environments.first { $0.id == machine.id }.map(prefs.name) ?? machine.name
+    }
+
+    private var environmentRow: some View {
+        ActionMenu {
+            ForEach(machines, id: \.id) { machine in
+                Button {
+                    guard machine.id != machineId else { return }
+                    projectId = nil
+                    environmentId = machine.id
+                } label: {
+                    if machine.id == machineId {
+                        Label(machineName(machine), icon: .check)
+                    } else {
+                        Text(machineName(machine))
+                    }
+                }
+            }
+        } label: {
+            setupRow("Environment", value: pool.targets.first.map(machineName) ?? "Unavailable")
         }
     }
 
@@ -122,8 +162,7 @@ struct CreateBotSheet: View {
     private func create() async {
         guard !busy, !trimmedName.isEmpty, let envId = target?.id else { return }
         busy = true
-        error = nil
-        defer { busy = false }
+
         do {
             var selection = activeModel?.selection
             if let base = selection, let chosenEffort {
@@ -142,11 +181,14 @@ struct CreateBotSheet: View {
                 environmentId: envId
             )
             Haptics.success(enabled: store.preferences.hapticsEnabled)
-            dismiss()
+
             if let threadId = created.threadId {
                 onCreated(envId, threadId)
+            } else {
+                dismiss()
             }
         } catch {
+            busy = false
             self.error = error.localizedDescription
             Haptics.warning(enabled: store.preferences.hapticsEnabled)
         }
@@ -162,8 +204,8 @@ struct BotIdentityFields: View {
     private let colors = ["teal", "blue", "amber", "red", "violet", "pink", "green", "orange", "yellow", "brown", "white", "gray"]
 
     var body: some View {
-        avatarPicker
         nameField
+        avatarPicker
     }
 
     private var avatarPicker: some View {
@@ -232,6 +274,7 @@ struct BotIdentityFields: View {
         let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
         return TextField("Name", text: $name, prompt: Text("Name").foregroundStyle(palette.fgSubtle))
             .autocorrectionDisabled()
+            .submitLabel(.done)
             .textFieldStyle(.plain)
             .font(.geist(size: 17))
             .foregroundStyle(palette.fg)

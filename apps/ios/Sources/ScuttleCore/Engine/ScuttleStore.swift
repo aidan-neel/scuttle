@@ -122,6 +122,8 @@ public final class ScuttleStore {
     public var environments: [LinkedEnvironment] = []
     public var cloudProjects: [CloudProject] = []
     public var environmentsLoading = false
+    public internal(set) var hasCheckedEnvironments = false
+    public var discoveringEnvironments: Bool { environmentsLoading && !hasCheckedEnvironments }
     public var environmentsError: String?
     public var settingsSyncing = false
     public var lastSettingsSyncAt: String?
@@ -433,6 +435,11 @@ public final class ScuttleStore {
         case .projectUpserted(let p): upsert(&projects, p)
         case .projectDeleted(let id): projects.removeAll { $0.id == id }
         case .threadUpserted(let t):
+            if threads.first(where: { $0.id == t.id })?.environment != t.environment,
+               let index = agents.firstIndex(where: { $0.threadId == t.id }) {
+                agents[index].environment = t.environment
+            }
+
             upsert(&threads, t, prepend: true)
             threadsChanged = true
         case .threadDeleted(let id):

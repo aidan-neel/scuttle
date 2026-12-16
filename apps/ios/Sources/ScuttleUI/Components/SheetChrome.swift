@@ -80,24 +80,38 @@ private struct SheetMeasurement: View {
     }
 }
 
+enum SheetSize {
+    case full, fitted, expandable
+}
+
 private struct SheetSizing: ViewModifier {
-    let fullHeight: Bool
+    let size: SheetSize
     @State private var height: CGFloat = 0
+
+    private var detents: Set<PresentationDetent> {
+        guard height > 0 else { return [.large] }
+
+        switch size {
+        case .full: return [.large]
+        case .fitted: return [.height(height)]
+        case .expandable: return [.height(height), .large]
+        }
+    }
 
     func body(content: Content) -> some View {
         content
             .onPreferenceChange(SheetHeight.self) { height = ceil($0) }
-            .presentationDetents(fullHeight || height == 0 ? [.large] : [.height(height), .large])
+            .presentationDetents(detents)
     }
 }
 
 extension View {
-    func scuttleSheet(palette: ScuttlePalette, fullHeight: Bool = false) -> some View {
+    func scuttleSheet(palette: ScuttlePalette, size: SheetSize = .expandable) -> some View {
         environment(\.palette, palette)
             .font(.geist(.body))
             .tint(palette.fg)
             .preferredColorScheme(palette.isDark ? .dark : .light)
-            .modifier(SheetSizing(fullHeight: fullHeight))
+            .modifier(SheetSizing(size: size))
             .presentationDragIndicator(.visible)
             .presentationCornerRadius(20)
             .presentationBackground(palette.sidebar)

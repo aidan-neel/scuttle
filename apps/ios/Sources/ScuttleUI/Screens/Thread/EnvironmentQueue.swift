@@ -23,7 +23,9 @@ struct EnvironmentQueue: View {
                 }
             }
             .scrollBounceBehavior(.basedOnSize)
-            .frame(maxHeight: CGFloat(min(pending.count, 3)) * 42)
+            .frame(height: CGFloat(min(pending.count, 3)) * 42)
+            .padding(.top, 6)
+            .padding(.bottom, 2)
 
             if let error {
                 Text(error).font(.geist(.footnote)).foregroundStyle(palette.danger)

@@ -49,8 +49,11 @@ struct ConversationUsage {
 }
 
 enum UsagePlot {
-    static func index(x: CGFloat, width: CGFloat, count: Int) -> Int? {
-        guard count > 0, width > 0, x >= 0, x <= width else { return nil }
-        return min(count - 1, Int(x / width * CGFloat(count)))
+    static func index(x: CGFloat, width: CGFloat, count: Int, scrubbing: Bool = false) -> Int? {
+        guard count > 0, width > 0 else { return nil }
+        guard scrubbing || (0...width).contains(x) else { return nil }
+
+        let fraction = min(1, max(0, x / width))
+        return min(count - 1, Int(fraction * CGFloat(count)))
     }
 }

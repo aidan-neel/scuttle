@@ -60,7 +60,9 @@ private struct ProviderConfiguration: View {
 
     @Environment(\.palette) private var palette
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var auth: ProviderAuthInfo?
+    @State private var authFailure: String?
     @State private var apiKey = ""
     @State private var loginCode = ""
     @State private var binaryPath = ""
@@ -133,17 +135,45 @@ private struct ProviderConfiguration: View {
     }
 
     @ViewBuilder
+    private var accountStatus: some View {
+        if let authFailure {
+            Button {
+                Task { await refreshAuth() }
+            } label: {
+                HStack {
+                    Text("Account unavailable").foregroundStyle(palette.fgSubtle)
+                    Spacer()
+                    ScuttleIcon(.refresh, size: 14)
+                    Text("Retry").fontWeight(.medium)
+                }
+                .font(.geist(.subheadline))
+                .padding(14)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(RowButtonStyle())
+            .accessibilityHint(authFailure)
+        } else {
+            HStack {
+                Text("Account").foregroundStyle(palette.fgSubtle)
+                Spacer()
+                if let auth {
+                    Text(authSummary(auth)).fontWeight(.medium)
+                } else {
+                    ActivitySpinner(size: 13)
+                        .accessibilityLabel("Loading account status")
+                }
+            }
+            .font(.geist(.subheadline))
+        }
+    }
+
+    @ViewBuilder
     private func authSection(_ provider: ProviderSnapshot) -> some View {
         GroupedSection(title: "Authentication") {
             VStack(alignment: .leading, spacing: 12) {
-                if let auth {
-                    HStack {
-                        Text("Account").foregroundStyle(palette.fgSubtle)
-                        Spacer()
-                        Text(authSummary(auth)).fontWeight(.medium)
-                    }
-                    .font(.geist(.subheadline))
+                accountStatus
 
+                if let auth {
                     if let session = auth.login {
                         loginSessionView(session)
                     } else if auth.capabilities.login.kind != "none" {
@@ -179,15 +209,11 @@ private struct ProviderConfiguration: View {
                         Button("Sign out provider") { Task { await signOutProvider() } }
                             .font(.geist(.subheadline)).foregroundStyle(palette.danger)
                     }
-                } else {
-                    HStack(spacing: 8) {
-                        ActivitySpinner(size: 13)
-                        Text("Loading auth status…").font(.geist(.footnote)).foregroundStyle(palette.fgSubtle)
-                    }
                 }
             }
-            .padding(14)
+            .padding(authFailure == nil ? 14 : 0)
         }
+        .animation(reduceMotion ? nil : .smooth(duration: 0.24), value: auth != nil)
     }
 
     @ViewBuilder
@@ -307,11 +333,19 @@ private struct ProviderConfiguration: View {
     }
 
     private func refreshAuth() async {
+        authFailure = nil
+
         do {
             let client = try await store.environmentClient(environmentId: environmentId)
             auth = try await client.getProviderAuth(id: providerId)
         } catch {
-            self.error = error.localizedDescription
+            guard !Task.isCancelled else { return }
+
+            if auth == nil {
+                authFailure = error.localizedDescription
+            } else {
+                self.error = error.localizedDescription
+            }
         }
     }
 

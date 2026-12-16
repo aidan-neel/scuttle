@@ -27,10 +27,10 @@ struct EnvironmentsSheet: View {
         }
         .refreshable { await store.refreshAccountAndWorkspaces() }
         .sheet(isPresented: $pairing) {
-            PairMachineSheet(store: store).scuttleSheet(palette: palette)
+            PairMachineSheet(store: store).scuttleSheet(palette: palette, size: .fitted)
         }
         .sheet(isPresented: $direct) {
-            AddDirectURLSheet(store: store).scuttleSheet(palette: palette)
+            AddDirectURLSheet(store: store).scuttleSheet(palette: palette, size: .fitted)
         }
         .confirmationDialog(
             "Remove \(removing?.name ?? "machine")?",

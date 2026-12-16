@@ -209,7 +209,7 @@ export const rowToTurn = (
   };
 };
 
-const groupByTurn = <Row extends { readonly turn_id: string }, Item>(
+export const groupByTurn = <Row extends { readonly turn_id: string }, Item>(
   rows: ReadonlyArray<Row>,
   toItem: (row: Row) => Item,
 ): Map<string, Item[]> => {
@@ -229,7 +229,7 @@ export interface RecentTurnWindow {
   readonly toolActivityCounts: ReadonlyMap<string, number>;
 }
 
-const toolActivityCountsFor = (
+export const toolActivityCountsFor = (
   db: Database,
   turnIds: ReadonlyArray<string>,
 ): ReadonlyMap<string, number> => {
@@ -244,7 +244,7 @@ const toolActivityCountsFor = (
   return new Map(rows.map((row) => [row.turn_id, row.n]));
 };
 
-const decodeTurnRows = (
+export const decodeTurnRows = (
   turnRows: ReadonlyArray<TurnRow>,
   fallbackModelSelection: ModelSelection,
   activitiesByTurn: ReadonlyMap<string, ActivityItem[]>,

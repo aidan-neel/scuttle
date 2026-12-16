@@ -1,16 +1,25 @@
 import SwiftUI
 
+enum WorkerSwipe {
+    static func shouldPop(distance: CGFloat, projected: CGFloat, width: CGFloat) -> Bool {
+        distance > 36 && projected > width / 2
+    }
+}
+
 struct RevealDrawer<Drawer: View, Canvas: View>: View {
-    @Binding var isOpen: Bool
+    let isOpen: Bool
+    let setOpen: (Bool) -> Void
+    let didClose: () -> Void
     let canOpen: Bool
     let onBack: () -> Void
     @ViewBuilder var drawer: () -> Drawer
-    @ViewBuilder var canvas: () -> Canvas
+    @ViewBuilder var canvas: (_ width: CGFloat, _ backOffset: CGFloat) -> Canvas
 
     @Environment(\.palette) private var palette
     @Environment(\.hapticsEnabled) private var hapticsEnabled
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @GestureState(resetTransaction: Transaction(animation: Motion.drawer)) private var drag: CGFloat = 0
+    @GestureState(resetTransaction: Transaction(animation: Motion.settleDrawer)) private var drag: CGFloat = 0
+    @GestureState(resetTransaction: Transaction(animation: Motion.settleDrawer)) private var backOffset: CGFloat = 0
 
     private let edgeWidth: CGFloat = 28
     private let cornerRadius: CGFloat = 58
@@ -26,11 +35,11 @@ struct RevealDrawer<Drawer: View, Canvas: View>: View {
                     .frame(width: width)
                     .frame(maxHeight: .infinity)
                     .scaleEffect(reduceMotion ? 1 : 0.95 + 0.05 * progress)
-                    .modifier(DrawerFade(progress: progress))
+                    .modifier(DrawerFade(progress: progress, isOpen: isOpen, didClose: didClose))
                     .allowsHitTesting(isOpen)
                     .accessibilityHidden(!isOpen)
 
-                canvas()
+                canvas(geometry.size.width, reduceMotion ? 0 : backOffset)
                     .frame(width: geometry.size.width, height: geometry.size.height)
                     .allowsHitTesting(!isOpen)
                     .accessibilityHidden(isOpen)
@@ -46,7 +55,10 @@ struct RevealDrawer<Drawer: View, Canvas: View>: View {
                             .allowsHitTesting(false)
                     }
                     .offset(x: offset)
-                    .simultaneousGesture(dragGesture(width: width))
+                    .simultaneousGesture(dragGesture(width: width, screenWidth: geometry.size.width))
+            }
+            .transaction(value: drag) { transaction in
+                if reduceMotion { transaction.animation = nil }
             }
         }
         .background(palette.sidebar.ignoresSafeArea())
@@ -60,32 +72,38 @@ struct RevealDrawer<Drawer: View, Canvas: View>: View {
             .fill(palette.canvas.opacity(0.64 * progress))
             .ignoresSafeArea()
             .contentShape(Rectangle())
-            .onTapGesture { setOpen(false) }
+            .onTapGesture { commit(false) }
             .allowsHitTesting(isOpen)
             .accessibilityElement()
             .accessibilityLabel("Close threads")
             .accessibilityAddTraits(.isButton)
             .accessibilityHidden(!isOpen)
-            .accessibilityAction { setOpen(false) }
+            .accessibilityAction { commit(false) }
     }
 
-    private func dragGesture(width: CGFloat) -> some Gesture {
+    private func dragGesture(width: CGFloat, screenWidth: CGFloat) -> some Gesture {
         DragGesture(minimumDistance: 8, coordinateSpace: .global)
             .updating($drag) { value, state, _ in
                 guard canOpen, isTracking(value) else { return }
                 state = value.translation.width
             }
+            .updating($backOffset) { value, state, _ in
+                guard !canOpen, isTracking(value) else { return }
+                state = min(screenWidth, max(0, value.translation.width))
+            }
             .onEnded { value in
                 guard isTracking(value) else { return }
                 if !canOpen {
-                    if value.translation.width > 36 && value.predictedEndTranslation.width > width / 3 {
+                    if WorkerSwipe.shouldPop(
+                        distance: value.translation.width, projected: value.predictedEndTranslation.width, width: screenWidth
+                    ) {
                         onBack()
                     }
                     return
                 }
 
                 let landing = (isOpen ? width : 0) + value.predictedEndTranslation.width
-                setOpen(landing > width / 2)
+                commit(landing > width / 2)
             }
     }
 
@@ -94,15 +112,17 @@ struct RevealDrawer<Drawer: View, Canvas: View>: View {
         return isHorizontal && (isOpen || value.startLocation.x < edgeWidth)
     }
 
-    private func setOpen(_ open: Bool) {
+    private func commit(_ open: Bool) {
         guard isOpen != open else { return }
         Haptics.selection(enabled: hapticsEnabled)
-        withAnimation(reduceMotion ? nil : Motion.drawer) { isOpen = open }
+        setOpen(open)
     }
 }
 
 private struct DrawerFade: ViewModifier, Animatable {
     var progress: CGFloat
+    let isOpen: Bool
+    let didClose: () -> Void
 
     nonisolated var animatableData: CGFloat {
         get { progress }
@@ -110,6 +130,10 @@ private struct DrawerFade: ViewModifier, Animatable {
     }
 
     func body(content: Content) -> some View {
-        content.opacity(sin(Double(progress) * .pi / 2))
+        content
+            .opacity(sin(Double(progress) * .pi / 2))
+            .onChange(of: !isOpen && progress <= 0.001) { _, hidden in
+                if hidden { didClose() }
+            }
     }
 }

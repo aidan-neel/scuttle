@@ -6,6 +6,7 @@ import * as Semaphore from "effect/Semaphore";
 import * as Exit from "effect/Exit";
 import { omitUndefined } from "@scuttle/shared/object";
 import * as Sqlite from "../persistence/Sqlite.ts";
+import { CloudProjectsService } from "../cloud/CloudProjectsService.ts";
 import { appendAssistantAttachment } from "../services/assistantAttachments.ts";
 import * as AgentService from "../services/AgentService.ts";
 import { authorAgent } from "../services/agent/agentAuthoring.ts";
@@ -19,6 +20,7 @@ import * as EventBus from "../services/EventBus.ts";
 import * as ModelPerformanceService from "../services/ModelPerformanceService.ts";
 import * as ModelTierService from "../services/ModelTierService.ts";
 import * as PreviewService from "../services/PreviewService.ts";
+import * as ProjectService from "../services/ProjectService.ts";
 import * as ProviderService from "../services/ProviderService.ts";
 import * as ThreadService from "../services/ThreadService.ts";
 import * as ThreadWorktreeService from "../services/ThreadWorktreeService.ts";
@@ -57,6 +59,7 @@ import { buildThreadMcpWiring } from "./threadMcpWiring.ts";
 import { dispatchMediaMcpTool, MEDIA_MCP_TOOL_NAMES } from "./mediaMcpTools.ts";
 import { dispatchPeerMcpTool, PEER_MCP_TOOL_NAMES } from "./peerMcpTools.ts";
 import { dispatchPreviewMcpTool, PREVIEW_MCP_TOOL_NAMES } from "./previewMcpTools.ts";
+import { dispatchProjectMcpTool, PROJECT_MCP_TOOL_NAMES } from "./projectMcpTools.ts";
 import { dispatchScratchpadMcpTool, SCRATCHPAD_MCP_TOOL_NAMES } from "./scratchpadMcpTools.ts";
 import type { ScuttleMcpDeps } from "./ScuttleMcpServer.ts";
 import { dispatchWorktreeMcpTool, WORKTREE_MCP_TOOL_NAMES } from "./worktreeMcpTools.ts";
@@ -105,6 +108,8 @@ export const buildScuttleMcpDeps = Effect.gen(function* () {
     devices,
     modelTiers,
     usageLimits,
+    projects,
+    cloudProjects,
   ] = yield* Effect.all([
     Sqlite.SqliteDatabase,
     EventBus.EventBus,
@@ -120,6 +125,8 @@ export const buildScuttleMcpDeps = Effect.gen(function* () {
     DeviceService,
     ModelTierService.ModelTierService,
     UsageLimitService.UsageLimitService,
+    ProjectService.ProjectService,
+    CloudProjectsService,
   ]);
   const threadWiring = yield* buildThreadMcpWiring;
   const automationExtensions = yield* buildAutomationMcpExtensions;
@@ -193,6 +200,14 @@ export const buildScuttleMcpDeps = Effect.gen(function* () {
     ...threadWiring.extensions,
     ...automationExtensions,
     devServerExtension,
+    [
+      PROJECT_MCP_TOOL_NAMES,
+      (name, args, session) =>
+        dispatchProjectMcpTool(name, args, session, {
+          createProject: (input) => run(projects.create(input)),
+          addGitProject: (input) => run(cloudProjects.add(input)),
+        }),
+    ],
     [
       MEDIA_MCP_TOOL_NAMES,
       (name, args, session) =>

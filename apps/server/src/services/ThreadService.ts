@@ -462,6 +462,7 @@ const make = Effect.gen(function* () {
   return ThreadService.of({
     list: pageOps.list,
     listPage: pageOps.listPage,
+    listHistoryPage: pageOps.listHistoryPage,
     listLive: () => Effect.sync(liveTracker.snapshot),
     hasActiveRuns: () => Effect.sync(() => activeRuns.size > 0 || pendingApprovals.size > 0),
     get: requireThread,

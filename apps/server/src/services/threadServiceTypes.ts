@@ -29,6 +29,7 @@ import type { ApprovalId, ThreadId, TurnId } from "@scuttle/shared/ids";
 import type * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import type { EnvironmentMoveError } from "./environment/threadEnvironmentMove.ts";
+import type { ThreadArchivedFilter, ThreadHistoryRole } from "./threadHistoryFilters.ts";
 
 export class ThreadServiceError extends Schema.TaggedError<ThreadServiceError>()(
   "ThreadServiceError",
@@ -64,12 +65,44 @@ export interface AskUserResult {
   readonly answers: UserInputAnswers;
 }
 
+export interface ThreadListPageOptions {
+  readonly projectId?: string | undefined;
+  readonly limit: number;
+  readonly cursor?: string | undefined;
+  readonly since?: string | undefined;
+  readonly until?: string | undefined;
+  readonly threadRole?: ThreadHistoryRole | undefined;
+  readonly agentId?: string | undefined;
+  readonly archived?: ThreadArchivedFilter | undefined;
+  readonly query?: string | undefined;
+}
+
+export interface ThreadListPageResult {
+  readonly threads: ReadonlyArray<Thread & { readonly turnCount: number }>;
+  readonly totalCount: number;
+  readonly hasMore: boolean;
+  readonly nextCursor: string | null;
+}
+
+export interface ThreadTurnWindowResult {
+  readonly thread: Thread;
+  readonly turns: ReadonlyArray<ThreadTurn & { readonly position?: number }>;
+  readonly toolActivityCounts: ReadonlyMap<string, number>;
+  readonly totalTurns?: number;
+  readonly hasMore?: boolean;
+  readonly earlierPosition?: number | null;
+  readonly nextPosition?: number | null;
+}
+
 export interface ThreadServiceShape {
   readonly list: () => Effect.Effect<ReadonlyArray<Thread>>;
   readonly listPage: (options: {
     readonly projectId?: string | undefined;
     readonly limit: number;
   }) => Effect.Effect<ReadonlyArray<Thread>>;
+  readonly listHistoryPage?: (
+    options: ThreadListPageOptions,
+  ) => Effect.Effect<ThreadListPageResult>;
   readonly listLive: () => Effect.Effect<ReadonlyArray<ThreadLive>>;
   readonly hasActiveRuns: () => Effect.Effect<boolean>;
   /** The thread row alone, for callers that need its cwd or project but not its turns. */
@@ -78,15 +111,14 @@ export interface ThreadServiceShape {
   /** Only the newest turns, so reading a long thread never loads its whole history. */
   readonly readTurnWindow: (
     threadId: ThreadId,
-    options: { readonly turnLimit: number; readonly includeActivities: boolean },
-  ) => Effect.Effect<
-    {
-      readonly thread: Thread;
-      readonly turns: ReadonlyArray<ThreadTurn>;
-      readonly toolActivityCounts: ReadonlyMap<string, number>;
+    options: {
+      readonly turnLimit: number;
+      readonly includeActivities: boolean;
+      readonly beforePosition?: number | undefined;
+      readonly afterPosition?: number | undefined;
+      readonly turnId?: string | undefined;
     },
-    ThreadServiceError
-  >;
+  ) => Effect.Effect<ThreadTurnWindowResult, ThreadServiceError>;
   readonly create: (input: CreateThreadInput) => Effect.Effect<ThreadDetail, ThreadServiceError>;
   readonly createIdle: (input: {
     readonly projectId: CreateThreadInput["projectId"];

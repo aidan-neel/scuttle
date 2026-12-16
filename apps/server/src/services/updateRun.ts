@@ -82,7 +82,10 @@ export const makeUpdateRunner = (deps: UpdateRunDeps) => {
     target.apply.pipe(
       Effect.match({
         onSuccess: (result) =>
-          record(target.item, { state: "updated", message: result.message.slice(0, 300) }),
+          record(target.item, {
+            state: result.reloadRequired ? "restart-required" : "updated",
+            message: result.message.slice(0, 300),
+          }),
         onFailure: (error) =>
           record(target.item, { state: "failed", message: error.message.slice(0, 300) }),
       }),

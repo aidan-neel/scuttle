@@ -66,7 +66,7 @@ export interface ThreadRow extends EnvironmentColumns, PendingEnvironmentColumns
   readonly updated_at: string;
 }
 
-const rowToThread = (row: ThreadRow): Thread => {
+export const rowToThread = (row: ThreadRow): Thread => {
   const runtime = lookupEnum(THREAD_RUNTIMES, row.runtime) ?? "local";
   const providerKind = lookupEnum(PROVIDER_KINDS, row.provider_kind) ?? "claude";
   const effort = lookupEnum(EFFORT_LEVELS, row.effort);

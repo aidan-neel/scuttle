@@ -100,6 +100,7 @@ const initialStaticAssets = (
 };
 
 export interface ScuttleServerStartOptions {
+  readonly desktopInstance?: string;
   /** URL path (such as `/assets/app.js`) to a readable file, used when no web dist dir is set. */
   readonly embeddedWebAssets?: ReadonlyMap<string, string>;
   /** Compiled standalone CLI binary path, enabling binary self-updates. */
@@ -253,6 +254,9 @@ export const startScuttleServer = async (
               bunServer.timeout(request, 0);
             const apiResponse = await runtime.runPromise(handleApiRequest(request, url));
             if (apiResponse !== null) {
+              if (url.pathname === "/api/health" && startOptions.desktopInstance) {
+                apiResponse.headers.set("X-Scuttle-Instance", startOptions.desktopInstance);
+              }
               const compressed = await maybeCompressJsonResponse(request, url, apiResponse);
               return withCors(compressed, origin);
             }

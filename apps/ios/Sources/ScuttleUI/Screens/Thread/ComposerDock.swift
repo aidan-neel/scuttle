@@ -9,6 +9,27 @@ struct ModelChoice: Identifiable, Equatable {
 
     var id: String { "\(selection.providerId)/\(selection.model)" }
 
+    func inProject(_ catalog: WorkspaceSnapshot, effort: String?) -> ModelChoice? {
+        guard let match = catalog.modelChoices.first(where: {
+            $0.selection.providerId == selection.providerId && $0.selection.providerKind == selection.providerKind
+                && $0.selection.model == selection.model
+        }) else { return nil }
+
+        guard let level = effort ?? selection.effort, match.efforts?.contains(level) == true else { return match }
+
+        return ModelChoice(
+            selection: match.selectionWithEffort(level), label: match.label,
+            efforts: match.efforts, defaultEffort: match.defaultEffort)
+    }
+
+    func selectionWithEffort(_ effort: String?) -> ModelSelection {
+        let level = effort ?? selection.effort
+
+        return ModelSelection(
+            providerId: selection.providerId, providerKind: selection.providerKind,
+            model: selection.model, effort: level == "" ? nil : level)
+    }
+
     static func effortLabel(_ level: String) -> String {
         level == "xhigh" ? "Extra high" : level.capitalized
     }
@@ -111,9 +132,6 @@ private struct ComposerEditor: View {
 
     var body: some View {
         VStack(spacing: 8) {
-            if let thread, let items = store.threadDetails[thread.id]?.detail?.queuedTurns {
-                EnvironmentQueue(store: store, threadId: thread.id, items: items)
-            }
             if let error {
                 ComposerNotice {
                     Text(error).foregroundStyle(palette.danger)
@@ -173,7 +191,7 @@ private struct ComposerEditor: View {
             busy = false
         }
         .onChange(of: projectId) {
-            override = nil
+            override = override?.inProject(catalog, effort: effort)
             effort = nil
             error = nil
         }
@@ -187,7 +205,7 @@ private struct ComposerEditor: View {
                 onOpenProviders: openSettings
             )
             .environment(prefs)
-            .scuttleSheet(palette: palette)
+            .scuttleSheet(palette: palette, size: .full)
         }
     }
 
@@ -223,11 +241,7 @@ private struct ComposerEditor: View {
             Haptics.warning(enabled: store.preferences.hapticsEnabled)
             return
         }
-        let base = choice.selection
-        let level = effort ?? base.effort
-        let selection = ModelSelection(
-            providerId: base.providerId, providerKind: base.providerKind,
-            model: base.model, effort: level == "" ? nil : level)
+        let selection = choice.selectionWithEffort(effort)
         let env = store.activeEnvironmentId
         let destination = pool?.target(for: projectId, model: choice)
         guard thread != nil || destination != nil else {
@@ -239,10 +253,16 @@ private struct ComposerEditor: View {
         let submitted = draft
         let submittedPhotos = photos
         photos = []
-        submittedAt = .now
         draft = ""
         let queueOnServer = isRunning && thread != nil
-        if !queueOnServer { onOptimisticSend?(text, submittedPhotos) }
+
+        if queueOnServer {
+            focused = false
+        } else {
+            submittedAt = .now
+            onOptimisticSend?(text, submittedPhotos)
+        }
+
         let targetThread = thread?.id ?? pendingId
         let token = UUID()
         sendToken = token

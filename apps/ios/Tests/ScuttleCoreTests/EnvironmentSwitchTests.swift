@@ -36,9 +36,10 @@ struct EnvironmentSwitchTests {
         #expect(worker.isWorker)
     }
 
-    @Test func creatingBotOnUncachedMachineDoesNotBorrowActiveProject() async throws {
+    @Test(arguments: [true, false])
+    func creatingBotWithoutProjectRequestsScratchOnTarget(cached: Bool) async throws {
         let store = PreviewFixtures.makePopulatedStore()
-        store.connections["env-pc"]?.workspace = nil
+        if !cached { store.connections["env-pc"]?.workspace = nil }
         let failure = APIError(statusCode: 503, message: "Unavailable")
         store.envClients["env-pc"] = EnvironmentClient(
             baseURL: "https://example.invalid", authToken: nil,
@@ -54,8 +55,54 @@ struct EnvironmentSwitchTests {
 
     private struct MoveResponse: Encodable {
         let kind = "moved"
+        var agent: AgentItem? = nil
         let thread: ThreadItem
         let handoff: EnvironmentHandoff
+    }
+
+    @Test(arguments: [true, false])
+    func movingOnAnotherHostUpdatesOnlyItsBotAndThread(queued: Bool) async throws {
+        let store = PreviewFixtures.makePopulatedStore()
+        let before = try #require(store.threadDetails["thread-ada"]?.detail)
+        let thread = before.thread
+        let bot = AgentItem(id: "bot", name: "Helper", threadId: thread.id)
+        store.connections["env-pc"]?.workspace = WorkspaceSnapshot(threads: [thread], agents: [bot])
+
+        let destination = EnvironmentBinding(id: "env-mini", name: "Mini")
+        let moved = ThreadItem(
+            id: thread.id, projectId: thread.projectId, projectName: thread.projectName, title: thread.title,
+            modelSelection: thread.modelSelection, environment: destination,
+            createdAt: thread.createdAt, updatedAt: thread.updatedAt)
+        let updated = AgentItem(id: bot.id, name: "Updated", threadId: thread.id, environment: destination)
+        let handoff = EnvironmentHandoff(
+            id: "handoff", threadId: thread.id, to: destination, fromCwd: "/from", toCwd: "/to",
+            summary: "Moved", createdAt: moved.updatedAt)
+        let data = try JSONEncoder().encode(MoveResponse(agent: queued ? nil : updated, thread: moved, handoff: handoff))
+        store.envClients["env-pc"] = EnvironmentClient(
+            baseURL: "https://pc.invalid", authToken: nil,
+            transport: MockTransport { request in
+                let path = queued ? "/api/threads/thread-ada/environment-move" : "/api/agents/bot/handoff-environment"
+                #expect(request.url?.path == path)
+                return HTTPResponseData(statusCode: 200, data: data)
+            })
+
+        if queued {
+            _ = try await store.queueConversationMove(
+                threadId: thread.id, targetEnvironmentId: destination.id, hostEnvironmentId: "env-pc")
+        } else {
+            _ = try await store.moveConversation(
+                threadId: thread.id, agentId: bot.id, targetEnvironmentId: destination.id, hostEnvironmentId: "env-pc")
+        }
+
+        let workspace = try #require(store.connections["env-pc"]?.workspace)
+        #expect(workspace.threads == [moved])
+        #expect(workspace.agents.first?.environment == destination)
+        #expect(workspace.agents.first?.name == (queued ? bot.name : updated.name))
+        #expect(store.threadDetails[thread.id]?.detail == before)
+        #expect(store.activeWorkspace.threads.contains(thread))
+
+        store.applyEventToWorkspace(envId: "env-pc", event: .threadUpserted(thread))
+        #expect(store.connections["env-pc"]?.workspace?.agents.first?.environment == nil)
     }
 
     @Test(arguments: ["send", "move", "queueMove"])
