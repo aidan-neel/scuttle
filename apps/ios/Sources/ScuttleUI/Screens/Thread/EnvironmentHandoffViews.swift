@@ -127,9 +127,13 @@ struct MoveEnvironmentSheet: View {
                                     Text(destination.name)
                                         .font(.geist(size: 16, weight: .medium))
                                         .foregroundStyle(palette.fg)
+                                        .lineLimit(1)
+                                        .truncationMode(.tail)
                                     Text(destination.detail)
                                         .font(.geist(size: 13, mono: true))
                                         .foregroundStyle(palette.fgSubtle)
+                                        .lineLimit(1)
+                                        .truncationMode(.tail)
                                 }
                                 Spacer()
                                 ScuttleIcon(.check, size: 17)

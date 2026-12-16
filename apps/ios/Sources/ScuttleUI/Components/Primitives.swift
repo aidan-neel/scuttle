@@ -81,13 +81,18 @@ struct GroupedSection<Content: View>: View {
                     .padding(.bottom, 8)
             }
 
+            let cardShape = RoundedRectangle(cornerRadius: 16, style: .continuous)
             VStack(spacing: 0, content: content)
-                .background(palette.canvas)
-                .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .background(palette.isDark ? palette.panel : palette.raised)
+                .clipShape(cardShape)
+                .overlay {
+                    cardShape.strokeBorder(palette.edge, lineWidth: 1)
+                }
+                .shadow(color: .black.opacity(palette.isDark ? 0.22 : 0.05), radius: 5, y: 2)
 
             if let footer {
                 Text(footer)
-                    .font(.geist(size: 12))
+                    .font(.geist(.caption))
                     .foregroundStyle(palette.fgSubtle)
                     .padding(.horizontal, 6)
                     .padding(.top, 8)

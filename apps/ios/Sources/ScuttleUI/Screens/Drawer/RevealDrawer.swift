@@ -50,10 +50,11 @@ struct RevealDrawer<Drawer: View, Canvas: View>: View {
                     }
                     .overlay {
                         RoundedRectangle(cornerRadius: cornerRadius * progress, style: .continuous)
-                            .stroke(palette.edgeStrong.opacity(progress), lineWidth: 0.5)
+                            .stroke(palette.edgeStrong.opacity(progress), lineWidth: 1)
                             .ignoresSafeArea()
                             .allowsHitTesting(false)
                     }
+                    .shadow(color: .black.opacity(0.32 * progress), radius: 18, x: -6, y: 0)
                     .offset(x: offset)
                     .simultaneousGesture(dragGesture(width: width, screenWidth: geometry.size.width))
             }

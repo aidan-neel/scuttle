@@ -61,28 +61,40 @@ struct ConversationUsageView: View {
         if let selected, columns.indices.contains(selected) {
             turnDetail(all[start + selected])
         } else {
-            ForEach(report.metrics.filter { $0 != metric }, id: \.self) { other in
-                HStack {
-                    Text(other.rawValue).foregroundStyle(palette.fgMuted)
-                    Spacer()
-                    Text(other.formatted(report.total(other))).monospacedDigit()
+            let others = report.metrics.filter { $0 != metric }
+            if !others.isEmpty || metric == .tokens {
+                GroupedSection(title: "Breakdown") {
+                    ForEach(Array(others.enumerated()), id: \.element) { idx, other in
+                        if idx > 0 { Hairline(leadingInset: 14) }
+                        HStack {
+                            Text(other.rawValue).foregroundStyle(palette.fgMuted)
+                            Spacer()
+                            Text(other.formatted(report.total(other))).monospacedDigit()
+                        }
+                        .font(.geist(.subheadline))
+                        .padding(.horizontal, 14).padding(.vertical, 12)
+                    }
+                    if metric == .tokens {
+                        if !others.isEmpty { Hairline(leadingInset: 14) }
+                        TokenSplit(parts: totals)
+                            .padding(.horizontal, 14).padding(.vertical, 12)
+                    }
                 }
-                .font(.geist(.subheadline))
-            }
-            if metric == .tokens {
-                TokenSplit(parts: totals)
             }
             let models = Dictionary(grouping: all, by: \.modelSelection.model)
             if models.count > 1 {
-                Text("By model").font(.geist(.body, weight: .medium))
-                ForEach(models.keys.sorted(), id: \.self) { name in
-                    let usage = ConversationUsage(turns: models[name] ?? [])
-                    HStack {
-                        Text(name).lineLimit(2)
-                        Spacer()
-                        Text(metric.formatted(usage.total(metric), compact: true)).monospacedDigit()
+                GroupedSection(title: "By model") {
+                    ForEach(Array(models.keys.sorted().enumerated()), id: \.element) { idx, name in
+                        if idx > 0 { Hairline(leadingInset: 14) }
+                        let usage = ConversationUsage(turns: models[name] ?? [])
+                        HStack {
+                            Text(name).lineLimit(2)
+                            Spacer()
+                            Text(metric.formatted(usage.total(metric), compact: true)).monospacedDigit()
+                        }
+                        .font(.geist(.subheadline))
+                        .padding(.horizontal, 14).padding(.vertical, 12)
                     }
-                    .font(.geist(.subheadline))
                 }
             }
         }
@@ -104,26 +116,29 @@ struct ConversationUsageView: View {
     }
 
     private func turnDetail(_ turn: ThreadTurn) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text(turn.userMessage).font(.geist(.body)).lineLimit(2)
-            HStack {
-                ProviderBrandMark(kind: turn.modelSelection.providerKind, size: 17)
-                Text(turn.modelSelection.displayName).lineLimit(1)
-                Spacer()
-                if let duration = turn.durationMs { Text(UsageMetric.time.formatted(duration)) }
-                if let cost = turn.costUsd { Text(UsageMetric.cost.formatted(cost)) }
+        GroupedSection(title: "Selected turn") {
+            VStack(alignment: .leading, spacing: 10) {
+                Text(turn.userMessage).font(.geist(.body)).lineLimit(2)
+                HStack {
+                    ProviderBrandMark(kind: turn.modelSelection.providerKind, size: 17)
+                    Text(turn.modelSelection.displayName).lineLimit(1)
+                    Spacer()
+                    if let duration = turn.durationMs { Text(UsageMetric.time.formatted(duration)) }
+                    if let cost = turn.costUsd { Text(UsageMetric.cost.formatted(cost)) }
+                }
+                .font(.geist(.footnote)).foregroundStyle(palette.fgMuted)
+                if metric.value(turn) == nil {
+                    Text("This turn didn’t report \(metric.rawValue.lowercased()).")
+                        .font(.geist(.footnote)).foregroundStyle(palette.fgSubtle)
+                }
+                if turn.usage != nil { TokenSplit(parts: parts(turn)) }
+                if !turn.activities.isEmpty || !turn.thinkingText.isEmpty {
+                    WorkProgressView(turn: turn, thinkingText: turn.thinkingText, running: turn.status == "running",
+                                     bot: false, replied: true, history: true)
+                        .id(turn.id)
+                }
             }
-            .font(.geist(.footnote)).foregroundStyle(palette.fgMuted)
-            if metric.value(turn) == nil {
-                Text("This turn didn’t report \(metric.rawValue.lowercased()).")
-                    .font(.geist(.footnote)).foregroundStyle(palette.fgSubtle)
-            }
-            if turn.usage != nil { TokenSplit(parts: parts(turn)) }
-            if !turn.activities.isEmpty || !turn.thinkingText.isEmpty {
-                WorkProgressView(turn: turn, thinkingText: turn.thinkingText, running: turn.status == "running",
-                                 bot: false, replied: true, history: true)
-                    .id(turn.id)
-            }
+            .padding(14)
         }
     }
 
