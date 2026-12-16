@@ -4,6 +4,12 @@ import type {
   DesktopVoiceShortcutResult,
   VoiceHudState,
 } from "./speech.ts";
+import type {
+  LensErrorEvent,
+  LensShortcutResult,
+  LensSubmitPayload,
+  LensTargetThread,
+} from "./lens.ts";
 import type { DesktopUpdateState, DesktopUpdateTrack } from "./update.ts";
 
 export const DesktopPlatform = Schema.Literals(["darwin", "linux", "win32"]);
@@ -103,6 +109,14 @@ export interface DesktopBridge {
   }) => Promise<DesktopVoiceShortcutResult>;
   readonly onVoiceHotkey?: (listener: (event: DesktopVoiceHotkeyEvent) => void) => () => void;
   readonly setVoiceHudState?: (state: VoiceHudState) => Promise<void>;
+  readonly setLensGlobalShortcut?: (input: {
+    readonly enabled: boolean;
+    readonly accelerator: string | null;
+  }) => Promise<LensShortcutResult>;
+  readonly setLensTarget?: (target: LensTargetThread) => Promise<void>;
+  readonly triggerLensCapture?: () => Promise<void>;
+  readonly onLensSubmit?: (listener: (payload: LensSubmitPayload) => void) => () => void;
+  readonly onLensError?: (listener: (error: LensErrorEvent) => void) => () => void;
   readonly getRuntimeState?: () => Promise<DesktopRuntimeState>;
   readonly setRuntimePreference?: (input: {
     readonly mode: DesktopBackendMode;

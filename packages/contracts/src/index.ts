@@ -10,6 +10,7 @@ export * from "./devServer.ts";
 export * from "./environment.ts";
 export * from "./environmentMove.ts";
 export * from "./desktop.ts";
+export * from "./lens.ts";
 export * from "./git.ts";
 export * from "./githubIssues.ts";
 export * from "./live.ts";
