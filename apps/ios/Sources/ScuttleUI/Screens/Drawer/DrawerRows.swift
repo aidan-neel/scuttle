@@ -238,7 +238,7 @@ struct ThreadActionsSheet: View {
             if let agentName {
                 let turns = store.threadDetails[thread.id]?.detail?.turns ?? []
                 ConversationUsageView(name: agentName, report: ConversationUsage(turns: turns))
-                    .scuttleSheet(palette: palette, fullHeight: true)
+                    .scuttleSheet(palette: palette, size: .full)
             } else {
                 SheetScaffold(title: "Activity") {
                     VStack(alignment: .leading, spacing: 14) {
