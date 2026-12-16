@@ -76,6 +76,8 @@ struct DrawerShell: View {
         ZStack {
             if landing == .workspace {
                 workspace
+                    .ignoresSafeArea(.keyboard, edges: sheet == nil ? [] : .bottom)
+                    .animation(reduced ? nil : Motion.composer, value: sheet != nil)
             } else {
                 ComputerSetup(store: store, landing: landing) { sheet = $0 }
             }
