@@ -27,8 +27,8 @@ import { ComposerEditorContext } from "@/lib/composerFocus.ts";
 import { selectActiveSkills } from "@/lib/skillSettings.ts";
 import { useWorkspaceSelector } from "@/lib/workspace.tsx";
 import {
-  type ActiveDispatchMode,
   ComposerActionRow,
+  type ComposerDraftPayload,
   type ComposerSubmitOutcome,
   isQueueShortcut,
   resolveSendMode,
@@ -74,9 +74,10 @@ import {
   reconcileTrackedBlobUrls,
   type StoredImage,
 } from "./composerEmbeds.ts";
-import { type ComposerDraft, serializeComposerSegments } from "./composerSerialize.ts";
+import { serializeComposerSegments } from "./composerSerialize.ts";
 import { lastSnippetIndex } from "./composerDraftEmbeds.ts";
 import { deleteComposerDraft, readComposerDraft, saveComposerDraft } from "./composerDrafts.ts";
+import type { SavedDraft } from "./composerDrafts.ts";
 import { type ComposerView, EMPTY_VIEW, nextComposerView } from "./composerView.ts";
 import { IDLE_HISTORY, reconcileHistoryBrowse, recordHistoryPrompt } from "./composerHistory.ts";
 import { type ScreenedFiles, useComposerFileIngest } from "./useComposerFileIngest.ts";
@@ -86,12 +87,9 @@ import {
   useComposerPalette,
 } from "./useComposerPalette.ts";
 
-interface ComposerDraftPayload extends ComposerDraft {
-  readonly mode?: ActiveDispatchMode | undefined;
-}
-
 export interface ComposerHandle {
   readonly setDraft: (text: string, images?: ReadonlyArray<StoredImage>) => void;
+  readonly appendDraft: (draft: SavedDraft) => void;
   readonly focus: () => void;
 }
 
@@ -213,6 +211,7 @@ export function ComposerSurface({
 
   useImperativeHandle(ref, () => ({
     setDraft: (text, images = []) => edit(() => $setComposerDraft(text, images)),
+    appendDraft: (draft) => edit(() => $setSavedDraft(mergeSavedDrafts($readSavedDraft(), draft))),
     focus: () => editorRef.current?.focus(),
   }));
 

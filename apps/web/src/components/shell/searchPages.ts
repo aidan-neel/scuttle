@@ -1,5 +1,6 @@
 import {
   Cog as CogIcon,
+  Command as CommandIcon,
   GitPullRequest as GitPullRequestIcon,
   ListCheck as ListCheckIcon,
 } from "@mynaui/icons-react";
@@ -8,10 +9,11 @@ import type { UiIcon } from "@/components/ui/Icon.tsx";
 type PageDestination =
   | { readonly to: "/issues" }
   | { readonly to: "/pulls" }
+  | { readonly to: "/skills" }
   | { readonly to: "/settings/$section"; readonly params: { readonly section: "general" } };
 
 export interface SearchPage {
-  readonly id: "issues" | "pulls" | "settings";
+  readonly id: "issues" | "pulls" | "skills" | "settings";
   readonly label: string;
   readonly icon: UiIcon;
   readonly terms: ReadonlyArray<string>;
@@ -32,6 +34,13 @@ const SEARCH_PAGES: ReadonlyArray<SearchPage> = [
     icon: GitPullRequestIcon,
     terms: ["pull requests", "pulls", "prs"],
     destination: { to: "/pulls" },
+  },
+  {
+    id: "skills",
+    label: "Skills",
+    icon: CommandIcon,
+    terms: ["skills", "astack", "fleet", "hub"],
+    destination: { to: "/skills" },
   },
   {
     id: "settings",

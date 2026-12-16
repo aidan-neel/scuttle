@@ -2,13 +2,16 @@ import type { GitBranchInfo, InteractionMode, RuntimeMode } from "@scuttle/contr
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { motion, useReducedMotion } from "motion/react";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
-import { Composer, type ComposerSubmitPayload } from "@/components/home/Composer.tsx";
+import {
+  Composer,
+  type ComposerHandle,
+  type ComposerSubmitPayload,
+} from "@/components/home/Composer.tsx";
 import type { ComposerSubmitOutcome } from "@/components/home/ComposerBottomBar.tsx";
 import { ScuttleLogo } from "@/components/ui/ScuttleLogo.tsx";
 import { NewThreadEnvironmentPill } from "@/components/home/ComposerEnvironmentPill.tsx";
 import { warmFolderListing, warmHomeListing } from "@/components/home/useFolderListings.ts";
 import { useNewThreadCheckout } from "@/components/home/NewThreadCheckout.tsx";
-import { NewThreadCheckoutPicker } from "@/components/home/NewThreadCheckoutPicker.tsx";
 import {
   type EnvironmentPick,
   FOLLOW_PROJECT,
@@ -28,6 +31,7 @@ import { LazyAddProjectDialog } from "@/components/shell/lazyDialogs.ts";
 import { LazyMount } from "@/components/ui/LazyMount.tsx";
 import { easeOut } from "@/lib/motion.ts";
 import { isSoftwareRenderer } from "@/lib/renderMode.ts";
+import { registerHomeComposer } from "@/lens/homeDraftBridge.ts";
 import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
 
 const LazyHomeBackdrop = lazy(() =>
@@ -66,7 +70,14 @@ function HomePage() {
   const [scratchChosen, setScratchChosen] = useState(false);
   const [environmentPick, setEnvironmentPick] = useState<EnvironmentPick>(FOLLOW_PROJECT);
   const canvasRef = useRef<HTMLElement | null>(null);
+  const composerRef = useRef<ComposerHandle | null>(null);
   useComposerFocusRetention(COMPOSER_ID, canvasRef);
+
+  useEffect(() => {
+    const handle = composerRef.current;
+    if (handle === null) return;
+    return registerHomeComposer(handle);
+  }, []);
 
   const openAddProject = () => {
     warmHomeListing(listDirectory);
@@ -205,6 +216,7 @@ function HomePage() {
             <ScuttleLogo className="text-[1.75rem] text-fg" />
           </div>
           <Composer
+            ref={composerRef}
             draftKey="home"
             providers={providers}
             modelSelection={defaultModelSelection}
@@ -233,25 +245,6 @@ function HomePage() {
                 value={environment}
                 onValueChange={(binding) => setEnvironmentPick({ kind: "chosen", binding })}
               />
-            }
-            status={
-              activeProject === null
-                ? undefined
-                : {
-                    runtime: checkout.fields(effectiveBranch).runtime,
-                    ...(activeProject.isGitRepo ? {} : { gitRepo: false }),
-                    locationSlot: (
-                      <NewThreadCheckoutPicker
-                        checkout={checkout}
-                        branches={branches}
-                        branch={effectiveBranch}
-                        onBranchChange={setBranch}
-                        projectId={activeProject.id}
-                        projectPath={activeProject.path}
-                        onWarmBranches={() => void loadBranches(activeProject.id).catch(() => {})}
-                      />
-                    ),
-                  }
             }
             filesRoot={filesRoot}
           />

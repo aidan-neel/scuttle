@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-cancel-lens-capture"
+description = "Enables the cancel_lens_capture command without any pre-configured scope."
+commands.allow = ["cancel_lens_capture"]
+
+[[permission]]
+identifier = "deny-cancel-lens-capture"
+description = "Denies the cancel_lens_capture command without any pre-configured scope."
+commands.deny = ["cancel_lens_capture"]

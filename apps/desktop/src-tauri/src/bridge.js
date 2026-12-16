@@ -211,6 +211,23 @@
         }).catch(() => ({ registered: false, accelerator: null })),
       onVoiceHotkey,
       setVoiceHudState: (state) => fireAndForget("set_voice_hud_state", { state }),
+      setLensGlobalShortcut: (input) =>
+        invoke("set_lens_global_shortcut", {
+          input: {
+            enabled: Boolean(input?.enabled),
+            accelerator: typeof input?.accelerator === "string" ? input.accelerator : null,
+          },
+        }).catch(() => ({ registered: false, accelerator: null })),
+      setLensTarget: (target) =>
+        fireAndForget("set_lens_target", {
+          target: {
+            threadId: typeof target?.threadId === "string" ? target.threadId : null,
+            threadTitle: typeof target?.threadTitle === "string" ? target.threadTitle : null,
+          },
+        }),
+      triggerLensCapture: () => invoke("trigger_lens_capture").then(ignore),
+      onLensSubmit: createSignal("scuttle://lens-submit"),
+      onLensError: createSignal("scuttle://lens-error"),
       getRuntimeState: runtimeState.get,
       setRuntimePreference: (input) =>
         invoke("set_runtime_preference", {

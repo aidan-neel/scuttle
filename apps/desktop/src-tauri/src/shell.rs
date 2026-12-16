@@ -15,6 +15,7 @@ use crate::frame_tracker::FrameTracker;
 use crate::graphics;
 use crate::ipc_scope::{IpcGrants, origin_of};
 use crate::launcher::ShellLauncher;
+use crate::lens::Lens;
 use crate::log::{DesktopLog, RotatingLog, SERVER_LOG_MAX_BYTES};
 use crate::paths::{self, Env};
 use crate::runtime::{RuntimeController, RuntimeEvent, Sink};
@@ -48,6 +49,10 @@ pub struct Shell {
     pub backend: Backend,
     pub updater: Arc<UpdateController>,
     pub voice: Arc<Voice>,
+    pub lens: Lens,
+    #[cfg(target_os = "linux")]
+    pub wayland: bool,
+    pub shortcut_changes: tokio::sync::Semaphore,
     pub frames: Arc<FrameTracker>,
     pub zoom: Zoom,
     pub background: Background,
@@ -106,6 +111,7 @@ impl Shell {
             let _ = window.hide();
         }
         let _ = app.emit(BEFORE_QUIT_EVENT, ());
+        Lens::dispose(app);
         Voice::dispose(app);
         let runtime = self.runtime().cloned();
         let app = app.clone();
@@ -321,6 +327,10 @@ pub fn setup(app: &mut App) -> Result<(), Box<dyn std::error::Error>> {
         backend,
         updater: Arc::clone(&updater),
         voice: Arc::new(Voice::default()),
+        lens: Lens::default(),
+        #[cfg(target_os = "linux")]
+        wayland: std::env::var_os("WAYLAND_DISPLAY").is_some(),
+        shortcut_changes: tokio::sync::Semaphore::new(1),
         background: Background::load(data_dir.clone()),
         frames: FrameTracker::new(data_dir, placement),
         zoom: Zoom::default(),
@@ -343,17 +353,35 @@ pub fn setup(app: &mut App) -> Result<(), Box<dyn std::error::Error>> {
             graphics: graphics_policy,
         },
     )?;
-    if let Err(error) = crate::tray::install(&handle) {
-        let shell = handle.state::<Shell>();
-        shell
-            .log
-            .error("tray-failed", &json!({ "error": error.to_string() }));
-    }
+
+    prewarm_lens(handle.clone());
+    install_tray(&handle);
     if flavor == BuildFlavor::Stable {
         updater.spawn_background_checks();
     }
 
     Ok(())
+}
+
+fn install_tray(handle: &AppHandle) {
+    if let Err(error) = crate::tray::install(handle) {
+        let shell = handle.state::<Shell>();
+        shell
+            .log
+            .error("tray-failed", &json!({ "error": error.to_string() }));
+    }
+}
+
+fn prewarm_lens(app: AppHandle) {
+    tauri::async_runtime::spawn(async move {
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        let shell = app.state::<Shell>();
+        if let Err(error) = shell.lens.prewarm(&app).await {
+            shell
+                .log
+                .error("lens-prewarm-failed", &json!({ "error": error }));
+        }
+    });
 }
 
 pub fn on_window_event(window: &Window, event: &WindowEvent) {

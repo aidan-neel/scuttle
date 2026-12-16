@@ -6,6 +6,7 @@ import { useCloudAutoSync } from "@/components/settings/useCloudAutoSync.ts";
 import { VoiceQuickSetup } from "@/components/speech/VoiceQuickSetup.tsx";
 import { forgetResolvedQuestionDraft } from "@/components/thread/questionDrafts.ts";
 import { TooltipProvider } from "@/components/ui/Tooltip.tsx";
+import { LensProvider } from "@/lens/LensProvider.tsx";
 import { usePlatformEvents } from "@/lib/platformEvents.ts";
 import { isSoftwareRenderer } from "@/lib/renderMode.ts";
 import { SKULLET_REVEAL } from "@/lib/skeletonLayout.ts";
@@ -45,15 +46,17 @@ export function AppShell({ children }: { children: ReactNode }) {
       <TooltipProvider>
         <SkulletProvider mode={theme.appearance} reveal={SKULLET_REVEAL} theme={skulletTheme()}>
           <WorkspaceProvider>
-            <SettingsReturnBinding leaveRef={leaveSettingsRef} />
-            <VoiceProvider>
-              <WorkspaceHeaderProvider>
-                <ShellLayout leaveSettingsRef={leaveSettingsRef}>{children}</ShellLayout>
-              </WorkspaceHeaderProvider>
-              <VoiceQuickSetup />
-              <WindowsEnvironmentPrompt />
-              <UpdateToast />
-            </VoiceProvider>
+            <LensProvider>
+              <SettingsReturnBinding leaveRef={leaveSettingsRef} />
+              <VoiceProvider>
+                <WorkspaceHeaderProvider>
+                  <ShellLayout leaveSettingsRef={leaveSettingsRef}>{children}</ShellLayout>
+                </WorkspaceHeaderProvider>
+                <VoiceQuickSetup />
+                <WindowsEnvironmentPrompt />
+                <UpdateToast />
+              </VoiceProvider>
+            </LensProvider>
           </WorkspaceProvider>
         </SkulletProvider>
       </TooltipProvider>

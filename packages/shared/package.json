@@ -32,6 +32,10 @@
       "types": "./src/ids.ts",
       "default": "./src/ids.ts"
     },
+    "./lens": {
+      "types": "./src/lens.ts",
+      "default": "./src/lens.ts"
+    },
     "./livePhrase": {
       "types": "./src/livePhrase.ts",
       "default": "./src/livePhrase.ts"
