@@ -17,6 +17,7 @@ import {
   type TurnId,
 } from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
+import { isInboundParentThread } from "../environment/remote/inboundParents.ts";
 import { checkParentControl } from "../antigravityOrchestration.ts";
 import type * as EventBus from "../EventBus.ts";
 import { type ActiveParentTurn, makeAgentBounceDispatcher } from "./agentBounceDispatcher.ts";
@@ -329,11 +330,15 @@ export const makeAgentBounceOps = (deps: {
           resume(Effect.succeed(readThreadQuestionById(db, question.id) ?? question));
       };
       waiters.set(question.id, { question, resolve: finish });
-      const queue = queues.get(delegation.parentThreadId) ?? [];
-      queue.push(question.id);
-      queues.set(delegation.parentThreadId, queue);
       startQuestionTimer(delegation.parentThreadId, question.id);
-      triggerPump(delegation.parentThreadId);
+
+      if (!isInboundParentThread(db, delegation.parentThreadId)) {
+        const queue = queues.get(delegation.parentThreadId) ?? [];
+        queue.push(question.id);
+        queues.set(delegation.parentThreadId, queue);
+        triggerPump(delegation.parentThreadId);
+      }
+
       if (options?.signal) {
         if (options.signal.aborted) {
           onAbort();

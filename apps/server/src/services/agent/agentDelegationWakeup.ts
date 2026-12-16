@@ -2,6 +2,7 @@ import type { Database } from "bun:sqlite";
 import type { QueuedTurn, SendTurnInput, Thread, ThreadTurn, TurnOrigin } from "@scuttle/contracts";
 import type { AgentId, ThreadId } from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
+import { isInboundParentThread } from "../environment/remote/inboundParents.ts";
 import { logRuntimeEvent } from "../runtimeLog.ts";
 import { listQueuedTurnsByThread } from "../threadQueueStore.ts";
 import { readThreadById } from "../threadStore.ts";
@@ -158,7 +159,7 @@ export const makeDelegationWakeup = (deps: {
   };
 
   const schedule = (parentThreadId: ThreadId) => {
-    if (disposed) return;
+    if (disposed || isInboundParentThread(db, parentThreadId)) return;
     startTimer(parentThreadId);
     try {
       oweWakeup(db, parentThreadId);
@@ -185,7 +186,8 @@ export const makeDelegationWakeup = (deps: {
       deferred.add(parentThreadId);
       return;
     }
-    if (isCanceledWorker(parentThreadId)) return forget(parentThreadId);
+    if (isInboundParentThread(db, parentThreadId) || isCanceledWorker(parentThreadId))
+      return forget(parentThreadId);
     if (!hasNews(parentThreadId)) {
       forget(parentThreadId);
       return settledWithoutWakeup(parentThreadId);

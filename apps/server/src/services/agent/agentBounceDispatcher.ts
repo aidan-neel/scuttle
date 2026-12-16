@@ -22,6 +22,7 @@ import type {
   TurnId,
 } from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
+import { isInboundParentThread } from "../environment/remote/inboundParents.ts";
 import type * as EventBus from "../EventBus.ts";
 import { readScopedModelTierConfigs } from "../ModelTierService.ts";
 import { readThreadById } from "../threadStore.ts";
@@ -357,6 +358,7 @@ export const makeAgentBounceDispatcher = (deps: {
   const pumpThreadQueue = async (parentThreadId: ThreadId): Promise<void> => {
     if (
       isDisposed() ||
+      isInboundParentThread(db, parentThreadId) ||
       pumpingThreads.has(parentThreadId) ||
       hasActiveParentTurnForThread(parentThreadId)
     ) {

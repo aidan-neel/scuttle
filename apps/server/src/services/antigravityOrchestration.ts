@@ -6,6 +6,7 @@ import {
   checkAntigravityOrchestrationPolicy,
   isAntigravityInstance,
 } from "../providers/antigravityPolicy.ts";
+import { readInboundParent } from "./environment/remote/inboundParents.ts";
 import { readThreadById } from "./threadStore.ts";
 
 const isProviderKind = Schema.is(ProviderKind);
@@ -50,7 +51,17 @@ export const controllerProviderKind = (
   selection: Pick<ModelSelection, "providerId" | "providerKind">,
 ): ProviderKind => readInstance(db, selection.providerId)?.kind ?? selection.providerKind;
 
-const readThreadControllerKind = (db: Database, threadId: string): ProviderKind | undefined => {
+const readThreadControllerKind = (
+  db: Database,
+  threadId: string,
+  providerId?: string,
+): ProviderKind | undefined => {
+  const inbound = readInboundParent(db, threadId);
+  if (inbound) return inbound.callerProviderKind;
+
+  const instance = providerId ? readInstance(db, providerId) : null;
+  if (instance) return instance.kind;
+
   const thread = readThreadById(db, ThreadId.make(threadId));
   return thread ? controllerProviderKind(db, thread.modelSelection) : undefined;
 };
@@ -59,10 +70,7 @@ const readThreadControllerKind = (db: Database, threadId: string): ProviderKind 
 export const readCallerProviderKind = (
   db: Database,
   caller: { readonly threadId: string; readonly providerId?: string | undefined },
-): ProviderKind | undefined => {
-  const instance = caller.providerId ? readInstance(db, caller.providerId) : null;
-  return instance?.kind ?? readThreadControllerKind(db, caller.threadId);
-};
+): ProviderKind | undefined => readThreadControllerKind(db, caller.threadId, caller.providerId);
 
 export const checkThreadControl = (
   db: Database,

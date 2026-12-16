@@ -1,4 +1,9 @@
-import type { ContextBreakdown, MultiSeatRole, TurnUsage } from "@scuttle/contracts";
+import type {
+  ContextBreakdown,
+  InboundDelegationFailure,
+  MultiSeatRole,
+  TurnUsage,
+} from "@scuttle/contracts";
 import type { CompactionTelemetry } from "../services/turnCost.ts";
 import type { ResolvedApprovalView } from "../services/approvalOutcomes.ts";
 import type { TaskApprovalView } from "./taskApprovalsView.ts";
@@ -29,6 +34,7 @@ export interface DelegateTaskMcpResult {
 }
 export interface DelegateSeatsMcpResult {
   readonly multiSeat: true;
+  readonly failures?: ReadonlyArray<InboundDelegationFailure>;
   readonly role: MultiSeatRole;
   readonly delegations: ReadonlyArray<DelegateTaskMcpResult>;
   readonly links: ReadonlyArray<string>;
@@ -50,6 +56,7 @@ export interface DelegationWarning {
     | "single_seat"
     | "seat_failed"
     | "branch_mismatch"
+    | "provider_localized"
     | "quota_fallback";
   readonly message: string;
 }

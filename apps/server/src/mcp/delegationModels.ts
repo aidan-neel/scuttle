@@ -5,6 +5,8 @@ import * as Effect from "effect/Effect";
 import { type ModelTierService, readScopedModelTierConfigs } from "../services/ModelTierService.ts";
 import type { UsageLimitService } from "../services/UsageLimitService.ts";
 import { antigravityLast, makeDelegationPolicy } from "../services/agent/agentDelegationPolicy.ts";
+import { isInboundParentThread } from "../services/environment/remote/inboundParents.ts";
+import { localizeSelection } from "../services/environment/remote/localizeSelection.ts";
 import { readAgentById } from "../services/agent/agentStore.ts";
 import { resolveRoleModel } from "../services/agent/roleModels.ts";
 import { readAgentIdForThread } from "../services/agent/agentWorkStore.ts";
@@ -129,6 +131,19 @@ const canStartSeat = (
   return (selection) => usable.has(selection.providerId) && policy.check(selection) === null;
 };
 
+const localizeSlot = (
+  selection: C.ModelSelection,
+  snapshots: ReadonlyArray<C.ProviderSnapshot>,
+  inbound: boolean,
+  global: boolean,
+) => {
+  if (inbound) return localizeSelection(selection, snapshots);
+  if (!global || snapshots.some((provider) => provider.id === selection.providerId)) return;
+
+  const local = localizeSelection(selection, snapshots);
+  return local.kind === "localized" ? local : undefined;
+};
+
 export const pickModel = (
   db: Database,
   session: McpSessionContext,
@@ -159,15 +174,30 @@ export const pickModel = (
   if (!found && input.role?.startsWith("custom:"))
     throw new Error("Unknown custom role: " + input.role);
   if (!found) return { selection: undefined, source: "agent-default" };
-  const selection = input.effort ? { ...found.model, effort: input.effort } : found.model;
-  if (found.source === "agent-profile") return { selection, source: "agent-profile" };
+  const configured = input.effort ? { ...found.model, effort: input.effort } : found.model;
+  if (found.source === "agent-profile") return { selection: configured, source: "agent-profile" };
+
+  const local = localizeSlot(
+    configured,
+    snapshots,
+    isInboundParentThread(db, session.threadId),
+    found.source === "global",
+  );
+  if (local?.kind === "unavailable") throw new Error(local.message);
+
+  const selection = local?.selection ?? configured;
+  const warning =
+    local?.kind === "localized"
+      ? { warning: { code: "provider_localized" as const, message: local.warning } }
+      : {};
   const size = C.MODEL_TIER_SIZES.find(
     (candidate) => C.slotValue(tiers.sizes[candidate]) === found.model,
   );
-  if (!size) return { selection, source: "role-tier" };
+  if (!size) return { selection, source: "role-tier", ...warning };
   return {
     selection,
     source: "role-tier",
+    ...warning,
     tierSeat: {
       size,
       target: { projectId: session.projectId, ...(agent ? { agentId: agent.id } : {}) },
@@ -204,6 +234,8 @@ export const fallBackOnQuota = Effect.fn("delegationModels.fallBackOnQuota")(fun
 });
 
 interface SeatChoice {
+  readonly warnings: ReadonlyArray<DelegationWarning>;
+  readonly failures: ReadonlyArray<C.InboundDelegationFailure>;
   readonly seats: ReadonlyArray<C.ModelSelection>;
   readonly source: ModelSource;
 }
@@ -217,13 +249,39 @@ export const pickSeats = (
   db: Database,
   session: McpSessionContext,
   input: Pick<DelegateSeatsMcpInput, "role" | "effort">,
+  snapshots: ReadonlyArray<C.ProviderSnapshot>,
+  inbound: boolean,
 ): SeatChoice => {
   const { tiers } = resolveContext(db, session);
-  const configured = C.slotValue(tiers[input.role]) ?? [];
+  const slot = tiers[input.role];
+  const configured = C.slotValue(slot) ?? [];
   if (configured.length === 0) throw new Error(emptySeatsMessage(input.role, tiers.enabled));
   const withEffort = (seat: C.ModelSelection): C.ModelSelection =>
     input.effort ? { ...seat, effort: input.effort } : seat;
-  return { seats: configured.map(withEffort), source: "role-tier" };
+  const failures: C.InboundDelegationFailure[] = [];
+  const warnings: DelegationWarning[] = [];
+  const seats = configured.map(withEffort).flatMap((selection, index) => {
+    const local = localizeSlot(
+      selection,
+      snapshots,
+      inbound,
+      slot.kind === "set" && slot.source === "global",
+    );
+    if (!local) return [selection];
+
+    if (local.kind === "unavailable") {
+      const seat = `${input.role} ${index + 1}/${configured.length}: ${selection.model}`;
+      failures.push({ seat, message: local.message });
+      return [];
+    }
+    if (local.kind === "localized")
+      warnings.push({ code: "provider_localized", message: local.warning });
+
+    return [local.selection];
+  });
+  if (!seats.length) throw new Error(failures.map((failure) => failure.message).join(" "));
+
+  return { seats, source: "role-tier", warnings, failures };
 };
 
 export const singleSeatWarning = (role: C.MultiSeatRole, model: string | undefined): string =>

@@ -5,6 +5,7 @@ import {
   checkAntigravityOrchestrationPolicy,
   isAntigravityInstance,
 } from "../../providers/antigravityPolicy.ts";
+import { readInboundParent } from "../environment/remote/inboundParents.ts";
 import { controllerProviderKind, targetProviderKind } from "../antigravityOrchestration.ts";
 import { readThreadById } from "../threadStore.ts";
 import { pickDefaultModelSelection } from "./agentPrompts.ts";
@@ -34,7 +35,9 @@ export const makeDelegationPolicy = (
   const parent = readThreadById(db, input.parentThreadId)?.modelSelection;
   // A per-turn model switch updates the thread but not its agent, so the thread wins.
   const parentSelection = parent ?? input.agent?.modelSelection ?? input.fallbackSelection;
-  const parentKind = parentSelection ? controllerProviderKind(db, parentSelection) : undefined;
+  const parentKind =
+    readInboundParent(db, input.parentThreadId)?.callerProviderKind ??
+    (parentSelection ? controllerProviderKind(db, parentSelection) : undefined);
   // The running session and the delegating thread must both be Antigravity.
   const controllerKind =
     input.callerProviderKind !== undefined && input.callerProviderKind !== "antigravity"

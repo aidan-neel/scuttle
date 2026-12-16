@@ -2,6 +2,7 @@ import type { Database } from "bun:sqlite";
 import * as NodeFS from "node:fs";
 import { type AgentDelegation, isActiveDelegationStatus } from "@scuttle/contracts";
 import { ThreadId } from "@scuttle/shared/ids";
+import { readInboundParent } from "../environment/remote/inboundParents.ts";
 import { readThreadById } from "../threadStore.ts";
 import {
   listDelegationsByKey,
@@ -36,9 +37,11 @@ export const crewMemberLabel = (db: Database, threadId: ThreadId): string => {
   return own?.key ?? own?.title ?? readThreadById(db, threadId)?.title ?? "Captain";
 };
 
-/** Counts the delegations above a thread: 0 for a Captain, 1 for its workers. */
-export const delegationDepth = (db: Database, threadId: ThreadId): number =>
-  crewAncestry(db, threadId).depth;
+export const delegationDepth = (db: Database, threadId: ThreadId): number => {
+  const { root, depth } = crewAncestry(db, threadId);
+
+  return depth + (readInboundParent(db, root)?.originDepth ?? 0);
+};
 
 export const checkDelegationDepth = (db: Database, parentThreadId: ThreadId): string | null =>
   delegationDepth(db, parentThreadId) < MAX_DELEGATION_DEPTH

@@ -7,6 +7,7 @@ import type { MachineHeartbeat } from "./cloud/MachineHeartbeat.ts";
 import type * as ServerConfig from "./config.ts";
 import { type CoreApiServices, handleCoreApiRequest } from "./coreApiRoutes.ts";
 import { handleExternalMcpAndSearchRequest } from "./externalMcpRoutes.ts";
+import type { buildScuttleMcpDeps } from "./mcp/wireMcpDeps.ts";
 import { jsonError } from "./httpHelpers.ts";
 import { handleProviderApiRequest } from "./providerRoutes.ts";
 import type * as AgentService from "./services/AgentService.ts";
@@ -51,6 +52,7 @@ import { handleUsageLimitApiRequest } from "./usageLimitRoutes.ts";
 import { handleWorktreeApiRequest } from "./worktreeRoutes.ts";
 
 type ApiServices =
+  | Effect.Services<typeof buildScuttleMcpDeps>
   | AgentService.AgentService
   | AttachmentService.AttachmentService
   | CloudProjectsService
@@ -181,6 +183,10 @@ const handlePrWatchApiRequest = lazyRoute(
   () => import("./prWatchRoutes.ts"),
   "handlePrWatchApiRequest",
 );
+const handleRemoteInboundApiRequest = lazyRoute(
+  () => import("./remoteInboundRoutes.ts"),
+  "handleRemoteInboundApiRequest",
+);
 const handleScheduleApiRequest = lazyRoute(
   () => import("./scheduleRoutes.ts"),
   "handleScheduleApiRequest",
@@ -216,6 +222,7 @@ const API_ROUTES_BY_SEGMENT: ReadonlyMap<string, ReadonlyArray<ApiRouteHandler>>
       handleCheckoutFileApiRequest,
       handleContextScanApiRequest,
       handleExternalMcpAndSearchRequest,
+      handleRemoteInboundApiRequest,
       handleThreadApiRequest,
     ],
   ],

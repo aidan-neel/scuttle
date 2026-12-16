@@ -11,6 +11,7 @@ import {
   readAgentIdForThread,
 } from "../services/agent/agentWorkStore.ts";
 import type * as AgentService from "../services/AgentService.ts";
+import { isInboundParentThread } from "../services/environment/remote/inboundParents.ts";
 import { readCallerProviderKind } from "../services/antigravityOrchestration.ts";
 import type * as ModelTierService from "../services/ModelTierService.ts";
 import type * as ProviderService from "../services/ProviderService.ts";
@@ -268,7 +269,8 @@ export const makeDelegateTaskHandlers = (deps: {
     session: McpSessionContext,
     input: DelegateSeatsMcpInput,
   ): Promise<DelegateSeatsMcpResult> => {
-    const choice = pickSeats(db, session, input);
+    const inbound = isInboundParentThread(db, session.threadId);
+    const choice = pickSeats(db, session, input, await run(provSvc.listSnapshots()), inbound);
     const { agentId, task } = taskFor(session, input);
     const { delegations, failures } = await run(
       agentSvc.delegateSeats(
@@ -290,8 +292,10 @@ export const makeDelegateTaskHandlers = (deps: {
     const described = await Promise.all(
       delegations.map((delegation) => describeDelegated(session, input, delegation, choice.source)),
     );
+    const seatFailures = [...choice.failures, ...failures];
     const warnings: ReadonlyArray<DelegationWarning> = [
-      ...(choice.seats.length < 2
+      ...choice.warnings,
+      ...(choice.seats.length + choice.failures.length < 2
         ? [
             {
               code: "single_seat" as const,
@@ -299,13 +303,14 @@ export const makeDelegateTaskHandlers = (deps: {
             },
           ]
         : []),
-      ...failures.map(({ seat, message }) => ({
+      ...seatFailures.map(({ seat, message }) => ({
         code: "seat_failed" as const,
         message: `Seat "${seat}" did not start: ${message}`,
       })),
     ];
     return {
       multiSeat: true,
+      ...(inbound ? { failures: seatFailures } : {}),
       role: input.role,
       delegations: described,
       links: described.map((result) => result.link),
