@@ -152,9 +152,7 @@ struct UsageGraph: View {
                     }
                     .simultaneousGesture(
                         DragGesture(minimumDistance: 6)
-                            .updating($scrubbing) { drag, active, _ in
-                                active = abs(drag.translation.width) > abs(drag.translation.height)
-                            }
+                            .updating($scrubbing) { _, active, _ in active = true }
                             .onChanged { scrub($0, in: plot) }
                             .onEnded { scrub($0, in: plot) }
                     )

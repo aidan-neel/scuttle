@@ -6,6 +6,7 @@ struct ConversationUsageView: View {
     let report: ConversationUsage
 
     @Environment(\.palette) private var palette
+    @Environment(\.accessibilityReduceMotion) private var reduced
     @State private var choice: UsageMetric?
     @State private var selected: Int?
     @State private var page = 0
@@ -44,14 +45,15 @@ struct ConversationUsageView: View {
         UsageGraph(columns: columns, metrics: report.metrics, total: report.total(metric),
                    caption: caption,
                    metric: Binding(get: { metric }, set: { choice = $0 }), selected: $selected)
+            .id(page)
 
         if all.count > pageSize {
             HStack {
-                Button("Earlier") { changePage(by: 1) }.disabled(start == 0)
+                pageButton("Earlier", offset: 1, enabled: start > 0)
                 Spacer()
                 Text("\(start + 1)–\(end) of \(all.count)").foregroundStyle(palette.fgSubtle)
                 Spacer()
-                Button("Later") { changePage(by: -1) }.disabled(page == 0)
+                pageButton("Later", offset: -1, enabled: page > 0)
             }
             .buttonStyle(PressableStyle()).font(.geist(.subheadline))
         }
@@ -86,9 +88,19 @@ struct ConversationUsageView: View {
         }
     }
 
-    private func changePage(by offset: Int) {
-        page += offset
-        selected = nil
+    private func pageButton(_ title: String, offset: Int, enabled: Bool) -> some View {
+        Button {
+            withAnimation(reduced ? nil : .easeInOut(duration: 0.2)) {
+                page += offset
+                selected = nil
+            }
+        } label: {
+            Text(title)
+                .foregroundStyle(enabled ? palette.fg : palette.fgFaint)
+                .frame(minWidth: 48, minHeight: 44)
+                .contentShape(Rectangle())
+        }
+        .disabled(!enabled)
     }
 
     private func turnDetail(_ turn: ThreadTurn) -> some View {
