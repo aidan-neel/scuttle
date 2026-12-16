@@ -64,11 +64,12 @@ describe("a model stack with nothing configured", () => {
   it("still resolves a tier the user saved explicitly, at the scope that holds it", () => {
     const db = open();
     writeModelStackEnabled(db, true);
-    writeModelTierScope(db, { kind: "global" }, { nano: NANO, panel: [NANO] });
+    writeModelTierScope(db, { kind: "global" }, { medium: NANO, panel: [NANO] });
     const tiers = resolveEffectiveModelTiers(readScopedModelTierConfigs(db));
 
-    expect(tiers.sizes.nano).toEqual({ kind: "set", value: NANO, source: "global" });
-    expect(tiers.sizes.small).toEqual({ kind: "unset" });
+    expect(tiers.sizes.medium).toEqual({ kind: "set", value: NANO, source: "global" });
+    expect(tiers.sizes.high).toEqual({ kind: "unset" });
+    expect(tiers.sizes.ultra).toEqual({ kind: "unset" });
     expect(tiers.panel).toEqual({ kind: "set", value: [NANO], source: "global" });
     expect(tiers.council).toEqual({ kind: "unset" });
     db.close();

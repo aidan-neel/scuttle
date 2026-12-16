@@ -24,10 +24,10 @@ describe("collapseModelStackEdits", () => {
     const sections = collapseModelStackEdits([
       tiers({ medium: A }, { medium: B }),
       tiers({ medium: B }, { medium: C }),
-      tiers({ medium: C }, { medium: C, nano: A }),
+      tiers({ medium: C }, { medium: C, high: A }),
     ]);
     expect(sections).toEqual([
-      { label: "Global", lines: ["nano: not set -> claude/a", "medium: claude/a -> claude/c"] },
+      { label: "Global", lines: ["medium: claude/a -> claude/c", "high: not set -> claude/a"] },
     ]);
   });
 
@@ -59,16 +59,16 @@ describe("collapseModelStackEdits", () => {
   it("keeps each scope's net change apart and reports the stack switch first", () => {
     expect(
       collapseModelStackEdits([
-        tiers({}, { small: A }, "agent"),
+        tiers({}, { medium: A }, "agent"),
         { kind: "enabled", before: false, after: true },
-        tiers({ small: B }, { small: C }, "project"),
+        tiers({ medium: B }, { medium: C }, "project"),
         tiers({ panel: [A] }, {}),
       ]),
     ).toEqual([
       { label: "Model stack", lines: ["turned on"] },
       { label: "Global", lines: ["panel is now: no seats"] },
-      { label: "This project", lines: ["small: claude/b -> claude/c"] },
-      { label: "This agent", lines: ["small: not set -> claude/a"] },
+      { label: "This project", lines: ["medium: claude/b -> claude/c"] },
+      { label: "This agent", lines: ["medium: not set -> claude/a"] },
     ]);
   });
 });

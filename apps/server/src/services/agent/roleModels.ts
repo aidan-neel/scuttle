@@ -2,15 +2,16 @@ import type { Database } from "bun:sqlite";
 import {
   type Agent,
   type AgentModelRole,
-  BuiltInAgentModelRole,
   isBuiltInAgentModelRole,
   isMultiSeatRole,
+  isTaskRole,
+  MODEL_TIER_SIZES,
   type ModelSelection,
   type ModelTierSource,
+  MultiSeatRole,
   resolveEffectiveModelTiers,
   type ResolvedModelTiers,
   resolveSlotForRole,
-  isTaskRole,
   TASK_ROLE_KEYS,
 } from "@scuttle/contracts";
 import { readScopedModelTierConfigs } from "../ModelTierService.ts";
@@ -32,14 +33,16 @@ export const resolveRoleModel = (
   const slot = resolveSlotForRole(tiers, role);
   if (slot.kind === "set") return { model: slot.value, source: slot.source };
   if (!isBuiltInAgentModelRole(role) || isMultiSeatRole(role)) return undefined;
-  const key = isTaskRole(role) ? TASK_ROLE_KEYS[role] : role;
-  const profile = agent?.modelStack[key];
+  const canonical = isTaskRole(role) ? TASK_ROLE_KEYS[role] : role;
+  const profile =
+    agent?.modelStack[canonical] ??
+    (role in (agent?.modelStack ?? {})
+      ? agent?.modelStack[role as keyof Agent["modelStack"]]
+      : undefined);
   return profile ? { model: profile, source: "agent-profile" } : undefined;
 };
 
-const ROLE_ALIASES: ReadonlySet<AgentModelRole> = new Set(["agent", "workhorse", "review", "fast"]);
-
-/** What each role runs in a project, as the one-line-per-role list a worker reads. */
+/** What each tier runs in a project, as the one-line-per-tier list a worker reads. */
 export const listRoleModels = (
   db: Database,
   projectId: string,
@@ -49,22 +52,22 @@ export const listRoleModels = (
     projectId,
     ...(agent ? { agentId: agent.id } : {}),
   });
-  return [...BuiltInAgentModelRole.literals, ...tiers.customRoles.map((item) => item.key)].flatMap(
-    (role): ReadonlyArray<RoleModelLine> => {
-      const custom = tiers.customRoles.find((item) => item.key === role);
-      if (custom)
-        return [{ role, model: custom.selection.model + " (" + custom.description + ")" }];
-      if (ROLE_ALIASES.has(role)) return [];
-      if (isMultiSeatRole(role)) {
-        const slot = tiers[role];
-        return slot.kind === "set" && slot.value.length > 0
-          ? [{ role, model: slot.value.map((s) => s.model).join(" + ") }]
-          : [];
-      }
-      const found = resolveRoleModel(tiers, agent, role);
-      if (!found) return [];
-      const { model, effort } = found.model;
-      return [{ role, model: effort ? `${model} (${effort})` : model }];
-    },
-  );
+  return [
+    ...MODEL_TIER_SIZES,
+    ...MultiSeatRole.literals,
+    ...tiers.customRoles.map((item) => item.key),
+  ].flatMap((role): ReadonlyArray<RoleModelLine> => {
+    const custom = tiers.customRoles.find((item) => item.key === role);
+    if (custom) return [{ role, model: custom.selection.model + " (" + custom.description + ")" }];
+    if (isMultiSeatRole(role)) {
+      const slot = tiers[role];
+      return slot.kind === "set" && slot.value.length > 0
+        ? [{ role, model: slot.value.map((s) => s.model).join(" + ") }]
+        : [];
+    }
+    const found = resolveRoleModel(tiers, agent, role);
+    if (!found) return [];
+    const { model, effort } = found.model;
+    return [{ role, model: effort ? `${model} (${effort})` : model }];
+  });
 };

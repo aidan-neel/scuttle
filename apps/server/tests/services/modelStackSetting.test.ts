@@ -52,7 +52,7 @@ describe("model stack setting", () => {
     const after = open();
     const configs = readScopedModelTierConfigs(after);
     expect(configs.enabled).toBe(false);
-    expect(configs.global).toEqual({ nano: NANO });
+    expect(configs.global).toEqual({ medium: NANO });
     after.close();
   });
 
@@ -68,19 +68,19 @@ describe("model stack setting", () => {
 
   it("resolves no tier or bot profile model while off, and the stored tier once on", () => {
     const db = open();
-    writeModelTierScope(db, { kind: "global" }, { nano: NANO, panel: [NANO, NANO] });
-    const agent = { modelStack: { small: NANO } };
+    writeModelTierScope(db, { kind: "global" }, { medium: NANO, panel: [NANO, NANO] });
+    const agent = { modelStack: { high: NANO } };
 
     const off = resolveEffectiveModelTiers(readScopedModelTierConfigs(db));
-    expect(off.sizes.nano).toEqual({ kind: "unset" });
+    expect(off.sizes.medium).toEqual({ kind: "unset" });
     expect(off.panel).toEqual({ kind: "unset" });
-    expect(resolveRoleModel(off, agent, "nano")).toBeUndefined();
-    expect(resolveRoleModel(off, agent, "small")).toBeUndefined();
+    expect(resolveRoleModel(off, agent, "medium")).toBeUndefined();
+    expect(resolveRoleModel(off, agent, "high")).toBeUndefined();
 
     writeModelStackEnabled(db, true);
     const on = resolveEffectiveModelTiers(readScopedModelTierConfigs(db));
-    expect(resolveRoleModel(on, agent, "nano")).toEqual({ model: NANO, source: "global" });
-    expect(resolveRoleModel(on, agent, "small")).toEqual({ model: NANO, source: "agent-profile" });
+    expect(resolveRoleModel(on, agent, "medium")).toEqual({ model: NANO, source: "global" });
+    expect(resolveRoleModel(on, agent, "high")).toEqual({ model: NANO, source: "agent-profile" });
     db.close();
   });
 });

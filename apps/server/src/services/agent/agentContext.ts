@@ -6,7 +6,6 @@ import {
   type AgentMemory,
   type AgentModelStack,
   MODEL_TIER_SIZES,
-  SPECIALIST_ROLES,
   formatResolvedModelTiers,
   isActiveDelegationStatus,
   type ProviderKind,
@@ -59,7 +58,6 @@ import { assembleTurnNotes } from "./turnNotes.ts";
 import { SEND_IMAGE_HINT } from "./workerBrief.ts";
 
 const ROLES: ReadonlyArray<keyof AgentModelStack> = [
-  ...SPECIALIST_ROLES,
   ...MODEL_TIER_SIZES,
   "agent",
   "workhorse",

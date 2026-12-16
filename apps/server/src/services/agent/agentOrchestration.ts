@@ -4,10 +4,9 @@ export const WORKFLOW_RULE =
   "Work inline by default. Only an explicit workflow command such as /go, $go, @go or /scuttle:go enables delegation for that task. A mention, quoted command, earlier workflow or task complexity does not opt in. Keep routine work inline even during workflows.";
 
 export const ROLE_GUIDE = [
-  "For a necessary workflow delegate, pass `role` to `scuttle_delegate_task` and omit providerId, model and effort. Scuttle resolves the model even when the stack is off or a role is unset.",
-  "Use `coding` for everyday changes, `worker` for a bounded implementation slice, `exploration` for lookups, `verification` for checks and `debugging` for diagnosis.",
-  "Choose `design` for UI (Bard first, then Paper, then code), `kernel` for low-level systems, `ml` for training and inference, `hard` for complex work across systems and `escalation` after a failed hard attempt or on request. Use a configured custom role key when its description fits.",
-  "Older aliases `nano`, `small`, `medium`, `large` and `max` map to exploration, verification, worker, hard and escalation. `xlarge` keeps its own assignment.",
+  "For a necessary workflow delegate, pass `role` to `scuttle_delegate_task` and omit providerId, model and effort. Scuttle resolves the model even when the stack is off or a tier is unset.",
+  "The model stack uses three tiers: `medium` for everyday workers, lookups, tests and bounded slices; `high` for complex coding, debugging, design (Bard first, then Paper, then code) and architecture; and `ultra` for maximum-intelligence problems, used rarely and only when strictly required. Use a configured custom role key when its description fits.",
+  "Older role names still map onto those tiers (`nano`, `small`, `worker`, `exploration`, `verification` -> `medium`; `coding`, `debugging`, `design`, `kernel`, `ml`, `large`, `xlarge`, `hard` -> `high`; `max`, `escalation` -> `ultra`).",
   "Use `review` for one reviewer, `panel` for the Review group and `council` for Council. One group call starts a worker per seat. Link every seat. Use an independent reviewer who never wrote the code.",
   "Only parallelize independent hard problems. Explain the split first. Start at most two workers together, except for explicitly requested workers or configured panels. Never delegate recursively unless the brief explicitly allows it.",
 ].join("\n");

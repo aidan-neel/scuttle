@@ -94,12 +94,11 @@ describe("astack vendored skills and scoped model tiers", () => {
     const all = readScopedModelTierConfigs(db);
     const resolved = resolveEffectiveModelTiers(all, { projectId, agentId });
     expect(resolved.budget).toEqual({ kind: "set", value: "large", source: "global" });
-    expect(resolved.sizes.nano).toEqual({ kind: "set", value: nano, source: "global" });
     expect(resolved.sizes.medium).toEqual({ kind: "set", value: projectMedium, source: "project" });
-    expect(resolved.sizes.design).toEqual({ kind: "set", value: agentDesign, source: "agent" });
-    expect(resolved.sizes.max).toEqual({ kind: "unset" });
+    expect(resolved.sizes.high).toEqual({ kind: "set", value: agentDesign, source: "agent" });
+    expect(resolved.sizes.ultra).toEqual({ kind: "unset" });
     expect(resolveModelForRole(resolved, "workhorse")?.model).toBe("claude-sonnet-5-5");
-    expect(resolveModelForRole(resolved, "fast")?.model).toBe("gemini-4-flash");
+    expect(resolveModelForRole(resolved, "fast")?.model).toBe("claude-sonnet-5-5");
     expect(resolveModelForRole(resolved, "review")?.model).toBe("gpt-6.2-sol");
 
     // Clearing project override falls back to global medium
@@ -164,18 +163,18 @@ describe("astack vendored skills and scoped model tiers", () => {
       expect(skills.some((s) => s.command === "/scuttle:go")).toBe(true);
       expect(skills.some((s) => s.command === "/scuttle:design")).toBe(true);
 
-      const nano = makeSelection("claude", "claude", "claude-haiku-4-5");
+      const medium = makeSelection("claude", "claude", "claude-haiku-4-5");
       const putRes = await fetch(`${server.url}/api/model-tiers`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ scope: { kind: "global" }, config: { budget: "medium", nano } }),
+        body: JSON.stringify({ scope: { kind: "global" }, config: { budget: "medium", medium } }),
       });
       expect(putRes.status).toBe(200);
       const updated = (await putRes.json()) as {
-        global: { budget?: string; nano?: ModelSelection };
+        global: { budget?: string; medium?: ModelSelection };
       };
       expect(updated.global.budget).toBe("medium");
-      expect(updated.global.nano?.model).toBe("claude-haiku-4-5");
+      expect(updated.global.medium?.model).toBe("claude-haiku-4-5");
 
       const wsRes = await fetch(`${server.url}/api/workspace`);
       expect(wsRes.status).toBe(200);

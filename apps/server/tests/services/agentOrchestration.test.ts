@@ -1,17 +1,12 @@
 import { describe, expect, it } from "bun:test";
-import {
-  BuiltInAgentModelRole,
-  isMultiSeatRole,
-  MODEL_TIER_SIZES,
-  TASK_ROLES,
-} from "@scuttle/contracts";
+import { BuiltInAgentModelRole, isMultiSeatRole, MODEL_TIER_SIZES } from "@scuttle/contracts";
 import { SCUTTLE_MCP_TOOLS } from "../../src/mcp/mcpToolDefs.ts";
 import { DELEGATION_WAKEUP_PROMPT } from "../../src/services/agent/agentDelegationWakeup.ts";
 import { AGENT_ORCHESTRATION_GUIDELINES } from "../../src/services/agent/agentOrchestration.ts";
 import { defaultInstructionsMd } from "../../src/services/agent/agentPrompts.ts";
 import { type CrewHarness, makeCrewHarness, until } from "../support/crewHarness.ts";
 
-const STACK_ROLES = [...TASK_ROLES, ...MODEL_TIER_SIZES, "panel", "council"];
+const STACK_ROLES = [...MODEL_TIER_SIZES, "review", "panel", "council"];
 const instructions = defaultInstructionsMd("Demo", "demo", "/tmp/demo");
 
 describe("model stack orchestration", () => {

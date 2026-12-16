@@ -71,33 +71,33 @@ describe("the opt-in model stack", () => {
       key: "custom:docs",
       name: "Docs",
       description: "Write guides",
-      selection: tierModel("small"),
+      selection: tierModel("medium"),
     };
     crew.useStack({ customRoles: [role] });
     const scope = { kind: "agent", agentId: crew.agent.id } as const;
     writeModelTierScope(crew.db, scope, {
-      customRoles: [{ ...role, selection: tierModel("large") }],
+      customRoles: [{ ...role, selection: tierModel("high") }],
     });
     expect(await delegate(role.key)).toMatchObject({
-      model: "claude-large-tier",
+      model: "claude-high-tier",
       modelSource: "role-tier",
     });
     writeModelTierScope(crew.db, scope, {});
-    expect(await delegate(role.key)).toMatchObject({ model: "claude-small-tier" });
+    expect(await delegate(role.key)).toMatchObject({ model: "claude-medium-tier" });
     writeModelTierScope(crew.db, { kind: "global" }, {});
     expect(readScopedModelTierConfigs(crew.db).global).toEqual({});
   });
 
-  it("accepts task names on old stacks and independently routes new specialists", async () => {
+  it("maps legacy role aliases onto the medium, high, and ultra tiers", async () => {
     crew.useStack({
       medium: tierModel("medium"),
-      coding: tierModel("large"),
-      kernel: tierModel("max"),
+      high: tierModel("high"),
+      ultra: tierModel("ultra"),
     });
     expect(await delegate("worker")).toMatchObject({ model: "claude-medium-tier" });
-    expect(await delegate("coding")).toMatchObject({ model: "claude-large-tier" });
-    expect(await delegate("kernel")).toMatchObject({ model: "claude-max-tier" });
-    expect(await delegate("ml")).toMatchObject({ modelSource: "agent-default" });
+    expect(await delegate("coding")).toMatchObject({ model: "claude-high-tier" });
+    expect(await delegate("escalation")).toMatchObject({ model: "claude-ultra-tier" });
+    expect(await delegate("max")).toMatchObject({ model: "claude-ultra-tier" });
   });
 
   it("still honors an explicit model while off", async () => {

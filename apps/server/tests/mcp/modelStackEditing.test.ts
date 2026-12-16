@@ -94,15 +94,15 @@ describe("model stack MCP", () => {
   it("toggles independently and restores inheritance after clearing or resetting a scope", async () => {
     const { edit, call, read, projectScope, agentScope, session } = await setup();
     await call({ enabled: true });
-    await edit(global, { kind: "setRole", role: "nano", selection: gpt });
+    await edit(global, { kind: "setRole", role: "medium", selection: gpt });
     await edit(projectScope, { kind: "setRole", role: "exploration", selection: claude });
     await edit(agentScope, { kind: "setRole", role: "nano", selection: gemini });
     await edit(agentScope, { kind: "setBudget", budget: "large" });
     expect(await read()).toMatchObject({
       enabled: true,
-      global: { nano: gpt },
-      projects: { [session.projectId]: { nano: claude } },
-      agents: { [session.agentId]: { nano: gemini, budget: "large" } },
+      global: { medium: gpt },
+      projects: { [session.projectId]: { medium: claude } },
+      agents: { [session.agentId]: { medium: gemini, budget: "large" } },
     });
     await edit(agentScope, { kind: "clear", role: "exploration" });
     expect((await read()).agents[session.agentId]).toEqual({ budget: "large" });
@@ -111,7 +111,7 @@ describe("model stack MCP", () => {
     await call({ enabled: false });
     const stack = await read();
     expect(stack.enabled).toBe(false);
-    expect(stack.global.nano).toEqual(gpt);
+    expect(stack.global.medium).toEqual(gpt);
     expect(stack.agents[session.agentId]).toBeUndefined();
     expect(stack.projects[session.projectId]).toBeUndefined();
   });

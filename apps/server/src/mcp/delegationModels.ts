@@ -29,7 +29,7 @@ const STACK_OFF_NOTE =
 export const describeRoleModels = (db: Database, session: McpSessionContext) => {
   const { agent, tiers } = resolveContext(db, session);
   if (!tiers.enabled) return { configured: {}, note: STACK_OFF_NOTE };
-  const single = C.BuiltInAgentModelRole.literals.flatMap((role) => {
+  const single = ([...C.MODEL_TIER_SIZES, "agent"] as const).flatMap((role) => {
     const found = resolveRoleModel(tiers, agent, role);
     return found ? [[role, { ...found.model, source: found.source }] as const] : [];
   });
@@ -50,7 +50,7 @@ export const describeRoleModels = (db: Database, session: McpSessionContext) => 
       ),
       ...Object.fromEntries(multiSeat),
     },
-    note: "`configured` is what each role runs here. `source` is the model-tier scope (agent, project, or global) or agent-profile (the agent's own model stack). `panel` and `council` start one worker per entry in `seats`. `panel` and `council` fail until the user adds seats in Settings → Model stack. Any other role missing from it runs the worker on your own model and effort. Pass providerId and model to pick a cheaper worker.",
+    note: "`configured` is what each tier runs here (`medium` for everyday workers, `high` for complex coding/design/debugging, `ultra` for max-intelligence escalation — use rarely, only when truly required). `source` is the model-tier scope (agent, project, or global) or agent-profile. `panel` and `council` start one worker per entry in `seats`. Any unset tier runs on your own model and effort.",
   };
 };
 
@@ -207,5 +207,5 @@ export const fallthroughWarning = (role: string | undefined, sel: C.ModelSelecti
       ? "No model or role was given"
       : `Role "${role}" has no model tier configured (it is not set at any scope)`;
   const effort = sel.effort ? ` at ${sel.effort} effort` : "";
-  return `${cause}, so the worker runs on this agent's own model ${sel.model}${effort}, at its price. For a cheaper worker pass a role with a configured tier (such as nano or small), or model and effort. To configure tiers, ask the user to open Settings → Model stack.`;
+  return `${cause}, so the worker runs on this agent's own model ${sel.model}${effort}, at its price. For a cheaper worker pass role medium (if configured), or providerId and model. To configure tiers, ask the user to open Settings → Model stack or update them with scuttle_model_stack_update.`;
 };

@@ -67,7 +67,7 @@ describe("the model stack change notice", () => {
         "Model stack:",
         "- turned on",
         "Global:",
-        "- nano: not set -> claude/claude-haiku-5-6 effort=low",
+        "- medium: not set -> claude/claude-haiku-5-6 effort=low",
         "- panel is now: claude/claude-haiku-5-5 effort=low",
       ]);
 
@@ -93,7 +93,7 @@ describe("the model stack change notice", () => {
       writeModelTierScope(db, { kind: "global" }, { nano: NEXT_NANO });
       expect(noticeOf(wrap().prompt)).toEqual([
         "Global:",
-        "- nano: claude/claude-haiku-5-5 effort=low -> claude/claude-haiku-5-6 effort=low",
+        "- medium: claude/claude-haiku-5-5 effort=low -> claude/claude-haiku-5-6 effort=low",
       ]);
     });
   });
@@ -123,15 +123,15 @@ describe("the model stack change notice", () => {
 
         expect(noticeOf(wrapFirst().prompt)).toEqual([
           "Global:",
-          "- nano: claude/claude-haiku-5-5 effort=low -> claude/claude-haiku-5-6 effort=low",
+          "- medium: claude/claude-haiku-5-5 effort=low -> claude/claude-haiku-5-6 effort=low",
         ]);
         expect(noticeOf(wrapSecond().prompt)).toEqual([
           "Model stack:",
           "- turned on",
           "Global:",
-          "- nano: not set -> claude/claude-haiku-5-6 effort=low",
+          "- medium: not set -> claude/claude-haiku-5-6 effort=low",
           "This agent:",
-          "- small: not set -> claude/claude-haiku-5-5 effort=low",
+          "- medium: not set -> claude/claude-haiku-5-5 effort=low",
         ]);
       }),
     );
@@ -146,7 +146,7 @@ describe("the model stack change notice", () => {
       const next = wrap();
       expect(noticeOf(next.prompt)).toEqual([
         "Global:",
-        "- nano: not set -> claude/claude-haiku-5-5 effort=low",
+        "- medium: not set -> claude/claude-haiku-5-5 effort=low",
       ]);
     });
   });

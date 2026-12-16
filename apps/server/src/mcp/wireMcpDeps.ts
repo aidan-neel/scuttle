@@ -7,6 +7,7 @@ import * as Exit from "effect/Exit";
 import { omitUndefined } from "@scuttle/shared/object";
 import * as Sqlite from "../persistence/Sqlite.ts";
 import { CloudProjectsService } from "../cloud/CloudProjectsService.ts";
+import { ModelStackSyncService } from "../cloud/ModelStackSyncService.ts";
 import { appendAssistantAttachment } from "../services/assistantAttachments.ts";
 import * as AgentService from "../services/AgentService.ts";
 import { authorAgent } from "../services/agent/agentAuthoring.ts";
@@ -181,6 +182,7 @@ export const buildScuttleMcpDeps = Effect.gen(function* () {
     usageLimits,
   });
 
+  const modelStackSync = yield* Effect.serviceOption(ModelStackSyncService);
   const authoring = Semaphore.makeUnsafe(1);
   const extensions: ReadonlyArray<McpExtension> = [
     [
@@ -195,7 +197,16 @@ export const buildScuttleMcpDeps = Effect.gen(function* () {
     [
       MODEL_STACK_TOOLS.map((tool) => tool.name),
       (name, args, session) =>
-        run(manageModelStack(db, modelTiers, provSvc, session, decodeStackRequest(name, args))),
+        run(
+          manageModelStack(
+            db,
+            modelTiers,
+            provSvc,
+            session,
+            decodeStackRequest(name, args),
+            modelStackSync._tag === "Some" ? modelStackSync.value.pushGlobal : undefined,
+          ),
+        ),
     ],
     ...threadWiring.extensions,
     ...automationExtensions,

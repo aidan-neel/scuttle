@@ -1,9 +1,9 @@
 import {
   formatModelSelection,
   MODEL_TIER_SIZES,
-  SPECIALIST_ROLES,
   type ModelSelection,
   ModelTierConfig,
+  normalizeModelTierConfig,
 } from "@scuttle/contracts";
 import * as Schema from "effect/Schema";
 
@@ -35,16 +35,18 @@ const formatSize = (selection: ModelSelection | undefined): string =>
 const formatSeats = (seats: ReadonlyArray<ModelSelection> | undefined): string =>
   seats && seats.length > 0 ? seats.map(formatModelSelection).join(", ") : "no seats";
 
-/** One line per role that differs, as "role: old -> new"; seat lists show only the final list. */
+/** One line per tier that differs, as "tier: old -> new"; seat lists show only the final list. */
 export const diffModelTierConfig = (
-  before: ModelTierConfig,
-  after: ModelTierConfig,
+  rawBefore: ModelTierConfig,
+  rawAfter: ModelTierConfig,
 ): ReadonlyArray<string> => {
+  const before = normalizeModelTierConfig(rawBefore);
+  const after = normalizeModelTierConfig(rawAfter);
   const lines: string[] = [];
   if (before.budget !== after.budget)
     lines.push(`budget: ${before.budget ?? NOT_SET} -> ${after.budget ?? NOT_SET}`);
 
-  for (const size of [...MODEL_TIER_SIZES, ...SPECIALIST_ROLES]) {
+  for (const size of MODEL_TIER_SIZES) {
     const from = formatSize(before[size]);
     const to = formatSize(after[size]);
     if (from !== to) lines.push(`${size}: ${from} -> ${to}`);
