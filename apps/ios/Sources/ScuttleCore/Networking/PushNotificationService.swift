@@ -35,7 +35,7 @@ public final class PushNotificationService: NSObject {
         data.map { String(format: "%02x", Int($0)) }.joined()
     }
 
-    public static var apnsEnvironment: String {
+    public nonisolated static var apnsEnvironment: String {
         #if DEBUG
         return "sandbox"
         #else

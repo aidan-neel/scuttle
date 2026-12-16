@@ -115,8 +115,8 @@ struct ReconnectTests {
         }
         let after = try #require(store.threadDetails[id]?.detail)
         let earlier = try #require(after.turns.first { $0.id == pending.turnId })
-        #expect(!earlier.approvals.contains(where: \.isPending))
-        #expect(!after.turns.flatMap(\.approvals).contains(where: \.isPending))
+        #expect(!earlier.approvals.contains { $0.isPending })
+        #expect(!after.turns.flatMap(\.approvals).contains { $0.isPending })
         #expect(after.turns.contains { $0.id == started.id })
     }
 
