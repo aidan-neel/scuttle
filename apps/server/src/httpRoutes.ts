@@ -1,4 +1,5 @@
 import * as Effect from "effect/Effect";
+import type { EnvironmentTransport } from "./services/environment/remote/EnvironmentTransport.ts";
 import { handleAgentApiRequest } from "./agentRoutes.ts";
 import type { CloudProjectsService } from "./cloud/CloudProjectsService.ts";
 import type { CloudSyncService } from "./cloud/CloudSyncService.ts";
@@ -58,6 +59,7 @@ type ApiServices =
   | CoreApiServices
   | DesignCanvasService.DesignCanvasService
   | DeviceService
+  | EnvironmentTransport
   | DevServerService
   | ExternalMcpService.ExternalMcpService
   | GitForgeService.GitForgeService
@@ -146,6 +148,10 @@ const handleDevServerApiRequest = lazyRoute(
   () => import("./devServerRoutes.ts"),
   "handleDevServerApiRequest",
 );
+const handleFleetApiRequest = lazyRoute(
+  () => import("./environmentApiRoutes.ts"),
+  "handleFleetApiRequest",
+);
 const handleEnvironmentApiRequest = lazyRoute(
   () => import("./environmentRoutes.ts"),
   "handleEnvironmentApiRequest",
@@ -225,6 +231,7 @@ const API_ROUTES_BY_SEGMENT: ReadonlyMap<string, ReadonlyArray<ApiRouteHandler>>
       handleContextScanApiRequest,
     ],
   ],
+  ["environments", [handleFleetApiRequest]],
   ["capabilities", [handleCapabilityApiRequest]],
   ["github-issues", [handleGithubIssueApiRequest]],
   ["git", [handleGitApiRequest]],

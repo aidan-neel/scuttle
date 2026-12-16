@@ -1,0 +1,375 @@
+import {
+  type EnvironmentConnection,
+  type EnvironmentId,
+  type FleetEnvironmentList,
+  type LinkedEnvironment,
+  RELAY_BODY_LIMIT,
+  RemoteFailureReason,
+} from "@scuttle/contracts";
+import * as Context from "effect/Context";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Schema from "effect/Schema";
+import type { CloudFetch } from "../../../cloud/cloudClient.ts";
+import { CloudStateStore } from "../../../cloud/cloudStateStore.ts";
+import { CloudSyncService } from "../../../cloud/CloudSyncService.ts";
+import { ServerConfig } from "../../../config.ts";
+import { directOptions, type ResolveAddresses } from "./reachabilityGuard.ts";
+import { makeRemoteAccess } from "./remoteAccess.ts";
+import {
+  makeRemoteSocket,
+  type RemoteSocketFactory,
+  type RemoteSocketHandlers,
+} from "./remoteSocket.ts";
+import {
+  makeTransportRace,
+  readRemoteBody,
+  RELAY_TIMEOUT_MS,
+  type RemoteRoute,
+} from "./transportRace.ts";
+
+export class RemoteTransportError extends Schema.TaggedError<RemoteTransportError>()(
+  "RemoteTransportError",
+  { reason: RemoteFailureReason, detail: Schema.String, status: Schema.optionalKey(Schema.Number) },
+) {
+  override get message() {
+    return this.detail;
+  }
+}
+
+export interface RemoteRequestInit {
+  readonly method: "GET" | "POST" | "PUT" | "DELETE" | "PATCH";
+  readonly path: string;
+  readonly body?: unknown;
+  readonly headers?: RequestInit["headers"];
+  readonly idempotent?: boolean;
+  readonly requestId?: string;
+  readonly allowLegacyRelay?: boolean;
+}
+
+export interface RemoteHttpResponse {
+  readonly status: number;
+  readonly headers: Headers;
+  readonly body: Buffer;
+}
+
+export interface EnvironmentTransportOptions {
+  readonly credsPath?: string | null | undefined;
+  readonly remoteFetch?: CloudFetch | undefined;
+  readonly remoteSocketFactory?: RemoteSocketFactory | undefined;
+  readonly resolveAddresses?: ResolveAddresses | undefined;
+  readonly now?: (() => number) | undefined;
+}
+
+type Result<A> = Effect.Effect<A, RemoteTransportError>;
+
+export class EnvironmentTransport extends Context.Service<
+  EnvironmentTransport,
+  {
+    readonly selfId: () => Effect.Effect<EnvironmentId | null>;
+    readonly listFleet: () => Effect.Effect<FleetEnvironmentList>;
+    readonly connection: (id: EnvironmentId) => Effect.Effect<EnvironmentConnection>;
+    readonly request: (id: EnvironmentId, init: RemoteRequestInit) => Result<RemoteHttpResponse>;
+    readonly call: <A>(
+      id: EnvironmentId,
+      init: RemoteRequestInit,
+      schema: Schema.Decoder<A>,
+    ) => Result<A>;
+    readonly subscribe: (id: EnvironmentId, handlers: RemoteSocketHandlers) => Result<() => void>;
+  }
+>()("scuttle/server/EnvironmentTransport") {}
+
+const failure = (reason: RemoteFailureReason, detail: string) =>
+  new RemoteTransportError({ reason, detail });
+const signedOut = () => failure("signed-out", "Sign in to Scuttle Connect and try again.");
+const tooLarge = () =>
+  failure("too-large", "The remote request or response exceeds the relay limit.");
+
+const httpFailure = (status: number) => {
+  let reason: RemoteFailureReason = "rejected";
+  if (status === 404 || status === 405) reason = "outdated";
+  if (status === 413) reason = "too-large";
+  if (status === 408 || status === 504) reason = "timeout";
+  if (status === 502 || status === 503) reason = "offline";
+
+  return new RemoteTransportError({
+    reason,
+    detail: `Remote request failed with HTTP ${status}.`,
+    status,
+  });
+};
+
+const networkFailure = (error: unknown) =>
+  error instanceof Error && error.name === "TimeoutError"
+    ? failure("timeout", "The remote request timed out.")
+    : failure("offline", "Could not reach the remote environment.");
+
+const prepareBody = (init: RemoteRequestInit) =>
+  Effect.try({
+    try: () => (typeof init.body === "string" ? init.body : JSON.stringify(init.body)),
+    catch: () => failure("rejected", "The remote request must be valid JSON."),
+  });
+
+export const layer = (options: EnvironmentTransportOptions = {}) =>
+  Layer.effect(
+    EnvironmentTransport,
+    Effect.gen(function* () {
+      const config = yield* ServerConfig;
+      const store = yield* CloudStateStore;
+      const cloud = yield* CloudSyncService;
+      const scope = yield* Effect.scope;
+      const access = makeRemoteAccess(store, config, options.credsPath);
+      const fetchFn: CloudFetch = options.remoteFetch ?? fetch;
+      const race = makeTransportRace({
+        access,
+        fetch: fetchFn,
+        now: options.now,
+        resolveAddresses: options.resolveAddresses,
+      });
+      const states = new Map<EnvironmentId, EnvironmentConnection>();
+      const sockets = new Map<
+        EnvironmentId,
+        { socket: ReturnType<typeof makeRemoteSocket>; stop: () => void }
+      >();
+
+      const unsubscribe = access.onSessionChange(() => {
+        for (const { stop } of sockets.values()) stop();
+        sockets.clear();
+        states.clear();
+      });
+      yield* Effect.addFinalizer(() => Effect.sync(unsubscribe));
+
+      const selfId = Effect.fn("EnvironmentTransport.selfId")(() =>
+        Effect.sync(access.selfEnvironmentId),
+      );
+
+      const cached = (id: EnvironmentId): EnvironmentConnection =>
+        states.get(id) ?? { kind: "idle" };
+
+      const connection = Effect.fn("EnvironmentTransport.connection")((id: EnvironmentId) =>
+        Effect.sync(() => cached(id)),
+      );
+
+      const listFleet = Effect.fn("EnvironmentTransport.listFleet")(function* () {
+        const selfEnvironmentId = access.selfEnvironmentId();
+        const { environments } = yield* cloud
+          .listEnvironments()
+          .pipe(Effect.orElseSucceed(() => ({ environments: [] })));
+
+        return {
+          selfEnvironmentId,
+          environments: environments.map((environment) => ({
+            environment,
+            isSelf: environment.id === selfEnvironmentId,
+            connection: cached(environment.id),
+          })),
+        };
+      });
+
+      const lookup = Effect.fn("EnvironmentTransport.lookup")(function* (id: EnvironmentId) {
+        if (id === access.selfEnvironmentId() || id === "." || id === "..") {
+          return yield* failure("rejected", "Choose a remote environment.");
+        }
+
+        const { environments } = yield* cloud
+          .listEnvironments()
+          .pipe(
+            Effect.mapError((error) =>
+              error._tag === "CloudSignedOutError"
+                ? signedOut()
+                : failure("offline", "Could not load linked environments."),
+            ),
+          );
+        const peer = environments.find((env) => env.id === id);
+        if (!peer)
+          return yield* failure("not-linked", "Link the target environment in Scuttle Connect.");
+
+        return peer;
+      });
+
+      const choose = Effect.fn("EnvironmentTransport.choose")(function* (
+        peer: LinkedEnvironment,
+        exclude?: RemoteRoute["route"],
+        allowLegacyRelay = false,
+      ): Effect.fn.Return<RemoteRoute, RemoteTransportError> {
+        const result = yield* race(peer, exclude, allowLegacyRelay);
+        if (result.route !== "unavailable") return result;
+
+        return yield* failure(result.reason, result.message);
+      });
+
+      const send = Effect.fn("EnvironmentTransport.send")(function* (
+        route: RemoteRoute,
+        init: RemoteRequestInit,
+        body: string | undefined,
+      ) {
+        if (!access.hasSession()) return yield* signedOut();
+
+        const url = route.baseUrl + init.path;
+        const response = yield* Effect.tryPromise({
+          try: async (signal) => {
+            const headers = new Headers(init.headers);
+            for (const name of [
+              "authorization",
+              "cookie",
+              "host",
+              "proxy-authorization",
+              "content-length",
+            ])
+              headers.delete(name);
+            if (body !== undefined && !headers.has("content-type"))
+              headers.set("content-type", "application/json");
+
+            const result = await fetchFn(url, {
+              method: init.method,
+              redirect: "manual",
+              ...(route.route === "relay"
+                ? { headers: access.signRelayHeaders(url, headers) }
+                : directOptions(route, headers)),
+              ...(body === undefined ? {} : { body }),
+              signal: AbortSignal.any([signal, AbortSignal.timeout(RELAY_TIMEOUT_MS)]),
+            });
+            if (!result.ok) {
+              void result.body?.cancel();
+
+              return { status: result.status };
+            }
+
+            return {
+              status: result.status,
+              headers: result.headers,
+              body: await readRemoteBody(result, RELAY_BODY_LIMIT),
+            };
+          },
+          catch: networkFailure,
+        });
+
+        if (
+          response.status === 401 &&
+          route.route === "relay" &&
+          !(yield* access.confirmSessionStillValid(fetchFn))
+        ) {
+          return yield* signedOut();
+        }
+        if (!response.headers) return yield* httpFailure(response.status);
+        if (!response.body) return yield* tooLarge();
+
+        return { status: response.status, headers: response.headers, body: response.body };
+      });
+
+      const perform = Effect.fn("EnvironmentTransport.perform")(function* (
+        id: EnvironmentId,
+        init: RemoteRequestInit,
+      ) {
+        const path = URL.parse(init.path, "https://remote.invalid");
+        if (
+          !init.path.startsWith("/api/") ||
+          !path?.pathname.startsWith("/api/") ||
+          /[\\#\p{Cc}]/u.test(init.path)
+        ) {
+          return yield* failure("rejected", "Only remote API paths are allowed.");
+        }
+        const body = yield* prepareBody(init);
+        if (body !== undefined && Buffer.byteLength(body) > RELAY_BODY_LIMIT)
+          return yield* tooLarge();
+
+        const peer = yield* lookup(id);
+        const route = yield* choose(peer, undefined, init.allowLegacyRelay);
+        const attempt = (target: RemoteRoute) =>
+          send(target, init, body).pipe(
+            Effect.tap(() =>
+              Effect.sync(() => {
+                if (!sockets.has(id))
+                  states.set(id, { kind: "connected", route: target.route, rttMs: target.rttMs });
+              }),
+            ),
+          );
+
+        return yield* attempt(route).pipe(
+          Effect.catch((error) => {
+            const retry =
+              init.method === "GET" || init.idempotent === true || init.requestId !== undefined;
+            if (!retry || (error.reason !== "offline" && error.reason !== "timeout"))
+              return Effect.fail(error);
+
+            return choose(peer, route.route, init.allowLegacyRelay).pipe(
+              Effect.mapError(() => error),
+              Effect.flatMap(attempt),
+            );
+          }),
+        );
+      });
+
+      const request = Effect.fn("EnvironmentTransport.request")(function* (
+        id: EnvironmentId,
+        init: RemoteRequestInit,
+      ) {
+        return yield* perform(id, init).pipe(
+          Effect.tapError((error) =>
+            Effect.sync(() => {
+              if (!sockets.has(id))
+                states.set(id, {
+                  kind: "unavailable",
+                  reason: error.reason,
+                  message: error.detail,
+                });
+            }),
+          ),
+        );
+      });
+
+      const call = Effect.fn("EnvironmentTransport.call")(function* <A>(
+        id: EnvironmentId,
+        init: RemoteRequestInit,
+        schema: Schema.Decoder<A>,
+      ) {
+        const response = yield* request(id, init);
+        const unreadable = () =>
+          failure("outdated", "The remote response is incompatible. Update Scuttle on the target.");
+        const json: unknown = yield* Effect.try({
+          try: () => JSON.parse(response.body.toString()),
+          catch: unreadable,
+        });
+
+        return yield* Schema.decodeUnknownEffect(schema)(json).pipe(Effect.mapError(unreadable));
+      });
+
+      const subscribe = Effect.fn("EnvironmentTransport.subscribe")(function* (
+        id: EnvironmentId,
+        handlers: RemoteSocketHandlers,
+      ) {
+        yield* lookup(id);
+        let entry = sockets.get(id);
+
+        if (!entry) {
+          const socket = makeRemoteSocket({
+            id,
+            access,
+            fetch: fetchFn,
+            socketFactory: options.remoteSocketFactory ?? ((url, init) => new WebSocket(url, init)),
+            route: () => lookup(id).pipe(Effect.flatMap((peer) => choose(peer))),
+            setState: (state) => states.set(id, state),
+          });
+          const fiber = yield* Effect.forkIn(socket.run, scope);
+          entry = { socket, stop: () => fiber.interruptUnsafe() };
+          sockets.set(id, entry);
+        }
+
+        const current = entry;
+        const subscriber = current.socket.add(handlers);
+        let removed = false;
+
+        return () => {
+          if (removed || sockets.get(id) !== current) return;
+          removed = true;
+          if (current.socket.remove(subscriber) > 0) return;
+
+          current.stop();
+          sockets.delete(id);
+          states.delete(id);
+        };
+      });
+
+      return EnvironmentTransport.of({ selfId, listFleet, connection, request, call, subscribe });
+    }),
+  );

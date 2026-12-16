@@ -13,7 +13,7 @@ import {
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { describeSchemaError, jsonError, makeResponders, matchRoute } from "../httpHelpers.ts";
-import { isAllowedLocalOrigin } from "../httpResponse.ts";
+import { isTrustedOrigin } from "../trustedOrigin.ts";
 import { CloudRequestError, CloudSignedOutError, CloudUnavailableError } from "./cloudErrors.ts";
 import { CloudProjectsService } from "./CloudProjectsService.ts";
 import { CloudSyncService } from "./CloudSyncService.ts";
@@ -27,19 +27,6 @@ const cloudResponders = makeResponders((error) => {
 
   return jsonError(error.message, 400);
 });
-
-/** A browser page on another site may send no-preflight requests here; only Scuttle's own pages may. */
-const originHost = (origin: string): string | null => {
-  try {
-    return new URL(origin).host;
-  } catch {
-    return null;
-  }
-};
-
-// Host, not origin: behind a TLS-terminating proxy the page is https while the server sees http.
-const isTrustedOrigin = (origin: string | null, url: URL) =>
-  origin === null || isAllowedLocalOrigin(origin) || originHost(origin) === url.host;
 
 const isJsonContentType = (header: string | null) =>
   header?.split(";")[0]?.trim().toLowerCase() === "application/json";

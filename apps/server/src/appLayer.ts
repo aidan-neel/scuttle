@@ -4,6 +4,8 @@ import type { CloudFetch } from "./cloud/cloudClient.ts";
 import * as CloudProjectsService from "./cloud/CloudProjectsService.ts";
 import * as CloudStateStore from "./cloud/cloudStateStore.ts";
 import * as CloudSyncService from "./cloud/CloudSyncService.ts";
+import * as EnvironmentTransport from "./services/environment/remote/EnvironmentTransport.ts";
+import * as RemoteEnvironmentClient from "./services/environment/remote/RemoteEnvironmentClient.ts";
 import * as EnvironmentDirectory from "./services/environment/EnvironmentDirectory.ts";
 import * as ConnectTunnel from "./cloud/ConnectTunnel.ts";
 import { makeCredsSignal } from "./cloud/machineCreds.ts";
@@ -80,6 +82,9 @@ export const makeAppLayer = (
     readonly updateOptions?: UpdateService.UpdateServiceOptions;
     readonly enableTelemetry?: boolean;
     readonly cloudFetch?: CloudFetch;
+    readonly remoteFetch?: CloudFetch;
+    readonly remoteSocketFactory?: EnvironmentTransport.EnvironmentTransportOptions["remoteSocketFactory"];
+    readonly resolveAddresses?: EnvironmentTransport.EnvironmentTransportOptions["resolveAddresses"];
     readonly cloudNow?: () => Date;
     readonly cloudProjectsOptions?: CloudProjectsService.CloudProjectsServiceOptions;
     readonly modelStackSyncOptions?: ModelStackSyncService.ModelStackSyncServiceOptions;
@@ -151,18 +156,28 @@ export const makeAppLayer = (
     fetch: platformOptions?.cloudFetch,
     now: platformOptions?.cloudNow,
   }).pipe(Layer.provide(configLayer), Layer.provide(cloudStateLayer));
-  const environmentDirectoryLayer = EnvironmentDirectory.layer.pipe(Layer.provide(cloudSyncLayer));
-  const modelStackSyncLayer = ModelStackSyncService.layer({
-    credsPath,
-    fetch: platformOptions?.cloudFetch,
-    autoSync: platformOptions?.enableTaskScheduler ?? false,
-    ...platformOptions?.modelStackSyncOptions,
+  const transportLayer = EnvironmentTransport.layer({
+    credsPath: platformOptions?.modelStackSyncOptions?.credsPath ?? credsPath,
+    remoteFetch:
+      platformOptions?.remoteFetch ??
+      platformOptions?.modelStackSyncOptions?.fetch ??
+      platformOptions?.cloudFetch,
+    remoteSocketFactory: platformOptions?.remoteSocketFactory,
+    resolveAddresses: platformOptions?.resolveAddresses,
   }).pipe(
     Layer.provide(configLayer),
     Layer.provide(cloudStateLayer),
     Layer.provide(cloudSyncLayer),
-    Layer.provide(modelTierLayer),
   );
+  const remoteClientLayer = RemoteEnvironmentClient.layer.pipe(Layer.provide(transportLayer));
+  const environmentDirectoryLayer = EnvironmentDirectory.layer.pipe(
+    Layer.provide(cloudSyncLayer),
+    Layer.provide(transportLayer),
+  );
+  const modelStackSyncLayer = ModelStackSyncService.layer({
+    autoSync: platformOptions?.enableTaskScheduler ?? false,
+    ...platformOptions?.modelStackSyncOptions,
+  }).pipe(Layer.provide(transportLayer), Layer.provide(modelTierLayer));
   const projectLayer = ProjectService.layer.pipe(
     Layer.provide(environmentDirectoryLayer),
     Layer.provide(configLayer),
@@ -392,6 +407,9 @@ export const makeAppLayer = (
     updateLayer,
     fleetUpdateLayer,
     cloudSyncLayer,
+    transportLayer,
+    remoteClientLayer,
+    environmentDirectoryLayer,
     cloudProjectsLayer,
     modelStackSyncLayer,
     telemetryLayer,
