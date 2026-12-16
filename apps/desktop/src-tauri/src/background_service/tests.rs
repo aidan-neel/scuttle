@@ -152,3 +152,6 @@ fn persists_the_choice_and_reuses_desktop_resources_without_stdin_ownership() ->
     assert!(!service.enabled());
     fs::remove_dir_all(dir).map_err(|e| e.to_string())
 }
+
+#[cfg(target_os = "linux")]
+mod lifecycle;
