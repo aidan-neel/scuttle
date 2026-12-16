@@ -24,6 +24,7 @@ import { IS_MAC } from "@/speech/VoiceContext.tsx";
 import { ActiveTurnDispatchRow } from "./ActiveTurnDispatchRow.tsx";
 import { DictationShortcutGroup } from "./DictationShortcutGroup.tsx";
 import { FontSettingsGroup } from "./FontSettingsGroup.tsx";
+import { LensShortcutGroup } from "./LensShortcutGroup.tsx";
 import {
   type BackdropStyle,
   type EnterBehavior,
@@ -361,6 +362,7 @@ export function ShortcutsSection() {
         shortcuts={composerShortcutRows({ isMac: IS_MAC, enterBehavior, activeTurnDispatch })}
       />
       <DictationShortcutGroup />
+      <LensShortcutGroup />
       <ShortcutGroup
         title="Reasoning effort"
         shortcuts={[

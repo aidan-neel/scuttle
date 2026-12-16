@@ -15,6 +15,7 @@ const ISO_LAYOUT_EFFECT = Bun.resolveSync(
 const STUBBED = {
   workspace: resolve("../../../src/lib/workspace.tsx"),
   voice: resolve("../../../src/speech/VoiceContext.tsx"),
+  lens: resolve("../../../src/lens/LensProvider.tsx"),
   sidebar: resolve("../../../src/components/shell/Sidebar.tsx"),
   tabBar: resolve("../../../src/components/shell/WorkspaceTabBar.tsx"),
   voiceIndicator: resolve("../../../src/components/speech/GlobalVoiceIndicator.tsx"),
@@ -83,6 +84,7 @@ beforeAll(async () => {
     useWorkspaceSelector: <T,>(select: (s: object) => T) => select(createInitialWorkspaceState()),
   });
   await replaceModule(STUBBED.voice, { VoiceProvider: passThrough });
+  await replaceModule(STUBBED.lens, { LensProvider: passThrough });
   await replaceModule(STUBBED.sidebar, { Sidebar: StubSidebar });
   await replaceModule(STUBBED.tabBar, { WorkspaceTabBar: renderNothing });
   await replaceModule(STUBBED.voiceIndicator, { GlobalVoiceIndicator: renderNothing });
