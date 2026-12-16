@@ -10,6 +10,8 @@ import { type MouseEvent, type ReactNode, useContext, useSyncExternalStore } fro
 import { openExternalUrl } from "@/components/git/gitApi.ts";
 import { ISSUE_PRIORITY_META, ISSUE_STATE_META } from "@/components/issues/issueMeta.ts";
 import { Icon, type UiIcon } from "@/components/ui/Icon.tsx";
+import { scopedKey, useWorkspaceTarget } from "@/lib/workspaceScope.ts";
+import type { WorkspaceTarget } from "@scuttle/client-runtime";
 import { getPlatformApi } from "@/lib/platformEvents.ts";
 import { memoByRefs } from "@/lib/refMemo.ts";
 import { cn } from "@/lib/utils";
@@ -54,21 +56,21 @@ const setPrEntry = (url: string, entry: PrEntry) => {
   for (const listener of prListeners) listener();
 };
 
-const loadPr = (url: string) => {
-  const current = prCache.get(url);
-  if (prInflight.has(url)) return;
+const loadPr = (key: string, url: string, target: WorkspaceTarget) => {
+  const current = prCache.get(key);
+  if (prInflight.has(key)) return;
   if (current?.status === "ready" && Date.now() - current.at < PR_STALE_MS) return;
-  prInflight.add(url);
-  if (current?.status !== "ready") setPrEntry(url, { status: "loading" });
-  void getPlatformApi()
+  prInflight.add(key);
+  if (current?.status !== "ready") setPrEntry(key, { status: "loading" });
+  void getPlatformApi(target)
     .then((api) => api.readPr({ url }))
     .then(
-      (snapshot) => setPrEntry(url, { status: "ready", snapshot, at: Date.now() }),
+      (snapshot) => setPrEntry(key, { status: "ready", snapshot, at: Date.now() }),
       () => {
-        if (prCache.get(url)?.status !== "ready") setPrEntry(url, { status: "error" });
+        if (prCache.get(key)?.status !== "ready") setPrEntry(key, { status: "error" });
       },
     )
-    .finally(() => prInflight.delete(url));
+    .finally(() => prInflight.delete(key));
 };
 
 const usePrEntry = (url: string) =>
@@ -177,7 +179,9 @@ function PrCardBody({ pr, entry }: { readonly pr: PrRef; readonly entry: PrEntry
 }
 
 function PrInlineLink({ pr, label }: { readonly pr: PrRef; readonly label?: ReactNode }) {
-  const entry = usePrEntry(pr.canonicalUrl);
+  const target = useWorkspaceTarget();
+  const key = scopedKey(target, pr.canonicalUrl);
+  const entry = usePrEntry(key);
   const snapshot = entry?.status === "ready" ? entry.snapshot : null;
   const meta = snapshot === null ? null : PR_STATE_META[prVisualState(snapshot)];
   const open = (event: MouseEvent) => {
@@ -186,7 +190,7 @@ function PrInlineLink({ pr, label }: { readonly pr: PrRef; readonly label?: Reac
   };
   return (
     <HoverCard
-      onOpen={() => loadPr(pr.canonicalUrl)}
+      onOpen={() => loadPr(key, pr.canonicalUrl, target)}
       trigger={
         <a href={pr.url} tabIndex={0} onClick={open} className={LINK_CLASS}>
           <Icon
@@ -313,7 +317,13 @@ export function EntityLink({
     case "pr":
       return <PrInlineLink pr={entity} label={label} />;
     case "thread":
-      return <SubagentInlineLink threadId={entity.threadId} label={label} />;
+      return (
+        <SubagentInlineLink
+          threadId={entity.threadId}
+          environmentId={entity.environmentId}
+          label={label}
+        />
+      );
     case "issue":
       return <IssueInlineLink issueKey={entity.key} label={label} issueId={entity.issueId} />;
   }

@@ -82,6 +82,15 @@ export const parseThreadTarget = (href: string): ThreadRef | null => {
   };
 };
 
+export const threadHref = (
+  target: { threadId: string; environmentId?: string | undefined },
+  currentEnvironmentId?: string,
+) => {
+  const environmentId = target.environmentId ?? currentEnvironmentId;
+  const prefix = environmentId === undefined ? "" : `/e/${encodeURIComponent(environmentId)}`;
+  return `${prefix}/threads/${encodeURIComponent(target.threadId)}`;
+};
+
 const parseIssueTarget = (href: string, label: string): IssueRef | null => {
   if (href.startsWith(ISSUE_SCHEME)) {
     const issueId = href.slice(ISSUE_SCHEME.length).replace(/[/?#].*$/, "");

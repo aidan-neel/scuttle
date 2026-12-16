@@ -63,6 +63,7 @@ beforeAll(async () => {
     ...originals.workspace,
     useWorkspaceSelector: <T,>(selector: (s: WorkspaceState) => T) => selector(state),
     useWorkspaceActions: () => ({
+      listDirectory: () => Promise.resolve({ entries: [] }),
       createAgent: () => Promise.resolve(CREATED),
       addProject: () => Promise.resolve(PROJECT),
     }),

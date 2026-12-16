@@ -1,4 +1,5 @@
-import type { ScuttleApiClient } from "@scuttle/client-runtime";
+import { LOCAL, scopedKey } from "./workspaceScope.ts";
+import type { ScuttleApiClient, WorkspaceTarget } from "@scuttle/client-runtime";
 import type { Thread } from "@scuttle/contracts";
 import { threadDraftKey } from "@/components/home/composerDrafts.ts";
 import { discardComposerDrafts } from "@/components/home/composerImageDiscards.ts";
@@ -26,6 +27,7 @@ type ThreadMutations = Pick<
 export const createThreadActions = (
   getApi: () => ScuttleApiClient,
   deps: { readonly store: WorkspaceStore; readonly pushThread: (thread: Thread) => void },
+  target: WorkspaceTarget = LOCAL,
 ): ThreadMutations => {
   const { store, pushThread } = deps;
 
@@ -67,7 +69,12 @@ export const createThreadActions = (
       await (current === undefined
         ? request()
         : optimismFor(store).threads.remove(current, request));
-      discardComposerDrafts([threadDraftKey(threadId)], getApi().deleteAttachment);
+      discardComposerDrafts(
+        [scopedKey(target, threadDraftKey(threadId))],
+        getApi().deleteAttachment,
+        undefined,
+        target.kind === "local",
+      );
     },
     interruptTurn: async (threadId) => {
       const thread = store.getState().threads.find((candidate) => candidate.id === threadId);

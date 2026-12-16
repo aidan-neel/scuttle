@@ -1,3 +1,4 @@
+import { useWorkspaceTarget } from "@/lib/workspaceScope.ts";
 import { type ChangeEvent, useEffect, useRef, useState } from "react";
 import {
   type ComposerEmbed,
@@ -31,6 +32,7 @@ export function useComposerFileIngest({
   /** Identifies the draft these files belong to, so a switch drops a batch that finishes late. */
   readonly resetKey?: string | undefined;
 }) {
+  const target = useWorkspaceTarget();
   const [dragging, setDragging] = useState(false);
   const [uploadingCount, setUploadingCount] = useState(0);
   const [uploadError, setUploadError] = useState<string | null>(null);
@@ -66,7 +68,7 @@ export function useComposerFileIngest({
     if (imageCount > 0) setUploadingCount((n) => n + imageCount);
     let firstError = screenError;
     const loaded = await loadFileEmbeds(files, {
-      uploadAttachment: uploadImage,
+      uploadAttachment: (file) => uploadImage(file, target),
       onError: (message) => {
         if (firstError === null) firstError = message;
       },

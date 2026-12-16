@@ -1,3 +1,4 @@
+import { useWorkspaceTarget } from "@/lib/workspaceScope.ts";
 import { describeApiError } from "@scuttle/client-runtime";
 import type {
   GitBranchInfo,
@@ -59,6 +60,7 @@ export function useThreadLocationControls({
   onRuntimeUpdate,
   onError,
 }: UseThreadLocationOptions): ComposerStatus {
+  const workspace = useWorkspaceTarget();
   const branches = useWorkspaceSelector(
     (s) => s.branchesByProject[thread.projectId] ?? EMPTY_BRANCHES,
   );
@@ -119,7 +121,7 @@ export function useThreadLocationControls({
       plan === "defer"
         ? () => updateThread(thread.id, { branch: nextBranch })
         : () =>
-            getGitApi().then((api) =>
+            getGitApi(workspace).then((api) =>
               api.checkoutGit(
                 { projectId: thread.projectId, threadId: thread.id },
                 { branch: nextBranch },
@@ -131,7 +133,7 @@ export function useThreadLocationControls({
 
   const handoff = async (input: WorktreeHandoffInput) => {
     setSetupFailure(null);
-    const api = await getPlatformApi();
+    const api = await getPlatformApi(workspace);
     const result = await api.handoffThreadWorktree(thread.id, { ...input, runSetupScript: true });
     if (setupFailed(result.setup)) setSetupFailure({ threadId: thread.id, setup: result.setup });
   };

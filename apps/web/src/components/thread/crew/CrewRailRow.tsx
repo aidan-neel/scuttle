@@ -4,6 +4,8 @@ import { BotIdenticon } from "@/components/ui/BotIdenticon.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
 import type { Presence } from "@/lib/livePresence.ts";
 import { cn } from "@/lib/utils.ts";
+import { WorkerMachine } from "./WorkerMachine.tsx";
+import type { RemoteWorkerRef } from "@scuttle/contracts";
 import { presenceMood } from "./CrewWorkerRow.tsx";
 
 const TONE = {
@@ -44,6 +46,7 @@ function Location({
 
 export function RailRow({
   name,
+  remote,
   avatar,
   presence,
   branch,
@@ -54,6 +57,7 @@ export function RailRow({
   onOpen,
 }: {
   readonly name: string;
+  readonly remote?: RemoteWorkerRef | undefined;
   readonly avatar: BotAvatar;
   readonly presence: Presence | null;
   readonly branch?: string | undefined;
@@ -87,6 +91,7 @@ export function RailRow({
           >
             {name}
           </button>
+          <WorkerMachine remote={remote} />
           {done && <span className="shrink-0 text-meta text-success">Done</span>}
         </div>
         {presence !== null &&

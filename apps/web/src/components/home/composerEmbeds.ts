@@ -4,6 +4,9 @@ import {
   createScuttleApiClient,
   describeApiError,
   resolveBaseHttpUrl,
+  resolveTargetApiBaseUrl,
+  resolveTargetAssetUrl,
+  type WorkspaceTarget,
 } from "@scuttle/client-runtime";
 import {
   type Agent,
@@ -14,6 +17,7 @@ import {
 } from "@scuttle/contracts";
 import * as Schema from "effect/Schema";
 import { getDesktopBridge, resolveDesktopServerUrl } from "@/lib/desktopBridge.ts";
+import { LOCAL } from "@/lib/workspaceScope.ts";
 import { formatMention } from "./composerTriggers.ts";
 
 type ContextTarget = "thread" | "folder" | "file";
@@ -157,18 +161,34 @@ export const resolveAttachmentBaseUrl = (): Promise<string | undefined> => {
   return pendingDesktopBaseUrl;
 };
 
-export const attachmentUrl = (id: string, baseUrl?: string): string =>
-  `${resolveBaseHttpUrl(baseUrl ?? cachedDesktopBaseUrl)}/api/attachments/${encodeURIComponent(id)}`;
+export const attachmentUrl = (
+  id: string,
+  baseUrl?: string,
+  target: WorkspaceTarget = LOCAL,
+): string =>
+  resolveTargetAssetUrl(
+    baseUrl ?? cachedDesktopBaseUrl ?? "",
+    target,
+    `/api/attachments/${encodeURIComponent(id)}`,
+  );
 
-export const uploadImageAttachment = async (file: File): Promise<UploadedAttachment> => {
+export const uploadImageAttachment = async (
+  file: File,
+  target: WorkspaceTarget = LOCAL,
+): Promise<UploadedAttachment> => {
   const baseUrl = await resolveAttachmentBaseUrl();
-  return createScuttleApiClient(baseUrl).uploadAttachment(file);
+  return createScuttleApiClient(resolveTargetApiBaseUrl(baseUrl ?? "", target)).uploadAttachment(
+    file,
+  );
 };
 
 // Sends the request in the same task when the base URL is known, so a page being torn down still gets it out.
-export const deleteImageAttachment = (id: string): Promise<void> => {
+export const deleteImageAttachment = (
+  id: string,
+  target: WorkspaceTarget = LOCAL,
+): Promise<void> => {
   const remove = (baseUrl: string | undefined) =>
-    createScuttleApiClient(baseUrl).deleteAttachment(id);
+    createScuttleApiClient(resolveTargetApiBaseUrl(baseUrl ?? "", target)).deleteAttachment(id);
   if (getDesktopBridge() === null || cachedDesktopBaseUrl !== undefined) {
     return remove(cachedDesktopBaseUrl);
   }

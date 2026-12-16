@@ -1,14 +1,28 @@
-import { createScuttleEnvironmentApi, type ScuttleEnvironmentApi } from "@scuttle/client-runtime";
-import { resolveDesktopServerUrl } from "@/lib/desktopBridge.ts";
+import {
+  createScuttleApiClient,
+  createScuttleEnvironmentApi,
+  type WorkspaceTarget,
+} from "@scuttle/client-runtime";
+import type { EnvironmentId, MoveEnvironmentInput } from "@scuttle/contracts";
+import { LOCAL, targetBaseUrl } from "@/lib/workspaceScope.ts";
+import type { MoveSubject } from "./MoveEnvironmentDialog.tsx";
 
-let pending: Promise<ScuttleEnvironmentApi> | null = null;
+export const getEnvironmentApi = async (source: WorkspaceTarget = LOCAL) =>
+  createScuttleEnvironmentApi(await targetBaseUrl(source));
 
-export const getEnvironmentApi = (): Promise<ScuttleEnvironmentApi> => {
-  pending ??= resolveDesktopServerUrl()
-    .then(createScuttleEnvironmentApi)
-    .catch((error: unknown) => {
-      pending = null;
-      throw error;
-    });
-  return pending;
+export const moveSubject = async (
+  source: WorkspaceTarget,
+  subject: MoveSubject,
+  input: MoveEnvironmentInput,
+) => {
+  const api = await getEnvironmentApi(source);
+  return subject.kind === "bot"
+    ? api.moveAgent(subject.agent.id, input)
+    : api.moveThread(subject.thread.id, input);
+};
+
+export const targetProjects = async (environmentId: EnvironmentId | null) => {
+  const base = await targetBaseUrl(environmentId ? { kind: "remote", environmentId } : LOCAL);
+  const { projects } = await createScuttleApiClient(base).getWorkspace();
+  return projects.filter((project) => !project.environment && !project.isScratch);
 };

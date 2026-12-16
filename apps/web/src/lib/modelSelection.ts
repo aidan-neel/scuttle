@@ -5,7 +5,7 @@ import * as Schema from "effect/Schema";
 import { readDisabledModels } from "./disabledModels.ts";
 import { modelFavoriteKey } from "./modelFavorites.ts";
 
-const MODEL_STORAGE_KEY = "scuttle.defaultModelSelection.v1";
+export const MODEL_STORAGE_KEY = "scuttle.defaultModelSelection.v1";
 
 const decodeStoredSelection = Schema.decodeUnknownOption(ModelSelection);
 
@@ -16,9 +16,9 @@ export const FALLBACK_SELECTION: ModelSelection = {
   effort: "high",
 };
 
-export const readStoredSelection = (): ModelSelection | null => {
+export const readStoredSelection = (key = MODEL_STORAGE_KEY): ModelSelection | null => {
   try {
-    const raw = localStorage.getItem(MODEL_STORAGE_KEY);
+    const raw = localStorage.getItem(key);
     if (!raw) return null;
     const decoded = decodeStoredSelection(JSON.parse(raw));
     return Option.isSome(decoded) ? decoded.value : null;
@@ -27,9 +27,9 @@ export const readStoredSelection = (): ModelSelection | null => {
   }
 };
 
-export const writeStoredSelection = (selection: ModelSelection): void => {
+export const writeStoredSelection = (selection: ModelSelection, key = MODEL_STORAGE_KEY): void => {
   try {
-    localStorage.setItem(MODEL_STORAGE_KEY, JSON.stringify(selection));
+    localStorage.setItem(key, JSON.stringify(selection));
   } catch {
     return;
   }

@@ -71,7 +71,7 @@ const createBrowseCache = (listDirectory: ListDirectory) =>
   });
 
 const memoPerLister = <V>(make: (listDirectory: ListDirectory) => ResourceCache<V>) => {
-  const caches = new Map<ListDirectory, ResourceCache<V>>();
+  const caches = new WeakMap<ListDirectory, ResourceCache<V>>();
 
   return (listDirectory: ListDirectory): ResourceCache<V> => {
     const known = caches.get(listDirectory);
@@ -93,16 +93,17 @@ const warmCache = <V>(cache: ResourceCache<V>, key: string) => {
   if (resourceValue(cache.get(key)) === undefined) cache.refresh(key);
 };
 
-let boundLister: ListDirectory | null = null;
+let boundLister: WeakRef<ListDirectory> | undefined;
 
 export const warmFolderListing = (listDirectory: ListDirectory, dir: string) => {
-  boundLister = listDirectory;
+  boundLister = new WeakRef(listDirectory);
   warmCache(folderListingCache(listDirectory), dir);
 };
 
 /** Warms with the lister last seen by a warm call or a mounted listing hook, for tree-free callers. */
 export const warmBoundFolderListing = (dir: string) => {
-  if (boundLister !== null) warmFolderListing(boundLister, dir);
+  const listDirectory = boundLister?.deref();
+  if (listDirectory) warmFolderListing(listDirectory, dir);
 };
 
 export const clearFolderListings = (listDirectory: ListDirectory) => {
@@ -137,7 +138,7 @@ export function useFolderListings(
   const wanted = enabled ? wantedDir(listings) : null;
 
   useEffect(() => {
-    boundLister = listDirectory;
+    boundLister = new WeakRef(listDirectory);
   }, [listDirectory]);
 
   useEffect(() => {

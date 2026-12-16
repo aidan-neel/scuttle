@@ -61,7 +61,10 @@ beforeAll(async () => {
   await mock.module(WORKSPACE, () => ({
     ...originals.workspace,
     useWorkspaceSelector: <T,>(selector: (s: WorkspaceState) => T) => selector(state),
-    useWorkspaceActions: () => ({ createAgent: () => Promise.reject(new Error("unused")) }),
+    useWorkspaceActions: () => ({
+      listDirectory: () => Promise.resolve({ entries: [] }),
+      createAgent: () => Promise.reject(new Error("unused")),
+    }),
   }));
   await mock.module(ROUTER, () => ({ ...originals.router, useNavigate: () => async () => {} }));
   GlobalRegistrator.register();

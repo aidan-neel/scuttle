@@ -1,3 +1,4 @@
+import { threadDestination } from "@/lib/workspaceScope.ts";
 import { Dialog } from "@base-ui/react/dialog";
 import { Search as SearchIcon } from "@mynaui/icons-react";
 import type { Agent, Project, Thread, ThreadSearchMatch } from "@scuttle/contracts";
@@ -237,7 +238,7 @@ function SearchDialogContent({
     } else if (result.kind === "agent") {
       void navigate({ to: "/bots/$agentId", params: { agentId: result.agent.id } });
     } else if (result.kind === "thread") {
-      void navigate({ to: "/threads/$threadId", params: { threadId: result.thread.id } });
+      void navigate(threadDestination(result.thread));
     } else if (result.kind === "message") {
       const owningAgent = agentByPrimaryThread.get(result.match.threadId);
       void navigate(messageDestination(result.match, owningAgent?.id));

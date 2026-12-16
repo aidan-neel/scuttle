@@ -16,6 +16,7 @@ import { Button } from "@/components/ui/Button.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { cn } from "@/lib/utils";
 import { type Feedback, FeedbackLine, GitTextarea } from "./fields.tsx";
+import { useWorkspaceTarget } from "@/lib/workspaceScope.ts";
 import { getGitApi } from "./gitApi.ts";
 
 const STATUS_MARK: Record<GitFileStatus, { readonly letter: string; readonly tone: string }> = {
@@ -67,6 +68,7 @@ export function GitChangesPanel({
   readonly status: GitRepoStatus;
   readonly onStatus: (status: GitStatus) => void;
 }) {
+  const workspace = useWorkspaceTarget();
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState<Busy>(null);
   const [feedback, setFeedback] = useState<Feedback>(null);
@@ -88,7 +90,9 @@ export function GitChangesPanel({
   };
 
   const commit = () =>
-    run("commit", async () => (await getGitApi()).commitGit(target, { message: message.trim() }));
+    run("commit", async () =>
+      (await getGitApi(workspace)).commitGit(target, { message: message.trim() }),
+    );
 
   return (
     <div className="space-y-1">
@@ -131,7 +135,9 @@ export function GitChangesPanel({
             variant="ghost"
             size="md"
             disabled={busy !== null || status.upstream === null}
-            onClick={() => void run("pull", async () => (await getGitApi()).pullGit(target))}
+            onClick={() =>
+              void run("pull", async () => (await getGitApi(workspace)).pullGit(target))
+            }
           >
             <Icon icon={DownloadIcon} />
             {busy === "pull" ? "Pulling…" : status.behind > 0 ? `Pull ${status.behind}` : "Pull"}
@@ -140,7 +146,9 @@ export function GitChangesPanel({
             variant="ghost"
             size="md"
             disabled={busy !== null || status.branch === null || status.remote === null}
-            onClick={() => void run("push", async () => (await getGitApi()).pushGit(target))}
+            onClick={() =>
+              void run("push", async () => (await getGitApi(workspace)).pushGit(target))
+            }
           >
             <Icon icon={UploadIcon} />
             {busy === "push"

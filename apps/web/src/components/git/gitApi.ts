@@ -1,10 +1,16 @@
-import { createScuttleGitApi, type ScuttleGitApi } from "@scuttle/client-runtime";
+import { LOCAL, targetBaseUrl } from "@/lib/workspaceScope.ts";
+import {
+  type WorkspaceTarget,
+  createScuttleGitApi,
+  type ScuttleGitApi,
+} from "@scuttle/client-runtime";
 import type { MouseEvent } from "react";
 import { getDesktopBridge, resolveDesktopServerUrl } from "@/lib/desktopBridge.ts";
 
 let pending: Promise<ScuttleGitApi> | null = null;
 
-export const getGitApi = (): Promise<ScuttleGitApi> => {
+export const getGitApi = (target: WorkspaceTarget = LOCAL): Promise<ScuttleGitApi> => {
+  if (target.kind === "remote") return targetBaseUrl(target).then(createScuttleGitApi);
   pending ??= resolveDesktopServerUrl().then(createScuttleGitApi);
   return pending;
 };

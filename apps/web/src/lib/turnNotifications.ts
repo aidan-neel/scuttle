@@ -1,3 +1,5 @@
+import type { WorkspaceTarget } from "@scuttle/client-runtime";
+import { LOCAL, scopedKey } from "./workspaceScope.ts";
 import type { DesktopPlatform, ServerPushEvent, Thread, TurnStatus } from "@scuttle/contracts";
 import { readPreferences } from "@/components/settings/preferences.ts";
 
@@ -26,12 +28,15 @@ const truncateBody = (text: string, max = 140): string => {
   return `${clean.slice(0, max - 1).trimEnd()}…`;
 };
 
-const showOsNotification = (input: {
-  readonly title: string;
-  readonly body: string;
-  readonly tag: string;
-  readonly threadId: string;
-}): void => {
+const showOsNotification = (
+  workspace: WorkspaceTarget,
+  input: {
+    readonly title: string;
+    readonly body: string;
+    readonly tag: string;
+    readonly threadId: string;
+  },
+): void => {
   if (notificationsUnsupported()) return;
   if (Notification.permission !== "granted") return;
   try {
@@ -42,7 +47,9 @@ const showOsNotification = (input: {
     });
     notification.onclick = () => {
       window.focus();
-      const target = `/threads/${encodeURIComponent(input.threadId)}`;
+      const prefix =
+        workspace.kind === "remote" ? `/e/${encodeURIComponent(workspace.environmentId)}` : "";
+      const target = `${prefix}/threads/${encodeURIComponent(input.threadId)}`;
       if (window.location.pathname !== target) {
         window.history.pushState(null, "", target);
         window.dispatchEvent(new PopStateEvent("popstate"));
@@ -82,7 +89,7 @@ interface TurnNotificationDecision {
   readonly tag: string;
 }
 
-export const createTurnNotificationTracker = () => {
+export const createTurnNotificationTracker = (target: WorkspaceTarget = LOCAL) => {
   const turnStatuses = new Map<string, TurnStatus>();
   const notifiedTurnIds = new Set<string>();
   const notifiedApprovalIds = new Set<string>();
@@ -124,7 +131,7 @@ export const createTurnNotificationTracker = () => {
               ? turn.error || "The turn ended with an error."
               : turn.assistantMessage || "Finished running.",
           ),
-          tag: `scuttle-turn-${turn.id}`,
+          tag: scopedKey(target, `scuttle-turn-${turn.id}`),
         });
       } else if (event.kind === "approval.updated") {
         const { approval } = event;
@@ -135,7 +142,7 @@ export const createTurnNotificationTracker = () => {
           threadId: approval.threadId,
           title: `${threadTitleOf(approval.threadId)} needs input`,
           body: truncateBody(approval.title),
-          tag: `scuttle-approval-${approval.id}`,
+          tag: scopedKey(target, `scuttle-approval-${approval.id}`),
         });
       }
     }
@@ -147,7 +154,7 @@ export const createTurnNotificationTracker = () => {
     events: ReadonlyArray<ServerPushEvent>,
     context: TurnNotificationContext,
   ): void => {
-    for (const decision of evaluateEvents(events, context)) showOsNotification(decision);
+    for (const decision of evaluateEvents(events, context)) showOsNotification(target, decision);
   };
 
   return { evaluateEvents, handleEvents };

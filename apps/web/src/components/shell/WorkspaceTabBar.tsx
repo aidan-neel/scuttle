@@ -1,3 +1,4 @@
+import { threadDestination } from "@/lib/workspaceScope.ts";
 import type { Agent, Thread } from "@scuttle/contracts";
 import { useNavigate, useRouter } from "@tanstack/react-router";
 import { type ReactNode, type RefObject, useEffect, useState } from "react";
@@ -351,9 +352,7 @@ export function WorkspaceTabBar({
               active={isActive}
               cue={threadTabCue(thread)}
               menu={tabMenu(key, { id: thread.id, title: thread.title })}
-              onSelect={() =>
-                void navigate({ to: "/threads/$threadId", params: { threadId: thread.id } })
-              }
+              onSelect={() => void navigate(threadDestination(thread))}
               onPrefetch={() => void loadThreadDetail(thread.id).catch(() => undefined)}
             >
               {threadIcon(thread, isActive)}

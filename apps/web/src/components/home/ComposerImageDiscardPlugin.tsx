@@ -1,5 +1,6 @@
 import { useLexicalComposerContext } from "@lexical/react/LexicalComposerContext";
 import { $getSelection, COMMAND_PRIORITY_CRITICAL, CUT_COMMAND, mergeRegister } from "lexical";
+import { useWorkspaceTarget } from "@/lib/workspaceScope.ts";
 import { useEffect } from "react";
 import { $isComposerEmbedNode } from "./ComposerEmbedNode.tsx";
 import {
@@ -40,6 +41,7 @@ const $selectedImageIds = (): ReadonlyArray<string> => {
 // removal is final: the draft was sent, swapped for another draft, or the composer closed.
 // History recall only hides the draft's chips, so it never counts as a removal.
 export function ComposerImageDiscardPlugin() {
+  const target = useWorkspaceTarget();
   const [editor] = useLexicalComposerContext();
 
   useEffect(() => {
@@ -47,7 +49,12 @@ export function ComposerImageDiscardPlugin() {
     const removed = new Set<string>();
     const cut = new Set<string>();
     const flush = () => {
-      deleteUnsavedImages(removed, deleteImageAttachment);
+      deleteUnsavedImages(
+        removed,
+        (id) => deleteImageAttachment(id, target),
+        undefined,
+        target.kind === "local",
+      );
       removed.clear();
     };
     const onPageHide = (event: PageTransitionEvent) => {
@@ -75,11 +82,11 @@ export function ComposerImageDiscardPlugin() {
         } else if (!tags.has(COMPOSER_HISTORY_TAG)) {
           const dropped = [...present].filter((id) => !next.has(id) && !cut.has(id));
           for (const id of dropped) removed.add(id);
-          queueUndoableImageDiscards(dropped);
+          if (target.kind === "local") queueUndoableImageDiscards(dropped);
         }
         const restored = [...next].filter((id) => removed.has(id));
         for (const id of restored) removed.delete(id);
-        cancelImageDiscards(restored);
+        if (target.kind === "local") cancelImageDiscards(restored);
         present = next;
       }),
     );
@@ -89,7 +96,7 @@ export function ComposerImageDiscardPlugin() {
       window.removeEventListener("pagehide", onPageHide);
       flush();
     };
-  }, [editor]);
+  }, [editor, target]);
 
   return null;
 }

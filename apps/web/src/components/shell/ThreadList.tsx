@@ -18,6 +18,7 @@ import { isScratchProjectId } from "@/lib/scratchProjects.ts";
 import { collectDelegatedThreadIds, selectSidebarThreads } from "@/lib/sidebarThreads.ts";
 import { isThreadUnread, observeThreads, useSeenMarks } from "@/lib/threadSeen.ts";
 import { remToPx } from "@/lib/uiScale.ts";
+import { threadDestination } from "@/lib/workspaceScope.ts";
 import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
 import type { DeleteThreadOptions } from "./DeleteThreadDialog.tsx";
 import type { RenameThreadTarget } from "./RenameThreadDialog.tsx";
@@ -196,7 +197,8 @@ export function ThreadList({
 
   const rowActions: ThreadRowActions = {
     open: (threadId) => {
-      void navigate({ to: "/threads/$threadId", params: { threadId } });
+      const thread = threads.find((item) => item.id === threadId);
+      if (thread) void navigate(threadDestination(thread));
     },
     settle: (thread) => {
       moveFocusPastRow(thread.id);

@@ -1,3 +1,4 @@
+import { useWorkspaceTarget } from "@/lib/workspaceScope.ts";
 import { useEffect, useState } from "react";
 import {
   attachmentUrl,
@@ -34,8 +35,9 @@ export const useServerBaseUrl = (needed: boolean): ServerBaseUrl => {
 
 /** Builds attachment URLs; on desktop they are undefined until the server address is known. */
 export const useAttachmentSrc = (needed: boolean): ((id: string) => string | undefined) => {
+  const target = useWorkspaceTarget();
   const base = useServerBaseUrl(needed);
-  return (id) => (base.ready ? attachmentUrl(id, base.url) : undefined);
+  return (id) => (base.ready ? attachmentUrl(id, base.url, target) : undefined);
 };
 
 interface EmbedImageSrc {
@@ -48,7 +50,9 @@ export const useEmbedImageSrc = (embed: EmbedOf<"image">): EmbedImageSrc => {
   const id = embed.attachment.id;
   const [failed, setFailed] = useState<ReadonlyArray<string>>([]);
   const preview =
-    embed.previewUrl !== null && !failed.includes(embed.previewUrl) ? embed.previewUrl : null;
+    embed.previewUrl?.startsWith("blob:") && !failed.includes(embed.previewUrl)
+      ? embed.previewUrl
+      : null;
   const storedSrc = useAttachmentSrc(preview === null && id !== undefined);
   const candidate = preview ?? (id === undefined ? undefined : storedSrc(id));
   const src = candidate !== undefined && failed.includes(candidate) ? undefined : candidate;

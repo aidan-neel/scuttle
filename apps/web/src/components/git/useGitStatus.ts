@@ -1,4 +1,5 @@
-import { describeApiError, type GitTargetRef } from "@scuttle/client-runtime";
+import { scopedKey, useWorkspaceTarget } from "@/lib/workspaceScope.ts";
+import { type WorkspaceTarget, describeApiError, type GitTargetRef } from "@scuttle/client-runtime";
 import type { GitStatus } from "@scuttle/contracts";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { getGitApi } from "./gitApi.ts";
@@ -24,11 +25,15 @@ const inFlightRequests = new Map<string, Promise<GitStatus>>();
 
 const targetCacheKey = (target: GitTargetRef) => `${target.projectId}:${target.threadId ?? ""}`;
 
-const fetchGitStatus = (cacheKey: string, target: GitTargetRef): Promise<GitStatus> => {
+const fetchGitStatus = (
+  cacheKey: string,
+  target: GitTargetRef,
+  workspace: WorkspaceTarget,
+): Promise<GitStatus> => {
   const existing = inFlightRequests.get(cacheKey);
   if (existing !== undefined) return existing;
   const request = (async () => {
-    const api = await getGitApi();
+    const api = await getGitApi(workspace);
     const next = await api.getGitStatus(target);
     statusCache.set(cacheKey, { status: next, fetchedAt: Date.now() });
     return next;
@@ -48,7 +53,8 @@ export function useGitStatus(
 ): GitStatusState {
   const paused = options?.paused ?? false;
   const skip = options?.skip ?? false;
-  const cacheKey = targetCacheKey(target);
+  const workspace = useWorkspaceTarget();
+  const cacheKey = scopedKey(workspace, targetCacheKey(target));
   const activeKeyRef = useRef(cacheKey);
   useLayoutEffect(() => {
     activeKeyRef.current = cacheKey;
@@ -74,7 +80,7 @@ export function useGitStatus(
   const load = async (isActive: () => boolean) => {
     setLoading(true);
     try {
-      const next = await fetchGitStatus(cacheKey, target);
+      const next = await fetchGitStatus(cacheKey, target, workspace);
       if (refreshKey !== "") lastRefreshKeys.set(cacheKey, refreshKey);
       if (isActive()) {
         setState({ key: cacheKey, status: next, error: null });

@@ -1,3 +1,4 @@
+import { useWorkspaceTarget } from "@/lib/workspaceScope.ts";
 import { Dialog } from "@base-ui/react/dialog";
 import { File as FileIcon } from "@mynaui/icons-react";
 import { describeApiError } from "@scuttle/client-runtime";
@@ -90,12 +91,13 @@ function CheckoutFileBody({
   readonly threadId: string;
   readonly target: RepoFileRef;
 }) {
+  const workspace = useWorkspaceTarget();
   const key = `${threadId}\0${target.path}`;
   const [load, setLoad] = useState<FileLoad>({ kind: "loading", key });
 
   useEffect(() => {
     let active = true;
-    void getPlatformApi()
+    void getPlatformApi(workspace)
       .then((api) => api.readCheckoutFile(threadId, target.path))
       .then((file) => {
         if (active) setLoad({ kind: "loaded", key, file });
@@ -112,7 +114,7 @@ function CheckoutFileBody({
     return () => {
       active = false;
     };
-  }, [threadId, target.path, key]);
+  }, [threadId, target.path, key, workspace]);
 
   if (load.key !== key || load.kind === "loading") {
     return <p className="px-5 py-4 text-label text-fg-muted">Opening…</p>;

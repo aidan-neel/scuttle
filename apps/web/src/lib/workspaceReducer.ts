@@ -33,6 +33,7 @@ import {
   FALLBACK_SELECTION,
   pickBestSelection,
   readStoredSelection,
+  MODEL_STORAGE_KEY,
   writeStoredSelection,
 } from "./modelSelection.ts";
 import {
@@ -48,6 +49,7 @@ import {
 } from "./threadDetailReducer.ts";
 
 export interface WorkspaceState extends AgentSlice {
+  readonly modelStorageKey: string;
   readonly loading: boolean;
   readonly syncEpoch: number;
   readonly projects: ReadonlyArray<Project>;
@@ -120,7 +122,10 @@ export type Action =
   | { readonly kind: "push"; readonly event: ServerPushEvent }
   | { readonly kind: "pushBatch"; readonly events: ReadonlyArray<ServerPushEvent> };
 
-export const createInitialWorkspaceState = (): WorkspaceState => ({
+export const createInitialWorkspaceState = (
+  modelStorageKey = MODEL_STORAGE_KEY,
+): WorkspaceState => ({
+  modelStorageKey,
   loading: true,
   syncEpoch: 0,
   projects: [],
@@ -146,7 +151,7 @@ export const createInitialWorkspaceState = (): WorkspaceState => ({
   branchesByProject: {},
   selectedProjectId: null,
   activeThreadId: null,
-  defaultModelSelection: readStoredSelection() ?? FALLBACK_SELECTION,
+  defaultModelSelection: readStoredSelection(modelStorageKey) ?? FALLBACK_SELECTION,
   error: null,
   agentThreadIds: new Set<string>(),
   perfRevision: 0,
@@ -273,7 +278,7 @@ const applyCoreEvent = (state: WorkspaceState, event: ServerPushEvent): Workspac
       const providers = upsertById(state.providers, event.provider, false);
       const defaultModelSelection = pickBestSelection(
         providers,
-        readStoredSelection() ?? state.defaultModelSelection,
+        readStoredSelection(state.modelStorageKey) ?? state.defaultModelSelection,
       );
       return { ...state, providers, defaultModelSelection };
     }
@@ -377,7 +382,7 @@ export const reduceWorkspaceState = (state: WorkspaceState, action: Action): Wor
           : (action.projects[0]?.id ?? null);
       const defaultModelSelection = pickBestSelection(
         action.providers,
-        readStoredSelection() ?? state.defaultModelSelection,
+        readStoredSelection(state.modelStorageKey) ?? state.defaultModelSelection,
       );
       const issues = action.issues ?? state.issues;
       return {
@@ -419,12 +424,12 @@ export const reduceWorkspaceState = (state: WorkspaceState, action: Action): Wor
     case "threadHidden":
       return { ...state, threads: state.threads.filter((thread) => thread.id !== action.threadId) };
     case "setModelSelection":
-      writeStoredSelection(action.selection);
+      writeStoredSelection(action.selection, state.modelStorageKey);
       return { ...state, defaultModelSelection: action.selection };
     case "reconcileModelSelection": {
       const next = pickBestSelection(
         state.providers,
-        readStoredSelection() ?? state.defaultModelSelection,
+        readStoredSelection(state.modelStorageKey) ?? state.defaultModelSelection,
       );
       if (
         next.providerId === state.defaultModelSelection.providerId &&
@@ -433,7 +438,7 @@ export const reduceWorkspaceState = (state: WorkspaceState, action: Action): Wor
       ) {
         return state;
       }
-      writeStoredSelection(next);
+      writeStoredSelection(next, state.modelStorageKey);
       return { ...state, defaultModelSelection: next };
     }
     case "branchesLoaded":
