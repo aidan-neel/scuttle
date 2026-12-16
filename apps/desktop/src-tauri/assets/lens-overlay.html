@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en" style="background: transparent">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Scuttle Lens</title>
+    <link rel="stylesheet" href="/overlay.css" />
+    <script defer src="/overlay.js"></script>
+  </head>
+  <body style="background: transparent">
+    <main hidden>
+      <div id="stage" role="application" aria-label="Lens annotation canvas">
+        <img alt="" draggable="false" />
+        <svg id="shade" aria-hidden="true" viewBox="0 0 1 1" preserveAspectRatio="none">
+          <mask id="spotlight">
+            <rect width="1" height="1" fill="white" />
+            <g id="cutouts" fill="black"></g>
+          </mask>
+          <rect width="1" height="1" fill="rgba(0,0,0,0.36)" mask="url(#spotlight)" />
+        </svg>
+        <div id="boxes"></div>
+        <span id="dimensions" hidden></span>
+      </div>
+      <div id="tags"></div>
+      <div id="editor" hidden>
+        <span class="index"></span>
+        <textarea rows="1" placeholder="Add note…" spellcheck="false"></textarea>
+        <button id="enter" aria-label="Send capture">↵</button>
+        <button id="remove">×</button>
+      </div>
+      <div id="hud" role="group" aria-label="Lens">
+        <button id="close" aria-label="Close Lens">×</button>
+        <span class="divider"></span>
+        <svg
+          width="14"
+          height="14"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.8"
+          stroke-linecap="round"
+          aria-hidden="true"
+        >
+          <path d="M3 9V6q0-3 3-3h3m6 0h3q3 0 3 3v3m0 6v3q0 3-3 3h-3m-6 0H6q-3 0-3-3v-3" />
+          <circle cx="12" cy="12" r="3.5" />
+        </svg>
+        <span id="context"></span>
+        <span id="thread"><span aria-hidden="true">→</span><span id="title"></span></span>
+        <span id="warning" hidden
+          >No open thread<span> — open a thread in Scuttle first</span></span
+        >
+        <span class="divider"></span>
+        <span id="count"></span>
+        <button id="send">Send <span aria-hidden="true">↵</span></button>
+      </div>
+      <div role="alert" hidden></div>
+    </main>
+    <template id="selection">
+      <div class="box">
+        <i></i><i></i><i></i><i></i>
+        <span class="badge"></span>
+        <button>×</button>
+      </div>
+    </template>
+    <template id="tag">
+      <button class="tag"><span class="index"></span><span></span></button>
+    </template>
+  </body>
+</html>

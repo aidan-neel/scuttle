@@ -5,18 +5,16 @@ use serde::Deserialize;
 use tauri::ipc::CapabilityBuilder;
 use tauri::{AppHandle, Manager, Url};
 
-use crate::lens::LENS_LABEL;
 use crate::window::MAIN_LABEL;
 
 const MAIN_CAPABILITY: &str = include_str!("../capabilities/default.json");
-const LENS_CAPABILITY: &str = include_str!("../capabilities/lens.json");
 
 #[derive(Deserialize)]
 struct WindowPermissions {
     permissions: Vec<String>,
 }
 
-/// Tauri cannot revoke a grant, so each window also checks the live origin on navigation.
+/// Tauri cannot revoke a grant, so the main window also checks the live origin on navigation.
 #[derive(Default)]
 pub struct IpcGrants {
     granted: Mutex<BTreeSet<String>>,
@@ -30,11 +28,8 @@ impl IpcGrants {
             return Ok(());
         }
 
-        for (label, source) in [(MAIN_LABEL, MAIN_CAPABILITY), (LENS_LABEL, LENS_CAPABILITY)] {
-            app.add_capability(server_capability(&origin, label, source)?)
-                .map_err(|error| format!("Could not grant {label} access on {origin}: {error}"))?;
-        }
-
+        app.add_capability(server_capability(&origin)?)
+            .map_err(|error| format!("Could not grant {MAIN_LABEL} access on {origin}: {error}"))?;
         granted().insert(origin);
 
         Ok(())
@@ -48,17 +43,17 @@ pub fn origin_of(url: &str) -> Option<String> {
     origin.is_tuple().then(|| origin.ascii_serialization())
 }
 
-fn server_capability(origin: &str, label: &str, source: &str) -> Result<CapabilityBuilder, String> {
-    let grant: WindowPermissions = serde_json::from_str(source)
-        .map_err(|error| format!("Invalid {label} capability: {error}"))?;
+fn server_capability(origin: &str) -> Result<CapabilityBuilder, String> {
+    let grant: WindowPermissions = serde_json::from_str(MAIN_CAPABILITY)
+        .map_err(|error| format!("Invalid {MAIN_LABEL} capability: {error}"))?;
     let slug: String = origin
         .chars()
         .map(|c| if c.is_ascii_alphanumeric() { c } else { '-' })
         .collect();
-    let base = CapabilityBuilder::new(format!("{label}-window-server-{slug}"))
+    let base = CapabilityBuilder::new(format!("{MAIN_LABEL}-window-server-{slug}"))
         .remote(format!("{origin}/*"))
         .local(false)
-        .window(label);
+        .window(MAIN_LABEL);
 
     Ok(grant
         .permissions
@@ -87,27 +82,42 @@ mod tests {
     }
 
     #[test]
-    fn grants_only_lens_permissions_on_the_same_exact_origin() -> Result<(), String> {
-        let origin = "http://127.0.0.1:4312";
+    fn lens_grants_only_overlay_origins_and_commands() -> Result<(), String> {
         let CapabilityFile::Capability(grant) =
-            server_capability(origin, LENS_LABEL, LENS_CAPABILITY)?.build()
+            CapabilityFile::from_str(include_str!("../capabilities/lens.json"))
+                .map_err(|e| e.to_string())?
         else {
             return Err("expected one Lens capability".into());
         };
 
-        assert_eq!(grant.identifier, "lens-window-server-http---127-0-0-1-4312");
+        assert_eq!(grant.identifier, "lens-window");
         assert_eq!(grant.windows, ["lens"]);
-        assert!(!grant.local);
-        assert_eq!(
-            grant.remote.map(|remote| remote.urls),
-            Some(vec![format!("{origin}/*")])
-        );
+        assert!(grant.local);
+        let urls = grant.remote.ok_or("missing overlay origins")?.urls;
+        let origins = [
+            "http://scuttle-lens.localhost/",
+            "https://scuttle-lens.localhost/",
+            "scuttle-lens://localhost/",
+        ];
+        assert_eq!(urls, origins.map(|origin| format!("{origin}*")));
+
+        for (raw, origin) in urls.iter().zip(origins) {
+            let pattern = UrlPattern::from_str(raw).map_err(|e| e.to_string())?;
+            let matches = |url: &str| Url::parse(url).is_ok_and(|url| pattern.test(&url));
+
+            assert!(matches(origin), "{raw} must match {origin}");
+            assert!(!matches("http://127.0.0.1:5173/lens"));
+            assert!(!matches("http://scuttle-lens.localhost.example/"));
+            assert!(!matches("scuttle-lens://elsewhere/"));
+        }
+
         assert_eq!(
             serde_json::to_value(grant.permissions).map_err(|e| e.to_string())?,
             serde_json::json!([
                 "core:event:allow-listen",
                 "core:event:allow-unlisten",
                 "allow-get-lens-session",
+                "allow-reveal-lens-overlay",
                 "allow-submit-lens-capture",
                 "allow-cancel-lens-capture"
             ])
@@ -119,7 +129,7 @@ mod tests {
     #[test]
     fn grants_the_main_window_commands_to_one_exact_origin() -> Result<(), String> {
         let CapabilityFile::Capability(capability) =
-            server_capability("http://127.0.0.1:4312", MAIN_LABEL, MAIN_CAPABILITY)?.build()
+            server_capability("http://127.0.0.1:4312")?.build()
         else {
             return Err("expected a single capability".into());
         };

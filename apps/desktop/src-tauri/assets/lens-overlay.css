@@ -1,0 +1,326 @@
+* {
+  box-sizing: border-box;
+}
+[hidden] {
+  display: none !important;
+}
+html,
+body {
+  margin: 0;
+  overflow: hidden;
+  background: transparent;
+  color: white;
+  font:
+    12px -apple-system,
+    BlinkMacSystemFont,
+    "Segoe UI",
+    system-ui,
+    sans-serif;
+  -webkit-user-select: none;
+  user-select: none;
+  font-variant-numeric: tabular-nums;
+}
+main {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.36);
+}
+button {
+  display: grid;
+  place-items: center;
+  border: none;
+  padding: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+button:enabled:hover {
+  color: white;
+  background-color: #ffffff1a;
+}
+button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+button:focus-visible {
+  outline: 2px solid white;
+}
+#stage {
+  position: absolute;
+  touch-action: none;
+  cursor: crosshair;
+}
+img,
+#shade {
+  display: block;
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border-radius: 6px;
+  pointer-events: none;
+}
+img {
+  box-shadow:
+    0 0 0 1px #fff3,
+    0 28px 80px -12px #000a;
+}
+#stage:not(:has(.box)) #shade {
+  display: none;
+}
+.box {
+  position: absolute;
+  border: 1px solid #fffffff0;
+  box-shadow: 0 0 0 1px #0008;
+}
+.box.active,
+.box.drag {
+  box-shadow:
+    0 0 0 1px #0009,
+    0 0 0 3px #ffffff24;
+}
+.drag,
+#dimensions {
+  pointer-events: none;
+}
+.drag .badge,
+.drag button {
+  display: none;
+}
+.box i {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform: translate(-50%, -50%);
+  width: 5.5px;
+  height: 5.5px;
+  border-radius: 1px;
+  background: white;
+  box-shadow: 0 0 0 1px #0008;
+}
+.box i:nth-child(even) {
+  left: 100%;
+}
+.box i:nth-child(n + 3) {
+  top: 100%;
+}
+.box button,
+.badge,
+#dimensions {
+  position: absolute;
+  border: 1px solid #fff3;
+  border-radius: 5px;
+  background: rgba(28, 28, 30, 0.86);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+}
+.box button,
+.badge {
+  top: 6px;
+  display: grid;
+  place-items: center;
+  min-width: 18px;
+  height: 18px;
+}
+.badge {
+  left: 6px;
+  padding: 0 4px;
+  font-size: 10px;
+  font-weight: 500;
+}
+.box button {
+  right: 6px;
+  opacity: 0;
+  font-size: 14px;
+}
+.box:hover button,
+.box button:focus-visible {
+  opacity: 1;
+}
+.box button:enabled:hover {
+  background: #2c2c2e;
+}
+#dimensions {
+  padding: 2px 6px;
+  font:
+    10px/16px ui-monospace,
+    monospace;
+  white-space: nowrap;
+}
+#editor,
+.tag,
+#hud,
+[role="alert"] {
+  position: absolute;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  background: rgba(28, 28, 30, 0.84);
+  border: 1px solid #ffffff29;
+  border-radius: 10px;
+  box-shadow:
+    0 14px 38px #0008,
+    inset 0 0.5px #ffffff2e;
+  -webkit-backdrop-filter: blur(40px);
+  backdrop-filter: blur(40px);
+}
+.index {
+  display: grid;
+  place-items: center;
+  flex: none;
+  font-size: 11px;
+  font-weight: 500;
+  border-radius: 5px;
+  width: 20px;
+  height: 20px;
+  background: #ffffff1f;
+}
+.tag {
+  max-width: min(210px, 100vw - 16px);
+  height: 24px;
+  border-radius: 7px;
+  padding: 0 8px;
+  gap: 6px;
+  font-size: 11.5px;
+  box-shadow:
+    0 6px 20px #0007,
+    inset 0 0.5px #ffffff24;
+}
+.tag:enabled:hover {
+  background-color: #2a2a2ee6;
+}
+.tag .index {
+  width: 16px;
+  height: 16px;
+  font-size: 10px;
+  border-radius: 4px;
+}
+.tag span:last-child,
+#context,
+#title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#editor {
+  width: min(296px, 100vw - 16px);
+  align-items: flex-start;
+  padding: 8px 10px;
+  min-height: 40px;
+}
+#editor .index {
+  margin-top: 2px;
+}
+textarea {
+  flex: 1;
+  resize: none;
+  min-width: 0;
+  min-height: 22px;
+  max-height: 96px;
+  overflow-y: auto;
+  font: inherit;
+  font-size: 13px;
+  line-height: 1.38;
+  padding: 2px 0;
+  background: transparent;
+  border: none;
+  color: white;
+  outline: none;
+  -webkit-user-select: text;
+  user-select: text;
+}
+textarea::placeholder {
+  color: #ffffff70;
+}
+#editor button {
+  width: 22px;
+  height: 22px;
+  border-radius: 5px;
+  font-size: 16px;
+  color: #fff8;
+}
+#editor button:enabled:hover {
+  color: white;
+}
+#hud,
+[role="alert"] {
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: calc(100vw - 32px);
+}
+#hud {
+  bottom: 20px;
+  height: 40px;
+  padding: 0 8px;
+  border-radius: 12px;
+  white-space: nowrap;
+  box-shadow:
+    0 18px 48px #0009,
+    inset 0 0.5px #ffffff2e;
+}
+#hud button {
+  height: 28px;
+  border-radius: 7px;
+}
+#close {
+  width: 28px;
+  font-size: 17px;
+  color: #fff9;
+}
+.divider {
+  flex: none;
+  height: 16px;
+  width: 1px;
+  background: #ffffff1f;
+}
+#context,
+#thread {
+  max-width: 240px;
+  min-width: 0;
+}
+#thread {
+  display: flex;
+  gap: 8px;
+}
+#hud svg,
+#thread,
+#send span {
+  color: #ffffff8c;
+}
+#hud svg,
+#warning,
+#count {
+  flex: none;
+}
+#count {
+  font-size: 11.5px;
+  color: #ffffff80;
+}
+#warning {
+  color: #fcd34d;
+}
+#send {
+  display: flex;
+  gap: 6px;
+  padding: 0 10px;
+  background: #ffffff26;
+  font-weight: 500;
+}
+#send:enabled:hover {
+  background: #ffffff3d;
+}
+[role="alert"] {
+  bottom: 64px;
+  padding: 8px 12px;
+  color: #fecaca;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 639px) {
+  #count,
+  #warning span {
+    display: none;
+  }
+}

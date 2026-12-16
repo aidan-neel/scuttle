@@ -197,6 +197,15 @@ pub async fn get_lens_session(shell: State<'_, Shell>) -> Reply<Option<LensCaptu
 }
 
 #[tauri::command]
+pub async fn reveal_lens_overlay(
+    app: AppHandle,
+    shell: State<'_, Shell>,
+    session_id: String,
+) -> Reply<()> {
+    shell.lens.reveal(&app, &session_id).await
+}
+
+#[tauri::command]
 pub async fn submit_lens_capture(
     app: AppHandle,
     shell: State<'_, Shell>,

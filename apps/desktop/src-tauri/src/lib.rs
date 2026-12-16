@@ -38,6 +38,7 @@ pub fn run() {
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .register_uri_scheme_protocol(voice::HUD_SCHEME, voice::serve_hud)
+        .register_uri_scheme_protocol(lens::OVERLAY_SCHEME, lens::serve_overlay)
         .invoke_handler(tauri::generate_handler![
             commands::get_desktop_info,
             commands::get_boot_state,
@@ -61,6 +62,7 @@ pub fn run() {
             commands::set_lens_target,
             commands::trigger_lens_capture,
             commands::get_lens_session,
+            commands::reveal_lens_overlay,
             commands::submit_lens_capture,
             commands::cancel_lens_capture,
             commands::get_runtime_state,

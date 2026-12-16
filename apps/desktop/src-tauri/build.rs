@@ -21,6 +21,7 @@ const COMMANDS: &[&str] = &[
     "set_lens_target",
     "trigger_lens_capture",
     "get_lens_session",
+    "reveal_lens_overlay",
     "submit_lens_capture",
     "cancel_lens_capture",
     "get_runtime_state",

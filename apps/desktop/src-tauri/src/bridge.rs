@@ -191,6 +191,7 @@ mod tests {
             [
                 "cancel_lens_capture",
                 "get_lens_session",
+                "reveal_lens_overlay",
                 "submit_lens_capture"
             ]
         );

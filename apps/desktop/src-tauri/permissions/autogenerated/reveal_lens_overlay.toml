@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-reveal-lens-overlay"
+description = "Enables the reveal_lens_overlay command without any pre-configured scope."
+commands.allow = ["reveal_lens_overlay"]
+
+[[permission]]
+identifier = "deny-reveal-lens-overlay"
+description = "Denies the reveal_lens_overlay command without any pre-configured scope."
+commands.deny = ["reveal_lens_overlay"]

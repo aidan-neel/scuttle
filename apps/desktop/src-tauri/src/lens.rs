@@ -1,23 +1,25 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 use serde_json::json;
-use tauri::webview::{NewWindowResponse, PageLoadEvent};
 use tauri::{
-    AppHandle, Emitter, EventTarget, Manager, PhysicalPosition, PhysicalSize, Url, WebviewUrl,
-    WebviewWindow, WebviewWindowBuilder,
+    AppHandle, Emitter, EventTarget, Manager, PhysicalPosition, PhysicalSize, WebviewWindow,
 };
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutState};
 use time::{OffsetDateTime, format_description::well_known::Rfc3339};
 use tokio::sync::Semaphore;
 
 use crate::file_save::decode_base64;
-use crate::ipc_scope::origin_of;
 use crate::lens_capture::{self, LensMonitorBounds, LensWindowBounds};
 use crate::shell::Shell;
 use crate::voice::{ShortcutInput, ShortcutResult, to_hotkey};
 use crate::window::MAIN_LABEL;
+
+mod overlay;
+
+pub use overlay::{OVERLAY_SCHEME, serve_overlay};
 
 pub const LENS_LABEL: &str = "lens";
 pub const SESSION_EVENT: &str = "scuttle://lens-session";
@@ -73,10 +75,16 @@ pub struct LensSubmitPayload {
     target_thread_id: Option<String>,
 }
 
+struct ActiveSession {
+    capture: LensCaptureSession,
+    revealed: bool,
+}
+
 pub struct Lens {
     shortcut: Mutex<Option<Shortcut>>,
     target: Mutex<LensTargetInput>,
-    session: Mutex<Option<LensCaptureSession>>,
+    session: Mutex<Option<ActiveSession>>,
+    creation: tokio::sync::Mutex<()>,
     transitions: Semaphore,
     disposed: AtomicBool,
 }
@@ -87,6 +95,7 @@ impl Default for Lens {
             shortcut: Mutex::default(),
             target: Mutex::default(),
             session: Mutex::default(),
+            creation: tokio::sync::Mutex::default(),
             transitions: Semaphore::new(1),
             disposed: AtomicBool::new(false),
         }
@@ -167,7 +176,23 @@ impl Lens {
     }
 
     pub fn session(&self) -> Option<LensCaptureSession> {
-        locked(&self.session).clone()
+        locked(&self.session)
+            .as_ref()
+            .map(|active| active.capture.clone())
+    }
+
+    pub async fn prewarm(&self, app: &AppHandle) -> Result<(), String> {
+        let _creating = self.creation.lock().await;
+        if self.disposed.load(Ordering::Acquire) || app.get_webview_window(LENS_LABEL).is_some() {
+            return Ok(());
+        }
+
+        let window = overlay::create(app)?;
+        if self.disposed.load(Ordering::Acquire) {
+            window.destroy().map_err(window_error)?;
+        }
+
+        Ok(())
     }
 
     pub async fn trigger(&self, app: &AppHandle) -> Result<(), String> {
@@ -189,9 +214,7 @@ impl Lens {
     }
 
     async fn toggle(&self, app: &AppHandle) -> Result<(), String> {
-        if let Some(window) = app.get_webview_window(LENS_LABEL)
-            && window.is_visible().map_err(window_error)?
-        {
+        if locked(&self.session).is_some() && app.get_webview_window(LENS_LABEL).is_some() {
             return self.hide(app);
         }
 
@@ -223,10 +246,8 @@ impl Lens {
             target_thread_title: target.thread_title,
         };
 
-        let window = overlay(app)?;
-        if self.disposed.load(Ordering::Acquire) {
-            return window.destroy().map_err(window_error);
-        }
+        self.prewarm(app).await?;
+        let window = overlay_window(app)?;
 
         window
             .set_position(PhysicalPosition::new(bounds.x, bounds.y))
@@ -234,10 +255,53 @@ impl Lens {
         window
             .set_size(PhysicalSize::new(bounds.width, bounds.height))
             .map_err(window_error)?;
-        *locked(&self.session) = Some(session.clone());
-        send_session(&window, &session).map_err(window_error)?;
+        *locked(&self.session) = Some(ActiveSession {
+            capture: session.clone(),
+            revealed: false,
+        });
+        send_session(&window, Some(&session)).map_err(window_error)?;
+
+        let app = app.clone();
+        let session_id = session.session_id;
+        tauri::async_runtime::spawn(async move {
+            tokio::time::sleep(Duration::from_millis(400)).await;
+            let _ = app.state::<Shell>().lens.reveal(&app, &session_id).await;
+        });
+
+        Ok(())
+    }
+
+    fn pending_reveal(&self, session_id: &str) -> bool {
+        !self.disposed.load(Ordering::Acquire)
+            && locked(&self.session)
+                .as_ref()
+                .is_some_and(|active| active.capture.session_id == session_id && !active.revealed)
+    }
+
+    pub async fn reveal(&self, app: &AppHandle, session_id: &str) -> Result<(), String> {
+        let _permit = self
+            .transitions
+            .acquire()
+            .await
+            .map_err(|e| e.to_string())?;
+        if !self.pending_reveal(session_id) {
+            return Ok(());
+        }
+
+        let window = overlay_window(app)?;
+        window.set_always_on_top(true).map_err(window_error)?;
+
+        // Tao otherwise defers GTK focus until after the hidden window's first draw.
+        #[cfg(target_os = "linux")]
+        window.set_focusable(true).map_err(window_error)?;
+
         window.show().map_err(window_error)?;
-        window.set_focus().map_err(window_error)
+        window.set_focus().map_err(window_error)?;
+        if let Some(active) = locked(&self.session).as_mut() {
+            active.revealed = true;
+        }
+
+        Ok(())
     }
 
     pub async fn submit(
@@ -266,6 +330,7 @@ impl Lens {
             let active = locked(&self.session);
             let session = active
                 .as_ref()
+                .map(|active| &active.capture)
                 .filter(|s| s.session_id == payload.session_id)
                 .ok_or("This Lens session has ended. Capture the window again.")?;
             payload
@@ -294,10 +359,11 @@ impl Lens {
     }
 
     fn hide(&self, app: &AppHandle) -> Result<(), String> {
+        *locked(&self.session) = None;
         if let Some(window) = app.get_webview_window(LENS_LABEL) {
             window.hide().map_err(window_error)?;
+            send_session(&window, None).map_err(window_error)?;
         }
-        *locked(&self.session) = None;
 
         Ok(())
     }
@@ -312,12 +378,8 @@ impl Lens {
             let _ = app.global_shortcut().unregister(key);
         }
 
-        Self::reset_overlay(app);
-    }
-
-    pub fn reset_overlay(app: &AppHandle) {
+        *locked(&shell.lens.session) = None;
         if let Some(window) = app.get_webview_window(LENS_LABEL) {
-            *locked(&app.state::<Shell>().lens.session) = None;
             let _ = window.destroy();
         }
     }
@@ -327,7 +389,7 @@ fn window_error(error: impl std::fmt::Display) -> String {
     format!("Could not update the Lens overlay: {error}")
 }
 
-fn send_session(window: &WebviewWindow, session: &LensCaptureSession) -> tauri::Result<()> {
+fn send_session(window: &WebviewWindow, session: Option<&LensCaptureSession>) -> tauri::Result<()> {
     window.emit_to(
         EventTarget::webview_window(LENS_LABEL),
         SESSION_EVENT,
@@ -335,67 +397,14 @@ fn send_session(window: &WebviewWindow, session: &LensCaptureSession) -> tauri::
     )
 }
 
-fn lens_url(server: &str) -> Result<Url, String> {
-    let origin = origin_of(server).ok_or("Start the Scuttle server before using Lens.")?;
-
-    Url::parse(&format!("{origin}/lens")).map_err(|e| e.to_string())
-}
-
-fn overlay(app: &AppHandle) -> Result<WebviewWindow, String> {
-    let url = lens_url(&app.state::<Shell>().server_url())?;
-    if let Some(window) = app.get_webview_window(LENS_LABEL) {
-        if window.url().map_err(window_error)? != url {
-            Lens::reset_overlay(app);
-            return Err("The Scuttle server changed. Capture the window again.".into());
-        }
-
-        return Ok(window);
-    }
-
-    let handle = app.clone();
-    let builder = WebviewWindowBuilder::new(app, LENS_LABEL, WebviewUrl::External(url))
-        .title("Scuttle Lens")
-        .decorations(false)
-        .transparent(true)
-        .shadow(false)
-        .resizable(false)
-        .always_on_top(true)
-        .visible_on_all_workspaces(true)
-        .skip_taskbar(true)
-        .visible(false)
-        .focused(true);
-
-    builder
-        .initialization_script(include_str!("lens_bridge.js"))
-        .on_navigation(move |url| {
-            lens_url(&handle.state::<Shell>().server_url()).is_ok_and(|live| live == *url)
-        })
-        .on_new_window(|_, _| NewWindowResponse::Deny)
-        .on_page_load(|window, page| {
-            if page.event() == PageLoadEvent::Finished
-                && let Some(session) = window.state::<Shell>().lens.session()
-            {
-                let _ = send_session(&window, &session);
-            }
-        })
-        .build()
-        .map_err(window_error)
+fn overlay_window(app: &AppHandle) -> Result<WebviewWindow, String> {
+    app.get_webview_window(LENS_LABEL)
+        .ok_or_else(|| "Lens closed. Capture the window again.".into())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn lens_loads_at_the_root_of_the_live_origin() -> Result<(), String> {
-        assert_eq!(
-            lens_url("http://127.0.0.1:1234/a?b=1")?.as_str(),
-            "http://127.0.0.1:1234/lens"
-        );
-        assert!(lens_url("about:blank").is_err());
-
-        Ok(())
-    }
 
     #[test]
     fn shortcut_defaults_only_when_enabled_and_matches_voice_aliases() -> Result<(), String> {
@@ -420,7 +429,8 @@ mod tests {
     }
 
     #[test]
-    fn submit_rejects_stale_sessions_and_keeps_the_original_target() -> Result<(), String> {
+    fn only_the_active_capture_can_reveal_once_and_submit_to_its_original_target()
+    -> Result<(), String> {
         let lens = Lens::default();
         let mut payload: LensSubmitPayload = serde_json::from_value(json!({
             "sessionId": "old", "imageBase64": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAAB",
@@ -434,7 +444,7 @@ mod tests {
             width: 1,
             height: 1,
         };
-        *locked(&lens.session) = Some(LensCaptureSession {
+        let capture = LensCaptureSession {
             session_id: "new".into(),
             captured_at: "2026-12-16T00:00:00Z".into(),
             app_name: "Editor".into(),
@@ -450,14 +460,28 @@ mod tests {
             },
             target_thread_id: Some("original".into()),
             target_thread_title: None,
+        };
+        *locked(&lens.session) = Some(ActiveSession {
+            capture,
+            revealed: false,
         });
 
+        assert!(!lens.pending_reveal("old"));
+        assert!(lens.pending_reveal("new"));
         assert!(lens.prepare_submit(&mut payload).is_err());
         payload.session_id = "new".into();
         lens.prepare_submit(&mut payload)?;
         assert_eq!(payload.target_thread_id.as_deref(), Some("original"));
         assert_eq!(payload.window_title, "File");
         assert_eq!(payload.app_name, "Editor");
+
+        locked(&lens.session)
+            .as_mut()
+            .ok_or("missing capture")?
+            .revealed = true;
+        assert!(!lens.pending_reveal("new"));
+        *locked(&lens.session) = None;
+        assert!(!lens.pending_reveal("new"));
 
         Ok(())
     }

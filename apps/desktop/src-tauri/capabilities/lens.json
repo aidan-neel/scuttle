@@ -4,10 +4,18 @@
   "description": "Read, submit or cancel the current Lens session.",
   "windows": ["lens"],
   "local": true,
+  "remote": {
+    "urls": [
+      "http://scuttle-lens.localhost/*",
+      "https://scuttle-lens.localhost/*",
+      "scuttle-lens://localhost/*"
+    ]
+  },
   "permissions": [
     "core:event:allow-listen",
     "core:event:allow-unlisten",
     "allow-get-lens-session",
+    "allow-reveal-lens-overlay",
     "allow-submit-lens-capture",
     "allow-cancel-lens-capture"
   ]

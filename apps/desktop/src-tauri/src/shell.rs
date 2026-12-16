@@ -134,7 +134,6 @@ fn runtime_sink(app: &AppHandle, log: &DesktopLog, grants: Arc<IpcGrants>) -> Si
             let _ = app.emit(RUNTIME_STATE_EVENT, state);
         }
         RuntimeEvent::Serving(url) => {
-            Lens::reset_overlay(&app);
             if let Err(error) = grants.allow(&app, &url) {
                 log.error("ipc-grant-failed", &json!({ "error": error }));
             }
@@ -328,6 +327,9 @@ pub fn setup(app: &mut App) -> Result<(), Box<dyn std::error::Error>> {
             graphics: graphics_policy,
         },
     )?;
+
+    prewarm_lens(handle.clone());
+
     if let Err(error) = crate::tray::install(&handle) {
         let shell = handle.state::<Shell>();
         shell
@@ -339,6 +341,18 @@ pub fn setup(app: &mut App) -> Result<(), Box<dyn std::error::Error>> {
     }
 
     Ok(())
+}
+
+fn prewarm_lens(app: AppHandle) {
+    tauri::async_runtime::spawn(async move {
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        let shell = app.state::<Shell>();
+        if let Err(error) = shell.lens.prewarm(&app).await {
+            shell
+                .log
+                .error("lens-prewarm-failed", &json!({ "error": error }));
+        }
+    });
 }
 
 pub fn on_window_event(window: &Window, event: &WindowEvent) {
