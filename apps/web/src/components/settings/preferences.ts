@@ -1,5 +1,6 @@
 import { DitherChoice } from "@/components/backdrop/patterns";
 import { RuntimeMode } from "@scuttle/contracts";
+import { DEFAULT_LENS_SHORTCUT } from "@scuttle/shared/lens";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { useSyncExternalStore } from "react";
@@ -48,6 +49,8 @@ const StoredPreferences = Schema.Struct({
   notifyOnTurnComplete: Schema.optionalKey(Schema.Boolean),
   notifyOnlyWhenUnfocused: Schema.optionalKey(Schema.Boolean),
   newThreadRuntimeMode: Schema.optionalKey(RuntimeMode),
+  lensEnabled: Schema.optionalKey(Schema.Boolean),
+  lensShortcutChord: Schema.optionalKey(Schema.String),
 });
 
 type StoredPreferences = typeof StoredPreferences.Type;
@@ -68,6 +71,8 @@ const DEFAULTS: Preferences = {
   notifyOnTurnComplete: true,
   notifyOnlyWhenUnfocused: true,
   newThreadRuntimeMode: "auto",
+  lensEnabled: true,
+  lensShortcutChord: DEFAULT_LENS_SHORTCUT,
 };
 
 const decodeStored = Schema.decodeUnknownOption(StoredPreferences);

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-submit-lens-capture"
+description = "Enables the submit_lens_capture command without any pre-configured scope."
+commands.allow = ["submit_lens_capture"]
+
+[[permission]]
+identifier = "deny-submit-lens-capture"
+description = "Denies the submit_lens_capture command without any pre-configured scope."
+commands.deny = ["submit_lens_capture"]

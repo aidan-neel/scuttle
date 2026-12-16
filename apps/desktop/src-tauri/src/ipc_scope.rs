@@ -10,13 +10,11 @@ use crate::window::MAIN_LABEL;
 const MAIN_CAPABILITY: &str = include_str!("../capabilities/default.json");
 
 #[derive(Deserialize)]
-struct MainPermissions {
+struct WindowPermissions {
     permissions: Vec<String>,
 }
 
-/// Grants the main window's commands to each exact server origin the shell serves the UI from,
-/// never to a loopback port range. Tauri 2.13 cannot revoke a grant, so `window::classify` keeps
-/// the main window on the live origin and sends every other loopback page to the browser.
+/// Tauri cannot revoke a grant, so the main window also checks the live origin on navigation.
 #[derive(Default)]
 pub struct IpcGrants {
     granted: Mutex<BTreeSet<String>>,
@@ -25,14 +23,14 @@ pub struct IpcGrants {
 impl IpcGrants {
     pub fn allow(&self, app: &AppHandle, url: &str) -> Result<(), String> {
         let origin = origin_of(url).ok_or_else(|| format!("{url} has no web origin to trust."))?;
-        let mut granted = self.granted.lock().unwrap_or_else(PoisonError::into_inner);
-        if granted.contains(&origin) {
+        let granted = || self.granted.lock().unwrap_or_else(PoisonError::into_inner);
+        if granted().contains(&origin) {
             return Ok(());
         }
 
         app.add_capability(server_capability(&origin)?)
-            .map_err(|error| format!("Could not let {origin} use the desktop bridge: {error}"))?;
-        granted.insert(origin);
+            .map_err(|error| format!("Could not grant {MAIN_LABEL} access on {origin}: {error}"))?;
+        granted().insert(origin);
 
         Ok(())
     }
@@ -46,18 +44,18 @@ pub fn origin_of(url: &str) -> Option<String> {
 }
 
 fn server_capability(origin: &str) -> Result<CapabilityBuilder, String> {
-    let main: MainPermissions = serde_json::from_str(MAIN_CAPABILITY)
-        .map_err(|error| format!("capabilities/default.json is invalid: {error}"))?;
+    let grant: WindowPermissions = serde_json::from_str(MAIN_CAPABILITY)
+        .map_err(|error| format!("Invalid {MAIN_LABEL} capability: {error}"))?;
     let slug: String = origin
         .chars()
         .map(|c| if c.is_ascii_alphanumeric() { c } else { '-' })
         .collect();
-    let base = CapabilityBuilder::new(format!("main-window-server-{slug}"))
+    let base = CapabilityBuilder::new(format!("{MAIN_LABEL}-window-server-{slug}"))
         .remote(format!("{origin}/*"))
         .local(false)
         .window(MAIN_LABEL);
 
-    Ok(main
+    Ok(grant
         .permissions
         .into_iter()
         .fold(base, CapabilityBuilder::permission))
@@ -81,6 +79,51 @@ mod tests {
         );
         assert_eq!(origin_of("tauri://localhost/index.html"), None);
         assert_eq!(origin_of("not a url"), None);
+    }
+
+    #[test]
+    fn lens_grants_only_overlay_origins_and_commands() -> Result<(), String> {
+        let CapabilityFile::Capability(grant) =
+            CapabilityFile::from_str(include_str!("../capabilities/lens.json"))
+                .map_err(|e| e.to_string())?
+        else {
+            return Err("expected one Lens capability".into());
+        };
+
+        assert_eq!(grant.identifier, "lens-window");
+        assert_eq!(grant.windows, ["lens"]);
+        assert!(grant.local);
+        let urls = grant.remote.ok_or("missing overlay origins")?.urls;
+        let origins = [
+            "http://scuttle-lens.localhost/",
+            "https://scuttle-lens.localhost/",
+            "scuttle-lens://localhost/",
+        ];
+        assert_eq!(urls, origins.map(|origin| format!("{origin}*")));
+
+        for (raw, origin) in urls.iter().zip(origins) {
+            let pattern = UrlPattern::from_str(raw).map_err(|e| e.to_string())?;
+            let matches = |url: &str| Url::parse(url).is_ok_and(|url| pattern.test(&url));
+
+            assert!(matches(origin), "{raw} must match {origin}");
+            assert!(!matches("http://127.0.0.1:5173/lens"));
+            assert!(!matches("http://scuttle-lens.localhost.example/"));
+            assert!(!matches("scuttle-lens://elsewhere/"));
+        }
+
+        assert_eq!(
+            serde_json::to_value(grant.permissions).map_err(|e| e.to_string())?,
+            serde_json::json!([
+                "core:event:allow-listen",
+                "core:event:allow-unlisten",
+                "allow-get-lens-session",
+                "allow-reveal-lens-overlay",
+                "allow-submit-lens-capture",
+                "allow-cancel-lens-capture"
+            ])
+        );
+
+        Ok(())
     }
 
     #[test]
