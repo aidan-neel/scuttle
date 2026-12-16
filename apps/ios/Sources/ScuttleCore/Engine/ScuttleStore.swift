@@ -186,7 +186,7 @@ public final class ScuttleStore {
     @ObservationIgnored var cachedThreadIndex: ThreadIndex?
     @ObservationIgnored var liveOverrides: [String: [String: ThreadLive]] = [:]
     @ObservationIgnored var reconnectState = ReconnectState()
-    @ObservationIgnored var pushNotificationService: PushNotificationService?
+    @ObservationIgnored public var pushNotificationService: PushNotificationService?
 
     public init(
         cache: any KeyValueCache = DiskKeychainCache(),
