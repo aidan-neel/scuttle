@@ -32,7 +32,7 @@ function Agents() {
   const [current, setCurrent] = useState<Name>("Ada");
   return (
     <>
-      <div className="line choices" role="group" aria-label="Example agents">
+      <div className="line choices" role="group" aria-label="Example bots">
         {(["Ada", "Finn", "Pip"] as const).map((name) => (
           <button
             key={name}
@@ -119,8 +119,8 @@ function Stack() {
 export const Features = () => (
   <div className="features">
     <Feature
-      title="agents"
-      copy="Give an agent a name, a model and instructions. Reuse it across tasks."
+      title="bots"
+      copy="Give a bot a name, a model and instructions. It remembers what it learns across tasks."
     >
       <Agents />
     </Feature>
@@ -128,8 +128,8 @@ export const Features = () => (
       title="workers"
       copy={
         <>
-          Type <code>/go</code> to let an agent delegate a task. Peek at each worker’s live output
-          from the same thread.
+          Type <code>/go</code> to let a bot delegate a task. Peek at each worker’s live output from
+          the same thread.
         </>
       }
     >
@@ -180,7 +180,7 @@ export const Features = () => (
     </Feature>
     <Feature
       title="model-stack"
-      copy="Choose a model and effort for each role. Leave a role unassigned to use the agent’s own model."
+      copy="Choose a model and effort for each role. Leave a role unassigned to use the bot’s own model."
     >
       <Stack />
     </Feature>

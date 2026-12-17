@@ -33,7 +33,7 @@ test("the still demo exposes the final result and navigation without autoplay", 
 test("feature examples, release numbers and download have section headings", () => {
   const html = renderToStaticMarkup(<App platform="linux" />);
   for (const title of [
-    "agents",
+    "bots",
     "workers",
     "worktrees",
     "issues",

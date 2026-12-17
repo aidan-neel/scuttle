@@ -35,14 +35,15 @@ export function App({ platform: initial }: { readonly platform: Platform }) {
           <Crest />
           <div className="intro" ref={intro}>
             <h1>
-              Run coding agents <br />
-              in parallel.
+              Bring your own harness, <br />
+              with Bots.
             </h1>
             <p>
-              We built Scuttle to run{" "}
+              Bots are named agents with their own model, instructions and memory. Run them on{" "}
               <a href="https://claude.com/product/claude-code">Claude Code</a>,{" "}
               <a href="https://openai.com/codex/">Codex</a> and{" "}
-              <a href="https://opencode.ai/">OpenCode</a> in one local-first workspace.
+              <a href="https://opencode.ai/">OpenCode</a>, side by side in one local-first
+              workspace.
             </p>
             <div>
               <PlatformPicker platform={platform} onChange={onChange} />
