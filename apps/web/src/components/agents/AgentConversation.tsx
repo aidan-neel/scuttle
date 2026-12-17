@@ -1,3 +1,4 @@
+import { useWorkspaceTarget } from "@/lib/workspaceScope.ts";
 import { describeApiError } from "@scuttle/client-runtime";
 import type {
   Agent,
@@ -41,7 +42,6 @@ import { ThreadTurnList } from "@/components/thread/ThreadTurnList.tsx";
 import { useTranscriptSelection } from "@/components/thread/useTranscriptSelection.ts";
 import { EnvironmentHandoffList } from "@/components/environment/EnvironmentHandoffCard.tsx";
 import { placeHandoffs } from "@/components/environment/handoffPlacement.ts";
-import { RemoteThreadNotice } from "@/components/environment/RemoteThreadNotice.tsx";
 import { VoiceNoticeStack } from "@/components/speech/VoiceNoticeStack.tsx";
 import { ComposerDock } from "@/components/thread/ComposerDock.tsx";
 import { visibleConversationTurns } from "@/components/thread/conversationTurns.ts";
@@ -81,6 +81,8 @@ interface AgentConversationProps {
 }
 
 export function AgentConversation({ agent, detail, onViewAgent, jump }: AgentConversationProps) {
+  const remote = useWorkspaceTarget().kind === "remote";
+  const connecting = useWorkspaceSelector((state) => state.loading) && remote;
   const providers = useWorkspaceSelector((s) => s.providers);
   const work = useWorkspaceSelector((s) => s.agentWork[agent.id]);
   const {
@@ -326,7 +328,6 @@ export function AgentConversation({ agent, detail, onViewAgent, jump }: AgentCon
       </div>
 
       <ComposerDock>
-        <RemoteThreadNotice subject={{ kind: "bot", agent, thread }} />
         <ThreadNotices
           notices={threadNotices({
             submitError,
@@ -367,6 +368,7 @@ export function AgentConversation({ agent, detail, onViewAgent, jump }: AgentCon
             }
             running={isRunning}
             stoppable={waiting !== null}
+            disabled={connecting}
             onSubmit={handleSubmit}
             onStop={isRunning ? handleStop : handleStopWorkers}
           />

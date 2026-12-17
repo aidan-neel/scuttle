@@ -46,6 +46,36 @@ const signedIn = (environments: ReadonlyArray<unknown>) =>
   setRoutes({
     "/api/cloud/status": { status: 200, body: SIGNED_IN },
     "/api/cloud/environments": { status: 200, body: { environments } },
+    "/api/projects/resolve": {
+      status: 200,
+      body: {
+        kind: "resolved",
+        matchedBy: "id",
+        project: {
+          id: "p1",
+          name: "App",
+          path: "/repo/app",
+          cloudProjectId: "git1",
+          isScratch: false,
+        },
+        alternatives: [],
+      },
+    },
+    "/api/environments/env_1/proxy/api/projects/resolve": {
+      status: 200,
+      body: {
+        kind: "resolved",
+        matchedBy: "git-remote",
+        project: {
+          id: "p2",
+          name: "App",
+          path: "/srv/app",
+          cloudProjectId: "git1",
+          isScratch: false,
+        },
+        alternatives: [],
+      },
+    },
   });
 
 const renderDialog = async (
@@ -90,7 +120,7 @@ const pickRadio = async (name: string) => {
 
 describe("MoveEnvironmentDialog", () => {
   test("lists only the other machines and waits for a destination", async () => {
-    signedIn([BUILD_BOX, OFFLINE_BOX]);
+    signedIn([OFFLINE_BOX, BUILD_BOX]);
     await renderDialog();
     await waitForText(document.body, "build-box");
 
@@ -98,14 +128,14 @@ describe("MoveEnvironmentDialog", () => {
       expect.stringContaining("build-box"),
       expect.stringContaining("macbook-pro"),
     ]);
-    expect(document.body.textContent).toContain("Online");
+    expect(document.body.textContent).toContain("Relay");
     expect(document.body.textContent).toContain("Offline");
     expect(route()).toContain("homeserver");
     expect(route()).toContain("Choose a destination");
     expect(moveButton()?.disabled).toBe(true);
   });
 
-  test("updates the route when the destination changes", async () => {
+  test("keeps the chosen route when an offline destination is clicked", async () => {
     signedIn([BUILD_BOX, OFFLINE_BOX]);
     await renderDialog();
     await waitForText(document.body, "build-box");
@@ -115,8 +145,8 @@ describe("MoveEnvironmentDialog", () => {
     expect(route()).not.toContain("Choose a destination");
 
     await pickRadio("macbook-pro");
-    expect(route()).toContain("macbook-pro");
-    expect(route()).not.toContain("build-box");
+    expect(route()).not.toContain("macbook-pro");
+    expect(route()).toContain("build-box");
     expect(document.body.textContent).not.toContain("It waits there until you move it back");
   });
 
@@ -127,8 +157,8 @@ describe("MoveEnvironmentDialog", () => {
     await pickRadio("build-box");
     const change = buttonByText(document.body, "Change");
 
-    expect(change?.getAttribute("aria-expanded")).toBe("false");
-    expect(document.querySelector('[title="/repo/app"]')?.textContent).toBe("/repo/app");
+    expect(document.body.textContent).toContain("Matched by Git remote");
+    expect(document.querySelector('[title="/srv/app"]')?.textContent).toBe("/srv/app");
     expect(document.querySelector("input[aria-label]")).toBeNull();
 
     await act(async () => change?.click());
@@ -159,12 +189,10 @@ describe("MoveEnvironmentDialog", () => {
     expect(document.querySelector('footer [role="alert"]')).not.toBeNull();
   });
 
-  test("a project mismatch retries with the chosen project from the destination proxy", async () => {
+  test("a missing match requires a project from the destination proxy", async () => {
     signedIn([BUILD_BOX]);
     await renderDialog();
     await waitForText(document.body, "build-box");
-    await pickRadio("build-box");
-
     const project = {
       id: "p1",
       name: "App",
@@ -182,8 +210,9 @@ describe("MoveEnvironmentDialog", () => {
       },
     });
 
-    await act(async () => moveButton()?.click());
+    await pickRadio("build-box");
     await waitForText(document.body, "Destination project");
+    expect(moveButton()?.disabled).toBe(true);
     const select = document.querySelector("select");
     if (!select) throw new Error("Missing project picker.");
     await act(async () => {
@@ -256,7 +285,7 @@ describe("MoveEnvironmentDialog", () => {
     expect(radios()[0]?.textContent).toContain("homeserver");
     expect(route()).toContain("build-box");
     expect(route()).toContain("homeserver");
-    expect(document.body.textContent).toContain("Project folder");
+    await waitForText(document.body, "Matched by Git remote");
     expect(document.body.textContent).not.toContain("can’t start turns");
   });
 

@@ -1,9 +1,8 @@
-import { useWorkspaceTarget, threadLocation } from "@/lib/workspaceScope.ts";
+import { threadLocation } from "@/lib/workspaceScope.ts";
 import { Navigate, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { Skeleton } from "skullet/react";
 import { useCrewDelegation } from "@/components/thread/CrewBriefCard.tsx";
-import { RemoteThreadActions } from "@/components/environment/RemoteThreadActions.tsx";
 import { ThreadHeaderMenu } from "@/components/thread/ThreadHeaderMenu.tsx";
 import { ThreadPanels } from "@/components/thread/ThreadPanels.tsx";
 import { ThreadView } from "@/components/thread/ThreadView.tsx";
@@ -13,7 +12,6 @@ import { ConversationPageSkeleton } from "@/components/ui/SkeletonSamples.tsx";
 import { useThreadDetail, useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
 
 export function ThreadPage({ threadId, search }: { threadId: string; search: TurnSearch }) {
-  const target = useWorkspaceTarget();
   const navigate = useNavigate();
   const links = useWorkspaceSelector((s) => s.delegationLinks);
   const detail = useThreadDetail(threadId);
@@ -47,7 +45,7 @@ export function ThreadPage({ threadId, search }: { threadId: string; search: Tur
 
   const crew = useCrewDelegation(threadId);
 
-  if (target.kind === "local" && owningAgentId !== undefined) {
+  if (owningAgentId !== undefined) {
     return (
       <Navigate to="/bots/$agentId" params={{ agentId: owningAgentId }} search={search} replace />
     );
@@ -95,13 +93,7 @@ export function ThreadPage({ threadId, search }: { threadId: string; search: Tur
     <ThreadPanels
       thread={thread}
       turns={detail?.turns}
-      headerMenu={
-        target.kind === "remote" ? (
-          <RemoteThreadActions thread={thread} />
-        ) : (
-          <ThreadHeaderMenu thread={thread} />
-        )
-      }
+      headerMenu={<ThreadHeaderMenu thread={thread} />}
       onSendToThread={async (prompt) => {
         await sendTurn(thread.id, { prompt, modelSelection: thread.modelSelection });
       }}

@@ -1,3 +1,7 @@
+import { OfflineConversation } from "@/components/environment/OfflineConversation.tsx";
+
+import { useFleet } from "@/lib/fleet.tsx";
+import { useResolvedAgent } from "@/lib/useFleetThreads.ts";
 import { describeApiError } from "@scuttle/client-runtime";
 import { botAvatarFor } from "@scuttle/shared/botAvatar";
 import { isAgentId } from "@scuttle/shared/ids";
@@ -17,7 +21,12 @@ import {
   RoutePendingSkeleton,
 } from "@/components/ui/SkeletonSamples.tsx";
 import { useOpenerReturnFocus } from "@/lib/openerReturnFocus.ts";
-import { useThreadDetail, useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
+import {
+  WorkspaceBoundary,
+  useThreadDetail,
+  useWorkspaceActions,
+  useWorkspaceSelector,
+} from "@/lib/workspace.tsx";
 
 export const Route = createFileRoute("/bots/$agentId")({
   pendingMs: 0,
@@ -34,7 +43,33 @@ type LoadState =
 
 function AgentPage() {
   const { agentId } = Route.useParams();
-  return <AgentView key={agentId} agentId={agentId} />;
+
+  const resolved = useResolvedAgent(agentId);
+  const { loading } = useFleet();
+
+  if (resolved.kind === "loading") return <RoutePendingSkeleton />;
+  if (resolved.kind === "connecting" || (resolved.kind === "offline" && loading)) {
+    return <RoutePendingSkeleton />;
+  }
+  if (resolved.kind === "offline") {
+    return (
+      <OfflineConversation
+        subject={{ kind: "agent", agent: resolved.cloudAgent }}
+        hostName={resolved.hostName}
+      />
+    );
+  }
+
+  const page = <AgentView key={agentId} agentId={agentId} />;
+  if (resolved.kind === "live" && resolved.location === "remote") {
+    return (
+      <WorkspaceBoundary key={resolved.environment?.id} controller={resolved.controller}>
+        {page}
+      </WorkspaceBoundary>
+    );
+  }
+
+  return page;
 }
 
 function AgentView({ agentId }: { readonly agentId: string }) {

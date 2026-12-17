@@ -14,7 +14,7 @@ import {
 import type { UiIcon } from "@/components/ui/Icon.tsx";
 import type { Agent, AgentDelegation, Thread } from "@scuttle/contracts";
 import { useRef, useState } from "react";
-import { EnvironmentBadge } from "@/components/environment/EnvironmentBadge.tsx";
+import { useFleet } from "@/lib/fleet.tsx";
 import { warmLinkedEnvironments } from "@/components/environment/linkedEnvironments.ts";
 import { buttonClass } from "@/components/ui/Button.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
@@ -229,14 +229,12 @@ export function AgentHeaderMenu({
 }) {
   const triggerRef = useRef<HTMLButtonElement | null>(null);
   const [costOpen, setCostOpen] = useState(false);
+  const { hasMultipleEnvironments } = useFleet();
   const [moveOpen, setMoveOpen] = useState(false);
-  const busy =
-    primaryThread.status.kind === "running" || primaryThread.status.kind === "needs-input";
   const cost = { primaryThread, delegations };
 
   return (
     <>
-      <EnvironmentBadge environment={agent.environment} />
       <Menu.Root modal={false}>
         <Tooltip content={`${agent.name} options`}>
           <Menu.Trigger
@@ -253,17 +251,17 @@ export function AgentHeaderMenu({
         </Tooltip>
         <MenuPopup label={`${agent.name} actions`} align="end">
           <HeaderCostItem source={cost} onSelect={() => setCostOpen(true)} />
-          <Menu.Item
-            disabled={busy}
-            onClick={() => setMoveOpen(true)}
-            onPointerEnter={warmLinkedEnvironments}
-            onFocus={warmLinkedEnvironments}
-            className={MENU_ITEM_CLASS}
-          >
-            <Icon icon={ArrowLeftRightIcon} className="text-fg-muted" />
-            <span className="flex-1">Move to environment…</span>
-            {busy && <span className="pl-4 text-fg-muted">Running</span>}
-          </Menu.Item>
+          {hasMultipleEnvironments && (
+            <Menu.Item
+              onClick={() => setMoveOpen(true)}
+              onPointerEnter={warmLinkedEnvironments}
+              onFocus={warmLinkedEnvironments}
+              className={MENU_ITEM_CLASS}
+            >
+              <Icon icon={ArrowLeftRightIcon} className="text-fg-muted" />
+              <span className="flex-1">Move to environment…</span>
+            </Menu.Item>
+          )}
           <MenuSeparator />
           <HeaderEntries agent={agent} handlers={handlers} opener={() => triggerRef.current} />
         </MenuPopup>

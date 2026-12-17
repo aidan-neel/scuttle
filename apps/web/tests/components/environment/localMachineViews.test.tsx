@@ -118,19 +118,22 @@ describe("EnvironmentTargetList", () => {
 });
 
 describe("LinkedEnvironmentList", () => {
-  test("marks the server's own machine with a This server pill", async () => {
+  test("marks the server's own machine with a This machine tag and no Unpair button", async () => {
     setLocalHealth(HEALTH);
     setRoutes({
       "/api/cloud/environments": { status: 200, body: { environments: [SELF_BOX, BUILD] } },
     });
     const host = await renderComponent(
-      () => <LinkedEnvironmentList refreshToken={0} />,
+      () => <LinkedEnvironmentList refreshToken={0} signedIn onSignIn={() => undefined} />,
       "build-box",
     );
     const rows = host.textContent ?? "";
 
     expect(rows).toContain("Aidan-PC");
-    expect(rows.match(/This server/g)).toHaveLength(1);
+    expect(rows.match(/Aidan-PC/g)).toHaveLength(1);
+    expect(rows).toContain("This machine");
+    expect(buttonNamed(host, "Unpair Aidan-PC")).toBeNull();
+    expect(buttonNamed(host, "Unpair build-box")).not.toBeNull();
   });
 });
 
@@ -195,19 +198,19 @@ describe("in the desktop app on a Mac", () => {
     expect(host.textContent).toContain("build-box");
   });
 
-  test("Settings still lists this machine's link so it can be removed", async () => {
+  test("Settings lists this machine without an Unpair button and Unpairs other machines", async () => {
     openDesktopApp();
     setRoutes({
       "/api/cloud/environments": { status: 200, body: { environments: [OWN_LINK, BUILD] } },
     });
     const host = await renderComponent(
-      () => <LinkedEnvironmentList refreshToken={0} />,
+      () => <LinkedEnvironmentList refreshToken={0} signedIn onSignIn={() => undefined} />,
       "build-box",
     );
 
-    expect(buttonNamed(host, `Remove ${OWN_HOST}`)).not.toBeNull();
-    expect(buttonNamed(host, "Remove build-box")).not.toBeNull();
-    expect(host.textContent?.match(/This machine/g)).toHaveLength(1);
+    expect(buttonNamed(host, `Unpair ${OWN_HOST}`)).toBeNull();
+    expect(buttonNamed(host, "Unpair build-box")).not.toBeNull();
+    expect(host.textContent).toContain("This machine");
   });
 });
 

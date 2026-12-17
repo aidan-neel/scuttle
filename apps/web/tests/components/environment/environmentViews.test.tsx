@@ -102,7 +102,7 @@ describe("EnvironmentTargetList", () => {
     expect(markup.match(/role="radio"/g)).toHaveLength(1);
     expect(markup).toContain("workstation");
     expect(markup).toContain("Linux · x64 · ws.local");
-    expect(markup).toContain("Online");
+    expect(markup).toContain("Relay");
     expect(markup).not.toContain("Current");
     expect(markup).not.toContain("data-disabled");
   });
@@ -135,6 +135,7 @@ describe("EnvironmentTargetList", () => {
 
     expect(markup).toContain("macbook-pro");
     expect(markup).toContain(">Offline<");
+    expect(markup).toContain("data-disabled");
   });
 
   test("renders nothing when there is no other machine to move to", () => {

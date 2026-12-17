@@ -1,3 +1,8 @@
+import { OfflineConversation } from "@/components/environment/OfflineConversation.tsx";
+import { ConnectingConversation } from "@/components/thread/ThreadView.tsx";
+import { useFleet } from "@/lib/fleet.tsx";
+import { useResolvedThread } from "@/lib/useFleetThreads.ts";
+import { WorkspaceBoundary } from "@/lib/workspace.tsx";
 import { createFileRoute } from "@tanstack/react-router";
 import { ThreadPage } from "@/components/thread/ThreadPage.tsx";
 import { parseTurnSearch } from "@/components/thread/turnSearch.ts";
@@ -12,5 +17,38 @@ export const Route = createFileRoute("/threads/$threadId")({
 });
 
 function ThreadRoute() {
-  return <ThreadPage threadId={Route.useParams().threadId} search={Route.useSearch()} />;
+  const { threadId } = Route.useParams();
+  const search = Route.useSearch();
+  const resolved = useResolvedThread(threadId);
+  const { loading } = useFleet();
+
+  if (resolved.kind === "loading") return <RoutePendingSkeleton />;
+  if (resolved.kind === "connecting" || (resolved.kind === "offline" && loading)) {
+    return (
+      <ConnectingConversation
+        id={threadId}
+        title={resolved.cloudThread?.title}
+        hostName={resolved.hostName}
+      />
+    );
+  }
+  if (resolved.kind === "offline") {
+    return (
+      <OfflineConversation
+        subject={{ kind: "thread", thread: resolved.cloudThread }}
+        hostName={resolved.hostName}
+      />
+    );
+  }
+
+  const page = <ThreadPage threadId={threadId} search={search} />;
+  if (resolved.kind === "live" && resolved.location === "remote") {
+    return (
+      <WorkspaceBoundary key={resolved.environment?.id} controller={resolved.controller}>
+        {page}
+      </WorkspaceBoundary>
+    );
+  }
+
+  return page;
 }
