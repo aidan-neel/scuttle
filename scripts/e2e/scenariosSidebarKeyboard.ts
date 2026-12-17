@@ -6,8 +6,7 @@ import { STUB_PR_LIST } from "./scenariosPrWatch.ts";
 
 const ACTIVE = "document.activeElement?.outerHTML.slice(0, 160)";
 const SEARCH_INPUT = 'input[aria-label="Search agents, threads, messages, and projects"]';
-const FOOTER_LINKS =
-  'a[aria-label="Issues"], a[aria-label="Pull requests"], a[aria-label="Settings"]';
+const FOOTER_LINKS = 'a[aria-label="Issues"], a[aria-label="Settings"]';
 const LOGO_LINK = "aside .desktop-drag a";
 
 const focusSettlesOn = (page: Page, expression: string, timeoutMs = 3_000) =>
@@ -69,13 +68,7 @@ const keepOnlyThreads = async ({ h }: ScenarioContext, keep: ReadonlyArray<strin
 };
 
 const footerLinks = async ({ page, check }: ScenarioContext) => {
-  await checkTabbable(
-    page,
-    check,
-    "Issues, Pull requests and Settings are tabbable",
-    FOOTER_LINKS,
-    3,
-  );
+  await checkTabbable(page, check, "Issues and Settings are tabbable", FOOTER_LINKS, 2);
   await checkTabbable(page, check, "The Scuttle logo link is tabbable", LOGO_LINK, 1);
 };
 
@@ -221,7 +214,6 @@ const sidebarKeyboard: Scenario = {
     await ctx.shot("menu-settle-focus");
     await unsettleLastFromKeyboard(ctx);
     await searchPage(ctx, "issues", "/issues");
-    await searchPage(ctx, "prs", "/pulls");
     await searchPage(ctx, "settings", "/settings");
     await filterFromBotMenu(ctx, agentId);
   },

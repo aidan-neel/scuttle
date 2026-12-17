@@ -1,9 +1,7 @@
 import {
   ArrowLeft as ArrowLeftIcon,
-  Command as CommandIcon,
   ListCheck as ListCheckIcon,
   EditOne as EditOneIcon,
-  GitPullRequest as GitPullRequestIcon,
   Search as SearchIcon,
   Cog as CogIcon,
   PanelLeftSolid as PanelLeftSolidIcon,
@@ -76,8 +74,6 @@ const SidebarBody = memo(function SidebarBody({
   const needsYouCount = useWorkspaceSelector((s) => s.needsYouIssueCount);
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   const isIssues = pathname === "/issues";
-  const isPulls = pathname === "/pulls";
-  const isSkills = pathname === "/skills";
   const { settleThread } = useWorkspaceActions();
   const leaveSettings = useLeaveSettings();
   const { projectId: filterProjectId, setProjectId: setProjectFilter } = useThreadFilter();
@@ -173,26 +169,6 @@ const SidebarBody = memo(function SidebarBody({
                     {needsYouCount > 9 ? "9+" : needsYouCount}
                   </span>
                 )}
-              </Link>
-            </Tooltip>
-            <Tooltip content="Pull requests">
-              <Link
-                to="/pulls"
-                aria-label="Pull requests"
-                tabIndex={0}
-                className={buttonClass("ghost", "icon", isPulls ? "bg-fg/7 text-fg" : undefined)}
-              >
-                <Icon icon={GitPullRequestIcon} />
-              </Link>
-            </Tooltip>
-            <Tooltip content="Skills">
-              <Link
-                to="/skills"
-                aria-label="Skills"
-                tabIndex={0}
-                className={buttonClass("ghost", "icon", isSkills ? "bg-fg/7 text-fg" : undefined)}
-              >
-                <Icon icon={CommandIcon} />
               </Link>
             </Tooltip>
             {isSettings ? (

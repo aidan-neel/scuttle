@@ -202,12 +202,19 @@ const unsettleFromKeyboard = async (title: string) => {
 };
 
 describe("Sidebar footer from the keyboard", () => {
-  test("Issues, Pull requests and Settings are in the WebKit Tab order", async () => {
+  test("Issues and Settings are in the WebKit Tab order", async () => {
     await renderSidebar([OPEN]);
 
-    for (const label of ["Issues", "Pull requests", "Settings"]) {
+    for (const label of ["Issues", "Settings"]) {
       expect(byLabel(label).getAttribute("tabindex")).toBe("0");
     }
+  });
+
+  test("the hidden Pull requests and Skills pages have no footer link", async () => {
+    const host = await renderSidebar([OPEN]);
+
+    expect(host.querySelector('a[aria-label="Pull requests"]')).toBeNull();
+    expect(host.querySelector('a[aria-label="Skills"]')).toBeNull();
   });
 
   test("the Scuttle logo link is in the WebKit Tab order", async () => {
