@@ -1,5 +1,9 @@
 import { createScuttleCloudFleetApi, resourceValue } from "@scuttle/client-runtime";
-import type { SwapCloudEnvironmentRequest } from "@scuttle/contracts";
+import type {
+  SwapCloudEnvironmentRequest,
+  UpdateCloudAgentRequest,
+  UpdateCloudThreadRequest,
+} from "@scuttle/contracts";
 import { useEffect, useState } from "react";
 import { signedInUser, useCloudAccount } from "./cloudAccount.ts";
 import { resolveDesktopServerUrl } from "./desktopBridge.ts";
@@ -65,14 +69,38 @@ export function useCloudFleetState() {
     cloudAgents: snapshot?.cloudAgents ?? [],
     cloudThreads: snapshot?.cloudThreads ?? [],
     refreshCloudFleet,
-    async swapCloudAgentEnvironment(id: string, input: SwapCloudEnvironmentRequest) {
+    async updateCloudThread(id: string, input: UpdateCloudThreadRequest) {
+      const client = await signedInClient();
+      const saved = await client.updateCloudThread(id, input);
+      refreshCloudFleet();
+
+      return saved;
+    },
+    async deleteCloudThread(id: string) {
+      const client = await signedInClient();
+      await client.deleteCloudThread(id);
+      refreshCloudFleet();
+    },
+    async updateCloudAgent(id: string, input: UpdateCloudAgentRequest) {
+      const client = await signedInClient();
+      const saved = await client.updateCloudAgent(id, input);
+      refreshCloudFleet();
+
+      return saved;
+    },
+    async deleteCloudAgent(id: string) {
+      const client = await signedInClient();
+      await client.deleteCloudAgent(id);
+      refreshCloudFleet();
+    },
+    async moveCloudAgentEnvironment(id: string, input: SwapCloudEnvironmentRequest) {
       const client = await signedInClient();
       const saved = await client.swapAgentEnvironment(id, input);
       refreshCloudFleet();
 
       return saved;
     },
-    async swapCloudThreadEnvironment(id: string, input: SwapCloudEnvironmentRequest) {
+    async moveCloudThreadEnvironment(id: string, input: SwapCloudEnvironmentRequest) {
       const client = await signedInClient();
       const saved = await client.swapThreadEnvironment(id, input);
       refreshCloudFleet();

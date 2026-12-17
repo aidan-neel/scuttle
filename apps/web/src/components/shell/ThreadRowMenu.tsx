@@ -19,7 +19,7 @@ import {
   TrashTwo as TrashTwoIcon,
   Users as UsersIcon,
 } from "@mynaui/icons-react";
-import type { OrganizeThreadInput, Thread } from "@scuttle/contracts";
+import type { CloudThread, OrganizeThreadInput, Thread } from "@scuttle/contracts";
 import { useRef, useState } from "react";
 import { buttonClass } from "@/components/ui/Button.tsx";
 import { Icon, type UiIcon } from "@/components/ui/Icon.tsx";
@@ -35,16 +35,21 @@ import {
 import { Tooltip } from "@/components/ui/Tooltip.tsx";
 import { focusIsLost } from "@/lib/editorReturnFocus.ts";
 
+export type ThreadSubject = Thread | CloudThread;
+
+export const isCloudThread = (thread: ThreadSubject): thread is CloudThread =>
+  "bindingVersion" in thread;
+
 export interface ThreadRowActions {
-  readonly open: (threadId: Thread["id"]) => void;
-  readonly settle: (thread: Thread) => void;
-  readonly stop: (threadId: Thread["id"]) => void;
-  readonly remove: (thread: Thread) => void;
-  readonly rename: (thread: Thread) => void;
+  readonly open: (threadId: string) => void;
+  readonly settle: (thread: ThreadSubject) => void;
+  readonly stop: (thread: Thread) => void;
+  readonly remove: (thread: ThreadSubject) => void;
+  readonly rename: (thread: ThreadSubject) => void;
   readonly openWorkers: (thread: Thread) => void;
-  readonly moveEnvironment: (thread: Thread) => void;
+  readonly moveEnvironment: (thread: ThreadSubject) => void;
   readonly promoteToBot: (thread: Thread) => void;
-  readonly organize: (thread: Thread, input: OrganizeThreadInput) => void;
+  readonly organize: (thread: ThreadSubject, input: OrganizeThreadInput) => void;
   readonly snooze: (thread: Thread) => void;
 }
 
@@ -63,14 +68,17 @@ type ThreadMenuEntry =
   | { readonly kind: "separator"; readonly id: string };
 
 export const threadMenuEntries = (
-  thread: Thread,
+  thread: ThreadSubject,
   actions: ThreadRowActions,
   workerCount: number,
   promotable: boolean,
+  showMove = true,
 ): ReadonlyArray<ThreadMenuEntry> => {
-  const busy = thread.status.kind === "running" || thread.status.kind === "needs-input";
+  const cloud = isCloudThread(thread);
+  const status = cloud ? null : thread.status;
+  const busy = status?.kind === "running" || status?.kind === "needs-input";
   const workers: ReadonlyArray<ThreadMenuEntry> =
-    workerCount > 0
+    !cloud && workerCount > 0
       ? [
           {
             kind: "item",
@@ -78,74 +86,91 @@ export const threadMenuEntries = (
             label: "Workers",
             icon: UsersIcon,
             detail: String(workerCount),
-            onSelect: () => actions.openWorkers(thread),
+            onSelect: () => {
+              if (!cloud) actions.openWorkers(thread);
+            },
           },
         ]
       : [];
 
-  const promote: ReadonlyArray<ThreadMenuEntry> = promotable
-    ? [
-        {
-          kind: "item",
-          id: "promote-to-bot",
-          label: "Promote to agent…",
-          icon: RocketIcon,
-          disabled: busy,
-          ...(busy ? { detail: "Running" } : {}),
-          onSelect: () => actions.promoteToBot(thread),
-        },
-      ]
-    : [];
+  const promote: ReadonlyArray<ThreadMenuEntry> =
+    !cloud && promotable
+      ? [
+          {
+            kind: "item",
+            id: "promote-to-bot",
+            label: "Promote to agent…",
+            icon: RocketIcon,
+            disabled: busy,
+            ...(busy ? { detail: "Running" } : {}),
+            onSelect: () => {
+              if (!cloud) actions.promoteToBot(thread);
+            },
+          },
+        ]
+      : [];
 
-  const snoozed = thread.snoozedUntil !== undefined;
-  const archived = thread.archivedAt !== undefined;
+  const snoozed = !cloud && thread.snoozedUntil !== undefined;
+  const archived = thread.archivedAt != null;
+  const pinned = thread.pinnedAt != null;
+  const unread = thread.unreadAt != null;
+  const settled = cloud && thread.settledAt != null;
+  const snooze: ReadonlyArray<ThreadMenuEntry> = cloud
+    ? []
+    : [
+        snoozed
+          ? {
+              kind: "item",
+              id: "unsnooze",
+              label: "Unsnooze",
+              icon: AlarmClockXIcon,
+              removesRow: true,
+              onSelect: () => {
+                if (!cloud) actions.organize(thread, { action: "unsnooze" });
+              },
+            }
+          : {
+              kind: "item",
+              id: "snooze",
+              label: "Snooze…",
+              icon: AlarmClockSnoozeIcon,
+              disabled: status?.kind === "needs-input",
+              onSelect: () => {
+                if (!cloud) actions.snooze(thread);
+              },
+            },
+      ];
   const triage: ReadonlyArray<ThreadMenuEntry> = [
-    thread.pinnedAt === undefined
+    pinned
       ? {
-          kind: "item",
-          id: "pin",
-          label: "Pin thread",
-          icon: BookmarkIcon,
-          onSelect: () => actions.organize(thread, { action: "pin" }),
-        }
-      : {
           kind: "item",
           id: "unpin",
           label: "Unpin thread",
           icon: BookmarkMinusIcon,
           onSelect: () => actions.organize(thread, { action: "unpin" }),
-        },
-    snoozed
-      ? {
-          kind: "item",
-          id: "unsnooze",
-          label: "Unsnooze",
-          icon: AlarmClockXIcon,
-          removesRow: true,
-          onSelect: () => actions.organize(thread, { action: "unsnooze" }),
         }
       : {
           kind: "item",
-          id: "snooze",
-          label: "Snooze…",
-          icon: AlarmClockSnoozeIcon,
-          disabled: thread.status.kind === "needs-input",
-          onSelect: () => actions.snooze(thread),
+          id: "pin",
+          label: "Pin thread",
+          icon: BookmarkIcon,
+          onSelect: () => actions.organize(thread, { action: "pin" }),
         },
-    thread.unreadAt === undefined
+    ...snooze,
+    unread
       ? {
-          kind: "item",
-          id: "mark-unread",
-          label: "Mark as unread",
-          icon: ChatDotsIcon,
-          onSelect: () => actions.organize(thread, { action: "mark_unread" }),
-        }
-      : {
           kind: "item",
           id: "mark-read",
           label: "Mark as read",
           icon: ChatCheckIcon,
           onSelect: () => actions.organize(thread, { action: "mark_read" }),
+        }
+      : {
+          kind: "item",
+          id: "mark-unread",
+          label: "Mark as unread",
+          icon: ChatDotsIcon,
+          onSelect: () => actions.organize(thread, { action: "mark_unread" }),
         },
     {
       kind: "item",
@@ -156,6 +181,54 @@ export const threadMenuEntries = (
       onSelect: () => actions.organize(thread, { action: archived ? "unarchive" : "archive" }),
     },
   ];
+
+  const move: ReadonlyArray<ThreadMenuEntry> = showMove
+    ? [
+        {
+          kind: "item",
+          id: "move-environment",
+          label: "Move to environment…",
+          icon: ArrowLeftRightIcon,
+          disabled: busy,
+          ...(busy ? { detail: "Running" } : {}),
+          onSelect: () => actions.moveEnvironment(thread),
+        },
+      ]
+    : [];
+
+  const finish: ReadonlyArray<ThreadMenuEntry> = settled
+    ? [
+        {
+          kind: "item",
+          id: "reopen",
+          label: "Reopen thread",
+          icon: InboxUpIcon,
+          removesRow: true,
+          onSelect: () => actions.organize(thread, { action: "unsettle" }),
+        },
+      ]
+    : busy
+      ? [
+          {
+            kind: "item",
+            id: "stop",
+            label: "Stop turn",
+            icon: StopIcon,
+            onSelect: () => {
+              if (!cloud) actions.stop(thread);
+            },
+          },
+        ]
+      : [
+          {
+            kind: "item",
+            id: "settle",
+            label: "Settle thread",
+            icon: CheckIcon,
+            removesRow: true,
+            onSelect: () => actions.settle(thread),
+          },
+        ];
 
   return [
     {
@@ -185,32 +258,9 @@ export const threadMenuEntries = (
         void navigator.clipboard?.writeText(thread.title);
       },
     },
-    {
-      kind: "item",
-      id: "move-environment",
-      label: "Move to environment…",
-      icon: ArrowLeftRightIcon,
-      disabled: busy,
-      ...(busy ? { detail: "Running" } : {}),
-      onSelect: () => actions.moveEnvironment(thread),
-    },
+    ...move,
     ...promote,
-    busy
-      ? {
-          kind: "item",
-          id: "stop",
-          label: "Stop turn",
-          icon: StopIcon,
-          onSelect: () => actions.stop(thread.id),
-        }
-      : {
-          kind: "item",
-          id: "settle",
-          label: "Settle thread",
-          icon: CheckIcon,
-          removesRow: true,
-          onSelect: () => actions.settle(thread),
-        },
+    ...finish,
     { kind: "separator", id: "sep-danger" },
     {
       kind: "item",
@@ -240,10 +290,11 @@ function EntryContent({ entry }: { readonly entry: Extract<ThreadMenuEntry, { ki
 }
 
 interface ThreadMenuProps {
-  readonly thread: Thread;
+  readonly thread: ThreadSubject;
   readonly actions: ThreadRowActions;
   readonly workerCount: number;
   readonly promotable: boolean;
+  readonly showMove?: boolean;
 }
 
 export function ThreadContextMenuContent({
@@ -251,10 +302,11 @@ export function ThreadContextMenuContent({
   actions,
   workerCount,
   promotable,
+  showMove = true,
 }: ThreadMenuProps) {
   return (
     <ContextMenuPopup label={`${thread.title} actions`}>
-      {threadMenuEntries(thread, actions, workerCount, promotable).map((entry) =>
+      {threadMenuEntries(thread, actions, workerCount, promotable, showMove).map((entry) =>
         entry.kind === "separator" ? (
           <ContextMenuSeparator key={entry.id} />
         ) : (
@@ -279,7 +331,13 @@ const TRIGGER_CLASS = "data-popup-open:bg-(--wash) data-popup-open:text-fg";
  * would otherwise mount a menu root, trigger and portal for every one of them on boot. A mouse
  * hover or the click itself engages it, so the first click on the placeholder opens the menu.
  */
-export function ThreadRowOptions({ thread, actions, workerCount, promotable }: ThreadMenuProps) {
+export function ThreadRowOptions({
+  thread,
+  actions,
+  workerCount,
+  promotable,
+  showMove = true,
+}: ThreadMenuProps) {
   const [engaged, setEngaged] = useState(false);
   const [opened, setOpened] = useState(false);
 
@@ -290,6 +348,7 @@ export function ThreadRowOptions({ thread, actions, workerCount, promotable }: T
         actions={actions}
         workerCount={workerCount}
         promotable={promotable}
+        showMove={showMove}
         defaultOpen={opened}
       />
     );
@@ -323,6 +382,7 @@ export function ThreadRowMenu({
   actions,
   workerCount,
   promotable,
+  showMove = true,
   defaultOpen = false,
 }: ThreadMenuProps & { readonly defaultOpen?: boolean }) {
   const triggerRef = useRef<HTMLButtonElement | null>(null);
@@ -351,7 +411,7 @@ export function ThreadRowMenu({
         </Menu.Trigger>
       </Tooltip>
       <MenuPopup label={`${thread.title} actions`} popupRef={popupRef}>
-        {threadMenuEntries(thread, actions, workerCount, promotable).map((entry) =>
+        {threadMenuEntries(thread, actions, workerCount, promotable, showMove).map((entry) =>
           entry.kind === "separator" ? (
             <MenuSeparator key={entry.id} />
           ) : (

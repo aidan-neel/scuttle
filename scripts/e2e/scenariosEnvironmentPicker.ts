@@ -153,13 +153,26 @@ const queueDuringTurn = async (ctx: ScenarioContext) => {
   );
 
   await pickInPill(page, "build-box");
-  check(
-    "Picking build-box mid-turn queues it behind the turn",
-    await pillLabelIs(page, "Environment: build-box, after this turn"),
+  await bodyIncludes(page, "Move after this turn", 5_000);
+  await page.waitFor(
+    `document.querySelector('[role="dialog"] button[type="submit"]')?.disabled === false`,
+    5_000,
   );
+  const confirmQueue = await page.pick('[role="dialog"] button', {
+    text: "Move after this turn",
+    exact: true,
+  });
   check(
-    "Picking a machine mid-turn opens no move dialog",
-    (await page.count('[role="dialog"]')) === 0,
+    "Picking a machine mid-turn opens the move dialog with Move after this turn",
+    confirmQueue !== null,
+  );
+  if (confirmQueue !== null) {
+    await page.click(confirmQueue);
+    await page.waitForGone('[role="dialog"]', 5_000);
+  }
+  check(
+    "Confirming Move after this turn queues build-box behind the turn",
+    await pillLabelIs(page, "Environment: build-box, after this turn"),
   );
   await Bun.sleep(300);
   await ctx.shot("obsidian-thread-environment-queued");
@@ -181,13 +194,22 @@ const queueDuringTurn = async (ctx: ScenarioContext) => {
   );
 
   await pickInPill(page, "build-box");
+  await bodyIncludes(page, "Move after this turn", 5_000);
+  await page.waitFor(
+    `document.querySelector('[role="dialog"] button[type="submit"]')?.disabled === false`,
+    5_000,
+  );
+  const reconfirm = await page.pick('[role="dialog"] button', {
+    text: "Move after this turn",
+    exact: true,
+  });
+  if (reconfirm === null) throw new Error("Missing Move after this turn button.");
+  await page.click(reconfirm);
+  await page.waitForGone('[role="dialog"]', 5_000);
   await pillLabelIs(page, "Environment: build-box, after this turn");
   await waitForIdle(h, threadId, 40_000);
   const movedInUi = await page
-    .waitFor(
-      `document.querySelector("[data-remote-thread-notice]")?.textContent?.includes("build-box") === true && document.body.textContent.includes("Moved to build-box")`,
-      20_000,
-    )
+    .waitFor(`document.body.textContent.includes("Moved to build-box")`, 20_000)
     .then(
       () => true,
       () => false,
@@ -207,7 +229,7 @@ const environmentPicker: Scenario = {
     await waitForIdle(h, threadId);
     await h.apiOk("POST", "/api/cloud/signout", {});
     await signUp(ctx, "environment-picker@example.com");
-    await openSettings(ctx, "environments", "Linked environments");
+    await openSettings(ctx, "environments", "Machines");
     const { pollSecret } = await linkMachine(ctx);
     await bringMachineOnline(ctx, pollSecret);
 

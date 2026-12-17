@@ -1,132 +1,50 @@
-import type {
-  Agent,
-  CloudAgent,
-  CloudThread,
-  EnvironmentBinding,
-  Thread,
-} from "@scuttle/contracts";
-import { useState, useSyncExternalStore } from "react";
-import { isReachable, useFleet } from "./fleet.tsx";
-import { collectDelegatedThreadIds, selectSidebarThreads } from "./sidebarThreads.ts";
+﻿import { useSyncExternalStore, useState } from "react";
+import { useFleet } from "./fleet.tsx";
+import {
+  buildEnvironmentHostCounts,
+  buildUnifiedAgents,
+  buildUnifiedThreads,
+  makeCloudHostResolver,
+  resolveAgentTarget,
+  resolveThreadTarget,
+  type ResolvedAgent,
+  type ResolvedThread,
+  type UnifiedAgentInput,
+  type UnifiedAgentRow,
+  type UnifiedThreadInput,
+  type UnifiedThreadRow,
+} from "./fleetSelectors.ts";
 import type { WorkspaceController } from "./workspaceController.ts";
 import type { WorkspaceState } from "./workspaceReducer.ts";
 
-type Selection = string | null | undefined;
+export type * from "./fleetSelectors.ts";
+export {
+  buildEnvironmentHostCounts,
+  buildUnifiedAgents,
+  buildUnifiedThreads,
+  makeCloudHostResolver,
+  resolveAgentTarget,
+  resolveThreadTarget,
+} from "./fleetSelectors.ts";
 
-const matches = (selected: Selection, id: string | null | undefined, selfId: Selection) =>
-  selected === undefined || selected === (id === selfId ? null : (id ?? null));
-
-type AgentRow =
-  | { kind: "local"; agent: Agent }
-  | { kind: "remote"; agent: Agent; environment: EnvironmentBinding }
-  | { kind: "cloud"; agent: CloudAgent };
-
-export function mergeFleetAgents(
-  local: readonly Agent[],
-  remote: readonly { environment: EnvironmentBinding; agents: readonly Agent[] }[],
-  selected: Selection,
-  selfId: Selection,
-  cloud: readonly CloudAgent[],
-) {
-  const agents = new Map<string, AgentRow>();
-  const synced = new Set(cloud.filter((a) => !a.deletedAt).map((a) => a.id));
-
-  for (const agent of local) {
-    if (agent.environment && synced.has(agent.id)) continue;
-    agents.set(agent.id, { kind: "local", agent });
-  }
-
-  for (const { environment, agents: live } of remote) {
-    for (const agent of live) {
-      if (agents.has(agent.id) || (agent.environment && synced.has(agent.id))) continue;
-      agents.set(agent.id, { kind: "remote", agent, environment });
-    }
-  }
-
-  for (const agent of cloud) {
-    if (!agent.deletedAt && !agents.has(agent.id)) agents.set(agent.id, { kind: "cloud", agent });
-  }
-
-  return [...agents.values()].filter((row) => {
-    if (row.kind === "cloud") return matches(selected, row.agent.environmentId, selfId);
-
-    return matches(selected, row.kind === "remote" ? row.environment.id : null, selfId);
-  });
-}
-
-interface RemoteThreads {
-  readonly environment: EnvironmentBinding;
-  readonly threads: readonly Thread[];
-}
-
-const row = (thread: Thread, host?: EnvironmentBinding, selfId?: string | null) => {
-  const pointer = thread.environment && thread.remoteThreadId;
-  const destination = pointer ? thread.environment : host;
-  const environment = destination?.id === selfId ? undefined : destination;
-  const threadId = pointer || thread.id;
-
-  return {
-    kind: "live" as const,
-    thread,
-    threadId,
-    environment,
-    key: JSON.stringify([environment?.id, threadId]),
-  };
-};
-
-type FleetThreadRow =
-  | ReturnType<typeof row>
-  | {
-      kind: "cloud";
-      thread: CloudThread;
-      threadId: string;
-      environment: undefined;
-      key: string;
-    };
-
-export function mergeFleetThreads(
-  local: readonly Thread[],
-  remote: readonly RemoteThreads[],
-  selected?: string | null,
-  selfId?: string | null,
-  cloud: readonly CloudThread[] = [],
-) {
-  const rows = new Map<string, FleetThreadRow>();
-  const live = new Set<string>();
-  const add = (thread: Thread, host?: EnvironmentBinding) => {
-    const item = row(thread, host, selfId);
-    if (!thread.remoteThreadId) live.add(thread.id);
-    if (!matches(selected, item.environment?.id, selfId)) return;
-    if (!thread.remoteThreadId || !rows.has(item.key)) rows.set(item.key, item);
-  };
-  for (const thread of local) add(thread);
-  for (const { environment, threads } of remote) {
-    for (const thread of threads) add(thread, environment);
-  }
-
-  for (const thread of cloud) {
-    if (thread.deletedAt || thread.agentId || live.has(thread.id)) continue;
-    if (!matches(selected, thread.environmentId, selfId)) continue;
-    const key = JSON.stringify([
-      thread.environmentId === selfId ? null : thread.environmentId,
-      thread.id,
-    ]);
-    rows.set(key, { kind: "cloud", thread, threadId: thread.id, environment: undefined, key });
-  }
-
-  return [...rows.values()].sort((a, b) => b.thread.updatedAt.localeCompare(a.thread.updatedAt));
+interface FleetSnapshotStore {
+  readonly local: WorkspaceController | null;
+  readonly remotes: ReadonlyMap<string, WorkspaceController>;
+  readonly subscribe: (listener: () => void) => () => void;
+  readonly read: () => readonly WorkspaceState[];
 }
 
 function fleetSnapshot(
   local: WorkspaceController | null,
   remotes: ReadonlyMap<string, WorkspaceController>,
-) {
+): FleetSnapshotStore {
   const controllers = local ? [local, ...remotes.values()] : [...remotes.values()];
-  let snapshot: readonly WorkspaceState[] = [];
+  let snapshot: readonly WorkspaceState[] = controllers.map(({ store }) => store.getState());
+
   return {
-    remotes,
     local,
-    subscribe(listener: () => void) {
+    remotes,
+    subscribe(listener) {
       const unsubscribers = controllers.map(({ store }) => store.subscribe(listener));
       return () => {
         for (const unsubscribe of unsubscribers) unsubscribe();
@@ -141,86 +59,132 @@ function fleetSnapshot(
   };
 }
 
-const visible = (state: WorkspaceState) =>
-  selectSidebarThreads(
-    state.threads,
-    {
-      agentThreadIds: state.agentThreadIds,
-      delegatedThreadIds: collectDelegatedThreadIds(
-        state.delegationLinks,
-        state.agentWork,
-        state.threadDelegations,
-      ),
-    },
-    null,
-  );
-
-function useFleetSources(includeLocal: boolean) {
+function useFleetSources() {
   const fleet = useFleet();
-  const { remotes, machines, all, current, selfId, cloud } = fleet;
-  const local = includeLocal ? fleet.local : null;
+  const { local, remotes, machines, selfId, cloud } = fleet;
   const [store, setStore] = useState(() => fleetSnapshot(local, remotes));
   if (store.local !== local || store.remotes !== remotes) setStore(fleetSnapshot(local, remotes));
   const snapshot = useSyncExternalStore(store.subscribe, store.read, store.read);
-  const ids = [...store.remotes.keys()];
-  const remote = snapshot.slice(local ? 1 : 0).flatMap((state, index) => {
-    const machine = machines.find((entry) => entry.environment.id === ids[index]);
-
-    return machine && isReachable(machine)
-      ? [{ environment: machine.environment, state, agents: state.agents }]
-      : [];
+  const activeLocal = store.local;
+  const localState = activeLocal ? snapshot[0] : undefined;
+  const offset = activeLocal ? 1 : 0;
+  const remoteSources = [...store.remotes].flatMap(([id, controller], index) => {
+    const machine = machines.find((entry) => String(entry.environment.id) === id);
+    const state = snapshot[offset + index];
+    if (machine === undefined || state === undefined) return [];
+    return [{ environment: machine.environment, controller, state }];
   });
 
   return {
-    primary: local ? snapshot[0] : undefined,
-    selected: all ? undefined : (current?.environment.id ?? null),
-    remote,
+    local:
+      activeLocal && localState !== undefined
+        ? { controller: activeLocal, state: localState }
+        : null,
+    remotes: remoteSources,
+    machines,
     selfId,
-    cloud,
+    cloudAgents: cloud?.cloudAgents ?? [],
+    cloudThreads: cloud?.cloudThreads ?? [],
+    localLoading: localState?.loading === true,
+    remoteLoading: remoteSources.some(({ state }) => state.loading),
+    remoteFailed: remoteSources.some(({ state }) => state.error !== null),
+    cloudLoading: cloud?.loading === true,
+    fleetLoading: fleet.loading,
   };
 }
 
-export function useFleetAgents(agents: readonly Agent[]) {
-  const { remote, selected, selfId, cloud } = useFleetSources(false);
+const threadInputOf = (sources: ReturnType<typeof useFleetSources>): UnifiedThreadInput => ({
+  local: sources.local,
+  remotes: sources.remotes,
+  cloudAgents: sources.cloudAgents,
+  cloudThreads: sources.cloudThreads,
+  selfId: sources.selfId,
+  resolveCloudHost: makeCloudHostResolver(sources.machines, sources.selfId),
+});
 
-  return mergeFleetAgents(agents, remote, selected, selfId, cloud?.cloudAgents ?? []);
+const agentInputOf = (sources: ReturnType<typeof useFleetSources>): UnifiedAgentInput => ({
+  local:
+    sources.local === null
+      ? null
+      : { controller: sources.local.controller, agents: sources.local.state.agents },
+  remotes: sources.remotes.map(({ environment, controller, state }) => ({
+    environment,
+    controller,
+    agents: state.agents,
+  })),
+  cloud: sources.cloudAgents,
+  resolveCloudHost: makeCloudHostResolver(sources.machines, sources.selfId),
+});
+
+export function useUnifiedAgents(): {
+  readonly rows: readonly UnifiedAgentRow[];
+  readonly loading: boolean;
+} {
+  const sources = useFleetSources();
+  return {
+    rows: buildUnifiedAgents(agentInputOf(sources)),
+    loading:
+      sources.fleetLoading || sources.cloudLoading || sources.localLoading || sources.remoteLoading,
+  };
 }
 
-export function useSidebarCloudThreads() {
-  const { cloud, selfId, current, all } = useFleet();
-  const primary = new Set(cloud?.cloudAgents.map((agent) => agent.primaryThreadId));
-  const selected = all ? undefined : (current?.environment.id ?? null);
+export function useUnifiedThreads(): {
+  readonly rows: readonly UnifiedThreadRow[];
+  readonly loading: boolean;
+  readonly failed: boolean;
+} {
+  const sources = useFleetSources();
+  return {
+    rows: buildUnifiedThreads(threadInputOf(sources)),
+    loading:
+      sources.fleetLoading || sources.cloudLoading || sources.localLoading || sources.remoteLoading,
+    failed: sources.remoteFailed,
+  };
+}
 
-  return (
-    cloud?.cloudThreads.filter(
-      (thread) =>
-        !thread.agentId &&
-        !primary.has(thread.id) &&
-        matches(selected, thread.environmentId, selfId),
-    ) ?? []
+export function useResolvedThread(threadId: string): ResolvedThread {
+  const sources = useFleetSources();
+  return resolveThreadTarget(
+    threadInputOf(sources),
+    threadId,
+    sources.fleetLoading || sources.cloudLoading || sources.localLoading || sources.remoteLoading,
   );
 }
 
-export function useFleetThreads() {
-  const { primary, remote, selected, selfId, cloud } = useFleetSources(true);
-  const hosts = remote.map(({ state, environment }) => ({ environment, threads: visible(state) }));
-  const synced = useSidebarCloudThreads();
-  const excluded = new Set<string>();
-  for (const state of [primary, ...remote.map((host) => host.state)]) {
-    for (const thread of state?.threads ?? []) {
-      if (!thread.remoteThreadId) excluded.add(thread.id);
-    }
-  }
+export function useResolvedAgent(agentId: string): ResolvedAgent {
+  const sources = useFleetSources();
+  return resolveAgentTarget(
+    agentInputOf(sources),
+    agentId,
+    sources.fleetLoading || sources.cloudLoading || sources.localLoading || sources.remoteLoading,
+  );
+}
 
-  return {
-    rows: mergeFleetThreads(
-      primary ? visible(primary) : [],
-      hosts,
-      selected,
-      selfId,
-      synced.filter((thread) => !excluded.has(thread.id)),
-    ),
-    loading: cloud?.loading || remote.some(({ state }) => state.loading),
-    failed: remote.some(({ state }) => state.error !== null),
-  };
+export function useEnvironmentHostCounts(): ReadonlyMap<
+  string | "local",
+  { readonly agents: number; readonly threads: number }
+> {
+  const sources = useFleetSources();
+  return buildEnvironmentHostCounts({
+    ...threadInputOf(sources),
+    hosts: ["local", ...sources.machines.map((machine) => String(machine.environment.id))],
+  });
+}
+
+export function useFleetAgents() {
+  return useUnifiedAgents().rows;
+}
+
+export function useFleetThreads() {
+  return useUnifiedThreads();
+}
+
+export function useSidebarCloudThreads() {
+  const { cloud } = useFleet();
+  const primary = new Set(cloud?.cloudAgents.map((agent) => agent.primaryThreadId));
+  return (
+    cloud?.cloudThreads.filter(
+      (thread) => thread.deletedAt === null && thread.agentId === null && !primary.has(thread.id),
+    ) ?? []
+  );
 }

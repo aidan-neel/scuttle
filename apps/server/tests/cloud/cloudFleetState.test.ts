@@ -369,7 +369,9 @@ describe("cloud fleet", () => {
           })).status,
         ).toBe(403);
         yield* call("PUT", "/api/cloud/sync", { enabled: false });
-        expect((yield* call("POST", "/api/cloud/fleet/sync")).status).toBe(409);
+        expect((yield* call("POST", "/api/cloud/fleet/sync")).status).toBe(204);
+        expect((yield* call("POST", "/api/cloud/signout")).status).toBe(204);
+        expect((yield* call("POST", "/api/cloud/fleet/sync")).status).toBe(401);
       }),
     );
   });

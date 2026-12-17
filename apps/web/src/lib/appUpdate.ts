@@ -72,7 +72,8 @@ interface UpdateSnapshot {
 }
 
 let snapshot: UpdateSnapshot = { desktopState: null, overview: null };
-let bridgeConnected = false;
+let connectedBridge: ReturnType<typeof getDesktopBridge> = null;
+let unsubscribeBridge: (() => void) | null = null;
 let installing: Promise<void> | null = null;
 const listeners = new Set<() => void>();
 
@@ -88,10 +89,14 @@ export const setUpdateOverview = (overview: UpdateOverview) => publish({ overvie
 
 const connectBridge = () => {
   const bridge = getDesktopBridge();
-  if (bridgeConnected || bridge === null) return;
+  if (bridge === connectedBridge) return;
 
-  bridgeConnected = true;
-  bridge.onUpdateStateChange?.(setDesktopUpdateState);
+  unsubscribeBridge?.();
+  unsubscribeBridge = null;
+  connectedBridge = bridge;
+  if (bridge === null) return;
+
+  unsubscribeBridge = bridge.onUpdateStateChange?.(setDesktopUpdateState) ?? null;
   void bridge.getUpdateState?.().then(setDesktopUpdateState);
 };
 

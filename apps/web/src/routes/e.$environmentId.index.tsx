@@ -1,4 +1,5 @@
-import { createFileRoute } from "@tanstack/react-router";
-import { HomePage } from "./index.tsx";
+import { createFileRoute, Navigate } from "@tanstack/react-router";
 
-export const Route = createFileRoute("/e/$environmentId/")({ component: HomePage });
+export const Route = createFileRoute("/e/$environmentId/")({
+  component: () => <Navigate to="/" replace />,
+});

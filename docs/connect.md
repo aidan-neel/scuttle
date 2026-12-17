@@ -150,8 +150,10 @@ approved in its last second still pairs. Device sign-in codes follow the same ru
 
 ## Environments
 
-An environment is `online` when its last heartbeat is under 90 seconds old. Each heartbeat reports
-whether a local Scuttle server answers on the machine.
+A linked environment is an execution host: a machine with its own Scuttle server that runs agents
+and threads. Agents run only on your machines; Scuttle Connect syncs your account and conversation
+history. A machine is `online` when its last heartbeat is under 90 seconds old. Each heartbeat
+reports whether a local Scuttle server answers on the machine.
 
 ### The always-on service
 
@@ -271,8 +273,24 @@ continue without the latest remote work.
 | 409    | Same environment, active turn or workers, or a concurrent change |
 | 503    | A required machine is unavailable                                |
 
-In the app, the composer tray shows an environment pill beside the project once you sign in to
-Scuttle Connect, or whenever the thread or bot already runs on a linked machine. On Home, the pill
-picks the machine a new thread starts on and the project picker lists only that machine's
-projects. In a thread or bot, picking another machine opens the move dialog with that machine
-chosen. A bot's profile shows the same picker.
+In the app, the Scuttle Connect account owns the synced agents, threads, and conversation history,
+while each machine runs its own Scuttle server. The sidebar shows one unified Agents and Threads
+list across This machine and every linked host, with no environment switcher. A host label appears
+only when more than one machine is linked; local rows carry no label, online remote hosts show the
+host name, and offline hosts show a `CloudOff` mark and open the synced copy read-only. Clicking a
+row opens the canonical `/threads/$threadId` or `/bots/$agentId` route. Row actions dispatch to
+that row's host controller when it is live, or to the Scuttle Connect cloud record
+(`updateCloudThread`, `updateCloudAgent`, `deleteCloudThread`, `deleteCloudAgent`) when the host is
+offline; Move to environment works for both live and offline synced items.
+
+**Settings → Environments** lists This machine first and then each linked machine with its
+Online/Offline badge, platform, version, Direct or Relay route (or last seen time), live agent and
+thread counts, an Update button when the host reports an update, and Unpair for linked machines.
+Unpairing revokes the machine token; synced agents and threads stay in the account and can be moved
+to another machine. In guest mode the list still shows This machine with a Sign in action.
+
+The composer tray shows an environment pill beside the project once you sign in to Scuttle Connect,
+or whenever the thread or bot already runs on a linked machine. On Home, the pill picks the machine
+a new thread starts on and the project picker lists only that machine's projects. In a thread or
+bot, picking another machine opens the move dialog with that machine chosen. A bot's profile shows
+the same picker.

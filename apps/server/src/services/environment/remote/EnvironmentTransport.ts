@@ -68,7 +68,9 @@ export class EnvironmentTransport extends Context.Service<
   EnvironmentTransport,
   {
     readonly selfId: () => Effect.Effect<EnvironmentId | null>;
-    readonly listFleet: () => Effect.Effect<FleetEnvironmentList>;
+    readonly listFleet: (options?: {
+      readonly fresh?: boolean;
+    }) => Effect.Effect<FleetEnvironmentList>;
     readonly connection: (id: EnvironmentId) => Effect.Effect<EnvironmentConnection>;
     readonly request: (id: EnvironmentId, init: RemoteRequestInit) => Result<RemoteHttpResponse>;
     readonly call: <A>(
@@ -151,10 +153,12 @@ export const layer = (options: EnvironmentTransportOptions = {}) =>
         Effect.sync(() => cached(id)),
       );
 
-      const listFleet = Effect.fn("EnvironmentTransport.listFleet")(function* () {
+      const listFleet = Effect.fn("EnvironmentTransport.listFleet")(function* (options?: {
+        readonly fresh?: boolean;
+      }) {
         const selfEnvironmentId = access.selfEnvironmentId();
         const { environments } = yield* cloud
-          .listEnvironments()
+          .listEnvironments(options)
           .pipe(Effect.orElseSucceed(() => ({ environments: [] })));
 
         return {

@@ -7,6 +7,8 @@ import { environmentPlatform, relativeAgo } from "@/components/settings/cloudFor
 import { Icon } from "@/components/ui/Icon.tsx";
 import { type LocalMachine, remoteEnvironments } from "@/lib/localMachine.ts";
 import { useLocalMachine } from "@/lib/useLocalMachine.ts";
+import { useFleet, isReachable } from "@/lib/fleet.tsx";
+import { useServerOnline } from "@/lib/serverLink.ts";
 import { cn } from "@/lib/utils";
 import { EnvironmentStatusDot } from "./EnvironmentStatusDot.tsx";
 
@@ -25,10 +27,11 @@ export type MoveDestination =
 export const moveDestinations = (
   machine: LocalMachine,
   environments: ReadonlyArray<LinkedEnvironment>,
-  currentId?: EnvironmentId | null,
+  currentId?: string | null,
 ): ReadonlyArray<MoveDestination> => {
   const remote = remoteEnvironments(machine, environments)
     .filter((environment) => environment.id !== currentId)
+    .toSorted((a, b) => Number(b.status === "online") - Number(a.status === "online"))
     .map((environment): MoveDestination => ({ kind: "remote", key: environment.id, environment }));
 
   return currentId === null ? remote : [{ kind: "local", key: LOCAL_TARGET }, ...remote];
@@ -78,15 +81,17 @@ function TargetRow({
   detail,
   status,
   marker,
+  disabled = false,
 }: {
   readonly value: TargetKey;
   readonly name: string;
   readonly detail: string;
   readonly status: ReactNode;
   readonly marker: ReactNode;
+  readonly disabled?: boolean;
 }) {
   return (
-    <Radio.Root value={value} className={ROW_CLASS}>
+    <Radio.Root disabled={disabled} value={value} className={ROW_CLASS}>
       <span className="grid size-4 shrink-0 place-items-center text-fg-muted">{marker}</span>
       <span className="flex min-w-0 flex-1 flex-col">
         <span className="truncate text-body leading-5 font-medium text-fg">{name}</span>
@@ -106,11 +111,21 @@ export function EnvironmentTargetList({
 }: {
   readonly value: TargetKey | null;
   readonly onValueChange: (value: TargetKey) => void;
-  readonly currentId?: EnvironmentId | null;
+  readonly currentId?: string | null;
   readonly environments: ReadonlyArray<LinkedEnvironment>;
   readonly disabled?: boolean;
 }) {
   const machine = useLocalMachine();
+  const { machines } = useFleet();
+  const localOnline = useServerOnline();
+  const statusFor = (environment: LinkedEnvironment) => {
+    const machine = machines.find((m) => m.environment.id === environment.id);
+    const online = machine ? isReachable(machine) : environment.status === "online";
+    if (!online) return offlineLabel(environment.lastSeenAt);
+    return machine?.connection.kind === "connected" && machine.connection.route === "direct"
+      ? "Direct"
+      : "Relay";
+  };
   const destinations = moveDestinations(machine, environments, currentId);
   const localFallback = machine.viewerIsHere ? "Runs on this machine" : "Runs with this Scuttle";
   if (destinations.length === 0) return null;
@@ -133,7 +148,8 @@ export function EnvironmentTargetList({
             value={destination.key}
             name={machine.label}
             detail={machine.detail ?? localFallback}
-            status={<StatusPill ready label="Ready" />}
+            disabled={!localOnline}
+            status={<StatusPill ready={localOnline} label={localOnline ? "Ready" : "Offline"} />}
             marker={<LocalMachineIcon machine={machine} />}
           />
         ) : (
@@ -142,9 +158,10 @@ export function EnvironmentTargetList({
             value={destination.key}
             name={destination.environment.name}
             detail={`${environmentPlatform(destination.environment)} · ${destination.environment.hostname}`}
+            disabled={destination.environment.status !== "online"}
             status={
               destination.environment.status === "online" ? (
-                <StatusPill ready label="Online" />
+                <StatusPill ready label={statusFor(destination.environment)} />
               ) : (
                 <StatusPill
                   ready={false}

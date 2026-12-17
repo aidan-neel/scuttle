@@ -1,4 +1,4 @@
-import { LOCAL, scopedKey } from "./workspaceScope.ts";
+import { LOCAL } from "./workspaceScope.ts";
 import type { ScuttleApiClient, WorkspaceTarget } from "@scuttle/client-runtime";
 import type { Thread } from "@scuttle/contracts";
 import { threadDraftKey } from "@/components/home/composerDrafts.ts";
@@ -70,7 +70,7 @@ export const createThreadActions = (
         ? request()
         : optimismFor(store).threads.remove(current, request));
       discardComposerDrafts(
-        [scopedKey(target, threadDraftKey(threadId))],
+        [threadDraftKey(threadId)],
         getApi().deleteAttachment,
         undefined,
         target.kind === "local",

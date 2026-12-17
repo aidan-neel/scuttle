@@ -10,7 +10,7 @@ import { useState } from "react";
 import { DevServersPopover } from "@/components/devServers/DevServersPopover.tsx";
 import { useThreadWorkers } from "@/components/agents/agentWorkers.ts";
 import { useCanPromoteThread } from "@/components/agents/useCanPromoteThread.ts";
-import { EnvironmentBadge } from "@/components/environment/EnvironmentBadge.tsx";
+import { useFleet } from "@/lib/fleet.tsx";
 import { warmLinkedEnvironments } from "@/components/environment/linkedEnvironments.ts";
 import {
   LazyMoveEnvironmentDialog,
@@ -26,6 +26,7 @@ import { Tooltip } from "@/components/ui/Tooltip.tsx";
 export function ThreadHeaderMenu({ thread }: { readonly thread: Thread }) {
   const workerCount = useThreadWorkers(thread.id).length;
   const [workersOpen, setWorkersOpen] = useState(false);
+  const { hasMultipleEnvironments } = useFleet();
   const [moveOpen, setMoveOpen] = useState(false);
   const [promoteOpen, setPromoteOpen] = useState(false);
   const canPromote = useCanPromoteThread(thread);
@@ -33,7 +34,6 @@ export function ThreadHeaderMenu({ thread }: { readonly thread: Thread }) {
 
   return (
     <>
-      <EnvironmentBadge environment={thread.environment} />
       <DevServersPopover projectId={thread.projectId} threadId={thread.id} cwd={thread.cwd} />
       <Menu.Root modal={false}>
         <Tooltip content="Thread options">
@@ -56,17 +56,17 @@ export function ThreadHeaderMenu({ thread }: { readonly thread: Thread }) {
               <span className="pl-4 text-fg-muted tabular-nums">{workerCount}</span>
             </Menu.Item>
           )}
-          <Menu.Item
-            disabled={busy}
-            onClick={() => setMoveOpen(true)}
-            onPointerEnter={warmLinkedEnvironments}
-            onFocus={warmLinkedEnvironments}
-            className={MENU_ITEM_CLASS}
-          >
-            <Icon icon={ArrowLeftRightIcon} className="text-fg-muted" />
-            <span className="flex-1">Move to environment…</span>
-            {busy && <span className="pl-4 text-fg-muted">Running</span>}
-          </Menu.Item>
+          {hasMultipleEnvironments && (
+            <Menu.Item
+              onClick={() => setMoveOpen(true)}
+              onPointerEnter={warmLinkedEnvironments}
+              onFocus={warmLinkedEnvironments}
+              className={MENU_ITEM_CLASS}
+            >
+              <Icon icon={ArrowLeftRightIcon} className="text-fg-muted" />
+              <span className="flex-1">Move to environment…</span>
+            </Menu.Item>
+          )}
           {canPromote && (
             <Menu.Item
               disabled={busy}

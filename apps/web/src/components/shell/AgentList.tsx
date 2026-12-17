@@ -1,36 +1,31 @@
-import { ContextMenu } from "@base-ui/react/context-menu";
-import type { Agent, AgentDelegation, DelegationLink, Thread } from "@scuttle/contracts";
+import type { Agent, CloudAgent, Thread } from "@scuttle/contracts";
 import type { BotAvatar } from "@scuttle/shared/botAvatar";
 import type { ProjectId } from "@scuttle/shared/ids";
 import { useNavigate, useRouterState } from "@tanstack/react-router";
-import { memo, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Skeleton } from "skullet/react";
-import { AgentContextMenuContent } from "@/components/agents/AgentActionsMenu.tsx";
-import { crewKeyLabel } from "@/components/agents/crewModel.ts";
 import { REMOVE_AGENT_DESCRIPTION } from "@/components/agents/removeAgentCopy.ts";
-import { FleetAgentRow } from "@/components/environment/FleetRows.tsx";
 import { BotIdenticon } from "@/components/ui/BotIdenticon.tsx";
 import { LazyMount } from "@/components/ui/LazyMount.tsx";
 import { preloadWhenIdle } from "@/components/ui/preloadableLazy.ts";
 import { SidebarAgentListSkeleton } from "@/components/ui/SkeletonSamples.tsx";
-import { findWorkersNeedingYou, resolveAgentActivityStatus } from "@/lib/agentStatus.ts";
 import { compareIsoDesc } from "@/lib/collections.ts";
+import { useFleet } from "@/lib/fleet.tsx";
 import { useOpenerReturnFocus } from "@/lib/openerReturnFocus.ts";
 import { removalNeighbors, useRemovalFocus } from "@/lib/removalFocus.ts";
-import { memoByRefs } from "@/lib/refMemo.ts";
 import { patchSidebarSkeletonHints, readSidebarSkeletonHints } from "@/lib/skeletonLayout.ts";
-import { useFleetAgents } from "@/lib/useFleetThreads.ts";
-import { cn } from "@/lib/utils";
+import { useUnifiedAgents, type UnifiedAgentRow } from "@/lib/useFleetThreads.ts";
+import { useWorkspaceActions, useWorkspaceSelector, WorkspaceBoundary } from "@/lib/workspace.tsx";
+import { AgentRow, type AgentRowActions, type LiveAgentRow } from "./AgentRow.tsx";
+import { CloudAgentRenameDialog } from "./CloudAgentRenameDialog.tsx";
 import {
-  useWorkspaceActions,
-  useWorkspaceSelector,
-  type WorkspaceState,
-} from "@/lib/workspace.tsx";
-import { AgentRowContent } from "./AgentRowContent.tsx";
-import { LazyAgentProfileDialog, LazyAgentWorkersModal, LazyConfirmDialog } from "./lazyDialogs.ts";
+  LazyAgentProfileDialog,
+  LazyAgentWorkersModal,
+  LazyConfirmDialog,
+  LazyMoveEnvironmentDialog,
+} from "./lazyDialogs.ts";
 import { SectionHeader, type SectionMenuEntry } from "./SectionHeader.tsx";
 import { SidebarEmptyState } from "./SidebarEmptyState.tsx";
-import { sidebarRowSurface } from "./sidebarRow.ts";
 
 export type AgentSort = "recent" | "name";
 
@@ -57,116 +52,7 @@ export const orderAgents = <T extends AgentOrder | { agent: AgentOrder }>(
       : compareIsoDesc(a.updatedAt, b.updatedAt);
   });
 
-const threadIndex = memoByRefs(
-  (threads: ReadonlyArray<Thread>): ReadonlyMap<string, Thread> =>
-    new Map(threads.map((thread) => [thread.id, thread])),
-);
-
-const agentsByPrimaryThread = memoByRefs(
-  (agents: ReadonlyArray<Agent>): ReadonlyMap<string, Agent> =>
-    new Map(agents.map((agent) => [agent.primaryThreadId, agent])),
-);
-
-const WORKER_SEPARATOR = "\n";
-
 const EMPTY_BOT_AVATAR: BotAvatar = { shape: "orb", color: "gray" };
-
-type AgentWorkEntry = { readonly delegations: ReadonlyArray<AgentDelegation> };
-
-const NO_WORK: AgentWorkEntry = { delegations: [] };
-
-const waitingWorkersKey = memoByRefs(
-  (
-    agent: Agent,
-    links: ReadonlyArray<DelegationLink>,
-    work: AgentWorkEntry,
-    threads: ReadonlyArray<Thread>,
-    agents: ReadonlyArray<Agent>,
-  ): string => {
-    const agentsByThread = agentsByPrimaryThread(agents);
-    return findWorkersNeedingYou(agent, [...links, ...work.delegations], threadIndex(threads))
-      .map((worker) => agentsByThread.get(worker.childThreadId)?.name ?? crewKeyLabel(worker))
-      .join(WORKER_SEPARATOR);
-  },
-);
-
-// Keyed on the slices it reads, so a streamed delta, which only touches thread details, costs
-// each row a few lookups instead of rebuilding its worker list.
-const selectWaitingWorkers = (state: WorkspaceState, agent: Agent): string =>
-  waitingWorkersKey(
-    agent,
-    state.delegationLinks,
-    state.agentWork[agent.id] ?? NO_WORK,
-    state.threads,
-    state.agents,
-  );
-
-interface AgentRowActions {
-  readonly open: (agent: Agent) => void;
-  readonly prefetch: (agent: Agent) => void;
-  readonly markMenuRow: (row: HTMLElement) => void;
-  readonly menuRow: () => HTMLElement | null;
-  readonly openProfile: (agent: Agent, opener: HTMLElement | null) => void;
-  readonly requestRemove: (agent: Agent) => void;
-  readonly openWorkers: (agent: Agent) => void;
-}
-
-interface AgentRowProps {
-  readonly agent: Agent;
-  readonly isCurrent: boolean;
-  readonly isFiltered: boolean;
-  readonly actions: AgentRowActions;
-}
-
-const AgentRow = memo(function AgentRow({ agent, isCurrent, isFiltered, actions }: AgentRowProps) {
-  const thread = useWorkspaceSelector((s) => threadIndex(s.threads).get(agent.primaryThreadId));
-  const delegations = useWorkspaceSelector((s) => s.agentWork[agent.id]?.delegations);
-  const waitingKey = useWorkspaceSelector((s) => selectWaitingWorkers(s, agent));
-  const waitingWorkers = waitingKey === "" ? [] : waitingKey.split(WORKER_SEPARATOR);
-  const status = resolveAgentActivityStatus(agent, thread, delegations, waitingWorkers.length);
-  const isSelected = isCurrent || isFiltered;
-
-  return (
-    <li>
-      <ContextMenu.Root>
-        <ContextMenu.Trigger
-          render={
-            <button
-              type="button"
-              tabIndex={0}
-              data-agent-row={agent.id}
-              aria-current={isSelected ? "page" : undefined}
-              onClick={() => actions.open(agent)}
-              onContextMenu={(event) => actions.markMenuRow(event.currentTarget)}
-              onMouseEnter={() => actions.prefetch(agent)}
-              onFocus={() => actions.prefetch(agent)}
-              className={cn(
-                "flex w-full items-center gap-2.5 rounded-row p-2 text-left outline-none focus-visible:shadow-(--shadow-focus)",
-                isFiltered && !isCurrent ? "bg-fg/7" : sidebarRowSurface(isCurrent),
-              )}
-            />
-          }
-        >
-          <AgentRowContent
-            agent={agent}
-            status={status}
-            thread={thread}
-            workersNeedingYou={waitingWorkers}
-          />
-        </ContextMenu.Trigger>
-        <AgentContextMenuContent
-          agent={agent}
-          opener={actions.menuRow}
-          handlers={{
-            onOpenProfile: (opener) => actions.openProfile(agent, opener),
-            onRequestRemove: () => actions.requestRemove(agent),
-            onOpenWorkers: () => actions.openWorkers(agent),
-          }}
-        />
-      </ContextMenu.Root>
-    </li>
-  );
-});
 
 interface AgentListProps {
   readonly filterProjectId: ProjectId | null;
@@ -176,32 +62,69 @@ interface AgentListProps {
 
 export function AgentList({ filterProjectId, onFilterChange, onCreateAgent }: AgentListProps) {
   const agents = useWorkspaceSelector((s) => s.agents);
-  const loading = useWorkspaceSelector((s) => s.loading);
-  const { deleteAgent, loadAgentDetail } = useWorkspaceActions();
+  const localThreads = useWorkspaceSelector((s) => s.threads);
+  const workspaceLoading = useWorkspaceSelector((s) => s.loading);
+  const workspaceActions = useWorkspaceActions();
+  const { local, cloud, hasMultipleEnvironments } = useFleet();
+  const unified = useUnifiedAgents();
   const navigate = useNavigate();
-
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   const [sort, setSort] = useState<AgentSort>("recent");
-  const [profileAgent, setProfileAgent] = useState<Agent | null>(null);
+  const [profileRow, setProfileRow] = useState<LiveAgentRow | null>(null);
   const profileFocus = useOpenerReturnFocus();
   const menuRowRef = useRef<HTMLElement | null>(null);
-  const [removing, setRemoving] = useState<Agent | null>(null);
+  const [removing, setRemoving] = useState<UnifiedAgentRow | null>(null);
+  const [renamingCloud, setRenamingCloud] = useState<CloudAgent | null>(null);
+  const [movingRow, setMovingRow] = useState<UnifiedAgentRow | null>(null);
+  const [moveOpen, setMoveOpen] = useState(false);
   const listRef = useRef<HTMLUListElement | null>(null);
   const newBotRef = useRef<HTMLButtonElement | null>(null);
   const removalFocus = useRemovalFocus();
-  const [workersAgent, setWorkersAgent] = useState<Agent | null>(null);
+  const [workersRow, setWorkersRow] = useState<LiveAgentRow | null>(null);
   const [workersOpen, setWorkersOpen] = useState(false);
 
-  useEffect(() => preloadWhenIdle(LazyAgentWorkersModal), []);
+  useEffect(() => preloadWhenIdle(LazyAgentWorkersModal, LazyMoveEnvironmentDialog), []);
 
-  const prefetchAgent = (agent: Agent) => {
-    void loadAgentDetail(agent.id).catch(() => undefined);
+  const loading = unified.loading || workspaceLoading;
+  const fallbackLocalRows: ReadonlyArray<UnifiedAgentRow> =
+    local === null && unified.rows.length === 0
+      ? agents.map((agent) => ({
+          kind: "live" as const,
+          location: "local" as const,
+          agent,
+          controller: null,
+          environment: null,
+          hostName: null,
+          online: true as const,
+        }))
+      : unified.rows;
+  const orderedRows = orderAgents(fallbackLocalRows, sort);
+  const pinnedCount = orderedRows.reduce((count, row) => count + (row.agent.pinned ? 1 : 0), 0);
+  const unpinnedCount = orderedRows.length - pinnedCount;
+  const [skeletonHints] = useState(readSidebarSkeletonHints);
+
+  useEffect(() => {
+    if (loading) return;
+    patchSidebarSkeletonHints({ pinnedAgents: pinnedCount, unpinnedAgents: unpinnedCount });
+  }, [loading, pinnedCount, unpinnedCount]);
+
+  const skeletonCount = skeletonHints.pinnedAgents + skeletonHints.unpinnedAgents;
+  const showSkeleton = loading && orderedRows.length === 0 && skeletonCount > 0;
+
+  const actionsOf = (row: LiveAgentRow) =>
+    row.location === "remote" ? row.controller.actions : workspaceActions;
+
+  const prefetchAgent = (row: UnifiedAgentRow) => {
+    if (row.kind === "cloud") return;
+    void actionsOf(row)
+      .loadAgentDetail(row.agent.id)
+      .catch(() => undefined);
   };
 
-  const openProfile = (agent: Agent, opener: HTMLElement | null) => {
-    prefetchAgent(agent);
+  const openProfile = (row: LiveAgentRow, opener: HTMLElement | null) => {
+    prefetchAgent(row);
     profileFocus.rememberOpener(opener);
-    setProfileAgent(agent);
+    setProfileRow(row);
   };
 
   const clearFilter: SectionMenuEntry = {
@@ -227,7 +150,7 @@ export function AgentList({ filterProjectId, onFilterChange, onCreateAgent }: Ag
   ];
 
   const rowActions: AgentRowActions = {
-    open: (agent) => void navigate({ to: "/bots/$agentId", params: { agentId: agent.id } }),
+    open: (row) => void navigate({ to: "/bots/$agentId", params: { agentId: row.agent.id } }),
     prefetch: prefetchAgent,
     markMenuRow: (row) => {
       menuRowRef.current = row;
@@ -235,33 +158,51 @@ export function AgentList({ filterProjectId, onFilterChange, onCreateAgent }: Ag
     menuRow: () => menuRowRef.current,
     openProfile,
     requestRemove: setRemoving,
-    openWorkers: (agent) => {
-      setWorkersAgent(agent);
+    openWorkers: (row) => {
+      setWorkersRow(row);
       setWorkersOpen(true);
+    },
+    togglePin: (row) => {
+      void cloud
+        ?.updateCloudAgent(row.agent.id, { pinned: !row.agent.pinned })
+        .catch(() => undefined);
+    },
+    renameCloud: setRenamingCloud,
+    clearAttention: (row) => {
+      void cloud?.updateCloudAgent(row.agent.id, { needsAttention: false }).catch(() => undefined);
+    },
+    moveEnvironment: (row) => {
+      setMovingRow(row);
+      setMoveOpen(true);
     },
   };
 
-  const rows = useFleetAgents(agents);
-  const orderedAgents = orderAgents(rows, sort);
-  const pinnedCount = orderedAgents.reduce((count, row) => count + (row.agent.pinned ? 1 : 0), 0);
-  const unpinnedCount = orderedAgents.length - pinnedCount;
-  const [skeletonHints] = useState(readSidebarSkeletonHints);
-
-  useEffect(() => {
-    if (loading) return;
-    patchSidebarSkeletonHints({
-      pinnedAgents: pinnedCount,
-      unpinnedAgents: unpinnedCount,
-    });
-  }, [loading, pinnedCount, unpinnedCount]);
-
-  const skeletonCount = skeletonHints.pinnedAgents + skeletonHints.unpinnedAgents;
-  const showSkeleton = loading && rows.length === 0 && skeletonCount > 0;
-
   const liveProfileAgent =
-    profileAgent === null
+    profileRow === null
       ? null
-      : (agents.find((candidate) => candidate.id === profileAgent.id) ?? null);
+      : profileRow.location === "local"
+        ? (agents.find((candidate) => candidate.id === profileRow.agent.id) ?? null)
+        : profileRow.agent;
+
+  const agentThread = (row: LiveAgentRow): Thread | undefined =>
+    row.location === "local"
+      ? localThreads.find((thread) => thread.id === row.agent.primaryThreadId)
+      : row.controller.store
+          .getState()
+          .threads.find((thread) => thread.id === row.agent.primaryThreadId);
+
+  const moveSubject = (() => {
+    if (movingRow === null) return null;
+    if (movingRow.kind === "cloud") return { kind: "cloud-agent", agent: movingRow.agent } as const;
+    const thread = agentThread(movingRow);
+    if (thread === undefined) return null;
+    return {
+      kind: "bot",
+      agent: movingRow.agent,
+      thread,
+      environmentId: movingRow.environment?.id ?? null,
+    } as const;
+  })();
 
   return (
     <section aria-labelledby="agents-heading">
@@ -287,7 +228,7 @@ export function AgentList({ filterProjectId, onFilterChange, onCreateAgent }: Ag
         <Skeleton loading label="Loading agents">
           <SidebarAgentListSkeleton count={skeletonCount} />
         </Skeleton>
-      ) : rows.length === 0 && !loading && onCreateAgent ? (
+      ) : orderedRows.length === 0 && !loading && onCreateAgent ? (
         <SidebarEmptyState
           mark={<BotIdenticon avatar={EMPTY_BOT_AVATAR} size="md" mood="sleeping" />}
           title="No agents yet"
@@ -296,62 +237,114 @@ export function AgentList({ filterProjectId, onFilterChange, onCreateAgent }: Ag
         />
       ) : (
         <ul ref={listRef} className="mt-0.5 flex flex-col gap-px">
-          {orderedAgents.map((row) =>
-            row.kind !== "local" ? (
-              <FleetAgentRow key={row.agent.id} row={row} />
-            ) : (
-              <AgentRow
-                key={row.agent.id}
-                agent={row.agent}
-                isCurrent={pathname === `/bots/${row.agent.id}`}
-                isFiltered={filterProjectId === row.agent.projectId}
-                actions={rowActions}
-              />
-            ),
-          )}
+          {orderedRows.map((row) => (
+            <AgentRow
+              key={`${row.kind}:${row.agent.id}`}
+              row={row}
+              isCurrent={pathname === `/bots/${row.agent.id}`}
+              isFiltered={
+                row.kind === "live" && filterProjectId !== null
+                  ? filterProjectId === row.agent.projectId
+                  : false
+              }
+              showHost={hasMultipleEnvironments}
+              actions={rowActions}
+            />
+          ))}
         </ul>
       )}
 
-      <LazyMount when={liveProfileAgent !== null} onDismiss={() => setProfileAgent(null)}>
-        <LazyAgentProfileDialog
-          agent={liveProfileAgent}
-          open={liveProfileAgent !== null}
-          onOpenChange={(next) => !next && setProfileAgent(null)}
-          onRequestRemove={
-            liveProfileAgent === null ? undefined : () => setRemoving(liveProfileAgent)
-          }
-          returnFocus={profileFocus.returnFocus}
-        />
-      </LazyMount>
+      {liveProfileAgent !== null && profileRow !== null && (
+        <LazyMount when={profileRow !== null} onDismiss={() => setProfileRow(null)}>
+          {profileRow.location === "remote" ? (
+            <WorkspaceBoundary controller={profileRow.controller}>
+              <LazyAgentProfileDialog
+                agent={liveProfileAgent}
+                open={profileRow !== null}
+                onOpenChange={(next) => !next && setProfileRow(null)}
+                onRequestRemove={() => setRemoving(profileRow)}
+                returnFocus={profileFocus.returnFocus}
+              />
+            </WorkspaceBoundary>
+          ) : (
+            <LazyAgentProfileDialog
+              agent={liveProfileAgent}
+              open={profileRow !== null}
+              onOpenChange={(next) => !next && setProfileRow(null)}
+              onRequestRemove={() => setRemoving(profileRow)}
+              returnFocus={profileFocus.returnFocus}
+            />
+          )}
+        </LazyMount>
+      )}
 
-      {workersAgent !== null && (
+      {workersRow !== null && (
         <LazyMount when={workersOpen} onDismiss={() => setWorkersOpen(false)}>
-          <LazyAgentWorkersModal
-            agent={workersAgent}
-            open={workersOpen && agents.some((candidate) => candidate.id === workersAgent.id)}
-            onOpenChange={setWorkersOpen}
+          {workersRow.location === "remote" ? (
+            <WorkspaceBoundary controller={workersRow.controller}>
+              <LazyAgentWorkersModal
+                agent={workersRow.agent}
+                open={workersOpen}
+                onOpenChange={setWorkersOpen}
+              />
+            </WorkspaceBoundary>
+          ) : (
+            <LazyAgentWorkersModal
+              agent={workersRow.agent}
+              open={workersOpen && agents.some((candidate) => candidate.id === workersRow.agent.id)}
+              onOpenChange={setWorkersOpen}
+            />
+          )}
+        </LazyMount>
+      )}
+
+      {movingRow !== null && moveSubject !== null && (
+        <LazyMount when={moveOpen} onDismiss={() => setMoveOpen(false)}>
+          <LazyMoveEnvironmentDialog
+            subject={moveSubject}
+            open={moveOpen}
+            onOpenChange={setMoveOpen}
           />
         </LazyMount>
       )}
+
+      <CloudAgentRenameDialog
+        agent={renamingCloud}
+        onOpenChange={(open) => !open && setRenamingCloud(null)}
+        onRename={(agent, name) => cloud?.updateCloudAgent(agent.id, { name })}
+      />
 
       <LazyMount when={removing !== null} onDismiss={() => setRemoving(null)}>
         <LazyConfirmDialog
           open={removing !== null}
           onOpenChange={(next) => !next && setRemoving(null)}
-          title={`Remove ${removing?.name ?? "Agent"}?`}
+          title={`Remove ${removing?.agent.name ?? "Agent"}?`}
           description={REMOVE_AGENT_DESCRIPTION}
           confirmLabel="Remove agent"
           returnFocus={removalFocus.returnFocus}
           onConfirm={async () => {
-            if (removing === null) return;
+            const row = removing;
+            if (row === null) return;
             const rows = [
               ...(listRef.current?.querySelectorAll<HTMLElement>("[data-agent-row]") ?? []),
             ];
-            const neighbors = removalNeighbors(rows, (row) => row.dataset.agentRow === removing.id);
-            await deleteAgent(removing.id);
+            const neighbors = removalNeighbors(
+              rows,
+              (element) => element.dataset.agentRow === row.agent.id,
+            );
+            if (row.kind === "cloud") {
+              if (cloud === null) return;
+              await cloud.deleteCloudAgent(row.agent.id);
+            } else if (row.location === "remote") {
+              await row.controller.actions.deleteAgent(row.agent.id);
+            } else {
+              await workspaceActions.deleteAgent(row.agent.id);
+            }
             removalFocus.afterRemoval([...neighbors, newBotRef.current]);
-            if (filterProjectId === removing.projectId) onFilterChange(null);
-            if (pathname === `/bots/${removing.id}`) void navigate({ to: "/" });
+            if (row.kind === "live" && filterProjectId === row.agent.projectId) {
+              onFilterChange(null);
+            }
+            if (pathname === `/bots/${row.agent.id}`) void navigate({ to: "/" });
           }}
         />
       </LazyMount>

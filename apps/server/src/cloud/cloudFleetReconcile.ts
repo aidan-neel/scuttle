@@ -5,18 +5,24 @@ import type {
   CloudThreadDetailResponse,
   Project,
 } from "@scuttle/contracts";
+import { AgentId, ThreadId } from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
 import { readAgentById } from "../services/agent/agentStore.ts";
 import type { EventBus } from "../services/EventBus.ts";
 import type { LocalGitProject } from "../services/localGitProjects.ts";
 import type { ProjectService } from "../services/ProjectService.ts";
+import { readThreadById } from "../services/threadStore.ts";
 import { type CloudError, CloudRequestError } from "./cloudErrors.ts";
 import {
+  applyAgentMetadata,
+  applyThreadMetadata,
   bindingVersion,
   fenceThread,
   materializeCloudAgent,
   materializeCloudThread,
   primaryThread,
+  removeLocalAgent,
+  removeLocalThread,
 } from "./cloudFleetMaterialize.ts";
 
 export const unsupported = (error: CloudError) =>
@@ -59,6 +65,23 @@ export const makeReconciler = (
     explicit = false,
   ) {
     const version = bindingVersion(db, "threads", thread.id);
+    const existing = readThreadById(db, thread.id);
+    if (
+      existing &&
+      thread.environmentId === self &&
+      version === thread.bindingVersion &&
+      Date.parse(thread.updatedAt) > Date.parse(existing.updatedAt)
+    ) {
+      if (thread.deletedAt) {
+        const removed = removeLocalThread(db, thread.id);
+        if (removed)
+          bus.publishSync({ kind: "thread.deleted", threadId: ThreadId.make(thread.id) });
+        return;
+      }
+      const saved = applyThreadMetadata(db, thread);
+      if (saved) bus.publishSync({ kind: "thread.upserted", thread: saved });
+      return;
+    }
     if (thread.deletedAt || version >= thread.bindingVersion) return;
 
     if (thread.environmentId !== self || (!self && !explicit)) {
@@ -85,6 +108,22 @@ export const makeReconciler = (
     explicit = false,
   ) {
     const version = bindingVersion(db, "agents", agent.id);
+    const existing = readAgentById(db, agent.id);
+    if (
+      existing &&
+      agent.environmentId === self &&
+      version === agent.bindingVersion &&
+      Date.parse(agent.updatedAt) > Date.parse(existing.updatedAt)
+    ) {
+      if (agent.deletedAt) {
+        const removed = removeLocalAgent(db, agent.id);
+        if (removed) bus.publishSync({ kind: "agent.deleted", agentId: AgentId.make(agent.id) });
+        return;
+      }
+      const saved = applyAgentMetadata(db, agent);
+      if (saved) bus.publishSync({ kind: "agent.upserted", agent: saved });
+      return;
+    }
     if (agent.deletedAt || version >= agent.bindingVersion) return;
 
     const remote = agent.environmentId !== self || (!self && !explicit);

@@ -128,8 +128,38 @@ export const SwapCloudEnvironmentRequest = Schema.Struct({
   targetEnvironmentName: Schema.optionalKey(EnvironmentName),
   targetCwd: Schema.optionalKey(Cwd),
   expectedBindingVersion: Schema.optionalKey(Version),
+  targetCloudProjectId: Schema.optionalKey(Schema.NullOr(CloudStateId)),
+  targetProjectName: Schema.optionalKey(text(200)),
+  summary: Schema.optionalKey(text(4096)),
 });
 export type SwapCloudEnvironmentRequest = typeof SwapCloudEnvironmentRequest.Type;
+
+export const UpdateCloudThreadRequest = Schema.Struct({
+  title: Schema.optionalKey(label(500)),
+  settledAt: Schema.optionalKey(Time),
+  pinnedAt: Schema.optionalKey(Time),
+  archivedAt: Schema.optionalKey(Time),
+  unreadAt: Schema.optionalKey(Time),
+}).check(
+  Schema.makeFilter(
+    (value: { readonly title?: string }) =>
+      Object.keys(value).length > 0 || "Send at least one field.",
+  ),
+);
+export type UpdateCloudThreadRequest = typeof UpdateCloudThreadRequest.Type;
+
+export const UpdateCloudAgentRequest = Schema.Struct({
+  name: Schema.optionalKey(label(200)),
+  purpose: Schema.optionalKey(text(4096)),
+  pinned: Schema.optionalKey(Schema.Boolean),
+  needsAttention: Schema.optionalKey(Schema.Boolean),
+}).check(
+  Schema.makeFilter(
+    (value: { readonly name?: string }) =>
+      Object.keys(value).length > 0 || "Send at least one field.",
+  ),
+);
+export type UpdateCloudAgentRequest = typeof UpdateCloudAgentRequest.Type;
 
 export const CloudThread = Schema.Struct({
   ...durableFields,

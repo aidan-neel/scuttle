@@ -19,7 +19,7 @@ import { PermissionCard } from "../ApprovalCard.tsx";
 import { isQuestionApproval } from "../questionModel.ts";
 import { QuestionWizard } from "../QuestionWizard.tsx";
 import { WorkerMachine } from "./WorkerMachine.tsx";
-import { threadLocation, useWorkspaceTarget } from "@/lib/workspaceScope.ts";
+import { threadLocation } from "@/lib/workspaceScope.ts";
 import { PresenceLine } from "./PresenceLine.tsx";
 import type { CrewMember } from "./useCrew.ts";
 
@@ -108,8 +108,6 @@ interface CrewWorkerRowProps {
 
 export function CrewWorkerRow({ member, returnFocusId, onRespond }: CrewWorkerRowProps) {
   const navigate = useNavigate();
-  const target = useWorkspaceTarget();
-  const environmentId = target.kind === "remote" ? target.environmentId : undefined;
   const live = useThreadLive(member.childThreadId);
   const [peeking, setPeeking] = useState(false);
   const presence = resolveWorkerPresence(live, member);
@@ -130,12 +128,7 @@ export function CrewWorkerRow({ member, returnFocusId, onRespond }: CrewWorkerRo
           type="button"
           tabIndex={0}
           onClick={() =>
-            void navigate(
-              threadLocation(
-                member.remote?.threadId ?? member.childThreadId,
-                member.remote?.environment.id ?? environmentId,
-              ),
-            )
+            void navigate(threadLocation(member.remote?.threadId ?? member.childThreadId))
           }
           className="w-28 shrink-0 cursor-pointer truncate rounded-chip text-left text-label font-medium text-fg outline-none hover:underline focus-visible:shadow-focus @max-sm/dock:w-20"
         >

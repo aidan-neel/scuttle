@@ -1,4 +1,3 @@
-import { Monitor as MonitorIcon } from "@mynaui/icons-react";
 import { describeApiError } from "@scuttle/client-runtime";
 import type { LinkedEnvironment } from "@scuttle/contracts";
 import { type ReactNode, useEffect, useState } from "react";
@@ -6,16 +5,31 @@ import { Skeleton } from "skullet/react";
 import type { Feedback } from "@/components/git/fields.tsx";
 import { Button } from "@/components/ui/Button.tsx";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog.tsx";
-import { Icon } from "@/components/ui/Icon.tsx";
+import { connectionLabel, useFleet } from "@/lib/fleet.tsx";
+import {
+  type FleetLoad,
+  updateEnvironment,
+  useFleetUpdateActions,
+  useFleetUpdates,
+} from "@/lib/fleetUpdateStore.ts";
 import { isOwnLink } from "@/lib/localMachine.ts";
+import { useEnvironmentHostCounts } from "@/lib/useFleetThreads.ts";
 import { useLocalMachine } from "@/lib/useLocalMachine.ts";
-import { cn } from "@/lib/utils";
+import { WEB_APP_VERSION } from "@/lib/webBuild.ts";
 import { getCloudApi } from "./cloudClient.ts";
-import { CloudFeedbackRow } from "./CloudFeedback.tsx";
-import { environmentPlatform, lastSeenLabel } from "./cloudFormat.ts";
-import { SettingsGroup, StatusPill } from "./primitives.tsx";
+import { CloudFeedbackRow, CloudUnavailableRow } from "./CloudFeedback.tsx";
+import {
+  environmentPlatform,
+  hostCountsLabel,
+  lastSeenLabel,
+  unpairDescription,
+} from "./cloudFormat.ts";
+import { SettingsGroup, SettingsRow, StatusPill } from "./primitives.tsx";
 
 const REFRESH_MS = 30_000;
+const ZERO_COUNTS = { agents: 0, threads: 0 };
+
+type HostCounts = { readonly agents: number; readonly threads: number };
 
 type EnvironmentsFetch =
   | { readonly ok: true; readonly environments: ReadonlyArray<LinkedEnvironment> }
@@ -31,95 +45,115 @@ const fetchEnvironments = async (): Promise<EnvironmentsFetch> => {
   }
 };
 
-export function MachineTile({ className }: { readonly className?: string }) {
-  return (
-    <span
-      aria-hidden
-      className={cn(
-        "grid size-8 shrink-0 place-items-center rounded-control bg-fg/[0.045] text-fg-muted shadow-[inset_0_0_0_1px_var(--color-edge)]",
-        className,
-      )}
-    >
-      <Icon icon={MonitorIcon} className="size-[1.0625rem]" />
-    </span>
-  );
-}
+const updateNeeded = (state: string) =>
+  state === "available" || state === "failed" || state === "updating";
 
-export function EnvironmentsEmptyState({
-  title,
-  description,
-  action,
+const localUpdateAvailable = (load: FleetLoad) =>
+  load.kind === "ready" &&
+  (load.overview.installApp ||
+    load.overview.local.run?.phase === "running" ||
+    load.overview.local.items.some((item) => updateNeeded(item.state)));
+
+const remoteUpdateAvailable = (load: FleetLoad, id: string) => {
+  if (load.kind !== "ready" || load.overview.remote.kind !== "ready") return false;
+  const environment = load.overview.remote.environments.find((item) => String(item.id) === id);
+  if (environment === undefined) return false;
+  if (environment.pendingUpdate !== undefined) return true;
+  if (environment.updates === undefined) return false;
+
+  return (
+    environment.updates.run?.phase === "running" ||
+    environment.updates.items.some((item) => updateNeeded(item.state))
+  );
+};
+
+function HostRow({
+  name,
+  online,
+  meta,
+  counts,
+  isSelf,
+  showUpdate,
+  updateDisabled,
+  onUpdate,
+  onUnpair,
 }: {
-  readonly title: string;
-  readonly description: string;
-  readonly action?: ReactNode;
+  readonly name: string;
+  readonly online: boolean;
+  readonly meta: string;
+  readonly counts: HostCounts;
+  readonly isSelf: boolean;
+  readonly showUpdate: boolean;
+  readonly updateDisabled: boolean;
+  readonly onUpdate: () => void;
+  readonly onUnpair: (() => void) | undefined;
 }) {
   return (
-    <div className="flex flex-col items-center px-6 py-10 text-center">
-      <MachineTile className="size-11 rounded-card" />
-      <div className="mt-3.5 text-body font-medium text-fg">{title}</div>
-      <p className="mt-1 max-w-[22rem] text-label text-pretty text-fg-muted">{description}</p>
-      {action !== undefined && <div className="mt-4">{action}</div>}
-    </div>
-  );
-}
-
-function EnvironmentRow({
-  environment,
-  nowMs,
-  selfLabel,
-  onRemove,
-}: {
-  readonly environment: LinkedEnvironment;
-  readonly nowMs: number;
-  readonly selfLabel: string | null;
-  readonly onRemove: () => void;
-}) {
-  const online = environment.status === "online";
-
-  return (
-    <div className="flex items-center gap-3 px-4 py-3">
-      <MachineTile />
-      <div className="min-w-0 flex-1">
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3">
+      <div className="min-w-0 flex-1 basis-56">
         <div className="flex min-w-0 items-center gap-2">
-          <span className="truncate text-body font-medium text-fg">{environment.name}</span>
+          <span title={name} className="truncate text-body font-medium text-fg">
+            {name}
+          </span>
           <StatusPill tone={online ? "success" : "neutral"}>
             {online ? "Online" : "Offline"}
           </StatusPill>
-          {selfLabel !== null && <StatusPill tone="neutral">{selfLabel}</StatusPill>}
+          {isSelf && <StatusPill tone="neutral">This machine</StatusPill>}
         </div>
-        <div className="mt-0.5 truncate text-label text-fg-muted">
-          {environmentPlatform(environment)} · v{environment.scuttleVersion} ·{" "}
-          {lastSeenLabel(environment.lastSeenAt, nowMs)}
+        <div title={meta} className="mt-0.5 truncate text-label text-fg-muted">
+          {meta}
         </div>
       </div>
-      <Button
-        variant="ghost"
-        size="md"
-        className="-mr-2"
-        aria-label={`Remove ${environment.name}`}
-        onClick={onRemove}
-      >
-        Remove
-      </Button>
+      <div className="flex min-w-0 flex-wrap items-center justify-end gap-x-3 gap-y-1.5">
+        <span className="text-meta whitespace-nowrap text-fg-muted tabular-nums">
+          {hostCountsLabel(counts)}
+        </span>
+        {showUpdate && (
+          <Button
+            variant="secondary"
+            size="md"
+            aria-label={`Update ${name}`}
+            disabled={updateDisabled}
+            onClick={onUpdate}
+          >
+            Update
+          </Button>
+        )}
+        {onUnpair !== undefined && (
+          <Button
+            variant="ghost"
+            size="md"
+            className="-mr-2"
+            aria-label={`Unpair ${name}`}
+            onClick={onUnpair}
+          >
+            Unpair
+          </Button>
+        )}
+      </div>
     </div>
   );
 }
 
-function EnvironmentsSkeleton() {
-  return (
-    <div aria-hidden className="flex items-center gap-3 px-4 py-3">
-      <span skullet-block="" className="size-8 shrink-0 rounded-control" />
-      <div className="min-w-0 flex-1">
-        <div className="text-body text-fg">workstation</div>
-        <div className="mt-0.5 text-label text-fg-muted">Linux · x64 · Last seen 2m ago</div>
-      </div>
-      <span skullet-block="" className="h-7 w-16 shrink-0 rounded-control" />
-    </div>
-  );
+interface LinkedEnvironmentListProps {
+  readonly refreshToken: number;
+  readonly signedIn: boolean;
+  readonly accountLoading?: boolean;
+  readonly accountError?: string | null;
+  readonly onSignIn: () => void;
+  readonly onRetryAccount?: () => void;
+  readonly children?: ReactNode;
 }
 
-export function LinkedEnvironmentList({ refreshToken }: { readonly refreshToken: number }) {
+export function LinkedEnvironmentList({
+  refreshToken,
+  signedIn,
+  accountLoading = false,
+  accountError = null,
+  onSignIn,
+  onRetryAccount,
+  children,
+}: LinkedEnvironmentListProps) {
   const [environments, setEnvironments] = useState<ReadonlyArray<LinkedEnvironment> | null>(null);
   const [checkedAt, setCheckedAt] = useState(() => Date.now());
   const [error, setError] = useState<string | null>(null);
@@ -127,7 +161,10 @@ export function LinkedEnvironmentList({ refreshToken }: { readonly refreshToken:
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [feedback, setFeedback] = useState<Feedback>(null);
   const machine = useLocalMachine();
-  const selfLabel = machine.viewerIsHere ? "This machine" : "This server";
+  const fleet = useFleet();
+  const hostCounts = useEnvironmentHostCounts();
+  const updates = useFleetUpdates();
+  const { starting } = useFleetUpdateActions();
 
   const apply = (result: EnvironmentsFetch) => {
     setCheckedAt(Date.now());
@@ -140,6 +177,11 @@ export function LinkedEnvironmentList({ refreshToken }: { readonly refreshToken:
   };
 
   useEffect(() => {
+    if (!signedIn || accountError !== null) {
+      setEnvironments(null);
+      setError(null);
+      return;
+    }
     let active = true;
     const load = async () => {
       const result = await fetchEnvironments();
@@ -152,61 +194,136 @@ export function LinkedEnvironmentList({ refreshToken }: { readonly refreshToken:
       active = false;
       clearInterval(timer);
     };
-  }, [refreshToken]);
+  }, [refreshToken, signedIn, accountError]);
 
-  const remove = async () => {
+  const isSelf = (environment: LinkedEnvironment) =>
+    isOwnLink(machine, environment) ||
+    (fleet.selfId !== null && String(environment.id) === String(fleet.selfId));
+  const selfEnvironment = environments?.find(isSelf);
+  const linked = environments?.filter((environment) => !isSelf(environment)) ?? [];
+  const countsFor = (key: string): HostCounts => hostCounts.get(key) ?? ZERO_COUNTS;
+  const startUpdate = async (hostId: string) => {
+    setFeedback(null);
+    try {
+      await updateEnvironment(hostId);
+    } catch (cause) {
+      setFeedback({
+        tone: "error",
+        text: describeApiError(cause, "Could not start updates."),
+      });
+    }
+  };
+
+  const unpair = async () => {
     if (target === null) return;
     setFeedback(null);
     try {
       const api = await getCloudApi();
       await api.removeEnvironment(target.id);
-      setFeedback({ tone: "ok", text: `Removed ${target.name}.` });
+      setFeedback({ tone: "ok", text: `Unpaired ${target.name}.` });
       apply(await fetchEnvironments());
-    } catch (error) {
+      fleet.refreshFleet();
+    } catch (cause) {
       setFeedback({
         tone: "error",
-        text: describeApiError(error, "Could not remove the machine."),
+        text: describeApiError(cause, "Could not unpair the machine."),
       });
     }
   };
 
-  const count = environments?.length ?? 0;
+  const selfName = selfEnvironment?.name ?? machine.linked?.name ?? machine.label;
+  const selfPlatform = selfEnvironment
+    ? environmentPlatform(selfEnvironment)
+    : (machine.detail ?? "");
+  const selfVersion = `v${selfEnvironment?.scuttleVersion ?? WEB_APP_VERSION}`;
+  const selfMeta = [selfPlatform, selfVersion, "This machine"].filter(Boolean).join(" · ");
+  const nowMs = checkedAt;
+  const routeFor = (environment: LinkedEnvironment) => {
+    const fleetMachine = fleet.machines.find(
+      (entry) => String(entry.environment.id) === String(environment.id),
+    );
+    return fleetMachine === undefined ? "Online" : connectionLabel(fleetMachine);
+  };
+  const remoteMeta = (environment: LinkedEnvironment) => {
+    const online = environment.status === "online";
+    const detail = online ? routeFor(environment) : lastSeenLabel(environment.lastSeenAt, nowMs);
+    return [environmentPlatform(environment), `v${environment.scuttleVersion}`, detail].join(" · ");
+  };
+  const targetCounts = target === null ? ZERO_COUNTS : countsFor(String(target.id));
 
   return (
-    <SettingsGroup title={count > 0 ? `Linked environments · ${count}` : "Linked environments"}>
-      {environments === null && error === null && (
-        <Skeleton loading id="settings-environments-list" label="Loading linked environments">
-          <EnvironmentsSkeleton />
-        </Skeleton>
-      )}
-      {environments !== null && environments.length === 0 && (
-        <EnvironmentsEmptyState
-          title="No linked environments yet"
-          description="Use Link environment to add a remote machine."
+    <>
+      <SettingsGroup title="Machines">
+        <HostRow
+          name={selfName}
+          online
+          meta={selfMeta}
+          counts={countsFor("local")}
+          isSelf
+          showUpdate={localUpdateAvailable(updates)}
+          updateDisabled={starting}
+          onUpdate={() => void startUpdate("local")}
+          onUnpair={undefined}
         />
-      )}
-      {environments?.map((environment) => (
-        <EnvironmentRow
-          key={environment.id}
-          environment={environment}
-          nowMs={checkedAt}
-          selfLabel={isOwnLink(machine, environment) ? selfLabel : null}
-          onRemove={() => {
-            setTarget(environment);
-            setConfirmOpen(true);
-          }}
-        />
-      ))}
-      <CloudFeedbackRow feedback={error === null ? null : { tone: "error", text: error }} />
-      <CloudFeedbackRow feedback={feedback} />
+        {accountLoading ? (
+          <SettingsRow title="Checking your account" />
+        ) : accountError !== null ? (
+          <CloudUnavailableRow message={accountError} onRetry={() => onRetryAccount?.()} />
+        ) : !signedIn ? (
+          <SettingsRow
+            title="Sign in to link machines"
+            description="Scuttle Connect syncs your account and conversation history across your machines."
+            control={
+              <Button variant="primary" size="md" onClick={onSignIn}>
+                Sign in
+              </Button>
+            }
+          />
+        ) : environments === null && error === null ? (
+          <Skeleton loading id="settings-environments-list" label="Loading linked environments">
+            <SettingsRow title="Loading linked machines" />
+          </Skeleton>
+        ) : (
+          <>
+            {linked.map((environment) => {
+              const online = environment.status === "online";
+              return (
+                <HostRow
+                  key={environment.id}
+                  name={environment.name}
+                  online={online}
+                  meta={remoteMeta(environment)}
+                  counts={countsFor(String(environment.id))}
+                  isSelf={false}
+                  showUpdate={remoteUpdateAvailable(updates, String(environment.id))}
+                  updateDisabled={!online || starting}
+                  onUpdate={() => void startUpdate(String(environment.id))}
+                  onUnpair={() => {
+                    setTarget(environment);
+                    setConfirmOpen(true);
+                  }}
+                />
+              );
+            })}
+            {environments !== null && linked.length === 0 && (
+              <p className="px-4 py-3 text-label text-fg-muted">
+                Link another machine to move work between them.
+              </p>
+            )}
+            <CloudFeedbackRow feedback={error === null ? null : { tone: "error", text: error }} />
+            <CloudFeedbackRow feedback={feedback} />
+          </>
+        )}
+        {children}
+      </SettingsGroup>
       <ConfirmDialog
         open={confirmOpen}
         onOpenChange={setConfirmOpen}
-        title={`Remove ${target?.name ?? "this machine"}?`}
-        description="Scuttle Connect forgets this machine and revokes its machine token. Run scuttle pair on it again to link it back."
-        confirmLabel="Remove"
-        onConfirm={remove}
+        title={`Unpair ${target?.name ?? "this machine"}?`}
+        description={target === null ? "" : unpairDescription(target.name, targetCounts)}
+        confirmLabel="Unpair"
+        onConfirm={unpair}
       />
-    </SettingsGroup>
+    </>
   );
 }

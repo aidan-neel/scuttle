@@ -25,7 +25,6 @@ import {
 import { SIDEBAR } from "@/lib/sidebarWidth.ts";
 import { cn } from "@/lib/utils.ts";
 import { homeLocation } from "@/lib/workspaceScope.ts";
-import { useFleet } from "@/lib/fleet.tsx";
 import { COMPOSER_ID } from "./composerIds.ts";
 import { desktopChromeStyle } from "./desktopChromeVars.ts";
 import { LazySearchDialog } from "./lazyDialogs.ts";
@@ -107,9 +106,8 @@ export function ShellLayout({
 
   const tabActionsRef = useRef<WorkspaceTabActions | null>(null);
 
-  const environmentId = useFleet().current?.environment.id;
   const newThread = () => {
-    void navigate({ ...homeLocation(environmentId), replace: location.pathname === "/" }).then(() =>
+    void navigate({ ...homeLocation(), replace: location.pathname === "/" }).then(() =>
       document.getElementById(COMPOSER_ID)?.focus(),
     );
   };
@@ -240,7 +238,7 @@ export function ShellLayout({
               {desktopChrome.showLogo && (
                 <Link
                   tabIndex={0}
-                  {...homeLocation(environmentId)}
+                  {...homeLocation()}
                   className="flex h-9 items-center rounded-control px-2 outline-none focus-visible:shadow-focus"
                 >
                   <ScuttleLogo className="text-fg" wordmark={false} />

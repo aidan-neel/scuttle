@@ -17,7 +17,7 @@ import { BotIdenticon } from "@/components/ui/BotIdenticon.tsx";
 import { formatClockTime } from "@/lib/format.ts";
 import { cn } from "@/lib/utils";
 import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
-import { threadLocation, useWorkspaceTarget } from "@/lib/workspaceScope.ts";
+
 import { WorkerMachine } from "./crew/WorkerMachine.tsx";
 import { MarkdownView } from "./MarkdownView.tsx";
 
@@ -87,7 +87,6 @@ export function CrewBriefCard({
   readonly delegation: AgentDelegation;
 }) {
   const navigate = useNavigate();
-  const target = useWorkspaceTarget();
   const agents = useWorkspaceSelector((s) => s.agents);
   const parent = findParentAgent(agents, delegation);
   const [expanded, setExpanded] = useState(false);
@@ -104,13 +103,7 @@ export function CrewBriefCard({
           <button
             type="button"
             tabIndex={0}
-            onClick={() => {
-              if (target.kind === "remote") {
-                void navigate(threadLocation(parent.primaryThreadId, target.environmentId));
-                return;
-              }
-              void navigate({ to: "/bots/$agentId", params: { agentId: parent.id } });
-            }}
+            onClick={() => void navigate({ to: "/bots/$agentId", params: { agentId: parent.id } })}
             className="inline-flex min-w-0 cursor-pointer items-center gap-2 rounded-chip outline-none focus-visible:shadow-focus"
           >
             <BotIdenticon avatar={botAvatarFor(parent)} size="md" />

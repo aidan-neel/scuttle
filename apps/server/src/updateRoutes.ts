@@ -1,8 +1,14 @@
-import { EnvironmentUpdateRequestId } from "@scuttle/contracts";
+import { CloudStateId, EnvironmentUpdateRequestId } from "@scuttle/contracts";
 import { ProviderId } from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
-import { badRequest, matchRoute, notFoundByMessage, readOptionalAndDecode } from "./httpHelpers.ts";
+import {
+  badRequest,
+  describeSchemaError,
+  matchRoute,
+  notFoundByMessage,
+  readOptionalAndDecode,
+} from "./httpHelpers.ts";
 import * as FleetUpdateService from "./services/FleetUpdateService.ts";
 import * as UpdateService from "./services/UpdateService.ts";
 
@@ -105,6 +111,24 @@ export const handleFleetUpdateApiRequest = (
     if (method === "POST" && url.pathname === "/api/updates/everywhere") {
       const fleet = yield* FleetUpdateService.FleetUpdateService;
       return Response.json(yield* fleet.updateEverywhere());
+    }
+
+    const environmentUpdate = /^\/api\/updates\/environments\/([^/]+)$/.exec(url.pathname);
+    if (method === "POST" && environmentUpdate?.[1] !== undefined) {
+      const fleet = yield* FleetUpdateService.FleetUpdateService;
+      const id = Effect.try({
+        try: () => decodeURIComponent(environmentUpdate[1]!),
+        catch: () => new Error("Invalid environment ID. Use a URL-encoded ID."),
+      }).pipe(
+        Effect.flatMap((raw) =>
+          raw === "local" ? Effect.succeed("local") : Schema.decodeUnknownEffect(CloudStateId)(raw),
+        ),
+        Effect.mapError(describeSchemaError),
+      );
+
+      return yield* badRequest.respond(
+        id.pipe(Effect.flatMap((value) => fleet.updateEnvironment(value))),
+      );
     }
 
     return null;

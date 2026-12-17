@@ -9,7 +9,10 @@ import {
   cloudThreadsSearch,
   type ServerPushEvent,
   type SwapCloudEnvironmentRequest,
+  type UpdateCloudAgentRequest,
+  type UpdateCloudThreadRequest,
 } from "@scuttle/contracts";
+import { AgentId, ThreadId } from "@scuttle/shared/ids";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -24,14 +27,22 @@ import {
   readGlobalAgentContext,
   writeGlobalAgentContext,
 } from "../services/agent/globalAgentContextStore.ts";
+import { readAgentById } from "../services/agent/agentStore.ts";
 import { EnvironmentTransport } from "../services/environment/remote/EnvironmentTransport.ts";
 import { EventBus } from "../services/EventBus.ts";
 import { scanLocalGitProjects } from "../services/localGitProjects.ts";
 import { ProjectService } from "../services/ProjectService.ts";
+import { readThreadById } from "../services/threadStore.ts";
 import { type CloudCall, type CloudFetch, makeCloudClient } from "./cloudClient.ts";
 import { type CloudError, CloudRequestError, CloudSignedOutError } from "./cloudErrors.ts";
 import { makeFleetCache } from "./cloudFleetCache.ts";
 import { localFleet } from "./cloudFleetExport.ts";
+import {
+  applyAgentMetadata,
+  applyThreadMetadata,
+  removeLocalAgent,
+  removeLocalThread,
+} from "./cloudFleetMaterialize.ts";
 import { makeReconciler, unsupported } from "./cloudFleetReconcile.ts";
 import { type CloudAuth, makeCloudSession } from "./cloudSession.ts";
 import { CloudStateStore } from "./cloudStateStore.ts";
@@ -61,6 +72,13 @@ export class CloudFleetStateService extends Context.Service<
       id: string,
       input: SwapCloudEnvironmentRequest,
     ) => Result<CloudThread>;
+    readonly updateCloudThread: (
+      id: string,
+      input: UpdateCloudThreadRequest,
+    ) => Result<CloudThread>;
+    readonly deleteCloudThread: (id: string) => Result<void>;
+    readonly updateCloudAgent: (id: string, input: UpdateCloudAgentRequest) => Result<CloudAgent>;
+    readonly deleteCloudAgent: (id: string) => Result<void>;
   }
 >()("scuttle/server/CloudFleetStateService") {}
 
@@ -262,11 +280,6 @@ export const layer = (options: CloudFleetStateOptions = {}) =>
       const run = <A>(work: (auth: CloudAuth) => Result<A>) =>
         lock.withPermit(
           Effect.gen(function* () {
-            if (!store.get().sync.enabled)
-              return yield* new CloudRequestError({
-                status: 409,
-                detail: "Enable settings sync before syncing the fleet.",
-              });
             useAccount();
 
             return yield* session.authed(work);
@@ -353,10 +366,95 @@ export const layer = (options: CloudFleetStateOptions = {}) =>
         (id: string, input: SwapCloudEnvironmentRequest) => swap("threads", id, input, CloudThread),
       );
 
+      const updateRecord = <A extends CloudAgent | CloudThread>(
+        kind: "agents" | "threads",
+        id: string,
+        input: UpdateCloudThreadRequest | UpdateCloudAgentRequest,
+        schema: Schema.Decoder<A>,
+      ) =>
+        run((auth) =>
+          Effect.gen(function* () {
+            const self = yield* transport.selfId();
+            const saved = yield* request(auth, "PATCH", recordPath(kind, id), schema, input);
+            if (saved.id !== id) {
+              return yield* new CloudRequestError({
+                status: 502,
+                detail: `Connect returned a different ${kind === "agents" ? "agent" : "thread"}. Refresh the fleet.`,
+              });
+            }
+            if ("primaryThreadId" in saved) {
+              cache.agents.save([saved]);
+              if (saved.environmentId === self) {
+                const local = applyAgentMetadata(db, saved);
+                if (local) bus.publishSync({ kind: "agent.upserted", agent: local });
+              }
+            } else {
+              cache.threads.save([saved]);
+              if (saved.environmentId === self) {
+                const local = applyThreadMetadata(db, saved);
+                if (local) bus.publishSync({ kind: "thread.upserted", thread: local });
+              }
+            }
+            yield* notifyPeer(saved.environmentId, self);
+
+            return saved;
+          }),
+        );
+
+      const updateCloudThread = Effect.fn("CloudFleetStateService.updateCloudThread")(
+        (id: string, input: UpdateCloudThreadRequest) =>
+          updateRecord("threads", id, input, CloudThread),
+      );
+      const updateCloudAgent = Effect.fn("CloudFleetStateService.updateCloudAgent")(
+        (id: string, input: UpdateCloudAgentRequest) =>
+          updateRecord("agents", id, input, CloudAgent),
+      );
+
+      const deleteRecord = <A extends CloudAgent | CloudThread>(
+        kind: "agents" | "threads",
+        id: string,
+        schema: Schema.Decoder<A>,
+      ) =>
+        run((auth) =>
+          Effect.gen(function* () {
+            const self = yield* transport.selfId();
+            const cached = kind === "agents" ? cache.agents.get(id) : cache.threads.get(id);
+            const result = yield* request(auth, "DELETE", recordPath(kind, id), Schema.Unknown);
+            const returned = cached ? undefined : Schema.decodeUnknownOption(schema)(result);
+            const previous = cached ?? (returned?._tag === "Some" ? returned.value : undefined);
+            const local = kind === "threads" ? readThreadById(db, id) : readAgentById(db, id);
+            const owner = previous?.environmentId ?? local?.environment?.id ?? self;
+            const at = now().toISOString();
+            const tombstone = previous ? { ...previous, deletedAt: at, updatedAt: at } : undefined;
+            if (tombstone) {
+              if ("primaryThreadId" in tombstone) cache.agents.save([tombstone]);
+              else cache.threads.save([tombstone]);
+            }
+            if (owner === self) {
+              if (kind === "agents") {
+                const removed = removeLocalAgent(db, id);
+                if (removed) bus.publishSync({ kind: "agent.deleted", agentId: AgentId.make(id) });
+              } else {
+                const removed = removeLocalThread(db, id);
+                if (removed)
+                  bus.publishSync({ kind: "thread.deleted", threadId: ThreadId.make(id) });
+              }
+            }
+            yield* notifyPeer(owner, self);
+          }),
+        );
+
+      const deleteCloudThread = Effect.fn("CloudFleetStateService.deleteCloudThread")(
+        (id: string) => deleteRecord("threads", id, CloudThread),
+      );
+      const deleteCloudAgent = Effect.fn("CloudFleetStateService.deleteCloudAgent")((id: string) =>
+        deleteRecord("agents", id, CloudAgent),
+      );
+
       const changes = yield* Queue.sliding<void>(1);
       const subscribe = () =>
         bus.subscribe((event) => {
-          if (!changesFleet(event) || !store.get().sync.enabled || !session.activeSession()) return;
+          if (!changesFleet(event) || !session.activeSession()) return;
           if (event.kind.endsWith(".deleted")) {
             useAccount();
             cache.recordDeletion(event, now().toISOString());
@@ -386,6 +484,10 @@ export const layer = (options: CloudFleetStateOptions = {}) =>
         sync,
         swapAgentEnvironment,
         swapThreadEnvironment,
+        updateCloudThread,
+        deleteCloudThread,
+        updateCloudAgent,
+        deleteCloudAgent,
       });
     }),
   );

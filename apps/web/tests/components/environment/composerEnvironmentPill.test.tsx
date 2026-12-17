@@ -1,7 +1,10 @@
 import { describe, expect, test } from "bun:test";
 import { EnvironmentBinding, type HealthStatus } from "@scuttle/contracts";
 import * as Schema from "effect/Schema";
-import { act } from "react";
+import { FleetProvider } from "../../../src/lib/fleet.tsx";
+import { createWorkspaceController } from "../../../src/lib/workspaceController.ts";
+import { TargetContext } from "../../../src/lib/workspaceScope.ts";
+import { act, type ReactNode } from "react";
 import {
   NewThreadEnvironmentPill,
   ThreadEnvironmentPill,
@@ -10,7 +13,7 @@ import { setLocalHealth } from "../../../src/lib/useLocalMachine.ts";
 import {
   BUILD_BOX,
   nextTask,
-  renderComponent,
+  renderComponent as render,
   requests,
   setRoutes,
   SIGNED_IN,
@@ -35,9 +38,21 @@ const HEALTH: HealthStatus = {
 
 const BUILD = Schema.decodeUnknownSync(EnvironmentBinding)({ id: "env_1", name: "build-box" });
 
+const renderComponent = (view: () => ReactNode, text: string) => {
+  const local = createWorkspaceController({ kind: "local" });
+  return render(() => <FleetProvider local={local}>{view()}</FleetProvider>, text);
+};
+
 const signedIn = () =>
   setRoutes({
     "/api/cloud/status": { status: 200, body: SIGNED_IN },
+    "/api/environments": {
+      status: 200,
+      body: {
+        selfEnvironmentId: "self",
+        environments: [{ environment: BUILD_BOX, isSelf: false, connection: { kind: "idle" } }],
+      },
+    },
     "/api/cloud/environments": { status: 200, body: { environments: [BUILD_BOX] } },
   });
 
@@ -100,12 +115,16 @@ describe("NewThreadEnvironmentPill", () => {
 });
 
 describe("ThreadEnvironmentPill", () => {
-  test("names the linked machine a thread runs on even while signed out", async () => {
+  test("names the active remote workspace even for an unbound thread", async () => {
     setLocalHealth(HEALTH);
-    setRoutes({ "/api/cloud/status": { status: 200, body: SIGNED_OUT } });
-    const thread = makeThread("t1", { environment: BUILD });
+    signedIn();
+    const thread = makeThread("t1");
     await renderComponent(
-      () => <ThreadEnvironmentPill subject={{ kind: "thread", thread }} />,
+      () => (
+        <TargetContext value={{ kind: "remote", environmentId: BUILD.id }}>
+          <ThreadEnvironmentPill subject={{ kind: "thread", thread }} />
+        </TargetContext>
+      ),
       "build-box",
     );
 
@@ -129,10 +148,10 @@ describe("ThreadEnvironmentPill", () => {
     expect(checked?.textContent).toContain("build-box");
     expect(route?.textContent).toContain("homeserver");
     expect(route?.textContent).toContain("build-box");
-    expect(document.querySelector('[title="/repo/app"]')?.textContent).toBe("/repo/app");
+    await waitForText(document.body, "Folder on build-box");
   });
 
-  test("a running bot keeps its picker open and queues the machine picked", async () => {
+  test("a running bot queues the chosen machine only after confirmation", async () => {
     setLocalHealth(HEALTH);
     signedIn();
     const thread = makeThread("t1", { status: RUNNING });
@@ -146,6 +165,11 @@ describe("ThreadEnvironmentPill", () => {
     await openPill();
     await pickMenuRadio("build-box");
 
+    await waitForText(document.body, "Move after this turn");
+    expect(moveRequests()).toEqual([]);
+    await act(async () =>
+      document.querySelector<HTMLButtonElement>('button[type="submit"]')?.click(),
+    );
     expect(moveRequests()).toEqual([{ targetEnvironmentId: "env_1" }]);
     expect(document.body.textContent).not.toContain("Move Thread t1");
   });

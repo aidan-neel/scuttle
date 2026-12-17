@@ -33,3 +33,17 @@ export const lastSeenLabel = (lastSeenAt: string | null, nowMs = Date.now()): st
 
   return ago === null ? "Not seen yet" : `Last seen ${ago}`;
 };
+
+const plural = (count: number, singular: string, pluralWord = `${singular}s`) =>
+  `${count} ${count === 1 ? singular : pluralWord}`;
+
+export const hostCountsLabel = (counts: {
+  readonly agents: number;
+  readonly threads: number;
+}): string => `${plural(counts.agents, "agent")} · ${plural(counts.threads, "thread")}`;
+
+export const unpairDescription = (
+  name: string,
+  counts: { readonly agents: number; readonly threads: number },
+): string =>
+  `${name} hosts ${plural(counts.agents, "agent")} and ${plural(counts.threads, "thread")}. Unpairing revokes its token; your synced agents and threads stay in your account and can be moved to another machine. Run scuttle pair on it again to reconnect.`;

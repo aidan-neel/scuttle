@@ -1,3 +1,4 @@
+import { ExpandSidebarButton } from "@/components/shell/SidebarContext.tsx";
 import { omitUndefined } from "@scuttle/shared/object";
 import { describeApiError } from "@scuttle/client-runtime";
 import type {
@@ -49,8 +50,7 @@ import { ThreadTurnList } from "@/components/thread/ThreadTurnList.tsx";
 import { useTranscriptSelection } from "@/components/thread/useTranscriptSelection.ts";
 import { EnvironmentHandoffList } from "@/components/environment/EnvironmentHandoffCard.tsx";
 import { placeHandoffs } from "@/components/environment/handoffPlacement.ts";
-import { scopedKey, useWorkspaceTarget } from "@/lib/workspaceScope.ts";
-import { RemoteThreadNotice } from "@/components/environment/RemoteThreadNotice.tsx";
+import { useWorkspaceTarget } from "@/lib/workspaceScope.ts";
 import { visibleConversationTurns } from "@/components/thread/conversationTurns.ts";
 import { findPendingQuestion } from "@/components/thread/questionModel.ts";
 import { BareKeyProjectContext } from "@/components/thread/entityScope.ts";
@@ -85,10 +85,11 @@ export function ThreadView({
   onJumpHandled,
   onOpenThread,
 }: ThreadViewProps) {
+  const remote = useWorkspaceTarget().kind === "remote";
+  const connecting = useWorkspaceSelector((state) => state.loading) && remote;
   const providers = useWorkspaceSelector((s) => s.providers);
   const { sendTurn, interruptTurn, stopWorkers, updateThread, compactThread, respondApproval } =
     useWorkspaceActions();
-  const target = useWorkspaceTarget();
   const scopedThreadId = detail.thread.id;
   const [notice, setNotice] = useState<{
     readonly threadId: string;
@@ -316,7 +317,6 @@ export function ThreadView({
             onDismiss={status.location.onDismissSetupFailure}
           />
         )}
-        <RemoteThreadNotice subject={{ kind: "thread", thread }} />
         <ThreadNotices
           notices={threadNotices({
             submitError,
@@ -330,7 +330,7 @@ export function ThreadView({
             <Composer
               ref={composerRef}
               id={threadComposerId(thread.id)}
-              draftKey={scopedKey(target, threadDraftKey(thread.id))}
+              draftKey={threadDraftKey(thread.id)}
               compact
               question={
                 pendingQuestion && {
@@ -343,6 +343,7 @@ export function ThreadView({
               onModelSelectionChange={handleModelSelectionChange}
               running={isRunning}
               stoppable={waiting !== null}
+              disabled={connecting}
               onSubmit={handleSubmit}
               onStop={isRunning ? handleStop : handleStopWorkers}
               interactionMode={thread.interactionMode}
@@ -352,11 +353,7 @@ export function ThreadView({
               onCompact={compacting ? undefined : handleCompact}
               onClear={clear.onClear}
               filesRoot={thread.cwd}
-              environment={
-                target.kind === "local" && (
-                  <ThreadEnvironmentPill subject={{ kind: "thread", thread }} />
-                )
-              }
+              environment={<ThreadEnvironmentPill subject={{ kind: "thread", thread }} />}
               status={status}
               contextUsage={contextUsage}
               threadCompactAtTokens={thread.compactAtTokens}
@@ -369,5 +366,42 @@ export function ThreadView({
       </ComposerDock>
       <RewindDialog {...rewind.dialog} />
     </HeightStepContext>
+  );
+}
+
+export function ConnectingConversation({
+  id,
+  title,
+  hostName,
+}: {
+  id: string;
+  title: string | undefined;
+  hostName: string;
+}) {
+  const modelSelection = useWorkspaceSelector((state) => state.defaultModelSelection);
+  const providers = useWorkspaceSelector((state) => state.providers);
+
+  return (
+    <>
+      <header className="desktop-drag flex h-11 shrink-0 items-center gap-2 border-b border-edge px-2">
+        <ExpandSidebarButton />
+        <h1 className="truncate text-body font-medium text-fg">{title}</h1>
+      </header>
+      <p role="status" className="m-auto px-4 text-label text-fg-muted">
+        Connecting to {hostName}…
+      </p>
+      <ComposerDock>
+        <Composer
+          id={threadComposerId(id)}
+          draftKey={threadDraftKey(id)}
+          compact
+          disabled
+          providers={providers}
+          modelSelection={modelSelection}
+          onModelSelectionChange={() => undefined}
+          onSubmit={() => ({ kind: "failed" })}
+        />
+      </ComposerDock>
+    </>
   );
 }

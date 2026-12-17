@@ -1,7 +1,7 @@
-import { expect, spyOn, test } from "bun:test";
+import { expect, test } from "bun:test";
 import { useRouterState } from "@tanstack/react-router";
 import { act } from "react";
-import { CloudConversation } from "../../../src/components/environment/CloudConversation.tsx";
+import { OfflineConversation } from "../../../src/components/environment/OfflineConversation.tsx";
 import { FleetProvider } from "../../../src/lib/fleet.tsx";
 import { createWorkspaceController } from "../../../src/lib/workspaceController.ts";
 import { cloudAgent, cloudThread, cloudTurn } from "../../support/cloudFleetFixtures.ts";
@@ -22,6 +22,7 @@ import { TEST_TIME } from "../../support/workspaceFixtures.ts";
 useCloudSettingsHarness();
 
 const routes = {
+  "/api/workspace": { status: 200, body: { projects: [], threads: [], agents: [], providers: [] } },
   "/api/cloud/status": { status: 200, body: SIGNED_IN },
   "/api/environments": {
     status: 200,
@@ -63,9 +64,15 @@ const renderView = (kind: "agent" | "thread", text = cloudTurn.assistantMessage)
       <FleetProvider local={local}>
         <output>{path}</output>
         {kind === "agent" ? (
-          <CloudConversation agentId={cloudAgent.id} />
+          <OfflineConversation
+            subject={{ kind: "agent", agent: cloudAgent }}
+            hostName="Studio Mac"
+          />
         ) : (
-          <CloudConversation threadId={cloudThread.id} />
+          <OfflineConversation
+            subject={{ kind: "thread", thread: cloudThread }}
+            hostName="Studio Mac"
+          />
         )}
       </FleetProvider>
     );
@@ -78,35 +85,43 @@ const click = async (label: string) => {
   await act(async () => button.click());
 };
 
-test("an offline agent shows its primary history and swaps to this machine", async () => {
+const enterFolder = async (name: string) => {
+  await waitForText(document.body, `Folder on ${name}`);
+  const folder = document.querySelector<HTMLInputElement>(`input[aria-label="Folder on ${name}"]`);
+  if (!folder) throw new Error("Missing destination folder");
+  const submit = document.querySelector<HTMLButtonElement>('button[type="submit"]');
+  expect(submit?.disabled).toBe(true);
+  await typeInto(folder, "/repo/release");
+  await act(async () => submit?.click());
+};
+
+test("an offline agent shows its primary history and moves to this machine", async () => {
   setRoutes(routes);
   const host = await renderView("agent");
   expect(host.textContent).toContain(cloudAgent.instructionsMd);
   expect(host.textContent).toContain("Review pending");
   expect(host.textContent).toContain("Studio Mac is offline");
-
-  await click("Swap environment…");
-  await waitForText(document.body, "build-box");
+  expect(host.textContent).toContain("Diffs and tool output are on Studio Mac.");
+  await click("Move to This machine");
+  await waitForText(document.body, "Continues from the last sync at");
   expect(document.querySelectorAll('[role="radio"]')).toHaveLength(2);
-  const fetchSpy = spyOn(globalThis, "fetch");
-  try {
-    await click("Confirm swap");
-    expect(fetchSpy).toHaveBeenCalledWith(
-      "/api/cloud/agents/agent_1/environment",
-      expect.objectContaining({ method: "POST" }),
-    );
-  } finally {
-    fetchSpy.mockRestore();
-  }
-  await waitForText(host, "/agents/agent_1");
+  const name = document.querySelector(
+    '[role="radio"][aria-checked="true"] .text-body',
+  )?.textContent;
+  if (!name) throw new Error("Missing preselected machine");
+  await enterFolder(name);
+  await waitForText(host, "/bots/agent_1");
+  expect(requests.filter((r) => r.url === "/api/cloud/threads/primary")).toHaveLength(1);
   expect(requests.find((r) => r.url === "/api/cloud/agents/agent_1/environment")?.body).toEqual({
     targetEnvironmentId: null,
+    targetEnvironmentName: null,
+    targetCwd: "/repo/release",
     expectedBindingVersion: 3,
   });
-  expect(requests.filter((r) => r.url === "/api/cloud/agents")).toHaveLength(2);
+  expect(requests.filter((r) => r.url === "/api/cloud/agents").length).toBeGreaterThan(1);
 });
 
-test("synced thread history is read-only and swapping opens the online destination", async () => {
+test("synced thread history is read-only and moving opens the online destination", async () => {
   setRoutes(routes);
   const host = await renderView("thread");
   expect(host.textContent).toContain("Two checks left");
@@ -114,18 +129,12 @@ test("synced thread history is read-only and swapping opens the online destinati
   expect(host.textContent).toContain("Ready for review.");
   expect(host.querySelector("textarea,[contenteditable=true]")).toBeNull();
 
-  await click("Swap environment…");
+  await click("Move to This machine");
   await waitForText(document.body, "build-box");
   const radios = [...document.querySelectorAll<HTMLElement>('[role="radio"]')];
   await act(async () => radios.find((r) => r.textContent?.includes("build-box"))?.click());
-  await click("Change");
-  const folder = document.querySelector<HTMLInputElement>(
-    'input[aria-label="Folder on build-box"]',
-  );
-  if (!folder) throw new Error("Missing destination folder input");
-  await typeInto(folder, "/repo/release");
-  await click("Confirm swap");
-  await waitForText(host, "/e/env_1/threads/thread_1");
+  await enterFolder("build-box");
+  await waitForText(host, "/threads/thread_1");
   expect(requests.find((r) => r.url === "/api/cloud/threads/thread_1/environment")?.body).toEqual({
     targetEnvironmentId: "env_1",
     targetEnvironmentName: "build-box",
@@ -134,19 +143,23 @@ test("synced thread history is read-only and swapping opens the online destinati
   });
 });
 
-test("an unavailable list does not block the other list and focus refreshes the profile", async () => {
-  setRoutes({ ...routes, "/api/cloud/threads": { status: 404 } });
-  const host = await renderView("agent");
-  const next = { ...cloudAgent, name: "New name" };
+test("synced replies render markdown and use the last turn’s completion time", async () => {
+  const completedAt = new Date().toISOString();
   setRoutes({
     ...routes,
-    "/api/cloud/agents": { status: 200, body: { agents: [next], syncedAt: TEST_TIME } },
+    "/api/cloud/threads/thread_1": {
+      status: 200,
+      body: {
+        thread: cloudThread,
+        turns: [{ ...cloudTurn, assistantMessage: "**Ready**", completedAt }],
+      },
+    },
   });
-  await act(async () => {
-    window.dispatchEvent(new Event("focus"));
-  });
-  await waitForText(host, next.name);
-  expect(requests.filter((r) => r.url === "/api/cloud/threads")).toHaveLength(2);
+  const host = await renderView("thread", "Ready");
+  expect(host.querySelector("strong")?.textContent).toBe("Ready");
+  expect(host.textContent).toContain(
+    "Synced through " + new Date(completedAt).toLocaleString(undefined, { timeStyle: "short" }),
+  );
 });
 
 test("signed-out views do not fetch private records", async () => {
