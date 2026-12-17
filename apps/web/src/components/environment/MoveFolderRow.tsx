@@ -19,6 +19,7 @@ export function useMoveFolder(
   live: LiveMoveSubject | null,
   record: CloudAgent | CloudThread | undefined,
   target: EnvironmentId | "local" | null,
+  canReachDestination = true,
 ) {
   const [result, setResult] = useState<{
     target: typeof target;
@@ -35,7 +36,14 @@ export function useMoveFolder(
     if (target === null) return;
     const controller = new AbortController();
     const { signal } = controller;
-    void findFolders(source, live, record, target === "local" ? null : target, signal).then(
+    void findFolders(
+      source,
+      live,
+      record,
+      target === "local" ? null : target,
+      signal,
+      canReachDestination,
+    ).then(
       (options) => {
         if (!signal.aborted) setResult({ target, options, failed: false });
       },
@@ -50,7 +58,7 @@ export function useMoveFolder(
     );
 
     return () => controller.abort();
-  }, [sourceId, projectId, cloudProjectId, projectName, target]);
+  }, [sourceId, projectId, cloudProjectId, projectName, target, canReachDestination]);
 
   const ready = result?.target === target ? result : null;
   const options = ready?.options;

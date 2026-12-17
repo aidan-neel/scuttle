@@ -6,6 +6,7 @@ import {
   type Thread,
 } from "@scuttle/contracts";
 import { ThreadId } from "@scuttle/shared/ids";
+import { hasTransportRoute } from "../../src/lib/fleet.tsx";
 import {
   buildUnifiedThreads,
   makeCloudHostResolver,
@@ -207,5 +208,27 @@ describe("resolveThreadTarget", () => {
     });
     expect(resolveThreadTarget(input, "missing", true)).toEqual({ kind: "loading" });
     expect(resolveThreadTarget(input, "missing", false)).toEqual({ kind: "not-found" });
+  });
+});
+
+describe("hasTransportRoute", () => {
+  test("requires a direct URL, relay tunnel, or active connection before opening a remote workspace", () => {
+    const idleOnline = linked("env_idle", "Idle Box", "online");
+    expect(hasTransportRoute(idleOnline)).toBe(false);
+    expect(
+      hasTransportRoute({
+        ...idleOnline,
+        environment: { ...idleOnline.environment, relayConnected: true },
+      }),
+    ).toBe(true);
+    expect(
+      hasTransportRoute({
+        ...idleOnline,
+        environment: { ...idleOnline.environment, reachability: "http://100.64.0.2:4173" },
+      }),
+    ).toBe(true);
+    expect(hasTransportRoute(linked("env_conn", "Connecting Box", "online", "connecting"))).toBe(
+      true,
+    );
   });
 });

@@ -77,6 +77,7 @@ export async function findFolders(
   record: CloudAgent | CloudThread | undefined,
   destination: EnvironmentId | null,
   signal: AbortSignal,
+  canReachDestination = true,
 ): Promise<FolderOptions> {
   let cloudProjectId = record?.cloudProjectId ? CloudProjectId.make(record.cloudProjectId) : null;
   let scratch = !live && record?.projectName === "No project";
@@ -89,6 +90,9 @@ export async function findFolders(
   }
 
   signal.throwIfAborted();
+  if (scratch) return { match: null, projects: [], scratch };
+  if (destination !== null && !canReachDestination) return { match: null, projects: [], scratch };
+
   if (cloudProjectId) {
     const target: WorkspaceTarget =
       destination === null ? LOCAL : { kind: "remote", environmentId: destination };
@@ -99,7 +103,6 @@ export async function findFolders(
   }
 
   signal.throwIfAborted();
-  if (scratch) return { match: null, projects: [], scratch };
 
   return { match: null, projects: await targetProjects(destination), scratch };
 }

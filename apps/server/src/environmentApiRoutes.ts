@@ -17,6 +17,7 @@ export const handleFleetApiRequest = (request: Request, url: URL) =>
     }
 
     const transport = yield* EnvironmentTransport;
+    const fresh = request.headers.get("cache-control")?.includes("no-cache") === true;
 
-    return Response.json(yield* transport.listFleet());
+    return Response.json(yield* transport.listFleet(fresh ? { fresh: true } : undefined));
   });

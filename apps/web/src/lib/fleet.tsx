@@ -19,10 +19,16 @@ import { useCloudFleetState } from "./useCloudFleetState.ts";
 import { createWorkspaceController, type WorkspaceController } from "./workspaceController.ts";
 
 const decodeFleet = Schema.decodeUnknownSync(FleetEnvironmentList);
+let nextFleetFresh = false;
 const fleetCache = createResourceCache<FleetEnvironmentList>({
   fetch: async () => {
+    const fresh = nextFleetFresh;
+    nextFleetFresh = false;
     const base = await resolveDesktopServerUrl();
-    const response = await fetch(`${base ?? ""}/api/environments`);
+    const response = await fetch(
+      `${base ?? ""}/api/environments`,
+      fresh ? { headers: { "cache-control": "no-cache" } } : undefined,
+    );
     if (!response.ok) throw new Error("Couldn’t load linked machines.");
     return decodeFleet(await response.json());
   },
@@ -90,7 +96,9 @@ export function FleetProvider({
     cloud.cloudThreads.some(remoteBinding);
   const [remotes, setRemotes] = useState<Controllers>(() => new Map());
   const wanted = machines.filter(
-    (machine) => isReachable(machine) || machine.environment.status === "online",
+    (machine) =>
+      hasTransportRoute(machine) &&
+      (isReachable(machine) || machine.environment.status === "online"),
   );
   if (
     remotes.size !== wanted.length ||
@@ -117,6 +125,7 @@ export function FleetProvider({
   const error = list.kind === "failed" ? list.error : null;
   const refreshFleet = () => {
     if (cloud.userId !== null) {
+      nextFleetFresh = true;
       fleetCache.invalidate(cloud.userId);
       fleetCache.refresh(cloud.userId);
     }
@@ -144,6 +153,12 @@ export function FleetProvider({
     </FleetContext>
   );
 }
+
+export const hasTransportRoute = ({ connection, environment }: FleetEnvironment) =>
+  connection.kind === "connected" ||
+  connection.kind === "connecting" ||
+  environment.relayConnected === true ||
+  (typeof environment.reachability === "string" && environment.reachability.length > 0);
 
 export const isReachable = ({ connection, environment }: FleetEnvironment) =>
   connection.kind === "connected" ||

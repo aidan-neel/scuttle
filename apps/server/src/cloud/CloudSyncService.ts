@@ -72,7 +72,9 @@ export class CloudSyncService extends Context.Service<
     readonly syncSettings: (
       input: SyncSettingsInput,
     ) => Effect.Effect<SyncSettingsResult, CloudError>;
-    readonly listEnvironments: () => Effect.Effect<EnvironmentList, CloudError>;
+    readonly listEnvironments: (options?: {
+      readonly fresh?: boolean;
+    }) => Effect.Effect<EnvironmentList, CloudError>;
     readonly approvePairing: (
       input: PairApproveRequest,
     ) => Effect.Effect<PairApproveResponse, CloudError>;
@@ -368,7 +370,11 @@ export const layer = (options: CloudSyncServiceOptions = {}) =>
         return result satisfies SyncSettingsResult;
       });
 
-      const listEnvironments = Effect.fn("CloudSyncService.listEnvironments")(function* () {
+      const listEnvironments = Effect.fn("CloudSyncService.listEnvironments")(function* (options?: {
+        readonly fresh?: boolean;
+      }) {
+        if (options?.fresh === true) forgetEnvironments();
+
         return yield* environmentList.list;
       });
 

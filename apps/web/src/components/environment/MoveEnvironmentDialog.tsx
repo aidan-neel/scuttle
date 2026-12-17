@@ -9,7 +9,7 @@ import {
   type Thread,
 } from "@scuttle/contracts";
 import { useNavigate } from "@tanstack/react-router";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/Button.tsx";
 import {
   DialogAlert,
@@ -26,7 +26,12 @@ import { useServerOnline } from "@/lib/serverLink.ts";
 import { useSyncedHistory } from "./OfflineDock.tsx";
 import { useLocalMachine } from "@/lib/useLocalMachine.ts";
 import { LOCAL, agentLocation, threadLocation, useWorkspaceTarget } from "@/lib/workspaceScope.ts";
-import { useFleet, isReachable, environmentConnectionState } from "@/lib/fleet.tsx";
+import {
+  useFleet,
+  hasTransportRoute,
+  isReachable,
+  environmentConnectionState,
+} from "@/lib/fleet.tsx";
 import { moveSubject, isMovingAfterTurn } from "./environmentClient.ts";
 import { EnvironmentStatusDot } from "./EnvironmentStatusDot.tsx";
 import {
@@ -84,6 +89,12 @@ export function MoveEnvironmentDialog({
   const discarding = mode === "discard";
   const recovery = finishing || discarding;
 
+  const wasOpenRef = useRef(false);
+  useEffect(() => {
+    if (open && !wasOpenRef.current) refreshFleet();
+    wasOpenRef.current = open;
+  });
+
   const live = subject.kind === "thread" || subject.kind === "bot" ? subject : null;
   const record = syncedRecord(subject, cloud);
   const source = live ? sourceWorkspace(live, workspace, selfId) : LOCAL;
@@ -107,7 +118,10 @@ export function MoveEnvironmentDialog({
   const environments = machines.length
     ? machines.map((m) => ({
         ...m.environment,
-        status: isReachable(m) ? ("online" as const) : ("offline" as const),
+        status:
+          isReachable(m) || m.environment.status === "online"
+            ? ("online" as const)
+            : ("offline" as const),
       }))
     : linkedList(linked);
   const destinations = moveDestinations(machine, environments, currentId);
@@ -117,6 +131,9 @@ export function MoveEnvironmentDialog({
     : (targetChoice ?? initialTarget ?? (currentId === null ? null : LOCAL_TARGET));
   const here = target === LOCAL_TARGET;
   const destination = environments.find((e) => e.id === target);
+  const destinationMachine = machines.find((m) => m.environment.id === target);
+  const canProbeDestination =
+    here || destinationMachine === undefined || hasTransportRoute(destinationMachine);
   const targetName = here ? machine.label : (destination?.name ?? null);
   const reachable = here
     ? online && currentId !== null
@@ -127,6 +144,7 @@ export function MoveEnvironmentDialog({
     offline ? null : live,
     record,
     open && reachable && !recovery && !afterTurn ? target : null,
+    canProbeDestination,
   );
   const disabled =
     moving ||
