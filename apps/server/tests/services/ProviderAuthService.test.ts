@@ -213,12 +213,15 @@ describe("ProviderAuthService login", () => {
   it("tells terminal-only and login-less providers what to do instead of starting a login", async () => {
     const h = await setup();
 
-    const agy = await h.auth((s) => Effect.flip(s.startLogin(ProviderId.make("antigravity"))));
     const opencode = await h.auth((s) => Effect.flip(s.startLogin(ProviderId.make("opencode"))));
+    const devin = await h.auth((s) => Effect.flip(s.startLogin(ProviderId.make("devin"))));
 
-    expect(agy.httpStatus).toBe(400);
-    expect(agy.message).toBe("Run `agy` in a terminal to sign in to Antigravity.");
-    expect(opencode.message).toContain("`opencode auth login`");
+    expect(opencode.httpStatus).toBe(400);
+    expect(opencode.message).toBe(
+      "Run `opencode auth login` in a terminal to sign in to OpenCode.",
+    );
+    expect(devin.httpStatus).toBe(400);
+    expect(devin.message).toContain("`devin auth login`");
     const unknown = await h.auth((s) => Effect.flip(s.startLogin(ProviderId.make("nope"))));
     expect(unknown.httpStatus).toBe(404);
   });
@@ -226,27 +229,27 @@ describe("ProviderAuthService login", () => {
   it("shows a terminal command that targets the instance's own home", async () => {
     if (process.platform === "win32") return;
     const h = await setup();
-    const agy = ProviderId.make("antigravity");
+    const opencode = ProviderId.make("opencode");
     await h.run(
       Effect.gen(function* () {
         const providers = yield* ProviderService.ProviderService;
-        yield* providers.updateConfig(agy, {
-          shadowHomePath: NodePath.join(h.dataDir, "providers", "antigravity", "work"),
+        yield* providers.updateConfig(opencode, {
+          shadowHomePath: NodePath.join(h.dataDir, "providers", "opencode", "work"),
         });
       }),
     );
 
-    const info = await h.auth((s) => s.getInfo(agy));
-    const refused = await h.auth((s) => Effect.flip(s.startLogin(agy)));
+    const info = await h.auth((s) => s.getInfo(opencode));
+    const refused = await h.auth((s) => Effect.flip(s.startLogin(opencode)));
 
-    const home = NodePath.join(h.dataDir, "providers", "antigravity", "work");
+    const home = NodePath.join(h.dataDir, "providers", "opencode", "work");
     expect(
       info.capabilities.login.kind === "terminal" && info.capabilities.login.command,
-    ).toStartWith(`GEMINI_HOME='${home}`);
+    ).toStartWith(`XDG_CONFIG_HOME='${NodePath.join(home, "config")}`);
     expect(
       info.capabilities.login.kind === "terminal" && info.capabilities.login.command,
-    ).toEndWith(" agy");
-    expect(refused.message).toContain("GEMINI_HOME=");
+    ).toEndWith(" opencode auth login");
+    expect(refused.message).toContain("XDG_CONFIG_HOME=");
     expect(JSON.stringify(info.capabilities)).not.toContain("API_KEY");
   });
 
