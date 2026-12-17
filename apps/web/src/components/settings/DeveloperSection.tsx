@@ -78,8 +78,14 @@ export function DeveloperSection() {
     })),
   ];
 
-  const trustedProjectIds = new Set(detectedProjects.map((project) => project.projectId));
-  const scuttleThreads = threads.filter((thread) => trustedProjectIds.has(thread.projectId));
+  const targetProjectId = settings.projectId ?? configuredProject?.projectId ?? null;
+  const scuttleThreads = threads.filter(
+    (thread) =>
+      targetProjectId !== null &&
+      thread.projectId === targetProjectId &&
+      thread.environment == null &&
+      thread.remoteThreadId == null,
+  );
   const selectedTargetValue = scuttleThreads.some((thread) => thread.id === targetThreadId)
     ? targetThreadId
     : "";

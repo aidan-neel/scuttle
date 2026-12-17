@@ -118,7 +118,7 @@ describe("decideSelfDevReload", () => {
     ).toEqual({ kind: "none" });
   });
 
-  test("skips builds without a web bundle", () => {
+  test("skips server-only builds on baseline and reloads baseline when reverting from a live web build", () => {
     expect(
       decideSelfDevReload({
         status: makeStatus({ activeBuild: buildWithoutWeb() }),
@@ -127,6 +127,15 @@ describe("decideSelfDevReload", () => {
         liveLoaded: false,
       }),
     ).toEqual({ kind: "none" });
+
+    expect(
+      decideSelfDevReload({
+        status: makeStatus({ activeBuild: buildWithoutWeb() }),
+        webBuildId: "web-1",
+        reloadedGenerationId: "gen-1",
+        liveLoaded: true,
+      }),
+    ).toEqual({ kind: "reload-baseline" });
   });
 });
 
@@ -194,7 +203,7 @@ describe("pendingBackendRestartGeneration", () => {
   test("allows auto-restart once turns finish for a pending server build", () => {
     expect(
       pendingBackendRestartGeneration({
-        status: makeStatus({ pendingServerBuild: pending }),
+        status: makeStatus({ state: "pending-restart", pendingServerBuild: pending }),
         hasRunningTurns: false,
         canRestartBackend: true,
         attemptedGenerationId: null,
@@ -202,10 +211,41 @@ describe("pendingBackendRestartGeneration", () => {
     ).toBe("gen-1");
   });
 
+  test("does not auto-restart while another build or verification is running", () => {
+    expect(
+      pendingBackendRestartGeneration({
+        status: makeStatus({ state: "building", pendingServerBuild: pending }),
+        hasRunningTurns: false,
+        canRestartBackend: true,
+        attemptedGenerationId: null,
+      }),
+    ).toBeNull();
+    expect(
+      pendingBackendRestartGeneration({
+        status: makeStatus({ state: "verifying", pendingServerBuild: pending }),
+        hasRunningTurns: false,
+        canRestartBackend: true,
+        attemptedGenerationId: null,
+      }),
+    ).toBeNull();
+    expect(
+      pendingBackendRestartGeneration({
+        status: makeStatus({
+          state: "pending-restart",
+          pendingServerBuild: pending,
+          canLiveRestartServer: false,
+        }),
+        hasRunningTurns: false,
+        canRestartBackend: true,
+        attemptedGenerationId: null,
+      }),
+    ).toBeNull();
+  });
+
   test("waits while an agent turn is running", () => {
     expect(
       pendingBackendRestartGeneration({
-        status: makeStatus({ pendingServerBuild: pending }),
+        status: makeStatus({ state: "pending-restart", pendingServerBuild: pending }),
         hasRunningTurns: true,
         canRestartBackend: true,
         attemptedGenerationId: null,
@@ -217,6 +257,7 @@ describe("pendingBackendRestartGeneration", () => {
 
   test("requires the setting, desktop restart support and one attempt per generation", () => {
     const disabled = makeStatus({
+      state: "pending-restart",
       pendingServerBuild: pending,
       settings: {
         enabled: true,
@@ -236,7 +277,7 @@ describe("pendingBackendRestartGeneration", () => {
     ).toBeNull();
     expect(
       pendingBackendRestartGeneration({
-        status: makeStatus({ pendingServerBuild: pending }),
+        status: makeStatus({ state: "pending-restart", pendingServerBuild: pending }),
         hasRunningTurns: false,
         canRestartBackend: false,
         attemptedGenerationId: null,
@@ -244,7 +285,7 @@ describe("pendingBackendRestartGeneration", () => {
     ).toBeNull();
     expect(
       pendingBackendRestartGeneration({
-        status: makeStatus({ pendingServerBuild: pending }),
+        status: makeStatus({ state: "pending-restart", pendingServerBuild: pending }),
         hasRunningTurns: false,
         canRestartBackend: true,
         attemptedGenerationId: "gen-1",

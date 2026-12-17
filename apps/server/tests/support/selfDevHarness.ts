@@ -48,7 +48,11 @@ export const fixtureBuilder: SelfDevBuilder = {
 export const tempRoot = () =>
   FS.realpathSync(FS.mkdtempSync(Path.join(OS.tmpdir(), "scuttle-live-")));
 
-export const openSelfDev = async (root: string, options: SelfDevelopmentServiceOptions = {}) => {
+export const openSelfDev = async (
+  root: string,
+  options: SelfDevelopmentServiceOptions = {},
+  isDesktop = true,
+) => {
   const swaps: (string | null)[] = [];
   const runtime = ManagedRuntime.make(
     makeAppLayer(
@@ -56,7 +60,7 @@ export const openSelfDev = async (root: string, options: SelfDevelopmentServiceO
         dbPath: ":memory:",
         dataDir: root,
         seedCwdProject: false,
-        cloud: { isDesktop: true },
+        cloud: { isDesktop },
       },
       undefined,
       { enableCheckInScheduler: false },

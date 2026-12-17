@@ -16,6 +16,7 @@ import {
   BACKEND_RESTART_DELAY_MS,
   LIVE_LOADED_STORAGE_KEY,
   RELOADED_GENERATION_STORAGE_KEY,
+  RESTART_ATTEMPTED_STORAGE_KEY,
   decideSelfDevReload,
   hasRunningAgentTurn,
   isLiveBuildLoaded,
@@ -178,15 +179,17 @@ export const restartSelfDevBackend = async (): Promise<boolean> => {
   }
 };
 
-const acknowledgeActiveBuild = async (generationId: string): Promise<void> => {
+const acknowledgeActiveBuild = async (generationId: string): Promise<boolean> => {
   try {
     const api = await resolveSelfDevApi();
     const status = await api.ack({ generationId });
     if (state.status?.activeBuild?.generationId === generationId) setState({ status });
+    return true;
   } catch (err) {
     setState({
       error: describeApiError(err, "Failed to acknowledge the live frontend build."),
     });
+    return false;
   }
 };
 
@@ -236,7 +239,11 @@ export function SelfDevRuntimeController() {
     });
     if (generationId === null) return;
     ackedGenerationRef.current = generationId;
-    void acknowledgeActiveBuild(generationId);
+    void acknowledgeActiveBuild(generationId).then((ok) => {
+      if (!ok && ackedGenerationRef.current === generationId) {
+        ackedGenerationRef.current = null;
+      }
+    });
   }, [status]);
 
   useEffect(() => {
@@ -265,19 +272,45 @@ export function SelfDevRuntimeController() {
   }, [status]);
 
   useEffect(() => {
+    if (status?.pendingServerBuild === null) {
+      restartAttemptRef.current = null;
+      removeSession(RESTART_ATTEMPTED_STORAGE_KEY);
+      return;
+    }
+
+    const attemptedGenerationId =
+      restartAttemptRef.current ?? readSession(RESTART_ATTEMPTED_STORAGE_KEY);
     const pendingGeneration = pendingBackendRestartGeneration({
       status,
       hasRunningTurns: runningTurns,
       canRestartBackend: getDesktopBridge()?.restartBackend !== undefined,
-      attemptedGenerationId: restartAttemptRef.current,
+      attemptedGenerationId,
     });
     if (pendingGeneration === null) return;
 
+    let cancelled = false;
     const timer = window.setTimeout(() => {
-      restartAttemptRef.current = pendingGeneration;
-      void restartSelfDevBackend();
+      void (async () => {
+        const bridge = getDesktopBridge();
+        if (bridge?.getRuntimeState !== undefined) {
+          const runtimeState = await bridge.getRuntimeState().catch(() => null);
+          if (cancelled) return;
+          if (runtimeState !== null && runtimeState.activeMode !== "local") {
+            restartAttemptRef.current = pendingGeneration;
+            writeSession(RESTART_ATTEMPTED_STORAGE_KEY, pendingGeneration);
+            return;
+          }
+        }
+        if (cancelled) return;
+        restartAttemptRef.current = pendingGeneration;
+        writeSession(RESTART_ATTEMPTED_STORAGE_KEY, pendingGeneration);
+        await restartSelfDevBackend();
+      })();
     }, BACKEND_RESTART_DELAY_MS);
-    return () => window.clearTimeout(timer);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
   }, [status, runningTurns]);
 
   return null;

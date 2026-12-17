@@ -236,3 +236,18 @@ it("rejects a concurrent apply with HTTP 409", async () => {
   expect(second?.status).toBe(409);
   expect((await first)?.status).toBe(200);
 }, 30000);
+
+it("skips desktop server staging in standalone mode and rejects scope=server", async () => {
+  app = await openSelfDev(root, {}, false);
+  await app.enable();
+  writeFile(app.project.path, "apps/server/src/change.ts");
+  expect((await app.route("POST", "/apply", { scope: "server" }))?.status).toBe(400);
+  const auto = await app.run(app.service.apply());
+  expect(auto.appliedWeb).toBe(false);
+  expect(auto.stagedServer).toBe(false);
+  expect(auto.serverRestartQueued).toBe(false);
+  expect(auto.status.pendingServerBuild).toBeNull();
+  expect(auto.status.state).toBe("idle");
+  expect(auto.summary).toContain("Scuttle Desktop");
+  expect(FS.existsSync(manifest())).toBe(false);
+}, 30000);

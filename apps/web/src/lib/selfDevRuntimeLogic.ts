@@ -3,6 +3,7 @@ import { DEV_WEB_BUILD_ID } from "@scuttle/shared/webBuildId";
 
 export const LIVE_LOADED_STORAGE_KEY = "scuttle.selfDev.liveLoaded";
 export const RELOADED_GENERATION_STORAGE_KEY = "scuttle.selfDev.reloadedGen";
+export const RESTART_ATTEMPTED_STORAGE_KEY = "scuttle.selfDev.restartedGen";
 export const BACKEND_RESTART_DELAY_MS = 1500;
 
 interface ThreadStatusLike {
@@ -41,11 +42,11 @@ export const decideSelfDevReload = (input: {
   }
 
   const build = input.status.activeBuild;
-  if (build === null) {
+  if (build === null || build.webBuildId === null) {
     return input.liveLoaded ? { kind: "reload-baseline" } : { kind: "none" };
   }
 
-  if (build.webBuildId === null || build.webBuildId === input.webBuildId) return { kind: "none" };
+  if (build.webBuildId === input.webBuildId) return { kind: "none" };
   if (input.reloadedGenerationId === build.generationId) return { kind: "none" };
 
   return { kind: "reload-live", generationId: build.generationId };
@@ -65,6 +66,8 @@ export const pendingBackendRestartGeneration = (input: {
 }): string | null => {
   const pending = input.status?.pendingServerBuild ?? null;
   if (input.status === null || pending === null) return null;
+  if (input.status.state !== "pending-restart") return null;
+  if (!input.status.canLiveRestartServer) return null;
   if (!input.status.settings.autoRestartServer) return null;
   if (!input.canRestartBackend) return null;
   if (input.hasRunningTurns) return null;

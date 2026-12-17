@@ -250,6 +250,13 @@ const make = (options: SelfDevelopmentServiceOptions) =>
         return yield* error("Wait for the current web build to acknowledge startup.", 409);
 
       const scope = input.scope ?? "auto";
+      if (scope === "server" && !desktop) {
+        return yield* error(
+          "Live server restart requires Scuttle Desktop. Restart the server process or run bun run dev to pick up backend changes.",
+          400,
+        );
+      }
+
       const { changedAreas, nativeChangedFiles } = yield* detectChangedAreas(
         cwd,
         project.defaultBranch,
@@ -258,10 +265,10 @@ const make = (options: SelfDevelopmentServiceOptions) =>
         scope === "all" ||
         scope === "web" ||
         (scope === "auto" && (!changedAreas.length || changedAreas.includes("web")));
-      const server =
-        scope === "all" ||
-        scope === "server" ||
-        (scope === "auto" && changedAreas.includes("server"));
+      const serverChanged =
+        scope === "all" || (scope === "auto" && changedAreas.includes("server"));
+      const server = desktop && (scope === "server" || serverChanged);
+      const standaloneServerNotice = !desktop && serverChanged;
       const generationId = crypto.randomUUID();
       const dir = Path.join(root, generationId);
       const revision = yield* readCheckoutRevision(cwd);
@@ -285,7 +292,16 @@ const make = (options: SelfDevelopmentServiceOptions) =>
       });
       if (!web && !server) {
         publish(before);
-        return result("Native changes require bun run desktop:install.");
+        return result(
+          [
+            standaloneServerNotice
+              ? "Server changes require Scuttle Desktop or restarting the server process."
+              : "",
+            nativeChangedFiles.length ? "Native changes require bun run desktop:install." : "",
+          ]
+            .filter(Boolean)
+            .join(" "),
+        );
       }
 
       publish({ ...before, state: "building" });
@@ -345,6 +361,9 @@ const make = (options: SelfDevelopmentServiceOptions) =>
         [
           web ? "Web build applied." : "",
           server ? "Server verified and staged for restart." : "",
+          standaloneServerNotice
+            ? "Server changes require Scuttle Desktop or restarting the server process."
+            : "",
           nativeChangedFiles.length ? "Native changes require bun run desktop:install." : "",
         ]
           .filter(Boolean)
