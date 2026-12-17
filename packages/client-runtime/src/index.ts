@@ -6,6 +6,7 @@ export * from "./globalContextApi.ts";
 export * from "./environmentApi.ts";
 export * from "./workspaceTarget.ts";
 export * from "./platformApi.ts";
+export * from "./selfDevApi.ts";
 export * from "./updateApi.ts";
 export * from "./wsClient.ts";
 export * from "./speechApi.ts";

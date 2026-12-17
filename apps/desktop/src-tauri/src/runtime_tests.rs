@@ -1,6 +1,8 @@
 use std::time::Duration;
 
 use super::*;
+use crate::self_dev::{read_active_override, stage_test_build};
+use crate::test_support::scratch_dir;
 
 struct Failing;
 
@@ -27,7 +29,7 @@ fn controller(inputs: ModeInputs, events: Arc<Mutex<Vec<RuntimeState>>>) -> Arc<
     RuntimeController::new(
         Box::new(Failing),
         sink,
-        std::env::temp_dir(),
+        scratch_dir("runtime-failing"),
         inputs,
         crate::test_support::http_client(),
         Err("No bundled server".into()),
@@ -98,7 +100,7 @@ async fn settles_the_local_backend_before_wsl_lists_its_distros() {
     let runtime = RuntimeController::new(
         Box::new(launcher),
         sink,
-        std::env::temp_dir(),
+        scratch_dir("runtime-slow-distros"),
         inputs,
         crate::test_support::http_client(),
         Err("No bundled server".into()),
@@ -161,7 +163,7 @@ fn recording_runtime(
     let runtime = RuntimeController::new(
         Box::new(launcher),
         sink,
-        std::env::temp_dir(),
+        scratch_dir("runtime-recording"),
         inputs,
         crate::test_support::http_client(),
         Err("No bundled server".into()),
@@ -317,7 +319,7 @@ async fn restarts_a_server_that_exits_on_its_own_but_not_one_it_stopped() -> Res
     let runtime = RuntimeController::new(
         Box::new(launcher),
         Arc::new(|_| {}),
-        std::env::temp_dir(),
+        scratch_dir("runtime-crash"),
         ModeInputs::default(),
         crate::test_support::http_client(),
         Err("No bundled server".into()),
@@ -336,5 +338,160 @@ async fn restarts_a_server_that_exits_on_its_own_but_not_one_it_stopped() -> Res
     assert_eq!(restarted, 2, "the crashed server was not started again");
     assert_eq!(count(), 2, "a deliberate stop started the server again");
     assert!(runtime.server_url().is_empty());
+    Ok(())
+}
+
+struct TestLauncher {
+    data: PathBuf,
+    attempts: Arc<Mutex<Vec<Target>>>,
+    fail_candidate: bool,
+}
+
+impl Launcher for TestLauncher {
+    fn start(&self, target: Target) -> BoxFuture<Result<ServerHandle, String>> {
+        let mut attempts = self.attempts.lock().unwrap_or_else(PoisonError::into_inner);
+        let candidate = target == Target::Local && read_active_override(&self.data).is_some();
+        attempts.push(target);
+        if candidate && self.fail_candidate {
+            return Box::pin(async { Err("Candidate failed health check".into()) });
+        }
+
+        let url = format!("http://127.0.0.1:{}", 4300 + attempts.len());
+        Box::pin(async move {
+            let endpoint = serde_json::from_value(json!({
+                "url": url, "dbPath": "test", "pid": 1, "instance": "test"
+            }))
+            .map_err(|error| error.to_string())?;
+            Ok(ServerHandle::attached(endpoint))
+        })
+    }
+
+    fn list_distros(&self) -> BoxFuture<Vec<WslDistro>> {
+        Failing.list_distros()
+    }
+}
+
+struct LaunchTest {
+    runtime: Arc<RuntimeController>,
+    attempts: Arc<Mutex<Vec<Target>>>,
+    events: Arc<Mutex<Vec<RuntimeEvent>>>,
+}
+
+fn launch_test(name: &str, inputs: ModeInputs, fail_candidate: bool) -> LaunchTest {
+    let data = scratch_dir(name);
+    let attempts = Arc::new(Mutex::new(Vec::new()));
+    let launcher = TestLauncher {
+        data: data.clone(),
+        attempts: attempts.clone(),
+        fail_candidate,
+    };
+    let events = Arc::new(Mutex::new(Vec::new()));
+    let recorded = events.clone();
+    let runtime = RuntimeController::new(
+        Box::new(launcher),
+        Arc::new(move |event| {
+            recorded
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .push(event);
+        }),
+        data,
+        inputs,
+        crate::test_support::http_client(),
+        Err("No background service".into()),
+    );
+
+    LaunchTest {
+        runtime,
+        attempts,
+        events,
+    }
+}
+
+#[tokio::test]
+async fn restart_replaces_the_active_server_and_verifies_the_candidate()
+-> Result<(), Box<dyn std::error::Error>> {
+    let test = launch_test("restart-local", ModeInputs::default(), false);
+    let runtime = test.runtime;
+    runtime.start(false).await;
+    let previous = runtime.server_url();
+    let generation = runtime.lock().generation;
+    stage_test_build(&runtime.data_dir)?;
+    runtime.update(|state| {
+        state.mode = BackendMode::Wsl;
+        state.preferred_wsl_distro = Some("Debian".into());
+    });
+
+    let state = runtime.restart().await?;
+    let url = runtime.server_url();
+    assert!(!runtime.is_current(generation));
+    assert_ne!(url, previous);
+    assert_eq!(state.mode, BackendMode::Wsl);
+    assert_eq!(state.preferred_wsl_distro.as_deref(), Some("Debian"));
+    assert_eq!(state.active_mode, BackendMode::Local);
+    assert!(!state.switching);
+    assert!(read_active_override(&runtime.data_dir).is_some_and(|c| !c.pending_verification));
+    runtime.stop().await;
+
+    let events = test.events.lock().unwrap_or_else(PoisonError::into_inner);
+    assert!(
+        events
+            .iter()
+            .any(|e| matches!(e, RuntimeEvent::State(s) if s.switching))
+    );
+    assert!(
+        events
+            .iter()
+            .any(|e| matches!(e, RuntimeEvent::Navigate(dest) if *dest == url))
+    );
+    std::fs::remove_dir_all(&runtime.data_dir)?;
+    Ok(())
+}
+
+#[tokio::test]
+async fn failed_candidate_rolls_back_before_the_first_bundled_retry()
+-> Result<(), Box<dyn std::error::Error>> {
+    let test = launch_test("rollback-local", ModeInputs::default(), true);
+    let runtime = test.runtime;
+    stage_test_build(&runtime.data_dir)?;
+    runtime.start(false).await;
+
+    assert!(runtime.state().error.is_none());
+    assert!(!runtime.server_url().is_empty());
+    assert!(!runtime.data_dir.join("self-dev-runtime.json").exists());
+    assert_eq!(
+        *test.attempts.lock().unwrap_or_else(PoisonError::into_inner),
+        [Target::Local, Target::Local]
+    );
+    runtime.stop().await;
+
+    let marker = std::fs::read_to_string(runtime.data_dir.join("self-dev-last-rollback.json"))?;
+    assert!(marker.contains("Candidate failed health check"));
+    let events = test.events.lock().unwrap_or_else(PoisonError::into_inner);
+    assert!(events.iter().any(|e| matches!(
+        e,
+        RuntimeEvent::Log(Level::Warn, "self-dev-override-rolled-back", _)
+    )));
+    std::fs::remove_dir_all(&runtime.data_dir)?;
+    Ok(())
+}
+
+#[tokio::test]
+async fn restart_keeps_wsl_and_ignores_pending_local_builds()
+-> Result<(), Box<dyn std::error::Error>> {
+    let test = launch_test("restart-wsl", saved_wsl(Some("Debian")), false);
+    let runtime = test.runtime;
+    stage_test_build(&runtime.data_dir)?;
+    runtime.start(false).await;
+    let guard = runtime.switching.lock().await;
+    assert!(runtime.restart().await.is_err());
+    drop(guard);
+
+    let state = runtime.restart().await?;
+    runtime.stop().await;
+
+    assert_eq!(state.active_wsl_distro.as_deref(), Some("Debian"));
+    assert!(read_active_override(&runtime.data_dir).is_some_and(|c| c.pending_verification));
+    std::fs::remove_dir_all(&runtime.data_dir)?;
     Ok(())
 }

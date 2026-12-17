@@ -104,11 +104,12 @@ impl RuntimeController {
                 return;
             }
             match self.start_target(target.clone()).await {
-                Ok(server) if !self.is_current(generation) => {
-                    server.stop(false).await;
+                Ok(started) if !self.is_current(generation) => {
+                    started.server.stop(false).await;
                     return;
                 }
-                Ok(server) => {
+                Ok(started) => {
+                    let server = started.verified(&self);
                     let url = server.url.clone();
                     self.attach(server, target.clone());
                     self.update(|state| {

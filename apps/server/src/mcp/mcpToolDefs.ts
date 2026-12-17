@@ -7,6 +7,7 @@ import {
 import { DESIGN_MCP_TOOLS } from "./designToolDefs.ts";
 import { DEVICE_MCP_TOOLS } from "./deviceMcpTools.ts";
 import { DEV_SERVER_MCP_TOOLS } from "./devServerMcpTools.ts";
+import { SELF_DEV_MCP_TOOLS } from "./selfDevMcpTools.ts";
 import { MEDIA_MCP_TOOLS } from "./mediaMcpTools.ts";
 import { PEER_MCP_TOOLS } from "./peerMcpTools.ts";
 import { PREVIEW_MCP_TOOLS } from "./previewMcpTools.ts";
@@ -322,6 +323,7 @@ export const SCUTTLE_MCP_TOOLS: ReadonlyArray<McpToolDefinition> = [
   ...HTML_PREVIEW_MCP_TOOLS,
   ...DEVICE_MCP_TOOLS,
   ...DEV_SERVER_MCP_TOOLS,
+  ...SELF_DEV_MCP_TOOLS,
 ];
 
 export const SCUTTLE_MCP_TOOL_NAMES = SCUTTLE_MCP_TOOLS.map((tool) => tool.name);

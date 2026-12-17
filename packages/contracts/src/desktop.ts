@@ -137,6 +137,7 @@ export interface DesktopBridge {
   readonly onLensSubmit?: (listener: (payload: LensSubmitPayload) => void) => () => void;
   readonly onLensError?: (listener: (error: LensErrorEvent) => void) => () => void;
   readonly getRuntimeState?: () => Promise<DesktopRuntimeState>;
+  readonly restartBackend?: () => Promise<DesktopRuntimeState>;
   readonly setRuntimePreference?: (input: {
     readonly mode: DesktopBackendMode;
     readonly wslDistro?: string | null;

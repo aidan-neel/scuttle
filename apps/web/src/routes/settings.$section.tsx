@@ -6,6 +6,7 @@ import {
   LazyAppearanceSection,
   LazyBackendSection,
   LazyCloudSection,
+  LazyDeveloperSection,
   LazyDevicesSettingsTab,
   LazyEnvironmentsSection,
   LazyGeneralSection,
@@ -110,6 +111,8 @@ function SectionBody({
       return <LazyUpdatesSection />;
     case "backend":
       return <LazyBackendSection />;
+    case "developer":
+      return <LazyDeveloperSection />;
     case "cloud":
       return <LazyCloudSection />;
     case "environments":

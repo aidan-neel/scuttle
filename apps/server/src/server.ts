@@ -5,6 +5,7 @@ import {
   type SubscribeFilter,
 } from "@scuttle/contracts";
 import type { ServerWebSocket } from "bun";
+import * as NodePath from "node:path";
 import * as Effect from "effect/Effect";
 import * as ManagedRuntime from "effect/ManagedRuntime";
 import { machineCredsPath } from "./cloud/machineCreds.ts";
@@ -69,6 +70,7 @@ const isLongRunningApiRequest = (method: string, pathname: string): boolean =>
   pathname === "/api/devices/list" ||
   (method.toUpperCase() === "POST" &&
     (pathname === "/api/cloud/projects" ||
+      pathname === "/api/self-dev/apply" ||
       /^\/api\/cloud\/projects\/[^/]+\/install$/.test(pathname) ||
       /^\/api\/(?:agents\/[^/]+\/)?delegations\/[^/]+\/ask$/.test(pathname) ||
       /^\/api\/projects\/[^/]+\/github-issues\/sync$/.test(pathname) ||
@@ -126,9 +128,15 @@ export const startScuttleServer = async (
   startOptions: ScuttleServerStartOptions = {},
 ): Promise<ScuttleServerHandle> => {
   const config = ServerConfig.defaultServerConfig(overrides);
-  const staticAssetsHolder: { current: StaticAssetCache | null } = {
-    current: initialStaticAssets(config.webDistDir, startOptions.embeddedWebAssets),
-  };
+  const baselineStaticAssets = initialStaticAssets(
+    config.webDistDir,
+    startOptions.embeddedWebAssets,
+  );
+  const staticAssetsHolder = { current: baselineStaticAssets };
+  const bundledWeb =
+    process.env.SCUTTLE_SELF_DEV_ACTIVE_GENERATION && config.cloud.isDesktop
+      ? buildStaticAssetCache(NodePath.resolve(config.skillsRoot, "../web"))
+      : null;
   const mcpRegistry = makeMcpSessionRegistry();
   const browserEngine = new CdpBrowserEngine();
   const runtime = ManagedRuntime.make(
@@ -146,6 +154,21 @@ export const startScuttleServer = async (
         process.env,
         config.cloud.isDesktop ? config.dataDir : undefined,
       ),
+      selfDevOptions: {
+        isViteDev: baselineStaticAssets === null,
+        onWebDistChange: (nextDir) => {
+          if (nextDir === null) {
+            staticAssetsHolder.current = bundledWeb?.indexFilePath
+              ? bundledWeb
+              : baselineStaticAssets;
+            return true;
+          }
+          const rebuilt = buildStaticAssetCache(nextDir);
+          if (!rebuilt?.indexFilePath) return false;
+          staticAssetsHolder.current = rebuilt;
+          return true;
+        },
+      },
       updateOptions: {
         ...(startOptions.cliBinaryPath !== undefined
           ? { cliBinaryPath: startOptions.cliBinaryPath }

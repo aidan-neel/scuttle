@@ -82,9 +82,13 @@ describe("settings nav", () => {
     ]);
   });
 
-  test("renames Environment to Backend under System", () => {
+  test("lists Updates, Backend and Developer under System", () => {
     const system = filterSettingsGroups("").find((group) => group.label === "System");
-    expect(system?.sections.map((section) => section.label)).toEqual(["Updates", "Backend"]);
+    expect(system?.sections.map((section) => section.label)).toEqual([
+      "Updates",
+      "Backend",
+      "Developer",
+    ]);
   });
 
   test.each([

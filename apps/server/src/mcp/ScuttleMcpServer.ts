@@ -249,6 +249,9 @@ export const executeMcpTool = async (
   session: McpSessionContext,
   deps: ScuttleMcpDeps,
 ): Promise<unknown> => {
+  if (name.startsWith("scuttle_self_dev_") && args.environmentId != null) {
+    throw new Error("Live self-development requires the calling thread's local checkout.");
+  }
   if (deps.routeRemote && (args.environmentId != null || name.startsWith("scuttle_task_"))) {
     const routed = await deps.routeRemote(name, args, session);
     if (routed.handled) return routed.result;

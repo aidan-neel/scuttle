@@ -49,6 +49,7 @@ import { QueuedTurn, ThreadCheckpoint } from "./thread.ts";
 import { ThreadVisualization } from "./viz.ts";
 import { UpdateOverview } from "./update.ts";
 import { UsageLimitsUpdatedEvent } from "./usageLimits.ts";
+import { SelfDevStatusEvent } from "./selfDev.ts";
 import { ActivityItem, PendingApproval, Project, Thread, ThreadTurn } from "./workspace.ts";
 
 export const HealthStatus = Schema.Struct({
@@ -474,6 +475,7 @@ export const ServerPushEvent = Schema.Union([
   TunnelUpdatedEvent,
   TunnelClosedEvent,
   GlobalAgentContextUpdatedEvent,
+  SelfDevStatusEvent,
 ]);
 export type ServerPushEvent = typeof ServerPushEvent.Type;
 
