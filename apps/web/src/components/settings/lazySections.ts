@@ -67,6 +67,10 @@ export const LazyBackendSection = preloadableLazy(() =>
   import("./BackendSection.tsx").then((m) => m.BackendSection),
 );
 
+export const LazyDeveloperSection = preloadableLazy(() =>
+  import("./DeveloperSection.tsx").then((m) => m.DeveloperSection),
+);
+
 export const LazyCloudSection = preloadableLazy(() =>
   import("./CloudSection.tsx").then((m) => m.CloudSection),
 );
@@ -96,6 +100,7 @@ const PRELOADABLE = {
   git: LazyGitSection,
   updates: LazyUpdatesSection,
   backend: LazyBackendSection,
+  developer: LazyDeveloperSection,
   cloud: LazyCloudSection,
   environments: LazyEnvironmentsSection,
   devices: LazyDevicesSettingsTab,
