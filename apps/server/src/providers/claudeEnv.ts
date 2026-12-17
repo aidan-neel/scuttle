@@ -9,21 +9,68 @@ export const helperModelEnv = (selection: ModelSelection | undefined): Record<st
       }
     : {};
 
-// A shell profile that sets this would make every Scuttle worker compact early.
-const AUTOCOMPACT_OVERRIDE = "CLAUDE_AUTOCOMPACT_PCT_OVERRIDE";
+// Shell overrides would make every Scuttle session compact at an unexpected threshold.
+const AUTOCOMPACT_ENV_OVERRIDES = new Set([
+  "CLAUDE_AUTOCOMPACT_PCT_OVERRIDE",
+  "CLAUDE_CODE_AUTO_COMPACT_WINDOW",
+]);
 
-const isAutocompactOverride = (key: string): boolean => key.toUpperCase() === AUTOCOMPACT_OVERRIDE;
+const EXPLICIT_AUTOCOMPACT_KEYS = new Set([
+  "CLAUDE_AUTOCOMPACT_PCT_OVERRIDE",
+  "CLAUDE_CODE_AUTO_COMPACT_WINDOW",
+  "DISABLE_AUTO_COMPACT",
+]);
+
+// Claude Code subtracts its output + buffer reserve (~33K tokens) from CLAUDE_CODE_AUTO_COMPACT_WINDOW.
+export const CLAUDE_AUTOCOMPACT_RESERVE_TOKENS = 33_000;
+export const CLAUDE_AUTOCOMPACT_MIN_WINDOW_TOKENS = 100_000;
+
+export const claudeAutoCompactWindow = (
+  compactAtTokens: number,
+  contextWindowTokens?: number,
+): number => {
+  const target = Math.max(
+    CLAUDE_AUTOCOMPACT_MIN_WINDOW_TOKENS,
+    Math.round(compactAtTokens + CLAUDE_AUTOCOMPACT_RESERVE_TOKENS),
+  );
+  return contextWindowTokens !== undefined && contextWindowTokens > 0
+    ? Math.min(contextWindowTokens, target)
+    : target;
+};
+
+const isAutocompactOverride = (key: string): boolean =>
+  AUTOCOMPACT_ENV_OVERRIDES.has(key.toUpperCase());
+
+const hasExplicitAutocompactSetting = (
+  ...sources: ReadonlyArray<Readonly<Record<string, string>> | undefined>
+): boolean =>
+  sources.some((source) =>
+    Object.keys(source ?? {}).some((key) => EXPLICIT_AUTOCOMPACT_KEYS.has(key.toUpperCase())),
+  );
 
 export const buildClaudeTurnEnv = (
   runtimeEnv: Readonly<Record<string, string>>,
   extraEnv: Readonly<Record<string, string>> | undefined,
   configEnv?: Readonly<Record<string, string>>,
+  budget?: {
+    readonly compactAtTokens?: number | undefined;
+    readonly contextWindowTokens?: number | undefined;
+  },
 ): Record<string, string> => {
-  const keepOverride = Object.keys(configEnv ?? {}).some(isAutocompactOverride);
+  const explicitKeys = new Set(Object.keys(configEnv ?? {}).map((key) => key.toUpperCase()));
   const inherited = Object.entries(runtimeEnv).filter(
-    ([key]) => keepOverride || !isAutocompactOverride(key),
+    ([key]) => explicitKeys.has(key.toUpperCase()) || !isAutocompactOverride(key),
   );
   const env: Record<string, string> = { ...Object.fromEntries(inherited), ...extraEnv };
+  if (
+    budget?.compactAtTokens !== undefined &&
+    budget.compactAtTokens > 0 &&
+    !hasExplicitAutocompactSetting(configEnv, extraEnv)
+  ) {
+    env.CLAUDE_CODE_AUTO_COMPACT_WINDOW = String(
+      claudeAutoCompactWindow(budget.compactAtTokens, budget.contextWindowTokens),
+    );
+  }
   if (extraEnv?.SCUTTLE_AGENT_ID && env.CLAUDE_CODE_DISABLE_AUTO_MEMORY === undefined) {
     env.CLAUDE_CODE_DISABLE_AUTO_MEMORY = "1";
   }

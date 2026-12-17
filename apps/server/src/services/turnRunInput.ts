@@ -1,17 +1,21 @@
 import type { Database } from "bun:sqlite";
 import {
+  effectiveCompactAtTokens,
   keepValidPromptChips,
   type PromptChips,
   type ProviderConfig,
   type SendTurnInput,
+  sessionWindowTokens,
   type Thread,
   type ThreadAttachment,
 } from "@scuttle/contracts";
 import type { HarnessTurnInput, ResolvedAttachment } from "../providers/types.ts";
 import { findStoredAttachment, tryReadStoredAttachment } from "./AttachmentService.ts";
+import { readTurnsForThread } from "./threadStore.ts";
 import type { TurnLaunchOptions } from "./turnRunner.ts";
 
 export const buildHarnessTurnInput = (input: {
+  readonly db: Database;
   readonly thread: Thread;
   readonly providerConfig: ProviderConfig;
   readonly prompt: string;
@@ -20,7 +24,14 @@ export const buildHarnessTurnInput = (input: {
   readonly dataDir: string | undefined;
   readonly launchOptions: TurnLaunchOptions | undefined;
 }): Omit<HarnessTurnInput, "signal" | "emit"> => {
-  const { thread, launchOptions } = input;
+  const { db, thread, launchOptions } = input;
+  const turns = readTurnsForThread(db, thread);
+  const contextWindowTokens = sessionWindowTokens(
+    thread.modelSelection.model,
+    thread.lastUsage,
+    turns,
+  );
+  const compactAtTokens = effectiveCompactAtTokens(thread.compactAtTokens, contextWindowTokens);
   return {
     config: input.providerConfig,
     cwd: thread.cwd,
@@ -32,6 +43,8 @@ export const buildHarnessTurnInput = (input: {
     runtimeMode: thread.runtimeMode,
     interactionMode: thread.interactionMode,
     providerSessionId: input.providerSessionId,
+    compactAtTokens,
+    contextWindowTokens,
     resolvedAttachments: launchOptions?.resolvedAttachments,
     mcpServer: launchOptions?.mcpServer,
     externalMcpServers: launchOptions?.externalMcpServers,

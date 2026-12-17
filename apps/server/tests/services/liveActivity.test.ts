@@ -249,6 +249,42 @@ describe("nextLive", () => {
     });
   });
 
+  test("tracks rollover compaction stages across idle thread updates and settles when finished", () => {
+    const compacting = reduce([
+      {
+        kind: "thread.compaction",
+        threadId: THREAD,
+        state: { kind: "running", since: STARTED, reason: "budget", stage: "flushing-memories" },
+      },
+      {
+        kind: "thread.compaction",
+        threadId: THREAD,
+        state: { kind: "running", since: STARTED, reason: "budget", stage: "summarizing" },
+      },
+      { kind: "thread.upserted", thread: thread({ kind: "idle" }) },
+    ]);
+    expect(compacting).toMatchObject({
+      turnStartedAt: STARTED,
+      activity: {
+        kind: "compacting",
+        since: STARTED,
+        reason: "budget",
+        stage: "summarizing",
+      },
+    });
+
+    const settled = reduce(
+      [{ kind: "thread.compaction", threadId: THREAD, state: { kind: "finished" } }],
+      compacting,
+    );
+    expect(settled?.activity).toEqual({
+      kind: "settled",
+      since: NOW,
+      outcome: "done",
+      workedMs: 30_000,
+    });
+  });
+
   test("a deleted thread has no live state", () => {
     const live = reduce([
       { kind: "thread.upserted", thread: running },

@@ -52,16 +52,35 @@ export const CODEX_INITIALIZE_PARAMS = {
   capabilities: { experimentalApi: true },
 };
 
-export const codexAppServerArgs = (runtime: ResolvedProviderRuntime, launchArgs: string) => [
-  "app-server",
-  "-c",
-  "thread_unload_delay_secs=0",
-  ...runtime.extraLaunchArgs,
-  ...tokenizeLaunchArgs(launchArgs),
-];
+const hasCodexConfigKey = (args: ReadonlyArray<string>, key: string): boolean => {
+  const prefix = `${key}=`;
+  return args.some((arg) => arg.startsWith(prefix) || arg.includes(` ${prefix}`));
+};
+
+export const codexAppServerArgs = (
+  runtime: ResolvedProviderRuntime,
+  launchArgs: string,
+  compactAtTokens?: number,
+) => {
+  const userArgs = [...runtime.extraLaunchArgs, ...tokenizeLaunchArgs(launchArgs)];
+  const compactArgs =
+    compactAtTokens !== undefined &&
+    compactAtTokens > 0 &&
+    !hasCodexConfigKey(userArgs, "model_auto_compact_token_limit")
+      ? ["-c", `model_auto_compact_token_limit=${Math.round(compactAtTokens)}`]
+      : [];
+  return ["app-server", "-c", "thread_unload_delay_secs=0", ...compactArgs, ...userArgs];
+};
 
 export const describeCodexItem = (item: Record<string, unknown>) => {
   const itemType = asString(item.type) ?? "tool";
+  if (itemType === "contextCompaction" || itemType === "context_compaction") {
+    return {
+      activityKind: "compaction" as const,
+      label: "Compacted context",
+      activeLabel: "Compacting context",
+    };
+  }
   if (itemType === "commandExecution") {
     const cmd = Array.isArray(item.command)
       ? item.command.filter((p): p is string => typeof p === "string").join(" ")

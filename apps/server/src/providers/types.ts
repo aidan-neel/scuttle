@@ -127,6 +127,8 @@ export interface HarnessTurnInput {
   readonly runtimeMode: RuntimeMode;
   readonly interactionMode: InteractionMode;
   readonly providerSessionId?: string | undefined;
+  readonly compactAtTokens?: number | undefined;
+  readonly contextWindowTokens?: number | undefined;
   readonly resolvedAttachments?: ReadonlyArray<ResolvedAttachment> | undefined;
   readonly extraEnv?: Readonly<Record<string, string>> | undefined;
   readonly dataDir?: string | undefined;

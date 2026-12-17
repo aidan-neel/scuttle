@@ -4,6 +4,7 @@ import type {
   PendingApproval,
   ServerPushEvent,
   Thread,
+  ThreadCompactionEvent,
   ThreadLive,
   ThreadTurn,
 } from "@scuttle/contracts";
@@ -53,7 +54,12 @@ const onThread = (prev: ThreadLive | undefined, thread: Thread, now: string) => 
   if (status.kind === "running") {
     return prev === undefined ? startLive(thread.id, status.startedAt) : prev;
   }
-  if (status.kind === "needs-input" || prev === undefined || prev.activity.kind === "settled") {
+  if (
+    status.kind === "needs-input" ||
+    prev === undefined ||
+    prev.activity.kind === "settled" ||
+    prev.activity.kind === "compacting"
+  ) {
     return prev;
   }
   return settle(prev, status.kind === "error" ? "failed" : "done", now);
@@ -193,11 +199,39 @@ const onDelta = (prev: ThreadLive | undefined, channel: "assistant" | "thinking"
     : prev;
 };
 
+const onCompaction = (
+  prev: ThreadLive | undefined,
+  event: ThreadCompactionEvent,
+  now: string,
+): ThreadLive | undefined => {
+  if (event.state.kind === "finished") {
+    if (prev?.activity.kind !== "compacting") return prev;
+    return settle(prev, "done", now);
+  }
+  const { since, reason, stage } = event.state;
+  if (
+    prev?.activity.kind === "compacting" &&
+    prev.activity.since === since &&
+    prev.activity.reason === reason &&
+    prev.activity.stage === stage
+  ) {
+    return prev;
+  }
+  const startedAt = prev?.activity.kind === "compacting" ? prev.turnStartedAt : since;
+  return {
+    threadId: event.threadId,
+    turnStartedAt: startedAt,
+    roundStartedAt: prev?.activity.kind === "compacting" ? prev.roundStartedAt : startedAt,
+    activity: { kind: "compacting", since, reason, stage },
+  };
+};
+
 export const liveThreadIdOf = (event: ServerPushEvent): string | null => {
   switch (event.kind) {
     case "thread.upserted":
       return event.thread.id;
     case "thread.deleted":
+    case "thread.compaction":
     case "turn.delta":
       return event.threadId;
     case "turn.upserted":
@@ -226,6 +260,8 @@ export const nextLive = (
       return onThread(prev, event.thread, now);
     case "thread.deleted":
       return undefined;
+    case "thread.compaction":
+      return onCompaction(prev, event, now);
     case "turn.upserted":
       return onTurn(prev, event.turn, now);
     case "turn.activity":

@@ -31,25 +31,85 @@ const toTurnUsage = (counts: {
 const contextWindowOf = (record: Record<string, unknown>) =>
   asPositiveNumber(record.contextWindow) ?? asPositiveNumber(record.context_window);
 
+const normalizeClaudeModelKey = (model: string): string =>
+  model
+    .trim()
+    .toLowerCase()
+    .replace(/\[[^\]]*\]/g, "")
+    .replace(/-\d{8}$/, "");
+
+const claudeModelFamily = (model: string): string | undefined => {
+  const normalized = normalizeClaudeModelKey(model);
+  for (const family of ["opus", "sonnet", "haiku", "fable", "mythos"]) {
+    if (normalized.includes(family)) return family;
+  }
+  return undefined;
+};
+
+const modelUsagePromptTokens = (record: Record<string, unknown>): number =>
+  (asNonNegNumber(record.inputTokens) ?? asNonNegNumber(record.input_tokens) ?? 0) +
+  (asNonNegNumber(record.cacheReadInputTokens) ??
+    asNonNegNumber(record.cache_read_input_tokens) ??
+    0) +
+  (asNonNegNumber(record.cacheCreationInputTokens) ??
+    asNonNegNumber(record.cache_creation_input_tokens) ??
+    0);
+
 const extractClaudeModelContextWindow = (
   modelUsage: unknown,
   preferredModel?: string,
 ): number | undefined => {
   if (!isObject(modelUsage)) return undefined;
-  const entries = Object.entries(modelUsage);
-  const exact = preferredModel ? modelUsage[preferredModel] : undefined;
-  const fuzzy =
-    preferredModel && !isObject(exact)
-      ? entries.find(([key]) => key.includes(preferredModel) || preferredModel.includes(key))?.[1]
-      : undefined;
-  const target = isObject(exact) ? exact : isObject(fuzzy) ? fuzzy : undefined;
-  const targetWindow = target ? contextWindowOf(target) : undefined;
-  if (targetWindow !== undefined) return targetWindow;
-  for (const [, value] of entries) {
-    const contextWindow = isObject(value) ? contextWindowOf(value) : undefined;
-    if (contextWindow !== undefined) return contextWindow;
+  const entries = Object.entries(modelUsage).flatMap(([key, value]) => {
+    if (!isObject(value)) return [];
+    const contextWindow = contextWindowOf(value);
+    if (contextWindow === undefined) return [];
+    return [{ key, normalized: normalizeClaudeModelKey(key), value, contextWindow }];
+  });
+  if (entries.length === 0) return undefined;
+
+  if (preferredModel) {
+    const exact = entries.find((entry) => entry.key === preferredModel);
+    if (exact) return exact.contextWindow;
+
+    const normalizedPreferred = normalizeClaudeModelKey(preferredModel);
+    if (normalizedPreferred.length > 0 && normalizedPreferred !== "default") {
+      const normalizedExact = entries.find((entry) => entry.normalized === normalizedPreferred);
+      if (normalizedExact) return normalizedExact.contextWindow;
+
+      const fuzzy = entries.find(
+        (entry) =>
+          entry.normalized.includes(normalizedPreferred) ||
+          normalizedPreferred.includes(entry.normalized),
+      );
+      if (fuzzy) return fuzzy.contextWindow;
+
+      const preferredFamily = claudeModelFamily(normalizedPreferred);
+      if (preferredFamily) {
+        const familyMatch = entries.find(
+          (entry) => claudeModelFamily(entry.normalized) === preferredFamily,
+        );
+        if (familyMatch) return familyMatch.contextWindow;
+      }
+    }
   }
-  return undefined;
+
+  // When the preferred model is an alias like "default", prefer the main model by prompt tokens
+  // rather than the first object key (which can be a 200K helper model such as Haiku).
+  let best = entries[0]!;
+  let bestTokens = modelUsagePromptTokens(best.value);
+  for (let index = 1; index < entries.length; index += 1) {
+    const candidate = entries[index]!;
+    const candidateTokens = modelUsagePromptTokens(candidate.value);
+    if (
+      candidateTokens > bestTokens ||
+      (candidateTokens === bestTokens && candidate.contextWindow > best.contextWindow)
+    ) {
+      best = candidate;
+      bestTokens = candidateTokens;
+    }
+  }
+  return best.contextWindow;
 };
 
 const parseClaudeUsageRecord = (

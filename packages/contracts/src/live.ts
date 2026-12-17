@@ -40,6 +40,23 @@ const LiveBlocked = Schema.Struct({
   paused: Schema.optionalKey(LiveTool),
 });
 
+export const CompactionReason = Schema.Literals(["manual", "budget", "overflow"]);
+export type CompactionReason = typeof CompactionReason.Type;
+
+export const CompactionStage = Schema.Literals([
+  "flushing-memories",
+  "summarizing",
+  "rolling-over",
+]);
+export type CompactionStage = typeof CompactionStage.Type;
+
+const LiveCompacting = Schema.Struct({
+  kind: Schema.Literals(["compacting"]),
+  since: Schema.String,
+  reason: CompactionReason,
+  stage: CompactionStage,
+});
+
 const LiveSettled = Schema.Struct({
   kind: Schema.Literals(["settled"]),
   since: Schema.String,
@@ -52,9 +69,30 @@ export const LiveActivity = Schema.Union([
   LiveWriting,
   LiveTool,
   LiveBlocked,
+  LiveCompacting,
   LiveSettled,
 ]);
 export type LiveActivity = typeof LiveActivity.Type;
+
+export const ThreadCompactionState = Schema.Union([
+  Schema.Struct({
+    kind: Schema.Literals(["running"]),
+    since: Schema.String,
+    reason: CompactionReason,
+    stage: CompactionStage,
+  }),
+  Schema.Struct({
+    kind: Schema.Literals(["finished"]),
+  }),
+]);
+export type ThreadCompactionState = typeof ThreadCompactionState.Type;
+
+export const ThreadCompactionEvent = Schema.Struct({
+  kind: Schema.Literals(["thread.compaction"]),
+  threadId: ThreadId,
+  state: ThreadCompactionState,
+});
+export type ThreadCompactionEvent = typeof ThreadCompactionEvent.Type;
 
 export const ThreadLive = Schema.Struct({
   threadId: ThreadId,
