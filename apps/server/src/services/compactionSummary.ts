@@ -16,6 +16,11 @@ const MAX_DECISIONS = 8;
 const MAX_FILES = 16;
 const MAX_CARRIED_OPEN_WORK = 4;
 const LEGACY_HANDOFF_BUDGET = 1_200;
+const MAX_GOAL_CHARS = 2_800;
+const MAX_ACTIVE_REQUEST_CHARS = 1_800;
+const MAX_STARTED_FROM_CHARS = 300;
+const MAX_OPEN_FROM_REPLY = 4;
+const MAX_OPEN_FROM_REPLY_CHARS = 220;
 
 const FILE_PATH =
   /(?<![\w/.:-])((?:\.{1,2}\/|\/)?(?:[\w@.-]+\/)+[\w@.-]+\.[A-Za-z0-9]{1,8}|[\w.-]+\.(?:tsx?|jsx?|mjs|cjs|json|md|rs|toml|ya?ml|py|go|sql|css|html|sh))(?![\w/-])/g;
@@ -109,6 +114,214 @@ export const formatRecentTail = (turns: ReadonlyArray<ThreadTurn>, budget: numbe
   return `${heading}\n${kept.join("\n")}`;
 };
 
+const TRIVIAL_PHRASES = new Set([
+  "ok",
+  "okay",
+  "yes",
+  "yep",
+  "yeah",
+  "yup",
+  "sure",
+  "alright",
+  "fine",
+  "good",
+  "great",
+  "cool",
+  "nice",
+  "continue",
+  "proceed",
+  "go ahead",
+  "go on",
+  "carry on",
+  "keep going",
+  "next",
+  "done",
+  "sounds good",
+  "looks good",
+  "lgtm",
+  "ship it",
+  "do it",
+  "thanks",
+  "thank you",
+  "thx",
+  "ty",
+  "cheers",
+  "hi",
+  "hello",
+  "hey",
+  "hiya",
+  "yo",
+  "howdy",
+  "sup",
+  "good morning",
+  "good afternoon",
+  "good evening",
+  "morning",
+  "afternoon",
+  "evening",
+]);
+
+const ACK_TOKENS = new Set([
+  "ok",
+  "okay",
+  "yes",
+  "yeah",
+  "yep",
+  "yup",
+  "sure",
+  "alright",
+  "fine",
+  "good",
+  "great",
+  "cool",
+  "nice",
+  "continue",
+  "proceed",
+  "go",
+  "ahead",
+  "on",
+  "carry",
+  "keep",
+  "going",
+  "next",
+  "done",
+  "sounds",
+  "looks",
+  "lgtm",
+  "ship",
+  "it",
+  "do",
+  "thanks",
+  "thank",
+  "you",
+  "thx",
+  "ty",
+  "cheers",
+  "please",
+  "then",
+  "now",
+]);
+
+export const isTrivialUserMessage = (message: string): boolean => {
+  const normalized = message
+    .trim()
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}\s']+/gu, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (normalized.length === 0) return true;
+  if (TRIVIAL_PHRASES.has(normalized)) return true;
+  if (
+    /^(?:hi|hello|hey|hiya|yo|howdy|sup|good (?:morning|afternoon|evening)|morning|afternoon|evening)(?: there)?$/.test(
+      normalized,
+    )
+  ) {
+    return true;
+  }
+  return normalized.length <= 20 && normalized.split(" ").every((token) => ACK_TOKENS.has(token));
+};
+
+const isUserOrigin = (origin: ThreadTurn["origin"]): boolean =>
+  origin === undefined || origin === "user";
+
+export interface SubstantiveUserRequest {
+  readonly index: number;
+  readonly turn: ThreadTurn;
+  readonly text: string;
+}
+
+const isSubstantiveUserTurn = (turn: ThreadTurn): boolean => {
+  if (!isUserOrigin(turn.origin)) return false;
+  const text = turn.userMessage.trim();
+  return text.length > 0 && !isTrivialUserMessage(text);
+};
+
+export const findLatestSubstantiveUserRequest = (
+  turns: ReadonlyArray<ThreadTurn>,
+): SubstantiveUserRequest | undefined => {
+  for (let index = turns.length - 1; index >= 0; index -= 1) {
+    const turn = turns[index]!;
+    if (!isSubstantiveUserTurn(turn)) continue;
+    return { index, turn, text: turn.userMessage.trim() };
+  }
+  return undefined;
+};
+
+const findEarliestSubstantiveUserRequest = (
+  turns: ReadonlyArray<ThreadTurn>,
+): SubstantiveUserRequest | undefined => {
+  for (let index = 0; index < turns.length; index += 1) {
+    const turn = turns[index]!;
+    if (!isSubstantiveUserTurn(turn)) continue;
+    return { index, turn, text: turn.userMessage.trim() };
+  }
+  return undefined;
+};
+
+const findFirstUserTurn = (turns: ReadonlyArray<ThreadTurn>): ThreadTurn | undefined =>
+  turns.find((turn) => isUserOrigin(turn.origin) && turn.userMessage.trim().length > 0);
+
+const formatRequestLines = (
+  label: string,
+  text: string,
+  maxChars: number,
+): ReadonlyArray<string> => {
+  const normalized = text
+    .trim()
+    .replace(/\r\n?/g, "\n")
+    .replace(/\n{3,}/g, "\n\n");
+  if (normalized.length === 0) return [];
+  const bounded = truncate(normalized, maxChars);
+  const lines = bounded
+    .split("\n")
+    .map((line) => line.trimEnd())
+    .filter((line) => line.trim().length > 0);
+  if (lines.length <= 1) return [`${label}: ${singleLine(lines[0] ?? "", maxChars)}`];
+  return [`${label}: ${lines[0]!.trim()}`, ...lines.slice(1).map((line) => line.trimEnd())];
+};
+
+const OPEN_WORK_CUE =
+  /\b(?:todo|to-?do|remaining|unfinished|still (?:need|needs|have|has|to|open|pending|left)|next steps?|next up|next prs?|left to do|open (?:items?|work|tasks?)|pending|follow-?ups?|blockers?|not yet|haven't|hasn't|incomplete|uncompleted)\b|\[\s\]/i;
+const OPEN_WORK_DONE =
+  /\b(?:no remaining|remaining:?\s*none|nothing (?:left|remaining|else)|all (?:requested )?(?:items?|steps?|tasks?)?\s*(?:are\s+|is\s+)?(?:done|complete|completed)|everything (?:requested )?(?:is\s+)?(?:done|complete|completed)|completed all|finished all)\b/i;
+
+const extractOpenWorkFromReply = (reply: string): ReadonlyArray<string> => {
+  const clean = reply.replace(/```[\s\S]*?```/g, "\n");
+  const segments = clean
+    .split(/\n+|(?<=[.!?])\s+/)
+    .map((part) =>
+      part
+        .trim()
+        .replace(/^(?:[-*+]\s+)/, "")
+        .trim(),
+    )
+    .filter((part) => part.length > 0);
+  const found: string[] = [];
+  for (const segment of segments) {
+    if (/^\[[xX]\]\s+/.test(segment)) continue;
+    if (!OPEN_WORK_CUE.test(segment) || OPEN_WORK_DONE.test(segment)) continue;
+    const line = singleLine(segment.replace(/^\[[ xX]\]\s+/, ""), MAX_OPEN_FROM_REPLY_CHARS);
+    if (line.length === 0) continue;
+    if (found.some((existing) => existing.toLowerCase() === line.toLowerCase())) continue;
+    found.push(line);
+    if (found.length >= MAX_OPEN_FROM_REPLY) break;
+  }
+  return found;
+};
+
+const isMultiStepRequest = (text: string): boolean => {
+  const lines = text
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter((line) => line.length > 0);
+  if (lines.filter((line) => /^(?:[-*+]|\d+[.)])\s+\S/.test(line)).length >= 2) return true;
+  if ((text.match(/(?:^|\s)\d+[.)]\s+\S/g) ?? []).length >= 2) return true;
+  return (
+    /\b(?:first|then|next|finally|after that|step \d+)\b/i.test(text) &&
+    text.split(/[.!?]\s+/).filter((sentence) => sentence.trim().length > 0).length >= 2
+  );
+};
+
 const openWorkLines = (
   turns: ReadonlyArray<ThreadTurn>,
   carried: ReadonlyArray<string>,
@@ -118,6 +331,23 @@ const openWorkLines = (
   if (last && (last.status === "failed" || last.status === "interrupted")) {
     lines.push(
       `- Last turn ${last.status}${last.error ? `: ${singleLine(last.error, 200)}` : ""} (asked: ${singleLine(last.userMessage, 160)})`,
+    );
+  }
+  const lastAssistant = [...turns].reverse().find((t) => t.assistantMessage.trim().length > 0);
+  const replyOpenWork = lastAssistant
+    ? extractOpenWorkFromReply(lastAssistant.assistantMessage)
+    : [];
+  for (const item of replyOpenWork) lines.push(`- From last reply: ${item}`);
+  const latestRequest = findLatestSubstantiveUserRequest(turns);
+  if (
+    replyOpenWork.length === 0 &&
+    latestRequest &&
+    isMultiStepRequest(latestRequest.text) &&
+    last?.status === "completed" &&
+    !OPEN_WORK_DONE.test(lastAssistant?.assistantMessage ?? "")
+  ) {
+    lines.push(
+      "- Verify all multi-step items from the latest request and finish any remaining work.",
     );
   }
   for (const line of carried.slice(0, MAX_CARRIED_OPEN_WORK)) {
@@ -131,10 +361,49 @@ const goalLines = (
   focus: string | undefined,
   carried: ReadonlyArray<string>,
 ): ReadonlyArray<string> => {
-  if (focus && focus.trim().length > 0) return [`Focus: ${singleLine(focus, 400)}`];
-  if (carried.length > 0) return carried.slice(0, 3);
-  const first = turns.find((t) => t.userMessage.trim().length > 0);
-  return first ? [`Started from: ${singleLine(first.userMessage, 300)}`] : [];
+  const lines: string[] = [];
+  const seen = new Set<string>();
+  let used = 0;
+  const append = (candidates: ReadonlyArray<string>) => {
+    for (const raw of candidates) {
+      const line = raw.trimEnd();
+      const key = line.replace(/\s+/g, " ").trim().toLowerCase();
+      if (key.length === 0 || seen.has(key)) continue;
+      const cost = (lines.length > 0 ? 1 : 0) + line.length;
+      if (used + cost > MAX_GOAL_CHARS) break;
+      lines.push(line);
+      seen.add(key);
+      used += cost;
+    }
+  };
+  const focusLine =
+    focus && focus.trim().length > 0 ? `Focus: ${singleLine(focus, 400)}` : undefined;
+  if (focusLine) append([focusLine]);
+  const carriedGoal = carried
+    .map((line) => line.trimEnd())
+    .filter((line) => !(focusLine && /^Focus:\s/i.test(line.trim())));
+  const latest = findLatestSubstantiveUserRequest(turns);
+  if (latest) {
+    const earliest = findEarliestSubstantiveUserRequest(turns);
+    const label =
+      carriedGoal.length === 0 && earliest?.index === latest.index
+        ? "Started from"
+        : "Latest request";
+    append(formatRequestLines(label, latest.text, MAX_ACTIVE_REQUEST_CHARS));
+    if (earliest && earliest.index !== latest.index) {
+      append([`Started from: ${singleLine(earliest.text, MAX_STARTED_FROM_CHARS)}`]);
+    }
+    append(carriedGoal);
+    return lines;
+  }
+  append(carriedGoal);
+  if (carriedGoal.length === 0) {
+    const first = findFirstUserTurn(turns);
+    if (first && !isTrivialUserMessage(first.userMessage)) {
+      append(formatRequestLines("Started from", first.userMessage.trim(), MAX_STARTED_FROM_CHARS));
+    }
+  }
+  return lines;
 };
 
 /** A structured handoff built without a model, from turns, the prior handoff, and live state. */
