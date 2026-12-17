@@ -103,7 +103,7 @@ const rowToAgent = (row: AgentJoinRow): Agent => {
     modelSelection: parseModelSelection(row.model_selection_json, FALLBACK_MODEL),
     modelStack: parseModelStack(row.model_stack_json),
     instructionsMd: row.instructions_md,
-    useGlobalContext: row.use_global_context === 1,
+    useGlobalContext: row.use_global_context !== 0,
     ...omitUndefined({
       checkInIntervalMinutes: row.check_in_interval_minutes ?? undefined,
       lastCheckInAt: row.last_check_in_at ?? undefined,
@@ -325,7 +325,7 @@ export const buildUpdatedAgent = (existing: Agent, input: UpdateAgentInput): Age
     modelStack: input.modelStack ?? existing.modelStack,
     instructionsMd:
       input.instructionsMd !== undefined ? input.instructionsMd : existing.instructionsMd,
-    useGlobalContext: input.useGlobalContext ?? existing.useGlobalContext ?? false,
+    useGlobalContext: input.useGlobalContext ?? existing.useGlobalContext ?? true,
     ...omitUndefined({
       checkInIntervalMinutes: nextInterval,
       lastCheckInAt: existing.lastCheckInAt,

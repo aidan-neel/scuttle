@@ -56,6 +56,17 @@ struct CloudStateAndPushTests {
         #expect(agent.asAgentItem.threadId == "thread-1")
         #expect(agent.asAgentItem.useGlobalContext == true)
 
+        let defaultAgent = CloudAgent(
+            id: "agent-default",
+            modelSelection: model,
+            projectName: "Scuttle",
+            createdAt: "2026-12-10T00:00:00Z",
+            updatedAt: "2026-12-15T00:00:00Z",
+            name: "Default",
+            primaryThreadId: "thread-default"
+        )
+        #expect(defaultAgent.useGlobalContext)
+
         let threadJSON = """
         {
           "id":"thread-1","runtime":"local","modelSelection":\(modelJSON),

@@ -38,7 +38,6 @@ import { DotSpinner } from "@/components/ui/DotSpinner.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { BotIdenticonPicker, BotIdenticonPreview } from "@/components/ui/BotIdenticonPicker.tsx";
 import { Picker } from "@/components/ui/Picker.tsx";
-import { Switch } from "@/components/ui/Switch.tsx";
 import { focusLeft, focusWhenMounted } from "@/lib/editorReturnFocus.ts";
 import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
 import { AddProjectDialog } from "./AddProjectDialog.tsx";
@@ -80,7 +79,6 @@ export function CreateAgentDialog({
   const [environmentChoice, setEnvironmentChoice] = useState<EnvironmentBinding | null>();
   const [linked] = useLinkedEnvironments(open);
   const [modelChoice, setModelChoice] = useState<ModelSelection | null>(null);
-  const [useGlobalContext, setUseGlobalContext] = useState(false);
   const [addFolderOpen, setAddFolderOpen] = useState(false);
   const [phase, setPhase] = useState<CreatePhase>({ kind: "idle" });
   const [error, setError] = useState<string | null>(null);
@@ -124,7 +122,6 @@ export function CreateAgentDialog({
     setRuntime("local");
     setEnvironmentChoice(undefined);
     setModelChoice(null);
-    setUseGlobalContext(false);
     setPhase({ kind: "idle" });
     setError(null);
   };
@@ -152,7 +149,6 @@ export function CreateAgentDialog({
         avatar,
         runtime,
         modelSelection,
-        useGlobalContext,
         environmentId: environment?.id ?? null,
         startOnboarding: true,
       });
@@ -252,13 +248,6 @@ export function CreateAgentDialog({
                   onChange={setModelChoice}
                   align="end"
                   variant="field"
-                />
-              </DialogSettingRow>
-              <DialogSettingRow label="Global context">
-                <Switch
-                  checked={useGlobalContext}
-                  onCheckedChange={setUseGlobalContext}
-                  aria-label="Global Scuttle Context"
                 />
               </DialogSettingRow>
             </DialogSettings>

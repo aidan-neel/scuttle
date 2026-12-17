@@ -208,7 +208,7 @@ export const localFleet = (
         runtime: a.runtime,
         modelSelection: a.modelSelection,
         modelStack: a.modelStack,
-        useGlobalContext: a.useGlobalContext ?? false,
+        useGlobalContext: a.useGlobalContext ?? true,
         checkInIntervalMinutes: a.checkInIntervalMinutes ?? null,
         lastCheckInAt: a.lastCheckInAt ?? null,
         lastSummary: a.lastSummary?.slice(0, 16384) ?? null,

@@ -16,7 +16,7 @@ struct GlobalAgentContextView: View {
             VStack(alignment: .leading, spacing: 16) {
                 GroupedSection(
                     title: "Global Scuttle context",
-                    footer: "Every agent with Global Scuttle Context enabled receives this markdown at the start of each turn."
+                    footer: "Every agent with Global Scuttle Context enabled (the default) receives this markdown at the start of each turn."
                 ) {
                     VStack(alignment: .leading, spacing: 6) {
                         TextEditor(text: $content)
