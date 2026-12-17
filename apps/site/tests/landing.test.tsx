@@ -1,48 +1,53 @@
 import { expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import { App } from "../src/App.tsx";
-import {
-  downloadUrl,
-  INSTALL_COMMANDS,
-  installTargetFor,
-  PLATFORMS,
-  RELEASES_URL,
-  VERSION,
-} from "../src/lib/download.ts";
+import HeroDemo from "../src/components/demo/HeroDemo.tsx";
+import { downloadUrl, INSTALLERS, PLATFORMS, RELEASES_URL, VERSION } from "../src/lib/download.ts";
 
 for (const platform of PLATFORMS) {
-  test(`hero and install section both target ${platform}`, () => {
+  test(`platform picker and installer target ${platform}`, () => {
     const html = renderToStaticMarkup(<App platform={platform} />);
-    expect(html.split(`href="${downloadUrl(platform)}"`)).toHaveLength(3);
-    expect(html).toContain(INSTALL_COMMANDS[installTargetFor(platform)].command);
+    expect(html.split(`href="${downloadUrl(platform)}"`)).toHaveLength(2);
+    expect(html).toContain(INSTALLERS[platform].label);
     expect(html).toContain(`href="${RELEASES_URL}"`);
     expect(html).toContain('id="download"');
+    expect(html).toContain('role="combobox"');
+    expect(html).toContain("Install from terminal");
+    expect(html).toContain(VERSION);
   });
 }
 
 test("the still demo exposes the final result and navigation without autoplay", () => {
-  const html = renderToStaticMarkup(<App platform="macos" />);
-  expect(html).toContain("Checks passed");
+  const html = renderToStaticMarkup(<HeroDemo />);
+  expect(html).toContain('data-mark="pull-request"');
   expect(html).toContain('aria-label="Demo playback"');
   expect(html).not.toContain("Pause demo");
-  for (const stage of ["Dispatch", "Worktrees", "Diff", "Pull request"]) {
+  for (const stage of [
+    "Dispatch",
+    "Worktrees",
+    "Diff",
+    "Pull request",
+    "export-api",
+    "export-ui",
+    "#48 opened",
+  ]) {
     expect(html).toContain(stage);
   }
 });
 
-test("feature examples, release numbers and download have section headings", () => {
-  const html = renderToStaticMarkup(<App platform="linux" />);
-  for (const title of [
-    "bots",
-    "workers",
-    "worktrees",
-    "issues",
-    "model-stack",
-    "numbers",
-    "download",
-  ]) {
-    expect(html).toContain(`scuttle/${title}</h2>`);
+test("numbered paths share one hero with a classic fallback", () => {
+  for (const [path, layout] of [
+    ["/", "classic"],
+    ["/1", "classic"],
+    ["/2", "center"],
+    ["/3/", "compact"],
+    ["/4", "split"],
+    ["/other", "classic"],
+  ] as const) {
+    const html = renderToStaticMarkup(<App platform="linux" path={path} />);
+    expect(html).toContain(`class="landing ${layout}"`);
+    expect(html).toContain("Bring your own harness");
+    expect(html).toContain("with Bots.");
+    expect(html).toContain(`<b>${PLATFORMS.length}</b> platforms`);
   }
-  expect(html).toContain(`<td>${VERSION}</td>`);
-  expect(html).toContain(`<td>${PLATFORMS.length}</td>`);
 });
