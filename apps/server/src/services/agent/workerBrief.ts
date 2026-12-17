@@ -1,3 +1,4 @@
+import { AFTER_DISPATCH } from "./agentAutonomy.ts";
 import type { AgentDelegationKind, AgentModelRole } from "@scuttle/contracts";
 
 export const prWorkflowSection = (kind: AgentDelegationKind): ReadonlyArray<string> =>
@@ -59,7 +60,7 @@ export const modelStackSection = (input: {
     : "No role has its own model here, so every role runs on your own model.",
   ...(input.canDelegate
     ? [
-        `Only if your workflow brief explicitly permits delegation, you can start your own workers with \`scuttle_delegate_task\`: a \`medium\` worker for lookups, tests, or bounded slices, or \`high\` for complex changes${input.isWorktree ? ' (`shareWorktreeWith: "self"` puts it in your worktree, on your branch)' : ""}. Reserve \`ultra\` only for max-intelligence problems that truly require it. Then end your turn. Scuttle wakes you as they settle, and your task stays open until the last one has.`,
+        `Only if your workflow brief explicitly permits delegation, you can start your own workers with \`scuttle_delegate_task\`: a \`medium\` worker for lookups, tests, or bounded slices, or \`high\` for complex changes${input.isWorktree ? ' (`shareWorktreeWith: "self"` puts it in your worktree, on your branch)' : ""}. Reserve \`ultra\` only for max-intelligence problems that truly require it. ${AFTER_DISPATCH} Your task stays open until the last worker settles.`,
       ]
     : ["You are at the deepest delegation level, so do this work yourself."]),
   `\`scuttle_team_list\` shows your parent, peers, and workers. \`scuttle_peer_message\` messages a peer directly. \`scuttle_findings\` shares a discovery or decision with the whole crew, and lists what the others shared.${input.isWorktree ? " A peer with your `worktreePath` edits the same checkout, so agree on files first and commit only your own paths." : ""}`,

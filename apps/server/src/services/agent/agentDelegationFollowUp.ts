@@ -1,3 +1,4 @@
+import { AFTER_DISPATCH } from "./agentAutonomy.ts";
 import type { Database } from "bun:sqlite";
 import type { AgentDelegation, ThreadTurn } from "@scuttle/contracts";
 import type { AgentDelegationId } from "@scuttle/shared/ids";
@@ -72,7 +73,7 @@ export const makeDelegationFollowUpOps = (deps: {
     if (child?.status.kind === "running")
       return yield* new AgentServiceError({
         reason: "rejected",
-        detail: `Worker ${delegation.key ?? delegation.id} is still running. End your turn; Scuttle wakes you when it settles, then send the follow-up.`,
+        detail: `Worker ${delegation.key ?? delegation.id} is still running. ${AFTER_DISPATCH} Send the follow-up once this worker settles.`,
       });
     // Only an explicit follow-up resumes a canceled worker; automatic turns must not.
     const resumes = isReopenable(delegation) || delegation.status === "canceled";

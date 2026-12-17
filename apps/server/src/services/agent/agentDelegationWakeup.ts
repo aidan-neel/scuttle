@@ -37,28 +37,44 @@ const DEFAULT_WAKEUP_DEBOUNCE_MS = 250;
 // While other workers run, a longer wait lets results that land close together share one wakeup.
 const PARTIAL_DEBOUNCE_FACTOR = 12;
 
-const REVIEW_LINE =
+export const DELEGATION_WAKEUP_PROMPT = [
+  "Scuttle woke you: every worker you delegated has settled. Review the new results in the Scuttle delta against the user's full request. Call scuttle_thread_read with compact: true only if a summary lacks needed detail.",
+  "Verify work marked needs_review before relying on it. Leave canceled work alone unless repeated server restarts interrupted it and it is still needed. In that case, resume it with scuttle_task_message.",
+  "Check for fixes, follow-ups, verification, and other requested items or PRs still left. Continue right away without asking again. Work inline or, if the workflow calls for it, start a fresh worker. Reuse a settled worker only for uncommitted worktree state or a live process.",
+  "Give the user a concise final update only when the entire request is complete or genuinely blocked on a user decision or irreversible action.",
+].join("\n");
+
+export const PARTIAL_WAKEUP_PROMPT = [
+  "Scuttle woke you: a worker you delegated has settled while others still run. Review the new results in the Scuttle delta. Call scuttle_thread_read with compact: true only if a summary lacks needed detail.",
+  "Act on what these results unblock and continue any independent work from the user's request. Share findings with scuttle_findings as needed.",
+  "End your turn only when progress depends on running workers. Scuttle wakes you as they settle. Never wait, poll, repeat their work, or send a premature check-in.",
+].join("\n");
+
+// Turns persisted before an upgrade are identified by their exact prompt.
+const LEGACY_REVIEW_LINE =
   "Review them now. Call scuttle_thread_read with compact: true only when a summary leaves out something you need.";
 
-export const DELEGATION_WAKEUP_PROMPT = [
+const LEGACY_DELEGATION_WAKEUP_PROMPT = [
   "Scuttle woke you: every worker you delegated has settled. The results you have not seen yet are in the Scuttle delta for this turn.",
-  REVIEW_LINE,
+  LEGACY_REVIEW_LINE,
   "A worker marked canceled did not finish. If server restarts kept interrupting it, resume it with scuttle_task_message when its work is still needed. Otherwise it was stopped on purpose, so leave its work.",
   "A worker marked needs_review said it was done, but Scuttle could not verify the work; its summary starts with why. Check that work before you rely on it.",
   "If the work needs fixes, a follow-up, or verification, start a fresh worker with the right role and end your turn; Scuttle wakes you again when it settles. Use scuttle_task_message only when the old worker holds uncommitted worktree state or a live process.",
   "Otherwise give the user a concise final update.",
 ].join("\n");
 
-export const PARTIAL_WAKEUP_PROMPT = [
+const LEGACY_PARTIAL_WAKEUP_PROMPT = [
   "Scuttle woke you: a worker you delegated has settled while others still run. The new results are in the Scuttle delta for this turn.",
-  REVIEW_LINE,
+  LEGACY_REVIEW_LINE,
   "Act only on what these results let you do now: start the worker they unblock, message or cancel a running one, or share a finding with scuttle_findings. Then end your turn. Scuttle wakes you again as the others settle, so never wait for them or repeat their work.",
   "If nothing can move yet, end your turn with one short line. Keep the final update for when the last worker settles.",
 ].join("\n");
 
+const PARTIAL_WAKEUP_PROMPTS = new Set([PARTIAL_WAKEUP_PROMPT, LEGACY_PARTIAL_WAKEUP_PROMPT]);
 const WAKEUP_PROMPTS: ReadonlySet<string> = new Set([
   DELEGATION_WAKEUP_PROMPT,
-  PARTIAL_WAKEUP_PROMPT,
+  LEGACY_DELEGATION_WAKEUP_PROMPT,
+  ...PARTIAL_WAKEUP_PROMPTS,
 ]);
 
 const isWakeup = (turn: ThreadTurn): boolean =>
@@ -110,7 +126,7 @@ export const makeDelegationWakeup = (deps: {
       !hasActiveDelegations(db, parentThreadId) &&
       (hasUnnotifiedCancel(db, owner) ||
         // The last worker settled while this wakeup was starting, so its result was already in it.
-        readLatestTurnPrompt(db, parentThreadId) === PARTIAL_WAKEUP_PROMPT)
+        PARTIAL_WAKEUP_PROMPTS.has(readLatestTurnPrompt(db, parentThreadId) ?? ""))
     );
   };
 
@@ -269,7 +285,7 @@ export const makeDelegationWakeup = (deps: {
     return [
       `Scuttle woke you: worker ${label} (delegation ${delegation.id}) is waiting on a permission prompt: ${approval.title}.${command}`,
       `Review it with scuttle_task_status, then call scuttle_task_approve with {"delegationId":"${delegation.id}","approvalId":"${approval.id}","decision":"allow"|"deny"} (add "reason" when denying), or tell the user to answer it. Only the user can answer questions; use scuttle_task_answer for those.`,
-      "If you approve or deny, end your turn after the call; Scuttle wakes you again when the worker settles.",
+      "After approving or denying, continue independent work. End your turn only when nothing else can proceed. Scuttle wakes you again when the worker settles.",
     ].join("\n");
   };
 
