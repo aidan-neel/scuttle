@@ -1,18 +1,5 @@
 import Foundation
 
-public struct ThreadAttachment: Codable, Sendable, Equatable {
-    public let id: String?
-    public let kind: String?
-    public let name: String
-    public let mimeType: String?
-    public let sizeBytes: Int?
-
-    public var imageID: String? {
-        guard kind == "image" || mimeType?.hasPrefix("image/") == true else { return nil }
-        return id
-    }
-}
-
 public struct PhotoUpload: Sendable, Identifiable, Equatable {
     public enum Format: String, Sendable { case png, jpeg, gif, webp }
 
