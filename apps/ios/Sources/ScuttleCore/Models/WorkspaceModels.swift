@@ -103,7 +103,9 @@ public struct ProviderSnapshot: Codable, Sendable, Equatable, Identifiable {
         self.models = models
     }
 
-    public var displayName: String { name ?? kind.capitalized }
+    public var displayName: String {
+        name ?? kind.replacingOccurrences(of: "-", with: " ").capitalized
+    }
     public var isReady: Bool {
         guard enabled != false else { return false }
         guard let status else { return true }
