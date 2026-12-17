@@ -286,6 +286,81 @@ describe("ProviderAuthService login", () => {
     await h.cancel(copilot);
   });
 
+  it("shows the Devin terminal login and account and signs out through the configured launcher", async () => {
+    const root = temp.make("scuttle-auth-devin-");
+    const h = makeAuthHarness(root);
+    harness = h;
+    const id = ProviderId.make("devin");
+    const script = NodePath.join(root, "devin.ts");
+    NodeFS.writeFileSync(
+      script,
+      [
+        'import {existsSync,writeFileSync} from "node:fs";',
+        'const command = process.argv.slice(2).join(" ");',
+        "const signedOut = process.env.SIGN_OUT_FILE;",
+        'if (command === "--version") console.log("devin 1.2.3");',
+        'if (command === "auth logout") writeFileSync(signedOut,"yes");',
+        'if (command === "auth status") console.log(existsSync(signedOut) ? "Signed out" : "Email: dev@example.com");',
+      ].join("\n"),
+    );
+
+    await h.run(
+      Effect.gen(function* () {
+        const providers = yield* ProviderService.ProviderService;
+        yield* providers.updateConfig(id, {
+          binaryPath: process.execPath,
+          launchArgs: '"' + script + '"',
+          env: {
+            SIGN_OUT_FILE: NodePath.join(root, "out"),
+            DEVIN_API_KEY: "",
+            WINDSURF_API_KEY: "",
+          },
+        });
+      }),
+    );
+    const info = await h.auth((s) => s.getInfo(id));
+
+    expect(info.capabilities.login).toEqual({ kind: "terminal", command: "devin auth login" });
+    expect(info.status).toEqual({
+      kind: "connected",
+      method: "account",
+      account: "dev@example.com",
+    });
+    expect((await h.auth((s) => s.signOut(id))).status.kind).toBe("signed_out");
+  });
+
+  it("shows the Mistral Vibe setup command when no key is configured", async () => {
+    const root = temp.make("scuttle-auth-vibe-");
+    const h = makeAuthHarness(root);
+    harness = h;
+    const id = ProviderId.make("mistral-vibe");
+    const script = NodePath.join(root, "vibe.ts");
+    NodeFS.writeFileSync(
+      script,
+      'if (process.argv.slice(2).includes("--version")) console.log("vibe 3.0.3");',
+    );
+
+    await h.run(
+      Effect.gen(function* () {
+        const providers = yield* ProviderService.ProviderService;
+        yield* providers.updateConfig(id, {
+          binaryPath: process.execPath,
+          launchArgs: '"' + script + '"',
+          env: { MISTRAL_API_KEY: "", VIBE_HOME: NodePath.join(root, "vibe-home") },
+        });
+      }),
+    );
+    const info = await h.auth((s) => s.getInfo(id));
+    const refused = await h.auth((s) => Effect.flip(s.startLogin(id)));
+
+    expect(info.capabilities.login.kind).toBe("terminal");
+    expect(
+      info.capabilities.login.kind === "terminal" && info.capabilities.login.command,
+    ).toEndWith("vibe --setup");
+    expect(info.status.kind).toBe("signed_out");
+    expect(refused.message).toContain("vibe --setup");
+  });
+
   it("lists info for every provider in the same order as the provider list", async () => {
     const h = await setup();
 
@@ -298,6 +373,9 @@ describe("ProviderAuthService login", () => {
       "opencode",
       "muse",
       "copilot",
+      "devin",
+      "mistral-vibe",
+      "cursor",
     ]);
     expect(NodeFS.existsSync(NodePath.join(h.dataDir, "credentials"))).toBe(false);
   });

@@ -144,6 +144,11 @@ describe("themes and settings sections", () => {
     expect(parseSectionId("providers")).toBe("providers");
   });
 
+  test("routes Context & Memory as its own settings section", () => {
+    expect((SECTION_IDS as ReadonlyArray<string>).includes("context")).toBe(true);
+    expect(parseSectionId("context")).toBe("context");
+  });
+
   test("assigns a distinct icon to every settings section", () => {
     const sections = SETTINGS_GROUPS.flatMap((group) => group.sections);
     const uniqueIcons = new Set(sections.map((section) => section.icon));

@@ -193,6 +193,27 @@ public enum PreviewFixtures {
                 models: [ProviderModelInfo(id: "muse-ember-1.1", label: "Muse Ember 1.1")]
             ),
             ProviderSnapshot(
+                id: "cursor",
+                kind: "cursor",
+                name: "Grok Build",
+                models: [
+                    ProviderModelInfo(id: "grok-4.7", label: "Grok 4.7"),
+                    ProviderModelInfo(id: "grok-code-fast-1", label: "Grok Code Fast 1")
+                ]
+            ),
+            ProviderSnapshot(
+                id: "devin",
+                kind: "devin",
+                name: "Devin",
+                models: [ProviderModelInfo(id: "swe", label: "SWE")]
+            ),
+            ProviderSnapshot(
+                id: "mistral-vibe",
+                kind: "mistral-vibe",
+                name: "Mistral Vibe",
+                models: [ProviderModelInfo(id: "devstral-2512", label: "Devstral 2")]
+            ),
+            ProviderSnapshot(
                 id: "copilot",
                 kind: "copilot",
                 name: "GitHub Copilot",

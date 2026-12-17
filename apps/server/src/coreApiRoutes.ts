@@ -90,12 +90,17 @@ const handleAttachments = (request: Request, url: URL) =>
       return yield* attachmentService.readAttachment(attachmentById[0]!).pipe(
         Effect.map((attachment) => {
           const safeName = attachment.name.replace(/["\r\n\\]/g, "_");
+          const image = attachment.mimeType.startsWith("image/");
           return new Response(new Uint8Array(attachment.bytes), {
             status: 200,
             headers: {
-              "Content-Type": attachment.mimeType,
+              "Content-Type": image ? attachment.mimeType : "application/octet-stream",
+              "X-Content-Type-Options": "nosniff",
+              "Content-Security-Policy": "default-src 'none'; sandbox",
               "Cache-Control": "public, max-age=31536000, immutable",
-              "Content-Disposition": `inline; filename="${safeName}"`,
+              "Content-Disposition": image
+                ? `inline; filename="${safeName}"`
+                : `attachment; filename*=UTF-8''${encodeURIComponent(safeName)}`,
             },
           });
         }),

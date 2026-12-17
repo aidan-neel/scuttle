@@ -51,6 +51,21 @@ const KIND_OPTIONS: ReadonlyArray<PickerOption<ProviderKind>> = [
     label: "Muse Code",
     icon: <BrandLogo brand="muse" className="size-[0.9375rem]" />,
   },
+  {
+    value: "cursor",
+    label: "Grok Build",
+    icon: <BrandLogo brand="cursor" className="size-[0.9375rem]" />,
+  },
+  {
+    value: "devin",
+    label: "Devin",
+    icon: <BrandLogo brand="devin" className="size-[0.9375rem]" />,
+  },
+  {
+    value: "mistral-vibe",
+    label: "Mistral Vibe",
+    icon: <BrandLogo brand="mistral-vibe" className="size-[0.9375rem]" />,
+  },
 ];
 
 export const ANTIGRAVITY_AUTH_OPTIONS: ReadonlyArray<PickerOption<AntigravityAuthMethod>> = [

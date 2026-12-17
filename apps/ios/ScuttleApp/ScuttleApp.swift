@@ -31,7 +31,8 @@ struct ScuttleApp: App {
                         projects: ws.projects, threads: ws.threads, providers: ws.providers,
                         agents: [], issues: ws.issues, skills: ws.skills,
                         skillSettings: ws.skillSettings, modelTiers: ws.modelTiers, live: ws.live,
-                        globalAgentContext: ws.globalAgentContext
+                        globalAgentContext: ws.globalAgentContext, delegations: ws.delegations,
+                        delegationQuestions: ws.delegationQuestions
                     )
                     initial.connections[envId] = updated
                 }
@@ -68,7 +69,12 @@ struct ScuttleApp: App {
                 .onChange(of: scenePhase) { _, phase in
                     let previous = previousScenePhase
                     previousScenePhase = phase
-                    guard !isPreviewLaunch, phase == .active, store.auth.hasAccess else { return }
+                    guard !isPreviewLaunch else { return }
+                    if phase == .background {
+                        Task { await store.handleEnteredBackground() }
+                        return
+                    }
+                    guard phase == .active, store.auth.hasAccess else { return }
                     Task {
                         if previous == .background || previous == .inactive {
                             await store.handleBecameActive()

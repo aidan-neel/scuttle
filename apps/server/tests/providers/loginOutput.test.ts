@@ -109,12 +109,14 @@ describe("redactSecrets", () => {
     ["bearer token", "Authorization: Bearer abc.def-ghi_jkl123 end"],
     ["hex blob", `digest ${"ab12".repeat(10)} end`],
     ["base64 blob", `blob ${"QUJD".repeat(12)}== end`],
+    ["mistral key", `key ${"a".repeat(32)} end`],
+    ["xai key", "key xai-ABCDEFGHIJKLMNOP end"],
   ])("removes a %s", (_name, text) => {
     const redacted = redactSecrets(text);
 
     expect(redacted).toContain("[redacted]");
     expect(redacted).toContain(" end");
-    expect(redacted).not.toMatch(/sk-|AIza|github_pat_|ghp_|abc\.def|ab12ab12|QUJDQUJD/);
+    expect(redacted).not.toMatch(/xai-|sk-|AIza|github_pat_|ghp_|abc\.def|ab12ab12|QUJDQUJD/);
   });
 
   it("leaves ordinary sentences alone", () => {

@@ -109,6 +109,25 @@ public actor WebSocketManager {
         }
     }
 
+    public func suspendAll() {
+        let statusHandler = onStatus
+        for id in Array(entries.keys) {
+            guard var entry = entries[id] else { continue }
+            let wasConnected = entry.connected
+            entry.task?.cancel()
+            entry.socket?.cancel(with: .goingAway, reason: nil)
+            entry.generation = nextGeneration()
+            entry.connected = false
+            entry.socket = nil
+            entry.task = nil
+            entry.lastTouched = Date()
+            entries[id] = entry
+            if wasConnected {
+                Task { await statusHandler(id, false, 0) }
+            }
+        }
+    }
+
     public func activeCount() -> Int {
         entries.values.filter(\.connected).count
     }
@@ -288,7 +307,7 @@ public actor WebSocketManager {
             try await PingAwaiter().wait(on: socket, timeout: .seconds(4))
         } catch {
             guard isCurrent(environmentId, generation), entries[environmentId]?.socket === socket else { return }
-            socket.cancel(with: .goingAway, reason: nil)
+            startConnection(environmentId: environmentId, reportDisconnect: true)
         }
     }
 

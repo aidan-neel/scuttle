@@ -87,6 +87,7 @@ export const ProviderUpdateMethod = Schema.Literals([
   "npm",
   "bun",
   "pnpm",
+  "uv",
   "manual",
 ]);
 export type ProviderUpdateMethod = typeof ProviderUpdateMethod.Type;

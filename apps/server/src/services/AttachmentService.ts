@@ -234,7 +234,7 @@ export const findStoredAttachment = (db: Database, rawId: string): StoredAttachm
   return {
     attachment: {
       id,
-      kind: "image",
+      kind: row.kind === "file" ? "file" : "image",
       name: row.name,
       mimeType: row.mime_type,
       sizeBytes: row.size_bytes,
@@ -349,29 +349,27 @@ const make = Effect.gen(function* () {
 
   const saveUpload = Effect.fn("AttachmentService.saveUpload")(function* (input: SaveUploadInput) {
     const mimeType = normalizeMimeType(input.mimeType);
-    const ext = Object.hasOwn(IMAGE_MIME_TO_EXT, mimeType)
-      ? IMAGE_MIME_TO_EXT[mimeType]
-      : undefined;
-    if (!ext) {
+    const kind: UploadedAttachment["kind"] = mimeType.startsWith("image/") ? "image" : "file";
+    const ext = kind === "file" ? "bin" : IMAGE_MIME_TO_EXT[mimeType];
+    if (!ext || !/^[\w.+-]+\/[\w.+-]+$/.test(mimeType)) {
       return yield* new AttachmentServiceError({
         reason: "invalid_mime",
-        detail:
-          "Unsupported image MIME type. Allowed: image/png, image/jpeg, image/gif, image/webp.",
+        detail: "Invalid file type or unsupported image. Use PNG, JPEG, GIF or WebP for images.",
       });
     }
     if (input.bytes.byteLength === 0) {
       return yield* new AttachmentServiceError({
         reason: "invalid_payload",
-        detail: "Image attachment cannot be empty.",
+        detail: "Attachment cannot be empty.",
       });
     }
     if (input.bytes.byteLength > MAX_ATTACHMENT_BYTES) {
       return yield* new AttachmentServiceError({
         reason: "too_large",
-        detail: "Image attachment exceeds the 20 MB limit.",
+        detail: "Attachment exceeds the 20 MB limit.",
       });
     }
-    if (!hasImageMagicBytes(mimeType, input.bytes)) {
+    if (kind === "image" && !hasImageMagicBytes(mimeType, input.bytes)) {
       return yield* new AttachmentServiceError({
         reason: "invalid_payload",
         detail: `Image payload does not match declared MIME type "${mimeType}".`,
@@ -395,8 +393,8 @@ const make = Effect.gen(function* () {
           NodeFS.writeFileSync(targetPath, input.bytes);
           db.query(
             `INSERT INTO attachments (id, kind, name, mime_type, size_bytes, ext, created_at)
-             VALUES (?, 'image', ?, ?, ?, ?, ?)`,
-          ).run(id, name, mimeType, input.bytes.byteLength, ext, new Date().toISOString());
+             VALUES (?, ?, ?, ?, ?, ?, ?)`,
+          ).run(id, kind, name, mimeType, input.bytes.byteLength, ext, new Date().toISOString());
         } catch (cause) {
           NodeFS.rmSync(targetPath, { force: true });
           throw cause;
@@ -411,7 +409,7 @@ const make = Effect.gen(function* () {
 
     return {
       id,
-      kind: "image" as const,
+      kind,
       name,
       mimeType,
       sizeBytes: input.bytes.byteLength,
@@ -461,7 +459,7 @@ const make = Effect.gen(function* () {
     if (deleted.size === 0) {
       return yield* new AttachmentServiceError({
         reason: "in_use",
-        detail: "This image belongs to a sent message or an issue, so it can't be discarded.",
+        detail: "This attachment belongs to a sent message or an issue, so it can't be discarded.",
       });
     }
   });

@@ -23,6 +23,38 @@ struct ProviderCatalogTests {
         #expect(choice.inProject(WorkspaceSnapshot(), effort: "high") == nil)
     }
 
+    @Test func cursorCatalogUsesGrokBuildUnlessTheInstanceIsNamed() {
+        let workspace = WorkspaceSnapshot(providers: [
+            ProviderSnapshot(id: "cursor", kind: "cursor"),
+            ProviderSnapshot(id: "cursor-work", kind: "cursor", name: "Work")
+        ])
+        let catalog = ProviderCatalog([WorkspacePool.Target(id: "pc", name: "PC", workspace: workspace)])
+
+        #expect(catalog.rows.map { $0.primary.provider.displayName } == ["Grok Build", "Work"])
+        #expect(ProviderCatalog.brandName(for: "cursor") == "Grok Build")
+    }
+
+    @Test func devinCatalogPreservesInstanceNamesAndFallsBackToTheBrand() {
+        let workspace = WorkspaceSnapshot(providers: [
+            ProviderSnapshot(id: "devin", kind: "devin"),
+            ProviderSnapshot(id: "devin-team", kind: "devin", name: "Team Devin")
+        ])
+        let catalog = ProviderCatalog([WorkspacePool.Target(id: "pc", name: "PC", workspace: workspace)])
+
+        #expect(catalog.rows.map { $0.primary.provider.displayName } == ["Devin", "Team Devin"])
+    }
+
+    @Test func mistralVibeCatalogPreservesInstanceNamesAndFallsBackToTheBrand() {
+        let workspace = WorkspaceSnapshot(providers: [
+            ProviderSnapshot(id: "mistral-vibe", kind: "mistral-vibe"),
+            ProviderSnapshot(id: "mistral-vibe-work", kind: "mistral-vibe", name: "Work Vibe")
+        ])
+        let catalog = ProviderCatalog([WorkspacePool.Target(id: "pc", name: "PC", workspace: workspace)])
+
+        #expect(catalog.rows.map { $0.primary.provider.displayName } == ["Mistral Vibe", "Work Vibe"])
+        #expect(ProviderCatalog.brandName(for: "mistral-vibe") == "Mistral Vibe")
+    }
+
     @Test func pooledRowsCountOnlyDistinctReadyModelsAndKeepAllSetupTargets() throws {
         let targets = ["one", "two", "three"].map { id in
             WorkspacePool.Target(id: id, name: id, workspace: WorkspaceSnapshot(providers: [

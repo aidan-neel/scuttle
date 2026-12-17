@@ -80,7 +80,7 @@ export const makeAgentCreator = (deps: {
         input.instructionsMd !== undefined
           ? input.instructionsMd
           : defaultInstructionsMd(input.name, input.project.name, input.project.path),
-      useGlobalContext: input.useGlobalContext ?? false,
+      useGlobalContext: input.useGlobalContext ?? true,
       ...omitUndefined({
         checkInIntervalMinutes: input.checkInIntervalMinutes,
         environment: environment ?? undefined,

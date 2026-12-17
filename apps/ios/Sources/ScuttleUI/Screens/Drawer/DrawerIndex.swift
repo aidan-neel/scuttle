@@ -49,10 +49,25 @@ struct DrawerIndex {
             store.cloudThreads.filter { $0.deletedAt == nil }.map { ($0.id, $0.asThreadItem) },
             uniquingKeysWith: { _, new in new }
         )
+        let connectedAgentIds = Set(workspaces.flatMap { $0.workspace.agents.map(\.id) })
+        let cloudThreadItems = store.cloudThreads.filter { $0.deletedAt == nil }.map(\.asThreadItem)
+
         for source in workspaces {
-            let threadsById = Dictionary(uniqueKeysWithValues: source.workspace.threads.map { ($0.id, $0) })
+            let threadsById = Dictionary(
+                source.workspace.threads.map { ($0.id, $0) }, uniquingKeysWith: { _, new in new })
+            let delegations = source.workspace.delegations ?? []
+            let questions = source.workspace.delegationQuestions ?? []
             for bot in source.workspace.agents {
                 let thread = bot.threadId.flatMap { threadsById[$0] }
+                let live = bot.threadId.flatMap { store.liveActivity(for: $0, in: source.envId) }
+                let activity = AgentActivityResolver.resolve(
+                    agent: bot,
+                    primaryThread: thread,
+                    threads: source.workspace.threads,
+                    delegations: delegations,
+                    questions: questions,
+                    live: live
+                )
                 let machine = ResolvedEnvironment(
                     store: store, prefs: prefs, hostId: source.envId, bot: bot, thread: thread)
                 let entry = UnifiedBot(
@@ -60,17 +75,35 @@ struct DrawerIndex {
                     machineName: machine.name,
                     machineOnline: machine.online,
                     bot: bot,
-                    thread: thread
+                    thread: thread,
+                    activity: activity,
+                    unread: thread?.unreadAt != nil
                 )
                 if !matches(entry, search: trimmed, sourceName: source.name) { continue }
                 if let existing = byBotId[bot.id], !prefer(entry, over: existing) { continue }
                 byBotId[bot.id] = entry
             }
         }
+
         for cloudAgent in store.cloudAgents where cloudAgent.deletedAt == nil {
+            if connectedAgentIds.contains(cloudAgent.id) { continue }
             let bot = cloudAgent.asAgentItem
+            let source = workspaces.first { workspace in
+                workspace.workspace.threads.contains { $0.id == cloudAgent.primaryThreadId }
+            }
             let thread = connectedThreadsById[cloudAgent.primaryThreadId]
                 ?? cloudThreadsById[cloudAgent.primaryThreadId]
+            let activityThreads = source?.workspace.threads ?? cloudThreadItems
+            let envId = source?.envId ?? cloudAgent.environmentId
+            let live = store.liveActivity(for: cloudAgent.primaryThreadId, in: envId)
+            let activity = AgentActivityResolver.resolve(
+                agent: bot,
+                primaryThread: thread,
+                threads: activityThreads,
+                delegations: source?.workspace.delegations ?? [],
+                questions: source?.workspace.delegationQuestions ?? [],
+                live: live
+            )
             let machine = ResolvedEnvironment(
                 store: store, prefs: prefs, hostId: cloudAgent.environmentId, bot: bot, thread: thread)
             let entry = UnifiedBot(
@@ -78,7 +111,9 @@ struct DrawerIndex {
                 machineName: machine.name,
                 machineOnline: machine.online,
                 bot: bot,
-                thread: thread
+                thread: thread,
+                activity: activity,
+                unread: thread?.unreadAt != nil
             )
             if !matches(entry, search: trimmed, sourceName: machine.name) { continue }
             if let existing = byBotId[bot.id], !prefer(entry, over: existing) { continue }
@@ -120,10 +155,7 @@ struct DrawerIndex {
         let thread = entry.thread
         let bot = entry.bot
         if scope == .archived && thread.map(prefs.archived) != true { return false }
-        if scope == .working {
-            let busy = bot.status == "working" || (bot.activeDelegationCount ?? 0) > 0 || thread?.status.isRunning == true
-            if !busy { return false }
-        }
+        if scope == .working && !entry.activity.isWorking { return false }
         guard !trimmed.isEmpty else { return true }
         return bot.name.localizedCaseInsensitiveContains(trimmed)
             || (bot.role?.localizedCaseInsensitiveContains(trimmed) ?? false)
@@ -158,6 +190,10 @@ struct DrawerIndex {
         )
         var byThreadId: [String: UnifiedThread] = [:]
 
+        let connectedThreadsById = Dictionary(
+            workspaces.flatMap { $0.workspace.threads }.map { ($0.id, $0) },
+            uniquingKeysWith: { _, new in new }
+        )
         for source in workspaces {
             for thread in source.workspace.threads {
                 if allBotThreadIds.contains(thread.id) || (thread.isWorker && !isFiltering) { continue }
@@ -175,6 +211,7 @@ struct DrawerIndex {
 
         for cloudThread in store.cloudThreads where cloudThread.deletedAt == nil {
             let thread = cloudThread.asThreadItem
+            if connectedThreadsById[thread.id] != nil { continue }
             if allBotThreadIds.contains(thread.id) || (thread.isWorker && !isFiltering) { continue }
             let machine = ResolvedEnvironment(
                 store: store, prefs: prefs, hostId: cloudThread.environmentId,

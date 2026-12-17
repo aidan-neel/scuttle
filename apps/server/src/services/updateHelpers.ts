@@ -143,26 +143,23 @@ export const fetchLatestGithubRelease = async (
   }
 };
 
-export const fetchNpmLatestVersion = async (
-  packageName: string,
+export const fetchProviderVersion = async (
+  url: string,
   fetchFn: typeof fetch = fetch,
   timeoutMs = 6_000,
 ): Promise<string | undefined> => {
   try {
-    const encodedPkg = packageName
-      .split("/")
-      .map((part) =>
-        part.startsWith("@") ? `@${encodeURIComponent(part.slice(1))}` : encodeURIComponent(part),
-      )
-      .join("/");
-    const response = await fetchFn(`https://registry.npmjs.org/${encodedPkg}/latest`, {
+    const response = await fetchFn(url, {
       signal: AbortSignal.timeout(timeoutMs),
       headers: { Accept: "application/json" },
     });
     if (!response.ok) return undefined;
     const json: unknown = await response.json();
-    if (!isRecord(json) || typeof json["version"] !== "string") return undefined;
-    return json["version"].trim() || undefined;
+    if (!isRecord(json)) return undefined;
+    const nested = isRecord(json["info"]) ? json["info"]["version"] : undefined;
+    const version = typeof json["version"] === "string" ? json["version"] : nested;
+    if (typeof version !== "string") return undefined;
+    return version.trim() || undefined;
   } catch {
     return undefined;
   }
@@ -170,6 +167,7 @@ export const fetchNpmLatestVersion = async (
 
 export interface BuiltInProviderUpdatePlan {
   readonly npmPackage?: string;
+  readonly versionUrl?: string;
   readonly method: ProviderUpdateMethod;
   readonly canSelfUpdate: boolean;
   readonly command?: readonly [string, ...string[]];
@@ -300,6 +298,29 @@ export const detectBuiltInUpdatePlan = (
         displayCommand: "opencode upgrade",
       };
     }
+    case "cursor":
+      return {
+        method: "cli-self-update",
+        canSelfUpdate: resolvedPath !== undefined,
+        ...(resolvedPath ? { command: [exe, "update"] as const } : {}),
+        displayCommand: "grok update",
+      };
+    case "devin":
+      return {
+        versionUrl: "https://static.devin.ai/cli/current/manifest.json",
+        method: "cli-self-update",
+        canSelfUpdate: resolvedPath !== undefined,
+        ...(resolvedPath ? { command: [exe, "update"] as const } : {}),
+        displayCommand: "devin update",
+      };
+    case "mistral-vibe":
+      return {
+        versionUrl: "https://pypi.org/pypi/mistral-vibe/json",
+        method: "uv",
+        canSelfUpdate: resolvedPath !== undefined,
+        ...(resolvedPath ? { command: ["uv", "tool", "upgrade", "mistral-vibe"] as const } : {}),
+        displayCommand: "uv tool upgrade mistral-vibe",
+      };
     case "muse":
       return {
         method: "manual",

@@ -10,21 +10,16 @@ const RECALLED = "Recalled memory";
 const AT_BOTTOM_PX = 32;
 const DIALOG = `document.querySelector('[role="dialog"]')`;
 
+const MEMORIES_LIST = `document.querySelector('ul[aria-label="Memories"]')`;
+
 const atBottom = async (ctx: ScenarioContext, label: string) => {
   const state = await scrollState(ctx);
   ctx.check(label, Number(state.distance) <= AT_BOTTOM_PX, state);
 };
 
-const clickDialogButton = async (ctx: ScenarioContext, text: string) => {
-  const button = await ctx.page.pick('[role="dialog"] button', { text });
-  if (button === null) throw new Error(`The profile dialog has no "${text}" button`);
-  await ctx.page.click(button);
-  await Bun.sleep(600);
-};
-
 const recalledRowText = (ctx: ScenarioContext) =>
   ctx.page.eval(
-    `[...${DIALOG}.querySelectorAll("li")].find((row) => row.textContent.includes(${js(RECALLED)}))?.textContent ?? ""`,
+    `[...(${MEMORIES_LIST}?.querySelectorAll("li") ?? [])].find((row) => row.textContent.includes(${js(RECALLED)}))?.textContent ?? ""`,
   );
 
 const closeProfile = async (ctx: ScenarioContext) => {
@@ -42,7 +37,7 @@ const clickViewBotInPlace = (ctx: ScenarioContext) =>
 
 const viewBot: Scenario = {
   id: 56,
-  name: "View agent fits the window, refreshes memory hits, and keeps the transcript at the bottom",
+  name: "View agent fits the window, keeps the transcript at the bottom, and Settings refreshes memory hits",
   run: async (ctx) => {
     const { h, fx, page, check } = ctx;
     await page.resize(1440, 940);
@@ -67,27 +62,27 @@ const viewBot: Scenario = {
 
     await openProfileDialog(page, NAME);
     await atBottom(ctx, "Opening Profile from the header menu keeps the transcript at the bottom");
-    await clickDialogButton(ctx, `${MEMORY_COUNT} memories`);
     const layout = asRecord(
       await page.eval(`(() => {
         const dialog = ${DIALOG};
-        const body = dialog.querySelector("form > .overflow-y-auto");
         const bottomOf = (text) =>
           [...dialog.querySelectorAll("button")].find((b) => b.textContent.trim() === text)
             ?.getBoundingClientRect().bottom ?? Infinity;
+        const text = dialog.textContent ?? "";
         return {
           viewport: innerHeight,
           dialogBottom: dialog.getBoundingClientRect().bottom,
           saveBottom: bottomOf("Save"),
           removeBottom: bottomOf("Remove agent"),
-          bodyOverflow: body ? body.scrollHeight - body.clientHeight : 0,
+          hasGlobalContext: text.includes("Global Scuttle Context"),
+          hasMemories: text.includes("Memories"),
         };
       })()`),
       "dialogLayout",
     );
     const viewport = Number(layout.viewport);
     check(
-      "With memories expanded the dialog fits inside the window",
+      "The profile dialog fits inside the window",
       Number(layout.dialogBottom) <= viewport,
       layout,
     );
@@ -96,30 +91,47 @@ const viewBot: Scenario = {
       Number(layout.saveBottom) <= viewport && Number(layout.removeBottom) <= viewport,
       layout,
     );
-    check("The dialog body scrolls instead", Number(layout.bodyOverflow) > 0, layout);
-    const before = String(await recalledRowText(ctx));
-    check("The memory starts with 0 hits", before.includes("0 hits"), { row: before });
+    check(
+      "Profile dialog omits Global Scuttle Context and Memories",
+      layout.hasGlobalContext === false && layout.hasMemories === false,
+      layout,
+    );
     await closeProfile(ctx);
     await atBottom(ctx, "Closing the dialog keeps the transcript at the bottom");
 
-    await h.apiOk("GET", `/api/agents/${agentId}/memories?q=zephyr`);
     await clickViewBotInPlace(ctx);
     await page.waitFor(`${DIALOG} !== null`, 5_000);
     await Bun.sleep(400);
     await atBottom(ctx, "Opening View agent from the transcript keeps it at the bottom");
-    await clickDialogButton(ctx, `${MEMORY_COUNT} memories`);
+    await closeProfile(ctx);
+    await atBottom(ctx, "Closing View agent keeps the transcript at the bottom");
+
+    await page.goto(ctx.url("/settings/context"));
+    await page.waitFor(
+      `${MEMORIES_LIST} !== null && ${MEMORIES_LIST}.querySelectorAll("li").length === ${MEMORY_COUNT}`,
+      15_000,
+    );
+    const contextOnByDefault = await page.eval(
+      `document.querySelector('[role="switch"][aria-label=${js(`Global Scuttle Context for ${NAME}`)}]')?.getAttribute("aria-checked") === "true"`,
+    );
+    check("Global Scuttle Context is enabled by default in Settings", contextOnByDefault === true);
+    const before = String(await recalledRowText(ctx));
+    check("The memory starts with 0 hits in Settings", before.includes("0 hits"), { row: before });
+
+    await h.apiOk("GET", `/api/agents/${agentId}/memories?q=zephyr`);
+    await page.goto(ctx.url(`/bots/${agentId}`));
+    await page.waitForSelector(COMPOSER, 30_000);
+    await page.goto(ctx.url("/settings/context"));
     const recalled = await page
       .waitFor(
-        `[...${DIALOG}.querySelectorAll("li")].some((row) => row.textContent.includes(${js(RECALLED)}) && row.textContent.includes("1 hit ·"))`,
-        5_000,
+        `[...(${MEMORIES_LIST}?.querySelectorAll("li") ?? [])].some((row) => row.textContent.includes(${js(RECALLED)}) && row.textContent.includes("1 hit ·"))`,
+        15_000,
       )
       .then(() => true)
       .catch(() => false);
-    check("Reopening shows the recalled hit count", recalled, {
+    check("Reopening Settings shows the recalled hit count", recalled, {
       row: await recalledRowText(ctx),
     });
-    await closeProfile(ctx);
-    await atBottom(ctx, "Closing View agent keeps the transcript at the bottom");
   },
 };
 

@@ -3,6 +3,7 @@ import SwiftUI
 #if os(iOS)
 import PhotosUI
 import UIKit
+import UniformTypeIdentifiers
 #endif
 
 struct DraftContextMenu: View {
@@ -35,8 +36,8 @@ struct DraftContextMenu: View {
 
 struct AttachmentMenu: View {
     @Binding var text: String
-    @Binding var photos: [PhotoUpload]
-    @Binding var loadingPhotos: Bool
+    @Binding var uploads: [AttachmentUpload]
+    @Binding var loadingUploads: Bool
     @Environment(\.palette) private var palette
     #if os(iOS)
     @State private var pickingPhoto = false
@@ -47,14 +48,14 @@ struct AttachmentMenu: View {
     var body: some View {
         ActionMenu {
             #if os(iOS)
-            Button("Photos", icon: .image) { pickingPhoto = true }.disabled(photos.count >= 8)
-            Button("File", icon: .file) { file = true }
+            Button("Photos", icon: .image) { pickingPhoto = true }.disabled(uploads.count >= 8)
+            Button("Attach File", icon: .file) { file = true }.disabled(uploads.count >= 8)
             Button("Paste", icon: .clipboard) {
                 if let image = UIPasteboard.general.image, let data = image.pngData() {
-                    if photos.count < 8 {
+                    if uploads.count < 8 {
                         Task { await attach(data) }
                     } else {
-                        message = "Attach up to eight photos at a time."
+                        message = "Choose up to eight attachments at a time."
                     }
                 } else if let value = UIPasteboard.general.string {
                     append(value)
@@ -71,19 +72,19 @@ struct AttachmentMenu: View {
         .accessibilityLabel("Add context")
         #if os(iOS)
         .sheet(isPresented: $pickingPhoto) {
-            PhotoPickerSheet(limit: 8 - photos.count) { items in
-                loadingPhotos = true
+            PhotoPickerSheet(limit: 8 - uploads.count) { items in
+                loadingUploads = true
                 Task {
-                    defer { loadingPhotos = false }
+                    defer { loadingUploads = false }
                     do {
-                        var loaded: [PhotoUpload] = []
+                        var loaded: [AttachmentUpload] = []
                         for item in items {
                             guard let data = try await item.loadTransferable(type: Data.self) else {
                                 throw PhotoError.unreadable
                             }
                             loaded.append(try await PhotoDecoder.prepare(data))
                         }
-                        photos.append(contentsOf: loaded)
+                        uploads.append(contentsOf: loaded)
                     } catch { message = error.localizedDescription }
                 }
             }
@@ -91,16 +92,26 @@ struct AttachmentMenu: View {
             .presentationDragIndicator(.hidden)
             .presentationDetents([.medium, .large])
         }
-        .fileImporter(isPresented: $file, allowedContentTypes: [.text, .sourceCode, .json]) { result in
-            do {
-                let url = try result.get()
-                let scoped = url.startAccessingSecurityScopedResource()
-                defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-                let handle = try FileHandle(forReadingFrom: url)
-                defer { try? handle.close() }
-                let data = try handle.read(upToCount: 65537) ?? Data()
-                append(String(decoding: data, as: UTF8.self))
-            } catch { message = error.localizedDescription }
+        .fileImporter(isPresented: $file, allowedContentTypes: [.item], allowsMultipleSelection: true) { result in
+            Task { @MainActor in
+                loadingUploads = true
+                defer { loadingUploads = false }
+
+                do {
+                    let urls = try result.get()
+                    guard urls.count + uploads.count <= 8 else {
+                        message = "Choose up to eight attachments at a time."
+                        return
+                    }
+
+                    var files: [AttachmentUpload] = []
+                    for url in urls {
+                        files.append(try await Self.readFile(url))
+                    }
+
+                    uploads.append(contentsOf: files)
+                } catch { message = error.localizedDescription }
+            }
         }
         .alert("Couldn’t attach", isPresented: Binding(get: { message != nil }, set: { if !$0 { message = nil } })) {
             Button("OK", role: .cancel) {}
@@ -115,11 +126,30 @@ struct AttachmentMenu: View {
     }
 
     #if os(iOS)
+    nonisolated private static func readFile(_ url: URL) async throws -> AttachmentUpload {
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+
+        let handle = try FileHandle(forReadingFrom: url)
+        defer { try? handle.close() }
+        let data = try handle.read(upToCount: AttachmentUpload.limit + 1) ?? Data()
+        let type = UTType(filenameExtension: url.pathExtension)
+        let mime = type?.preferredMIMEType ?? "application/octet-stream"
+        let file = AttachmentUpload(data: data, name: url.lastPathComponent, mimeType: mime)
+        try file.validate()
+
+        if file.isImage {
+            return try await PhotoDecoder.prepare(data, name: file.name)
+        }
+
+        return file
+    }
+
     private func attach(_ data: Data) async {
-        loadingPhotos = true
-        defer { loadingPhotos = false }
+        loadingUploads = true
+        defer { loadingUploads = false }
         do {
-            photos.append(try await PhotoDecoder.prepare(data))
+            uploads.append(try await PhotoDecoder.prepare(data))
         } catch { message = error.localizedDescription }
     }
     #endif

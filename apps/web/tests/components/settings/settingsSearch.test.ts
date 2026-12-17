@@ -50,6 +50,12 @@ describe("settings search group matching", () => {
     );
   });
 
+  it("routes Context & Memory as a searchable settings section", () => {
+    expect(sectionById("context").label).toBe("Context & Memory");
+    expect(visibleSectionIds("global context")).toContain("context");
+    expect(visibleSectionIds("memories")).toContain("context");
+  });
+
   it("gives every settings group a unique anchor", () => {
     const anchors = ALL_SECTIONS.flatMap((section) =>
       (section.groups ?? []).map((group) => settingsGroupAnchor(section.id, group.id)),

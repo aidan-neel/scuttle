@@ -17,6 +17,9 @@ const KINDS: ReadonlyArray<ProviderKind> = [
   "opencode",
   "copilot",
   "muse",
+  "devin",
+  "mistral-vibe",
+  "cursor",
 ];
 
 const snapshot = (
@@ -101,11 +104,61 @@ describe("auth catalog", () => {
     });
   });
 
+  it("offers Grok terminal login and verifies xAI keys against the model list", () => {
+    expect(getAuthCapabilities("cursor").login).toEqual({
+      kind: "terminal",
+      command: "grok login",
+    });
+    const spec = getAuthRuntimeSpec("cursor");
+    expect(spec.signOutArgs).toEqual(["logout"]);
+    expect(spec.apiKey?.sink).toEqual({ kind: "env", name: "XAI_API_KEY" });
+    expect(spec.apiKey?.verify("fixture")).toEqual({
+      url: "https://api.x.ai/v1/models",
+      headers: { Authorization: "Bearer fixture" },
+    });
+  });
+
+  it("recognizes Devin accounts, signed-out status, and API key verification", () => {
+    expect(getAuthCapabilities("devin").login).toEqual({
+      kind: "terminal",
+      command: "devin auth login",
+    });
+    const spec = getAuthRuntimeSpec("devin");
+    expect(spec.signOutArgs).toEqual(["auth", "logout"]);
+    expect(spec.accountHint?.parse("Logged in as user@example.com\nOrganization: Example")).toBe(
+      "user@example.com / Example",
+    );
+    expect(spec.statusCheck?.isSignedIn("Not authenticated")).toBe(false);
+    expect(spec.apiKey?.sink).toEqual({ kind: "env", name: "DEVIN_API_KEY" });
+    expect(spec.apiKey?.verify("test")).toEqual({
+      url: "https://api.devin.ai/v3/self",
+      headers: { Authorization: "Bearer test" },
+    });
+  });
+
+  it("recognizes Mistral Vibe setup, API keys, and model verification", () => {
+    expect(getAuthCapabilities("mistral-vibe").login).toEqual({
+      kind: "terminal",
+      command: "vibe --setup",
+    });
+    const spec = getAuthRuntimeSpec("mistral-vibe");
+    expect(spec.signOutArgs).toBeNull();
+    expect(spec.apiKey?.sink).toEqual({ kind: "env", name: "MISTRAL_API_KEY" });
+    expect(spec.apiKey?.format.test("a".repeat(32))).toBe(true);
+    expect(spec.apiKey?.format.test("not-a-mistral-key")).toBe(false);
+    expect(spec.apiKey?.verify("test")).toEqual({
+      url: "https://api.mistral.ai/v1/models",
+      headers: { Authorization: "Bearer test" },
+    });
+  });
+
   it("only offers sign-out where the CLI can do it", () => {
     expect(KINDS.filter((kind) => getAuthCapabilities(kind).signOut)).toEqual([
       "claude",
       "codex",
       "muse",
+      "devin",
+      "cursor",
     ]);
     expect(getAuthRuntimeSpec("claude").signOutArgs).toEqual(["auth", "logout"]);
     expect(getAuthRuntimeSpec("codex").signOutArgs).toEqual(["logout"]);

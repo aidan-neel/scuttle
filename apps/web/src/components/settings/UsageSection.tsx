@@ -39,6 +39,9 @@ const PROVIDER_ORDER: ReadonlyArray<ProviderKind> = [
   "opencode",
   "copilot",
   "muse",
+  "devin",
+  "mistral-vibe",
+  "cursor",
 ];
 
 const PROVIDER_PICKER_OPTIONS: ReadonlyArray<PickerOption<UsageProviderFilter>> = [

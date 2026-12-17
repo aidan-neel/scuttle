@@ -20,12 +20,12 @@ public struct AgentItem: Codable, Sendable, Equatable, Identifiable {
     public let threadId: String?
     public let projectId: String?
     public let projectName: String?
-    public let status: String?
+    public internal(set) var status: String?
     public let avatar: BotAvatar?
     public let pinned: Bool?
-    public let activeDelegationCount: Int?
-    public let needsAttention: Bool?
-    public let activeWorkers: Int?
+    public internal(set) var activeDelegationCount: Int?
+    public internal(set) var needsAttention: Bool?
+    public internal(set) var activeWorkers: Int?
     public internal(set) var environment: EnvironmentBinding?
     public let updatedAt: String?
 
@@ -96,6 +96,9 @@ public struct AgentItem: Codable, Sendable, Equatable, Identifiable {
 public struct AgentIssue: Codable, Sendable, Equatable, Identifiable {
     public let id: String
     public let agentId: String?
+    public let key: String?
+    public let description: String?
+    public let assignedThreadId: String?
     public let title: String
     public let status: String
     public let priority: String?
@@ -107,6 +110,9 @@ public struct AgentIssue: Codable, Sendable, Equatable, Identifiable {
         let values = try decoder.container(keyedBy: CodingKeys.self)
         id = try values.decode(String.self, forKey: .id)
         agentId = try values.decodeIfPresent(String.self, forKey: .agentId)
+        key = try values.decodeIfPresent(String.self, forKey: .key)
+        description = try values.decodeIfPresent(String.self, forKey: .description)
+        assignedThreadId = try values.decodeIfPresent(String.self, forKey: .assignedThreadId)
         title = try values.decode(String.self, forKey: .title)
         status = try values.decodeIfPresent(String.self, forKey: .status)
             ?? decoder.container(keyedBy: ServerKeys.self).decode(String.self, forKey: .state)
@@ -117,6 +123,9 @@ public struct AgentIssue: Codable, Sendable, Equatable, Identifiable {
     public init(
         id: String,
         agentId: String? = nil,
+        key: String? = nil,
+        description: String? = nil,
+        assignedThreadId: String? = nil,
         title: String,
         status: String,
         priority: String? = nil,
@@ -124,6 +133,9 @@ public struct AgentIssue: Codable, Sendable, Equatable, Identifiable {
     ) {
         self.id = id
         self.agentId = agentId
+        self.key = key
+        self.description = description
+        self.assignedThreadId = assignedThreadId
         self.title = title
         self.status = status
         self.priority = priority
@@ -191,6 +203,8 @@ public struct WorkspaceSnapshot: Codable, Sendable, Equatable {
     public let modelTiers: ScopedModelTierConfigs?
     public let live: [ThreadLive]?
     public let globalAgentContext: CloudGlobalAgentContext?
+    public let delegations: [AgentDelegationItem]?
+    public let delegationQuestions: [AgentDelegationQuestionItem]?
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -204,6 +218,9 @@ public struct WorkspaceSnapshot: Codable, Sendable, Equatable {
         modelTiers = try? c.decodeIfPresent(ScopedModelTierConfigs.self, forKey: .modelTiers)
         live = try? c.decodeIfPresent(LossyArray<ThreadLive>.self, forKey: .live)?.elements
         globalAgentContext = try? c.decodeIfPresent(CloudGlobalAgentContext.self, forKey: .globalAgentContext)
+        delegations = try? c.decodeIfPresent(LossyArray<AgentDelegationItem>.self, forKey: .delegations)?.elements
+        delegationQuestions = try? c.decodeIfPresent(
+            LossyArray<AgentDelegationQuestionItem>.self, forKey: .delegationQuestions)?.elements
     }
 
     public init(
@@ -216,7 +233,9 @@ public struct WorkspaceSnapshot: Codable, Sendable, Equatable {
         skillSettings: SkillSettings? = nil,
         modelTiers: ScopedModelTierConfigs? = nil,
         live: [ThreadLive]? = [],
-        globalAgentContext: CloudGlobalAgentContext? = nil
+        globalAgentContext: CloudGlobalAgentContext? = nil,
+        delegations: [AgentDelegationItem]? = nil,
+        delegationQuestions: [AgentDelegationQuestionItem]? = nil
     ) {
         self.projects = projects
         self.threads = threads
@@ -228,6 +247,8 @@ public struct WorkspaceSnapshot: Codable, Sendable, Equatable {
         self.modelTiers = modelTiers
         self.live = live
         self.globalAgentContext = globalAgentContext
+        self.delegations = delegations
+        self.delegationQuestions = delegationQuestions
     }
 }
 

@@ -229,7 +229,8 @@ struct UsageSettingsView: View {
     }
 
     private func name(_ kind: String) -> String {
-        store.activeWorkspace.providers.first { $0.kind == kind }?.displayName ?? kind.capitalized
+        store.activeWorkspace.providers.first { $0.kind == kind }?.displayName
+            ?? ProviderCatalog.brandName(for: kind)
     }
 
     private func column(_ point: UsageTimePoint) -> UsageColumn {

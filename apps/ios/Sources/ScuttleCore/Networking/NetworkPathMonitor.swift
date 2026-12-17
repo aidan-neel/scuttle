@@ -25,12 +25,16 @@ public final class NetworkPathMonitor: NetworkPathMonitoring, @unchecked Sendabl
 
     private let monitor = NWPathMonitor()
     private let queue = DispatchQueue(label: "dev.scuttle.ios.network-path")
+    private let debounce: TimeInterval
     private let lock = NSLock()
     private var lastSignature: Signature?
     private var handler: (@Sendable () -> Void)?
+    private var pendingNotification: DispatchWorkItem?
     private var started = false
 
-    public init() {}
+    public init(debounce: TimeInterval = 0.15) {
+        self.debounce = debounce
+    }
 
     public func start(onChange: @escaping @Sendable () -> Void) {
         lock.lock()
@@ -44,11 +48,22 @@ public final class NetworkPathMonitor: NetworkPathMonitoring, @unchecked Sendabl
             let signature = Signature(path)
             self.lock.lock()
             let previous = self.lastSignature
+            guard previous != signature else {
+                self.lock.unlock()
+                return
+            }
             self.lastSignature = signature
-            let notify = self.handler
+            self.pendingNotification?.cancel()
+            self.pendingNotification = nil
+            guard previous != nil, signature.satisfied, let notify = self.handler else {
+                self.lock.unlock()
+                return
+            }
+            let work = DispatchWorkItem { notify() }
+            self.pendingNotification = work
+            let delay = self.debounce
             self.lock.unlock()
-            guard let previous, previous != signature, signature.satisfied else { return }
-            notify?()
+            self.queue.asyncAfter(deadline: .now() + delay, execute: work)
         }
         monitor.start(queue: queue)
     }
@@ -59,6 +74,8 @@ public final class NetworkPathMonitor: NetworkPathMonitoring, @unchecked Sendabl
         started = false
         handler = nil
         lastSignature = nil
+        pendingNotification?.cancel()
+        pendingNotification = nil
         lock.unlock()
     }
 }

@@ -10,6 +10,9 @@ export const PROVIDER_META: Record<
   opencode: { label: "OpenCode", color: "var(--usage-opencode)" },
   copilot: { label: "GitHub Copilot", color: "var(--usage-copilot)" },
   muse: { label: "Muse Code", color: "var(--usage-muse)" },
+  cursor: { label: "Grok Build", color: "var(--usage-cursor)" },
+  devin: { label: "Devin", color: "var(--usage-devin)" },
+  "mistral-vibe": { label: "Mistral Vibe", color: "var(--usage-mistral-vibe)" },
 };
 
 export const RANGE_OPTIONS: ReadonlyArray<{ readonly value: UsageRange; readonly label: string }> =

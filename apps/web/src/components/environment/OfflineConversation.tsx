@@ -114,7 +114,9 @@ function AgentProfile({ agent }: { agent: CloudAgent }) {
         <Field label="Purpose">{agent.purpose}</Field>
         {agent.lastSummary && <Field label="Last summary">{agent.lastSummary}</Field>}
         <Field label="Instructions">{agent.instructionsMd}</Field>
-        <Field label="Global context">{agent.useGlobalContext ? "Enabled" : "Disabled"}</Field>
+        <Field label="Global context">
+          {agent.useGlobalContext !== false ? "Enabled" : "Disabled"}
+        </Field>
         <Field label="Memories">
           {memories.length > 0 && (
             <ul className="space-y-2">

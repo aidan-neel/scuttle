@@ -325,6 +325,65 @@ describe("shadowHomes Antigravity and XDG isolation", () => {
     expect(withConfiguredKey.env.GEMINI_API_KEY).toBe("instance-key");
   });
 
+  it("isolates Grok login files and inherited credentials for a second instance", () => {
+    const root = makeTempDir("scuttle-grok-shadow-");
+    const homePath = NodePath.join(root, "work");
+    const { env } = materializeProviderRuntime(
+      { instanceId: "cursor-work", kind: "cursor", dataDir: root, homePath },
+      { baseEnv: { XAI_API_KEY: "personal", GROK_HOME: root, CURSOR_API_KEY: "personal" } },
+    );
+
+    expect(env.GROK_HOME).toBe(homePath);
+    expect(env.XAI_API_KEY).toBeUndefined();
+    expect(env.CURSOR_API_KEY).toBeUndefined();
+    expect(env.XDG_CONFIG_HOME).toBe(NodePath.join(homePath, "config"));
+  });
+
+  it("isolates Devin credentials and only passes keys configured for that account", () => {
+    const root = makeTempDir("scuttle-devin-shadow-");
+    const shadowHomePath = NodePath.join(root, "shadow");
+    const runtime = materializeProviderRuntime(
+      {
+        instanceId: "devin-work",
+        kind: "devin",
+        dataDir: root,
+        shadowHomePath,
+        env: { DEVIN_API_KEY: "work" },
+      },
+      {
+        platform: "win32",
+        baseEnv: { DEVIN_API_KEY: "personal", WINDSURF_API_KEY: "personal" },
+      },
+    );
+
+    expect(runtime.env.DEVIN_API_KEY).toBe("work");
+    expect(runtime.env.WINDSURF_API_KEY).toBeUndefined();
+    expect(runtime.env.APPDATA).toBe(NodePath.join(shadowHomePath, "config"));
+    expect(runtime.env.XDG_DATA_HOME).toBe(NodePath.join(shadowHomePath, "data"));
+  });
+
+  it("isolates Mistral Vibe credentials and only passes keys configured for that account", () => {
+    const root = makeTempDir("scuttle-vibe-shadow-");
+    const shadowHomePath = NodePath.join(root, "shadow");
+    const runtime = materializeProviderRuntime(
+      {
+        instanceId: "vibe-work",
+        kind: "mistral-vibe",
+        dataDir: root,
+        shadowHomePath,
+        env: { MISTRAL_API_KEY: "work" },
+      },
+      {
+        platform: "linux",
+        baseEnv: { MISTRAL_API_KEY: "personal" },
+      },
+    );
+
+    expect(runtime.env.MISTRAL_API_KEY).toBe("work");
+    expect(runtime.env.VIBE_HOME).toBe(shadowHomePath);
+    expect(runtime.env.XDG_CONFIG_HOME).toBe(NodePath.join(shadowHomePath, "config"));
+  });
+
   it("configures XDG dirs for OpenCode / Copilot when shadowHomePath is set and expands ~", async () => {
     const root = makeTempDir("scuttle-xdg-");
     const userHome = NodePath.join(root, "home");

@@ -8,6 +8,9 @@ export const ProviderKind = Schema.Literals([
   "opencode",
   "copilot",
   "muse",
+  "devin",
+  "mistral-vibe",
+  "cursor",
 ]);
 export type ProviderKind = typeof ProviderKind.Type;
 

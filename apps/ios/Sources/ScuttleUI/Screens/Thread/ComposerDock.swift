@@ -71,7 +71,7 @@ struct ComposerDock: View {
     var focusOnOpen = false
     var created: ((String, String, String) -> Void)?
     var openSettings: (() -> Void)?
-    var onOptimisticSend: ((String?, [PhotoUpload]) -> Void)?
+    var onOptimisticSend: ((String?, [AttachmentUpload]) -> Void)?
     @Environment(WorkspacePreferences.self) private var prefs
 
     var body: some View {
@@ -109,15 +109,15 @@ private struct ComposerEditor: View {
     let focusOnOpen: Bool
     let defaultChoice: ModelChoice?
     let openSettings: (() -> Void)?
-    let onOptimisticSend: ((String?, [PhotoUpload]) -> Void)?
+    let onOptimisticSend: ((String?, [AttachmentUpload]) -> Void)?
 
     @Environment(FailedDrafts.self) private var failedDrafts
     @Environment(WorkspacePreferences.self) private var prefs
     @Environment(\.palette) private var palette
     @Environment(\.isSnapshotRendering) private var snapshot
     @State var draft: String
-    @State private var photos: [PhotoUpload] = []
-    @State private var loadingPhotos = false
+    @State private var uploads: [AttachmentUpload] = []
+    @State private var loadingUploads = false
     @State private var override: ModelChoice?
     @State private var effort: String?
     @State private var pendingId: String?
@@ -141,15 +141,15 @@ private struct ComposerEditor: View {
             }
 
             ComposerCard(
-                draft: $draft, photos: $photos, loadingPhotos: loadingPhotos,
+                draft: $draft, uploads: $uploads, loadingUploads: loadingUploads,
                 focused: $focused,
                 placeholder: botName.map { "Message \($0)" } ?? "Ask anything",
                 send: sendState,
                 onSend: send,
                 onStop: stop
             ) {
-                AttachmentMenu(text: $draft, photos: $photos, loadingPhotos: $loadingPhotos)
-                    .disabled(busy || loadingPhotos)
+                AttachmentMenu(text: $draft, uploads: $uploads, loadingUploads: $loadingUploads)
+                    .disabled(busy || loadingUploads)
             } model: {
                 ModelCapsule(choice: choice, effort: effort) { pickingModel = true }
                     .disabled(busy)
@@ -161,7 +161,7 @@ private struct ComposerEditor: View {
         .task(id: submittedAt) {
             guard submittedAt != nil, focused else { return }
             try? await Task.sleep(for: .milliseconds(245))
-            guard !Task.isCancelled, draft.isEmpty, photos.isEmpty else { return }
+            guard !Task.isCancelled, draft.isEmpty, uploads.isEmpty else { return }
             focused = false
         }
         .animation(Motion.snappy, value: error)
@@ -176,9 +176,9 @@ private struct ComposerEditor: View {
         }
         .onDisappear {
             mounted = false
-            guard let thread, let draftEnvironment, !draft.isEmpty || !photos.isEmpty else { return }
-            failedDrafts.save(draft, environment: draftEnvironment, thread: thread.id, photos: photos)
-            photos = []
+            guard let thread, let draftEnvironment, !draft.isEmpty || !uploads.isEmpty else { return }
+            failedDrafts.save(draft, environment: draftEnvironment, thread: thread.id, uploads: uploads)
+            uploads = []
             draft = ""
         }
         .onChange(of: store.activeEnvironmentId) {
@@ -210,8 +210,8 @@ private struct ComposerEditor: View {
     }
 
     private var sendState: SendState {
-        let empty = photos.isEmpty && draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        if busy || loadingPhotos { return .busy }
+        let empty = uploads.isEmpty && draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        if busy || loadingUploads { return .busy }
         if isRunning && empty && thread != nil { return .stop }
         if empty { return .idle }
         guard isRunning else { return .send }
@@ -228,14 +228,19 @@ private struct ComposerEditor: View {
             let restored = failedDrafts.take(environment: env, thread: thread?.id)
         else { return }
         draft = [restored.text, draft].filter { !$0.isEmpty }.joined(separator: "\n")
-        photos.insert(contentsOf: restored.photos, at: 0)
+        uploads.insert(contentsOf: restored.uploads, at: 0)
     }
 
     private var choice: ModelChoice? { override ?? defaultChoice }
 
+    private func attachmentTitle(_ files: [AttachmentUpload]) -> String {
+        guard let first = files.first else { return "Attachment" }
+        return first.isImage ? "Photo" : first.name
+    }
+
     private func send() {
         let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !busy, !loadingPhotos, !text.isEmpty || !photos.isEmpty else { return }
+        guard !busy, !loadingUploads, !text.isEmpty || !uploads.isEmpty else { return }
         guard let choice else {
             error = "No models available — enable or sign in to a provider in Settings."
             Haptics.warning(enabled: store.preferences.hapticsEnabled)
@@ -251,8 +256,8 @@ private struct ComposerEditor: View {
 
         error = nil
         let submitted = draft
-        let submittedPhotos = photos
-        photos = []
+        let submittedUploads = uploads
+        uploads = []
         draft = ""
         let queueOnServer = isRunning && thread != nil
 
@@ -260,7 +265,7 @@ private struct ComposerEditor: View {
             focused = false
         } else {
             submittedAt = .now
-            onOptimisticSend?(text, submittedPhotos)
+            onOptimisticSend?(text, submittedUploads)
         }
 
         let targetThread = thread?.id ?? pendingId
@@ -276,7 +281,7 @@ private struct ComposerEditor: View {
             }
             do {
                 guard env == store.activeEnvironmentId else {
-                    if let env { failedDrafts.save(submitted, environment: env, thread: targetThread, photos: submittedPhotos) }
+                    if let env { failedDrafts.save(submitted, environment: env, thread: targetThread, uploads: submittedUploads) }
                     return
                 }
                 let id: String
@@ -286,7 +291,7 @@ private struct ComposerEditor: View {
                     try await store.sendTurn(
                         threadId: id, prompt: text, mode: dispatchMode,
                         modelSelection: override == nil && effort == nil ? nil : selection,
-                        photos: submittedPhotos)
+                        uploads: submittedUploads)
                 } else if let destination {
                     let resolvedProject: Project
                     if let projectId {
@@ -301,12 +306,12 @@ private struct ComposerEditor: View {
                     let detail = try await store.createThread(
                         projectId: resolvedProject.id,
                         prompt: text,
-                        title: text.isEmpty ? "Photo" : ThreadDraft.title(text),
+                        title: text.isEmpty ? attachmentTitle(submittedUploads) : ThreadDraft.title(text),
                         runtime: "local",
                         branch: resolvedProject.defaultBranch,
                         model: selection,
                         runtimeMode: "full-access",
-                        interactionMode: "default", environmentId: destination.id, photos: submittedPhotos
+                        interactionMode: "default", environmentId: destination.id, uploads: submittedUploads
                     )
                     guard mounted, env == store.activeEnvironmentId, sendToken == token else { return }
                     id = detail.thread.id
@@ -321,11 +326,11 @@ private struct ComposerEditor: View {
                 }
             } catch {
                 guard mounted, env == store.activeEnvironmentId, sendToken == token else {
-                    if let env { failedDrafts.save(submitted, environment: env, thread: targetThread, photos: submittedPhotos) }
+                    if let env { failedDrafts.save(submitted, environment: env, thread: targetThread, uploads: submittedUploads) }
                     return
                 }
                 draft = [submitted, draft].filter { !$0.isEmpty }.joined(separator: "\n")
-                photos.insert(contentsOf: submittedPhotos, at: 0)
+                uploads.insert(contentsOf: submittedUploads, at: 0)
                 onOptimisticSend?(nil, [])
                 let message = error.localizedDescription
                 if queueOnServer && ((error as? APIError)?.statusCode ?? 0) < 400 {
