@@ -2,10 +2,11 @@ import { afterEach, describe, expect, it, spyOn } from "bun:test";
 import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
-import type { ProviderConfig } from "@scuttle/contracts";
+import { type ProviderConfig, UploadedAttachment } from "@scuttle/contracts";
 import { ProviderId, ThreadId } from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Schema from "effect/Schema";
 import * as ManagedRuntime from "effect/ManagedRuntime";
 import * as ServerConfig from "../../src/config.ts";
 import * as Sqlite from "../../src/persistence/Sqlite.ts";
@@ -198,6 +199,22 @@ describe("AttachmentService and HTTP routes", () => {
       expect(getRes.headers.get("content-disposition")).toContain("inline");
       expect(new Uint8Array(await getRes.arrayBuffer())).toEqual(PNG_BYTES);
 
+      const document = new FormData();
+      const bytes = new Uint8Array([0, 255, 42]);
+      document.append("file", new File([bytes], "report.html", { type: "text/html" }));
+      const result = await fetch(`${server.url}/api/attachments`, {
+        method: "POST",
+        body: document,
+      });
+      expect(result.status).toBe(201);
+      const file = Schema.decodeUnknownSync(UploadedAttachment)(await result.json());
+      expect(file).toMatchObject({ kind: "file", name: "report.html", sizeBytes: 3 });
+      const download = await fetch(`${server.url}${file.url}`);
+      expect(download.headers.get("content-disposition")).toContain("attachment;");
+      expect(download.headers.get("x-content-type-options")).toBe("nosniff");
+      expect(download.headers.get("content-type")).toBe("application/octet-stream");
+      expect(new Uint8Array(await download.arrayBuffer())).toEqual(bytes);
+
       const travRes = await fetch(`${server.url}/api/attachments/..%2F..%2Fetc%2Fpasswd`);
       expect(travRes.status).toBe(400);
 
@@ -229,6 +246,17 @@ describe("AttachmentService and HTTP routes", () => {
             name: "bug.png",
             mimeType: "image/png",
             bytes: PNG_BYTES,
+          });
+        }),
+      );
+
+      const file = await runtime.runPromise(
+        Effect.gen(function* () {
+          const svc = yield* AttachmentService.AttachmentService;
+          return yield* svc.saveUpload({
+            name: "report.pdf",
+            mimeType: "application/pdf",
+            bytes: new Uint8Array([0, 255, 42]),
           });
         }),
       );
@@ -291,6 +319,10 @@ describe("AttachmentService and HTTP routes", () => {
                   path: "/etc/passwd",
                 },
                 {
+                  ...file,
+                  path: "/forged",
+                },
+                {
                   name: "notes.txt",
                   content: "stack trace line 1",
                   mimeType: "text/plain",
@@ -310,6 +342,8 @@ describe("AttachmentService and HTTP routes", () => {
       expect(capturedInput).toBeDefined();
       expect(capturedInput.prompt).not.toContain("Attached file: bug.png");
       expect(capturedInput.prompt).toContain('<attached_file name="notes.txt">');
+      expect(capturedInput.prompt).toContain(NodePath.join(root, "attachments", `${file.id}.bin`));
+      expect(capturedInput.prompt).not.toContain("/forged");
       expect(capturedInput.resolvedAttachments).toHaveLength(1);
       expect(capturedInput.resolvedAttachments![0]!.id).toBe(uploaded.id);
       expect(capturedInput.resolvedAttachments![0]!.path).toBe(
@@ -327,7 +361,14 @@ describe("AttachmentService and HTTP routes", () => {
         }),
       );
       expect(persistedTurns.list).toHaveLength(1);
-      expect(persistedTurns.list[0]!.attachments).toHaveLength(2);
+      expect(persistedTurns.list[0]!.attachments).toHaveLength(3);
+      expect(persistedTurns.list[0]!.attachments![1]).toEqual({
+        id: file.id,
+        kind: "file",
+        name: file.name,
+        mimeType: file.mimeType,
+        sizeBytes: 3,
+      });
       expect(persistedTurns.list[0]!.attachments![0]).toEqual({
         id: uploaded.id,
         kind: "image",
