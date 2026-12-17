@@ -4,7 +4,7 @@ import * as path from "node:path";
 import * as Effect from "effect/Effect";
 import { devinAdapter } from "../../src/providers/devinAdapter.ts";
 import { getHarnessAdapter } from "../../src/providers/registry.ts";
-import { fakeProviderConfig, writeFakeScript } from "../support/fakeProvider.ts";
+import { fakeProviderConfig } from "../support/fakeProvider.ts";
 import { makeHarnessInput } from "../support/harnessInput.ts";
 import { useTempDirs } from "../support/tempDirs.ts";
 
@@ -13,9 +13,9 @@ const temp = useTempDirs();
 const fixture = (body: string, env: Record<string, string> = {}) => {
   const dir = temp.make("scuttle-devin-");
   const file = path.join(dir, "args");
-  const script = writeFakeScript(
-    dir,
-    "fake devin.ts",
+  const script = path.join(dir, "fake devin.ts");
+  fs.writeFileSync(
+    script,
     [
       'import { appendFileSync } from "node:fs";',
       "const args = process.argv.slice(2);",
