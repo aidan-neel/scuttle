@@ -250,7 +250,7 @@ export const localFleet = (
     for (const t of listAllThreads(db)) {
       const agentId = primary.get(t.id) ?? null;
       const bindingVersion = bindings.get(t.id) ?? 1;
-      if ((t.worker && !agentId) || (t.environment && bindingVersion > 1)) continue;
+      if (t.worker || (t.environment && bindingVersion > 1)) continue;
 
       const thread = {
         id: t.id,

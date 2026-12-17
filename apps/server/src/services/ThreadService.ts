@@ -42,7 +42,7 @@ import { listQueuedTurnsByThread } from "./threadQueueStore.ts";
 import {
   interruptThreadRun,
   readRewindPreflight,
-  removeThreadResources,
+  removeThreadTree,
   renameThreadTitle,
   runThreadRewind,
   settleThreadRow,
@@ -401,22 +401,18 @@ const make = Effect.gen(function* () {
     options?: { readonly discardWorktreeChanges: boolean },
   ) {
     const existing = yield* requireThread(threadId);
-    deletingThreads.add(threadId);
-    try {
-      yield* interrupt(threadId);
-      yield* removeThreadResources({
-        db,
-        eventBus,
-        worktrees,
-        projects,
-        checkpointService,
-        existing,
-        threadId,
-        discardWorktreeChanges: options?.discardWorktreeChanges === true,
-      });
-    } finally {
-      deletingThreads.delete(threadId);
-    }
+    yield* removeThreadTree({
+      db,
+      eventBus,
+      worktrees,
+      projects,
+      checkpointService,
+      deletingThreads,
+      interrupt,
+      existing,
+      threadId,
+      discardWorktreeChanges: options?.discardWorktreeChanges === true,
+    });
   });
 
   const respondApproval = Effect.fn("ThreadService.respondApproval")(function* (

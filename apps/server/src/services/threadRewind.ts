@@ -12,7 +12,7 @@ import type {
   ThreadTurn,
   WorkingTreeDiff,
 } from "@scuttle/contracts";
-import type { ThreadId, TurnId } from "@scuttle/shared/ids";
+import { ThreadId, type TurnId } from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
 import { resetAgentSummaryToTurns } from "./agent/agentReplySummary.ts";
 import { listThreadAttachmentIds } from "./attachmentReferences.ts";
@@ -327,6 +327,28 @@ export const runThreadRewind = Effect.fn("threadRewind.runThreadRewind")(functio
   } satisfies RewindThreadResult;
 });
 
+/** Lists descendant worker threads bottom-up so deleting a parent removes its workers first. */
+export const listDescendantWorkerThreadIds = (
+  db: Database,
+  rootThreadId: ThreadId,
+): ReadonlyArray<ThreadId> => {
+  const seen = new Set<string>([rootThreadId]);
+  const order: ThreadId[] = [];
+  const query = db.query<{ readonly child_thread_id: string }, [string]>(
+    "SELECT child_thread_id FROM agent_delegations WHERE parent_thread_id = ?",
+  );
+  const visit = (parentId: string) => {
+    for (const row of query.all(parentId)) {
+      if (seen.has(row.child_thread_id)) continue;
+      seen.add(row.child_thread_id);
+      visit(row.child_thread_id);
+      order.push(ThreadId.make(row.child_thread_id));
+    }
+  };
+  visit(rootThreadId);
+  return order;
+};
+
 export const removeThreadResources = Effect.fn("threadRewind.removeThreadResources")(
   function* (deps: {
     readonly db: Database;
@@ -337,6 +359,7 @@ export const removeThreadResources = Effect.fn("threadRewind.removeThreadResourc
     readonly existing: Thread;
     readonly threadId: ThreadId;
     readonly discardWorktreeChanges: boolean;
+    readonly notifyParent?: boolean;
   }) {
     const project = yield* deps.projects.get(deps.existing.projectId).pipe(Effect.option);
     const projectPath = project._tag === "Some" ? project.value.path : undefined;
@@ -354,12 +377,75 @@ export const removeThreadResources = Effect.fn("threadRewind.removeThreadResourc
         discardChanges: deps.discardWorktreeChanges,
       });
     }
+    const parentRow =
+      deps.notifyParent === false
+        ? null
+        : deps.db
+            .query<{ readonly parent_thread_id: string }, [string]>(
+              "SELECT parent_thread_id FROM agent_delegations WHERE child_thread_id = ? ORDER BY created_at DESC LIMIT 1",
+            )
+            .get(deps.threadId);
+    const parentThreadId =
+      parentRow !== null ? ThreadId.make(parentRow.parent_thread_id) : undefined;
     const imageIds = listThreadAttachmentIds(deps.db, [deps.threadId]);
     deps.db.query("DELETE FROM threads WHERE id = ?").run(deps.threadId);
-    deps.eventBus.publishSync({ kind: "thread.deleted", threadId: deps.threadId });
+    deps.eventBus.publishSync({
+      kind: "thread.deleted",
+      threadId: deps.threadId,
+      ...(parentThreadId !== undefined ? { parentThreadId } : {}),
+    });
     yield* pruneAttachments(deps.db, imageIds);
   },
 );
+
+export const removeThreadTree = Effect.fn("threadRewind.removeThreadTree")(function* (deps: {
+  readonly db: Database;
+  readonly eventBus: EventBus.EventBus["Service"];
+  readonly worktrees: WorktreeService.WorktreeService["Service"];
+  readonly projects: ProjectService.ProjectService["Service"];
+  readonly checkpointService: CheckpointService.CheckpointService["Service"];
+  readonly deletingThreads: Set<string>;
+  readonly interrupt: (threadId: ThreadId) => Effect.Effect<void>;
+  readonly existing: Thread;
+  readonly threadId: ThreadId;
+  readonly discardWorktreeChanges: boolean;
+}) {
+  const descendants = listDescendantWorkerThreadIds(deps.db, deps.threadId);
+  const allIds = [...descendants, deps.threadId];
+  for (const id of allIds) deps.deletingThreads.add(id);
+  try {
+    for (const childId of descendants) {
+      const child = readThreadById(deps.db, childId);
+      if (child === null) continue;
+      yield* deps.interrupt(childId);
+      yield* removeThreadResources({
+        db: deps.db,
+        eventBus: deps.eventBus,
+        worktrees: deps.worktrees,
+        projects: deps.projects,
+        checkpointService: deps.checkpointService,
+        existing: child,
+        threadId: childId,
+        discardWorktreeChanges: deps.discardWorktreeChanges,
+        notifyParent: false,
+      });
+    }
+    yield* deps.interrupt(deps.threadId);
+    yield* removeThreadResources({
+      db: deps.db,
+      eventBus: deps.eventBus,
+      worktrees: deps.worktrees,
+      projects: deps.projects,
+      checkpointService: deps.checkpointService,
+      existing: deps.existing,
+      threadId: deps.threadId,
+      discardWorktreeChanges: deps.discardWorktreeChanges,
+      notifyParent: true,
+    });
+  } finally {
+    for (const id of allIds) deps.deletingThreads.delete(id);
+  }
+});
 
 export const interruptThreadRun = (
   activeRuns: ReadonlyMap<string, ActiveRun>,

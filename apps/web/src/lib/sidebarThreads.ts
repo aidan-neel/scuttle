@@ -8,6 +8,7 @@ export interface SpawnedThreadIds {
 
 export const isOpenUserThread = (thread: Thread, spawned: SpawnedThreadIds) =>
   thread.settledAt === undefined &&
+  thread.worker === undefined &&
   !spawned.agentThreadIds.has(thread.id) &&
   !spawned.delegatedThreadIds.has(thread.id);
 
