@@ -2,7 +2,15 @@ import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 import { createAgent, waitForIdle, waitForRunning } from "./fixtures.ts";
 import { asRecord, records } from "./json.ts";
-import { COMPOSER, js, type Scenario, type ScenarioContext } from "./scenarioKit.ts";
+import {
+  COMPOSER,
+  CREW_ROW_REM,
+  js,
+  remToPx,
+  type Scenario,
+  type ScenarioContext,
+  within,
+} from "./scenarioKit.ts";
 import { delegateFromCaptain, settleCrew } from "./scenariosCrew.ts";
 
 const SENTENCE =
@@ -109,7 +117,7 @@ const REPLY_AT_REST = `(() => {
   return box ? box.style.height + "|" + box.style.overflowY : "missing";
 })()`;
 
-const CREW_ROW_HEIGHT = `Math.round(document.querySelector('[data-crew-row="live"] > div')?.getBoundingClientRect().height ?? 0)`;
+const CREW_ROW_HEIGHT = `document.querySelector('[data-crew-row="live"] > div')?.getBoundingClientRect().height ?? 0`;
 
 const streamUnderTail = async (ctx: ScenarioContext, threadId: string, label: string) => {
   const { h, page, check } = ctx;
@@ -190,7 +198,11 @@ const tailFollowsStream: Scenario = {
     await page.waitForSelector('[data-crew-row="live"]', 15_000);
     await Bun.sleep(800);
     const height = await page.eval(CREW_ROW_HEIGHT);
-    check("The crew row holds a fixed 28px row", height === 28, height);
+    const rowHeight = await remToPx(page, CREW_ROW_REM);
+    check("The crew row holds a fixed one-row height", within(Number(height), rowHeight, 0.5), {
+      height,
+      rowHeight,
+    });
     await streamUnderTail(ctx, lead.primaryThreadId, "showing-tail");
   },
 };
