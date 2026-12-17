@@ -85,6 +85,19 @@ export class LiveTurnBuffer {
     this.entries.delete(turnId);
   }
 
+  assistantMessageLength(turnId: string): number {
+    const live = this.entries.get(turnId);
+    if (live) return live.assistantText.length;
+
+    const row = this.db
+      .query<{ assistant_message: string }, [string]>(
+        "SELECT assistant_message FROM turns WHERE id = ?",
+      )
+      .get(turnId);
+
+    return row?.assistant_message.length ?? 0;
+  }
+
   overlayTurn(turn: ThreadTurn): ThreadTurn {
     const entry = this.entries.get(turn.id);
     if (!entry) return turn;

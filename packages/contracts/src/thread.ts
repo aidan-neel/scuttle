@@ -214,6 +214,7 @@ export const UserInputAnswers = Schema.Record(Schema.String, UserInputAnswerValu
 export type UserInputAnswers = typeof UserInputAnswers.Type;
 
 export const PendingApproval = Schema.Struct({
+  assistantMessageOffset: Schema.optionalKey(Schema.Number),
   id: ApprovalId,
   threadId: ThreadId,
   turnId: TurnId,

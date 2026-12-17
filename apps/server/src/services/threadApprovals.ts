@@ -15,6 +15,7 @@ import { logRuntimeEvent } from "./runtimeLog.ts";
 import type { AskUserInput, AskUserResult } from "./threadServiceTypes.ts";
 import { readApprovalById, readTurnStartedAt } from "./turnQueries.ts";
 import type { ActiveRun, PendingApprovalResolver } from "./turnRunner.ts";
+import type { LiveTurnBuffer } from "./liveTurnBuffer.ts";
 import { insertApprovalRow } from "./turnRunnerHelpers.ts";
 
 export const isValidApprovalResponse = (response: RespondApprovalInput): boolean =>
@@ -179,6 +180,7 @@ const normalizeQuestions = (raw: AskUserInput["questions"]): ReadonlyArray<UserI
 };
 
 export const askUserOnThread = Effect.fn("threadApprovals.askUserOnThread")(function* (deps: {
+  readonly liveTurnBuffer: LiveTurnBuffer;
   readonly db: Database;
   readonly eventBus: EventBus.EventBus["Service"];
   readonly activeRuns: ReadonlyMap<string, ActiveRun>;
@@ -217,6 +219,7 @@ export const askUserOnThread = Effect.fn("threadApprovals.askUserOnThread")(func
     threadId,
     turnId,
     kind: "question",
+    assistantMessageOffset: deps.liveTurnBuffer.assistantMessageLength(turnId),
     title: input.title?.trim() || first?.header || "Agent has a question",
     ...(first?.question ? { description: first.question } : {}),
     options: first ? [...first.options] : [],
