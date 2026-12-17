@@ -77,7 +77,7 @@ const crewIdentity: Scenario = {
     const followUp = await probeWorker(ctx);
     check(
       "Parent follow-up is attributed to the agent, not shown as the user's own message",
-      String(followUp.text).includes(`From ${NAME}`),
+      String(followUp.text).includes(`Received message from ${NAME}`),
       followUp.text,
     );
     await ctx.shot("worker-follow-up");
