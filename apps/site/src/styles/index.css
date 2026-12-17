@@ -1,10 +1,20 @@
 @import "tailwindcss";
 @import "@fontsource-variable/inter/wght.css";
 @import "@fontsource/geist-mono/latin-400.css";
-@import "./demo.css";
-@import "./features.css";
+@import "./controls.css";
+@import "./layout.css";
+@source "../../../web/src/components/ui/Button.tsx";
+@source "../../../web/src/components/ui/Tooltip.tsx";
 
 @theme {
+  --ease-hover: cubic-bezier(0.4, 0, 0.2, 1);
+  --ease-out-quint: cubic-bezier(0.23, 1, 0.32, 1);
+  --color-menu: oklch(27.6% 0 0);
+  --radius-chip: 5px;
+  --radius-control: 6px;
+  --text-meta: 12px;
+  --text-button: 13px;
+  --shadow-menu: 0 0 0 1px #ffffff21, 0 8px 24px #0006;
   --font-sans: "Inter Variable", system-ui, sans-serif;
   --font-mono: "Geist Mono", ui-monospace, monospace;
 }
@@ -14,7 +24,11 @@
   overflow-x: clip;
   --ink: #f3f4f5;
   --muted: #a7a8ae;
-  --line: #292a2d;
+  --dur-hover: 120ms;
+  --dur-tap: 60ms;
+  --wash: rgb(255 255 255 / 6%);
+  --wash-strong: rgb(255 255 255 / 10%);
+  --shadow-focus: 0 0 0 2px #111, 0 0 0 4px var(--mint);
   --color-fg: var(--ink);
   --color-fg-secondary: #c7c9d0;
   --color-fg-faint: #73757d;
@@ -31,8 +45,7 @@ body {
   overflow-x: clip;
 }
 #root {
-  width: min(59rem, 100% - clamp(2.5rem, 9vw, 7rem));
-  margin: auto;
+  isolation: isolate;
 }
 a {
   color: #dedee1;
@@ -57,10 +70,7 @@ a:active {
   outline: 2px solid var(--mint);
   outline-offset: 4px;
 }
-button,
-select {
-  cursor: pointer;
-}
+
 nav,
 footer,
 .brand,
@@ -70,7 +80,7 @@ footer,
 }
 nav {
   gap: 0.85rem;
-  padding-top: 2rem;
+
   font-size: 0.9rem;
 }
 nav span {
@@ -101,267 +111,7 @@ nav span {
 .release:hover {
   color: var(--mint);
 }
-header {
-  position: relative;
-  padding: clamp(3rem, 5vw, 4.5rem) 0 3.25rem;
-}
-.crest {
-  position: absolute;
-  pointer-events: none;
-  width: 84%;
-  left: 42%;
-  top: 50%;
-  transform: translateY(-50%);
-  mask-image: linear-gradient(to right, transparent, black 30%, black 63%, transparent 97%);
-}
-.intro {
-  position: relative;
-  max-width: 31rem;
-}
-h1,
-h2,
-strong {
-  color: var(--ink);
-}
-h1 {
-  font-size: clamp(2.5rem, 5.15vw, 3.625rem);
-  font-weight: 540;
-  line-height: 1.035;
-  letter-spacing: -0.061em;
-}
-.intro p {
-  text-wrap: pretty;
-  font-size: 1.04rem;
-  line-height: 1.63;
-  margin: 1.3rem 0 1.65rem;
-  max-width: 26rem;
-}
-.controls {
-  display: flex;
-  align-items: stretch;
-  gap: 0.375rem;
-  font-size: 0.875rem;
-  color: var(--ink);
-}
-.platform,
-.install code,
-.button {
-  min-height: 2.5rem;
-  border: 1px solid #44454b;
-  border-radius: 5px;
-}
-.platform,
-.install code {
-  background: #131315;
-  min-width: 0;
-}
-.platform {
-  position: relative;
-  display: flex;
-  width: 13.25rem;
-  align-items: center;
-}
-.platform svg {
-  position: absolute;
-  pointer-events: none;
-  color: #c4c5ca;
-}
-.platform svg:first-child {
-  left: 0.8rem;
-}
-.platform svg:last-child {
-  right: 0.75rem;
-}
-select {
-  appearance: none;
-  width: 100%;
-  height: 100%;
-  padding-inline: 2.4rem 1.85rem;
-  border-radius: inherit;
-  color: #d7d7da;
-}
-option {
-  background: #18181a;
-}
-.platform:hover {
-  border-color: #74757b;
-}
-.button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.475rem;
-  padding: 0 0.9rem;
-  background: #303034;
-  border-color: #56575e;
-  box-shadow:
-    inset 0 1px #ffffff24,
-    0 1px 2px #0006;
-  font-weight: 500;
-  text-decoration: none;
-  transition:
-    background 0.18s,
-    box-shadow 0.18s;
-}
-.button:hover {
-  background: #3c3d42;
-}
-.button:active {
-  transform: scale(0.98);
-  background: #242427;
-  box-shadow: inset 0 1px 3px #0008;
-}
-.install,
-.all {
-  display: inline-block;
-  margin-top: 1.2rem;
-  font-size: 0.875rem;
-}
-.install {
-  width: 100%;
-}
-.install .controls {
-  margin-top: 0.4rem;
-}
-.install code {
-  display: flex;
-  align-items: center;
-  flex: 1;
-  font-size: 0.75rem;
-  overflow-wrap: anywhere;
-  text-wrap: balance;
-  padding: 0.45rem 0.65rem;
-  user-select: all;
-}
-.install .button {
-  min-width: 4.5rem;
-}
-footer {
-  padding: 1.75rem 0 3rem;
-  border-top: 1px solid var(--line);
-  gap: 0.35rem;
-  font-size: 0.875rem;
-}
-footer a {
-  margin-left: auto;
-}
-@media (max-width: 56rem) {
-  .crest {
-    left: 46%;
-    width: 76%;
-  }
-  .intro p {
-    max-width: 22rem;
-  }
-}
-@media (max-width: 44rem) {
-  nav {
-    padding-top: 1.35rem;
-    gap: 0.66rem;
-    font-size: 0.84rem;
-  }
-  .release {
-    display: none;
-  }
-  .brand {
-    font-size: 1.05rem;
-  }
-  .crest {
-    left: 52%;
-    width: 80%;
-    top: 34%;
-  }
-  header {
-    padding: 3.25rem 0 2rem;
-  }
-  h1 {
-    font-size: clamp(1.95rem, 9.3vw, 2.75rem);
-  }
-  .intro p {
-    font-size: 0.96rem;
-    margin: 1.05rem 0 1.35rem;
-  }
-}
-@media (max-width: 36rem) {
-  .crest {
-    width: 74%;
-    left: 55%;
-    top: calc(3.25rem + min(9.5vw, 3rem));
-    opacity: 0.82;
-    mask-image: linear-gradient(to right, transparent 17%, black 50%, transparent 82%);
-  }
-  .intro p {
-    max-width: 21rem;
-  }
-}
-@media (max-width: 29rem) {
-  nav {
-    gap: 0.53rem;
-  }
-  .platform {
-    flex: 1;
-  }
-  .button {
-    padding: 0 0.68rem;
-  }
-  .controls {
-    font-size: 0.84rem;
-  }
-}
-@media (max-width: 23.4rem) {
-  .crest {
-    width: 66%;
-    left: 41%;
-    top: calc(3.25rem + 15vw);
-  }
-}
-@media (max-width: 22rem) {
-  nav {
-    gap: 0.4rem;
-    font-size: 0.77rem;
-  }
-  .platform svg:first-child,
-  .button svg {
-    display: none;
-  }
-  select {
-    padding-left: 0.5rem;
-  }
-}
-@media (pointer: coarse) {
-  .platform,
-  .button {
-    min-height: 2.75rem;
-  }
-}
-@media (prefers-reduced-motion: no-preference) {
-  .ribbons {
-    animation: drift 1.65s ease-out;
-  }
-  .float {
-    animation: lift 0.9s ease-out;
-    transform-origin: center;
-    transform-box: fill-box;
-  }
-  .note,
-  .assignment strong,
-  .result,
-  .transport i {
-    animation: lift 0.3s ease-out;
-  }
-  @keyframes drift {
-    from {
-      opacity: 0;
-      transform: translateX(-32px);
-    }
-  }
-  @keyframes lift {
-    from {
-      opacity: 0;
-      transform: translateY(6px);
-    }
-  }
-}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
@@ -370,8 +120,9 @@ footer a {
     animation: none !important;
   }
   .brand:hover svg,
-  .button:active,
-  .choices button:active {
+  button:active,
+  .button:active {
     transform: none;
+    scale: 1;
   }
 }

@@ -1,101 +1,79 @@
 import {
   ArrowUp,
-  ChevronDown,
-  Cog,
   Dots,
   EditOne,
-  GitBranch,
-  GitPullRequest,
-  ListCheck,
   Microphone,
-  Monitor,
-  PanelLeftSolid,
+  PanelLeft,
   PanelRight,
   Plus,
   Search,
 } from "@mynaui/icons-react";
-import { BrandLogo } from "@web/components/ui/BrandLogo";
 import { ScuttleMark } from "@web/components/ui/ScuttleLogo";
-import { Bot, agents } from "@/components/Bot";
+import { Bot } from "@/components/Bot";
+import { Bar, Row } from "./stage/kit";
 
-export function Sidebar({ done }: { readonly done: boolean }) {
+export function Sidebar() {
   return (
-    <div className="sidebar">
-      <div className="line">
-        <ScuttleMark className="size-6" />
-        <strong className="mr-auto text-base">scuttle</strong>
+    <>
+      <div className="line identity">
+        <ScuttleMark className="ss-brand size-6" />
+        <strong>scuttle</strong>
         <Search />
         <EditOne />
-        <PanelLeftSolid />
+        <PanelLeft />
       </div>
       <div className="line group-title">
-        Bots
+        <Bar w={38} />
         <Plus className="ml-auto" />
         <Dots />
       </div>
-      {(["Ada", "Finn", "Pip"] as const).map((name) => (
-        <div key={name} className={`line bot ${name === "Ada" ? "selected" : ""}`}>
-          <Bot name={name} size={29} />
-          <div>
-            <strong>{name}</strong>
-            <div>{agents[name].task}</div>
-          </div>
-          {name === "Ada" && <span className={done ? "online" : "busy"} />}
-        </div>
+      {(["Ada", "Finn", "Pip"] as const).map((name, i) => (
+        <Row
+          key={name}
+          lead={
+            <span className="ss-avatar">
+              <Bot name={name} size={28} />
+            </span>
+          }
+          title={i === 0 ? "Ada" : <Bar w={i === 1 ? 52 : 37} />}
+          selected={i === 0}
+          subtitle={<Bar w={i === 0 ? 100 : i === 1 ? 68 : 86} tone={2} />}
+        />
       ))}
       <div className="line group-title">
-        Threads
+        <Bar w={52} />
         <Plus className="ml-auto" />
         <Dots />
       </div>
-      <div className="line recent">
-        Fix checkout tests<span>2h</span>
-      </div>
-      <div className="line recent">
-        Update API docs<span>5h</span>
-      </div>
-      <div className="line mt-auto">
-        <span className="online" />
-        Local server
-        <ListCheck className="ml-auto" />
-        <GitPullRequest />
-        <Cog />
-      </div>
-    </div>
+      {[94, 74, 118, 92, 100, 82, 111, 94].map((w, i) => (
+        <div className="line recent" key={i}>
+          <Bar w={w} tone={2} />
+          <Bar w={18} tone={1} />
+        </div>
+      ))}
+    </>
   );
 }
 
 export const TabBar = () => (
-  <div className="line tab-bar">
-    <div className="line">
-      <Bot name="Ada" size={19} />
+  <>
+    <span className="line current">
+      <Bot name="Ada" size={20} />
       Ada
-    </div>
+    </span>
     <Plus />
     <PanelRight className="ml-auto" />
     <Dots />
-  </div>
+  </>
 );
 
 export const Composer = () => (
   <div className="composer">
-    <div>
-      Message Ada, / for commands, @ for context
-      <div className="line mt-3">
-        <Plus />
-        <Microphone className="ml-auto" />
-        <span>
-          <ArrowUp />
-        </span>
-      </div>
-    </div>
-    <div className="line context">
-      <Monitor /> Local <GitBranch className="ml-2" />
-      main
-      <ChevronDown />
-      <BrandLogo className="ml-auto size-3.5" brand="claude" />
-      Claude Opus 5.5
-      <ChevronDown />
+    <Bar w={178} h={7} />
+    <div className="line">
+      <Plus />
+      <Microphone className="ml-auto" />
+      <ArrowUp />
     </div>
   </div>
 );

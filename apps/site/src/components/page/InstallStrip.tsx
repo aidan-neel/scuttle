@@ -1,4 +1,5 @@
-﻿import { useEffect, useState } from "react";
+import { Button } from "@base-ui/react/button";
+import { useEffect, useState } from "react";
 
 import { INSTALL_COMMANDS } from "@/lib/download";
 import type { InstallTarget } from "@/lib/download";
@@ -25,18 +26,18 @@ export const InstallStrip = ({ target }: { readonly target: InstallTarget }) => 
   };
 
   return (
-    <div className="install">
+    <div>
       Run in {label}
       <div className="controls">
         <code>{command}</code>
-        <button
+        <Button
           type="button"
           className="button"
           onClick={copyCommand}
           aria-label="Copy install command"
         >
           {copy === "copied" ? "Copied" : "Copy"}
-        </button>
+        </Button>
       </div>
       <p role="status">
         {copy === "copied" && <span className="sr-only">Copied the install command.</span>}

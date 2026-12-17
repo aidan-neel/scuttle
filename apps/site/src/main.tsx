@@ -27,6 +27,6 @@ const platform = detectPlatform({
 
 createRoot(root).render(
   <StrictMode>
-    <App platform={platform} />
+    <App path={location.pathname} platform={platform} />
   </StrictMode>,
 );

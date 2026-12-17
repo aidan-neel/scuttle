@@ -1,6 +1,4 @@
-import { inView, stagger } from "motion";
-import { useAnimate } from "motion/react-mini";
-import { useLayoutEffect, useSyncExternalStore } from "react";
+import { type RefObject, useState, useEffect, useSyncExternalStore } from "react";
 
 const query = () => window.matchMedia("(prefers-reduced-motion: reduce)");
 
@@ -17,22 +15,23 @@ export const useStill = () =>
     () => true,
   );
 
-export function useReveal<T extends HTMLElement>(selector: string, interval = 0.09) {
-  const [scope, animate] = useAnimate<T>();
-  const still = useStill();
-  useLayoutEffect(() => {
-    if (still) return;
-    return inView(
-      scope.current,
-      () => {
-        animate(
-          selector,
-          { opacity: [0, 1], transform: ["translateY(9px)", "translateY(0)"] },
-          { duration: 0.42, ease: "easeOut", delay: stagger(interval) },
-        );
-      },
-      { margin: "0px 0px 20px 0px" },
-    );
-  }, [animate, scope, selector, interval, still]);
-  return scope;
+export function useVisible(ref: RefObject<HTMLElement | null>) {
+  const [visible, setVisible] = useState(false);
+  useEffect(() => {
+    const node = ref.current;
+    if (!node) return;
+    let onScreen = false;
+    const update = () => setVisible(onScreen && !document.hidden);
+    const observer = new IntersectionObserver(([entry]) => {
+      onScreen = entry?.isIntersecting ?? false;
+      update();
+    });
+    observer.observe(node);
+    document.addEventListener("visibilitychange", update);
+    return () => {
+      observer.disconnect();
+      document.removeEventListener("visibilitychange", update);
+    };
+  }, [ref]);
+  return visible;
 }

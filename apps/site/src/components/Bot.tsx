@@ -1,28 +1,22 @@
 import { BOT_SHAPE_GEOMETRY, BOT_COLOR_SWATCHES } from "@web/components/ui/botIdenticonShapes";
 import { BotEyes } from "@web/components/ui/BotIdenticonEyes";
 
-export const agents = {
+const agents = {
   Ada: {
     shape: "sparkle",
     color: "teal",
-    task: "Export orders as CSV",
-    note: "Split work across branches and check the final diff.",
   },
   Finn: {
     shape: "drop",
     color: "yellow",
-    task: "Review code",
-    note: "Look for edge cases and missing regression tests.",
   },
   Pip: {
     shape: "puff",
     color: "violet",
-    task: "Write release notes",
-    note: "Group merged changes by their impact on users.",
   },
 } as const;
 
-export type Name = keyof typeof agents;
+type Name = keyof typeof agents;
 
 export function Bot({ name, size = 22 }: { readonly name: Name; readonly size?: number }) {
   const { shape, color } = agents[name];
