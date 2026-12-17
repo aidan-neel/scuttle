@@ -42,6 +42,7 @@ describe("usage chart series on Daylight", () => {
       "usage-copilot",
       "usage-muse",
       "usage-devin",
+      "usage-cursor",
       "usage-token-input",
       "usage-token-cache-read",
       "usage-token-cache-write",

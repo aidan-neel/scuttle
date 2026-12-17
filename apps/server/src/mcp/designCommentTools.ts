@@ -134,6 +134,7 @@ const PROVIDER_LABELS: Readonly<Record<string, string>> = {
   opencode: "OpenCode",
   copilot: "Copilot",
   devin: "Devin",
+  cursor: "Grok Build",
 };
 
 export const mapProviderKindLabel = (raw?: string): string | undefined => {

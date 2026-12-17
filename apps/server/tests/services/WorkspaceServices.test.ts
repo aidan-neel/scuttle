@@ -66,6 +66,7 @@ describe("Workspace server services", () => {
     expect(kinds).toContain("opencode");
     expect(kinds).toContain("copilot");
     expect(kinds).toContain("devin");
+    expect(kinds).toContain("cursor");
   });
 
   it("formats Capy-style present and past tense tool labels", () => {

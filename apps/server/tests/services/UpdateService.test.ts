@@ -47,6 +47,9 @@ describe("updateHelpers", () => {
     expect(nativeClaude.method).toBe("cli-self-update");
     expect(nativeClaude.command).toEqual(["/home/user/.local/bin/claude", "update"]);
 
+    const grok = detectBuiltInUpdatePlan("cursor", "/bin/grok");
+    expect(grok.command).toEqual(["/bin/grok", "update"]);
+
     const devin = detectBuiltInUpdatePlan("devin", "/bin/devin");
     expect(devin.command).toEqual(["/bin/devin", "update"]);
     expect(devin.versionUrl).toBe("https://static.devin.ai/cli/current/manifest.json");

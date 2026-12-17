@@ -16,6 +16,7 @@ export const autoloadedRootFiles = (
     case "claude":
       return ["CLAUDE.md"];
     case "codex":
+    case "cursor":
     case "devin":
       return ["AGENTS.md"];
     case "opencode":

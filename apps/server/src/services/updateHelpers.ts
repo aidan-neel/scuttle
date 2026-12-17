@@ -295,6 +295,13 @@ export const detectBuiltInUpdatePlan = (
         displayCommand: "opencode upgrade",
       };
     }
+    case "cursor":
+      return {
+        method: "cli-self-update",
+        canSelfUpdate: resolvedPath !== undefined,
+        ...(resolvedPath ? { command: [exe, "update"] as const } : {}),
+        displayCommand: "grok update",
+      };
     case "devin":
       return {
         versionUrl: "https://static.devin.ai/cli/current/manifest.json",
