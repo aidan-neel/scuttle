@@ -16,6 +16,7 @@ import * as Schema from "effect/Schema";
 import * as ServerConfig from "../../config.ts";
 import * as EventBus from "../EventBus.ts";
 import { removeSecretFile, sweepSecretFiles, writeSecretFile } from "./secretFiles.ts";
+import { SecretVaultService, type SecretVaultError } from "./SecretVaultService.ts";
 
 const SECRET_REF_PREFIX = "secret-ref:";
 const SECRET_REF_PATTERN = /^secret-ref:[0-9a-f]{32}$/;
@@ -68,6 +69,7 @@ export interface OpenSecretRequestInput {
   readonly turnId?: string | undefined;
   readonly label: string;
   readonly reason: string;
+  readonly suggestedKey?: string | undefined;
   readonly placeholder?: string | undefined;
   readonly url?: string | undefined;
   readonly delivery: SecretDelivery;
@@ -91,7 +93,7 @@ export class SecretRequestService extends Context.Service<
       threadId: ThreadId,
       requestId: SecretRequestId,
       input: AnswerSecretRequestInput,
-    ) => Effect.Effect<SecretRequest, SecretRequestError>;
+    ) => Effect.Effect<SecretRequest, SecretRequestError | SecretVaultError>;
     readonly listPending: (threadId: ThreadId) => Effect.Effect<ReadonlyArray<SecretRequest>>;
     readonly consume: (input: {
       readonly ref: string;
@@ -125,6 +127,7 @@ const make = (options: SecretRequestServiceOptions) =>
   Effect.gen(function* () {
     const config = yield* ServerConfig.ServerConfig;
     const eventBus = yield* EventBus.EventBus;
+    const vault = yield* SecretVaultService;
     const filesDir = options.filesDir ?? NodePath.join(config.dataDir, "secret-files");
     const secretTtlMs = options.secretTtlMs ?? DEFAULT_SECRET_TTL_MS;
     const now = options.now ?? Date.now;
@@ -189,6 +192,7 @@ const make = (options: SecretRequestServiceOptions) =>
         threadId: input.threadId,
         label: input.label,
         reason: input.reason,
+        ...(input.suggestedKey ? { suggestedKey: input.suggestedKey } : {}),
         ...(input.placeholder ? { placeholder: input.placeholder } : {}),
         ...(input.url ? { url: input.url } : {}),
         delivery: input.delivery,
@@ -247,6 +251,7 @@ const make = (options: SecretRequestServiceOptions) =>
       });
     };
 
+    const answering = new Set<SecretRequestId>();
     const answer = Effect.fn("SecretRequestService.answer")(function* (
       threadId: ThreadId,
       requestId: SecretRequestId,
@@ -259,20 +264,35 @@ const make = (options: SecretRequestServiceOptions) =>
           "This secret request is no longer open. The agent may have stopped waiting; ask it to request the value again.",
         );
       }
+      if (answering.has(requestId)) {
+        return yield* fail("already-answered", "Another answer is being processed.");
+      }
       if (input.type === "decline") return close(requestId, { status: "declined" })!;
 
-      const outcome = yield* storeAnswer(entry, input.secret);
-      const view = close(requestId, outcome);
-      if (view) return view;
+      answering.add(requestId);
+      try {
+        if (input.type === "secret" && input.saveToVault) {
+          yield* vault.save({ ...input.saveToVault, secret: input.secret });
+        }
+        const value =
+          input.type === "vault" ? yield* vault.resolveById(input.vaultSecretId) : input.secret;
+        if (!pending.has(requestId)) return yield* fail("not-found", "The secret request expired.");
 
-      if (outcome.status === "saved" && outcome.delivery === "secretRef") {
-        secrets.delete(outcome.secretRef);
+        const outcome = yield* storeAnswer(entry, value);
+        const view = close(requestId, outcome);
+        if (view) return view;
+
+        if (outcome.status === "saved" && outcome.delivery === "secretRef") {
+          secrets.delete(outcome.secretRef);
+        }
+        if (outcome.status === "saved" && outcome.delivery === "file") {
+          yield* Effect.promise(() => removeSecretFile(outcome.file));
+        }
+        return yield* fail("already-answered", "This secret request was already answered.");
+      } finally {
+        answering.delete(requestId);
       }
-      if (outcome.status === "saved" && outcome.delivery === "file") {
-        yield* Effect.promise(() => removeSecretFile(outcome.file));
-      }
-      return yield* fail("already-answered", "This secret request was already answered.");
-    });
+    }, Effect.uninterruptible);
 
     const listPending = (threadId: ThreadId) =>
       Effect.sync(() =>

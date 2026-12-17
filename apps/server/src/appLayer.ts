@@ -25,6 +25,7 @@ import * as AttachmentSweep from "./services/attachmentSweep.ts";
 import { CdpBrowserEngine } from "./services/browser/CdpBrowserEngine.ts";
 import * as HtmlPreviewService from "./services/browser/htmlPreview.ts";
 import * as SecretRequestService from "./services/secrets/SecretRequestService.ts";
+import * as SecretVaultService from "./services/secrets/SecretVaultService.ts";
 import * as CheckpointService from "./services/CheckpointService.ts";
 import * as DesignCanvasService from "./services/DesignCanvasService.ts";
 import * as DeviceService from "./services/device/DeviceService.ts";
@@ -336,6 +337,7 @@ export const makeAppLayer = (
   );
   const htmlPreviewLayer = HtmlPreviewService.layer(sharedBrowser).pipe(Layer.provide(configLayer));
   const secretRequestLayer = SecretRequestService.layer().pipe(
+    Layer.provideMerge(SecretVaultService.layer),
     Layer.provide(configLayer),
     Layer.provide(eventBusLayer),
   );
