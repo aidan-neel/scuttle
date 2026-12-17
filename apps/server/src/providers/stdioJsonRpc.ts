@@ -50,18 +50,20 @@ export const readLines = async (
     }>;
   },
   onLine: (line: string) => void,
+  mode: "trim" | "raw" = "trim",
 ): Promise<string> => {
   const decoder = new TextDecoder();
   let buffer = "";
   while (true) {
     const { done, value } = await reader.read();
-    if (done) return buffer.trim();
+    if (done) return mode === "raw" ? buffer + decoder.decode() : buffer.trim();
 
     buffer += decoder.decode(value, { stream: true });
     let start = 0;
     let newlineIdx = buffer.indexOf("\n");
     while (newlineIdx !== -1) {
-      const line = buffer.slice(start, newlineIdx).replace(/\r$/, "").trim();
+      const raw = buffer.slice(start, newlineIdx + 1);
+      const line = mode === "raw" ? raw : raw.trim();
       start = newlineIdx + 1;
       if (line.length > 0) onLine(line);
       newlineIdx = buffer.indexOf("\n", start);
