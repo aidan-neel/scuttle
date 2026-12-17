@@ -23,6 +23,16 @@ struct ProviderCatalogTests {
         #expect(choice.inProject(WorkspaceSnapshot(), effort: "high") == nil)
     }
 
+    @Test func cursorCatalogUsesGrokBuildUnlessTheInstanceIsNamed() {
+        let workspace = WorkspaceSnapshot(providers: [
+            ProviderSnapshot(id: "cursor", kind: "cursor"),
+            ProviderSnapshot(id: "cursor-work", kind: "cursor", name: "Work")
+        ])
+        let catalog = ProviderCatalog([WorkspacePool.Target(id: "pc", name: "PC", workspace: workspace)])
+
+        #expect(catalog.rows.map { $0.primary.provider.displayName } == ["Grok Build", "Work"])
+    }
+
     @Test func devinCatalogPreservesInstanceNamesAndFallsBackToTheBrand() {
         let workspace = WorkspaceSnapshot(providers: [
             ProviderSnapshot(id: "devin", kind: "devin"),
