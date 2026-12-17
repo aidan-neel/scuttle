@@ -259,9 +259,7 @@ export const createWorkspaceController = (target: WorkspaceTarget): WorkspaceCon
       return delegation;
     },
     deleteProject: async (projectId) => {
-      const drafts = projectDraftKeys(projectId, store.getState()).map((key) =>
-        scopedKey(target, key),
-      );
+      const drafts = projectDraftKeys(projectId, store.getState());
       await api.deleteProject(projectId);
       discardComposerDrafts(drafts, api.deleteAttachment, undefined, local);
       if (local) drainImageDiscards(api.deleteAttachment);

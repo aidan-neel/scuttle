@@ -22,6 +22,7 @@ export class FleetUpdateService extends Context.Service<
   {
     readonly overview: () => Effect.Effect<FleetUpdateOverview>;
     readonly updateEverywhere: () => Effect.Effect<FleetUpdateOverview>;
+    readonly updateEnvironment: (environmentId: string) => Effect.Effect<FleetUpdateOverview>;
   }
 >()("scuttle/server/FleetUpdateService") {}
 
@@ -105,6 +106,27 @@ export const layer = Layer.effect(
       return yield* overview();
     });
 
-    return FleetUpdateService.of({ overview, updateEverywhere });
+    const updateEnvironment = Effect.fn("FleetUpdateService.updateEnvironment")(function* (
+      environmentId: string,
+    ) {
+      const self = yield* heartbeat.current();
+      if (environmentId === "local" || environmentId === self?.id) {
+        yield* updates.applyAll();
+
+        return yield* overview();
+      }
+
+      yield* cloud
+        .requestEnvironmentUpdate(environmentId)
+        .pipe(
+          Effect.catch((error) =>
+            Effect.logWarning(`Couldn't request an update on ${environmentId}: ${error.message}`),
+          ),
+        );
+
+      return yield* overview();
+    });
+
+    return FleetUpdateService.of({ overview, updateEverywhere, updateEnvironment });
   }),
 );

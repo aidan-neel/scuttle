@@ -97,4 +97,69 @@ describe("fleet update routes", () => {
         }),
     );
   });
+
+  it("requests an update on one named linked machine", async () => {
+    const fake = makeFakeCloud();
+
+    await runCloudApp(
+      {
+        dataDir: dirs.make("scuttle-fleet-"),
+        fake,
+        updateOptions: {
+          repoRoot: dirs.make("scuttle-fleet-repo-"),
+          runner: notGit,
+          fetchFn: offlineFetch,
+        },
+      },
+      () =>
+        Effect.gen(function* () {
+          yield* signIn;
+          fake.setHandler((entry) => {
+            const { pathname } = new URL(entry.url);
+            if (pathname === "/v1/environments") {
+              return json({ environments: [{ ...LINKED, id: "env_old" }] });
+            }
+            if (pathname === "/v1/environments/env_old/updates") {
+              return json({ request: { id: "req-1", requestedAt: "2026-12-10T00:00:00.000Z" } });
+            }
+
+            return standardHandler(entry);
+          });
+
+          const result = yield* call("POST", "/api/updates/environments/env_old", {});
+          expect(result.status).toBe(200);
+          expect(result.body).toMatchObject({ remote: { kind: "ready" } });
+          expect(fake.calls).toContainEqual({
+            url: `${CLOUD_URL}/v1/environments/env_old/updates`,
+            method: "POST",
+            authorization: `Bearer ${SESSION_TOKEN}`,
+            body: null,
+          });
+        }),
+    );
+  });
+
+  it("rejects a malformed or unsupported environment id", async () => {
+    const fake = makeFakeCloud();
+
+    await runCloudApp(
+      {
+        dataDir: dirs.make("scuttle-fleet-"),
+        fake,
+        updateOptions: {
+          repoRoot: dirs.make("scuttle-fleet-repo-"),
+          runner: notGit,
+          fetchFn: offlineFetch,
+        },
+      },
+      () =>
+        Effect.gen(function* () {
+          yield* signIn;
+          const malformed = yield* call("POST", "/api/updates/environments/%E0%A4%A", {});
+          expect(malformed.status).toBe(400);
+          const empty = yield* call("POST", "/api/updates/environments/%20", {});
+          expect(empty.status).toBe(400);
+        }),
+    );
+  });
 });

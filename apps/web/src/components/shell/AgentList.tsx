@@ -19,7 +19,8 @@ import { useOpenerReturnFocus } from "@/lib/openerReturnFocus.ts";
 import { removalNeighbors, useRemovalFocus } from "@/lib/removalFocus.ts";
 import { memoByRefs } from "@/lib/refMemo.ts";
 import { patchSidebarSkeletonHints, readSidebarSkeletonHints } from "@/lib/skeletonLayout.ts";
-import { useFleetAgents } from "@/lib/useFleetThreads.ts";
+import { useFleet } from "@/lib/fleet.tsx";
+import { useUnifiedAgents, type UnifiedAgentRow } from "@/lib/useFleetThreads.ts";
 import { cn } from "@/lib/utils";
 import {
   useWorkspaceActions,
@@ -72,6 +73,10 @@ const WORKER_SEPARATOR = "\n";
 const EMPTY_BOT_AVATAR: BotAvatar = { shape: "orb", color: "gray" };
 
 type AgentWorkEntry = { readonly delegations: ReadonlyArray<AgentDelegation> };
+
+type SidebarAgentRow =
+  | { readonly kind: "local"; readonly agent: Agent }
+  | Exclude<UnifiedAgentRow, { readonly kind: "live"; readonly location: "local" }>;
 
 const NO_WORK: AgentWorkEntry = { delegations: [] };
 
@@ -241,7 +246,16 @@ export function AgentList({ filterProjectId, onFilterChange, onCreateAgent }: Ag
     },
   };
 
-  const rows = useFleetAgents(agents);
+  const { local } = useFleet();
+  const { rows: unifiedRows } = useUnifiedAgents();
+  const rows: ReadonlyArray<SidebarAgentRow> =
+    local === null
+      ? agents.map((agent) => ({ kind: "local" as const, agent }))
+      : unifiedRows.flatMap((row): ReadonlyArray<SidebarAgentRow> =>
+          row.kind === "live" && row.location === "local"
+            ? [{ kind: "local", agent: row.agent }]
+            : [row],
+        );
   const orderedAgents = orderAgents(rows, sort);
   const pinnedCount = orderedAgents.reduce((count, row) => count + (row.agent.pinned ? 1 : 0), 0);
   const unpinnedCount = orderedAgents.length - pinnedCount;
@@ -297,9 +311,7 @@ export function AgentList({ filterProjectId, onFilterChange, onCreateAgent }: Ag
       ) : (
         <ul ref={listRef} className="mt-0.5 flex flex-col gap-px">
           {orderedAgents.map((row) =>
-            row.kind !== "local" ? (
-              <FleetAgentRow key={row.agent.id} row={row} />
-            ) : (
+            row.kind === "local" ? (
               <AgentRow
                 key={row.agent.id}
                 agent={row.agent}
@@ -307,6 +319,8 @@ export function AgentList({ filterProjectId, onFilterChange, onCreateAgent }: Ag
                 isFiltered={filterProjectId === row.agent.projectId}
                 actions={rowActions}
               />
+            ) : (
+              <FleetAgentRow key={row.agent.id} row={row} />
             ),
           )}
         </ul>

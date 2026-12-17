@@ -8,18 +8,12 @@ import { useFleet } from "@/lib/fleet.tsx";
 const idle = () => () => {};
 
 export function RemoteThreadActions({ thread }: { thread: Thread }) {
-  const { local, current, selfId } = useFleet();
+  const { local, selfId } = useFleet();
   const [open, setOpen] = useState(false);
   const read = () =>
-    local?.store
-      .getState()
-      .threads.find(
-        (candidate) =>
-          candidate.environment?.id === current?.environment.id &&
-          candidate.remoteThreadId === thread.id,
-      );
+    local?.store.getState().threads.find((candidate) => candidate.remoteThreadId === thread.id);
   const pointer = useSyncExternalStore(local?.store.subscribe ?? idle, read, read);
-  if (thread.environment || !current || (!pointer && !selfId)) return null;
+  if (thread.environment || (!pointer && !selfId)) return null;
   const busy = thread.status.kind === "running" || thread.status.kind === "needs-input";
   return (
     <>

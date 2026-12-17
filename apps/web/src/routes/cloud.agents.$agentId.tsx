@@ -1,10 +1,11 @@
-import { createFileRoute } from "@tanstack/react-router";
-import { CloudConversation } from "@/components/environment/CloudConversation.tsx";
+import { createFileRoute, Navigate } from "@tanstack/react-router";
 
-export const Route = createFileRoute("/cloud/agents/$agentId")({ component: CloudAgentPage });
+export const Route = createFileRoute("/cloud/agents/$agentId")({
+  component: LegacyCloudAgentRedirect,
+});
 
-function CloudAgentPage() {
+function LegacyCloudAgentRedirect() {
   const { agentId } = Route.useParams();
 
-  return <CloudConversation agentId={agentId} />;
+  return <Navigate to="/bots/$agentId" params={{ agentId }} search={true} replace />;
 }

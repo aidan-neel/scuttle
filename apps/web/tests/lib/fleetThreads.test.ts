@@ -1,44 +1,211 @@
-import { expect, test } from "bun:test";
-import { EnvironmentId } from "@scuttle/contracts";
+import { describe, expect, test } from "bun:test";
+import {
+  EnvironmentId,
+  type FleetEnvironment,
+  type LinkedEnvironment,
+  type Thread,
+} from "@scuttle/contracts";
 import { ThreadId } from "@scuttle/shared/ids";
-import { mergeFleetThreads } from "../../src/lib/useFleetThreads.ts";
-import { makeThread } from "../support/workspaceFixtures.ts";
+import {
+  buildUnifiedThreads,
+  makeCloudHostResolver,
+  resolveThreadTarget,
+  type UnifiedThreadInput,
+} from "../../src/lib/useFleetThreads.ts";
+import {
+  createInitialWorkspaceState,
+  type WorkspaceState,
+} from "../../src/lib/workspaceReducer.ts";
+import { createWorkspaceController } from "../../src/lib/workspaceController.ts";
+import { cloudThread } from "../support/cloudFleetFixtures.ts";
+import { makeDelegation, makeThread } from "../support/workspaceFixtures.ts";
 
 const environment = { id: EnvironmentId.make("env_b"), name: "B" };
-const pointer = makeThread("pointer", { environment, remoteThreadId: ThreadId.make("remote_t1") });
-const remote = makeThread("remote_t1", { title: "Latest title" });
+const third = { id: EnvironmentId.make("env_c"), name: "C" };
+const self = { id: EnvironmentId.make("env_a"), name: "This machine" };
 
-test("the remote thread replaces its local pointer while identical IDs on other machines survive", () => {
-  const local = makeThread("remote_t1");
-  const third = { id: EnvironmentId.make("env_c"), name: "C" };
-  const sources = [
-    { environment, threads: [remote] },
-    { environment: third, threads: [makeThread("remote_t1")] },
-  ];
-  const all = mergeFleetThreads([pointer, local], sources);
-  expect(all).toHaveLength(3);
-  expect(new Set(all.map((item) => item.key)).size).toBe(3);
-  expect(all.find((item) => item.environment?.id === environment.id)?.thread).toBe(remote);
-  expect(
-    mergeFleetThreads([pointer, local], sources, environment.id).map((item) => item.thread),
-  ).toEqual([remote]);
+const localController = () => createWorkspaceController({ kind: "local" });
+const remoteController = (binding: { id: ReturnType<typeof EnvironmentId.make>; name: string }) =>
+  createWorkspaceController({
+    kind: "remote",
+    environmentId: binding.id,
+    environmentName: binding.name,
+  });
+
+const state = (overrides: Partial<WorkspaceState> = {}): WorkspaceState => ({
+  ...createInitialWorkspaceState(),
+  loading: false,
+  ...overrides,
 });
 
-test("an offline machine retains the pointer under the eventual remote row key", () => {
-  const [offline] = mergeFleetThreads([pointer], [], environment.id);
-  const [online] = mergeFleetThreads([], [{ environment, threads: [remote] }]);
-  expect(offline?.threadId).toBe(remote.id);
-  expect(offline?.key).toBe(online?.key);
+const linked = (
+  id: string,
+  name: string,
+  status: "online" | "offline",
+  connectionKind: "idle" | "connecting" = "idle",
+): FleetEnvironment => {
+  const env: LinkedEnvironment = {
+    id: EnvironmentId.make(id),
+    name,
+    hostname: `${id}.local`,
+    os: "linux",
+    arch: "x64",
+    scuttleVersion: "0.2.0",
+    status,
+    localServer: "up",
+    lastSeenAt: null,
+    createdAt: "2026-12-01T00:00:00.000Z",
+  };
+
+  return { environment: env, isSelf: false, connection: { kind: connectionKind } };
+};
+
+const threadInput = (
+  localThreads: readonly Thread[],
+  remotes: readonly { binding: typeof environment; threads: readonly Thread[] }[],
+  extras: Partial<UnifiedThreadInput> = {},
+): UnifiedThreadInput => ({
+  local: { controller: localController(), state: state({ threads: localThreads }) },
+  remotes: remotes.map(({ binding, threads }) => ({
+    environment: binding,
+    controller: remoteController(binding),
+    state: state({ threads }),
+  })),
+  cloudAgents: [],
+  cloudThreads: [],
+  selfId: String(self.id),
+  resolveCloudHost: makeCloudHostResolver([], String(self.id)),
+  ...extras,
 });
 
-test("after moving back, a remote pointer resolves to the single local thread", () => {
-  const self = { id: EnvironmentId.make("env_a"), name: "This machine" };
-  const local = makeThread("returned");
-  const moved = makeThread("t1", { environment: self, remoteThreadId: local.id });
-  const sources = [{ environment, threads: [moved] }];
+describe("buildUnifiedThreads", () => {
+  test("the live remote thread replaces its local pointer while identical IDs on other machines survive", () => {
+    const pointer = makeThread("pointer", {
+      environment,
+      remoteThreadId: ThreadId.make("remote_t1"),
+    });
+    const remote = makeThread("remote_t1", { title: "Latest title" });
+    const local = makeThread("remote_t1");
+    const rows = buildUnifiedThreads(
+      threadInput(
+        [pointer, local],
+        [
+          { binding: environment, threads: [remote] },
+          { binding: third, threads: [makeThread("remote_t1")] },
+        ],
+      ),
+    );
 
-  expect(
-    mergeFleetThreads([local], sources, undefined, self.id).map((item) => item.thread),
-  ).toEqual([local]);
-  expect(mergeFleetThreads([local], sources, environment.id, self.id)).toHaveLength(0);
+    expect(rows).toHaveLength(3);
+    expect(rows.find((row) => row.environment?.id === environment.id)?.thread).toBe(remote);
+    expect(rows.find((row) => row.environment?.id === third.id)).toBeDefined();
+    expect(rows.find((row) => row.kind === "live" && row.location === "local")?.thread).toBe(local);
+  });
+
+  test("live threads and cloud copies win over a stale local pointer", () => {
+    const pointer = makeThread("pointer", {
+      environment,
+      remoteThreadId: ThreadId.make(cloudThread.id),
+    });
+
+    const cloudOnly = buildUnifiedThreads(
+      threadInput([pointer], [], {
+        cloudThreads: [cloudThread],
+        resolveCloudHost: makeCloudHostResolver(
+          [linked("env_sleep", "Studio Mac", "offline")],
+          String(self.id),
+        ),
+      }),
+    );
+    expect(cloudOnly).toHaveLength(1);
+    expect(cloudOnly[0]?.kind).toBe("cloud");
+
+    const remote = makeThread(cloudThread.id);
+    const live = buildUnifiedThreads(
+      threadInput([pointer], [{ binding: environment, threads: [remote] }], {
+        cloudThreads: [cloudThread],
+      }),
+    );
+    expect(live).toHaveLength(1);
+    expect(live[0]?.kind).toBe("live");
+    expect(live[0]?.thread).toBe(remote);
+  });
+
+  test("primary, worker, settled, deleted, and cloud-agent threads stay out of the list", () => {
+    const primary = makeThread("primary");
+    const delegated = makeThread("delegated");
+    const settled = makeThread("settled", { settledAt: "2026-12-01T00:00:00.000Z" });
+    const local = state({
+      threads: [primary, delegated, settled, makeThread("open")],
+      agentThreadIds: new Set([String(primary.id)]),
+      threadDelegations: {
+        parent: [
+          makeDelegation("delegation", {
+            parentThreadId: ThreadId.make("parent"),
+            childThreadId: ThreadId.make("delegated"),
+          }),
+        ],
+      },
+    });
+    const rows = buildUnifiedThreads({
+      local: { controller: localController(), state: local },
+      remotes: [],
+      cloudAgents: [],
+      cloudThreads: [
+        cloudThread,
+        { ...cloudThread, id: "deleted", deletedAt: "2026-12-01T00:00:00.000Z" },
+        { ...cloudThread, id: "agent", agentId: "agent_1" },
+        { ...cloudThread, id: "primary", agentId: "agent_1" },
+      ],
+      selfId: String(self.id),
+      resolveCloudHost: makeCloudHostResolver([], String(self.id)),
+    });
+
+    expect(rows.map((row) => row.thread.id)).toEqual(["open", cloudThread.id]);
+  });
+});
+
+describe("resolveThreadTarget", () => {
+  test("resolves local, remote, connecting, offline, loading, and missing targets", () => {
+    const localThread = makeThread("local");
+    const remoteThread = makeThread("remote");
+    const input = threadInput([localThread], [{ binding: environment, threads: [remoteThread] }], {
+      cloudThreads: [
+        { ...cloudThread, id: "cloud_offline" },
+        {
+          ...cloudThread,
+          id: "cloud_online",
+          environmentId: environment.id,
+          environmentName: environment.name,
+        },
+      ],
+      resolveCloudHost: makeCloudHostResolver(
+        [
+          linked(environment.id, environment.name, "online", "connecting"),
+          linked("env_sleep", "Studio Mac", "offline"),
+        ],
+        String(self.id),
+      ),
+    });
+
+    expect(resolveThreadTarget(input, "local", false)).toMatchObject({
+      kind: "live",
+      location: "local",
+    });
+    expect(resolveThreadTarget(input, "remote", false)).toMatchObject({
+      kind: "live",
+      location: "remote",
+      environment,
+    });
+    expect(resolveThreadTarget(input, "cloud_online", false)).toMatchObject({
+      kind: "connecting",
+      hostName: environment.name,
+    });
+    expect(resolveThreadTarget(input, "cloud_offline", false)).toMatchObject({
+      kind: "offline",
+      hostName: "Studio Mac",
+    });
+    expect(resolveThreadTarget(input, "missing", true)).toEqual({ kind: "loading" });
+    expect(resolveThreadTarget(input, "missing", false)).toEqual({ kind: "not-found" });
+  });
 });

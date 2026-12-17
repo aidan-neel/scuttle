@@ -98,7 +98,7 @@ test("an offline agent shows its primary history and swaps to this machine", asy
   } finally {
     fetchSpy.mockRestore();
   }
-  await waitForText(host, "/agents/agent_1");
+  await waitForText(host, "/bots/agent_1");
   expect(requests.find((r) => r.url === "/api/cloud/agents/agent_1/environment")?.body).toEqual({
     targetEnvironmentId: null,
     expectedBindingVersion: 3,
@@ -125,7 +125,7 @@ test("synced thread history is read-only and swapping opens the online destinati
   if (!folder) throw new Error("Missing destination folder input");
   await typeInto(folder, "/repo/release");
   await click("Confirm swap");
-  await waitForText(host, "/e/env_1/threads/thread_1");
+  await waitForText(host, "/threads/thread_1");
   expect(requests.find((r) => r.url === "/api/cloud/threads/thread_1/environment")?.body).toEqual({
     targetEnvironmentId: "env_1",
     targetEnvironmentName: "build-box",

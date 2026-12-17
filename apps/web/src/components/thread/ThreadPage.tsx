@@ -15,7 +15,6 @@ import { useThreadDetail, useWorkspaceActions, useWorkspaceSelector } from "@/li
 export function ThreadPage({ threadId, search }: { threadId: string; search: TurnSearch }) {
   const target = useWorkspaceTarget();
   const navigate = useNavigate();
-  const environmentId = target.kind === "remote" ? target.environmentId : undefined;
   const links = useWorkspaceSelector((s) => s.delegationLinks);
   const detail = useThreadDetail(threadId);
   const threadSummary = useWorkspaceSelector((s) => s.threads.find((t) => t.id === threadId));
@@ -67,16 +66,11 @@ export function ThreadPage({ threadId, search }: { threadId: string; search: Tur
         crewDelegation={crew.delegation}
         jumpTurnId={search.turnId}
         onJumpHandled={() =>
-          void navigate({ ...threadLocation(threadId, environmentId), search: {}, replace: true })
+          void navigate({ ...threadLocation(threadId), search: {}, replace: true })
         }
         onOpenThread={(childThreadId) => {
           const remote = links.find((link) => link.childThreadId === childThreadId)?.remote;
-          void navigate(
-            threadLocation(
-              remote?.threadId ?? childThreadId,
-              remote?.environment.id ?? environmentId,
-            ),
-          );
+          void navigate(threadLocation(remote?.threadId ?? childThreadId));
         }}
       />
     ) : (

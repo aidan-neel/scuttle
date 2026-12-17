@@ -31,17 +31,13 @@ export const scopedKey = (target: WorkspaceTarget, key: string) =>
 export const targetBaseUrl = async (target: WorkspaceTarget) =>
   resolveTargetApiBaseUrl((await resolveDesktopServerUrl()) ?? "", target);
 
-export const threadLocation = (threadId: string, environmentId?: string) =>
-  environmentId === undefined
-    ? ({ to: "/threads/$threadId", params: { threadId } } as const)
-    : ({ to: "/e/$environmentId/threads/$threadId", params: { environmentId, threadId } } as const);
+export const threadLocation = (threadId: string) =>
+  ({ to: "/threads/$threadId", params: { threadId } }) as const;
 
-export const threadDestination = (thread: Thread, environmentId?: string) =>
-  thread.environment && thread.remoteThreadId
-    ? threadLocation(thread.remoteThreadId, thread.environment.id)
-    : threadLocation(thread.id, environmentId);
+export const agentLocation = (agentId: string) =>
+  ({ to: "/bots/$agentId", params: { agentId } }) as const;
 
-export const homeLocation = (environmentId?: string) =>
-  environmentId === undefined
-    ? NEW_THREAD_LOCATION
-    : ({ to: "/e/$environmentId", params: { environmentId } } as const);
+export const threadDestination = (thread: Thread) =>
+  threadLocation(thread.environment && thread.remoteThreadId ? thread.remoteThreadId : thread.id);
+
+export const homeLocation = () => NEW_THREAD_LOCATION;

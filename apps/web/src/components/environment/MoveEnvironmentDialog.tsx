@@ -66,7 +66,7 @@ export function MoveEnvironmentDialog({
 }) {
   const { thread } = subject;
   const workspace = useWorkspaceTarget();
-  const { current, selfId } = useFleet();
+  const { selfId } = useFleet();
   const returning = mode === "return";
   const finishing = mode === "finish";
   const discarding = mode === "discard";
@@ -80,7 +80,7 @@ export function MoveEnvironmentDialog({
   const [linked, retryLinked] = useLinkedEnvironments(open);
   const machine = useLocalMachine();
   const environments = remoteEnvironments(machine, linkedList(linked));
-  const source = returning ? current?.environment : thread.environment;
+  const source = thread.environment;
   const currentId = source?.id ?? null;
   const destinations = moveDestinations(machine, environments, currentId);
   const [targetChoice, setTarget] = useState<TargetKey | null>(null);

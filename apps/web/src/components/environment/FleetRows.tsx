@@ -3,8 +3,8 @@ import { botAvatarFor, resolveBotAvatar } from "@scuttle/shared/botAvatar";
 import { Link } from "@tanstack/react-router";
 import { BotIdenticon } from "@/components/ui/BotIdenticon.tsx";
 import { isReachable, useFleet } from "@/lib/fleet.tsx";
-import type { useFleetAgents } from "@/lib/useFleetThreads.ts";
-import { threadLocation } from "@/lib/workspaceScope.ts";
+import type { UnifiedAgentRow } from "@/lib/useFleetThreads.ts";
+import { agentLocation, threadLocation } from "@/lib/workspaceScope.ts";
 import { EnvironmentStatusDot } from "./EnvironmentStatusDot.tsx";
 
 export function useCloudHost(record: CloudAgent | CloudThread) {
@@ -45,8 +45,7 @@ export function CloudThreadRow({ thread }: { thread: CloudThread }) {
     <li data-thread-id={thread.id}>
       <Link
         tabIndex={0}
-        to="/cloud/threads/$threadId"
-        params={{ threadId: thread.id }}
+        {...threadLocation(thread.id)}
         className={`${rowClass} h-9 text-label text-fg-secondary`}
       >
         <span className="min-w-0 flex-1 truncate">{thread.title}</span>
@@ -56,14 +55,11 @@ export function CloudThreadRow({ thread }: { thread: CloudThread }) {
   );
 }
 
-type LinkedAgent = Exclude<ReturnType<typeof useFleetAgents>[number], { kind: "local" }>;
+type LinkedAgent = Exclude<UnifiedAgentRow, { kind: "live"; location: "local" }>;
 
 export function FleetAgentRow({ row }: { row: LinkedAgent }) {
   const { agent } = row;
-  const location =
-    row.kind === "remote"
-      ? threadLocation(agent.primaryThreadId, row.environment.id)
-      : { to: "/cloud/agents/$agentId" as const, params: { agentId: agent.id } };
+  const location = agentLocation(agent.id);
   const avatar =
     "identiconStyle" in agent
       ? resolveBotAvatar(agent.identiconStyle, agent.id)
@@ -72,18 +68,17 @@ export function FleetAgentRow({ row }: { row: LinkedAgent }) {
   return (
     <li>
       <Link tabIndex={0} {...location} data-agent-row={agent.id} className={`${rowClass} py-2`}>
-        <BotIdenticon
-          avatar={avatar}
-          size="lg"
-          mood={row.kind === "remote" ? "idle" : "sleeping"}
-        />
+        <BotIdenticon avatar={avatar} size="lg" mood={row.kind === "live" ? "idle" : "sleeping"} />
         <span className="flex min-w-0 flex-1 flex-col">
           <span className="flex items-center gap-2">
             <span className="min-w-0 flex-1 truncate text-body font-semibold text-fg-secondary">
               {agent.name}
             </span>
-            {row.kind === "remote" ? (
-              <MachinePill name={row.environment.name} online />
+            {row.kind === "live" ? (
+              <MachinePill
+                name={row.environment?.name ?? row.hostName ?? "Unknown machine"}
+                online
+              />
             ) : (
               <CloudAgentPill agent={row.agent} />
             )}

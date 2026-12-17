@@ -49,7 +49,7 @@ import { ThreadTurnList } from "@/components/thread/ThreadTurnList.tsx";
 import { useTranscriptSelection } from "@/components/thread/useTranscriptSelection.ts";
 import { EnvironmentHandoffList } from "@/components/environment/EnvironmentHandoffCard.tsx";
 import { placeHandoffs } from "@/components/environment/handoffPlacement.ts";
-import { scopedKey, useWorkspaceTarget } from "@/lib/workspaceScope.ts";
+import { useWorkspaceTarget } from "@/lib/workspaceScope.ts";
 import { RemoteThreadNotice } from "@/components/environment/RemoteThreadNotice.tsx";
 import { visibleConversationTurns } from "@/components/thread/conversationTurns.ts";
 import { findPendingQuestion } from "@/components/thread/questionModel.ts";
@@ -330,7 +330,7 @@ export function ThreadView({
             <Composer
               ref={composerRef}
               id={threadComposerId(thread.id)}
-              draftKey={scopedKey(target, threadDraftKey(thread.id))}
+              draftKey={threadDraftKey(thread.id)}
               compact
               question={
                 pendingQuestion && {

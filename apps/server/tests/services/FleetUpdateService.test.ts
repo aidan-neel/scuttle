@@ -184,3 +184,43 @@ describe("FleetUpdateService.updateEverywhere", () => {
     );
   });
 });
+
+describe("FleetUpdateService.updateEnvironment", () => {
+  it("requests an update only on the named linked machine", async () => {
+    const list = Effect.succeed([environment("env_self"), environment("env_a")]);
+
+    await run({ list }, ({ fleet, requested, applyCalls }) =>
+      Effect.gen(function* () {
+        const overview = yield* fleet.updateEnvironment("env_a");
+        expect(requested).toEqual(["env_a"]);
+        expect(applyCalls).toEqual([]);
+        expect(overview.remote.kind).toBe("ready");
+      }),
+    );
+  });
+
+  it("starts the local update run for this machine or local", async () => {
+    const list = Effect.succeed([environment("env_self"), environment("env_a")]);
+
+    await run({ list }, ({ fleet, requested, applyCalls }) =>
+      Effect.gen(function* () {
+        yield* fleet.updateEnvironment("env_self");
+        yield* fleet.updateEnvironment("local");
+        expect(requested).toEqual([]);
+        expect(applyCalls).toEqual([undefined, undefined]);
+      }),
+    );
+  });
+
+  it("returns the refreshed overview even when Connect rejects the request", async () => {
+    const list = Effect.succeed([environment("env_self"), environment("env_a")]);
+
+    await run({ list, failFor: ["env_a"] }, ({ fleet, requested }) =>
+      Effect.gen(function* () {
+        const overview = yield* fleet.updateEnvironment("env_a");
+        expect(requested).toEqual(["env_a"]);
+        expect(overview.remote.kind).toBe("ready");
+      }),
+    );
+  });
+});

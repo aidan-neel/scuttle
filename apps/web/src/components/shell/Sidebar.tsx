@@ -28,10 +28,7 @@ import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
 import { homeLocation } from "@/lib/workspaceScope.ts";
 import { IS_MAC } from "@/speech/VoiceContext.tsx";
 import { useFleet } from "@/lib/fleet.tsx";
-import {
-  EnvironmentSwitcher,
-  FleetThreadList,
-} from "@/components/environment/EnvironmentSwitcher.tsx";
+import { FleetThreadList } from "@/components/environment/EnvironmentSwitcher.tsx";
 import { AgentList } from "./AgentList.tsx";
 import { LazyCreateAgentDialog } from "./lazyDialogs.ts";
 import { SettledSection } from "./SettledButton.tsx";
@@ -76,7 +73,7 @@ const SidebarBody = memo(function SidebarBody({
   onNewThread,
   newThreadRef,
 }: SidebarBodyProps) {
-  const { all, current } = useFleet();
+  const { hasMultipleEnvironments } = useFleet();
   const needsYouCount = useWorkspaceSelector((s) => s.needsYouIssueCount);
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   const isIssues = pathname === "/issues";
@@ -116,13 +113,12 @@ const SidebarBody = memo(function SidebarBody({
             aria-label="Workspace"
             className="scrollbar-none scroll-fade-y -mx-2 flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto px-2 pt-0.5 pb-6"
           >
-            <EnvironmentSwitcher />
             <AgentList
               filterProjectId={filterProjectId}
               onFilterChange={setProjectFilter}
-              onCreateAgent={!current || all ? () => setCreateAgentOpen(true) : undefined}
+              onCreateAgent={() => setCreateAgentOpen(true)}
             />
-            {all || current ? (
+            {hasMultipleEnvironments ? (
               <FleetThreadList onNewThread={onNewThread} />
             ) : (
               <ThreadList
@@ -138,9 +134,7 @@ const SidebarBody = memo(function SidebarBody({
         </div>
       )}
 
-      {!isSettings && (!current || all) && (
-        <SettledSection projectId={filterProjectId} newThreadRef={newThreadRef} />
-      )}
+      {!isSettings && <SettledSection projectId={filterProjectId} newThreadRef={newThreadRef} />}
 
       <div className="relative">
         <SettleToast
@@ -252,7 +246,6 @@ export function Sidebar({
   const contentX = useTransform(collapseProgress, [SIDEBAR_CONTENT_FADE_START, 1], [0, -8]);
   const restVisibility = useTransform(collapseProgress, (p) => (p < 1 ? "visible" : "hidden"));
   const leaveSettings = useLeaveSettings();
-  const environmentId = useFleet().current?.environment.id;
   const newThreadRef = useRef<HTMLButtonElement | null>(null);
 
   return (
@@ -297,7 +290,7 @@ export function Sidebar({
         >
           {showLogo && (
             <Link
-              {...homeLocation(environmentId)}
+              {...homeLocation()}
               tabIndex={0}
               className="flex items-center rounded-control outline-none focus-visible:shadow-focus"
             >

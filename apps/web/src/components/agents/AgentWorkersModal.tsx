@@ -144,7 +144,7 @@ function WorkersModal(props: WorkersModalProps) {
       {...props}
       onOpenWorker={(threadId) => {
         const remote = props.workers.find((worker) => worker.threadId === threadId)?.remote;
-        void navigate(threadLocation(remote?.threadId ?? threadId, remote?.environment.id));
+        void navigate(threadLocation(remote?.threadId ?? threadId));
       }}
       onPrefetchWorker={(threadId) => void loadThreadDetail(threadId).catch(() => undefined)}
     />

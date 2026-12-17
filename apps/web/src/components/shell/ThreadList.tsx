@@ -147,9 +147,11 @@ export function ThreadList({
   }, [activeThreadId, threads, organizeThread]);
 
   const delegatedThreadIds = collectDelegatedThreadIds(links, agentWork, threadDelegations);
-  const { canFilter } = useFleet();
+  const { hasMultipleEnvironments } = useFleet();
   const synced = useSidebarCloudThreads();
-  const local = canFilter ? threads.filter((thread) => !thread.remoteThreadId) : threads;
+  const local = hasMultipleEnvironments
+    ? threads.filter((thread) => !thread.remoteThreadId)
+    : threads;
   const liveIds = new Set<string>(local.map((thread) => thread.id));
   const extra = filterProjectId === null ? synced.filter((thread) => !liveIds.has(thread.id)) : [];
   const visible = selectSidebarThreads(

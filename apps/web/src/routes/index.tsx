@@ -1,11 +1,5 @@
 import type { GitBranchInfo, InteractionMode, RuntimeMode } from "@scuttle/contracts";
-import {
-  scopedKey,
-  useWorkspaceTarget,
-  threadDestination,
-  homeLocation,
-} from "@/lib/workspaceScope.ts";
-import { connectionLabel, useFleet } from "@/lib/fleet.tsx";
+import { threadDestination } from "@/lib/workspaceScope.ts";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { motion, useReducedMotion } from "motion/react";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
@@ -50,9 +44,6 @@ const LazyHomeBackdrop = lazy(() =>
 export const Route = createFileRoute("/")({ component: HomePage });
 
 export function HomePage() {
-  const workspaceTarget = useWorkspaceTarget();
-  const { current } = useFleet();
-  const remote = workspaceTarget.kind === "remote";
   const navigate = useNavigate();
   const projects = useWorkspaceSelector((s) => s.projects);
   const providers = useWorkspaceSelector((s) => s.providers);
@@ -92,9 +83,7 @@ export function HomePage() {
     setAddProjectOpen(true);
   };
 
-  const environment = remote
-    ? null
-    : newThreadEnvironment(environmentPick, projects, selectedProjectId);
+  const environment = newThreadEnvironment(environmentPick, projects, selectedProjectId);
   const environmentProjects = projectsOn(projects, environment);
   const target = resolveNewThreadTarget({
     projects: environmentProjects,
@@ -180,9 +169,7 @@ export function HomePage() {
         ...(payload.attachments.length > 0 ? { attachments: [...payload.attachments] } : {}),
         ...(payload.promptChips.length > 0 ? { promptChips: [...payload.promptChips] } : {}),
       });
-      await navigate(
-        threadDestination(detail.thread, remote ? workspaceTarget.environmentId : undefined),
-      );
+      await navigate(threadDestination(detail.thread));
     } catch (error) {
       setSubmitError(error instanceof Error ? error.message : "Failed to start thread.");
       return { kind: "failed" };
@@ -227,14 +214,9 @@ export function HomePage() {
           <div className="-mt-6 mb-12 flex justify-center">
             <ScuttleLogo className="text-[1.75rem] text-fg" />
           </div>
-          {current && (
-            <p className="mb-3 truncate text-center text-label text-fg-muted">
-              {current.environment.name} · {connectionLabel(current)}
-            </p>
-          )}
           <Composer
             ref={composerRef}
-            draftKey={scopedKey(workspaceTarget, "home")}
+            draftKey="home"
             providers={providers}
             modelSelection={defaultModelSelection}
             onModelSelectionChange={setDefaultModelSelection}
@@ -259,11 +241,8 @@ export function HomePage() {
             }}
             environment={
               <NewThreadEnvironmentPill
-                value={current?.environment ?? environment}
-                onValueChange={(binding) => {
-                  if (remote || binding) void navigate(homeLocation(binding?.id));
-                  else setEnvironmentPick({ kind: "chosen", binding });
-                }}
+                value={environment}
+                onValueChange={(binding) => setEnvironmentPick({ kind: "chosen", binding })}
               />
             }
             filesRoot={filesRoot}

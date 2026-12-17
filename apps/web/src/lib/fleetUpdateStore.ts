@@ -36,9 +36,29 @@ interface FleetActions {
   readonly starting: boolean;
   readonly checking: boolean;
   readonly startError: string | null;
+  readonly updateEnvironment: (environmentId: string) => Promise<void>;
 }
 
-let actions: FleetActions = { starting: false, checking: false, startError: null };
+export const updateEnvironment = async (environmentId: string): Promise<void> => {
+  setActions({ starting: true, startError: null });
+
+  try {
+    const overview = await updateApi.updateEnvironment(environmentId);
+    fleetCache.patch(KEY, () => overview);
+  } catch (error) {
+    setActions({ startError: describeApiError(error, "Couldn’t start updates.") });
+    throw error;
+  } finally {
+    setActions({ starting: false });
+  }
+};
+
+let actions: FleetActions = {
+  starting: false,
+  checking: false,
+  startError: null,
+  updateEnvironment,
+};
 let panelOpen = false;
 let toast: FleetUpdateToast | null = null;
 let lastSummary: FleetSummary | undefined;

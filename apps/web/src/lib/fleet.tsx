@@ -4,7 +4,6 @@ import {
   type FleetEnvironment,
   type EnvironmentId,
 } from "@scuttle/contracts";
-import { useParams, useRouterState } from "@tanstack/react-router";
 import * as Schema from "effect/Schema";
 import {
   createContext,
@@ -33,30 +32,26 @@ const fleetCache = createResourceCache<FleetEnvironmentList>({
 type Controllers = ReadonlyMap<string, WorkspaceController>;
 interface Fleet {
   readonly cloud: ReturnType<typeof useCloudFleetState> | null;
-  readonly canFilter: boolean;
+  readonly hasMultipleEnvironments: boolean;
   readonly machines: readonly FleetEnvironment[];
   readonly selfId: EnvironmentId | null;
   readonly local: WorkspaceController | null;
   readonly remotes: Controllers;
-  readonly current: FleetEnvironment | undefined;
-  readonly all: boolean;
-  readonly setAll: (all: boolean) => void;
   readonly loading: boolean;
   readonly error: string | null;
+  readonly refreshFleet: () => void;
 }
 
 const FleetContext = createContext<Fleet>({
   cloud: null,
-  canFilter: false,
+  hasMultipleEnvironments: false,
   machines: [],
   selfId: null,
   local: null,
   remotes: new Map(),
-  current: undefined,
-  all: false,
-  setAll: () => {},
   loading: false,
   error: null,
+  refreshFleet: () => {},
 });
 
 export const useFleet = () => use(FleetContext);
@@ -86,29 +81,16 @@ export function FleetProvider({
     fleet?.environments.filter(
       (entry) => !entry.isSelf && entry.environment.id !== fleet.selfEnvironmentId,
     ) ?? [];
-  const { environmentId, agentId, threadId } = useParams({ strict: false });
-  const cloudRoute = useRouterState({ select: (s) => s.location.pathname.startsWith("/cloud/") });
-  const record =
-    cloudRoute &&
-    (agentId
-      ? cloud.cloudAgents.find((a) => a.id === agentId)
-      : cloud.cloudThreads.find((t) => t.id === threadId));
-  const selected = record ? record.environmentId : environmentId;
-  const current = machines.find((entry) => entry.environment.id === selected);
   const selfId = fleet?.selfEnvironmentId ?? null;
   const remoteBinding = (item: { environmentId: string | null }) =>
     item.environmentId !== null && item.environmentId !== selfId;
-  const canFilter =
+  const hasMultipleEnvironments =
     machines.length > 0 ||
     cloud.cloudAgents.some(remoteBinding) ||
     cloud.cloudThreads.some(remoteBinding);
-  const [showAll, setAll] = useState(false);
-  const all = canFilter && (showAll || (!!record && remoteBinding(record) && !current));
   const [remotes, setRemotes] = useState<Controllers>(() => new Map());
   const wanted = machines.filter(
-    (machine) =>
-      (all || machine === current) &&
-      (isReachable(machine) || machine.environment.status === "online"),
+    (machine) => isReachable(machine) || machine.environment.status === "online",
   );
   if (
     remotes.size !== wanted.length ||
@@ -133,21 +115,26 @@ export function FleetProvider({
     cloud.accountLoading ||
     (cloud.userId !== null && (list.kind === "loading" || list.kind === "idle"));
   const error = list.kind === "failed" ? list.error : null;
+  const refreshFleet = () => {
+    if (cloud.userId !== null) {
+      fleetCache.invalidate(cloud.userId);
+      fleetCache.refresh(cloud.userId);
+    }
+    cloud.refreshCloudFleet();
+  };
 
   return (
     <FleetContext
       value={{
         cloud,
-        canFilter,
+        hasMultipleEnvironments,
         machines,
         local,
         remotes,
-        current,
-        all,
-        setAll,
         loading,
         error,
         selfId,
+        refreshFleet,
       }}
     >
       {[...remotes].map(([id, controller]) => (
@@ -161,6 +148,16 @@ export function FleetProvider({
 export const isReachable = ({ connection, environment }: FleetEnvironment) =>
   connection.kind === "connected" ||
   (connection.kind !== "unavailable" && environment.status === "online");
+
+export type EnvironmentConnectionState = "online" | "connecting" | "offline";
+
+export const environmentConnectionState = (
+  machine: FleetEnvironment | undefined,
+): EnvironmentConnectionState => {
+  if (machine === undefined) return "offline";
+  if (machine.connection.kind === "connecting") return "connecting";
+  return isReachable(machine) ? "online" : "offline";
+};
 
 export const connectionLabel = (machine: FleetEnvironment) => {
   const { connection } = machine;

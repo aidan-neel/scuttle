@@ -12,7 +12,7 @@ import {
   DialogTitle,
 } from "@/components/ui/DialogShell.tsx";
 import { isReachable, useFleet } from "@/lib/fleet.tsx";
-import { threadLocation } from "@/lib/workspaceScope.ts";
+import { agentLocation, threadLocation } from "@/lib/workspaceScope.ts";
 import { EnvironmentTargetList, LOCAL_TARGET, type TargetKey } from "./EnvironmentTargetList.tsx";
 import { MoveFolderRow } from "./MoveFolderRow.tsx";
 
@@ -60,19 +60,19 @@ export function CloudSwapDialog({ record, open, onOpenChange }: Props) {
     try {
       const saved =
         "primaryThreadId" in record
-          ? await cloud.swapCloudAgentEnvironment(record.id, input)
-          : await cloud.swapCloudThreadEnvironment(record.id, input);
+          ? await cloud.moveCloudAgentEnvironment(record.id, input)
+          : await cloud.moveCloudThreadEnvironment(record.id, input);
       const workspace = destination ? remotes.get(destination.id) : local;
       await workspace?.actions.refreshWorkspace();
       onOpenChange(false);
 
       if ("primaryThreadId" in saved && here) {
-        await navigate({ to: "/agents/$agentId", params: { agentId: saved.id } });
+        await navigate(agentLocation(saved.id));
         return;
       }
 
       const threadId = "primaryThreadId" in saved ? saved.primaryThreadId : saved.id;
-      await navigate(threadLocation(threadId, destination?.id));
+      await navigate(threadLocation(threadId));
     } catch (cause) {
       setError(
         describeApiError(cause, "Couldn’t swap environments. Check the connection and try again."),

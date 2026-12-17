@@ -23,7 +23,7 @@ export function RemoteThreadNotice({ subject }: { readonly subject: MoveSubject 
     if (!thread.remoteThreadId)
       return <p role="status">This thread is waiting to move to {environment.name}.</p>;
     const here = environment.id === selfId;
-    const destination = threadLocation(thread.remoteThreadId, here ? undefined : environment.id);
+    const destination = threadLocation(thread.remoteThreadId);
 
     return (
       <Button size="sm" variant="primary" onClick={() => void navigate(destination)}>

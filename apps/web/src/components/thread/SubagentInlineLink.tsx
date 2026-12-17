@@ -139,7 +139,7 @@ export function SubagentInlineLink({
   const foreign = environmentId !== undefined && environmentId !== current;
   const go = (event: MouseEvent) => {
     event.preventDefault();
-    void navigate(threadLocation(destination.threadId, destination.environmentId));
+    void navigate(threadLocation(destination.threadId));
   };
   const trigger = (
     <a

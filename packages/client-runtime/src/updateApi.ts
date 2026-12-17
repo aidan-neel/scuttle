@@ -23,6 +23,7 @@ interface ScuttleUpdateApi {
   readonly applyProviderUpdate: (providerId: string) => Promise<ApplyUpdateResult>;
   readonly getFleet: () => Promise<FleetUpdateOverview>;
   readonly updateEverywhere: () => Promise<FleetUpdateOverview>;
+  readonly updateEnvironment: (environmentId: string) => Promise<FleetUpdateOverview>;
 }
 
 export const createScuttleUpdateApi = (baseUrl?: string): ScuttleUpdateApi => {
@@ -60,5 +61,11 @@ export const createScuttleUpdateApi = (baseUrl?: string): ScuttleUpdateApi => {
       ),
     getFleet: () => json("/api/updates/fleet", undefined, decodeFleetUpdateOverview),
     updateEverywhere: () => json("/api/updates/everywhere", postJson(), decodeFleetUpdateOverview),
+    updateEnvironment: (environmentId) =>
+      json(
+        `/api/updates/environments/${encodeURIComponent(environmentId)}`,
+        postJson(),
+        decodeFleetUpdateOverview,
+      ),
   };
 };
