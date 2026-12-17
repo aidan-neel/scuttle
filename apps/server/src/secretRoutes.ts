@@ -1,42 +1,71 @@
-import { AnswerSecretRequestInput, SecretRequestId } from "@scuttle/contracts";
+import {
+  AnswerSecretRequestInput,
+  SecretRequestId,
+  SaveSecretInput,
+  VaultSecretId,
+} from "@scuttle/contracts";
 import { ThreadId } from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { jsonError, makeResponders, matchRoute } from "./httpHelpers.ts";
 import * as SecretRequestService from "./services/secrets/SecretRequestService.ts";
+import { SecretVaultError, SecretVaultService } from "./services/secrets/SecretVaultService.ts";
 
-const { respond } = makeResponders((err) =>
+const { respond, respondEmpty } = makeResponders((err) =>
   jsonError(
     err.message,
-    err instanceof SecretRequestService.SecretRequestError ? err.httpStatus : 400,
+    err instanceof SecretRequestService.SecretRequestError || err instanceof SecretVaultError
+      ? err.httpStatus
+      : 400,
   ),
 );
 
-const readAnswer = (request: Request) =>
-  Effect.tryPromise(() => request.json()).pipe(
-    Effect.flatMap(Schema.decodeUnknownEffect(AnswerSecretRequestInput)),
+const readPrivateInput = <A>(request: Request, schema: Schema.Decoder<A>) =>
+  Effect.tryPromise(async () => {
+    if (request.headers.get("content-type")?.split(";")[0]?.trim() !== "application/json") {
+      throw new Error("Expected JSON.");
+    }
+    return request.json();
+  }).pipe(
+    Effect.flatMap(Schema.decodeUnknownEffect(schema)),
     Effect.mapError(
-      () =>
-        new Error(
-          'Send { "type": "secret", "secret": "<value>" } or { "type": "decline" } as JSON.',
-        ),
+      () => new Error("Invalid secret request. Check the name and value and send JSON."),
     ),
   );
 
 export const handleSecretApiRequest = (
   request: Request,
   url: URL,
-): Effect.Effect<Response | null, never, SecretRequestService.SecretRequestService> =>
+): Effect.Effect<
+  Response | null,
+  never,
+  SecretRequestService.SecretRequestService | SecretVaultService
+> =>
   Effect.gen(function* () {
     const method = request.method.toUpperCase();
     const pathname = url.pathname;
 
+    if (pathname === "/api/secrets/vault") {
+      const vault = yield* SecretVaultService;
+      if (method === "GET") return yield* respond(vault.list());
+      if (method === "POST")
+        return yield* respond(
+          readPrivateInput(request, SaveSecretInput).pipe(Effect.flatMap(vault.save)),
+        );
+    }
+
+    const deletion = /^\/api\/secrets\/vault\/([^/]+)$/.exec(pathname);
+    if (method === "DELETE" && deletion) {
+      const vault = yield* SecretVaultService;
+      const id = deletion[1];
+      if (!Schema.is(VaultSecretId)(id)) return jsonError("Invalid vault ID.", 400);
+      return yield* respondEmpty(vault.delete(id));
+    }
+
     const list = matchRoute(pathname, /^\/api\/threads\/([^/]+)\/secret-requests$/);
     if (method === "GET" && list !== null) {
       const service = yield* SecretRequestService.SecretRequestService;
-      return Response.json(yield* service.listPending(ThreadId.make(list[0]!)), {
-        headers: { "Cache-Control": "no-store" },
-      });
+      return Response.json(yield* service.listPending(ThreadId.make(list[0]!)));
     }
 
     const answer = matchRoute(pathname, /^\/api\/threads\/([^/]+)\/secret-requests\/([^/]+)$/);
@@ -45,11 +74,13 @@ export const handleSecretApiRequest = (
       const threadId = ThreadId.make(answer[0]!);
       const requestId = SecretRequestId.make(answer[1]!);
       return yield* respond(
-        readAnswer(request).pipe(
+        readPrivateInput(request, AnswerSecretRequestInput).pipe(
           Effect.flatMap((input) => service.answer(threadId, requestId, input)),
         ),
       );
     }
 
     return null;
-  });
+  }).pipe(
+    Effect.tap((response) => Effect.sync(() => response?.headers.set("Cache-Control", "no-store"))),
+  );
