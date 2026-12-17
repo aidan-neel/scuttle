@@ -366,6 +366,15 @@ impl RuntimeController {
             return Ok(self.state());
         }
 
+        if let Ok(service) = &self.service
+            && self.service_state().attached
+        {
+            if crate::self_dev::read_active_override(&self.data_dir).is_some() {
+                return Err("Turn off the background service to run a live local build.".into());
+            }
+            service.stop(false).await?;
+        }
+
         let requested = Requested::restart(self.state());
         self.update(|state| {
             state.switching = true;
