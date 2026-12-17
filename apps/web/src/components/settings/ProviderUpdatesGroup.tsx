@@ -8,7 +8,7 @@ import type { ProviderUpdateStatus } from "@scuttle/contracts";
 import type { ReactNode } from "react";
 import { Skeleton } from "skullet/react";
 import { openExternalUrl } from "@/components/git/gitApi.ts";
-import { ProviderMarkLogo } from "@/components/ui/AcpAgentLogo.tsx";
+import { BrandLogo } from "@/components/ui/BrandLogo.tsx";
 import { Button } from "@/components/ui/Button.tsx";
 import { DotSpinner } from "@/components/ui/DotSpinner.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
@@ -239,12 +239,7 @@ export function ProviderUpdatesGroup({
                 )}
               >
                 <div className="flex size-7 shrink-0 items-center justify-center rounded-chip bg-fg/[0.06] shadow-[inset_0_0_0_1px_var(--color-edge)]">
-                  <ProviderMarkLogo
-                    kind={entry.providerKind}
-                    acpAgentId={entry.acpAgentId}
-                    name={entry.providerName}
-                    className="size-[1.1875rem]"
-                  />
+                  <BrandLogo brand={entry.providerKind} className="size-[1.1875rem]" />
                 </div>
                 <div className="min-w-0 flex-[1_1_9rem]">
                   <div className="flex min-w-0 flex-wrap items-baseline gap-x-2">

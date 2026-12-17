@@ -10,7 +10,6 @@ export const PROVIDER_META: Record<
   opencode: { label: "OpenCode", color: "var(--usage-opencode)" },
   copilot: { label: "GitHub Copilot", color: "var(--usage-copilot)" },
   muse: { label: "Muse Code", color: "var(--usage-muse)" },
-  "acp-registry": { label: "ACP agent", color: "var(--usage-acp)" },
 };
 
 export const RANGE_OPTIONS: ReadonlyArray<{ readonly value: UsageRange; readonly label: string }> =

@@ -1,6 +1,5 @@
 import {
   type AcceptGithubVersionInput,
-  AcpRegistryAgentSummary,
   Agent,
   AgentCheckIn,
   AgentDelegation,
@@ -30,7 +29,6 @@ import {
   ProjectGithubSync,
   type PromoteThreadToAgentInput,
   PromoteThreadToAgentResult,
-  type InstallAcpAgentInput,
   LocalImageStatus,
   type ModelPerfQueryInput,
   ModelPerfRun,
@@ -77,7 +75,6 @@ import * as Effect from "effect/Effect";
 import type { ClientRequestOptions } from "./connection.ts";
 import { patchJson, postJson, putJson, requestJsonSync, requestVoid } from "./httpHelpers.ts";
 import {
-  decodeAcpRegistryAgents,
   decodeAgent,
   decodeAgentCheckIn,
   decodeAgentDelegation,
@@ -163,10 +160,6 @@ export interface ScuttleApiClient {
     patch: ProviderConfigPatch,
   ) => Promise<ProviderSnapshot>;
   readonly deleteProviderInstance: (providerId: string) => Promise<void>;
-  readonly listAcpRegistry: (options?: {
-    readonly refresh?: boolean;
-  }) => Promise<ReadonlyArray<AcpRegistryAgentSummary>>;
-  readonly installAcpAgent: (input: InstallAcpAgentInput) => Promise<ProviderSnapshot>;
   readonly getThreadDetail: (threadId: string) => Promise<ThreadDetail>;
   readonly createThread: (input: CreateThreadInput) => Promise<ThreadDetail>;
   readonly sendTurn: (threadId: string, input: SendTurnInput) => Promise<SendTurnResult>;
@@ -354,11 +347,6 @@ export const createScuttleApiClient = (
       json(`/api/providers/${encodeURIComponent(providerId)}`, patchJson(patch), decodeProvider),
     deleteProviderInstance: (providerId) =>
       empty(`/api/providers/${encodeURIComponent(providerId)}`, { method: "DELETE" }),
-    listAcpRegistry: (options) => {
-      const qs = options?.refresh ? "?refresh=1" : "";
-      return json(`/api/acp-registry${qs}`, undefined, decodeAcpRegistryAgents);
-    },
-    installAcpAgent: (input) => json("/api/acp-registry/install", postJson(input), decodeProvider),
     getThreadDetail: (threadId) => json(threadPath(threadId), undefined, decodeThreadDetail),
     createThread: (input) => json("/api/threads", postJson(input), decodeThreadDetail),
     sendTurn: (threadId, input) =>
