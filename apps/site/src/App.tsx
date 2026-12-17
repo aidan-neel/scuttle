@@ -1,41 +1,67 @@
-import { useState } from "react";
-
-import { HeroDemo } from "@/components/demo/HeroDemo";
-import type { HorizonRendererPreference } from "@/components/dither/DitherHorizon";
-import { Hero } from "@/components/page/Hero";
-import { TopBar } from "@/components/page/TopBar";
+﻿import { Download } from "@/components/page/Download";
+import { Numbers } from "@/components/page/Numbers";
+import { REPO_URL } from "@/lib/download";
 import type { Platform } from "@/lib/download";
-import { MotionProvider } from "@/lib/motion/MotionProvider";
-import { applyTheme, DEFAULT_THEME_ID, getTheme } from "@/lib/themes";
-import type { ThemeId } from "@/lib/themes";
 
-interface AppProps {
-  readonly renderer: HorizonRendererPreference;
-  readonly platform: Platform;
-}
+export const App = ({ platform }: { readonly platform: Platform }) => (
+  <>
+    <nav aria-label="Main">
+      <a href="/" aria-current="page">
+        scuttle
+      </a>
+      <span aria-hidden="true">/</span>
+      <a href={REPO_URL}>github</a>
+      <span aria-hidden="true">/</span>
+      <a href={`${REPO_URL}#readme`}>docs</a>
+      <span aria-hidden="true">/</span>
+      <a href="#download">download</a>
+    </nav>
 
-export const App = ({ renderer, platform }: AppProps) => {
-  const [theme, setTheme] = useState<ThemeId>(DEFAULT_THEME_ID);
+    <main>
+      <header>
+        <h1>Scuttle is a local-first workspace for coding agents.</h1>
+        <p>
+          We built it to run <a href="https://claude.com/product/claude-code">Claude Code</a>,{" "}
+          <a href="https://openai.com/codex/">Codex</a> and{" "}
+          <a href="https://opencode.ai/">OpenCode</a> together.{" "}
+          <span className="sm:block">Use it in your browser or on your desktop.</span>
+        </p>
+      </header>
 
-  const selectTheme = (id: ThemeId) => {
-    applyTheme(document.documentElement, id);
-    document
-      .querySelector('meta[name="theme-color"]')
-      ?.setAttribute("content", getTheme(id).themeColor);
-    setTheme(id);
-  };
+      <Numbers />
+      <Download initial={platform} />
 
-  return (
-    <MotionProvider>
-      <div className="site-page">
-        <TopBar theme={theme} onSelectTheme={selectTheme} />
-        <main className="site-main">
-          <Hero platform={platform} />
-          <div className="site-stage">
-            <HeroDemo theme={getTheme(theme)} renderer={renderer} />
-          </div>
-        </main>
-      </div>
-    </MotionProvider>
-  );
-};
+      <section>
+        <h2>scuttle/agents</h2>
+        <p>
+          Give an agent a name, a model and instructions. Ask it to review a pull request or draft
+          release notes.
+        </p>
+      </section>
+
+      <section>
+        <h2>scuttle/workers</h2>
+        <p>
+          Use <code>/go</code> to let an agent split a task across workers. Follow each worker’s
+          progress from the same thread.
+        </p>
+      </section>
+
+      <section>
+        <h2>scuttle/worktrees</h2>
+        <p>
+          Give each worker its own Git worktree so they can edit the same files on separate
+          branches.
+        </p>
+      </section>
+
+      <section>
+        <h2>scuttle/issues</h2>
+        <p>
+          Connect <a href={`${REPO_URL}#github`}>GitHub</a> to bring open issues into your project.
+          Scuttle keeps them in sync as they change.
+        </p>
+      </section>
+    </main>
+  </>
+);

@@ -1,12 +1,14 @@
 import { describe, expect, test } from "bun:test";
 
 import {
-  DOWNLOAD_LABELS,
+  downloadUrl,
+  INSTALLERS,
   detectPlatform,
   INSTALL_COMMANDS,
   INSTALL_TARGETS,
   installTargetFor,
   PLATFORMS,
+  VERSION,
 } from "../src/lib/download.ts";
 
 const UA = {
@@ -65,7 +67,13 @@ describe("install commands", () => {
   test("labels every install target and every download platform", () => {
     for (const target of INSTALL_TARGETS)
       expect(INSTALL_COMMANDS[target].label.length).toBeGreaterThan(0);
-    for (const platform of PLATFORMS)
-      expect(DOWNLOAD_LABELS[platform]).toStartWith("Download for ");
+    for (const platform of PLATFORMS) expect(INSTALLERS[platform].label.length).toBeGreaterThan(0);
+  });
+
+  test("links to the desktop installer for the selected architecture and version", () => {
+    const prefix = `https://github.com/aidan-neel/scuttle/releases/download/${VERSION}/Scuttle_${VERSION.slice(1)}_`;
+    expect(downloadUrl("windows")).toBe(`${prefix}x64-setup.exe`);
+    expect(downloadUrl("macos")).toBe(`${prefix}aarch64.dmg`);
+    expect(downloadUrl("linux")).toBe(`${prefix}amd64.AppImage`);
   });
 });
