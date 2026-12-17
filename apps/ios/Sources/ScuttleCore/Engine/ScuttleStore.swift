@@ -155,7 +155,7 @@ public final class ScuttleStore {
     public var pushRegistrationError: String?
 
     private var perfVersion: UInt64 = 0
-    private var liveVersion: UInt64 = 0
+    var liveVersion: UInt64 = 0
 
     public var perf: PerfHudSnapshot {
         _ = perfVersion
@@ -192,12 +192,14 @@ public final class ScuttleStore {
         cache: any KeyValueCache = DiskKeychainCache(),
         httpTransport: any HTTPTransport = URLSessionHTTPTransport(),
         enableSockets: Bool = true,
-        pathMonitor: (any NetworkPathMonitoring)? = nil
+        pathMonitor: (any NetworkPathMonitoring)? = nil,
+        reconnectDelays: [Duration] = [.seconds(1), .seconds(2), .seconds(4), .seconds(8), .seconds(15)]
     ) {
         self.cache = cache
         self.cacheWriter = BackgroundCacheWriter(cache: cache)
         self.httpTransport = httpTransport
         self.racer = TransportRacer(transport: httpTransport)
+        reconnectState.retryDelays = reconnectDelays
 
         if enableSockets {
             let coalescer = DeltaCoalescer(frameBudgetMs: 16) { [weak self] batch, durationMs in
@@ -333,6 +335,7 @@ public final class ScuttleStore {
 
     func handleServerEvent(environmentId: String, event: ServerPushEvent) async {
         if case .turnDelta(let delta) = event {
+            applyEventToWorkspace(envId: environmentId, event: event)
             guard environmentId == activeEnvironmentId else { return }
             await coalescer?.push(delta, environmentId: environmentId)
             return
@@ -352,12 +355,15 @@ public final class ScuttleStore {
 
     func applyDeltaBatch(_ batch: [CoalescedTurnDelta], durationMs: Double) {
         perfTracker.record("ws.deltaBatch", durationMs: durationMs)
-        if !batch.isEmpty && !threadDetails.isEmpty {
-            let now = Date()
-            for delta in batch {
-                if let deltaEnv = delta.environmentId, deltaEnv != activeEnvironmentId { continue }
-                if threadDetails[delta.threadId] != nil {
-                    threadDetails[delta.threadId]?.applyStreamingDelta(delta, at: now)
+        if !batch.isEmpty {
+            applyTurnDeltasToWorkspace(batch)
+            if !threadDetails.isEmpty {
+                let now = Date()
+                for delta in batch {
+                    if let deltaEnv = delta.environmentId, deltaEnv != activeEnvironmentId { continue }
+                    if threadDetails[delta.threadId] != nil {
+                        threadDetails[delta.threadId]?.applyStreamingDelta(delta, at: now)
+                    }
                 }
             }
         }
@@ -367,74 +373,17 @@ public final class ScuttleStore {
     func handleSocketStatus(environmentId: String, connected: Bool, attempt: Int) async {
         let count = await wsManager?.activeCount() ?? 0
         perfTracker.setActiveWsConnections(count)
+        let wasConnected = connections[environmentId]?.transport.wsConnected ?? false
         if var state = connections[environmentId] {
             state.transport = state.transport.withSocketState(connected: connected, reconnectAttempt: attempt)
             setConnection(state, for: environmentId, invalidatesThreads: false)
         }
+        if connected && !wasConnected {
+            Task { [weak self] in
+                await self?.resyncAfterSocketConnect(environmentId: environmentId)
+            }
+        }
         publishPerfIfNeeded()
-    }
-
-    func applyEventToWorkspace(envId: String, event: ServerPushEvent) {
-        if case .threadLive(let live) = event {
-            guard connections[envId]?.workspace != nil else { return }
-            if liveOverrides[envId]?[live.threadId] == live { return }
-            liveOverrides[envId, default: [:]][live.threadId] = live
-            if let index = cachedThreadIndex, index.envId == envId {
-                index.applyLiveUpdate(live)
-            }
-            liveVersion &+= 1
-            return
-        }
-
-        guard var conn = connections[envId], let ws = conn.workspace else { return }
-        var projects = ws.projects
-        var threads = ws.threads
-        var providers = ws.providers
-        var agents = ws.agents
-        var issues = ws.issues ?? []
-        var modelTiers = ws.modelTiers
-        var threadsChanged = false
-
-        switch event {
-        case .projectUpserted(let p): upsert(&projects, p)
-        case .projectDeleted(let id): projects.removeAll { $0.id == id }
-        case .threadUpserted(let t):
-            if threads.first(where: { $0.id == t.id })?.environment != t.environment,
-               let index = agents.firstIndex(where: { $0.threadId == t.id }) {
-                agents[index].environment = t.environment
-            }
-
-            upsert(&threads, t, prepend: true)
-            threadsChanged = true
-        case .threadDeleted(let id):
-            threads.removeAll { $0.id == id }
-            threadsChanged = true
-        case .providerUpdated(let p): upsert(&providers, p)
-        case .modelTiersUpdated(let tiers): modelTiers = tiers
-        case .agentUpserted(let a): upsert(&agents, a)
-        case .agentDeleted(let id): agents.removeAll { $0.id == id }
-        case .issueUpserted(let i): upsert(&issues, i)
-        case .issueDeleted(let id): issues.removeAll { $0.id == id }
-        default:
-            return
-        }
-
-        conn.workspace = WorkspaceSnapshot(
-            projects: projects,
-            threads: threads,
-            providers: providers,
-            agents: agents,
-            issues: issues,
-            skills: ws.skills,
-            skillSettings: ws.skillSettings,
-            modelTiers: modelTiers,
-            live: ws.live,
-            globalAgentContext: ws.globalAgentContext
-        )
-        if threadsChanged {
-            updateWorkspaceCounts(&conn)
-        }
-        setConnection(conn, for: envId, invalidatesThreads: threadsChanged)
     }
 
     private func ensureThreadIndex(for envId: String) -> ThreadIndex {

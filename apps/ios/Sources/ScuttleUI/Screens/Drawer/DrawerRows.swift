@@ -10,7 +10,7 @@ struct UnifiedThread: Identifiable {
     var id: String { "\(envId ?? "local"):\(thread.id)" }
 }
 
-private extension View {
+extension View {
     func drawerMenuShape() -> some View {
         contentShape(Rectangle())
             #if os(iOS)
@@ -334,107 +334,28 @@ struct UnifiedBot: Identifiable {
     let machineOnline: Bool
     let bot: AgentItem
     let thread: ThreadItem?
+    let activity: AgentActivityStatus
+    let unread: Bool
 
-    var needsInput: Bool { thread?.status.isNeedsInput == true }
+    init(
+        envId: String?,
+        machineName: String?,
+        machineOnline: Bool,
+        bot: AgentItem,
+        thread: ThreadItem?,
+        activity: AgentActivityStatus? = nil,
+        unread: Bool? = nil
+    ) {
+        self.envId = envId
+        self.machineName = machineName
+        self.machineOnline = machineOnline
+        self.bot = bot
+        self.thread = thread
+        self.activity = activity ?? AgentActivityResolver.resolve(agent: bot, primaryThread: thread)
+        self.unread = unread ?? (thread?.unreadAt != nil)
+    }
+
+    var needsInput: Bool { activity.isNeedsInput }
 
     var id: String { "\(envId ?? "local"):\(bot.id)" }
-}
-
-struct BotListRow: View {
-    let store: ScuttleStore
-    let entry: UnifiedBot
-    let selected: Bool
-    let profile: () -> Void
-    let onDelete: () -> Void
-    let open: () -> Void
-
-    @Environment(\.palette) private var palette
-
-    var body: some View {
-        Button(action: entry.bot.threadId == nil ? profile : open) {
-            HStack(spacing: 12) {
-                BotIdenticonView(avatar: entry.bot.avatar ?? BotAvatar(), size: 40, mood: isWorking ? .working : .idle)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(entry.bot.name)
-                        .font(.geist(size: 18, weight: .medium))
-                        .foregroundStyle(palette.fg)
-                    subtitle
-                        .font(.geist(size: 15.5))
-                    if let machine = entry.machineName, !entry.machineOnline {
-                        Text("\(machine) · Offline")
-                            .font(.geist(size: 12.5))
-                            .foregroundStyle(palette.fgFaint)
-                    }
-                }
-                .lineLimit(1)
-                Spacer(minLength: 6)
-                if entry.bot.pinned == true {
-                    ScuttleIcon(.pinSolid, size: 13)
-                        .foregroundStyle(palette.fgSubtle)
-                        .accessibilityLabel("Pinned")
-                }
-                if entry.needsInput {
-                    Circle().fill(palette.warning).frame(width: 7, height: 7)
-                } else if entry.thread?.unreadAt != nil {
-                    Circle().fill(palette.accent).frame(width: 7, height: 7)
-                }
-            }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 10)
-            .frame(maxWidth: .infinity, minHeight: 62, alignment: .leading)
-            .background(selected ? palette.panel : .clear, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-            .overlay {
-                if selected {
-                    RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .strokeBorder(palette.edge, lineWidth: 1)
-                }
-            }
-        }
-        .buttonStyle(RowButtonStyle(navigates: true))
-        .accessibilityAddTraits(selected ? .isSelected : [])
-        .drawerMenuShape()
-        .modifier(BotActions(store: store, entry: entry, profile: profile, onDelete: onDelete))
-        .padding(.horizontal, 12)
-        .swipeActions(edge: .leading) {
-            let pinned = entry.bot.pinned == true
-            Button(pinned ? "Unpin" : "Pin", systemImage: pinned ? "pin.slash" : "pin") {
-                Task {
-                    try? await store.updateAgent(id: entry.bot.id, pinned: !pinned, environmentId: entry.envId)
-                }
-            }
-            .tint(palette.accent)
-        }
-    }
-
-    private var isWorking: Bool {
-        entry.bot.status == "working" || (entry.bot.activeDelegationCount ?? 0) > 0 || entry.thread?.status.isRunning == true
-            || (entry.bot.threadId.flatMap { store.liveActivity(for: $0, in: entry.envId)?.isActive } ?? false)
-    }
-
-    @ViewBuilder private var subtitle: some View {
-        if entry.needsInput {
-            HStack(spacing: 4) {
-                ScuttleIcon(.questionCircle, size: 16)
-                Text("Needs you")
-            }
-            .foregroundStyle(palette.warning)
-        } else if isWorking {
-            let workers = entry.bot.activeDelegationCount ?? 0
-            HStack(spacing: 5) {
-                WorkingDot()
-                Text(workers > 0 ? "Working · \(workers) \(workers == 1 ? "worker" : "workers")" : "Working")
-            }
-            .foregroundStyle(palette.accentText)
-        } else if let summary = entry.bot.lastSummary, !summary.isEmpty {
-            Text(InlineMarkdown.botPreview(summary, palette: palette)).foregroundStyle(palette.fgSubtle)
-        } else if let purpose = entry.bot.purpose, !purpose.isEmpty {
-            Text(purpose).foregroundStyle(palette.fgSubtle)
-        } else if let role = entry.bot.role, !role.isEmpty {
-            Text(role).foregroundStyle(palette.fgSubtle)
-        } else if let project = entry.bot.projectName, !project.isEmpty {
-            Text(project).foregroundStyle(palette.fgSubtle)
-        } else {
-            Text(entry.thread?.title ?? "Ready").foregroundStyle(palette.fgSubtle)
-        }
-    }
 }

@@ -61,7 +61,7 @@ extension ScuttleStore {
             Task { await self.pullSyncedSettings() }
         case .directOnly:
             if let env = activeEnvironment {
-                Task { await self.refreshWorkspace(for: env) }
+                Task { _ = await self.refreshWorkspace(for: env) }
             }
         default:
             break
@@ -171,6 +171,7 @@ extension ScuttleStore {
 
     public func signOut() async {
         cancelDeviceSignIn()
+        resetReconnectState()
         await pushNotificationService?.unregisterCurrentDevice()
         if case .signedIn(_, let token, _) = auth {
             try? await makeConnectClient().logout(token: token)
