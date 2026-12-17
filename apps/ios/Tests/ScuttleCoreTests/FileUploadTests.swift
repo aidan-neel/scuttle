@@ -4,9 +4,16 @@ import Testing
 
 struct FileUploadTests {
     @Test func sendsBinaryMultipartAndRollsBackOnlyConfirmedUploadsOnFailure() async throws {
+        actor Recorder {
+            var methods: [String] = []
+            func record(_ method: String) { methods.append(method) }
+        }
+
+        let recorder = Recorder()
         let bytes = Data([0, 255, 42])
         let file = AttachmentUpload(data: bytes, name: "a.pdf", mimeType: "application/pdf")
         let client = EnvironmentClient(baseURL: "https://example.invalid", authToken: "fixture", transport: MockTransport { request in
+            await recorder.record(request.httpMethod ?? "")
             if request.httpMethod == "DELETE" {
                 #expect(request.url?.path == "/api/attachments/doc")
                 return HTTPResponseData(statusCode: 204, data: Data())
@@ -23,6 +30,7 @@ struct FileUploadTests {
 
         let photo = AttachmentUpload(data: Data([1]), format: .jpeg)
         await #expect(throws: APIError.self) { try await client.uploadAttachments([file, photo]) }
+        #expect(await recorder.methods == ["POST", "POST", "DELETE"])
     }
 
     @Test func rejectsEmptyOversizedAndUnsafeUploadsBeforeSending() async {
