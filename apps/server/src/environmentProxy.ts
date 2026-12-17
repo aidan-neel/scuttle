@@ -17,7 +17,6 @@ const ALLOWED_FIRST_SEGMENTS = new Set([
   "agents",
   "delegations",
   "providers",
-  "acp-registry",
   "worktree-settings",
   "git",
   "github-issues",

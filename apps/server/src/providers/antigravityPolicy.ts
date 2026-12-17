@@ -27,19 +27,16 @@ const STRIP_FOR_BUSINESS = new Set<string>([
 const ANTIGRAVITY_BINARIES = new Set(["agy", "antigravity"]);
 
 export const isAntigravityInstance = (
-  config: Pick<ProviderConfig, "kind" | "binaryPath" | "acpAgentId">,
+  config: Pick<ProviderConfig, "kind" | "binaryPath">,
 ): boolean => {
   if (config.kind === "antigravity") return true;
   const binary = config.binaryPath.split(/[\\/]/).at(-1) ?? "";
-  return (
-    ANTIGRAVITY_BINARIES.has(binary.toLowerCase().replace(/\.(exe|cmd)$/, "")) ||
-    config.acpAgentId?.toLowerCase().includes("antigravity") === true
-  );
+  return ANTIGRAVITY_BINARIES.has(binary.toLowerCase().replace(/\.(exe|cmd)$/, ""));
 };
 
 const callerLabel = (kind: ProviderKind | null | undefined): string => {
   if (!kind) return "an unidentified caller";
-  return kind === "acp-registry" ? "an ACP Registry agent" : getBuiltInProviderSpec(kind).name;
+  return getBuiltInProviderSpec(kind).name;
 };
 
 export const checkAntigravityOrchestrationPolicy = (input: {

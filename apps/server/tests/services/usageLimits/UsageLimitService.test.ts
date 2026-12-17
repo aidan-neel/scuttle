@@ -71,10 +71,6 @@ const harness = (input: {
     updateConfig: unused,
     createInstance: unused,
     deleteInstance: unused,
-    listAcpRegistry: unused,
-    getAcpRegistryIcon: unused,
-    installAcpAgent: unused,
-    upgradeAcpInstance: unused,
   });
   const serviceLayer = UsageLimitService.layer({
     probes,

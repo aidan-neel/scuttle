@@ -2,7 +2,6 @@ import { omitUndefined } from "@scuttle/shared/object";
 import * as NodeOS from "node:os";
 import type {
   EffortLevel,
-  ProviderConfig,
   ProviderKind,
   ProviderModel,
   ProviderSnapshot,
@@ -18,12 +17,7 @@ import {
 } from "./acpMcp.ts";
 import { discoverPerModelEfforts } from "./acpModelEfforts.ts";
 import { currentAcpModel, extractAcpModels, findThinkingOption } from "./acpModels.ts";
-import {
-  discoversEffortsPerModel,
-  extractQuirkToolTitle,
-  filterPermissionOptions,
-  shouldAlwaysSetModel,
-} from "./acpQuirks.ts";
+import { discoversEffortsPerModel, shouldAlwaysSetModel } from "./acpQuirks.ts";
 import {
   activityStarted,
   buildProviderRuntime,
@@ -51,36 +45,15 @@ import {
 } from "./types.ts";
 import { parseAcpCostUsd, parseAcpUsage } from "./usageParsing.ts";
 
-type AcpProviderKind = Extract<
-  ProviderKind,
-  "antigravity" | "opencode" | "copilot" | "muse" | "acp-registry"
->;
+type AcpProviderKind = Extract<ProviderKind, "antigravity" | "opencode" | "copilot" | "muse">;
 const ACP_BASE_ARGS: Record<AcpProviderKind, ReadonlyArray<string>> = {
   antigravity: ["acp"],
   opencode: ["acp"],
   copilot: ["--acp"],
   muse: ["acp"],
-  "acp-registry": [],
 };
 
 const ACP_PROMPT_TIMEOUT_MS = 30 * 60 * 1000;
-
-const resolveAcpSpec = (kind: AcpProviderKind, config: ProviderConfig) =>
-  kind === "acp-registry"
-    ? {
-        name: config.name,
-        defaultBinary: config.binaryPath,
-        setupHint: `Install ${config.name} from the ACP Registry.`,
-        fallbackModels: [
-          { slug: "default", name: `${config.name} Default`, isDefault: true, efforts: [] },
-        ] satisfies ReadonlyArray<ProviderModel>,
-      }
-    : getBuiltInProviderSpec(kind);
-
-const resolveAcpBinary = (kind: AcpProviderKind, config: ProviderConfig, defaultBinary: string) =>
-  kind === "acp-registry" && !config.binaryPath.trim()
-    ? undefined
-    : resolveExecutable(config.binaryPath, defaultBinary);
 
 // Muse takes `-c` values as JSON, so its effort must arrive quoted, as `reasoning_effort="high"`.
 const effortLaunchArgs = (kind: AcpProviderKind, effort: EffortLevel | undefined) =>
@@ -120,7 +93,6 @@ const acpToolStatus = (status: string | undefined) =>
       : "running";
 
 const makeAcpNotificationHandler = (
-  agentId: string,
   input: HarnessTurnInput,
   onUsage: (usage: TurnUsage) => void,
   onFirstToken: () => void,
@@ -160,11 +132,10 @@ const makeAcpNotificationHandler = (
     if (tag !== "tool_call" && tag !== "tool_call_update") return;
     const key = asString(update.toolCallId);
     if (!key) return;
-    const quirkTitle = extractQuirkToolTitle(agentId, update);
     const presentation = presentToolActivity(
-      quirkTitle ?? asString(update.kind) ?? "tool",
+      asString(update.kind) ?? "tool",
       update.rawInput,
-      asString(update.title) ?? quirkTitle,
+      asString(update.title),
     );
     if (!seenToolIds.has(key)) {
       seenToolIds.add(key);
@@ -175,7 +146,7 @@ const makeAcpNotificationHandler = (
       kind: "activity.updated",
       key,
       status: acpToolStatus(asString(update.status)),
-      ...(asString(update.title) || quirkTitle
+      ...(asString(update.title)
         ? { label: presentation.label, activeLabel: presentation.activeLabel }
         : {}),
       ...(presentation.detail ? { detail: presentation.detail } : {}),
@@ -203,16 +174,13 @@ const acpToolContentText = (content: unknown): string | null => {
 
 const selectedOutcome = (optionId: string) => ({ outcome: { outcome: "selected", optionId } });
 
-const parseAcpPermissionOptions = (agentId: string, rawOptions: unknown) => {
-  const parsed = (Array.isArray(rawOptions) ? rawOptions : []).flatMap((option) => {
+const parseAcpPermissionOptions = (rawOptions: unknown) => {
+  return (Array.isArray(rawOptions) ? rawOptions : []).flatMap((option) => {
     if (!isObject(option)) return [];
     const optionId = asString(option.optionId) ?? asString(option.id);
     const label = asString(option.name) ?? asString(option.label) ?? optionId;
-    return optionId && label
-      ? [{ id: optionId, optionId, label, kind: asString(option.kind) }]
-      : [];
+    return optionId && label ? [{ id: optionId, label, kind: asString(option.kind) }] : [];
   });
-  return filterPermissionOptions(agentId, parsed);
 };
 
 const ACP_REQUEST_KINDS: ReadonlyMap<string, ApprovalRequestKind> = new Map([
@@ -231,13 +199,12 @@ const acpRequestKind = (kind: string | undefined): ApprovalRequestKind =>
   ACP_REQUEST_KINDS.get(kind ?? "") ?? "other";
 
 export const handleAcpPermission = async (
-  agentId: string,
   input: HarnessTurnInput,
   id: string | number,
   params: unknown,
 ): Promise<unknown> => {
   if (!isObject(params)) return {};
-  const options = parseAcpPermissionOptions(agentId, params.options);
+  const options = parseAcpPermissionOptions(params.options);
 
   const toolCall = isObject(params.toolCall) ? params.toolCall : {};
   if (
@@ -305,17 +272,13 @@ export const createAcpAdapter = (kind: AcpProviderKind): ProbeableAdapter => ({
 
   probe: (config, options) =>
     Effect.promise(async (): Promise<ProviderSnapshot> => {
-      const spec = resolveAcpSpec(kind, config);
+      const spec = getBuiltInProviderSpec(kind);
       const { base, unavailable, buildRuntime } = startProbe(kind, config, spec, options);
       if (!config.enabled) return { ...base, status: "disabled" };
 
-      const binary = resolveAcpBinary(kind, config, spec.defaultBinary);
+      const binary = resolveExecutable(config.binaryPath, spec.defaultBinary);
       if (!binary) {
-        return unavailable(
-          kind === "acp-registry"
-            ? `${spec.name} binary path is not configured or missing.`
-            : `${spec.name} CLI (${spec.defaultBinary}) not found on PATH.`,
-        );
+        return unavailable(`${spec.name} CLI (${spec.defaultBinary}) not found on PATH.`);
       }
 
       const built = buildRuntime();
@@ -323,13 +286,11 @@ export const createAcpAdapter = (kind: AcpProviderKind): ProbeableAdapter => ({
       const { runtime } = built;
 
       const versionProbe = await runCliProbe(binary, ["--version"], runtime.env);
-      if (!versionProbe.ok && kind !== "acp-registry") {
+      if (!versionProbe.ok) {
         return unavailable(versionProbe.stderr || `Failed to execute ${spec.name} CLI.`, binary);
       }
 
-      const version = versionProbe.ok
-        ? parseVersionNumber(versionProbe.stdout || versionProbe.stderr)
-        : config.acpVersion;
+      const version = parseVersionNumber(versionProbe.stdout || versionProbe.stderr);
       const rpc = new StdioJsonRpcProcess({
         command: binary,
         args: buildAcpArgs(kind, runtime, config.launchArgs),
@@ -343,32 +304,27 @@ export const createAcpAdapter = (kind: AcpProviderKind): ProbeableAdapter => ({
         ...(version ? { version } : {}),
         ...(await runAcpSessionProbe(
           rpc,
-          config.acpAgentId ?? kind,
+          kind,
           spec,
-          versionProbe.ok,
-          withStaticEfforts(
-            "discoveredModelEfforts" in spec ? spec.discoveredModelEfforts : undefined,
-          ),
+          withStaticEfforts(spec.discoveredModelEfforts),
           NodeOS.homedir(),
           config,
-          discoversEffortsPerModel(config.acpAgentId ?? kind) ? discoverPerModelEfforts : undefined,
+          discoversEffortsPerModel(kind) ? discoverPerModelEfforts : undefined,
         )),
       };
     }),
 
   runTurn: async (input) => {
-    const spec = resolveAcpSpec(kind, input.config);
-    const executable = resolveAcpBinary(kind, input.config, spec.defaultBinary);
+    const spec = getBuiltInProviderSpec(kind);
+    const executable = resolveExecutable(input.config.binaryPath, spec.defaultBinary);
     if (!executable)
       throw new Error(`${spec.name} CLI binary not found. Configure it in Settings.`);
     const runtime = buildProviderRuntime(kind, input.config, input.dataDir);
-    const agentId = input.config.acpAgentId ?? kind;
 
     const firstToken = startFirstTokenClock();
     let activeSessionId = input.providerSessionId;
     let latestUsage: TurnUsage | undefined;
     const onNotification = makeAcpNotificationHandler(
-      agentId,
       input,
       (usage) => {
         latestUsage = usage;
@@ -385,7 +341,7 @@ export const createAcpAdapter = (kind: AcpProviderKind): ProbeableAdapter => ({
       onNotification: ({ method, params }) => onNotification(method, params),
       onRequest: ({ id, method, params }) =>
         method === "session/request_permission"
-          ? handleAcpPermission(agentId, input, id, params)
+          ? handleAcpPermission(input, id, params)
           : Promise.resolve({}),
     });
 
@@ -397,7 +353,7 @@ export const createAcpAdapter = (kind: AcpProviderKind): ProbeableAdapter => ({
     else input.signal.addEventListener("abort", onAbort, { once: true });
 
     try {
-      const initResult = await rpc.request("initialize", acpInitParams(agentId));
+      const initResult = await rpc.request("initialize", acpInitParams(kind));
       await authenticateAcpIfNeeded(rpc, input.config);
       const capabilities = isObject(initResult) ? initResult.agentCapabilities : null;
       const supportsImages =
@@ -412,7 +368,7 @@ export const createAcpAdapter = (kind: AcpProviderKind): ProbeableAdapter => ({
 
       const { sessionId, sessionResult, turnPrompt } = await openAcpSession(rpc, input, mcpServers);
       activeSessionId = sessionId;
-      await applyAcpModelAndEffort(rpc, agentId, input, sessionId, sessionResult);
+      await applyAcpModelAndEffort(rpc, kind, input, sessionId, sessionResult);
 
       const attachments = filterImageAttachments(input.resolvedAttachments);
       const promptResult = await rpc.request(

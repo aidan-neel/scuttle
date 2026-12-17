@@ -223,7 +223,6 @@ export const EnvironmentUpdateItem = Schema.Struct({
   kind: Schema.Literals(["scuttle", "provider"]),
   name: Bounded(100),
   providerKind: Schema.optionalKey(Bounded(32)),
-  acpAgentId: Schema.optionalKey(Bounded(100)),
   currentVersion: Schema.optionalKey(Bounded(40)),
   latestVersion: Schema.optionalKey(Bounded(40)),
   state: EnvironmentUpdateItemState,

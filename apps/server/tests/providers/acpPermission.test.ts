@@ -13,7 +13,7 @@ const outcome = (optionId: string) => ({ outcome: { outcome: "selected", optionI
 
 const run = async (mode: RuntimeMode, kind: string, options: ReadonlyArray<object> = OPTIONS) => {
   const { input, events } = makeHarnessInput(mode);
-  const result = handleAcpPermission("opencode", input, 1, {
+  const result = handleAcpPermission(input, 1, {
     toolCall: { kind, title: "Do it" },
     options,
   });

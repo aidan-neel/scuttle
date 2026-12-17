@@ -106,22 +106,6 @@ export const parseMuseAccountHint = (output: string): string | null => {
   return redactSecrets(usage.value.allowance.tier).slice(0, MAX_HINT_LENGTH) || null;
 };
 
-const none: CatalogEntry = {
-  capabilities: {
-    login: { kind: "none" },
-    apiKey: null,
-    signOut: false,
-    installCommand: null,
-  },
-  runtime: {
-    loginArgs: null,
-    signOutArgs: null,
-    statusCheck: null,
-    accountHint: null,
-    apiKey: null,
-  },
-};
-
 const CATALOG: Readonly<Record<ProviderKind, CatalogEntry>> = {
   claude: {
     capabilities: {
@@ -220,7 +204,13 @@ const CATALOG: Readonly<Record<ProviderKind, CatalogEntry>> = {
       signOut: false,
       installCommand: "curl -fsSL https://opencode.ai/install | bash",
     },
-    runtime: { ...none.runtime },
+    runtime: {
+      loginArgs: null,
+      signOutArgs: null,
+      statusCheck: null,
+      accountHint: null,
+      apiKey: null,
+    },
   },
   copilot: {
     capabilities: {
@@ -276,7 +266,6 @@ const CATALOG: Readonly<Record<ProviderKind, CatalogEntry>> = {
       apiKey: null,
     },
   },
-  "acp-registry": none,
 };
 
 export const getAuthCatalogEntry = (kind: ProviderKind): CatalogEntry => CATALOG[kind];

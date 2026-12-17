@@ -14,7 +14,6 @@ const ADAPTERS: Record<ProviderKind, ProbeableAdapter> = {
   opencode: createAcpAdapter("opencode"),
   copilot: createAcpAdapter("copilot"),
   muse: createAcpAdapter("muse"),
-  "acp-registry": createAcpAdapter("acp-registry"),
 };
 
 export const getHarnessAdapter = (kind: ProviderKind): HarnessAdapter => ADAPTERS[kind];

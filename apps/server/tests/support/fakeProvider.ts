@@ -15,7 +15,6 @@ export const fakeProviderConfig = (
   id: string,
   kind: ProviderConfig["kind"],
   binaryPath: string,
-  acpAgentId?: string,
 ): ProviderConfig => ({
   id: ProviderId.make(id),
   kind,
@@ -23,7 +22,6 @@ export const fakeProviderConfig = (
   enabled: true,
   binaryPath,
   launchArgs: "",
-  ...(acpAgentId ? { acpAgentId } : {}),
 });
 
 export const makeClaudeConfig = (binaryPath: string): ProviderConfig => ({

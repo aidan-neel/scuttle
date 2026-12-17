@@ -18,12 +18,7 @@ const clipOptional = (value: string | undefined, max: number) =>
   value ? clip(value, max) : undefined;
 
 export const providerItemId = (status: ProviderUpdateStatus): string =>
-  clip(
-    status.providerKind === "acp-registry" && status.acpAgentId
-      ? `provider:${status.providerKind}:${status.acpAgentId}`
-      : `provider:${status.providerKind}`,
-    64,
-  );
+  `provider:${status.providerKind}`;
 
 export const scuttleComponent = (overview: UpdateOverview, isDesktop: boolean) =>
   isDesktop ? overview.desktop : overview.web;
@@ -82,7 +77,6 @@ export const providerItem = (status: ProviderUpdateStatus): EnvironmentUpdateIte
     name: clip(status.providerName, 100) || status.providerKind,
     providerKind: clip(status.providerKind, 32),
     ...omitUndefined({
-      acpAgentId: clipOptional(status.acpAgentId, 100),
       currentVersion: clipOptional(status.currentVersion, 40),
       latestVersion: clipOptional(status.latestVersion, 40),
       message: clipOptional(status.message, 300),

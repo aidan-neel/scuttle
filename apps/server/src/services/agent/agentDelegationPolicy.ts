@@ -10,9 +10,7 @@ import { controllerProviderKind, targetProviderKind } from "../antigravityOrches
 import { readThreadById } from "../threadStore.ts";
 import { pickDefaultModelSelection } from "./agentPrompts.ts";
 
-export const antigravityLast = <
-  T extends Pick<ProviderSnapshot, "kind" | "binaryPath" | "acpAgentId">,
->(
+export const antigravityLast = <T extends Pick<ProviderSnapshot, "kind" | "binaryPath">>(
   snapshots: ReadonlyArray<T>,
   controllerKind: ProviderKind | undefined,
 ): ReadonlyArray<T> =>

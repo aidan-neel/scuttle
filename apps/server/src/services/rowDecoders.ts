@@ -46,7 +46,6 @@ export const PROVIDER_KINDS = {
   opencode: "opencode",
   copilot: "copilot",
   muse: "muse",
-  "acp-registry": "acp-registry",
 } as const satisfies Record<ProviderKind, ProviderKind>;
 
 export const EFFORT_LEVELS = {

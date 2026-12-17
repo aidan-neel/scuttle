@@ -1,10 +1,5 @@
 import { omitUndefined } from "@scuttle/shared/object";
-import type {
-  AcpRegistryAgentSummary,
-  ApplyUpdateResult,
-  ProviderSnapshot,
-  ProviderUpdateStatus,
-} from "@scuttle/contracts";
+import type { ApplyUpdateResult, ProviderSnapshot, ProviderUpdateStatus } from "@scuttle/contracts";
 import { type BuiltInProviderUpdatePlan, compareSemver } from "./updateHelpers.ts";
 
 export const updatingProviderStatus = (
@@ -14,55 +9,13 @@ export const updatingProviderStatus = (
   providerId: snap.id,
   providerKind: snap.kind,
   providerName: snap.name,
-  ...(snap.acpAgentId ? { acpAgentId: snap.acpAgentId } : {}),
-  ...((snap.version ?? snap.acpVersion) ? { currentVersion: snap.acpVersion ?? snap.version } : {}),
+  ...(snap.version ? { currentVersion: snap.version } : {}),
   status: "updating",
   canSelfUpdate: false,
-  updateMethod: snap.kind === "acp-registry" ? "acp-registry" : "cli-self-update",
+  updateMethod: "cli-self-update",
   message: "Updating…",
   checkedAt,
 });
-
-export const acpProviderStatus = (
-  snap: ProviderSnapshot,
-  entry: AcpRegistryAgentSummary | undefined,
-  checkedAt: string,
-): ProviderUpdateStatus => {
-  const currentVersion = snap.acpVersion ?? snap.version;
-  const base = {
-    providerId: snap.id,
-    providerKind: snap.kind,
-    providerName: snap.name,
-    ...omitUndefined({
-      acpAgentId: snap.acpAgentId || undefined,
-      currentVersion: currentVersion || undefined,
-    }),
-    updateMethod: "acp-registry" as const,
-    checkedAt,
-  };
-  if (!entry) {
-    return {
-      ...base,
-      status: "unknown",
-      canSelfUpdate: false,
-      message: "Unable to match this agent in the ACP Registry.",
-    };
-  }
-  const cmp = compareSemver(currentVersion, entry.version);
-  const hasUpdate =
-    cmp !== null ? cmp < 0 : currentVersion !== undefined && currentVersion !== entry.version;
-  const releaseUrl = entry.website ?? entry.repository;
-  return {
-    ...base,
-    latestVersion: entry.version,
-    status: hasUpdate ? "available" : "up-to-date",
-    canSelfUpdate: true,
-    ...(releaseUrl ? { releaseUrl } : {}),
-    message: hasUpdate
-      ? `Registry v${entry.version} is available.`
-      : `Up to date (v${entry.version}).`,
-  };
-};
 
 export const staticBuiltInProviderStatus = (
   snap: ProviderSnapshot,

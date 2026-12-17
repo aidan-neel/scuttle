@@ -36,7 +36,6 @@ describe("checkAntigravityOrchestrationPolicy", () => {
     }
     expect(check("claude", "antigravity")).toContain("from Claude");
     expect(check("codex", "antigravity")).toContain("from Codex");
-    expect(check("acp-registry", "antigravity")).toContain("an ACP Registry agent");
     expect(check(undefined, "antigravity")).toContain("an unidentified caller");
   });
 
@@ -48,17 +47,16 @@ describe("checkAntigravityOrchestrationPolicy", () => {
 });
 
 describe("isAntigravityInstance", () => {
-  const acp = { kind: "acp-registry", binaryPath: "" } as const;
+  const acp = { kind: "opencode", binaryPath: "" } as const;
 
   it("recognizes Antigravity run through another provider kind", () => {
     expect(isAntigravityInstance({ kind: "antigravity", binaryPath: "" })).toBe(true);
     expect(isAntigravityInstance({ ...acp, binaryPath: "/usr/local/bin/agy" })).toBe(true);
     expect(isAntigravityInstance({ ...acp, binaryPath: "C:\\Tools\\agy.exe" })).toBe(true);
-    expect(isAntigravityInstance({ ...acp, acpAgentId: "google-antigravity" })).toBe(true);
   });
 
   it("does not match unrelated agents", () => {
-    expect(isAntigravityInstance({ ...acp, acpAgentId: "devin" })).toBe(false);
+    expect(isAntigravityInstance(acp)).toBe(false);
     expect(isAntigravityInstance({ kind: "claude", binaryPath: "/opt/agy/claude" })).toBe(false);
   });
 });

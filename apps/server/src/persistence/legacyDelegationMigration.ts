@@ -81,7 +81,6 @@ export const migrateV0ColumnsAndBackfill = (
   ensureColumn(db, "provider_configs", "home_path", "TEXT");
   ensureColumn(db, "provider_configs", "shadow_home_path", "TEXT");
   ensureColumn(db, "provider_configs", "env_json", "TEXT");
-  ensureColumn(db, "provider_configs", "acp_registry_json", "TEXT");
 
   ensureColumn(db, "threads", "session_epoch", "INTEGER NOT NULL DEFAULT 0");
   ensureColumn(db, "threads", "active_summary", "TEXT");
