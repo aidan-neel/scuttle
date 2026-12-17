@@ -98,6 +98,17 @@ const completeFirstTurn = (db: Database, threadId: string) =>
     .run(threadId, NOW, NOW);
 
 describe("agent voice", () => {
+  it("limits chat for new leads and leads with saved instructions", () => {
+    const { db, thread } = setup("claude", { instructionsMd: "Check every change." });
+    const wrapped = wrapPromptForThread({ db, thread, userPrompt: "Fix it", apiBaseUrl: API });
+    db.close();
+
+    for (const text of [defaultInstructionsMd("Demo", "demo", "/tmp/demo"), delivered(wrapped)]) {
+      expect(text).toContain("2–3 short conversational texts per turn");
+      expect(text).toContain("activity trace");
+    }
+  });
+
   it.each(ProviderKind.literals)("reaches %s unchanged and once on a fresh session", (kind) => {
     const { db, thread } = setup(kind);
     const wrapped = wrapPromptForThread({
