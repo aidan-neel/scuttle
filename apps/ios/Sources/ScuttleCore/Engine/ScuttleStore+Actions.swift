@@ -191,7 +191,7 @@ extension ScuttleStore {
         runtimeMode: String? = "full-access",
         interactionMode: String? = nil,
         environmentId: String? = nil,
-        photos: [PhotoUpload] = []
+        uploads: [AttachmentUpload] = []
     ) async throws -> ThreadDetail {
         let envId = environmentId ?? activeEnvironmentId
         let client = try await clientForEnvironment(envId)
@@ -206,7 +206,7 @@ extension ScuttleStore {
                 modelSelection: model,
                 runtimeMode: runtimeMode,
                 interactionMode: interactionMode,
-                attachments: try await client.uploadAttachments(photos)
+                attachments: try await client.uploadAttachments(uploads)
             )
         )
         if let envId {
@@ -239,7 +239,7 @@ extension ScuttleStore {
         modelSelection: ModelSelection? = nil,
         runtimeMode: String? = nil,
         interactionMode: String? = nil,
-        photos: [PhotoUpload] = [],
+        uploads: [AttachmentUpload] = [],
         existingAttachments: [ThreadAttachment]? = nil
     ) async throws -> SendTurnOutcome {
         let clock = ContinuousClock()
@@ -272,7 +272,7 @@ extension ScuttleStore {
                 modelSelection: modelSelection,
                 runtimeMode: runtimeMode,
                 interactionMode: interactionMode,
-                attachments: photos.isEmpty ? existingAttachments : try await client.uploadAttachments(photos)
+                attachments: uploads.isEmpty ? existingAttachments : try await client.uploadAttachments(uploads)
             )
         )
         let startedTurnId: String? = if case .started(let turn) = outcome { turn.id } else { nil }

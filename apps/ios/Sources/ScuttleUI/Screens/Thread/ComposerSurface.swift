@@ -7,8 +7,8 @@ enum SendState: Equatable {
 
 struct ComposerCard<Attach: View, Model: View>: View {
     @Binding var draft: String
-    @Binding var photos: [PhotoUpload]
-    let loadingPhotos: Bool
+    @Binding var uploads: [AttachmentUpload]
+    let loadingUploads: Bool
     var focused: FocusState<Bool>.Binding
     let placeholder: String
     let send: SendState
@@ -24,15 +24,15 @@ struct ComposerCard<Attach: View, Model: View>: View {
     @State private var measuredHeight: CGFloat?
 
     var body: some View {
-        let isExpanded = focused.wrappedValue || !draft.isEmpty || !photos.isEmpty || loadingPhotos
+        let isExpanded = focused.wrappedValue || !draft.isEmpty || !uploads.isEmpty || loadingUploads
         let shape = RoundedRectangle(cornerRadius: 28, style: .continuous)
         let resize: Animation? = reduced ? nil : .smooth(duration: 0.26)
         let reveal = Animation.easeOut(duration: 0.16).delay(0.12)
         let hide = Animation.easeOut(duration: 0.10)
 
         VStack(spacing: 0) {
-            if !photos.isEmpty || loadingPhotos {
-                PhotoStrip(photos: $photos, loading: loadingPhotos)
+            if !uploads.isEmpty || loadingUploads {
+                AttachmentStrip(uploads: $uploads, loading: loadingUploads)
                     .transition(reduced ? .identity : .opacity.combined(with: .scale(scale: 0.94, anchor: .bottomLeading)))
             }
             ComposerLayout(isExpanded: isExpanded) {
@@ -54,7 +54,7 @@ struct ComposerCard<Attach: View, Model: View>: View {
             }
         }
         .animation(resize, value: isExpanded)
-        .animation(resize, value: photos.count)
+        .animation(resize, value: uploads.count)
         .frame(height: measuredHeight, alignment: .bottom)
         .geometryGroup()
         .clipShape(shape)

@@ -9,7 +9,7 @@ struct TurnView: View, Equatable {
 
     let store: ScuttleStore
     let turn: ThreadTurn
-    let photos: [PhotoUpload]
+    let uploads: [AttachmentUpload]
     let isBotThread: Bool
     let sent: Date?
     let workerTitle: String?
@@ -41,7 +41,7 @@ struct TurnView: View, Equatable {
                 .accessibilityHint("Shows the full worker instructions")
             } else if !isInternal && hasMessage {
                 UserBubble(
-                    store: store, text: turn.userMessage, photos: photos,
+                    store: store, text: turn.userMessage, uploads: uploads,
                     imageIDs: turn.attachments?.compactMap(\.imageID) ?? [], primary: isBotThread, sent: sent)
             }
 
@@ -125,7 +125,7 @@ struct TurnView: View, Equatable {
     }
 
     private var hasMessage: Bool {
-        !turn.userMessage.isEmpty || !photos.isEmpty || turn.attachments?.contains { $0.imageID != nil } == true
+        !turn.userMessage.isEmpty || !uploads.isEmpty || turn.attachments?.contains { $0.imageID != nil } == true
     }
 
     private var isInternal: Bool { turn.origin == "system" || turn.origin == "bounce" }
@@ -145,7 +145,7 @@ struct TurnView: View, Equatable {
 struct UserBubble: View {
     let store: ScuttleStore
     let text: String
-    let photos: [PhotoUpload]
+    let uploads: [AttachmentUpload]
     var imageIDs: [String] = []
     var primary: Bool = false
     var sent: Date?
@@ -154,7 +154,7 @@ struct UserBubble: View {
 
     var body: some View {
         VStack(alignment: .trailing, spacing: 6) {
-            if !photos.isEmpty || !imageIDs.isEmpty {
+            if !uploads.isEmpty || !imageIDs.isEmpty {
                 ViewThatFits(in: .horizontal) {
                     attachments
                     ScrollView(.horizontal) { attachments }.defaultScrollAnchor(.trailing)
@@ -183,8 +183,8 @@ struct UserBubble: View {
 
     private var attachments: some View {
         HStack(spacing: 6) {
-            if !photos.isEmpty {
-                ForEach(photos) { photo in
+            if !uploads.isEmpty {
+                ForEach(uploads) { photo in
                     PhotoTile(id: photo.id.uuidString, size: 148) { photo.data }
                 }
             } else if let environment = store.activeEnvironmentId {

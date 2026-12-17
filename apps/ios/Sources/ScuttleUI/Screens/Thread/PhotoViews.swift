@@ -13,7 +13,7 @@ enum PhotoError: LocalizedError {
 }
 
 enum PhotoDecoder {
-    static func prepare(_ data: Data) async throws -> PhotoUpload {
+    static func prepare(_ data: Data, name: String? = nil) async throws -> PhotoUpload {
         guard let source = CGImageSourceCreateWithData(data as CFData, nil),
               let type = CGImageSourceGetType(source) as String? else { throw PhotoError.unreadable }
 
@@ -21,7 +21,10 @@ enum PhotoDecoder {
             UTType.png.identifier: .png, UTType.jpeg.identifier: .jpeg,
             UTType.gif.identifier: .gif, UTType.webP.identifier: .webp
         ]
-        if let format = formats[type], data.count <= 20 * 1024 * 1024 {
+        if let format = formats[type], data.count <= AttachmentUpload.limit {
+            if let name {
+                return AttachmentUpload(data: data, name: name, mimeType: "image/\(format.rawValue)")
+            }
             return PhotoUpload(data: data, format: format)
         }
 
@@ -101,27 +104,32 @@ struct PhotoPickerSheet: View {
 }
 #endif
 
-struct PhotoStrip: View {
-    @Binding var photos: [PhotoUpload]
+struct AttachmentStrip: View {
+    @Binding var uploads: [AttachmentUpload]
     let loading: Bool
 
     var body: some View {
         HorizontalStrip {
             HStack(spacing: 8) {
-                ForEach(photos) { photo in
-                    PhotoTile(id: photo.id.uuidString, size: 88) { photo.data }
-                        .overlay(alignment: .topTrailing) {
-                            Button { photos.removeAll { $0.id == photo.id } } label: {
-                                ScuttleIcon(.x, size: 16)
-                                    .foregroundStyle(.black)
-                                    .frame(width: 24, height: 24)
-                                    .background(.white, in: Circle())
-                                    .padding(5)
-                                    .frame(width: 44, height: 44, alignment: .topTrailing)
-                            }
-                            .accessibilityLabel("Remove photo")
-                            .buttonStyle(PressableStyle())
+                ForEach(uploads) { file in
+                    ZStack(alignment: .topTrailing) {
+                        if file.isImage {
+                            PhotoTile(id: file.id.uuidString, size: 88) { file.data }
+                        } else {
+                            FileLabel(name: file.name, size: file.formattedSize, removable: true)
                         }
+
+                        Button { uploads.removeAll { $0.id == file.id } } label: {
+                            ScuttleIcon(.x, size: 16)
+                                .foregroundStyle(.black)
+                                .frame(width: 24, height: 24)
+                                .background(.white, in: Circle())
+                                .padding(5)
+                                .frame(width: 44, height: 44, alignment: .topTrailing)
+                        }
+                        .accessibilityLabel("Remove \(file.name)")
+                        .buttonStyle(PressableStyle())
+                    }
                 }
                 if loading { ProgressView().frame(width: 88, height: 88) }
             }
