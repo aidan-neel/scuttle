@@ -95,17 +95,17 @@ final class FailedDrafts {
 
     struct Draft {
         let text: String
-        let photos: [PhotoUpload]
+        let uploads: [AttachmentUpload]
     }
 
     private var drafts: [Key: Draft] = [:]
     private(set) var version = 0
 
-    func save(_ text: String, environment: String, thread: String?, photos: [PhotoUpload] = []) {
+    func save(_ text: String, environment: String, thread: String?, uploads: [AttachmentUpload] = []) {
         let key = Key(environment: environment, thread: thread)
         let previous = drafts[key]
         let combined = [previous?.text, text].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: "\n")
-        drafts[key] = Draft(text: combined, photos: (previous?.photos ?? []) + photos)
+        drafts[key] = Draft(text: combined, uploads: (previous?.uploads ?? []) + uploads)
         version &+= 1
     }
 

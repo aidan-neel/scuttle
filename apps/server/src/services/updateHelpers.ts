@@ -155,8 +155,11 @@ export const fetchProviderVersion = async (
     });
     if (!response.ok) return undefined;
     const json: unknown = await response.json();
-    if (!isRecord(json) || typeof json["version"] !== "string") return undefined;
-    return json["version"].trim() || undefined;
+    if (!isRecord(json)) return undefined;
+    const nested = isRecord(json["info"]) ? json["info"]["version"] : undefined;
+    const version = typeof json["version"] === "string" ? json["version"] : nested;
+    if (typeof version !== "string") return undefined;
+    return version.trim() || undefined;
   } catch {
     return undefined;
   }
@@ -309,6 +312,14 @@ export const detectBuiltInUpdatePlan = (
         canSelfUpdate: resolvedPath !== undefined,
         ...(resolvedPath ? { command: [exe, "update"] as const } : {}),
         displayCommand: "devin update",
+      };
+    case "mistral-vibe":
+      return {
+        versionUrl: "https://pypi.org/pypi/mistral-vibe/json",
+        method: "uv",
+        canSelfUpdate: resolvedPath !== undefined,
+        ...(resolvedPath ? { command: ["uv", "tool", "upgrade", "mistral-vibe"] as const } : {}),
+        displayCommand: "uv tool upgrade mistral-vibe",
       };
     case "muse":
       return {

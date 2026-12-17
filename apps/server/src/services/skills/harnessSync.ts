@@ -37,6 +37,12 @@ const HARNESS_SPECS: ReadonlyArray<HarnessSpec> = [
     skillsDir: (home) => NodePath.join(home, ".agents", "skills"),
   },
   {
+    id: "mistral-vibe",
+    name: "Mistral Vibe",
+    detectDir: (home) => NodePath.join(home, ".vibe"),
+    skillsDir: (home) => NodePath.join(home, ".vibe", "skills"),
+  },
+  {
     id: "antigravity",
     name: "Antigravity",
     detectDir: (home) => NodePath.join(home, ".gemini"),

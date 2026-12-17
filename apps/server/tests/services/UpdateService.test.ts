@@ -54,6 +54,12 @@ describe("updateHelpers", () => {
     expect(devin.command).toEqual(["/bin/devin", "update"]);
     expect(devin.versionUrl).toBe("https://static.devin.ai/cli/current/manifest.json");
 
+    const vibe = detectBuiltInUpdatePlan("mistral-vibe", "/home/user/.local/bin/vibe");
+    expect(vibe.method).toBe("uv");
+    expect(vibe.canSelfUpdate).toBe(true);
+    expect(vibe.command).toEqual(["uv", "tool", "upgrade", "mistral-vibe"]);
+    expect(vibe.versionUrl).toBe("https://pypi.org/pypi/mistral-vibe/json");
+
     const bunCodex = detectBuiltInUpdatePlan("codex", "/home/user/.bun/bin/codex");
     expect(bunCodex.method).toBe("bun");
     expect(bunCodex.command).toEqual(["bun", "add", "-g", "@openai/codex@latest"]);

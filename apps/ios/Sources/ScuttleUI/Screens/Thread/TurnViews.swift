@@ -9,7 +9,7 @@ struct TurnView: View, Equatable {
 
     let store: ScuttleStore
     let turn: ThreadTurn
-    let photos: [PhotoUpload]
+    let uploads: [AttachmentUpload]
     let isBotThread: Bool
     let sent: Date?
     let workerTitle: String?
@@ -41,8 +41,8 @@ struct TurnView: View, Equatable {
                 .accessibilityHint("Shows the full worker instructions")
             } else if !isInternal && hasMessage {
                 UserBubble(
-                    store: store, text: turn.userMessage, photos: photos,
-                    imageIDs: turn.attachments?.compactMap(\.imageID) ?? [], primary: isBotThread, sent: sent)
+                    store: store, text: turn.userMessage, uploads: uploads,
+                    files: turn.attachments ?? [], primary: isBotThread, sent: sent)
             }
 
             VStack(alignment: .leading, spacing: 0) {
@@ -56,6 +56,25 @@ struct TurnView: View, Equatable {
                 }
             }
             .transition(responseTransition)
+
+            if let environment = store.activeEnvironmentId {
+                ForEach(turn.assistantAttachments ?? []) { file in
+                    VStack(alignment: .leading, spacing: 6) {
+                        AttachmentPreview(
+                            id: "\(environment)/\(file.id)", name: file.name,
+                            size: file.formattedSize, image: file.isImage
+                        ) {
+                            try await store.attachmentData(file.id, environmentId: environment)
+                        }
+
+                        if let caption = file.caption, !caption.isEmpty {
+                            Text(verbatim: caption)
+                                .font(.geist(size: 14))
+                                .foregroundStyle(palette.fgMuted)
+                        }
+                    }
+                }
+            }
 
             ForEach(pendingApprovals) { approval in
                 if approval.prompts.isEmpty {
@@ -125,7 +144,7 @@ struct TurnView: View, Equatable {
     }
 
     private var hasMessage: Bool {
-        !turn.userMessage.isEmpty || !photos.isEmpty || turn.attachments?.contains { $0.imageID != nil } == true
+        !turn.userMessage.isEmpty || !uploads.isEmpty || turn.attachments?.isEmpty == false
     }
 
     private var isInternal: Bool { turn.origin == "system" || turn.origin == "bounce" }
@@ -145,16 +164,18 @@ struct TurnView: View, Equatable {
 struct UserBubble: View {
     let store: ScuttleStore
     let text: String
-    let photos: [PhotoUpload]
-    var imageIDs: [String] = []
+    let uploads: [AttachmentUpload]
+    var files: [ThreadAttachment] = []
     var primary: Bool = false
     var sent: Date?
+
+    @Environment(\.entityKeys) private var keys
 
     @Environment(\.palette) private var palette
 
     var body: some View {
         VStack(alignment: .trailing, spacing: 6) {
-            if !photos.isEmpty || !imageIDs.isEmpty {
+            if !uploads.isEmpty || !files.isEmpty {
                 ViewThatFits(in: .horizontal) {
                     attachments
                     ScrollView(.horizontal) { attachments }.defaultScrollAnchor(.trailing)
@@ -162,7 +183,9 @@ struct UserBubble: View {
             }
 
             if !text.isEmpty {
-                Text(verbatim: text)
+                let runs = MarkdownInline.parse(text, keys: keys, userMessage: true)
+                Text(InlineMarkdown.attributed(runs, palette: palette, size: 17.5))
+                    .tint(primary ? palette.onPrimary : palette.accentText)
                     .font(.geist(size: 17.5))
                     .foregroundStyle(primary ? palette.onPrimary : palette.fg)
                     .lineSpacing(4)
@@ -183,14 +206,28 @@ struct UserBubble: View {
 
     private var attachments: some View {
         HStack(spacing: 6) {
-            if !photos.isEmpty {
-                ForEach(photos) { photo in
-                    PhotoTile(id: photo.id.uuidString, size: 148) { photo.data }
+            if !uploads.isEmpty {
+                ForEach(uploads) { file in
+                    AttachmentPreview(
+                        id: file.id.uuidString, name: file.name, size: file.formattedSize,
+                        image: file.isImage, compact: true
+                    ) { file.data }
                 }
-            } else if let environment = store.activeEnvironmentId {
-                ForEach(imageIDs, id: \.self) { id in
-                    PhotoTile(id: id, size: 148) {
-                        try await store.photoData(id, environmentId: environment)
+            } else {
+                ForEach(Array(files.enumerated()), id: \.offset) { _, file in
+                    if let id = file.id, let environment = store.activeEnvironmentId {
+                        AttachmentPreview(
+                            id: "\(environment)/\(id)", name: file.name, size: file.formattedSize,
+                            image: file.isImage, compact: true
+                        ) {
+                            try await store.attachmentData(id, environmentId: environment)
+                        }
+                    } else if let content = file.content {
+                        AttachmentPreview(
+                            id: file.name, name: file.name, size: file.formattedSize, image: false
+                        ) { Data(content.utf8) }
+                    } else {
+                        FileLabel(name: file.name, size: file.formattedSize ?? file.path)
                     }
                 }
             }

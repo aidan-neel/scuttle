@@ -43,6 +43,9 @@ struct ThreadScreen: View {
             } else {
                 VStack(spacing: 0) {
                     viewport
+                        .environment(\.transcriptStore, store)
+                        .environment(\.transcriptEnvironment, store.activeEnvironmentId)
+                        .environment(\.entityKeys, entityKeys)
                     dock
                 }
                 .task(id: "\(store.activeEnvironmentId ?? ""):\(threadId)") {
@@ -54,6 +57,13 @@ struct ThreadScreen: View {
                 }
             }
         }
+    }
+
+    private var entityKeys: [String: EntityLink] {
+        let workspace = store.activeWorkspace
+        return EntityLink.keys(
+            projectId: thread?.projectId, agents: workspace.agents, threads: workspace.threads,
+            issues: workspace.issues ?? [], workers: store.activeConnection?.workers ?? [])
     }
 
     private var viewport: some View {
@@ -241,7 +251,7 @@ struct ThreadScreen: View {
                 }
 
                 TurnView(
-                    store: store, turn: turn, photos: entry.message?.photos ?? [],
+                    store: store, turn: turn, uploads: entry.message?.uploads ?? [],
                     isBotThread: isBot, sent: entry.message?.sent,
                     workerTitle: turn.id == detail.turns.first?.id ? detail.thread.worker?.title : nil,
                     streaming: streaming?.turnId == turn.id ? streaming : nil,
@@ -256,9 +266,9 @@ struct ThreadScreen: View {
         }
     }
 
-    private func beginSend(_ prompt: String?, photos: [PhotoUpload]) {
+    private func beginSend(_ prompt: String?, uploads: [AttachmentUpload]) {
         outgoing = prompt.map {
-            OutgoingMessage(prompt: $0, index: state?.detail?.turns.count ?? 0, photos: photos)
+            OutgoingMessage(prompt: $0, index: state?.detail?.turns.count ?? 0, uploads: uploads)
         }
 
         if prompt != nil { following = true }
@@ -269,7 +279,7 @@ struct ThreadScreen: View {
         retryError = nil
         Task {
             guard env == store.activeEnvironmentId else { return }
-            beginSend(turn.userMessage, photos: [])
+            beginSend(turn.userMessage, uploads: [])
             let retryID = outgoing?.id
 
             do {

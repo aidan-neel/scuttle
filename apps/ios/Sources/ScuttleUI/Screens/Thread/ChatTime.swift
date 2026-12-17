@@ -45,7 +45,7 @@ struct TurnTime: View {
 struct OutgoingMessage {
     let prompt: String
     let index: Int
-    let photos: [PhotoUpload]
+    let uploads: [AttachmentUpload]
     let sent = Date()
     let id = UUID().uuidString
 }

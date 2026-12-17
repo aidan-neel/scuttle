@@ -43,6 +43,7 @@ extension ScuttleStore {
             changed = true
         case .threadDeleted(let id):
             threads.removeAll { $0.id == id }
+            conn.workers.removeAll { $0.childThreadId == id }
             delegations.removeAll { $0.parentThreadId == id || $0.childThreadId == id }
             questions.removeAll { $0.parentThreadId == id || $0.childThreadId == id }
             threadsChanged = true
@@ -85,6 +86,10 @@ extension ScuttleStore {
         case .delegationUpserted(let delegation):
             let previous = delegations.first { $0.id == delegation.id }
             upsert(&delegations, delegation)
+            let link = WorkerLink(
+                childThreadId: delegation.childThreadId, key: delegation.key,
+                title: delegation.title, status: delegation.status)
+            upsert(&conn.workers, link, prepend: true)
             applyDelegationChange(
                 from: previous, to: delegation, agents: &agents, threads: threads)
             changed = true

@@ -10,6 +10,7 @@ describe("harness auto-load table", () => {
     expect(autoloadedRootFiles("codex", none)).toEqual(["AGENTS.md"]);
     expect(autoloadedRootFiles("cursor", none)).toEqual(["AGENTS.md"]);
     expect(autoloadedRootFiles("devin", none)).toEqual(["AGENTS.md"]);
+    expect(autoloadedRootFiles("mistral-vibe", none)).toEqual(["AGENTS.md"]);
     expect(autoloadedRootFiles("copilot", none)).toEqual(["AGENTS.md", "CLAUDE.md", "GEMINI.md"]);
   });
 

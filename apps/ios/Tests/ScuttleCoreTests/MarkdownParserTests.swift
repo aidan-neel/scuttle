@@ -15,6 +15,13 @@ struct MarkdownParserTests {
         #expect(InlineMarkdown.botPreview("Ready", palette: .obsidian) == "Ready")
     }
 
+    @MainActor @Test func nestedIssueLinksKeepVisibleLabelsAndClickableDestinations() {
+        let source = "Astra **[SCUT-4](scuttle-thread://worker)** (tracked under [SCUT-1](scuttle-issue://ticket))"
+        let text = InlineMarkdown.attributed(source, palette: .obsidian, size: 15)
+        #expect(String(text.characters) == "Astra SCUT-4 (tracked under SCUT-1)")
+        #expect(text.runs.compactMap { $0.link?.absoluteString } == ["scuttle-thread://worker", "scuttle-issue://ticket"])
+    }
+
     @MainActor @Test func workerLinksKeepTheirLabelAndDestinationOutsideCode() {
         let reference = "[PARC-2](scuttle-thread://worker-2)"
         let link = InlineMarkdown.attributed(reference, palette: .obsidian, size: 15)

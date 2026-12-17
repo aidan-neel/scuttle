@@ -8,7 +8,7 @@ import {
   type ThreadAttachment,
 } from "@scuttle/contracts";
 import type { HarnessTurnInput, ResolvedAttachment } from "../providers/types.ts";
-import { tryReadStoredAttachment } from "./AttachmentService.ts";
+import { findStoredAttachment, tryReadStoredAttachment } from "./AttachmentService.ts";
 import type { TurnLaunchOptions } from "./turnRunner.ts";
 
 export const buildHarnessTurnInput = (input: {
@@ -54,6 +54,16 @@ export const resolveTurnAttachments = (
   const images: ResolvedAttachment[] = [];
   const textOnly: ThreadAttachment[] = [];
   for (const attachment of attachments) {
+    if (attachment.kind === "file" && attachment.id) {
+      const file = findStoredAttachment(db, attachment.id);
+      if (file?.attachment.kind === "file") {
+        const { url: _url, ...metadata } = file.attachment;
+        persisted.push(metadata);
+        textOnly.push({ ...metadata, path: file.path });
+        continue;
+      }
+    }
+
     const stored = attachment.id !== undefined ? tryReadStoredAttachment(db, attachment.id) : null;
     if (stored) {
       images.push(stored);

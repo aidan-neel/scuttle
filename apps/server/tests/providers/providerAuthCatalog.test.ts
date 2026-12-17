@@ -18,6 +18,7 @@ const KINDS: ReadonlyArray<ProviderKind> = [
   "copilot",
   "muse",
   "devin",
+  "mistral-vibe",
   "cursor",
 ];
 
@@ -131,6 +132,22 @@ describe("auth catalog", () => {
     expect(spec.apiKey?.sink).toEqual({ kind: "env", name: "DEVIN_API_KEY" });
     expect(spec.apiKey?.verify("test")).toEqual({
       url: "https://api.devin.ai/v3/self",
+      headers: { Authorization: "Bearer test" },
+    });
+  });
+
+  it("recognizes Mistral Vibe setup, API keys, and model verification", () => {
+    expect(getAuthCapabilities("mistral-vibe").login).toEqual({
+      kind: "terminal",
+      command: "vibe --setup",
+    });
+    const spec = getAuthRuntimeSpec("mistral-vibe");
+    expect(spec.signOutArgs).toBeNull();
+    expect(spec.apiKey?.sink).toEqual({ kind: "env", name: "MISTRAL_API_KEY" });
+    expect(spec.apiKey?.format.test("a".repeat(32))).toBe(true);
+    expect(spec.apiKey?.format.test("not-a-mistral-key")).toBe(false);
+    expect(spec.apiKey?.verify("test")).toEqual({
+      url: "https://api.mistral.ai/v1/models",
       headers: { Authorization: "Bearer test" },
     });
   });

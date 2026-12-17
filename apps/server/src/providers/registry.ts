@@ -9,6 +9,7 @@ import { devinAdapter } from "./devinAdapter.ts";
 import { museAdapter } from "./museAdapter.ts";
 import { hydrateShellPath } from "./shellPath.ts";
 import type { HarnessAdapter } from "./types.ts";
+import { vibeAdapter } from "./vibeAdapter.ts";
 
 const ADAPTERS: Record<ProviderKind, ProbeableAdapter> = {
   claude: claudeAdapter,
@@ -18,6 +19,7 @@ const ADAPTERS: Record<ProviderKind, ProbeableAdapter> = {
   copilot: createAcpAdapter("copilot"),
   muse: museAdapter,
   devin: devinAdapter,
+  "mistral-vibe": vibeAdapter,
   cursor: cursorAdapter,
 };
 

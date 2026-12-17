@@ -43,6 +43,17 @@ struct ProviderCatalogTests {
         #expect(catalog.rows.map { $0.primary.provider.displayName } == ["Devin", "Team Devin"])
     }
 
+    @Test func mistralVibeCatalogPreservesInstanceNamesAndFallsBackToTheBrand() {
+        let workspace = WorkspaceSnapshot(providers: [
+            ProviderSnapshot(id: "mistral-vibe", kind: "mistral-vibe"),
+            ProviderSnapshot(id: "mistral-vibe-work", kind: "mistral-vibe", name: "Work Vibe")
+        ])
+        let catalog = ProviderCatalog([WorkspacePool.Target(id: "pc", name: "PC", workspace: workspace)])
+
+        #expect(catalog.rows.map { $0.primary.provider.displayName } == ["Mistral Vibe", "Work Vibe"])
+        #expect(ProviderCatalog.brandName(for: "mistral-vibe") == "Mistral Vibe")
+    }
+
     @Test func pooledRowsCountOnlyDistinctReadyModelsAndKeepAllSetupTargets() throws {
         let targets = ["one", "two", "three"].map { id in
             WorkspacePool.Target(id: id, name: id, workspace: WorkspaceSnapshot(providers: [

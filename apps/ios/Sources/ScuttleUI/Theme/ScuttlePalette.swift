@@ -39,6 +39,7 @@ struct ScuttlePalette: Sendable, Equatable {
         case "muse": Color(hex: isDark ? 0xE86AD6 : 0xB23AA3)
         case "cursor": fg
         case "devin": Color(hex: isDark ? 0x42C7EE : 0x006C95)
+        case "mistral-vibe": Color(hex: isDark ? 0xFF8205 : 0xC2410C)
         default: Color(hex: isDark ? 0xC9A26B : 0x9A6B2E)
         }
     }

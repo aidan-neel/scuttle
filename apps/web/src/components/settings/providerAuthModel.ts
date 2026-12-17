@@ -111,6 +111,7 @@ export const isLoginCancellable = (state: ProviderLoginState): boolean =>
 const API_KEY_HELP: Partial<Record<ProviderKind, string>> = {
   copilot:
     "Use a fine-grained token with the Copilot Requests permission. Classic ghp_ tokens don't work.",
+  "mistral-vibe": "Create a 32-character Mistral API key in Code › Extensions › Vibe CLI.",
 };
 
 export const apiKeyHelp = (kind: ProviderKind): string | null => API_KEY_HELP[kind] ?? null;

@@ -2,6 +2,7 @@ import type { ProviderKind } from "@scuttle/contracts";
 import { siClaude, siGithubcopilot } from "simple-icons";
 import antigravitySvg from "@/assets/antigravity.svg";
 import devinSvg from "@/assets/devin.svg";
+import mistralVibeSvg from "@/assets/mistral-vibe.svg";
 import museSvg from "@/assets/muse.svg";
 import { cn } from "@/lib/utils";
 
@@ -10,6 +11,7 @@ export type Brand = ProviderKind;
 const IMAGE_BRANDS = {
   antigravity: { src: antigravitySvg, alt: "Antigravity" },
   devin: { src: devinSvg, alt: "Devin" },
+  "mistral-vibe": { src: mistralVibeSvg, alt: "Mistral Vibe" },
   muse: { src: museSvg, alt: "Muse Code" },
 };
 
@@ -54,7 +56,12 @@ export function BrandLogo({
   readonly brand: Brand;
   readonly className?: string | undefined;
 }) {
-  if (brand === "antigravity" || brand === "devin" || brand === "muse") {
+  if (
+    brand === "antigravity" ||
+    brand === "devin" ||
+    brand === "mistral-vibe" ||
+    brand === "muse"
+  ) {
     return (
       <img
         {...IMAGE_BRANDS[brand]}

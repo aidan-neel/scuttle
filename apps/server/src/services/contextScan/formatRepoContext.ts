@@ -18,6 +18,7 @@ export const autoloadedRootFiles = (
     case "codex":
     case "cursor":
     case "devin":
+    case "mistral-vibe":
       return ["AGENTS.md"];
     case "opencode":
       return presentRootNames.has("AGENTS.md") ? ["AGENTS.md"] : ["CLAUDE.md"];
