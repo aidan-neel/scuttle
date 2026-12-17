@@ -4,6 +4,24 @@ Scuttle is a local-first app. Your threads, prompts, replies, code, and API keys
 machine. This page lists the small amount of data that can leave it, and how to turn each part
 off.
 
+## Secret Vault
+
+When an agent asks for a secret, saving is optional. Choose **Save encrypted in Vault** or add a
+credential in **Settings → Secrets**. The vault belongs to the Scuttle server handling the request,
+including when you work on a linked machine. It is shared across projects on that server.
+
+Scuttle encrypts each value with AES-256-GCM in `secrets/vault.enc.json` under the server data
+directory. The separate `secrets/vault.key` file is on the same machine. Anyone who can read both
+files can decrypt the values, including programs running under your account. Protect both files
+and their backups. Losing the key prevents recovery. Names, labels, timestamps, IDs, and the last
+four characters of values longer than 12 characters are visible metadata. Keep sensitive text out
+of names and labels.
+
+An agent can suggest a name. You choose the saved secret and select **Send securely** for each
+request. Scuttle resolves the value on the server and delivers a one-use reference or, for file
+delivery, a temporary private plaintext file. Only approve requests from agents you trust.
+Deleting a saved entry does not revoke the credential at its provider or undo previous deliveries.
+
 ## Usage metrics (on by default, opt out in one click)
 
 Scuttle sends usage counts to Scuttle Connect so we can see which providers and models people use
