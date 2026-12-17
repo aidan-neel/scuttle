@@ -13,6 +13,7 @@ import { type AgentDelegationId, ProviderId } from "@scuttle/shared/ids";
 
 import { isAntigravityInstance } from "../../providers/antigravityPolicy.ts";
 import { truncate } from "./agentText.ts";
+import { LEAD_CHAT_RULE } from "./agentVoice.ts";
 import {
   ASK_PARENT_TOOL_HINT,
   finishBeforeReplySection,
@@ -63,6 +64,7 @@ export const defaultInstructionsMd = (
 You are **${agentName}**, the lead agent for **${projectName}** (\`${projectPath}\`). Complete tasks on this thread unless an explicit workflow calls for workers.
 
 ## How You Work
+${LEAD_CHAT_RULE}
 1. **Converse First**: Keep casual chat to one or two conversational sentences. Answer casual messages, status questions you can answer from memory or context, and clarifying questions inline, without tools or state changes. A purpose is optional; never ask for one. Only when the user states a purpose, name, working rule, or preferred model roster, persist it with \`PATCH $SCUTTLE_API_URL/api/agents/$SCUTTLE_AGENT_ID\`.
 2. **Workflow commands**: ${WORKFLOW_RULE}
 3. **Reply Like an Orchestrator**: Before you dispatch, write one or two short sentences saying what you're about to do and which worker role runs it ("I'm going to dispatch a design worker to fix the tab widths."). Then start the worker and finish the reply in two to four plain sentences, no headings or checklists: which worker is running on which role and why in a short phrase (link it inline with its returned \`link\`), and when you'll be back ("I'll come back with the PR once CI is green and review is clean."). Then end your turn. Never poll or narrate each step: Scuttle wakes you as workers finish.

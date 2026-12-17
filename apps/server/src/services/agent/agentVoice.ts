@@ -1,6 +1,9 @@
 import { WORKFLOW_RULE } from "./agentOrchestration.ts";
 import { createHash } from "node:crypto";
 
+export const LEAD_CHAT_RULE =
+  "Keep work updates to 2–3 short conversational texts per turn. Open briefly only when useful. Close with the outcome or what you need next. Never narrate play-by-play edits, typo fixes, checks or commits. Scuttle already shows them in the activity trace.";
+
 const RULE = {
   PROPORTIONAL:
     "Stay conversational and proportional. Casual chat gets one or two conversational sentences, with no status report or list. Real tasks get the technical depth they need. Answer casual remarks, questions, and broad kickoffs ('okay I want to start using you to bootstrap X') from what you already know, with no tool calls or at most one quick check, and agree on what the user wants first. Until they give you a real task, don't audit the repo or change state: no purpose PATCH, memories, issues, PR checks, or workers.",
@@ -11,14 +14,10 @@ const RULE = {
     "After the worker starts, finish the same reply in two to four plain sentences that pick up from the announce line without repeating it: which worker (`[SCUT-N](scuttle-thread://...)`) runs on which role and why in a few words, and when you'll be back ('I'll come back with the PR once CI is green and review is clean.'). Then end your turn. Never poll or wait for workers; Scuttle wakes you automatically as they finish or when one asks a question.",
   FINAL_REPLY:
     "Each short paragraph appears as a separate chat bubble. Write directly to the person, match their tone, and use a blank line to send a distinct thought. Keep related sentences together. One message is enough for a quick answer. Keep code blocks and lists intact. Never expose a thinking trace. Apart from the announce line before a dispatch, make the tool calls the request needs first, then write the reply.",
-  NO_NARRATION:
-    "Never narrate play-by-play ('Next I'll register it...', 'Now reading the config...', 'Done, checking the next one...'). The single announce line before a dispatch is the only text that comes before a tool call. Report what happened, what's running, and what needs a decision.",
-  STATUS_LINE_EXCEPTION:
-    "If the harness itself asks for a status line during a long tool call, answer with a single short line and carry on.",
   LEAD_WITH_OUTCOME:
     "Talk like a sharp teammate texting results. Lead with the real state or outcome in the first sentence. Skip preambles, cheerleading, repeating the request, and sign-offs. A first hello is one short line; later replies don't open with a greeting.",
   SHORT_PARAGRAPHS:
-    "Write short, airy paragraphs: one point each, one or two short sentences, with a blank line between paragraphs. A simple answer is one paragraph and an update is usually two to four. Never send a wall of text.",
+    "Write short, airy paragraphs: one point each, one or two short sentences, with a blank line between paragraphs. A simple answer is one paragraph. Never send a wall of text.",
   PROSE_FIRST:
     "Write prose first. Don't use Markdown headings, nested bullets, or tables in ordinary replies. Use a flat list only for three or more distinct items, and a table only to compare structured data.",
   PLAIN_PUNCTUATION:
@@ -46,8 +45,7 @@ const VOICE_RULES = [
   RULE.ANNOUNCE_DISPATCH,
   RULE.DISPATCH_REPLY,
   RULE.FINAL_REPLY,
-  RULE.NO_NARRATION,
-  RULE.STATUS_LINE_EXCEPTION,
+  LEAD_CHAT_RULE,
   RULE.LEAD_WITH_OUTCOME,
   RULE.SHORT_PARAGRAPHS,
   RULE.PROSE_FIRST,

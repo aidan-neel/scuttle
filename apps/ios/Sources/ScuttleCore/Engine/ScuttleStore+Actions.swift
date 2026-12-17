@@ -385,7 +385,8 @@ extension ScuttleStore {
                 id: request.id, threadId: threadId, turnId: request.turnId,
                 kind: request.kind, title: request.title, description: request.description,
                 command: request.command, options: request.options, questions: request.questions, status: "resolved",
-                selectedOptionId: response.optionId, createdAt: request.createdAt)
+                selectedOptionId: response.optionId, assistantMessageOffset: request.assistantMessageOffset,
+                createdAt: request.createdAt)
             optimistic = resolved
             applyApproval(resolved, environmentId: env, optimistic: true)
             threadDetails[threadId]?.error = nil

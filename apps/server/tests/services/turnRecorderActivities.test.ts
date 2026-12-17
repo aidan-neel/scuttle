@@ -182,6 +182,31 @@ describe("turnRecorder settlement batch", () => {
 });
 
 describe("turnRecorder activity writes", () => {
+  it("publishes and reloads a question at the streamed reply offset", () => {
+    const { db, turn, bus, recorder, cleanup } = setup();
+    try {
+      const before = "Ready 🚀";
+      recorder.handleEvent({ kind: "assistant.delta", text: before });
+      recorder.handleEvent({
+        kind: "approval.requested",
+        requestId: "pick",
+        approvalKind: "question",
+        title: "Which project?",
+        options: [],
+        resolve: () => {},
+      });
+      recorder.handleEvent({ kind: "assistant.delta", text: "\n\nDone." });
+
+      const event = bus.published.find((item) => item.kind === "approval.updated");
+      expect(event?.approval.assistantMessageOffset).toBe(before.length);
+      expect(readTurnChildren(db, turn.id).approvals[0]?.assistantMessageOffset).toBe(
+        before.length,
+      );
+    } finally {
+      cleanup();
+    }
+  });
+
   it("buffers activity writes, publishes every event, and flushes at approvals and settlement", () => {
     const { db, turn, bus, statuses, recorder, cleanup } = setup();
     try {

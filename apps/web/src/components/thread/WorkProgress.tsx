@@ -185,9 +185,11 @@ function TraceStep({ step, live }: { readonly step: ActivityItem; readonly live:
 export function WorkProgress({
   turn,
   sender,
+  pendingSecret = false,
 }: {
   readonly turn: ThreadTurn;
   readonly sender?: string | undefined;
+  readonly pendingSecret?: boolean;
 }) {
   const receipt = turn.status === "completed" && sender !== undefined;
   const [toggled, setToggled] = useState<boolean | null>(null);
@@ -203,7 +205,9 @@ export function WorkProgress({
   const hasTrace = allSteps.length > 0 || turn.thinkingText.trim().length > 0;
   const failed = receipt ? failedCount(turn) : 0;
   const shown = open && (steps.length > 0 || thinking.length > 0);
-  const reveal = useWorkReveal(turn);
+  const waiting =
+    working && (pendingSecret || turn.approvals.some((item) => item.status === "pending"));
+  const reveal = useWorkReveal(turn, waiting);
   const error = failureError(turn);
   const failure = error.length > 0;
 
@@ -241,7 +245,13 @@ export function WorkProgress({
               "enabled:cursor-pointer",
             )}
           >
-            {receipt ? <span className="truncate">Activity</span> : <StatusClock turn={turn} />}
+            {waiting ? (
+              "Waiting for an answer"
+            ) : receipt ? (
+              <span className="truncate">Activity</span>
+            ) : (
+              <StatusClock turn={turn} />
+            )}
             {hasTrace && (
               <Icon
                 icon={ChevronRightIcon}

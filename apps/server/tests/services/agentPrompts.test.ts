@@ -34,9 +34,7 @@ describe("default bot instructions", () => {
     expect(AGENT_VOICE_GUIDELINES).toContain("then call `scuttle_delegate_task`");
     expect(AGENT_VOICE_GUIDELINES).toContain("without repeating it");
     expect(AGENT_VOICE_GUIDELINES).toContain("Never narrate play-by-play");
-    expect(AGENT_VOICE_GUIDELINES).toContain(
-      "The single announce line before a dispatch is the only text that comes before a tool call.",
-    );
+    expect(AGENT_VOICE_GUIDELINES).toContain("Apart from the announce line before a dispatch");
     expect(AGENT_VOICE_GUIDELINES).not.toContain("one final, permanent message");
     expect(AGENT_VOICE_GUIDELINES).not.toContain("The one exception");
   });

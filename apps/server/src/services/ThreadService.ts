@@ -448,6 +448,7 @@ const make = Effect.gen(function* () {
   ) {
     yield* requireThread(threadId);
     return yield* askUserOnThread({
+      liveTurnBuffer,
       db,
       eventBus,
       activeRuns,

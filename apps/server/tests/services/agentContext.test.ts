@@ -103,7 +103,8 @@ describe("agentContext & check-in scheduler", () => {
           expect(recordedPrompts[0]!.prompt).toContain(
             "Each short paragraph appears as a separate chat bubble",
           );
-          expect(recordedPrompts[0]!.prompt).toContain("status line during a long tool call");
+          expect(recordedPrompts[0]!.prompt).toContain("2–3 short conversational texts per turn");
+          expect(recordedPrompts[0]!.prompt).not.toContain("status line during a long tool call");
           expect(recordedPrompts[0]!.prompt).toContain("Stay conversational and proportional.");
           expect(recordedPrompts[0]!.prompt).toContain("Work inline by default.");
           expect(recordedPrompts[0]!.prompt).toContain("Write short, airy paragraphs");

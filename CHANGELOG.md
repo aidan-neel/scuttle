@@ -54,6 +54,9 @@
 
 ### Bot conversations
 
+- Lead bots now aim for two or three short messages per turn. Follow individual steps in the activity trace.
+- **Waiting for an answer** replaces the timer while a turn needs your input. You can still expand the trace.
+- On web and desktop, answers stay where the bot asked the question. The avatar stays beside the last text bubble.
 - Long messages keep their line breaks when a new reply starts, so the worker list stays in place.
 - When a provider repeats a failure as its reply, the conversation shows the error once and keeps any distinct partial answer.
 - Create Bot keeps Cancel and Create Bot in reach on short screens. Shape and color choices wrap on narrow screens.

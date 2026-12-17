@@ -346,6 +346,7 @@ public struct ApprovalOption: Codable, Sendable, Equatable, Identifiable {
 }
 
 public struct PendingApproval: Codable, Sendable, Equatable, Identifiable {
+    public let assistantMessageOffset: Int?
     public let id: String
     public let threadId: String
     public let turnId: String
@@ -371,8 +372,10 @@ public struct PendingApproval: Codable, Sendable, Equatable, Identifiable {
         questions: [InputQuestion]? = nil,
         status: String = "pending",
         selectedOptionId: String? = nil,
+        assistantMessageOffset: Int? = nil,
         createdAt: String
     ) {
+        self.assistantMessageOffset = assistantMessageOffset
         self.id = id
         self.threadId = threadId
         self.turnId = turnId
@@ -393,7 +396,8 @@ public struct PendingApproval: Codable, Sendable, Equatable, Identifiable {
         PendingApproval(
             id: id, threadId: threadId, turnId: turnId, kind: kind, title: title,
             description: description, command: command, options: options, questions: questions,
-            status: status, selectedOptionId: selectedOptionId, createdAt: createdAt)
+            status: status, selectedOptionId: selectedOptionId,
+            assistantMessageOffset: assistantMessageOffset, createdAt: createdAt)
     }
 }
 

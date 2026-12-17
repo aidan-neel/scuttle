@@ -36,11 +36,12 @@ struct ChatInteractionTests {
     @Test func questionsUseTheirOwnOptionsAndEncodeAnswersByQuestionID() throws {
         let json = """
         {"id":"a","threadId":"t","turnId":"r","kind":"question","title":"Question","status":"pending",
-         "createdAt":"2026-12-15T00:15:00Z","options":[],"questions":[
+         "createdAt":"2026-12-15T00:15:00Z","assistantMessageOffset":8,"options":[],"questions":[
            {"id":"q1","question":"Which one?","options":[{"id":"cancel","label":"Cancel the job"}]},
            {"id":"q2","question":"Platforms?","multiSelect":true,"options":[]}]}
         """
         let approval = try JSONDecoder().decode(PendingApproval.self, from: Data(json.utf8))
+        #expect(approval.withStatus("resolved").assistantMessageOffset == 8)
         #expect(approval.prompts.first?.options.first?.id == "cancel")
         let payload = approval.submission(["q1": .single("cancel"), "q2": .multiple(["ios", "mac"])])
         let data = try JSONEncoder().encode(payload)
