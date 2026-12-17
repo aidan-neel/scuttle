@@ -100,6 +100,7 @@ public struct EnvironmentConnectionState: Sendable, Equatable {
     public let environmentId: String
     public var transport: TransportTelemetry
     public var workspace: WorkspaceSnapshot?
+    public internal(set) var workers: [WorkerLink] = []
     public var refreshing: Bool
     public var activeThreads: Int
     public var unreadApprovals: Int
@@ -413,6 +414,12 @@ public final class ScuttleStore {
         case .modelTiersUpdated(let tiers): modelTiers = tiers
         case .agentUpserted(let a): upsert(&agents, a)
         case .agentDeleted(let id): agents.removeAll { $0.id == id }
+        case .delegationUpserted(let worker):
+            let link = WorkerLink(
+                childThreadId: worker.childThreadId, key: worker.key, title: worker.title, status: worker.status)
+            upsert(&conn.workers, link, prepend: true)
+            setConnection(conn, for: envId, invalidatesThreads: false)
+            return
         case .issueUpserted(let i): upsert(&issues, i)
         case .issueDeleted(let id): issues.removeAll { $0.id == id }
         default:

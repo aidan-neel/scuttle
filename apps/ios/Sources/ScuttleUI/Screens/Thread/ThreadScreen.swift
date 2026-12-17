@@ -43,6 +43,9 @@ struct ThreadScreen: View {
             } else {
                 VStack(spacing: 0) {
                     viewport
+                        .environment(\.transcriptStore, store)
+                        .environment(\.transcriptEnvironment, store.activeEnvironmentId)
+                        .environment(\.entityKeys, entityKeys)
                     dock
                 }
                 .task(id: "\(store.activeEnvironmentId ?? ""):\(threadId)") {
@@ -54,6 +57,13 @@ struct ThreadScreen: View {
                 }
             }
         }
+    }
+
+    private var entityKeys: [String: EntityLink] {
+        let workspace = store.activeWorkspace
+        return EntityLink.keys(
+            projectId: thread?.projectId, agents: workspace.agents, threads: workspace.threads,
+            issues: workspace.issues ?? [], workers: store.activeConnection?.workers ?? [])
     }
 
     private var viewport: some View {
