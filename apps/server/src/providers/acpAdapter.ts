@@ -32,6 +32,7 @@ import {
   startFirstTokenClock,
   startProbe,
 } from "./adapterSupport.ts";
+import { antigravityProbeEnv } from "./antigravityPolicy.ts";
 import {
   getBuiltInProviderSpec,
   parseVersionNumber,
@@ -334,7 +335,7 @@ export const createAcpAdapter = (kind: AcpProviderKind): ProbeableAdapter => ({
         command: binary,
         args: buildAcpArgs(kind, runtime, config.launchArgs),
         cwd: NodeOS.homedir(),
-        env: runtime.env,
+        env: antigravityProbeEnv(config, runtime.env),
         replaceEnv: true,
       });
       return {
