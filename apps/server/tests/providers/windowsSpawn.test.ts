@@ -26,7 +26,7 @@ IF EXIST "%dp0%\\node.exe" (
 endLocal & goto #_undefined_# 2>NUL || title %COMSPEC% & "%_prog%"  "%dp0%\\node_modules\\muse\\bin\\muse.js" %*
 `;
 
-const MUSE_ARGS = ["acp", "-c", 'reasoning_effort="high"'];
+const MUSE_ARGS = ["serve", "-c", 'reasoning_effort="high"'];
 
 const writeNpmShim = (root: string, options: { readonly withBundledNode?: boolean } = {}) => {
   const bin = NodePath.join(root, "node_modules", "muse", "bin");

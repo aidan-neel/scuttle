@@ -8,6 +8,7 @@
 
 ### Providers
 
+- Muse Code now uses `muse serve` for model discovery, resumed conversations, tool approvals, and questions. Run `muse login` or set `META_API_KEY` to use Meta models.
 - Scuttle now supports only built-in providers and their additional accounts. Upgrading removes configurations for agents installed from the registry. Existing conversations stay on your machine. Select a supported provider to continue them.
 
 ### Connect
