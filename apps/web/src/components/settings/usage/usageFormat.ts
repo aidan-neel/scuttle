@@ -11,6 +11,7 @@ export const PROVIDER_META: Record<
   copilot: { label: "GitHub Copilot", color: "var(--usage-copilot)" },
   muse: { label: "Muse Code", color: "var(--usage-muse)" },
   devin: { label: "Devin", color: "var(--usage-devin)" },
+  "mistral-vibe": { label: "Mistral Vibe", color: "var(--usage-mistral-vibe)" },
 };
 
 export const RANGE_OPTIONS: ReadonlyArray<{ readonly value: UsageRange; readonly label: string }> =

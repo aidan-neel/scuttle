@@ -23,6 +23,16 @@ struct ProviderCatalog {
     let rows: [Row]
     var readyCount: Int { rows.count { $0.primary.provider.isReady } }
 
+    static func brandName(for kind: String) -> String {
+        switch kind.lowercased() {
+        case "claude": "Claude Code"
+        case "copilot": "GitHub Copilot"
+        case "muse": "Muse Code"
+        case "mistral-vibe": "Mistral Vibe"
+        default: kind.replacingOccurrences(of: "-", with: " ").capitalized
+        }
+    }
+
     init(_ targets: [WorkspacePool.Target]) {
         let hosts = targets.flatMap { target in
             target.workspace.providers.map { Host(environmentId: target.id, provider: $0) }

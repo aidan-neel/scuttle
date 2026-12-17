@@ -199,6 +199,12 @@ public enum PreviewFixtures {
                 models: [ProviderModelInfo(id: "swe", label: "SWE")]
             ),
             ProviderSnapshot(
+                id: "mistral-vibe",
+                kind: "mistral-vibe",
+                name: "Mistral Vibe",
+                models: [ProviderModelInfo(id: "devstral-2512", label: "Devstral 2")]
+            ),
+            ProviderSnapshot(
                 id: "copilot",
                 kind: "copilot",
                 name: "GitHub Copilot",

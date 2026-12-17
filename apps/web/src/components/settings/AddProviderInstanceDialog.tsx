@@ -56,6 +56,11 @@ const KIND_OPTIONS: ReadonlyArray<PickerOption<ProviderKind>> = [
     label: "Devin",
     icon: <BrandLogo brand="devin" className="size-[0.9375rem]" />,
   },
+  {
+    value: "mistral-vibe",
+    label: "Mistral Vibe",
+    icon: <BrandLogo brand="mistral-vibe" className="size-[0.9375rem]" />,
+  },
 ];
 
 export const ANTIGRAVITY_AUTH_OPTIONS: ReadonlyArray<PickerOption<AntigravityAuthMethod>> = [

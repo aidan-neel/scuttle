@@ -47,6 +47,7 @@ export const PROVIDER_KINDS = {
   copilot: "copilot",
   muse: "muse",
   devin: "devin",
+  "mistral-vibe": "mistral-vibe",
 } as const satisfies Record<ProviderKind, ProviderKind>;
 
 export const EFFORT_LEVELS = {
