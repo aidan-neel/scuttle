@@ -61,7 +61,12 @@ const forward = async (local: string, frame: RequestFrame, signal: AbortSignal):
   if (!path.startsWith("/api/") || !url?.href.startsWith(`${local}/api/`))
     return error(403, "Only local API paths are allowed.");
 
-  const timeout = /^\/api\/(threads|git)\//.test(path) ? 120_000 : 30_000;
+  const timeout =
+    /^\/api\/(?:threads|agents|git|providers|provider-auth|projects|updates|environments|attachments|workspace)(?:\/|\?|$)/.test(
+      path,
+    )
+      ? 120_000
+      : 60_000;
   try {
     const response = await fetch(url, {
       method,
