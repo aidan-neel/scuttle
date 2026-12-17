@@ -28,11 +28,20 @@ export type CloudHostResolver = (record: {
 export type UnifiedAgentRow =
   | {
       readonly kind: "live";
-      readonly location: "local" | "remote";
+      readonly location: "local";
+      readonly agent: Agent;
+      readonly controller: WorkspaceController | null;
+      readonly environment: null;
+      readonly hostName: null;
+      readonly online: true;
+    }
+  | {
+      readonly kind: "live";
+      readonly location: "remote";
       readonly agent: Agent;
       readonly controller: WorkspaceController;
-      readonly environment: EnvironmentBinding | null;
-      readonly hostName: string | null;
+      readonly environment: EnvironmentBinding;
+      readonly hostName: string;
       readonly online: true;
     }
   | {

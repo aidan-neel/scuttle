@@ -65,7 +65,7 @@ export function AgentList({ filterProjectId, onFilterChange, onCreateAgent }: Ag
   const localThreads = useWorkspaceSelector((s) => s.threads);
   const workspaceLoading = useWorkspaceSelector((s) => s.loading);
   const workspaceActions = useWorkspaceActions();
-  const { cloud, hasMultipleEnvironments } = useFleet();
+  const { local, cloud, hasMultipleEnvironments } = useFleet();
   const unified = useUnifiedAgents();
   const navigate = useNavigate();
   const pathname = useRouterState({ select: (state) => state.location.pathname });
@@ -86,7 +86,19 @@ export function AgentList({ filterProjectId, onFilterChange, onCreateAgent }: Ag
   useEffect(() => preloadWhenIdle(LazyAgentWorkersModal, LazyMoveEnvironmentDialog), []);
 
   const loading = unified.loading || workspaceLoading;
-  const orderedRows = orderAgents(unified.rows, sort);
+  const fallbackLocalRows: ReadonlyArray<UnifiedAgentRow> =
+    local === null && unified.rows.length === 0
+      ? agents.map((agent) => ({
+          kind: "live" as const,
+          location: "local" as const,
+          agent,
+          controller: null,
+          environment: null,
+          hostName: null,
+          online: true as const,
+        }))
+      : unified.rows;
+  const orderedRows = orderAgents(fallbackLocalRows, sort);
   const pinnedCount = orderedRows.reduce((count, row) => count + (row.agent.pinned ? 1 : 0), 0);
   const unpinnedCount = orderedRows.length - pinnedCount;
   const [skeletonHints] = useState(readSidebarSkeletonHints);

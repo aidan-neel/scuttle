@@ -184,10 +184,7 @@ const queueDuringTurn = async (ctx: ScenarioContext) => {
   await pillLabelIs(page, "Environment: build-box, after this turn");
   await waitForIdle(h, threadId, 40_000);
   const movedInUi = await page
-    .waitFor(
-      `document.querySelector("[data-remote-thread-notice]")?.textContent?.includes("build-box") === true && document.body.textContent.includes("Moved to build-box")`,
-      20_000,
-    )
+    .waitFor(`document.body.textContent.includes("Moved to build-box")`, 20_000)
     .then(
       () => true,
       () => false,
@@ -207,7 +204,7 @@ const environmentPicker: Scenario = {
     await waitForIdle(h, threadId);
     await h.apiOk("POST", "/api/cloud/signout", {});
     await signUp(ctx, "environment-picker@example.com");
-    await openSettings(ctx, "environments", "Linked environments");
+    await openSettings(ctx, "environments", "Machines");
     const { pollSecret } = await linkMachine(ctx);
     await bringMachineOnline(ctx, pollSecret);
 

@@ -308,7 +308,7 @@ const shootTheme = async (ctx: ScenarioContext, theme: string) => {
   await Bun.sleep(200);
   await ctx.shot(`${theme}-connect-account-bottom`);
   await checkMetricsDialogs(ctx, theme, (name) => ctx.shot(`${theme}-${name}`));
-  await openSettings(ctx, "environments", "Linked environments");
+  await openSettings(ctx, "environments", "Machines");
   await checkEnvironments(ctx, theme);
   await page.goto(ctx.url("/settings/environment"));
   await page.waitFor(`window.location.pathname === "/settings/backend"`, 10_000);
@@ -323,27 +323,29 @@ export const CONNECT_ACCOUNT_SCENARIOS: ReadonlyArray<Scenario> = [
     name: "Connect and Environments settings",
     run: async (ctx) => {
       await ctx.page.resize(1440, 1200);
-      await openSettings(ctx, "environments", "Sign in to link environments");
+      await openSettings(ctx, "environments", "Sign in to link machines");
       await ctx.shot("obsidian-environments-signed-out");
       await signUp(ctx);
       await checkNav(ctx);
       await checkConnectPage(ctx);
       await checkAccountDialogs(ctx);
-      await openSettings(ctx, "environments", "Linked environments");
+      await openSettings(ctx, "environments", "Machines");
       const linked = asRecord(await ctx.h.apiOk("GET", "/api/cloud/environments"), "environments");
       const local = records(linked.environments, "linked machines").find(
         (machine) => machine.hostname === hostname(),
       );
       if (!local) throw new Error("Connect did not register the local hostname.");
-      const localRow = `Remove ${getString(local, "name", "local machine")}`;
+      const localName = getString(local, "name", "local machine");
       await ctx.page.waitFor(
-        `Array.from(document.querySelectorAll("button")).some(button => button.getAttribute("aria-label") === ${js(localRow)})`,
+        `document.body.textContent.includes(${js(localName)}) && document.body.textContent.includes("This machine")`,
         10_000,
       );
+      const localUnpair = `Unpair ${localName}`;
       ctx.check(
-        "Signing up links the local machine once",
-        (await ctx.page.eval(`document.body.textContent.includes("Linked environments · 1")`)) ===
-          true,
+        "Signing up links the local machine once without an Unpair button",
+        (await ctx.page.eval(
+          `document.body.textContent.includes("Link another machine to move work between them.") && !Array.from(document.querySelectorAll("button")).some(button => button.getAttribute("aria-label") === ${js(localUnpair)})`,
+        )) === true,
       );
       await ctx.shot("obsidian-environments-auto-linked");
       await linkMachine(ctx);

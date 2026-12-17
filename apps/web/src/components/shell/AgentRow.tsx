@@ -298,7 +298,7 @@ function RemoteAgentRow({
   showHost,
   actions,
 }: {
-  readonly row: LiveAgentRow;
+  readonly row: Extract<LiveAgentRow, { readonly location: "remote" }>;
   readonly isCurrent: boolean;
   readonly isFiltered: boolean;
   readonly showHost: boolean;
