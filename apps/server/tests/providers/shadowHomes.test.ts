@@ -325,6 +325,29 @@ describe("shadowHomes Antigravity and XDG isolation", () => {
     expect(withConfiguredKey.env.GEMINI_API_KEY).toBe("instance-key");
   });
 
+  it("isolates Devin credentials and only passes keys configured for that account", () => {
+    const root = makeTempDir("scuttle-devin-shadow-");
+    const shadowHomePath = NodePath.join(root, "shadow");
+    const runtime = materializeProviderRuntime(
+      {
+        instanceId: "devin-work",
+        kind: "devin",
+        dataDir: root,
+        shadowHomePath,
+        env: { DEVIN_API_KEY: "work" },
+      },
+      {
+        platform: "win32",
+        baseEnv: { DEVIN_API_KEY: "personal", WINDSURF_API_KEY: "personal" },
+      },
+    );
+
+    expect(runtime.env.DEVIN_API_KEY).toBe("work");
+    expect(runtime.env.WINDSURF_API_KEY).toBeUndefined();
+    expect(runtime.env.APPDATA).toBe(NodePath.join(shadowHomePath, "config"));
+    expect(runtime.env.XDG_DATA_HOME).toBe(NodePath.join(shadowHomePath, "data"));
+  });
+
   it("configures XDG dirs for OpenCode / Copilot when shadowHomePath is set and expands ~", async () => {
     const root = makeTempDir("scuttle-xdg-");
     const userHome = NodePath.join(root, "home");

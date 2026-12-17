@@ -25,6 +25,7 @@
   --usage-opencode: #5cb8ff;
   --usage-copilot: #4fc27a;
   --usage-muse: #e86ad6;
+  --usage-devin: #42c7ee;
   --usage-token-input: #8a8a93;
   --usage-token-cache-read: #5e5e66;
   --usage-token-cache-write: #b6b6be;
@@ -78,6 +79,7 @@ html[data-appearance="light"] {
   --usage-opencode: #1d7fc4;
   --usage-copilot: #1f8a4c;
   --usage-muse: #b23aa3;
+  --usage-devin: #006c95;
   --usage-token-input: #8a8a93;
   --usage-token-cache-read: #4f4f57;
   --usage-token-cache-write: #6f86a8;

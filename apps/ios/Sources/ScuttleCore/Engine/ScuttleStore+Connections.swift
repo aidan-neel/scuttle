@@ -1,9 +1,10 @@
 import Foundation
 
 extension ScuttleStore {
-    func refreshWorkspace(for env: LinkedEnvironment) async {
+    @discardableResult
+    func refreshWorkspace(for env: LinkedEnvironment) async -> Bool {
         let session = auth
-        guard environments.contains(where: { $0.id == env.id }) else { return }
+        guard environments.contains(where: { $0.id == env.id }) else { return false }
         if var existing = connections[env.id] {
             existing.refreshing = true
             setConnection(existing, for: env.id, invalidatesThreads: false)
@@ -11,7 +12,7 @@ extension ScuttleStore {
 
         do {
             let (client, workspace) = try await loadWorkspace(for: env)
-            guard session == auth, envClients[env.id] === client else { return }
+            guard session == auth, envClients[env.id] === client else { return false }
             var state = connections[env.id] ?? makeConnectionState(for: env, workspace: workspace)
             state.workspace = workspace
             state.lastError = nil
@@ -29,13 +30,21 @@ extension ScuttleStore {
                     }
                 }
             }
+            if !Task.isCancelled {
+                scheduleReconnectRetryIfNeeded()
+            }
+            return true
         } catch {
-            guard session == auth else { return }
+            guard session == auth else { return false }
             if var existing = connections[env.id] {
                 if !Task.isCancelled { existing.lastError = error.localizedDescription }
                 existing.refreshing = false
                 setConnection(existing, for: env.id, invalidatesThreads: false)
             }
+            if !Task.isCancelled {
+                scheduleReconnectRetryIfNeeded()
+            }
+            return false
         }
     }
 

@@ -160,7 +160,9 @@ function AgentProfile({ agent }: { agent: CloudAgent }) {
         </summary>
         <div className="flex flex-col gap-4 pb-5">
           <Field label="Instructions">{agent.instructionsMd}</Field>
-          <Field label="Global context">{agent.useGlobalContext ? "Enabled" : "Disabled"}</Field>
+          <Field label="Global context">
+            {agent.useGlobalContext !== false ? "Enabled" : "Disabled"}
+          </Field>
           <Field label="Memories">
             {memories.length > 0 && (
               <ul className="space-y-2">

@@ -165,6 +165,22 @@ const BUILT_IN_PROVIDERS: ReadonlyArray<BuiltInProviderSpec> = [
       },
     ],
   },
+  {
+    id: ProviderId.make("devin"),
+    kind: "devin",
+    name: "Devin",
+    defaultBinary: "devin",
+    setupHint:
+      "Install Devin CLI (`curl -fsSL https://cli.devin.ai/install.sh | bash` on macOS/Linux or `irm https://static.devin.ai/cli/setup.ps1 | iex` on Windows) and run `devin auth login`.",
+    fallbackModels: [
+      { slug: "swe", name: "SWE", isDefault: true, efforts: [] },
+      { slug: "opus", name: "Claude Opus", efforts: [] },
+      { slug: "sonnet", name: "Claude Sonnet", efforts: [] },
+      { slug: "codex", name: "OpenAI Codex", efforts: [] },
+      { slug: "gemini", name: "Google Gemini", efforts: [] },
+      { slug: "swe-1-6-fast", name: "SWE 1.6 Fast", efforts: [] },
+    ],
+  },
 ];
 
 export const getBuiltInProviderSpec = (kind: ProviderKind): BuiltInProviderSpec => {

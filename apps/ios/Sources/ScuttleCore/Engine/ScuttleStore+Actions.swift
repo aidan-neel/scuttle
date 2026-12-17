@@ -49,7 +49,7 @@ extension ScuttleStore {
             }
             await withTaskGroup(of: Void.self) { group in
                 for env in targets {
-                    group.addTask { await self.refreshWorkspace(for: env) }
+                    group.addTask { _ = await self.refreshWorkspace(for: env) }
                 }
                 group.addTask {
                     if let synced = try? await self.makeConnectClient().listCloudProjects(token: token) {
@@ -62,9 +62,13 @@ extension ScuttleStore {
                     await self.refreshCloudFleetState()
                 }
             }
+            if !Task.isCancelled {
+                scheduleReconnectRetryIfNeeded()
+            }
         } catch {
             guard generation == refreshGeneration, !Task.isCancelled else { return }
             environmentsError = error.localizedDescription
+            scheduleReconnectRetryIfNeeded()
         }
     }
 
@@ -90,7 +94,7 @@ extension ScuttleStore {
         persistRawData(Data(environmentId.utf8), forKey: "active_env_id")
         recordPerf("env.switch", since: started, clock: clock)
 
-        Task { await self.refreshWorkspace(for: env) }
+        Task { _ = await self.refreshWorkspace(for: env) }
     }
 
     public func selectEnvironment(_ environmentId: String) async {
