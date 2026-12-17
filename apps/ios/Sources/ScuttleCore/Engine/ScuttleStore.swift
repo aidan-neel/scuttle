@@ -155,7 +155,7 @@ public final class ScuttleStore {
     public var pushRegistrationError: String?
 
     private var perfVersion: UInt64 = 0
-    private var liveVersion: UInt64 = 0
+    var liveVersion: UInt64 = 0
 
     public var perf: PerfHudSnapshot {
         _ = perfVersion
