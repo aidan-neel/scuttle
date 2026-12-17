@@ -1,13 +1,15 @@
 import {
   Check as CheckIcon,
   CheckCircle as CheckCircleIcon,
+  CloudOff as CloudOffIcon,
   DangerTriangle as DangerTriangleIcon,
 } from "@mynaui/icons-react";
-import type { Thread } from "@scuttle/contracts";
+import type { ThreadStatus } from "@scuttle/contracts";
 import { memo } from "react";
 import { Button } from "@/components/ui/Button.tsx";
 import { DotSpinner } from "@/components/ui/DotSpinner.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
+import { Tooltip } from "@/components/ui/Tooltip.tsx";
 import { formatRelativeAge } from "@/lib/format.ts";
 import {
   type ThreadRowCue,
@@ -16,9 +18,15 @@ import {
   threadTitleTone,
 } from "@/lib/threadRowCue.ts";
 import { threadRowSurface } from "./sidebarRow.ts";
-import { type ThreadRowActions, ThreadRowOptions } from "./ThreadRowMenu.tsx";
+import {
+  isCloudThread,
+  type ThreadRowActions,
+  ThreadRowOptions,
+  type ThreadSubject,
+} from "./ThreadRowMenu.tsx";
 
 const CUE_ICON_SIZE = "size-3.5";
+const CLOUD_IDLE: ThreadStatus = { kind: "idle" };
 
 function CueSlot({ cue }: { readonly cue: ThreadRowCue | null }) {
   if (cue === null) return null;
@@ -55,6 +63,43 @@ function CueIcon({ cue }: { readonly cue: ThreadRowCue }) {
   }
 }
 
+export function HostLabel({
+  name,
+  offline,
+  maxWidthClass,
+  className,
+}: {
+  readonly name: string;
+  readonly offline: boolean;
+  readonly maxWidthClass: string;
+  readonly className?: string;
+}) {
+  if (!offline) {
+    return (
+      <Tooltip content={name}>
+        <span
+          data-host-label="online"
+          className={`${maxWidthClass} shrink-0 truncate text-meta text-fg-muted ${className ?? ""}`}
+        >
+          {name}
+        </span>
+      </Tooltip>
+    );
+  }
+
+  return (
+    <Tooltip content={`${name} · Offline`}>
+      <span
+        data-host-label="offline"
+        className={`inline-flex min-w-0 shrink-0 items-center gap-1 text-meta text-fg-faint ${className ?? ""}`}
+      >
+        <Icon icon={CloudOffIcon} className="size-3.5 shrink-0" />
+        <span className={`${maxWidthClass} truncate`}>{name}</span>
+      </span>
+    </Tooltip>
+  );
+}
+
 const TITLE_TONE: Record<ThreadTitleTone, string> = {
   unread: "font-semibold text-fg",
   active: "text-fg",
@@ -72,13 +117,17 @@ const FADE_TITLE_WHEN_ENGAGED =
   "group-hover/row:[mask-image:var(--title-fade)] group-has-[:focus-visible]/row:[mask-image:var(--title-fade)] group-has-[[data-popup-open]]/row:[mask-image:var(--title-fade)]";
 
 interface ThreadRowProps {
-  readonly thread: Thread;
+  readonly thread: ThreadSubject;
   readonly selected: boolean;
   readonly unread: boolean;
   readonly workerCount: number;
   readonly promotable: boolean;
+  readonly hostName?: string | null;
+  readonly hostOffline?: boolean;
+  readonly showHost?: boolean;
+  readonly showMove?: boolean;
   readonly actions: ThreadRowActions;
-  readonly onPrefetch?: (threadId: Thread["id"]) => void;
+  readonly onPrefetch?: (threadId: string) => void;
 }
 
 export const ThreadRow = memo(function ThreadRow({
@@ -87,11 +136,16 @@ export const ThreadRow = memo(function ThreadRow({
   unread,
   workerCount,
   promotable,
+  hostName = null,
+  hostOffline = false,
+  showHost = true,
+  showMove = true,
   actions,
   onPrefetch,
 }: ThreadRowProps) {
-  const tone = threadTitleTone(thread.status, { unread, selected });
-  const cue = <CueSlot cue={threadRowCue(thread.status, unread)} />;
+  const status = isCloudThread(thread) ? CLOUD_IDLE : thread.status;
+  const tone = threadTitleTone(status, { unread, selected });
+  const cue = <CueSlot cue={threadRowCue(status, unread)} />;
 
   return (
     <div
@@ -115,6 +169,9 @@ export const ThreadRow = memo(function ThreadRow({
           {thread.title}
         </span>
         <span className={`flex shrink-0 items-center gap-1.5 ${HIDE_WHEN_ENGAGED}`}>
+          {showHost && hostName !== null && (
+            <HostLabel name={hostName} offline={hostOffline} maxWidthClass="max-w-[4.5rem]" />
+          )}
           {cue}
           {unread && (
             <span role="img" aria-label="Unread" className="size-1.5 rounded-full bg-input" />
@@ -141,6 +198,7 @@ export const ThreadRow = memo(function ThreadRow({
           actions={actions}
           workerCount={workerCount}
           promotable={promotable}
+          showMove={showMove}
         />
       </span>
     </div>

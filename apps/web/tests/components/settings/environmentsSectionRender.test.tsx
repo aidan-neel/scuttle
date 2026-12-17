@@ -4,6 +4,7 @@ import { EnvironmentsSection } from "../../../src/components/settings/Environmen
 import {
   BUILD_BOX,
   buttonByText,
+  buttonNamed,
   renderComponent,
   requests,
   setRoutes,
@@ -35,46 +36,55 @@ const codeInput = (dialog: HTMLElement) => {
 };
 
 describe("EnvironmentsSection", () => {
-  test("asks a signed-out user to sign in and never shows the install command", async () => {
+  test("shows This machine and a Sign in action in guest mode", async () => {
     setRoutes({ "/api/cloud/status": { status: 200, body: SIGNED_OUT } });
 
-    const host = await renderSection("Sign in to link environments");
+    const host = await renderSection("Sign in to link machines");
 
+    expect(host.textContent).toContain("Agents run only on your machines.");
+    expect(host.textContent).toContain("This machine");
     expect(buttonByText(host, "Sign in")).toBeDefined();
     expect(buttonByText(host, "Link environment")).toBeUndefined();
     expect(host.textContent).not.toContain("curl -fsSL");
+    expect(host.querySelector('button[aria-label^="Unpair"]')).toBeNull();
   });
 
-  test("lists linked machines with platform, version, and an Online badge", async () => {
+  test("lists This machine first and linked machines with platform, version, and Unpair", async () => {
     setRoutes({
       "/api/cloud/status": { status: 200, body: SIGNED_IN },
       "/api/cloud/environments": { status: 200, body: { environments: [BUILD_BOX] } },
     });
 
-    const host = await renderSection("macOS · arm64");
+    const host = await renderSection("build-box");
 
+    expect(host.textContent).toContain("This machine");
     expect(host.textContent).toContain("build-box");
-    expect(host.textContent).toContain("macOS · arm64 · v0.2.0 · Not seen yet");
-    expect(host.textContent).toContain("Online");
-    expect(host.querySelector('button[aria-label="Remove build-box"]')).not.toBeNull();
+    expect(host.textContent).toContain("macOS · arm64 · v0.2.0 · Online");
+    expect(host.textContent).toContain("0 agents · 0 threads");
+    expect(buttonNamed(host, "Unpair build-box")).not.toBeNull();
+    expect(host.querySelector('button[aria-label^="Unpair This"]')).toBeNull();
+    expect(buttonNamed(host, "Remove build-box")).toBeNull();
     expect(host.textContent).not.toContain("curl -fsSL");
   });
 
-  test("shows an empty state with only the header link action when nothing is linked", async () => {
+  test("helps a one-machine account link another machine", async () => {
     setRoutes({
       "/api/cloud/status": { status: 200, body: SIGNED_IN },
       "/api/cloud/environments": { status: 200, body: { environments: [] } },
     });
 
-    const host = await renderSection("No linked environments yet");
+    const host = await renderSection("Link another machine to move work between them.");
 
+    expect(host.textContent).toContain("This machine");
     const linkButtons = [...host.querySelectorAll("button")].filter((button) =>
       button.textContent?.includes("Link"),
     );
-    expect(linkButtons.map((button) => button.textContent)).toEqual(["Link environment"]);
+    expect(linkButtons.some((button) => button.textContent?.includes("Link environment"))).toBe(
+      true,
+    );
   });
 
-  test("shows the list error without sample rows when the list fails to load", async () => {
+  test("shows the list error while keeping This machine", async () => {
     setRoutes({
       "/api/cloud/status": { status: 200, body: SIGNED_IN },
       "/api/cloud/environments": {
@@ -85,6 +95,7 @@ describe("EnvironmentsSection", () => {
 
     const host = await renderSection("Scuttle Connect is unreachable.");
 
+    expect(host.textContent).toContain("This machine");
     expect(host.textContent).not.toContain("workstation");
     expect(host.textContent).not.toContain("Last seen");
   });
@@ -95,7 +106,7 @@ describe("EnvironmentsSection", () => {
       "/api/cloud/environments": { status: 200, body: { environments: [] } },
       "/api/cloud/pair/approve": { status: 200, body: { environment: BUILD_BOX } },
     });
-    const host = await renderSection("No linked environments yet");
+    const host = await renderSection("Link environment");
     const dialog = await openLinkDialog(host);
 
     const command = () => dialog.querySelector('code[aria-label="Install command"]')?.textContent;
@@ -121,7 +132,7 @@ describe("EnvironmentsSection", () => {
       "/api/cloud/status": { status: 200, body: SIGNED_IN },
       "/api/cloud/environments": { status: 200, body: { environments: [] } },
     });
-    const host = await renderSection("No linked environments yet");
+    const host = await renderSection("Link environment");
     const dialog = await openLinkDialog(host);
 
     await typeInto(codeInput(dialog), "K7QD");

@@ -1,19 +1,16 @@
 import { Plus as PlusIcon } from "@mynaui/icons-react";
-import type { CloudStatus } from "@scuttle/contracts";
 import { type ReactNode, useState } from "react";
-import { Skeleton } from "skullet/react";
 import { SignInDialog } from "@/components/account/SignInDialog.tsx";
 import { Button } from "@/components/ui/Button.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { refreshCloudAccount, useCloudAccount } from "@/lib/cloudAccount.ts";
+import { useFleet } from "@/lib/fleet.tsx";
 import { BackgroundServiceRow } from "./BackgroundServiceRow.tsx";
-import { CloudUnavailableRow } from "./CloudFeedback.tsx";
 import { LinkEnvironmentDialog } from "./LinkEnvironmentDialog.tsx";
-import { EnvironmentsEmptyState, LinkedEnvironmentList } from "./LinkedEnvironmentList.tsx";
-import { SettingsGroup } from "./primitives.tsx";
+import { LinkedEnvironmentList } from "./LinkedEnvironmentList.tsx";
 
 const INTRO =
-  "Remote machines linked to your Scuttle Connect account, with whether each is online and which version of Scuttle it runs.";
+  "Agents run only on your machines. Scuttle Connect syncs your account and conversation history.";
 
 function Intro({ action }: { readonly action?: ReactNode }) {
   return (
@@ -26,88 +23,49 @@ function Intro({ action }: { readonly action?: ReactNode }) {
   );
 }
 
-function SignedOut() {
+export function EnvironmentsSection() {
+  const load = useCloudAccount();
+  const { refreshFleet } = useFleet();
   const [signInOpen, setSignInOpen] = useState(false);
-
-  return (
-    <>
-      <Intro />
-      <SettingsGroup title="Linked environments">
-        <EnvironmentsEmptyState
-          title="Sign in to link environments"
-          description="Linked environments belong to your Scuttle Connect account."
-          action={
-            <Button variant="primary" size="lg" onClick={() => setSignInOpen(true)}>
-              Sign in
-            </Button>
-          }
-        />
-      </SettingsGroup>
-      <SignInDialog open={signInOpen} onOpenChange={setSignInOpen} />
-    </>
-  );
-}
-
-function SignedIn({ status }: { readonly status: CloudStatus }) {
   const [linkOpen, setLinkOpen] = useState(false);
   const [refreshToken, setRefreshToken] = useState(0);
+  const status = load.kind === "ready" ? load.status : null;
+  const signedIn = status?.account.kind === "signed-in";
 
   return (
     <>
       <Intro
         action={
-          <Button variant="primary" size="lg" onClick={() => setLinkOpen(true)}>
-            <Icon icon={PlusIcon} />
-            Link environment
-          </Button>
+          signedIn ? (
+            <Button variant="primary" size="lg" onClick={() => setLinkOpen(true)}>
+              <Icon icon={PlusIcon} />
+              Link environment
+            </Button>
+          ) : undefined
         }
       />
-      <LinkedEnvironmentList refreshToken={refreshToken} />
-      <LinkEnvironmentDialog
-        open={linkOpen}
-        onOpenChange={setLinkOpen}
-        cloudUrl={status.cloudUrl}
-        onLinked={() => setRefreshToken((token) => token + 1)}
-      />
-    </>
-  );
-}
-
-function LinkedEnvironments() {
-  const load = useCloudAccount();
-
-  if (load.kind === "failed") {
-    return (
-      <SettingsGroup title="Linked environments">
-        <CloudUnavailableRow message={load.message} onRetry={() => void refreshCloudAccount()} />
-      </SettingsGroup>
-    );
-  }
-
-  if (load.kind === "loading") {
-    return (
-      <SettingsGroup title="Linked environments">
-        <Skeleton loading id="settings-environments-status" label="Loading linked environments">
-          <div aria-hidden className="flex items-center gap-3 px-4 py-3">
-            <span skullet-block="" className="size-8 shrink-0 rounded-control" />
-            <div className="min-w-0 flex-1 text-body text-fg">Checking your account</div>
-          </div>
-        </Skeleton>
-      </SettingsGroup>
-    );
-  }
-
-  const { status } = load;
-  if (status.account.kind !== "signed-in") return <SignedOut />;
-
-  return <SignedIn key={`${status.cloudUrl}:${status.account.user.id}`} status={status} />;
-}
-
-export function EnvironmentsSection() {
-  return (
-    <>
-      <LinkedEnvironments />
-      <BackgroundServiceRow compact />
+      <LinkedEnvironmentList
+        refreshToken={refreshToken}
+        signedIn={signedIn}
+        accountLoading={load.kind === "loading"}
+        accountError={load.kind === "failed" ? load.message : null}
+        onSignIn={() => setSignInOpen(true)}
+        onRetryAccount={() => void refreshCloudAccount()}
+      >
+        <BackgroundServiceRow />
+      </LinkedEnvironmentList>
+      <SignInDialog open={signInOpen} onOpenChange={setSignInOpen} />
+      {signedIn && status !== null && (
+        <LinkEnvironmentDialog
+          open={linkOpen}
+          onOpenChange={setLinkOpen}
+          cloudUrl={status.cloudUrl}
+          onLinked={() => {
+            setRefreshToken((token) => token + 1);
+            refreshFleet();
+          }}
+        />
+      )}
     </>
   );
 }

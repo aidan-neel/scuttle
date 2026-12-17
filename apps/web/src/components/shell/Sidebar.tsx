@@ -28,7 +28,6 @@ import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
 import { homeLocation } from "@/lib/workspaceScope.ts";
 import { IS_MAC } from "@/speech/VoiceContext.tsx";
 import { useFleet } from "@/lib/fleet.tsx";
-import { FleetThreadList } from "@/components/environment/EnvironmentSwitcher.tsx";
 import { AgentList } from "./AgentList.tsx";
 import { LazyCreateAgentDialog } from "./lazyDialogs.ts";
 import { SettledSection } from "./SettledButton.tsx";
@@ -73,7 +72,7 @@ const SidebarBody = memo(function SidebarBody({
   onNewThread,
   newThreadRef,
 }: SidebarBodyProps) {
-  const { hasMultipleEnvironments } = useFleet();
+  const { cloud, remotes } = useFleet();
   const needsYouCount = useWorkspaceSelector((s) => s.needsYouIssueCount);
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   const isIssues = pathname === "/issues";
@@ -118,18 +117,14 @@ const SidebarBody = memo(function SidebarBody({
               onFilterChange={setProjectFilter}
               onCreateAgent={() => setCreateAgentOpen(true)}
             />
-            {hasMultipleEnvironments ? (
-              <FleetThreadList onNewThread={onNewThread} />
-            ) : (
-              <ThreadList
-                filterProjectId={filterProjectId}
-                onFilterChange={setProjectFilter}
-                onNewThread={onNewThread}
-                onSettled={setNotice}
-                scrollRef={navRef}
-                newThreadRef={newThreadRef}
-              />
-            )}
+            <ThreadList
+              filterProjectId={filterProjectId}
+              onFilterChange={setProjectFilter}
+              onNewThread={onNewThread}
+              onSettled={setNotice}
+              scrollRef={navRef}
+              newThreadRef={newThreadRef}
+            />
           </nav>
         </div>
       )}
@@ -140,7 +135,15 @@ const SidebarBody = memo(function SidebarBody({
         <SettleToast
           notice={notice}
           onUndo={(id) => {
-            void settleThread(id, false);
+            if (cloud?.cloudThreads.some((thread) => thread.id === id) === true) {
+              void cloud.updateCloudThread(id, { settledAt: null }).catch(() => undefined);
+            } else {
+              const remote = [...remotes.values()].find((controller) =>
+                controller.store.getState().threads.some((thread) => thread.id === id),
+              );
+              if (remote !== undefined) void remote.actions.settleThread(id, false);
+              else void settleThread(id, false);
+            }
             setNotice(null);
           }}
           onDismiss={() => setNotice(null)}
