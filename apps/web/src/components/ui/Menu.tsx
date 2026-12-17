@@ -8,11 +8,13 @@ import { Icon } from "./Icon.tsx";
 const POPUP_CLASS =
   "max-h-[min(24rem,var(--available-height,calc(100dvh-2rem)))] min-w-42 origin-(--transform-origin) overflow-y-auto overscroll-contain rounded-card bg-menu p-1 shadow-menu outline-none transition-[opacity,scale,translate] duration-130 ease-out-quint data-ending-style:translate-y-0 data-ending-style:scale-98 data-ending-style:opacity-0 data-ending-style:duration-75 data-starting-style:-translate-y-1 data-starting-style:scale-97 data-starting-style:opacity-0";
 
+const SEPARATOR_CLASS = "mx-1.5 my-1 h-px shrink-0 bg-line";
+
 export const MENU_ITEM_CLASS =
-  "flex h-7 cursor-pointer items-center gap-2 rounded-chip px-2 text-label text-fg-secondary outline-none select-none data-disabled:pointer-events-none data-disabled:cursor-default data-disabled:opacity-40 data-highlighted:bg-(--wash) data-highlighted:text-fg [&_svg:not([class*=size-])]:size-[0.9375rem]";
+  "flex h-7 cursor-pointer items-center gap-2 rounded-chip px-2 text-label text-fg outline-none select-none data-disabled:pointer-events-none data-disabled:cursor-default data-disabled:opacity-40 data-highlighted:bg-(--wash) data-checked:bg-(--wash) data-checked:data-highlighted:bg-(--wash-strong) [&_svg:not([class*=size-])]:size-[0.9375rem]";
 
 export const MENU_ITEM_DANGER_CLASS =
-  "flex h-7 cursor-pointer items-center gap-2 rounded-chip px-2 text-label text-danger/90 outline-none select-none data-disabled:pointer-events-none data-disabled:cursor-default data-disabled:opacity-40 data-highlighted:bg-danger/12 data-highlighted:text-danger [&_svg:not([class*=size-])]:size-[0.9375rem]";
+  "flex h-7 cursor-pointer items-center gap-2 rounded-chip px-2 text-label text-danger outline-none select-none data-disabled:pointer-events-none data-disabled:cursor-default data-disabled:opacity-40 data-highlighted:bg-danger/12 data-highlighted:text-danger [&_svg:not([class*=size-])]:size-[0.9375rem]";
 
 export function MenuPopup({
   children,
@@ -70,8 +72,8 @@ export function MenuGroup({
   readonly children: ReactNode;
 }) {
   return (
-    <Menu.Group>
-      <Menu.GroupLabel className="px-2 pt-1 pb-0.5 text-meta font-medium text-fg-muted">
+    <Menu.Group className="[&:not(:first-child)]:pt-1.5">
+      <Menu.GroupLabel className="px-2 pt-1 pb-1 text-meta font-medium text-fg-faint">
         {label}
       </Menu.GroupLabel>
       {children}
@@ -80,7 +82,7 @@ export function MenuGroup({
 }
 
 export function MenuSeparator() {
-  return <Menu.Separator className="mx-1 my-1 h-px bg-edge" />;
+  return <Menu.Separator className={SEPARATOR_CLASS} />;
 }
 
 interface MenuRadioItemProps {
@@ -90,11 +92,7 @@ interface MenuRadioItemProps {
 
 export function MenuRadioItem({ value, children }: MenuRadioItemProps) {
   return (
-    <Menu.RadioItem
-      value={value}
-      closeOnClick
-      className={cn(MENU_ITEM_CLASS, "data-checked:text-fg")}
-    >
+    <Menu.RadioItem value={value} closeOnClick className={MENU_ITEM_CLASS}>
       <span className="flex min-w-0 flex-1 items-center gap-2">{children}</span>
       <Menu.RadioItemIndicator
         keepMounted
@@ -181,5 +179,5 @@ export function ContextMenuSubmenu({
 }
 
 export function ContextMenuSeparator() {
-  return <ContextMenu.Separator className="mx-1 my-1 h-px bg-edge" />;
+  return <ContextMenu.Separator className={SEPARATOR_CLASS} />;
 }

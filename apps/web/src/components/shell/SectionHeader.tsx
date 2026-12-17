@@ -37,6 +37,23 @@ export type SectionMenuEntry =
 
 const ITEM_CLASS = MENU_ITEM_CLASS;
 
+export const normalizeSectionMenu = (
+  entries: ReadonlyArray<SectionMenuEntry>,
+): ReadonlyArray<SectionMenuEntry> => {
+  const normalized: SectionMenuEntry[] = [];
+
+  for (const entry of entries) {
+    const isSeparator = entry.kind === "separator";
+    if (isSeparator && (normalized.length === 0 || normalized.at(-1)?.kind === "separator")) {
+      continue;
+    }
+    normalized.push(entry);
+  }
+
+  while (normalized.at(-1)?.kind === "separator") normalized.pop();
+  return normalized;
+};
+
 function MenuEntry({ entry }: { readonly entry: SectionMenuEntry }) {
   switch (entry.kind) {
     case "action":
@@ -92,6 +109,8 @@ interface SectionHeaderProps {
 }
 
 export function SectionHeader({ id, title, addLabel, onAdd, addRef, menu }: SectionHeaderProps) {
+  const normalizedMenu = menu === undefined ? undefined : normalizeSectionMenu(menu);
+
   return (
     <div className="group/header flex h-8 items-center gap-0.5 pr-1 pl-2">
       <h2 id={id} className="flex-1 text-button font-medium text-fg">
@@ -100,7 +119,7 @@ export function SectionHeader({ id, title, addLabel, onAdd, addRef, menu }: Sect
       <Button ref={addRef} variant="ghost" size="icon-sm" aria-label={addLabel} onClick={onAdd}>
         <Icon icon={PlusIcon} />
       </Button>
-      {menu !== undefined && (
+      {normalizedMenu !== undefined && (
         <Menu.Root modal={false}>
           <Tooltip content={`${title} options`}>
             <Menu.Trigger
@@ -111,7 +130,7 @@ export function SectionHeader({ id, title, addLabel, onAdd, addRef, menu }: Sect
             </Menu.Trigger>
           </Tooltip>
           <MenuPopup label={`${title} options`}>
-            {menu.map((entry, index) => (
+            {normalizedMenu.map((entry, index) => (
               <MenuEntry key={`${entry.kind}-${index}`} entry={entry} />
             ))}
           </MenuPopup>
