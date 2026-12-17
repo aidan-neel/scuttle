@@ -1,12 +1,11 @@
 ﻿import { DesktopUpdateTrack, MODEL_TIER_SIZES, ProviderKind } from "@scuttle/contracts";
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
-import { fileURLToPath } from "node:url";
 import { defineConfig } from "vite";
 
 export default defineConfig({
   plugins: [react({ compiler: true }), tailwindcss()],
-  resolve: { alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) } },
+  resolve: { tsconfigPaths: true, dedupe: ["react", "react-dom"] },
   define: {
     "import.meta.env.PROVIDER_COUNT": ProviderKind.literals.length,
     "import.meta.env.MODEL_TIERS": MODEL_TIER_SIZES.length,
