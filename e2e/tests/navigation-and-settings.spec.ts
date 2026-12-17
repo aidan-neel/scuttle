@@ -3,21 +3,15 @@ import { COMPOSER, headerNewThread, openHome } from "../helpers/ui.ts";
 
 const SETTINGS_SECTIONS = ["appearance", "shortcuts", "git", "providers", "projects"];
 
-test("the sidebar links reach issues, pull requests, and home", async ({ page }) => {
-  await page.route("**/api/projects/*/git/pull-requests", (route) =>
-    route.fulfill({
-      json: { forge: "github", authSource: "gh-cli", repo: "scuttle-e2e/fixture", items: [] },
-    }),
-  );
+test("the sidebar links reach issues and home", async ({ page }) => {
   await openHome(page);
 
   await page.getByRole("link", { name: "Issues", exact: true }).click();
   await expect(page).toHaveURL(/\/issues$/);
   await expect(page.getByRole("heading", { level: 1, name: "Issues" })).toBeVisible();
 
-  await page.getByRole("link", { name: "Pull requests", exact: true }).click();
-  await expect(page).toHaveURL(/\/pulls$/);
-  await expect(page.getByRole("button", { name: "Refresh pull requests" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Pull requests", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Skills", exact: true })).toHaveCount(0);
 
   await headerNewThread(page).click();
   await expect(page).toHaveURL(/\/$/);

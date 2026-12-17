@@ -16,7 +16,7 @@ use crate::window_frame::{Display, Frame, Insets, MIN_SIZE, Placement, maximized
 
 pub const MAIN_LABEL: &str = "main";
 const BACKGROUND: Color = Color(14, 15, 18, 255);
-pub const DEFAULT_ZOOM: f64 = 1.05;
+pub const DEFAULT_ZOOM: f64 = 1.2;
 const ZOOM_RANGE: (f64, f64) = (0.8, 1.5);
 const ZOOM_STEP: f64 = 0.1;
 /// The boot page's origin on Windows and Android; `tauri://localhost` elsewhere.
@@ -410,8 +410,8 @@ mod tests {
 
     #[test]
     fn steps_zoom_around_the_default_and_clamps_it() {
-        assert!((next_zoom(DEFAULT_ZOOM, ZoomStep::In) - 1.15).abs() < f64::EPSILON);
-        assert!((next_zoom(DEFAULT_ZOOM, ZoomStep::Out) - 0.95).abs() < f64::EPSILON);
+        assert!((next_zoom(DEFAULT_ZOOM, ZoomStep::In) - 1.3).abs() < f64::EPSILON);
+        assert!((next_zoom(DEFAULT_ZOOM, ZoomStep::Out) - 1.1).abs() < f64::EPSILON);
         assert!((next_zoom(1.45, ZoomStep::Reset) - DEFAULT_ZOOM).abs() < f64::EPSILON);
         assert!((next_zoom(1.45, ZoomStep::In) - 1.5).abs() < f64::EPSILON);
         assert!((next_zoom(0.85, ZoomStep::Out) - 0.8).abs() < f64::EPSILON);

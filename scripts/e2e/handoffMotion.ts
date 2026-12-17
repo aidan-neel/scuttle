@@ -1,5 +1,5 @@
 import { asRecord } from "./json.ts";
-import type { ScenarioContext } from "./scenarioKit.ts";
+import { CREW_ROW_REM, remToPx, type ScenarioContext, within } from "./scenarioKit.ts";
 
 /** Reads the crew row once per frame, after every rAF callback of that frame has run. */
 export const SAMPLE_HANDOFF = `(() => {
@@ -46,10 +46,11 @@ export const checkHandoffMotion = async (ctx: ScenarioContext, joinedHref: strin
     final > 0 && (firstHeight < final * 0.5 || firstOpacity < 0.5) && between >= 3,
     joined.slice(0, 8),
   );
+  const rowHeight = await remToPx(ctx.page, CREW_ROW_REM);
   ctx.check(
-    "The crew row's header stays 28px tall while its words change",
-    heights.length > 0 && heights.every((height) => height === 28),
-    [...new Set(heights)],
+    "The crew row's header stays one row tall while its words change",
+    heights.length > 0 && heights.every((height) => within(height, rowHeight, 0.5)),
+    { heights: [...new Set(heights)], rowHeight },
   );
   const strokes = await ctx.page.eval(ROW_STROKES);
   ctx.check(

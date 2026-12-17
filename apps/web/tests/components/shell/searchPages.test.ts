@@ -9,10 +9,10 @@ describe("matchSearchPages", () => {
     expect(ids("Iss")).toEqual(["issues"]);
   });
 
-  test("offers Pull requests for its name, prs or pulls", () => {
-    expect(ids("pull requests")).toEqual(["pulls"]);
-    expect(ids("prs")).toEqual(["pulls"]);
-    expect(ids("pulls")).toEqual(["pulls"]);
+  test("offers no page for the hidden Pull requests and Skills screens", () => {
+    expect(ids("pull requests")).toEqual([]);
+    expect(ids("prs")).toEqual([]);
+    expect(ids("skills")).toEqual([]);
   });
 
   test("offers Settings for a settings or preferences query", () => {
@@ -30,7 +30,6 @@ describe("matchSearchPages", () => {
 
   test("routes each page to its screen", () => {
     expect(matchSearchPages("issues")[0]?.destination).toEqual({ to: "/issues" });
-    expect(matchSearchPages("prs")[0]?.destination).toEqual({ to: "/pulls" });
     expect(matchSearchPages("settings")[0]?.destination).toEqual({
       to: "/settings/$section",
       params: { section: "general" },

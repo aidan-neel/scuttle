@@ -260,6 +260,13 @@ export const repoGrep = (text: string, relativeDir: string): ReadonlyArray<strin
 
 export const within = (a: number, b: number, tolerance: number) => Math.abs(a - b) <= tolerance;
 
+export const CREW_ROW_REM = 1.75;
+
+/** A rem length in CSS px at the page's current root font size, so size checks follow UI scale. */
+export const remToPx = async (page: Page, rem: number): Promise<number> =>
+  rem *
+  Number.parseFloat(String(await page.eval("getComputedStyle(document.documentElement).fontSize")));
+
 export const tabCount = (ctx: ScenarioContext) => ctx.page.count(TAB);
 
 export const openThreadsAsTabs = async (ctx: ScenarioContext, ids: ReadonlyArray<string>) => {
