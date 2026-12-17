@@ -40,6 +40,7 @@ const PROVIDER_ORDER: ReadonlyArray<ProviderKind> = [
   "copilot",
   "muse",
   "devin",
+  "mistral-vibe",
 ];
 
 const PROVIDER_PICKER_OPTIONS: ReadonlyArray<PickerOption<UsageProviderFilter>> = [
