@@ -215,7 +215,9 @@ export function ProvidersSection() {
               className={pillClass(activeEnvId === LOCAL_ENV)}
             >
               <span>{localName}</span>
-              <span className="text-meta text-fg-muted">This machine</span>
+              {localName !== "This machine" && (
+                <span className="text-meta text-fg-muted">This machine</span>
+              )}
             </button>
             {machines.map((machine) => {
               const id = machine.environment.id;
