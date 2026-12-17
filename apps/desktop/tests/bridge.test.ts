@@ -12,6 +12,7 @@ interface BridgeUnderTest {
     readonly serverUrl: string;
   };
   readonly getDesktopInfo: () => Promise<{ readonly serverUrl: string }>;
+  readonly restartBackend: () => Promise<unknown>;
   readonly onWindowStateChange: (listener: (state: unknown) => void) => () => void;
   readonly getBackgroundServiceState: () => Promise<unknown>;
   readonly setBackgroundServiceEnabled: (enabled: boolean) => Promise<unknown>;
@@ -45,6 +46,7 @@ const BRIDGE_METHODS = [
   "setVoiceHudState",
   "getRuntimeState",
   "setRuntimePreference",
+  "restartBackend",
   "onRuntimeStateChange",
   "getBackgroundServiceState",
   "setBackgroundServiceEnabled",
@@ -123,6 +125,14 @@ describe("bridge.js", () => {
 
     expect(Object.isFrozen(bridge)).toBe(true);
     expect(bridge.info.platform).toBe("linux");
+  });
+
+  it("restarts the managed backend and returns the settled runtime state", async () => {
+    const state = { activeMode: "local", switching: false };
+    const { bridge, invoked } = install({ replies: { restart_backend: state } });
+
+    expect(await bridge.restartBackend()).toEqual(state);
+    expect(invoked).toContainEqual(["restart_backend", undefined]);
   });
 
   it("forwards service settings and unsubscribes from live state", async () => {

@@ -3,6 +3,7 @@ use std::path::PathBuf;
 use crate::log::RotatingLog;
 use crate::paths::Resources;
 use crate::runtime::{BoxFuture, Launcher, Target};
+use crate::self_dev::{self, SelfDevOverride};
 use crate::server::{self, START_TIMEOUT, ServerHandle, ServerSpec};
 use crate::wsl::{self, LaunchScript, WslDistro};
 
@@ -38,6 +39,7 @@ fn local_env(env: &LocalEnv) -> Vec<(String, String)> {
 
 /// Spawns the bundled server under the Bun sidecar locally, or under Bun inside a WSL distro.
 pub struct ShellLauncher {
+    pub data_dir: PathBuf,
     pub resources: Resources,
     pub server_log: RotatingLog,
     pub http: reqwest::Client,
@@ -48,14 +50,37 @@ pub struct ShellLauncher {
 }
 
 impl ShellLauncher {
-    pub(crate) fn local_spec(&self) -> Result<ServerSpec, String> {
-        let script = self.resources.server_script.clone().ok_or(MISSING_SERVER)?;
-        let env = local_env(&LocalEnv {
+    fn local_spec(&self) -> Result<ServerSpec, String> {
+        self.local_spec_for(self_dev::read_active_override(&self.data_dir))
+    }
+
+    pub(crate) fn local_spec_for(
+        &self,
+        candidate: Option<SelfDevOverride>,
+    ) -> Result<ServerSpec, String> {
+        let (script, web_dist, generation) = match candidate {
+            Some(build) => (
+                build.server_script,
+                build
+                    .web_dist_dir
+                    .or_else(|| self.resources.web_dist.clone()),
+                Some(build.generation_id),
+            ),
+            None => (
+                self.resources.server_script.clone().ok_or(MISSING_SERVER)?,
+                self.resources.web_dist.clone(),
+                None,
+            ),
+        };
+        let mut env = local_env(&LocalEnv {
             db_path: self.db_path.clone(),
             preferred_port: self.preferred_port,
-            web_dist: self.resources.web_dist.clone(),
+            web_dist,
             astack: self.resources.astack.clone(),
         });
+        if let Some(id) = generation {
+            env.push(("SCUTTLE_SELF_DEV_ACTIVE_GENERATION".into(), id));
+        }
 
         Ok(ServerSpec {
             label: "Scuttle local server".into(),
@@ -121,8 +146,72 @@ impl Launcher for ShellLauncher {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
+    use crate::test_support::{http_client, scratch_dir};
+    use std::path::Path;
+
+    pub(crate) fn launcher(data: &Path) -> ShellLauncher {
+        ShellLauncher {
+            data_dir: data.to_path_buf(),
+            resources: Resources {
+                bun: Ok(data.join("bun")),
+                server_script: Some(data.join("server.mjs")),
+                web_dist: Some(data.join("web")),
+                astack: Some(data.join("astack")),
+            },
+            server_log: RotatingLog::new(data, "test.log", 1024),
+            http: http_client(),
+            db_path: data.join("state.sqlite"),
+            preferred_port: 5444,
+            wsl_data_folder: "test",
+            forwarded_env: vec![],
+        }
+    }
+
+    #[test]
+    fn uses_only_valid_local_builds_and_falls_back_to_bundled_assets()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let data = scratch_dir("launcher-self-dev");
+        let launcher = launcher(&data);
+        let baseline = launcher.local_spec()?;
+        let mut config = self_dev::stage_test_build(&data)?;
+        let candidate = launcher.local_spec()?;
+        let generation = (
+            "SCUTTLE_SELF_DEV_ACTIVE_GENERATION".into(),
+            "candidate".into(),
+        );
+        assert_eq!(
+            candidate.args,
+            [config.server_script.canonicalize()?.display().to_string()]
+        );
+        assert!(candidate.env.contains(&generation));
+        let web = config
+            .web_dist_dir
+            .take()
+            .ok_or("missing test web directory")?;
+        assert!(candidate.env.contains(&(
+            "SCUTTLE_WEB_DIST_DIR".into(),
+            web.canonicalize()?.display().to_string()
+        )));
+
+        std::fs::write(
+            data.join("self-dev-runtime.json"),
+            serde_json::to_vec(&config)?,
+        )?;
+        let server_only = launcher.local_spec()?;
+        let mut expected = baseline.env.clone();
+        expected.push(generation);
+        assert_eq!(server_only.env, expected);
+        assert_eq!(server_only.args, candidate.args);
+
+        std::fs::remove_file(config.server_script)?;
+        let fallback = launcher.local_spec()?;
+        assert_eq!(fallback.args, baseline.args);
+        assert_eq!(fallback.env, baseline.env);
+        std::fs::remove_dir_all(data)?;
+        Ok(())
+    }
 
     #[test]
     fn builds_the_local_server_environment() {

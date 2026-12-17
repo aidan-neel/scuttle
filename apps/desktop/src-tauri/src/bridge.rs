@@ -78,7 +78,7 @@ mod tests {
     const BOOT_HTML: &str = include_str!("../../boot/index.html");
     const BUILD_RS: &str = include_str!("../build.rs");
     const LIB_RS: &str = include_str!("lib.rs");
-    const CONTRACT_METHODS: [&str; 36] = [
+    const CONTRACT_METHODS: [&str; 37] = [
         "info",
         "getDesktopInfo",
         "openExternal",
@@ -108,6 +108,7 @@ mod tests {
         "onLensError",
         "getRuntimeState",
         "setRuntimePreference",
+        "restartBackend",
         "onRuntimeStateChange",
         "getBackgroundServiceState",
         "setBackgroundServiceEnabled",

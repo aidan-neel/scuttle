@@ -229,6 +229,7 @@
       onLensSubmit: createSignal("scuttle://lens-submit"),
       onLensError: createSignal("scuttle://lens-error"),
       getRuntimeState: runtimeState.get,
+      restartBackend: () => invoke("restart_backend"),
       setRuntimePreference: (input) =>
         invoke("set_runtime_preference", {
           input: {

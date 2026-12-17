@@ -85,7 +85,7 @@ impl Service {
             );
         }
 
-        let spec = launcher.local_spec()?;
+        let spec = launcher.local_spec_for(None)?;
         let mut command = Launch {
             program: spec.program,
             script: launcher

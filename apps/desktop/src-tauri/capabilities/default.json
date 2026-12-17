@@ -30,6 +30,7 @@
     "allow-trigger-lens-capture",
     "allow-get-runtime-state",
     "allow-set-runtime-preference",
+    "allow-restart-backend",
     "allow-retry-backend",
     "allow-report-renderer-error",
     "allow-get-background-service-state",

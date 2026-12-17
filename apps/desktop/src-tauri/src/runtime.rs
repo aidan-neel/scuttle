@@ -22,6 +22,7 @@ mod request;
 mod service;
 
 use request::Requested;
+use service::Started;
 
 pub type BoxFuture<T> = Pin<Box<dyn Future<Output = T> + Send>>;
 
@@ -223,11 +224,7 @@ impl RuntimeController {
         let (requested, started) = if self.inputs.starts_local_without_distros() {
             self.refresh_distros();
             let desired = self.inputs.resolve(&[]);
-            let requested = Requested {
-                mode: desired.mode,
-                distro: desired.wsl_distro,
-                distros: None,
-            };
+            let requested = Requested::new(desired.mode, desired.wsl_distro, None);
             (requested, Some(self.start_target(Target::Local).await))
         } else if let Some(requested) = Requested::configured(&self.inputs) {
             self.refresh_distros();
@@ -235,11 +232,7 @@ impl RuntimeController {
         } else {
             let distros = self.list_distros().await;
             let desired = self.inputs.resolve(&distros);
-            let requested = Requested {
-                mode: desired.mode,
-                distro: desired.wsl_distro,
-                distros: Some(distros),
-            };
+            let requested = Requested::new(desired.mode, desired.wsl_distro, Some(distros));
             (requested, None)
         };
 
@@ -257,7 +250,7 @@ impl RuntimeController {
         self: &Arc<Self>,
         requested: Requested,
         navigate: bool,
-        started: Option<Result<ServerHandle, String>>,
+        started: Option<Result<Started, String>>,
     ) -> Result<RuntimeState, String> {
         let generation = {
             let mut inner = self.lock();
@@ -273,7 +266,7 @@ impl RuntimeController {
             (Some(Target::Local), Some(started)) => started,
             (target, started) => {
                 if let Some(Ok(unused)) = started {
-                    unused.stop(false).await;
+                    unused.server.stop(false).await;
                 }
                 match target {
                     Some(target) => self.start_target(target).await,
@@ -288,8 +281,8 @@ impl RuntimeController {
                     .settle(server, generation, target, None, &requested, navigate)
                     .await);
             }
-            (Ok(server), None) => {
-                server.stop(false).await;
+            (Ok(unused), None) => {
+                unused.server.stop(false).await;
                 NO_DISTRO.to_owned()
             }
             (Err(failure), _) => failure,
@@ -325,7 +318,7 @@ impl RuntimeController {
 
     async fn settle(
         self: &Arc<Self>,
-        server: ServerHandle,
+        started: Started,
         generation: u64,
         target: Target,
         error: Option<String>,
@@ -333,10 +326,11 @@ impl RuntimeController {
         navigate: bool,
     ) -> RuntimeState {
         if !self.is_current(generation) {
-            server.stop(false).await;
+            started.server.stop(false).await;
             return self.state();
         }
 
+        let server = started.verified(self);
         let url = server.url.clone();
         self.attach(server, target.clone());
         let state = self.update(|state| {
@@ -362,6 +356,28 @@ impl RuntimeController {
             inner.generation
         };
         tokio::spawn(Arc::clone(self).watch(server, target, generation));
+    }
+
+    pub async fn restart(self: &Arc<Self>) -> Result<RuntimeState, String> {
+        let Ok(_switch) = self.switching.try_lock() else {
+            return Err("A backend runtime switch is already in progress.".into());
+        };
+        if self.lock().halted {
+            return Ok(self.state());
+        }
+
+        let requested = Requested::restart(self.state());
+        self.update(|state| {
+            state.switching = true;
+            state.error = None;
+        });
+        self.detach().await;
+        let result = self.launch(requested, true, None).await;
+        if self.state().switching {
+            self.update(|state| state.switching = false);
+        }
+
+        result
     }
 
     pub async fn set_preference(
@@ -393,11 +409,7 @@ impl RuntimeController {
             return Ok(self.state());
         }
 
-        let requested = Requested {
-            mode,
-            distro,
-            distros,
-        };
+        let requested = Requested::new(mode, distro, distros);
         if mode == BackendMode::Wsl && (!self.inputs.is_windows || requested.distro.is_none()) {
             let error = if self.inputs.is_windows {
                 "No WSL distribution is installed."

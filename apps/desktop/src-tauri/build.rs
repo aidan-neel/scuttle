@@ -26,6 +26,7 @@ const COMMANDS: &[&str] = &[
     "cancel_lens_capture",
     "get_runtime_state",
     "set_runtime_preference",
+    "restart_backend",
     "retry_backend",
     "report_renderer_error",
     "get_background_service_state",

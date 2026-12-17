@@ -165,6 +165,7 @@ fn managed_runtime(
         .ok()
         .and_then(|exe| exe.parent().map(PathBuf::from));
     let launcher = ShellLauncher {
+        data_dir: data_dir.to_path_buf(),
         resources: paths::resolve_resources(&roots, exe_dir.as_deref(), cfg!(debug_assertions)),
         server_log: RotatingLog::new(&data_dir.join("logs"), "server.log", SERVER_LOG_MAX_BYTES),
         http: http.clone(),
