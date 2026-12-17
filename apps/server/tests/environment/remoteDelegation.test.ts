@@ -181,7 +181,7 @@ it("mirrors a worker, frees local capacity and wakes the parent once over the so
   t.db.run("UPDATE agent_delegations SET status = 'queued'");
   expect(listQueuedDelegations(t.db)).toEqual([]);
   t.db.run("UPDATE agent_delegations SET status = 'running'");
-  expect(recoverStaleDelegations(t.db)).toEqual({ queued: [], canceled: [] });
+  expect(recoverStaleDelegations(t.db)).toEqual({ queued: [], canceled: [], settle: [] });
 
   t.workers[0]!.finish({ finalText: "Checked", costUsd: 3 });
   await waitUntil(() => t.wakeups().length === 1 && t.harness.relay.sockets() === 0);

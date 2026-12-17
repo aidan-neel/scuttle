@@ -34,6 +34,12 @@ const RuntimeEvent = Schema.Union([
   }),
   Schema.Struct({ event: Schema.Literal("worker.resumed"), threadId: Id, delegationId: Id }),
   Schema.Struct({
+    event: Schema.Literal("worker.reconciled"),
+    threadId: Id,
+    delegationId: Id,
+    status: Schema.Literals(["completed", "interrupted", "failed"]),
+  }),
+  Schema.Struct({
     event: Schema.Literal("approval.auto_resolved"),
     threadId: Id,
     approvalId: Id,

@@ -36,12 +36,12 @@ const invalid = (message: string) => new InboundError({ status: 400, message });
 const decodeResult = Schema.decodeUnknownSync(Schema.fromJsonString(C.InboundDelegationResult));
 const isRemoteTool = Schema.is(C.RemoteToolName);
 
-const snapshot = (db: Database, id: string): C.RemoteWorkerSnapshot => {
+const trySnapshot = (db: Database, id: string): C.RemoteWorkerSnapshot | null => {
   const delegation = readDelegationByDelegationId(db, id);
-  if (!delegation) throw new Error(`Inbound delegation "${id}" was not found.`);
+  if (!delegation) return null;
 
   const thread = readThreadById(db, delegation.childThreadId);
-  if (!thread) throw new Error(`Worker thread "${delegation.childThreadId}" was not found.`);
+  if (!thread) return null;
 
   const approvals = db
     .query<ApprovalRow, [string]>(
@@ -51,6 +51,13 @@ const snapshot = (db: Database, id: string): C.RemoteWorkerSnapshot => {
     .map(rowToApproval);
 
   return { delegation, thread, questions: listQuestionsByDelegationId(db, id), approvals };
+};
+
+const snapshot = (db: Database, id: string): C.RemoteWorkerSnapshot => {
+  const found = trySnapshot(db, id);
+  if (!found) throw new Error(`Inbound delegation "${id}" was not found.`);
+
+  return found;
 };
 
 const resolveTarget = Effect.fn("InboundDelegations.resolveTarget")(function* (
@@ -189,7 +196,10 @@ export const listInboundDelegations = Effect.fn("InboundDelegations.list")(funct
     )
     .all(query.origin ?? null, query.requestId ?? null);
 
-  return rows.map((row) => snapshot(db, row.delegation_id));
+  return rows.flatMap((row) => {
+    const found = trySnapshot(db, row.delegation_id);
+    return found ? [found] : [];
+  });
 });
 
 export const cancelInboundDelegation = Effect.fn("InboundDelegations.cancel")(function* (

@@ -186,9 +186,9 @@ export const makeDelegationWakeup = (deps: {
   };
 
   const schedule = (parentThreadId: ThreadId) => {
-    if (disposed || isInboundParentThread(db, parentThreadId)) return;
-    startTimer(parentThreadId);
     try {
+      if (isInboundParentThread(db, parentThreadId)) return;
+      if (!disposed) startTimer(parentThreadId);
       oweWakeup(db, parentThreadId);
     } catch (error) {
       Effect.runFork(

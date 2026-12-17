@@ -101,9 +101,20 @@ describe("an issue shared by several workers", () => {
     await until(() => crew.active() === 1);
     crew.finish("B");
     await until(() => crew.active() === 0);
-    await restartWith(second!.id, 0);
+    await restartWith(second!.id, 1);
     expect(crew.workers().find((worker) => worker.id === second!.id)?.status).toBe("queued");
     expect(crew.issueState(issueId)).toBe("in_progress");
+  });
+
+  it("moves to in_review at startup when the last worker completed its turn before the restart", async () => {
+    const [, second] = await start("A", "B");
+    crew.finish("A");
+    await until(() => crew.active() === 1);
+    crew.finish("B");
+    await until(() => crew.active() === 0);
+    await restartWith(second!.id, 0);
+    expect(crew.workers().find((worker) => worker.id === second!.id)?.status).toBe("completed");
+    expect(crew.issueState(issueId)).toBe("in_review");
   });
 
   it("moves at startup when restarts cut the last worker short too often to resume", async () => {
