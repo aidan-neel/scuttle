@@ -142,33 +142,43 @@ struct AttachmentStrip: View {
 struct PhotoTile: View {
     let id: String
     let size: CGFloat
-    let load: () async throws -> Data
+    var fit = false
+    let load: @MainActor () async throws -> Data
 
     @Environment(\.palette) private var palette
     @State private var image: CGImage?
     @State private var failed = false
 
+    private var ratio: CGFloat {
+        guard let image else { return 1 }
+        return CGFloat(image.width) / CGFloat(image.height)
+    }
+
     var body: some View {
         ZStack {
             palette.chipFill
             if let image {
-                Image(decorative: image, scale: 1).resizable().scaledToFill()
+                Image(decorative: image, scale: 1).resizable().aspectRatio(contentMode: fit ? .fit : .fill)
             } else if failed {
                 ScuttleIcon(.image).foregroundStyle(palette.fgMuted)
             } else {
                 ProgressView()
             }
         }
-        .frame(width: size, height: size)
+        .frame(width: fit ? nil : size, height: fit ? nil : size)
+        .frame(maxWidth: size, maxHeight: size)
+        .aspectRatio(fit ? ratio : 1, contentMode: .fit)
         .clipShape(RoundedRectangle(cornerRadius: 15, style: .continuous))
         .accessibilityElement()
         .accessibilityLabel(failed ? "Photo unavailable" : "Attached photo")
         .task(id: id) {
-            guard image == nil else { return }
+            image = nil
             failed = false
             do {
                 let data = try await load()
-                image = try await PhotoDecoder.preview(data, limit: Int(size * 3))
+                let decoded = try await PhotoDecoder.preview(data, limit: Int(size * 3))
+                try Task.checkCancellation()
+                image = decoded
             } catch {
                 failed = !Task.isCancelled
             }

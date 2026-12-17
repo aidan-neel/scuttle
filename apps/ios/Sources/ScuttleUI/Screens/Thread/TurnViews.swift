@@ -42,7 +42,7 @@ struct TurnView: View, Equatable {
             } else if !isInternal && hasMessage {
                 UserBubble(
                     store: store, text: turn.userMessage, uploads: uploads,
-                    imageIDs: turn.attachments?.compactMap(\.imageID) ?? [], primary: isBotThread, sent: sent)
+                    files: turn.attachments ?? [], primary: isBotThread, sent: sent)
             }
 
             VStack(alignment: .leading, spacing: 0) {
@@ -56,6 +56,25 @@ struct TurnView: View, Equatable {
                 }
             }
             .transition(responseTransition)
+
+            if let environment = store.activeEnvironmentId {
+                ForEach(turn.assistantAttachments ?? []) { file in
+                    VStack(alignment: .leading, spacing: 6) {
+                        AttachmentPreview(
+                            id: "\(environment)/\(file.id)", name: file.name,
+                            size: file.formattedSize, image: file.isImage
+                        ) {
+                            try await store.attachmentData(file.id, environmentId: environment)
+                        }
+
+                        if let caption = file.caption, !caption.isEmpty {
+                            Text(verbatim: caption)
+                                .font(.geist(size: 14))
+                                .foregroundStyle(palette.fgMuted)
+                        }
+                    }
+                }
+            }
 
             ForEach(pendingApprovals) { approval in
                 if approval.prompts.isEmpty {
@@ -125,7 +144,7 @@ struct TurnView: View, Equatable {
     }
 
     private var hasMessage: Bool {
-        !turn.userMessage.isEmpty || !uploads.isEmpty || turn.attachments?.contains { $0.imageID != nil } == true
+        !turn.userMessage.isEmpty || !uploads.isEmpty || turn.attachments?.isEmpty == false
     }
 
     private var isInternal: Bool { turn.origin == "system" || turn.origin == "bounce" }
@@ -146,7 +165,7 @@ struct UserBubble: View {
     let store: ScuttleStore
     let text: String
     let uploads: [AttachmentUpload]
-    var imageIDs: [String] = []
+    var files: [ThreadAttachment] = []
     var primary: Bool = false
     var sent: Date?
 
@@ -154,7 +173,7 @@ struct UserBubble: View {
 
     var body: some View {
         VStack(alignment: .trailing, spacing: 6) {
-            if !uploads.isEmpty || !imageIDs.isEmpty {
+            if !uploads.isEmpty || !files.isEmpty {
                 ViewThatFits(in: .horizontal) {
                     attachments
                     ScrollView(.horizontal) { attachments }.defaultScrollAnchor(.trailing)
@@ -184,13 +203,27 @@ struct UserBubble: View {
     private var attachments: some View {
         HStack(spacing: 6) {
             if !uploads.isEmpty {
-                ForEach(uploads) { photo in
-                    PhotoTile(id: photo.id.uuidString, size: 148) { photo.data }
+                ForEach(uploads) { file in
+                    AttachmentPreview(
+                        id: file.id.uuidString, name: file.name, size: file.formattedSize,
+                        image: file.isImage, compact: true
+                    ) { file.data }
                 }
-            } else if let environment = store.activeEnvironmentId {
-                ForEach(imageIDs, id: \.self) { id in
-                    PhotoTile(id: id, size: 148) {
-                        try await store.attachmentData(id, environmentId: environment)
+            } else {
+                ForEach(Array(files.enumerated()), id: \.offset) { _, file in
+                    if let id = file.id, let environment = store.activeEnvironmentId {
+                        AttachmentPreview(
+                            id: "\(environment)/\(id)", name: file.name, size: file.formattedSize,
+                            image: file.isImage, compact: true
+                        ) {
+                            try await store.attachmentData(id, environmentId: environment)
+                        }
+                    } else if let content = file.content {
+                        AttachmentPreview(
+                            id: file.name, name: file.name, size: file.formattedSize, image: false
+                        ) { Data(content.utf8) }
+                    } else {
+                        FileLabel(name: file.name, size: file.formattedSize ?? file.path)
                     }
                 }
             }
