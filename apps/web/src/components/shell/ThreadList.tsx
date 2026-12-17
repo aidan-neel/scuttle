@@ -253,16 +253,34 @@ export function ThreadList({
     await organizeThread(threadId, input);
   };
 
+  const projectToggle: ReadonlyArray<SectionMenuEntry> =
+    filterProjectId === null && selectedProjectId === null
+      ? []
+      : [
+          {
+            kind: "toggle",
+            label: "Only selected project",
+            checked: filterProjectId !== null,
+            onCheckedChange: (checked) => onFilterChange(checked ? selectedProjectId : null),
+          },
+        ];
+  const settleIdle: ReadonlyArray<SectionMenuEntry> =
+    idle.length === 0
+      ? []
+      : [
+          { kind: "separator" },
+          {
+            kind: "action",
+            label: "Settle all idle threads",
+            onSelect: () => {
+              for (const thread of idle) void settleThread(thread.id, true);
+            },
+          },
+        ];
   const menu: ReadonlyArray<SectionMenuEntry> = [
     { kind: "action", label: "New thread", onSelect: onNewThread },
     { kind: "separator" },
-    {
-      kind: "toggle",
-      label: "Only selected project",
-      checked: filterProjectId !== null,
-      disabled: filterProjectId === null && selectedProjectId === null,
-      onCheckedChange: (checked) => onFilterChange(checked ? selectedProjectId : null),
-    },
+    ...projectToggle,
     {
       kind: "choice",
       label: "Show",
@@ -277,15 +295,7 @@ export function ThreadList({
       options: SORT_OPTIONS,
       onValueChange: (value) => setSort(value === "oldest" ? "oldest" : "recent"),
     },
-    { kind: "separator" },
-    {
-      kind: "action",
-      label: "Settle all idle threads",
-      disabled: idle.length === 0,
-      onSelect: () => {
-        for (const thread of idle) void settleThread(thread.id, true);
-      },
-    },
+    ...settleIdle,
   ];
 
   // Deleting the open thread leaves for Home, and Base UI would then return focus to the row the
