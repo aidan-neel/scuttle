@@ -106,6 +106,24 @@ export const parseMuseAccountHint = (output: string): string | null => {
   return redactSecrets(usage.value.allowance.tier).slice(0, MAX_HINT_LENGTH) || null;
 };
 
+export const isDevinSignedIn = (output: string): boolean =>
+  !/\b(?:not (?:logged in|signed in|authenticated)|signed out|logged out|unauthenticated|authentication required|no credentials)\b/i.test(
+    stripAnsi(output),
+  );
+
+const parseDevinAccountHint = (output: string): string | null => {
+  if (!isDevinSignedIn(output)) return null;
+  const text = stripAnsi(output);
+  const account =
+    /(?:logged in as|signed in as|authenticated as|email:|account:|user:)\s*([^\r\n]+)/i.exec(
+      text,
+    )?.[1];
+  const org = /\b(?:organization|org):\s*([^\r\n]+)/i.exec(text)?.[1];
+  const hint = [account, org].filter(Boolean).join(" / ");
+
+  return redactSecrets(hint).slice(0, MAX_HINT_LENGTH) || null;
+};
+
 const CATALOG: Readonly<Record<ProviderKind, CatalogEntry>> = {
   claude: {
     capabilities: {
@@ -247,6 +265,39 @@ const CATALOG: Readonly<Record<ProviderKind, CatalogEntry>> = {
             Accept: "application/vnd.github+json",
             "User-Agent": "scuttle",
           },
+        }),
+      },
+    },
+  },
+  devin: {
+    capabilities: {
+      login: { kind: "terminal", command: "devin auth login" },
+      apiKey: {
+        label: "Devin API key",
+        placeholder: "cog_...",
+        docsUrl: "https://docs.devin.ai/api-reference/personal-access-tokens",
+      },
+      signOut: true,
+      installCommand:
+        process.platform === "win32"
+          ? "irm https://static.devin.ai/cli/setup.ps1 | iex"
+          : "curl -fsSL https://cli.devin.ai/install.sh | bash",
+    },
+    runtime: {
+      loginArgs: null,
+      signOutArgs: ["auth", "logout"],
+      statusCheck: { args: ["auth", "status"], isSignedIn: isDevinSignedIn },
+      accountHint: { args: ["auth", "status"], parse: parseDevinAccountHint },
+      apiKey: {
+        sink: { kind: "env", name: "DEVIN_API_KEY" },
+        format: /^cog_[A-Za-z0-9_-]{10,}$/,
+        formatHint: "a Devin API key (it starts with cog_)",
+        vendor: "Devin",
+        host: "api.devin.ai",
+        rejectStatuses: [401, 403],
+        verify: (apiKey) => ({
+          url: "https://api.devin.ai/v3/self",
+          headers: { Authorization: `Bearer ${apiKey}` },
         }),
       },
     },

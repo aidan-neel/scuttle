@@ -37,6 +37,7 @@ struct ScuttlePalette: Sendable, Equatable {
         case "opencode": Color(hex: isDark ? 0x5CB8FF : 0x1D7FC4)
         case "copilot": Color(hex: isDark ? 0x4FC27A : 0x1F8A4C)
         case "muse": Color(hex: isDark ? 0xE86AD6 : 0xB23AA3)
+        case "devin": Color(hex: isDark ? 0x42C7EE : 0x006C95)
         default: Color(hex: isDark ? 0xC9A26B : 0x9A6B2E)
         }
     }

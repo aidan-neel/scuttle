@@ -1,16 +1,9 @@
 import type { Database } from "bun:sqlite";
-import type { ProviderKind, UsageProviderFilter } from "@scuttle/contracts";
+import { ProviderKind, type UsageProviderFilter } from "@scuttle/contracts";
 
-const VALID_PROVIDERS = new Set<ProviderKind>([
-  "claude",
-  "codex",
-  "antigravity",
-  "opencode",
-  "copilot",
-  "muse",
-]);
+const VALID_PROVIDERS = new Set<string>(ProviderKind.literals);
 
-const isProviderKind = (v: string): v is ProviderKind => VALID_PROVIDERS.has(v as ProviderKind);
+const isProviderKind = (v: string): v is ProviderKind => VALID_PROVIDERS.has(v);
 
 interface RawUsageRow {
   readonly providerKind: ProviderKind;

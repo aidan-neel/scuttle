@@ -4,6 +4,7 @@ import { createAcpAdapter } from "./acpAdapter.ts";
 import type { ProbeableAdapter, ProbeOptions } from "./adapterSupport.ts";
 import { claudeAdapter } from "./claudeAdapter.ts";
 import { codexAdapter } from "./codexAdapter.ts";
+import { devinAdapter } from "./devinAdapter.ts";
 import { museAdapter } from "./museAdapter.ts";
 import { hydrateShellPath } from "./shellPath.ts";
 import type { HarnessAdapter } from "./types.ts";
@@ -15,6 +16,7 @@ const ADAPTERS: Record<ProviderKind, ProbeableAdapter> = {
   opencode: createAcpAdapter("opencode"),
   copilot: createAcpAdapter("copilot"),
   muse: museAdapter,
+  devin: devinAdapter,
 };
 
 export const getHarnessAdapter = (kind: ProviderKind): HarnessAdapter => ADAPTERS[kind];

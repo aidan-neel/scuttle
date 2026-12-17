@@ -13,7 +13,7 @@ import * as Layer from "effect/Layer";
 import * as ServerConfig from "../config.ts";
 import * as ProviderService from "../services/ProviderService.ts";
 import { buildProviderRuntime, runCliProbe } from "./adapterSupport.ts";
-import { getBuiltInProviderSpec, resolveExecutable } from "./catalog.ts";
+import { getBuiltInProviderSpec, resolveExecutable, tokenizeLaunchArgs } from "./catalog.ts";
 import { redactSecrets, safeErrorLine } from "./loginOutput.ts";
 import { ProviderAuthError } from "./providerAuthError.ts";
 import { apiKeyFormatError, verifyApiKey } from "./providerApiKeyCheck.ts";
@@ -164,12 +164,20 @@ const make = (options: ProviderAuthOptions = {}) =>
       }
     };
 
+    const authArgs = (config: ProviderConfig, args: ReadonlyArray<string>) =>
+      config.kind === "devin" ? [...tokenizeLaunchArgs(config.launchArgs), ...args] : args;
+
     const fetchAccountHint = async (config: ProviderConfig, resolvedPath: string) => {
       const hint = getAuthRuntimeSpec(config.kind).accountHint;
       if (hint === null) return null;
       try {
         const { env } = buildProviderRuntime(config.kind, config, dataDir);
-        const result = await runCliProbe(resolvedPath, hint.args, env, HINT_TIMEOUT_MS);
+        const result = await runCliProbe(
+          resolvedPath,
+          authArgs(config, hint.args),
+          env,
+          HINT_TIMEOUT_MS,
+        );
         return result.ok ? hint.parse(result.stdout || result.stderr) : null;
       } catch {
         return null;
@@ -330,7 +338,7 @@ const make = (options: ProviderAuthOptions = {}) =>
         if (args === null || executable === undefined) return;
         const { env } = buildProviderRuntime(config.kind, config, dataDir);
         const result = yield* Effect.promise(() =>
-          runCliProbe(executable, args, env, COMMAND_TIMEOUT_MS),
+          runCliProbe(executable, authArgs(config, args), env, COMMAND_TIMEOUT_MS),
         );
         if (result.ok) return;
         const line = safeErrorLine(result.stderr || result.stdout) || "It didn't finish in time.";
