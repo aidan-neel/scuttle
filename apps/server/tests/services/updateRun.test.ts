@@ -77,22 +77,19 @@ const withRunner = (
 const settle = () => Effect.promise(() => new Promise<void>((resolve) => setTimeout(resolve, 10)));
 
 describe("update report", () => {
-  it("lists the Scuttle item and one item per provider with a pending update", async () => {
+  it("lists only the Scuttle item and leaves provider CLI updates for Settings", async () => {
     const overview = overviewOf({
       web: component("web", { status: "available", canSelfUpdate: true, latestVersion: "0.2.0" }),
       providers: [
         provider("codex", "codex-1"),
-        provider("codex", "codex-2"),
         provider("claude", "claude-1", { status: "up-to-date" }),
         provider("antigravity", "agy", { status: "manual", canSelfUpdate: false }),
-        provider("copilot", "copilot-1", { canSelfUpdate: false }),
       ],
     });
 
     await withRunner(
       {
         getOverview: () => Effect.succeed(overview),
-        updateProvider: () => Effect.die("unused"),
         applyWebUpdate: () => Effect.die("unused"),
       },
       (runner) =>
@@ -101,8 +98,6 @@ describe("update report", () => {
           expect(report.run).toBeUndefined();
           expect(report.items.map((item) => [item.id, item.state])).toEqual([
             ["scuttle", "available"],
-            ["provider:codex", "available"],
-            ["provider:copilot", "manual"],
           ]);
         }),
     );
@@ -117,7 +112,6 @@ describe("update report", () => {
       {
         isDesktop: true,
         getOverview: () => Effect.succeed(overview),
-        updateProvider: () => Effect.die("unused"),
         applyWebUpdate: () => Effect.die("unused"),
       },
       (runner) =>
@@ -130,24 +124,24 @@ describe("update report", () => {
 });
 
 describe("applyAll", () => {
-  it("runs one update at a time and returns the running run to a second caller", async () => {
+  it("runs one Scuttle update at a time and returns the running run to a second caller", async () => {
     const gate = Deferred.makeUnsafe<void>();
-    const updated: string[] = [];
+    let webUpdates = 0;
     let current = overviewOf({
-      providers: [provider("codex", "codex-1"), provider("claude", "claude-1")],
+      web: component("web", { status: "available", canSelfUpdate: true, latestVersion: "0.2.0" }),
+      providers: [provider("codex", "codex-1")],
     });
 
     await withRunner(
       {
         getOverview: () => Effect.sync(() => current),
-        updateProvider: (id) =>
+        applyWebUpdate: () =>
           Deferred.await(gate).pipe(
             Effect.map(() => {
-              updated.push(id);
-              return ok(`Updated ${id}.`);
+              webUpdates += 1;
+              return ok("Scuttle updated to v0.2.0.", "web");
             }),
           ),
-        applyWebUpdate: () => Effect.die("unused"),
         newRequestId: () => "run-1",
       },
       (runner) =>
@@ -162,18 +156,19 @@ describe("applyAll", () => {
 
           const during = yield* runner.report();
           expect(during.run?.phase).toBe("running");
-          expect(during.items.map((item) => item.state)).toEqual(["updating", "available"]);
+          expect(during.items.map((item) => [item.id, item.state])).toEqual([
+            ["scuttle", "updating"],
+          ]);
 
           current = overviewOf();
           yield* Deferred.succeed(gate, undefined);
           yield* settle();
 
           const after = yield* runner.report();
-          expect(updated).toEqual(["codex-1", "claude-1"]);
+          expect(webUpdates).toBe(1);
           expect(after.run?.phase).toBe("finished");
           expect(after.items.map((item) => [item.id, item.state])).toEqual([
-            ["provider:codex", "updated"],
-            ["provider:claude", "updated"],
+            ["scuttle", "updated"],
           ]);
         }),
     );
@@ -189,7 +184,6 @@ describe("applyAll", () => {
             overviewCalls += 1;
             return overviewOf();
           }),
-        updateProvider: () => Effect.die("unused"),
         applyWebUpdate: () => Effect.die("unused"),
       },
       (runner) =>
@@ -207,36 +201,24 @@ describe("applyAll", () => {
     );
   });
 
-  it("records a failed provider and still updates the rest and the web app", async () => {
-    let webUpdates = 0;
+  it("records a failed Scuttle update cleanly without touching providers", async () => {
     const overview = overviewOf({
       web: component("web", { status: "available", canSelfUpdate: true, latestVersion: "0.2.0" }),
-      providers: [provider("codex", "codex-1"), provider("claude", "claude-1")],
+      providers: [provider("codex", "codex-1")],
     });
 
     await withRunner(
       {
         getOverview: () => Effect.succeed(overview),
-        updateProvider: (id) =>
-          id === ProviderId.make("codex-1")
-            ? Effect.fail({ message: "npm exited with code 1" })
-            : Effect.succeed(ok("Updated Claude.")),
-        applyWebUpdate: () =>
-          Effect.sync(() => {
-            webUpdates += 1;
-            return ok("Scuttle updated to v0.2.0.", "web");
-          }),
+        applyWebUpdate: () => Effect.fail({ message: "download failed" }),
       },
       (runner) =>
         Effect.gen(function* () {
           yield* runner.applyAll();
           yield* settle();
           const report = yield* runner.report();
-          expect(webUpdates).toBe(1);
           expect(report.items.map((item) => [item.id, item.state, item.message])).toEqual([
-            ["scuttle", "updated", "Scuttle updated to v0.2.0."],
-            ["provider:codex", "failed", "npm exited with code 1"],
-            ["provider:claude", "updated", "Updated Claude."],
+            ["scuttle", "failed", "download failed"],
           ]);
         }),
     );
@@ -250,7 +232,6 @@ describe("applyAll", () => {
     await withRunner(
       {
         getOverview: () => Effect.succeed(overview),
-        updateProvider: () => Effect.die("unused"),
         applyWebUpdate: () =>
           Effect.succeed({ ...ok("Reload Scuttle.", "web"), reloadRequired: true }),
       },
@@ -274,7 +255,6 @@ describe("applyAll", () => {
       {
         isDesktop: true,
         getOverview: () => Effect.succeed(overview),
-        updateProvider: () => Effect.die("unused"),
         applyWebUpdate: () => Effect.die("the server must not install the desktop app"),
       },
       (runner) =>

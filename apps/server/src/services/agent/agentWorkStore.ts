@@ -337,7 +337,7 @@ export const updateDelegationRow = (db: Database, d: AgentDelegation): void => {
 
 // A worker's own sub-workers report to that worker, not to the agent.
 const AGENT_LEVEL =
-  "agent_id = ? AND parent_thread_id NOT IN (SELECT w.child_thread_id FROM agent_delegations w WHERE w.agent_id = agent_delegations.agent_id)";
+  "agent_id = ? AND parent_thread_id = (SELECT primary_thread_id FROM agents WHERE id = agent_delegations.agent_id)";
 
 const PARENT_LEVEL = "parent_thread_id = ?";
 

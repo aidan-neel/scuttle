@@ -234,7 +234,7 @@ export const runAcpSessionProbe = async (
       }
     }
     const sessionRes = await rpc
-      .request("session/new", { cwd, mcpServers: [] }, 7_000)
+      .request("session/new", { cwd, mcpServers: [] }, 12_000)
       .catch((err: unknown) => {
         if (isAcpAuthFailure(err)) {
           status = "unauthenticated";

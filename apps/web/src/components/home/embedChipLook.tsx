@@ -1,4 +1,5 @@
 import {
+  Aperture as ApertureIcon,
   Chat as ChatIcon,
   Command as CommandIcon,
   File as FileIcon,
@@ -7,6 +8,7 @@ import {
   Lamp as LampIcon,
   TextAlignLeft as TextAlignLeftIcon,
 } from "@mynaui/icons-react";
+import { lensFullContext } from "@scuttle/shared/lens";
 import { useEmbedImageSrc } from "@/components/thread/useAttachmentSrc.ts";
 import { BotIdenticon } from "@/components/ui/BotIdenticon.tsx";
 import { Icon, type UiIcon } from "@/components/ui/Icon.tsx";
@@ -70,9 +72,9 @@ export function FileBadgeMark({
   );
 }
 
-function ImageLead({ embed }: { readonly embed: EmbedOf<"image"> }) {
+function ImageLead({ embed }: { readonly embed: EmbedOf<"image"> | EmbedOf<"lens"> }) {
   const { src, onError } = useEmbedImageSrc(embed);
-  if (src === undefined) return iconLead(ImageIcon);
+  if (src === undefined) return iconLead(embed.kind === "lens" ? ApertureIcon : ImageIcon);
 
   return (
     <img
@@ -105,6 +107,19 @@ export function embedChipLook(embed: ComposerEmbed, imageNumber: number | null):
         tone: "accent",
         title: `${embed.name} · ${formatByteSize(embed.sizeBytes)} · click to preview`,
       };
+    case "lens": {
+      const context = lensFullContext(embed.appName, embed.windowTitle);
+      const notes =
+        embed.noteCount > 0
+          ? `${embed.noteCount} ${embed.noteCount === 1 ? "annotation" : "annotations"}`
+          : "capture";
+      return {
+        lead: <ImageLead embed={embed} />,
+        label: embedText(embed),
+        tone: "lens",
+        title: `Lens · ${context} · ${notes} · click to preview`,
+      };
+    }
     case "file":
       return fileLook(embed.name, `${embed.name} · ${formatByteSize(embed.sizeBytes)}`);
     case "skill":

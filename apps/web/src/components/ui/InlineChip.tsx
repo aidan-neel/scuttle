@@ -1,7 +1,7 @@
 import type { ComponentProps, ReactNode } from "react";
 import { cn } from "@/lib/utils";
 
-export type InlineChipTone = "accent" | "skill" | "file" | "neutral";
+export type InlineChipTone = "accent" | "lens" | "skill" | "file" | "neutral";
 
 export interface InlineChipLook {
   readonly lead: ReactNode;
@@ -17,6 +17,7 @@ interface InlineChipState {
 
 const TONE: Record<InlineChipTone, string> = {
   accent: "bg-input/[0.12] text-input",
+  lens: "bg-[#3ec9a7]/[0.14] text-[#3ec9a7]",
   skill: "bg-claude/[0.12] text-claude",
   file: "bg-[#56b6e0]/[0.12] text-[#56b6e0]",
   neutral: "bg-fg/[0.07] text-fg-secondary",
@@ -24,6 +25,7 @@ const TONE: Record<InlineChipTone, string> = {
 
 const HOVER: Record<InlineChipTone, string> = {
   accent: "hover:bg-input/[0.2]",
+  lens: "hover:bg-[#3ec9a7]/[0.22]",
   skill: "hover:bg-claude/[0.2]",
   file: "hover:bg-[#56b6e0]/[0.2]",
   neutral: "hover:bg-fg/[0.11]",

@@ -147,6 +147,7 @@ export const ThreadUpsertedEvent = Schema.Struct({
 export const ThreadDeletedEvent = Schema.Struct({
   kind: Schema.Literals(["thread.deleted"]),
   threadId: ThreadId,
+  parentThreadId: Schema.optionalKey(ThreadId),
 });
 
 export const TurnUpsertedEvent = Schema.Struct({

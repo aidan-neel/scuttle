@@ -41,7 +41,6 @@ import { makeSeatFanOut } from "./agentSeatOps.ts";
 import type { DelegateSeatsInput, DelegationCaller, SeatParent } from "./agentServiceTypes.ts";
 import { readAgentByPrimaryThreadId } from "./agentStore.ts";
 import {
-  listActiveDelegations,
   readActiveDelegationByChildThread,
   readDelegationByChildThreadId,
   readDelegationById,
@@ -202,9 +201,9 @@ export const makeAgentDelegationOps = (deps: {
     settleWorker(turn, delegation);
   };
 
-  // The deleted thread's delegation is gone with it, so any worker may have waited on it.
-  const handleThreadDeleted = () => {
-    for (const d of listActiveDelegations(db)) leftActive(d.childThreadId);
+  const handleThreadDeleted = (threadId: ThreadId, parentThreadId?: ThreadId) => {
+    wakeup.silence(threadId);
+    if (parentThreadId !== undefined) leftActive(parentThreadId);
   };
 
   const getProject = (projectId: Project["id"]) =>

@@ -71,7 +71,53 @@ describe("environment HTTP proxy", () => {
     expect(response?.status).toBe(200);
     expect(calls[0]).toMatchObject({
       id: "env_b",
-      init: { method: "GET", path: "/api/secrets/vault" },
+      init: { method: "GET", path: "/api/secrets/vault", timeoutMs: 30_000 },
+    });
+  });
+
+  it("uses extended timeouts for heavy remote routes", async () => {
+    const { calls, transport } = callCapturing();
+    const response = await callProxy(
+      new Request(
+        "http://local.test/api/environments/env_b/proxy/api/threads/t-1/move-environment",
+      ),
+      transport,
+    );
+
+    expect(response?.status).toBe(200);
+    expect(calls[0]).toMatchObject({
+      id: "env_b",
+      init: {
+        method: "GET",
+        path: "/api/threads/t-1/move-environment",
+        timeoutMs: 120_000,
+      },
+    });
+  });
+
+  it("proxies provider-auth requests with extended timeout so remote machines manage local auth", async () => {
+    const { calls, transport } = callCapturing();
+    const response = await callProxy(
+      new Request(
+        "http://local.test/api/environments/env_b/proxy/api/provider-auth/antigravity/login",
+        {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ remote: true }),
+        },
+      ),
+      transport,
+    );
+
+    expect(response?.status).toBe(200);
+    expect(calls[0]).toMatchObject({
+      id: "env_b",
+      init: {
+        method: "POST",
+        path: "/api/provider-auth/antigravity/login",
+        body: JSON.stringify({ remote: true }),
+        timeoutMs: 120_000,
+      },
     });
   });
 
@@ -111,7 +157,6 @@ describe("environment HTTP proxy", () => {
       "/api/environments/env_b/proxy/api/environments/env_c/workspace",
       "/api/environments/env_b/proxy/api/cloud/projects",
       "/api/environments/env_b/proxy/api/updates/status",
-      "/api/environments/env_b/proxy/api/provider-auth/start",
       "/api/environments/env_b/proxy/api/hooks/x",
       "/api/environments/env_b/proxy/api/unknown/x",
     ];

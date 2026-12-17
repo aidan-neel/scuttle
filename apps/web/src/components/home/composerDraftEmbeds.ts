@@ -56,6 +56,18 @@ const StoredEmbed = Schema.Union([
     avatar: Schema.optionalKey(BotAvatar),
   }),
   Schema.Struct({
+    kind: Schema.Literal("lens"),
+    id: Schema.String,
+    label: Schema.String,
+    appName: Schema.String,
+    windowTitle: Schema.String,
+    noteCount: Schema.Number,
+    prompt: Schema.String,
+    sizeBytes: Schema.Number,
+    previewUrl: Schema.NullOr(Schema.String),
+    attachment: ThreadAttachment,
+  }),
+  Schema.Struct({
     kind: Schema.Literal("snippet"),
     id: Schema.String,
     label: Schema.String,
@@ -83,6 +95,7 @@ export const toDraftEmbed = (
 
 const draftEmbedContentSize = ({ embed }: DraftEmbed): number => {
   if (embed.kind === "snippet") return embed.content.length;
+  if (embed.kind === "lens") return embed.prompt.length;
   if (embed.kind === "file") return embed.attachment.content?.length ?? 0;
 
   return 0;

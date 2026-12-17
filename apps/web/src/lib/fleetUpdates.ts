@@ -142,7 +142,10 @@ const SETTLED: ReadonlySet<EnvironmentUpdateItemState> = new Set([
   "failed",
 ]);
 
-const needsAction = (item: EnvironmentUpdateItem) => item.state !== "updated";
+const isScuttleItem = (item: EnvironmentUpdateItem) => item.kind === "scuttle";
+
+const needsAction = (item: EnvironmentUpdateItem) =>
+  isScuttleItem(item) && item.state !== "updated";
 
 export const remoteEnvironments = (
   overview: FleetUpdateOverview,
@@ -180,10 +183,10 @@ const mergeRow = (
 
 export const groupFleetRows = (overview: FleetUpdateOverview): ReadonlyArray<FleetUpdateRow> => {
   const reports = [
-    { machine: THIS_MACHINE, items: overview.local.items },
+    { machine: THIS_MACHINE, items: overview.local.items.filter(isScuttleItem) },
     ...remoteEnvironments(overview).map((env) => ({
       machine: env.name,
-      items: env.updates?.items ?? [],
+      items: (env.updates?.items ?? []).filter(isScuttleItem),
     })),
   ];
   const rows = new Map<string, FleetUpdateRow>();
@@ -191,12 +194,7 @@ export const groupFleetRows = (overview: FleetUpdateOverview): ReadonlyArray<Fle
     for (const item of items) rows.set(item.id, mergeRow(rows.get(item.id), item, machine));
   }
 
-  const all = [...rows.values()];
-
-  return [
-    ...all.filter((row) => row.item.kind === "scuttle"),
-    ...all.filter((row) => row.item.kind !== "scuttle"),
-  ];
+  return [...rows.values()];
 };
 
 /**
@@ -212,7 +210,8 @@ export const fleetNotes = (overview: FleetUpdateOverview): ReadonlyArray<FleetNo
     return env.status === "offline" && waiting ? [{ kind: "offline", machine: env.name }] : [];
   });
 
-const isUpdating = (item: EnvironmentUpdateItem) => item.state === "updating";
+const isUpdating = (item: EnvironmentUpdateItem) =>
+  isScuttleItem(item) && item.state === "updating";
 
 const remoteRunning = (env: LinkedEnvironment) =>
   env.status === "online" &&
@@ -226,9 +225,11 @@ export const isFleetRunning = (overview: FleetUpdateOverview): boolean =>
   remoteEnvironments(overview).some(remoteRunning);
 
 const activityLabel = (rows: ReadonlyArray<FleetUpdateRow>) => {
-  const names = rows.filter((row) => row.state === "updating").map((row) => row.item.name);
+  const scuttle = rows.find((row) => row.state === "updating");
+  if (scuttle === undefined) return "Updating Scuttle";
+  if (scuttle.machines.length > 1) return `Updating Scuttle (${scuttle.machines.join(", ")})`;
 
-  return names.length === 0 ? "Starting updates" : `Updating ${names.join(", ")}`;
+  return `Updating ${scuttle.item.name}`;
 };
 
 const badgeFor = (
@@ -243,7 +244,9 @@ const badgeFor = (
 
     return { kind: "running", progress, activity: activityLabel(rows) };
   }
-  if (overview.local.items.some((item) => item.state === "restart-required")) {
+  if (
+    overview.local.items.some((item) => isScuttleItem(item) && item.state === "restart-required")
+  ) {
     return { kind: "restart" };
   }
 

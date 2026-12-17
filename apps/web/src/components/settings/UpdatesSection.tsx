@@ -1,4 +1,4 @@
-import { Refresh as RefreshIcon } from "@mynaui/icons-react";
+import { Download as DownloadIcon, Refresh as RefreshIcon } from "@mynaui/icons-react";
 import { createScuttleUpdateApi, describeApiError } from "@scuttle/client-runtime";
 import type { DesktopUpdateTrack, ProviderUpdateStatus } from "@scuttle/contracts";
 import { type Dispatch, type SetStateAction, useEffect, useState } from "react";
@@ -15,7 +15,13 @@ import {
   useUpdateSnapshot,
 } from "@/lib/appUpdate.ts";
 import { getDesktopBridge } from "@/lib/desktopBridge.ts";
-import { refreshFleetUpdates } from "@/lib/fleetUpdateStore.ts";
+import {
+  refreshFleetUpdates,
+  updateEverywhere,
+  useFleetUpdateActions,
+  useFleetUpdates,
+} from "@/lib/fleetUpdateStore.ts";
+import { summarizeFleet } from "@/lib/fleetUpdates.ts";
 import { cn } from "@/lib/utils";
 import { WEB_APP_BUILD_ID, WEB_APP_VERSION } from "@/lib/webBuild.ts";
 import { useWorkspaceActions } from "@/lib/workspace.tsx";
@@ -37,6 +43,13 @@ export function UpdatesSection() {
   const desktopBridge = getDesktopBridge();
   const isDesktop = desktopBridge !== null;
   const { desktopState, overview } = useUpdateSnapshot();
+  const fleetLoad = useFleetUpdates();
+  const { starting: fleetStarting } = useFleetUpdateActions();
+  const fleetSummary = fleetLoad.kind === "ready" ? summarizeFleet(fleetLoad.overview) : undefined;
+  const fleetMachines = fleetSummary?.rows[0]?.machines ?? [];
+  const hasFleetTargets =
+    fleetMachines.length > 1 || (fleetMachines.length === 1 && fleetMachines[0] !== "This machine");
+  const fleetBusy = fleetStarting || fleetSummary?.running === true;
 
   const [loading, setLoading] = useState(() => getUpdateSnapshot().overview === null);
   const [checkingAll, setCheckingAll] = useState(false);
@@ -283,10 +296,26 @@ export function UpdatesSection() {
             description={description}
             control={
               <div className="flex items-center gap-2">
+                {hasFleetTargets && fleetSummary?.canUpdate === true && (
+                  <Button
+                    variant="primary"
+                    size="sm"
+                    disabled={busy || fleetBusy}
+                    onClick={() =>
+                      void runScuttleAction(
+                        () => updateEverywhere(),
+                        "Failed to update Scuttle across devices.",
+                      )
+                    }
+                  >
+                    <Icon icon={DownloadIcon} />
+                    Update all devices
+                  </Button>
+                )}
                 <ScuttleUpdateControl
                   view={view}
-                  busy={busy}
-                  updating={scuttleBusy}
+                  busy={busy || fleetBusy}
+                  updating={scuttleBusy || fleetBusy}
                   onCheck={() => void checkScuttle()}
                   onInstall={() =>
                     void runScuttleAction(installDesktopUpdate, "Failed to update Scuttle.")

@@ -99,6 +99,11 @@ export const SaveProviderApiKeyInput = Schema.Struct({
 });
 export type SaveProviderApiKeyInput = typeof SaveProviderApiKeyInput.Type;
 
+export const StartProviderLoginInput = Schema.Struct({
+  remote: Schema.optionalKey(Schema.Boolean),
+});
+export type StartProviderLoginInput = typeof StartProviderLoginInput.Type;
+
 export const SubmitProviderLoginCodeInput = Schema.Struct({
   code: Schema.String.check(Schema.isBetweenLength(1, 2048)),
 });

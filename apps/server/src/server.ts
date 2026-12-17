@@ -59,6 +59,12 @@ const LONG_RUNNING_API_PREFIXES = [
   `${DEVICE_HUB_ROUTE_PREFIX}/`,
   "/api/environments/",
   "/api/threads",
+  "/api/agents",
+  "/api/providers",
+  "/api/provider-auth",
+  "/api/workspace",
+  "/api/updates",
+  "/api/attachments",
   "/api/projects/",
   "/api/git/",
   "/api/usage",
@@ -234,6 +240,7 @@ export const startScuttleServer = async (
       Bun.serve<WsClientData>({
         hostname: config.host,
         port: config.port,
+        idleTimeout: 255,
         async fetch(request, bunServer) {
           const url = new URL(request.url);
           const origin = request.headers.get("origin");

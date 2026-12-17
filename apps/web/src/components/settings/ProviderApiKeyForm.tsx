@@ -12,7 +12,7 @@ import { Button } from "@/components/ui/Button.tsx";
 import { DialogAlert } from "@/components/ui/DialogShell.tsx";
 import { DotSpinner } from "@/components/ui/DotSpinner.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
-import { providerAuthApi } from "./useProviderAuth.ts";
+import { providerAuthApi, useProviderAuth } from "./useProviderAuth.ts";
 
 const MIN_KEY_LENGTH = 8;
 
@@ -31,6 +31,7 @@ export function ProviderApiKeyForm({
   readonly onSaved: (info: ProviderAuthInfo) => void;
   readonly onCancel?: (() => void) | undefined;
 }) {
+  const authApi = useProviderAuth()?.authApi ?? providerAuthApi;
   const [value, setValue] = useState("");
   const [visible, setVisible] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -53,7 +54,7 @@ export function ProviderApiKeyForm({
     setSaving(true);
     setError(null);
     try {
-      const result = await providerAuthApi.saveApiKey(providerId, key);
+      const result = await authApi.saveApiKey(providerId, key);
       if (result.kind === "rejected") {
         setError(result.message);
       } else {

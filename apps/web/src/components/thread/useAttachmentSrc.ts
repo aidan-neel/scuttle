@@ -46,7 +46,7 @@ interface EmbedImageSrc {
 }
 
 /** A local preview that stops loading, such as a released blob URL, falls back to the stored upload. */
-export const useEmbedImageSrc = (embed: EmbedOf<"image">): EmbedImageSrc => {
+export const useEmbedImageSrc = (embed: EmbedOf<"image"> | EmbedOf<"lens">): EmbedImageSrc => {
   const id = embed.attachment.id;
   const [failed, setFailed] = useState<ReadonlyArray<string>>([]);
   const preview =

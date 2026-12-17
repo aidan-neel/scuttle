@@ -192,5 +192,43 @@ const timestampSlug = (capturedAt: string): string => {
   return fallback.length > 0 ? fallback : "capture";
 };
 
+export interface LensPromptNote {
+  readonly index: number;
+  readonly text: string;
+}
+
+const LENS_NOTE_LINE_RE = /^(\d+)\.\s+(.*)$/;
+
+export const lensContextLabel = (appName: string, windowTitle: string): string => {
+  const title = windowTitle.trim();
+  const app = appName.trim();
+  if (title.length > 0) return title;
+  if (app.length > 0) return app;
+  return "Screen";
+};
+
+export const lensFullContext = (appName: string, windowTitle: string): string => {
+  const app = appName.trim();
+  const title = windowTitle.trim();
+  if (app.length === 0) return title || "Screen";
+  if (title.length === 0 || app.toLowerCase() === title.toLowerCase()) return app;
+  return `${app} — ${title}`;
+};
+
+export const parseLensPromptNotes = (prompt: string): ReadonlyArray<LensPromptNote> => {
+  const notes: LensPromptNote[] = [];
+  for (const rawLine of prompt.split(/\r?\n/)) {
+    const line = rawLine.trim();
+    const match = LENS_NOTE_LINE_RE.exec(line);
+    if (!match) continue;
+    const index = Number(match[1]);
+    const text = (match[2] ?? "").trim();
+    if (Number.isFinite(index) && text.length > 0) {
+      notes.push({ index, text });
+    }
+  }
+  return notes;
+};
+
 export const lensFileName = (appName: string, capturedAt: string): string =>
   `lens-${slugify(appName)}-${timestampSlug(capturedAt)}.png`;

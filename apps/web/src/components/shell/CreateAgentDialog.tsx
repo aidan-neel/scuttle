@@ -39,6 +39,7 @@ import { Icon } from "@/components/ui/Icon.tsx";
 import { BotIdenticonPicker, BotIdenticonPreview } from "@/components/ui/BotIdenticonPicker.tsx";
 import { Picker } from "@/components/ui/Picker.tsx";
 import { focusLeft, focusWhenMounted } from "@/lib/editorReturnFocus.ts";
+import { useEnvironmentProviders } from "@/lib/useEnvironmentProviders.ts";
 import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
 import { AddProjectDialog } from "./AddProjectDialog.tsx";
 import { agentComposerId } from "./AppShell.tsx";
@@ -62,9 +63,7 @@ export function CreateAgentDialog({
   createdHoldMs = CREATED_HOLD_MS,
 }: CreateAgentDialogProps) {
   const projects = useWorkspaceSelector((s) => s.projects);
-  const providers = useWorkspaceSelector((s) => s.providers);
   const selectedProjectId = useWorkspaceSelector((s) => s.selectedProjectId);
-  const defaultModelSelection = useWorkspaceSelector((s) => s.defaultModelSelection);
   const { createAgent, ensureScratchProject } = useWorkspaceActions();
   const navigate = useNavigate();
   const nameRef = useRef<HTMLInputElement>(null);
@@ -105,6 +104,7 @@ export function CreateAgentDialog({
   const project = target.project;
   const environment =
     environmentChoice === undefined ? (project?.environment ?? null) : environmentChoice;
+  const { providers, defaultModelSelection } = useEnvironmentProviders(environment?.id ?? null);
   const machine = useLocalMachine();
   const onLocalMachine = environment === null || isSelfEnvironment(machine, environment.id);
   const runtime = environment === null && !scratch ? runtimeChoice : "local";

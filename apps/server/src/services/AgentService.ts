@@ -235,7 +235,8 @@ export const makeAgentService = (options: AgentServiceOptions = DEFAULT_OPTIONS)
             delegationOps.handleApprovalUpdated(event.approval);
           if (event.kind === "queue.updated")
             delegationOps.handleQueueUpdated(event.threadId, event.queuedTurns);
-          if (event.kind === "thread.deleted") delegationOps.handleThreadDeleted();
+          if (event.kind === "thread.deleted")
+            delegationOps.handleThreadDeleted(event.threadId, event.parentThreadId);
         }),
       ),
       (unsubscribe) =>

@@ -1,4 +1,4 @@
-import { Navigation as NavigationIcon, Rewind as RewindIcon } from "@mynaui/icons-react";
+import { Rewind as RewindIcon } from "@mynaui/icons-react";
 import type {
   AssistantAttachment,
   PendingApproval,
@@ -7,7 +7,6 @@ import type {
   ThreadTurn,
   ThreadVisualization,
 } from "@scuttle/contracts";
-import { parseParentSteer } from "@scuttle/shared/crewSteer";
 import {
   AnimatePresence,
   type AnimationPlaybackControlsWithThen,
@@ -27,12 +26,14 @@ import { spring } from "@/lib/motion.ts";
 import { afterReveal } from "@/lib/revealReach.ts";
 import { useMeasuredHeight } from "@/lib/useMeasuredHeight.ts";
 import { cn } from "@/lib/utils";
+import { ReceivedAgentMessage, SentAgentMessageList } from "./AgentMessageCard.tsx";
+import { extractSentAgentMessages, parseInboundAgentMessage } from "./agentMessageModel.ts";
 import { ApprovalCard } from "./ApprovalCard.tsx";
 import { DeferredVizCard } from "./DeferredPanels.tsx";
 import { ImageAttachmentList, isImageAttachment } from "./ImageAttachments.tsx";
 import { unembeddedAttachments } from "./markdownImages.ts";
 import { AttachmentGallery, ImageGalleryProvider } from "./MarkdownImageGallery.tsx";
-import { MarkdownView, MessageMarkdown } from "./MarkdownView.tsx";
+import { MessageMarkdown } from "./MarkdownView.tsx";
 import { isQuestionApproval } from "./questionModel.ts";
 import { hasBubble, replyRows } from "./replyRows.ts";
 import { TurnChanges } from "./TurnChanges.tsx";
@@ -209,24 +210,6 @@ function TurnFrame({ landing, ...frame }: TurnFrameProps & { readonly landing: b
   );
 }
 
-const peerAuthor = (message: string): string | undefined =>
-  /^\[Peer message from ([^\]\n]+)\]:/.exec(message)?.[1];
-
-function AgentPromptLabel({ author, steer }: { readonly author: string; readonly steer: boolean }) {
-  return (
-    <p
-      data-steer={steer ? "" : undefined}
-      className="flex items-center gap-1.5 px-3.5 text-meta text-fg-muted"
-    >
-      {steer && <Icon icon={NavigationIcon} className="size-[0.8125rem] shrink-0" />}
-      <span>
-        {steer ? "Steer from " : "From "}
-        <span className="font-medium text-fg-secondary">{author}</span>
-      </span>
-    </p>
-  );
-}
-
 export const ThreadTurnView = memo(function ThreadTurnView({
   turn,
   latestReply,
@@ -245,7 +228,14 @@ export const ThreadTurnView = memo(function ThreadTurnView({
   onRespondApproval,
 }: ThreadTurnViewProps) {
   const lead = use(LeadIdentityContext);
-  const imageAttachments = (turn.attachments ?? []).filter(isImageAttachment);
+  const lensAttachmentIndices = new Set(
+    (turn.promptChips ?? []).flatMap((span) =>
+      span.chip.kind === "lens" ? [span.chip.attachment] : [],
+    ),
+  );
+  const imageAttachments = (turn.attachments ?? [])
+    .filter((_, index) => !lensAttachmentIndices.has(index))
+    .filter(isImageAttachment);
   const streaming = turn.status === "running";
   const { content: replyText, typing } = useDeliveredReply(turn, pendingSecret);
   const sentImages = unembeddedAttachments(
@@ -264,9 +254,11 @@ export const ThreadTurnView = memo(function ThreadTurnView({
   if (inFull && !laidOutInFull) setLaidOutInFull(true);
   const isSystem = turn.origin === "system";
   const isAgent = turn.origin === "agent";
-  const steer = isAgent ? parseParentSteer(turn.userMessage) : undefined;
-  const prompt = steer ?? turn.userMessage;
-  const showBubble = prompt.length > 0 || (!isAgent && (turn.promptChips?.length ?? 0) > 0);
+  const inboundAgent = isAgent
+    ? parseInboundAgentMessage(turn.userMessage, agentPromptAuthor)
+    : undefined;
+  const sentAgentMessages = extractSentAgentMessages(turn.activities);
+  const showBubble = turn.userMessage.length > 0 || (turn.promptChips?.length ?? 0) > 0;
   const clockTime = isSystem && timestamp === undefined ? formatClockTime(turn.startedAt) : "";
   const questions = turn.approvals.filter(isQuestionApproval);
   const hasMessages =
@@ -349,17 +341,19 @@ export const ThreadTurnView = memo(function ThreadTurnView({
         clockTime.length > 0 && (
           <p className="mb-2 text-center text-meta text-fg-faint tabular-nums">{clockTime}</p>
         )
+      ) : inboundAgent !== undefined ? (
+        <ReceivedAgentMessage
+          message={inboundAgent}
+          startedAt={turn.startedAt}
+          entering={landing}
+          lead={lead !== null}
+          onRewind={onRewind ? () => onRewind(turn.id) : undefined}
+        />
       ) : (
         <div
           data-user-message=""
           className={cn("flex flex-col items-end gap-1.5", lead ? "mb-1" : "mb-6")}
         >
-          {isAgent && (
-            <AgentPromptLabel
-              author={peerAuthor(turn.userMessage) ?? agentPromptAuthor ?? "the parent agent"}
-              steer={steer !== undefined}
-            />
-          )}
           {imageAttachments.length > 0 && (
             <ImageAttachmentList
               attachments={imageAttachments}
@@ -387,14 +381,13 @@ export const ThreadTurnView = memo(function ThreadTurnView({
               <div
                 data-user-bubble=""
                 className={cn(
-                  "min-w-0 break-words",
-                  lead && !isAgent
+                  "min-w-0 break-words whitespace-pre-wrap",
+                  lead
                     ? "rounded-[9px] bg-primary px-3 py-1.5 text-sm leading-5 text-on-primary"
                     : "rounded-canvas bg-bubble px-3.5 py-2 text-[0.90625rem] leading-[1.5] text-fg",
-                  !isAgent && "whitespace-pre-wrap",
                 )}
               >
-                {isAgent ? <MarkdownView content={prompt} /> : <UserPromptText turn={turn} />}
+                <UserPromptText turn={turn} />
               </div>
             )}
           </div>
@@ -405,6 +398,14 @@ export const ThreadTurnView = memo(function ThreadTurnView({
         <LandingWorkRow entering={landing && opening}>
           <WorkProgress turn={turn} sender={lead?.name} pendingSecret={pendingSecret} />
         </LandingWorkRow>
+
+        {sentAgentMessages.length > 0 && (
+          <SentAgentMessageList
+            messages={sentAgentMessages}
+            liveMount={liveAtMount}
+            className={lead ? "ml-8" : undefined}
+          />
+        )}
 
         <div
           data-assistant-messages=""

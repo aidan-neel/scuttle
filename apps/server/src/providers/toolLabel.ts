@@ -94,6 +94,85 @@ const SEARCH_TOOLS = new Set([
 ]);
 const FETCH_TOOLS = new Set(["webfetch", "fetch"]);
 
+const stripMcpPrefix = (name: string): string => name.replace(/^mcp__.+?__/i, "");
+
+const presentInterAgentMessage = (
+  baseName: string,
+  input: Record<string, unknown> | undefined,
+): ToolActivityPresentation | undefined => {
+  switch (baseName) {
+    case "scuttle_peer_message": {
+      const target = asString(input?.target) ?? "a peer";
+      const labelTarget = truncate(target, 48);
+      return {
+        activityKind: "tool",
+        activeLabel: `Sending message to ${labelTarget}`,
+        label: `Sent message to ${labelTarget}`,
+        detail: asString(input?.message),
+      };
+    }
+    case "scuttle_head_message": {
+      const target = asString(input?.bot) ?? "an agent";
+      const labelTarget = truncate(target, 48);
+      return {
+        activityKind: "tool",
+        activeLabel: `Sending message to ${labelTarget}`,
+        label: `Sent message to ${labelTarget}`,
+        detail: asString(input?.message),
+      };
+    }
+    case "scuttle_ask_parent":
+      return {
+        activityKind: "tool",
+        activeLabel: "Sending message to parent",
+        label: "Sent message to parent",
+        detail: asString(input?.question) ?? asString(input?.message),
+      };
+    case "scuttle_task_message": {
+      const target = asString(input?.delegationId) ?? "a worker";
+      const labelTarget = truncate(target, 48);
+      return {
+        activityKind: "tool",
+        activeLabel: `Sending message to ${labelTarget}`,
+        label: `Sent message to ${labelTarget}`,
+        detail: asString(input?.message),
+      };
+    }
+    case "scuttle_task_steer": {
+      const target = asString(input?.delegationId) ?? "a worker";
+      const labelTarget = truncate(target, 48);
+      return {
+        activityKind: "tool",
+        activeLabel: `Steering ${labelTarget}`,
+        label: `Steered ${labelTarget}`,
+        detail: asString(input?.message),
+      };
+    }
+    case "scuttle_task_answer": {
+      const target = asString(input?.delegationId) ?? "a worker";
+      const labelTarget = truncate(target, 48);
+      return {
+        activityKind: "tool",
+        activeLabel: `Sending answer to ${labelTarget}`,
+        label: `Sent answer to ${labelTarget}`,
+        detail: asString(input?.answer),
+      };
+    }
+    case "scuttle_thread_send": {
+      const target = asString(input?.threadId) ?? "a thread";
+      const labelTarget = truncate(target, 48);
+      return {
+        activityKind: "tool",
+        activeLabel: `Sending message to ${labelTarget}`,
+        label: `Sent message to ${labelTarget}`,
+        detail: asString(input?.message),
+      };
+    }
+    default:
+      return undefined;
+  }
+};
+
 export const presentToolActivity = (
   rawName: string,
   rawInput: unknown,
@@ -101,7 +180,11 @@ export const presentToolActivity = (
 ): ToolActivityPresentation => {
   const input = asRecord(rawInput);
   const name = rawName.trim().toLowerCase();
+  const baseName = stripMcpPrefix(name);
   const description = asString(input?.description) ?? asString(input?.toolSummary);
+
+  const interAgent = presentInterAgentMessage(baseName, input);
+  if (interAgent !== undefined) return interAgent;
 
   if (COMMAND_TOOLS.has(name)) {
     const command = extractCommand(input);
@@ -173,10 +256,7 @@ export const presentToolActivity = (
     };
   }
 
-  const pretty = rawName
-    .replace(/^mcp__[^_]+__/i, "")
-    .replaceAll("_", " ")
-    .trim();
+  const pretty = stripMcpPrefix(rawName).replaceAll("_", " ").trim();
   const display = pretty.length > 0 ? pretty : "tool";
   return {
     activityKind: "tool",

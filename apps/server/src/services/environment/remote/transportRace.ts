@@ -12,6 +12,7 @@ import type { RemoteAccess } from "./remoteAccess.ts";
 
 export const DIRECT_TIMEOUT_MS = 800;
 export const RELAY_TIMEOUT_MS = 8_000;
+export const DEFAULT_REMOTE_REQUEST_TIMEOUT_MS = 30_000;
 export const DIRECT_PREFERENCE_MS = 25;
 export const DIRECT_NEGATIVE_CACHE_MS = 30_000;
 

@@ -69,6 +69,20 @@ export function useWorkspaceSelector<T>(selector: (state: WorkspaceState) => T):
   );
 }
 
+const noopSubscribe = () => () => undefined;
+
+export function useOptionalWorkspaceSelector<T>(
+  selector: (state: WorkspaceState) => T,
+  fallback: T,
+): T {
+  const controller = use(ControllerContext);
+  return useSyncExternalStore(
+    controller ? controller.store.subscribe : noopSubscribe,
+    () => (controller ? selector(controller.store.getState()) : fallback),
+    () => (controller ? selector(controller.store.getState()) : fallback),
+  );
+}
+
 export function useThreadDetail(threadId: string): ThreadDetail | undefined {
   return useWorkspaceSelector((state) => state.threadDetails[threadId]);
 }

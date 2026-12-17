@@ -36,6 +36,20 @@ const inlinePiece = (embed: ComposerEmbed, attachment: number): InlinePiece => {
         piece: { kind: "gap", chip: { kind: "image", attachment } },
         attachment: embed.attachment,
       };
+    case "lens":
+      return {
+        piece: {
+          kind: "token",
+          text: embed.prompt,
+          chip: {
+            kind: "lens",
+            attachment,
+            label: embed.label,
+            noteCount: embed.noteCount,
+          },
+        },
+        attachment: embed.attachment,
+      };
     case "file":
       return {
         piece: { kind: "token", text: `[File: ${embed.name}]`, chip: { kind: "file", attachment } },

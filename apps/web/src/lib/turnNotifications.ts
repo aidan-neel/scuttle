@@ -118,7 +118,13 @@ export const createTurnNotificationTracker = (target: WorkspaceTarget = LOCAL) =
         turnStatuses.set(turn.id, turn.status);
         const justFinished =
           prev === "running" && (turn.status === "completed" || turn.status === "failed");
-        if (!justFinished || turn.origin === "bounce" || notifiedTurnIds.has(turn.id)) continue;
+        if (
+          !justFinished ||
+          turn.origin === "bounce" ||
+          notifiedTurnIds.has(turn.id) ||
+          threadById.get(turn.threadId)?.worker !== undefined
+        )
+          continue;
         notifiedTurnIds.add(turn.id);
 
         if (!shouldNotify(turn.threadId)) continue;

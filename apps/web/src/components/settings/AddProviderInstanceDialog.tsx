@@ -1,5 +1,5 @@
 import { omitUndefined } from "@scuttle/shared/object";
-import { createScuttleApiClient, describeApiError } from "@scuttle/client-runtime";
+import { describeApiError } from "@scuttle/client-runtime";
 import type { AntigravityAuthMethod, ProviderKind, ProviderSnapshot } from "@scuttle/contracts";
 import { useRef, useState } from "react";
 import { BrandLogo } from "@/components/ui/BrandLogo.tsx";
@@ -16,9 +16,8 @@ import {
 import { DotSpinner } from "@/components/ui/DotSpinner.tsx";
 import { Picker, type PickerOption } from "@/components/ui/Picker.tsx";
 import { cn } from "@/lib/utils";
+import { useActiveWorkspace } from "@/lib/workspace.tsx";
 import { parseKeyValueLines } from "./mcpServersModel.ts";
-
-const apiClient = createScuttleApiClient();
 
 const KIND_OPTIONS: ReadonlyArray<PickerOption<ProviderKind>> = [
   {
@@ -112,6 +111,7 @@ export function AddProviderInstanceDialog({
   onOpenChange,
   onCreated,
 }: AddProviderInstanceDialogProps) {
+  const { api } = useActiveWorkspace();
   const nameRef = useRef<HTMLInputElement>(null);
   const [draft, setDraft] = useState(EMPTY_ACCOUNT);
   const [saving, setSaving] = useState(false);
@@ -133,7 +133,7 @@ export function AddProviderInstanceDialog({
       const env = parseKeyValueLines(draft.envText, "=");
       const homePath = draft.homePath.trim();
       const shadowHomePath = draft.shadowHomePath.trim();
-      const snapshot = await apiClient.createProviderInstance({
+      const snapshot = await api.createProviderInstance({
         kind: draft.kind,
         name: trimmedName,
         ...omitUndefined({

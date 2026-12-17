@@ -36,8 +36,8 @@ export class PushNotifierService extends Context.Service<
 
 const makeNotification = (db: Database) => {
   const waiting = new Set<string>();
-  const lookup = db.query<{ title: string; agent_id: string | null }, [string]>(
-    "SELECT t.title, a.id AS agent_id FROM threads t LEFT JOIN agents a ON a.primary_thread_id=t.id WHERE t.id=?",
+  const lookup = db.query<{ title: string; agent_id: string | null; is_worker: number }, [string]>(
+    "SELECT t.title, a.id AS agent_id, EXISTS (SELECT 1 FROM agent_delegations WHERE child_thread_id = t.id) AS is_worker FROM threads t LEFT JOIN agents a ON a.primary_thread_id=t.id WHERE t.id=?",
   );
 
   const message = (
@@ -50,6 +50,12 @@ const makeNotification = (db: Database) => {
   ): SendPushNotifyRequest | null => {
     const thread = lookup.get(threadId);
     if (category === "check_in" && !thread?.agent_id) return null;
+    if (
+      thread?.is_worker === 1 &&
+      (category === "turn_completed" || category === "turn_failed" || category === "needs_input")
+    ) {
+      return null;
+    }
 
     const collapseId = createHash("sha256")
       .update(JSON.stringify([category, threadId, id]))

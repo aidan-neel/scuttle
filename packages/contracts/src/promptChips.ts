@@ -7,6 +7,12 @@ const Label = Schema.String.check(Schema.isMaxLength(512));
 
 export const PromptChip = Schema.Union([
   Schema.Struct({ kind: Schema.Literal("image"), attachment: Offset }),
+  Schema.Struct({
+    kind: Schema.Literal("lens"),
+    attachment: Offset,
+    label: Label,
+    noteCount: Offset,
+  }),
   Schema.Struct({ kind: Schema.Literal("file"), attachment: Offset }),
   Schema.Struct({ kind: Schema.Literal("snippet"), attachment: Offset, lineCount: Offset }),
   Schema.Struct({ kind: Schema.Literal("skill"), command: Label, name: Label }),

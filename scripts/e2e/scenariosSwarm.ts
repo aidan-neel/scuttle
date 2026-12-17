@@ -147,7 +147,7 @@ const swarm: Scenario = {
     check(
       "The thread credits the peer message to the peer",
       (await page.eval(
-        `[...document.querySelectorAll("[data-user-message]")].some((el) => el.textContent.includes(${js(`From ${uiKey}`)}))`,
+        `[...document.querySelectorAll("[data-user-message]")].some((el) => el.textContent.includes("Received message from") && el.textContent.includes(${js(uiKey)}))`,
       )) === true,
     );
     await ctx.shot("peer-message");

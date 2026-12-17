@@ -52,6 +52,15 @@ describe("isOpenUserThread", () => {
 
     expect(isOpenUserThread(makeThread("a"), spawned)).toBe(false);
   });
+
+  test("drops a worker thread even before delegation links load", () => {
+    const worker: Thread = {
+      ...makeThread("worker-1"),
+      worker: { parentThreadId: ThreadId.make("parent-1"), title: "Worker task" },
+    };
+
+    expect(isOpenUserThread(worker, noneSpawned)).toBe(false);
+  });
 });
 
 describe("selectSidebarThreads", () => {

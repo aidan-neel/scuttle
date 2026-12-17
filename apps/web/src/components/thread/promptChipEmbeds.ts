@@ -2,6 +2,7 @@ import type { PromptChip, ThreadAttachment } from "@scuttle/contracts";
 import { omitUndefined } from "@scuttle/shared/object";
 import {
   type ComposerEmbed,
+  createLensEmbed,
   restoreComposerEmbed,
   storedImageEmbed,
 } from "@/components/home/composerEmbeds.ts";
@@ -11,6 +12,7 @@ export function promptChipEmbed(
   chip: PromptChip,
   attachments: ReadonlyArray<ThreadAttachment>,
   id: string,
+  slice = "",
 ): ComposerEmbed | null {
   switch (chip.kind) {
     case "image": {
@@ -18,6 +20,18 @@ export function promptChipEmbed(
       if (attachment === undefined) return null;
       const image = { ...attachment, id: attachment.id ?? id };
       return storedImageEmbed(image, attachment.id === undefined ? null : undefined);
+    }
+    case "lens": {
+      const attachment = attachments[chip.attachment];
+      if (attachment === undefined) return null;
+      return createLensEmbed({
+        label: chip.label,
+        appName: "",
+        windowTitle: chip.label,
+        noteCount: chip.noteCount,
+        prompt: slice,
+        attachment,
+      });
     }
     case "file": {
       const attachment = attachments[chip.attachment];

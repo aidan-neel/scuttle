@@ -2,7 +2,12 @@ import { keepValidPromptChips, type PromptChip, type PromptChipSpan } from "@scu
 
 export type PromptPart =
   | { readonly kind: "text"; readonly text: string }
-  | { readonly kind: "chip"; readonly chip: PromptChip; readonly imageNumber: number | null };
+  | {
+      readonly kind: "chip";
+      readonly chip: PromptChip;
+      readonly imageNumber: number | null;
+      readonly slice?: string;
+    };
 
 const SPACE_AFTER = /^[^\s.,;:!?)\]}]/;
 
@@ -32,7 +37,12 @@ export function splitPromptChips(
     if (bare && endsInWord()) pushText(" ");
 
     const imageNumber = span.chip.kind === "image" ? ++images : null;
-    parts.push({ kind: "chip", chip: span.chip, imageNumber });
+    parts.push({
+      kind: "chip",
+      chip: span.chip,
+      imageNumber,
+      ...(span.chip.kind === "lens" ? { slice: prompt.slice(span.start, span.end) } : {}),
+    });
     cursor = span.end;
     if (bare && SPACE_AFTER.test(prompt.slice(cursor))) pushText(" ");
   }

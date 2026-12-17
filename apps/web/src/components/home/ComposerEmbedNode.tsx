@@ -121,7 +121,7 @@ function InlineEmbedToken({
 }) {
   const [isSelected, setSelected, clearSelection] = useLexicalNodeSelection(nodeKey);
   const { onPreview, imageNumbers } = use(EmbedTokenContext);
-  const previewable = embed.kind === "image" || embed.kind === "snippet";
+  const previewable = embed.kind === "image" || embed.kind === "snippet" || embed.kind === "lens";
   const { title, ...look } = embedChipLook(embed, imageNumbers.get(nodeKey) ?? null);
 
   return (

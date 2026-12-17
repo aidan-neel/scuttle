@@ -1,9 +1,22 @@
-import { createScuttleProviderAuthApi, describeApiError } from "@scuttle/client-runtime";
+import {
+  createScuttleProviderAuthApi,
+  describeApiError,
+  resolveTargetApiBaseUrl,
+  type ScuttleProviderAuthApi,
+} from "@scuttle/client-runtime";
 import type { ProviderAuthInfo } from "@scuttle/contracts";
 import { createContext, use, useEffect, useEffectEvent, useRef, useState } from "react";
-import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
+import { getDesktopBridge } from "@/lib/desktopBridge.ts";
+import { useWorkspaceActions, useWorkspaceSelector, useWorkspaceTarget } from "@/lib/workspace.tsx";
+import { perWorkspace } from "@/lib/workspaceScope.ts";
 
 export const providerAuthApi = createScuttleProviderAuthApi();
+
+const providerAuthApiForTarget = perWorkspace<ScuttleProviderAuthApi>((target) => {
+  if (target.kind === "local") return providerAuthApi;
+  const serverUrl = getDesktopBridge()?.info?.serverUrl ?? "";
+  return createScuttleProviderAuthApi(resolveTargetApiBaseUrl(serverUrl, target));
+});
 
 type ProviderAuthList =
   | { readonly kind: "loading" }
@@ -11,6 +24,8 @@ type ProviderAuthList =
   | { readonly kind: "failed"; readonly message: string };
 
 export interface ProviderAuthScopeValue {
+  readonly authApi: ScuttleProviderAuthApi;
+  readonly isRemote: boolean;
   readonly list: ProviderAuthList;
   readonly reload: () => Promise<void>;
   readonly recheck: (providerId: string) => Promise<void>;
@@ -30,6 +45,9 @@ export const useProviderAuthInfo = (providerId: string): ProviderAuthInfo | null
 };
 
 export function useProviderAuthList() {
+  const target = useWorkspaceTarget();
+  const authApi = providerAuthApiForTarget(target);
+  const isRemote = target.kind === "remote";
   const providers = useWorkspaceSelector((s) => s.providers);
   const { updateProvider } = useWorkspaceActions();
   const [list, setList] = useState<ProviderAuthList>({ kind: "loading" });
@@ -39,7 +57,7 @@ export function useProviderAuthList() {
     latest.current += 1;
     const request = latest.current;
     try {
-      const infos = await providerAuthApi.list();
+      const infos = await authApi.list();
       if (request !== latest.current) return;
       setList({ kind: "ready", infos: new Map(infos.map((info) => [info.providerId, info])) });
     } catch (cause) {
@@ -71,7 +89,7 @@ export function useProviderAuthList() {
 
   useEffect(() => {
     onProvidersChanged();
-  }, [providers]);
+  }, [providers, authApi]);
 
-  return { list, reload, recheck, sync, replace };
+  return { authApi, isRemote, list, reload, recheck, sync, replace };
 }

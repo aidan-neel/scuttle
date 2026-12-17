@@ -116,9 +116,16 @@ test("Lens with no open thread adds the annotated PNG and notes to the Home comp
 
   await expect(overlay).toBeHidden({ timeout: 10_000 });
   await expect(composer).toContainText("Existing home draft");
-  await expect(composer).toContainText("[Lens: Browser");
-  await expect(composer).toContainText("1. Home lens note");
-  await expect(composer.locator('[data-embed-kind="image"]')).toHaveCount(1);
+  await expect(composer).not.toContainText("[Lens:");
+  const lensEmbed = composer.locator('[data-embed-kind="lens"]');
+  await expect(lensEmbed).toHaveCount(1);
+  await expect(composer.locator('[data-embed-kind="image"]')).toHaveCount(0);
+  await lensEmbed.click();
+  const preview = page.getByRole("dialog");
+  await expect(preview).toBeVisible();
+  await expect(preview).toContainText("Home lens note");
+  await page.keyboard.press("Escape");
+  await expect(preview).toBeHidden();
 });
 
 test("Settings -> Shortcuts exposes and persists an editable Lens keybind", async ({ page }) => {
@@ -188,10 +195,17 @@ test("Lens captures via Ctrl+Space, annotates sequential boxes, and sends PNG + 
   await page.keyboard.press("Enter");
   await expect(overlay).toBeHidden({ timeout: 10_000 });
 
-  await expect(page.locator("main")).toContainText("1. Make this button smaller", {
-    timeout: 20_000,
-  });
-  await expect(page.locator("main")).toContainText("2. Fix the overlapping label");
+  const sentLensChip = page.locator('main [data-chip-kind="lens"]');
+  await expect(sentLensChip).toBeVisible({ timeout: 20_000 });
+  await expect(sentLensChip).toHaveAttribute("aria-label", /Lens/);
+  await expect(page.locator("main")).not.toContainText("[Lens:");
+  await sentLensChip.click();
+  const preview = page.getByRole("dialog");
+  await expect(preview).toBeVisible();
+  await expect(preview).toContainText("Make this button smaller");
+  await expect(preview).toContainText("Fix the overlapping label");
+  await page.keyboard.press("Escape");
+  await expect(preview).toBeHidden();
 
   const stored = await waitForIdleThread(request, scuttle.serverUrl, threadId);
   expect(stored.turns).toHaveLength(2);

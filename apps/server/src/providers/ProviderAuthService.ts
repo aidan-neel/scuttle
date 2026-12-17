@@ -1,3 +1,5 @@
+import * as NodeFS from "node:fs/promises";
+import * as NodePath from "node:path";
 import type {
   AntigravityAuthMethod,
   ProviderAuthInfo,
@@ -36,7 +38,7 @@ import {
   saveCredential,
 } from "./providerKeyStore.ts";
 import { runCliWithStdin } from "./providerLoginProcess.ts";
-import { makeLoginSupervisor } from "./providerLoginSupervisor.ts";
+import { makeLoginSupervisor, type StartLoginOptions } from "./providerLoginSupervisor.ts";
 import { toLoginSession } from "./providerLoginSession.ts";
 import { terminalLoginCommand } from "./providerTerminalCommand.ts";
 import { hydrateShellPath } from "./shellPath.ts";
@@ -60,7 +62,10 @@ export class ProviderAuthService extends Context.Service<
   {
     readonly listInfo: () => Effect.Effect<ReadonlyArray<ProviderAuthInfo>>;
     readonly getInfo: (id: ProviderId) => Effect.Effect<ProviderAuthInfo, ProviderAuthError>;
-    readonly startLogin: (id: ProviderId) => Effect.Effect<ProviderLoginSession, ProviderAuthError>;
+    readonly startLogin: (
+      id: ProviderId,
+      options?: StartLoginOptions,
+    ) => Effect.Effect<ProviderLoginSession, ProviderAuthError>;
     readonly getLogin: (
       id: ProviderId,
       sessionId: string,
@@ -118,7 +123,10 @@ const make = (options: ProviderAuthOptions = {}) =>
       return providers.refreshOne(config.id).pipe(Effect.mapError(fromProviderError));
     };
 
-    const startLogin = Effect.fn("ProviderAuthService.startLogin")(function* (id: ProviderId) {
+    const startLogin = Effect.fn("ProviderAuthService.startLogin")(function* (
+      id: ProviderId,
+      options?: StartLoginOptions,
+    ) {
       const config = yield* getProviderConfig(id);
       const { login } = getAuthCapabilities(config.kind);
       if (login.kind === "terminal")
@@ -127,7 +135,7 @@ const make = (options: ProviderAuthOptions = {}) =>
         );
       if (login.kind === "none")
         return yield* invalid(`${config.name} doesn't have a sign-in step here.`);
-      return yield* supervisor.start(config);
+      return yield* supervisor.start(config, options);
     });
 
     const getLogin = Effect.fn("ProviderAuthService.getLogin")(function* (
@@ -181,11 +189,12 @@ const make = (options: ProviderAuthOptions = {}) =>
       const hint = getAuthRuntimeSpec(config.kind).accountHint;
       if (hint === null) return null;
       try {
-        const { env } = buildProviderRuntime(config.kind, config, dataDir);
+        const runtime = buildProviderRuntime(config.kind, config, dataDir);
+        if (config.kind === "antigravity" && runtime.extraLaunchArgs.length > 0) return null;
         const result = await runCliProbe(
           resolvedPath,
           authArgs(config, hint.args),
-          env,
+          runtime.env,
           HINT_TIMEOUT_MS,
         );
         return result.ok ? hint.parse(result.stdout || result.stderr) : null;
@@ -339,6 +348,20 @@ const make = (options: ProviderAuthOptions = {}) =>
 
     const runSignOutCommand = (config: ProviderConfig) =>
       Effect.gen(function* () {
+        const runtime = buildProviderRuntime(config.kind, config, dataDir);
+        if (config.kind === "antigravity" && runtime.extraLaunchArgs.length > 0) {
+          const authDir = runtime.authDir;
+          if (authDir !== undefined) {
+            yield* Effect.promise(() =>
+              Promise.all(
+                ["acp_token.json", "antigravity-oauth-token"].map((file) =>
+                  NodeFS.rm(NodePath.join(authDir, file), { force: true }).catch(() => {}),
+                ),
+              ),
+            );
+          }
+          return;
+        }
         const args = getAuthRuntimeSpec(config.kind).signOutArgs;
         yield* Effect.promise(() => hydrateShellPath());
         const executable = resolveExecutable(
@@ -346,9 +369,8 @@ const make = (options: ProviderAuthOptions = {}) =>
           getBuiltInProviderSpec(config.kind).defaultBinary,
         );
         if (args === null || executable === undefined) return;
-        const { env } = buildProviderRuntime(config.kind, config, dataDir);
         const result = yield* Effect.promise(() =>
-          runCliProbe(executable, authArgs(config, args), env, COMMAND_TIMEOUT_MS),
+          runCliProbe(executable, authArgs(config, args), runtime.env, COMMAND_TIMEOUT_MS),
         );
         if (result.ok) return;
         const line = safeErrorLine(result.stderr || result.stdout) || "It didn't finish in time.";

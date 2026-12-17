@@ -5,7 +5,9 @@ import {
   deriveAuthStatus,
   getAuthCapabilities,
   getAuthRuntimeSpec,
+  isAntigravitySignedIn,
   isClaudeSignedIn,
+  parseAntigravityAccountHint,
   parseClaudeAccountHint,
   parseCodexAccountHint,
 } from "../../src/providers/providerAuthCatalog.ts";
@@ -86,18 +88,25 @@ describe("auth catalog", () => {
     for (const kind of KINDS) expect(getAuthCapabilities(kind)).toBeDefined();
   });
 
-  it("describes the CLI login for claude, codex and copilot", () => {
+  it("describes the CLI login for claude, codex, antigravity and copilot", () => {
     expect(getAuthCapabilities("claude").login).toEqual({
       kind: "cli",
       command: "claude auth login",
     });
+    expect(getAuthCapabilities("antigravity").login).toEqual({
+      kind: "cli",
+      command: "agy login",
+    });
     expect(getAuthRuntimeSpec("claude").loginArgs).toEqual(["auth", "login"]);
     expect(getAuthRuntimeSpec("codex").loginArgs).toEqual(["login"]);
+    expect(getAuthRuntimeSpec("codex").remoteLoginArgs).toEqual(["login", "--device-auth"]);
+    expect(getAuthRuntimeSpec("antigravity").loginArgs).toEqual(["login"]);
+    expect(getAuthRuntimeSpec("antigravity").remoteLoginArgs).toEqual(["login", "--no-browser"]);
+    expect(getAuthRuntimeSpec("antigravity").signOutArgs).toEqual(["logout"]);
     expect(getAuthRuntimeSpec("copilot").loginArgs).toEqual(["login"]);
   });
 
-  it("sends antigravity and opencode to a terminal", () => {
-    expect(getAuthCapabilities("antigravity").login).toEqual({ kind: "terminal", command: "agy" });
+  it("sends opencode to a terminal", () => {
     expect(getAuthCapabilities("opencode").login).toEqual({
       kind: "terminal",
       command: "opencode auth login",
@@ -156,12 +165,14 @@ describe("auth catalog", () => {
     expect(KINDS.filter((kind) => getAuthCapabilities(kind).signOut)).toEqual([
       "claude",
       "codex",
+      "antigravity",
       "muse",
       "devin",
       "cursor",
     ]);
     expect(getAuthRuntimeSpec("claude").signOutArgs).toEqual(["auth", "logout"]);
     expect(getAuthRuntimeSpec("codex").signOutArgs).toEqual(["logout"]);
+    expect(getAuthRuntimeSpec("antigravity").signOutArgs).toEqual(["logout"]);
   });
 
   it("stores claude, antigravity and copilot keys in env and codex keys through the CLI", () => {
@@ -244,5 +255,12 @@ describe("account hints", () => {
     expect(parseCodexAccountHint("Logged in using sk-proj-ABCDEFGHIJKLMNOPQRSTUV")).not.toContain(
       "sk-proj",
     );
+  });
+
+  it("parses antigravity status output and ignores signed-out messages", () => {
+    expect(isAntigravitySignedIn("Error: not signed in; run 'agy login' to sign in")).toBe(false);
+    expect(isAntigravitySignedIn("Signed in as dev@example.com")).toBe(true);
+    expect(parseAntigravityAccountHint("Signed in as dev@example.com")).toBe("dev@example.com");
+    expect(parseAntigravityAccountHint("Error: not signed in")).toBeNull();
   });
 });

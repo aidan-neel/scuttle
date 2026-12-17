@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, test } from "bun:test";
+import { createScuttleProviderAuthApi } from "@scuttle/client-runtime";
 import type { ProviderLoginState, ProviderSnapshot } from "@scuttle/contracts";
 import { ProviderId } from "@scuttle/shared/ids";
 import { act, useState } from "react";
@@ -38,7 +39,11 @@ const AWAITING: ProviderLoginState = {
   message: "Enter the code in your browser.",
 };
 
-let calls: Array<{ readonly method: string; readonly url: string }> = [];
+let calls: Array<{
+  readonly method: string;
+  readonly url: string;
+  readonly body: string | undefined;
+}> = [];
 let pollStates: Array<ProviderLoginState | { readonly status: number }> = [];
 let opened: Array<string> = [];
 let statusChanges = 0;
@@ -60,7 +65,8 @@ const reply = (id: string, state: ProviderLoginState) =>
 const routeLogin = async (input: RequestInfo | URL, init?: RequestInit) => {
   const method = init?.method ?? "GET";
   const url = String(input);
-  calls.push({ method, url });
+  const body = typeof init?.body === "string" ? init.body : undefined;
+  calls.push({ method, url, body });
   if (url === LOGIN_URL && method === "POST") {
     started += 1;
     return reply(`login_${started}`, AWAITING);
@@ -202,5 +208,49 @@ describe("provider sign-in dialog", () => {
     expect(polls()).toBe(pollsAtReplace);
     expect(statusChanges).toBe(1);
     expect(buttonByText(document.body, "Try again")).toBeDefined();
+  });
+
+  test("targets a remote environment authApi and passes remote: true when signing in remotely", async () => {
+    const remotePrefix = "/api/environments/env_mac/proxy";
+    const remoteAuthApi = createScuttleProviderAuthApi(remotePrefix);
+    globalThis.fetch = Object.assign(
+      async (input: RequestInfo | URL, init?: RequestInit) => {
+        const method = init?.method ?? "GET";
+        const url = String(input);
+        const body = typeof init?.body === "string" ? init.body : undefined;
+        calls.push({ method, url, body });
+        if (url === `${remotePrefix}${LOGIN_URL}` && method === "POST") {
+          return reply("remote_1", { kind: "connected" });
+        }
+        return new Response("", { status: 404 });
+      },
+      { preconnect: globalThis.fetch.preconnect },
+    );
+
+    function RemoteHarness() {
+      const [open, setOpen] = useState(true);
+      return (
+        <ProviderAuthDialog
+          provider={CODEX}
+          authApi={remoteAuthApi}
+          remote
+          open={open}
+          onOpenChange={setOpen}
+          onStatusChange={() => {
+            statusChanges += 1;
+          }}
+          pollMs={POLL_MS}
+          closeAfterConnectedMs={60_000}
+        />
+      );
+    }
+
+    await renderComponent(RemoteHarness, "");
+    await waitFor(() => hasText("Connected to Codex"), "the remote connected state");
+    expect(calls[0]).toEqual({
+      method: "POST",
+      url: `${remotePrefix}${LOGIN_URL}`,
+      body: JSON.stringify({ remote: true }),
+    });
   });
 });
