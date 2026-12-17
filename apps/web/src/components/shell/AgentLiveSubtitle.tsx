@@ -30,7 +30,8 @@ export function AgentLiveSubtitle({ agent, workersNeedingYou, offline }: AgentLi
     );
   }
 
-  if (presence !== null) {
+  if (presence !== null && live !== undefined) {
+    const elapsedSince = presence.tone === "input" ? presence.since : live.roundStartedAt;
     return (
       <>
         <span
@@ -42,8 +43,8 @@ export function AgentLiveSubtitle({ agent, workersNeedingYou, offline }: AgentLi
         >
           {presence.phrase}
         </span>
-        {presence.since !== null && (
-          <LiveElapsed since={presence.since} className="shrink-0 text-meta text-fg-muted" />
+        {elapsedSince !== null && (
+          <LiveElapsed since={elapsedSince} className="shrink-0 text-meta text-fg-muted" />
         )}
       </>
     );

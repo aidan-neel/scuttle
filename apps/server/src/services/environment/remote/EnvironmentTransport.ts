@@ -22,9 +22,9 @@ import {
   type RemoteSocketHandlers,
 } from "./remoteSocket.ts";
 import {
+  DEFAULT_REMOTE_REQUEST_TIMEOUT_MS,
   makeTransportRace,
   readRemoteBody,
-  RELAY_TIMEOUT_MS,
   type RemoteRoute,
 } from "./transportRace.ts";
 
@@ -234,7 +234,7 @@ export const layer = (options: EnvironmentTransportOptions = {}) =>
               ...(body === undefined ? {} : { body }),
               signal: AbortSignal.any([
                 signal,
-                AbortSignal.timeout(init.timeoutMs ?? RELAY_TIMEOUT_MS),
+                AbortSignal.timeout(init.timeoutMs ?? DEFAULT_REMOTE_REQUEST_TIMEOUT_MS),
               ]),
             });
             if (!result.ok) {

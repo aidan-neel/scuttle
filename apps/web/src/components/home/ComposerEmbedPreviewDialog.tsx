@@ -1,5 +1,6 @@
 import { Dialog } from "@base-ui/react/dialog";
 import {
+  Aperture as ApertureIcon,
   Check as CheckIcon,
   Copy as CopyIcon,
   Download as DownloadIcon,
@@ -7,6 +8,7 @@ import {
   Image as ImageIcon,
   TextAlignLeft as TextAlignLeftIcon,
 } from "@mynaui/icons-react";
+import { lensFullContext, parseLensPromptNotes } from "@scuttle/shared/lens";
 import { type ReactNode, type RefObject, useRef, useState } from "react";
 import { Button } from "@/components/ui/Button.tsx";
 import { DialogShell } from "@/components/ui/DialogShell.tsx";
@@ -16,7 +18,7 @@ import { useEditorReturnFocus } from "@/lib/editorReturnFocus.ts";
 import { copyImageToClipboard, saveImage } from "@/lib/imageActions.ts";
 import { type EmbedOf, formatByteSize } from "./composerEmbeds.ts";
 
-export type PreviewableEmbed = EmbedOf<"image"> | EmbedOf<"snippet">;
+export type PreviewableEmbed = EmbedOf<"image"> | EmbedOf<"snippet"> | EmbedOf<"lens">;
 
 interface ComposerEmbedPreviewDialogProps {
   readonly embed: PreviewableEmbed | null;
@@ -26,12 +28,23 @@ interface ComposerEmbedPreviewDialogProps {
   readonly onMoveToInput: () => void;
 }
 
-const describe = (embed: PreviewableEmbed) =>
-  embed.kind === "image"
-    ? [embed.mimeType, formatByteSize(embed.sizeBytes)].filter(Boolean).join(" · ")
-    : `${embed.lineCount} ${embed.lineCount === 1 ? "line" : "lines"} · ${formatByteSize(
-        new Blob([embed.content]).size,
-      )}`;
+const describe = (embed: PreviewableEmbed) => {
+  if (embed.kind === "image") {
+    return [embed.mimeType, formatByteSize(embed.sizeBytes)].filter(Boolean).join(" · ");
+  }
+  if (embed.kind === "lens") {
+    const notes =
+      embed.noteCount > 0
+        ? `${embed.noteCount} ${embed.noteCount === 1 ? "annotation" : "annotations"}`
+        : "Screen capture";
+    return [notes, embed.sizeBytes > 0 ? formatByteSize(embed.sizeBytes) : null]
+      .filter(Boolean)
+      .join(" · ");
+  }
+  return `${embed.lineCount} ${embed.lineCount === 1 ? "line" : "lines"} · ${formatByteSize(
+    new Blob([embed.content]).size,
+  )}`;
+};
 
 type ImageActionState =
   | { readonly kind: "busy"; readonly action: "copy" | "save" }
@@ -70,14 +83,20 @@ export function PreviewHeader({
   readonly embed: PreviewableEmbed;
   readonly actions?: ReactNode;
 }) {
+  const icon =
+    embed.kind === "image" ? ImageIcon : embed.kind === "lens" ? ApertureIcon : TextAlignLeftIcon;
+  const title =
+    embed.kind === "image"
+      ? embed.name
+      : embed.kind === "lens"
+        ? lensFullContext(embed.appName, embed.windowTitle)
+        : embed.label;
+
   return (
     <header className="flex h-11 shrink-0 items-center gap-2 border-b border-dialog-line pr-1.5 pl-4">
-      <Icon
-        icon={embed.kind === "image" ? ImageIcon : TextAlignLeftIcon}
-        className="size-[0.9375rem] shrink-0 text-fg-muted"
-      />
+      <Icon icon={icon} className="size-[0.9375rem] shrink-0 text-fg-muted" />
       <Dialog.Title className="min-w-0 truncate text-label font-medium text-fg">
-        {embed.kind === "image" ? embed.name : embed.label}
+        {title}
       </Dialog.Title>
       <Dialog.Description className="shrink-0 truncate text-meta text-fg-muted tabular-nums">
         {describe(embed)}
@@ -91,6 +110,29 @@ export function PreviewHeader({
         <Icon icon={XIcon} />
       </Dialog.Close>
     </header>
+  );
+}
+
+export function LensContents({ embed }: { readonly embed: EmbedOf<"lens"> }) {
+  const { src, onError } = useEmbedImageSrc(embed);
+  const notes = parseLensPromptNotes(embed.prompt);
+
+  return (
+    <div className="flex min-h-0 flex-auto flex-col overflow-hidden">
+      <ImagePreview name={embed.attachment.name} src={src} onError={onError} />
+      {notes.length > 0 && (
+        <ol className="max-h-48 shrink-0 space-y-1.5 overflow-auto border-t border-dialog-line bg-surface/60 px-4 py-3 text-label text-fg-secondary">
+          {notes.map((note) => (
+            <li key={`${note.index}:${note.text}`} className="flex items-start gap-2">
+              <span className="mt-0.5 inline-flex size-4 shrink-0 items-center justify-center rounded-full bg-[#3ec9a7]/18 font-mono text-[0.6875rem] font-medium text-[#3ec9a7]">
+                {note.index}
+              </span>
+              <span className="min-w-0 flex-1 leading-5 break-words">{note.text}</span>
+            </li>
+          ))}
+        </ol>
+      )}
+    </div>
   );
 }
 
@@ -294,6 +336,22 @@ function PreviewCard({
         onRemove={onRemove}
         onMoveToInput={onMoveToInput}
       />
+    );
+  }
+
+  if (embed.kind === "lens") {
+    return (
+      <>
+        <PreviewHeader embed={embed} />
+        <LensContents embed={embed} />
+        <PreviewFooter
+          embed={embed}
+          primaryRef={primaryRef}
+          onClose={onClose}
+          onRemove={onRemove}
+          onMoveToInput={onMoveToInput}
+        />
+      </>
     );
   }
 

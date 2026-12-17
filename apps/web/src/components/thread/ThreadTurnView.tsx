@@ -245,7 +245,14 @@ export const ThreadTurnView = memo(function ThreadTurnView({
   onRespondApproval,
 }: ThreadTurnViewProps) {
   const lead = use(LeadIdentityContext);
-  const imageAttachments = (turn.attachments ?? []).filter(isImageAttachment);
+  const lensAttachmentIndices = new Set(
+    (turn.promptChips ?? []).flatMap((span) =>
+      span.chip.kind === "lens" ? [span.chip.attachment] : [],
+    ),
+  );
+  const imageAttachments = (turn.attachments ?? [])
+    .filter((_, index) => !lensAttachmentIndices.has(index))
+    .filter(isImageAttachment);
   const streaming = turn.status === "running";
   const { content: replyText, typing } = useDeliveredReply(turn, pendingSecret);
   const sentImages = unembeddedAttachments(

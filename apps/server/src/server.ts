@@ -234,6 +234,7 @@ export const startScuttleServer = async (
       Bun.serve<WsClientData>({
         hostname: config.host,
         port: config.port,
+        idleTimeout: 255,
         async fetch(request, bunServer) {
           const url = new URL(request.url);
           const origin = request.headers.get("origin");

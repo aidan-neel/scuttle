@@ -245,7 +245,9 @@ export function ComposerSurface({
     interactionMode === "plan" && onInteractionModeChange !== undefined && !planNodePresent;
   const previewPlaced = view.embeds.find(({ nodeKey }) => nodeKey === previewKey);
   const previewEmbed: PreviewableEmbed | null =
-    previewPlaced?.embed.kind === "image" || previewPlaced?.embed.kind === "snippet"
+    previewPlaced?.embed.kind === "image" ||
+    previewPlaced?.embed.kind === "snippet" ||
+    previewPlaced?.embed.kind === "lens"
       ? previewPlaced.embed
       : null;
 

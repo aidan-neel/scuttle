@@ -155,6 +155,18 @@ describe("submitLensPayload", () => {
             sizeBytes: uploaded.sizeBytes,
           },
         ],
+        promptChips: [
+          {
+            start: 0,
+            end: payload.prompt.length,
+            chip: {
+              kind: "lens",
+              attachment: 0,
+              label: "Dashboard",
+              noteCount: 1,
+            },
+          },
+        ],
       },
     });
   });
@@ -191,17 +203,32 @@ describe("submitLensPayload", () => {
     expect(attachment).toEqual(uploaded);
     expect(calls.map((call) => call.kind)).toEqual(["upload", "composer"]);
     expect(calls[1]?.value).toEqual({
-      text: "[Lens: Google Chrome — Dashboard]\n\n1. Fix the header spacing",
-      images: [
+      text: "",
+      images: [],
+      embeds: [
         {
-          id: uploaded.id,
-          name: uploaded.name,
-          mimeType: uploaded.mimeType,
-          sizeBytes: uploaded.sizeBytes,
-          at: payload.prompt.length,
+          at: 0,
+          imagesBefore: 0,
+          embed: {
+            kind: "lens",
+            id: uploaded.id,
+            label: "Dashboard",
+            appName: "Google Chrome",
+            windowTitle: "Dashboard",
+            noteCount: 1,
+            prompt: "[Lens: Google Chrome — Dashboard]\n\n1. Fix the header spacing",
+            sizeBytes: uploaded.sizeBytes,
+            previewUrl: null,
+            attachment: {
+              id: uploaded.id,
+              kind: uploaded.kind,
+              name: uploaded.name,
+              mimeType: uploaded.mimeType,
+              sizeBytes: uploaded.sizeBytes,
+            },
+          },
         },
       ],
-      embeds: [],
     });
   });
 

@@ -189,7 +189,14 @@ export const listDraftImageIds = (storage: DraftStorage | null): ReadonlySet<str
   if (storage === null) return new Set();
   const entries = readEntries(storage);
 
-  return new Set(entries.flatMap((entry) => (entry.images ?? []).map((image) => image.id)));
+  return new Set(
+    entries.flatMap((entry) => [
+      ...(entry.images ?? []).map((image) => image.id),
+      ...(entry.embeds ?? []).flatMap(({ embed }) =>
+        embed.kind === "lens" && embed.attachment.id !== undefined ? [embed.attachment.id] : [],
+      ),
+    ]),
+  );
 };
 
 const writeEntries = (storage: DraftStorage, entries: ReadonlyArray<DraftEntry>): boolean => {

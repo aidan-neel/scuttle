@@ -72,7 +72,7 @@ export function TabLiveElapsed({ threadId }: { readonly threadId: string }) {
   }
   return (
     <LiveElapsed
-      since={live.turnStartedAt}
+      since={live.roundStartedAt}
       className="min-w-6 shrink-0 text-right text-meta text-fg-muted"
     />
   );

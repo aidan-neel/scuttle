@@ -69,6 +69,18 @@ export type ComposerEmbed =
   | (ContextEmbedFields & { readonly target: ContextTarget })
   | AgentEmbed
   | {
+      readonly kind: "lens";
+      readonly id: string;
+      readonly label: string;
+      readonly appName: string;
+      readonly windowTitle: string;
+      readonly noteCount: number;
+      readonly prompt: string;
+      readonly sizeBytes: number;
+      readonly previewUrl: string | null;
+      readonly attachment: ThreadAttachment;
+    }
+  | {
       readonly kind: "snippet";
       readonly id: string;
       readonly label: string;
@@ -330,6 +342,35 @@ const countLines = (text: string): number => text.replace(/\r?\n$/, "").split(/\
 export const shouldEmbedPastedText = (text: string): boolean =>
   text.length >= SNIPPET_MIN_CHARS || countLines(text) >= SNIPPET_MIN_LINES;
 
+export const createLensEmbed = (input: {
+  readonly label: string;
+  readonly appName: string;
+  readonly windowTitle: string;
+  readonly noteCount: number;
+  readonly prompt: string;
+  readonly attachment: UploadedAttachment | ThreadAttachment;
+  readonly previewUrl?: string | null;
+}): EmbedOf<"lens"> => ({
+  kind: "lens",
+  id: input.attachment.id ?? newId(),
+  label: input.label,
+  appName: input.appName,
+  windowTitle: input.windowTitle,
+  noteCount: input.noteCount,
+  prompt: input.prompt,
+  sizeBytes: input.attachment.sizeBytes ?? 0,
+  previewUrl: input.previewUrl ?? null,
+  attachment: {
+    ...(input.attachment.id === undefined ? {} : { id: input.attachment.id }),
+    ...(input.attachment.kind === undefined ? {} : { kind: input.attachment.kind }),
+    name: input.attachment.name,
+    ...omitUndefined({
+      mimeType: input.attachment.mimeType,
+      sizeBytes: input.attachment.sizeBytes,
+    }),
+  },
+});
+
 export const createSnippetEmbed = (content: string, index: number): EmbedOf<"snippet"> => ({
   kind: "snippet",
   id: newId(),
@@ -415,6 +456,10 @@ export function embedText(embed: ComposerEmbed): string {
       return embed.label;
     case "context":
       return embed.target === "file" ? embed.label : formatMention(embed.label);
+    case "lens":
+      return embed.noteCount > 0
+        ? `Lens · ${embed.label} · ${embed.noteCount}`
+        : `Lens · ${embed.label}`;
     case "snippet":
       return `Pasted · ${embed.lineCount} ${embed.lineCount === 1 ? "line" : "lines"}`;
   }

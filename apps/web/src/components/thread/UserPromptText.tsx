@@ -20,8 +20,8 @@ export function UserPromptText({ turn }: { readonly turn: ThreadTurn }) {
   const images = attachments.filter(isImageAttachment);
   const parts = splitPromptChips(turn.userMessage, attachments.length, turn.promptChips ?? []);
   const lightbox = useImageLightbox(images);
-  const [snippet, setSnippet] = useState<EmbedOf<"snippet"> | null>(null);
-  const snippetFocus = useOpenerReturnFocus();
+  const [preview, setPreview] = useState<EmbedOf<"snippet"> | EmbedOf<"lens"> | null>(null);
+  const previewFocus = useOpenerReturnFocus();
 
   if (parts.every((part) => part.kind === "text")) {
     return renderEntityText(turn.userMessage, turn.id, USER_TEXT);
@@ -35,19 +35,19 @@ export function UserPromptText({ turn }: { readonly turn: ThreadTurn }) {
           return <Fragment key={key}>{renderEntityText(part.text, key, USER_TEXT)}</Fragment>;
         }
 
-        const embed = promptChipEmbed(part.chip, attachments, key);
+        const embed = promptChipEmbed(part.chip, attachments, key, part.slice);
         if (embed === null) return null;
 
         const { title, ...look } = embedChipLook(embed, part.imageNumber);
         const chipProps = { ...look, title, "data-chip-kind": embed.kind };
-        if (embed.kind === "snippet") {
+        if (embed.kind === "snippet" || embed.kind === "lens") {
           return (
             <InlineChipButton
               key={key}
               {...chipProps}
               onClick={(event) => {
-                snippetFocus.rememberOpener(event.currentTarget);
-                setSnippet(embed);
+                previewFocus.rememberOpener(event.currentTarget);
+                setPreview(embed);
               }}
             />
           );
@@ -68,9 +68,9 @@ export function UserPromptText({ turn }: { readonly turn: ThreadTurn }) {
       })}
       {lightbox.lightbox}
       <SentSnippetDialog
-        snippet={snippet}
-        onClose={() => setSnippet(null)}
-        returnFocus={snippetFocus.returnFocus}
+        embed={preview}
+        onClose={() => setPreview(null)}
+        returnFocus={previewFocus.returnFocus}
       />
     </>
   );

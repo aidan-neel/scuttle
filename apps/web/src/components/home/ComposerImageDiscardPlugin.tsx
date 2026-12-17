@@ -25,7 +25,9 @@ import {
 
 const uploadedImageIds = (embeds: ReadonlyArray<ComposerEmbed>): ReadonlyArray<string> =>
   embeds.flatMap((embed) =>
-    embed.kind === "image" && embed.attachment.id !== undefined ? [embed.attachment.id] : [],
+    (embed.kind === "image" || embed.kind === "lens") && embed.attachment.id !== undefined
+      ? [embed.attachment.id]
+      : [],
   );
 
 const presentImageIds = ({ embeds }: EditorContent): ReadonlySet<string> =>

@@ -71,7 +71,27 @@ describe("environment HTTP proxy", () => {
     expect(response?.status).toBe(200);
     expect(calls[0]).toMatchObject({
       id: "env_b",
-      init: { method: "GET", path: "/api/secrets/vault" },
+      init: { method: "GET", path: "/api/secrets/vault", timeoutMs: 30_000 },
+    });
+  });
+
+  it("uses extended timeouts for heavy remote routes", async () => {
+    const { calls, transport } = callCapturing();
+    const response = await callProxy(
+      new Request(
+        "http://local.test/api/environments/env_b/proxy/api/threads/t-1/move-environment",
+      ),
+      transport,
+    );
+
+    expect(response?.status).toBe(200);
+    expect(calls[0]).toMatchObject({
+      id: "env_b",
+      init: {
+        method: "GET",
+        path: "/api/threads/t-1/move-environment",
+        timeoutMs: 120_000,
+      },
     });
   });
 

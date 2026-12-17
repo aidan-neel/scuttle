@@ -6,7 +6,25 @@ import {
   type RemoteRequestInit,
   type RemoteTransportError,
 } from "./services/environment/remote/EnvironmentTransport.ts";
+import { DEFAULT_REMOTE_REQUEST_TIMEOUT_MS } from "./services/environment/remote/transportRace.ts";
 import { isTrustedOrigin } from "./trustedOrigin.ts";
+
+const LONG_PROXY_TIMEOUT_MS = 120_000;
+const LONG_PROXY_PREFIXES = [
+  "/api/threads",
+  "/api/agents",
+  "/api/git",
+  "/api/updates",
+  "/api/providers",
+  "/api/projects/resolve",
+  "/api/environments",
+  "/api/attachments",
+];
+
+const proxyTimeoutMs = (path: string): number =>
+  LONG_PROXY_PREFIXES.some((prefix) => path.startsWith(prefix))
+    ? LONG_PROXY_TIMEOUT_MS
+    : DEFAULT_REMOTE_REQUEST_TIMEOUT_MS;
 
 const PROXY_PATH = /^\/api\/environments\/([^/]+)\/proxy(\/.*)?$/;
 const ALLOWED_FIRST_SEGMENTS = new Set([
@@ -297,6 +315,7 @@ export const handleEnvironmentProxyRequest = (
         method,
         path: `${route.path}${route.search}`,
         headers: requestHeaders(request.headers),
+        timeoutMs: proxyTimeoutMs(route.path),
         ...(body === undefined ? {} : { body }),
       })
       .pipe(

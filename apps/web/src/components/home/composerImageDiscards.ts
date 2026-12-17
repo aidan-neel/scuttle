@@ -114,12 +114,16 @@ export const discardComposerDrafts = (
   storage: DraftStorage | null = browserStorage(),
   retry = true,
 ): void => {
-  const images = keys.flatMap((key) => readComposerDraft(key, storage)?.images ?? []);
+  const imageIds = keys.flatMap((key) => {
+    const draft = readComposerDraft(key, storage);
+    if (draft === null) return [];
+    return [
+      ...draft.images.map((image) => image.id),
+      ...draft.embeds.flatMap(({ embed }) =>
+        embed.kind === "lens" && embed.attachment.id !== undefined ? [embed.attachment.id] : [],
+      ),
+    ];
+  });
   for (const key of keys) deleteComposerDraft(key, storage);
-  deleteUnsavedImages(
-    images.map((image) => image.id),
-    remove,
-    storage,
-    retry,
-  );
+  deleteUnsavedImages(imageIds, remove, storage, retry);
 };
