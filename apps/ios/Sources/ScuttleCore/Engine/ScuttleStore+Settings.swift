@@ -18,7 +18,7 @@ extension ScuttleStore {
                 return WorkspaceSnapshot(
                     projects: projects, threads: ws.threads, providers: ws.providers,
                     agents: ws.agents, issues: ws.issues, skills: ws.skills,
-                    skillSettings: ws.skillSettings, modelTiers: ws.modelTiers, live: ws.live)
+                    skillSettings: ws.skillSettings, modelTiers: ws.modelTiers, live: ws.live, delegations: ws.delegations, delegationQuestions: ws.delegationQuestions)
             }
         }
         return project
@@ -120,7 +120,7 @@ extension ScuttleStore {
                 return WorkspaceSnapshot(
                     projects: projects, threads: ws.threads, providers: ws.providers,
                     agents: ws.agents, issues: ws.issues, skills: ws.skills,
-                    skillSettings: ws.skillSettings, modelTiers: ws.modelTiers, live: ws.live)
+                    skillSettings: ws.skillSettings, modelTiers: ws.modelTiers, live: ws.live, delegations: ws.delegations, delegationQuestions: ws.delegationQuestions)
             }
         }
         return project
@@ -137,7 +137,7 @@ extension ScuttleStore {
                     threads: ws.threads.filter { $0.projectId != id },
                     providers: ws.providers, agents: ws.agents, issues: ws.issues,
                     skills: ws.skills, skillSettings: ws.skillSettings,
-                    modelTiers: ws.modelTiers, live: ws.live)
+                    modelTiers: ws.modelTiers, live: ws.live, delegations: ws.delegations, delegationQuestions: ws.delegationQuestions)
             }
         }
     }
@@ -180,7 +180,7 @@ extension ScuttleStore {
                     projects: ws.projects, threads: ws.threads,
                     providers: ws.providers.filter { $0.id != id },
                     agents: ws.agents, issues: ws.issues, skills: ws.skills,
-                    skillSettings: ws.skillSettings, modelTiers: ws.modelTiers, live: ws.live)
+                    skillSettings: ws.skillSettings, modelTiers: ws.modelTiers, live: ws.live, delegations: ws.delegations, delegationQuestions: ws.delegationQuestions)
             }
         }
     }
@@ -227,7 +227,7 @@ extension ScuttleStore {
                 WorkspaceSnapshot(
                     projects: ws.projects, threads: ws.threads, providers: ws.providers,
                     agents: ws.agents, issues: ws.issues, skills: ws.skills,
-                    skillSettings: settings, modelTiers: ws.modelTiers, live: ws.live)
+                    skillSettings: settings, modelTiers: ws.modelTiers, live: ws.live, delegations: ws.delegations, delegationQuestions: ws.delegationQuestions)
             }
         }
         return settings
@@ -242,7 +242,7 @@ extension ScuttleStore {
                 WorkspaceSnapshot(
                     projects: ws.projects, threads: ws.threads, providers: ws.providers,
                     agents: ws.agents, issues: ws.issues, skills: skills,
-                    skillSettings: ws.skillSettings, modelTiers: ws.modelTiers, live: ws.live)
+                    skillSettings: ws.skillSettings, modelTiers: ws.modelTiers, live: ws.live, delegations: ws.delegations, delegationQuestions: ws.delegationQuestions)
             }
         }
         return skills
@@ -253,7 +253,7 @@ extension ScuttleStore {
             WorkspaceSnapshot(
                 projects: ws.projects, threads: ws.threads, providers: providers,
                 agents: ws.agents, issues: ws.issues, skills: ws.skills,
-                skillSettings: ws.skillSettings, modelTiers: ws.modelTiers, live: ws.live)
+                skillSettings: ws.skillSettings, modelTiers: ws.modelTiers, live: ws.live, delegations: ws.delegations, delegationQuestions: ws.delegationQuestions)
         }
     }
 
@@ -264,7 +264,7 @@ extension ScuttleStore {
             return WorkspaceSnapshot(
                 projects: ws.projects, threads: ws.threads, providers: providers,
                 agents: ws.agents, issues: ws.issues, skills: ws.skills,
-                skillSettings: ws.skillSettings, modelTiers: ws.modelTiers, live: ws.live)
+                skillSettings: ws.skillSettings, modelTiers: ws.modelTiers, live: ws.live, delegations: ws.delegations, delegationQuestions: ws.delegationQuestions)
         }
     }
 
@@ -273,7 +273,7 @@ extension ScuttleStore {
             WorkspaceSnapshot(
                 projects: ws.projects, threads: ws.threads, providers: ws.providers,
                 agents: ws.agents, issues: ws.issues, skills: ws.skills,
-                skillSettings: ws.skillSettings, modelTiers: tiers, live: ws.live)
+                skillSettings: ws.skillSettings, modelTiers: tiers, live: ws.live, delegations: ws.delegations, delegationQuestions: ws.delegationQuestions)
         }
     }
 

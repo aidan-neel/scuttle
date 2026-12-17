@@ -46,21 +46,25 @@ struct DrawerTests {
         #expect(WorkerSwipe.shouldPop(distance: 230, projected: 238, width: 402))
     }
 
-    @Test func needsYouTracksPendingInputAndIgnoresAgentNotifications() throws {
+    @Test func needsYouTracksPendingInputAndAgentAttention() throws {
         let store = PreviewFixtures.makePopulatedStore()
         let env = try #require(store.activeEnvironmentId)
         store.environments = store.environments.filter { $0.id == env }
         var thread = try #require(store.activeWorkspace.threads.first)
         let bot = AgentItem(id: "bot", name: "Test", threadId: thread.id, needsAttention: true)
+        let quiet = AgentItem(id: "quiet", name: "Quiet", threadId: thread.id)
         let index = DrawerIndex(store: store, prefs: WorkspacePreferences(store, snapshot: true), query: "", scope: .needsYou)
 
         thread.status = .idle
-        store.connections[env]?.workspace = WorkspaceSnapshot(threads: [thread], agents: [bot])
+        store.connections[env]?.workspace = WorkspaceSnapshot(threads: [thread], agents: [bot, quiet])
+        #expect(index.bots.map(\.bot.id) == ["bot"])
+
+        store.connections[env]?.workspace = WorkspaceSnapshot(threads: [thread], agents: [quiet])
         #expect(index.bots.isEmpty)
 
         thread.status = .needsInput(approvalId: "question")
         store.applyEventToWorkspace(envId: env, event: .threadUpserted(thread))
-        #expect(index.bots.map(\.bot.id) == ["bot"])
+        #expect(index.bots.map(\.bot.id) == ["quiet"])
 
         thread.status = .running(startedAt: "2026-12-14", phase: "working")
         store.applyEventToWorkspace(envId: env, event: .threadUpserted(thread))

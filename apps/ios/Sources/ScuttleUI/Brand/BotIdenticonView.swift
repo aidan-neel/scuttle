@@ -2,7 +2,7 @@ import ScuttleCore
 import SwiftUI
 
 enum BotMood: Sendable, Equatable {
-    case idle, thinking, working, waiting
+    case idle, thinking, working, waiting, error
 }
 
 struct BotSwatch: Sendable, Equatable {
@@ -103,6 +103,8 @@ private enum BotEyes {
             bars(at: anchor)
         case .waiting:
             rounds(at: CGPoint(x: anchor.x, y: anchor.y - 1.5))
+        case .error:
+            pills(at: anchor, height: 7, tilt: 0)
         }
     }
 

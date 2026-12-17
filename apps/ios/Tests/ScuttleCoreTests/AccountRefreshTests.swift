@@ -35,7 +35,7 @@ struct AccountRefreshTests {
 
         let refresh = Task { await store.refreshWorkspace(for: env) }
         refresh.cancel()
-        await refresh.value
+        _ = await refresh.value
 
         #expect(store.connections[env.id] == state)
         #expect(store.envClients[env.id] === client)
