@@ -302,6 +302,39 @@ const CATALOG: Readonly<Record<ProviderKind, CatalogEntry>> = {
       },
     },
   },
+  "mistral-vibe": {
+    capabilities: {
+      login: { kind: "terminal", command: "vibe --setup" },
+      apiKey: {
+        label: "Mistral API key",
+        placeholder: "32-character key",
+        docsUrl: "https://console.mistral.ai/api-keys",
+      },
+      signOut: false,
+      installCommand:
+        process.platform === "win32"
+          ? "uv tool install mistral-vibe"
+          : "curl -LsSf https://mistral.ai/vibe/install.sh | bash",
+    },
+    runtime: {
+      loginArgs: null,
+      signOutArgs: null,
+      statusCheck: null,
+      accountHint: null,
+      apiKey: {
+        sink: { kind: "env", name: "MISTRAL_API_KEY" },
+        format: /^[A-Za-z0-9]{32}$/,
+        formatHint: "a Mistral API key (32 letters and numbers)",
+        vendor: "Mistral",
+        host: "api.mistral.ai",
+        rejectStatuses: [401, 403],
+        verify: (apiKey) => ({
+          url: "https://api.mistral.ai/v1/models",
+          headers: { Authorization: `Bearer ${apiKey}` },
+        }),
+      },
+    },
+  },
   muse: {
     capabilities: {
       login: { kind: "terminal", command: "muse login" },

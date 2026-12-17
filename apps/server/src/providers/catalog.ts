@@ -181,6 +181,19 @@ const BUILT_IN_PROVIDERS: ReadonlyArray<BuiltInProviderSpec> = [
       { slug: "swe-1-6-fast", name: "SWE 1.6 Fast", efforts: [] },
     ],
   },
+  {
+    id: ProviderId.make("mistral-vibe"),
+    kind: "mistral-vibe",
+    name: "Mistral Vibe",
+    defaultBinary: "vibe",
+    setupHint:
+      "Install Mistral Vibe (`uv tool install mistral-vibe` or `curl -LsSf https://mistral.ai/vibe/install.sh | bash`) and run `vibe --setup` or set MISTRAL_API_KEY.",
+    fallbackModels: [
+      { slug: "devstral-2512", name: "Devstral 2", isDefault: true, efforts: [] },
+      { slug: "labs-devstral-small-2512", name: "Devstral Small 2", efforts: [] },
+      { slug: "mistral-large-latest", name: "Mistral Large", efforts: [] },
+    ],
+  },
 ];
 
 export const getBuiltInProviderSpec = (kind: ProviderKind): BuiltInProviderSpec => {
