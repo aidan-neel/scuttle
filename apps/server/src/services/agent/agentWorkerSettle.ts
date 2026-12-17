@@ -7,7 +7,7 @@ import type * as ProjectService from "../ProjectService.ts";
 import { readThreadById } from "../threadStore.ts";
 import { extractPrFromText, settleChildDelegationOutcome } from "./agentBounceDispatcher.ts";
 import { hasRunningTurnOnThread } from "./agentBounceHelpers.ts";
-import { readDelegationByDelegationId } from "./agentWorkStore.ts";
+import { readDelegationByDelegationId, updateDelegationRow } from "./agentWorkStore.ts";
 import {
   type CompletionEvidence,
   type CompletionProbe,
@@ -70,6 +70,12 @@ export const makeWorkerSettle = (deps: {
     if (turn.status !== "completed" || !expectsVerification(delegation, prUrl)) {
       settleChildDelegationOutcome(db, eventBus, turn, delegation, leftActive);
       return;
+    }
+    const current = readDelegationByDelegationId(db, delegation.id) ?? delegation;
+    if (current.status === "waiting_parent") {
+      const running: AgentDelegation = { ...current, status: "running" };
+      updateDelegationRow(db, running);
+      eventBus.publishSync({ kind: "agent.delegation.upserted", delegation: running });
     }
     Effect.runFork(
       verifyThenSettle(turn, delegation, prUrl).pipe(

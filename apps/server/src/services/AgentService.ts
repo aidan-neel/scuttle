@@ -115,7 +115,8 @@ export const makeAgentService = (options: AgentServiceOptions = DEFAULT_OPTIONS)
     const gitForge = yield* GitForgeService.GitForgeService;
     const resolveEnvironment = yield* environmentResolver;
 
-    for (const id of recoverStaleDelegations(db).canceled) {
+    const recovered = recoverStaleDelegations(db);
+    for (const id of recovered.canceled) {
       const canceled = readDelegationByDelegationId(db, id);
       if (canceled) advanceLinkedIssue(db, eventBus, canceled);
     }
@@ -225,6 +226,7 @@ export const makeAgentService = (options: AgentServiceOptions = DEFAULT_OPTIONS)
       delegationLeftActive: delegationOps.delegationLeftActive,
       enqueueQuestion: bounceOps.enqueueQuestion,
     });
+    delegationOps.reconcileRecoveredDelegations(recovered.settle);
 
     yield* Effect.acquireRelease(
       Effect.sync(() =>
@@ -442,6 +444,7 @@ export const makeAgentService = (options: AgentServiceOptions = DEFAULT_OPTIONS)
       crewFindings: crewFindingOps.crewFindings,
       resumeAfterRestart: () =>
         Effect.sync(() => {
+          delegationOps.settleRecoveredWorkers();
           delegationOps.wakeOwedCoordinators();
           delegationOps.resumeQueuedWorkers();
         }),

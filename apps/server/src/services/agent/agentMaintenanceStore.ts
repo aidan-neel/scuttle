@@ -10,14 +10,51 @@ export const RESTART_ERROR = "Server restarted while running";
 export interface RecoveredDelegations {
   readonly queued: ReadonlyArray<AgentDelegationId>;
   readonly canceled: ReadonlyArray<AgentDelegationId>;
+  readonly settle: ReadonlyArray<AgentDelegationId>;
 }
+
+interface StaleDelegationRow {
+  readonly id: string;
+  readonly parent_thread_id: string;
+  readonly child_thread_id: string;
+  readonly status: string;
+}
+
+interface LatestTurnRow {
+  readonly status: string;
+  readonly error: string | null;
+}
+
+const isNonRestartSettledTurn = (turn: LatestTurnRow | null): boolean =>
+  turn !== null &&
+  (turn.status === "completed" ||
+    turn.status === "failed" ||
+    (turn.status === "interrupted" && turn.error !== RESTART_ERROR));
+
+const readLatestWorkerTurn = (db: Database, threadId: string): LatestTurnRow | null =>
+  db
+    .query<LatestTurnRow, [string]>(
+      `SELECT t.status, t.error FROM turns t
+       WHERE t.thread_id = ?
+         AND t.origin != 'bounce'
+         AND NOT (
+           t.origin = 'system'
+           AND EXISTS (
+             SELECT 1 FROM agent_delegation_questions q
+             WHERE q.parent_thread_id = t.thread_id AND q.parent_turn_id = t.id
+           )
+         )
+       ORDER BY t.seq DESC
+       LIMIT 1`,
+    )
+    .get(threadId);
 
 export const recoverStaleDelegations = (db: Database): RecoveredDelegations => {
   ensureDelegationSchema(db);
   const hasActiveDelegations =
     db
       .query<{ readonly present: number }, []>(
-        "SELECT 1 AS present FROM agent_delegations WHERE environment_id IS NULL AND status IN ('running', 'waiting_parent') LIMIT 1",
+        "SELECT 1 AS present FROM agent_delegations WHERE environment_id IS NULL AND status IN ('running', 'waiting_parent', 'queued') LIMIT 1",
       )
       .get() !== null;
   const hasPendingQuestions =
@@ -26,28 +63,63 @@ export const recoverStaleDelegations = (db: Database): RecoveredDelegations => {
         "SELECT 1 AS present FROM agent_delegation_questions WHERE status = 'pending' AND delegation_id IN (SELECT id FROM agent_delegations WHERE environment_id IS NULL) LIMIT 1",
       )
       .get() !== null;
-  if (!hasActiveDelegations && !hasPendingQuestions) return { queued: [], canceled: [] };
+  if (!hasActiveDelegations && !hasPendingQuestions) {
+    return { queued: [], canceled: [], settle: [] };
+  }
   const now = new Date().toISOString();
   const queued: AgentDelegationId[] = [];
   const canceled: AgentDelegationId[] = [];
-  const stopped = `environment_id IS NULL AND status IN ('running', 'waiting_parent') AND NOT EXISTS (SELECT 1 FROM turns t WHERE t.thread_id = agent_delegations.child_thread_id AND t.status = 'running')`;
-  const restarts = `(SELECT COUNT(*) FROM turns t WHERE t.thread_id = agent_delegations.child_thread_id AND t.error = '${RESTART_ERROR}')`;
+  const settle: AgentDelegationId[] = [];
   db.transaction(() => {
     if (hasActiveDelegations) {
-      const given = db
-        .query<{ readonly id: string; readonly parent_thread_id: string }, [string, number]>(
-          `UPDATE agent_delegations SET status = 'canceled', result_summary = COALESCE(result_summary, 'Interrupted by server restarts too many times to resume.'), completed_at = COALESCE(completed_at, ?1), interrupted_at = ?1
-         WHERE ${stopped} AND ${restarts} > ?2 RETURNING id, parent_thread_id`,
+      const candidates = db
+        .query<StaleDelegationRow, []>(
+          `SELECT id, parent_thread_id, child_thread_id, status
+           FROM agent_delegations
+           WHERE environment_id IS NULL
+             AND status IN ('running', 'waiting_parent', 'queued')
+             AND NOT EXISTS (
+               SELECT 1 FROM turns t
+               WHERE t.thread_id = agent_delegations.child_thread_id AND t.status = 'running'
+             )`,
         )
-        .all(now, MAX_RESTART_RESUMES);
-      for (const row of given) oweWakeup(db, ThreadId.make(row.parent_thread_id));
-      canceled.push(...given.map((row) => AgentDelegationId.make(row.id)));
-      const resumable = db
-        .query<{ readonly id: string }, [string]>(
-          `UPDATE agent_delegations SET status = 'queued', interrupted_at = ?1 WHERE ${stopped} RETURNING id`,
-        )
-        .all(now);
-      queued.push(...resumable.map((row) => AgentDelegationId.make(row.id)));
+        .all();
+      const countRestarts = db.query<{ readonly count: number }, [string, string]>(
+        "SELECT COUNT(*) AS count FROM turns WHERE thread_id = ? AND error = ?",
+      );
+      const restoreRunning = db.prepare(
+        "UPDATE agent_delegations SET status = 'running' WHERE id = ?",
+      );
+      const markCanceled = db.prepare(
+        `UPDATE agent_delegations
+         SET status = 'canceled',
+             result_summary = COALESCE(result_summary, 'Interrupted by server restarts too many times to resume.'),
+             completed_at = COALESCE(completed_at, ?1),
+             interrupted_at = ?1
+         WHERE id = ?2`,
+      );
+      const markQueued = db.prepare(
+        "UPDATE agent_delegations SET status = 'queued', interrupted_at = ?1 WHERE id = ?2",
+      );
+
+      for (const row of candidates) {
+        const latestTurn = readLatestWorkerTurn(db, row.child_thread_id);
+        if (isNonRestartSettledTurn(latestTurn)) {
+          if (row.status !== "running") restoreRunning.run(row.id);
+          settle.push(AgentDelegationId.make(row.id));
+          continue;
+        }
+        if (row.status === "queued") continue;
+        const restarts = countRestarts.get(row.child_thread_id, RESTART_ERROR)?.count ?? 0;
+        if (restarts > MAX_RESTART_RESUMES) {
+          markCanceled.run(now, row.id);
+          oweWakeup(db, ThreadId.make(row.parent_thread_id));
+          canceled.push(AgentDelegationId.make(row.id));
+        } else {
+          markQueued.run(now, row.id);
+          queued.push(AgentDelegationId.make(row.id));
+        }
+      }
     }
     if (hasPendingQuestions) {
       db.prepare(
@@ -56,7 +128,7 @@ export const recoverStaleDelegations = (db: Database): RecoveredDelegations => {
       ).run(now);
     }
   })();
-  return { queued, canceled };
+  return { queued, canceled, settle };
 };
 
 interface AgentOwnedWork {

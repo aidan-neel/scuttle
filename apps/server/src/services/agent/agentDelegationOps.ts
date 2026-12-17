@@ -28,6 +28,7 @@ import { hasRunningTurnOnThread } from "./agentBounceHelpers.ts";
 import { makeAgentCheckInOp } from "./agentCheckInOps.ts";
 import { type DelegationRequest, makeAgentDelegationCore } from "./agentDelegationCore.ts";
 import { makeCrewControl } from "./agentCrewControl.ts";
+import { makeRestartReconciler } from "./agentRestartReconcile.ts";
 import { makeWorkerResume } from "./agentWorkerResume.ts";
 import { makeWorkerSettle } from "./agentWorkerSettle.ts";
 import type { CompletionProbe } from "./completionCheck.ts";
@@ -138,6 +139,12 @@ export const makeAgentDelegationOps = (deps: {
     projects,
     probe: deps.completionProbe,
     leftActive,
+  });
+  const reconciler = makeRestartReconciler({
+    db,
+    eventBus,
+    awaitsWorkers: wakeup.awaitsWorkers,
+    settleWorker,
   });
   const resume = makeWorkerResume({
     db,
@@ -429,6 +436,8 @@ export const makeAgentDelegationOps = (deps: {
     handleThreadUpserted: wakeup.threadStatusChanged,
     handleQueueUpdated: wakeup.queueChanged,
     handleApprovalUpdated,
+    reconcileRecoveredDelegations: reconciler.reconcileAtStartup,
+    settleRecoveredWorkers: reconciler.settlePendingAfterRestart,
     wakeOwedCoordinators: wakeup.wakeOwedCoordinators,
     resumeQueuedWorkers: resume.drain,
     delegateTask,
