@@ -96,6 +96,9 @@ public struct AgentItem: Codable, Sendable, Equatable, Identifiable {
 public struct AgentIssue: Codable, Sendable, Equatable, Identifiable {
     public let id: String
     public let agentId: String?
+    public let key: String?
+    public let description: String?
+    public let assignedThreadId: String?
     public let title: String
     public let status: String
     public let priority: String?
@@ -107,6 +110,9 @@ public struct AgentIssue: Codable, Sendable, Equatable, Identifiable {
         let values = try decoder.container(keyedBy: CodingKeys.self)
         id = try values.decode(String.self, forKey: .id)
         agentId = try values.decodeIfPresent(String.self, forKey: .agentId)
+        key = try values.decodeIfPresent(String.self, forKey: .key)
+        description = try values.decodeIfPresent(String.self, forKey: .description)
+        assignedThreadId = try values.decodeIfPresent(String.self, forKey: .assignedThreadId)
         title = try values.decode(String.self, forKey: .title)
         status = try values.decodeIfPresent(String.self, forKey: .status)
             ?? decoder.container(keyedBy: ServerKeys.self).decode(String.self, forKey: .state)
@@ -117,6 +123,9 @@ public struct AgentIssue: Codable, Sendable, Equatable, Identifiable {
     public init(
         id: String,
         agentId: String? = nil,
+        key: String? = nil,
+        description: String? = nil,
+        assignedThreadId: String? = nil,
         title: String,
         status: String,
         priority: String? = nil,
@@ -124,6 +133,9 @@ public struct AgentIssue: Codable, Sendable, Equatable, Identifiable {
     ) {
         self.id = id
         self.agentId = agentId
+        self.key = key
+        self.description = description
+        self.assignedThreadId = assignedThreadId
         self.title = title
         self.status = status
         self.priority = priority

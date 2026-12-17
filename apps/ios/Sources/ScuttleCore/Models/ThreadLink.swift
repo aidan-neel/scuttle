@@ -23,8 +23,11 @@ public struct ThreadLinkTarget: Sendable, Equatable, Hashable, Identifiable {
     }
 
     public init?(raw: String) {
+        self.init(raw: raw, prefix: "scuttle-thread://")
+    }
+
+    init?(raw: String, prefix: String) {
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        let prefix = "scuttle-thread://"
         guard trimmed.lowercased().hasPrefix(prefix) else { return nil }
         let rest = String(trimmed.dropFirst(prefix.count))
         guard !rest.isEmpty, !rest.hasSuffix("/"), !rest.contains("?"), !rest.contains("#") else {
@@ -54,11 +57,15 @@ public struct ThreadLinkTarget: Sendable, Equatable, Hashable, Identifiable {
     }
 
     public var urlString: String {
+        urlString(prefix: "scuttle-thread://")
+    }
+
+    func urlString(prefix: String) -> String {
         let encodedThread = Self.encodeSegment(threadId)
         if let environmentId {
-            return "scuttle-thread://\(Self.encodeSegment(environmentId))/\(encodedThread)"
+            return "\(prefix)\(Self.encodeSegment(environmentId))/\(encodedThread)"
         }
-        return "scuttle-thread://\(encodedThread)"
+        return "\(prefix)\(encodedThread)"
     }
 
     public var url: URL? {
