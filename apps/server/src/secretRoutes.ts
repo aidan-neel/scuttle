@@ -10,6 +10,7 @@ import * as Schema from "effect/Schema";
 import { jsonError, makeResponders, matchRoute } from "./httpHelpers.ts";
 import * as SecretRequestService from "./services/secrets/SecretRequestService.ts";
 import { SecretVaultError, SecretVaultService } from "./services/secrets/SecretVaultService.ts";
+import { isTrustedOrigin } from "./trustedOrigin.ts";
 
 const { respond, respondEmpty } = makeResponders((err) =>
   jsonError(
@@ -44,8 +45,16 @@ export const handleSecretApiRequest = (
   Effect.gen(function* () {
     const method = request.method.toUpperCase();
     const pathname = url.pathname;
+    const vaultRoute = pathname === "/api/secrets/vault";
+    const deletion = /^\/api\/secrets\/vault\/([^/]+)$/.exec(pathname);
+    const list = matchRoute(pathname, /^\/api\/threads\/([^/]+)\/secret-requests$/);
+    const answer = matchRoute(pathname, /^\/api\/threads\/([^/]+)\/secret-requests\/([^/]+)$/);
+    if (!vaultRoute && !deletion && !list && !answer) return null;
+    if (!isTrustedOrigin(request.headers.get("origin"), url)) {
+      return jsonError("Only Scuttle can access secrets.", 403);
+    }
 
-    if (pathname === "/api/secrets/vault") {
+    if (vaultRoute) {
       const vault = yield* SecretVaultService;
       if (method === "GET") return yield* respond(vault.list());
       if (method === "POST")
@@ -54,7 +63,6 @@ export const handleSecretApiRequest = (
         );
     }
 
-    const deletion = /^\/api\/secrets\/vault\/([^/]+)$/.exec(pathname);
     if (method === "DELETE" && deletion) {
       const vault = yield* SecretVaultService;
       const id = deletion[1];
@@ -62,13 +70,11 @@ export const handleSecretApiRequest = (
       return yield* respondEmpty(vault.delete(id));
     }
 
-    const list = matchRoute(pathname, /^\/api\/threads\/([^/]+)\/secret-requests$/);
     if (method === "GET" && list !== null) {
       const service = yield* SecretRequestService.SecretRequestService;
       return Response.json(yield* service.listPending(ThreadId.make(list[0]!)));
     }
 
-    const answer = matchRoute(pathname, /^\/api\/threads\/([^/]+)\/secret-requests\/([^/]+)$/);
     if (method === "POST" && answer !== null) {
       const service = yield* SecretRequestService.SecretRequestService;
       const threadId = ThreadId.make(answer[0]!);

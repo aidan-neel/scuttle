@@ -94,13 +94,16 @@ describe("SecretRequestService", () => {
       const url = new URL("http://localhost/api/secrets/vault" + path);
       const request = new Request(url.href, {
         method,
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", origin: "http://localhost" },
         ...(body ? { body: JSON.stringify(body) } : {}),
       });
       return handleSecretApiRequest(request, url);
     };
     await Effect.runPromise(
       Effect.gen(function* () {
+        const url = new URL("http://localhost/api/secrets/vault");
+        const foreign = new Request(url.href, { headers: { origin: "https://untrusted.test" } });
+        expect((yield* handleSecretApiRequest(foreign, url))?.status).toBe(403);
         const invalid = yield* call("POST", "", { name: "invalid name", secret: SECRET });
         expect(invalid?.status).toBe(400);
         expect(yield* Effect.promise(() => invalid!.text())).not.toContain(SECRET);
