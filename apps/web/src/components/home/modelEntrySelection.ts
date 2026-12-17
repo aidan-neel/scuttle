@@ -32,9 +32,9 @@ export const providerTitle = (
   provider: ProviderSnapshot,
   providers: ReadonlyArray<ProviderSnapshot>,
 ): string | undefined => {
-  const ambiguous =
-    provider.kind === "acp-registry" ||
-    providers.some((other) => other.kind === provider.kind && other.id !== provider.id);
+  const ambiguous = providers.some(
+    (other) => other.kind === provider.kind && other.id !== provider.id,
+  );
 
   return ambiguous ? `${modelName} · ${provider.name}` : undefined;
 };

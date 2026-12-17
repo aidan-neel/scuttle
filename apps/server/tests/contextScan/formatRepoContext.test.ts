@@ -58,15 +58,12 @@ describe("formatRepoContext inlining", () => {
     expect(text).toContain("CLAUDE-BODY");
   });
 
-  it.each(["antigravity", "acp-registry"] as const)(
-    "inlines both root files for %s",
-    async (kind) => {
-      seed();
-      const text = rulesSection(await scan(), kind);
-      expect(text).toContain("AGENTS-BODY");
-      expect(text).toContain("CLAUDE-BODY");
-    },
-  );
+  it.each(["antigravity", "muse"] as const)("inlines both root files for %s", async (kind) => {
+    seed();
+    const text = rulesSection(await scan(), kind);
+    expect(text).toContain("AGENTS-BODY");
+    expect(text).toContain("CLAUDE-BODY");
+  });
 
   it("suppresses AGENTS.md for opencode but still inlines CLAUDE.md when both exist", async () => {
     seed();

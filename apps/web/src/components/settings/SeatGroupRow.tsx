@@ -1,7 +1,7 @@
 import type { ModelSelection, ModelTierSource, ProviderSnapshot } from "@scuttle/contracts";
 import { useState } from "react";
 import { Button } from "@/components/ui/Button.tsx";
-import { ProviderMarkLogo } from "@/components/ui/AcpAgentLogo.tsx";
+import { BrandLogo } from "@/components/ui/BrandLogo.tsx";
 import { EFFORT_LABELS } from "@/lib/format.ts";
 import { SettingsRow } from "./primitives.tsx";
 import { SeatGroupDialog } from "./SeatGroupDialog.tsx";
@@ -19,12 +19,7 @@ function SeatChip({
   const name = provider?.models.find((m) => m.slug === seat.model)?.name ?? seat.model;
   return (
     <li className="inline-flex h-6 max-w-full min-w-0 items-center gap-1.5 rounded-chip bg-fg/[0.04] px-2 text-label text-fg-secondary shadow-[inset_0_0_0_1px_var(--color-edge)]">
-      <ProviderMarkLogo
-        kind={seat.providerKind}
-        acpAgentId={provider?.acpAgentId}
-        {...(provider?.name ? { name: provider.name } : {})}
-        className="size-3"
-      />
+      <BrandLogo brand={seat.providerKind} className="size-3" />
       <span className="truncate">{name}</span>
       {seat.effort && <span className="shrink-0 text-fg-faint">{EFFORT_LABELS[seat.effort]}</span>}
     </li>

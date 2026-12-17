@@ -86,7 +86,6 @@ describe("update report", () => {
         provider("claude", "claude-1", { status: "up-to-date" }),
         provider("antigravity", "agy", { status: "manual", canSelfUpdate: false }),
         provider("copilot", "copilot-1", { canSelfUpdate: false }),
-        provider("acp-registry", "acp-1", { acpAgentId: "amp-acp" }),
       ],
     });
 
@@ -104,7 +103,6 @@ describe("update report", () => {
             ["scuttle", "available"],
             ["provider:codex", "available"],
             ["provider:copilot", "manual"],
-            ["provider:acp-registry:amp-acp", "available"],
           ]);
         }),
     );

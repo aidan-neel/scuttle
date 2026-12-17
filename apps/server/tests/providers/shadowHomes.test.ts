@@ -325,7 +325,7 @@ describe("shadowHomes Antigravity and XDG isolation", () => {
     expect(withConfiguredKey.env.GEMINI_API_KEY).toBe("instance-key");
   });
 
-  it("configures XDG dirs for OpenCode / Copilot / ACP-registry when shadowHomePath is set and expands ~", async () => {
+  it("configures XDG dirs for OpenCode / Copilot when shadowHomePath is set and expands ~", async () => {
     const root = makeTempDir("scuttle-xdg-");
     const userHome = NodePath.join(root, "home");
     const dataDir = NodePath.join(root, "data");

@@ -207,8 +207,7 @@ type AcpModelRefiner = (
 export const runAcpSessionProbe = async (
   rpc: StdioJsonRpcProcess,
   agentId: string,
-  spec: { readonly name: string; readonly fallbackModels: ReadonlyArray<ProviderModel> },
-  versionOk: boolean,
+  spec: { readonly fallbackModels: ReadonlyArray<ProviderModel> },
   extractModels: (
     sr: unknown,
     fallback: ReadonlyArray<ProviderModel>,
@@ -248,11 +247,8 @@ export const runAcpSessionProbe = async (
     if (refineModels && probeSessionId && models !== spec.fallbackModels)
       models = await refineModels(rpc, probeSessionId, models);
     await deleteProbeSession(rpc, initResult, sessionRes);
-  } catch (err) {
-    if (!versionOk) {
-      status = "unavailable";
-      message = err instanceof Error ? err.message : `Failed to initialize ${spec.name} ACP.`;
-    }
+  } catch {
+    return { models: [...models], status };
   } finally {
     rpc.kill();
   }

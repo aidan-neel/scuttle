@@ -50,16 +50,6 @@ public struct CreateProviderInstancePayload: Encodable, Sendable {
     }
 }
 
-public struct AcpRegistryAgentSummary: Codable, Sendable, Equatable, Identifiable {
-    public let id: String
-    public let name: String
-    public let version: String
-    public let description: String
-    public let distributions: [String]
-    public let installed: Bool
-    public let installedInstanceId: String?
-}
-
 public struct ProviderApiKeySpec: Codable, Sendable, Equatable {
     public let label: String
     public let placeholder: String

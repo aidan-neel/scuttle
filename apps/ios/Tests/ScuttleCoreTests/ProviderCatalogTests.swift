@@ -28,7 +28,7 @@ struct ProviderCatalogTests {
             WorkspacePool.Target(id: id, name: id, workspace: WorkspaceSnapshot(providers: [
                 ProviderSnapshot(id: "codex", kind: "codex", enabled: id != "one",
                                  models: [.init(id: "shared"), .init(id: id)]),
-                ProviderSnapshot(id: "acp", kind: "acp", status: "unauthenticated")
+                ProviderSnapshot(id: "copilot", kind: "copilot", status: "unauthenticated")
             ]))
         }
         let catalog = ProviderCatalog(targets)

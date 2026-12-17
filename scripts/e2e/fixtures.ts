@@ -76,10 +76,10 @@ const fakeProviderBinary = (h: Harness) => {
 const installFakeProvider = async (h: Harness): Promise<ModelSelectionInput> => {
   const created = asRecord(
     await h.apiOk("POST", "/api/providers", {
-      kind: "acp-registry",
+      id: "e2e-fake",
+      kind: "copilot",
       name: "E2E Fake",
       binaryPath: fakeProviderBinary(h),
-      acpAgentId: "scuttle-e2e-fake",
     }),
     "provider",
   );
@@ -95,7 +95,7 @@ const installFakeProvider = async (h: Harness): Promise<ModelSelectionInput> => 
     await h.apiOk("POST", "/api/providers/refresh");
     await Bun.sleep(300);
   }
-  return { providerId, providerKind: "acp-registry", model: "fake-fast" };
+  return { providerId, providerKind: "copilot", model: "fake-fast" };
 };
 
 export const waitForProvider = async (

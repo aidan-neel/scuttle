@@ -7,7 +7,7 @@ import {
 } from "@mynaui/icons-react";
 import { type EnvironmentUpdateItem, ProviderKind } from "@scuttle/contracts";
 import * as Schema from "effect/Schema";
-import { ProviderMarkLogo } from "@/components/ui/AcpAgentLogo.tsx";
+import { BrandLogo } from "@/components/ui/BrandLogo.tsx";
 import { Button } from "@/components/ui/Button.tsx";
 import { DotSpinner } from "@/components/ui/DotSpinner.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
@@ -45,14 +45,7 @@ function ItemLogo({ item }: { readonly item: EnvironmentUpdateItem }) {
     return <span aria-hidden className="size-5 shrink-0 rounded-chip bg-fg/8" />;
   }
 
-  return (
-    <ProviderMarkLogo
-      kind={item.providerKind}
-      acpAgentId={item.acpAgentId}
-      name={item.name}
-      className="size-5 shrink-0"
-    />
-  );
+  return <BrandLogo brand={item.providerKind} className="size-5 shrink-0" />;
 }
 
 function RowEnd({ row, queued }: { readonly row: FleetUpdateRow; readonly queued: boolean }) {

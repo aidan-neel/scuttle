@@ -12,7 +12,7 @@ import { AnimatePresence, motion } from "motion/react";
 import { type RefObject, useEffect, useEffectEvent, useId, useRef, useState } from "react";
 import { CopyCodeButton } from "@/components/account/CopyCodeButton.tsx";
 import { externalHref, openExternalUrl } from "@/components/git/gitApi.ts";
-import { ProviderMarkLogo } from "@/components/ui/AcpAgentLogo.tsx";
+import { BrandLogo } from "@/components/ui/BrandLogo.tsx";
 import { Button } from "@/components/ui/Button.tsx";
 import { DialogAlert, DialogShell, DialogTitle } from "@/components/ui/DialogShell.tsx";
 import { DotSpinner } from "@/components/ui/DotSpinner.tsx";
@@ -325,12 +325,7 @@ function LoginFlow({
   return (
     <>
       <div className="flex items-center gap-2.5 px-5 pt-5">
-        <ProviderMarkLogo
-          kind={provider.kind}
-          acpAgentId={provider.acpAgentId}
-          name={provider.name}
-          className="size-5 shrink-0"
-        />
+        <BrandLogo brand={provider.kind} className="size-5 shrink-0" />
         <DialogTitle className="min-w-0 truncate">Sign in to {provider.name}</DialogTitle>
       </div>
       <MorphHeight className="px-5 pt-3.5 pb-5">

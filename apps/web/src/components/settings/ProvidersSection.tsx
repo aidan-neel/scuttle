@@ -13,7 +13,7 @@ import {
 import type { AntigravityAuthMethod, ProviderSnapshot } from "@scuttle/contracts";
 import { useState } from "react";
 import { Skeleton } from "skullet/react";
-import { ProviderMarkLogo } from "@/components/ui/AcpAgentLogo.tsx";
+import { BrandLogo } from "@/components/ui/BrandLogo.tsx";
 import { Button } from "@/components/ui/Button.tsx";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog.tsx";
 import { DotSpinner } from "@/components/ui/DotSpinner.tsx";
@@ -23,7 +23,6 @@ import { Switch } from "@/components/ui/Switch.tsx";
 import { refreshFleetUpdates } from "@/lib/fleetUpdateStore.ts";
 import { cn } from "@/lib/utils";
 import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
-import { AcpRegistryBrowser } from "./AcpRegistryBrowser.tsx";
 import {
   ANTIGRAVITY_AUTH_OPTIONS,
   AddProviderInstanceDialog,
@@ -49,7 +48,7 @@ const apiClient = createScuttleApiClient();
 const updateApi = createScuttleUpdateApi();
 
 const isRemovableInstance = (provider: ProviderSnapshot): boolean =>
-  provider.isBuiltIn === false || provider.kind === "acp-registry" || provider.id !== provider.kind;
+  provider.isBuiltIn === false || provider.id !== provider.kind;
 
 function ProviderRow({
   provider,
@@ -85,12 +84,7 @@ function ProviderRow({
           !provider.enabled && !selected && "opacity-60 group-hover:opacity-100",
         )}
       >
-        <ProviderMarkLogo
-          kind={provider.kind}
-          acpAgentId={provider.acpAgentId}
-          name={provider.name}
-          className="size-[1.1875rem] shrink-0"
-        />
+        <BrandLogo brand={provider.kind} className="size-[1.1875rem] shrink-0" />
         <span className="min-w-0 flex-1">
           <span className="flex items-center gap-2">
             <span className="truncate text-body font-medium text-fg">{provider.name}</span>
@@ -101,7 +95,7 @@ function ProviderRow({
             )}
             {secondary && (
               <span className="shrink-0 rounded-chip bg-fg/[0.06] px-1.5 py-0.5 font-mono text-[0.6875rem] text-fg-muted">
-                {provider.acpDistribution ?? "isolated"}
+                isolated
               </span>
             )}
           </span>
@@ -202,9 +196,7 @@ function ProviderRuntime({
     }
   };
 
-  const canSelfUpdate =
-    provider.kind === "acp-registry" ||
-    (provider.kind !== "antigravity" && provider.status !== "unavailable");
+  const canSelfUpdate = provider.kind !== "antigravity" && provider.status !== "unavailable";
 
   const signInCoversStatus =
     provider.status === "unauthenticated" || provider.status === "unavailable";
@@ -436,8 +428,6 @@ export function ProvidersSection() {
           </section>
         </div>
       )}
-
-      <AcpRegistryBrowser onInstalled={handleInstanceAdded} />
 
       <AddProviderInstanceDialog
         open={addOpen}

@@ -76,7 +76,7 @@ describe("buildCapabilitiesProviders", () => {
   it("marks only ready providers as delegatable", () => {
     const unauthenticated = decodeSnapshot({
       id: "copilot",
-      kind: "acp-registry",
+      kind: "copilot",
       name: "Copilot",
       enabled: true,
       status: "unauthenticated",
@@ -253,7 +253,7 @@ describe("Antigravity in capabilities", () => {
   const acpWrapped = decodeSnapshot({
     ...antigravity,
     id: "acp-agy",
-    kind: "acp-registry",
+    kind: "copilot",
     binaryPath: "/opt/bin/agy",
   });
   const all = [claude, antigravity, acpWrapped];

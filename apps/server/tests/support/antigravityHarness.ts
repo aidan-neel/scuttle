@@ -33,8 +33,7 @@ export const MODELS = {
   codex: select("codex", "codex", "gpt-6.2-sol"),
   opencode: select("opencode", "opencode", "opencode-model"),
   copilot: select("copilot", "copilot", "copilot-model"),
-  acp: select("acp-devin", "acp-registry", "devin-model"),
-  acpWrappedAgy: select("acp-agy", "acp-registry", "gemini-4-carbon"),
+  acpWrappedAgy: select("acp-agy", "opencode", "gemini-4-carbon"),
   businessAgy: select("antigravity-business", "antigravity", "gemini-4-carbon"),
   vertexAgy: select("antigravity-vertex", "antigravity", "gemini-4-carbon"),
   consumerAgy: select("antigravity", "antigravity", "gemini-4-carbon"),
@@ -79,11 +78,10 @@ export const makeAntigravityHarness = async (
         "INSERT INTO provider_configs (id, kind, name, enabled, binary_path, launch_args, auth_method, created_at, updated_at) VALUES ('antigravity-api', 'antigravity', 'Antigravity API', 1, 'agy', '', 'gemini-api-key', '2026-11-29', '2026-11-29')",
       );
       db.exec(
-        `INSERT INTO provider_configs (id, kind, name, enabled, binary_path, launch_args, auth_method, acp_registry_json, created_at, updated_at) VALUES
-         ('antigravity-business', 'antigravity', 'Antigravity Business', 1, 'agy', '', 'oauth-business', NULL, '2026-11-29', '2026-11-29'),
-         ('antigravity-vertex', 'antigravity', 'Antigravity Vertex', 1, 'agy', '', 'agent-platform', NULL, '2026-11-29', '2026-11-29'),
-         ('acp-devin', 'acp-registry', 'Devin', 1, 'devin', '', NULL, '{"acpAgentId":"devin"}', '2026-11-29', '2026-11-29'),
-         ('acp-agy', 'acp-registry', 'Wrapped', 1, 'npx', '', NULL, '{"acpAgentId":"google-antigravity"}', '2026-11-29', '2026-11-29')`,
+        `INSERT INTO provider_configs (id, kind, name, enabled, binary_path, launch_args, auth_method, created_at, updated_at) VALUES
+         ('antigravity-business', 'antigravity', 'Antigravity Business', 1, 'agy', '', 'oauth-business', '2026-11-29', '2026-11-29'),
+         ('antigravity-vertex', 'antigravity', 'Antigravity Vertex', 1, 'agy', '', 'agent-platform', '2026-11-29', '2026-11-29'),
+         ('acp-agy', 'opencode', 'Wrapped', 1, 'agy', '', NULL, '2026-11-29', '2026-11-29')`,
       );
       db.exec("UPDATE provider_configs SET enabled = 1 WHERE id IN ('opencode', 'copilot')");
       const projects = yield* ProjectService.ProjectService;

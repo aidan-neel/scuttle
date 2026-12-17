@@ -16,7 +16,16 @@ import { ensureRemoteOrchestrationSchemas } from "./remoteOrchestrationSchemas.t
 import { ensureThreadFeatureSchemas, ensureThreadTriageSchemas } from "./threadSchemas.ts";
 
 // Bump CURRENT_SCHEMA_VERSION and add a versioned migration step for future schema changes.
-const CURRENT_SCHEMA_VERSION = 7;
+const CURRENT_SCHEMA_VERSION = 8;
+
+const removeRegistryProviders = (db: Database) => {
+  db.run("DELETE FROM provider_configs WHERE kind = 'acp-registry'");
+  const columns = db.query<{ name: string }, []>("PRAGMA table_info(provider_configs)").all();
+
+  if (columns.some((column) => column.name === "acp_registry_json")) {
+    db.run("ALTER TABLE provider_configs DROP COLUMN acp_registry_json");
+  }
+};
 
 const SCHEMA_TABLES_SQL = `
   CREATE TABLE IF NOT EXISTS scuttle_meta (
@@ -49,7 +58,6 @@ const SCHEMA_TABLES_SQL = `
     shadow_home_path TEXT,
     env_json TEXT,
     auth_method TEXT,
-    acp_registry_json TEXT,
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL
   );
@@ -417,6 +425,7 @@ export const applyScuttleMigrations = (db: Database): boolean => {
       if (version < 5) repairCostSessionBaselines(db);
       if (version < 6) ensureAgentPrimaryThreadUnique(db);
       if (version < 7) ensureThreadFeatureSchemas(db);
+      if (version < 8) removeRegistryProviders(db);
       ensureTurnCostIndex(db);
       ensureDelegationCorrelationIndexes(db);
       db.run(`PRAGMA user_version = ${CURRENT_SCHEMA_VERSION};`);
@@ -450,6 +459,7 @@ export const applyScuttleMigrations = (db: Database): boolean => {
       ensurePlatformSchemas(db);
       if (wasExisting) {
         migrateV0ColumnsAndBackfill(db, migrateDelegations, migrateQuestions);
+        removeRegistryProviders(db);
       }
       ensureV3Columns(db);
       ensureRemoteOrchestrationSchemas(db);

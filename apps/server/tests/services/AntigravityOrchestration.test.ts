@@ -16,8 +16,7 @@ describe("Antigravity delegation policy", () => {
     ["Codex", MODELS.codex],
     ["OpenCode", MODELS.opencode],
     ["GitHub Copilot", MODELS.copilot],
-    ["an ACP Registry agent", MODELS.acp],
-    ["an ACP Registry agent", MODELS.acpWrappedAgy],
+    ["OpenCode", MODELS.acpWrappedAgy],
   ] as const;
   const targets = [
     ["oauth-personal", MODELS.consumerAgy],

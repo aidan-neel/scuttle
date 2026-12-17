@@ -1,13 +1,8 @@
-import type {
-  AcpRegistryAgentSummary,
-  ProviderSnapshot,
-  ProviderUpdateStatus,
-} from "@scuttle/contracts";
+import type { ProviderSnapshot, ProviderUpdateStatus } from "@scuttle/contracts";
 import type { ProviderId } from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
 import type * as ProviderService from "./ProviderService.ts";
 import {
-  acpProviderStatus,
   providerUpdateResult,
   staticBuiltInProviderStatus,
   updatingProviderStatus,
@@ -52,15 +47,9 @@ export const makeProviderUpdater = <E>(deps: ProviderUpdaterDeps<E>) => {
 
   const resolveStatus = async (
     snap: ProviderSnapshot,
-    acpIndex: ReadonlyMap<string, AcpRegistryAgentSummary> | null,
     refresh: boolean,
     checkedAt: string,
   ): Promise<ProviderUpdateStatus> => {
-    if (snap.kind === "acp-registry") {
-      const entry = snap.acpAgentId ? acpIndex?.get(snap.acpAgentId) : undefined;
-
-      return acpProviderStatus(snap, entry, checkedAt);
-    }
     const plan = detectBuiltInUpdatePlan(snap.kind, snap.resolvedPath);
     const fixed = staticBuiltInProviderStatus(snap, plan, checkedAt);
     if (fixed !== null) return fixed;
@@ -72,27 +61,19 @@ export const makeProviderUpdater = <E>(deps: ProviderUpdaterDeps<E>) => {
     return versionedBuiltInProviderStatus(snap, plan, latestVersion, checkedAt);
   };
 
-  const checkSingle: typeof resolveStatus = async (snap, acpIndex, refresh, checkedAt) =>
+  const checkSingle: typeof resolveStatus = async (snap, refresh, checkedAt) =>
     inFlight.has(snap.id)
       ? updatingProviderStatus(snap, checkedAt)
-      : resolveStatus(snap, acpIndex, refresh, checkedAt);
-
-  const loadAcpIndex = (refresh: boolean) =>
-    providers.listAcpRegistry(refresh ? { refresh: true } : undefined).pipe(
-      Effect.map((list) => new Map(list.map((entry) => [entry.id, entry] as const))),
-      Effect.catch(() => Effect.succeed(null)),
-    );
+      : resolveStatus(snap, refresh, checkedAt);
 
   const checkAll = Effect.fn("UpdateService.checkAllProviders")(function* (
     refresh: boolean,
     checkedAt: string,
   ) {
     const snapshots = yield* providers.listSnapshots();
-    const hasAcp = snapshots.some((s) => s.kind === "acp-registry");
-    const acpIndex = hasAcp ? yield* loadAcpIndex(refresh) : null;
 
     return yield* Effect.promise(() =>
-      Promise.all(snapshots.map((s) => checkSingle(s, acpIndex, refresh, checkedAt))),
+      Promise.all(snapshots.map((s) => checkSingle(s, refresh, checkedAt))),
     );
   });
 
@@ -106,27 +87,7 @@ export const makeProviderUpdater = <E>(deps: ProviderUpdaterDeps<E>) => {
     const snap = snapshots.find((s) => s.id === id);
     if (!snap) return yield* Effect.fail(makeError(`Provider "${id}" was not found.`));
 
-    const acpIndex = snap.kind === "acp-registry" ? yield* loadAcpIndex(refresh) : null;
-
-    return yield* Effect.promise(() => checkSingle(snap, acpIndex, refresh, checkedAt));
-  });
-
-  const upgradeAcp = Effect.fn("UpdateService.upgradeAcpProvider")(function* (
-    current: ProviderSnapshot,
-  ) {
-    const upgraded = yield* providers.upgradeAcpInstance(current.id).pipe(Effect.mapError(toError));
-    const acpIndex = yield* loadAcpIndex(false);
-    const providerStatus = yield* Effect.promise(() =>
-      resolveStatus(upgraded, acpIndex, false, new Date().toISOString()),
-    );
-
-    return providerUpdateResult({
-      provider: upgraded,
-      providerStatus,
-      previousVersion: current.acpVersion ?? current.version,
-      newVersion: upgraded.acpVersion ?? upgraded.version,
-      unchangedMessage: `${upgraded.name} is up to date.`,
-    });
+    return yield* Effect.promise(() => checkSingle(snap, refresh, checkedAt));
   });
 
   const updateBuiltIn = Effect.fn("UpdateService.selfUpdateBuiltInProvider")(function* (
@@ -157,13 +118,13 @@ export const makeProviderUpdater = <E>(deps: ProviderUpdaterDeps<E>) => {
     }
 
     const providerStatus = yield* Effect.promise(() =>
-      resolveStatus(refreshed, null, true, new Date().toISOString()),
+      resolveStatus(refreshed, true, new Date().toISOString()),
     );
 
     return providerUpdateResult({
       provider: refreshed,
       providerStatus,
-      previousVersion: current.acpVersion ?? current.version,
+      previousVersion: current.version,
       newVersion: refreshed.version,
       unchangedMessage: `${refreshed.name} update completed.`,
     });
@@ -178,14 +139,11 @@ export const makeProviderUpdater = <E>(deps: ProviderUpdaterDeps<E>) => {
     if (!current) return yield* Effect.fail(makeError(`Provider "${id}" was not found.`));
 
     inFlight.add(id);
-    const update =
-      current.kind === "acp-registry"
-        ? upgradeAcp(current)
-        : updateBuiltIn(
-            current,
-            detectBuiltInUpdatePlan(current.kind, current.resolvedPath),
-            snapshots,
-          );
+    const update = updateBuiltIn(
+      current,
+      detectBuiltInUpdatePlan(current.kind, current.resolvedPath),
+      snapshots,
+    );
 
     return yield* update.pipe(Effect.ensuring(Effect.sync(() => inFlight.delete(id))));
   });

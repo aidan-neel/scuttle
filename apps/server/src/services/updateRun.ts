@@ -67,8 +67,7 @@ export const makeUpdateRunner = (deps: UpdateRunDeps) => {
       const id = providerItemId(status);
       const item = pending.get(id);
       if (item?.state !== "available" || settled(item)) continue;
-      const sharesBinary =
-        status.providerKind !== "acp-registry" && targets.some((target) => target.item.id === id);
+      const sharesBinary = targets.some((target) => target.item.id === id);
       if (sharesBinary) continue;
       targets.push({ item, apply: deps.updateProvider(status.providerId) });
     }

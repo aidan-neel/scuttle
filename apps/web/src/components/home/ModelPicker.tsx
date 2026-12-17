@@ -2,7 +2,7 @@ import { Popover } from "@base-ui/react/popover";
 import { closedMenu, reduceMenu } from "@scuttle/client-runtime";
 import type { ModelSelection, ProviderSnapshot, RuntimeMode } from "@scuttle/contracts";
 import { useEffect, useReducer, useState } from "react";
-import { ProviderMarkLogo } from "@/components/ui/AcpAgentLogo.tsx";
+import { BrandLogo } from "@/components/ui/BrandLogo.tsx";
 import { LazyBoundary } from "@/components/ui/LazyMount.tsx";
 import { PillChevron, pillTriggerClass } from "@/components/ui/Picker.tsx";
 import { preloadableLazy } from "@/components/ui/preloadableLazy.ts";
@@ -93,10 +93,8 @@ export function ModelPicker({
       >
         {selection ? (
           <>
-            <ProviderMarkLogo
-              kind={selection.providerKind}
-              acpAgentId={currentProvider?.acpAgentId}
-              {...(currentProvider?.name ? { name: currentProvider.name } : {})}
+            <BrandLogo
+              brand={selection.providerKind}
               className={cn(
                 "shrink-0",
                 variant === "field" ? "size-[0.9375rem]" : "size-[0.8125rem]",

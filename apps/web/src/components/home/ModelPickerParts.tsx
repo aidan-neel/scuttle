@@ -1,6 +1,6 @@
 import { motion } from "motion/react";
 import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
-import { ProviderMarkLogo } from "@/components/ui/AcpAgentLogo.tsx";
+import { BrandLogo } from "@/components/ui/BrandLogo.tsx";
 import type { ChipItem } from "@/lib/modelGrouping.ts";
 import { spring } from "@/lib/motion.ts";
 import { remToPx } from "@/lib/uiScale.ts";
@@ -89,9 +89,7 @@ export function FilterChips({
             }`}
           >
             <span className="relative z-10 inline-flex items-center gap-1">
-              {item.brand && (
-                <ProviderMarkLogo kind={item.brand} className="size-[0.8125rem] shrink-0" />
-              )}
+              {item.brand && <BrandLogo brand={item.brand} className="size-[0.8125rem] shrink-0" />}
               <span>{item.label}</span>
               {item.count !== undefined && (
                 <span className="font-mono text-[0.6875rem] text-fg-faint">{item.count}</span>

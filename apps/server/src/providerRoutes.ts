@@ -1,11 +1,7 @@
-import {
-  CreateProviderInstanceInput,
-  InstallAcpAgentInput,
-  ProviderConfigPatch,
-} from "@scuttle/contracts";
+import { CreateProviderInstanceInput, ProviderConfigPatch } from "@scuttle/contracts";
 import { ProviderId } from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
-import { jsonError, matchRoute, notFoundByMessage, readAndDecode } from "./httpHelpers.ts";
+import { matchRoute, notFoundByMessage, readAndDecode } from "./httpHelpers.ts";
 import { wantsGzipJsonResponse } from "./httpResponse.ts";
 import {
   cachedJsonResponse,
@@ -64,42 +60,6 @@ export const handleProviderRoute = (
     if (upperMethod === "DELETE") {
       return respondEmpty(providers.deleteInstance(id));
     }
-  }
-
-  if (upperMethod === "GET" && pathname === "/api/acp-registry") {
-    const refreshParam = url.searchParams.get("refresh");
-    const refresh = refreshParam === "1" || refreshParam === "true";
-    return providers.listAcpRegistry(refresh ? { refresh: true } : undefined).pipe(
-      Effect.map((agents) => Response.json(agents)),
-      Effect.catch((err) => Effect.succeed(jsonError(err.message, 502))),
-    );
-  }
-
-  const acpIconById = matchRoute(pathname, /^\/api\/acp-registry\/icons\/([^/]+)$/);
-  if (upperMethod === "GET" && acpIconById !== null) {
-    return providers.getAcpRegistryIcon(acpIconById[0]!).pipe(
-      Effect.map((svg) => {
-        if (svg === null) return jsonError("Icon not found.", 404);
-        return new Response(svg, {
-          status: 200,
-          headers: {
-            "Content-Type": "image/svg+xml; charset=utf-8",
-            "Cache-Control": "public, max-age=86400",
-            "Content-Security-Policy": "default-src 'none'",
-            "X-Content-Type-Options": "nosniff",
-          },
-        });
-      }),
-    );
-  }
-
-  if (upperMethod === "POST" && pathname === "/api/acp-registry/install") {
-    return respond(
-      readAndDecode(req, InstallAcpAgentInput).pipe(
-        Effect.flatMap((input) => providers.installAcpAgent(input)),
-      ),
-      201,
-    );
   }
 
   return Effect.succeed(null);

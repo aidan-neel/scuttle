@@ -24,7 +24,7 @@ const EFFORTFUL_FAKE_MODELS = `(() => {
     const url = String(input instanceof Request ? input.url : input);
     if (!url.endsWith("/api/workspace")) return response;
     const body = await response.clone().json();
-    const providers = body.providers.map((p) => (p.kind === "acp-registry" ? withEfforts(p) : p));
+    const providers = body.providers.map((p) => (p.id === "e2e-fake" ? withEfforts(p) : p));
     return new Response(JSON.stringify({ ...body, providers }), {
       status: response.status,
       headers: response.headers,

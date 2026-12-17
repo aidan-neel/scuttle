@@ -17,7 +17,6 @@ const KINDS: ReadonlyArray<ProviderKind> = [
   "opencode",
   "copilot",
   "muse",
-  "acp-registry",
 ];
 
 const snapshot = (
@@ -94,13 +93,12 @@ describe("auth catalog", () => {
     expect(getAuthRuntimeSpec("copilot").loginArgs).toEqual(["login"]);
   });
 
-  it("sends antigravity and opencode to a terminal and acp-registry nowhere", () => {
+  it("sends antigravity and opencode to a terminal", () => {
     expect(getAuthCapabilities("antigravity").login).toEqual({ kind: "terminal", command: "agy" });
     expect(getAuthCapabilities("opencode").login).toEqual({
       kind: "terminal",
       command: "opencode auth login",
     });
-    expect(getAuthCapabilities("acp-registry").login).toEqual({ kind: "none" });
   });
 
   it("only offers sign-out where the CLI can do it", () => {
