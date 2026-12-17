@@ -21,15 +21,6 @@ extension EnvironmentClient {
         try await requestVoid("/api/providers/\(encodePath(id))", method: "DELETE")
     }
 
-    public func listAcpRegistry(refresh: Bool = false) async throws -> [AcpRegistryAgentSummary] {
-        try await request(refresh ? "/api/acp-registry?refresh=1" : "/api/acp-registry", method: "GET")
-    }
-
-    public func installAcpAgent(agentId: String, name: String? = nil) async throws -> ProviderSnapshot {
-        struct Body: Encodable { let agentId: String; let name: String? }
-        return try await request("/api/acp-registry/install", method: "POST", body: Body(agentId: agentId, name: name))
-    }
-
     public func listProviderAuth() async throws -> [ProviderAuthInfo] {
         try await request("/api/provider-auth", method: "GET")
     }

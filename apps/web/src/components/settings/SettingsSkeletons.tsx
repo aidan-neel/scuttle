@@ -1,55 +1,6 @@
 import type { ModelPerformanceSummary } from "@scuttle/contracts";
 import { SettingsRow } from "./primitives.tsx";
 
-const SAMPLE_ACP_AGENTS = [
-  {
-    id: "cursor-agent",
-    name: "Cursor Agent",
-    version: "1.4.2",
-    dist: "npx",
-    description: "Autonomous coding agent with workspace editing, search, and terminal execution.",
-  },
-  {
-    id: "goose",
-    name: "Goose",
-    version: "1.9.0",
-    dist: "binary",
-    description: "Extensible developer agent that connects to local tools and MCP servers.",
-  },
-  {
-    id: "devin",
-    name: "Devin CLI",
-    version: "0.8.4",
-    dist: "npx",
-    description: "Interactive engineering harness for multi-file refactors and debugging.",
-  },
-] as const;
-
-export function AcpRegistrySkeleton() {
-  return (
-    <div aria-hidden className="divide-y divide-line">
-      {SAMPLE_ACP_AGENTS.map((agent) => (
-        <div key={agent.id} className="flex items-start justify-between gap-3 px-4 py-3">
-          <div className="flex min-w-0 flex-1 items-start gap-3">
-            <span skullet-block="" className="mt-0.5 size-7 shrink-0 rounded-chip" />
-            <div className="min-w-0 flex-1">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="text-body font-medium text-fg">{agent.name}</span>
-                <span className="font-mono text-meta text-fg-muted">v{agent.version}</span>
-                <span className="rounded-chip bg-fg/[0.06] px-1.5 py-0.5 font-mono text-[0.6875rem] text-fg-muted">
-                  {agent.dist}
-                </span>
-              </div>
-              <p className="mt-0.5 line-clamp-2 text-label text-fg-muted">{agent.description}</p>
-            </div>
-          </div>
-          <span skullet-block="" className="h-6 w-16 shrink-0 rounded-chip" />
-        </div>
-      ))}
-    </div>
-  );
-}
-
 const SAMPLE_PROVIDERS = [
   { name: "Claude Code", version: "2.1.40", summary: "Ready · 6 models available" },
   { name: "Codex", version: "0.42.0", summary: "Ready · 4 models available" },

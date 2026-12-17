@@ -1,9 +1,5 @@
 import { omitUndefined } from "@scuttle/shared/object";
-import {
-  AcpDistributionKind,
-  type ProviderConfig,
-  type ProviderSnapshot,
-} from "@scuttle/contracts";
+import type { ProviderConfig, ProviderSnapshot } from "@scuttle/contracts";
 import { ProviderId } from "@scuttle/shared/ids";
 import * as Schema from "effect/Schema";
 import { getBuiltInProviderSpec } from "../providers/catalog.ts";
@@ -27,23 +23,13 @@ export interface ProviderConfigRow {
   readonly shadow_home_path: string | null;
   readonly env_json: string | null;
   readonly auth_method: string | null;
-  readonly acp_registry_json: string | null;
 }
 
 export const SELECT_PROVIDER_COLUMNS =
-  "id, kind, name, enabled, binary_path, launch_args, default_model, default_effort, home_path, shadow_home_path, env_json, auth_method, acp_registry_json";
+  "id, kind, name, enabled, binary_path, launch_args, default_model, default_effort, home_path, shadow_home_path, env_json, auth_method";
 
 const decodeEnvJson = Schema.decodeUnknownOption(
   Schema.fromJsonString(Schema.Record(Schema.String, Schema.String)),
-);
-const decodeAcpMetaJson = Schema.decodeUnknownOption(
-  Schema.fromJsonString(
-    Schema.Struct({
-      acpAgentId: Schema.optionalKey(Schema.String),
-      acpVersion: Schema.optionalKey(Schema.String),
-      acpDistribution: Schema.optionalKey(AcpDistributionKind),
-    }),
-  ),
 );
 
 export const configFields = (c: ProviderConfig) => [
@@ -79,8 +65,6 @@ export const rowToConfig = (row: ProviderConfigRow): ProviderConfig | null => {
   const envOpt = row.env_json ? decodeEnvJson(row.env_json) : null;
   const env = envOpt?._tag === "Some" ? cleanEnvRecord(envOpt.value) : undefined;
   const auth = lookupEnum(ANTIGRAVITY_AUTH_METHODS, row.auth_method);
-  const acp = row.acp_registry_json ? decodeAcpMetaJson(row.acp_registry_json) : null;
-  const acpVal = acp?._tag === "Some" ? acp.value : undefined;
   return {
     id: ProviderId.make(row.id),
     kind,
@@ -88,7 +72,7 @@ export const rowToConfig = (row: ProviderConfigRow): ProviderConfig | null => {
     enabled: row.enabled === 1,
     binaryPath: row.binary_path,
     launchArgs: row.launch_args,
-    isBuiltIn: kind !== "acp-registry" && row.id === kind,
+    isBuiltIn: row.id === kind,
     ...(row.default_model ? { defaultModel: row.default_model } : {}),
     ...(effort !== undefined ? { defaultEffort: effort } : {}),
     ...omitUndefined({
@@ -97,19 +81,16 @@ export const rowToConfig = (row: ProviderConfigRow): ProviderConfig | null => {
       env,
     }),
     ...(auth !== undefined ? { authMethod: auth } : {}),
-    ...acpVal,
   };
 };
 
 export const initialProbingSnapshot = (config: ProviderConfig): ProviderSnapshot => {
-  const spec = config.kind === "acp-registry" ? null : getBuiltInProviderSpec(config.kind);
+  const spec = getBuiltInProviderSpec(config.kind);
   return {
     ...config,
     status: config.enabled ? "probing" : "disabled",
-    setupHint: spec ? spec.setupHint : `Install ${config.name} from the ACP Registry.`,
-    models: spec
-      ? [...spec.fallbackModels]
-      : [{ slug: "default", name: `${config.name} Default`, isDefault: true, efforts: [] }],
+    setupHint: spec.setupHint,
+    models: [...spec.fallbackModels],
     checkedAt: new Date().toISOString(),
   };
 };
@@ -122,18 +103,3 @@ export const slugifyProviderId = (value: string): string => {
     .replace(/^[-_.]+|[-_.]+$/gu, "");
   return cleaned.length > 0 ? cleaned : "account";
 };
-
-export const formatLaunchArgs = (args: ReadonlyArray<string>): string =>
-  args
-    .map((a) => (/[\s'"]/u.test(a) ? JSON.stringify(a) : a))
-    .filter(Boolean)
-    .join(" ");
-
-export const encodeAcpMeta = (c: ProviderConfig): string | null =>
-  c.acpAgentId || c.acpVersion || c.acpDistribution
-    ? JSON.stringify({
-        acpAgentId: c.acpAgentId,
-        acpVersion: c.acpVersion,
-        acpDistribution: c.acpDistribution,
-      })
-    : null;

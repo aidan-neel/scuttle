@@ -1,5 +1,4 @@
 import {
-  AcpRegistryAgentSummary,
   Agent,
   AgentCheckIn,
   AgentDelegation,
@@ -64,7 +63,6 @@ export const decodeBranches = lazyDecode(Schema.Array(GitBranchInfo));
 export const decodeDirectory = lazyDecode(DirectoryListing);
 export const decodeProviders = lazyDecode(Schema.Array(ProviderSnapshot));
 export const decodeProvider = lazyDecode(ProviderSnapshot);
-export const decodeAcpRegistryAgents = lazyDecode(Schema.Array(AcpRegistryAgentSummary));
 export const decodeThread = lazyDecode(Thread);
 export const decodeThreadDetail = lazyDecode(ThreadDetail);
 export const decodeCompactThreadResult = lazyDecode(CompactThreadResult);

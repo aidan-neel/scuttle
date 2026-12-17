@@ -87,7 +87,6 @@ export const ProviderUpdateMethod = Schema.Literals([
   "npm",
   "bun",
   "pnpm",
-  "acp-registry",
   "manual",
 ]);
 export type ProviderUpdateMethod = typeof ProviderUpdateMethod.Type;
@@ -96,7 +95,6 @@ export const ProviderUpdateStatus = Schema.Struct({
   providerId: ProviderId,
   providerKind: ProviderKind,
   providerName: Schema.String,
-  acpAgentId: Schema.optionalKey(Schema.String),
   currentVersion: Schema.optionalKey(Schema.String),
   latestVersion: Schema.optionalKey(Schema.String),
   status: ProviderUpdateStatusKind,

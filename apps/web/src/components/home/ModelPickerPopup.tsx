@@ -14,7 +14,7 @@ import type {
 } from "@scuttle/contracts";
 import { AnimatePresence, motion } from "motion/react";
 import { type KeyboardEvent, useId, useRef, useState } from "react";
-import { ProviderMarkLogo } from "@/components/ui/AcpAgentLogo.tsx";
+import { BrandLogo } from "@/components/ui/BrandLogo.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { useDisabledModels } from "@/lib/disabledModels.ts";
 import { useFavoriteModels } from "@/lib/modelFavorites.ts";
@@ -187,12 +187,7 @@ export function ModelPickerPopup({
           active ? "bg-fg/[0.08] text-fg" : "text-fg-secondary",
         )}
       >
-        <ProviderMarkLogo
-          kind={entry.provider.kind}
-          acpAgentId={entry.provider.acpAgentId}
-          name={entry.provider.name}
-          className="size-[0.9375rem] shrink-0"
-        />
+        <BrandLogo brand={entry.provider.kind} className="size-[0.9375rem] shrink-0" />
         <span className="min-w-0 flex-1 truncate">{entry.displayName}</span>
         {showUpstream && entry.upstream && (
           <span className="shrink-0 text-meta text-fg-faint">{entry.upstream.label}</span>

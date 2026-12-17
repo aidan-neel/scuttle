@@ -257,7 +257,6 @@ const API_ROUTES_BY_SEGMENT: ReadonlyMap<string, ReadonlyArray<ApiRouteHandler>>
   ["performance", [handleThreadExtraApiRequest]],
   ["provider-auth", [handleProviderAuthApiRequest]],
   ["providers", [handleProviderApiRequest]],
-  ["acp-registry", [handleProviderApiRequest]],
   ["preview", [handlePreviewApiRequest]],
   ["pr-watches", [handlePrWatchApiRequest]],
   ["pr-links", [handlePrWatchApiRequest]],

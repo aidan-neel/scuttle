@@ -213,7 +213,7 @@ const packageManagerCommand = (
 };
 
 export const detectBuiltInUpdatePlan = (
-  kind: Exclude<ProviderKind, "acp-registry">,
+  kind: ProviderKind,
   resolvedPath: string | undefined,
 ): BuiltInProviderUpdatePlan => {
   const pm = detectJsPackageManager(resolvedPath);

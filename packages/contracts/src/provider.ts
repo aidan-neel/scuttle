@@ -8,12 +8,8 @@ export const ProviderKind = Schema.Literals([
   "opencode",
   "copilot",
   "muse",
-  "acp-registry",
 ]);
 export type ProviderKind = typeof ProviderKind.Type;
-
-export const AcpDistributionKind = Schema.Literals(["binary", "npx", "uvx"]);
-export type AcpDistributionKind = typeof AcpDistributionKind.Type;
 
 export const AntigravityAuthMethod = Schema.Literals([
   "oauth-personal",
@@ -88,9 +84,6 @@ export const ProviderConfig = Schema.Struct({
   shadowHomePath: Schema.optionalKey(Schema.String),
   env: Schema.optionalKey(Schema.Record(Schema.String, Schema.String)),
   authMethod: Schema.optionalKey(AntigravityAuthMethod),
-  acpAgentId: Schema.optionalKey(Schema.String),
-  acpVersion: Schema.optionalKey(Schema.String),
-  acpDistribution: Schema.optionalKey(AcpDistributionKind),
   isBuiltIn: Schema.optionalKey(Schema.Boolean),
 });
 export type ProviderConfig = typeof ProviderConfig.Type;
@@ -122,32 +115,8 @@ export const CreateProviderInstanceInput = Schema.Struct({
   authMethod: Schema.optionalKey(AntigravityAuthMethod),
   binaryPath: Schema.optionalKey(Schema.String),
   launchArgs: Schema.optionalKey(Schema.String),
-  acpAgentId: Schema.optionalKey(Schema.String),
 });
 export type CreateProviderInstanceInput = typeof CreateProviderInstanceInput.Type;
-
-export const AcpRegistryAgentSummary = Schema.Struct({
-  id: Schema.String,
-  name: Schema.String,
-  version: Schema.String,
-  description: Schema.String,
-  icon: Schema.optionalKey(Schema.String),
-  website: Schema.optionalKey(Schema.String),
-  repository: Schema.optionalKey(Schema.String),
-  distributions: Schema.Array(AcpDistributionKind),
-  installed: Schema.Boolean,
-  installedInstanceId: Schema.optionalKey(ProviderId),
-});
-export type AcpRegistryAgentSummary = typeof AcpRegistryAgentSummary.Type;
-
-export const InstallAcpAgentInput = Schema.Struct({
-  agentId: Schema.String,
-  name: Schema.optionalKey(Schema.String),
-  distribution: Schema.optionalKey(AcpDistributionKind),
-  shadowHomePath: Schema.optionalKey(Schema.String),
-  env: Schema.optionalKey(Schema.Record(Schema.String, Schema.String)),
-});
-export type InstallAcpAgentInput = typeof InstallAcpAgentInput.Type;
 
 export const ProviderSnapshot = Schema.Struct({
   id: ProviderId,
@@ -165,9 +134,6 @@ export const ProviderSnapshot = Schema.Struct({
   shadowHomePath: Schema.optionalKey(Schema.String),
   env: Schema.optionalKey(Schema.Record(Schema.String, Schema.String)),
   authMethod: Schema.optionalKey(AntigravityAuthMethod),
-  acpAgentId: Schema.optionalKey(Schema.String),
-  acpVersion: Schema.optionalKey(Schema.String),
-  acpDistribution: Schema.optionalKey(AcpDistributionKind),
   isBuiltIn: Schema.optionalKey(Schema.Boolean),
   message: Schema.optionalKey(Schema.String),
   setupHint: Schema.optionalKey(Schema.String),

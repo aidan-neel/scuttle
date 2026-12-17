@@ -93,8 +93,8 @@ describe("oauth-personal Antigravity automation", () => {
     expect(h.ran.slice(before)).not.toContain("antigravity");
   });
 
-  it("still blocks Claude, Codex and ACP agents from controlling Antigravity", () => {
-    for (const callerProviderKind of ["claude", "codex", "acp-registry"] as const) {
+  it("still blocks Claude, Codex and OpenCode from controlling Antigravity", () => {
+    for (const callerProviderKind of ["claude", "codex", "opencode"] as const) {
       expect(
         checkAntigravityOrchestrationPolicy({
           callerProviderKind,

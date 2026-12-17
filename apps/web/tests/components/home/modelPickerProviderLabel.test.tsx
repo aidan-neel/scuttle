@@ -23,10 +23,6 @@ const provider = (id: string, kind: ProviderSnapshot["kind"], name: string): Pro
   checkedAt: "2026-12-08T00:00:00.000Z",
 });
 
-const AGENT: ProviderSnapshot = {
-  ...provider("acp", "acp-registry", "Claude Agent"),
-  acpAgentId: "claude-acp",
-};
 const PERSONAL = provider("claude", "claude", "Claude Code");
 const WORK = provider("claude-work", "claude", "Claude Work");
 
@@ -105,14 +101,6 @@ const favoriteRows = () => [
 ];
 
 describe("ModelPicker provider label", () => {
-  test("an ACP agent trigger shows the logo and model name without the agent name", async () => {
-    const trigger = await renderTrigger(AGENT, [AGENT]);
-
-    expect(trigger.textContent).toBe("Opus 5.5High");
-    expect(trigger.querySelector("svg")).not.toBeNull();
-    expect(trigger.getAttribute("title")).toBe("Opus 5.5 · Claude Agent");
-  });
-
   test("a trigger with two accounts of one kind names the account only in its tooltip", async () => {
     const trigger = await renderTrigger(WORK, [PERSONAL, WORK]);
 
@@ -123,6 +111,7 @@ describe("ModelPicker provider label", () => {
   test("a trigger for the only account of its kind has no tooltip", async () => {
     const trigger = await renderTrigger(PERSONAL, [PERSONAL]);
 
+    expect(trigger.querySelector("svg")).not.toBeNull();
     expect(trigger.hasAttribute("title")).toBe(false);
   });
 

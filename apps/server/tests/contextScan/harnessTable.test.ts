@@ -20,7 +20,7 @@ describe("harness auto-load table", () => {
 
   it("loads nothing for harnesses without native root-file support and covers every kind", () => {
     expect(autoloadedRootFiles("antigravity", none)).toEqual([]);
-    expect(autoloadedRootFiles("acp-registry", none)).toEqual([]);
+    expect(autoloadedRootFiles("muse", none)).toEqual([]);
     for (const kind of ProviderKind.literals) {
       expect(autoloadedRootFiles(kind, none)).toBeInstanceOf(Array);
     }

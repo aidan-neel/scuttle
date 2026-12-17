@@ -2,24 +2,15 @@ import * as NodeCrypto from "node:crypto";
 import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
-import type { AntigravityAuthMethod } from "@scuttle/contracts";
+import type { AntigravityAuthMethod, ProviderKind } from "@scuttle/contracts";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { antigravityAuthStripKeys } from "./antigravityPolicy.ts";
 import { errorMessage } from "./guards.ts";
 
-type ProviderIsolationKind =
-  | "claude"
-  | "codex"
-  | "antigravity"
-  | "opencode"
-  | "copilot"
-  | "muse"
-  | "acp-registry";
-
 interface ProviderIsolationConfig {
   readonly instanceId: string;
-  readonly kind: ProviderIsolationKind;
+  readonly kind: ProviderKind;
   readonly dataDir: string;
   readonly homePath?: string;
   readonly shadowHomePath?: string;

@@ -9,7 +9,6 @@ const BOOT_SCRIPT = NodePath.join(import.meta.dirname, "bootHarness.ts");
 const BOOT_TIMEOUT_MS = 120_000;
 const AUTH_GATE_KEY = "scuttle.authGate.v1";
 const DEFAULT_MODEL_KEY = "scuttle.defaultModelSelection.v1";
-const IGNORED_URLS = [/\/api\/acp-registry\/icons\/scuttle-e2e-fake/];
 
 type HarnessProcess = ChildProcessByStdio<Writable, Readable, Readable>;
 
@@ -49,21 +48,19 @@ const stopHarness = async (child: HarnessProcess) => {
   clearTimeout(timer);
 };
 
-const isIgnored = (url: string) => IGNORED_URLS.some((pattern) => pattern.test(url));
-
 const watchDiagnostics = (page: Page, problems: string[]) => {
   page.on("console", (message) => {
-    if (message.type() !== "error" || isIgnored(message.location().url)) return;
+    if (message.type() !== "error") return;
     problems.push(`console.error: ${message.text()} (${message.location().url})`);
   });
   page.on("pageerror", (error) => problems.push(`pageerror: ${error.message}`));
   page.on("requestfailed", (request) => {
     const reason = request.failure()?.errorText ?? "failed";
-    if (reason === "net::ERR_ABORTED" || isIgnored(request.url())) return;
+    if (reason === "net::ERR_ABORTED") return;
     problems.push(`requestfailed: ${request.method()} ${request.url()} ${reason}`);
   });
   page.on("response", (response) => {
-    if (response.status() < 400 || isIgnored(response.url())) return;
+    if (response.status() < 400) return;
     problems.push(`HTTP ${response.status()}: ${response.request().method()} ${response.url()}`);
   });
 };

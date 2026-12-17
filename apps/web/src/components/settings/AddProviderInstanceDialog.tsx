@@ -20,9 +20,7 @@ import { parseKeyValueLines } from "./mcpServersModel.ts";
 
 const apiClient = createScuttleApiClient();
 
-type AccountProviderKind = Exclude<ProviderKind, "acp-registry">;
-
-const KIND_OPTIONS: ReadonlyArray<PickerOption<AccountProviderKind>> = [
+const KIND_OPTIONS: ReadonlyArray<PickerOption<ProviderKind>> = [
   {
     value: "claude",
     label: "Claude Code",
@@ -63,7 +61,7 @@ export const ANTIGRAVITY_AUTH_OPTIONS: ReadonlyArray<PickerOption<AntigravityAut
 ];
 
 interface AccountDraft {
-  readonly kind: AccountProviderKind;
+  readonly kind: ProviderKind;
   readonly name: string;
   readonly homePath: string;
   readonly shadowHomePath: string;

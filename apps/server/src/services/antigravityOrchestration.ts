@@ -10,29 +10,20 @@ import { readInboundParent } from "./environment/remote/inboundParents.ts";
 import { readThreadById } from "./threadStore.ts";
 
 const isProviderKind = Schema.is(ProviderKind);
-const decodeAcpMeta = Schema.decodeUnknownOption(
-  Schema.fromJsonString(Schema.Struct({ acpAgentId: Schema.optionalKey(Schema.String) })),
-);
 
 interface InstanceRow {
   readonly kind: string;
   readonly binary_path: string;
-  readonly acp_registry_json: string | null;
 }
 
 const readInstance = (db: Database, providerId: string) => {
   const row = db
-    .query<InstanceRow, [string]>(
-      "SELECT kind, binary_path, acp_registry_json FROM provider_configs WHERE id = ?",
-    )
+    .query<InstanceRow, [string]>("SELECT kind, binary_path FROM provider_configs WHERE id = ?")
     .get(providerId);
   if (!row || !isProviderKind(row.kind)) return null;
-  const meta = row.acp_registry_json ? decodeAcpMeta(row.acp_registry_json) : null;
-  const acpAgentId = meta?._tag === "Some" ? meta.value.acpAgentId : undefined;
   return {
     kind: row.kind,
     binaryPath: row.binary_path,
-    ...(acpAgentId !== undefined ? { acpAgentId } : {}),
   };
 };
 
@@ -45,7 +36,7 @@ export const targetProviderKind = (
   return instance && isAntigravityInstance(instance) ? "antigravity" : selection.providerKind;
 };
 
-// Only the native provider may control Antigravity, so a lookalike ACP id or binary grants nothing.
+// Only the native provider may control Antigravity, so a matching binary grants nothing.
 export const controllerProviderKind = (
   db: Database,
   selection: Pick<ModelSelection, "providerId" | "providerKind">,

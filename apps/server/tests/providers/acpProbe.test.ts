@@ -48,22 +48,17 @@ describe("ACP readiness probe", () => {
     expect(agent.calls().map((call) => call.method)).toEqual(["initialize", "session/new"]);
   });
 
-  const probeRegistryAgent = (
+  const probeAgent = (
     dir: string,
     results: Readonly<Record<string, unknown>>,
     errors?: Parameters<typeof writeFakeAcpAgent>[2],
   ) => {
     const agent = writeFakeAcpAgent(dir, results, errors);
-    return Effect.runPromise(
-      createAcpAdapter("acp-registry").probe(
-        fakeProviderConfig("acp-muse-code", "acp-registry", agent.binaryPath, "muse-code"),
-        { dataDir: dir },
-      ),
-    );
+    return probeOpencode(dir, agent.binaryPath);
   };
 
-  it("lists the models a registry agent advertises in session/new", async () => {
-    const snapshot = await probeRegistryAgent(temp.make("scuttle-acp-registry-models-"), {
+  it("lists the models OpenCode advertises in session/new", async () => {
+    const snapshot = await probeAgent(temp.make("scuttle-acp-models-"), {
       initialize: { protocolVersion: 1 },
       "session/new": {
         sessionId: "s-1",
@@ -90,8 +85,8 @@ describe("ACP readiness probe", () => {
   });
 
   it("reports an agent unauthenticated when session/new returns ACP auth_required (-32000)", async () => {
-    const snapshot = await probeRegistryAgent(
-      temp.make("scuttle-acp-registry-auth-code-"),
+    const snapshot = await probeAgent(
+      temp.make("scuttle-acp-auth-code-"),
       { initialize: { protocolVersion: 1 } },
       { "session/new": { code: -32000, message: "Finish setup before opening a session" } },
     );
@@ -105,8 +100,8 @@ describe("ACP readiness probe", () => {
       "log in to Muse before opening a session",
       "Missing API key for mistral provider.",
     ]) {
-      const snapshot = await probeRegistryAgent(
-        temp.make("scuttle-acp-registry-auth-msg-"),
+      const snapshot = await probeAgent(
+        temp.make("scuttle-acp-auth-msg-"),
         { initialize: { protocolVersion: 1 } },
         { "session/new": { code: -32603, message } },
       );
@@ -116,8 +111,8 @@ describe("ACP readiness probe", () => {
   });
 
   it("stays ready on the fallback model when session/new fails for another reason", async () => {
-    const snapshot = await probeRegistryAgent(
-      temp.make("scuttle-acp-registry-other-"),
+    const snapshot = await probeAgent(
+      temp.make("scuttle-acp-other-"),
       { initialize: { protocolVersion: 1 } },
       { "session/new": { code: -32603, message: "Workspace index is busy" } },
     );

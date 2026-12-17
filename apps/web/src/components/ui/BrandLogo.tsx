@@ -1,9 +1,7 @@
-import { Zap as ZapIcon } from "@mynaui/icons-react";
 import type { ProviderKind } from "@scuttle/contracts";
 import { siClaude, siGithubcopilot, siMetaai } from "simple-icons";
 import antigravitySvg from "@/assets/antigravity.svg";
 import { cn } from "@/lib/utils";
-import { Icon } from "./Icon.tsx";
 
 export type Brand = ProviderKind;
 
@@ -55,16 +53,6 @@ export function BrandLogo({
         alt="Antigravity"
         draggable={false}
         className={cn("shrink-0 object-contain select-none", className)}
-      />
-    );
-  }
-
-  if (brand === "acp-registry") {
-    return (
-      <Icon
-        icon={ZapIcon}
-        label="ACP agent"
-        className={cn("shrink-0 text-fg-secondary", className)}
       />
     );
   }

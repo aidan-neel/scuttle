@@ -185,16 +185,6 @@ extension ScuttleStore {
         }
     }
 
-    public func installAcpAgent(
-        agentId: String, name: String? = nil, environmentId: String? = nil
-    ) async throws -> ProviderSnapshot {
-        let envId = environmentId ?? activeEnvironmentId
-        let client = try await clientForEnvironment(envId)
-        let created = try await client.installAcpAgent(agentId: agentId, name: name)
-        if let envId { upsertProvider(created, envId: envId) }
-        return created
-    }
-
     public func setModelStackEnabled(_ enabled: Bool) async throws -> ScopedModelTierConfigs {
         let envId = activeEnvironmentId
         let client = try await activeEnvironmentClient()
