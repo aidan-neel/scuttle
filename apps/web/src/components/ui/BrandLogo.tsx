@@ -1,6 +1,7 @@
 import type { ProviderKind } from "@scuttle/contracts";
-import { siClaude, siGithubcopilot, siMetaai } from "simple-icons";
+import { siClaude, siGithubcopilot } from "simple-icons";
 import antigravitySvg from "@/assets/antigravity.svg";
+import museSvg from "@/assets/muse.svg";
 import { cn } from "@/lib/utils";
 
 export type Brand = ProviderKind;
@@ -12,7 +13,7 @@ interface SinglePathBrand {
   readonly path: string;
 }
 
-const SINGLE_PATH_BRANDS: Record<"claude" | "codex" | "copilot" | "muse", SinglePathBrand> = {
+const SINGLE_PATH_BRANDS: Record<"claude" | "codex" | "copilot", SinglePathBrand> = {
   claude: {
     title: siClaude.title,
     viewBox: "0 0 24 24",
@@ -31,12 +32,6 @@ const SINGLE_PATH_BRANDS: Record<"claude" | "codex" | "copilot" | "muse", Single
     fill: "var(--color-fg-secondary)",
     path: siGithubcopilot.path,
   },
-  muse: {
-    title: "Muse Code",
-    viewBox: "0 0 24 24",
-    fill: `#${siMetaai.hex}`,
-    path: siMetaai.path,
-  },
 };
 
 export function BrandLogo({
@@ -46,11 +41,11 @@ export function BrandLogo({
   readonly brand: Brand;
   readonly className?: string | undefined;
 }) {
-  if (brand === "antigravity") {
+  if (brand === "antigravity" || brand === "muse") {
     return (
       <img
-        src={antigravitySvg}
-        alt="Antigravity"
+        src={brand === "muse" ? museSvg : antigravitySvg}
+        alt={brand === "muse" ? "Muse Code" : "Antigravity"}
         draggable={false}
         className={cn("shrink-0 object-contain select-none", className)}
       />
