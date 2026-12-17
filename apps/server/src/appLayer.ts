@@ -57,6 +57,7 @@ import * as ThreadWorktreeService from "./services/ThreadWorktreeService.ts";
 import { registerMcpSessionRegistry } from "./services/scuttleMcpRegistry.ts";
 import * as FleetUpdateService from "./services/FleetUpdateService.ts";
 import * as UpdateService from "./services/UpdateService.ts";
+import * as SelfDevelopmentService from "./services/SelfDevelopmentService.ts";
 import * as UsageLimitService from "./services/UsageLimitService.ts";
 import * as UsageService from "./services/UsageService.ts";
 import * as WorktreeService from "./services/WorktreeService.ts";
@@ -83,6 +84,7 @@ export const makeAppLayer = (
     readonly githubIssueSyncOptions?: GithubIssueSyncService.GithubIssueSyncOptions;
     readonly enableTaskScheduler?: boolean;
     readonly updateOptions?: UpdateService.UpdateServiceOptions;
+    readonly selfDevOptions?: SelfDevelopmentService.SelfDevelopmentServiceOptions;
     readonly enableTelemetry?: boolean;
     readonly cloudFetch?: CloudFetch;
     readonly remoteFetch?: CloudFetch;
@@ -339,6 +341,12 @@ export const makeAppLayer = (
     Layer.provide(configLayer),
     Layer.provide(eventBusLayer),
   );
+  const selfDevLayer = SelfDevelopmentService.layer(platformOptions?.selfDevOptions).pipe(
+    Layer.provide(configLayer),
+    Layer.provide(sqliteLayer),
+    Layer.provide(eventBusLayer),
+    Layer.provide(projectLayer),
+  );
   const updateLayer = Layer.unwrap(
     Effect.map(ThreadService.ThreadService, (threads) =>
       UpdateService.makeLayer({
@@ -443,6 +451,7 @@ export const makeAppLayer = (
     externalMcpLayer,
     htmlPreviewLayer,
     secretRequestLayer,
+    selfDevLayer,
     updateLayer,
     fleetUpdateLayer,
     cloudSyncLayer,

@@ -4,6 +4,7 @@ import { scratchpadContextItem } from "./agentScratchpadStore.ts";
 import { inertTags } from "./agentText.ts";
 import { recentFindingItems } from "./crewFindings.ts";
 import { formatMemoryLine } from "./memoryMatching.ts";
+import { formatSelfDevTurnInstruction } from "./selfDevContext.ts";
 import {
   type ContextItem,
   selectUnseenItems,
@@ -62,13 +63,21 @@ export const assembleTurnNotes = (
     memoryId: memory.id,
   }));
   const unseenMemories = selectUnseenItems(db, thread.id, memories);
+  const instruction = formatSelfDevTurnInstruction(db, thread);
+  const selfDev = instruction ? [instruction] : [];
   return {
     resumed: [
+      ...selfDev,
       ...formatScratchpad(unseenPads),
       ...formatFindings(selectUnseenItems(db, thread.id, findings)),
       ...formatMemories(unseenMemories),
     ],
-    fresh: [...formatScratchpad(pads), ...formatFindings(findings), ...formatMemories(memories)],
+    fresh: [
+      ...selfDev,
+      ...formatScratchpad(pads),
+      ...formatFindings(findings),
+      ...formatMemories(memories),
+    ],
     // A pad the session already saw stays out, so a pad the Bot rewrote mid-turn keeps its mark.
     shown: toShownItems([...unseenPads, ...findings, ...memories]),
     newMemoryIds: unseenMemories.map((item) => item.memoryId),

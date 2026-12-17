@@ -22,6 +22,8 @@ import * as ModelPerformanceService from "../services/ModelPerformanceService.ts
 import * as ModelTierService from "../services/ModelTierService.ts";
 import * as PreviewService from "../services/PreviewService.ts";
 import * as ProjectService from "../services/ProjectService.ts";
+import { SelfDevelopmentService } from "../services/SelfDevelopmentService.ts";
+import { dispatchSelfDevMcpTool, SELF_DEV_MCP_TOOL_NAMES } from "./selfDevMcpTools.ts";
 import * as ProviderService from "../services/ProviderService.ts";
 import * as ThreadService from "../services/ThreadService.ts";
 import * as ThreadWorktreeService from "../services/ThreadWorktreeService.ts";
@@ -138,6 +140,7 @@ export const buildScuttleMcpDeps = Effect.gen(function* () {
   const threadWiring = yield* buildThreadMcpWiring;
   const automationExtensions = yield* buildAutomationMcpExtensions;
   const devServerExtension = yield* buildDevServerMcpExtension(db);
+  const selfDev = yield* SelfDevelopmentService;
 
   const attachToRunningTurn = async (threadId: string, attachment: C.AssistantAttachment) => {
     const running = readRunningTurn(db, threadId);
@@ -217,6 +220,10 @@ export const buildScuttleMcpDeps = Effect.gen(function* () {
     ...threadWiring.extensions,
     ...automationExtensions,
     devServerExtension,
+    [
+      SELF_DEV_MCP_TOOL_NAMES,
+      (name, args, session) => dispatchSelfDevMcpTool(name, args, session, selfDev),
+    ],
     [
       PROJECT_MCP_TOOL_NAMES,
       (name, args, session) =>
