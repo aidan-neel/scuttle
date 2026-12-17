@@ -11,6 +11,8 @@ import * as ServerConfig from "../../src/config.ts";
 import { dispatchSecretMcpTool } from "../../src/mcp/secretMcpTools.ts";
 import * as EventBus from "../../src/services/EventBus.ts";
 import * as SecretRequestService from "../../src/services/secrets/SecretRequestService.ts";
+import * as Vault from "../../src/services/secrets/SecretVaultService.ts";
+import { expectPrivate } from "./secretPermissions.ts";
 
 const SECRET = "sk-live-do-not-leak-0123456789";
 const threadId = ThreadId.make("thread-1");
@@ -28,6 +30,7 @@ const makeLayer = () => {
   const layer = Layer.mergeAll(
     eventBusLayer,
     SecretRequestService.layer({ filesDir }).pipe(
+      Layer.provideMerge(Vault.layer),
       Layer.provide(ServerConfig.layer({ dbPath: ":memory:", dataDir: root })),
       Layer.provide(eventBusLayer),
     ),
@@ -37,9 +40,12 @@ const makeLayer = () => {
 };
 
 const run = <A, E>(
-  layer: Layer.Layer<EventBus.EventBus | SecretRequestService.SecretRequestService>,
+  layer: Layer.Layer<
+    EventBus.EventBus | SecretRequestService.SecretRequestService | Vault.SecretVaultService
+  >,
   body: (ctx: {
     readonly service: SecretRequestService.SecretRequestService["Service"];
+    readonly vault: Vault.SecretVaultService["Service"];
     readonly events: ReadonlyArray<ServerPushEvent>;
     readonly bus: EventBus.EventBus["Service"];
   }) => Effect.Effect<A, E>,
@@ -50,7 +56,8 @@ const run = <A, E>(
       const events: ServerPushEvent[] = [];
       bus.subscribe((event) => events.push(event));
       const service = yield* SecretRequestService.SecretRequestService;
-      return yield* body({ service, events, bus });
+      const vault = yield* Vault.SecretVaultService;
+      return yield* body({ service, events, bus, vault });
     }).pipe(Effect.provide(layer)),
   );
 
@@ -80,6 +87,41 @@ const waitForPending = (service: SecretRequestService.SecretRequestService["Serv
   });
 
 describe("SecretRequestService", () => {
+  it("saves on consent and reuses the vault ID without publishing the value", async () => {
+    const { layer } = makeLayer();
+    await run(layer, ({ service, vault, events }) =>
+      Effect.gen(function* () {
+        const first = yield* open(service);
+        const pending = yield* waitForPending(service);
+        const saved = yield* service.answer(threadId, pending.id, {
+          type: "secret",
+          secret: SECRET,
+          saveToVault: { name: "github_token" },
+        });
+        const initial = yield* Fiber.join(first);
+        const [summary] = yield* vault.list();
+        if (!summary) throw new Error("Expected a saved secret");
+        expect(summary.name).toBe("GITHUB_TOKEN");
+
+        const second = yield* open(service);
+        const next = yield* waitForPending(service);
+        const reused = yield* service.answer(threadId, next.id, {
+          type: "vault",
+          vaultSecretId: summary.id,
+        });
+        const outcome = yield* Fiber.join(second);
+        expect(JSON.stringify([events, saved, initial, summary, reused, outcome])).not.toContain(
+          SECRET,
+        );
+        if (outcome.status !== "saved" || outcome.delivery !== "secretRef") throw new Error();
+        expect(yield* service.consume({ ref: outcome.secretRef, projectId: "proj-1" })).toBe(
+          SECRET,
+        );
+        expect((yield* vault.list())[0]?.lastUsedAt).toBeTruthy();
+      }),
+    );
+  });
+
   it("returns a one-use secretRef and never publishes or returns the value", async () => {
     const { layer } = makeLayer();
     await run(layer, ({ service, events }) =>
@@ -128,8 +170,8 @@ describe("SecretRequestService", () => {
         expect(JSON.stringify(outcome)).not.toContain(SECRET);
         if (outcome.status !== "saved" || outcome.delivery !== "file") throw new Error();
         expect(NodePath.dirname(outcome.file)).toBe(filesDir);
-        expect(NodeFS.statSync(outcome.file).mode & 0o777).toBe(0o600);
-        expect(NodeFS.statSync(filesDir).mode & 0o777).toBe(0o700);
+        expectPrivate(outcome.file);
+        expectPrivate(filesDir);
         expect(NodeFS.readFileSync(outcome.file, "utf8")).toBe(SECRET);
         return outcome.file;
       }),
@@ -150,7 +192,7 @@ describe("SecretRequestService", () => {
         const late = yield* Effect.flip(
           service.answer(threadId, pending.id, { type: "secret", secret: SECRET }),
         );
-        expect(late.reason).toBe("not-found");
+        expect(late).toMatchObject({ reason: "not-found" });
       }),
     );
   });
@@ -189,7 +231,7 @@ describe("SecretRequestService", () => {
         const foreign = yield* Effect.flip(
           service.answer(ThreadId.make("thread-2"), pending.id, { type: "decline" }),
         );
-        expect(foreign.reason).toBe("not-found");
+        expect(foreign).toMatchObject({ reason: "not-found" });
         yield* service.answer(threadId, pending.id, { type: "decline" });
         yield* Fiber.join(fiber);
       }),
@@ -224,9 +266,11 @@ describe("SecretRequestService", () => {
           label: "Token",
           reason: "Setup",
           url: "https://github.com/settings/tokens",
+          suggestedKey: "GITHUB_TOKEN",
         }).pipe(Effect.forkChild);
         const pending = yield* waitForPending(service);
         expect(pending.url).toBe("https://github.com/settings/tokens");
+        expect(pending.suggestedKey).toBe("GITHUB_TOKEN");
         yield* service.answer(threadId, pending.id, { type: "secret", secret: SECRET });
         const result = yield* Fiber.join(fiber);
 

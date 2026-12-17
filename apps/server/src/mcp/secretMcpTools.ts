@@ -1,4 +1,4 @@
-import { SecretDelivery } from "@scuttle/contracts";
+import { SecretDelivery, VaultName, VAULT_NAME_PATTERN } from "@scuttle/contracts";
 import { ThreadId } from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -17,6 +17,7 @@ const HttpUrl = Schema.String.check(
 
 const RequestSecretArgs = Schema.Struct({
   label: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(120)),
+  suggestedKey: Schema.optionalKey(VaultName),
   reason: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(500)),
   placeholder: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(120))),
   url: Schema.optionalKey(HttpUrl),
@@ -40,6 +41,12 @@ export const SECRET_MCP_TOOLS: ReadonlyArray<McpToolDefinition> = [
       type: "object",
       properties: {
         label: { type: "string", minLength: 1, maxLength: 120, description: "Input label." },
+        suggestedKey: {
+          type: "string",
+          pattern: VAULT_NAME_PATTERN.source,
+          description:
+            "Optional vault name, e.g. GITHUB_TOKEN. Only the user can choose to save or reuse a secret.",
+        },
         reason: {
           type: "string",
           minLength: 1,
