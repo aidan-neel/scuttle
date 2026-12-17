@@ -78,6 +78,7 @@ struct MarkdownBubbleView: View, Equatable {
 }
 
 struct MarkdownBlockView: View, Equatable {
+    @Environment(\.entityKeys) private var keys
     let block: MarkdownBlock
     let inBubble: Bool
     let palette: ScuttlePalette
@@ -93,8 +94,7 @@ struct MarkdownBlockView: View, Equatable {
         case .paragraph(_, let text):
             prose(text, size: inBubble ? 17.5 : 18, expandWidth: !inBubble)
         case .heading(_, let level, let text):
-            Text(InlineMarkdown.attributed(text, palette: palette, size: level <= 1 ? 22 : 19.5))
-                .font(.geist(size: level <= 1 ? 22 : 19.5, weight: .medium))
+            prose(text, size: level <= 1 ? 22 : 19.5, expandWidth: !inBubble, heading: true)
                 .foregroundStyle(palette.fg)
                 .padding(.top, inBubble ? 0 : 4)
                 .fixedSize(horizontal: false, vertical: true)
@@ -123,24 +123,33 @@ struct MarkdownBlockView: View, Equatable {
         }
     }
 
-    private func prose(_ text: String, size: CGFloat, expandWidth: Bool) -> some View {
-        Text(InlineMarkdown.attributed(text, palette: palette, size: size))
-            .font(.geist(size: size))
-            .foregroundStyle(palette.fg)
-            .lineSpacing(5)
-            .fixedSize(horizontal: false, vertical: true)
-            .frame(maxWidth: expandWidth ? .infinity : nil, alignment: .leading)
+    private func prose(_ text: String, size: CGFloat, expandWidth: Bool, heading: Bool = false) -> some View {
+        let sections = InlineMarkdown.sections(MarkdownInline.parse(text, keys: keys))
+
+        return VStack(alignment: .leading, spacing: 8) {
+            ForEach(Array(sections.enumerated()), id: \.offset) { _, section in
+                switch section {
+                case .prose(let runs):
+                    Text(InlineMarkdown.attributed(runs, palette: palette, size: size))
+                        .font(.geist(size: size, weight: heading ? .medium : .regular))
+                        .foregroundStyle(palette.fg)
+                        .lineSpacing(5)
+                        .fixedSize(horizontal: false, vertical: true)
+                case .image(let alt, let source):
+                    MarkdownImageView(alt: alt, source: source)
+                }
+            }
+        }
+        .frame(maxWidth: expandWidth ? .infinity : nil, alignment: .leading)
     }
 }
 
-/// Inline `code`, **bold**, and worker tags such as **RELA-1**, which take the accent colour
-/// the way the desktop transcript shows them.
 @MainActor
 enum InlineMarkdown {
     private static let maxCacheEntries = 512
 
     private struct CacheKey: Hashable {
-        let source: String
+        let source: [MarkdownInline]
         let sizeBits: UInt64
         let isDark: Bool
         let fg: Color
@@ -165,6 +174,10 @@ enum InlineMarkdown {
     }
 
     static func attributed(_ source: String, palette: ScuttlePalette, size: CGFloat) -> AttributedString {
+        attributed(MarkdownInline.parse(source), palette: palette, size: size)
+    }
+
+    static func attributed(_ source: [MarkdownInline], palette: ScuttlePalette, size: CGFloat) -> AttributedString {
         guard !source.isEmpty else { return AttributedString() }
 
         let key = CacheKey(
@@ -191,65 +204,55 @@ enum InlineMarkdown {
         return built
     }
 
-    private static func buildAttributed(_ source: String, palette: ScuttlePalette, size: CGFloat) -> AttributedString {
-        var hasMarkup = false
-        for byte in source.utf8 {
-            if byte == 0x60 || byte == 0x2A || byte == 0x5B {
-                hasMarkup = true
-                break
-            }
-        }
-        if !hasMarkup {
-            return AttributedString(source)
-        }
+    enum Section {
+        case prose([MarkdownInline])
+        case image(String, MarkdownImage)
+    }
 
-        var result = AttributedString()
-        var plainStart = source.startIndex
-        var cursor = source.startIndex
+    static func sections(_ runs: [MarkdownInline]) -> [Section] {
+        var sections: [Section] = []
+        var prose: [MarkdownInline] = []
 
-        func flushPlain(upTo end: String.Index) {
-            guard plainStart < end else { return }
-            result.append(AttributedString(source[plainStart..<end]))
-        }
-
-        while cursor < source.endIndex {
-            let ch = source[cursor]
-            if ch == "`" {
-                let afterOpen = source.index(after: cursor)
-                if let close = source[afterOpen...].firstIndex(of: "`") {
-                    flushPlain(upTo: cursor)
-                    result.append(codeRun(String(source[afterOpen..<close]), palette: palette, size: size))
-                    cursor = source.index(after: close)
-                    plainStart = cursor
-                    continue
-                }
-            } else if ch == "[",
-                      let match = source[cursor...].prefixMatch(of: #/\[([^\]\n]{1,128})\]\((scuttle-thread://[A-Za-z0-9_%.~-]{1,128}(?:/[A-Za-z0-9_%.~-]{1,128})?)\)/#),
-                      let url = URL(string: String(match.2)) {
-                flushPlain(upTo: cursor)
-                var link = AttributedString(String(match.1))
-                link.link = url
-                link.foregroundColor = palette.accentText
-                result.append(link)
-                cursor = match.range.upperBound
-                plainStart = cursor
+        for run in runs {
+            guard case .image(let alt, let source) = run else {
+                prose.append(run)
                 continue
-            } else if ch == "*" {
-                let second = source.index(after: cursor)
-                if second < source.endIndex && source[second] == "*" {
-                    let afterOpen = source.index(after: second)
-                    if let close = source[afterOpen...].range(of: "**") {
-                        flushPlain(upTo: cursor)
-                        result.append(boldRun(String(source[afterOpen..<close.lowerBound]), palette: palette, size: size))
-                        cursor = close.upperBound
-                        plainStart = cursor
-                        continue
-                    }
-                }
             }
-            cursor = source.index(after: cursor)
+
+            if !prose.isEmpty { sections.append(.prose(prose)) }
+            prose = []
+            sections.append(.image(alt, source))
         }
-        flushPlain(upTo: source.endIndex)
+
+        if !prose.isEmpty { sections.append(.prose(prose)) }
+        return sections
+    }
+
+    private static func buildAttributed(
+        _ source: [MarkdownInline], palette: ScuttlePalette, size: CGFloat
+    ) -> AttributedString {
+        var result = AttributedString()
+        var bold = false
+
+        for run in source {
+            switch run {
+            case .strong:
+                bold.toggle()
+            case .text(let text):
+                result.append(bold ? boldRun(text, palette: palette, size: size) : AttributedString(text))
+            case .code(let code):
+                result.append(codeRun(code, palette: palette, size: size))
+            case .link(let label, let destination):
+                var link = AttributedString(label)
+                link.link = URL(string: destination)
+                link.foregroundColor = palette.accentText
+                link.font = .geist(size: size, weight: .semibold)
+                result.append(link)
+            case .image(let alt, _):
+                result.append(AttributedString(alt))
+            }
+        }
+
         return result
     }
 
@@ -264,36 +267,7 @@ enum InlineMarkdown {
     private static func boldRun(_ text: String, palette: ScuttlePalette, size: CGFloat) -> AttributedString {
         var run = AttributedString(text)
         run.font = .geist(size: size, weight: .semibold)
-        if isWorkerTag(text) {
-            run.foregroundColor = palette.accentText
-        }
         return run
-    }
-
-    private static func isWorkerTag(_ text: String) -> Bool {
-        let utf8 = text.utf8
-        var dashIdx: String.UTF8View.Index?
-        var prefixLen = 0
-        var i = utf8.startIndex
-        while i < utf8.endIndex {
-            let b = utf8[i]
-            if b == 0x2D {
-                dashIdx = i
-                break
-            }
-            guard b >= 0x41 && b <= 0x5A else { return false }
-            prefixLen += 1
-            i = utf8.index(after: i)
-        }
-        guard prefixLen >= 2, let dash = dashIdx else { return false }
-        var j = utf8.index(after: dash)
-        guard j < utf8.endIndex else { return false }
-        while j < utf8.endIndex {
-            let b = utf8[j]
-            guard b >= 0x30 && b <= 0x39 else { return false }
-            j = utf8.index(after: j)
-        }
-        return true
     }
 }
 

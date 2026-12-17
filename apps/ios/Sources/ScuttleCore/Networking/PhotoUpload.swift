@@ -1,44 +1,51 @@
 import Foundation
 
-public struct ThreadAttachment: Codable, Sendable, Equatable {
-    public let id: String?
-    public let kind: String?
-    public let name: String
-    public let mimeType: String?
-    public let sizeBytes: Int?
-
-    public var imageID: String? {
-        guard kind == "image" || mimeType?.hasPrefix("image/") == true else { return nil }
-        return id
-    }
-}
-
-public struct PhotoUpload: Sendable, Identifiable, Equatable {
+public struct AttachmentUpload: Sendable, Identifiable, Equatable {
     public enum Format: String, Sendable { case png, jpeg, gif, webp }
+    public static let limit = 20 * 1024 * 1024
 
     public let id = UUID()
     public let data: Data
-    let format: Format
+    public let name: String
+    public let mimeType: String
+    public var isImage: Bool { mimeType.hasPrefix("image/") }
+    public var formattedSize: String { attachmentSize(data.count) }
 
     public init(data: Data, format: Format) {
         self.data = data
-        self.format = format
+        name = "photo-\(id.uuidString).\(format.rawValue)"
+        mimeType = "image/\(format.rawValue)"
+    }
+
+    public init(data: Data, name: String, mimeType: String) {
+        self.data = data
+        self.name = name
+        self.mimeType = mimeType
+    }
+
+    public func validate() throws {
+        guard !data.isEmpty, data.count <= Self.limit else {
+            throw APIError(statusCode: 413, message: "Choose a nonempty file up to 20 MB.")
+        }
+
+        guard !name.isEmpty, name.rangeOfCharacter(from: .controlCharacters) == nil,
+              mimeType.wholeMatch(of: #/[A-Za-z0-9.+_-]+\/[A-Za-z0-9.+_-]+/#) != nil else {
+            throw APIError(statusCode: 400, message: "Invalid filename or file type. Choose another file.")
+        }
     }
 }
 
-extension EnvironmentClient {
-    func uploadPhoto(_ photo: PhotoUpload) async throws -> ThreadAttachment {
-        guard !photo.data.isEmpty, photo.data.count <= 20 * 1024 * 1024 else {
-            throw APIError(statusCode: 413, message: "Choose a photo up to 20 MB.")
-        }
+public typealias PhotoUpload = AttachmentUpload
 
+extension EnvironmentClient {
+    public func uploadFile(_ file: AttachmentUpload) async throws -> ThreadAttachment {
+        try file.validate()
         let boundary = UUID().uuidString
-        let type = photo.format.rawValue
-        let filename = "photo-\(photo.id.uuidString).\(type)"
+        let filename = file.name.replacingOccurrences(of: #"[\\/\"]"#, with: "_", options: .regularExpression)
         var body = Data("--\(boundary)\r\n".utf8)
         body.append(Data("Content-Disposition: form-data; name=\"file\"; filename=\"\(filename)\"\r\n".utf8))
-        body.append(Data("Content-Type: image/\(type)\r\n\r\n".utf8))
-        body.append(photo.data)
+        body.append(Data("Content-Type: \(file.mimeType)\r\n\r\n".utf8))
+        body.append(file.data)
         body.append(Data("\r\n--\(boundary)--\r\n".utf8))
 
         var request = try makeRequest("/api/attachments", method: "POST")
@@ -47,51 +54,71 @@ extension EnvironmentClient {
         let response = try await transport.send(request)
         try validate(response)
         let attachment = try JSONDecoder().decode(ThreadAttachment.self, from: response.data)
-        guard attachment.imageID?.isEmpty == false else {
-            throw APIError(statusCode: 0, message: "The machine did not confirm the photo upload.")
+        guard let id = attachment.id, validAttachmentID(id) else {
+            throw APIError(statusCode: 502, message: "The machine did not confirm the upload. Try again.")
         }
 
         return attachment
     }
 
-    func uploadPhotos(_ photos: [PhotoUpload]) async throws -> [ThreadAttachment]? {
-        guard !photos.isEmpty else { return nil }
+    public func uploadAttachments(_ files: [AttachmentUpload]) async throws -> [ThreadAttachment]? {
+        guard !files.isEmpty else { return nil }
         var uploaded: [ThreadAttachment] = []
 
         do {
-            for photo in photos {
-                uploaded.append(try await uploadPhoto(photo))
+            for file in files {
+                uploaded.append(try await uploadFile(file))
             }
+
             return uploaded
         } catch {
-            for id in uploaded.compactMap(\.imageID) {
-                try? await requestVoid(attachmentPath(id), method: "DELETE")
+            for id in uploaded.compactMap(\.id) {
+                try? await requestVoid("/api/attachments/\(id)", method: "DELETE")
             }
             throw error
         }
     }
 
-    private func attachmentPath(_ id: String) throws -> String {
-        guard !id.isEmpty, id.utf8.count <= 256, id.utf8.allSatisfy({
-            (48...57).contains($0) || (65...90).contains($0) || (97...122).contains($0) || $0 == 45 || $0 == 95
-        }) else {
-            throw APIError(statusCode: 400, message: "Invalid photo reference.")
+    public func attachmentData(_ id: String) async throws -> Data {
+        guard validAttachmentID(id) else {
+            throw APIError(statusCode: 400, message: "Invalid attachment reference.")
         }
 
-        return "/api/attachments/\(id)"
+        return try await download("/api/attachments/\(id)")
     }
 
-    func photoData(_ id: String) async throws -> Data {
-        let request = try makeRequest(attachmentPath(id), method: "GET")
-        let response = try await transport.send(request)
+    func localImageData(_ path: String) async throws -> Data {
+        guard isLocalImagePath(path) else {
+            throw APIError(statusCode: 400, message: "Invalid local image reference.")
+        }
+
+        return try await download(path)
+    }
+
+    private func download(_ path: String) async throws -> Data {
+        let response = try await transport.send(makeRequest(path, method: "GET"))
         try validate(response)
+
         return response.data
     }
 }
 
+func validAttachmentID(_ value: String) -> Bool {
+    value.wholeMatch(of: #/[A-Za-z0-9_-]{1,256}/#) != nil
+}
+
+func isLocalImagePath(_ path: String) -> Bool {
+    path.wholeMatch(of: #/\/api\/threads\/[A-Za-z0-9_-]{1,256}\/local-image\?path=[^\s#]+/#) != nil
+}
+
 extension ScuttleStore {
-    public func photoData(_ id: String, environmentId: String) async throws -> Data {
+    public func attachmentData(_ id: String, environmentId: String) async throws -> Data {
         let client = try await clientForEnvironment(environmentId)
-        return try await client.photoData(id)
+        return try await client.attachmentData(id)
+    }
+
+    public func localImageData(_ path: String, environmentId: String) async throws -> Data {
+        let client = try await clientForEnvironment(environmentId)
+        return try await client.localImageData(path)
     }
 }

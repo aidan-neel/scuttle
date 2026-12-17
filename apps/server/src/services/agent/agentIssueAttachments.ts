@@ -20,7 +20,7 @@ export const resolveIssueAttachments = (
   const attachments = new Map<string, UploadedAttachment>();
   for (const rawId of ids) {
     const stored = findStoredAttachment(db, rawId);
-    if (!stored) {
+    if (!stored || stored.attachment.kind !== "image") {
       return {
         kind: "invalid",
         detail: `Image "${rawId}" was not found. Upload it again.`,

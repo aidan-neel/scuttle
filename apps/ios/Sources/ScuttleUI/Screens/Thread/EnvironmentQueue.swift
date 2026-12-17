@@ -35,7 +35,7 @@ struct EnvironmentQueue: View {
 
     private func row(_ item: QueuedTurn) -> some View {
         ComposerNotice {
-            let label = item.prompt.isEmpty && item.attachments?.isEmpty == false ? "Photo" : item.prompt
+            let label = item.prompt.isEmpty ? (item.attachments?.first?.name ?? "Attachment") : item.prompt
             Text("Queued · \(label)")
                 .foregroundStyle(palette.fgMuted)
                 .lineLimit(1)

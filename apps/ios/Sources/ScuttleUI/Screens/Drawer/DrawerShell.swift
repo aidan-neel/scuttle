@@ -14,10 +14,12 @@ enum ShellRoute: Hashable {
 enum ShellSheet: Identifiable {
     case environments, pair, direct, settings, usage, providers, createBot, threadMenu(ThreadItem), move(UnifiedThread)
 
+    case issue(EntityLink)
     case botProfile(UnifiedBot), threadProfile(UnifiedThread)
 
     var id: String {
         switch self {
+        case .issue(let target): target.urlString
         case .botProfile(let entry): "bot-\(entry.id)"
         case .threadProfile(let entry): "thread-\(entry.id)"
         case .environments: "environments"
@@ -97,6 +99,10 @@ struct DrawerShell: View {
             }
         }
         .environment(preferences)
+        .task(id: workerSource) {
+            guard !snapshot, let environment = store.activeEnvironmentId else { return }
+            try? await store.refreshWorkerLinks(in: environment)
+        }
         .sheet(item: $sheet) { item in
             sheetContent(item)
                 .environment(preferences)
@@ -206,25 +212,7 @@ struct DrawerShell: View {
                 openSettings: { sheet = .settings },
                 menu: { sheet = .threadMenu($0) }
             )
-            .environment(\.openURL, OpenURLAction { url in
-                guard url.scheme == "scuttle-thread" else { return .systemAction }
-                guard let target = ThreadLinkTarget.parse(url.absoluteString) else {
-                    return .discarded
-                }
-                if let envId = target.environmentId, envId != store.activeEnvironmentId {
-                    openRoute(envId, .thread(target.threadId))
-                    return .handled
-                }
-                if target.threadId == id { return .handled }
-                if store.activeWorkspace.threads.contains(where: { $0.id == target.threadId })
-                    || store.cloudThreads.contains(where: { $0.id == target.threadId }) {
-                    openChild(target.threadId)
-                    return .handled
-                }
-                Task { await store.openThreadLink(target) }
-                openChild(target.threadId)
-                return .handled
-            })
+            .environment(\.openURL, entityAction(in: store.activeEnvironmentId))
             .modifier(SnapshotSafeArea())
             .background(palette.canvas.ignoresSafeArea())
         case .draft(_, let focusOnOpen):
@@ -249,8 +237,38 @@ struct DrawerShell: View {
         }
     }
 
+    private var workerSource: String {
+        "\(store.activeEnvironmentId ?? "")/\(store.activeConnection?.transport.wsConnected == true)"
+    }
+
+    private func entityAction(in environment: String?) -> OpenURLAction {
+        OpenURLAction { url in
+            guard url.scheme == "scuttle-thread" || url.scheme == "scuttle-issue" else { return .systemAction }
+            guard let target = EntityLink(url.absoluteString) else { return .discarded }
+            let destination = target.environmentId ?? environment
+
+            if target.kind == .issue {
+                sheet = .issue(EntityLink(kind: .issue, id: target.id, environmentId: destination))
+                return .handled
+            }
+
+            sheet = nil
+            if let destination, destination != store.activeEnvironmentId {
+                guard store.environments.contains(where: { $0.id == destination }) else { return .discarded }
+                openRoute(destination, .thread(target.id))
+            } else if target.id != currentThreadId {
+                openChild(target.id)
+            }
+
+            return .handled
+        }
+    }
+
     @ViewBuilder private func sheetContent(_ item: ShellSheet) -> some View {
         switch item {
+        case .issue(let target):
+            IssueDetailSheet(store: store, target: target)
+                .environment(\.openURL, entityAction(in: target.environmentId))
         case .environments:
             EnvironmentsSheet(store: store)
         case .pair:

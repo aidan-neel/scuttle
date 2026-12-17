@@ -21,7 +21,7 @@ struct PhotoAttachmentTests {
                 return HTTPResponseData(statusCode: 201, data: Data(json.utf8))
             })
 
-        let uploaded = try await client.uploadPhoto(PhotoUpload(data: bytes, format: .jpeg))
+        let uploaded = try await client.uploadFile(PhotoUpload(data: bytes, format: .jpeg))
         let turn = SendTurnPayload(prompt: "", attachments: [uploaded])
         let body = try JSONEncoder().encode(turn)
         let object = try #require(JSONSerialization.jsonObject(with: body) as? [String: Any])

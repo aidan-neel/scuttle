@@ -100,6 +100,7 @@ public struct EnvironmentConnectionState: Sendable, Equatable {
     public let environmentId: String
     public var transport: TransportTelemetry
     public var workspace: WorkspaceSnapshot?
+    public internal(set) var workers: [WorkerLink] = []
     public var refreshing: Bool
     public var activeThreads: Int
     public var unreadApprovals: Int
