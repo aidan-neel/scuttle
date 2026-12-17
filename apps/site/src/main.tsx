@@ -2,7 +2,6 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 
 import { App } from "@/App";
-import type { HorizonRendererPreference } from "@/components/dither/DitherHorizon";
 import { detectPlatform } from "@/lib/download";
 
 import "@/styles/index.css";
@@ -11,9 +10,6 @@ const root = document.getElementById("root");
 if (!root) {
   throw new Error("index.html needs a #root element for the Scuttle site to mount into.");
 }
-
-const renderer: HorizonRendererPreference =
-  new URLSearchParams(window.location.search).get("renderer") === "canvas2d" ? "canvas2d" : "auto";
 
 const clientHintPlatform = (): string | undefined => {
   const data: unknown = Reflect.get(navigator, "userAgentData");
@@ -31,6 +27,6 @@ const platform = detectPlatform({
 
 createRoot(root).render(
   <StrictMode>
-    <App renderer={renderer} platform={platform} />
+    <App path={location.pathname} platform={platform} />
   </StrictMode>,
 );

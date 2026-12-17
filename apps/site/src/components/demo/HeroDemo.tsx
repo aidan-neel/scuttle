@@ -1,32 +1,79 @@
-import { ScuttleWindow } from "@/components/demo/ScuttleWindow";
-import type { HorizonRendererPreference } from "@/components/dither/DitherHorizon";
-import { DEMO_STORY, REST } from "@/lib/demo/story";
-import { Stage } from "@/lib/stageshow/Stage";
-import type { ThemeDefinition } from "@/lib/themes";
+import { Tabs } from "@base-ui/react/tabs";
+import { PauseSolid, PlaySolid } from "@mynaui/icons-react";
+import { Button } from "@web/components/ui/Button";
+import { useEffect, useRef, useState } from "react";
+import { useStill, useVisible } from "@/lib/motion";
+import { beats, DarkHero, poster } from "./stage";
+import "@/styles/demo.css";
 
-const SIZES = {
-  compact: { height: 520, width: 358 },
-  wide: { height: 560, width: 1120 },
-} as const;
+const chapters = [
+  ["Dispatch", "Ada receives a /go prompt to export orders as CSV.", 0],
+  ["Worktrees", "Two workers start on separate API and UI worktrees.", 2],
+  ["Diff", "The workers finish adding CSV export to Orders.", 5],
+  ["Pull request", "Ada opens pull request #48.", poster],
+] as const;
 
-const RESTS = { compact: REST, wide: REST } as const;
-
-interface HeroDemoProps {
-  readonly theme: ThemeDefinition;
-  readonly renderer: HorizonRendererPreference;
+export default function HeroDemo() {
+  const still = useStill();
+  return <Player key={String(still)} still={still} />;
 }
 
-export const HeroDemo = ({ theme, renderer }: HeroDemoProps) => (
-  <Stage
-    story={DEMO_STORY}
-    sizes={SIZES}
-    compactBelow={640}
-    rest={RESTS}
-    label="Scuttle running a coding agent: a prompt is sent, the agent edits the sync routes, and the pull request checks pass."
-    className="site-demo"
-  >
-    {(state, layout) => (
-      <ScuttleWindow state={state} layout={layout} theme={theme} renderer={renderer} />
-    )}
-  </Stage>
-);
+function Player({ still }: { still: boolean }) {
+  const container = useRef<HTMLElement>(null);
+  const visible = useVisible(container);
+  const [playing, play] = useState(!still);
+  const [beat, seek] = useState(still ? poster : 0);
+  const current = beats[beat] ?? beats[0];
+  const running = playing && visible;
+  useEffect(() => {
+    if (!running) return;
+    const timer = window.setTimeout(() => seek((beat + 1) % beats.length), current.wait);
+    return () => window.clearTimeout(timer);
+  }, [beat, current.wait, running]);
+
+  return (
+    <figure className="demo" ref={container} data-running={running}>
+      <figcaption className="sr-only">
+        Scuttle demo. Ada delegates a CSV export to two workers and opens a pull request.
+      </figcaption>
+      <DarkHero beat={beat} still={still} />
+      <Tabs.Root
+        value={current.tab}
+        onValueChange={(value) => {
+          const chapter = chapters.find((_, index) => index === value);
+          if (chapter) {
+            play(false);
+            seek(chapter[2]);
+          }
+        }}
+      >
+        <div className="transport">
+          {!still && (
+            <Button
+              size="icon"
+              variant="quiet"
+              aria-label={playing ? "Pause demo" : "Play demo"}
+              onClick={() => play(!playing)}
+            >
+              {playing ? <PauseSolid /> : <PlaySolid />}
+            </Button>
+          )}
+          <Tabs.List aria-label="Demo playback">
+            {chapters.map(([title], i) => (
+              <Tabs.Tab key={title} value={i}>
+                <span aria-hidden>0{i + 1}</span>
+                {title}
+              </Tabs.Tab>
+            ))}
+            <Tabs.Indicator />
+          </Tabs.List>
+        </div>
+        {chapters.map(([title, description], i) => (
+          <Tabs.Panel key={title} value={i} className="sr-only" tabIndex={-1}>
+            {description}
+          </Tabs.Panel>
+        ))}
+      </Tabs.Root>
+    </figure>
+  );
+}

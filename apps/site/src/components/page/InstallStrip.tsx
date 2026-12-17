@@ -1,21 +1,14 @@
-import { Check, Copy } from "@mynaui/icons-react";
+import { Button } from "@base-ui/react/button";
 import { useEffect, useState } from "react";
 
-import { INSTALL_COMMANDS, INSTALL_TARGETS } from "@/lib/download";
+import { INSTALL_COMMANDS } from "@/lib/download";
 import type { InstallTarget } from "@/lib/download";
 
 type CopyState = "idle" | "copied" | "failed";
 
-const COPY_STATUS: Record<CopyState, string> = {
-  copied: "Copied the install command.",
-  failed: "Couldn't copy. Select the command and copy it.",
-  idle: "",
-};
-
-export const InstallStrip = ({ initial }: { readonly initial: InstallTarget }) => {
-  const [target, setTarget] = useState<InstallTarget>(initial);
+export const InstallStrip = ({ target }: { readonly target: InstallTarget }) => {
   const [copy, setCopy] = useState<CopyState>("idle");
-  const { command, prompt } = INSTALL_COMMANDS[target];
+  const { command, label } = INSTALL_COMMANDS[target];
 
   useEffect(() => {
     if (copy === "idle") return;
@@ -23,50 +16,32 @@ export const InstallStrip = ({ initial }: { readonly initial: InstallTarget }) =
     return () => window.clearTimeout(timer);
   }, [copy]);
 
-  const copyCommand = () => {
-    navigator.clipboard.writeText(command).then(
-      () => setCopy("copied"),
-      () => setCopy("failed"),
-    );
+  const copyCommand = async () => {
+    try {
+      await navigator.clipboard.writeText(command);
+      setCopy("copied");
+    } catch {
+      setCopy("failed");
+    }
   };
 
   return (
-    <div className="site-install">
-      <div className="install-line">
-        <code className="install-code glyphs">
-          <span aria-hidden="true" className="install-prompt">
-            {prompt}
-          </span>
-          {command}
-        </code>
-        <button
+    <div>
+      Run in {label}
+      <div className="controls">
+        <code>{command}</code>
+        <Button
           type="button"
+          className="button"
           onClick={copyCommand}
-          aria-label={`Copy the ${INSTALL_COMMANDS[target].label} install command`}
-          className="install-copy focus-ring"
+          aria-label="Copy install command"
         >
-          {copy === "copied" ? (
-            <Check className="size-3.5 text-success" />
-          ) : (
-            <Copy className="size-3.5" />
-          )}
-        </button>
+          {copy === "copied" ? "Copied" : "Copy"}
+        </Button>
       </div>
-      <div role="group" aria-label="Install for" className="install-targets">
-        {INSTALL_TARGETS.map((option) => (
-          <button
-            key={option}
-            type="button"
-            aria-pressed={option === target}
-            onClick={() => setTarget(option)}
-            className="install-target focus-ring"
-          >
-            {INSTALL_COMMANDS[option].label}
-          </button>
-        ))}
-      </div>
-      <p aria-live="polite" className={`install-status ${copy === "failed" ? "text-danger" : ""}`}>
-        {COPY_STATUS[copy]}
+      <p role="status">
+        {copy === "copied" && <span className="sr-only">Copied the install command.</span>}
+        {copy === "failed" && "Couldn’t copy. Select the command and copy it manually."}
       </p>
     </div>
   );
