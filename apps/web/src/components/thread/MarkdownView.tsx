@@ -305,11 +305,13 @@ const MarkdownBlock = memo(function MarkdownBlock({
 
 function MarkdownBlocks({
   bubbles,
+  avatar,
   tokens,
   settledCount,
   openEnd = false,
 }: {
   readonly tokens: ReadonlyArray<Token>;
+  readonly avatar?: ReactNode;
   readonly bubbles: boolean;
   readonly settledCount: number;
   readonly openEnd?: boolean;
@@ -332,12 +334,20 @@ function MarkdownBlocks({
 
   if (!bubbles) return blocks;
 
-  return groupMessageBlocks(parts).map((group) =>
+  const groups = groupMessageBlocks(parts);
+  const lastBubble = avatar && groups.findLast((group) => group.kind === "bubble");
+
+  return groups.map((group) =>
     group.kind === "block" ? (
       blocks[group.index]
     ) : (
-      <div key={group.index} data-message-bubble="">
+      <div
+        key={group.index}
+        data-message-bubble=""
+        className={group === lastBubble ? "relative" : undefined}
+      >
         {group.indices.map((index) => blocks[index])}
+        {group === lastBubble && avatar}
       </div>
     ),
   );
@@ -359,18 +369,24 @@ const getStreamCache = (cacheId: string): MarkdownStreamCache => {
 export const MessageMarkdown = memo(function MessageMarkdown({
   content,
   bubbles = false,
+  avatar,
 }: {
   readonly content: string;
   readonly bubbles?: boolean;
+  readonly avatar?: ReactNode;
 }) {
+  const bodyRef = useBlockReveal("message");
+  const tokens = lexMarkdown(content);
+
   return (
-    <MarkdownBody
-      bubbles={bubbles}
-      text={content}
-      live={false}
-      softWrapped={false}
-      reveal="message"
-    />
+    <div ref={bodyRef} className={BODY_CLASS}>
+      <MarkdownBlocks
+        tokens={tokens}
+        settledCount={tokens.length}
+        bubbles={bubbles}
+        avatar={avatar}
+      />
+    </div>
   );
 });
 
@@ -379,16 +395,14 @@ function MarkdownBody({
   live,
   softWrapped,
   bubbles,
-  reveal = "block",
 }: {
   readonly text: string;
   readonly live: boolean;
   readonly softWrapped: boolean;
   readonly bubbles: boolean;
-  readonly reveal?: "message" | "block";
 }) {
   const cacheId = useId();
-  const bodyRef = useBlockReveal(reveal);
+  const bodyRef = useBlockReveal("block");
 
   useEffect(
     () => () => {

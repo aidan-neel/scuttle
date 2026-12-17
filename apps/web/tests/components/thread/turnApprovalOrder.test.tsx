@@ -79,15 +79,11 @@ const render = (value: ThreadTurn, lead: LeadIdentity | null = null) =>
     <LeadIdentityContext value={lead}>
       <ThreadTurnView
         turn={value}
+        latestReply
         returnFocusId="composer"
         onRespondApproval={async () => undefined}
       />
     </LeadIdentityContext>,
-  );
-
-const receiptFrame = (html: string) =>
-  /<div class="([^"]*)"><div data-card-surface="" class="[^"]*"><section ([^>]*)data-question-receipt/.exec(
-    html,
   );
 
 describe("turn approval order", () => {
@@ -100,27 +96,78 @@ describe("turn approval order", () => {
     expect(card).toBeGreaterThan(reply);
   });
 
-  it("keeps an answered question's receipt above the reply", () => {
-    const html = render(turn([answeredQuestion, permission()], { status: "completed" }));
-    const receipt = html.indexOf('data-question-receipt="answered"');
+  it.each([LEAD, null])(
+    "places answers between the surrounding messages in their column",
+    (lead) => {
+      const before = "Which target?\r\n\r\nI can use Fly.";
+      const question = { ...answeredQuestion, assistantMessageOffset: before.length };
+      const html = render(
+        turn([question], { status: "completed", assistantMessage: before + "\r\n\r\nDeployed." }),
+        lead,
+      );
+      const column = html.indexOf("data-assistant-messages");
+      expect(column).toBeGreaterThan(-1);
+      expect(html.indexOf("I can use Fly.")).toBeGreaterThan(column);
+      expect(html.indexOf("Fly.io")).toBeGreaterThan(html.indexOf("I can use Fly."));
+      expect(html.indexOf("Deployed.")).toBeGreaterThan(html.indexOf("Fly.io"));
+      expect(html).not.toContain('data-card-surface="" class="pb-3"');
+      expect(html.slice(column).match(/ml-8/g) ?? []).toHaveLength(lead ? 1 : 0);
+    },
+  );
 
-    expect(receipt).toBeGreaterThan(-1);
-    expect(receipt).toBeLessThan(html.indexOf(REPLY));
-    expect(html).toContain("Fly.io");
+  it("keeps legacy receipts after text and anchors the avatar to the last bubble", () => {
+    const html = render(
+      turn([answeredQuestion], {
+        status: "completed",
+        assistantMessage: "First.\n\nLast.\n\n~~~\ncode\n~~~",
+      }),
+      LEAD,
+    );
+    expect(html.indexOf("Fly.io")).toBeGreaterThan(html.indexOf("Last."));
+    expect(html).toMatch(
+      /data-message-bubble=""[^>]*><p[^>]*>Last\.<\/p><div data-reply-avatar=""/,
+    );
+    expect(html.match(/data-reply-avatar/g)).toHaveLength(1);
   });
 
-  it("lays a bot's answered question in the bot's column, never on the user's side", () => {
-    const frame = receiptFrame(render(turn([answeredQuestion], { status: "completed" }), LEAD));
-
-    expect(frame?.[1]).toBe("ml-8");
-    expect(frame?.[2]).not.toContain("ml-auto");
+  it("keeps an offset of zero before text and never orphans the avatar", () => {
+    const first = { ...answeredQuestion, assistantMessageOffset: 0 };
+    const html = render(turn([first], { status: "completed" }), LEAD);
+    expect(html.indexOf("Fly.io")).toBeLessThan(html.indexOf(REPLY));
+    expect(render(turn([first], { assistantMessage: "" }), LEAD)).not.toContain(
+      "data-reply-avatar",
+    );
   });
 
-  it("starts a plain thread's answered question at the reply's left edge", () => {
-    const frame = receiptFrame(render(turn([answeredQuestion], { status: "completed" })));
+  it("keeps a pending question in the composer and flushes the text above it", () => {
+    const html = render(turn([{ ...answeredQuestion, status: "pending" }]), LEAD);
+    expect(html).toContain(REPLY);
+    expect(html).toContain("Waiting for an answer");
+    expect(html).not.toContain("data-question-receipt");
+    expect(html).not.toContain("data-typing-bubble");
+  });
 
-    expect(frame?.[1]).toBe("");
-    expect(frame?.[2]).not.toContain("ml-auto");
+  it("snaps inside a fence to its end and splits ordinary text on a line break", () => {
+    const text = "~~~ts\nconst value = 1;\n\nuse(value);\n~~~\n\nOne line\nAnother line";
+    const html = render(
+      turn(
+        [
+          { ...answeredQuestion, assistantMessageOffset: 10 },
+          {
+            ...answeredQuestion,
+            id: ApprovalId.make("second"),
+            assistantMessageOffset: text.indexOf("line") + 2,
+            answers: { target: "Elsewhere" },
+          },
+        ],
+        { status: "completed", assistantMessage: text },
+      ),
+      LEAD,
+    );
+    expect(html.indexOf("Fly.io")).toBeGreaterThan(html.indexOf("</pre>"));
+    expect(html.indexOf("One line")).toBeGreaterThan(html.indexOf("Fly.io"));
+    expect(html.indexOf("Elsewhere")).toBeGreaterThan(html.indexOf("One line"));
+    expect(html.indexOf("Another line")).toBeGreaterThan(html.indexOf("Elsewhere"));
   });
 
   it("leaves nothing behind once the permission is answered", () => {

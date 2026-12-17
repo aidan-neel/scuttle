@@ -60,7 +60,7 @@ interface CardRevealProps {
   /** Spacing outside the clip, such as a negative margin that cancels its container's gap. */
   readonly outer?: string;
   /** Spacing inside the clip, which opens and closes with the card. */
-  readonly inner: string;
+  readonly inner?: string;
   readonly children: ReactNode;
 }
 
@@ -212,7 +212,7 @@ export function ApprovalCard({
     return (
       <AnimatePresence initial={false}>
         {approval.status === "resolved" && (
-          <CardReveal key="receipt" outer={lead === null ? "" : "ml-8"} inner="pb-3">
+          <CardReveal key="receipt" outer="not-first:mt-1.5 [&+.response-prose]:mt-1.5">
             <ResolvedQuestionCard approval={approval} />
           </CardReveal>
         )}
