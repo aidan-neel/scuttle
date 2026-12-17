@@ -95,6 +95,54 @@ describe("resolveLeadPresence", () => {
   test("a thread with no live state and no crew shows nothing", () => {
     expect(resolveLeadPresence(undefined, [])).toBeNull();
   });
+
+  test("server compaction stages show clear phrases and do not trigger quiet warnings", () => {
+    expect(
+      resolveLeadPresence(
+        live({
+          kind: "compacting",
+          since: STARTED,
+          reason: "budget",
+          stage: "flushing-memories",
+        }),
+        [],
+      ),
+    ).toMatchObject({
+      kind: "compacting",
+      phrase: "Saving memories before compacting",
+      watchQuiet: false,
+    });
+    expect(
+      resolveLeadPresence(
+        live({
+          kind: "compacting",
+          since: STARTED,
+          reason: "manual",
+          stage: "summarizing",
+        }),
+        [],
+      ),
+    ).toMatchObject({
+      kind: "compacting",
+      phrase: "Summarizing conversation",
+      watchQuiet: false,
+    });
+    expect(
+      resolveLeadPresence(
+        live({
+          kind: "compacting",
+          since: STARTED,
+          reason: "overflow",
+          stage: "rolling-over",
+        }),
+        [],
+      ),
+    ).toMatchObject({
+      kind: "compacting",
+      phrase: "Compacting context",
+      watchQuiet: false,
+    });
+  });
 });
 
 describe("resolveWorkerPresence", () => {

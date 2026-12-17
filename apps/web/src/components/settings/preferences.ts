@@ -171,6 +171,11 @@ export const useBackdropStyle = (): BackdropStyle => usePreferences().backdropSt
 
 export const useTheme = (): ThemeDefinition => getTheme(usePreferences().theme);
 
+export const readCompactAtOverride = (windowTokens: number): number | null => {
+  const value = readPreferences().compactAtByWindow[String(windowTokens)];
+  return typeof value === "number" && Number.isFinite(value) && value > 0 ? value : null;
+};
+
 export const useCompactAtOverride = (windowTokens: number): number | null => {
   const value = usePreferences().compactAtByWindow[String(windowTokens)];
   return typeof value === "number" && Number.isFinite(value) && value > 0 ? value : null;

@@ -3,6 +3,7 @@ import {
   CheckCircle as CheckCircleIcon,
   CloudOff as CloudOffIcon,
   DangerTriangle as DangerTriangleIcon,
+  Minimize as MinimizeIcon,
 } from "@mynaui/icons-react";
 import type { ThreadStatus } from "@scuttle/contracts";
 import { memo } from "react";
@@ -10,7 +11,9 @@ import { Button } from "@/components/ui/Button.tsx";
 import { DotSpinner } from "@/components/ui/DotSpinner.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { Tooltip } from "@/components/ui/Tooltip.tsx";
+import { isLiveCompacting } from "@/lib/botMood.ts";
 import { formatRelativeAge } from "@/lib/format.ts";
+import { useThreadLive } from "@/lib/liveStore.ts";
 import {
   type ThreadRowCue,
   threadRowCue,
@@ -143,9 +146,11 @@ export const ThreadRow = memo(function ThreadRow({
   actions,
   onPrefetch,
 }: ThreadRowProps) {
+  const live = useThreadLive(isCloudThread(thread) ? undefined : thread.id);
+  const compacting = isLiveCompacting(live);
   const status = isCloudThread(thread) ? CLOUD_IDLE : thread.status;
-  const tone = threadTitleTone(status, { unread, selected });
-  const cue = <CueSlot cue={threadRowCue(status, unread)} />;
+  const tone = compacting ? "active" : threadTitleTone(status, { unread, selected });
+  const cue = compacting ? null : <CueSlot cue={threadRowCue(status, unread)} />;
 
   return (
     <div
@@ -172,13 +177,25 @@ export const ThreadRow = memo(function ThreadRow({
           {showHost && hostName !== null && (
             <HostLabel name={hostName} offline={hostOffline} maxWidthClass="max-w-[4.5rem]" />
           )}
-          {cue}
-          {unread && (
-            <span role="img" aria-label="Unread" className="size-1.5 rounded-full bg-input" />
+          {compacting ? (
+            <span
+              data-thread-compacting=""
+              className="inline-flex items-center gap-1 text-meta font-medium text-fg-secondary"
+            >
+              <Icon icon={MinimizeIcon} className="size-3.5 shrink-0" />
+              Compacting
+            </span>
+          ) : (
+            <>
+              {cue}
+              {unread && (
+                <span role="img" aria-label="Unread" className="size-1.5 rounded-full bg-input" />
+              )}
+              <span className="text-meta text-fg-muted tabular-nums">
+                {formatRelativeAge(thread.updatedAt)}
+              </span>
+            </>
           )}
-          <span className="text-meta text-fg-muted tabular-nums">
-            {formatRelativeAge(thread.updatedAt)}
-          </span>
         </span>
       </span>
       <span

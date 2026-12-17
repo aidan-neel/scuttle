@@ -134,6 +134,17 @@ describe("botMoodFor live steps", () => {
       botMoodFor({ status: WORKING, thread: running("working"), lastTurn: compactingTurn }),
     ).toBe("compacting");
     expect(botMoodFor({ status: { kind: "idle" }, compacting: true })).toBe("compacting");
+    expect(
+      botMoodFor({
+        status: { kind: "idle" },
+        live: liveOf({
+          kind: "compacting",
+          since: TEST_TIME,
+          reason: "budget",
+          stage: "summarizing",
+        }),
+      }),
+    ).toBe("compacting");
     expect(botMoodFor({ status: WORKING, thread: running("thinking"), compacting: true })).toBe(
       "compacting",
     );

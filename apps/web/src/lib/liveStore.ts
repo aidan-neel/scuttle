@@ -33,6 +33,7 @@ export interface LiveStore {
 const stampedThreadId = (event: ServerPushEvent): string | null => {
   switch (event.kind) {
     case "turn.delta":
+    case "thread.compaction":
       return event.threadId;
     case "turn.activity":
       return event.activity.threadId;
@@ -49,6 +50,7 @@ const tapeKey = (activity: LiveActivity) => {
   if (activity.kind === "tool")
     return `tool:${activity.activityId}:${activity.note ?? activity.phrase}`;
   if (activity.kind === "blocked") return `blocked:${activity.approvalId}`;
+  if (activity.kind === "compacting") return `compacting:${activity.stage}`;
   return activity.kind;
 };
 

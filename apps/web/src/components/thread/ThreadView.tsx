@@ -18,8 +18,12 @@ import {
   type ComposerSubmitPayload,
 } from "@/components/home/Composer.tsx";
 import {
-  ContextClearedDivider,
-  isContextClearedTail,
+  CompactingBanner,
+  resolveCompactingNotice,
+} from "@/components/thread/CompactingBanner.tsx";
+import {
+  ContextBoundaryDivider,
+  contextTailBoundary,
 } from "@/components/thread/ContextClearedDivider.tsx";
 import { useClearThread } from "@/components/thread/useClearThread.ts";
 import {
@@ -105,7 +109,7 @@ export function ThreadView({
     setCompaction({ threadId: scopedThreadId, running: false });
   }
   const submitError = notice.threadId === scopedThreadId ? notice.error : null;
-  const compacting = compaction.threadId === scopedThreadId && compaction.running;
+  const manualCompacting = compaction.threadId === scopedThreadId && compaction.running;
   const setSubmitError = (error: string | null) => setNotice({ threadId: scopedThreadId, error });
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const contentRef = useRef<HTMLDivElement | null>(null);
@@ -140,6 +144,12 @@ export function ThreadView({
   });
   const waiting = useWaitingOn(thread, detail.turns);
   const live = useThreadLive(thread.id);
+  const compactingNotice = resolveCompactingNotice({
+    live,
+    turns: detail.turns,
+    manualCompacting,
+  });
+  const compacting = compactingNotice !== null;
   const delegations = useWorkspaceSelector(
     (s) => s.threadDelegations[thread.id] ?? EMPTY_DELEGATIONS,
   );
@@ -288,7 +298,7 @@ export function ThreadView({
                   </>
                 )}
               />
-              <ContextClearedDivider visible={isContextClearedTail(detail.turns, thread)} />
+              <ContextBoundaryDivider kind={contextTailBoundary(detail.turns, thread)} />
               <HoldEndContext value={scrollHold.holdEnd}>
                 <BotLiveTail
                   {...liveTail}
@@ -324,6 +334,7 @@ export function ThreadView({
             turns: detail.turns,
           })}
         />
+        <CompactingBanner notice={compactingNotice} />
         {!thread.environment && (
           <VoiceNoticeStack>
             <QueuedTurnsTray {...queue.tray} />
@@ -356,6 +367,7 @@ export function ThreadView({
               environment={<ThreadEnvironmentPill subject={{ kind: "thread", thread }} />}
               status={status}
               contextUsage={contextUsage}
+              compacting={compacting}
               threadCompactAtTokens={thread.compactAtTokens}
               onCompactAtChange={(tokens) =>
                 updateThread(thread.id, { compactAtTokens: tokens }).then(() => undefined)

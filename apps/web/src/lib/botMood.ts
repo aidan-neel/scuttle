@@ -45,6 +45,11 @@ const isCompacting = (turn: ThreadTurn | undefined): boolean =>
     (activity) => activity.kind === "compaction" && activity.status === "running",
   );
 
+export const isLiveCompacting = (live: ThreadLive | undefined): boolean =>
+  isLiveActive(live) &&
+  (live.activity.kind === "compacting" ||
+    (live.activity.kind === "tool" && live.activity.activityKind === "compaction"));
+
 /** What a live thread's current step looks like on its face, or null once it has settled. */
 export const liveMoodFor = (live: ThreadLive | undefined): BotMood | null => {
   if (!isLiveActive(live)) return null;
@@ -56,6 +61,8 @@ export const liveMoodFor = (live: ThreadLive | undefined): BotMood | null => {
       return "streaming";
     case "blocked":
       return "waiting";
+    case "compacting":
+      return "compacting";
     case "tool":
       return activity.activityKind === "compaction" ? "compacting" : "working";
     case "settled":
@@ -94,7 +101,7 @@ export const botMoodFor = ({
     case "working":
       return compacting ? "compacting" : runningMood(thread, lastTurn, live);
     case "idle":
-      if (compacting) return "compacting";
+      if (compacting || isLiveCompacting(live)) return "compacting";
       return lastTurn?.status === "interrupted" ? "sleeping" : "idle";
   }
 };

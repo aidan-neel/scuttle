@@ -12,6 +12,7 @@ import { FollowTravelContext, HoldEndContext } from "@/lib/useMeasuredHeight.ts"
 import { ViewportRootContext } from "@/lib/useNearViewport.ts";
 import { ApprovalCard } from "./ApprovalCard.tsx";
 import { CheckoutFileProvider } from "./CheckoutFileViewer.tsx";
+import { SessionEpochDivider } from "./ContextClearedDivider.tsx";
 import { DeferredVizCard } from "./DeferredPanels.tsx";
 import { SecretRequestCards, useSecretRequests } from "./SecretRequestCard.tsx";
 import { TurnGroup, TurnReveal } from "./TurnReveal.tsx";
@@ -329,37 +330,52 @@ export function ThreadTurnList({
                   reduced={reducedMotion}
                   lead={turnIndex > 0 ? "joins" : follows ? "follows" : "none"}
                 >
-                  {(opening) => (
-                    <>
-                      <ThreadTurnView
-                        turn={turn}
-                        pendingSecret={
-                          turn.status === "running" &&
-                          secrets.requests.some(
-                            (request) =>
-                              request.status === "pending" && request.createdAt >= turn.startedAt,
-                          )
-                        }
-                        latestReply={turn === latestReply}
-                        checkpoint={changes.get(turn.id)}
-                        timestamp={
-                          // The brief card above already shows when the first prompt was sent.
-                          turn.id === hidePromptTurnId ? undefined : turnTimestamp(turns, index)
-                        }
-                        anchored={anchored}
-                        entering={keyed.entering.has(turn.id)}
-                        eager={rendersEagerly(turnWindow, index)}
-                        visualizations={vizByTurn.get(turn.id) ?? NO_VISUALIZATIONS}
-                        onRewind={canRewind && rewindable.has(turn.id) ? rewindTurn : undefined}
-                        hidePrompt={turn.id === hidePromptTurnId}
-                        agentPromptAuthor={agentPromptAuthor}
-                        returnFocusId={returnFocusId}
-                        onRespondApproval={onRespondApproval}
-                        opening={opening}
-                      />
-                      {renderAfterTurn && <AfterTurn turnId={turn.id} render={renderAfterTurn} />}
-                    </>
-                  )}
+                  {(opening) => {
+                    const prevTurn = index > 0 ? turns[index - 1] : undefined;
+                    const epochChanged =
+                      prevTurn !== undefined &&
+                      (turn.sessionEpoch ?? 0) > (prevTurn.sessionEpoch ?? 0);
+                    const sameModel =
+                      prevTurn !== undefined &&
+                      turn.modelSelection.providerId === prevTurn.modelSelection.providerId &&
+                      turn.modelSelection.model === prevTurn.modelSelection.model;
+                    return (
+                      <>
+                        {epochChanged && (
+                          <SessionEpochDivider
+                            label={sameModel ? "Context compacted" : "New context session"}
+                          />
+                        )}
+                        <ThreadTurnView
+                          turn={turn}
+                          pendingSecret={
+                            turn.status === "running" &&
+                            secrets.requests.some(
+                              (request) =>
+                                request.status === "pending" && request.createdAt >= turn.startedAt,
+                            )
+                          }
+                          latestReply={turn === latestReply}
+                          checkpoint={changes.get(turn.id)}
+                          timestamp={
+                            // The brief card above already shows when the first prompt was sent.
+                            turn.id === hidePromptTurnId ? undefined : turnTimestamp(turns, index)
+                          }
+                          anchored={anchored}
+                          entering={keyed.entering.has(turn.id)}
+                          eager={rendersEagerly(turnWindow, index)}
+                          visualizations={vizByTurn.get(turn.id) ?? NO_VISUALIZATIONS}
+                          onRewind={canRewind && rewindable.has(turn.id) ? rewindTurn : undefined}
+                          hidePrompt={turn.id === hidePromptTurnId}
+                          agentPromptAuthor={agentPromptAuthor}
+                          returnFocusId={returnFocusId}
+                          onRespondApproval={onRespondApproval}
+                          opening={opening}
+                        />
+                        {renderAfterTurn && <AfterTurn turnId={turn.id} render={renderAfterTurn} />}
+                      </>
+                    );
+                  }}
                 </TurnReveal>
               ))}
             </TurnGroup>

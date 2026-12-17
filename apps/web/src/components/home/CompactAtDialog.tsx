@@ -1,6 +1,7 @@
 import { Dialog } from "@base-ui/react/dialog";
 import { Check as CheckIcon } from "@mynaui/icons-react";
 import { describeApiError } from "@scuttle/client-runtime";
+import { maxCompactAtTokens } from "@scuttle/contracts";
 import { type RefObject, useEffect, useEffectEvent, useId, useRef, useState } from "react";
 import { Button } from "@/components/ui/Button.tsx";
 import {
@@ -176,8 +177,9 @@ function CompactAtForm({
             className="mt-2 h-10 w-full rounded-row bg-canvas px-3 text-[0.9375rem] font-medium text-fg tabular-nums shadow-[inset_0_0_0_1px_var(--color-edge),0_0_0_1px_var(--color-edge-outline)] outline-none transition-shadow duration-(--dur-hover) placeholder:text-fg-faint focus:shadow-[inset_0_0_0_1px_var(--color-edge-strong),var(--shadow-focus)]"
           />
           <p className="mt-2.5 text-meta text-fg-muted tabular-nums">
-            Default is {formatExactTokens(defaultTokens)}, up to {formatExactTokens(windowTokens)}{" "}
-            tokens
+            Default is {formatExactTokens(defaultTokens)}, up to{" "}
+            {formatExactTokens(maxCompactAtTokens(windowTokens))} tokens (80% of{" "}
+            {formatTokens(windowTokens)} window)
           </p>
         </div>
 

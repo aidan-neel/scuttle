@@ -1,4 +1,9 @@
-import type { GitBranchInfo, InteractionMode, RuntimeMode } from "@scuttle/contracts";
+import {
+  contextWindowFor,
+  type GitBranchInfo,
+  type InteractionMode,
+  type RuntimeMode,
+} from "@scuttle/contracts";
 import { threadDestination } from "@/lib/workspaceScope.ts";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { motion, useReducedMotion } from "motion/react";
@@ -23,6 +28,7 @@ import {
 } from "@/components/home/newThreadTarget.ts";
 import { useComposerFocusRetention } from "@/components/home/useComposerFocusRetention.ts";
 import {
+  readCompactAtOverride,
   useDitherBackground,
   usePreferences,
   writePreference,
@@ -156,6 +162,7 @@ export function HomePage() {
     try {
       const project = target.project ?? (await ensureScratchProject(environment?.id ?? null));
       if (activeProject === null) selectProject(project.id);
+      const compactAtTokens = readCompactAtOverride(contextWindowFor(payload.modelSelection.model));
       const detail = await createThread({
         projectId: project.id,
         prompt: payload.prompt,
@@ -165,6 +172,7 @@ export function HomePage() {
         modelSelection: payload.modelSelection,
         runtimeMode,
         interactionMode,
+        ...(compactAtTokens === null ? {} : { compactAtTokens }),
         ...(environment === null ? {} : { environmentId: environment.id }),
         ...(payload.attachments.length > 0 ? { attachments: [...payload.attachments] } : {}),
         ...(payload.promptChips.length > 0 ? { promptChips: [...payload.promptChips] } : {}),
