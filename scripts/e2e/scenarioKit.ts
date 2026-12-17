@@ -66,8 +66,6 @@ interface RunOptions {
   readonly log: (line: string) => void;
 }
 
-const IGNORED_NETWORK = [/\/api\/acp-registry\/icons\/scuttle-e2e-fake/];
-
 export const STUB_PR_TITLE = "Fixture PR for hover cards";
 export const FIXTURE_PR_URL = "https://github.com/scuttle-e2e/fixture/pull/42";
 export const COMPOSER_HISTORY_KEY = "scuttle.composerHistory.v1";
@@ -92,9 +90,7 @@ export const stubPrRead = (page: Page) =>
   })()`);
 
 export const networkFailuresOf = (page: Page): ReadonlyArray<string> =>
-  page.diagnostics.network
-    .filter((failure) => !IGNORED_NETWORK.some((pattern) => pattern.test(failure.url)))
-    .map((failure) => `${failure.method} ${failure.url} ${failure.reason}`);
+  page.diagnostics.network.map((failure) => `${failure.method} ${failure.url} ${failure.reason}`);
 
 const describe = (detail: unknown): string | undefined => {
   if (detail === undefined) return undefined;
