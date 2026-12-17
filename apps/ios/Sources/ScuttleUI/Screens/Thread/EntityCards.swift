@@ -54,24 +54,7 @@ struct EntityCard: View {
             if let url = URL(string: target.urlString) { openURL(url) }
         } label: {
             HStack(spacing: 10) {
-                VStack(alignment: .leading, spacing: 6) {
-                    HStack(spacing: 8) {
-                        Text(key)
-                            .font(.geist(size: 13, weight: .semibold, mono: true))
-                            .foregroundStyle(palette.fg)
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 3)
-                            .background(palette.chipFill, in: RoundedRectangle(cornerRadius: 6))
-
-                        if let status { EntityStatus(status: status, priority: priority) }
-                    }
-
-                    Text(verbatim: title)
-                        .font(.geist(size: 16, weight: .medium))
-                        .foregroundStyle(palette.fg)
-                        .multilineTextAlignment(.leading)
-                        .lineLimit(2)
-                }
+                summary(key: key, title: title, status: status, priority: priority)
 
                 Spacer(minLength: 0)
                 ScuttleIcon(.chevronRight, size: 16).foregroundStyle(palette.fgMuted)
@@ -83,6 +66,27 @@ struct EntityCard: View {
         }
         .buttonStyle(PressableStyle())
         .accessibilityHint(target.kind == .issue ? "Opens issue details" : "Opens conversation")
+    }
+
+    private func summary(key: String, title: String, status: String?, priority: String?) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 8) {
+                Text(key)
+                    .font(.geist(size: 13, weight: .semibold, mono: true))
+                    .foregroundStyle(palette.fg)
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 3)
+                    .background(palette.chipFill, in: RoundedRectangle(cornerRadius: 6))
+
+                if let status { EntityStatus(status: status, priority: priority) }
+            }
+
+            Text(verbatim: title)
+                .font(.geist(size: 16, weight: .medium))
+                .foregroundStyle(palette.fg)
+                .multilineTextAlignment(.leading)
+                .lineLimit(2)
+        }
     }
 }
 
@@ -103,7 +107,8 @@ struct EntityStatus: View {
 
     private var label: String {
         let value = status.replacingOccurrences(of: "_", with: " ")
-        return status == "completed" ? "Done" : value.prefix(1).uppercased() + value.dropFirst()
+        if status == "completed" { return "Done" }
+        return value.prefix(1).uppercased() + value.dropFirst()
     }
 
     var body: some View {

@@ -41,6 +41,17 @@ struct IssueDetailSheet: View {
         }
     }
 
+    private func linkedThreads(
+        _ issue: AgentIssue, workspace: WorkspaceSnapshot, links: [EntityLink]
+    ) -> [EntityLink] {
+        let workers = (workspace.delegations ?? []).filter { $0.issueId == issue.id }
+        let ids = [issue.assignedThreadId].compactMap { $0 } + workers.map(\.childThreadId)
+        let assigned = ids.map { EntityLink(kind: .thread, id: $0) }
+        var seen: Set<EntityLink> = []
+
+        return (assigned + links).filter { $0.kind == .thread && seen.insert($0).inserted }
+    }
+
     private func details(_ issue: AgentIssue) -> some View {
         let workspace = connection?.workspace ?? WorkspaceSnapshot()
         let project = workspace.agents.first { $0.id == issue.agentId }?.projectId
@@ -49,8 +60,7 @@ struct IssueDetailSheet: View {
             issues: workspace.issues ?? [], workers: connection?.workers ?? [])
         let description = issue.description ?? ""
         let links = MarkdownInline.references(in: MarkdownParser.parse(description), keys: keys)
-        let assigned = issue.assignedThreadId.map { EntityLink(kind: .thread, id: $0) }
-        let threads = [assigned].compactMap { $0 } + links.filter { $0.kind == .thread && $0 != assigned }
+        let threads = linkedThreads(issue, workspace: workspace, links: links)
 
         return VStack(alignment: .leading, spacing: 16) {
             Text(verbatim: issue.title)
