@@ -43,6 +43,7 @@ interface ThreadTurnViewProps {
   readonly turn: ThreadTurn;
   readonly checkpoint?: ThreadCheckpoint | undefined;
   readonly latestReply?: boolean;
+  readonly pendingSecret?: boolean;
   readonly timestamp?: string | undefined;
   readonly anchored?: boolean;
   /** A turn that just arrived, as opposed to one already on the page or loaded from history. */
@@ -228,6 +229,7 @@ function AgentPromptLabel({ author, steer }: { readonly author: string; readonly
 export const ThreadTurnView = memo(function ThreadTurnView({
   turn,
   latestReply,
+  pendingSecret = false,
   checkpoint,
   timestamp,
   anchored = false,
@@ -244,7 +246,7 @@ export const ThreadTurnView = memo(function ThreadTurnView({
   const lead = use(LeadIdentityContext);
   const imageAttachments = (turn.attachments ?? []).filter(isImageAttachment);
   const streaming = turn.status === "running";
-  const { content: replyText, typing } = useDeliveredReply(turn);
+  const { content: replyText, typing } = useDeliveredReply(turn, pendingSecret);
   const sentImages = unembeddedAttachments(
     replyText,
     turn.assistantAttachments ?? NO_SENT_IMAGES,
@@ -380,7 +382,7 @@ export const ThreadTurnView = memo(function ThreadTurnView({
 
       <div className="flex flex-col gap-1.5">
         <LandingWorkRow entering={landing && opening}>
-          <WorkProgress turn={turn} sender={lead?.name} />
+          <WorkProgress turn={turn} sender={lead?.name} pendingSecret={pendingSecret} />
         </LandingWorkRow>
 
         {questions.map(renderApproval)}

@@ -1,7 +1,7 @@
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
 import { afterAll, afterEach, beforeAll, describe, expect, test } from "bun:test";
 import type { ActivityItem, ThreadTurn } from "@scuttle/contracts";
-import { ActivityId, ProviderId, ThreadId, TurnId } from "@scuttle/shared/ids";
+import { ActivityId, ApprovalId, ProviderId, ThreadId, TurnId } from "@scuttle/shared/ids";
 import { act } from "react";
 import type { Root } from "react-dom/client";
 import "../../support/happyDomAnimationCancel.ts";
@@ -85,18 +85,60 @@ const step = (status: ActivityItem["status"], id: string = status): ActivityItem
   startedAt: ago(5_000),
 });
 
-const render = async (turn: ThreadTurn, sender?: string) => {
+const render = async (turn: ThreadTurn, sender?: string, pendingSecret = false) => {
   if (root === null) {
     const host = document.createElement("div");
     document.body.append(host);
     root = client.createRoot(host);
   }
   const next = root;
-  await act(async () => next.render(<work.WorkProgress turn={turn} sender={sender} />));
-  return document.querySelector("[data-work-row] button");
+  await act(async () =>
+    next.render(<work.WorkProgress turn={turn} sender={sender} pendingSecret={pendingSecret} />),
+  );
+  return document.querySelector<HTMLButtonElement>("[data-work-row] button");
 };
 
 describe("WorkProgress row", () => {
+  test.each(["question", "permission", "secret"] as const)(
+    "pauses for a %s and resumes with the trace still open",
+    async (kind) => {
+      const turn = makeTurn({
+        activities: [step("completed")],
+        assistantMessage: "Ready",
+        startedAt: ago(10),
+      });
+      const approvals: ThreadTurn["approvals"] =
+        kind === "secret"
+          ? []
+          : [
+              {
+                id: ApprovalId.make("approval"),
+                threadId: turn.threadId,
+                turnId: turn.id,
+                kind,
+                title: "Continue?",
+                status: "pending",
+                options: [],
+                createdAt: turn.startedAt,
+              },
+            ];
+      const button = await render({ ...turn, approvals }, "Pip", kind === "secret");
+
+      expect(button?.textContent).toBe("Waiting for an answer");
+      expect(button?.closest("[aria-hidden=true]")).toBeNull();
+      await act(async () => button?.click());
+      expect(button?.getAttribute("aria-expanded")).toBe("true");
+
+      const resumed = await render(
+        { ...turn, approvals: approvals.map((a) => ({ ...a, status: "resolved" })) },
+        "Pip",
+      );
+      expect(resumed?.textContent).toContain("Working for");
+      expect(resumed?.closest("[aria-hidden=true]")).toBeNull();
+      expect(resumed?.getAttribute("aria-expanded")).toBe("true");
+    },
+  );
+
   test("reads Working for with a rolling clock before the reply's first words", async () => {
     const button = await render(makeTurn());
 

@@ -45,19 +45,17 @@ struct TurnView: View, Equatable {
                     imageIDs: turn.attachments?.compactMap(\.imageID) ?? [], primary: isBotThread, sent: sent)
             }
 
-            if !assistantText.isEmpty || pendingApprovals.isEmpty {
-                VStack(alignment: .leading, spacing: 0) {
-                    WorkProgressView(
-                        turn: turn, thinkingText: thinkingText, running: isRunning,
-                        bot: isBotThread, replied: !assistantText.isEmpty, localSend: sent != nil,
-                        hasPendingApproval: !pendingApprovals.isEmpty)
+            VStack(alignment: .leading, spacing: 0) {
+                WorkProgressView(
+                    turn: turn, thinkingText: thinkingText, running: isRunning,
+                    bot: isBotThread, replied: !assistantText.isEmpty, localSend: sent != nil,
+                    hasPendingApproval: !pendingApprovals.isEmpty)
 
-                    if turn.origin != "bounce" {
-                        DeliveredReply(input: replyInput, bubbles: isBotThread)
-                    }
+                if turn.origin != "bounce" {
+                    DeliveredReply(input: replyInput, bubbles: isBotThread)
                 }
-                .transition(responseTransition)
             }
+            .transition(responseTransition)
 
             ForEach(pendingApprovals) { approval in
                 if approval.prompts.isEmpty {

@@ -40,12 +40,13 @@ struct WorkProgressView: View {
         running && due && (!replied || steps.contains { $0.status == "running" })
     }
 
+    private var waiting: Bool {
+        running && (hasPendingApproval ?? turn.approvals.contains(where: \.isPending))
+    }
+
     private var visible: Bool {
         if history { return true }
-        if running {
-            let pending = hasPendingApproval ?? turn.approvals.contains(where: \.isPending)
-            return (snapshot || revealed) && !pending
-        }
+        if running { return snapshot || revealed || waiting }
         return revealed || hasTrace || (turn.durationMs ?? 0) > 0 || turn.completedAt != nil
     }
 
@@ -72,6 +73,9 @@ struct WorkProgressView: View {
             if !Task.isCancelled { due = true }
         }
         .onChange(of: running) { isExpanded = false }
+        .onChange(of: waiting, initial: true) {
+            if waiting { revealed = true }
+        }
         .onDisappear { isExpanded = false }
         .onChange(of: canReveal) {
             if canReveal { revealed = true }
@@ -129,7 +133,11 @@ struct WorkProgressView: View {
     }
 
     @ViewBuilder private var statusClock: some View {
-        if running {
+        if waiting {
+            Text("Waiting for an answer")
+                .font(.geist(size: 14, weight: .regular))
+                .foregroundStyle(toneColor)
+        } else if running {
             WorkingClock(start: Formatting.parseISO8601(turn.startedAt) ?? .now)
                 .transition(.opacity)
         } else {
