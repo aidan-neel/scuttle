@@ -261,6 +261,9 @@ const findEarliestSubstantiveUserRequest = (
 const findFirstUserTurn = (turns: ReadonlyArray<ThreadTurn>): ThreadTurn | undefined =>
   turns.find((turn) => isUserOrigin(turn.origin) && turn.userMessage.trim().length > 0);
 
+const sanitizeRequestLine = (line: string): string =>
+  line.replace(/^(\s*)#+(?=\s|$)\s*/, "$1").trimEnd();
+
 const formatRequestLines = (
   label: string,
   text: string,
@@ -274,16 +277,18 @@ const formatRequestLines = (
   const bounded = truncate(normalized, maxChars);
   const lines = bounded
     .split("\n")
-    .map((line) => line.trimEnd())
+    .map(sanitizeRequestLine)
     .filter((line) => line.trim().length > 0);
   if (lines.length <= 1) return [`${label}: ${singleLine(lines[0] ?? "", maxChars)}`];
-  return [`${label}: ${lines[0]!.trim()}`, ...lines.slice(1).map((line) => line.trimEnd())];
+  return [`${label}: ${lines[0]!.trim()}`, ...lines.slice(1)];
 };
 
 const OPEN_WORK_CUE =
   /\b(?:todo|to-?do|remaining|unfinished|still (?:need|needs|have|has|to|open|pending|left)|next steps?|next up|next prs?|left to do|open (?:items?|work|tasks?)|pending|follow-?ups?|blockers?|not yet|haven't|hasn't|incomplete|uncompleted)\b|\[\s\]/i;
 const OPEN_WORK_DONE =
-  /\b(?:no remaining|remaining:?\s*none|nothing (?:left|remaining|else)|all (?:requested )?(?:items?|steps?|tasks?)?\s*(?:are\s+|is\s+)?(?:done|complete|completed)|everything (?:requested )?(?:is\s+)?(?:done|complete|completed)|completed all|finished all)\b/i;
+  /\b(?:no (?:remaining|open|pending|further|more)?\s*(?:items?|work|tasks?|steps?|prs?|blockers?|follow-?ups?|issues?)|(?:remaining|blockers?|follow-?ups?|open (?:items?|work|tasks?)):?\s*none|nothing (?:left|remaining|else|blocked|pending|open)|all (?:requested )?(?:items?|steps?|tasks?|prs?)?\s*(?:are\s+|is\s+)?(?:done|complete|completed)|everything (?:requested )?(?:is\s+)?(?:done|complete|completed)|completed all|finished all)\b/i;
+const CARRIED_REPLY_OPEN_WORK =
+  /^- (?:\(earlier\) )?(?:From last reply:|Verify all multi-step items from the latest request)/i;
 
 const extractOpenWorkFromReply = (reply: string): ReadonlyArray<string> => {
   const clean = reply.replace(/```[\s\S]*?```/g, "\n");
@@ -338,19 +343,24 @@ const openWorkLines = (
     ? extractOpenWorkFromReply(lastAssistant.assistantMessage)
     : [];
   for (const item of replyOpenWork) lines.push(`- From last reply: ${item}`);
+  const replySaysDone = OPEN_WORK_DONE.test(lastAssistant?.assistantMessage ?? "");
   const latestRequest = findLatestSubstantiveUserRequest(turns);
   if (
     replyOpenWork.length === 0 &&
     latestRequest &&
     isMultiStepRequest(latestRequest.text) &&
     last?.status === "completed" &&
-    !OPEN_WORK_DONE.test(lastAssistant?.assistantMessage ?? "")
+    !replySaysDone
   ) {
     lines.push(
       "- Verify all multi-step items from the latest request and finish any remaining work.",
     );
   }
-  for (const line of carried.slice(0, MAX_CARRIED_OPEN_WORK)) {
+  const carriedFiltered =
+    replySaysDone || replyOpenWork.length > 0
+      ? carried.filter((line) => !CARRIED_REPLY_OPEN_WORK.test(line.trim()))
+      : carried;
+  for (const line of carriedFiltered.slice(0, MAX_CARRIED_OPEN_WORK)) {
     lines.push(line.startsWith("- (earlier)") ? line : `- (earlier) ${line.replace(/^-\s*/, "")}`);
   }
   return lines;
@@ -360,7 +370,9 @@ const goalLines = (
   turns: ReadonlyArray<ThreadTurn>,
   focus: string | undefined,
   carried: ReadonlyArray<string>,
+  goalBudget = MAX_GOAL_CHARS,
 ): ReadonlyArray<string> => {
+  const activeRequestBudget = Math.max(300, Math.min(MAX_ACTIVE_REQUEST_CHARS, goalBudget - 200));
   const lines: string[] = [];
   const seen = new Set<string>();
   let used = 0;
@@ -370,7 +382,7 @@ const goalLines = (
       const key = line.replace(/\s+/g, " ").trim().toLowerCase();
       if (key.length === 0 || seen.has(key)) continue;
       const cost = (lines.length > 0 ? 1 : 0) + line.length;
-      if (used + cost > MAX_GOAL_CHARS) break;
+      if (used + cost > goalBudget) break;
       lines.push(line);
       seen.add(key);
       used += cost;
@@ -389,7 +401,7 @@ const goalLines = (
       carriedGoal.length === 0 && earliest?.index === latest.index
         ? "Started from"
         : "Latest request";
-    append(formatRequestLines(label, latest.text, MAX_ACTIVE_REQUEST_CHARS));
+    append(formatRequestLines(label, latest.text, activeRequestBudget));
     if (earliest && earliest.index !== latest.index) {
       append([`Started from: ${singleLine(earliest.text, MAX_STARTED_FROM_CHARS)}`]);
     }
@@ -418,9 +430,15 @@ export const buildCompactionSummary = (input: {
   const prior = parseHandoffSections(thread.activeSummary?.trim() ?? "");
   const carried = (heading: string) => prior.get(heading) ?? [];
   const legacy = prior.size === 1 && prior.has("") ? (prior.get("") ?? []).join("\n") : "";
+  const live = buildLiveStateSections(db, thread);
+  const liveChars = live.reduce((sum, s) => sum + s.length + 2, 0);
+  const goalBudget = Math.max(600, Math.min(MAX_GOAL_CHARS, MAX_SUMMARY_CHARS - liveChars - 2_600));
 
   const content = [
-    formatSection(HANDOFF_SECTIONS.goal, goalLines(turns, focus, carried(HANDOFF_SECTIONS.goal))),
+    formatSection(
+      HANDOFF_SECTIONS.goal,
+      goalLines(turns, focus, carried(HANDOFF_SECTIONS.goal), goalBudget),
+    ),
     formatSection(
       HANDOFF_SECTIONS.decisions,
       dedupeNewestFirst(
@@ -444,8 +462,8 @@ export const buildCompactionSummary = (input: {
       : "",
   ];
   const head = [formatHandoffHeader(thread), ...content].filter((s) => s.length > 0);
-  const live = buildLiveStateSections(db, thread);
   const fixedChars = [...head, ...live].reduce((sum, s) => sum + s.length + 2, 0);
-  const tail = formatRecentTail(turns, Math.max(800, MAX_SUMMARY_CHARS - fixedChars));
+  const tailBudget = Math.max(200, MAX_SUMMARY_CHARS - fixedChars);
+  const tail = formatRecentTail(turns, tailBudget);
   return truncate([...head, tail, ...live].join("\n\n"), MAX_SUMMARY_CHARS);
 };

@@ -360,8 +360,12 @@ export const diffPrSnapshots = (
   const allPassed = next.checks.length > 0 && next.pendingChecks === 0 && next.failedChecks === 0;
   if (
     allPassed &&
-    ((until === "checks" && prev === undefined) ||
-      (prev !== undefined && (prev.pendingChecks > 0 || prev.failedChecks > 0 || headChanged)))
+    (until === "checks" ||
+      (prev !== undefined &&
+        (prev.checks.length === 0 ||
+          prev.pendingChecks > 0 ||
+          prev.failedChecks > 0 ||
+          headChanged)))
   )
     wakeReasons.push("All CI checks passed");
   const added = prev ? next.comments.filter((c) => !prev.comments.some((p) => p.id === c.id)) : [];

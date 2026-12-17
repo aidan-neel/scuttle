@@ -1,8 +1,20 @@
 import { describe, expect, it } from "bun:test";
 import { Database } from "bun:sqlite";
 import type { Thread, ThreadTurn } from "@scuttle/contracts";
-import { ProjectId, ProviderId, ThreadId, TurnId } from "@scuttle/shared/ids";
+import {
+  AgentId,
+  AgentIssueId,
+  AgentMemoryId,
+  ProjectId,
+  ProviderId,
+  ThreadId,
+  TurnId,
+} from "@scuttle/shared/ids";
 import { applyScuttleMigrations } from "../../src/persistence/migrations.ts";
+import { insertIssue } from "../../src/services/agent/agentIssueStore.ts";
+import { insertMemory } from "../../src/services/agent/agentMemoryStore.ts";
+import { insertAgent } from "../../src/services/agent/agentStore.ts";
+import { insertThreadRow } from "../../src/services/threadStore.ts";
 import { parseHandoffSections } from "../../src/services/compactionSections.ts";
 import { buildCompactionSummary, MAX_SUMMARY_CHARS } from "../../src/services/compactionSummary.ts";
 import {
@@ -241,5 +253,187 @@ describe("autonomous handoff preservation", () => {
     expect(prompt.match(/<active_request>/g)).toHaveLength(1);
     expect(prompt).toContain(longRequest);
     expect(prompt).toContain("autonomy intent");
+  });
+
+  it("omits active_request when an epoch only contains system wakeups", () => {
+    const turns = [
+      turn(0, {
+        origin: "system",
+        userMessage: "Scuttle woke you: every worker you delegated has settled.",
+        assistantMessage: "Checked worker results.",
+      }),
+    ];
+    const transcript = buildEpochTranscript(turns);
+    expect(transcript).not.toContain("<active_request>");
+
+    const prompt = buildSummarizerPrompt({
+      thread: makeThread({
+        sessionEpoch: 2,
+        activeSummary: "## Goal / Focus\nStarted from: Ship all three PRs end to end.",
+      }),
+      draft: "## Goal / Focus\nStarted from: Ship all three PRs end to end.",
+      transcript,
+    });
+    expect(prompt).not.toContain("<active_request>");
+    expect(prompt).toContain("Ship all three PRs end to end.");
+  });
+
+  it("drops carried reply-derived open work once the latest reply reports completion and ignores 'No blockers'", () => {
+    const db = makeDb();
+    const epoch1 = buildCompactionSummary({
+      db,
+      thread: makeThread({ sessionEpoch: 1 }),
+      turns: [
+        turn(0, {
+          origin: "user",
+          userMessage: "Ship PR A and PR B.",
+          assistantMessage: "Merged PR A. Remaining: open PR B.",
+        }),
+      ],
+    });
+    expect(sectionText(epoch1, "Open Work & Blockers")).toContain("Remaining: open PR B.");
+
+    const epoch2 = buildCompactionSummary({
+      db,
+      thread: makeThread({ sessionEpoch: 2, activeSummary: epoch1 }),
+      turns: [
+        turn(1, {
+          sessionEpoch: 2,
+          origin: "system",
+          userMessage: "[PR Watch Update] PR B merged",
+          assistantMessage: "Opened and merged PR B. All requested items are done. No blockers.",
+        }),
+      ],
+    });
+    expect(sectionText(epoch2, "Open Work & Blockers")).toBe("");
+  });
+
+  it("sanitizes Markdown headings inside user requests so a second rollover keeps all items", () => {
+    const db = makeDb();
+    const requestWithHeadings = [
+      "Ship the release",
+      "## Requirements",
+      "1. Fix auth",
+      "2. Fix billing",
+      "## Open Work & Blockers",
+      "3. Update docs",
+    ].join("\n");
+    const epoch1 = buildCompactionSummary({
+      db,
+      thread: makeThread({ sessionEpoch: 1 }),
+      turns: [
+        turn(0, {
+          origin: "user",
+          userMessage: requestWithHeadings,
+          assistantMessage: "Started working on auth.",
+        }),
+      ],
+    });
+    const epoch2 = buildCompactionSummary({
+      db,
+      thread: makeThread({ sessionEpoch: 2, activeSummary: epoch1 }),
+      turns: [
+        turn(1, {
+          sessionEpoch: 2,
+          origin: "user",
+          userMessage: "ok",
+          assistantMessage: "Continuing.",
+        }),
+      ],
+    });
+    const goal = sectionText(epoch2, "Goal / Focus");
+    expect(goal).toContain("1. Fix auth");
+    expect(goal).toContain("2. Fix billing");
+    expect(goal).toContain("3. Update docs");
+    expect(sectionText(epoch2, "Open Work & Blockers")).not.toContain("3. Update docs");
+  });
+
+  it("shrinks the goal budget so live state sections are never truncated", () => {
+    const db = makeDb();
+    const now = "2026-12-01T00:00:00Z";
+    const thread = makeThread({ sessionEpoch: 1 });
+    const agentId = AgentId.make("agent-1");
+    db.query(
+      "INSERT INTO projects (id, name, path, is_git_repo, default_branch, created_at, updated_at) VALUES (?, 'repo', '/tmp/repo', 1, 'main', ?, ?)",
+    ).run(thread.projectId, now, now);
+    insertThreadRow(db, {
+      id: thread.id,
+      projectId: thread.projectId,
+      projectName: thread.projectName,
+      title: thread.title,
+      runtime: thread.runtime,
+      branch: thread.branch,
+      cwd: thread.cwd,
+      modelSelection: thread.modelSelection,
+      runtimeMode: thread.runtimeMode,
+      interactionMode: thread.interactionMode,
+      status: thread.status,
+      now,
+    });
+    insertAgent(db, {
+      id: agentId,
+      projectId: thread.projectId,
+      projectName: thread.projectName,
+      projectPath: thread.cwd,
+      name: "Lead",
+      purpose: "Ship",
+      primaryThreadId: thread.id,
+      runtime: "local",
+      modelSelection: thread.modelSelection,
+      modelStack: {},
+      instructionsMd: "",
+      pinned: false,
+      needsAttention: false,
+      createdAt: now,
+      updatedAt: now,
+    });
+    for (let i = 0; i < 6; i += 1) {
+      insertMemory(db, {
+        id: AgentMemoryId.make(`mem-${i}`),
+        agentId,
+        category: "decision",
+        title: `Invariant ${i}`,
+        content: "i".repeat(160),
+        pinned: true,
+        source: "user",
+        createdAt: now,
+        updatedAt: now,
+      });
+    }
+    for (let i = 0; i < 6; i += 1) {
+      insertIssue(db, {
+        id: AgentIssueId.make(`iss-${i}`),
+        agentId,
+        key: `AUTO-${i + 1}`,
+        title: `Critical open issue ${i + 1}`,
+        description: "",
+        state: "in_progress",
+        priority: "high",
+        assignee: { kind: "agent", agentId },
+        createdBy: "user",
+        labels: [],
+        createdAt: now,
+        updatedAt: now,
+      });
+    }
+
+    const hugeRequest = Array.from(
+      { length: 40 },
+      (_, i) => `${i + 1}. Complete huge release checklist item ${i + 1} ${"q".repeat(55)}`,
+    ).join("\n");
+    const summary = buildCompactionSummary({
+      db,
+      thread,
+      turns: [
+        turn(0, {
+          origin: "user",
+          userMessage: hugeRequest,
+          assistantMessage: "Merged item 1. Remaining: items 2 through 40.",
+        }),
+      ],
+    });
+    expect(summary.length).toBeLessThanOrEqual(MAX_SUMMARY_CHARS);
+    expect(summary).toContain("## Open Issues");
+    expect(summary).toContain("AUTO-1");
   });
 });

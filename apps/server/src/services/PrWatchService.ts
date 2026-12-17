@@ -88,6 +88,30 @@ interface PrWatchServiceOptions {
   readonly enablePolling?: boolean;
 }
 
+const rewatchBaseline = (prev: PrSnapshot): PrSnapshot => {
+  const nonFailedChecks = prev.checks.filter((c) => c.status !== "failed");
+  return {
+    ...prev,
+    state: "open",
+    mergeable: "unknown",
+    checks: nonFailedChecks,
+    passedChecks: nonFailedChecks.filter((c) => c.status === "passed").length,
+    failedChecks: 0,
+    pendingChecks: nonFailedChecks.filter((c) => c.status === "pending").length,
+  };
+};
+
+const firstPollRetryBaseline = (snapshot: PrSnapshot): PrSnapshot => ({
+  ...snapshot,
+  state: "open",
+  mergeable: "unknown",
+  headSha: "",
+  checks: [],
+  passedChecks: 0,
+  failedChecks: 0,
+  pendingChecks: 0,
+});
+
 const failWatch = (reason: PrWatchErrorReason, detail: string) =>
   Effect.fail(new PrWatchError({ reason, detail }));
 const mapPollErr = (err: PrPollingError): PrWatchError =>
@@ -208,9 +232,13 @@ const makePrWatchService = (options?: PrWatchServiceOptions) =>
         .get(input.threadId, target.repo, target.number);
       const id = existing ? PrWatchId.make(existing.id) : PrWatchId.make(crypto.randomUUID());
       if (existing) {
+        const previousSnapshot = rowToWatch(existing).lastSnapshot;
+        const baseline = previousSnapshot
+          ? JSON.stringify(rewatchBaseline(previousSnapshot))
+          : null;
         db.query(
-          "UPDATE pr_watches SET forge = ?, url = ?, until_mode = ?, status = 'watching', last_error = NULL, last_snapshot_json = NULL, last_head_sha = NULL, last_wake_reason = NULL, updated_at = ? WHERE id = ?",
-        ).run(target.forge, target.url, until, now, id);
+          "UPDATE pr_watches SET forge = ?, url = ?, until_mode = ?, status = 'watching', last_error = NULL, last_snapshot_json = ?, last_head_sha = NULL, last_wake_reason = NULL, updated_at = ? WHERE id = ?",
+        ).run(target.forge, target.url, until, baseline, now, id);
       } else {
         db.query(
           "INSERT INTO pr_watches (id, thread_id, project_id, forge, repo, pr_number, url, title, until_mode, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, '', ?, 'watching', ?, ?)",
@@ -336,6 +364,12 @@ const makePrWatchService = (options?: PrWatchServiceOptions) =>
             ),
           );
         if (!dispatched || disposed) {
+          if (!disposed && existing.lastSnapshot === undefined) {
+            db.query("UPDATE pr_watches SET last_snapshot_json = ? WHERE id = ?").run(
+              JSON.stringify(firstPollRetryBaseline(snapshot)),
+              watchId,
+            );
+          }
           const updated = readWatch(db, watchId) ?? existing;
           return updated;
         }

@@ -81,16 +81,6 @@ const extractActiveRequestBlock = (
   };
 };
 
-const latestRequestFromTranscript = (transcript: string): string | undefined => {
-  const blocks = transcript.split(/\n{2,}/);
-  for (let index = blocks.length - 1; index >= 0; index -= 1) {
-    const match = /^User: ([\s\S]*?)(?=\n(?:Assistant|Tools):|$)/.exec(blocks[index]!.trim());
-    const text = match?.[1]?.trim();
-    if (text) return text;
-  }
-  return undefined;
-};
-
 /** The newest turns of the epoch that fit the budget, oldest first. */
 export const buildEpochTranscript = (turns: ReadonlyArray<ThreadTurn>): string => {
   const active = findLatestSubstantiveUserRequest(turns);
@@ -127,8 +117,7 @@ export const buildSummarizerPrompt = (input: {
   const activeText =
     input.activeRequest?.trim() ||
     (input.turns ? findLatestSubstantiveUserRequest(input.turns)?.text : undefined) ||
-    extracted.activeRequest ||
-    latestRequestFromTranscript(extracted.transcript);
+    extracted.activeRequest;
   const activeRequest = activeText ? protectBlockText(boundActiveRequest(activeText)) : undefined;
   return [
     "You write the handoff note a coding agent reads after its context window resets. The agent will see only this note, its pinned memories, and its scratchpad, so anything you leave out is lost.",

@@ -298,28 +298,49 @@ describe("PrWatchService", () => {
     );
   });
 
-  it("clears the previous snapshot when re-watching the same commit so it wakes again", async () => {
+  it("wakes again on re-watch of the same commit while keeping review comment baseline", async () => {
+    let comments: Array<Record<string, unknown>> = [];
     await withHarness(
       (argv) =>
-        argv[1] === "pr" ? { exitCode: 0, stdout: makeGhPr() } : { exitCode: 0, stdout: "[]" },
+        argv[1] === "pr"
+          ? { exitCode: 0, stdout: makeGhPr() }
+          : { exitCode: 0, stdout: JSON.stringify(comments) },
       async (h) => {
         const first = await h.watchAndPoll(PR_URL, "checks");
         expect(first.status).toBe("settled");
         expect(h.dispatched).toHaveLength(1);
 
-        const rewatching = await h.run(
+        // A comment arrives after settle, before switching to until: "merged"
+        comments = [
+          {
+            id: 901,
+            body: "Please also cover the edge case.",
+            user: { login: "reviewer" },
+            created_at: "2026-11-27T12:05:00Z",
+          },
+        ];
+        const rewatchingMerged = await h.run(
+          h.svc.watch({ threadId: THREAD_ID, url: PR_URL, until: "merged" }),
+        );
+        expect(rewatchingMerged.status).toBe("watching");
+        expect(rewatchingMerged.lastWakeReason).toBeUndefined();
+
+        const commentPoll = await h.poll(rewatchingMerged.id);
+        expect(commentPoll.status).toBe("watching");
+        expect(commentPoll.lastWakeReason).toBe("1 new review comment(s) from reviewer");
+        expect(h.dispatched).toHaveLength(2);
+        expect(h.dispatched[1]?.prompt).toContain("Please also cover the edge case.");
+
+        // Re-watching the same commit with until: "checks" still wakes and settles
+        const rewatchingChecks = await h.run(
           h.svc.watch({ threadId: THREAD_ID, url: PR_URL, until: "checks" }),
         );
-        expect(rewatching.status).toBe("watching");
-        expect(rewatching.lastSnapshot).toBeUndefined();
-        expect(rewatching.lastWakeReason).toBeUndefined();
-
-        const second = await h.poll(rewatching.id);
-        expect(second).toMatchObject({
+        const checksPoll = await h.poll(rewatchingChecks.id);
+        expect(checksPoll).toMatchObject({
           status: "settled",
           lastWakeReason: "All CI checks passed",
         });
-        expect(h.dispatched).toHaveLength(2);
+        expect(h.dispatched).toHaveLength(3);
       },
     );
   });
