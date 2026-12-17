@@ -124,6 +124,11 @@ const parseDevinAccountHint = (output: string): string | null => {
   return redactSecrets(hint).slice(0, MAX_HINT_LENGTH) || null;
 };
 
+export const grokModelsRequest = (apiKey: string) => ({
+  url: "https://api.x.ai/v1/models",
+  headers: { Authorization: `Bearer ${apiKey}` },
+});
+
 const CATALOG: Readonly<Record<ProviderKind, CatalogEntry>> = {
   claude: {
     capabilities: {
@@ -266,6 +271,33 @@ const CATALOG: Readonly<Record<ProviderKind, CatalogEntry>> = {
             "User-Agent": "scuttle",
           },
         }),
+      },
+    },
+  },
+  cursor: {
+    capabilities: {
+      login: { kind: "terminal", command: "grok login" },
+      apiKey: {
+        label: "xAI API key",
+        placeholder: "xai-...",
+        docsUrl: "https://console.x.ai/",
+      },
+      signOut: true,
+      installCommand: "curl -fsSL https://x.ai/cli/install.sh | bash",
+    },
+    runtime: {
+      loginArgs: null,
+      signOutArgs: ["logout"],
+      statusCheck: null,
+      accountHint: null,
+      apiKey: {
+        sink: { kind: "env", name: "XAI_API_KEY" },
+        format: /^xai-[A-Za-z0-9_-]{10,}$/,
+        formatHint: "an xAI API key (it starts with xai-)",
+        vendor: "xAI",
+        host: "api.x.ai",
+        rejectStatuses: [401, 403],
+        verify: grokModelsRequest,
       },
     },
   },

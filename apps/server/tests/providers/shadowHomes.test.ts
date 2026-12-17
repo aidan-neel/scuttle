@@ -325,6 +325,20 @@ describe("shadowHomes Antigravity and XDG isolation", () => {
     expect(withConfiguredKey.env.GEMINI_API_KEY).toBe("instance-key");
   });
 
+  it("isolates Grok login files and inherited credentials for a second instance", () => {
+    const root = makeTempDir("scuttle-grok-shadow-");
+    const homePath = NodePath.join(root, "work");
+    const { env } = materializeProviderRuntime(
+      { instanceId: "cursor-work", kind: "cursor", dataDir: root, homePath },
+      { baseEnv: { XAI_API_KEY: "personal", GROK_HOME: root, CURSOR_API_KEY: "personal" } },
+    );
+
+    expect(env.GROK_HOME).toBe(homePath);
+    expect(env.XAI_API_KEY).toBeUndefined();
+    expect(env.CURSOR_API_KEY).toBeUndefined();
+    expect(env.XDG_CONFIG_HOME).toBe(NodePath.join(homePath, "config"));
+  });
+
   it("isolates Devin credentials and only passes keys configured for that account", () => {
     const root = makeTempDir("scuttle-devin-shadow-");
     const shadowHomePath = NodePath.join(root, "shadow");

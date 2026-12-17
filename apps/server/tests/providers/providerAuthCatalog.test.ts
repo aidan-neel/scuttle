@@ -18,6 +18,7 @@ const KINDS: ReadonlyArray<ProviderKind> = [
   "copilot",
   "muse",
   "devin",
+  "cursor",
 ];
 
 const snapshot = (
@@ -102,6 +103,20 @@ describe("auth catalog", () => {
     });
   });
 
+  it("offers Grok terminal login and verifies xAI keys against the model list", () => {
+    expect(getAuthCapabilities("cursor").login).toEqual({
+      kind: "terminal",
+      command: "grok login",
+    });
+    const spec = getAuthRuntimeSpec("cursor");
+    expect(spec.signOutArgs).toEqual(["logout"]);
+    expect(spec.apiKey?.sink).toEqual({ kind: "env", name: "XAI_API_KEY" });
+    expect(spec.apiKey?.verify("fixture")).toEqual({
+      url: "https://api.x.ai/v1/models",
+      headers: { Authorization: "Bearer fixture" },
+    });
+  });
+
   it("recognizes Devin accounts, signed-out status, and API key verification", () => {
     expect(getAuthCapabilities("devin").login).toEqual({
       kind: "terminal",
@@ -126,6 +141,7 @@ describe("auth catalog", () => {
       "codex",
       "muse",
       "devin",
+      "cursor",
     ]);
     expect(getAuthRuntimeSpec("claude").signOutArgs).toEqual(["auth", "logout"]);
     expect(getAuthRuntimeSpec("codex").signOutArgs).toEqual(["logout"]);

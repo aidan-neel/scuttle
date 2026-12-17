@@ -256,6 +256,9 @@ export const resolveExecutable = (
   );
 };
 
+export const cursorAlias = (path: string | undefined) =>
+  path?.match(/(?:^|[\\/])(cursor-agent|agent)(?:\.exe|\.cmd|\.bat)?$/i)?.[1];
+
 export const tokenizeLaunchArgs = (raw: string): ReadonlyArray<string> => {
   const trimmed = raw.trim();
   if (trimmed.length === 0) return [];
