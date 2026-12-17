@@ -31,6 +31,7 @@ struct ProviderCatalogTests {
         let catalog = ProviderCatalog([WorkspacePool.Target(id: "pc", name: "PC", workspace: workspace)])
 
         #expect(catalog.rows.map { $0.primary.provider.displayName } == ["Grok Build", "Work"])
+        #expect(ProviderCatalog.brandName(for: "cursor") == "Grok Build")
     }
 
     @Test func devinCatalogPreservesInstanceNamesAndFallsBackToTheBrand() {
