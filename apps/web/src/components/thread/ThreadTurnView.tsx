@@ -251,7 +251,8 @@ export const ThreadTurnView = memo(function ThreadTurnView({
     streaming,
   );
   const hasReply = replyText.trim().length > 0;
-  const botReply = lead !== null && (typing || hasReply || sentImages.length > 0);
+  const hasMessages = typing || hasReply || sentImages.length > 0;
+  const botReply = lead !== null && hasMessages;
   // A turn mounts either as a landing one or as a settled one, and keeps that frame for its life.
   const [landing] = useState(entering);
   const [liveAtMount] = useState(streaming);
@@ -286,7 +287,7 @@ export const ThreadTurnView = memo(function ThreadTurnView({
 
   const messages = (
     <>
-      {(hasReply || liveAtMount) && (
+      {hasReply && (
         <div data-transcript-row="" className="response-prose">
           <MessageMarkdown bubbles={botReply} content={replyText} />
         </div>
@@ -384,7 +385,14 @@ export const ThreadTurnView = memo(function ThreadTurnView({
 
         {questions.map(renderApproval)}
 
-        <div data-assistant-messages="" className={cn("relative empty:hidden", botReply && "ml-8")}>
+        <div
+          data-assistant-messages=""
+          className={cn(
+            "relative",
+            !hasMessages && visualizations.length === 0 && "hidden",
+            botReply && "ml-8",
+          )}
+        >
           {botReply && latestReply && (
             <div data-reply-avatar="" className="absolute bottom-1 -left-8 mb-0">
               <BotIdenticon avatar={lead.avatar} size="md" />

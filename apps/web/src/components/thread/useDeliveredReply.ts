@@ -93,7 +93,8 @@ export function useDeliveredReply(turn: ThreadTurn) {
     }
   }
 
-  const done = !running && text.slice(content.length).trim() === "";
+  const pending = text.slice(content.length).trim().length > 0;
+  const done = !running && !pending;
   if (
     done ||
     !same ||
@@ -104,5 +105,5 @@ export function useDeliveredReply(turn: ThreadTurn) {
   ) {
     setSent({ id: turn.id, live: !done, boundary, content, delay: done ? 0 : nextDelay });
   }
-  return { content, typing: !paused && !done };
+  return { content, typing: !paused && pending };
 }

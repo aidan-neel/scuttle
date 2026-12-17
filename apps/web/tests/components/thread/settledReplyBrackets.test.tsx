@@ -51,6 +51,15 @@ describe("a reply that stopped or failed", () => {
 });
 
 describe("message delivery", () => {
+  it("shows work without a reply row while the assistant has no text", () => {
+    for (const text of ["", " \r\n\t"]) {
+      const html = render(turn(text, "running"));
+      expect(html).toContain('data-work-row="working"');
+      expect(html).not.toContain("data-typing-bubble");
+      expect(html).not.toContain("response-prose");
+    }
+  });
+
   it("shows a typing bubble instead of an unfinished paragraph", () => {
     const first = render(turn("The first", "running"));
     expect(first).toContain("data-typing-bubble");

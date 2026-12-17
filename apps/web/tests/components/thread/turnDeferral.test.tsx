@@ -118,6 +118,33 @@ describe("paced replies", () => {
     await update(status === "running" ? "" : text, status);
   };
 
+  test("stays quiet while thinking or between tools after delivering a paragraph", async () => {
+    await mount();
+    checkReply([], false);
+    const activity = {
+      threadId: TURN.threadId,
+      turnId: TURN.id,
+      id: ActivityId.make("work"),
+      label: "Work",
+      activeLabel: "Working",
+      startedAt: TURN.startedAt,
+    };
+    for (const step of [
+      { kind: "command", status: "completed" },
+      { kind: "thinking", status: "running" },
+    ] as const) {
+      await render(true, {
+        ...TURN,
+        status: "running",
+        assistantMessage: "First.\n\n ",
+        activities: [{ ...activity, ...step }],
+      });
+      checkReply(["First."], false);
+    }
+    await update("First.\n\nNext");
+    checkReply(["First."], true);
+  });
+
   test("holds back an unfinished paragraph until completion and the gap have both passed", async () => {
     await mount();
     await update("First");
@@ -139,7 +166,7 @@ describe("paced replies", () => {
     await advance(899);
     checkReply([long], true);
     await advance(1);
-    checkReply([long, "Two"], true);
+    checkReply([long, "Two"], false);
     await advance(1000);
     await update(long + "\n\nTwo\n\nThree", "completed");
     checkReply([long, "Two", "Three"], false);
@@ -224,6 +251,8 @@ describe("paced replies", () => {
     });
     checkReply(["One", "Two", "Three"], false);
     await update(text);
+    checkReply(["One", "Two", "Three"], false);
+    await update(text + "\n\nFour");
     checkReply(["One", "Two", "Three"], true);
     await render(true, {
       ...TURN,
