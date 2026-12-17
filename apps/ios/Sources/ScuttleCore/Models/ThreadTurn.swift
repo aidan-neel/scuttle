@@ -55,6 +55,7 @@ public struct ThreadTurn: Codable, Sendable, Equatable, Identifiable {
         self.assistantAttachments = assistantAttachments
         self.assistantMessage = assistantMessage
         self.thinkingText = thinkingText
+
         self.status = status
         self.startedAt = startedAt
         self.completedAt = completedAt
@@ -62,6 +63,7 @@ public struct ThreadTurn: Codable, Sendable, Equatable, Identifiable {
         self.costUsd = costUsd
         self.usage = usage
         self.error = error
+
         self.modelSelection = modelSelection
         self.activities = activities
         self.approvals = approvals

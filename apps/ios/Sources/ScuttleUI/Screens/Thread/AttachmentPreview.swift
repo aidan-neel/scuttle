@@ -89,6 +89,7 @@ struct AttachmentPreview: View {
 
     nonisolated private static func temporaryFile(_ bytes: Data, name: String, image: Bool) async throws -> URL {
         var filename = (name as NSString).lastPathComponent
+
         if filename.isEmpty || filename == "." || filename == ".." || filename == "/" {
             filename = "Attachment"
         }
@@ -99,9 +100,11 @@ struct AttachmentPreview: View {
             filename = (filename as NSString).deletingPathExtension + "." + ext
         }
 
-        let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory)
+        let temporary = FileManager.default.temporaryDirectory
+        let directory = temporary.appending(path: UUID().uuidString, directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
         let url = directory.appending(component: filename)
+
         do {
             try bytes.write(to: url, options: .atomic)
             return url
