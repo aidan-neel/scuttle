@@ -206,7 +206,7 @@ extension ScuttleStore {
                 modelSelection: model,
                 runtimeMode: runtimeMode,
                 interactionMode: interactionMode,
-                attachments: try await client.uploadPhotos(photos)
+                attachments: try await client.uploadAttachments(photos)
             )
         )
         if let envId {
@@ -272,7 +272,7 @@ extension ScuttleStore {
                 modelSelection: modelSelection,
                 runtimeMode: runtimeMode,
                 interactionMode: interactionMode,
-                attachments: photos.isEmpty ? existingAttachments : try await client.uploadPhotos(photos)
+                attachments: photos.isEmpty ? existingAttachments : try await client.uploadAttachments(photos)
             )
         )
         let startedTurnId: String? = if case .started(let turn) = outcome { turn.id } else { nil }

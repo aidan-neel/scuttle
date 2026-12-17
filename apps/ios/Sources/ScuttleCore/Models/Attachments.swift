@@ -26,6 +26,6 @@ public struct AssistantAttachment: Codable, Sendable, Equatable, Identifiable {
     public var formattedSize: String { attachmentSize(sizeBytes) }
 }
 
-private func attachmentSize(_ bytes: Int) -> String {
+func attachmentSize(_ bytes: Int) -> String {
     ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .file)
 }

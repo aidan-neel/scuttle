@@ -190,7 +190,7 @@ struct UserBubble: View {
             } else if let environment = store.activeEnvironmentId {
                 ForEach(imageIDs, id: \.self) { id in
                     PhotoTile(id: id, size: 148) {
-                        try await store.photoData(id, environmentId: environment)
+                        try await store.attachmentData(id, environmentId: environment)
                     }
                 }
             }
