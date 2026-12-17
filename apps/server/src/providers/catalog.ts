@@ -194,6 +194,18 @@ const BUILT_IN_PROVIDERS: ReadonlyArray<BuiltInProviderSpec> = [
       { slug: "mistral-large-latest", name: "Mistral Large", efforts: [] },
     ],
   },
+  {
+    id: ProviderId.make("cursor"),
+    kind: "cursor",
+    name: "Grok Build",
+    defaultBinary: "grok",
+    setupHint:
+      "Install Grok Build (`curl -fsSL https://x.ai/cli/install.sh | bash`) and run `grok login` or set XAI_API_KEY.",
+    fallbackModels: [
+      { slug: "grok-4.7", name: "Grok 4.7", isDefault: true, efforts: [] },
+      { slug: "grok-code-fast-1", name: "Grok Code Fast 1", efforts: [] },
+    ],
+  },
 ];
 
 export const getBuiltInProviderSpec = (kind: ProviderKind): BuiltInProviderSpec => {
@@ -247,8 +259,18 @@ export const resolveExecutable = (
 
   const searchPath = toolPath(options.env ?? process.env, options);
 
-  return Bun.which(candidate, { PATH: searchPath }) ?? undefined;
+  const resolved = Bun.which(candidate, { PATH: searchPath });
+  if (resolved || configuredBinary.trim() || defaultBinary !== "grok") return resolved ?? undefined;
+
+  return (
+    Bun.which("cursor-agent", { PATH: searchPath }) ??
+    Bun.which("agent", { PATH: searchPath }) ??
+    undefined
+  );
 };
+
+export const cursorAlias = (path: string | undefined) =>
+  path?.match(/(?:^|[\\/])(cursor-agent|agent)(?:\.exe|\.cmd|\.bat)?$/i)?.[1];
 
 export const tokenizeLaunchArgs = (raw: string): ReadonlyArray<string> => {
   const trimmed = raw.trim();

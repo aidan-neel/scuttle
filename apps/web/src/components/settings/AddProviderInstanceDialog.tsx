@@ -52,6 +52,11 @@ const KIND_OPTIONS: ReadonlyArray<PickerOption<ProviderKind>> = [
     icon: <BrandLogo brand="muse" className="size-[0.9375rem]" />,
   },
   {
+    value: "cursor",
+    label: "Grok Build",
+    icon: <BrandLogo brand="cursor" className="size-[0.9375rem]" />,
+  },
+  {
     value: "devin",
     label: "Devin",
     icon: <BrandLogo brand="devin" className="size-[0.9375rem]" />,

@@ -104,7 +104,9 @@ public struct ProviderSnapshot: Codable, Sendable, Equatable, Identifiable {
     }
 
     public var displayName: String {
-        name ?? kind.replacingOccurrences(of: "-", with: " ").capitalized
+        if let name { return name }
+        if kind == "cursor" { return "Grok Build" }
+        return kind.replacingOccurrences(of: "-", with: " ").capitalized
     }
     public var isReady: Bool {
         guard enabled != false else { return false }

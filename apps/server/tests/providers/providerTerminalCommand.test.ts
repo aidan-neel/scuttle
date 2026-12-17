@@ -50,6 +50,17 @@ describe("terminalLoginCommand", () => {
     expect(command).toBe("VIBE_HOME='/data/vibe-work' vibe --setup");
   });
 
+  it("passes GROK_HOME for an isolated Grok Build login", () => {
+    const command = terminalLoginCommand({
+      command: "grok login",
+      env: { GROK_HOME: "/data/grok-work" },
+      baseEnv: {},
+      platform: "linux",
+    });
+
+    expect(command).toBe("GROK_HOME='/data/grok-work' grok login");
+  });
+
   it("skips variables the server already has with the same value", () => {
     expect(
       terminalLoginCommand({

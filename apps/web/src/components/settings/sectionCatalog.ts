@@ -279,6 +279,8 @@ export const SETTINGS_CATALOG: ReadonlyArray<SectionGroup> = [
           "devin",
           "mistral",
           "vibe",
+          "cursor",
+          "grok build",
           "antigravity",
           "binary",
           "launch",
@@ -434,6 +436,8 @@ export const SETTINGS_CATALOG: ReadonlyArray<SectionGroup> = [
           "devin",
           "mistral",
           "vibe",
+          "cursor",
+          "grok build",
         ],
       },
       {

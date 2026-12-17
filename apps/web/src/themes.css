@@ -27,6 +27,7 @@
   --usage-muse: #e86ad6;
   --usage-devin: #42c7ee;
   --usage-mistral-vibe: #ff8205;
+  --usage-cursor: #fafafa;
   --usage-token-input: #8a8a93;
   --usage-token-cache-read: #5e5e66;
   --usage-token-cache-write: #b6b6be;
@@ -82,6 +83,7 @@ html[data-appearance="light"] {
   --usage-muse: #b23aa3;
   --usage-devin: #006c95;
   --usage-mistral-vibe: #c2410c;
+  --usage-cursor: #202124;
   --usage-token-input: #8a8a93;
   --usage-token-cache-read: #4f4f57;
   --usage-token-cache-write: #6f86a8;

@@ -398,13 +398,22 @@ const resolveXdgRuntime = (
 ): ResolvedProviderRuntime => {
   const explicitShadow =
     config.shadowHomePath?.trim() ||
-    (config.kind === "muse" || config.kind === "devin" || config.kind === "mistral-vibe"
+    (config.kind === "muse" ||
+    config.kind === "devin" ||
+    config.kind === "mistral-vibe" ||
+    config.kind === "cursor"
       ? config.homePath?.trim()
       : "");
   // OpenCode 2 keeps provider credentials in its database, so only a shadow home may move it.
   const stripKeys = new Set<string>();
   if (config.kind === "opencode" && explicitShadow) stripKeys.add("OPENCODE_DB");
   if (config.kind === "muse" && explicitShadow) stripKeys.add("META_API_KEY");
+  if (config.kind === "cursor" && explicitShadow) {
+    stripKeys.add("XAI_API_KEY");
+    stripKeys.add("CURSOR_API_KEY");
+    stripKeys.add("CURSOR_AUTH_TOKEN");
+    stripKeys.add("GROK_HOME");
+  }
   if (config.kind === "devin" && explicitShadow) {
     stripKeys.add("DEVIN_API_KEY");
     stripKeys.add("WINDSURF_API_KEY");
@@ -421,8 +430,10 @@ const resolveXdgRuntime = (
     env.XDG_CONFIG_HOME = configDir;
     env.XDG_DATA_HOME = dataDir;
     env.XDG_STATE_HOME = stateDir;
-    if (config.kind === "devin" && platform === "win32") env.APPDATA = configDir;
+    if (config.kind === "cursor") env.GROK_HOME = shadowHome;
     if (config.kind === "mistral-vibe") env.VIBE_HOME = shadowHome;
+    if ((config.kind === "devin" || config.kind === "cursor") && platform === "win32")
+      env.APPDATA = configDir;
     return { env, extraLaunchArgs: [], effectiveHomePath: shadowHome, authDir: dataDir };
   }
   const explicitHome = config.homePath?.trim() ?? "";

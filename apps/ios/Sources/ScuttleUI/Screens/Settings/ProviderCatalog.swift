@@ -28,6 +28,7 @@ struct ProviderCatalog {
         case "claude": "Claude Code"
         case "copilot": "GitHub Copilot"
         case "muse": "Muse Code"
+        case "cursor": "Grok Build"
         case "mistral-vibe": "Mistral Vibe"
         default: kind.replacingOccurrences(of: "-", with: " ").capitalized
         }
