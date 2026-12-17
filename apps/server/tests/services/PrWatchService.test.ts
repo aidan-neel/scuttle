@@ -280,4 +280,91 @@ describe("PrWatchService", () => {
       },
     );
   });
+
+  it("wakes and settles on the first poll when checks are already green", async () => {
+    await withHarness(
+      (argv) =>
+        argv[1] === "pr" ? { exitCode: 0, stdout: makeGhPr() } : { exitCode: 0, stdout: "[]" },
+      async (h) => {
+        const watch = await h.watchAndPoll(PR_URL, "checks");
+        expect(watch).toMatchObject({
+          status: "settled",
+          lastWakeReason: "All CI checks passed",
+        });
+        expect(h.dispatched).toHaveLength(1);
+        expect(h.dispatched[0]?.prompt).toContain("All CI checks passed");
+        expect(h.dispatched[0]?.prompt).toContain("Next steps:");
+      },
+    );
+  });
+
+  it("clears the previous snapshot when re-watching the same commit so it wakes again", async () => {
+    await withHarness(
+      (argv) =>
+        argv[1] === "pr" ? { exitCode: 0, stdout: makeGhPr() } : { exitCode: 0, stdout: "[]" },
+      async (h) => {
+        const first = await h.watchAndPoll(PR_URL, "checks");
+        expect(first.status).toBe("settled");
+        expect(h.dispatched).toHaveLength(1);
+
+        const rewatching = await h.run(
+          h.svc.watch({ threadId: THREAD_ID, url: PR_URL, until: "checks" }),
+        );
+        expect(rewatching.status).toBe("watching");
+        expect(rewatching.lastSnapshot).toBeUndefined();
+        expect(rewatching.lastWakeReason).toBeUndefined();
+
+        const second = await h.poll(rewatching.id);
+        expect(second).toMatchObject({
+          status: "settled",
+          lastWakeReason: "All CI checks passed",
+        });
+        expect(h.dispatched).toHaveLength(2);
+      },
+    );
+  });
+
+  it("preserves state on failed wake dispatch, retries, and settles without double-waking", async () => {
+    let checks = [ghCheck("lint", "IN_PROGRESS", null)];
+    let failDispatch = false;
+    await withHarness(
+      (argv) =>
+        argv[1] === "pr"
+          ? { exitCode: 0, stdout: makeGhPr({ statusCheckRollup: checks }) }
+          : { exitCode: 0, stdout: "[]" },
+      async (h) => {
+        const watch = await h.watchAndPoll(PR_URL, "checks");
+        expect(watch.status).toBe("watching");
+        expect(watch.lastSnapshot?.pendingChecks).toBe(1);
+        expect(h.dispatched).toHaveLength(0);
+
+        checks = [ghCheck("lint", "COMPLETED", "SUCCESS")];
+        failDispatch = true;
+        const failed = await h.poll(watch.id);
+        expect(failed.status).toBe("watching");
+        expect(failed.lastSnapshot).toMatchObject({ pendingChecks: 1, passedChecks: 0 });
+        expect(failed.lastWakeReason).toBeUndefined();
+        expect(failed.lastError).toContain("Wake failed: queue unavailable");
+        expect(h.dispatched).toHaveLength(0);
+
+        failDispatch = false;
+        const woke = await h.poll(watch.id);
+        expect(woke).toMatchObject({
+          status: "settled",
+          lastWakeReason: "All CI checks passed",
+        });
+        expect(woke.lastError).toBeUndefined();
+        expect(woke.lastSnapshot?.passedChecks).toBe(1);
+        expect(h.dispatched).toHaveLength(1);
+
+        const third = await h.poll(watch.id);
+        expect(third).toMatchObject({
+          status: "settled",
+          lastWakeReason: "All CI checks passed",
+        });
+        expect(h.dispatched).toHaveLength(1);
+      },
+      { dispatchFailure: () => (failDispatch ? "queue unavailable" : undefined) },
+    );
+  });
 });

@@ -2,7 +2,7 @@ import { describe, expect, it } from "bun:test";
 import { PrWatch } from "@scuttle/contracts";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
-import { dispatchPrWatchMcpTool } from "../../src/mcp/prWatchMcpTools.ts";
+import { dispatchPrWatchMcpTool, PR_WATCH_MCP_TOOLS } from "../../src/mcp/prWatchMcpTools.ts";
 import type { PrWatchServiceShape } from "../../src/services/PrWatchService.ts";
 
 const watch = Schema.decodeUnknownSync(PrWatch)({
@@ -72,5 +72,21 @@ describe("scuttle_pr_unwatch by watchId", () => {
       watchId: "watch-1",
     });
     expect(removed).toEqual(["watch-1"]);
+  });
+});
+
+describe("scuttle_pr_watch tool description", () => {
+  it("explains when to use until checks vs merged", () => {
+    const tool = PR_WATCH_MCP_TOOLS.find((item) => item.name === "scuttle_pr_watch");
+    expect(tool).toBeDefined();
+    expect(tool!.description).toContain('until: "merged"');
+    const properties = tool!.inputSchema.properties;
+    const until =
+      properties && typeof properties === "object" && "until" in properties
+        ? properties.until
+        : undefined;
+    expect(
+      until && typeof until === "object" && "description" in until ? until.description : undefined,
+    ).toContain("no CI checks");
   });
 });

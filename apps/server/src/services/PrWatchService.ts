@@ -209,7 +209,7 @@ const makePrWatchService = (options?: PrWatchServiceOptions) =>
       const id = existing ? PrWatchId.make(existing.id) : PrWatchId.make(crypto.randomUUID());
       if (existing) {
         db.query(
-          "UPDATE pr_watches SET forge = ?, url = ?, until_mode = ?, status = 'watching', last_error = NULL, updated_at = ? WHERE id = ?",
+          "UPDATE pr_watches SET forge = ?, url = ?, until_mode = ?, status = 'watching', last_error = NULL, last_snapshot_json = NULL, last_head_sha = NULL, last_wake_reason = NULL, updated_at = ? WHERE id = ?",
         ).run(target.forge, target.url, until, now, id);
       } else {
         db.query(
@@ -316,6 +316,31 @@ const makePrWatchService = (options?: PrWatchServiceOptions) =>
         diff.wakeReasons.length > 0
           ? diff.wakeReasons.join("; ")
           : (existing.lastWakeReason ?? null);
+
+      if (diff.wakeReasons.length > 0 && !disposed) {
+        const prompt = formatWakePrompt(
+          existing.lastSnapshot,
+          snapshot,
+          diff.wakeReasons,
+          diff.shouldSettle,
+        );
+        const dispatched = yield* threads
+          .dispatchTurn(existing.threadId, { prompt, mode: "queue" }, { origin: "system" })
+          .pipe(
+            Effect.as(true),
+            Effect.catch((err) =>
+              Effect.sync(() => {
+                recordError(watchId, `Wake failed: ${err.message}`, now);
+                return false;
+              }),
+            ),
+          );
+        if (!dispatched || disposed) {
+          const updated = readWatch(db, watchId) ?? existing;
+          return updated;
+        }
+      }
+
       db.query(
         "UPDATE pr_watches SET title = ?, url = ?, status = ?, last_head_sha = ?, last_snapshot_json = ?, last_wake_reason = ?, last_error = NULL, last_checked_at = ?, updated_at = ? WHERE id = ?",
       ).run(
@@ -329,22 +354,6 @@ const makePrWatchService = (options?: PrWatchServiceOptions) =>
         now,
         watchId,
       );
-
-      if (diff.wakeReasons.length > 0 && !disposed) {
-        const prompt = formatWakePrompt(
-          existing.lastSnapshot,
-          snapshot,
-          diff.wakeReasons,
-          diff.shouldSettle,
-        );
-        yield* threads
-          .dispatchTurn(existing.threadId, { prompt, mode: "queue" }, { origin: "system" })
-          .pipe(
-            Effect.catch((err) =>
-              Effect.sync(() => recordError(watchId, `Wake failed: ${err.message}`, now)),
-            ),
-          );
-      }
       const updated = readWatch(db, watchId) ?? existing;
       if (!disposed) eventBus.publishSync({ kind: "prWatch.updated", watch: updated });
       return updated;
