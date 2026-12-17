@@ -30,6 +30,48 @@ export const bindingVersion = (db: Database, table: "agents" | "threads", id: st
     )
     .get(id)?.binding_version ?? 0;
 
+export const applyThreadMetadata = (db: Database, t: CloudThread) => {
+  if (!readThreadById(db, t.id)) return null;
+  db.query(
+    `UPDATE threads
+     SET title=?, settled_at=?, pinned_at=?, archived_at=?, unread_at=?, updated_at=?
+     WHERE id=?`,
+  ).run(t.title, t.settledAt, t.pinnedAt, t.archivedAt, t.unreadAt, t.updatedAt, t.id);
+
+  return readThreadById(db, t.id);
+};
+
+export const applyAgentMetadata = (db: Database, a: CloudAgent) => {
+  if (!readAgentById(db, a.id)) return null;
+  db.query(
+    "UPDATE agents SET name=?, purpose=?, pinned=?, needs_attention=?, updated_at=? WHERE id=?",
+  ).run(a.name, a.purpose, a.pinned ? 1 : 0, a.needsAttention ? 1 : 0, a.updatedAt, a.id);
+
+  return readAgentById(db, a.id);
+};
+
+export const removeLocalThread = (db: Database, id: string) => {
+  const existing = readThreadById(db, id);
+  if (!existing) return null;
+  const running = db
+    .query<{ readonly present: number }, [string]>(
+      "SELECT 1 AS present FROM turns WHERE thread_id = ? AND status = 'running' LIMIT 1",
+    )
+    .get(id);
+  if (running) return null;
+  db.query("DELETE FROM threads WHERE id = ?").run(id);
+
+  return existing;
+};
+
+export const removeLocalAgent = (db: Database, id: string) => {
+  const existing = readAgentById(db, id);
+  if (!existing) return null;
+  db.query("DELETE FROM agents WHERE id = ?").run(id);
+
+  return existing;
+};
+
 export const fenceThread = (db: Database, thread: CloudThread) => {
   const result = db
     .query(`UPDATE threads SET environment_id=?,environment_name=?,binding_version=?,

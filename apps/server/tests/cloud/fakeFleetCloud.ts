@@ -10,6 +10,8 @@ import {
   SwapCloudEnvironmentRequest,
   SyncCloudAgentsRequest,
   SyncCloudThreadsRequest,
+  UpdateCloudAgentRequest,
+  UpdateCloudThreadRequest,
 } from "@scuttle/contracts";
 import * as Schema from "effect/Schema";
 import { CLOUD_URL, json, makeFakeCloud, standardHandler } from "./cloudHarness.ts";
@@ -32,10 +34,24 @@ export const makeFleetCloud = () => {
   const turns = new Map<string, CloudTurn>();
   let context: CloudGlobalAgentContext = { content: "", updatedAt: null };
   const online = new Set<string>();
+  let clock = Date.now();
+  const stamp = () => {
+    clock = Math.max(clock + 1, Date.now());
+
+    return new Date(clock).toISOString();
+  };
 
   const fake = makeFakeCloud((call) => {
     const { pathname: path } = new URL(call.url);
-    const syncedAt = new Date().toISOString();
+    const syncedAt = stamp();
+    const newer = <A extends { readonly bindingVersion: number; readonly updatedAt: string }>(
+      current: A | undefined,
+      incoming: A,
+    ) =>
+      !current ||
+      current.bindingVersion < incoming.bindingVersion ||
+      (current.bindingVersion === incoming.bindingVersion &&
+        Date.parse(current.updatedAt) <= Date.parse(incoming.updatedAt));
     const parse = <A>(schema: Schema.Decoder<A>) =>
       Schema.decodeUnknownSync(schema)(JSON.parse(call.body ?? "{}"), strictParseOptions);
 
@@ -68,7 +84,7 @@ export const makeFleetCloud = () => {
     if (path === "/v1/agents/sync" || path === "/v1/agents") {
       if (call.method === "POST") {
         for (const a of parse(SyncCloudAgentsRequest).agents) {
-          if ((agents.get(a.id)?.bindingVersion ?? 0) <= a.bindingVersion) agents.set(a.id, a);
+          if (newer(agents.get(a.id), a)) agents.set(a.id, a);
         }
       }
 
@@ -78,7 +94,7 @@ export const makeFleetCloud = () => {
       if (call.method === "POST") {
         const batch = parse(SyncCloudThreadsRequest);
         for (const t of batch.threads) {
-          if ((threads.get(t.id)?.bindingVersion ?? 0) <= t.bindingVersion) threads.set(t.id, t);
+          if (newer(threads.get(t.id), t)) threads.set(t.id, t);
         }
         for (const t of batch.turns ?? []) turns.set(t.turnId, t);
       }
@@ -92,6 +108,35 @@ export const makeFleetCloud = () => {
     if (!row) return json({ error: "missing" }, 404);
     if (call.method === "GET")
       return json({ thread: row, turns: [...turns.values()].filter((t) => t.threadId === id) });
+    if (call.method === "DELETE") {
+      const timestamp = stamp();
+      if (kind === "agents") {
+        const current = agents.get(id);
+        if (current) agents.set(id, { ...current, deletedAt: timestamp, updatedAt: timestamp });
+      } else {
+        const current = threads.get(id);
+        if (current) threads.set(id, { ...current, deletedAt: timestamp, updatedAt: timestamp });
+      }
+
+      return new Response(null, { status: 204 });
+    }
+    if (call.method === "PATCH") {
+      const timestamp = stamp();
+      if (kind === "agents") {
+        const current = agents.get(id);
+        if (!current) return json({ error: "missing" }, 404);
+        const updated = { ...current, ...parse(UpdateCloudAgentRequest), updatedAt: timestamp };
+        agents.set(id, updated);
+
+        return json(updated);
+      }
+      const current = threads.get(id);
+      if (!current) return json({ error: "missing" }, 404);
+      const updated = { ...current, ...parse(UpdateCloudThreadRequest), updatedAt: timestamp };
+      threads.set(id, updated);
+
+      return json(updated);
+    }
 
     const input = parse(SwapCloudEnvironmentRequest);
     if (input.expectedBindingVersion && input.expectedBindingVersion !== row.bindingVersion)

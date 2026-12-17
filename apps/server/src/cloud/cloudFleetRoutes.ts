@@ -3,6 +3,8 @@ import {
   CloudThreadsQuery,
   strictParseOptions,
   SwapCloudEnvironmentRequest,
+  UpdateCloudAgentRequest,
+  UpdateCloudThreadRequest,
 } from "@scuttle/contracts";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -45,9 +47,41 @@ export const handleCloudFleetRequest = (request: Request, url: URL) =>
     if (method === "POST" && pathname === "/api/cloud/fleet/sync")
       return yield* respondEmpty(fleet.sync());
 
-    const detail = /^\/api\/cloud\/threads\/([^/]+)$/.exec(pathname);
-    if (method === "GET" && detail?.[1])
-      return yield* respond(decodeId(detail[1]).pipe(Effect.flatMap(fleet.getCloudThreadDetail)));
+    const record = /^\/api\/cloud\/(agents|threads)\/([^/]+)$/.exec(pathname);
+    const readsThread = method === "GET" && record?.[1] === "threads";
+    if (record?.[2] && (readsThread || method === "PATCH" || method === "DELETE")) {
+      const kind = record[1] === "agents" ? "agents" : "threads";
+      const id = decodeId(record[2]);
+      if (method === "GET" && kind === "threads")
+        return yield* respond(id.pipe(Effect.flatMap(fleet.getCloudThreadDetail)));
+      if (method === "DELETE")
+        return yield* respondEmpty(
+          id.pipe(
+            Effect.flatMap((key) =>
+              kind === "agents" ? fleet.deleteCloudAgent(key) : fleet.deleteCloudThread(key),
+            ),
+          ),
+        );
+      if (kind === "agents") {
+        return yield* respond(
+          Effect.gen(function* () {
+            const key = yield* id;
+            const body = yield* readStrict(request, UpdateCloudAgentRequest);
+
+            return yield* fleet.updateCloudAgent(key, body);
+          }),
+        );
+      }
+
+      return yield* respond(
+        Effect.gen(function* () {
+          const key = yield* id;
+          const body = yield* readStrict(request, UpdateCloudThreadRequest);
+
+          return yield* fleet.updateCloudThread(key, body);
+        }),
+      );
+    }
 
     const swap = /^\/api\/cloud\/(agents|threads)\/([^/]+)\/environment$/.exec(pathname);
     if (method !== "POST" || !swap?.[2]) return null;
