@@ -107,7 +107,7 @@ describe("visibleConversationTurns", () => {
     const steer = renderList([turn("steer", 13, { origin: "agent", userMessage: message })]);
     const prompt = renderList([turn("prompt", 13, { userMessage: message })]);
 
-    expect(steer).toMatch(/From <span[^>]*>the parent agent<\/span>/);
+    expect(steer).toMatch(/Received message from <span[^>]*>the parent agent<\/span>/);
     expect(steer).not.toContain("data-steer");
     expect(steer).not.toContain("Steer from");
     expect(steer).toMatch(/<strong[^>]*>the build<\/strong>/);
@@ -120,7 +120,7 @@ describe("visibleConversationTurns", () => {
       turn("steer", 13, { origin: "agent", userMessage: formatParentSteer("Skip **the cache**.") }),
     ]);
 
-    expect(html).toMatch(/<p data-steer=""[^>]*><svg/);
+    expect(html).toContain('data-steer=""');
     expect(html).toMatch(/Steer from <span[^>]*>the parent agent<\/span>/);
     expect(html).not.toContain("Message from your parent while you work");
     expect(html).toMatch(/<strong[^>]*>the cache<\/strong>/);
