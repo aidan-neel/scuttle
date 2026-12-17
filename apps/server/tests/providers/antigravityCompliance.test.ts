@@ -12,6 +12,7 @@ import * as ServerConfig from "../../src/config.ts";
 import { applyScuttleMigrations } from "../../src/persistence/migrations.ts";
 import * as Sqlite from "../../src/persistence/Sqlite.ts";
 import { createAcpAdapter } from "../../src/providers/acpAdapter.ts";
+import { antigravityProbeEnv } from "../../src/providers/antigravityPolicy.ts";
 import { materializeProviderRuntime } from "../../src/providers/shadowHomes.ts";
 import { wrapPromptForThread } from "../../src/services/agent/agentContext.ts";
 import { insertAgent } from "../../src/services/agent/agentStore.ts";
@@ -20,6 +21,14 @@ import * as ProviderService from "../../src/services/ProviderService.ts";
 import { insertThreadRow } from "../../src/services/threadStore.ts";
 
 const writeFakeAcpScript = (dir: string, filename: string, body: string): string => {
+  if (process.platform === "win32") {
+    const entryPath = NodePath.join(dir, `${filename}.mjs`);
+    const cmdPath = NodePath.join(dir, `${filename}.cmd`);
+    NodeFS.writeFileSync(entryPath, `${body}\n`);
+    NodeFS.writeFileSync(cmdPath, `@echo off\r\n"${process.execPath}" "${entryPath}" %*\r\n`);
+    return cmdPath;
+  }
+
   const scriptPath = NodePath.join(dir, filename);
   NodeFS.writeFileSync(scriptPath, `#!/usr/bin/env bun\n${body}\n`, { mode: 0o755 });
   return scriptPath;
@@ -89,6 +98,26 @@ describe("Antigravity ACP & runtime compliance", () => {
     expect(personalRt.env.GEMINI_API_KEY).toBeUndefined();
     expect(personalRt.env.GOOGLE_CLOUD_PROJECT).toBeUndefined();
     expect(personalRt.env.GEMINI_HOME).toBeUndefined();
+    expect(personalRt.env.AGY_ACP_ENABLE_OAUTH).toBeUndefined();
+
+    expect(antigravityProbeEnv({ kind: "antigravity" }, {}).AGY_ACP_ENABLE_OAUTH).toBe("1");
+    expect(
+      antigravityProbeEnv({ kind: "antigravity", authMethod: "oauth-personal" }, {})
+        .AGY_ACP_ENABLE_OAUTH,
+    ).toBe("1");
+    expect(
+      antigravityProbeEnv({ kind: "antigravity", authMethod: "gemini-api-key" }, {})
+        .AGY_ACP_ENABLE_OAUTH,
+    ).toBeUndefined();
+    expect(
+      antigravityProbeEnv({ kind: "antigravity", authMethod: "agent-platform" }, {})
+        .AGY_ACP_ENABLE_OAUTH,
+    ).toBeUndefined();
+    expect(
+      antigravityProbeEnv({ kind: "antigravity", authMethod: "oauth-business" }, {})
+        .AGY_ACP_ENABLE_OAUTH,
+    ).toBeUndefined();
+    expect(antigravityProbeEnv({ kind: "opencode" }, {}).AGY_ACP_ENABLE_OAUTH).toBeUndefined();
   });
 
   it("sends explicit ACP authenticate before session/new for gemini-api-key and forwards _meta.antigravity.systemPrompt.append", async () => {
@@ -105,12 +134,13 @@ if (process.argv.includes("--version")) {
   process.exit(0);
 }
 const calls = [];
+let authed = false;
 const rl = (await import("node:readline")).createInterface({ input: process.stdin });
 rl.on("line", (line) => {
   if (!line.trim()) return;
   const msg = JSON.parse(line);
   if (msg.id === undefined) return;
-  calls.push({ method: msg.method, params: msg.params });
+  calls.push({ method: msg.method, params: msg.params, enableOAuth: process.env.AGY_ACP_ENABLE_OAUTH ?? null });
   NodeFS.writeFileSync(${JSON.stringify(logPath)}, JSON.stringify(calls));
   if (msg.method === "initialize") {
     process.stdout.write(JSON.stringify({ jsonrpc: "2.0", id: msg.id, result: { protocolVersion: 1 } }) + "\\n");
@@ -118,12 +148,17 @@ rl.on("line", (line) => {
     if (process.env.FAIL_AUTH === "1") {
       process.stdout.write(JSON.stringify({ jsonrpc: "2.0", id: msg.id, error: { code: -32000, message: "Missing GEMINI_API_KEY" } }) + "\\n");
     } else {
+      authed = true;
       process.stdout.write(JSON.stringify({ jsonrpc: "2.0", id: msg.id, result: {} }) + "\\n");
     }
   } else if (msg.method === "session/resume" || msg.method === "session/load") {
     process.stdout.write(JSON.stringify({ jsonrpc: "2.0", id: msg.id, error: { code: -32000, message: "expired" } }) + "\\n");
   } else if (msg.method === "session/new") {
-    process.stdout.write(JSON.stringify({ jsonrpc: "2.0", id: msg.id, result: { sessionId: "agy-sess-1" } }) + "\\n");
+    if (!authed && process.env.AGY_ACP_ENABLE_OAUTH !== "1") {
+      process.stdout.write(JSON.stringify({ jsonrpc: "2.0", id: msg.id, error: { code: -32000, message: "Authentication required" } }) + "\\n");
+    } else {
+      process.stdout.write(JSON.stringify({ jsonrpc: "2.0", id: msg.id, result: { sessionId: "agy-sess-1" } }) + "\\n");
+    }
   } else if (msg.method === "session/prompt") {
     process.stdout.write(JSON.stringify({ jsonrpc: "2.0", id: msg.id, result: {} }) + "\\n");
   }
@@ -149,8 +184,10 @@ rl.on("line", (line) => {
     const probeCalls = JSON.parse(NodeFS.readFileSync(logPath, "utf8")) as Array<{
       method: string;
       params: Record<string, unknown>;
+      enableOAuth: string | null;
     }>;
     expect(probeCalls.map((c) => c.method)).toEqual(["initialize", "authenticate"]);
+    expect(probeCalls[0]?.enableOAuth).toBeNull();
     expect(probeCalls[0]?.params.clientInfo).toEqual({
       name: "scuttle",
       title: "Scuttle",
@@ -201,11 +238,14 @@ rl.on("line", (line) => {
     expect(turnCalls[5]?.params.prompt).toEqual([{ type: "text", text: "raw user message" }]);
 
     const { authMethod: _, ...personal } = config;
-    await Effect.runPromise(adapter.probe(personal));
+    const personalSnap = await Effect.runPromise(adapter.probe(personal));
+    expect(personalSnap.status).toBe("ready");
     const personalProbe = JSON.parse(NodeFS.readFileSync(logPath, "utf8")) as Array<{
       method: string;
+      enableOAuth: string | null;
     }>;
     expect(personalProbe.map((c) => c.method)).toEqual(["initialize", "session/new"]);
+    expect(personalProbe[0]?.enableOAuth).toBe("1");
 
     await adapter.runTurn({
       config: personal,
@@ -220,10 +260,12 @@ rl.on("line", (line) => {
     const personalTurn = JSON.parse(NodeFS.readFileSync(logPath, "utf8")) as Array<{
       method: string;
       params: Record<string, unknown>;
+      enableOAuth: string | null;
     }>;
     expect(personalTurn[1]).toEqual({
       method: "authenticate",
       params: { methodId: "oauth-personal" },
+      enableOAuth: null,
     });
   });
 

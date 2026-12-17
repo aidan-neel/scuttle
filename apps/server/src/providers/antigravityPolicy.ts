@@ -72,3 +72,12 @@ export const antigravityAcpAuthMethod = (
   config: Pick<ProviderConfig, "kind" | "authMethod">,
 ): AntigravityAuthMethod | undefined =>
   config.kind === "antigravity" ? (config.authMethod ?? "oauth-personal") : undefined;
+
+// `agy acp` skips silent OAuth on `session/new` unless enabled, and probes avoid `authenticate` so they never open a browser.
+export const antigravityProbeEnv = (
+  config: Pick<ProviderConfig, "kind" | "authMethod">,
+  env: Record<string, string>,
+): Record<string, string> =>
+  antigravityAcpAuthMethod(config) === "oauth-personal"
+    ? { ...env, AGY_ACP_ENABLE_OAUTH: "1" }
+    : env;
