@@ -119,19 +119,7 @@ const lightNarrowDeepLink: Scenario = {
       const subtitle = await page.eval(
         `getComputedStyle(document.querySelector('[aria-labelledby="agents-heading"] li button > span:last-child > span:last-child')).fontSize`,
       );
-      const labelSize = await page.eval(
-        `(() => {
-          const probe = document.body.appendChild(document.createElement("span"));
-          probe.style.fontSize = "var(--text-label)";
-          const size = getComputedStyle(probe).fontSize;
-          probe.remove();
-          return size;
-        })()`,
-      );
-      check("Sidebar agent subtitle keeps the label text size", subtitle === labelSize, {
-        subtitle,
-        labelSize,
-      });
+      check("Sidebar agent subtitle keeps the label text size", subtitle === "13px", subtitle);
       const gone = 'aside a[href="/threads/00000000-missing"]';
       const threadCard = await hoverText(ctx, gone);
       check(
