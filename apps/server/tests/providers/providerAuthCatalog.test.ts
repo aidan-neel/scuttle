@@ -17,6 +17,7 @@ const KINDS: ReadonlyArray<ProviderKind> = [
   "opencode",
   "copilot",
   "muse",
+  "devin",
 ];
 
 const snapshot = (
@@ -101,11 +102,30 @@ describe("auth catalog", () => {
     });
   });
 
+  it("recognizes Devin accounts, signed-out status, and API key verification", () => {
+    expect(getAuthCapabilities("devin").login).toEqual({
+      kind: "terminal",
+      command: "devin auth login",
+    });
+    const spec = getAuthRuntimeSpec("devin");
+    expect(spec.signOutArgs).toEqual(["auth", "logout"]);
+    expect(spec.accountHint?.parse("Logged in as user@example.com\nOrganization: Example")).toBe(
+      "user@example.com / Example",
+    );
+    expect(spec.statusCheck?.isSignedIn("Not authenticated")).toBe(false);
+    expect(spec.apiKey?.sink).toEqual({ kind: "env", name: "DEVIN_API_KEY" });
+    expect(spec.apiKey?.verify("test")).toEqual({
+      url: "https://api.devin.ai/v3/self",
+      headers: { Authorization: "Bearer test" },
+    });
+  });
+
   it("only offers sign-out where the CLI can do it", () => {
     expect(KINDS.filter((kind) => getAuthCapabilities(kind).signOut)).toEqual([
       "claude",
       "codex",
       "muse",
+      "devin",
     ]);
     expect(getAuthRuntimeSpec("claude").signOutArgs).toEqual(["auth", "logout"]);
     expect(getAuthRuntimeSpec("codex").signOutArgs).toEqual(["logout"]);

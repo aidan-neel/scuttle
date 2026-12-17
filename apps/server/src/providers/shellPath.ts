@@ -45,6 +45,7 @@ const SYSTEM_TOOL_DIRS = [
 const WINDOWS_TOOL_DIRS = [
   { base: "APPDATA", dir: "npm" },
   { base: "LOCALAPPDATA", dir: "pnpm" },
+  { base: "LOCALAPPDATA", dir: "devin/cli/bin" },
   { base: "USERPROFILE", dir: ".local/bin" },
   { base: "USERPROFILE", dir: ".bun/bin" },
   { base: "USERPROFILE", dir: ".cargo/bin" },

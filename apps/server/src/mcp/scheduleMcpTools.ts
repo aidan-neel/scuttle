@@ -75,7 +75,7 @@ const MODEL_SELECTION_SCHEMA = {
     providerId: { type: "string", minLength: 1 },
     providerKind: {
       type: "string",
-      enum: ["claude", "codex", "antigravity", "opencode", "copilot", "muse"],
+      enum: [...ProviderKind.literals],
     },
     model: { type: "string", minLength: 1 },
     effort: { type: "string", enum: ["low", "medium", "high", "xhigh", "max"] },

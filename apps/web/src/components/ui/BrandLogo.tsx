@@ -1,10 +1,17 @@
 import type { ProviderKind } from "@scuttle/contracts";
 import { siClaude, siGithubcopilot } from "simple-icons";
 import antigravitySvg from "@/assets/antigravity.svg";
+import devinSvg from "@/assets/devin.svg";
 import museSvg from "@/assets/muse.svg";
 import { cn } from "@/lib/utils";
 
 export type Brand = ProviderKind;
+
+const IMAGE_BRANDS = {
+  antigravity: { src: antigravitySvg, alt: "Antigravity" },
+  devin: { src: devinSvg, alt: "Devin" },
+  muse: { src: museSvg, alt: "Muse Code" },
+};
 
 interface SinglePathBrand {
   readonly title: string;
@@ -41,11 +48,10 @@ export function BrandLogo({
   readonly brand: Brand;
   readonly className?: string | undefined;
 }) {
-  if (brand === "antigravity" || brand === "muse") {
+  if (brand === "antigravity" || brand === "devin" || brand === "muse") {
     return (
       <img
-        src={brand === "muse" ? museSvg : antigravitySvg}
-        alt={brand === "muse" ? "Muse Code" : "Antigravity"}
+        {...IMAGE_BRANDS[brand]}
         draggable={false}
         className={cn("shrink-0 object-contain select-none", className)}
       />

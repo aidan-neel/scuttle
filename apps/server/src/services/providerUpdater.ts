@@ -12,7 +12,7 @@ import {
   type BuiltInProviderUpdatePlan,
   type CommandRunner,
   detectBuiltInUpdatePlan,
-  fetchNpmLatestVersion,
+  fetchProviderVersion,
 } from "./updateHelpers.ts";
 
 export interface ProviderUpdaterDeps<E> {
@@ -25,7 +25,7 @@ export interface ProviderUpdaterDeps<E> {
 
 export const makeProviderUpdater = <E>(deps: ProviderUpdaterDeps<E>) => {
   const { providers, fetchFn, runner, cacheTtlMs, makeError } = deps;
-  const npmVersionCache = new Map<
+  const versionCache = new Map<
     string,
     { readonly version: string | undefined; readonly fetchedAt: number }
   >();
@@ -33,14 +33,14 @@ export const makeProviderUpdater = <E>(deps: ProviderUpdaterDeps<E>) => {
 
   const toError = (error: { readonly message: string }) => makeError(error.message);
 
-  const getNpmLatest = async (pkg: string, refresh: boolean): Promise<string | undefined> => {
+  const getLatestVersion = async (url: string, refresh: boolean): Promise<string | undefined> => {
     const now = Date.now();
-    const cached = npmVersionCache.get(pkg);
+    const cached = versionCache.get(url);
     if (!refresh && cached !== undefined && now - cached.fetchedAt < cacheTtlMs) {
       return cached.version;
     }
-    const version = await fetchNpmLatestVersion(pkg, fetchFn);
-    npmVersionCache.set(pkg, { version, fetchedAt: now });
+    const version = await fetchProviderVersion(url, fetchFn);
+    versionCache.set(url, { version, fetchedAt: now });
 
     return version;
   };
@@ -54,9 +54,10 @@ export const makeProviderUpdater = <E>(deps: ProviderUpdaterDeps<E>) => {
     const fixed = staticBuiltInProviderStatus(snap, plan, checkedAt);
     if (fixed !== null) return fixed;
 
-    const latestVersion = plan.npmPackage
-      ? await getNpmLatest(plan.npmPackage, refresh)
-      : undefined;
+    const versionUrl = plan.npmPackage
+      ? `https://registry.npmjs.org/${plan.npmPackage}/latest`
+      : plan.versionUrl;
+    const latestVersion = versionUrl ? await getLatestVersion(versionUrl, refresh) : undefined;
 
     return versionedBuiltInProviderStatus(snap, plan, latestVersion, checkedAt);
   };

@@ -46,6 +46,7 @@ export const PROVIDER_KINDS = {
   opencode: "opencode",
   copilot: "copilot",
   muse: "muse",
+  devin: "devin",
 } as const satisfies Record<ProviderKind, ProviderKind>;
 
 export const EFFORT_LEVELS = {

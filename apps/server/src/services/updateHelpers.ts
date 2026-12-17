@@ -143,19 +143,13 @@ export const fetchLatestGithubRelease = async (
   }
 };
 
-export const fetchNpmLatestVersion = async (
-  packageName: string,
+export const fetchProviderVersion = async (
+  url: string,
   fetchFn: typeof fetch = fetch,
   timeoutMs = 6_000,
 ): Promise<string | undefined> => {
   try {
-    const encodedPkg = packageName
-      .split("/")
-      .map((part) =>
-        part.startsWith("@") ? `@${encodeURIComponent(part.slice(1))}` : encodeURIComponent(part),
-      )
-      .join("/");
-    const response = await fetchFn(`https://registry.npmjs.org/${encodedPkg}/latest`, {
+    const response = await fetchFn(url, {
       signal: AbortSignal.timeout(timeoutMs),
       headers: { Accept: "application/json" },
     });
@@ -170,6 +164,7 @@ export const fetchNpmLatestVersion = async (
 
 export interface BuiltInProviderUpdatePlan {
   readonly npmPackage?: string;
+  readonly versionUrl?: string;
   readonly method: ProviderUpdateMethod;
   readonly canSelfUpdate: boolean;
   readonly command?: readonly [string, ...string[]];
@@ -300,6 +295,14 @@ export const detectBuiltInUpdatePlan = (
         displayCommand: "opencode upgrade",
       };
     }
+    case "devin":
+      return {
+        versionUrl: "https://static.devin.ai/cli/current/manifest.json",
+        method: "cli-self-update",
+        canSelfUpdate: resolvedPath !== undefined,
+        ...(resolvedPath ? { command: [exe, "update"] as const } : {}),
+        displayCommand: "devin update",
+      };
     case "muse":
       return {
         method: "manual",

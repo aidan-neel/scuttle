@@ -193,6 +193,12 @@ public enum PreviewFixtures {
                 models: [ProviderModelInfo(id: "muse-ember-1.1", label: "Muse Ember 1.1")]
             ),
             ProviderSnapshot(
+                id: "devin",
+                kind: "devin",
+                name: "Devin",
+                models: [ProviderModelInfo(id: "swe", label: "SWE")]
+            ),
+            ProviderSnapshot(
                 id: "copilot",
                 kind: "copilot",
                 name: "GitHub Copilot",

@@ -276,6 +276,7 @@ export const SETTINGS_CATALOG: ReadonlyArray<SectionGroup> = [
           "opencode",
           "copilot",
           "muse",
+          "devin",
           "antigravity",
           "binary",
           "launch",
@@ -428,6 +429,7 @@ export const SETTINGS_CATALOG: ReadonlyArray<SectionGroup> = [
           "opencode",
           "copilot",
           "muse",
+          "devin",
         ],
       },
       {
