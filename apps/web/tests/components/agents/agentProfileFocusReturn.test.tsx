@@ -206,4 +206,19 @@ describe("bot profile focus return", () => {
 
     expect(document.activeElement).toBe(row);
   });
+
+  test("keeps Global Scuttle Context and Memories out of the bot profile", async () => {
+    await renderWithStaleFocus(<BotHeader agent={SIVI} />);
+    const trigger = document.querySelector<HTMLElement>('[aria-label="Sivi options"]');
+    if (trigger === null) throw new Error("Expected the header menu trigger");
+
+    await act(async () => trigger.click());
+    await settle();
+    await chooseProfile();
+
+    const dialog = document.querySelector('[role="dialog"]');
+    expect(dialog?.textContent).not.toContain("Global Scuttle Context");
+    expect(dialog?.textContent).not.toContain("Memories");
+    expect(dialog?.querySelector("textarea")).toBeNull();
+  });
 });

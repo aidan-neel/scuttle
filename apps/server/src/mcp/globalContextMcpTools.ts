@@ -14,13 +14,13 @@ export const GLOBAL_CONTEXT_MCP_TOOLS: ReadonlyArray<McpToolDefinition> = [
     name: "scuttle_global_context_read",
     title: "Read Global Agent Context",
     description:
-      "Read the shared global Scuttle agent context file (Markdown) that every agent with useGlobalContext enabled receives in its turns. Returns content, updatedAt, and enabledForThisAgent.",
+      "Read the shared global Scuttle agent context file (Markdown) that opted-in agents receive in their turns. Global Scuttle Context is enabled by default; pass useGlobalContext: false when creating or updating an agent to opt it out. Returns content, updatedAt, and enabledForThisAgent.",
     inputSchema: { type: "object", properties: {}, required: [] },
   },
   {
     name: "scuttle_global_context_write",
     title: "Write Global Agent Context",
-    description: `Update the shared global Scuttle agent context file (Markdown). mode "replace" (default) rewrites it; "append" adds a line and keeps the newest content past ${GLOBAL_AGENT_CONTEXT_MAX_CHARS.toLocaleString("en-US")} characters. Agents with useGlobalContext enabled see changes on their next turn.`,
+    description: `Update the shared global Scuttle agent context file (Markdown). mode "replace" (default) rewrites it; "append" adds a line and keeps the newest content past ${GLOBAL_AGENT_CONTEXT_MAX_CHARS.toLocaleString("en-US")} characters. Agents with Global Scuttle Context enabled (the default) see changes on their next turn; agents opted out with useGlobalContext: false skip it.`,
     inputSchema: {
       type: "object",
       properties: {
@@ -46,8 +46,8 @@ export const dispatchGlobalContextMcpTool = async (
   },
 ): Promise<unknown> => {
   const { db, eventBus, agentId } = context;
-  const enabledForThisAgent =
-    agentId !== null && readAgentById(db, agentId)?.useGlobalContext === true;
+  const agent = agentId === null ? null : readAgentById(db, agentId);
+  const enabledForThisAgent = agent !== null && agent.useGlobalContext !== false;
 
   switch (name) {
     case "scuttle_global_context_read":

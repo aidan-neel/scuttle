@@ -1,5 +1,6 @@
 import { BACKGROUND_KEYWORDS } from "@/components/backdrop/patterns";
 import {
+  BookOpen as BookOpenIcon,
   TrendingUp as TrendingUpIcon,
   Calendar as CalendarIcon,
   Command as CommandIcon,
@@ -289,6 +290,23 @@ export const SETTINGS_CATALOG: ReadonlyArray<SectionGroup> = [
         description: "Save credentials on this server and choose when to share them with an agent.",
         icon: LockIcon,
         keywords: ["vault", "encrypted", "password", "token", "api key", "rotate"],
+      },
+      {
+        id: "context",
+        label: "Context & Memory",
+        description:
+          "Shared Global Scuttle Context and agent memories managed by you and your agents.",
+        icon: BookOpenIcon,
+        keywords: [
+          "global context",
+          "scuttle context",
+          "context",
+          "memory",
+          "memories",
+          "instructions",
+          "shared",
+          "pin",
+        ],
       },
       {
         id: "mcp",

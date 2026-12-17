@@ -6,6 +6,7 @@ import {
   LazyAppearanceSection,
   LazyBackendSection,
   LazyCloudSection,
+  LazyContextMemorySection,
   LazyDevicesSettingsTab,
   LazyEnvironmentsSection,
   LazyGeneralSection,
@@ -89,6 +90,8 @@ function SectionBody({
       return <LazyMcpServersSection />;
     case "secrets":
       return <LazySecretsSection />;
+    case "context":
+      return <LazyContextMemorySection />;
     case "stack":
       return (
         <LazyModelStackSection
