@@ -32,6 +32,7 @@ import { LazySearchDialog } from "./lazyDialogs.ts";
 import { ResizeHandle } from "./ResizeHandle.tsx";
 import { Sidebar } from "./Sidebar.tsx";
 import { NarrowSidebarButton } from "./NarrowSidebarButton.tsx";
+import { SelfDevStatusPill } from "./SelfDevStatusPill.tsx";
 import { ExpandSidebarButton, SidebarChromeProvider } from "./SidebarContext.tsx";
 import { useGlobalShortcuts } from "./useGlobalShortcuts.ts";
 import { useSidebarGlide } from "./useSidebarGlide.ts";
@@ -263,6 +264,7 @@ export function ShellLayout({
             {desktopChrome.isDesktop && !hasRouteHeader && <DesktopDragStrip />}
             {!hasRouteHeader && <ExpandSidebarButton className="absolute top-2 left-2.5 z-30" />}
             {children}
+            <SelfDevStatusPill />
             <GlobalVoiceIndicator />
           </div>
         </main>

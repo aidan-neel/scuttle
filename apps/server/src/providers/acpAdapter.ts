@@ -1,12 +1,6 @@
 import { omitUndefined } from "@scuttle/shared/object";
 import * as NodeOS from "node:os";
-import type {
-  EffortLevel,
-  ProviderKind,
-  ProviderModel,
-  ProviderSnapshot,
-  TurnUsage,
-} from "@scuttle/contracts";
+import type { ProviderKind, ProviderSnapshot, TurnUsage } from "@scuttle/contracts";
 import * as Effect from "effect/Effect";
 import {
   acpInitParams,
@@ -46,40 +40,20 @@ import {
 } from "./types.ts";
 import { parseAcpCostUsd, parseAcpUsage } from "./usageParsing.ts";
 
-type AcpProviderKind = Extract<ProviderKind, "antigravity" | "opencode" | "copilot" | "muse">;
+type AcpProviderKind = Extract<ProviderKind, "antigravity" | "opencode" | "copilot">;
 const ACP_BASE_ARGS: Record<AcpProviderKind, ReadonlyArray<string>> = {
   antigravity: ["acp"],
   opencode: ["acp"],
   copilot: ["--acp"],
-  muse: ["acp"],
 };
 
 const ACP_PROMPT_TIMEOUT_MS = 30 * 60 * 1000;
-
-// Muse takes `-c` values as JSON, so its effort must arrive quoted, as `reasoning_effort="high"`.
-const effortLaunchArgs = (kind: AcpProviderKind, effort: EffortLevel | undefined) =>
-  kind === "muse" && effort ? ["-c", `reasoning_effort="${effort}"`] : [];
 
 const buildAcpArgs = (
   kind: AcpProviderKind,
   runtime: ResolvedProviderRuntime,
   launchArgs: string,
-  effort?: EffortLevel,
-) => [
-  ...ACP_BASE_ARGS[kind],
-  ...effortLaunchArgs(kind, effort),
-  ...runtime.extraLaunchArgs,
-  ...tokenizeLaunchArgs(launchArgs),
-];
-
-const withStaticEfforts =
-  (efforts: Pick<ProviderModel, "efforts" | "defaultEffort"> | undefined) =>
-  (sessionResult: unknown, fallback: ReadonlyArray<ProviderModel>) => {
-    const models = extractAcpModels(sessionResult, fallback);
-    if (!efforts) return models;
-
-    return models.map((model) => (model.efforts.length > 0 ? model : { ...model, ...efforts }));
-  };
+) => [...ACP_BASE_ARGS[kind], ...runtime.extraLaunchArgs, ...tokenizeLaunchArgs(launchArgs)];
 
 const DEFAULT_PERM_OPTIONS = [
   { id: "allow_once", label: "Allow once" },
@@ -307,7 +281,7 @@ export const createAcpAdapter = (kind: AcpProviderKind): ProbeableAdapter => ({
           rpc,
           kind,
           spec,
-          withStaticEfforts(spec.discoveredModelEfforts),
+          extractAcpModels,
           NodeOS.homedir(),
           config,
           discoversEffortsPerModel(kind) ? discoverPerModelEfforts : undefined,
@@ -335,7 +309,7 @@ export const createAcpAdapter = (kind: AcpProviderKind): ProbeableAdapter => ({
 
     const rpc = new StdioJsonRpcProcess({
       command: executable,
-      args: buildAcpArgs(kind, runtime, input.config.launchArgs, input.effort),
+      args: buildAcpArgs(kind, runtime, input.config.launchArgs),
       cwd: input.cwd,
       env: { ...runtime.env, ...input.extraEnv },
       replaceEnv: true,

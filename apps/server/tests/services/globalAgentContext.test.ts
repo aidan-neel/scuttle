@@ -249,21 +249,21 @@ describe("global agent context injection and MCP tools", () => {
             { context: { content: "Shared plan beta\nMCP line" } },
           );
 
-          const plain = yield* agents.create({
+          const defaulted = yield* agents.create({
             projectId: createdProject.id,
-            name: "Plain Agent",
+            name: "Default Agent",
           });
-          expect(plain.useGlobalContext).toBe(false);
-          const plainRead = yield* Effect.promise(() =>
+          expect(defaulted.useGlobalContext).toBe(true);
+          const defaultedRead = yield* Effect.promise(() =>
             deps.dispatchExtension(
               "scuttle_global_context_read",
               {},
-              { ...ctx, threadId: plain.primaryThreadId, agentId: plain.id },
+              { ...ctx, threadId: defaulted.primaryThreadId, agentId: defaulted.id },
             ),
           );
-          expect(plainRead.result).toMatchObject({
+          expect(defaultedRead.result).toMatchObject({
             content: "Shared plan beta\nMCP line",
-            enabledForThisAgent: false,
+            enabledForThisAgent: true,
           });
 
           const authored = yield* Effect.promise(() =>

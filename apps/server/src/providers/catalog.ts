@@ -12,7 +12,6 @@ interface BuiltInProviderSpec {
   readonly defaultBinary: string;
   readonly setupHint: string;
   readonly fallbackModels: ReadonlyArray<ProviderModel>;
-  readonly discoveredModelEfforts?: Pick<ProviderModel, "efforts" | "defaultEffort">;
 }
 
 const STANDARD_EFFORTS: ReadonlyArray<EffortLevel> = ["low", "medium", "high"];
@@ -24,7 +23,7 @@ export const ALL_EFFORT_LEVELS: ReadonlyArray<EffortLevel> = [
   "max",
 ];
 const CODEX_EFFORTS: ReadonlyArray<EffortLevel> = ["low", "medium", "high", "xhigh"];
-const MUSE_EFFORTS = { efforts: [...ALL_EFFORT_LEVELS], defaultEffort: "high" } as const;
+export const MUSE_EFFORTS = { efforts: [...ALL_EFFORT_LEVELS], defaultEffort: "high" } as const;
 
 const BUILT_IN_PROVIDERS: ReadonlyArray<BuiltInProviderSpec> = [
   {
@@ -144,13 +143,12 @@ const BUILT_IN_PROVIDERS: ReadonlyArray<BuiltInProviderSpec> = [
     kind: "muse",
     name: "Muse Code",
     defaultBinary: "muse",
-    setupHint: "Install Muse Code (`muse`) and run `muse login`.",
+    setupHint: "Install Muse Code (`muse`) and run `muse login` or set META_API_KEY.",
     fallbackModels: [
       { slug: "muse-ember-1.1", name: "muse-ember-1.1", isDefault: true, ...MUSE_EFFORTS },
       { slug: "muse-wonder-1.0", name: "muse-wonder-1.0", ...MUSE_EFFORTS },
       { slug: "muse-spark-1.3", name: "muse-spark-1.3", ...MUSE_EFFORTS },
     ],
-    discoveredModelEfforts: MUSE_EFFORTS,
   },
   {
     id: ProviderId.make("copilot"),
@@ -165,6 +163,22 @@ const BUILT_IN_PROVIDERS: ReadonlyArray<BuiltInProviderSpec> = [
         isDefault: true,
         efforts: [],
       },
+    ],
+  },
+  {
+    id: ProviderId.make("devin"),
+    kind: "devin",
+    name: "Devin",
+    defaultBinary: "devin",
+    setupHint:
+      "Install Devin CLI (`curl -fsSL https://cli.devin.ai/install.sh | bash` on macOS/Linux or `irm https://static.devin.ai/cli/setup.ps1 | iex` on Windows) and run `devin auth login`.",
+    fallbackModels: [
+      { slug: "swe", name: "SWE", isDefault: true, efforts: [] },
+      { slug: "opus", name: "Claude Opus", efforts: [] },
+      { slug: "sonnet", name: "Claude Sonnet", efforts: [] },
+      { slug: "codex", name: "OpenAI Codex", efforts: [] },
+      { slug: "gemini", name: "Google Gemini", efforts: [] },
+      { slug: "swe-1-6-fast", name: "SWE 1.6 Fast", efforts: [] },
     ],
   },
 ];

@@ -16,6 +16,7 @@ mod paths;
 mod runtime;
 mod runtime_pref;
 mod runtime_watch;
+mod self_dev;
 mod server;
 mod shell;
 mod tray;
@@ -78,6 +79,7 @@ pub fn run() {
             commands::cancel_lens_capture,
             commands::get_runtime_state,
             commands::set_runtime_preference,
+            commands::restart_backend,
             commands::retry_backend,
             commands::report_renderer_error,
             commands::get_background_service_state,

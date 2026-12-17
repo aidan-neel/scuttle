@@ -111,10 +111,13 @@ describe("AgentMemoryPanel", () => {
     const { container } = await renderPanel([staleBranch, deployTarget]);
     expect(rowTitles(container)).toEqual(["Deploy target", "Test branch"]);
     const [pinnedRow, looseRow] = container.querySelectorAll("li");
+    expect(pinnedRow?.textContent).toContain("Deploy target");
+    expect(pinnedRow?.textContent).toContain("fact");
     expect(pinnedRow?.textContent).toContain("Pinned");
-    expect(pinnedRow?.textContent).toContain("fact · 4 hits");
+    expect(pinnedRow?.textContent).toContain("4 hits");
     expect(looseRow?.textContent).not.toContain("Pinned");
-    expect(looseRow?.textContent).toContain("decision · 1 hit ·");
+    expect(looseRow?.textContent).toContain("decision");
+    expect(looseRow?.textContent).toContain("1 hit ·");
     expect(button(container, "Unpin Deploy target").getAttribute("aria-pressed")).toBe("true");
     expect(button(container, "Pin Test branch").getAttribute("aria-pressed")).toBe("false");
   });

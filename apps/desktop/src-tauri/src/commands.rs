@@ -245,6 +245,14 @@ pub async fn set_runtime_preference(
 }
 
 #[tauri::command]
+pub async fn restart_backend(shell: State<'_, Shell>) -> Reply<RuntimeState> {
+    match shell.runtime() {
+        Some(runtime) => runtime.restart().await,
+        None => Err("This window uses a fixed server, so the backend cannot be restarted.".into()),
+    }
+}
+
+#[tauri::command]
 pub fn retry_backend(shell: State<'_, Shell>) {
     if let Some(runtime) = shell.runtime() {
         runtime.retry_now();

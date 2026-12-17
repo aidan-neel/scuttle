@@ -9,6 +9,7 @@ import { TooltipProvider } from "@/components/ui/Tooltip.tsx";
 import { LensProvider } from "@/lens/LensProvider.tsx";
 import { usePlatformEvents } from "@/lib/platformEvents.ts";
 import { isSoftwareRenderer } from "@/lib/renderMode.ts";
+import { SelfDevRuntimeController } from "@/lib/selfDevRuntime.ts";
 import { SKULLET_REVEAL } from "@/lib/skeletonLayout.ts";
 import { WorkspaceProvider } from "@/lib/workspace.tsx";
 import { VoiceProvider } from "@/speech/VoiceContext.tsx";
@@ -46,6 +47,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       <TooltipProvider>
         <SkulletProvider mode={theme.appearance} reveal={SKULLET_REVEAL} theme={skulletTheme()}>
           <WorkspaceProvider>
+            <SelfDevRuntimeController />
             <LensProvider>
               <SettingsReturnBinding leaveRef={leaveSettingsRef} />
               <VoiceProvider>

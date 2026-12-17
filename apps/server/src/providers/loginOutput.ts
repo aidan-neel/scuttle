@@ -6,6 +6,7 @@ const ANSI_PATTERN = new RegExp(
 );
 
 const SECRET_PATTERNS: ReadonlyArray<RegExp> = [
+  /\bcog_[A-Za-z0-9_-]+/g,
   /\bsk-ant-[A-Za-z0-9_-]{6,}/g,
   /\bsk-[A-Za-z0-9_-]{16,}/g,
   /\bAIza[A-Za-z0-9_-]{20,}/g,

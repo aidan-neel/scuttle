@@ -23,6 +23,16 @@ struct ProviderCatalogTests {
         #expect(choice.inProject(WorkspaceSnapshot(), effort: "high") == nil)
     }
 
+    @Test func devinCatalogPreservesInstanceNamesAndFallsBackToTheBrand() {
+        let workspace = WorkspaceSnapshot(providers: [
+            ProviderSnapshot(id: "devin", kind: "devin"),
+            ProviderSnapshot(id: "devin-team", kind: "devin", name: "Team Devin")
+        ])
+        let catalog = ProviderCatalog([WorkspacePool.Target(id: "pc", name: "PC", workspace: workspace)])
+
+        #expect(catalog.rows.map { $0.primary.provider.displayName } == ["Devin", "Team Devin"])
+    }
+
     @Test func pooledRowsCountOnlyDistinctReadyModelsAndKeepAllSetupTargets() throws {
         let targets = ["one", "two", "three"].map { id in
             WorkspacePool.Target(id: id, name: id, workspace: WorkspaceSnapshot(providers: [

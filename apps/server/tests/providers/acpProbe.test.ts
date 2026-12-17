@@ -67,10 +67,10 @@ describe("ACP readiness probe", () => {
             id: "model",
             category: "model",
             type: "select",
-            currentValue: "muse-ember-1.1",
+            currentValue: "model-a",
             options: [
-              { value: "muse-wonder-1.0", name: "muse-wonder-1.0" },
-              { value: "muse-ember-1.1", name: "muse-ember-1.1" },
+              { value: "model-b", name: "model-b" },
+              { value: "model-a", name: "model-a" },
             ],
           },
         ],
@@ -79,8 +79,8 @@ describe("ACP readiness probe", () => {
 
     expect(snapshot.status).toBe("ready");
     expect(snapshot.models.map((model) => [model.slug, model.isDefault ?? false])).toEqual([
-      ["muse-wonder-1.0", false],
-      ["muse-ember-1.1", true],
+      ["model-b", false],
+      ["model-a", true],
     ]);
   });
 
@@ -97,7 +97,7 @@ describe("ACP readiness probe", () => {
 
   it("reports an agent unauthenticated when session/new says to log in or add an API key", async () => {
     for (const message of [
-      "log in to Muse before opening a session",
+      "log in before opening a session",
       "Missing API key for mistral provider.",
     ]) {
       const snapshot = await probeAgent(

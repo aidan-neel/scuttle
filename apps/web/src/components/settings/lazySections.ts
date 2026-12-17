@@ -39,6 +39,10 @@ export const LazySecretsSection = preloadableLazy(() =>
   import("./SecretsSection.tsx").then((m) => m.SecretsSection),
 );
 
+export const LazyContextMemorySection = preloadableLazy(() =>
+  import("./ContextMemorySection.tsx").then((m) => m.ContextMemorySection),
+);
+
 export const LazyMcpServersSection = preloadableLazy(() =>
   import("./McpServersSection.tsx").then((m) => m.McpServersSection),
 );
@@ -71,6 +75,10 @@ export const LazyBackendSection = preloadableLazy(() =>
   import("./BackendSection.tsx").then((m) => m.BackendSection),
 );
 
+export const LazyDeveloperSection = preloadableLazy(() =>
+  import("./DeveloperSection.tsx").then((m) => m.DeveloperSection),
+);
+
 export const LazyCloudSection = preloadableLazy(() =>
   import("./CloudSection.tsx").then((m) => m.CloudSection),
 );
@@ -93,6 +101,7 @@ const PRELOADABLE = {
   voice: LazyVoiceSection,
   providers: LazyProvidersSection,
   secrets: LazySecretsSection,
+  context: LazyContextMemorySection,
   mcp: LazyMcpServersSection,
   stack: LazyModelStackSection,
   schedules: LazySchedulesSection,
@@ -101,6 +110,7 @@ const PRELOADABLE = {
   git: LazyGitSection,
   updates: LazyUpdatesSection,
   backend: LazyBackendSection,
+  developer: LazyDeveloperSection,
   cloud: LazyCloudSection,
   environments: LazyEnvironmentsSection,
   devices: LazyDevicesSettingsTab,

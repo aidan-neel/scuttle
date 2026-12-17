@@ -9,4 +9,5 @@ export const readWebBuildId = (root: ParentNode): string =>
   root.querySelector<HTMLMetaElement>(`meta[name="${WEB_BUILD_ID_META_NAME}"]`)?.content ||
   DEV_WEB_BUILD_ID;
 
-export const WEB_APP_BUILD_ID: string = readWebBuildId(document);
+export const WEB_APP_BUILD_ID: string =
+  typeof document === "undefined" ? DEV_WEB_BUILD_ID : readWebBuildId(document);

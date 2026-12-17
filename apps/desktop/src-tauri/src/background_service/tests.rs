@@ -1,7 +1,8 @@
 use super::*;
-use crate::log::RotatingLog;
-use crate::paths::Resources;
-use crate::test_support::{http_client, scratch_dir};
+use crate::launcher::tests::launcher;
+#[cfg(target_os = "linux")]
+use crate::test_support::http_client;
+use crate::test_support::scratch_dir;
 
 fn definition(platform: Platform, flavor: BuildFlavor) -> Definition {
     let command = Launch {
@@ -92,23 +93,6 @@ fn windows_uses_a_quoted_per_user_run_entry_and_a_separate_launch_config() -> Re
     assert_eq!(launch.env, dev.command.env);
     assert_eq!(launch.program, dev.command.program);
     Ok(())
-}
-
-fn launcher(data: &Path) -> ShellLauncher {
-    ShellLauncher {
-        resources: Resources {
-            bun: Ok(data.join("bun")),
-            server_script: Some(data.join("server.mjs")),
-            web_dist: Some(data.join("web")),
-            astack: Some(data.join("astack")),
-        },
-        server_log: RotatingLog::new(data, "test.log", 1024),
-        http: http_client(),
-        db_path: data.join("state.sqlite"),
-        preferred_port: 5444,
-        wsl_data_folder: "test",
-        forwarded_env: vec![],
-    }
 }
 
 #[test]

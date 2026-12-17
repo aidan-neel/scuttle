@@ -7,6 +7,12 @@ import { ProviderId } from "@scuttle/shared/ids";
 export const writeFakeScript = (dir: string, filename: string, body: string): string => {
   const scriptPath = NodePath.join(dir, filename);
   NodeFS.writeFileSync(scriptPath, `#!/usr/bin/env bun\n${body}\n`, { mode: 0o755 });
+  if (process.platform === "win32") {
+    const launcher = `${scriptPath}.cmd`;
+    NodeFS.writeFileSync(launcher, `@"${process.execPath}" "${scriptPath}" %*\r\n`);
+    return launcher;
+  }
+
   return scriptPath;
 };
 

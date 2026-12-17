@@ -190,7 +190,7 @@ public struct CloudAgent: Codable, Sendable, Equatable, Identifiable {
         purpose: String = "",
         instructionsMd: String = "",
         modelStack: CloudJSONValue = .object([:]),
-        useGlobalContext: Bool = false,
+        useGlobalContext: Bool = true,
         checkInIntervalMinutes: Int? = nil,
         lastCheckInAt: String? = nil,
         lastSummary: String? = nil,

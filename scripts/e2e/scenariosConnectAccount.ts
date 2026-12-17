@@ -87,8 +87,8 @@ const checkNav = async ({ page, check }: ScenarioContext) => {
     nav,
   );
   check(
-    "System lists Updates and Backend, with no Environment entry",
-    JSON.stringify(nav.system) === '["Updates","Backend"]',
+    "System lists Updates, Backend, and Developer, with no Environment entry",
+    JSON.stringify(nav.system) === '["Updates","Backend","Developer"]',
     nav,
   );
 };

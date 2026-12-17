@@ -3,7 +3,7 @@ import type { Agent, GlobalAgentContext } from "@scuttle/contracts";
 import { readGlobalAgentContext } from "./globalAgentContextStore.ts";
 
 export const formatGlobalAgentContext = (db: Database, agent: Agent): string => {
-  if (agent.useGlobalContext !== true) return "";
+  if (agent.useGlobalContext === false) return "";
   const context: GlobalAgentContext = readGlobalAgentContext(db);
   const content = context.content.trim();
   if (content.length === 0) return "";
