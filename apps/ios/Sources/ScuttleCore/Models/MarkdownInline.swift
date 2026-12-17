@@ -34,6 +34,27 @@ public enum MarkdownInline: Hashable, Sendable {
         return EntityLink(destination)
     }
 
+    public static func references(in blocks: [MarkdownBlock], keys: [String: EntityLink]) -> [EntityLink] {
+        var seen: Set<EntityLink> = []
+        var result: [EntityLink] = []
+
+        for block in blocks {
+            let lines: [String]
+            switch block {
+            case .code: continue
+            case .paragraph(_, let text), .heading(_, _, let text), .quote(_, let text): lines = [text]
+            case .list(_, let items): lines = items
+            }
+
+            for line in lines {
+                let links = parse(line, keys: keys).compactMap(\.entity)
+                result.append(contentsOf: links.filter { seen.insert($0).inserted })
+            }
+        }
+
+        return result
+    }
+
     private static let token = try! NSRegularExpression(pattern: [
         #"(`+)([\s\S]*?)\1"#,
         #"(!?)\[([^\]\n]{0,512})\]\(((?:[^\s()]|\([^\s()]*\))+)\)"#,

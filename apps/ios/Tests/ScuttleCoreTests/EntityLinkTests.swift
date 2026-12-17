@@ -27,6 +27,17 @@ struct EntityLinkTests {
         #expect(runs.last == .link("SCUT-4", "scuttle-thread://worker"))
     }
 
+    @Test func cardsFollowVisibleMessageOrderAndSkipFencedAndDuplicateReferences() {
+        let blocks: [MarkdownBlock] = [
+            .code(id: 0, language: "", code: "SCUT-1"),
+            .paragraph(id: 1, text: "[Worker](scuttle-thread://worker)"),
+            .list(id: 2, items: ["SCUT-1", "SCUT-4"]),
+            .quote(id: 3, text: "[Issue](scuttle-issue://ticket)")
+        ]
+        let links = MarkdownInline.references(in: blocks, keys: ["SCUT-4": worker, "SCUT-1": issue])
+        #expect(links == [worker, issue])
+    }
+
     @Test func skipsCodeLinksPathsAndUnknownOrJoinedKeys() {
         let message = """
         `SCUT-4` [SCUT-4](https://example.org/SCUT-4) https://example.org/?key=SCUT-4

@@ -30,6 +30,8 @@ struct DeliveredReply: View {
                     .padding(.top, spacing(index: index, joined: previous && message.bubble))
             }
 
+            EntityCards(blocks: visible.flatMap(\.blocks))
+
             if typing {
                 TypingBubble(following: !visible.isEmpty)
                     .padding(.top, visible.isEmpty ? 0 : 4)
