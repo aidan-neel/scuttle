@@ -210,6 +210,7 @@ export function ProvidersSection() {
             <button
               type="button"
               role="tab"
+              tabIndex={0}
               aria-selected={activeEnvId === LOCAL_ENV}
               onClick={() => setSelectedEnv(LOCAL_ENV)}
               className={pillClass(activeEnvId === LOCAL_ENV)}
@@ -227,6 +228,7 @@ export function ProvidersSection() {
                   key={id}
                   type="button"
                   role="tab"
+                  tabIndex={0}
                   aria-selected={activeEnvId === id}
                   onClick={() => setSelectedEnv(id)}
                   className={pillClass(activeEnvId === id)}
