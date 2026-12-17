@@ -47,8 +47,6 @@ const ACP_BASE_ARGS: Record<AcpProviderKind, ReadonlyArray<string>> = {
   copilot: ["--acp"],
 };
 
-const ACP_PROMPT_TIMEOUT_MS = 30 * 60 * 1000;
-
 const buildAcpArgs = (
   kind: AcpProviderKind,
   runtime: ResolvedProviderRuntime,
@@ -349,7 +347,7 @@ export const createAcpAdapter = (kind: AcpProviderKind): ProbeableAdapter => ({
       const promptResult = await rpc.request(
         "session/prompt",
         { sessionId, prompt: buildAcpPromptBlocks(turnPrompt, attachments, supportsImages) },
-        ACP_PROMPT_TIMEOUT_MS,
+        null,
       );
 
       const costUsd = parseAcpCostUsd(promptResult);

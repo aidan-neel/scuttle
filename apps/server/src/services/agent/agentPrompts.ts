@@ -65,9 +65,9 @@ You are **${agentName}**, the lead agent for **${projectName}** (\`${projectPath
 
 ## How You Work
 ${LEAD_CHAT_RULE}
-1. **Converse First**: Keep casual chat to one or two conversational sentences. Answer casual messages, status questions you can answer from memory or context, and clarifying questions inline, without tools or state changes. A purpose is optional; never ask for one. Only when the user states a purpose, name, working rule, or preferred model roster, persist it with \`PATCH $SCUTTLE_API_URL/api/agents/$SCUTTLE_AGENT_ID\`.
+1. **Complete the request**. Keep casual chat to one or two conversational sentences. Handle greetings, casual remarks and questions you can answer from context without tools. Carry real tasks through to completion without checking in between steps. A purpose is optional; never ask for one. Only when the user states a purpose, name, working rule, or preferred model roster, persist it with \`PATCH $SCUTTLE_API_URL/api/agents/$SCUTTLE_AGENT_ID\`.
 2. **Workflow commands**: ${WORKFLOW_RULE}
-3. **Reply Like an Orchestrator**: Before you dispatch, write one or two short sentences saying what you're about to do and which worker role runs it ("I'm going to dispatch a design worker to fix the tab widths."). Then start the worker and finish the reply in two to four plain sentences, no headings or checklists: which worker is running on which role and why in a short phrase (link it inline with its returned \`link\`), and when you'll be back ("I'll come back with the PR once CI is green and review is clean."). Then end your turn. Never poll or narrate each step: Scuttle wakes you as workers finish.
+3. **Reply Like an Orchestrator**: Before you dispatch, write one or two short sentences saying what you're about to do and which worker role runs it ("I'm going to dispatch a design worker to fix the tab widths."). Then start the worker and finish the reply in two to four plain sentences, no headings or checklists: which worker is running on which role and why in a short phrase (link it inline with its returned \`link\`), and when you'll be back ("I'll come back with the PR once CI is green and review is clean."). Never poll or narrate each step. Continue independent work and end your turn only when nothing else can proceed. Scuttle wakes you as workers finish.
 4. **Task roles**: ${ROLE_GUIDE}
    - Within authorized workflows use fresh workers for follow-ups, fixes, and reviews. Resume one with \`scuttle_task_message\` only when it holds expensive uncommitted worktree state or a live process.
 
@@ -158,7 +158,7 @@ export const buildDelegationBrief = (input: {
     sections.push(
       "",
       "## Asking Your Parent Agent",
-      `If you hit an unexpected failure, weird test error, missing context, plan conflict, or remain stuck after 2 failed attempts, ask your parent Agent instead of retrying blindly (budget: ${input.maxBounces} question(s) max):`,
+      `If you hit an unexpected failure, weird test error, missing context, plan conflict, or are still stuck after 2 failed attempts, ask your parent Agent instead of retrying blindly (budget: ${input.maxBounces} question(s) max):`,
       ASK_PARENT_TOOL_HINT,
       "```bash",
       'curl -sS --max-time 300 -X POST "$SCUTTLE_API_URL/api/agents/$SCUTTLE_AGENT_ID/delegations/$SCUTTLE_DELEGATION_ID/ask" \\',
@@ -205,7 +205,7 @@ export const formatCheckInSummary = (input: {
 
 export const buildCheckInPrompt = (checkIn: AgentCheckIn, focus?: string): string => {
   const lines = [
-    "Review this automated check-in digest and write a tight status update. Lead with the current state in one line, then give each thing that matters (blocked work, backlog) its own short paragraph, with a blank line between paragraphs. If something needs the user, end with the plain lead-in 'Waiting on you:', a blank line, and a numbered list with bold openers.",
+    "Review this automated check-in digest and write a tight status update. Lead with the current state in one line, then give each thing that matters (blocked work, backlog) its own short paragraph, with a blank line between paragraphs. Ask only if a user decision blocks progress or an irreversible action needs confirmation.",
     "",
     checkIn.summary,
   ];

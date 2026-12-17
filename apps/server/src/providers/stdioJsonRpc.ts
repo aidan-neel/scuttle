@@ -39,7 +39,7 @@ export class JsonRpcResponseError extends Error {
 interface PendingRpcCall {
   readonly resolve: (value: unknown) => void;
   readonly reject: (reason: Error) => void;
-  readonly timer: ReturnType<typeof setTimeout>;
+  readonly timer?: ReturnType<typeof setTimeout>;
 }
 
 export const readLines = async (
@@ -112,7 +112,7 @@ export class StdioJsonRpcProcess {
         `Process "${options.command}" exited with code ${code}${this.stderrTail ? `: ${this.stderrTail.slice(-400)}` : ""}`,
       );
       for (const [id, call] of this.pending.entries()) {
-        clearTimeout(call.timer);
+        if (call.timer !== undefined) clearTimeout(call.timer);
         call.reject(err);
         this.pending.delete(id);
       }
@@ -133,19 +133,22 @@ export class StdioJsonRpcProcess {
     void this.proc.stdin.write(line);
   }
 
-  request(method: string, params?: unknown, timeoutMs = 45_000): Promise<unknown> {
+  request(method: string, params?: unknown, timeoutMs: number | null = 45_000): Promise<unknown> {
     if (this.closed) {
       return Promise.reject(new Error(`RPC process "${this.options.command}" is already closed.`));
     }
     const id = this.nextId++;
     const key = String(id);
     return new Promise((resolve, reject) => {
-      const timer = setTimeout(() => {
-        this.pending.delete(key);
-        reject(new Error(`RPC request "${method}" timed out after ${timeoutMs}ms.`));
-      }, timeoutMs);
+      const timer =
+        timeoutMs === null
+          ? undefined
+          : setTimeout(() => {
+              this.pending.delete(key);
+              reject(new Error(`RPC request "${method}" timed out after ${timeoutMs}ms.`));
+            }, timeoutMs);
 
-      this.pending.set(key, { resolve, reject, timer });
+      this.pending.set(key, { resolve, reject, ...(timer !== undefined ? { timer } : {}) });
       this.writeJson({
         jsonrpc: "2.0",
         id,
@@ -229,7 +232,7 @@ export class StdioJsonRpcProcess {
       const key = String(id);
       const call = this.pending.get(key);
       if (!call) return;
-      clearTimeout(call.timer);
+      if (call.timer !== undefined) clearTimeout(call.timer);
       this.pending.delete(key);
       if ("error" in parsed && parsed.error !== undefined) {
         const errObj = isObject(parsed.error) ? parsed.error : undefined;

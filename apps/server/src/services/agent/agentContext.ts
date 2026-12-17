@@ -25,6 +25,7 @@ import {
 import type { RepoContextSnapshot } from "../contextScan/snapshot.ts";
 import { readSkillSettings } from "../skillSettings.ts";
 import { hasCompletedTurnInEpoch, readThreadContextHash } from "../threadStore.ts";
+import * as Autonomy from "./agentAutonomy.ts";
 import { formatModelStack } from "./agentModelStackText.ts";
 import { workKeyPrefix } from "./agentIssueStore.ts";
 import { formatPrLink } from "./agentLinks.ts";
@@ -102,6 +103,8 @@ const buildStableContext = (input: {
     "",
     "Instructions (instructionsMd):",
     agentInstructions(agent),
+    "",
+    Autonomy.AGENT_AUTONOMY_GUIDELINES,
     "",
     "Model Stack (Head -> Project -> Global; nothing is set by default):",
     formatModelStack(agent, resolvedTiers),
@@ -228,6 +231,7 @@ const formatChildDelegationContext = (
 ): string =>
   [
     `<scuttle_delegation_context delegationId="${delegation.id}" parentThreadId="${delegation.parentThreadId}" role="${delegation.role}" kind="${delegation.kind}">`,
+    Autonomy.WORKER_SCOPE,
     ...(delegation.maxBounces > 0
       ? [
           `Bounce-back to parent thread (budget ${delegation.maxBounces}): POST $SCUTTLE_API_URL/api/delegations/$SCUTTLE_DELEGATION_ID/ask (poll GET $SCUTTLE_API_URL/api/delegations/$SCUTTLE_DELEGATION_ID/questions).`,
@@ -240,7 +244,10 @@ const formatChildDelegationContext = (
 
 const ifPresent = (section: string): ReadonlyArray<string> => (section.length > 0 ? [section] : []);
 
-const THREAD_VOICE_CONTEXT = `<scuttle_reply_style>\n${THREAD_VOICE_GUIDELINES}\n</scuttle_reply_style>`;
+const THREAD_CONTEXT = [
+  Autonomy.THREAD_AUTONOMY_CONTEXT,
+  `<scuttle_reply_style>\n${THREAD_VOICE_GUIDELINES}\n</scuttle_reply_style>`,
+];
 
 const formatCheckoutContext = (thread: Thread): string =>
   [
@@ -250,9 +257,6 @@ const formatCheckoutContext = (thread: Thread): string =>
     `To build workers on this checkout, pass branch "${thread.branch}" to scuttle_delegate_task. Without branch, they start from the project default branch.`,
     "</scuttle_checkout>",
   ].join("\n");
-
-const formatSessionHandoff = (activeSummary: string): string =>
-  `<scuttle_session_handoff>\n${activeSummary}\n</scuttle_session_handoff>`;
 
 interface WrappedThreadPrompt {
   readonly prompt: string;
@@ -293,6 +297,7 @@ export const wrapPromptForThread = (input: {
 }): WrappedThreadPrompt => {
   const { db, thread, userPrompt, apiBaseUrl, skillsRoot, userMessage = "" } = input;
   const { repoContextScan } = input;
+  const planNotice = thread.interactionMode === "plan" ? Autonomy.PLAN_MODE_TURN_NOTICE : "";
   const effectiveKind = input.providerKind ?? thread.modelSelection.providerKind;
   // Antigravity takes static instructions as a system prompt that it replaces on every resume.
   const useSystemAppend = effectiveKind === "antigravity";
@@ -321,7 +326,7 @@ export const wrapPromptForThread = (input: {
     isFreshProviderSession,
   });
   const activeSummary = thread.activeSummary?.trim() ?? "";
-  const handoff = activeSummary.length > 0 ? formatSessionHandoff(activeSummary) : "";
+  const handoff = activeSummary.length > 0 ? Autonomy.formatSessionHandoff(activeSummary) : "";
   const interruption = isResumedSession
     ? formatPreviousTurnInterruption(db, thread.id, thread.sessionEpoch ?? 0)
     : "";
@@ -335,14 +340,14 @@ export const wrapPromptForThread = (input: {
       ? formatChildDelegationContext(activeDelegation, readPerformanceTrackingEnabled(db))
       : "";
     const turnChildContext = useSystemAppend ? "" : childContext;
+    const intro = [...THREAD_CONTEXT, ...ifPresent(turnChildContext), ...ifPresent(handoff)];
     const stackNotice = readPendingThreadModelStackNotice(db, thread);
     const repoThreadHash = repo.hash === null ? null : composeContextHash("", repo.hash);
     const repoNeedsDelivery =
       repoThreadHash !== null && (isFreshProviderSession || storedHash !== repoThreadHash);
     const ctxSections = [
-      ...(isFreshProviderSession ? [THREAD_VOICE_CONTEXT] : []),
-      ...(isFreshProviderSession ? ifPresent(turnChildContext) : []),
-      ...(isFreshProviderSession ? ifPresent(handoff) : []),
+      ...ifPresent(planNotice),
+      ...(isFreshProviderSession ? intro : []),
       ...(repoNeedsDelivery ? [...repo.sections, ...repo.withdrawal] : []),
       ...(isFreshProviderSession ? notes.fresh : notes.resumed),
       ...ifPresent(threadDelta.header),
@@ -350,9 +355,8 @@ export const wrapPromptForThread = (input: {
       ...ifPresent(interruption),
     ];
     const freshCtxSections = [
-      THREAD_VOICE_CONTEXT,
-      ...ifPresent(turnChildContext),
-      ...ifPresent(handoff),
+      ...ifPresent(planNotice),
+      ...intro,
       ...repo.sections,
       ...notes.fresh,
       ...ifPresent(threadDelta.header),
@@ -371,7 +375,7 @@ export const wrapPromptForThread = (input: {
       ...(activeDelegation ? { delegationId: activeDelegation.id } : {}),
       sectionTokens: addRepoTokens(
         sectionTokensFromChars({
-          system: THREAD_VOICE_CONTEXT.length + childContext.length,
+          system: joinedChars([...THREAD_CONTEXT, childContext, planNotice]),
           rules: 0,
           skills: skillPreambleChars,
           environment: joinedChars([
@@ -431,19 +435,16 @@ export const wrapPromptForThread = (input: {
     readScratchpad(db, agent.id),
   );
   const ctxSections = [
-    ...(needsFullContext
-      ? [
-          ...profileSections,
-          ...repo.withdrawal,
-          ...(isFreshProviderSession ? ifPresent(handoff) : []),
-        ]
-      : []),
+    ...ifPresent(planNotice),
+    ...(needsFullContext ? [...profileSections, ...repo.withdrawal] : []),
+    ...(isFreshProviderSession ? ifPresent(handoff) : []),
     ...(isFreshProviderSession ? notes.fresh : notes.resumed),
     ...ifPresent(delta.header),
     ...ifPresent(stackNotice?.text ?? ""),
     ...ifPresent(interruption),
   ];
   const freshCtxSections = [
+    ...ifPresent(planNotice),
     ...profileSections,
     ...ifPresent(handoff),
     ...notes.fresh,
@@ -462,7 +463,7 @@ export const wrapPromptForThread = (input: {
     agentId: agent.id,
     sectionTokens: addRepoTokens(
       sectionTokensFromChars({
-        system: stable.length - instructionsChars - stablePinnedChars,
+        system: stable.length - instructionsChars - stablePinnedChars + planNotice.length,
         rules: instructionsChars,
         skills: skillPreambleChars,
         environment:

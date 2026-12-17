@@ -64,7 +64,12 @@ interface Wake {
   readonly mode: string | undefined;
 }
 
-const mockThreadLayer = (db: Database, thread: Thread, dispatched: Wake[]) => {
+const mockThreadLayer = (
+  db: Database,
+  thread: Thread,
+  dispatched: Wake[],
+  dispatchFailure?: () => string | undefined,
+) => {
   const unused = () => Effect.fail(new ThreadServiceError({ detail: "unused" }));
   const detail: ThreadDetail = {
     thread,
@@ -88,8 +93,10 @@ const mockThreadLayer = (db: Database, thread: Thread, dispatched: Wake[]) => {
       id === thread.id
         ? Effect.succeed(detail)
         : Effect.fail(new ThreadServiceError({ detail: "missing" })),
-    dispatchTurn: (threadId, input) =>
-      Effect.sync(() => {
+    dispatchTurn: (threadId, input) => {
+      const failure = dispatchFailure?.();
+      if (failure !== undefined) return Effect.fail(new ThreadServiceError({ detail: failure }));
+      return Effect.sync(() => {
         if (
           !db.query<{ id: string }, [string]>("SELECT id FROM threads WHERE id = ?").get(threadId)
         )
@@ -106,7 +113,8 @@ const mockThreadLayer = (db: Database, thread: Thread, dispatched: Wake[]) => {
           updatedAt: now,
         };
         return { kind: "queued" as const, queuedTurn };
-      }),
+      });
+    },
     create: unused,
     createIdle: unused,
     sendTurn: unused,
@@ -149,6 +157,7 @@ export const withHarness = async (
       never
     >;
   }) => Promise<void>,
+  options?: { readonly dispatchFailure?: () => string | undefined },
 ) => {
   const db = new Database(":memory:");
   db.run("PRAGMA foreign_keys = ON;");
@@ -185,7 +194,7 @@ export const withHarness = async (
       ),
       Layer.provide(sql),
       Layer.provide(bus),
-      Layer.provide(mockThreadLayer(db, thread, dispatched)),
+      Layer.provide(mockThreadLayer(db, thread, dispatched, options?.dispatchFailure)),
       Layer.provide(proj),
       Layer.provide(git),
     );

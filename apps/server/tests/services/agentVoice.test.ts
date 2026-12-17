@@ -214,14 +214,14 @@ describe("agent voice", () => {
     expect(THREAD_VOICE_GUIDELINES).not.toMatch(/worker|subagent|delegat|scuttle_send_image/i);
   });
 
-  it("asks for airy prose and numbered bold openers without naming a provider", () => {
+  it("models a completed update in short paragraphs without naming a provider", () => {
     expect(AGENT_VOICE_GUIDELINES).toContain("a blank line between paragraphs");
     expect(AGENT_VOICE_GUIDELINES).toContain(
       "Don't use Markdown headings, nested bullets, or tables",
     );
     expect(AGENT_VOICE_GUIDELINES).toContain("Never use an em dash");
     expect(AGENT_VOICE_GUIDELINES).toContain(
-      "\n\nWaiting on you:\n\n1. **What should we start on?** ",
+      "Fixed the tab widths across all three views.\n\nThe layout tests passed",
     );
     expect(AGENT_VOICE_GUIDELINES).toContain("Work inline by default.");
     expect(AGENT_VOICE_GUIDELINES).toContain("scuttle-issue://<issueId>");

@@ -1,3 +1,4 @@
+import { AFTER_DISPATCH } from "../services/agent/agentAutonomy.ts";
 import { environmentId } from "./toolSchema.ts";
 import { AskDelegationParentInput } from "@scuttle/contracts";
 import * as Schema from "effect/Schema";
@@ -81,7 +82,9 @@ export const DELEGATION_MCP_TOOLS: ReadonlyArray<McpToolDefinition> = [
     name: "scuttle_task_message",
     title: "Send Follow-Up To Delegated Task",
     description:
-      "Resume a settled or canceled worker that holds expensive uncommitted worktree state or a live process; for other fixes and reviews delegate a fresh worker. The delegation reopens as running, the worker continues in the same thread and worktree, and its next result replaces the summary. Returns the task's scuttle_task_status; a linked issue keeps its state. Then end your turn: Scuttle wakes you when the worker settles again. Rejected while the worker is still running.",
+      "Resume a settled or canceled worker that holds expensive uncommitted worktree state or a live process; for other fixes and reviews delegate a fresh worker. The delegation reopens as running, the worker continues in the same thread and worktree, and its next result replaces the summary. Returns the task's scuttle_task_status; a linked issue keeps its state. " +
+      AFTER_DISPATCH +
+      " Rejected while the worker is still running.",
     inputSchema: {
       type: "object",
       properties: {
@@ -100,7 +103,9 @@ export const DELEGATION_MCP_TOOLS: ReadonlyArray<McpToolDefinition> = [
     name: "scuttle_task_steer",
     title: "Steer A Running Worker",
     description:
-      "Redirect a worker you delegated while it runs, without waiting for it to settle: a changed requirement, a wrong path to stop, a finding it needs now. Scuttle stops the worker's current turn and starts a new one in the same session with your message, shown in the worker's thread as a message from you. Returns the task's scuttle_task_status with `delivery` set to `new_turn`, taken after the stopped turn settles so its spend is counted. Then end your turn: Scuttle wakes you when the worker settles. Rejected for a worker that is not running (use scuttle_task_message), or blocked on a question (use scuttle_task_answer).",
+      "Redirect a worker you delegated while it runs, without waiting for it to settle: a changed requirement, a wrong path to stop, a finding it needs now. Scuttle stops the worker's current turn and starts a new one in the same session with your message, shown in the worker's thread as a message from you. Returns the task's scuttle_task_status with `delivery` set to `new_turn`, taken after the stopped turn settles so its spend is counted. " +
+      AFTER_DISPATCH +
+      " Rejected for a worker that is not running (use scuttle_task_message), or blocked on a question (use scuttle_task_answer).",
     inputSchema: {
       type: "object",
       properties: {
