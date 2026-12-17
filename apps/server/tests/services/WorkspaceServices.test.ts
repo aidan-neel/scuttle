@@ -96,7 +96,7 @@ describe("Workspace server services", () => {
         providers: { kind: string }[];
       };
       expect(workspace.projects.length).toBeGreaterThanOrEqual(1);
-      expect(workspace.providers.length).toBe(8);
+      expect(workspace.providers.length).toBe(9);
 
       const resources = await fetch(`${server.url}/api/system/resources`);
       expect(resources.status).toBe(200);
