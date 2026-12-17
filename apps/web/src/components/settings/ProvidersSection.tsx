@@ -1,54 +1,32 @@
 import {
-  Check as CheckIcon,
+  CloudOff as CloudOffIcon,
   Plus as PlusIcon,
-  TrashTwo as TrashTwoIcon,
-  Download as DownloadIcon,
   Refresh as RefreshIcon,
 } from "@mynaui/icons-react";
-import {
-  createScuttleApiClient,
-  createScuttleUpdateApi,
-  describeApiError,
-} from "@scuttle/client-runtime";
-import type { AntigravityAuthMethod, ProviderSnapshot } from "@scuttle/contracts";
+import type { ProviderSnapshot } from "@scuttle/contracts";
 import { useState } from "react";
 import { Skeleton } from "skullet/react";
 import { BrandLogo } from "@/components/ui/BrandLogo.tsx";
 import { Button } from "@/components/ui/Button.tsx";
-import { ConfirmDialog } from "@/components/ui/ConfirmDialog.tsx";
-import { DotSpinner } from "@/components/ui/DotSpinner.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
-import { Picker } from "@/components/ui/Picker.tsx";
 import { Switch } from "@/components/ui/Switch.tsx";
-import { refreshFleetUpdates } from "@/lib/fleetUpdateStore.ts";
+import { environmentConnectionState, useFleet } from "@/lib/fleet.tsx";
+import { useLocalMachine } from "@/lib/useLocalMachine.ts";
 import { cn } from "@/lib/utils";
-import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
-import {
-  ANTIGRAVITY_AUTH_OPTIONS,
-  AddProviderInstanceDialog,
-} from "./AddProviderInstanceDialog.tsx";
-import { formatKeyValueLines, parseKeyValueLines } from "./mcpServersModel.ts";
+import { useWorkspaceActions, useWorkspaceSelector, WorkspaceBoundary } from "@/lib/workspace.tsx";
+import { AddProviderInstanceDialog } from "./AddProviderInstanceDialog.tsx";
 import { ModelList } from "./ModelList.tsx";
 import {
   ProviderAuthScope,
   ProviderRowAction,
   ProviderRowStatus,
 } from "./ProviderAuthControls.tsx";
-import {
-  providerSummary,
-  SettingsGroup,
-  SettingsRow,
-  StatusDot,
-  TextField,
-} from "./primitives.tsx";
+import { SettingsGroup } from "./primitives.tsx";
+import { isRemovableProviderInstance, ProviderRuntimeGroup } from "./ProviderRuntimeGroup.tsx";
 import { ProviderSignInGroup } from "./ProviderSignInGroup.tsx";
 import { ProvidersListSkeleton } from "./SettingsSkeletons.tsx";
 
-const apiClient = createScuttleApiClient();
-const updateApi = createScuttleUpdateApi();
-
-const isRemovableInstance = (provider: ProviderSnapshot): boolean =>
-  provider.isBuiltIn === false || provider.id !== provider.kind;
+const LOCAL_ENV = "local";
 
 function ProviderRow({
   provider,
@@ -60,7 +38,7 @@ function ProviderRow({
   readonly onSelect: () => void;
 }) {
   const { updateProvider } = useWorkspaceActions();
-  const secondary = isRemovableInstance(provider);
+  const secondary = isRemovableProviderInstance(provider);
 
   return (
     <div
@@ -114,243 +92,7 @@ function ProviderRow({
   );
 }
 
-interface RuntimeDraft {
-  readonly binaryPath: string;
-  readonly launchArgs: string;
-  readonly homePath: string;
-  readonly shadowHomePath: string;
-  readonly authMethod: AntigravityAuthMethod;
-  readonly envText: string;
-}
-
-const runtimeDraft = (provider: ProviderSnapshot): RuntimeDraft => ({
-  binaryPath: provider.binaryPath,
-  launchArgs: provider.launchArgs,
-  homePath: provider.homePath ?? "",
-  shadowHomePath: provider.shadowHomePath ?? "",
-  authMethod: provider.authMethod ?? "oauth-personal",
-  envText: formatKeyValueLines(provider.env ?? {}, "="),
-});
-
-const RUNTIME_TEXT_FIELDS = [
-  { key: "binaryPath", title: "Binary override", placeholder: "Auto-detected" },
-  { key: "launchArgs", title: "Launch arguments", placeholder: "None" },
-  { key: "homePath", title: "Home path", placeholder: "Default" },
-  { key: "shadowHomePath", title: "Shadow home", placeholder: "Default" },
-] as const;
-
-function ProviderRuntime({
-  provider,
-  onDeleted,
-}: {
-  readonly provider: ProviderSnapshot;
-  readonly onDeleted: () => Promise<void>;
-}) {
-  const { updateProvider, refreshWorkspace } = useWorkspaceActions();
-  const [draft, setDraft] = useState(() => runtimeDraft(provider));
-  const [busy, setBusy] = useState(false);
-  const [updating, setUpdating] = useState(false);
-  const [updateNote, setUpdateNote] = useState<{
-    readonly tone: "ok" | "error";
-    readonly text: string;
-  } | null>(null);
-  const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
-
-  const initial = runtimeDraft(provider);
-  const authChanged = provider.kind === "antigravity" && draft.authMethod !== initial.authMethod;
-  const dirty =
-    draft.binaryPath !== initial.binaryPath ||
-    draft.launchArgs !== initial.launchArgs ||
-    draft.homePath !== initial.homePath ||
-    draft.shadowHomePath !== initial.shadowHomePath ||
-    authChanged ||
-    draft.envText !== initial.envText;
-  const edit = (patch: Partial<RuntimeDraft>) => setDraft((current) => ({ ...current, ...patch }));
-
-  const run = (patch: Parameters<typeof updateProvider>[1]) => {
-    setUpdateNote(null);
-    setBusy(true);
-    void updateProvider(provider.id, patch).finally(() => {
-      setBusy(false);
-    });
-  };
-
-  const runUpdate = async () => {
-    setUpdating(true);
-    setUpdateNote(null);
-    try {
-      const result = await updateApi.applyProviderUpdate(provider.id);
-      if (!result.ok) throw new Error(result.message);
-      refreshFleetUpdates();
-      setUpdateNote({ tone: "ok", text: result.message });
-      await refreshWorkspace().catch(() =>
-        setUpdateNote({ tone: "ok", text: result.message + " Re-check to refresh the version." }),
-      );
-    } catch (err) {
-      setUpdateNote({
-        tone: "error",
-        text: describeApiError(err, `Failed to update ${provider.name}.`),
-      });
-    } finally {
-      setUpdating(false);
-    }
-  };
-
-  const canSelfUpdate = provider.kind !== "antigravity" && provider.status !== "unavailable";
-
-  const signInCoversStatus =
-    provider.status === "unauthenticated" || provider.status === "unavailable";
-  const removable = isRemovableInstance(provider);
-
-  return (
-    <>
-      <SettingsGroup
-        title={`${provider.name} runtime`}
-        action={
-          <div className="flex items-center gap-1">
-            {removable && (
-              <Button
-                variant="ghost"
-                size="sm"
-                disabled={busy || updating}
-                onClick={() => setConfirmDeleteOpen(true)}
-                className="text-danger hover:text-danger"
-              >
-                <Icon icon={TrashTwoIcon} />
-                Delete
-              </Button>
-            )}
-            {canSelfUpdate && (
-              <Button
-                variant="ghost"
-                size="sm"
-                disabled={busy || updating}
-                onClick={() => void runUpdate()}
-              >
-                {updating ? (
-                  <DotSpinner variant="working" label={`Updating ${provider.name}`} />
-                ) : (
-                  <Icon icon={DownloadIcon} />
-                )}
-                {updating ? "Updating…" : updateNote?.tone === "error" ? "Retry update" : "Update"}
-              </Button>
-            )}
-            <Button variant="ghost" size="sm" disabled={busy || updating} onClick={() => run({})}>
-              <Icon icon={RefreshIcon} className={cn(busy && "animate-spin")} />
-              Re-check
-            </Button>
-          </div>
-        }
-      >
-        {updateNote && (
-          <div
-            role={updateNote.tone === "error" ? "alert" : "status"}
-            className={cn(
-              "flex items-center gap-2 px-4 py-2 text-label wrap-anywhere",
-              updateNote.tone === "error" ? "text-danger" : "text-success",
-            )}
-          >
-            {updateNote.tone === "ok" && (
-              <Icon icon={CheckIcon} className="size-4 shrink-0 motion-safe:animate-check-pop" />
-            )}
-            {updateNote.text}
-          </div>
-        )}
-        {!signInCoversStatus && (
-          <SettingsRow
-            title="Status"
-            control={
-              <span className="inline-flex items-center gap-2 text-label text-fg-secondary">
-                <StatusDot status={provider.status} className="size-2" />
-                {providerSummary(provider)}
-              </span>
-            }
-          />
-        )}
-        {provider.kind === "antigravity" && (
-          <SettingsRow
-            title="Auth method"
-            description="How Antigravity signs in to Google. Only an Antigravity session can delegate to or message Antigravity."
-            control={
-              <Picker
-                label={`${provider.name} auth method`}
-                value={draft.authMethod}
-                options={ANTIGRAVITY_AUTH_OPTIONS}
-                onValueChange={(authMethod) => edit({ authMethod })}
-                variant="field"
-              />
-            }
-          />
-        )}
-        {RUNTIME_TEXT_FIELDS.map((field) => (
-          <SettingsRow
-            key={field.key}
-            title={field.title}
-            control={
-              <TextField
-                label={`${provider.name} ${field.title.toLowerCase()}`}
-                value={draft[field.key]}
-                onChange={(value) => edit({ [field.key]: value })}
-                placeholder={field.placeholder}
-              />
-            }
-          />
-        ))}
-        <div className="space-y-1.5 px-4 py-3">
-          <div className="text-body text-fg">Environment variables</div>
-          <textarea
-            rows={2}
-            aria-label={`${provider.name} environment variables`}
-            value={draft.envText}
-            onChange={(event) => edit({ envText: event.target.value })}
-            placeholder="KEY=VALUE, one per line"
-            spellCheck={false}
-            className="w-full resize-none rounded-control bg-chrome p-2.5 font-mono text-meta text-fg shadow-raised outline-none placeholder:text-fg-faint focus:shadow-focus"
-          />
-        </div>
-        {dirty && (
-          <div className="flex items-center justify-end gap-2 bg-fg/[0.02] px-4 py-2.5">
-            <Button variant="ghost" size="md" onClick={() => setDraft(initial)}>
-              Discard
-            </Button>
-            <Button
-              variant="primary"
-              size="md"
-              disabled={busy}
-              onClick={() => {
-                const parsedEnv = parseKeyValueLines(draft.envText, "=");
-                run({
-                  binaryPath: draft.binaryPath,
-                  launchArgs: draft.launchArgs,
-                  homePath: draft.homePath.trim() || null,
-                  shadowHomePath: draft.shadowHomePath.trim() || null,
-                  ...(authChanged ? { authMethod: draft.authMethod } : {}),
-                  env: Object.keys(parsedEnv).length > 0 ? parsedEnv : null,
-                });
-              }}
-            >
-              Save changes
-            </Button>
-          </div>
-        )}
-      </SettingsGroup>
-
-      <ConfirmDialog
-        open={confirmDeleteOpen}
-        onOpenChange={setConfirmDeleteOpen}
-        title={`Delete ${provider.name}?`}
-        description="Removes this provider account from Scuttle. Existing files in its shadow directory are left untouched."
-        confirmLabel="Delete account"
-        onConfirm={async () => {
-          await apiClient.deleteProviderInstance(provider.id);
-          await onDeleted();
-        }}
-      />
-    </>
-  );
-}
-
-export function ProvidersSection() {
+function ProvidersForEnvironment({ machineName }: { readonly machineName: string | null }) {
   const loading = useWorkspaceSelector((s) => s.loading);
   const providers = useWorkspaceSelector((s) => s.providers);
   const { refreshProviders, refreshWorkspace } = useWorkspaceActions();
@@ -375,7 +117,9 @@ export function ProvidersSection() {
   return (
     <ProviderAuthScope>
       <SettingsGroup
-        title="Installed harnesses"
+        title={
+          machineName === null ? "Installed harnesses" : `Installed harnesses on ${machineName}`
+        }
         action={
           <div className="flex items-center gap-1">
             <Button variant="ghost" size="sm" onClick={() => setAddOpen(true)}>
@@ -412,7 +156,7 @@ export function ProvidersSection() {
       {active !== null && (
         <div key={active.id} className="space-y-8">
           <ProviderSignInGroup provider={active} />
-          <ProviderRuntime
+          <ProviderRuntimeGroup
             key={active.authMethod ?? "default"}
             provider={active}
             onDeleted={async () => {
@@ -435,5 +179,90 @@ export function ProvidersSection() {
         onCreated={handleInstanceAdded}
       />
     </ProviderAuthScope>
+  );
+}
+
+export function ProvidersSection() {
+  const { machines, remotes } = useFleet();
+  const localMachine = useLocalMachine();
+  const [selectedEnv, setSelectedEnv] = useState<string>(LOCAL_ENV);
+  const selectedMachine =
+    selectedEnv === LOCAL_ENV
+      ? null
+      : (machines.find((entry) => entry.environment.id === selectedEnv) ?? null);
+  const activeEnvId = selectedMachine === null ? LOCAL_ENV : selectedMachine.environment.id;
+  const remoteController = selectedMachine === null ? null : (remotes.get(activeEnvId) ?? null);
+  const localName = localMachine.linked?.name ?? localMachine.label;
+
+  const pillClass = (selected: boolean) =>
+    cn(
+      "inline-flex h-7 shrink-0 cursor-pointer items-center gap-1.5 rounded-full px-3 text-label outline-none transition-colors duration-(--dur-hover) ease-hover focus-visible:shadow-focus",
+      selected
+        ? "bg-fg/10 font-medium text-fg not-focus-visible:shadow-[inset_0_0_0_1px_var(--color-edge)]"
+        : "text-fg-muted hover:bg-(--wash) hover:text-fg-secondary",
+    );
+
+  return (
+    <div className="space-y-8">
+      {machines.length > 0 && (
+        <div className="space-y-2">
+          <div role="tablist" aria-label="Environment providers" className="flex flex-wrap gap-1.5">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeEnvId === LOCAL_ENV}
+              onClick={() => setSelectedEnv(LOCAL_ENV)}
+              className={pillClass(activeEnvId === LOCAL_ENV)}
+            >
+              <span>{localName}</span>
+              <span className="text-meta text-fg-muted">This machine</span>
+            </button>
+            {machines.map((machine) => {
+              const id = machine.environment.id;
+              const state = environmentConnectionState(machine);
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  role="tab"
+                  aria-selected={activeEnvId === id}
+                  onClick={() => setSelectedEnv(id)}
+                  className={pillClass(activeEnvId === id)}
+                >
+                  {state === "offline" && (
+                    <Icon icon={CloudOffIcon} className="size-3.5 text-fg-faint" />
+                  )}
+                  <span>{machine.environment.name}</span>
+                </button>
+              );
+            })}
+          </div>
+          <p className="px-0.5 text-meta text-fg-muted">
+            Installed harnesses and sign-in stay local to each machine.
+          </p>
+        </div>
+      )}
+
+      {selectedMachine === null ? (
+        <ProvidersForEnvironment
+          key={LOCAL_ENV}
+          machineName={machines.length > 0 ? localName : null}
+        />
+      ) : remoteController !== null ? (
+        <WorkspaceBoundary key={activeEnvId} controller={remoteController}>
+          <ProvidersForEnvironment machineName={selectedMachine.environment.name} />
+        </WorkspaceBoundary>
+      ) : (
+        <SettingsGroup title={`Installed harnesses on ${selectedMachine.environment.name}`}>
+          <div className="flex items-center gap-2.5 px-4 py-5 text-label text-fg-muted">
+            <Icon icon={CloudOffIcon} className="size-4 shrink-0 text-fg-faint" />
+            <span>
+              {selectedMachine.environment.name} is offline. Reconnect it to view its installed
+              harnesses or manage local sign-in.
+            </span>
+          </div>
+        </SettingsGroup>
+      )}
+    </div>
   );
 }

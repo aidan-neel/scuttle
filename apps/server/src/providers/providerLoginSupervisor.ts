@@ -50,6 +50,15 @@ const describeDuration = (ms: number): string => {
   return minutes === 1 ? "1 minute" : `${minutes} minutes`;
 };
 
+export interface StartLoginOptions {
+  readonly remote?: boolean;
+}
+
+const isIsolatedAntigravity = (
+  config: ProviderConfig,
+  extraLaunchArgs: ReadonlyArray<string>,
+): boolean => config.kind === "antigravity" && extraLaunchArgs.length > 0;
+
 const isCancellable = (live: LiveLogin): boolean =>
   live.state.kind === "starting" || live.state.kind === "awaiting_user";
 
@@ -108,13 +117,16 @@ export const makeLoginSupervisor = (deps: LoginSupervisorDeps) => {
     }, SETTLE_MS);
   };
 
-  const loginEnv = (config: ProviderConfig): Record<string, string> => {
-    const { env } = buildProviderRuntime(config.kind, config, dataDir);
-    if (process.platform === "win32") return env;
-    return { ...env, BROWSER: "true" };
+  const loginEnv = (
+    env: Record<string, string>,
+    isolatedAntigravity: boolean,
+  ): Record<string, string> => {
+    const withAgy = isolatedAntigravity ? { ...env, AGY_ACP_ENABLE_OAUTH: "1" } : env;
+    if (process.platform === "win32") return withAgy;
+    return { ...withAgy, BROWSER: "true" };
   };
 
-  const launch = (live: LiveLogin, config: ProviderConfig) => {
+  const launch = (live: LiveLogin, config: ProviderConfig, options?: StartLoginOptions) => {
     const spec = getBuiltInProviderSpec(config.kind);
     const executable = resolveExecutable(config.binaryPath, spec.defaultBinary);
     if (executable === undefined) {
@@ -124,10 +136,18 @@ export const makeLoginSupervisor = (deps: LoginSupervisorDeps) => {
       return;
     }
     try {
+      const runtime = buildProviderRuntime(config.kind, config, dataDir);
+      const authSpec = getAuthRuntimeSpec(config.kind);
+      const isolatedAgy = isIsolatedAntigravity(config, runtime.extraLaunchArgs);
+      const args = isolatedAgy
+        ? ["acp", "--login", ...runtime.extraLaunchArgs]
+        : options?.remote === true && authSpec.remoteLoginArgs !== undefined
+          ? authSpec.remoteLoginArgs
+          : (authSpec.loginArgs ?? []);
       live.process = spawnLoginProcess({
         executable,
-        args: getAuthRuntimeSpec(config.kind).loginArgs ?? [],
-        env: loginEnv(config),
+        args,
+        env: loginEnv(runtime.env, isolatedAgy),
         onOutput: () => handleOutput(live),
       });
     } catch (error) {
@@ -142,6 +162,8 @@ export const makeLoginSupervisor = (deps: LoginSupervisorDeps) => {
   const statusCheckPasses = async (config: ProviderConfig): Promise<boolean | null> => {
     const check = getAuthRuntimeSpec(config.kind).statusCheck;
     if (check === null) return null;
+    const runtime = buildProviderRuntime(config.kind, config, dataDir);
+    if (isIsolatedAntigravity(config, runtime.extraLaunchArgs)) return null;
     await hydrateShellPath();
     const executable = resolveExecutable(
       config.binaryPath,
@@ -150,8 +172,7 @@ export const makeLoginSupervisor = (deps: LoginSupervisorDeps) => {
     if (executable === undefined) return false;
     const timeoutMs = Math.min(STATUS_CHECK_TIMEOUT_MS, deps.verifyTimeoutMs);
     try {
-      const { env } = buildProviderRuntime(config.kind, config, dataDir);
-      const result = await runCliProbe(executable, check.args, env, timeoutMs);
+      const result = await runCliProbe(executable, check.args, runtime.env, timeoutMs);
       return result.ok && check.isSignedIn(result.stdout || result.stderr);
     } catch {
       return false;
@@ -196,7 +217,10 @@ export const makeLoginSupervisor = (deps: LoginSupervisorDeps) => {
       finish(live, { kind: "failed", reason: "not_authenticated", message });
     });
 
-  const start = (config: ProviderConfig): Effect.Effect<ProviderLoginSession> =>
+  const start = (
+    config: ProviderConfig,
+    options?: StartLoginOptions,
+  ): Effect.Effect<ProviderLoginSession> =>
     serialized(
       config.id,
       Effect.gen(function* () {
@@ -219,7 +243,7 @@ export const makeLoginSupervisor = (deps: LoginSupervisorDeps) => {
         lives.set(config.id, live);
 
         yield* Effect.promise(() => hydrateShellPath());
-        launch(live, config);
+        launch(live, config, options);
         if (live.process === null) return toLoginSession(live);
 
         live.timeoutTimer = setTimeout(() => {

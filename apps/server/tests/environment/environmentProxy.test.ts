@@ -95,6 +95,32 @@ describe("environment HTTP proxy", () => {
     });
   });
 
+  it("proxies provider-auth requests with extended timeout so remote machines manage local auth", async () => {
+    const { calls, transport } = callCapturing();
+    const response = await callProxy(
+      new Request(
+        "http://local.test/api/environments/env_b/proxy/api/provider-auth/antigravity/login",
+        {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ remote: true }),
+        },
+      ),
+      transport,
+    );
+
+    expect(response?.status).toBe(200);
+    expect(calls[0]).toMatchObject({
+      id: "env_b",
+      init: {
+        method: "POST",
+        path: "/api/provider-auth/antigravity/login",
+        body: JSON.stringify({ remote: true }),
+        timeoutMs: 120_000,
+      },
+    });
+  });
+
   it("refuses foreign origins on GET, POST, PUT, PATCH, DELETE, and OPTIONS", async () => {
     const { calls, transport } = callCapturing();
     for (const method of ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"]) {
@@ -131,7 +157,6 @@ describe("environment HTTP proxy", () => {
       "/api/environments/env_b/proxy/api/environments/env_c/workspace",
       "/api/environments/env_b/proxy/api/cloud/projects",
       "/api/environments/env_b/proxy/api/updates/status",
-      "/api/environments/env_b/proxy/api/provider-auth/start",
       "/api/environments/env_b/proxy/api/hooks/x",
       "/api/environments/env_b/proxy/api/unknown/x",
     ];

@@ -224,4 +224,25 @@ describe("probeAntigravityLimits", () => {
     expect(result).toMatchObject({ kind: "unavailable" });
     expect(new URL(requests[0]?.url ?? "").host).toBe("cloudcode-pa.googleapis.com");
   });
+
+  it("falls back to antigravity-cli when antigravity-acp has no token", async () => {
+    const home = temp.make("ag-");
+    writeFile(
+      home,
+      "antigravity-cli/antigravity-oauth-token",
+      JSON.stringify({
+        token: { access_token: "ya29.cli-token", expiry: "2026-12-08T00:00:00Z" },
+      }),
+    );
+    const { fetchFn } = fakeFetch(() =>
+      Response.json({
+        buckets: [{ bucketId: "gemini-5h", window: "5h", remainingFraction: 0.75 }],
+      }),
+    );
+    const result = await probeAntigravityLimits(
+      context({ config: antigravity(), homeDir: home, fetch: fetchFn }),
+    );
+
+    expect(result).toMatchObject({ kind: "windows", source: "probe" });
+  });
 });

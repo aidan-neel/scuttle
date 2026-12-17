@@ -24,11 +24,7 @@ import {
   formatSavedAt,
 } from "./providerAuthModel.ts";
 import { SettingsGroup, SettingsRow } from "./primitives.tsx";
-import {
-  providerAuthApi,
-  type ProviderAuthScopeValue,
-  useProviderAuth,
-} from "./useProviderAuth.ts";
+import { type ProviderAuthScopeValue, useProviderAuth } from "./useProviderAuth.ts";
 
 type Confirm = "sign_out" | "remove_key";
 
@@ -301,14 +297,15 @@ const CONFIRM_COPY = {
     title: (name: string) => `Sign out of ${name}?`,
     description: (name: string) => `${name} stops working in Scuttle until you sign in again.`,
     confirmLabel: "Sign out",
-    run: (providerId: string) => providerAuthApi.signOut(providerId),
+    run: (scope: ProviderAuthScopeValue, providerId: string) => scope.authApi.signOut(providerId),
   },
   remove_key: {
     title: (name: string) => `Remove the ${name} API key?`,
     description: (name: string) =>
       `Scuttle deletes the saved key. Add a new key or sign in to keep using ${name}.`,
     confirmLabel: "Remove key",
-    run: (providerId: string) => providerAuthApi.removeApiKey(providerId),
+    run: (scope: ProviderAuthScopeValue, providerId: string) =>
+      scope.authApi.removeApiKey(providerId),
   },
 } as const;
 
@@ -360,7 +357,7 @@ function SignInRows({
         description={copy.description(provider.name)}
         confirmLabel={copy.confirmLabel}
         onConfirm={async () => {
-          scope.replace(await copy.run(provider.id));
+          scope.replace(await copy.run(scope, provider.id));
           void recheck();
         }}
       />

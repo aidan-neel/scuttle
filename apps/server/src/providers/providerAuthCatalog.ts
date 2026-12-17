@@ -29,6 +29,7 @@ export interface ApiKeyRuntime {
 
 export interface AuthRuntimeSpec {
   readonly loginArgs: ReadonlyArray<string> | null;
+  readonly remoteLoginArgs?: ReadonlyArray<string>;
   readonly signOutArgs: ReadonlyArray<string> | null;
   readonly statusCheck: {
     readonly args: ReadonlyArray<string>;
@@ -124,6 +125,30 @@ const parseDevinAccountHint = (output: string): string | null => {
   return redactSecrets(hint).slice(0, MAX_HINT_LENGTH) || null;
 };
 
+export const isAntigravitySignedIn = (output: string): boolean =>
+  !/\b(?:not signed in|not logged in|unauthenticated|authentication required)\b/i.test(
+    stripAnsi(output),
+  );
+
+export const parseAntigravityAccountHint = (output: string): string | null => {
+  if (!isAntigravitySignedIn(output)) return null;
+  const text = stripAnsi(output);
+  const email = /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i.exec(text)?.[0];
+  if (email !== undefined) return email.length <= MAX_HINT_LENGTH ? email : null;
+  const line = text
+    .split("\n")
+    .map((entry) => entry.trim())
+    .find(
+      (entry) =>
+        entry.length > 0 && !/^(?:status|authenticated|signed in|logged in)[:.]?$/i.test(entry),
+    );
+  if (line === undefined) return null;
+  const cleaned = line
+    .replace(/^(?:signed in|logged in|authenticated)\s+(?:as|with)\s+/i, "")
+    .trim();
+  return redactSecrets(cleaned || line).slice(0, MAX_HINT_LENGTH) || null;
+};
+
 export const grokModelsRequest = (apiKey: string) => ({
   url: "https://api.x.ai/v1/models",
   headers: { Authorization: `Bearer ${apiKey}` },
@@ -173,6 +198,7 @@ const CATALOG: Readonly<Record<ProviderKind, CatalogEntry>> = {
     },
     runtime: {
       loginArgs: ["login"],
+      remoteLoginArgs: ["login", "--device-auth"],
       signOutArgs: ["logout"],
       statusCheck: { args: ["login", "status"], isSignedIn: () => true },
       accountHint: { args: ["login", "status"], parse: parseCodexAccountHint },
@@ -192,20 +218,21 @@ const CATALOG: Readonly<Record<ProviderKind, CatalogEntry>> = {
   },
   antigravity: {
     capabilities: {
-      login: { kind: "terminal", command: "agy" },
+      login: { kind: "cli", command: "agy login" },
       apiKey: {
         label: "Gemini API key",
         placeholder: "AIza…",
         docsUrl: "https://aistudio.google.com/apikey",
       },
-      signOut: false,
+      signOut: true,
       installCommand: null,
     },
     runtime: {
-      loginArgs: null,
-      signOutArgs: null,
-      statusCheck: null,
-      accountHint: null,
+      loginArgs: ["login"],
+      remoteLoginArgs: ["login", "--no-browser"],
+      signOutArgs: ["logout"],
+      statusCheck: { args: ["login", "--status"], isSignedIn: isAntigravitySignedIn },
+      accountHint: { args: ["login", "--status"], parse: parseAntigravityAccountHint },
       apiKey: {
         sink: { kind: "env", name: "GEMINI_API_KEY", authMethod: "gemini-api-key" },
         format: /^AIza[A-Za-z0-9_-]{20,}$/,

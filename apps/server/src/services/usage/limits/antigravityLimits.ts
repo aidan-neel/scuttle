@@ -178,7 +178,11 @@ export const probeAntigravityLimits: LimitProbe = async (context) => {
   }
   if (homeDir === undefined) return unavailable("Antigravity's profile folder could not be found.");
 
-  const token = await readAccessToken(NodePath.join(homeDir, "antigravity-acp"), context);
+  const acpToken = await readAccessToken(NodePath.join(homeDir, "antigravity-acp"), context);
+  const token =
+    acpToken.kind === "missing"
+      ? await readAccessToken(NodePath.join(homeDir, "antigravity-cli"), context)
+      : acpToken;
   if (token.kind !== "token") return unavailable(TOKEN_MESSAGES[token.kind]);
 
   const endpoints =

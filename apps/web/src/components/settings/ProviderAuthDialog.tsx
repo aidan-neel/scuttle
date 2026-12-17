@@ -2,7 +2,11 @@ import {
   CheckCircle as CheckCircleIcon,
   ExternalLink as ExternalLinkIcon,
 } from "@mynaui/icons-react";
-import { describeApiError, ServerFetchError } from "@scuttle/client-runtime";
+import {
+  describeApiError,
+  type ScuttleProviderAuthApi,
+  ServerFetchError,
+} from "@scuttle/client-runtime";
 import type {
   ProviderLoginSession,
   ProviderLoginState,
@@ -218,6 +222,8 @@ function FlowBody({
 
 function LoginFlow({
   provider,
+  authApi,
+  remote,
   cancelRef,
   onRetry,
   onClose,
@@ -226,6 +232,8 @@ function LoginFlow({
   closeAfterConnectedMs,
 }: {
   readonly provider: ProviderSnapshot;
+  readonly authApi: ScuttleProviderAuthApi;
+  readonly remote: boolean;
   readonly cancelRef: RefObject<HTMLButtonElement | null>;
   readonly onRetry: () => void;
   readonly onClose: () => void;
@@ -255,7 +263,7 @@ function LoginFlow({
   const submitCode = async (code: string) => {
     const session = latest.current;
     if (session === null) return;
-    observe(await providerAuthApi.submitLoginCode(provider.id, session.id, code));
+    observe(await authApi.submitLoginCode(provider.id, session.id, code));
   };
 
   const observeFromEffect = useEffectEvent(observe);
@@ -278,7 +286,7 @@ function LoginFlow({
     let timer: ReturnType<typeof setTimeout> | undefined;
     const cancel = (session: ProviderLoginSession) => {
       if (!isLoginCancellable(session.state)) return;
-      void providerAuthApi.cancelLogin(provider.id, session.id).catch(() => undefined);
+      void authApi.cancelLogin(provider.id, session.id).catch(() => undefined);
     };
     const step = async (request: () => Promise<ProviderLoginSession>) => {
       try {
@@ -289,13 +297,16 @@ function LoginFlow({
         }
         observeFromEffect(session);
         if (isLoginSettled(session.state)) return;
-        const poll = () => providerAuthApi.getLogin(provider.id, session.id);
+        const poll = () => authApi.getLogin(provider.id, session.id);
         timer = setTimeout(() => void step(poll), pollMs);
       } catch (cause) {
         if (active) requestFailed(cause);
       }
     };
-    timer = setTimeout(() => void step(() => providerAuthApi.startLogin(provider.id)), 0);
+    timer = setTimeout(
+      () => void step(() => authApi.startLogin(provider.id, remote ? { remote: true } : undefined)),
+      0,
+    );
 
     return () => {
       active = false;
@@ -304,7 +315,7 @@ function LoginFlow({
       if (session === null) cancelOnArrival = true;
       else cancel(session);
     };
-  }, [provider.id, pollMs]);
+  }, [provider.id, authApi, remote, pollMs]);
 
   const closeAfterConnected = useEffectEvent(onClose);
 
@@ -376,6 +387,8 @@ function LoginFlow({
 
 export function ProviderAuthDialog({
   provider,
+  authApi = providerAuthApi,
+  remote = false,
   open,
   onOpenChange,
   onStatusChange,
@@ -383,6 +396,8 @@ export function ProviderAuthDialog({
   closeAfterConnectedMs = CLOSE_AFTER_CONNECTED_MS,
 }: {
   readonly provider: ProviderSnapshot | null;
+  readonly authApi?: ScuttleProviderAuthApi;
+  readonly remote?: boolean;
   readonly open: boolean;
   readonly onOpenChange: (open: boolean) => void;
   readonly onStatusChange: () => void;
@@ -403,6 +418,8 @@ export function ProviderAuthDialog({
         <LoginFlow
           key={`${provider.id}:${attempt}`}
           provider={provider}
+          authApi={authApi}
+          remote={remote}
           cancelRef={cancelRef}
           onRetry={() => setAttempt((current) => current + 1)}
           onClose={() => onOpenChange(false)}

@@ -39,6 +39,7 @@ import { LazyMount } from "@/components/ui/LazyMount.tsx";
 import { easeOut } from "@/lib/motion.ts";
 import { isSoftwareRenderer } from "@/lib/renderMode.ts";
 import { registerHomeComposer } from "@/lens/homeDraftBridge.ts";
+import { useEnvironmentProviders } from "@/lib/useEnvironmentProviders.ts";
 import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
 
 const LazyHomeBackdrop = lazy(() =>
@@ -52,10 +53,8 @@ export const Route = createFileRoute("/")({ component: HomePage });
 export function HomePage() {
   const navigate = useNavigate();
   const projects = useWorkspaceSelector((s) => s.projects);
-  const providers = useWorkspaceSelector((s) => s.providers);
   const selectedProjectId = useWorkspaceSelector((s) => s.selectedProjectId);
   const branchesByProject = useWorkspaceSelector((s) => s.branchesByProject);
-  const defaultModelSelection = useWorkspaceSelector((s) => s.defaultModelSelection);
   const {
     selectProject,
     loadBranches,
@@ -90,6 +89,15 @@ export function HomePage() {
   };
 
   const environment = newThreadEnvironment(environmentPick, projects, selectedProjectId);
+  const { providers, defaultModelSelection } = useEnvironmentProviders(environment?.id ?? null);
+  const [remoteModelOverride, setRemoteModelOverride] = useState<{
+    readonly envId: string;
+    readonly selection: typeof defaultModelSelection;
+  } | null>(null);
+  const activeModelSelection =
+    environment !== null && remoteModelOverride?.envId === environment.id
+      ? remoteModelOverride.selection
+      : defaultModelSelection;
   const environmentProjects = projectsOn(projects, environment);
   const target = resolveNewThreadTarget({
     projects: environmentProjects,
@@ -226,8 +234,14 @@ export function HomePage() {
             ref={composerRef}
             draftKey="home"
             providers={providers}
-            modelSelection={defaultModelSelection}
-            onModelSelectionChange={setDefaultModelSelection}
+            modelSelection={activeModelSelection}
+            onModelSelectionChange={(selection) => {
+              if (environment !== null) {
+                setRemoteModelOverride({ envId: environment.id, selection });
+              } else {
+                setDefaultModelSelection(selection);
+              }
+            }}
             onSubmit={handleSubmit}
             interactionMode={interactionMode}
             onInteractionModeChange={setInteractionMode}

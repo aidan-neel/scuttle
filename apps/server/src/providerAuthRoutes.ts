@@ -1,6 +1,11 @@
-import { SaveProviderApiKeyInput, SubmitProviderLoginCodeInput } from "@scuttle/contracts";
+import {
+  SaveProviderApiKeyInput,
+  StartProviderLoginInput,
+  SubmitProviderLoginCodeInput,
+} from "@scuttle/contracts";
 import { ProviderId } from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
 import { jsonError, makeResponders, readAndDecode } from "./httpHelpers.ts";
 import { isAllowedLocalOrigin } from "./httpResponse.ts";
 import { ProviderAuthService } from "./providers/ProviderAuthService.ts";
@@ -40,6 +45,19 @@ const isForeignOrigin = (req: Request, url: URL): boolean => {
 
 const respondWith = (status: number, message: string) => Effect.succeed(jsonError(message, status));
 
+const decodeStartLogin = Schema.decodeUnknownSync(StartProviderLoginInput);
+
+const readOptionalStartLogin = (req: Request) =>
+  Effect.tryPromise({
+    try: async () => {
+      const text = (await req.text()).trim();
+      if (text.length === 0) return {};
+      return decodeStartLogin(JSON.parse(text));
+    },
+    catch: () =>
+      new ProviderAuthError({ reason: "invalid", detail: "The sign-in request isn't valid." }),
+  });
+
 const handleLoginRoute = (input: {
   readonly req: Request;
   readonly method: string;
@@ -50,7 +68,10 @@ const handleLoginRoute = (input: {
 }): Effect.Effect<Response | null> => {
   const { req, method, id, sessionId, tail, auth } = input;
   if (sessionId === undefined) {
-    return method === "POST" ? respond(auth.startLogin(id)) : Effect.succeed(null);
+    if (method !== "POST") return Effect.succeed(null);
+    return respond(
+      readOptionalStartLogin(req).pipe(Effect.flatMap((opts) => auth.startLogin(id, opts))),
+    );
   }
 
   if (sessionId.length === 0) return respondWith(400, "The sign-in id is missing.");

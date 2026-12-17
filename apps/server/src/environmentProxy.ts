@@ -16,6 +16,7 @@ const LONG_PROXY_PREFIXES = [
   "/api/git",
   "/api/updates",
   "/api/providers",
+  "/api/provider-auth",
   "/api/projects/resolve",
   "/api/environments",
   "/api/attachments",
@@ -35,6 +36,7 @@ const ALLOWED_FIRST_SEGMENTS = new Set([
   "agents",
   "delegations",
   "providers",
+  "provider-auth",
   "worktree-settings",
   "git",
   "github-issues",
@@ -64,13 +66,7 @@ const ALLOWED_FIRST_SEGMENTS = new Set([
   "speech",
   "issues",
 ]);
-const DENIED_FIRST_SEGMENTS = new Set([
-  "environments",
-  "cloud",
-  "updates",
-  "provider-auth",
-  "hooks",
-]);
+const DENIED_FIRST_SEGMENTS = new Set(["environments", "cloud", "updates", "hooks"]);
 const FORBIDDEN_REQUEST_HEADERS = new Set([
   "cookie",
   "authorization",

@@ -15,7 +15,10 @@ const decodeSaveResult = lazyDecode(SaveProviderApiKeyResult);
 export interface ScuttleProviderAuthApi {
   readonly list: () => Promise<ReadonlyArray<ProviderAuthInfo>>;
   readonly get: (providerId: string) => Promise<ProviderAuthInfo>;
-  readonly startLogin: (providerId: string) => Promise<ProviderLoginSession>;
+  readonly startLogin: (
+    providerId: string,
+    options?: { readonly remote?: boolean },
+  ) => Promise<ProviderLoginSession>;
   readonly getLogin: (providerId: string, sessionId: string) => Promise<ProviderLoginSession>;
   readonly submitLoginCode: (
     providerId: string,
@@ -38,7 +41,12 @@ export const createScuttleProviderAuthApi = (baseUrl?: string): ScuttleProviderA
   return {
     list: () => json("/api/provider-auth", undefined, decodeAuthInfoList),
     get: (providerId) => json(base(providerId), undefined, decodeAuthInfo),
-    startLogin: (providerId) => json(`${base(providerId)}/login`, postJson(), decodeLoginSession),
+    startLogin: (providerId, options) =>
+      json(
+        `${base(providerId)}/login`,
+        postJson(options?.remote === true ? { remote: true } : undefined),
+        decodeLoginSession,
+      ),
     getLogin: (providerId, sessionId) =>
       json(login(providerId, sessionId), undefined, decodeLoginSession),
     submitLoginCode: (providerId, sessionId, code) =>
