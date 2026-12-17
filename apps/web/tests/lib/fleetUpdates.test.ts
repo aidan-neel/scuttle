@@ -73,38 +73,41 @@ const fleet = (
 const RUNNING = { requestId: "req-1", phase: "running", startedAt: CHECKED_AT };
 
 describe("groupFleetRows", () => {
-  test("merges one item behind on several machines into one row with every machine", () => {
+  test("groups Scuttle updates with this machine first and ignores provider items", () => {
     const rows = groupFleetRows(
       fleet(
         [claude("available"), scuttle("available")],
-        [machine("homelab", { updates: report([scuttle("available")]) })],
+        [machine("homelab", { updates: report([scuttle("available"), claude("available")]) })],
       ),
     );
 
     expect(rows.map((row) => [row.item.name, row.machines])).toEqual([
       ["Scuttle", [THIS_MACHINE, "homelab"]],
-      ["Claude Code", [THIS_MACHINE]],
     ]);
   });
 
   test("keeps the worst state and the first failure across machines", () => {
     const [row] = groupFleetRows(
       fleet(
-        [claude("updated")],
-        [machine("homelab", { updates: report([claude("failed", { message: "npm exited 1" })]) })],
+        [scuttle("updated")],
+        [
+          machine("homelab", {
+            updates: report([scuttle("failed", { message: "download failed" })]),
+          }),
+        ],
       ),
     );
 
     expect(row?.state).toBe("failed");
-    expect(row?.failure).toEqual({ machine: "homelab", message: "npm exited 1" });
+    expect(row?.failure).toEqual({ machine: "homelab", message: "download failed" });
     expect(row?.failure === undefined ? "" : failureLabel(row.failure)).toBe(
-      "homelab: npm exited 1",
+      "homelab: download failed",
     );
   });
 
   test("ignores remote machines when the account is signed out", () => {
     const overview = decode({
-      local: report([claude("available")]),
+      local: report([scuttle("available")]),
       installApp: false,
       remote: { kind: "signed-out" },
     });
@@ -114,13 +117,14 @@ describe("groupFleetRows", () => {
 });
 
 describe("fleetNotes", () => {
-  test("flags an old build and an offline machine that still has work", () => {
+  test("flags an old build and an offline machine that has a pending Scuttle update", () => {
     const notes = fleetNotes(
       fleet(
         [],
         [
           machine("studio-mac"),
-          machine("homelab", { status: "offline", updates: report([claude("available")]) }),
+          machine("homelab", { status: "offline", updates: report([scuttle("available")]) }),
+          machine("provider-only", { status: "offline", updates: report([claude("available")]) }),
           machine("idle-box", { status: "offline", updates: report([]) }),
         ],
       ),
@@ -134,7 +138,7 @@ describe("fleetNotes", () => {
 });
 
 describe("summarizeFleet", () => {
-  test("respects the native updater without hiding provider or remote app updates", () => {
+  test("respects the native updater without hiding remote Scuttle updates", () => {
     const input = fleet(
       [scuttle("available"), claude("available")],
       [machine("studio", { updates: report([scuttle("available")]) })],
@@ -150,7 +154,6 @@ describe("summarizeFleet", () => {
       expect(result.installApp).toBe(false);
       expect(groupFleetRows(result).map((row) => [row.item.id, row.machines])).toEqual([
         ["scuttle", ["studio"]],
-        ["claude", [THIS_MACHINE]],
       ]);
     }
     expect(reconcileDesktopUpdates(input, null)).toBe(input);
@@ -183,7 +186,7 @@ describe("summarizeFleet", () => {
     expect(fresh.local.items).toHaveLength(0);
   });
 
-  test("counts distinct items that need action, not machines", () => {
+  test("counts only Scuttle updates and ignores provider items", () => {
     const summary = summarizeFleet(
       fleet(
         [scuttle("available"), claude("available")],
@@ -191,35 +194,36 @@ describe("summarizeFleet", () => {
       ),
     );
 
-    expect(summary.count).toBe(2);
-    expect(summary.badge).toEqual({ kind: "attention", count: 2 });
-    expect(updatesTitle(summary)).toBe("2 updates");
+    expect(summary.count).toBe(1);
+    expect(summary.badge).toEqual({ kind: "attention", count: 1 });
+    expect(updatesTitle(summary)).toBe("1 update");
     expect(summary.canUpdate).toBe(true);
   });
 
-  test("shows an idle badge and an up-to-date title with nothing to update", () => {
-    const summary = summarizeFleet(fleet([]));
+  test("shows an idle badge when only provider updates exist", () => {
+    const summary = summarizeFleet(fleet([claude("available")]));
 
     expect(summary.badge).toEqual({ kind: "idle" });
     expect(updatesTitle(summary)).toBe("Up to date");
     expect(summary.canUpdate).toBe(false);
   });
 
-  test("reports progress and what is updating while a run is going", () => {
+  test("reports running state and target machines while a Scuttle run is active", () => {
     const overview = decode({
-      local: report([scuttle("updated"), claude("updating")], RUNNING),
+      local: report([scuttle("updating")], RUNNING),
       installApp: false,
-      remote: { kind: "ready", environments: [] },
+      remote: {
+        kind: "ready",
+        environments: [machine("homelab", { updates: report([scuttle("available")]) })],
+      },
     });
     const summary = summarizeFleet(overview);
 
     expect(summary.badge).toEqual({
       kind: "running",
-      progress: 0.5,
-      activity: "Updating Claude Code",
+      progress: 0,
+      activity: "Updating Scuttle (This machine, homelab)",
     });
-    expect(summary.settled).toBe(1);
-    expect(summary.done).toEqual(["Scuttle"]);
     expect(summary.canUpdate).toBe(false);
   });
 
@@ -253,7 +257,7 @@ describe("summarizeFleet", () => {
 
 describe("reconcileDesktopUpdates", () => {
   const native = { currentVersion: "0.18.0", channel: "stable", canAutoUpdate: true };
-  const requested = fleet([scuttle("updating"), claude("manual")], [], { installApp: true });
+  const requested = fleet([scuttle("updating")], [], { installApp: true });
 
   test("replaces the server message with rounded download progress and keeps the target", () => {
     const result = reconcileDesktopUpdates(requested, {
@@ -270,7 +274,6 @@ describe("reconcileDesktopUpdates", () => {
           currentVersion: native.currentVersion,
           message: "Downloading… 48%",
         },
-        claude("manual"),
       ]).local.items,
     );
     expect(
@@ -339,27 +342,29 @@ describe("reconcileDesktopUpdates", () => {
   });
 });
 
-test("updating items keep local and online remote runs active without a running phase", () => {
-  const updates = report([claude("updating")]);
+test("updating Scuttle keeps local and online remote runs active without a running phase", () => {
+  const scuttleUpdates = report([scuttle("updating")]);
+  const providerUpdates = report([claude("updating")]);
   expect(isFleetRunning(fleet([scuttle("updating")]))).toBe(true);
-  expect(isFleetRunning(fleet([], [machine("studio", { updates })]))).toBe(true);
-  expect(isFleetRunning(fleet([], [machine("studio", { updates, status: "offline" })]))).toBe(
-    false,
-  );
+  expect(isFleetRunning(fleet([claude("updating")]))).toBe(false);
+  expect(isFleetRunning(fleet([], [machine("studio", { updates: scuttleUpdates })]))).toBe(true);
+  expect(isFleetRunning(fleet([], [machine("studio", { updates: providerUpdates })]))).toBe(false);
+  expect(
+    isFleetRunning(fleet([], [machine("studio", { updates: scuttleUpdates, status: "offline" })])),
+  ).toBe(false);
 });
 
 describe("summarizeUpdateCompletion", () => {
   const running = summarizeFleet(fleet([scuttle("updating")]));
   const completion = (...items: RawItem[]) =>
     summarizeUpdateCompletion(running, summarizeFleet(fleet(items)));
-  const extra = claude("updated", { id: "other", name: "Other" });
 
   test("only announces a running to stopped transition with a result", () => {
     const idle = summarizeFleet(fleet([]));
     expect(summarizeUpdateCompletion(idle, idle)).toBeNull();
     expect(summarizeUpdateCompletion(idle, running)).toBeNull();
     expect(summarizeUpdateCompletion(running, running)).toBeNull();
-    expect(completion(claude("available"))).toBeNull();
+    expect(completion(scuttle("available"))).toBeNull();
   });
 
   test("prioritizes restart, then failures over successful details", () => {
@@ -367,63 +372,27 @@ describe("summarizeUpdateCompletion", () => {
     const result = completion(restart);
     expect(result).toMatchObject({ tone: "restart", title: "Restart to finish updating" });
     expect(result?.detail).toBeUndefined();
-    expect(completion(restart, claude("failed"), extra)?.detail).toBe("1 failed");
-    expect(completion(restart, claude("updated"))?.detail).toBe("1 updated");
   });
 
-  test("names a single failure and its machine", () => {
-    const updates = report([claude("failed", { message: "Permission denied" })]);
+  test("names a failure and its machine", () => {
+    const updates = report([scuttle("failed", { message: "Permission denied" })]);
     const next = summarizeFleet(fleet([scuttle("updated")], [machine("studio", { updates })]));
     expect(summarizeUpdateCompletion(running, next)).toMatchObject({
       tone: "error",
-      title: "Claude Code failed to update",
+      title: "Scuttle failed to update",
       detail: "studio: Permission denied",
     });
   });
 
-  test("falls back to the successful count when a failed row has no reason", () => {
-    const next = summarizeFleet(fleet([scuttle("failed"), claude("updated")]));
-    const rows = next.rows.map((row) => ({ ...row, failure: undefined }));
-
-    expect(summarizeUpdateCompletion(running, { ...next, rows })?.detail).toBe("1 updated");
-  });
-
-  test("counts multiple failures and mentions successful updates when present", () => {
-    const failed = [scuttle("failed"), claude("failed")];
-    expect(completion(...failed, extra)).toMatchObject({
-      tone: "error",
-      title: "2 updates failed",
-      detail: "1 updated",
-    });
-    expect(completion(...failed)?.detail).toBeUndefined();
-  });
-
-  test("shows a single version or falls back to the name", () => {
-    const result = completion(claude("updated"));
+  test("shows the installed Scuttle version on success", () => {
+    const result = completion(scuttle("updated"));
     expect(result).toMatchObject({
       tone: "success",
-      title: "Claude Code updated",
-      detail: "v2.2.0",
+      title: "Scuttle updated",
+      detail: "v0.19.0",
     });
     expect(result?.id).toBeString();
-    expect(completion(claude("updated"))?.id).toBe(result?.id);
-    const unversioned = completion({
-      id: "provider",
-      name: "Provider",
-      kind: "provider",
-      state: "updated",
-    });
-    expect(unversioned?.detail).toBe("Provider");
-  });
-
-  test("lists up to three successful names and counts larger runs", () => {
-    const three = [scuttle("updated"), claude("updated"), extra];
-    expect(completion(...three)).toMatchObject({
-      tone: "success",
-      title: "3 updates installed",
-      detail: "Scuttle, Claude Code, Other",
-    });
-    expect(completion(...three, claude("updated", { id: "four" }))?.detail).toBeUndefined();
+    expect(completion(scuttle("updated"))?.id).toBe(result?.id);
   });
 
   test("announces convergence when the final report is empty", () => {

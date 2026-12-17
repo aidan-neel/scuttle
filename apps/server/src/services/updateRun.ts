@@ -7,17 +7,10 @@ import type {
   UpdateOverview,
 } from "@scuttle/contracts";
 import { EnvironmentUpdateRequestId as RequestIdSchema } from "@scuttle/contracts";
-import type { ProviderId } from "@scuttle/shared/ids";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import type * as Scope from "effect/Scope";
-import {
-  buildUpdateReport,
-  isStale,
-  pendingItems,
-  providerItemId,
-  SCUTTLE_ITEM_ID,
-} from "./updateReport.ts";
+import { buildUpdateReport, isStale, pendingItems, SCUTTLE_ITEM_ID } from "./updateReport.ts";
 
 const DESKTOP_INSTALL_MESSAGE = "The desktop app installs this update when Scuttle is idle.";
 
@@ -25,23 +18,14 @@ export interface UpdateRunDeps {
   readonly isDesktop: boolean;
   readonly scope: Scope.Scope;
   readonly getOverview: (options: { readonly refresh: boolean }) => Effect.Effect<UpdateOverview>;
-  readonly updateProvider: (
-    id: ProviderId,
-  ) => Effect.Effect<ApplyUpdateResult, { readonly message: string }>;
   readonly applyWebUpdate: () => Effect.Effect<ApplyUpdateResult, { readonly message: string }>;
   readonly newRequestId?: () => string;
-}
-
-interface Target {
-  readonly item: EnvironmentUpdateItem;
-  readonly apply: Effect.Effect<ApplyUpdateResult, { readonly message: string }>;
 }
 
 const nowIso = Clock.currentTimeMillis.pipe(Effect.map((ms) => new Date(ms).toISOString()));
 
 /**
- * One "update everything" run at a time. A run converges every pending item to its latest version,
- * so a rerun after a restart finds nothing left and finishes at once.
+ * One Scuttle update run at a time. Provider CLI updates live in Settings and are never run here.
  */
 export const makeUpdateRunner = (deps: UpdateRunDeps) => {
   const newRequestId = deps.newRequestId ?? (() => crypto.randomUUID());
@@ -54,63 +38,44 @@ export const makeUpdateRunner = (deps: UpdateRunDeps) => {
     outcomes.set(item.id, { ...rest, ...patch });
   };
 
-  const planTargets = (overview: UpdateOverview) => {
-    const pending = pendingItems(overview, deps.isDesktop);
-    const targets: Target[] = [];
-    const settled = (item: EnvironmentUpdateItem) => {
-      const previous = outcomes.get(item.id);
+  const planScuttle = (overview: UpdateOverview): EnvironmentUpdateItem | undefined => {
+    const scuttle = pendingItems(overview, deps.isDesktop).get(SCUTTLE_ITEM_ID);
+    if (scuttle === undefined) return undefined;
+    const previous = outcomes.get(scuttle.id);
+    if (previous?.state === "updated" && !isStale(previous, scuttle)) return undefined;
 
-      return previous?.state === "updated" && !isStale(previous, item);
-    };
-
-    for (const status of overview.providers) {
-      const id = providerItemId(status);
-      const item = pending.get(id);
-      if (item?.state !== "available" || settled(item)) continue;
-      const sharesBinary = targets.some((target) => target.item.id === id);
-      if (sharesBinary) continue;
-      targets.push({ item, apply: deps.updateProvider(status.providerId) });
-    }
-
-    const scuttle = pending.get(SCUTTLE_ITEM_ID);
-
-    return { targets, scuttle: scuttle !== undefined && !settled(scuttle) ? scuttle : undefined };
+    return scuttle;
   };
 
-  const applyTarget = (target: Target) =>
-    target.apply.pipe(
+  const applyScuttle = (item: EnvironmentUpdateItem) => {
+    if (item.state === "manual") return Effect.sync(() => outcomes.set(item.id, item));
+    if (deps.isDesktop) {
+      return Effect.sync(() => {
+        installAppRequested = true;
+        record(item, { state: "updating", message: DESKTOP_INSTALL_MESSAGE });
+      });
+    }
+
+    return deps.applyWebUpdate().pipe(
       Effect.match({
         onSuccess: (result) =>
-          record(target.item, {
+          record(item, {
             state: result.reloadRequired ? "restart-required" : "updated",
             message: result.message.slice(0, 300),
           }),
         onFailure: (error) =>
-          record(target.item, { state: "failed", message: error.message.slice(0, 300) }),
+          record(item, { state: "failed", message: error.message.slice(0, 300) }),
       }),
     );
-
-  const applyScuttle = (item: EnvironmentUpdateItem) => {
-    if (item.state === "manual") return Effect.sync(() => outcomes.set(item.id, item));
-    if (!deps.isDesktop) return applyTarget({ item, apply: deps.applyWebUpdate() });
-
-    return Effect.sync(() => {
-      installAppRequested = true;
-      record(item, { state: "updating", message: DESKTOP_INSTALL_MESSAGE });
-    });
   };
 
   const execute = (started: EnvironmentUpdateRun) =>
     Effect.gen(function* () {
-      const plan = planTargets(yield* deps.getOverview({ refresh: true }));
+      const scuttle = planScuttle(yield* deps.getOverview({ refresh: true }));
       outcomes.clear();
-      for (const target of plan.targets) {
-        record(target.item, { state: "updating" });
-        yield* applyTarget(target);
-      }
-      if (plan.scuttle !== undefined) {
-        if (plan.scuttle.state !== "manual") record(plan.scuttle, { state: "updating" });
-        yield* applyScuttle(plan.scuttle);
+      if (scuttle !== undefined) {
+        if (scuttle.state !== "manual") record(scuttle, { state: "updating" });
+        yield* applyScuttle(scuttle);
       }
     }).pipe(
       Effect.ensuring(

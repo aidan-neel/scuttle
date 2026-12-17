@@ -32,15 +32,19 @@ const remoteFromError = (error: CloudError): FleetRemoteUpdates =>
     : { kind: "unavailable", message: `Couldn't list linked machines: ${error.message}` };
 
 /**
- * A linked machine gets a request when it reports something to install, runs an older Scuttle than
- * the newest one known here, or runs a build too old to report updates at all.
+ * A linked machine gets a request when its Scuttle build is behind the newest one known here,
+ * reports a pending Scuttle update, or runs a build too old to report updates at all.
  */
 export const needsUpdateRequest = (environment: LinkedEnvironment, newestVersion: string) => {
   if (environment.pendingUpdate !== undefined) return false;
   const { updates } = environment;
   if (updates === undefined) return true;
   if (updates.run?.phase === "running") return false;
-  if (updates.items.some((item) => item.state === "available" || item.state === "failed")) {
+  if (
+    updates.items.some(
+      (item) => item.kind === "scuttle" && (item.state === "available" || item.state === "failed"),
+    )
+  ) {
     return true;
   }
 

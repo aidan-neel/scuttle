@@ -11,12 +11,11 @@ export const REPORT: EnvironmentUpdateReport = {
   checkedAt: "2026-12-10T00:00:00.000Z",
   items: [
     {
-      id: "provider:codex",
-      kind: "provider",
-      name: "Codex",
-      providerKind: "codex",
-      currentVersion: "1.0.0",
-      latestVersion: "1.1.0",
+      id: "scuttle",
+      kind: "scuttle",
+      name: "Scuttle",
+      currentVersion: "0.2.0",
+      latestVersion: "0.3.0",
       state: "available",
     },
   ],

@@ -4,7 +4,6 @@ import type {
   EnvironmentUpdateItemState,
   EnvironmentUpdateReport,
   EnvironmentUpdateRun,
-  ProviderUpdateStatus,
   UpdateOverview,
 } from "@scuttle/contracts";
 import { MAX_UPDATE_REPORT_ITEMS } from "@scuttle/contracts";
@@ -16,9 +15,6 @@ const clip = (value: string, max: number) => value.slice(0, max);
 
 const clipOptional = (value: string | undefined, max: number) =>
   value ? clip(value, max) : undefined;
-
-export const providerItemId = (status: ProviderUpdateStatus): string =>
-  `provider:${status.providerKind}`;
 
 export const scuttleComponent = (overview: UpdateOverview, isDesktop: boolean) =>
   isDesktop ? overview.desktop : overview.web;
@@ -38,13 +34,6 @@ const scuttleState = (
     default:
       return null;
   }
-};
-
-const providerState = (status: ProviderUpdateStatus): EnvironmentUpdateItemState | null => {
-  if (status.status === "updating") return "updating";
-  if (status.status !== "available") return null;
-
-  return status.canSelfUpdate ? "available" : "manual";
 };
 
 export const scuttleItem = (
@@ -67,24 +56,6 @@ export const scuttleItem = (
   };
 };
 
-export const providerItem = (status: ProviderUpdateStatus): EnvironmentUpdateItem | null => {
-  const state = providerState(status);
-  if (state === null) return null;
-
-  return {
-    id: providerItemId(status),
-    kind: "provider",
-    name: clip(status.providerName, 100) || status.providerKind,
-    providerKind: clip(status.providerKind, 32),
-    ...omitUndefined({
-      currentVersion: clipOptional(status.currentVersion, 40),
-      latestVersion: clipOptional(status.latestVersion, 40),
-      message: clipOptional(status.message, 300),
-    }),
-    state,
-  };
-};
-
 export const isStale = (outcome: EnvironmentUpdateItem, fresh: EnvironmentUpdateItem) =>
   outcome.latestVersion !== fresh.latestVersion;
 
@@ -95,11 +66,6 @@ export const pendingItems = (
   const items = new Map<string, EnvironmentUpdateItem>();
   const scuttle = scuttleItem(scuttleComponent(overview, isDesktop), isDesktop);
   if (scuttle !== null) items.set(scuttle.id, scuttle);
-
-  for (const status of overview.providers) {
-    const item = providerItem(status);
-    if (item !== null && !items.has(item.id)) items.set(item.id, item);
-  }
 
   return items;
 };

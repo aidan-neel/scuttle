@@ -143,7 +143,14 @@ export const updateEverywhere = async (): Promise<void> => {
     const overview = await updateApi.updateEverywhere();
     fleetCache.patch(KEY, () => overview);
   } catch (error) {
-    setActions({ startError: describeApiError(error, "Couldn’t start updates.") });
+    const detail = describeApiError(error, "Couldn’t start updates.");
+    toast = {
+      id: `start-error:${detail}`,
+      tone: "error",
+      title: "Couldn’t update Scuttle",
+      detail,
+    };
+    setActions({ startError: detail });
     throw error;
   } finally {
     setActions({ starting: false });

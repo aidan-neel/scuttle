@@ -339,7 +339,6 @@ const make = (options: UpdateServiceOptions = {}) =>
       isDesktop: config.cloud.isDesktop,
       scope,
       getOverview,
-      updateProvider,
       applyWebUpdate,
     });
 

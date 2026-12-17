@@ -142,12 +142,27 @@ describe("FleetUpdateService.overview", () => {
 });
 
 describe("FleetUpdateService.updateEverywhere", () => {
-  it("updates locally and requests updates only on other machines that need one", async () => {
+  it("updates locally first and requests updates only on other machines needing Scuttle", async () => {
     const pending = { checkedAt: "2026-12-10T00:00:00.000Z", items: REPORT.items };
+    const providerOnly = {
+      checkedAt: "2026-12-10T00:00:00.000Z",
+      items: [
+        {
+          id: "provider:codex",
+          kind: "provider" as const,
+          name: "Codex",
+          providerKind: "codex",
+          currentVersion: "1.0.0",
+          latestVersion: "1.1.0",
+          state: "available" as const,
+        },
+      ],
+    };
     const list = Effect.succeed([
       environment("env_self", { updates: pending }),
       environment("env_pending", { updates: pending }),
-      environment("env_current"),
+      environment("env_current", { scuttleVersion: "0.3.0" }),
+      environment("env_provider_only", { scuttleVersion: "0.3.0", updates: providerOnly }),
       legacyEnvironment("env_old_build", { scuttleVersion: "0.0.9" }),
       environment("env_behind", { scuttleVersion: "0.1.0" }),
       environment("env_requested", {
