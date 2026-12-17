@@ -8,7 +8,7 @@
 
 ### Providers
 
-- Muse Code now uses `muse serve` for model discovery, resumed conversations, tool approvals, and questions. Run `muse login` or set `META_API_KEY` to use Meta models.
+- Muse Code now uses `muse serve` for model discovery, resumed conversations, tool approvals, and questions. Run `muse login` or set `META_API_KEY` to use Meta models. Muse 1.5.0 requires workspace trust to connect to MCP servers. If you trust every workspace you use with this provider instance, add `--trust-workspace` under **Settings → Providers → Muse Code → Launch arguments**. This also loads workspace skills and rules.
 - Scuttle now supports only built-in providers and their additional accounts. Upgrading removes configurations for agents installed from the registry. Existing conversations stay on your machine. Select a supported provider to continue them.
 
 ### Connect
