@@ -52,6 +52,13 @@ struct EntityLinkTests {
         #expect(runs.contains(.link("SCUT-4", "https://example.org/SCUT-4")))
     }
 
+    @Test func userKeysAreClickableWithoutReformattingLiteralInput() {
+        let text = "See SCUT-4 and [SCUT-1](scuttle-issue://ticket) **literal** `SCUT-4`"
+        let runs = MarkdownInline.parse(text, keys: ["SCUT-4": worker], userMessage: true)
+        #expect(runs.compactMap(\.entity) == [worker, issue])
+        #expect(runs.last == .text(" **literal** `SCUT-4`"))
+    }
+
     @Test func imagesKeepAltTextAndEncodedQueriesAndExcludeOtherAuthenticatedRoutes() {
         let message = """
         ![one](/api/attachments/a-1) ![two](/api/threads/t/local-image?path=x%20y.png)

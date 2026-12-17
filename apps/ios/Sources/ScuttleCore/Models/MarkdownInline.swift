@@ -64,7 +64,9 @@ public enum MarkdownInline: Hashable, Sendable {
         #"\*\*"#
     ].joined(separator: "|"))
 
-    public static func parse(_ text: String, keys: [String: EntityLink] = [:]) -> [Self] {
+    public static func parse(
+        _ text: String, keys: [String: EntityLink] = [:], userMessage: Bool = false
+    ) -> [Self] {
         var runs: [Self] = []
         var cursor = text.startIndex
         var strongStart: Int?
@@ -78,10 +80,11 @@ public enum MarkdownInline: Hashable, Sendable {
 
             let run: Self
             if let code = group(2) {
+                guard !userMessage else { continue }
                 run = .code(code)
             } else if let label = group(4), let destination = group(5) {
                 if group(3) == "!" {
-                    guard let image = MarkdownImage(destination) else { continue }
+                    guard !userMessage, let image = MarkdownImage(destination) else { continue }
                     run = .image(label, image)
                 } else {
                     guard EntityLink(destination) != nil || destination.hasPrefix("https://")
@@ -90,7 +93,7 @@ public enum MarkdownInline: Hashable, Sendable {
                 }
             } else if let target = keys[raw] ?? EntityLink(raw) {
                 run = .link(keys[raw] == nil ? target.id : raw, target.urlString)
-            } else if raw == "**" {
+            } else if !userMessage && raw == "**" {
                 run = .strong
             } else {
                 continue

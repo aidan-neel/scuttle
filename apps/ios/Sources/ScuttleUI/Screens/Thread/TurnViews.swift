@@ -169,6 +169,8 @@ struct UserBubble: View {
     var primary: Bool = false
     var sent: Date?
 
+    @Environment(\.entityKeys) private var keys
+
     @Environment(\.palette) private var palette
 
     var body: some View {
@@ -181,7 +183,9 @@ struct UserBubble: View {
             }
 
             if !text.isEmpty {
-                Text(verbatim: text)
+                let runs = MarkdownInline.parse(text, keys: keys, userMessage: true)
+                Text(InlineMarkdown.attributed(runs, palette: palette, size: 17.5))
+                    .tint(primary ? palette.onPrimary : palette.accentText)
                     .font(.geist(size: 17.5))
                     .foregroundStyle(primary ? palette.onPrimary : palette.fg)
                     .lineSpacing(4)
