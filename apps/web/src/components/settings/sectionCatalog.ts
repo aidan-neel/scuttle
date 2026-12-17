@@ -11,6 +11,7 @@ import {
   Folder as FolderIcon,
   GitBranch as GitBranchIcon,
   Keyboard as KeyboardIcon,
+  Lock as LockIcon,
   Microphone as MicrophoneIcon,
   Mobile as MobileIcon,
   Paint as PaintIcon,
@@ -281,6 +282,13 @@ export const SETTINGS_CATALOG: ReadonlyArray<SectionGroup> = [
           "star",
           "default",
         ],
+      },
+      {
+        id: "secrets",
+        label: "Secrets",
+        description: "Save credentials on this server and choose when to share them with an agent.",
+        icon: LockIcon,
+        keywords: ["vault", "encrypted", "password", "token", "api key", "rotate"],
       },
       {
         id: "mcp",

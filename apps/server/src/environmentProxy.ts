@@ -24,6 +24,7 @@ const ALLOWED_FIRST_SEGMENTS = new Set([
   "pr-links",
   "pull-requests",
   "schedules",
+  "secrets",
   "design",
   "preview",
   "devices",

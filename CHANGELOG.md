@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Secrets
+
+- Save a secret from an agent prompt, choose a saved value on a later request, and rotate or delete credentials in **Settings → Secrets**. Saving is optional.
+
 ### Providers
 
 - Scuttle now supports only built-in providers and their additional accounts. Upgrading removes configurations for agents installed from the registry. Existing conversations stay on your machine. Select a supported provider to continue them.

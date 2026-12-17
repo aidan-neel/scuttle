@@ -9,6 +9,7 @@ import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import * as ServerConfig from "../../src/config.ts";
 import { dispatchSecretMcpTool } from "../../src/mcp/secretMcpTools.ts";
+import { handleSecretApiRequest } from "../../src/secretRoutes.ts";
 import * as EventBus from "../../src/services/EventBus.ts";
 import * as SecretRequestService from "../../src/services/secrets/SecretRequestService.ts";
 import * as Vault from "../../src/services/secrets/SecretVaultService.ts";
@@ -87,6 +88,40 @@ const waitForPending = (service: SecretRequestService.SecretRequestService["Serv
   });
 
 describe("SecretRequestService", () => {
+  it("returns only uncached vault summaries and redacts invalid request bodies", async () => {
+    const { layer } = makeLayer();
+    const call = (method: string, path = "", body?: unknown) => {
+      const url = new URL("http://localhost/api/secrets/vault" + path);
+      const request = new Request(url.href, {
+        method,
+        headers: { "Content-Type": "application/json", origin: "http://localhost" },
+        ...(body ? { body: JSON.stringify(body) } : {}),
+      });
+      return handleSecretApiRequest(request, url);
+    };
+    await Effect.runPromise(
+      Effect.gen(function* () {
+        const url = new URL("http://localhost/api/secrets/vault");
+        const foreign = new Request(url.href, { headers: { origin: "https://untrusted.test" } });
+        expect((yield* handleSecretApiRequest(foreign, url))?.status).toBe(403);
+        const invalid = yield* call("POST", "", { name: "invalid name", secret: SECRET });
+        expect(invalid?.status).toBe(400);
+        expect(yield* Effect.promise(() => invalid!.text())).not.toContain(SECRET);
+
+        const saved = yield* call("POST", "", { name: "KEY", secret: SECRET });
+        const list = yield* call("GET");
+        expect(list?.headers.get("Cache-Control")).toBe("no-store");
+        const [entry] = yield* (yield* Vault.SecretVaultService).list();
+        expect(yield* Effect.promise(() => saved!.json())).toEqual(entry);
+        expect(yield* Effect.promise(() => list!.json())).toEqual([entry]);
+        expect(JSON.stringify(entry)).not.toContain(SECRET);
+        expect(yield* call("GET", "/" + entry!.id)).toBeNull();
+        expect((yield* call("DELETE", "/" + entry!.id))?.status).toBe(204);
+        expect(yield* (yield* Vault.SecretVaultService).list()).toEqual([]);
+      }).pipe(Effect.provide(layer)),
+    );
+  });
+
   it("saves on consent and reuses the vault ID without publishing the value", async () => {
     const { layer } = makeLayer();
     await run(layer, ({ service, vault, events }) =>

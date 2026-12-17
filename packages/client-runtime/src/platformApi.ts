@@ -44,6 +44,9 @@ import {
   ScheduledTask,
   ScheduledTaskRun,
   SecretRequest,
+  SavedSecretSummary,
+  type SaveSecretInput,
+  type VaultSecretId,
   type SetDesignTextInput,
   TestExternalMcpServerResult,
   ThreadSearchResponse,
@@ -96,6 +99,8 @@ const decRun = lazyDecodeEffect(ScheduledTaskRun);
 const decRuns = lazyDecodeEffect(Schema.Array(ScheduledTaskRun));
 const decSecretRequests = lazyDecodeEffect(Schema.Array(SecretRequest));
 const decSecretRequest = lazyDecodeEffect(SecretRequest);
+const decVault = lazyDecodeEffect(Schema.Array(SavedSecretSummary));
+const decSavedSecret = lazyDecodeEffect(SavedSecretSummary);
 const decCheckoutFile = lazyDecodeEffect(CheckoutFile);
 const decDesignFiles = lazyDecodeEffect(Schema.Array(DesignFile));
 const decDesignDetail = lazyDecodeEffect(DesignFileDetail);
@@ -153,6 +158,9 @@ export interface ScuttlePlatformApi {
   readonly mergePr: (input: PrMergeInput) => Promise<PrMergeResult>;
 
   readonly listSecretRequests: (threadId: string) => Promise<ReadonlyArray<SecretRequest>>;
+  readonly listSavedSecrets: () => Promise<ReadonlyArray<SavedSecretSummary>>;
+  readonly saveSecret: (input: SaveSecretInput) => Promise<SavedSecretSummary>;
+  readonly deleteSavedSecret: (id: VaultSecretId) => Promise<void>;
   readonly answerSecretRequest: (
     threadId: string,
     requestId: string,
@@ -317,6 +325,9 @@ export const createScuttlePlatformApi = (baseUrl = ""): ScuttlePlatformApi => {
     readPrSections: (input) => json("/api/pull-requests/sections", postJson(input), decPrSections),
     mergePr: (input) => json("/api/pull-requests/merge", postJson(input), decPrMerge),
 
+    listSavedSecrets: () => json("/api/secrets/vault", undefined, decVault),
+    saveSecret: (input) => json("/api/secrets/vault", postJson(input), decSavedSecret),
+    deleteSavedSecret: (id) => empty(`/api/secrets/vault/${enc(id)}`, { method: "DELETE" }),
     listSecretRequests: (threadId) =>
       json(`/api/threads/${enc(threadId)}/secret-requests`, undefined, decSecretRequests),
     answerSecretRequest: (threadId, requestId, input) =>

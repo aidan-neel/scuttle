@@ -63,6 +63,18 @@ const callCapturing = () => {
 };
 
 describe("environment HTTP proxy", () => {
+  it("lists vault metadata on the selected linked machine", async () => {
+    const { calls, transport } = callCapturing();
+    const request = new Request("http://local.test/api/environments/env_b/proxy/api/secrets/vault");
+    const response = await callProxy(request, transport);
+
+    expect(response?.status).toBe(200);
+    expect(calls[0]).toMatchObject({
+      id: "env_b",
+      init: { method: "GET", path: "/api/secrets/vault" },
+    });
+  });
+
   it("refuses foreign origins on GET, POST, PUT, PATCH, DELETE, and OPTIONS", async () => {
     const { calls, transport } = callCapturing();
     for (const method of ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"]) {

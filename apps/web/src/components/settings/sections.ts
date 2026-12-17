@@ -11,6 +11,7 @@ export const SECTION_IDS = [
   "shortcuts",
   "voice",
   "providers",
+  "secrets",
   "mcp",
   "stack",
   "schedules",

@@ -33,6 +33,7 @@ import type * as GithubIssueSyncService from "./services/GithubIssueSyncService.
 import type * as PrWatchService from "./services/PrWatchService.ts";
 import type * as ScheduledTaskService from "./services/ScheduledTaskService.ts";
 import type * as SecretRequestService from "./services/secrets/SecretRequestService.ts";
+import type { SecretVaultService } from "./services/secrets/SecretVaultService.ts";
 import type * as SkillService from "./services/SkillService.ts";
 import type * as SkillsHubService from "./services/skills/SkillsHubService.ts";
 import type * as ThreadService from "./services/ThreadService.ts";
@@ -82,6 +83,7 @@ type ApiServices =
   | RepoContextScanService.RepoContextScanService
   | ScheduledTaskService.ScheduledTaskService
   | SecretRequestService.SecretRequestService
+  | SecretVaultService
   | ServerConfig.ServerConfig
   | SkillService.SkillService
   | SkillsHubService.SkillsHubService
@@ -262,6 +264,7 @@ const API_ROUTES_BY_SEGMENT: ReadonlyMap<string, ReadonlyArray<ApiRouteHandler>>
   ["pr-links", [handlePrWatchApiRequest]],
   ["pull-requests", [handlePrWatchApiRequest]],
   ["schedules", [handleScheduleApiRequest]],
+  ["secrets", [handleSecretApiRequest]],
   ["hooks", [handleScheduleApiRequest]],
   ["design", [handleDesignApiRequest]],
   ["mcp-servers", [handleExternalMcpAndSearchRequest]],

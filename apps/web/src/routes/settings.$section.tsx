@@ -17,6 +17,7 @@ import {
   LazyProjectsSection,
   LazyProvidersSection,
   LazySchedulesSection,
+  LazySecretsSection,
   LazyShortcutsSection,
   LazySkillsSection,
   LazyUpdatesSection,
@@ -86,6 +87,8 @@ function SectionBody({
       return <LazyProvidersSection />;
     case "mcp":
       return <LazyMcpServersSection />;
+    case "secrets":
+      return <LazySecretsSection />;
     case "stack":
       return (
         <LazyModelStackSection
