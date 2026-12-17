@@ -147,6 +147,18 @@ describe("turn approval order", () => {
     expect(html).not.toContain("data-typing-bubble");
   });
 
+  it("keeps an answer at the start of a new line when the stream already sent the newline", () => {
+    const before = "Which one?\r\n";
+    const question = { ...answeredQuestion, assistantMessageOffset: before.length };
+    const html = render(
+      turn([question], { status: "completed", assistantMessage: before + "Using Fly." }),
+      LEAD,
+    );
+
+    expect(html.indexOf("Fly.io")).toBeGreaterThan(html.indexOf("Which one?"));
+    expect(html.indexOf("Using Fly.")).toBeGreaterThan(html.indexOf("Fly.io"));
+  });
+
   it("snaps inside a fence to its end and splits ordinary text on a line break", () => {
     const text = "~~~ts\nconst value = 1;\n\nuse(value);\n~~~\n\nOne line\nAnother line";
     const html = render(

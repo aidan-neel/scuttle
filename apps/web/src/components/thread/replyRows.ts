@@ -13,7 +13,7 @@ function replyBoundaries(text: string) {
 
   for (const token of lexMarkdown(text)) {
     if (token.type === "paragraph") {
-      for (const match of token.raw.matchAll(/\n/g)) ends.push(position + match.index);
+      for (const match of token.raw.matchAll(/\n/g)) ends.push(position + match.index + 1);
     }
     position += token.raw.length;
     ends.push(position);
