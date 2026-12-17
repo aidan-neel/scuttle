@@ -37,11 +37,6 @@ struct ReplyMessage: Identifiable, Equatable {
 enum ReplyBoundary: Equatable {
     case tool(String)
     case approval(String)
-
-    var waitsForInput: Bool {
-        if case .approval = self { return true }
-        return false
-    }
 }
 
 struct ReplyInput: Equatable {
@@ -52,15 +47,18 @@ struct ReplyInput: Equatable {
 
     var running: Bool { status == "running" }
 
-    func readyText(previous: String, previousBoundary: ReplyBoundary?) -> String {
+    func splitText(previous: String, previousBoundary: ReplyBoundary?) -> (ready: String, pending: Bool) {
         let normalized = text.replacingOccurrences(of: "\r\n", with: "\n")
-        guard running else { return normalized }
-        if let boundary, boundary != previousBoundary { return normalized }
+        guard running else { return (normalized, false) }
+        if let boundary, boundary != previousBoundary { return (normalized, false) }
 
-        let end = normalized.range(of: "\n\n", options: .backwards)?.upperBound ?? normalized.startIndex
-        let ready = normalized[..<end]
-        if ready.utf8.count < previous.utf8.count && normalized.hasPrefix(previous) { return previous }
-        return String(ready)
+        var end = normalized.range(of: "\n\n", options: .backwards)?.upperBound ?? normalized.startIndex
+        if normalized[..<end].utf8.count < previous.utf8.count && normalized.hasPrefix(previous) {
+            end = normalized.index(normalized.startIndex, offsetBy: previous.count)
+        }
+
+        let pending = boundary == nil && normalized[end...].contains { !$0.isWhitespace }
+        return (String(normalized[..<end]), pending)
     }
 }
 
@@ -72,9 +70,10 @@ struct ReplyDelivery {
     private var messages: [ReplyMessage] = []
     private var count = 0
     private var nextAllowed = Date.distantPast
-    private(set) var typing = false
+    private var pending = false
     private(set) var deadline: Date?
 
+    var typing: Bool { pending || deadline != nil }
     var visible: ArraySlice<ReplyMessage> { messages.prefix(count) }
 
     init(_ input: ReplyInput, now: Date = .now) {
@@ -83,7 +82,8 @@ struct ReplyDelivery {
     }
 
     mutating func update(_ input: ReplyInput, now: Date = .now) {
-        let ready = input.readyText(previous: source, previousBoundary: boundary)
+        let (ready, hasPendingText) = input.splitText(previous: source, previousBoundary: boundary)
+        pending = hasPendingText
         let finished = !input.running || input.boundary != nil || (complete && ready == source)
         boundary = input.boundary
 
@@ -100,7 +100,7 @@ struct ReplyDelivery {
 
         live = input.running || (live && input.status == "completed")
         let pace = live && input.boundary == nil && !input.reduced
-        advance(now: now, pace: pace, running: input.running && input.boundary?.waitsForInput != true)
+        advance(now: now, pace: pace, running: input.running)
     }
 
     mutating func tick(at now: Date) {
@@ -119,7 +119,6 @@ struct ReplyDelivery {
         }
 
         deadline = count < messages.count ? nextAllowed : nil
-        typing = running || deadline != nil
-        if !running && !typing { live = false }
+        if !running && deadline == nil { live = false }
     }
 }
