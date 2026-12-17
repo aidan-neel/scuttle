@@ -66,6 +66,7 @@ describe("Workspace server services", () => {
     expect(kinds).toContain("opencode");
     expect(kinds).toContain("copilot");
     expect(kinds).toContain("devin");
+    expect(kinds).toContain("mistral-vibe");
   });
 
   it("formats Capy-style present and past tense tool labels", () => {
@@ -94,7 +95,7 @@ describe("Workspace server services", () => {
         providers: { kind: string }[];
       };
       expect(workspace.projects.length).toBeGreaterThanOrEqual(1);
-      expect(workspace.providers.length).toBe(7);
+      expect(workspace.providers.length).toBe(8);
 
       const resources = await fetch(`${server.url}/api/system/resources`);
       expect(resources.status).toBe(200);

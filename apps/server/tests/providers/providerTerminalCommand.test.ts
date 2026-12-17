@@ -39,6 +39,17 @@ describe("terminalLoginCommand", () => {
     );
   });
 
+  it("passes VIBE_HOME for an isolated Mistral Vibe setup", () => {
+    const command = terminalLoginCommand({
+      command: "vibe --setup",
+      env: { VIBE_HOME: "/data/vibe-work" },
+      baseEnv: {},
+      platform: "linux",
+    });
+
+    expect(command).toBe("VIBE_HOME='/data/vibe-work' vibe --setup");
+  });
+
   it("skips variables the server already has with the same value", () => {
     expect(
       terminalLoginCommand({

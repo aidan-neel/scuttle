@@ -348,6 +348,28 @@ describe("shadowHomes Antigravity and XDG isolation", () => {
     expect(runtime.env.XDG_DATA_HOME).toBe(NodePath.join(shadowHomePath, "data"));
   });
 
+  it("isolates Mistral Vibe credentials and only passes keys configured for that account", () => {
+    const root = makeTempDir("scuttle-vibe-shadow-");
+    const shadowHomePath = NodePath.join(root, "shadow");
+    const runtime = materializeProviderRuntime(
+      {
+        instanceId: "vibe-work",
+        kind: "mistral-vibe",
+        dataDir: root,
+        shadowHomePath,
+        env: { MISTRAL_API_KEY: "work" },
+      },
+      {
+        platform: "linux",
+        baseEnv: { MISTRAL_API_KEY: "personal" },
+      },
+    );
+
+    expect(runtime.env.MISTRAL_API_KEY).toBe("work");
+    expect(runtime.env.VIBE_HOME).toBe(shadowHomePath);
+    expect(runtime.env.XDG_CONFIG_HOME).toBe(NodePath.join(shadowHomePath, "config"));
+  });
+
   it("configures XDG dirs for OpenCode / Copilot when shadowHomePath is set and expands ~", async () => {
     const root = makeTempDir("scuttle-xdg-");
     const userHome = NodePath.join(root, "home");
