@@ -333,6 +333,13 @@ export function ThreadTurnList({
                     <>
                       <ThreadTurnView
                         turn={turn}
+                        pendingSecret={
+                          turn.status === "running" &&
+                          secrets.requests.some(
+                            (request) =>
+                              request.status === "pending" && request.createdAt >= turn.startedAt,
+                          )
+                        }
                         latestReply={turn === latestReply}
                         checkpoint={changes.get(turn.id)}
                         timestamp={

@@ -34,6 +34,7 @@ import { unembeddedAttachments } from "./markdownImages.ts";
 import { AttachmentGallery, ImageGalleryProvider } from "./MarkdownImageGallery.tsx";
 import { MarkdownView, MessageMarkdown } from "./MarkdownView.tsx";
 import { isQuestionApproval } from "./questionModel.ts";
+import { hasBubble, replyRows } from "./replyRows.ts";
 import { TurnChanges } from "./TurnChanges.tsx";
 import { UserPromptText } from "./UserPromptText.tsx";
 import { useDeliveredReply } from "./useDeliveredReply.ts";
@@ -43,6 +44,7 @@ interface ThreadTurnViewProps {
   readonly turn: ThreadTurn;
   readonly checkpoint?: ThreadCheckpoint | undefined;
   readonly latestReply?: boolean;
+  readonly pendingSecret?: boolean;
   readonly timestamp?: string | undefined;
   readonly anchored?: boolean;
   /** A turn that just arrived, as opposed to one already on the page or loaded from history. */
@@ -228,6 +230,7 @@ function AgentPromptLabel({ author, steer }: { readonly author: string; readonly
 export const ThreadTurnView = memo(function ThreadTurnView({
   turn,
   latestReply,
+  pendingSecret = false,
   checkpoint,
   timestamp,
   anchored = false,
@@ -244,15 +247,13 @@ export const ThreadTurnView = memo(function ThreadTurnView({
   const lead = use(LeadIdentityContext);
   const imageAttachments = (turn.attachments ?? []).filter(isImageAttachment);
   const streaming = turn.status === "running";
-  const { content: replyText, typing } = useDeliveredReply(turn);
+  const { content: replyText, typing } = useDeliveredReply(turn, pendingSecret);
   const sentImages = unembeddedAttachments(
     replyText,
     turn.assistantAttachments ?? NO_SENT_IMAGES,
     streaming,
   );
   const hasReply = replyText.trim().length > 0;
-  const hasMessages = typing || hasReply || sentImages.length > 0;
-  const botReply = lead !== null && hasMessages;
   // A turn mounts either as a landing one or as a settled one, and keeps that frame for its life.
   const [landing] = useState(entering);
   const [liveAtMount] = useState(streaming);
@@ -268,6 +269,13 @@ export const ThreadTurnView = memo(function ThreadTurnView({
   const showBubble = prompt.length > 0 || (!isAgent && (turn.promptChips?.length ?? 0) > 0);
   const clockTime = isSystem && timestamp === undefined ? formatClockTime(turn.startedAt) : "";
   const questions = turn.approvals.filter(isQuestionApproval);
+  const hasMessages =
+    typing ||
+    hasReply ||
+    sentImages.length > 0 ||
+    questions.some((question) => question.status === "resolved");
+  const rows = replyRows(replyText, turn.assistantMessage, questions);
+  const avatarRow = lead && latestReply ? rows.findLast(hasBubble) : undefined;
   const permissions = turn.approvals.filter(
     (approval) => !isQuestionApproval(approval) && approval.status === "pending",
   );
@@ -287,10 +295,25 @@ export const ThreadTurnView = memo(function ThreadTurnView({
 
   const messages = (
     <>
-      {hasReply && (
-        <div data-transcript-row="" className="response-prose">
-          <MessageMarkdown bubbles={botReply} content={replyText} />
-        </div>
+      {rows.map((row) =>
+        row.kind === "question" ? (
+          renderApproval(row.approval)
+        ) : (
+          <div key={row.start} data-transcript-row="" className="response-prose">
+            <MessageMarkdown
+              bubbles={lead !== null}
+              content={row.text}
+              avatar={
+                lead &&
+                row === avatarRow && (
+                  <div data-reply-avatar="" className="absolute bottom-0 -left-8">
+                    <BotIdenticon avatar={lead.avatar} size="md" />
+                  </div>
+                )
+              }
+            />
+          </div>
+        ),
       )}
       {sentImages.length > 0 && (
         <div data-sent-images="" className={hasReply ? "mt-4" : undefined}>
@@ -380,24 +403,17 @@ export const ThreadTurnView = memo(function ThreadTurnView({
 
       <div className="flex flex-col gap-1.5">
         <LandingWorkRow entering={landing && opening}>
-          <WorkProgress turn={turn} sender={lead?.name} />
+          <WorkProgress turn={turn} sender={lead?.name} pendingSecret={pendingSecret} />
         </LandingWorkRow>
-
-        {questions.map(renderApproval)}
 
         <div
           data-assistant-messages=""
           className={cn(
             "relative",
             !hasMessages && visualizations.length === 0 && "hidden",
-            botReply && "ml-8",
+            lead && "ml-8",
           )}
         >
-          {botReply && latestReply && (
-            <div data-reply-avatar="" className="absolute bottom-1 -left-8 mb-0">
-              <BotIdenticon avatar={lead.avatar} size="md" />
-            </div>
-          )}
           <ImageGalleryProvider
             markdown={replyText}
             attachments={sentImages}

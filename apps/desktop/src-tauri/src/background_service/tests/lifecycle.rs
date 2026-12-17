@@ -145,6 +145,15 @@ echo eof >> calls"#
     assert!(runtime.service_state().attached);
     assert_eq!(fs::read_to_string("calls")?, "eof\nstart\n");
 
+    runtime.restart().await?;
+    assert!(runtime.service_state().attached);
+    assert_eq!(fs::read_to_string("calls")?, "eof\nstart\nstop\nstart\n");
+
+    crate::self_dev::stage_test_build(&dir)?;
+    assert!(runtime.restart().await.is_err());
+    assert!(runtime.service_state().attached);
+    assert!(crate::self_dev::clear_override(&dir, None));
+
     let disabled = runtime.set_service(false).await?;
     assert_eq!(disabled.status, Status::NotInstalled);
     assert!(!disabled.attached && !disabled.enabled);
@@ -152,7 +161,7 @@ echo eof >> calls"#
     assert!(!unit.exists());
     assert_eq!(
         *navigated.lock().unwrap_or_else(PoisonError::into_inner),
-        [relay, child.clone()]
+        [relay.clone(), relay, child.clone()]
     );
 
     fs::write("offline", "")?;

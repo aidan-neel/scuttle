@@ -161,6 +161,18 @@ export class StdioJsonRpcProcess {
     });
   }
 
+  async close(): Promise<void> {
+    if (this.closed) return;
+    const timer = setTimeout(() => this.kill(), 1_000);
+    try {
+      this.proc.stdin.end();
+      await this.exited;
+    } finally {
+      clearTimeout(timer);
+      this.kill();
+    }
+  }
+
   kill(): void {
     if (this.closed) return;
     this.closed = true;

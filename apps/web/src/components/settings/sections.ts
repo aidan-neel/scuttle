@@ -21,6 +21,7 @@ export const SECTION_IDS = [
   "git",
   "updates",
   "backend",
+  "developer",
   "cloud",
   "environments",
   "devices",

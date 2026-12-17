@@ -56,6 +56,7 @@ export const ensurePlatformSchemas = (db: Database): void => {
   ensureColumn(db, "turns", "prompt_chips_json", "TEXT");
   ensureColumn(db, "queued_turns", "prompt_chips_json", "TEXT");
   ensureColumn(db, "approvals", "resolved_at", "TEXT");
+  ensureColumn(db, "approvals", "assistant_message_offset", "INTEGER");
   ensureEnvironmentSchemas(db);
   db.run(`
     CREATE TABLE IF NOT EXISTS scuttle_worktrees (

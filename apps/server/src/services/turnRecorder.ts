@@ -315,6 +315,7 @@ export const makeTurnRecorder = (input: {
   const requestApproval = (event: HarnessEventOf<"approval.requested">) => {
     liveActivityBuffer.flushTurn(turn.id);
     recordTurnApprovalRequest({
+      assistantMessageOffset: assistantText.length,
       db,
       eventBus,
       pendingApprovals,

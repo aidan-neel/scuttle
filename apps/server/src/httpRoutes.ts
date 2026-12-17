@@ -50,6 +50,8 @@ import type * as SpeechService from "./speech/SpeechService.ts";
 import { handleThreadExtraApiRequest } from "./threadExtraRoutes.ts";
 import { handleThreadApiRequest } from "./threadRoutes.ts";
 import { handleFleetUpdateApiRequest, handleUpdateApiRequest } from "./updateRoutes.ts";
+import { handleSelfDevApiRequest } from "./selfDevRoutes.ts";
+import type { SelfDevelopmentService } from "./services/SelfDevelopmentService.ts";
 import { handleUsageLimitApiRequest } from "./usageLimitRoutes.ts";
 import { handleWorktreeApiRequest } from "./worktreeRoutes.ts";
 
@@ -94,6 +96,7 @@ type ApiServices =
   | ThreadWorktreeService.ThreadWorktreeService
   | TunnelService
   | UpdateService.UpdateService
+  | SelfDevelopmentService
   | FleetUpdateService.FleetUpdateService
   | UsageService.UsageService
   | UsageLimitService.UsageLimitService
@@ -269,6 +272,7 @@ const API_ROUTES_BY_SEGMENT: ReadonlyMap<string, ReadonlyArray<ApiRouteHandler>>
   ["design", [handleDesignApiRequest]],
   ["mcp-servers", [handleExternalMcpAndSearchRequest]],
   ["updates", [handleUpdateApiRequest, handleFleetUpdateApiRequest]],
+  ["self-dev", [handleSelfDevApiRequest]],
   ["usage", [handleUsageLimitApiRequest]],
   ["cloud", [handleCloudApiRequest]],
   ["skills-hub", [handleSkillsHubApiRequest]],

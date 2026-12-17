@@ -1,8 +1,41 @@
+use std::sync::Arc;
+
+use serde_json::json;
+
 use super::{
     BackendMode, Requested, RuntimeController, RuntimeEvent, ServerHandle, ServiceState, Target,
 };
 use crate::background_service::WSL;
-use std::sync::Arc;
+use crate::log::Level;
+use crate::self_dev;
+
+pub(crate) struct Started {
+    pub server: ServerHandle,
+    pending_generation: Option<String>,
+}
+
+impl Started {
+    fn bundled(server: ServerHandle) -> Self {
+        Self {
+            server,
+            pending_generation: None,
+        }
+    }
+
+    pub(crate) fn verified(self, runtime: &RuntimeController) -> ServerHandle {
+        if let Some(id) = self.pending_generation
+            && let Err(error) = self_dev::mark_verified(&runtime.data_dir, &id)
+        {
+            runtime.log(
+                Level::Warn,
+                "self-dev-verification-write-failed",
+                json!({ "error": error }),
+            );
+        }
+
+        self.server
+    }
+}
 
 impl RuntimeController {
     pub fn service_state(&self) -> ServiceState {
@@ -29,19 +62,54 @@ impl RuntimeController {
         state
     }
 
-    pub(crate) async fn start_target(&self, target: Target) -> Result<ServerHandle, String> {
-        let Ok(service) = &self.service else {
-            return self.launcher.start(target).await;
+    async fn start_child(&self, target: Target) -> Result<Started, String> {
+        let candidate = match target {
+            Target::Local => self_dev::read_active_override(&self.data_dir),
+            Target::Wsl(_) => None,
+        };
+        let Some(build) = candidate else {
+            return self.launcher.start(target).await.map(Started::bundled);
         };
 
-        if !service.enabled() {
-            return self.launcher.start(target).await;
+        let failure = match self.launcher.start(target.clone()).await {
+            Ok(server) => {
+                return Ok(Started {
+                    server,
+                    pending_generation: build.pending_verification.then_some(build.generation_id),
+                });
+            }
+            Err(error) => error,
+        };
+
+        let current = self_dev::read_active_override(&self.data_dir);
+        if current.is_none_or(|next| next.generation_id != build.generation_id)
+            || !self_dev::clear_override(&self.data_dir, Some(&failure))
+        {
+            return Err(failure);
         }
+
+        self.log(
+            Level::Warn,
+            "self-dev-override-rolled-back",
+            json!({ "generationId": build.generation_id }),
+        );
+        self.launcher.start(target).await.map(Started::bundled)
+    }
+
+    pub(crate) async fn start_target(&self, target: Target) -> Result<Started, String> {
+        let Some(service) = self
+            .service
+            .as_ref()
+            .ok()
+            .filter(|service| service.enabled())
+        else {
+            return self.start_child(target).await;
+        };
 
         if target != Target::Local {
             service.stop(true).await?;
             service.persist(false)?;
-            return self.launcher.start(target).await;
+            return self.start_child(target).await;
         }
 
         match service.attach().await {
@@ -49,7 +117,7 @@ impl RuntimeController {
                 let mut inner = self.lock();
                 inner.service_reason = reason;
                 inner.service_error = None;
-                return Ok(server);
+                return Ok(Started::bundled(server));
             }
             Err(error) => {
                 let cleanup = service.stop(false).await;
@@ -60,7 +128,7 @@ impl RuntimeController {
             }
         }
 
-        self.launcher.start(target).await
+        self.start_child(target).await
     }
 
     pub async fn stop_for_update(&self) -> Result<(), String> {
@@ -122,12 +190,8 @@ impl RuntimeController {
         let result = self.start_target(Target::Local).await;
         let navigate = result
             .as_ref()
-            .is_ok_and(|server| server.url != previous_url);
-        let requested = Requested {
-            mode: BackendMode::Local,
-            distro: self.state().preferred_wsl_distro,
-            distros: None,
-        };
+            .is_ok_and(|started| started.server.url != previous_url);
+        let requested = Requested::new(BackendMode::Local, self.state().preferred_wsl_distro, None);
         if let Err(error) = self.launch(requested, navigate, Some(result)).await {
             self.lock().service_error = Some(error);
         }

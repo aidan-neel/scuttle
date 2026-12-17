@@ -8,6 +8,7 @@
 
 ### Providers
 
+- Muse Code now uses `muse serve` for model discovery, resumed conversations, tool approvals, and questions. Run `muse login` or set `META_API_KEY` to use Meta models. Muse 1.5.0 requires workspace trust to connect to MCP servers. If you trust every workspace you use with this provider instance, add `--trust-workspace` under **Settings → Providers → Muse Code → Launch arguments**. This also loads workspace skills and rules.
 - Scuttle now supports only built-in providers and their additional accounts. Upgrading removes configurations for agents installed from the registry. Existing conversations stay on your machine. Select a supported provider to continue them.
 
 ### Connect
@@ -54,6 +55,9 @@
 
 ### Bot conversations
 
+- Lead bots now aim for two or three short messages per turn. Follow individual steps in the activity trace.
+- **Waiting for an answer** replaces the timer while a turn needs your input. You can still expand the trace.
+- On web and desktop, answers stay where the bot asked the question. The avatar stays beside the last text bubble.
 - Long messages keep their line breaks when a new reply starts, so the worker list stays in place.
 - When a provider repeats a failure as its reply, the conversation shows the error once and keeps any distinct partial answer.
 - Create Bot keeps Cancel and Create Bot in reach on short screens. Shape and color choices wrap on narrow screens.

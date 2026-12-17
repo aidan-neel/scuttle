@@ -55,7 +55,6 @@ const CLAUDE_NESTED_VARS = new Set(
     ",",
   ),
 );
-const OPENCODE_MANAGED_VARS = new Set(["OPENCODE_DB"]);
 const CODEX_MANAGED_VARS = new Set(
   "OPENAI_API_KEY,OPENAI_BASE_URL,CODEX_API_KEY,ACCESS_TOKEN".split(","),
 );
@@ -397,10 +396,12 @@ const resolveXdgRuntime = (
   userHome: string,
   platform: NodeJS.Platform,
 ): ResolvedProviderRuntime => {
-  const explicitShadow = config.shadowHomePath?.trim() ?? "";
+  const explicitShadow =
+    config.shadowHomePath?.trim() || (config.kind === "muse" ? config.homePath?.trim() : "");
   // OpenCode 2 keeps provider credentials in its database, so only a shadow home may move it.
-  const stripKeys =
-    config.kind === "opencode" && explicitShadow ? OPENCODE_MANAGED_VARS : new Set<string>();
+  const stripKeys = new Set<string>();
+  if (config.kind === "opencode" && explicitShadow) stripKeys.add("OPENCODE_DB");
+  if (config.kind === "muse" && explicitShadow) stripKeys.add("META_API_KEY");
   const env = buildMergedEnv(baseEnv, stripKeys, config.env, userHome, platform);
   if (explicitShadow) {
     const shadowHome = NodePath.resolve(expandHomePath(explicitShadow, userHome));

@@ -20,6 +20,7 @@ export const recordTurnApprovalRequest = (input: {
   readonly thread: Thread;
   readonly turnId: TurnId;
   readonly event: ApprovalRequestedEvent;
+  readonly assistantMessageOffset: number;
 }): void => {
   const { db, eventBus, pendingApprovals, updateThreadStatus, thread, turnId, event } = input;
   const approvalId = ApprovalId.make(crypto.randomUUID());
@@ -29,6 +30,7 @@ export const recordTurnApprovalRequest = (input: {
     threadId: thread.id,
     turnId,
     kind: event.approvalKind,
+    assistantMessageOffset: input.assistantMessageOffset,
     title: event.title,
     ...omitUndefined({
       description: event.description || undefined,

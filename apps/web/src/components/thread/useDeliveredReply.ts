@@ -36,12 +36,12 @@ function messageEnds(source: string, complete: boolean) {
   return breaks;
 }
 
-export function useDeliveredReply(turn: ThreadTurn) {
+export function useDeliveredReply(turn: ThreadTurn, pendingSecret = false) {
   const running = turn.status === "running";
   const approval = turn.approvals.find((item) => item.status === "pending");
   const step = turn.activities.findLast((item) => item.kind !== "thinking");
-  const paused = running && (approval !== undefined || step?.status === "running");
-  const boundary = approval?.id ?? step?.id;
+  const paused = running && (pendingSecret || approval !== undefined || step?.status === "running");
+  const boundary = pendingSecret ? "secret" : (approval?.id ?? step?.id);
   const [cache, setCache] = useState({ source: "", running: true, ends: Array<number>() });
   const [sent, setSent] = useState(() => ({
     id: turn.id,

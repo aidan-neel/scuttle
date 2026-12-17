@@ -78,6 +78,7 @@ export interface ApprovalRow {
   readonly command: string | null;
   readonly options_json: string;
   readonly questions_json?: string | null;
+  readonly assistant_message_offset: number | null;
   readonly status: string;
   readonly selected_option_id: string | null;
   readonly answers_json?: string | null;
@@ -154,6 +155,7 @@ export const rowToApproval = (row: ApprovalRow): PendingApproval => {
     kind: row.kind === "question" ? "question" : "permission",
     title: row.title,
     ...omitUndefined({
+      assistantMessageOffset: row.assistant_message_offset ?? undefined,
       description: row.description || undefined,
       command: row.command || undefined,
     }),
