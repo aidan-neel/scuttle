@@ -37,7 +37,7 @@ import {
 } from "./design.ts";
 import { GithubSyncUpdatedEvent } from "./githubIssues.ts";
 import { GlobalAgentContext } from "./globalAgentContext.ts";
-import { ThreadLive } from "./live.ts";
+import { ThreadCompactionEvent, ThreadLive } from "./live.ts";
 import { ExternalMcpServer } from "./mcpServer.ts";
 import { ModelPerfRun } from "./performance.ts";
 import { PreviewTab } from "./preview.ts";
@@ -425,6 +425,7 @@ export const ServerPushEvent = Schema.Union([
   TurnDeltaEvent,
   TurnActivityEvent,
   ThreadLiveEvent,
+  ThreadCompactionEvent,
   ApprovalUpdatedEvent,
   ProviderUpdatedEvent,
   AgentUpsertedEvent,

@@ -3,6 +3,8 @@ import type {
   Agent,
   CompactThreadInput,
   CompactThreadResult,
+  CompactionReason,
+  CompactionStage,
   ModelSelection,
   ProviderConfig,
   Thread,
@@ -40,7 +42,7 @@ import { insertActivityRow } from "./turnRunnerHelpers.ts";
 export const FLUSH_TIMEOUT_MS = 90_000;
 export const SUMMARY_TIMEOUT_MS = 45_000;
 
-type RolloverReason = "manual" | "budget" | "overflow";
+type RolloverReason = CompactionReason;
 
 const OVERFLOW_NOTICE =
   "The context window overflowed, so Scuttle compacted the session and retried this message.";
@@ -121,6 +123,8 @@ export const makeSessionRollovers = (deps: SessionRolloverDeps) => {
         extraEnv: {
           SCUTTLE_API_URL: deps.apiBaseUrl(),
           SCUTTLE_AGENT_ID: agent.id,
+          // Scuttle is about to replace this session immediately after the flush turn.
+          DISABLE_AUTO_COMPACT: "1",
           ...omitUndefined({ SCUTTLE_SKILLS_DIR: activeSkillsRoot(db, deps.skillsRoot) }),
         },
         ...(mcpServer ? { mcpServer } : {}),
@@ -195,35 +199,56 @@ export const makeSessionRollovers = (deps: SessionRolloverDeps) => {
     const initial = readThreadById(db, threadId);
     const agent = initial ? readAgentByPrimaryThreadId(db, threadId) : null;
     if (!initial) return undefined;
-    if (agent) {
-      if (options.reason !== "overflow") {
-        await flushMemories(initial, agent, options.reason, signal);
-        if (stopped()) return undefined;
+    const since = new Date().toISOString();
+    const emitStage = (stage: CompactionStage) =>
+      eventBus.publishSync({
+        kind: "thread.compaction",
+        threadId: initial.id,
+        state: { kind: "running", since, reason: options.reason, stage },
+      });
+    try {
+      if (agent) {
+        if (options.reason !== "overflow") {
+          emitStage("flushing-memories");
+          await flushMemories(initial, agent, options.reason, signal);
+          if (stopped()) return undefined;
+        }
+        for (const memory of consolidateDuplicateMemories(db, agent.id, new Date().toISOString())) {
+          eventBus.publishSync({
+            kind: "agent.memory.deleted",
+            agentId: agent.id,
+            memoryId: memory.id,
+          });
+        }
       }
-      for (const memory of consolidateDuplicateMemories(db, agent.id, new Date().toISOString())) {
-        eventBus.publishSync({
-          kind: "agent.memory.deleted",
-          agentId: agent.id,
-          memoryId: memory.id,
-        });
+      const thread = readThreadById(db, threadId);
+      if (!thread) return undefined;
+      let summary: string | undefined;
+      if (agent) {
+        emitStage("summarizing");
+        summary = await semanticSummary(thread, agent, options.focus, signal).catch(
+          () => undefined,
+        );
       }
+      const latest = readThreadById(db, threadId);
+      if (stopped() || !latest) return undefined;
+      emitStage("rolling-over");
+      const result = rolloverThreadSession({
+        db,
+        thread: latest,
+        ...(options.focus !== undefined ? { focus: options.focus } : {}),
+        forceSummary: options.reason === "manual",
+        ...(summary !== undefined ? { summary } : {}),
+      });
+      eventBus.publishSync({ kind: "thread.upserted", thread: result.thread });
+      return result;
+    } finally {
+      eventBus.publishSync({
+        kind: "thread.compaction",
+        threadId: initial.id,
+        state: { kind: "finished" },
+      });
     }
-    const thread = readThreadById(db, threadId);
-    if (!thread) return undefined;
-    const summary = agent
-      ? await semanticSummary(thread, agent, options.focus, signal).catch(() => undefined)
-      : undefined;
-    const latest = readThreadById(db, threadId);
-    if (stopped() || !latest) return undefined;
-    const result = rolloverThreadSession({
-      db,
-      thread: latest,
-      ...(options.focus !== undefined ? { focus: options.focus } : {}),
-      forceSummary: options.reason === "manual",
-      ...(summary !== undefined ? { summary } : {}),
-    });
-    eventBus.publishSync({ kind: "thread.upserted", thread: result.thread });
-    return result;
   };
 
   const hold = <A>(threadId: string, work: (signal: AbortSignal) => Promise<A>): Promise<A> => {

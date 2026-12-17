@@ -402,13 +402,14 @@ export const launchTurnExecution = (
     if (controller.signal.aborted) return { interrupted: true };
     await hydrateShellPath();
     if (controller.signal.aborted) return { interrupted: true };
-    const latest = readThreadById(db, thread.id);
+    const activeThread = readThreadById(db, thread.id) ?? thread;
     return adapter.runTurn({
       ...buildHarnessTurnInput({
-        thread,
+        db,
+        thread: activeThread,
         providerConfig,
         prompt: fullPrompt,
-        providerSessionId: (latest ?? thread).providerSessionId,
+        providerSessionId: activeThread.providerSessionId,
         extraEnv,
         dataDir: deps.dataDir,
         launchOptions,

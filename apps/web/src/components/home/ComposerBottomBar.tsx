@@ -201,6 +201,7 @@ interface ComposerBottomBarProps {
   readonly environment?: ReactNode;
   readonly status: ComposerStatus | undefined;
   readonly contextUsage: ComposerContextUsage | undefined;
+  readonly compacting?: boolean | undefined;
   readonly threadCompactAtTokens?: number | undefined;
   readonly onCompactAtChange?: ((tokens: number | null) => Promise<void> | void) | undefined;
   readonly providers: ReadonlyArray<ProviderSnapshot>;
@@ -215,6 +216,7 @@ export function ComposerBottomBar({
   environment,
   status,
   contextUsage,
+  compacting,
   threadCompactAtTokens,
   onCompactAtChange,
   providers,
@@ -260,6 +262,7 @@ export function ComposerBottomBar({
           {contextUsage && (
             <ComposerContextPopover
               usage={contextUsage}
+              compacting={compacting}
               threadCompactAtTokens={threadCompactAtTokens}
               onCompactAtChange={onCompactAtChange}
             />

@@ -1,5 +1,9 @@
 import { ContextMenu } from "@base-ui/react/context-menu";
-import { Chat as ChatIcon, GitMerge as GitMergeIcon } from "@mynaui/icons-react";
+import {
+  Chat as ChatIcon,
+  GitMerge as GitMergeIcon,
+  Minimize as MinimizeIcon,
+} from "@mynaui/icons-react";
 import { type Agent, isLiveActive, type Thread } from "@scuttle/contracts";
 import { botAvatarFor } from "@scuttle/shared/botAvatar";
 import { type ReactNode, type Ref, useRef } from "react";
@@ -8,6 +12,7 @@ import { BotIdenticon } from "@/components/ui/BotIdenticon.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { ContextMenuItem, ContextMenuPopup, ContextMenuSeparator } from "@/components/ui/Menu.tsx";
 import type { AgentActivityStatus } from "@/lib/agentStatus.ts";
+import { isLiveCompacting } from "@/lib/botMood.ts";
 import { useThreadLive } from "@/lib/liveStore.ts";
 import { cn } from "@/lib/utils.ts";
 
@@ -50,6 +55,21 @@ const CUE_DOT = {
 export function TabLiveElapsed({ threadId }: { readonly threadId: string }) {
   const live = useThreadLive(threadId);
   if (!isLiveActive(live) || live.activity.kind === "blocked") return null;
+  if (isLiveCompacting(live)) {
+    return (
+      <span
+        data-tab-compacting=""
+        title="Compacting context"
+        className="inline-flex shrink-0 items-center gap-1 text-meta text-fg-secondary"
+      >
+        <Icon icon={MinimizeIcon} className="size-3 shrink-0" />
+        <LiveElapsed
+          since={live.activity.since}
+          className="min-w-6 text-right text-meta text-fg-secondary"
+        />
+      </span>
+    );
+  }
   return (
     <LiveElapsed
       since={live.turnStartedAt}

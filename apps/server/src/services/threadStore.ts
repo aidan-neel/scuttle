@@ -318,14 +318,21 @@ export const insertThreadRow = (
     readonly runtimeMode: Thread["runtimeMode"];
     readonly interactionMode: Thread["interactionMode"];
     readonly status: Thread["status"];
+    readonly compactAtTokens?: number | undefined;
     readonly environment?: Thread["environment"];
     readonly now: string;
   },
 ): Thread | null => {
+  const compactAt =
+    typeof input.compactAtTokens === "number" &&
+    Number.isFinite(input.compactAtTokens) &&
+    input.compactAtTokens > 0
+      ? Math.round(input.compactAtTokens)
+      : null;
   db.query(
     `INSERT INTO threads
-       (id, project_id, project_name, title, runtime, branch, worktree_path, cwd, provider_id, provider_kind, model, effort, runtime_mode, interaction_mode, status_json, settled_at, provider_session_id, environment_id, environment_name, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, ?, ?, ?, ?)`,
+       (id, project_id, project_name, title, runtime, branch, worktree_path, cwd, provider_id, provider_kind, model, effort, runtime_mode, interaction_mode, status_json, settled_at, provider_session_id, compact_at_tokens, environment_id, environment_name, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, ?, ?, ?, ?, ?)`,
   ).run(
     input.id,
     input.projectId,
@@ -342,6 +349,7 @@ export const insertThreadRow = (
     input.runtimeMode,
     input.interactionMode,
     JSON.stringify(input.status),
+    compactAt,
     input.environment?.id ?? null,
     input.environment?.name ?? null,
     input.now,

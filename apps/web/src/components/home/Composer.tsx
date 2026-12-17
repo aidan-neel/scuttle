@@ -69,6 +69,7 @@ interface ComposerProps {
   readonly environment?: ReactNode;
   readonly status?: ComposerStatus | undefined;
   readonly contextUsage?: ComposerContextUsage | undefined;
+  readonly compacting?: boolean | undefined;
   readonly threadCompactAtTokens?: number | undefined;
   readonly onCompactAtChange?: ((tokens: number | null) => Promise<void> | void) | undefined;
   readonly question?: ComposerQuestion | null;
@@ -90,6 +91,7 @@ export function Composer({
   environment,
   status,
   contextUsage,
+  compacting,
   threadCompactAtTokens,
   onCompactAtChange,
   question = null,
@@ -137,6 +139,7 @@ export function Composer({
             environment={environment}
             status={status}
             contextUsage={contextUsage}
+            compacting={compacting}
             threadCompactAtTokens={threadCompactAtTokens}
             onCompactAtChange={onCompactAtChange}
             providers={providers}

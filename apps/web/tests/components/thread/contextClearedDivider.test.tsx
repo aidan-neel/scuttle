@@ -2,7 +2,9 @@ import { describe, expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import { isClearCommandPrompt } from "@/components/home/ComposerSlashMenu.tsx";
 import {
+  ContextBoundaryDivider,
   ContextClearedDivider,
+  contextTailBoundary,
   isContextClearedTail,
 } from "@/components/thread/ContextClearedDivider.tsx";
 
@@ -58,5 +60,22 @@ describe("ContextClearedDivider", () => {
 
   test("renders nothing when hidden", () => {
     expect(renderToStaticMarkup(<ContextClearedDivider visible={false} />)).toBe("");
+  });
+});
+
+describe("contextTailBoundary and ContextBoundaryDivider", () => {
+  test("returns compacted when epoch advanced and a summary is active", () => {
+    expect(
+      contextTailBoundary([{ sessionEpoch: 0 }], { sessionEpoch: 1, activeSummary: "recap" }),
+    ).toBe("compacted");
+    expect(contextTailBoundary([{ sessionEpoch: 0 }], { sessionEpoch: 1 })).toBe("cleared");
+    expect(contextTailBoundary([{ sessionEpoch: 1 }], { sessionEpoch: 1 })).toBeNull();
+  });
+
+  test("renders the compacted divider label", () => {
+    const html = renderToStaticMarkup(<ContextBoundaryDivider kind="compacted" />);
+
+    expect(html).toContain("Context compacted");
+    expect(html).toContain("data-context-compacted");
   });
 });

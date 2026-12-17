@@ -3,6 +3,7 @@ import {
   Cog as CogIcon,
   DangerCircle as DangerCircleIcon,
   File as FileIcon,
+  Minimize as MinimizeIcon,
   Search as SearchIcon,
   Sparkles as SparklesIcon,
   Terminal as TerminalIcon,
@@ -36,7 +37,7 @@ const STEP_ICON: Record<ActivityItem["kind"], typeof FileIcon> = {
   file: FileIcon,
   search: SearchIcon,
   tool: CogIcon,
-  compaction: SparklesIcon,
+  compaction: MinimizeIcon,
   error: DangerCircleIcon,
 };
 
@@ -51,8 +52,14 @@ const failureError = (turn: ThreadTurn): string =>
 
 const FAILURE_CARD = "w-fit rounded-card border border-edge bg-panel px-3 pt-0.5 pb-2.5";
 
-const headTone = (turn: ThreadTurn, failure: boolean, working: boolean): string => {
+const headTone = (
+  turn: ThreadTurn,
+  failure: boolean,
+  working: boolean,
+  compacting: boolean,
+): string => {
   if (failure) return "font-medium text-fg";
+  if (compacting) return "font-medium text-fg-secondary enabled:hover:text-fg";
   if (turn.status === "failed") return "text-danger/80";
   return working
     ? "text-fg-muted enabled:hover:text-fg-secondary"
@@ -82,6 +89,19 @@ const failedNote = (turn: ThreadTurn): string => {
   return failed > 0 ? `, ${failed} failed` : "";
 };
 
+const hasCompletedCompaction = (turn: ThreadTurn): boolean =>
+  turn.status === "completed" &&
+  turn.activities.some(
+    (activity) => activity.kind === "compaction" && activity.status === "completed",
+  );
+
+const runningCompactionOf = (turn: ThreadTurn): ActivityItem | undefined =>
+  turn.status === "running"
+    ? turn.activities.findLast(
+        (activity) => activity.kind === "compaction" && activity.status === "running",
+      )
+    : undefined;
+
 const stepMs = (step: ActivityItem): number | null => {
   if (step.durationMs !== undefined) return step.durationMs;
   if (step.completedAt === undefined) return null;
@@ -90,16 +110,36 @@ const stepMs = (step: ActivityItem): number | null => {
 
 const LIVE_STEP_LIMIT = 6;
 
+function CompactingClock({ step }: { readonly step: ActivityItem }) {
+  const now = useLiveNow(true);
+  const ms = elapsedSince(step.startedAt, now);
+
+  return (
+    <span data-work-compacting="" className="inline-flex items-center gap-1.5">
+      <DotSpinner variant="working" label="Compacting" className="size-3 text-fg-secondary" />
+      <Icon icon={MinimizeIcon} className="size-3.5 text-fg-secondary" />
+      <Shimmer active>
+        <span>
+          {`${step.activeLabel || "Compacting context"} · `}
+          <RollingText text={formatLiveElapsed(ms)} live />
+        </span>
+      </Shimmer>
+    </span>
+  );
+}
+
 function StatusClock({ turn }: { readonly turn: ThreadTurn }) {
   const live = turn.status === "running";
   const now = useLiveNow(live);
   const ms = live ? elapsedSince(turn.startedAt, now) : Math.max(settledMs(turn), MIN_RECEIPT_MS);
+  const compactedNote = hasCompletedCompaction(turn) ? " · compacted" : "";
 
   return (
     <Shimmer active={live}>
       <span data-work-live={live ? "" : undefined}>
         {`${STATUS_LEAD[turn.status]} `}
         <RollingText text={formatLiveElapsed(ms)} live={live} />
+        {compactedNote}
         {failedNote(turn)}
       </span>
     </Shimmer>
@@ -207,6 +247,8 @@ export function WorkProgress({
   const shown = open && (steps.length > 0 || thinking.length > 0);
   const waiting =
     working && (pendingSecret || turn.approvals.some((item) => item.status === "pending"));
+  const activeCompaction = runningCompactionOf(turn);
+  const compacted = hasCompletedCompaction(turn);
   const reveal = useWorkReveal(turn, waiting);
   const error = failureError(turn);
   const failure = error.length > 0;
@@ -241,14 +283,16 @@ export function WorkProgress({
             onClick={() => setToggled(!open)}
             className={cn(
               "inline-flex max-w-full items-center gap-1 rounded-[0.25rem] text-[0.8125rem] leading-[1.125rem] font-normal outline-none transition-colors duration-(--dur-hover) focus-visible:shadow-focus",
-              headTone(turn, failure, working),
+              headTone(turn, failure, working, activeCompaction !== undefined),
               "enabled:cursor-pointer",
             )}
           >
             {waiting ? (
               "Waiting for an answer"
+            ) : activeCompaction !== undefined ? (
+              <CompactingClock step={activeCompaction} />
             ) : receipt ? (
-              <span className="truncate">Activity</span>
+              <span className="truncate">{compacted ? "Activity · compacted" : "Activity"}</span>
             ) : (
               <StatusClock turn={turn} />
             )}

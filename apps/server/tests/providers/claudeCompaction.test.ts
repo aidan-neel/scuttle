@@ -4,6 +4,7 @@ import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 import { claudeAdapter } from "../../src/providers/claudeAdapter.ts";
 import { makeClaudeCompactionTracker } from "../../src/providers/claudeCompaction.ts";
+import { buildClaudeTurnEnv, claudeAutoCompactWindow } from "../../src/providers/claudeEnv.ts";
 import type { HarnessEvent } from "../../src/providers/types.ts";
 import { makeClaudeConfig, writeFakeScript } from "../support/fakeProvider.ts";
 
@@ -142,14 +143,20 @@ describe("makeClaudeCompactionTracker", () => {
 
 describe("claudeAdapter compaction", () => {
   const tempDirs: string[] = [];
-  const previous = process.env.CLAUDE_AUTOCOMPACT_PCT_OVERRIDE;
+  const previousPct = process.env.CLAUDE_AUTOCOMPACT_PCT_OVERRIDE;
+  const previousWindow = process.env.CLAUDE_CODE_AUTO_COMPACT_WINDOW;
   afterEach(() => {
-    if (previous === undefined) delete process.env.CLAUDE_AUTOCOMPACT_PCT_OVERRIDE;
-    else process.env.CLAUDE_AUTOCOMPACT_PCT_OVERRIDE = previous;
+    if (previousPct === undefined) delete process.env.CLAUDE_AUTOCOMPACT_PCT_OVERRIDE;
+    else process.env.CLAUDE_AUTOCOMPACT_PCT_OVERRIDE = previousPct;
+    if (previousWindow === undefined) delete process.env.CLAUDE_CODE_AUTO_COMPACT_WINDOW;
+    else process.env.CLAUDE_CODE_AUTO_COMPACT_WINDOW = previousWindow;
     while (tempDirs.length > 0) NodeFS.rmSync(tempDirs.pop()!, { recursive: true, force: true });
   });
 
-  const runFake = async (configEnv?: Record<string, string>) => {
+  const runFake = async (
+    configEnv?: Record<string, string>,
+    budget?: { readonly compactAtTokens?: number; readonly contextWindowTokens?: number },
+  ) => {
     const dir = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "scuttle-claude-compact-"));
     tempDirs.push(dir);
     const frames = [
@@ -163,7 +170,7 @@ describe("claudeAdapter compaction", () => {
       `const rl = (await import("node:readline")).createInterface({ input: process.stdin });
 rl.on("line", () => {
   for (const frame of ${JSON.stringify(frames)}) process.stdout.write(JSON.stringify(frame) + "\\n");
-  process.stdout.write(JSON.stringify({ type: "result", is_error: false, result: "override=" + process.env.CLAUDE_AUTOCOMPACT_PCT_OVERRIDE }) + "\\n");
+  process.stdout.write(JSON.stringify({ type: "result", is_error: false, result: "override=" + process.env.CLAUDE_AUTOCOMPACT_PCT_OVERRIDE + ";window=" + process.env.CLAUDE_CODE_AUTO_COMPACT_WINDOW }) + "\\n");
 });`,
     );
     const events: HarnessEvent[] = [];
@@ -174,16 +181,18 @@ rl.on("line", () => {
       model: "claude-sonnet-5-5",
       runtimeMode: "auto",
       interactionMode: "default",
+      ...budget,
       signal: new AbortController().signal,
       emit: (event) => events.push(event),
     });
     return { outcome, events };
   };
 
-  it("emits a compaction activity from the stream and ignores the shell's override", async () => {
+  it("emits a compaction activity from the stream and ignores shell overrides", async () => {
     process.env.CLAUDE_AUTOCOMPACT_PCT_OVERRIDE = "50";
+    process.env.CLAUDE_CODE_AUTO_COMPACT_WINDOW = "200000";
     const { outcome, events } = await runFake();
-    expect(outcome.finalText).toBe("override=undefined");
+    expect(outcome.finalText).toBe("override=undefined;window=undefined");
     expect(events.filter((e) => e.kind.startsWith("activity."))).toMatchObject([
       { kind: "activity.started", activityKind: "compaction", activeLabel: "Compacting context" },
       {
@@ -196,7 +205,33 @@ rl.on("line", () => {
 
   it("passes an override configured on the provider through to Claude", async () => {
     process.env.CLAUDE_AUTOCOMPACT_PCT_OVERRIDE = "50";
-    const { outcome } = await runFake({ CLAUDE_AUTOCOMPACT_PCT_OVERRIDE: "80" });
-    expect(outcome.finalText).toBe("override=80");
+    const { outcome } = await runFake(
+      { CLAUDE_AUTOCOMPACT_PCT_OVERRIDE: "80" },
+      { compactAtTokens: 400_000, contextWindowTokens: 1_000_000 },
+    );
+    expect(outcome.finalText).toBe("override=80;window=undefined");
+  });
+
+  it("forwards Scuttle's compactAtTokens budget as CLAUDE_CODE_AUTO_COMPACT_WINDOW", async () => {
+    process.env.CLAUDE_CODE_AUTO_COMPACT_WINDOW = "200000";
+    const { outcome } = await runFake(undefined, {
+      compactAtTokens: 400_000,
+      contextWindowTokens: 1_000_000,
+    });
+    expect(outcome.finalText).toBe("override=undefined;window=433000");
+  });
+
+  it("clamps claudeAutoCompactWindow to the minimum and physical context window", () => {
+    expect(claudeAutoCompactWindow(400_000, 1_000_000)).toBe(433_000);
+    expect(claudeAutoCompactWindow(180_000, 200_000)).toBe(200_000);
+    expect(claudeAutoCompactWindow(50_000, 200_000)).toBe(100_000);
+    const env = buildClaudeTurnEnv(
+      { CLAUDE_CODE_AUTO_COMPACT_WINDOW: "200000" },
+      { DISABLE_AUTO_COMPACT: "1" },
+      undefined,
+      { compactAtTokens: 400_000, contextWindowTokens: 1_000_000 },
+    );
+    expect(env.CLAUDE_CODE_AUTO_COMPACT_WINDOW).toBeUndefined();
+    expect(env.DISABLE_AUTO_COMPACT).toBe("1");
   });
 });

@@ -275,6 +275,26 @@ describe("Bot session rollover", () => {
           expect(result.summary).toContain("Focus: Storage");
           expect(result.summary).toContain("We chose SQLite because it ships in Bun.");
           expect(result.summary).toContain("- apps/server/src/db.ts");
+          const compactionEvents = events.filter(
+            (e) => e.kind === "thread.compaction" && e.threadId === agent.primaryThreadId,
+          );
+          expect(
+            compactionEvents.map((e) =>
+              e.kind === "thread.compaction"
+                ? e.state.kind === "running"
+                  ? e.state.stage
+                  : "finished"
+                : null,
+            ),
+          ).toEqual(["flushing-memories", "summarizing", "rolling-over", "finished"]);
+          expect(
+            events.some(
+              (e) =>
+                e.kind === "thread.live" &&
+                e.live.threadId === agent.primaryThreadId &&
+                e.live.activity.kind === "compacting",
+            ),
+          ).toBe(true);
         }),
       );
     } finally {

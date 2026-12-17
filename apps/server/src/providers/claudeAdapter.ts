@@ -124,7 +124,10 @@ const runClaudeTurn = async (input: HarnessTurnInput): Promise<HarnessTurnResult
     const runtime = buildProviderRuntime("claude", input.config, input.dataDir);
     const launchArgs = [...runtime.extraLaunchArgs, ...tokenizeLaunchArgs(input.config.launchArgs)];
     args.push(...mergeDisallowedTools(launchArgs, claudeDuplicateBuiltIns(input)));
-    const env = buildClaudeTurnEnv(runtime.env, input.extraEnv, input.config.env);
+    const env = buildClaudeTurnEnv(runtime.env, input.extraEnv, input.config.env, {
+      compactAtTokens: input.compactAtTokens,
+      contextWindowTokens: input.contextWindowTokens,
+    });
 
     const firstToken = startFirstTokenClock();
     const target = resolveSpawnTarget(executable, args);

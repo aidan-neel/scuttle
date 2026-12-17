@@ -17,8 +17,12 @@ import {
   type ComposerSubmitPayload,
 } from "@/components/home/Composer.tsx";
 import {
-  ContextClearedDivider,
-  isContextClearedTail,
+  CompactingBanner,
+  resolveCompactingNotice,
+} from "@/components/thread/CompactingBanner.tsx";
+import {
+  ContextBoundaryDivider,
+  contextTailBoundary,
 } from "@/components/thread/ContextClearedDivider.tsx";
 import { useClearThread } from "@/components/thread/useClearThread.ts";
 import {
@@ -102,7 +106,7 @@ export function AgentConversation({ agent, detail, onViewAgent, jump }: AgentCon
   useWheelScrollGuard(scrollRef);
   useTranscriptSelection(scrollRef);
   const [submitError, setSubmitError] = useState<string | null>(null);
-  const [compacting, setCompacting] = useState(false);
+  const [manualCompacting, setManualCompacting] = useState(false);
   const introTask = useTask();
   const { thread } = detail;
   const turns = visibleConversationTurns(detail.turns);
@@ -110,6 +114,12 @@ export function AgentConversation({ agent, detail, onViewAgent, jump }: AgentCon
   const handoffs = placeHandoffs(detail.environmentHandoffs, placedTurns);
   const waiting = useWaitingOn(thread, detail.turns);
   const live = useThreadLive(thread.id);
+  const compactingNotice = resolveCompactingNotice({
+    live,
+    turns: detail.turns,
+    manualCompacting,
+  });
+  const compacting = compactingNotice !== null;
   const online = useServerOnline();
   const botMood = botMoodFor({
     status: resolveAgentActivityStatus(agent, thread, work?.delegations),
@@ -195,13 +205,13 @@ export function AgentConversation({ agent, detail, onViewAgent, jump }: AgentCon
   const handleCompact = () => {
     if (compacting || isRunning) return;
     setSubmitError(null);
-    setCompacting(true);
+    setManualCompacting(true);
     void compactThread(thread.id)
       .catch((error: unknown) => {
         setSubmitError(describeApiError(error, "Failed to compact thread."));
       })
       .finally(() => {
-        setCompacting(false);
+        setManualCompacting(false);
       });
   };
 
@@ -300,7 +310,7 @@ export function AgentConversation({ agent, detail, onViewAgent, jump }: AgentCon
                   onRespondApproval={respondApproval}
                 />
               </LeadIdentityContext>
-              <ContextClearedDivider visible={isContextClearedTail(detail.turns, thread)} />
+              <ContextBoundaryDivider kind={contextTailBoundary(detail.turns, thread)} />
               <HoldEndContext value={scrollHold.holdEnd}>
                 <BotLiveTail
                   {...liveTail}
@@ -335,6 +345,7 @@ export function AgentConversation({ agent, detail, onViewAgent, jump }: AgentCon
             turns: detail.turns,
           })}
         />
+        <CompactingBanner notice={compactingNotice} />
         <VoiceNoticeStack>
           <QueuedTurnsTray {...queue.tray} />
           <Composer
@@ -362,6 +373,7 @@ export function AgentConversation({ agent, detail, onViewAgent, jump }: AgentCon
             filesRoot={thread.cwd}
             environment={<ThreadEnvironmentPill subject={{ kind: "bot", agent, thread }} />}
             contextUsage={contextUsage}
+            compacting={compacting}
             threadCompactAtTokens={thread.compactAtTokens}
             onCompactAtChange={(tokens) =>
               updateThread(thread.id, { compactAtTokens: tokens }).then(() => undefined)

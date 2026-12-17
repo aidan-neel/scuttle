@@ -160,6 +160,7 @@ export const createThreadWithLocation = (input: {
   readonly headBranch?: string | undefined;
   readonly worktreePath?: string | undefined;
   readonly startFromOrigin?: boolean | undefined;
+  readonly compactAtTokens?: number | undefined;
   readonly environment: EnvironmentBinding | null;
   readonly initialStatus: ThreadStatus;
 }): Effect.Effect<Thread, string> =>
@@ -201,6 +202,7 @@ export const createThreadWithLocation = (input: {
       runtimeMode: input.runtimeMode ?? "full-access",
       interactionMode: input.interactionMode ?? "default",
       status: input.initialStatus,
+      compactAtTokens: input.compactAtTokens,
       environment: input.environment ?? undefined,
       now,
     });

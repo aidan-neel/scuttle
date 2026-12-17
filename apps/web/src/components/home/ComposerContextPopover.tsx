@@ -1,7 +1,9 @@
 import { Popover } from "@base-ui/react/popover";
-import { Check as CheckIcon } from "@mynaui/icons-react";
+import { Check as CheckIcon, Minimize as MinimizeIcon } from "@mynaui/icons-react";
+import { maxCompactAtTokens } from "@scuttle/contracts";
 import { useEffect, useRef, useState } from "react";
 import { LazyCompactAtDialog } from "@/components/shell/lazyDialogs.ts";
+import { DotSpinner } from "@/components/ui/DotSpinner.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { ContextSegments } from "./ContextSegments.tsx";
 import { LazyMount } from "@/components/ui/LazyMount.tsx";
@@ -19,12 +21,14 @@ const percentOf = (part: number, whole: number) =>
 
 interface ComposerContextPopoverProps {
   readonly usage: ComposerContextUsage;
+  readonly compacting?: boolean | undefined;
   readonly threadCompactAtTokens?: number | undefined;
   readonly onCompactAtChange?: ((tokens: number | null) => Promise<void> | void) | undefined;
 }
 
 export function ComposerContextPopover({
   usage,
+  compacting = false,
   threadCompactAtTokens,
   onCompactAtChange,
 }: ComposerContextPopoverProps) {
@@ -36,9 +40,13 @@ export function ComposerContextPopover({
       ? clampCompactAt(defaultOverride, usage.windowTokens)
       : usage.compactAtTokens;
   const hasThreadOverride = threadCompactAtTokens !== undefined && threadCompactAtTokens > 0;
+  const maxAllowed = maxCompactAtTokens(usage.windowTokens);
+  const configuredTokens = hasThreadOverride ? threadCompactAtTokens : defaultOverride;
   const compactAtTokens = hasThreadOverride
     ? clampCompactAt(threadCompactAtTokens, usage.windowTokens)
     : defaultTokens;
+  const cappedFromConfigured =
+    configuredTokens !== null && configuredTokens > maxAllowed ? configuredTokens : null;
 
   const [popoverOpen, setPopoverOpen] = useState(false);
   const [dialogOpen, setDialogOpen] = useState(false);
@@ -59,13 +67,15 @@ export function ComposerContextPopover({
       writeCompactAtOverride(usage.windowTokens, tokens === usage.compactAtTokens ? null : tokens);
       return;
     }
-    await onCompactAtChange(tokens);
+    const resolved = tokens === null ? (defaultOverride !== null ? defaultTokens : null) : tokens;
+    await onCompactAtChange(resolved === usage.compactAtTokens ? null : resolved);
   };
 
   const handleSaveDefault = async (tokens: number) => {
-    writeCompactAtOverride(usage.windowTokens, tokens === usage.compactAtTokens ? null : tokens);
-    if (onCompactAtChange && hasThreadOverride) {
-      await onCompactAtChange(null);
+    const isBuiltIn = tokens === usage.compactAtTokens;
+    writeCompactAtOverride(usage.windowTokens, isBuiltIn ? null : tokens);
+    if (onCompactAtChange) {
+      await onCompactAtChange(isBuiltIn ? null : tokens);
     }
   };
 
@@ -75,47 +85,62 @@ export function ComposerContextPopover({
         <Popover.Trigger
           openOnHover
           delay={120}
-          aria-label={`Context window: ${summary}`}
+          aria-label={
+            compacting
+              ? `Context window: Compacting context (${summary})`
+              : `Context window: ${summary}`
+          }
+          data-context-compacting={compacting ? "" : undefined}
           className="relative flex size-6 cursor-pointer items-center justify-center rounded-chip outline-none transition-[background-color,box-shadow] duration-(--dur-hover) ease-hover hover:bg-(--wash) focus-visible:shadow-focus"
         >
-          <Icon
-            icon={CheckIcon}
-            className={cn(
-              "absolute size-3.5 text-success transition-[opacity,scale] duration-200 ease-out-quint",
-              savedFlash === 0 ? "scale-50 opacity-0" : "scale-100 opacity-100",
-            )}
-          />
-          <svg
-            viewBox="0 0 20 20"
-            className={cn(
-              "size-4 -rotate-90 transition-[opacity,scale] duration-200 ease-out-quint",
-              savedFlash !== 0 && "scale-75 opacity-0",
-            )}
-            aria-hidden
-          >
-            <circle
-              cx="10"
-              cy="10"
-              r={RING_RADIUS}
-              fill="none"
-              strokeWidth="2.3"
-              className="stroke-edge-strong"
+          {compacting ? (
+            <DotSpinner
+              variant="working"
+              label="Compacting context"
+              className="size-3.5 text-fg-secondary"
             />
-            <circle
-              cx="10"
-              cy="10"
-              r={RING_RADIUS}
-              fill="none"
-              strokeWidth="2.3"
-              strokeLinecap="round"
-              strokeDasharray={RING_CIRCUMFERENCE}
-              strokeDashoffset={RING_CIRCUMFERENCE * (1 - percent / 100)}
-              className={cn(
-                "transition-[stroke-dashoffset] duration-300 ease-out",
-                pastBudget ? "stroke-warning" : "stroke-fg-muted",
-              )}
-            />
-          </svg>
+          ) : (
+            <>
+              <Icon
+                icon={CheckIcon}
+                className={cn(
+                  "absolute size-3.5 text-success transition-[opacity,scale] duration-200 ease-out-quint",
+                  savedFlash === 0 ? "scale-50 opacity-0" : "scale-100 opacity-100",
+                )}
+              />
+              <svg
+                viewBox="0 0 20 20"
+                className={cn(
+                  "size-4 -rotate-90 transition-[opacity,scale] duration-200 ease-out-quint",
+                  savedFlash !== 0 && "scale-75 opacity-0",
+                )}
+                aria-hidden
+              >
+                <circle
+                  cx="10"
+                  cy="10"
+                  r={RING_RADIUS}
+                  fill="none"
+                  strokeWidth="2.3"
+                  className="stroke-edge-strong"
+                />
+                <circle
+                  cx="10"
+                  cy="10"
+                  r={RING_RADIUS}
+                  fill="none"
+                  strokeWidth="2.3"
+                  strokeLinecap="round"
+                  strokeDasharray={RING_CIRCUMFERENCE}
+                  strokeDashoffset={RING_CIRCUMFERENCE * (1 - percent / 100)}
+                  className={cn(
+                    "transition-[stroke-dashoffset] duration-300 ease-out",
+                    pastBudget ? "stroke-warning" : "stroke-fg-muted",
+                  )}
+                />
+              </svg>
+            </>
+          )}
         </Popover.Trigger>
         <Popover.Portal>
           <Popover.Positioner side="top" align="end" sideOffset={8} className="z-50 outline-none">
@@ -129,6 +154,15 @@ export function ComposerContextPopover({
                 <span className="text-body font-medium text-fg">Context</span>
                 <span className="text-label tabular-nums text-fg-muted">{summary}</span>
               </div>
+              {compacting && (
+                <div
+                  data-context-popover-compacting=""
+                  className="mt-2 flex items-center gap-1.5 rounded-control bg-fg/6 px-2 py-1 text-meta font-medium text-fg-secondary"
+                >
+                  <Icon icon={MinimizeIcon} className="size-3.5 shrink-0" />
+                  <span>Compacting context…</span>
+                </div>
+              )}
               <ContextSegments segments={usage.segments} budgetTokens={compactAtTokens} />
               <div className="mt-2.5 rounded-control shadow-[inset_0_0_0_1px_var(--color-edge)]">
                 <button
@@ -148,6 +182,12 @@ export function ComposerContextPopover({
                   </span>
                 </button>
               </div>
+              {cappedFromConfigured !== null && (
+                <p data-context-capped="" className="mt-2 text-meta text-fg-muted tabular-nums">
+                  Set to {formatTokens(cappedFromConfigured)}, capped at 80% of{" "}
+                  {formatTokens(usage.windowTokens)} window.
+                </p>
+              )}
             </Popover.Popup>
           </Popover.Positioner>
         </Popover.Portal>

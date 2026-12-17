@@ -127,6 +127,28 @@ describe("provider usage parsing and turnRunner persistence", () => {
     });
   });
 
+  it("never lets a 200K helper model in modelUsage override the main 1M model context window", () => {
+    const payload = {
+      usage: { input_tokens: 1_200, output_tokens: 300, cache_read_input_tokens: 180_000 },
+      modelUsage: {
+        "claude-haiku-4-5-20251001": {
+          inputTokens: 400,
+          outputTokens: 40,
+          contextWindow: 200_000,
+        },
+        "claude-opus-4-6-20260205": {
+          inputTokens: 1_200,
+          cacheReadInputTokens: 180_000,
+          outputTokens: 300,
+          contextWindow: 1_000_000,
+        },
+      },
+    };
+    expect(parseClaudeUsage(payload, "claude-opus-4-6[1m]")?.contextWindowTokens).toBe(1_000_000);
+    expect(parseClaudeUsage(payload, "opus")?.contextWindowTokens).toBe(1_000_000);
+    expect(parseClaudeUsage(payload, "default")?.contextWindowTokens).toBe(1_000_000);
+  });
+
   it("parses Codex thread/tokenUsage/updated without double-counting cachedInputTokens", () => {
     const openAiStyle = parseCodexTokenUsage({
       threadId: "t1",

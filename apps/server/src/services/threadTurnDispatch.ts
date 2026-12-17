@@ -441,6 +441,7 @@ export const createThreadAndStartTurn = (deps: {
       headBranch: deps.input.worktreeBranch,
       worktreePath: deps.input.worktreePath,
       startFromOrigin: deps.input.startFromOrigin,
+      compactAtTokens: deps.input.compactAtTokens,
       environment: deps.environment,
       initialStatus: { kind: "running", startedAt: new Date().toISOString(), phase: "thinking" },
     },

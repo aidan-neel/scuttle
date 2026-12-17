@@ -1,4 +1,9 @@
-import type { AgentDelegationStatus, LiveActivity, ThreadLive } from "@scuttle/contracts";
+import type {
+  AgentDelegationStatus,
+  CompactionStage,
+  LiveActivity,
+  ThreadLive,
+} from "@scuttle/contracts";
 
 export const QUIET_AFTER_MS = 45_000;
 export const SETTLED_LINGER_MS = 8_000;
@@ -52,6 +57,15 @@ const lowerFirst = (text: string) => text.charAt(0).toLowerCase() + text.slice(1
 
 const SETTLED_PHRASE = { done: "Done", failed: "Stopped on an error", stopped: "Stopped" } as const;
 
+const COMPACTING_STAGE_PHRASE: Record<CompactionStage, string> = {
+  "flushing-memories": "Saving memories before compacting",
+  summarizing: "Summarizing conversation",
+  "rolling-over": "Compacting context",
+};
+
+export const compactingStagePhrase = (stage: CompactionStage): string =>
+  COMPACTING_STAGE_PHRASE[stage];
+
 export const activityPresence = (live: ThreadLive): Presence => {
   const activity = live.activity;
   switch (activity.kind) {
@@ -79,6 +93,14 @@ export const activityPresence = (live: ThreadLive): Presence => {
         tone: "input",
         watchQuiet: false,
       };
+    case "compacting":
+      return {
+        kind: "compacting",
+        phrase: COMPACTING_STAGE_PHRASE[activity.stage],
+        since: activity.since,
+        tone: "default",
+        watchQuiet: false,
+      };
     case "tool":
       return {
         kind: "tool",
@@ -87,7 +109,7 @@ export const activityPresence = (live: ThreadLive): Presence => {
         since: activity.since,
         tone: "default",
         lines: activity.output?.lines,
-        watchQuiet: true,
+        watchQuiet: activity.activityKind !== "compaction",
       };
     case "settled":
       return {

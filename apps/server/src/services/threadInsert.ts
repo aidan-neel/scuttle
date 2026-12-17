@@ -23,6 +23,7 @@ export const insertThreadWithProject = (deps: {
     readonly headBranch?: string | undefined;
     readonly worktreePath?: string | undefined;
     readonly startFromOrigin?: boolean | undefined;
+    readonly compactAtTokens?: number | undefined;
     readonly environment?: EnvironmentBinding | null | undefined;
     readonly initialStatus: ThreadStatus;
   };

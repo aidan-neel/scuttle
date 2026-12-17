@@ -28,6 +28,7 @@ const MOOD: Record<Presence["kind"], BotMood> = {
   writing: "streaming",
   tool: "working",
   blocked: "waiting",
+  compacting: "compacting",
   workers: "idle",
   settled: "idle",
 };

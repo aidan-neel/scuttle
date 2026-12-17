@@ -363,6 +363,7 @@ export const CreateThreadInput = Schema.Struct({
   worktreePath: Schema.optionalKey(Schema.String.check(Schema.isMinLength(1))),
   worktreeBranch: Schema.optionalKey(Schema.String.check(Schema.isMinLength(1))),
   startFromOrigin: Schema.optionalKey(Schema.Boolean),
+  compactAtTokens: Schema.optionalKey(Schema.Number),
   environmentId: Schema.optionalKey(EnvironmentChoice),
 }).check(requirePromptOrAttachment);
 export type CreateThreadInput = typeof CreateThreadInput.Type;
