@@ -188,6 +188,7 @@ function History({ task, runs, now, detail }: Pick<Props, "task" | "runs" | "now
               : `Last run opened ${summary.prs.length === 1 ? "one PR" : summary.prs.length + " PRs"}.`}
           {summary.prs.map((pr) => (
             <button
+              tabIndex={0}
               type="button"
               key={pr}
               className="text-input"
@@ -248,6 +249,7 @@ function History({ task, runs, now, detail }: Pick<Props, "task" | "runs" | "now
                   <tr key={r.id} className="relative h-12 cursor-pointer font-mono hover:bg-fg/5">
                     <td>
                       <button
+                        tabIndex={0}
                         className="flex items-center gap-2 text-fg-secondary after:absolute after:inset-0"
                         type="button"
                         onClick={() => detail(r.id)}

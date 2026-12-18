@@ -19,6 +19,7 @@ const labels = {
 function External({ url, label }: { url: string; label: string }) {
   return (
     <button
+      tabIndex={0}
       type="button"
       className="text-input hover:underline"
       onClick={() => openExternalUrl(url)}
@@ -32,7 +33,7 @@ function Verification({ fix }: { fix: Extract<TriageOutcome, { kind: "fixed" }> 
     <div className="mt-5 text-label">
       <div className="mb-3 flex justify-between font-medium">
         Verification
-        <Link className="text-input" {...threadLocation(fix.worker)}>
+        <Link tabIndex={0} className="text-input" {...threadLocation(fix.worker)}>
           Worker thread ↗
         </Link>
       </div>
@@ -94,7 +95,7 @@ export function RunDetail({
           <Icon icon={ArrowLeft} />
           {task.name}
         </Button>
-        <button type="button" className="text-input" onClick={conversation}>
+        <button tabIndex={0} type="button" className="text-input" onClick={conversation}>
           Open thread ↗
         </button>
       </div>
@@ -128,7 +129,12 @@ export function RunDetail({
                 <External url={github.url} label={"GitHub #" + github.number} />
               </>
             ) : (
-              <Link className="font-mono text-input" to="/issues" search={{ issue: id }}>
+              <Link
+                tabIndex={0}
+                className="font-mono text-input"
+                to="/issues"
+                search={{ issue: id }}
+              >
                 <ScuttleMark className="absolute left-0 size-5" />
                 {key}
               </Link>
