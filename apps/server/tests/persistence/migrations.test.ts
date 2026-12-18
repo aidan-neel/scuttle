@@ -21,6 +21,19 @@ describe("versioned migrations and skill header scanning", () => {
     }
   });
 
+  it("adds automation and run metadata to a v10 schedule database exactly once", () => {
+    using db = new Database(":memory:");
+    applyScuttleMigrations(db);
+    db.exec(`ALTER TABLE scheduled_tasks DROP COLUMN automation_json;
+      ALTER TABLE scheduled_task_runs DROP COLUMN triage_json;
+      ALTER TABLE scheduled_task_runs DROP COLUMN cost_usd;
+      PRAGMA user_version = 10;`);
+    expect(applyScuttleMigrations(db)).toBe(true);
+    expect(applyScuttleMigrations(db)).toBe(false);
+    expect(db.query("SELECT automation_json FROM scheduled_tasks").all()).toEqual([]);
+    expect(db.query("SELECT triage_json,cost_usd FROM scheduled_task_runs").all()).toEqual([]);
+  });
+
   it("initializes fresh DB at user_version 11 with nullable agent_id and provider_configs.home_path idempotently", () => {
     const db = new Database(":memory:");
     try {
@@ -90,7 +103,7 @@ describe("versioned migrations and skill header scanning", () => {
     expect(applyScuttleMigrations(db)).toBe(false);
   });
 
-  it("upgrades v1 DB to v10 by adding idx_threads_non_idle and v3 columns", () => {
+  it("upgrades v1 DB to v11 by adding idx_threads_non_idle and v3 columns", () => {
     const db = new Database(":memory:");
     try {
       db.run("PRAGMA foreign_keys = ON;");
@@ -113,7 +126,7 @@ describe("versioned migrations and skill header scanning", () => {
     }
   });
 
-  it("upgrades v2 DB to v10 by adding delegation key and thread active_runtime columns", () => {
+  it("upgrades v2 DB to v11 by adding delegation key and thread active_runtime columns", () => {
     const db = new Database(":memory:");
     try {
       applyScuttleMigrations(db);
