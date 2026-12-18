@@ -8,11 +8,34 @@ import type {
 } from "@scuttle/contracts";
 import type { ThreadId } from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
+import { hasRunningTurnOnThread } from "../agent/agentBounceHelpers.ts";
 import { listProjectIssues } from "../agent/agentIssueStore.ts";
 import { readAgentById } from "../agent/agentStore.ts";
 import { ACTIVE_STATUS_SQL } from "../agent/delegationSchema.ts";
 import type { GithubIssueSyncService } from "../GithubIssueSyncService.ts";
 import { decodeTriage, rowToRun, type ScheduledTaskRunRow } from "./taskHelpers.ts";
+
+export function canClaimAutomation(db: Database, task: ScheduledTask, scheduled: Date | null) {
+  const config = task.automation;
+  if (!config) return false;
+  if (
+    task.threadId &&
+    (hasRunningTurnOnThread(db, task.threadId) ||
+      db
+        .query("SELECT 1 FROM scheduled_task_runs WHERE thread_id=? AND status='running' LIMIT 1")
+        .get(task.threadId))
+  )
+    return false;
+  if (!scheduled) return true;
+  const hour = Number(
+    new Intl.DateTimeFormat("en-GB", {
+      timeZone: task.timezone,
+      hour: "2-digit",
+      hourCycle: "h23",
+    }).format(scheduled),
+  );
+  return hour >= config.start && hour < config.end;
+}
 
 export const boundAgent = (
   db: Database,
@@ -79,6 +102,8 @@ export const preparePrompt = Effect.fn("ScheduledTaskService.preparePrompt")(fun
         ),
       );
   }
+  if (!task.threadId || hasRunningTurnOnThread(db, task.threadId))
+    return yield* Effect.fail(new Error("Agent thread became busy during issue sync."));
   const triage = selectIssues(config, listProjectIssues(db, task.projectId));
   db.query("UPDATE scheduled_task_runs SET triage_json=? WHERE id=?").run(
     JSON.stringify(triage),
@@ -112,6 +137,15 @@ export const activeWorkers = (db: Database, workers: readonly string[]) =>
       `SELECT count(*) n FROM agent_delegations WHERE child_thread_id IN (SELECT value FROM json_each(?)) AND status IN ${ACTIVE_STATUS_SQL}`,
     )
     .get(JSON.stringify(workers))!.n;
+
+export function pendingReports(db: Database, run: TriageRun) {
+  if (!run.workers.length) return false;
+  return !!db
+    .query(
+      `SELECT 1 FROM agent_delegations WHERE child_thread_id IN (SELECT value FROM json_each(?)) AND (status IN ${ACTIVE_STATUS_SQL} OR (status!='canceled' AND parent_notified_at IS NULL)) LIMIT 1`,
+    )
+    .get(JSON.stringify(run.workers));
+}
 
 export function automationWorker(db: Database, threadId: string) {
   return !!db

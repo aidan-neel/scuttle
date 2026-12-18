@@ -9,7 +9,12 @@ import type {
   ScheduledTaskWebhookCredentials,
   UpdateScheduledTaskInput,
 } from "@scuttle/contracts";
-import { type ProjectId, ScheduledTaskId, ScheduledTaskRunId, ThreadId } from "@scuttle/shared/ids";
+import {
+  type ProjectId,
+  ScheduledTaskId,
+  ScheduledTaskRunId,
+  type ThreadId,
+} from "@scuttle/shared/ids";
 import * as Context from "effect/Context";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -21,12 +26,12 @@ import { isAntigravityInstance } from "../providers/antigravityPolicy.ts";
 import { GithubIssueSyncService } from "./GithubIssueSyncService.ts";
 import {
   trackWakeup,
-  activeTriage,
+  canClaimAutomation,
   boundAgent,
   preparePrompt,
   reportOutcome,
 } from "./schedule/triage.ts";
-import { hasRunningTurnOnThread } from "./agent/agentBounceHelpers.ts";
+
 import * as EventBus from "./EventBus.ts";
 import * as ProjectService from "./ProjectService.ts";
 import * as ProviderService from "./ProviderService.ts";
@@ -343,25 +348,11 @@ const make = (options: ScheduledTaskServiceOptions = {}) =>
     ) =>
       Effect.gen(function* () {
         const nowIso = currentNow.toISOString();
-        if (row.automation_json) {
-          const config = rowToTask(row).automation!;
-          if (
-            row.thread_id &&
-            (activeTriage(db, row.thread_id) ||
-              hasRunningTurnOnThread(db, ThreadId.make(row.thread_id)))
-          )
-            return null;
-          if (requireDueMatch) {
-            const hour = Number(
-              new Intl.DateTimeFormat("en-GB", {
-                timeZone: row.timezone,
-                hour: "2-digit",
-                hourCycle: "h23",
-              }).format(currentNow),
-            );
-            if (hour < config.start || hour >= config.end) return null;
-          }
-        }
+        if (
+          row.automation_json &&
+          !canClaimAutomation(db, rowToTask(row), requireDueMatch ? currentNow : null)
+        )
+          return null;
         const nextCount = row.run_count + 1;
         const done =
           (row.cron_expression === null && row.run_at !== null) ||

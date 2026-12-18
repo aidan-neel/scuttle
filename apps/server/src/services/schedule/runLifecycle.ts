@@ -1,4 +1,4 @@
-import { activeWorkers, finishTriage } from "./triage.ts";
+import { pendingReports, finishTriage } from "./triage.ts";
 import type { Database } from "bun:sqlite";
 import type { ScheduledTask, ScheduledTaskRun, TurnStatus } from "@scuttle/contracts";
 import {
@@ -132,7 +132,7 @@ export const settleRunsForTurn = (
     if (
       row.triage_json &&
       outcome.status === "completed" &&
-      activeWorkers(db, decodeTriage(row.triage_json).workers)
+      pendingReports(db, decodeTriage(row.triage_json))
     )
       return null;
     return outcome;
