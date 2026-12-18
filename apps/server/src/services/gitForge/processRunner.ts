@@ -1,4 +1,5 @@
 import * as Effect from "effect/Effect";
+import { gitSubprocessGate } from "../gitStatus/concurrency.ts";
 
 export interface CommandResult {
   readonly exitCode: number;
@@ -67,7 +68,14 @@ const awaitResult = async (
   return result;
 };
 
-export const runCommand: CommandRunner = (argv, options) =>
+const isGitCommand = (argv: ReadonlyArray<string>): boolean => {
+  const first = argv[0];
+  if (first === undefined) return false;
+  const base = first.replace(/\\/g, "/").split("/").pop()?.toLowerCase();
+  return base === "git" || base === "git.exe";
+};
+
+const executeCommand: CommandRunner = (argv, options) =>
   Effect.suspend(() => {
     let proc: Bun.Subprocess<"ignore", "pipe", "pipe">;
     try {
@@ -87,6 +95,11 @@ export const runCommand: CommandRunner = (argv, options) =>
       Effect.onInterrupt(() => Effect.promise(() => stopProcess(proc))),
     );
   });
+
+export const runCommand: CommandRunner = (argv, options) =>
+  isGitCommand(argv)
+    ? gitSubprocessGate.run(executeCommand(argv, options))
+    : executeCommand(argv, options);
 
 export const commandFailure = (result: CommandResult, fallback: string): string => {
   if (result.timedOut) return `${fallback} (timed out)`;

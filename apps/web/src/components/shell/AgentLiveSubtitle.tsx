@@ -1,9 +1,9 @@
 import { type Agent, isLiveActive } from "@scuttle/contracts";
-import { markdownToPlainText } from "@scuttle/shared/markdownPlainText";
 import { LiveElapsed } from "@/components/thread/crew/PresenceLine.tsx";
 import { activityPresence, workersNeedYouPhrase } from "@/lib/livePresence.ts";
 import { useThreadLive } from "@/lib/liveStore.ts";
 import { cn } from "@/lib/utils.ts";
+import { markdownToPlainText } from "./agentSubtitleText.ts";
 
 export const agentSubtitle = (agent: Agent) =>
   markdownToPlainText(agent.lastSummary ?? "") || agent.purpose.trim() || agent.projectName;

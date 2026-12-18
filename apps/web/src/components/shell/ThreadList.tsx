@@ -28,6 +28,8 @@ import { SectionHeader, type SectionMenuEntry } from "./SectionHeader.tsx";
 import type { SettledNotice } from "./SettleToast.tsx";
 import type { SnoozeTarget } from "./SnoozeDialog.tsx";
 import { ThreadRow } from "./ThreadRow.tsx";
+import { useLiveThreads } from "./useLiveThreads.ts";
+import { useStableThreadRowActions } from "./useStableThreadRowActions.ts";
 import {
   isCloudThread,
   type ThreadRowActions,
@@ -137,10 +139,7 @@ export function ThreadList({
     rows.find((row): row is LiveRow => row.kind === "live" && row.thread.id === threadId);
   const actionsOf = (row: LiveRow) =>
     row.location === "remote" ? row.controller.actions : workspaceActions;
-  const remoteLiveThreads = unified.rows.flatMap((row) =>
-    row.kind === "live" && row.location === "remote" ? [row.thread] : [],
-  );
-  const liveThreads = [...localWorkspaceThreads, ...remoteLiveThreads];
+  const liveThreads = useLiveThreads(localWorkspaceThreads, unified.rows);
 
   useEffect(() => {
     void workspaceActions.loadDelegationLinks();
@@ -238,7 +237,7 @@ export function ThreadList({
     void actionsOf(row).settleThread(row.thread.id, true);
   };
 
-  const rowActions: ThreadRowActions = {
+  const currentRowActions: ThreadRowActions = {
     open: (threadId) => {
       const row = rows.find((item) => item.thread.id === threadId);
       if (row === undefined) return;
@@ -301,6 +300,7 @@ export function ThreadList({
     },
     snooze: (thread) => setSnoozing({ id: thread.id, title: thread.title }),
   };
+  const rowActions = useStableThreadRowActions(currentRowActions);
 
   const snoozeThread = async (threadId: string, snoozedUntil: string) => {
     const row = liveRow(threadId);

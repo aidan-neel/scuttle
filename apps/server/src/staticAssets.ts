@@ -35,6 +35,30 @@ export const buildStaticAssetCache = (webDistDir: string): StaticAssetCache | nu
   } catch {
     return null;
   }
+  return lazyCache(rootDir, () => scanAssets(rootDir));
+};
+
+const lazyCache = (rootDir: string, load: () => StaticAssetCache): StaticAssetCache => {
+  let cache: StaticAssetCache | undefined;
+  const get = () => (cache ??= load());
+  return {
+    rootDir,
+    get manifest() {
+      return get().manifest;
+    },
+    get indexFilePath() {
+      return get().indexFilePath;
+    },
+    get indexBytes() {
+      return get().indexBytes;
+    },
+    get gzipCache() {
+      return get().gzipCache;
+    },
+  };
+};
+
+const scanAssets = (rootDir: string): StaticAssetCache => {
   const manifest = new Map<string, StaticAssetEntry>();
   const activeDirs = new Set<string>([rootDir]);
   const walk = (dir: string, prefix: string): void => {
@@ -83,11 +107,13 @@ export const buildEmbeddedAssetCache = (
   files: ReadonlyMap<string, string>,
 ): StaticAssetCache | null => {
   if (files.size === 0) return null;
-  const manifest = new Map<string, StaticAssetEntry>();
-  for (const [rel, filePath] of files) {
-    manifest.set(rel, assetEntry(rel, filePath));
-  }
-  return withIndex(NodePath.sep, manifest);
+  return lazyCache(NodePath.sep, () => {
+    const manifest = new Map<string, StaticAssetEntry>();
+    for (const [rel, filePath] of files) {
+      manifest.set(rel, assetEntry(rel, filePath));
+    }
+    return withIndex(NodePath.sep, manifest);
+  });
 };
 
 const cacheControlFor = (rel: string): string | undefined =>

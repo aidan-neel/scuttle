@@ -14,6 +14,7 @@ import { Button } from "@/components/ui/Button.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { Picker, type PickerOption } from "@/components/ui/Picker.tsx";
 import { upsertById } from "@/lib/collections.ts";
+import { createLruCache } from "@/lib/lruCache.ts";
 import { getPlatformApi, usePlatformEvents } from "@/lib/platformEvents.ts";
 import { cn } from "@/lib/utils";
 import { formatAgo } from "@/components/settings/schedulesModel.ts";
@@ -52,7 +53,7 @@ interface WatchListState {
   readonly error: string | null;
 }
 
-const prWatchCache = new Map<string, ReadonlyArray<PrWatch>>();
+const prWatchCache = createLruCache<string, ReadonlyArray<PrWatch>>(64);
 
 export function useThreadPrWatches(threadId: string | null) {
   const [state, setState] = useState<WatchListState>(() => {

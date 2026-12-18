@@ -120,7 +120,12 @@ export const makeAgentService = (options: AgentServiceOptions = DEFAULT_OPTIONS)
       const canceled = readDelegationByDelegationId(db, id);
       if (canceled) advanceLinkedIssue(db, eventBus, canceled);
     }
-    purgeOrphanedAgentRows(db);
+    yield* Effect.forkScoped(
+      Effect.try(() => purgeOrphanedAgentRows(db)).pipe(
+        Effect.delay(5000),
+        Effect.catch((error) => Effect.logWarning("Agent orphan cleanup failed", error)),
+      ),
+    );
 
     const requireAgent = (agentId: AgentId): Effect.Effect<Agent, AgentServiceError> =>
       Effect.sync(() => readAgentById(db, agentId)).pipe(

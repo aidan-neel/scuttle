@@ -8,7 +8,7 @@ import { forgetResolvedQuestionDraft } from "@/components/thread/questionDrafts.
 import { TooltipProvider } from "@/components/ui/Tooltip.tsx";
 import { LensProvider } from "@/lens/LensProvider.tsx";
 import { usePlatformEvents } from "@/lib/platformEvents.ts";
-import { isSoftwareRenderer } from "@/lib/renderMode.ts";
+import { useRenderMode } from "@/lib/renderMode.ts";
 import { SelfDevRuntimeController } from "@/lib/selfDevRuntime.ts";
 import { SKULLET_REVEAL } from "@/lib/skeletonLayout.ts";
 import { WorkspaceProvider } from "@/lib/workspace.tsx";
@@ -23,21 +23,24 @@ export { agentComposerId, COMPOSER_ID } from "./composerIds.ts";
 
 type SkulletTheme = NonNullable<ComponentProps<typeof SkulletProvider>["theme"]>;
 
-let cachedSkulletTheme: SkulletTheme | null = null;
+let cachedSkulletTheme: { readonly software: boolean; readonly theme: SkulletTheme } | null = null;
 
-const skulletTheme = (): SkulletTheme => {
-  cachedSkulletTheme ??= {
+const skulletTheme = (software: boolean): SkulletTheme => {
+  if (cachedSkulletTheme?.software === software) return cachedSkulletTheme.theme;
+  const theme: SkulletTheme = {
     dark: { base: "rgb(255 255 255 / 0.07)", highlight: "rgb(255 255 255 / 0.16)" },
     light: { base: "rgb(15 23 42 / 0.06)", highlight: "rgb(15 23 42 / 0.13)" },
     radius: "0.375rem",
-    animation: isSoftwareRenderer() ? "none" : "shimmer",
+    animation: software ? "none" : "shimmer",
     speed: "fast",
   };
-  return cachedSkulletTheme;
+  cachedSkulletTheme = { software, theme };
+  return theme;
 };
 
 export function AppShell({ children }: { children: ReactNode }) {
   const theme = useTheme();
+  const software = useRenderMode() === "software";
   usePlatformEvents(forgetResolvedQuestionDraft);
   useCloudAutoSync();
   const leaveSettingsRef = useRef<(() => void) | null>(null);
@@ -45,7 +48,11 @@ export function AppShell({ children }: { children: ReactNode }) {
   return (
     <MotionConfig reducedMotion="user">
       <TooltipProvider>
-        <SkulletProvider mode={theme.appearance} reveal={SKULLET_REVEAL} theme={skulletTheme()}>
+        <SkulletProvider
+          mode={theme.appearance}
+          reveal={SKULLET_REVEAL}
+          theme={skulletTheme(software)}
+        >
           <WorkspaceProvider>
             <SelfDevRuntimeController />
             <LensProvider>

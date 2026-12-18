@@ -2,12 +2,25 @@ use std::io::{BufRead, BufReader, Write};
 use std::os::windows::process::CommandExt;
 use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
-use std::sync::{Mutex, PoisonError, mpsc};
-use std::time::Duration;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError, mpsc};
+use std::time::{Duration, Instant};
 
 use serde::Deserialize;
 
 use super::{Display, Foreground, Frame, Scratch, Shot};
+
+const IDLE_TIMEOUT_MS: u64 = 60_000;
+const REAP_INTERVAL: Duration = Duration::from_secs(5);
+
+fn uptime_ms() -> u64 {
+    static START: OnceLock<Instant> = OnceLock::new();
+    u64::try_from(START.get_or_init(Instant::now).elapsed().as_millis()).unwrap_or(u64::MAX)
+}
+
+fn reap_expired(last_used_ms: u64, now_ms: u64) -> bool {
+    now_ms.saturating_sub(last_used_ms) >= IDLE_TIMEOUT_MS
+}
 
 const SCRIPT: &str = r#"
 $ErrorActionPreference = 'Stop'
@@ -166,32 +179,60 @@ impl Helper {
     }
 }
 
+struct Running {
+    helper: Helper,
+    generation: u64,
+    activity: Arc<AtomicU64>,
+}
+
 enum State {
     Idle,
-    Running(Helper),
+    Running(Running),
     Closed,
 }
 
 static HELPER: Mutex<State> = Mutex::new(State::Idle);
+static NEXT_GENERATION: AtomicU64 = AtomicU64::new(1);
+
+fn spawn_reaper(generation: u64, activity: Arc<AtomicU64>) {
+    std::thread::spawn(move || {
+        loop {
+            std::thread::sleep(REAP_INTERVAL);
+            let mut state = HELPER.lock().unwrap_or_else(PoisonError::into_inner);
+            let current = match &*state {
+                State::Running(running) => running.generation == generation,
+                _ => false,
+            };
+            if !current {
+                break;
+            }
+            if reap_expired(activity.load(Ordering::Acquire), uptime_ms()) {
+                *state = State::Idle;
+                break;
+            }
+        }
+    });
+}
 
 impl State {
-    fn start(&mut self) -> Result<&Helper, String> {
+    fn start(&mut self) -> Result<&mut Running, String> {
         if matches!(self, Self::Idle) {
-            *self = Self::Running(Helper::spawn()?);
+            let helper = Helper::spawn()?;
+            let generation = NEXT_GENERATION.fetch_add(1, Ordering::Relaxed);
+            let activity = Arc::new(AtomicU64::new(uptime_ms()));
+            spawn_reaper(generation, Arc::clone(&activity));
+            *self = Self::Running(Running {
+                helper,
+                generation,
+                activity,
+            });
         }
 
         match self {
-            Self::Running(helper) => Ok(helper),
+            Self::Running(running) => Ok(running),
             _ => Err("Lens is shutting down.".into()),
         }
     }
-}
-
-pub fn prewarm() -> Result<(), String> {
-    let mut state = HELPER.lock().unwrap_or_else(PoisonError::into_inner);
-    state.start()?;
-
-    Ok(())
 }
 
 pub fn dispose() {
@@ -202,8 +243,10 @@ fn request(scratch: &Scratch) -> Result<Metadata, String> {
     let (reply, receiver) = mpsc::channel();
     {
         let mut state = HELPER.lock().unwrap_or_else(PoisonError::into_inner);
-        state
-            .start()?
+        let running = state.start()?;
+        running.activity.store(uptime_ms(), Ordering::Release);
+        running
+            .helper
             .requests
             .send((scratch.png(), reply))
             .map_err(|_| "The Lens capture helper stopped.")?;
@@ -250,4 +293,15 @@ pub(super) fn capture(scratch: &Scratch, screens: &[Display]) -> Result<Shot, St
         display,
         window_only: false,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::reap_expired;
+
+    #[test]
+    fn reaps_the_helper_only_after_the_idle_timeout() {
+        assert!(!reap_expired(1_000, 60_999));
+        assert!(reap_expired(1_000, 61_000));
+    }
 }

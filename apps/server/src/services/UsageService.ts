@@ -6,6 +6,11 @@ import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Sqlite from "../persistence/Sqlite.ts";
+import {
+  deleteUsageCheckpoints,
+  readUsageCheckpoint,
+  writeUsageCheckpoints,
+} from "./usage/checkpointStore.ts";
 import { type JsonlScanJob, scanJsonlBatch, type ScannedFileUsage } from "./usage/jsonlFallback.ts";
 import {
   type CachedSourceMeta,
@@ -141,7 +146,10 @@ export const layer = (options?: {
           if (prev && prev.mtimeMs === file.mtimeMs && prev.sizeBytes === file.sizeBytes) {
             continue;
           }
-          changedJobs.push(file);
+          changedJobs.push({
+            ...file,
+            checkpoint: readUsageCheckpoint(sqlite.db, file.path),
+          });
         }
 
         const scannedJsonl = await scanJsonlBatch(
@@ -181,6 +189,11 @@ export const layer = (options?: {
         }
 
         writeScannedUsageBatch(sqlite.db, updated, pruneKeys);
+        writeUsageCheckpoints(
+          sqlite.db,
+          scannedJsonl.map((item) => ({ key: item.sourceKey, checkpoint: item.checkpoint })),
+        );
+        deleteUsageCheckpoints(sqlite.db, pruneKeys);
         lastSyncedCutoffDays = Math.max(lastSyncedCutoffDays, days);
         lastSyncFinishedMs = nowFn();
       };

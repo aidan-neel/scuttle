@@ -5,14 +5,14 @@ import "./index.css";
 import { initTheme } from "./components/settings/preferences.ts";
 import { getDesktopBridge } from "./lib/desktopBridge.ts";
 import { installWindowDragGuard } from "./lib/desktopWindowDrag.ts";
-import { initRenderMode } from "./lib/renderMode.ts";
+import { scheduleRenderModeDetection } from "./lib/renderMode.ts";
 import { clearStaleSkulletShapes } from "./lib/skeletonLayout.ts";
 import { showBackgroundNotice } from "./lib/turnNotifications.ts";
 import { prefetchInitialWorkspace } from "./lib/workspace.tsx";
 import { routeTree } from "./routeTree.gen.ts";
 
 initTheme();
-initRenderMode();
+scheduleRenderModeDetection();
 clearStaleSkulletShapes();
 prefetchInitialWorkspace();
 

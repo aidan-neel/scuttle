@@ -2,9 +2,31 @@ import type { Database } from "bun:sqlite";
 import type { ThreadTurn } from "@scuttle/contracts";
 import { bumpResponseCacheMemoryVersion } from "../responseCache.ts";
 
+export class Transcript {
+  private chunks: string[] = [];
+  private size = 0;
+  get length() {
+    return this.size;
+  }
+
+  append(text: string) {
+    if (!text) return;
+    this.chunks.push(text);
+    this.size += text.length;
+  }
+
+  read(): string {
+    if (this.chunks.length > 1) this.chunks = [this.chunks.join("")];
+    return this.chunks[0] ?? "";
+  }
+}
+
+type Text = string | Transcript;
+const read = (text: Text) => (typeof text === "string" ? text : text.read());
+
 interface LiveTurnEntry {
-  assistantText: string;
-  thinkingText: string;
+  assistantText: Text;
+  thinkingText: Text;
   dirty: boolean;
   timer: ReturnType<typeof setTimeout> | null;
 }
@@ -21,7 +43,7 @@ export class LiveTurnBuffer {
     private readonly flushDelayMs = 150,
   ) {}
 
-  update(turnId: string, assistantText: string, thinkingText: string): void {
+  update(turnId: string, assistantText: Text, thinkingText: Text): void {
     if (this.disposed) return;
     bumpResponseCacheMemoryVersion();
     let entry = this.entries.get(turnId);
@@ -60,7 +82,9 @@ export class LiveTurnBuffer {
       entry.timer = null;
     }
     if (!entry.dirty) return;
-    this.db.query(UPDATE_TURN_TEXT_SQL).run(entry.assistantText, entry.thinkingText, turnId);
+    this.db
+      .query(UPDATE_TURN_TEXT_SQL)
+      .run(read(entry.assistantText), read(entry.thinkingText), turnId);
     entry.dirty = false;
   }
 
@@ -103,8 +127,8 @@ export class LiveTurnBuffer {
     if (!entry) return turn;
     return {
       ...turn,
-      assistantMessage: entry.assistantText,
-      thinkingText: entry.thinkingText,
+      assistantMessage: read(entry.assistantText),
+      thinkingText: read(entry.thinkingText),
     };
   }
 

@@ -321,7 +321,6 @@ export const DitherShader = ({
       failIfMajorPerformanceCaveat: true,
       powerPreference: "low-power",
       premultipliedAlpha: true,
-      preserveDrawingBuffer: true,
       stencil: false,
     });
     if (!gl) {

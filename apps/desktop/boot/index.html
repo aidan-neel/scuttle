@@ -368,6 +368,8 @@
       const invoke = (cmd) => tauri.core.invoke(cmd);
       let timer = 0;
       let leaving = false;
+      let fallbackMs = 1500;
+      const FALLBACK_MAX_MS = 15000;
 
       const show = (failed, msg, detail) => {
         main.dataset.mood = failed ? "error" : "loading";
@@ -377,7 +379,14 @@
         retry.hidden = !failed || !bridged;
       };
 
+      const schedule = () => {
+        clearTimeout(timer);
+        timer = setTimeout(() => void check(), fallbackMs);
+        fallbackMs = Math.min(fallbackMs * 2, FALLBACK_MAX_MS);
+      };
+
       const check = async () => {
+        clearTimeout(timer);
         const state = await invoke("get_boot_state").catch(() => null);
         if (leaving) return;
         if (state && state.flavor === "dev") document.documentElement.dataset.flavor = state.flavor;
@@ -388,20 +397,24 @@
         }
         if (state && state.error) show(true, "Scuttle’s backend did not start.", state.error);
         else show(false, "Starting Scuttle…", "");
-        clearTimeout(timer);
-        timer = setTimeout(check, main.dataset.mood === "error" ? 1000 : 250);
+        schedule();
+      };
+
+      const refresh = () => {
+        fallbackMs = 1500;
+        void check();
       };
 
       retry.addEventListener("click", () => {
         show(false, "Starting Scuttle…", "");
         invoke("retry_backend")
           .catch(() => undefined)
-          .then(check);
+          .then(refresh);
       });
 
       if (bridged) {
         if (tauri.event)
-          tauri.event.listen("scuttle://runtime-state", check).catch(() => undefined);
+          tauri.event.listen("scuttle://runtime-state", refresh).catch(() => undefined);
         check();
       } else {
         show(true, "Scuttle’s desktop bridge is unavailable. Restart the app.", "");

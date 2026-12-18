@@ -1,9 +1,24 @@
+import { useSyncExternalStore } from "react";
+
 const SOFTWARE_RENDERER_RE =
   /swiftshader|llvmpipe|lavapipe|softpipe|swrast|kms_swrast|software|mesa offscreen|basic render driver|warp|vmware|virtualbox/i;
 
 export type RenderMode = "hardware" | "software";
 
 let cachedSoftwareRenderer: boolean | null = null;
+const listeners = new Set<() => void>();
+
+const notify = () => {
+  for (const listener of listeners) listener();
+};
+
+const remember = (software: boolean): boolean => {
+  if (cachedSoftwareRenderer !== software) {
+    cachedSoftwareRenderer = software;
+    notify();
+  }
+  return software;
+};
 
 function openHardwareProbeContext(
   canvas: HTMLCanvasElement,
@@ -23,8 +38,7 @@ export function detectSoftwareRenderer(): boolean {
   const canvas = document.createElement("canvas");
   const gl = openHardwareProbeContext(canvas);
   if (!gl) {
-    cachedSoftwareRenderer = true;
-    return true;
+    return remember(true);
   }
 
   let software = false;
@@ -37,8 +51,7 @@ export function detectSoftwareRenderer(): boolean {
   }
 
   gl.getExtension("WEBGL_lose_context")?.loseContext();
-  cachedSoftwareRenderer = software;
-  return software;
+  return remember(software);
 }
 
 export function detectRenderMode(): RenderMode {
@@ -53,7 +66,53 @@ export function initRenderMode(): void {
   if (typeof document === "undefined") {
     return;
   }
-  document.documentElement.dataset.render = detectRenderMode();
+  const mode = detectRenderMode();
+  document.documentElement.dataset.render = mode;
+  notify();
+}
+
+/** The detected renderer, or `null` until detection has run. Never opens a WebGL context. */
+export function getRenderMode(): RenderMode | null {
+  if (cachedSoftwareRenderer === null) return null;
+  return cachedSoftwareRenderer ? "software" : "hardware";
+}
+
+const subscribeToRenderMode = (onChange: () => void) => {
+  listeners.add(onChange);
+  return () => listeners.delete(onChange);
+};
+
+/** Reads the detected renderer without probing, and re-renders once detection lands. */
+export const useRenderMode = (): RenderMode | null =>
+  useSyncExternalStore(subscribeToRenderMode, getRenderMode, () => null);
+
+/**
+ * Runs `initRenderMode` after the first paint when the main thread is idle, so creating the
+ * probe context never blocks first render. Falls back to a short timer without idle callbacks.
+ */
+export function scheduleRenderModeDetection(): () => void {
+  if (typeof document === "undefined" || typeof window === "undefined") return () => undefined;
+  if (cachedSoftwareRenderer !== null) return () => undefined;
+
+  let cancelled = false;
+  let idle: number | null = null;
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  const run = () => {
+    if (!cancelled) initRenderMode();
+  };
+  const frame = requestAnimationFrame(() => {
+    if (typeof window.requestIdleCallback === "function") {
+      idle = window.requestIdleCallback(run, { timeout: 1200 });
+    } else {
+      timer = setTimeout(run, 200);
+    }
+  });
+  return () => {
+    cancelled = true;
+    cancelAnimationFrame(frame);
+    if (idle !== null) window.cancelIdleCallback(idle);
+    if (timer !== null) clearTimeout(timer);
+  };
 }
 
 export function resetRenderModeCache(): void {

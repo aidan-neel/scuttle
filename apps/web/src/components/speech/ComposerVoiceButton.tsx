@@ -36,6 +36,12 @@ export function ComposerVoiceButton({
       focusableWhenDisabled
       tooltip={`${label} · ${chord}`}
       onMouseDown={(event) => event.preventDefault()}
+      onMouseEnter={() => {
+        if (status === null) void controller.refresh().catch(() => undefined);
+      }}
+      onFocus={() => {
+        if (status === null) void controller.refresh().catch(() => undefined);
+      }}
       onClick={() => {
         if (recording) void controller.stop();
         else void controller.start("inline", targetId);

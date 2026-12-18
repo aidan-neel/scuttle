@@ -114,6 +114,11 @@ export interface ResourceSample {
   readonly workers: TreeUsage | null;
 }
 
+export const sampleInterval = (sample: ResourceSample | null, interval: number) =>
+  sample && sample.activeWorkers === 0 && sample.browserPid === null && !sample.workers?.processes
+    ? Math.max(interval, 60_000)
+    : interval;
+
 export const makeSampler = (
   browserPid: () => number | null,
   activeWorkers: () => number,

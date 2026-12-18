@@ -88,7 +88,9 @@ function IndicatorBody({
 
 export function GlobalVoiceIndicator() {
   const voice = useVoice();
-  const inventory = useMicrophoneInventory();
+  const active =
+    voice !== null && (voice.snapshot.phase.kind !== "idle" || voice.snapshot.notice !== null);
+  const inventory = useMicrophoneInventory(active);
   if (voice === null) return null;
   const { controller, snapshot } = voice;
   const { phase, notice } = snapshot;

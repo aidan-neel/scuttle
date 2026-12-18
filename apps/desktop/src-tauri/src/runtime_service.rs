@@ -1,4 +1,4 @@
-use std::sync::Arc;
+use std::sync::{Arc, MutexGuard, PoisonError};
 
 use serde_json::json;
 
@@ -8,6 +8,9 @@ use super::{
 use crate::background_service::WSL;
 use crate::log::Level;
 use crate::self_dev;
+use crate::wsl::{DistroCache, WslDistro};
+
+const DISTRO_CACHE_TTL_MS: u64 = 30_000;
 
 pub(crate) struct Started {
     pub server: ServerHandle,
@@ -38,6 +41,57 @@ impl Started {
 }
 
 impl RuntimeController {
+    fn lock_distros(&self) -> MutexGuard<'_, DistroCache> {
+        self.distro_cache
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+    }
+
+    pub(super) async fn list_distros(&self, refresh: bool) -> Vec<WslDistro> {
+        if !self.inputs.is_windows {
+            return Vec::new();
+        }
+        if !refresh
+            && let Some(cached) = self.lock_distros().get(self.now_ms(), DISTRO_CACHE_TTL_MS)
+        {
+            return cached;
+        }
+        let _probe = self.distro_probe.lock().await;
+        if !refresh
+            && let Some(cached) = self.lock_distros().get(self.now_ms(), DISTRO_CACHE_TTL_MS)
+        {
+            return cached;
+        }
+        let distros = self.launcher.list_distros().await;
+        self.lock_distros().store(self.now_ms(), distros.clone());
+
+        distros
+    }
+
+    /// Reports WSL distros once `wsl.exe -l -v` answers, which can take seconds, without
+    /// holding up a backend that does not need them.
+    pub(super) fn refresh_distros(self: &Arc<Self>) {
+        if !self.inputs.is_windows {
+            return;
+        }
+
+        let runtime = Arc::clone(self);
+        tokio::spawn(async move {
+            let distros = runtime.list_distros(false).await;
+            if runtime.lock().halted {
+                return;
+            }
+            let fallback = runtime.inputs.resolve(&distros).wsl_distro;
+            runtime.update(|state| {
+                state.wsl_available = !distros.is_empty();
+                state.available_distros = distros;
+                if state.preferred_wsl_distro.is_none() {
+                    state.preferred_wsl_distro = fallback;
+                }
+            });
+        });
+    }
+
     pub fn service_state(&self) -> ServiceState {
         let service = match &self.service {
             Ok(service) => service,

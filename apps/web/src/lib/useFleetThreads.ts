@@ -1,4 +1,5 @@
-﻿import { useSyncExternalStore, useState } from "react";
+import { liveThreadFor, pointerFor } from "./fleetTargetResolve.ts";
+import { useSyncExternalStore, useState } from "react";
 import { useFleet } from "./fleet.tsx";
 import {
   buildEnvironmentHostCounts,
@@ -7,6 +8,7 @@ import {
   makeCloudHostResolver,
   resolveAgentTarget,
   resolveThreadTarget,
+  type FleetState,
   type ResolvedAgent,
   type ResolvedThread,
   type UnifiedAgentInput,
@@ -27,23 +29,80 @@ export {
   resolveThreadTarget,
 } from "./fleetSelectors.ts";
 
+type View = "agents" | "threads" | "counts" | "target";
+
+export function selectFleetState(
+  state: WorkspaceState,
+  view: View,
+  threadId: string | undefined,
+  previous?: FleetState,
+): FleetState {
+  const {
+    loading,
+    error,
+    agents,
+    threads,
+    agentThreadIds,
+    delegationLinks,
+    agentWork,
+    threadDelegations,
+  } = state;
+  if (previous && previous.loading === loading) {
+    if (view === "agents" && agents === previous.agents) return previous;
+    if (
+      view === "target" &&
+      threadId !== undefined &&
+      (threads === previous.threads ||
+        (liveThreadFor(threads, threadId) === liveThreadFor(previous.threads, threadId) &&
+          pointerFor(threads, threadId) === pointerFor(previous.threads, threadId)))
+    )
+      return previous;
+    if (
+      (view === "threads" || view === "counts") &&
+      (view !== "counts" || agents === previous.agents) &&
+      threads === previous.threads &&
+      error === previous.error &&
+      agentThreadIds === previous.agentThreadIds &&
+      delegationLinks === previous.delegationLinks &&
+      agentWork === previous.agentWork &&
+      threadDelegations === previous.threadDelegations
+    )
+      return previous;
+  }
+  return {
+    loading,
+    error,
+    agents,
+    threads,
+    agentThreadIds,
+    delegationLinks,
+    agentWork,
+    threadDelegations,
+  };
+}
+
 interface FleetSnapshotStore {
+  readonly threadId: string | undefined;
   readonly local: WorkspaceController | null;
   readonly remotes: ReadonlyMap<string, WorkspaceController>;
   readonly subscribe: (listener: () => void) => () => void;
-  readonly read: () => readonly WorkspaceState[];
+  readonly read: () => readonly FleetState[];
 }
 
 function fleetSnapshot(
   local: WorkspaceController | null,
   remotes: ReadonlyMap<string, WorkspaceController>,
+  view: View,
+  threadId: string | undefined,
 ): FleetSnapshotStore {
   const controllers = local ? [local, ...remotes.values()] : [...remotes.values()];
-  let snapshot: readonly WorkspaceState[] = controllers.map(({ store }) => store.getState());
+  const checkedThreads = controllers.map(({ store }) => store.getState().threads);
+  let snapshot = controllers.map(({ store }) => selectFleetState(store.getState(), view, threadId));
 
   return {
     local,
     remotes,
+    threadId,
     subscribe(listener) {
       const unsubscribers = controllers.map(({ store }) => store.subscribe(listener));
       return () => {
@@ -51,19 +110,33 @@ function fleetSnapshot(
       };
     },
     read() {
-      if (controllers.some(({ store }, index) => snapshot[index] !== store.getState())) {
-        snapshot = controllers.map(({ store }) => store.getState());
+      let next: FleetState[] | undefined;
+      for (const [index, controller] of controllers.entries()) {
+        const state = controller.store.getState();
+        if (
+          view === "target" &&
+          checkedThreads[index] === state.threads &&
+          snapshot[index]?.loading === state.loading
+        )
+          continue;
+        checkedThreads[index] = state.threads;
+        const selected = selectFleetState(state, view, threadId, snapshot[index]);
+        if (selected === snapshot[index]) continue;
+        next ??= snapshot.slice();
+        next[index] = selected;
       }
+      snapshot = next ?? snapshot;
       return snapshot;
     },
   };
 }
 
-function useFleetSources() {
+function useFleetSources(view: View, threadId?: string) {
   const fleet = useFleet();
   const { local, remotes, machines, selfId, cloud } = fleet;
-  const [store, setStore] = useState(() => fleetSnapshot(local, remotes));
-  if (store.local !== local || store.remotes !== remotes) setStore(fleetSnapshot(local, remotes));
+  const [store, setStore] = useState(() => fleetSnapshot(local, remotes, view, threadId));
+  if (store.local !== local || store.remotes !== remotes || store.threadId !== threadId)
+    setStore(fleetSnapshot(local, remotes, view, threadId));
   const snapshot = useSyncExternalStore(store.subscribe, store.read, store.read);
   const activeLocal = store.local;
   const localState = activeLocal ? snapshot[0] : undefined;
@@ -120,7 +193,7 @@ export function useUnifiedAgents(): {
   readonly rows: readonly UnifiedAgentRow[];
   readonly loading: boolean;
 } {
-  const sources = useFleetSources();
+  const sources = useFleetSources("agents");
   return {
     rows: buildUnifiedAgents(agentInputOf(sources)),
     loading:
@@ -133,7 +206,7 @@ export function useUnifiedThreads(): {
   readonly loading: boolean;
   readonly failed: boolean;
 } {
-  const sources = useFleetSources();
+  const sources = useFleetSources("threads");
   return {
     rows: buildUnifiedThreads(threadInputOf(sources)),
     loading:
@@ -143,7 +216,7 @@ export function useUnifiedThreads(): {
 }
 
 export function useResolvedThread(threadId: string): ResolvedThread {
-  const sources = useFleetSources();
+  const sources = useFleetSources("target", threadId);
   return resolveThreadTarget(
     threadInputOf(sources),
     threadId,
@@ -152,7 +225,7 @@ export function useResolvedThread(threadId: string): ResolvedThread {
 }
 
 export function useResolvedAgent(agentId: string): ResolvedAgent {
-  const sources = useFleetSources();
+  const sources = useFleetSources("agents");
   return resolveAgentTarget(
     agentInputOf(sources),
     agentId,
@@ -164,7 +237,7 @@ export function useEnvironmentHostCounts(): ReadonlyMap<
   string | "local",
   { readonly agents: number; readonly threads: number }
 > {
-  const sources = useFleetSources();
+  const sources = useFleetSources("counts");
   return buildEnvironmentHostCounts({
     ...threadInputOf(sources),
     hosts: ["local", ...sources.machines.map((machine) => String(machine.environment.id))],

@@ -26,7 +26,7 @@ function NoticeFrame({ children }: { readonly children: ReactNode }) {
 
 export function ComposerVoiceNotice({ composerVoice }: { readonly composerVoice: ComposerVoice }) {
   const { voice, mine, dictating, focusEditor } = composerVoice;
-  const { defaultLabel } = useMicrophoneInventory();
+  const { defaultLabel } = useMicrophoneInventory(mine);
   if (voice === null || !mine) return null;
   const { controller, snapshot } = voice;
   if (snapshot.phase.kind === "error") {

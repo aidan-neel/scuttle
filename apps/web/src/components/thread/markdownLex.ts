@@ -2,15 +2,15 @@ import { marked } from "marked";
 import { createLruCache } from "@/lib/lruCache.ts";
 
 /** A single reply longer than this is lexed once per change instead of being kept. */
-const MAX_CACHED_TEXT = 64 * 1024;
-const MAX_CACHED_WEIGHT = 4 * 1024 * 1024;
-const CACHE_ENTRIES = 512;
+const MAX_CACHED_TEXT = 32 * 1024;
+const MAX_CACHED_WEIGHT = 1_500_000;
+const CACHE_ENTRIES = 256;
 
 type Tokens = ReturnType<typeof marked.lexer>;
 
 const cache = createLruCache<string, Tokens>(CACHE_ENTRIES, {
   maxWeight: MAX_CACHED_WEIGHT,
-  weigh: (key) => key.length,
+  weigh: (key) => key.length * 4,
 });
 
 // Passing options replaces marked's defaults, so GFM has to be restated.

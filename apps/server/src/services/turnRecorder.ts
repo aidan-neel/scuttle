@@ -15,7 +15,7 @@ import type * as EventBus from "./EventBus.ts";
 import { type PreTurnBudget, withContextBreakdown } from "./contextBudgetTelemetry.ts";
 import type { LiveActivityBuffer, PendingActivityRows } from "./liveActivityBuffer.ts";
 import type { LiveTracker } from "./live/liveTracker.ts";
-import type { LiveTurnBuffer } from "./liveTurnBuffer.ts";
+import { type LiveTurnBuffer, Transcript } from "./liveTurnBuffer.ts";
 import { readThreadById, readTurnById } from "./threadStore.ts";
 import { carryContextWindow, recordTurnTotals } from "./turnCost.ts";
 import type { ActiveRun, PendingApprovalResolver } from "./turnRunner.ts";
@@ -74,8 +74,9 @@ export const makeTurnRecorder = (input: {
     isClosed,
   } = input;
   const startedMs = Date.parse(turn.startedAt);
-  let assistantText = "";
-  let thinkingText = "";
+  let assistantText = new Transcript();
+  const thinkingText = new Transcript();
+  let lastDeltaAt = -Infinity;
   let needsParagraphBreak = false;
   let activitySeq = 0;
   const activitiesByKey = new Map<string, ActivityItem>();
@@ -164,11 +165,12 @@ export const makeTurnRecorder = (input: {
     pendingUsageBroadcast = undefined;
     usageBroadcastAt = Date.now();
     saveUsage();
-    liveTurnBuffer.flush(turn.id);
-    liveActivityBuffer.flushTurn(turn.id);
     const refreshed = readThreadById(db, thread.id);
     if (!refreshed) return;
     eventBus.publishSync({ kind: "thread.upserted", thread: refreshed });
+    if (Date.now() - lastDeltaAt < 250) return;
+    liveTurnBuffer.flush(turn.id);
+    liveActivityBuffer.flushTurn(turn.id);
     publishCurrentTurn(refreshed.modelSelection);
   };
 
@@ -205,7 +207,8 @@ export const makeTurnRecorder = (input: {
     markFirstToken();
     ensureThinkingActivity();
     const offset = thinkingText.length;
-    thinkingText += event.text;
+    thinkingText.append(event.text);
+    lastDeltaAt = Date.now();
     liveTurnBuffer.update(turn.id, assistantText, thinkingText);
     eventBus.publishSync({
       kind: "turn.delta",
@@ -223,11 +226,12 @@ export const makeTurnRecorder = (input: {
     let delta = event.text;
     if (needsParagraphBreak && delta.length > 0) {
       needsParagraphBreak = false;
-      delta = paragraphSeparator(assistantText, delta) + delta;
+      delta = paragraphSeparator(assistantText.read(), delta) + delta;
     }
 
     const offset = assistantText.length;
-    assistantText += delta;
+    assistantText.append(delta);
+    lastDeltaAt = Date.now();
     liveTurnBuffer.update(turn.id, assistantText, thinkingText);
     eventBus.publishSync({
       kind: "turn.delta",
@@ -242,7 +246,8 @@ export const makeTurnRecorder = (input: {
   const replaceAssistant = (event: HarnessEventOf<"assistant.replace">) => {
     closeThinkingIfOpen();
     needsParagraphBreak = false;
-    assistantText = event.text;
+    assistantText = new Transcript();
+    assistantText.append(event.text);
     liveTurnBuffer.update(turn.id, assistantText, thinkingText);
     liveTurnBuffer.flush(turn.id);
     liveActivityBuffer.flushTurn(turn.id);
@@ -475,6 +480,12 @@ export const makeTurnRecorder = (input: {
     prepareSettlement,
     applySettlement,
     commitSettlement,
-    output: () => ({ assistantText, thinkingText, latestUsage, turnTotals, firstTokenMs }),
+    output: () => ({
+      assistantText: assistantText.read(),
+      thinkingText: thinkingText.read(),
+      latestUsage,
+      turnTotals,
+      firstTokenMs,
+    }),
   };
 };

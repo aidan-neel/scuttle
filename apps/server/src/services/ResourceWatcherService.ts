@@ -12,7 +12,12 @@ import {
   resourceLimits,
   workerBlock,
 } from "./resources/policy.ts";
-import { makeSampler, type ResourceSample, type ResourceSampler } from "./resources/sampler.ts";
+import {
+  makeSampler,
+  sampleInterval,
+  type ResourceSample,
+  type ResourceSampler,
+} from "./resources/sampler.ts";
 
 export const makeWatcher = (
   sampler: ResourceSampler,
@@ -87,10 +92,18 @@ export const layer = (browser: CdpBrowserEngine, enabled: boolean) =>
         browser,
       );
       if (enabled) {
-        yield* watcher.poll();
-        yield* watcher
-          .poll()
-          .pipe(Effect.delay(limits.intervalMs), Effect.forever, Effect.forkScoped);
+        yield* Effect.forkScoped(
+          Effect.forever(
+            Effect.gen(function* () {
+              yield* watcher.poll();
+              const { latest, memory, cpu, unavailable } = yield* watcher.status();
+              const normal = !unavailable && memory === "normal" && cpu === "normal";
+              yield* Effect.sleep(
+                normal ? sampleInterval(latest, limits.intervalMs) : limits.intervalMs,
+              );
+            }),
+          ),
+        );
       }
       return watcher;
     }),

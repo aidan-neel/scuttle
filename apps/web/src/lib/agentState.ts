@@ -20,6 +20,18 @@ interface AgentWork {
   readonly checkIns: ReadonlyArray<AgentCheckIn>;
 }
 
+export function cacheIssueActivities(
+  cache: AgentSlice["issueActivities"],
+  id: string,
+  activities: readonly AgentIssueActivity[],
+) {
+  const next = { ...cache };
+  delete next[id];
+  next[id] = activities.slice(-500);
+  for (const key of Object.keys(next).slice(0, -64)) delete next[key];
+  return next;
+}
+
 export interface AgentSlice {
   readonly agents: ReadonlyArray<Agent>;
   readonly agentWork: Readonly<Record<string, AgentWork>>;
@@ -358,10 +370,10 @@ export const applyAgentEvent = (slice: AgentSlice, event: ServerPushEvent): Agen
       if (existing.some((item) => item.id === event.activity.id)) return slice;
       return {
         ...slice,
-        issueActivities: {
-          ...slice.issueActivities,
-          [event.activity.issueId]: [...existing, event.activity],
-        },
+        issueActivities: cacheIssueActivities(slice.issueActivities, event.activity.issueId, [
+          ...existing,
+          event.activity,
+        ]),
       };
     }
     case "agent.delegation.upserted": {
@@ -369,7 +381,7 @@ export const applyAgentEvent = (slice: AgentSlice, event: ServerPushEvent): Agen
       const existingParent = slice.threadDelegations[delegation.parentThreadId] ?? [];
       const pushedDelegationIds = slice.pushedDelegationIds.has(delegation.id)
         ? slice.pushedDelegationIds
-        : new Set([...slice.pushedDelegationIds, delegation.id]);
+        : new Set([...slice.pushedDelegationIds, delegation.id].slice(-2048));
       const nextSlice: AgentSlice = {
         ...slice,
         delegationLinks: upsertDelegationLink(slice.delegationLinks, delegation),

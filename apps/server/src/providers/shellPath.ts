@@ -255,7 +255,6 @@ export const readLoginShellPath = async (
 };
 
 const needsLoginShell = (env: Env, platform: NodeJS.Platform, home: string): boolean => {
-  if (env[HYDRATED_FLAG] !== undefined) return false;
   if (platform === "darwin" || env.SCUTTLE_HYDRATE_SHELL_PATH === "1" || isWsl(env)) return true;
 
   return !(env.PATH ?? "").split(":").some((entry) => entry.startsWith(`${home}/`));
@@ -266,7 +265,7 @@ export const hydrateEnvPath = async (
   options: ToolPathOptions & ShellProbeOptions = {},
 ): Promise<void> => {
   const platform = options.platform ?? process.platform;
-  if (platform === "win32") return;
+  if (platform === "win32" || env[HYDRATED_FLAG] !== undefined) return;
 
   const home = homeOf(env, options);
   const loginPath = needsLoginShell(env, platform, home)

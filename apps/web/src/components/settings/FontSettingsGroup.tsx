@@ -6,9 +6,9 @@ import {
   DEFAULT_SANS_FONT,
   DISPLAY_FONTS,
   type DisplayFontId,
+  ensureFontLoaded,
   MONO_FONTS,
   type MonoFontId,
-  preloadAllFonts,
   SANS_FONTS,
   type SansFontId,
 } from "@/lib/fonts.ts";
@@ -39,8 +39,10 @@ export function FontSettingsGroup() {
   const { sansFont, displayFont, monoFont } = usePreferences();
 
   useEffect(() => {
-    preloadAllFonts();
-  }, []);
+    ensureFontLoaded(sansFont);
+    ensureFontLoaded(displayFont);
+    ensureFontLoaded(monoFont);
+  }, [sansFont, displayFont, monoFont]);
 
   const hasCustomFonts =
     sansFont !== DEFAULT_SANS_FONT ||
@@ -82,7 +84,11 @@ export function FontSettingsGroup() {
         options={SANS_OPTIONS}
         variant="field"
         popupClassName="max-h-72 overflow-y-auto"
-        onValueChange={(value) => writePreference("sansFont", value)}
+        onOptionIntent={ensureFontLoaded}
+        onValueChange={(value) => {
+          ensureFontLoaded(value);
+          writePreference("sansFont", value);
+        }}
       />
 
       <PickerRow
@@ -91,7 +97,11 @@ export function FontSettingsGroup() {
         options={DISPLAY_OPTIONS}
         variant="field"
         popupClassName="max-h-72 overflow-y-auto"
-        onValueChange={(value) => writePreference("displayFont", value)}
+        onOptionIntent={ensureFontLoaded}
+        onValueChange={(value) => {
+          ensureFontLoaded(value);
+          writePreference("displayFont", value);
+        }}
       />
 
       <PickerRow
@@ -100,7 +110,11 @@ export function FontSettingsGroup() {
         options={MONO_OPTIONS}
         variant="field"
         popupClassName="max-h-72 overflow-y-auto"
-        onValueChange={(value) => writePreference("monoFont", value)}
+        onOptionIntent={ensureFontLoaded}
+        onValueChange={(value) => {
+          ensureFontLoaded(value);
+          writePreference("monoFont", value);
+        }}
       />
     </SettingsGroup>
   );

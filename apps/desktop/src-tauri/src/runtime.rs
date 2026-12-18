@@ -13,7 +13,7 @@ use crate::runtime_pref::{
     BackendMode, ModeInputs, Preference, RuntimeState, pick_default_distro, write_preference,
 };
 use crate::server::ServerHandle;
-use crate::wsl::WslDistro;
+use crate::wsl::{DistroCache, WslDistro};
 
 #[path = "runtime_request.rs"]
 mod request;
@@ -90,6 +90,8 @@ pub struct RuntimeController {
     pub(crate) switching: tokio::sync::Mutex<()>,
     pub(crate) wake: Notify,
     epoch: Instant,
+    distro_cache: Mutex<DistroCache>,
+    distro_probe: tokio::sync::Mutex<()>,
 }
 
 impl RuntimeController {
@@ -115,6 +117,8 @@ impl RuntimeController {
             switching: tokio::sync::Mutex::new(()),
             wake: Notify::new(),
             epoch: Instant::now(),
+            distro_cache: Mutex::default(),
+            distro_probe: tokio::sync::Mutex::new(()),
         })
     }
 
@@ -184,45 +188,12 @@ impl RuntimeController {
         self.wake.notify_waiters();
     }
 
-    async fn list_distros(&self) -> Vec<WslDistro> {
-        if self.inputs.is_windows {
-            self.launcher.list_distros().await
-        } else {
-            Vec::new()
-        }
-    }
-
-    /// Reports WSL distros once `wsl.exe -l -v` answers, which can take seconds, without
-    /// holding up a backend that does not need them.
-    fn refresh_distros(self: &Arc<Self>) {
-        if !self.inputs.is_windows {
-            return;
-        }
-
-        let runtime = Arc::clone(self);
-        tokio::spawn(async move {
-            let distros = runtime.list_distros().await;
-            if runtime.lock().halted {
-                return;
-            }
-            let fallback = runtime.inputs.resolve(&distros).wsl_distro;
-            runtime.update(|state| {
-                state.wsl_available = !distros.is_empty();
-                if state.preferred_wsl_distro.is_none() {
-                    state.preferred_wsl_distro = fallback;
-                }
-                state.available_distros = distros;
-            });
-        });
-    }
-
     /// Starts the preferred backend. When the preference cannot pick WSL, the local server
     /// starts and settles without waiting for `wsl.exe -l -v`.
     pub async fn start(self: &Arc<Self>, navigate: bool) {
         let _switch = self.switching.lock().await;
         self.lock().halted = false;
         let (requested, started) = if self.inputs.starts_local_without_distros() {
-            self.refresh_distros();
             let desired = self.inputs.resolve(&[]);
             let requested = Requested::new(desired.mode, desired.wsl_distro, None);
             (requested, Some(self.start_target(Target::Local).await))
@@ -230,7 +201,7 @@ impl RuntimeController {
             self.refresh_distros();
             (requested, None)
         } else {
-            let distros = self.list_distros().await;
+            let distros = self.list_distros(false).await;
             let desired = self.inputs.resolve(&distros);
             let requested = Requested::new(desired.mode, desired.wsl_distro, Some(distros));
             (requested, None)
@@ -406,7 +377,7 @@ impl RuntimeController {
         let preferred = requested_distro.or_else(|| self.state().preferred_wsl_distro);
         let (distro, distros) = match mode {
             BackendMode::Wsl => {
-                let distros = self.list_distros().await;
+                let distros = self.list_distros(false).await;
                 (
                     preferred.or_else(|| pick_default_distro(&distros)),
                     Some(distros),

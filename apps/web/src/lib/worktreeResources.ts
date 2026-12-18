@@ -9,7 +9,7 @@ import { createResourceCache } from "./resourceCache.ts";
 export const SETTINGS_KEY = "settings";
 
 const WARM_INTERVAL_MS = 5_000;
-const lastWarmed = new Map<string, number>();
+const lastWarmed = createLruCache<string, number>(256);
 
 /** Runs `warm` unless the same key was warmed recently, so repeated hovers don't refetch. */
 export const warmOnce = (key: string, warm: () => void, now: number = Date.now()): boolean => {

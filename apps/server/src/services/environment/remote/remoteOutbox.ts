@@ -19,6 +19,24 @@ const OutboxEntry = Schema.Struct({
 type Entry = typeof OutboxEntry.Type;
 type Client = RemoteEnvironmentClient["Service"];
 
+const wakeups = new WeakMap<Database, () => void>();
+
+export const onOutboxEnqueue = (db: Database, wake: () => void) => {
+  wakeups.set(db, wake);
+  return () => wakeups.delete(db);
+};
+
+export const outboxDelay = (db: Database, now = Date.now()) => {
+  const row = db
+    .query<{ next_attempt_at: string }, []>(
+      "SELECT next_attempt_at FROM remote_outbox ORDER BY next_attempt_at LIMIT 1",
+    )
+    .get();
+  return row
+    ? Math.min(30_000, Math.max(1000, Date.parse(row.next_attempt_at) - now || 0))
+    : 30_000;
+};
+
 export const enqueueRemoteCancel = (
   db: Database,
   environmentId: EnvironmentId,
@@ -28,6 +46,7 @@ export const enqueueRemoteCancel = (
   db.query(`INSERT OR IGNORE INTO remote_outbox
     (id, environment_id, kind, remote_id, next_attempt_at, created_at)
     VALUES (?, ?, 'cancel', ?, ?, ?)`).run(crypto.randomUUID(), environmentId, remoteId, now, now);
+  wakeups.get(db)?.();
 };
 
 export const enqueueHandoff = (
@@ -51,6 +70,7 @@ export const enqueueHandoff = (
     now,
     now,
   );
+  wakeups.get(db)?.();
 };
 
 const deliver = (client: Client, row: Entry) => {

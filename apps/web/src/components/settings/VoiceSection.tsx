@@ -4,7 +4,7 @@ import type {
   SpeechModelUnloadTimeout,
   SpeechSettingsPatch,
 } from "@scuttle/contracts";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { PickerOption } from "@/components/ui/Picker.tsx";
 import { useVoice } from "@/speech/VoiceContext.tsx";
 import type { VoiceSnapshot } from "@/speech/voiceSnapshot.ts";
@@ -58,7 +58,11 @@ function AdvancedGroup({
 
 export function VoiceSection() {
   const voice = useVoice();
+  const voiceController = voice?.controller ?? null;
   const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    if (voiceController !== null) void voiceController.refresh().catch(() => undefined);
+  }, [voiceController]);
   if (voice === null) return null;
   const { controller, snapshot } = voice;
   const { status } = snapshot;

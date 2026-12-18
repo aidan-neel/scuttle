@@ -76,7 +76,6 @@ export default defineConfig({
       "@lexical/react/LexicalPlainTextPlugin",
       "@lexical/react/useLexicalNodeSelection",
       "marked",
-      "simple-icons",
       "cn",
       "effect/Effect",
       "effect/Option",

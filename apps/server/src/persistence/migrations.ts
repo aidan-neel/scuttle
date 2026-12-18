@@ -5,7 +5,7 @@ import {
   migrateV0ColumnsAndBackfill,
 } from "./legacyDelegationMigration.ts";
 import { MEMORY_FTS_SQL } from "./agentMemorySchemas.ts";
-import { scopeProjectPathsByEnvironment } from "./environmentSchemas.ts";
+import { finishMigration, schemaIsCurrent } from "./bootSchema.ts";
 import { ensurePerformanceSchema } from "./performanceSchema.ts";
 import {
   ensureDelegationColumns,
@@ -16,7 +16,7 @@ import { ensureRemoteOrchestrationSchemas } from "./remoteOrchestrationSchemas.t
 import { ensureThreadFeatureSchemas, ensureThreadTriageSchemas } from "./threadSchemas.ts";
 
 // Bump CURRENT_SCHEMA_VERSION and add a versioned migration step for future schema changes.
-const CURRENT_SCHEMA_VERSION = 8;
+const CURRENT_SCHEMA_VERSION = 9;
 
 const removeRegistryProviders = (db: Database) => {
   db.run("DELETE FROM provider_configs WHERE kind = 'acp-registry'");
@@ -362,30 +362,15 @@ const ensureAgentPrimaryThreadUnique = (db: Database): void => {
 };
 
 // Keeps thread cost aggregation an index-only scan on databases created before the index existed.
-const ensureTurnCostIndex = (db: Database, existing?: ReadonlySet<string>): void => {
-  if (existing?.has("idx_turns_thread_cost") === true) return;
+const ensureTurnCostIndex = (db: Database): void => {
   db.run("CREATE INDEX IF NOT EXISTS idx_turns_thread_cost ON turns(thread_id, cost_usd);");
 };
 
-// Turn reads and search run correlated delegation lookups, so their filters need a composite index.
-const ensureDelegationCorrelationIndexes = (db: Database, existing?: ReadonlySet<string>): void => {
-  if (existing?.has("idx_agent_delegations_child_created") !== true) {
-    db.run(
-      "CREATE INDEX IF NOT EXISTS idx_agent_delegations_child_created ON agent_delegations(child_thread_id, created_at DESC);",
-    );
-  }
-  if (existing?.has("idx_agent_delegation_questions_parent_turn") !== true) {
-    db.run(
-      "CREATE INDEX IF NOT EXISTS idx_agent_delegation_questions_parent_turn ON agent_delegation_questions(parent_thread_id, parent_turn_id);",
-    );
-  }
-};
-
-const readIndexNames = (db: Database): ReadonlySet<string> => {
-  const rows = db
-    .query<{ readonly name: string }, []>("SELECT name FROM sqlite_master WHERE type = 'index'")
-    .all();
-  return new Set(rows.map((row) => row.name));
+const ensureDelegationCorrelationIndexes = (db: Database): void => {
+  db.run(`
+    CREATE INDEX IF NOT EXISTS idx_agent_delegations_child_created ON agent_delegations(child_thread_id, created_at DESC);
+    CREATE INDEX IF NOT EXISTS idx_agent_delegation_questions_parent_turn ON agent_delegation_questions(parent_thread_id, parent_turn_id);
+  `);
 };
 
 const ensureV3Columns = (db: Database): void => {
@@ -397,17 +382,8 @@ const ensureV3Columns = (db: Database): void => {
 export const applyScuttleMigrations = (db: Database): boolean => {
   const version =
     db.query<{ readonly user_version: number }, []>("PRAGMA user_version").get()?.user_version ?? 0;
-  if (version >= CURRENT_SCHEMA_VERSION) {
-    const indexNames = readIndexNames(db);
-    ensurePlatformSchemas(db);
-    ensureDelegationColumns(db, indexNames);
-    ensureRemoteOrchestrationSchemas(db);
-    ensureThreadTriageSchemas(db);
-    ensureTurnCostIndex(db, indexNames);
-    ensureDelegationCorrelationIndexes(db, indexNames);
-    scopeProjectPathsByEnvironment(db);
-    return false;
-  }
+  if (version > CURRENT_SCHEMA_VERSION) return false;
+  if (version === CURRENT_SCHEMA_VERSION && schemaIsCurrent(db)) return false;
 
   if (version >= 1) {
     db.transaction(() => {
@@ -428,10 +404,9 @@ export const applyScuttleMigrations = (db: Database): boolean => {
       if (version < 8) removeRegistryProviders(db);
       ensureTurnCostIndex(db);
       ensureDelegationCorrelationIndexes(db);
-      db.run(`PRAGMA user_version = ${CURRENT_SCHEMA_VERSION};`);
     })();
-    scopeProjectPathsByEnvironment(db);
-    return true;
+    finishMigration(db, CURRENT_SCHEMA_VERSION);
+    return version < CURRENT_SCHEMA_VERSION;
   }
 
   // Check any non-sqlite user table so partial legacy test schemas also run v0 column backfills.
@@ -468,11 +443,10 @@ export const applyScuttleMigrations = (db: Database): boolean => {
       ensureAgentPrimaryThreadUnique(db);
       ensureTurnCostIndex(db);
       ensureDelegationCorrelationIndexes(db);
-      db.run(`PRAGMA user_version = ${CURRENT_SCHEMA_VERSION};`);
     })();
   } finally {
     if (fkEnabled) db.run("PRAGMA foreign_keys = ON;");
   }
-  scopeProjectPathsByEnvironment(db);
+  finishMigration(db, CURRENT_SCHEMA_VERSION);
   return true;
 };

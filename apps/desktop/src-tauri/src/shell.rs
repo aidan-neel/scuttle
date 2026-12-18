@@ -355,7 +355,6 @@ pub fn setup(app: &mut App) -> Result<(), Box<dyn std::error::Error>> {
         },
     )?;
 
-    prewarm_lens(handle.clone());
     install_tray(&handle);
     if flavor == BuildFlavor::Stable {
         updater.spawn_background_checks();
@@ -371,18 +370,6 @@ fn install_tray(handle: &AppHandle) {
             .log
             .error("tray-failed", &json!({ "error": error.to_string() }));
     }
-}
-
-fn prewarm_lens(app: AppHandle) {
-    tauri::async_runtime::spawn(async move {
-        tokio::time::sleep(Duration::from_millis(500)).await;
-        let shell = app.state::<Shell>();
-        if let Err(error) = shell.lens.prewarm(&app).await {
-            shell
-                .log
-                .error("lens-prewarm-failed", &json!({ "error": error }));
-        }
-    });
 }
 
 pub fn on_window_event(window: &Window, event: &WindowEvent) {

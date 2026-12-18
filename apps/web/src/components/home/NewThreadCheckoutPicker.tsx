@@ -6,6 +6,7 @@ import {
 import { resourceValue } from "@scuttle/client-runtime";
 import type { GitBranchInfo, WorktreeInfo } from "@scuttle/contracts";
 import { useState } from "react";
+import { useDeferredReady } from "@/components/ui/useDeferredReady.ts";
 import { useResource } from "@/lib/resourceCache.ts";
 import { useWorktreeResources, SETTINGS_KEY } from "@/lib/worktreeResources.ts";
 import { worktreeLabel } from "@/lib/worktreeLabel.ts";
@@ -221,7 +222,12 @@ export function NewThreadCheckoutPicker({
   readonly onWarmBranches?: () => void;
 }) {
   const { warmWorktreeData, worktreeSettingsCache } = useWorktreeResources();
-  const settingsState = useResource(worktreeSettingsCache, SETTINGS_KEY);
+  const ready = useDeferredReady();
+  const [warmRequested, setWarmRequested] = useState(false);
+  const settingsState = useResource(worktreeSettingsCache, SETTINGS_KEY, {
+    enabled: ready || warmRequested,
+    staleMs: 30_000,
+  });
   const settings = resourceValue(settingsState) ?? null;
   const summary = checkoutSummary(checkout, branch);
   const local = checkout.choice.kind === "local";
@@ -242,10 +248,12 @@ export function NewThreadCheckoutPicker({
       worktreeCount={checkout.loadingWorktrees ? null : checkout.worktrees.length}
       createBlockedReason={null}
       onOpen={() => {
+        setWarmRequested(true);
         checkout.refreshWorktrees();
         worktreeSettingsCache.refresh(SETTINGS_KEY);
       }}
       onWarm={() => {
+        setWarmRequested(true);
         warmWorktreeData(projectId, null);
         onWarmBranches?.();
       }}

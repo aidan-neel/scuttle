@@ -25,6 +25,7 @@ import {
   agentDetailLoaded,
   applyAgentEvent,
   countNeedsYou,
+  cacheIssueActivities,
   delegationLinksLoaded,
   removeKey,
   threadDelegationsLoaded,
@@ -38,7 +39,6 @@ import {
   writeStoredSelection,
 } from "./modelSelection.ts";
 import {
-  applyChannelDelta,
   applyPendingTurnDeltas,
   applyThreadExtrasEvent,
   mergeThreadDetailSnapshot,
@@ -46,6 +46,7 @@ import {
   queuePendingDelta,
   threadIdOfExtrasEvent,
   touchThreadDetail,
+  activateThreadDetail,
   upsertTurnWithOptimisticCleanup,
 } from "./threadDetailReducer.ts";
 
@@ -256,16 +257,6 @@ const applyCoreEvent = (state: WorkspaceState, event: ServerPushEvent): Workspac
         ),
       };
     }
-    case "turn.delta":
-      return mapDetailTurns(state, event.threadId, (turn) => {
-        if (turn.id !== event.turnId) return turn;
-        if (event.channel === "assistant") {
-          const next = applyChannelDelta(turn.assistantMessage, event.delta, event.offset);
-          return next === turn.assistantMessage ? turn : { ...turn, assistantMessage: next };
-        }
-        const next = applyChannelDelta(turn.thinkingText, event.delta, event.offset);
-        return next === turn.thinkingText ? turn : { ...turn, thinkingText: next };
-      });
     case "turn.activity":
       return mapDetailTurns(state, event.activity.threadId, (turn) =>
         turn.id === event.activity.turnId
@@ -365,17 +356,21 @@ const withLoadedThreadDetail = (
   extra?: Partial<WorkspaceState>,
 ): WorkspaceState => {
   const merged = mergeThreadDetailSnapshot(state.threadDetails[incoming.thread.id], incoming);
+  const threadDetails = touchThreadDetail(
+    state.threadDetails,
+    merged.thread.id,
+    merged,
+    state.activeThreadId,
+  );
+  const threadDetailEpochs = { ...state.threadDetailEpochs, [merged.thread.id]: state.syncEpoch };
+  for (const id of Object.keys(threadDetailEpochs))
+    if (!Object.hasOwn(threadDetails, id)) delete threadDetailEpochs[id];
   return {
     ...state,
     ...extra,
     threads: upsertById(state.threads, merged.thread, true),
-    threadDetails: touchThreadDetail(
-      state.threadDetails,
-      merged.thread.id,
-      merged,
-      state.activeThreadId,
-    ),
-    threadDetailEpochs: { ...state.threadDetailEpochs, [merged.thread.id]: state.syncEpoch },
+    threadDetails,
+    threadDetailEpochs,
   };
 };
 
@@ -427,7 +422,11 @@ export const reduceWorkspaceState = (state: WorkspaceState, action: Action): Wor
     case "setActiveThread":
       return state.activeThreadId === action.threadId
         ? state
-        : { ...state, activeThreadId: action.threadId };
+        : {
+            ...state,
+            activeThreadId: action.threadId,
+            threadDetails: activateThreadDetail(state.threadDetails, action.threadId),
+          };
     case "threadHidden":
       return { ...state, threads: state.threads.filter((thread) => thread.id !== action.threadId) };
     case "setModelSelection":
@@ -484,13 +483,16 @@ export const reduceWorkspaceState = (state: WorkspaceState, action: Action): Wor
     case "issueActivitiesLoaded":
       return {
         ...state,
-        issueActivities: {
-          ...state.issueActivities,
-          [action.issueId]: action.activities,
-        },
+        issueActivities: cacheIssueActivities(
+          state.issueActivities,
+          action.issueId,
+          action.activities,
+        ),
       };
     case "push":
-      return applyPushEvent(state, action.event);
+      return action.event.kind === "turn.delta"
+        ? applyPushBatch(state, [action.event])
+        : applyPushEvent(state, action.event);
     case "pushBatch":
       return applyPushBatch(state, action.events);
   }

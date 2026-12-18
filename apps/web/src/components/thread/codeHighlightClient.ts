@@ -37,8 +37,8 @@ const noop = () => {};
  */
 export const createHighlightClient = ({
   createTransport,
-  capacity = 1024,
-  maxCachedChars = 2_000_000,
+  capacity = 256,
+  maxCachedChars = 1_000_000,
   maxInFlight = 2,
 }: HighlightClientOptions): HighlightClient => {
   const cache = createLruCache<string, HighlightedLines>(capacity, {

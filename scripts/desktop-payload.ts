@@ -1,7 +1,7 @@
 import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
-import { log, REPO_ROOT, runChecked } from "./compile-desktop-shared.ts";
+import { log, REPO_ROOT, rmWithRetry, runChecked } from "./compile-desktop-shared.ts";
 import type { DesktopChannelMeta } from "./desktop-compile-args.ts";
 
 export type RunCommand = (
@@ -23,10 +23,42 @@ export const withPrivateTempDir = async <T>(
   }
 };
 
+const recreateDir = (dir: string) => {
+  NodeFS.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 250 });
+  NodeFS.mkdirSync(dir, { recursive: true });
+};
+
+const STAGED_RESOURCE_NAMES = ["web", "server", "astack"] as const;
+
+// Tauri merges resources into the cargo release folder on every build, so old hashed chunks
+// survive unless the destination folders are wiped before staging.
+export const cleanStaleTargetResources = async (tauriDir: string): Promise<void> => {
+  const workspaceRoot = NodePath.resolve(tauriDir, "../../..");
+  const cargoTarget = process.env.CARGO_TARGET_DIR?.trim();
+  const targets = [
+    ...(cargoTarget ? [NodePath.resolve(cargoTarget)] : []),
+    NodePath.join(workspaceRoot, "target"),
+    NodePath.join(tauriDir, "target"),
+  ];
+  const releaseDirs = [...new Set(targets.map((target) => NodePath.join(target, "release")))];
+  for (const releaseDir of releaseDirs) {
+    for (const name of STAGED_RESOURCE_NAMES) {
+      await rmWithRetry(NodePath.join(releaseDir, name));
+    }
+  }
+};
+
 // apps/web/dist is shared: `bun run preview` and other builds empty it at any time,
 // so a desktop compile that reads it can lose files halfway through the copy.
 export const buildWebInto = async (outDir: string, run: RunCommand = runChecked): Promise<void> => {
   log("Building @scuttle/web...");
+  recreateDir(outDir);
+  if (
+    NodePath.basename(outDir) === "web" &&
+    NodePath.basename(NodePath.dirname(outDir)) === "resources"
+  ) {
+    await cleanStaleTargetResources(NodePath.dirname(NodePath.dirname(outDir)));
+  }
   await run(["bun", "run", "build", "--outDir", outDir, "--emptyOutDir"], { cwd: WEB_DIR });
   if (!NodeFS.existsSync(NodePath.join(outDir, "index.html"))) {
     throw new Error(`Vite finished without writing ${NodePath.join(outDir, "index.html")}.`);
@@ -51,11 +83,6 @@ const bundleServerEntry = (
     ],
     { cwd: REPO_ROOT },
   );
-
-const recreateDir = (dir: string) => {
-  NodeFS.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 250 });
-  NodeFS.mkdirSync(dir, { recursive: true });
-};
 
 export const bundleServerEntrypoint = async (
   outDir: string,

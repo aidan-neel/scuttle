@@ -9,7 +9,7 @@ import {
 import { getDesktopBridge } from "@/lib/desktopBridge.ts";
 import { selectActiveSkills } from "@/lib/skillSettings.ts";
 import { useWorkspaceSelector } from "@/lib/workspace.tsx";
-import { refreshMicrophones, selectedMicrophone, useMicrophoneInventory } from "./microphones.ts";
+import { refreshMicrophones, selectedMicrophone } from "./microphones.ts";
 import { useDesktopVoiceShortcut, useVoiceShortcuts } from "./useVoiceShortcuts.ts";
 import { createVoiceController, type VoiceController } from "./voiceController.ts";
 import { appendDictationToDraft } from "./voiceDraft.ts";
@@ -40,7 +40,6 @@ const createAppVoiceController = () =>
 export function VoiceProvider({ children }: { readonly children: ReactNode }) {
   const [controller] = useState(createAppVoiceController);
   const snapshot = useSyncExternalStore(controller.subscribe, controller.getSnapshot);
-  useMicrophoneInventory();
   const skills = useWorkspaceSelector(selectActiveSkills);
   const projectId = useWorkspaceSelector((state) => state.selectedProjectId);
   const projectName = useWorkspaceSelector(
@@ -56,10 +55,7 @@ export function VoiceProvider({ children }: { readonly children: ReactNode }) {
     void controller.loadProject(projectId);
   }, [controller, projectId]);
 
-  useEffect(() => {
-    void controller.refresh().catch(() => undefined);
-    return () => controller.cancel();
-  }, [controller]);
+  useEffect(() => () => controller.cancel(), [controller]);
 
   useVoiceShortcuts(controller, snapshot.settings, IS_MAC);
   useDesktopVoiceShortcut(controller, snapshot.settings, snapshot.status !== null);

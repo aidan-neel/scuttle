@@ -201,14 +201,11 @@ impl Lens {
             .map(|active| active.capture.clone())
     }
 
-    pub async fn prewarm(&self, app: &AppHandle) -> Result<(), String> {
+    async fn ensure_overlay(&self, app: &AppHandle) -> Result<(), String> {
         let _creating = self.creation.lock().await;
         if self.disposed.load(Ordering::Acquire) || app.get_webview_window(LENS_LABEL).is_some() {
             return Ok(());
         }
-
-        #[cfg(windows)]
-        lens_capture::windows::prewarm()?;
 
         let window = overlay::create(app)?;
         if self.disposed.load(Ordering::Acquire) {
@@ -278,7 +275,7 @@ impl Lens {
         };
 
         session.fit_event()?;
-        self.prewarm(app).await?;
+        self.ensure_overlay(app).await?;
         let window = overlay_window(app)?;
 
         overlay::place(&window, bounds)?;

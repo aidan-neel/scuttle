@@ -163,7 +163,8 @@ export const createWorkspaceSync = (options: WorkspaceSyncOptions): WorkspaceSyn
       wsOpened = true;
       clearFallbackTimer();
       clearRetryTimer();
-      if (isReconnect || !loadedAfterWsOpen) {
+      if (isReconnect) loadedAfterWsOpen = false;
+      if (!loadedAfterWsOpen) {
         void runLoad(true);
       }
     },
