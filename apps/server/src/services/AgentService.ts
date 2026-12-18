@@ -39,6 +39,7 @@ import { ForgeAccounts } from "./gitForge/forgeAccounts.ts";
 import { makeAgentMemoryOps } from "./agent/agentMemoryOps.ts";
 import { makeAgentScratchpadOps } from "./agent/agentScratchpadOps.ts";
 import { buildSetupStartPrompt } from "./agent/agentPrompts.ts";
+import { makeThreadRestartResume } from "./agent/threadRestartResume.ts";
 import type { UnifiedAgentServiceShape } from "./agent/agentServiceTypes.ts";
 import {
   collectAgentOwnedWork,
@@ -226,6 +227,8 @@ export const makeAgentService = (options: AgentServiceOptions = DEFAULT_OPTIONS)
       completionProbe: options.completionProbe ?? makeCompletionProbe(options.runner),
       ...omitUndefined({ wakeupDebounceMs: options.wakeupDebounceMs }),
     });
+
+    const threadResume = makeThreadRestartResume({ db, threads });
 
     supervisor.bind({
       delegationLeftActive: delegationOps.delegationLeftActive,
@@ -452,7 +455,7 @@ export const makeAgentService = (options: AgentServiceOptions = DEFAULT_OPTIONS)
           delegationOps.settleRecoveredWorkers();
           delegationOps.wakeOwedCoordinators();
           delegationOps.resumeQueuedWorkers();
-        }),
+        }).pipe(Effect.andThen(threadResume.resumeInterruptedThreads())),
       askParentByDelegation: bounceOps.askParentByDelegation,
       listDelegationQuestionsById: bounceOps.listDelegationQuestionsById,
     });
