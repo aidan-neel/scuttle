@@ -9,6 +9,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { Skeleton } from "skullet/react";
 import { AgentHeaderMenu } from "@/components/agents/AgentActionsMenu.tsx";
+import { AgentTabs, AutomationTab } from "@/components/agents/automations/AutomationTab.tsx";
 import { AgentConversation } from "@/components/agents/AgentConversation.tsx";
 import { AgentPageRemoveConfirm } from "@/components/agents/AgentPageRemoveConfirm.tsx";
 import { AgentProfileDialog } from "@/components/agents/AgentProfileDialog.tsx";
@@ -95,6 +96,7 @@ function AgentView({ agentId }: { readonly agentId: string }) {
   const [load, setLoad] = useState<LoadState>(() =>
     isAgentId(agentId) && isFresh ? { kind: "loaded" } : { kind: "loading" },
   );
+  const [automations, setAutomations] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
   const [workersOpen, setWorkersOpen] = useState(false);
   const [confirmRemove, setConfirmRemove] = useState(false);
@@ -192,16 +194,19 @@ function AgentView({ agentId }: { readonly agentId: string }) {
         thread={thread}
         turns={detail?.turns}
         headerMenu={
-          <AgentHeaderMenu
-            agent={agent}
-            primaryThread={thread}
-            delegations={work?.delegations ?? []}
-            handlers={{
-              onOpenProfile: openProfile,
-              onRequestRemove: () => setConfirmRemove(true),
-              onOpenWorkers: () => setWorkersOpen(true),
-            }}
-          />
+          <>
+            <AgentTabs open={automations} onChange={setAutomations} />
+            <AgentHeaderMenu
+              agent={agent}
+              primaryThread={thread}
+              delegations={work?.delegations ?? []}
+              handlers={{
+                onOpenProfile: openProfile,
+                onRequestRemove: () => setConfirmRemove(true),
+                onOpenWorkers: () => setWorkersOpen(true),
+              }}
+            />
+          </>
         }
         onSendToThread={async (prompt) => {
           await sendTurn(thread.id, {
@@ -211,7 +216,11 @@ function AgentView({ agentId }: { readonly agentId: string }) {
           });
         }}
       >
-        {content}
+        {automations ? (
+          <AutomationTab agent={agent} conversation={() => setAutomations(false)} />
+        ) : (
+          content
+        )}
       </ThreadPanels>
       <AgentProfileDialog
         agent={agent}
