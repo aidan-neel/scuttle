@@ -263,6 +263,7 @@ interface WrappedThreadPrompt {
   /** Byte-identical on every turn of a session, so the provider's prefix cache survives. */
   readonly systemPromptAppend?: string;
   readonly agentId?: string;
+  readonly isDefaultAgent?: boolean;
   readonly delegationId?: string;
   readonly pendingEffects: PendingContextEffects;
   /** What the turn's own sections weigh, whether or not this turn re-sends them. */
@@ -459,6 +460,7 @@ export const wrapPromptForThread = (input: {
       isResumedSession,
     ),
     agentId: agent.id,
+    isDefaultAgent: agent.isDefault === true,
     sectionTokens: addRepoTokens(
       sectionTokensFromChars({
         system: stable.length - instructionsChars - stablePinnedChars + planNotice.length,

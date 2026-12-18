@@ -260,6 +260,7 @@ export const makeAgentDelegationCore = (deps: {
     };
     const prompt = input.agent
       ? buildDelegationBrief({
+          project: input.project,
           agent: input.agent,
           delegationId,
           maxBounces,

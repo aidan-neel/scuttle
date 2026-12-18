@@ -29,9 +29,9 @@ const decodeCancel = Schema.decodeUnknownSync(
 
 const withLink = (env: EnvironmentId, entry: unknown) => {
   if (!isObject(entry)) return entry;
-  const id = entry.threadId ?? entry.id;
+  const id = entry.primaryThreadId ?? entry.threadId ?? entry.id;
   if (typeof id !== "string") return entry;
-  const label = entry.key ?? entry.title;
+  const label = entry.key ?? entry.title ?? entry.name;
   const title = typeof label === "string" ? label : id;
 
   return { ...entry, link: formatThreadLink(title, id, env) };
@@ -39,6 +39,9 @@ const withLink = (env: EnvironmentId, entry: unknown) => {
 
 const remoteLinks = (env: EnvironmentId, result: unknown) => {
   if (!isObject(result)) return result;
+  if (Array.isArray(result.agents))
+    return { ...result, agents: result.agents.map((row) => withLink(env, row)) };
+  if (isObject(result.agent)) return { ...result, agent: withLink(env, result.agent) };
   if (Array.isArray(result.threads))
     return { ...result, threads: result.threads.map((row) => withLink(env, row)) };
   if (Array.isArray(result.matches))
@@ -79,7 +82,11 @@ export const makeRemoteToolRouter = Effect.gen(function* () {
       const value = result.result;
       if (wait && isObject(value) && value.timedOut === true && Date.now() < end) continue;
 
-      return handled(tool.startsWith("scuttle_thread_") ? remoteLinks(env, value) : value);
+      return handled(
+        tool.startsWith("scuttle_thread_") || tool.startsWith("scuttle_agent_")
+          ? remoteLinks(env, value)
+          : value,
+      );
     }
   });
 
@@ -129,7 +136,18 @@ export const makeRemoteToolRouter = Effect.gen(function* () {
   ) {
     if (name === "scuttle_agent_create" || name === "scuttle_dev_server_tunnel") return local;
     const { environmentId, ...args } = raw;
-    const env = environmentId == null ? null : decodeEnvironment(environmentId);
+    const bound =
+      name === "scuttle_delegate_task" &&
+      environmentId == null &&
+      typeof args.projectId === "string"
+        ? db
+            .query<{ environment_id: string; path: string; is_scratch: number }, [string]>(
+              "SELECT environment_id,path,is_scratch FROM projects WHERE id = ? AND environment_id IS NOT NULL",
+            )
+            .get(args.projectId)
+        : null;
+    const destination = bound?.environment_id ?? environmentId;
+    const env = destination == null ? null : decodeEnvironment(destination);
 
     if (name.startsWith("scuttle_task_") && isRemoteTool(name)) {
       const routed = yield* routeTask(name, args, session, env);
@@ -138,6 +156,12 @@ export const makeRemoteToolRouter = Effect.gen(function* () {
 
     if (!env || env === (yield* transport.selfId())) return local;
     if (name === "scuttle_delegate_task") {
+      if (bound) {
+        delete args.projectId;
+        delete args.cwd;
+        if (bound.is_scratch) args.scratch = true;
+        else args.cwd = bound.path;
+      }
       const input = { ...decodeDelegateTaskArgs(args), environmentId: env };
       const result = yield* tasks.startRemoteDelegation(session, input);
 
