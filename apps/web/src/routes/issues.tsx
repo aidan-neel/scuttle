@@ -408,7 +408,7 @@ function IssuesPage() {
           onOpenChange={setCreateOpen}
           agents={agents}
           initialState={createInitialState}
-          defaultAgentId={filterAgent?.id}
+          defaultProjectId={filterAgent?.projectId}
           onCreated={selectIssue}
           returnFocus={returnFocus}
         />

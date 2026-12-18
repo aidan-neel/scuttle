@@ -4,8 +4,7 @@ import {
   Check as CheckIcon,
   ChevronDown as ChevronDownIcon,
   ChevronRight as ChevronRightIcon,
-  ExternalLink as ExternalLinkIcon,
-  Image as ImageIcon,
+  Folder as FolderIcon,
   X as XIcon,
 } from "@mynaui/icons-react";
 import { describeApiError } from "@scuttle/client-runtime";
@@ -16,25 +15,21 @@ import type {
   AgentIssuePriority,
   AgentIssueState,
 } from "@scuttle/contracts";
-import type { AgentId } from "@scuttle/shared/ids";
-import { useNavigate } from "@tanstack/react-router";
+import type { ProjectId } from "@scuttle/shared/ids";
 import { type FormEvent, type KeyboardEvent, useRef, useState } from "react";
-import { botAvatarFor } from "@scuttle/shared/botAvatar";
 import { ComposerDropOverlay, ComposerUploadStatus } from "@/components/home/ComposerEmbedNode.tsx";
 import { COMPOSER_TYPING_PROPS } from "@/components/home/ComposerEditorField.tsx";
 import { Button } from "@/components/ui/Button.tsx";
 import { DialogAlert, DialogShell } from "@/components/ui/DialogShell.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
-import { BotIdenticon } from "@/components/ui/BotIdenticon.tsx";
-import { MENU_ITEM_CLASS, MenuGroup, MenuPopup, MenuSeparator } from "@/components/ui/Menu.tsx";
+import { MENU_ITEM_CLASS, MenuGroup, MenuPopup } from "@/components/ui/Menu.tsx";
 import { Switch } from "@/components/ui/Switch.tsx";
 import type { OpenerReturnFocus } from "@/lib/openerReturnFocus.ts";
 import { cn } from "@/lib/utils.ts";
-import { useWorkspaceActions } from "@/lib/workspace.tsx";
+import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
 import { IS_MAC } from "@/speech/VoiceContext.tsx";
 import { IssueDescriptionComposer, IssueDescriptionField } from "./IssueDescriptionEditor.tsx";
 import { IssueDueDatePicker } from "./IssueDueDatePicker.tsx";
-import { ISSUE_IMAGE_TYPES } from "./issueImages.ts";
 import {
   COMPOSER_PILL_CLASS,
   IssueAssigneePicker,
@@ -49,42 +44,35 @@ interface CreateIssueDialogProps {
   readonly onOpenChange: (open: boolean) => void;
   readonly agents: ReadonlyArray<Agent>;
   readonly initialState: AgentIssueState;
-  readonly defaultAgentId?: AgentId | undefined;
+  readonly defaultProjectId?: ProjectId | undefined;
   readonly onCreated?: (issue: AgentIssue) => void;
   readonly returnFocus?: OpenerReturnFocus;
 }
-
-const freshAgentId = (agents: ReadonlyArray<Agent>, defaultAgentId: AgentId | undefined) =>
-  defaultAgentId ?? agents[0]?.id;
-
-const freshAssignee = (
-  agents: ReadonlyArray<Agent>,
-  defaultAgentId: AgentId | undefined,
-): AgentIssueAssignee => {
-  const agentId = freshAgentId(agents, defaultAgentId);
-  return agentId ? { kind: "agent", agentId } : { kind: "unassigned" };
-};
 
 export function CreateIssueDialog({
   open,
   onOpenChange,
   agents,
   initialState,
-  defaultAgentId,
+  defaultProjectId,
   onCreated,
   returnFocus,
 }: CreateIssueDialogProps) {
   const { createIssue } = useWorkspaceActions();
-  const navigate = useNavigate();
-  const fileInputRef = useRef<HTMLInputElement | null>(null);
   const titleInputRef = useRef<HTMLInputElement | null>(null);
-  const [agentId, setAgentId] = useState<string>(freshAgentId(agents, defaultAgentId) ?? "");
+  const projects = useWorkspaceSelector((s) => s.projects);
+  const selectedProjectId = useWorkspaceSelector((s) => s.selectedProjectId);
+  const initialProjectId = selectedProjectId ?? defaultProjectId ?? projects[0]?.id;
+  const [projectId, setProjectId] = useState(initialProjectId);
+  const project = projects.find((item) => item.id === projectId);
+  const projectAgent = project && agents.find((agent) => agent.projectId === project.id);
   const [title, setTitle] = useState("");
   const [state, setState] = useState<AgentIssueState>(initialState);
   const [priority, setPriority] = useState<AgentIssuePriority>("normal");
-  const [assignee, setAssignee] = useState<AgentIssueAssignee>(() =>
-    freshAssignee(agents, defaultAgentId),
-  );
+  const [assigneeOverride, setAssigneeOverride] = useState<AgentIssueAssignee | null>(null);
+  const assignee: AgentIssueAssignee =
+    assigneeOverride ??
+    (projectAgent ? { kind: "agent", agentId: projectAgent.id } : { kind: "unassigned" });
   const [labels, setLabels] = useState<ReadonlyArray<string>>([]);
   const [dueDate, setDueDate] = useState<string | null>(null);
   const [createMore, setCreateMore] = useState(false);
@@ -92,12 +80,6 @@ export function CreateIssueDialog({
   const [submitting, setSubmitting] = useState(false);
   const description = useIssueDescription({ locked: submitting });
   const [error, setError] = useState<string | null>(null);
-
-  const effectiveAgent =
-    agents.find((a) => a.id === agentId) ??
-    (defaultAgentId ? agents.find((a) => a.id === defaultAgentId) : undefined) ??
-    agents[0] ??
-    null;
 
   const resetForm = (nextState: AgentIssueState) => {
     setPicked(false);
@@ -110,7 +92,8 @@ export function CreateIssueDialog({
   };
 
   const uploading = description.uploadingCount > 0;
-  const showsStatus = error !== null || uploading || description.uploadError !== null;
+  const showsStatus =
+    !projectAgent || error !== null || uploading || description.uploadError !== null;
   const dirty =
     picked ||
     title.trim().length > 0 ||
@@ -121,8 +104,8 @@ export function CreateIssueDialog({
     priority !== "normal";
 
   const startFresh = () => {
-    setAgentId(freshAgentId(agents, defaultAgentId) ?? "");
-    setAssignee(freshAssignee(agents, defaultAgentId));
+    setProjectId(initialProjectId);
+    setAssigneeOverride(null);
     resetForm(initialState);
   };
 
@@ -142,10 +125,7 @@ export function CreateIssueDialog({
   const submitIssue = async () => {
     if (submitting || uploading) return;
     const trimmed = title.trim();
-    if (!effectiveAgent) {
-      setError("Create an agent first so issues belong to a project.");
-      return;
-    }
+    if (!projectAgent) return;
     if (trimmed.length === 0) {
       setError("Title is required.");
       titleInputRef.current?.focus();
@@ -156,7 +136,7 @@ export function CreateIssueDialog({
     try {
       const draft = description.read();
       const created = await description.submitImages(draft.attachmentIds, () =>
-        createIssue(effectiveAgent.id, {
+        createIssue(projectAgent.id, {
           title: trimmed,
           description: draft.description,
           state,
@@ -205,20 +185,12 @@ export function CreateIssueDialog({
     void submitIssue();
   };
 
-  const selectWorkspaceAgent = (nextAgent: Agent) => {
-    const prevAgentId = effectiveAgent?.id;
+  const selectProject = (id: ProjectId) => {
     setPicked(true);
-    setAgentId(nextAgent.id);
-    setAssignee((prev) =>
-      prev.kind === "agent" && prev.agentId === prevAgentId
-        ? { kind: "agent", agentId: nextAgent.id }
-        : prev,
-    );
-  };
-
-  const openAgentWorkspace = (target: Agent) => {
-    onOpenChange(false);
-    void navigate({ to: "/bots/$agentId", params: { agentId: target.id } });
+    setProjectId(id);
+    if (assignee.kind === "agent" && assignee.agentId === projectAgent?.id) {
+      setAssigneeOverride(null);
+    }
   };
 
   return (
@@ -243,48 +215,36 @@ export function CreateIssueDialog({
         >
           <header className="flex shrink-0 items-center justify-between gap-3 px-6 pt-5 pb-3">
             <div className="flex min-w-0 items-center gap-2">
-              {effectiveAgent ? (
-                <Menu.Root modal={false}>
-                  <Menu.Trigger className="inline-flex h-7 -ml-2 cursor-pointer items-center gap-1.5 rounded-control px-2 text-label font-medium text-fg-secondary outline-none transition-colors duration-(--dur-hover) ease-hover hover:bg-(--wash) hover:text-fg focus-visible:shadow-focus">
-                    <BotIdenticon avatar={botAvatarFor(effectiveAgent)} size="sm" />
-                    <span className="max-w-44 truncate">{effectiveAgent.name}</span>
-                    <Icon icon={ChevronDownIcon} className="size-[0.8125rem] text-fg-faint" />
-                  </Menu.Trigger>
-                  <MenuPopup label="Agent workspace" align="start" className="min-w-56">
-                    <MenuGroup label="Workspace">
-                      {agents.map((agent) => {
-                        const active = agent.id === effectiveAgent.id;
-                        return (
-                          <Menu.Item
-                            key={agent.id}
-                            onClick={() => selectWorkspaceAgent(agent)}
-                            className={cn(MENU_ITEM_CLASS, active && "bg-selected text-fg")}
-                          >
-                            <BotIdenticon avatar={botAvatarFor(agent)} size="sm" />
-                            <span className="min-w-0 flex-1 truncate">{agent.name}</span>
-                            <span className="max-w-24 truncate text-meta text-fg-faint">
-                              {agent.projectName}
-                            </span>
-                            {active && (
-                              <Icon icon={CheckIcon} className="size-[0.9375rem] text-fg-muted" />
-                            )}
-                          </Menu.Item>
-                        );
-                      })}
-                    </MenuGroup>
-                    <MenuSeparator />
-                    <Menu.Item
-                      onClick={() => openAgentWorkspace(effectiveAgent)}
-                      className={MENU_ITEM_CLASS}
-                    >
-                      <Icon icon={ExternalLinkIcon} className="size-[0.9375rem] text-fg-muted" />
-                      <span>Open {effectiveAgent.name}</span>
-                    </Menu.Item>
-                  </MenuPopup>
-                </Menu.Root>
-              ) : (
-                <span className="text-label text-fg-muted">No agent</span>
-              )}
+              <Menu.Root modal={false}>
+                <Menu.Trigger
+                  aria-label={`Project, ${project?.name ?? "Select project"}`}
+                  className="inline-flex h-7 -ml-2 cursor-pointer items-center gap-1.5 rounded-control px-2 text-label font-medium text-fg-secondary outline-none transition-colors duration-(--dur-hover) ease-hover hover:bg-(--wash) hover:text-fg focus-visible:shadow-focus"
+                >
+                  <Icon icon={FolderIcon} className="size-[0.9375rem] text-fg-muted" />
+                  <span className="max-w-44 truncate">{project?.name ?? "Select project"}</span>
+                  <Icon icon={ChevronDownIcon} className="size-[0.8125rem] text-fg-faint" />
+                </Menu.Trigger>
+                <MenuPopup label="Projects" align="start" className="min-w-56">
+                  <MenuGroup label="Projects">
+                    {projects.map((item) => {
+                      const active = item.id === projectId;
+                      return (
+                        <Menu.Item
+                          key={item.id}
+                          onClick={() => selectProject(item.id)}
+                          className={cn(MENU_ITEM_CLASS, active && "bg-selected text-fg")}
+                        >
+                          <Icon icon={FolderIcon} className="size-[0.9375rem] text-fg-muted" />
+                          <span className="min-w-0 flex-1 truncate">{item.name}</span>
+                          {active && (
+                            <Icon icon={CheckIcon} className="size-[0.9375rem] text-fg-muted" />
+                          )}
+                        </Menu.Item>
+                      );
+                    })}
+                  </MenuGroup>
+                </MenuPopup>
+              </Menu.Root>
               <Icon icon={ChevronRightIcon} className="size-[0.9375rem] shrink-0 text-fg-faint" />
               <Dialog.Title className="font-display text-label font-medium text-fg">
                 New issue
@@ -360,7 +320,7 @@ export function CreateIssueDialog({
                 agents={agents}
                 onChange={(next) => {
                   setPicked(true);
-                  setAssignee(next);
+                  setAssigneeOverride(next);
                 }}
               />
               <IssueDueDatePicker
@@ -369,25 +329,6 @@ export function CreateIssueDialog({
                 className={COMPOSER_PILL_CLASS}
               />
               <IssueLabelsPicker labels={labels} onChange={setLabels} />
-              <button
-                type="button"
-                tabIndex={0}
-                disabled={submitting}
-                onClick={() => fileInputRef.current?.click()}
-                className={cn(COMPOSER_PILL_CLASS, "text-fg-muted")}
-              >
-                <Icon icon={ImageIcon} className="size-[0.9375rem] text-fg-muted" />
-                <span>Images</span>
-              </button>
-              <input
-                ref={fileInputRef}
-                type="file"
-                multiple
-                accept={ISSUE_IMAGE_TYPES}
-                aria-label="Attach images"
-                className="hidden"
-                onChange={(event) => void description.onFilesPicked(event)}
-              />
             </div>
           </div>
 
@@ -397,6 +338,8 @@ export function CreateIssueDialog({
             >
               {error ? (
                 <DialogAlert message={error} />
+              ) : !projectAgent ? (
+                <span className="text-meta text-fg-muted">No agent in this project</span>
               ) : uploading || description.uploadError !== null ? (
                 <div className="-mx-2">
                   <ComposerUploadStatus
@@ -435,7 +378,7 @@ export function CreateIssueDialog({
               type="submit"
               variant="primary"
               size="dialog"
-              disabled={submitting || uploading || agents.length === 0 || title.trim().length === 0}
+              disabled={submitting || uploading || !projectAgent || title.trim().length === 0}
             >
               {submitting ? "Creating…" : "Create issue"}
             </Button>

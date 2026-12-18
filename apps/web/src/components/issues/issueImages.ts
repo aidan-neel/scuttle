@@ -2,8 +2,6 @@ import { MAX_ISSUE_ATTACHMENTS, type UploadedAttachment } from "@scuttle/contrac
 import { isImageFile, MAX_BATCH_FILES } from "@/components/home/composerEmbeds.ts";
 import type { ScreenedFiles } from "@/components/home/useComposerFileIngest.ts";
 
-export const ISSUE_IMAGE_TYPES = "image/png,image/jpeg,image/gif,image/webp";
-
 export function screenIssueImages(
   files: ReadonlyArray<File>,
   attachedCount: number,

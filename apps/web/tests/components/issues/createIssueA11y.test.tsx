@@ -53,11 +53,12 @@ describe("New issue dialog accessibility", () => {
     await act(async () => seedRoot.unmount());
   });
 
-  test("keeps the Images button in the plain Tab order", async () => {
+  test("omits the Images button and file picker", async () => {
     await renderPage();
     await openDialog();
 
-    expect(buttonNamed("Images", issueDialog() ?? document)?.getAttribute("tabindex")).toBe("0");
+    expect(buttonNamed("Images", issueDialog() ?? document)).toBeNull();
+    expect(issueDialog()?.querySelector('input[type="file"]')).toBeNull();
   });
 
   test("turns off inline predictions, spellcheck, autocorrect, and autocapitalize on the Description without React warnings", async () => {
