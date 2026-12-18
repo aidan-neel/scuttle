@@ -119,7 +119,8 @@ export const handleCloudApiRequest = (
       );
     }
     if (method === "GET" && pathname === "/api/cloud/environments") {
-      return yield* cloudResponders.respond(cloud.listEnvironments());
+      const fresh = request.headers.get("cache-control")?.includes("no-cache") === true;
+      return yield* cloudResponders.respond(cloud.listEnvironments({ fresh }));
     }
     if (method === "POST" && pathname === "/api/cloud/pair/approve") {
       return yield* cloudResponders.respond(

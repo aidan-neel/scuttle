@@ -66,6 +66,29 @@ const updateButtons = (host: HTMLElement) => [
 ];
 
 describe("Environments host rows", () => {
+  test("shows recovery steps only for machines that never checked in after approval", async () => {
+    setRoutes({
+      "/api/cloud/status": { status: 200, body: SIGNED_IN },
+      "/api/cloud/environments": {
+        status: 200,
+        body: {
+          environments: [
+            OFFLINE_BOX,
+            {
+              ...BUILD_BOX,
+              status: "offline",
+              createdAt: new Date(Date.now() - 60_000).toISOString(),
+            },
+          ],
+        },
+      },
+    });
+    const host = await renderSection("build-box");
+    expect(host.textContent?.match(/scuttle status/g)).toHaveLength(1);
+    expect(host.textContent).toContain("Last seen");
+    expect(host.textContent).not.toContain("Connecting");
+  });
+
   test("offers Update only for hosts with an update and disables it while offline", async () => {
     setRoutes({
       "/api/cloud/status": { status: 200, body: SIGNED_IN },
