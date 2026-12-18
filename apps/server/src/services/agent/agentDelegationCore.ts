@@ -1,3 +1,4 @@
+import { activeTriage, activeWorkers, automationWorker, recordWorker } from "../schedule/triage.ts";
 import type { Database } from "bun:sqlite";
 import type {
   Agent,
@@ -124,6 +125,25 @@ export const makeAgentDelegationCore = (deps: {
   const { db, eventBus, providers, threads, git, slots, delegationLeftActive } = deps;
 
   const resolve = Effect.fn("AgentService.resolveDelegation")(function* (input: DelegationRequest) {
+    const automation = activeTriage(db, input.parentThreadId);
+    if (automationWorker(db, input.parentThreadId))
+      return yield* rejected(new Error("Automation workers cannot delegate."));
+    const issue = automation?.issues.find((i) => i.id === input.issueId);
+    if (automation) {
+      if (!issue || automation.config.action !== "fix")
+        return yield* rejected(
+          new Error("Fixes require an issue in the current automation batch."),
+        );
+      input = {
+        ...input,
+        modelSelection: automation.config.workerModel,
+        brief:
+          input.brief +
+          "\nRequired verification: " +
+          automation.config.verification.join(", ") +
+          ". Do not merge the PR. Never enable auto-merge. Stop after opening the PR and reporting evidence.",
+      };
+    }
     const tooDeep = checkDelegationDepth(db, input.parentThreadId);
     if (tooDeep !== null) {
       return yield* new AgentServiceError({ reason: "rejected", detail: tooDeep });
@@ -145,7 +165,7 @@ export const makeAgentDelegationCore = (deps: {
 
     let linkedIssue: AgentIssue | null = null;
     if (input.issueId && input.agent) {
-      linkedIssue = readIssueById(db, input.agent.id, input.issueId);
+      linkedIssue = readIssueById(db, issue?.agentId ?? input.agent.id, input.issueId);
       if (!linkedIssue) return yield* notFound("Issue", input.issueId);
     }
 
@@ -179,7 +199,7 @@ export const makeAgentDelegationCore = (deps: {
       });
     }
     const tracking = linkedIssue ? null : makeTrackingIssue(db, eventBus, input);
-    return { input, linkedIssue, tracking, resolved, runtime, shared };
+    return { input, linkedIssue, tracking, resolved, runtime, shared, automation };
   });
 
   const create = Effect.fn("AgentService.createDelegation")(function* (
@@ -215,6 +235,19 @@ export const makeAgentDelegationCore = (deps: {
     }
     const linkedIssue = tracked;
 
+    if (plan.automation) {
+      const current = activeTriage(db, input.parentThreadId);
+      if (
+        !current ||
+        current.id !== plan.automation.id ||
+        activeWorkers(db, current.workers) >= current.config.maxWorkers
+      ) {
+        yield* threads.remove(childThread.id).pipe(Effect.ignore);
+        return yield* rejected(
+          new Error("Automation ended or worker limit reached. Retry when a worker settles."),
+        );
+      }
+    }
     const key = nextWorkKey(db, input.project.threadCode ?? issueKeyPrefix(input.project.name));
     const crew = {
       isWorktree: runtime === "worktree",
@@ -274,12 +307,18 @@ export const makeAgentDelegationCore = (deps: {
     };
     const retitled = db.transaction(() => {
       insertDelegation(db, delegation, input.batchId);
+      if (plan.automation) recordWorker(db, plan.automation.id, childThread.id);
       return renameThreadRow(db, childThread.id, key);
     })();
     slot.release();
     eventBus.publishSync({ kind: "agent.delegation.upserted", delegation });
     if (retitled) eventBus.publishSync({ kind: "thread.upserted", thread: retitled });
-    return { input, delegation, turn: { prompt, ...issueTurnAttachments(linkedIssue) } };
+    return {
+      input,
+      delegation,
+      automated: !!plan.automation,
+      turn: { prompt, ...issueTurnAttachments(linkedIssue) },
+    };
   });
 
   const start = Effect.fn("AgentService.startDelegation")(function* (
@@ -311,7 +350,7 @@ export const makeAgentDelegationCore = (deps: {
         ...linkedIssue,
         assignedThreadId: childThreadId,
         assignee:
-          linkedIssue.assignee.kind === "unassigned"
+          !created.automated && linkedIssue.assignee.kind === "unassigned"
             ? { kind: "agent", agentId: input.agent.id }
             : linkedIssue.assignee,
         state: isStartable(linkedIssue.state) ? "in_progress" : linkedIssue.state,

@@ -1,5 +1,23 @@
 import { CronParseError, type ParsedCronExpression, parseCronExpression } from "./cron.ts";
 
+interface WindowSchedule {
+  readonly start: number;
+  readonly end: number;
+  readonly cadence: { kind: "interval"; hours: number } | { kind: "cron"; expression: string };
+}
+
+export const automationCron = ({ start, end, cadence }: WindowSchedule) => {
+  const allowed = Array.from({ length: end - start }, (_, i) => start + i);
+  if (cadence.kind === "interval")
+    return "0 " + allowed.filter((_, i) => i % cadence.hours === 0).join(",") + " * * *";
+  const parsed = parseCronExpression(cadence.expression);
+  const hours = allowed.filter((hour) => parsed.hour.valueSet.has(hour));
+  if (!hours.length) throw new CronParseError("Cron has no runs inside active hours.");
+  const fields = parsed.expanded.split(/\s+/);
+  fields[1] = hours.join(",");
+  return fields.join(" ");
+};
+
 interface ComputeNextCronRunOptions {
   readonly exactTiming?: boolean;
   readonly seedKey?: string;

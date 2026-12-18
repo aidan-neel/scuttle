@@ -83,6 +83,7 @@ const makeFakeService = () => {
     },
     get: () => Effect.succeed(taskFixture),
     listRuns: () => Effect.die("unused"),
+    report: () => Effect.die("unused"),
     tick: () => Effect.die("unused"),
     webhookCredentials: () => Effect.die("unused"),
     triggerWebhook: () => Effect.die("unused"),

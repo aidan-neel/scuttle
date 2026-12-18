@@ -141,6 +141,11 @@ interface AskUserMcpResult {
 }
 
 export interface ScuttleMcpDeps {
+  readonly checkAutomation?: (
+    threadId: string,
+    name: string,
+    args: Record<string, unknown>,
+  ) => void;
   readonly renderViz: (
     session: McpSessionContext,
     spec: ScuttleVizSpec,
@@ -249,6 +254,7 @@ export const executeMcpTool = async (
   session: McpSessionContext,
   deps: ScuttleMcpDeps,
 ): Promise<unknown> => {
+  deps.checkAutomation?.(session.threadId, name, args);
   if (name.startsWith("scuttle_self_dev_") && args.environmentId != null) {
     throw new Error("Live self-development requires the calling thread's local checkout.");
   }

@@ -1,5 +1,6 @@
 import { ProjectId, ScheduledTaskId, ScheduledTaskRunId, ThreadId } from "@scuttle/shared/ids";
 import * as Schema from "effect/Schema";
+import { Automation, TriageRun } from "./automation.ts";
 import { ModelSelection } from "./provider.ts";
 import { ThreadRuntime } from "./thread.ts";
 
@@ -9,6 +10,8 @@ export type ScheduledTaskRunStatus = typeof ScheduledTaskRunStatus.Type;
 export const ScheduledTaskRun = Schema.Struct({
   id: ScheduledTaskRunId,
   taskId: ScheduledTaskId,
+  triage: Schema.optionalKey(TriageRun),
+  costUsd: Schema.optionalKey(Schema.Number),
   threadId: Schema.optionalKey(ThreadId),
   status: ScheduledTaskRunStatus,
   error: Schema.optionalKey(Schema.String),
@@ -39,6 +42,7 @@ export const ScheduledTask = Schema.Struct({
   threadId: Schema.optionalKey(ThreadId),
   name: Schema.String,
   prompt: Schema.String,
+  automation: Schema.optionalKey(Automation),
   cronExpression: Schema.optionalKey(Schema.String),
   runAt: Schema.optionalKey(Schema.String),
   timezone: Schema.String,
@@ -64,6 +68,7 @@ export const CreateScheduledTaskInput = Schema.Struct({
   threadId: Schema.optionalKey(ThreadId),
   name: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(160)),
   prompt: Schema.String.check(Schema.isMinLength(1)),
+  automation: Schema.optionalKey(Automation),
   cronExpression: Schema.optionalKey(Schema.String),
   runAt: Schema.optionalKey(Schema.String),
   timezone: Schema.optionalKey(Schema.String),
@@ -80,6 +85,7 @@ export type CreateScheduledTaskInput = typeof CreateScheduledTaskInput.Type;
 export const UpdateScheduledTaskInput = Schema.Struct({
   name: Schema.optionalKey(Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(160))),
   prompt: Schema.optionalKey(Schema.String.check(Schema.isMinLength(1))),
+  automation: Schema.optionalKey(Automation),
   cronExpression: Schema.optionalKey(Schema.NullOr(Schema.String)),
   runAt: Schema.optionalKey(Schema.NullOr(Schema.String)),
   timezone: Schema.optionalKey(Schema.String),

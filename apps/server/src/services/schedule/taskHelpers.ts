@@ -1,5 +1,7 @@
 import { omitUndefined } from "@scuttle/shared/object";
 import {
+  Automation,
+  TriageRun,
   type CreateScheduledTaskInput,
   ModelSelection,
   type ScheduledTask,
@@ -11,7 +13,7 @@ import {
 import { parseCronExpression } from "@scuttle/shared/cron";
 import { ProjectId, ScheduledTaskId, ScheduledTaskRunId, ThreadId } from "@scuttle/shared/ids";
 import * as Schema from "effect/Schema";
-import { computeNextCronRun } from "@scuttle/shared/nextCronRun";
+import { automationCron, computeNextCronRun } from "@scuttle/shared/nextCronRun";
 import { toWebhookView } from "./webhook.ts";
 
 export const TASK_SELECT =
@@ -23,6 +25,7 @@ export interface ScheduledTaskRow {
   readonly thread_id: string | null;
   readonly name: string;
   readonly prompt: string;
+  readonly automation_json: string | null;
   readonly cron_expression: string | null;
   readonly run_at: string | null;
   readonly timezone: string;
@@ -48,6 +51,8 @@ export interface ScheduledTaskRunRow {
   readonly id: string;
   readonly task_id: string;
   readonly thread_id: string | null;
+  readonly triage_json: string | null;
+  readonly cost_usd: number | null;
   readonly turn_id: string | null;
   readonly status: string;
   readonly error: string | null;
@@ -55,6 +60,7 @@ export interface ScheduledTaskRunRow {
   readonly completed_at: string | null;
 }
 
+export const decodeTriage = Schema.decodeUnknownSync(Schema.fromJsonString(TriageRun));
 const decodeRuntime = Schema.decodeUnknownOption(ThreadRuntime);
 const decodeRunStatus = Schema.decodeUnknownOption(ScheduledTaskRunStatus);
 const decodeModelSelection = Schema.decodeUnknownOption(Schema.fromJsonString(ModelSelection));
@@ -68,6 +74,13 @@ export const rowToTask = (row: ScheduledTaskRow): ScheduledTask => {
     projectId: ProjectId.make(row.project_id),
     ...(row.thread_id ? { threadId: ThreadId.make(row.thread_id) } : {}),
     name: row.name,
+    ...(row.automation_json
+      ? {
+          automation: Schema.decodeUnknownSync(Schema.fromJsonString(Automation))(
+            row.automation_json,
+          ),
+        }
+      : {}),
     prompt: row.prompt,
     ...omitUndefined({
       cronExpression: row.cron_expression || undefined,
@@ -109,6 +122,8 @@ export const rowToRun = (row: ScheduledTaskRunRow): ScheduledTaskRun => {
     ...(row.thread_id ? { threadId: ThreadId.make(row.thread_id) } : {}),
     status: statusOpt._tag === "Some" ? statusOpt.value : "failed",
     ...(row.error ? { error: row.error } : {}),
+    ...(row.triage_json ? { triage: decodeTriage(row.triage_json) } : {}),
+    ...(row.cost_usd != null ? { costUsd: row.cost_usd } : {}),
     startedAt: row.started_at,
     ...(row.completed_at ? { completedAt: row.completed_at } : {}),
   };
@@ -130,7 +145,18 @@ export const prepareTaskParams = (
   const hasWebhook = input.webhook ?? existing?.webhook !== undefined;
   const name = reqText(input.name, existing?.name, "Task name");
   const prompt = reqText(input.prompt, existing?.prompt, "Task prompt");
-  const { cronExpression: cronIn, runAt: runAtIn } = input;
+  const automation = input.automation ?? existing?.automation;
+  if (
+    automation &&
+    (hasWebhook ||
+      input.runAt ||
+      input.maxIterations ||
+      input.modelSelection ||
+      (existing && existing.automation?.agentId !== automation.agentId))
+  )
+    failErr("Automations require a fixed agent and recurring schedule.");
+  const cronIn = automation ? automationCron(automation) : input.cronExpression;
+  const runAtIn = input.runAt;
   if (cronIn != null && runAtIn != null)
     failErr("Specify either 'cronExpression' or 'runAt', not both.");
   let cronExpr = runAtIn != null ? null : (existing?.cronExpression ?? null);
@@ -160,7 +186,7 @@ export const prepareTaskParams = (
           ? input.maxIterations
           : failErr("maxIterations must be an integer >= 1.");
   const enabled = input.enabled ?? existing?.enabled ?? true;
-  const exactTiming = input.exactTiming ?? existing?.exactTiming ?? false;
+  const exactTiming = automation ? true : (input.exactTiming ?? existing?.exactTiming ?? false);
   const exhausted = maxIterations !== null && (existing?.runCount ?? 0) >= maxIterations;
   const nextRunAt =
     !enabled || exhausted
@@ -191,6 +217,7 @@ export const prepareTaskParams = (
     input.runtime ?? existing?.runtime ?? "local",
     input.branch === undefined ? (existing?.branch ?? null) : input.branch?.trim() || null,
     modelSelection ? JSON.stringify(modelSelection) : null,
+    automation ? JSON.stringify(automation) : null,
     nowDate.toISOString(),
   ] as const;
 };

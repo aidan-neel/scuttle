@@ -322,6 +322,7 @@ export const makeAppLayer = (
   const scheduleLayer = ScheduledTaskService.layer({
     enableScheduler: platformOptions?.enableTaskScheduler ?? false,
   }).pipe(
+    Layer.provide(githubIssueSyncLayer),
     Layer.provide(sqliteLayer),
     Layer.provide(eventBusLayer),
     Layer.provide(threadLayer),

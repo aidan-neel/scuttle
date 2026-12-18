@@ -245,7 +245,7 @@ describe("ScheduledTaskService", () => {
         expect((yield* callRoute("DELETE", `/api/schedules/${createdId}`))?.status).toBe(204);
         expect((yield* callRoute("GET", `/api/schedules/${createdId}`))?.status).toBe(404);
 
-        expect(SCHEDULE_MCP_TOOLS).toHaveLength(5);
+        expect(SCHEDULE_MCP_TOOLS).toHaveLength(6);
         const reg = makeMcpSessionRegistry();
         const sessionCtx = reg.verifyAuthorization(
           reg.issueToken({ threadId: existingThread.id, projectId: h.project.id })
