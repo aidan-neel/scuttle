@@ -12,7 +12,7 @@ for (const platform of PLATFORMS) {
     expect(html).toContain(`href="${RELEASES_URL}"`);
     expect(html).toContain('id="download"');
     expect(html).toContain('role="combobox"');
-    expect(html).toContain("Install from terminal");
+    expect(html).not.toContain("Install from terminal");
     expect(html).toContain(VERSION);
   });
 }
@@ -22,7 +22,12 @@ test("the still demo shows the finished pull request without autoplay controls",
   expect(html).toContain('data-mark="pull-request"');
   expect(html).not.toContain("Pause demo");
   expect(html).not.toContain('role="tablist"');
-  for (const stage of ["export-api", "export-ui", "#48 opened"]) {
+  for (const stage of [
+    "Export orders as CSV",
+    "SCUT-12 and SCUT-13 finished",
+    "Worked for",
+    "<b>#48</b>",
+  ]) {
     expect(html).toContain(stage);
   }
 });

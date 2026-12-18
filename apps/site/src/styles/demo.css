@@ -1,7 +1,7 @@
 .playback {
   position: absolute;
-  right: 6px;
-  bottom: 0;
+  right: 0;
+  top: calc(100% + 8px);
   opacity: 0.55;
   transition: opacity 0.2s var(--ease-out-quint);
 }

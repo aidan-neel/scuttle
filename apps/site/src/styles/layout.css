@@ -47,7 +47,7 @@ header {
   position: relative;
 }
 h1 {
-  color: var(--ink);
+  color: var(--color-fg);
   font-size: clamp(40px, min(5vw, 6dvh), 64px);
   line-height: 1.05;
   font-weight: 540;
@@ -129,7 +129,7 @@ h1 span {
 @media (max-width: 48rem) {
   .landing {
     width: calc(100% - 32px);
-    --stage-height: 346px;
+    --stage-height: 460px;
     --gap: 18px;
     padding-block: 18px;
   }

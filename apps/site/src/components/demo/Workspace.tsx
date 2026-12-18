@@ -1,79 +1,132 @@
 import {
   ArrowUp,
+  CogOne,
   Dots,
   EditOne,
+  ListCheck,
   Microphone,
   PanelLeft,
   PanelRight,
   Plus,
   Search,
+  Spinner,
+  User,
 } from "@mynaui/icons-react";
+import { BrandLogo } from "@web/components/ui/BrandLogo";
 import { ScuttleMark } from "@web/components/ui/ScuttleLogo";
+import type { ReactNode } from "react";
 import { Bot } from "@/components/Bot";
-import { Bar, Row } from "./stage/kit";
 
-export function Sidebar() {
+const threads = [
+  ["Fix flaky checkout test", "3h"],
+  ["Paginate the orders table", "5h"],
+  ["Dark mode tokens", "1d"],
+  ["Bump Effect to 4.1", "2d"],
+  ["Retry failed webhooks", "3d"],
+] as const;
+
+export function Sidebar({ working }: { readonly working: boolean }) {
   return (
-    <>
-      <div className="line identity">
-        <ScuttleMark className="ss-brand size-6" />
-        <strong>scuttle</strong>
-        <Search />
+    <aside className="side">
+      <div className="side-top">
+        <ScuttleMark className="size-[22px]" />
+        <Search className="ml-auto" />
         <EditOne />
         <PanelLeft />
       </div>
-      <div className="line group-title">
-        <Bar w={38} />
-        <Plus className="ml-auto" />
-        <Dots />
-      </div>
-      {(["Ada", "Finn", "Pip"] as const).map((name, i) => (
-        <Row
-          key={name}
-          lead={
-            <span className="ss-avatar">
-              <Bot name={name} size={28} />
-            </span>
-          }
-          title={i === 0 ? "Ada" : <Bar w={i === 1 ? 52 : 37} />}
-          selected={i === 0}
-          subtitle={<Bar w={i === 0 ? 100 : i === 1 ? 68 : 86} tone={2} />}
-        />
-      ))}
-      <div className="line group-title">
-        <Bar w={52} />
-        <Plus className="ml-auto" />
-        <Dots />
-      </div>
-      {[94, 74, 118, 92, 100, 82, 111, 94].map((w, i) => (
-        <div className="line recent" key={i}>
-          <Bar w={w} tone={2} />
-          <Bar w={18} tone={1} />
+      <Section title="Agents" />
+      <AgentRow
+        name="Ada"
+        selected
+        status={working ? <Working /> : "now"}
+        summary={working ? "Export orders as CSV" : "Opened #48"}
+      />
+      <AgentRow name="Finn" status="2h" summary="Reviewed #47" />
+      <AgentRow name="Pip" status="1d" summary="Drafted the release notes" />
+      <Section title="Threads" />
+      {threads.map(([title, age]) => (
+        <div className="recent" key={title}>
+          <span>{title}</span>
+          <span className="age">{age}</span>
         </div>
       ))}
-    </>
+      <div className="side-foot">
+        <User />
+        <ListCheck className="ml-auto" />
+        <CogOne />
+      </div>
+    </aside>
   );
 }
 
-export const TabBar = () => (
-  <>
-    <span className="line current">
-      <Bot name="Ada" size={20} />
-      Ada
-    </span>
-    <Plus />
-    <PanelRight className="ml-auto" />
-    <Dots />
-  </>
+function Section({ title }: { readonly title: string }) {
+  return (
+    <div className="section">
+      {title}
+      <Plus className="ml-auto" />
+      <Dots />
+    </div>
+  );
+}
+
+function AgentRow({
+  name,
+  status,
+  summary,
+  selected,
+}: {
+  readonly name: "Ada" | "Finn" | "Pip";
+  readonly status: ReactNode;
+  readonly summary: string;
+  readonly selected?: boolean;
+}) {
+  return (
+    <div className="agent" data-selected={selected || undefined}>
+      <Bot name={name} size={30} />
+      <span className="agent-name">{name}</span>
+      <span className="agent-status">{status}</span>
+      <span className="agent-summary">{summary}</span>
+    </div>
+  );
+}
+
+const Working = () => (
+  <span className="working">
+    <Spinner className="spin" />
+    Working
+  </span>
 );
 
-export const Composer = () => (
-  <div className="composer">
-    <Bar w={178} h={7} />
-    <div className="line">
+export function TabStrip({ elapsed }: { readonly elapsed: string | null }) {
+  return (
+    <div className="tabs">
+      <span className="tab">
+        <Bot name="Ada" size={16} />
+        Ada
+        {elapsed && <span className="tab-time">{elapsed}</span>}
+      </span>
       <Plus />
-      <Microphone className="ml-auto" />
-      <ArrowUp />
+      <PanelRight className="ml-auto" />
+      <Dots />
     </div>
-  </div>
-);
+  );
+}
+
+export function Composer({ running }: { readonly running: boolean }) {
+  return (
+    <div className="dock">
+      <div className="composer">
+        <Plus />
+        <span className="placeholder">Message Ada, / for commands, @ for context</span>
+        <Microphone className="ml-auto" />
+        <span className="send" data-running={running || undefined}>
+          {running ? <span className="stop" /> : <ArrowUp />}
+        </span>
+      </div>
+      <div className="model">
+        <BrandLogo brand="claude" className="size-3.5" />
+        Claude Opus 5.5 <span>High</span>
+      </div>
+    </div>
+  );
+}

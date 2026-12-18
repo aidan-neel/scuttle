@@ -3,7 +3,6 @@ import { version } from "../../package.json";
 export const REPO_URL = "https://github.com/aidan-neel/scuttle";
 export const RELEASES_URL = `${REPO_URL}/releases/latest`;
 export const VERSION = `v${version}`;
-const SITE_ORIGIN = "https://usescuttle.com";
 
 export const PLATFORMS = ["windows", "macos", "linux"] as const;
 export type Platform = (typeof PLATFORMS)[number];
@@ -48,25 +47,3 @@ export const INSTALLERS = {
 
 export const downloadUrl = (platform: Platform) =>
   `${REPO_URL}/releases/download/${VERSION}/Scuttle_${version}_${INSTALLERS[platform].asset}`;
-
-export const INSTALL_TARGETS = ["windows", "unix"] as const;
-export type InstallTarget = (typeof INSTALL_TARGETS)[number];
-
-interface InstallCommand {
-  readonly label: string;
-  readonly command: string;
-}
-
-export const INSTALL_COMMANDS: Readonly<Record<InstallTarget, InstallCommand>> = {
-  unix: {
-    command: `curl -fsSL ${SITE_ORIGIN}/install.sh | sh`,
-    label: "a shell",
-  },
-  windows: {
-    command: `irm ${SITE_ORIGIN}/install.ps1 | iex`,
-    label: "PowerShell",
-  },
-};
-
-export const installTargetFor = (platform: Platform): InstallTarget =>
-  platform === "windows" ? "windows" : "unix";

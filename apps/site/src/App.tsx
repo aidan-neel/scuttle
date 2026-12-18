@@ -1,5 +1,5 @@
 import { ArrowUpRight } from "@mynaui/icons-react";
-import { ScuttleMark } from "@web/components/ui/ScuttleLogo";
+import { ScuttleLogo } from "@web/components/ui/ScuttleLogo";
 import { lazy, Suspense } from "react";
 import { Crest } from "@/components/page/Crest";
 import { PlatformPicker } from "@/components/page/Download";
@@ -12,8 +12,7 @@ export function App({ platform }: { readonly platform: Platform }) {
     <div className="landing">
       <nav aria-label="Main">
         <a className="brand" href="/">
-          <ScuttleMark className="size-7" />
-          scuttle
+          <ScuttleLogo className="text-[1.125rem]" />
         </a>
         <span aria-hidden>/</span>
         <a href={REPO_URL}>github</a>
