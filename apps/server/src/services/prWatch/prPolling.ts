@@ -78,6 +78,7 @@ const PipeSchema = opt(
 const GlabMrSchema = Schema.Struct({
   iid: Schema.Number,
   title: Schema.String,
+  author: RawNote.fields.author,
   web_url: Schema.String,
   state: Schema.String,
   draft: opt(nb),
@@ -96,7 +97,7 @@ const GlabMrSchema = Schema.Struct({
 });
 
 const GH_FIELDS =
-  "number,title,url,state,isDraft,headRefOid,headRefName,baseRefName,mergeable,reviewDecision,statusCheckRollup,comments,reviews,updatedAt";
+  "number,author,title,url,state,isDraft,headRefOid,headRefName,baseRefName,mergeable,reviewDecision,statusCheckRollup,comments,reviews,updatedAt";
 const NOT_FOUND_OUTPUT = /not found|no pull requests found|no merge requests found|HTTP 404/i;
 export const runCli = (runner: CommandRunner, target: PrTarget, argv: ReadonlyArray<string>) =>
   runner(argv, { ...(target.cwd ? { cwd: target.cwd } : {}), timeoutMs: 30_000 });
@@ -199,6 +200,7 @@ const fetchGitlabSnapshot = (runner: CommandRunner, target: PrTarget) =>
       repo: target.repo,
       number: mr.iid,
       title: mr.title,
+      ...(mr.author?.username ? { author: mr.author.username } : {}),
       url: mr.web_url,
       state: toState(mr.state),
       isDraft: mr.draft === true || mr.work_in_progress === true,

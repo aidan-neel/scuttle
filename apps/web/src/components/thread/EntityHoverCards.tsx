@@ -6,7 +6,9 @@ import {
 } from "@mynaui/icons-react";
 import type { AgentIssue, PrSnapshot } from "@scuttle/contracts";
 import { useNavigate } from "@tanstack/react-router";
-import { type MouseEvent, type ReactNode, useContext, useSyncExternalStore } from "react";
+import { type MouseEvent, type ReactNode, useContext, useState, useSyncExternalStore } from "react";
+import { AnimatePresence } from "motion/react";
+import { PrSheet } from "./PrSheet.tsx";
 import { openExternalUrl } from "@/components/git/gitApi.ts";
 import { ISSUE_PRIORITY_META, ISSUE_STATE_META } from "@/components/issues/issueMeta.ts";
 import { Icon, type UiIcon } from "@/components/ui/Icon.tsx";
@@ -185,25 +187,51 @@ function PrInlineLink({ pr, label }: { readonly pr: PrRef; readonly label?: Reac
   const entry = usePrEntry(key);
   const snapshot = entry?.status === "ready" ? entry.snapshot : null;
   const meta = snapshot === null ? null : PR_STATE_META[prVisualState(snapshot)];
+  const [showSheet, setShowSheet] = useState(false);
   const open = (event: MouseEvent) => {
+    if (event.defaultPrevented || event.button !== 0) return;
     event.preventDefault();
-    openExternalUrl(pr.url);
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)
+      return openExternalUrl(pr.url);
+    loadPr(key, pr.canonicalUrl, target);
+    setShowSheet(true);
   };
   return (
-    <HoverCard
-      onOpen={() => loadPr(key, pr.canonicalUrl, target)}
-      trigger={
-        <a href={pr.url} tabIndex={0} onClick={open} className={LINK_CLASS}>
-          <Icon
-            icon={meta?.icon ?? GitPullRequestIcon}
-            className={cn(INLINE_ICON_CLASS, meta?.iconClass ?? "text-fg-muted")}
+    <>
+      <HoverCard
+        onOpen={() => loadPr(key, pr.canonicalUrl, target)}
+        trigger={
+          <a href={pr.url} tabIndex={0} onClick={open} className={LINK_CLASS}>
+            <Icon
+              icon={meta?.icon ?? GitPullRequestIcon}
+              className={cn(INLINE_ICON_CLASS, meta?.iconClass ?? "text-fg-muted")}
+            />
+            {label ?? prNumberLabel(pr)}
+          </a>
+        }
+      >
+        <PrCardBody pr={pr} entry={entry} />
+      </HoverCard>
+      <AnimatePresence>
+        {showSheet && (
+          <PrSheet
+            pr={pr}
+            snapshot={snapshot}
+            failed={entry?.status === "error"}
+            onClose={() => setShowSheet(false)}
+            state={
+              meta && (
+                <span className={cn(PILL_CLASS, meta.pill)}>
+                  <Icon icon={meta.icon} className="mr-1 size-3" />
+                  {meta.label}
+                </span>
+              )
+            }
+            renderIssue={(issue) => <IssueInlineLink issueKey={issue.key} issueId={issue.id} />}
           />
-          {label ?? prNumberLabel(pr)}
-        </a>
-      }
-    >
-      <PrCardBody pr={pr} entry={entry} />
-    </HoverCard>
+        )}
+      </AnimatePresence>
+    </>
   );
 }
 

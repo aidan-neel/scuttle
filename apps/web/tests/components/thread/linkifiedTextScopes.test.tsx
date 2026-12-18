@@ -116,3 +116,49 @@ describe("linkified lines in different project scopes", () => {
     expect(container.textContent).toBe("Ask SCUT-7 about itAsk SCUT-7 about it");
   });
 });
+
+test("a thread PR opens details in place and Escape closes them", async () => {
+  state = seedState();
+  const url = "https://github.com/octo/example/pull/73";
+  const api = Bun.resolveSync("../../../src/lib/platformEvents.ts", import.meta.dir);
+  const original = { ...(await import(api)) };
+  await mock.module(api, () => ({
+    ...original,
+    getPlatformApi: async () => ({
+      readPr: async () => ({
+        title: "Keep the thread visible",
+        state: "merged",
+        headBranch: "feat/sheet",
+        baseBranch: "main",
+        passedChecks: 2,
+        failedChecks: 0,
+        pendingChecks: 0,
+      }),
+    }),
+  }));
+  try {
+    const container = document.createElement("div");
+    document.body.append(container);
+    root = client.createRoot(container);
+    await act(async () => root?.render(<p>{hoverCards.renderEntityText(url, "pr")}</p>));
+    const link = container.querySelector("a");
+    if (!link) throw new Error("Missing PR link");
+    await act(async () => link.click());
+    const dialog = document.querySelector('[role="dialog"]');
+    expect(dialog?.textContent).toContain("Keep the thread visible");
+    expect(dialog?.textContent).toContain("Merged");
+    await act(async () => {
+      dialog?.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }),
+      );
+    });
+    for (let i = 0; i < 60 && dialog?.isConnected; i++)
+      await act(async () => {
+        await Bun.sleep(20);
+      });
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+    expect(link.isConnected).toBe(true);
+  } finally {
+    await mock.module(api, () => original);
+  }
+});
