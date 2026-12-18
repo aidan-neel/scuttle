@@ -17,37 +17,20 @@ for (const platform of PLATFORMS) {
   });
 }
 
-test("the still demo exposes the final result and navigation without autoplay", () => {
+test("the still demo shows the finished pull request without autoplay controls", () => {
   const html = renderToStaticMarkup(<HeroDemo />);
   expect(html).toContain('data-mark="pull-request"');
-  expect(html).toContain('aria-label="Demo playback"');
   expect(html).not.toContain("Pause demo");
-  for (const stage of [
-    "Dispatch",
-    "Worktrees",
-    "Diff",
-    "Pull request",
-    "export-api",
-    "export-ui",
-    "#48 opened",
-  ]) {
+  expect(html).not.toContain('role="tablist"');
+  for (const stage of ["export-api", "export-ui", "#48 opened"]) {
     expect(html).toContain(stage);
   }
 });
 
-test("numbered paths share one hero with a classic fallback", () => {
-  for (const [path, layout] of [
-    ["/", "classic"],
-    ["/1", "classic"],
-    ["/2", "center"],
-    ["/3/", "compact"],
-    ["/4", "split"],
-    ["/other", "classic"],
-  ] as const) {
-    const html = renderToStaticMarkup(<App platform="linux" path={path} />);
-    expect(html).toContain(`class="landing ${layout}"`);
-    expect(html).toContain("Bring your own harness");
-    expect(html).toContain("with Bots.");
-    expect(html).toContain(`<b>${PLATFORMS.length}</b> platforms`);
-  }
+test("the hero leads with Bots and ends at the demo with no numbers strip", () => {
+  const html = renderToStaticMarkup(<App platform="linux" />);
+  expect(html).toContain('class="landing"');
+  expect(html).toContain("Bring your own harness");
+  expect(html).toContain("with Bots.");
+  expect(html).not.toContain("<footer");
 });

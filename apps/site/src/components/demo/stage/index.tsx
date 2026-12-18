@@ -6,14 +6,14 @@ import { Collapse, Row, Stage, Window } from "./kit";
 import "./hero.css";
 
 export const beats = [
-  { mark: "dispatch", wait: 1450, tab: 0 },
-  { mark: "api", wait: 740, tab: 1 },
-  { mark: "worktrees", wait: 1950, tab: 1 },
-  { mark: "diff", wait: 1050, tab: 2 },
-  { mark: "export", wait: 1050, tab: 2 },
-  { mark: "ready", wait: 1300, tab: 2 },
-  { mark: "pull-request", wait: 2450, tab: 3 },
-  { mark: "reset", wait: 680, tab: 3 },
+  { mark: "dispatch", wait: 1450 },
+  { mark: "api", wait: 740 },
+  { mark: "worktrees", wait: 1950 },
+  { mark: "diff", wait: 1050 },
+  { mark: "export", wait: 1050 },
+  { mark: "ready", wait: 1300 },
+  { mark: "pull-request", wait: 2450 },
+  { mark: "reset", wait: 680 },
 ] as const;
 export const poster = 6;
 

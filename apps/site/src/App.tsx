@@ -3,26 +3,13 @@ import { ScuttleMark } from "@web/components/ui/ScuttleLogo";
 import { lazy, Suspense } from "react";
 import { Crest } from "@/components/page/Crest";
 import { PlatformPicker } from "@/components/page/Download";
-import { REPO_URL, RELEASES_URL, VERSION, PLATFORMS, type Platform } from "@/lib/download";
+import { REPO_URL, RELEASES_URL, VERSION, type Platform } from "@/lib/download";
 
 const HeroDemo = lazy(() => import("@/components/demo/HeroDemo"));
-const variants = new Map([
-  ["/1", "classic"],
-  ["/2", "center"],
-  ["/3", "compact"],
-  ["/4", "split"],
-]);
 
-export function App({
-  platform,
-  path = "/",
-}: {
-  readonly platform: Platform;
-  readonly path?: string;
-}) {
-  const layout = variants.get(path.replace(/\/$/, "")) ?? "classic";
+export function App({ platform }: { readonly platform: Platform }) {
   return (
-    <div className={`landing ${layout}`}>
+    <div className="landing">
       <nav aria-label="Main">
         <a className="brand" href="/">
           <ScuttleMark className="size-7" />
@@ -60,20 +47,6 @@ export function App({
           <HeroDemo />
         </Suspense>
       </main>
-      <footer aria-label="Scuttle in numbers">
-        <span>
-          <b>{import.meta.env.PROVIDER_COUNT}</b> providers
-        </span>
-        <span>
-          <b>{PLATFORMS.length}</b> platforms
-        </span>
-        <span>
-          <b>{import.meta.env.MODEL_TIERS}</b> model tiers
-        </span>
-        <span>
-          <b>{import.meta.env.UPDATE_TRACKS}</b> update channels
-        </span>
-      </footer>
     </div>
   );
 }

@@ -58,7 +58,6 @@
         "react-dom": "^19.3.1",
       },
       "devDependencies": {
-        "@scuttle/contracts": "workspace:*",
         "@tailwindcss/vite": "^4.3.5",
         "@types/react": "^19.3.2",
         "@types/react-dom": "^19.3.0",
