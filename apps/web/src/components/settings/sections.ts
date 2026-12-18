@@ -14,7 +14,6 @@ export const SECTION_IDS = [
   "secrets",
   "context",
   "mcp",
-  "stack",
   "schedules",
   "skills",
   "projects",

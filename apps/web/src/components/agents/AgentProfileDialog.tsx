@@ -1,9 +1,8 @@
 import { Dialog } from "@base-ui/react/dialog";
-import { Check as CheckIcon, ChevronRight as ChevronRightIcon } from "@mynaui/icons-react";
+import { Check as CheckIcon } from "@mynaui/icons-react";
 import { describeApiError } from "@scuttle/client-runtime";
 import type { Agent, BotAvatar, ModelSelection, ThreadRuntime } from "@scuttle/contracts";
 import { botAvatarFor } from "@scuttle/shared/botAvatar";
-import { useNavigate } from "@tanstack/react-router";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useEffect, useState } from "react";
 import { useLinkedEnvironments } from "@/components/environment/linkedEnvironments.ts";
@@ -23,7 +22,7 @@ import {
 import { Icon } from "@/components/ui/Icon.tsx";
 import { BotIdenticonPicker, BotIdenticonPreview } from "@/components/ui/BotIdenticonPicker.tsx";
 import { Identicon } from "@/components/ui/Identicon.tsx";
-import { Picker, PillLabel, pillTriggerClass } from "@/components/ui/Picker.tsx";
+import { Picker } from "@/components/ui/Picker.tsx";
 import { heightReveal, spring } from "@/lib/motion.ts";
 import type { OpenerReturnFocus } from "@/lib/openerReturnFocus.ts";
 import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
@@ -47,17 +46,6 @@ const changeLabel = (count: number) => `${count} unsaved change${count === 1 ? "
 
 export const crewThreadLabel = (count: number) => `${count} thread${count === 1 ? "" : "s"}`;
 
-export const modelStackSummary = (enabled: boolean, overrideCount: number, projectName: string) => {
-  const overrides = `override${overrideCount === 1 ? "" : "s"}`;
-  if (!enabled) {
-    const label = overrideCount > 0 ? `Off (${overrideCount} saved ${overrides})` : "Off";
-    return { inactive: true, label };
-  }
-
-  const label = overrideCount > 0 ? `${overrideCount} ${overrides}` : `Inherits ${projectName}`;
-  return { inactive: false, label };
-};
-
 function ProfileForm({
   agent,
   onClose,
@@ -67,10 +55,8 @@ function ProfileForm({
   readonly onClose: () => void;
   readonly onRequestRemove: (() => void) | undefined;
 }) {
-  const navigate = useNavigate();
   const still = useReducedMotion() === true;
   const providers = useWorkspaceSelector((s) => s.providers);
-  const modelTiers = useWorkspaceSelector((s) => s.modelTiers);
   const { updateAgent } = useWorkspaceActions();
   const primaryThread = useWorkspaceSelector((s) =>
     s.threads.find((thread) => thread.id === agent.primaryThreadId),
@@ -78,11 +64,6 @@ function ProfileForm({
   const [linked] = useLinkedEnvironments(true);
   const crewCount = useWorkspaceSelector(
     (s) => new Set(s.agentWork[agent.id]?.delegations.map((d) => d.childThreadId)).size,
-  );
-  const modelStack = modelStackSummary(
-    modelTiers.enabled,
-    Object.keys(modelTiers.agents[agent.id] ?? {}).length,
-    agent.projectName,
   );
   const savedAvatar = botAvatarFor(agent);
   const [name, setName] = useState(agent.name);
@@ -213,27 +194,6 @@ function ProfileForm({
               align="end"
               variant="field"
             />
-          </DialogSettingRow>
-          <DialogSettingRow label="Model stack">
-            <button
-              type="button"
-              tabIndex={0}
-              className={pillTriggerClass(
-                modelStack.inactive ? "text-fg-muted" : undefined,
-                "field",
-              )}
-              onClick={() => {
-                onClose();
-                void navigate({
-                  to: "/settings/$section",
-                  params: { section: "stack" },
-                  search: { scope: "agent", agentId: agent.id },
-                });
-              }}
-            >
-              <PillLabel>{modelStack.label}</PillLabel>
-              <Icon icon={ChevronRightIcon} className="size-[0.6875rem] text-fg-faint" />
-            </button>
           </DialogSettingRow>
           <DialogSettingRow label="Crew">
             <span className="flex h-7 items-center px-2 text-label text-fg tabular-nums">

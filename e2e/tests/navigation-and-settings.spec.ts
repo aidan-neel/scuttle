@@ -34,6 +34,16 @@ test("settings sections open from the cog and close back home", async ({ page })
   await expect(page.locator(COMPOSER)).toBeVisible();
 });
 
+test("old Model stack links open General without a Model stack navigation entry", async ({
+  page,
+}) => {
+  await page.goto("/settings/stack?scope=agent&agentId=ag-1");
+  await expect(page).toHaveURL(/\/settings\/general$/);
+  await expect(page.getByRole("heading", { level: 1, name: "General" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Model stack" })).toHaveCount(0);
+  await expect(page.locator('a[href="/settings/stack"]')).toHaveCount(0);
+});
+
 test("the sidebar collapses and expands", async ({ page }) => {
   await openHome(page);
   const collapse = page.locator('[data-sidebar-toggle="collapse"]:visible');
