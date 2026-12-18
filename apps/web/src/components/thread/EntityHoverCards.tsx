@@ -182,6 +182,7 @@ function PrCardBody({ pr, entry }: { readonly pr: PrRef; readonly entry: PrEntry
 }
 
 function PrInlineLink({ pr, label }: { readonly pr: PrRef; readonly label?: ReactNode }) {
+  const inThread = useContext(BareKeyProjectContext) !== null;
   const target = useWorkspaceTarget();
   const key = scopedKey(target, pr.canonicalUrl);
   const entry = usePrEntry(key);
@@ -191,7 +192,7 @@ function PrInlineLink({ pr, label }: { readonly pr: PrRef; readonly label?: Reac
   const open = (event: MouseEvent) => {
     if (event.defaultPrevented || event.button !== 0) return;
     event.preventDefault();
-    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)
+    if (!inThread || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)
       return openExternalUrl(pr.url);
     loadPr(key, pr.canonicalUrl, target);
     setShowSheet(true);

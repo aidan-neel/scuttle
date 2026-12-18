@@ -228,6 +228,14 @@ const inlineLinks: Scenario = {
       await ctx.shot("pr-hover");
       await page.moveAway();
       await Bun.sleep(400);
+      await page.click(pr);
+      const close = '[aria-label="Close pull request"]';
+      await page.waitForSelector(close, 3_000);
+      const title = await page.text('[role="dialog"] h2');
+      check("Thread PR opens a sheet with the PR title", title === STUB_PR_TITLE, title);
+      await ctx.shot("thread-pr-sheet");
+      await page.click(close);
+      await page.waitFor(`!document.querySelector(${js(close)})`, 3_000);
     }
     const threadLink = `a[href=${js(`/threads/${worker}`)}]`;
     check("Subagent thread link renders inline", await page.exists(threadLink));

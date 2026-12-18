@@ -140,7 +140,13 @@ test("a thread PR opens details in place and Escape closes them", async () => {
     const container = document.createElement("div");
     document.body.append(container);
     root = client.createRoot(container);
-    await act(async () => root?.render(<p>{hoverCards.renderEntityText(url, "pr")}</p>));
+    await act(async () =>
+      root?.render(
+        <scope.BareKeyProjectContext value={PROJECT}>
+          <p>{hoverCards.renderEntityText(url, "pr")}</p>
+        </scope.BareKeyProjectContext>,
+      ),
+    );
     const link = container.querySelector("a");
     if (!link) throw new Error("Missing PR link");
     await act(async () => link.click());
