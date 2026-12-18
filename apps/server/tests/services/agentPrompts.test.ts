@@ -7,12 +7,25 @@ import { AGENT_VOICE_GUIDELINES } from "../../src/services/agent/agentVoice.ts";
 const instructions = defaultInstructionsMd("Demo", "demo", "/tmp/demo");
 
 describe("default bot instructions", () => {
-  it("requires an explicit workflow in new and existing bot guidance", () => {
+  it("delegates every concrete task without a workflow command in new and existing bot guidance", () => {
     for (const text of [instructions, AGENT_VOICE_GUIDELINES, AGENT_ORCHESTRATION_GUIDELINES]) {
-      expect(text).toContain("Work inline by default.");
-      expect(text).toContain("Only an explicit workflow command");
-      expect(text).not.toContain("Never edit code on your own thread.");
-      expect(text).not.toMatch(/dispatch by default/i);
+      expect(text).toContain(
+        "Delegate every concrete task to workers with `scuttle_delegate_task`.",
+      );
+      expect(text).toContain("No workflow command is needed.");
+      expect(text).toContain("Stay inline only for casual chat, quick answers from context");
+      expect(text).not.toMatch(/work inline by default|explicit workflow|authorized workflow/i);
+    }
+  });
+
+  it("sends simple tasks to the medium tier and complex ones to high", () => {
+    for (const text of [instructions, AGENT_ORCHESTRATION_GUIDELINES]) {
+      expect(text).toContain("Size each worker to its task.");
+      expect(text).toContain(
+        "`medium` for simple, bounded or routine tasks (small edits, lookups, tests, config, copy changes)",
+      );
+      expect(text).toContain("`high` for complex coding, debugging, design");
+      expect(text).toContain("used rarely and only when strictly required");
     }
   });
 

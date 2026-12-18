@@ -148,7 +148,7 @@ export const SCUTTLE_MCP_TOOLS: ReadonlyArray<McpToolDefinition> = [
           type: "string",
           anyOf: [{ enum: [...BuiltInAgentModelRole.literals] }, { pattern: CUSTOM_ROLE_PATTERN }],
           description:
-            "For an explicit workflow choose coding, worker (default), exploration, verification, debugging, design, kernel, ml, hard, escalation, or a configured custom:<name>. Legacy sizes work. review selects one reviewer. panel and council start ordered groups.",
+            "Choose coding, worker (default), exploration, verification, debugging, design, kernel, ml, hard, escalation, or a configured custom:<name>. Legacy sizes work. review selects one reviewer. panel and council start ordered groups.",
         },
         kind: { type: "string", enum: [...AgentDelegationKind.literals], default: "task" },
         branch: { ...s, description: "Optional base branch when runtime='worktree'." },
