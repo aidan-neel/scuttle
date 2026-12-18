@@ -23,6 +23,9 @@
         justify-content: center;
         padding: 4px;
       }
+      .pill[hidden] {
+        display: none;
+      }
       .pill {
         width: 100%;
         height: 46px;
@@ -123,7 +126,7 @@
     </style>
   </head>
   <body>
-    <div class="pill">
+    <div class="pill" hidden>
       <div id="status" class="status"></div>
       <span id="skill" class="badge"></span>
       <span id="label" class="label"></span>
@@ -137,6 +140,7 @@
       <span id="timer" class="timer"></span>
     </div>
     <script>
+      const pill = document.querySelector(".pill");
       const statusEl = document.getElementById("status");
       const skillEl = document.getElementById("skill");
       const labelEl = document.getElementById("label");
@@ -161,6 +165,7 @@
       window.__updateVoiceHud = (state) => {
         if (!state || typeof state !== "object") return;
         const phase = state.phase || "idle";
+        pill.hidden = phase === "idle";
         if (phase === "recording") {
           statusEl.innerHTML = '<div class="dot-rec"></div>';
         } else if (phase === "preparing" || phase === "transcribing") {

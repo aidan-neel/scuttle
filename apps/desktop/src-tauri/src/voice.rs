@@ -250,16 +250,14 @@ impl Voice {
             hud.pushed_at = Some(Instant::now());
             (hud.state.phase, hud.generation)
         };
-        if phase == Phase::Idle {
-            self.hide(app);
-            return;
-        }
-
-        let Some(window) = self.ensure_window(app) else {
-            return;
+        let window = if phase == Phase::Idle {
+            app.get_webview_window(HUD_LABEL)
+        } else {
+            self.ensure_window(app)
         };
-        self.push(&window);
-        self.show(app, &window);
+        if let Some(window) = window {
+            self.sync_window(window);
+        }
         let delay = match phase {
             Phase::Inserted => INSERTED_HIDE,
             Phase::Error => ERROR_HIDE,
@@ -276,8 +274,8 @@ impl Voice {
                 }
                 expired
             };
-            if expired {
-                voice.hide(&app);
+            if expired && let Some(window) = app.get_webview_window(HUD_LABEL) {
+                voice.sync_window(window);
             }
         });
     }
@@ -309,7 +307,7 @@ impl Voice {
             .on_page_load(move |window, payload| {
                 if payload.event() == PageLoadEvent::Finished {
                     locked(&voice.hud).loaded = true;
-                    voice.push(&window);
+                    voice.sync_window(window);
                 }
             })
             .build()
@@ -319,22 +317,34 @@ impl Voice {
         built
     }
 
-    fn push(&self, window: &WebviewWindow) {
-        let (loaded, state) = {
-            let hud = locked(&self.hud);
-            (hud.loaded, hud.state.clone())
-        };
-        if loaded && let Ok(payload) = serde_json::to_string(&state) {
-            let _ = window.eval(format!("window.__updateVoiceHud?.({payload});"));
-        }
+    // A cancellation can arrive while the webview is being built. Read the latest state
+    // on the UI thread so an earlier show cannot run after a later hide.
+    fn sync_window(self: &Arc<Self>, window: WebviewWindow) {
+        let voice = Arc::clone(self);
+        let _ = window.app_handle().clone().run_on_main_thread(move || {
+            let (state, was_visible) = {
+                let hud = locked(&voice.hud);
+                if !hud.loaded {
+                    return;
+                }
+                (hud.state.clone(), hud.visible)
+            };
+            if let Ok(payload) = serde_json::to_string(&state) {
+                let _ = window.eval(format!("window.__updateVoiceHud?.({payload});"));
+            }
+            if state.phase == Phase::Idle {
+                let _ = window.hide();
+                locked(&voice.hud).visible = false;
+            } else if !was_visible {
+                Self::position(&window);
+                let shown = window.show().is_ok();
+                locked(&voice.hud).visible = shown;
+            }
+        });
     }
 
-    fn show(&self, app: &AppHandle, window: &WebviewWindow) {
-        if std::mem::replace(&mut locked(&self.hud).visible, true) {
-            return;
-        }
-
-        if let Ok(Some(monitor)) = app.primary_monitor() {
+    fn position(window: &WebviewWindow) {
+        if let Ok(Some(monitor)) = window.primary_monitor() {
             let area = monitor.work_area();
             let frame = Frame {
                 x: area.position.x,
@@ -346,14 +356,6 @@ impl Voice {
             let _ = window.set_position(PhysicalPosition::new(x, y));
         }
         let _ = window.set_always_on_top(true);
-        let _ = window.show();
-    }
-
-    fn hide(&self, app: &AppHandle) {
-        locked(&self.hud).visible = false;
-        if let Some(window) = app.get_webview_window(HUD_LABEL) {
-            let _ = window.hide();
-        }
     }
 
     pub fn dispose(app: &AppHandle) {
