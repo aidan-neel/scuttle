@@ -1,3 +1,4 @@
+import { createLruCache } from "./lruCache.ts";
 import type { WorkspaceTarget } from "@scuttle/client-runtime";
 import { LOCAL, scopedKey } from "./workspaceScope.ts";
 import type { DesktopPlatform, ServerPushEvent, Thread, TurnStatus } from "@scuttle/contracts";
@@ -90,9 +91,9 @@ interface TurnNotificationDecision {
 }
 
 export const createTurnNotificationTracker = (target: WorkspaceTarget = LOCAL) => {
-  const turnStatuses = new Map<string, TurnStatus>();
-  const notifiedTurnIds = new Set<string>();
-  const notifiedApprovalIds = new Set<string>();
+  const turnStatuses = createLruCache<string, TurnStatus>(2048);
+  const notifiedTurnIds = createLruCache<string, boolean>(2048);
+  const notifiedApprovalIds = createLruCache<string, boolean>(2048);
 
   const defaultFocused = (): boolean =>
     typeof document !== "undefined" ? !document.hidden && document.hasFocus() : true;
@@ -101,15 +102,23 @@ export const createTurnNotificationTracker = (target: WorkspaceTarget = LOCAL) =
     events: ReadonlyArray<ServerPushEvent>,
     context: TurnNotificationContext,
   ): ReadonlyArray<TurnNotificationDecision> => {
+    if (
+      !events.some((event) => event.kind === "turn.upserted" || event.kind === "approval.updated")
+    )
+      return [];
     const prefs = readPreferences();
     const isFocused = (context.isWindowFocused ?? defaultFocused)();
-    const threadById = new Map(context.threads.map((t) => [t.id, t] as const));
+    let threadById: Map<string, Thread> | undefined;
+    const lookup = (id: string) => {
+      threadById ??= new Map(context.threads.map((t) => [t.id, t]));
+      return threadById.get(id);
+    };
     const decisions: TurnNotificationDecision[] = [];
 
     const shouldNotify = (threadId: string): boolean =>
       prefs.notifyOnTurnComplete &&
       (!prefs.notifyOnlyWhenUnfocused || !isFocused || context.activeThreadId !== threadId);
-    const threadTitleOf = (threadId: Thread["id"]) => threadById.get(threadId)?.title || "Thread";
+    const threadTitleOf = (threadId: Thread["id"]) => lookup(threadId)?.title || "Thread";
 
     for (const event of events) {
       if (event.kind === "turn.upserted") {
@@ -121,11 +130,11 @@ export const createTurnNotificationTracker = (target: WorkspaceTarget = LOCAL) =
         if (
           !justFinished ||
           turn.origin === "bounce" ||
-          notifiedTurnIds.has(turn.id) ||
-          threadById.get(turn.threadId)?.worker !== undefined
+          notifiedTurnIds.get(turn.id) === true ||
+          lookup(turn.threadId)?.worker !== undefined
         )
           continue;
-        notifiedTurnIds.add(turn.id);
+        notifiedTurnIds.set(turn.id, true);
 
         if (!shouldNotify(turn.threadId)) continue;
         const failed = turn.status === "failed";
@@ -141,8 +150,9 @@ export const createTurnNotificationTracker = (target: WorkspaceTarget = LOCAL) =
         });
       } else if (event.kind === "approval.updated") {
         const { approval } = event;
-        if (approval.status !== "pending" || notifiedApprovalIds.has(approval.id)) continue;
-        notifiedApprovalIds.add(approval.id);
+        if (approval.status !== "pending" || notifiedApprovalIds.get(approval.id) === true)
+          continue;
+        notifiedApprovalIds.set(approval.id, true);
         if (!shouldNotify(approval.threadId)) continue;
         decisions.push({
           threadId: approval.threadId,

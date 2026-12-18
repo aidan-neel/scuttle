@@ -86,8 +86,8 @@ export function createResourceCache<V>(options: {
       loadedAt.delete(key);
     }
     if (resourceRequestStarted(previous, next)) run(key, next.seq);
-    trim();
     settleWaiters(key, next);
+    trim();
     snapshot = null;
     for (const listener of listeners) listener();
   };
@@ -145,6 +145,31 @@ export function createResourceCache<V>(options: {
   };
 }
 
+export function pollWhileVisible(
+  refresh: () => void,
+  interval: number,
+  resume: () => void,
+  page:
+    | Pick<Document, "hidden" | "addEventListener" | "removeEventListener">
+    | undefined = typeof document === "undefined" ? undefined : document,
+) {
+  let timer: ReturnType<typeof setInterval> | undefined;
+  const start = () => {
+    if (!page?.hidden) timer = setInterval(refresh, interval);
+  };
+  const changed = () => {
+    clearInterval(timer);
+    if (!page?.hidden) resume();
+    start();
+  };
+  start();
+  page?.addEventListener("visibilitychange", changed);
+  return () => {
+    clearInterval(timer);
+    page?.removeEventListener("visibilitychange", changed);
+  };
+}
+
 /**
  * Reads one cache entry. While `enabled`, revalidates it whenever `key` changes or the component
  * mounts, and every `refreshMs`. A null key reads nothing and fetches nothing.
@@ -172,8 +197,11 @@ export function useResource<V>(
     if (staleMs !== undefined) cache.refreshIfStale(key, staleMs);
     else cache.refresh(key);
     if (refreshMs === undefined) return;
-    const timer = setInterval(() => cache.refresh(key), refreshMs);
-    return () => clearInterval(timer);
+    return pollWhileVisible(
+      () => cache.refresh(key),
+      refreshMs,
+      () => cache.refreshIfStale(key, refreshMs),
+    );
   }, [cache, key, enabled, refreshMs, staleMs]);
 
   return state;

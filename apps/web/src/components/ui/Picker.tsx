@@ -95,6 +95,8 @@ export interface PickerProps<Value extends string> {
   value: Value;
   options: ReadonlyArray<PickerOption<Value>>;
   onValueChange: (value: Value) => void;
+  /** Called when a menu option gains pointer hover or keyboard focus, for lazy option work. */
+  onOptionIntent?: (value: Value) => void;
   icon?: ReactNode;
   action?: PickerAction;
   variant?: PickerVariant;
@@ -110,6 +112,7 @@ export function Picker<Value extends string>({
   value,
   options,
   onValueChange,
+  onOptionIntent,
   icon,
   action,
   variant = "pill",
@@ -162,7 +165,13 @@ export function Picker<Value extends string>({
           }}
         >
           {options.map((option) => (
-            <MenuRadioItem key={option.value} value={option.value}>
+            <MenuRadioItem
+              key={option.value}
+              value={option.value}
+              onIntent={
+                onOptionIntent === undefined ? undefined : () => onOptionIntent(option.value)
+              }
+            >
               {option.icon}
               <span
                 style={option.fontFamily ? { fontFamily: option.fontFamily } : undefined}

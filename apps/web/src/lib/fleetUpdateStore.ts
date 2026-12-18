@@ -11,7 +11,7 @@ import {
   summarizeFleet,
   summarizeUpdateCompletion,
 } from "./fleetUpdates.ts";
-import { createResourceCache, useResource } from "./resourceCache.ts";
+import { createResourceCache, pollWhileVisible, useResource } from "./resourceCache.ts";
 import { useWorkspaceSelector } from "./workspace.tsx";
 
 export type FleetLoad =
@@ -125,8 +125,11 @@ export function useFleetUpdates(): FleetLoad {
 
   useEffect(() => {
     if (!running) return;
-    const timer = setInterval(() => fleetCache.refresh(KEY), RUNNING_REFRESH_MS);
-    return () => clearInterval(timer);
+    return pollWhileVisible(
+      () => fleetCache.refresh(KEY),
+      RUNNING_REFRESH_MS,
+      () => fleetCache.refreshIfStale(KEY, RUNNING_REFRESH_MS),
+    );
   }, [running]);
 
   if (overview !== undefined) return { kind: "ready", overview };

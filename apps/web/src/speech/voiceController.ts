@@ -85,6 +85,7 @@ export function createVoiceController(deps: VoiceControllerDeps) {
   let stopAfterStart = false;
   let microphoneGone = false;
   let wanted: SelectedMicrophone = { kind: "default", id: DEFAULT_MICROPHONE_ID, label: null };
+  let loadedProjectId: string | null = null;
   let hudActive = false;
   let hudSentAt = 0;
   let workspace: VoiceWorkspace = { skills: [], projectName: null };
@@ -219,21 +220,25 @@ export function createVoiceController(deps: VoiceControllerDeps) {
     pushHud({ phase: "idle" });
   };
 
+  const fetchWords = async (projectId: string) => {
+    const dictionary = await (await speechApi()).getProjectDictionary(projectId).catch(() => null);
+    if (dictionary === null || snapshot.projectId !== projectId) return;
+    loadedProjectId = projectId;
+    emit({ projectWords: dictionary.words });
+  };
   const refresh = async () => {
     const api = await speechApi();
     const [status, settings] = await Promise.all([api.getStatus(), api.getSettings()]);
     emit({ status, settings });
+    const projectId = snapshot.projectId;
+    if (projectId !== null && loadedProjectId !== projectId) await fetchWords(projectId);
   };
-
   const loadProject = async (projectId: string | null) => {
     if (projectId === snapshot.projectId) return;
+    loadedProjectId = null;
     emit({ projectId, projectWords: [] });
-    if (projectId === null) return;
-    const dictionary = await (await speechApi()).getProjectDictionary(projectId).catch(() => null);
-    if (dictionary !== null && snapshot.projectId === projectId)
-      emit({ projectWords: dictionary.words });
+    if (projectId !== null && snapshot.status !== null) await fetchWords(projectId);
   };
-
   const copyTranscript = (text: string, reason: CopyReason) => {
     void deps.copyText(text).then(
       () => emit({ notice: copiedNotice(reason, true) }),
@@ -473,7 +478,9 @@ export function createVoiceController(deps: VoiceControllerDeps) {
       const projectId = snapshot.projectId;
       if (projectId === null) return;
       const saved = await (await speechApi()).updateProjectDictionary(projectId, words);
-      if (snapshot.projectId === projectId) emit({ projectWords: saved.words });
+      if (snapshot.projectId !== projectId) return;
+      loadedProjectId = projectId;
+      emit({ projectWords: saved.words });
     },
     setStatus: (status: SpeechStatus) => emit({ status }),
     setSetupOpen: (setupOpen: boolean) => emit({ setupOpen }),

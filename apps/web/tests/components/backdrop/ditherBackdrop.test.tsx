@@ -59,7 +59,10 @@ describe("DitherBackdrop", () => {
   test("keeps the moving fade aligned to the pane", async () => {
     localStorage.setItem(PREFERENCES_KEY, JSON.stringify({ ditherPattern: "fade" }));
     const element = await mount(<DitherBackdrop />);
-    dom.step(30, 100);
+    for (let frame = 0; frame < 4; frame += 1) {
+      dom.step(1, 100);
+      await Bun.sleep(100);
+    }
 
     expect(element?.dataset.state).toBe("running");
     expect(element?.dataset.backdrop).toBe("fade");

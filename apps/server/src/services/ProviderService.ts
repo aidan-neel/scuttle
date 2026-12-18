@@ -11,6 +11,7 @@ import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
+import * as Semaphore from "effect/Semaphore";
 import * as ServerConfig from "../config.ts";
 import * as Sqlite from "../persistence/Sqlite.ts";
 import { defaultProviderConfigs, getBuiltInProviderSpec } from "../providers/catalog.ts";
@@ -77,7 +78,7 @@ const make = Effect.gen(function* () {
   if (missingDefaults.length > 0) {
     const now = new Date().toISOString();
     db.transaction(() => {
-      const insertDefault = db.prepare(
+      const insertDefault = db.query(
         `INSERT OR IGNORE INTO provider_configs (id, kind, name, enabled, binary_path, launch_args, default_model, default_effort, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       );
       for (const c of missingDefaults) {
@@ -110,8 +111,9 @@ const make = Effect.gen(function* () {
     for (let i = 2; ; i += 1) if (!existing.has(`${base}-${i}`)) return `${base}-${i}`;
   };
 
+  const probes = Semaphore.makeUnsafe(2);
   const probeConfig = Effect.fn("ProviderService.probeConfig")(function* (config: ProviderConfig) {
-    const snapshot = yield* probeHarnessAdapter(config, { dataDir });
+    const snapshot = yield* probes.withPermit(probeHarnessAdapter(config, { dataDir }));
     snapshots.set(config.id, snapshot);
     yield* eventBus.publish({ kind: "provider.updated", provider: snapshot });
     return snapshot;
@@ -119,14 +121,14 @@ const make = Effect.gen(function* () {
 
   const insertAndProbe = (c: ProviderConfig) => {
     const ts = new Date().toISOString();
-    db.prepare(
+    db.query(
       `INSERT INTO provider_configs (id, kind, name, enabled, binary_path, launch_args, default_model, default_effort, home_path, shadow_home_path, env_json, auth_method, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     ).run(c.id, c.kind, ...configFields(c), ts, ts);
     return probeConfig(c);
   };
 
   const refreshAll = Effect.fn("ProviderService.refreshAll")(function* () {
-    return yield* Effect.all(readConfigs().map(probeConfig), { concurrency: "unbounded" });
+    return yield* Effect.all(readConfigs().map(probeConfig), { concurrency: 2 });
   });
 
   const listSnapshots = () =>
@@ -184,7 +186,7 @@ const make = Effect.gen(function* () {
         authMethod: nextAuth,
       }),
     };
-    db.prepare(
+    db.query(
       `UPDATE provider_configs SET name = ?, enabled = ?, binary_path = ?, launch_args = ?, default_model = ?, default_effort = ?, home_path = ?, shadow_home_path = ?, env_json = ?, auth_method = ?, updated_at = ? WHERE id = ?`,
     ).run(...configFields(updated), new Date().toISOString(), id);
     return yield* probeConfig(updated);
@@ -241,12 +243,12 @@ const make = Effect.gen(function* () {
       return yield* new ProviderServiceError({
         detail: `Built-in provider "${id}" cannot be deleted.`,
       });
-    db.prepare("DELETE FROM provider_configs WHERE id = ?").run(id);
+    db.query("DELETE FROM provider_configs WHERE id = ?").run(id);
     snapshots.delete(id);
   });
 
   if (process.env.NODE_ENV !== "test" && process.env.SCUTTLE_DISABLE_STARTUP_PROBES !== "1") {
-    yield* Effect.forkScoped(refreshAll());
+    yield* Effect.forkScoped(refreshAll().pipe(Effect.delay(250)));
   }
   return ProviderService.of({
     listSnapshots,

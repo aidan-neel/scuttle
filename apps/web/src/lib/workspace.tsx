@@ -9,8 +9,12 @@ import {
 } from "react";
 import { FleetProvider } from "./fleet.tsx";
 import { LiveStoreContext } from "./liveStore.ts";
-import { LOCAL, TargetContext } from "./workspaceScope.ts";
-import { createWorkspaceController, type WorkspaceController } from "./workspaceController.ts";
+import { TargetContext } from "./workspaceScope.ts";
+import {
+  initialWorkspaceController,
+  attachLocal,
+  type WorkspaceController,
+} from "./workspaceController.ts";
 import type { WorkspaceState } from "./workspaceReducer.ts";
 import type { Workspace, WorkspaceActions } from "./workspaceTypes.ts";
 
@@ -39,8 +43,8 @@ export function WorkspaceBoundary({
 }
 
 export function WorkspaceProvider({ children }: { children: ReactNode }) {
-  const [controller] = useState(() => createWorkspaceController(LOCAL));
-  useEffect(() => controller.start(), [controller]);
+  const [controller] = useState(initialWorkspaceController);
+  useEffect(() => attachLocal(controller), [controller]);
 
   return (
     <WorkspaceBoundary controller={controller}>

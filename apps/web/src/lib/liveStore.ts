@@ -67,6 +67,24 @@ export const createLiveStore = (now: () => number = Date.now): LiveStore => {
   let state: LiveState = { byThread: new Map(), tape: [] };
   let nextTapeId = 1;
   const lastEvent = new Map<string, number>();
+  const settled = new Set<string>();
+  const recordLive = (byThread: Map<string, ThreadLive>, live: ThreadLive, at: number) => {
+    const id = live.threadId;
+    settled.delete(id);
+    byThread.set(id, live);
+    if (live.activity.kind !== "settled") {
+      lastEvent.set(id, at);
+      return;
+    }
+    lastEvent.delete(id);
+    settled.add(id);
+    if (settled.size <= LIVE_TAPE_LIMIT) return;
+    const oldest = settled.keys().next();
+    if (!oldest.done) {
+      settled.delete(oldest.value);
+      byThread.delete(oldest.value);
+    }
+  };
   const listeners = new Set<() => void>();
 
   const commit = (next: LiveState) => {
@@ -97,12 +115,15 @@ export const createLiveStore = (now: () => number = Date.now): LiveStore => {
         return known === undefined || tapeKey(known.activity) !== tapeKey(live.activity);
       })
       .map((live) => tapeEntry(live, Math.min(at, Date.parse(live.activity.since))));
-    for (const live of lives) lastEvent.set(live.threadId, at);
+    lastEvent.clear();
+    settled.clear();
+    const byThread = new Map<string, ThreadLive>();
+    for (const live of lives) recordLive(byThread, live, at);
     const tape =
       seeded.length === 0
         ? state.tape
         : [...state.tape, ...seeded].toSorted((a, b) => a.at - b.at).slice(-LIVE_TAPE_LIMIT);
-    commit({ byThread: new Map(lives.map((live) => [live.threadId, live])), tape });
+    commit({ byThread, tape });
   };
 
   const applyEvents = (events: ReadonlyArray<ServerPushEvent>) => {
@@ -114,6 +135,7 @@ export const createLiveStore = (now: () => number = Date.now): LiveStore => {
       if (stamped !== null) lastEvent.set(stamped, at);
       if (event.kind === "thread.deleted") {
         lastEvent.delete(event.threadId);
+        settled.delete(event.threadId);
         if (!(byThread ?? state.byThread).has(event.threadId)) continue;
         byThread ??= new Map(state.byThread);
         byThread.delete(event.threadId);
@@ -123,9 +145,15 @@ export const createLiveStore = (now: () => number = Date.now): LiveStore => {
       const live = event.live;
       byThread ??= new Map(state.byThread);
       const previous = byThread.get(live.threadId);
-      byThread.set(live.threadId, live);
+      recordLive(byThread, live, at);
       if (previous === undefined || tapeKey(previous.activity) !== tapeKey(live.activity)) {
         tape.push(tapeEntry(live, at));
+      }
+    }
+    if (lastEvent.size > 4096) {
+      for (const id of lastEvent.keys()) {
+        if (lastEvent.size <= 4096) break;
+        if (!(byThread ?? state.byThread).has(id)) lastEvent.delete(id);
       }
     }
     if (byThread === null) return;

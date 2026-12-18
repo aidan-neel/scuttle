@@ -1,3 +1,4 @@
+import type { Thread } from "@scuttle/contracts";
 import type {
   ResolvedAgent,
   ResolvedThread,
@@ -5,15 +6,19 @@ import type {
   UnifiedThreadInput,
 } from "./fleetSelectors.ts";
 
+export const liveThreadFor = (threads: readonly Thread[], threadId: string) =>
+  threads.find((thread) => thread.id === threadId && thread.remoteThreadId === undefined);
+
+export const pointerFor = (threads: readonly Thread[], threadId: string) =>
+  threads.find((thread) => thread.remoteThreadId === threadId);
+
 export const resolveThreadTarget = (
   input: UnifiedThreadInput,
   threadId: string,
   loading: boolean,
 ): ResolvedThread => {
-  const localThread = input.local?.state.threads.find(
-    (thread) => thread.id === threadId && thread.remoteThreadId === undefined,
-  );
-  if (localThread !== undefined && input.local !== null) {
+  const localThread = input.local && liveThreadFor(input.local.state.threads, threadId);
+  if (localThread && input.local !== null) {
     return {
       kind: "live",
       location: "local",
@@ -26,9 +31,7 @@ export const resolveThreadTarget = (
   }
 
   for (const remote of input.remotes) {
-    const thread = remote.state.threads.find(
-      (candidate) => candidate.id === threadId && candidate.remoteThreadId === undefined,
-    );
+    const thread = liveThreadFor(remote.state.threads, threadId);
     if (thread === undefined) continue;
     return {
       kind: "live",
@@ -63,7 +66,7 @@ export const resolveThreadTarget = (
     };
   }
 
-  const pointer = input.local?.state.threads.find((thread) => thread.remoteThreadId === threadId);
+  const pointer = input.local && pointerFor(input.local.state.threads, threadId);
   if (pointer?.environment !== undefined) {
     const host = input.resolveCloudHost({
       environmentId: pointer.environment.id,

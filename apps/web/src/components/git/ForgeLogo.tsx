@@ -1,13 +1,17 @@
 import type { ForgeKind } from "@scuttle/contracts";
-import { siGithub, siGitlab } from "simple-icons";
+import { BRAND_ICONS } from "@/components/ui/brandIcons.ts";
 import { cn } from "@/lib/utils";
 
 const LOGOS: Record<
   ForgeKind,
   { readonly title: string; readonly path: string; readonly fill: string }
 > = {
-  github: { title: siGithub.title, path: siGithub.path, fill: "currentColor" },
-  gitlab: { title: siGitlab.title, path: siGitlab.path, fill: `#${siGitlab.hex}` },
+  github: { title: BRAND_ICONS.github.title, path: BRAND_ICONS.github.path, fill: "currentColor" },
+  gitlab: {
+    title: BRAND_ICONS.gitlab.title,
+    path: BRAND_ICONS.gitlab.path,
+    fill: `#${BRAND_ICONS.gitlab.hex}`,
+  },
 };
 
 export const FORGE_NAME: Record<ForgeKind, string> = { github: "GitHub", gitlab: "GitLab" };

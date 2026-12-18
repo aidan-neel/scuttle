@@ -25,7 +25,7 @@ import {
 } from "./MarkdownImageGallery.tsx";
 import { useSmoothedStream } from "./useSmoothedStream.ts";
 
-const MAX_STREAM_CACHES = 128;
+const MAX_STREAM_CACHES = 32;
 
 const streamCaches = new Map<string, MarkdownStreamCache>();
 
@@ -354,15 +354,18 @@ function MarkdownBlocks({
 }
 
 const getStreamCache = (cacheId: string): MarkdownStreamCache => {
-  let cache = streamCaches.get(cacheId);
-  if (!cache) {
-    if (streamCaches.size >= MAX_STREAM_CACHES) {
-      const oldest = streamCaches.keys().next().value;
-      if (oldest !== undefined) streamCaches.delete(oldest);
-    }
-    cache = createMarkdownStreamCache();
-    streamCaches.set(cacheId, cache);
+  const cached = streamCaches.get(cacheId);
+  if (cached) {
+    streamCaches.delete(cacheId);
+    streamCaches.set(cacheId, cached);
+    return cached;
   }
+  if (streamCaches.size >= MAX_STREAM_CACHES) {
+    const oldest = streamCaches.keys().next().value;
+    if (oldest !== undefined) streamCaches.delete(oldest);
+  }
+  const cache = createMarkdownStreamCache();
+  streamCaches.set(cacheId, cache);
   return cache;
 };
 

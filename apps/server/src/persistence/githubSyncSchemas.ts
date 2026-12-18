@@ -32,7 +32,7 @@ const linkLegacyRows = (db: Database): void => {
        ORDER BY a.created_at ASC, a.id ASC, i.created_at ASC`,
     )
     .all();
-  const insert = db.prepare(
+  const insert = db.query(
     `INSERT OR IGNORE INTO github_issue_links
        (issue_id, project_id, host, owner, repo, number, remote_state,
         remote_title, remote_body, remote_labels_json, base_title, base_body, base_labels_json,

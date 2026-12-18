@@ -124,15 +124,27 @@ export interface UnifiedAgentInput {
   readonly resolveCloudHost: CloudHostResolver;
 }
 
+export type FleetState = Pick<
+  WorkspaceState,
+  | "threads"
+  | "agents"
+  | "agentThreadIds"
+  | "delegationLinks"
+  | "agentWork"
+  | "threadDelegations"
+  | "loading"
+  | "error"
+>;
+
 export interface LocalThreadSource {
   readonly controller: WorkspaceController;
-  readonly state: WorkspaceState;
+  readonly state: FleetState;
 }
 
 export interface RemoteThreadSource {
   readonly environment: EnvironmentBinding;
   readonly controller: WorkspaceController;
-  readonly state: WorkspaceState;
+  readonly state: FleetState;
 }
 
 export interface UnifiedThreadInput {
@@ -226,7 +238,7 @@ export function buildUnifiedAgents(input: UnifiedAgentInput): readonly UnifiedAg
   return [...rows.values()];
 }
 
-const spawnedOf = (state: WorkspaceState) => ({
+const spawnedOf = (state: FleetState) => ({
   agentThreadIds: state.agentThreadIds,
   delegatedThreadIds: collectDelegatedThreadIds(
     state.delegationLinks,
@@ -235,7 +247,7 @@ const spawnedOf = (state: WorkspaceState) => ({
   ),
 });
 
-const visibleThreads = (state: WorkspaceState) =>
+const visibleThreads = (state: FleetState) =>
   selectSidebarThreads(state.threads, spawnedOf(state), null);
 
 export function buildUnifiedThreads(input: UnifiedThreadInput): readonly UnifiedThreadRow[] {
@@ -286,7 +298,7 @@ export function buildUnifiedThreads(input: UnifiedThreadInput): readonly Unified
   }
 
   const hiddenWorkerIds = new Set<string>();
-  const collectHidden = (state: WorkspaceState) => {
+  const collectHidden = (state: FleetState) => {
     const spawned = spawnedOf(state);
     for (const id of spawned.delegatedThreadIds) hiddenWorkerIds.add(id);
     for (const thread of state.threads) {
@@ -394,7 +406,7 @@ export const buildEnvironmentHostCounts = (
     input.cloudAgents.filter((agent) => !agent.deletedAt).map((agent) => agent.primaryThreadId),
   );
   const hiddenWorkerIds = new Set<string>();
-  const collectHidden = (state: WorkspaceState) => {
+  const collectHidden = (state: FleetState) => {
     const spawned = spawnedOf(state);
     for (const id of spawned.delegatedThreadIds) hiddenWorkerIds.add(id);
     for (const thread of state.threads) {

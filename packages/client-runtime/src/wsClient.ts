@@ -128,14 +128,21 @@ export const createWsSupervisor = (options: WsSupervisorOptions): WsSupervisorHa
 
   const enqueueEvent = (event: ServerPushEvent) => {
     pendingEvents.push(event);
-    if (scheduledFlush !== null) return;
     const isHidden = typeof document !== "undefined" && document.hidden;
+    if (
+      pendingEvents.length >= 500 ||
+      (isHidden && event.kind !== "turn.delta" && event.kind !== "turn.activity")
+    ) {
+      flush();
+      return;
+    }
+    if (scheduledFlush !== null) return;
     if (!isHidden && typeof requestAnimationFrame === "function") {
       const id = requestAnimationFrame(() => flush());
       const safetyTimer = setTimeout(() => flush(), 100);
       scheduledFlush = { kind: "raf", id, safetyTimer };
     } else {
-      const timer = setTimeout(() => flush(), 50);
+      const timer = setTimeout(() => flush(), isHidden ? 750 : 50);
       scheduledFlush = { kind: "timeout", timer };
     }
   };
@@ -232,12 +239,19 @@ export const createWsSupervisor = (options: WsSupervisorOptions): WsSupervisorHa
     });
   };
 
+  const visibilityChanged = () => {
+    if (!document.hidden) flush();
+  };
+  if (typeof document !== "undefined")
+    document.addEventListener("visibilitychange", visibilityChanged);
   connect();
 
   return {
     flush,
     close: () => {
       disposed = true;
+      if (typeof document !== "undefined")
+        document.removeEventListener("visibilitychange", visibilityChanged);
       cancelScheduledFlush();
       pendingEvents = [];
       clearTimers();

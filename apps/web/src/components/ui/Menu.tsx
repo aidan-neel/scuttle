@@ -88,11 +88,18 @@ export function MenuSeparator() {
 interface MenuRadioItemProps {
   value: string;
   children: ReactNode;
+  onIntent?: (() => void) | undefined;
 }
 
-export function MenuRadioItem({ value, children }: MenuRadioItemProps) {
+export function MenuRadioItem({ value, children, onIntent }: MenuRadioItemProps) {
   return (
-    <Menu.RadioItem value={value} closeOnClick className={MENU_ITEM_CLASS}>
+    <Menu.RadioItem
+      value={value}
+      closeOnClick
+      onMouseEnter={onIntent}
+      onFocus={onIntent}
+      className={MENU_ITEM_CLASS}
+    >
       <span className="flex min-w-0 flex-1 items-center gap-2">{children}</span>
       <Menu.RadioItemIndicator
         keepMounted

@@ -1,6 +1,7 @@
 import { resourceValue } from "@scuttle/client-runtime";
 import type { CreateThreadInput, Project, WorktreeInfo } from "@scuttle/contracts";
 import { useState } from "react";
+import { useDeferredReady } from "@/components/ui/useDeferredReady.ts";
 import { useResource } from "@/lib/resourceCache.ts";
 import { useWorktreeResources } from "@/lib/worktreeResources.ts";
 import { linkedWorktrees } from "./locationSwitcherModel.ts";
@@ -55,7 +56,11 @@ export function useNewThreadCheckout(project: Project | null) {
     chosen !== null && chosen.projectId === projectId
       ? chosen.choice
       : defaultCheckoutChoice(project);
-  const listed = useResource(projectWorktreesCache, gitRepo ? projectId : null);
+  const worktreesReady = useDeferredReady(gitRepo);
+  const listed = useResource(projectWorktreesCache, gitRepo ? projectId : null, {
+    enabled: worktreesReady,
+    staleMs: 30_000,
+  });
   const loaded = resourceValue(listed);
   const options = loaded === undefined ? [] : linkedWorktrees(loaded);
 
@@ -68,7 +73,7 @@ export function useNewThreadCheckout(project: Project | null) {
     choice,
     choose: (next: CheckoutChoice) => setChosen({ projectId, choice: next }),
     worktrees: options,
-    loadingWorktrees: gitRepo && loaded === undefined && listed.kind !== "failed",
+    loadingWorktrees: gitRepo && worktreesReady && loaded === undefined && listed.kind !== "failed",
     refreshWorktrees: () => {
       if (projectId !== null) projectWorktreesCache.refresh(projectId);
     },

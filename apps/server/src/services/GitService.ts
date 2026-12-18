@@ -1,3 +1,4 @@
+import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 import type {
   GitBranchInfo,
@@ -13,16 +14,20 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import { checkpointWorkSettled } from "./checkpointQueue.ts";
 import {
-  applyLineDeltas,
   describeRemote,
   isSafeRepoPath,
   type KnownForgeHosts,
-  parseNumstatZ,
   parsePorcelainV2,
-  summarizeFiles,
 } from "./gitForge/gitParse.ts";
-import { commandFailure, runCommand } from "./gitForge/processRunner.ts";
+import { commandFailure } from "./gitForge/processRunner.ts";
 import { redactSecrets } from "./gitForge/redact.ts";
+import { runGit } from "./gitStatus/gitRunner.ts";
+import { makeKeyedCache } from "./gitStatus/keyedCache.ts";
+import {
+  inspectRepoStatus,
+  listRemotes,
+  type RepoStatusSnapshot,
+} from "./gitStatus/statusInspection.ts";
 
 export class GitServiceError extends Schema.TaggedError<GitServiceError>()("GitServiceError", {
   operation: Schema.String,
@@ -40,11 +45,53 @@ interface RepoInspection {
   readonly currentBranch: string;
 }
 
-const runGit = (cwd: string, args: ReadonlyArray<string>, timeoutMs?: number) =>
-  runCommand(["git", ...args], { cwd, ...(timeoutMs !== undefined ? { timeoutMs } : {}) });
+interface RootResolution {
+  readonly isRepo: boolean;
+  readonly rootPath: string;
+}
+
+const canonicalPath = (path: string): string => {
+  try {
+    return NodeFS.realpathSync(path);
+  } catch {
+    return NodePath.resolve(path);
+  }
+};
+
+const statStamp = (path: string): string => {
+  try {
+    const stat = NodeFS.statSync(path);
+    return `${stat.mtimeMs}:${stat.size}`;
+  } catch {
+    return "-";
+  }
+};
+
+const worktreeSignature = (root: string): string => {
+  const dotGit = NodePath.join(root, ".git");
+  let gitDir = dotGit;
+  try {
+    if (NodeFS.statSync(dotGit).isFile()) {
+      const match = /^gitdir:\s*(.+)$/m.exec(NodeFS.readFileSync(dotGit, "utf8"));
+      if (match?.[1] !== undefined) gitDir = NodePath.resolve(root, match[1].trim());
+    }
+  } catch {}
+  return [
+    statStamp(root),
+    statStamp(dotGit),
+    statStamp(NodePath.join(gitDir, "index")),
+    statStamp(NodePath.join(gitDir, "HEAD")),
+  ].join("|");
+};
 
 const BRANCH_LIST_TTL_MS = 3_000;
 const BRANCH_LIST_CAPACITY = 64;
+const STATUS_TTL_MS = 1_500;
+const ROOT_TTL_MS = 30_000;
+const REMOTES_TTL_MS = 15_000;
+const INSPECT_REPO_TTL_MS = 10_000;
+const CURRENT_BRANCH_TTL_MS = 5_000;
+const CACHE_CAPACITY = 128;
 const NETWORK_TIMEOUT_MS = 120_000;
 const LONG_TIMEOUT_MS = 600_000;
 
@@ -55,7 +102,7 @@ export class GitService extends Context.Service<
     readonly currentBranch: (cwd: string) => Effect.Effect<string | null>;
     /** Answers repeat calls for one repo within a few seconds from one shared git run. */
     readonly listBranches: (repoPath: string) => Effect.Effect<ReadonlyArray<GitBranchInfo>>;
-    /** Drops cached branch lists after a change made outside `checkout`, such as adding a worktree. */
+    /** Drops cached repository metadata and branch lists after a change made outside a service mutation. */
     readonly invalidateBranches: Effect.Effect<void>;
     readonly status: (cwd: string, known: KnownForgeHosts) => Effect.Effect<GitStatus>;
     readonly commit: (cwd: string, input: GitCommitInput) => Effect.Effect<string, GitServiceError>;
@@ -69,21 +116,50 @@ export class GitService extends Context.Service<
 >()("scuttle/server/GitService") {}
 
 const make = Effect.gen(function* () {
-  const currentBranch = Effect.fn("GitService.currentBranch")(function* (cwd: string) {
-    const result = yield* runGit(cwd, ["symbolic-ref", "--quiet", "HEAD"]);
+  const resolveRootFresh = Effect.fn("GitService.resolveRoot")(function* (resolved: string) {
+    const rootRes = yield* runGit(resolved, ["rev-parse", "--show-toplevel"]);
+    if (rootRes.exitCode !== 0) {
+      return { isRepo: false, rootPath: resolved } satisfies RootResolution;
+    }
+    const rootPath = rootRes.stdout.trim() || resolved;
+    return { isRepo: true, rootPath: canonicalPath(rootPath) } satisfies RootResolution;
+  });
+
+  const rootCache = yield* makeKeyedCache<RootResolution, never>({
+    ttlMs: ROOT_TTL_MS,
+    capacity: CACHE_CAPACITY,
+  });
+  const resolveRoot = (resolved: string) =>
+    rootCache.get(canonicalPath(resolved), resolveRootFresh(resolved));
+
+  const currentBranchFresh = Effect.fn("GitService.currentBranch")(function* (cwd: string) {
+    const result = yield* runGit(NodePath.resolve(cwd), ["symbolic-ref", "--quiet", "HEAD"]);
     const ref = result.stdout.trim();
     const prefix = "refs/heads/";
 
     return result.exitCode === 0 && ref.startsWith(prefix) ? ref.slice(prefix.length) : null;
   });
+  const currentBranchCache = yield* makeKeyedCache<string | null, never>({
+    ttlMs: CURRENT_BRANCH_TTL_MS,
+    capacity: CACHE_CAPACITY,
+  });
+  const checkoutKey = (root: RootResolution) =>
+    root.isRepo ? `${root.rootPath}\0${worktreeSignature(root.rootPath)}` : root.rootPath;
+  const currentBranch = Effect.fn("GitService.cachedBranch")(function* (cwd: string) {
+    const root = yield* resolveRoot(NodePath.resolve(cwd));
+    return yield* currentBranchCache.get(checkoutKey(root), currentBranchFresh(cwd));
+  });
 
-  const inspectRepo = Effect.fn("GitService.inspectRepo")(function* (dirPath: string) {
-    const resolved = NodePath.resolve(dirPath);
-    const rootRes = yield* runGit(resolved, ["rev-parse", "--show-toplevel"]);
-    if (rootRes.exitCode !== 0) {
-      return { isGitRepo: false, rootPath: resolved, defaultBranch: "main", currentBranch: "main" };
+  const inspectRepoFresh = Effect.fn("GitService.inspectRepo")(function* (root: RootResolution) {
+    if (!root.isRepo) {
+      return {
+        isGitRepo: false,
+        rootPath: root.rootPath,
+        defaultBranch: "main",
+        currentBranch: "main",
+      };
     }
-    const rootPath = rootRes.stdout.trim() || resolved;
+    const rootPath = root.rootPath;
     const [currentRef, originHead, branches] = yield* Effect.all(
       [
         currentBranch(rootPath),
@@ -115,6 +191,14 @@ const make = Effect.gen(function* () {
       defaultBranch,
       currentBranch: checkoutBranch,
     };
+  });
+  const inspectRepoCache = yield* makeKeyedCache<RepoInspection, never>({
+    ttlMs: INSPECT_REPO_TTL_MS,
+    capacity: CACHE_CAPACITY,
+  });
+  const inspectRepo = Effect.fn("GitService.cachedInspection")(function* (dirPath: string) {
+    const root = yield* resolveRoot(NodePath.resolve(dirPath));
+    return yield* inspectRepoCache.get(checkoutKey(root), inspectRepoFresh(root));
   });
 
   const listBranchesFresh = Effect.fn("GitService.listBranchesFresh")(function* (repoPath: string) {
@@ -177,17 +261,40 @@ const make = Effect.gen(function* () {
     timeToLive: `${BRANCH_LIST_TTL_MS} millis`,
   });
   const listBranches = (repoPath: string) => Cache.get(branchCache, repoPath);
-  const invalidateBranches = Cache.invalidateAll(branchCache);
+
+  const remotesCache = yield* makeKeyedCache<ReadonlyMap<string, string>, never>({
+    ttlMs: REMOTES_TTL_MS,
+    capacity: CACHE_CAPACITY,
+  });
+  const cachedRemotes = (root: string) => remotesCache.get(root, listRemotes(root));
+
+  const statusCache = yield* makeKeyedCache<RepoStatusSnapshot, never>({
+    ttlMs: STATUS_TTL_MS,
+    capacity: CACHE_CAPACITY,
+  });
+
+  const dropCaches = Effect.all(
+    [
+      Cache.invalidateAll(branchCache),
+      inspectRepoCache.invalidateAll,
+      currentBranchCache.invalidateAll,
+      rootCache.invalidateAll,
+      remotesCache.invalidateAll,
+      statusCache.invalidateAll,
+    ],
+    { discard: true },
+  );
 
   const requireRoot = Effect.fn("GitService.requireRoot")(function* (
     cwd: string,
     operation: string,
   ) {
-    const topLevel = yield* runGit(NodePath.resolve(cwd), ["rev-parse", "--show-toplevel"]);
-    if (topLevel.exitCode !== 0) {
+    const resolved = NodePath.resolve(cwd);
+    const root = yield* resolveRoot(resolved);
+    if (!root.isRepo) {
       return yield* new GitServiceError({ operation, detail: `${cwd} is not a Git repository.` });
     }
-    return topLevel.stdout.trim();
+    return root.rootPath;
   });
 
   const fail = (operation: string, result: Parameters<typeof commandFailure>[0]) =>
@@ -195,16 +302,6 @@ const make = Effect.gen(function* () {
       operation,
       detail: redactSecrets(commandFailure(result, `git ${operation} failed`)),
     });
-
-  const listRemotes = Effect.fn("GitService.listRemotes")(function* (root: string) {
-    const remoteUrls = yield* runGit(root, ["config", "--get-regexp", "^remote\\..*\\.url$"]);
-    const remotes = new Map<string, string>();
-    for (const line of remoteUrls.stdout.split(/\r?\n/)) {
-      const match = /^remote\.(.+)\.url (.+)$/.exec(line.trim());
-      if (match !== null) remotes.set(match[1]!, match[2]!);
-    }
-    return remotes;
-  });
 
   const pickRemoteName = (remotes: ReadonlyMap<string, string>, upstream: string | null) => {
     const upstreamRemote = upstream?.split("/")[0];
@@ -214,37 +311,28 @@ const make = Effect.gen(function* () {
   };
 
   const status = Effect.fn("GitService.status")(function* (cwd: string, known: KnownForgeHosts) {
-    const rootRes = yield* runGit(NodePath.resolve(cwd), ["rev-parse", "--show-toplevel"]);
-    if (rootRes.exitCode !== 0) return { kind: "not-a-repo" as const, path: cwd };
-    const root = rootRes.stdout.trim();
-    const [porcelain, unstaged, staged, remotes] = yield* Effect.all(
-      [
-        runGit(root, ["status", "--porcelain=v2", "--branch", "-z", "--untracked-files=all"]),
-        runGit(root, ["diff", "--numstat", "-z"]),
-        runGit(root, ["diff", "--cached", "--numstat", "-z"]),
-        listRemotes(root),
-      ],
+    const resolved = NodePath.resolve(cwd);
+    const root = yield* resolveRoot(resolved);
+    if (!root.isRepo) return { kind: "not-a-repo" as const, path: cwd };
+    const statusKey = checkoutKey(root);
+    const [snapshot, remotes] = yield* Effect.all(
+      [statusCache.get(statusKey, inspectRepoStatus(root.rootPath)), cachedRemotes(root.rootPath)],
       { concurrency: "unbounded" },
     );
-    const parsed = parsePorcelainV2(porcelain.stdout);
-    const files = applyLineDeltas(parsed.files, [
-      parseNumstatZ(unstaged.stdout),
-      parseNumstatZ(staged.stdout),
-    ]);
-    const remoteName = pickRemoteName(remotes, parsed.upstream);
+    const remoteName = pickRemoteName(remotes, snapshot.upstream);
     const remote: GitRemote | null =
       remoteName === null ? null : describeRemote(remoteName, remotes.get(remoteName)!, known);
     return {
       kind: "repo" as const,
-      branch: parsed.branch,
-      upstream: parsed.upstream,
-      ahead: parsed.ahead,
-      behind: parsed.behind,
-      hasCommits: parsed.hasCommits,
+      branch: snapshot.branch,
+      upstream: snapshot.upstream,
+      ahead: snapshot.ahead,
+      behind: snapshot.behind,
+      hasCommits: snapshot.hasCommits,
       remote,
       forge: remote?.forge ?? "none",
-      files,
-      summary: summarizeFiles(files),
+      files: snapshot.files,
+      summary: snapshot.summary,
     };
   });
 
@@ -288,7 +376,7 @@ const make = Effect.gen(function* () {
     }
     let args: ReadonlyArray<string> = ["push"];
     if (parsed.upstream === null) {
-      const remoteName = pickRemoteName(yield* listRemotes(root), null);
+      const remoteName = pickRemoteName(yield* cachedRemotes(root), null);
       if (remoteName === null) {
         return yield* new GitServiceError({
           operation: "push",
@@ -329,7 +417,6 @@ const make = Effect.gen(function* () {
       root,
       create ? ["switch", "-c", input.branch] : ["switch", input.branch],
     );
-    yield* invalidateBranches;
     if (switched.exitCode !== 0) return yield* fail("checkout", switched);
     return create ? `Created and switched to ${input.branch}` : `Switched to ${input.branch}`;
   });
@@ -338,12 +425,12 @@ const make = Effect.gen(function* () {
     inspectRepo,
     currentBranch,
     listBranches,
-    invalidateBranches,
+    invalidateBranches: dropCaches,
     status,
-    commit,
-    push,
-    pull,
-    checkout,
+    commit: (cwd, input) => commit(cwd, input).pipe(Effect.ensuring(dropCaches)),
+    push: (cwd) => push(cwd).pipe(Effect.ensuring(dropCaches)),
+    pull: (cwd) => pull(cwd).pipe(Effect.ensuring(dropCaches)),
+    checkout: (cwd, input) => checkout(cwd, input).pipe(Effect.ensuring(dropCaches)),
   });
 });
 

@@ -20,6 +20,23 @@ pub struct WslDistro {
     pub version: u32,
 }
 
+#[derive(Default)]
+pub struct DistroCache {
+    entry: Option<(u64, Vec<WslDistro>)>,
+}
+
+impl DistroCache {
+    pub fn get(&self, now_ms: u64, ttl_ms: u64) -> Option<Vec<WslDistro>> {
+        self.entry.as_ref().and_then(|(stored_ms, distros)| {
+            (now_ms.saturating_sub(*stored_ms) < ttl_ms).then(|| distros.clone())
+        })
+    }
+
+    pub fn store(&mut self, now_ms: u64, distros: Vec<WslDistro>) {
+        self.entry = Some((now_ms, distros));
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum StopSignal {
     Term,
@@ -428,5 +445,20 @@ mod tests {
         let env = forwarded_env(|key| (key == "SCUTTLE_TELEMETRY").then(|| "0".to_owned()));
 
         assert_eq!(env, [("SCUTTLE_TELEMETRY".to_owned(), "0".to_owned())]);
+    }
+
+    #[test]
+    fn caches_distro_listings_until_the_ttl_expires() {
+        let mut cache = DistroCache::default();
+        let distros = vec![WslDistro {
+            name: "Ubuntu".into(),
+            is_default: true,
+            state: "Running".into(),
+            version: 2,
+        }];
+        cache.store(1_000, distros.clone());
+
+        assert_eq!(cache.get(30_999, 30_000), Some(distros));
+        assert_eq!(cache.get(31_000, 30_000), None);
     }
 }

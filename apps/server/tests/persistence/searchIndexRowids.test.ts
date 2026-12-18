@@ -128,7 +128,7 @@ describe("full-text index rowids", () => {
     expect(alignedTurnRows(db)).toBe(2);
   });
 
-  it("boots a synced database without a per-turn backfill scan and repairs a missing row", () => {
+  it("boots a synced database without a per-turn backfill scan and repairs a missing row after marker invalidation", () => {
     const db = makeDb();
     const insert = db.query(
       `INSERT INTO turns (id, thread_id, seq, user_message, assistant_message, status, started_at, model_selection_json)
@@ -145,6 +145,7 @@ describe("full-text index rowids", () => {
     expect(performance.now() - startedAt).toBeLessThan(250);
 
     db.run("DELETE FROM turns_fts WHERE rowid = (SELECT rowid FROM turns WHERE id = 'turn-7')");
+    db.run("DELETE FROM scuttle_meta WHERE key='schema_cookie'");
     applyScuttleMigrations(db);
     expect(alignedTurnRows(db)).toBe(3_000);
   });

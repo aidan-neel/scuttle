@@ -65,6 +65,7 @@ async fn refuses_wsl_off_windows_without_touching_the_backend() {
 
 struct SlowDistros {
     answer: Arc<Notify>,
+    calls: Arc<Mutex<u32>>,
 }
 
 impl Launcher for SlowDistros {
@@ -74,7 +75,9 @@ impl Launcher for SlowDistros {
 
     fn list_distros(&self) -> BoxFuture<Vec<WslDistro>> {
         let answer = Arc::clone(&self.answer);
+        let calls = Arc::clone(&self.calls);
         Box::pin(async move {
+            *calls.lock().unwrap_or_else(PoisonError::into_inner) += 1;
             answer.notified().await;
             vec![WslDistro {
                 name: "Ubuntu".into(),
@@ -87,8 +90,9 @@ impl Launcher for SlowDistros {
 }
 
 #[tokio::test]
-async fn settles_the_local_backend_before_wsl_lists_its_distros() {
+async fn local_start_does_not_probe_wsl_distros() {
     let answer = Arc::new(Notify::new());
+    let calls = Arc::new(Mutex::new(0));
     let sink: Sink = Arc::new(|_| {});
     let inputs = ModeInputs {
         is_windows: true,
@@ -96,6 +100,7 @@ async fn settles_the_local_backend_before_wsl_lists_its_distros() {
     };
     let launcher = SlowDistros {
         answer: Arc::clone(&answer),
+        calls: Arc::clone(&calls),
     };
     let runtime = RuntimeController::new(
         Box::new(launcher),
@@ -108,23 +113,15 @@ async fn settles_the_local_backend_before_wsl_lists_its_distros() {
 
     let started = tokio::time::timeout(Duration::from_secs(1), runtime.start(false)).await;
     let settled = runtime.state();
-    answer.notify_one();
-    let listed = tokio::time::timeout(Duration::from_secs(1), async {
-        while !runtime.state().wsl_available {
-            tokio::time::sleep(Duration::from_millis(5)).await;
-        }
-    })
-    .await;
-    let state = runtime.state();
+    tokio::time::sleep(Duration::from_millis(20)).await;
+    let probed = *calls.lock().unwrap_or_else(PoisonError::into_inner);
     runtime.stop().await;
 
     assert!(started.is_ok(), "start waited for wsl.exe -l -v");
     assert_eq!(settled.active_mode, BackendMode::Local);
     assert_eq!(settled.error.as_deref(), Some("Local failed to start."));
     assert!(!settled.wsl_available);
-    assert!(listed.is_ok(), "the distro listing never reached the state");
-    assert_eq!(state.available_distros.len(), 1);
-    assert_eq!(state.preferred_wsl_distro.as_deref(), Some("Ubuntu"));
+    assert_eq!(probed, 0, "local start spawned wsl.exe -l -v");
 }
 
 struct Recording {

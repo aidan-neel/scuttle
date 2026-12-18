@@ -2,7 +2,6 @@ import * as Effect from "effect/Effect";
 import { defaultServerConfig } from "./config.ts";
 import { lockDesktopDatabase, publishDesktopEndpoint } from "./desktopEndpoint.ts";
 import { installProcessGuard } from "./processGuard.ts";
-import { hydrateShellPath } from "./providers/shellPath.ts";
 import { startScuttleServer } from "./server.ts";
 
 const isAddrInUseError = (err: unknown): boolean =>
@@ -29,7 +28,6 @@ const release =
   (endpoint || owned) && config.dbPath !== ":memory:"
     ? lockDesktopDatabase(config.dbPath)
     : undefined;
-void hydrateShellPath();
 const handle = await startWithFallback();
 const withdraw =
   endpoint && instance

@@ -305,15 +305,24 @@ function RemoteAgentRow({
   readonly actions: AgentRowActions;
 }) {
   const { controller } = row;
-  const state = useSyncExternalStore(
-    controller.store.subscribe,
-    controller.store.getState,
-    controller.store.getState,
-  );
+  const { store } = controller;
   const agent = row.agent;
-  const thread = threadIndex(state.threads).get(agent.primaryThreadId);
-  const delegations = state.agentWork[agent.id]?.delegations;
-  const waitingWorkers = waitingList(selectWaitingWorkers(state, agent));
+  const thread = useSyncExternalStore(
+    store.subscribe,
+    () => threadIndex(store.getState().threads).get(agent.primaryThreadId),
+    () => threadIndex(store.getState().threads).get(agent.primaryThreadId),
+  );
+  const delegations = useSyncExternalStore(
+    store.subscribe,
+    () => store.getState().agentWork[agent.id]?.delegations,
+    () => store.getState().agentWork[agent.id]?.delegations,
+  );
+  const waitingKey = useSyncExternalStore(
+    store.subscribe,
+    () => selectWaitingWorkers(store.getState(), agent),
+    () => selectWaitingWorkers(store.getState(), agent),
+  );
+  const waitingWorkers = waitingList(waitingKey);
   const status = resolveAgentActivityStatus(agent, thread, delegations, waitingWorkers.length);
 
   return (

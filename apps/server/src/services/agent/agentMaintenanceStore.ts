@@ -244,7 +244,7 @@ export const purgeOrphanedAgentRows = (db: Database): number => {
   ensureDelegationSchema(db);
   let removed = 0;
   db.transaction(() => {
-    for (const sql of ORPHAN_CLEANUP_SQL) removed += db.prepare(sql).run().changes;
+    for (const sql of ORPHAN_CLEANUP_SQL) removed += db.query(sql).run().changes;
   })();
   return removed;
 };

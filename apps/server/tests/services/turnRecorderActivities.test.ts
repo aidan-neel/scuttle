@@ -299,6 +299,21 @@ describe("turnRecorder activity writes", () => {
     }
   });
 
+  it("keeps deltas authoritative while usage is saved during active streaming", async () => {
+    const { bus, recorder, cleanup } = setup();
+    try {
+      await Bun.sleep(510);
+      recorder.handleEvent({ kind: "assistant.delta", text: "hello" });
+      recorder.handleEvent({ kind: "usage", usage: { inputTokens: 10, outputTokens: 1 } });
+      expect(bus.published.some((event) => event.kind === "thread.upserted")).toBe(true);
+      expect(bus.published.some((event) => event.kind === "turn.upserted")).toBe(false);
+      recorder.handleEvent({ kind: "assistant.replace", text: "updated", author: "model" });
+      expect(bus.published.filter((event) => event.kind === "turn.upserted")).toHaveLength(1);
+    } finally {
+      cleanup();
+    }
+  });
+
   it("broadcasts buffered activities and usage once, at settlement, when usage coalesces", () => {
     const { db, turn, bus, recorder, cleanup } = setup();
     try {

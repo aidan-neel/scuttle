@@ -2,6 +2,7 @@ import type { DesignFile, DesignFileDetail, DesignPresence } from "@scuttle/cont
 import { DesignFileId, isThreadId } from "@scuttle/shared/ids";
 import { resourceValue } from "@scuttle/client-runtime";
 import { useEffect, useState } from "react";
+import { createLruCache } from "@/lib/lruCache.ts";
 import { getPlatformApi, usePlatformEvents } from "@/lib/platformEvents.ts";
 import { createResourceCache } from "@/lib/resourceCache.ts";
 import {
@@ -45,7 +46,7 @@ export const warmDesignFile = (fileId: DesignFileId) => {
   if (resourceValue(designDetails.get(fileId)) === undefined) designDetails.refresh(fileId);
 };
 
-const designFilesCache = new Map<string, ReadonlyArray<DesignFile>>();
+const designFilesCache = createLruCache<string, ReadonlyArray<DesignFile>>(64);
 
 const initialState = (threadId: string): ThreadDesignState => ({
   threadId,

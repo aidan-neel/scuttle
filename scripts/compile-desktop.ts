@@ -1,13 +1,14 @@
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
-import { log, REPO_ARTIFACTS_DIR, rmWithRetry } from "./compile-desktop-shared.ts";
+import { log, REPO_ARTIFACTS_DIR, REPO_ROOT, rmWithRetry } from "./compile-desktop-shared.ts";
 import {
   DESKTOP_CHANNEL_META,
   DESKTOP_COMPILE_USAGE,
   parseDesktopCompileArgs,
 } from "./desktop-compile-args.ts";
 import { installDesktopBuild, uninstallDesktopApp } from "./desktop-install.ts";
-import { buildDesktopApp, platformOf, type TauriBuild } from "./desktop-tauri.ts";
+import { cleanStaleTargetResources } from "./desktop-payload.ts";
+import { buildDesktopApp, platformOf, TAURI_DIR_REL, type TauriBuild } from "./desktop-tauri.ts";
 import { isWindowsDesktopTarget } from "./desktop-wsl.ts";
 
 const copyReleaseArtifacts = async (build: TauriBuild): Promise<void> => {
@@ -34,6 +35,7 @@ const main = async (): Promise<void> => {
     return;
   }
 
+  await cleanStaleTargetResources(NodePath.join(REPO_ROOT, TAURI_DIR_REL));
   const build = await buildDesktopApp(meta, { updaterArtifacts: options.updaterArtifacts });
   await copyReleaseArtifacts(build);
   if (options.install) await installDesktopBuild(meta, build, options);

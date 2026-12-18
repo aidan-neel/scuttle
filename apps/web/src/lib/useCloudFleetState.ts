@@ -39,7 +39,9 @@ export function useCloudFleetState() {
 
   useEffect(() => {
     if (!userId) return;
-    const refresh = () => cache.refresh(userId);
+    const refresh = () => {
+      if (!document.hidden) cache.refreshIfStale(userId, 30_000);
+    };
     window.addEventListener("focus", refresh);
 
     return () => {

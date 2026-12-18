@@ -12,6 +12,7 @@ import { ISSUE_PRIORITY_META, ISSUE_STATE_META } from "@/components/issues/issue
 import { Icon, type UiIcon } from "@/components/ui/Icon.tsx";
 import { scopedKey, useWorkspaceTarget } from "@/lib/workspaceScope.ts";
 import type { WorkspaceTarget } from "@scuttle/client-runtime";
+import { createLruCache } from "@/lib/lruCache.ts";
 import { getPlatformApi } from "@/lib/platformEvents.ts";
 import { memoByRefs } from "@/lib/refMemo.ts";
 import { cn } from "@/lib/utils";
@@ -40,7 +41,7 @@ type PrEntry =
   | { readonly status: "ready"; readonly snapshot: PrSnapshot; readonly at: number }
   | { readonly status: "error" };
 
-const prCache = new Map<string, PrEntry>();
+const prCache = createLruCache<string, PrEntry>(128);
 const prInflight = new Set<string>();
 const prListeners = new Set<() => void>();
 

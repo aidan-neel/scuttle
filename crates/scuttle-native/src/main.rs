@@ -1,12 +1,14 @@
 use std::io::{self, BufRead, BufWriter, Write};
 use std::process::ExitCode;
 
-use scuttle_native::usage_scan::{ScanJob, ScanProvider, format_scan_output_line, scan_usage_jobs};
+use scuttle_native::usage_scan::{
+    ScanJob, ScanProvider, ScanRequest, format_scan_output_line, scan_usage_jobs_with_checkpoints,
+};
 use scuttle_native::{collect_host_snapshot, format_snapshot_json};
 
 fn run_scan_usage() -> ExitCode {
     let stdin = io::stdin();
-    let mut jobs = Vec::new();
+    let mut requests = Vec::new();
     for line in stdin.lock().lines() {
         let Ok(raw) = line else {
             break;
@@ -15,18 +17,29 @@ fn run_scan_usage() -> ExitCode {
         if trimmed.is_empty() {
             continue;
         }
-        let Some((provider_raw, path_raw)) = trimmed.split_once('\t') else {
+        let mut parts = trimmed.splitn(3, '\t');
+        let Some(provider_raw) = parts.next() else {
             continue;
         };
+        let Some(path_raw) = parts.next() else {
+            continue;
+        };
+        let checkpoint = parts
+            .next()
+            .filter(|value| !value.is_empty())
+            .map(ToOwned::to_owned);
         if let Some(provider) = ScanProvider::parse(provider_raw) {
-            jobs.push(ScanJob {
-                provider,
-                path: path_raw.to_owned(),
+            requests.push(ScanRequest {
+                job: ScanJob {
+                    provider,
+                    path: path_raw.to_owned(),
+                },
+                checkpoint,
             });
         }
     }
 
-    let outputs = scan_usage_jobs(&jobs);
+    let outputs = scan_usage_jobs_with_checkpoints(&requests);
     let stdout = io::stdout();
     let mut out = BufWriter::new(stdout.lock());
     for item in &outputs {

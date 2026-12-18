@@ -50,12 +50,23 @@ export interface WsEventBatcher {
   readonly dispose: () => void;
 }
 
+const subscriptions = new WeakMap<SubscribeFilter, ReadonlySet<string>>();
+
+export const subscriptionThreads = (filter: Extract<SubscribeFilter, { kind: "workers" }>) => {
+  let ids = subscriptions.get(filter);
+  if (!ids) {
+    ids = new Set(filter.threadIds);
+    subscriptions.set(filter, ids);
+  }
+  return ids;
+};
+
 export const matchesSubscribeFilter = (
   filter: SubscribeFilter,
   event: ServerPushEvent,
 ): boolean => {
   if (filter.kind === "all") return true;
-  const threadIds = new Set(filter.threadIds);
+  const threadIds = subscriptionThreads(filter);
 
   switch (event.kind) {
     case "thread.upserted":

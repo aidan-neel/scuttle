@@ -8,7 +8,7 @@ import {
   type ScuttleApiClient,
   type WsSupervisorHandle,
 } from "@scuttle/client-runtime";
-import type { ServerPushEvent, Thread, WorkspaceSnapshot } from "@scuttle/contracts";
+import type { ServerPushEvent, Thread } from "@scuttle/contracts";
 import type { AgentId, ProjectId } from "@scuttle/shared/ids";
 import type * as Option from "effect/Option";
 import { projectDraftKeys } from "@/components/home/composerDrafts.ts";
@@ -47,25 +47,8 @@ import { optimismFor, withOptimism } from "./optimisticStore.ts";
 import { createQueueActions } from "./queueActions.ts";
 import { createWorkspaceStore, type WorkspaceStore } from "./workspaceStore.ts";
 import { createWorkspaceSync, type WorkspaceSyncController } from "./workspaceSync.ts";
-import { scopedKey, targetBaseUrl } from "./workspaceScope.ts";
+import { LOCAL, scopedKey, targetBaseUrl } from "./workspaceScope.ts";
 import type { WorkspaceActions } from "./workspaceTypes.ts";
-
-interface PendingWorkspacePrefetch {
-  readonly baseUrl: string | undefined;
-  readonly promise: Promise<WorkspaceSnapshot>;
-}
-
-let pendingWorkspacePrefetch: PendingWorkspacePrefetch | null = null;
-
-export function prefetchInitialWorkspace(): void {
-  if (typeof window === "undefined" || pendingWorkspacePrefetch !== null) return;
-  const bridge = getDesktopBridge();
-  if (bridge !== null && bridge.info === undefined) return;
-  const baseUrl = bridge?.info?.serverUrl || undefined;
-  const promise = createScuttleApiClient(baseUrl).getWorkspace();
-  void promise.catch(() => undefined);
-  pendingWorkspacePrefetch = { baseUrl, promise };
-}
 
 export interface WorkspaceController {
   readonly target: WorkspaceTarget;
@@ -114,18 +97,10 @@ export const createWorkspaceController = (target: WorkspaceTarget): WorkspaceCon
   const dispatchPush = (event: ServerPushEvent) => store.dispatch({ kind: "push", event });
   const pushThread = (thread: Thread) => dispatchPush({ kind: "thread.upserted", thread });
 
-  const fetchWorkspace = async (options?: {
-    readonly allowPrefetch?: boolean;
-  }): Promise<boolean> => {
+  const fetchWorkspace = async (): Promise<boolean> => {
     const fetchGen = activeGeneration;
-    const prefetch = local ? pendingWorkspacePrefetch : null;
-    if (local) pendingWorkspacePrefetch = null;
     try {
-      const snapshot = await (options?.allowPrefetch === true &&
-      prefetch !== null &&
-      prefetch.baseUrl === resolvedBaseUrl
-        ? prefetch.promise
-        : api.getWorkspace());
+      const snapshot = await api.getWorkspace();
       if (activeGeneration !== fetchGen) return false;
       store.dispatch({
         kind: "loaded",
@@ -401,10 +376,6 @@ export const createWorkspaceController = (target: WorkspaceTarget): WorkspaceCon
       sync = createWorkspaceSync({
         fetchWorkspace,
         onDispatchBatch: dispatchEvents,
-        startImmediately:
-          local &&
-          pendingWorkspacePrefetch !== null &&
-          pendingWorkspacePrefetch.baseUrl === baseUrl,
       });
       syncController = sync;
       supervisor = createWsSupervisor({
@@ -449,3 +420,30 @@ export const createWorkspaceController = (target: WorkspaceTarget): WorkspaceCon
     start,
   };
 };
+
+let initial: { controller: WorkspaceController; stop: () => void } | null = null;
+
+// Open the event stream before taking the snapshot, even while the router is mounting.
+export function prefetchInitialWorkspace() {
+  if (typeof window === "undefined" || initial !== null) return;
+  const controller = createWorkspaceController(LOCAL);
+  initial = { controller, stop: controller.start() };
+}
+
+export const initialWorkspaceController = () =>
+  initial?.controller ?? createWorkspaceController(LOCAL);
+
+export function attachLocal(controller: WorkspaceController) {
+  if (initial?.controller !== controller) return controller.start();
+  const attached = initial;
+  initial = null;
+  return () => {
+    // StrictMode immediately reattaches effects in the same task.
+    initial = attached;
+    queueMicrotask(() => {
+      if (initial !== attached) return;
+      initial = null;
+      attached.stop();
+    });
+  };
+}

@@ -1,11 +1,16 @@
 import { DEFAULT_SPEECH_SETTINGS } from "@scuttle/contracts";
 import { Link } from "@tanstack/react-router";
+import { useEffect } from "react";
 import { useVoice } from "@/speech/VoiceContext.tsx";
 import { Kbd, SettingsGroup } from "./primitives.tsx";
 import { ShortcutRecorder } from "./ShortcutRecorder.tsx";
 
 export function DictationShortcutGroup() {
   const voice = useVoice();
+  const voiceController = voice?.controller ?? null;
+  useEffect(() => {
+    if (voiceController !== null) void voiceController.refresh().catch(() => undefined);
+  }, [voiceController]);
   if (voice === null) return null;
   const { controller, snapshot } = voice;
   if (snapshot.status !== null && !snapshot.status.supported) return null;

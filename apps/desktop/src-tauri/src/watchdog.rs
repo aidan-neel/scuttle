@@ -1,13 +1,14 @@
 use std::time::Duration;
 
 pub const INTERVAL: Duration = Duration::from_secs(4);
+pub const HEALTHY_INTERVAL: Duration = Duration::from_secs(15);
 pub const RETRY: Duration = Duration::from_secs(1);
 pub const HEALTH_TIMEOUT: Duration = Duration::from_millis(2_500);
 const FAILURES_BEFORE_RESTART: u32 = 3;
 const BACKOFF_BASE_MS: u64 = 250;
 const BACKOFF_MAX_MS: u64 = 15_000;
 const HEALTHY_RESET_MS: u64 = 60_000;
-const RESUME_GAP_MS: u64 = 10_000;
+pub const RESUME_GAP_MS: u64 = 10_000;
 const RESUME_GRACE_MS: u64 = 30_000;
 
 /// `min(15s, 250ms * 2^attempt)`.

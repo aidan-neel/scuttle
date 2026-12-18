@@ -75,6 +75,19 @@ export const removeOptimisticTurn = (detail: ThreadDetail, turnId: string): Thre
 };
 
 const THREAD_DETAILS_CACHE_LIMIT = 12;
+const THREAD_DETAILS_BYTES = 32 * 1024 * 1024;
+const weights = new WeakMap<object, number>();
+
+function estimatedBytes(value: unknown): number {
+  if (typeof value === "string") return value.length * 2;
+  if (value === null || typeof value !== "object") return 8;
+  const cached = weights.get(value);
+  if (cached !== undefined) return cached;
+  let size = 32;
+  for (const item of Object.values(value)) size += 16 + estimatedBytes(item);
+  weights.set(value, size);
+  return size;
+}
 
 export const touchThreadDetail = (
   threadDetails: Readonly<Record<string, ThreadDetail>>,
@@ -82,23 +95,38 @@ export const touchThreadDetail = (
   detail: ThreadDetail,
   activeThreadId: string | null,
 ): Readonly<Record<string, ThreadDetail>> => {
-  const keys = Object.keys(threadDetails);
-  const existing = Object.hasOwn(threadDetails, threadId);
-  let skipCount = keys.length + (existing ? 0 : 1) - THREAD_DETAILS_CACHE_LIMIT;
-  const next: Record<string, ThreadDetail> = {};
-  for (const key of keys) {
-    if (key === threadId) continue;
-    if (skipCount > 0 && key !== activeThreadId) {
-      skipCount -= 1;
-      continue;
-    }
-    const entry = threadDetails[key];
-    if (entry !== undefined) {
-      next[key] = entry;
-    }
-  }
+  const next: Record<string, ThreadDetail> = { ...threadDetails };
+  delete next[threadId];
   next[threadId] = detail;
-  return next;
+  return trimThreadDetails(next, activeThreadId);
+};
+
+export const activateThreadDetail = (
+  details: Readonly<Record<string, ThreadDetail>>,
+  id: string | null,
+) => {
+  if (id !== null && details[id] !== undefined)
+    return touchThreadDetail(details, id, details[id], id);
+  return trimThreadDetails(details, id);
+};
+
+const trimThreadDetails = (
+  details: Readonly<Record<string, ThreadDetail>>,
+  activeThreadId: string | null,
+) => {
+  const entries = Object.entries(details);
+  let remaining = entries.length;
+  let bytes = entries.reduce((total, [, entry]) => total + estimatedBytes(entry), 0);
+  let trimmed: Record<string, ThreadDetail> | undefined;
+  for (const [id, entry] of entries) {
+    if (remaining <= THREAD_DETAILS_CACHE_LIMIT && bytes <= THREAD_DETAILS_BYTES) break;
+    if (id === activeThreadId) continue;
+    trimmed ??= { ...details };
+    delete trimmed[id];
+    remaining--;
+    bytes -= estimatedBytes(entry);
+  }
+  return trimmed ?? details;
 };
 
 const mergeRunningTurns = (existing: ThreadDetail, incoming: ThreadDetail): ThreadDetail => {
@@ -276,10 +304,15 @@ export const applyPendingTurnDeltas = (
   for (const [threadId, turnsMap] of pendingByThread) {
     const detail = nextThreadDetails[threadId];
     if (detail === undefined) continue;
-    let changed = false;
-    const turns = detail.turns.map((turn): ThreadTurn => {
+    let turns: ThreadTurn[] | undefined;
+    let growth = 0;
+    let remaining = turnsMap.size;
+    for (let index = detail.turns.length - 1; index >= 0 && remaining > 0; index--) {
+      const turn = detail.turns[index];
+      if (!turn) continue;
       const delta = turnsMap.get(turn.id);
-      if (delta === undefined) return turn;
+      if (delta === undefined) continue;
+      remaining--;
       const nextAssistant =
         delta.assistant !== null
           ? applyChannelDelta(turn.assistantMessage, delta.assistant.text, delta.assistant.offset)
@@ -289,22 +322,21 @@ export const applyPendingTurnDeltas = (
           ? applyChannelDelta(turn.thinkingText, delta.thinking.text, delta.thinking.offset)
           : turn.thinkingText;
       if (nextAssistant === turn.assistantMessage && nextThinking === turn.thinkingText) {
-        return turn;
+        continue;
       }
-      changed = true;
-      return {
-        ...turn,
-        assistantMessage: nextAssistant,
-        thinkingText: nextThinking,
-      };
-    });
-    if (changed) {
-      nextThreadDetails = touchThreadDetail(
-        nextThreadDetails,
-        threadId,
-        { ...detail, turns },
-        activeThreadId,
-      );
+      turns ??= detail.turns.slice();
+      growth +=
+        2 *
+        (nextAssistant.length -
+          turn.assistantMessage.length +
+          nextThinking.length -
+          turn.thinkingText.length);
+      turns[index] = { ...turn, assistantMessage: nextAssistant, thinkingText: nextThinking };
+    }
+    if (turns) {
+      const updated = { ...detail, turns };
+      weights.set(updated, estimatedBytes(detail) + growth);
+      nextThreadDetails = touchThreadDetail(nextThreadDetails, threadId, updated, activeThreadId);
     }
   }
   pendingByThread.clear();

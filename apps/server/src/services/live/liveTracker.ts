@@ -8,6 +8,7 @@ import {
 } from "@scuttle/contracts";
 import { cleanOutputLine } from "@scuttle/shared/livePhrase";
 import { bumpResponseCacheMemoryVersion } from "../../responseCache.ts";
+import { Transcript } from "../liveTurnBuffer.ts";
 import { liveThreadIdOf, nextLive } from "./liveReducer.ts";
 
 export const LIVE_OUTPUT_PUSH_MS = 1_000;
@@ -23,7 +24,7 @@ interface OutputBuffer {
   readonly activityId: string;
   lines: number;
   tail: Array<string>;
-  partial: string;
+  partial: Transcript;
   lastOutputAt: string;
 }
 
@@ -49,18 +50,21 @@ const absorb = (buffer: OutputBuffer, text: string, mode: LiveOutputMode) => {
   if (mode === "replace") {
     buffer.lines = 0;
     buffer.tail = [];
-    buffer.partial = "";
+    buffer.partial = new Transcript();
   }
-  const pieces = (buffer.partial + text).split("\n");
-  buffer.partial = pieces.pop() ?? "";
-  for (const line of pieces) {
+  let start = 0;
+  for (let end = text.indexOf("\n"); end !== -1; end = text.indexOf("\n", start)) {
+    buffer.partial.append(text.slice(start, end));
+    pushTail(buffer.tail, buffer.partial.read());
+    buffer.partial = new Transcript();
     buffer.lines += 1;
-    pushTail(buffer.tail, line);
+    start = end + 1;
   }
+  buffer.partial.append(text.slice(start));
 };
 
 const outputOf = (buffer: OutputBuffer): LiveOutput => {
-  const partial = cleanOutputLine(buffer.partial);
+  const partial = cleanOutputLine(buffer.partial.read());
   const pending = partial.trim().length > 0;
   return {
     lines: buffer.lines + (pending ? 1 : 0),
@@ -207,7 +211,7 @@ export const makeLiveTracker = (input: {
     if (live?.activity.kind !== "tool" || live.activity.activityId !== activityId) return;
     let buffer = outputs.get(threadId);
     if (buffer?.activityId !== activityId) {
-      buffer = { activityId, lines: 0, tail: [], partial: "", lastOutputAt: "" };
+      buffer = { activityId, lines: 0, tail: [], partial: new Transcript(), lastOutputAt: "" };
       outputs.set(threadId, buffer);
     }
     absorb(buffer, text, mode);

@@ -32,6 +32,7 @@ impl RuntimeController {
                 }
 
                 let started = self.now_ms();
+                let resumed = started.saturating_sub(due) > watchdog::RESUME_GAP_MS;
                 let healthy = server.healthy(&self.http, watchdog::HEALTH_TIMEOUT).await;
                 if !self.is_current(generation) {
                     return;
@@ -42,7 +43,11 @@ impl RuntimeController {
                         if reset_backoff {
                             self.reset_restart_attempt();
                         }
-                        delay = watchdog::INTERVAL;
+                        delay = if resumed {
+                            watchdog::INTERVAL
+                        } else {
+                            watchdog::HEALTHY_INTERVAL
+                        };
                     }
                     Verdict::Retry => delay = watchdog::RETRY,
                     Verdict::Restart => {

@@ -1,5 +1,7 @@
 pub mod json_cursor;
+pub mod usage_checkpoint;
 pub mod usage_scan;
+mod usage_scanners;
 
 use std::fmt;
 

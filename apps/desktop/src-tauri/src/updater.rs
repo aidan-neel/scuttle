@@ -22,7 +22,8 @@ use crate::window::MAIN_LABEL;
 pub const EVENT: &str = "scuttle://update-state";
 const FIRST_CHECK_DELAY: Duration = Duration::from_secs(4);
 const CHECK_INTERVAL: Duration = Duration::from_secs(30 * 60);
-const AUTO_POLL_INTERVAL: Duration = Duration::from_secs(30);
+const AUTO_POLL_ACTIVE_INTERVAL: Duration = Duration::from_secs(30);
+const AUTO_POLL_IDLE_INTERVAL: Duration = Duration::from_secs(2 * 60);
 const AUTO_STATUS_TIMEOUT: Duration = Duration::from_secs(3);
 const FORCED_CHECK_COOLDOWN: Duration = Duration::from_secs(3 * 60);
 const APPLY_RETRY_COOLDOWN: Duration = Duration::from_secs(5 * 60);
@@ -52,6 +53,15 @@ fn now() -> String {
     OffsetDateTime::now_utc()
         .format(&Rfc3339)
         .unwrap_or_default()
+}
+
+fn auto_poll_delay(state: &UpdateState) -> Duration {
+    match state.status {
+        Status::Available | Status::Ready | Status::Downloading | Status::Applying => {
+            AUTO_POLL_ACTIVE_INTERVAL
+        }
+        _ => AUTO_POLL_IDLE_INTERVAL,
+    }
 }
 
 impl UpdateController {
@@ -114,14 +124,15 @@ impl UpdateController {
 
         let poller = Arc::clone(self);
         tauri::async_runtime::spawn(async move {
-            tokio::time::sleep(AUTO_POLL_INTERVAL).await;
+            tokio::time::sleep(AUTO_POLL_ACTIVE_INTERVAL).await;
             let mut last_forced_check: Option<Instant> = None;
             let mut last_failed_apply: Option<Instant> = None;
             loop {
                 poller
                     .poll_auto_install(&mut last_forced_check, &mut last_failed_apply)
                     .await;
-                tokio::time::sleep(AUTO_POLL_INTERVAL).await;
+                let delay = auto_poll_delay(&poller.state());
+                tokio::time::sleep(delay).await;
             }
         });
     }
@@ -438,5 +449,28 @@ impl UpdateController {
         self.set(current.on_track(track));
 
         Ok(self.check_locked(false).await)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::update_state::Release;
+
+    #[test]
+    fn polls_slowly_while_idle_and_faster_while_an_update_is_waiting() {
+        let idle = UpdateState::idle("0.9.1", Track::Stable);
+        let available = idle.clone().available(
+            Release {
+                version: "0.9.2".into(),
+                notes: None,
+                url: "https://example.test/v0.9.2".into(),
+            },
+            "2026-01-01T00:00:00Z".into(),
+        );
+
+        assert_eq!(auto_poll_delay(&idle), AUTO_POLL_IDLE_INTERVAL);
+        assert_eq!(auto_poll_delay(&available), AUTO_POLL_ACTIVE_INTERVAL);
+        assert!(AUTO_POLL_IDLE_INTERVAL > AUTO_POLL_ACTIVE_INTERVAL);
     }
 }

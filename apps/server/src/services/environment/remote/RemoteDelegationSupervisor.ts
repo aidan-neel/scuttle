@@ -37,7 +37,12 @@ import {
   readRemoteDelegationById,
   saveRemoteRequest,
 } from "./remoteDelegationStore.ts";
-import { drainRemoteOutbox, enqueueRemoteCancel } from "./remoteOutbox.ts";
+import {
+  drainRemoteOutbox,
+  enqueueRemoteCancel,
+  onOutboxEnqueue,
+  outboxDelay,
+} from "./remoteOutbox.ts";
 
 interface ParentHooks {
   readonly delegationLeftActive: (id: ThreadId) => void;
@@ -182,18 +187,29 @@ const make = Effect.gen(function* () {
     }
 
     for (const change of changes) publish(change);
-    if (changes.some((change) => !change.becameTerminal)) trigger(env);
+    if (changes.some((change) => !change.becameTerminal)) {
+      trigger(env);
+      wakeOutbox();
+    }
 
     return changes;
   };
 
+  const recoveryWake = yield* Queue.sliding<void>(1);
+  const outboxWake = yield* Queue.sliding<void>(1);
+  const wakeOutbox = () => Queue.offerUnsafe(outboxWake, undefined);
+  const detach = onOutboxEnqueue(db, wakeOutbox);
   const recover = Effect.fn("RemoteDelegationSupervisor.recover")(function* () {
-    for (const request of listPendingRemoteRequests(db)) {
+    const requests = listPendingRemoteRequests(db);
+    for (const request of requests) {
       if (sending.has(request.requestId)) continue;
       const { origin, requestId } = request;
       const result = yield* fetchWorkers(request.environment.id, { origin, requestId });
       if (result._tag === "Success") adopt(request, result.success);
     }
+    if (requests.length) return yield* Effect.sleep(5000);
+    const signal = yield* Queue.take(recoveryWake).pipe(Effect.timeoutOption(30_000));
+    if (signal._tag === "Some") yield* Effect.sleep(5000);
   });
 
   const reconcile = Effect.fn("RemoteDelegationSupervisor.reconcile")(function* (
@@ -317,21 +333,30 @@ const make = Effect.gen(function* () {
     }
     yield* Effect.forkIn(Effect.forever(processNext), scope);
     yield* Effect.forkIn(Effect.forever(poll.pipe(Effect.andThen(Effect.sleep(60_000)))), scope);
-    yield* Effect.forkIn(Effect.forever(recover().pipe(Effect.andThen(Effect.sleep(5000)))), scope);
+    yield* Effect.forkIn(Effect.forever(recover()), scope);
     yield* Effect.forkIn(
-      Effect.forever(drainRemoteOutbox(db, client).pipe(Effect.andThen(Effect.sleep(1000)))),
+      Effect.forever(
+        Effect.gen(function* () {
+          yield* drainRemoteOutbox(db, client);
+          const delay = watchers.size ? 1000 : outboxDelay(db);
+          const signal = yield* Queue.take(outboxWake).pipe(Effect.timeoutOption(delay));
+          if (signal._tag === "Some") yield* Effect.sleep(1000);
+        }),
+      ),
       scope,
     );
   });
 
   const unsubscribe = bus.subscribe((event) => {
     if (event.kind !== "thread.deleted") return;
+    wakeOutbox();
     for (const env of watchers.keys()) {
       if (!listLiveRemoteDelegationsByEnv(db, env).length) unwatch(env);
     }
   });
   yield* Effect.addFinalizer(() =>
     Effect.sync(() => {
+      detach();
       unsubscribe();
       for (const env of watchers.keys()) unwatch(env);
     }),
@@ -350,7 +375,10 @@ const make = Effect.gen(function* () {
       saveRemoteRequest(db, request);
       sending.add(request.requestId);
     },
-    finish: (id: string) => sending.delete(id),
+    finish: (id: string) => {
+      Queue.offerUnsafe(recoveryWake, undefined);
+      return sending.delete(id);
+    },
     refresh: (env: EnvironmentId, id: string) =>
       Effect.suspend(() => {
         const ids = requested.get(env) ?? new Set<string>();

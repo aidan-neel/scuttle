@@ -2,6 +2,7 @@ import { scopedKey, useWorkspaceTarget } from "@/lib/workspaceScope.ts";
 import { type WorkspaceTarget, describeApiError, type GitTargetRef } from "@scuttle/client-runtime";
 import type { GitStatus } from "@scuttle/contracts";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { createLruCache } from "@/lib/lruCache.ts";
 import { getGitApi } from "./gitApi.ts";
 
 export interface GitStatusState {
@@ -19,8 +20,11 @@ interface CachedGitStatus {
   readonly fetchedAt: number;
 }
 
-const statusCache = new Map<string, CachedGitStatus>();
-const lastRefreshKeys = new Map<string, string>();
+const statusCache = createLruCache<string, CachedGitStatus>(64);
+const lastRefreshKeys = createLruCache<string, string>(256, {
+  maxWeight: 64 * 1024,
+  weigh: (key, value) => key.length + value.length,
+});
 const inFlightRequests = new Map<string, Promise<GitStatus>>();
 
 const targetCacheKey = (target: GitTargetRef) => `${target.projectId}:${target.threadId ?? ""}`;

@@ -224,11 +224,16 @@ export function SelfDevRuntimeController() {
   const restartAttemptRef = useRef<string | null>(null);
 
   useEffect(() => {
-    void refreshSelfDevStatus();
-    return subscribePlatformEvents((event) => {
+    const timer = setTimeout(() => void refreshSelfDevStatus(), 500);
+    const unsubscribe = subscribePlatformEvents((event) => {
       if (event.kind !== "selfDev.status") return;
+      clearTimeout(timer);
       setState({ status: event.status, loading: false });
     });
+    return () => {
+      clearTimeout(timer);
+      unsubscribe();
+    };
   }, []);
 
   useEffect(() => {

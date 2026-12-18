@@ -8,6 +8,7 @@ import { threadDestination } from "@/lib/workspaceScope.ts";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { motion, useReducedMotion } from "motion/react";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { useDeferredReady } from "@/components/ui/useDeferredReady.ts";
 import {
   Composer,
   type ComposerHandle,
@@ -16,7 +17,8 @@ import {
 import type { ComposerSubmitOutcome } from "@/components/home/ComposerBottomBar.tsx";
 import { ScuttleLogo } from "@/components/ui/ScuttleLogo.tsx";
 import { NewThreadEnvironmentPill } from "@/components/home/ComposerEnvironmentPill.tsx";
-import { warmFolderListing, warmHomeListing } from "@/components/home/useFolderListings.ts";
+import { warmHomeListing } from "@/components/home/useFolderListings.ts";
+import { useWarmListings } from "@/components/home/useWarmListings.ts";
 import { useNewThreadCheckout } from "@/components/home/NewThreadCheckout.tsx";
 import {
   type EnvironmentPick,
@@ -37,7 +39,7 @@ import { COMPOSER_ID } from "@/components/shell/composerIds.ts";
 import { LazyAddProjectDialog } from "@/components/shell/lazyDialogs.ts";
 import { LazyMount } from "@/components/ui/LazyMount.tsx";
 import { easeOut } from "@/lib/motion.ts";
-import { isSoftwareRenderer } from "@/lib/renderMode.ts";
+import { useRenderMode } from "@/lib/renderMode.ts";
 import { registerHomeComposer } from "@/lens/homeDraftBridge.ts";
 import { useEnvironmentProviders } from "@/lib/useEnvironmentProviders.ts";
 import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
@@ -109,18 +111,7 @@ export function HomePage() {
 
   const filesRoot = target.project?.path;
 
-  useEffect(() => {
-    const warm = () => {
-      warmHomeListing(listDirectory);
-      if (filesRoot !== undefined) warmFolderListing(listDirectory, filesRoot);
-    };
-    if (typeof requestIdleCallback !== "function") {
-      const timer = setTimeout(warm, 1_500);
-      return () => clearTimeout(timer);
-    }
-    const handle = requestIdleCallback(warm, { timeout: 4_000 });
-    return () => cancelIdleCallback(handle);
-  }, [listDirectory, filesRoot]);
+  useWarmListings(listDirectory, filesRoot);
 
   useEffect(() => {
     if (!activeProject) return;
@@ -192,12 +183,14 @@ export function HomePage() {
     }
   };
 
-  const software = isSoftwareRenderer();
+  const renderMode = useRenderMode();
+  const software = renderMode === "software";
+  const backdropReady = useDeferredReady(ditherBackground && renderMode === "hardware");
   const reducedMotion = useReducedMotion() === true;
 
   return (
     <div className="group/home relative flex min-h-0 flex-1 flex-col">
-      {ditherBackground && !software && (
+      {backdropReady && (
         <motion.div
           initial={reducedMotion ? false : { opacity: 0 }}
           animate={{ opacity: 1 }}
