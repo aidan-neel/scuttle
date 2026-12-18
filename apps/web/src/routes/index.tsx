@@ -2,10 +2,12 @@ import {
   contextWindowFor,
   type GitBranchInfo,
   type InteractionMode,
+  type Project,
   type RuntimeMode,
 } from "@scuttle/contracts";
-import { threadDestination } from "@/lib/workspaceScope.ts";
-import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { describeApiError } from "@scuttle/client-runtime";
+import { agentLocation, threadDestination } from "@/lib/workspaceScope.ts";
+import { createFileRoute, useNavigate, useRouter, useRouterState } from "@tanstack/react-router";
 import { motion, useReducedMotion } from "motion/react";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { useDeferredReady } from "@/components/ui/useDeferredReady.ts";
@@ -23,6 +25,8 @@ import { useNewThreadCheckout } from "@/components/home/NewThreadCheckout.tsx";
 import {
   type EnvironmentPick,
   FOLLOW_PROJECT,
+  type HomeTargetOverride,
+  resolveHomeTargetMode,
   newThreadEnvironment,
   projectsOn,
   resolveNewThreadTarget,
@@ -54,6 +58,28 @@ export const Route = createFileRoute("/")({ component: HomePage });
 
 export function HomePage() {
   const navigate = useNavigate();
+  const router = useRouter();
+  const isExplicitNewThread = useRouterState({
+    select: (s) => s.location.state.newThread === true,
+  });
+  const [override, setOverride] = useState<HomeTargetOverride>("auto");
+  // Re-selecting Home or New thread can reuse the same history key.
+  useEffect(
+    () =>
+      router.subscribe("onBeforeNavigate", ({ toLocation }) => {
+        if (toLocation.pathname === "/") setOverride("auto");
+      }),
+    [router],
+  );
+  const agents = useWorkspaceSelector((s) => s.agents);
+  const defaultAgent = agents.find((agent) => agent.isDefault) ?? null;
+  const master =
+    resolveHomeTargetMode(defaultAgent, isExplicitNewThread, override) === "master-agent"
+      ? defaultAgent
+      : null;
+  const primaryThread = useWorkspaceSelector(
+    (s) => master && s.threads.find((thread) => thread.id === master.primaryThreadId),
+  );
   const projects = useWorkspaceSelector((s) => s.projects);
   const selectedProjectId = useWorkspaceSelector((s) => s.selectedProjectId);
   const branchesByProject = useWorkspaceSelector((s) => s.branchesByProject);
@@ -62,6 +88,9 @@ export function HomePage() {
     loadBranches,
     setDefaultModelSelection,
     createThread,
+    updateAgent,
+    updateThread,
+    sendTurn,
     ensureScratchProject,
     listDirectory,
   } = useWorkspaceActions();
@@ -85,12 +114,21 @@ export function HomePage() {
     return registerHomeComposer(handle);
   }, []);
 
+  const chooseProject = (project: Project) => {
+    setOverride("project");
+    setEnvironmentPick(FOLLOW_PROJECT);
+    setScratchChosen(false);
+    selectProject(project.id);
+  };
+
   const openAddProject = () => {
     warmHomeListing(listDirectory);
     setAddProjectOpen(true);
   };
 
-  const environment = newThreadEnvironment(environmentPick, projects, selectedProjectId);
+  const environment = master
+    ? null
+    : newThreadEnvironment(environmentPick, projects, selectedProjectId);
   const { providers, defaultModelSelection } = useEnvironmentProviders(environment?.id ?? null);
   const [remoteModelOverride, setRemoteModelOverride] = useState<{
     readonly envId: string;
@@ -106,10 +144,10 @@ export function HomePage() {
     selectedProjectId,
     scratchChosen,
   });
-  const activeProject = target.kind === "project" ? target.project : null;
+  const activeProject = !master && target.kind === "project" ? target.project : null;
   const checkout = useNewThreadCheckout(activeProject);
 
-  const filesRoot = target.project?.path;
+  const filesRoot = master?.projectPath ?? target.project?.path;
 
   useWarmListings(listDirectory, filesRoot);
 
@@ -159,22 +197,36 @@ export function HomePage() {
   ): Promise<ComposerSubmitOutcome | void> => {
     setSubmitError(null);
     try {
+      const turn = {
+        prompt: payload.prompt,
+        modelSelection: payload.modelSelection,
+        ...(payload.attachments.length > 0 ? { attachments: [...payload.attachments] } : {}),
+        ...(payload.promptChips.length > 0 ? { promptChips: [...payload.promptChips] } : {}),
+      };
+      if (master) {
+        if (
+          primaryThread?.interactionMode !== interactionMode ||
+          primaryThread.runtimeMode !== runtimeMode
+        ) {
+          await updateThread(master.primaryThreadId, { interactionMode, runtimeMode });
+        }
+        await sendTurn(master.primaryThreadId, turn);
+        await navigate(agentLocation(master.id));
+        return;
+      }
       const project = target.project ?? (await ensureScratchProject(environment?.id ?? null));
       if (activeProject === null) selectProject(project.id);
       const compactAtTokens = readCompactAtOverride(contextWindowFor(payload.modelSelection.model));
       const detail = await createThread({
         projectId: project.id,
-        prompt: payload.prompt,
+        ...turn,
         ...(activeProject === null
           ? { runtime: "local", branch: project.defaultBranch }
           : checkout.fields(effectiveBranch)),
-        modelSelection: payload.modelSelection,
         runtimeMode,
         interactionMode,
         ...(compactAtTokens === null ? {} : { compactAtTokens }),
         ...(environment === null ? {} : { environmentId: environment.id }),
-        ...(payload.attachments.length > 0 ? { attachments: [...payload.attachments] } : {}),
-        ...(payload.promptChips.length > 0 ? { promptChips: [...payload.promptChips] } : {}),
       });
       await navigate(threadDestination(detail.thread));
     } catch (error) {
@@ -206,7 +258,7 @@ export function HomePage() {
         ref={canvasRef}
         className="flex min-h-0 flex-1 flex-col items-center overflow-y-auto px-4 py-12"
       >
-        <h1 className="sr-only">New thread</h1>
+        <h1 className="sr-only">{master?.name ?? "New thread"}</h1>
         <motion.div
           initial={software ? false : { opacity: 0 }}
           animate={{ opacity: 1 }}
@@ -227,9 +279,19 @@ export function HomePage() {
             ref={composerRef}
             draftKey="home"
             providers={providers}
-            modelSelection={activeModelSelection}
+            placeholder={
+              master ? `Message ${master.name}, / for commands, @ for context` : undefined
+            }
+            modelSelection={master?.modelSelection ?? activeModelSelection}
             onModelSelectionChange={(selection) => {
-              if (environment !== null) {
+              if (master) {
+                setSubmitError(null);
+                void updateAgent(master.id, { modelSelection: selection }).catch(
+                  (error: unknown) => {
+                    setSubmitError(describeApiError(error, "Could not update model."));
+                  },
+                );
+              } else if (environment !== null) {
                 setRemoteModelOverride({ envId: environment.id, selection });
               } else {
                 setDefaultModelSelection(selection);
@@ -241,13 +303,19 @@ export function HomePage() {
             runtimeMode={runtimeMode}
             onRuntimeModeChange={setRuntimeMode}
             project={{
+              masterAgent: defaultAgent
+                ? {
+                    agent: defaultAgent,
+                    selected: master !== null,
+                    onSelect: () => setOverride("master"),
+                  }
+                : undefined,
               projects: environmentProjects,
               activeProject,
-              onSelectProject: (project) => {
-                setScratchChosen(false);
-                selectProject(project.id);
-              },
+              onSelectProject: chooseProject,
               onSelectScratch: () => {
+                setOverride("project");
+                setEnvironmentPick({ kind: "chosen", binding: environment });
                 const scratch = scratchProjectOn(projects, environment);
                 setScratchChosen(scratch === null);
                 if (scratch !== null) selectProject(scratch.id);
@@ -255,16 +323,22 @@ export function HomePage() {
               onAddProject: openAddProject,
             }}
             environment={
-              <NewThreadEnvironmentPill
-                value={environment}
-                onValueChange={(binding) => setEnvironmentPick({ kind: "chosen", binding })}
-              />
+              master ? undefined : (
+                <NewThreadEnvironmentPill
+                  value={environment}
+                  onValueChange={(binding) => setEnvironmentPick({ kind: "chosen", binding })}
+                />
+              )
             }
             filesRoot={filesRoot}
           />
         </motion.div>
         <LazyMount when={addProjectOpen} onDismiss={() => setAddProjectOpen(false)}>
-          <LazyAddProjectDialog open={addProjectOpen} onOpenChange={setAddProjectOpen} />
+          <LazyAddProjectDialog
+            onAdded={chooseProject}
+            open={addProjectOpen}
+            onOpenChange={setAddProjectOpen}
+          />
         </LazyMount>
       </section>
     </div>

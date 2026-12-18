@@ -371,7 +371,11 @@ export function AgentConversation({ agent, detail, onViewAgent, jump }: AgentCon
             onCompact={compacting ? undefined : handleCompact}
             onClear={clear.onClear}
             filesRoot={thread.cwd}
-            environment={<ThreadEnvironmentPill subject={{ kind: "bot", agent, thread }} />}
+            environment={
+              agent.isDefault ? undefined : (
+                <ThreadEnvironmentPill subject={{ kind: "bot", agent, thread }} />
+              )
+            }
             contextUsage={contextUsage}
             compacting={compacting}
             threadCompactAtTokens={thread.compactAtTokens}

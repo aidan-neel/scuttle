@@ -188,6 +188,9 @@ function AgentView({ agentId }: { readonly agentId: string }) {
     );
   if (agent === undefined || thread === undefined) return content;
 
+  const requestRemove = () => {
+    if (!agent.isDefault) setConfirmRemove(true);
+  };
   return (
     <>
       <ThreadPanels
@@ -202,7 +205,7 @@ function AgentView({ agentId }: { readonly agentId: string }) {
               delegations={work?.delegations ?? []}
               handlers={{
                 onOpenProfile: openProfile,
-                onRequestRemove: () => setConfirmRemove(true),
+                onRequestRemove: requestRemove,
                 onOpenWorkers: () => setWorkersOpen(true),
               }}
             />
@@ -226,11 +229,17 @@ function AgentView({ agentId }: { readonly agentId: string }) {
         agent={agent}
         open={profileOpen}
         onOpenChange={setProfileOpen}
-        onRequestRemove={() => setConfirmRemove(true)}
+        onRequestRemove={requestRemove}
         returnFocus={profileFocus.returnFocus}
       />
       <AgentWorkersModal agent={agent} open={workersOpen} onOpenChange={setWorkersOpen} />
-      <AgentPageRemoveConfirm agent={agent} open={confirmRemove} onOpenChange={setConfirmRemove} />
+      {!agent.isDefault && (
+        <AgentPageRemoveConfirm
+          agent={agent}
+          open={confirmRemove}
+          onOpenChange={setConfirmRemove}
+        />
+      )}
     </>
   );
 }

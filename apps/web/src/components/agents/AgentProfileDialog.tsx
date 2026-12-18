@@ -61,7 +61,7 @@ function ProfileForm({
   const primaryThread = useWorkspaceSelector((s) =>
     s.threads.find((thread) => thread.id === agent.primaryThreadId),
   );
-  const [linked] = useLinkedEnvironments(true);
+  const [linked] = useLinkedEnvironments(!agent.isDefault);
   const crewCount = useWorkspaceSelector(
     (s) => new Set(s.agentWork[agent.id]?.delegations.map((d) => d.childThreadId)).size,
   );
@@ -111,7 +111,7 @@ function ProfileForm({
       await updateAgent(agent.id, {
         name: trimmedName,
         avatar,
-        runtime,
+        ...(agent.isDefault ? {} : { runtime }),
         modelSelection,
         modelStack: { ...agent.modelStack, agent: modelSelection },
       });
@@ -159,15 +159,19 @@ function ProfileForm({
         <BotIdenticonPicker value={avatar} onChange={setAvatar} className="px-6 pb-5" />
         <DialogSettings className={showFooter ? "pb-1.5" : "pb-3"}>
           <DialogSettingRow label="Project">
-            <span
-              className="flex h-7 min-w-0 items-center gap-[0.4375rem] px-2 text-label text-fg"
-              title={agent.projectPath}
-            >
-              <Identicon name={agent.projectName} size="sm" className="size-3.5" />
-              <span className="truncate">{agent.projectName}</span>
-            </span>
+            {agent.isDefault ? (
+              <span className="px-2 text-label text-fg">All projects & machines</span>
+            ) : (
+              <span
+                className="flex h-7 min-w-0 items-center gap-[0.4375rem] px-2 text-label text-fg"
+                title={agent.projectPath}
+              >
+                <Identicon name={agent.projectName} size="sm" className="size-3.5" />
+                <span className="truncate">{agent.projectName}</span>
+              </span>
+            )}
           </DialogSettingRow>
-          {primaryThread !== undefined && (
+          {!agent.isDefault && primaryThread !== undefined && (
             <DialogSettingRow label="Environment">
               <MoveEnvironmentPicker
                 subject={{ kind: "bot", agent, thread: primaryThread }}
@@ -177,15 +181,17 @@ function ProfileForm({
               />
             </DialogSettingRow>
           )}
-          <DialogSettingRow label="Runtime" dirty={runtimeChanged}>
-            <Picker
-              label="Runtime"
-              value={runtime}
-              options={RUNTIMES}
-              onValueChange={setRuntime}
-              variant="field"
-            />
-          </DialogSettingRow>
+          {!agent.isDefault && (
+            <DialogSettingRow label="Runtime" dirty={runtimeChanged}>
+              <Picker
+                label="Runtime"
+                value={runtime}
+                options={RUNTIMES}
+                onValueChange={setRuntime}
+                variant="field"
+              />
+            </DialogSettingRow>
+          )}
           <DialogSettingRow label="Model" dirty={modelChanged}>
             <ModelPicker
               providers={providers}
@@ -295,7 +301,7 @@ export function AgentProfileDialog({
           key={agent.id}
           agent={agent}
           onClose={() => onOpenChange(false)}
-          onRequestRemove={onRequestRemove}
+          onRequestRemove={agent.isDefault ? undefined : onRequestRemove}
         />
       )}
     </DialogShell>

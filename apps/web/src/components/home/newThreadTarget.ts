@@ -1,5 +1,16 @@
-import type { EnvironmentBinding, Project } from "@scuttle/contracts";
+import type { Agent, EnvironmentBinding, Project } from "@scuttle/contracts";
 import type { ProjectId } from "@scuttle/shared/ids";
+
+export type HomeTargetOverride = "auto" | "master" | "project";
+
+export const resolveHomeTargetMode = (
+  defaultAgent: Agent | null,
+  newThread: boolean,
+  override: HomeTargetOverride,
+) =>
+  defaultAgent && (override === "master" || (override === "auto" && !newThread))
+    ? "master-agent"
+    : "new-thread";
 
 export type NewThreadTarget =
   | { readonly kind: "project"; readonly project: Project }
