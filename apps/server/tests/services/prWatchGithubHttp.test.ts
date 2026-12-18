@@ -61,6 +61,7 @@ describe("PR reads over GitHub HTTP without gh", () => {
         forge: "github",
         repo: "acme/widgets",
         number: 42,
+        author: "octo",
         state: "open",
         headSha: "abc1234567890",
         mergeable: "mergeable",

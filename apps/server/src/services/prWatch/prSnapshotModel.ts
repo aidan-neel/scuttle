@@ -43,6 +43,7 @@ export const CheckContext = Schema.Struct({
 
 export const GhPrSchema = Schema.Struct({
   number: Schema.Number,
+  author: user,
   title: Schema.String,
   url: Schema.String,
   state: Schema.String,
@@ -166,6 +167,7 @@ export const githubSnapshotFrom = (
     repo,
     number: pr.number,
     title: pr.title,
+    ...(pr.author?.login ? { author: pr.author.login } : {}),
     url: pr.url,
     state: toState(pr.state),
     isDraft: pr.isDraft === true,

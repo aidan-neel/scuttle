@@ -40,6 +40,7 @@ export const PrSnapshot = Schema.Struct({
   url: Schema.String,
   state: Schema.Literals(["open", "closed", "merged"]),
   isDraft: Schema.Boolean,
+  author: Schema.optionalKey(Schema.String),
   headSha: Schema.String,
   headBranch: Schema.String,
   baseBranch: Schema.String,
