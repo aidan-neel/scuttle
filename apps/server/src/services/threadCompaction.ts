@@ -11,8 +11,14 @@ import type * as EventBus from "./EventBus.ts";
 import { HANDOFF_SECTIONS, singleLine } from "./compactionSections.ts";
 import { buildCompactionSummary } from "./compactionSummary.ts";
 import type { SessionRollovers } from "./sessionRollover.ts";
+import { hasQueuedTurns } from "./threadQueueStore.ts";
 import { ThreadServiceError } from "./threadServiceTypes.ts";
-import { readThreadById, readThreadContextHash, readTurnsForThread } from "./threadStore.ts";
+import {
+  hasPendingEnvironmentMove,
+  readThreadById,
+  readThreadContextHash,
+  readTurnsForThread,
+} from "./threadStore.ts";
 
 const preserveExistingSummary = (existingSummary: string, focus?: string): string => {
   const trimmedFocus = focus ? singleLine(focus, 400) : "";
@@ -176,6 +182,12 @@ export const makeThreadContextOps = (deps: {
   readonly requireThread: (threadId: ThreadId) => Effect.Effect<Thread, ThreadServiceError>;
   readonly drainQueue: (threadId: ThreadId) => Promise<unknown>;
 }) => {
+  const resumePendingWork = (threadId: ThreadId) => {
+    // An empty drain would hold the turn boundary against an immediate follow-up.
+    if (!hasQueuedTurns(deps.db, threadId) && !hasPendingEnvironmentMove(deps.db, threadId)) return;
+    void deps.drainQueue(threadId).catch(() => undefined);
+  };
+
   const clear = Effect.fn("ThreadService.clear")(function* (threadId: ThreadId) {
     if (deps.activeRuns.has(threadId)) {
       return yield* new ThreadServiceError({
@@ -191,7 +203,7 @@ export const makeThreadContextOps = (deps: {
     const existing = yield* deps.requireThread(threadId);
     const { result, changed } = clearThreadContext({ db: deps.db, thread: existing });
     if (changed) deps.eventBus.publishSync({ kind: "thread.upserted", thread: result.thread });
-    void deps.drainQueue(threadId).catch(() => undefined);
+    resumePendingWork(threadId);
 
     return result;
   });
@@ -212,7 +224,7 @@ export const makeThreadContextOps = (deps: {
       catch: (error) =>
         new ThreadServiceError({ detail: error instanceof Error ? error.message : String(error) }),
     });
-    void deps.drainQueue(threadId).catch(() => undefined);
+    resumePendingWork(threadId);
 
     return result;
   });

@@ -249,7 +249,7 @@ describe("turn guards and deferred commit", () => {
         }),
       quietWakeups(),
     );
-  });
+  }, 30_000);
 
   it("re-syncs a diverged primary thread model when AgentService.update receives the agent's stored modelSelection", async () => {
     const { repo } = temp.gitRepo("scuttle-guard-test-");

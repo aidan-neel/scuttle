@@ -72,6 +72,13 @@ const rowToQueuedTurn = (row: QueuedTurnRow): QueuedTurn => {
   };
 };
 
+export const hasQueuedTurns = (db: Database, threadId: ThreadId): boolean =>
+  db
+    .query<{ readonly present: number }, [string]>(
+      "SELECT 1 AS present FROM queued_turns WHERE thread_id = ? AND status = 'queued' LIMIT 1",
+    )
+    .get(threadId) !== null;
+
 export const listQueuedTurnsByThread = (
   db: Database,
   threadId: ThreadId,
