@@ -51,7 +51,7 @@
 ### Model stack
 
 - Choose models and effort by task role, add custom roles, and order Review and Council seats. Existing size assignments still work.
-- Bots work inline by default. An explicit workflow command enables delegation for the current task.
+- Lead bots delegate every concrete task to workers by default, sending simple tasks to the `medium` tier and complex ones to `high`. No workflow command is needed.
 
 ### Bot conversations
 

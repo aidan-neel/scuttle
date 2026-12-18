@@ -6,6 +6,7 @@ import { ProviderId, ThreadId } from "@scuttle/shared/ids";
 import type { DelegateTaskMcpResult } from "../../src/mcp/delegationMcpTypes.ts";
 import type { McpSessionContext } from "../../src/mcp/McpSessionRegistry.ts";
 import { MAX_DELEGATION_DEPTH } from "../../src/services/agent/agentCrew.ts";
+import { DELEGATION_RULE } from "../../src/services/agent/agentOrchestration.ts";
 import {
   listDelegationsByParentThread,
   readDelegationByChildThreadId,
@@ -329,6 +330,7 @@ describe("a crew of workers on one issue", () => {
       expect(await firstPrompt(second)).toContain(
         "Only if your workflow brief explicitly permits delegation",
       );
+      expect(await firstPrompt(second)).not.toContain(DELEGATION_RULE);
       expect(await firstPrompt(third)).toContain("deepest delegation level");
     });
 

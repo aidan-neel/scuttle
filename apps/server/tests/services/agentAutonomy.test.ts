@@ -150,6 +150,11 @@ const LEGACY_PARTIAL_WAKEUP_PROMPT = [
   "If nothing can move yet, end your turn with one short line. Keep the final update for when the last worker settles.",
 ].join("\n");
 
+const INLINE_DEFAULT_WAKEUP_PROMPT = DELEGATION_WAKEUP_PROMPT.replace(
+  "Start a fresh worker, sized to the task, for each item left.",
+  "Work inline or, if the workflow calls for it, start a fresh worker.",
+);
+
 describe("delegation wakeups", () => {
   it("continues the full request after a worker settles", () => {
     expect(DELEGATION_WAKEUP_PROMPT).toContain("user's full request");
@@ -157,6 +162,8 @@ describe("delegation wakeups", () => {
       "fixes, follow-ups, verification, and other requested items or PRs",
     );
     expect(DELEGATION_WAKEUP_PROMPT).toContain("Continue right away without asking again");
+    expect(DELEGATION_WAKEUP_PROMPT).toContain("Start a fresh worker, sized to the task");
+    expect(DELEGATION_WAKEUP_PROMPT).not.toContain("Work inline");
     expect(DELEGATION_WAKEUP_PROMPT).toContain(
       "only when the entire request is complete or genuinely blocked",
     );
@@ -178,6 +185,7 @@ describe("delegation wakeups", () => {
     for (const userMessage of [
       DELEGATION_WAKEUP_PROMPT,
       PARTIAL_WAKEUP_PROMPT,
+      INLINE_DEFAULT_WAKEUP_PROMPT,
       LEGACY_DELEGATION_WAKEUP_PROMPT,
       LEGACY_PARTIAL_WAKEUP_PROMPT,
     ]) {
