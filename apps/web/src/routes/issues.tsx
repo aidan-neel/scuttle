@@ -9,9 +9,10 @@ import {
 import type { Agent, AgentIssue, AgentIssuePriority, AgentIssueState } from "@scuttle/contracts";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { AnimatePresence, motion } from "motion/react";
-import { type ReactNode, useRef, useState } from "react";
+import { type ReactNode, useState } from "react";
 import { botAvatarFor } from "@scuttle/shared/botAvatar";
 import { IssueCardMenuProvider } from "@/components/issues/IssueCardMenuProvider.tsx";
+import { IssueBoard } from "@/components/issues/IssueBoard.tsx";
 import { IssueColumn } from "@/components/issues/IssueColumn.tsx";
 import { IssueSearchField } from "@/components/issues/IssueSearchField.tsx";
 import { IssueSheet } from "@/components/issues/IssueSheet.tsx";
@@ -36,7 +37,7 @@ import { BotIdenticon } from "@/components/ui/BotIdenticon.tsx";
 import { MENU_ITEM_CLASS, MenuGroup, MenuPopup, MenuSeparator } from "@/components/ui/Menu.tsx";
 import { useOpenerReturnFocus } from "@/lib/openerReturnFocus.ts";
 import { cn } from "@/lib/utils.ts";
-import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
+import { useWorkspaceSelector } from "@/lib/workspace.tsx";
 
 const LazyCreateIssueDialog = preloadableLazy(() =>
   import("@/components/issues/CreateIssueDialog.tsx").then((m) => m.CreateIssueDialog),
@@ -66,7 +67,6 @@ function IssuesPage() {
   const issues = useWorkspaceSelector((s) => s.issues);
   const agents = useWorkspaceSelector((s) => s.agents);
   const workspaceLoading = useWorkspaceSelector((s) => s.loading);
-  const { updateIssue } = useWorkspaceActions();
   const { issue: issueParam } = Route.useSearch();
   const navigate = useNavigate();
 
@@ -79,9 +79,6 @@ function IssuesPage() {
   const [createOpen, setCreateOpen] = useState(false);
   const [createInitialState, setCreateInitialState] = useState<AgentIssueState>("todo");
   const { rememberOpener, returnFocus } = useOpenerReturnFocus();
-  const [draggingIssue, setDraggingIssue] = useState<AgentIssue | null>(null);
-  const draggingIssueRef = useRef<AgentIssue | null>(null);
-  const [dragOverState, setDragOverState] = useState<AgentIssueState | null>(null);
   const sheetMotion = useIssueSheetMotion();
 
   const agentMap = new Map<string, Agent>(agents.map((a) => [a.id, a]));
@@ -134,34 +131,6 @@ function IssuesPage() {
     rememberOpener(opener);
     setCreateInitialState(state);
     setCreateOpen(true);
-  };
-
-  const handleDragStart = (issue: AgentIssue) => {
-    draggingIssueRef.current = issue;
-    setDraggingIssue(issue);
-  };
-
-  const handleDragOverColumn = (state: AgentIssueState) => {
-    setDragOverState((prev) => (prev === state ? prev : state));
-  };
-
-  const handleDragLeaveColumn = (state: AgentIssueState) => {
-    setDragOverState((prev) => (prev === state ? null : prev));
-  };
-
-  const handleDragEnd = () => {
-    draggingIssueRef.current = null;
-    setDraggingIssue(null);
-    setDragOverState(null);
-  };
-
-  const handleDropOnColumn = (targetState: AgentIssueState) => {
-    setDragOverState(null);
-    const moving = draggingIssueRef.current;
-    draggingIssueRef.current = null;
-    setDraggingIssue(null);
-    if (!moving || moving.state === targetState) return;
-    void updateIssue(moving.agentId, moving.id, { state: targetState, actor: "user" });
   };
 
   const closeSearch = () => {
@@ -352,7 +321,7 @@ function IssuesPage() {
           <IssueCardMenuProvider
             onDeleted={(deleted) => deleted.id === selectedIssue?.id && selectIssue(null)}
           >
-            <div data-issue-board="" className="flex min-h-0 flex-1 overflow-x-auto px-2 py-2.5">
+            <IssueBoard issues={filtered}>
               {visibleColumns.map((state) => (
                 <IssueColumn
                   key={state}
@@ -361,18 +330,11 @@ function IssuesPage() {
                   loading={workspaceLoading && issues.length === 0}
                   agentMap={agentMap}
                   selectedIssueId={selectedIssue?.state === state ? selectedIssue.id : null}
-                  draggingIssueId={draggingIssue?.state === state ? draggingIssue.id : null}
-                  isDropTarget={dragOverState === state}
-                  onDragOver={handleDragOverColumn}
-                  onDragLeave={handleDragLeaveColumn}
-                  onDragEnd={handleDragEnd}
-                  onDrop={handleDropOnColumn}
                   onCreateInColumn={openCreateInColumn}
                   onSelectIssue={selectIssue}
-                  onDragStart={handleDragStart}
                 />
               ))}
-            </div>
+            </IssueBoard>
           </IssueCardMenuProvider>
         </div>
       </div>
