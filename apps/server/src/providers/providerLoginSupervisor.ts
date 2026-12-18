@@ -182,9 +182,17 @@ export const makeLoginSupervisor = (deps: LoginSupervisorDeps) => {
   const verifyLogin = (config: ProviderConfig) =>
     Effect.gen(function* () {
       const checked = yield* Effect.promise(() => statusCheckPasses(config));
-      const snapshot = yield* providers.refreshOne(config.id).pipe(Effect.option);
-      if (checked !== null) return checked;
-      return Option.isSome(snapshot) && snapshot.value.status === "ready";
+      const refresh = providers.refreshOne(config.id).pipe(Effect.option);
+      const snapshot = yield* refresh;
+      if (config.kind !== "antigravity" && checked !== null) return checked;
+      if (checked === false || Option.isNone(snapshot)) return false;
+      if (config.kind !== "antigravity" || snapshot.value.status !== "unauthenticated")
+        return snapshot.value.status === "ready";
+
+      // The CLI can finish before the ACP session sees the new credentials.
+      yield* Effect.sleep("500 millis");
+      const retried = yield* refresh;
+      return Option.isSome(retried) && retried.value.status === "ready";
     }).pipe(Effect.timeoutOption(deps.verifyTimeoutMs));
 
   const superviseLogin = (live: LiveLogin, config: ProviderConfig) =>
@@ -289,7 +297,12 @@ export const makeLoginSupervisor = (deps: LoginSupervisorDeps) => {
       const live = yield* requireLive(id, sessionId);
       const proc = live.process;
       const cleaned = code.replace(/[\r\n]+/g, "").trim();
-      if (live.state.kind !== "awaiting_user" || proc === null || cleaned.length === 0)
+      if (
+        live.state.kind !== "awaiting_user" ||
+        !live.state.acceptsCode ||
+        proc === null ||
+        cleaned.length === 0
+      )
         return yield* new ProviderAuthError({
           reason: "conflict",
           detail: "This sign-in isn't waiting for a code. Start it again.",

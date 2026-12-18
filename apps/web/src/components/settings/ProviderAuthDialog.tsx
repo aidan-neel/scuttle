@@ -13,13 +13,11 @@ import type {
   ProviderSnapshot,
 } from "@scuttle/contracts";
 import { AnimatePresence, motion } from "motion/react";
-import { type RefObject, useEffect, useEffectEvent, useId, useRef, useState } from "react";
-import { CopyCodeButton } from "@/components/account/CopyCodeButton.tsx";
+import { type RefObject, useEffect, useEffectEvent, useRef, useState } from "react";
 import { externalHref, openExternalUrl } from "@/components/git/gitApi.ts";
 import { BrandLogo } from "@/components/ui/BrandLogo.tsx";
 import { Button } from "@/components/ui/Button.tsx";
 import { DialogAlert, DialogShell, DialogTitle } from "@/components/ui/DialogShell.tsx";
-import { DotSpinner } from "@/components/ui/DotSpinner.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { MorphHeight } from "@/components/ui/MorphHeight.tsx";
 import { crossfade, easeOut } from "@/lib/motion.ts";
@@ -29,6 +27,7 @@ import {
   loginFailureCopy,
   urlHost,
 } from "./providerAuthModel.ts";
+import { AwaitingUser, type SubmitCode, Waiting } from "./ProviderLoginPrompt.tsx";
 import { providerAuthApi } from "./useProviderAuth.ts";
 
 const POLL_MS = 1000;
@@ -69,108 +68,6 @@ const announcement = (view: FlowView, name: string): string => {
   }
 };
 
-function Waiting({ label }: { readonly label: string }) {
-  return (
-    <div className="flex items-center gap-2 text-label text-fg-muted">
-      <DotSpinner variant="loading" label="" className="size-3.5" />
-      <span>{label}</span>
-    </div>
-  );
-}
-
-type SubmitCode = (code: string) => Promise<void>;
-
-function CodeEntry({ onSubmit }: { readonly onSubmit: SubmitCode }) {
-  const [code, setCode] = useState("");
-  const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const inputId = useId();
-
-  const submit = async () => {
-    const trimmed = code.trim();
-    if (trimmed === "" || submitting) return;
-    setSubmitting(true);
-    setError(null);
-    try {
-      await onSubmit(trimmed);
-      setCode("");
-    } catch (cause) {
-      setError(describeApiError(cause, "That code didn't work. Copy it again from the browser."));
-    }
-    setSubmitting(false);
-  };
-
-  return (
-    <form
-      className="space-y-1.5"
-      onSubmit={(event) => {
-        event.preventDefault();
-        void submit();
-      }}
-    >
-      <label htmlFor={inputId} className="block text-label text-fg-secondary">
-        Paste the code from the browser
-      </label>
-      <div className="flex gap-2">
-        <input
-          id={inputId}
-          value={code}
-          onChange={(event) => setCode(event.target.value)}
-          autoComplete="off"
-          autoCapitalize="off"
-          autoCorrect="off"
-          spellCheck={false}
-          aria-invalid={error !== null || undefined}
-          className="h-8 min-w-0 flex-1 rounded-control bg-chrome px-2.5 font-mono text-label text-fg shadow-raised outline-none placeholder:text-fg-faint focus:shadow-focus"
-        />
-        <Button
-          type="submit"
-          variant="secondary"
-          size="md"
-          className="h-8"
-          disabled={code.trim() === ""}
-          aria-busy={submitting || undefined}
-        >
-          {submitting && <DotSpinner variant="working" label="Submitting" className="size-3.5" />}
-          Submit
-        </Button>
-      </div>
-      {error !== null && <DialogAlert message={error} wrap />}
-    </form>
-  );
-}
-
-function AwaitingUser({
-  state,
-  name,
-  onSubmitCode,
-}: {
-  readonly state: Extract<ProviderLoginState, { kind: "awaiting_user" }>;
-  readonly name: string;
-  readonly onSubmitCode: SubmitCode;
-}) {
-  const message = state.message.trim() || `Finish signing in to ${name} in your browser.`;
-
-  return (
-    <div className="space-y-3.5">
-      <p className="text-label leading-5 text-pretty text-fg-muted">{message}</p>
-      {state.code !== null && (
-        <div className="rounded-control bg-canvas px-3 pt-2 pb-2.5 shadow-raised">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-meta text-fg-muted">Your code</span>
-            <CopyCodeButton code={state.code} />
-          </div>
-          <div className="mt-0.5 font-mono text-[1.3125rem] leading-8 font-medium tracking-[0.06em] break-all text-fg tabular-nums select-all">
-            {state.code}
-          </div>
-        </div>
-      )}
-      {state.acceptsCode && <CodeEntry onSubmit={onSubmitCode} />}
-      <Waiting label="Waiting for you to finish in the browser…" />
-    </div>
-  );
-}
-
 function FlowBody({
   view,
   provider,
@@ -186,7 +83,7 @@ function FlowBody({
     case "verifying":
       return <Waiting label="Checking your sign-in…" />;
     case "awaiting_user":
-      return <AwaitingUser state={view} name={provider.name} onSubmitCode={onSubmitCode} />;
+      return <AwaitingUser state={view} provider={provider} onSubmitCode={onSubmitCode} />;
     case "connected":
       return (
         <div className="flex items-center gap-2.5 text-body text-fg">
@@ -235,7 +132,7 @@ function LoginFlow({
   readonly authApi: ScuttleProviderAuthApi;
   readonly remote: boolean;
   readonly cancelRef: RefObject<HTMLButtonElement | null>;
-  readonly onRetry: () => void;
+  readonly onRetry: (manual: boolean) => void;
   readonly onClose: () => void;
   readonly onStatusChange: () => void;
   readonly pollMs: number;
@@ -250,7 +147,11 @@ function LoginFlow({
     const wasConnected = latest.current?.state.kind === "connected";
     latest.current = session;
     setView(state);
-    if (state.kind === "awaiting_user" && !openedUrl.current) {
+    if (
+      state.kind === "awaiting_user" &&
+      !openedUrl.current &&
+      (provider.kind !== "antigravity" || (remote && state.acceptsCode))
+    ) {
       const href = externalHref(state.url);
       if (href !== null) {
         openedUrl.current = true;
@@ -263,7 +164,8 @@ function LoginFlow({
   const submitCode = async (code: string) => {
     const session = latest.current;
     if (session === null) return;
-    observe(await authApi.submitLoginCode(provider.id, session.id, code));
+    // Polling owns the session state. A delayed submission response can predate a completed poll.
+    await authApi.submitLoginCode(provider.id, session.id, code);
   };
 
   const observeFromEffect = useEffectEvent(observe);
@@ -325,7 +227,10 @@ function LoginFlow({
     return () => clearTimeout(timer);
   }, [view.kind, closeAfterConnectedMs]);
 
-  const url = view.kind === "awaiting_user" ? externalHref(view.url) : null;
+  const url =
+    view.kind === "awaiting_user" && provider.kind !== "antigravity"
+      ? externalHref(view.url)
+      : null;
   const host = urlHost(url);
   const retryable =
     view.kind === "failed" ||
@@ -339,7 +244,7 @@ function LoginFlow({
         <BrandLogo brand={provider.kind} className="size-5 shrink-0" />
         <DialogTitle className="min-w-0 truncate">Sign in to {provider.name}</DialogTitle>
       </div>
-      <MorphHeight className="px-5 pt-3.5 pb-5">
+      <MorphHeight innerClassName="px-5 pt-3.5 pb-5">
         <AnimatePresence mode="popLayout" initial={false}>
           <motion.div key={view.kind} {...STEP}>
             <FlowBody view={view} provider={provider} onSubmitCode={submitCode} />
@@ -350,6 +255,14 @@ function LoginFlow({
         {announcement(view, provider.name)}
       </p>
       <footer className="flex min-h-14 flex-wrap items-center justify-end gap-2 border-t border-dialog-line py-3 pr-4 pl-5">
+        {provider.kind === "antigravity" &&
+          !remote &&
+          view.kind === "awaiting_user" &&
+          !view.acceptsCode && (
+            <Button variant="ghost" size="dialog" className="mr-auto" onClick={() => onRetry(true)}>
+              Use a code instead
+            </Button>
+          )}
         {host !== null && (
           <span className="mr-auto min-w-0 truncate text-meta text-fg-muted">Opens {host}</span>
         )}
@@ -363,7 +276,12 @@ function LoginFlow({
               {retryable ? "Close" : "Cancel"}
             </Button>
             {retryable && (
-              <Button variant="primary" size="dialog" className="font-medium" onClick={onRetry}>
+              <Button
+                variant="primary"
+                size="dialog"
+                className="font-medium"
+                onClick={() => onRetry(remote)}
+              >
                 Try again
               </Button>
             )}
@@ -406,22 +324,27 @@ export function ProviderAuthDialog({
 }) {
   const cancelRef = useRef<HTMLButtonElement>(null);
   const [attempt, setAttempt] = useState(0);
+  const [manual, setManual] = useState(false);
 
   return (
     <DialogShell
       open={open}
       onOpenChange={onOpenChange}
       initialFocus={cancelRef}
-      className="top-[18vh] w-[min(26rem,calc(100vw-2rem))]"
+      onExitComplete={() => setManual(false)}
+      className="top-[min(18dvh,8rem)] max-h-[80dvh] w-[min(26rem,calc(100vw-2rem))] overflow-y-auto"
     >
       {provider !== null && (
         <LoginFlow
           key={`${provider.id}:${attempt}`}
           provider={provider}
           authApi={authApi}
-          remote={remote}
+          remote={remote || manual}
           cancelRef={cancelRef}
-          onRetry={() => setAttempt((current) => current + 1)}
+          onRetry={(useCode) => {
+            setManual(useCode);
+            setAttempt((current) => current + 1);
+          }}
           onClose={() => onOpenChange(false)}
           onStatusChange={onStatusChange}
           pollMs={pollMs}

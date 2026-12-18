@@ -2,6 +2,7 @@ import type { ProviderSnapshot } from "@scuttle/contracts";
 import { type ReactNode, useState } from "react";
 import { Button } from "@/components/ui/Button.tsx";
 import { cn } from "@/lib/utils";
+import { useLocalMachine } from "@/lib/useLocalMachine.ts";
 import { useWorkspace } from "@/lib/workspace.tsx";
 import { providerSummary, StatusDot } from "./primitives.tsx";
 import { ProviderAuthDialog } from "./ProviderAuthDialog.tsx";
@@ -33,6 +34,7 @@ export function AuthDot({
 
 export function ProviderAuthScope({ children }: { readonly children: ReactNode }) {
   const { providers } = useWorkspace();
+  const { viewerIsHere } = useLocalMachine();
   const { authApi, isRemote, list, reload, recheck, sync, replace } = useProviderAuthList();
   const [target, setTarget] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
@@ -56,7 +58,7 @@ export function ProviderAuthScope({ children }: { readonly children: ReactNode }
       <ProviderAuthDialog
         provider={provider}
         authApi={authApi}
-        remote={isRemote}
+        remote={isRemote || (provider?.kind === "antigravity" && !viewerIsHere)}
         open={open && provider !== null}
         onOpenChange={openChange}
         onStatusChange={() => {
