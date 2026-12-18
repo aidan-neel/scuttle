@@ -145,6 +145,94 @@ describe("paced replies", () => {
     checkReply(["First."], true);
   });
 
+  test("hides typing during thinking and tool-only stretches after text and resumes it when text streams", async () => {
+    await mount();
+    const base = {
+      threadId: TURN.threadId,
+      turnId: TURN.id,
+      startedAt: TURN.startedAt,
+    };
+    const thinking = {
+      ...base,
+      id: ActivityId.make("thought"),
+      kind: "thinking",
+      label: "Thought",
+      activeLabel: "Thinking",
+    } as const;
+    const tool = (id: string) => ({
+      ...base,
+      id: ActivityId.make(id),
+      kind: "command" as const,
+      label: "Check",
+      activeLabel: "Checking",
+    });
+
+    await render(true, {
+      ...TURN,
+      status: "running",
+      assistantMessage: "",
+      activities: [{ ...tool("first"), status: "running" }],
+    });
+    checkReply([], false);
+
+    await render(true, {
+      ...TURN,
+      status: "running",
+      assistantMessage: "Checking",
+      activities: [{ ...tool("first"), status: "completed" }],
+    });
+    checkReply([], true);
+
+    await render(true, {
+      ...TURN,
+      status: "running",
+      assistantMessage: "Checking",
+      activities: [
+        { ...tool("first"), status: "completed" },
+        { ...thinking, status: "running" },
+      ],
+    });
+    checkReply(["Checking"], false);
+
+    await render(true, {
+      ...TURN,
+      status: "running",
+      assistantMessage: "Checking\n\nMore",
+      activities: [
+        { ...tool("first"), status: "completed" },
+        { ...thinking, status: "completed" },
+      ],
+    });
+    checkReply(["Checking"], true);
+
+    await render(true, {
+      ...TURN,
+      status: "running",
+      assistantMessage: "Checking\n\nMore",
+      activities: [
+        { ...tool("first"), status: "completed" },
+        { ...thinking, status: "completed" },
+        { ...tool("second"), status: "running" },
+      ],
+    });
+    checkReply(["Checking", "More"], false);
+
+    await render(true, {
+      ...TURN,
+      status: "running",
+      assistantMessage: "Checking\n\nMore detail",
+      activities: [
+        { ...tool("first"), status: "completed" },
+        { ...thinking, status: "completed" },
+        { ...tool("second"), status: "completed" },
+      ],
+    });
+    checkReply(["Checking", "More"], true);
+
+    await update("Checking\n\nMore detail.", "completed");
+    checkReply(["Checking", "More detail."], false);
+  });
+
   test("holds back an unfinished paragraph until completion and the gap have both passed", async () => {
     await mount();
     await update("First");

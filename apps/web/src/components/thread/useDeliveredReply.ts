@@ -39,9 +39,10 @@ function messageEnds(source: string, complete: boolean) {
 export function useDeliveredReply(turn: ThreadTurn, pendingSecret = false) {
   const running = turn.status === "running";
   const approval = turn.approvals.find((item) => item.status === "pending");
-  const step = turn.activities.findLast((item) => item.kind !== "thinking");
-  const paused = running && (pendingSecret || approval !== undefined || step?.status === "running");
-  const boundary = pendingSecret ? "secret" : (approval?.id ?? step?.id);
+  // Thinking and tools are silent work, not writing, so they pause delivery and confirm the open paragraph.
+  const working = turn.activities.some((item) => item.status === "running");
+  const paused = running && (pendingSecret || approval !== undefined || working);
+  const boundary = pendingSecret ? "secret" : (approval?.id ?? turn.activities.at(-1)?.id);
   const [cache, setCache] = useState({ source: "", running: true, ends: Array<number>() });
   const [sent, setSent] = useState(() => ({
     id: turn.id,
