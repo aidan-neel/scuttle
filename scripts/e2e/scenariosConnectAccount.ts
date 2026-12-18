@@ -268,8 +268,10 @@ export const linkMachine = async (ctx: ScenarioContext) => {
   await page.waitForGone(DIALOG, 5_000);
   await page.waitFor(`document.body.textContent.includes("Linux · x64 · v0.4.2")`, 5_000);
   check(
-    "A linked machine shows as a row with platform, version, and status",
-    (await page.eval(`document.body.textContent.includes("Offline")`)) === true,
+    "A newly approved machine waits for its first heartbeat",
+    (await page.eval(
+      `document.body.textContent.includes("Connecting") && document.body.textContent.includes("Code approved.")`,
+    )) === true,
   );
   return { pollSecret };
 };
@@ -348,7 +350,12 @@ export const CONNECT_ACCOUNT_SCENARIOS: ReadonlyArray<Scenario> = [
         )) === true,
       );
       await ctx.shot("obsidian-environments-auto-linked");
-      await linkMachine(ctx);
+      const { pollSecret } = await linkMachine(ctx);
+      await bringMachineOnline(ctx, pollSecret);
+      await ctx.page.waitFor(
+        `document.querySelector('[role="status"][aria-label="build-box"]')?.textContent === "Online"`,
+        10_000,
+      );
       for (const theme of THEMES) await shootTheme(ctx, theme);
       await setTheme(ctx, "obsidian");
     },

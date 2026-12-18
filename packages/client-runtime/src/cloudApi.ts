@@ -51,7 +51,7 @@ export interface ScuttleCloudApi {
   readonly signOut: () => Promise<void>;
   readonly deleteAccount: () => Promise<void>;
   readonly syncSettings: (input: SyncSettingsInput) => Promise<SyncSettingsResult>;
-  readonly listEnvironments: () => Promise<EnvironmentList>;
+  readonly listEnvironments: (options?: { readonly fresh: boolean }) => Promise<EnvironmentList>;
   readonly approvePairing: (input: PairApproveRequest) => Promise<PairApproveResponse>;
   readonly removeEnvironment: (environmentId: string) => Promise<void>;
   readonly listCloudProjects: () => Promise<CloudProjectsView>;
@@ -87,7 +87,12 @@ export const createScuttleCloudApi = (baseUrl?: string): ScuttleCloudApi => {
     signOut: () => empty("/api/cloud/signout", postJson()),
     deleteAccount: () => empty("/api/cloud/account", { method: "DELETE" }),
     syncSettings: (input) => json("/api/cloud/settings/sync", postJson(input), decodeSyncResult),
-    listEnvironments: () => json("/api/cloud/environments", undefined, decodeEnvironmentList),
+    listEnvironments: (options) =>
+      json(
+        "/api/cloud/environments",
+        options?.fresh ? { headers: { "cache-control": "no-cache" } } : undefined,
+        decodeEnvironmentList,
+      ),
     approvePairing: (input) => json("/api/cloud/pair/approve", postJson(input), decodePairApprove),
     removeEnvironment: (environmentId) =>
       empty(`/api/cloud/environments/${encodeURIComponent(environmentId)}`, { method: "DELETE" }),

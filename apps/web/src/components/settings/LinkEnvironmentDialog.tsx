@@ -143,7 +143,7 @@ function PairingStep({
   inputRef,
   code,
   error,
-  locked,
+  linking,
   linkedName,
   attempt,
   onCodeChange,
@@ -151,7 +151,7 @@ function PairingStep({
   readonly inputRef: RefObject<HTMLInputElement | null>;
   readonly code: string;
   readonly error: string | null;
-  readonly locked: boolean;
+  readonly linking: boolean;
   readonly linkedName: string | null;
   readonly attempt: number;
   readonly onCodeChange: (code: string) => void;
@@ -179,7 +179,7 @@ function PairingStep({
           aria-label="Pairing code"
           aria-invalid={error !== null || undefined}
           aria-describedby={error === null ? undefined : errorId}
-          readOnly={locked}
+          readOnly={linking || linkedName !== null}
           onChange={(event) => onCodeChange(formatPairingInput(event.target.value))}
           placeholder="XXXX-XXXX"
           spellCheck={false}
@@ -196,11 +196,18 @@ function PairingStep({
             </div>
           </HeightReveal>
         )}
+        {linking && (
+          <HeightReveal key="approving">
+            <p role="status" className="pt-2 text-label text-fg-muted">
+              Checking the code with Scuttle Connect…
+            </p>
+          </HeightReveal>
+        )}
         {linkedName !== null && (
           <HeightReveal key="linked">
             <p role="status" className="flex items-center gap-1.5 pt-2 text-label text-success">
               <Icon icon={CheckIcon} strokeWidth={2.4} className="size-3.5" />
-              Linked {linkedName}.
+              Linked {linkedName}. Keep the remote terminal open until pairing finishes.
             </p>
           </HeightReveal>
         )}
@@ -296,7 +303,7 @@ export function LinkEnvironmentDialog({
               inputRef={inputRef}
               code={code}
               error={error}
-              locked={phase.kind !== "idle"}
+              linking={phase.kind === "linking"}
               linkedName={phase.kind === "linked" ? phase.environment.name : null}
               attempt={attempt}
               onCodeChange={(next) => {

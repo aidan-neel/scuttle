@@ -1,6 +1,6 @@
 import { describeApiError } from "@scuttle/client-runtime";
 import type { LinkedEnvironment } from "@scuttle/contracts";
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useEffect, useEffectEvent, useState } from "react";
 import { Skeleton } from "skullet/react";
 import type { Feedback } from "@/components/git/fields.tsx";
 import { Button } from "@/components/ui/Button.tsx";
@@ -27,6 +27,16 @@ import {
 import { SettingsGroup, SettingsRow, StatusPill } from "./primitives.tsx";
 
 const REFRESH_MS = 30_000;
+const FIRST_CHECK_IN_MS = 30_000;
+const connecting = (environment: LinkedEnvironment, now: number) => {
+  const age = now - Date.parse(environment.createdAt);
+  return (
+    environment.status === "offline" &&
+    environment.lastSeenAt === null &&
+    age >= 0 &&
+    age < FIRST_CHECK_IN_MS
+  );
+};
 const ZERO_COUNTS = { agents: 0, threads: 0 };
 
 type HostCounts = { readonly agents: number; readonly threads: number };
@@ -35,10 +45,10 @@ type EnvironmentsFetch =
   | { readonly ok: true; readonly environments: ReadonlyArray<LinkedEnvironment> }
   | { readonly ok: false; readonly message: string };
 
-const fetchEnvironments = async (): Promise<EnvironmentsFetch> => {
+const fetchEnvironments = async (fresh = false): Promise<EnvironmentsFetch> => {
   try {
     const api = await getCloudApi();
-    const { environments } = await api.listEnvironments();
+    const { environments } = await api.listEnvironments({ fresh });
     return { ok: true, environments };
   } catch (error) {
     return { ok: false, message: describeApiError(error, "Could not load linked environments.") };
@@ -69,7 +79,8 @@ const remoteUpdateAvailable = (load: FleetLoad, id: string) => {
 
 function HostRow({
   name,
-  online,
+  status,
+  guidance,
   meta,
   counts,
   isSelf,
@@ -79,7 +90,8 @@ function HostRow({
   onUnpair,
 }: {
   readonly name: string;
-  readonly online: boolean;
+  readonly status: "Online" | "Offline" | "Connecting";
+  readonly guidance?: string | undefined;
   readonly meta: string;
   readonly counts: HostCounts;
   readonly isSelf: boolean;
@@ -95,14 +107,15 @@ function HostRow({
           <span title={name} className="truncate text-body font-medium text-fg">
             {name}
           </span>
-          <StatusPill tone={online ? "success" : "neutral"}>
-            {online ? "Online" : "Offline"}
-          </StatusPill>
+          <span role="status" aria-label={name}>
+            <StatusPill tone={status === "Online" ? "success" : "neutral"}>{status}</StatusPill>
+          </span>
           {isSelf && <StatusPill tone="neutral">This machine</StatusPill>}
         </div>
         <div title={meta} className="mt-0.5 truncate text-label text-fg-muted">
           {meta}
         </div>
+        {guidance && <p className="mt-1 text-label text-fg-secondary">{guidance}</p>}
       </div>
       <div className="flex min-w-0 flex-wrap items-center justify-end gap-x-3 gap-y-1.5">
         <span className="text-meta whitespace-nowrap text-fg-muted tabular-nums">
@@ -176,6 +189,8 @@ export function LinkedEnvironmentList({
     }
   };
 
+  const refreshFleet = useEffectEvent(() => fleet.refreshFleet());
+
   useEffect(() => {
     if (!signedIn || accountError !== null) {
       setEnvironments(null);
@@ -183,16 +198,27 @@ export function LinkedEnvironmentList({
       return;
     }
     let active = true;
+    let timer: ReturnType<typeof setTimeout>;
+    let pending = new Set<string>();
     const load = async () => {
-      const result = await fetchEnvironments();
-      if (active) apply(result);
+      const result = await fetchEnvironments(pending.size > 0);
+      if (!active) return;
+      apply(result);
+      if (result.ok) {
+        if (result.environments.some((env) => pending.has(env.id) && env.status === "online"))
+          refreshFleet();
+        const now = Date.now();
+        pending = new Set(
+          result.environments.filter((env) => connecting(env, now)).map((env) => env.id),
+        );
+      }
+      timer = setTimeout(() => void load(), result.ok && pending.size > 0 ? 2500 : REFRESH_MS);
     };
     void load();
-    const timer = setInterval(() => void load(), REFRESH_MS);
 
     return () => {
       active = false;
-      clearInterval(timer);
+      clearTimeout(timer);
     };
   }, [refreshToken, signedIn, accountError]);
 
@@ -247,7 +273,13 @@ export function LinkedEnvironmentList({
   const remoteMeta = (environment: LinkedEnvironment) => {
     const online = environment.status === "online";
     const detail = online ? routeFor(environment) : lastSeenLabel(environment.lastSeenAt, nowMs);
-    return [environmentPlatform(environment), `v${environment.scuttleVersion}`, detail].join(" · ");
+    return [
+      environmentPlatform(environment),
+      `v${environment.scuttleVersion}`,
+      environment.lastSeenAt === null && !online ? null : detail,
+    ]
+      .filter(Boolean)
+      .join(" · ");
   };
   const targetCounts = target === null ? ZERO_COUNTS : countsFor(String(target.id));
 
@@ -256,7 +288,7 @@ export function LinkedEnvironmentList({
       <SettingsGroup title="Machines">
         <HostRow
           name={selfName}
-          online
+          status="Online"
           meta={selfMeta}
           counts={countsFor("local")}
           isSelf
@@ -287,11 +319,19 @@ export function LinkedEnvironmentList({
           <>
             {linked.map((environment) => {
               const online = environment.status === "online";
+              const waiting = connecting(environment, nowMs);
               return (
                 <HostRow
                   key={environment.id}
                   name={environment.name}
-                  online={online}
+                  status={online ? "Online" : waiting ? "Connecting" : "Offline"}
+                  guidance={
+                    online || environment.lastSeenAt !== null
+                      ? undefined
+                      : waiting
+                        ? "Code approved. Keep scuttle pair running while we wait for this machine to check in."
+                        : "This machine hasn’t checked in. Check the pairing terminal and run scuttle status on the remote machine."
+                  }
                   meta={remoteMeta(environment)}
                   counts={countsFor(String(environment.id))}
                   isSelf={false}
