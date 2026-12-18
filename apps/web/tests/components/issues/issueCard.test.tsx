@@ -35,7 +35,6 @@ const renderCard = () => {
       assigneeAgent={undefined}
       selected={false}
       onSelect={() => {}}
-      onDragStart={() => {}}
     />,
   );
 

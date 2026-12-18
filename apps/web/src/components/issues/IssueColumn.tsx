@@ -1,6 +1,6 @@
 import { Plus as PlusIcon } from "@mynaui/icons-react";
 import type { Agent, AgentIssue, AgentIssueState } from "@scuttle/contracts";
-import { memo, useEffect, useRef } from "react";
+import { memo, use, useEffect, useRef } from "react";
 import { Skeleton } from "skullet/react";
 import { useListWindow } from "@/components/shell/useListWindow.ts";
 import { Icon } from "@/components/ui/Icon.tsx";
@@ -15,6 +15,7 @@ import {
   IssueCard,
 } from "./IssueCard.tsx";
 import { IssueCardContextMenu } from "./IssueCardContextMenu.tsx";
+import { IssueDropTarget } from "./IssueBoard.tsx";
 import { ISSUE_STATE_META } from "./issueMeta.ts";
 import { revealColumn, rowScrollTarget } from "./issueSheetModel.ts";
 
@@ -31,15 +32,8 @@ interface IssueColumnProps {
   readonly loading?: boolean;
   readonly agentMap: ReadonlyMap<string, Agent>;
   readonly selectedIssueId: string | null;
-  readonly draggingIssueId: string | null;
-  readonly isDropTarget: boolean;
-  readonly onDragOver: (state: AgentIssueState) => void;
-  readonly onDragLeave: (state: AgentIssueState) => void;
-  readonly onDragEnd: () => void;
-  readonly onDrop: (state: AgentIssueState) => void;
   readonly onCreateInColumn: (state: AgentIssueState, opener: HTMLElement) => void;
   readonly onSelectIssue: (issue: AgentIssue) => void;
-  readonly onDragStart: (issue: AgentIssue) => void;
 }
 
 export const IssueColumn = memo(function IssueColumn({
@@ -48,16 +42,10 @@ export const IssueColumn = memo(function IssueColumn({
   loading = false,
   agentMap,
   selectedIssueId,
-  draggingIssueId,
-  isDropTarget,
-  onDragOver,
-  onDragLeave,
-  onDragEnd,
-  onDrop,
   onCreateInColumn,
   onSelectIssue,
-  onDragStart,
 }: IssueColumnProps) {
+  const isDropTarget = use(IssueDropTarget) === state;
   const showSkeleton = useSlowLoading(loading);
   const rootRef = useRef<HTMLDivElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -111,14 +99,6 @@ export const IssueColumn = memo(function IssueColumn({
     return () => observer.disconnect();
   }, [selectedIssueId]);
 
-  let pinnedDragItem: AgentIssue | null = null;
-  if (draggingIssueId !== null) {
-    const idx = items.findIndex((item) => item.id === draggingIssueId);
-    if (idx !== -1 && (idx < startIndex || idx >= endIndex)) {
-      pinnedDragItem = items[idx] ?? null;
-    }
-  }
-
   const renderCard = (issue: AgentIssue) => (
     <IssueCardContextMenu key={issue.id} issue={issue} onOpen={onSelectIssue}>
       <IssueCard
@@ -129,7 +109,6 @@ export const IssueColumn = memo(function IssueColumn({
         }
         selected={issue.id === selectedIssueId}
         onSelect={onSelectIssue}
-        onDragStart={onDragStart}
       />
     </IssueCardContextMenu>
   );
@@ -137,17 +116,7 @@ export const IssueColumn = memo(function IssueColumn({
   return (
     <div
       ref={rootRef}
-      onDragOver={(event) => {
-        event.preventDefault();
-        event.dataTransfer.dropEffect = "move";
-        onDragOver(state);
-      }}
-      onDragLeave={() => onDragLeave(state)}
-      onDragEnd={onDragEnd}
-      onDrop={(event) => {
-        event.preventDefault();
-        onDrop(state);
-      }}
+      data-issue-column={state}
       className={cn(
         "flex h-full w-[19rem] shrink-0 flex-col rounded-card px-2 py-1 transition-colors",
         isDropTarget && "bg-primary/[0.06] ring-1 ring-primary/40",
@@ -205,15 +174,6 @@ export const IssueColumn = memo(function IssueColumn({
               className="relative flex flex-col gap-2 [contain:layout_style]"
             >
               {visibleItems.map(renderCard)}
-              {pinnedDragItem !== null && (
-                <div
-                  aria-hidden
-                  inert
-                  className="pointer-events-none absolute top-0 left-0 size-0 overflow-hidden opacity-0"
-                >
-                  {renderCard(pinnedDragItem)}
-                </div>
-              )}
             </div>
           )}
         </Skeleton>
