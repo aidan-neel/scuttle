@@ -4,7 +4,7 @@
   min-height: 100dvh;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: auto 1fr auto;
+  grid-template-rows: auto 1fr;
   padding-block: clamp(12px, 2.3dvh, 30px);
   --gap: clamp(10px, 10dvh - 66px, 40px);
   --stage-height: clamp(330px, 43dvh, 460px);
@@ -47,7 +47,7 @@ header {
   position: relative;
 }
 h1 {
-  color: var(--ink);
+  color: var(--color-fg);
   font-size: clamp(40px, min(5vw, 6dvh), 64px);
   line-height: 1.05;
   font-weight: 540;
@@ -65,110 +65,40 @@ h1 span {
 }
 .demo {
   min-width: 0;
-  height: calc(var(--stage-height) + 52px);
+  height: var(--stage-height);
   position: relative;
 }
-footer {
-  justify-content: center;
-  gap: 2rem;
-  font-size: 0.78rem;
-  color: #929297;
-}
-footer b {
-  color: #cbcbd1;
-  font: 0.81rem var(--font-mono);
-  margin-right: 3px;
-}
 @media (min-width: 68rem) {
-  .center {
-    width: min(58rem, 87vw);
-    --stage-height: clamp(338px, 46dvh, 474px);
-  }
-  .center header {
-    text-align: center;
-  }
-  .center h1 {
-    font-size: clamp(40px, min(4.2vw, 6.6dvh), 61px);
-  }
-  .center h1 span {
-    display: inline;
-  }
-  .center .intro p {
-    margin-inline: auto;
-    max-width: 35rem;
-    text-wrap: balance;
-  }
-  .center .controls {
-    margin-inline: auto;
-  }
-  .center .crest {
-    left: 99%;
-    width: 60%;
-    top: 70%;
-    mask-image: linear-gradient(to right, transparent 12%, black 44%, black 63%, transparent 95%);
-  }
-  .compact {
+  .landing {
     width: min(72rem, 91vw);
-    --stage-height: clamp(378px, 52dvh, 540px);
+    --stage-height: clamp(400px, 59dvh, 610px);
   }
-  .compact header {
+  header {
     display: flex;
     align-items: end;
     justify-content: space-between;
   }
-  .compact .intro {
+  .intro {
     max-width: 63%;
   }
-  .compact h1 {
+  h1 {
     font-size: clamp(32px, min(3vw, 5dvh), 46px);
   }
-  .compact h1 span {
+  h1 span {
     display: inline;
   }
-  .compact .intro p {
+  .intro p {
     margin-bottom: 0;
     max-width: 36rem;
   }
-  .compact .crest {
+  .crest {
     width: min(48%, 60dvh);
     top: 15%;
     left: 81%;
   }
-  .compact .float {
+  .float {
     width: 15%;
     top: 31%;
-  }
-  .split {
-    width: min(84rem, 92vw);
-    --stage-height: clamp(390px, 49dvh, 490px);
-  }
-  .split main {
-    grid-template-columns: 36% 1fr;
-    gap: 4%;
-    align-items: center;
-  }
-  .split h1 {
-    font-size: clamp(48px, 4.8vw, 76px);
-    text-wrap: balance;
-  }
-  .split .intro p {
-    margin-block: 26px;
-    max-width: 25rem;
-  }
-  .split .crest {
-    left: 177%;
-    top: -22%;
-    width: 138%;
-  }
-  .split .demo {
-    margin-top: 10dvh;
-  }
-  .split .controls {
-    width: 100%;
-  }
-  .split .platform {
-    flex: 1;
-    max-width: 12.5rem;
   }
 }
 @media (max-height: 790px) and (min-width: 68rem) {
@@ -181,10 +111,7 @@ footer b {
     padding-block: 10px;
   }
   .intro p {
-    margin-block: 10px;
-  }
-  .compact .intro p {
-    margin-bottom: 0;
+    margin-block: 10px 0;
   }
 }
 @media (max-width: 67.99rem) {
@@ -202,7 +129,7 @@ footer b {
 @media (max-width: 48rem) {
   .landing {
     width: calc(100% - 32px);
-    --stage-height: 346px;
+    --stage-height: 460px;
     --gap: 18px;
     padding-block: 18px;
   }
@@ -237,21 +164,9 @@ footer b {
     max-width: 33rem;
     font-size: 0.93rem;
   }
-  .landing footer {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 8px 20px;
-  }
-  footer span {
-    white-space: nowrap;
-  }
 }
 @media (max-width: 24rem) {
   .landing .release {
     display: none;
-  }
-  .landing footer {
-    gap: 6px;
-    font-size: 0.7rem;
   }
 }

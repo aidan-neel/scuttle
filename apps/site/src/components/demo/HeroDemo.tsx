@@ -1,17 +1,9 @@
-import { Tabs } from "@base-ui/react/tabs";
 import { PauseSolid, PlaySolid } from "@mynaui/icons-react";
 import { Button } from "@web/components/ui/Button";
 import { useEffect, useRef, useState } from "react";
 import { useStill, useVisible } from "@/lib/motion";
 import { beats, DarkHero, poster } from "./stage";
 import "@/styles/demo.css";
-
-const chapters = [
-  ["Dispatch", "Ada receives a /go prompt to export orders as CSV.", 0],
-  ["Worktrees", "Two workers start on separate API and UI worktrees.", 2],
-  ["Diff", "The workers finish adding CSV export to Orders.", 5],
-  ["Pull request", "Ada opens pull request #48.", poster],
-] as const;
 
 export default function HeroDemo() {
   const still = useStill();
@@ -37,43 +29,17 @@ function Player({ still }: { still: boolean }) {
         Scuttle demo. Ada delegates a CSV export to two workers and opens a pull request.
       </figcaption>
       <DarkHero beat={beat} still={still} />
-      <Tabs.Root
-        value={current.tab}
-        onValueChange={(value) => {
-          const chapter = chapters.find((_, index) => index === value);
-          if (chapter) {
-            play(false);
-            seek(chapter[2]);
-          }
-        }}
-      >
-        <div className="transport">
-          {!still && (
-            <Button
-              size="icon"
-              variant="quiet"
-              aria-label={playing ? "Pause demo" : "Play demo"}
-              onClick={() => play(!playing)}
-            >
-              {playing ? <PauseSolid /> : <PlaySolid />}
-            </Button>
-          )}
-          <Tabs.List aria-label="Demo playback">
-            {chapters.map(([title], i) => (
-              <Tabs.Tab key={title} value={i}>
-                <span aria-hidden>0{i + 1}</span>
-                {title}
-              </Tabs.Tab>
-            ))}
-            <Tabs.Indicator />
-          </Tabs.List>
-        </div>
-        {chapters.map(([title, description], i) => (
-          <Tabs.Panel key={title} value={i} className="sr-only" tabIndex={-1}>
-            {description}
-          </Tabs.Panel>
-        ))}
-      </Tabs.Root>
+      {!still && (
+        <Button
+          className="playback"
+          size="icon"
+          variant="quiet"
+          aria-label={playing ? "Pause demo" : "Play demo"}
+          onClick={() => play(!playing)}
+        >
+          {playing ? <PauseSolid /> : <PlaySolid />}
+        </Button>
+      )}
     </figure>
   );
 }

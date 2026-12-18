@@ -4,9 +4,6 @@ import {
   downloadUrl,
   INSTALLERS,
   detectPlatform,
-  INSTALL_COMMANDS,
-  INSTALL_TARGETS,
-  installTargetFor,
   PLATFORMS,
   VERSION,
 } from "../src/lib/download.ts";
@@ -52,21 +49,8 @@ describe("detectPlatform", () => {
   });
 });
 
-describe("install commands", () => {
-  test("routes Windows to PowerShell and macOS or Linux to the shell script", () => {
-    expect(installTargetFor("windows")).toBe("windows");
-    expect(installTargetFor("macos")).toBe("unix");
-    expect(installTargetFor("linux")).toBe("unix");
-  });
-
-  test("pipes the usescuttle.com scripts into the platform shell", () => {
-    expect(INSTALL_COMMANDS.windows.command).toBe("irm https://usescuttle.com/install.ps1 | iex");
-    expect(INSTALL_COMMANDS.unix.command).toBe("curl -fsSL https://usescuttle.com/install.sh | sh");
-  });
-
-  test("labels every install target and every download platform", () => {
-    for (const target of INSTALL_TARGETS)
-      expect(INSTALL_COMMANDS[target].label.length).toBeGreaterThan(0);
+describe("desktop installers", () => {
+  test("labels every download platform", () => {
     for (const platform of PLATFORMS) expect(INSTALLERS[platform].label.length).toBeGreaterThan(0);
   });
 
