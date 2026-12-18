@@ -20,8 +20,6 @@ const LazyModelPickerPopup = preloadableLazy(() =>
 const warmPopup = () => void LazyModelPickerPopup.preload();
 
 interface ModelPickerProps {
-  readonly label?: string;
-  readonly showEffort?: boolean;
   readonly providers: ReadonlyArray<ProviderSnapshot>;
   readonly selection: ModelSelection | null;
   readonly onChange: (next: ModelSelection) => void;
@@ -41,8 +39,6 @@ export function ModelPicker({
   side = "top",
   placeholder = "Session default",
   variant = "ghost",
-  label,
-  showEffort = true,
   runtimeMode,
   onRuntimeModeChange,
 }: ModelPickerProps) {
@@ -84,7 +80,6 @@ export function ModelPicker({
       onOpenChange={(next) => dispatchMenu({ kind: "openChange", open: next })}
     >
       <Popover.Trigger
-        aria-label={label ? label + ", " + (triggerDisplayName ?? placeholder) : undefined}
         title={triggerTitle}
         onPointerEnter={warmPopup}
         onPointerDown={warmPopup}
@@ -109,7 +104,7 @@ export function ModelPicker({
             >
               {triggerDisplayName}
             </span>
-            {showEffort && activeEffort && (
+            {activeEffort && (
               <span className="shrink-0 whitespace-nowrap text-fg-muted">
                 {EFFORT_LABELS[activeEffort]}
               </span>

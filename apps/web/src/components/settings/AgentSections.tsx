@@ -1,6 +1,5 @@
 import { Plus as PlusIcon, TrashTwo as TrashTwoIcon } from "@mynaui/icons-react";
 import type { Project } from "@scuttle/contracts";
-import { useNavigate } from "@tanstack/react-router";
 import { useRef, useState } from "react";
 import { Skeleton } from "skullet/react";
 import { AddProjectDialog } from "@/components/shell/AddProjectDialog.tsx";
@@ -24,10 +23,8 @@ const projectKindLabel = (project: Project) => {
 };
 
 export function ProjectsSection() {
-  const navigate = useNavigate();
   const loading = useWorkspaceSelector((s) => s.loading);
   const projects = useWorkspaceSelector((s) => s.projects);
-  const modelTiers = useWorkspaceSelector((s) => s.modelTiers);
   const { deleteProject } = useWorkspaceActions();
   const [addOpen, setAddOpen] = useState(false);
   const [removing, setRemoving] = useState<Project | null>(null);
@@ -95,22 +92,6 @@ export function ProjectsSection() {
                       Setup
                     </Button>
                   )}
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={() =>
-                      void navigate({
-                        to: "/settings/$section",
-                        params: { section: "stack" },
-                        search: { scope: "project", projectId: project.id },
-                      })
-                    }
-                    className="text-meta text-fg-muted"
-                  >
-                    {Object.keys(modelTiers.projects[project.id] ?? {}).length > 0
-                      ? `Stack (${Object.keys(modelTiers.projects[project.id] ?? {}).length})`
-                      : "Model stack"}
-                  </Button>
                   <Button
                     variant="ghost"
                     size="icon-sm"
