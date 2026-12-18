@@ -206,6 +206,14 @@ export const workKeyPrefix = (db: Database, projectId: string, projectName: stri
 export const nextIssueKey = (db: Database, projectId: string, projectName: string): string =>
   nextWorkKey(db, workKeyPrefix(db, projectId, projectName));
 
+export const listProjectIssues = (db: Database, projectId: string) =>
+  db
+    .query<IssueRow, [string]>(
+      `${ISSUE_SELECT_SINGLE} JOIN agents a ON a.id=i.agent_id WHERE a.project_id=? ORDER BY i.updated_at DESC`,
+    )
+    .all(projectId)
+    .map(rowToIssue);
+
 export const listAllIssues = (db: Database): ReadonlyArray<AgentIssue> =>
   db.query<IssueRow, []>(`${ISSUE_LIST_SELECT} ORDER BY i.updated_at DESC`).all().map(rowToIssue);
 

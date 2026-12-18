@@ -1,3 +1,4 @@
+import { activeTriage } from "../services/schedule/triage.ts";
 import { omitUndefined } from "@scuttle/shared/object";
 import type { Database } from "bun:sqlite";
 import * as NodeFS from "node:fs";
@@ -222,7 +223,16 @@ export const makeDelegateTaskHandlers = (deps: {
           shareWorktreeWith: input.shareWorktreeWith || undefined,
           helperModels: input.helperModels,
         }),
-        ...(agentId && input.issueId ? { issueId: resolveIssueId(agentId, input.issueId) } : {}),
+        ...(agentId && input.issueId
+          ? {
+              issueId: resolveIssueId(
+                activeTriage(db, session.threadId)?.issues.find(
+                  (i) => i.id === input.issueId || i.key === input.issueId,
+                )?.agentId ?? agentId,
+                input.issueId,
+              ),
+            }
+          : {}),
       },
     } as const;
   };
