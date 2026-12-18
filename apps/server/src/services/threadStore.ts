@@ -19,6 +19,7 @@ import {
   readEnvironmentBinding,
   readPendingEnvironmentMove,
 } from "./environment/environmentRows.ts";
+import { oweRestartResumes } from "./restartResumeStore.ts";
 import { logRuntimeEvent } from "./runtimeLog.ts";
 import { recordRecoveredTurnCosts } from "./turnCost.ts";
 
@@ -240,6 +241,7 @@ export const recoverInterruptedThreads = (db: Database): void => {
   db.transaction(() => {
     if (hasRunningTurns) {
       recordRecoveredTurnCosts(db, now);
+      oweRestartResumes(db);
       db.query(
         `UPDATE turns
          SET status = 'interrupted', completed_at = COALESCE(completed_at, ?), error = COALESCE(error, 'Server restarted while running')
