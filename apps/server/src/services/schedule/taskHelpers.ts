@@ -11,7 +11,7 @@ import {
 import { parseCronExpression } from "@scuttle/shared/cron";
 import { ProjectId, ScheduledTaskId, ScheduledTaskRunId, ThreadId } from "@scuttle/shared/ids";
 import * as Schema from "effect/Schema";
-import { computeNextCronRun } from "./cronParser.ts";
+import { computeNextCronRun } from "@scuttle/shared/nextCronRun";
 import { toWebhookView } from "./webhook.ts";
 
 export const TASK_SELECT =

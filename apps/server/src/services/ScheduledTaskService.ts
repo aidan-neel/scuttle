@@ -25,7 +25,7 @@ import { isAntigravityInstance } from "../providers/antigravityPolicy.ts";
 import * as EventBus from "./EventBus.ts";
 import * as ProjectService from "./ProjectService.ts";
 import * as ProviderService from "./ProviderService.ts";
-import { computeNextCronRun } from "./schedule/cronParser.ts";
+import { computeNextCronRun } from "@scuttle/shared/nextCronRun";
 import {
   attachRunTurn,
   type FinishedRun,

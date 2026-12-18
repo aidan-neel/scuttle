@@ -16,6 +16,10 @@
       "types": "./src/botAvatar.ts",
       "default": "./src/botAvatar.ts"
     },
+    "./nextCronRun": {
+      "types": "./src/nextCronRun.ts",
+      "default": "./src/nextCronRun.ts"
+    },
     "./cron": {
       "types": "./src/cron.ts",
       "default": "./src/cron.ts"

@@ -1,8 +1,4 @@
-import {
-  CronParseError,
-  type ParsedCronExpression,
-  parseCronExpression,
-} from "@scuttle/shared/cron";
+import { CronParseError, type ParsedCronExpression, parseCronExpression } from "./cron.ts";
 
 interface ComputeNextCronRunOptions {
   readonly exactTiming?: boolean;
