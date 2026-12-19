@@ -10,18 +10,25 @@ import {
   ScheduledTaskId,
   ScheduledTaskRunId,
 } from "@scuttle/shared/ids";
-import { act, type ReactNode } from "react";
+import { act, useLayoutEffect, type ReactNode } from "react";
 import type { Root } from "react-dom/client";
 import { createInitialWorkspaceState } from "../../../src/lib/workspaceReducer.ts";
 
 const workspace = Bun.resolveSync("../../../src/lib/workspace.tsx", import.meta.dir);
 let original: object;
+const layoutHook = Bun.resolveSync(
+  "@base-ui/utils/useIsoLayoutEffect",
+  Bun.resolveSync("@base-ui/react/checkbox", import.meta.dir),
+);
+let originalHook: object;
 let root: Root;
 let tab: typeof import("../../../src/components/agents/automations/AutomationTab.tsx");
 let sheet: typeof import("../../../src/components/agents/automations/Setup.tsx");
 let history: typeof import("../../../src/components/agents/automations/Overview.tsx");
 let details: typeof import("../../../src/components/agents/automations/RunDetail.tsx");
 beforeAll(async () => {
+  originalHook = { ...(await import(layoutHook)) };
+  await mock.module(layoutHook, () => ({ useIsoLayoutEffect: useLayoutEffect }));
   GlobalRegistrator.register();
   Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
   original = { ...(await import(workspace)) };
@@ -40,6 +47,7 @@ afterEach(async () => {
   document.body.innerHTML = "";
 });
 afterAll(async () => {
+  await mock.module(layoutHook, () => originalHook);
   await mock.module(workspace, () => original);
   Reflect.deleteProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT");
   await GlobalRegistrator.unregister();
@@ -149,6 +157,23 @@ test("previews and saves the selected cadence and verification", async () => {
       save={save}
     />,
   );
+  const dialog = document.querySelector('[role="dialog"]')!;
+  expect(dialog.textContent).toContain("New automation");
+  expect(dialog.querySelector("select")).toBeNull();
+  expect(dialog.querySelectorAll('[role="checkbox"]')).toHaveLength(5);
+  expect(dialog.querySelectorAll('[role="radio"]')).toHaveLength(3);
+  for (const label of [
+    "Start hour: 08:00",
+    "End hour: 21:00",
+    "Time zone:",
+    "Parallel workers: 2",
+  ]) {
+    expect(dialog.querySelector(`button[aria-label^="${label}"]`)).not.toBeNull();
+  }
+  const screenshot = Array.from(dialog.querySelectorAll<HTMLElement>('[role="checkbox"]')).find(
+    (box) => box.textContent === "Screenshot",
+  );
+  await act(async () => screenshot!.click());
   await click("3h");
   expect(document.body.textContent).toContain("0 8,11,14,17,20 * * *");
   await click("Create automation");
@@ -156,7 +181,7 @@ test("previews and saves the selected cadence and verification", async () => {
     expect.objectContaining({
       automation: expect.objectContaining({
         cadence: { kind: "interval", hours: 3 },
-        verification: ["tests", "typecheck", "screenshot"],
+        verification: ["tests", "typecheck"],
       }),
     }),
   );
