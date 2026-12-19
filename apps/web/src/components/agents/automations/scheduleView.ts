@@ -1,6 +1,8 @@
 import type { Automation, ScheduledTaskRun } from "@scuttle/contracts";
 import { automationCron, computeNextCronRun } from "@scuttle/shared/nextCronRun";
 
+export const sourceText = (config: Automation) =>
+  [config.scuttle && "Scuttle", config.github && "GitHub"].filter(Boolean).join(" and ");
 export const cadenceText = (c: Automation["cadence"]) =>
   c.kind === "interval" ? `Every ${c.hours} hours` : c.expression;
 export const hourText = (value: number) => String(value % 24).padStart(2, "0") + ":00";

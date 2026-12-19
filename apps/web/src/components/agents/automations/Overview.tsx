@@ -1,4 +1,5 @@
 import {
+  ArrowLeft,
   CheckCircle,
   ChevronRight,
   ClockCircle,
@@ -22,16 +23,15 @@ import {
   metrics,
   preview,
   prNumber,
+  sourceText,
 } from "./scheduleView.ts";
 
 interface Props {
   task: ScheduledTask;
-  tasks: readonly ScheduledTask[];
   runs: readonly ScheduledTaskRun[] | undefined;
   now: Date;
   busy: boolean;
-  create: () => void;
-  select: (id: string) => void;
+  back: () => void;
   edit: () => void;
   start: () => void;
   toggle: () => void;
@@ -281,20 +281,18 @@ function History({ task, runs, now, detail }: Pick<Props, "task" | "runs" | "now
   );
 }
 export function Overview(props: Props) {
-  const { task, tasks, runs, now, busy, create, select, edit, start, toggle } = props;
+  const { task, runs, now, busy, back, edit, start, toggle } = props;
   const config = task.automation!;
   return (
-    <div className="mx-auto max-w-[57.5rem] pt-[2.625rem]">
+    <div className="mx-auto max-w-[57.5rem] pt-6">
+      <Button variant="ghost" className="mb-4 pl-0" onClick={back}>
+        <Icon icon={ArrowLeft} />
+        Automations
+      </Button>
       <div className="mb-2 flex flex-wrap items-center gap-2">
-        <Picker
-          variant="field"
-          label="Automation"
-          value={task.id}
-          options={tasks.map((t) => ({ value: t.id, label: t.name }))}
-          onValueChange={select}
-          className="mr-auto max-w-full pl-0 text-[1.375rem] font-medium tracking-tight [&_span]:leading-7"
-          action={{ label: "New automation", icon: EditOne, onSelect: create }}
-        />
+        <h2 className="mr-auto text-[1.375rem] font-medium tracking-tight wrap-anywhere">
+          {task.name}
+        </h2>
         <Button variant="ghost" disabled={busy} onClick={edit}>
           <Icon icon={EditOne} />
           Edit
@@ -310,8 +308,7 @@ export function Overview(props: Props) {
       </div>
       <div className="mb-7 flex items-center gap-2 text-label text-fg-muted">
         <span className={"size-2 rounded-full " + (task.enabled ? "bg-success" : "bg-warning")} />
-        {task.enabled ? "Active" : "Paused"} · {cadenceText(config.cadence)} ·{" "}
-        {[config.scuttle && "Scuttle", config.github && "GitHub"].filter(Boolean).join(" and ")}{" "}
+        {task.enabled ? "Active" : "Paused"} · {cadenceText(config.cadence)} · {sourceText(config)}{" "}
         issues
       </div>
       <Timeline task={task} runs={runs} now={now} />

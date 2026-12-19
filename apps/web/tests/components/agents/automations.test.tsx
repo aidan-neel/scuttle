@@ -15,6 +15,12 @@ import type { Root } from "react-dom/client";
 import { createInitialWorkspaceState } from "../../../src/lib/workspaceReducer.ts";
 
 const workspace = Bun.resolveSync("../../../src/lib/workspace.tsx", import.meta.dir);
+const hooks = Bun.resolveSync(
+  "../../../src/components/agents/automations/useAutomations.ts",
+  import.meta.dir,
+);
+let originalHooks: object;
+let schedules: readonly ScheduledTask[] = [];
 let original: object;
 const layoutHook = Bun.resolveSync(
   "@base-ui/utils/useIsoLayoutEffect",
@@ -37,6 +43,12 @@ beforeAll(async () => {
     useWorkspaceSelector: <T,>(fn: (s: ReturnType<typeof createInitialWorkspaceState>) => T) =>
       fn(createInitialWorkspaceState()),
   }));
+  originalHooks = { ...(await import(hooks)) };
+  await mock.module(hooks, () => ({
+    useAutomations: () => ({ state: { kind: "loaded", tasks: schedules } }),
+    useRuns: (id: string | undefined) =>
+      id === task.id ? { runs: [run], error: null } : undefined,
+  }));
   tab = await import("../../../src/components/agents/automations/AutomationTab.tsx");
   sheet = await import("../../../src/components/agents/automations/Setup.tsx");
   history = await import("../../../src/components/agents/automations/Overview.tsx");
@@ -48,6 +60,7 @@ afterEach(async () => {
 });
 afterAll(async () => {
   await mock.module(layoutHook, () => originalHook);
+  await mock.module(hooks, () => originalHooks);
   await mock.module(workspace, () => original);
   Reflect.deleteProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT");
   await GlobalRegistrator.unregister();
@@ -130,19 +143,51 @@ const run: ScheduledTaskRun = {
     ],
   },
 };
-test("toggles to Automations and starts setup from the empty state", async () => {
-  const change = mock(() => {}),
-    create = mock(() => {});
-  await render(
-    <>
-      <tab.AgentTabs open={false} onChange={change} />
-      <tab.Empty agent={agent} onCreate={create} />
-    </>,
-  );
+test("switches from Conversation to Automations", async () => {
+  const change = mock(() => {});
+  await render(<tab.AgentTabs open={false} onChange={change} />);
   await click("Automations");
   expect(change).toHaveBeenCalledWith(true);
+});
+
+test("empty state starts setup for an agent with no automations", async () => {
+  schedules = [{ ...task, automation: { ...config, agentId: AgentId.make("other") } }];
+  await render(<tab.AutomationTab agent={agent} conversation={() => {}} />);
+  expect(document.body.textContent).toContain("No automations yet.");
   await click("New automation");
-  expect(create).toHaveBeenCalledTimes(1);
+  expect(document.querySelector('[role="dialog"]')?.textContent).toContain("Create automation");
+});
+
+test("lists active before paused, opens setup and drills into the selected run", async () => {
+  schedules = [
+    {
+      ...task,
+      id: ScheduledTaskId.make("paused"),
+      name: "Weekly triage",
+      enabled: false,
+      lastStatus: "failed",
+    },
+    { ...task, nextRunAt: "2026-12-17T14:00:00Z", lastStatus: "completed" },
+  ];
+  await render(<tab.AutomationTab agent={agent} conversation={() => {}} />);
+  const rows = document.querySelectorAll<HTMLButtonElement>("li button");
+  expect(rows).toHaveLength(2);
+  for (const text of ["Issue triage", "Active", "Every 6 hours", "Scuttle", "14:00", "Completed"]) {
+    expect(rows[0]?.textContent).toContain(text);
+  }
+  expect(rows[1]?.textContent).toContain("Paused");
+  expect(rows[1]?.textContent).toContain("Failed");
+  await click("New automation");
+  expect(document.querySelector('[role="dialog"]')?.textContent).toContain("Create automation");
+  await click("Cancel");
+  await act(async () => rows[0]!.click());
+  expect(document.body.textContent).toContain("Run history");
+  await click("#42");
+  expect(document.body.textContent).toContain("Run #42");
+  await click("Issue triage");
+  await click("Automations");
+  expect(document.body.textContent).toContain("Weekly triage");
+  expect(document.body.textContent).not.toContain("Run history");
 });
 test("previews and saves the selected cadence and verification", async () => {
   const save = mock(() => {});
@@ -192,12 +237,10 @@ for (const enabled of [true, false])
     await render(
       <history.Overview
         task={{ ...task, enabled }}
-        tasks={[task]}
         now={now}
         runs={[run]}
         detail={detail}
-        create={() => {}}
-        select={() => {}}
+        back={() => {}}
         start={() => {}}
         edit={() => {}}
         toggle={() => {}}
