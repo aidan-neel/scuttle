@@ -27,6 +27,7 @@ let motion: typeof import("motion/react");
 let crewRow: CrewRowModule;
 let inlineLink: InlineLinkModule;
 let root: Root | null = null;
+const cancelThreadDelegation = mock(async () => null);
 const navigations: Array<unknown> = [];
 
 beforeAll(async () => {
@@ -38,6 +39,7 @@ beforeAll(async () => {
   await mock.module(ISO_LAYOUT_EFFECT, () => ({ useIsoLayoutEffect: useLayoutEffect }));
   await mock.module(WORKSPACE, () => ({
     ...originals.workspace,
+    useWorkspaceActions: () => ({ cancelThreadDelegation }),
     useWorkspaceSelector: <T,>(selector: (s: WorkspaceState) => T) => selector(state),
   }));
   await mock.module(ROUTER, () => ({
@@ -146,6 +148,23 @@ describe("CrewRow", () => {
     expect(header(host)?.textContent).toBe("4 workers working");
   });
 
+  test("offers cancellation for queued workers without counting them as working", async () => {
+    const host = await mount({
+      delegations: [
+        worker("SCUT-9"),
+        worker("SCUT-10", { status: "queued", queue: { reason: "cpu", position: 1 } }),
+      ],
+    });
+    await act(async () => toggle(host)?.click());
+    expect(header(host)?.textContent).toContain("1 worker working");
+    expect(host.textContent).toContain("Queued #1");
+    await act(async () =>
+      host
+        .querySelector<HTMLButtonElement>('button[aria-label="Cancel queued worker SCUT-10"]')
+        ?.click(),
+    );
+    expect(cancelThreadDelegation).toHaveBeenCalledWith("d-SCUT-10");
+  });
   test("opens into one row per worker and counts them in the header", async () => {
     const host = await mount({ delegations: crew(3) });
     const button = toggle(host);
