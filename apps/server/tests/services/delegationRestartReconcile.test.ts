@@ -162,6 +162,25 @@ describe("reconciling delegation outcomes across restarts", () => {
     return host;
   };
 
+  it("restores queued first turns with their original brief and saved global limit", async () => {
+    const host = makeHost();
+    await host.start();
+    const captain = await host.captain();
+    await expect(
+      host.request("/api/system/workers", "PATCH", { maxWorkers: 1.5 }),
+    ).rejects.toThrow();
+    await host.request("/api/system/workers", "PATCH", { maxWorkers: 1 });
+    await host.delegate(captain, "First");
+    const queued = await host.delegate(captain, "Deferred brief");
+    expect(queued.queue).toEqual({ position: 1, reason: "cap" });
+    expect(host.prompts.some((p) => p.includes("Deferred brief"))).toBe(false);
+    host.hangWorkers(false);
+    await host.restart();
+    expect(await host.request("/api/system/workers")).toMatchObject({ maxWorkers: 1 });
+    await until(() => host.prompts.some((p) => p.includes("Task (task): Deferred brief")), 15000);
+    expect(host.prompts.filter((p) => p.includes("Task (task): Deferred brief"))).toHaveLength(1);
+  }, 30000);
+
   it("settles a worker whose completed turn landed during shutdown without resuming it", async () => {
     const host = makeHost();
     await host.start();

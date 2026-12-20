@@ -111,8 +111,11 @@ export const makeThreadTurnSend = (deps: {
     options?: { readonly origin?: TurnOrigin },
   ) {
     const existing = yield* requireThread(threadId);
-    const worker =
-      existing.runtime === "worktree" && readActiveDelegationByChildThread(db, threadId);
+    const worker = readActiveDelegationByChildThread(db, threadId);
+    if (worker?.status === "queued")
+      return yield* new ThreadServiceError({
+        detail: "The worker is queued and will start automatically.",
+      });
     if (worker && readWorktreeStart(db, worker.id)?.kind === "preparing") {
       return yield* new ThreadServiceError({
         detail: "The worker's worktree is still being prepared.",

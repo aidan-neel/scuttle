@@ -1,11 +1,18 @@
 import { describe, expect, it } from "bun:test";
 import { defaultServerConfig } from "../../src/config.ts";
-import { readServerLimits } from "../../src/serverLimits.ts";
+import { defaultWorkerLimit, readServerLimits } from "../../src/serverLimits.ts";
 
 describe("server limits", () => {
+  it("uses the tighter CPU or RAM budget within the automatic range", () => {
+    const gib = 1024 ** 3;
+    expect(defaultWorkerLimit(4, 8 * gib)).toBe(2);
+    expect(defaultWorkerLimit(12, 64 * gib)).toBe(3);
+    expect(defaultWorkerLimit(32, 24 * gib)).toBe(4);
+    expect(defaultWorkerLimit(64, 128 * gib)).toBe(6);
+  });
   it("bound workers and turns when the environment sets nothing", () => {
     expect(readServerLimits({})).toEqual({
-      maxActiveWorkers: 12,
+      maxActiveWorkers: defaultWorkerLimit(),
       maxTurnMs: 4 * 60 * 60 * 1000,
     });
   });

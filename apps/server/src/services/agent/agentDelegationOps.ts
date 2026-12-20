@@ -77,8 +77,8 @@ export const makeAgentDelegationOps = (
       "handlePrimaryOrParentTurnSettled" | "cancelForDelegation"
     >;
     readonly wakeupDebounceMs?: number;
-    readonly workerBlock: () => string | null;
-    readonly maxActiveWorkers: number | null;
+    readonly workerBlock: () => "cpu" | "memory" | null;
+    readonly maxActiveWorkers: () => number | null;
     readonly completionProbe: CompletionProbe;
   },
 ) => {
@@ -158,6 +158,9 @@ export const makeAgentDelegationOps = (
     settleWorker,
   });
   const resume = makeWorkerResume({
+    projects,
+    startup,
+    worktrees: deps.worktrees,
     db,
     eventBus,
     threads,
@@ -458,6 +461,7 @@ export const makeAgentDelegationOps = (
     settleRecoveredWorkers: reconciler.settlePendingAfterRestart,
     wakeOwedCoordinators: wakeup.wakeOwedCoordinators,
     resumeQueuedWorkers: resume.drain,
+    monitorQueue: resume.monitor,
     delegateTask,
     delegateFromThread,
     delegateSeats,

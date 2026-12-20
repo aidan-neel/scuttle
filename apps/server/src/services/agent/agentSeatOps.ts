@@ -118,7 +118,7 @@ export const makeSeatFanOut = (deps: {
           claims,
           ({ item: { label, plan }, slot }) =>
             attempt(core.create(plan, slot)).pipe(Effect.map((outcome) => ({ label, outcome }))),
-          { concurrency: "unbounded" },
+          { concurrency: 1 },
         ),
       ),
     );

@@ -81,29 +81,39 @@ test("sweeps idle tabs and recycles the sampled browser on tree RSS or critical 
   expect(recycled).toEqual([42, 43]);
 });
 
-test("critical pressure rejects single, batch and reopened workers until recovery", async () => {
-  const { poll, watcher, recycled } = fixture();
-  const db = new Database(":memory:");
-  try {
-    db.run("CREATE TABLE agent_delegations (status TEXT)");
-    const slots = makeWorkerSlots(db, null, watcher.workerBlock);
-    let launches = 0;
-    const launch = () => Effect.sync(() => ++launches);
-    await poll({ available: 0.03 });
-    await expect(Effect.runPromise(slots.withSlot(launch))).rejects.toThrow("memory pressure");
-    await expect(Effect.runPromise(slots.withSlots([1, 2], launch))).rejects.toThrow("retry");
-    await expect(Effect.runPromise(slots.requireFree())).rejects.toThrow("memory pressure");
-    expect(launches).toBe(0);
-    await poll({ available: 0.5, cpuUsed: 0.98, browserPid: 11 });
-    await poll({ cpuUsed: 0.94 });
-    await expect(Effect.runPromise(slots.withSlot(launch))).rejects.toThrow("CPU pressure");
-    expect(recycled).toEqual([]);
-    await poll({ cpuUsed: 0.8 });
-    await Effect.runPromise(slots.requireFree());
-    expect(await Effect.runPromise(slots.withSlot(launch))).toBe(1);
-  } finally {
-    db.close();
-  }
+test("critical pressure queues claims through the recovery margin and grants one idle fallback", async () => {
+  const { poll, watcher } = fixture();
+  using db = new Database(":memory:");
+  db.run("CREATE TABLE agent_delegations (status TEXT, environment_id TEXT)");
+  let now = 0;
+  const slots = makeWorkerSlots(
+    db,
+    () => 2,
+    watcher.workerBlock,
+    () => now,
+  );
+  await poll({ available: 0.03 });
+  expect(await Effect.runPromise(slots.withSlot((slot) => Effect.succeed(slot.reason)))).toBe(
+    "memory",
+  );
+  expect(
+    await Effect.runPromise(
+      slots.withSlots([1, 2], (claims) => Effect.succeed(claims.map((c) => c.slot.reason))),
+    ),
+  ).toEqual(["memory", "memory"]);
+  await expect(Effect.runPromise(slots.requireFree())).rejects.toThrow("memory pressure");
+  expect(slots.admission()).toBe("memory");
+  now = 120000;
+  expect(slots.admission()).toBe("fallback");
+  expect(slots.admission()).toBe("memory");
+  db.run("INSERT INTO agent_delegations(status) VALUES ('running')");
+  now += 120000;
+  expect(slots.admission()).toBe("memory");
+  await poll({ available: 0.5, cpuUsed: 0.98 });
+  await poll({ cpuUsed: 0.94 });
+  expect(slots.admission()).toBe("cpu");
+  await poll({ cpuUsed: 0.8 });
+  expect(slots.admission()).toBeNull();
 });
 
 test("sums descendants once, excluding unrelated and malformed rows", () => {

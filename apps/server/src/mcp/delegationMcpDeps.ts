@@ -1,3 +1,4 @@
+import { queueDetails } from "../services/agent/workerQueueStore.ts";
 import { readWorktreeStart } from "../services/agent/workerWorktreeStore.ts";
 import { omitUndefined } from "@scuttle/shared/object";
 import type { Database } from "bun:sqlite";
@@ -211,6 +212,7 @@ export const makeDelegationMcpHandlers = (deps: {
       childThreadId,
       ...(delegation?.key ? { key: delegation.key } : {}),
       status,
+      ...queueDetails(db, delegationId),
       title,
       link: formatThreadLink(delegation?.key ?? title ?? "Subagent", childThreadId),
       model: selection?.model,

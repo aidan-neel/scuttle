@@ -1,3 +1,4 @@
+import { clearDispatch } from "./workerQueueStore.ts";
 import type { Database } from "bun:sqlite";
 import {
   type AgentDelegation,
@@ -67,20 +68,24 @@ export const makeCrewControl = (deps: {
       restoreDelegation: false,
       ...(reason ? { answer: reason } : {}),
     });
-    yield* deps.cancelStartup(existing.childThreadId);
-    yield* threads.interrupt(existing.childThreadId).pipe(Effect.ignore);
+    if (existing.status !== "queued") {
+      yield* deps.cancelStartup(existing.childThreadId);
+      yield* threads.interrupt(existing.childThreadId).pipe(Effect.ignore);
+    }
     const latest = readDelegationByDelegationId(db, existing.id) ?? existing;
     if (!isActiveDelegationStatus(latest.status)) return latest;
     const resultSummary =
       latest.resultSummary ?? (reason ? `Canceled: ${reason}` : "Canceled by user.");
+    const { queue: _queue, ...rest } = latest;
     const ended: AgentDelegation = {
-      ...latest,
+      ...rest,
       status: "canceled",
       starting: false,
       resultSummary,
       completedAt: new Date().toISOString(),
     };
     db.transaction(() => {
+      if (latest.status === "queued") clearDispatch(db, latest.id);
       updateDelegationRow(db, ended);
       delegationLeftActive(existing.parentThreadId);
     })();
@@ -156,7 +161,7 @@ export const makeCrewControl = (deps: {
       );
     if (delegation.status === "queued")
       return yield* rejected(
-        `Worker ${label} is queued to resume after a restart and has no running turn yet. Steer it once it runs, or cancel it.`,
+        `Worker ${label} is queued to ${delegation.queue?.reason === "restart" ? "resume" : "start"} automatically. Steer it once it runs, or cancel it.`,
       );
     if (delegation.status !== "running" || !hasRunningTurnOnThread(db, delegation.childThreadId))
       return yield* rejected(

@@ -1,3 +1,4 @@
+import { queuedLabel } from "@/lib/agentStatus.ts";
 import type { Agent, AgentDelegationStatus, Thread } from "@scuttle/contracts";
 import { threadLocation } from "@/lib/workspaceScope.ts";
 import { WorkerMachine } from "@/components/thread/crew/WorkerMachine.tsx";
@@ -30,7 +31,7 @@ const STATUS_CLASS: Record<AgentDelegationStatus, string> = {
 };
 
 const countLabel = (workers: ReadonlyArray<AgentWorker>): string => {
-  const active = workers.filter(isWorkerActive).length;
+  const active = workers.filter((w) => w.status !== "queued" && isWorkerActive(w)).length;
   const total = `${workers.length} ${workers.length === 1 ? "worker" : "workers"}`;
   return active > 0 ? `${total} · ${active} active` : total;
 };
@@ -116,7 +117,9 @@ export function AgentWorkersDialog({
                       STATUS_CLASS[worker.status],
                     )}
                   >
-                    {WORKER_STATUS_LABEL[worker.status]}
+                    {worker.status === "queued"
+                      ? queuedLabel(worker.queue?.position)
+                      : WORKER_STATUS_LABEL[worker.status]}
                   </span>
                 </button>
               </li>

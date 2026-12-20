@@ -20,6 +20,7 @@ export const modelLabel = (providers: ReadonlyArray<ProviderSnapshot>, slug: str
 
 export interface AgentWorker {
   readonly threadId: string;
+  readonly queue?: AgentDelegation["queue"];
   readonly remote?: AgentDelegation["remote"];
   readonly key: string | null;
   readonly title: string;
@@ -61,7 +62,7 @@ const collectWorkers = (
   const costByThread = new Map(threads.map((thread) => [thread.id, thread.costUsd ?? 0]));
   const byThread = new Map<string, AgentWorker>();
   const add = (
-    source: Pick<DelegationLink, "childThreadId" | "key" | "title" | "status" | "remote">,
+    source: Pick<DelegationLink, "childThreadId" | "key" | "title" | "status" | "queue" | "remote">,
     model: string,
   ) => {
     if (byThread.has(source.childThreadId)) return;
@@ -71,6 +72,7 @@ const collectWorkers = (
       key: source.key?.trim() || null,
       title: source.title.trim() || "Worker",
       status: source.status,
+      queue: source.queue,
       model,
       modelLabel: modelLabel(providers, model),
       costUsd: costByThread.get(source.childThreadId) ?? 0,

@@ -99,11 +99,13 @@ A project whose `origin` remote (or first remote) is on GitHub imports its open 
 
 ## Limits
 
+Scuttle budgets four logical cores and 6 GiB of memory per worker for overlapping tests and typechecks. It uses the smaller whole-worker estimate, with an automatic limit of 2 to 6. Set a number in Settings > Providers > Workers to override it. Queued tasks start in order when a slot opens and CPU and memory pressure are below critical. After two minutes under critical pressure with no workers running, Scuttle admits one worker.
+
 The server reads these environment variables once, at startup. Set one to `0` to turn its limit off.
 
 | Variable                     | Default | Limits                                                                                                   |
 | :--------------------------- | :------ | :------------------------------------------------------------------------------------------------------- |
-| `SCUTTLE_MAX_ACTIVE_WORKERS` | `12`    | Delegated workers active at once, across all projects. Starting another fails until one settles.         |
+| `SCUTTLE_MAX_ACTIVE_WORKERS` | auto    | Global worker cap. Settings > Providers overrides this. Excess workers queue in order.                   |
 | `SCUTTLE_MAX_TURN_MINUTES`   | `240`   | Minutes one turn can work before Scuttle stops it. Time spent waiting for you or a parent doesn't count. |
 
 Scuttle puts no cap on worker spend, worker turns, or review rounds. How much a crew does is up to you.

@@ -30,9 +30,5 @@ export const classify = (
   return "normal";
 };
 
-export const workerBlock = (memory: Pressure, cpu: Pressure) => {
-  const resource = memory === "critical" ? "memory" : cpu === "critical" ? "CPU" : null;
-  return resource === null
-    ? null
-    : `Host ${resource} pressure is critical. Scuttle paused new workers. Close unused apps or wait for running jobs to finish, then retry. Check /api/system/resources for current usage.`;
-};
+export const workerBlock = (memory: Pressure, cpu: Pressure) =>
+  memory === "critical" ? "memory" : cpu === "critical" ? "cpu" : null;

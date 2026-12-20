@@ -170,6 +170,23 @@ describe("resolveWorkerPresence", () => {
 });
 
 describe("crew counts", () => {
+  test("keeps queued workers idle and shows their position", () => {
+    const queued = member({ status: "queued", queuePosition: 2 });
+    expect(countCrew([queued])).toEqual({
+      working: 0,
+      queued: 1,
+      waiting: 0,
+      needsYou: 0,
+      done: 0,
+    });
+    expect(crewSummary(countCrew([queued]))).toBe("1 queued");
+    expect(resolveWorkerPresence(undefined, queued)).toMatchObject({
+      phrase: "Queued #2",
+      since: null,
+      watchQuiet: false,
+    });
+  });
+
   for (const status of [
     "queued",
     "waiting_parent",
@@ -199,7 +216,7 @@ describe("crew counts", () => {
   test("keeps waiting workers visible without calling them working", () => {
     expect(
       crewSummary(countCrew([member({ status: "queued" }), member({ status: "waiting_parent" })])),
-    ).toBe("2 waiting");
+    ).toBe("1 queued · 1 waiting");
   });
 
   test("an asking worker counts as needing you, not as working", () => {

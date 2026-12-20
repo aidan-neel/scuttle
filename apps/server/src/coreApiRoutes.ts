@@ -5,6 +5,7 @@ import {
   UpdateModelStackEnabledInput,
   UpdateModelTierConfigInput,
   UpdateProjectInput,
+  UpdateWorkerSettings,
   UpdateSkillSettingsInput,
   UpdateSkillSourcesInput,
   UsageProviderFilter,
@@ -376,8 +377,17 @@ const CORE_SEGMENT_HANDLERS: ReadonlyMap<string, CoreSegmentHandler> = new Map<
     "system",
     (request, url) =>
       Effect.gen(function* () {
-        if (request.method !== "GET" || url.pathname !== "/api/system/resources") return null;
         const watcher = yield* ResourceWatcherService;
+        if (url.pathname === "/api/system/workers") {
+          if (request.method === "GET") return Response.json(yield* watcher.getSettings());
+          if (request.method === "PATCH")
+            return yield* badRequest.respond(
+              readAndDecode(request, UpdateWorkerSettings).pipe(
+                Effect.flatMap((input) => watcher.updateSettings(input.maxWorkers)),
+              ),
+            );
+        }
+        if (request.method !== "GET" || url.pathname !== "/api/system/resources") return null;
         return Response.json(yield* watcher.status());
       }),
   ],

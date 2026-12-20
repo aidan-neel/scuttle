@@ -70,7 +70,8 @@ export function CrewRow({
   const botFor = (delegation: AgentDelegation) =>
     agents.find((agent) => agent.primaryThreadId === delegation.childThreadId);
   const active = delegations.filter((d) => working.has(d.id));
-  const live = active.length > 0;
+  const queued = delegations.filter((d) => d.status === "queued").length;
+  const live = active.length + queued > 0;
   const phase = live ? "live" : "done";
   const open = openWhile === phase;
   const named = namedWorkers(active.map((delegation) => ({ delegation, bot: botFor(delegation) })));
@@ -81,7 +82,9 @@ export function CrewRow({
   const whoText = counted
     ? workerCount(active.length)
     : named.map(({ delegation, bot }) => workerName(delegation, bot)).join(",");
-  const headline = !live ? null : (
+  const headline = !live ? null : active.length === 0 ? (
+    `${queued} queued`
+  ) : (
     <>
       <InlineSwap text={whoText}>
         {counted ? (
@@ -93,6 +96,7 @@ export function CrewRow({
         )}
       </InlineSwap>
       {" working"}
+      {queued > 0 ? `, ${queued} queued` : null}
     </>
   );
   const toggle = () => setOpenWhile(open ? null : phase);
@@ -102,9 +106,7 @@ export function CrewRow({
     toggle();
   };
   const anyFailed = delegations.some((delegation) => delegation.status === "failed");
-  const waiting = delegations.filter(
-    (d) => d.status === "waiting_parent" || d.status === "queued" || needsYou.has(d.id),
-  );
+  const waiting = delegations.filter((d) => d.status === "waiting_parent" || needsYou.has(d.id));
   const waitingLabel = waiting.every((d) => needsYou.has(d.id))
     ? waiting.length === 1
       ? "needs you"

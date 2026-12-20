@@ -21,6 +21,17 @@ describe("versioned migrations and skill header scanning", () => {
     }
   });
 
+  it("adds pending dispatch and queue metadata to v13 once", () => {
+    using db = new Database(":memory:");
+    applyScuttleMigrations(db);
+    db.exec(
+      "ALTER TABLE agent_delegations DROP COLUMN dispatch_json; ALTER TABLE agent_delegations DROP COLUMN queue_reason; PRAGMA user_version = 13;",
+    );
+    expect(applyScuttleMigrations(db)).toBe(true);
+    expect(applyScuttleMigrations(db)).toBe(false);
+    expect(db.query("SELECT dispatch_json, queue_reason FROM agent_delegations").all()).toEqual([]);
+  });
+
   it("adds worktree startup state to a v12 database once", () => {
     using db = new Database(":memory:");
     applyScuttleMigrations(db);
@@ -45,7 +56,7 @@ describe("versioned migrations and skill header scanning", () => {
     expect(db.query("SELECT triage_json,cost_usd FROM scheduled_task_runs").all()).toEqual([]);
   });
 
-  it("initializes fresh DB at user_version 13 with nullable agent_id and provider_configs.home_path idempotently", () => {
+  it("initializes fresh DB at user_version 14 with nullable agent_id and provider_configs.home_path idempotently", () => {
     const db = new Database(":memory:");
     try {
       db.run("PRAGMA foreign_keys = ON;");
@@ -54,7 +65,7 @@ describe("versioned migrations and skill header scanning", () => {
       const version = db
         .query<{ readonly user_version: number }, []>("PRAGMA user_version")
         .get()?.user_version;
-      expect(version).toBe(13);
+      expect(version).toBe(14);
 
       const delegationCols = db
         .query<{ readonly name: string; readonly notnull: number }, []>(
@@ -91,7 +102,7 @@ describe("versioned migrations and skill header scanning", () => {
       const versionAfterSecond = db
         .query<{ readonly user_version: number }, []>("PRAGMA user_version")
         .get()?.user_version;
-      expect(versionAfterSecond).toBe(13);
+      expect(versionAfterSecond).toBe(14);
     } finally {
       db.close();
     }
@@ -114,7 +125,7 @@ describe("versioned migrations and skill header scanning", () => {
     expect(applyScuttleMigrations(db)).toBe(false);
   });
 
-  it("upgrades v1 DB to v13 by adding idx_threads_non_idle and v3 columns", () => {
+  it("upgrades v1 DB to v14 by adding idx_threads_non_idle and v3 columns", () => {
     const db = new Database(":memory:");
     try {
       db.run("PRAGMA foreign_keys = ON;");
@@ -126,7 +137,7 @@ describe("versioned migrations and skill header scanning", () => {
 
       expect(
         db.query<{ readonly user_version: number }, []>("PRAGMA user_version").get()?.user_version,
-      ).toBe(13);
+      ).toBe(14);
       const indexes = db
         .query<{ readonly name: string }, []>("SELECT name FROM sqlite_master WHERE type = 'index'")
         .all()
@@ -137,7 +148,7 @@ describe("versioned migrations and skill header scanning", () => {
     }
   });
 
-  it("upgrades v2 DB to v13 by adding delegation key and thread active_runtime columns", () => {
+  it("upgrades v2 DB to v14 by adding delegation key and thread active_runtime columns", () => {
     const db = new Database(":memory:");
     try {
       applyScuttleMigrations(db);
@@ -156,7 +167,7 @@ describe("versioned migrations and skill header scanning", () => {
       expect(columnsOf("threads")).toContain("active_runtime");
       expect(
         db.query<{ readonly user_version: number }, []>("PRAGMA user_version").get()?.user_version,
-      ).toBe(13);
+      ).toBe(14);
     } finally {
       db.close();
     }
@@ -296,7 +307,7 @@ describe("versioned migrations and skill header scanning", () => {
 
       expect(
         db.query<{ readonly user_version: number }, []>("PRAGMA user_version").get()?.user_version,
-      ).toBe(13);
+      ).toBe(14);
       expect(
         db.query<{ readonly foreign_keys: number }, []>("PRAGMA foreign_keys").get()?.foreign_keys,
       ).toBe(1);

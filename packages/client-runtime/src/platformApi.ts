@@ -65,6 +65,7 @@ import {
   type WorktreeHandoffInput,
   WorktreeHandoffResult,
   WorktreeInfo,
+  WorkerSettings,
   WorktreeSettings,
   type WriteDesignHtmlInput,
 } from "@scuttle/contracts";
@@ -121,6 +122,7 @@ const decUnknown = lazyDecodeEffect(Schema.Unknown);
 const decWorktrees = lazyDecodeEffect(Schema.Array(WorktreeInfo));
 const decWorktreeStatus = lazyDecodeEffect(ThreadWorktreeStatus);
 const decHandoff = lazyDecodeEffect(WorktreeHandoffResult);
+const decWorkerSettings = lazyDecodeEffect(WorkerSettings);
 const decWorktreeSettings = lazyDecodeEffect(WorktreeSettings);
 const decProject = lazyDecodeEffect(Project);
 
@@ -258,6 +260,8 @@ export interface ScuttlePlatformApi {
     threadId: string,
     input: WorktreeHandoffInput,
   ) => Promise<WorktreeHandoffResult>;
+  readonly getWorkerSettings: () => Promise<WorkerSettings>;
+  readonly updateWorkerSettings: (maxWorkers: number | null) => Promise<WorkerSettings>;
   readonly getWorktreeSettings: () => Promise<WorktreeSettings>;
   readonly updateWorktreeSettings: (
     input: UpdateWorktreeSettingsInput,
@@ -446,6 +450,9 @@ export const createScuttlePlatformApi = (baseUrl = ""): ScuttlePlatformApi => {
       json(`/api/threads/${enc(threadId)}/worktree`, undefined, decWorktreeStatus),
     handoffThreadWorktree: (threadId, input) =>
       json(`/api/threads/${enc(threadId)}/worktree/handoff`, postJson(input), decHandoff),
+    getWorkerSettings: () => json("/api/system/workers", undefined, decWorkerSettings),
+    updateWorkerSettings: (maxWorkers) =>
+      json("/api/system/workers", patchJson({ maxWorkers }), decWorkerSettings),
     getWorktreeSettings: () => json("/api/worktree-settings", undefined, decWorktreeSettings),
     updateWorktreeSettings: (input) =>
       json("/api/worktree-settings", patchJson(input), decWorktreeSettings),

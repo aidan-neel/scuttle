@@ -1,3 +1,4 @@
+import { cpus, totalmem } from "node:os";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 
@@ -8,7 +9,9 @@ export interface ServerLimits {
   readonly maxTurnMs: number | null;
 }
 
-const DEFAULT_MAX_ACTIVE_WORKERS = 12;
+export const defaultWorkerLimit = (cores = cpus().length, bytes = totalmem()) =>
+  Math.max(2, Math.min(6, Math.floor(cores / 4), Math.floor(bytes / (6 * 1024 ** 3))));
+const DEFAULT_MAX_ACTIVE_WORKERS = defaultWorkerLimit();
 const DEFAULT_MAX_TURN_MINUTES = 240;
 
 const MINUTE_MS = 60_000;

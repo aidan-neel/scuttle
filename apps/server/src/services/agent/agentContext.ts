@@ -162,14 +162,15 @@ const seenResults = (surfaced: ReadonlyArray<AgentDelegation>): ReadonlyArray<Se
   surfaced.map((d) => ({ delegationId: d.id, completedAt: d.completedAt ?? null }));
 
 export const assembleAgentDelta = (input: {
+  readonly workerContext?: (() => string) | undefined;
   readonly db: Database;
   readonly agentId: string;
   readonly profileHash: string;
 }): { readonly header: string; readonly surfacedDelegations: ReadonlyArray<AgentDelegation> } => {
   const { db, agentId, profileHash } = input;
   const unnotified = listUnnotifiedSettledDelegations(db, agentId);
-  const runningCount = listDelegations(db, agentId, 100).filter((d) =>
-    isActiveDelegationStatus(d.status),
+  const runningCount = listDelegations(db, agentId, 100).filter(
+    (d) => d.status !== "queued" && isActiveDelegationStatus(d.status),
   ).length;
   const openIssues = listIssuesAssignedToAgent(db, agentId).filter(
     (i) => i.state !== "done" && i.state !== "canceled",
@@ -179,13 +180,14 @@ export const assembleAgentDelta = (input: {
   );
   const needsYouIssues = openIssues.filter((i) => i.state === "needs_you");
   const recentUserUpdates = listRecentUserIssueActivities(db, agentId, 4);
-  if (unnotified.length === 0 && runningCount === 0 && openIssues.length === 0)
-    return { header: "", surfacedDelegations: [] };
+  const empty = !unnotified.length && !runningCount && !openIssues.length;
+  if (empty) return { header: input.workerContext?.() ?? "", surfacedDelegations: [] };
   const lines: string[] = [`<scuttle_agent_delta profileHash="${profileHash}">`];
   if (unnotified.length > 0) {
     lines.push("Newly settled delegations:");
     for (const d of unnotified) lines.push(formatSettledDelegation(db, d));
   }
+  if (input.workerContext) lines.push(input.workerContext());
   lines.push(`Running delegations: ${runningCount}`, `Open issues: ${openIssues.length}`);
   if (assignedToMe.length > 0) {
     lines.push("Issues assigned to you:");
@@ -294,6 +296,7 @@ const packSections = (
 });
 
 export const wrapPromptForThread = (input: {
+  readonly workerContext?: (() => string) | undefined;
   readonly db: Database;
   readonly thread: Thread;
   readonly userPrompt: string;
@@ -429,7 +432,8 @@ export const wrapPromptForThread = (input: {
   const profileSections = [...baseSections, ...repo.sections];
   const profileHash = composeContextHash(hashContext(baseSections.join("\n")), repo.hash);
   const needsFullContext = isFreshProviderSession || storedHash !== profileHash;
-  const delta = assembleAgentDelta({ db, agentId: agent.id, profileHash });
+  const { workerContext } = input;
+  const delta = assembleAgentDelta({ db, agentId: agent.id, profileHash, workerContext });
   const stackNotice = readPendingModelStackNotice(db, agent);
   const notes = assembleTurnNotes(
     db,

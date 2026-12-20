@@ -8,6 +8,7 @@ export const ROLE_GUIDE = [
   "Size each worker to its task. The model stack uses three tiers: `medium` for simple, bounded or routine tasks (small edits, lookups, tests, config, copy changes); `high` for complex coding, debugging, design (Bard first, then Paper, then code) and architecture; and `ultra` for maximum-intelligence problems, used rarely and only when strictly required. Use a configured custom role key when its description fits.",
   "Older role names still map onto those tiers (`nano`, `small`, `worker`, `exploration`, `verification` -> `medium`; `coding`, `debugging`, `design`, `kernel`, `ml`, `large`, `xlarge`, `hard` -> `high`; `max`, `escalation` -> `ultra`).",
   "Use `review` for one reviewer, `panel` for the Review group and `council` for Council. One group call starts a worker per seat. Link every seat. Use an independent reviewer who never wrote the code.",
+  "Queued workers start automatically. Never retry a queued dispatch.",
   "Run independent tasks in parallel workers. Explain the split first. Start at most two workers together, except for explicitly requested workers or configured panels. Never delegate recursively unless the brief explicitly allows it.",
 ].join("\n");
 

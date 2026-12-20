@@ -1,7 +1,12 @@
+import { clearDispatch, readDispatch } from "./workerQueueStore.ts";
+import { markStarted } from "./workerStarted.ts";
+import type { makeWorkerStartup, StartupDeps } from "./workerStartup.ts";
+import type { ProjectService } from "../ProjectService.ts";
 import { readWorktreeStart, saveWorktreeStart } from "./workerWorktreeStore.ts";
 import type { Database } from "bun:sqlite";
 import type { AgentDelegation } from "@scuttle/contracts";
 import type { ThreadId } from "@scuttle/shared/ids";
+import * as Latch from "effect/Latch";
 import * as Effect from "effect/Effect";
 import type * as EventBus from "../EventBus.ts";
 import type * as ThreadService from "../ThreadService.ts";
@@ -25,32 +30,38 @@ export const makeWorkerResume = (deps: {
   readonly db: Database;
   readonly eventBus: EventBus.EventBus["Service"];
   readonly threads: ThreadService.ThreadService["Service"];
-  readonly slots: Pick<WorkerSlots, "requireFree">;
+  readonly slots: Pick<WorkerSlots, "admission" | "resetWait">;
+  readonly projects: ProjectService["Service"];
+  readonly startup: ReturnType<typeof makeWorkerStartup>;
+  readonly worktrees: StartupDeps["worktrees"];
   readonly delegationLeftActive: (parentThreadId: ThreadId) => void;
 }) => {
   const { db, eventBus, threads, slots, delegationLeftActive } = deps;
-  let draining = false;
-  let again = false;
+  const signal = Latch.makeUnsafe();
 
   const settle = (delegation: AgentDelegation, status: "failed" | "canceled", summary: string) => {
-    const ended: AgentDelegation = {
-      ...delegation,
-      status,
-      resultSummary: summary,
-      completedAt: new Date().toISOString(),
-    };
     db.transaction(() => {
-      updateDelegationRow(db, ended);
+      clearDispatch(db, delegation.id);
+      updateDelegationRow(db, {
+        ...delegation,
+        status,
+        resultSummary: summary,
+        completedAt: new Date().toISOString(),
+      });
       delegationLeftActive(delegation.parentThreadId);
     })();
+    const ended = readDelegationByDelegationId(db, delegation.id);
+    if (!ended) return;
     eventBus.publishSync({ kind: "agent.delegation.upserted", delegation: ended });
     advanceLinkedIssue(db, eventBus, ended);
   };
 
   const resumeOne = Effect.fn("AgentService.resumeQueuedWorker")(function* (
     queued: AgentDelegation,
+    fallback: boolean,
   ) {
-    if (!readThreadById(db, queued.childThreadId))
+    const thread = readThreadById(db, queued.childThreadId);
+    if (!thread)
       return settle(queued, "canceled", "Its thread was deleted before it could resume.");
     if (readWorktreeStart(db, queued.id)?.kind === "preparing") {
       saveWorktreeStart(db, queued.id, null);
@@ -60,11 +71,51 @@ export const makeWorkerResume = (deps: {
         "Server restarted during worktree setup. Delegate this task again.",
       );
     }
-    const running: AgentDelegation = { ...queued, status: "running" };
-    updateDelegationRow(db, running);
+    const dispatch = readDispatch(db, queued.id);
+    db.transaction(() => {
+      clearDispatch(db, queued.id, fallback);
+      if (dispatch?.checkout) saveWorktreeStart(db, queued.id, { kind: "preparing" });
+      updateDelegationRow(db, { ...queued, status: "running" });
+    })();
+    const running = readDelegationByDelegationId(db, queued.id);
+    if (!running) return;
     eventBus.publishSync({ kind: "agent.delegation.upserted", delegation: running });
+    if (dispatch) markStarted(db, eventBus, running, dispatch.automated);
+    if (dispatch?.checkout) {
+      const { base, head } = dispatch.checkout;
+      const prepare = Effect.gen(function* () {
+        const project = yield* deps.projects.get(thread.projectId);
+        const plan = yield* deps.worktrees.planWorker({
+          project,
+          threadId: thread.id,
+          titleHint: queued.title,
+          baseBranch: base,
+          branch: head,
+        });
+        if (!plan || plan.branch !== thread.branch || plan.worktreePath !== thread.worktreePath)
+          return yield* Effect.fail(
+            new Error("The queued worker's planned checkout is no longer available."),
+          );
+        if (readDelegationByDelegationId(db, queued.id)?.status === "running")
+          yield* deps.startup.start(running, plan, project, base, dispatch.turn);
+      });
+      return yield* prepare.pipe(
+        Effect.catch((error) =>
+          Effect.sync(() => {
+            if (readDelegationByDelegationId(db, queued.id)?.status === "running") {
+              saveWorktreeStart(db, queued.id, null);
+              settle(running, "failed", error.message);
+            }
+          }),
+        ),
+      );
+    }
     const sent = yield* threads
-      .sendTurn(queued.childThreadId, { prompt: RESUME_PROMPT }, { origin: "system" })
+      .sendTurn(
+        queued.childThreadId,
+        dispatch?.turn ?? { prompt: RESUME_PROMPT },
+        dispatch ? undefined : { origin: "system" },
+      )
       .pipe(Effect.result);
     if (sent._tag === "Success") {
       logRuntimeEvent({
@@ -80,34 +131,40 @@ export const makeWorkerResume = (deps: {
       settle(latest, "failed", `Scuttle could not resume this worker: ${sent.failure.message}`);
   });
 
+  let positions = new Map<string, number>();
   const drainOnce = Effect.fn("AgentService.drainQueuedWorkers")(function* () {
+    const next = new Map<string, number>();
     for (const queued of listQueuedDelegations(db)) {
-      const free = yield* slots.requireFree().pipe(Effect.result);
-      if (free._tag === "Failure") return;
       const latest = readDelegationByDelegationId(db, queued.id);
-      if (latest?.status === "queued") yield* resumeOne(latest);
+      if (latest?.status !== "queued" || !latest.queue) continue;
+      const reason = slots.admission();
+      if (!reason || reason === "fallback") {
+        yield* resumeOne(latest, reason === "fallback");
+        continue;
+      }
+      const { position } = latest.queue;
+      next.set(latest.id, position);
+      if (latest.queue.reason !== reason || positions.get(latest.id) !== position) {
+        if (latest.queue.reason !== reason)
+          db.query("UPDATE agent_delegations SET queue_reason=? WHERE id=?").run(reason, latest.id);
+        eventBus.publishSync({
+          kind: "agent.delegation.upserted",
+          delegation: { ...latest, queue: { position, reason } },
+        });
+      }
     }
+    if (!next.size) slots.resetWait();
+    positions = next;
   });
 
-  const loop = Effect.gen(function* () {
-    do {
-      again = false;
-      yield* drainOnce();
-    } while (again);
-  }).pipe(
-    Effect.catchCause((cause) => Effect.logWarning("Queued workers did not resume.", cause)),
-    Effect.ensuring(Effect.sync(() => (draining = false))),
+  const monitor = Effect.forever(
+    Effect.gen(function* () {
+      yield* signal.await.pipe(Effect.timeoutOption(3000));
+      signal.closeUnsafe();
+      yield* drainOnce().pipe(
+        Effect.catchCause((cause) => Effect.logWarning("Queued workers did not resume.", cause)),
+      );
+    }),
   );
-
-  // Deferred past the caller, because callers run it inside their own db transaction.
-  const drain = (): void => {
-    if (draining) {
-      again = true;
-      return;
-    }
-    draining = true;
-    queueMicrotask(() => Effect.runFork(loop));
-  };
-
-  return { drain };
+  return { monitor, drain: () => signal.openUnsafe() };
 };
