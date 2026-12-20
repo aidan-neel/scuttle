@@ -163,6 +163,7 @@ describe("agentMessageModel", () => {
       brief: "Build the bundle",
       modelSelection: MODEL,
       status: "running",
+      starting: false,
       bounceCount: 0,
       maxBounces: 2,
       createdAt: NOW,

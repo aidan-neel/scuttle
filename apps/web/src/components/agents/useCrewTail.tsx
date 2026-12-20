@@ -57,13 +57,7 @@ export function useCrewTail({ turns, rounds, crew, railOpen }: CrewTailOptions):
   const working = new Set<string>();
   for (const round of rounds.values()) {
     for (const worker of round) {
-      if (
-        isWorkerWorking(
-          worker.status,
-          statusById.get(worker.childThreadId),
-          needsYou.has(worker.id),
-        )
-      ) {
+      if (isWorkerWorking(worker, statusById.get(worker.childThreadId), needsYou.has(worker.id))) {
         working.add(worker.id);
       }
     }

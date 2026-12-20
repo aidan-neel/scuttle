@@ -28,6 +28,7 @@ const stopped: Presence = {
 };
 
 const worker: CrewMember = {
+  starting: false,
   delegationId: "delegation-scut-3",
   childThreadId: ThreadId.make("scut-3"),
   name: "SCUT-3",

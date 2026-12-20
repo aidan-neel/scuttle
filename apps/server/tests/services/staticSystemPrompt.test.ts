@@ -105,6 +105,7 @@ const delegation = (status: AgentDelegation["status"]): AgentDelegation => ({
   brief: "Find prefix busts",
   modelSelection: selection("claude"),
   status,
+  starting: false,
   bounceCount: 0,
   maxBounces: 2,
   createdAt: NOW,

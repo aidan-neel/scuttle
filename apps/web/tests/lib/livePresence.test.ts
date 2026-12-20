@@ -26,6 +26,7 @@ const live = (activity: LiveActivity): ThreadLive => ({
 const member = (overrides: Partial<CrewMemberStatus> = {}): CrewMemberStatus => ({
   name: "Ada",
   status: "running",
+  starting: false,
   childStatus: "running",
   createdAt: STARTED,
   ...overrides,
@@ -181,6 +182,13 @@ describe("crew counts", () => {
       expect(countCrew([member({ status })]).working).toBe(0);
     });
   }
+
+  test("counts startup as working until the setup fails or the child finishes", () => {
+    const worker = member({ childStatus: "idle", starting: true });
+    expect(crewSummary(countCrew([worker]))).toBe("1 working");
+    expect(countCrew([{ ...worker, status: "failed" }]).working).toBe(0);
+    expect(countCrew([{ ...worker, starting: false }]).working).toBe(0);
+  });
 
   for (const childStatus of ["idle", "error", "needs-input", undefined] as const) {
     test(`excludes a running delegation with child status ${childStatus}`, () => {

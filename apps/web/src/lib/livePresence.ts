@@ -28,6 +28,7 @@ export interface Presence {
 export interface CrewMemberStatus {
   readonly name: string;
   readonly status: AgentDelegationStatus;
+  readonly starting: boolean;
   readonly childStatus?: ThreadStatus["kind"] | undefined;
   readonly createdAt: string;
   readonly completedAt?: string | undefined;
@@ -214,7 +215,7 @@ export interface CrewCounts {
 }
 
 export const isMemberWorking = (member: CrewMemberStatus) =>
-  isWorkerWorking(member.status, member.childStatus, member.ask !== undefined);
+  isWorkerWorking(member, member.childStatus, member.ask !== undefined);
 
 export const memberNeedsYou = (member: CrewMemberStatus) =>
   member.ask !== undefined || (isMemberActive(member) && member.childStatus === "needs-input");

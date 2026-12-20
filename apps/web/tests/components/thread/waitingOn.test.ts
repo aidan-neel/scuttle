@@ -11,6 +11,7 @@ const link = (
   status: DelegationLink["status"] = "running",
   overrides: Partial<DelegationLink> = {},
 ): DelegationLink => ({
+  starting: false,
   delegationId: AgentDelegationId.make(id),
   parentThreadId: PARENT,
   childThreadId: ThreadId.make(`child-${id}`),

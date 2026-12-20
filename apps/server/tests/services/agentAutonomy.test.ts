@@ -41,6 +41,7 @@ const setupThread = (role: "plain" | "lead" | "worker") => {
       brief: "Fix the tab widths",
       modelSelection: thread.modelSelection,
       status: "running",
+      starting: false,
       bounceCount: 0,
       maxBounces: 2,
       createdAt: thread.createdAt,

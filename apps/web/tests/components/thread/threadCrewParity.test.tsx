@@ -181,7 +181,8 @@ const workerAsk: CrewApproval = {
   title: "Search the terminal",
 };
 
-const mount = async (running: boolean) => {
+const mount = async (running: boolean, starting = false) => {
+  const worker = { ...delegation, starting };
   const thread = makeThread(THREAD, {
     status: running
       ? { kind: "running", startedAt: TEST_TIME, phase: "working" }
@@ -196,11 +197,18 @@ const mount = async (running: boolean) => {
     loading: false,
     threads: [
       thread,
-      makeThread(WORKER, { status: { kind: "running", startedAt: TEST_TIME, phase: "working" } }),
+      makeThread(WORKER, {
+        status: starting
+          ? { kind: "idle" }
+          : { kind: "running", startedAt: TEST_TIME, phase: "working" },
+      }),
     ],
-    threadDetails: { [THREAD]: makeDetail(THREAD, [turn], { status: thread.status }) },
-    threadDelegations: { [THREAD]: [delegation] },
-    delegationLinks: [linkOf(delegation)],
+    threadDetails: {
+      ...(starting ? { [WORKER]: makeDetail(WORKER, []) } : {}),
+      [THREAD]: makeDetail(THREAD, [turn], { status: thread.status }),
+    },
+    threadDelegations: { [THREAD]: [worker] },
+    delegationLinks: [linkOf(worker)],
   };
   crewApprovals = running ? [] : [workerAsk];
   const container = document.createElement("div");
@@ -211,6 +219,12 @@ const mount = async (running: boolean) => {
 };
 
 describe("thread crew parity", () => {
+  test("keeps a starting worker with no turns live", async () => {
+    const container = await mount(true, true);
+    expect(container.querySelector("[data-crew-header]")?.textContent).toContain("working");
+    expect(container.querySelector("[data-crew-row='live']")).not.toBeNull();
+  });
+
   test("shows the waiting crew receipt and worker ask in the transcript tail, with no dock above the composer", async () => {
     const container = await mount(false);
 

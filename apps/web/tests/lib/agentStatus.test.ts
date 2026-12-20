@@ -69,6 +69,7 @@ const makeDelegation = (status: AgentDelegation["status"]): AgentDelegation => (
   brief: "Do work",
   modelSelection: MODEL,
   status,
+  starting: false,
   bounceCount: 0,
   maxBounces: 3,
   createdAt: "2026-11-27T00:00:00.000Z",
@@ -142,6 +143,14 @@ describe("findWorkersNeedingYou", () => {
     startedAt: "2026-11-27T00:00:00.000Z",
     phase: "working",
   };
+
+  test("counts an idle child only during startup", () => {
+    const worker = { ...delegation("d1", "w1", "running"), starting: true };
+    const threads = statusById([["w1", { kind: "idle" }]]);
+    expect(countWorkingWorkers(agent, [worker], threads)).toBe(1);
+    expect(countWorkingWorkers(agent, [{ ...worker, starting: false }], threads)).toBe(0);
+    expect(countWorkingWorkers(agent, [{ ...worker, status: "failed" }], threads)).toBe(0);
+  });
 
   test("counts only direct running workers with live threads", () => {
     expect(

@@ -16,14 +16,18 @@ export const isDelegationActive = (delegation: Pick<AgentDelegation, "status">):
   isActiveDelegationStatus(delegation.status);
 
 export const isWorkerWorking = (
-  status: AgentDelegation["status"],
+  { status, starting }: Pick<AgentDelegation, "status" | "starting">,
   childStatus: Thread["status"]["kind"] | undefined,
   awaitingApproval = false,
-): boolean => status === "running" && childStatus === "running" && !awaitingApproval;
+): boolean =>
+  status === "running" &&
+  (childStatus === "running" ||
+    (starting && childStatus !== "needs-input" && childStatus !== "error")) &&
+  !awaitingApproval;
 
 type WorkerRef = Pick<
   DelegationLink,
-  "parentThreadId" | "childThreadId" | "status" | "key" | "title"
+  "parentThreadId" | "childThreadId" | "status" | "starting" | "key" | "title"
 >;
 
 export const countWorkingWorkers = (
@@ -34,7 +38,7 @@ export const countWorkingWorkers = (
   workers.filter(
     (worker) =>
       worker.parentThreadId === agent.primaryThreadId &&
-      isWorkerWorking(worker.status, threadsById.get(worker.childThreadId)?.status.kind),
+      isWorkerWorking(worker, threadsById.get(worker.childThreadId)?.status.kind),
   ).length;
 
 export const findWorkersNeedingYou = (
