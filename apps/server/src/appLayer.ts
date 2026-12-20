@@ -231,7 +231,16 @@ export const makeAppLayer = (
     Layer.provide(sqliteLayer),
     Layer.provide(projectLayer),
   );
+  const previewLayer = PreviewService.layer(sharedBrowser).pipe(
+    Layer.provide(configLayer),
+    Layer.provide(eventBusLayer),
+  );
+  const resourceLayer = ResourceWatcher.layer(
+    sharedBrowser,
+    platformOptions?.enableResourceWatcher ?? false,
+  ).pipe(Layer.provide(configLayer), Layer.provide(previewLayer), Layer.provide(sqliteLayer));
   const threadLayer = ThreadService.layer.pipe(
+    Layer.provide(resourceLayer),
     Layer.provide(
       platformOptions?.enableRemoteHandoffs === false ? Layer.empty : remoteClientLayer,
     ),
@@ -265,14 +274,6 @@ export const makeAppLayer = (
     Layer.provide(projectLayer),
     Layer.provide(threadLayer),
   );
-  const previewLayer = PreviewService.layer(sharedBrowser).pipe(
-    Layer.provide(configLayer),
-    Layer.provide(eventBusLayer),
-  );
-  const resourceLayer = ResourceWatcher.layer(
-    sharedBrowser,
-    platformOptions?.enableResourceWatcher ?? false,
-  ).pipe(Layer.provide(previewLayer), Layer.provide(sqliteLayer));
   const supervisorLayer = RemoteDelegationSupervisor.layer.pipe(
     Layer.provide(transportLayer),
     Layer.provide(remoteClientLayer),

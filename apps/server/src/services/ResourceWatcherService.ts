@@ -1,3 +1,5 @@
+import { makeWorkerSettings } from "./resources/workerSettings.ts";
+import { ServerConfig } from "../config.ts";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -67,12 +69,17 @@ export const makeWatcher = (
       yield* previews.reapIdle(next.sampledAt - limits.previewIdleMs);
     }
   });
-  return { status, poll, workerBlock: () => workerBlock(memory, cpu) };
+  return {
+    status,
+    poll,
+    pressure: () => ({ memory, cpu, cpuUsed: latest?.cpuUsed }),
+    workerBlock: () => workerBlock(memory, cpu),
+  };
 };
 
 export class ResourceWatcherService extends Context.Service<
   ResourceWatcherService,
-  ReturnType<typeof makeWatcher>
+  ReturnType<typeof makeWatcher> & ReturnType<typeof makeWorkerSettings>
 >()("scuttle/server/ResourceWatcherService") {}
 
 export const layer = (browser: CdpBrowserEngine, enabled: boolean) =>
@@ -105,6 +112,10 @@ export const layer = (browser: CdpBrowserEngine, enabled: boolean) =>
           ),
         );
       }
-      return watcher;
+      const config = yield* ServerConfig;
+      return {
+        ...watcher,
+        ...makeWorkerSettings(db, config.limits.maxActiveWorkers, watcher.pressure),
+      };
     }),
   );

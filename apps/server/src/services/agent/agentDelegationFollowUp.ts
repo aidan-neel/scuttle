@@ -65,6 +65,11 @@ export const makeDelegationFollowUpOps = (deps: {
     if (agyBlocked !== null)
       return yield* new AgentServiceError({ reason: "rejected", detail: agyBlocked });
     const child = readThreadById(db, delegation.childThreadId);
+    if (delegation.status === "queued")
+      return yield* new AgentServiceError({
+        reason: "rejected",
+        detail: "Worker is queued. Message it once it starts.",
+      });
     if (delegation.status === "waiting_parent")
       return yield* new AgentServiceError({
         reason: "rejected",

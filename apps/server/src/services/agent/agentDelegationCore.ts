@@ -1,3 +1,5 @@
+import { markStarted } from "./workerStarted.ts";
+import { queueDetails, saveDispatch } from "./workerQueueStore.ts";
 import type { makeWorkerStartup, StartupDeps } from "./workerStartup.ts";
 import { saveWorktreeStart } from "./workerWorktreeStore.ts";
 import { activeTriage, activeWorkers, automationWorker, recordWorker } from "../schedule/triage.ts";
@@ -35,14 +37,10 @@ import {
 } from "./agentCrew.ts";
 import { makeDelegationPolicy } from "./agentDelegationPolicy.ts";
 import { describeIssueAttachments, issueTurnAttachments } from "./agentIssueAttachments.ts";
-import {
-  advanceLinkedIssue,
-  isStartable,
-  saveAutomaticIssueUpdate,
-} from "./agentIssueTransitions.ts";
+import { advanceLinkedIssue } from "./agentIssueTransitions.ts";
 import { buildDelegationBrief } from "./agentPrompts.ts";
 import { supportedRuntime } from "./agentRuntime.ts";
-import { listMemories, readAgentById, readAgentByPrimaryThreadId } from "./agentStore.ts";
+import { listMemories, readAgentByPrimaryThreadId } from "./agentStore.ts";
 import { makeTrackingIssue } from "./agentTrackingIssue.ts";
 import {
   formatDelegationLink,
@@ -252,6 +250,21 @@ export const makeAgentDelegationCore = (deps: {
     const selection = withHelperDefault(input, resolved);
     const maxBounces = input.maxBounces ?? 3;
     const delegationId = AgentDelegationId.make(crypto.randomUUID());
+    const planned =
+      plan.planned ??
+      (slot.reason && runtime === "worktree" && !shared
+        ? yield* deps.worktrees
+            .planWorker({
+              project: input.project,
+              threadId: plan.threadId,
+              titleHint: input.title,
+              baseBranch: plan.base,
+              branch: input.headBranch,
+            })
+            .pipe(Effect.mapError(rejected))
+        : null);
+    if (slot.reason && runtime === "worktree" && !shared && !planned)
+      return yield* rejected(new Error("Cannot plan worker checkout."));
     const childThread = yield* threads
       .createIdle({
         projectId: input.project.id,
@@ -263,11 +276,11 @@ export const makeAgentDelegationCore = (deps: {
           input.runtimeMode,
           readThreadById(db, input.parentThreadId)?.runtimeMode,
         ),
-        plannedWorktree: plan.planned
+        plannedWorktree: planned
           ? {
               threadId: plan.threadId,
-              branch: plan.planned.branch,
-              worktreePath: plan.planned.worktreePath,
+              branch: planned.branch,
+              worktreePath: planned.worktreePath,
             }
           : undefined,
         setupWorktree: runtime === "worktree" && shared === null,
@@ -349,26 +362,35 @@ export const makeAgentDelegationCore = (deps: {
       title: input.title,
       brief: input.brief,
       modelSelection: selection,
-      status: "running",
+      status: slot.reason ? "queued" : "running",
       bounceCount: 0,
       maxBounces,
       ...(linkedIssue ? { issueId: linkedIssue.id } : {}),
       createdAt: new Date().toISOString(),
     };
+    const turn = { prompt, ...issueTurnAttachments(linkedIssue) };
     const retitled = db.transaction(() => {
       insertDelegation(db, delegation, input.batchId);
-      if (plan.planned) saveWorktreeStart(db, delegation.id, { kind: "preparing" });
+      if (slot.reason)
+        saveDispatch(db, delegation.id, slot.reason, {
+          turn,
+          automated: !!plan.automation,
+          checkout: planned
+            ? { base: plan.base, ...(input.headBranch ? { head: input.headBranch } : {}) }
+            : null,
+        });
+      else if (plan.planned) saveWorktreeStart(db, delegation.id, { kind: "preparing" });
       if (plan.automation) recordWorker(db, plan.automation.id, childThread.id);
       return renameThreadRow(db, childThread.id, key);
     })();
     slot.release();
-    eventBus.publishSync({ kind: "agent.delegation.upserted", delegation });
+    const worker = slot.reason ? { ...delegation, ...queueDetails(db, delegation.id) } : delegation;
+    eventBus.publishSync({ kind: "agent.delegation.upserted", delegation: worker });
     if (retitled) eventBus.publishSync({ kind: "thread.upserted", thread: retitled });
     return {
-      input,
-      delegation,
+      delegation: worker,
       automated: !!plan.automation,
-      turn: { prompt, ...issueTurnAttachments(linkedIssue) },
+      turn,
     };
   });
 
@@ -376,6 +398,7 @@ export const makeAgentDelegationCore = (deps: {
     created: Effect.Success<ReturnType<typeof create>>,
   ) {
     const { delegation, turn } = created;
+    if (delegation.status === "queued") return delegation;
     const { childThreadId } = delegation;
     const sendResult = yield* threads.sendTurn(childThreadId, turn).pipe(Effect.result);
     if (sendResult._tag === "Failure") {
@@ -392,41 +415,14 @@ export const makeAgentDelegationCore = (deps: {
       delegationLeftActive(delegation.parentThreadId);
       return yield* rejected(sendResult.failure);
     }
-    return markStarted(created);
+    return markStarted(db, eventBus, created.delegation, created.automated);
   });
-
-  const markStarted = (created: Effect.Success<ReturnType<typeof create>>) => {
-    const { input, delegation } = created;
-    const { childThreadId, key } = delegation;
-    const linkedIssue =
-      delegation.issueId && input.agent
-        ? readIssueById(db, input.agent.id, delegation.issueId)
-        : null;
-    if (linkedIssue && input.agent) {
-      const updatedIssue: AgentIssue = {
-        ...linkedIssue,
-        assignedThreadId: childThreadId,
-        assignee:
-          !created.automated && linkedIssue.assignee.kind === "unassigned"
-            ? { kind: "agent", agentId: input.agent.id }
-            : linkedIssue.assignee,
-        state: isStartable(linkedIssue.state) ? "in_progress" : linkedIssue.state,
-        updatedAt: new Date().toISOString(),
-      };
-      saveAutomaticIssueUpdate(db, eventBus, linkedIssue, updatedIssue, `when ${key} started`);
-    }
-    if (input.agent) {
-      const refreshed = readAgentById(db, input.agent.id);
-      if (refreshed) eventBus.publishSync({ kind: "agent.upserted", agent: refreshed });
-    }
-    return delegation;
-  };
 
   const delegate = Effect.fn("AgentService.delegateCore")(function* (input: DelegationRequest) {
     const plan = yield* resolve(input);
     const created = yield* slots.withSlot((slot) => create(plan, slot));
-    if (!plan.planned) return yield* start(created);
-    markStarted(created);
+    if (created.delegation.status === "queued" || !plan.planned) return yield* start(created);
+    markStarted(db, eventBus, created.delegation, created.automated);
     yield* deps.startup.start(
       created.delegation,
       plan.planned,

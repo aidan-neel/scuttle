@@ -1,7 +1,8 @@
-import { afterEach, describe, expect, it } from "bun:test";
+import { existsSync } from "node:fs";
+import { spyOn, afterEach, describe, expect, it } from "bun:test";
 import type { ModelSelection } from "@scuttle/contracts";
 import { ProviderId, ThreadId } from "@scuttle/shared/ids";
-import { listAllThreads } from "../../src/services/threadStore.ts";
+
 import { type CrewHarness, makeCrewHarness, until } from "../support/crewHarness.ts";
 import { failStatusWrites } from "../support/statusWrites.ts";
 
@@ -16,57 +17,91 @@ describe("the limit on active workers", () => {
   const start = async (maxActiveWorkers: number | null) => {
     crew = await makeCrewHarness({ maxActiveWorkers });
   };
-  afterEach(() => crew.dispose());
+  afterEach(() => crew.dispose(), 15000);
 
   const fanOut = (count: number) => {
     crew.useStack({ council: Array.from({ length: count }, (_, i) => seat(`seat-${i + 1}`)) });
     return crew.mcp.delegateSeats(crew.captain, {
+      runtime: "local",
       title: "Review",
       brief: "Review it",
       role: "council",
     });
   };
-  const threadCount = () => listAllThreads(crew.db).length;
-
-  it("rejects the next worker before it creates anything, and says what to do", async () => {
-    await start(2);
-    await crew.delegate("One");
-    await crew.delegate("Two");
-    const before = threadCount();
-    const over = crew.delegate("Three");
-    await expect(over).rejects.toThrow("Scuttle already runs 2 of at most 2 workers");
-    await expect(over).rejects.toThrow("SCUTTLE_MAX_ACTIVE_WORKERS");
-    expect(threadCount()).toBe(before);
-    expect(crew.workers().map((w) => w.title)).not.toContain("Three");
-  });
-
-  it("frees the place when a worker settles", async () => {
+  it("returns a linked queue receipt, updates positions and starts FIFO", async () => {
     await start(1);
     await crew.delegate("One");
-    await expect(crew.delegate("Two")).rejects.toThrow("already runs 1 of at most 1");
+    const two = await crew.mcp.delegateTask(crew.captain, {
+      title: "Two",
+      brief: "Two",
+      role: "small",
+      runtime: "local",
+    });
+    expect(two).toMatchObject({ status: "queued", queue: { position: 1, reason: "cap" } });
+    expect(two.link).toContain(two.key!);
+    const three = await crew.delegate("Three");
+    const status = () => crew.mcp.getTaskStatus(crew.captain, { delegationId: three.id });
+    expect(await status()).toMatchObject({
+      status: "queued",
+      queue: { position: 2, reason: "cap" },
+    });
     crew.finish("One");
-    await until(() => crew.active() === 0);
-    expect((await crew.delegate("Two")).status).toBe("running");
+    await crew.started("Two");
+    expect(await status()).toMatchObject({
+      status: "queued",
+      queue: { position: 1, reason: "cap" },
+    });
+    crew.finish("Two");
+    await crew.started("Three");
+    expect((await status()).status).toBe("running");
   });
+
+  it("holds the checkout until admission and cancels a queued worker without starting", async () => {
+    await start(1);
+    await crew.delegate("One");
+    const task = (title: string) =>
+      crew.mcp.delegateTask(crew.captain, { title, brief: title, role: "small" });
+    const two = await task("Two");
+    const three = await task("Three");
+    expect(existsSync(two.worktreePath!)).toBe(false);
+    await crew.mcp.cancelTask(crew.captain, { delegationId: two.delegationId });
+    crew.finish("One");
+    await crew.started("Three");
+    expect(existsSync(three.worktreePath!)).toBe(true);
+    expect(existsSync(two.worktreePath!)).toBe(false);
+    expect((await crew.mcp.getTaskStatus(crew.captain, two)).status).toBe("canceled");
+  }, 15000);
+
+  it("queues under pressure and automatically starts on recovery", async () => {
+    await start(2);
+    const block = spyOn(crew.watcher, "workerBlock").mockReturnValue("cpu");
+    expect((await crew.delegate("Hot")).queue).toEqual({ position: 1, reason: "cpu" });
+    expect(crew.watcher.workerContext()).toBe(
+      "Workers: 0 running, 1 queued, limit 2. Host: CPU normal, memory normal.",
+    );
+    block.mockRestore();
+    await crew.started("Hot");
+  }, 10000);
 
   it("starts only as many workers as fit when calls arrive together", async () => {
     await start(2);
-    const results = await Promise.allSettled(
+    const results = await Promise.all(
       ["One", "Two", "Three", "Four"].map((title) => crew.delegate(title)),
     );
-    expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(2);
-    expect(crew.active()).toBe(2);
+    expect(results.filter((r) => r.status === "running")).toHaveLength(2);
+    expect(results.filter((r) => r.status === "queued")).toHaveLength(2);
+    for (const worker of results)
+      if (worker.status === "queued") await crew.run(crew.agents.cancelDelegationById(worker.id));
   });
 
-  it("starts every seat of a council or none", async () => {
-    await start(3);
-    await crew.delegate("One");
-    const over = fanOut(3);
-    await expect(over).rejects.toThrow("this call for 3 workers started none of them (2 free)");
-    expect(crew.active()).toBe(1);
-    expect((await fanOut(2)).delegations).toHaveLength(2);
-    expect(crew.active()).toBe(3);
-  });
+  it("queues each excess council seat", async () => {
+    await start(1);
+    const round = await fanOut(3);
+    expect(round.delegations.map((d) => d.status)).toEqual(["running", "queued", "queued"]);
+    expect(round.delegations.map((d) => d.queue?.position)).toEqual([undefined, 1, 2]);
+    crew.finish("seat-1");
+    await crew.started("seat-2");
+  }, 15000);
 
   it("gives the place back when the worker cannot be created", async () => {
     await start(1);

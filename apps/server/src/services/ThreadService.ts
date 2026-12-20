@@ -13,6 +13,7 @@ import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import { ResourceWatcherService } from "./ResourceWatcherService.ts";
 import * as ServerConfig from "../config.ts";
 import * as Sqlite from "../persistence/Sqlite.ts";
 import { AttachmentService } from "./AttachmentService.ts";
@@ -167,6 +168,7 @@ const make = Effect.gen(function* () {
     skillsRoot: config.skillsRoot,
     personalSkillsDir: config.personalSkillsDir,
     dataDir: config.dataDir,
+    workerContext: (yield* ResourceWatcherService).workerContext,
     maxTurnMs: config.limits.maxTurnMs,
     updateThreadStatus,
     isDisposed: () => disposed,

@@ -233,6 +233,7 @@ export const makeAgentService = (options: AgentServiceOptions = DEFAULT_OPTIONS)
         options.promotionModel ?? makePromotionModel({ db, providers, dataDir: config.dataDir }),
     });
     const supervisor = yield* RemoteDelegationSupervisor;
+    const watcher = yield* ResourceWatcherService;
     const delegationOps = makeAgentDelegationOps({
       scope: yield* Effect.scope,
       worktrees: yield* WorktreeService,
@@ -248,12 +249,13 @@ export const makeAgentService = (options: AgentServiceOptions = DEFAULT_OPTIONS)
       sendAgentTurn: sendTurn,
       sendThreadTurn,
       bounceOps,
-      workerBlock: (yield* ResourceWatcherService).workerBlock,
-      maxActiveWorkers: config.limits.maxActiveWorkers,
+      workerBlock: () => watcher.workerBlock(),
+      maxActiveWorkers: watcher.limit,
       completionProbe: options.completionProbe ?? makeCompletionProbe(options.runner),
       ...omitUndefined({ wakeupDebounceMs: options.wakeupDebounceMs }),
     });
 
+    yield* Effect.forkScoped(delegationOps.monitorQueue);
     const threadResume = makeThreadRestartResume({ db, threads });
 
     supervisor.bind({

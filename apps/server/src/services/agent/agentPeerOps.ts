@@ -49,6 +49,8 @@ export const makeAgentPeerOps = (deps: {
       callerProviderKind,
     );
     if (agyBlocked !== null) return yield* rejected(agyBlocked);
+    if (delegation.status === "queued")
+      return yield* rejected("Worker is queued. Message it once it starts.");
     if (delegation.status === "canceled")
       return yield* rejected(`Worker ${name} was canceled, so it cannot receive messages.`);
     const child = readThreadById(db, delegation.childThreadId);

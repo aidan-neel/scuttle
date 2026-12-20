@@ -147,7 +147,20 @@ export const ACTIVE_DELEGATION_STATUSES = [
 export const isActiveDelegationStatus = (status: string): boolean =>
   (ACTIVE_DELEGATION_STATUSES as ReadonlyArray<string>).includes(status);
 
+export const WorkerLimit = Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 1000 }));
+export const UpdateWorkerSettings = Schema.Struct({ maxWorkers: Schema.NullOr(WorkerLimit) });
+export const WorkerSettings = Schema.Struct({
+  ...UpdateWorkerSettings.fields,
+  defaultMaxWorkers: WorkerLimit,
+  automaticLimit: Schema.NullOr(WorkerLimit),
+});
+export type WorkerSettings = typeof WorkerSettings.Type;
+export const QueueReason = Schema.Literals(["cap", "cpu", "memory", "restart"]);
+export type QueueReason = typeof QueueReason.Type;
+export const WorkerQueue = Schema.Struct({ position: Schema.Int, reason: QueueReason });
+export type WorkerQueue = typeof WorkerQueue.Type;
 export const AgentDelegation = Schema.Struct({
+  queue: Schema.optionalKey(WorkerQueue),
   id: AgentDelegationId,
   agentId: Schema.optionalKey(AgentId),
   parentThreadId: ThreadId,
@@ -347,6 +360,7 @@ export const CrewApproval = Schema.Struct({
 export type CrewApproval = typeof CrewApproval.Type;
 
 export const DelegationLink = Schema.Struct({
+  queue: Schema.optionalKey(WorkerQueue),
   delegationId: AgentDelegationId,
   parentThreadId: ThreadId,
   childThreadId: ThreadId,

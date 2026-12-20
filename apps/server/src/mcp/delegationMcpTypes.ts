@@ -25,6 +25,7 @@ export interface DelegateTaskMcpResult {
   readonly delegationId: string;
   readonly childThreadId: string;
   readonly key?: string | undefined;
+  readonly queue?: import("@scuttle/contracts").WorkerQueue;
   readonly status: string;
   readonly title: string;
   readonly link: string;
@@ -93,12 +94,14 @@ export interface RunningTelemetry extends CompactionTelemetry {
   readonly tokensUnavailableReason?: string | undefined;
 }
 export interface TaskStatusMcpResult {
+  readonly pressureOverride?: string;
   readonly warnings?: ReadonlyArray<InboundDelegationWarning>;
   readonly remote?: RemoteWorkerRef;
   readonly sync?: RemoteSyncState;
   readonly delegationId: string;
   readonly childThreadId: string;
   readonly key?: string | undefined;
+  readonly queue?: import("@scuttle/contracts").WorkerQueue;
   readonly status: string;
   readonly title?: string | undefined;
   readonly link: string;

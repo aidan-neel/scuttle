@@ -104,6 +104,7 @@ export interface TurnRunnerDeps {
   readonly onTurnFailed?: (threadId: ThreadId, turn: ThreadTurn) => void;
   readonly updateThreadStatus: (threadId: ThreadId, status: ThreadStatus) => Thread | null;
   readonly onProjectActivity: (thread: Thread, summary: string) => void;
+  readonly workerContext?: () => string;
   readonly maxTurnMs: number | null;
   readonly dataDir?: string | undefined;
   readonly isDisposed?: () => boolean;
