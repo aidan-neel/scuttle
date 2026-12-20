@@ -1,6 +1,9 @@
 import type { AntigravityAuthMethod, ProviderConfig, ProviderKind } from "@scuttle/contracts";
 import { getBuiltInProviderSpec } from "./catalog.ts";
 
+// On a busy Windows host even --version can take 12s and ACP initialization over 45s.
+export const ANTIGRAVITY_STARTUP_MS = 60_000;
+
 const BASE_STRIP_KEYS = ["GEMINI_HOME", "ELECTRON_RUN_AS_NODE", "AGY_ACP_ENABLE_OAUTH"] as const;
 const API_KEY_VARS = ["GEMINI_API_KEY", "GOOGLE_API_KEY"] as const;
 const GCP_LOCATION_VARS = ["GOOGLE_CLOUD_PROJECT", "GOOGLE_CLOUD_LOCATION"] as const;
