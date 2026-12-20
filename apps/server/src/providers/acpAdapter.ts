@@ -4,8 +4,10 @@ import type { ProviderKind, ProviderSnapshot, TurnUsage } from "@scuttle/contrac
 import * as Effect from "effect/Effect";
 import {
   acpInitParams,
+  antigravitySignInMessage,
   authenticateAcpIfNeeded,
   buildAcpMcpServers,
+  isAcpAuthRequired,
   openAcpSession,
   runAcpSessionProbe,
 } from "./acpMcp.ts";
@@ -20,7 +22,8 @@ import {
   startFirstTokenClock,
   startProbe,
 } from "./adapterSupport.ts";
-import { antigravityProbeEnv } from "./antigravityPolicy.ts";
+import { extractAntigravityModels, setAntigravityMode } from "./antigravityAcp.ts";
+import { ANTIGRAVITY_STARTUP_MS, antigravityProbeEnv } from "./antigravityPolicy.ts";
 import {
   getBuiltInProviderSpec,
   parseVersionNumber,
@@ -30,7 +33,7 @@ import {
 import { asString, isObject } from "./guards.ts";
 import { type ApprovalRequestKind, approvalDisposition } from "./runtimePolicy.ts";
 import type { ResolvedProviderRuntime } from "./shadowHomes.ts";
-import { StdioJsonRpcProcess } from "./stdioJsonRpc.ts";
+import { JsonRpcResponseError, StdioJsonRpcProcess } from "./stdioJsonRpc.ts";
 import { presentToolActivity } from "./toolLabel.ts";
 import {
   type ApprovalDecision,
@@ -181,8 +184,11 @@ export const handleAcpPermission = async (
 
   const toolCall = isObject(params.toolCall) ? params.toolCall : {};
   if (
-    approvalDisposition(input.runtimeMode, acpRequestKind(asString(toolCall.kind)), "scuttle") ===
-    "allow"
+    approvalDisposition(
+      input.runtimeMode,
+      acpRequestKind(asString(toolCall.kind)),
+      input.config.kind === "antigravity" ? "provider" : "scuttle",
+    ) === "allow"
   ) {
     const allow =
       options.find((option) => option.kind === "allow_once") ??
@@ -228,9 +234,15 @@ const applyAcpModelAndEffort = async (
     input.model !== "default" &&
     (shouldAlwaysSetModel(agentId) || currentAcpModel(sessionResult) !== input.model);
   const modelResult = wantsModel
-    ? await setOption(rpc, sessionId, "model", input.model).catch(() =>
-        rpc.request("session/set_model", { sessionId, modelId: input.model }).catch(() => null),
-      )
+    ? await setOption(rpc, sessionId, "model", input.model).catch((error: unknown) => {
+        if (agentId === "antigravity") {
+          if (!(error instanceof JsonRpcResponseError && error.code === -32601)) throw error;
+          return rpc.request("session/set_model", { sessionId, modelId: input.model });
+        }
+        return rpc
+          .request("session/set_model", { sessionId, modelId: input.model })
+          .catch(() => null);
+      })
     : null;
 
   // The effort choices can change with the model, as with OpenCode's per-model variants.
@@ -258,7 +270,12 @@ export const createAcpAdapter = (kind: AcpProviderKind): ProbeableAdapter => ({
       if (!built.ok) return unavailable(built.message, binary);
       const { runtime } = built;
 
-      const versionProbe = await runCliProbe(binary, ["--version"], runtime.env);
+      const versionProbe = await runCliProbe(
+        binary,
+        ["--version"],
+        runtime.env,
+        kind === "antigravity" ? ANTIGRAVITY_STARTUP_MS : undefined,
+      );
       if (!versionProbe.ok) {
         return unavailable(versionProbe.stderr || `Failed to execute ${spec.name} CLI.`, binary);
       }
@@ -279,7 +296,7 @@ export const createAcpAdapter = (kind: AcpProviderKind): ProbeableAdapter => ({
           rpc,
           kind,
           spec,
-          extractAcpModels,
+          kind === "antigravity" ? extractAntigravityModels : extractAcpModels,
           NodeOS.homedir(),
           config,
           discoversEffortsPerModel(kind) ? discoverPerModelEfforts : undefined,
@@ -326,7 +343,11 @@ export const createAcpAdapter = (kind: AcpProviderKind): ProbeableAdapter => ({
     else input.signal.addEventListener("abort", onAbort, { once: true });
 
     try {
-      const initResult = await rpc.request("initialize", acpInitParams(kind));
+      const initResult = await rpc.request(
+        "initialize",
+        acpInitParams(kind),
+        kind === "antigravity" ? ANTIGRAVITY_STARTUP_MS : undefined,
+      );
       await authenticateAcpIfNeeded(rpc, input.config);
       const capabilities = isObject(initResult) ? initResult.agentCapabilities : null;
       const supportsImages =
@@ -341,6 +362,8 @@ export const createAcpAdapter = (kind: AcpProviderKind): ProbeableAdapter => ({
 
       const { sessionId, sessionResult, turnPrompt } = await openAcpSession(rpc, input, mcpServers);
       activeSessionId = sessionId;
+      if (kind === "antigravity")
+        await setAntigravityMode(rpc, sessionId, sessionResult, input.runtimeMode);
       await applyAcpModelAndEffort(rpc, kind, input, sessionId, sessionResult);
 
       const attachments = filterImageAttachments(input.resolvedAttachments);
@@ -359,9 +382,19 @@ export const createAcpAdapter = (kind: AcpProviderKind): ProbeableAdapter => ({
         ...omitUndefined({ costUsd, usage: latestUsage, turnTotals }),
         ...firstToken.result(),
       };
+    } catch (error) {
+      if (
+        kind === "antigravity" &&
+        isAcpAuthRequired(error) &&
+        (input.config.authMethod ?? "oauth-personal") === "oauth-personal"
+      ) {
+        throw new Error(antigravitySignInMessage, { cause: error });
+      }
+      throw error;
     } finally {
       input.signal.removeEventListener("abort", onAbort);
-      rpc.kill();
+      if (kind === "antigravity") await rpc.close();
+      else rpc.kill();
     }
   },
 });
