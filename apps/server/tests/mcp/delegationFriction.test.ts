@@ -86,14 +86,14 @@ describe("delegation friction fixes", () => {
             issueId: issue.key,
           }),
         );
-        yield* settle(parent, first.delegationId);
+        const firstStatus = yield* settle(parent, first.delegationId);
         const fromCleanWorktree = yield* Effect.promise(async () =>
           deps.delegateTask(
             { ...parent, threadId: first.childThreadId, agentId: undefined },
             { title: "Nested", brief: "Do more" },
           ),
         );
-        yield* settle(parent, fromCleanWorktree.delegationId);
+        const nestedStatus = yield* settle(parent, fromCleanWorktree.delegationId);
         yield* Effect.promise(async () =>
           deps.dispatchExtension(
             "scuttle_task_message",
@@ -112,6 +112,8 @@ describe("delegation friction fixes", () => {
         );
         return {
           first,
+          firstStatus,
+          nestedStatus,
           fromCleanWorktree,
           worktreeStatus,
           capabilities,
@@ -135,10 +137,10 @@ describe("delegation friction fixes", () => {
         expect.objectContaining({ threadRole: "agent-primary", agentId: expect.any(String) }),
       ]),
     );
-    const dirtyWarning = result.first.warnings?.find((w) => w.code === "uncommitted_changes");
+    const dirtyWarning = result.firstStatus.warnings?.find((w) => w.code === "uncommitted_changes");
     expect(dirtyWarning?.message).toContain(`${result.repo} has uncommitted changes`);
     expect(dirtyWarning?.message).toMatch(/starts from main, commit [0-9a-f]{7,} and cannot/);
-    expect(result.fromCleanWorktree.warnings?.map((w) => w.code) ?? []).not.toContain(
+    expect(result.nestedStatus.warnings?.map((w) => w.code) ?? []).not.toContain(
       "uncommitted_changes",
     );
     expect(result.worktreeStatus).toMatchObject({

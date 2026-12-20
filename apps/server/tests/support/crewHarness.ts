@@ -1,3 +1,4 @@
+import { WorktreeService } from "../../src/services/WorktreeService.ts";
 import { spyOn } from "bun:test";
 import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
@@ -104,7 +105,7 @@ export const makeCrewHarness = async (
     ),
   );
   const run = runtime.runPromise;
-  const { agents, threads, db, eventBus, mcp, agent, project } = await run(
+  const { agents, threads, worktrees, db, eventBus, mcp, agent, project } = await run(
     Effect.gen(function* () {
       const projects = yield* ProjectService.ProjectService;
       const agentService = yield* AgentService.AgentService;
@@ -115,6 +116,7 @@ export const makeCrewHarness = async (
       const created = yield* projects.create({ path: makeTempGitRepo(root, "crew"), name: "crew" });
       return {
         agents: agentService,
+        worktrees: yield* WorktreeService,
         threads: yield* ThreadService.ThreadService,
         db,
         eventBus: yield* EventBus.EventBus,
@@ -151,6 +153,7 @@ export const makeCrewHarness = async (
       return hold.resolve;
     },
     agents,
+    worktrees,
     threads,
     db,
     eventBus,
