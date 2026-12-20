@@ -160,7 +160,7 @@ export const makeCrewControl = (deps: {
       );
     if (delegation.status === "queued")
       return yield* rejected(
-        `Worker ${label} is queued and has no running turn yet. Steer it once it runs, or cancel it.`,
+        `Worker ${label} is queued to ${delegation.queue?.reason === "restart" ? "resume" : "start"} automatically. Steer it once it runs, or cancel it.`,
       );
     if (delegation.status !== "running" || !hasRunningTurnOnThread(db, delegation.childThreadId))
       return yield* rejected(

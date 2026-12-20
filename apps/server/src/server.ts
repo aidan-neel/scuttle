@@ -148,8 +148,7 @@ export const startScuttleServer = async (
   const runtime = ManagedRuntime.make(
     makeAppLayer(config, undefined, undefined, mcpRegistry, {
       browserEngine,
-      enableResourceWatcher:
-        process.env.NODE_ENV !== "test" && process.env.SCUTTLE_TEST_RESOURCE_FIXTURE !== "1",
+      enableResourceWatcher: true,
       enablePrWatchPolling: true,
       enableGithubIssueSync: process.env.SCUTTLE_GITHUB_ISSUE_SYNC !== "off",
       enableTaskScheduler: true,

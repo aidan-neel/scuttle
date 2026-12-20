@@ -89,15 +89,24 @@ export const layer = (browser: CdpBrowserEngine, enabled: boolean) =>
       const { db } = yield* SqliteDatabase;
       const previews = yield* PreviewService;
       const limits = resourceLimits(process.env);
-      const watcher = makeWatcher(
-        makeSampler(
-          () => browser.browserPid,
-          () => countActiveDelegations(db),
-        ),
-        limits,
-        previews,
-        browser,
-      );
+      const active = () => countActiveDelegations(db);
+      const sampler: ResourceSampler =
+        process.env.NODE_ENV === "test" || process.env.SCUTTLE_TEST_RESOURCE_FIXTURE === "1"
+          ? {
+              sample: () =>
+                Promise.resolve({
+                  sampledAt: Date.now(),
+                  available: 1,
+                  cpuUsed: 0,
+                  activeWorkers: active(),
+                  server: { rssBytes: process.memoryUsage.rss(), cpuPercent: 0 },
+                  browserPid: null,
+                  workers: null,
+                  preview: null,
+                }),
+            }
+          : makeSampler(() => browser.browserPid, active);
+      const watcher = makeWatcher(sampler, limits, previews, browser);
       if (enabled) {
         yield* Effect.forkScoped(
           Effect.forever(

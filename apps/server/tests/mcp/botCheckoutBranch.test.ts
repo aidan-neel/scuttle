@@ -100,7 +100,8 @@ describe("bot checkout branch", () => {
     expect(result.second).toContain(`Current branch: \`${LOOP2}\``);
     expect(result.second).toContain(`pass branch "${LOOP2}" to scuttle_delegate_task`);
     expect(result.second).not.toContain(`Current branch: \`${LOOP1}\``);
-    expect(result.third).toBe("Any news?");
+    expect(result.third).toEndWith("\n\nAny news?");
+    expect(result.third).not.toContain("<scuttle_checkout>");
   }, 20_000);
 
   it("warns when a delegated branch differs from the current checkout branch", async () => {
