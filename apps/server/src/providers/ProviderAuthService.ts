@@ -45,7 +45,6 @@ import { hydrateShellPath } from "./shellPath.ts";
 
 const DEFAULT_LOGIN_TIMEOUT_MS = 10 * 60_000;
 const DEFAULT_RETENTION_MS = 5 * 60_000;
-const DEFAULT_VERIFY_TIMEOUT_MS = 20_000;
 const HINT_TIMEOUT_MS = 5_000;
 const COMMAND_TIMEOUT_MS = 15_000;
 
@@ -111,7 +110,7 @@ const make = (options: ProviderAuthOptions = {}) =>
       now,
       loginTimeoutMs: options.loginTimeoutMs ?? DEFAULT_LOGIN_TIMEOUT_MS,
       retentionMs: options.retentionMs ?? DEFAULT_RETENTION_MS,
-      verifyTimeoutMs: options.verifyTimeoutMs ?? DEFAULT_VERIFY_TIMEOUT_MS,
+      verifyTimeoutMs: options.verifyTimeoutMs,
       clearHint: (id) => hints.delete(id),
     });
 
