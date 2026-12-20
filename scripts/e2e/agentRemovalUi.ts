@@ -23,7 +23,7 @@ export const openProfileDialog = async (page: Page, agentName: string) => {
 /** The same dialog, reached from the sidebar row's context menu. */
 export const openSidebarProfileDialog = async (page: Page, agentName: string) => {
   await page.bringToFront();
-  const row = await page.pick("a, button", { text: agentName });
+  const row = await page.pick("[data-agent-row]", { text: agentName });
   if (row === null) throw new Error(`No sidebar row for ${agentName}`);
   await page.click(row, "right");
   await page.waitFor(`document.querySelector('[role="menuitem"]') !== null`, 5_000);
