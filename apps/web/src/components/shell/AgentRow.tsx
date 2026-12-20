@@ -1,5 +1,8 @@
+import { Link } from "@tanstack/react-router";
+import { useAutomations } from "@/components/agents/automations/useAutomations.ts";
 import { ContextMenu } from "@base-ui/react/context-menu";
 import {
+  ClockCircle,
   ArrowLeftRight as ArrowLeftRightIcon,
   MapPinOff as MapPinOffIcon,
   Pencil as PencilIcon,
@@ -153,6 +156,12 @@ function AgentRowView({
   readonly showHost: boolean;
   readonly actions: AgentRowActions;
 }) {
+  const { state } = useAutomations(row.kind === "live" ? row.controller?.target : undefined);
+  const tasks =
+    row.kind === "live" && state.kind === "loaded"
+      ? state.tasks.filter((t) => t.automation?.agentId === row.agent.id)
+      : [];
+  const task = tasks.find((t) => t.enabled) ?? tasks[0];
   const isSelected = isCurrent || isFiltered;
   const menu =
     row.kind === "cloud" ? (
@@ -176,7 +185,7 @@ function AgentRowView({
     );
 
   return (
-    <li>
+    <li className="relative">
       <ContextMenu.Root>
         <ContextMenu.Trigger
           render={
@@ -191,6 +200,7 @@ function AgentRowView({
               onFocus={() => actions.prefetch(row)}
               className={cn(
                 "flex w-full items-center gap-2.5 rounded-row p-2 text-left outline-none focus-visible:shadow-(--shadow-focus)",
+                task && "pr-9",
                 isFiltered && !isCurrent ? "bg-fg/7" : sidebarRowSurface(isCurrent),
               )}
             />
@@ -206,6 +216,16 @@ function AgentRowView({
         </ContextMenu.Trigger>
         {contextMenu}
       </ContextMenu.Root>
+      {task && (
+        <Link
+          to="/automations"
+          search={{ automation: task.id, agent: row.agent.id }}
+          aria-label={"Open automation for " + row.agent.name}
+          className="absolute top-1/2 right-1 grid size-7 -translate-y-1/2 place-items-center rounded-control text-fg-muted outline-none hover:bg-(--wash) hover:text-fg focus-visible:shadow-focus"
+        >
+          <Icon icon={ClockCircle} className="size-4" />
+        </Link>
+      )}
     </li>
   );
 }
