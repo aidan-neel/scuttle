@@ -218,6 +218,7 @@ describe("thread crew parity", () => {
     await act(async () => show?.click());
     expect(container.querySelector("[data-crew-worker]")).not.toBeNull();
     expect(container.querySelector(".bot-identicon")).toBeNull();
+    expect(container.querySelector("[data-crew-row]")?.className).toContain("items-start");
     expect(composerProps?.stoppable).toBe(true);
 
     const stop = container.querySelector<HTMLButtonElement>("button[data-stoppable]");

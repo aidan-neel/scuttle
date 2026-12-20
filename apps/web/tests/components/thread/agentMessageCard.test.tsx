@@ -73,7 +73,7 @@ describe("ThreadTurnView inter-agent messages", () => {
     const html = render(turn, true);
 
     const plain = render(turn, false);
-    expect(plain).toContain("Received message from Crab");
+    expect(plain).toMatch(/Received message from <span[^>]*>Crab<\/span>/);
     expect(plain).toContain("cross-machine");
     expect(plain).not.toMatch(/data-agent-message|bot-identicon|via the Scuttle MCP server/);
 

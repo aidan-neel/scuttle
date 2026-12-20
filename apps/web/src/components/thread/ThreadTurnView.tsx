@@ -411,9 +411,12 @@ function TurnContent({
               >
                 {inboundAgent ? (
                   <>
-                    <p className="mb-1 text-label text-fg-muted">
+                    <p
+                      data-steer={inboundAgent.kind === "steer" ? "" : undefined}
+                      className="mb-1 text-label text-fg-muted"
+                    >
                       {inboundAgent.kind === "steer" ? "Steer from" : "Received message from"}{" "}
-                      {inboundAgent.rawAuthor}
+                      <span className="font-medium text-fg">{inboundAgent.rawAuthor}</span>
                     </p>
                     <MarkdownView content={inboundAgent.body} />
                   </>
