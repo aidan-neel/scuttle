@@ -226,7 +226,7 @@ export function ApprovalCard({
         <AskHeader
           face={lead?.face ?? <Icon icon={ShieldIcon} className="size-4 shrink-0 text-input" />}
         >
-          {lead === null ? (
+          {!lead ? (
             "Approval needed"
           ) : (
             <>

@@ -31,7 +31,7 @@ export const decideWorkReveal = (input: {
 const hasRunningStep = (turn: ThreadTurn) =>
   turn.activities.some((activity) => activity.kind !== "thinking" && activity.status === "running");
 
-export function useWorkReveal(turn: ThreadTurn, waiting = false): WorkReveal {
+export function useWorkReveal(turn: ThreadTurn, waiting: boolean, paced: boolean): WorkReveal {
   const [fresh] = useState(
     () => turn.status === "running" && revealDelayLeft(turn.startedAt, Date.now()) > 0,
   );
@@ -48,7 +48,7 @@ export function useWorkReveal(turn: ThreadTurn, waiting = false): WorkReveal {
     fresh: fresh && !waiting,
     due,
     running: turn.status === "running",
-    replied: turn.assistantMessage.trim().length > 0,
+    replied: paced && turn.assistantMessage.trim().length > 0,
     stepRunning: hasRunningStep(turn),
   });
   if (reveal !== "hidden" && !shown) setShown(true);

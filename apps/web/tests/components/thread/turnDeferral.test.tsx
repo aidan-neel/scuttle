@@ -6,6 +6,10 @@ import * as motion from "motion/react";
 import { act } from "react";
 import type { Root } from "react-dom/client";
 
+import { LeadIdentityContext } from "../../../src/components/agents/leadIdentity.ts";
+
+const LEAD = { name: "Crab", avatar: { shape: "orb", color: "pink" }, face: null } as const;
+
 type ClientModule = typeof import("react-dom/client");
 type TurnViewModule = typeof import("../../../src/components/thread/ThreadTurnView.tsx");
 
@@ -54,12 +58,14 @@ const TURN: ThreadTurn = {
 const render = (anchored: boolean, turn: ThreadTurn = TURN) =>
   act(async () =>
     root?.render(
-      <turnView.ThreadTurnView
-        turn={turn}
-        anchored={anchored}
-        returnFocusId="composer"
-        onRespondApproval={async () => undefined}
-      />,
+      <LeadIdentityContext value={LEAD}>
+        <turnView.ThreadTurnView
+          turn={turn}
+          anchored={anchored}
+          returnFocusId="composer"
+          onRespondApproval={async () => undefined}
+        />
+      </LeadIdentityContext>,
     ),
   );
 
@@ -110,7 +116,7 @@ const checkReply = (paragraphs: string[], typing: boolean) => {
   expect(document.querySelector("[data-typing-bubble]") !== null).toBe(typing);
 };
 
-describe("paced replies", () => {
+describe("paced agent replies", () => {
   const text = "One\n\nTwo\n\nThree";
   const mount = async (status: ThreadTurn["status"] = "running") => {
     jest.useFakeTimers();

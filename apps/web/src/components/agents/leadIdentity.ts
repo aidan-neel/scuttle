@@ -7,5 +7,5 @@ export interface LeadIdentity {
   readonly face: ReactNode;
 }
 
-/** The bot whose conversation this is, so the Lead's own cards can say who is asking. */
-export const LeadIdentityContext = createContext<LeadIdentity | null>(null);
+/** A plain thread supplies null. Outside conversations (e.g. home), agent mentions keep their faces. */
+export const LeadIdentityContext = createContext<LeadIdentity | null | undefined>(undefined);

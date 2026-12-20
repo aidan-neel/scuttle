@@ -10,6 +10,8 @@ import { useEffect, useState } from "react";
 import { Skeleton } from "skullet/react";
 import { AgentHeaderMenu } from "@/components/agents/AgentActionsMenu.tsx";
 import { AgentTabs, AutomationTab } from "@/components/agents/automations/AutomationTab.tsx";
+import { BotIdenticon } from "@/components/ui/BotIdenticon.tsx";
+import { LeadIdentityContext } from "@/components/agents/leadIdentity.ts";
 import { AgentConversation } from "@/components/agents/AgentConversation.tsx";
 import { AgentPageRemoveConfirm } from "@/components/agents/AgentPageRemoveConfirm.tsx";
 import { AgentProfileDialog } from "@/components/agents/AgentProfileDialog.tsx";
@@ -191,8 +193,14 @@ function AgentView({ agentId }: { readonly agentId: string }) {
   const requestRemove = () => {
     if (!agent.isDefault) setConfirmRemove(true);
   };
+  const avatar = botAvatarFor(agent);
+  const leadIdentity = {
+    avatar,
+    name: agent.name,
+    face: <BotIdenticon avatar={avatar} size="sm" mood="waiting" />,
+  };
   return (
-    <>
+    <LeadIdentityContext value={leadIdentity}>
       <ThreadPanels
         thread={thread}
         turns={detail?.turns}
@@ -240,6 +248,6 @@ function AgentView({ agentId }: { readonly agentId: string }) {
           onOpenChange={setConfirmRemove}
         />
       )}
-    </>
+    </LeadIdentityContext>
   );
 }
