@@ -49,12 +49,14 @@ describe("workspace tab bar surface", () => {
     }
   });
 
-  test("the Home backdrop reaches up behind the tab bar by its height", () => {
+  test("the Home backdrop covers the entire canvas behind the tab bar", () => {
     const shell = read("../../../src/components/shell/ShellLayout.tsx");
-    const home = read("../../../src/routes/index.tsx");
+    const layer = read("../../../src/components/home/NewThreadTransition.tsx");
 
-    expect(shell).toContain('tabBarVisible && "[--workspace-tab-bar-height:2.75rem]"');
-    expect(home).toContain("-top-[var(--workspace-tab-bar-height,0px)]");
+    expect(shell).toMatch(
+      /data-workspace-canvas[\s\S]*<WorkspaceTabBar[\s\S]*<NewThreadTransition/,
+    );
+    expect(layer).toContain("absolute inset-0 -z-10");
     expect(read("../../../src/components/shell/WorkspaceTabStrip.tsx")).toContain("h-11");
   });
 });

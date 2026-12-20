@@ -15,31 +15,15 @@ const classesAfter = (source: string, marker: string) => {
   return { start, classes: className.split(/\s+/) };
 };
 
-describe("home glyph backdrop", () => {
-  test("is anchored to a positioned home frame and reaches up behind the tab bar", () => {
-    const frame = classesAfter(homeRoute, "return (\n    <div");
-    const backdrop = classesAfter(homeRoute, "<motion.div");
-
-    expect(frame.classes).toEqual(expect.arrayContaining(["group/home", "relative", "flex-1"]));
-    expect(frame.start).toBeLessThan(backdrop.start);
-    expect(backdrop.classes).toEqual(
-      expect.arrayContaining([
-        "absolute",
-        "inset-x-0",
-        "bottom-0",
-        "-top-[var(--workspace-tab-bar-height,0px)]",
-        "-z-10",
-      ]),
-    );
-  });
-
-  test("sits beside the scrolling section, not inside it", () => {
-    const backdrop = classesAfter(homeRoute, "<motion.div");
+describe("home backdrop", () => {
+  test("shares the canvas focus group with the home form and stays outside its scroller", () => {
+    const frame = classesAfter(shellLayout, "data-workspace-canvas");
     const section = classesAfter(homeRoute, "<section");
-
-    expect(backdrop.start).toBeLessThan(section.start);
+    expect(frame.classes).toEqual(
+      expect.arrayContaining(["group/home", "relative", "flex-1", "isolate"]),
+    );
     expect(section.classes).toContain("overflow-y-auto");
-    expect(section.classes.filter((name) => /^(relative|absolute|group\/)/.test(name))).toEqual([]);
+    expect(homeRoute).not.toContain("LazyHomeBackdrop");
   });
 
   test("renders in the canvas after the tab bar, so the frame starts below it", () => {
